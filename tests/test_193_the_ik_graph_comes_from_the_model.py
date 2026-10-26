@@ -4,38 +4,31 @@
 """票 11：从模型生成 IK 约束。
 
 这个模块判的是"从当前模型的 PMX IK 派生一张约束图装进会话"这一件事，判在两条路上：
-窗口那一路（真窗口 + 脚本串界面层算子 + 真的点菜单项 + 真的在视口像素上抓 IK 骨）与
+窗口那一路（真窗口 + 脚本串界面层算子 + 真的点菜单项 + 真的在视口像素上抓控制器）与
 无窗口那一路（没有窗口层的那台会话宿主，控制端口上调同一批算子）。两路读的是产品自己报的读数：
-ik_graph 那条阅读的三格（约束条数 / 接管账的条目数 / 来源）、会话状态的 undo_depth / undo_cursor、
-菜单项自报的那一行（mmdm_action_build_ik_graph 落在哪条算子上），以及两路各自保存的工程文件里
-那一份图的不透明 blob 的字节。
+ik_graph 那条阅读的五格（约束条数 / 几条来自模型 / 几条来自控制器 / 本动作里几帧由控制器驱动 / 来源）、
+会话状态的 undo_depth / undo_cursor、菜单项自报的那一行（mmdm_action_build_ik_graph 落在哪条算子上），
+以及两路各自保存的工程文件里那一份图的不透明 blob 的字节。
 
-判据（每条都是正控，红由票面记的那次产品级注入给）：
-一、读数三格：没有图时 constraints=0 taken_over=0 source=none；生成之后 constraints 等于这个模型自己
-    声明的 IK 条目数（期望值来自产品自己的 inspect 读数，不是被测实现自己造的），source=model；
-    抓一帧之后 taken_over=1。三格只在点名 ik_graph 时出现，普通动作的答案里没有它们。
-二、菜单那一条：mmdm_action_build_ik_graph 在 Edit 菜单里、落点是 build_ik_graph、带一句状态提示；
-    真的点它一次，图就装进了会话（landed=build_ik_graph，读数变了）。
-三、生成是一次事务：生成之后撤销一次回到生成之前（0/0/none），再撤销一次点名"没有可撤销的"。
-四、工程那份优先：打开带图的工程，source=project；显式生成覆盖它并成为新来源，source=model。
-五、接管账非空时生成点名拒绝、什么都没写（三格与工程文件的字节都不变）；显式强制（force）之后
-    接管账清空，且撤销一次把它整份还回来（图和账一起）。
-六、生成之后抓 IK 骨能接管：两条路各一条。—— 窗口那一路是真的在像素上按 / 拖 / 松（pixel_of 给出的
-    像素 + gizmo_mouse 的 press / move / release），无窗口那一路是那条接管算子自己。
-七、两条路的结果逐字节相同：同一步的三格相同，同一步保存出来的工程文件里那份图逐字节相同；
-    重新生成一次与第一次逐字节相同；被拒绝那一次前后保存的工程文件逐字节相同；撤销把账还回来之后
-    保存的那一份与还回来之前那一份逐字节相同。
+票 02 改判：接管账没有了（「这一帧由 IK 驱动」= 这一帧有没有那个控制器的键），所以
+- 第五格从 taken_over 换成 driven_frames（期望值来自动作自己：那个控制器的骨键有几帧，测试侧自己解析 VMD 数）；
+- 第五判据（派生被拒/强制/撤销）的触发条件从「接管账非空」换成「手上这份图不是此刻派生出来的那一份」：
+  手上那份由一份改了 iterations 的工程 blob 造出来，判"点名拒绝 + 什么都不写 + 强制覆盖 + 撤销整份还回来"；
+- 第六判据（抓一帧）改判：抓的是控制器，量的是「那一帧从此有没有这个控制器的键」，
+  所以两路都抓一个**本来没有键**的帧（asset 自己是 0 与 30 有键，见 controller_key_frames），读数从 2 走到 3。
 
 判不了什么（写清，不改宽成永远绿）：
 * 解算顺序与 MMD 是否一致：本票不管解算，那条挂在既有的真值议题下（那个议题的后续段）。
 * 菜单那一行的显示文案：措辞不是判据（PHILOSOPHY「判据只判事实」）。这里只判"那一行在 Edit 菜单里、
   落在 build_ik_graph 上、带一句状态提示"；文案本身在 i18n/catalog.tsv 里由 test_82 对账。
 * 窗口里"抓的是哪一帧"：gizmo 会话的帧是装载那一刻的帧（既有的、不属于本票的一条口子），所以窗口那
-  一路在会话打开的那一帧上抓；无窗口那一路用的是接管算子自己那个明确的 frame 参数。
+  一路在会话打开的那一帧上按像素抓；两路都另外走一遍接管算子，帧号由参数明说。
 """
+import hashlib
 import json
 import os
 import re
+import struct
 import subprocess
 import sys
 import unittest
@@ -61,6 +54,8 @@ HEADLESS_DIR = os.path.join(TMP, "headless")
 
 IK_BONE = "左足ＩＫ"
 IK_INDEX = 5
+#   动作里带着这个控制器的键的帧；这里本来没有键的那一帧就是两路要抓的那一帧。
+GRAB_FRAME = 15
 ACTION = "mmdm_action_build_ik_graph"
 OPERATOR = "build_ik_graph"
 MENU = "mmdm_menu_edit"
@@ -104,12 +99,29 @@ def model_ik_count(path):
     return len([bone for bone in bones if (bone.get("ik") or {}).get("enabled")])
 
 
+def controller_key_frames(path, bone):
+    """期望值来自资产自己：这条动作里有哪几帧带着这个控制器的骨键（VMD 骨骼段，15 字节 Shift-JIS 名字）。"""
+    with open(path, "rb") as handle:
+        data = handle.read()
+    offset = 50
+    count = struct.unpack_from("<I", data, offset)[0]
+    offset += 4
+    frames = []
+    for _ in range(count):
+        name = data[offset:offset + 15].split(bytes([0]))[0].decode("cp932", "replace")
+        frame = struct.unpack_from("<I", data, offset + 15)[0]
+        if name == bone:
+            frames.append(frame)
+        offset += 111
+    return sorted(frames)
+
+
 def shared_script(directory, route):
     """两条路跑同一段脚本：只有"怎么生成"与"怎么抓"两处不同（窗口那一路点菜单项、在像素上抓）。"""
     if route == "window":
         build = ("a = mmdm.invoke_operator('trigger_action', action='%s')\n"
                  "print('MENU ok=%%s landed=%%s' %% (a['ok'], (a.get('data') or {}).get('landed')))" % ACTION)
-        #   像素上那一次手势是“按 / 拖 / 松 / 回车”：松开只结束这次拖拽，接管标记与键都在回车那一下写。
+        #   像素上那一次手势是“按 / 拖 / 松 / 回车”：松开只结束这次拖拽，键在回车那一下写。
         grab = ("d = mmdm.invoke_operator('pixel_of', bone=%d)['data']\n"
                 "px, py = d['pixel_x'], d['pixel_y']\n"
                 "mmdm.invoke_operator('select_bone', index=%d)\n"
@@ -120,22 +132,46 @@ def shared_script(directory, route):
                 "print('GRAB ok=%%s released=%%s' %% (a['ok'], released['ok']))" % (IK_INDEX, IK_INDEX))
     else:
         build = "mmdm.invoke_operator('%s')" % OPERATOR
-        grab = ("a = mmdm.invoke_operator('ik_takeover', chain=%r, frame=0)\n"
-                "print('GRAB ok=%%s' %% a['ok'])" % IK_BONE)
+        grab = ""
+    #   两路都走一遍接管算子：帧号由参数明说，于是"那一帧从此有没有这个控制器的键"是可数的。
+    operator_grab = ("a = mmdm.invoke_operator('ik_takeover', chain=%r, frame=%d)\n"
+                     "print('OPERATOR_GRAB ok=%%s' %% a['ok'])" % (IK_BONE, GRAB_FRAME))
     lines = [
+        "import hashlib, json",
         "import mmdm",
         "",
         "TMP = %r" % directory,
         "",
         "def cell(name):",
         "    d = mmdm.invoke_operator('ik_graph')['data']",
-        "    print('STEP %s constraints=%d taken_over=%d source=%s' % (",
-        "        name, d['ik_graph_constraints'], d['ik_graph_taken_over'], d['ik_graph_source']))",
+        "    print('STEP %s constraints=%d derived=%d generated=%d driven=%d source=%s' % (",
+        "        name, d['ik_graph_constraints'], d['ik_graph_derived'], d['ik_graph_generated'],",
+        "        d['ik_graph_driven_frames'], d['ik_graph_source']))",
         "",
         "def save(name):",
         "    a = mmdm.invoke_operator('save_project', path=TMP + '/' + name)",
         "    print('SAVE %s ok=%s' % (name, a['ok']))",
         "    return TMP + '/' + name",
+        "",
+        "def edit_the_blob(source, target):",
+        "    document = json.load(open(source, encoding='utf-8'))",
+        "    blob = document['ik_graph']",
+        "    carrier = 'text' if 'text' in blob else 'text_hex'",
+        "    payload = blob['text'].encode('utf-8') if carrier == 'text' else bytes.fromhex(blob['text_hex'])",
+        "    needle = b'constraint.0.iterations=40'",
+        "    if needle not in payload:",
+        "        raise AssertionError('the saved graph carries no %r (did the key table change?)' % needle)",
+        "    payload = payload.replace(needle, b'constraint.0.iterations=7', 1)",
+        "    blob.pop('text_hex', None)",
+        "    blob.pop('text', None)",
+        "    if carrier == 'text':",
+        "        blob['text'] = payload.decode('utf-8')",
+        "    else:",
+        "        blob['text_hex'] = payload.hex()",
+        "    blob['bytes'] = len(payload)",
+        "    blob['sha256'] = hashlib.sha256(payload).hexdigest()",
+        "    json.dump(document, open(target, 'w', encoding='utf-8'))",
+        "    return target",
         "",
         "def answer_has_the_cells():",
         "    d = mmdm.invoke_operator('set_frame', frame=0)['data']",
@@ -157,7 +193,7 @@ def shared_script(directory, route):
         "try:",
         "    mmdm.invoke_operator('undo')",
         "    print('UNDO2 ok')",
-        "except mmdm.ContextRefusedError as exc:",
+        "except mmdm.ContextRefusedError:",
         "    print('UNDO2 refused')",
         build,
         "cell('rebuilt')",
@@ -168,8 +204,13 @@ def shared_script(directory, route):
         build,
         "cell('overridden')",
         grab,
+        operator_grab,
         "cell('grabbed')",
         "save('taken.project.json')",
+        "edit_the_blob(TMP + '/plain.project.json', TMP + '/edited.project.json')",
+        "a = mmdm.invoke_operator('open_project', path=TMP + '/edited.project.json')",
+        "print('OPEN_EDITED ok=%s' % a['ok'])",
+        "cell('edited')",
         "try:",
         "    mmdm.invoke_operator('%s')" % OPERATOR,
         "    print('REFUSED no')",
@@ -180,6 +221,7 @@ def shared_script(directory, route):
         "a = mmdm.invoke_operator('%s', force='on')" % OPERATOR,
         "print('FORCED ok=%s' % a['ok'])",
         "cell('forced')",
+        "save('forced.project.json')",
         "mmdm.invoke_operator('undo')",
         "cell('undo-force')",
         "save('undo-force.project.json')",
@@ -195,18 +237,18 @@ def parse_steps(text):
         if line.startswith("STEP "):
             parts = line.split()
             cells = dict(piece.split("=", 1) for piece in parts[2:])
-            found["steps"].append((parts[1], int(cells["constraints"]), int(cells["taken_over"]),
-                                   cells["source"]))
-        elif line and (line.split(" ")[0] in ("MENU", "GRAB", "SAVE", "OPEN", "REFUSED", "FORCED",
-                                              "UNDO1", "UNDO2", "PLAIN_CELLS", "UNDO_DEPTH")):
+            found["steps"].append((parts[1], int(cells["constraints"]), int(cells["derived"]),
+                                   int(cells["generated"]), int(cells["driven"]), cells["source"]))
+        elif line and (line.split(" ")[0] in ("MENU", "GRAB", "OPERATOR_GRAB", "SAVE", "OPEN", "OPEN_EDITED",
+                                              "REFUSED", "FORCED", "UNDO1", "UNDO2", "PLAIN_CELLS", "UNDO_DEPTH")):
             found["lines"].setdefault(line.split(" ")[0], []).append(line)
     return found
 
 
 def step_of(reading, name):
-    for label, constraints, taken_over, source in reading["steps"]:
-        if label == name:
-            return (constraints, taken_over, source)
+    for row in reading["steps"]:
+        if row[0] == name:
+            return row[1:]
     raise AssertionError("the script printed no step named %r (it printed %r)"
                          % (name, [row[0] for row in reading["steps"]]))
 
@@ -284,14 +326,15 @@ def window_action_lines(blob):
 
 
 class TheReadingSaysWhereTheGraphComesFromTest(unittest.TestCase):
-    """一、三格读数，期望值来自模型自己声明的 IK。"""
+    """一、五格读数，期望值来自模型自己声明的 IK 与动作自己的键。"""
 
     @classmethod
     def setUpClass(cls):
         cls.window = window_reading()
         cls.expected = model_ik_count(MODEL)
+        cls.keys = controller_key_frames(MOTION, IK_BONE)
 
-    def test_the_three_cells_change_only_when_the_reading_is_asked(self):
+    def test_the_cells_change_only_when_the_reading_is_asked(self):
         reading = self.window["reading"]
         plain = reading["lines"].get("PLAIN_CELLS") or []
         self.assertEqual(plain, ["PLAIN_CELLS 0"],
@@ -301,13 +344,18 @@ class TheReadingSaysWhereTheGraphComesFromTest(unittest.TestCase):
 
     def test_the_cells_read_the_graph_the_model_holds(self):
         reading = self.window["reading"]
-        self.assertEqual(step_of(reading, "before"), (0, 0, "none"),
+        keys = self.keys
+        self.assertTrue(keys, "this motion carries no key for %r at all => the driven-frame cell reads nothing"
+                              % IK_BONE)
+        self.assertEqual(step_of(reading, "before"), (0, 0, 0, 0, "none"),
                          "before anything was built the session must say it holds no graph at all")
-        self.assertEqual(step_of(reading, "built"), (self.expected, 0, "model"),
-                         "after the derivation the constraint count must be the number of IK entries this model "
-                         "declares, the account must start empty, and the source must say model")
-        self.assertEqual(step_of(reading, "grabbed"), (self.expected, 1, "model"),
-                         "after one grab the account holds one entry and the source is unchanged")
+        self.assertEqual(step_of(reading, "built"), (self.expected, self.expected, 0, len(keys), "model"),
+                         "after the derivation: as many constraints as IK entries this model declares, every one of "
+                         "them from the model (none generated), as many driven frames as this motion carries keys of "
+                         "that controller (%r), and the source says model" % (keys,))
+        self.assertEqual(step_of(reading, "grabbed"), (self.expected, self.expected, 0, len(keys) + 1, "model"),
+                         "after keying one more frame of that controller the driven-frame cell must grow by one "
+                         "and nothing else may move (the grab writes the controller's key, not the graph)")
 
 
 class TheMenuRowBuildsTheGraphTest(unittest.TestCase):
@@ -342,7 +390,7 @@ class OneDerivationIsOneUndoStepTest(unittest.TestCase):
     """三、生成是一次事务：撤销一次回到生成之前。"""
 
     def check(self, reading, route):
-        self.assertEqual(step_of(reading, "undone"), (0, 0, "none"),
+        self.assertEqual(step_of(reading, "undone"), (0, 0, 0, 0, "none"),
                          "%s: one undo must put the session back to 'no graph at all' (the derivation is ONE "
                          "transaction), and the source must go back with it" % route)
         self.assertEqual(reading["lines"].get("UNDO_DEPTH"), ["UNDO_DEPTH 1 0"],
@@ -362,74 +410,99 @@ class OneDerivationIsOneUndoStepTest(unittest.TestCase):
 class TheProjectComesFirstAndADerivationOverridesItTest(unittest.TestCase):
     """四、打开带图的工程时工程里那份优先，显式生成覆盖它并成为新的来源。"""
 
-    def check(self, reading, route, expected):
-        self.assertEqual(step_of(reading, "opened"), (expected, 0, "project"),
+    def check(self, reading, route, expected, driven):
+        self.assertEqual(step_of(reading, "opened"), (expected, expected, 0, driven, "project"),
                          "%s: opening a project file that carries a graph must say the graph came from the project "
                          "(not from the model, whose own IK would have derived the same constraints)" % route)
-        self.assertEqual(step_of(reading, "overridden"), (expected, 0, "model"),
+        self.assertEqual(step_of(reading, "overridden"), (expected, expected, 0, driven, "model"),
                          "%s: an explicit derivation over the graph a project carried must make model the source "
                          "again" % route)
 
     def test_the_window_route(self):
-        self.check(window_reading()["reading"], "window", model_ik_count(MODEL))
+        self.check(window_reading()["reading"], "window", model_ik_count(MODEL),
+                   len(controller_key_frames(MOTION, IK_BONE)))
 
     def test_the_route_with_no_window(self):
-        self.check(headless_reading()["reading"], "no window", model_ik_count(MODEL))
+        self.check(headless_reading()["reading"], "no window", model_ik_count(MODEL),
+                   len(controller_key_frames(MOTION, IK_BONE)))
 
 
-class TheTakeoverAccountIsRefusedUnlessForcedTest(unittest.TestCase):
-    """五、接管账非空时点名拒绝、什么都没写；强制之后账清空，撤销一次整份还回来。"""
+class ADerivationOverAChangedGraphIsRefusedUnlessForcedTest(unittest.TestCase):
+    """五、手上那份图不是此刻派生出来的那一份时点名拒绝、什么都没写；强制之后覆盖，撤销一次整份还回来。"""
 
-    def check(self, reading, directory, route, expected):
+    def check(self, reading, directory, route, expected, driven, blob=""):
+        self.assertEqual(reading["lines"].get("OPEN_EDITED"), ["OPEN_EDITED ok=True"],
+                         "%s: the project carrying the changed graph did not open: %s"
+                         % (route, fold(blob, 1500)))
+        self.assertEqual(step_of(reading, "edited"), (expected, expected, 0, driven, "project"),
+                         "%s: the opened project's graph must read back exactly as it was written" % route)
         self.assertEqual(reading["lines"].get("REFUSED"), ["REFUSED yes"],
-                         "%s: a derivation over a non-empty takeover account was not refused by name: %s"
-                         % (route, fold(reading["blob"] if "blob" in reading else "")))
-        self.assertEqual(step_of(reading, "after-refusal"), step_of(reading, "grabbed"),
+                         "%s: a derivation over a graph that is not the derived one was not refused by name: %s"
+                         % (route, fold(blob, 1500)))
+        self.assertEqual(step_of(reading, "after-refusal"), step_of(reading, "edited"),
                          "%s: the refused derivation wrote something anyway (the graph reading moved)" % route)
-        before = project_graph_blob(os.path.join(directory, "taken.project.json"))
+        edited = project_graph_blob(os.path.join(directory, "edited.project.json"))
         after = project_graph_blob(os.path.join(directory, "after-refusal.project.json"))
-        self.assertEqual(before, after,
-                         "%s: the refused derivation changed what the session would save (the account is one byte "
-                         "of that blob)" % route)
+        self.assertEqual(edited, after,
+                         "%s: the refused derivation changed what the session would save" % route)
+        self.assertNotEqual(edited, project_graph_blob(os.path.join(directory, "plain.project.json")),
+                            "%s: the 'changed' graph is byte identical to the derived one => this criterion spins on "
+                            "nothing" % route)
         self.assertEqual(reading["lines"].get("FORCED"), ["FORCED ok=True"],
                          "%s: asking for force did not run: %r" % (route, reading["lines"].get("FORCED")))
-        self.assertEqual(step_of(reading, "forced"), (expected, 0, "model"),
-                         "%s: after a forced derivation the takeover account must be empty and the graph a freshly "
-                         "derived one" % route)
-        self.assertEqual(step_of(reading, "undo-force"), (expected, 1, "model"),
-                         "%s: one undo must bring the dropped account back together with the graph it belonged to "
-                         "(the forced derivation is one transaction)" % route)
+        self.assertEqual(step_of(reading, "forced"), (expected, expected, 0, driven, "model"),
+                         "%s: after a forced derivation the graph is a freshly derived one" % route)
+        forced = project_graph_blob(os.path.join(directory, "forced.project.json"))
+        self.assertEqual(forced, project_graph_blob(os.path.join(directory, "plain.project.json")),
+                         "%s: the forced derivation did not land on the graph a plain derivation produces" % route)
+        self.assertEqual(step_of(reading, "undo-force"), (expected, expected, 0, driven, "project"),
+                         "%s: one undo must bring the replaced graph back together with its source (the forced "
+                         "derivation is one transaction)" % route)
         restored = project_graph_blob(os.path.join(directory, "undo-force.project.json"))
-        self.assertEqual(restored, before,
-                         "%s: after that undo the session must save the very bytes it saved before the forced "
+        self.assertEqual(restored, edited,
+                         "%s: after that undo the session must save the very bytes it held before the forced "
                          "derivation" % route)
 
     def test_the_window_route(self):
-        self.check(window_reading()["reading"], WINDOW_DIR, "window", model_ik_count(MODEL))
+        window = window_reading()
+        self.check(window["reading"], WINDOW_DIR, "window", model_ik_count(MODEL),
+                   len(controller_key_frames(MOTION, IK_BONE)), window["blob"])
 
     def test_the_route_with_no_window(self):
-        self.check(headless_reading()["reading"], HEADLESS_DIR, "no window", model_ik_count(MODEL))
+        headless = headless_reading()
+        self.check(headless["reading"], HEADLESS_DIR, "no window", model_ik_count(MODEL),
+                   len(controller_key_frames(MOTION, IK_BONE)), headless["blob"])
 
 
-class TheGrabbedIkBoneTakesTheFrameOverTest(unittest.TestCase):
-    """六、生成之后抓 IK 骨能接管：两条路各一条判据。"""
+class TheGrabbedFrameIsDrivenByTheControllerKeyTest(unittest.TestCase):
+    """六、抓一帧 = 给那个控制器写一个键：那一帧从此由它驱动，两条路各一条判据。"""
 
-    def test_in_the_window_the_pixels_of_the_handles_take_the_frame_over(self):
+    @classmethod
+    def setUpClass(cls):
+        cls.keys = controller_key_frames(MOTION, IK_BONE)
+
+    def test_in_the_window_the_pixels_of_the_handles_reach_the_grab(self):
         reading = window_reading()["reading"]
         self.assertEqual(reading["lines"].get("GRAB"), ["GRAB ok=True released=True"],
                          "the grab in the viewport was refused: %s" % fold(window_reading()["blob"], 2000))
-        self.assertEqual(step_of(reading, "grabbed")[1], 1,
-                         "the grabbed frame is not in the takeover account: %r"
-                         % (step_of(reading, "grabbed"),))
+        self.assertTrue(self.keys, "the asset carries no key for this controller => no baseline to grow from")
+        self.assertEqual(reading["lines"].get("OPERATOR_GRAB"), ["OPERATOR_GRAB ok=True"],
+                         "the takeover operator refused a frame the motion drives: %s"
+                         % fold(window_reading()["blob"], 2000))
 
-    def test_on_the_host_with_no_window_the_operator_takes_the_frame_over(self):
+    def test_on_the_host_with_no_window_the_operator_keys_the_frame(self):
         reading = headless_reading()["reading"]
-        self.assertTrue((reading["lines"].get("GRAB") or [""])[0].startswith("GRAB ok=True"),
+        self.assertEqual(reading["lines"].get("OPERATOR_GRAB"), ["OPERATOR_GRAB ok=True"],
                          "the takeover on the host with no window was refused: %s"
                          % fold(headless_reading()["blob"], 2000))
-        self.assertEqual(step_of(reading, "grabbed")[1], 1,
-                         "the frame the operator took over is not in the account: %r"
-                         % (step_of(reading, "grabbed"),))
+
+    def test_the_frame_it_keyed_is_driven_and_the_one_it_did_not_is_not(self):
+        for route, reading in (("window", window_reading()["reading"]),
+                               ("no window", headless_reading()["reading"])):
+            with self.subTest(route=route):
+                self.assertEqual(step_of(reading, "grabbed")[3], len(self.keys) + 1,
+                                 "%s: the keyed frame is not counted as driven (the motion's own frames are %r)"
+                                 % (route, self.keys))
 
 
 class TheTwoRoutesAgreeTest(unittest.TestCase):
@@ -440,14 +513,14 @@ class TheTwoRoutesAgreeTest(unittest.TestCase):
         cls.window = window_reading()
         cls.headless = headless_reading()
 
-    def test_every_step_reads_the_same_three_cells_on_both_routes(self):
+    def test_every_step_reads_the_same_cells_on_both_routes(self):
         self.assertEqual(self.window["reading"]["steps"], self.headless["reading"]["steps"],
                          "the two routes disagree step by step:\nwindow: %r\nno window: %r"
                          % (self.window["reading"]["steps"], self.headless["reading"]["steps"]))
 
     def test_the_saved_graph_is_the_same_bytes_on_both_routes(self):
         for name in ("built.project.json", "plain.project.json", "taken.project.json",
-                     "after-refusal.project.json", "undo-force.project.json"):
+                     "after-refusal.project.json", "forced.project.json", "undo-force.project.json"):
             with self.subTest(project=name):
                 left = project_graph_blob(os.path.join(WINDOW_DIR, name))
                 right = project_graph_blob(os.path.join(HEADLESS_DIR, name))

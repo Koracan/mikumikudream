@@ -14,6 +14,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import unittest
@@ -117,12 +118,11 @@ class DeriveOperatorTest(unittest.TestCase):
                          "constraint.count does not match the number of IK entries enabled in the model")
         self.assertEqual(values["model.name"], model["name"], "the model name recorded in the graph is wrong (it is used for the read-back reconciliation)")
         self.assertEqual(int(values["model.bone.count"]), len(bones), "the bone count recorded in the graph is wrong")
-        self.assertEqual(int(values["takeover.count"]), 0,
-                         "deriving **is not** editing: the per-frame dirty flags must all be empty (the lazy takeover of)")
-        taken_over = re.search(r"(\d+) taken over frame", stdout)
-        self.assertIsNotNone(taken_over, "the derive log does not report how many frames were taken over:\n%s" % stdout)
-        self.assertEqual(int(taken_over.group(1)), 0,
-                         "deriving is not editing: the log reports %s frame(s) taken over" % taken_over.group(1))
+        #   派生不编辑：图里没有接管账，每一条约束自报 source=model，日志也不提任何一帧被接管。
+        self.assertNotIn("takeover", read_text(graph_path),
+                         "the derived graph still carries a takeover account (a frame is driven by a controller key)")
+        self.assertNotIn("taken over", stdout,
+                         "deriving is not editing: the log claims a frame was taken over:\n%s" % stdout)
 
         limit_boxes = 0
         for i, fact in enumerate(facts):
@@ -131,9 +131,17 @@ class DeriveOperatorTest(unittest.TestCase):
                              "%s: the end bone is wrong" % at)
             self.assertEqual(values[at + "end.name"], bones[fact["target"]]["name"],
                              "%s: the end bone name is wrong" % at)
-            self.assertEqual(values[at + "goal_bone"], str(fact["index"]),
+            self.assertEqual(values[at + "goal.kind"], "bone",
+                             "%s: a derived constraint's goal has to be a bone" % at)
+            self.assertEqual(values[at + "goal.bone"], str(fact["index"]),
                              "%s: the goal bone has to be the IK bone **itself** "
                              "(MMD semantics: the goal point is the world position of that bone)" % at)
+            self.assertEqual(values[at + "goal.bone.name"], fact["name"],
+                             "%s: the goal bone name does not name the IK bone" % at)
+            self.assertEqual(values[at + "source"], "model",
+                             "%s: a derived constraint has to say source=model" % at)
+            self.assertEqual(values[at + "pole.controller"], "",
+                             "%s: a derivation has no pole vector (it is a controller, and none is made here)" % at)
             self.assertEqual(int(values[at + "iterations"]), fact["iterations"],
                              "%s: the iteration count was not carried over verbatim" % at)
             self.assertEqual(values[at + "name"], "pmx_ik.%d.%s" % (fact["index"], fact["name"]),
@@ -170,8 +178,8 @@ class DeriveOperatorTest(unittest.TestCase):
                                 "link %d/%d is not an ancestor relation: %s -> %s"
                                 % (k, k + 1, bones[chain[k]]["name"],
                                                                      bones[chain[k + 1]]["name"]))
-            self.assertEqual(values[at + "goal_position"], "0,0,0",
-                             "%s: the goal point is not in the request (goal_bone is the goal)" % at)
+            self.assertEqual(values[at + "goal.position"], "0,0,0",
+                             "%s: the goal point is not in the request (the goal bone is the goal)" % at)
         return limit_boxes
 
     def test_single_leg_fixture_matches_the_pmx_facts(self):
@@ -214,12 +222,14 @@ class DeriveOperatorTest(unittest.TestCase):
         self.assertEqual(run_mmdm("ik_graph_from_model", "--model", LEG_MODEL, "--bindings", b).returncode, 0)
         first = open(a, "rb").read()
         self.assertEqual(first, open(b, "rb").read(), "the bytes of the two derivations differ (nondeterminism?)")
+        #   往返稳定：读进来再写出去，文本一个字节都不变。用 collapse 把它读一遍（它读图、判对账、不改图）。
         c = os.path.join(out_dir, "c.ikgraph")
-        self.assertEqual(run_mmdm("ik_takeover", "--model", LEG_MODEL, "--bindings", a, "--frame", "20").returncode, 0)
-        open(c, "wb").write(open(a, "rb").read())
-        self.assertEqual(run_mmdm("ik_takeover", "--model", LEG_MODEL, "--bindings", c, "--frame", "20").returncode, 0)
+        shutil.copyfile(a, c)
+        folded = run_mmdm("collapse", "--model", LEG_MODEL, "--motion", LEG_MOTION, "--bindings", c,
+                          "--output", os.path.join(out_dir, "c.vmd"))
+        self.assertEqual(folded.returncode, 0, folded.stdout + folded.stderr)
         self.assertEqual(open(a, "rb").read(), open(c, "rb").read(),
-                         "parse + serialize is not byte-for-byte stable (reading the same text once and writing it again changes it)")
+                         "reading the graph and running it changed its bytes (read and write are not stable)")
 
     def test_the_operator_writes_exactly_one_file_and_takes_no_motion_flag(self):
         helped = run_mmdm("ik_graph_from_model", "--help")

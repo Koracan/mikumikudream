@@ -906,9 +906,9 @@ GizmoOpResult GizmoSession::run_edit_op(const GizmoOp &op, int index) {
     if (result.edit.ok && subject.is_graph_chain) {
         run_takeover_for(result, subject, op.edit_frame, view);
     } else if (result.edit.ok && subject.is_ik_bone) {
-        note(
-            "[INFO] gizmo: this key write lands on an IK BONE THE MODEL ITSELF CARRIES ('" + op.edit_bone +
-            "'), but this session's graph has no such chain => only the key is written, no takeover marker (without a graph there is no takeover at all)");
+        note("[INFO] gizmo: this key write lands on an IK BONE THE MODEL ITSELF CARRIES ('" + op.edit_bone +
+             "'), but this session's graph has no such chain => only the key is written (without a graph this"
+             " session does not know which chain that key drives)");
     }
     fill_range_after_edit(result);
 
@@ -916,7 +916,7 @@ GizmoOpResult GizmoSession::run_edit_op(const GizmoOp &op, int index) {
     if (result.ok) {
         result.error.clear();
     } else if (result.takeover_attempted && !result.takeover.ok) {
-        result.error = "[FAIL] gizmo: the graph half did not happen (takeover marker):" + result.takeover.problem;
+        result.error = "[FAIL] gizmo: the controller key half did not happen:" + result.takeover.problem;
     } else {
         result.error = result.edit.problem;
     }
@@ -1110,8 +1110,8 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
             run_takeover_for(result, one.subject, op.edit_frame, view);
         } else if (outcome.ok && one.commits_a_candidate && one.subject.is_ik_bone) {
             note("[INFO] gizmo: this key write lands on an IK BONE THE MODEL ITSELF CARRIES ('" + one.name +
-                 "'), but this session's graph has no such chain => only the key is written, no takeover marker"
-                 " (without a graph there is no takeover at all)");
+                 "'), but this session's graph has no such chain => only the key is written (without a graph"
+                 " this session does not know which chain that key drives)");
         }
     }
     result.edit = combined;
@@ -1128,7 +1128,7 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
     if (result.ok) {
         result.error.clear();
     } else if (result.takeover_attempted && !result.takeover.ok) {
-        result.error = "[FAIL] gizmo: the graph half did not happen (takeover marker):" + result.takeover.problem;
+        result.error = "[FAIL] gizmo: the controller key half did not happen:" + result.takeover.problem;
     } else {
         result.error = result.edit.problem;
     }

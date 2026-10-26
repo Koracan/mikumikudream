@@ -27,16 +27,37 @@ struct IkConstraintLink {
     IkLinkLimit limit;
 };
 
+// 目标有三种落点：一根骨、一个控制器（按名字寻址，骨型控制器与骨同名）、一个显式的世界坐标点。
+enum class IkGoalKind { kBone = 0, kController, kPoint };
+
+// 每一条约束自报来源：从模型派生，或由控制器生成。
+enum class IkConstraintSource { kModel = 0, kController };
+
+const char *ik_goal_kind_name(IkGoalKind kind);
+bool ik_goal_kind_from_name(const std::string &name, IkGoalKind &out);
+const char *ik_constraint_source_name(IkConstraintSource source);
+bool ik_constraint_source_from_name(const std::string &name, IkConstraintSource &out);
+
 struct IkConstraint {
     std::string name;
     BoneIndex end_bone = -1;
     std::string end_name;
+    IkGoalKind goal_kind = IkGoalKind::kBone;
+    // kBone 时是那根骨的下标；kController / kPoint 时是 -1。
     BoneIndex goal_bone = -1;
+    std::string goal_bone_name;
+    // kController 时是控制器自己的名字（骨型控制器与骨同名）；其他时候为空。
+    std::string goal_controller;
+    // kPoint 时是那个世界坐标点；其他时候是零（写出去，读回来时会被校验为空语义）。
     Vec3 goal_position;
+    // 极向量是一个控制器（按名字引用），不是约束自己的语义；空 = 没有。
+    std::string pole_controller;
+    IkConstraintSource source = IkConstraintSource::kModel;
     std::vector<IkConstraintLink> links;
     int iteration_count = 40;
 
-    bool has_goal_bone() const { return goal_bone >= 0; }
+    bool has_goal_bone() const { return goal_kind == IkGoalKind::kBone && goal_bone >= 0; }
+    bool has_pole() const { return !pole_controller.empty(); }
 };
 
 enum class IkSolveOutcome {

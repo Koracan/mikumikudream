@@ -61,12 +61,23 @@ std::string join(const std::vector<std::string> &lines) {
     return text;
 }
 
-std::vector<std::uint8_t> session_bytes(const ModelInstance &model, const Motion &camera) {
-    std::vector<std::uint8_t> out;
+bool motion_bytes(const ModelInstance &model, const Motion &camera, std::vector<std::uint8_t> &out) {
     std::string error;
     io::write_vmd_bytes(draft_from_motion(model, camera, UnkeyedPlacement::Anchored).to_vmd_file(), out, &error,
                         nullptr);
-    return out;
+    return out.size() != 0;
+}
+
+bool controller_has_key(const Motion &motion, const std::string &bone, FrameIndex frame) {
+    for (const BoneTrack &track : motion.bone_tracks) {
+        if (track.bone_name != bone)
+            continue;
+        for (const BoneKeyframe &key : track.keyframes) {
+            if (key.frame == frame)
+                return true;
+        }
+    }
+    return false;
 }
 
 struct Probe {
@@ -88,20 +99,21 @@ struct Probe {
 Operator make_ik_takeover_probe_operator() {
     Operator op{"ik_takeover_probe", {kWayExecute, false, false, OperatorVisibility::Internal, true}};
     op.summary =
-        "self-check: run one IK takeover through the window's own entry point and compare what it produces with the command line's";
+        "self-check: run one grab through the window's own entry point and compare the controller key it writes with the command line's";
     op.params = {
         {"model", true, "PMX/PMD file to read: the graph is derived from its own IK bones", "", ParamType::Text},
         {"motion", true,
-         "VMD motion for the session (read only); it must switch the grabbed IK off on --off_frame and on on --frame",
+         "VMD motion for the session (read only); it must switch the grabbed controller off on --off_frame and on on --frame",
          "", ParamType::Text},
-        {"chain", true, "the IK bone whose translate handle is grabbed", "", ParamType::Text},
-        {"frame", true, "a frame where that IK is on: the takeover must show up in the graph", "", ParamType::Integer},
-        {"off_frame", true, "a frame where that IK is off: the takeover must be refused by name", "",
+        {"chain", true, "the controller whose translate handle is grabbed", "", ParamType::Text},
+        {"frame", true, "a frame where that controller is on: the key must show up in the motion", "",
          ParamType::Integer},
-        {"pre_graph", true, "write the derived graph here, before any takeover", "", ParamType::Text},
-        {"invoke_graph", true, "write the graph the window's entry point produced here", "", ParamType::Text},
-        {"execute_graph", true,
-         "write the graph the command line produced here: the two files must be identical byte for byte", "",
+        {"off_frame", true, "a frame where that controller is off: the grab must be refused by name", "",
+         ParamType::Integer},
+        {"pre_graph", true, "write the derived graph here, before any grab", "", ParamType::Text},
+        {"invoke_motion", true, "write the motion the window's entry point produced here", "", ParamType::Text},
+        {"execute_motion", true,
+         "write the motion the command line produced here: the two files must be identical byte for byte", "",
          ParamType::Text},
     };
     op.execute = [](const Params &params) -> OperatorResult {
@@ -111,7 +123,7 @@ Operator make_ik_takeover_probe_operator() {
             return it == params.end() ? std::string() : it->second;
         };
         for (const char *key :
-             {"model", "motion", "chain", "frame", "off_frame", "pre_graph", "invoke_graph", "execute_graph"}) {
+             {"model", "motion", "chain", "frame", "off_frame", "pre_graph", "invoke_motion", "execute_motion"}) {
             if (param(key).empty())
                 return fail(std::string("ik_takeover_probe requires --") + key);
         }
@@ -146,6 +158,12 @@ Operator make_ik_takeover_probe_operator() {
         probe.check(derived_ok && !derived.empty() && derived.size() == enabled_ik,
                     "the derivation gives one constraint per ENABLED model IK (" + std::to_string(derived.size()) +
                         " vs " + std::to_string(enabled_ik) + " enabled)");
+        std::size_t from_model = 0;
+        for (const IkConstraint &constraint : derived) {
+            if (constraint.source == IkConstraintSource::kModel)
+                from_model++;
+        }
+        probe.check(from_model == derived.size(), "every derived constraint says source=model");
 
         IkConstraintGraph graph;
         ik_constraint_graph_capture_model(graph, scene.models[0]);
@@ -157,16 +175,15 @@ Operator make_ik_takeover_probe_operator() {
         IkConstraintGraph reparsed;
         probe.check(ik_constraint_graph_from_text(pre_text, reparsed, graph_error),
                     "the derived graph parses back (" + graph_error + ")");
+        probe.check(ik_constraint_graph_to_text(reparsed) == pre_text, "the derived graph round trips byte for byte");
         probe.check(ik_constraint_graph_matches_model(reparsed, scene.models[0], graph_error),
                     "the derived graph matches the model (" + graph_error + ")");
-        probe.check(graph.takeover.empty(), "the derived graph has no taken over frame yet (takeover.count == 0)");
 
         InteractionContext ctx;
         ctx.scene = &scene;
         ctx.active_model = 0;
         ctx.frame = std::stoi(on_frame);
         ctx.ik_graph = &graph;
-        const std::string graph_before = ik_constraint_graph_to_text(graph);
 
         Params invoke_params;
         invoke_params["chain"] = chain;
@@ -181,42 +198,39 @@ Operator make_ik_takeover_probe_operator() {
         probe.check(!invoke_result.log.empty() &&
                         invoke_result.log.back().compare(0, std::string("[OK] ").size(), "[OK] ") == 0,
                     "the interactive entry reports [OK]: " + join(invoke_result.log));
+        probe.check(ik_constraint_graph_to_text(graph) == pre_text,
+                    "the grab left the constraint graph byte identical");
+        probe.check(controller_has_key(scene.models[0].motion, chain, static_cast<FrameIndex>(std::stoi(on_frame))),
+                    "the grabbed controller carries a key at frame " + on_frame + " in the session's motion");
+        probe.check(
+            !controller_has_key(scene.models[0].motion, chain, static_cast<FrameIndex>(std::stoi(on_frame) + 1)),
+            "no key was written on the frame next to it (one grab is ONE frame)");
 
-        const std::string graph_after = ik_constraint_graph_to_text(graph);
-        probe.check(graph_after != graph_before,
-                    "the graph text really changed (before=" + std::to_string(graph_before.size()) +
-                        " bytes, after=" + std::to_string(graph_after.size()) + " bytes)");
-        probe.check(graph.takeover.size() == 1 && graph.takeover[0].frame == std::stoi(on_frame),
-                    "the graph carries exactly ONE taken over frame and it is " + on_frame);
-        probe.check(graph_after.find("takeover.count=1") != std::string::npos &&
-                        graph_after.find("takeover.0.frame=" + on_frame) != std::string::npos,
-                    "the written text says takeover.count=1 / takeover.0.frame=" + on_frame);
-        probe.check(graph_before.find("takeover.count=0") != std::string::npos,
-                    "the BEFORE text said takeover.count=0 (so the change is the takeover, not formatting)");
-        probe.check(join(invoke_result.log).find("goal=snapshot") != std::string::npos,
-                    "the log says the mark is the SNAPSHOT semantics (the goal point is not in the channel)");
-
-        const std::vector<std::uint8_t> session_motion = session_bytes(scene.models[0], camera);
-        probe.check(session_motion == source_bytes,
-                    "the session's MOTION is byte for byte the source file (the takeover touched only the graph)");
+        std::vector<std::uint8_t> invoke_motion;
+        probe.check(motion_bytes(scene.models[0], camera, invoke_motion),
+                    "the session's motion re-encodes for the independent front");
+        probe.check(invoke_motion != source_bytes,
+                    "the session's motion is NOT the source file any more (the grab wrote the controller's key)");
+        probe.check(write_text(param("invoke_motion"), std::string(invoke_motion.begin(), invoke_motion.end())),
+                    "the invoke motion was written: " + param("invoke_motion"));
 
         OperatorResult repeat_result;
         const CallStatus repeat_status =
             call_operator("ik_takeover", invoke_params, repeat_result, Way::Invoke, &ctx, &problem);
         probe.check(repeat_status == CallStatus::Ran && repeat_result.ok,
                     "repeating the same grab is a no-op that still judges ok: " + join(repeat_result.log));
-        probe.check(ik_constraint_graph_to_text(graph) == graph_after, "the repeat did not change a byte of the graph");
-        probe.check(join(repeat_result.log).find("already_taken_over=true") != std::string::npos,
-                    "the repeat report says already_taken_over=true");
+        probe.check(join(repeat_result.log).find("already carries a key") != std::string::npos,
+                    "the repeat report says the controller already carries a key there");
+        std::vector<std::uint8_t> repeat_motion;
+        motion_bytes(scene.models[0], camera, repeat_motion);
+        probe.check(repeat_motion == invoke_motion, "the repeat did not change a byte of the motion");
 
-        probe.check(write_text(param("invoke_graph"), graph_after),
-                    "the invoke graph was written: " + param("invoke_graph"));
-        probe.check(write_text(param("execute_graph"), pre_text),
-                    "a fresh copy of the pre-invoke graph is on disk: " + param("execute_graph"));
         Params execute_params;
         execute_params["model"] = model_path;
-        execute_params["bindings"] = param("execute_graph");
+        execute_params["bindings"] = param("pre_graph");
+        execute_params["motion"] = motion_path;
         execute_params["frame"] = on_frame;
+        execute_params["output"] = param("execute_motion");
         OperatorResult execute_result;
         const CallStatus execute_status =
             call_operator("ik_takeover", execute_params, execute_result, Way::Execute, nullptr, &problem);
@@ -225,9 +239,8 @@ Operator make_ik_takeover_probe_operator() {
             "execute ik_takeover ran and judged ok (status=" + std::to_string(static_cast<int>(execute_status)) +
                 ", problem='" + problem + "'): " + join(execute_result.log));
         std::vector<std::uint8_t> execute_bytes;
-        read_bytes(param("execute_graph"), execute_bytes);
-        const std::string execute_text(execute_bytes.begin(), execute_bytes.end());
-        probe.check(execute_text == graph_after, "the invoke graph == the execute graph, byte for byte");
+        read_bytes(param("execute_motion"), execute_bytes);
+        probe.check(execute_bytes == invoke_motion, "the invoke motion == the execute motion, byte for byte");
 
         {
             Params off = invoke_params;
@@ -236,13 +249,14 @@ Operator make_ik_takeover_probe_operator() {
             const CallStatus off_status = call_operator("ik_takeover", off, off_result, Way::Invoke, &ctx, &problem);
             const std::string off_log = join(off_result.log);
             probe.check(off_status == CallStatus::Ran && !off_result.ok,
-                        "a frame where this IK is SWITCHED OFF is a judged refusal: " + off_log);
+                        "a frame where this controller is SWITCHED OFF is a judged refusal: " + off_log);
             probe.check(off_log.find(chain) != std::string::npos && off_log.find(off_frame) != std::string::npos &&
                             off_log.find("SWITCHED OFF") != std::string::npos &&
                             off_log.find("NOTHING was written") != std::string::npos,
-                        "the refusal names the IK bone, the frame, the switch state and that nothing was written");
-            probe.check(ik_constraint_graph_to_text(graph) == graph_after,
-                        "the IK-off refusal left the graph exactly as it was");
+                        "the refusal names the controller, the frame, the switch state and that nothing was written");
+            std::vector<std::uint8_t> off_motion;
+            motion_bytes(scene.models[0], camera, off_motion);
+            probe.check(off_motion == invoke_motion, "the IK-off refusal left the motion exactly as it was");
         }
 
         {
@@ -255,14 +269,13 @@ Operator make_ik_takeover_probe_operator() {
             probe.check(goal_status == CallStatus::FlagScopeRefused && !goal_result.ok && goal_result.refused,
                         "the interactive entry REFUSES --goal (a refusal: nothing was done): " + goal_log);
             probe.check(goal_log.find("--goal") != std::string::npos &&
-                            goal_log.find("IK bone's OWN key") != std::string::npos,
+                            goal_log.find("controller's own key") != std::string::npos,
                         "the refusal says where the goal point actually lives");
-            probe.check(ik_constraint_graph_to_text(graph) == graph_after, "the --goal refusal left the graph alone");
         }
 
-        for (const char *key : {"model", "motion", "bindings", "frames"}) {
+        for (const char *key : {"model", "motion", "bindings"}) {
             Params bad = invoke_params;
-            bad[key] = std::string(key) == "frames" ? std::string("1-2") : std::string("never/") + key;
+            bad[key] = std::string("never/") + key;
             OperatorResult bad_result;
             const CallStatus bad_status = call_operator("ik_takeover", bad, bad_result, Way::Invoke, &ctx, &problem);
             const std::string bad_log = join(bad_result.log);
@@ -275,14 +288,18 @@ Operator make_ik_takeover_probe_operator() {
         }
         {
             Params bad = invoke_params;
-            bad["output"] = "never/output.vmd";
+            bad["threshold"] = "1";
             OperatorResult bad_result;
             const CallStatus bad_status = call_operator("ik_takeover", bad, bad_result, Way::Invoke, &ctx, &problem);
             probe.check(bad_status == CallStatus::InvalidParams && !bad_result.ok &&
-                            join(bad_result.log).find("--output") != std::string::npos,
+                            join(bad_result.log).find("--threshold") != std::string::npos,
                         "an undeclared flag is refused by the parameter table by name");
         }
-        probe.check(ik_constraint_graph_to_text(graph) == graph_after, "no refused call changed the graph");
+        {
+            std::vector<std::uint8_t> after_refusals;
+            motion_bytes(scene.models[0], camera, after_refusals);
+            probe.check(after_refusals == invoke_motion, "no refused call changed the motion");
+        }
 
         {
             Params unknown = invoke_params;
@@ -295,19 +312,6 @@ Operator make_ik_takeover_probe_operator() {
                             unknown_log.find("this-chain-does-not-exist") != std::string::npos &&
                             unknown_log.find("no chain in this constraint graph matches") != std::string::npos,
                         "an unknown chain is a NAMED refusal");
-        }
-
-        {
-            for (const std::string &token : {chain, graph.constraints[0].name, std::string("0")}) {
-                Params by = invoke_params;
-                by["chain"] = token;
-                OperatorResult by_result;
-                const CallStatus by_status = call_operator("ik_takeover", by, by_result, Way::Invoke, &ctx, &problem);
-                probe.check(by_status == CallStatus::Ran && by_result.ok,
-                            "chain token '" + token + "' resolves to a constraint: " + join(by_result.log));
-            }
-            probe.check(ik_constraint_graph_to_text(graph) == graph_after,
-                        "resolving the same chain three ways still leaves the graph byte identical");
         }
 
         {
@@ -329,19 +333,17 @@ Operator make_ik_takeover_probe_operator() {
             probe.check(no_scene_status == CallStatus::ContextRefused && !no_scene_result.ok &&
                             join(no_scene_result.log).find("no scene") != std::string::npos,
                         "a context without a scene is a NAMED refusal");
-            probe.check(ik_constraint_graph_to_text(graph) == graph_after, "the refusals above changed nothing");
         }
 
         {
             Params chain_on_execute = execute_params;
-            chain_on_execute["bindings"] = param("execute_graph");
             chain_on_execute["chain"] = chain;
             OperatorResult refused;
             const CallStatus status =
                 call_operator("ik_takeover", chain_on_execute, refused, Way::Execute, nullptr, &problem);
             probe.check(status == CallStatus::FlagScopeRefused && !refused.ok && refused.refused &&
                             join(refused.log).find("--chain") != std::string::npos,
-                        "the headless entry refuses --chain by name, as a refusal (it takes the WHOLE graph over)");
+                        "the headless entry refuses --chain by name, as a refusal (it keys the WHOLE graph)");
         }
 
         OperatorResult result;

@@ -490,11 +490,9 @@ void GizmoSession::adopt(TimelineSession &session, const GizmoSessionRequest &re
     if (timeline().has_ik_graph()) {
         note(
             "[INFO] gizmo: this session holds a CONSTRAINT GRAPH:" + std::to_string(ik_graph_constraints()) +
-            " constraints / " + std::to_string(ik_graph_taken_over()) +
-            " takeover frames, text sha256=" + ik_graph_sha256() +
-            " (it is a sibling of Scene, it is not in Scene and not in an edit request; the only writer is the interactive entry of the operator " +
-            std::string(kTakeoverOperatorName) +
-            " - both the marker and the restore-as-recorded live in that one operator)");
+            " constraints / " + std::to_string(ik_graph_driven_frames()) +
+            " frame(s) driven by its controllers, text sha256=" + ik_graph_sha256() +
+            " (it is a sibling of Scene, it is not in Scene and not in an edit request; a grab keys the controller and never writes this graph)");
     } else {
         note(
             "[INFO] gizmo: this session has NO constraint graph (--ik-graph was not given) => the graph cell of the summary names " +
@@ -755,16 +753,16 @@ void GizmoSession::run_takeover_for(GizmoOpResult &result, const TakeoverSubject
          "' found=" + (result.takeover.operator_found ? "1" : "0") + " status=" + result.takeover.status +
          " wrote_edit=" + (result.takeover.wrote_edit ? "1" : "0") + "; graph text sha256 " +
          (result.graph_sha_before.empty() ? std::string("absent") : result.graph_sha_before) + " -> " +
-         (result.graph_sha_after.empty() ? std::string("absent") : result.graph_sha_after) + " (takeover frames " +
-         std::to_string(timeline().has_ik_graph() ? timeline().ik_graph().takeover.size() : 0) + "; the summary cell " +
-         result.graph_slot_before + " -> " + result.graph_slot_after + ")");
+         (result.graph_sha_after.empty() ? std::string("absent") : result.graph_sha_after) + " (driven frames " +
+         std::to_string(ik_graph_driven_frames()) + "; the summary cell " + result.graph_slot_before + " -> " +
+         result.graph_slot_after + ")");
     for (const std::string &line : split(result.takeover.log, '\n')) {
         if (!line.empty())
             note(line);
     }
     if (!result.takeover.ok) {
         result.ok = false;
-        result.error = "[FAIL] gizmo: the graph half did not happen (takeover marker):" + result.takeover.problem;
+        result.error = "[FAIL] gizmo: the controller key half did not happen:" + result.takeover.problem;
         note(result.error);
     }
 }

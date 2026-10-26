@@ -308,8 +308,8 @@ Operator make_timeline_dump_operator() {
          "", ParamType::Integer},
         {"end", false, "the last frame of the range (default: the motion's last frame)", "", ParamType::Integer},
         {"ik-graph", false,
-         "the constraint graph (.ikgraph) this session holds; without it there is no IK grab takeover", "",
-         ParamType::Text},
+         "the constraint graph (.ikgraph) this session holds; without it a grab cannot tell which chain it is about",
+         "", ParamType::Text},
         {"project-load", false,
          "open the session from this project file instead; every other session-source parameter is inside that"
          " file, so it is refused together with them",

@@ -79,11 +79,6 @@ struct IkTakeoverRequest {
 
 EditOutcome apply_takeover_request(TimelineSession &session, const IkTakeoverRequest &request,
                                    const mmdm::BoneSelection *selection = nullptr);
-EditOutcome apply_takeover_restore_request(TimelineSession &session, const IkTakeoverRestore &restore,
-                                           const mmdm::BoneSelection *selection = nullptr);
-
-enum class TakeoverBypass { None, Mark, Restore, Both };
-TakeoverBypass takeover_bypass_from_environment(std::string *warn_line);
 
 EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &request,
                                const mmdm::BoneSelection *selection = nullptr, const CarrierVerdict *carrier = nullptr);

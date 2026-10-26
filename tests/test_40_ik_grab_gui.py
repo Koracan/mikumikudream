@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
 """削过（票 11）：删掉的是同一件坏事在第二条入口上的重演（鼠标那一臂的 ik-off 拒绝）与注入缝自己的拼错处理（is not recognised 是措辞）。重新立：那条拒绝只在鼠标那一臂上成立。
 
-削过（票 15c）：两处拒绝里的 NOTHING was written 改成读 ik_graph_taken_over 那一格（=0）；那句措辞不再判。"""
+票 02 改判：接管账没有了，「这一帧由 IK 驱动」= 这一帧有没有那个控制器的键。
+- 一次抓取写的是控制器自己的键，图一个字节都不动（原判据读的是图里那一格 takeover.count 与图文本的 sha 变化）；
+- 一次手势仍是一条事务，但栈上只剩一条 delta（kind=bone_key），撤销把动作的字节还回源文件；
+- 两条注入（MMDM_TAKEOVER_BYPASS 的两个方向）随图写入那一半一起删掉：抓取不再写图，那条缝没有主体了，
+  而"键只能由算子写"这条不变量由既有的 $MMDM_EDIT_BYPASS 守着（它的反证在 test_37 / test_41 那一族里）。
+- 量"抓了哪几帧"改用产品自报的 ik_graph_driven_frames（这一份动作里由控制器键驱动的帧数）。
+"""
 import json
 import math
 import os
@@ -37,7 +43,7 @@ IK_BONE_INDEX = 5
 ON_FRAME = 20
 OFF_FRAME = 12
 
-INJECTIONS = ("MMDM_TAKEOVER_BYPASS", "MMDM_GIZMO_FLIP_AXIS", "MMDM_EDIT_BYPASS", "MMDM_RESTORE_BYPASS",
+INJECTIONS = ("MMDM_GIZMO_FLIP_AXIS", "MMDM_EDIT_BYPASS", "MMDM_RESTORE_BYPASS",
               "MMDM_GIZMO_HIT_NEAREST", "MMDM_GIZMO_IGNORE_CONSTRAINT", "MMDM_TIMELINE_CACHE_CORRUPT",
               "MMDM_TIMELINE_WRITE_EDIT", "MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_VIEWPORT_CORRUPT_VERTEX")
 
@@ -95,21 +101,6 @@ def world_position(matrix_text):
     value = [float(piece) for piece in matrix_text.split(",")]
     return (value[3], value[7], value[11])
 
-def parse_ik_graph_text(text):
-    frames = []
-    count = None
-    for line in text.splitlines():
-        line = line.strip()
-        if line.startswith("takeover.count="):
-            count = int(line.split("=", 1)[1])
-        elif line.startswith("takeover.") and ".frame=" in line:
-            frames.append(int(line.rsplit("=", 1)[1]))
-    if count is None:
-        raise AssertionError("the graph text handed over by the session carries no takeover.count= (did the format change?)")
-    if count != len(frames):
-        raise AssertionError("takeover.count=%d but %d entries were counted (did the format change?)" % (count, len(frames)))
-    return sorted(frames)
-
 
 def hit_pixels_around(pivot, radii=(30.0, 45.0)):
     out = []
@@ -147,8 +138,9 @@ def setUpModule():
     derive = run_cli("ik_graph_from_model", "--model", LEG_PMX, "--bindings", DERIVED)
     if derive.returncode != 0:
         raise AssertionError("ik_graph_from_model failed (the standalone producer cannot derive a graph): %s" % digest_text(derive))
-    if parse_ik_graph_text(read_bytes(DERIVED).decode("utf-8")) != []:
-        raise AssertionError("a freshly derived graph must not carry takeover frames")
+    text = read_bytes(DERIVED).decode("utf-8")
+    if "takeover" in text:
+        raise AssertionError("a freshly derived graph still carries a per frame takeover account")
 
 
 class IkGrabChannelGuiTest(unittest.TestCase):
@@ -167,7 +159,6 @@ class IkGrabChannelGuiTest(unittest.TestCase):
                          "the graph cell of the summary must be the **sha256 of the real graph** (of the text the single serializer writes)")
         self.assertEqual(dump["ik_graph_text_sha256"], derived_sha)
         self.assertEqual(dump["ik_graph_constraints"], 1)
-        self.assertEqual(dump["ik_graph_taken_over"], 0)
         self.assertEqual(read_bytes(out_graph), read_bytes(DERIVED), "the graph the session handed over is not the derived graph byte for byte")
         self.assertNotEqual(dump["edit_before_sha256"], dump_without["edit_before_sha256"],
                             "the summary is the same with and without a graph => the graph cell is not part of it")
@@ -175,11 +166,10 @@ class IkGrabChannelGuiTest(unittest.TestCase):
               % (dump["edit_before_sha256"], dump["edit_graph"][:23],
                  dump_without["edit_before_sha256"], dump_without["edit_graph"]))
 
-
-    def test_J1_grab_translate_handle_takes_the_frame_over(self):
+    def test_J1_grab_translate_handle_keys_the_controller_and_leaves_the_graph_alone(self):
         (px, py), _ = find_handle_pixel("leg", "translate", "translate_x")
         out_graph = os.path.join(TMP, "grab20.ikgraph")
-        #   一次手势 = 拖 + 回车：松开只结束这次拖拽，写键与接管标记都在回车那一下（keypose 那条动作）。
+        #   一次手势 = 拖 + 回车：松开只结束这次拖拽，键在回车那一下写（keypose 那条动作）。
         proc, dump = gizmo_dump("grab20.json",
                                 ["select:%d" % IK_BONE_INDEX,
                                  "grab:translate:world:axis:0:%.1f,%.1f:%.1f,%.1f" % (px, py, px + 20, py),
@@ -196,7 +186,7 @@ class IkGrabChannelGuiTest(unittest.TestCase):
         self.assertTrue(result["ok"], result.get("error"))
         self.assertTrue(result["takeover_considered"], "this grab was not treated as a takeover (the bone is an IK bone)")
         self.assertEqual(result["takeover_chain"], IK_BONE)
-        self.assertTrue(result["takeover_attempted"], "the 'write one marker' step was never run through the operator")
+        self.assertTrue(result["takeover_attempted"], "the step that makes sure the controller's key exists was never run through the operator")
         self.assertTrue(result["takeover"]["ok"], result["takeover"]["problem"])
         self.assertEqual(result["takeover"]["operator"], "ik_takeover")
 
@@ -215,19 +205,24 @@ class IkGrabChannelGuiTest(unittest.TestCase):
                          "writing the candidate pose changed the bytes to upload: the key does not reproduce what the"
                          " drag showed")
 
-        self.assertNotEqual(result["graph_sha_before"], result["graph_sha_after"], "the sha of the graph text did not change")
+        self.assertEqual(result["graph_sha_before"], result["graph_sha_after"],
+                         "the grab changed the constraint graph: a grab keys the controller, it does not write the graph")
         self.assertEqual(result["graph_sha_before"], sha256_file(DERIVED))
-        self.assertEqual(dump["ik_graph_taken_over"], 1)
-        self.assertEqual(parse_ik_graph_text(read_bytes(out_graph).decode("utf-8")), [ON_FRAME])
+        self.assertEqual(read_bytes(out_graph), read_bytes(DERIVED),
+                         "the graph the session handed over is not the derived graph byte for byte")
 
+        #   同一条命令行入口：它也只写动作里的键，图一个字节都不动。
         cli_marked = os.path.join(TMP, "grab20-cli.ikgraph")
         shutil.copyfile(DERIVED, cli_marked)
-        mark = run_cli("ik_takeover", "--model", LEG_PMX, "--bindings", cli_marked, "--frame", str(ON_FRAME))
+        cli_motion = os.path.join(TMP, "grab20-cli.vmd")
+        mark = run_cli("ik_takeover", "--model", LEG_PMX, "--bindings", cli_marked, "--motion", LEG_VMD,
+                       "--frame", str(ON_FRAME), "--output", cli_motion)
         self.assertEqual(mark.returncode, 0, digest_text(mark))
-        self.assertEqual(read_bytes(out_graph), read_bytes(cli_marked), "the graph the session wrote != the graph the CLI wrote (byte for byte)")
-        print("[t40-gui] J1: amount=%.9g vs along-axis displacement=%.9g (diff %.3g); graph %s -> %s; artifact %d bytes sha256=%s"
+        self.assertEqual(read_bytes(cli_marked), read_bytes(DERIVED),
+                         "the CLI entry rewrote the constraint graph")
+        print("[t40-gui] J1: amount=%.9g vs along-axis displacement=%.9g (diff %.3g); graph unchanged (%s); the CLI wrote %d bytes of motion"
               % (amount, along, abs(along - amount), result["graph_sha_before"][:12],
-                 result["graph_sha_after"][:12], os.path.getsize(out_graph), sha256_file(out_graph)[:16]))
+                 os.path.getsize(cli_motion) if os.path.isfile(cli_motion) else -1))
 
     def test_J1_failure_path_flip_axis_makes_the_gesture_fail(self):
         (px, py), _ = find_handle_pixel("leg", "translate", "translate_x")
@@ -246,7 +241,6 @@ class IkGrabChannelGuiTest(unittest.TestCase):
         print("[t40-gui] J1 counter-proof ($MMDM_GIZMO_FLIP_AXIS=x): rc=%d | %s"
               % (proc.returncode, (result.get("error") or "")[:130]))
 
-
     def test_J2_ik_off_frame_is_named_and_nothing_is_written(self):
         out_graph = os.path.join(TMP, "off12.ikgraph")
         proc, dump = gizmo_dump("off12.json", ["setkey:%s:%d:0.05,0,0:0,0,0,1" % (IK_BONE, OFF_FRAME)],
@@ -257,8 +251,6 @@ class IkGrabChannelGuiTest(unittest.TestCase):
         self.assertTrue(result["takeover_refused"], "the frame with IK off was not refused by name")
         self.assertTrue(result["takeover_ik_off"])
         self.assertIn("SWITCHED OFF", result["takeover_problem"])
-        self.assertEqual(dump["ik_graph_taken_over"], 0,
-                         "the refused frame was handed to the takeover table anyway")
         self.assertIn(IK_BONE, result["takeover_problem"])
         self.assertIn("frame %d" % OFF_FRAME, result["takeover_problem"])
         self.assertFalse(result["edit"]["attempted"], "the refused run handed the key to the operator anyway")
@@ -266,13 +258,14 @@ class IkGrabChannelGuiTest(unittest.TestCase):
         self.assertTrue(dump["edit_unchanged"], "the digest of the edit data changed after the refusal => someone wrote something")
         self.assertFalse(result["upload_changed"])
         self.assertEqual(result["upload_before"]["digest"], result["upload_after"]["digest"])
-        self.assertEqual(result["graph_sha_before"], result["graph_sha_after"])
-        self.assertEqual(read_bytes(out_graph), read_bytes(DERIVED), "the graph changed after the refusal")
+        self.assertEqual(dump["ik_graph_driven_frames"], 2,
+                         "the refused run keyed a frame anyway (this motion drives exactly two frames)")
+        self.assertFalse(os.path.isfile(out_graph),
+                         "a refused run wrote the graph out anyway (a refusal leaves no product behind)")
         self.assertEqual(dump["undo_depth"], 0, "a refused run must not leave an entry on the undo stack")
         print("[t40-gui] J2: rc=%d | %s" % (proc.returncode, result["takeover_problem"][:150]))
 
     def test_J2_rotate_handle_of_an_ik_bone_is_refused_by_name(self):
-        rx, ry = None, None
         probe, dump = gizmo_dump("rotate-probe.json", ["select:%d" % IK_BONE_INDEX, "hit:rotate:8,8"],
                                  extra=["--ik-graph", DERIVED])
         self.assertEqual(probe.returncode, 0, digest_text(probe))
@@ -301,61 +294,15 @@ class IkGrabChannelGuiTest(unittest.TestCase):
         result = dump["results"][2]
         self.assertTrue(result["takeover_refused"], "the rotation handle holding the IK bone was not picked by name")
         self.assertIn("ROTATE handle", result["takeover_problem"])
-        self.assertEqual(dump["ik_graph_taken_over"], 0,
-                         "the refused rotation handle still wrote a takeover entry")
         self.assertFalse(result["edit"]["attempted"], "the refused run wrote keys anyway")
         self.assertTrue(dump["edit_unchanged"])
         self.assertFalse(result["upload_changed"])
-        self.assertEqual(read_bytes(out_graph), read_bytes(DERIVED))
+        self.assertFalse(os.path.isfile(out_graph),
+                         "a refused run wrote the graph out anyway (a refusal leaves no product behind)")
         print("[t40-gui] rotate handle (hit %s): rc=%d | %s"
               % (handle, proc.returncode, result["takeover_problem"][:120]))
 
-
-    def test_J5_mark_direction_bypassing_the_operator_is_caught(self):
-        ops = ["setkey:%s:%d:0.05,0,0:0,0,0,1" % (IK_BONE, ON_FRAME)]
-        proc, dump = gizmo_dump("bypass-mark.json", ops, extra=["--ik-graph", DERIVED],
-                                env={"MMDM_TAKEOVER_BYPASS": "direct-write"})
-        text = digest_text(proc)
-        self.assertEqual(proc.returncode, 1, text)
-        self.assertIn("MMDM_TAKEOVER_BYPASS", text)
-        result = dump["results"][0]
-        self.assertNotEqual(result["graph_sha_before"], result["graph_sha_after"],
-                            "the injection did **not** change the graph => this shot is a blank bullet (the addendum of  asks for it by name)")
-        self.assertEqual(result["takeover"]["status"], "bypassed")
-        self.assertTrue(result["takeover"]["bypassed"])
-        self.assertNotEqual(dump["violation"], "", "the graph was changed behind the operator's back, yet the full run named no violation")
-        print("[t40-gui] J5 (mark direction): the injection really changed the graph %s -> %s, status=%s"
-              % (result["graph_sha_before"][:12], result["graph_sha_after"][:12],
-                 result["takeover"]["status"]))
-
-    def test_J5_restore_direction_bypassing_the_operator_is_caught(self):
-        ops = ["setkey:%s:%d:0.05,0,0:0,0,0,1" % (IK_BONE, ON_FRAME), "undo"]
-        out_ok = os.path.join(TMP, "restore-ok.ikgraph")
-        green, dump_green = gizmo_dump("restore-ok.json", ops,
-                                       extra=["--ik-graph", DERIVED, "--ik-graph-out", out_ok])
-        self.assertEqual(green.returncode, 0, digest_text(green))
-        self.assertTrue(dump_green["results"][1]["undo_ok"], dump_green["results"][1]["undo_problem"])
-        self.assertEqual(read_bytes(out_ok), read_bytes(DERIVED))
-        out_by = os.path.join(TMP, "restore-bypass.ikgraph")
-        proc, dump = gizmo_dump("restore-bypass.json", ops,
-                                extra=["--ik-graph", DERIVED, "--ik-graph-out", out_by],
-                                env={"MMDM_TAKEOVER_BYPASS": "direct-write-restore"})
-        text = digest_text(proc)
-        self.assertEqual(proc.returncode, 1, text)
-        self.assertIn("MMDM_TAKEOVER_BYPASS", text)
-        mark, undo = dump["results"][0], dump["results"][1]
-        self.assertTrue(mark["takeover"]["ok"], "the marker direction must not be bypassed by this value")
-        self.assertFalse(undo["undo_ok"], "the restore that bypassed the operator was taken for a success")
-        self.assertNotEqual(undo["graph_sha_before"], undo["graph_sha_after"],
-                            "the injection did **not** change the graph => vacuous counter-evidence")
-        self.assertIn("bypassed", undo["undo_problem"])
-        self.assertFalse(undo["graph_restored"])
-        print("[t40-gui] J5 (undo direction): graph %s -> %s, the undo names: %s"
-              % (undo["graph_sha_before"][:12], undo["graph_sha_after"][:12],
-                 undo["undo_problem"][:110]))
-
-
-    def test_J7_J8_one_gesture_is_one_undo_transaction_and_one_undo_reverts_both_halves(self):
+    def test_J7_J8_one_gesture_is_one_undo_transaction_and_one_undo_reverts_the_key(self):
         out_graph = os.path.join(TMP, "undo.ikgraph")
         proc, dump = gizmo_dump("undo.json",
                                 ["setkey:%s:%d:0.05,0,0:0,0,0,1" % (IK_BONE, ON_FRAME), "undo"],
@@ -365,45 +312,49 @@ class IkGrabChannelGuiTest(unittest.TestCase):
         edit, undo = dump["results"][0], dump["results"][1]
         self.assertEqual(edit["undo_depth"], 1)
         self.assertEqual(edit["undo_cursor"], 1)
-        self.assertEqual(edit["undo_record_calls"], 2, "the two state changes should each record one delta")
+        self.assertEqual(edit["undo_record_calls"], 1,
+                         "this gesture writes ONE key (a grab has no second record any more): it must be one delta")
         self.assertEqual(edit["undo_dangling_deltas"], 0, "some delta landed outside the transaction")
-        self.assertIn("deltas=2", edit["undo_top"], "the transaction on top of the stack is not two deltas: %s" % edit["undo_top"][:120])
+        self.assertIn("deltas=1", edit["undo_top"], "the transaction on top of the stack is not one delta: %s" % edit["undo_top"][:120])
         self.assertIn("kind=bone_key", edit["undo_top"])
-        self.assertIn("kind=ik_takeover", edit["undo_top"])
         self.assertTrue(undo["undo_ok"], undo["undo_problem"])
-        self.assertEqual(undo["undo_deltas"], 2)
+        self.assertEqual(undo["undo_deltas"], 1)
         self.assertEqual(undo["undo_cursor_before"], 1)
         self.assertEqual(undo["undo_cursor_after"], 0)
-        self.assertTrue(undo["graph_restored"], undo["graph_problem"])
         self.assertEqual(undo["undo_digest_after"], dump["edit_before_sha256"],
                          "after the undo the session digest did not return bit for bit to the pre-edit one")
-        self.assertEqual(read_bytes(out_graph), read_bytes(DERIVED), "after the undo the graph did not return to the derived graph")
+        self.assertEqual(read_bytes(out_graph), read_bytes(DERIVED), "the graph moved although nothing writes it")
         self.assertEqual(undo["undo_product_bytes"], os.path.getsize(LEG_VMD))
         self.assertEqual(undo["undo_product_sha256"], sha256_file(LEG_VMD),
-                         "after the undo the product bytes != the source file bytes (the key half did not roll back cleanly)")
-        self.assertIn("motion_restore_record", text)
-        print("[t40-gui] J7/J8: the entry has deltas=2; after the undo digest=%s (== before the edit); graph %s -> %s; product %s (== source)"
+                         "after the undo the product bytes != the source file bytes (the key did not roll back cleanly)")
+        self.assertIn("ik_takeover", text)
+        print("[t40-gui] J7/J8: one delta; after the undo digest=%s (== before the edit); graph %s -> %s; product %s (== source)"
               % (undo["undo_digest_after"][:12], undo["graph_sha_before"][:12],
                  undo["graph_sha_after"][:12], undo["undo_product_sha256"][:16]))
 
-
-    def test_J6_only_the_grabbed_frame_is_marked(self):
+    def test_J6_only_the_grabbed_frame_is_keyed(self):
         out_graph = os.path.join(TMP, "j6.ikgraph")
         proc, dump = gizmo_dump("j6.json", ["setkey:%s:%d:0.05,0,0:0,0,0,1" % (IK_BONE, ON_FRAME)],
                                 extra=["--ik-graph", DERIVED, "--ik-graph-out", out_graph])
         self.assertEqual(proc.returncode, 0, digest_text(proc))
-        marked = parse_ik_graph_text(read_bytes(out_graph).decode("utf-8"))
-        self.assertEqual(marked, [ON_FRAME], "the session marked more frames than the one I clicked: %r" % (marked,))
+        self.assertEqual(read_bytes(out_graph), read_bytes(DERIVED), "the session's grab wrote the graph")
+        one_frame = dump["ik_graph_driven_frames"]
+        self.assertEqual(one_frame, 3, "the grabbed frame is not counted among the driven ones (this motion drives 2)")
         whole = os.path.join(TMP, "j6-all.ikgraph")
         shutil.copyfile(DERIVED, whole)
         allmotion = run_cli("ik_takeover", "--model", LEG_PMX, "--bindings", whole, "--frames", "all",
-                            "--motion", LEG_VMD)
+                            "--motion", LEG_VMD, "--output", os.path.join(TMP, "j6-all.vmd"))
         self.assertEqual(allmotion.returncode, 0, digest_text(allmotion))
-        frames = parse_ik_graph_text(read_bytes(whole).decode("utf-8"))
-        self.assertGreater(len(frames), 1, "the control group (--frames all) marked only one frame => this criterion cannot tell the two semantics apart")
-        self.assertNotEqual(frames, [ON_FRAME])
-        print("[t40-gui] J6: the session marked %r; the control group (--frames all) marked %d frames" % (marked, len(frames)))
-
+        self.assertEqual(read_bytes(whole), read_bytes(DERIVED), "the whole-motion run rewrote the graph")
+        control, dump_control = gizmo_dump("j6-control.json", ["select:%d" % IK_BONE_INDEX],
+                                           motion=os.path.join(TMP, "j6-all.vmd"),
+                                           extra=["--ik-graph", DERIVED])
+        self.assertEqual(control.returncode, 0, digest_text(control))
+        self.assertGreater(dump_control["ik_graph_driven_frames"], one_frame,
+                           "the control group (--frames all) keyed no more frames than one grab => this criterion "
+                           "cannot tell the two semantics apart")
+        print("[t40-gui] J6: the session drove %d frame(s); the control group (--frames all) drove %d"
+              % (one_frame, dump_control["ik_graph_driven_frames"]))
 
     def test_full_character_model_miku_takeover_and_undo(self):
         miku = gt.require_miku()
@@ -424,13 +375,10 @@ class IkGrabChannelGuiTest(unittest.TestCase):
         edit = dump["results"][0]
         self.assertTrue(edit["takeover"]["ok"], edit["takeover"]["problem"])
         self.assertEqual(edit["takeover"]["status"], "ok")
-        self.assertNotEqual(edit["graph_sha_before"], edit["graph_sha_after"])
-        self.assertEqual(parse_ik_graph_text(read_bytes(after).decode("utf-8")), [ON_FRAME])
-        cli_marked = os.path.join(TMP, "miku-cli.ikgraph")
-        shutil.copyfile(DERIVED_MIKU, cli_marked)
-        mark = run_cli("ik_takeover", "--model", miku, "--bindings", cli_marked, "--frame", str(ON_FRAME))
-        self.assertEqual(mark.returncode, 0, digest_text(mark))
-        self.assertEqual(read_bytes(after), read_bytes(cli_marked), "miku: the graphs of the session and of the CLI are not byte for byte identical")
+        self.assertEqual(edit["graph_sha_before"], edit["graph_sha_after"],
+                         "miku: the grab wrote the constraint graph")
+        self.assertEqual(read_bytes(after), read_bytes(DERIVED_MIKU),
+                         "miku: the graph the session handed over is not the derived graph")
         log = os.path.join(TMP, "miku-undo.ikgraph")
         proc2, dump2 = gizmo_dump("miku-undo.json",
                                   ["setkey:%s:%d:0.05,0,0:0,0,0,1" % (IK_BONE, ON_FRAME), "undo"],
@@ -438,11 +386,10 @@ class IkGrabChannelGuiTest(unittest.TestCase):
         self.assertEqual(proc2.returncode, 0, digest_text(proc2))
         undo = dump2["results"][1]
         self.assertTrue(undo["undo_ok"], undo["undo_problem"])
-        self.assertTrue(undo["graph_restored"], undo["graph_problem"])
-        self.assertEqual(read_bytes(log), read_bytes(DERIVED_MIKU), "miku: after the undo the graph did not return byte for byte to the derived graph")
+        self.assertEqual(read_bytes(log), read_bytes(DERIVED_MIKU), "miku: the graph moved across the undo")
         self.assertEqual(undo["undo_digest_after"], dump2["edit_before_sha256"])
-        print("[t40-gui] miku (%d constraint names / trigger frame %d): graph %s -> %s, the undo returns to the derived graph (byte-for-byte)"
-              % (len(constraints), ON_FRAME, edit["graph_sha_before"][:12], edit["graph_sha_after"][:12]))
+        print("[t40-gui] miku (%d constraint names / trigger frame %d): graph unchanged (%s); the undo returns the digest byte-for-byte"
+              % (len(constraints), ON_FRAME, edit["graph_sha_before"][:12]))
 
 
 if __name__ == "__main__":

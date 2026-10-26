@@ -87,8 +87,13 @@ AppIkGraph AppSession::ik_graph() const {
     if (!session_->has_ik_graph())
         return reading;
     reading.has_graph = true;
-    reading.constraints = session_->ik_graph().constraints.size();
-    reading.taken_over = session_->ik_graph().takeover.size();
+    const IkConstraintGraph &graph = session_->ik_graph();
+    reading.constraints = graph.constraints.size();
+    reading.derived = graph.count_with_source(IkConstraintSource::kModel);
+    reading.generated = graph.count_with_source(IkConstraintSource::kController);
+    const Scene &scene = session_->scene();
+    if (!scene.models.empty())
+        reading.driven_frames = ik_constraint_graph_driven_frames(graph, scene.models[0].motion);
     return reading;
 }
 
@@ -107,8 +112,9 @@ AppOutcome AppSession::ik_graph_command(AppIkGraph *reading, const std::string &
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message =
-        "ik_graph: constraints=" + std::to_string(found.constraints) +
-        " taken_over=" + std::to_string(found.taken_over) + " source=" + found.source +
+        "ik_graph: constraints=" + std::to_string(found.constraints) + " derived=" + std::to_string(found.derived) +
+        " generated=" + std::to_string(found.generated) + " driven_frames=" + std::to_string(found.driven_frames) +
+        " source=" + found.source +
         (found.has_graph ? std::string()
                          : std::string(" (this session holds no constraint graph at all: the grab-an-IK-bone"
                                        " gesture has nothing to take a frame over on)"));

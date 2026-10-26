@@ -210,7 +210,7 @@ struct GizmoRun {
     bool edit_unchanged = false;
     std::string edit_graph;
     std::size_t ik_graph_constraints = 0;
-    std::size_t ik_graph_taken_over = 0;
+    std::size_t ik_graph_driven_frames = 0;
     std::size_t ik_graph_text_bytes = 0;
     std::string ik_graph_text_sha256;
     std::string ik_graph_text;
@@ -260,8 +260,10 @@ class GizmoSession {
     std::size_t ik_graph_constraints() const {
         return timeline().has_ik_graph() ? timeline().ik_graph().constraints.size() : 0;
     }
-    std::size_t ik_graph_taken_over() const {
-        return timeline().has_ik_graph() ? timeline().ik_graph().takeover.size() : 0;
+    std::size_t ik_graph_driven_frames() const {
+        if (!timeline().has_ik_graph() || timeline().scene().models.empty())
+            return 0;
+        return ik_constraint_graph_driven_frames(timeline().ik_graph(), timeline().scene().models[0].motion);
     }
     std::string ik_graph_text() const { return timeline().ik_graph_text(); }
     std::string ik_graph_sha256() const { return timeline().ik_graph_sha256(); }

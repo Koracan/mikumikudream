@@ -25,7 +25,7 @@ struct BoneKeyEdit {
     Vec4 rotation; // 四元数 (x,y,z,w) 与 VMD 文件同序：原样写入，不静默归一化。
 };
 
-enum class EditDeltaKind { BoneKey, IkTakeover, IkGraph };
+enum class EditDeltaKind { BoneKey, IkGraph };
 
 struct BoneKeyDelta {
     std::size_t model = 0;
@@ -36,16 +36,6 @@ struct BoneKeyDelta {
     bool has_key = false;
     BoneKeyframe before;
     BoneKeyframe after;
-};
-
-struct IkTakeoverDelta {
-    std::size_t model = 0;
-    FrameIndex frame = 0;
-    std::string chain;
-    bool had_mark = false;
-    bool has_mark = false;
-    std::string graph_before;
-    std::string graph_after;
 };
 
 struct IkGraphDelta {
@@ -61,7 +51,6 @@ struct IkGraphDelta {
 struct EditDelta {
     EditDeltaKind kind = EditDeltaKind::BoneKey;
     BoneKeyDelta bone;
-    IkTakeoverDelta graph;
     IkGraphDelta graph_image;
 };
 
@@ -78,13 +67,6 @@ struct BoneKeyRestore {
     bool record_present = false;
     BoneKeyframe record;
     bool drop_track_if_empty = false;
-};
-
-struct IkTakeoverRestore {
-    std::size_t model = 0;
-    FrameIndex frame = 0;
-    std::string chain;
-    std::string graph_text;
 };
 
 struct IkConstraintGraph;
@@ -132,8 +114,6 @@ struct InteractionContext {
     const IkConstraintGraph *ik_graph_read = nullptr;
 
     const BoneKeyRestore *restore = nullptr;
-
-    const IkTakeoverRestore *takeover_restore = nullptr;
 
     DigestSources *digest_sources = nullptr;
 

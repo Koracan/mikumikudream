@@ -46,15 +46,6 @@ std::string bool_text(bool value) { return value ? "1" : "0"; }
 
 }
 
-std::string graph_delta_text(const IkTakeoverDelta &graph) {
-    return "delta[kind=ik_takeover,model=" + std::to_string(graph.model) + ",chain='" + graph.chain +
-           "',frame=" + std::to_string(static_cast<long long>(graph.frame)) + ",had_mark=" + bool_text(graph.had_mark) +
-           ",has_mark=" + bool_text(graph.has_mark) + ",graph_before={" +
-           bytes_text(std::vector<std::uint8_t>(graph.graph_before.begin(), graph.graph_before.end())) +
-           "},graph_after={" +
-           bytes_text(std::vector<std::uint8_t>(graph.graph_after.begin(), graph.graph_after.end())) + "}]";
-}
-
 std::string graph_image_delta_text(const IkGraphDelta &image) {
     const auto image_text = [](const std::string &text) {
         return "{" + bytes_text(std::vector<std::uint8_t>(text.begin(), text.end())) + "}";
@@ -66,8 +57,6 @@ std::string graph_image_delta_text(const IkGraphDelta &image) {
 }
 
 std::string edit_delta_text(const EditDelta &delta) {
-    if (delta.kind == EditDeltaKind::IkTakeover)
-        return graph_delta_text(delta.graph);
     if (delta.kind == EditDeltaKind::IkGraph)
         return graph_image_delta_text(delta.graph_image);
     if (delta.kind != EditDeltaKind::BoneKey)

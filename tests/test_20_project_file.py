@@ -237,7 +237,7 @@ class ProjectRoundTripTest(ProjectFixture):
         self.assertTrue(evidence["saved"], "the save path did not record saved: %r" % (evidence,))
         self.assertEqual(evidence["document_bytes"], os.path.getsize(again), "%r" % (evidence,))
         self.assertEqual(evidence["document_sha256"], second, "%r" % (evidence,))
-        self.assertEqual(evidence["load_format"], "mmdm.project/1", "%r" % (evidence,))
+        self.assertEqual(evidence["load_format"], "mmdm.project/2", "%r" % (evidence,))
         doc = load_project(self.basic)
         reference = doc["scene"]["models"][0]["reference"]
         self.assertFalse(os.path.isabs(reference), "the model reference is an absolute path: %r" % (reference,))
@@ -386,7 +386,7 @@ class ProjectGraphTest(ProjectFixture):
         doc = load_project(self.with_graph)
         blob = doc["ik_graph"]
         self.assertTrue(blob["present"], "%r" % (blob,))
-        self.assertEqual(blob["format"], "mmdm.project.ikgraph/1", "%r" % (blob,))
+        self.assertEqual(blob["format"], "mmdm.project.ikgraph/2", "%r" % (blob,))
         carrier = "text" if "text" in blob else "hex"
         payload = blob[carrier].encode("utf-8") if carrier == "text" else bytes.fromhex(blob[carrier])
         self.assertEqual(payload, read_bytes(self.derived), "the bytes of that field in the project file differ from the derived graph")

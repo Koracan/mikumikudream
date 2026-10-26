@@ -127,11 +127,11 @@ AppOutcome AppSession::build_ik_graph(bool force, const std::string &action) {
                       std::to_string(report.constraints) + " from " + std::to_string(report.ik_bones) +
                       " enabled IK bone(s), chain links=" + std::to_string(report.links) +
                       ", limit boxes=" + std::to_string(report.limit_boxes) + ", source=" + report.source +
-                      " (the graph starts with an empty takeover account" +
-                      (report.forced ? "; force dropped the " + std::to_string(report.takeover_before) +
-                                           " entry/entries the former account held"
-                                     : std::string()) +
-                      "). One undo step puts back the graph this session held before, account and source together."
+                      (report.replaced_a_different_graph
+                           ? std::string("; the graph this session held was not the one a derivation produces, and "
+                                         "force replaced it")
+                           : std::string()) +
+                      ". One undo step puts back the graph this session held before, source and all."
                       " What this does NOT say: that the solver's order matches MikuMikuDance's - it only says where"
                       " the graph comes from";
     return finish(std::move(outcome));

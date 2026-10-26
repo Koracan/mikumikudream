@@ -11,10 +11,10 @@ namespace mmdm {
 namespace gui {
 
 constexpr const char *kProjectFormatName = "mmdm.project";
-constexpr int kProjectFormatVersion = 1;
-constexpr const char *kProjectFormat = "mmdm.project/1";
+constexpr int kProjectFormatVersion = 2;
+constexpr const char *kProjectFormat = "mmdm.project/2";
 
-constexpr const char *kProjectIkGraphFormat = "mmdm.project.ikgraph/1";
+constexpr const char *kProjectIkGraphFormat = "mmdm.project.ikgraph/2";
 
 struct ProjectUnknownMember {
     std::string text;

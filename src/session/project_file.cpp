@@ -209,10 +209,14 @@ bool project_read(const std::string &text, ProjectDocument *out, std::string *er
     }
     if (version < kProjectFormatVersion) {
         return fail(
-            "the format= of this project file is '" + format + "', which is NEWER than what this program knows ('" +
-            kProjectFormat + "' is OLDER (version " + std::to_string(version) + " < " +
-            std::to_string(kProjectFormatVersion) +
-            "): there is no upgrade path, so reading it is refused (rather fail to open than silently interpret old bytes by new rules)");
+            "the format= of this project file is '" + format + "', which is OLDER than what this program knows ('" +
+            kProjectFormat + "', version " + std::to_string(version) + " < " + std::to_string(kProjectFormatVersion) +
+            "): the constraint graph a version " + std::to_string(version) +
+            " project carries is a version 1 graph, whose per frame takeover account has no home in this build (a "
+            "frame is driven by a controller when the motion carries that controller's key), and there is no upgrade "
+            "path that would say where that account went: reading it is refused by name rather than silently "
+            "dropping the account (re-derive the graph with ik_graph_from_model / build_ik_graph and key the "
+            "controllers you grabbed)");
     }
     doc.format = format;
 

@@ -10,7 +10,8 @@
 namespace mmdm {
 namespace {
 
-const char kMagic[] = "mmdm.ik.constraint-graph/1";
+const char kMagic[] = "mmdm.ik.constraint-graph/2";
+const char kMagicFamily[] = "mmdm.ik.constraint-graph/";
 
 std::string format_limit_degrees(const Vec3 &radians) { return ik_text_vec(ik_radians_to_degrees(radians)); }
 
@@ -21,38 +22,92 @@ bool valid_single_line(const std::string &text) {
 
 }
 
-bool IkConstraintGraph::covered(FrameIndex frame) const {
-    for (const IkTakeoverFrame &entry : takeover) {
-        if (entry.frame == frame)
-            return true;
+const char *ik_goal_kind_name(IkGoalKind kind) {
+    switch (kind) {
+    case IkGoalKind::kBone:
+        return "bone";
+    case IkGoalKind::kController:
+        return "controller";
+    case IkGoalKind::kPoint:
+        return "point";
+    }
+    return "bone";
+}
+
+bool ik_goal_kind_from_name(const std::string &name, IkGoalKind &out) {
+    if (name == "bone") {
+        out = IkGoalKind::kBone;
+        return true;
+    }
+    if (name == "controller") {
+        out = IkGoalKind::kController;
+        return true;
+    }
+    if (name == "point") {
+        out = IkGoalKind::kPoint;
+        return true;
     }
     return false;
 }
 
-const IkTakeoverFrame *IkConstraintGraph::takeover_of(FrameIndex frame) const {
-    for (const IkTakeoverFrame &entry : takeover) {
-        if (entry.frame == frame)
-            return &entry;
-    }
-    return nullptr;
+const char *ik_constraint_source_name(IkConstraintSource source) {
+    return source == IkConstraintSource::kController ? "controller" : "model";
 }
 
-void IkConstraintGraph::mark(FrameIndex frame, bool has_goal, const Vec3 &goal) {
-    for (IkTakeoverFrame &entry : takeover) {
-        if (entry.frame != frame)
-            continue;
-        entry.has_goal = has_goal;
-        if (has_goal)
-            entry.goal = goal;
-        return;
+bool ik_constraint_source_from_name(const std::string &name, IkConstraintSource &out) {
+    if (name == "model") {
+        out = IkConstraintSource::kModel;
+        return true;
     }
-    IkTakeoverFrame entry;
-    entry.frame = frame;
-    entry.has_goal = has_goal;
-    entry.goal = goal;
-    takeover.push_back(entry);
-    std::sort(takeover.begin(), takeover.end(),
-              [](const IkTakeoverFrame &a, const IkTakeoverFrame &b) { return a.frame < b.frame; });
+    if (name == "controller") {
+        out = IkConstraintSource::kController;
+        return true;
+    }
+    return false;
+}
+
+std::string ik_constraint_controller_name(const IkConstraint &constraint) {
+    switch (constraint.goal_kind) {
+    case IkGoalKind::kBone:
+        return constraint.goal_bone_name;
+    case IkGoalKind::kController:
+        return constraint.goal_controller;
+    case IkGoalKind::kPoint:
+        return std::string();
+    }
+    return std::string();
+}
+
+std::size_t IkConstraintGraph::count_with_source(IkConstraintSource source) const {
+    std::size_t count = 0;
+    for (const IkConstraint &constraint : constraints) {
+        if (constraint.source == source)
+            count++;
+    }
+    return count;
+}
+
+std::vector<FrameIndex> ik_constraint_graph_driven_frame_list(const IkConstraintGraph &graph, const Motion &motion) {
+    std::set<std::string> controllers;
+    for (const IkConstraint &constraint : graph.constraints) {
+        const std::string name = ik_constraint_controller_name(constraint);
+        if (!name.empty())
+            controllers.insert(name);
+    }
+    std::set<FrameIndex> frames;
+    if (controllers.empty())
+        return std::vector<FrameIndex>();
+    for (const BoneTrack &track : motion.bone_tracks) {
+        if (controllers.count(track.bone_name) == 0)
+            continue;
+        for (const BoneKeyframe &key : track.keyframes)
+            frames.insert(key.frame);
+    }
+    return std::vector<FrameIndex>(frames.begin(), frames.end());
+}
+
+std::size_t ik_constraint_graph_driven_frames(const IkConstraintGraph &graph, const Motion &motion) {
+    return ik_constraint_graph_driven_frame_list(graph, motion).size();
 }
 
 void ik_constraint_graph_capture_model(IkConstraintGraph &graph, const ModelInstance &model) {
@@ -73,8 +128,13 @@ std::string ik_constraint_graph_to_text(const IkConstraintGraph &graph) {
         out += at + "name=" + constraint.name + "\n";
         out += at + "end.bone=" + std::to_string(constraint.end_bone) + "\n";
         out += at + "end.name=" + constraint.end_name + "\n";
-        out += at + "goal_bone=" + std::to_string(constraint.goal_bone) + "\n";
-        out += at + "goal_position=" + ik_text_vec(constraint.goal_position) + "\n";
+        out += at + "goal.kind=" + ik_goal_kind_name(constraint.goal_kind) + "\n";
+        out += at + "goal.bone=" + std::to_string(constraint.goal_bone) + "\n";
+        out += at + "goal.bone.name=" + constraint.goal_bone_name + "\n";
+        out += at + "goal.controller=" + constraint.goal_controller + "\n";
+        out += at + "goal.position=" + ik_text_vec(constraint.goal_position) + "\n";
+        out += at + "pole.controller=" + constraint.pole_controller + "\n";
+        out += at + "source=" + ik_constraint_source_name(constraint.source) + "\n";
         out += at + "iterations=" + std::to_string(constraint.iteration_count) + "\n";
         out += at + "link.count=" + std::to_string(constraint.links.size()) + "\n";
         for (std::size_t k = 0; k < constraint.links.size(); k++) {
@@ -87,21 +147,13 @@ std::string ik_constraint_graph_to_text(const IkConstraintGraph &graph) {
             out += at_link + "upper.degrees=" + format_limit_degrees(link.limit.upper) + "\n";
         }
     }
-    out += "takeover.count=" + std::to_string(graph.takeover.size()) + "\n";
-    for (std::size_t j = 0; j < graph.takeover.size(); j++) {
-        const IkTakeoverFrame &entry = graph.takeover[j];
-        const std::string at = "takeover." + std::to_string(j) + ".";
-        out += at + "frame=" + std::to_string(entry.frame) + "\n";
-        if (entry.has_goal)
-            out += at + "goal=" + ik_text_vec(entry.goal) + "\n";
-    }
     return out;
 }
 
 bool ik_constraint_graph_from_text(const std::string &text, IkConstraintGraph &graph, std::string &error) {
     graph = IkConstraintGraph{};
     std::map<std::string, std::string> values;
-    bool magic_seen = false;
+    std::string magic;
     std::size_t line_number = 0;
     for (const std::string &raw_line : ik_split(text, '\n')) {
         line_number++;
@@ -112,8 +164,9 @@ bool ik_constraint_graph_from_text(const std::string &text, IkConstraintGraph &g
             continue;
         const std::size_t equals = line.find('=');
         if (equals == std::string::npos) {
-            if (!magic_seen && values.empty() && line == kMagic) {
-                magic_seen = true;
+            if (magic.empty() && values.empty() &&
+                line.compare(0, std::string(kMagicFamily).size(), kMagicFamily) == 0) {
+                magic = line;
                 continue;
             }
             error = "line " + std::to_string(line_number) + ": expected 'key=value' or the '" + std::string(kMagic) +
@@ -131,10 +184,20 @@ bool ik_constraint_graph_from_text(const std::string &text, IkConstraintGraph &g
             return false;
         }
     }
-    if (!magic_seen) {
+    if (magic.empty()) {
         error = "the file does not start with '" + std::string(kMagic) +
                 "' (this file is only recognized by this tool's own operators; it is not a PMX/VMD and no other "
                 "program should read it)";
+        return false;
+    }
+    if (magic != kMagic) {
+        error = "the magic of this file is '" + magic + "' but this build only reads '" + std::string(kMagic) +
+                "': version 1 of the constraint graph carried a per frame takeover account and one goal bone per "
+                "constraint, and version 2 has no home for that account (a frame is driven by a controller when this "
+                "motion carries that controller's key, so the account is gone). Dropping an account on the way in "
+                "would silently change which frames the fold drives, so reading a version 1 graph is refused by name "
+                "-- re-derive it with ik_graph_from_model (or build_ik_graph in the session) and mark the frames "
+                "again";
         return false;
     }
 
@@ -147,6 +210,15 @@ bool ik_constraint_graph_from_text(const std::string &text, IkConstraintGraph &g
         }
         consumed.insert(key);
         out = it->second;
+        return true;
+    };
+    const auto require_name = [&](const std::string &key, std::string &out) {
+        if (!require(key, out))
+            return false;
+        if (!valid_single_line(out)) {
+            error = "key '" + key + "': a name must be one line and must not carry '=', got '" + out + "'";
+            return false;
+        }
         return true;
     };
     const auto require_index = [&](const std::string &key, long long limit, long long &out) {
@@ -177,9 +249,8 @@ bool ik_constraint_graph_from_text(const std::string &text, IkConstraintGraph &g
         return true;
     };
 
-    std::string text_value;
     long long model_bones = 0;
-    if (!require("model.name", graph.model_name))
+    if (!require_name("model.name", graph.model_name))
         return false;
     if (!require_index("model.bone.count", -1, model_bones))
         return false;
@@ -200,25 +271,65 @@ bool ik_constraint_graph_from_text(const std::string &text, IkConstraintGraph &g
     for (long long i = 0; i < constraint_count; i++) {
         IkConstraint &constraint = graph.constraints[static_cast<std::size_t>(i)];
         const std::string at = "constraint." + std::to_string(i) + ".";
-        if (!require(at + "name", constraint.name))
+        if (!require_name(at + "name", constraint.name))
             return false;
         long long end_bone = 0;
         if (!require_index(at + "end.bone", -1, end_bone))
             return false;
         constraint.end_bone = static_cast<BoneIndex>(end_bone);
-        if (!require(at + "end.name", constraint.end_name))
+        if (!require_name(at + "end.name", constraint.end_name))
             return false;
+        std::string kind_text;
+        if (!require(at + "goal.kind", kind_text))
+            return false;
+        if (!ik_goal_kind_from_name(kind_text, constraint.goal_kind)) {
+            error = "key '" + at + "goal.kind': expected 'bone', 'controller' or 'point', got '" + kind_text + "'";
+            return false;
+        }
         long long goal_bone = 0;
-        if (!require_index(at + "goal_bone", -1, goal_bone))
+        if (!require_index(at + "goal.bone", -1, goal_bone))
             return false;
         constraint.goal_bone = static_cast<BoneIndex>(goal_bone);
+        if (!require_name(at + "goal.bone.name", constraint.goal_bone_name))
+            return false;
+        if (!require_name(at + "goal.controller", constraint.goal_controller))
+            return false;
         std::string goal_text;
-        if (!require(at + "goal_position", goal_text))
+        if (!require(at + "goal.position", goal_text))
             return false;
         std::string triple_error;
         if (!ik_parse_triple(goal_text, constraint.goal_position, triple_error)) {
-            error = "key '" + at + "goal_position': " + triple_error;
+            error = "key '" + at + "goal.position': " + triple_error;
             return false;
+        }
+        if (!require_name(at + "pole.controller", constraint.pole_controller))
+            return false;
+        std::string source_text;
+        if (!require(at + "source", source_text))
+            return false;
+        if (!ik_constraint_source_from_name(source_text, constraint.source)) {
+            error = "key '" + at + "source': expected 'model' or 'controller', got '" + source_text + "'";
+            return false;
+        }
+        const auto refuse_goal = [&](const std::string &why) {
+            error = "key '" + at + "goal.kind=" + kind_text + "': " + why;
+            return false;
+        };
+        if (constraint.goal_kind == IkGoalKind::kBone) {
+            if (constraint.goal_bone < 0 || constraint.goal_bone_name.empty()) {
+                return refuse_goal("a bone goal needs both 'goal.bone' and 'goal.bone.name' (a bone index without the "
+                                   "name it belongs to cannot be checked against a model)");
+            }
+            if (!constraint.goal_controller.empty())
+                return refuse_goal("a bone goal must not name a controller as well: that would be two goals");
+        } else if (constraint.goal_kind == IkGoalKind::kController) {
+            if (constraint.goal_controller.empty())
+                return refuse_goal("a controller goal needs 'goal.controller' (the controller is addressed by name)");
+            if (constraint.goal_bone >= 0 || !constraint.goal_bone_name.empty())
+                return refuse_goal("a controller goal must not carry a bone index or a bone name as well");
+        } else {
+            if (constraint.goal_bone >= 0 || !constraint.goal_bone_name.empty() || !constraint.goal_controller.empty())
+                return refuse_goal("a point goal is the world coordinate in 'goal.position' and nothing else");
         }
         long long iterations = 0;
         if (!require_index(at + "iterations", -1, iterations))
@@ -243,7 +354,7 @@ bool ik_constraint_graph_from_text(const std::string &text, IkConstraintGraph &g
             if (!require_index(at_link + "bone", -1, bone))
                 return false;
             link.bone = static_cast<BoneIndex>(bone);
-            if (!require(at_link + "name", link.bone_name))
+            if (!require_name(at_link + "name", link.bone_name))
                 return false;
             std::string limit_text;
             if (!require(at_link + "limit", limit_text))
@@ -274,49 +385,11 @@ bool ik_constraint_graph_from_text(const std::string &text, IkConstraintGraph &g
         }
     }
 
-    long long takeover_count = 0;
-    if (!require_index("takeover.count", -1, takeover_count))
-        return false;
-    if (takeover_count < 0 || takeover_count > 1000000) {
-        error = "key 'takeover.count': must be in [0, 1000000], got " + std::to_string(takeover_count);
-        return false;
-    }
-    for (long long j = 0; j < takeover_count; j++) {
-        const std::string at = "takeover." + std::to_string(j) + ".";
-        IkTakeoverFrame entry;
-        long long frame = 0;
-        if (!require_index(at + "frame", -1, frame))
-            return false;
-        if (frame < 0) {
-            error = "key '" + at + "frame': must not be negative, got " + std::to_string(frame);
-            return false;
-        }
-        entry.frame = static_cast<FrameIndex>(frame);
-        const auto goal_it = values.find(at + "goal");
-        if (goal_it != values.end()) {
-            consumed.insert(at + "goal");
-            std::string triple_error;
-            if (!ik_parse_triple(goal_it->second, entry.goal, triple_error)) {
-                error = "key '" + at + "goal': " + triple_error;
-                return false;
-            }
-            entry.has_goal = true;
-        }
-        if (graph.covered(entry.frame)) {
-            error = "key '" + at + "frame': frame " + std::to_string(entry.frame) +
-                    " appears twice: the per frame dirty mark must be one entry per frame";
-            return false;
-        }
-        graph.takeover.push_back(entry);
-    }
-    std::sort(graph.takeover.begin(), graph.takeover.end(),
-              [](const IkTakeoverFrame &a, const IkTakeoverFrame &b) { return a.frame < b.frame; });
-
     for (const auto &entry : values) {
         if (consumed.count(entry.first) != 0)
             continue;
         error = "unknown key '" + entry.first +
-                "': this reader refuses unknown keys (a typo would silently drop a constraint or a dirty mark)";
+                "': this reader refuses unknown keys (a typo would silently drop a constraint or one of its facts)";
         return false;
     }
     return true;
@@ -351,13 +424,32 @@ bool ik_constraint_graph_matches_model(const IkConstraintGraph &graph, const Mod
         }
         return true;
     };
+    //   控制器按名字寻址，骨型控制器与骨同名；还没有控制器自己那份值时能解析的只有同名的骨。
+    //   解析不到就点名拒绝：静默丢掉一个谁也驱动不了的控制器，等于把一条约束读成了半条。
+    const auto check_controller = [&](const std::string &name, const char *what) {
+        if (skeleton.find(name) >= 0)
+            return true;
+        error = std::string(what) + " names controller '" + name + "', which is not a bone of this model ('" +
+                model.name +
+                "') and this build has no controller store "
+                "yet: the name resolves to nothing, so the constraint could never be solved -- refusing instead of "
+                "carrying a controller nothing drives";
+        return false;
+    };
     for (const IkConstraint &constraint : graph.constraints) {
+        const std::string at = "the constraint '" + constraint.name + "' ";
         if (!check_bone(constraint.end_bone, constraint.end_name, "the end bone"))
             return false;
-        if (constraint.has_goal_bone() && constraint.goal_bone >= static_cast<BoneIndex>(skeleton.bones.size())) {
-            error = "the goal bone index " + std::to_string(constraint.goal_bone) + " is not in this model";
-            return false;
+        if (constraint.goal_kind == IkGoalKind::kBone) {
+            if (!check_bone(constraint.goal_bone, constraint.goal_bone_name, "the goal bone"))
+                return false;
+        } else if (constraint.goal_kind == IkGoalKind::kController) {
+            if (!check_controller(constraint.goal_controller, at.c_str()))
+                return false;
         }
+        if (constraint.has_pole() &&
+            !check_controller(constraint.pole_controller, (at + "has a pole vector that").c_str()))
+            return false;
         for (const IkConstraintLink &link : constraint.links) {
             if (!check_bone(link.bone, link.bone_name, "a chain link"))
                 return false;
