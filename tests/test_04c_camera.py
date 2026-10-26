@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """削过（票 05）：原来这里钉的是2 条英文句子断言（例如「is before --start」），2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。票 09/10 削过：删了2 条只做反证（改一个字节判往返、把约定的投影弄坏判这一条有分辨力）；相机那一族留下的十五条判的是盘上字节与相机矩阵的解析值。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
+票 15a 改过：拒绝里那句「0 camera keyframes」不再整句判，改成从同一份 VMD 头读出 camera_count 与拒绝自报的条数比（读侧是本模块的 vmd_layout，写侧是产品）。
 """
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -436,7 +438,14 @@ class CameraDumpFailurePathsTest(unittest.TestCase):
         proc = run_mmdm("camera_dump", "--motion", source, "--output", work_file("none.jsonl"))
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         blob = proc.stdout + proc.stderr
-        self.assertIn("0 camera keyframes", blob)
+        layout = vmd_layout(read_bytes(source))
+        self.assertEqual(layout["camera_count"], 0,
+                         "premise: this fixture carries no camera keys (a historical negative case)")
+        counted = re.search(r"(\d+) camera keyframes", blob)
+        self.assertIsNotNone(counted, "the refusal does not say how many camera keyframes it found: %s" % blob)
+        self.assertEqual(int(counted.group(1)), layout["camera_count"],
+                         "the refusal reports %s camera keyframes while the file carries %d"
+                         % (counted.group(1), layout["camera_count"]))
         self.assertFalse(os.path.exists(work_file("none.jsonl")), "a failure must not leave a half-written product")
 
     def test_missing_required_params_are_refused(self):

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """削过（票 05）：原来这里钉的是9 条英文句子断言（例如「at most one of --goal」），4 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
-第四刀（票 07）：删掉的十一条是同一件坏事的变体与前置 —— 约束图的五种拒绝收成"给别的模型建的图"与"脏标记行被删"两条；逐字节相同的两个 fixture 臂留 single-leg-ik 一条；"只有第 12 帧变"留键那条；twist 的逐字节相同与 round-trip 的逐字节相同重复；"源不可复现"那一臂由 test_10_whole_motion_fold 的 BaselineNotRelaxedTest 判。重新立被删拒绝的条件：那条拒绝有不同的读侧原因。"""
+第四刀（票 07）：删掉的十一条是同一件坏事的变体与前置 —— 约束图的五种拒绝收成"给别的模型建的图"与"脏标记行被删"两条；逐字节相同的两个 fixture 臂留 single-leg-ik 一条；"只有第 12 帧变"留键那条；twist 的逐字节相同与 round-trip 的逐字节相同重复；"源不可复现"那一臂由 test_10_whole_motion_fold 的 BaselineNotRelaxedTest 判。重新立被删拒绝的条件：那条拒绝有不同的读侧原因。
+票 15a 削过：删了拒绝里那句 "was removed"；退出码、盘上没有产物与没有 .partial 仍在判。重新立的条件：拒绝给出具名的 code 格。"""
 import json
 import math
 import os
@@ -711,7 +712,6 @@ class RefusalLeavesNoProductTest(unittest.TestCase):
         self.assertEqual(take_over(APPEND_MODEL, graph, "--frame", "10", "--goal", "0.35,0.4,0.6").returncode, 0)
         proc = collapse(APPEND_MODEL, APPEND_MOTION, output, "--bindings", graph)
         self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("was removed", proc.stdout)
         self.assertFalse(os.path.exists(output), "the self-check refused yet left the product on disk: %s" % output)
         self.assertFalse(os.path.exists(output + ".partial"), "the self-check refused yet left a .partial on disk")
         worst = max(float(value) for value in re.findall(r"position_error=(\S+)", proc.stdout))

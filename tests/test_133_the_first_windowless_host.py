@@ -2,6 +2,7 @@
 """削过（票 05）：原来这里钉的是3 条英文句子断言（例如「did not publish its port」），2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 行数与键集合这一族（票 05 补判）：数出来的东西留在原样 —— 这里的「恰好 N 行」判的是「读数少了一条」这件坏法，行数多了不是合法改动会做的事；把字面量换成地板的做法试过，是放宽，已退回。
 票 09 削过：删了4 条只做反证；留下的二十七条判的是无窗口宿主起停、端口声明、闸与号。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
+票 15a 削过：共享的 refusal helper 不再要求 stderr 里有 "nothing was done"；rc=2 与 stdout 空仍在判。
 """
 import contextlib
 import json
@@ -835,9 +836,6 @@ class TheNamedRefusalsTest(unittest.TestCase):
                          % (argv, proc.returncode, fold(proc.stdout), fold(proc.stderr)))
         self.assertEqual(proc.stdout.strip(), "", "%r printed %r on stdout although nothing was done"
                          % (argv, fold(proc.stdout)))
-        self.assertIn("nothing was done", proc.stderr,
-                      "%r was refused without saying that nothing was done: %s"
-                      % (argv, fold(proc.stderr)))
         return proc.stderr
 
     def test_naming_the_gesture_without_a_value_is_refused(self):

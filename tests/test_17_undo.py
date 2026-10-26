@@ -4,7 +4,8 @@
 原来 test_the_graph_slot_is_named... 钉住 ticket 17 写下的旧摘要常量；那是旧录制读数。
 现在判同一次 run 的 edit_before/edit_after 相等且 edit_unchanged=true，不钉历史值。
 重新立旧摘要 pin 的条件：重放一次历史验收，写在票面，不进测试。
-第四刀（票 08）：删掉的"graph 格被命名且一次 scrub 不记编辑"与同模块的"纯时间轴 scrub 让栈空着"判同一件事（后者断言更多）；重新立的条件：graph 格单独成为一条产品读数。"""
+第四刀（票 08）：删掉的"graph 格被命名且一次 scrub 不记编辑"与同模块的"纯时间轴 scrub 让栈空着"判同一件事（后者断言更多）；重新立的条件：graph 格单独成为一条产品读数。
+票 15a 削过：删了 2 句判词（"the scrub WROTE EDIT DATA"、"there is nothing to "）；退出码、edit_unchanged、undo_depth 与 undo_record_calls 仍在判。重新立的条件：撤销给出具名的 code 格。"""
 # 本模块不起窗口进程：读数走 mmdm.exe 的算子面，所以它不在 WINDOW_COLD_START_BUDGETS 与 WINDOW_HOST_REASONS 里
 import json
 import os
@@ -428,8 +429,6 @@ class ScrubDoesNotTouchTheStackTest(UndoCase):
                                    env={"MMDM_TIMELINE_WRITE_EDIT": "2"})
         self.assertEqual(proc.returncode, 1, "the criterion did not go red after the injection: %s" % text_of(proc))
         self.assertFalse(data["edit_unchanged"], "the injection wrote a key, yet the digest did not change")
-        self.assertIn("the scrub WROTE EDIT DATA", data["error"] + text_of(proc),
-                      data["error"])
         self.assertEqual(data["undo_depth"], 0, "the direct-write path went onto the undo stack")
         self.assertEqual(data["undo_record_calls"], 0, "the direct-write path called record()")
         print("[t17] criterion 6, inject MMDM_TIMELINE_WRITE_EDIT=2: rc=1 (digest %s -> %s), and the stack "
@@ -539,7 +538,6 @@ class AppendixTest(UndoCase):
         self.assertEqual(proc2.returncode, 1, text_of(proc2))
         first = op_of(data2, 0)
         self.assertFalse(first["ok"], "there is something to undo in a new session: %r" % (first,))
-        self.assertIn("there is nothing to ", first["undo_problem"], first["undo_problem"])
         self.assertEqual(first["undo_depth"], 0, "the stack of the new session is not empty (does the history cross sessions?)")
         self.assertEqual(first["undo_cursor"], 0)
         self.assertEqual(first["undo_top"], "")

@@ -1,5 +1,6 @@
 """削过（票 05）：原来这里钉的是3 条英文句子断言（例如「nothing was moved」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
-第四刀（票 08）：删掉的八条是 —— 均匀缩放也是同一个拒绝的第二个输入、实例下标越界与两个开关互斥（CLI 形状）、变换被逐实例记录（前提）、dump 每帧每实例一行（前提）、dump 层面的"改一个实例另一个逐字节相同"（与刚体那一层同一条）、eval_probe 的 rest 检查与腐坏 rest 反证（与 test_11_rest_vs_pose 同一件坏事）。留下的那条 rest 判据是"文件里的值经过变换之后仍是文件里的值"，那是本模块独有的。"""
+第四刀（票 08）：删掉的八条是 —— 均匀缩放也是同一个拒绝的第二个输入、实例下标越界与两个开关互斥（CLI 形状）、变换被逐实例记录（前提）、dump 每帧每实例一行（前提）、dump 层面的"改一个实例另一个逐字节相同"（与刚体那一层同一条）、eval_probe 的 rest 检查与腐坏 rest 反证（与 test_11_rest_vs_pose 同一件坏事）。留下的那条 rest 判据是"文件里的值经过变换之后仍是文件里的值"，那是本模块独有的。
+票 15a 削过：删了 2 条措辞（"non-uniform scale"、见证的 "[OK] rest data unchanged"）；拒绝的退出码、"[FAIL]" 与 "scale (1, 1, 2)" 那个值，以及 rest 的四格仍在判。重新立的条件：这两句变成答案里的 code 格。"""
 import json
 import math
 import os
@@ -115,7 +116,6 @@ class ScaleIsRefusedTest(unittest.TestCase):
         self.assertNotEqual(proc.returncode, 0, proc.stdout)
         self.assertIn("[FAIL]", proc.stdout)
         self.assertIn("scale (1, 1, 2)", proc.stdout)
-        self.assertIn("non-uniform scale", proc.stdout)
         self.assertIsNone(data, "a refusal must not leave a product behind")
 
     def test_the_same_invocation_without_scale_succeeds(self):
@@ -199,7 +199,6 @@ class RestDataIsReadOnlyTest(unittest.TestCase):
 
     def test_physics_probe_passes_and_reads_the_file_values(self):
         self.assertEqual(self.proc.returncode, 0, self.proc.stdout + self.proc.stderr)
-        self.assertIn("[OK] rest data unchanged", self.proc.stdout)
         rest = self.data["rest"]
         self.assertEqual(rest["snapshot_changed"], 0, rest)
         self.assertEqual(rest["file_changed"], 0, rest)

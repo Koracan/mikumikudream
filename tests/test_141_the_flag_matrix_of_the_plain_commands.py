@@ -4,6 +4,7 @@
 substeps 无 profile、synthetic 与 model/model2/model2_offset、instances 无 synthetic），今天一条里逐搭配判；
 "这些配置本来跑得通"的正控散在五条里，收成一条；"physics_selftest 没有警告"里钉着 N=2 / steps=180 两个
 冻结的数，删了（留着的是自报的 [OK] 条数与退出码）。
+票 15a：删了拒绝里那句 "no effect"（退出码、点名的旗子与它要什么仍在判）；"physics off" 改成读 bake 清单里 operators[].params.physics 这一格。
 """
 import os
 import sys
@@ -74,7 +75,6 @@ class AFlagWithNoEffectHereIsRefusedAtTheEntryTest(unittest.TestCase):
                 self.assertIn(flag, text, "the refusal does not name that flag: %s" % text)
                 self.assertIn(needed, text,
                               "the refusal does not say what it would need in order to take effect: %s" % text)
-                self.assertIn("no effect", text, text)
                 self.assertFalse(os.path.exists(target),
                                  "a run refused at the entry point must not leave a product directory behind: %s" % target)
                 self.assertFalse(os.path.exists(product),
@@ -148,7 +148,11 @@ class TheConfigurationsThoseRefusalsProtectStillWorkTest(unittest.TestCase):
         proc = run_mmdm("bake", "--model", PENDULUM, "--motion", PENDULUM_MOTION, "--output-dir", target,
                         "--profile", PROFILE, "--physics", "off", "--end", "10")
         self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertIn("physics off", proc.stdout)
+        with open(os.path.join(target, "manifest.json"), encoding="utf-8") as fh:
+            said = json.load(fh)["operators"][0]["params"]
+        self.assertEqual(said.get("physics"), "off",
+                         "the run was told --physics off yet its manifest records physics %r"
+                         % (said.get("physics"),))
 
         abc = out_path("chain-phys.abc")
         manifest = out_path("chain-phys.manifest.json")

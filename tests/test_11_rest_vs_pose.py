@@ -1,5 +1,6 @@
 """削过（票 05）：原来这里钉的是1 条英文句子断言（例如「physics world rewound」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
-第四刀（票 07）：删掉的四条与别处同一件坏事 —— mode 0 带偏移那一臂是同一件的第二个输入；mode 2 的写回语义由 test_05_physics 的 RigidBodyModeTest 判；dump_bones 显示物理姿态与同一模块的写回读数重复；合成骨的 rest 锚点与 fixtures 上那条重复（后者是真实资产）。重新立合成锚点的条件：合成样本能表达真实资产表达不了的蒙皮缺陷。"""
+第四刀（票 07）：删掉的四条与别处同一件坏事 —— mode 0 带偏移那一臂是同一件的第二个输入；mode 2 的写回语义由 test_05_physics 的 RigidBodyModeTest 判；dump_bones 显示物理姿态与同一模块的写回读数重复；合成骨的 rest 锚点与 fixtures 上那条重复（后者是真实资产）。重新立合成锚点的条件：合成样本能表达真实资产表达不了的蒙皮缺陷。
+票 15a 削过：删了 3 条见证的检查名（[FAIL] 后那串字）；退出码、differing、rest 的两格与 bind_snapshot 的 max_vertex_delta 仍在判。重新立的条件：见证把检查名做成答案里的格子。"""
 import json
 import math
 import os
@@ -172,17 +173,14 @@ class NegativeControlTest(unittest.TestCase):
     def test_shifted_comparison_control_fails(self):
         proc, report = eval_probe("shift", CHAIN, CHAIN_VMD, frames=10, extra=["--shift_compare", "1"])
         self.assertNotEqual(proc.returncode, 0, proc.stdout)
-        self.assertIn("[FAIL] repeat(fresh stepper, bit-identical)", proc.stdout)
         self.assertGreater(report["repeat_fresh_stepper"]["differing"], 0, report["repeat_fresh_stepper"])
         self.assertFalse(report["ok"])
 
     def test_corrupted_rest_control_fails(self):
         proc, report = eval_probe("corrupt", CHAIN, CHAIN_VMD, frames=10, extra=["--corrupt_rest", "1"])
         self.assertNotEqual(proc.returncode, 0, proc.stdout)
-        self.assertIn("[FAIL] rest data unchanged", proc.stdout)
         self.assertEqual(report["rest"]["changed"], report["rest"]["bones"], report["rest"])
         self.assertEqual(report["rest"]["max_abs_diff"], 1.0, report["rest"])
-        self.assertIn("[FAIL] skin() bind snapshot equals the live rest data", proc.stdout)
         self.assertGreater(report["bind_snapshot"]["max_vertex_delta"], 0.0, report["bind_snapshot"])
 
 
