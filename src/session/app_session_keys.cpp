@@ -103,7 +103,7 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
     ctx.frame = static_cast<FrameIndex>(frame);
     ctx.journal = &session_->undo_stack();
     const ControllerEditOutcome written = [&] {
-        //   一条写入就是一条撤销项（骨型那一半）；非骨那一半今天没有 delta 种，空事务不压栈。
+        //   一条写入就是一条撤销项：骨型走骨键那一笔，非骨走控制器轨道那一笔（ControllerKeys）。
         EditGesture gesture(session_->undo_stack(), "set_controller_value");
         return mmdm::set_controller_value(ctx, name, static_cast<FrameIndex>(frame), has_position, position,
                                           has_rotation, rotation);

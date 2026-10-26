@@ -137,6 +137,53 @@ AppOutcome AppSession::build_ik_graph(bool force, const std::string &action) {
     return finish(std::move(outcome));
 }
 
+AppOutcome AppSession::build_controllers(bool force, const std::string &action) {
+    AppOutcome outcome = begin("build_controllers", action);
+    if (session_ == nullptr) {
+        outcome.status = "refused";
+        outcome.message =
+            "build_controllers: there is no session yet (first new project / import a model) - there is no skeleton"
+            " to recognize a chain in, and nothing was written";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    IkControllerBuildReport report;
+    std::string problem;
+    if (!session_->build_controllers_from_model(force, &report, &problem)) {
+        outcome.status = "refused";
+        outcome.message = problem;
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    outcome.ok = true;
+    outcome.status = "ok";
+    std::string chains;
+    for (const std::string &line : report.chain_lines)
+        chains += (chains.empty() ? "" : "; ") + line;
+    std::string controllers;
+    for (const std::string &name : report.controllers)
+        controllers += (controllers.empty() ? "" : ", ") + name;
+    std::string skipped;
+    for (const std::string &line : report.refused)
+        skipped += (skipped.empty() ? "" : "; ") + line;
+    outcome.message =
+        "build_controllers: " + std::to_string(report.generated) +
+        " constraint(s) were generated (source=controller)"
+        " over " +
+        std::to_string(report.chains) + " chain(s): " + chains + "; the graph now holds " +
+        std::to_string(report.constraints) + " constraint(s), " + std::to_string(report.derived) +
+        " of them derived from this model's own IK (untouched), " + std::to_string(report.generated) +
+        " generated; controllers " +
+        (controllers.empty() ? std::string("(none new: they were already there)") : controllers) +
+        (skipped.empty() ? std::string() : "; left alone: " + skipped) + "; source=" + report.source +
+        (report.replaced_a_different_graph
+             ? std::string("; the graph this session held was not the one this action produces, and force replaced it")
+             : std::string()) +
+        ". Generation writes no key: the action is untouched. One undo step puts back the graph and the controller"
+        " tracks this session held before.";
+    return finish(std::move(outcome));
+}
+
 std::string AppSession::reevaluate_at_the_live_frame() {
     if (session_ == nullptr)
         return std::string();

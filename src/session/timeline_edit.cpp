@@ -46,6 +46,22 @@ UndoSubject undo_subject(const UndoEntry &entry) {
 }
 
 namespace {
+ControllerKeyRestore controller_restore_target(const ControllerKeyDelta &controller, bool undo) {
+    ControllerKeyRestore restore;
+    restore.model = controller.model;
+    restore.name = controller.name;
+    restore.track_present = undo ? controller.had_track : controller.has_track;
+    restore.parent_bone = undo ? controller.parent_bone_before : controller.parent_bone_after;
+    restore.rest = undo ? controller.rest_before : controller.rest_after;
+    restore.frame = controller.frame;
+    restore.record_present = undo ? controller.had_key : controller.has_key;
+    restore.record = undo ? controller.before : controller.after;
+    //   一整条轨道被丢掉的那一笔：撤销时它要带着原来的那些键回来。
+    if (undo)
+        restore.keys = controller.keys_before;
+    return restore;
+}
+
 BoneKeyRestore restore_target(const BoneKeyDelta &bone, bool undo) {
     BoneKeyRestore restore;
     restore.model = bone.model;
@@ -120,6 +136,22 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction) {
                               std::to_string(step + 1) + "/" + std::to_string(count) +
                               "-th delta (the constraint graph image) (the session's single graph write point says:" +
                               out.graph_problem + "). The cursor does NOT move (this step did not happen)";
+                break;
+            }
+            if (step + 1 == count)
+                out.ok = true;
+            continue;
+        }
+        if (delta.kind == EditDeltaKind::ControllerKeys) {
+            const ControllerKeyRestore restore = controller_restore_target(delta.controller, undo_direction);
+            std::string restore_error;
+            if (!apply_controller_key_restore(scene_for_write_back(), restore, restore_error)) {
+                out.restore_problem = restore_error;
+                out.problem = std::string("undo stack: ") + action + " was refused while restoring the " +
+                              std::to_string(step + 1) + "/" + std::to_string(count) +
+                              "-th delta (a controller track) (" + restore_error +
+                              "). The cursor does NOT move (this step did not happen); the ones already applied"
+                              " stay in the data truthfully";
                 break;
             }
             if (step + 1 == count)

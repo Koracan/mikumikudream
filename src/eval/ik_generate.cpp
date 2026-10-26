@@ -1,0 +1,267 @@
+#include "eval/ik_generate.h"
+
+#include "eval/ik_constraint_graph.h"
+#include "eval/ik_pose.h"
+#include "eval/math.h"
+#include "mmd/names.h"
+
+#include <algorithm>
+#include <string>
+#include <vector>
+
+namespace mmdm {
+namespace {
+
+constexpr float kChainEpsilon = 1.0e-6f;
+// 相对阈值：链上那一点点弯曲与肩到链根的那一点点偏移都要比它长，否则那一侧的方向只是浮点噪声。
+constexpr float kSideRelativeEpsilon = 1.0e-3f;
+constexpr int kGeneratedIterations = 40;
+
+struct SideNames {
+    const char *side;
+    const char *arm;
+    const char *twist;
+    const char *elbow;
+    const char *wrist;
+};
+
+const SideNames kSides[] = {
+    {"left", mmd::names::kMmdBoneLeftArm, mmd::names::kMmdBoneLeftArmTwist, mmd::names::kMmdBoneLeftElbow,
+     mmd::names::kMmdBoneLeftWrist},
+    {"right", mmd::names::kMmdBoneRightArm, mmd::names::kMmdBoneRightArmTwist, mmd::names::kMmdBoneRightElbow,
+     mmd::names::kMmdBoneRightWrist},
+};
+
+// 捩り骨的记号就是标准骨名比它的父骨多出来的那几个字：标准骨架里除了这根骨，没有别的骨长成那样。
+std::string twist_mark() {
+    const std::string arm = mmd::names::kMmdBoneLeftArm;
+    const std::string twist = mmd::names::kMmdBoneLeftArmTwist;
+    if (twist.size() > arm.size() && twist.compare(0, arm.size(), arm) == 0)
+        return twist.substr(arm.size());
+    return std::string();
+}
+
+bool carries_twist_mark(const std::string &name) {
+    const std::string mark = twist_mark();
+    return !mark.empty() && name.find(mark) != std::string::npos;
+}
+
+std::string bone_name_of(const DeformSkeleton &skeleton, BoneIndex bone) {
+    if (bone < 0 || static_cast<std::size_t>(bone) >= skeleton.bones.size())
+        return std::string("(none)");
+    return skeleton.bones[static_cast<std::size_t>(bone)].name;
+}
+
+std::string standard_chain_text(const std::string &arm, const std::string &elbow, const std::string &wrist) {
+    return "'" + arm + "' -> '" + elbow + "' -> '" + wrist + "'";
+}
+
+void plan_side(const ModelInstance &model, const std::vector<IkConstraint> &derived, const SideNames &side,
+               GeneratedArmChain &out) {
+    const DeformSkeleton &skeleton = model.skeleton;
+    out.side = side.side;
+    out.arm_name = side.arm;
+    out.elbow_name = side.elbow;
+    out.wrist_name = side.wrist;
+    out.constraint_name = std::string("arm_ik.") + side.side;
+    out.goal_controller = std::string(side.side) + "_arm_ik";
+    out.pole_controller = std::string(side.side) + "_elbow_pole";
+    const auto refuse = [&out](const std::string &text) {
+        out.usable = false;
+        out.refusal = text;
+        return false;
+    };
+
+    const BoneIndex arm = skeleton.find(out.arm_name);
+    const BoneIndex elbow = skeleton.find(out.elbow_name);
+    const BoneIndex wrist = skeleton.find(out.wrist_name);
+    if (arm < 0 || elbow < 0 || wrist < 0) {
+        std::string missing;
+        for (const std::string *name : {&out.arm_name, &out.elbow_name, &out.wrist_name}) {
+            if (skeleton.find(*name) >= 0)
+                continue;
+            missing += (missing.empty() ? "'" : ", '") + *name + "'";
+        }
+        refuse("this model holds no bone named " + missing +
+               ", so its arm chain cannot be recognized: the MMD standard arm chain is " +
+               standard_chain_text(out.arm_name, out.elbow_name, out.wrist_name) +
+               " and this tool does not guess which bones stand in for them");
+        return;
+    }
+
+    std::vector<BoneIndex> path{wrist};
+    BoneIndex walk = wrist;
+    for (std::size_t step = 0; step <= skeleton.bones.size(); step++) {
+        if (walk == arm)
+            break;
+        const BoneIndex parent = skeleton.bones[static_cast<std::size_t>(walk)].parent;
+        if (parent < 0 || parent == walk)
+            break;
+        path.push_back(parent);
+        walk = parent;
+    }
+    if (walk != arm) {
+        refuse("'" + out.wrist_name + "' is not below '" + out.arm_name +
+               "' in this model's hierarchy, so the arm chain is not there to drive: the MMD standard arm chain is " +
+               standard_chain_text(out.arm_name, out.elbow_name, out.wrist_name));
+        return;
+    }
+
+    //   链上除了腕、ひじ、手首只许有捩り骨：它们留在层级里、由付与驱动，不进链。ひじ 正好在链上一次。
+    std::vector<BoneIndex> twist_bones;
+    std::size_t elbows_on_the_path = 0;
+    for (std::size_t i = 1; i + 1 < path.size(); i++) {
+        const BoneIndex between = path[i];
+        if (between == elbow) {
+            elbows_on_the_path++;
+            continue;
+        }
+        if (carries_twist_mark(bone_name_of(skeleton, between))) {
+            twist_bones.push_back(between);
+            continue;
+        }
+        refuse("the chain from '" + out.wrist_name + "' up to '" + out.arm_name + "' holds '" +
+               bone_name_of(skeleton, between) + "', which is neither '" + out.elbow_name +
+               "' nor a twist bone: a bone whose name carries the twist mark stays in the hierarchy and out of the"
+               " chain, and any other bone in between means this is not the standard arm chain");
+        return;
+    }
+    if (elbows_on_the_path != 1) {
+        refuse("'" + out.elbow_name + "' is " +
+               (elbows_on_the_path == 0 ? std::string("not on the chain from '")
+                                        : std::to_string(elbows_on_the_path) + " times on the chain from '") +
+               out.wrist_name + "' up to '" + out.arm_name +
+               "', and the MMD standard arm chain puts the elbow right there between the wrist and the arm");
+        return;
+    }
+
+    std::vector<BoneIndex> chain{wrist, elbow, arm};
+    chain.insert(chain.end(), twist_bones.begin(), twist_bones.end());
+    for (const IkConstraint &constraint : derived) {
+        const std::vector<IkConstraint> single{constraint};
+        const std::vector<BoneIndex> covered = ik_constraint_affected_bones(skeleton, single);
+        for (const BoneIndex bone : chain) {
+            bool hit = constraint.end_bone == bone || constraint.goal_bone == bone;
+            for (const IkConstraintLink &link : constraint.links) {
+                if (link.bone == bone)
+                    hit = true;
+            }
+            if (!hit)
+                hit = std::find(covered.begin(), covered.end(), bone) != covered.end();
+            if (!hit)
+                continue;
+            refuse("'" + bone_name_of(skeleton, bone) + "' is already covered by the model's own IK " +
+                   ik_bone_label(skeleton, constraint.goal_bone) + " (the constraint '" + constraint.name +
+                   "'): the chains a model brings with it are not touched, so this side was left alone");
+            return;
+        }
+    }
+    for (const BoneIndex bone : chain) {
+        const Bone &entry = skeleton.bones[static_cast<std::size_t>(bone)];
+        if (!entry.ik.enabled)
+            continue;
+        refuse("'" + entry.name +
+               "' carries the model's own IK already: the chains a model brings with it are not"
+               " touched, so this side was left alone");
+        return;
+    }
+
+    const BoneIndex parent = skeleton.bones[static_cast<std::size_t>(arm)].parent;
+    if (parent < 0 || static_cast<std::size_t>(parent) >= skeleton.bones.size()) {
+        refuse("'" + out.arm_name + "' has no parent bone, so there is no space to capture the controllers in");
+        return;
+    }
+    out.parent_bone = skeleton.bones[static_cast<std::size_t>(parent)].name;
+
+    const std::vector<IkBoneTransform> rest = ik_rest_world_pose(skeleton);
+    const Mat4 parent_world =
+        mat4_from_trs(rest[static_cast<std::size_t>(parent)].position, rest[static_cast<std::size_t>(parent)].rotation);
+    const Mat4 into_parent = mat4_inverse_rigid(parent_world);
+    const Vec3 root = rest[static_cast<std::size_t>(arm)].position;
+    const Vec3 mid = rest[static_cast<std::size_t>(elbow)].position;
+    const Vec3 end = rest[static_cast<std::size_t>(wrist)].position;
+    const Vec3 axis = end - root;
+    const float reach = length(axis);
+    if (reach <= kChainEpsilon) {
+        refuse("'" + out.wrist_name + "' sits on '" + out.arm_name +
+               "' at rest, so the chain has no direction and no side to bend to");
+        return;
+    }
+    const Vec3 unit = axis * (1.0f / reach);
+    // 极向量取在肘此刻所在的那一侧（静置姿态于是仍是不动的解）；链是直的，就取链根相对于肩的那一侧，
+    // 也就是这条手臂朝外拐的那一侧。两边都退化就点名拒绝，不猜一个方向。
+    Vec3 lateral = mid - root;
+    lateral = lateral - unit * dot(lateral, unit);
+    if (length(lateral) <= kSideRelativeEpsilon * length(mid - root)) {
+        Vec3 outward = root - rest[static_cast<std::size_t>(parent)].position;
+        outward = outward - unit * dot(outward, unit);
+        if (length(outward) <= kSideRelativeEpsilon * length(root - rest[static_cast<std::size_t>(parent)].position)) {
+            refuse("the chain from '" + out.arm_name + "' to '" + out.wrist_name + "' is straight and '" +
+                   out.parent_bone +
+                   "' sits on its line, so no side can be derived for the pole vector: refusing rather than"
+                   " picking one");
+            return;
+        }
+        lateral = outward;
+    }
+    const Vec3 sideways = normalize(lateral);
+    const Vec3 pole_world = root + sideways * reach;
+
+    out.arm = arm;
+    out.elbow = elbow;
+    out.wrist = wrist;
+    out.twist_names.clear();
+    for (const BoneIndex bone : twist_bones)
+        out.twist_names.push_back(bone_name_of(skeleton, bone));
+    out.goal_rest = mat4_transform_point(into_parent, end);
+    out.pole_rest = mat4_transform_point(into_parent, pole_world);
+    out.usable = true;
+    out.refusal.clear();
+}
+
+}
+
+void ik_plan_controllers(const ModelInstance &model, const std::vector<IkConstraint> &derived, IkControllerPlan &plan) {
+    plan = IkControllerPlan{};
+    for (const SideNames &side : kSides) {
+        GeneratedArmChain chain;
+        plan_side(model, derived, side, chain);
+        if (!chain.usable) {
+            plan.chains.push_back(std::move(chain));
+            continue;
+        }
+        plan.usable++;
+        IkConstraint constraint;
+        constraint.name = chain.constraint_name;
+        constraint.end_bone = chain.wrist;
+        constraint.end_name = chain.wrist_name;
+        constraint.goal_kind = IkGoalKind::kController;
+        constraint.goal_controller = chain.goal_controller;
+        constraint.source = IkConstraintSource::kController;
+        constraint.iteration_count = kGeneratedIterations;
+        constraint.pole_controller = chain.pole_controller;
+        IkConstraintLink root_link;
+        root_link.bone = chain.arm;
+        root_link.bone_name = chain.arm_name;
+        IkConstraintLink middle_link;
+        middle_link.bone = chain.elbow;
+        middle_link.bone_name = chain.elbow_name;
+        constraint.links.push_back(root_link);
+        constraint.links.push_back(middle_link);
+        plan.constraints.push_back(constraint);
+
+        ControllerTrack goal;
+        goal.name = chain.goal_controller;
+        goal.parent_bone = chain.parent_bone;
+        goal.rest = chain.goal_rest;
+        plan.tracks.push_back(goal);
+        ControllerTrack pole;
+        pole.name = chain.pole_controller;
+        pole.parent_bone = chain.parent_bone;
+        pole.rest = chain.pole_rest;
+        plan.tracks.push_back(pole);
+        plan.chains.push_back(std::move(chain));
+    }
+}
+
+}
