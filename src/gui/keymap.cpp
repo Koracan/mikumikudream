@@ -38,6 +38,31 @@ int key_of_name(const std::string &name) {
 
 }
 
+namespace {
+
+//  这两行不是菜单项：它们的处理者只有一处，指到哪一格由下面那一个函数说。
+const char *const kGestureTranslateAction = "mmdm_action_gizmo_translate";
+const char *const kGestureRotateAction = "mmdm_action_gizmo_rotate";
+
+}
+
+bool the_row_starts_a_gesture(const KeyRow &row, bool *rotate) {
+    if (row.action == nullptr)
+        return false;
+    const std::string action = row.action;
+    if (action == kGestureTranslateAction) {
+        if (rotate != nullptr)
+            *rotate = false;
+        return true;
+    }
+    if (action == kGestureRotateAction) {
+        if (rotate != nullptr)
+            *rotate = true;
+        return true;
+    }
+    return false;
+}
+
 const std::vector<KeyRow> &keymap() {
     static const std::vector<KeyRow> rows = {
         {"z", true, false, false, "mmdm_action_undo",
@@ -59,6 +84,12 @@ const std::vector<KeyRow> &keymap() {
          "move the cursor forward ten frames, clamped to the last frame; the world is not run"},
         {"c", false, false, false, "mmdm_action_view_bones",
          "show or hide the bone overlay of the selected model; it changes what is drawn, not the edit data"},
+        {"g", false, false, false, "mmdm_action_gizmo_translate",
+         "start a translate gesture on the current gesture target (the bone or the controller the viewport has"
+         " selected); the window takes this key before any widget that is not a text input, so a structure view"
+         " that holds the keyboard starts the same gesture"},
+        {"r", false, false, false, "mmdm_action_gizmo_rotate",
+         "start a rotate gesture on that same target; the rest is the same as g"},
     };
     return rows;
 }

@@ -315,6 +315,8 @@ MainWindow::MainWindow(QWidget *parent)
     central->addWidget(viewport);
     viewport_ = viewport;
     viewport->set_pixels_moved_callback([this]() { this->the_viewport_pixels_moved(); });
+    //  键位表里 g / r 那两行在这一层先落下（见 eventFilter）：焦点在谁手上都走同一条手势入口。
+    QCoreApplication::instance()->installEventFilter(this);
 
     TimeView *time_view = new TimeView(central);
     time_view->setObjectName(QString::fromUtf8("mmdm_time_view"));
@@ -728,6 +730,28 @@ void MainWindow::closeEvent(QCloseEvent *event) {
     }
 }
 
+//  g / r 那两行说"这一下起手势"，处理者是视口那条手势入口。窗口在焦点控件之前把它们收下：焦点停在
+//  结构视图、时间视图或视口都一样起得来（结构视图会把可打印的键吃掉、当键盘搜索，所以不能只等它冒上来）。
+//  文本输入框那一格仍归输入框 —— the_key_arrived 里那一处焦点判定不派发，这个键随即让回去。
+//  表里其余各行不经过这里，仍旧由冒上来的按键派发。
+bool MainWindow::eventFilter(QObject *watched, QEvent *event) {
+    QWidget *receiver = qobject_cast<QWidget *>(watched);
+    if (event == nullptr || event->type() != QEvent::KeyPress || receiver == nullptr ||
+        (receiver != this && !isAncestorOf(receiver)))
+        return QMainWindow::eventFilter(watched, event);
+    QKeyEvent *key = static_cast<QKeyEvent *>(event);
+    const KeyRow *row =
+        find_key_row(key->key(), (key->modifiers() & Qt::ControlModifier) != 0,
+                     (key->modifiers() & Qt::ShiftModifier) != 0, (key->modifiers() & Qt::AltModifier) != 0);
+    bool rotate = false;
+    if (row == nullptr || !the_row_starts_a_gesture(*row, &rotate))
+        return QMainWindow::eventFilter(watched, event);
+    the_key_arrived(key);
+    if (last_key_delivery_.handled)
+        return true;
+    return QMainWindow::eventFilter(watched, event);
+}
+
 void MainWindow::keyPressEvent(QKeyEvent *event) {
     if (event != nullptr) {
         the_key_arrived(event);
@@ -751,9 +775,20 @@ void MainWindow::the_key_arrived(QKeyEvent *event) {
         const Qt::KeyboardModifiers modifiers = event->modifiers();
         const KeyRow *row = find_key_row(event->key(), (modifiers & Qt::ControlModifier) != 0,
                                          (modifiers & Qt::ShiftModifier) != 0, (modifiers & Qt::AltModifier) != 0);
-        //  回车是视口自己的手势键（与 G / R / Esc 同一处）：视口收下它、调那一条确认动作，这里不再派发。
+        //  回车是视口自己的手势键（与 Esc 同一处）：视口收下它、调那一条确认动作，这里不再派发。
         const bool the_viewport_took_the_key = row != nullptr && std::string(row->key) == "return";
-        if (row != nullptr && !the_viewport_took_the_key) {
+        //  g / r 那两行的处理者是视口那条手势入口：它去问会话"当前的手势目标是谁"，起的是同一门手势。
+        bool rotate = false;
+        const bool the_row_starts_a_gesture_here =
+            row != nullptr && the_row_starts_a_gesture(*row, &rotate) && viewport_ != nullptr;
+        if (the_row_starts_a_gesture_here) {
+            delivery.the_keymap_was_consulted = true;
+            delivery.command = key_combination_text(*row);
+            delivery.action = row->action;
+            viewport_->start_the_gesture(rotate);
+            delivery.landed = last_outcome_.command;
+            delivery.handled = true;
+        } else if (row != nullptr && !the_viewport_took_the_key) {
             delivery.the_keymap_was_consulted = true;
             delivery.command = key_combination_text(*row);
             delivery.action = row->action;

@@ -194,6 +194,8 @@ class MainWindow : public QMainWindow {
     void hideEvent(QHideEvent *event) override;
     void changeEvent(QEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
+    //  键位表里 g / r 那两行在焦点控件之前被窗口收下（文本输入框那一格由 the_key_arrived 那处判定让回去）。
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
   private:
     //  缺省那条分隔位置：窗口第一次有了真实高度时按 72 / 28 摆一次，之后归鼠标与算子。
