@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""削过（票 12）：删掉的是整个 TheAgreementCanGoRedTest（四条反证：翻转/丢掉一格、把一个额外声明者报反）与两处同一份对账在子集上重演（product 那一半、同一份 registry 对账）。重新立：留下的那一条答不出误咬，或某条事实只在被删的那一条上有红路。"""
-import copy
+"""削过（票 12）：删掉的是整个 TheAgreementCanGoRedTest（四条反证：翻转/丢掉一格、把一个额外声明者报反）与两处同一份对账在子集上重演（product 那一半、同一份 registry 对账）。重新立：留下的那一条答不出误咬，或某条事实只在被删的那一条上有红路。
+票 12 削过（状态表、读数、帮助这一批）：出口那一格不再按文本里出现几次来数（"每个算子恰好一次"），改成解析 JSON 后逐条判「这个算子带着这一格」；同一份声明换一种同样正确的渲染（多一处点名、格挪进嵌套对象）不再红。重新立计数那一半的条件：出口把「这一格在几个地方被渲染」报成具名读数。"""
 import json
 import os
 import subprocess
@@ -238,8 +238,11 @@ class TheShippedExitAgreesWithTheRegistryTest(unittest.TestCase):
         self.assertTrue(self.product, "the instrument's registry reported no product operator")
 
     def test_the_shipped_exit_reports_the_cell_for_every_operator(self):
-        self.assertEqual(self.exit_proc.stdout.count("\"" + CELL + "\""), len(self.payload.get("operators") or []),
-                         "the exit does not carry the %s cell exactly once per operator" % CELL)
+        entries = self.payload.get("operators") or []
+        self.assertTrue(entries, "the shipped exit reports no operator at all => this criterion judges nothing")
+        missing = [str(entry.get("name", "")) for entry in entries if CELL not in entry]
+        self.assertEqual(missing, [],
+                         "the exit does not carry the %s cell for these operators: %s" % (CELL, missing))
         self.assertEqual(declared_names(self.payload.get("operators") or []), product_declarers(),
                          "the shipped exit's declaring set is not the product's (the session actions + the"
                          " internal instruments): either a visible operator declared the data half without"

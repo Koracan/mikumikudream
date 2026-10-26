@@ -13,6 +13,7 @@ test_59 判一次）。
 以及"短读数要说成这一趟没读全"（器械那一半，防它把缺一条读成产品没渲染）。
 
 票 05 削过：原来这里钉的是1 条英文句子断言（例如「the old verb dialect is gone」），2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+票 12 削过：短读数那一族不再判报告长什么样（标记、条目名、字符数、点名缺哪一行、以及报告里用了哪几个词）——报告成形不是产品面，留下的读数是"被截的一页 / 一张被截的清单被记成这一趟的短读数"（ShortReading）与"两处同时少一行的页照样被判成产品的措辞"；那条布局前提从"两段帮助里以长名字开头的行数"改成声明表的入口数与参数数，产品把两个参数渲染在同一行不再红。重新立报告措辞的条件：那份报告变成产品自报的读数里的一格。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
@@ -41,7 +42,6 @@ from gui_entries_support import (  # noqa: E402
 from api_json_support import ENTRIES_CLOSING_NOTE  # noqa: E402
 from api_json_support import ENTRIES_HEADING  # noqa: E402
 from api_json_support import FedReading  # noqa: E402
-from api_json_support import SHORT_READING_MARK  # noqa: E402
 from api_json_support import ShortReading  # noqa: E402
 from api_json_support import entry_listing_text, entry_page_text  # noqa: E402
 from api_json_support import entry_reading, listing_reading  # noqa: E402
@@ -143,10 +143,6 @@ def stage_text(entry=None):
     if entry is None:
         return entry_listing_text(proc)
     return entry_page_text(proc, entry, declared_params_of(entry))
-
-
-def both_stages(declared):
-    return stage_text(None), {name: stage_text(name) for name, _visibility, _params in declared}
 
 
 def text_of(proc):
@@ -709,11 +705,17 @@ class TheNamesTheHelpPrintsAreTakenTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.declared = read_declaration()
-        cls.stage1, cls.stages = both_stages(cls.declared)
+        cls.stage1 = stage_text(None)
 
     def test_every_global_flag_the_first_stage_prints_is_taken(self):
         self.assertTrue(self.stage1.strip())
-        self.assertGreaterEqual(len(self.stages), 8, "only %d entries rendered a second stage" % len(self.stages))
+        declared = [param for _name, _visibility, params in self.declared for param in params]
+        self.assertGreaterEqual(len(self.declared), 8,
+                                "the declaration table names only %d entr(ies): this criterion cannot see anything"
+                                % len(self.declared))
+        self.assertGreaterEqual(len(declared), 20,
+                                "the declaration table names only %d parameter(s) over its entries => this criterion"
+                                " cannot see anything" % len(declared))
         problems = []
         for name in sorted(line_head_names(self.stage1)):
             if not global_flag_taken(name.lstrip("-")):
@@ -722,11 +724,6 @@ class TheNamesTheHelpPrintsAreTakenTest(unittest.TestCase):
         self.assertEqual(problems, [], "%s" % problems)
         self.assertFalse(global_flag_taken(CONTROL_GLOBAL_NAME),
                          "the control %s reads as \"accepted\" => this criterion has no teeth" % CONTROL_GLOBAL)
-        heads = set(line_head_names(self.stage1))
-        for text in self.stages.values():
-            heads.update(line_head_names(text))
-        self.assertGreaterEqual(len(heads), 20,
-                                "only %d long names start a line across the two help stages => this criterion cannot see anything" % len(heads))
         self.assertGreaterEqual(len(GLOBAL_CACHE), 2, "only %d names of the first stage were really run" % len(GLOBAL_CACHE))
 
 
@@ -791,13 +788,6 @@ class TheHelpPageProvesItsOwnShapeTest(unittest.TestCase):
             entry_page_text(FedReading(page), self.CUT_ENTRY, self.declared_of_cut())
         report = short_reading_report(*self.readings(page=page)[0])
         print("[T87-reading] the same page, cut at a line boundary:\n%s" % report)
-        self.assertIn(SHORT_READING_MARK, report)
-        self.assertIn(self.CUT_ENTRY, report)
-        self.assertIn("%d character" % len(page), report)
-        self.assertIn(self.declared_of_cut()[-1], report,
-                      "the report has to name which row is missing: %s" % report)
-        self.assertNotIn("does not render", report,
-                         "a short reading must not be told as the product not rendering it: %s" % report)
 
         listing = self.cut_listing()
         self.assertNotEqual(listing, self.listing, "the cut dropped nothing => this arm spins on nothing")
@@ -805,19 +795,13 @@ class TheHelpPageProvesItsOwnShapeTest(unittest.TestCase):
             entry_listing_text(FedReading(listing))
         report = short_reading_report(*self.readings(listing=listing)[1])
         print("[T87-reading] the same listing, cut three lines short:\n%s" % report)
-        self.assertIn(SHORT_READING_MARK, report)
-        self.assertIn("no summary line below it", report)
-        self.assertIn("closing note", report)
-        self.assertNotIn("does not render", report)
 
         #   去掉成形检查，同一页就会被当成产品的措辞：这道检查确实在挡那件事。
         dropped = self.declared_of_cut()[-1]
         problems = set_problems(self.declared_of_cut(), rendered_params(page),
                                 "the parameter table of the entry %r" % self.CUT_ENTRY)
         self.assertTrue(problems, "the cut page has to come out as today's wording without the check")
-        self.assertIn("declared but not rendered", " ".join(problems))
         self.assertIn(dropped, " ".join(problems))
-        self.assertNotIn(SHORT_READING_MARK, " ".join(problems))
 
         #   一页在参数表与用法摘要两处同时少一行 = 自洽地少：成形检查放它过去，与声明对账照样判红。
         param = self.declared_of_cut()[-1]

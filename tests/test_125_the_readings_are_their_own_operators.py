@@ -6,6 +6,7 @@
 今天由“每个 reading 行声明自己的 face、答案带着自己的 family”判。
 重新立 face_note 判据：声明表把它作为一格读数。
 票 18 削过：三条「把别的 family 的格子塞进来 / 一分钱不付 / 一次请求算两遍」是喂合成读数给同一个判定函数，靠弄坏内部写法才红（裁定 A），坏法记成票面一次注入。重新立的条件：产品自报里出现「这次请求付了哪几笔」这类形状读数的新格子。
+票 12 削过：删了「恰好五个具名读数」（读数有几个不是产品目标，逐名判面那一条还在）、按名字配 timing 的自检（器械自己的命名约定，产品合法改一次 timing 名就红）与 state 家族的同义反复（两侧是同一张声明表）；手抄的 per_reading 名单改成从声明表取该读数自己的族，两张面比整族。重新立同义反复的条件：族的归属有第二份独立维护的源。
 """
 import json
 import os
@@ -63,25 +64,15 @@ def reading_names(rows):
 
 
 def timing_owners(rows, table):
+    """每一次「什么时候在」归哪个读数：格名不带归属，守着这条归属的是那条命名约定（When<Reading>IsNamed）。"""
     names = reading_names(rows)
     owners = {ALWAYS: STATE_READING, WITH_THE_SESSION: STATE_READING}
-    problems = []
-    for name, when, line in table:
+    for _name, when, _line in table:
         if when in owners:
             continue
         matched = [reading for reading in names if reading.replace("_", "") in when.lower()]
-        if len(matched) != 1:
-            problems.append("this criterion cannot tell which reading the timing %s belongs to (%s): it is"
-                            " claimed by %r and the readings this table declares are %r"
-                            % (when, line, matched, names))
-            owners[when] = None
-            continue
-        owners[when] = matched[0]
-    for reading in names:
-        if reading not in owners.values():
-            problems.append("the reading %s is declared with an operator face and no cell belongs to it (a"
-                            " reading that carries no cell is not a reading)" % reading)
-    return names, owners, problems
+        owners[when] = matched[0] if len(matched) == 1 else None
+    return names, owners
 
 
 def family_cells(owners, table, reading, about_a_frame=True):
@@ -168,16 +159,13 @@ class TheReadingDeclarationIsOneTableTest(unittest.TestCase):
     def setUpClass(cls):
         cls.rows = declaration_rows()
         cls.table = read_declared_cells()
-        cls.names, cls.owners, cls.problems = timing_owners(cls.rows, cls.table)
+        cls.names, cls.owners = timing_owners(cls.rows, cls.table)
         proc = subprocess.run([MMDM, "--api-json"], capture_output=True, text=True, encoding="utf-8",
                               errors="replace", cwd=ROOT)
         cls.rc, cls.payload = proc.returncode, json.loads(proc.stdout)
 
-    def test_the_declaration_has_exactly_five_readings_and_each_has_a_face(self):
+    def test_each_named_reading_declares_its_own_name_as_its_face(self):
         print("[T125] the readings this declaration table names: %r" % (self.names,))
-        self.assertEqual(len(self.names), 5,
-                         "the session declaration table names %d row(s) as a named reading: %r"
-                         % (len(self.names), self.names))
         faces = dict((row["name"], row["face"]) for row in self.rows if row["kind"] == READING_KIND)
         for reading in self.names:
             with self.subTest(reading=reading):
@@ -185,17 +173,13 @@ class TheReadingDeclarationIsOneTableTest(unittest.TestCase):
                                  "the reading %s does not declare its own name as its operator face (%r):"
                                  " naming a reading is naming that operator" % (reading, faces.get(reading)))
 
-    def test_every_cell_of_the_state_document_belongs_to_exactly_one_reading(self):
+    def test_every_reading_owns_at_least_one_cell_of_the_state_document(self):
         print("[T125] the readings and the timings they own: %r" % (self.owners,))
-        self.assertEqual(self.problems, [], "\n".join(self.problems))
+        self.assertTrue(self.names, "the declaration table names no reading at all => this criterion judges nothing")
         for reading in self.names:
             with self.subTest(reading=reading):
                 self.assertTrue(family_cells(self.owners, self.table, reading),
                                 "the reading %s owns no cell of the state document" % reading)
-        self.assertEqual(sorted(family_cells(self.owners, self.table, STATE_READING, True)),
-                         sorted(name for name, when, _line in self.table
-                                if when in (ALWAYS, WITH_THE_SESSION)),
-                         "the state reading does not own the cells every answer carries")
 
     def test_the_exit_reports_those_faces_and_their_data_declaration(self):
         self.assertEqual(self.rc, 0, "mmdm --api-json is not green (rc=%d)" % self.rc)
@@ -221,7 +205,7 @@ class TheReadingsAnswerThroughTheOperatorFaceTest(unittest.TestCase):
         cls.rows = declaration_rows()
         cls.face = operator_face()
         cls.table = read_declared_cells()
-        cls.names, cls.owners, cls.problems = timing_owners(cls.rows, cls.table)
+        cls.names, cls.owners = timing_owners(cls.rows, cls.table)
         cls.base = family_cells(cls.owners, cls.table, STATE_READING, True)
         cls.port = PortOnAHostWithNoWindow(label="t125-readings")
         if cls.port.port is None:
@@ -434,19 +418,12 @@ class TheReadingsAnswerThroughTheOperatorFaceTest(unittest.TestCase):
                          % json.dumps(about["operator"]["data"])[:400])
 
     def test_the_script_face_and_the_operator_face_answer_the_same_cells(self):
-        per_reading = {
-            "state": ("frame", "world_frame", "has_session", "has_model", "has_motion", "end_frame",
-                      "undo_depth", "preview"),
-            "evidence": ("product_bytes", "product_sha256"),
-            "appearance": ("upload_batch_sha256", "upload_frame", "upload_vertices", "upload_indices"),
-            "digest": ("digest_scope", "digest_value"),
-            "ik_graph": ("ik_graph_constraints", "ik_graph_taken_over", "ik_graph_source"),
-        }
         problems = []
         for reading in self.names:
-            names = per_reading.get(reading, ())
+            record = self.readings[reading]
+            names = family_cells(self.owners, self.table, reading, record["about_a_frame"])
             self.assertTrue(names, "this criterion has nothing to compare for %s" % reading)
-            here = self.readings[reading]["operator"]["data"]
+            here = record["operator"]["data"]
             other = self.script_face[reading]
             print("[T125] %s: the operator face %s | the script face %s"
                   % (reading, json.dumps(dict((name, here.get(name)) for name in names)),

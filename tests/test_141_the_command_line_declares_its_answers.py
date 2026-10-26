@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """票 09 削过：删了13 条只做反证（把某一格改坏）+ 1 条读数非空的材料臂；留下的十九条判的是声明表就是唯一来源、三格退出码、类型格、开关拼法、帮助渲染类型、以及 Python 面不再把一切串化。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
+票 12 削过：短读数那一条不再回头钉判据自己那句 "does not render the parameter"——同一件事由"成形检查把它记成这一趟的短读数"（ShortReading）判。重新立：那句判词进产品读数。
 """
 import os
 import sys
@@ -343,8 +344,6 @@ class TheHelpRendersTheTypeTheExitDeclaresTest(unittest.TestCase):
                       "the report has to say how many characters came back: %s" % report)
         self.assertIn(self.cut_names[-1], report,
                       "the report has to name which row is missing: %s" % report)
-        self.assertNotIn("does not render the parameter", report,
-                         "a short reading must not be told as the product not rendering it: %s" % report)
         with self.assertRaises(ShortReading):
             require_well_formed([reading])
 

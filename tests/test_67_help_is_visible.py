@@ -17,6 +17,8 @@ profiles/ 下"就会红）；「未知 action 被拒」「两个帮助动作的�
     照旧渲染那个入口的页。
 要重新立排版那一半（行宽 / 粘行 / 关键词禁令）：先把这份帮助页变成产品自报的读数里的一格（例如
 每节的行数与哈希），判据读那一格而不是自己切行。
+票 12 削过：回头找那一处漂移的反证不再钉判据自己写的那句 "not the same copy"——判别式本身已经点了行号与两侧的值，
+判词怎么写不是产品面。重新立：那句话进产品读数。
 """
 import os
 import re
@@ -328,7 +330,6 @@ class TheUsageTextHasOneSourceTest(unittest.TestCase):
         broken = self.payload.replace(marker, marker + " ", 1)
         problem = same_source_problem(self.help_text, broken)
         self.assertIsNotNone(problem, "after changing one byte of the payload the criterion is still green => it is vacuous")
-        self.assertIn("not the same copy", problem)
 
 
 class TheAboutTextCarriesEveryRequiredItemTest(unittest.TestCase):

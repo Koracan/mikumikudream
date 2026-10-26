@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """票 10 削过：删了12 条（11 条只做反证 + 1 条读数非空的材料臂）；留下的十二条判的是三个视口入口各自的参数表、组声明、以及按名拒绝。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
+票 12 削过：后端探针那张表从「有且仅有 backend」改成「有 backend」（只判有哪些，不判有且仅有）：产品合法给探针多问一格不再红。重新立"有且仅有"的条件：ONLY_IN_ONE 那样的名单由产品自报，而不是判据手抄。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import os
@@ -144,8 +145,8 @@ class TheRenderedTableIsTheDeclaredOneTest(unittest.TestCase):
             with self.subTest(entry=name):
                 self.assertTrue(self.tables[name],
                                 "entry %r rendered an empty parameter table, so this verdict would be vacuous" % name)
-        self.assertEqual(sorted(self.tables[PROBE]), ["backend"],
-                         "the backend probe must ask only that one question about the backend; every extra entry has to go into ONLY_IN_ONE with a reason")
+        self.assertIn("backend", self.tables[PROBE],
+                      "the backend probe renders no --backend row at all: %r" % sorted(self.tables[PROBE]))
 
 class TheViewportParamGroupIsOneDeclarationTest(unittest.TestCase):
 
