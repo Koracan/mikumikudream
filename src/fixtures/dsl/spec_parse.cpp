@@ -261,6 +261,25 @@ bool apply_field(const FieldRow &row, const Value &value, void *base, SpecFile &
         *why = "no bone above this line carries that name (declaration order is write order, so the bone comes first)";
         return false;
     }
+    case FieldKind::kBezier: {
+        // 四个数就是 VmdBezier 自己那四格（x1 y1 x2 y2），打包成文件里的次序是写侧的事，规格不预先转置。
+        if (value.quoted || value.numbers.size() != 4) {
+            *why = "takes four whole numbers (x1, y1, x2, y2) in 0..255, got " + describe(value);
+            return false;
+        }
+        for (double raw : value.numbers) {
+            if (std::floor(raw) != raw || raw < 0.0 || raw > 255.0) {
+                *why = "a curve control point is a whole number in 0..255, got " + number_text(raw);
+                return false;
+            }
+        }
+        io::VmdBezier *target = static_cast<io::VmdBezier *>(row.slot(base));
+        target->x1 = static_cast<std::uint8_t>(value.numbers[0]);
+        target->y1 = static_cast<std::uint8_t>(value.numbers[1]);
+        target->x2 = static_cast<std::uint8_t>(value.numbers[2]);
+        target->y2 = static_cast<std::uint8_t>(value.numbers[3]);
+        return true;
+    }
     }
     *why = "this field kind has no writer";
     return false;
@@ -356,6 +375,7 @@ bool parse_spec_text(const std::string &path, const std::string &text, SpecFile 
             return fail(error, path, line_number,
                         "unknown record \"" + head + "\" (the language has: " + record_keywords() + ")");
         RecordElement element;
+        std::vector<std::uint8_t> named(record->fields.count, 0);
         void *base = record->open(out, element);
         for (std::size_t i = 1; i < tokens.size(); ++i) {
             std::string key;
@@ -373,6 +393,18 @@ bool parse_spec_text(const std::string &path, const std::string &text, SpecFile 
                 return fail(error, path, line_number, head + ": " + key + ": " + why);
             if (!apply_field(*row, value, base, out, &why))
                 return fail(error, path, line_number, head + ": " + key + ": " + why);
+            named[static_cast<std::size_t>(row - record->fields.rows)] = 1;
+        }
+        if (record->complete) {
+            std::string missing;
+            for (std::size_t i = 0; i < record->fields.count; ++i)
+                if (named[i] == 0)
+                    missing =
+                        missing.empty() ? record->fields.rows[i].name : missing + ", " + record->fields.rows[i].name;
+            if (!missing.empty())
+                return fail(
+                    error, path, line_number,
+                    head + ": this record names every field of its table (nothing is defaulted), missing: " + missing);
         }
         std::string why;
         if (!record->close(out, element, &why))

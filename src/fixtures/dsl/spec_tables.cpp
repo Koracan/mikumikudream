@@ -79,6 +79,26 @@ const FieldRow kBoneKeyFields[] = {
     {"curve", FieldKind::kUInt8, slot_of<&io::VmdBoneKey::curve>, 16, nullptr},
 };
 
+// 六个曲线组的落点：组是数组的一格，而 &T::member[index] 不是合法的成员指针表达式，所以退一层函数指针。
+template <int Channel> void *camera_curve_slot(void *base) {
+    return static_cast<void *>(&static_cast<io::VmdCameraKey *>(base)->curve[Channel]);
+}
+
+const FieldRow kCameraKeyFields[] = {
+    {"frame", FieldKind::kUInt32, slot_of<&io::VmdCameraKey::frame>, 1, nullptr},
+    {"distance", FieldKind::kFloat, slot_of<&io::VmdCameraKey::distance>, 1, nullptr},
+    {"position", FieldKind::kFloat, slot_of<&io::VmdCameraKey::position>, 3, nullptr},
+    {"rotation", FieldKind::kFloat, slot_of<&io::VmdCameraKey::rotation>, 3, nullptr},
+    {"fov", FieldKind::kInt32, slot_of<&io::VmdCameraKey::fov_degrees>, 1, nullptr},
+    {"projection", FieldKind::kUInt8, slot_of<&io::VmdCameraKey::projection>, 1, nullptr},
+    {"curve_x", FieldKind::kBezier, camera_curve_slot<io::kVmdCameraX>, 1, nullptr},
+    {"curve_y", FieldKind::kBezier, camera_curve_slot<io::kVmdCameraY>, 1, nullptr},
+    {"curve_z", FieldKind::kBezier, camera_curve_slot<io::kVmdCameraZ>, 1, nullptr},
+    {"curve_rotation", FieldKind::kBezier, camera_curve_slot<io::kVmdCameraRotation>, 1, nullptr},
+    {"curve_distance", FieldKind::kBezier, camera_curve_slot<io::kVmdCameraDistance>, 1, nullptr},
+    {"curve_fov", FieldKind::kBezier, camera_curve_slot<io::kVmdCameraFov>, 1, nullptr},
+};
+
 // 名字只有 mmd::names 一处：这张表只把 ASCII 符号名指过去，新增一个符号名是一行（新的日文名本身仍要在
 // names.h 里加一行，这一条不属于任何单个字段，所以它是这张表而不是字段表的一部分）。
 struct SymbolRow {
@@ -88,6 +108,7 @@ struct SymbolRow {
 
 const SymbolRow kSymbols[] = {
     {"model.structure-group", mmd::names::kSampleModelStructureGroup},
+    {"model.camera", mmd::names::kSampleModelCamera},
     {"bone.block", mmd::names::kSampleBoneBlock},
     {"material.bare", mmd::names::kSampleMaterialBare},
 };
@@ -106,6 +127,7 @@ void *open_bone(SpecFile &, RecordElement &element) { return &element.bone; }
 void *open_material(SpecFile &, RecordElement &element) { return &element.material; }
 void *open_quad(SpecFile &, RecordElement &element) { return &element.quad; }
 void *open_bone_key(SpecFile &, RecordElement &element) { return &element.bone_key; }
+void *open_camera_key(SpecFile &, RecordElement &element) { return &element.camera_key; }
 
 bool close_nothing(SpecFile &, RecordElement &, std::string *) { return true; }
 
@@ -124,6 +146,11 @@ bool close_bone_key(SpecFile &spec, RecordElement &element, std::string *) {
     return true;
 }
 
+bool close_camera_key(SpecFile &spec, RecordElement &element, std::string *) {
+    spec.vmd.camera_keys.push_back(element.camera_key);
+    return true;
+}
+
 bool close_quad(SpecFile &spec, RecordElement &element, std::string *why) {
     if (element.quad.bone < 0) {
         *why = "needs bone=<symbol>: a quad is skinned to exactly one bone";
@@ -134,15 +161,25 @@ bool close_quad(SpecFile &spec, RecordElement &element, std::string *why) {
 }
 
 const RecordRow kRecords[] = {
-    {"pmx", {kPmxFields, sizeof(kPmxFields) / sizeof(kPmxFields[0])}, open_pmx, close_nothing},
-    {"bone", {kBoneFields, sizeof(kBoneFields) / sizeof(kBoneFields[0])}, open_bone, close_bone},
-    {"quad", {kQuadFields, sizeof(kQuadFields) / sizeof(kQuadFields[0])}, open_quad, close_quad},
+    {"pmx", {kPmxFields, sizeof(kPmxFields) / sizeof(kPmxFields[0])}, open_pmx, close_nothing, false},
+    {"bone", {kBoneFields, sizeof(kBoneFields) / sizeof(kBoneFields[0])}, open_bone, close_bone, false},
+    {"quad", {kQuadFields, sizeof(kQuadFields) / sizeof(kQuadFields[0])}, open_quad, close_quad, false},
     {"material",
      {kMaterialFields, sizeof(kMaterialFields) / sizeof(kMaterialFields[0])},
      open_material,
-     close_material},
-    {"vmd", {kVmdFields, sizeof(kVmdFields) / sizeof(kVmdFields[0])}, open_vmd, close_nothing},
-    {"bone_key", {kBoneKeyFields, sizeof(kBoneKeyFields) / sizeof(kBoneKeyFields[0])}, open_bone_key, close_bone_key},
+     close_material,
+     false},
+    {"vmd", {kVmdFields, sizeof(kVmdFields) / sizeof(kVmdFields[0])}, open_vmd, close_nothing, false},
+    {"bone_key",
+     {kBoneKeyFields, sizeof(kBoneKeyFields) / sizeof(kBoneKeyFields[0])},
+     open_bone_key,
+     close_bone_key,
+     false},
+    {"camera_key",
+     {kCameraKeyFields, sizeof(kCameraKeyFields) / sizeof(kCameraKeyFields[0])},
+     open_camera_key,
+     close_camera_key,
+     true},
 };
 
 std::string joined(const std::string &a, const std::string &b) { return a.empty() ? b : a + ", " + b; }
