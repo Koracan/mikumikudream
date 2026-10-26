@@ -48,3 +48,12 @@
 ### 为什么这条门只做一次
 
 `src/` 注释里的文档指针由 pre-commit 钩子判（只扫暂存的 C++，词法稳定），`.scratch` 路径由 `tests/test_71` 判，两族已有门。唯一没门的是 `docs/adr` 之外的 `ADR-\d{4}`；把手写扫描器扩到任意文本换不来稳定，要么误报要么堆白名单，所以只做一次性验收，结果记在这张票上。
+
+## 收尾读数（这一轮的实际结果）
+
+- 条数：63 → 28（含 `summary.md` 共 29 个文件；`summary.md` 每行一条、编号加一句定论）。
+- 篇幅：`wc -l docs/adr/*.md` 3982 → 356 行（其中 `summary.md` 30 行），为原量的 8.9%。
+- 单条最长 20 行（`0016-exit-codes.md`），合并条最长 15 行；无一条触到 25 / 40 的上限。
+- `docs/adr` 之外的 `ADR-####`：0；`.scratch` 路径：0；`src/` 注释里的文档指针：0。
+- 快档 `-j 14`：1661 passed / 1 failed / 1 errored。failed 是 `test_26`（`tools/saba_harness` 的部署副本落后于被我改过的配方，`--deploy` 后复跑 4/4 绿）；errored 是 `test_196` 导入缺失的 `test_189`，属另一条线，未处理。
+- 全量档 `-j 14`（含 portable-build）：1841 passed / 0 failed / 1 errored，唯一 errored 仍是 `test_196`（导入缺失的 `test_189`，另一条线在改）。
