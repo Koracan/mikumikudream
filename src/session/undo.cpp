@@ -72,11 +72,24 @@ std::string controller_delta_text(const ControllerKeyDelta &controller) {
            "},keys_before=" + std::to_string(controller.keys_before.size()) + "]";
 }
 
+std::string ik_switch_delta_text(const IkSwitchDelta &ik) {
+    const auto record_text = [](const IkKeyframe &key) {
+        return "frame=" + std::to_string(static_cast<long long>(key.frame)) + ",enabled=" + bool_text(key.enabled);
+    };
+    return "delta[kind=ik_switch,model=" + std::to_string(ik.model) + ",bone='" + ik.bone +
+           "',frame=" + std::to_string(static_cast<long long>(ik.frame)) +
+           ",track_created=" + bool_text(ik.track_created) + ",had_key=" + bool_text(ik.had_key) +
+           ",has_key=" + bool_text(ik.has_key) + ",before={" + record_text(ik.before) + "},after={" +
+           record_text(ik.after) + "}]";
+}
+
 std::string edit_delta_text(const EditDelta &delta) {
     if (delta.kind == EditDeltaKind::IkGraph)
         return graph_image_delta_text(delta.graph_image);
     if (delta.kind == EditDeltaKind::ControllerKeys)
         return controller_delta_text(delta.controller);
+    if (delta.kind == EditDeltaKind::IkSwitch)
+        return ik_switch_delta_text(delta.ik_switch);
     if (delta.kind != EditDeltaKind::BoneKey)
         return "delta[kind=?]";
     const BoneKeyDelta &bone = delta.bone;

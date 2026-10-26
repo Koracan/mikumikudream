@@ -88,8 +88,11 @@ struct ControllerFoldReport {
     std::size_t solves = 0;
     std::size_t bone_keys = 0;
     std::size_t controller_keys = 0;
+    // 折叠写下去的模型自带 IK 开关键（「这一帧关掉」与「区间之后恢复」各算一条骨的一帧）。
+    std::size_t ik_switches = 0;
     std::vector<std::string> bones;
     std::vector<std::string> controllers;
+    std::vector<std::string> ik_bones;
     float worst_residual = 0.0f;
     // 写下去的那些键照着求值器重放：链末端到它那个目标差多远（与 collapse 的自证同一条纪律）。
     std::size_t replay_samples = 0;

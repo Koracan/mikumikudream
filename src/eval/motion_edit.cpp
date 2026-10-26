@@ -992,4 +992,234 @@ bool apply_controller_key_restore(Scene &scene, const ControllerKeyRestore &rest
     return true;
 }
 
+namespace {
+
+const IkTrack *find_ik_track(const Motion &motion, const std::string &bone) {
+    for (const IkTrack &track : motion.ik_tracks) {
+        if (track.bone_name == bone)
+            return &track;
+    }
+    return nullptr;
+}
+
+IkTrack *find_ik_track(Motion &motion, const std::string &bone) {
+    for (IkTrack &track : motion.ik_tracks) {
+        if (track.bone_name == bone)
+            return &track;
+    }
+    return nullptr;
+}
+
+std::vector<std::size_t> ik_keys_at(const IkTrack &track, FrameIndex frame) {
+    std::vector<std::size_t> out;
+    for (std::size_t i = 0; i < track.keyframes.size(); i++) {
+        if (track.keyframes[i].frame == frame)
+            out.push_back(i);
+    }
+    return out;
+}
+
+// 帧有序插进去：工程文件按这个顺序写盘，顺序变了「折两次 = 折一次」的字节就不等了。
+void insert_ik_key_in_frame_order(IkTrack &track, const IkKeyframe &key) {
+    std::size_t at = track.keyframes.size();
+    for (std::size_t i = 0; i < track.keyframes.size(); i++) {
+        if (track.keyframes[i].frame > key.frame) {
+            at = i;
+            break;
+        }
+    }
+    track.keyframes.insert(track.keyframes.begin() + static_cast<std::ptrdiff_t>(at), key);
+}
+
+}
+
+IkSwitchReading read_ik_switch(const ModelInstance &model, const std::string &bone, FrameIndex frame) {
+    IkSwitchReading out;
+    out.bone = bone;
+    out.frame = frame;
+    const BoneIndex index = model.skeleton.find(bone);
+    out.bone_found = index >= 0;
+    out.is_ik_bone = index >= 0 && model.skeleton.bones[static_cast<std::size_t>(index)].ik.enabled;
+    if (const IkTrack *track = find_ik_track(model.motion, bone)) {
+        for (const IkKeyframe &key : track->keyframes) {
+            if (key.frame == frame) {
+                out.has_key = true;
+                break;
+            }
+        }
+    }
+    if (index >= 0) {
+        MotionSampler sampler(model);
+        SampledMotion sampled;
+        sampler.sample(frame, sampled);
+        out.enabled = ik_switch_on(sampled, index);
+    }
+    return out;
+}
+
+BoneIndex ik_bone_driving(const DeformSkeleton &skeleton, const SampledMotion &sampled, BoneIndex bone) {
+    return ik_local_owner(skeleton, sampled, bone, 0).ik_bone;
+}
+
+IkSwitchConcession ik_switch_concession(FrameIndex frame, bool on_at_frame, bool on_at_restore) {
+    IkSwitchConcession out;
+    if (!on_at_frame)
+        return out;
+    out.writes = true;
+    out.off_frame = frame;
+    out.restore_frame = frame + 1;
+    out.restore_enabled = on_at_restore;
+    return out;
+}
+
+IkSwitchEditOutcome set_ik_switch(InteractionContext &ctx, const std::string &bone, FrameIndex frame, bool enabled) {
+    IkSwitchEditOutcome out;
+    const std::string op = "set_ik_switch";
+    const auto refuse = [&](const std::string &text) {
+        out.ok = false;
+        out.refused = true;
+        out.changed = false;
+        out.message = text;
+        return out;
+    };
+    out.frame = frame;
+
+    if (ctx.scene == nullptr) {
+        return refuse(op + ": the interactive context carries no scene (ctx.scene == nullptr), so there is nothing to"
+                           " write -- refusing instead of exiting 0 on an edit that never happened");
+    }
+    if (ctx.active_model >= ctx.scene->models.size()) {
+        return refuse(op + ": model index " + std::to_string(ctx.active_model) + " is out of range: the scene has " +
+                      std::to_string(ctx.scene->models.size()) + " model instance(s)");
+    }
+    ModelInstance &model = ctx.scene->models[ctx.active_model];
+    const BoneIndex index = model.skeleton.find(bone);
+    if (index < 0) {
+        return refuse(op + ": bone '" + bone + "' is not in model '" + model.name + "' (" +
+                      std::to_string(model.skeleton.bones.size()) + " bones: " + bone_name_list(model.skeleton) +
+                      "); refusing instead of writing a switch nothing can reach (VMD tracks are matched by name)");
+    }
+    if (!model.skeleton.bones[static_cast<std::size_t>(index)].ik.enabled) {
+        return refuse(op + ": '" + bone +
+                      "' carries no IK in this model, so a switch record for it would say nothing"
+                      " -- this writer writes the model's own IK switches only; nothing was written");
+    }
+    Motion &motion = model.motion;
+    if (frame < 0 || frame > motion.max_frame) {
+        return refuse(op + ": frame " + std::to_string(frame) + " is outside [0, " + std::to_string(motion.max_frame) +
+                      "] (the motion's max frame): extending a motion's span is a separate operation, not this one"
+                      " -- nothing was written");
+    }
+
+    IkTrack *track = find_ik_track(motion, bone);
+    std::vector<std::size_t> at;
+    if (track != nullptr)
+        at = ik_keys_at(*track, frame);
+    if (at.size() >= 2) {
+        return refuse(op + ": '" + bone + "' has " + std::to_string(at.size()) + " switch records at frame " +
+                      std::to_string(frame) +
+                      ". The state at this frame is AMBIGUOUS (the sampler silently picks the later one), so this"
+                      " operator refuses instead of picking for you -- nothing was written");
+    }
+
+    if (!at.empty()) {
+        IkKeyframe &key = track->keyframes[at[0]];
+        const IkKeyframe before = key;
+        key.enabled = enabled;
+        out.had_key = true;
+        out.has_key = true;
+        out.changed = before.enabled != enabled;
+        out.ok = true;
+        out.delta.kind = EditDeltaKind::IkSwitch;
+        out.delta.ik_switch.model = ctx.active_model;
+        out.delta.ik_switch.bone = bone;
+        out.delta.ik_switch.frame = frame;
+        out.delta.ik_switch.track_created = false;
+        out.delta.ik_switch.had_key = true;
+        out.delta.ik_switch.has_key = true;
+        out.delta.ik_switch.before = before;
+        out.delta.ik_switch.after = key;
+    } else {
+        const bool track_created = track == nullptr;
+        if (track == nullptr) {
+            motion.ik_tracks.push_back(IkTrack{});
+            motion.ik_tracks.back().bone_name = bone;
+            track = &motion.ik_tracks.back();
+        }
+        IkKeyframe key;
+        key.frame = frame;
+        key.enabled = enabled;
+        insert_ik_key_in_frame_order(*track, key);
+        out.had_key = false;
+        out.has_key = true;
+        out.changed = true;
+        out.track_created = track_created;
+        out.ok = true;
+        out.delta.kind = EditDeltaKind::IkSwitch;
+        out.delta.ik_switch.model = ctx.active_model;
+        out.delta.ik_switch.bone = bone;
+        out.delta.ik_switch.frame = frame;
+        out.delta.ik_switch.track_created = track_created;
+        out.delta.ik_switch.had_key = false;
+        out.delta.ik_switch.has_key = true;
+        out.delta.ik_switch.before = IkKeyframe{};
+        out.delta.ik_switch.after = key;
+    }
+    out.note = op + ": '" + bone + "' frame " + std::to_string(frame) + " is now " + (enabled ? "ON" : "OFF") +
+               " (had_key=" + (out.had_key ? "true" : "false") + " changed=" + (out.changed ? "true" : "false") + ", " +
+               std::to_string(motion.ik_tracks.size()) + " IK switch track(s) in this motion)";
+    if (out.changed && ctx.journal != nullptr)
+        ctx.journal->record(out.delta);
+    return out;
+}
+
+bool apply_ik_switch_restore(Scene &scene, const IkSwitchRestore &restore, std::string &error) {
+    if (restore.model >= scene.models.size()) {
+        error = "the IK switch restore names model " + std::to_string(restore.model) + " but the scene holds " +
+                std::to_string(scene.models.size()) + " model instance(s)";
+        return false;
+    }
+    if (restore.record_present && restore.record.frame != restore.frame) {
+        error = "the IK switch restore contradicts itself: record_present=true but the record's own frame is " +
+                std::to_string(restore.record.frame) + " while this restore targets frame " +
+                std::to_string(restore.frame) + " -- refusing instead of guessing which of the two is meant";
+        return false;
+    }
+    Motion &motion = scene.models[restore.model].motion;
+    if (restore.record_present) {
+        IkTrack *track = find_ik_track(motion, restore.bone);
+        if (track == nullptr) {
+            motion.ik_tracks.push_back(IkTrack{});
+            motion.ik_tracks.back().bone_name = restore.bone;
+            track = &motion.ik_tracks.back();
+        }
+        for (IkKeyframe &key : track->keyframes) {
+            if (key.frame == restore.frame) {
+                key = restore.record;
+                return true;
+            }
+        }
+        insert_ik_key_in_frame_order(*track, restore.record);
+        return true;
+    }
+    IkTrack *track = find_ik_track(motion, restore.bone);
+    if (track == nullptr)
+        return true;
+    for (std::size_t i = 0; i < track->keyframes.size(); i++) {
+        if (track->keyframes[i].frame != restore.frame)
+            continue;
+        track->keyframes.erase(track->keyframes.begin() + static_cast<std::ptrdiff_t>(i));
+        break;
+    }
+    if (!restore.drop_track_if_empty || !track->keyframes.empty())
+        return true;
+    for (std::size_t i = 0; i < motion.ik_tracks.size(); i++) {
+        if (&motion.ik_tracks[i] != track)
+            continue;
+        motion.ik_tracks.erase(motion.ik_tracks.begin() + static_cast<std::ptrdiff_t>(i));
+        break;
+    }
+    return true;
+}
+
 }

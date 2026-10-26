@@ -154,6 +154,13 @@ struct FoldGoal {
     Vec3 goal;
 };
 
+// 折叠写下去的一笔模型自带 IK 开关：哪根骨、哪一帧、开还是关。
+struct IntendedIkSwitch {
+    std::string bone;
+    FrameIndex frame = 0;
+    bool enabled = false;
+};
+
 }
 
 bool TimelineSession::collapse_controllers_into_plain_fk(ControllerFoldReport *report, std::string *problem) {
@@ -180,6 +187,7 @@ bool TimelineSession::collapse_controllers_into_plain_fk(ControllerFoldReport *r
 
     ModelInstance &model = scene_.models[0];
     const DeformSkeleton &skeleton = model.skeleton;
+    const FrameIndex max_frame = model.motion.max_frame;
     if (report != nullptr)
         report->constraints = ik_graph_.constraints.size();
 
@@ -203,18 +211,25 @@ bool TimelineSession::collapse_controllers_into_plain_fk(ControllerFoldReport *r
     }
 
     //   采样与源姿态都要在写键之前做完：写进去的键会改这一帧的插值，之后读到的就不是折叠前所见的那一份。
+    //   「区间之后那一帧」也要在这一遍里读（它多半不是驱动帧），读的是源动作自己的状态。
     MotionSampler sampler(model);
     std::map<FrameIndex, SampledMotion> samples;
+    const auto source_sample_at = [&](FrameIndex frame) -> const SampledMotion & {
+        const auto found = samples.find(frame);
+        if (found != samples.end())
+            return found->second;
+        SampledMotion sampled;
+        sampled.resize(model);
+        sampler.sample(frame, sampled);
+        return samples.emplace(frame, std::move(sampled)).first->second;
+    };
     std::map<FrameIndex, std::vector<BonePose>> source_poses;
     {
         Scene probe = scene_;
         SkeletonEvaluator evaluator(nullptr, 1, std::string());
         for (const auto &entry : driven) {
             const FrameIndex frame = entry.first;
-            SampledMotion sampled;
-            sampled.resize(model);
-            sampler.sample(frame, sampled);
-            samples.emplace(frame, std::move(sampled));
+            source_sample_at(frame);
             evaluator.evaluate(probe, frame);
             if (evaluator.results().empty() || evaluator.results().front().bones.size() != skeleton.bones.size()) {
                 return fail("collapse_controllers: the evaluator did not produce one world transform per bone for"
@@ -244,34 +259,102 @@ bool TimelineSession::collapse_controllers_into_plain_fk(ControllerFoldReport *r
         return true;
     };
 
+    std::vector<IntendedIkSwitch> switches;
     std::vector<IntendedBoneKey> writes;
     std::vector<IntendedControllerDrop> drops;
     std::vector<FoldGoal> goals;
     std::set<std::string> written_bones;
     std::set<std::string> dropped_controllers;
+    std::set<std::string> switched_bones;
     std::set<std::pair<std::string, FrameIndex>> dropped;
     std::set<FrameIndex> folded_frames;
     std::set<FrameIndex> skipped_frames;
     float worst_residual = 0.0f;
     std::size_t solves = 0;
 
+    //   这一帧这条约束要不要绕开：模型自带的那条 IK 关着时它什么也没驱动（链上的姿态本来就是纯 FK）。
+    const auto ik_off_here = [&](FrameIndex frame, const IkConstraint &constraint) -> BoneIndex {
+        BoneIndex ik_bone = -1;
+        if (constraint.goal_kind == IkGoalKind::kBone)
+            ik_bone = constraint.goal_bone;
+        else if (constraint.goal_kind == IkGoalKind::kController)
+            ik_bone = model.skeleton.find(constraint.goal_controller);
+        if (ik_bone >= 0 && !ik_switch_on(source_sample_at(frame), ik_bone))
+            return ik_bone;
+        return -1;
+    };
+
     for (const auto &entry : driven) {
         const FrameIndex frame = entry.first;
         const std::vector<BonePose> &source = source_poses[frame];
-        const SampledMotion &sampled = samples[frame];
         std::vector<IkBoneTransform> pose = ik_world_pose_from_evaluation(source);
         bool any_here = false;
         bool wrote_here = false;
+
+        //   这一帧要写的那几根骨被模型自带的哪几条 IK 盖着：问的是写入者守门用的同一处判定
+        //   （ik_bone_driving），不是另抄一份「哪条 IK 碰这条链」。盖着的那几条在这一帧关掉、
+        //   区间之后那一帧按源动作恢复——这两笔的语义只有 motion_edit 的 ik_switch_concession 一份。
+        std::set<BoneIndex> blocking;
+        for (std::size_t index : entry.second) {
+            const IkConstraint &constraint = ik_graph_.constraints[index];
+            if (ik_off_here(frame, constraint) >= 0)
+                continue;
+            for (std::size_t bone : bones_to_fold(skeleton, constraint)) {
+                if (bone >= skeleton.bones.size())
+                    continue;
+                const BoneIndex owner =
+                    ik_bone_driving(skeleton, source_sample_at(frame), static_cast<BoneIndex>(bone));
+                if (owner >= 0 && ik_switch_on(source_sample_at(frame), owner))
+                    blocking.insert(owner);
+            }
+        }
+        for (BoneIndex ik_bone : blocking) {
+            const std::string name = skeleton.bones[static_cast<std::size_t>(ik_bone)].name;
+            const IkSwitchConcession concession =
+                ik_switch_concession(frame, true, ik_switch_on(source_sample_at(frame + 1), ik_bone));
+            if (!concession.writes)
+                continue;
+            InteractionContext ctx;
+            ctx.scene = &scratch;
+            ctx.active_model = 0;
+            ctx.frame = concession.off_frame;
+            const IkSwitchEditOutcome off = set_ik_switch(ctx, name, concession.off_frame, false);
+            if (!off.ok) {
+                return fail("collapse_controllers: the fold would have to switch the model's own IK " +
+                            ik_bone_label(skeleton, ik_bone) + " OFF at frame " +
+                            std::to_string(static_cast<int>(concession.off_frame)) +
+                            " and the one write point refuses it: " + off.message + " - nothing was written");
+            }
+            switches.push_back(IntendedIkSwitch{name, concession.off_frame, false});
+            if (concession.restore_frame <= max_frame) {
+                ctx.frame = concession.restore_frame;
+                const IkSwitchEditOutcome back =
+                    set_ik_switch(ctx, name, concession.restore_frame, concession.restore_enabled);
+                if (!back.ok) {
+                    return fail("collapse_controllers: the fold would have to put the model's own IK " +
+                                ik_bone_label(skeleton, ik_bone) + " back at frame " +
+                                std::to_string(static_cast<int>(concession.restore_frame)) +
+                                " and the one write point refuses it: " + back.message + " - nothing was written");
+                }
+                switches.push_back(IntendedIkSwitch{name, concession.restore_frame, concession.restore_enabled});
+            } else {
+                log_.push_back("[INFO] timeline: collapse: frame " +
+                               std::to_string(static_cast<int>(concession.restore_frame)) +
+                               " is past this motion's"
+                               " last frame (" +
+                               std::to_string(static_cast<int>(max_frame)) + "), so the restore record of " +
+                               ik_bone_label(skeleton, ik_bone) +
+                               " is not written: there is no frame after the folded one to restore, and a record"
+                               " past the last key would stretch the motion");
+            }
+            switched_bones.insert(name);
+        }
+
         for (std::size_t index : entry.second) {
             const IkConstraint &constraint = ik_graph_.constraints[index];
             const std::string controller = ik_constraint_controller_name(constraint);
-            //   模型自带 IK 关着的那一帧不解：那根 IK 骨这一帧什么也没驱动，链上的姿态就是纯 FK。
-            BoneIndex ik_bone = -1;
-            if (constraint.goal_kind == IkGoalKind::kBone)
-                ik_bone = constraint.goal_bone;
-            else if (constraint.goal_kind == IkGoalKind::kController)
-                ik_bone = model.skeleton.find(constraint.goal_controller);
-            if (ik_bone >= 0 && !ik_switch_on(sampled, ik_bone)) {
+            const BoneIndex ik_bone = ik_off_here(frame, constraint);
+            if (ik_bone >= 0) {
                 skipped_frames.insert(frame);
                 if (report != nullptr) {
                     report->skipped.push_back("frame " + std::to_string(static_cast<int>(frame)) + ": " +
@@ -441,6 +524,23 @@ bool TimelineSession::collapse_controllers_into_plain_fk(ControllerFoldReport *r
     }
 
     EditGesture gesture(undo_stack_, "collapse-controllers");
+    //   开关先落：骨键的写入者在同一帧问的是这份动作自己的 IK 状态，先关掉它才写得进去。
+    std::size_t ik_switches = 0;
+    for (const IntendedIkSwitch &write : switches) {
+        InteractionContext ctx;
+        ctx.scene = &scene_for_write_back();
+        ctx.active_model = 0;
+        ctx.frame = write.frame;
+        ctx.journal = &undo_stack_;
+        const IkSwitchEditOutcome outcome = set_ik_switch(ctx, write.bone, write.frame, write.enabled);
+        if (!outcome.ok) {
+            return fail("collapse_controllers: the IK switch of '" + write.bone + "' at frame " +
+                        std::to_string(static_cast<int>(write.frame)) + " could not be written (" + outcome.message +
+                        "); the ones already written stay in the data, and this transaction's deltas say which");
+        }
+        if (outcome.changed)
+            ik_switches++;
+    }
     std::size_t bone_keys = 0;
     for (const IntendedBoneKey &write : writes) {
         EditRequest request;
@@ -516,22 +616,26 @@ bool TimelineSession::collapse_controllers_into_plain_fk(ControllerFoldReport *r
         report->solves = solves;
         report->bone_keys = bone_keys;
         report->controller_keys = controller_keys;
+        report->ik_switches = ik_switches;
         report->bones.assign(written_bones.begin(), written_bones.end());
         report->controllers.assign(dropped_controllers.begin(), dropped_controllers.end());
+        report->ik_bones.assign(switched_bones.begin(), switched_bones.end());
         report->worst_residual = worst_residual;
         report->replay_samples = replay_samples;
         report->worst_replay = worst_replay;
     }
 
-    char line[1200];
+    char line[1400];
     std::snprintf(line, sizeof(line),
                   "[INFO] timeline: collapse: %zu of %zu driven frame(s) were folded (%zu solve(s), %zu link key(s)"
-                  " on [%s], worst residual %.9g), %zu controller key(s) of [%s] were dropped in the same"
-                  " transaction; the written keys replay the solved pose over %zu sample(s) with worst %.9g MMD"
-                  " units; frames left alone: [%s]; one undo step puts both halves back together",
+                  " on [%s], worst residual %.9g), %zu model IK switch key(s) of [%s] were written and %zu"
+                  " controller key(s) of [%s] were dropped in the same transaction; the written keys replay the"
+                  " solved pose over %zu sample(s) with worst %.9g MMD units; frames left alone: [%s]; one undo step"
+                  " puts every half back together",
                   folded_frames.size(), driven.size(), solves, bone_keys, name_list(written_bones).c_str(),
-                  static_cast<double>(worst_residual), controller_keys, name_list(dropped_controllers).c_str(),
-                  replay_samples, static_cast<double>(worst_replay), frames_text(skipped_frames).c_str());
+                  static_cast<double>(worst_residual), ik_switches, name_list(switched_bones).c_str(), controller_keys,
+                  name_list(dropped_controllers).c_str(), replay_samples, static_cast<double>(worst_replay),
+                  frames_text(skipped_frames).c_str());
     log_.push_back(line);
     return true;
 }
