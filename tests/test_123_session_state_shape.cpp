@@ -57,6 +57,11 @@ const char* context_name(mmdm::SessionDeclContext context) {
     return context == mmdm::SessionDeclContext::Session ? "Session" : "None";
 }
 
+//  声明自己那一格：Visible 进清单，Internal 只留给按名调用。判据拿它与注册表报的那一格对账。
+const char* visibility_name(mmdm::OperatorVisibility visibility) {
+    return visibility == mmdm::OperatorVisibility::Internal ? "internal" : "visible";
+}
+
 typedef mmdm::OperatorResult (*RunPointer)(mmdm::SessionMarker&, const mmdm::Params&, const std::string&);
 typedef std::string (*RefusalPointer)(const mmdm::SessionMarker*, const mmdm::Params&,
                                       const std::string&);
@@ -197,8 +202,8 @@ int main(int argc, char** argv) {
         add_row(lines, "SESSIONDECL",
                 {cell("name", row.name), cell("kind", kind_name(row.kind)),
                  cell("context", context_name(row.context)), cell("creates", row.creates_the_session),
-                 cell("face", face), cell("params", row.params.size()),
-                 cell("impl", implementation_id(seen, row))});
+                 cell("face", face), cell("visibility", visibility_name(row.visibility)),
+                 cell("params", row.params.size()), cell("impl", implementation_id(seen, row))});
     }
 
     std::printf("INSTRUMENT version=1 lines=%zu cells=2\n", lines.size() + problems.size());

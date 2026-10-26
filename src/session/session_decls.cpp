@@ -36,6 +36,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
          gui::kStateRow},
         {"log",
          {},
@@ -45,6 +46,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          kCountFaceNote,
          SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
          gui::kLogRow},
         {"evidence",
          {},
@@ -56,6 +58,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
          gui::kEvidenceRow},
         {"appearance",
          {},
@@ -66,6 +69,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
          gui::kAppearanceRow},
         {"digest",
          {
@@ -94,17 +98,20 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
          gui::kDigestRow},
         {"ik_graph",
          {},
-         "the constraint graph this session holds right now, read now: how many constraints it has, how many"
-         " entries its takeover account holds (one entry per frame whose IK chain was grabbed), and where this"
-         " session got the graph from (none / model / project / file)",
+         "the constraint graph this session holds right now, read now: how many constraints it has, how many of"
+         " them came from the model's own PMX IK, how many were generated from controllers, how many frames this"
+         " motion drives through one of the graph's controllers, and where this session got the graph from"
+         " (none / model / project / file / controller)",
          SessionDeclKind::NamedReading,
          SessionDeclContext::Session,
          false,
          "",
          SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
          gui::kIkGraphRow},
         {"controller_value",
          {
@@ -127,6 +134,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
          gui::kControllerValueRow},
         {"new_project",
          {},
@@ -136,22 +144,26 @@ const std::vector<SessionDecl> &session_decls() {
          true,
          "",
          SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
          gui::kNewProjectRow},
         {"build_ik_graph",
          {{"force",
-           "on = drop the takeover account as part of this action (that is the only reason it is refused), off"
-           " = the default: a non-empty account refuses the derivation by name and nothing is written",
+           "on = replace, as part of this action, a graph this session holds that is not the one this derivation"
+           " produces (the user has changed it); off = the default: that graph is refused by name and nothing is"
+           " written",
            "on,off", "", false, kWayInvoke, ParamType::Switch}},
          "derive this session's IK constraint graph from the current model's own PMX IK: every bone with an"
-         " enabled IK becomes exactly one constraint, the graph starts with an empty takeover account, and one"
-         " undo step puts back what the session held before (graph, account and source together):"
-         " build_ik_graph(force). It says where the graph comes from; it says nothing about whether the solver's"
-         " order matches MikuMikuDance's",
+         " enabled IK becomes exactly one constraint, and one undo step puts back what the session held before"
+         " (graph and source together): build_ik_graph(force). It says where the graph comes from; it says"
+         " nothing about whether the solver's order matches MikuMikuDance's. It is internal: this one fills the"
+         " session, the menu row that derives a graph is build_controllers, and the entry that writes a whole"
+         " graph file is ik_graph_from_model",
          SessionDeclKind::Action,
          SessionDeclContext::Session,
          false,
          "",
          SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Internal,
          gui::kBuildIkGraphRow},
         {"build_controllers",
          {{"force",
@@ -172,6 +184,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
          gui::kBuildControllersRow},
         {"collapse_controllers",
          {},
@@ -188,6 +201,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
          gui::kCollapseControllersRow},
         {"open_model",
          {{"path", "the PMX file to open as the session model", "", "", true, kWayInvoke, ParamType::Text}},
@@ -197,6 +211,7 @@ const std::vector<SessionDecl> &session_decls() {
          true,
          "",
          SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
          gui::kOpenModelRow},
         {"open_motion",
          {{"path", "the VMD file to load into the session", "", "", true, kWayInvoke, ParamType::Text}},
@@ -206,6 +221,7 @@ const std::vector<SessionDecl> &session_decls() {
          true,
          "",
          SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
          gui::kOpenMotionRow},
         {"open_project",
          {{"path", "the project file to open as the session", "", "", true, kWayInvoke, ParamType::Text}},
@@ -215,6 +231,7 @@ const std::vector<SessionDecl> &session_decls() {
          true,
          "",
          SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
          gui::kOpenProjectRow},
         {"save_project",
          {{"path", "where to write the project file", "", "", true, kWayInvoke, ParamType::Text}},
@@ -224,6 +241,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
          gui::kSaveProjectRow},
         {"export_baked_vmd",
          {{"path", "where to write the baked VMD", "", "", true, kWayInvoke, ParamType::Text}},
@@ -233,6 +251,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
          gui::kExportBakedVmdRow},
         {"dump_bones",
          {
@@ -298,6 +317,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          SessionDeclFaceKind::TwoWays,
+         OperatorVisibility::Visible,
          gui::kDumpBonesRow},
         {"set_frame",
          {{"frame", "the frame to scrub to, as a whole number", "", "", true, kWayInvoke, ParamType::Integer}},
@@ -307,6 +327,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
          gui::kSetFrameRow},
         {"select_bone",
          {
@@ -319,6 +340,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
          gui::kSelectBoneRow},
         {"pick",
          {
@@ -338,6 +360,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
          gui::kPickRow},
         {"select_model",
          {},
@@ -347,6 +370,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
          gui::kSelectModelRow},
         {"edit_pose",
          {
@@ -365,6 +389,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
          gui::kEditPoseRow},
         {"keypose",
          {
@@ -379,6 +404,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
          gui::kKeyposeRow},
         {"set_controller_value",
          {
@@ -405,6 +431,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
          gui::kSetControllerValueRow},
         {"undo",
          {},
@@ -414,6 +441,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
          gui::kUndoRow},
         {"redo",
          {},
@@ -423,6 +451,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
          gui::kRedoRow},
         {"set_preview",
          {{"name",
@@ -436,6 +465,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
          gui::kSetPreviewRow},
         //   这一跑用哪个渲染器：闭集两个名字，兑现不了的值当场具名拒绝。它改会话自己那一格，
         //   不是编辑数据（不进撤销栈、不动存盘点、不跟工程文件走）。
@@ -452,6 +482,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
          gui::kSetRenderDeviceRow},
         {"reset_physics",
          {},
@@ -464,6 +495,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
          gui::kResetPhysicsRow},
         {"toggle_physics",
          {},
@@ -476,6 +508,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
          gui::kTogglePhysicsRow},
         {"move_camera",
          {
@@ -505,6 +538,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
          gui::kMoveCameraRow},
         {"toggle_panel",
          {
@@ -518,6 +552,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
          gui::kTogglePanelRow},
         {"render_display",
          {
@@ -552,6 +587,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
          gui::kRenderDisplayRow},
         {"select_row",
          {
@@ -575,6 +611,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
          gui::kSelectRowRow},
         {"select_key",
          {
@@ -595,6 +632,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
          gui::kSelectKeyRow},
         {"delete_key",
          {},
@@ -607,6 +645,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
          gui::kDeleteKeyRow},
         {"step_frame",
          {{"frames",
@@ -620,6 +659,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
          gui::kStepFrameRow},
     };
     return table;

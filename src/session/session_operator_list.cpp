@@ -52,9 +52,9 @@ the_session_row_context_rule(const SessionDecl &row) {
 namespace {
 
 Operator make_the_row_operator(const SessionDecl &row) {
-    //   读 / 做 由这一行的 kind 说：NamedReading 那四条一行账都不写，其余每一条恰好一行。
-    Operator op{row.name,
-                {kWayInvoke, false, true, OperatorVisibility::Visible, row.kind == SessionDeclKind::NamedReading}};
+    //   读 / 做 由这一行的 kind 说：NamedReading 那几条一行账都不写，其余每一条恰好一行；露不露面由这一行的
+    //   visibility 说，这是这一格的唯一读者（内部动作仍可按名调用，只是不进清单）。
+    Operator op{row.name, {kWayInvoke, false, true, row.visibility, row.kind == SessionDeclKind::NamedReading}};
     op.summary = row.doc;
     for (const SessionDeclParam &param : row.params) {
         op.params.push_back(
