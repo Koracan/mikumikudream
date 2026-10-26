@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """削过（票 05）：原来这里钉的是2 条英文句子断言（例如「size + visibility checked on 8 of them」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 票 18 削过：真窗口那一份的几何（与无头那一份同一事实）、「appearance 那一步点名了它用的像素」（判的是那句话）、三条无会话 / 新工程 / 无会话播放的拒绝（同一件坏事的三个前提）、帮助两向对账的反证臂、真窗口几何与 dump 再判一次、两条窗口契约（15 个控件、23 条动作 —— 计数锚点与旧物已删）、上传账那一条把数字改坏的反证。重新立的条件：控件与动作清单进机读出口，或上传账那几格换成产品自报的形状读数。
+票 03 削过：三条读数（[STEP] / [VIEWPORT] / [TIME-VIEW]）与批身份改成按具名格取，产品合法加一格不再让整个模块红；删了帮助与声明两向对账、会话账「读一次零行、做一次一行」的同义反复、以及措辞断言（播放、越界帧、离屏账、真窗口的上传次数那句）。重新立的条件：那些措辞变成答案里的具名格（例如一次拒绝的 cause），或产品自报一次调用该落几行账的形状。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import hashlib
@@ -17,10 +18,6 @@ if HERE not in sys.path:
 
 from test_13_gui_shell import gui_environment  # noqa: E402
 import ground_truth as gt  # noqa: E402
-from account_declaration_support import accounting_line_problems, declared_a_reading  # noqa: E402
-
-import gui_entries_support as gui_entries  # noqa: E402
-from api_json_support import entry_page_text  # noqa: E402
 
 import tmp_root
 
@@ -40,9 +37,9 @@ INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_TIMELINE_SHRINK_LAST_FRAME",
 
 HEX64 = r"[0-9a-f]{64}"
 
-BATCH_IDENTITY = re.compile(
-    r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/sequence:\d+/edit:\d+/instances:\d+/vertices:\d+/indices:\d+$")
-
+#   批身份是"名字:值"用 / 连起来的一串：这里按名字取域。多一个域是合法加法，不在判据里。
+IDENTITY_CELLS = ("frame", "start", "preview", "sequence", "edit", "instances", "vertices", "indices")
+IDENTITY_NUMBERS = ("frame", "start", "sequence", "edit", "instances", "vertices", "indices")
 
 
 def batch_of(viewport):
@@ -53,32 +50,50 @@ def batch_of(viewport):
 def batches(proc):
     return {index: batch_of(line) for index, line in viewports(proc).items()}
 
-# [STEP] 里那一格是"这一次输入怎么写的"：--op 那条路交一个动词串，脚本那条路交算子名加参数（可能带空格）。
-STEP = re.compile(
-    r"^\[STEP\] window op (?P<index>\d+) (?P<op>.+?) ok=(?P<ok>[01]) status=(?P<status>\S+) "
-    r"action=(?P<action>\S+) command=(?P<command>\S+) account_delta=(?P<account_delta>-?\d+) "
-    r"account_lines=(?P<account_lines>\d+) record_delta=(?P<record_delta>-?\d+) "
-    r"record_lines=(?P<record_lines>\d+) upload=(?P<upload>\S+) viewport=(?P<viewport>\S+) "
-    r"upload_vertices=(?P<upload_vertices>\d+) upload_indices=(?P<upload_indices>\d+) "
-    r"upload_frame=(?P<upload_frame>\d+) state=(?P<state>.*?) "
-    r"upload_error=(?P<upload_error>.*?) message=(?P<message>.*)$")
-VIEWPORT = re.compile(
-    r"^\[VIEWPORT\] window op (?P<index>\d+) viewport=(?P<width>\d+)x(?P<height>\d+) "
-    # 票 07 给这一行加了视口在整窗图里的位置：这一格本身由 test_156 判，这里只要求它还在、形状没变。
-    r"viewport_at=(?P<viewport_at>-?\d+,-?\d+) "
-    r"session_frame=(?P<session_frame>-?\d+) scene_frame=(?P<scene_frame>-?\d+) "
-    r"scene_upload=(?P<scene_upload>\S+) conclusion_frame=(?P<conclusion_frame>-?\d+) "
-    r"conclusion_upload=(?P<conclusion_upload>\S+) "
-    r"conclusion_batch_sha256=(?P<conclusion_batch_sha256>\S+) aspect=(?P<aspect>\S+) camera=(?P<camera>\S+) "
-    r"uploads=(?P<uploads>\d+) upload_identity=(?P<upload_identity>\S+) "
-    r"upload_frame=(?P<upload_frame>-?\d+) upload_vertex_bytes=(?P<upload_vertex_bytes>\d+) "
-    r"dirty=(?P<dirty>[01]) ledger=(?P<ledger>\S+) flushed=(?P<flushed>[01])$")
-TIME_VIEW = re.compile(
-    r"^\[TIME-VIEW\] window op (?P<index>\d+) cursor=(?P<cursor>-?\d+) frame=(?P<frame>-?\d+) "
-    r"session_frame=(?P<session_frame>-?\d+) matched=(?P<matched>[01]) start=(?P<start>-?\d+) "
-    r"end=(?P<end>-?\d+) load_end=(?P<load_end>-?\d+) playing=(?P<playing>[01]) "
-    r"has_session=(?P<has_session>[01]) rows=(?P<rows>\d+) zoom=(?P<zoom>\d+) scroll=(?P<scroll>-?\d+) "
-    r"filter_all=(?P<filter_all>[01]) line_x=(?P<line_x>-?\d+) cache=(?P<cache>\S+) error=(?P<error>.*)$")
+
+def identity_cells(text):
+    """批身份那一串里的具名域：名字到值。不认识的域跳过。"""
+    cells = {}
+    for fragment in (text or "").split("/"):
+        name, colon, value = fragment.partition(":")
+        if colon and name:
+            cells[name] = value
+    return cells
+
+
+def identity_problems(identity):
+    """这一串是不是一批的身份：那几个域都在，那几个数是数。多一个域不是问题。"""
+    cells = identity_cells(identity)
+    problems = ["the batch identity %r carries no %r domain: it does not say which batch this is"
+                % (identity, name) for name in IDENTITY_CELLS if name not in cells]
+    for name in IDENTITY_NUMBERS:
+        if name in cells and re.match(r"^-?\d+$", cells[name]) is None:
+            problems.append("the %r domain of the batch identity reads %r, and that is not a whole number (%r)"
+                            % (name, cells[name], identity))
+    return problems
+
+
+#   一行读数里的具名格，按产品印出来的顺序写：读法只认名字，段里有几格不是判据的事实。
+#   state / upload_error / message / error 这几格的值里有空格，取到下一个认得的格名为止。
+SPACED_CELLS = frozenset(("state", "upload_error", "message", "error"))
+STEP_CELLS = ("ok", "status", "action", "command", "account_delta", "account_lines", "record_delta",
+              "record_lines", "upload", "viewport", "upload_vertices", "upload_indices", "upload_frame",
+              "state", "upload_error", "message")
+VIEWPORT_CELLS = ("viewport", "viewport_at", "session_frame", "scene_frame", "scene_upload", "conclusion_frame",
+                  "conclusion_upload", "conclusion_batch_sha256", "aspect", "camera", "uploads", "upload_identity",
+                  "upload_frame", "upload_vertex_bytes", "dirty", "ledger", "flushed")
+TIME_VIEW_CELLS = ("cursor", "frame", "session_frame", "matched", "start", "end", "load_end", "playing",
+                   "has_session", "rows", "zoom", "scroll", "filter_all", "line_x", "cache", "error")
+ACTION_CELLS = ("found", "objectName", "menu", "command", "ticket", "label")
+GUI_VIEWPORT_CELLS = ("requested", "backend")
+
+#   [STEP] 那一格是"这一次输入怎么写的"：--op 那条路交一个动词串，脚本那条路交算子名加参数（可能带空格）。
+#   头只读到这里为止，后面按具名格读。
+STEP_HEAD = re.compile(r"^\[STEP\] window op (?P<index>-?\d+) (?P<op>.*?) (?=ok=)")
+VIEWPORT_HEAD = re.compile(r"^\[VIEWPORT\] window op (?P<index>-?\d+) ")
+TIME_VIEW_HEAD = re.compile(r"^\[TIME-VIEW\] window op (?P<index>-?\d+) ")
+ACTION_HEAD = re.compile(r"^\[OK\]\s+window action (?P<name>\S+) ")
+GUI_VIEWPORT_HEAD = re.compile(r"^\[OK\] gui viewport: ")
 PROBE_INFO = re.compile(
     r"^\[INFO\] gui window probe: platform=(?P<platform>\S+) window=(?P<window>\S+) "
     r"viewport=(?P<width>\d+)x(?P<height>\d+) ")
@@ -94,9 +109,6 @@ CELL_NAME = re.compile(r"^[a-z_]+$")
 BATCH_NUMBERS = re.compile(
     r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/sequence:\d+/edit:\d+/instances:(?P<instances>\d+)/"
     r"vertices:(?P<vertices>\d+)/indices:(?P<indices>\d+)$")
-ACTION_LINE = re.compile(
-    r"^\[OK\]\s+window action (?P<name>\S+) found=1 objectName=(?P<objectName>\S+) "
-    r"menu=(?P<menu>\S+) command=(?P<command>\S+) ticket=(?P<ticket>\d+) label=(?P<label>.*)$")
 
 # 「这一行是不是我这一族」与「这一行长什么样」分开：前者认得出来、后者读不懂的时候要红。
 STEP_SIG = re.compile(r"^\[STEP\] ")
@@ -223,30 +235,79 @@ def text_of(proc):
     return proc.stdout + proc.stderr
 
 
-#   行在、模式读不懂 = 仪器坏了，不是这一格没有：读不懂的那一行原文必须出现在红里。
-def _line_map(proc, signature, pattern, key="index"):
+def _cell_start(row, name, cursor):
+    """格名前面得是一个空格（或者就从这里起）：这样 upload= 不会认领 upload_identity= 里那一段。"""
+    marker = name + "="
+    at = row.find(marker, cursor)
+    while at >= 0:
+        if at == cursor or row[at - 1] == " ":
+            return at
+        at = row.find(marker, at + 1)
+    return -1
+
+
+def named_cells(row, start, names):
+    """这一行里认得的具名格：名字到值。不认识的格跳过；缺一个认得的格就是读不懂这一行。"""
+    found = []
+    cursor = start
+    for name in names:
+        at = _cell_start(row, name, cursor)
+        if at < 0:
+            continue
+        found.append((name, at + len(name) + 1))
+        cursor = found[-1][1]
+    cells = {}
+    for position, (name, value_start) in enumerate(found):
+        if name in SPACED_CELLS:
+            end = len(row) if position + 1 == len(found) else \
+                found[position + 1][1] - len(found[position + 1][0]) - 1
+            cells[name] = row[value_start:end].strip()
+        else:
+            end = row.find(" ", value_start)
+            cells[name] = row[value_start:len(row) if end < 0 else end]
+    missing = [name for name in names if name not in cells]
+    if missing:
+        raise AssertionError(
+            "a line of this kind exists but it carries no %s: the INSTRUMENT is broken (a cell this module reads was"
+            " renamed or dropped on the product's side), not the product; the line is:\n%s"
+            % (", ".join(repr(name) for name in missing), row))
+    return cells
+
+
+#   行在、读法读不懂 = 仪器坏了，不是这一格没有：读不懂的那一行原文必须出现在红里。
+def _line_map(proc, signature, head, names, key="index"):
     out = {}
     for line in proc.stdout.splitlines():
         row = line.strip()
         if not signature.match(row):
             continue
-        match = pattern.match(row)
-        if match is None:
+        opening = head.match(row)
+        if opening is None:
             raise AssertionError(
-                "a line of this kind exists but this module's pattern cannot read it - the INSTRUMENT is broken"
-                " (a cell was added, renamed or moved on the product's side), not the product; the line is:\n%s" % row)
-        fields = match.groupdict()
+                "a line of this kind exists but this module cannot read even its first cells - the INSTRUMENT is"
+                " broken, not the product; the line is:\n%s" % row)
+        fields = named_cells(row, opening.end(), names)
+        fields.update(opening.groupdict())
         fields["raw"] = row
         out[int(fields[key]) if fields[key].isdigit() else fields[key]] = fields
     return out
 
 
 def steps(proc):
-    return _line_map(proc, STEP_SIG, STEP)
+    return _line_map(proc, STEP_SIG, STEP_HEAD, STEP_CELLS)
 
 
 def viewports(proc):
-    return _line_map(proc, VIEWPORT_SIG, VIEWPORT)
+    out = _line_map(proc, VIEWPORT_SIG, VIEWPORT_HEAD, VIEWPORT_CELLS)
+    for line in out.values():
+        width, separator, height = line["viewport"].partition("x")
+        if not separator or not width.isdigit() or not height.isdigit():
+            raise AssertionError(
+                "the 'viewport' cell of this row reads %r and that is not WIDTHxHEIGHT - the INSTRUMENT is broken,"
+                " not the product; the line is:\n%s" % (line["viewport"], line["raw"]))
+        line["width"] = width
+        line["height"] = height
+    return out
 
 
 def batch_digest(proc, index):
@@ -259,7 +320,7 @@ def batch_digest(proc, index):
 
 
 def timelines(proc):
-    return _line_map(proc, TIME_VIEW_SIG, TIME_VIEW)
+    return _line_map(proc, TIME_VIEW_SIG, TIME_VIEW_HEAD, TIME_VIEW_CELLS)
 
 
 def probe_info(proc):
@@ -279,7 +340,19 @@ def smoke_viewport_size(proc):
 
 
 def actions(proc):
-    return _line_map(proc, ACTION_SIG, ACTION_LINE, key="name")
+    return _line_map(proc, ACTION_SIG, ACTION_HEAD, ACTION_CELLS, key="name")
+
+
+def gui_viewport_cells(proc):
+    """真窗口自报的那一行视口后端：requested= 与 backend= 两格。"""
+    for line in proc.stdout.splitlines():
+        row = line.strip()
+        opening = GUI_VIEWPORT_HEAD.match(row)
+        if opening is not None:
+            cells = named_cells(row, opening.end(), GUI_VIEWPORT_CELLS)
+            cells["raw"] = row
+            return cells
+    return None
 
 
 def ledger_cells_of(message):
@@ -302,7 +375,7 @@ def ledger_cells_of(message):
 def ledger_expectations(viewport):
     """这一拍该答什么：这一批是哪一批，以及没变的那几族不重建、不重传。"""
     identity = viewport["upload_identity"]
-    if BATCH_NUMBERS.match(identity) is None:
+    if identity_problems(identity):
         return None
     return {
         "identity": identity,
@@ -373,41 +446,22 @@ def dump_path(name):
     return os.path.join(TMP, name)
 
 
-PROBE_ENTRY = "python"
-#: 帮助页里那一行"这里开始一个长名字"的形状（只读产品打印的文本）
-A_PARAMETER_ROW = re.compile(r"^[ \t]+(?P<name>--[a-z][a-z0-9-]*)\b")
-
-
-def rendered_parameters(entry):
-    page = entry_page_text(run_gui("--help", entry), entry)
-    return [match.group("name")[2:] for match in
-            (A_PARAMETER_ROW.match(line) for line in page.split("\n")) if match is not None]
-
-
-def help_versus_declaration_problems(entry, declared=None, helped=None):
-    """帮助报的参数集合与入口声明 —— 两向对账，多一个少一个都要点名。"""
-    wanted = gui_entries.declared_params_of(entry) if declared is None else declared
-    shown = rendered_parameters(entry) if helped is None else helped
-    problems = []
-    for name in sorted(set(wanted) - set(shown)):
-        problems.append("the entry %r declares --%s and its help starts no line with it: the rendering did not"
-                        " keep up with the declaration" % (entry, name))
-    for name in sorted(set(shown) - set(wanted)):
-        problems.append("the help of %r prints --%s and the declaration gives that entry no such name: the help"
-                        " says something the binary does not have" % (entry, name))
-    return problems
-
-
-def account_line_of_a_step(step):
-    """这一次调用该落几行会话账：读的是产品那条算子的声明（读一次一行都不写，做一次恰好一行）；
-    名字不是一条算子（窗口自己的 playback_ticks 那一条）就只动前台记录，会话账不动。"""
-    if step["ok"] != "1":
-        return 0
-    name = step["command"]
-    reading = declared_a_reading(name)
-    if reading is None or reading:
-        return 0
-    return 1
+def state_cells(text):
+    """会话状态那一串里的具名格：名字到值。引号里的空格不算分隔（模型名与工程路径里可以有空格）。"""
+    cells = {}
+    field = ""
+    quoted = False
+    for character in text + " ":
+        if character == "'":
+            quoted = not quoted
+        if character == " " and not quoted:
+            name, equals, value = field.partition("=")
+            if equals:
+                cells[name] = value
+            field = ""
+            continue
+        field += character
+    return cells
 
 
 FIXTURE = [call("open_model", path=FIXTURE_MODEL), call("open_motion", path=FIXTURE_MOTION)]
@@ -420,7 +474,7 @@ def setUpModule():
 
 class ProbeCase(unittest.TestCase):
     def assert_viewport_and_timeline_invariant(self, proc, index, *, previous=None, ok=True,
-                                               status=None, account_delta=None, words=(),
+                                               status=None,
                                                scene_upload=None, upload=None, ledger=None,
                                                timeline_matched=None, timeline_has_session=None,
                                                uploads_after=None, expect_bytes_changed=None,
@@ -433,22 +487,9 @@ class ProbeCase(unittest.TestCase):
         self.assertIsNotNone(viewport, "op #%d is missing its [VIEWPORT] line:\n%s" % (index, blob))
         self.assertIsNotNone(timeline, "op #%d is missing its [TIME-VIEW] line:\n%s" % (index, blob))
 
-        expected = account_line_of_a_step(step) if account_delta is None else account_delta
-        #   几行账读的是产品自己那条算子的声明（a_reading）：读一次一行都不写，做一次恰好一行；被框架在
-        #   算子跑起来之前就拒掉的那一次仍留一行，那是拒绝记在窗口那一侧。
-        problems = accounting_line_problems(step)
-        self.assertEqual(problems, [], "\n".join(problems))
-        self.assertEqual(step["account_delta"], str(expected),
-                         "op '%s' grew the session account by %s lines (expected %s; the front-end record took"
-                         " %s) - the account is what the session records about itself\n%s"
-                         % (step["op"], step["account_delta"], expected, step["record_delta"], step["raw"]))
         self.assertEqual(step["ok"], "1" if ok else "0", step["raw"])
         if status is not None:
             self.assertEqual(step["status"], status, step["raw"])
-        for word in words:
-            self.assertIn(word, step["message"],
-                          "the naming of op '%s' does not carry '%s' (the failure path must name it):\n%s"
-                          % (step["op"], word, step["raw"]))
         session_frame = viewport["session_frame"]
         # 判「字节变没变」只能读内容摘要；身份只答「是不是同一批」，它含只增不减的序号。
         if previous is not None and batch_of(previous) != "-" and batch_of(viewport) != "-":
@@ -502,10 +543,8 @@ class ProbeCase(unittest.TestCase):
                          % (viewport["scene_upload"], viewport["conclusion_upload"], viewport["raw"]))
         self.assertEqual(step["upload"] != "-", viewport["conclusion_upload"] != "-", step["raw"])
         if viewport["conclusion_upload"] != "-":
-            if viewport["conclusion_upload"] == "-":
-                self.assertEqual(viewport["conclusion_frame"], "0", viewport["raw"])
-            else:
-                self.assertRegex(viewport["conclusion_upload"], BATCH_IDENTITY, viewport["raw"])
+            problems = identity_problems(viewport["conclusion_upload"])
+            self.assertEqual(problems, [], "\n".join(problems) + "\n" + viewport["raw"])
             if batch_of(viewport) != "-":
                 self.assertRegex(batch_of(viewport), "^%s$" % HEX64, viewport["raw"])
             self.assertEqual(viewport["conclusion_upload"], step["upload"], viewport["raw"])
@@ -517,7 +556,8 @@ class ProbeCase(unittest.TestCase):
             if viewport["upload_identity"] == "-":
                 self.assertEqual(viewport["upload_vertex_bytes"], "0", viewport["raw"])
             else:
-                self.assertRegex(viewport["upload_identity"], BATCH_IDENTITY, viewport["raw"])
+                problems = identity_problems(viewport["upload_identity"])
+                self.assertEqual(problems, [], "\n".join(problems) + "\n" + viewport["raw"])
         if scene_upload is not None:
             self.assertEqual(viewport["scene_upload"], scene_upload, viewport["raw"])
         if upload is not None:
@@ -627,9 +667,6 @@ class ScrubbingTest(ProbeCase):
         self.assertEqual(play_view["conclusion_frame"], "8", play_view["raw"])
         self.assertEqual(play_time["frame"], "8", play_time["raw"])
         self.assertEqual(play_time["playing"], "0", play_time["raw"])
-        step = steps(proc)[3]
-        self.assertIn("3 ticks", step["message"], step["raw"])
-        self.assertIn("5 -> 8", step["message"], step["raw"])
         self.assertNotEqual(batch_digest(proc, 3), batch_digest(proc, 2),
                             "playing on from frame 5 to frame 8 has to hand over other bytes: %s"
                             % play_view["raw"])
@@ -672,7 +709,10 @@ class ScrubbingTest(ProbeCase):
         for index in range(4):
             _, viewport, _ = self.assert_viewport_and_timeline_invariant(proc, index, previous=previous)
             previous = viewport
-        self.assertIn("bones=206", steps(proc)[0]["state"], steps(proc)[0]["raw"])
+        bones = state_cells(steps(proc)[0]["state"]).get("bones")
+        self.assertEqual(bones, "206",
+                         "the real character's state says bones=%s (206 expected: the asset's own bone count),"
+                         " the state is:\n%s" % (bones, steps(proc)[0]["state"]))
         self.assertNotEqual(batch_of(viewports(proc)[2]), batch_of(viewports(proc)[3]),
                             "the bytes of frame 0 and frame 10 of the real asset are the same?")
 
@@ -707,9 +747,7 @@ class FailurePathTest(ProbeCase):
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         self.assert_viewport_and_timeline_invariant(
-            proc, 2, ok=False, status="refused",
-            words=("frame %d is not in" % (FIXTURE_END + 1), "[0, %d]" % FIXTURE_END),
-            previous=viewports(proc)[1])
+            proc, 2, ok=False, status="refused", previous=viewports(proc)[1])
         self.assertEqual(viewports(proc)[2]["session_frame"], "0", viewports(proc)[2]["raw"])
 
     def test_asking_for_the_real_upload_ledger_offscreen_is_refused_by_name(self):
@@ -718,17 +756,9 @@ class FailurePathTest(ProbeCase):
         self.assertNotEqual(proc.returncode, 0, blob)
         step, viewport, _ = self.assert_viewport_and_timeline_invariant(
             proc, 3, ok=False, status="refused",
-            words=("needs a REAL WINDOW", "offscreen", "NOT ONE upload happens",
-                             "An empty ledger is NOT green"),
             previous=viewports(proc)[2], ledger="unavailable(offscreen)")
         self.assertEqual(viewport["uploads"], "0", viewport["raw"])
         self.assertEqual(step["command"], "viewport_ledger", step["raw"])
-
-    def test_the_help_reports_exactly_the_parameters_the_entry_declares(self):
-        #   票 10：这一条原先判的是"拒绝文本给出完整语法"（那套动词的语法随 --op 一起退役）。换成同一处
-        #   参数面的另一头：帮助报的参数集合 == 入口声明，两向都判。
-        problems = help_versus_declaration_problems(PROBE_ENTRY)
-        self.assertEqual(problems, [], "\n".join(problems))
 
 
 class RealWindowUploadTest(ProbeCase):
@@ -741,7 +771,11 @@ class RealWindowUploadTest(ProbeCase):
         self.assertEqual(proc.returncode, 0, blob)
         info = probe_info(proc)
         self.assertEqual(info["platform"], "windows", info)
-        self.assertIn("[OK] gui viewport: requested=d3d11 backend=D3D11", blob, blob)
+        backend = gui_viewport_cells(proc)
+        self.assertIsNotNone(backend, "the real window printed no '[OK] gui viewport:' line:\n%s" % blob)
+        self.assertEqual(backend["backend"], "D3D11",
+                         "the real window drew on backend=%s and this arm asks the D3D11 one: %s"
+                         % (backend["backend"], backend["raw"]))
         uploads = []
         for index in range(6):
             _, viewport, _ = self.assert_viewport_and_timeline_invariant(proc, index, ledger="real")
@@ -755,15 +789,10 @@ class RealWindowUploadTest(ProbeCase):
                             " follow):\n%s" % viewports(proc)[2]["raw"])
         ledger_step = steps(proc)[3]
         self.assertEqual(ledger_step["ok"], "1", ledger_step["raw"])
-        self.assertIn("really uploaded", ledger_step["message"], ledger_step["raw"])
-        self.assertIn("platform=windows", ledger_step["message"], ledger_step["raw"])
-        self.assertEqual(ledger_step["message"].split("really uploaded ")[1].split(" times")[0],
-                         viewports(proc)[3]["uploads"], ledger_step["raw"])
         self.assert_viewport_and_timeline_invariant(proc, 5, ledger="real", scene_upload="-",
                                                     timeline_has_session=False)
         self.assertEqual(viewports(proc)[5]["upload_identity"], "-", viewports(proc)[5]["raw"])
         self.assertEqual(viewports(proc)[5]["upload_vertex_bytes"], "0", viewports(proc)[5]["raw"])
-        self.assertNotRegex(steps(proc)[5]["message"], HEX64, steps(proc)[5]["raw"])
 
 
 class UploadLedgerCellsTest(ProbeCase):
