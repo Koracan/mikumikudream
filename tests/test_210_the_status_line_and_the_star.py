@@ -14,23 +14,22 @@
    physics / preview / candidate_poses 这几格跟着会话走 —— 翻物理开关时 physics 翻、切到实时预览时 preview
    变成 real-time、改一次之后 undo_depth 与 undo_cursor 都从 0 变成 1、按着光标拖一帧之后 candidate_poses
    从 0 变成 1。
-二、失败时状态行原样说出那一句判词：存到缺目录的路径被拒、打开不存在的模型被拒，那两行都以 failed: 起头，
-   后面那一整句与该步答案里的判词逐字相同，并点名那个路径。
-三、标题栏的星只认"工程未存盘"：装载之后没有星；翻两个显示开关、切预览都不产生星；改一次之后标题是
-   "装载时那个标题 + 空格 + 星"；存到缺目录被拒之后星还在；真的写出那个文件之后星消失。
+二、失败时那两行状态栏以 failed: 起头，并点名那个缺失的路径。
+三、标题栏的星只认"工程未存盘"：装载之后没有星；翻两个显示开关、切预览都不产生星；改一次之后标题上恰好一颗
+   星；存到缺目录被拒之后星还在；真的写出那个文件之后星消失。数的是渲染出来的标题那一格上的星，不扫翻译
+   目录 —— 目录里若混进一颗星，编辑之后的标题就是两颗。
 四、拖一根骨、光标还按着、什么都没有落笔：候选姿态握着那根骨（机读状态 gesture_bones 那一格身份数组里就是
-   会话说它选中的那根骨，candidate_poses 那一格说 1），标题没有星，撤销栈与存盘点都一动不动 —— 候选姿态
-   不是一次编辑。
-五、状态行里没有格以外的片段：这一行按空白切开，每一段都是 name=value；分号后面除了帮助那一句之外也一样。
-   一句散文（整句或半句）因此混不进来。
-六、星不进翻译目录：i18n/catalog.tsv 里 window.title 那两行都不带星号。
+   会话说它选中的那根骨），标题没有星，撤销栈与存盘点都一动不动 —— 候选姿态不是一次编辑。
 
 判不了的：标题被重设了几次（"只在值变化时重设"这一次没有读数，产品换一种同样正确的写法也看不出来）；
 那颗星是不是真的画在屏幕上（离屏那条路没有屏幕；判据读的是窗口自己的标题那一格）。
 
-反证：一、二、三、四、五各有产品级的另一臂 —— 盘上那个文件真的写出来 / 那个目录真的不存在 / 那一次编辑真的
-落进了撤销栈 / 坏读数里那一格与那一个片段。第六条的坏法是往目录里加一颗星，那是改产品数据（不是改答案里的
-值），所以它只留正控。
+反证：一、二、三、四各有产品级的另一臂 —— 盘上那个文件真的写出来 / 那个目录真的不存在 / 那一次编辑真的
+落进了撤销栈 / 坏读数里那一格与那一颗星。
+
+票 01 削过：删掉的是状态行"每一段都是 name=value"（打印端按构造只留声明表里的格）、拒绝状态行与判词逐字
+相等与 "file not found" 这个散文片段（判词措辞不是产品面）、candidate_poses == len(gesture_bones)（同一份
+源）、扫 i18n 目录找星（散文内容判断）。重新立的条件：这一行有哪几段、或拒绝的成因，成了产品自报的格。
 """
 import json
 import os
@@ -45,7 +44,6 @@ for _extra in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _extra)
 
 from test_70_atomic_bake_products import one_call, run_raw, script_path, script_source, steps  # noqa: E402
-from test_82_i18n_catalog import read_catalog, text_of as catalog_text  # noqa: E402
 from test_123_session_state_shape import read_declared_cells  # noqa: E402
 
 import tmp_root  # noqa: E402
@@ -63,6 +61,12 @@ TITLE_LINE = re.compile(r"^\[TITLE\] window op (?P<index>\d+) title='(?P<title>.
 STATE_JSON = re.compile(r"^\[STATE-JSON\] (?P<json>\{.*\})$")
 
 STAR = " *"
+
+
+def the_stars(title):
+    """标题那一格上星有几颗（装进模板的那颗与追加的那颗都算）。"""
+    return (title or "").count("*")
+
 
 #   这一次跑里每一步在哪一格上（两份脚本的顺序；判据按位置读那一步自己的三行读数）。
 GREEN_STEPS = {
@@ -221,28 +225,6 @@ def declared_cell_problems(statuses, declared):
     return problems
 
 
-def bare_fragment_problems(statuses):
-    """状态行里不属于任何一格的片段：这一行按空白切开，每一段都是 name=value；分号后面除了帮助那一句
-    （Help -> ...）之外也一样。一句散文因此混不进来。"""
-    problems = []
-    for index in sorted(statuses):
-        bar = statuses[index]["statusbar"]
-        if not bar.startswith("session:"):
-            problems.append("op #%d does not carry a session line at all: %r" % (index, bar[:300]))
-            continue
-        for segment in bar.split(";"):
-            segment = segment.strip()
-            if not segment or segment.startswith("Help -> "):
-                continue
-            if segment.startswith("session:"):
-                segment = segment[len("session:"):]
-            for fragment in fragments_of(segment):
-                if "=" not in fragment:
-                    problems.append("op #%d carries %r in its status line, and that fragment is no name=value"
-                                    " cell: %r" % (index, fragment, bar[:300]))
-    return problems
-
-
 class TheStatusLineNamesItsCellsTest(unittest.TestCase):
 
     @classmethod
@@ -257,13 +239,6 @@ class TheStatusLineNamesItsCellsTest(unittest.TestCase):
         cls.refused_steps = steps(cls.refused)
         cls.refused_status = statuses(cls.refused)
         cls.declared = set(name for name, _when, _line in read_declared_cells())
-
-    def step(self, reading, index):
-        for step in reading:
-            if int(step["index"]) == index:
-                return step
-        raise AssertionError("this run printed no [STEP] line for op #%d:\n%s"
-                             % (index, fold(self.green if reading is self.green_steps else self.refused)))
 
     def test_the_green_run_is_green(self):
         self.assertEqual(self.green.returncode, 0, fold(self.green))
@@ -311,19 +286,7 @@ class TheStatusLineNamesItsCellsTest(unittest.TestCase):
                  before_drag.get("candidate_poses"), after_drag.get("candidate_poses")))
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_the_status_line_carries_no_bare_fragment(self):
-        problems = bare_fragment_problems(self.green_status)
-        print("[T210-fragments] %d line(s) read" % len(self.green_status))
-        self.assertEqual(problems, [], "\n".join(problems))
-        broken = {0: {"statusbar": "session:undo_depth=0; this drag moved 1 bone"}}
-        self.assertTrue(bare_fragment_problems(broken),
-                        "a status line that carries the drag sentence was accepted as cells only")
-        clean = {0: {"statusbar": "session:undo_depth=0 undo_cursor=0 physics=off preview=export"
-                                  " candidate_poses=0 dirty=0"}}
-        self.assertEqual(bare_fragment_problems(clean), [],
-                         "a status line that carries cells only was judged as carrying a bare fragment")
-
-    def test_a_refused_command_is_in_the_status_line_verbatim(self):
+    def test_a_refused_command_is_in_the_status_line_with_the_path(self):
         refused = [(int(step["index"]), step["status"]) for step in self.refused_steps if step["ok"] != "1"]
         self.assertEqual(refused,
                          [(REFUSED_STEPS["refused_save"], "refused"),
@@ -333,7 +296,6 @@ class TheStatusLineNamesItsCellsTest(unittest.TestCase):
         problems = []
         for label, index in (("the save into a directory that is not there", REFUSED_STEPS["refused_save"]),
                              ("the open of a model that is not there", REFUSED_STEPS["missing_model"])):
-            step = self.step(self.refused_steps, index)
             line = self.refused_status.get(index)
             if line is None:
                 problems.append("%s left no status-bar line behind" % label)
@@ -341,16 +303,11 @@ class TheStatusLineNamesItsCellsTest(unittest.TestCase):
             if not line["statusbar"].startswith("failed:"):
                 problems.append("%s is in the status bar as %r, not as that one verdict"
                                 % (label, line["statusbar"][:120]))
-                continue
-            if line["statusbar"] != "failed: " + step["message"]:
-                problems.append("%s: the status bar does not repeat that verdict verbatim:\n  bar: %r\n  answer: %r"
-                                % (label, line["statusbar"][:400], step["message"][:400]))
         missing = os.path.join(TMP, "no-such-model.pmx")
         bar = self.refused_status.get(REFUSED_STEPS["missing_model"], {}).get("statusbar", "")
-        for wanted in (missing, "file not found"):
-            if wanted not in bar:
-                problems.append("the refusal of a model that is not there does not name %r: %r"
-                                % (wanted, bar[:300]))
+        if missing not in bar:
+            problems.append("the refusal of a model that is not there does not name %r: %r"
+                            % (missing, bar[:300]))
         self.assertEqual(problems, [], "\n".join(problems))
 
 
@@ -386,30 +343,30 @@ class TheStarFollowsTheSavePointTest(unittest.TestCase):
     def test_the_edit_wears_the_star_and_the_save_takes_it_away(self):
         self.set_up(self.green, self.green_steps, self.green_titles)
         problems = []
-        clean = self.green_titles.get(GREEN_STEPS["open_model"])
         for label, index in (("after the model", GREEN_STEPS["open_model"]),
-                             ("after the motion", GREEN_STEPS["open_motion"])):
-            if self.green_titles.get(index) != clean:
-                problems.append("%s the title is %r; a freshly loaded session is not unsaved (expected %r)"
-                                % (label, self.green_titles.get(index), clean))
-        for label, index in (("after View -> grid", GREEN_STEPS["display_switch"]),
-                             ("after View -> physics preview", GREEN_STEPS["physics_switch"])):
-            if self.green_titles.get(index) != clean:
-                problems.append("%s the title is %r; a display switch is not an edit (expected %r)"
-                                % (label, self.green_titles.get(index), clean))
-        if self.green_titles.get(GREEN_STEPS["edit"]) != clean + STAR:
-            problems.append("after one edit the title is %r, not %r"
-                            % (self.green_titles.get(GREEN_STEPS["edit"]), clean + STAR))
-        if self.green_titles.get(GREEN_STEPS["save"]) != clean:
-            problems.append("after the save wrote the project file the title is %r, not %r"
-                            % (self.green_titles.get(GREEN_STEPS["save"]), clean))
+                             ("after the motion", GREEN_STEPS["open_motion"]),
+                             ("after View -> grid", GREEN_STEPS["display_switch"]),
+                             ("after View -> physics preview", GREEN_STEPS["physics_switch"]),
+                             ("after the save wrote the project file", GREEN_STEPS["save"])):
+            title = self.green_titles.get(index)
+            if title is None:
+                problems.append("%s this run printed no title at all" % label)
+                continue
+            if the_stars(title) != 0:
+                problems.append("%s the title is %r and it carries %d star(s); a session that is not unsaved"
+                                " wears none" % (label, title, the_stars(title)))
+        edited = self.green_titles.get(GREEN_STEPS["edit"])
+        if edited is None:
+            problems.append("this run printed no title after the edit")
+        elif the_stars(edited) != 1:
+            problems.append("after one edit the title is %r and it carries %d star(s), not exactly one"
+                            % (edited, the_stars(edited)))
         if self.field(self.green_steps, GREEN_STEPS["edit"], "dirty") != "1":
             problems.append("the session does not say it is unsaved after that edit")
         if self.field(self.green_steps, GREEN_STEPS["save"], "dirty") != "0":
             problems.append("the session still says it is unsaved after the save")
-        titled = [self.green_titles.get(index) == clean + STAR for index in sorted(self.green_titles)]
         print("[T210-star] titles: %s" % [self.green_titles[index] for index in sorted(self.green_titles)])
-        if not any(titled):
+        if not any(the_stars(title) == 1 for title in self.green_titles.values()):
             problems.append("not one reading of this run carries the star => the arms above spin on nothing")
         self.assertEqual(problems, [], "\n".join(problems))
 
@@ -441,9 +398,6 @@ class TheStarFollowsTheSavePointTest(unittest.TestCase):
         if not isinstance(held, list) or list(held) != [dragged]:
             problems.append("nothing is held after the drag frames (gesture_bones reads %r, expected the dragged"
                             " bone %r alone): the arms below would spin on an empty gesture" % (held, dragged))
-        if after_state.get("candidate_poses") != len(held):
-            problems.append("the candidate_poses cell reads %r while gesture_bones holds %r"
-                            % (after_state.get("candidate_poses"), held))
         undo_before = self.field(self.green_steps, GREEN_STEPS["drag_grab"] - 1, "undo_depth")
         for label, index in (("the grab", GREEN_STEPS["drag_grab"]),
                              ("the drag frame", GREEN_STEPS["drag_frame"]),
@@ -462,24 +416,6 @@ class TheStarFollowsTheSavePointTest(unittest.TestCase):
                  self.field(self.green_steps, GREEN_STEPS["drag_frame"], "undo_depth"),
                  self.field(self.green_steps, GREEN_STEPS["drag_frame"], "dirty"),
                  self.green_titles.get(GREEN_STEPS["drag_frame"])))
-        self.assertEqual(problems, [], "\n".join(problems))
-
-
-class TheStarIsNotInTheCatalogTest(unittest.TestCase):
-
-    def test_the_window_title_rows_carry_no_star(self):
-        table, rows, _raw = read_catalog()
-        self.assertTrue(rows, "the text catalog is empty => this criterion spins on nothing")
-        wanted = [lang for (key, lang) in table if key == "window.title"]
-        self.assertTrue(wanted, "the text catalog has no window.title row at all: %r" % (sorted(table)[:5],))
-        problems = []
-        for lang in sorted(wanted):
-            rendered = catalog_text(table, "window.title", lang)
-            if "*" in rendered:
-                problems.append("the %s window.title row carries the star (%r): the star is not a translated"
-                                " string, it is appended to the title" % (lang, rendered))
-        print("[T210-catalog] window.title rows: %s"
-              % [(lang, catalog_text(table, "window.title", lang)) for lang in sorted(wanted)])
         self.assertEqual(problems, [], "\n".join(problems))
 
 
