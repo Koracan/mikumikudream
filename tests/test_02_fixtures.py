@@ -6,7 +6,12 @@
 票 01（fixture-dsl）：删了 test_committed_assets_match_the_current_code 整条——「提交的字节 == 生成器此刻输出」的主语是「有人会重造这 41 份」，而样机从此只登记不重造。它守的两件事各自站起来：CommittedFixtureBytesTest 只读 assets/fixtures 下已提交的字节（登记册与文件两向、逐条 sha256、pollution 的历史负例对其 frozen_sha256、独立严格解析器读到文件尾），GeneratorOutputTest 只读 generate_fixtures 这一次写出的东西（文件集合、非空、magic、它自己那份 manifest 与自己的产物一致）。重新立的条件：已提交的字节重新成为生成器的产物（例如样机改由便携包里的拷贝供给）。
 同一刀删了 FIXTURES / NEW_PMX_VMD / NEW_VMD_ONLY / MALFORMED 四张名单：它们是「这批文件有哪些」的第二处来源，登记册（manifest）才是那一处，名单只判得出「生成器少写了一份」而判不出它写没写自己登记的东西。pmx 的清单、vmd 的清单、骨骼名那条的 pmx+vmd 配对现在都从登记册来。重新立的条件：被测文件集不再由登记册描述。
 
-同一刀删了 test_generator_malformed_width_samples_are_rejected 里的 skipTest（「先跑 generate_fixtures」）：畸变样本本来就在仓里，缺一份是检出坏了，不是「这台机器没有真值」；它现在只读已提交的字节，并带一条反证（隔壁那份没被扭曲的 2.1 软体样机必须照常解析）。重新立的条件：畸变样本不再是提交物。"""
+同一刀删了 test_generator_malformed_width_samples_are_rejected 里的 skipTest（「先跑 generate_fixtures」）：畸变样本本来就在仓里，缺一份是检出坏了，不是「这台机器没有真值」；它现在只读已提交的字节，并带一条反证（隔壁那份没被扭曲的 2.1 软体样机必须照常解析）。重新立的条件：畸变样本不再是提交物。
+
+票 06（fixture-dsl）：GeneratorOutputTest 整条随「重造那 41 份」一起退场——它的主语是 generate_fixtures 这一次写出的产物，而配方、冻结锚、畸变样本的字节手术与 README 模板都删掉了，算子只剩「按规格写」一条路（那一半的判据是 test_232 与 test_233）。它守的六条里五条随产物形状消失（文件集合与它自己那份 manifest 两向、manifest 与产物一致、手写文件不由生成器产出、非空、magic），唯一也判得动已提交字节的那条（vmd 的骨名来自它的 pmx 或它的 CP932 前缀）改读 assets/fixtures，落进 CommittedFixtureBytesTest。重新立的条件：已提交的字节重新成为某个生成器的产物。
+同一刀里 run_generate 失去「不给 --spec-dir」那一形（那条路不存在了）；read_pmx_bones / read_vmd_names 跟挪走的那条判据一起留下。
+HAND_MAINTAINED 少了 README.template.md：模板与它那条拷贝命令随生成器退场，assets/fixtures 下人工维护的只剩 disciplines.md。
+同一刀新增两条判据，判的是算子入口的新事实（不是已提交的字节）：TheOperatorWritesOnlyWhatTheSpecsNameTest（一次跑只写规格里点名的样机，不写登记册、不写 README、不写畸变样本）与 TheDefaultSpecDirTest（不给 --spec-dir 时读的是 <exe dir>/fixtures/specs，缺这个目录时点名它并退出 1）。重新立的条件：算子重新有第二条「不按规格写」的路。"""
 import json
 import os
 import shutil
@@ -30,7 +35,8 @@ MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 WORK = tmp_root.tmp_dir("t02-fixtures")
 COMMITTED = os.path.join(ROOT, "assets", "fixtures")
 
-HAND_MAINTAINED = ("disciplines.md", "README.template.md")
+HAND_MAINTAINED = ("disciplines.md",)
+SPECS = os.path.join(ROOT, "fixtures", "specs")
 MALFORMED_WIDTH_SAMPLES = ("malformed/width-mismatch.pmx", "malformed/old-soft-body-width-bug.pmx")
 
 # 票 02c 在真实 MMD 上量到：没有形态、或没有那一个 表情 显示枠的模型，载入后会卡在模型信息对话框上
@@ -53,13 +59,35 @@ MMD_LOADS_PMX = (
 )
 
 
-def run_generate(out_dir):
-    shutil.rmtree(out_dir, ignore_errors=True)
-    proc = subprocess.run(
-        [MMDM, "generate_fixtures", "--output-dir", out_dir],
-        capture_output=True, text=True, encoding="utf-8", errors="replace",
-    )
+def run_generate(out_dir, spec_dir=None):
+    argv = [MMDM, "generate_fixtures"]
+    if spec_dir is not None:
+        argv += ["--spec-dir", spec_dir]
+    argv += ["--output-dir", out_dir]
+    proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace")
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
+
+
+def scratch(name):
+    path = os.path.join(WORK, name)
+    shutil.rmtree(path, ignore_errors=True)
+    return path
+
+
+def spec_ids(spec_dir):
+    """规格里点名的 id（`fixture <id>` 那一行）：期望的文件集合由规格文本说，不由被测实现说。"""
+    ids = []
+    for name in sorted(os.listdir(spec_dir)):
+        if not name.endswith(".spec"):
+            continue
+        with open(os.path.join(spec_dir, name), encoding="utf-8") as handle:
+            for line in handle:
+                if line.startswith("fixture "):
+                    ids.append(line.split()[1])
+                    break
+            else:
+                raise AssertionError("%s carries no 'fixture <id>' line" % name)
+    return ids
 
 
 def read_bytes(path):
@@ -278,9 +306,10 @@ def load_strict_parser():
 
 class CommittedFixtureBytesTest(unittest.TestCase):
     """射程：assets/fixtures 下已提交的那一批字节（登记册 fixtures 段 71 条 + malformed 段 5 条，
-    以及两份手写文件）—— 登记册与文件两向对账、逐条 sha256、pollution 的历史负例对其
-    frozen_sha256。它不跑生成器、不碰 exe、不读 src/：把 MMDM_EXE 指向一个不存在的路径，这一组
-    照样全绿。重新立的条件：已提交的字节不再是这批判据的主语（样机改由别处的拷贝供给）。"""
+    以及一份手写文件）—— 登记册与文件两向对账、逐条 sha256、pollution 的历史负例对其
+    frozen_sha256，外加每一对 pmx/vmd 的骨名（vmd 驱动的骨名必须是那份 pmx 的原名或它的 CP932
+    前缀，且不许用英文名）。它不跑生成器、不碰 exe、不读 src/：把 MMDM_EXE 指向一个不存在的路径，
+    这一组照样全绿。重新立的条件：已提交的字节不再是这批判据的主语（样机改由别处的拷贝供给）。"""
 
     @classmethod
     def setUpClass(cls):
@@ -323,8 +352,8 @@ class CommittedFixtureBytesTest(unittest.TestCase):
                 self.assertEqual(value, delivered,
                                  rel + ": the committed bytes drifted away from the frozen value — this file is a "
                                        "registered historical negative case (never regenerated, byte for byte what "
-                                       "was committed); the registry's sha256 says what the current writer would "
-                                       "produce, which is by construction a different file")
+                                       "was committed); the entry's own sha256 is what the retired writer produced "
+                                       "for its recipe, which is by construction a different file")
                 registration_only += 1
             else:
                 self.assertEqual(entry["sha256"], delivered,
@@ -338,6 +367,32 @@ class CommittedFixtureBytesTest(unittest.TestCase):
         print("[INFO] registry reconciled with the committed bytes: %d entries with a sha256, %d of them judged on "
               "pollution.frozen_sha256 (registration-only), %d on the entry's own sha256"
               % (judged, registration_only, judged - registration_only))
+
+    def test_committed_vmd_bone_names_are_the_pmx_original_names(self):
+        stems = pmx_vmd_pairs(COMMITTED)
+        self.assertTrue(stems, "the registry describes not one pmx/vmd pair: this reading would judge nothing")
+        for stem in stems:
+            bones = read_pmx_bones(os.path.join(COMMITTED, stem + ".pmx"))
+            original = [bone["name"] for bone in bones]
+            long_names = [name for name in original if len(name.encode("cp932")) > 15]
+            vmd_names = read_vmd_names(os.path.join(COMMITTED, stem + ".vmd"))["bones"]
+            self.assertTrue(vmd_names, stem + ".vmd has no bone keys")
+            for vmd_name in vmd_names:
+                if vmd_name in original:
+                    continue
+                self.assertTrue(long_names,
+                                "the bone name %r of %s.vmd is not among the model's original names"
+                                % (vmd_name, stem))
+                self.assertTrue(
+                    any(name.encode("cp932").startswith(vmd_name.encode("cp932")) for name in long_names),
+                    "the bone name %r of %s.vmd is not a CP932 prefix of any original name" % (vmd_name, stem))
+            for bone in bones:
+                if bone["name_en"] and bone["name_en"] != bone["name"]:
+                    self.assertNotIn(bone["name_en"], vmd_names,
+                                     "%s.vmd uses the English name %r (MMD matches on the original names, so it "
+                                     "would drive not one bone)" % (stem, bone["name_en"]))
+        print("[INFO] committed bone names: %d pmx/vmd pairs, every vmd bone name is an original name of its model "
+              "or its CP932 prefix" % len(stems))
 
 
 class TestStrictPmxSelfConsistency(unittest.TestCase):
@@ -424,107 +479,78 @@ class TestStrictPmxSelfConsistency(unittest.TestCase):
                         "otherwise this criterion has only shown that the strict parser rejects everything")
 
 
-class GeneratorOutputTest(unittest.TestCase):
-    """射程：generate_fixtures 这一次写出的东西 —— 它写下的文件集合与它自己那份 manifest 两向、非空、
-    magic、独立复核器的自报读数、走 manifest.timeline 之外的 fk 名。它不判「与已提交的字节相等」：
-    样机只登记不重造，已提交字节那一半在 CommittedFixtureBytesTest 与
-    TestStrictPmxSelfConsistency 里判。重新立的条件：生成器重新成为已提交字节的来源。"""
+class TheOperatorWritesOnlyWhatTheSpecsNameTest(unittest.TestCase):
+    """射程：generate_fixtures --spec-dir fixtures/specs 这一次写出的文件集合 —— 它就是规格里
+    "fixture <id>" 点名的那几对 <id>.pmx / <id>.vmd，一样不多：登记册（manifest.json）、README.md、
+    malformed/ 与任何一份退场的配方都不在集合里。它判不到字节内容（那一半由 test_232 / test_233 的独立
+    字节读者判），也判不到写后复核的自报读数。重新立的条件：算子重新有一条「不按规格写」的路，那条路的
+    产物形状要另立一条判据。"""
 
     @classmethod
     def setUpClass(cls):
-        cls.out = os.path.join(WORK, "fresh")
-        cls.returncode, cls.log = run_generate(cls.out)
+        cls.out = scratch("specs-only")
+        cls.rc, cls.log = run_generate(cls.out, SPECS)
 
-    def manifest(self):
-        return load_manifest(self.out)
-
-    def registered(self):
-        manifest = self.manifest()
-        return {entry["path"].split("assets/fixtures/", 1)[1]: entry
-                for entry in manifest["fixtures"] + manifest["malformed"]}
-
-    def test_the_run_writes_exactly_the_files_its_manifest_registers(self):
-        registered = self.registered()
+    def test_the_run_writes_exactly_the_samples_the_specs_name(self):
+        wanted = set()
+        for ident in spec_ids(SPECS):
+            wanted.add(ident + ".pmx")
+            wanted.add(ident + ".vmd")
+        self.assertTrue(wanted, "fixtures/specs holds not one .spec file: this reading would judge nothing")
+        self.assertEqual(0, self.rc, "the spec dir did not generate:\n%s" % self.log)
         written = set(tree(self.out))
-        expected = set(registered) | {"manifest.json", "README.md"}
-        self.assertEqual(sorted(expected - written), [],
-                         "the run registered files it did not write (rc=%d):\n%s" % (self.returncode, self.log[-2000:]))
-        self.assertEqual(sorted(written - expected), [],
-                         "the run wrote files its own manifest does not describe: " + ", ".join(sorted(written - expected)))
-        self.assertGreater(len(self.manifest()["fixtures"]), 0, "the run registered not one fixture")
-
-    def test_every_written_file_is_not_empty(self):
-        for rel in sorted(set(tree(self.out))):
-            self.assertGreater(os.path.getsize(os.path.join(self.out, rel)), 0, "the run wrote an empty file: " + rel)
-
-    def test_magic_numbers(self):
-        for rel, entry in sorted(self.registered().items()):
-            if "kind" not in entry:
-                continue
-            data = read_bytes(os.path.join(self.out, rel))
-            if entry["kind"] == "pmx":
-                self.assertEqual(data[:4], b"PMX ", "the magic number of " + rel + " is wrong")
-                version = int.from_bytes(data[4:8], "little")
-                self.assertIn(version, (0x40000000, 0x40066666), "the version of " + rel + " is not 2.0/2.1")
-            else:
-                self.assertEqual(data[:20], b"Vocaloid Motion Data", "the signature of " + rel + " is wrong")
-                self.assertEqual(data[20:25], b" 0002", rel + " is not 0002")
-
-    def test_independent_byte_verifier_accepts_every_fixture(self):
-        for rel, entry in sorted(self.registered().items()):
-            if entry.get("kind") not in ("pmx", "vmd"):
-                continue
-            self.assertIn("[OK] fixtures/" + rel, self.log,
-                          rel + " was not checked by the independent verifier of the generator itself")
-
-    def test_manifest_matches_the_files_it_describes(self):
-        manifest = self.manifest()
-        self.assertTrue(manifest["fixtures"], "there are no fixtures in the manifest")
-        seen = set()
-        for entry in manifest["fixtures"]:
-            rel = entry["path"].split("assets/fixtures/", 1)[1]
-            self.assertNotIn(rel, seen, "the manifest has a duplicate entry: " + rel)
-            seen.add(rel)
-            data = read_bytes(os.path.join(self.out, rel))
-            self.assertEqual(hashing.sha256_bytes(data), entry["sha256"], "the sha256 of " + rel + " does not match")
-            if entry.get("pollution"):
-                pollution = entry["pollution"]
-                value = pollution.get("frozen_sha256") if isinstance(pollution, dict) else ""
-                self.assertTrue(value, rel + " registers a pollution but has no pollution.frozen_sha256")
-                self.assertEqual(64, len(value), "the frozen sha256 of " + rel + " has the wrong length")
-                self.assertTrue(pollution.get("note"), rel + ": its pollution does not state a reason (note is empty)")
-            self.assertIn("counts", entry)
-        for entry in manifest["malformed"]:
-            rel = "malformed/" + entry["path"].rsplit("/", 1)[1]
-            self.assertTrue(os.path.isfile(os.path.join(self.out, rel)), "the distorted file the manifest mentions does not exist")
-            self.assertIn(entry["expected"], ("parse-error", "semantic-problem"))
-            self.assertTrue(entry["observed"])
-
-    def test_the_hand_maintained_files_do_not_come_out_of_the_generator(self):
-        written = set(tree(self.out))
-        for name in HAND_MAINTAINED:
+        self.assertEqual(sorted(wanted - written), [],
+                         "the run did not write the samples the specs name:\n%s" % self.log[-2000:])
+        self.assertEqual(sorted(written - wanted), [],
+                         "the run wrote files no spec names (a second way to make samples is back): "
+                         + ", ".join(sorted(written - wanted)))
+        self.assertNotIn("manifest.json", written,
+                         "the run wrote a registry of its own: the registry records the committed bytes, "
+                         "nothing writes it any more")
+        for name in ("README.md", "README.template.md"):
             self.assertNotIn(name, written,
-                             "%s must stay hand-maintained: the generator started producing it" % name)
+                             "the run wrote " + name + ": it was a copy of the registry and it is gone")
+        print("[INFO] specs only: %d .spec file(s) -> %d sample file(s) written, no manifest, no README, no malformed"
+              % (len(spec_ids(SPECS)), len(written)))
 
-    def test_vmd_bone_names_are_the_pmx_original_names(self):
-        for stem in pmx_vmd_pairs(self.out):
-            bones = read_pmx_bones(os.path.join(self.out, stem + ".pmx"))
-            original = [b["name"] for b in bones]
-            long_names = [n for n in original if len(n.encode("cp932")) > 15]
-            vmd_names = read_vmd_names(os.path.join(self.out, stem + ".vmd"))["bones"]
-            self.assertTrue(vmd_names, stem + ".vmd has no bone keys")
-            for vmd_name in vmd_names:
-                if vmd_name in original:
-                    continue
-                self.assertTrue(long_names, "the bone name %r of %s.vmd is not among the model's original names" % (vmd_name, stem))
-                self.assertTrue(
-                    any(n.encode("cp932").startswith(vmd_name.encode("cp932")) for n in long_names),
-                    "the bone name %r of %s.vmd is not a CP932 prefix of any original name" % (vmd_name, stem))
-            for bone in bones:
-                if bone["name_en"] and bone["name_en"] != bone["name"]:
-                    self.assertNotIn(bone["name_en"], vmd_names,
-                                     "%s.vmd uses the English name %r (MMD matches on the original names, so it would drive not one bone)"
-                                     % (stem, bone["name_en"]))
+
+class TheDefaultSpecDirTest(unittest.TestCase):
+    """射程：不给 --spec-dir 时算子读的目录就是 <exe dir>/fixtures/specs（与界面文案目录同一套「相对
+    可执行文件」的定位习惯）。两种现场都要说得出话：那个目录不在时退出 1、读数点名那条路径并说明它就是
+    不给 --spec-dir 时的缺省、输出目录里一份文件都不留；它在时这一次读的就是它（读数里
+    "[INFO] spec dir: <那条路径>"）且产物非空。那个目录在、但它里面有一份坏规格时，读数由规格解析器给
+    （文件:行: 记录: 问题，由 test_232 的拼错字段那条判），不在本组。本组不判规格写出的字节。重新立的
+    条件：缺省目录的定位方式换了（比如改由环境变量或安装目录决定）。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.default = os.path.join(os.path.dirname(os.path.abspath(MMDM)), "fixtures", "specs")
+        cls.out = scratch("default-dir")
+        cls.rc, cls.log = run_generate(cls.out)
+
+    def test_the_run_never_invents_a_spec_dir_of_its_own(self):
+        printed = self.log.replace(os.sep, "/")
+        self.assertIn(self.default.replace(os.sep, "/"), printed,
+                      "the reading does not name <exe dir>/fixtures/specs (%s):\n%s" % (self.default, self.log))
+
+    def test_a_missing_default_spec_dir_is_named_and_leaves_nothing_behind(self):
+        written = tree(self.out)
+        if os.path.isdir(self.default):
+            self.assertEqual(0, self.rc, "the default spec dir %s exists, yet the run came back red:\n%s"
+                             % (self.default, self.log))
+            self.assertIn("[INFO] spec dir: " + self.default.replace(os.sep, "/"), self.log.replace(os.sep, "/"),
+                          "the run read another directory than the one beside the executable:\n%s" % self.log)
+            self.assertTrue(written, "the run wrote not one file into " + self.out)
+            print("[INFO] default spec dir present: %s -> rc=%d, %d file(s) written"
+                  % (self.default, self.rc, len(written)))
+            return
+        self.assertEqual(1, self.rc, "the default spec dir is absent and the run came back green:\n%s" % self.log)
+        self.assertIn("when --spec-dir is absent", self.log,
+                      "the failure does not say that this path is the default one:\n%s" % self.log)
+        self.assertEqual([], written,
+                         "a run that could not find its spec dir still wrote files: " + ", ".join(written))
+        print("[INFO] default spec dir absent: %s -> rc=%d, nothing written, the reading names it"
+              % (self.default, self.rc))
 
 
 if __name__ == "__main__":

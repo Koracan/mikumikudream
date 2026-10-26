@@ -202,7 +202,7 @@ std::string default_spec_dir() { return join(executable_dir(), "fixtures/specs")
 
 std::string default_spec_dir_note() {
     return "the default spec dir is " + default_spec_dir() +
-           ", and it is not in force yet: without --spec-dir this operator writes the recipe set";
+           ", the one this operator reads when --spec-dir is absent (it sits next to the executable)";
 }
 
 bool generate_from_spec_dir(const std::string &spec_dir, const std::string &output_dir, OperatorResult &result) {
