@@ -267,6 +267,10 @@ SELF_TEST_ONLY = {
         " implementation and not one case lands a scratch name at the root of a build tree. It judges the **test machine** (not the"
         " product): every rule is broken on purpose in a copy of the surface (a second spelling of the root, a stray landing, a"
         " rotten exemption / build tree probe), and the full verdict needs one AST pass over tests/ + tools/ + mise-tasks/",
+    "test_no_machine_local_paths_in_tests": "the test tree's own path hygiene: no test module may build a path out of a"
+        " machine-local absolute path, and the verdict is one AST pass over tests/test_*.py. It judges the test machine (how"
+        " the criteria spell paths), not the product: a new criterion on the product still has to carry the same rule, so it"
+        " belongs to the self-test tier and not to the fast one",
     "test_sha256_guard_runs_in_self_test": "the guard that keeps sha256 to one implementation (tools/hashing.py) really running on this tree: the verdict has to be rc=0 on the tree the runner collects, that verdict has to report its own scan surface and the exemptions it registers, and every rule it has -- an unregistered bare call, a registered count that no longer matches in either direction, a registered file that is gone -- has to be shown red on a copy. It judges the **test machine** (the non-product half: tools/ + tests/ + scripts/, the files on disk), so it belongs to the self-test tier and not to the fast one: its whole verdict is a real run of that guard over the test tree itself",
     "test_157_the_pre_commit_hook_judges_the_comments": "the comment rule the pre-commit hook carries: it judges the"
         " repository's non-product half (the hook the maintainer commits through), not the product -- every case makes its own"
