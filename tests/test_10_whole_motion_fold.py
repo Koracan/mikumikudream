@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """削过（票 05）：原来这里钉的是3 条英文句子断言（例如「no bone, morph or camera tracks at all」），4 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
-第四刀（票 07）：删掉的十条是 CLI 形状的三种拒绝（留一条：--frames all 需要 --motion）、整段 IK 关的两条重演（由"源 IK 记录被保留并覆盖为关"判）、稀疏反证的两条变体（留 CounterProofTest 的主臂）、器械 temp 落点的两条源码文本判据（判据不读源码），以及一份冻结的 golden 曲线块（新旧对照）。重新立 golden 的条件：它由产品自报而不是由测试机里的常数给出。"""
+第四刀（票 07）：删掉的十条是 CLI 形状的三种拒绝（留一条：--frames all 需要 --motion）、整段 IK 关的两条重演（由"源 IK 记录被保留并覆盖为关"判）、稀疏反证的两条变体（留 CounterProofTest 的主臂）、器械 temp 落点的两条源码文本判据（判据不读源码），以及一份冻结的 golden 曲线块（新旧对照）。重新立 golden 的条件：它由产品自报而不是由测试机里的常数给出。
+
+票 21b：反证那一臂删了两个实测常数（0.564432408 单位 / 94.6731237 度）与「最坏落在第 0 帧」——那是今天的读数，
+合法的解算顺序 / 子步变化会让量级或那一格挪动，而「没折叠就跑偏」没变；骨名留（它是夹具腿链末端那颗骨的名字）。
+「这一臂真的关掉了折叠」由 collapse.output 那行的 pmx_ik_fold 格判，不再钉整句拼法。"""
 import io
 import json
 import math
@@ -39,11 +43,11 @@ GOAL_MOVED = "0.8,0.45,0"
 
 TOL_POSITION = 1.0e-4
 TOL_ROTATION_DEGREES = 1.0e-3
-LEGACY_DRIFT_UNITS = 0.564432408
-LEGACY_DRIFT_DEGREES = 94.6731237
 LEGACY_DRIFT_BONE = "左つま先"
 LEGACY_DRIFT_ROT_BONE = "左ひざ"
-LEGACY_DRIFT_FRAME = 0
+FOLD_KEY = "pmx_ik_fold"
+SELF_REPORT = "collapse.output:"
+TAKEN_OVER_FRAME = 12
 
 
 def ensure_tmp():
@@ -250,6 +254,13 @@ def changed_frames(before, after, tol_position=TOL_POSITION, tol_degrees=TOL_ROT
     return sorted(moved)
 
 
+def self_report_fields(stdout):
+    for line in stdout.splitlines():
+        if SELF_REPORT in line:
+            return dict(re.findall(r"([a-z_]+)=([^\s,;=]+)", line))
+    raise AssertionError("no %r line among the collapse output: %s" % (SELF_REPORT, stdout))
+
+
 def selfcheck(stdout):
     match = re.search(r"collapse\.selfcheck: frames=(\d+) samples=(\d+) max_position_error=(\S+) "
                       r"max_rotation_error=(\S+)", stdout)
@@ -350,22 +361,22 @@ class PureFkDisclosureTest(MmdmTestCase):
 
 class CounterProofTest(MmdmTestCase):
     def test_without_the_fold_the_untouched_frames_drift(self):
-        output, proc = single_frame_pipeline("no-fold", LEG_MOTION, 12, "--pmx_ik_fold", "off")
+        output, proc = single_frame_pipeline("no-fold", LEG_MOTION, TAKEN_OVER_FRAME, "--pmx_ik_fold", "off")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("pmx_ik_fold=off", proc.stdout)
+        fields = self_report_fields(proc.stdout)
+        self.assertEqual(fields.get(FOLD_KEY), "off",
+                         "this arm did not run with the fold switched off, so it is not the counter proof "
+                         "of the fold: %r" % (fields,))
         check = selfcheck(proc.stdout)
         self.assertLess(check["position"], 1e-4, proc.stdout)
         self.assertEqual(check["frames"], 1, proc.stdout)
         source = dump_world(LEG_MODEL, LEG_MOTION, "no-fold-src")
         product = dump_world(LEG_MODEL, output, "no-fold-out")
-        worst_pos, worst_rot = compare_poses(source, product, "no-fold")
+        worst_pos, worst_rot = compare_poses(source, product, "no-fold", skip_frames=(TAKEN_OVER_FRAME,))
         self.assertGreater(worst_pos[0], 0.5, proc.stdout)
         self.assertGreater(worst_rot[0], 90.0, proc.stdout)
-        self.assertEqual(worst_pos[2], LEGACY_DRIFT_BONE, "named: this is the bone that drifts the most")
-        self.assertEqual(worst_pos[1], LEGACY_DRIFT_FRAME)
-        self.assertAlmostEqual(worst_pos[0], LEGACY_DRIFT_UNITS, places=6,
-                               msg="the measured drift changed: either this criterion follows it, or the implementation changed")
-        self.assertAlmostEqual(worst_rot[0], LEGACY_DRIFT_DEGREES, places=4)
+        self.assertEqual(worst_pos[2], LEGACY_DRIFT_BONE,
+                         "named: the furthest bone of the fixture's leg chain is where the drift has to show")
         print("COUNTER-PROOF (--pmx_ik_fold off, only frame 12 taken over): %s at frame %d drifts %.9g MMD "
               "units; %s rotates %.9g deg -- the old per-frame self check was GREEN here (%d frame checked)"
               % (worst_pos[2], worst_pos[1], worst_pos[0], LEGACY_DRIFT_ROT_BONE, worst_rot[0], check["frames"]))

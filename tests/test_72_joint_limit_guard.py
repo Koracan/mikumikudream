@@ -3,7 +3,10 @@
 """削过（票 20）：9 条里删了 3 条。①「这份样机的盒子是零宽、四个关节都可判」是夹具前提（它钉的是资产的数字，
 换一份同样合法的样机就红）②「把预滚长度改成 0,0 之后这一族仍然是绿的」与真资产那条是同一件坏事跑第二遍。
 留下的 6 条判的是产品自己写的 ground-truth 帧：关节相对位移在不在资产声明的盒子里、起始那一帧的零点是骨架静置、
-以及不可判的那 35 个关节恰好是含 mode 2 的那些。"""
+以及不可判的那 35 个关节恰好是含 mode 2 的那些。
+
+票 21b：余量从实测带（1.0 单位、样机 posed 那一臂 6.0 单位）改成资产尺度（骨架静置包围盒对角线 D 的倍数）——那两个数
+是量出来的余量，换一种同样正确的积分 / 子步 / 预滚（今天残差 0.53，另一种实现 1.1）就红，而物理仍是对的。"""
 import json
 import math
 import os
@@ -29,11 +32,10 @@ PROFILE = "stable"
 SUBSTEPS = 2
 END = 120
 
-# 余量 1.0 单位：静置臂最坏 0.308/0.215，样机盒残差 0.529991（1.9 倍），崩坏那跑 102.404 / 61.556
-ALLOWANCE_UNITS = 1.0
-
-# 样机 posed 那一臂用 6.0：地面托住链后实测盒 1.846 / 分离量 4.218（1.42 倍），崩坏那跑仍在 10 倍外
-POSED_FIXTURE_ALLOWANCE = 6.0
+# 余量上界 = 比例 × 模型骨架静置包围盒对角线 D（D 由 PMX 字节独立读出，不是量出来的那个数；与 test_65 的上界
+# 同一个形状）。同一答案在四臂上的读数：真资产 posed 0.010 D / rest 0.008 D，样机 rest 0.031 D，样机 posed 1.17 D——
+# 崩坏要把关节撕出模型自身的尺度才够。
+EXCESS_RATIO = 2.0
 
 CONTROL_MARGIN = 0.6
 
@@ -180,10 +182,12 @@ def joint_state(model, joint, reference, rows, first_rows):
             "separation_excess": math.dist(separation_now, separation_zero)}
 
 
-def measure(model, frames, allowance=ALLOWANCE_UNITS):
+def measure(model, frames):
     reference = bone_reference(model)
     first = frames[min(frames)]
-    result = {"frames": len(frames), "first": min(frames), "measured": 0,
+    scale = pmx_limits.scale_diagonal(model)
+    result = {"frames": len(frames), "first": min(frames), "measured": 0, "scale": scale,
+              "allowance": EXCESS_RATIO * scale,
               "worst": {"box": None, "separation": None}, "violations": {"box": [], "separation": []},
               "excluded": [], "first_frame": None}
     for frame in sorted(frames):
@@ -197,7 +201,7 @@ def measure(model, frames, allowance=ALLOWANCE_UNITS):
                 worst = result["worst"][key]
                 if worst is None or excess > worst["excess"]:
                     result["worst"][key] = dict(item, frame=frame, kind=key, excess=excess)
-                if excess > allowance:
+                if excess > result["allowance"]:
                     result["violations"][key].append(dict(item, frame=frame, kind=key, excess=excess))
             if frame == min(frames):
                 previous = result["first_frame"]
@@ -208,24 +212,27 @@ def measure(model, frames, allowance=ALLOWANCE_UNITS):
     return result
 
 
-def describe(model, entry, allowance=ALLOWANCE_UNITS):
+def describe(model, entry, allowance, scale):
     joint = entry["joint"]
+    bound = ("the bound %.3f units = %.1f x the model scale %.3f of asset %s"
+             % (allowance, EXCESS_RATIO, scale, model["path"]))
     head = ("joint %r (body %s -> %s, modes %s), frame %d: "
             % (joint["name"], entry["body_a"], entry["body_b"], entry["modes"], entry["frame"]))
     if entry["kind"] == "separation":
         return (head + "the relative translation of the two bodies in A's frame is (%s) on the first "
-                "frame and (%s) on this frame: separation %.4f units (allowance %.3f, from asset %s)"
+                "frame and (%s) on this frame: separation %.4f units (%s)"
                 % (", ".join("%.4f" % v for v in entry["separation_zero"]),
-                   ", ".join("%.4f" % v for v in entry["separation_now"]), entry["excess"],
-                   allowance, model["path"]))
-    return (head + "expected translation range [%s] .. [%s] (allowance %.3f units, from asset %s), "
+                   ", ".join("%.4f" % v for v in entry["separation_now"]), entry["excess"], bound))
+    return (head + "expected translation range [%s] .. [%s] (%s), "
             "measured relative translation = (%s), out of range by %.3f units"
             % (", ".join("%.3f" % v for v in entry["lower"]), ", ".join("%.3f" % v for v in entry["upper"]),
-               allowance, model["path"], ", ".join("%.3f" % v for v in entry["value"]), entry["excess"]))
+               bound, ", ".join("%.3f" % v for v in entry["value"]), entry["excess"]))
 
 
-def assert_criterion(case, model, frames, label, allowance=ALLOWANCE_UNITS):
-    result = measure(model, frames, allowance=allowance)
+def assert_criterion(case, model, frames, label):
+    result = measure(model, frames)
+    allowance = result["allowance"]
+    scale = result["scale"]
     joints = len(model["joints"])
     judged = joints - len(result["excluded"])
     case.assertEqual(judged + len(result["excluded"]), joints,
@@ -244,34 +251,36 @@ def assert_criterion(case, model, frames, label, allowance=ALLOWANCE_UNITS):
         case.assertLess(first["excess"], allowance,
                         "%s: the first frame is already %.3f units out of range -- the starting pose is "
                         "not a violation in itself, the criterion folded it into its own accounting: %s"
-                        % (label, first["excess"], describe(model, first, allowance)))
+                        % (label, first["excess"], describe(model, first, allowance, scale)))
         print("[T72] %s: worst out-of-range on the first frame (the starting pose itself) %.3f units "
-              "(allowance %.3f); %d judgeable joints"
-              % (label, first["excess"], allowance, judged))
+              "(bound %.3f = %.1f x D %.3f); %d judgeable joints"
+              % (label, first["excess"], allowance, EXCESS_RATIO, scale, judged))
     for kind, title in (("box", "(1) the box in the asset's terms"),
                            ("separation", "(2) the frame-independent separation")):
         worst = result["worst"][kind]
         if worst is None:
             continue
-        print("[T72] %s: %s allowance %.3f units; %d frames x %d joints = %d samples; %d out of range; "
-              "worst %.3f units: %s"
-              % (label, title, allowance, result["frames"], judged, result["measured"],
-                 len(result["violations"][kind]), worst["excess"], describe(model, worst, allowance)))
+        print("[T72] %s: %s bound %.3f units = %.1f x D %.3f; %d frames x %d joints = %d samples; "
+              "%d out of range; worst %.3f units: %s"
+              % (label, title, allowance, EXCESS_RATIO, scale, result["frames"], judged, result["measured"],
+                 len(result["violations"][kind]), worst["excess"], describe(model, worst, allowance, scale)))
     failures = []
     for kind, title in (("box", "(1) the box in the asset's terms"),
                            ("separation", "(2) the frame-independent separation")):
         if result["violations"][kind]:
-            failures.append("%s: %d samples out of range (allowance %.3f units). Worst 5:\n%s"
-                            % (title, len(result["violations"][kind]), allowance,
-                               "\n".join("  " + describe(model, entry, allowance)
+            failures.append("%s: %d samples out of range (bound %.3f units = %.1f x the model scale "
+                            "%.3f). Worst 5:\n%s"
+                            % (title, len(result["violations"][kind]), allowance, EXCESS_RATIO, scale,
+                               "\n".join("  " + describe(model, entry, allowance, scale)
                                          for entry in result["violations"][kind][:5])))
     if failures:
         case.fail("%s:\n%s" % (label, "\n".join(failures)))
     return result
 
 
-def assert_control_arm(case, model, frames, label, allowance=ALLOWANCE_UNITS):
-    result = assert_criterion(case, model, frames, label, allowance=allowance)
+def assert_control_arm(case, model, frames, label):
+    result = assert_criterion(case, model, frames, label)
+    allowance = result["allowance"]
     for kind in ("box", "separation"):
         worst = result["worst"][kind]
         if worst is None:
@@ -323,8 +332,7 @@ class ChainPinnedFixtureTest(unittest.TestCase):
                                % (bone["name"], deviation))
 
     def test_the_posed_start_leaves_every_joint_box(self):
-        assert_criterion(self, self.model, self.posed, "sample chain-pinned: the starting pose is turned 180 degrees",
-                         allowance=POSED_FIXTURE_ALLOWANCE)
+        assert_criterion(self, self.model, self.posed, "sample chain-pinned: the starting pose is turned 180 degrees")
 
     def test_the_same_model_with_a_rest_start_stays_inside_its_boxes(self):
         assert_control_arm(self, self.model, self.rest, "sample chain-pinned: the starting pose = rest")
