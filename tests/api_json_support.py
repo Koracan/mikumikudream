@@ -47,7 +47,7 @@ EXIT_CODES = tuple(code for _name, code in EXIT_CODE_IDENTITIES)
 EXIT_CODES_HEADING = "exit codes:"
 UNIT_DECL_MARKERS = {
     "context_rule": "exactly these entries answer whether the context is enough (",
-    "internal": "exactly the acceptance instruments are internal (",
+    "internal": "exactly the acceptance instruments and the internal session face are internal (",
 }
 
 def run_mmdm(*argv, cwd=None):

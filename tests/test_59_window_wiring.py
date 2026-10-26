@@ -69,7 +69,7 @@ ACTIONS = {
     "mmdm_action_view_reset_physics": ("mmdm_menu_view", "reset_physics", 0),
     "mmdm_action_help_usage": ("mmdm_menu_help", "help_usage", 0),
     "mmdm_action_help_about": ("mmdm_menu_help", "help_about", 0),
-    "mmdm_action_build_ik_graph": ("mmdm_menu_edit", "build_ik_graph", 0),
+    "mmdm_action_build_controllers": ("mmdm_menu_edit", "build_controllers", 0),
     "mmdm_action_play_pause": ("mmdm_menu_view", "play_pause", 0),
     "mmdm_action_step_back_one": ("mmdm_menu_view", "step_frame", 0),
     "mmdm_action_step_forward_one": ("mmdm_menu_view", "step_frame", 0),
@@ -78,10 +78,10 @@ ACTIONS = {
 }
 NOT_IMPLEMENTED = [name for name, spec in ACTIONS.items() if spec[2] != 0]
 
-#   这几行在这个夹具上必定具名拒绝：单关节振子这个模型一根带 IK 的骨都没有，而"从模型生成 IK 约束"
-#   在模型没有 IK 时点名拒绝（与 ik_graph_from_model 同一句判词、同一处判定）。它们仍然走到产品那一处
-#   调用点，[STEP] 那一行照旧打出来；只是"这一跑必须绿"这条前提对它们不成立，下面按名字逐个判。
-REFUSED_ON_THIS_FIXTURE = {"mmdm_action_build_ik_graph"}
+#   这一行在这个夹具上必定具名拒绝：单关节振子这个模型没有手臂那三根标准骨名，而"生成控制器"
+#   认不出链时点名拒绝（拒词点名它找过的那几根骨名）。它仍然走到产品那一处调用点，[STEP] 那一行照旧
+#   打出来；只是"这一跑必须绿"这条前提对它不成立，下面按名字逐个判。
+REFUSED_ON_THIS_FIXTURE = {"mmdm_action_build_controllers"}
 
 #   同一个动作的两份写法：脚本里那一行，与探针为它印的 [STEP] 标签那一格（标签是"算子名 + 参数"）。
 #   两列说的是同一件事，换的只是这一次输入怎么写的。

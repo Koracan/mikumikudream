@@ -17,6 +17,10 @@ ik_graph 那条阅读的五格（约束条数 / 几条来自模型 / 几条来�
 - 第六判据（抓一帧）改判：抓的是控制器，量的是「那一帧从此有没有这个控制器的键」，
   所以两路都抓一个**本来没有键**的帧（asset 自己是 0 与 30 有键，见 controller_key_frames），读数从 2 走到 3。
 
+票 08 改判：「从模型派生」装进会话的那一面退成内部（不占菜单、不进可见清单），菜单那一行改落
+build_controllers，所以这里不再点菜单项 —— 两路都按名调用 build_ik_graph（内部 ≠ 删掉，这也正是本条
+要守的一半）。菜单那一行的名字、落点与文案归 test_246。
+
 判不了什么（写清，不改宽成永远绿）：
 * 解算顺序与 MMD 是否一致：本票不管解算，那条挂在既有的真值议题下（那个议题的后续段）。
 * 菜单那一行的显示文案：措辞不是判据（PHILOSOPHY「判据只判事实」）。这里只判"那一行在 Edit 菜单里、
@@ -27,7 +31,6 @@ ik_graph 那条阅读的五格（约束条数 / 几条来自模型 / 几条来�
 import hashlib
 import json
 import os
-import re
 import struct
 import subprocess
 import sys
@@ -56,9 +59,7 @@ IK_BONE = "左足ＩＫ"
 IK_INDEX = 5
 #   动作里带着这个控制器的键的帧；这里本来没有键的那一帧就是两路要抓的那一帧。
 GRAB_FRAME = 15
-ACTION = "mmdm_action_build_ik_graph"
 OPERATOR = "build_ik_graph"
-MENU = "mmdm_menu_edit"
 INJECTIONS = ("MMDM_TAKEOVER_BYPASS", "MMDM_EDIT_BYPASS", "MMDM_RESTORE_BYPASS", "MMDM_GIZMO_FLIP_AXIS",
               "MMDM_GIZMO_HIT_NEAREST", "MMDM_GIZMO_IGNORE_CONSTRAINT", "MMDM_TIMELINE_CACHE_CORRUPT",
               "MMDM_TIMELINE_WRITE_EDIT", "MMDM_OPERATOR_READING_ARM", "MMDM_OPERATOR_NO_ACCOUNTING",
@@ -118,9 +119,9 @@ def controller_key_frames(path, bone):
 
 def shared_script(directory, route):
     """两条路跑同一段脚本：只有"怎么生成"与"怎么抓"两处不同（窗口那一路点菜单项、在像素上抓）。"""
+    #   两路都用同一个算子名（票 08 之后它不在菜单里，但按名调用仍是这一面的契约）。
+    build = "mmdm.invoke_operator('%s')" % OPERATOR
     if route == "window":
-        build = ("a = mmdm.invoke_operator('trigger_action', action='%s')\n"
-                 "print('MENU ok=%%s landed=%%s' %% (a['ok'], (a.get('data') or {}).get('landed')))" % ACTION)
         #   像素上那一次手势是“按 / 拖 / 松 / 回车”：松开只结束这次拖拽，键在回车那一下写。
         grab = ("d = mmdm.invoke_operator('pixel_of', bone=%d)['data']\n"
                 "px, py = d['pixel_x'], d['pixel_y']\n"
@@ -131,7 +132,6 @@ def shared_script(directory, route):
                 "a = mmdm.invoke_operator('viewport_key', key='return')\n"
                 "print('GRAB ok=%%s released=%%s' %% (a['ok'], released['ok']))" % (IK_INDEX, IK_INDEX))
     else:
-        build = "mmdm.invoke_operator('%s')" % OPERATOR
         grab = ""
     #   两路都走一遍接管算子：帧号由参数明说，于是"那一帧从此有没有这个控制器的键"是可数的。
     operator_grab = ("a = mmdm.invoke_operator('ik_takeover', chain=%r, frame=%d)\n"
@@ -239,7 +239,7 @@ def parse_steps(text):
             cells = dict(piece.split("=", 1) for piece in parts[2:])
             found["steps"].append((parts[1], int(cells["constraints"]), int(cells["derived"]),
                                    int(cells["generated"]), int(cells["driven"]), cells["source"]))
-        elif line and (line.split(" ")[0] in ("MENU", "GRAB", "OPERATOR_GRAB", "SAVE", "OPEN", "OPEN_EDITED",
+        elif line and (line.split(" ")[0] in ("GRAB", "OPERATOR_GRAB", "SAVE", "OPEN", "OPEN_EDITED",
                                               "REFUSED", "FORCED", "UNDO1", "UNDO2", "PLAIN_CELLS", "UNDO_DEPTH")):
             found["lines"].setdefault(line.split(" ")[0], []).append(line)
     return found
@@ -302,29 +302,6 @@ def headless_reading():
     return _HEADLESS
 
 
-ACTION_LINE = re.compile(r"^\[OK\]\s+window action (?P<fields>.*)$")
-
-
-def window_action_lines(blob):
-    """窗口自己报的菜单表：每一行是（稳定名, 在哪个菜单, 落在哪条命令, 显示文本）。"""
-    out = {}
-    for line in (blob or "").splitlines():
-        match = ACTION_LINE.match(line.strip())
-        if match is None:
-            continue
-        pieces = match.group("fields").split(" ")
-        fields = {"name": pieces[0]}
-        for piece in pieces[1:]:
-            if "=" in piece:
-                key, _, value = piece.partition("=")
-                fields[key] = value
-        label = match.group("fields").split("label=", 1)
-        if len(label) == 2:
-            fields["label"] = label[1]
-        out[fields["name"]] = fields
-    return out
-
-
 class TheReadingSaysWhereTheGraphComesFromTest(unittest.TestCase):
     """一、五格读数，期望值来自模型自己声明的 IK 与动作自己的键。"""
 
@@ -358,32 +335,11 @@ class TheReadingSaysWhereTheGraphComesFromTest(unittest.TestCase):
                          "and nothing else may move (the grab writes the controller's key, not the graph)")
 
 
-class TheMenuRowBuildsTheGraphTest(unittest.TestCase):
-    """二、菜单那一条：在 Edit 菜单里、落点是这条算子、带一句状态提示；点一次图就进会话。"""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.window = window_reading()
-
-    def test_the_action_is_one_row_of_the_edit_menu_that_lands_on_the_operator(self):
-        rows = window_action_lines(self.window["blob"])
-        self.assertIn(ACTION, rows, "the window reports no menu action named %s (its own list is: %s)"
-                      % (ACTION, ", ".join(sorted(rows))))
-        row = rows[ACTION]
-        self.assertEqual(row.get("menu"), MENU, "that row is not in the Edit menu: %r" % (row,))
-        self.assertEqual(row.get("command"), OPERATOR, "that row does not land on %s: %r" % (OPERATOR, row))
-        self.assertEqual(row.get("found"), "1", "that row is not attached to the window tree: %r" % (row,))
-        self.assertTrue(row.get("label", "").strip(),
-                        "that row carries no label at all (the copy comes from the i18n catalog): %r" % (row,))
-
-    def test_pressing_it_once_puts_the_graph_in_the_session(self):
-        reading = self.window["reading"]
-        menu = reading["lines"].get("MENU") or []
-        self.assertTrue(menu, "the script never pressed the menu row")
-        self.assertEqual(sorted(set(menu)), ["MENU ok=True landed=%s" % OPERATOR],
-                         "pressing the menu row did not land on %s: %r" % (OPERATOR, menu))
-        self.assertNotEqual(step_of(reading, "before"), step_of(reading, "built"),
-                            "the menu row ran and the session's graph reading did not move")
+#   原来这里住着「菜单那一条在 Edit 菜单里、落点是这条算子、点一次图就进会话」这一族（票 11 立的）。
+#   票 08 把它搬走了，原因不是它变宽了：菜单那一行已经不再派生模型自带的 IK，它落的是 build_controllers，
+#   所以「点这一行会得到一份从模型派生的图」不再是产品的事实。菜单那一行的名字、落点与显示文案由
+#   test_246 判（它读窗口自己报的那张菜单表，并按 zh 的目录列判那三个字），文案的两种语言由 test_82 判。
+#   这里留下的两半（按名调用 deriv 一次、图就进会话；两条路逐字节相同）仍然由下面几条判。
 
 
 class OneDerivationIsOneUndoStepTest(unittest.TestCase):

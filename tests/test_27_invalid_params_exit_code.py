@@ -234,6 +234,12 @@ def declared_visibility():
     return internal, visible
 
 
+def declared_ways():
+    """每条入口自己声明的那几条路（机读出口的 ways 那一格）：命令行那一面有没有它，读这里。"""
+    return {str(entry["name"]): [str(way) for way in entry.get("ways") or []]
+            for entry in registry_exit()["operators"]}
+
+
 
 
 def global_help_operators(text):
@@ -340,6 +346,7 @@ class HelpSurfaceTest(unittest.TestCase):
         out = os.path.join(TMP, 'internal-probe')
         shutil.rmtree(out, ignore_errors=True)
         os.makedirs(out, exist_ok=True)
+        ways = declared_ways()
         for name in internal:
             with self.subTest(operator=name):
                 listing = run_mmdm("--help", cwd=work).stdout
@@ -352,6 +359,19 @@ class HelpSurfaceTest(unittest.TestCase):
                                  "the listing, it is not cancelled): %s" % helped.stdout)
                 self.assertTrue(help_param_table(helped.stdout),
                                  "the parameter table of the internal entry %s is empty" % name)
+                if "execute" not in ways[name]:
+                    #   只活在交互那一面的内部入口（票 08 起的那一条派生动作）在命令行上没有 execute 路：
+                    #   "它还按名存在"在这一面能读到的最强事实是「这一条没有 headless 入口」（rc=3、点名它），
+                    #   而不是「没有这条算子」（那是 rc=2 的那一句，名字不在注册表里才会这么答）。
+                    proc = run_mmdm(name)
+                    said = text_of(proc)
+                    self.assertEqual(proc.returncode, 3,
+                                     "the internal entry %s is not answered as 'known, with no headless entry'"
+                                     " (rc=3): %s" % (name, said))
+                    self.assertIn(name, said, "that answer does not name the entry: %s" % said)
+                    self.assertNotIn("unknown operator", said,
+                                     "the entry %s is answered as a name nobody registered: %s" % (name, said))
+                    continue
                 proc = run_mmdm(name, *internal_invocation(name, out))
                 self.assertEqual(proc.returncode, 0,
                                  "the internal entry does not run (it still has to be callable): "

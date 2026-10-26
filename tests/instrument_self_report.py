@@ -14,7 +14,8 @@
     SESSIONCHECK name=<这一条自检> ok=<0|1> cells=2
     SESSIONCELL name=<会话状态那一格的格名> when=<Always|...> cells=2
     SESSIONDECL name=<会话动作> kind=<Action|NamedReading|Count>
-             context=<None|Session> creates=<0|1> face=<算子名|-> params=<n> impl=<n> cells=7
+             context=<None|Session> creates=<0|1> face=<算子名|-> visibility=<visible|internal>
+             params=<n> impl=<n> cells=8
     BEAT name=<这一段的名字> advanced=<0|1> fk=<n> write_backs=<n> after_physics=<n> same_frame=<0|1>
          edit_unchanged=<0|1> on_cursor=<0|1> pose=<摘要> cells=9
 
@@ -65,7 +66,7 @@ ROW_CELLS = {
     TAG_PARAM: ("name", "operator", "required", "type"),
     TAG_SESSIONCHECK: ("name", "ok"),
     TAG_SESSIONCELL: ("name", "when"),
-    TAG_SESSIONDECL: ("name", "kind", "context", "creates", "face", "params", "impl"),
+    TAG_SESSIONDECL: ("name", "kind", "context", "creates", "face", "visibility", "params", "impl"),
     TAG_BEAT: ("name", "advanced", "fk", "write_backs", "after_physics", "same_frame",
               "edit_unchanged", "on_cursor", "pose"),
     TAG_ENTRY: ("name", "visibility", "params"),
