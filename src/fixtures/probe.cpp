@@ -690,10 +690,11 @@ bool parse_vmd(const std::vector<std::uint8_t> &bytes, io::VmdFile &out, std::st
         key.distance = r.f32("distance");
         r.vec(key.position, 3, "position");
         r.vec(key.rotation, 3, "rotation");
+        // 相机那 24 字节的次序是 (x1,x2,y1,y2)：读侧照文件次序取，写进 VmdBezier 自己的四格。
         for (int c = 0; c < 6; ++c) {
             key.curve[c].x1 = r.u8("curve.x1");
-            key.curve[c].y1 = r.u8("curve.y1");
             key.curve[c].x2 = r.u8("curve.x2");
+            key.curve[c].y1 = r.u8("curve.y1");
             key.curve[c].y2 = r.u8("curve.y2");
         }
         key.fov_degrees = r.i32("fov");
@@ -1044,8 +1045,13 @@ bool compare_vmd(const io::VmdFile &g, const io::VmdFile &w, std::vector<std::st
             eq(p, c, "distance", a.distance, b.distance);
             eq_floats(p, c, "position", a.position, b.position, 3);
             eq_floats(p, c, "rotation", a.rotation, b.rotation, 3);
-            for (int ch = 0; ch < 6; ++ch)
-                eq(p, c, ("curve[" + std::to_string(ch) + "].x1").c_str(), int(a.curve[ch].x1), int(b.curve[ch].x1));
+            for (int ch = 0; ch < 6; ++ch) {
+                const std::string cc = c + ".curve[" + std::to_string(ch) + "]";
+                eq(p, cc, "x1", int(a.curve[ch].x1), int(b.curve[ch].x1));
+                eq(p, cc, "y1", int(a.curve[ch].y1), int(b.curve[ch].y1));
+                eq(p, cc, "x2", int(a.curve[ch].x2), int(b.curve[ch].x2));
+                eq(p, cc, "y2", int(a.curve[ch].y2), int(b.curve[ch].y2));
+            }
             eq(p, c, "fov_degrees", a.fov_degrees, b.fov_degrees);
             eq(p, c, "projection", int(a.projection), int(b.projection));
         }

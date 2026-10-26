@@ -13,15 +13,19 @@ namespace fixtures {
 namespace dsl {
 
 struct SpecFile;
+struct RecordRow;
 
 // 一个值的落点：今天只有字面量往里写。表达式接进来时换的是这一格的生产者，解析器与写侧不动。
+// 元组里要么全是数（位置、颜色、曲线），要么全是符号词（flags 的那一串）；两种混在一个元组里没有落点。
 struct Value {
     std::vector<double> numbers;
+    std::vector<std::string> words;
     std::string text;
     bool quoted = false;
+    bool tuple = false;
 };
 
-// 字段的值域就是它落进 POD 的那一格：kind 说的是怎么写，不是哪个字段。
+// 值的值域：kind 说的是怎么写进 POD 的那一格，不是哪个字段。
 enum class FieldKind : std::uint8_t {
     kFloat,
     kInt32,
@@ -31,7 +35,9 @@ enum class FieldKind : std::uint8_t {
     kName,
     kText,
     kChoice,
-    kBone,
+    kFlags,
+    kBool,
+    kRef,
     kBezier,
 };
 
@@ -39,6 +45,9 @@ struct Choice {
     const char *word;
     std::int32_t value;
 };
+
+// 一个下标字段指向哪一类记录：符号名 → 下标的那张表，名字只来自 spec_tables.cpp 唯一的符号表。
+enum class RefKind : std::uint8_t { kNone, kBone, kMorph, kRigidBody, kMaterial, kFrame, kSoftBody };
 
 using SlotAccessor = void *(*)(void *base);
 
@@ -48,6 +57,10 @@ struct FieldRow {
     SlotAccessor slot;
     std::uint8_t count;
     const Choice *choices;
+    // kChoice / kFlags 落进 POD 的那一格占几个字节：枚举有自己的宽度，一个分支照 width 写，不按字段写。
+    std::uint8_t width = 0;
+    // kRef 指向哪一类记录。
+    RefKind ref = RefKind::kNone;
 };
 
 struct FieldTable {
@@ -72,18 +85,45 @@ struct QuadParams {
 struct RecordElement {
     io::PmxBone bone;
     io::PmxMaterial material;
+    io::PmxIkLink ik_link;
+    io::PmxMorph morph;
+    io::PmxMorphGroupOffset morph_group;
+    io::PmxMorphVertexOffset morph_vertex;
+    io::PmxMorphUvOffset morph_uv;
+    io::PmxMorphBoneOffset morph_bone;
+    io::PmxMorphFlipOffset morph_flip;
+    io::PmxMorphImpulseOffset morph_impulse;
+    io::PmxFrame frame;
+    io::PmxFrameElement frame_element;
+    io::PmxRigidBody rigid_body;
+    io::PmxJoint joint;
+    io::PmxSoftBody soft_body;
+    io::PmxSoftBodyAnchor soft_body_anchor;
+    std::int32_t pinned_vertex = -1;
     io::VmdBoneKey bone_key;
+    io::VmdMorphKey morph_key;
     io::VmdCameraKey camera_key;
+    io::VmdLightKey light_key;
+    io::VmdIkKey ik_key;
+    io::VmdIkEnable ik_enable;
     QuadParams quad;
 };
+
+struct RecordLine;
 
 struct RecordRow {
     const char *keyword;
     FieldTable fields;
     void *(*open)(SpecFile &spec, RecordElement &element);
-    bool (*close)(SpecFile &spec, RecordElement &element, std::string *why);
+    bool (*close)(SpecFile &spec, const RecordLine &line, RecordElement &element, std::string *why);
     // 一行的每一格都必须被写出来：相机键的六组曲线不是由 POD 的默认值兜底的，缺一组就是一行说不全的记录。
     bool complete;
+};
+
+// 解析一行时它写了哪几格（按字段表下标）：close 里「bone= 与 morph= 只写一个」这类判断靠它，不靠哨兵值。
+struct RecordLine {
+    const RecordRow &row;
+    const std::vector<std::uint8_t> &named;
 };
 
 struct SpecFile {
@@ -115,6 +155,7 @@ template <auto Member> void *slot_of(void *base) {
 
 const FieldRow *find_field(const FieldTable &table, const std::string &name);
 std::string field_names(const FieldTable &table);
+bool named_field(const RecordRow &row, const std::vector<std::uint8_t> &named, const char *field);
 const RecordRow *find_record(const std::string &keyword);
 std::string record_keywords();
 

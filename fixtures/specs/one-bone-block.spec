@@ -6,7 +6,7 @@ fixture one-bone-block
 
 pmx model_name="model.structure-group" model_name_en="one-bone-block"
 
-bone name="bone.block" name_en="block" position=(0,0,0) parent_index=-1 tail_offset=(0,1,0)
+bone name="bone.block" name_en="block" position=(0,0,0) parent_index=none tail_offset=(0,1,0)
 
 quad bone="bone.block" center=(0,1,0) right=(1,0,0) up=(0,1,0) half=(1,1) normal=(0,0,-1) winding=reverse
 
