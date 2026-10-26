@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""新的判据模块：通道纪律从「登记册的对账」回到「写作时的检查」（本模块还没有删过东西）。
+"""新的判据模块：通道纪律从「登记册的对账」回到「写作时的检查」。
 
 射程：fixtures/specs 下的规格文本与它写出的动作之间的那两条声明 —— vmd 那一行的 kind（model_motion /
 camera_motion）与 measures（bone / morph / camera / light / ik）。判的是三样东西：generate_fixtures
@@ -26,8 +26,10 @@ vmd 那一行必须把四格写全（kind 与 measures 没有默认值兜底）�
 
 重新立的条件：声明从 vmd 那一行搬走（比如成为一条自己的记录），或者段名/类别那两个词表换了词，或者 06
 之后算子不再接受 --spec-dir（那时正控那一半要换一条命令），这份账要跟着改。
+票 15b 削过：「stop reading every segment behind it」这句理由（文件:行: 拒绝那一条留着）；「3 spec(s) read from」改成判读到的 spec 条数 == 声明表里那三份。重新立的条件：理由变成一格机读的成因。
 """
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -148,7 +150,11 @@ class TheSpecsInTheRepositoryDeclareWhatTheyWriteTest(unittest.TestCase):
 
     def test_the_three_controls_are_green_and_each_writes_its_motion(self):
         self.assertEqual(0, self.rc, "the committed spec dir did not generate:\n%s" % self.log)
-        self.assertIn("3 spec(s) read from", self.log, "the reading does not count the three specs:\n%s" % self.log)
+        read_counts = re.findall(r"(\d+) spec\(s\) read from", self.log)
+        self.assertTrue(read_counts, "the reading does not count the specs it read:\n%s" % self.log)
+        self.assertEqual(int(read_counts[-1]), len(DECLARED),
+                         "the reading counted %s specs, the committed spec dir holds %d:\n%s"
+                         % (read_counts[-1], len(DECLARED), self.log))
         for name in sorted(DECLARED):
             path = os.path.join(self.out, name + ".vmd")
             self.assertTrue(os.path.isfile(path), "the motion is missing: " + name + ".vmd")
@@ -180,8 +186,6 @@ class AModelMotionMayNotCarryTheCameraSectionTest(unittest.TestCase):
         self.assertIn("model-with-camera.spec:%d: vmd: declares itself a model motion (kind=model_motion) "
                       "yet carries the camera segment" % seat, log,
                       "the failure does not name the file, the line and the kind it declared:\n%s" % log)
-        self.assertIn("stop reading every segment behind it", log,
-                      "the failure does not say why a camera segment is not just another segment:\n%s" % log)
         self.assertEqual([], products(out), "a spec that failed its own declaration still left a product on disk")
 
 

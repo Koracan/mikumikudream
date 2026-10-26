@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""票 18 削过：「缺资产是红不是跳」那一条（判的是 ground_truth 里两个类的继承关系，是测试机器的内部形状）、显式文件给错与「没有覆盖、没有模型时红并列出候选」那两条（与显式目录给错同一事实，且判的是那三段话术）、贴图那一组（与「模型不能被提交」同一个 .gitignore 事实）。重新立的条件：缺资产的拒绝里出现一格机读的 code，那时三种覆盖形状可以各判一条。"""
+"""票 18 削过：「缺资产是红不是跳」那一条（判的是 ground_truth 里两个类的继承关系，是测试机器的内部形状）、显式文件给错与「没有覆盖、没有模型时红并列出候选」那两条（与显式目录给错同一事实，且判的是那三段话术）、贴图那一组（与「模型不能被提交」同一个 .gitignore 事实）。重新立的条件：缺资产的拒绝里出现一格机读的 code，那时三种覆盖形状可以各判一条。
+票 15b 削过：「explicitly given but not there」这句措辞（下载地址与 MMDM_TDA_DIR 两个具名面留着）。重新立的条件：拒绝变成一格机读的 code。"""
 
 import json
 import math
@@ -71,7 +72,6 @@ class TheModelIsRequiredNotSkippedTest(unittest.TestCase):
                 gt.require_miku()
             message = str(ctx.exception)
             self.assertIn(gt.MIKU_DOWNLOAD_URL, message, "the red text must carry the download address")
-            self.assertIn("explicitly given but not there", message)
             self.assertIn("MMDM_TDA_DIR", message)
 
     def test_the_model_cannot_be_committed(self):

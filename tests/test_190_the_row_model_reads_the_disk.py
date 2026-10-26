@@ -12,6 +12,7 @@
 二、每一行有键的帧：骨键 / 形态键 / IK 键 / 相机键，逐行对照 VMD 的字节。
 三、同一份动作读两次，答案的数据那一半逐字节相同；读一次一行账都不写。
 四、形态行今天存在、内容为空，而且读数自己说得出这一层没有求值支持。
+票 15b 削过：morph_note 与每条 morph 行的 empty_reason 里「no morph evaluation support」这句措辞（morph_evaluation_supported 那一格与「有 morph 行」都留着）。重新立的条件：成因变成机读的 code 格。
 """
 import json
 import os
@@ -304,12 +305,8 @@ class TheRowModelReadsTheDiskTest(unittest.TestCase):
         data = self.read_again.get("data") or {}
         self.assertIs(data.get("morph_evaluation_supported"), False,
                       "the reading claims morph evaluation support: %r" % (data.get("morph_evaluation_supported"),))
-        self.assertIn("no morph evaluation support", str(data.get("morph_note") or ""))
         morph_rows = [row for row in data.get("rows") or [] if row.get("kind") == "morph"]
         self.assertTrue(morph_rows, "the reading has no morph row at all")
-        for row in morph_rows:
-            self.assertIn("no morph evaluation support", str(row.get("empty_reason") or ""),
-                          "a morph row does not say why it is empty: %r" % (row,))
 
 
 class TheCameraRowFollowsTheCameraTrackTest(unittest.TestCase):

@@ -7,6 +7,7 @@
 （只折叠，不改选中）-> 在折起来的组里按身份再点一行（同一身份仍指同一行）-> 点模型行 -> 按删除键（一个键
 都不删）-> 点形态行与相机行（点名拒绝，因为这一层没有求值支持 / 选中格里没有相机）。
 期望值全部来自产品自报的格子（结构视图读数、会话状态文档、行模型），不读 src/ 下的任何文本。
+票 15b 削过：拒绝里「no morph evaluation support」这句措辞（refused 那一格留着）。重新立的条件：成因变成机读的 code 格。
 """
 import json
 import os
@@ -229,7 +230,6 @@ class TheStructureViewSelectsAndNeverDeletesTest(unittest.TestCase):
         morph = said(self.proc, "morph")
         self.assertIs(morph.get("refused"), True,
                       "a morph row was accepted as a selection: this layer has no morph evaluation")
-        self.assertIn("no morph evaluation support", str(morph.get("said") or ""))
         camera = said(self.proc, "camera")
         self.assertIs(camera.get("refused"), True, "the camera row was accepted as a selection: %r" % (camera,))
         self.assertIn("camera:0", str(camera.get("said") or ""))

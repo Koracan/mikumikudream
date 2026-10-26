@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """票 14：删了「样机集变大不许让逐条判据变红」与「manifest census 只是诊断」两条——test_13_oracle_samples 里有同一份（同一个 helper、同一组断言），一样机集一处判。重新立的条件：顶点那份目录与骨架那份目录不再共用同一份 census。
 
-第二轮（误咬表）：又删了 buffer/长度/骨架计数那条。重新立的条件：顶点记录的形状多出一件机器消费的事实。"""
+第二轮（误咬表）：又删了 buffer/长度/骨架计数那条。重新立的条件：顶点记录的形状多出一件机器消费的事实。
+票 15b 削过：provenance 反证里「does not match」这句判词（「恰好一条 problem」留着）。重新立的条件：problem 换成机读的形状。"""
 import json
 import os
 import tempfile
@@ -92,7 +93,6 @@ class VertexOracleSampleTest(unittest.TestCase):
             self.assertTrue(oc.provenance_pins(provenance), "the temporary copy must have model/motion records")
             problems, _, _ = oc.check_all_provenances(root, FIXTURES)
             self.assertEqual(len(problems), 1, "changing one hex character must report exactly one problem: %s" % problems)
-            self.assertIn("does not match", problems[0])
 
     def test_buffer_index_is_the_pmx_vertex_number_and_world_differs_from_morph(self):
         full0 = {row["vertex"]: row["p"] for row in load_rows(os.path.join(ORACLE, "single-leg-ik-vertex-full-0", "oracle.vertices.jsonl"))}

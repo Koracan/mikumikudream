@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """削过（票 05）：原来这里钉的是1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
-第四刀（票 08）：删掉的两条 —— "载入是新会话、栈是空的"与 test_17 的 appendix 2 判同一件事；"每一层的未知成员都保住"与"未知成员逐字保住"是同一件坏事的两个样本（留后者，它带 sha 固定点）。重新立层次变体的条件：某一层的未知成员走的是另一条读侧路径。"""
+第四刀（票 08）：删掉的两条 —— "载入是新会话、栈是空的"与 test_17 的 appendix 2 判同一件事；"每一层的未知成员都保住"与"未知成员逐字保住"是同一件坏事的两个样本（留后者，它带 sha 固定点）。重新立层次变体的条件：某一层的未知成员走的是另一条读侧路径。
+票 15b 削过：自相矛盾那条拒绝里「contradicts itself」这句措辞（退出码与点名的 ik_graph.<field> 留着）。重新立的条件：拒绝原因变成一格机读的 code。"""
 import json
 import os
 import shutil
@@ -413,8 +414,6 @@ class ProjectGraphTest(ProjectFixture):
                                 "the self-consistent field %s was broken and read in anyway: \n %s" % (field, text_of(proc)))
             self.assertIn("ik_graph." + field, text_of(proc),
                           "the refusal does not name ik_graph.%s: \n %s" % (field, text_of(proc)))
-            self.assertIn("contradicts itself", text_of(proc),
-                          "the refusal does not say that it contradicts itself: \n %s" % text_of(proc))
         proc, data, _ = gui_dump("blob-control", "--project-load", self.with_graph, "--scrub", "0")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertTrue(data["project"]["loaded"], "%r" % (data["project"],))

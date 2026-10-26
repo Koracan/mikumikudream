@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""第四刀（票 07）：删掉的四条是冻结常数（MIKU_L1/L2 与模型几何在另一条里对盘上的模型判）、同一判据的第二个动作臂，以及三条注入变体（归零、非单位旋转、加 IK 键）—— 留下的 out-of-reach 与 camera 键两条各判一个读者。重新立的条件：第二个动作臂的错误类型与第一个不同。"""
+"""第四刀（票 07）：删掉的四条是冻结常数（MIKU_L1/L2 与模型几何在另一条里对盘上的模型判）、同一判据的第二个动作臂，以及三条注入变体（归零、非单位旋转、加 IK 键）—— 留下的 out-of-reach 与 camera 键两条各判一个读者。重新立的条件：第二个动作臂的错误类型与第一个不同。
+票 15b 削过：加相机键反证里「the camera segment is not empty」这句判词（problems 非空那一半留着）。重新立的条件：problem 换成机读的形状。"""
 import importlib.util
 import json
 import math
@@ -362,7 +363,6 @@ class NearReachMotionTest(unittest.TestCase):
         problems = self._problems(mutated, "a")
         self.assertTrue(problems, "adding the camera keys did not go red")
         joined = " ".join(problems)
-        self.assertIn("the camera segment is not empty", joined)
         print("[t43] counter-evidence E (one camera key added) red: %s" % joined.split(";")[0])
 
 

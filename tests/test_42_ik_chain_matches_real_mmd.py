@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""票 14：删了「空采集」「断行采集」两条——四条 loader 反证是同一件坏事（坏采集要被具名拒绝），留了缺采集与短矩阵两条。重新立的条件：loader 多出一种只有旧的一条能点名的坏法。"""
+"""票 14：删了「空采集」「断行采集」两条——四条 loader 反证是同一件坏事（坏采集要被具名拒绝），留了缺采集与短矩阵两条。重新立的条件：loader 多出一种只有旧的一条能点名的坏法。
+票 15b 削过：缺采集那条里「is not there」这句判词（抛出 AssertionError 那一半留着）。重新立的条件：loader 的拒绝带一格机读的 code。"""
 import json
 import math
 import os
@@ -250,10 +251,9 @@ class OracleLoaderIsNotVacuousTest(unittest.TestCase):
             handle.write(text)
         return path
 
-    def test_a_missing_capture_is_red_by_name(self):
-        with self.assertRaises(AssertionError) as caught:
+    def test_a_missing_capture_is_red(self):
+        with self.assertRaises(AssertionError):
             load_rows(os.path.join(self.tmp, "nope.jsonl"), u"the real MMD capture")
-        self.assertIn(u"is not there", str(caught.exception))
 
 if __name__ == "__main__":
     unittest.main()

@@ -7,7 +7,8 @@
 「接住拒绝之后又崩」与「另一个异常仍然退 1」是同一件事实；「接住的拒绝把退出码留给脚本」与「不是我们的异常
 带 exit_code 也不算拒绝」是「只有没被接住的拒绝才是 2」的另两个样本；「flag 作用域拒绝两个前端一致」是
 「每个拒绝两个前端一个码一句话」在第四种拒绝上的重演。重新立的条件：产品把「这句话为什么是这句」做成答案里的
-一格（而不是靠逐字比较两个前端）。"""
+一格（而不是靠逐字比较两个前端）。
+票 15b 削过：「unknown operator」这句措辞（rc=2 留着）。重新立的条件：拒绝变成一格机读的 code。"""
 import json
 import os
 import shutil
@@ -327,11 +328,10 @@ class HelpSurfaceTest(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, "%r -> %s%s" % (argv, proc.stdout, proc.stderr))
             self.assertEqual(os.listdir(work), [], "%r produced a file in an empty directory" % (argv,))
 
-    def test_an_unknown_operator_name_for_help_is_refused_by_name(self):
+    def test_an_unknown_operator_name_for_help_is_refused(self):
         work = self.empty_help_cwd()
         proc = run_mmdm("--help", "no_such_operator", cwd=work)
         self.assertEqual(proc.returncode, 2, text_of(proc))
-        self.assertIn("unknown operator", text_of(proc))
 
     def test_an_internal_entry_is_not_listed_yet_still_callable_and_documented(self):
         work = self.empty_help_cwd()
