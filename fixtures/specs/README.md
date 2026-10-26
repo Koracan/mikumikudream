@@ -27,4 +27,6 @@ section behind it, so "that section was not read" would pass for "different sema
 list -- a spec that disagrees with itself does not generate at all.
 
 `all-sections.spec` writes one of each section; `one-bone-block.spec` and `camera-track.spec` are the
-smallest samples of a model motion and a camera motion.
+smallest samples of a model motion and a camera motion; `arms-without-ik.spec` is the model the controller
+tickets judge against: the MMD standard arm chain with a twist bone in the middle (driven by append), the
+shoulder above it and outside the chain, the model's own leg IK with joint limits, and no IK on the arms.
