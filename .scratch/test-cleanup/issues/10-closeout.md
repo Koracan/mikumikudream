@@ -1,60 +1,61 @@
-# 10: 收尾：§0.3 样张这一波的读数与范围
+# 10: 收尾：§0.3 的全部已清，三档绿
 
-**What to build:** 记录这一波（票 01-09）的合并、最终读数、与基线的对照、未做的部分与清理结果。不再改判据。
+**What to build:** 记录 01-21c 的合并、最终三档读数、与基线的对照、仍按设计不判的边界，以及工作树清理。不再改判据。
 
 **Status:** done
 **Type:** closeout
 
 ## 范围
 
-- 只做 `docs/agents/test-disciplines.md` §0.3；样张 7 个测试模块 + 1 个 support helper + 1 个 caller 根因。
-- 自检档只按主题移档（票 08），不清理它的判据。
-- `tests/*.cpp` 见证、fixture 生成器、今天已红的模块不入镜。
+- `docs/agents/test-disciplines.md` §0.3：样张 01-09，加上剩余审计 12-18 与抽读 19/21a-c。
+- 自检档只按主题移档（票 17），不清理它的判据；C++ 见证只做了 18 的诊断，未改产品常量。
+- 未动 `src/`、未新增产品开关、未新增测试文件；删掉的模块/用例在各票的 `## Readings` 里逐条写了覆盖损失与重新立的条件。
 
-## 分支与合并
+## 最终读数（同一棵树、同一份 exe，dirty=no）
 
-| 票 | 分支 | 分支 sha | main 合并 |
-|---|---|---|---|
-| 01 | test-cleanup/01-status-line | 506f2f0f | b7160556 |
-| 02 | test-cleanup/02-account-ledger | 7addbbf1 | e02e2c57 |
-| 03 | test-cleanup/03-viewport-parser | c8fde8fc | 1897b06d |
-| 04 | test-cleanup/04-textures | 0035ea36 | 9a9a341e |
-| 05 | test-cleanup/05-physics-fences | 85ca85dd | 94e78c30 |
-| 06 | test-cleanup/06-cli | debf6bdd | 6d4688df |
-| 07 | test-cleanup/07-accounting-family | ce774e03 | 1c0d0834 |
-| 08 | test-cleanup/08-tier-move | 71ecc747 | 738f7327 |
-| 09 | test-cleanup/09-audit-rest | abcc2e7d | 80b22e6a |
+- 快档：`20261026T161221Z-fast-j8` @ `0c7622b4`，cases=1649 passed=1649 failed=0 errored=0 skipped=0 unknown=0 => green，203.0s，`-j 8`。
+- 全量档：`20261026T161853Z-full-j8` @ `0c7622b4`，cases=1827 passed=1827 failed=0 errored=0 skipped=0 unknown=0 => green，299.0s，`-j 8`；便携构建与打包前置 rc=0。
+- 自检档：`20261026T162104Z-self-test-j8` @ `0c7622b4`，cases=393 passed=393 failed=0 errored=0 skipped=0 unknown=0 => green，117.7s，`-j 8`。
+- 三档合计 3869 条，无失败、无错误、无跳过、无 unknown。
 
-收尾补的三笔：`38f46903`（dt 事实修正）、`14bda310`（预算理由与剩下的启动对齐）、`c19117d3`（`test_140` 的物理步长豁免指向新断言）。
+## 与基线对照
 
-## 读数
+基线：`20261026T124459Z-fast-j10` @ `4d7e8def`，cases=1722 passed=1722 => green。
+`mise run readings -- compare`：
 
-- 快档：`20261026T142357Z-fast-j8`，head `14bda310`，cases=1718 passed=1718 failed=0 errored=0 skipped=0 unknown=0 => green，214.6s，`-j 8`。
-- 全量档：`20261026T143202Z-full-j8`，head `14bda310`，cases=1896 passed=1896 failed=0 errored=0 skipped=0 unknown=0 => green，328.3s，`-j 8`；便携构建与打包前置 rc=0。
-- 自检档：`20261026T143943Z-self-test-j8`，head `c19117d3`，cases=326 passed=325 failed=1 => not green；唯一红是 `test_sha256_guard_runs_in_self_test`，红在 `tests/bone_overlay_pixels.py:362` 的未登记 `hashlib.sha256`，**基线 `4d7e8def` 上就已经存在**（该文件与 guard 在 `4d7e8def..c19117d3` 都没有改动），另开票 11。
-- 第一次快档用 `-j 14` 时 `test_156` 的 5 条被停滞检测收走（unknown=5，真窗口未响应）；隔离跑 `test_156*` 5/5 绿，随后 `-j 8` 整档 1718/1718 绿。当时主检出上还有一个别的会话的整跑持有锁（pid 已不在），属环境干扰，不是判据回归。
+- 快档 cases 1722 -> 1649（passed 同步；fail/error/skip/unknown 都是 0）。
+- 1633 条用例逐字相同；89 条只在基线、16 条只在这次。
+- 67 条随票 17 移到自检档（快档不再收，fast --list 的 not-run 格子点名 43 个自检模块）；其余差异是删掉的重复/自证用例与改名（test_123 的交换反证、test_126 的 2 条账本行、test_210 的 2 条状态行、test_77_audit_text 整份、test_73 并掉的 1 条等），没有产品行为覆盖被静默丢掉。
+- 模块级显式变化：`test_02_dsh_root` / `test_02_fixture_provenance_pins` / `test_02_fixtures` / `test_02_python_embed` / `test_02_python_pin` / `test_02_vendor_verify` 移出自检档；`test_05_physics` 12 -> 13（新增两臂重力/镜面关系，删掉实测半周期带）。
+- 票 17 的档位账：fast 1715/240 -> 1648/227（-67/-13）；full 1893/258 -> 1826/245；self-test 326/30 -> 393/43（+67/+13）。最终读数在这个基础上随抽读/删除再少几条。
 
-## 与基线的对照
+## 这一波关掉的票
 
-基线：`20261026T124459Z-fast-j10`，head `4d7e8def`，cases=1722 passed=1722 => green。
-`mise run readings -- compare` 的结论：
+| 票 | 内容 | 关键读数 |
+|---|---|---|
+| 11 | `tests/bone_overlay_pixels.py` 的临时脚本摘要登记进 sha256 guard | 8/8 绿 |
+| 12 | 状态表/读数/帮助：删格序、清单数、器械自检，改手抄 per_reading 与 data 计数 | 70/70 绿 |
+| 13 | 账本/帮助剩余：删 help 两向、words、整行形状与三模块死代码 | 74/74 绿 |
+| 14 | 文本/i18n：删 77_audit_text 整份与各处措辞，test_82/test_64 改同一跑对账 | 126/126 + 48/48 绿 |
+| 15a/b/c | §5.2 的散文 needle：三批共删 53 处、改写 9 处 | 187 / 108 / 135 绿 |
+| 16 | §7 golden：起始帧、反弹、镜面、重锚、半周期改成规范/两臂关系或删 | 36/36 绿 |
+| 17 | §10 移档：13 个机器半模块到自检档；test_101 本来就在 full | self-test 78/78 绿 |
+| 18 | test_160/194 见证：前提纠错，test_194 默认 zoom 改成同跑两臂 | 34/34 绿 |
+| 19 | §8 抽读 40/207，出 30 条候选 | 研究票 |
+| 20 | 删 `capped` / `the_two_faces...` / test_62 的 actions 家族与死 import | 33/33 绿 |
+| 21a/b/c | 抽读的 30 条：判据措辞、手抄名单、实测带、窗口/会话/控制口 | 97 / 30 / 92+139 绿 |
 
-- cases 1722 -> 1718（passed 1722 -> 1718，fail/error/skip/unknown 都是 0）。
-- 1711 条用例逐字相同；11 条只在基线、7 条只在这次。
-- 模块级：`test_126` 7 -> 5；`test_210` 9 -> 7；`test_78` 13 -> 14；`test_no_machine_local_paths_in_tests` 从快档记录里消失（移到自检档）；`test_64` 的 window_cold_starts 11 -> 10。
-- 只在基线里的用例（删/改名，节选）：`test_126...test_that_cell_is_one_number_of_the_state_document`、`test_126...test_the_three_reading_ops_write_not_one_accounting_line`、`test_126...test_the_view_state_ops_land_in_the_front_end_record`、`test_210...test_the_status_line_carries_no_bare_fragment`、`test_210...test_a_refused_command_is_in_the_status_line_verbatim`、`test_210...test_the_window_title_rows_carry_no_star`、`test_78...test_bad_shapes_are_skipped_by_name_with_the_consequence`、`test_78...test_malformed_json_is_refused_with_the_line_and_column_and_the_reason`。
-- 只在这次里的用例（改名/拆条）：`test_126...test_the_view_state_and_the_readings_stay_off_the_session_account`、`test_210...test_a_refused_command_is_in_the_status_line_with_the_path`、`test_59...test_every_menu_item_is_green_and_each_writes_exactly_one_line`、`test_78...test_the_type_byte_decides_whether_the_joint_moves`、`test_78...test_malformed_json_is_refused_with_the_line_and_column`、`test_78...test_bad_shapes_are_skipped_by_name`。
-- 删/改的每一条都在对应票的 `## Readings` 里写清哪一面覆盖没了、重新立的条件；这里只做总量对照。
+收尾补的文档/注释提交：`c19117d3`（test_140 物理步长豁免）、`14bda310`（窗口预算理由）、`a7173563`（sha256 登记）、`38f46903`（dt 事实修正）、`e61c6937`（票 07 四份拷贝）、`0b007756`（benchmark 头注释）、`0453604`（test_160 pixel 注释）。
 
-## 未做 / 留给下一波
+## 仍按设计不判 / 不做的边界
 
-- `audit-03-remaining.md` 覆盖 253 个剩余模块，给了 319 条判读（删 56 / 改 22 / 留 241）与 §12 八条边界；这一波没有执行它，等签字后再开票。
-- 自检档的 §0.3 只做了主题移档，没有清判据；疑似清单还没单独列。
-- `tests/bone_overlay_pixels.py:362` 的 sha256 未登记，见票 11；不属于 §0.3，未修。
-- `tests/account_declaration_support.py` 的 `capped()` / `the_two_faces_that_must_differ()` 改前就没有读者，未顺手删。
-- `tests/window_ledger.py` 的预算理由已按剩下的启动改过；预算数字仍是上界。
+- `tests/*.cpp` 测试见证、fixture 生成器、自检档的 §0.3 本体：原审计就列为不入镜；票 18 只诊断，没改 `src/` 常量。
+- §8 的 207 个"留"是形状清单 + 族理由的裁决；本波抽读 40 个复核，未发现需要推翻整族的证据。不是逐条行读，这是审计方法的边界，不是未执行的候选清单。
+- `test_02_python_home` 在树上不存在（票 17 的 Files 笔误）；最接近的 `test_01_python_home` 判便携包产品读数，按主题留快档。
+- `test_101` 的 220 s 忙等本来就在 `FULL_TIER_ONLY`，没有重复移档。
+- 票 21b 的 test_72 2D 上界、test_73 静置残差不 ratchet、test_10 的 0.5/90 地板：都在票面写了为什么今天只能到这里，产品给出残差/入口格后再收紧。
 
 ## 清理
 
-- 票 01-09 的工作树与分支在收尾时删除；主检出只剩 main。
-- 主检出最终 head：本票的收尾提交之后另行记录；自检档读数在 `c19117d3` 上。
+- 票 11-21c 的工作树与分支在收尾时删除；主检出只剩 main 与其它会话的 t01-t07/cjk 工作树。
+- 主检出最终 head：收尾提交之后见 `git log -1`；三档读数在 `0c7622b4` 上。
