@@ -14,9 +14,30 @@ template <int Channel> void *camera_curve_slot(void *base) {
     return static_cast<void *>(&static_cast<io::VmdCameraKey *>(base)->curve[Channel]);
 }
 
+// vmd 那一行的 base 是 SpecFile 自己：这一行既写 io::VmdFile 的两格，也写这份规格对动作的两条声明。
+// 所以 POD 那两格退一层函数指针，不给字段表加第二条 base。
+void *vmd_version_slot(void *base) { return &static_cast<SpecFile *>(base)->vmd.version; }
+void *vmd_model_name_slot(void *base) { return &static_cast<SpecFile *>(base)->vmd.model_name; }
+
+// 两条声明的词表：动作类别的那两个词与 manifest 的 vmd_kind 同源，段名与 io 的段同名。
+const Choice kMotionKinds[] = {
+    {"model_motion", 0},
+    {"camera_motion", 1},
+    {nullptr, 0},
+};
+
+// 表里的次序就是文件里的次序（骨、形态、相机、光照、IK）：通道纪律靠它说「哪一段在前面」。
+// 相机与光照是可选段：空着也不妨碍别的段被读到，但非空时会挡住排在它们后面的段；骨、形态、IK 是模型动作的
+// 内容，三种都非空就不会是相机动作。
+const Choice kMotionSegments[] = {
+    {"bone", 0}, {"morph", 1}, {"camera", 2}, {"light", 3}, {"ik", 4}, {nullptr, 0},
+};
+
 const FieldRow kVmdFields[] = {
-    {"version", FieldKind::kInt32, slot_of<&io::VmdFile::version>, 1, nullptr},
-    {"model_name", FieldKind::kName, slot_of<&io::VmdFile::model_name>, 1, nullptr},
+    {"version", FieldKind::kInt32, vmd_version_slot, 1, nullptr},
+    {"model_name", FieldKind::kName, vmd_model_name_slot, 1, nullptr},
+    {"kind", FieldKind::kWord, slot_of<&SpecFile::motion_kind>, 1, kMotionKinds},
+    {"measures", FieldKind::kWord, slot_of<&SpecFile::motion_measures>, 1, kMotionSegments},
 };
 
 const FieldRow kBoneKeyFields[] = {
@@ -69,7 +90,7 @@ const FieldRow kIkEnableFields[] = {
 
 void *open_vmd(SpecFile &spec, RecordElement &) {
     spec.has_vmd = true;
-    return &spec.vmd;
+    return &spec;
 }
 
 void *open_bone_key(SpecFile &, RecordElement &element) { return &element.bone_key; }
@@ -116,10 +137,51 @@ bool close_ik_enable(SpecFile &spec, const RecordLine &, RecordElement &element,
     return true;
 }
 
+// 内容里有没有那一段：段名一一对应 POD 里的那个向量，没有第二张「段 → 向量」的表可查。
+bool motion_carries(const io::VmdFile &vmd, const std::string &segment) {
+    if (segment == "bone")
+        return !vmd.bone_keys.empty();
+    if (segment == "morph")
+        return !vmd.morph_keys.empty();
+    if (segment == "camera")
+        return !vmd.camera_keys.empty();
+    if (segment == "light")
+        return !vmd.light_keys.empty();
+    if (segment == "ik")
+        return !vmd.ik_keys.empty();
+    return false;
+}
+
+bool optional_segment(const std::string &segment) { return segment == "camera" || segment == "light"; }
+
+// 这份动作带着哪几段，按文件里的次序（也就是 kMotionSegments 的次序）。
+std::vector<std::string> motion_tracks(const io::VmdFile &vmd) {
+    std::vector<std::string> out;
+    for (const Choice *row = kMotionSegments; row->word != nullptr; ++row) {
+        if (motion_carries(vmd, row->word))
+            out.push_back(row->word);
+    }
+    return out;
+}
+
+std::string joined_segments(const std::vector<std::string> &segments) {
+    std::string out;
+    for (const std::string &segment : segments)
+        out += (out.empty() ? "" : ", ") + segment;
+    return out;
+}
+
+std::string tracks_summary(const std::vector<std::string> &tracks) {
+    if (tracks.empty())
+        return "no segment at all";
+    return "only the " + joined_segments(tracks) + (tracks.size() == 1 ? " segment" : " segments");
+}
+
 }
 
 const RecordRow kVmdRecords[] = {
-    {"vmd", {kVmdFields, sizeof(kVmdFields) / sizeof(kVmdFields[0])}, open_vmd, close_nothing, false},
+    // 这条记录写全四格：一份规格必须说出自己是哪一类动作（kind）、要测哪一段（measures），没有默认值兜底。
+    {"vmd", {kVmdFields, sizeof(kVmdFields) / sizeof(kVmdFields[0])}, open_vmd, close_nothing, true, true},
     {"bone_key",
      {kBoneKeyFields, sizeof(kBoneKeyFields) / sizeof(kBoneKeyFields[0])},
      open_bone_key,
@@ -149,6 +211,50 @@ const RecordRow kVmdRecords[] = {
 };
 
 const std::size_t kVmdRecordCount = sizeof(kVmdRecords) / sizeof(kVmdRecords[0]);
+
+// 词表只给出那两个词（model_motion / camera_motion），所以这里只分两支：不是相机动作就是模型动作。
+std::string channel_discipline_problem(const SpecFile &spec) {
+    const std::vector<std::string> tracks = motion_tracks(spec.vmd);
+    if (spec.motion_kind == "camera_motion") {
+        std::vector<std::string> model_channels;
+        for (const char *segment : {"bone", "morph", "ik"}) {
+            if (motion_carries(spec.vmd, segment))
+                model_channels.push_back(segment);
+        }
+        if (!model_channels.empty())
+            return std::string("declares itself a camera motion (kind=camera_motion) yet carries the model channel") +
+                   (model_channels.size() == 1 ? " " : "s ") + joined_segments(model_channels) +
+                   " -- a camera motion and a model motion are two different files in MMD: bone, morph and ik keys "
+                   "are the content of a model motion";
+        if (!motion_carries(spec.vmd, "camera"))
+            return "declares itself a camera motion (kind=camera_motion), but not one camera key is in this motion "
+                   "(the declaration does not match the content)";
+    } else {
+        if (motion_carries(spec.vmd, "camera"))
+            return "declares itself a model motion (kind=model_motion) yet carries the camera segment -- a camera "
+                   "motion and a model motion are two different files in MMD, and a non-empty camera segment makes "
+                   "MMD stop reading every segment behind it, so a segment that was not read would pass for a "
+                   "segment with different semantics";
+        if (!motion_carries(spec.vmd, "bone") && !motion_carries(spec.vmd, "morph"))
+            return "declares itself a model motion (kind=model_motion), but both the bone keys and the morph keys "
+                   "are empty (the declaration does not match the content)";
+    }
+    if (!motion_carries(spec.vmd, spec.motion_measures))
+        return "declares it measures the " + spec.motion_measures + " segment, but this motion carries " +
+               tracks_summary(tracks) + " (the declaration does not match the content)";
+    std::string blocking;
+    for (const Choice *row = kMotionSegments; row->word != nullptr && spec.motion_measures != row->word; ++row) {
+        if (!optional_segment(row->word) || !motion_carries(spec.vmd, row->word))
+            continue;
+        blocking += (blocking.empty() ? "" : " / ") + std::string(row->word);
+    }
+    if (!blocking.empty())
+        return "declares it measures the " + spec.motion_measures + " segment, but a non-empty " + blocking +
+               " segment is in front of it -- a non-empty camera segment makes real MMD stop reading every segment "
+               "behind it, so \"the " +
+               spec.motion_measures + " segment was not read\" would pass for \"different semantics\"";
+    return {};
+}
 
 }
 }

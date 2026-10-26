@@ -1,4 +1,5 @@
-# a camera motion and nothing else: three camera keys, no bone key, no morph key.
+# a camera motion and nothing else: three camera keys, no bone key, no morph key. the vmd line says so
+# (kind=camera_motion, measures=camera); a bone, morph or ik key here would be refused before any byte is written.
 # every key names all twelve fields of its record -- position, rotation, distance, fov, and the six
 # bezier groups. a group holds the four numbers of the io struct in its own order (x1, y1, x2, y2),
 # each a whole number in 0..255; the writer is what packs them into the order the file carries
@@ -8,7 +9,7 @@ fixture camera-track
 
 pmx model_name="model.camera" model_name_en="camera-track"
 
-vmd version=2 model_name="model.camera"
+vmd version=2 model_name="model.camera" kind=camera_motion measures=camera
 
 camera_key frame=0 distance=-25 position=(0,8,0) rotation=(0.1,0,0) fov=30 projection=0 curve_x=(20,20,107,107) curve_y=(20,20,107,107) curve_z=(20,20,107,107) curve_rotation=(20,20,107,107) curve_distance=(12,44,88,100) curve_fov=(20,20,107,107)
 

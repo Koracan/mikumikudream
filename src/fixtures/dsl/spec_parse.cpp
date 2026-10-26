@@ -427,6 +427,21 @@ bool apply_field(const FieldRow &row, const Value &value, void *slot, SpecFile &
     }
     case FieldKind::kRef:
         return put_ref(row, value, slot, spec, why);
+    case FieldKind::kWord: {
+        // 一个词落进 std::string：这一格不是 POD 的字段，而是这份规格对自己的声明，词表就是它的值域。
+        if (value.quoted || value.tuple || !value.numbers.empty() || value.text.empty() || row.choices == nullptr) {
+            *why = "takes one word, got " + describe(value);
+            return false;
+        }
+        for (const Choice *choice = row.choices; choice->word != nullptr; ++choice) {
+            if (value.text == choice->word) {
+                *static_cast<std::string *>(slot) = value.text;
+                return true;
+            }
+        }
+        *why = "no such word: \"" + value.text + "\" (this field takes: " + choice_words(row) + ")";
+        return false;
+    }
     case FieldKind::kBezier: {
         // 四个数就是 VmdBezier 自己那四格（x1 y1 x2 y2），打包成文件里的次序是写侧的事，规格不预先转置。
         if (value.quoted || value.numbers.size() != 4) {
@@ -540,6 +555,8 @@ bool parse_spec_text(const std::string &path, const std::string &text, SpecFile 
         if (record == nullptr)
             return fail(error, path, line_number,
                         "unknown record \"" + head + "\" (the language has: " + record_keywords() + ")");
+        if (record->declaration)
+            out.declaration_line = line_number;
         RecordElement element;
         std::vector<std::uint8_t> named(record->fields.count, 0);
         void *base = record->open(out, element);
@@ -583,6 +600,10 @@ bool parse_spec_text(const std::string &path, const std::string &text, SpecFile 
         return fail(error, path, fixture_line, "declares no pmx record: a fixture is a model and a motion");
     if (!out.has_vmd)
         return fail(error, path, fixture_line, "declares no vmd record: a fixture is a model and a motion");
+    // 通道纪律在解析之后、写第一个字节之前判：声明与内容不符的规格一份产物都不留。
+    const std::string problem = channel_discipline_problem(out);
+    if (!problem.empty())
+        return fail(error, path, out.declaration_line, "vmd: " + problem);
     return true;
 }
 

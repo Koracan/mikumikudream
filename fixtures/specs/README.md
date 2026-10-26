@@ -16,5 +16,15 @@ table row per field. A name is a quoted symbol; an index field is a quoted symbo
 for -1; an enum is one of the words of its table; flags are those words in a tuple; a field a record does
 not name keeps the POD default. `camera_key` is the one record that must name every field of its table.
 
+The `vmd` record names every field of its table, and two of them are declarations: `kind` is
+`model_motion` or `camera_motion`, and `measures` is the one section the fixture exists to judge
+(`bone`, `morph`, `camera`, `light` or `ik` -- the section names of the file). The writer refuses a spec whose
+content does not agree with those two words: a model motion carrying a camera section, a camera motion carrying
+bone/morph/IK keys, a camera motion without a camera key, a model motion with neither bone nor morph keys, a
+declared section the content does not carry, and a declared section with a non-empty camera or light section in
+front of it. The measured fact behind the camera half: a non-empty camera section makes MMD stop reading every
+section behind it, so "that section was not read" would pass for "different semantics". There is no exemption
+list -- a spec that disagrees with itself does not generate at all.
+
 `all-sections.spec` writes one of each section; `one-bone-block.spec` and `camera-track.spec` are the
 smallest samples of a model motion and a camera motion.
