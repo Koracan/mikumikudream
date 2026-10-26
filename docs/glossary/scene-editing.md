@@ -1,4 +1,3 @@
-D:\Koracan\source\cpp\mikumikudream\docs\glossary\scene-editing.md
 # 场景、资产与编辑
 
 一件作品在编辑期由什么组成：场景里的实例、资产自带的骨骼与姿态，以及只用于编辑的那一层控制器。
@@ -111,4 +110,3 @@ _Avoid_: IK、约束、控制器
 **约束图 (Constraint Graph)**:
 控制器到形变层的映射关系集合：每一条是一个 **IK 约束**，自报来源（从模型派生、由控制器生成）。
 接管不另记账——「这一帧由 IK 驱动」就是「这一帧有没有那个控制器的键」。
-(End of file - total 106 lines)

@@ -569,6 +569,10 @@ WINDOW_COLD_START_BUDGETS = {
         " through the gpu renderer into a file, and both pictures are read against the marker centres that"
         " same session projects. A second launch would be a second camera, so the two copies would no longer"
         " be read at the same places"),
+    "test_246_the_menu_row_builds_controllers": (1, "ONE launch of the window program for the whole module: the"
+        " menu block is printed before the ops and after them once per process, and the row that is pressed"
+        " lives in that process's own menu. A second launch would be a second menu, so the row's landing and"
+        " the hint line it carries are read in the same one"),
     "test_231_the_marker_wears_the_colours_of_its_bone": (1, "ONE launch of the window program, and it is the"
         " whole module: five arms (three selections of one skeleton, the IK constraint moved to another bone,"
         " and two IK hosts) each render this session's frame through the gpu renderer into a file. Every"
@@ -1030,6 +1034,10 @@ WINDOW_HOST_REASONS = {
         " colour of a marker's stroke band, gap band and solid, and every pixel of a selected bone's line."
         " Those colours exist only where the gpu renderer drew the layer, on the host with a real display and"
         " an RHI; a host with no widget draws no frame. ONE launch carries the five arms",
+    "test_246_the_menu_row_builds_controllers": "[window-run] what it judges is the window's own menu: the"
+        " row named for the controllers, the hint line it carries, and what pressing it once lands on. The"
+        " menu exists only where the shell built one; the command line program has no menu. ONE launch carries"
+        " the press and both readings",
     "test_188_the_probe_is_the_python_entry": "[window-run] the object under test is that program's one"
         " window-driving entry and the name that is no longer an entry: the four process-level readings it prints"
         " (key widgets, the menu state, i18n, the i18n tips) are that window's own cells, the 'no such entry' arm"

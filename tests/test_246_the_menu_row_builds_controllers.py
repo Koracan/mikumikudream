@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# WINDOW-MODULE: the menu row it presses is built by the shell, so the press needs one mmdm_gui launch;
+#   this module spends exactly that one launch and reads the menu block around it.
 """票 08：编辑菜单那一行接到「生成控制器」，会话动作的声明多出一格可见性。
 
 判据只判产品面：窗口自己报的那张菜单表（稳定名 / 菜单 / 落点 / 显示文本）、按一下之后那一步
