@@ -316,7 +316,7 @@ class IkGrabChannelGuiTest(unittest.TestCase):
         self.assertIn("MMDM_TAKEOVER_BYPASS", text)
         result = dump["results"][0]
         self.assertNotEqual(result["graph_sha_before"], result["graph_sha_after"],
-                            "the injection did **not** change the graph => this shot is a blank bullet (the addendum of ADR-0011 asks for it by name)")
+                            "the injection did **not** change the graph => this shot is a blank bullet (the addendum of  asks for it by name)")
         self.assertEqual(result["takeover"]["status"], "bypassed")
         self.assertTrue(result["takeover"]["bypassed"])
         self.assertNotEqual(dump["violation"], "", "the graph was changed behind the operator's back, yet the full run named no violation")

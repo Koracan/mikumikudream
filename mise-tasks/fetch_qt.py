@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
-import hashing  # noqa: E402 —— sha256 只有一份实现（ADR-0016）
+import hashing  # noqa: E402 —— sha256 只有一份实现）
 import pinned_python  # noqa: E402
 import verify_qt  # noqa: E402 —— 版本 / arch / archives / aqtinstall 的 pin 都在那里
 

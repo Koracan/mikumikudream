@@ -144,7 +144,7 @@ def check_provenance_inputs(provenance, source="<in-memory>"):
     problems = []
     reset = provenance.get("physics_reset")
     if not isinstance(reset, bool):
-        problems.append("%s has physics_reset = %r which is not a boolean (the rendering path of ADR-0009 "
+        problems.append("%s has physics_reset = %r which is not a boolean (the rendering path of  "
                         "requires \"reset physics -> play to StartFrame -> export\"; if it was never done, "
                         "record false, **never pass null off as it**)"
                         % (source, reset))

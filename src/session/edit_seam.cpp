@@ -338,7 +338,7 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
             outcome.operator_name + "' to be the one that writes (it is " +
             (outcome.operator_found ? "in the registry, but this run never reached it" : "not in the registry") +
             "), actual = the Motion/Scene was written directly without it. The ticket forbids"
-            " this in item 4 (ADR-0007: the GUI layer holds no business logic, only operators"
+            " this in item 4 (the GUI layer holds no business logic, only operators"
             " may change data).";
         outcome.log += (outcome.log.empty() ? "" : "\n") + log_line(LogLevel::Fail, outcome.problem);
         return outcome;
@@ -411,7 +411,7 @@ EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore
             outcome.operator_name + "' to be the one that writes (it is " +
             (outcome.operator_found ? "in the registry, but this run never reached it" : "not in the registry") +
             "), actual = the Motion/Scene was written directly without it. Undo and edit share"
-            " the SAME seam and the same guard (ADR-0007 / ADR-0012).";
+            " the SAME seam and the same guard.";
         outcome.log += (outcome.log.empty() ? "" : "\n") + log_line(LogLevel::Fail, outcome.problem);
         return outcome;
     }
@@ -508,7 +508,7 @@ EditOutcome apply_takeover_call(TimelineSession &session, const Params &params, 
             outcome.operator_name + "' (it is " +
             (outcome.operator_found ? "in the registry, but this run never reached it" : "not in the registry") +
             "), actual = the IK takeover marker was written into the graph directly. The note in"
-            " ADR-0011: writing the graph and writing the motion are the same invariant - one"
+            " writing the graph and writing the motion are the same invariant - one"
             " state has one writer.";
         outcome.log += (outcome.log.empty() ? "" : "\n") + log_line(LogLevel::Fail, outcome.problem);
         return outcome;

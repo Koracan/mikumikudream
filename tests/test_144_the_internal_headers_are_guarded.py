@@ -170,7 +170,7 @@ def generated_unit(header, directory):
 
 def compiler_environment(toolchain):
     """本模块要编十几份见证，所以整套环境只问 cmake_driver 一次；那是它当场解析出来的两个变量
-    （VCToolsInstallDir 与 LIB），不是一份读回来的快照（见 ADR-0059）"""
+    （VCToolsInstallDir 与 LIB），不是一份读回来的快照）"""
     if os.name != "nt":
         return dict(os.environ)
     try:

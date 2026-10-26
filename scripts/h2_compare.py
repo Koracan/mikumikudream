@@ -38,7 +38,7 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if os.path.join(REPO_ROOT, "tools") not in sys.path:
     sys.path.insert(0, os.path.join(REPO_ROOT, "tools"))
 
-import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节）
 
 # 振幅/τ/f 判据的默认容差（票面："振幅 ±20%、衰减时间常数 ±30%、主频同量级"）。
 DEFAULT_AMP_TOL = 0.20
@@ -48,7 +48,7 @@ DEFAULT_FREQ_MAX = 2.0
 DEFAULT_SEGMENTS = 6
 DEFAULT_FPS = 30.0
 
-# ---- 稳态窗（票 03；ADR-0009）----
+# ---- 稳态窗（票 03）----
 #
 # 为什么必须有这个窗：H2 的三条判据（振幅 / tau / 主频）都是**稳态量**，而窗口最前面那一段是**暂态**，
 # 两侧的暂态根本不是同一件事：
@@ -91,7 +91,7 @@ class H2DataError(Exception):
 
 # --------------------------------------------------------------------------- IO
 
-sha256_file = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节；ADR-0016）
+sha256_file = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节）
 
 
 def read_jsonl(path):
@@ -514,7 +514,7 @@ def compare(args, ours_samples, oracle_samples):
         if not frames:
             raise H2DataError("支点骨 %r 在两侧没有共同帧" % (pivot_selector,))
 
-    # ---- 稳态窗（票 03 / ADR-0009）：丢掉最前面的暂态段，只在稳态上判定 ----
+    # ---- 稳态窗（票 03 /）：丢掉最前面的暂态段，只在稳态上判定 ----
     # alignment 记的是**对齐**的事实（两侧共有哪些帧），window 记的是**判定**用了哪一段：
     # 两者分开记，免得把"丢了多少"读成"对齐少了多少"。
     aligned_frames = len(frames)
@@ -545,7 +545,7 @@ def compare(args, ours_samples, oracle_samples):
     window_info = window_payload(args, window, aligned_frames, frames[0], len(frames))
 
     notes = []
-    # 帧 0 的绝对量不可比（ADR-0009）：这句话必须出现在结果里（报告侧也在自己的输出里再写一遍）。
+    # 帧 0 的绝对量不可比）：这句话必须出现在结果里（报告侧也在自己的输出里再写一遍）。
     notes.append(WINDOW_NOTE)
     axis_chosen = args.axis
     if args.signal == "pos":

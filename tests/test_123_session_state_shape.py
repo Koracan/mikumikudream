@@ -85,7 +85,7 @@ def read_declared_cells(path=None):
 def read_declaration_rows(text=None):
     """会话声明表：器械自报的 SESSIONDECL 行。
 
-    旧的读法打开 src/session/session_decls.cpp 读文本 —— 那是读源码（ADR-0045），票 12 把读者搬到这份
+    旧的读法打开 src/session/session_decls.cpp 读文本 —— 那是读源码），票 12 把读者搬到这份
     自报上，形状尽量不变：name / kind / context / creates / face / params（这一行有几个参数）/ impl /
     face_note。face 那一格报算子面名，没有面时报 '-'，而那样它必须写一句为什么 —— 所以 face_note 在这一份
     读数里就是「有没有那句话」。doc / face_kind / 每个参数各自的路径这几列器械不报，靠它们的判据在票 12

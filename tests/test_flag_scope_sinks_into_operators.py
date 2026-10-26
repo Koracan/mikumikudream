@@ -239,7 +239,7 @@ class UncaughtRefusalExitCodeTest(unittest.TestCase):
 
 
 # 这里只剩判形状的那一半：那张表在哪个目录里、旧的那一份还在不在。文件在不在、目录里有什么，不是读源码
-# （ADR-0045 划的射程）。删掉的三条读源码文本的判据与它们原来拦的事：
+# （划的射程）。删掉的三条读源码文本的判据与它们原来拦的事：
 # * 前端不再按算子名查那张表 —— 它拦的是「CLI 自己再写一份按名字分派」，于是新加一条受管的算子会被漏掉。
 #   现在由 CliAndPythonAgreeTest 判：report / bake / dump_bones / physics_probe 四条各自在 CLI 上被拒
 #   （rc=2、点名那个旗），且与 Python 侧的拒绝逐字相同；漏掉一条就红在那一条上。

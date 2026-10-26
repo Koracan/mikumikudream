@@ -15,8 +15,7 @@ MSVC 与 SDK 的那四个工具路径每次 configure 之前由 `vswhere` 与一
 | `ninja` | `ninja = "1.13.2"` | mise |
 
 依赖通道的注入吃的是 CMake 4.3 的两个未文档化变量，所以 CMake 的版本是构建正确性的一部分，不能随手升。
-依赖行由编译器自己的 `/showIncludes` 给出，注入挂在顶层 `project()` 的末尾；已知边界与理由见
-ADR-0058。
+依赖行由编译器自己的 `/showIncludes` 给出，注入挂在顶层 `project()` 的末尾。
 
 构建入口比较 `PATH` 上 `clang-cl` 自报的 maj.min 与 `[tools]` 里声明的那个；不一致只打一行 `[WARN]`，
 退出码不变 —— 一次 mise 升级不该把一次改动判红。别的平台上没有这段比较：编译器从 `PATH` 上取
@@ -90,7 +89,7 @@ configure 参数里另有 `-DCMAKE_C_COMPILER=clang-cl`、`-DCMAKE_CXX_COMPILER=
 
 | 文件 | 是什么 | 删掉的代价 |
 |---|---|---|
-| `ccache/` | 编译缓存本体 | 下一棵树重新全量编（见 ADR-0049） |
+| `ccache/` | 编译缓存本体 | 下一棵树重新全量编 |
 | `ccache-version.json` | 启动器版本（经 mise shim 问一次要 1.2 s） | 下一次构建 +1.2 s |
 | `ccache-stats.json` | 上一次 ccache 读数的快照 | 下一次有编译的构建少一行命中率读数 |
 

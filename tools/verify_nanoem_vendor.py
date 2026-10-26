@@ -29,7 +29,7 @@ import tarfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vendor_refs  # noqa: E402 —— 参考源的定位/取回只有这一份实现
 
-import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节）
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 

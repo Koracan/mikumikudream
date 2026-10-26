@@ -13,7 +13,7 @@
 //     m 是 **MMD 左手系**的行主序世界矩阵（平移在 3/7/11），与 mmdm dump_bones 同一布局；
 //   * 骨名匹配按 PMX 原名（saba VMDAnimation.cpp:200 用 node->GetName() 建 map，节点名就是 PMX 原名）。
 //
-// 坐标系：saba 内部是右手系（逐层 InvZ），mmdm 是 MMD 左手系（ADR-0008）。
+// 坐标系：saba 内部是右手系（逐层 InvZ），mmdm 是 MMD 左手系。
 //   G_saba = D · G_mmd · D（D = diag(1,1,-1,1)）⇒ 输出前做 mm = D · G_saba · D 回到左手系。
 //
 // 物理：本工具**不接 Bullet**。saba_physics_stub.cpp 提供 MMDPhysics 的空实现，

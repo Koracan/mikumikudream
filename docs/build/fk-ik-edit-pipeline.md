@@ -66,7 +66,7 @@
 
     invoke（宿主 = GUI 会话）：--chain <IK 骨名|约束名|约束下标> --frame <N>
 
-- 约束图不进编辑请求：它由**会话**持有，交互入口只拿一格借用视图（`InteractionContext::ik_graph`）；图进工程文件（作为不透明 blob）。谁持有 / 存哪 / 撤销一个事务见 ADR-0011 的补记。
+- 约束图不进编辑请求：它由**会话**持有，交互入口只拿一格借用视图（`InteractionContext::ik_graph`）；图进工程文件（作为不透明 blob）。
 - 编辑请求加的那一格是「接管哪条链的哪一帧」；目标点不进这一格：它已经在 IK 骨自己的键里（`motion_set_key --bone <IK 骨>`），所以交互入口点名拒绝 `--goal`，标记一律是快照语义（塌陷时目标点从该帧源姿态里那根 goal 骨取）。
 - 这一帧这条 IK 关着 ⇒ 点名拒绝；判定走 `motion_sampler.h` 的 `ik_switch_on`（唯一实现）。
 - 两条入口（execute / invoke）走同一份核心（`eval/ik_takeover.h` 的 `ik_takeover_mark_frames`）；`tests/test_40_ik_takeover_invoke.py` 再用 CLI 把同一件事做一遍，两组图按字节 + sha256 对账。

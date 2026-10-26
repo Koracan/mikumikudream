@@ -245,7 +245,7 @@ class BaselineEligibilityTest(unittest.TestCase):
         self.assertEqual(baseline["bones"], source["bones"],
                          "the bone records of B3 and of the source motion are not bit for bit identical => it is not the same set of curves and cannot serve as the instrument baseline")
         self.assertEqual(ik_state(baseline, IK_BONE), {0: 0, 15: 0, 30: 0}, "the IK of B3 is not off for the whole run")
-        self.assertEqual(baseline["camera_keys"], 0, "B3 carries a camera segment => it breaks the ADR-0004:18-20 rule by itself")
+        self.assertEqual(baseline["camera_keys"], 0, "B3 carries a camera segment => it breaks the 18-20 rule by itself")
 
 
 if __name__ == "__main__":

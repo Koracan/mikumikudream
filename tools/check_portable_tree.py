@@ -20,7 +20,7 @@ import python_embed
 
 
 #: 开发构建**自己报**的「烘进去的那条 home」（`build/mmdm.exe --python-info` 的那一行）。便携变体的
-#: home 是空的（ADR-0015），那一行会打 `(undefined)` —— 那种情况**不算**一份前缀。
+#: home 是空的），那一行会打 `(undefined)` —— 那种情况**不算**一份前缀。
 BAKED_HOME_RE = re.compile(r"^\[INFO\] baked MMDM_PYTHON_HOME: (.+)$", re.M)
 NOT_A_PATH = ("(undefined)", "(none)")
 

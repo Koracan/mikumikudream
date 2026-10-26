@@ -27,7 +27,7 @@ if (-not (Test-Path -LiteralPath $program -PathType Leaf)) {
     exit 2
 }
 
-# 包内那份 python3XX.dll 在**包根**（ADR-0013）：放到最前面，别的机器上那份同名 DLL 就抢不走它。
+# 包内那份 python3XX.dll 在**包根**：放到最前面，别的机器上那份同名 DLL 就抢不走它。
 $env:PATH = "$pkg;$env:PATH"
 
 & $py $program @args

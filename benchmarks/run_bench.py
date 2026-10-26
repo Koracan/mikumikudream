@@ -2,11 +2,11 @@
 # -*- coding: utf-8 -*-
 """bench 的 runner：把 `benchmarks/` 下声明的待测项**严格串行**地跑一遍，留一次跑的读数。
 
-它就是 ADR-0037 里那条「安静括号」：待测项之间**不并行**（bench 自己就是那个括号，快档 / 全档的
+它就是里那条「安静括号」：待测项之间**不并行**（bench 自己就是那个括号，快档 / 全档的
 调度一个字不动），**一条待测项一个子进程**，崩了只作废它自己。这个 runner 里没有任何一行是判决
 （计时判据是别的票搬进来的事）：绝对量级的读数只记不判。
 
-**前提是硬的、身份是软的**（ADR-0037）：机器前提缺一格 ⇒ 这一跑**拒绝开始**（什么都不量、不进读数、
+**前提是硬的、身份是软的**）：机器前提缺一格 ⇒ 这一跑**拒绝开始**（什么都不量、不进读数、
 不写结果文件，判词点名缺的是哪一格、该给什么）；一条待测项自己的身份（逐字命令行 / 哪一份预览 /
 世界从哪一帧起）缺了 ⇒ 那条读数**进文件但标 invalid** 并带上为什么，同跑其余照出。
 
@@ -105,7 +105,7 @@ IDENTITY_KEYS = (("command", "the verbatim command line it ran"),
 GUEST_EXE_KEY = "guest_exe"
 
 COMPARE_NOTE = ("nothing to compare this time: bench keeps absolute readings only and judges nothing"
-                " against a stored baseline (ADR-0037)")
+                " against a stored baseline)")
 
 USAGE = """usage: python benchmarks/run_bench.py [--mmdm EXE] [--results DIR] [--label TEXT] [--list]
    --mmdm EXE       the binary being measured; its sha256 is one premise in the file header
@@ -348,7 +348,7 @@ def item_main(module_name, item_name):
                        % (item_name, type(outcome).__name__)})
         return EXIT_ITEM_VOID
     #   这一条待测项自己的墙钟（起一个子进程、起窗口、装会话、发那一条命令）也是一条读数：
-    #   ADR-0037 守的「固定开销」量的正是它。它由 runner 在这里量，不要求待测项自己再量一遍。
+    #    守的「固定开销」量的正是它。它由 runner 在这里量，不要求待测项自己再量一遍。
     bracket_ms = (time.time() - started) * 1000.0
     if not isinstance(outcome.get("readings"), dict):
         outcome["readings"] = {}
@@ -396,14 +396,14 @@ def whole_run(args):
     exe = os.path.abspath(args.mmdm or DEFAULT_EXE)
     rows, absent = _premises(exe)
     if absent:
-        #   前提是**硬**的（ADR-0037）：缺一格就**拒绝开始** —— 什么都还没量，所以这一跑不进读数、
+        #   前提是**硬**的）：缺一格就**拒绝开始** —— 什么都还没量，所以这一跑不进读数、
         #   不写结果文件；判词逐格点名「缺的是哪一格、该给什么」，退出码是 bench 自己那一段里的
         #   「前提缺」。
         for key, need in absent:
             fail("a machine premise is missing: %s cannot be measured for this run -- %s"
                  % (key, need))
         print("[INFO] nothing was measured and no result file was written: a run that is missing a"
-              " machine premise is refused before the first item starts (ADR-0037)")
+              " machine premise is refused before the first item starts)")
         return EXIT_PREMISE_MISSING
     unwritten = [key for key in PREMISE_KEYS if key not in dict(premises.header(rows))]
     if unwritten:
@@ -482,7 +482,7 @@ def _header(rows, collected, args):
               ("results", os.path.abspath(args.results or DEFAULT_RESULTS))]
     header += premises.header(rows)
     header += [("premises", "complete: every machine premise was measured for this run (a run that is"
-                            " missing one is refused before it measures anything, ADR-0037)"),
+                            " missing one is refused before it measures anything,)"),
                ("compare", COMPARE_NOTE)]
     return header
 

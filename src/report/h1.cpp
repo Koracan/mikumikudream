@@ -858,7 +858,7 @@ std::vector<std::string> h1_text_lines(const H1Report &report) {
             "[INFO] H1 frame of reference: 'final_velocity_converged' judges the tail on the speed of every "
             "bone RELATIVE to the root bone '" +
             report.rig_bone +
-            "' (rig-relative). ADR-0001's H1 asks "
+            "' (rig-relative). H1 asks "
             "whether the simulation is stable, and a motion that translates the whole rig is not an "
             "instability -- the absolute tail speed would measure that translation instead. Absolute peak "
             "in the last 25% of frames = " +

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SELF-TEST-MODULE: tests/run_all.py -- the block mechanism (ADR-0027) and its adversarial half
+# SELF-TEST-MODULE: tests/run_all.py -- the block mechanism) and its adversarial half
 """原来这里在 stdout 上逐字找 runner 的几句解释（stall / mismatch / 多跑了别人的一条），
 现在同一件事读读数里的 kind=case 记录：status=unknown，reason 是 runner 自己搬进去的那句话；
 只在 stdout 上出现、读数没搬的命名（跨块预算那一句）不再判。若哪天这些理由只在 stdout 上有，先让 runner 搬进 reason 再重新立。

@@ -187,7 +187,7 @@ class H2ExitCodePolicyTest(H2Case):
         directory = self.fresh_dir()
         self.write_h2(directory, self._h2("FAIL"))
         proc, document = report(os.path.join(directory, "manifest.json"))
-        self.assertEqual(proc.returncode, 0, "by default (ADR-0001: H1 hard, H2 soft) the rc is decided by H1 alone")
+        self.assertEqual(proc.returncode, 0, "by default (H1 hard, H2 soft) the rc is decided by H1 alone")
         self.assertEqual(document["h2"]["verdict"], "FAIL")
         self.assertEqual(document["h1"]["verdict"], "PASS")
         self.assertIs(document["require_h2"], False)

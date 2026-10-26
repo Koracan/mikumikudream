@@ -1,15 +1,15 @@
 r"""编译缓存的唯一实现：开关怎么读、启动器在哪、给哪个环境、读数怎么取。
 
-两条一起才成立，缺一条就没有跨工作树命中（每一条的读数见 ADR-0049 与 ADR-0058）：
+两条一起才成立，缺一条就没有跨工作树命中（每一条的读数）：
 
-1. CCACHE_NOHASHDIR=true —— 键里不带构建目录，跨工作树的命中才可能（ADR-0049 的那一半）。
+1. CCACHE_NOHASHDIR=true —— 键里不带构建目录，跨工作树的命中才可能（的那一半）。
 2. CCACHE_BASEDIR=<这棵树的根> —— 树内的绝对路径先抹成相对 cwd，于是两棵树的命令行字面相同：
    -I..\src、-external:I..\third_party\bullet-2.76\src、..\src\main.cpp。clang 记的是「打开这个头
    时用的拼法」，base_dir 把它抹成相对 cwd，所以这些依赖行在每棵树里字面相同，命中回放天然落回本树。
 
 启动器链上原来还在 ccache 外面套一段改依赖行拼法的 Python：cl 给按包含者所在目录找到的头一律印
 绝对路径。换成 clang-cl 之后它不再需要 —— clang 记拼法，base_dir 把拼法抹成相对 cwd，命中回放回的
-就是本树的拼法（ADR-0058）。所以启动器就是 ccache 本体。
+就是本树的拼法）。所以启动器就是 ccache 本体。
 
 两条都是每次调用的环境变量：没有守护进程，谁先起过服务都不影响这一棵。
 
@@ -200,7 +200,7 @@ def resolve(mode, root, cache_dir="", tool="", portable=False, environ=None):
             "%s=%r is not one of %s" % (MODE_ENV, mode, " / ".join(MODES)))
     if portable:
         reason = ("a portable build never takes objects from a shared cache: the shipped bytes must not"
-                  " depend on who compiled first (ADR-0049)")
+                  " depend on who compiled first)")
         if chosen == CCACHE:
             raise CompilerCacheRefused(
                 "%s says %s but %s; build the normal configuration, or say %s=%s"

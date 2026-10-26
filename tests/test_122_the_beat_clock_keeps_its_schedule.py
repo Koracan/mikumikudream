@@ -309,7 +309,7 @@ def the_catch_up_reading():
                 "beats": int(round(rate * (second - first))), "rate": rate}
                for first, second, rate in slots]
     return {
-        "label": "the catch-up version (ADR-0040: 120~148 beat/s right after the release, a run of 47 intervals"
+        "label": "the catch-up version (120~148 beat/s right after the release, a run of 47 intervals"
                  " <= 2 ms)",
         "hold_ms": hold_ms,
         "held_ms": {"script": 3000, "window": 3222},

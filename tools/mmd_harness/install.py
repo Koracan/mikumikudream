@@ -29,9 +29,9 @@ TOOLS_DIR = os.path.dirname(TOOLS_DIR)              # <repo>/tools
 REPO_ROOT = os.path.dirname(TOOLS_DIR)              # <repo>
 if TOOLS_DIR not in sys.path:
     sys.path.insert(0, TOOLS_DIR)
-import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节）
 
-#: sha256 的**唯一**实现是 tools/hashing.py（ADR-0016，由 tools/check_sha256_implementations.py 挡着）。
+#: sha256 的**唯一**实现是 tools/hashing.py（由 tools/check_sha256_implementations.py 挡着）。
 #: 这一层不做第二个口径、也不做归一化：这里要判的就是「部署副本 == 仓库那一份」的**字节**。
 sha256_bytes = hashing.sha256_bytes
 sha256_file = hashing.sha256_file

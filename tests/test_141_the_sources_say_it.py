@@ -148,7 +148,7 @@ class CatalogFileTest(unittest.TestCase):
 
 # 删掉的一族判据（LiteralScanTest）：它读 src/gui 下那几份文件的文本，在界面文本的调用点上找中日韩字面
 # 量、并数剥注释剥掉的字符。它判不了什么：某个字面量出现在哪个调用点、目录里有哪几行没人用，是源码文本的
-# 形状，判据不许读源码（ADR-0045），它读的那几张扫描面（SCAN_FILES / EXEMPT_UI_TEXT / comment_spans）也
+# 形状，判据不许读源码），它读的那几张扫描面（SCAN_FILES / EXEMPT_UI_TEXT / comment_spans）也
 # 随之从 tests/test_82_i18n_catalog.py 删掉。它原来拦的两件事现在各有接班人：窗口真的把某个键渲染成点路径
 # 时，tests/test_82_i18n_catalog.py 那条 raw-key 判据在读数上点名它；src/ 下一个 CJK 字面量都不许有这件事
 # 由 pre-commit 钩子与 mise run lint 扫（scripts/lint/source_hygiene.py，白名单是 src/mmd/names.h 一个文件）：

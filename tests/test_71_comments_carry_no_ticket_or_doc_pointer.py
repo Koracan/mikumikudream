@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # 这条模块只剩一件事：任何被跟踪的文本文件都不许写出过程记录的路径。src/ 下的文件整棵不在射程里，两个
 # 理由各自的归属写清楚：注释的卫生（票号、文档指针）跟着被改的文件走，住在 pre-commit 钩子里，不进任何档
-# 位；而那底下字符串字面量里写这条路径的那一半，换形之后不再由任何判据点名（判据不许读源码，ADR-0045）。
+# 位；而那底下字符串字面量里写这条路径的那一半，换形之后不再由任何判据点名（判据不许读源码）。
 """票 15：删了「每一种载体都被点名」——它与「把路径放回一个真实被跟踪文件后判据点名」是同一个判定函数的第二个样本。重新立的条件：出现一种载体（新的文件类型或写法）只有旧的一条能看见。
 
 第二轮（误咬表）：又删了豁免表 == 2 那条计数。重新立的条件：豁免表多出一件不靠计数判的事实。"""
@@ -39,7 +39,7 @@ def tracked_files(root):
 
 _SCANS = {}
 
-#: 判据不打开 src/ 下的文本（ADR-0045）；注释那一半由 pre-commit 钩子按本次提交的文件判。
+#: 判据不打开 src/ 下的文本）；注释那一半由 pre-commit 钩子按本次提交的文件判。
 OUT_OF_REACH = "src"
 
 
@@ -106,7 +106,7 @@ class NoTrackedTextFileNamesWhereTheHistoryLivesTest(unittest.TestCase):
             self.assertIn(rel, scanned, "%s is not in the scanned list: the scanner missed its directory" % rel)
         inside = sorted(rel for rel in scanned if rel.startswith(OUT_OF_REACH + "/"))
         self.assertEqual(inside, [],
-                         "these files under %r were read: a judgement does not open the source (ADR-0045)"
+                         "these files under %r were read: a judgement does not open the source)"
                          % OUT_OF_REACH)
 
 

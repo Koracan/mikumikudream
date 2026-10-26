@@ -74,7 +74,7 @@ include：上游 `src/`、`external/glm/include`、`external/spdlog/include`、�
 
 ### 坐标系变换（plan §12）
 
-saba 内部是**右手系**（逐层 `InvZ`），我们是 MMD 左手系（ADR-0008）：
+saba 内部是**右手系**（逐层 `InvZ`），我们是 MMD 左手系）：
 
     G_saba = D · G_mmd · D        D = diag(1, 1, -1, 1)
 

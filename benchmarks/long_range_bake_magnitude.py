@@ -16,7 +16,7 @@
 
 判据（一个数都不是新拍的）：`long_ms - span_ratio * shallow_ms <= TIME_BUDGET_SECONDS * 1000`，其中
 `span_ratio = 帧数之比（long / shallow）`。读法：**这一跑里十个 shallow 段解释不了的那部分**留在原来那
-120 秒的预算之内。`TIME_BUDGET_SECONDS` 从 `tests/test_79` **逐字搬来**（ADR-0037 第 6 条：改判据与改
+120 秒的预算之内。`TIME_BUDGET_SECONDS` 从 `tests/test_79` **逐字搬来**（第 6 条：改判据与改
 常量是两件事）。为什么这个形状与负载无关：机器一忙两条臂一起被抬起来，`long - span_ratio * shallow`
 里的那一段与负载大致相消（跟着一起缩放的正是它），而**量级回归**（那个围栏自己的原话：「3000 帧突然跑
 成十分钟」）会在这一条上留下一个巨大的正数 ⇒ 红。
@@ -226,7 +226,7 @@ def measured_command_shape(arms):
 
 
 def identity_problems(arms):
-    """这一条读数**量的是产品的哪一段**：真的跑的那两条命令行（的形状）必须与声明里那一格逐字相同。"""
+    """这一条读数**量的是产品的哪一段**：真的跑的那两条命令行（声明的形状）必须与声明里那一格逐字相同。"""
     declared, measured = declared_command(), measured_command_shape(arms)
     if declared == measured:
         return []

@@ -366,7 +366,7 @@ Operator make_collapse_operator() {
             std::snprintf(buffer, sizeof(buffer),
                           "collapse.source_not_reproducible: re-encoding the source motion WITHOUT any takeover gives "
                           "%zu bytes against the source file's %zu, and the first difference is at byte %zu. The "
-                          "untouched frames are promised to be handed back BYTE FOR BYTE (ADR-0011), so this operator "
+                          "untouched frames are promised to be handed back BYTE FOR BYTE, so this operator "
                           "refuses instead of reordering keys or rewriting interpolation blocks behind your back. "
                           "Typical causes: keys of DIFFERENT tracks interleaved in the file (the internal motion "
                           "groups one bone's keys into one track; ticket 23 fixed the track ORDER, not interleaving), "
@@ -871,7 +871,7 @@ Operator make_collapse_operator() {
             info(buffer);
         } else {
             info("collapse.takeover: frames=0 | nothing was taken over, so the output is the source motion's own "
-                 "bytes (that is what 'convert then collapse is byte identical' means, ADR-0011)");
+                 "bytes (that is what 'convert then collapse is byte identical' means)");
         }
 
         const std::string partial_path = output_path + ".partial";

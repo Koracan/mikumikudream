@@ -88,6 +88,6 @@ function(mmdm_setup_qt)
   endforeach()
 
   message(STATUS "[INFO] GUI 开启：mmdm_gui 链接 ${_root}（运行前把 ${_root}/bin 放进 PATH；"
-                 "只用 qtbase、不用 QML、动态链接见 ADR-0005）")
+                 "只用 qtbase、不用 QML、动态链接是 Qt 的 LGPLv3 要求）")
   set(MMDM_QT_AVAILABLE ON PARENT_SCOPE)
 endfunction()

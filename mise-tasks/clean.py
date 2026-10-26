@@ -189,10 +189,10 @@ BUILD_KEEP_DIRS = {
     "screenshots":
         "the product directory of `mise run gui_screenshot` (the default MMDM_SCREENSHOT_OUT)",
     "test-results":
-        "the whole run's result files (the evidence channel of ADR-0020): tickets quote these exact"
+        "the whole run's result files (the evidence channel of): tickets quote these exact"
         " paths, so deleting them is a deliberate act (`--purge build/test-results`)",
     "bench-results":
-        "one bench run's readings (text + a machine readable twin, ADR-0037): a bench run leaves its premises"
+        "one bench run's readings (text + a machine readable twin,): a bench run leaves its premises"
         " and every item's reading here, and a report quotes the exact path, so deleting it is a"
         " deliberate act (`--purge build/bench-results`)",
     "dist":

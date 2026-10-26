@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""mmdm-mcp：给外部 agent 的那一面（ADR-0029）。它是**控制端口的客户**，不是 MCP 实现。
+"""mmdm-mcp：给外部 agent 的那一面）。它是**控制端口的客户**，不是 MCP 实现。
 
 四条纪律，这一份里读得出来：
 
-  * **自包含**：跑在包内那份钉死的 CPython 上（ADR-0013），只用标准库；不进 `mmdm.exe`，也不依赖
+  * **自包含**：跑在包内那份钉死的 CPython 上），只用标准库；不进 `mmdm.exe`，也不依赖
     PATH 上的任何东西。两个 shim（bash 与 ps1）只负责找到那个解释器与这份文件。
   * **自己找路**：包根 = 本文件上一级的上一级（shim 知道自己在哪）；数据根则**问非 Qt 那个 exe**
     （`mmdm.exe --data-dir`，它会真的把目录建出来），**绝不惊动窗口程序**。
@@ -16,7 +16,7 @@
 
 端口那一侧一律当作**不透明**的值：这一份不猜协议版本、不断言字段集合、不改写、不重排、不美化。
 
-退出码（ADR-0024，唯一一份在 src/operators/registry.h）：0 判定是 / 1 判定否 / 2 拒绝 / 3 没有这一条。
+退出码（唯一一份在 src/operators/registry.h）：0 判定是 / 1 判定否 / 2 拒绝 / 3 没有这一条。
 
 命令面（这张表就是全部：每一条动词一行）：
 
@@ -51,10 +51,10 @@ EXIT_JUDGED_NO = 1
 EXIT_REFUSED = 2
 EXIT_NO_ENTRY = 3
 
-# ============================ 包内布局（ADR-0013 / ADR-0014：每一样只有一个位置） ============================
+# ============================ 包内布局（/ 每一样只有一个位置） ============================
 
 PROGRAM = "mmdm-mcp"
-#: 报数据根的那个 exe：**非 Qt** 的那一个（ADR-0029：绝不为了找路去惊动窗口程序）。
+#: 报数据根的那个 exe：**非 Qt** 的那一个（绝不为了找路去惊动窗口程序）。
 CLI_EXE_NAME = "mmdm.exe"
 #: 窗口程序的名字只出现在这句注释里：这一份**没有任何**指向它的路径（找不到东西时列出的位置里
 #: 也不会有它）—— 「不惊动窗口程序」因此是结构上成立的，不是靠纪律。
@@ -103,7 +103,7 @@ def refuse(problem, tried=(), notes=(), code=EXIT_REFUSED):
 
 
 def no_entry(line):
-    """「没有这一条」：3 而不是 2 —— 名字/子命令不存在与「拒绝做」不是一回事（ADR-0024）。"""
+    """「没有这一条」：3 而不是 2 —— 名字/子命令不存在与「拒绝做」不是一回事）。"""
     write_error("[FAIL] %s: no such entry: %s; nothing was done" % (PROGRAM, line))
     return EXIT_NO_ENTRY
 
@@ -113,7 +113,7 @@ def usage_text():
     return (
         "mmdm-mcp: drive the session that is open right now.\n"
         "\n"
-        "It is a client of the control port; it is not an MCP client and not an MCP server (ADR-0029).\n"
+        "It is a client of the control port; it is not an MCP client and not an MCP server).\n"
         "\n"
         "usage:\n"
         "  mmdm-mcp status            the port's own account, answered by the port itself even while the\n"
@@ -252,7 +252,7 @@ def exchange(address, port, payload, path, notes=()):
 
     这条**客户端形状**只有一个住处：包内那份控制端口文档的客户端形状那一节（`docs/CONTROL-PORT.md`，
     打包时渲染自 tools/control_port_prose.md，见它 "One conversation" / "Writing a request" 两节），
-    以及 ADR-0034 "请求以 NUL 结尾就够：客户端不半关"（那条实测与三条替代方案的裁决都住在那两份里）。
+    以及  "请求以 NUL 结尾就够：客户端不半关"（那条实测与三条替代方案的裁决都住在那两份里）。
     这一份只照那个形状发请求，不在这里另写一份全文。
     """
     try:
@@ -271,7 +271,7 @@ def exchange(address, port, payload, path, notes=()):
         # 没有上限 一次调用等到答案为止；kill 才是出口（参照物那个 600s 默认值我们不抄）。
         sock.settimeout(None)
         sock.sendall(payload + b"\x00")
-        #   **不半关**：请求的结束靠上面那个 NUL 字节（ADR-0034）。半关之后这条连接处在"半关 +
+        #   **不半关**：请求的结束靠上面那个 NUL 字节）。半关之后这条连接处在"半关 +
         #   空闲"状态，环境会在 120.0 s 把它拆掉，于是等两分钟以上的答案就丢在传输里了。
         chunks = []
         while True:
@@ -361,7 +361,7 @@ def call_port(root, payload, announce_pid=False):
 # ============================ 机器可读出口（不发请求的那两条读它） ============================
 
 def read_api_json(root):
-    """-> (`mmdm.exe --api-json` 那一份, 拒绝码)。它是注册表唯一的出口（ADR-0026）。"""
+    """-> (`mmdm.exe --api-json` 那一份, 拒绝码)。它是注册表唯一的出口）。"""
     exe = cli_exe(root)
     if not os.path.isfile(exe):
         return None, refuse("the program that reports what this package can call is not there", tried=[exe])
@@ -545,7 +545,7 @@ def cmd_op(root, rest):
     这一份不自己写第二句。
 
     而"这条路对不对"这一格**问宿主**，不在这里猜：这一份读的那份出口是非 Qt 那个 exe 的
-    （ADR-0029：这一份没有指向窗口程序的任何一条路），而界面层自己注册的那几条算子只在那一种前端的
+    （这一份没有指向窗口程序的任何一条路），而界面层自己注册的那几条算子只在那一种前端的
     出口里 —— 于是"文档不认识这个名字"不等于"这个前端没有它"。两头发出去的第一步是文档的默认那一头；
     宿主答「这条路上没有这条入口」（rc=3；那个判定在跑之前，**一次都没跑**）时才换另一头再发一次。
     两头都答 rc=3 时送出去的是后一条 —— 那也是宿主的答案，不是这一份编的。

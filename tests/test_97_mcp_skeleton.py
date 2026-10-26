@@ -732,7 +732,7 @@ class TheRequestEndsAtTheNulByteTest(unittest.TestCase):
                                     "one request ends at the NUL byte, not at a half close. A half-closed "
                                     "connection sits there idle and is torn down at 120.0 s, so the answer "
                                     "of every request that has to wait two minutes is lost in flight "
-                                    "(ADR-0034)" % (found,))
+                                    ")" % (found,))
 
 
 if __name__ == "__main__":

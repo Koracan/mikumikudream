@@ -31,12 +31,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节）
 
 DEFAULT_IGNORED_FIELDS = ("generated_at_utc",)
 
 
-sha256_of = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节；ADR-0016）
+sha256_of = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节）
 
 
 def walk_files(root):

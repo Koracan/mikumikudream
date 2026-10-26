@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """票 03：**被记账的文本对象必须有确定的行尾**（机器判，判据是 git 自己）。
 
-背景（ADR-0016）：根因不是"某个人写错了"，而是
+背景）：根因不是"某个人写错了"，而是
 「**没有规则的地方也允许被记账**」——同一份内容在不同 core.autocrlf 下检出的**字节不同**，
 于是按 sha256 记账的守护红/绿取决于**机器**。票 01 把今天被记账的路径都补上了规则；
 只有这道守卫能让它**不再复发**。
@@ -25,7 +25,7 @@
   * 清单里**跳过 .gitattributes 自己**：没有任何守护记它的 sha256，而且它是规则的载体
     （给它加规则会让"规则从哪来"变成循环）。它自己的字节由 map 需要时另说。
   * 反过来，**清单里没有的路径不受保护**：它是"今天被记账的那一面"，不是"全仓行尾政策"的全集
-    （全集的权威是各棵树的 .gitattributes，见 ADR-0016 的规则表）。
+    （全集的权威是各棵树的.gitattributes， 的规则表）。
 
 用法：
   <python> tools/check_recorded_bytes_eol.py              # 判据（rc=0 绿 / 1 红）
@@ -69,7 +69,7 @@ RECORDED = [
     dict(pattern="src/**", expect="lf",
          why="src/ is read verbatim: diagnostics, instrument self-reports and string literals are the input of "
              "criteria and readings, and that is a byte-for-byte comparison, so the checkout has to be fixed "
-             "(ADR-0016): without the rule the same content checks out as CRLF under core.autocrlf=true and that "
+             "): without the rule the same content checks out as CRLF under core.autocrlf=true and that "
              "input would depend on the machine. The blobs are already LF, so this adds no history rewrite"),
     dict(pattern="tests/**", expect="lf",
          why="dozens of criteria compare source lines and diagnostics verbatim; same reasoning as src/ -- a "
@@ -177,7 +177,7 @@ def problems(root):
         if text not in VALID_TEXT:
             bad.append("[EOL] %s has no fixed line endings: git check-attr text = %s (no rule at all) -- "
                        "add a rule from the table: a CRLF fact => text eol=crlf; data => text eol=lf; "
-                       "keeping the blob as it is => -text / binary (ADR-0016)" % (path, text))
+                       "keeping the blob as it is => -text / binary)" % (path, text))
             continue
         if text == "set" and eol not in VALID_EOL:
             bad.append("[EOL] the rule for %s is incomplete: text=%s but eol=%s -- writing only text means "

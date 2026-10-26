@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# mcp 的 bash shim：**知道自己在哪** ⇒ 包根是它的上一级；解释器是包内那份钉死的 CPython（ADR-0013）。
+# mcp 的 bash shim：**知道自己在哪** ⇒ 包根是它的上一级；解释器是包内那份钉死的 CPython）。
 #
 # 只用 bash 内建 —— PATH 上可能什么都没有（净化环境里 Qt 与 Python 都被剥掉了），所以
 #   dirname / readlink / sed / uname 一个都不用：取自己的目录、取父目录都靠参数展开与 cd/pwd 内建。
@@ -34,7 +34,7 @@ if [ ! -f "$program" ]; then
     exit 2
 fi
 
-# 包内那份 python3XX.dll 在**包根**（ADR-0013）：python.exe 的导入表只在自己那一层找，PATH 排在
+# 包内那份 python3XX.dll 在**包根**）：python.exe 的导入表只在自己那一层找，PATH 排在
 # 默认搜索顺序的最后 —— 所以把包根放到最前面，别的机器上那份同名 DLL 就抢不走它。
 PATH="$pkg${PATH:+:$PATH}"
 export PATH

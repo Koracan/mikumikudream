@@ -184,7 +184,7 @@ class TheQueuedRequestGetsItsAnswerTest(unittest.TestCase):
                            "the request that queued behind the long one reports waited_ms=%r; it has to be "
                            "greater than %d. A client that half-closes is torn down at 120.0 s and loses "
                            "the answer, while the port runs to the end and writes it into a connection "
-                           "nobody reads (ADR-0034); the wrapper exited %r and said: %s"
+                           "nobody reads); the wrapper exited %r and said: %s"
                            % (waited, self.WAITING_FLOOR_MS, self.queued_proc.returncode,
                               fold(as_text(self.queued_proc.stderr))))
         first = self.answer_of("long request", self.long_proc).get("queue")

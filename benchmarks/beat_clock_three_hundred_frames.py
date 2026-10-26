@@ -3,7 +3,7 @@
 """300 帧的墙钟（实时预览的节拍钟）：**真的数满 300 拍**、把它跨过去的那一刻夹在两个读数中间，
 再内插出这一段有多长。
 
-为什么这么量：ADR-0040 决定 6 的交付标准是"安静机器上 300 帧 ≈ 10.0 s"，而那个数在票 01 之前是用
+为什么这么量： 决定 6 的交付标准是"安静机器上 300 帧 ≈ 10.0 s"，而那个数在票 01 之前是用
 **拍周期乘 300** 算出来的（验算脚本里那一格 screen_300_ms 就是 period_ms x 300）—— 乘法算的是同一个
 周期，判不出"这一跑到底花了多久"。这一条待测项不乘：它读的是相位那一笔自己的计数
 （real_time_world_advance.calls，就是"世界走了几拍"），从某一个号起**等它自己 +300**，并把跨过去的那一刻
@@ -18,7 +18,7 @@
 * 而这条路**一拍就是一帧的世界**（播放时一拍推一帧，没播放时那一拍续走一帧的物理量）
   ⇒ 300 拍就是那条"300 帧的墙钟"，量它的尺子是钟自己的计数。
 
-**只记不判**（ADR-0040 决定 6）：绝对墙钟随机器变，所以这里不设判决、不设门槛，只把数留在
+**只记不判**（决定 6）：绝对墙钟随机器变，所以这里不设判决、不设门槛，只把数留在
 build/bench-results/ 里，连同它自己的孔径（每条读数的往返毫秒、跨过去那一刻内插的余量）。
 """
 import json
@@ -150,7 +150,7 @@ BENCH_ITEMS = (
                " moment it crossed that number is interpolated between the two readings that bracket it -- so"
                " the wall clock is measured, not the nominal period multiplied by 300. One item, three walks:"
                " the reading is the median, and each walk carries its own aperture (the gap it interpolated in"
-               " and one request's round trip). Nothing is judged here: ADR-0040 decision 6 keeps absolute wall"
+               " and one request's round trip). Nothing is judged here:  decision 6 keeps absolute wall"
                " clock out of the criteria, and the machine premises are the result file's header",
                #   声明里这一格必须是**字面量**（收集器不 import 本模块，只读源码），所以它与
                #   COMMAND 是同一个串的两处写法；两者不一致时 runner 会把这条读数标 invalid（exit 12）。

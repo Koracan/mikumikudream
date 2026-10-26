@@ -492,7 +492,7 @@ void GizmoSession::adopt(TimelineSession &session, const GizmoSessionRequest &re
             "[INFO] gizmo: this session holds a CONSTRAINT GRAPH:" + std::to_string(ik_graph_constraints()) +
             " constraints / " + std::to_string(ik_graph_taken_over()) +
             " takeover frames, text sha256=" + ik_graph_sha256() +
-            " (the note in ADR-0011: it is a sibling of Scene, it is not in Scene and not in an edit request; the only writer is the interactive entry of the operator " +
+            " (it is a sibling of Scene, it is not in Scene and not in an edit request; the only writer is the interactive entry of the operator " +
             std::string(kTakeoverOperatorName) +
             " - both the marker and the restore-as-recorded live in that one operator)");
     } else {

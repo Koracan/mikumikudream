@@ -30,13 +30,13 @@ for _path in (HERE, _TESTS):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节）
 import tmp_root  # noqa: E402 —— 测试临时目录的唯一实现（tests/tmp_root.py），默认落点读它
 DEFAULT_MMDM = os.path.join(ROOT, "build", "mmdm.exe")
 MANIFEST_SECTIONS = ["tool", "bullet", "conventions", "timeline", "physics", "inputs", "outputs", "operators"]
 
 
-sha256_of = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节；ADR-0016）
+sha256_of = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节）
 
 
 def run(argv, cwd):

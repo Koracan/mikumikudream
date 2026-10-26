@@ -60,7 +60,7 @@ if _HERE not in sys.path:
 import dsh_root                  # noqa: E402 —— .dsh/ 寻址的**唯一**实现
 import verify_python_pin as pin  # noqa: E402 —— pin 的**唯一**来源
 
-import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节）
 
 # ============================ 钉死值（改这里就是改「接受什么」） ============================
 
@@ -207,7 +207,7 @@ def require(anchor=dsh_root.REPO_ROOT):
 
 # ============================ 校验（归档这一层） ============================
 
-sha256_file = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节；ADR-0016）
+sha256_file = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节）
 
 
 def archive_members(path):

@@ -85,7 +85,7 @@ def copy_package_outside(root, work_root):
 
 
 def ask_json_at(port, request, read_timeout=PORT_TIMEOUT):
-    """一条请求一封答案：连上、发"紧凑 JSON + NUL"、**不半关**、读到 EOF（票 01 / ADR-0034）。
+    """一条请求一封答案：连上、发"紧凑 JSON + NUL"、**不半关**、读到 EOF（票 01 /）。
 
     半关只是端口接受的**另一种**结束方式：它会把这**条等待答案的连接送进"半关 + 空闲"那个
     会被环境按 120.0 s 拆掉的状态**，答案于是丢在传输里。请求的结束就是那个 NUL 字节。

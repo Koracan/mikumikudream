@@ -106,7 +106,7 @@ def client_shape_problems(calls, answer_bytes):
         problems.append("that client half-closed its own connection (%r): a request ends at its NUL byte, "
                         "not at shutdown(SHUT_WR) - a half-closed connection sits there idle and is torn "
                         "down at 120.0 s, so the answer of every request that has to wait two minutes is "
-                        "lost in flight (ADR-0034)" % (shutdowns,))
+                        "lost in flight)" % (shutdowns,))
     reads = [call for call in calls if call[0] == "recv"]
     if not reads or reads[-1][1] != 0:
         problems.append("the client closed the connection without reading its answer to the end (no "

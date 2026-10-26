@@ -250,8 +250,7 @@ Operator make_fk_to_ik_operator() {
             return fail("cannot write the constraint graph '" + bindings_path + "': " + error);
         }
         info("fk_to_ik.takeover: frames=0 | the dirty mark is PER FRAME and the conversion leaves every frame clean "
-             "('untouched' == not taken over), so convert-then-collapse hands the source motion back byte for byte "
-             "(ADR-0011)");
+             "('untouched' == not taken over), so convert-then-collapse hands the source motion back byte for byte");
         std::snprintf(buffer, sizeof(buffer),
                       "fk_to_ik.graph: wrote %s (%zu bytes, %zu constraint(s), %zu chain link(s), %zu taken over "
                       "frame(s))",

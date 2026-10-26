@@ -66,7 +66,7 @@ _USAGE = """
 用法（人工步骤，不是命令行工具）：
 
   1. 把本文件**与 tools/hashing.py 两份一起**复制到 <MikuMikuDance 目录>/mmdbridge_scripts/ 下
-     （hashing.py 是 sha256 的**唯一**实现（ADR-0016）；本脚本要「自己算自己」、要给输入算摘要）；
+     （hashing.py 是 sha256 的**唯一**实现）；本脚本要「自己算自己」、要给输入算摘要）；
   2. 在 MMD 里点 MMDBridge 菜单 -> 插件设置，把 ScriptName 选成 mmd_oracle_collect.py，
      StartFrame / EndFrame / ExportFPS 设成你要采的帧区间（ExportFPS 必须是 30）；
   3. 配好同一目录下的 mmd_oracle_collect.config.json（或用环境变量 MMDM_ORACLE_CONFIG
@@ -103,7 +103,7 @@ _USAGE = """
                      model_path 与 motion_path 是**必填**（票 01）：两者的 sha256 必须进 provenance；
                        路径取不到/文件读不了 ⇒ **采集流程报错并停**（不许静默写 null —— 那样
                        "这份真值是关于哪份字节的"就没有证据了）。
-  physics_reset      **是否做过物理重置**（票 01，机器可读）布尔。语义照 ADR-0009 的渲染路径：
+  physics_reset      **是否做过物理重置**（票 01，机器可读）布尔。语义照渲染路径：
                        菜单「物理演算」先取消勾选再重新勾上（丢掉旧状态）→ 时间轴设到 StartFrame →
                        点再生让它真的走一遍 → 再开 AVI 导出。**做过才写 true**；没写/不是布尔
                        一律记 `false` 并 WARN（"没做过就是 false"，**不许用 null 冒充**：
@@ -111,7 +111,7 @@ _USAGE = """
    collector_path     可选：显式指定"我这次在跑的是哪一份副本"。采集器的 sha256 由它**自己算自己**
                       （见下），默认按「配置同目录 -> <base_path>/mmdbridge_scripts/ -> __file__」
                       的顺序找；一处都找不到就报错（**不许**再从配置里抄一个 collector_sha256）。
-   hashing.py         **必需的伴生文件**：sha256 的**唯一**实现（仓库的 tools/hashing.py，ADR-0016）。
+   hashing.py         **必需的伴生文件**：sha256 的**唯一**实现（仓库的 tools/hashing.py）。
                       按同一套候选顺序找；一处都找不到就报错、一个字节都不写。装法见
                       docs/mmd-oracle-refresh.md §1（两份一起复制）。
   switches           **机器可读**的开关值（清单要求必填；见下面「采集语义」第 4 条）：
@@ -280,7 +280,7 @@ def _import_hashing():
             import hashing
             return hashing
     raise RuntimeError(
-        "找不到 hashing.py（sha256 的**唯一**实现，ADR-0016）：本次不写任何数据。找过的候选：\n  "
+        "找不到 hashing.py（sha256 的**唯一**实现）：本次不写任何数据。找过的候选：\n  "
         + "\n  ".join(tried) +
         "\n把仓库里的 tools/hashing.py 与本脚本一起复制到 <MMD>/mmdbridge_scripts/"
         "（docs/mmd-oracle-refresh.md §1）。")
@@ -345,7 +345,7 @@ def _switches_from_config(config):
 def _sha256_file(path):
     """文件字节的 sha256；读不了 / 没给路径 ⇒ None（调用处自己决定它是不是硬门槛）。
 
-    实现只有一份：仓库的 tools/hashing.py（ADR-0016；模块级已经把它导进来）
+    实现只有一份：仓库的 tools/hashing.py（模块级已经把它导进来）
     这里只留「读不了 ⇒ None」这一层包装 —— 唯一实现在读不了时**抛**，而采集器要区分
     「没有路径 / 读不了」与「摘要对不上」，所以包一层；硬门槛在 _sha256_required()。
     """
@@ -445,7 +445,7 @@ def _collector_identity(base_path, config):
 
 
 def _physics_reset_from_config(config):
-    """**是否做过物理重置**：返回布尔，**永远不是 null**（票 01 / ADR-0009）。
+    """**是否做过物理重置**：返回布尔，**永远不是 null**（票 01 /）。
 
     语义（docs/mmd-oracle-refresh.md §3.3）：帧 0 的物理状态是**历史量** —— 不先 reset 再播到
     StartFrame 就导，帧 0 带着上一段的状态（实测：pendulum-free 帧 0 已带 -1721 单位/s）。
@@ -455,7 +455,7 @@ def _physics_reset_from_config(config):
         if not _STATE.get("no_physics_reset_reported"):
             _STATE["no_physics_reset_reported"] = True
             _warn("配置里没有 physics_reset：按 false 记（= 本次没做过「reset 物理 -> 播到 StartFrame -> 导」）。"
-                  "那批数据的帧 0 **不能**当初始条件（ADR-0009）；做过就写 \"physics_reset\": true。")
+                  "那批数据的帧 0 **不能**当初始条件）；做过就写 \"physics_reset\": true。")
         return False
     raw = config.get("physics_reset")
     if raw is True:
@@ -698,11 +698,11 @@ def _provenance(config, config_path, base_path, output_dir, objects, bones_by_ob
                           if layout != "d3dmatrix" else "d3dmatrix（原样，平移 12/13/14）"),
         "model": inputs["model"],
         "motion": inputs["motion"],
-        # 是否做过物理重置（票 01）：**布尔，永远不是 null**（ADR-0009 的渲染路径）
+        # 是否做过物理重置（票 01）：**布尔，永远不是 null**（渲染路径）
         "physics_reset": _physics_reset_from_config(config),
         "physics_reset_note": ("true = 采集前做过「reset 物理 -> 播到 StartFrame -> 导」"
                                "（docs/mmd-oracle-refresh.md 第 4 节第 2 步）；false = 没做过 ⇒ 帧 0 是"
-                               "**历史量**，不能当初始条件（ADR-0009）。这条永远是布尔：null 的意思是"
+                               "**历史量**，不能当初始条件）。这条永远是布尔：null 的意思是"
                                "「没记」，不许拿来冒充「没做」。"),
         # 开关值：**原样**抄配置，没写就 null（采集器不猜）
         "switches": _switches_from_config(config),

@@ -78,7 +78,7 @@ std::string ik_takeover_flag_scope_error(const Params &params, const Way way) {
                 return std::string("ik_takeover: --") + key +
                        " is not accepted by the interactive entry: the model, "
                        "the motion and the constraint graph come from the SESSION (the graph is the session's own "
-                       "object -- ADR-0011's addendum says the session holds it, not the Scene and not the seam), "
+                       "object -- the session holds it, not the Scene and not the seam), "
                        "and the product is the host's to save. The file you named would be silently ignored, so this "
                        "refuses instead";
             }
@@ -122,17 +122,15 @@ OperatorResult run_ik_takeover_restore_invoke(const Params &params, InteractionC
         }
     }
     if (ctx.ik_graph == nullptr) {
-        return fail_quiet(
-            "ik_takeover: this session carries NO constraint graph (InteractionContext::ik_graph == "
-            "nullptr), so there is no graph to restore: the graph is the SESSION's object (ADR-0011's "
-            "addendum: held next to the Scene, persisted as the existing .ikgraph text). Refusing instead of "
-            "reporting a restore that never happened");
+        return fail_quiet("ik_takeover: this session carries NO constraint graph (InteractionContext::ik_graph == "
+                          "nullptr), so there is no graph to restore: the graph is the SESSION's object (held "
+                          "next to the Scene, persisted as the existing .ikgraph text). Refusing instead of "
+                          "reporting a restore that never happened");
     }
     if (ctx.takeover_restore == nullptr) {
-        return fail_quiet(
-            "ik_takeover: the restore call carries NO record (InteractionContext::takeover_restore == "
-            "nullptr): this entry restores the graph from the RECORDED BYTES (ADR-0012's shape: restore = "
-            "write the recorded bytes back, not an inverse transform), never from a frame list");
+        return fail_quiet("ik_takeover: the restore call carries NO record (InteractionContext::takeover_restore == "
+                          "nullptr): this entry restores the graph from the RECORDED BYTES (restore = "
+                          "write the recorded bytes back, not an inverse transform), never from a frame list");
     }
     const IkTakeoverRestore &restore = *ctx.takeover_restore;
 
@@ -173,7 +171,7 @@ OperatorResult run_ik_takeover_restore_invoke(const Params &params, InteractionC
         std::snprintf(buffer, sizeof(buffer),
                       "ik_takeover: restoring the recorded graph image did NOT reproduce it byte for byte (record "
                       "%zu bytes, restored %zu bytes, first difference at byte %zu): a restore that lands on a "
-                      "different image is not a restore (ADR-0012) -- refusing, and NOTHING was written",
+                      "different image is not a restore -- refusing, and NOTHING was written",
                       restore.graph_text.size(), after.size(), first);
         return fail_quiet(buffer);
     }
@@ -235,7 +233,7 @@ OperatorResult run_ik_takeover_invoke_here(const Params &params, InteractionCont
     if (ctx.ik_graph == nullptr) {
         return fail_quiet(
             "ik_takeover: this session carries NO constraint graph (InteractionContext::ik_graph == nullptr): "
-            "the graph is the SESSION's object (ADR-0011's addendum: held next to the Scene, persisted as the "
+            "the graph is the SESSION's object (held next to the Scene, persisted as the "
             "existing .ikgraph text, never inside the Scene and never inside the edit request). Derive one "
             "with ik_graph_from_model / fk_to_ik and hand it to the session; refusing instead of pretending "
             "the frame was taken over");

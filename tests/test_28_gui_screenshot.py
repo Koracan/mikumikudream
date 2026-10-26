@@ -39,7 +39,7 @@ TASK = os.path.join(ROOT, "mise-tasks", "gui_screenshot.py")
 TMP = tmp_root.tmp_dir("t28-gui-screenshot")
 
 #  那一对默认像素是这条判据的期望值，手写在这里：以前它是从实现的常量里读回来的，那样判据与产品
-#  读的是同一份文本，产品把默认值改掉这边只会跟着改（判据不读源码，ADR-0045）。产品的 --help 自己把
+#  读的是同一份文本，产品把默认值改掉这边只会跟着改（判据不读源码）。产品的 --help 自己把
 #  这个默认值写出来，所以"没有 --size 时写出来的画是 1280x800"是一件产品行为，反证就是把那个默认值改坏。
 DEFAULT_WIDTH, DEFAULT_HEIGHT = 1280, 800
 

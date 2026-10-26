@@ -22,7 +22,7 @@ configure 与 build 为什么是两个码：曾经 cmd 在一次链接失败后�
  knobs（默认值全在 mise.toml 的 [env]，那里还留着为什么）：
    MMDM_CMAKE / MMDM_NINJA / MMDM_MSVC_ROOT / MMDM_WINSDK_ROOT / MMDM_PYTHON_ROOT
    MMDM_BUILD_DIR       二进制去哪（便携构建有自己那份目录）
-   MMDM_PORTABLE_BUILD  ON = 便携变体（编译期 home 烘成空串，见 ADR-0015）
+   MMDM_PORTABLE_BUILD  ON = 便携变体（编译期 home 烘成空串）
    MMDM_GUI_OFF         1 = 声明这次要没有 GUI
    MMDM_QT_AUTO         1 = 没人给 MMDM_QT_ROOT 时按 .dsh 候选自找
    MMDM_COMPILER_CACHE  off / auto / ccache（默认 auto：盘上有就用，没有就一行跳过）

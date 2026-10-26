@@ -188,7 +188,7 @@ FULL_TIER_ONLY = {
     "test_66_viewport_navigation": "the window path of viewport navigation: same, one window cold start per case",
     "test_101_the_queued_request_gets_its_answer": "a request that really runs 220 s while a second request queues behind it: it has"
         " to be judged by the port's own queue.waited_ms being greater than 120000, and that whole scenario takes about four minutes --"
-        " the 120.0 s at which the environment tears down a half-closed idle connection has to fall inside it (ADR-0034)",
+        " the 120.0 s at which the environment tears down a half-closed idle connection has to fall inside it)",
     "test_93_control_port_notices_in_the_package": "the control-port section of the README inside the package against the notice ids the criteria declare (the"
         " section is generated from the packaged UI catalog): the evidence is the **packaged artifact**; in the fast tier it would make the whole run package first and build the portable binary first, every single time, "
         "while this one judges the release artifact, so it goes into the full tier together with the other packaging criteria",
@@ -205,7 +205,7 @@ FULL_TIER_ONLY = {
 }
 
 SELF_TEST_ONLY = {
-    "test_run_all_blocks": "tests/run_all.py's own block mechanism: the adversarial half of ADR-0027 -- 31 criteria that each really run the"
+    "test_run_all_blocks": "tests/run_all.py's own block mechanism: the adversarial half of  -- 31 criteria that each really run the"
         " whole runner on a fake repo (bad declarations, drift, crash / stall inside one block, cross-block budget); measured at -j 8 on"
         " 2026-10-05 it held the critical path (188.2 s / 189.6 s with it in the fast tier vs 152.2 s / 150.9 s without). The happy path"
         " stays judged in the fast tier by the modules that really declare blocks",

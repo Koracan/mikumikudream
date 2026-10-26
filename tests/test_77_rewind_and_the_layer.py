@@ -3,7 +3,7 @@
 
 # 这个模块只判产品的读数：往回溯那一次会话自报的 world_rewound 那一格。原来它还在源码文本里数
 # 「谁读了那个旗、谁把结论写成散文」，那三条 helper 在本模块没有调用者（票 06 的口径），且在邻居
-# 模块里靠读 src/ 文本下结论（ADR-0045 不许），已删；判不了什么写在文末。
+# 模块里靠读 src/ 文本下结论（不许），已删；判不了什么写在文末。
 import os
 import sys
 import unittest
@@ -50,7 +50,7 @@ class RewindIsAFlagNotProseTest(unittest.TestCase):
 # 删掉的判据（原来由本模块定义、由邻模块调用，本模块自己没有调用者）：
 # prose_conclusion_offenders —— 在 src/session/timeline_world.cpp 与 src/eval/eval_probe_operator.cpp 里找
 #   "physics world rewound" 这句散文、以及在 warnings 附近找子串搜索；判不了什么：消费方读的是旗还是那句
-#   散文，只有读源码文本才判得出（ADR-0045）。它原来拦的那件事——消费方靠 warnings 里的句子而不是
+#   散文，只有读源码文本才判得出）。它原来拦的那件事——消费方靠 warnings 里的句子而不是
 #   world_rewound 那一格下结论——上面三条用例换了个方向判：产品自己报的 rewound / physics_advanced 在
 #   往回溯、纯向前、physics off 三种情形下各自取值，那份读数就是结论的来源。
 # missing_flag_readers —— 同样那两份文件里必须出现 world_rewound 这个记号；判不了什么：记号出现几次、

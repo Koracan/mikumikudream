@@ -305,8 +305,8 @@ OperatorResult run_motion_edit_execute(BoneKeyEditKind kind, const Params &param
         std::snprintf(buffer, sizeof(buffer),
                       "%s: motion_edit.source_not_reproducible: re-encoding the source motion WITHOUT any edit gives "
                       "%zu bytes against the source file's %zu, and the first difference is at byte %zu. This operator "
-                      "promises that ONLY the record(s) you name change (ADR-0010's zero-overhead export surface and "
-                      "ADR-0011's byte for byte discipline), so it refuses instead of reordering keys, rewriting "
+                      "promises that ONLY the record(s) you name change (the zero-overhead export surface and "
+                      "the byte for byte discipline), so it refuses instead of reordering keys, rewriting "
                       "interpolation blocks or dropping a section behind your back. Typical causes: a light or self "
                       "shadow section (the internal motion has no channel for them), an IK section whose 'visible' "
                       "byte is not 0/1, or a file whose record order the internal representation cannot carry "

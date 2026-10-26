@@ -1,6 +1,6 @@
 # THIRD_PARTY_NOTICES
 
-本仓库（MikuMikuDream）自身以 **MIT** 发布（见仓库根 `LICENSE`）。本文件是 ADR-0005 要求
+本仓库（MikuMikuDream）自身以 **MIT** 发布（见仓库根 `LICENSE`）。本文件是发布要求
 **随二进制发行包一起附上**的第三方声明：凡是本仓库 vendored、进了链接产物、或随发行包分发的第三方代码，
 都在下面逐条列出 —— **没有列在这里的东西，我们没有分发**。
 
@@ -96,7 +96,7 @@ ZLib license」。因此 GIMPACT 的法律依据就是 §1 里已经完整重现
 
 **发布阻断项**：LGPL 选项**不被采用**。若将来有人改用 LGPL 形态的 GIMPACT（或把
 `GIMPACT-LICENSE-LGPL.TXT` 引进来），那就不再是「MIT 发布物 + 静态链接」能覆盖的组合，
-必须回到 ADR-0005 重新决策（LGPL 静态链接要求提供可重链接的目标文件，与现有发布方式冲突）。
+必须回到发布决定重新决策（LGPL 静态链接要求提供可重链接的目标文件，与现有发布方式冲突）。
 
 
 ### 1.2 GIMPACT 是否真的进了产物？（tech lead 复核，2026-09-28：**这一版没有**）
@@ -124,7 +124,7 @@ ZLib license」。因此 GIMPACT 的法律依据就是 §1 里已经完整重现
 | 许可证文件（仓库内） | `third_party/nanoem/LICENSE.MIT`（nanoem 组件本体）<br>边界说明：`third_party/nanoem/LICENSE.md`（上游的许可总览，写明 `emapp/` 等组件是 MPL） |
 | sha256 | `third_party/nanoem/LICENSE.MIT` = `4b5a6584f84f1f49b9e43440674d1b85817172cfa3a41fda91e625b443acc037`<br>`third_party/nanoem/LICENSE.md` = `bb379cc488b532eb9acb6706d771811718ed8967dcf6a3e5e0f9783a5b1eb2e9`<br>（与 `PROVENANCE.txt` 文件清单里的值一致，独立重算过） |
 | vendored 范围 | **只有上游的 `nanoem/` 子目录**（63 个文件，含 `nanoem/ext/`、`nanoem/fuzz/`、`nanoem/test/`、`nanoem/proto/`），落在 `third_party/nanoem/vendor/nanoem/`；加上上游仓库根的两份 license（`LICENSE.MIT`、`LICENSE.md`）。<br>排除项全表见 `third_party/nanoem/PROVENANCE.txt` 的「排除了哪些路径」。 |
-| 链接方式 | 静态库 `nanoem`（`NANOEM_MINIMAL=ON`、`-DNANOEM_ENABLE_BULLET=OFF`、`-DNANOEM_ENABLE_NMD=OFF`），只用于**读侧**（ADR-0002 2026-09-28 修订） |
+| 链接方式 | 静态库 `nanoem`（`NANOEM_MINIMAL=ON`、`-DNANOEM_ENABLE_BULLET=OFF`、`-DNANOEM_ENABLE_NMD=OFF`），只用于**读侧**（2026-09-28 修订） |
 | 额外条款 | **无**（MIT 单许可）。但有一条**必须写明的边界**，见 §2.1。 |
 | 逐字节校验 | `tools/verify_nanoem_vendor.py`（对上游 `git archive` 的字节逐个比对） |
 
@@ -144,11 +144,11 @@ ZLib license」。因此 GIMPACT 的法律依据就是 §1 里已经完整重现
 - 上游的 `LICENSE.MPL` **故意没有复制进来** —— 仓库里不出现它的副本，因为 MPL-2.0 覆盖的
   那部分代码本身不存在于本仓库（`PROVENANCE.txt` 末行有这句话）。因此本文件里
   **没有任何 MPL 义务**。
-- **不要把 `emapp/` 的「行为参考」误读成「引用了 MPL 代码」**：ADR-0002 修订写明它只作
+- **不要把 `emapp/` 的「行为参考」误读成「引用了 MPL 代码」**： 修订写明它只作
   行为参考、**不复制其代码**（MPL 是文件级 copyleft，搬进来之后「整个项目 MIT」就不再成立）。
 - **将来若引入 `emapp/`（或任何 MPL-2.0 文件），必须改按 MPL-2.0 处理**：被覆盖的文件要保留
   MPL、提供其源码并允许替换/重链接。「MIT 发布」这个前提随之不再成立。
-  这属于 ADR-0005 的发布阻断项级别，不要顺手搬进来。
+  这属于的发布阻断项级别，不要顺手搬进来。
 - 同理，`third_party/nanoem/vendor/nanoem/ext/qt.cc` / `qt.h` 虽然进了 vendored 树，
   但当前开关（`NANOEM_ENABLE_QT=OFF`）下**不参与编译**，不构成 Qt 依赖（见 §7）。
 
@@ -235,7 +235,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 原文出处：上游 vendoring 副本 `third_party/alembic/THIRD-PARTY.txt`
 （sha256 `6086e20867c030575d3d8f59a1c34e0ca2342c9eb4f8ce824719eb404a32c532`）。
-按 ADR-0005 的要求在这里**整段出现**，因此发行包只带本文件即可，不必再带 `THIRD-PARTY.txt`。
+按的要求在这里**整段出现**，因此发行包只带本文件即可，不必再带 `THIRD-PARTY.txt`。
 
 ```text
 ALEMBIC ATTACHMENT A — 
@@ -324,7 +324,7 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 | SPDX | `MIT` |
 | 许可证文件（**仓库内**） | **无** —— saba **没有 vendoring**，所以仓库里没有它的 license 副本（这是它与上面四节最重要的区别）。上游文件是 clone 根目录的 `LICENCE`（英式拼写、无扩展名）：检出为 1104 B / CRLF，提交里的 blob 为 1083 B / LF。 |
 | sha256 | 上游 `LICENCE` 的**提交内字节**（LF）= `11a52e2589953f2ac9b552aefb4630a0a940d0472dd2dc04a39287fe111e2a32`<br>**这是仓库外文件的哈希，不是仓库内路径的哈希**；它只为把「我们引用的是哪一版许可正文」钉死。重算：`git -C .dsh/vendor/saba show 29b8efa8b31c8e746f9a88020fb0ad9dcdcf3332:LICENCE | sha256sum`<br>（别直接对检出文件跑 `sha256sum`：那个 clone 是 CRLF，会得到 `940b824d6b1a4dffbcb6a4faa4d7c84a60d7695ea892ad1a343653ed84aceaea` —— 正是本文件开头说的那个 autocrlf 坑。） |
-| 我们怎么用它 | **语义参考；未链接、未分发。** `saba` 出现在 `src/eval/**` 与 `src/physics/**` 共 **48 行**（按行计），多数带**源文件行号引用**。参照的面：求值顺序、VMD 贝塞尔取样、IK 迭代、付与（append）语义、变形层级。原样引用三处（**内容一字未改**，只去掉了源码注释的 `//`、markdown 粗体标记与行尾的冒号 / 句号）：<br>· `src/eval/motion_sampler.h:4`「语义来源（剥掉 saba 的 InvZ 镜像后照搬语义，见 plan §10）」<br>· `src/eval/motion_sampler.cpp:32`「saba 的 `VMDBezier::FindBezierX`：e = 1e-5 的二分（**VMDAnimation.cpp:77-99**）」<br>· `src/eval/skeleton_evaluator.cpp:3`「语义出处（**只搬语义，不搬坐标系**：saba 内部到处 InvZ 把 z 取反，我们一律 MMD 左手系，ADR-0008）」 |
+| 我们怎么用它 | **语义参考；未链接、未分发。** `saba` 出现在 `src/eval/**` 与 `src/physics/**` 共 **48 行**（按行计），多数带**源文件行号引用**。参照的面：求值顺序、VMD 贝塞尔取样、IK 迭代、付与（append）语义、变形层级。原样引用三处（**内容一字未改**，只去掉了源码注释的 `//`、markdown 粗体标记与行尾的冒号 / 句号）：<br>· `src/eval/motion_sampler.h:4`「语义来源（剥掉 saba 的 InvZ 镜像后照搬语义，见 plan §10）」<br>· `src/eval/motion_sampler.cpp:32`「saba 的 `VMDBezier::FindBezierX`：e = 1e-5 的二分（**VMDAnimation.cpp:77-99**）」<br>· `src/eval/skeleton_evaluator.cpp:3`「语义出处（**只搬语义，不搬坐标系**：saba 内部到处 InvZ 把 z 取反，我们一律 MMD 左手系）」 |
 | 「未复制代码文本」这句能写吗？ | **不能确定，所以本文件不写。** 本仓库**没有做过 saba ↔ `src/eval` 的逐行 / 结构比对**，因此**既不断言抄了、也不断言没抄**。能确定的只有三条事实：① **saba 的源代码树不在本仓库**（`git ls-files` 里没有它的任何源文件）；② **没有任何 target 链接 saba**（它只以 `saba_dump.exe` 的形式跑在仓库外，供 oracle 流程手工调用）；③ 上述 48 处的形态是**注释里的语义与行号引用** —— 那是「我们说明了来源」，不是「我们证明了没有抄」。**要收口这一条只有一条路：做一次逐行 / 结构比对，把结论写回本节。** |
 | 额外条款 | **无**（MIT 单许可）。saba 自己的 `license/` 目录里有 15 份第三方许可（`ImGuizmo`、`bullet`、`fcpp`、`glfw`、`gli`、`glm`、`glslang`、`googletest`、`imgui`、`json`、`lua`、`mgenplus`（SIL OFL 字体许可）、`sol2`、`spdlog`、`tinyobjloader`）。**因为我们没有 vendor saba，这些一律不适用于本产物**，也不进本文件。 |
 
@@ -354,7 +354,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-**与二进制分发的关系（别误读）**：本节**不改变** ADR-0005 关于二进制分发的结论，也**不**声称 saba 进了
+**与二进制分发的关系（别误读）**：本节**不改变**  关于二进制分发的结论，也**不**声称 saba 进了
 链接产物或发行包 —— saba 既不在 `mmdm.exe` 里，也不在发行包里。发行包附带本文件时，这一节的作用
 就是上面说的**源码层面归属声明**：读者能从这里知道求值器的语义来源是 saba，并按 MIT 的要求看到它的
 版权行与许可正文。
@@ -377,10 +377,10 @@ Alembic 与 Imath 都是 BSD-3-Clause，两者的**第 3 条**都禁止用上游
 这一节是**前瞻清单**，不是当前义务。里面的东西一旦真的进了链接产物，就要按上面的字段规格
 补成正式条目。
 
-- **Qt 6 — LGPLv3**（GUI 里程碑，ADR-0003）。届时：
-  - **必须动态链接**（ADR-0005：静态链接 Qt 是发布阻断项）。发行包须附 LGPLv3 正文与 Qt 的版权声明，
+- **Qt 6 — LGPLv3**（GUI 里程碑）。届时：
+  - **必须动态链接**（静态链接 Qt 是发布阻断项）。发行包须附 LGPLv3 正文与 Qt 的版权声明，
     并保证终端用户能替换 Qt 库（提供 Qt 版本 pin、允许替换 `.dll`）。
-  - 只能引入 LGPLv3 兼容的模块；GPL-only 的附加模块不得进入依赖（ADR-0005 原文）。
+  - 只能引入 LGPLv3 兼容的模块；GPL-only 的附加模块不得进入依赖（原文）。
   - 版本要可复现地钉死（`aqtinstall` 的 Qt 版本进 pin）。
   - 注意：`third_party/nanoem/vendor/nanoem/ext/qt.cc` 是 nanoem 里**可选的** Qt 胶水，
     当前开关（`NANOEM_ENABLE_QT=OFF`）下**不参与编译**，所以它现在**不是** Qt 依赖，
@@ -388,11 +388,11 @@ Alembic 与 Imath 都是 BSD-3-Clause，两者的**第 3 条**都禁止用上游
 
 ## 8. 为什么**不**列 MikuMikuFormats（以及「saba 内 vendored 的那一堆」）
 
-ADR-0005 的原文要求 NOTICES「至少覆盖 saba（MIT）、MikuMikuFormats（CC0）、Bullet（zlib）、Qt（LGPLv3），
+发布要求 NOTICES「至少覆盖 saba（MIT）、MikuMikuFormats（CC0）、Bullet（zlib）、Qt（LGPLv3），
 以及 saba 内 vendored 的 glm / spdlog / sol2+lua / imgui / stb / tinyxfileloader 等」。
-这个清单在 2026-09-28 改过两次，**现在以本文件为准**（两次改动见 ADR-0005 的两个「修订」段落）。逐条对账：
+这个清单在 2026-09-28 改过两次，**现在以本文件为准**（两次改动的两个「修订」段落）。逐条对账：
 
-- **saba（MIT）—— 已单列，见 §5**（不在这一节）。ADR-0005 的第一个修订段把它移出，
+- **saba（MIT）—— 已单列，见 §5**（不在这一节）。 的第一个修订段把它移出，
   第二个修订段又把它加回：理由是 MIT 的声明义务跟着**在源码里的归属**走，而不只跟二进制链接走。
 - **saba 内 vendored 的 glm / spdlog / sol2+lua / imgui / stb / tinyxfileloader —— 一条都不用列。**
   那些库只存在于 saba 自己的构建里；我们**没有 vendor saba，也没有分发它们**。
@@ -413,9 +413,9 @@ ADR-0005 的原文要求 NOTICES「至少覆盖 saba（MIT）、MikuMikuFormats�
 
 ## 9. 分发时的硬约束（本文件的用法）
 
-1. **任何二进制发行包必须附本文件**（ADR-0005）。本文件自带全部 license 正文，
+1. **任何二进制发行包必须附本文件**）。本文件自带全部 license 正文，
    因此发行包不需要再带 `third_party/**` 下的 license 文件。
-2. **Qt 必须动态链接**；静态链接 Qt 是发布阻断项（ADR-0005）。
+2. **Qt 必须动态链接**；静态链接 Qt 是发布阻断项）。
 3. **不得声称上游背书**（见 §6）。
 4. 依赖必须可复现地钉死：本文件里每一条的 pin（commit / tarball sha256）就是「分发的二进制」与
    「仓库里的源码」对得上的依据。改了 vendoring 就同步改这里。
@@ -425,7 +425,7 @@ ADR-0005 的原文要求 NOTICES「至少覆盖 saba（MIT）、MikuMikuFormats�
 
 **这一节取代 §7 里「Qt 6 — LGPLv3（将来会加入）」那一条的时态**（§7 的其余内容与上面所有条目
 一个字都没有改）：Qt 现在**已经进了链接产物**（GUI 目标 `mmdm_gui`，票 12），所以它从「前瞻清单」
-正式变成一条必须随发行包附上的第三方声明。写法照 ADR-0005 两个「修订」段的惯例：冲突明说、旧文不删。
+正式变成一条必须随发行包附上的第三方声明。写法照两个「修订」段的惯例：冲突明说、旧文不删。
 
 | 字段 | 值 |
 |---|---|
@@ -434,9 +434,9 @@ ADR-0005 的原文要求 NOTICES「至少覆盖 saba（MIT）、MikuMikuFormats�
 | SPDX | `LGPL-3.0-only`（qtbase 的模块级许可；附加条款见下面两行） |
 | 许可证文件（仓库内） | `licenses/Qt-LGPL-3.0.txt` —— GNU LESSER GENERAL PUBLIC LICENSE v3 全文，7651 B<br>`licenses/Qt-GPL-3.0.txt` —— GNU GENERAL PUBLIC LICENSE v3 全文，35147 B<br>两份都取自 qtbase v6.11.2 源码里的 `LICENSES/`（HTTP 来源见 `licenses/README.md`） |
 | sha256 | `licenses/Qt-LGPL-3.0.txt` = `da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768`<br>`licenses/Qt-GPL-3.0.txt` = `8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903`<br>复算：`sha256sum licenses/Qt-LGPL-3.0.txt`（`licenses/.gitattributes` 是 `* -text`，所以检出字节 == 提交里的字节）。**这两个值同时被 `tools/verify_qt.py` 钉住：改一个字，构建当场红。** |
-| 链接方式 | **动态链接**：`mmdm_gui` 链接 `Qt6Core.dll` / `Qt6Gui.dll` / `Qt6Widgets.dll` 的导入库。ADR-0005：**任何静态链接 Qt 的做法都是发布阻断项**（包括打成单文件分发）。终端用户必须能替换这几个 DLL —— 发行包里它们与 exe 是分离的文件 |
+| 链接方式 | **动态链接**：`mmdm_gui` 链接 `Qt6Core.dll` / `Qt6Gui.dll` / `Qt6Widgets.dll` 的导入库。**任何静态链接 Qt 的做法都是发布阻断项**（包括打成单文件分发）。终端用户必须能替换这几个 DLL —— 发行包里它们与 exe 是分离的文件 |
 | 我们有没有改 Qt | **没有**（这是实测，不是声明）：`tools/verify_qt.py` 对 pin 列的 13 个文件（3 个 DLL、3 个导入库、Qt6 的 CMake 包与版本文件、offscreen 平台插件）**逐个 sha256** 与安装当时写下的记录比对，改一个字节就红；安装目录自己报的版本（`lib/cmake/Qt6*/Qt6*ConfigVersion.cmake`）也要与 pin 相等。若将来必须给 Qt 打补丁：改动**必须公开**（LGPL-3.0 §4 要求修改后的库按同一许可提供并说明改动），并同时更新本节与 `licenses/` |
-| 附加条款 / 边界 | ① 只引入 LGPLv3 兼容的模块（qtbase 的 Core/Gui/Widgets）；**GPL-only 的 Qt 附加模块不得进入依赖**（ADR-0005 原文）。② 本仓库**不 vendor** Qt 源码、也不把 Qt 二进制提交进 git，因此本节不附带 Qt 源码副本（获取路径见 §10.1）。③ Qt 自身内含第三方组件（FreeType / HarfBuzz / libpng / PCRE2 / zlib 等），它们的许可正文随 Qt 安装包一起分发（`<Qt>/` 树内）；本节只登记**我们链接进去的那一份义务**：LGPLv3 与 GPLv3 全文 + Qt 源码获取路径 |
+| 附加条款 / 边界 | ① 只引入 LGPLv3 兼容的模块（qtbase 的 Core/Gui/Widgets）；**GPL-only 的 Qt 附加模块不得进入依赖**（发布要求的原文）。② 本仓库**不 vendor** Qt 源码、也不把 Qt 二进制提交进 git，因此本节不附带 Qt 源码副本（获取路径见 §10.1）。③ Qt 自身内含第三方组件（FreeType / HarfBuzz / libpng / PCRE2 / zlib 等），它们的许可正文随 Qt 安装包一起分发（`<Qt>/` 树内）；本节只登记**我们链接进去的那一份义务**：LGPLv3 与 GPLv3 全文 + Qt 源码获取路径 |
 | 逐字节校验 | `tools/verify_qt.py`（13 个必需文件 + 2 份许可正文；`--self-test` 跑 14 条正控与反证） |
 | 安装器 pin | `aqtinstall` commit `7e5a5c3d95cf962cfc2f36c86ffa0d2c07f1a0d4`（= `3.3.1.dev79`，v3.3.0 + 79 commits），GitHub 归档 tarball 的 sha256 = `aaa608c6d6dad68b4071a4982bd71833039b76b823b4da8dcf0aeb6624bc7a57`。<br>**为什么钉 commit 而不是 `aqtinstall==3.3.0`**：PyPI 上最新的 3.3.0 **装不了 Qt 6.11.2**（它按版本名拼仓库目录，去找 `.../qt6_6112/qt6_6112/Updates.xml` → 404；Qt 6.11+ 只发布 `qt6_6112_msvc2022_64/` 这类按 arch 分的目录）。证据与命令见 `tools/fetch_qt.bat` 顶部与 `docs/build/qt-gui.md` §3 |
 
@@ -451,7 +451,7 @@ ADR-0005 的原文要求 NOTICES「至少覆盖 saba（MIT）、MikuMikuFormats�
 - 本文件上面那两份许可正文就取自这个 tag 的 `LICENSES/{LGPL-3.0-only,GPL-3.0-only}.txt`（sha256 已记在上表）
 
 **承诺**：任何人索要 qtbase 6.11.2 的对应源码，按上面任一路径自取即可；若上游路径失效，发行包
-按 ADR-0005 的发布流程同时提供等价副本。**我们没有对 Qt 做任何修改**，因此不存在「必须公开的补丁」。
+按的发布流程同时提供等价副本。**我们没有对 Qt 做任何修改**，因此不存在「必须公开的补丁」。
 
 ### 10.2 发行包的最小附带集合（本节的使用方式）
 
@@ -523,7 +523,7 @@ nanoem 核 commit、alembic / imath 核 tag→commit、bullet 核对下载字节
   （`platforms/qwindows.dll`、`styles/qmodernwindowsstyle.dll`、`imageformats/{qgif,qico,qjpeg}.dll`、
   `generic/qtuiotouchplugin.dll`、`tls/{qcertonlybackend,qschannelbackend}.dll`、
   `networkinformation/qnetworklistmanager.dll`）。逐文件的 sha256 在包内 `manifest.json` 的 `qt` 一节。
-* 我们没有修改 qtbase 的任何字节；**动态链接**（ADR-0005 的读法：随包分发 DLL 正是触发 LGPLv3
+* 我们没有修改 qtbase 的任何字节；**动态链接**（发布要求的读法：随包分发 DLL 正是触发 LGPLv3
   源码传递义务的那个动作，不是因为「我们改过 Qt」）。
 * 许可正文随包：`licenses/Qt-LGPL-3.0.txt`、`licenses/Qt-GPL-3.0.txt`；本仓库里它们的来源 URL 与
   sha256 记在 `licenses/README.md`（`https://raw.githubusercontent.com/qt/qtbase/v6.11.2/LICENSES/...`）。

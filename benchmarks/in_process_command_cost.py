@@ -27,11 +27,11 @@
   是两个宿主之间的常数差，不是产品。
 
 两条账不共用一个缝，差值就不归因于任何一条命令，于是「这条命令自己便宜」这件事今天量不出来。原判据那条
-绝对上界（SINGLE_DIGIT_MS，从 tests/test_106 逐字搬来）是绝对量级，ADR-0043 把它划进「只记不判」；把它
+绝对上界（SINGLE_DIGIT_MS，从 tests/test_106 逐字搬来）是绝对量级，按「只记不判」处理；把它
 改写成上面那条差之后仍然天天红，因为它判的仍是常数差。
 
 留着它的理由只有一条：这几笔账（两条路的，加同一次跑的端口地板与调用方那一端）在仓库里只有这一处记着。
-谁要重新立一条判据，先得有这几列数可读 —— 而「绝对读数只记不判」正是 ADR-0043 允许 bench 做的事。
+谁要重新立一条判据，先得有这几列数可读 —— 而「绝对读数只记不判」正是允许 bench 做的事。
 
 ## 它唯一会红的地方
 
@@ -67,7 +67,7 @@ from test_13_gui_shell import gui_environment         # noqa: E402 —— 窗口
 from registry import bench_item                       # noqa: E402 —— 待测项的声明只有那一份实现
 
 #: 那条上界常量：从 tests/test_106 逐字搬来（它原来的意思是「进程内的耗时 < 10 ms」）。它今天只作一格
-#: 的记录（absolute_budget_held.*）：绝对量级不是判据（ADR-0043），所以它不参与任何判决，数值一个字没动。
+#: 的记录（absolute_budget_held.*）：绝对量级不是判据），所以它不参与任何判决，数值一个字没动。
 SINGLE_DIGIT_MS = 10.0
 
 #: 进程内那一跑的参数：与 tests/test_106 当初那条计时跑逐字相同（python 入口、无头、稳定档）。
@@ -81,7 +81,7 @@ ORDINARY_FRAME = 0
 APPEARANCE_COMMAND = "appearance"
 
 #: 每条命令量几次、取最小的那一次（min-of-N：干扰只会加上去，所以最小值最接近「这条命令自己那笔账」；
-#: ADR-0043 把 min-of-N 算在允许的估计量里）。两条路各取各的最小值。
+#:  min-of-N 算在允许的估计量里）。两条路各取各的最小值。
 REPEATS = 5
 PORT_REPEATS = 3
 
@@ -363,7 +363,7 @@ def cannot_judge_note(spread_ms, spread_over_min, wall_ms, handler_ms):
             " not share a seam cannot be subtracted, so the old shape (in-process + SINGLE_DIGIT_MS <="
             " port) was a difference of two host constants; the numbers below are recorded so a later"
             " criterion can be founded on them (absolute milliseconds are recorded, never judged -"
-            " ADR-0043)"
+            ")"
             % (spread_ms, (spread_over_min or 0.0) * 100.0, HANDLER_CELL, wall_ms,
                ORDINARY_LABEL, handler_ms or 0.0))
 
@@ -444,7 +444,7 @@ def ordinary_command_in_process_cost():
                 "item_argv": "python benchmarks/run_bench.py --_item %s:%s" % (MODULE, ITEM_NAME),
                 "judged": ("nothing: this item hands back two accounts of the same command and a"
                            " verdict on neither of them (absolute milliseconds are recorded, never"
-                           " judged - ADR-0043)"),
+                           " judged -)"),
                 "judged_source": ("the only thing this item can red on is its own premise: a road that"
                                   " measured no account for a declared command"
                                   " (two_roads_problems), and that red path is proven in this run by"

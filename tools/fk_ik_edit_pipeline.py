@@ -7,16 +7,16 @@ r"""票 11 的可运行样例：一次完整的无头编辑 —— 转换 / 改�
 
 ## 为什么要跑在 mmdm 自己的嵌入解释器里
 
-ADR-0007 说「GUI 与 Python API 是同一个算子的两个前端」，而这里的 Python 前端就是 `mmdm` 模块本身
+ 说「GUI 与 Python API 是同一个算子的两个前端」，而这里的 Python 前端就是 `mmdm` 模块本身
 （`mmdm.execute_operator(name, **params)`，实现见 src/cli/embedded_python.cpp）—— 仓库里没有一个叫
 mmdm 的 pip 包。所以「CLI 与 Python API 双通」唯一能在一只脚本里同时演示的方式，就是让脚本跑在
 `mmdm -b --python` 里：CLI 那几步再 spawn 一个 mmdm 子进程，API 那几步就在本进程里调同一个入口。
 
 ## 四个步骤（每一行都以 `[step N/4] front=<cli|python|local>` 开头）
 
-  1. convert   fk_to_ik 建约束图（**不写任何 VMD**：ADR-0011 的「转换只建立约束」）              CLI 前端
+  1. convert   fk_to_ik 建约束图（**不写任何 VMD**： 的「转换只建立约束」）              CLI 前端
   2. retarget  ik_takeover --frames all（整段标成约束驱动）+ --frame 12 --goal ...（真动一帧）   Python 前端
-  3. bake      collapse 把约束塌陷回**纯 FK**，写出烘焙后的 VMD（ADR-0010 的交付面）             CLI 前端
+  3. bake      collapse 把约束塌陷回**纯 FK**，写出烘焙后的 VMD（的交付面）             CLI 前端
   4. export    组装交付面（**未修改**的 PMX + 烘焙 VMD），并用 sha256 证明 PMX 一个字节没动      脚本自己
 
 ## 退出码 = 哪一步失败了
@@ -42,11 +42,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节）
 
 STEP_COUNT = 4
 CLI = "cli"
-API = "python"   # 嵌入解释器里的 mmdm.execute_operator（ADR-0007 的 Python 前端）
+API = "python"   # 嵌入解释器里的 mmdm.execute_operator（的 Python 前端）
 LOCAL = "local"  # 脚本自己做的事（复制导出面 / 算哈希），不经过算子
 
 try:
@@ -71,7 +71,7 @@ def banner(step, front, what):
     print("[step %d/%d] front=%-6s %s" % (step, STEP_COUNT, front, what), flush=True)
 
 
-sha256_file = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节；ADR-0016）
+sha256_file = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节）
 
 
 def find_repo_root(start):
@@ -141,13 +141,13 @@ def operator_cause(exc):
 def invoke(step, front, operator, what, binary=None, **params):
     """跑一个算子，返回 (实际用掉的前端, 合并后的日志行)。失败抛 StepFailure(step, 原因)。
 
-    front 决定走哪条路，而两条路走的是**同一个入口** mmdm::run_operator（ADR-0007 与
+    front 决定走哪条路，而两条路走的是**同一个入口** mmdm::run_operator（与
     src/core/flag_scope.h 的纪律）：CLI 是 mmdm.exe <operator>，Python 是 mmdm.execute_operator。
     """
     if front == API:
         banner(step, API, what)
         if mmdm is None:
-            raise StepFailure(step, "'import mmdm' failed: the Python front end of ADR-0007 exists only"
+            raise StepFailure(step, "'import mmdm' failed: the Python front end exists only"
                                     " in the embedded interpreter; run this example with"
                                     " mmdm -b --python tools/fk_ik_edit_pipeline.py"
                                     " (or mise run fk_ik_edit_pipeline)")
@@ -214,7 +214,7 @@ def step2_retarget(args, binary):
 def step3_bake(args, binary):
     """烘焙：把约束塌陷回纯 FK，写出交付用的 VMD。"""
     invoke(3, front=CLI, operator="collapse",
-           what="bake: collapse collapses the constraints back to pure FK and writes them out (ADR-0010: consumers need only the unmodified PMX + this VMD)",
+           what="bake: collapse collapses the constraints back to pure FK and writes them out (consumers need only the unmodified PMX + this VMD)",
            binary=binary, model=args.model, motion=args.motion, bindings=args.bindings, output=args.baked)
     print("[INFO] [step 3/4] baked=%s bytes=%d sha256=%s"
           % (args.baked, os.path.getsize(args.baked), sha256_file(args.baked)), flush=True)
@@ -228,7 +228,7 @@ def step4_export(args, source_pmx_sha256):
                              " has no baseline to compare against, and an unverified product is"
                              " worse than no export at all" % args.model)
     exported_pmx = os.path.join(args.out_dir, os.path.basename(args.model))
-    shutil.copyfile(args.model, exported_pmx)    # 导出面是**拷贝**：PMX 依然只读（ADR-0010）
+    shutil.copyfile(args.model, exported_pmx)    # 导出面是**拷贝**：PMX 依然只读）
     after = sha256_file(args.model)
     exported = sha256_file(exported_pmx)
     product = sha256_file(args.baked)
@@ -239,7 +239,7 @@ def step4_export(args, source_pmx_sha256):
           % (args.baked, os.path.getsize(args.baked), product), flush=True)
     if after != source_pmx_sha256:
         raise StepFailure(4, "the source PMX %s was modified somewhere along the pipeline: sha256 %s became %s"
-                          " (the PMX is a read-only asset, ADR-0010)"
+                          " (the PMX is a read-only asset,)"
                           % (args.model, source_pmx_sha256, after))
     if exported != source_pmx_sha256:
         raise StepFailure(4, "the exported PMX %s is not the same bytes as the source: %s != %s"

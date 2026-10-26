@@ -297,7 +297,7 @@ def api_exit(exe, qt_bin_dir=None, timeout=300):
 def write_staging_attributes(stage_root, lines):
     """给**暂存根**写一份 .gitattributes（`%s`），覆盖渲染出来的那份文本。
 
-    规则住在被管的那棵树**旁边**（不做仓库根通配 —— 那会一次动几百个文件的字节，见 ADR-0016）。
+    规则住在被管的那棵树**旁边**（不做仓库根通配 —— 那会一次动几百个文件的字节）。
     判据用 `git check-attr text eol -- <包内那份文件>` 核它读到的正是 text=set / eol=lf。
     这份文件住在**暂存根**（包树的上一层）⇒ 它不进包、不进 manifest。
     """
@@ -305,7 +305,7 @@ def write_staging_attributes(stage_root, lines):
     path = os.path.join(stage_root, common.STAGING_ATTRIBUTES_NAME)
     with io.open(path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write("# 渲染出来的包内文本（%s 等）必须**确定行尾**：它们的 sha256 记在 manifest.json 里，\n"
-                 "# 而逐字节可复现要求同一份内容在任何机器上打出同一个包（ADR-0016）。\n"
+                 "# 而逐字节可复现要求同一份内容在任何机器上打出同一个包）。\n"
                  "# 规则住在这棵树旁边；不做仓库根通配。\n"
                  "%s\n" % (common.api_doc.API_DOC_DIR, common.STAGING_ATTRIBUTES_RULE))
     lines.append("[INFO] the line-ending rule of the staging root: %s (%s)"
@@ -362,7 +362,7 @@ def place_text_files(stage, stage_root, exe, lines, qt_bin_dir=None):
                 if payload is None:
                     return 2, lines, records
             doc_text = common.api_doc.api_doc_text(payload)
-            # 恒 LF：行尾是接口的一部分（ADR-0016），所以写的时候就把 newline 定死。
+            # 恒 LF：行尾是接口的一部分），所以写的时候就把 newline 定死。
             with io.open(target, "w", encoding="utf-8", newline="\n") as handle:
                 handle.write(doc_text)
             lines.append("[INFO] %s <- generated:%s (%d bytes; the rendered result of that registry exit)"

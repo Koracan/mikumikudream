@@ -258,7 +258,7 @@ def reset_refusal_problems(label, answer, cell, wanted_cell):
 
 #   这里原来有三条读 timeline_world.cpp 与 physics_stepper.h 的文本的判据（request_rebuild( 只许两处调用、
 #   重置的函数体里不许出现判断词、共用器械里不许出现预览的名字），连同上面对它们做反证的两条。
-#   按 ADR-0045 的次序换成读数：
+#   按的次序换成读数：
 #     原来拦：世界重新开始这件事被第二处判断（多一个调用点把世界丢掉），或者重置自己去问那个判断。
 #     现在由谁拦：switch_to_export_problems（world_rebuilt=1 rebuild_requests=1 且理由必须是那三个之一）、
 #     switch_back_problems 与 reset_problems / reset_at_the_cursor_problems（逐步账本只许在报出来的请求

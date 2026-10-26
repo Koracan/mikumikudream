@@ -78,7 +78,7 @@ def pointer_problems(text):
     """产品自己那句日志里的代码指针：指名要有一个，指名的那份文件要在盘上。
 
     换形之前它还在被指名的那份 src/ 文件里找那个符号、并要求打印这句话的那份文件里也有它 —— 那是读源码
-    文本（ADR-0045），换形后判不了，写在这里：符号还在不在它指的那份文件里、这句话是不是由那份文件打印
+    文本），换形后判不了，写在这里：符号还在不在它指的那份文件里、这句话是不是由那份文件打印
     的，从此没有判据点名。指名的文件在不在盘上是文件清单，仍在射程内。
     """
     problems = []
@@ -194,7 +194,7 @@ class TheNonFiniteRefusalNamesItsOwnApplicabilityDomainTest(unittest.TestCase):
                          "it said 'rather write nothing' yet it wrote the file out: %s" % self.refused)
 
         # 删掉的一半：原来它还打开 src/session/project_file.cpp，断言那个门就在写盘那条路上（project_write
-        # 里调了 document_is_finite）。换形后判不了什么：门在不在那条路上，只有读源码看得出（ADR-0045）。
+        # 里调了 document_is_finite）。换形后判不了什么：门在不在那条路上，只有读源码看得出）。
         # 它原来拦的那件事——一个非有限值照样被写到盘上——由上面这条用例按产物判：那份文件必须没有被写出来。
 
 

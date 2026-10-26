@@ -39,7 +39,7 @@ MMDM = os.environ.get("MMDM_EXE") or os.path.join(BUILD, "mmdm.exe")
 TMP = tmp_root.tmp_dir("t84-api-json")
 
 API_SCHEMA = "mmdm.api/15"
-#: 退出码那四个名字与四个数。判据自己写这一份期望：数来自 ADR-0024 那张表，名字来自这一版给它们起
+#: 退出码那四个名字与四个数。判据自己写这一份期望：数来自那张表，名字来自这一版给它们起
 #: 的那一组身份 —— 两样都不是被测代码造出来的。
 EXIT_CODE_IDENTITIES = (("judged_yes", 0), ("judged_no", 1), ("refused", 2), ("no_entry", 3))
 EXIT_CODES = tuple(code for _name, code in EXIT_CODE_IDENTITIES)
@@ -147,7 +147,7 @@ def ways_cell_problems(payload):
 def exit_code_identity_problems(rows, label):
     """出口报的那张退出码表 -> [点名的行]（空 = 四行、四个名字、四个数、每一行都带那两句话）。
 
-    它判的是**出口自己报的那张表**：四个身份名各占一行、各带 ADR-0024 那一个数、每一行都说得出
+    它判的是**出口自己报的那张表**：四个身份名各占一行、各带那一个数、每一行都说得出
     哪些状态给它，以及它自己那一句人话。第五个名字或第五个号在这条里就红（多一份表的意思）。
     """
     if not isinstance(rows, list) or not rows:
@@ -181,7 +181,7 @@ def exit_code_identity_problems(rows, label):
             problems.append("%s: no row carries the identity %s (this exit reports %r; the four are %r)"
                             % (label, name, sorted(numbers), sorted(wanted)))
         elif isinstance(numbers[name], bool) or numbers[name] != code:
-            problems.append("%s: the identity %s is numbered %r, the table of ADR-0024 numbers it %d"
+            problems.append("%s: the identity %s is numbered %r, the table of  numbers it %d"
                             % (label, name, numbers[name], code))
     for name in sorted(set(numbers) - set(wanted)):
         problems.append("%s: the row %s is not one of the four identities %r (a fifth code is a second"

@@ -408,7 +408,7 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
                 "scrubbed back to frame " + std::to_string(target) +
                     ", but the physics stepper did NOT report "
                     "world-rewound - the world may keep running with the history of the previous segment (the rebuild-from-the-start-frame"
-                    " required by ADR-0009 did not happen). The retroactive byte acceptance for the same frame is in the frame_mismatch below.");
+                    " that the start frame requires did not happen). The retroactive byte acceptance for the same frame is in the frame_mismatch below.");
         } else if (sample != nullptr) {
             sample->rewound = true;
         }

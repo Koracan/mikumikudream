@@ -42,4 +42,4 @@ Each term is defined in exactly one file. Reference it by name from elsewhere; n
 
 If your output contradicts an existing ADR, surface it explicitly rather than silently overriding:
 
-> _Contradicts ADR-0007 (operators are the API), but worth reopening because…_
+> _Contradicts  (operators are the API), but worth reopening because…_

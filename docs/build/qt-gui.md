@@ -43,7 +43,7 @@
 * `MMDM_QT_AUTO=1` 表示未显式给 `MMDM_QT_ROOT` 时按 `.dsh` 的候选顺序自找（`tools/verify_qt.py --print-auto-root`：主检出的 `.dsh/qt/6.11.2/msvc2022_64` 是第一自动候选），找到就打印 `[INFO] MMDM_QT_AUTO=1: Qt found automatically = …` 再照常 configure；一个候选都没有则打印找过的候选、按「这次没有 GUI」继续（rc=0，不是失败）。显式给的 `MMDM_QT_ROOT` 永远优先，`MMDM_GUI_OFF=1` 仍然表示这次就是要没有 GUI。
 * 通过校验时 configure 打印 `[OK] Qt 校验通过：…` 再 `find_package(Qt6)`；Debug 配置同样成立。
 * `build/mmdm_gui.exe` 受陈旧守卫管（`tests/run_all.py`）：改过源码要先 `mise run build` 再跑测试，否则 rc=2。
-* 档是用例集合的属性：不进快档的模块不被收集（不是 skip），汇总会报「未跑 M 条 + 怎么跑到」。发布与收尾必须显式跑一次全量档并把结果文件路径写下（ADR-0020）；自检族不在 full 里，所以「跑一切」= `--tier full` 与 `--tier self-test` 两条命令连跑（ADR-0028）。
+* 档是用例集合的属性：不进快档的模块不被收集（不是 skip），汇总会报「未跑 M 条 + 怎么跑到」。发布与收尾必须显式跑一次全量档并把结果文件路径写下；自检族不在 full 里，所以「跑一切」= `--tier full` 与 `--tier self-test` 两条命令连跑。
 
 ## `src/gpu_render/`：一组源文件，不是一个 target
 
@@ -74,7 +74,7 @@
 `i18n/catalog.tsv`（`key<TAB>语言<TAB>文本`，每条 key 都带 `en` 行；值里不许有 TAB / 换行 / 双引号）。
 构建把它部署到
 exe 同级的 `i18n/catalog.tsv`，界面在运行期读它（改文案只要重跑一次 `mise run build`）。
-行尾规则是那个目录自己的 `i18n/.gitattributes`（`text eol=lf`），不要往仓库根加通配（ADR-0016）。
+行尾规则是那个目录自己的 `i18n/.gitattributes`（`text eol=lf`），不要往仓库根加通配。
 
 ```sh
     export MMDM_UI_LANG=zh                  # 点名语言（zh / en；不给 = 系统区域，认出是哪种就用哪种）

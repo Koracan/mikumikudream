@@ -115,7 +115,7 @@ class DeriveOperatorTest(unittest.TestCase):
         self.assertEqual(values["model.name"], model["name"], "the model name recorded in the graph is wrong (it is used for the read-back reconciliation)")
         self.assertEqual(int(values["model.bone.count"]), len(bones), "the bone count recorded in the graph is wrong")
         self.assertEqual(int(values["takeover.count"]), 0,
-                         "deriving **is not** editing: the per-frame dirty flags must all be empty (the lazy takeover of ADR-0011)")
+                         "deriving **is not** editing: the per-frame dirty flags must all be empty (the lazy takeover of)")
         self.assertIn("0 taken over frame(s)", stdout, "the log has to state as well that 0 frames were taken over")
 
         limit_boxes = 0

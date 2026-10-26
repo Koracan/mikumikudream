@@ -70,7 +70,7 @@
   文本只在那张表里加一行。包内那一份与渲染结果逐字节相同、含 CR 即红那几条在
   `check_portable.check_api_doc` / `check_api_internal_doc` / `check_skill_doc` /
   `check_control_port_doc`（判据在 `tests/test_84b_packaged_api_doc.py`）。
-- 行尾规则住在暂存根的那份 `.gitattributes` 上（`* text eol=lf`，不做仓库根通配；见 ADR-0016）。判据用
+- 行尾规则住在暂存根的那份 `.gitattributes` 上（`* text eol=lf`，不做仓库根通配）。判据用
   `git check-attr text eol -- <包内那份文件>` 核它读到的是 `text=set` / `eol=lf`。规则载体不进包，它管的是
   暂存树，不是给用户的字节。
 

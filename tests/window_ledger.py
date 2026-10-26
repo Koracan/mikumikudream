@@ -705,7 +705,7 @@ WINDOWLESS_HOST_MODULES = {
         " proves it is running) and the one ordinary request that queues behind it are two wrapper calls against"
         " that one host, and the reading is the **port's own** queue account (queue.waited_ms > 120000, with the"
         " 120.0 s at which the environment tears down a half-closed idle connection falling inside it -"
-        " ADR-0034). A host with no interface layer serves both calls (run_script, and the queue account every"
+        "). A host with no interface layer serves both calls (run_script, and the queue account every"
         " answer's envelope carries) and really runs that script on its own session, so the reading is the same"
         " bytes one host over; one host is still the point - \"a request that queued for two minutes still gets"
         " its answer\" is one queue's own history (a second launch would be another queue), and that one launch"

@@ -185,7 +185,7 @@ class TheExitCodesHaveOneDefinitionTest(unittest.TestCase):
                             for row in cls.payload.get("exit_codes") or [])
         cls.helped, cls.unreadable = help_exit_code_rows(cls.help.stdout)
         print("[T84-codes] the exit reports %r; the help page renders %r; the identities this criterion"
-              " expects (ADR-0024) are %r"
+              " expects) are %r"
               % (sorted(cls.reported),
                  "(no %s section)" % EXIT_CODES_HEADING if cls.helped is None else sorted(cls.helped),
                  [name for name, _code in EXIT_CODE_IDENTITIES]))

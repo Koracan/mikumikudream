@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 #MISE description="计时读数入口：默认构建开发版，跑一次 bench 并留下人读/机读两份读数（--no-build 与 --mmdm 是逃生口）"
-"""bench 的入口：与 `mise run test` 同形，跑一次 bench 并**必然留下读数**（ADR-0037）。
+"""bench 的入口：与 `mise run test` 同形，跑一次 bench 并**必然留下读数**）。
 
 bench **不挂进** fast / full / self-test 任何一档：跑它由人显式发起，所以它不会在一个「跑一切」的
 命令里被无意带上。它自己的机器面判据住在 `mise run test --tier self-test` 的

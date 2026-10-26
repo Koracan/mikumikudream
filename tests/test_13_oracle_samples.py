@@ -100,7 +100,7 @@ class OracleSampleFilesTest(unittest.TestCase):
         self.assertIs(status["collected"], True)
         self.assertIs(status.get("default_oracle_missing"), True)
         self.assertFalse(os.path.exists(os.path.join(ORACLE, "oracle.jsonl")),
-                         "assets/oracle/oracle.jsonl was created: third-party model assets must not enter the repository (ADR-0005)")
+                         "assets/oracle/oracle.jsonl was created: third-party model assets must not enter the repository)")
         recorded = {entry["sample"]: entry["sha256"] for entry in status["collected_samples"]}
         expected = {sample: item[0] for sample, item in SAMPLES.items()}
         expected.update(NOCAM_SAMPLES)

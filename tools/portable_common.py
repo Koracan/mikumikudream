@@ -27,7 +27,7 @@ import control_port_doc  # noqa: E402 —— 包内那份控制端口文档的�
 import dsh_root  # noqa: E402 —— 仓库根（.dsh/ 寻址的唯一实现也认这个）
 import skill_doc     # noqa: E402 —— 包内那份 SKILL 的渲染与判据（与那份文档**同一趟**产出）
 
-import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节）
 
 REPO_ROOT = dsh_root.REPO_ROOT
 
@@ -55,7 +55,7 @@ RUNTIME_DIRS = ("config", "projects", "cache")
 #: mcp 那个前端随包走的那几份（包装程序 + 两个 shim，票 07/08 放进仓库的那一批）。
 #: 它们**不是第三方文件**：Qt 的部署白名单一个字都不动（那不是它管的事），进的是下面那张随包文本表 ——
 #: 包内清单与部署白名单的双向对账就是从它长出来的。**bash 那一份的字节就是它的可执行性**，所以是按
-#: 字节搬（copy_shipped_text_files），不是渲染（见 mcp/.gitattributes 与 ADR-0016）。
+#: 字节搬（copy_shipped_text_files），不是渲染（见 mcp/.gitattributes）。
 MCP_DIR = "mcp"
 MCP_FILES = ("mmdm-mcp.py", "mmdm-mcp", "mmdm-mcp.ps1")
 
@@ -162,7 +162,7 @@ ZIP_CREATE_SYSTEM = 0   # MS-DOS：跨平台可复现的那一个取值
 
 # ============================ 小工具 ============================
 
-sha256_file = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节；ADR-0016）
+sha256_file = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节）
 
 
 def read_json(path):
@@ -183,7 +183,7 @@ def write_json(path, data):
 
 #: 暂存区里**渲染出来的文本**住在哪：打包脚本在自己的暂存根上写一份 .gitattributes（见
 #: tools/pack_portable.write_staging_attributes），规则是 text eol=lf —— 判据用 git check-attr
-#: text eol -- <那份文件> 核它（ADR-0016：谁被记了字节，就给谁一条确定行尾的规则）。
+#: text eol -- <那份文件> 核它（谁被记了字节，就给谁一条确定行尾的规则）。
 #: **刻意不做仓库根通配**：那份文件不是仓库里的文件，它是被记账的**包内字节**（sha 进
 #: manifest.json），规则住在它旁边的那棵树里。
 STAGING_ATTRIBUTES_NAME = ".gitattributes"
