@@ -14,7 +14,6 @@ IK 段规范（每帧一条记录，记录里每根骨一个 0/1 字节），不
 
 与 07 的接缝：本模块用 set_controller_value 在 IK 骨上写一帧的键（「抓住这条 IK」），不去驱动窗口。
 """
-import copy
 import json
 import math
 import os
