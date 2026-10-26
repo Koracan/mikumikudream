@@ -39,6 +39,7 @@ const char* when_name(mmdm::SessionCellWhen when) {
     case mmdm::SessionCellWhen::WhenDigestIsNamed: return "WhenDigestIsNamed";
     case mmdm::SessionCellWhen::WhenTheDigestIsAboutAFrame: return "WhenTheDigestIsAboutAFrame";
     case mmdm::SessionCellWhen::WhenTheIkGraphIsNamed: return "WhenTheIkGraphIsNamed";
+    case mmdm::SessionCellWhen::WhenTheControllerValueIsNamed: return "WhenTheControllerValueIsNamed";
     }
     return "unknown";
 }

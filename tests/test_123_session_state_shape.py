@@ -29,6 +29,7 @@ WHEN_APPEARANCE = "WhenAppearanceIsNamed"
 WHEN_DIGEST = "WhenDigestIsNamed"
 WHEN_ABOUT_A_FRAME = "WhenTheDigestIsAboutAFrame"
 WHEN_IK_GRAPH = "WhenTheIkGraphIsNamed"
+WHEN_CONTROLLER_VALUE = "WhenTheControllerValueIsNamed"
 TIMINGS = (ALWAYS, WITH_THE_SESSION, WHEN_EVIDENCE, WHEN_APPEARANCE, WHEN_DIGEST, WHEN_ABOUT_A_FRAME)
 SESSION_CELLS = 26
 ENVELOPE_CELLS = 2
@@ -130,6 +131,9 @@ def expected_cells(table, has_a_session_object, evidence, appearance, digest, ab
                 out.append(name)
         elif when == WHEN_IK_GRAPH:
             # 这一份器械的几份答案没有一个点名图那条读数（与 digest 同一形状：那三格只在点名时出现）
+            continue
+        elif when == WHEN_CONTROLLER_VALUE:
+            # 同一形状：这一份器械的答案没有一个点名 controller_value 那条读数；那十格由 test_241 点到
             continue
         else:
             raise AssertionError("the instrument reports a timing this criterion does not know: %r" % when)

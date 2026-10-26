@@ -43,7 +43,8 @@ TAG_ENTRY_PARAM = "ENTRY_PARAM"
 WAY_TOKENS = ("execute", "invoke")
 VISIBILITY_TOKENS = ("visible", "internal")
 WHEN_TOKENS = ("Always", "WithTheSession", "WhenEvidenceIsNamed", "WhenAppearanceIsNamed",
-              "WhenDigestIsNamed", "WhenTheDigestIsAboutAFrame", "WhenTheIkGraphIsNamed")
+              "WhenDigestIsNamed", "WhenTheDigestIsAboutAFrame", "WhenTheIkGraphIsNamed",
+              "WhenTheControllerValueIsNamed")
 KIND_TOKENS = ("Action", "NamedReading", "Count")
 CONTEXT_TOKENS = ("None", "Session")
 COUNT_CELLS = ("version", "lines", "declarations", "context", "params", "impl", "fk", "write_backs",
