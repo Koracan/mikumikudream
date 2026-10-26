@@ -58,6 +58,7 @@ enum class SessionCell {
     DigestScope,
     DigestValue,
     DigestFrame,
+    DigestsComputed,
     IkGraphConstraints,
     IkGraphTakenOver,
     IkGraphSource,
@@ -128,6 +129,8 @@ struct SessionDigest {
     std::string scope;
     std::string value;
     long long frame = -1;
+    //   这一趟算了几份内容摘要（一帧的全模型摘要算一份）：默认路径上是 0，只有点名要它的请求才让它长。
+    long long content_digests = 0;
 };
 
 struct SessionIkGraph {

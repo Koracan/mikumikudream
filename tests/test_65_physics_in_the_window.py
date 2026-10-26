@@ -63,12 +63,12 @@ PHYSICS_LINE = re.compile(
     r"^\[PHYSICS\] window op (?P<index>\d+) has_session=(?P<has_session>[01]) profile=(?P<profile>\S+) "
     r"origin=(?P<origin>\S+) substeps=(?P<substeps>\d+) step_seconds=(?P<step_seconds>\S+) "
     r"stepper=(?P<stepper>[01]) advanced=(?P<advanced>[01]) frame=(?P<frame>-?\d+) bones=(?P<bones>\d+) "
-    r"world_sha256=(?P<world_sha256>\S+) bone_sha256=(?P<bone_sha256>\S+) "
-    r"pose_sha256=(?P<pose_sha256>\S+) vertex_sha256=(?P<vertex_sha256>\S+)$")
+    r"pose=(?P<pose>\S+)$")
 STATUS_LINE = re.compile(
     r"^\[STATUS\] window op (?P<index>\d+) path=(?P<path>\S*) from_queue=(?P<from_queue>[01]) "
     r"statusbar=(?P<statusbar>.*)$")
 STATE_JSON = re.compile(r"^\[STATE-JSON\] (?P<json>\{.*\})$")
+NAMED_DIGEST = re.compile(r"^\[NAMED-DIGEST\] (?P<json>\{.*\})$")
 ACTION_LINE = re.compile(
     r"^\[OK\]\s+window action (?P<name>\S+) found=1 objectName=(?P<objectName>\S+) "
     r"menu=(?P<menu>\S+) command=(?P<command>\S+) ticket=(?P<ticket>\d+) label=(?P<label>.*)$")
@@ -119,6 +119,22 @@ def script_state_answer():
     """最后一步读机读会话状态：那两格不再印在状态行上，读数从它自己的出口取。"""
     return ("import json",
             "print('[STATE-JSON] ' + json.dumps(mmdm.invoke_operator('state')['data'], sort_keys=True))")
+
+
+def script_named_digest(frame):
+    """点名求这一帧的全模型内容摘要：内容摘要只在点名时才算，这一条判据就是点名的那个人。"""
+    return ("import json",
+            "print('[NAMED-DIGEST] ' + json.dumps(mmdm.invoke_operator('digest', scope='frame', frame=%d,"
+            " start_frame='None', preview='None')['data'], sort_keys=True))" % frame)
+
+
+def named_digest(proc):
+    for line in (proc.stdout or "").splitlines():
+        match = NAMED_DIGEST.match(line.strip())
+        if match:
+            return json.loads(match.group("json"))
+    raise AssertionError("this run named no content digest at all, so the criterion it is here for judged"
+                         " nothing:\n%s" % text_of(proc))
 
 
 def state_answer(proc):
@@ -272,11 +288,11 @@ def assert_preview_physics_runs(test, on_proc, off_proc, frame, min_units, min_m
     test.assertEqual(off["stepper"], "0", "a session with profile=none must not have a stepper: %s" % off["raw"])
     test.assertEqual(int(on["frame"]), frame, on["raw"])
     test.assertEqual(int(off["frame"]), frame, off["raw"])
-    test.assertNotEqual(on["world_sha256"], off["world_sha256"],
-                        "physics on and off give exactly the same bone digests on the **same frame** => physics "
+    #   帧的全模型内容摘要退出默认路径之后，"物理进没进求值结果"由姿态水印判：物理写回的正是姿态通道。
+    test.assertNotEqual(on["pose"], off["pose"],
+                        "physics on and off give exactly the same pose watermark on the **same frame** => physics "
                         "did not get into the evaluated result: %s vs %s"
                         % (on["raw"], off["raw"]))
-    test.assertNotEqual(on["bone_sha256"], off["bone_sha256"], "%s vs %s" % (on["raw"], off["raw"]))
     rows_on, _ = read_bone_dump(dump_on)
     rows_off, _ = read_bone_dump(dump_off)
     test.assertTrue(rows_on, "the bone exit wrote out no bone at all: %s" % dump_on)
@@ -525,9 +541,9 @@ class PrerollFaithfulnessTest(unittest.TestCase):
         plain = last_physics(self.plain)
         self.assertIsNotNone(plain, text_of(self.plain))
         print("[T65] preroll (the window and the export both take the default profile %s): over %d bones at the start frame the window and bake --ground-truth are "
-              "**byte-for-byte identical**; the window [PHYSICS] world_sha256 with the default preroll %s vs with it off (%s) %s"
-              % (DEFAULT_PROFILE, len(window), step["world_sha256"],
-                 os.path.basename(self.zero_profile), plain["world_sha256"]))
+              "**byte-for-byte identical**; the window [PHYSICS] pose watermark with the default preroll %s vs with it off (%s) %s"
+              % (DEFAULT_PROFILE, len(window), step["pose"],
+                 os.path.basename(self.zero_profile), plain["pose"]))
 
     def test_the_preroll_really_reaches_the_window(self):
         self.assertEqual(self.plain.returncode, 0, text_of(self.plain))
@@ -535,9 +551,9 @@ class PrerollFaithfulnessTest(unittest.TestCase):
         without = last_physics(self.plain)
         self.assertIsNotNone(with_preroll, self.blob)
         self.assertIsNotNone(without, text_of(self.plain))
-        self.assertNotEqual(with_preroll["world_sha256"], without["world_sha256"],
-                            "the window start frame is bit-for-bit identical with preroll on and off => preroll never reached the window path")
-        self.assertNotEqual(with_preroll["bone_sha256"], without["bone_sha256"])
+        self.assertNotEqual(with_preroll["pose"], without["pose"],
+                            "the window start frame carries the same pose watermark with preroll on and off =>"
+                            " preroll never reached the window path")
 
 
 class ProfileIdentityTest(unittest.TestCase):
@@ -689,7 +705,8 @@ class TheBuiltinFallbackIsTheSameProfileTest(unittest.TestCase):
                 shutil.copy2(candidate, os.path.join(cls.isolated, name))
         cls.ops = ["--script", script_file(script_load(os.path.join(ROOT, FIXTURE_MODEL),
                                                         os.path.join(ROOT, FIXTURE_MOTION)) +
-                                            (script_frame(FIXTURE_FRAME),) + script_state_answer())]
+                                            (script_frame(FIXTURE_FRAME),) +
+                                            script_named_digest(FIXTURE_FRAME) + script_state_answer())]
         cls.named = cls.probe(cls.environment.exe, ROOT, {})
         cls.builtin = cls.probe(os.path.join(cls.isolated, "mmdm_gui.exe"), cls.isolated,
                                 {"MMDM_PROFILES_DIR": cls.empty})
@@ -703,7 +720,7 @@ class TheBuiltinFallbackIsTheSameProfileTest(unittest.TestCase):
         return subprocess.run([exe, "python", *cls.ops], capture_output=True, text=True,
                               encoding="utf-8", errors="replace", env=env, cwd=cwd)
 
-    def test_both_ways_are_the_same_profile_bone_for_bone(self):
+    def test_both_ways_are_the_same_profile_byte_for_byte(self):
         named = last_physics(self.named)
         builtin = last_physics(self.builtin)
         self.assertEqual(named["stepper"], "1", text_of(self.named))
@@ -711,13 +728,26 @@ class TheBuiltinFallbackIsTheSameProfileTest(unittest.TestCase):
         self.assertEqual(named["profile"], builtin["profile"])
         self.assertEqual(named["substeps"], builtin["substeps"])
         self.assertEqual(named["bones"], builtin["bones"])
-        for field in ("world_sha256", "bone_sha256", "vertex_sha256", "pose_sha256"):
-            self.assertEqual(named[field], builtin[field],
-                             "the built-in fallback and the named stable differ on %s => the two are not the same profile: "
-                             "\n   named   %s \n  builtin %s" % (field, named["raw"], builtin["raw"]))
-        print("[T65] built-in fallback: origin=%s and origin=%s have bit-identical world/bone/vertex/pose digests at frame %d "
-              "(world=%s...)" % (builtin["origin"], named["origin"], FIXTURE_FRAME,
-                               named["world_sha256"][:16]))
+        #   两种 profile 的同不同答，判的是**这一帧的内容摘要**（两条臂各自点名求一次）：
+        #   骨矩阵、世界/局部矩阵、顶点、法线、姿态全在里面，不是"换一个主语"。
+        named_frame = named_digest(self.named)
+        builtin_frame = named_digest(self.builtin)
+        for side, answer in (("named", named_frame), ("builtin", builtin_frame)):
+            self.assertEqual(answer.get("digest_scope"), "frame",
+                             "%s: the named digest is not about a frame: %s" % (side, json.dumps(answer)))
+            self.assertEqual(answer.get("digest_frame"), FIXTURE_FRAME,
+                             "%s: the named digest is about frame %r and the session stands on %d: %s"
+                             % (side, answer.get("digest_frame"), FIXTURE_FRAME, json.dumps(answer)))
+            self.assertRegex(str(answer.get("digest_value") or ""), SHA256,
+                             "%s: the named digest is not a sha256: %s" % (side, json.dumps(answer)))
+        self.assertEqual(named_frame["digest_value"], builtin_frame["digest_value"],
+                         "the built-in fallback and the named stable hand over different content digests for"
+                         " frame %d => the two are not the same profile: \n   named   %s \n  builtin %s"
+                         % (FIXTURE_FRAME, named_frame["digest_value"], builtin_frame["digest_value"]))
+        print("[T65] built-in fallback: origin=%s and origin=%s give the same content digest at frame %d "
+              "(%s...), each named by its own arm"
+              % (builtin["origin"], named["origin"], FIXTURE_FRAME,
+                 named_frame["digest_value"][:16]))
 
     def test_the_fallback_is_named_and_not_silent(self):
         blob = text_of(self.builtin)

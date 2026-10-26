@@ -191,6 +191,25 @@ std::string request_from_params(const Params &params, TimelineRequest &request) 
         step.last = static_cast<FrameIndex>(last);
         request.steps.push_back(step);
     }
+    if (names(params, "digest")) {
+        const std::string text = value_of(params, "digest");
+        std::size_t begin = 0;
+        while (begin <= text.size()) {
+            const std::size_t comma = text.find(',', begin);
+            const std::string piece =
+                text.substr(begin, comma == std::string::npos ? std::string::npos : comma - begin);
+            long long frame = 0;
+            if (!parse_int(piece, frame) || frame < 0) {
+                return "timeline_dump needs --digest as non-negative decimal frames, comma separated (for example"
+                       " 5 or 5,7), the frames whose whole-model content digest this run has to hand over; got '" +
+                       piece + "'; nothing was done";
+            }
+            request.digest_frames.push_back(static_cast<FrameIndex>(frame));
+            if (comma == std::string::npos)
+                break;
+            begin = comma + 1;
+        }
+    }
     if (request.steps.empty()) {
         TimelineRequestStep step;
         step.kind = TimelineStepKind::Scrub;
@@ -257,9 +276,8 @@ std::string request_from_params(const Params &params, TimelineRequest &request) 
                " <name|path> or drop --substeps; nothing was done";
     }
     if (request.model_path.empty() && request.project_load_path.empty()) {
-        return "timeline_dump needs --model <file.pmx> or --project-load <file.json>: the bone, vertex and pose"
-               " digests come from the evaluator's own skinning, and with no model there is no data; nothing"
-               " was done";
+        return "timeline_dump needs --model <file.pmx> or --project-load <file.json>: every frame this run"
+               " reports is one the evaluator computed, and with no model there is no data; nothing was done";
     }
     return {};
 }
@@ -288,14 +306,15 @@ Operator make_timeline_dump_operator() {
     Operator op{"timeline_dump", {kWayExecute, false, false, OperatorVisibility::Internal, true}};
     op.summary =
         "run the timeline headlessly on its own session and write the data it would display as one JSON"
-        " report: every request's frame, the bone / vertex / normal / pose digests, cache hit or miss, where the"
-        " physics world stopped and whether it was rebuilt; the answer names the file it wrote (path, bytes,"
-        " sha256) instead of carrying the report";
+        " report: every request's frame identity and pose watermark, cache hit or miss, where the"
+        " physics world stopped and whether it was rebuilt; the frames this run was told to name with --digest"
+        " also carry their whole-model content digest, which is computed for those frames only; the answer names"
+        " the file it wrote (path, bytes, sha256) instead of carrying the report";
     op.params = {
         {"output", true, "where that JSON report is written", "", ParamType::Text},
         {"model", false,
          "the model (.pmx) the geometry comes from; the evaluator's own skinning produces every vertex, normal"
-         " and bone position this run reports",
+         " and bone position a named content digest covers",
          "", ParamType::Text},
         {"motion", false, "the motion (.vmd) to play; a camera track inside it is the session's camera source too", "",
          ParamType::Text},
@@ -320,6 +339,11 @@ Operator make_timeline_dump_operator() {
          " accelerator and every byte of the result stays the same",
          "", ParamType::Switch},
         {"camera-aspect", false, aspect_help(), "", ParamType::Number},
+        {"digest", false,
+         "the frames whose whole-model content digest this run names, comma separated (for example 5 or 5,7)."
+         " A content digest is computed only when a request names it: without this parameter the run computes"
+         " none, and a named frame the run never stands on is refused by name",
+         "", ParamType::Text},
         {"scrub", false, "frames to scrub to, in the order given, comma separated (for example 0,1,2,30)", "",
          ParamType::Text},
         {"play", false, "first-last frames to play through, one frame at a time (for example 0-40)", "",

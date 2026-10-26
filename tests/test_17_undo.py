@@ -343,7 +343,7 @@ class UndoRestoresTheRecordedBytesTest(UndoCase):
         proc_ref, ref = timeline_dump("c5-reference", self.model, self.source,
                                       "--profile", "none", "--scrub", str(frame))
         self.assertEqual(proc_ref.returncode, 0, text_of(proc_ref))
-        reference_pose = ref["requests"][0]["frames"]["pose_sha256"]
+        reference_pose = ref["requests"][0]["pose_sha256"]
         proc, data = self.undo_run("c5-edit-undo", [setkey_op(bone, frame, "9,-9,9", "0,0,0,1"), "undo"])
         edit, undo = op_of(data, 0), op_of(data, 1)
         self.assertEqual(proc.returncode, 0, text_of(proc))

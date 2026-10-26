@@ -238,8 +238,10 @@ class TheDigestOperatorTest(unittest.TestCase):
         environment = gui_environment()
         env = dict(os.environ)
         env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
+        #   帧那一格由这一趟点名要（--digest）：内容摘要只在有人点名时才算，而这一条判据就是点名的那个人。
         proc = subprocess.run([CLI, "timeline_dump", "--output", path, "--model", model,
-                               "--motion", motion, "--scrub", str(WARM_FRAME)],
+                               "--motion", motion, "--scrub", str(WARM_FRAME),
+                               "--digest", str(WARM_FRAME)],
                               capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, cwd=ROOT)
         if proc.returncode != 0 or not os.path.isfile(path):
             raise AssertionError("what this repository hands over today could not be read"
@@ -249,8 +251,12 @@ class TheDigestOperatorTest(unittest.TestCase):
         hits = [request for request in data["requests"] if request["frame"] == WARM_FRAME]
         if not hits:
             raise AssertionError("the timeline dump carries no request for frame %d" % WARM_FRAME)
-        return {"edit_data": data.get("edit_before_sha256"),
-                "frame": hits[-1]["frames"]["digest"]}
+        named = (data.get("named_digests") or {}).get(str(WARM_FRAME))
+        if not named:
+            raise AssertionError("the timeline dump named no content digest for frame %d although this run"
+                                 " asked it to (--digest %d): %s"
+                                 % (WARM_FRAME, WARM_FRAME, fold(json.dumps(data)[:400])))
+        return {"edit_data": data.get("edit_before_sha256"), "frame": named}
 
     @classmethod
     def console_face(cls, model, motion):

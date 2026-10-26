@@ -50,5 +50,8 @@ class TimelineSessionDigests : public DigestSources {
 
 bool named_edit_data_digest(TimelineSession &session, std::string *hex, std::string *problem);
 
+//   点名求一帧的内容摘要（scope=frame），走 content_digest 算子那一条路：它要求会话正站在这一帧上。
+bool named_frame_digest(TimelineSession &session, FrameIndex frame, std::string *hex, std::string *problem);
+
 }
 }

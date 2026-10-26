@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """第四刀（票 07）：删掉的十二条是"同一帧换一条路算出来还是同样的字节"这一件坏事的四个路径变体（留三路一致与 cache hit 两条）、一条 edit 数据的重演、三条 CLI 旧旗标与形状判据（旧物已删）、两条把探针十步逐行钉住的控件序列，以及窗口 PNG 与 smoke 契约两条（截图与控件各有自己的模块）。重新立控件序列的条件：它变成控件自报的读数格。
-票 15a 削过：删了 4 句判词（"edit data"、回到第 2 帧两次数值不同那句、缓存交了别的帧那句、"is not in [start, end]"）；退出码、wrote_edit 的帧、frame_mismatch / cache_mismatch 与两份摘要仍在判。重新立的条件：这些各给出具名的格。"""
+票 15a 削过：删了 4 句判词（"edit data"、回到第 2 帧两次数值不同那句、缓存交了别的帧那句、"is not in [start, end]"）；退出码、wrote_edit 的帧、cache_mismatch 与两份摘要仍在判。重新立的条件：这些各给出具名的格。
+票 10 改过：帧的全模型内容摘要退出默认路径（只在 --digest 点名时才算），所以这一趟的每一格不再有 frames；
+"同一帧的三条路交同一份答案"改判身份 / 姿态水印 / 时间 / 相机那几格，缓存交回别的帧那条反证改判
+cached_frame / cached_identity / 姿态水印（都是产品自报的格）。frame_mismatch 那一格留着，但它现在比的是
+姿态水印（"这一帧的姿态变了没有"），不是整份摘要：同一帧第二次到达而水印不同，就是那条
+"任何一帧 == 从头跑到那一帧"的现场自证在红。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import hashlib
 import json
@@ -37,6 +42,7 @@ FPS = 30
 
 FRAME_IDENTITY = re.compile(
     r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/sequence:\d+/edit:\d+/bones:\d+/vertices:\d+$")
+EDIT_VERSION = re.compile(r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/sequence:\d+/edit:(?P<edit>\d+)/")
 
 
 PANEL_LINE = re.compile(
@@ -47,8 +53,7 @@ PANEL_LINE = re.compile(
     r"interval_ms=(?P<interval_ms>\d+\.\d+) beat_count=(?P<beat_count>-?\d+) "
     r"schedule_lag_ms=(?P<schedule_lag_ms>-?\d+) "
     r"time=(?P<time>\S+) seconds=(?P<seconds>\S+) cache=(?P<cache>\S+) has_session=(?P<has_session>\d) "
-    r"edit_records=(?P<edit_records>\d+) bone=(?P<bone>\S*) vertex=(?P<vertex>\S*) "
-    r"digest=(?P<digest>\S*) error=(?P<error>.*?) load_end=(?P<load_end>-?\d+) "
+    r"edit_records=(?P<edit_records>\d+) error=(?P<error>.*?) load_end=(?P<load_end>-?\d+) "
     r"identity=(?P<identity>\S*) frame_error=(?P<frame_error>.*)$")
 
 
@@ -159,13 +164,27 @@ def preroll_profile(blend_steps=20, hold_steps=200):
     return path
 
 
-def frames_of(data, frame):
+def sample_of(data, frame):
     hits = [s for s in data["requests"] if s["frame"] == frame]
-    return hits[-1]["frames"] if hits else None
+    return hits[-1] if hits else None
 
 
-def digest_map(data):
-    return {s["frame"]: s["frames"]["digest"] for s in data["requests"]}
+#   同一帧的三条路要交出同一份答案：判的是"这一帧是谁"的那几格（身份、姿态水印、时间、相机、编辑身份），
+#   不是这一次走的是哪条路（cache / kind / index 与世界的起止帧本来就随路不同）。
+FRAME_CELLS = ("frame", "frame_identity", "pose_sha256", "edit_identity", "time", "camera")
+
+
+def frame_cells(sample):
+    return {name: (sample or {}).get(name) for name in FRAME_CELLS}
+
+
+def identity_map(data):
+    return {s["frame"]: s["frame_identity"] for s in data["requests"]}
+
+
+def edit_version_of(identity):
+    match = EDIT_VERSION.match(str(identity or ""))
+    return int(match.group("edit")) if match else None
 
 
 def panel_states(text):
@@ -266,13 +285,20 @@ class ScrubInvarianceTest(unittest.TestCase):
         proc_back, back = timeline_dump("inv-back", "--scrub", "12,%d" % target)
         for proc in (proc_play, proc_jump, proc_back):
             self.assertEqual(proc.returncode, 0, text_of(proc))
-        play_fp = frames_of(play, target)
-        jump_fp = frames_of(jump, target)
-        back_fp = frames_of(back, target)
-        detail = ("sequential playback digest=%s\ndirect seek digest=%s\nseek forward then back digest=%s"
-                  % (play_fp["digest"], jump_fp["digest"], back_fp["digest"]))
-        self.assertEqual(play_fp, jump_fp, "sequential playback and a direct seek are not bit-for-bit identical: \n " + detail)
-        self.assertEqual(play_fp, back_fp, "seek forward and back and a direct seek are not bit-for-bit identical: \n " + detail)
+        play_fp = frame_cells(sample_of(play, target))
+        jump_fp = frame_cells(sample_of(jump, target))
+        back_fp = frame_cells(sample_of(back, target))
+        detail = ("sequential playback %s\ndirect seek %s\nseek forward then back %s"
+                  % (json.dumps(play_fp, sort_keys=True), json.dumps(jump_fp, sort_keys=True),
+                     json.dumps(back_fp, sort_keys=True)))
+        self.assertEqual(play_fp, jump_fp, "sequential playback and a direct seek answer different frames:"
+                                           " \n " + detail)
+        self.assertEqual(play_fp, back_fp, "seek forward and back and a direct seek answer different"
+                                           " frames: \n " + detail)
+        for cells in (play_fp, jump_fp, back_fp):
+            self.assertRegex(str(cells["frame_identity"]), FRAME_IDENTITY,
+                             "the identity this criterion compares is not the frame's identity: %r"
+                             % (cells["frame_identity"],))
         back_request = [s for s in back["requests"] if s["frame"] == target][-1]
         self.assertTrue(back_request["rewound"], "scrubbing back did not make the physics world rewind and rebuild (world-rewound)")
         self.assertEqual(back_request["world_frame_before"], 12)
@@ -287,14 +313,19 @@ class ScrubInvarianceTest(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertGreaterEqual(revisit["cache_hits"], 1, "the last time of 5,3,5 must hit the cache")
         self.assertEqual(revisit["requests"][-1]["cache"], "hit")
-        self.assertEqual(frames_of(revisit, 5), frames_of(direct, 5),
-                         "the frame that hit the cache is not bit-for-bit identical to the direct seek (the cache is "
-                         "no longer an accelerator)")
-        self.assertEqual(frames_of(revisit, 5), frames_of(revisit_off, 5))
+        hit = sample_of(revisit, 5)
+        self.assertEqual(hit["cached_frame"], 5,
+                         "the hit does not record the frame it answers: %r" % (hit["cached_frame"],))
+        self.assertEqual(frame_cells(hit), frame_cells(sample_of(direct, 5)),
+                         "the frame that hit the cache does not answer like the direct seek (the cache is "
+                         "no longer an accelerator): %s vs %s"
+                         % (json.dumps(frame_cells(hit), sort_keys=True),
+                            json.dumps(frame_cells(sample_of(direct, 5)), sort_keys=True)))
+        self.assertEqual(frame_cells(sample_of(revisit, 5)), frame_cells(sample_of(revisit_off, 5)))
         self.assertLess(revisit["evaluations"], revisit_off["evaluations"],
                         "the cache saved no evaluation at all (%s vs %s): it is not an accelerator"
                         % (revisit["evaluations"], revisit_off["evaluations"]))
-        self.assertEqual(digest_map(revisit), digest_map(revisit_off))
+        self.assertEqual(identity_map(revisit), identity_map(revisit_off))
 
 
 class TimeBaseTest(unittest.TestCase):
@@ -361,9 +392,32 @@ class EditDataTest(unittest.TestCase):
         self.assertEqual(data["edit_records_after"], 1)
         wrote = [s for s in data["requests"] if s["wrote_edit"]]
         self.assertEqual([s["frame"] for s in wrote], [2])
+        #   "那一帧变没变"由身份回答：注入写下的那个键让编辑版本动了，所以第二次走到第 2 帧时的身份
+        #   带着另一个编辑版本（同一个帧号、另一份编辑数据）。
+        versions = []
+        for request in data["requests"]:
+            version = edit_version_of(request["frame_identity"])
+            self.assertIsNotNone(version, "a request carries no edit version in its identity: %r"
+                                 % (request["frame_identity"],))
+            versions.append((request["frame"], version))
+        revisits = [version for frame, version in versions if frame == 2]
+        self.assertGreaterEqual(len(revisits), 2, "frame 2 was not visited twice: %r" % (versions,))
+        self.assertGreater(revisits[-1], revisits[0],
+                           "frame 2 came out of a scrub that WROTE a key, yet its identity's edit version did"
+                           " not move (%r -> %r): the frame that changed is not named as another one"
+                           % (revisits[0], revisits[-1]))
         self.assertTrue(any(s["frame_mismatch"] for s in data["requests"]),
-                        "not one request reports frame_mismatch although frame 2 came out different"
-                        " the second time: %s" % text_of(proc))
+                        "not one request reports frame_mismatch although frame 2 came out with another pose"
+                        " watermark the second time it was reached: %s" % text_of(proc))
+        rewritten = [s for s in data["requests"] if s["frame_mismatch"]]
+        self.assertEqual([s["frame"] for s in rewritten], [2],
+                         "the guard blamed another frame than the one the injection wrote at: %r"
+                         % ([s["frame"] for s in rewritten],))
+        self.assertIn("pose watermark differs", "\n".join(data["log"]),
+                      "the violation line does not say which watermark moved: %r" % (data["log"][-3:],))
+        self.assertFalse(any(s["cache_mismatch"] for s in data["requests"]),
+                         "the cache was blamed for handing back another frame while this run only wrote: %s"
+                         % text_of(proc))
 
 
 class CacheCorruptionProofTest(unittest.TestCase):
@@ -378,13 +432,26 @@ class CacheCorruptionProofTest(unittest.TestCase):
                         "(verdict one: it has to be loud): %r"
                         % (data["log"],))
         self.assertTrue(any(s["cache_mismatch"] for s in data["requests"]))
-        corrupted = digest_map(data)
-        self.assertEqual(corrupted[1], corrupted[0],
+        #   缓存交回的那一份是谁：命中那一格自己记着它交的是哪一帧（cached_identity），所以"第 1 帧拿到了
+        #   第 0 帧的数据"这件事由产品自报的两格判，不比字节。
+        self.assertEqual(sample_of(data, 1)["cached_identity"], sample_of(data, 0)["frame_identity"],
                          "frame 1 did not become the data of frame 0 after the off-by-one injection -- that "
-                         "counter-evidence measured nothing")
+                         "counter-evidence measured nothing (it handed back %r, frame 0 is %r)"
+                         % (sample_of(data, 1)["cached_identity"], sample_of(data, 0)["frame_identity"]))
+        self.assertNotEqual(sample_of(data, 1)["cached_identity"], sample_of(data, 1)["frame_identity"],
+                            "the wrong-frame hit handed back the identity of the frame it was asked for, so"
+                            " nothing was handed back wrongly")
+        handed = sample_of(data, 1)
+        self.assertEqual(handed["cached_frame"], 0,
+                         "the wrong-frame hit does not name the frame whose data it handed back: %r"
+                         % (handed["cached_frame"],))
+        self.assertEqual(handed["pose_sha256"], sample_of(data, 0)["pose_sha256"],
+                         "the wrong-frame hit handed back an identity of frame %r but another frame's pose"
+                         " watermark (%r vs %r)"
+                         % (handed["cached_frame"], handed["pose_sha256"], sample_of(data, 0)["pose_sha256"]))
         proc_direct, direct = timeline_dump("cache-corrupt-direct", "--scrub", "1")
         self.assertEqual(proc_direct.returncode, 0, text_of(proc_direct))
-        self.assertNotEqual(corrupted[1], frames_of(direct, 1)["digest"])
+        self.assertNotEqual(sample_of(data, 1)["cached_identity"], sample_of(direct, 1)["frame_identity"])
 
     def test_without_injection_variables_the_output_is_the_clean_one(self):
         proc, data = timeline_dump("cache-clean", "--play", "0-8")
@@ -402,8 +469,8 @@ class CacheCorruptionProofTest(unittest.TestCase):
             env={"MMDM_TIMELINE_TIME_BASE": TIME_BASE_INTEGER})
         self.assertEqual(proc_explicit.returncode, 0, text_of(proc_explicit))
         self.assertEqual(explicit["time_base"], TIME_BASE_INTEGER)
-        self.assertEqual([s["frames"] for s in explicit["requests"]],
-                         [s["frames"] for s in data["requests"]])
+        self.assertEqual([frame_cells(s) for s in explicit["requests"]],
+                         [frame_cells(s) for s in data["requests"]])
         self.assertEqual([s["time"] for s in explicit["requests"]],
                          [s["time"] for s in data["requests"]])
         self.assertFalse(any("TEST INJECTION" in line for line in explicit["log"]))

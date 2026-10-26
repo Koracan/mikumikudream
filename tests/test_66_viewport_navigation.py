@@ -78,8 +78,7 @@ PHYSICS = re.compile(
     r"^\[PHYSICS\] window op (?P<index>[0-9]+) has_session=(?P<has_session>[01]) profile=(?P<profile>[^ ]+) "
     r"origin=(?P<origin>[^ ]+) substeps=(?P<substeps>-?[0-9]+) step_seconds=(?P<step_seconds>[^ ]+) "
     r"stepper=(?P<stepper>[01]) advanced=(?P<advanced>[01]) frame=(?P<frame>-?[0-9]+) "
-    r"bones=(?P<bones>[0-9]+) world_sha256=(?P<world_sha256>[^ ]+) bone_sha256=(?P<bone_sha256>[^ ]+) "
-    r"pose_sha256=(?P<pose_sha256>[^ ]+) vertex_sha256=(?P<vertex_sha256>[^ ]+)$")
+    r"bones=(?P<bones>[0-9]+) pose=(?P<pose>[^ ]+)$")
 SHOT = re.compile(
     r"^\[OK\] gui screenshot: path=(?P<path>.+?) size=(?P<width>[0-9]+)x(?P<height>[0-9]+) "
     r"requested=(?P<req_w>[0-9]+)x(?P<req_h>[0-9]+) bytes=(?P<bytes>[0-9]+) sha256=(?P<sha256>[0-9a-f]{64}) "
@@ -412,8 +411,10 @@ class GestureTest(ProbeCase):
         self.assertAlmostEqual(float(nav["distance"]), float(navs(self.proc)[1]["distance"]),
                                delta=1e-4, msg="orbiting must not change the distance: %s" % nav["raw"])
         self.assert_camera_changed(self.proc, 2, 1, changed=True)
-        self.assertEqual(physics(self.proc)[2]["world_sha256"], physics(self.proc)[1]["world_sha256"],
-                         "the camera was turned yet the bone's world matrix changed (is the object moving?): %s" % self.blob)
+        #   帧的全模型内容摘要退出默认路径之后，这一条由姿态水印（廉价水印，仍然在默认路径上）与下一行的
+        #   上传批字节一起判：姿态没动 + 要传的字节没动 = 相机只管相机。
+        self.assertEqual(physics(self.proc)[2]["pose"], physics(self.proc)[1]["pose"],
+                         "the camera was turned yet the pose of the frame changed (is the object moving?): %s" % self.blob)
         self.assertRegex(steps(self.proc)[2]["upload"], window_batch.IDENTITY_RE,
                          "the batch cell is not an identity: %s" % self.blob)
         self.assertEqual(batch_digest(self.proc, 2), batch_digest(self.proc, 1),
@@ -514,7 +515,7 @@ class GestureTest(ProbeCase):
         self.assertAlmostEqual(float(nav["pitch"]), float(before["pitch"]), delta=1e-6, msg=nav["raw"])
         self.assertAlmostEqual(float(nav["distance"]), float(before["distance"]), delta=1e-6, msg=nav["raw"])
         self.assert_camera_changed(self.proc, 3, 2, changed=True)
-        self.assertEqual(physics(self.proc)[3]["world_sha256"], physics(self.proc)[2]["world_sha256"],
+        self.assertEqual(physics(self.proc)[3]["pose"], physics(self.proc)[2]["pose"],
                          self.blob)
 
     def test_pan_moves_the_projected_pixel_by_exactly_the_mouse_delta(self):
@@ -547,7 +548,7 @@ class GestureTest(ProbeCase):
         self.assertEqual(nav["pivot"], before["pivot"], nav["raw"])
         self.assertAlmostEqual(float(nav["yaw"]), float(before["yaw"]), delta=1e-6, msg=nav["raw"])
         self.assert_camera_changed(self.proc, 4, 3, changed=True)
-        self.assertEqual(physics(self.proc)[4]["world_sha256"], physics(self.proc)[3]["world_sha256"],
+        self.assertEqual(physics(self.proc)[4]["pose"], physics(self.proc)[3]["pose"],
                          self.blob)
 
     def test_align_camera_goes_back_to_the_session_camera_byte_for_byte(self):

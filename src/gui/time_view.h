@@ -214,9 +214,6 @@ class TimeView : public QWidget {
         std::string seconds_text;
         std::string cache;
         std::string identity;
-        std::string digest;
-        std::string bone_sha256;
-        std::string vertex_sha256;
         std::string edit_identity;
         long long edit_records = 0;
         bool has_session = false;

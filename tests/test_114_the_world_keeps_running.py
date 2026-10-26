@@ -226,7 +226,8 @@ def world_stays_put_problems(label, state, wanted_frame):
 #   的调用点、看它落在 !playing_ 那一支里、且在 session_->advance() 之前。反证是把那一行挪到分支外面再读一遍。
 #     原来拦：一拍里两个半边同时跑 - 播放时的每一拍里，常驻那一半也把世界推进一次。
 #     现在由谁拦：one_advance_per_tick_problems，两臂都是 probe 自己打印的读数 - 一臂用 play 算子走 n 拍，
-#     一臂用 set_frame 逐帧推到同一帧，两臂的 world/bone/pose/vertex_sha256 必须逐位相同。常驻那一半在
+#     一臂用 set_frame 逐帧推到同一帧，两臂的姿态水印与帧号/骨数必须逐位相同（票 10：全模型内容摘要退出
+#     默认路径之后，这一族读数改由姿态水印说同一件事）。常驻那一半在
 #     播放里也跑时，计时的那一臂一拍多跑一帧物理，四个格子里当场有一个对不上。开窗从 2 次涨到 3 次（多一个
 #     probe），理由写在 tests/window_ledger.py 那一行里面。
 #     读数接不住的一半：调用点的个数与它们的先后（一个不改变行为的重复调用点外面看不出来，因此不判）。
@@ -536,7 +537,9 @@ def frame_label(frame):
 
 def play_label(ticks):
     return "play ticks=%d" % ticks
-WORLD_IDENTITY_CELLS = ("world_sha256", "bone_sha256", "pose_sha256", "vertex_sha256")
+#   两条路走到同一帧时要交同一份世界：帧的全模型内容摘要退出默认路径之后，这一格由姿态水印
+#   （廉价水印，仍然在默认路径上）与帧号/骨数说同一件事——多推了一拍物理，姿态当场不同。
+WORLD_IDENTITY_CELLS = ("pose", "frame", "bones")
 
 
 def one_advance_per_tick_problems(label, played, pushed, frame):
@@ -609,17 +612,18 @@ class TheFramePushCarriesItsPhysicsTest(unittest.TestCase):
         control = one_advance_per_tick_problems("the ticks against the pushed frames", played, pushed, PLAY_TICKS)
         self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
         doubled = dict(played)
-        doubled["world_sha256"] = "f" * 64
+        doubled["pose"] = "f" * 64
         problems = one_advance_per_tick_problems("the ticks against the pushed frames", doubled, pushed, PLAY_TICKS)
         self.assertTrue(problems, "a clocked arm that carries one frame's physics too many is still judged fine")
         joined = "\n".join(problems)
-        self.assertIn("world_sha256", joined)
+        self.assertIn("reads pose ffffffffffff", joined,
+                      "the violation does not say which cell moved: %r" % (problems,))
         self.assertIn("f" * 12, joined)
-        self.assertIn(str(pushed["world_sha256"])[:12], joined)
+        self.assertIn(str(pushed["pose"])[:12], joined)
         empty = dict(played)
-        empty["vertex_sha256"] = "-"
+        empty["pose"] = "-"
         problems = one_advance_per_tick_problems("the ticks against the pushed frames", empty, pushed, PLAY_TICKS)
-        self.assertTrue(problems, "an arm that reports no vertex identity is still judged as compared")
+        self.assertTrue(problems, "an arm that reports no pose watermark is still judged as compared")
 
 
 if __name__ == "__main__":
