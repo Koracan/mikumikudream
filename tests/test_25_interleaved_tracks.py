@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """削过（票 05）：原来这里钉的是3 条英文句子断言（例如「interleaved.vmd: file level read then write is byte for byte」），1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
-第四刀（票 07）：删掉的三条（IK enabled 字节、light 段、self-shadow 段）与留下的 visible=2 那条是同一件坏事：读侧不能把不可复现的源当成逐字节可复现。留下的是带 first-difference 归因与"去掉 IK 段就绿"反证的那条。重新立分段变体的条件：某一段的不可复现原因与字节偏移无关。"""
+第四刀（票 07）：删掉的三条（IK enabled 字节、light 段、self-shadow 段）与留下的 visible=2 那条是同一件坏事：读侧不能把不可复现的源当成逐字节可复现。留下的是带 first-difference 归因与"去掉 IK 段就绿"反证的那条。重新立分段变体的条件：某一段的不可复现原因与字节偏移无关。
+
+票 21a：键序从钉整行字符串改成按 <name>@<frame> 逐记号解析（分隔符、换行、一个键一行都不判；分组规则见 key_groups 的注释）。重新立的条件：自检换成 k=v 的拼法。"""
 import os
 import re
 import shutil
@@ -116,6 +118,37 @@ def bone_section_end(data):
     return 54 + count * 111
 
 
+KEY_TOKEN = re.compile(r"([^\s@]+)@(\d+)")
+KEY_SEPARATOR = re.compile(r"[\s,;]+")
+
+
+def key_groups(text):
+    # a line that carries nothing but tokens continues the group above it; a labelled line starts a
+    # new one (otherwise the tail of the "file" list and the head of the "got" list would form a run
+    # that neither list has)
+    groups = []
+    for line in text.splitlines():
+        tokens = [(name, int(frame)) for name, frame in KEY_TOKEN.findall(line)]
+        if not tokens:
+            continue
+        if groups and not KEY_SEPARATOR.sub("", KEY_TOKEN.sub("", line)):
+            groups[-1].extend(tokens)
+        else:
+            groups.append(tokens)
+    return groups
+
+
+def assert_keys_in_order(case, text, wanted, what):
+    groups = key_groups(text)
+    size = len(wanted)
+    for tokens in groups:
+        for start in range(len(tokens) - size + 1):
+            if tokens[start:start + size] == wanted:
+                return
+    case.fail("%s: the keys have to come back in the order of the file %r; the <name>@<frame> tokens, group by"
+              " group, were %r" % (what, wanted, groups))
+
+
 def run_mmdm(*argv):
     return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
                           errors="replace", cwd=ROOT)
@@ -164,9 +197,10 @@ class HandmadeInterleavedTest(unittest.TestCase):
     def test_file_level_and_internal_order_round_trip(self):
         self.assertEqual(self.proc.returncode, 0, "mmdm_io_selftest went red:\n" + self.proc.stdout[-4000:])
         self.assertNotIn("[FAIL]", self.proc.stdout)
-        self.assertIn("棒@10 支点@0 棒@0 支点@10", self.proc.stdout,
-                      "the internal motion model must be able to reorder itself back into the flat order of the file (this is the load-bearing one of ticket 25)")
-        self.assertIn("笑い@5 怒り@0 笑い@0 怒り@5", self.proc.stdout, "the morph section has to go back into the file order as well")
+        assert_keys_in_order(self, self.proc.stdout, [("棒", 10), ("支点", 0), ("棒", 0), ("支点", 10)],
+                             "the internal motion model must be able to reorder itself back into the flat order of the file (this is the load-bearing one of ticket 25)")
+        assert_keys_in_order(self, self.proc.stdout, [("笑い", 5), ("怒り", 0), ("笑い", 0), ("怒り", 5)],
+                             "the morph section has to go back into the file order as well")
         roundtrip = os.path.join(WORK, "selftest", "interleaved.vmd.roundtrip.vmd")
         self.assertTrue(os.path.isfile(roundtrip), "the self test did not write the re-encoded result to disk: %s" % roundtrip)
         self.assertEqual(read_bytes(roundtrip), self.bytes, "the file-level read->write must be byte for byte identical")

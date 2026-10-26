@@ -3,7 +3,9 @@
 
 票 13：删了 9 条。summary 的逐句文案、手写 manifest 的缺失文件、不是 JSON 的 manifest、缺 profile 段与错类型这五条都在「读一份 manifest 的几个格子」这一族里各判一遍同一件事（留下的是字段名 / schema 版本 / 字节不符三条）；写两遍逐字节相同、带 stamp 跑两遍只差 stamp、abc 往返、两次烘焙同一 manifest 四条与 DeterminismCheckerTest 那一趟真实管线、test_verify_passes_for_a_fresh_manifest + 变更字节那一条重复。重新立的条件：这些形状不再由留下的那几条覆盖。
 
-第二轮（误咬表）：又删了 7 条（版本字面量 0.1.0/Release、与改字节同一件的缺文件、与缺字段同一件的错类型、参数校验的第二条、三条 checker 自证）。重新立的条件：清单的 schema 不再由 sections 那条与 08_e2e 的 compose 判。"""
+第二轮（误咬表）：又删了 7 条（版本字面量 0.1.0/Release、与改字节同一件的缺文件、与缺字段同一件的错类型、参数校验的第二条、三条 checker 自证）。重新立的条件：清单的 schema 不再由 sections 那条与 08_e2e 的 compose 判。
+
+票 21a：删了「report --manifest 的 stdout 里有 warnings (0)」——它是同一模块那条机读 warning_count == 0 的散文复述。重新立的条件：报告不再有机读的 warning_count 那一格。"""
 import hashlib
 import json
 import os
@@ -253,7 +255,6 @@ class RelativePathResolutionTest(ManifestTestCase):
 
         summary = run_mmdm("report", "--manifest", manifest, cwd=self.case_dir)
         self.assertEqual(summary.returncode, 0, "stderr=%r" % summary.stderr)
-        self.assertIn("warnings (0)", summary.stdout)
 
 DETERMINISM_DRIVER = '''
 """tools/check_determinism.py 的被测命令：在两个 run 目录里各跑一遍真实管线（含 manifest）。"""

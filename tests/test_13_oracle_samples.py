@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""第二轮（误咬表）：又删了 manifest census 存在那条（空壳）。重新立的条件：census 从诊断变成产品面。"""
+"""第二轮（误咬表）：又删了 manifest census 存在那条（空壳）。重新立的条件：census 从诊断变成产品面。
+
+票 21a：删了「三种篡改各自的红里含哪句判词」（每种仍判必须红）；matrix_layout 从钉 "3/7/11" 那句话改成与读侧的 TRANSLATION_INDEX 比。重新立的条件：读侧换成 provenance 里结构化的 indices 格。"""
 import json
 import math
 import os
@@ -7,6 +9,7 @@ import tempfile
 import unittest
 
 import oracle_common as oc
+from mmd_harness import oracle as harness_oracle
 
 ORACLE = oc.oracle_dir()
 FIXTURES = oc.fixtures_dir()
@@ -77,11 +80,10 @@ class OracleSampleFilesTest(unittest.TestCase):
         good, _, _ = oc.check_all_provenances(ORACLE, FIXTURES)
         self.assertEqual(good, [], "the positive control: the real file has to be clean")
         with tempfile.TemporaryDirectory() as tmp:
-            for mode, hint in (("sha", "does not match"), ("missing", "has no"), ("truncated", "record incomplete")):
+            for mode in ("sha", "missing", "truncated"):
                 root, _ = oc.make_tampered_oracle_root(os.path.join(tmp, mode), mode=mode)
                 problems, _, _ = oc.check_all_provenances(root, FIXTURES)
                 self.assertTrue(problems, "the %s mode was tampered with yet reported no problem => this counter-evidence is void" % mode)
-                self.assertIn(hint, problems[0], "the problem message has to say what does not pass: %s" % problems[0])
 
     def test_provenance_structure_of_the_four_skeleton_samples(self):
         for sample, (_, end, _, count) in SAMPLES.items():
@@ -90,7 +92,11 @@ class OracleSampleFilesTest(unittest.TestCase):
             self.assertEqual(provenance["frames"], {"start": 0, "end": end})
             self.assertEqual(provenance["samples"], count)
             self.assertEqual(provenance["sample"], sample)
-            self.assertIn("3/7/11", provenance["matrix_layout"])
+            rows = load_rows(os.path.join(ORACLE, sample, "oracle.jsonl"))
+            layout = harness_oracle.Oracle(rows, provenance).layout
+            self.assertEqual(harness_oracle.TRANSLATION_INDEX[layout], (3, 7, 11),
+                             "this provenance declares a matrix layout the reader puts the translation somewhere else for: "
+                             "it says %r, the reader reads %r" % (provenance["matrix_layout"], layout))
             names = {os.path.basename(str(path).replace("\\", "/"))
                      for _, path, _ in oc.provenance_pins(provenance)}
             self.assertEqual(names, {sample + ".pmx", sample + ".vmd"}, "the provenance of %s pins the wrong files" % sample)

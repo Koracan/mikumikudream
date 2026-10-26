@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """削过（票 05）：原来这里钉的是2 条英文句子断言（例如「worst-case.vmd: file level read then write is byte for byte」），3 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
-第四刀（票 08）：删掉的三条是 —— 十二个样本的自检全绿（措辞 + 聚合；逐字节那条由真实产物与 test_25 判）、以及"折叠仍拒绝不可复现的源"和"文件级自检仍报告它复现不了什么"两条（与 test_25_interleaved_tracks 是同一件坏事的第二、第三处来源）。重新立的条件：那两处在 test_25 被删而此处是唯一来源。"""
+第四刀（票 08）：删掉的三条是 —— 十二个样本的自检全绿（措辞 + 聚合；逐字节那条由真实产物与 test_25 判）、以及"折叠仍拒绝不可复现的源"和"文件级自检仍报告它复现不了什么"两条（与 test_25_interleaved_tracks 是同一件坏事的第二、第三处来源）。重新立的条件：那两处在 test_25 被删而此处是唯一来源。
+
+票 21a：删了「手抄的样本表恰好十二份」——清单数；每份样本的两个文件都在、票 08 拒过的三份在表里仍判。重新立的条件：样本表变成产品自报的读数。"""
 import os
 import re
 import shutil
@@ -173,7 +175,6 @@ class CollapseReproducesTheTwelveSamplesTest(unittest.TestCase):
                    if not os.path.isfile(os.path.join(FIXTURES, name + ".vmd"))
                    or not os.path.isfile(os.path.join(FIXTURES, name + ".pmx"))]
         self.assertEqual(missing, [], "the 12 samples of the ticket are missing files: %s" % missing)
-        self.assertEqual(len(SAMPLES), 12, "the census table of the ticket holds exactly 12")
         for name in PREVIOUSLY_REFUSED:
             self.assertIn(name, SAMPLES, "the three that ticket 08 refused must be in the manifest (otherwise it is only '9 by coincidence')")
 

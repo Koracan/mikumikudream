@@ -3,7 +3,9 @@
 
 票 13：删了「同一输入跑两遍逐字节相同」那一条——它与 test_08_manifest 里两个 run 各跑一遍真实管线的确定性判据是同一件坏事，判一次就够。重新立的条件：export_abc 不再被那一趟管线覆盖。
 
-票 01（fixture-dsl）：setUpClass 不再跑 generate_fixtures——样机取自仓里已提交的 assets/fixtures/single-body-drop.pmx/.vmd 与 chain-hang.pmx/.vmd（它们进版本库，永远在；缺一份是检出坏了，不是「这台机器没有样机」）。ROOT 从 __file__ 来而不是从 exe 路径反推：MMDM_EXE 指向别处时 assets/ 与 profiles/ 该跟着仓库走。重新立的条件：export_abc 的样机重新成为生成器的产物。"""
+票 01（fixture-dsl）：setUpClass 不再跑 generate_fixtures——样机取自仓里已提交的 assets/fixtures/single-body-drop.pmx/.vmd 与 chain-hang.pmx/.vmd（它们进版本库，永远在；缺一份是检出坏了，不是「这台机器没有样机」）。ROOT 从 __file__ 来而不是从 exe 路径反推：MMDM_EXE 指向别处时 assets/ 与 profiles/ 该跟着仓库走。重新立的条件：export_abc 的样机重新成为生成器的产物。
+
+票 21a：清单的 inputs / outputs 从「恰好这两件、按这个次序」改成「这两件都在」（产品合法地多记一件不再红）；重新立的条件：清单里少了哪一件由别的读数判不出来。"""
 import json
 import os
 import shutil
@@ -117,13 +119,16 @@ class ExportAbcFixtureTest(unittest.TestCase):
         self.assertEqual(manifest["timeline"]["frames"], 6)
 
         roles = [entry["role"] for entry in manifest["inputs"]]
-        self.assertEqual(roles, ["model", "motion"])
+        for role in ("model", "motion"):
+            self.assertIn(role, roles, "the manifest does not record the %r it read (the roles it does record: %r)" % (role, roles))
         for entry in manifest["inputs"] + manifest["outputs"]:
             path = entry["path"]
             self.assertTrue(os.path.isfile(path), "the path recorded in the manifest does not exist: %s" % path)
             self.assertEqual(entry["sha256"], sha256_of(path), "the sha256 does not match: %s" % path)
             self.assertEqual(entry["bytes"], os.path.getsize(path), "the byte count does not match: %s" % path)
-        self.assertEqual([entry["role"] for entry in manifest["outputs"]], ["mesh_abc", "expected_vertices"])
+        outputs = [entry["role"] for entry in manifest["outputs"]]
+        for role in ("mesh_abc", "expected_vertices"):
+            self.assertIn(role, outputs, "the manifest does not record the %r it wrote (the roles it does record: %r)" % (role, outputs))
         self.assertEqual(manifest["operators"][0]["name"], "export_abc")
         self.assertEqual(manifest["operators"][0]["params"]["end"], "5")
 

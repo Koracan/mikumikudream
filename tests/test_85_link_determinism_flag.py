@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """票 15：删了「cache 与图对 GUI 的意见一致」——cache 里有没有 GUI 由 test_i 的两条（两个 exe 的链接边都在）与「图比构建描述新」判，这一条是同一件事实的第二个来源。重新立的条件：图可以在 cache 说没有 GUI 时仍然有一条 GUI 链接边。
 
-第二轮（误咬表）：又删了空图那条（钉 has no target 这句话）。重新立的条件：空图的形状有一格读数能判。"""
+第二轮（误咬表）：又删了空图那条（钉 has no target 这句话）。重新立的条件：空图的形状有一格读数能判。
+
+票 21a：删了「红的理由行数 == 链接边数、每行点名一个 exe」——判的是判据自己那份报告的措辞与形状；拔掉开关就红仍由 test_iii 判、每条边都带开关由 test_i 判。重新立的条件：problems 不再逐边给出。"""
 import os
 import re
 import sys
@@ -276,20 +278,12 @@ class EveryLinkEdgeIsDeterministicTest(unittest.TestCase):
         self.assertEqual([], stale_graph_problems(BUILD_DIR),
                          "the build description was changed but there was no configure+build, so this graph cannot serve as a criterion")
 
-    def test_iii_dropping_the_switch_is_red_and_names_every_exe(self):
+    def test_iii_dropping_the_switch_is_red(self):
         doctored = strip_switch(self.graph)
         self.assertNotEqual(self.graph, doctored,
                             "the counter-evidence did not reach the graph: that switch is not in this graph in the first place (is the positive control invalid?)")
-        problems, table = graph_problems(doctored, self.rules, self.expected)
-        joined = "\n".join(problems)
+        problems, _table = graph_problems(doctored, self.rules, self.expected)
         self.assertTrue(problems, "after pulling the switch out it is still green => this criterion is vacuous")
-        missing = [line for line in problems if "the link line of" in line]
-        self.assertEqual(len(table), len(missing),
-                         "every link edge needs one line that names it (table %d rows vs %d reason lines):\n%s"
-                         % (len(table), len(missing), joined))
-        for entry in table:
-            self.assertIn(entry["exe"], joined,
-                          "when red it must name which exe it is: %s\n%s" % (entry["exe"], joined))
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

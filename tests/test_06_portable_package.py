@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """削过（票 13）：原来这里还判随包文本怎么写（Qt 源码要约的四个词、README 的五个词、README 走查里删一段要红）、GUI smoke 的 key widgets=15/15、自检的三截输出（--version / --python-info / --data-dir）、窗口路径那三条与「缺插件的 smoke」。随包文本的写法归票 04；自检后两截分别由 test_01_python_home 与 test_05_portable_data 判；窗口路径由 test_15 判（带自己的正控与反证）；缺一个平台插件与那条窗口路径的反证是同一件坏事；再打一次包比摘要与 TheZipIsByteReproducibleTest 那一条重复。留下的是包里的事实：清单、sha256、白名单两向、字节可复现、许可与四个反证。重新立的条件：包里有一件事实不再由上面任何一条判。
 
-第二轮（误咬表）：又删了 3 条（三处版本号那句 `MikuMikuDream <v> (tool version)`、zip 的 1980 纪元、proof_12 的合成读数）。重新立的条件：包里某件事实不再由整树判定 + 六条反证判。"""
+第二轮（误咬表）：又删了 3 条（三处版本号那句 `MikuMikuDream <v> (tool version)`、zip 的 1980 纪元、proof_12 的合成读数）。重新立的条件：包里某件事实不再由整树判定 + 六条反证判。
+
+票 21a：删了「git check-ignore -v 的输出里含 build」那一句（判的是那条规则写在哪一段、长什么样）；「产物被忽略」仍由 check-ignore 的退出码与 git status 判。重新立的条件：要判产物落在哪个目录段。"""
 import json
 import os
 import shutil
@@ -87,7 +89,6 @@ class TheManifestAndLayoutTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0,
                          "the packaged products must be covered by .gitignore (not covered means they can be committed by accident): %s"
                          % (proc.stdout + proc.stderr))
-        self.assertIn("build", (proc.stdout or "").replace("\\", "/"))
         status = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True,
                                 text=True, encoding="utf-8", errors="replace")
         self.assertNotIn("build/dist", (status.stdout or "").replace("\\", "/"),
