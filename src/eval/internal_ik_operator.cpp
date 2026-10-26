@@ -199,6 +199,10 @@ Operator make_internal_ik_operator() {
          "", ParamType::Numbers},
         {"goal_bone", false, "use this bone's world position as the goal point (the MMD IK bone arrangement)", "",
          ParamType::Text},
+        {"pole", false,
+         "pole point in world coordinates (MMD units) as x,y,z: the side a two link chain bends its middle link "
+         "towards; without it the side comes from the starting pose (multi link chains ignore it)",
+         "", ParamType::Numbers},
         {"initial", false,
          "starting pose (default rest): semicolon separated bone:x,y,z local euler degrees on top of the rest pose, plus twist=<degrees> to roll the chain root around the root-to-end axis",
          "", ParamType::Text},
@@ -261,6 +265,13 @@ Operator make_internal_ik_operator() {
             std::string error;
             if (!parse_triple(param("goal"), goal_position, error))
                 return fail("--goal: " + error);
+        }
+        IkPole pole;
+        if (!param("pole").empty()) {
+            std::string error;
+            if (!parse_triple(param("pole"), pole.position, error))
+                return fail("--pole: " + error);
+            pole.has = true;
         }
 
         ModelInstance model;
@@ -456,7 +467,7 @@ Operator make_internal_ik_operator() {
         }
 
         IkSolveResult solved;
-        const bool ran = solve_internal_ik(skeleton, constraint, initial, solved);
+        const bool ran = solve_internal_ik(skeleton, constraint, initial, pole, solved);
 
         {
             char buffer[512];
@@ -481,6 +492,10 @@ Operator make_internal_ik_operator() {
                           have_goal_bone ? "goal_bone" : "explicit", text_vec(solved.goal, "%.9g,%.9g,%.9g").c_str(),
                           text_vec(solved.root_position, "%.9g,%.9g,%.9g").c_str(),
                           static_cast<double>(solved.chain_length), static_cast<double>(solved.root_to_goal));
+            result.log.push_back(log_line(LogLevel::Info, buffer));
+            std::snprintf(buffer, sizeof(buffer), "internal_ik.pole: source=%s value=(%s) analytic=%s",
+                          pole.has ? "explicit" : "none", text_vec(pole.position, "%.9g,%.9g,%.9g").c_str(),
+                          solved.analytic ? "true" : "false");
             result.log.push_back(log_line(LogLevel::Info, buffer));
         }
         for (std::size_t k = 0; k < constraint.links.size(); k++) {
@@ -537,11 +552,12 @@ Operator make_internal_ik_operator() {
             char buffer[512];
             std::snprintf(buffer, sizeof(buffer),
                           "internal_ik.residual: value=%.9g value_6dp=%.6f zero_displacement=%s moved=%s outcome=%s "
-                          "iterations_used=%d chain_length=%.9g root_to_goal=%.9g",
+                          "iterations_used=%d chain_length=%.9g root_to_goal=%.9g analytic=%s",
                           static_cast<double>(solved.residual), static_cast<double>(solved.residual),
                           solved.zero_displacement ? "true" : "false", solved.moved ? "true" : "false",
                           ik_solve_outcome_name(solved.outcome), solved.iterations_used,
-                          static_cast<double>(solved.chain_length), static_cast<double>(solved.root_to_goal));
+                          static_cast<double>(solved.chain_length), static_cast<double>(solved.root_to_goal),
+                          solved.analytic ? "true" : "false");
             result.log.push_back(log_line(LogLevel::Info, buffer));
         } else {
             for (const IkSolveWarning &warning : solved.warnings) {
@@ -586,9 +602,13 @@ Operator make_internal_ik_operator() {
             json += "]}";
             json += ",\"initial\":{\"spec\":" + json::quote(initial_spec.empty() ? std::string("rest") : initial_spec) +
                     ",\"twist_degrees\":" + json::number(twist_degrees) + "}";
+            json += ",\"pole\":{\"present\":" + std::string(pole.has ? "true" : "false") + ",\"position\":[" +
+                    json::number(pole.position.x) + "," + json::number(pole.position.y) + "," +
+                    json::number(pole.position.z) + "]}";
             json += ",\"result\":{\"ok\":" + std::string(solved.ok ? "true" : "false") +
                     ",\"outcome\":" + json::quote(ik_solve_outcome_name(solved.outcome)) +
                     ",\"converged\":" + std::string(solved.converged() ? "true" : "false") +
+                    ",\"analytic\":" + std::string(solved.analytic ? "true" : "false") +
                     ",\"initial_outside_limit\":" + std::string(solved.initial_outside_limit ? "true" : "false") +
                     ",\"residual\":" + json::number(solved.residual) +
                     ",\"residual_6dp\":" + json::quote(text_number(solved.residual, "%.6f")) +

@@ -38,6 +38,13 @@ bool ik_goal_kind_from_name(const std::string &name, IkGoalKind &out);
 const char *ik_constraint_source_name(IkConstraintSource source);
 bool ik_constraint_source_from_name(const std::string &name, IkConstraintSource &out);
 
+// 极向量是解算的一档输入，只给位置：名字到位置的解析属于调用方（约束里只有名字）。
+// 没有极向量时，平面由初值里中间那一节的去向决定。
+struct IkPole {
+    bool has = false;
+    Vec3 position;
+};
+
 struct IkConstraint {
     std::string name;
     BoneIndex end_bone = -1;
@@ -100,6 +107,8 @@ struct IkSolveResult {
     bool moved = false;
     bool zero_displacement = true;
     bool initial_outside_limit = false;
+    // 两节链走闭式解（没有盒子时）；迭代解这里是 false。
+    bool analytic = false;
     int iterations_used = 0;
     std::vector<IkSolveWarning> warnings;
 
@@ -110,6 +119,6 @@ struct IkSolveResult {
 // 初值绝不参与夹取；盒外只记 warning 与标志：夹回去会让静置膝角 0 度的模型永远拖不动。
 
 bool solve_internal_ik(const SkeletonLike &skeleton, const IkConstraint &constraint,
-                       const std::vector<IkBoneTransform> &initial, IkSolveResult &result);
+                       const std::vector<IkBoneTransform> &initial, const IkPole &pole, IkSolveResult &result);
 
 }

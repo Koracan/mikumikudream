@@ -239,7 +239,7 @@ Operator make_fk_to_ik_operator() {
             probe_initial = ik_rest_world_pose(skeleton);
         }
         IkSolveResult probe;
-        const bool probe_ran = solve_internal_ik(skeleton, constraint, probe_initial, probe);
+        const bool probe_ran = solve_internal_ik(skeleton, constraint, probe_initial, IkPole{}, probe);
         if (!probe_ran) {
             std::string detail;
             for (const IkSolveWarning &warning : probe.warnings) {
