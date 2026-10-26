@@ -30,6 +30,8 @@ import fixture_bytes as fb  # noqa: E402
 
 GRAVITY = 98.0
 FRAME_RATE = 30.0
+# 镜面残差与该量自身的比：两个同形实例在镜像下的不对称只由接触求解顺序与舍入留下，真正的推力不对称是半量级
+MIRROR_RESIDUE_FRACTION = 1e-2
 
 _PROBE_CACHE = {}
 
@@ -203,7 +205,34 @@ class FallingBodyTest(PhysicsCase):
         self.assertEqual(data["contacts"]["frames_with_cross_model_contacts"], 0)
 
 
+def pendulum_swing(data):
+    pivot = body_of(data, "支点")
+    rod = body_of(data, "棒")
+    pivot0 = position(data["frames"][0], pivot["index"])
+    xs = [position(frame, rod["index"])[0] - pivot0[0] for frame in data["frames"]]
+    ys = [position(frame, rod["index"])[1] for frame in data["frames"]]
+    lengths = [distance(position(frame, rod["index"]), pivot0) for frame in data["frames"]]
+    reversals = [i for i, (a, b) in enumerate(zip(xs, xs[1:])) if a * b < 0]
+    return pivot0, xs, ys, lengths, reversals
+
+
+def gravity_scaled_profile(factor):
+    with open(PROFILE, "r", encoding="utf-8") as handle:
+        document = json.load(handle)
+    document["gravity"] = [value * factor for value in document["gravity"]]
+    os.makedirs(TMP, exist_ok=True)
+    path = os.path.join(TMP, "gravity-x%g-profile.json" % factor)
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        json.dump(document, handle, ensure_ascii=False, indent=2)
+    return path
+
+
 class PendulumTest(PhysicsCase):
+    # 摆的周期是 T = 2*pi*sqrt(L/g)，所以把重力乘 k、帧数不变，零穿越数乘 sqrt(k)。两臂各自的 150 帧窗口在两端
+    # 各可能漏掉一次穿越（±1），缩放臂把这一格放大 sqrt(k) 倍；k=4 时合计至多 3 格。
+    GRAVITY_FACTOR = 4.0
+    REVERSAL_SLACK = 3
+
     def test_fixture_pendulum_swings_around_its_static_pivot(self):
         data = probe_json("pendulum-fixture", "--model", fixture("single-joint-pendulum.pmx"), "--frames", "150")
         pivot = body_of(data, "支点")
@@ -214,21 +243,13 @@ class PendulumTest(PhysicsCase):
         self.assertEqual(joint["type"], "p2p")
         self.assertEqual(joint["type_byte"], 2)
         self.assertTrue(joint["approximate"])
-        pivot0 = position(data["frames"][0], pivot["index"])
+        pivot0, xs, ys, lengths, reversals = pendulum_swing(data)
         self.assertLess(distance(pivot0, (0.0, 1.0, 0.0)), 1e-5, pivot0)
         for frame in data["frames"]:
             self.assertLess(distance(position(frame, pivot["index"]), pivot0), 1e-6, frame["frame"])
-        xs, ys, lengths = [], [], []
-        for frame in data["frames"]:
-            point = position(frame, rod["index"])
-            xs.append(point[0])
-            ys.append(point[1])
-            lengths.append(distance(point, pivot0))
         self.assertGreater(min(lengths), 0.42, min(lengths))
         self.assertLess(max(lengths), 0.45, max(lengths))
-        reversals = [i for i, (a, b) in enumerate(zip(xs, xs[1:])) if a * b < 0]
-        self.assertGreaterEqual(len(reversals), 15, len(reversals))
-        self.assertLessEqual(len(reversals), 30, len(reversals))
+        self.assertGreater(len(reversals), 1, "the pendulum never crosses the pivot: x = %r" % (xs,))
         intervals = [b - a for a, b in zip(reversals, reversals[1:])]
         mean_interval = sum(intervals) / len(intervals)
         self.assertGreater(mean_interval, 5.0, intervals)
@@ -239,6 +260,23 @@ class PendulumTest(PhysicsCase):
         last_peak = max(abs(x) for x in xs[-20:])
         self.assertLess(last_peak, first_peak * 0.8, (first_peak, last_peak))
         self.all_finite(data)
+
+    def test_the_swing_cadence_follows_the_profile_gravity(self):
+        reference = probe_json("pendulum-fixture", "--model", fixture("single-joint-pendulum.pmx"), "--frames", "150")
+        scaled = probe_json("pendulum-fixture-gravity-x%g" % self.GRAVITY_FACTOR, "--model",
+                            fixture("single-joint-pendulum.pmx"), "--frames", "150",
+                            "--profile", gravity_scaled_profile(self.GRAVITY_FACTOR))
+        base = len(pendulum_swing(reference)[4])
+        faster = len(pendulum_swing(scaled)[4])
+        g_reference = abs(reference["profile"]["gravity"][1])
+        g_scaled = abs(scaled["profile"]["gravity"][1])
+        self.assertGreater(base, 0, "the reference arm does not cross the pivot even once")
+        expected = base * math.sqrt(g_scaled / g_reference)
+        self.assertLessEqual(abs(faster - expected), self.REVERSAL_SLACK,
+                             "the swing cadence has to follow T = 2*pi*sqrt(L/g): %d zero crossings at gravity %g and "
+                             "%d at %g, so the scaled arm has to land within %g of %r (+/- %d for the window ends), "
+                             "measured %r" % (base, g_reference, faster, g_scaled, self.REVERSAL_SLACK, expected,
+                                              self.REVERSAL_SLACK, faster))
 
 
 class CollisionAcrossInstancesTest(PhysicsCase):
@@ -257,8 +295,17 @@ class CollisionAcrossInstancesTest(PhysicsCase):
         self.assertGreaterEqual(two["contacts"]["peak_cross_model_manifolds"], 1, two["contacts"])
         self.assertGreaterEqual(two["contacts"]["frames_with_cross_model_contacts"], 3, two["contacts"])
         self.assertEqual(one["contacts"]["frames_with_cross_model_contacts"], 0)
-        # 求解顺序在地面接触上留下 2.15000001e-06 的不对称（无地面时 < 1e-6）：界 1e-5 跟着解算器噪声走，实测 4.6 倍余量
-        self.assertLess(abs(speed(last, 0) - speed(last, 1)), 1e-5)
+        mid = (two["rigid_bodies"][0]["initial_position"][0] + two["rigid_bodies"][1]["initial_position"][0]) / 2.0
+        for frame in two["frames"]:
+            vx = [frame["bodies"][i][7] for i in (0, 1)]
+            x = [frame["bodies"][i][0] - mid for i in (0, 1)]
+            for label, residue, scale in (("x velocity", abs(vx[0] + vx[1]), abs(vx[0]) + abs(vx[1])),
+                                          ("x", abs(x[0] + x[1]), abs(x[0]) + abs(x[1]))):
+                self.assertLessEqual(residue, MIRROR_RESIDUE_FRACTION * scale,
+                                     "the two instances are identical, start level and at rest, gravity runs along y "
+                                     "and the ground is the y=0 plane, so the whole run is a mirror image about x=%r: "
+                                     "the %s residue %r at frame %d has to stay under %r of the %s scale %r"
+                                     % (mid, label, residue, frame["frame"], MIRROR_RESIDUE_FRACTION, label, scale))
 
 
 class DeterminismTest(PhysicsCase):

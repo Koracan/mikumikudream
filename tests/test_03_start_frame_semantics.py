@@ -1,4 +1,5 @@
-"""第四刀（票 07）：删掉的两条是注入前提（两份 dump 的帧集相同、FK 轨迹真的在动）—— 下面四条的产品读数各自已经把它们变成不可能。重新立的条件：某条产品读数不再覆盖"样本没动"这种失败。"""
+"""第四刀（票 07）：删掉的两条是注入前提（两份 dump 的帧集相同、FK 轨迹真的在动）—— 下面四条的产品读数各自已经把它们变成不可能。重新立的条件：某条产品读数不再覆盖"样本没动"这种失败。
+票 16：起始帧的落体位移改成从探针自报的 gravity / frame_rate / substeps 算（辛普勒欧拉子步累加），不再抄实测值。"""
 import json
 import os
 import shutil
@@ -18,7 +19,7 @@ TMP = tmp_root.tmp_dir("t03-start-frame")
 
 START = 10
 SUBSTEPS = 2
-# 预滚显式关成 0+0（profile 默认 20+200）：下面那几个落体数（一帧 0.08163011 与它的 10/3 倍）只在关闭预滚时有定义
+# 预滚显式关成 0+0（profile 默认 20+200）：下面的落体期望只在关闭预滚时有定义（预滚会给落体初速）
 ZERO_PREROLL_STEPS = {"blend_steps": 0, "hold_steps": 0}
 ZERO_PREROLL_PROFILE = os.path.join(TMP, "zero-preroll-profile.json")
 
@@ -31,11 +32,8 @@ def zero_preroll_profile():
     with open(ZERO_PREROLL_PROFILE, "w", encoding="utf-8", newline="\n") as handle:
         json.dump(document, handle, ensure_ascii=False, indent=2)
     return ZERO_PREROLL_PROFILE
-# 一帧自由落体（N=2 子步）的实测位移；起始帧自己也要走这么多，所以它是起始帧已离开作者姿态的标尺
-ONE_FRAME_FALL = 0.08163011
-FALL_TOLERANCE = 1e-3
-# 从起始帧姿态起走 4 个子步（起始帧 2 + 下一帧 2）：辛普勒欧拉按 (1+2+3+4) 累加，是一帧落体的 10/3 倍（实测 0.27203917）
-TWO_FRAME_FALL = ONE_FRAME_FALL * 10.0 / 3.0
+
+
 CONTROL_BONES = ("全ての親", "地面")
 PHYSICS_BONE = "落下物"
 
@@ -86,6 +84,12 @@ def max_abs_diff(a, b):
     return max(abs(x - y) for x, y in zip(a, b))
 
 
+def fall_after_substeps(profile, substeps, steps):
+    """从静止起走 steps 个辛普勒欧拉子步：v 每步先加 g*h、再用它推 x，位移是 g*h^2*(1+2+...+steps)。"""
+    h = 1.0 / (profile["frame_rate"] * substeps)
+    return abs(profile["gravity"][1]) * h * h * steps * (steps + 1) / 2.0
+
+
 class StartFrameIsTheAuthorPoseTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -129,9 +133,14 @@ class PhysicsProbeStartFrameTest(unittest.TestCase):
                              "0, measured %r" % (body["name"], state[10:13]))
         falling = [b for b in self.one["rigid_bodies"] if b["name"] == PHYSICS_BONE][0]
         state = sample["bodies"][falling["index"]]
-        self.assertAlmostEqual(state[1], falling["initial_position"][1] - ONE_FRAME_FALL, delta=FALL_TOLERANCE,
-                               msg="the sample on the start frame has to have fallen one frame already (%r): "
-                                   "measured y=%r" % (ONE_FRAME_FALL, state[1]))
+        profile = self.one["profile"]
+        substeps = self.one["run"]["substeps"]
+        one_frame = fall_after_substeps(profile, substeps, substeps)
+        self.assertAlmostEqual(state[1], falling["initial_position"][1] - one_frame, delta=one_frame / 100.0,
+                               msg="the sample on the start frame has to have fallen one frame already, one frame "
+                                   "being %d substeps of h=1/(%g*%d) at gravity %g => %r: measured y=%r"
+                                   % (substeps, profile["frame_rate"], substeps, abs(profile["gravity"][1]),
+                                      one_frame, state[1]))
         self.assertLess(state[8], -1.0, "on the sample of the start frame it is already falling: measured vy=%r"
                         % (state[8],))
         after = self.two["frames"][-1]
