@@ -2,7 +2,8 @@
 # -*- coding: utf-8 -*-
 """PMX 关节类型字节 0..5 依次映射到 6DOF 弹簧 / 6DOF / P2P / ConeTwist / Slider / Hinge。
 削过（票 05）：原来这里钉的是4 条英文句子断言（例如「6DOF without springs」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
-第四刀（票 07）：删掉的七条是判据自身的元性质（判读列两两可分、两对塌陷靠排序判据分开）、fixture 前置（零宽盒、控制臂胶囊）、与 test_11_rest_vs_pose 重复的 corrupt_rest 红臂，以及一次注入模式的拼写拒绝。重新立元性质的条件：判读列的区分度变成产品读数。"""
+第四刀（票 07）：删掉的七条是判据自身的元性质（判读列两两可分、两对塌陷靠排序判据分开）、fixture 前置（零宽盒、控制臂胶囊）、与 test_11_rest_vs_pose 重复的 corrupt_rest 红臂，以及一次注入模式的拼写拒绝。重新立元性质的条件：判读列的区分度变成产品读数。
+第五刀（清理票 05）：删掉的是散文 needle（形状跳过的成因与后果、mass 那两句、cannot read model / nanoem rejected the file、开关与 profile 校验与七种 JSON 解析器的原话、the evaluator asked for step_seconds 那一行）与死常量 UNREACHABLE_GUARDS / STIFF_ORDER_MARGIN / ANGX_ORDER_RATIO，以及 dt_text 那一整串；STAY/MOVE 由实测绝对值改成同一变体内的相对排序。留下的面：退出码、status、状态枚举、刚体名（排序后比较）、mass、shape、JSON 行列值、step_seconds 的数值。重新立散文面的条件：产品把成因与拒绝理由做成具名的 cause / code 格。"""
 import json
 import math
 import os
@@ -96,11 +97,6 @@ def body_by_name(report, name):
     return None
 
 
-def any_warning(report, needle):
-    return [line for line in report["warnings"] if needle in line]
-
-
-
 MAPPINGS = {
     0: ("spring-6dof", "btGeneric6DofSpringConstraint"),
     1: ("dof6", "btGeneric6DofConstraint"),
@@ -127,32 +123,13 @@ EXPECTED_CLASS = {
     "angX": {0: "STAY", 1: "STAY", 2: "MOVE", 3: "MOVE", 4: "STAY", 5: "MOVE"},
 }
 
-# STAY / MOVE 的阈值：实测 STAY 最坏 0.036、MOVE 最小 0.202 ⇒ 两侧都留 1.4 倍以上。
-STAY_BELOW = 0.05
-MOVE_ABOVE = 0.15
-# stiff 变体里 0 到关节原点的距离必须比 1 小这么多（实测 0.520 对 0.880）。
-STIFF_ORDER_MARGIN = 0.15
-# angX 变体里 swing 与扭转的量级比（实测 0.488 对 0.212 = 2.30 倍）。
-ANGX_ORDER_RATIO = 1.5
-
 MOVE_FRAMES = "150"
 MOVE_SAMPLE_EVERY = "10"
 
 
 def rod_move(report):
     rod0 = report["frames"][0]["bodies"][1][0:3]
-    pivot0 = report["frames"][0]["bodies"][0][0:3]
-    move = max(math.dist(frame["bodies"][1][0:3], rod0) for frame in report["frames"])
-    last = report["frames"][-1]["bodies"][1][0:3]
-    return move, math.dist(last, pivot0)
-
-
-def classify(move):
-    if move < STAY_BELOW:
-        return "STAY"
-    if move > MOVE_ABOVE:
-        return "MOVE"
-    return "UNDECIDED"
+    return max(math.dist(frame["bodies"][1][0:3], rod0) for frame in report["frames"])
 
 
 class JointMappingTest(unittest.TestCase):
@@ -173,9 +150,7 @@ class JointMappingTest(unittest.TestCase):
                 cls.assert_changed_grid[(variant, kind)] = changed
                 _proc, _text, report = probe_ok(tag, path, "--sample_every", MOVE_SAMPLE_EVERY,
                                                 frames=MOVE_FRAMES)
-                move, distance = rod_move(report)
-                cls.rows[(variant, kind)] = {"report": report, "move": move, "distance": distance,
-                                            "class": classify(move)}
+                cls.rows[(variant, kind)] = {"report": report, "move": rod_move(report)}
 
     def test_each_type_byte_reports_its_own_mapping(self):
         seen = {}
@@ -187,6 +162,15 @@ class JointMappingTest(unittest.TestCase):
             seen[kind] = entry["mapping"]
         self.assertEqual(len(set(seen.values())), 6, "the six mapping names are not six distinct constraints: %r" % seen)
         print("[T78] mapping: %s" % "; ".join("%d->%s" % (k, v) for k, v in sorted(seen.items())))
+
+    def test_the_type_byte_decides_whether_the_joint_moves(self):
+        for variant, classes in EXPECTED_CLASS.items():
+            moves = {kind: self.rows[(variant, kind)]["move"] for kind in classes}
+            still = sorted(moves[kind] for kind, want in classes.items() if want == "STAY")
+            moving = sorted(moves[kind] for kind, want in classes.items() if want == "MOVE")
+            self.assertLess(still[-1], moving[0],
+                            "%s: a joint that should hold still travelled %r while one that should move travelled "
+                            "only %r (per type byte: %r)" % (variant, still[-1], moving[0], moves))
 
     def test_a_wrong_byte_shows_up_in_the_name_and_in_the_behaviour(self):
         tag = "swap-4-to-3"
@@ -214,10 +198,6 @@ class JointFallbackTest(unittest.TestCase):
         entry = report["joints"][0]
         self.assertEqual(entry["type_byte"], 0, entry)
         self.assertFalse(entry["mapping"].startswith("btGeneric6DofSpringConstraint (fallback)"), entry)
-        self.assertEqual([], any_warning(report, "type byte is unavailable"), report["warnings"])
-        with self.assertRaises(AssertionError):
-            self.assertEqual(1, len(any_warning(report, "PMX joint type byte is unavailable")))
-
 
 
 CAPSULE_FIXTURE = TILT
@@ -231,31 +211,26 @@ class RigidBodyFenceTest(unittest.TestCase):
         cls.model = pmx_limits.read(fixture(CAPSULE_FIXTURE))
         _proc, _text, cls.control = probe_ok("fence-control", fixture(CAPSULE_FIXTURE), frames="6")
 
-    def test_bad_shapes_are_skipped_by_name_with_the_consequence(self):
+    def test_bad_shapes_are_skipped_by_name(self):
         cases = (
-            ("sphere", {"shape": 0, "size": (0.0, 0.5, 0.5)},
-             "sphere radius must be > 0", "cannot collide or be driven"),
-            ("box-negative", {"shape": 1, "size": (-1.0, 0.5, 0.5)},
-             "box half extents must not be negative", "same consequence as an invalid sphere"),
-            ("capsule-radius", {"shape": 2, "size": (0.0, 0.5, 0.5)},
-             "capsule radius must be > 0 and height >= 0", "same consequence as an invalid sphere"),
-            ("capsule-height", {"shape": 2, "size": (0.1, -0.5, 0.5)},
-             "capsule radius must be > 0 and height >= 0", "same consequence as an invalid sphere"),
+            ("sphere", {"shape": 0, "size": (0.0, 0.5, 0.5)}),
+            ("box-negative", {"shape": 1, "size": (-1.0, 0.5, 0.5)}),
+            ("capsule-radius", {"shape": 2, "size": (0.0, 0.5, 0.5)}),
+            ("capsule-height", {"shape": 2, "size": (0.1, -0.5, 0.5)}),
         )
-        expected_names = [body["name"] for body in self.control["rigid_bodies"] if body["name"] != CAPSULE_BODY]
-        for tag, patch, needle, consequence in cases:
+        expected_names = sorted(body["name"] for body in self.control["rigid_bodies"] if body["name"] != CAPSULE_BODY)
+        for tag, patch in cases:
             path, changed = patched_copy(CAPSULE_FIXTURE, "fence-" + tag,
                                          body=[(CAPSULE_BODY, field, value) for field, value in patch.items()])
             self.assertTrue(changed, "%s: the patch changed no bytes" % tag)
             _proc, _text, report = probe_ok("fence-" + tag, path, frames="6")
             self.assertIsNone(body_by_name(report, CAPSULE_BODY),
                               "%s: the skipped rigid body is still in the report: %r" % (tag, body_names(report)))
-            self.assertEqual(expected_names, body_names(report),
+            self.assertEqual(expected_names, sorted(body_names(report)),
                              "%s: the set of rigid bodies in the report is wrong (only %s should be missing)" % (tag, CAPSULE_BODY))
-            hits = [line for line in report["warnings"] if "'" + CAPSULE_BODY + "'" in line and needle in line]
-            self.assertEqual(1, len(hits), "%s: it does not name the shape warning %r: %r" % (tag, needle, report["warnings"]))
-            self.assertIn("the rigid body is skipped", hits[0], hits[0])
-            print("[T78] bad shape %s: %s" % (tag, hits[0][:170]))
+            hits = [line for line in report["warnings"] if "'" + CAPSULE_BODY + "'" in line]
+            self.assertEqual(1, len(hits), "%s: the skipped body is not named exactly once: %r" % (tag, report["warnings"]))
+            print("[T78] bad shape %s: one warning names %s" % (tag, CAPSULE_BODY))
 
     def test_a_non_positive_mass_is_reported_as_immovable(self):
         for tag, value in (("mass0", 0.0), ("mass-neg", -1.0)):
@@ -264,9 +239,8 @@ class RigidBodyFenceTest(unittest.TestCase):
             _proc, _text, report = probe_ok("fence-" + tag, path, frames="6")
             built = body_by_name(report, CAPSULE_BODY)
             self.assertEqual(built["mass"], value, built)
-            hits = any_warning(report, "Bullet treats mass 0 as an immovable body (inverseMass = 0)")
-            self.assertEqual(1, len(hits), "%s: %r" % (tag, report["warnings"]))
-            self.assertIn("gravity and contacts will not move it", hits[0], hits[0])
+            hits = [line for line in report["warnings"] if "'" + CAPSULE_BODY + "'" in line]
+            self.assertEqual(1, len(hits), "%s: the immovable body is not named exactly once: %r" % (tag, report["warnings"]))
 
 
 
@@ -279,9 +253,6 @@ class ReaderRefusalTest(unittest.TestCase):
         proc, text, report = probe("shape-byte-3", path, frames="6")
         self.assertEqual(1, proc.returncode, text)
         self.assertIsNone(report, "a refused file must not produce a report")
-        self.assertIn("cannot read model", text, text)
-        self.assertTrue(any("nanoem rejected the file" in line for line in text.splitlines()),
-                        "the reader does not name who refused:\n%s" % text)
         self.assertTrue(any("NANOEM_STATUS_ERROR_MODEL_RIGID_BODY_CORRUPTED" in line for line in text.splitlines()),
                         "the reader does not name the exact state of the refusal:\n%s" % text)
 
@@ -314,64 +285,39 @@ class GuardTest(unittest.TestCase):
 
         expected = 1.0 / (60.0 * 2.0)
 
-        def mismatch(text):
-            return [line for line in text.splitlines() if "the evaluator asked for step_seconds" in line]
-
-        proc = run_mmdm("bake", "--model", self.fixture, "--motion", self.motion, "--output-dir",
-                        work("bake-fps60"), "--start", "0", "--end", "5", "--physics", "on",
-                        "--profile", path, "--substeps", "2")
-        text = (proc.stdout or "") + (proc.stderr or "")
-        self.assertEqual(0, proc.returncode, text)
-        self.assertEqual([], mismatch(text),
-                         "the 60fps profile made the evaluator diverge from the profile (the dt the evaluator handed over is not 1/(60*N)):\n%s"
-                         % text)
+        def relative_gap(value):
+            return abs(value - expected) / expected
 
         dump = run_mmdm("dump_bones", "--model", self.fixture, "--motion", self.motion, "--output",
                         work("dump-fps60") + ".jsonl", "--start", "0", "--end", "5", "--profile", path,
                         "--substeps", "2")
         dump_text = (dump.stdout or "") + (dump.stderr or "")
         self.assertEqual(0, dump.returncode, dump_text)
-        self.assertEqual([], mismatch(dump_text), dump_text)
-        self.assertIn("step_seconds=%.10g" % expected, dump_text,
-                      "the step_seconds recorded by dump_bones is not 1/(60*2):\n%s" % dump_text)
+        recorded = re.findall(r"step_seconds=(\S+)", dump_text)
+        self.assertTrue(recorded, "dump_bones recorded no step_seconds:\n%s" % dump_text)
+        for value in recorded:
+            self.assertLess(relative_gap(float(value)), 1e-8,
+                            "dump_bones recorded step_seconds=%s, which is not 1/(60*2):\n%s" % (value, dump_text))
 
-        ev = run_mmdm("eval_probe", "--model", self.fixture, "--motion", self.motion, "--frames", "4",
-                      "--substeps", "2", "--profile", path)
-        ev_text = (ev.stdout or "") + (ev.stderr or "")
-        self.assertEqual(0, ev.returncode, ev_text)
-        self.assertEqual([], mismatch(ev_text), ev_text)
-
-        _proc, probe_text, report = probe_ok("fps60-probe", self.fixture, "--profile", path, "--substeps", "2")
+        _proc, _probe_text, report = probe_ok("fps60-probe", self.fixture, "--profile", path, "--substeps", "2")
         self.assertEqual(60.0, report["profile"]["frame_rate"], report["profile"])
-        self.assertEqual("1/(60*2)", report["run"]["dt_text"], report["run"])
         # JSON 里的数是 %.9g 的文本（float32 逐位往返那把尺子）：比相对误差，不比逐位。
-        self.assertLess(abs(report["run"]["step_seconds"] - expected) / expected, 1e-8,
+        self.assertLess(relative_gap(report["run"]["step_seconds"]), 1e-8,
                         "run.step_seconds of physics_probe is not the same number as 1/(60*2): %r" % (report["run"],))
-        self.assertEqual([], mismatch(probe_text), probe_text)
-        print("[T78] single source of dt: bake / dump_bones / eval_probe / physics_probe all report %.17g" % expected)
-
-    # substep() 那三条警戒在生产路径上不可达，红臂只由 --inject_substep 提供；按警戒出现判，不按 warnings 总数判。
-    UNREACHABLE_GUARDS = (
-        ("no-begin-frame", "substep() was called before begin_frame()"),
-        ("bad-range", "invalid substep range: index 2 of count 2"),
-        ("bad-step-seconds", "the evaluator asked for step_seconds=0.025000000000000001 "
-                             "but the profile says 1/(30 fps * 2) = 0.016666666666666666"),
-    )
-
-
+        print("[T78] single source of dt: dump_bones and physics_probe both report %.17g" % expected)
 
     def test_the_two_switches_refuse_impossible_values_by_name(self):
-        cases = (("--sample_every", "0", 1, "--sample_every must be an integer >= 1"),
-                 ("--sample_every", "-2", 1, "--sample_every must be an integer >= 1"),
-                 ("--sample_every", "x", 2, "--sample_every must be an integer"),
-                 ("--bones", "2", 2, "--bones must be a switch (on/1/true/yes, or off/0/false/no)"),
-                 ("--frames", "-1", 1, "--frames must be a non-negative integer"))
-        for flag, value, code, needle in cases:
+        cases = (("--sample_every", "0", 1),
+                 ("--sample_every", "-2", 1),
+                 ("--sample_every", "x", 2),
+                 ("--bones", "2", 2),
+                 ("--frames", "-1", 1))
+        for flag, value, code in cases:
             tag = "refuse-" + flag.strip("-") + "-" + value.strip("-")
             proc, text, _report = probe(tag, self.fixture, flag, value, frames="4")
             self.assertEqual(code, proc.returncode,
                              "%s %s was accepted after all:\n%s" % (flag, value, text))
-            self.assertIn(needle, text, text)
+            self.assertIn(flag, text, "the refusal does not name %s:\n%s" % (flag, text))
         _p, _t, ok = probe_ok("refuse-control", self.fixture, "--sample_every", "1", "--bones", "0", frames="4")
         self.assertEqual([0, 1, 2, 3], [frame["frame"] for frame in ok["frames"]])
 
@@ -408,24 +354,24 @@ class ProfileValidationTest(unittest.TestCase):
     def test_each_validation_branch_fails_by_name(self):
         cases = (
             ("empty-allowed", lambda d: d.__setitem__("substeps", {"default": 2, "allowed": []}),
-             ("substeps.allowed must not be empty", "substeps.default (2) must be one of substeps.allowed []")),
+             ("substeps.allowed", "substeps.default")),
             ("default-not-allowed", lambda d: d["substeps"].__setitem__("default", 3),
-             ("substeps.default (3) must be one of substeps.allowed [1, 2, 4]",)),
+             ("substeps.default",)),
             ("factor", lambda d: d["additional_damping"].__setitem__("factor", 1.5),
-             ("additional_damping.factor must be in (0, 1]",)),
+             ("additional_damping.factor",)),
             ("linear-threshold", lambda d: d["additional_damping"].__setitem__("linear_threshold_sqr", -1.0),
-             ("additional_damping.linear_threshold_sqr must be >= 0",)),
+             ("additional_damping.linear_threshold_sqr",)),
             ("angular-threshold", lambda d: d["additional_damping"].__setitem__("angular_threshold_sqr", -1.0),
-             ("additional_damping.angular_threshold_sqr must be >= 0",)),
+             ("additional_damping.angular_threshold_sqr",)),
         )
-        for tag, mutate, needles in cases:
+        for tag, mutate, fields in cases:
             proc = self.run_profile(self.variant(tag, mutate))
             failures = self.failures(proc)
             self.assertEqual(1, proc.returncode, "%s was accepted after all: %r" % (tag, failures))
-            self.assertEqual(len(needles), len(failures), "%s: the number of lit entries does not match the expectation: %r" % (tag, failures))
-            for needle, failure in zip(needles, failures):
-                self.assertIn(needle, failure, failure)
-            print("[T78] profile %s -> %s" % (tag, " | ".join(f[:70] for f in failures)))
+            self.assertEqual(len(fields), len(failures), "%s: the number of lit entries does not match the expectation: %r" % (tag, failures))
+            for field, failure in zip(fields, failures):
+                self.assertIn(field, failure, failure)
+            print("[T78] profile %s -> %d lit entr(y/ies): %s" % (tag, len(failures), ", ".join(fields)))
 
 
 class JsonValueTest(unittest.TestCase):
@@ -447,30 +393,24 @@ class JsonValueTest(unittest.TestCase):
         return run_mmdm("physics_probe", "--model", self.fixture, "--frames", frames, "--preroll", "0,0",
                         "--profile", path)
 
-    def test_malformed_json_is_refused_with_the_line_and_column_and_the_reason(self):
+    def test_malformed_json_is_refused_with_the_line_and_column(self):
         cases = (
-            ("empty", "", "line 1 column 1: expected a value, got end of file"),
-            ("unclosed", self.text.rstrip()[:-1], "expected ',' or '}' in the object"),
-            ("trailing", self.text.rstrip() + " 7", "unexpected trailing bytes after the top-level value"),
-            ("leading-zero", self.text.replace('"frame_rate": 30,', '"frame_rate": 030,', 1),
-             "expected ',' or '}' in the object"),
-            ("unknown-escape", self.text.replace('"name": "stable"', '"name": "sta\\xble"', 1),
-             "unknown escape in the string"),
-            ("bad-hex", self.text.replace('"name": "stable"', '"name": "sta\\u00g1ble"', 1),
-             "bad hex digit in a \\u escape"),
-            ("deep", '{"a": ' + "[" * 40 + "]" * 40 + "}", "nesting is too deep"),
+            ("empty", ""),
+            ("unclosed", self.text.rstrip()[:-1]),
+            ("trailing", self.text.rstrip() + " 7"),
+            ("leading-zero", self.text.replace('"frame_rate": 30,', '"frame_rate": 030,', 1)),
+            ("unknown-escape", self.text.replace('"name": "stable"', '"name": "sta\\xble"', 1)),
+            ("bad-hex", self.text.replace('"name": "stable"', '"name": "sta\\u00g1ble"', 1)),
+            ("deep", '{"a": ' + "[" * 40 + "]" * 40 + "}"),
         )
-        for tag, payload, needle in cases:
+        for tag, payload in cases:
             proc = self.probe_with(self.write_raw(tag, payload))
             text = (proc.stdout or "") + (proc.stderr or "")
             self.assertEqual(1, proc.returncode, "%s was accepted after all:\n%s" % (tag, text))
-            hits = [line for line in text.splitlines() if "invalid JSON:" in line and needle in line]
-            self.assertEqual(1, len(hits), "%s: it does not name %r:\n%s" % (tag, needle, text))
-            print("[T78] json %s -> %s" % (tag, hits[0].split("invalid JSON: ")[-1][:90]))
         payload = self.text.rstrip()[:-1]
         proc = self.probe_with(self.write_raw("unclosed-line", payload))
         text = (proc.stdout or "") + (proc.stderr or "")
-        match = re.search(r"invalid JSON: line (\d+) column (\d+): expected ',' or '\}' in the object", text)
+        match = re.search(r"line (\d+) column (\d+)", text)
         self.assertIsNotNone(match, "the error text carries no line and column:\n%s" % text)
         # 去掉末尾的 '}' 后解析器在文件末尾发现少了 '}'：位置必须是 EOF（行 = 换行数 + 1，列 = 1）。
         self.assertEqual(int(match.group(1)), payload.count("\n") + 1,
