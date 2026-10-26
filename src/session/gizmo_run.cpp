@@ -153,7 +153,7 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
     run.edit_unchanged = (named_before && named_after && run.edit_before_sha256 == run.edit_after_sha256);
     run.edit_graph = session.meta().edit_graph;
     run.ik_graph_constraints = session.ik_graph_constraints();
-    run.ik_graph_taken_over = session.ik_graph_taken_over();
+    run.ik_graph_driven_frames = session.ik_graph_driven_frames();
     run.ik_graph_text_sha256 = session.ik_graph_sha256();
     run.ik_graph_text = session.ik_graph_text();
     run.ik_graph_text_bytes = run.ik_graph_text.size();
@@ -343,7 +343,7 @@ std::string gizmo_run_json(const GizmoRun &run) {
     out += "]";
     out += ",\"edit_graph\":" + json::quote(run.edit_graph);
     out += ",\"ik_graph_constraints\":" + json::integer(static_cast<long long>(run.ik_graph_constraints));
-    out += ",\"ik_graph_taken_over\":" + json::integer(static_cast<long long>(run.ik_graph_taken_over));
+    out += ",\"ik_graph_driven_frames\":" + json::integer(static_cast<long long>(run.ik_graph_driven_frames));
     out += ",\"ik_graph_text_bytes\":" + json::integer(static_cast<long long>(run.ik_graph_text_bytes));
     out += ",\"ik_graph_text_sha256\":" + json::quote(run.ik_graph_text_sha256);
     out += ",\"undo_depth\":" + json::integer(static_cast<long long>(run.undo_depth));

@@ -60,7 +60,9 @@ enum class SessionCell {
     DigestFrame,
     DigestsComputed,
     IkGraphConstraints,
-    IkGraphTakenOver,
+    IkGraphDerived,
+    IkGraphGenerated,
+    IkGraphDrivenFrames,
     IkGraphSource,
 };
 
@@ -135,7 +137,11 @@ struct SessionDigest {
 
 struct SessionIkGraph {
     long long constraints = 0;
-    long long taken_over = 0;
+    // 几条从模型派生、几条由控制器生成：每一条约束自己报，这两格是它们的计数。
+    long long derived = 0;
+    long long generated = 0;
+    // 这一份动作里有几帧由这张图的控制器驱动（= 那一帧有没有那个控制器的键）。
+    long long driven_frames = 0;
     std::string source;
 };
 

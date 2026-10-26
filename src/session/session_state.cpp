@@ -130,8 +130,12 @@ std::string cell_value(const SessionCellDecl &decl, const SessionState &state, c
         return json::integer(state.digest->content_digests);
     case SessionCell::IkGraphConstraints:
         return json::integer(state.ik_graph->constraints);
-    case SessionCell::IkGraphTakenOver:
-        return json::integer(state.ik_graph->taken_over);
+    case SessionCell::IkGraphDerived:
+        return json::integer(state.ik_graph->derived);
+    case SessionCell::IkGraphGenerated:
+        return json::integer(state.ik_graph->generated);
+    case SessionCell::IkGraphDrivenFrames:
+        return json::integer(state.ik_graph->driven_frames);
     case SessionCell::IkGraphSource:
         return json::quote(state.ik_graph->source);
     }
@@ -185,7 +189,9 @@ const std::vector<SessionCellDecl> &session_state_cells() {
         {SessionCell::DigestFrame, "digest_frame", SessionCellWhen::WhenTheDigestIsAboutAFrame},
         {SessionCell::DigestsComputed, "digests_computed", SessionCellWhen::WhenDigestIsNamed},
         {SessionCell::IkGraphConstraints, "ik_graph_constraints", SessionCellWhen::WhenTheIkGraphIsNamed},
-        {SessionCell::IkGraphTakenOver, "ik_graph_taken_over", SessionCellWhen::WhenTheIkGraphIsNamed},
+        {SessionCell::IkGraphDerived, "ik_graph_derived", SessionCellWhen::WhenTheIkGraphIsNamed},
+        {SessionCell::IkGraphGenerated, "ik_graph_generated", SessionCellWhen::WhenTheIkGraphIsNamed},
+        {SessionCell::IkGraphDrivenFrames, "ik_graph_driven_frames", SessionCellWhen::WhenTheIkGraphIsNamed},
         {SessionCell::IkGraphSource, "ik_graph_source", SessionCellWhen::WhenTheIkGraphIsNamed},
     };
     return table;

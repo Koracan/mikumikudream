@@ -42,15 +42,6 @@ UndoSubject undo_subject(const UndoEntry &entry) {
         subject.frame = delta.bone.frame;
         return subject;
     }
-    for (const EditDelta &delta : entry.deltas) {
-        if (delta.kind != EditDeltaKind::IkTakeover)
-            continue;
-        subject.present = true;
-        subject.model = delta.graph.model;
-        subject.bone = delta.graph.chain;
-        subject.frame = delta.graph.frame;
-        return subject;
-    }
     return subject;
 }
 
@@ -72,14 +63,6 @@ BoneKeyRestore restore_target(const BoneKeyDelta &bone, bool undo) {
     return restore;
 }
 
-IkTakeoverRestore graph_restore_target(const IkTakeoverDelta &graph, bool undo) {
-    IkTakeoverRestore restore;
-    restore.model = graph.model;
-    restore.frame = graph.frame;
-    restore.chain = graph.chain;
-    restore.graph_text = undo ? graph.graph_before : graph.graph_after;
-    return restore;
-}
 }
 
 UndoOutcome TimelineSession::undo() { return redo_or_undo(true); }
@@ -118,24 +101,6 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction) {
     for (std::size_t step = 0; step < count; step++) {
         const std::size_t index = undo_direction ? (count - 1 - step) : step;
         const EditDelta &delta = entry->deltas[index];
-        if (delta.kind == EditDeltaKind::IkTakeover) {
-            const IkTakeoverRestore restore = graph_restore_target(delta.graph, undo_direction);
-            const EditOutcome seam = apply_takeover_restore_request(*this, restore, nullptr);
-            out.log = seam.log;
-            out.graph_problem = seam.ok ? std::string() : seam.problem;
-            out.graph_restored = seam.ok;
-            if (!seam.ok) {
-                out.problem =
-                    std::string("undo stack: ") + action + " was refused while restoring the " +
-                    std::to_string(step + 1) + "/" + std::to_string(count) + "-th delta (the graph half) (operator '" +
-                    seam.operator_name + "' status=" + seam.status + "): " + seam.problem +
-                    ". The cursor does NOT move (this step did not happen); the ones already applied stay in the data truthfully";
-                break;
-            }
-            if (step + 1 == count)
-                out.ok = true;
-            continue;
-        }
         if (delta.kind == EditDeltaKind::IkGraph) {
             const IkGraphDelta &image = delta.graph_image;
             const std::string &text = undo_direction ? image.graph_before : image.graph_after;

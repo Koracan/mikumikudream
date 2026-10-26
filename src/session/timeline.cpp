@@ -613,7 +613,8 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         meta_.log.push_back(
             "[INFO] timeline: constraint graph " + graph_label +
             " loaded:" + std::to_string(ik_graph_.constraints.size()) + " constraints / " +
-            std::to_string(ik_graph_.takeover.size()) + " takeover frames, text " +
+            std::to_string(ik_graph_.count_with_source(IkConstraintSource::kModel)) + " from the model / " +
+            std::to_string(ik_graph_.count_with_source(IkConstraintSource::kController)) + " from controllers, text " +
             std::to_string(meta_.ik_graph_text_bytes) + " bytes sha256=" + meta_.ik_graph_text_sha256 +
             " (held by the session; the only serialiser is ik_constraint_graph_to_text/from_text - at load time"
             " it is rewritten byte for byte with it, read and write are stable)");

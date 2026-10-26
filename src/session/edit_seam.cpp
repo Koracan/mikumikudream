@@ -158,22 +158,6 @@ void bypass_direct_restore(Scene &scene, const BoneKeyRestore &restore) {
     track->keyframes.push_back(restore.record);
 }
 
-void bypass_direct_takeover(TimelineSession &session, const std::string &chain, int frame,
-                            const IkTakeoverRestore *restore) {
-    (void)chain;
-    IkConstraintGraph *graph = session.ik_graph_for_write_back();
-    if (graph == nullptr)
-        return;
-    if (restore != nullptr) {
-        IkConstraintGraph recorded;
-        std::string error;
-        if (!ik_constraint_graph_from_text(restore->graph_text, recorded, error))
-            return;
-        graph->takeover = recorded.takeover;
-        return;
-    }
-    graph->mark(static_cast<FrameIndex>(frame), false, Vec3{});
-}
 }
 
 std::string carrier_not_reproducible_text(const CarrierVerdict &verdict) {
@@ -419,127 +403,38 @@ EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore
     return outcome;
 }
 
-TakeoverBypass takeover_bypass_from_environment(std::string *warn_line) {
-    const char *text = mmdm::environment("MMDM_TAKEOVER_BYPASS");
-    TakeoverBypass bypass = TakeoverBypass::None;
-    std::string why;
-    if (text != nullptr && *text != '\0') {
-        if (std::strcmp(text, "direct-write") == 0) {
-            bypass = TakeoverBypass::Both;
-            why = "(BOTH directions, the IK takeover marker and the restore-as-recorded, were written directly)";
-        } else if (std::strcmp(text, "direct-write-mark") == 0) {
-            bypass = TakeoverBypass::Mark;
-            why = "(only the MARKER direction was bypassed: the restore direction still goes through the operator)";
-        } else if (std::strcmp(text, "direct-write-restore") == 0) {
-            bypass = TakeoverBypass::Restore;
-            why = "(only the RESTORE direction was bypassed: the marker direction still goes through the operator)";
-        }
-    }
-    if (warn_line != nullptr) {
-        warn_line->clear();
-        if (bypass != TakeoverBypass::None) {
-            *warn_line =
-                "[WARN] edit seam: $MMDM_TAKEOVER_BYPASS=" + std::string(text) +
-                " is injected: BYPASSING the operator"
-                " to change the graph directly" +
-                why +
-                ". This is a TEST INJECTION (counter-proof: bypassing the operator to modify data must go red - the same guard as"
-                " $MMDM_EDIT_BYPASS and $MMDM_RESTORE_BYPASS), not a normal path.";
-        } else if (text != nullptr && *text != '\0') {
-            *warn_line = std::string("[WARN] edit seam: $MMDM_TAKEOVER_BYPASS='") + text +
-                         "' is not recognised (only 'direct-write' / 'direct-write-mark' / 'direct-write-restore' are);"
-                         " treated as NOT injected - a mistyped injection must never take effect silently.";
-        }
-    }
-    return bypass;
-}
-
-namespace {
-EditOutcome apply_takeover_call(TimelineSession &session, const Params &params, int frame,
-                                const IkTakeoverRestore *restore, bool journal_edit,
-                                const mmdm::BoneSelection *selection, TakeoverBypass bypass,
-                                const std::string &bypass_warning) {
+EditOutcome apply_takeover_request(TimelineSession &session, const IkTakeoverRequest &request,
+                                   const mmdm::BoneSelection *selection) {
     EditOutcome outcome;
     outcome.attempted = true;
     outcome.operator_name = kTakeoverOperatorName;
-    const bool bypass_here = (bypass == TakeoverBypass::Both) || (bypass == TakeoverBypass::Mark && journal_edit) ||
-                             (bypass == TakeoverBypass::Restore && !journal_edit);
-    if (!bypass_warning.empty() && (bypass_here || bypass == TakeoverBypass::None)) {
-        outcome.log = bypass_warning;
-    }
-
     InteractionContext ctx;
     ctx.scene = &session.scene_for_write_back();
     ctx.active_model = 0;
-    ctx.frame = static_cast<FrameIndex>(frame);
-    ctx.journal = journal_edit ? &session.undo_stack() : nullptr;
+    ctx.frame = static_cast<FrameIndex>(request.frame);
+    ctx.journal = &session.undo_stack();
     ctx.selection = selection;
     ctx.ik_graph = session.ik_graph_for_write_back();
-    ctx.takeover_restore = restore;
 
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
-    bool ran_operator = false;
-    if (bypass_here) {
-        const std::string chain = params.count("chain") != 0 ? params.at("chain") : std::string();
-        bypass_direct_takeover(session, chain, frame, restore);
-        outcome.status = "bypassed";
-        outcome.ok = false;
-        outcome.wrote_edit = true;
-    } else {
-        OperatorResult result;
-        std::string problem;
-        const CallStatus status = call_operator(outcome.operator_name, params, result, Way::Invoke, &ctx, &problem);
-        outcome.status = status_text(status, result.ok);
-        outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
-        outcome.log += (outcome.log.empty() ? "" : "\n") + joined_log(result.log);
-        outcome.ok = (status == CallStatus::Ran && result.ok);
-        ran_operator = (status == CallStatus::Ran && result.ok);
-        outcome.wrote_edit = ran_operator && result.changed_edit_data;
-    }
-
+    Params params;
+    params["chain"] = request.chain;
+    params["frame"] = std::to_string(request.frame);
+    OperatorResult result;
+    std::string problem;
+    const CallStatus status = call_operator(outcome.operator_name, params, result, Way::Invoke, &ctx, &problem);
+    outcome.status = status_text(status, result.ok);
+    outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
+    outcome.log += joined_log(result.log);
+    outcome.ok = (status == CallStatus::Ran && result.ok);
+    outcome.wrote_edit = outcome.ok && result.changed_edit_data;
     outcome.changed = outcome.wrote_edit;
-    outcome.bypassed = bypass_here;
-
-    if (outcome.bypassed) {
-        outcome.problem =
-            "the graph the session holds CHANGED, and someone bypassed the only write-back"
-            " seam to do it (the $MMDM_TAKEOVER_BYPASS injection): expected the graph half to go"
-            " through the operator '" +
-            outcome.operator_name + "' (it is " +
-            (outcome.operator_found ? "in the registry, but this run never reached it" : "not in the registry") +
-            "), actual = the IK takeover marker was written into the graph directly. The note in"
-            " writing the graph and writing the motion are the same invariant - one"
-            " state has one writer.";
-        outcome.log += (outcome.log.empty() ? "" : "\n") + log_line(LogLevel::Fail, outcome.problem);
-        return outcome;
-    }
-
     if (outcome.ok) {
         const std::string text = session.ik_graph_text();
         outcome.product_bytes = text.size();
         outcome.product_sha256 = sha256_of_text(text);
     }
     return outcome;
-}
-}
-
-EditOutcome apply_takeover_request(TimelineSession &session, const IkTakeoverRequest &request,
-                                   const mmdm::BoneSelection *selection) {
-    std::string bypass_warning;
-    const TakeoverBypass bypass = takeover_bypass_from_environment(&bypass_warning);
-    Params params;
-    params["chain"] = request.chain;
-    params["frame"] = std::to_string(request.frame);
-    return apply_takeover_call(session, params, request.frame, nullptr, true, selection, bypass, bypass_warning);
-}
-
-EditOutcome apply_takeover_restore_request(TimelineSession &session, const IkTakeoverRestore &restore,
-                                           const mmdm::BoneSelection *selection) {
-    std::string bypass_warning;
-    const TakeoverBypass bypass = takeover_bypass_from_environment(&bypass_warning);
-    const Params params;
-    return apply_takeover_call(session, params, static_cast<int>(restore.frame), &restore, false, selection, bypass,
-                               bypass_warning);
 }
 
 std::string edit_request_json(const EditRequest &request) {

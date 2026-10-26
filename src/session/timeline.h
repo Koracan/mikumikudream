@@ -51,7 +51,8 @@ struct IkGraphBuildReport {
     std::size_t constraints = 0;
     std::size_t links = 0;
     std::size_t limit_boxes = 0;
-    std::size_t takeover_before = 0;
+    // 手上那份图与这次派生出来的那一份不是同一份文本（或者手上根本没有图）：派生会覆盖它。
+    bool replaced_a_different_graph = false;
     bool forced = false;
     std::string source;
 };
@@ -308,7 +309,7 @@ struct TimelineRun {
     long long edit_records_after = 0;
     std::string edit_graph;
     std::size_t ik_graph_constraints = 0;
-    std::size_t ik_graph_taken_over = 0;
+    std::size_t ik_graph_driven_frames = 0;
     std::size_t ik_graph_text_bytes = 0;
     std::string ik_graph_text_sha256;
     std::size_t undo_depth = 0;

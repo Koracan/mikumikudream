@@ -8,16 +8,6 @@
 
 namespace mmdm {
 namespace gui {
-namespace {
-
-std::string frames_text(const std::vector<IkTakeoverFrame> &takeover) {
-    std::string out;
-    for (const IkTakeoverFrame &entry : takeover)
-        out += (out.empty() ? "" : ",") + std::to_string(static_cast<long long>(entry.frame));
-    return out;
-}
-
-}
 
 bool TimelineSession::build_ik_graph_from_model(bool force, IkGraphBuildReport *report, std::string *problem) {
     const auto fail = [problem](const std::string &message) {
@@ -32,16 +22,6 @@ bool TimelineSession::build_ik_graph_from_model(bool force, IkGraphBuildReport *
                     "constraint graph from - nothing was written");
 
     const ModelInstance &model = scene_.models[0];
-    const std::size_t takeover_before = has_ik_graph_ ? ik_graph_.takeover.size() : 0;
-    if (takeover_before != 0 && !force) {
-        return fail("build_ik_graph: refusing: the session's constraint graph has " + std::to_string(takeover_before) +
-                    " frame(s) taken over (frame " + frames_text(ik_graph_.takeover) +
-                    "): a graph derived from the model starts with an empty takeover account, so deriving now would "
-                    "drop those with nothing left to say they were there. The account is what makes a grabbed frame "
-                    "solve on the graph instead of on the motion, and it is not in any file yet unless the project "
-                    "was saved. Ask for force (the operator's own switch) to drop the account as ONE undoable action "
-                    "- nothing was written");
-    }
 
     std::vector<IkConstraint> constraints;
     IkDeriveReport derived;
@@ -58,6 +38,16 @@ bool TimelineSession::build_ik_graph_from_model(bool force, IkGraphBuildReport *
     const std::string before = ik_graph_text();
     const std::string source_before = ik_graph_source_;
     const std::string origin_before = ik_graph_origin_;
+    //   派生是确定性的：手上这份与此刻派生出来的那一份比一次文本就够（0027）。
+    //   不一样就点名拒绝，显式的强制才覆盖，整体是一次事务、撤销得掉。
+    const bool differs = has_ik_graph_ && (after != before);
+    if (differs && !force) {
+        return fail("build_ik_graph: refusing: the graph this session holds is not the one a derivation from '" +
+                    model.name +
+                    "' produces. Something was changed after the last derivation, and deriving now would replace it "
+                    "with nothing left to say it was there (the graph is not in any file yet unless the project was "
+                    "saved). Ask for force to replace it as ONE undoable action - nothing was written");
+    }
 
     EditGesture gesture(undo_stack_, "build-ik-graph");
     std::string install_error;
@@ -84,19 +74,17 @@ bool TimelineSession::build_ik_graph_from_model(bool force, IkGraphBuildReport *
         report->constraints = constraints.size();
         report->links = derived.links;
         report->limit_boxes = derived.limit_boxes;
-        report->takeover_before = takeover_before;
-        report->forced = takeover_before != 0;
+        report->replaced_a_different_graph = differs;
+        report->forced = force && differs;
         report->source = kIkGraphOriginModel;
     }
     log_.push_back("[INFO] timeline: the constraint graph was derived from the model '" + model.name + "' (" +
                    std::to_string(derived.ik_bones) + " enabled PMX IK -> " + std::to_string(constraints.size()) +
                    " constraint(s), " + std::to_string(derived.links) + " chain link(s), " +
-                   std::to_string(derived.limit_boxes) + " limit box(es)); it starts with an empty takeover account" +
-                   (takeover_before == 0 ? std::string(" (there was none to drop)")
-                                         : (" and the " + std::to_string(takeover_before) +
-                                            " entry/entries the former account held were dropped because force was "
-                                            "asked for")) +
-                   "; one undo step restores what this session held before, graph and account together");
+                   std::to_string(derived.limit_boxes) + " limit box(es)); every constraint says source=model" +
+                   (differs ? std::string(" (the graph it replaced was not the derived one, and force was asked for)")
+                            : std::string()) +
+                   "; one undo step restores what this session held before");
     return true;
 }
 

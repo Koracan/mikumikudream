@@ -179,7 +179,10 @@ TimelineRun run_timeline(const TimelineRequest &request) {
     run.warn_codes = session.warn_codes();
     run.cache_size = session.cache_size();
     run.ik_graph_constraints = session.has_ik_graph() ? session.ik_graph().constraints.size() : 0;
-    run.ik_graph_taken_over = session.has_ik_graph() ? session.ik_graph().takeover.size() : 0;
+    run.ik_graph_driven_frames =
+        session.has_ik_graph() && !session.scene().models.empty()
+            ? ik_constraint_graph_driven_frames(session.ik_graph(), session.scene().models[0].motion)
+            : 0;
     run.ik_graph_text_sha256 = session.ik_graph_sha256();
     run.ik_graph_text_bytes = session.has_ik_graph() ? session.ik_graph_text().size() : 0;
     std::string after_digest_problem;
@@ -362,7 +365,7 @@ std::string timeline_run_json(const TimelineRun &run) {
     out += "  \"edit_records_after\": " + json::integer(run.edit_records_after) + ",\n";
     out += "  \"edit_graph\": " + json::quote(run.edit_graph) + ",\n";
     out += "  \"ik_graph_constraints\": " + json::integer(static_cast<long long>(run.ik_graph_constraints)) + ",\n";
-    out += "  \"ik_graph_taken_over\": " + json::integer(static_cast<long long>(run.ik_graph_taken_over)) + ",\n";
+    out += "  \"ik_graph_driven_frames\": " + json::integer(static_cast<long long>(run.ik_graph_driven_frames)) + ",\n";
     out += "  \"ik_graph_text_bytes\": " + json::integer(static_cast<long long>(run.ik_graph_text_bytes)) + ",\n";
     out += "  \"ik_graph_text_sha256\": " + json::quote(run.ik_graph_text_sha256) + ",\n";
     out += "  \"undo_depth\": " + json::integer(static_cast<long long>(run.undo_depth)) + ",\n";

@@ -71,7 +71,7 @@ const std::vector<EntryParam> &session_range_params() {
          "steps nothing at all"},
         {"end", false, true, "the last frame of the range (default: the motion's last frame)"},
         {"ik-graph", false, true,
-         "the constraint graph (.ikgraph) this session holds; without it there is no IK grab takeover"},
+         "the constraint graph (.ikgraph) this session holds; without it a grab cannot tell which chain it is about"},
     };
     return kParams;
 }

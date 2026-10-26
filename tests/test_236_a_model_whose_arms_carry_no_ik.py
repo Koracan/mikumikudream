@@ -664,16 +664,28 @@ class TheDerivedGraphTest(unittest.TestCase):
     def test_counter_evidence_a_graph_that_names_the_arm_is_caught(self):
         self.assertTrue(self.text, "precondition: the operator wrote a graph")
         bones = by_name(self.model)
-        injected = self.text.replace(
-            "takeover.count=",
-            "constraint.2.name=synthetic.arm\n"
-            "constraint.2.end.bone=%d\n"
-            "constraint.2.end.name=%s\n"
-            "constraint.2.link.count=1\n"
-            "constraint.2.link.0.bone=%d\n"
-            "constraint.2.link.0.name=%s\n"
-            "constraint.2.link.0.limit=on\n"
-            "takeover.count=" % (bones["左手首"]["index"], "左手首", bones["左腕"]["index"], "左腕"))
+        #   图的最后一段是最后一条约束的最后一节；把那条手臂约束接在它后面（v2 的键表：每一格都要写）。
+        anchor = "constraint.%d.link.%d.upper.degrees=" % (len(LEG_IK) - 1, LEG_IK[sorted(LEG_IK)[-1]]["links"] - 1)
+        tail = self.text[self.text.index(anchor):].split("\n", 1)
+        injected = (self.text[:self.text.index(anchor)] + tail[0] + "\n"
+                    + "constraint.2.name=synthetic.arm\n"
+                    + "constraint.2.end.bone=%d\n" % bones["左手首"]["index"]
+                    + "constraint.2.end.name=%s\n" % "左手首"
+                    + "constraint.2.goal.kind=bone\n"
+                    + "constraint.2.goal.bone=%d\n" % bones["左腕"]["index"]
+                    + "constraint.2.goal.bone.name=%s\n" % "左腕"
+                    + "constraint.2.goal.controller=\n"
+                    + "constraint.2.goal.position=0,0,0\n"
+                    + "constraint.2.pole.controller=\n"
+                    + "constraint.2.source=model\n"
+                    + "constraint.2.iterations=40\n"
+                    + "constraint.2.link.count=1\n"
+                    + "constraint.2.link.0.bone=%d\n" % bones["左腕"]["index"]
+                    + "constraint.2.link.0.name=%s\n" % "左腕"
+                    + "constraint.2.link.0.limit=on\n"
+                    + "constraint.2.link.0.lower.degrees=-180,0,0\n"
+                    + "constraint.2.link.0.upper.degrees=180,0,0\n"
+                    + tail[1])
         injected = injected.replace("constraint.count=%d" % len(LEG_IK), "constraint.count=3")
         forbidden = [name for side in sorted(ARMS) for name in ARMS[side].values()]
         problems = graph_problems(injected, LEG_IK, forbidden)

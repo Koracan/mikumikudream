@@ -52,7 +52,7 @@ Operator make_ik_graph_from_model_operator() {
          "PMX/PMD file to read. Its own IK definitions are the only input: every bone with an enabled IK becomes exactly one constraint, in bone index order",
          "", ParamType::Text},
         {"bindings", true,
-         "write the constraint graph here (the same project file format that fk_to_ik and ik_takeover write). The graph records which model it was built for, so applying it to another model is refused; no frame is marked as taken over",
+         "write the constraint graph here (the same project file format that fk_to_ik writes). The graph records which model it was built for, so applying it to another model is refused; every constraint says source=model",
          "", ParamType::Text},
     };
     op.execute = [](const Params &params) -> OperatorResult {
@@ -146,13 +146,12 @@ Operator make_ik_graph_from_model_operator() {
             return fail("cannot write the constraint graph '" + bindings_path + "': " + error);
         }
         std::snprintf(buffer, sizeof(buffer),
-                      "ik_graph_from_model.graph: wrote %s (%zu bytes, %zu constraint(s), %zu chain link(s), %zu "
-                      "taken over frame(s))",
-                      bindings_path.c_str(), text.size(), graph.constraints.size(), report.links,
-                      graph.takeover.size());
+                      "ik_graph_from_model.graph: wrote %s (%zu bytes, %zu constraint(s), %zu chain link(s), "
+                      "source=model)",
+                      bindings_path.c_str(), text.size(), graph.constraints.size(), report.links);
         info(buffer);
         std::snprintf(buffer, sizeof(buffer),
-                      "ik_graph_from_model: %zu model IK constraint(s) over %zu bone(s); 0 frame(s) taken over; the "
+                      "ik_graph_from_model: %zu model IK constraint(s) over %zu bone(s); the "
                       "model and every motion byte are untouched (nothing but the graph was written)",
                       graph.constraints.size(), report.links);
         result.log.push_back(log_line(LogLevel::Ok, buffer));

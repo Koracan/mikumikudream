@@ -198,7 +198,9 @@ struct AppIkGraph {
     bool has_session = false;
     bool has_graph = false;
     std::size_t constraints = 0;
-    std::size_t taken_over = 0;
+    std::size_t derived = 0;
+    std::size_t generated = 0;
+    std::size_t driven_frames = 0;
     std::string source;
 };
 

@@ -43,8 +43,11 @@ bool ik_derive_constraints(const DeformSkeleton &skeleton, std::vector<IkConstra
         constraint.name = "pmx_ik." + std::to_string(index) + "." + bone.name;
         constraint.end_bone = ik.target;
         constraint.end_name = skeleton.bones[static_cast<std::size_t>(ik.target)].name;
+        constraint.goal_kind = IkGoalKind::kBone;
         constraint.goal_bone = static_cast<BoneIndex>(index);
+        constraint.goal_bone_name = bone.name;
         constraint.goal_position = Vec3{};
+        constraint.source = IkConstraintSource::kModel;
         constraint.iteration_count = ik.iteration_count;
 
         // PMX 关节表末端在前（编辑器产物），links 要求根在前：派生时必须反转。

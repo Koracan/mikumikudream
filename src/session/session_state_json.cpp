@@ -68,7 +68,9 @@ std::string session_state_json(const AppSession &session, const std::string &sur
     mmdm::SessionIkGraph named_ik_graph;
     if (ik_graph != nullptr) {
         named_ik_graph.constraints = static_cast<long long>(ik_graph->constraints);
-        named_ik_graph.taken_over = static_cast<long long>(ik_graph->taken_over);
+        named_ik_graph.derived = static_cast<long long>(ik_graph->derived);
+        named_ik_graph.generated = static_cast<long long>(ik_graph->generated);
+        named_ik_graph.driven_frames = static_cast<long long>(ik_graph->driven_frames);
         named_ik_graph.source = ik_graph->source;
         answer.ik_graph = &named_ik_graph;
     }

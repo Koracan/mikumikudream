@@ -254,8 +254,8 @@ Operator make_gizmo_dump_operator() {
          "", ParamType::Integer},
         {"end", false, "the last frame of the range (default: the motion's last frame)", "", ParamType::Integer},
         {"ik-graph", false,
-         "the constraint graph (.ikgraph) this session holds; without it there is no IK grab takeover", "",
-         ParamType::Text},
+         "the constraint graph (.ikgraph) this session holds; without it a grab cannot tell which chain it is about",
+         "", ParamType::Text},
         {"viewport-size", false, viewport_size_help(), "", ParamType::Text},
     };
     op.execute = [](const Params &params) -> OperatorResult {
@@ -289,6 +289,12 @@ Operator make_gizmo_dump_operator() {
         result.outputs.push_back(product);
         result.log.push_back(log_line(LogLevel::Info, "gizmo dump: the JSON landed in '" + output->second +
                                                           "' (schema " + std::string(gui::kGizmoSchema) + ")"));
+        if (!run.ok) {
+            result.ok = false;
+            if (!run.error.empty())
+                result.log.push_back(log_line(LogLevel::Fail, run.error));
+            return result;
+        }
         const auto graph_out = params.find("ik-graph-out");
         if (graph_out != params.end() && !graph_out->second.empty()) {
             if (run.ik_graph_text.empty()) {
@@ -315,12 +321,6 @@ Operator make_gizmo_dump_operator() {
                                                               std::to_string(run.ik_graph_text.size()) +
                                                               " bytes, sha256=" + run.ik_graph_text_sha256 +
                                                               ") landed in '" + graph_out->second + "'"));
-        }
-        if (!run.ok) {
-            result.ok = false;
-            if (!run.error.empty())
-                result.log.push_back(log_line(LogLevel::Fail, run.error));
-            return result;
         }
 
         char summary[1024];

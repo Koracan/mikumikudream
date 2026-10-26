@@ -27,6 +27,18 @@ OperatorResult fail(const std::string &message) {
     return result;
 }
 
+//   模型自带的那根 IK 骨就是这条链的控制器（它同时是一根形变骨，值住在它的骨键里）。
+//   找不到就是这条链模型没有 IK：那时目标落在末端骨上（旧语义），由调用点兜底。
+BoneIndex ik_bone_targeting(const DeformSkeleton &skeleton, BoneIndex end_bone) {
+    for (const Bone &bone : skeleton.bones) {
+        if (!bone.ik.enabled)
+            continue;
+        if (bone.ik.target == end_bone)
+            return bone.index;
+    }
+    return -1;
+}
+
 bool write_text_file(const std::string &path, const std::string &text, std::string &error) {
     std::ofstream file(std::filesystem::path(io::utf8_to_wide(path)), std::ios::binary | std::ios::trunc);
     if (!file) {
@@ -62,7 +74,7 @@ Operator make_fk_to_ik_operator() {
          "default goal point in world coordinates (MMD units) as x,y,z; give at most one of --goal and --goal_bone", "",
          ParamType::Numbers},
         {"goal_bone", false,
-         "default goal bone: its world position becomes the goal point. Giving neither means the goal sits on the frame's own end bone position",
+         "default goal bone: its world position becomes the goal point. Giving neither means the goal is the model's own IK bone that drives this chain (that bone IS the controller: this motion's key on it is what makes a frame driven), or, for a chain the model has no IK for, the end bone itself",
          "", ParamType::Text},
         {"limits", false,
          "per link limit boxes in degrees: semicolon separated bone=lx,ly,lz,ux,uy,uz (three lower bounds then three upper bounds) or bone=off. Naming a bone outside the chain is refused",
@@ -147,19 +159,27 @@ Operator make_fk_to_ik_operator() {
         constraint.end_name = skeleton.bones[static_cast<std::size_t>(constraint.end_bone)].name;
         std::string goal_source;
         if (have_goal_bone) {
+            constraint.goal_kind = IkGoalKind::kBone;
             constraint.goal_bone = ik_resolve_bone(skeleton, param("goal_bone"), error);
             if (constraint.goal_bone < 0)
                 return fail("--goal_bone: " + error);
             goal_source = "goal_bone";
         } else if (have_goal) {
+            constraint.goal_kind = IkGoalKind::kPoint;
             constraint.goal_bone = -1;
             constraint.goal_position = goal_position;
             goal_source = "explicit";
         } else {
-            constraint.goal_bone = constraint.end_bone;
+            constraint.goal_kind = IkGoalKind::kBone;
+            constraint.goal_bone = ik_bone_targeting(skeleton, constraint.end_bone);
             constraint.goal_position = Vec3{};
-            goal_source = "snapshot_end_bone";
+            goal_source = constraint.goal_bone >= 0 ? "model_ik_bone" : "snapshot_end_bone";
+            if (constraint.goal_bone < 0)
+                constraint.goal_bone = constraint.end_bone;
         }
+        if (constraint.goal_kind == IkGoalKind::kBone)
+            constraint.goal_bone_name = skeleton.bones[static_cast<std::size_t>(constraint.goal_bone)].name;
+        constraint.source = IkConstraintSource::kModel;
         if (!param("limits").empty() && !ik_parse_limits(skeleton, param("limits"), constraint, error)) {
             return fail("--limits: " + error);
         }
@@ -249,16 +269,15 @@ Operator make_fk_to_ik_operator() {
         if (!write_text_file(bindings_path, text, error)) {
             return fail("cannot write the constraint graph '" + bindings_path + "': " + error);
         }
-        info("fk_to_ik.takeover: frames=0 | the dirty mark is PER FRAME and the conversion leaves every frame clean "
-             "('untouched' == not taken over), so convert-then-collapse hands the source motion back byte for byte");
+        info("fk_to_ik.keys: frames=0 | a frame is driven by a controller when this motion carries that "
+             "controller's key, and the conversion writes no motion byte at all, so convert-then-collapse hands the "
+             "source motion back byte for byte");
         std::snprintf(buffer, sizeof(buffer),
-                      "fk_to_ik.graph: wrote %s (%zu bytes, %zu constraint(s), %zu chain link(s), %zu taken over "
-                      "frame(s))",
-                      bindings_path.c_str(), text.size(), graph.constraints.size(), constraint.links.size(),
-                      graph.takeover.size());
+                      "fk_to_ik.graph: wrote %s (%zu bytes, %zu constraint(s), %zu chain link(s), source=model)",
+                      bindings_path.c_str(), text.size(), graph.constraints.size(), constraint.links.size());
         info(buffer);
         std::snprintf(buffer, sizeof(buffer),
-                      "fk_to_ik: %zu internal IK constraint(s) over %zu bone(s); 0 frame(s) taken over; no motion byte "
+                      "fk_to_ik: %zu internal IK constraint(s) over %zu bone(s); no motion byte "
                       "was written",
                       graph.constraints.size(), constraint.links.size());
         result.log.push_back(log_line(LogLevel::Ok, buffer));

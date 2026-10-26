@@ -272,13 +272,13 @@ Operator make_collapse_operator() {
         {"model", true, "PMX/PMD file to read (one model instance per run)", "", ParamType::Text},
         {"motion", true, "the source VMD motion to collapse", "", ParamType::Text},
         {"bindings", false,
-         "the constraint graph (written by fk_to_ik, ik_graph_from_model or ik_takeover). Optional: without it nothing is taken over and the output is the source motion byte for byte",
+         "the constraint graph (written by fk_to_ik or ik_graph_from_model). Optional: without it nothing is driven and the output is the source motion byte for byte",
          "", ParamType::Text},
         {"output", true,
          "write the collapsed FK motion here. A run that fails its self check leaves no file behind, not even a partial one",
          "", ParamType::Text},
         {"initial", false,
-         "starting pose for frames that carry an explicit goal: source (default) starts from that frame's own FK pose, cleared starts the chain from its rest pose, so the same edit is solved from two different starting points. Frames without a goal are folded from their own evaluated pose and never solved",
+         "starting pose for the frames a controller goal has to be solved on: source (default) starts from that frame's own FK pose, cleared starts the chain from its rest pose, so the same edit is solved from two different starting points. Frames whose goal is a bone are folded from their own evaluated pose and never solved",
          "", ParamType::Text},
         {"pmx_ik_fold", false,
          "on (default) = the model's own IK is folded away over the whole motion, so a player that only reads FK keys reproduces every frame. off = the IK is switched off at the taken-over frames only, which leans on the player's own IK re-solving from the keys just written",
@@ -363,15 +363,16 @@ Operator make_collapse_operator() {
         const std::vector<std::uint8_t> &baseline_bytes = reproduction.bytes;
         if (!reproduction.matches_source) {
             const std::size_t at = reproduction.first_difference;
-            std::snprintf(buffer, sizeof(buffer),
-                          "collapse.source_not_reproducible: re-encoding the source motion WITHOUT any takeover gives "
-                          "%zu bytes against the source file's %zu, and the first difference is at byte %zu. The "
-                          "untouched frames are promised to be handed back BYTE FOR BYTE, so this operator "
-                          "refuses instead of reordering keys or rewriting interpolation blocks behind your back. "
-                          "Typical causes: keys of DIFFERENT tracks interleaved in the file (the internal motion "
-                          "groups one bone's keys into one track; ticket 23 fixed the track ORDER, not interleaving), "
-                          "a non zero self shadow or light section, or an IK section whose 'visible' byte is not 1",
-                          baseline_bytes.size(), source_bytes.size(), at);
+            std::snprintf(
+                buffer, sizeof(buffer),
+                "collapse.source_not_reproducible: re-encoding the source motion WITHOUT any controller key gives "
+                "%zu bytes against the source file's %zu, and the first difference is at byte %zu. The "
+                "untouched frames are promised to be handed back BYTE FOR BYTE, so this operator "
+                "refuses instead of reordering keys or rewriting interpolation blocks behind your back. "
+                "Typical causes: keys of DIFFERENT tracks interleaved in the file (the internal motion "
+                "groups one bone's keys into one track; ticket 23 fixed the track ORDER, not interleaving), "
+                "a non zero self shadow or light section, or an IK section whose 'visible' byte is not 1",
+                baseline_bytes.size(), source_bytes.size(), at);
             return fail_with(buffer);
         }
         std::snprintf(buffer, sizeof(buffer),
@@ -396,18 +397,21 @@ Operator make_collapse_operator() {
                                  "': " + error);
             }
         }
-        if (!graph.takeover.empty() && graph.constraints.empty()) {
-            return fail_with("the constraint graph '" + bindings_path + "' marks " +
-                             std::to_string(graph.takeover.size()) +
-                             " frame(s) as taken over but carries no constraint: there is nothing to solve for them");
-        }
-
         VmdDraft output = baseline;
         std::map<FrameIndex, std::vector<IkBoneTransform>> intended_poses;
         std::size_t solves = 0;
         std::vector<BoneIndex> affected;
 
-        if (!graph.takeover.empty()) {
+        //   「这一帧由 IK 驱动」就是「这一帧有没有那个控制器的键」：驱动帧从动作里读，图里没有账。
+        const std::vector<FrameIndex> driven_frames = ik_constraint_graph_driven_frame_list(graph, model.motion);
+        bool any_controller_goal = false;
+        for (const IkConstraint &constraint : graph.constraints) {
+            if (constraint.goal_kind == IkGoalKind::kController)
+                any_controller_goal = true;
+        }
+
+        //   一帧都没有被驱动（这张图的控制器在这份动作里一个键都没有）时，折叠就是恒等：输出是源动作自己的字节。
+        if (!graph.constraints.empty() && !driven_frames.empty()) {
             MotionSampler sampler(model);
             std::map<FrameIndex, SampledMotion> samples;
             const auto sample_at = [&](FrameIndex frame) -> const SampledMotion & {
@@ -581,8 +585,8 @@ Operator make_collapse_operator() {
             std::map<std::string, SolveWarningSeen> solve_warning_seen;
 
             std::set<FrameIndex> scheduled;
-            for (const IkTakeoverFrame &takeover_entry : graph.takeover)
-                scheduled.insert(takeover_entry.frame);
+            for (FrameIndex driven_frame : driven_frames)
+                scheduled.insert(driven_frame);
             if (fold_pmx_ik) {
                 for (FrameIndex frame = 0; frame <= max_frame; frame++)
                     scheduled.insert(frame);
@@ -595,7 +599,6 @@ Operator make_collapse_operator() {
             std::map<BoneIndex, FoldStats> fold_stats;
 
             for (FrameIndex frame : scheduled) {
-                const IkTakeoverFrame *entry = graph.takeover_of(frame);
                 if (frame > max_frame) {
                     warn("collapse.takeover_beyond_the_motion: frame " + std::to_string(frame) +
                          " is beyond the motion's last frame (" + std::to_string(max_frame) +
@@ -652,7 +655,7 @@ Operator make_collapse_operator() {
                     }
                 };
 
-                if (entry == nullptr || !entry->has_goal) {
+                if (!any_controller_goal) {
                     fold_links(frame);
                     if (!fold_pmx_ik)
                         concede_frame_ik(frame);
@@ -670,21 +673,17 @@ Operator make_collapse_operator() {
                 }
 
                 for (const IkConstraint &base_constraint : graph.constraints) {
+                    if (base_constraint.goal_kind != IkGoalKind::kController)
+                        continue;
                     IkConstraint constraint = base_constraint;
-                    if (entry->has_goal) {
-                        constraint.goal_bone = -1;
-                        constraint.goal_position = entry->goal;
-                    } else {
-                        const BoneIndex goal_bone =
-                            constraint.has_goal_bone() ? constraint.goal_bone : constraint.end_bone;
-                        if (goal_bone < 0 || static_cast<std::size_t>(goal_bone) >= source_pose.size()) {
-                            return fail_with("collapse: frame " + std::to_string(frame) + " has no usable goal bone (" +
-                                             std::to_string(goal_bone) + ") for a snapshot goal of the constraint '" +
-                                             constraint.name + "'");
-                        }
-                        constraint.goal_bone = -1;
-                        constraint.goal_position = source_pose[static_cast<std::size_t>(goal_bone)].position;
+                    const BoneIndex controller_bone = skeleton.find(constraint.goal_controller);
+                    if (controller_bone < 0 || static_cast<std::size_t>(controller_bone) >= source_pose.size()) {
+                        return fail_with("collapse: frame " + std::to_string(frame) + " cannot find the controller '" +
+                                         constraint.goal_controller + "' of the constraint '" + constraint.name +
+                                         "' in this model, so its goal has no position");
                     }
+                    constraint.goal_bone = -1;
+                    constraint.goal_position = source_pose[static_cast<std::size_t>(controller_bone)].position;
                     IkSolveResult solved;
                     if (!solve_internal_ik(skeleton, constraint, pose, solved)) {
                         std::string detail;
@@ -702,7 +701,7 @@ Operator make_collapse_operator() {
                                   static_cast<double>(solved.residual), solved.iterations_used,
                                   solved.moved ? "true" : "false", solved.zero_displacement ? "true" : "false",
                                   static_cast<double>(solved.chain_length), static_cast<double>(solved.root_to_goal),
-                                  entry->has_goal ? "explicit" : "snapshot(end_effector)");
+                                  ("controller('" + constraint.goal_controller + "')").c_str());
                     info(buffer);
                     for (const IkSolveWarning &warning : solved.warnings) {
                         const std::string key = warning.code + "|" + warning.message;
@@ -833,10 +832,10 @@ Operator make_collapse_operator() {
             }
         }
         std::set<FrameIndex> expected_frames;
-        for (const IkTakeoverFrame &entry : graph.takeover)
-            expected_frames.insert(entry.frame);
+        for (FrameIndex driven_frame : driven_frames)
+            expected_frames.insert(driven_frame);
         std::set<FrameIndex> allowed_frames = expected_frames;
-        if (fold_pmx_ik && !expected_frames.empty()) {
+        if (fold_pmx_ik) {
             for (FrameIndex frame = 0; frame <= max_frame; frame++)
                 allowed_frames.insert(frame);
         }
@@ -846,8 +845,8 @@ Operator make_collapse_operator() {
             return fail_with(
                 "internal error: the collapse changed " + std::to_string(changed_frames.size()) +
                 " frame(s) but frame " + std::to_string(frame) +
-                " was neither taken over nor a frame of the whole motion fold -- 'the untouched frames keep "
-                "the source's own values' would be false");
+                " carries no controller key and is no frame of the whole motion fold -- 'the untouched frames "
+                "keep the source's own values' would be false");
         }
         {
             std::string frame_list;
@@ -870,8 +869,9 @@ Operator make_collapse_operator() {
                           expected_frames.size(), frame_list.c_str(), solves, initial_source.c_str());
             info(buffer);
         } else {
-            info("collapse.takeover: frames=0 | nothing was taken over, so the output is the source motion's own "
-                 "bytes (that is what 'convert then collapse is byte identical' means)");
+            info("collapse.takeover: frames=0 | no controller of this graph carries a key in this motion, so no "
+                 "frame is solved and the chain links keep the source pose (that is what 'convert then collapse is "
+                 "byte identical' means)");
         }
 
         const std::string partial_path = output_path + ".partial";
@@ -1016,10 +1016,10 @@ Operator make_collapse_operator() {
                       output.ik_frames.size(), pmx_ik_fold.c_str());
         info(buffer);
         std::snprintf(buffer, sizeof(buffer),
-                      "collapse: %zu frame(s) taken over, %zu solve(s), %zu bone key change(s), pmx_ik_fold=%s; the "
-                      "frames that were never taken over keep the source pose (dense link keys, and the model's own "
-                      "IK off over the whole motion when it drives a taken over chain)",
-                      graph.takeover.size(), solves, changes.size(), pmx_ik_fold.c_str());
+                      "collapse: %zu frame(s) driven by the graph's controllers, %zu solve(s), %zu bone key "
+                      "change(s), pmx_ik_fold=%s; the frames without a controller key keep the source pose (dense "
+                      "link keys, and the model's own IK off over the whole motion when it drives a driven chain)",
+                      driven_frames.size(), solves, changes.size(), pmx_ik_fold.c_str());
         result.log.push_back(log_line(LogLevel::Ok, buffer));
         return result;
     };
