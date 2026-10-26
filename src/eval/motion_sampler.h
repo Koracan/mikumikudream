@@ -36,6 +36,29 @@ struct SampledMotion {
 
 bool ik_switch_on(const SampledMotion &sampled, BoneIndex ik_bone);
 
+// 非骨控制器的值：与骨键同义（相对捕获位置 rest 的偏移，活在父骨的空间里）。
+struct SampledController {
+    bool has_keys = false;
+    Vec3 offset;
+    Vec4 rotation{0.0f, 0.0f, 0.0f, 1.0f};
+};
+
+// 按名字找一条控制器轨道（找不到 = nullptr）。这个名字是不是一根骨不在这里判。
+const ControllerTrack *find_controller_track(const Motion &motion, const std::string &name);
+
+// 这一帧控制器的值：最近的一对键之间线性插值（位置线性、旋转 slerp），两头取最近的那个键。
+// 轨道在、键一个都没有 = has_keys false 与零偏移。False = 动作里没有这条轨道。
+bool sample_controller_track(const Motion &motion, const std::string &name, FrameIndex frame, SampledController *out);
+
+struct ControllerWorld {
+    Vec3 position;
+    Quat rotation;
+};
+
+// 解到世界：父骨这一帧的世界变换由调用方给（parent_bone 空 = 单位阵）。
+ControllerWorld controller_in_world(const ControllerTrack &track, const SampledController &value,
+                                    const Mat4 &parent_world);
+
 struct MotionMatchStats {
     std::size_t bone_tracks = 0;
     std::size_t bone_tracks_unmatched = 0;

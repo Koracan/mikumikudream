@@ -333,4 +333,51 @@ bool ik_switch_on(const SampledMotion &sampled, BoneIndex ik_bone) {
     return sampled.ik_enabled[static_cast<std::size_t>(ik_bone)] != 0;
 }
 
+const ControllerTrack *find_controller_track(const Motion &motion, const std::string &name) {
+    for (const ControllerTrack &track : motion.controller_tracks) {
+        if (track.name == name)
+            return &track;
+    }
+    return nullptr;
+}
+
+bool sample_controller_track(const Motion &motion, const std::string &name, FrameIndex frame, SampledController *out) {
+    *out = SampledController{};
+    const ControllerTrack *track = find_controller_track(motion, name);
+    if (track == nullptr)
+        return false;
+    const std::vector<ControllerKeyframe> &keys = track->keyframes;
+    if (keys.empty())
+        return true;
+    out->has_keys = true;
+    const KeySpan span = locate_span_by_scan(keys, frame);
+    if (!span.has_left || !span.has_right) {
+        const ControllerKeyframe &key = keys[span.has_left ? span.left : span.first];
+        out->offset = key.position;
+        out->rotation = key.rotation;
+        return true;
+    }
+    const ControllerKeyframe &k0 = keys[span.left];
+    const ControllerKeyframe &k1 = keys[span.right];
+    const float range = static_cast<float>(k1.frame - k0.frame);
+    const float time = range > 0.0f ? (static_cast<float>(frame) - static_cast<float>(k0.frame)) / range : 0.0f;
+    out->offset = Vec3{k0.position.x + (k1.position.x - k0.position.x) * time,
+                       k0.position.y + (k1.position.y - k0.position.y) * time,
+                       k0.position.z + (k1.position.z - k0.position.z) * time};
+    const Quat q0 = quat_normalize(Quat{k0.rotation.x, k0.rotation.y, k0.rotation.z, k0.rotation.w});
+    const Quat q1 = quat_normalize(Quat{k1.rotation.x, k1.rotation.y, k1.rotation.z, k1.rotation.w});
+    const Quat mixed = quat_slerp(q0, q1, time);
+    out->rotation = Vec4{mixed.x, mixed.y, mixed.z, mixed.w};
+    return true;
+}
+
+ControllerWorld controller_in_world(const ControllerTrack &track, const SampledController &value,
+                                    const Mat4 &parent_world) {
+    ControllerWorld out;
+    out.position = mat4_transform_point(parent_world, track.rest + value.offset);
+    const Quat own = quat_normalize(Quat{value.rotation.x, value.rotation.y, value.rotation.z, value.rotation.w});
+    out.rotation = quat_normalize(quat_mul(quat_from_mat4(parent_world), own));
+    return out;
+}
+
 }

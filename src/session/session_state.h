@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/scene.h"
+
 #include <string>
 #include <vector>
 
@@ -13,6 +15,7 @@ enum class SessionCellWhen {
     WhenDigestIsNamed,
     WhenTheDigestIsAboutAFrame,
     WhenTheIkGraphIsNamed,
+    WhenTheControllerValueIsNamed,
 };
 
 enum class SessionCell {
@@ -64,6 +67,16 @@ enum class SessionCell {
     IkGraphGenerated,
     IkGraphDrivenFrames,
     IkGraphSource,
+    ControllerKind,
+    ControllerName,
+    ControllerFrame,
+    ControllerKey,
+    ControllerValue,
+    ControllerRotation,
+    ControllerParent,
+    ControllerRest,
+    ControllerShadowed,
+    ControllerMotionEmpty,
 };
 
 struct SessionCellDecl {
@@ -145,6 +158,22 @@ struct SessionIkGraph {
     std::string source;
 };
 
+// 一条 controller_value 读数的那几格：一个名字此刻是谁、值住在哪、这一帧的值是多少。
+struct SessionControllerValue {
+    std::string kind; // bone / controller / missing
+    std::string name;
+    long long frame = 0;
+    bool key = false;
+    Vec3 value;
+    Vec4 rotation;
+    std::string parent;
+    Vec3 rest;
+    // 名字是骨、动作里又有一条同名控制器轨道：两处来源，读的是骨键那一份。
+    bool shadowed = false;
+    // 这份动作一个键都没有（控制器键也算键）。
+    bool motion_empty = true;
+};
+
 struct SessionState {
     std::string surface;
     bool has_session = false;
@@ -153,6 +182,7 @@ struct SessionState {
     const SessionAppearance *appearance = nullptr;
     const SessionDigest *digest = nullptr;
     const SessionIkGraph *ik_graph = nullptr;
+    const SessionControllerValue *controller = nullptr;
 };
 
 std::string session_state_text(const SessionState &state);

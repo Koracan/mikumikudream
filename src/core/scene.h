@@ -355,6 +355,22 @@ struct IkTrack {
     std::vector<IkKeyframe> keyframes;
 };
 
+// 控制器的值与骨键同义：一条键是「相对捕获位置 rest 的偏移」，活在 parent_bone 的空间里。
+struct ControllerKeyframe {
+    FrameIndex frame = 0;
+    Vec3 position;
+    Vec4 rotation{0.0f, 0.0f, 0.0f, 1.0f};
+};
+
+// 非骨控制器自己那一份。rest 是生成时捕获的位置，活在 parent_bone 的空间里；parent_bone 空 = 世界。
+// 这一帧的世界位置 = parent 的世界变换 * (rest + 键的 position)。
+struct ControllerTrack {
+    std::string name;
+    std::string parent_bone;
+    Vec3 rest;
+    std::vector<ControllerKeyframe> keyframes;
+};
+
 struct Motion {
     std::string target_model_name;
     float preferred_fps = 0.0f;
@@ -362,12 +378,14 @@ struct Motion {
     std::vector<BoneTrack> bone_tracks;
     std::vector<MorphTrack> morph_tracks;
     std::vector<IkTrack> ik_tracks;
+    std::vector<ControllerTrack> controller_tracks;
     std::vector<CameraKeyframe> camera_keyframes;
 
     std::vector<std::uint8_t> raw_model_name_field;
 
     bool empty() const {
-        return bone_tracks.empty() && morph_tracks.empty() && ik_tracks.empty() && camera_keyframes.empty();
+        return bone_tracks.empty() && morph_tracks.empty() && ik_tracks.empty() && controller_tracks.empty() &&
+               camera_keyframes.empty();
     }
     std::size_t bone_keyframe_count() const {
         std::size_t n = 0;
@@ -378,6 +396,12 @@ struct Motion {
     std::size_t morph_keyframe_count() const {
         std::size_t n = 0;
         for (const auto &t : morph_tracks)
+            n += t.keyframes.size();
+        return n;
+    }
+    std::size_t controller_keyframe_count() const {
+        std::size_t n = 0;
+        for (const auto &t : controller_tracks)
             n += t.keyframes.size();
         return n;
     }

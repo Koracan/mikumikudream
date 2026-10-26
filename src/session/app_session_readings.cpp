@@ -2,6 +2,7 @@
 
 #include "core/file_ops.h"
 #include "cpu_render/renderer_registry.h"
+#include "eval/motion_edit.h"
 #include "eval/pose_components.h"
 #include "session/digest_sources.h"
 #include "session/edit_seam.h"
@@ -115,6 +116,88 @@ AppOutcome AppSession::ik_graph_command(AppIkGraph *reading, const std::string &
         (found.has_graph ? std::string()
                          : std::string(" (this session holds no constraint graph at all: the grab-an-IK-bone"
                                        " gesture has nothing to take a frame over on)"));
+    return finish_a_reading(std::move(outcome));
+}
+
+AppControllerValue AppSession::controller_value(const std::string &name, FrameIndex frame) const {
+    AppControllerValue reading;
+    if (session_ == nullptr)
+        return reading;
+    reading.has_session = true;
+    const Scene &scene = session_->scene();
+    if (scene.models.empty())
+        return reading;
+    reading.has_model = true;
+    const ModelInstance &model = scene.models[0];
+    const ControllerReading found = read_controller_value(model, name, frame);
+    reading.kind = controller_kind_name(found.place.kind);
+    reading.name = name;
+    reading.frame = frame;
+    reading.key = found.has_key;
+    reading.value = found.value;
+    reading.rotation = found.rotation;
+    reading.parent = found.parent_bone;
+    reading.rest = found.rest;
+    reading.shadowed = found.shadowed;
+    reading.motion_empty = model.motion.empty();
+    return reading;
+}
+
+AppOutcome AppSession::controller_value_command(AppControllerValue *reading, const std::string &name,
+                                                const std::string &frame_text, const std::string &action) {
+    AppOutcome outcome = begin("controller_value", action);
+    AppControllerValue found;
+    if (reading != nullptr)
+        *reading = found;
+    if (session_ == nullptr) {
+        outcome.status = "refused";
+        outcome.message = "controller_value: there is no session yet (first File -> New Project / Import PMX . VMD)"
+                          " - there is no motion and no skeleton, so no name can be answered; nothing was read";
+        last_error_ = outcome.message;
+        return finish_a_reading(std::move(outcome));
+    }
+    if (session_->scene().models.empty()) {
+        outcome.status = "refused";
+        outcome.message = "controller_value: this session has no model instance yet - there is no skeleton to say"
+                          " whether a name is a bone, so no name can be answered; nothing was read";
+        last_error_ = outcome.message;
+        return finish_a_reading(std::move(outcome));
+    }
+    FrameIndex frame = static_cast<FrameIndex>(session_->display_frame());
+    if (frame < 0)
+        frame = static_cast<FrameIndex>(session_->meta().start_frame);
+    if (!frame_text.empty() && frame_text != "None") {
+        long long number = 0;
+        char *end = nullptr;
+        number = std::strtoll(frame_text.c_str(), &end, 10);
+        if (end == nullptr || *end != '\0') {
+            outcome.status = "refused";
+            outcome.message =
+                "controller_value: the frame '" + frame_text +
+                "' is not a whole number (or None for the frame this session stands on); nothing was read";
+            last_error_ = outcome.message;
+            return finish_a_reading(std::move(outcome));
+        }
+        frame = static_cast<FrameIndex>(number);
+    }
+
+    found = controller_value(name, frame);
+    if (reading != nullptr)
+        *reading = found;
+    outcome.ok = true;
+    outcome.status = "ok";
+    const std::string rotation_text = number_text(found.rotation.x) + "," + number_text(found.rotation.y) + "," +
+                                      number_text(found.rotation.z) + "," + number_text(found.rotation.w);
+    outcome.message =
+        std::string("controller_value: ") +
+        (name.empty() ? std::string("this request named no controller (its name cell was empty or None), so the answer"
+                                    " is 'missing': nothing in this model or motion answers to a name nobody named")
+                      : ("'" + name + "' at frame " + std::to_string(frame) + " is " + found.kind + " (frame " +
+                         std::to_string(found.frame) + ", key=" + (found.key ? "true" : "false") + ", value=(" +
+                         vec3_text(found.value) + "), rotation=(" + rotation_text + "), parent='" + found.parent +
+                         "', rest=(" + vec3_text(found.rest) + "), shadowed=" + (found.shadowed ? "true" : "false") +
+                         ", motion_empty=" + (found.motion_empty ? "true" : "false") + ")")) +
+        "; this is a reading: it wrote nothing and changed nothing";
     return finish_a_reading(std::move(outcome));
 }
 
