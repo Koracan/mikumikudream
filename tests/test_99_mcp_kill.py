@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""削过（票 12）：删掉的是同一次杀里九条前提与重演（计数说正在跑、状态在卡死时立刻答、队列各自具名、事后还能再答都已经由留下的两条覆盖）。重新立：某件事实答不出误咬。"""
+"""削过（票 12）：删掉的是同一次杀里九条前提与重演（计数说正在跑、状态在卡死时立刻答、队列各自具名、事后还能再答都已经由留下的两条覆盖）。重新立：某件事实答不出误咬。
+
+削过（票 15c）：删了 nothing was running 那句；同一次拒绝仍由退出码 1、exit_code、ok=false、没有被害人，以及它与真杀那次答复不是同一句判。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
@@ -514,8 +516,6 @@ class TheKillEndsTheWedgedWindowTest(unittest.TestCase):
         self.assertIsNone(self.nothing["control"]["killed"],
                           "a kill with nothing running names a victim: %r" % self.nothing["control"])
         text = str(self.nothing["text"] or "")
-        self.assertIn("nothing was running", text,
-                      "the answer does not say nothing was running: %s" % fold(text))
         self.assertNotEqual(text, self.kill["text"],
                             "the 'nothing was running' answer and the 'it killed one' answer are the same "
                             "sentence => the caller cannot tell the two apart")

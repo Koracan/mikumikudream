@@ -2,7 +2,9 @@
 # -*- coding: utf-8 -*-
 """票 14：删了「缺 lamb 的消费者要红」那一条——它与 test_50 的缺资产红臂、与这里缺 miku 那一条是同一件坏事（缺资产必须红、带取回入口）。重新立的条件：lamb 的定位不再走 tests/ground_truth.py 的同一条路。
 
-第二轮（误咬表）：又删了模块表那条（手写表 + 模块文本扫描）。重新立的条件：reverence 表不再由「缺了就红」的三条覆盖。"""
+第二轮（误咬表）：又删了模块表那条（手写表 + 模块文本扫描）。重新立的条件：reverence 表不再由「缺了就红」的三条覆盖。
+
+削过（票 15c）：删了那句 why it does not skip like the other assets；取回入口那句话、退出码非 0 与「没有一个模块拿缺资产跳过」留下。"""
 import glob
 import os
 import shutil
@@ -111,7 +113,6 @@ class AssetPolicyTest(unittest.TestCase):
             self.assertNotEqual(0, proc.returncode,
                                 "%s: it did not go red on a machine with no .dsh/ at all:\n%s" % (module, text[-1200:]))
             self.assertIn(gt.MIKU_DOWNLOAD_URL, text, "the reason of %s does not give the retrieval entry point:\n%s" % (module, text[-1200:]))
-            self.assertIn("why it does not skip like the other assets", text, "the reason of %s does not say why it does not skip" % module)
             print("[T80] clean clone: %s rc=%d" % (module, proc.returncode))
         self.assertEqual([], skipped, "these modules skipped themselves on an automatic absence (policy says a missing model must go red): %r" % skipped)
 

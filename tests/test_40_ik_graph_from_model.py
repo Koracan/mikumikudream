@@ -8,9 +8,12 @@
 票 05 削过：原来这里钉的是1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 
 票 17：删了「全角色模型推出十根链」那一条（同一件事实在真资产上的重演）；「没有 IK 的模型被具名拒绝」里那两句英文（no enabled IK / nothing was written）删掉，留下退出码与「拒绝时一个文件也不写」。重新立的条件：十链模型推出与夹具不同的形状（那时两条不再是同一件事实）。
+
+削过（票 15c）：推导日志那句 0 taken over frame(s) 改成从日志里取 taken over 的条数比 0，措辞不判；同一件数在图里仍由 takeover.count 判。
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import unittest
@@ -116,7 +119,10 @@ class DeriveOperatorTest(unittest.TestCase):
         self.assertEqual(int(values["model.bone.count"]), len(bones), "the bone count recorded in the graph is wrong")
         self.assertEqual(int(values["takeover.count"]), 0,
                          "deriving **is not** editing: the per-frame dirty flags must all be empty (the lazy takeover of)")
-        self.assertIn("0 taken over frame(s)", stdout, "the log has to state as well that 0 frames were taken over")
+        taken_over = re.search(r"(\d+) taken over frame", stdout)
+        self.assertIsNotNone(taken_over, "the derive log does not report how many frames were taken over:\n%s" % stdout)
+        self.assertEqual(int(taken_over.group(1)), 0,
+                         "deriving is not editing: the log reports %s frame(s) taken over" % taken_over.group(1))
 
         limit_boxes = 0
         for i, fact in enumerate(facts):

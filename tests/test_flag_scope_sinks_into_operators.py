@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""削过（票 12）：删掉的是四条「同一个拒绝在 CLI 上也是同一句话」（同一件事的第二条入口，Python 那一层已经判过）、一条 catch 之后再炸（与无关异常那一条同形）与三条反证/重复拼写。重新立：那条规则只在 CLI 那一层存在。"""
+"""削过（票 12）：删掉的是四条「同一个拒绝在 CLI 上也是同一句话」（同一件事的第二条入口，Python 那一层已经判过）、一条 catch 之后再炸（与无关异常那一条同形）与三条反证/重复拼写。重新立：那条规则只在 CLI 那一层存在。
+
+削过（票 15c）：删了拒绝里那句 no effect；同一条拒绝仍由 [FAIL] 抬头、它点名的旗子与它点名的前提、以及 result.log 恰好是那一行判。"""
 import json
 import os
 import shutil
@@ -99,7 +101,6 @@ class PythonPathRefusalTest(unittest.TestCase):
         self.assertTrue(line.startswith("[FAIL] "), line)
         self.assertIn(flag, line)
         self.assertIn(requirement, line, "the error message must say what it needs in order to take effect")
-        self.assertIn("no effect", line)
         self.assertEqual(fields["LOG"], [line], "result.log must be exactly that line (the same line the CLI prints)")
 
     def test_dump_bones_substeps_without_profile_is_refused_from_python(self):

@@ -8,7 +8,9 @@ action 集合与菜单接线由 test_59 判，入口参数两向对账仍在本�
 
 票 13：删了 15 条。同一批字节的四个入口（CLI / GUI 动作 / 项目文件 / 真资产）各判一遍「逐字节相同」，留下 GUI 对 CLI 那一条与真资产探针；「两个 GUI 入口互相比」是它的推论。「operator 逐行原样打印」「日志恰好一行」「smoke 的 key widgets=15/15」「帮助遮住全部声明参数」四条判措辞或布局；六条拒绝臂收成两条（没有会话、写不进去）加一条注入拒绝；「源文件没被改」与「只有产物落地」本来就断言在逐字节相同那一条里。重新立的条件：某个入口不再被那一条覆盖，或拒绝面多出一种会留下半成品的坏法。
 
-第二轮（误咬表）：又删了 8 条（逐字节那条里已断言的落地、消息里的参数拼法、状态栏前缀、菜单项、项目文件参数拼法、队列拒绝格、读回走哪个函数、真资产骨数 206）。重新立的条件：某个入口不再被留下那条判。"""
+第二轮（误咬表）：又删了 8 条（逐字节那条里已断言的落地、消息里的参数拼法、状态栏前缀、菜单项、项目文件参数拼法、队列拒绝格、读回走哪个函数、真资产骨数 206）。重新立的条件：某个入口不再被留下那条判。
+
+削过（票 15c）：删了读回的两句判词（could not be read / NOT on disk at all）；两条红路径仍由点名那条路径、不重试的调用次数与盘上有没有那份字节判。重新立的条件：读回把不成的那一面做成答案里的一格。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import os
 import re
@@ -395,8 +397,6 @@ class ReadsProductsBackThroughTheOneImplementationTest(unittest.TestCase):
         self.assertEqual(calls, [path],
                          "the read back looked %d time(s) at %s: that is a retry loop again" % (len(calls), path))
         self.assertIn(path, message, "the naming does not contain that path: %s" % message)
-        self.assertIn("could not be read", message,
-                      "the read back did not say it could not read it (the denial was swallowed): %s" % message)
 
     def test_a_product_the_export_reported_but_is_not_there_is_red_by_its_own_name(self):
         relative = work("read-back/never-there.vmd")
@@ -406,8 +406,6 @@ class ReadsProductsBackThroughTheOneImplementationTest(unittest.TestCase):
             sha256_of(relative)
         message = str(caught.exception)
         self.assertIn(path, message, "the naming does not contain that path: %s" % message)
-        self.assertIn("NOT on disk at all", message,
-                      "a path that holds nothing at all was not named as such: %s" % message)
 
 
 class ContractTest(unittest.TestCase):

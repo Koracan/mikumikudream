@@ -4,7 +4,9 @@
 
 第二轮（误咬表）：又删了 7 条（长真资产骨数/末帧、取消的账本拆分与 undo 数字、尾段阶段名、doctored 结论句、判据自己的读数形状三条）。重新立的条件：取消或进度在某个入口上不再有读数可读。
 
-第三轮（稳不住就删）：删掉「导出期间事件循环真的转过」那一条，连同它的判据函数与那本 doctored 读数。它判的其实是两个墙钟比值：第一条进度来得不晚于这次调用的后半段（first_event_ms 的两倍不超过 op_ms），帧进度铺开在这件事的四分之一以上（last_event_ms 减 first_event_ms，四倍不少于 op_ms）。分母里装着泵看不见的那一段：导出前编码会话动作、建临时目录、写临时动作、起工作线程，那是近固定的一笔（实测 8..435 ms），不随导出长短走，而夹具那 41 帧的烘焙只有几十毫秒，于是两个比值跟着机器忙不忙横着走。空载 6 跑 head 15..43%、span 50..85%；带负载 90 跑 head 3..87%、span 7..85%，其中 6 跑越线，红原话是「the first frame progress only came at 435 ms of a 496 ms bake」与「the frame progress spans only 83 ms of a 745 ms bake」，而每一跑的产品都是齐的：42 条事件、41 帧 +1、monotone、pumps 2..17、ticks 4..81 —— ticks 那一臂一次也没红过，红的一直是两个比值。换成配对的形状也立不住：泵的轮数实测 1..7，单轮的跑法见过 6/40，那时 41 帧全落进同一批。少了的一面：探针自己那只 1 ms 定时器给出的、产品改不动的外部证据 —— 界面线程在导出期间真的回到过 Qt 事件循环；产品自报的 session_pumps 仍由取消那一条判着。重新立的条件：产品能自报一件不看钟的配对（每一批帧带着它被送达时事件循环已经转过的次数，且这件事不被两个线程的调度先后吃掉），或者出现一件只有这条看得见、ticks 与 session_pumps 都看不见的坏法。"""
+第三轮（稳不住就删）：删掉「导出期间事件循环真的转过」那一条，连同它的判据函数与那本 doctored 读数。它判的其实是两个墙钟比值：第一条进度来得不晚于这次调用的后半段（first_event_ms 的两倍不超过 op_ms），帧进度铺开在这件事的四分之一以上（last_event_ms 减 first_event_ms，四倍不少于 op_ms）。分母里装着泵看不见的那一段：导出前编码会话动作、建临时目录、写临时动作、起工作线程，那是近固定的一笔（实测 8..435 ms），不随导出长短走，而夹具那 41 帧的烘焙只有几十毫秒，于是两个比值跟着机器忙不忙横着走。空载 6 跑 head 15..43%、span 50..85%；带负载 90 跑 head 3..87%、span 7..85%，其中 6 跑越线，红原话是「the first frame progress only came at 435 ms of a 496 ms bake」与「the frame progress spans only 83 ms of a 745 ms bake」，而每一跑的产品都是齐的：42 条事件、41 帧 +1、monotone、pumps 2..17、ticks 4..81 —— ticks 那一臂一次也没红过，红的一直是两个比值。换成配对的形状也立不住：泵的轮数实测 1..7，单轮的跑法见过 6/40，那时 41 帧全落进同一批。少了的一面：探针自己那只 1 ms 定时器给出的、产品改不动的外部证据 —— 界面线程在导出期间真的回到过 Qt 事件循环；产品自报的 session_pumps 仍由取消那一条判着。重新立的条件：产品能自报一件不看钟的配对（每一批帧带着它被送达时事件循环已经转过的次数，且这件事不被两个线程的调度先后吃掉），或者出现一件只有这条看得见、ticks 与 session_pumps 都看不见的坏法。
+
+削过（票 15c）：删了两句判词（progress callback threw / left a product behind）；回调抛异常这件事仍由 feedback_thrown 与 session_callback_errors 判，没有取消时的那条仍由 ok=false 与 why 里的 ok=1 判。"""
 import os
 import re
 import shutil
@@ -481,8 +483,6 @@ class FailurePathsKeepTheProgressClosedTest(unittest.TestCase):
         self.assertEqual(prog["feedback_thrown"], "1", "the injected exception was not really thrown: %s" % prog)
         self.assertGreaterEqual(int(prog["session_callback_errors"]), 1,
                                 "the exception thrown by the callback was not caught and named: %s" % prog)
-        self.assertIn("progress callback threw", prog["session_callback_error"],
-                      "the naming text does not make clear that it was the progress callback that threw: %s" % prog)
         self.assertIn("NAMED", step["message"], step["raw"])
         self.assertNotIn("[FAIL]", blob, blob[-4000:])
         print("[T68] throwing callback: caught and named (%s), the export ran through anyway, product %s == CLI %s"
@@ -575,7 +575,6 @@ class TheCriterionGoesRedForFakeCancelsTest(unittest.TestCase):
         self.assertFalse(verdict["ok"],
                          "a completed export (the product really landed) passed the cancel criterion: %s" % verdict["why"])
         self.assertIn("ok=1", verdict["why"], verdict["why"])
-        self.assertIn("left a product behind", verdict["why"], verdict["why"])
         print("[T68] counter-proof 1 (the cancel is not offered at all): %s" % verdict["why"])
 
 

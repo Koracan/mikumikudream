@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """削过（票 05）：原来这里钉的是2 条英文句子断言（例如「no live host」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 削过（票 12）：删掉的是「包里没有唤醒窗口的程序」这类已删形状、另一条 shim 上的同一件事、标点级的 where 句子、socket 超时这条内部形状、以及三处反证/前提。重新立：那条事实只在那条入口上存在。
+
+削过（票 15c）：删了没有端口文件时那句 no live host is publishing a control port；退出码 2、stdout 空与它点名找过的端口文件留下。
 """
 # -*- coding: utf-8 -*-
 """mcp 骨架。
@@ -384,7 +386,6 @@ class NoLiveWindowTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, fold(as_text(proc.stderr)))
         self.assertEqual(proc.stdout, b"", "a refusal wrote a reading to stdout: %r" % proc.stdout)
         text = as_text(proc.stderr)
-        self.assertIn("no live host is publishing a control port", text, fold(text))
         self.assertIn(normalized_path(os.path.join(self.data, "config", PORT_FILE_NAME)),
                       normalized_path(text),
                       "the refusal has to name the port file it looked for: %s" % fold(text))

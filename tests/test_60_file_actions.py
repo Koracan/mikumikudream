@@ -5,7 +5,9 @@
 action ledger 的集合与 menu/command 接线仍由 test_59 与 test_63 判。
 重新立 ticket 账的条件：迁移票面重放，不进测试。
 第四刀（票 08）：删掉的五条 —— PMX 喂给 VMD 入口（与"没有模型时的 VMD 入口"同一件坏事）、窗口里的 save→open→save 逐字节（test_20 的 CLI 那一路判同一件事）、三个入口里两个"文件不存在"的拒绝（留模型那一条）、以及"显式路径的缺目录也被拒"（与对话框那一条同一件坏事）。重新立窗口那一臂的条件：窗口那一路写出的字节与 CLI 不同。
-票 07 削过：每个文件入口那一条「这一次写了几行账、落在会话账还是前台记录」；产品没有按动作分账的读数。入口真的动了会话，由 state 那几格与盘上的字节判。重新立的条件：产品自报这一行落在哪一侧。"""
+票 07 削过：每个文件入口那一条「这一次写了几行账、落在会话账还是前台记录」；产品没有按动作分账的读数。入口真的动了会话，由 state 那几格与盘上的字节判。重新立的条件：产品自报这一行落在哪一侧。
+
+削过（票 15c）：删了状态栏那半句 session: 前缀；同一个动作留下的 path= 那一格仍判。重新立的条件：状态栏给出具名的 kind 格。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
@@ -454,7 +456,6 @@ class ErrorSurfaceTest(unittest.TestCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         status = status_lines(proc)[0]
-        self.assertTrue(status["statusbar"].startswith("session:"), status)
         self.assertEqual(status["path"], FIXTURE_MODEL,
                          "the path= of a file action has to say where the path came from: %s" % (status,))
         state = the_state_answer(proc)

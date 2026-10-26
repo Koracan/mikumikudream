@@ -9,6 +9,8 @@ tests/test_84b_packaged_api_doc.py（被打包这一趟渲染出来、进了包�
 重新立的条件：有人发现渲染器不再被那三件事实覆盖到（例如渲染器悄悄少一节而字节仍与出口一致），
 或者文档开始从打包器之外的地方进包。
 票 18 削过：注释行那一条（喂一份合成目录给解析器，且真目录的注释已在留下那一条的读数里）、空语言那一格（与「三格」同一个格式拒绝）、「tools/ 里没有第二份语言表」那一条（旧物已删 + 读 tools/ 的源码文本）。重新立的条件：语言表变成产品自报的一份读数（--api-json 报 languages 那一格）。
+
+削过（票 15c）：短行那条不再钉 "2 TAB separated fields" 那句，改判拒绝点名了它期望的两个字段名（key / lang）；行号那一句仍判。
 """
 import os
 import sys
@@ -67,7 +69,9 @@ class TheCatalogIsTheOnlyLanguageListTest(unittest.TestCase):
             common.catalog_languages(path)
         joined = str(caught.exception)
         self.assertIn("line 1", joined, joined)
-        self.assertIn("2 TAB separated fields", joined, joined)
+        for name in ("key", "lang"):
+            self.assertIn(name, joined,
+                          "the rejection has to name the fields the row shape expects, not just count them: %s" % joined)
 
     def test_the_text_column_is_not_mistaken_for_a_language(self):
         real = set(common.catalog_languages())

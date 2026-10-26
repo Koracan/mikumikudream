@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """削过（票 05）：原来这里钉的是1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
-第四刀（票 07）：删掉的六条是两个前置（两集合非空）、两条 sorted(keys()) 的清单形状、一条与主判据同形的 start-frame 比较，以及一条移位比较的反证（它由 test_11_rest_vs_pose 的 NegativeControl 判）。重新立清单形状的条件：清单的键集合变成产品声明。"""
+第四刀（票 07）：删掉的六条是两个前置（两集合非空）、两条 sorted(keys()) 的清单形状、一条与主判据同形的 start-frame 比较，以及一条移位比较的反证（它由 test_11_rest_vs_pose 的 NegativeControl 判）。重新立清单形状的条件：清单的键集合变成产品声明。
+
+削过（票 15c）：删了拒绝里那句 no recorded use here exceeds 250；上限那一条仍由退出码 1、它自报的步数与上限那两句、以及不写 manifest 判。"""
 # -*- coding: utf-8 -*-
 import json
 import os
@@ -361,7 +363,6 @@ class PrerollOverrideTest(unittest.TestCase):
         self.assertEqual(1, over.returncode, "a --preroll over the limit was accepted anyway:\n%s" % over_text)
         self.assertIn("--preroll %d,0 asks for %d physics steps" % (limit + 1, limit + 1), over_text, over_text)
         self.assertIn("beyond the practical limit of %d" % limit, over_text, over_text)
-        self.assertIn("no recorded use here exceeds 250", over_text, over_text)
         self.assertFalse(os.path.isfile(os.path.join(TMP, "over-limit", "manifest.json")),
                          "the call over the limit was refused, yet it still built a world / wrote a manifest")
         print("[T75] preroll limit: %s" % [line for line in over_text.splitlines() if "[FAIL]" in line][0][:200])

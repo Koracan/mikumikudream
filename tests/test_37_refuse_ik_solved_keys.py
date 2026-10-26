@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""第四刀（票 08）：删掉的三条是判据自身的元性质（三个判官一起把折叠产物与另两个分开、键值判官分不出 A 与 B、密度与开关判官有第三种意见）—— 它们判的是判据能不能判别，不是产品行为；重新立的条件：那件区分力本身变成一条产品读数。"""
+"""第四刀（票 08）：删掉的三条是判据自身的元性质（三个判官一起把折叠产物与另两个分开、键值判官分不出 A 与 B、密度与开关判官有第三种意见）—— 它们判的是判据能不能判别，不是产品行为；重新立的条件：那件区分力本身变成一条产品读数。
+
+削过（票 15c）：删了拒绝里那句 fold this segment into PURE FK（判词不是产品面）；退出码 1 与拒绝点名的算子 / 骨 / 帧那几格留下。重新立的条件：拒绝把该走哪条路做成答案里的一格。"""
 import json
 import os
 import struct
@@ -280,7 +282,6 @@ class RefusalTest(unittest.TestCase):
             ["motion_set_key", "'左ひざ'", "index 2", "frame 20", "'左足ＩＫ'", "model's own IK",
              "SWITCHED ON", "joints:", "'左足'", "'左足首'",
              "WHAT TO DO", "translate handle", "fk_to_ik", "ik_takeover", "collapse", "Nothing was written"])
-        self.assertIn("fold this segment into PURE FK", text)
 
     def test_the_same_bone_at_an_off_frame_is_allowed_and_the_key_lands(self):
         for frame in (0, 12, 30):
