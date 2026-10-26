@@ -228,8 +228,11 @@ class MikuIntersectingConstraintsTest(unittest.TestCase):
         legonly = run_mmdm("fk_to_ik", "--model", cls.miku, "--motion", LEG_MOTION, "--chain", "左足,左ひざ",
                            "--end", END_BONE, "--goal_bone", IK_BONE, "--bindings", cls.legonly)
         assert legonly.returncode == 0, legonly.stdout + legonly.stderr
+        #   一条抓取 = 那个控制器的键。LEG_MOTION 本来就在 0 与 30 上带着这条 IK 骨的键，
+        #   所以"第 0 帧由它驱动"已经是动作自己的事实，接管算子在那里什么都不用写（rc=0）。
         for graph in (cls.derived_marked, cls.legonly):
-            mark = run_mmdm("ik_takeover", "--model", cls.miku, "--bindings", graph, "--frame", "0")
+            mark = run_mmdm("ik_takeover", "--model", cls.miku, "--bindings", graph, "--motion", LEG_MOTION,
+                            "--frame", "0", "--output", os.path.join(cls.dir, "miku-keys.vmd"))
             assert mark.returncode == 0, mark.stdout + mark.stderr
         cls.legonly_fold = run_mmdm("collapse", "--model", cls.miku, "--motion", LEG_MOTION,
                                    "--bindings", cls.legonly, "--output", os.path.join(cls.dir, "legonly.vmd"))
