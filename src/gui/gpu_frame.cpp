@@ -83,7 +83,7 @@ RenderCoreFrame the_frame_of(const cpu_render::RenderRequest &request) {
     frame.view = request.view;
     frame.eye = request.eye;
     //   网格与坐标轴：与 cpu 渲染器同一份线段几何、同一份显示选项。手柄不在这里（离屏那一帧没有鼠标）。
-    for (const cpu_render::OverlaySegment &segment : cpu_render::overlay_segments(request.display)) {
+    for (const cpu_render::LineSegment &segment : cpu_render::overlay_segments(request.display)) {
         RenderCoreWire wire;
         wire.from = segment.from;
         wire.to = segment.to;
@@ -92,17 +92,6 @@ RenderCoreFrame the_frame_of(const cpu_render::RenderRequest &request) {
         wire.colour[2] = segment.colour[2];
         frame.in_the_world.push_back(wire);
     }
-    //   骨骼叠加层：装配已经按显示声明生成好这一批的那一条线，与 cpu 那一份读的是同一份像素几何。
-    for (const cpu_render::OverlaySegment &segment : request.bones) {
-        RenderCoreWire wire;
-        wire.from = segment.from;
-        wire.to = segment.to;
-        wire.colour[0] = segment.colour[0];
-        wire.colour[1] = segment.colour[1];
-        wire.colour[2] = segment.colour[2];
-        frame.bone_overlay.push_back(wire);
-    }
-    frame.bone_overlay_budget = request.bones_budget;
     frame.instances.reserve(request.instances.size());
     for (std::size_t index = 0; index < request.instances.size(); index++) {
         const cpu_render::RenderInstanceView &given = request.instances[index];

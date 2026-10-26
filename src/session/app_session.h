@@ -231,16 +231,6 @@ struct UploadFacts {
     std::size_t created_world_line_buffers = 0;
     std::size_t uploaded_vertex_bytes = 0;
     std::size_t uploaded_index_bytes = 0;
-    //   骨骼叠加层那一条线自己的两格：这一拍把它重建并送上去几次、它这一拍带多少顶点。
-    std::size_t bone_overlay_rebuilds = 0;
-    std::size_t bone_overlay_vertices = 0;
-    std::size_t bone_overlay_budget = 0;
-    //   这一层自己的两格账：画了几根骨、按三条（不可见 / 不可操作 / 物理骨骼）滤掉了几根。两者之和是骨架骨数。
-    std::size_t bone_overlay_drawn_bones = 0;
-    std::size_t bone_overlay_filtered_bones = 0;
-    //   整组选中里标成"选中"那一档的骨头数，与其中哪一根是主选中（-1 = 没有）。
-    std::size_t bone_overlay_selected_bones = 0;
-    int bone_overlay_selected_bone = -1;
     //   这一批蒙了几次（装配那一半数出来的那一格）：姿态没变时它是 0。
     std::size_t skin_count = 0;
     std::string skipped;
@@ -479,6 +469,8 @@ class AppSession : public mmdm::SessionMarker {
     AppViewFlags views() const { return views_; }
     //   三个显示开关的读法（不进状态那几格）。
     const cpu_render::DisplayOptions &display_options() const { return display_; }
+    //   骨骼叠加层那个开关不在一份显示声明里：它问的是画不画这一层，而这一层由 gpu 渲染器画。
+    bool bones() const { return bones_; }
     bool has_session() const { return session_ != nullptr; }
     TimelineSession *timeline_session() { return session_.get(); }
     const AppWriteBack &last_write_back() const { return write_back_; }
@@ -574,7 +566,8 @@ class AppSession : public mmdm::SessionMarker {
     AppOutcome zoom_view(int steps, const std::string &action = std::string());
     AppOutcome align_view(const std::string &action = std::string());
     AppOutcome toggle_panel(AppPanel panel, const std::string &action = std::string());
-    AppOutcome render_display(const cpu_render::DisplayOptions &wanted, const std::string &action = std::string());
+    AppOutcome render_display(const cpu_render::DisplayOptions &wanted, bool bones,
+                              const std::string &action = std::string());
 
     AppOutcome begin(const char *command, const std::string &action) const;
     //   一次调用落几行账：做一次恰好一行，读一次一行都不写。判词在窗口那一处唯一的算子调用点上数它，
@@ -662,6 +655,7 @@ class AppSession : public mmdm::SessionMarker {
     ViewportScene handed_batch_;
     bool has_handed_batch_ = false;
     cpu_render::DisplayOptions display_;
+    bool bones_ = false;
     std::string last_error_;
     FileDialogAnswers dialogs_;
     std::vector<std::string> account_;

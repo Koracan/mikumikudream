@@ -57,8 +57,8 @@ struct SessionLibraryDoor {
         return session.move_camera(gesture, dx, dy, steps);
     }
     static AppOutcome toggle_panel(AppSession &session, AppPanel panel) { return session.toggle_panel(panel); }
-    static AppOutcome render_display(AppSession &session, const cpu_render::DisplayOptions &wanted) {
-        return session.render_display(wanted);
+    static AppOutcome render_display(AppSession &session, const cpu_render::DisplayOptions &wanted, bool bones) {
+        return session.render_display(wanted, bones);
     }
     static AppOutcome build_ik_graph(AppSession &session, bool force) { return session.build_ik_graph(force); }
     static AppOutcome select_key(AppSession &session, const std::string &row, int frame) {

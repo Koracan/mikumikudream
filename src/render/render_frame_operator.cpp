@@ -45,8 +45,15 @@ Operator make_render_frame_operator() {
                           " has, so it takes no --model); nothing was done");
             return result;
         }
+        const std::string device = param_text(params, "device");
         cpu_render::DisplayOptions display;
         if (const std::string why = render::render_frame_display_options(params, &display); !why.empty()) {
+            result.refuse(why);
+            return result;
+        }
+        //   --bones 落到哪个渲染器上由这一句答：cpu 渲染器不画骨骼叠加层，那是一次具名拒绝。
+        const std::string unnamed_device = device.empty() ? std::string(render::kDefaultRenderDevice) : device;
+        if (const std::string why = render::render_frame_bones(params, unnamed_device); !why.empty()) {
             result.refuse(why);
             return result;
         }
@@ -54,8 +61,6 @@ Operator make_render_frame_operator() {
         gui::ViewportSceneRequest scene_request;
         scene_request.model_path = model_path;
         scene_request.motion_path = param_text(params, "motion");
-        //   骨骼叠加层那个开关与它同一条显示声明：装配按它决定这一批带不带那一条线。
-        scene_request.bones = display.bones;
         // 装配的缺省摆放（第二个实例沿 x +12）：留空会让两个实例叠在同一处。
         scene_request.instances_spec = gui::kDefaultInstancesSpec;
         for (const char *const name : {"start", "frame"}) {
@@ -100,7 +105,7 @@ Operator make_render_frame_operator() {
         request.width = scene_request.width;
         request.height = scene_request.height;
         request.display = display;
-        request.device = param_text(params, "device");
+        request.device = device;
         request.path = output;
         const render::FrameImageOutcome outcome = render::render_a_frame(request);
         if (outcome.refused) {

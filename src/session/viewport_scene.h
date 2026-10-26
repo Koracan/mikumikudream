@@ -141,17 +141,6 @@ struct ViewportScene {
     CameraViewProjection matrices;
     std::string camera_matrix_sha256;
     std::vector<ViewportInstanceData> instances;
-    //   骨骼叠加层那一条线：世界坐标、只画选中的那一个模型、随姿态每一批重算。开关关掉时它是空的。
-    std::vector<cpu_render::OverlaySegment> bones;
-    //   这一层自己报的两个数：它有多少顶点、上限是多少（超了整层没画，理由进 log）。
-    std::size_t bone_overlay_vertices = 0;
-    std::size_t bone_overlay_budget = 0;
-    //   这一层自己的两格账：画了几根、按三条（不可见 / 不可操作 / 物理骨骼）滤掉了几根。两者之和是骨架骨数。
-    std::size_t bone_overlay_drawn_bones = 0;
-    std::size_t bone_overlay_filtered_bones = 0;
-    //   整组选中里标成"选中"那一档的骨头数，与其中哪一根是主选中（-1 = 没有）：后者是骨架里的号。
-    std::size_t bone_overlay_selected_bones = 0;
-    int bone_overlay_selected_bone = -1;
     std::string identity;
     std::size_t vertex_bytes = 0;
     std::size_t index_bytes = 0;
@@ -175,8 +164,6 @@ struct ViewportSceneRequest {
     std::string instances_spec;
     int print_vertices = 8;
     std::string corrupt_vertex;
-    //   骨骼叠加层那个开关：装配按它决定这一批带不带那条线（关掉时它是空的，一条都不生成）。
-    bool bones = false;
 };
 
 ViewportScene build_viewport_scene(const ViewportSceneRequest &request);
@@ -185,14 +172,6 @@ struct SessionSceneRequest {
     int frame = 0;
     int width = 1280;
     int height = 800;
-    //  窗口自己的缩放：视口像素是逻辑像素，标记的尺寸也按逻辑像素给，设备像素那一份只在读数里出现。
-    float device_pixel_ratio = 1.0f;
-    //   骨骼叠加层的四格：开关、画哪一个模型（只画选中的那一个）、整组选中的骨（骨架里的号），
-    //   以及其中的主选中（-1 = 没有选中的骨）。
-    bool bones = false;
-    std::size_t selected_model = 0;
-    std::vector<int> selected_bones;
-    int selected_bone = -1;
 };
 
 //   顶点流缓冲的池子：一小池。每一块在被交出去之前只有池子自己拿着，于是覆写它不会改到

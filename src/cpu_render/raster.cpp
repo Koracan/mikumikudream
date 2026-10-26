@@ -252,7 +252,7 @@ bool clip_to_the_canvas(ScreenSpan &span, int width, int height) {
     return false;
 }
 
-void draw_segment(Canvas &canvas, const Mat4 &view, const Mat4 &projection, const OverlaySegment &segment,
+void draw_segment(Canvas &canvas, const Mat4 &view, const Mat4 &projection, const LineSegment &segment,
                   bool depth_tested) {
     // 相机 z 就是透视投影的 w。裁在眼前极近处，剩下的交给深度：NDC z 在 [0,1] 之外的像素写不进来。
     constexpr float kInFrontOfTheEye = 1e-3f;
@@ -305,16 +305,16 @@ void draw_segment(Canvas &canvas, const Mat4 &view, const Mat4 &projection, cons
 
 } // namespace
 
-std::vector<OverlaySegment> overlay_segments(const DisplayOptions &display) {
-    std::vector<OverlaySegment> segments;
+std::vector<LineSegment> overlay_segments(const DisplayOptions &display) {
+    std::vector<LineSegment> segments;
     // 先坐标轴后网格：两根轴与网格 i = 0 那两条线重合，先画的留在画面上。
     if (display.axes) {
         const float span = static_cast<float>(kGridMajorExtent) * kGridMajorStep;
-        segments.push_back(OverlaySegment{
+        segments.push_back(LineSegment{
             vec3(-span, 0.0f, 0.0f), vec3(span, 0.0f, 0.0f), {kAxisXColour[0], kAxisXColour[1], kAxisXColour[2]}});
-        segments.push_back(OverlaySegment{
+        segments.push_back(LineSegment{
             vec3(0.0f, -span, 0.0f), vec3(0.0f, span, 0.0f), {kAxisYColour[0], kAxisYColour[1], kAxisYColour[2]}});
-        segments.push_back(OverlaySegment{
+        segments.push_back(LineSegment{
             vec3(0.0f, 0.0f, -span), vec3(0.0f, 0.0f, span), {kAxisZColour[0], kAxisZColour[1], kAxisZColour[2]}});
     }
     if (display.grid) {
@@ -325,10 +325,8 @@ std::vector<OverlaySegment> overlay_segments(const DisplayOptions &display) {
         for (int i = -steps; i <= steps; i++) {
             const float offset = static_cast<float>(i) * kGridMinorStep;
             const float level = (i % minor_per_major) == 0 ? kGridMajorLevel : kGridMinorLevel;
-            segments.push_back(
-                OverlaySegment{vec3(-span, 0.0f, offset), vec3(span, 0.0f, offset), {level, level, level}});
-            segments.push_back(
-                OverlaySegment{vec3(offset, 0.0f, -span), vec3(offset, 0.0f, span), {level, level, level}});
+            segments.push_back(LineSegment{vec3(-span, 0.0f, offset), vec3(span, 0.0f, offset), {level, level, level}});
+            segments.push_back(LineSegment{vec3(offset, 0.0f, -span), vec3(offset, 0.0f, span), {level, level, level}});
         }
     }
     return segments;
@@ -368,12 +366,8 @@ RenderImage raster_the_frame(const RenderRequest &request) {
         }
     }
 
-    for (const OverlaySegment &segment : overlay_segments(request.display)) {
+    for (const LineSegment &segment : overlay_segments(request.display)) {
         draw_segment(canvas, request.view, request.projection, segment, true);
-    }
-    // 骨骼叠加层是第三条线层：世界坐标、最后画、不与谁争前后（它要读的是关节在哪，不是关节被什么挡住）。
-    for (const OverlaySegment &segment : request.bones) {
-        draw_segment(canvas, request.view, request.projection, segment, false);
     }
 
     image.ok = true;

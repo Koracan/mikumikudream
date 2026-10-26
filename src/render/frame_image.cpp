@@ -39,9 +39,6 @@ FrameImageOutcome render_a_frame(const FrameImageRequest &request) {
     frame.view = request.scene->matrices.view;
     frame.projection = request.scene->matrices.projection;
     frame.eye = request.scene->camera.eye;
-    //   骨骼叠加层那一条线是装配已经生成本批的：它跟着显示声明来，这里不按开关再筛一遍。
-    frame.bones = request.scene->bones;
-    frame.bones_budget = request.scene->bone_overlay_budget;
     //   贴图表在核心那边是指针表：转换出来的这一份要活到 render() 返回。
     std::vector<std::vector<const char *>> texture_tables(request.scene->instances.size());
     frame.instances.reserve(request.scene->instances.size());

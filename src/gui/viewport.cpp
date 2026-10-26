@@ -109,10 +109,9 @@ void Viewport::set_scene(ViewportScene scene) {
     update();
 }
 
-//   四个开关换了就要重交一遍：网格、坐标轴与骨骼叠加层的线段是随这一批上传的，不是每帧现生成。
+//   这几个开关换了就要重交一遍：网格与坐标轴的线段是随这一批上传的，不是每帧现生成。
 void Viewport::set_display_options(const cpu_render::DisplayOptions &options) {
-    if (display_.gizmo == options.gizmo && display_.grid == options.grid && display_.axes == options.axes &&
-        display_.bones == options.bones)
+    if (display_.gizmo == options.gizmo && display_.grid == options.grid && display_.axes == options.axes)
         return;
     display_ = options;
     resources_dirty_ = true;
@@ -221,7 +220,7 @@ RenderCoreFrame Viewport::render_core_frame() {
     frame.batch_identity = scene_.identity;
     frame.skin_count = scene_.skin_count;
     //   网格与坐标轴就是 cpu 渲染器读的那一份线段几何（同一个生成处），这里只是把它交给核心。
-    for (const cpu_render::OverlaySegment &segment : cpu_render::overlay_segments(display_)) {
+    for (const cpu_render::LineSegment &segment : cpu_render::overlay_segments(display_)) {
         RenderCoreWire wire;
         wire.from = segment.from;
         wire.to = segment.to;
@@ -230,17 +229,6 @@ RenderCoreFrame Viewport::render_core_frame() {
         wire.colour[2] = segment.colour[2];
         frame.in_the_world.push_back(wire);
     }
-    //   骨骼叠加层那一条线由装配按开关与选中项生成（会话那一份），控件不自己再筛一遍。
-    for (const cpu_render::OverlaySegment &segment : scene_.bones) {
-        RenderCoreWire wire;
-        wire.from = segment.from;
-        wire.to = segment.to;
-        wire.colour[0] = segment.colour[0];
-        wire.colour[1] = segment.colour[1];
-        wire.colour[2] = segment.colour[2];
-        frame.bone_overlay.push_back(wire);
-    }
-    frame.bone_overlay_budget = scene_.bone_overlay_budget;
     const float to_device_pixels = width() > 0 && frame.pixels.width() > 0
                                        ? static_cast<float>(frame.pixels.width()) / static_cast<float>(width())
                                        : 1.0f;
@@ -302,11 +290,6 @@ bool Viewport::upload_the_scene(QRhiCommandBuffer *cb, std::string *failure) {
     record.vertex_bytes = uploaded.vertex_bytes;
     record.index_bytes = uploaded.index_bytes;
     record.facts = uploaded.facts;
-    //   骨骼叠加层那两格账是装配那一半数出来的（画了几根、滤掉了几根）：这一拍传了多少字节与它无关。
-    record.facts.bone_overlay_drawn_bones = scene_.bone_overlay_drawn_bones;
-    record.facts.bone_overlay_filtered_bones = scene_.bone_overlay_filtered_bones;
-    record.facts.bone_overlay_selected_bones = scene_.bone_overlay_selected_bones;
-    record.facts.bone_overlay_selected_bone = scene_.bone_overlay_selected_bone;
     uploads_.push_back(record);
     report_.uploads = uploads_.size();
     report_.identity = record.identity;
