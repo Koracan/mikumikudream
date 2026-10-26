@@ -38,6 +38,7 @@ extern const SessionDeclImpl kIkGraphRow;
 extern const SessionDeclImpl kControllerValueRow;
 extern const SessionDeclImpl kBuildIkGraphRow;
 extern const SessionDeclImpl kBuildControllersRow;
+extern const SessionDeclImpl kCollapseControllersRow;
 extern const SessionDeclImpl kSelectKeyRow;
 extern const SessionDeclImpl kDeleteKeyRow;
 extern const SessionDeclImpl kStepFrameRow;

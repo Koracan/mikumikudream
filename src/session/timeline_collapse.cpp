@@ -1,0 +1,540 @@
+#include "session/timeline.h"
+
+#include "eval/ik_constraint_graph.h"
+#include "eval/ik_pose.h"
+#include "eval/internal_ik.h"
+#include "eval/key_space.h"
+#include "eval/motion_edit.h"
+#include "eval/motion_sampler.h"
+#include "session/edit_seam.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <map>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace mmdm {
+namespace gui {
+namespace {
+
+constexpr float kFoldReplayTolerance = 1.0e-4f;
+
+// 这个名字在这一份动作里的键都在哪几帧（骨型的键住在骨键里，非骨住在控制器自己那一份里）。
+std::vector<FrameIndex> keyed_frames_of(const ModelInstance &model, const std::string &name) {
+    std::vector<FrameIndex> frames;
+    for (const BoneTrack &track : model.motion.bone_tracks) {
+        if (track.bone_name != name)
+            continue;
+        for (const BoneKeyframe &key : track.keyframes)
+            frames.push_back(key.frame);
+    }
+    for (const ControllerTrack &track : model.motion.controller_tracks) {
+        if (track.name != name)
+            continue;
+        for (const ControllerKeyframe &key : track.keyframes)
+            frames.push_back(key.frame);
+    }
+    std::sort(frames.begin(), frames.end());
+    frames.erase(std::unique(frames.begin(), frames.end()), frames.end());
+    return frames;
+}
+
+struct ResolvedPlace {
+    bool ok = false;
+    Vec3 world;
+    std::string problem;
+};
+
+// 一个控制器在哪（世界坐标）：值的唯一来源是 read_controller_value，落地的唯一解是 controller_in_world。
+// 骨型控制器的值就在那根骨里，MMD 的语义是「IK 目标 = 那根骨的世界位置」。
+ResolvedPlace resolve_controller_place(const ModelInstance &model, const std::vector<BonePose> &source,
+                                       const std::string &name, FrameIndex frame) {
+    ResolvedPlace out;
+    if (name.empty()) {
+        out.problem = "no controller is named";
+        return out;
+    }
+    const ControllerReading reading = read_controller_value(model, name, frame);
+    if (reading.place.kind == ControllerKind::Missing) {
+        out.problem = "'" + name + "' is neither a bone of this model nor a controller track of this motion";
+        return out;
+    }
+    if (reading.place.kind == ControllerKind::Bone) {
+        const std::size_t index = static_cast<std::size_t>(reading.place.bone);
+        if (index >= source.size()) {
+            out.problem = "'" + name + "' is bone " + std::to_string(index) + " and this frame's pose has " +
+                          std::to_string(source.size()) + " bone(s)";
+            return out;
+        }
+        out.ok = true;
+        out.world = Vec3{source[index].world.m[3], source[index].world.m[7], source[index].world.m[11]};
+        return out;
+    }
+    ControllerTrack track;
+    track.name = name;
+    track.parent_bone = reading.parent_bone;
+    track.rest = reading.rest;
+    Mat4 parent_world = mat4_identity();
+    if (!reading.parent_bone.empty()) {
+        const BoneIndex parent = model.skeleton.find(reading.parent_bone);
+        if (parent < 0 || static_cast<std::size_t>(parent) >= source.size()) {
+            out.problem = "the controller '" + name + "' is captured in the parent bone '" + reading.parent_bone +
+                          "', which this model does not carry";
+            return out;
+        }
+        parent_world = source[static_cast<std::size_t>(parent)].world;
+    }
+    SampledController value;
+    value.has_keys = reading.has_key;
+    value.offset = reading.value;
+    value.rotation = reading.rotation;
+    out.ok = true;
+    out.world = controller_in_world(track, value, parent_world).position;
+    return out;
+}
+
+// 这一帧要写哪些骨，按 root -> tip：链上的每一节，加上相邻两节之间那些（捩り骨不在链里，但它由付与跟着链根
+// 转；不写它的键，链上两节之间的几何在纯 FK 重放里就不是刚体，写下去的那一帧回不到解算的答案）。
+std::vector<std::size_t> bones_to_fold(const DeformSkeleton &skeleton, const IkConstraint &constraint) {
+    std::vector<std::size_t> bones;
+    for (std::size_t k = 0; k < constraint.links.size(); k++) {
+        const BoneIndex link = constraint.links[k].bone;
+        if (link < 0 || static_cast<std::size_t>(link) >= skeleton.bones.size())
+            continue;
+        if (k != 0) {
+            const BoneIndex stop = constraint.links[k - 1].bone;
+            std::vector<std::size_t> between;
+            BoneIndex walk = skeleton.bones[static_cast<std::size_t>(link)].parent;
+            for (std::size_t guard = 0; walk >= 0 && walk != stop && guard < skeleton.bones.size() + 1; guard++) {
+                between.push_back(static_cast<std::size_t>(walk));
+                walk = skeleton.bones[static_cast<std::size_t>(walk)].parent;
+            }
+            for (std::size_t i = between.size(); i-- > 0;)
+                bones.push_back(between[i]);
+        }
+        bones.push_back(static_cast<std::size_t>(link));
+    }
+    return bones;
+}
+
+std::string frames_text(const std::set<FrameIndex> &frames) {
+    std::string text;
+    for (FrameIndex frame : frames)
+        text += (text.empty() ? "" : ",") + std::to_string(static_cast<int>(frame));
+    return text;
+}
+
+std::string name_list(const std::set<std::string> &names) {
+    std::string text;
+    for (const std::string &name : names)
+        text += (text.empty() ? "" : ", ") + name;
+    return text;
+}
+
+struct IntendedBoneKey {
+    std::size_t bone = 0;
+    FrameIndex frame = 0;
+    Vec3 translation;
+    Vec4 rotation{0.0f, 0.0f, 0.0f, 1.0f};
+};
+
+struct IntendedControllerDrop {
+    std::string name;
+    FrameIndex frame = 0;
+};
+
+struct FoldGoal {
+    FrameIndex frame = 0;
+    std::string name;
+    BoneIndex end = -1;
+    Vec3 goal;
+};
+
+}
+
+bool TimelineSession::collapse_controllers_into_plain_fk(ControllerFoldReport *report, std::string *problem) {
+    const auto fail = [this, report, problem](const std::string &message) {
+        if (problem != nullptr)
+            *problem = message;
+        if (report != nullptr) {
+            report->ok = false;
+            report->problem = message;
+        }
+        log_.push_back("[FAIL] timeline: " + message);
+        return false;
+    };
+    if (problem != nullptr)
+        problem->clear();
+    if (report != nullptr)
+        *report = ControllerFoldReport{};
+    if (scene_.models.empty())
+        return fail("collapse_controllers: this session holds no model instance, so there is no skeleton to fold a"
+                    " controller into - nothing was written");
+    if (!has_ik_graph_ || ik_graph_.constraints.empty())
+        return fail("collapse_controllers: this session holds no constraint graph (build_controllers or"
+                    " build_ik_graph first), so no controller drives any chain - nothing was written");
+
+    ModelInstance &model = scene_.models[0];
+    const DeformSkeleton &skeleton = model.skeleton;
+    if (report != nullptr)
+        report->constraints = ik_graph_.constraints.size();
+
+    std::map<FrameIndex, std::vector<std::size_t>> driven;
+    for (std::size_t index = 0; index < ik_graph_.constraints.size(); index++) {
+        const std::string name = ik_constraint_controller_name(ik_graph_.constraints[index]);
+        if (name.empty())
+            continue;
+        for (FrameIndex frame : keyed_frames_of(model, name))
+            driven[frame].push_back(index);
+    }
+    if (report != nullptr)
+        report->driven_frames = driven.size();
+    if (driven.empty()) {
+        if (report != nullptr)
+            report->ok = true;
+        log_.push_back("[INFO] timeline: collapse: no controller of this graph carries a key in this motion, so no"
+                       " frame is solved and the motion keeps its own values (that is what 'generate then collapse is"
+                       " byte identical' means)");
+        return true;
+    }
+
+    //   采样与源姿态都要在写键之前做完：写进去的键会改这一帧的插值，之后读到的就不是折叠前所见的那一份。
+    MotionSampler sampler(model);
+    std::map<FrameIndex, SampledMotion> samples;
+    std::map<FrameIndex, std::vector<BonePose>> source_poses;
+    {
+        Scene probe = scene_;
+        SkeletonEvaluator evaluator(nullptr, 1, std::string());
+        for (const auto &entry : driven) {
+            const FrameIndex frame = entry.first;
+            SampledMotion sampled;
+            sampled.resize(model);
+            sampler.sample(frame, sampled);
+            samples.emplace(frame, std::move(sampled));
+            evaluator.evaluate(probe, frame);
+            if (evaluator.results().empty() || evaluator.results().front().bones.size() != skeleton.bones.size()) {
+                return fail("collapse_controllers: the evaluator did not produce one world transform per bone for"
+                            " frame " +
+                            std::to_string(static_cast<int>(frame)) +
+                            ", so the pose that frame shows cannot be read"
+                            " - nothing was written");
+            }
+            source_poses.emplace(frame, evaluator.results().front().bones);
+        }
+    }
+
+    //   影子场景：这一遍把答案真的写进去，于是「上一节写下去之后下一节的父骨在哪、它自己的付与是什么」是从
+    //   求值器读出来的，而不是从解算器那份世界姿态里猜的。写入者在这一遍就判过：模型自带 IK 驱动着链上的骨
+    //   时，它按名拒绝，而此时会话里一处改动都还没发生。
+    Scene scratch = scene_;
+    SkeletonEvaluator scratch_evaluator(nullptr, 1, std::string());
+    const auto evaluate_scratch = [&](FrameIndex frame, std::vector<BonePose> &out, std::string &why) {
+        scratch_evaluator.evaluate(scratch, frame);
+        if (scratch_evaluator.results().empty() ||
+            scratch_evaluator.results().front().bones.size() != skeleton.bones.size()) {
+            why = "the evaluator did not produce one world transform per bone for frame " +
+                  std::to_string(static_cast<int>(frame));
+            return false;
+        }
+        out = scratch_evaluator.results().front().bones;
+        return true;
+    };
+
+    std::vector<IntendedBoneKey> writes;
+    std::vector<IntendedControllerDrop> drops;
+    std::vector<FoldGoal> goals;
+    std::set<std::string> written_bones;
+    std::set<std::string> dropped_controllers;
+    std::set<std::pair<std::string, FrameIndex>> dropped;
+    std::set<FrameIndex> folded_frames;
+    std::set<FrameIndex> skipped_frames;
+    float worst_residual = 0.0f;
+    std::size_t solves = 0;
+
+    for (const auto &entry : driven) {
+        const FrameIndex frame = entry.first;
+        const std::vector<BonePose> &source = source_poses[frame];
+        const SampledMotion &sampled = samples[frame];
+        std::vector<IkBoneTransform> pose = ik_world_pose_from_evaluation(source);
+        bool any_here = false;
+        bool wrote_here = false;
+        for (std::size_t index : entry.second) {
+            const IkConstraint &constraint = ik_graph_.constraints[index];
+            const std::string controller = ik_constraint_controller_name(constraint);
+            //   模型自带 IK 关着的那一帧不解：那根 IK 骨这一帧什么也没驱动，链上的姿态就是纯 FK。
+            BoneIndex ik_bone = -1;
+            if (constraint.goal_kind == IkGoalKind::kBone)
+                ik_bone = constraint.goal_bone;
+            else if (constraint.goal_kind == IkGoalKind::kController)
+                ik_bone = model.skeleton.find(constraint.goal_controller);
+            if (ik_bone >= 0 && !ik_switch_on(sampled, ik_bone)) {
+                skipped_frames.insert(frame);
+                if (report != nullptr) {
+                    report->skipped.push_back("frame " + std::to_string(static_cast<int>(frame)) + ": " +
+                                              ik_bone_label(skeleton, ik_bone) + " is switched OFF here, so " +
+                                              constraint.name + " drives nothing on this frame");
+                }
+                continue;
+            }
+            if (wrote_here) {
+                std::vector<BonePose> now;
+                std::string why;
+                if (!evaluate_scratch(frame, now, why))
+                    return fail("collapse_controllers: " + why + " - nothing was written");
+                pose = ik_world_pose_from_evaluation(now);
+            }
+
+            IkConstraint to_solve = constraint;
+            if (constraint.goal_kind == IkGoalKind::kController) {
+                const ResolvedPlace goal = resolve_controller_place(model, source, constraint.goal_controller, frame);
+                if (!goal.ok) {
+                    return fail("collapse_controllers: frame " + std::to_string(static_cast<int>(frame)) +
+                                ": the goal of the constraint '" + constraint.name +
+                                "' cannot be read: " + goal.problem + " - nothing was written");
+                }
+                to_solve.goal_bone = -1;
+                to_solve.goal_position = goal.world;
+            }
+            IkPole pole;
+            if (!constraint.pole_controller.empty()) {
+                const ResolvedPlace where = resolve_controller_place(model, source, constraint.pole_controller, frame);
+                if (!where.ok) {
+                    return fail("collapse_controllers: frame " + std::to_string(static_cast<int>(frame)) +
+                                ": the pole of the constraint '" + constraint.name +
+                                "' cannot be read: " + where.problem + " - nothing was written");
+                }
+                pole.has = true;
+                pole.position = where.world;
+            }
+
+            IkSolveResult solved;
+            if (!solve_internal_ik(skeleton, to_solve, pose, pole, solved)) {
+                std::string detail;
+                for (const IkSolveWarning &warning : solved.warnings)
+                    detail += (detail.empty() ? "" : "; ") + warning.code + ": " + warning.message;
+                return fail("collapse_controllers: the constraint '" + constraint.name +
+                            "' cannot be solved for"
+                            " frame " +
+                            std::to_string(static_cast<int>(frame)) + " (" + detail + ") - nothing was written");
+            }
+            solves++;
+            worst_residual = std::fmax(worst_residual, solved.residual);
+            pose = solved.bones;
+
+            for (std::size_t bone : bones_to_fold(skeleton, constraint)) {
+                if (bone >= pose.size() || bone >= source.size())
+                    continue;
+                std::vector<BonePose> now;
+                std::string why;
+                if (!evaluate_scratch(frame, now, why))
+                    return fail("collapse_controllers: " + why + " - nothing was written");
+                if (bone >= now.size())
+                    continue;
+                const BoneIndex parent = skeleton.bones[bone].parent;
+                const Quat parent_world =
+                    parent >= 0 && static_cast<std::size_t>(parent) < now.size()
+                        ? quat_normalize(quat_from_mat4(now[static_cast<std::size_t>(parent)].world))
+                        : Quat{};
+                const Quat desired_local = quat_normalize(quat_mul(quat_conjugate(parent_world), pose[bone].rotation));
+                const Quat anim_new = key_space_rotation(desired_local, quat_normalize(now[bone].append_rotate),
+                                                         quat_normalize(now[bone].base_rotate));
+                IntendedBoneKey write;
+                write.bone = bone;
+                write.frame = frame;
+                write.translation =
+                    key_space_translate(now[bone].translate, now[bone].base_translate, now[bone].append_translate);
+                write.rotation = Vec4{anim_new.x, anim_new.y, anim_new.z, anim_new.w};
+                InteractionContext ctx;
+                ctx.scene = &scratch;
+                ctx.active_model = 0;
+                ctx.frame = frame;
+                ctx.journal = nullptr;
+                BoneKeyEdit edit;
+                edit.model = 0;
+                edit.bone = skeleton.bones[bone].name;
+                edit.frame = frame;
+                edit.has_translation = true;
+                edit.translation = write.translation;
+                edit.has_rotation = true;
+                edit.rotation = write.rotation;
+                const mmdm::EditOutcome dry = apply_bone_key_edit(ctx, BoneKeyEditKind::Set, edit);
+                if (!dry.ok) {
+                    return fail("collapse_controllers: the fold would have to write a key on " +
+                                ik_bone_label(skeleton, static_cast<BoneIndex>(bone)) + " at frame " +
+                                std::to_string(static_cast<int>(frame)) +
+                                " and the one write point refuses it: " + dry.message +
+                                " NOTHING was written (no half fold: bone keys and controller keys go together)");
+                }
+                writes.push_back(write);
+                written_bones.insert(skeleton.bones[bone].name);
+                any_here = true;
+                wrote_here = true;
+            }
+            if (constraint.end_bone >= 0) {
+                FoldGoal goal;
+                goal.frame = frame;
+                goal.name = constraint.name;
+                goal.end = constraint.end_bone;
+                goal.goal = solved.goal;
+                goals.push_back(goal);
+            }
+            //   这一段里那些控制器的键跟着一起走。骨型的值住在骨键里，而那根骨这一帧的键也是作者的动画：
+            //   它不在这里被删（模型自带 IK 开着时本函数更会先被写入者按名拒绝）。
+            if (!controller.empty() && dropped.insert(std::make_pair(controller, frame)).second) {
+                if (locate_controller(skeleton, model.motion, controller).kind == ControllerKind::Controller) {
+                    drops.push_back(IntendedControllerDrop{controller, frame});
+                    dropped_controllers.insert(controller);
+                }
+            }
+        }
+        if (any_here)
+            folded_frames.insert(frame);
+    }
+
+    if (writes.empty() && drops.empty()) {
+        if (report != nullptr) {
+            report->ok = true;
+            if (report->skipped.empty())
+                report->skipped.push_back("nothing was folded: every driven frame is one the model's own IK leaves"
+                                          " alone");
+        }
+        log_.push_back("[INFO] timeline: collapse: " + std::to_string(driven.size()) +
+                       " frame(s) carry a controller key and not one of them could be folded (the model's own IK is"
+                       " switched off there), so the motion keeps its own values");
+        return true;
+    }
+
+    //   影子场景里那几帧的链末端，是照着写下去的那些键重放出来的：它到目标的那一段距离就是这一份折叠交出去以后
+    //   消费者重放会看到的东西。对不上就不交（与 collapse 那条路径同一条纪律）。
+    float worst_replay = 0.0f;
+    std::size_t replay_samples = 0;
+    for (const FoldGoal &goal : goals) {
+        const std::size_t end = static_cast<std::size_t>(goal.end);
+        if (end >= skeleton.bones.size())
+            continue;
+        std::vector<BonePose> now;
+        std::string why;
+        if (!evaluate_scratch(goal.frame, now, why))
+            return fail("collapse_controllers: " + why + " - nothing was written");
+        if (end >= now.size())
+            continue;
+        const Vec3 replayed{now[end].world.m[3], now[end].world.m[7], now[end].world.m[11]};
+        const float error = length(replayed - goal.goal);
+        if (error > worst_replay) {
+            worst_replay = error;
+            if (report != nullptr && error > kFoldReplayTolerance)
+                report->problem = "frame " + std::to_string(static_cast<int>(goal.frame)) + " (" + goal.name + ")";
+        }
+        replay_samples++;
+    }
+    if (worst_replay > kFoldReplayTolerance) {
+        return fail("collapse_controllers: the keys this fold would write do not replay to the pose it solved: the"
+                    " chain end lands " +
+                    std::to_string(static_cast<double>(worst_replay)) +
+                    " MMD units away from its goal when the written keys are evaluated again (tolerance " +
+                    std::to_string(static_cast<double>(kFoldReplayTolerance)) +
+                    "). NOTHING was written: a fold a consumer cannot replay is not handed out");
+    }
+
+    EditGesture gesture(undo_stack_, "collapse-controllers");
+    std::size_t bone_keys = 0;
+    for (const IntendedBoneKey &write : writes) {
+        EditRequest request;
+        request.kind = EditKind::Set;
+        request.frame = static_cast<int>(write.frame);
+        request.bone = static_cast<int>(write.bone);
+        request.bone_name = skeleton.bones[write.bone].name;
+        request.transform.translate = write.translation;
+        request.transform.rotate = Quat{write.rotation.x, write.rotation.y, write.rotation.z, write.rotation.w};
+        request.has_translation = true;
+        request.has_rotation = true;
+        const EditOutcome outcome = apply_edit_request(*this, request, nullptr, nullptr);
+        if (!outcome.ok) {
+            return fail("collapse_controllers: the write point refused the folded key on " + request.bone_name +
+                        " at frame " + std::to_string(request.frame) + " (" + outcome.problem +
+                        ") after the dry run accepted it - the bone keys already written stay in the data, and this"
+                        " transaction's deltas say which ones");
+        }
+        bone_keys++;
+    }
+
+    std::size_t controller_keys = 0;
+    for (const IntendedControllerDrop &drop : drops) {
+        const ControllerTrack *track = find_controller_track(scene_.models[0].motion, drop.name);
+        if (track == nullptr)
+            continue;
+        ControllerKeyframe found;
+        bool has = false;
+        for (const ControllerKeyframe &key : track->keyframes) {
+            if (key.frame != drop.frame)
+                continue;
+            found = key;
+            has = true;
+            break;
+        }
+        if (!has)
+            continue;
+        ControllerKeyRestore restore;
+        restore.model = 0;
+        restore.name = drop.name;
+        restore.track_present = true;
+        restore.parent_bone = track->parent_bone;
+        restore.rest = track->rest;
+        restore.frame = drop.frame;
+        restore.record_present = false;
+        EditDelta delta;
+        delta.kind = EditDeltaKind::ControllerKeys;
+        delta.controller.model = 0;
+        delta.controller.name = drop.name;
+        delta.controller.had_track = true;
+        delta.controller.has_track = true;
+        delta.controller.parent_bone_before = track->parent_bone;
+        delta.controller.parent_bone_after = track->parent_bone;
+        delta.controller.rest_before = track->rest;
+        delta.controller.rest_after = track->rest;
+        delta.controller.frame = drop.frame;
+        delta.controller.had_key = true;
+        delta.controller.has_key = false;
+        delta.controller.before = found;
+        undo_stack_.record(delta);
+        std::string restore_error;
+        if (!apply_controller_key_restore(scene_for_write_back(), restore, restore_error)) {
+            return fail("collapse_controllers: the controller key of '" + drop.name + "' at frame " +
+                        std::to_string(static_cast<int>(drop.frame)) + " could not be dropped: " + restore_error);
+        }
+        controller_keys++;
+    }
+
+    if (report != nullptr) {
+        report->ok = true;
+        report->problem.clear();
+        report->folded_frames = folded_frames.size();
+        report->solves = solves;
+        report->bone_keys = bone_keys;
+        report->controller_keys = controller_keys;
+        report->bones.assign(written_bones.begin(), written_bones.end());
+        report->controllers.assign(dropped_controllers.begin(), dropped_controllers.end());
+        report->worst_residual = worst_residual;
+        report->replay_samples = replay_samples;
+        report->worst_replay = worst_replay;
+    }
+
+    char line[1200];
+    std::snprintf(line, sizeof(line),
+                  "[INFO] timeline: collapse: %zu of %zu driven frame(s) were folded (%zu solve(s), %zu link key(s)"
+                  " on [%s], worst residual %.9g), %zu controller key(s) of [%s] were dropped in the same"
+                  " transaction; the written keys replay the solved pose over %zu sample(s) with worst %.9g MMD"
+                  " units; frames left alone: [%s]; one undo step puts both halves back together",
+                  folded_frames.size(), driven.size(), solves, bone_keys, name_list(written_bones).c_str(),
+                  static_cast<double>(worst_residual), controller_keys, name_list(dropped_controllers).c_str(),
+                  replay_samples, static_cast<double>(worst_replay), frames_text(skipped_frames).c_str());
+    log_.push_back(line);
+    return true;
+}
+
+}
+}

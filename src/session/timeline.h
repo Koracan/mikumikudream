@@ -75,6 +75,29 @@ struct IkControllerBuildReport {
     std::string source;
 };
 
+//   一次折叠（会话动作 collapse_controllers）自己那一份读数：这一段里有几条约束被解、写了几个键、
+//   丢掉了几个控制器的键，以及解算给不出的那个残差（产品自报，判据不必自己算几何）。
+struct ControllerFoldReport {
+    bool ok = false;
+    std::string problem;
+    std::size_t constraints = 0;
+    // 折叠前这一份动作里有几帧由这张图的控制器驱动（= 那一帧有没有那个控制器的键）。
+    std::size_t driven_frames = 0;
+    // 真的解了并写了键的那几帧。
+    std::size_t folded_frames = 0;
+    std::size_t solves = 0;
+    std::size_t bone_keys = 0;
+    std::size_t controller_keys = 0;
+    std::vector<std::string> bones;
+    std::vector<std::string> controllers;
+    float worst_residual = 0.0f;
+    // 写下去的那些键照着求值器重放：链末端到它那个目标差多远（与 collapse 的自证同一条纪律）。
+    std::size_t replay_samples = 0;
+    float worst_replay = 0.0f;
+    // 原地不动的那几帧与理由（模型自带 IK 关着、目标不是控制器……），一行一条。
+    std::vector<std::string> skipped;
+};
+
 struct PreviewSwitchReadings {
     bool ok = false;
     std::string problem;
@@ -426,6 +449,8 @@ class TimelineSession {
     void clear_ik_graph();
     bool build_ik_graph_from_model(bool force, IkGraphBuildReport *report, std::string *problem);
     bool build_controllers_from_model(bool force, IkControllerBuildReport *report, std::string *problem);
+    //   折叠：一次事务里把控制器这一帧的值解成链上的 FK 骨键，并删掉这一段里那些控制器的键。幂等。
+    bool collapse_controllers_into_plain_fk(ControllerFoldReport *report, std::string *problem);
 
     bool ensure_evaluation_at(FrameIndex frame, std::string *problem);
     //   点名求这一帧的内容摘要（六个 sha256 与它们的合并）：唯一按请求算摘要的入口，调用方是

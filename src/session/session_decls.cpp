@@ -173,6 +173,22 @@ const std::vector<SessionDecl> &session_decls() {
          "",
          SessionDeclFaceKind::Interactive,
          gui::kBuildControllersRow},
+        {"collapse_controllers",
+         {},
+         "collapse every controller this session's constraint graph drives into plain FK, in ONE transaction: at"
+         " each frame where one of the graph's controllers carries a key, the goal is read from the controller's own"
+         " value (a controller goal: the value and the place it was captured in, resolved to the world; a bone goal:"
+         " that bone's world position; a point goal: its own point), a pole controller becomes the solver's pole, the"
+         " chain links get the rotation the solver answers for, and the controller keys of the folded frames are"
+         " dropped. A frame where the model's own IK is switched off is left alone (that IK drives nothing there)."
+         " Idempotent: collapsing twice is collapsing once, byte for byte. One undo step puts the bone keys and the"
+         " controller keys back together: collapse_controllers",
+         SessionDeclKind::Action,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         gui::kCollapseControllersRow},
         {"open_model",
          {{"path", "the PMX file to open as the session model", "", "", true, kWayInvoke, ParamType::Text}},
          "open a PMX as the session model: open_model(path)",
