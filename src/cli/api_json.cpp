@@ -31,7 +31,12 @@ namespace {
 //   多报标记的半径、描边、内部实心、三族颜色、实心块数、方向线条数与弦高比例；拾取那一条不再投影世界
 //   轮廓，改判投影后的圆心加像素半径，它的 dump 升到 /3 且不再报 selected_bone 那一格。读 /14 的人少
 //   这几格、也还会按旧的两圈形状去读。
-const char kApiJsonSchema[] = "mmdm.api/15";
+//   /15 → /16：骨骼叠加层离开 cpu 渲染器、改由 GPU 单独一套画法（一根骨一个标记的三层、朝子骨的两条成锥的
+//   骨线、屏幕空间恒定大小、四族颜色）。于是上传账少了它那七格（重建几次、多少顶点、按哪个上限量、画了几根、
+//   滤掉几根、标成选中几根、主选中是哪一根），那几格改成装配那一行散文；render_display 与 render_frame 的
+//   bones 说明换成新的形状；--device cpu 的 --bones on 从此是一次具名拒绝。读 /15 的人少七格、也还会以为
+//   那七格随每条渲染帧都有。
+const char kApiJsonSchema[] = "mmdm.api/16";
 
 std::string quoted(const std::string &value) { return json::quote(value); }
 
