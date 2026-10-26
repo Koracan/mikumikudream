@@ -87,6 +87,15 @@ SAVE_HASH = re.compile(r"sha256=(?P<sha>[0-9a-f]{64})")
 STATE_JSON = re.compile(r"^\[STATE-JSON\] (?P<json>\{.*\})$")
 
 
+def identity_cell(identity, name):
+    """一帧身份那一串里的一格（frame:5/start:0/.../bones:4/vertices:24）：身份是帧号与规模那一侧的事实。"""
+    for part in (identity or "").split("/"):
+        key, _, value = part.partition(":")
+        if key == name:
+            return value
+    return None
+
+
 def the_state_answer(proc):
     """机读会话状态：这一次跑最后一步读的那一份（状态行不再印那几格，读数从它自己的出口取）。"""
     for line in (proc.stdout or "").splitlines():
@@ -379,7 +388,7 @@ class ProjectCommandsTest(unittest.TestCase):
             ("end_frame (load record)", state["load_end"], dump["end_frame"]),
             ("model_name", state["model"], dump["model_name"]),
             ("requests[0].frame", state["frame"], request["frame"]),
-            ("requests[0].frames.bone_count", state["bones"], request["frames"]["bone_count"]),
+            ("requests[0].frame_identity (bones)", state["bones"], identity_cell(request["frame_identity"], "bones")),
             ("undo_depth", state["undo_depth"], dump["undo_depth"]),
             ("undo_cursor", state["undo_cursor"], dump["undo_cursor"]),
             ("project.loaded", state["from_project"], "1" if dump["project"]["loaded"] else "0"),
@@ -393,7 +402,7 @@ class ProjectCommandsTest(unittest.TestCase):
                              "%r vs %r\n%s" % (name, mine, theirs, step["raw"]))
         self.assertEqual(state["frame"], "5", "the cursor frame recorded in the project file was not restored: %s" % step["raw"])
         self.assertEqual(state["has_motion"], "1", step["raw"])
-        self.assertIn("mmdm.project/1", step["message"], step["raw"])
+        self.assertIn("mmdm.project/2", step["message"], step["raw"])
 
 
 class DialogPathTest(unittest.TestCase):
