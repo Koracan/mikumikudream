@@ -211,25 +211,18 @@ bool TimelineSession::collapse_controllers_into_plain_fk(ControllerFoldReport *r
     }
 
     //   采样与源姿态都要在写键之前做完：写进去的键会改这一帧的插值，之后读到的就不是折叠前所见的那一份。
-    //   「区间之后那一帧」也要在这一遍里读（它多半不是驱动帧），读的是源动作自己的状态。
     MotionSampler sampler(model);
     std::map<FrameIndex, SampledMotion> samples;
-    const auto source_sample_at = [&](FrameIndex frame) -> const SampledMotion & {
-        const auto found = samples.find(frame);
-        if (found != samples.end())
-            return found->second;
-        SampledMotion sampled;
-        sampled.resize(model);
-        sampler.sample(frame, sampled);
-        return samples.emplace(frame, std::move(sampled)).first->second;
-    };
     std::map<FrameIndex, std::vector<BonePose>> source_poses;
     {
         Scene probe = scene_;
         SkeletonEvaluator evaluator(nullptr, 1, std::string());
         for (const auto &entry : driven) {
             const FrameIndex frame = entry.first;
-            source_sample_at(frame);
+            SampledMotion sampled;
+            sampled.resize(model);
+            sampler.sample(frame, sampled);
+            samples.emplace(frame, std::move(sampled));
             evaluator.evaluate(probe, frame);
             if (evaluator.results().empty() || evaluator.results().front().bones.size() != skeleton.bones.size()) {
                 return fail("collapse_controllers: the evaluator did not produce one world transform per bone for"
@@ -279,7 +272,7 @@ bool TimelineSession::collapse_controllers_into_plain_fk(ControllerFoldReport *r
             ik_bone = constraint.goal_bone;
         else if (constraint.goal_kind == IkGoalKind::kController)
             ik_bone = model.skeleton.find(constraint.goal_controller);
-        if (ik_bone >= 0 && !ik_switch_on(source_sample_at(frame), ik_bone))
+        if (ik_bone >= 0 && !ik_switch_on(samples.at(frame), ik_bone))
             return ik_bone;
         return -1;
     };
@@ -302,16 +295,18 @@ bool TimelineSession::collapse_controllers_into_plain_fk(ControllerFoldReport *r
             for (std::size_t bone : bones_to_fold(skeleton, constraint)) {
                 if (bone >= skeleton.bones.size())
                     continue;
-                const BoneIndex owner =
-                    ik_bone_driving(skeleton, source_sample_at(frame), static_cast<BoneIndex>(bone));
-                if (owner >= 0 && ik_switch_on(source_sample_at(frame), owner))
+                const BoneIndex owner = ik_bone_driving(skeleton, samples.at(frame), static_cast<BoneIndex>(bone));
+                if (owner >= 0 && ik_switch_on(samples.at(frame), owner))
                     blocking.insert(owner);
             }
         }
         for (BoneIndex ik_bone : blocking) {
             const std::string name = skeleton.bones[static_cast<std::size_t>(ik_bone)].name;
-            const IkSwitchConcession concession =
-                ik_switch_concession(frame, true, ik_switch_on(source_sample_at(frame + 1), ik_bone));
+            //   源动作在这两帧上的状态从 motion_edit 的那一处读法读：折叠帧上它开着（不然这条骨不会进 blocking），
+            //   区间之后那一帧按它自己的源状态恢复。
+            const IkSwitchReading here = read_ik_switch(model, name, frame);
+            const IkSwitchReading after = read_ik_switch(model, name, frame + 1);
+            const IkSwitchConcession concession = ik_switch_concession(frame, here.enabled, after.enabled);
             if (!concession.writes)
                 continue;
             InteractionContext ctx;
