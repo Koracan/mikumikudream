@@ -569,6 +569,9 @@ WINDOW_COLD_START_BUDGETS = {
         " through the gpu renderer into a file, and both pictures are read against the marker centres that"
         " same session projects. A second launch would be a second camera, so the two copies would no longer"
         " be read at the same places"),
+    "test_247_the_keymap_owns_g_and_r": (1, "the key: ONE offscreen window carries the whole string (the table"
+        " reading and every press after it); what it judges is one live widget's key route, and a host without"
+        " a window has no key route at all"),
     "test_246_the_menu_row_builds_controllers": (1, "ONE launch of the window program for the whole module: the"
         " menu block is printed before the ops and after them once per process, and the row that is pressed"
         " lives in that process's own menu. A second launch would be a second menu, so the row's landing and"
@@ -1034,6 +1037,10 @@ WINDOW_HOST_REASONS = {
         " colour of a marker's stroke band, gap band and solid, and every pixel of a selected bone's line."
         " Those colours exist only where the gpu renderer drew the layer, on the host with a real display and"
         " an RHI; a host with no widget draws no frame. ONE launch carries the five arms",
+    "test_247_the_keymap_owns_g_and_r": "[window-run] what it judges is the key route of one live widget:"
+        " whether a pressed key reaches the window's own key table or is swallowed by the focused view."
+        " A host with no window has no focus widget and no key route. ONE launch carries the table reading"
+        " and every press",
     "test_246_the_menu_row_builds_controllers": "[window-run] what it judges is the window's own menu: the"
         " row named for the controllers, the hint line it carries, and what pressing it once lands on. The"
         " menu exists only where the shell built one; the command line program has no menu. ONE launch carries"

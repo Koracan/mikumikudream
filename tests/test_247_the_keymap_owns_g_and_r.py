@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# WINDOW-MODULE: the key route it judges is one live widget's, so every press needs one mmdm_gui launch;
+#   this module spends exactly that one launch and reads the key table around it.
 """票 09：g 与 r 落进键位表（搭便车）。
 
 判的是真窗口里那条按键路：一个键在键位表里各占一行，按下去起的是「当前的手势目标」那一门手势
