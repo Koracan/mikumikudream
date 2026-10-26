@@ -6,9 +6,11 @@
     mise run blender_abc_check [tol] "<abc>" "<expected.json>" "<report.json>" [fps]
     mise run blender_abc_check cases                                    -> 票 07 全套验收
 
-CASE 3/4/5 读**库自己的 fixture**（assets/fixtures/**，进版本库）：case 3 在静止姿势上按 PMX 顶点法线
-判每面绕向；case 4 走 manifest.timeline.fps 那条路（ABC 自己不带 fps）；case 5 是 24fps 反控
-（1/30 秒的采样只落到 0..7 帧，帧范围与采样对齐都破 —— 它不绿就说明 fps 那条路没被真的走到）。
+CASE 2/3/4/5 读库自己的 fixture（assets/fixtures/ 下进版本库的那些；没有任何一步先跑样机生成器，
+分别缺哪一份就点名缺哪一份）：case 2 是 chain-hang（5 体链）与 single-body-drop 两对 pmx/vmd，
+fps 取自 export_abc 自己写下的 manifest.timeline.fps；case 3 在静止姿势上按 PMX 顶点法线判每面
+绕向；case 4 走同一条 fps 路；case 5 是 24fps 反控（1/30 秒的采样只落到 0..7 帧，帧范围与采样
+对齐都破 —— 它不绿就说明 fps 那条路没被真的走到）。
 
 退出码：0 绿 / 1 环境缺（blender / 脚本 / mmdm.exe / fixture 缺）/ 2 mmdm 导出或 selftest 失败 /
         3 比对没过（含「cases 里有的那条没过」）。
@@ -36,10 +38,12 @@ EXIT_ENV = 1
 EXIT_EXPORT = 2
 EXIT_CHECK = 3
 
-#: 库自带的 fixture（进版本库，永远在）—— 判产品要用的样本不许来自仓库外。
+#: 库自带的 fixture（进版本库，永远在）—— 判产品要用的样本不许来自仓库外，也不许现场造。
 REST_MODEL = os.path.join(FIXTURES, "content-rich.pmx")
 ANIM_MODEL = os.path.join(FIXTURES, "chain-hang.pmx")
 ANIM_MOTION = os.path.join(FIXTURES, "chain-hang.vmd")
+#: case 2 的两对样机：pmx 与 vmd 都从已提交的字节取。
+CASE2_STEMS = ("chain-hang", "single-body-drop")
 
 
 def fail(message):
@@ -117,12 +121,15 @@ def cases(exe):
     if cli is None:
         return EXIT_ENV
     os.makedirs(OUTDIR, exist_ok=True)
-    for path in (REST_MODEL, ANIM_MODEL, ANIM_MOTION):
-        if not os.path.isfile(path):
-            fail("a library fixture is missing from this checkout: %s（它们是 assets/fixtures/ 下进"
-                 "版本库的文件，缺一份说明检出坏了）" % path)
+    samples = [REST_MODEL, ANIM_MODEL, ANIM_MOTION]
+    for stem in CASE2_STEMS:
+        samples.append(os.path.join(FIXTURES, stem + ".pmx"))
+        samples.append(os.path.join(FIXTURES, stem + ".vmd"))
+    for path in samples:
+        if not os.path.isfile(path) or os.path.getsize(path) == 0:
+            fail("a library fixture is missing or empty in this checkout: %s（它们是 assets/fixtures/ 下进"
+                 "版本库的文件，缺一份说明检出坏了；这一步不再跑样机生成器）" % path)
             return EXIT_ENV
-    fix = os.path.join(OUTDIR, "fixtures")
     failures = []
 
     print("[CASE 1] abc_selftest synthetic mesh (t07a): frame range + loop order + outward winding")
@@ -134,16 +141,14 @@ def cases(exe):
                      os.path.join(OUTDIR, "report-selftest.json")) != 0:
         failures.append("case 1")
 
-    print("[CASE 2] export_abc on the fixtures: chain-hang (5-body chain) + single-body-drop;")
+    print("[CASE 2] export_abc on the committed fixtures: chain-hang (5-body chain) + single-body-drop;")
     print("         fps comes from the manifest written by export_abc (timeline.fps)")
-    if not export(cli, ["generate_fixtures", "--output-dir", fix]):
-        return EXIT_EXPORT
-    for stem in ("chain-hang", "single-body-drop"):
+    for stem in CASE2_STEMS:
         abc = os.path.join(OUTDIR, stem + ".abc")
         expected = os.path.join(OUTDIR, stem + ".json")
         manifest = os.path.join(OUTDIR, stem + ".manifest.json")
-        if not export(cli, ["export_abc", "--model", os.path.join(fix, stem + ".pmx"),
-                            "--motion", os.path.join(fix, stem + ".vmd"), "--start", "0",
+        if not export(cli, ["export_abc", "--model", os.path.join(FIXTURES, stem + ".pmx"),
+                            "--motion", os.path.join(FIXTURES, stem + ".vmd"), "--start", "0",
                             "--end", "10", "--profile", "stable", "--substeps", "2",
                             "--output", abc, "--expected-file", expected,
                             "--manifest", manifest]):

@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 """票 14：删了「生成器退出码与 ≥15 条 [OK]」「两次生成逐字节相同」「manifest 列出关键帧」三条：第一条的计数是布局假设、且生成失败会让同模块其余用例一起红；第二次生成与「提交的资产等于当前代码生成的字节」是同一件坏事；manifest 的帧数由相机段与 IK 段两条判。重新立的条件：生成器可以在不写盘的情况下失败。
 
-第二轮（误咬表）：又删了相机键与 IK 键的帧号那两条（钉 [0,15,30]）。重新立的条件：相机/IK 段多出一件不靠帧号判的事实。"""
+第二轮（误咬表）：又删了相机键与 IK 键的帧号那两条（钉 [0,15,30]）。重新立的条件：相机/IK 段多出一件不靠帧号判的事实。
+
+票 01（fixture-dsl）：删了 test_committed_assets_match_the_current_code 整条——「提交的字节 == 生成器此刻输出」的主语是「有人会重造这 41 份」，而样机从此只登记不重造。它守的两件事各自站起来：CommittedFixtureBytesTest 只读 assets/fixtures 下已提交的字节（登记册与文件两向、逐条 sha256、pollution 的历史负例对其 frozen_sha256、独立严格解析器读到文件尾），GeneratorOutputTest 只读 generate_fixtures 这一次写出的东西（文件集合、非空、magic、它自己那份 manifest 与自己的产物一致）。重新立的条件：已提交的字节重新成为生成器的产物（例如样机改由便携包里的拷贝供给）。
+同一刀删了 FIXTURES / NEW_PMX_VMD / NEW_VMD_ONLY / MALFORMED 四张名单：它们是「这批文件有哪些」的第二处来源，登记册（manifest）才是那一处，名单只判得出「生成器少写了一份」而判不出它写没写自己登记的东西。pmx 的清单、vmd 的清单、骨骼名那条的 pmx+vmd 配对现在都从登记册来。重新立的条件：被测文件集不再由登记册描述。
+
+同一刀删了 test_generator_malformed_width_samples_are_rejected 里的 skipTest（「先跑 generate_fixtures」）：畸变样本本来就在仓里，缺一份是检出坏了，不是「这台机器没有真值」；它现在只读已提交的字节，并带一条反证（隔壁那份没被扭曲的 2.1 软体样机必须照常解析）。重新立的条件：畸变样本不再是提交物。"""
 import json
 import os
 import shutil
@@ -25,36 +30,27 @@ MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 WORK = tmp_root.tmp_dir("t02-fixtures")
 COMMITTED = os.path.join(ROOT, "assets", "fixtures")
 
-FIXTURES = [
-    "single-body-drop",
-    "single-joint-pendulum",
-    "chain-hang",
-    "single-leg-ik",
-    "append-chain",
-    "collision-pair",
-    "pmx21-soft-body",
-]
-NEW_PMX_VMD = [
-    "content-rich",
-    "degenerate-clamp",
-    "chain-pinned",
-    "chain-mode2-hang",
-    "chain-mode1-hang",
-    "structure-groups",
-]
-NEW_VMD_ONLY = [
-    "two-key-attribution",
-    "shrinkable-tail",
-]
 HAND_MAINTAINED = ("disciplines.md", "README.template.md")
+MALFORMED_WIDTH_SAMPLES = ("malformed/width-mismatch.pmx", "malformed/old-soft-body-width-bug.pmx")
 
-MALFORMED = [
-    "truncated-bone.pmx",
-    "bad-bone-ref.pmx",
-    "width-mismatch.pmx",
-    "old-soft-body-width-bug.pmx",
-    "bad-vmd-counts.vmd",
-]
+# 票 02c 在真实 MMD 上量到：没有形态、或没有那一个 表情 显示枠的模型，载入后会卡在模型信息对话框上
+# 然后退出。渲染事实那 9 份 pmx（材质、绕序、toon、球面、着色）从来不带形态，所以不在这张名单里。
+MMD_LOADS_PMX = (
+    "single-body-drop.pmx",
+    "single-joint-pendulum.pmx",
+    "chain-hang.pmx",
+    "single-leg-ik.pmx",
+    "append-chain.pmx",
+    "collision-pair.pmx",
+    "collision-pair.b.pmx",
+    "pmx21-soft-body.pmx",
+    "content-rich.pmx",
+    "degenerate-clamp.pmx",
+    "chain-pinned.pmx",
+    "chain-mode2-hang.pmx",
+    "chain-mode1-hang.pmx",
+    "structure-groups.pmx",
+)
 
 
 def run_generate(out_dir):
@@ -71,19 +67,39 @@ def read_bytes(path):
         return handle.read()
 
 
-def polluted_entries(fixtures_dir):
-    manifest = json.loads(read_bytes(os.path.join(fixtures_dir, "manifest.json")).decode("utf-8"))
-    return {entry["path"].split("assets/fixtures/", 1)[1]: entry
-            for entry in manifest["fixtures"] if entry.get("pollution")}
+def load_manifest(fixtures_dir):
+    return json.loads(read_bytes(os.path.join(fixtures_dir, "manifest.json")).decode("utf-8"))
 
 
-def frozen_fixture_registry(fixtures_dir):
-    registry = {}
-    for name, entry in polluted_entries(fixtures_dir).items():
-        pollution = entry["pollution"]
-        value = pollution.get("frozen_sha256") if isinstance(pollution, dict) else ""
-        registry[name] = value or ""
-    return registry
+def registry(fixtures_dir):
+    """登记册 -> (manifest, {相对 assets/fixtures 的路径: 条目})；fixtures 与 malformed 两段合在一起。"""
+    manifest = load_manifest(fixtures_dir)
+    entries = {}
+    for entry in manifest["fixtures"] + manifest["malformed"]:
+        entries[entry["path"].split("assets/fixtures/", 1)[1]] = entry
+    return manifest, entries
+
+
+def tree(root):
+    found = []
+    for base, _dirs, files in os.walk(root):
+        for name in files:
+            found.append(os.path.relpath(os.path.join(base, name), root).replace(os.sep, "/"))
+    return sorted(found)
+
+
+def sample_files(root):
+    return sorted(rel for rel in tree(root) if rel.endswith(".pmx") or rel.endswith(".vmd"))
+
+
+def pmx_in_registry(fixtures_dir):
+    _manifest, entries = registry(fixtures_dir)
+    return sorted(rel for rel, entry in entries.items() if entry.get("kind") == "pmx")
+
+
+def pmx_vmd_pairs(fixtures_dir):
+    _manifest, entries = registry(fixtures_dir)
+    return sorted(rel[:-4] for rel in entries if rel.endswith(".pmx") and rel[:-4] + ".vmd" in entries)
 
 
 def read_pmx_bones(path):
@@ -239,141 +255,7 @@ def read_vmd_tracks(path):
             off += 21
         ik_keys.append({"frame": frame, "visible": visible, "enables": enables})
     return cameras, ik_keys, off, len(data)
-
-
-class FixtureGenerationTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.out_a = os.path.join(WORK, "a")
-        cls.out_b = os.path.join(WORK, "b")
-        cls.rc_a, cls.log_a = run_generate(cls.out_a)
-        cls.rc_b, cls.log_b = run_generate(cls.out_b)
-
-    def test_every_fixture_exists_and_is_nonempty(self):
-        expected = []
-        for name in FIXTURES:
-            expected.append(name + ".pmx")
-            expected.append(name + ".vmd")
-        expected.append("collision-pair.b.pmx")
-        for name in NEW_PMX_VMD:
-            expected.append(name + ".pmx")
-            expected.append(name + ".vmd")
-        for name in NEW_VMD_ONLY:
-            expected.append(name + ".vmd")
-        expected.extend(["manifest.json", "README.md"])
-        expected.extend(os.path.join("malformed", name) for name in MALFORMED)
-        for rel in expected:
-            path = os.path.join(self.out_a, rel)
-            self.assertTrue(os.path.isfile(path), "the artifact is missing: " + rel)
-            self.assertGreater(os.path.getsize(path), 0, "the artifact is empty: " + rel)
-
-    def test_magic_numbers(self):
-        for name in FIXTURES + NEW_PMX_VMD:
-            pmx = read_bytes(os.path.join(self.out_a, name + ".pmx"))
-            self.assertEqual(pmx[:4], b"PMX ", "the magic number of " + name + ".pmx is wrong")
-            version = int.from_bytes(pmx[4:8], "little")
-            self.assertIn(version, (0x40000000, 0x40066666), "the version of " + name + ".pmx is not 2.0/2.1")
-        for name in FIXTURES + NEW_PMX_VMD + NEW_VMD_ONLY:
-            vmd = read_bytes(os.path.join(self.out_a, name + ".vmd"))
-            self.assertEqual(vmd[:20], b"Vocaloid Motion Data", "the signature of " + name + ".vmd is wrong")
-            self.assertEqual(vmd[20:25], b" 0002", name + ".vmd is not 0002")
-
-    def test_independent_byte_verifier_accepts_every_fixture(self):
-        for name in FIXTURES:
-            self.assertIn("[OK] fixtures/" + name + ".pmx", self.log_a, name + ".pmx was not checked by the independent verifier")
-            self.assertIn("[OK] fixtures/" + name + ".vmd", self.log_a, name + ".vmd was not checked by the independent verifier")
-        self.assertIn("[OK] fixtures/collision-pair.b.pmx", self.log_a)
-        for name in NEW_PMX_VMD:
-            self.assertIn("[OK] fixtures/" + name + ".pmx", self.log_a, name + ".pmx was not checked by the independent verifier")
-            self.assertIn("[OK] fixtures/" + name + ".vmd", self.log_a, name + ".vmd was not checked by the independent verifier")
-        for name in NEW_VMD_ONLY:
-            self.assertIn("[OK] fixtures/" + name + ".vmd", self.log_a, name + ".vmd was not checked by the independent verifier")
-
-    def test_committed_assets_match_the_current_code(self):
-        self.assertTrue(os.path.isdir(COMMITTED), "there is no assets/fixtures in the repository")
-        tree_committed = [f for f in self._tree(COMMITTED) if not f.startswith(".")]
-        tree_fresh = self._tree(self.out_a)
-        committed_generated = [f for f in tree_committed if f not in HAND_MAINTAINED]
-        self.assertEqual(sorted(committed_generated), sorted(tree_fresh),
-                         "assets/fixtures and the file set just generated differ (it has to be regenerated and committed)")
-        for name in HAND_MAINTAINED:
-            self.assertIn(name, tree_committed, "the hand-maintained %s is missing from assets/fixtures" % name)
-            self.assertNotIn(name, tree_fresh, "%s must stay hand-maintained: the generator started producing it" % name)
-        frozen = frozen_fixture_registry(COMMITTED)
-        registered = polluted_entries(COMMITTED)
-        self.assertEqual(sorted(frozen), sorted(registered),
-                         "the frozen whole list contradicts itself: the pollution entries in the manifest do not match the frozen values inside it")
-        self.assertTrue(frozen, "not one frozen record in the manifest? the historical negative case must be anchored by value")
-        dangling = sorted(name for name in frozen if name not in set(tree_fresh))
-        self.assertEqual([], dangling, "the frozen fixtures in the registry do not exist in the artifacts at all: " + ", ".join(dangling))
-        for rel in sorted(tree_fresh):
-            committed_bytes = read_bytes(os.path.join(COMMITTED, rel))
-            if rel in frozen:
-                self.assertTrue(frozen[rel], rel + " is registered but has no frozen value (pollution.frozen_sha256 is empty)")
-                self.assertEqual(frozen[rel], hashing.sha256_bytes(committed_bytes),
-                                 rel + ": its bytes drifted — it is a registered historical negative case (not a "
-                                       "template, its camera block holds the old byte order from before ticket 24): "
-                                       "it may only be anchored on the frozen value in the registry, never "
-                                       "regenerated, and its bytes never hand-edited")
-                continue
-            self.assertEqual(committed_bytes, read_bytes(os.path.join(self.out_a, rel)),
-                             "assets/fixtures differs from what the current code generates: " + rel)
-
-    def test_manifest_matches_the_files_it_describes(self):
-        manifest = json.loads(read_bytes(os.path.join(self.out_a, "manifest.json")).decode("utf-8"))
-        self.assertTrue(manifest["fixtures"], "there are no fixtures in the manifest")
-        seen = set()
-        for entry in manifest["fixtures"]:
-            rel = entry["path"].split("assets/fixtures/", 1)[1]
-            self.assertNotIn(rel, seen, "the manifest has a duplicate entry: " + rel)
-            seen.add(rel)
-            data = read_bytes(os.path.join(self.out_a, rel))
-            self.assertEqual(hashing.sha256_bytes(data), entry["sha256"], "the sha256 of " + rel + " does not match")
-            if entry.get("pollution"):
-                pollution = entry["pollution"]
-                value = pollution.get("frozen_sha256") if isinstance(pollution, dict) else ""
-                self.assertTrue(value, rel + " registers a pollution but has no pollution.frozen_sha256")
-                self.assertEqual(64, len(value), "the frozen sha256 of " + rel + " has the wrong length")
-                self.assertTrue(pollution.get("note"), rel + ": its pollution does not state a reason (note is empty)")
-            self.assertIn("counts", entry)
-        for entry in manifest["malformed"]:
-            rel = "malformed/" + entry["path"].rsplit("/", 1)[1]
-            self.assertTrue(os.path.isfile(os.path.join(self.out_a, rel)), "the distorted file the manifest mentions does not exist")
-            self.assertIn(entry["expected"], ("parse-error", "semantic-problem"))
-            self.assertTrue(entry["observed"])
-
-    def test_vmd_bone_names_are_the_pmx_original_names(self):
-        for name in FIXTURES:
-            bones = read_pmx_bones(os.path.join(self.out_a, name + ".pmx"))
-            original = [b["name"] for b in bones]
-            long_names = [n for n in original if len(n.encode("cp932")) > 15]
-            vmd_names = read_vmd_names(os.path.join(self.out_a, name + ".vmd"))["bones"]
-            self.assertTrue(vmd_names, name + ".vmd has no bone keys")
-            for vmd_name in vmd_names:
-                if vmd_name in original:
-                    continue
-                self.assertTrue(long_names, "the bone name %r of %s.vmd is not among the model's original names" % (vmd_name, name))
-                self.assertTrue(
-                    any(n.encode("cp932").startswith(vmd_name.encode("cp932")) for n in long_names),
-                    "the bone name %r of %s.vmd is not a CP932 prefix of any original name" % (vmd_name, name))
-            for bone in bones:
-                if bone["name_en"] and bone["name_en"] != bone["name"]:
-                    self.assertNotIn(bone["name_en"], vmd_names,
-                                     "%s.vmd uses the English name %r (MMD matches on the original names, so it would drive not one bone)"
-                                     % (name, bone["name_en"]))
-
-    @staticmethod
-    def _tree(root):
-        found = []
-        for base, _dirs, files in os.walk(root):
-            for name in files:
-                found.append(os.path.relpath(os.path.join(base, name), root))
-                found[-1] = found[-1].replace(os.sep, "/")
-        return found
-
-
 STRICT_PARSER = os.path.join(ROOT, "tools", "pmx_strict_parser.py")
-ALL_PMX = FIXTURES + ["collision-pair.b"] + NEW_PMX_VMD
 WIDTH_SLOTS = (
     "vertex_index_size",
     "texture_index_size",
@@ -394,10 +276,81 @@ def load_strict_parser():
     return module
 
 
+class CommittedFixtureBytesTest(unittest.TestCase):
+    """射程：assets/fixtures 下已提交的那一批字节（登记册 fixtures 段 71 条 + malformed 段 5 条，
+    以及两份手写文件）—— 登记册与文件两向对账、逐条 sha256、pollution 的历史负例对其
+    frozen_sha256。它不跑生成器、不碰 exe、不读 src/：把 MMDM_EXE 指向一个不存在的路径，这一组
+    照样全绿。重新立的条件：已提交的字节不再是这批判据的主语（样机改由别处的拷贝供给）。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.manifest, cls.entries = registry(COMMITTED)
+
+    def test_the_registry_and_the_tree_describe_the_same_files(self):
+        on_disk = set(sample_files(COMMITTED))
+        registered = set(self.entries)
+        extra = sorted(on_disk - registered)
+        missing = sorted(registered - on_disk)
+        self.assertEqual([], extra,
+                         "assets/fixtures holds files the registry does not describe: " + ", ".join(extra))
+        self.assertEqual([], missing,
+                         "the registry describes files that are not in assets/fixtures: " + ", ".join(missing))
+        everything = set(tree(COMMITTED))
+        for name in HAND_MAINTAINED:
+            self.assertIn(name, everything, "the hand-maintained %s is missing from assets/fixtures" % name)
+        self.assertGreater(len(registered), 0, "the registry describes not one file")
+        print("[INFO] committed bytes: %d registered entries on disk (%d fixtures, %d malformed), %d hand-maintained"
+              % (len(registered), len(self.manifest["fixtures"]), len(self.manifest["malformed"]),
+                 len(HAND_MAINTAINED)))
+
+    def test_every_registered_file_exists_and_is_not_empty(self):
+        for rel in sorted(self.entries):
+            path = os.path.join(COMMITTED, rel)
+            self.assertTrue(os.path.isfile(path), "the registered fixture is missing from the repository: " + rel)
+            self.assertGreater(os.path.getsize(path), 0, "the registered fixture is empty: " + rel)
+
+    def test_every_entry_reconciles_with_the_committed_bytes(self):
+        judged, registration_only = 0, 0
+        for rel, entry in sorted(self.entries.items()):
+            if "sha256" not in entry:
+                continue
+            delivered = hashing.sha256_file(os.path.join(COMMITTED, rel))
+            pollution = entry.get("pollution")
+            if pollution:
+                value = pollution.get("frozen_sha256") if isinstance(pollution, dict) else ""
+                self.assertTrue(value, rel + " registers a pollution but carries no pollution.frozen_sha256")
+                self.assertTrue(pollution.get("note"), rel + ": its pollution does not state a reason (note is empty)")
+                self.assertEqual(value, delivered,
+                                 rel + ": the committed bytes drifted away from the frozen value — this file is a "
+                                       "registered historical negative case (never regenerated, byte for byte what "
+                                       "was committed); the registry's sha256 says what the current writer would "
+                                       "produce, which is by construction a different file")
+                registration_only += 1
+            else:
+                self.assertEqual(entry["sha256"], delivered,
+                                 rel + ": the committed bytes are not the bytes the registry records")
+            self.assertIn("counts", entry, rel + " has no counts in the registry")
+            judged += 1
+        self.assertGreater(judged, 0, "the registry carries not one sha256 => this reconciliation judges nothing")
+        self.assertTrue(registration_only,
+                        "not one registration-only historical negative case in the registry: the pollution half of "
+                        "this reconciliation would idle from now on")
+        print("[INFO] registry reconciled with the committed bytes: %d entries with a sha256, %d of them judged on "
+              "pollution.frozen_sha256 (registration-only), %d on the entry's own sha256"
+              % (judged, registration_only, judged - registration_only))
+
+
 class TestStrictPmxSelfConsistency(unittest.TestCase):
+    """射程：登记册里 kind=pmx 的那 30 份已提交字节（不是生成器这一次的输出）—— 独立严格解析器
+    （tools/pmx_strict_parser.py，不引用产品代码）读到文件尾、头部声明的六个索引宽度真的被用着、
+    真实 MMD 载入前要求的那两件事实。重新立的条件：已提交的 pmx 不再是这批判据的主语。"""
+
     @classmethod
     def setUpClass(cls):
         cls.strict = load_strict_parser()
+        cls.pmx = pmx_in_registry(COMMITTED)
+        if not cls.pmx:
+            raise AssertionError("the registry describes not one pmx in assets/fixtures")
 
     def parse_committed(self, rel):
         path = os.path.join(COMMITTED, rel)
@@ -407,17 +360,16 @@ class TestStrictPmxSelfConsistency(unittest.TestCase):
 
     def test_every_committed_fixture_parses_strictly_to_eof(self):
         self.assertTrue(os.path.isfile(STRICT_PARSER), "the strict parser tools/pmx_strict_parser.py is missing")
-        for name in ALL_PMX:
-            rel = name + ".pmx"
+        for rel in self.pmx:
             data, parsed = self.parse_committed(rel)
             self.assertEqual([], parsed.errors, "the strict parse of %s failed: %s" % (rel, parsed.errors[:2]))
             self.assertEqual(len(data), parsed.end,
                              "%s did not read exactly to the end of the file (read %d of %d)" % (rel, parsed.end, len(data)))
             self.assertTrue(parsed.ok, rel)
+        print("[INFO] strict parse: %d committed pmx read to the last byte" % len(self.pmx))
 
     def test_declared_width_is_the_width_every_field_is_written_with(self):
-        for name in ALL_PMX:
-            rel = name + ".pmx"
+        for rel in self.pmx:
             data, parsed = self.parse_committed(rel)
             for slot in WIDTH_SLOTS:
                 used = self.strict.width_dependent_fields(data, slot, rel)
@@ -437,8 +389,7 @@ class TestStrictPmxSelfConsistency(unittest.TestCase):
                         % (rel, slot, other, declared, len(used)))
 
     def test_every_fixture_has_a_morph_and_an_expression_frame(self):
-        for name in ALL_PMX:
-            rel = name + ".pmx"
+        for rel in MMD_LOADS_PMX:
             _data, parsed = self.parse_committed(rel)
             n_morphs = parsed.counts.get("morphs", 0)
             self.assertGreaterEqual(
@@ -455,15 +406,125 @@ class TestStrictPmxSelfConsistency(unittest.TestCase):
                 "the \u8868\u60c5 slot element count of %s is %d != the morph count %d (they are equal in every real model)"
                 % (rel, expression[0]["count"], n_morphs))
 
-    def test_generator_malformed_width_samples_are_rejected(self):
-        for rel in ("malformed/width-mismatch.pmx", "malformed/old-soft-body-width-bug.pmx"):
+    def test_the_committed_malformed_width_samples_are_rejected(self):
+        for rel in MALFORMED_WIDTH_SAMPLES:
             path = os.path.join(COMMITTED, rel)
-            if not os.path.isfile(path):
-                self.skipTest("the distorted samples are not on disk yet (run generate_fixtures first)")
-            with open(path, "rb") as handle:
-                data = handle.read()
-            parsed = self.strict.parse(data, rel)
-            self.assertFalse(parsed.ok, "%s has to be rejected by the strict parser" % rel)
+            self.assertTrue(os.path.isfile(path),
+                            rel + " ships with the repository (assets/fixtures/malformed/): a missing copy means the "
+                                  "checkout is broken, not that this machine has no sample")
+            parsed = self.strict.parse(read_bytes(path), rel)
+            self.assertFalse(parsed.ok,
+                             rel + " has to be rejected by the strict parser: it is the distorted bytes the read side "
+                                   "refuses, and it is never regenerated")
+        pristine = os.path.join(COMMITTED, "pmx21-soft-body.pmx")
+        self.assertTrue(os.path.isfile(pristine), pristine)
+        parsed = self.strict.parse(read_bytes(pristine), "pmx21-soft-body.pmx")
+        self.assertTrue(parsed.ok,
+                        "the undistorted 2.1 soft-body sample that sits next to the two distorted ones has to parse — "
+                        "otherwise this criterion has only shown that the strict parser rejects everything")
+
+
+class GeneratorOutputTest(unittest.TestCase):
+    """射程：generate_fixtures 这一次写出的东西 —— 它写下的文件集合与它自己那份 manifest 两向、非空、
+    magic、独立复核器的自报读数、走 manifest.timeline 之外的 fk 名。它不判「与已提交的字节相等」：
+    样机只登记不重造，已提交字节那一半在 CommittedFixtureBytesTest 与
+    TestStrictPmxSelfConsistency 里判。重新立的条件：生成器重新成为已提交字节的来源。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.out = os.path.join(WORK, "fresh")
+        cls.returncode, cls.log = run_generate(cls.out)
+
+    def manifest(self):
+        return load_manifest(self.out)
+
+    def registered(self):
+        manifest = self.manifest()
+        return {entry["path"].split("assets/fixtures/", 1)[1]: entry
+                for entry in manifest["fixtures"] + manifest["malformed"]}
+
+    def test_the_run_writes_exactly_the_files_its_manifest_registers(self):
+        registered = self.registered()
+        written = set(tree(self.out))
+        expected = set(registered) | {"manifest.json", "README.md"}
+        self.assertEqual(sorted(expected - written), [],
+                         "the run registered files it did not write (rc=%d):\n%s" % (self.returncode, self.log[-2000:]))
+        self.assertEqual(sorted(written - expected), [],
+                         "the run wrote files its own manifest does not describe: " + ", ".join(sorted(written - expected)))
+        self.assertGreater(len(self.manifest()["fixtures"]), 0, "the run registered not one fixture")
+
+    def test_every_written_file_is_not_empty(self):
+        for rel in sorted(set(tree(self.out))):
+            self.assertGreater(os.path.getsize(os.path.join(self.out, rel)), 0, "the run wrote an empty file: " + rel)
+
+    def test_magic_numbers(self):
+        for rel, entry in sorted(self.registered().items()):
+            if "kind" not in entry:
+                continue
+            data = read_bytes(os.path.join(self.out, rel))
+            if entry["kind"] == "pmx":
+                self.assertEqual(data[:4], b"PMX ", "the magic number of " + rel + " is wrong")
+                version = int.from_bytes(data[4:8], "little")
+                self.assertIn(version, (0x40000000, 0x40066666), "the version of " + rel + " is not 2.0/2.1")
+            else:
+                self.assertEqual(data[:20], b"Vocaloid Motion Data", "the signature of " + rel + " is wrong")
+                self.assertEqual(data[20:25], b" 0002", rel + " is not 0002")
+
+    def test_independent_byte_verifier_accepts_every_fixture(self):
+        for rel, entry in sorted(self.registered().items()):
+            if entry.get("kind") not in ("pmx", "vmd"):
+                continue
+            self.assertIn("[OK] fixtures/" + rel, self.log,
+                          rel + " was not checked by the independent verifier of the generator itself")
+
+    def test_manifest_matches_the_files_it_describes(self):
+        manifest = self.manifest()
+        self.assertTrue(manifest["fixtures"], "there are no fixtures in the manifest")
+        seen = set()
+        for entry in manifest["fixtures"]:
+            rel = entry["path"].split("assets/fixtures/", 1)[1]
+            self.assertNotIn(rel, seen, "the manifest has a duplicate entry: " + rel)
+            seen.add(rel)
+            data = read_bytes(os.path.join(self.out, rel))
+            self.assertEqual(hashing.sha256_bytes(data), entry["sha256"], "the sha256 of " + rel + " does not match")
+            if entry.get("pollution"):
+                pollution = entry["pollution"]
+                value = pollution.get("frozen_sha256") if isinstance(pollution, dict) else ""
+                self.assertTrue(value, rel + " registers a pollution but has no pollution.frozen_sha256")
+                self.assertEqual(64, len(value), "the frozen sha256 of " + rel + " has the wrong length")
+                self.assertTrue(pollution.get("note"), rel + ": its pollution does not state a reason (note is empty)")
+            self.assertIn("counts", entry)
+        for entry in manifest["malformed"]:
+            rel = "malformed/" + entry["path"].rsplit("/", 1)[1]
+            self.assertTrue(os.path.isfile(os.path.join(self.out, rel)), "the distorted file the manifest mentions does not exist")
+            self.assertIn(entry["expected"], ("parse-error", "semantic-problem"))
+            self.assertTrue(entry["observed"])
+
+    def test_the_hand_maintained_files_do_not_come_out_of_the_generator(self):
+        written = set(tree(self.out))
+        for name in HAND_MAINTAINED:
+            self.assertNotIn(name, written,
+                             "%s must stay hand-maintained: the generator started producing it" % name)
+
+    def test_vmd_bone_names_are_the_pmx_original_names(self):
+        for stem in pmx_vmd_pairs(self.out):
+            bones = read_pmx_bones(os.path.join(self.out, stem + ".pmx"))
+            original = [b["name"] for b in bones]
+            long_names = [n for n in original if len(n.encode("cp932")) > 15]
+            vmd_names = read_vmd_names(os.path.join(self.out, stem + ".vmd"))["bones"]
+            self.assertTrue(vmd_names, stem + ".vmd has no bone keys")
+            for vmd_name in vmd_names:
+                if vmd_name in original:
+                    continue
+                self.assertTrue(long_names, "the bone name %r of %s.vmd is not among the model's original names" % (vmd_name, stem))
+                self.assertTrue(
+                    any(n.encode("cp932").startswith(vmd_name.encode("cp932")) for n in long_names),
+                    "the bone name %r of %s.vmd is not a CP932 prefix of any original name" % (vmd_name, stem))
+            for bone in bones:
+                if bone["name_en"] and bone["name_en"] != bone["name"]:
+                    self.assertNotIn(bone["name_en"], vmd_names,
+                                     "%s.vmd uses the English name %r (MMD matches on the original names, so it would drive not one bone)"
+                                     % (stem, bone["name_en"]))
 
 
 if __name__ == "__main__":
