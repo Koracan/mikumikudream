@@ -119,7 +119,8 @@ say("VIEW frame", view())
 say("STATE frame", cell())
 say("SAID private", said("time_display", zoom=31, scroll=2, filter="all"))
 say("STATE private", cell())
-say("SAID back", said("time_display", zoom=8, scroll=0, filter="selected"))
+#   只把行过滤拨回默认那一档：缩放与滚动留在 private 那一份上，"换会话回默认"那几格才有一侧非默认可比。
+say("SAID back", said("time_display", filter="selected"))
 say("VIEW back", view())
 say("SAID new", said("new_project"))
 say("VIEW reset", view())
@@ -161,9 +162,6 @@ say("STATE afterfollow", cell())
 '''
 
 TAG = re.compile(r"^(?P<tag>[A-Z][A-Z ]*[A-Z]) (?P<name>\S+) (?P<json>\{.*\})$")
-
-#: 缩放那一格的定义：一个整帧画几像素（默认值）。
-DEFAULT_ZOOM = 8
 
 
 def text_of(proc):
@@ -533,8 +531,14 @@ class TheWindowPrivateCellsTest(unittest.TestCase):
         self.assertIs(reset.get("has_session"), False, "%r" % (reset,))
         second = view(self.proc, "second")
         self.assertIs(second.get("has_session"), True, "the second session did not attach to the panel")
-        self.assertEqual(int(second["px_per_frame"]), DEFAULT_ZOOM,
-                         "a new session kept the old zoom: %r" % (second,))
+        first = view(self.proc, "default")
+        before = view(self.proc, "back")
+        self.assertNotEqual(int(before["px_per_frame"]), int(first["px_per_frame"]),
+                            "the window was back at its own default zoom before the new session, so this reading"
+                            " cannot tell 'kept' from 'reset': %r" % (before,))
+        self.assertEqual(int(second["px_per_frame"]), int(first["px_per_frame"]),
+                         "a new session kept the old zoom (%d px per frame) instead of this window's own default"
+                         " (%d): %r" % (int(second["px_per_frame"]), int(first["px_per_frame"]), second))
         self.assertEqual(int(second["scroll_frame"]), int(second["start_frame"]),
                          "a new session kept the old scroll: %r" % (second,))
         self.assertEqual(int(second["scroll_row"]), 0, "a new session kept the old row scroll: %r" % (second,))
