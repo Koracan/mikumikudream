@@ -5,7 +5,12 @@
 （盒不改几何事实）由「盒不改调用者注入的初值」判；「fk 姿态在盒外被记下来」是那条的弱版本；
 「盒在解算里真的起作用」与「直腿在盒里能解」是同一件（盒约束住解）；「MMD 自己的 IK 与内部约束是两条路」
 由「关掉 pmx IK 只改计数不改解」判；「--goal 与 --goal_bone 一起给被拒」只是 rc=1，测试参数冲突的那一半
-由「非法的链顺序被拒且不报成 unreachable」判。重新立的条件：盒对几何量的影响不再能从另两条读数里读出来。"""
+由「非法的链顺序被拒且不报成 unreachable」判。重新立的条件：盒对几何量的影响不再能从另两条读数里读出来。
+
+票 03 改判：这两节链（hip,knee -> ankle，没有盒子时）走闭式解，于是 iterations_used 的期望值从 1 变成 0，
+并且多读一格 analytic=true。这不是放宽：原来那一格钉的是"迭代解在目标已经重合时停了第一轮"，现在同一条
+事实由 analytic=false 与一节盒子判（盒在的那条走迭代解，iterations_used 仍然大于 0，见 LimitBoxTest）。
+"""
 import json
 import math
 import os
@@ -32,7 +37,7 @@ GOAL_OFF_AXIS = "0.8,0.45,0"
 
 RESIDUAL_RE = re.compile(
     r"internal_ik\.residual: value=(\S+) value_6dp=(\S+) zero_displacement=(\w+) moved=(\w+) outcome=(\w+) "
-    r"iterations_used=(\d+)")
+    r"iterations_used=(\d+) .* analytic=(\w+)")
 
 
 def ensure_tmp():
@@ -58,6 +63,7 @@ def run_internal_ik(tag, *argv):
             "moved": match.group(4) == "true",
             "outcome": match.group(5),
             "iterations_used": int(match.group(6)),
+            "analytic": match.group(7) == "true",
         }
     data = None
     if os.path.exists(out):
@@ -221,7 +227,12 @@ class ResidualTest(unittest.TestCase):
         self.assertLess(parsed["value"], 1e-6)
         self.assertEqual(data["constraint"]["goal_bone"]["name"], "左足首")
         self.assertTrue(all(bone["bit_identical"] for bone in data["result"]["bones"]))
-        self.assertEqual(parsed["iterations_used"], 1)
+        self.assertTrue(parsed["analytic"],
+                        "this chain has two links and no limit box, so it takes the closed form (analytic=true): %r"
+                        % (parsed,))
+        self.assertEqual(parsed["iterations_used"], 0,
+                         "a closed form solve runs no iteration at all, got %d: %r"
+                         % (parsed["iterations_used"], parsed))
 
     def test_same_input_twice_is_bit_identical(self):
         first = run_internal_ik("determinism-a", "--chain", "hip,knee", "--end", "ankle", "--goal", GOAL_OFF_AXIS)
