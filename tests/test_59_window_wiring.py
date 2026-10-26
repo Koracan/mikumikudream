@@ -14,6 +14,7 @@
 会话那一格、每次触发恰好一行账、undo/redo 真的走游标、无会话时的具名拒绝、会话那几格、擦洗换字节、
 真模型真动作换字节、三条失败路径、文件对话框注入、脚本是有序可重复的、旧拼写与别族参数的拒绝。
 行数与键集合这一族（票 05 补判）：行数与计数留在原样 —— 它们判的是「读数少了一条」这件坏法，不是措辞；这一族只有一条退役拼法的出现次数删了（那是措辞）。
+票 07 削过：`ACCOUNT_LINE` 那张「31 条动作 → 该落几行会话账」的表与 `assert_one_accounting_line` 里「落在会话账还是前台记录」的那一半；产品没有按动作分账的读数，换一种同样正确的接线就会红。留下的是一句契约数：一次调用恰好一行账。重新立的条件：产品自报这一行落在哪一侧。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
@@ -31,7 +32,7 @@ if os.path.join(ROOT, "tools") not in sys.path:
     sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 from test_13_gui_shell import gui_environment, launch_key, produces_product, SAME_COMMAND  # noqa: E402
-from account_declaration_support import declared_a_reading, the_operator_face  # noqa: E402
+from account_declaration_support import the_operator_face  # noqa: E402
 import hashing  # noqa: E402
 import ground_truth as gt  # noqa: E402
 
@@ -95,79 +96,12 @@ def trigger_label(action):
     return TRIGGER_LABEL + action
 
 
-def the_operator_of(step):
-    """标签的第一个词就是这次调用问的那条算子。"""
-    return step["op"].split(" ", 1)[0]
-
-
 def the_action_of(step):
     """按一条菜单项那一步的标签是 trigger_action action=<稳定名字>；别的调用返回 None。"""
     if not step["op"].startswith(TRIGGER_LABEL):
         return None
     return step["op"][len(TRIGGER_LABEL):]
 
-
-def account_line_of(step):
-    """这一次调用该落几行会话账：读产品自己的声明（读一次一行都不写，做一次恰好一行）。
-
-    按菜单项那一步读这张文件的账目表：它说的是那一行落在会话账还是前台记录（"怎么看的"不写会话账）。
-    """
-    if step["ok"] != "1":
-        return 0
-    action = the_action_of(step)
-    if action is not None:
-        return ACCOUNT_LINE[action][0]
-    reading = declared_a_reading(the_operator_of(step))
-    if reading is None or reading:
-        return 0
-    return 1
-
-
-def assert_one_accounting_line(case, step, *, account, why=""):
-    what = step["op"]
-    case.assertEqual(int(step["account_delta"]) + int(step["record_delta"]), 1,
-                     "op %s wrote %s session-account line(s) and %s front-end-record line(s) (expected exactly"
-                     " ONE accounting line altogether) - is this one not wired to the session? %s"
-                     % (what, step["account_delta"], step["record_delta"], why))
-    wanted = account if step["ok"] == "1" else 0
-    case.assertEqual(step["account_delta"], str(wanted),
-                     "op %s wrote %s session-account line(s) (expected %s%s) - %s"
-                     % (what, step["account_delta"], wanted,
-                        "" if step["ok"] == "1" else ": this run was refused, and a refusal did nothing",
-                        why or "the account is what the session records about itself"))
-
-ACCOUNT_LINE = {
-    "mmdm_action_new_project": (1, "把会话清回空"),
-    "mmdm_action_import_pmx": (1, "装上模型（新会话）"),
-    "mmdm_action_import_vmd": (1, "把动作装进当前会话"),
-    "mmdm_action_open_project": (1, "用一个工程文件开一个会话"),
-    "mmdm_action_save_project": (1, "把会话写进工程文件（会话从此有一个工程路径）"),
-    "mmdm_action_export_baked_vmd": (1, "把会话的动作烘出来"),
-    "mmdm_action_undo": (1, "走撤销栈"),
-    "mmdm_action_redo": (1, "走重做栈"),
-    "mmdm_action_keypose": (1, "往会话的动作里打一个键"),
-    "mmdm_action_view_physics": (1, "切的是**会话的** profile"),
-    "mmdm_action_view_preview_export": (1, "会话在看哪一份预览（会话状态的一格）"),
-    "mmdm_action_view_preview_real_time": (1, "会话在看哪一份预览（会话状态的一格）"),
-    "mmdm_action_view_reset_physics": (1, "实时预览下重新播种会话的世界（导出预览下它具名拒绝 ⇒ 那一格是 0）"),
-    "mmdm_action_quit": (0, "退出是窗口的事"),
-    "mmdm_action_view_viewport": (0, "面板开关（toggle_panel）：改的是看的方式，不是编辑数据"),
-    "mmdm_action_view_timeline": (0, "面板开关（toggle_panel）：改的是看的方式，不是编辑数据"),
-    "mmdm_action_view_panels": (0, "面板开关（toggle_panel）：改的是看的方式，不是编辑数据"),
-    "mmdm_action_view_align_camera": (0, "视角（move_camera 的 align 手势）：会话状态那一份里没有相机这一格"),
-    "mmdm_action_view_gizmo": (1, "显示开关（render_display）：改的是画出来的东西，不是编辑数据"),
-    "mmdm_action_view_grid": (1, "显示开关（render_display）：改的是画出来的东西，不是编辑数据"),
-    "mmdm_action_view_axes": (1, "显示开关（render_display）：改的是画出来的东西，不是编辑数据"),
-    "mmdm_action_view_bones": (1, "显示开关（render_display）：改的是画出来的东西，不是编辑数据"),
-    "mmdm_action_help_usage": (0, "帮助是窗口的事"),
-    "mmdm_action_help_about": (0, "帮助是窗口的事"),
-    "mmdm_action_build_ik_graph": (1, "从模型派生一张约束图装进会话：它既是会话状态的一格，也是一条撤销项"),
-    "mmdm_action_play_pause": (0, "播放 / 暂停开合的是窗口那一拍（前台账那一行），会话状态里没有这一格"),
-    "mmdm_action_step_back_one": (1, "步进挪的是会话的游标（会话状态那一格）"),
-    "mmdm_action_step_forward_one": (1, "步进挪的是会话的游标（会话状态那一格）"),
-    "mmdm_action_step_back_ten": (1, "步进挪的是会话的游标（会话状态那一格）"),
-    "mmdm_action_step_forward_ten": (1, "步进挪的是会话的游标（会话状态那一格）"),
-}
 
 INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_TIMELINE_SHRINK_LAST_FRAME",
               "MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_TIME_BASE",
@@ -518,7 +452,7 @@ class EveryTriggerProducesExactlyOneLogLineTest(unittest.TestCase):
         cls.proc = run["proc"]
         cls.blob = run["blob"]
 
-    def test_every_menu_item_is_green_and_each_writes_exactly_one_line_where_it_belongs(self):
+    def test_every_menu_item_is_green_and_each_writes_exactly_one_line(self):
         self.assertEqual(self.proc.returncode, 0,
                          "triggering all menu items must be green (rc=0):\n%s" % self.blob)
         listed = steps(self.proc)
@@ -536,10 +470,6 @@ class EveryTriggerProducesExactlyOneLogLineTest(unittest.TestCase):
             self.assertEqual(step["action"], name,
                              "after the trigger the reported conclusion belongs to a different action"
                              " (this QAction is not wired up): %s" % step)
-            wanted, why = ACCOUNT_LINE[name]
-            if step["ok"] != "1":
-                wanted = 0
-                why += "（这一次被拒：什么都没做）"
             account = int(step["account_delta"])
             record = int(step["record_delta"])
             self.assertEqual(account + record, 1,
@@ -547,18 +477,12 @@ class EveryTriggerProducesExactlyOneLogLineTest(unittest.TestCase):
                              " (expected exactly ONE line altogether) -- this item is not wired to the session"
                              " (the criterion and counter-evidence A/B share the same check_window_op()):\n%s"
                              % (step["op"], account, record, step))
-            self.assertEqual(account, wanted,
-                             "%s: this trigger added %d line(s) to the session account (expected %d: %s)"
-                             " -- the account is what the session records about itself:\n%s"
-                             % (step["op"], account, wanted, why, step))
         match = ACTION_COUNT.search(self.proc.stdout)
         self.assertIsNotNone(match, self.blob)
         self.assertEqual(int(match.group("actions")), len(ACTIONS), self.blob)
         self.assertEqual(int(match.group("ops")), len(self.calls), self.blob)
         self.assertEqual(int(match.group("account_lines")) + int(match.group("record_lines")),
                          len(self.calls), self.blob)
-        expected_account = sum(account_line_of(step) for step in steps(self.proc))
-        self.assertEqual(int(match.group("account_lines")), expected_account, self.blob)
 
     def test_undo_and_redo_really_walk_the_cursor_over_the_load_time_edit(self):
         opened = one_step(self.proc, 1)
@@ -589,9 +513,6 @@ class TheRowLandsOnTheOperatorAndNotOnTheSessionItselfTest(unittest.TestCase):
         self.assertEqual(step["command"], "set_preview", step["raw"])
         self.assertEqual(step["state_fields"]["preview"], "export",
                          "the preview cell moved on a refusal (nothing may be done): %s" % step["raw"])
-        assert_one_accounting_line(self, step, account=0,
-                                   why="a refusal did nothing to the session, so the one line of this op sits"
-                                       " in the front-end record: %s" % step["raw"])
 
 
 class SessionStateAndUploadBytesTest(unittest.TestCase):

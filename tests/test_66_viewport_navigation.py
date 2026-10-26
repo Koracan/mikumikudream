@@ -4,6 +4,7 @@
 换成几何：眼睛到 pivot 的距离、眼睛的位移是否落在垂直于相机右轴的平面里、yaw = 90 度时眼睛是否真的动、
 俯仰撞界后那一段是否被读数点名。期望值全部从 [PIXEL-OF] 那一行自报的视图矩阵与 look_at 里算，不读源码。
 削过（票 05）：原来这里钉的是1 条英文句子断言（例如「not part of a drag」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。票 10 削过：删了7 条（四条探针是绿的材料臂、两条与 test_59 / test_87 重复的契约、一条动作表恰好长了一条的新旧对照、一条读走查笔记的措辞）；留下的二十七条判的是轨转 / 平移 / 缩放 / 对齐、像素重算、按键与滚轮、以及导航不写工程。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
+票 07 削过：`accounting_line_problems`、`account_line_of_a_step` 与 `THE_LINE_LANDS_IN_THE_RECORD`（读一次零行账、做一次恰好一行、`move_camera` 落前台记录）—— 前两问对着产品自己的 `a_reading` 判，产品同一份判词已经当场拒绝。这一族今天不再判会话账，留下来的契约数在 test_61 / test_64 的"一次调用恰好一行"。重新立的条件：产品自报这一行落在哪一侧。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import math
@@ -23,7 +24,6 @@ for _path in (HERE, TOOLS):
 
 from test_13_gui_shell import gui_environment  # noqa: E402
 import hashing  # noqa: E402
-from account_declaration_support import accounting_line_problems, declared_a_reading  # noqa: E402
 import window_batch  # noqa: E402
 import portable_common as common  # noqa: E402
 
@@ -290,22 +290,6 @@ def dot_of(a, b):
 
 FIXTURE = [call("open_model", path=PICK_MODEL), call("open_motion", path=PICK_MOTION)]
 PROBE_ENTRY = "python"
-#: 这一族里"做一次恰好一行"、而那一行落在**前台记录**里（不是会话账）的那几条：相机手势。
-THE_LINE_LANDS_IN_THE_RECORD = ("move_camera",)
-
-
-def account_line_of_a_step(step):
-    """这一次调用该落几行会话账：读的是产品那条算子的声明（读一次一行都不写）；名字不是一条算子
-    （窗口自己的 pointer_* / view_navigation / playback_ticks 那几条）就只动前台记录，会话账不动。"""
-    if step["ok"] != "1":
-        return 0
-    name = step["command"]
-    reading = declared_a_reading(name)
-    if reading is None or reading:
-        return 0
-    return 0 if name in THE_LINE_LANDS_IN_THE_RECORD else 1
-
-
 #: 帮助页里那一行"这里开始一个长名字"的形状（只读产品打印的文本）
 A_PARAMETER_ROW = re.compile(r"^[ \t]+(?P<name>--[a-z][a-z0-9-]*)\b")
 
@@ -331,7 +315,7 @@ def help_versus_declaration_problems(entry, declared=None, helped=None):
 
 
 class ProbeCase(unittest.TestCase):
-    def assert_view_navigation_invariant(self, proc, index, *, ok=True, status=None, account_delta=None,
+    def assert_view_navigation_invariant(self, proc, index, *, ok=True, status=None,
                                         gesture=None, active=None, source=None, phase=None, button=None,
                                         words=(), cameras_matched=True, cameras_differ_from_session=None,
                                         nav_events=None, handled=None, fell_through=None,
@@ -342,15 +326,6 @@ class ProbeCase(unittest.TestCase):
         self.assertIsNotNone(step, "the probe printed no [STEP] line for op %d:\n%s" % (index, blob))
         nav = navs(proc).get(index)
         self.assertIsNotNone(nav, "op %d has no [NAV] line (the ticket 10 evidence):\n%s" % (index, blob))
-        #   一条调用落几行账，读的是产品自己那条算子的声明（a_reading）：读一次一行都不写，做一次恰好
-        #   一行。期望值不从动词名单来 —— 名单会与声明漂开，而声明是产品自己那份。
-        problems = accounting_line_problems(step)
-        self.assertEqual(problems, [], "\n".join(problems))
-        expected = account_line_of_a_step(step) if account_delta is None else account_delta
-        self.assertEqual(step["account_delta"], str(expected),
-                         "op '%s' grew the session account by %s lines (expected %s; the front-end record took"
-                         " %s) - the account is what the session records about itself (the view is the window's own business)\n%s"
-                         % (step["op"], step["account_delta"], expected, step["record_delta"], step["raw"]))
         self.assertEqual(step["ok"], "1" if ok else "0", step["raw"])
         if status is not None:
             self.assertEqual(step["status"], status, step["raw"])

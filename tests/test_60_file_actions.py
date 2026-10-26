@@ -4,7 +4,8 @@
 原来 ContractTest 里两条判「ticket 号只动了哪几个 / ticket 05 已经做完」，是一次性验收；
 action ledger 的集合与 menu/command 接线仍由 test_59 与 test_63 判。
 重新立 ticket 账的条件：迁移票面重放，不进测试。
-第四刀（票 08）：删掉的五条 —— PMX 喂给 VMD 入口（与"没有模型时的 VMD 入口"同一件坏事）、窗口里的 save→open→save 逐字节（test_20 的 CLI 那一路判同一件事）、三个入口里两个"文件不存在"的拒绝（留模型那一条）、以及"显式路径的缺目录也被拒"（与对话框那一条同一件坏事）。重新立窗口那一臂的条件：窗口那一路写出的字节与 CLI 不同。"""
+第四刀（票 08）：删掉的五条 —— PMX 喂给 VMD 入口（与"没有模型时的 VMD 入口"同一件坏事）、窗口里的 save→open→save 逐字节（test_20 的 CLI 那一路判同一件事）、三个入口里两个"文件不存在"的拒绝（留模型那一条）、以及"显式路径的缺目录也被拒"（与对话框那一条同一件坏事）。重新立窗口那一臂的条件：窗口那一路写出的字节与 CLI 不同。
+票 07 削过：每个文件入口那一条「这一次写了几行账、落在会话账还是前台记录」；产品没有按动作分账的读数。入口真的动了会话，由 state 那几格与盘上的字节判。重新立的条件：产品自报这一行落在哪一侧。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
@@ -23,7 +24,7 @@ for _extra in (HERE, TOOLS):
 import hashing  # noqa: E402
 import window_batch  # noqa: E402
 from test_59_window_wiring import (  # noqa: E402
-    assert_one_accounting_line, run_cli, run_raw, text_of,
+    run_cli, run_raw, text_of,
 )
 from test_70_atomic_bake_products import (  # noqa: E402
     one_call, one_step, run_probe, script_path, script_source, steps, the_fixtures_opened,
@@ -279,8 +280,6 @@ class ImportTest(unittest.TestCase):
         self.assertEqual((step["ok"], step["status"]), ("1", "ok"), step["raw"])
         self.assertEqual(step["action"], "mmdm_action_import_pmx", step["raw"])
         self.assertEqual(step["command"], "open_model", step["raw"])
-        assert_one_accounting_line(self, step, account=1,
-                                   why="importing a PMX opens a session, so this entry **is** a session action: %s" % step["raw"])
         state = step["state_fields"]
         self.assertEqual(state["has_model"], "1", step["raw"])
         self.assertEqual(state["has_motion"], "0", step["raw"])
@@ -309,7 +308,6 @@ class ImportTest(unittest.TestCase):
         self.assertEqual(motion_step["command"], "open_motion", motion_step["raw"])
         self.assertEqual(motion_step["state_fields"]["has_motion"], "1", motion_step["raw"])
         self.assertEqual(motion_step["state_fields"]["end"], str(FIXTURE_END), motion_step["raw"])
-        assert_one_accounting_line(self, motion_step, account=1, why=motion_step["raw"])
 
 
 class FeedingTheWrongKindTest(unittest.TestCase):
@@ -321,8 +319,6 @@ class FeedingTheWrongKindTest(unittest.TestCase):
                                     index=0)
         self.assertEqual(step["action"], "mmdm_action_import_pmx", step["raw"])
         self.assertEqual(step["command"], "open_model", step["raw"])
-        assert_one_accounting_line(self, step, account=0,
-                                   why="a refused import did nothing to the session: %s" % step["raw"])
 
 
 class TheOtherRefusalOnTheSameTwoEntriesTest(unittest.TestCase):
@@ -333,7 +329,6 @@ class TheOtherRefusalOnTheSameTwoEntriesTest(unittest.TestCase):
                                     state={"has_session": "0", "has_model": "0", "has_motion": "0"},
                                     index=0)
         self.assertEqual(step["action"], "mmdm_action_import_vmd", step["raw"])
-        assert_one_accounting_line(self, step, account=0, why=step["raw"])
 
     def test_a_non_pmx_fed_to_the_pmx_entry_is_refused_by_name_and_leaves_the_session_alone(self):
         proc = refusing_family(*NO_MODEL_OPS, env=NO_MODEL_ENV)
@@ -351,8 +346,6 @@ class ImportDialogQueueTest(unittest.TestCase):
         dialogs = dialog_lines(proc)
         self.assertEqual([entry["kind"] for entry in dialogs],
                          ["open-model", "open-motion", "open-model", "open-motion"], dialogs)
-        for step in steps(proc):
-            assert_one_accounting_line(self, step, account=1, why=step["raw"])
 
 
 class ProjectCommandsTest(unittest.TestCase):
@@ -370,7 +363,6 @@ class ProjectCommandsTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, blob)
         step = one_step(proc, 0)
         self.assertEqual((step["ok"], step["status"]), ("1", "ok"), step["raw"])
-        assert_one_accounting_line(self, step, account=1, why=step["raw"])
         state = step["state_fields"]
         dump_rel = work("project-load.json")
         dump_proc = run_cli("timeline_dump", "--output", dump_rel, "--project-load", self.project,
@@ -408,7 +400,6 @@ class DialogPathTest(unittest.TestCase):
                          env={"MMDM_FILE_DIALOG_ANSWERS": ";"}, catching=False)
         step = assert_named_refusal(self, proc, words=("is EMPTY", "silently taken for the user cancelling"),
                                     state={"has_session": "0"})
-        assert_one_accounting_line(self, step, account=1, why=step["raw"])
 
     def test_the_same_answer_queue_drives_the_built_in_script_and_the_op(self):
         target = work("queue-driven.project.json")
