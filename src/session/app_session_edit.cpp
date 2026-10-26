@@ -184,6 +184,65 @@ AppOutcome AppSession::build_controllers(bool force, const std::string &action) 
     return finish(std::move(outcome));
 }
 
+AppOutcome AppSession::collapse_controllers(const std::string &action) {
+    AppOutcome outcome = begin("collapse_controllers", action);
+    if (session_ == nullptr) {
+        outcome.status = "refused";
+        outcome.message = "collapse_controllers: there is no session yet (first new project / import a model) - there"
+                          " is no controller to fold and nothing was written";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    ControllerFoldReport report;
+    std::string problem;
+    if (!session_->collapse_controllers_into_plain_fk(&report, &problem)) {
+        outcome.status = "refused";
+        outcome.message = problem;
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    std::string bones;
+    for (const std::string &name : report.bones)
+        bones += (bones.empty() ? "" : ", ") + name;
+    std::string controllers;
+    for (const std::string &name : report.controllers)
+        controllers += (controllers.empty() ? "" : ", ") + name;
+    std::string skipped;
+    for (const std::string &line : report.skipped)
+        skipped += (skipped.empty() ? "" : "; ") + line;
+    char buffer[1400];
+    std::snprintf(
+        buffer, sizeof(buffer),
+        "collapse_controllers: %zu of %zu frame(s) the graph's controllers drove were folded into plain FK (%zu"
+        " solve(s), %zu link key(s) on [%s], worst residual %.9g), and in the SAME transaction %zu controller key(s)"
+        " of [%s] were dropped, so no controller of this graph says anything about the folded frames any more;"
+        " %zu constraint(s) were read, %zu driven frame(s) were left alone%s. Collapsing again changes no byte (the"
+        " folded frames are no longer driven); one undo step puts the bone keys and the controller keys back"
+        " together",
+        report.folded_frames, report.driven_frames, report.solves, report.bone_keys,
+        bones.empty() ? "(none)" : bones.c_str(), static_cast<double>(report.worst_residual), report.controller_keys,
+        controllers.empty() ? "(none)" : controllers.c_str(), report.constraints,
+        report.driven_frames - report.folded_frames, skipped.empty() ? "" : (" (" + skipped + ")").c_str());
+    outcome.message = buffer;
+    if (report.folded_frames == 0 && report.controller_keys == 0) {
+        outcome.ok = true;
+        outcome.status = "ok";
+        outcome.message = std::string(buffer) + " (nothing was changed and no undo entry was made)";
+        return finish(std::move(outcome));
+    }
+    const std::string note = refresh_after_edit();
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.edit_attempted = true;
+    outcome.edit_ok = true;
+    outcome.edit_wrote = true;
+    outcome.edit_operator = "collapse_controllers";
+    outcome.edit_status = "ok";
+    outcome.message = std::string(buffer) + " | undo stack depth " + std::to_string(session_->undo_depth()) +
+                      " / cursor " + std::to_string(session_->undo_cursor()) + note;
+    return finish(std::move(outcome));
+}
+
 std::string AppSession::reevaluate_at_the_live_frame() {
     if (session_ == nullptr)
         return std::string();

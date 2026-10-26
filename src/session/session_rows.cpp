@@ -681,6 +681,20 @@ OperatorResult run_build_controllers(SessionMarker &marker, const Params &params
     return the_answer(session, "build_controllers", outcome, surface, nullptr, nullptr, nullptr, &reading);
 }
 
+std::string refusal_collapse_controllers(const SessionMarker *session, const Params &, const std::string &) {
+    return before_touching_the_session(session, "collapse_controllers");
+}
+
+OperatorResult run_collapse_controllers(SessionMarker &marker, const Params &params, const std::string &surface) {
+    const std::string early = refusal_collapse_controllers(&marker, params, surface);
+    if (!early.empty())
+        return the_refusal(early);
+    AppSession &session = the_session(marker);
+    const AppOutcome outcome = SessionLibraryDoor::collapse_controllers(session);
+    const AppIkGraph reading = session.ik_graph();
+    return the_answer(session, "collapse_controllers", outcome, surface, nullptr, nullptr, nullptr, &reading);
+}
+
 //   给了、而且读得出来才算点名（--grid 后面没跟值时读成空串，与"没给"同一支）。
 bool a_named_switch(const Params &params, const char *name, mmdm::Switch *value) {
     const std::string text = mmdm::param_text(params, name);
@@ -857,6 +871,7 @@ const SessionDeclImpl kIkGraphRow{run_ik_graph, refusal_ik_graph};
 const SessionDeclImpl kControllerValueRow{run_controller_value, refusal_controller_value};
 const SessionDeclImpl kBuildIkGraphRow{run_build_ik_graph, refusal_build_ik_graph};
 const SessionDeclImpl kBuildControllersRow{run_build_controllers, refusal_build_controllers};
+const SessionDeclImpl kCollapseControllersRow{run_collapse_controllers, refusal_collapse_controllers};
 const SessionDeclImpl kSelectKeyRow{run_select_key, refusal_select_key};
 const SessionDeclImpl kDeleteKeyRow{run_delete_key, refusal_delete_key};
 const SessionDeclImpl kStepFrameRow{run_step_frame, refusal_step_frame};

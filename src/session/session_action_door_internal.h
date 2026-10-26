@@ -66,6 +66,7 @@ struct SessionLibraryDoor {
     }
     static AppOutcome build_ik_graph(AppSession &session, bool force) { return session.build_ik_graph(force); }
     static AppOutcome build_controllers(AppSession &session, bool force) { return session.build_controllers(force); }
+    static AppOutcome collapse_controllers(AppSession &session) { return session.collapse_controllers(); }
     static AppOutcome select_key(AppSession &session, const std::string &row, int frame) {
         return session.select_key(row, frame);
     }

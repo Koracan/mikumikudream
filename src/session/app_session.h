@@ -568,6 +568,7 @@ class AppSession : public mmdm::SessionMarker {
     AppOutcome select_model(const std::string &action = std::string());
     AppOutcome build_ik_graph(bool force, const std::string &action = std::string());
     AppOutcome build_controllers(bool force, const std::string &action = std::string());
+    AppOutcome collapse_controllers(const std::string &action = std::string());
     AppOutcome edit_pose(const std::string &component, double value, const std::string &action = std::string());
     AppOutcome keypose(const std::string &bone_name, int frame, const std::string &action = std::string());
     AppOutcome set_controller_value(const std::string &name, int frame, bool has_position, const Vec3 &position,
