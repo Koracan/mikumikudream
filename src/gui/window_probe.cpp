@@ -375,15 +375,11 @@ void print_gizmo_evidence(mmdm::gui::MainWindow &window, std::size_t index, cons
 void print_physics_evidence(mmdm::gui::MainWindow &window, std::size_t index) {
     const mmdm::gui::AppPhysics physical = window.session().physics();
     std::printf("[PHYSICS] window op %zu has_session=%d profile=%s origin=%s substeps=%d step_seconds=%s "
-                "stepper=%d advanced=%d frame=%d bones=%zu world_sha256=%s bone_sha256=%s pose_sha256=%s "
-                "vertex_sha256=%s\n",
+                "stepper=%d advanced=%d frame=%d bones=%zu pose=%s\n",
                 index, physical.has_session ? 1 : 0, physical.profile.empty() ? "-" : physical.profile.c_str(),
                 physical.profile_origin.empty() ? "-" : physical.profile_origin.c_str(), physical.substeps,
                 number_text(physical.step_seconds).c_str(), physical.stepper ? 1 : 0, physical.advanced ? 1 : 0,
-                physical.frame, physical.bones, physical.world_sha256.empty() ? "-" : physical.world_sha256.c_str(),
-                physical.bone_sha256.empty() ? "-" : physical.bone_sha256.c_str(),
-                physical.pose_sha256.empty() ? "-" : physical.pose_sha256.c_str(),
-                physical.vertex_sha256.empty() ? "-" : physical.vertex_sha256.c_str());
+                physical.frame, physical.bones, physical.pose_sha256.empty() ? "-" : physical.pose_sha256.c_str());
 }
 std::string vector3_text(const mmdm::Vec3 &value) {
     return number_text(value.x) + ", " + number_text(value.y) + ", " + number_text(value.z);

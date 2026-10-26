@@ -836,6 +836,19 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame, CursorMove w
         //   全模型内容摘要不在这里算 —— 它只在有人点名时才算（named_frame_digest）。
         sample.frames.pose_sha256 = pose_watermark();
         sample.frames.physics_advanced = owned_stepper_ != nullptr && owned_stepper_->last_frame_advanced();
+        //   同一帧第二次到达必须交出同一份字节：这条自证由姿态水印回答（身份答不了"字节一样没有"）。
+        //   只在世界从起始帧重建、并且这一趟点名要这些检查时判 —— 实时预览不重放历史，那一臂本来就会不同。
+        const auto seen = frames_.find(frame);
+        if (named_frame_checks_ && starts_over && seen != frames_.end() &&
+            seen->second.pose_sha256 != sample.frames.pose_sha256) {
+            sample.frame_mismatch = true;
+            violation_ = "[FAIL] timeline: after going back to frame " + std::to_string(frame) +
+                         " the pose watermark differs from the FIRST time this frame was reached (" +
+                         seen->second.pose_sha256 + " -> " + sample.frames.pose_sha256 +
+                         "): the rewind/rebuild did not reproduce the same frame (the"
+                         " any-frame-equals-running-from-the-start-frame rule is violated on the spot)";
+            log_.push_back(violation_);
+        }
         //   手势覆盖期间这一帧的字节不是帧号的函数（候选姿态只活在那一拍里）：缓存不替它作答，这一份
         //   "这一帧的记号"的记事本也一样 —— 否则一次播放中的拖动会把候选姿态的姿态水印记成那一帧的。
         if (!gesture_.holds()) {

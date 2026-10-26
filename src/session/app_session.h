@@ -136,12 +136,8 @@ struct AppPhysics {
     bool advanced = false;
     int frame = -1;
     std::size_t bones = 0;
-    std::string bone_sha256;
-    std::string world_sha256;
-    std::string local_sha256;
+    //   这一帧的姿态水印（廉价水印：它答"姿态变了没有"，不答"内容是多少"；内容摘要只能点名求）。
     std::string pose_sha256;
-    std::string vertex_sha256;
-    std::string digest;
 };
 
 struct AppView {

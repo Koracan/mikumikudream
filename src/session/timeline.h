@@ -219,6 +219,9 @@ struct TimelineFrameSample {
     FrameIndex world_frame_after = 0;
     bool rewound = false;
     std::string world_rebuild_reason = "none";
+    //   同一帧第二次到达时姿态水印与第一次不同：这一帧的字节不是帧号的函数。身份答不了"字节一样没有"，
+    //   水印能 —— 那条"任何一帧 == 从头跑到那一帧"的现场自证就立在它上面。
+    bool frame_mismatch = false;
     bool cache_mismatch = false;
     FrameIndex cached_frame = -1;
     std::string cached_identity;

@@ -232,6 +232,13 @@ TimelineRun run_timeline(const TimelineRequest &request) {
         run.ok = run.error.empty();
     if (run.ok) {
         for (const TimelineFrameSample &sample : run.samples) {
+            if (sample.frame_mismatch) {
+                run.ok = false;
+                run.error = "[FAIL] timeline: frame " + std::to_string(sample.frame) +
+                            " came out with another pose watermark after the rewind than the first time it was"
+                            " reached (see the naming above)";
+                break;
+            }
             if (sample.cache_mismatch) {
                 run.ok = false;
                 run.error = "[FAIL] timeline: the frame cache handed back the data of another frame (requested frame " +
@@ -424,6 +431,7 @@ std::string timeline_run_json(const TimelineRun &run) {
         out += ", \"physics_advanced\": " + std::string(sample.physics_advanced ? "true" : "false");
         out += ", \"wrote_edit\": " + std::string(sample.wrote_edit ? "true" : "false");
         out += ", \"cache_mismatch\": " + std::string(sample.cache_mismatch ? "true" : "false");
+        out += ", \"frame_mismatch\": " + std::string(sample.frame_mismatch ? "true" : "false");
         out += ", \"cached_frame\": " + json::integer(sample.cached_frame);
         out += ", \"cached_identity\": " + json::quote(sample.cached_identity);
         out += ", \"edit_identity\": " + json::quote(sample.edit_identity);
