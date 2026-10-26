@@ -113,6 +113,11 @@ AppSession::AppViewport AppSession::assemble_viewport() {
     request.frame = result.frame;
     request.width = viewport_width_;
     request.height = viewport_height_;
+    //   骨骼叠加层读会话自己那几格：开关是会话的，整组选中与主选中是拾取用的那一份（同一个骨架的号）。
+    request.bones = bones_;
+    request.selected_model = gizmo_.selection().model;
+    request.selected_bones.assign(gizmo_.selected_bones().begin(), gizmo_.selected_bones().end());
+    request.main_bone = gizmo_.selected_bone();
     result.scene = assemble_viewport_scene(request, *session_, &resident_assembly_);
     if (!result.scene.ok) {
         result.problem = result.scene.error;

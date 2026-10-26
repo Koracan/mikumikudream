@@ -183,6 +183,102 @@ bool the_bone_can_be_handled(const ModelInstance &model, std::size_t bone) {
     return true;
 }
 
+namespace {
+
+//  骨架的号 -> 它这一帧的世界矩阵与头位置（求值没算到的骨停在单位阵，与拾取读的是同一格）。
+const Mat4 &bone_world_of(const ModelEvaluation &evaluation, std::size_t bone) {
+    static const Mat4 kIdentity = mat4_identity();
+    return bone >= evaluation.bones.size() ? kIdentity : evaluation.bones[bone].world;
+}
+
+Vec3 bone_head_of(const ModelEvaluation &evaluation, std::size_t bone) {
+    return mat4_transform_point(bone_world_of(evaluation, bone), Vec3{});
+}
+
+} // namespace
+
+BoneOverlayFacts bone_overlay_facts_of(const ModelInstance &model, const ModelEvaluation &evaluation,
+                                       const std::vector<int> &selected, int main) {
+    BoneOverlayFacts facts;
+    const std::vector<Bone> &skeleton = model.skeleton.bones;
+    if (skeleton.empty())
+        return facts;
+    std::vector<char> drawn(skeleton.size(), 0);
+    std::size_t drawn_count = 0;
+    for (std::size_t at = 0; at < skeleton.size(); at++) {
+        drawn[at] = the_bone_can_be_handled(model, at) ? 1 : 0;
+        drawn_count += drawn[at] != 0 ? 1 : 0;
+    }
+    facts.refusal = bone_overlay_refusal(drawn_count);
+    if (!facts.refusal.empty())
+        return facts;
+    //  IK 链上的骨：被某条打开的 IK 约束写进连接表的那几根。宿主自己不在那张表里，于是两档可以同时为真。
+    std::vector<char> ik_link(skeleton.size(), 0);
+    for (const Bone &host : skeleton) {
+        if (!host.ik.enabled)
+            continue;
+        for (const IkJointLimit &limit : host.ik.joint_limits) {
+            if (limit.bone >= 0 && static_cast<std::size_t>(limit.bone) < skeleton.size())
+                ik_link[static_cast<std::size_t>(limit.bone)] = 1;
+        }
+    }
+    std::vector<char> chosen(skeleton.size(), 0);
+    for (const int bone : selected) {
+        if (bone >= 0 && static_cast<std::size_t>(bone) < skeleton.size())
+            chosen[static_cast<std::size_t>(bone)] = 1;
+    }
+    facts.bones.reserve(drawn_count);
+    for (std::size_t at = 0; at < skeleton.size(); at++) {
+        if (!drawn[at])
+            continue;
+        const Bone &bone = skeleton[at];
+        BoneOverlayBoneFacts one;
+        one.bone = static_cast<int>(at);
+        one.head = bone_head_of(evaluation, at);
+        one.movable = bone.movable;
+        one.ik_bone = bone.ik.enabled;
+        one.ik_link = ik_link[at] != 0;
+        //  朝子骨的那一点：PMX 的连接骨就是这一根骨的尾。子骨本身不在这一层时那一端没有标记盖住，
+        //  于是按"没有子骨"画，轴仍指向它。
+        if (bone.has_connection_bone && bone.connection_bone >= 0 &&
+            static_cast<std::size_t>(bone.connection_bone) < skeleton.size()) {
+            const std::size_t child = static_cast<std::size_t>(bone.connection_bone);
+            one.child_head = bone_head_of(evaluation, child);
+            one.has_child = drawn[child] != 0;
+            one.axis = normalize(one.child_head - one.head);
+        } else if (length(bone.connection_offset) > 0.0f) {
+            one.axis = normalize(mat4_transform_direction(bone_world_of(evaluation, at), bone.connection_offset));
+        } else if (bone.parent >= 0 && static_cast<std::size_t>(bone.parent) < skeleton.size()) {
+            one.axis = normalize(one.head - bone_head_of(evaluation, static_cast<std::size_t>(bone.parent)));
+        } else if (bone.has_fixed_axis) {
+            one.axis = normalize(mat4_transform_direction(bone_world_of(evaluation, at), bone.fixed_axis));
+        }
+        if (chosen[at])
+            facts.selected.push_back(one.bone);
+        if (one.has_child || length(one.axis) > 0.0f)
+            facts.cone_lines += 1;
+        if (one.ik_bone) {
+            facts.ik_bones += 1;
+            facts.ik_fills += 1;
+        }
+        if (one.ik_link)
+            facts.ik_links += 1;
+        if (marker_shape_of(one.movable) == BoneMarkerShape::Square)
+            facts.squares += 1;
+        else
+            facts.circles += 1;
+        facts.solids += 1;
+        facts.bones.push_back(one);
+    }
+    facts.drawn = static_cast<int>(facts.bones.size());
+    facts.filtered = static_cast<int>(skeleton.size() - facts.bones.size());
+    facts.main = -1;
+    if (main >= 0 && static_cast<std::size_t>(main) < skeleton.size() && chosen[static_cast<std::size_t>(main)] &&
+        drawn[static_cast<std::size_t>(main)])
+        facts.main = main;
+    return facts;
+}
+
 PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const CameraParameters &camera, int width,
                      int height, float px, float py) {
     PickResult result;
@@ -225,7 +321,7 @@ PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const Came
         candidate.name = bone.name;
         candidate.pickable = the_bone_can_be_handled(model, i);
         //   标记在屏幕上恒定的那个半径：画那一份读的也是它，于是"画出来的"与"点得到的"是同一个数。
-        candidate.marker_radius = bone_overlay::kOuterRadiusLogicalPixels;
+        candidate.marker_radius = kOuterRadiusLogicalPixels;
         candidate.marker_reach = candidate.marker_radius;
         const Mat4 &world = eval.bones[i].world;
         candidate.joint = Vec3{world.m[3], world.m[7], world.m[11]};

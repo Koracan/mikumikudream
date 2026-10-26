@@ -7,6 +7,7 @@
 #include "cpu_render/vertex_format.h"
 #include "eval/camera.h"
 #include "eval/math.h"
+#include "session/bone_overlay.h"
 #include "session/session_camera.h"
 
 #include <cstddef>
@@ -151,6 +152,8 @@ struct ViewportScene {
     AssetIdentity asset;
     //   这一批蒙了几次（装配那一半数出来的那一格）：姿态没变时它是 0。
     std::size_t skin_count = 0;
+    //   骨骼叠加层的事实：开关关着时是空的（这一层一个像素也不画）。
+    BoneOverlayFacts bone_overlay;
 };
 
 struct ViewportSceneRequest {
@@ -164,6 +167,8 @@ struct ViewportSceneRequest {
     std::string instances_spec;
     int print_vertices = 8;
     std::string corrupt_vertex;
+    //   这条数据路径没有选中项：要画骨骼叠加层时，整组选中是空的、主选中也没有。
+    bool bones = false;
 };
 
 ViewportScene build_viewport_scene(const ViewportSceneRequest &request);
@@ -172,6 +177,11 @@ struct SessionSceneRequest {
     int frame = 0;
     int width = 1280;
     int height = 800;
+    //   骨骼叠加层：开关、画哪一个模型、整组选中与主选中（后两者是骨架里的号）。
+    bool bones = false;
+    std::size_t selected_model = 0;
+    std::vector<int> selected_bones;
+    int main_bone = -1;
 };
 
 //   顶点流缓冲的池子：一小池。每一块在被交出去之前只有池子自己拿着，于是覆写它不会改到
@@ -215,6 +225,9 @@ ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &reque
 //   装配到一份常驻的输出里：顶点流原地覆写，资产几何按共享所有权带过去。
 ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, TimelineSession &session,
                                       ViewportAssembly *assembly);
+
+//   两批骨骼叠加层的事实是不是同一份：选中、主选中与那几根骨的世界位置任何一个变了，画出来的像素就变。
+bool the_same_bone_overlay(const BoneOverlayFacts &a, const BoneOverlayFacts &b);
 
 std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneRequest &request);
 

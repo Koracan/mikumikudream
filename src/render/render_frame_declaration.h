@@ -26,8 +26,9 @@ std::string render_frame_answer_line(const FrameImageOutcome &outcome);
 std::string render_frame_display_options(const Params &params, cpu_render::DisplayOptions *out);
 
 //   --bones 不在显示声明里：它问的是这一跑要不要求骨骼叠加层，而画得了它的只有 gpu 渲染器。
-//   renderer 是这一跑点名（或缺省）的渲染器名。空串 = 认了；非空 = **一句**具名理由。
-std::string render_frame_bones(const Params &params, const std::string &renderer);
+//   renderer 是这一跑点名（或缺省）的渲染器名；*asked 是读了之后那一格自己的值（认了才写）。
+//   空串 = 认了；非空 = **一句**具名理由。
+std::string render_frame_bones(const Params &params, const std::string &renderer, bool *asked);
 
 } // namespace render
 } // namespace mmdm

@@ -16,10 +16,14 @@
 #include <cstdlib>
 #include <memory>
 #include <string>
+#include <utility>
 
 namespace mmdm {
 namespace gui {
 namespace {
+
+//   有会话的那一侧挂上来的那一格：离屏那一帧的叠加层事实从它取。没有这一格 = 这一帧没有那一层。
+BoneOverlayFactsProvider g_bone_overlay_facts_provider;
 
 //   这一跑用哪个图形后端：render_frame 没有 --backend，只有环境变量那条入口（与别的入口同一份解析）。
 bool the_backend_this_run_asks_for(RhiRequest *request, std::string *failure) {
@@ -76,7 +80,7 @@ bool open_target(QRhi *graphics, const QSize &pixels, OffscreenTarget *out, std:
     return true;
 }
 
-RenderCoreFrame the_frame_of(const cpu_render::RenderRequest &request) {
+RenderCoreFrame the_frame_of(const cpu_render::RenderRequest &request, const BoneOverlayFacts &bones) {
     RenderCoreFrame frame;
     frame.pixels = QSize(request.width, request.height);
     frame.view_projection = mat4_mul(request.projection, request.view);
@@ -108,10 +112,22 @@ RenderCoreFrame the_frame_of(const cpu_render::RenderRequest &request) {
         instance.index = index;
         frame.instances.push_back(instance);
     }
+    frame.bone_overlay = bones;
+    //   离屏这一帧按 dpr = 1 画（逻辑 px 就是设备 px）；窗口那一侧按渲染目标 / 控件的那一对换算。
+    //   两条路之间只差这一个比例。
+    frame.bone_overlay_scale = 1.0f;
     return frame;
 }
 
 } // namespace
+
+void set_the_bone_overlay_facts_provider(BoneOverlayFactsProvider provider) {
+    g_bone_overlay_facts_provider = std::move(provider);
+}
+
+BoneOverlayFacts the_bone_overlay_facts() {
+    return g_bone_overlay_facts_provider ? g_bone_overlay_facts_provider() : BoneOverlayFacts();
+}
 
 std::string the_gpu_cannot_draw_now() {
     //   没有图形后端的平台（offscreen 那个插件就是）连一个设备都不该往上建：这一版不在那种宿主上假装出图。
@@ -142,7 +158,8 @@ std::string the_gpu_cannot_draw_now() {
     return {};
 }
 
-cpu_render::RenderImage draw_the_frame_with_the_gpu(const cpu_render::RenderRequest &request) {
+cpu_render::RenderImage draw_the_frame_with_the_gpu(const cpu_render::RenderRequest &request,
+                                                    const BoneOverlayFacts &bones) {
     cpu_render::RenderImage image;
     if (request.width <= 0 || request.height <= 0) {
         image.problem = "a picture needs two positive sides, and this run asked for " + std::to_string(request.width) +
@@ -178,7 +195,7 @@ cpu_render::RenderImage draw_the_frame_with_the_gpu(const cpu_render::RenderRequ
         image.problem = failure;
         return image;
     }
-    const RenderCoreFrame frame = the_frame_of(request);
+    const RenderCoreFrame frame = the_frame_of(request, bones);
 
     QRhiCommandBuffer *cb = nullptr;
     if (graphics->beginOffscreenFrame(&cb) != QRhi::FrameOpSuccess || cb == nullptr) {

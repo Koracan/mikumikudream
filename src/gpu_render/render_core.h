@@ -5,6 +5,7 @@
 #include "eval/math.h"
 #include "gpu_render/texture_table.h"
 #include "session/app_session.h"
+#include "session/bone_overlay.h"
 
 #include <QtCore/QSize>
 #include <QtGui/QColor>
@@ -89,6 +90,10 @@ struct RenderCoreFrame {
     std::size_t skin_count = 0;
     // 像素坐标的线（左上角原点、y 向下）：手柄，不写也不看深度。
     std::vector<RenderCoreWire> on_the_screen;
+    //   骨骼叠加层的事实：为空 = 这一帧不画这一层。逻辑像素到设备像素的那一个比例也在这一格里
+    //   （离屏那一帧是 1，窗口那一侧是渲染目标 / 控件那一对）。
+    BoneOverlayFacts bone_overlay;
+    float bone_overlay_scale = 1.0f;
 };
 
 struct RenderCoreDisplay {
@@ -131,6 +136,8 @@ class RenderCore {
 
   private:
     void drop_geometry();
+    //   叠加层的顶点缓冲按这一帧真的有几个顶点长：没有顶点预算，容量只跟着实际需要变。
+    bool ensure_screen_triangles(std::size_t vertices);
 
     QRhi *graphics_ = nullptr;
     QRhiRenderTarget *target_ = nullptr; // 借来的，不释放
@@ -160,6 +167,10 @@ class RenderCore {
     QRhiBuffer *world_wire_buffer_ = nullptr;
     std::uint32_t world_wire_vertices_ = 0;
     QRhiBuffer *screen_wire_buffer_ = nullptr;
+    //   骨骼叠加层的三角形：同一份像素 uniform 与同一族着色器，换成 Triangles。容量按这一帧真的有几种骨长。
+    QRhiGraphicsPipeline *screen_triangle_pipeline_ = nullptr;
+    QRhiBuffer *screen_triangle_buffer_ = nullptr;
+    std::size_t screen_triangle_capacity_ = 0;
     std::vector<QRhiBuffer *> vertex_buffers_;
     std::vector<QRhiBuffer *> index_buffers_;
     std::vector<std::uint32_t> index_counts_;
