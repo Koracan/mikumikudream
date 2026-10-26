@@ -3,6 +3,36 @@
 namespace mmdm {
 namespace gui {
 
+//   求值之后、蒙皮之前：控制器那几条约束由 eval/ik_apply 解出来，链上骨的旋转写进这一帧的姿态。
+//   "这一帧那个控制器有没有值"由 read_controller_value(...).has_key 回答（0029：键就是那件事），
+//   手势手里握着的那一份候选值也算有值（拖动期间画面跟的就是它）。
+void TimelineSession::run_the_ik_half(FrameIndex frame) {
+    ik_half_ = IkApplyReadings{};
+    if (!has_ik_graph_ || scene_.models.empty() || evaluator_ == nullptr)
+        return;
+    std::vector<ModelEvaluation> &poses = evaluator_->pose_for_the_ik_half();
+    for (std::size_t i = 0; i < poses.size() && i < scene_.models.size(); i++) {
+        const IkApplyReadings one = apply_controller_ik(ik_graph_, scene_.models[i], frame, gesture_, poses[i]);
+        if (!one.ran)
+            continue;
+        if (!ik_half_.ran) {
+            ik_half_ = one;
+            continue;
+        }
+        ik_half_.constraints += one.constraints;
+        ik_half_.controller_sourced += one.controller_sourced;
+        ik_half_.without_a_value += one.without_a_value;
+        ik_half_.switched_off += one.switched_off;
+        ik_half_.solved += one.solved;
+        ik_half_.refused += one.refused;
+        if (one.max_residual >= ik_half_.max_residual) {
+            ik_half_.max_residual = one.max_residual;
+            ik_half_.worst = one.worst;
+        }
+        ik_half_.entries.insert(ik_half_.entries.end(), one.entries.begin(), one.entries.end());
+    }
+}
+
 void TimelineSession::set_gesture_override(const GestureOverride &candidate) {
     gesture_ = candidate;
     gesture_version_++;
@@ -40,6 +70,7 @@ bool TimelineSession::republish_the_frame(FrameIndex frame) {
         return false;
     //   只把这一帧再算一遍：不推世界（实时预览的物理由节拍推进）、不重放历史（导出预览的世界本来就不动）。
     evaluator_->republish_after_physics(scene_, frame);
+    run_the_ik_half(frame);
     resident_edit_version_ = edit_version_;
     resident_gesture_version_ = gesture_version_;
     content_sequence_++;

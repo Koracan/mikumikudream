@@ -3,6 +3,7 @@
 #include "core/scene.h"
 #include "eval/math.h"
 
+#include <string>
 #include <vector>
 
 namespace mmdm {
@@ -19,16 +20,52 @@ struct GestureOverrideBone {
     bool holds() const { return bone >= 0 && (has_translation || has_rotation); }
 };
 
-//   一次拖拽动的是选中的那一组骨：每根骨一份键空间的候选值（同一个世界增量各按自己的父骨换算）。
+//   一条手势在一个非骨控制器上的候选值：与控制器键同义（父骨空间里相对捕获位置 rest 的偏移与它自己的旋转）。
+//   骨型控制器不走这一格 —— 它的值是那根骨的键，候选就是那条骨上的候选（0029：值按名字落一处）。
+//   这一档不参与求值器的 FK 通道：控制器不是骨，读它的是求值之后、蒙皮之前的那一半（eval/ik_apply.h）。
+struct GestureOverrideController {
+    std::string name;
+    bool has_position = false;
+    Vec3 position;
+    bool has_rotation = false;
+    Quat rotation;
+
+    bool holds() const { return !name.empty() && (has_position || has_rotation); }
+};
+
+//   一次拖拽动的是选中的那一组骨（或者那一个控制器）：每份一处键空间的候选值（同一个世界增量各按自己的父骨换算）。
 struct GestureOverride {
     std::vector<GestureOverrideBone> bones;
+    std::vector<GestureOverrideController> controllers;
 
     bool holds() const {
         for (const GestureOverrideBone &entry : bones) {
             if (entry.holds())
                 return true;
         }
+        for (const GestureOverrideController &entry : controllers) {
+            if (entry.holds())
+                return true;
+        }
         return false;
+    }
+
+    const GestureOverrideController *controller_at(const std::string &name) const {
+        for (const GestureOverrideController &entry : controllers) {
+            if (entry.name == name)
+                return &entry;
+        }
+        return nullptr;
+    }
+
+    void put_controller(const GestureOverrideController &entry) {
+        for (GestureOverrideController &existing : controllers) {
+            if (existing.name == entry.name) {
+                existing = entry;
+                return;
+            }
+        }
+        controllers.push_back(entry);
     }
 
     const GestureOverrideBone *at(BoneIndex bone) const {

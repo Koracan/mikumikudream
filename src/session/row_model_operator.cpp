@@ -16,15 +16,16 @@ OperatorResult run_the_row_model(const Params &params, InteractionContext &ctx) 
     OperatorResult out;
     out.ok = true;
     out.data_json = gui::row_model_json(model);
-    out.log.assign(1, log_line(LogLevel::Ok,
-                               std::string(kRowModelOperatorName) + ": " + std::to_string(model.rows.size()) +
-                                   " row(s) (" + std::to_string(model.groups) + " group(s), " +
-                                   std::to_string(model.bone_rows) + " bone(s), " + std::to_string(model.morph_rows) +
-                                   " morph(s), " + std::to_string(model.camera_rows) + " camera row, " +
-                                   std::to_string(model.ik_rows) +
-                                   " ik row(s)); the morph rows are here and this"
-                                   " layer has no morph evaluation support; this is a reading: not one accounting"
-                                   " line was written"));
+    out.log.assign(1,
+                   log_line(LogLevel::Ok,
+                            std::string(kRowModelOperatorName) + ": " + std::to_string(model.rows.size()) +
+                                " row(s) (" + std::to_string(model.groups) + " group(s), " +
+                                std::to_string(model.bone_rows) + " bone(s), " + std::to_string(model.morph_rows) +
+                                " morph(s), " + std::to_string(model.camera_rows) + " camera row, " +
+                                std::to_string(model.ik_rows) + " ik row(s), " + std::to_string(model.controller_rows) +
+                                " controller row(s)); the morph rows are here and this"
+                                " layer has no morph evaluation support; this is a reading: not one accounting"
+                                " line was written"));
     return out;
 }
 
@@ -33,7 +34,9 @@ OperatorResult run_the_row_model(const Params &params, InteractionContext &ctx) 
 Operator make_row_model_operator() {
     Operator op{kRowModelOperatorName, {kWayInvoke, false, true, OperatorVisibility::Visible, true}};
     op.summary = "the row model of this session, read now: one row per model / display-frame group / ungrouped"
-                 " group / morph category / morph / camera / ik bone, each with its stable identity, its display"
+                 " group / morph category / morph / camera / ik bone / controller (the controllers group holds the"
+                 " controllers that are not bones, one row each; a controller that is also a bone is only its bone"
+                 " row), each with its stable identity, its display"
                  " name, its level and the frames it has a key on. Rows are addressed by identity, not by visible"
                  " position, and the morph rows say that this layer has no morph evaluation support";
     op.context_requirements = kNeedsWindow;

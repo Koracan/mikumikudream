@@ -8,6 +8,18 @@ BoneOverlayFacts g_handed_facts;
 
 } // namespace
 
+const char *marker_shape_name(BoneMarkerShape shape) {
+    switch (shape) {
+    case BoneMarkerShape::Square:
+        return "square";
+    case BoneMarkerShape::Diamond:
+        return "diamond";
+    case BoneMarkerShape::Circle:
+        break;
+    }
+    return "circle";
+}
+
 void hand_the_bone_overlay_facts(const BoneOverlayFacts &facts) { g_handed_facts = facts; }
 
 const BoneOverlayFacts &the_handed_bone_overlay_facts() { return g_handed_facts; }

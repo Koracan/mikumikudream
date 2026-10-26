@@ -1,8 +1,10 @@
 #include "session/gizmo_session.h"
 #include "core/env.h"
 
+#include "eval/ik_apply.h"
 #include "eval/ik_pose.h"
 #include "eval/ik_takeover.h"
+#include "eval/motion_edit.h"
 #include "eval/motion_sampler.h"
 #include "eval/pose_components.h"
 #include "session/digest_sources.h"
@@ -386,6 +388,25 @@ bool parse_gizmo_op(const std::string &text, GizmoOp *op, std::string *error) {
         }
         return true;
     }
+    if (parts[0] == "cancel") {
+        if (parts.size() != 1) {
+            *error = "cancel takes no argument (got " + std::to_string(parts.size() - 1) +
+                     " parts): it is Esc - it drops the candidate pose the drag is holding, and nothing else";
+            return false;
+        }
+        op->kind = GizmoOp::Kind::Cancel;
+        return true;
+    }
+    if (parts[0] == "controllers") {
+        if (parts.size() != 1) {
+            *error = "controllers takes no argument (got " + std::to_string(parts.size() - 1) +
+                     " parts): it builds this model's controllers from the bone names and the hierarchy, in this"
+                     " session (the same action the menu row runs), and one transaction";
+            return false;
+        }
+        op->kind = GizmoOp::Kind::Controllers;
+        return true;
+    }
     if (parts[0] == "undo" || parts[0] == "redo") {
         if (parts.size() != 1) {
             *error =
@@ -398,7 +419,8 @@ bool parse_gizmo_op(const std::string &text, GizmoOp *op, std::string *error) {
     }
     *error =
         "the op '" + parts[0] +
-        "' is not recognised (only pick / select / drag / hit / grab / scrub / setkey / delkey / keypose / undo / redo)";
+        "' is not recognised (only pick / select / drag / hit / grab / scrub / setkey / delkey / keypose / cancel /"
+        " controllers / undo / redo)";
     return false;
 }
 
@@ -666,9 +688,27 @@ mmdm::BoneSelection GizmoSession::selection_view() const {
     return view;
 }
 
+//   一次点击落在控制器上：它就是选中项，同一组骨不再兼任（一次抓取只有一个主语，0029）。
+void GizmoSelection::apply_controller(const std::string &name, SelectMode mode) {
+    if (name.empty())
+        return;
+    switch (mode) {
+    case SelectMode::Remove:
+        if (controller == name)
+            controller.clear();
+        return;
+    case SelectMode::Replace:
+    case SelectMode::Add:
+        bones.clear();
+        controller = name;
+        return;
+    }
+}
+
 void GizmoSelection::apply(BoneIndex bone, SelectMode mode) {
     if (bone < 0)
         return;
+    controller.clear();
     const auto found = std::find(bones.begin(), bones.end(), bone);
     switch (mode) {
     case SelectMode::Replace:

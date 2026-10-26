@@ -601,6 +601,9 @@ AppOutcome AppSession::keypose(const std::string &bone_name, int frame, const st
     std::string name = bone_name;
     if (name.empty())
         name = selected_bone_name();
+    //   选中的是一个非骨控制器时，"写什么"由它回答：它的值住在它自己那一份里，不在任何骨键里。
+    if (name.empty())
+        name = gizmo_.selection().controller;
     if (name.empty()) {
         outcome.status = "refused";
         outcome.message =

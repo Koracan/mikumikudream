@@ -283,21 +283,28 @@ void fill_camera(ViewportScene *scene, const SessionCamera &session_camera, floa
 //   骨骼叠加层的事实与它自己那一句读数：两条装配路（文件那一路与会话那一路）都从这一处填，
 //   于是画出来的形状、颜色与"画了几根"永远出自装配的那一份骨架。
 void fill_the_bone_overlay(ViewportScene *scene, const ModelInstance &model, const ModelEvaluation &evaluation,
-                           const std::vector<int> &selected, int main) {
-    scene->bone_overlay = bone_overlay_facts_of(model, evaluation, selected, main);
+                           FrameIndex frame, const GestureOverride &candidate, const std::vector<int> &selected,
+                           const std::string &selected_controller, int main) {
+    scene->bone_overlay =
+        bone_overlay_facts_of(model, evaluation, frame, candidate, selected, selected_controller, main);
     const BoneOverlayFacts &facts = scene->bone_overlay;
+    std::string injection_warning;
+    if (controller_markers_dropped_by_injection(&injection_warning) && !injection_warning.empty())
+        scene->log.push_back(injection_warning);
     if (!facts.refusal.empty()) {
         scene->log.push_back("[WARN] " + facts.refusal);
         return;
     }
-    scene->log.push_back("[INFO] viewport: bone overlay: bones " + std::to_string(facts.drawn + facts.filtered) +
-                         ", drawn " + std::to_string(facts.drawn) + ", filtered " + std::to_string(facts.filtered) +
-                         ", ik bones " + std::to_string(facts.ik_bones) + ", ik links " +
-                         std::to_string(facts.ik_links) + ", selected " + std::to_string(facts.selected.size()) +
-                         ", main bone " + std::to_string(facts.main) + ", circles " + std::to_string(facts.circles) +
-                         ", squares " + std::to_string(facts.squares) + ", centre solids " +
-                         std::to_string(facts.solids) + ", cone lines " + std::to_string(facts.cone_lines) +
-                         ", ik fills " + std::to_string(facts.ik_fills));
+    scene->log.push_back(
+        "[INFO] viewport: bone overlay: bones " + std::to_string(facts.drawn + facts.filtered) + ", drawn " +
+        std::to_string(facts.drawn) + ", filtered " + std::to_string(facts.filtered) + ", ik bones " +
+        std::to_string(facts.ik_bones) + ", ik links " + std::to_string(facts.ik_links) + ", selected " +
+        std::to_string(facts.selected.size()) + ", main bone " + std::to_string(facts.main) + ", circles " +
+        std::to_string(facts.circles) + ", squares " + std::to_string(facts.squares) + ", centre solids " +
+        std::to_string(facts.solids) + ", cone lines " + std::to_string(facts.cone_lines) + ", ik fills " +
+        std::to_string(facts.ik_fills) + ", diamonds " + std::to_string(facts.diamonds) + ", controller markers " +
+        std::to_string(facts.controllers.size()) + ", selected controller " +
+        (facts.selected_controller.empty() ? std::string("none") : facts.selected_controller));
 }
 
 ViewportBatchIdentity identity_of(const ViewportScene &scene, const std::string &preview, long long sequence,
@@ -584,7 +591,8 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
     scene.camera_matrix_sha256 = session_camera_matrix_sha256(scene.camera, scene.aspect);
 
     if (request.bones)
-        fill_the_bone_overlay(&scene, world.models[0], results[0], std::vector<int>(), -1);
+        fill_the_bone_overlay(&scene, world.models[0], results[0], static_cast<FrameIndex>(request.frame),
+                              GestureOverride{}, std::vector<int>(), std::string(), -1);
 
     scene.identity = identity_of(scene, "data-path", 0, 0).text();
 
@@ -717,11 +725,19 @@ std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneR
 }
 
 bool the_same_bone_overlay(const BoneOverlayFacts &a, const BoneOverlayFacts &b) {
-    if (a.refusal != b.refusal || a.selected != b.selected || a.main != b.main || a.drawn != b.drawn ||
-        a.filtered != b.filtered || a.circles != b.circles || a.squares != b.squares || a.solids != b.solids ||
-        a.cone_lines != b.cone_lines || a.ik_fills != b.ik_fills || a.ik_bones != b.ik_bones ||
+    if (a.refusal != b.refusal || a.selected != b.selected || a.selected_controller != b.selected_controller ||
+        a.main != b.main || a.drawn != b.drawn || a.controllers.size() != b.controllers.size() ||
+        a.filtered != b.filtered || a.circles != b.circles || a.squares != b.squares || a.diamonds != b.diamonds ||
+        a.solids != b.solids || a.cone_lines != b.cone_lines || a.ik_fills != b.ik_fills || a.ik_bones != b.ik_bones ||
         a.ik_links != b.ik_links || a.bones.size() != b.bones.size())
         return false;
+    for (std::size_t at = 0; at < a.controllers.size(); at++) {
+        if (a.controllers[at].name != b.controllers[at].name ||
+            a.controllers[at].position.x != b.controllers[at].position.x ||
+            a.controllers[at].position.y != b.controllers[at].position.y ||
+            a.controllers[at].position.z != b.controllers[at].position.z)
+            return false;
+    }
     for (std::size_t at = 0; at < a.bones.size(); at++) {
         const BoneOverlayBoneFacts &one = a.bones[at];
         const BoneOverlayBoneFacts &other = b.bones[at];
@@ -829,8 +845,9 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
     scene.camera_matrix_sha256 = session.camera_matrix_sha256(static_cast<FrameIndex>(request.frame), scene.aspect);
     if (request.bones) {
         const std::size_t model = request.selected_model < instance_count ? request.selected_model : 0;
-        fill_the_bone_overlay(&scene, world.models[model], session.evaluator().results()[model], request.selected_bones,
-                              request.main_bone);
+        fill_the_bone_overlay(&scene, world.models[model], session.evaluator().results()[model],
+                              static_cast<FrameIndex>(request.frame), session.gesture_override(),
+                              request.selected_bones, request.selected_controller, request.main_bone);
     }
     if (!camera.from_track) {
         scene.log.push_back(

@@ -509,9 +509,11 @@ std::string gizmo_drag_grab_syntax_text() {
 std::string gizmo_op_syntax_text() {
     return std::string("pick:<x>,<y> select:<bone> hit:<mode>:<x>,<y>") + gizmo_drag_grab_syntax_text() + " " +
            std::string("scrub:<frame> keypose:<bone>:<frame> "
-                       "setkey:<bone>:<frame>:<tx>,<ty>,<tz>:<rx>,<ry>,<rz>,<rw> delkey:<bone>:<frame> undo redo; ") +
+                       "setkey:<bone>:<frame>:<tx>,<ty>,<tz>:<rx>,<ry>,<rz>,<rw> delkey:<bone>:<frame> "
+                       "cancel controllers undo redo; ") +
            "mode=" + gizmo_handle_mode_list() + " handle=" + gizmo_handle_list() +
-           " space=world|local constraint=axis|plane|view snap=0 means no snapping";
+           " space=world|local constraint=axis|plane|view snap=0 means no snapping; cancel is Esc (drop the candidate"
+           " pose), controllers builds this model's controllers in this session";
 }
 
 std::vector<GizmoHandle> gizmo_handle_mode_handles(GizmoHandleMode mode) {

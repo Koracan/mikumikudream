@@ -34,7 +34,22 @@ struct GizmoPoseEditRequest {
 };
 
 struct GizmoOp {
-    enum class Kind { Pick, Drag, SelectBone, Scrub, SetKey, DeleteKey, Hit, Grab, KeyPose, Undo, Redo };
+    //   Cancel = Esc（丢掉候选姿态）；Controllers = 在这一次会话里按骨名与层级生成控制器（窗口里那一条菜单命令）。
+    enum class Kind {
+        Pick,
+        Drag,
+        SelectBone,
+        Scrub,
+        SetKey,
+        DeleteKey,
+        Hit,
+        Grab,
+        KeyPose,
+        Undo,
+        Redo,
+        Cancel,
+        Controllers
+    };
     Kind kind = Kind::Pick;
     float px = 0.0f, py = 0.0f;
     int bone = -1;
@@ -154,15 +169,42 @@ struct GizmoOpResult {
     std::string graph_slot_before, graph_slot_after;
     bool graph_restored = false;
     std::string graph_problem;
+    //   控制器那一半：拾取/拖拽落在哪一个控制器上（名字即身份），以及这一次操作之后那一帧解了什么。
+    std::string controller;
+    bool picked_controller = false;
+    std::string selected_controller;
+    std::size_t controller_markers = 0;
+    //   这一帧求值之后、蒙皮之前的那一半：几条约束来自控制器、解了几条、最大残差多少（与 internal_ik 同一条读数）。
+    bool ik_ran = false;
+    std::size_t ik_controller_sourced = 0;
+    std::size_t ik_solved = 0;
+    std::size_t ik_without_a_value = 0;
+    std::size_t ik_switched_off = 0;
+    float ik_residual = 0.0f;
+    std::string ik_worst;
+    std::string ik_text;
+    //  这一帧每条来自控制器的约束解到哪（末端与目标的世界坐标、残差）。
+    std::vector<IkApplyEntry> ik_chains;
+    //  这一帧的姿态水印：求值交出来的每根骨的世界矩阵（停在这里的那一份，IK 解出来的也在里面）。
+    std::string ik_pose_sha256;
+    //   「这一帧由 IK 驱动」= 这一份动作里由控制器键驱动的帧数。
+    std::size_t ik_driven_frames = 0;
+    //   这一次 op 生成的控制器（名字）与图里那几条约束：'controllers' 那一条自己报的那一份。
+    std::size_t controllers_built = 0;
+    std::size_t ik_graph_constraints = 0;
+    std::vector<std::string> controller_names;
 };
 
 struct GizmoSelection {
     std::size_t model = 0;
     //   按点击顺序排列：最后一个就是主选中（手柄与属性面板读它）。
     std::vector<BoneIndex> bones;
-    bool empty() const { return bones.empty(); }
+    //   选中的那一个非骨控制器（名字即身份）。骨型控制器不走这一格：它的名字就是一根骨，它在 bones 里。
+    std::string controller;
+    bool empty() const { return bones.empty() && controller.empty(); }
     BoneIndex main() const { return bones.empty() ? -1 : bones.back(); }
     void apply(BoneIndex bone, SelectMode mode);
+    void apply_controller(const std::string &name, SelectMode mode);
 };
 
 struct GizmoDragSpec {
@@ -334,6 +376,8 @@ class GizmoSession {
     GizmoPoseFields pose_fields(int bone, int frame, std::string *error);
     GizmoOpResult edit_pose_component(const GizmoPoseEditRequest &request, int index);
     void clear_selection();
+    //   结构视图里点一行控制器（或者脚本点名一个名字）：选中的是它自己，骨那一组不再兼任。
+    void select_controller(const std::string &name, SelectMode mode);
     std::string selected_bone_name() const;
     const GizmoTransform &transform() const { return transform_; }
     const GizmoSelection &selection() const { return selection_; }
@@ -349,6 +393,15 @@ class GizmoSession {
         BoneIndex bone = -1;
         GizmoTransform key_space;
         Quat parent_world;
+    };
+    //   这一条拖拽动的那一个非骨控制器：它自己的值（父骨空间里相对 rest 的偏移与旋转）、父骨世界旋转、
+    //   以及它这一帧的世界位置（指针拖拽的支点）。0029：链上的骨一根也不写成键。
+    struct DragController {
+        std::string name;
+        GizmoTransform key_space;
+        Quat parent_world;
+        Vec3 pivot;
+        Vec3 parent_origin;
     };
     bool hit_request(GizmoHandleMode mode, GizmoHitRequest *out, std::string *error);
     GizmoOpResult run_op_inner(const GizmoOp &op, int index);
@@ -368,6 +421,17 @@ class GizmoSession {
     GizmoOpResult run_grab_op(const GizmoOp &op, int index);
     GizmoOpResult run_keypose_op(const GizmoOp &op, int index);
     bool begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOpResult *result);
+    //   落在控制器上的那一条拖拽：支点是控制器这一帧的世界位置，动的是它自己的值。
+    bool begin_controller_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOpResult *result);
+    //   控制器那一条拖拽的那一拍：世界增量落到它自己的值上，并把候选交给求值之后那一半。
+    bool the_controller_drag_moved(const GizmoDragOutcome &outcome, GizmoOpResult &result);
+    bool hold_the_controller_candidate();
+    //   控制器这一帧的世界位置（与拾取、叠加层读的是同一处：eval/ik_apply.h 的 controller_world_position）。
+    bool controller_position(const std::string &name, Vec3 *out) const;
+    //   回车落在控制器上：一条控制器键、一次事务（ControllerKeys），链上的骨一个键都不写。
+    GizmoOpResult key_the_controller(const GizmoOp &op, GizmoOpResult &result);
+    void fill_ik_fields(GizmoOpResult &result) const;
+    GizmoOpResult run_controllers_op(const GizmoOp &op, int index);
     //   父骨在该帧的世界旋转（根骨的父链就是模型实例变换）：键空间那一份换算读它。
     Quat parent_world_rotation(int bone);
     void capture_upload_before(GizmoOpResult &result);
@@ -412,6 +476,9 @@ class GizmoSession {
     Quat drag_parent_world_;
     std::vector<DragBone> drag_bones_;
     std::size_t drag_main_ = 0;
+    DragController drag_controller_;
+    bool drags_a_controller_ = false;
+    GizmoTransform gesture_controller_value_;
     //   最近一帧的候选姿态（每根骨一份键空间的值）：松手那一拍原样报出去，不重算第二次。
     std::vector<GizmoBoneKey> gesture_group_;
     GizmoDragSpec drag_spec_;

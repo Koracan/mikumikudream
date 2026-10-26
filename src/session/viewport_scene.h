@@ -181,6 +181,8 @@ struct SessionSceneRequest {
     bool bones = false;
     std::size_t selected_model = 0;
     std::vector<int> selected_bones;
+    //   选中的那一个非骨控制器（名字即身份；骨型控制器在 selected_bones 里）。
+    std::string selected_controller;
     int main_bone = -1;
 };
 
