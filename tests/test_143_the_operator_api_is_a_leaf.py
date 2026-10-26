@@ -142,7 +142,8 @@ def reader_table():
         "src\\report\\mmdm_report.lib": "report 那条算子的声明与 log_line",
         "src\\bake\\mmdm_bake.lib": "bake 那条算子的声明",
         "src\\export\\mmdm_export.lib": "两条导出算子的声明",
-        "src\\fixtures\\mmdm_fixtures.lib": "generate_fixtures 的声明",
+        "src\\fixtures\\mmdm_fixtures.lib":
+            "generate_fixtures 的声明（读一个规格目录，字节由 fixtures/dsl 与 io 写出）",
         "src\\runtime\\mmdm_runtime.lib": "version 那条算子的声明（它报的是这一份安装自己的事实）",
         "src\\session\\mmdm_session.lib": "会话上那一族动作的声明、算子入口与那几句唯一的拒绝文案",
         "src\\control\\mmdm_control.lib": "call_operator / exit_code_for：与命令行同一个入口",

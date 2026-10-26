@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """票 14：删了「新生成的 manifest 遵守通道纪律」（与提交的那一份是同一件坏事，提交的那一份才是要发的）、「README 指向 disciplines.md」、「disciplines.md 的表与字节对账」三条：后两条判的是随包/仓内文本怎么写、放在哪（归 04 与文档守护），纪律本身由 manifest 的两向不变量和它的三条反证判。重新立的条件：docs/ 那张表成为机器消费的产品面。
 
-第二轮（误咬表）：又删了 2 条（生成器日志那句、新夹具的计数）。重新立的条件：通道纪律多出一件不靠计数判的事实。"""
+第二轮（误咬表）：又删了 2 条（生成器日志那句、新夹具的计数）。重新立的条件：通道纪律多出一件不靠计数判的事实。
+
+票 06（fixture-dsl）：删了 FixtureChannelDisciplineTest 里唯一跑 exe 的那一半 —— setUpClass 里那次 generate_fixtures --output-dir 与它读的那份 fresh manifest 都是「样机还能被重造」的产物，配方退场之后那条路不存在了（这条命令现在只按规格写，见 test_232 / test_233）。留下来的判据全部只读 assets/fixtures/manifest.json 这一份登记册：纪律的两向不变量、9 份历史负例的冻结值，以及 -nocam 两对、camera-only 与「没有一个 vmd 混装骨键与相机键」的字节事实。重新立的条件：登记册不再是通道纪律的唯一读源。
+三条反证一条没删，读法改成对着登记册的深拷贝：每一条都先确认原样的登记册干净，再改一格，要求 invariant 红、并且红里点名那份文件。反证落在判据的输入上（登记册副本），不在产品上。
+同一刀删了三个没有调用者的东西：_camera_rows、_documented_violations（它们读的是已随生成器退场的 README / disciplines 那张表）与 TICK / re 两个只为它们存在的名字，以及 NEW_FIXTURES、MMDM、WORK 三个服务那一半的常量。重新立的条件：那张表重新成为机器消费的产品面。
+"""
 import copy
 import glob
 import json
 import os
-import re
-import shutil
-import subprocess
 import sys
 import unittest
 
@@ -24,12 +26,7 @@ import hashing  # noqa: E402
 
 import test_02_fixtures as t02   # noqa: E402
 
-import tmp_root
-
-MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
-WORK = tmp_root.tmp_dir("t_fixture_channel_discipline")
 COMMITTED = os.path.join(ROOT, "assets", "fixtures")
-TICK = chr(96)
 
 SEGMENT_ORDER = ("bone", "morph", "camera", "light", "ik")
 OPTIONAL_SEGMENTS = ("camera", "light")
@@ -46,8 +43,6 @@ KNOWN_VIOLATIONS = {
     "ik-toggle-on.vmd": "ik",
     "ik-toggle-off.vmd": "ik",
 }
-
-NEW_FIXTURES = ("ik-toggle-on-nocam.vmd", "ik-toggle-off-nocam.vmd", "camera-only.vmd")
 
 
 def read_bytes(path):
@@ -201,41 +196,89 @@ def vmd_layout(data):
     }
 
 class FixtureChannelDisciplineTest(unittest.TestCase):
+    """射程：assets/fixtures/manifest.json 这一份登记册（只读：不跑 exe、不重造任何样机、不读 src/）
+    —— vmd 条目的类与段是否自洽（模型动作不许带相机/光照段、相机动作不许带模型通道、声明的段必须
+    真的在 tracks 里）、9 份历史负例的 pollution.frozen_sha256 与冻结的字节是否相等，以及 -nocam 两对、
+    camera-only 与「没有一个 vmd 混装骨键与相机键」的字节事实。它判不到「规格写出来的动作」：那一半在
+    DSL 那侧，由 test_232 / test_233 判。重新立的条件：登记册不再是通道纪律的唯一读源。"""
+
     @classmethod
     def setUpClass(cls):
         cls.committed_manifest = load_json(os.path.join(COMMITTED, "manifest.json"))
-        shutil.rmtree(WORK, ignore_errors=True)
-        os.makedirs(WORK, exist_ok=True)
-        cls.fresh_dir = os.path.join(WORK, "fresh")
-        proc = subprocess.run([MMDM, "generate_fixtures", "--output-dir", cls.fresh_dir],
-                              capture_output=True, text=True, encoding="utf-8", errors="replace")
-        cls.rc = proc.returncode
-        cls.log = (proc.stdout or "") + (proc.stderr or "")
-        cls.fresh_manifest = load_json(os.path.join(cls.fresh_dir, "manifest.json"))
 
+    def entry(self, manifest, name):
+        for entry in manifest["fixtures"]:
+            if entry["path"].endswith("/" + name):
+                return entry
+        self.fail("the registry has no " + name)
+
+    def mutated(self, mutate):
+        """反证只改登记册的一份深拷贝：仓里那份 manifest 与任何一个样机字节都不动。"""
+        manifest = copy.deepcopy(self.committed_manifest)
+        self.assertEqual([], channel_problems(manifest), "precondition: the untouced registry has to be clean")
+        mutate(manifest)
+        return channel_problems(manifest)
 
     def test_committed_manifest_obeys_the_channel_discipline(self):
         self.assertEqual([], channel_problems(self.committed_manifest))
+        print("[INFO] registry: %d vmd entries obey the channel discipline, %d of them registered historical "
+              "negatives" % (len(vmd_entries(self.committed_manifest)), len(frozen_registry(self.committed_manifest))))
 
-    def test_invariant_catches_one_camera_key_added_to_a_model_motion(self):
-        pristine = copy.deepcopy(self.fresh_manifest)
-        self.assertEqual([], channel_problems(pristine), "precondition: the original manifest has to be clean")
+    def test_counter_evidence_a_camera_key_added_to_a_model_motion(self):
         target = "ik-toggle-off-nocam.vmd"
-        for entry in pristine["fixtures"]:
-            if entry["path"].endswith("/" + target):
-                self.assertEqual(["bone", "ik"], entry["tracks"])
-                entry["tracks"] = ["bone", "camera", "ik"]
-                entry["counts"]["camera_keys"] = 1
-                entry["key_frames"]["camera"] = [0]
-                break
-        else:
-            self.fail("the manifest has no " + target)
 
-        problems = channel_problems(pristine)
-        self.assertTrue(problems, "a camera section was added to the model motion and the criterion did not go red -- this invariant is empty")
+        def add_one_camera_key(manifest):
+            entry = self.entry(manifest, target)
+            self.assertEqual(["bone", "ik"], entry["tracks"],
+                             "precondition: the -nocam motion carries no camera segment")
+            entry["tracks"] = ["bone", "camera", "ik"]
+            entry["counts"]["camera_keys"] = 1
+            entry["key_frames"]["camera"] = [0]
+
+        problems = self.mutated(add_one_camera_key)
+        self.assertTrue(problems, "a camera section was added to the model motion and the criterion did not go red -- "
+                                  "this invariant is empty")
         joined = " ".join(problems)
-        self.assertIn(target, joined)
-        self.assertIn("model_motion", joined)
+        self.assertIn(target, joined, "the red does not name the file whose declaration went wrong: " + joined)
+        self.assertIn("model_motion", joined, "the red does not say why a model motion may not carry camera keys: " + joined)
+        print("[INFO] counter-evidence 1: one camera key added to %s -> %d red line(s): %s"
+              % (target, len(problems), problems[0]))
+
+    def test_counter_evidence_a_camera_motion_that_carries_a_model_channel(self):
+        target = "camera-only.vmd"
+
+        def add_one_bone_key(manifest):
+            entry = self.entry(manifest, target)
+            self.assertEqual("camera_motion", entry["vmd_kind"], "precondition: %s is a camera motion" % target)
+            entry["tracks"] = ["bone"] + list(entry["tracks"])
+            entry["counts"]["bone_keys"] = 1
+
+        problems = self.mutated(add_one_bone_key)
+        self.assertTrue(problems, "a model channel was added to the camera motion and the criterion did not go red -- "
+                                  "this invariant is empty")
+        joined = " ".join(problems)
+        self.assertIn(target, joined, "the red does not name the file whose declaration went wrong: " + joined)
+        self.assertIn("camera_motion", joined, "the red does not say why a camera motion may not carry bone keys: " + joined)
+        print("[INFO] counter-evidence 2: one bone key added to %s -> %d red line(s): %s"
+              % (target, len(problems), problems[0]))
+
+    def test_counter_evidence_a_declared_segment_that_the_bytes_do_not_carry(self):
+        target = "single-leg-ik.vmd"
+
+        def drop_the_segment_it_declares_it_measures(manifest):
+            entry = self.entry(manifest, target)
+            self.assertEqual("ik", entry["measures"], "precondition: %s declares it measures the ik segment" % target)
+            entry["tracks"] = ["bone"]
+
+        problems = self.mutated(drop_the_segment_it_declares_it_measures)
+        self.assertTrue(problems, "a declaration that names a segment the motion does not carry stayed green -- "
+                                  "this invariant is empty")
+        joined = " ".join(problems)
+        self.assertIn(target, joined, "the red does not name the file whose declaration went wrong: " + joined)
+        self.assertIn("measures the ik segment", joined,
+                      "the red does not say which declaration does not match the content: " + joined)
+        print("[INFO] counter-evidence 3: %s declares the ik segment and carries only bone -> %d red line(s): %s"
+              % (target, len(problems), problems[0]))
 
     def test_known_violations_are_exactly_the_frozen_nine(self):
         entries = vmd_entries(self.committed_manifest)
@@ -316,8 +359,8 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
             if has_model:
                 self.assertIn(name, KNOWN_VIOLATIONS,
                               "%s is a **new** mix: a model motion (with bone keys / morph keys) carries camera frames. The MMD "
-                              "convention is that a camera motion is a file of its own; the generator refuses to "
-                              "produce anything when that is violated." % name)
+                              "convention is that a camera motion is a file of its own; the spec side refuses to "
+                              "write such a motion (see test_232 / test_233)." % name)
             else:
                 self.assertNotIn(name, KNOWN_VIOLATIONS, name + " no longer mixes anything, please delete it from the list")
                 self.assertEqual(0, bone_keys, name)
@@ -331,24 +374,6 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
             self.assertEqual(expected, sha256_of(os.path.join(COMMITTED, name)),
                              name + " bytes changed -- it is a finalized historical negative case (not a template), it is only registered, never remade")
 
-
-    def _camera_rows(self, document):
-        rows = {}
-        for line in document.splitlines():
-            if not line.startswith("| assets/fixtures/"):
-                continue
-            cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
-            self.assertEqual(4, len(cells), "a table row of disciplines.md is not four cells: " + line)
-            rows[os.path.basename(cells[0])] = (cells[1], cells[2], cells[3])
-        return rows
-
-    def _documented_violations(self, document):
-        pattern = re.compile(TICK + "(assets/fixtures/[^" + TICK + "]+)" + TICK
-                             + r"\s*—\s*冻结 sha256\s*" + TICK + "([0-9a-f]{64})" + TICK)
-        found = {}
-        for match in pattern.finditer(document):
-            found[os.path.basename(match.group(1))] = match.group(2)
-        return found
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
