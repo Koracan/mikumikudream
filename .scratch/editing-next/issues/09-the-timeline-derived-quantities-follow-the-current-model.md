@@ -147,3 +147,24 @@ counts: cases=6 passed=6 failed=0 errored=0 skipped=0 unknown=0 => green
   `shrink_last_frame_keys` 都要一个模型下标；会话自己不存这一格，所以「当前模型只写一处」仍然成立。
 - 票 06（行身份的模型维度）与票 10（约束图跟着当前模型）仍各自独立：09 没有动行身份，也没有动图与模型的
   绑定。
+
+### 与主干合流之后（41e5cc08）
+
+主干落了 06/07/10/11/12/14 两批（行身份的模型维度、候选姿态的模型维度、图按模型各一格、装配每模型一格
+几何、形态写入纵切）。合流时八处冲突的判法是两边的新事实都留着：`EditDeltaKind` 同时有 `MorphKey` 与
+`ModelAppend`，`EditDelta` 同时有 `morph` 与 `model_append`；`undo` / `redo` / `refresh_after_edit` /
+`motion_end` / `project_evidence` 收一个模型下标（两边都这么改了，只有 `save_project` 的参数顺序取主干
+的 `(path, model, evidence)`）；`fill_project_document` 既写「当前模型那一格图」也按每一份自己的来源写
+reference。换模型那一处要同时做两件事：`derive_the_ik_graph_for(model)`（10 的：图与动作第一次见面）与
+`follow_the_current_model(model)`（本票的：几格派生量重算）。
+
+合流之后判据 `test_261_the_assembly_keeps_one_geometry_slot_per_model`（11 的「交替切模型不该再蒙一次」）
+先红：我把「重算派生量」写成了「连帧缓存与世界一起作废」，换模型于是把两格几何又蒙了一遍
+（`round 4 skinned 2 instance(s) while nothing about the pose changed`）。判法照 11 的读数走——换模型不是一次
+编辑：动作数据一个字节没变，所以 `follow_the_current_model` 只重算数字（这一份动作的末尾、live range），
+不清帧缓存、不动编辑版本；只有 live range 真的换了跨度时才把世界那一路标脏（它的输入换了）。
+`refresh_after_edit`（编辑之后）照旧整片作废。修完 261 与 259 一起 13/13 绿。
+
+合流之后的窄跑：本票与 08 的模块 + 248/253/15/17_undo/20_project_file/256/257/260/261 = 93/93 绿；
+249/250/252/254/255/262/240/241/243/244/245 = 137/137 绿；16_selection/32/33/102/105/112/114/119/124/125/126
+= 78/78 绿；190/192/197/200/201/203/110/117/108/118/199 = 68/68 绿。

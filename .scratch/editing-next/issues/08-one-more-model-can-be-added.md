@@ -144,3 +144,10 @@ counts: cases=7 passed=7 failed=0 errored=0 skipped=0 unknown=0 => green
   仍然绿。
 - 行身份还没有模型维度（票 06）：两模型会话里 `select_key`/`delete_key` 点到的仍是第一个模型的键行。
   这不是本票的射程，09 的删除臂因此走写回缝那条算子（`motion_delete_key`）而不是行 + 删除。
+
+### 与主干合流之后（41e5cc08）
+
+八处冲突里本票碰到的是 `EditDeltaKind`（与 12 的 `MorphKey` 并排：`MorphKey, ModelAppend`）、
+`EditDelta`（同时有 `morph` 与 `model_append`）与 `undo.cpp` 的两段文本函数；追加这条路本身没有改动
+（`append_model` 仍是模型进场景的唯一落点），只跟着主干把 `save_project` 的参数顺序改成
+`(path, model, evidence)`。合流后本模块仍 7/7 绿。
