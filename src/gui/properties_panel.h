@@ -26,6 +26,8 @@ class PropertiesPanel {
     static const char *body_object_name() { return "mmdm_properties_body"; }
     static const char *state_label_object_name() { return "mmdm_properties_state"; }
     static const char *problem_label_object_name() { return "mmdm_prop_problem"; }
+    //   选中的那一条形态的那一格权重：它是这一面板唯一一格形态的数（名字是它的主语，读数在 live_fields）。
+    static const char *morph_field_component() { return "morph"; }
     static std::string field_object_name(const std::string &component);
 
     void refresh(AppSession &session);
@@ -40,6 +42,10 @@ class PropertiesPanel {
         std::size_t fields = 0;
         std::vector<std::pair<std::string, double>> values;
         std::string pose_line;
+        //   形态那一格：选中了哪一条形态、这一格现在拿着什么数（与骨那七格分开报，骨那七格说的是姿势）。
+        bool has_morph = false;
+        std::string morph;
+        double morph_weight = 0.0;
         std::string problem;
     };
     LiveFields live_fields() const;
@@ -76,11 +82,14 @@ class PropertiesPanel {
     void set_problem(const std::string &problem);
     bool parse(const std::string &component, const std::string &text, double *value, std::string *problem) const;
     void build_fields(QWidget *body);
+    void build_morph_field(QWidget *body);
 
     QWidget *body_ = nullptr;
     QLabel *state_label_ = nullptr;
     QLabel *pose_label_ = nullptr;
     QLabel *problem_label_ = nullptr;
+    QLabel *morph_label_ = nullptr;
+    std::string shown_morph_;
     std::map<std::string, QDoubleSpinBox *> fields_;
     std::map<std::string, std::string> typed_;
     std::map<std::string, double> shown_;

@@ -392,13 +392,22 @@ MainWindow::MainWindow(QWidget *parent)
     dock_properties_ = properties;
     properties_.reset(new PropertiesPanel(body));
     //  输入中的预览只走那条手势覆盖（同一条算子、同一个 phase），落笔那一格才经过写回缝。
+    //   形态那一格与骨那七格是两条算子（edit_morph / edit_pose），主语不同；两条都由这一处派发，
+    //   面板只报"哪一格、什么数"，决定走哪条算子的是这一格自己。
     properties_->set_preview_callback([this](const std::string &component, double value, std::string *problem) {
         sync_viewport_size();
+        const bool a_morph = component == PropertiesPanel::morph_field_component();
         mmdm::Params params;
-        params["component"] = component;
-        params["value"] = parameter_number_text(value);
+        if (a_morph) {
+            params["morph"] = session_.state().selected_morph;
+            params["weight"] = parameter_number_text(value);
+        } else {
+            params["component"] = component;
+            params["value"] = parameter_number_text(value);
+        }
         params["phase"] = "preview";
-        const AppOutcome &outcome = run_the_session_operator("edit_pose", params, std::string("mmdm_properties_body"));
+        const AppOutcome &outcome =
+            run_the_session_operator(a_morph ? "edit_morph" : "edit_pose", params, std::string("mmdm_properties_body"));
         if (!outcome.ok) {
             if (problem != nullptr)
                 *problem = outcome.message;
@@ -408,10 +417,18 @@ MainWindow::MainWindow(QWidget *parent)
     });
     properties_->set_commit_callback([this](const std::string &component, double value, std::string *problem) {
         sync_viewport_size();
+        const bool a_morph = component == PropertiesPanel::morph_field_component();
         mmdm::Params params;
-        params["component"] = component;
-        params["value"] = parameter_number_text(value);
-        const AppOutcome &outcome = run_the_session_operator("edit_pose", params, std::string("mmdm_properties_body"));
+        if (a_morph) {
+            params["morph"] = session_.state().selected_morph;
+            params["weight"] = parameter_number_text(value);
+            params["phase"] = "commit";
+        } else {
+            params["component"] = component;
+            params["value"] = parameter_number_text(value);
+        }
+        const AppOutcome &outcome =
+            run_the_session_operator(a_morph ? "edit_morph" : "edit_pose", params, std::string("mmdm_properties_body"));
         if (!outcome.ok) {
             if (problem != nullptr)
                 *problem = outcome.message;

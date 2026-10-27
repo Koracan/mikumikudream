@@ -551,9 +551,15 @@ void TimeView::refresh(AppSession &session) {
     if (state.has_model) {
         for (const int bone : state.selected_bone_indices)
             selection_.push_back(row_identity_text(RowKind::Bone, bone, std::string(), the_model));
-        main_selection_ = state.selected_bone >= 0
-                              ? row_identity_text(RowKind::Bone, state.selected_bone, std::string(), the_model)
-                              : row_identity_text(RowKind::Model, 0, std::string(), the_model);
+        for (const int morph : state.selected_morph_indices)
+            selection_.push_back(row_identity_text(RowKind::Morph, morph, std::string(), the_model));
+        if (state.selected_bone >= 0)
+            main_selection_ = row_identity_text(RowKind::Bone, state.selected_bone, std::string(), the_model);
+        else if (!state.selected_morph_indices.empty())
+            main_selection_ =
+                row_identity_text(RowKind::Morph, state.selected_morph_indices.back(), std::string(), the_model);
+        else
+            main_selection_ = row_identity_text(RowKind::Model, 0, std::string(), the_model);
     }
     const std::vector<std::string> previous_rows = selected_rows_;
     selected_rows_ = selection_;

@@ -101,8 +101,10 @@ EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore
 EditOutcome apply_morph_edit_request(TimelineSession &session, const MorphEditRequest &request,
                                      const CarrierVerdict *carrier = nullptr);
 
+//   形态键的"拿掉一条记录"与撤销共用这一处实现：an_edit=true 时这一笔记到撤销栈上（删一个键是一次编辑），
+//   false 时它什么都不记（撤销 / 重做自己那一趟不能再记一次）。
 EditOutcome apply_morph_restore_request(TimelineSession &session, const MorphKeyRestore &restore,
-                                        const CarrierVerdict *carrier = nullptr);
+                                        const CarrierVerdict *carrier = nullptr, bool an_edit = false);
 
 struct EditProductEvidence {
     bool ok = false;

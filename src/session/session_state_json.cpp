@@ -28,6 +28,8 @@ std::string session_state_json(const AppSession &session, const std::string &sur
     cells.model_reference = state.model_reference;
     cells.instances = static_cast<long long>(state.instances);
     cells.selected_bones = state.selected_bones;
+    cells.selected_morphs = state.selected_morphs;
+    cells.selected_morph = state.selected_morph;
     cells.bones = static_cast<long long>(state.bones);
     cells.account_lines = static_cast<long long>(state.account_lines);
     cells.from_project = state.from_project;

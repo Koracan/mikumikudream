@@ -608,6 +608,13 @@ WINDOW_COLD_START_BUDGETS = {
         " and the current model switch), because every reading is that one widget's own two counters, the beat"
         " count of its own clock and the pixels of that one window. The sample motions and the two-model project"
         " come from the command line program, which costs no window at all"),
+    "test_264_the_morph_rows_can_be_selected_and_their_keys_deleted": (2, "the morph rows and their keys: TWO"
+        " offscreen windows, and neither shares the other. ONE carries the whole string (a morph row clicked, the"
+        " properties panel's weight typed and then committed, the time view's diamond clicked and deleted, the"
+        " undo, and the bone key beside the morph key), because every step's premise is the selection and the"
+        " candidate the step before it left and a second launch would be a second session. ONE is the bypass"
+        " arm: the write-back seam is only bypassed by an environment variable read when that process starts,"
+        " so 'a write that bypassed the seam is named' cannot be judged in the window that runs without it"),
     "test_249_the_bone_decides_whether_the_gesture_applies": (1, "the bone's own bits: ONE offscreen window"
         " carries the whole string, because a key press, a pointer move, a Return, the properties panel's field"
         " and the export are one session's steps one after another (the candidate a step holds is the next"
@@ -1127,6 +1134,12 @@ WINDOW_HOST_REASONS = {
         " tree), what a name it does not know or a widget that cannot take it answers, and what a window started"
         " afterwards reads. A host with no widget has no focus to hand anywhere and no input line to type into."
         " TWO launches: the string, and the fresh window",
+    "test_264_the_morph_rows_can_be_selected_and_their_keys_deleted": "[window-run] what it judges is two live"
+        " widgets' own answers: which row the structure view holds as the selection and as the main one, what the"
+        " properties panel's morph field holds and takes, and whether the time view draws a diamond where a morph"
+        " key is - then deletes exactly that key. The undo stack and the content digests are the session's cells"
+        " around those clicks, and the two exports are the products the same session writes. The second launch is"
+        " the bypass arm, whose environment variable is fixed when that process starts",
     "test_257_the_morph_weight_becomes_something_you_can_write": "[window-run] the one arm that needs the window"
         " is the playback refusal: the beat is started by the time view's own play switch (play_pause), so the"
         " session cell that refuses the Return while it runs exists only where that widget exists. Everything else"

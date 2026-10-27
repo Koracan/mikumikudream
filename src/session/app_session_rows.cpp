@@ -43,12 +43,26 @@ AppOutcome AppSession::select_row(const std::string &row, SelectMode mode, const
                             "select_row: the row '" + asked +
                                 "' is a group: a group row only expands or collapses in the structure view and"
                                 " the selection is unchanged; nothing was done");
-    case RowKind::Morph:
-        return note_refusal("select_row", action,
-                            "select_row: the row '" + asked +
-                                "' is a morph row and the session's selection holds a bone or the model: a morph"
-                                " is neither, so there is nothing to put the selection on and it is unchanged;"
-                                " nothing was done");
+    case RowKind::Morph: {
+        if (!gizmo_.has_session()) {
+            return note_refusal("select_row", action,
+                                "select_row: the row '" + asked +
+                                    "' is a morph, and there is no viewport session to put the selection on;"
+                                    " nothing was done");
+        }
+        gizmo_.select_morph(found->name, mode);
+        const AppState now = state();
+        AppOutcome outcome = begin("select_row", action);
+        outcome.ok = true;
+        outcome.status = "ok";
+        outcome.message =
+            "select_row: the row '" + asked + "' is the morph '" + found->name + "' of this model (mode " +
+            select_mode_name(mode) + "): the selection holds " + std::to_string(now.selected_morphs.size()) +
+            " morph(s), and its main one (the one the properties panel shows the weight of) is '" + now.selected_morph +
+            "'. A morph is not a bone: the bone group and the model are not selected, and the weight this morph has on"
+            " this frame is the number that panel shows; nothing was written";
+        return finish(std::move(outcome));
+    }
     case RowKind::Controller: {
         //   非骨控制器那一行：名字即身份，选中的是它自己（它不在骨架里，所以没有骨下标可给）。
         if (!gizmo_.has_session()) {

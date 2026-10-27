@@ -210,12 +210,17 @@ void StructureView::sync_selection(AppSession &session) {
     if (state.has_model) {
         for (const int bone : state.selected_bone_indices)
             selected.push_back(row_identity_text(RowKind::Bone, bone, std::string(), the_model));
+        for (const int morph : state.selected_morph_indices)
+            selected.push_back(row_identity_text(RowKind::Morph, morph, std::string(), the_model));
     }
     std::string wanted;
     if (state.has_model) {
-        wanted = state.selected_bone >= 0
-                     ? row_identity_text(RowKind::Bone, state.selected_bone, std::string(), the_model)
-                     : row_identity_text(RowKind::Model, 0, std::string(), the_model);
+        if (state.selected_bone >= 0)
+            wanted = row_identity_text(RowKind::Bone, state.selected_bone, std::string(), the_model);
+        else if (!state.selected_morph_indices.empty())
+            wanted = row_identity_text(RowKind::Morph, state.selected_morph_indices.back(), std::string(), the_model);
+        else
+            wanted = row_identity_text(RowKind::Model, 0, std::string(), the_model);
     }
     QTreeWidgetItem *main_item = wanted.empty() ? nullptr : item_of(wanted);
     const bool previous = updating_;
@@ -365,10 +370,17 @@ StructureView::LiveReading StructureView::live_reading(AppSession &session) {
     const int the_model = static_cast<int>(state.model_index);
     for (const int bone : state.selected_bone_indices)
         out.selected_identities.push_back(row_identity_text(RowKind::Bone, bone, std::string(), the_model));
+    for (const int morph : state.selected_morph_indices)
+        out.selected_identities.push_back(row_identity_text(RowKind::Morph, morph, std::string(), the_model));
     if (state.has_model) {
-        out.session_selected_identity =
-            state.selected_bone >= 0 ? row_identity_text(RowKind::Bone, state.selected_bone, std::string(), the_model)
-                                     : row_identity_text(RowKind::Model, 0, std::string(), the_model);
+        if (state.selected_bone >= 0)
+            out.session_selected_identity =
+                row_identity_text(RowKind::Bone, state.selected_bone, std::string(), the_model);
+        else if (!state.selected_morph_indices.empty())
+            out.session_selected_identity =
+                row_identity_text(RowKind::Morph, state.selected_morph_indices.back(), std::string(), the_model);
+        else
+            out.session_selected_identity = row_identity_text(RowKind::Model, 0, std::string(), the_model);
     }
     out.selection_matches_the_session = out.has_selection && out.selected_identity == out.session_selected_identity;
     TimelineSession *live = session.timeline_session();

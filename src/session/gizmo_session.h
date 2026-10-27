@@ -214,10 +214,14 @@ struct GizmoSelection {
     std::vector<BoneIndex> bones;
     //   选中的那一个非骨控制器（名字即身份）。骨型控制器不走这一格：它的名字就是一根骨，它在 bones 里。
     std::string controller;
-    bool empty() const { return bones.empty() && controller.empty(); }
+    //   一组选中的形态（名字即身份，按点击顺序）：最后一个就是主选中，与骨那一组同形。
+    std::vector<std::string> morphs;
+    bool empty() const { return bones.empty() && controller.empty() && morphs.empty(); }
     BoneIndex main() const { return bones.empty() ? -1 : bones.back(); }
+    std::string main_morph() const { return morphs.empty() ? std::string() : morphs.back(); }
     void apply(BoneIndex bone, SelectMode mode);
     void apply_controller(const std::string &name, SelectMode mode);
+    void apply_morph(const std::string &name, SelectMode mode);
 };
 
 struct GizmoDragSpec {
@@ -397,6 +401,8 @@ class GizmoSession {
     void stand_on_the_model(std::size_t model);
     //   结构视图里点一行控制器（或者脚本点名一个名字）：选中的是它自己，骨那一组不再兼任。
     void select_controller(const std::string &name, SelectMode mode);
+    //   结构视图里点一行形态：选中的是这一组形态（名字即身份），骨与控制器那一格不再兼任。
+    void select_morph(const std::string &name, SelectMode mode);
     std::string selected_bone_name() const;
     const GizmoTransform &transform() const { return transform_; }
     //   当前模型就是选择里那一格：它的下标只从这里读，越界由读者点名拒绝，不读成 0。

@@ -786,7 +786,34 @@ void GizmoSelection::apply_controller(const std::string &name, SelectMode mode) 
     case SelectMode::Replace:
     case SelectMode::Add:
         bones.clear();
+        morphs.clear();
         controller = name;
+        return;
+    }
+}
+
+//   一次点击落在形态行上：与控制器那一格同形——它就是这一组的主选中，骨与控制器都不再兼任。
+void GizmoSelection::apply_morph(const std::string &name, SelectMode mode) {
+    if (name.empty())
+        return;
+    const auto found = std::find(morphs.begin(), morphs.end(), name);
+    switch (mode) {
+    case SelectMode::Remove:
+        if (found != morphs.end())
+            morphs.erase(found);
+        return;
+    case SelectMode::Replace:
+        bones.clear();
+        controller.clear();
+        morphs.assign(1, name);
+        return;
+    case SelectMode::Add:
+        //   已经在里面的那一条再点一次只是成为主选中：集合不长出第二个同名形态（与骨那一条同形）。
+        bones.clear();
+        controller.clear();
+        if (found != morphs.end())
+            morphs.erase(found);
+        morphs.push_back(name);
         return;
     }
 }
@@ -795,6 +822,7 @@ void GizmoSelection::apply(BoneIndex bone, SelectMode mode) {
     if (bone < 0)
         return;
     controller.clear();
+    morphs.clear();
     const auto found = std::find(bones.begin(), bones.end(), bone);
     switch (mode) {
     case SelectMode::Replace:
@@ -812,6 +840,8 @@ void GizmoSelection::apply(BoneIndex bone, SelectMode mode) {
         return;
     }
 }
+
+void GizmoSession::select_morph(const std::string &name, SelectMode mode) { selection_.apply_morph(name, mode); }
 
 GizmoSession::TakeoverSubject GizmoSession::takeover_subject_of(const std::string &bone_name, int frame) const {
     TakeoverSubject subject;

@@ -95,6 +95,11 @@ struct AppState {
     std::vector<std::string> selected_bones;
     //   同一组的骨下标（窗口那一侧的读者用它把身份数组翻成行身份；不进机读状态）。
     std::vector<int> selected_bone_indices;
+    //   整组选中的形态（身份 = 形态的名字，按点击顺序，最后一个就是主选中）：与骨那一对同形。
+    std::vector<std::string> selected_morphs;
+    std::string selected_morph;
+    //   同一组的形态下标（窗口那一侧的行身份读它；不进机读状态）。
+    std::vector<int> selected_morph_indices;
     std::size_t bones = 0;
     std::size_t account_lines = 0;
     bool from_project = false;
@@ -115,6 +120,10 @@ struct AppState {
     int candidate_morphs = 0;
     bool dirty = false;
 };
+
+//   形态的一个权重落在哪里：preview 只是候选姿态（求值与画面读它，一个字节都不写），commit 是这一帧
+//   的一个形态键（一次事务，一条撤销项）。
+enum class MorphPhase { Preview, Commit };
 
 //   选中的那个键：行身份 + 帧。它归会话持有：算子可读写、不进撤销栈、不进工程文件、也不跨会话。
 struct AppSelectedKey {
@@ -286,6 +295,19 @@ struct AppAppearance {
     //   这一批每一条实例各一份（切换当前模型不该换掉别人的那一份），以及这一拍蒙了几次。
     std::vector<AppAssetGeometry> geometries;
     std::size_t skins = 0;
+    std::string problem;
+};
+
+//   选中的那一条形态（主选中）在这一帧的权重：读的是求值交出来的那一份（与画面同一个来源）；
+//   这一帧还没算过时 ok=false 并说清，绝不为了读它把世界推一帧。
+struct AppMorphWeight {
+    bool has_session = false;
+    bool selected = false;
+    int index = -1;
+    std::string morph;
+    int frame = -1;
+    bool ok = false;
+    double weight = 0.0;
     std::string problem;
 };
 
@@ -529,6 +551,8 @@ class AppSession : public mmdm::SessionMarker {
     AppPose selected_pose();
     //   读已经算好的那一帧的姿势：没算过就答 ok=false 并说清这一帧还没算，不去把世界推一帧。
     AppPose pose_if_computed();
+    //   选中的那一条形态在这一帧的权重（同一个形状：没算过就答 ok=false，不去推世界）。
+    AppMorphWeight morph_weight() const;
     void set_viewport_size(int width, int height);
     //  窗口的缩放：标记的尺寸定义在逻辑像素里，设备像素那一份是它乘上这个数（读数报两份）。
     void set_viewport_pixel_ratio(float ratio);
@@ -668,6 +692,9 @@ class AppSession : public mmdm::SessionMarker {
     std::vector<std::string> candidate_bone_names() const;
     //   候选姿态里形态权重那几格的身份（形态的名字）：与骨头那一格同形，按当前模型回答。
     std::vector<std::string> candidate_morph_names() const;
+    //   选中的那一组形态（名字，按点击顺序）与它们的下标：不在当前模型里的那几条不算选中，与骨那一对同形。
+    std::vector<std::string> selected_morph_names() const;
+    std::vector<int> selected_morph_indices() const;
 
     const std::string &the_sessions_default_preview() const { return default_preview_; }
 
@@ -727,8 +754,10 @@ class AppSession : public mmdm::SessionMarker {
     AppOutcome preview_pose_component(const std::string &component, double value,
                                       const std::string &action = std::string());
     //   形态的一个权重还没落笔：它走的是同一条手势覆盖（求值在采样之后读它），不写键、不涨撤销栈、
-    //   不重放、不进工程文件；回车那一下（keypose）才把它写成形态键。
-    AppOutcome hold_morph_weight(const std::string &morph, double weight, const std::string &action = std::string());
+    //   不重放、不进工程文件；回车那一下（keypose）才把它写成形态键。属性面板那一格落笔时直接给 Commit：
+    //   同一个写回缝、同一条算子，一次事务写下这一帧的形态键。
+    AppOutcome hold_morph_weight(const std::string &morph, double weight, MorphPhase phase = MorphPhase::Preview,
+                                 const std::string &action = std::string());
 };
 
 }

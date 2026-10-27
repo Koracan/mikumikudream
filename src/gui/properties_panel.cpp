@@ -85,6 +85,7 @@ PropertiesPanel::PropertiesPanel(QWidget *body) : body_(body) {
     layout->addWidget(problem_label_);
 
     build_fields(body_);
+    build_morph_field(body_);
     layout->addStretch(1);
 }
 
@@ -122,6 +123,39 @@ void PropertiesPanel::build_fields(QWidget *body) {
         dirty_[name] = false;
         ++field_count_;
     }
+}
+
+//   形态那一格：与骨那七格走同一条路（打字出候选、回车落笔、失焦与 Esc 与步进都在同一处），只是它的
+//   主语是选中的那一条形态，数的范围是 [0, 1]（越界的拒绝由会话点名）。
+void PropertiesPanel::build_morph_field(QWidget *body) {
+    const std::string component = morph_field_component();
+    morph_label_ = new QLabel(i18n::tr("prop.component.morph"), body);
+    morph_label_->setObjectName(QString::fromUtf8(("mmdm_prop_label_" + component).c_str()));
+    morph_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    SteppedSpinBox *box = new SteppedSpinBox(body);
+    box->setObjectName(QString::fromUtf8(field_object_name(component).c_str()));
+    box->setRange(0.0, 1.0);
+    box->setDecimals(6);
+    box->setSingleStep(0.1);
+    box->setKeyboardTracking(false);
+    box->setEnabled(false);
+    QObject::connect(box, &QDoubleSpinBox::editingFinished, body, [this, component]() { finished(component); });
+    box->stepped = [this, component](double value) { stepped(component, value); };
+    if (QLineEdit *edit = box->findChild<QLineEdit *>()) {
+        edit->setValidator(nullptr);
+        QObject::connect(edit, &QLineEdit::textEdited, body,
+                         [this, component](const QString &text) { typed(component, text); });
+    }
+    QVBoxLayout *layout = qobject_cast<QVBoxLayout *>(body->layout());
+    if (layout != nullptr) {
+        layout->addWidget(morph_label_);
+        layout->addWidget(box);
+    }
+    fields_[component] = box;
+    typed_[component] = std::string();
+    shown_[component] = 0.0;
+    dirty_[component] = false;
+    ++field_count_;
 }
 
 QDoubleSpinBox *the_box(std::map<std::string, QDoubleSpinBox *> &fields, const std::string &component) {
@@ -395,6 +429,28 @@ void PropertiesPanel::refresh(AppSession &session) {
     shown_bone_ = state.selected_bone;
     shown_bone_name_ = state.selected_bone_name;
     shown_frame_ = next_frame;
+    //   形态那一格：选中的是哪一条、它这一帧的权重是多少都由会话回答（与画面读的是同一份求值）。
+    const AppMorphWeight morph = session.morph_weight();
+    const std::string morph_component = morph_field_component();
+    if (morph.morph != shown_morph_) {
+        //   换形态：这一格不再拿着上一条形态的候选，光标里的字也不再算一次编辑。
+        if (active_ == morph_component)
+            active_.clear();
+        dirty_[morph_component] = false;
+        shown_morph_ = morph.morph;
+    }
+    if (morph_label_ != nullptr) {
+        morph_label_->setText(
+            i18n::tr("prop.component.morph").arg(QString::fromStdString(morph.morph.empty() ? "-" : morph.morph)));
+    }
+    if (QDoubleSpinBox *morph_box = the_box(fields_, morph_component)) {
+        morph_box->setEnabled(morph.ok);
+        if (morph.ok && active_ != morph_component) {
+            shown_[morph_component] = morph.weight;
+            morph_box->setValue(morph.weight);
+            typed_[morph_component] = morph_box->text().toStdString();
+        }
+    }
     for (const PoseComponentDecl &component : pose_component_decls()) {
         const auto it = fields_.find(component.name);
         if (it == fields_.end() || it->second == nullptr)
@@ -457,9 +513,21 @@ PropertiesPanel::LiveFields PropertiesPanel::live_fields() const {
     if (pose_label_ != nullptr)
         live.pose_line = pose_label_->text().toStdString();
     live.problem = problem_;
-    if (!fields_.empty()) {
-        const auto first = fields_.begin();
-        live.has_bone = first->second != nullptr && first->second->isEnabled();
+    //   "骨那七格现在有没有数"读的是姿势那一格（不读字段表的第一个键：形态那一格排在最前面）。
+    if (!pose_component_decls().empty()) {
+        const auto first = fields_.find(pose_component_decls().front().name);
+        live.has_bone = first != fields_.end() && first->second != nullptr && first->second->isEnabled();
+    }
+    live.morph = shown_morph_;
+    const auto morph_box = fields_.find(morph_field_component());
+    if (morph_box != fields_.end() && morph_box->second != nullptr) {
+        live.has_morph = morph_box->second->isEnabled();
+        live.morph_weight = morph_box->second->value();
+        const auto typed = typed_.find(morph_field_component());
+        double parsed = 0.0;
+        if (active_ == morph_field_component() && typed != typed_.end() &&
+            parse(morph_field_component(), typed->second, &parsed, nullptr))
+            live.morph_weight = parsed;
     }
     return live;
 }
