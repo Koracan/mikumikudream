@@ -84,22 +84,45 @@ const char *the_permission_bit_of(bool the_gesture_rotates) {
 
 } // namespace
 
-std::string gesture_scope_refusal_text(bool the_gesture_rotates, const std::vector<std::string> &skipped) {
-    return std::string("gizmo: refusing to start a ") + (the_gesture_rotates ? "rotate" : "translate") +
-           " gesture: not one of the selected bones says '" + the_permission_bit_of(the_gesture_rotates) +
-           "' in its own bits (" + the_names_of(skipped) +
-           "), so this gesture would move nothing; NOTHING was written and the undo stack did not move.";
+std::string gesture_skipped_text(bool the_gesture_rotates, const std::vector<GizmoSkippedBone> &skipped,
+                                 const Vec3 &gesture_axis) {
+    std::vector<std::string> by_bits, by_axis;
+    std::string their_axes;
+    for (const GizmoSkippedBone &one : skipped) {
+        if (one.why == GestureScope::AnotherAxis) {
+            by_axis.push_back(one.name);
+            if (!their_axes.empty())
+                their_axes += ", ";
+            their_axes += vec3_values_to_text(one.own_axis);
+        } else {
+            by_bits.push_back(one.name);
+        }
+    }
+    std::string why;
+    if (!by_bits.empty())
+        why =
+            the_names_of(by_bits) + " (their own bits do not say '" + the_permission_bit_of(the_gesture_rotates) + "')";
+    if (!by_axis.empty()) {
+        if (!why.empty())
+            why += ", and ";
+        why += the_names_of(by_axis) + " (they only turn around their own fixed axis (" + their_axes +
+               "), and this gesture turns around (" + vec3_values_to_text(gesture_axis) + "))";
+    }
+    return why;
 }
 
-std::string gesture_scope_note_text(bool the_gesture_rotates, const std::vector<std::string> &skipped,
+std::string gesture_scope_refusal_text(bool the_gesture_rotates, const std::string &why) {
+    return std::string("gizmo: refusing to start a ") + (the_gesture_rotates ? "rotate" : "translate") +
+           " gesture: " + why +
+           " - this gesture would move nothing; NOTHING was written and the undo stack did not move.";
+}
+
+std::string gesture_scope_note_text(bool the_gesture_rotates, std::size_t skipped, const std::string &why,
                                     std::size_t applied) {
     return std::string("[INFO] gizmo: this ") + (the_gesture_rotates ? "rotate" : "translate") +
-           " gesture does not apply to " + std::to_string(skipped.size()) + " of the selected bones ('" +
-           the_permission_bit_of(the_gesture_rotates) +
-           "' is false on them, so the candidate pose does not cover"
-           " them): skipped " +
-           the_names_of(skipped) + "; the candidate pose covers " + std::to_string(applied) +
-           (applied == 1 ? " bone" : " bones");
+           " gesture does not apply to " + std::to_string(skipped) +
+           " of the selected bones, so the candidate pose does not cover them: " + why +
+           "; the candidate pose covers " + std::to_string(applied) + (applied == 1 ? " bone" : " bones");
 }
 
 Vec3 world_translation(const Mat4 &matrix) { return Vec3{matrix.m[3], matrix.m[7], matrix.m[11]}; }

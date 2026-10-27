@@ -90,6 +90,13 @@ struct GizmoBoneKey {
     GizmoTransform transform;
 };
 
+//   一次手势跳过的一根骨：名字、是哪一条说的，以及它自己写下的那一根固定轴（世界方向；没有写下它是零向量）。
+struct GizmoSkippedBone {
+    std::string name;
+    GestureScope why = GestureScope::Applies;
+    Vec3 own_axis;
+};
+
 struct GizmoOpResult {
     int index = 0;
     std::string kind;
@@ -120,8 +127,10 @@ struct GizmoOpResult {
     //   这一次手势动的那一组骨：每根骨一份键空间的数（平移还是旋转由 axis_name 那一格说）。
     std::size_t moved_bones = 0;
     std::vector<GizmoBoneKey> group;
-    //   选中的那一组里这一门手势对之不成立的那几根骨（名字）：它们自己的位说的是"编辑器不许动它"。
-    std::vector<std::string> skipped;
+    //   选中的那一组里这一门手势对之不成立的那几根骨，与它们各自为什么：骨自己的位说"编辑器不许动它"，
+    //   或者它只绕自己写下的那一根轴转、而这一次绕的是另一根。skipped_why 是同一件事的一句人话（名字也在里面）。
+    std::vector<GizmoSkippedBone> skipped;
+    std::string skipped_why;
     std::string axis_name;
     float amount = 0.0f;
     bool snapped = false;

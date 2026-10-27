@@ -583,6 +583,13 @@ WINDOW_COLD_START_BUDGETS = {
         " keystrokes that show the input line still holds it) - every cell is that one window's own focus. The"
         " other ONE is 'close it and open a new window': the default focus of a window started afterwards is a"
         " second process, not a second call on the same window"),
+    "test_262_the_fixed_axis_bone_only_turns_around_its_axis": (1, "the fixed axis: ONE offscreen window"
+        " carries the whole string, because the gesture under test is one session's steps one after another (press"
+        " r, move the pointer, press an axis key, re-select a row to read the other bone's panel, drop it, open the"
+        " next model). Every step's premise is the candidate the step before it holds, so a second launch would"
+        " be a second session. The rest of the module is gizmo_dump runs and one export pair -- operators of the"
+        " command line program, which cost no window at all -- and they are where the per-bone candidate"
+        " quaternions, the drag entry's own skipped list, the frame pose digests and the delivery bytes live"),
     "test_249_the_bone_decides_whether_the_gesture_applies": (1, "the bone's own bits: ONE offscreen window"
         " carries the whole string, because a key press, a pointer move, a Return, the properties panel's field"
         " and the export are one session's steps one after another (the candidate a step holds is the next"
@@ -1084,6 +1091,12 @@ WINDOW_HOST_REASONS = {
         " widget's own event, so the modal gesture this module judges exists only where that widget is attached."
         " Everything else it reads is that one run's session cells (the state block, the row model, the panel,"
         " the VMD bytes it exported) or the command line program's gizmo reading, which starts no window",
+    "test_262_the_fixed_axis_bone_only_turns_around_its_axis": "[window-run] the half that needs the window is"
+        " the key route of the gesture: r is a key event into mmdm_viewport, and the two axis keys (x and z) are"
+        " the window's own table's rows landing on that same gesture entry, so 'which axis did this drag turn"
+        " around' and 'was this axis key refused' exist only where that widget is attached. Everything else it"
+        " reads is that one run's session cells (the state block, the panel, the row model, the VMD bytes it"
+        " exported) or the command line program's gizmo reading and export pair, which start no window",
     "test_247_the_keymap_owns_g_and_r": "[window-run] what it judges is the key route of one live widget:"
         " whether a pressed key reaches the window's own key table or is swallowed by the focused view."
         " A host with no window has no focus widget and no key route. ONE launch carries the table reading"
