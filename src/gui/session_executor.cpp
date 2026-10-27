@@ -641,12 +641,17 @@ mmdm::CallStatus WindowSessionAccess::run_the_operator(const std::string &operat
     //   组合型调用不重复计数：内层落的那一行就是这一整个调用的那一行，所以只有最外层量一次。
     //   "最外层"按窗口算，不按实例算：一扇窗口里不止一个 WindowSessionAccess（窗口自己、控制台、控制端口、
     //   探针/脚本），按实例算会让一次用户级调用各自算一次最外层 —— 缝会跑多遍、判词也各量一遍。
-    const bool the_outermost_call = window_ != nullptr ? window_->the_call_depth() == 0 : calls_in_flight_ == 0;
+    //   "最外层是哪一个"与"它自己落了几行"是同一件事的两个面，所以两格住在一起：有窗口时都在窗口上
+    //   （一扇窗口里不止一个实例，内层那一次调用走的是另一个账本）。没有窗口的宿主才各自退回自己的计数器。
+    const int depth_before = window_ != nullptr ? window_->the_call_depth() : static_cast<int>(calls_in_flight_);
+    const bool the_outermost_call = depth_before == 0;
     if (window_ != nullptr)
-        window_->set_the_call_depth(window_->the_call_depth() + 1);
+        window_->set_the_call_depth(depth_before + 1);
     the_answer_was_the_verdict_ = false;
     if (the_outermost_call && session_ != nullptr) {
         session_->let_this_call_lose_its_line(operator_name);
+        if (window_ != nullptr)
+            window_->forget_the_lines_its_inner_calls_landed();
         lines_landed_by_the_calls_it_made_ = 0;
     }
     ++calls_in_flight_;
@@ -672,15 +677,21 @@ mmdm::CallStatus WindowSessionAccess::run_the_operator(const std::string &operat
     const long long record_lines =
         static_cast<long long>(session_ != nullptr ? session_->front_end_record().size() : 0) -
         static_cast<long long>(record_before);
-    //  直接内层那一次调用落的行是它自己的（它那一份已经把更内层的算进去了），所以只在第二层累加。
-    if (calls_in_flight_ == 2)
-        lines_landed_by_the_calls_it_made_ += account_lines + record_lines;
+    //  直接内层那一次调用落的行是它自己的（它那一份已经把更内层的算进去了），所以只数第二层。
+    if (depth_before == 1) {
+        if (window_ != nullptr)
+            window_->note_the_lines_an_inner_call_landed(account_lines + record_lines);
+        else
+            lines_landed_by_the_calls_it_made_ += account_lines + record_lines;
+    }
     --calls_in_flight_;
     if (window_ != nullptr)
-        window_->set_the_call_depth(window_->the_call_depth() - 1);
+        window_->set_the_call_depth(depth_before);
     if (the_outermost_call && session_ != nullptr && status == mmdm::CallStatus::Ran && op != nullptr) {
-        const std::string why = the_one_line_verdict(
-            *op, account_lines + record_lines - lines_landed_by_the_calls_it_made_, account_lines, record_lines);
+        const long long the_inner_lines =
+            window_ != nullptr ? window_->the_lines_its_inner_calls_landed() : lines_landed_by_the_calls_it_made_;
+        const std::string why =
+            the_one_line_verdict(*op, account_lines + record_lines - the_inner_lines, account_lines, record_lines);
         if (window_ != nullptr) {
             //   让控件跟上只有这一处、而且是最外层判词之后：做一次的那个算子跑完，同步那一半由这里调，
             //   所以"谁没调"不是每条算子自己的事；读数一个格子都不动。
