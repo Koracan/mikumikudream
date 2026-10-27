@@ -1,5 +1,6 @@
 #include "eval/skinning.h"
 
+#include <algorithm>
 #include <cstddef>
 
 namespace mmdm {
@@ -60,13 +61,21 @@ std::vector<Mat4> bind_world_matrices(const std::vector<Vec3> &bind_origins) {
 }
 
 void skin_vertices(const ModelInstance &model, const std::vector<Mat4> &worlds, const std::vector<float> &morph_weights,
-                   std::vector<Vec3> &out_positions, std::vector<Vec3> *out_normals) {
+                   std::vector<Vec3> &out_positions, std::vector<Vec3> *out_normals, SkinScratch *scratch) {
     const std::size_t count = model.vertices.size();
     out_positions.assign(count, Vec3{});
     if (out_normals != nullptr)
         out_normals->assign(count, Vec3{});
 
-    std::vector<std::vector<Vec3>> vertex_offsets(count);
+    SkinScratch allocated;
+    SkinScratch &work = scratch != nullptr ? *scratch : allocated;
+    grow_to(work.vertex_start, count + 1, &work.grown);
+    grow_to(work.vertex_cursor, count, &work.grown);
+    //   形态的顶点偏移按顶点聚成一条扁平的流：每个顶点那一段的先后就是形态声明的先后，于是逐顶点加
+    //   出来的和与逐顶点一个容器时逐位相同（同一个加法顺序），而容器只有一条。
+    std::fill(work.vertex_start.begin(), work.vertex_start.begin() + static_cast<std::ptrdiff_t>(count) + 1,
+              static_cast<std::size_t>(0));
+    std::size_t total = 0;
     for (std::size_t m = 0; m < model.morphs.size() && m < morph_weights.size(); m++) {
         const float weight = morph_weights[m];
         if (weight == 0.0f || model.morphs[m].type != MorphType::Vertex)
@@ -74,15 +83,31 @@ void skin_vertices(const ModelInstance &model, const std::vector<Mat4> &worlds, 
         for (const MorphVertexOffset &offset : model.morphs[m].vertices) {
             if (offset.vertex >= count)
                 continue;
-            vertex_offsets[offset.vertex].push_back(offset.offset * weight);
+            work.vertex_start[offset.vertex + 1] += 1;
+            total += 1;
+        }
+    }
+    for (std::size_t i = 0; i < count; i++) {
+        work.vertex_start[i + 1] += work.vertex_start[i];
+        work.vertex_cursor[i] = work.vertex_start[i];
+    }
+    grow_to(work.vertex_offsets, total, &work.grown);
+    for (std::size_t m = 0; m < model.morphs.size() && m < morph_weights.size(); m++) {
+        const float weight = morph_weights[m];
+        if (weight == 0.0f || model.morphs[m].type != MorphType::Vertex)
+            continue;
+        for (const MorphVertexOffset &offset : model.morphs[m].vertices) {
+            if (offset.vertex >= count)
+                continue;
+            work.vertex_offsets[work.vertex_cursor[offset.vertex]++] = offset.offset * weight;
         }
     }
 
     for (std::size_t i = 0; i < count; i++) {
         const Vertex &vertex = model.vertices[i];
         Vec3 position = vertex.origin;
-        for (const Vec3 &offset : vertex_offsets[i])
-            position = position + offset;
+        for (std::size_t k = work.vertex_start[i]; k < work.vertex_start[i + 1]; k++)
+            position = position + work.vertex_offsets[k];
 
         const VertexBoneWeight *weights = vertex.bone_weights.data();
         const int n = vertex.num_bone_weights;

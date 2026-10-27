@@ -16,8 +16,7 @@ void TimelineSession::run_the_ik_half(FrameIndex frame) {
         const IkConstraintGraph *graph = ik_graph_of(i);
         if (graph == nullptr)
             continue;
-        const IkApplyReadings one =
-            apply_controller_ik(*graph, i, scene_.models[i], frame, gesture_, poses[i]);
+        const IkApplyReadings one = apply_controller_ik(*graph, i, scene_.models[i], frame, gesture_, poses[i]);
         if (!one.ran)
             continue;
         if (!ik_half_.ran) {
@@ -43,8 +42,6 @@ void TimelineSession::set_gesture_override(const GestureOverride &candidate) {
     gesture_version_++;
     if (evaluator_ != nullptr)
         evaluator_->set_gesture_override(gesture_);
-    //   姿态变了而编辑数据没变：装配凭这一格知道要重蒙一次顶点流。
-    content_sequence_++;
 }
 
 //   游标的唯一落点，也是"这一次换帧对一条手势覆盖做了什么"的唯一判词。放在这里而不是两个调用点各自
@@ -65,7 +62,6 @@ void TimelineSession::drop_the_gesture() {
     gesture_version_++;
     if (evaluator_ != nullptr)
         evaluator_->clear_gesture_override();
-    content_sequence_++;
 }
 
 bool TimelineSession::republish_the_frame(FrameIndex frame) {
@@ -78,7 +74,6 @@ bool TimelineSession::republish_the_frame(FrameIndex frame) {
     run_the_ik_half(frame);
     resident_edit_version_ = edit_version_;
     resident_gesture_version_ = gesture_version_;
-    content_sequence_++;
     return true;
 }
 

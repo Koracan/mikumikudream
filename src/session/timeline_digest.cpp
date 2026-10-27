@@ -571,8 +571,8 @@ TimelineFrameIdentity TimelineSession::frame_identity_cells(FrameIndex frame) co
     identity.frame = frame;
     identity.start_frame = request_.start_frame;
     identity.preview = world_start_point_text(world_policy_.start());
-    //   身份答的是"是不是同一份编辑数据上的同一帧"：会话序号 + 编辑版本 + 帧号就够了。内容序号
-    //   （content_sequence_）记的是驻留字节动过没有，它归上传那条去重账，不在这里。
+    //   身份答的是"是不是同一份编辑数据上的同一帧"：会话序号 + 编辑版本 + 帧号就够了。驻留字节动过
+    //   没有回答在求值发布的那一份姿态的号上，不在这一格。
     identity.sequence = session_sequence_;
     identity.edit_version = edit_version_;
     for (const ModelInstance &model : scene_.models) {

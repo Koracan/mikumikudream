@@ -81,8 +81,9 @@ bool AppSession::load_request(const TimelineRequest &request, const std::string 
         return false;
     session_ = std::move(fresh);
     phase_totals_reset();
-    //   换一份会话就回默认：选中的键是会话持有的一格，不跨会话。
+    //   换一份会话就回默认：选中的键是会话持有的一格，不跨会话；装配留下的那一批也属于上一份会话。
     selected_key_ = AppSelectedKey{};
+    resident_assembly_.forget_the_batch();
     gizmo_.adopt(*session_, gizmo_request);
     model_path_ = model_path;
     motion_path_ = request.motion_path;
@@ -184,6 +185,7 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
         return false;
     session_ = std::move(fresh);
     phase_totals_reset();
+    resident_assembly_.forget_the_batch();
     gizmo_.adopt(*session_, gizmo_request);
     project_path_ = path;
     project_format_note_ = session_->project_format();
@@ -206,6 +208,7 @@ AppOutcome AppSession::new_project(const std::string &action) {
     const bool had = session_ != nullptr;
     session_.reset();
     phase_totals_reset();
+    resident_assembly_.forget_the_batch();
     gizmo_.release_session();
     selected_key_ = AppSelectedKey{};
     model_path_.clear();

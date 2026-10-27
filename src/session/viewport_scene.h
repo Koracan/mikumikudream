@@ -214,6 +214,10 @@ struct ViewportAssembly {
     //   最近这一批蒙了几次（装配这一半自己数的那一格）。
     std::size_t skin_count = 0;
 
+    //   换一份会话：上一批那一份姿态不再属于谁，交出去的那几份实例与姿态身份一起作废。顶点流池与资产几何
+    //   留着 —— 它们按资产说话，不按会话。
+    void forget_the_batch();
+
     std::size_t vertex_buffer_writes() const;
     std::size_t vertex_buffer_allocations() const;
     std::size_t vertex_buffer_writes_on_a_held_buffer() const;
@@ -221,7 +225,7 @@ struct ViewportAssembly {
 
 class TimelineSession;
 
-//   姿态身份：这一批的顶点是按哪一份姿态蒙出来的（帧、编辑版本、世界推进到哪）。
+//   姿态身份：这一批的顶点是按求值发布出去的第几份姿态蒙出来的（号动 = 姿态真的变了，逐位）。
 //   相机不在里面：转视角不改姿态，那一格不动，装配就知道不必再蒙一次。
 std::string viewport_pose_identity(const TimelineSession &session);
 ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &request, TimelineSession &session);

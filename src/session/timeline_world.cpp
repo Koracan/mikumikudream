@@ -290,7 +290,6 @@ PhysicsResetReadings TimelineSession::reset_physics() {
         evaluations_++;
         resident_edit_version_ = edit_version_;
         resident_gesture_version_ = gesture_version_;
-        content_sequence_++;
     }
     world_frame_ = static_cast<int>(frame);
     world_results_stale_ = false;
@@ -347,7 +346,6 @@ bool TimelineSession::continue_the_world_one_beat() {
                 resident_gesture_version_ = gesture_version_;
             }
             run_the_ik_half(frame);
-            content_sequence_++;
             world_results_stale_ = false;
         }
     }
@@ -400,7 +398,6 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
             resident_gesture_version_ = gesture_version_;
         }
     }
-    content_sequence_++;
     const bool was_backwards = backwards;
     world_frame_ = target;
     world_results_stale_ = false;
