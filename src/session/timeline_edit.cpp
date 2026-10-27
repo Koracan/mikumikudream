@@ -222,30 +222,9 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction) {
 
 FrameIndex TimelineSession::true_max_key_frame() const {
     PhaseTimer timer(Phase::OutlineAndLiveRange);
-    FrameIndex true_max = 0;
-    bool any = false;
-    const auto note = [&](FrameIndex frame) {
-        if (!any || frame > true_max) {
-            true_max = frame;
-            any = true;
-        }
-    };
-    if (!scene_.models.empty()) {
-        for (const BoneTrack &track : scene_.models[0].motion.bone_tracks) {
-            for (const BoneKeyframe &key : track.keyframes)
-                note(key.frame);
-        }
-        for (const MorphTrack &track : scene_.models[0].motion.morph_tracks) {
-            for (const MorphKeyframe &key : track.keyframes)
-                note(key.frame);
-        }
-        for (const IkTrack &track : scene_.models[0].motion.ik_tracks) {
-            for (const IkKeyframe &key : track.keyframes)
-                note(key.frame);
-        }
-    }
+    FrameIndex true_max = scene_.models.empty() ? 0 : max_motion_key_frame(scene_.models[0].motion);
     for (const CameraKeyframe &key : scene_.camera_keyframes)
-        note(key.frame);
+        true_max = std::max(true_max, key.frame);
     return true_max;
 }
 
@@ -329,17 +308,19 @@ void TimelineSession::fill_project_document(const std::string &path, ProjectDocu
         doc->graph.source.clear();
         doc->graph.bytes.clear();
     }
-    doc->models.resize(1);
-    ProjectModel &model = doc->models[0];
-    if (model.reference.empty()) {
-        model.reference = project_relative_reference(path, request_.model_path);
-        model.motion_source =
-            request_.motion_path.empty() ? std::string() : project_relative_reference(path, request_.motion_path);
+    doc->models.resize(scene_.models.empty() ? 1 : scene_.models.size());
+    for (std::size_t index = 0; index < doc->models.size(); index++) {
+        ProjectModel &model = doc->models[index];
+        if (model.reference.empty()) {
+            model.reference = project_relative_reference(path, request_.model_path);
+            model.motion_source =
+                request_.motion_path.empty() ? std::string() : project_relative_reference(path, request_.motion_path);
+        }
+        if (index < scene_.models.size()) {
+            model.transform = scene_.models[index].transform;
+            model.motion = scene_.models[index].motion;
+        }
     }
-    if (scene_.models.empty())
-        return;
-    model.transform = scene_.models[0].transform;
-    model.motion = scene_.models[0].motion;
 }
 
 bool TimelineSession::save_project(const std::string &path, ProjectEvidence *evidence) {
@@ -385,7 +366,9 @@ bool TimelineSession::save_project(const std::string &path, ProjectEvidence *evi
         evidence->stack_top_sha256_before = top_before.empty() ? std::string() : sha256_of_text(top_before);
         evidence->stack_top_sha256_after = top_after.empty() ? std::string() : sha256_of_text(top_after);
         evidence->preserved_unknown_members = count_unknown_members(doc);
-        evidence->model_reference = doc.models.empty() ? std::string() : doc.models[0].reference;
+        evidence->model_references.clear();
+        for (const ProjectModel &written : doc.models)
+            evidence->model_references.push_back(written.reference);
         evidence->motion_reference = doc.models.empty() ? std::string() : doc.models[0].motion_source;
         evidence->graph_carrier = doc.graph.present ? project_blob_carrier(doc.graph.bytes) : "absent";
         evidence->graph_bytes = doc.graph.bytes.size();
@@ -436,10 +419,10 @@ ProjectEvidence TimelineSession::project_evidence() const {
     out.loaded = from_project();
     out.load_path = request_.project_load_path;
     out.load_format = project_.format;
-    if (!project_.models.empty()) {
-        out.model_reference = project_.models[0].reference;
+    for (const ProjectModel &loaded : project_.models)
+        out.model_references.push_back(loaded.reference);
+    if (!project_.models.empty())
         out.motion_reference = project_.models[0].motion_source;
-    }
     out.record_end = project_record_end_;
     out.live_end = static_cast<int>(scene_.timeline.end);
     out.graph_source = ik_graph_source_;

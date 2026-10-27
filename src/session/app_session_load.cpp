@@ -160,9 +160,9 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
             *error = fresh->last_error();
         return false;
     }
-    const std::string resolved_model = fresh->project_evidence().model_reference.empty()
-                                           ? std::string()
-                                           : project_resolve_reference(path, fresh->project_evidence().model_reference);
+    const std::vector<std::string> references = fresh->project_evidence().model_references;
+    const std::string resolved_model =
+        references.empty() ? std::string() : project_resolve_reference(path, references.front());
     if (!viewport_size_known()) {
         if (error != nullptr) {
             *error = "the real widget pixels of the viewport have not been handed to the session (now " +
@@ -184,7 +184,7 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
     gizmo_.adopt(*session_, gizmo_request);
     project_path_ = path;
     project_format_note_ = session_->project_format();
-    project_reference_note_ = session_->project_evidence().model_reference;
+    project_reference_note_ = references.empty() ? std::string() : references.front();
     model_path_ = resolved_model;
     motion_path_.clear();
     save_point_edit_version_ = session_->edit_version();
@@ -429,15 +429,16 @@ AppOutcome AppSession::save_project(const std::string &path, const std::string &
     save_point_edit_version_ = session_->edit_version();
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message =
-        "saving project " + quote(resolved) + ":" + std::to_string(evidence.document_bytes) +
-        " bytes sha256=" + evidence.document_sha256 + "; model reference " + quote(evidence.model_reference) +
-        "; the motion is EMBEDDED (bone keys " + std::to_string(evidence.bone_keys) + " / morph keys " +
-        std::to_string(evidence.morph_keys) + " / camera keys " + std::to_string(evidence.camera_keys) +
-        "); end frame: the load record end=" + std::to_string(evidence.record_end) +
-        " the live value end_live=" + std::to_string(evidence.live_end) +
-        "; * saving is not an undoable action (stack depth " + std::to_string(evidence.stack_depth_before) + " -> " +
-        std::to_string(evidence.stack_depth_after) + " is bit-for-bit unchanged) *";
+    outcome.message = "saving project " + quote(resolved) + ":" + std::to_string(evidence.document_bytes) +
+                      " bytes sha256=" + evidence.document_sha256 + "; model reference " +
+                      quote(evidence.model_references.empty() ? std::string() : evidence.model_references.front()) +
+                      "; the motion is EMBEDDED (bone keys " + std::to_string(evidence.bone_keys) + " / morph keys " +
+                      std::to_string(evidence.morph_keys) + " / camera keys " + std::to_string(evidence.camera_keys) +
+                      "); end frame: the load record end=" + std::to_string(evidence.record_end) +
+                      " the live value end_live=" + std::to_string(evidence.live_end) +
+                      "; * saving is not an undoable action (stack depth " +
+                      std::to_string(evidence.stack_depth_before) + " -> " +
+                      std::to_string(evidence.stack_depth_after) + " is bit-for-bit unchanged) *";
     return finish(std::move(outcome));
 }
 

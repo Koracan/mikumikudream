@@ -290,7 +290,8 @@ struct ProjectEvidence {
     bool saved = false;
     std::string load_path, save_path;
     std::string load_format;
-    std::string model_reference, motion_reference;
+    std::vector<std::string> model_references;
+    std::string motion_reference;
     int record_end = 0;
     int live_end = 0;
     std::size_t document_bytes = 0;
@@ -318,6 +319,9 @@ struct TimelineRun {
     std::string error;
     std::string model_path, motion_path;
     std::string model_name;
+    //   装载进这一份场景的模型实例数（= Scene::models 的大小）与物理世界装配进去的刚体数（= 步进器自己那份报告）。
+    std::size_t instances = 0;
+    std::size_t physics_bodies = 0;
     int start_frame = 0;
     int end_frame = 0;
     int fps = kTimelineFPS;
@@ -525,6 +529,10 @@ class TimelineSession {
     const std::vector<std::string> &log() const { return log_; }
     const Scene &scene() const { return scene_; }
     const SkeletonEvaluator &evaluator() const { return *evaluator_; }
+    //   物理世界自己那一份报告（装配进去的刚体与关节）：没有步进器时是一份空报告。
+    const PhysicsRunReport &physics_report() const {
+        return owned_stepper_ != nullptr ? owned_stepper_->report() : empty_physics_run_report();
+    }
 
     void skin_for_render(std::size_t instance) {
         if (evaluator_ != nullptr)

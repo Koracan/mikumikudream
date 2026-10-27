@@ -42,6 +42,7 @@ TimelineRun run_timeline(const TimelineRequest &request) {
     }
     session.set_named_frame_checks(true);
     TimelineRun run = session.meta();
+    run.instances = session.scene().models.size();
     run.log.clear();
     std::string named_digest_problem;
     if (!named_edit_data_digest(session, &run.edit_before_sha256, &named_digest_problem)) {
@@ -168,6 +169,7 @@ TimelineRun run_timeline(const TimelineRequest &request) {
     }
     run.evaluations = session.evaluations();
     run.world_steps = session.world_steps();
+    run.physics_bodies = session.physics_report().bodies.size();
     {
         const SeedPreroll seed = session.seed_preroll();
         run.seed_preroll_blend_steps = seed.blend_steps;
@@ -327,7 +329,8 @@ std::string timeline_run_json(const TimelineRun &run) {
            json::quote(run.carrier.not_reproducible() ? carrier_not_reproducible_text(run.carrier) : std::string());
     out += ", \"unchecked_reason\": " + json::quote(run.carrier.unchecked_reason) + "},\n";
     out += "  \"fps\": " + json::integer(run.fps) + ",\n";
-    out += "  \"instances\": 1,\n";
+    out += "  \"instances\": " + json::integer(static_cast<long long>(run.instances)) + ",\n";
+    out += "  \"physics_bodies\": " + json::integer(static_cast<long long>(run.physics_bodies)) + ",\n";
     out += "  \"frame_cache\": " + std::string(run.frame_cache ? "true" : "false") + ",\n";
     out += "  \"cache_corrupt\": " + json::quote(run.cache_corrupt) + ",\n";
     out += "  \"preview\": " + json::quote(run.preview) + ",\n";
@@ -380,7 +383,15 @@ std::string timeline_run_json(const TimelineRun &run) {
     out += ", \"load_path\": " + json::quote(run.project.load_path);
     out += ", \"save_path\": " + json::quote(run.project.save_path);
     out += ", \"load_format\": " + json::quote(run.project.load_format);
-    out += ", \"model_reference\": " + json::quote(run.project.model_reference);
+    out += ", \"model_references\": [";
+    for (std::size_t i = 0; i < run.project.model_references.size(); i++) {
+        if (i != 0)
+            out += ", ";
+        out += json::quote(run.project.model_references[i]);
+    }
+    out += "]";
+    out += ", \"model_reference\": " +
+           json::quote(run.project.model_references.empty() ? std::string() : run.project.model_references.front());
     out += ", \"motion_reference\": " + json::quote(run.project.motion_reference);
     out += ", \"record_end\": " + json::integer(run.project.record_end);
     out += ", \"live_end\": " + json::integer(run.project.live_end);
