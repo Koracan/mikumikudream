@@ -32,3 +32,4 @@
 - [0028](0028-layout-and-row-model.md)：版式固定，两块视图读一份行模型
 - [0029](0029-controllers-are-what-you-grab.md)：控制器是唯一能拖的东西，模型自带的 IK 骨是其中一种，接管不另记账
 - [0030](0030-fixtures-are-registered-not-rebuilt.md)：已提交的样机只登记不重造，新的样机由规格文本写
+- [0031](0031-operating-constraints-lock-the-editing-surface-only.md)：操作约束只锁编辑面，不锁求值
