@@ -87,18 +87,20 @@ struct AssetIdentity {
     std::string text() const;
 };
 
-//   资产几何的常驻缓存：同一个资产身份之下共用同一份资产几何，换资产之后是另一份。
+//   资产几何的常驻缓存：按资产身份各留一份。同一个资产身份（哪怕重新读进来一遍）仍是同一份，
+//   另一份资产是另一份 —— 而两份模型同处一个场景时谁也不会把谁挤掉。
 class AssetGeometryCache {
   public:
-    AssetGeometryRef geometry_for(const ModelInstance &model);
-    const AssetIdentity &identity() const { return identity_; }
-    std::size_t id() const { return geometry_ ? geometry_->id : 0; }
-    bool reused() const { return reused_; }
+    //   这一份模型的资产几何；reused = 这个身份已经在缓存里（上一批拿的就是它）。
+    AssetGeometryRef geometry_for(const ModelInstance &model, bool *reused);
+    std::size_t slot_count() const { return geometry_slots_.size(); }
 
   private:
-    AssetIdentity identity_;
-    AssetGeometryRef geometry_;
-    bool reused_ = false;
+    struct GeometrySlot {
+        AssetIdentity identity;
+        AssetGeometryRef geometry;
+    };
+    std::vector<GeometrySlot> geometry_slots_;
 };
 
 struct ViewportInstanceData {
@@ -112,6 +114,8 @@ struct ViewportInstanceData {
     MaterialSegments materials;
     std::size_t vertex_count = 0;
     std::size_t triangle_count = 0;
+    //   这一份实例的资产几何是不是缓存里已经有的那一份（同一批里第二份资产不算命中）。
+    bool asset_geometry_reused = false;
     std::string vertex_bytes_sha256;
     std::string index_bytes_sha256;
     std::string model_path;
@@ -146,10 +150,6 @@ struct ViewportScene {
     std::size_t vertex_bytes = 0;
     std::size_t index_bytes = 0;
     std::vector<std::string> log;
-    //   这一批指向的那一份资产几何（共享、不可变），以及它是不是上一批的那一份。
-    std::size_t asset_geometry_id = 0;
-    bool asset_geometry_reused = false;
-    AssetIdentity asset;
     //   这一批蒙了几次（装配那一半数出来的那一格）：姿态没变时它是 0。
     std::size_t skin_count = 0;
     //   骨骼叠加层的事实：开关关着时是空的（这一层一个像素也不画）。
@@ -167,8 +167,10 @@ struct ViewportSceneRequest {
     std::string instances_spec;
     int print_vertices = 8;
     std::string corrupt_vertex;
-    //   这条数据路径没有选中项：要画骨骼叠加层时，整组选中是空的、主选中也没有。
+    //   这条数据路径没有选中项：要画骨骼叠加层时，整组选中是空的、主选中也没有；画哪一份实例的骨由
+    //   bones_model 说（缺省 0，越界按名拒绝）。
     bool bones = false;
+    std::size_t bones_model = 0;
 };
 
 ViewportScene build_viewport_scene(const ViewportSceneRequest &request);

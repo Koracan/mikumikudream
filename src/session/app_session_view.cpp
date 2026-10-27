@@ -44,6 +44,17 @@ std::string vertex_buffer_cells(const AppSession &session) {
            " nobody has, and the allocations are how many blocks it ever had to ask for)";
 }
 
+//   资产几何那几格：这一批每一条实例各说一句（同一个对象 = 索引流与材质段命中）。
+std::string asset_geometry_cells(const std::vector<AppAssetGeometry> &geometries) {
+    std::string text;
+    for (std::size_t at = 0; at < geometries.size(); at++) {
+        text += (text.empty() ? "" : "; ") + std::string("instance ") + std::to_string(at) +
+                " asset_geometry_id=" + std::to_string(geometries[at].id) +
+                " asset_geometry_reused=" + (geometries[at].reused ? "yes" : "no");
+    }
+    return text.empty() ? std::string("no instance was assembled") : text;
+}
+
 } // namespace
 
 bool AppSession::resident_world_beat() {
@@ -170,6 +181,13 @@ AppAppearance AppSession::appearance() {
         return reading;
     reading.identity = assembly.scene.identity;
     reading.batch_sha256 = viewport_scene_digest(assembly.scene);
+    reading.skins = assembly.scene.skin_count;
+    for (const ViewportInstanceData &instance : assembly.scene.instances) {
+        AppAssetGeometry one;
+        one.id = instance.geometry ? instance.geometry->id : 0;
+        one.reused = instance.asset_geometry_reused;
+        reading.geometries.push_back(one);
+    }
     if (!assembly.scene.instances.empty()) {
         reading.vertices = assembly.scene.instances[0].vertex_count;
         reading.indices = assembly.scene.instances[0].indices.size();
@@ -213,11 +231,12 @@ AppOutcome AppSession::appearance_command(AppAppearance *reading, const std::str
                       " (it was assembled and its content digest was computed because this request named it:"
                       " the full-vertex skinning is the price of the assembly, and one more pass over those"
                       " bytes is the price of the digest)";
-    outcome.message += "; asset_geometry_id=" + std::to_string(asset_geometry_id()) +
-                       " asset_geometry_reused=" + (asset_geometry_reused() ? "yes" : "no") +
-                       " (the index stream and the material segments live in that one shared object: the same"
-                       " object means they hit, a new one means they were rebuilt; the vertex stream is this"
-                       " batch's own and is written again every time)";
+    outcome.message += "; " + asset_geometry_cells(found.geometries) +
+                       " (the index stream and the material segments live in those shared objects: the same object"
+                       " means they hit, a new one means they were rebuilt; each model of the scene has its own, so"
+                       " which one is current does not throw the other away)";
+    outcome.message += "; skin_count=" + std::to_string(found.skins) +
+                       " (how many instances this assembly skinned: the pose did not change, so none)";
     outcome.message += "; " + vertex_buffer_cells(*this);
     return finish_a_reading(std::move(outcome));
 }
@@ -304,11 +323,9 @@ AppOutcome AppSession::note_viewport_ledger(std::size_t uploads, const std::stri
     //   凭什么跳过：这一拍连同装配那一半的理由一起答出来——索引流与材质段住在共享的那一份
     //   资产几何里，同一个对象就是它们命中（不必重建），新的一个就是它们重建过。
     UploadFacts answered = facts;
-    answered.skipped =
-        facts.skipped + "; the assembly: the asset geometry #" + std::to_string(asset_geometry_id()) + " is " +
-        (asset_geometry_reused() ? "the same object as the previous batch (the index stream and the material segments"
-                                   " hit, they were not rebuilt)"
-                                 : "a new object (the index stream and the material segments were rebuilt)");
+    answered.skipped = facts.skipped + "; the assembly: " + asset_geometry_cells(appearance().geometries) +
+                       " (the same object as the previous batch means the index stream and the material segments hit,"
+                       " they were not rebuilt; a new one means they were rebuilt)";
     outcome.upload_last_facts = answered;
     const bool changed = first_identity != last_identity;
     outcome.message = "upload ledger (Viewport::uploads(), platform=" + platform + "): really uploaded " +

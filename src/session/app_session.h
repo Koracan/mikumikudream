@@ -203,11 +203,19 @@ struct AppExportProgressReport {
 struct AppIkGraph {
     bool has_session = false;
     bool has_graph = false;
+    //   这一读数说的是哪一份模型（当前模型那一格）与它自己的名字：图按模型各留一份，读数必须有主语。
+    std::size_t model = 0;
+    std::string model_reference;
+    std::string model_name;
     std::size_t constraints = 0;
     std::size_t derived = 0;
     std::size_t generated = 0;
     std::size_t driven_frames = 0;
     std::string source;
+    std::string sha256;
+    //   手上这一张图是不是这一份模型的（按名字加骨数）：不是的话它一个字也不驱动这一份。
+    bool matches_model = false;
+    std::string mismatch;
 };
 
 struct AppEvidence {
@@ -258,6 +266,12 @@ struct UploadFacts {
     std::string skipped;
 };
 
+//   一条实例的资产几何：缓存里哪一份对象，以及这一批是不是命中了已有的那一份。
+struct AppAssetGeometry {
+    std::size_t id = 0;
+    bool reused = false;
+};
+
 struct AppAppearance {
     bool has_session = false;
     bool attempted = false;
@@ -267,6 +281,9 @@ struct AppAppearance {
     std::size_t indices = 0;
     std::string identity;
     std::string batch_sha256;
+    //   这一批每一条实例各一份（切换当前模型不该换掉别人的那一份），以及这一拍蒙了几次。
+    std::vector<AppAssetGeometry> geometries;
+    std::size_t skins = 0;
     std::string problem;
 };
 
@@ -533,10 +550,8 @@ class AppSession : public mmdm::SessionMarker {
     //   交出来的还是这一批，不会被一份空装配盖掉。
     void hand_the_batch_in(ViewportScene batch);
 
-    //   这一批指向的那一份资产几何（共享、不可变），以及它是不是上一批的那一份：
-    //   同一个对象 = 索引流与材质段命中；新的一个 = 它们重建过。
-    std::size_t asset_geometry_id() const { return resident_assembly_.assets.id(); }
-    bool asset_geometry_reused() const { return resident_assembly_.assets.reused(); }
+    //   资产几何按资产身份各留一份：这一批指向的每一份都在批次自己的实例里（AppAppearance::geometries）。
+    std::size_t asset_geometry_slots() const { return resident_assembly_.assets.slot_count(); }
     //   顶点流缓冲那几格：写了几次、新分配了几块、写进了别人还拿着的那一块的几次（不变量：永远是 0）。
     std::size_t vertex_buffer_writes() const { return resident_assembly_.vertex_buffer_writes(); }
     std::size_t vertex_buffer_allocations() const { return resident_assembly_.vertex_buffer_allocations(); }

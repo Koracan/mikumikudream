@@ -575,10 +575,10 @@ void GizmoSession::adopt(TimelineSession &session, const GizmoSessionRequest &re
     note("[INFO] gizmo: viewport " + std::to_string(request_.width) + "x" + std::to_string(request_.height) +
          " aspect=" + float_text(viewport_aspect()) +
          " (the dump and the pick use the same camera and the same viewport pixels)");
-    if (timeline().has_ik_graph()) {
+    if (timeline().has_ik_graph(model_index())) {
         note(
-            "[INFO] gizmo: this session holds a CONSTRAINT GRAPH:" + std::to_string(ik_graph_constraints()) +
-            " constraints / " + std::to_string(ik_graph_driven_frames()) +
+            "[INFO] gizmo: this session holds a CONSTRAINT GRAPH for model " + std::to_string(model_index()) + ":" +
+            std::to_string(ik_graph_constraints()) + " constraints / " + std::to_string(ik_graph_driven_frames()) +
             " frame(s) driven by its controllers, text sha256=" + ik_graph_sha256() +
             " (it is a sibling of Scene, it is not in Scene and not in an edit request; a grab keys the controller and never writes this graph)");
     } else {
@@ -831,27 +831,28 @@ GizmoSession::TakeoverSubject GizmoSession::takeover_subject_of(const std::strin
     sampled.resize(*model);
     sampler.sample(static_cast<FrameIndex>(frame), sampled);
     subject.ik_on_at_frame = ik_switch_on(sampled, bone);
-    if (timeline().has_ik_graph()) {
+    if (const IkConstraintGraph *graph = timeline().ik_graph_of(model_index())) {
         std::size_t constraint = 0;
         BoneIndex resolved = -1;
         std::string error;
-        if (ik_takeover_resolve_subject(timeline().ik_graph(), skeleton, bone_name, constraint, resolved, error)) {
+        if (ik_takeover_resolve_subject(*graph, skeleton, bone_name, constraint, resolved, error)) {
             subject.is_graph_chain = true;
             subject.constraint = constraint;
             subject.chain_token = bone_name;
         }
     }
     if (!subject.ik_on_at_frame) {
-        subject.ik_off_message = subject.is_graph_chain
-                                     ? ik_takeover_ik_off_message(skeleton, timeline().ik_graph(), subject.constraint,
-                                                                  bone, static_cast<FrameIndex>(frame))
-                                     : ik_off_without_graph_text(skeleton, bone, static_cast<FrameIndex>(frame));
+        subject.ik_off_message =
+            subject.is_graph_chain
+                ? ik_takeover_ik_off_message(skeleton, *timeline().ik_graph_of(model_index()), subject.constraint, bone,
+                                             static_cast<FrameIndex>(frame))
+                : ik_off_without_graph_text(skeleton, bone, static_cast<FrameIndex>(frame));
     }
     return subject;
 }
 
 void GizmoSession::refuse_takeover(GizmoOpResult &result, const std::string &why) {
-    result.graph_sha_before = timeline().ik_graph_sha256();
+    result.graph_sha_before = timeline().ik_graph_sha256(model_index());
     result.graph_sha_after = result.graph_sha_before;
     result.graph_slot_before = timeline().edit_graph_slot();
     result.graph_slot_after = result.graph_slot_before;
@@ -866,14 +867,14 @@ void GizmoSession::run_takeover_for(GizmoOpResult &result, const TakeoverSubject
                                     const mmdm::BoneSelection &view) {
     result.takeover_attempted = true;
     result.takeover_chain = subject.chain_token;
-    result.graph_sha_before = timeline().ik_graph_sha256();
+    result.graph_sha_before = timeline().ik_graph_sha256(model_index());
     result.graph_slot_before = timeline().edit_graph_slot();
     IkTakeoverRequest request;
     request.model = view.model;
     request.chain = subject.chain_token;
     request.frame = frame;
     result.takeover = apply_takeover_request(timeline(), request, &view);
-    result.graph_sha_after = timeline().ik_graph_sha256();
+    result.graph_sha_after = timeline().ik_graph_sha256(model_index());
     result.graph_slot_after = timeline().edit_graph_slot();
     note("[INFO] gizmo: the takeover half bone '" + result.bone_name + "' chain='" + subject.chain_token +
          "' frame=" + std::to_string(frame) + "; operator '" + result.takeover.operator_name +

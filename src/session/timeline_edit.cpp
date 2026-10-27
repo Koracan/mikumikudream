@@ -105,10 +105,10 @@ BoneKeyRestore restore_target(const BoneKeyDelta &bone, bool undo) {
 
 }
 
-UndoOutcome TimelineSession::undo() { return redo_or_undo(true); }
-UndoOutcome TimelineSession::redo() { return redo_or_undo(false); }
+UndoOutcome TimelineSession::undo(std::size_t model) { return redo_or_undo(true, model); }
+UndoOutcome TimelineSession::redo(std::size_t model) { return redo_or_undo(false, model); }
 
-UndoOutcome TimelineSession::redo_or_undo(bool undo_direction) {
+UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model) {
     UndoOutcome out;
     out.attempted = true;
     out.depth_before = undo_stack_.depth();
@@ -135,7 +135,7 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction) {
         out.bone = subject.bone;
         out.frame = static_cast<int>(subject.frame);
     }
-    out.graph_sha256_before = ik_graph_sha256();
+    out.graph_sha256_before = ik_graph_sha256(model);
 
     const std::size_t count = entry->deltas.size();
     for (std::size_t step = 0; step < count; step++) {
@@ -143,23 +143,26 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction) {
         const EditDelta &delta = entry->deltas[index];
         if (delta.kind == EditDeltaKind::IkGraph) {
             const IkGraphDelta &image = delta.graph_image;
+            //   还原落在这一笔自己点名的那一份模型上：图绑到模型上仍按名字加骨数，落错一份当场按名拒绝。
             const std::string &text = undo_direction ? image.graph_before : image.graph_after;
+            out.graph_model = image.model;
             if (text.empty()) {
-                clear_ik_graph();
+                clear_ik_graph(image.model);
                 out.graph_restored = true;
             } else {
                 std::string graph_error;
                 const std::string &source = undo_direction ? image.source_before : image.source_after;
                 const std::string &origin = undo_direction ? image.origin_before : image.origin_after;
-                out.graph_restored = set_ik_graph_text(text, source, origin, &graph_error);
+                out.graph_restored = set_ik_graph_text(image.model, text, source, origin, &graph_error);
                 if (!out.graph_restored)
                     out.graph_problem = graph_error;
             }
             if (!out.graph_restored) {
                 out.problem = std::string("undo stack: ") + action + " was refused while restoring the " +
                               std::to_string(step + 1) + "/" + std::to_string(count) +
-                              "-th delta (the constraint graph image) (the session's single graph write point says:" +
-                              out.graph_problem + "). The cursor does NOT move (this step did not happen)";
+                              "-th delta (the constraint graph of model " + std::to_string(image.model) +
+                              ") (the session's single graph write point says:" + out.graph_problem +
+                              "). The cursor does NOT move (this step did not happen)";
                 break;
             }
             if (step + 1 == count)
@@ -253,7 +256,7 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction) {
     out.depth_after = undo_stack_.depth();
     out.cursor_after = undo_stack_.cursor();
     out.top_after = undo_stack_.top_serialized();
-    out.graph_sha256_after = ik_graph_sha256();
+    out.graph_sha256_after = ik_graph_sha256(model);
     log_.push_back(std::string("[INFO] timeline: ") + action + " '" + out.label + "' graph half: sha256 " +
                    (out.graph_sha256_before.empty() ? std::string("absent") : out.graph_sha256_before) + " -> " +
                    (out.graph_sha256_after.empty() ? std::string("absent") : out.graph_sha256_after) +
@@ -325,7 +328,7 @@ std::size_t count_unknown_members(const ProjectDocument &doc) {
 
 }
 
-void TimelineSession::fill_project_document(const std::string &path, ProjectDocument *doc) const {
+void TimelineSession::fill_project_document(const std::string &path, std::size_t model, ProjectDocument *doc) const {
     doc->format = kProjectFormat;
     doc->fps = kTimelineFPS;
     doc->start_frame = static_cast<int>(scene_.timeline.start);
@@ -339,11 +342,11 @@ void TimelineSession::fill_project_document(const std::string &path, ProjectDocu
     doc->session.profile = request_.profile;
     doc->session.substeps = request_.substeps;
     doc->session.frame_cache = request_.frame_cache;
-    if (has_ik_graph_) {
+    if (has_ik_graph(model)) {
         doc->graph.present = true;
         doc->graph.format = kProjectIkGraphFormat;
-        doc->graph.source = ik_graph_source_;
-        doc->graph.bytes = ik_graph_text();
+        doc->graph.source = ik_graph_source(model);
+        doc->graph.bytes = ik_graph_text(model);
     } else {
         doc->graph.present = false;
         doc->graph.format.clear();
@@ -365,11 +368,11 @@ void TimelineSession::fill_project_document(const std::string &path, ProjectDocu
     }
 }
 
-bool TimelineSession::save_project(const std::string &path, ProjectEvidence *evidence) {
+bool TimelineSession::save_project(const std::string &path, std::size_t model, ProjectEvidence *evidence) {
     if (evidence != nullptr)
         evidence->error.clear();
     ProjectDocument doc = project_;
-    fill_project_document(path, &doc);
+    fill_project_document(path, model, &doc);
     std::string text;
     std::string error;
     if (!project_write(doc, &text, &error)) {
@@ -464,7 +467,7 @@ std::string TimelineSession::model_reference(std::size_t index) const {
     return std::string();
 }
 
-ProjectEvidence TimelineSession::project_evidence() const {
+ProjectEvidence TimelineSession::project_evidence(std::size_t model) const {
     ProjectEvidence out;
     out.loaded = from_project();
     out.load_path = request_.project_load_path;
@@ -475,11 +478,11 @@ ProjectEvidence TimelineSession::project_evidence() const {
         out.motion_reference = project_.models[0].motion_source;
     out.record_end = project_record_end_;
     out.live_end = static_cast<int>(scene_.timeline.end);
-    out.graph_source = ik_graph_source_;
-    if (has_ik_graph_) {
-        const std::string text = ik_graph_text();
+    out.graph_source = ik_graph_source(model);
+    if (has_ik_graph(model)) {
+        const std::string text = ik_graph_text(model);
         out.graph_bytes = text.size();
-        out.graph_sha256 = ik_graph_sha256();
+        out.graph_sha256 = ik_graph_sha256(model);
         out.graph_carrier = project_blob_carrier(text);
     } else {
         out.graph_carrier = "absent";

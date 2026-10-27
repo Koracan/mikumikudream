@@ -11,12 +11,12 @@ void borrow_session_for_operator(const std::string &operator_name, TimelineSessi
     if (ctx == nullptr || session == nullptr)
         return;
     ctx->scene_read = &session->scene();
-    ctx->ik_graph_read = session->has_ik_graph() ? &session->ik_graph() : nullptr;
+    ctx->ik_graph_read = session->ik_graph_of(ctx->active_model);
     const Operator *op = Registry::instance().find(operator_name);
     if (op == nullptr || !op->declaration.writes_edit_data)
         return;
     ctx->scene = &session->scene_for_write_back();
-    ctx->ik_graph = session->ik_graph_for_write_back();
+    ctx->ik_graph = session->ik_graph_for_write_back(ctx->active_model);
 }
 
 SessionBorrow::SessionBorrow(AppSession *session, mmdm::HostMarker *host, std::string surface)
@@ -29,13 +29,14 @@ mmdm::InteractionContext &SessionBorrow::borrow(const std::string &operator_name
     ctx_.session = session_;
     ctx_.host = host_;
     ctx_.surface = surface_;
+    //   借图画在哪一份模型上先落地：借条里那一格是"这一条算子动的是哪一份"，读与写两侧都读它。
+    const AppState state = session_->state();
+    ctx_.active_model = state.model_index;
     TimelineSession *timeline = session_->timeline_session();
     if (timeline != nullptr) {
         borrow_session_for_operator(operator_name, timeline, &ctx_);
         ctx_.journal = &timeline->undo_stack();
     }
-    const AppState state = session_->state();
-    ctx_.active_model = state.model_index;
     ctx_.frame = static_cast<FrameIndex>(state.frame);
     selection_.model = state.model_index;
     selection_.bones.clear();

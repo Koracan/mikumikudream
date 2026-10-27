@@ -600,7 +600,7 @@ EditOutcome apply_takeover_request(TimelineSession &session, const IkTakeoverReq
     ctx.frame = static_cast<FrameIndex>(request.frame);
     ctx.journal = &session.undo_stack();
     ctx.selection = selection;
-    ctx.ik_graph = session.ik_graph_for_write_back();
+    ctx.ik_graph = session.ik_graph_for_write_back(ctx.active_model);
 
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
     Params params;
@@ -616,7 +616,7 @@ EditOutcome apply_takeover_request(TimelineSession &session, const IkTakeoverReq
     outcome.wrote_edit = outcome.ok && result.changed_edit_data;
     outcome.changed = outcome.wrote_edit;
     if (outcome.ok) {
-        const std::string text = session.ik_graph_text();
+        const std::string text = session.ik_graph_text(ctx.active_model);
         outcome.product_bytes = text.size();
         outcome.product_sha256 = sha256_of_text(text);
     }

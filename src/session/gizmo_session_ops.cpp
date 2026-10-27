@@ -774,8 +774,12 @@ GizmoOpResult GizmoSession::run_op_inner(const GizmoOp &op, int index) {
                            std::to_string(skeleton.bones.size()) + " bones)";
             return result;
         }
+        const std::size_t was = selection_.model;
         selection_.model = model;
         selection_.apply(static_cast<BoneIndex>(op.bone), op.select_mode);
+        //   当前模型换了一份：它自己的图与它自己的动作在这里第一次见面（派生不是一次编辑，只填空的那一格）。
+        if (was != model)
+            timeline().derive_the_ik_graph_for(model);
         result.ok = true;
         result.bone = selection_.main();
         result.bone_name = skeleton.bones[static_cast<std::size_t>(op.bone)].name;
@@ -889,7 +893,7 @@ GizmoOpResult GizmoSession::run_undo_op(const GizmoOp &op, int index) {
 
     //   撤销清空候选姿态：候选说的是"将要写进去的那一份"，编辑数据一被撤回去，它就不再是那一份了。
     timeline().clear_gesture_override();
-    const UndoOutcome outcome = redo ? timeline().redo() : timeline().undo();
+    const UndoOutcome outcome = redo ? timeline().redo(model_index()) : timeline().undo(model_index());
     result.undo_attempted = outcome.attempted;
     result.undo_ok = outcome.ok;
     result.undo_problem = outcome.problem;

@@ -163,7 +163,8 @@ struct IntendedIkSwitch {
 
 }
 
-bool TimelineSession::collapse_controllers_into_plain_fk(ControllerFoldReport *report, std::string *problem) {
+bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, ControllerFoldReport *report,
+                                                         std::string *problem) {
     const auto fail = [this, report, problem](const std::string &message) {
         if (problem != nullptr)
             *problem = message;
@@ -181,23 +182,30 @@ bool TimelineSession::collapse_controllers_into_plain_fk(ControllerFoldReport *r
     if (scene_.models.empty())
         return fail("collapse_controllers: this session holds no model instance, so there is no skeleton to fold a"
                     " controller into - nothing was written");
-    if (!has_ik_graph_ || ik_graph_.constraints.empty())
-        return fail("collapse_controllers: this session holds no constraint graph (build_controllers or"
-                    " build_ik_graph first), so no controller drives any chain - nothing was written");
+    if (index >= scene_.models.size())
+        return fail("collapse_controllers: there is no model " + std::to_string(index) + " in this session (" +
+                    std::to_string(scene_.models.size()) +
+                    " model instance(s)) - the fold works on the graph of the model it names, and an out of range"
+                    " index is not read as model 0; nothing was written");
+    if (!has_ik_graph(index) || ik_graph_of(index)->constraints.empty())
+        return fail("collapse_controllers: this session holds no constraint graph for model " + std::to_string(index) +
+                    " (build_controllers or build_ik_graph first), so no controller drives any chain - nothing was"
+                    " written");
+    const IkConstraintGraph &graph = *ik_graph_of(index);
 
-    ModelInstance &model = scene_.models[0];
+    ModelInstance &model = scene_.models[index];
     const DeformSkeleton &skeleton = model.skeleton;
     const FrameIndex max_frame = model.motion.max_frame;
     if (report != nullptr)
-        report->constraints = ik_graph_.constraints.size();
+        report->constraints = graph.constraints.size();
 
     std::map<FrameIndex, std::vector<std::size_t>> driven;
-    for (std::size_t index = 0; index < ik_graph_.constraints.size(); index++) {
-        const std::string name = ik_constraint_controller_name(ik_graph_.constraints[index]);
+    for (std::size_t at = 0; at < graph.constraints.size(); at++) {
+        const std::string name = ik_constraint_controller_name(graph.constraints[at]);
         if (name.empty())
             continue;
         for (FrameIndex frame : keyed_frames_of(model, name))
-            driven[frame].push_back(index);
+            driven[frame].push_back(at);
     }
     if (report != nullptr)
         report->driven_frames = driven.size();
@@ -288,8 +296,8 @@ bool TimelineSession::collapse_controllers_into_plain_fk(ControllerFoldReport *r
         //   （ik_bone_driving），不是另抄一份「哪条 IK 碰这条链」。盖着的那几条在这一帧关掉、
         //   区间之后那一帧按源动作恢复——这两笔的语义只有 motion_edit 的 ik_switch_concession 一份。
         std::set<BoneIndex> blocking;
-        for (std::size_t index : entry.second) {
-            const IkConstraint &constraint = ik_graph_.constraints[index];
+        for (std::size_t at : entry.second) {
+            const IkConstraint &constraint = graph.constraints[at];
             if (ik_off_here(frame, constraint) >= 0)
                 continue;
             for (std::size_t bone : bones_to_fold(skeleton, constraint)) {
@@ -311,7 +319,7 @@ bool TimelineSession::collapse_controllers_into_plain_fk(ControllerFoldReport *r
                 continue;
             InteractionContext ctx;
             ctx.scene = &scratch;
-            ctx.active_model = 0;
+            ctx.active_model = index;
             ctx.frame = concession.off_frame;
             const IkSwitchEditOutcome off = set_ik_switch(ctx, name, concession.off_frame, false);
             if (!off.ok) {
@@ -345,8 +353,8 @@ bool TimelineSession::collapse_controllers_into_plain_fk(ControllerFoldReport *r
             switched_bones.insert(name);
         }
 
-        for (std::size_t index : entry.second) {
-            const IkConstraint &constraint = ik_graph_.constraints[index];
+        for (std::size_t at : entry.second) {
+            const IkConstraint &constraint = graph.constraints[at];
             const std::string controller = ik_constraint_controller_name(constraint);
             const BoneIndex ik_bone = ik_off_here(frame, constraint);
             if (ik_bone >= 0) {
@@ -428,11 +436,11 @@ bool TimelineSession::collapse_controllers_into_plain_fk(ControllerFoldReport *r
                 write.rotation = Vec4{anim_new.x, anim_new.y, anim_new.z, anim_new.w};
                 InteractionContext ctx;
                 ctx.scene = &scratch;
-                ctx.active_model = 0;
+                ctx.active_model = index;
                 ctx.frame = frame;
                 ctx.journal = nullptr;
                 BoneKeyEdit edit;
-                edit.model = 0;
+                edit.model = index;
                 edit.bone = skeleton.bones[bone].name;
                 edit.frame = frame;
                 edit.has_translation = true;
@@ -524,7 +532,7 @@ bool TimelineSession::collapse_controllers_into_plain_fk(ControllerFoldReport *r
     for (const IntendedIkSwitch &write : switches) {
         InteractionContext ctx;
         ctx.scene = &scene_for_write_back();
-        ctx.active_model = 0;
+        ctx.active_model = index;
         ctx.frame = write.frame;
         ctx.journal = &undo_stack_;
         const IkSwitchEditOutcome outcome = set_ik_switch(ctx, write.bone, write.frame, write.enabled);
@@ -559,7 +567,7 @@ bool TimelineSession::collapse_controllers_into_plain_fk(ControllerFoldReport *r
 
     std::size_t controller_keys = 0;
     for (const IntendedControllerDrop &drop : drops) {
-        const ControllerTrack *track = find_controller_track(scene_.models[0].motion, drop.name);
+        const ControllerTrack *track = find_controller_track(scene_.models[index].motion, drop.name);
         if (track == nullptr)
             continue;
         ControllerKeyframe found;
@@ -574,7 +582,7 @@ bool TimelineSession::collapse_controllers_into_plain_fk(ControllerFoldReport *r
         if (!has)
             continue;
         ControllerKeyRestore restore;
-        restore.model = 0;
+        restore.model = index;
         restore.name = drop.name;
         restore.track_present = true;
         restore.parent_bone = track->parent_bone;
@@ -583,7 +591,7 @@ bool TimelineSession::collapse_controllers_into_plain_fk(ControllerFoldReport *r
         restore.record_present = false;
         EditDelta delta;
         delta.kind = EditDeltaKind::ControllerKeys;
-        delta.controller.model = 0;
+        delta.controller.model = index;
         delta.controller.name = drop.name;
         delta.controller.had_track = true;
         delta.controller.has_track = true;
