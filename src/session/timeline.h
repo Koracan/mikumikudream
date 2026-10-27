@@ -657,6 +657,8 @@ class TimelineSession {
     UndoOutcome redo_or_undo(bool undo_direction, std::size_t model);
     //   时间轴那几格派生量的唯一重算点：编辑之后与换模型之后都走这里，两个入口只差日志里那一个词。
     MotionRange recompute_the_range(std::size_t model, const std::string &why);
+    //   只重算数字（哪一份动作的末尾、live range 到哪里）：编辑之后要连缓存与世界一起作废，换模型不要。
+    MotionRange recompute_the_numbers(std::size_t model);
 
     FrameIndex true_max_key_frame(std::size_t model) const;
     //   追加的撤销：模型只追加，所以只有末尾那一份拿得掉。

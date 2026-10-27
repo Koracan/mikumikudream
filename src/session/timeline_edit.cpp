@@ -322,13 +322,41 @@ MotionRange TimelineSession::refresh_after_edit(std::size_t model) {
 }
 
 void TimelineSession::follow_the_current_model(std::size_t model) {
-    recompute_the_range(model, "for the current model (model " + std::to_string(model) + ")");
+    const MotionRange range = recompute_the_numbers(model);
+    //   换模型不是一次编辑：动作数据一个字节没变，所以帧缓存不丢、编辑版本不动（同一帧的姿态还是那一份，
+    //   11 的几何格与 09 的派生量都不该因为「现在站在谁身上」而重算一遍）。只有 live range 真的换了跨度时，
+    //   世界那一路的输入才是另一个，下一次 seek 自己重建。
+    if (range.changed)
+        world_results_stale_ = true;
     const FrameIndex end = scene_.timeline.end;
     if (display_frame_ >= 0 && static_cast<FrameIndex>(display_frame_) > end)
         stand_on(end, CursorMove::TheUserNamedIt);
 }
 
 MotionRange TimelineSession::recompute_the_range(std::size_t model, const std::string &why) {
+    MotionRange range = recompute_the_numbers(model);
+    range.cache_entries_dropped = cache_.size();
+    cache_.clear();
+    frames_.clear();
+    if (world_starts_over()) {
+        world_frame_ = -1;
+    } else {
+        world_results_stale_ = true;
+    }
+    if (range.changed)
+        note_edit_data_may_have_changed();
+    log_.push_back("[INFO] timeline: the motion range recomputed " + why + ": model " + std::to_string(model) +
+                   " max_frame " + std::to_string(range.max_frame_before) + " -> " +
+                   std::to_string(range.max_frame_after) + "; timeline end frame " +
+                   std::to_string(range.timeline_end_before) + " -> " + std::to_string(range.timeline_end_after) +
+                   "; frame cache invalidated " + std::to_string(range.cache_entries_dropped) +
+                   " entries"
+                   " (max_frame is a derived quantity: this function recomputes it and stores no second true value)" +
+                   (range.stale_before.empty() ? "" : "; the naming before the recompute: " + range.stale_before));
+    return range;
+}
+
+MotionRange TimelineSession::recompute_the_numbers(std::size_t model) {
     MotionRange range;
     range.max_frame_before = motion_end(model);
     range.timeline_end_before = scene_.timeline.end;
@@ -348,27 +376,7 @@ MotionRange TimelineSession::recompute_the_range(std::size_t model, const std::s
     if (has_model)
         scene_.models[model].motion.max_frame = true_max;
     scene_.timeline.end = true_max;
-    if (range.changed)
-        note_edit_data_may_have_changed();
-
-    range.cache_entries_dropped = cache_.size();
-    cache_.clear();
-    frames_.clear();
-    if (world_starts_over()) {
-        world_frame_ = -1;
-    } else {
-        world_results_stale_ = true;
-    }
-
     range.stale_after = stale_max_frame_warning(model_motion, camera_motion);
-    log_.push_back("[INFO] timeline: the motion range recomputed " + why + ": model " + std::to_string(model) +
-                   " max_frame " + std::to_string(range.max_frame_before) + " -> " +
-                   std::to_string(range.max_frame_after) + "; timeline end frame " +
-                   std::to_string(range.timeline_end_before) + " -> " + std::to_string(range.timeline_end_after) +
-                   "; frame cache invalidated " + std::to_string(range.cache_entries_dropped) +
-                   " entries"
-                   " (max_frame is a derived quantity: this function recomputes it and stores no second true value)" +
-                   (range.stale_before.empty() ? "" : "; the naming before the recompute: " + range.stale_before));
     return range;
 }
 
