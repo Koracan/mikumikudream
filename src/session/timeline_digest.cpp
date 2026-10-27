@@ -406,21 +406,44 @@ std::string scene_edit_digest(const Scene &scene) {
 constexpr const char *kSessionEditDigestVersion = "mmdm.edit-digest.session/1";
 constexpr const char *kEditGraphAbsent = "graph=absent";
 
-std::string TimelineSession::ik_graph_text() const {
-    return has_ik_graph_ ? ik_constraint_graph_to_text(ik_graph_) : std::string();
+TimelineSession::IkGraphSlot &TimelineSession::slot_at(std::size_t model) {
+    if (ik_graphs_.size() <= model)
+        ik_graphs_.resize(model + 1);
+    return ik_graphs_[model];
 }
 
-std::string TimelineSession::ik_graph_sha256() const {
-    if (!has_ik_graph_)
+const TimelineSession::IkGraphSlot &TimelineSession::slot_at(std::size_t model) const {
+    static const IkGraphSlot kNoSlot;
+    return model < ik_graphs_.size() ? ik_graphs_[model] : kNoSlot;
+}
+
+bool TimelineSession::has_ik_graph(std::size_t model) const { return slot_at(model).has; }
+
+const IkConstraintGraph *TimelineSession::ik_graph_of(std::size_t model) const {
+    const IkGraphSlot &slot = slot_at(model);
+    return slot.has ? &slot.graph : nullptr;
+}
+
+const std::string &TimelineSession::ik_graph_source(std::size_t model) const { return slot_at(model).source; }
+
+const std::string &TimelineSession::ik_graph_origin(std::size_t model) const { return slot_at(model).origin; }
+
+std::string TimelineSession::ik_graph_text(std::size_t model) const {
+    const IkConstraintGraph *graph = ik_graph_of(model);
+    return graph != nullptr ? ik_constraint_graph_to_text(*graph) : std::string();
+}
+
+std::string TimelineSession::ik_graph_sha256(std::size_t model) const {
+    const std::string text = ik_graph_text(model);
+    if (text.empty())
         return std::string();
-    const std::string text = ik_graph_text();
     Sha256 hash;
     hash.update(reinterpret_cast<const std::uint8_t *>(text.data()), text.size());
     return hash.hex_digest();
 }
 
-bool TimelineSession::set_ik_graph_text(const std::string &text, const std::string &source, const std::string &origin,
-                                        std::string *error) {
+bool TimelineSession::set_ik_graph_text(std::size_t model, const std::string &text, const std::string &source,
+                                        const std::string &origin, std::string *error) {
     const auto fail = [error](const std::string &message) {
         if (error != nullptr)
             *error = message;
@@ -434,33 +457,80 @@ bool TimelineSession::set_ik_graph_text(const std::string &text, const std::stri
     if (scene_.models.empty())
         return fail(
             "the session has no model instance yet: the constraint graph must be reconciled against the model (bone names / bone count)");
+    if (model >= scene_.models.size())
+        return fail("there is no model " + std::to_string(model) + " in this session: it holds " +
+                    std::to_string(scene_.models.size()) +
+                    " model instance(s), and a graph is put on the model it names - an out of range index is"
+                    " refused instead of being read as model 0");
     std::string match_error;
-    if (!ik_constraint_graph_matches_model(graph, scene_.models[0], match_error)) {
-        return fail("the constraint graph does not match the model (" + match_error +
+    if (!ik_constraint_graph_matches_model(graph, scene_.models[model], match_error)) {
+        return fail("the constraint graph does not match the model '" + scene_.models[model].name + "' (" +
+                    match_error +
                     ") - putting A's graph onto B would silently corrupt B's motion, so loading is refused here");
     }
-    ik_graph_ = std::move(graph);
-    has_ik_graph_ = true;
-    ik_graph_source_ = source;
-    ik_graph_origin_ = origin;
+    IkGraphSlot &slot = slot_at(model);
+    slot.graph = std::move(graph);
+    slot.has = true;
+    slot.source = source;
+    slot.origin = origin;
     note_edit_data_may_have_changed();
     return true;
 }
 
-void TimelineSession::clear_ik_graph() {
-    if (!has_ik_graph_ && ik_graph_source_.empty() && ik_graph_origin_ == kIkGraphOriginNone)
+bool TimelineSession::install_the_ik_graph_where_it_matches(const std::string &text, const std::string &source,
+                                                            const std::string &origin, std::size_t *installed,
+                                                            std::string *error) {
+    IkConstraintGraph graph;
+    std::string parse_error;
+    if (!ik_constraint_graph_from_text(text, graph, parse_error)) {
+        if (error != nullptr)
+            *error = std::string("the constraint graph does not parse (the SINGLE parser says:") + parse_error + ")";
+        return false;
+    }
+    for (std::size_t model = 0; model < scene_.models.size(); model++) {
+        std::string match_error;
+        if (!ik_constraint_graph_matches_model(graph, scene_.models[model], match_error))
+            continue;
+        if (!set_ik_graph_text(model, text, source, origin, error))
+            return false;
+        if (installed != nullptr)
+            *installed = model;
+        return true;
+    }
+    if (error != nullptr)
+        *error = std::string("no model of this session answers to that graph's bone names and bone count (") +
+                 std::to_string(scene_.models.size()) +
+                 " model instance(s) checked): putting A's graph onto B would silently corrupt B's motion, so"
+                 " loading is refused here";
+    return false;
+}
+
+void TimelineSession::clear_ik_graph(std::size_t model) {
+    IkGraphSlot &slot = slot_at(model);
+    if (!slot.has && slot.source.empty() && slot.origin == kIkGraphOriginNone)
         return;
-    ik_graph_ = IkConstraintGraph{};
-    has_ik_graph_ = false;
-    ik_graph_source_.clear();
-    ik_graph_origin_ = kIkGraphOriginNone;
+    slot.graph = IkConstraintGraph{};
+    slot.has = false;
+    slot.source.clear();
+    slot.origin = kIkGraphOriginNone;
     note_edit_data_may_have_changed();
 }
 
 std::string TimelineSession::edit_graph_slot() const {
-    if (!has_ik_graph_)
-        return kEditGraphAbsent;
-    return "graph=" + ik_graph_sha256();
+    //   只有一格图时这一格就是它自己的 sha（与只有一份模型时的读数同一句）；不止一格时点出是哪一份模型的那一张。
+    std::string text;
+    std::string one;
+    std::size_t held = 0;
+    for (std::size_t model = 0; model < ik_graphs_.size(); model++) {
+        if (!has_ik_graph(model))
+            continue;
+        held++;
+        one = ik_graph_sha256(model);
+        text += (text.empty() ? "" : "/") + std::to_string(model) + ":" + one;
+    }
+    if (held == 0)
+        return std::string(kEditGraphAbsent);
+    return "graph=" + (held == 1 ? one : text);
 }
 
 std::string TimelineSession::edit_digest_now() const {

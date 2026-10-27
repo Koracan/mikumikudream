@@ -200,11 +200,19 @@ struct AppExportProgressReport {
 struct AppIkGraph {
     bool has_session = false;
     bool has_graph = false;
+    //   这一读数说的是哪一份模型（当前模型那一格）与它自己的名字：图按模型各留一份，读数必须有主语。
+    std::size_t model = 0;
+    std::string model_reference;
+    std::string model_name;
     std::size_t constraints = 0;
     std::size_t derived = 0;
     std::size_t generated = 0;
     std::size_t driven_frames = 0;
     std::string source;
+    std::string sha256;
+    //   手上这一张图是不是这一份模型的（按名字加骨数）：不是的话它一个字也不驱动这一份。
+    bool matches_model = false;
+    std::string mismatch;
 };
 
 struct AppEvidence {
@@ -458,7 +466,7 @@ class AppSession : public mmdm::SessionMarker {
     AppOutcome note_quit(bool closes, const std::string &note, const std::string &action = std::string());
 
     AppState state() const;
-    //   当前模型就是选择里那一格（ADR 0026）；没有会话时是 0，越界由读者点名拒绝。
+    //   当前模型就是选择里那一格；没有会话时是 0，越界由读者点名拒绝。
     std::size_t current_model() const;
     //   当前模型那一份 reference（工程里写下的那一段，或者读进来的那个文件）。
     std::string current_model_reference() const;
@@ -571,8 +579,8 @@ class AppSession : public mmdm::SessionMarker {
                           const std::string &model_pin = std::string());
     AppOutcome set_frame(int frame, const std::string &action = std::string());
     //   model = -1：落在当前模型那一格上；给了一个号就落在它上面（越界按名拒绝，不读成 0）。
-    AppOutcome select_bone(int index, SelectMode mode = SelectMode::Replace,
-                           const std::string &action = std::string(), long long model = -1);
+    AppOutcome select_bone(int index, SelectMode mode = SelectMode::Replace, const std::string &action = std::string(),
+                           long long model = -1);
     AppOutcome pick(float px, float py, const std::string &action = std::string());
     AppOutcome select_model(const std::string &action = std::string());
     AppOutcome build_ik_graph(bool force, const std::string &action = std::string());

@@ -105,9 +105,9 @@ TimelineRun run_timeline(const TimelineRequest &request) {
             }
         }
     }
-    run.project = session.project_evidence();
+    run.project = session.project_evidence(0);
     if (run.error.empty() && !request.project_save_path.empty()) {
-        session.save_project(request.project_save_path, &run.project);
+        session.save_project(request.project_save_path, 0, &run.project);
     }
     if (run.error.empty() && !request.project_motion_out.empty()) {
         std::vector<std::uint8_t> bytes;
@@ -133,13 +133,13 @@ TimelineRun run_timeline(const TimelineRequest &request) {
         }
     }
     if (run.error.empty() && !request.project_graph_out.empty()) {
-        if (!session.has_ik_graph()) {
+        if (!session.has_ik_graph(0)) {
             run.project.write_error =
                 "this session has NO constraint graph: --project-write-graph has nothing to write (better write nothing than write an empty file"
                 " passing itself off as the graph)";
             run.error = run.project.write_error;
         } else {
-            const std::string text = session.ik_graph_text();
+            const std::string text = session.ik_graph_text(0);
             std::string write_error;
             if (!write_binary_file(request.project_graph_out, text.data(), text.size(), &write_error)) {
                 run.project.write_error = write_error;
@@ -180,13 +180,13 @@ TimelineRun run_timeline(const TimelineRequest &request) {
     run.rewinds = session.rewinds();
     run.warn_codes = session.warn_codes();
     run.cache_size = session.cache_size();
-    run.ik_graph_constraints = session.has_ik_graph() ? session.ik_graph().constraints.size() : 0;
-    run.ik_graph_driven_frames =
-        session.has_ik_graph() && !session.scene().models.empty()
-            ? ik_constraint_graph_driven_frames(session.ik_graph(), session.scene().models[0].motion)
-            : 0;
-    run.ik_graph_text_sha256 = session.ik_graph_sha256();
-    run.ik_graph_text_bytes = session.has_ik_graph() ? session.ik_graph_text().size() : 0;
+    const IkConstraintGraph *graph = session.ik_graph_of(0);
+    run.ik_graph_constraints = graph != nullptr ? graph->constraints.size() : 0;
+    run.ik_graph_driven_frames = graph != nullptr && !session.scene().models.empty()
+                                     ? ik_constraint_graph_driven_frames(*graph, session.scene().models[0].motion)
+                                     : 0;
+    run.ik_graph_text_sha256 = session.ik_graph_sha256(0);
+    run.ik_graph_text_bytes = graph != nullptr ? session.ik_graph_text(0).size() : 0;
     std::string after_digest_problem;
     const bool named_the_after_digest = named_edit_data_digest(session, &run.edit_after_sha256, &after_digest_problem);
     run.edit_unchanged = named_the_after_digest && run.edit_before_sha256 == run.edit_after_sha256;

@@ -328,7 +328,7 @@ GizmoOpResult GizmoSession::run_controllers_op(const GizmoOp &op, int index) {
     }
     IkControllerBuildReport report;
     std::string problem;
-    const bool ok = timeline().build_controllers_from_model(false, &report, &problem);
+    const bool ok = timeline().build_controllers_from_model(model_index(), false, &report, &problem);
     for (const std::string &line : report.chain_lines)
         note(line);
     for (const std::string &line : report.refused)

@@ -404,6 +404,8 @@ struct UndoOutcome {
     int frame = 0;
     MotionRange range;
     bool graph_restored = false;
+    //   这一笔的图落在哪一份模型上（没有图那一笔时它是 0，而 before/after 报的是调用者站着的那一份）。
+    std::size_t graph_model = 0;
     std::string graph_sha256_before, graph_sha256_after;
     std::string graph_problem;
     std::string restore_problem;
@@ -442,23 +444,42 @@ class TimelineSession {
     long long content_digests_computed() const { return content_digests_computed_; }
     std::string preview_text() const { return world_start_point_text(world_policy_.start()); }
 
-    std::string edit_graph_slot() const;
+    //   图与它自己的两个来源格：会话按模型各留一格（"哪一份模型的图"由下标说，"这张图是不是它的"
+    //   仍按名字加骨数说 —— 两份模型可以同名同骨数，所以两件事分开）。
+    struct IkGraphSlot {
+        bool has = false;
+        IkConstraintGraph graph;
+        std::string source;
+        std::string origin = kIkGraphOriginNone;
+    };
 
-    bool has_ik_graph() const { return has_ik_graph_; }
-    const IkConstraintGraph &ik_graph() const { return ik_graph_; }
-    IkConstraintGraph *ik_graph_for_write_back() {
+    //   这一份模型的图在不在、是什么、从哪来。越界的下标按"没有"回答（写那一侧按名拒绝）。
+    bool has_ik_graph(std::size_t model) const;
+    const IkConstraintGraph *ik_graph_of(std::size_t model) const;
+    IkConstraintGraph *ik_graph_for_write_back(std::size_t model) {
         note_edit_data_may_have_changed();
-        return has_ik_graph_ ? &ik_graph_ : nullptr;
+        return has_ik_graph(model) ? &slot_at(model).graph : nullptr;
     }
-    std::string ik_graph_text() const;
-    std::string ik_graph_sha256() const;
-    bool set_ik_graph_text(const std::string &text, const std::string &source, const std::string &origin,
-                           std::string *error);
-    void clear_ik_graph();
-    bool build_ik_graph_from_model(bool force, IkGraphBuildReport *report, std::string *problem);
-    bool build_controllers_from_model(bool force, IkControllerBuildReport *report, std::string *problem);
+    std::string ik_graph_text(std::size_t model) const;
+    std::string ik_graph_sha256(std::size_t model) const;
+    bool set_ik_graph_text(std::size_t model, const std::string &text, const std::string &source,
+                           const std::string &origin, std::string *error);
+    void clear_ik_graph(std::size_t model);
+    const std::string &ik_graph_source(std::size_t model) const;
+    const std::string &ik_graph_origin(std::size_t model) const;
+    //   装一张图到它按名字加骨数对得上的那一份模型上（打开工程 / --ik-graph 那一路：文件没点名模型）。
+    //   一份也对不上时按名拒绝。
+    bool install_the_ik_graph_where_it_matches(const std::string &text, const std::string &source,
+                                               const std::string &origin, std::size_t *installed, std::string *error);
+    //   派生不是一次编辑：把这一份模型自己的 PMX IK 交出来的那一张图放进它自己那一格（已有的不动）。
+    void derive_the_ik_graph_for(std::size_t model);
+    bool build_ik_graph_from_model(std::size_t model, bool force, IkGraphBuildReport *report, std::string *problem);
+    bool build_controllers_from_model(std::size_t model, bool force, IkControllerBuildReport *report,
+                                      std::string *problem);
     //   折叠：一次事务里把控制器这一帧的值解成链上的 FK 骨键，并删掉这一段里那些控制器的键。幂等。
-    bool collapse_controllers_into_plain_fk(ControllerFoldReport *report, std::string *problem);
+    bool collapse_controllers_into_plain_fk(std::size_t model, ControllerFoldReport *report, std::string *problem);
+    //   编辑数据的图那一格：每一份模型的图都算进去（摘要答的是"这份会话的编辑数据"）。
+    std::string edit_graph_slot() const;
 
     bool ensure_evaluation_at(FrameIndex frame, std::string *problem);
     //   求值之后、蒙皮之前那一半的读数（控制器那几条约束解到哪、残差多少）。默认路径每一帧都跑它，
@@ -566,8 +587,10 @@ class TimelineSession {
     long long undo_record_calls() const { return undo_stack_.record_calls(); }
     long long undo_dangling_deltas() const { return undo_stack_.dangling_deltas(); }
 
-    UndoOutcome undo();
-    UndoOutcome redo();
+    //   model = 调用者站着的那一份模型：撤销改的是这一笔自己点名的那一份，这一格只点名报哪一份模型的图
+    //   变了没有（两份模型各自的图之间没有第二处账）。
+    UndoOutcome undo(std::size_t model);
+    UndoOutcome redo(std::size_t model);
 
     MotionRange refresh_after_edit();
 
@@ -578,17 +601,17 @@ class TimelineSession {
 
     const CarrierVerdict &carrier() const { return carrier_; }
 
-    bool save_project(const std::string &path, ProjectEvidence *evidence);
+    //   工程文件里只有一格图：写的是当前这一份模型手上那一张（格式没变，所以点出写谁的）。
+    bool save_project(const std::string &path, std::size_t model, ProjectEvidence *evidence);
     bool from_project() const { return !project_.models.empty(); }
     //   第 index 个模型的身份：工程里写下的那一段，或者没有工程时读进来的那个文件。
     std::string model_reference(std::size_t index) const;
     const std::string &project_format() const { return project_.format; }
     int project_record_end() const { return project_record_end_; }
     int project_frame() const { return project_.viewport.frame; }
-    const std::string &ik_graph_source() const { return ik_graph_source_; }
-    const std::string &ik_graph_origin() const { return ik_graph_origin_; }
+
     bool write_motion_bytes(std::vector<std::uint8_t> *out, std::string *error);
-    ProjectEvidence project_evidence() const;
+    ProjectEvidence project_evidence(std::size_t model) const;
 
   private:
     //   游标为什么动了：用户自己点了另一帧（步进 / 键入帧号 / 点菱形 / 切选择），还是节拍把它走了一格
@@ -617,24 +640,25 @@ class TimelineSession {
     //   求值之后、蒙皮之前：把这一帧交给 eval/ik_apply（只解 source=kController 的那几条）。求值每算一帧
     //   都要经过它，于是拖动、播放、换帧看到的画面是同一个解。
     void run_the_ik_half(FrameIndex frame);
-    UndoOutcome redo_or_undo(bool undo_direction);
+    UndoOutcome redo_or_undo(bool undo_direction, std::size_t model);
 
     FrameIndex true_max_key_frame() const;
-    void fill_project_document(const std::string &path, ProjectDocument *doc) const;
+    void fill_project_document(const std::string &path, std::size_t model, ProjectDocument *doc) const;
+    //   这一份模型那一格图：下标就是它住哪一格（越界在读者那一侧拒绝，这里不悄悄扩展成 0）。
+    IkGraphSlot &slot_at(std::size_t model);
+    const IkGraphSlot &slot_at(std::size_t model) const;
+    void grow_the_graph_slots();
 
     TimelineRequest request_;
     TimelineRun meta_;
     Scene scene_;
     std::string camera_source_;
     EditorCamera editor_camera_;
-    IkConstraintGraph ik_graph_;
-    bool has_ik_graph_ = false;
+    std::vector<IkGraphSlot> ik_graphs_;
     EditStack undo_stack_;
     CarrierVerdict carrier_;
     ProjectDocument project_;
     int project_record_end_ = 0;
-    std::string ik_graph_source_;
-    std::string ik_graph_origin_ = kIkGraphOriginNone;
     std::unique_ptr<PhysicsStepper> owned_stepper_;
     PhysicsProfile world_profile_;
     std::unique_ptr<SkeletonEvaluator> evaluator_;

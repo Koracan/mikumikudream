@@ -302,22 +302,26 @@ class GizmoSession {
     int display_frame() const { return timeline().display_frame(); }
     int timeline_end() const { return static_cast<int>(timeline().timeline_end()); }
     const Scene &scene() const { return timeline().scene(); }
-    bool has_ik_graph() const { return timeline().has_ik_graph(); }
+    //   图与动作的对账按当前模型回答：约束条数、这份动作里被驱动了几帧、图是谁的 —— 主语都是那一格模型。
+    bool has_ik_graph() const { return timeline().has_ik_graph(model_index()); }
+    const IkConstraintGraph *ik_graph() const { return timeline().ik_graph_of(model_index()); }
     std::size_t ik_graph_constraints() const {
-        return timeline().has_ik_graph() ? timeline().ik_graph().constraints.size() : 0;
+        const IkConstraintGraph *graph = ik_graph();
+        return graph != nullptr ? graph->constraints.size() : 0;
     }
     std::size_t ik_graph_driven_frames() const {
-        if (!timeline().has_ik_graph() || timeline().scene().models.empty())
+        const IkConstraintGraph *graph = ik_graph();
+        if (graph == nullptr || model_index() >= timeline().scene().models.size())
             return 0;
-        return ik_constraint_graph_driven_frames(timeline().ik_graph(), timeline().scene().models[0].motion);
+        return ik_constraint_graph_driven_frames(*graph, timeline().scene().models[model_index()].motion);
     }
-    std::string ik_graph_text() const { return timeline().ik_graph_text(); }
-    std::string ik_graph_sha256() const { return timeline().ik_graph_sha256(); }
+    std::string ik_graph_text() const { return timeline().ik_graph_text(model_index()); }
+    std::string ik_graph_sha256() const { return timeline().ik_graph_sha256(model_index()); }
     std::string ik_graph_slot() const { return timeline().edit_graph_slot(); }
     const EditStack &undo_stack() const { return timeline().undo_stack(); }
     EditStack &undo_stack() { return timeline().undo_stack(); }
-    UndoOutcome undo() { return timeline().undo(); }
-    UndoOutcome redo() { return timeline().redo(); }
+    UndoOutcome undo() { return timeline().undo(model_index()); }
+    UndoOutcome redo() { return timeline().redo(model_index()); }
     CameraParameters camera() const;
     std::string camera_source() const;
     bool camera_from_track() const;

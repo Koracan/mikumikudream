@@ -116,7 +116,7 @@ AppOutcome AppSession::build_ik_graph(bool force, const std::string &action) {
     }
     IkGraphBuildReport report;
     std::string problem;
-    if (!session_->build_ik_graph_from_model(force, &report, &problem)) {
+    if (!session_->build_ik_graph_from_model(current_model(), force, &report, &problem)) {
         outcome.status = "refused";
         outcome.message = problem;
         last_error_ = outcome.message;
@@ -124,8 +124,9 @@ AppOutcome AppSession::build_ik_graph(bool force, const std::string &action) {
     }
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "build_ik_graph: the constraint graph was derived from this model's own PMX IK: constraints=" +
-                      std::to_string(report.constraints) + " from " + std::to_string(report.ik_bones) +
+    outcome.message = "build_ik_graph: the constraint graph of model " + std::to_string(current_model()) +
+                      " was derived from its own PMX IK: constraints=" + std::to_string(report.constraints) + " from " +
+                      std::to_string(report.ik_bones) +
                       " enabled IK bone(s), chain links=" + std::to_string(report.links) +
                       ", limit boxes=" + std::to_string(report.limit_boxes) + ", source=" + report.source +
                       (report.replaced_a_different_graph
@@ -150,7 +151,7 @@ AppOutcome AppSession::build_controllers(bool force, const std::string &action) 
     }
     IkControllerBuildReport report;
     std::string problem;
-    if (!session_->build_controllers_from_model(force, &report, &problem)) {
+    if (!session_->build_controllers_from_model(current_model(), force, &report, &problem)) {
         outcome.status = "refused";
         outcome.message = problem;
         last_error_ = outcome.message;
@@ -168,7 +169,7 @@ AppOutcome AppSession::build_controllers(bool force, const std::string &action) 
     for (const std::string &line : report.refused)
         skipped += (skipped.empty() ? "" : "; ") + line;
     outcome.message =
-        "build_controllers: " + std::to_string(report.generated) +
+        "build_controllers: for model " + std::to_string(current_model()) + ", " + std::to_string(report.generated) +
         " constraint(s) were generated (source=controller)"
         " over " +
         std::to_string(report.chains) + " chain(s): " + chains + "; the graph now holds " +
@@ -196,7 +197,7 @@ AppOutcome AppSession::collapse_controllers(const std::string &action) {
     }
     ControllerFoldReport report;
     std::string problem;
-    if (!session_->collapse_controllers_into_plain_fk(&report, &problem)) {
+    if (!session_->collapse_controllers_into_plain_fk(current_model(), &report, &problem)) {
         outcome.status = "refused";
         outcome.message = problem;
         last_error_ = outcome.message;
@@ -290,7 +291,7 @@ AppOutcome AppSession::undo_or_redo(bool undo_direction, const std::string &acti
     }
     //   撤销清空候选姿态：候选说的是"将要写进去的那一份"，编辑数据一被撤回去，它就不再是那一份了。
     session_->clear_gesture_override();
-    const UndoOutcome step = undo_direction ? session_->undo() : session_->redo();
+    const UndoOutcome step = undo_direction ? session_->undo(current_model()) : session_->redo(current_model());
     outcome.undo_attempted = true;
     outcome.undo_depth_before = step.depth_before;
     outcome.undo_depth_after = step.depth_after;

@@ -35,7 +35,8 @@ std::string chain_line(const GeneratedArmChain &chain) {
 
 }
 
-bool TimelineSession::build_controllers_from_model(bool force, IkControllerBuildReport *report, std::string *problem) {
+bool TimelineSession::build_controllers_from_model(std::size_t index, bool force, IkControllerBuildReport *report,
+                                                   std::string *problem) {
     const auto fail = [problem](const std::string &message) {
         if (problem != nullptr)
             *problem = message;
@@ -46,8 +47,13 @@ bool TimelineSession::build_controllers_from_model(bool force, IkControllerBuild
     if (scene_.models.empty())
         return fail("build_controllers: refusing: this session holds no model instance, so there is no skeleton to"
                     " recognize a chain in - nothing was written");
+    if (index >= scene_.models.size())
+        return fail("build_controllers: refusing: there is no model " + std::to_string(index) + " in this session (" +
+                    std::to_string(scene_.models.size()) +
+                    " model instance(s)) - controllers are generated for the model the request names, and an out of"
+                    " range index is not read as model 0; nothing was written");
 
-    ModelInstance &model = scene_.models[0];
+    ModelInstance &model = scene_.models[index];
 
     std::vector<IkConstraint> derived;
     IkDeriveReport derived_report;
@@ -110,15 +116,15 @@ bool TimelineSession::build_controllers_from_model(bool force, IkControllerBuild
     for (const IkConstraint &constraint : plan.constraints)
         built.constraints.push_back(constraint);
     const std::string after = ik_constraint_graph_to_text(built);
-    const std::string before = ik_graph_text();
-    const std::string source_before = ik_graph_source_;
-    const std::string origin_before = ik_graph_origin_;
+    const std::string before = ik_graph_text(index);
+    const std::string source_before = ik_graph_source(index);
+    const std::string origin_before = ik_graph_origin(index);
     //   派生是确定性的：手上这份图与「派生 + 这一批合成」比一次文本就够。不一样就点名拒绝，显式的强制才覆盖。
-    const bool differs = has_ik_graph_ && (after != before);
+    const bool differs = has_ik_graph(index) && (after != before);
     if (differs && !force) {
-        return fail("build_controllers: refusing: the graph this session holds is not the one a derivation from '" +
-                    model.name +
-                    "' plus these generated chains produces. Something was changed after the last derivation, and"
+        return fail("build_controllers: refusing: the graph held for '" + model.name +
+                    "' is not the one a derivation from it plus these generated chains produces. Something was"
+                    " changed after the last derivation, and"
                     " this action would replace it with nothing left to say it was there (the graph is not in any"
                     " file yet unless the project was saved). Ask for force to replace it as ONE undoable action -"
                     " nothing was written");
@@ -161,7 +167,7 @@ bool TimelineSession::build_controllers_from_model(bool force, IkControllerBuild
             continue;
         EditDelta delta;
         delta.kind = EditDeltaKind::ControllerKeys;
-        delta.controller.model = 0;
+        delta.controller.model = index;
         delta.controller.name = plan.tracks[i].name;
         delta.controller.had_track = replace[i] != 0;
         delta.controller.has_track = true;
@@ -189,14 +195,14 @@ bool TimelineSession::build_controllers_from_model(bool force, IkControllerBuild
     }
 
     std::string install_error;
-    if (!set_ik_graph_text(after, kIkGraphOriginController, kIkGraphOriginController, &install_error)) {
+    if (!set_ik_graph_text(index, after, kIkGraphOriginController, kIkGraphOriginController, &install_error)) {
         model.motion.controller_tracks = tracks_before;
         return fail("build_controllers: the graph this action built cannot be installed into this session:" +
                     install_error + " - nothing was written");
     }
 
     IkGraphDelta image;
-    image.model = 0;
+    image.model = index;
     image.source_before = source_before;
     image.source_after = kIkGraphOriginController;
     image.origin_before = origin_before;
