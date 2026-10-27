@@ -126,9 +126,55 @@
 - 形态键删除时答案里的写算子名是 `motion_restore_morph_record`（形态键的"拿掉一条记录"与撤销共用一处实现，区别只在它把这一笔记到撤销栈上）；判据不判那个名字，只判键消失、撤销 +1、撤销之后记录逐位回来。
 - 面板那一格只覆盖主选中的那一条形态；整份形态表的滑块是 14 的那一格读数与面板的消费者，不在本票。
 
+### 全量档收尾抓到的一条（本票引入的 GUI 回归，已修）
+
+主检出 9d5534fd 跑 `--tier full` 时 `test_212_the_divider_between_the_viewport_and_the_time_view` 红了一条：
+
+    [FAIL] ...TheSameOperatorDrivesTheLeftPanelTest.test_the_console_dock_takes_the_pixels_it_is_given:
+      - 'not get the pixels it was asked for'] : divider(panel='console', pixels=180) reports pane_pixels=163:
+      that panel did not get the pixels it was asked for
+
+这是本票给属性面板加那一格（`mmdm_prop_morph`）带来的：那一格面板的 widget 原本就是面板本体，它这一格的最小高度
+= 里头每一格的高度之和；`QMainWindowLayout` 为了同时满足右侧那一格（整个窗口高度方向）的最小高度，把底下那一条
+控制台的高度的上界压掉了面板长高的那一段。量到的数：控制台自己报的 `maximum` 是 546，可请求 164 / 170 / 180 /
+200 / 240 全都只拿到 163（`divider` 答案 ok=1、`pane_pixels=163`），也就是控制台的像素由"属性面板有几格数"决定。
+把这一格的最小高度临时压到 1（诊断注入）之后同一个请求立刻拿到 180、200、240 —— 约束是面板的最小高度，不是判据
+那个数。**所以这是产品缺陷（一格面板的内容长度决定另一格面板的像素），不是判据的口径过期：`180` 不改。**
+
+修的是产品：属性面板的停靠格现在装一个 `QScrollArea`（`widgetResizable`，最小宽度仍取面板自己的 320），面板的内容
+比这一格高时由它自己滚动，于是这一格的最小高度是滚动区的最小高度、与里头有几格数无关。顺带按概念拆了两处：
+停靠区与它那三格回调（预览 / 落笔 / 取消）搬进 `src/gui/properties_dock.cpp`（`MainWindow::build_the_properties_dock`），
+"一个数进参数表的那串文本"搬到 `src/gui/parameter_text.{h,cpp}`（一处实现，窗口与面板那两处读同一份）—— 加滚动区之后
+`shell.cpp` 一度是 1508 行（上限 1500），现在是 1434 行。
+
+红转绿的原始输出（同一条命令，同一个样机）：
+
+    $ mise run test --no-build --pattern 'test_212_*' -j 2
+    （注入：停靠格直接装面板本体，不套滚动区）
+    [RESULT] passed 15, failed 1, errored 0, skipped 0, unknown 0
+    [FAIL] ...test_the_console_dock_takes_the_pixels_it_is_given: divider(panel='console', pixels=180) reports
+      pane_pixels=163: that panel did not get the pixels it was asked for
+    counts: cases=16 passed=15 failed=1 errored=0 skipped=0 unknown=0 => not green
+
+    $ mise run test --no-build --pattern 'test_212_*' -j 2
+    （还原之后）
+    [RESULT] passed 16, failed 0, errored 0, skipped 0, unknown 0
+    counts: cases=16 passed=16 failed=0 errored=0 skipped=0 unknown=0 => green
+
+    $ mise run test --no-build --pattern 'test_212_*|test_211_*|test_213_*|test_214_*|test_264_*' -j 3
+    counts: cases=70 passed=70 failed=0 errored=0 skipped=0 unknown=0 => green
+    面板那一族（属性面板 / 结构视图 / i18n / 焦点 / 行模型 / 状态格 / API）：
+    $ mise run test --no-build --pattern 'test_197_*|test_61_*|test_64_*|test_82_*|test_252_*|test_249_*|test_251_*|test_184_*|test_186_*|test_254_*|test_257_*|test_204_*|test_191_*|test_123_session_state_shape|test_180_*|test_182_*|test_84_api_json' -j 3
+    counts: cases=129 passed=129 failed=0 errored=0 skipped=0 unknown=0 => green
+
+这一条判不了什么：面板内容比这一格高时滚不滚、滚到哪儿，没有读数看着（判的是"控制台拿到它要的那些像素"与面板自己
+那几格读数）。这一条判据的射程是"面板长高一次不少于 17 像素"之内（它请求 180，多出来的每一格都会把上界压下去）；
+更小的挤压它看不见，也不该由它管。
+
 ### 越界与跨票
 
-- `src/gui/shell.cpp` 现在 1499 行（上限 1500）：本票在那两格回调里各多了一个分支。下一票只要再碰它就应当先按概念拆（属性面板的数值那一格本来可以有一处自己的派发点）。
+- `src/gui/shell.cpp` 现在 1434 行：本票的修复把属性面板的装配搬进了 `src/gui/properties_dock.cpp`（那是本票自己动出来的
+  一处，已过 1500 上限一次，所以按概念拆开了）。
 - 机读出口的 schema 号仍是这一批的 `mmdm.api/16`（票 12 加了格也没动它）：本票只加格与一个可选参数，读 `/16` 的人按名字读那几格，不会读错。
 - 动了测试机器那一半（`tests/window_ledger.py` 多一个预算条目），所以另跑了自检档；自检档剩下的一条红是基线的
   `src/session/timeline_gesture.cpp` 格式问题（不在本票的改动里，见上）。
