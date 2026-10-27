@@ -1,20 +1,31 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""一拍占用：真窗口上那一拍各相位的毫秒数，连同上传账自己报的那几格（**只记不判**）。
+"""一拍占用：同一台真窗口上两臂的常驻实时预览每一拍的相位账与上传账（只记不判）。
 
-两处读数，两台真窗口，同一份二进制：
+两臂只有一个旋钮不同：每轨的键数。其余都是同一份固定点——同一份模型（真资产的 206 根骨）、
+同一条帧域（0..7191）、同一台窗口、同一份二进制。两份动作都由 tools/mmd_harness/scale_motion.py
+写出来（111 字节骨记录的唯一写侧，没有第二份布局）：
 
-* **相位账**走控制端口（`op=phases`）：那一拍每一相各自花了多少毫秒。那是产品**自报**的数
-  （窗口进程量的），按名字取，不按位置取。
-* **上传账**走窗口算子那一条路（`upload_ledger` 那一格）：这一拍新建了几个缓冲、传了多少字节、
-  蒙皮几次、凭什么跳过 —— 同一句话里带着这一批的身份。产品只在这条路上答它（那条路要一台真窗口：
-  没有 RHI 就没有上传），所以这一条待测项起两台真窗口，各读各的。
+    light   每轨 73 键 => 206 轨 x 73 = 15038 键，与真动作 lamb-long（15037 键）同量级
+    dense   每轨每帧一键（keys_per_track = span + 1）=> 206 x 7192 = 1481552 键
 
-**只记不判**）：这里没有门槛，也没有与存盘基线的比较。目标（一拍 <= 25 ms）是读的人拿
-这些数自己比，所以它只写在声明的理由里，不写进代码。
+每臂在同一台窗口上跑两遍（同一份字节再装一次）：键总数与"每一相每拍调用几次"逐格相同——这是
+样本可复现的那一半；相位自报的毫秒数是机器的事，只记不判。两臂之差由读数里的 diff.* 那几格
+点名：哪一笔随键总数长、每多一个键多花多少，读的人自己看。
+
+一遍的顺序：装（模型 + 这一臂的动作 + 实时预览）-> 热身 WARMUP_BEATS 拍 -> 读相位账 ->
+等 BEATS 拍过去 -> 再读相位账 -> 读上传账与时间视图。热身那一段不属于稳态：第一拍带着管线
+建立与第一份顶点流上传，它与键数无关，留在窗口里会把两臂的差搅浑。
+
+相位账走控制端口（op=phases），上传账与时间视图走窗口算子（run_operator，同一台窗口、同一次
+会话）。两臂的身份因此逐格写在读数里：动作路径、键总数、预览、世界起始帧、逐字命令行。
+
+目标（常驻那一拍 <= 25 ms）只写在声明的理由里：这里没有门槛，也没有与存盘基线的比较。
 """
+import hashlib
 import json
 import os
+import shutil
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -23,25 +34,20 @@ for _path in (HERE, ROOT, os.path.join(ROOT, "tests"), os.path.join(ROOT, "tools
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from test_13_gui_shell import gui_environment                       # noqa: E402 —— 哪一份窗口二进制只有那一份
-from test_59_window_wiring import (                                # noqa: E402 —— 夹具的位置、那条窗口算子的路、状态那几格怎么读，只有那一份
-    FIXTURE_MODEL,
-    FIXTURE_MOTION,
-    parse_state,
-    run_script_probe,
-    text_of,
-)
-from test_62_viewport_timeline_binding import (                   # noqa: E402 —— 一条算子调用的实参怎么拼、STEP 那一行怎么读、上传账那几格怎么读，都只有那一份
-    call,
-    ledger_cells_of,
-    steps,
-)
-from test_178_the_camera_move_does_not_skin import skin_count_of    # noqa: E402 —— 蒙皮次数那一格只有那一份
-from test_92_control_port import Port                              # noqa: E402 —— 起窗口 / 发请求只有那一份
+import ground_truth                                    # noqa: E402 —— 真资产的定位与红契约
+import tmp_root                                        # noqa: E402 —— 临时文件的唯一落点
+from test_13_gui_shell import gui_environment          # noqa: E402 —— 哪一份窗口二进制只有那一份
+from test_62_viewport_timeline_binding import call     # noqa: E402 —— 一条算子调用的实参怎么拼只有那一份
+from test_92_control_port import Port                  # noqa: E402 —— 起窗口 / 发请求只有那一份
+from cost_vs_project_size import inspect_bones         # noqa: E402 —— 真模型的骨名（轨道就是它们）只有那一份
+from mmd_harness import scale_motion                   # noqa: E402 —— 动作样本的唯一生成器
 
-from registry import bench_item                                     # noqa: E402 —— 待测项的声明只有那一份
+from registry import bench_item                        # noqa: E402 —— 待测项那份声明的唯一实现
 
-#: 这一条待测项逐字发出去的那一条**只读请求**（它同时是声明里那一格 command）。
+#: 本文件的名字（声明里那一格命令行按它拼：改名 => 与声明对不上 => 这条读数自己红并点名）。
+MODULE = os.path.splitext(os.path.basename(__file__))[0]
+
+#: 这一条待测项逐字发出去的那一条只读请求（它同时是声明里那一格 command）。
 COMMAND = '{"op": "phases"}'
 
 #: 常驻那一拍在相位账里的名字（产品那边同一组名字；读数按名字取）。
@@ -54,44 +60,97 @@ BEAT_PHASES = ("real_time_world_advance", "viewport_assembly",
 #: 量的那一段有多长：等这么多次拍过去（等的是产品自报的拍数，不是钟）。
 BEATS = 30
 
-#: 装载那对夹具，并把会话切到实时预览（实时预览就是那常驻的一拍）。
-LOAD_COMMAND = ("import mmdm; mmdm.invoke_operator('open_model', path=%r)['data']; "
-                "mmdm.invoke_operator('open_motion', path=%r)['data']; "
-                "mmdm.invoke_operator('set_preview', name='real-time')['data']"
-                % (FIXTURE_MODEL, FIXTURE_MOTION))
+#: 一个测量位置最多开几个窗口。等拍是轮询：偶尔会多走一两拍，那一个窗口不收货（它的原始调用数
+#: 就不是 BEATS），重开一段新的 BEATS 拍。挑的是"正好走了 BEATS 拍"这一段，不挑快慢。
+WINDOW_TRIES = 4
 
+#: 量之前先放过去的拍数：第一拍要把管线与第一份顶点流送上去，它不属于稳态，也不随键数变。
+WARMUP_BEATS = 10
 
-def operator_line(the_operator, **params):
-    """一条算子调用的整条脚本语句：实参仍由 tests/test_62 的 call() 那一份拼（一个字节不抄）。
+#: 每臂装几遍：同一份字节的第二遍是"样本可复现"那一半的读者（键总数与调用数逐格对得上）。
+PASSES = 2
 
-    call() 交回的是这条调用的实参（test_62 自己在它的 script_file 里套上 mmdm.invoke_operator(...)），
-    不是一条语句。把实参整条当语句写进脚本，脚本自己在 import 之后就 SyntaxError —— 产品根本没跑起来，
-    而读数会把"产品没跑"报成"产品被判否"。所以那一层必须在这里补上。
-    """
-    return "mmdm.invoke_operator(%s)" % call(the_operator, **params)
+#: 两臂只差这一个旋钮：每轨的键数。dense 那一档 = span + 1（每轨每帧一键），帧域与轨道数不动。
+ARM_KEYS = (("light", scale_motion.DEFAULT_KEYS_PER_TRACK),
+            ("dense", scale_motion.DEFAULT_SPAN + 1))
 
-
-#: 窗口算子那一路要跑的那串调用：装载、换一帧、然后问账（账答的是最后那一次上传）。
-LEDGER_OPS = (operator_line("open_model", path=FIXTURE_MODEL),
-              operator_line("open_motion", path=FIXTURE_MOTION),
-              operator_line("set_frame", frame=5),
-              operator_line("viewport_ledger"))
-
-#: 问账的那一条算子（它答的是最后那一次上传；STEP 那一行的 command 这一格就是它）。
-LEDGER_OP = "viewport_ledger"
-
-#: 真显示：这一族读数要一台**真窗口**（无头那一族没有 RHI，上传账是空的）。
+#: 真显示：这一族读数要一台真窗口（无头那一族没有 RHI，上传账是空的）。
 REAL_DISPLAY = {"QT_QPA_PLATFORM": "windows"}
 
 
-def _phase_block(port):
-    """相位账那一块（按名字取的那九格）。"""
-    answer = port.ask_json(json.loads(COMMAND))
-    block = answer.get("phases")
+def note(line):
+    """待测项自己的原始输出行（runner 把最后几行抄进结果文件的转录块，红了也在那里看得见）。"""
+    print("[BENCH] " + line, flush=True)
+
+
+def fold(text, limit=800):
+    return " / ".join(part.strip() for part in str(text or "").splitlines() if part.strip())[:limit]
+
+
+def sha256_of(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def build_arm_samples(directory, model):
+    """两臂的样本：同一个生成器、同一个模型、同一条帧域，只有每轨键数不同。-> {arm: record}
+
+    每一次重跑都从空目录开始：样本是生成的证据，不是随包的资产（166 MB 的那一份更不该入库）。
+    """
+    if os.path.isdir(directory):
+        shutil.rmtree(directory)
+    os.makedirs(directory)
+    samples = {}
+    for label, keys_per_track in ARM_KEYS:
+        path = os.path.join(directory, "%s.vmd" % label)
+        record = scale_motion.build_sample(path, model["names"], keys_per_track,
+                                           span=scale_motion.DEFAULT_SPAN,
+                                           model_name=model["model_name"])
+        record["label"] = label
+        record["sha256"] = sha256_of(path)
+        note("sample %s: keys=%d tracks=%d keys/track=%d span=%d bytes=%d sha256=%s"
+             % (label, record["keys"], record["tracks"], record["keys_per_track"], record["span"],
+                record["bytes"], record["sha256"]))
+        samples[label] = record
+    return samples
+
+
+def load_script(model_path, motion_path):
+    """把一台空窗口装到"这一臂 + 实时预览"的那几行（逐字，读数里逐格点名）。"""
+    return "\n".join(["import mmdm",
+                       "mmdm.invoke_operator(%s)['data']" % call("open_model", path=model_path),
+                       "mmdm.invoke_operator(%s)['data']" % call("open_motion", path=motion_path),
+                       "mmdm.invoke_operator(%s)['data']" % call("set_preview", name="real-time")])
+
+
+def run_script(port, code, what):
+    answer = port.ask_json({"op": "run_script", "script": code})
+    if answer.get("ok") is not True:
+        raise AssertionError("%s: %s" % (what, fold(answer.get("refusal") or answer.get("traceback")
+                                                    or json.dumps(answer, ensure_ascii=False))))
+    return answer
+
+
+def run_operator(port, name):
+    """窗口算子的一条只读答案（上传账 / 时间视图都是同一条路）。"""
+    answer = port.ask_json({"op": "run_operator", "operator": name, "context": "invoke"})
+    data = answer.get("data")
+    if not isinstance(data, dict):
+        raise AssertionError("the window answered no data half for %s: %s"
+                             % (name, fold(answer.get("refusal") or json.dumps(answer, ensure_ascii=False))))
+    return data
+
+
+def phase_block(port):
+    """相位账那一块（按名字取的那几格）。"""
+    block = port.ask_json(json.loads(COMMAND)).get("phases")
     return block if isinstance(block, dict) else {}
 
 
-def _calls_of(block, name):
+def calls_of(block, name):
     """一格相位跑了多少次；不是计数就交回 -1（缺格与不是计数分开）。"""
     reading = block.get(name) if isinstance(block, dict) else None
     if not isinstance(reading, dict):
@@ -102,7 +161,7 @@ def _calls_of(block, name):
     return calls
 
 
-def _ms_of(block, name):
+def ms_of(block, name):
     """一格相位自己报的那几毫秒。"""
     reading = block.get(name) if isinstance(block, dict) else None
     if not isinstance(reading, dict):
@@ -113,132 +172,242 @@ def _ms_of(block, name):
     return float(value)
 
 
-def _wait_for_beats(port, wanted):
+def wait_for_beats(port, wanted):
     """等产品的拍数自己走到 wanted（等的是产品自报的那个数，不是钟）。"""
     while True:
-        block = _phase_block(port)
-        if _calls_of(block, RESIDENT_PHASE) >= wanted:
+        block = phase_block(port)
+        if calls_of(block, RESIDENT_PHASE) >= wanted:
             return block
 
 
-def _delta(before, after):
-    """两次累计读数之差：按**名字**减，不假设顺序，也不假设一共几个名字。"""
+def delta_of(before, after):
+    """两次累计读数之差：按名字减，不假设顺序，也不假设一共几个名字。"""
     delta = {}
     for name in sorted(set(before) | set(after)):
-        calls = _calls_of(after, name) - _calls_of(before, name)
-        was = _ms_of(before, name)
-        now = _ms_of(after, name)
+        calls = calls_of(after, name) - calls_of(before, name)
+        was, now = ms_of(before, name), ms_of(after, name)
         delta[name] = {"calls": calls,
-                       "ms": round((now or 0.0) - (was or 0.0), 6) if (was is not None and now is not None) else None}
+                       "ms": round(now - was, 6) if (was is not None and now is not None) else None}
     return delta
 
 
-def _ledger_reading():
-    """上传账那一格（窗口算子那一条路）的答案：它自己报的那几格与这一批的身份。"""
-    proc = run_script_probe(*LEDGER_OPS, env=dict(REAL_DISPLAY), profile="stable")
-    if proc.returncode != 0:
-        raise AssertionError("the window probe did not run (rc=%s): %s"
-                             % (proc.returncode, text_of(proc)[-400:]))
-    parsed = steps(proc)
-    rows = [parsed[index] for index in sorted(parsed)
-            if (parsed[index].get("command") or "") == LEDGER_OP]
-    if not rows:
-        raise AssertionError("the window printed no %s answer at all (that operator's STEP line is where"
-                             " the ledger's own numbers are): %s" % (LEDGER_OP, text_of(proc)[-400:]))
-    row = rows[-1]
-    cells = ledger_cells_of(row.get("message"))
-    if cells is None:
-        raise AssertionError("the upload ledger's answer carries none of the cells that say what this beat"
-                             " rebuilt: %s" % row.get("message"))
-    skin = skin_count_of(row.get("message"))
-    if skin is None:
-        raise AssertionError("the upload ledger's answer carries no skin count: %s" % row.get("message"))
-    return {"cells": cells, "skin_count": skin, "message": row.get("message"),
-            "preview": parse_state(row.get("state") or "").get("preview")}
+def per_beat_cells(delta, beats):
+    """一次差值 -> 逐相位的 calls / calls_per_beat / ms / ms_per_beat（按名字铺开）。"""
+    cells = {}
+    for name in sorted(delta):
+        cell = delta[name]
+        cells[name] = {"calls": cell["calls"],
+                       "calls_per_beat": round(cell["calls"] / float(beats), 6) if beats else None,
+                       "ms": cell["ms"],
+                       "ms_per_beat": round(cell["ms"] / beats, 6) if (beats and cell["ms"] is not None) else None}
+    return cells
+
+
+def occupancy_ms(cells):
+    """一拍占用 = 那四个相位各自的 ms/拍 之和。"""
+    total = 0.0
+    for name in BEAT_PHASES:
+        value = (cells.get(name) or {}).get("ms_per_beat")
+        if value is not None:
+            total += value
+    return round(total, 6)
+
+
+def measure_pass(port, model_path, sample, arm, number):
+    """一遍：装 -> 热身 -> 量 BEATS 拍 -> 读上传账与时间视图。-> 读数的几格"""
+    script = load_script(model_path, sample["path"])
+    loaded = run_script(port, script, "the %s arm (pass %d) did not load" % (arm, number))
+    state = loaded.get("state") or {}
+    if state.get("preview") != "real-time":
+        raise AssertionError("pass %d of the %s arm reports the preview %r: this reading is about the"
+                             " resident beat of the real-time preview" % (number, arm, state.get("preview")))
+    if state.get("has_motion") is not True:
+        raise AssertionError("pass %d of the %s arm did not open a motion at all: %s"
+                             % (number, arm, json.dumps(state, ensure_ascii=False)[:300]))
+    started = calls_of(phase_block(port), RESIDENT_PHASE)
+    if started < 0:
+        raise AssertionError("the phase account carries no %s cell at all: the resident beat is not running"
+                             % RESIDENT_PHASE)
+    wait_for_beats(port, started + WARMUP_BEATS)
+    for attempt in range(1, WINDOW_TRIES + 1):
+        before = phase_block(port)
+        walked_from = calls_of(before, RESIDENT_PHASE)
+        after = wait_for_beats(port, walked_from + BEATS)
+        delta = delta_of(before, after)
+        beats = delta.get(RESIDENT_PHASE, {}).get("calls", 0)
+        if beats <= 0:
+            raise AssertionError("pass %d of the %s arm walked %r beats: there is nothing to divide by"
+                                 % (number, arm, beats))
+        if beats == BEATS:
+            break
+    cells = per_beat_cells(delta, beats)
+    ledger = run_operator(port, "viewport_ledger")
+    timeline = run_operator(port, "time_view")
+    note("pass %d %-5s beats=%d tries=%d keys=%d duration_ms=%s"
+         % (number, arm, beats, attempt, sample["keys"], occupancy_ms(cells)))
+    for name in sorted(cells):
+        note("  %-28s calls=%s calls/beat=%s ms/beat=%s"
+             % (name, cells[name]["calls"], cells[name]["calls_per_beat"], cells[name]["ms_per_beat"]))
+    return {"state": state, "script": script, "beats": beats, "tries": attempt, "cells": cells,
+            "ledger": ledger, "timeline": timeline}
+
+
+def identity_problems(item_name, ran_command):
+    """这一条读数量的是产品的哪一格：真的发的那一条请求必须与声明里那一格逐字相同。"""
+    declared = declared_command(item_name)
+    if ran_command == declared:
+        return []
+    return ["%s: the request this item really sends is not the one its declaration spells: ran %r,"
+            " declared %r (the declaration is the identity a reader follows back to the product, so the"
+            " two may not drift)" % (item_name, ran_command, declared)]
+
+
+def declared_command(item_name):
+    """声明里那一格的唯一一份：run() 交回的就是它（结果文件里那一行与源码里的字面量因此不可能漂）。"""
+    for entry in BENCH_ITEMS:
+        if entry["name"] == item_name:
+            return entry["command"]
+    raise AssertionError("this module declares no item named %r (it declares: %s)"
+                         % (item_name, ", ".join(entry["name"] for entry in BENCH_ITEMS)))
+
+
+def self_command(item_name):
+    """本条目自己的逐字命令行（读数格 item_argv；不占 command 那一格）。"""
+    return "python benchmarks/run_bench.py --_item %s:%s" % (MODULE, item_name)
+
+
+def joined(values):
+    """把两臂各自那一格并成一条身份：两臂相同就写那一个值，不同就逐臂点名。缺的格留空。"""
+    ordered = [(arm, "" if value is None else str(value)) for arm, value in values]
+    if len(set(text for _arm, text in ordered)) == 1:
+        return ordered[0][1]
+    return " / ".join("%s %s" % (arm, text) for arm, text in ordered)
+
+
+def none_difference(light, dense):
+    """两臂那一格之差；任何一臂缺这一格就交回 None（缺格与 0 是两样东西）。"""
+    if light is None or dense is None:
+        return None
+    return round(dense - light, 6)
 
 
 def one_beat_occupancy():
-    """一台真窗口：那一拍各相位的毫秒数，加上上传账自己报的那几格。"""
+    """一台真窗口上的两臂：每一拍的相位账与上传账，加上两臂之差（同一次跑内，同一台窗口）。"""
+    model_path = ground_truth.require_miku()
+    model = inspect_bones(model_path)
+    samples = build_arm_samples(os.path.join(tmp_root.tmp_dir("bench-one-beat"), "samples"), model)
+    if samples["light"]["tracks"] != model["bones"]:
+        raise AssertionError("the light sample has %d tracks while the model has %d bones: a repeated bone"
+                             " name was dropped, so the 1x shape (206 tracks x 73 keys) this item is about is"
+                             " not the shape it got" % (samples["light"]["tracks"], model["bones"]))
+    passes = {}
     with Port(label="bench-one-beat", env=dict(REAL_DISPLAY)) as port:
         if port.port is None:
             raise AssertionError("the window opened no control port at all: %s"
                                  % " | ".join(port.lines[-6:]))
-        loaded = port.ask_json({"op": "run_script", "script": LOAD_COMMAND})
-        if not loaded.get("ok"):
-            raise AssertionError("the fixture session did not open: %s"
-                                 % json.dumps(loaded, ensure_ascii=False)[:400])
-        state = loaded.get("state") or {}
-        if state.get("preview") != "real-time":
-            raise AssertionError("this reading is about the resident beat of the real-time preview, but the"
-                                 " session reported the preview %r" % state.get("preview"))
-        before = _phase_block(port)
-        beats = _calls_of(before, RESIDENT_PHASE)
-        if beats < 0:
-            raise AssertionError("the phase account carries no %s cell at all: %s"
-                                 % (RESIDENT_PHASE, sorted(before)))
-        after = _wait_for_beats(port, beats + BEATS)
-    delta = _delta(before, after)
-    walked = delta.get(RESIDENT_PHASE, {}).get("calls", 0)
+        for arm, _keys in ARM_KEYS:
+            passes[arm] = [measure_pass(port, model_path, samples[arm], arm, number)
+                           for number in range(1, PASSES + 1)]
+    identity = identity_problems("one_beat_occupancy", COMMAND)
+    if identity:
+        raise AssertionError("this item's identity is broken: %s" % " | ".join(identity))
 
-    ledger = _ledger_reading()
-    cells = ledger["cells"]
+    readings = {"duration_ms": occupancy_ms(passes["dense"][0]["cells"]),
+                "beat_cells": ", ".join(BEAT_PHASES),
+                "beats": passes["dense"][0]["beats"],
+                "warmup_beats": WARMUP_BEATS,
+                "passes_per_arm": PASSES,
+                "phases.source": ("the control port of one real-display window, the phase account (op=phases)"
+                                  " read twice around a run of resident beats, once per arm and pass"),
+                "upload_ledger.source": ("the viewport_ledger window operator of that same window and session,"
+                                         " read after each pass's beat run"),
+                "timeline.source": ("the time_view window operator of that same window and session, read after"
+                                    " each pass's beat run"),
+                "item_argv": self_command("one_beat_occupancy"),
+                "model": model_path,
+                "model_name": model["model_name"],
+                "model_bones": model["bones"],
+                "model_vertices": model["vertices"]}
+    for arm, _keys in ARM_KEYS:
+        sample = samples[arm]
+        first = passes[arm][0]
+        identity_cells = {"motion": sample["path"], "keys": sample["keys"], "tracks": sample["tracks"],
+                          "keys_per_track": sample["keys_per_track"], "span": sample["span"],
+                          "bytes": sample["bytes"], "sha256": sample["sha256"],
+                          "load_command": first["script"].replace("\n", " | "),
+                          "preview": first["state"].get("preview"),
+                          "world_frame": first["state"].get("world_frame"),
+                          "start_frame": first["state"].get("start_frame")}
+        for key, value in identity_cells.items():
+            readings["arm.%s.%s" % (arm, key)] = "" if value is None else value
+        for number, walked in enumerate(passes[arm], start=1):
+            prefix = "arm.%s.pass%d" % (arm, number)
+            readings["%s.beats" % prefix] = walked["beats"]
+            readings["%s.window_tries" % prefix] = walked["tries"]
+            readings["%s.duration_ms" % prefix] = occupancy_ms(walked["cells"])
+            for name in sorted(walked["cells"]):
+                cell = walked["cells"][name]
+                readings["%s.phase.%s.calls" % (prefix, name)] = cell["calls"]
+                readings["%s.phase.%s.calls_per_beat" % (prefix, name)] = cell["calls_per_beat"]
+                readings["%s.phase.%s.ms" % (prefix, name)] = cell["ms"]
+                readings["%s.phase.%s.ms_per_beat" % (prefix, name)] = cell["ms_per_beat"]
+            ledger = walked["ledger"]
+            for key in ("uploads", "skin_count", "created_vertex_buffers", "created_index_buffers",
+                        "created_material_buffers", "created_world_line_buffers", "uploaded_vertex_bytes",
+                        "uploaded_index_bytes", "last_scene_frame", "last_identity", "skipped"):
+                if key in ledger:
+                    readings["%s.ledger.%s" % (prefix, key)] = ledger[key]
+            timeline = walked["timeline"]
+            for key in ("rows", "cells_total", "filter", "row_model_rows"):
+                if key in timeline:
+                    readings["%s.timeline.%s" % (prefix, key)] = timeline[key]
 
-    readings = {}
-    for name in sorted(delta):
-        cell = delta[name]
-        calls = cell["calls"]
-        ms = cell["ms"]
-        readings["phase.%s.calls" % name] = calls
-        readings["phase.%s.ms" % name] = ms
-        readings["phase.%s.ms_per_beat" % name] = round(ms / calls, 6) if (calls and ms is not None) else None
-    occupancy = 0.0
+    keys_difference = samples["dense"]["keys"] - samples["light"]["keys"]
+    readings["diff.keys"] = keys_difference
+    readings["diff.keys_ratio"] = round(samples["dense"]["keys"] / float(samples["light"]["keys"]), 6)
+    light_cells, dense_cells = passes["light"][0]["cells"], passes["dense"][0]["cells"]
+    for name in sorted(set(light_cells) | set(dense_cells)):
+        light_cell, dense_cell = light_cells.get(name) or {}, dense_cells.get(name) or {}
+        ms_read = none_difference(light_cell.get("ms_per_beat"), dense_cell.get("ms_per_beat"))
+        calls_read = none_difference(light_cell.get("calls_per_beat"), dense_cell.get("calls_per_beat"))
+        readings["diff.phase.%s.ms_per_beat" % name] = ms_read
+        readings["diff.phase.%s.calls_per_beat" % name] = calls_read
+        readings["diff.phase.%s.us_per_key_per_beat" % name] = (
+            round(ms_read * 1000.0 / keys_difference, 9)
+            if (ms_read is not None and keys_difference) else None)
+    readings["diff.duration_ms"] = round(readings["duration_ms"]
+                                         - occupancy_ms(passes["light"][0]["cells"]), 6)
+
+    note("keys: light=%d dense=%d (x%s, +%d)"
+         % (samples["light"]["keys"], samples["dense"]["keys"], readings["diff.keys_ratio"], keys_difference))
     for name in BEAT_PHASES:
-        cell = delta.get(name) or {}
-        if cell.get("calls") and cell.get("ms") is not None:
-            occupancy += cell["ms"] / float(cell["calls"])
-    readings["duration_ms"] = round(occupancy, 6)
-    readings["beats"] = walked
-    readings["beat_cells"] = ", ".join(BEAT_PHASES)
-    readings["phases.source"] = ("the control port of a real-display window with the fixture session in the"
-                                " real-time preview (op=phases, read twice around the beat run)")
-    readings["upload_ledger.source"] = ("the upload_ledger window operator of a real-display window with the"
-                                        " same fixture session")
-    readings["upload_ledger.created_vertex_buffers"] = int(cells["vertex_buffers"])
-    readings["upload_ledger.created_index_buffers"] = int(cells["index_buffers"])
-    readings["upload_ledger.created_material_buffers"] = int(cells["material_buffers"])
-    readings["upload_ledger.created_world_line_buffers"] = int(cells["world_line_buffers"])
-    readings["upload_ledger.uploaded_vertex_bytes"] = int(cells["vertex_bytes"])
-    readings["upload_ledger.uploaded_index_bytes"] = int(cells["index_bytes"])
-    readings["upload_ledger.skin_count"] = ledger["skin_count"]
-    readings["upload_ledger.skipped"] = cells["skipped"]
-    readings["upload_ledger.batch_identity"] = cells["identity"]
-    readings["upload_ledger.preview"] = ledger["preview"]
+        note("two arms, ms/beat of %-28s light=%s dense=%s difference=%s (us per extra key=%s)"
+             % (name, light_cells.get(name, {}).get("ms_per_beat"),
+                dense_cells.get(name, {}).get("ms_per_beat"),
+                readings["diff.phase.%s.ms_per_beat" % name],
+                readings["diff.phase.%s.us_per_key_per_beat" % name]))
 
-    for name in sorted(delta):
-        print("[BENCH] phase %-28s calls=%-4s ms=%s ms_per_beat=%s"
-              % (name, delta[name]["calls"], delta[name]["ms"], readings["phase.%s.ms_per_beat" % name]))
-    print("[BENCH] one beat of the resident clock cost %s ms over %s beat(s) (the %s cells)"
-          % (readings["duration_ms"], walked, ", ".join(BEAT_PHASES)))
-    print("[BENCH] the upload ledger says: %s" % ledger["message"])
-
-    return {"command": COMMAND,
-            "preview": state.get("preview"),
-            "world_frame": str(state.get("world_frame")),
-            "start_frame": str(state.get("start_frame")),
+    return {"command": declared_command("one_beat_occupancy"),
             "guest_exe": os.path.abspath(gui_environment().exe),
+            "preview": joined([(arm, passes[arm][0]["state"].get("preview")) for arm, _keys in ARM_KEYS]),
+            "world_frame": joined([(arm, passes[arm][0]["state"].get("world_frame")) for arm, _keys in ARM_KEYS]),
+            "start_frame": joined([(arm, passes[arm][0]["state"].get("start_frame")) for arm, _keys in ARM_KEYS]),
             "readings": readings}
 
 
-# BENCH-ITEM: one_beat_occupancy -- the per-phase milliseconds of one beat of the resident real-time preview, together with the upload ledger's own numbers, on real-display windows
+# BENCH-ITEM: one_beat_occupancy -- one beat of the resident real-time preview on two key-count arms, with the upload ledger, on one real-display window
 BENCH_ITEMS = (
     bench_item("one_beat_occupancy",
-               "one real-display window with the fixture session loaded in the real-time preview: the phase"
-               " account (op=phases) is read twice, a run of resident beats apart, so every phase's own"
-               " milliseconds per beat are on record (how many beats that run was is in the readings); the"
-               " upload ledger's own cells (what this beat rebuilt, how many bytes went up, how many times"
-               " it skinned, why something was skipped, and which batch that was) come from the"
-               " upload_ledger window operator. Nothing is judged here: the target of one beat <= 25 ms is"
-               " the reader's to apply, this item only records the numbers",
+               "the contract this reads: which per-beat work grows with the motion's key total. The two arms"
+               " are the same model (206 bones), the same frame domain (0..7191) and the same window, loaded"
+               " with a motion generated at 73 keys per track (15038 keys) and one at 7192 keys per track"
+               " (1481552 keys, one key per frame); each arm is loaded and measured twice so the key total and"
+               " every phase's calls per beat can be read twice. The phase account (op=phases) is read twice"
+               " around a run of resident beats after a warm-up, the upload ledger and the time view come from"
+               " the window operators of that same session, and the readings name each arm's motion path, key"
+               " total, preview, world frames and verbatim load command. Nothing is judged here: the target of"
+               " one beat <= 25 ms is the reader's to apply, this item only records the numbers and their"
+               " two-arm difference",
                '{"op": "phases"}',
                one_beat_occupancy),
 )
