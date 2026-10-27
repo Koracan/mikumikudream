@@ -440,7 +440,7 @@ class TransactionBoundaryTest(UndoCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        probe, data = gizmo_dump("c7-probe", ["pick:640,300", "hit:translate:640,300"], model=cls.model)
+        probe, data = gizmo_dump("c7-probe", ["pick:640,343", "hit:translate:640,343"], model=cls.model)
         if data is None:
             raise AssertionError("the geometry probe did not land in the JSON: %s" % text_of(probe))
         midpoint = None
@@ -458,7 +458,7 @@ class TransactionBoundaryTest(UndoCase):
     def grab_ops(self):
         #   一次手势是"拖 + 回车落笔"：松手只结束这一次拖拽，写键的是回车那一下（keypose 那条动作）。
         x, y = self.press
-        return ["pick:640,300", "grab:translate:world:axis:0:%d,%d:%d,%d" % (x, y, x + 100, y),
+        return ["pick:640,343", "grab:translate:world:axis:0:%d,%d:%d,%d" % (x, y, x + 100, y),
                 "keypose:%s:0" % self.bone_name]
 
     def test_7_one_gesture_is_one_transaction(self):
