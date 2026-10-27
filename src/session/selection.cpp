@@ -211,8 +211,34 @@ bool the_bone_can_be_translated(const Bone &bone) { return bone.movable; }
 
 bool the_bone_can_be_rotated(const Bone &bone) { return bone.rotateable; }
 
-bool the_gesture_applies_to(const Bone &bone, bool the_gesture_rotates) {
-    return the_gesture_rotates ? the_bone_can_be_rotated(bone) : the_bone_can_be_translated(bone);
+Vec3 the_fixed_axis_of(const Bone &bone) {
+    return bone.has_fixed_axis ? normalize(bone.fixed_axis) : Vec3{0.0f, 0.0f, 0.0f};
+}
+
+namespace {
+
+//  两根轴算同一条线时的余弦下界。两条轴要么就是同一根（换轴手势点名的那一根等于骨自己写下的那一根），
+//  要么差得很远；差的这一点是 PMX 里那几个 float 归一化之后剩下的。
+constexpr float kTheSameAxisCosine = 1.0f - 1.0e-4f;
+
+bool the_two_axes_are_one_line(const Vec3 &one, const Vec3 &other) {
+    return std::fabs(dot(normalize(one), normalize(other))) >= kTheSameAxisCosine;
+}
+
+} // namespace
+
+GestureScope the_gesture_scope_of(const Bone &bone, bool the_gesture_rotates, const Vec3 &the_key_axis) {
+    if (!(the_gesture_rotates ? the_bone_can_be_rotated(bone) : the_bone_can_be_translated(bone)))
+        return GestureScope::TheBitsSayNo;
+    const Vec3 fixed = the_fixed_axis_of(bone);
+    if (the_gesture_rotates && length(fixed) > 0.0f && length(the_key_axis) > 0.0f &&
+        !the_two_axes_are_one_line(fixed, the_key_axis))
+        return GestureScope::AnotherAxis;
+    return GestureScope::Applies;
+}
+
+bool the_gesture_applies_to(const Bone &bone, bool the_gesture_rotates, const Vec3 &the_key_axis) {
+    return the_gesture_scope_of(bone, the_gesture_rotates, the_key_axis) == GestureScope::Applies;
 }
 
 namespace {
@@ -332,8 +358,7 @@ BoneOverlayFacts bone_overlay_facts_of(const ModelInstance &model, const ModelEv
     return facts;
 }
 
-PickResult pick_bone(const ModelInstance &model, const ModelEvaluation &eval, const CameraParameters &camera,
-                     int width,
+PickResult pick_bone(const ModelInstance &model, const ModelEvaluation &eval, const CameraParameters &camera, int width,
                      int height, float px, float py, FrameIndex frame, const GestureOverride &candidate) {
     PickResult result;
     result.px = px;

@@ -59,6 +59,8 @@ struct GizmoDragRequest {
     std::string flip_axis;
     bool ignore_constraint = false;
     std::string injected_seams;
+    //  绕这一根世界轴转：只有骨自己写下了固定轴、而这一次手势没点名轴时才有人填（零向量 = 手柄说）。
+    Vec3 turn_around;
 };
 
 struct GizmoDragOutcome {
@@ -89,6 +91,14 @@ GizmoKeySpace gizmo_key_space(const GizmoTransform &start, const GizmoDragOutcom
                               const Quat &parent_world_rotation);
 
 Vec3 gizmo_handle_axis(GizmoHandle handle, const Quat &basis);
+
+//  这一次旋转绕的那一根世界轴，以及"这根轴是不是这一次手势自己点名的"（握手柄 / 按了换轴键 = 点名了）。
+//  没点名的那一档由骨自己写下的固定轴填（GizmoDragRequest::turn_around）。拖拽与"这根骨让不让绕"读同一处。
+Vec3 gizmo_rotation_axis(const GizmoDragRequest &request, bool *the_request_named_the_axis = nullptr);
+
+//  世界与键空间之间换一根轴：与 gizmo_key_space 那一份换算同一处（同一个父骨世界旋转）。
+Vec3 gizmo_key_axis(const Vec3 &world_axis, const Quat &parent_world_rotation);
+Vec3 gizmo_world_axis(const Vec3 &key_axis, const Quat &parent_world_rotation);
 
 std::string gizmo_transform_sha256(const GizmoTransform &transform);
 std::string gizmo_transform_json(const GizmoTransform &transform);

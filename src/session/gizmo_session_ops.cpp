@@ -124,57 +124,21 @@ bool GizmoSession::begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOp
     const DeformSkeleton &skeleton = model->skeleton;
     const bool the_gesture_rotates = gizmo_handle_is_rotate(spec.handle);
     drag_spec_ = spec;
-    //   一次拖拽对选中的全部骨生效：每根骨在按下那一刻记下它自己的键空间起点与父骨世界旋转
-    //   （父骨那一格整条手势不变，与一根骨的拖拽同一个口径）。骨自己说这一门手势对它不成立的那几根
-    //   不在这组里：它们的姿态就是它们自己的键，留下不写不会有第二个来源。
     drag_bones_.clear();
     drag_main_ = 0;
     result->skipped.clear();
-    for (BoneIndex bone : selection_.bones) {
-        if (bone < 0 || static_cast<std::size_t>(bone) >= eval.bones.size() ||
-            static_cast<std::size_t>(bone) >= skeleton.bones.size()) {
-            continue;
-        }
-        if (!the_gesture_applies_to(skeleton.bones[static_cast<std::size_t>(bone)], the_gesture_rotates)) {
-            result->skipped.push_back(skeleton.bones[static_cast<std::size_t>(bone)].name);
-            continue;
-        }
-        DragBone entry;
-        entry.bone = bone;
-        const BonePose &pose = eval.bones[static_cast<std::size_t>(bone)];
-        entry.key_space = GizmoTransform{key_space_translation(pose), key_space_rotation(pose)};
-        entry.parent_world = parent_world_rotation(bone);
-        if (bone == selected)
-            drag_main_ = drag_bones_.size();
-        drag_bones_.push_back(entry);
-    }
-    if (drag_bones_.empty()) {
-        result->error =
-            !result->skipped.empty()
-                ? "[FAIL] " + gesture_scope_refusal_text(the_gesture_rotates, result->skipped)
-                : "[FAIL] gizmo: not one of the selected bones is in the evaluated pose (the selection and the"
-                  " skeleton disagree: the state machine is out of step)";
-        return false;
-    }
-    if (!result->skipped.empty())
-        note(gesture_scope_note_text(the_gesture_rotates, result->skipped, drag_bones_.size()));
     const BonePose &pose = eval.bones[static_cast<std::size_t>(selected)];
     const Bone &selected_bone = skeleton.bones[static_cast<std::size_t>(selected)];
-    drag_start_ = drag_bones_[drag_main_].key_space;
-    candidate_seed_bone_ = selected;
-    candidate_seed_pose_sha256_ = pose_digest_at(request_.frame, selected, &candidate_seed_bone_world_);
-    //   键空间那一份换算的另一个输入：按下那一刻父骨的世界旋转（整条手势不变）。
-    drag_parent_world_ = drag_bones_[drag_main_].parent_world;
-    transform_ = drag_start_;
-    gesture_group_.clear();
 
+    //   这一次手势的轴与它落点的几何先定下来：旋转手势绕哪一根轴由手柄 / 换轴键说，没点名时由选中的那一根骨
+    //   自己写下的固定轴说（它没有写下固定轴时还是原来那一根）。"这根骨让不让绕"读的就是这一根，与拖拽同一处。
     drag_request_ = GizmoDragRequest{};
     drag_request_.handle = spec.handle;
     drag_request_.space = spec.space;
     drag_request_.constraint = spec.constraint;
     drag_request_.snap = spec.snap;
     drag_request_.pivot = world_translation(pose.world);
-    drag_request_.start = drag_start_;
+    drag_request_.start = GizmoTransform{key_space_translation(pose), key_space_rotation(pose)};
     drag_request_.start_ray = ray;
     drag_request_.view_forward = camera_forward(camera_view().camera, viewport_aspect());
     if (spec.space == GizmoSpace::Local) {
@@ -206,6 +170,63 @@ bool GizmoSession::begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOp
             " (counter-proof: ignoring the constraint mode must go red). This is a TEST INJECTION, not a normal path.");
     }
     drag_request_.injected_seams = injected_seams;
+    if (the_gesture_rotates) {
+        bool named = false;
+        gizmo_rotation_axis(drag_request_, &named);
+        const Vec3 fixed_axis = the_fixed_axis_of(selected_bone);
+        if (!named && length(fixed_axis) > 0.0f)
+            drag_request_.turn_around = gizmo_world_axis(fixed_axis, parent_world_rotation(selected));
+    }
+    const Vec3 gesture_axis = the_gesture_rotates ? gizmo_rotation_axis(drag_request_) : Vec3{};
+
+    //   一次拖拽对选中的全部骨生效：每根骨在按下那一刻记下它自己的键空间起点与父骨世界旋转
+    //   （父骨那一格整条手势不变，与一根骨的拖拽同一个口径）。骨自己说这一门手势对它不成立的那几根
+    //   不在这组里：它们的姿态就是它们自己的键，留下不写不会有第二个来源。
+    for (BoneIndex bone : selection_.bones) {
+        if (bone < 0 || static_cast<std::size_t>(bone) >= eval.bones.size() ||
+            static_cast<std::size_t>(bone) >= skeleton.bones.size()) {
+            continue;
+        }
+        const Bone &one = skeleton.bones[static_cast<std::size_t>(bone)];
+        const Quat parent_world = parent_world_rotation(bone);
+        const GestureScope scope =
+            the_gesture_scope_of(one, the_gesture_rotates, gizmo_key_axis(gesture_axis, parent_world));
+        if (scope != GestureScope::Applies) {
+            GizmoSkippedBone skipped;
+            skipped.name = one.name;
+            skipped.why = scope;
+            skipped.own_axis = gizmo_world_axis(the_fixed_axis_of(one), parent_world);
+            result->skipped.push_back(std::move(skipped));
+            continue;
+        }
+        DragBone entry;
+        entry.bone = bone;
+        const BonePose &bone_pose = eval.bones[static_cast<std::size_t>(bone)];
+        entry.key_space = GizmoTransform{key_space_translation(bone_pose), key_space_rotation(bone_pose)};
+        entry.parent_world = parent_world;
+        if (bone == selected)
+            drag_main_ = drag_bones_.size();
+        drag_bones_.push_back(entry);
+    }
+    result->skipped_why = gesture_skipped_text(the_gesture_rotates, result->skipped, gesture_axis);
+    if (drag_bones_.empty()) {
+        result->error =
+            !result->skipped.empty()
+                ? "[FAIL] " + gesture_scope_refusal_text(the_gesture_rotates, result->skipped_why)
+                : "[FAIL] gizmo: not one of the selected bones is in the evaluated pose (the selection and the"
+                  " skeleton disagree: the state machine is out of step)";
+        return false;
+    }
+    if (!result->skipped.empty())
+        note(gesture_scope_note_text(the_gesture_rotates, result->skipped.size(), result->skipped_why,
+                                     drag_bones_.size()));
+    drag_start_ = drag_bones_[drag_main_].key_space;
+    candidate_seed_bone_ = selected;
+    candidate_seed_pose_sha256_ = pose_digest_at(request_.frame, selected, &candidate_seed_bone_world_);
+    //   键空间那一份换算的另一个输入：按下那一刻父骨的世界旋转（整条手势不变）。
+    drag_parent_world_ = drag_bones_[drag_main_].parent_world;
+    transform_ = drag_start_;
+    gesture_group_.clear();
 
     //   这一次手势开始之前的那一份画面：一次手势只读一次（它在按下这一刻，不在松手那一拍里）。
     drags_a_controller_ = false;
@@ -221,7 +242,7 @@ bool GizmoSession::begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOp
     result->transform = transform_;
     result->transform_sha256 = gizmo_transform_sha256(transform_);
     result->moved_bones = drag_bones_.size();
-    result->axis_name = gizmo_handle_name(drag_request_.handle);
+    result->axis_name = length(drag_request_.turn_around) > 0.0f ? "fixed" : gizmo_handle_name(drag_request_.handle);
     note("[INFO] gizmo: drag start bone #" + std::to_string(selected) + " '" + result->bone_name +
          "' handle=" + gizmo_handle_name(drag_request_.handle) + " space=" + gizmo_space_name(drag_request_.space) +
          " constraint=" + gizmo_constraint_name(drag_request_.constraint) + " pivot=(" +
@@ -361,8 +382,7 @@ GizmoHandleHit GizmoSession::hit_test(float px, float py, GizmoHandleMode mode, 
             : std::string();
     note("[INFO] gizmo hit: mode=" + std::string(gizmo_handle_mode_name(mode)) + " pixels (" + float_text(px) + ", " +
          float_text(py) + ") bone #" + std::to_string(selected) + " '" + bone_name +
-         "' pivot=" + vec3_values_to_text(request.pivot) +
-         " -> " +
+         "' pivot=" + vec3_values_to_text(request.pivot) + " -> " +
          (hit.hit ? ("grabbed " + hit.handle_name + " (distance " + float_text(hit.distance) + " pixels, tolerance " +
                      float_text(hit.tolerance_pixels) + ")")
                   : ("grabbed NO handle at all (the nearest " +
@@ -1338,8 +1358,7 @@ GizmoOpResult GizmoSession::run_hit_op(const GizmoOp &op, int index) {
     }
     result.bone = selected_bone();
     const ModelInstance *model = the_model();
-    if (result.bone >= 0 && model != nullptr &&
-        static_cast<std::size_t>(result.bone) < model->skeleton.bones.size()) {
+    if (result.bone >= 0 && model != nullptr && static_cast<std::size_t>(result.bone) < model->skeleton.bones.size()) {
         result.bone_name = model->skeleton.bones[static_cast<std::size_t>(result.bone)].name;
     }
     result.ok = true;

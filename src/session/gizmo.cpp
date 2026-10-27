@@ -77,7 +77,27 @@ float snap_value(float value, float step) {
     return std::round(value / step) * step;
 }
 
+//  这一次手势的约束是哪一个（注进"忽略约束"那一条时它就是 Axis）。
+GizmoConstraint effective_constraint(const GizmoDragRequest &request) {
+    return request.ignore_constraint ? GizmoConstraint::Axis : request.constraint;
+}
+
+//  反证缝：把这一次手势的轴取反（只对点名了某一根轴的手柄成立，视平面那一档没有可取的轴）。
+bool flip_the_axis(const GizmoDragRequest &request, Vec3 *axis) {
+    if (request.flip_axis.empty() || request.handle == GizmoHandle::RotateView)
+        return false;
+    const Vec3 canonical = canonical_direction(request.handle);
+    const char wanted = (canonical.x != 0.0f) ? 'x' : ((canonical.y != 0.0f) ? 'y' : 'z');
+    if (request.flip_axis.size() == 1 && request.flip_axis[0] == wanted) {
+        *axis = -*axis;
+        return true;
+    }
+    return false;
+}
+
 Vec3 expected_axis(const GizmoDragRequest &request) {
+    if (length(request.turn_around) > 0.0f)
+        return normalize(request.turn_around);
     const Vec3 forward = normalize(request.view_forward);
     if (request.handle == GizmoHandle::RotateView)
         return forward;
@@ -231,29 +251,40 @@ Vec3 gizmo_handle_axis(GizmoHandle handle, const Quat &basis) {
     return normalize(quat_rotate(basis, canonical_direction(handle)));
 }
 
+Vec3 gizmo_rotation_axis(const GizmoDragRequest &request, bool *the_request_named_the_axis) {
+    const bool named =
+        request.handle != GizmoHandle::RotateView && effective_constraint(request) != GizmoConstraint::View;
+    if (the_request_named_the_axis != nullptr)
+        *the_request_named_the_axis = named;
+    if (length(request.turn_around) > 0.0f)
+        return normalize(request.turn_around);
+    if (!named)
+        return normalize(request.view_forward);
+    Vec3 axis = gizmo_handle_axis(request.handle, request.basis);
+    flip_the_axis(request, &axis);
+    return axis;
+}
+
+Vec3 gizmo_key_axis(const Vec3 &world_axis, const Quat &parent_world_rotation) {
+    return quat_rotate(quat_conjugate(quat_normalize(parent_world_rotation)), world_axis);
+}
+
+Vec3 gizmo_world_axis(const Vec3 &key_axis, const Quat &parent_world_rotation) {
+    return quat_rotate(quat_normalize(parent_world_rotation), key_axis);
+}
+
 GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
     GizmoDragOutcome outcome;
     outcome.axis_name = gizmo_handle_name(request.handle);
 
     const bool rotate = is_rotate_handle(request.handle);
 
-    GizmoConstraint effective = request.constraint;
-    if (request.ignore_constraint)
-        effective = GizmoConstraint::Axis;
+    const GizmoConstraint effective = effective_constraint(request);
     outcome.used_constraint = effective;
 
     Vec3 axis = (request.handle == GizmoHandle::RotateView) ? normalize(request.view_forward)
                                                             : gizmo_handle_axis(request.handle, request.basis);
-
-    bool axis_injected = false;
-    if (!request.flip_axis.empty() && request.handle != GizmoHandle::RotateView) {
-        const Vec3 canonical = canonical_direction(request.handle);
-        const char wanted = (canonical.x != 0.0f) ? 'x' : ((canonical.y != 0.0f) ? 'y' : 'z');
-        if (request.flip_axis.size() == 1 && request.flip_axis[0] == wanted) {
-            axis = -axis;
-            axis_injected = true;
-        }
-    }
+    const bool axis_injected = flip_the_axis(request, &axis);
 
     if (!rotate) {
         if (is_plane_handle(request.handle) && effective == GizmoConstraint::Axis) {
@@ -339,20 +370,18 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
         outcome.axis = used_axis;
     } else {
         outcome.rotates = true;
-        Vec3 world_axis = axis;
-        if (request.handle == GizmoHandle::RotateView) {
-            if (request.constraint != GizmoConstraint::View) {
-                outcome.error = "[FAIL] gizmo: rotate_view only accepts constraint=view (it rotates the line of sight);"
-                                " constraint=" +
-                                std::string(gizmo_constraint_name(request.constraint)) + " is undefined here.";
-                return outcome;
-            }
-            world_axis = normalize(request.view_forward);
-            outcome.axis_name = "view";
-        } else if (effective == GizmoConstraint::View) {
-            world_axis = normalize(request.view_forward);
-            outcome.axis_name = "view";
+        if (request.handle == GizmoHandle::RotateView && request.constraint != GizmoConstraint::View) {
+            outcome.error = "[FAIL] gizmo: rotate_view only accepts constraint=view (it rotates the line of sight);"
+                            " constraint=" +
+                            std::string(gizmo_constraint_name(request.constraint)) + " is undefined here.";
+            return outcome;
         }
+        const Vec3 world_axis = gizmo_rotation_axis(request);
+        //  这一根轴是谁说的：骨自己写下的固定轴说的时候报"fixed"，视平面那一档报"view"，其余是手柄的名字。
+        if (length(request.turn_around) > 0.0f)
+            outcome.axis_name = "fixed";
+        else if (request.handle == GizmoHandle::RotateView || effective == GizmoConstraint::View)
+            outcome.axis_name = "view";
         Vec3 v0, v1;
         if (!plane_hit(request.start_ray, request.pivot, world_axis, &v0) ||
             !plane_hit(ray, request.pivot, world_axis, &v1)) {
@@ -409,7 +438,7 @@ GizmoKeySpace gizmo_key_space(const GizmoTransform &start, const GizmoDragOutcom
     GizmoKeySpace out;
     const Quat to_key_space = quat_conjugate(quat_normalize(parent_world_rotation));
     if (drag.rotates) {
-        const Vec3 key_axis = quat_rotate(to_key_space, drag.axis);
+        const Vec3 key_axis = gizmo_key_axis(drag.axis, parent_world_rotation);
         out.transform.rotate = quat_normalize(quat_mul(quat_from_axis_angle(key_axis, drag.amount), start.rotate));
         out.snapped = drag.snapped;
         return out;

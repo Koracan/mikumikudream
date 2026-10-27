@@ -768,11 +768,8 @@ AppOutcome AppSession::note_gizmo_outcome(const GizmoOpResult &result, const std
                               : std::string(" (no bone under this pixel: the selection is cleared)"));
     }
     if (!result.skipped.empty()) {
-        std::string names;
-        for (const std::string &name : result.skipped)
-            names += (names.empty() ? "'" : ", '") + name + "'";
         what += std::string("; this gesture does not apply to ") + std::to_string(result.skipped.size()) +
-                " of the selected bones (their own bits forbid it): " + names;
+                " of the selected bones: " + result.skipped_why;
     }
     outcome.message = "viewport " + command + at + ": " + what;
     return finish(std::move(outcome));
