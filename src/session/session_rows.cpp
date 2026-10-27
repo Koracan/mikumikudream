@@ -760,10 +760,8 @@ std::string refusal_select_row(const SessionMarker *session, const Params &param
     gui::RowIdentity identity;
     const std::string text = mmdm::param_text(params, "row");
     if (!gui::parse_row_identity(text, &identity)) {
-        return std::string("select_row: refusing: --row '") + text +
-               "' is not a row identity (a row is addressed as model:0, bone:<index>, ik:<index>,"
-               " group:<display frame index>, group:ungrouped, group:morph.<category> or morph:<index>);"
-               " nothing was done";
+        return std::string("select_row: refusing: --row '") + text + "' is not a row identity (" +
+               gui::row_identity_syntax_text() + "); nothing was done";
     }
     SelectMode mode = SelectMode::Replace;
     const std::string mode_text = mmdm::param_text(params, "mode");
@@ -795,10 +793,8 @@ std::string refusal_select_key(const SessionMarker *session, const Params &param
     gui::RowIdentity identity;
     const std::string text = mmdm::param_text(params, "row");
     if (!gui::parse_row_identity(text, &identity)) {
-        return std::string("select_key: refusing: --row '") + text +
-               "' is not a row identity (a row is addressed as model:0, bone:<index>, ik:<index>,"
-               " group:<display frame index>, group:ungrouped, group:morph.<category> or morph:<index>);"
-               " nothing was done";
+        return std::string("select_key: refusing: --row '") + text + "' is not a row identity (" +
+               gui::row_identity_syntax_text() + "); nothing was done";
     }
     int frame = 0;
     return mmdm::param_integer(params, "select_key", "frame", &frame);

@@ -68,6 +68,26 @@ const char *morph_type_name(MorphType type) {
     }
 }
 
+bool morph_type_changes_the_picture(MorphType type) {
+    switch (type) {
+    case MorphType::Group:
+    case MorphType::Vertex:
+    case MorphType::Bone:
+        return true;
+    case MorphType::Texture:
+    case MorphType::Uv1:
+    case MorphType::Uv2:
+    case MorphType::Uv3:
+    case MorphType::Uv4:
+    case MorphType::Material:
+    case MorphType::Flip:
+    case MorphType::Impulse:
+    case MorphType::Unknown:
+    default:
+        return false;
+    }
+}
+
 const char *rigid_body_mode_name(RigidBodyMode mode) {
     switch (mode) {
     case RigidBodyMode::FollowBone:

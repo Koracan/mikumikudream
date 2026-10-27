@@ -73,6 +73,14 @@ WINDOW_COLD_START_BUDGETS = {
         " program carries the whole string (no bone selected / one bone / three bones in two groups / the three"
         " row levels / one refused level / a click on a diamond and its delete / a new session). Every reading is"
         " that live panel's own row reading in a process that built the panel, and one script is one process"),
+    "test_254_the_row_identity_knows_its_model": (1, "the row identity's model dimension: ONE launch of the"
+        " window program carries the whole string on one session (a two-model project opened, a structure row"
+        " clicked by identity, the time view's three row levels read, the current model switched to the second"
+        " one, and both views read again after the switch). What is judged on that launch is two live widgets'"
+        " own row readings - which rows a tree holds and which rows a grid shows - so it cannot be read off a"
+        " host that has no widget: the row model half of this module (the identity spelling, the two models'"
+        " disjoint rows, the parent chain) is an operator of the command line program and costs this row no"
+        " window at all, and it is read on hosts with no window"),
     "test_199_the_capability_table_lands": (2, "the capability table: TWO launches of the window program,"
         " and neither can share the other. ONE is a real window whose script reads the table's own reading and"
         " then clicks every menu cell once: what a menu row really lands on and whether the input entries answer"
@@ -856,6 +864,13 @@ WINDOW_HOST_REASONS = {
         " really shows and in what order: the row identities the panel reports after a selection, the level the"
         " panel says it is on, the diamonds that follow from it, and the project file's bytes around a level"
         " switch - a host with no window has no grid to lay rows out in and no selection to follow",
+    "test_254_the_row_identity_knows_its_model": "[window-run] what it judges on its one launch is which rows"
+        " two live widgets hold: the identities a structure tree lays out and the identities a time grid shows"
+        " under each of its three levels, read before and after the current model is switched - a host with no"
+        " widget has no tree to lay a row out in and no grid to filter, so the 'the views show only the current"
+        " model's rows' half has no reading there. The module's other half (the identity spelling, the two"
+        " models' disjoint rows, the parent chain, the refusals) is a named operator of the command line program"
+        " and is read on hosts with no window, which is where that half runs",
     "test_211_the_structure_columns_can_be_dragged": "[window-run] what it judges is a live widget's own state:"
         " the three column widths of the structure tree, which row names the object column cannot show whole and"
         " what hover text those rows carry, and the header's horizontal scrollbar - none of that exists where no"

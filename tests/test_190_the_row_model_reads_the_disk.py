@@ -13,6 +13,9 @@
 三、同一份动作读两次，答案的数据那一半逐字节相同；读一次一行账都不写。
 四、形态行今天存在、内容为空，而且读数自己说得出这一层没有求值支持。
 票 15b 削过：morph_note 与每条 morph 行的 empty_reason 里「no morph evaluation support」这句措辞（morph_evaluation_supported 那一格与「有 morph 行」都留着）。重新立的条件：成因变成机读的 code 格。
+票 14 削过：morph_evaluation_supported 那一格与"这一份模型有形态行"这一条——那笔断言换成了逐形态的一格
+（这一种形态被权重驱动之后会不会改变画面），它由 tests/test_255_* 判；本模块不再有"过了期的整层断言"可读。
+重新立的条件：一份模型上存在第二处"整层"的说法。
 """
 import json
 import os
@@ -214,7 +217,6 @@ class TheRowModelReadsTheDiskTest(unittest.TestCase):
         cls.raw_first = cls.port.ask_raw(row_model_request())
         cls.raw_second = cls.port.ask_raw(row_model_request())
         cls.answer_first = json.loads(cls.raw_first.split(b"\x00", 1)[0].decode("utf-8"))
-        cls.read_again = cls.port.ask_json({"op": "run_operator", "operator": "row_model", "context": "invoke"})
         cls.account_after = cls.port.ask_json({"op": "run_operator", "operator": "state", "context": "invoke"})
 
     @classmethod
@@ -301,12 +303,7 @@ class TheRowModelReadsTheDiskTest(unittest.TestCase):
         self.assertEqual((after.get("state") or {}).get("selected_bone"), 2,
                          "clicking a group row changed the session's selection")
 
-    def test_the_morph_rows_say_this_layer_has_no_evaluation(self):
-        data = self.read_again.get("data") or {}
-        self.assertIs(data.get("morph_evaluation_supported"), False,
-                      "the reading claims morph evaluation support: %r" % (data.get("morph_evaluation_supported"),))
-        morph_rows = [row for row in data.get("rows") or [] if row.get("kind") == "morph"]
-        self.assertTrue(morph_rows, "the reading has no morph row at all")
+
 
 
 class TheCameraRowFollowsTheCameraTrackTest(unittest.TestCase):

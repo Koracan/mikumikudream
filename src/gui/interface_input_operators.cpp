@@ -243,10 +243,8 @@ std::string the_time_cell_refusal(const std::string &name, const Params &values)
     RowIdentity identity;
     const std::string text = param_text(values, "row");
     if (!parse_row_identity(text, &identity)) {
-        return name + ": refusing: --row '" + text +
-               "' is not a row identity (a row is addressed as model:0, bone:<index>, ik:<index>,"
-               " group:<display frame index>, group:ungrouped, group:morph.<category> or morph:<index>);"
-               " nothing was done";
+        return name + ": refusing: --row '" + text + "' is not a row identity (" + row_identity_syntax_text() +
+               "); nothing was done";
     }
     int frame = 0;
     return param_integer(values, name, "frame", &frame);
@@ -669,10 +667,8 @@ std::string the_structure_row_refusal(const std::string &name, const Params &val
     mmdm::gui::RowIdentity identity;
     const std::string text = param_text(values, "row");
     if (!mmdm::gui::parse_row_identity(text, &identity)) {
-        return name + ": refusing: --row '" + text +
-               "' is not a row identity (a row is addressed as model:0, bone:<index>, ik:<index>,"
-               " group:<display frame index>, group:ungrouped, group:morph.<category> or morph:<index>);"
-               " nothing was done";
+        return name + ": refusing: --row '" + text + "' is not a row identity (" +
+               mmdm::gui::row_identity_syntax_text() + "); nothing was done";
     }
     SelectMode mode = SelectMode::Replace;
     const std::string mode_text = param_text(values, "mode");
@@ -1140,7 +1136,7 @@ std::vector<Operator> interface_input_operators() {
         {OperatorParam{"row", true,
                        "which row to click, by the identity the row model gives it (model:0, bone:<index>,"
                        " ik:<index>, group:<display frame index>, group:ungrouped, group:morph.<category> or"
-                       " morph:<index>)",
+                       " morph:<index>; a row of a later model carries that model's prefix, model:1/bone:3)",
                        "", ParamType::Text},
          OperatorParam{"mode", false,
                        "how this click changes the selection: replace clears the set and selects this row, add puts"
@@ -1245,7 +1241,8 @@ std::vector<Operator> interface_input_operators() {
         {OperatorParam{"row", true,
                        "which row's key to click, by the identity the row model gives it (bone:<index>, ik:<index>,"
                        " morph:<index>, camera:0, model:0, group:<display frame index>, group:ungrouped,"
-                       " group:morph.<category>)",
+                       " group:morph.<category>; a row of a later model carries that model's prefix,"
+                       " model:1/bone:3)",
                        "", ParamType::Text},
          OperatorParam{"frame", true, "the frame the diamond stands on, as a whole number", "", ParamType::Integer}},
         [the_name = std::string(kTimeCellOperatorName)](const Params &values, const InteractionContext *context) {
