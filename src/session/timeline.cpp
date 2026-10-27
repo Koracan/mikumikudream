@@ -262,8 +262,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
             load_stats.convert_ms += instance_stats.convert_ms;
             instance.transform = record.transform;
             instance.motion = record.motion;
-            instance.motion.max_frame = timeline_detail::max_motion_key_frame(instance.motion);
-            scene_.models.push_back(std::move(instance));
+            append_model(std::move(instance));
             references_text +=
                 (references_text.empty() ? "'" : ", '") + record.reference + "' (resolved to '" + reference_path + "')";
         }
@@ -352,7 +351,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         if (!load_model_file(request.model_path, model, load_error, &load_stats)) {
             return fail("cannot read model '" + request.model_path + "':" + load_error);
         }
-        scene_.models.push_back(model);
+        append_model(std::move(model));
     }
 
     if (request.project_load_path.empty() && !request.motion_path.empty()) {

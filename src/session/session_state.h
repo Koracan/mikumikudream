@@ -38,6 +38,8 @@ enum class SessionCell {
     //   当前模型就是选择里那一格：下标与它那一份 reference 是同一个事实的两读法。
     ModelIndex,
     ModelReference,
+    //   场景里有几份模型（与装载/追加读数的 instances 是同一个事实）。
+    Instances,
     //   整组选中的骨（身份 = 骨的名字，按点击顺序）：单值那一格是它的最后一根，也就是主选中。
     SelectedBones,
     Bones,
@@ -112,6 +114,7 @@ struct SessionStateCells {
     std::string selected_bone_name;
     long long model_index = 0;
     std::string model_reference;
+    long long instances = 0;
     std::vector<std::string> selected_bones;
     long long bones = 0;
     long long account_lines = 0;

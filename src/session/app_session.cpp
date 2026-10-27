@@ -76,6 +76,8 @@ std::string describe_state(const AppState &state) {
     text += " bones=" + std::to_string(state.bones);
     text += " account_lines=" + std::to_string(state.account_lines);
     text += " model=" + quote(state.model_name);
+    text += " model_index=" + std::to_string(state.model_index);
+    text += " instances=" + std::to_string(state.instances);
     text += " from_project=" + yes_no(state.from_project);
     text += " project=" + quote(state.project_path);
     text += " profile=" + (state.profile.empty() ? "-" : state.profile);
@@ -576,6 +578,7 @@ AppState AppSession::state() const {
     const Scene &scene = session_->scene();
     state.has_session = true;
     state.has_model = !scene.models.empty();
+    state.instances = scene.models.size();
     state.has_motion = !meta.motion_path.empty() || session_->from_project();
     state.from_project = session_->from_project();
     state.project_path = project_path_;

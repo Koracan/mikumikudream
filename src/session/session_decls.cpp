@@ -26,6 +26,10 @@ const std::vector<SessionDecl> &session_decls() {
     static const std::string gesture_names = gui::editor_camera_gesture_names_text(",");
     //   这一跑用哪个渲染器的闭集：两个名字的拼法住在渲染那一侧（cpu_render/renderer.h），这里只借它。
     static const std::string render_device_names = render_device_names_text(",");
+    //   打开模型那两行（替换 / 追加）共用的参数表：一个文件路径，两条入口读同一份。
+    static const std::vector<SessionDeclParam> the_model_file = {
+        {"path", "the PMX file this entry opens", "", "", true, kWayInvoke, ParamType::Text},
+    };
     static const std::string panel_names = gui::app_panel_names_text(",");
     static const std::vector<SessionDecl> table = {
         {"state",
@@ -203,16 +207,15 @@ const std::vector<SessionDecl> &session_decls() {
          SessionDeclFaceKind::Interactive,
          OperatorVisibility::Visible,
          gui::kCollapseControllersRow},
-        {"open_model",
-         {{"path", "the PMX file to open as the session model", "", "", true, kWayInvoke, ParamType::Text}},
-         "open a PMX as the session model: open_model(path)",
-         SessionDeclKind::Action,
-         SessionDeclContext::None,
-         true,
-         "",
-         SessionDeclFaceKind::Interactive,
-         OperatorVisibility::Visible,
-         gui::kOpenModelRow},
+        {"open_model", the_model_file, "open a PMX as the session model, replacing the one it holds: open_model(path)",
+         SessionDeclKind::Action, SessionDeclContext::None, true, "", SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible, gui::kOpenModelRow},
+        {"add_model", the_model_file,
+         "append one more PMX to the scene and make it the current model: nothing is removed, reordered or"
+         " swapped (models are only ever appended), and one undo step takes the added model back out:"
+         " add_model(path)",
+         SessionDeclKind::Action, SessionDeclContext::Session, false, "", SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible, gui::kAddModelRow},
         {"open_motion",
          {{"path", "the VMD file to load into the session", "", "", true, kWayInvoke, ParamType::Text}},
          "load a VMD into the session: open_motion(path)",

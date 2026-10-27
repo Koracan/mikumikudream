@@ -403,6 +403,8 @@ struct UndoOutcome {
     std::string bone;
     int frame = 0;
     MotionRange range;
+    //   这一步之后会话该按哪一个模型回答：撤销一次追加之后，被拿掉的那一份不再是当前模型。
+    std::size_t landed_model = 0;
     bool graph_restored = false;
     std::string graph_sha256_before, graph_sha256_after;
     std::string graph_problem;
@@ -576,6 +578,9 @@ class TimelineSession {
     FrameIndex motion_end() const { return scene_.models.empty() ? 0 : scene_.models[0].motion.max_frame; }
     FrameIndex timeline_end() const { return scene_.timeline.end; }
 
+    //   一份模型进场景的唯一落点（装载、追加、重做都从这里过）：它自己的 max_frame 由它自己的键算。
+    std::size_t append_model(ModelInstance instance);
+
     const CarrierVerdict &carrier() const { return carrier_; }
 
     bool save_project(const std::string &path, ProjectEvidence *evidence);
@@ -620,6 +625,8 @@ class TimelineSession {
     UndoOutcome redo_or_undo(bool undo_direction);
 
     FrameIndex true_max_key_frame() const;
+    //   追加的撤销：模型只追加，所以只有末尾那一份拿得掉。
+    bool remove_the_model(std::size_t model, std::string *problem);
     void fill_project_document(const std::string &path, ProjectDocument *doc) const;
 
     TimelineRequest request_;

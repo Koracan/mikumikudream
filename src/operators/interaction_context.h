@@ -25,7 +25,7 @@ struct BoneKeyEdit {
     Vec4 rotation; // 四元数 (x,y,z,w) 与 VMD 文件同序：原样写入，不静默归一化。
 };
 
-enum class EditDeltaKind { BoneKey, IkGraph, ControllerKeys, IkSwitch };
+enum class EditDeltaKind { BoneKey, IkGraph, ControllerKeys, IkSwitch, ModelAppend };
 
 struct BoneKeyDelta {
     std::size_t model = 0;
@@ -70,6 +70,12 @@ struct IkSwitchDelta {
     IkKeyframe after;
 };
 
+// 一个模型进场景的那一笔：模型只追加，所以撤销就是把它从末尾拿掉，重做是把它原样放回来。
+struct ModelAppendDelta {
+    std::size_t index = 0;
+    ModelInstance model;
+};
+
 struct IkGraphDelta {
     std::size_t model = 0;
     std::string source_before;
@@ -86,6 +92,7 @@ struct EditDelta {
     IkGraphDelta graph_image;
     ControllerKeyDelta controller;
     IkSwitchDelta ik_switch;
+    ModelAppendDelta model_append;
 };
 
 class EditJournal {

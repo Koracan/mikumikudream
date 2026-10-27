@@ -26,6 +26,7 @@ std::string session_state_json(const AppSession &session, const std::string &sur
     cells.selected_bone_name = state.selected_bone_name;
     cells.model_index = static_cast<long long>(state.model_index);
     cells.model_reference = state.model_reference;
+    cells.instances = static_cast<long long>(state.instances);
     cells.selected_bones = state.selected_bones;
     cells.bones = static_cast<long long>(state.bones);
     cells.account_lines = static_cast<long long>(state.account_lines);

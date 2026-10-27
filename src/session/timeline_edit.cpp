@@ -112,11 +112,33 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction) {
         out.frame = static_cast<int>(subject.frame);
     }
     out.graph_sha256_before = ik_graph_sha256();
+    out.landed_model = 0;
 
     const std::size_t count = entry->deltas.size();
     for (std::size_t step = 0; step < count; step++) {
         const std::size_t index = undo_direction ? (count - 1 - step) : step;
         const EditDelta &delta = entry->deltas[index];
+        if (delta.kind == EditDeltaKind::ModelAppend) {
+            const ModelAppendDelta &appended = delta.model_append;
+            if (undo_direction) {
+                std::string remove_error;
+                if (!remove_the_model(appended.index, &remove_error)) {
+                    out.problem = std::string("undo stack: ") + action + " was refused while taking the " +
+                                  std::to_string(step + 1) + "/" + std::to_string(count) +
+                                  "-th delta (an appended model) back out (" + remove_error +
+                                  "). The cursor does NOT move (this step did not happen); the ones already applied"
+                                  " stay in the data truthfully";
+                    break;
+                }
+                out.landed_model = scene_.models.empty() ? 0 : std::min(appended.index, scene_.models.size() - 1);
+            } else {
+                out.landed_model = append_model(appended.model);
+            }
+            note_edit_data_may_have_changed();
+            if (step + 1 == count)
+                out.ok = true;
+            continue;
+        }
         if (delta.kind == EditDeltaKind::IkGraph) {
             const IkGraphDelta &image = delta.graph_image;
             const std::string &text = undo_direction ? image.graph_before : image.graph_after;
@@ -220,6 +242,27 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction) {
     return out;
 }
 
+std::size_t TimelineSession::append_model(ModelInstance instance) {
+    instance.motion.max_frame = timeline_detail::max_motion_key_frame(instance.motion);
+    scene_.models.push_back(std::move(instance));
+    return scene_.models.size() - 1;
+}
+
+bool TimelineSession::remove_the_model(std::size_t model, std::string *problem) {
+    if (problem != nullptr)
+        problem->clear();
+    if (scene_.models.empty() || model + 1 != scene_.models.size()) {
+        if (problem != nullptr)
+            *problem = "the scene holds " + std::to_string(scene_.models.size()) +
+                       " model instance(s) and only the"
+                       " LAST one can be taken back out (asked for model " +
+                       std::to_string(model) + "): models are only ever appended, never removed from the middle";
+        return false;
+    }
+    scene_.models.pop_back();
+    return true;
+}
+
 FrameIndex TimelineSession::true_max_key_frame() const {
     PhaseTimer timer(Phase::OutlineAndLiveRange);
     FrameIndex true_max = scene_.models.empty() ? 0 : max_motion_key_frame(scene_.models[0].motion);
@@ -312,9 +355,13 @@ void TimelineSession::fill_project_document(const std::string &path, ProjectDocu
     for (std::size_t index = 0; index < doc->models.size(); index++) {
         ProjectModel &model = doc->models[index];
         if (model.reference.empty()) {
-            model.reference = project_relative_reference(path, request_.model_path);
-            model.motion_source =
-                request_.motion_path.empty() ? std::string() : project_relative_reference(path, request_.motion_path);
+            //   文件里没有这一份的 reference 时，它自己的来源是它自己读进来的那个文件（追加进来的那一份
+            //   不是会话打开时的那一个）；请求里那条动作只属于它自己的模型，别的模型没有动作来源。
+            const std::string &source = index < scene_.models.size() ? scene_.models[index].source_path : std::string();
+            model.reference = project_relative_reference(path, source.empty() ? request_.model_path : source);
+            model.motion_source = (index == 0 && !request_.motion_path.empty())
+                                      ? project_relative_reference(path, request_.motion_path)
+                                      : std::string();
         }
         if (index < scene_.models.size()) {
             model.transform = scene_.models[index].transform;

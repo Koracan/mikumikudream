@@ -290,7 +290,10 @@ AppOutcome AppSession::undo_or_redo(bool undo_direction, const std::string &acti
     }
     //   撤销清空候选姿态：候选说的是"将要写进去的那一份"，编辑数据一被撤回去，它就不再是那一份了。
     session_->clear_gesture_override();
+    const std::size_t standing_before = current_model();
+    const std::size_t models_before = session_->scene().models.size();
     const UndoOutcome step = undo_direction ? session_->undo() : session_->redo();
+    const std::size_t models_after = session_->scene().models.size();
     outcome.undo_attempted = true;
     outcome.undo_depth_before = step.depth_before;
     outcome.undo_depth_after = step.depth_after;
@@ -305,6 +308,9 @@ AppOutcome AppSession::undo_or_redo(bool undo_direction, const std::string &acti
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
+    //   这一步可能让场景里的模型数变了（撤销一次追加）：当前模型那一格跟着落到这步之后还在的那一份上。
+    if (models_after != models_before || standing_before >= models_after)
+        gizmo_.stand_on_the_model(step.landed_model);
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message = std::string(undo_direction ? "undo" : "redo") + " " + quote(step.label) + ":" +

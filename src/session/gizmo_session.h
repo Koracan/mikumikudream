@@ -380,6 +380,8 @@ class GizmoSession {
     GizmoPoseFields pose_fields(int bone, int frame, std::string *error);
     GizmoOpResult edit_pose_component(const GizmoPoseEditRequest &request, int index);
     void clear_selection();
+    //   当前模型换到另一份（追加之后、撤销把它拿掉之后）：骨属于另一份，所以选择清空。
+    void stand_on_the_model(std::size_t model);
     //   结构视图里点一行控制器（或者脚本点名一个名字）：选中的是它自己，骨那一组不再兼任。
     void select_controller(const std::string &name, SelectMode mode);
     std::string selected_bone_name() const;

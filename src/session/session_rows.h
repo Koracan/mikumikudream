@@ -12,6 +12,7 @@ extern const SessionDeclImpl kAppearanceRow;
 extern const SessionDeclImpl kDigestRow;
 extern const SessionDeclImpl kNewProjectRow;
 extern const SessionDeclImpl kOpenModelRow;
+extern const SessionDeclImpl kAddModelRow;
 extern const SessionDeclImpl kOpenMotionRow;
 extern const SessionDeclImpl kOpenProjectRow;
 extern const SessionDeclImpl kSaveProjectRow;

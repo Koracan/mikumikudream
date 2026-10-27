@@ -15,6 +15,7 @@ namespace gui {
 struct SessionLibraryDoor {
     static AppOutcome new_project(AppSession &session) { return session.new_project(); }
     static AppOutcome open_model(AppSession &session, const std::string &path) { return session.open_model(path); }
+    static AppOutcome add_model(AppSession &session, const std::string &path) { return session.add_model(path); }
     static AppOutcome open_motion(AppSession &session, const std::string &path) { return session.open_motion(path); }
     static AppOutcome open_project(AppSession &session, const std::string &path) { return session.open_project(path); }
     static AppOutcome save_project(AppSession &session, const std::string &path) { return session.save_project(path); }

@@ -77,6 +77,8 @@ std::string cell_value(const SessionCellDecl &decl, const SessionState &state, c
         return json::integer(cells.model_index);
     case SessionCell::ModelReference:
         return json::quote(cells.model_reference);
+    case SessionCell::Instances:
+        return json::integer(cells.instances);
     case SessionCell::SelectedBones: {
         std::string out = "[";
         for (const std::string &bone : cells.selected_bones) {
@@ -199,6 +201,7 @@ const std::vector<SessionCellDecl> &session_state_cells() {
         {SessionCell::SelectedBoneName, "selected_bone_name", SessionCellWhen::WithTheSession},
         {SessionCell::ModelIndex, "model_index", SessionCellWhen::WithTheSession},
         {SessionCell::ModelReference, "model_reference", SessionCellWhen::WithTheSession},
+        {SessionCell::Instances, "instances", SessionCellWhen::WithTheSession},
         {SessionCell::SelectedBones, "selected_bones", SessionCellWhen::WithTheSession},
         {SessionCell::Bones, "bones", SessionCellWhen::WithTheSession},
         {SessionCell::AccountLines, "account_lines", SessionCellWhen::WithTheSession},

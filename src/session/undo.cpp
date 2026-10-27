@@ -83,7 +83,15 @@ std::string ik_switch_delta_text(const IkSwitchDelta &ik) {
            record_text(ik.after) + "}]";
 }
 
+std::string model_append_delta_text(const ModelAppendDelta &appended) {
+    return "delta[kind=model_append,index=" + std::to_string(appended.index) + ",reference='" +
+           appended.model.source_path + "',bones=" + std::to_string(appended.model.skeleton.bones.size()) +
+           ",vertices=" + std::to_string(appended.model.vertices.size()) + "]";
+}
+
 std::string edit_delta_text(const EditDelta &delta) {
+    if (delta.kind == EditDeltaKind::ModelAppend)
+        return model_append_delta_text(delta.model_append);
     if (delta.kind == EditDeltaKind::IkGraph)
         return graph_image_delta_text(delta.graph_image);
     if (delta.kind == EditDeltaKind::ControllerKeys)

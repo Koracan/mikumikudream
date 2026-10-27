@@ -11,6 +11,7 @@
 #include "session/session_borrow.h"
 #include "io/json_writer.h"
 #include "io/nanoem_support.h"
+#include "io/pmx_reader.h"
 #include "session/content_digest.h"
 #include "session/session_decls.h"
 #include "operators/progress.h"
@@ -279,6 +280,72 @@ AppOutcome AppSession::open_model(const std::string &path, const std::string &ac
     return do_open_model(answer.path, action, answer);
 }
 
+AppOutcome AppSession::do_add_model(const std::string &resolved, const std::string &action,
+                                    const FileDialogResult &origin) {
+    AppOutcome outcome = begin("add_model", action);
+    outcome.file_path = resolved;
+    outcome.notes = dialog_notes(origin);
+    outcome.file_source = origin.source;
+    outcome.file_from_queue = origin.from_queue;
+    if (session_ == nullptr || !gizmo_.has_session()) {
+        outcome.status = "refused";
+        outcome.message = "adding model " + quote(resolved) +
+                          ": there is no session yet (first open a model or a project) - a model is appended to the"
+                          " scene this session holds; nothing was changed";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    ModelInstance instance;
+    std::string error;
+    LoadStats stats;
+    if (!load_model_file(resolved, instance, error, &stats)) {
+        outcome.status = "refused";
+        outcome.message = "adding model " + quote(resolved) + " failed:" + error +
+                          " (the scene is untouched: the file is read before anything is appended, and not one byte"
+                          " was written)";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    session_->clear_gesture_override();
+    const std::size_t before = session_->scene().models.size();
+    EditDelta appended;
+    appended.kind = EditDeltaKind::ModelAppend;
+    appended.model_append.index = before;
+    appended.model_append.model = instance;
+    std::size_t index = before;
+    {
+        EditGesture gesture(session_->undo_stack(), "add-model");
+        index = session_->append_model(std::move(instance));
+        session_->undo_stack().record(appended);
+    }
+    session_->note_edit_data_may_have_changed();
+    for (const SceneWarning &warning : session_->scene().models[index].warnings)
+        outcome.notes.push_back("[WARN] " + warning.code + ": " + warning.message);
+    gizmo_.stand_on_the_model(index);
+    session_->refresh_after_edit();
+    const AppState now = state();
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.message =
+        "adding model " + quote(resolved) + ": it is model " + std::to_string(index) + " (" +
+        quote(session_->model_reference(index)) + "), " + std::to_string(now.bones) + " bones; the scene now holds " +
+        std::to_string(now.instances) +
+        " model instance(s) and the current model is the added one (the models that were there keep their indices"
+        " and their motion: nothing was removed, reordered or swapped); one undo step takes it back out";
+    reevaluate_after_edit(&outcome);
+    return finish(std::move(outcome));
+}
+
+AppOutcome AppSession::add_model(const std::string &path, const std::string &action) {
+    if (!path.empty())
+        return do_add_model(path, action, FileDialogResult());
+    const FileDialogRequest request = file_dialog_request(FileDialogKind::OpenModel);
+    const FileDialogResult answer = ask_for_a_path(request);
+    if (!answer.answered)
+        return dialog_outcome("add_model", action, answer);
+    return do_add_model(answer.path, action, answer);
+}
+
 AppOutcome AppSession::do_open_motion(const std::string &resolved, const std::string &action,
                                       const FileDialogResult &origin) {
     AppOutcome outcome = begin("open_motion", action);
@@ -433,12 +500,10 @@ AppOutcome AppSession::save_project(const std::string &path, const std::string &
     outcome.ok = true;
     outcome.status = "ok";
     const std::size_t written_model = current_model();
-    const std::string written_reference = written_model < evidence.model_references.size()
-                                              ? evidence.model_references[written_model]
-                                              : std::string();
+    const std::string written_reference =
+        written_model < evidence.model_references.size() ? evidence.model_references[written_model] : std::string();
     outcome.message = "saving project " + quote(resolved) + ":" + std::to_string(evidence.document_bytes) +
-                      " bytes sha256=" + evidence.document_sha256 + "; model reference " +
-                      quote(written_reference) +
+                      " bytes sha256=" + evidence.document_sha256 + "; model reference " + quote(written_reference) +
                       "; the motion is EMBEDDED (bone keys " + std::to_string(evidence.bone_keys) + " / morph keys " +
                       std::to_string(evidence.morph_keys) + " / camera keys " + std::to_string(evidence.camera_keys) +
                       "); end frame: the load record end=" + std::to_string(evidence.record_end) +

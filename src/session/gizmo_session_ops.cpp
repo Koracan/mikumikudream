@@ -361,8 +361,7 @@ GizmoHandleHit GizmoSession::hit_test(float px, float py, GizmoHandleMode mode, 
             : std::string();
     note("[INFO] gizmo hit: mode=" + std::string(gizmo_handle_mode_name(mode)) + " pixels (" + float_text(px) + ", " +
          float_text(py) + ") bone #" + std::to_string(selected) + " '" + bone_name +
-         "' pivot=" + vec3_values_to_text(request.pivot) +
-         " -> " +
+         "' pivot=" + vec3_values_to_text(request.pivot) + " -> " +
          (hit.hit ? ("grabbed " + hit.handle_name + " (distance " + float_text(hit.distance) + " pixels, tolerance " +
                      float_text(hit.tolerance_pixels) + ")")
                   : ("grabbed NO handle at all (the nearest " +
@@ -868,7 +867,12 @@ GizmoOpResult GizmoSession::run_undo_op(const GizmoOp &op, int index) {
 
     //   撤销清空候选姿态：候选说的是"将要写进去的那一份"，编辑数据一被撤回去，它就不再是那一份了。
     timeline().clear_gesture_override();
+    const std::size_t models_before = timeline().scene().models.size();
     const UndoOutcome outcome = redo ? timeline().redo() : timeline().undo();
+    const std::size_t models_after = timeline().scene().models.size();
+    //   这一步可能让场景里的模型数变了（撤销一次追加）：当前模型那一格跟着落到这步之后还在的那一份上。
+    if (outcome.ok && (models_after != models_before || selection_.model >= models_after))
+        stand_on_the_model(outcome.landed_model);
     result.undo_attempted = outcome.attempted;
     result.undo_ok = outcome.ok;
     result.undo_problem = outcome.problem;
@@ -1314,6 +1318,11 @@ std::string GizmoSession::selected_bone_name() const {
 
 void GizmoSession::clear_selection() { selection_ = GizmoSelection{}; }
 
+void GizmoSession::stand_on_the_model(std::size_t model) {
+    selection_ = GizmoSelection{};
+    selection_.model = model;
+}
+
 void GizmoSession::select_controller(const std::string &name, SelectMode mode) {
     if (name.empty())
         return;
@@ -1338,8 +1347,7 @@ GizmoOpResult GizmoSession::run_hit_op(const GizmoOp &op, int index) {
     }
     result.bone = selected_bone();
     const ModelInstance *model = the_model();
-    if (result.bone >= 0 && model != nullptr &&
-        static_cast<std::size_t>(result.bone) < model->skeleton.bones.size()) {
+    if (result.bone >= 0 && model != nullptr && static_cast<std::size_t>(result.bone) < model->skeleton.bones.size()) {
         result.bone_name = model->skeleton.bones[static_cast<std::size_t>(result.bone)].name;
     }
     result.ok = true;
