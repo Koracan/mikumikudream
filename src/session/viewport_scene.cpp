@@ -282,11 +282,11 @@ void fill_camera(ViewportScene *scene, const SessionCamera &session_camera, floa
 
 //   骨骼叠加层的事实与它自己那一句读数：两条装配路（文件那一路与会话那一路）都从这一处填，
 //   于是画出来的形状、颜色与"画了几根"永远出自装配的那一份骨架。
-void fill_the_bone_overlay(ViewportScene *scene, const ModelInstance &model, const ModelEvaluation &evaluation,
-                           FrameIndex frame, const GestureOverride &candidate, const std::vector<int> &selected,
-                           const std::string &selected_controller, int main) {
+void fill_the_bone_overlay(ViewportScene *scene, std::size_t model_index, const ModelInstance &model,
+                           const ModelEvaluation &evaluation, FrameIndex frame, const GestureOverride &candidate,
+                           const std::vector<int> &selected, const std::string &selected_controller, int main) {
     scene->bone_overlay =
-        bone_overlay_facts_of(model, evaluation, frame, candidate, selected, selected_controller, main);
+        bone_overlay_facts_of(model_index, model, evaluation, frame, candidate, selected, selected_controller, main);
     const BoneOverlayFacts &facts = scene->bone_overlay;
     std::string injection_warning;
     if (controller_markers_dropped_by_injection(&injection_warning) && !injection_warning.empty())
@@ -591,7 +591,7 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
     scene.camera_matrix_sha256 = session_camera_matrix_sha256(scene.camera, scene.aspect);
 
     if (request.bones)
-        fill_the_bone_overlay(&scene, world.models[0], results[0], static_cast<FrameIndex>(request.frame),
+        fill_the_bone_overlay(&scene, 0, world.models[0], results[0], static_cast<FrameIndex>(request.frame),
                               GestureOverride{}, std::vector<int>(), std::string(), -1);
 
     scene.identity = identity_of(scene, "data-path", 0, 0).text();
@@ -852,7 +852,7 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
             return scene;
         }
         const std::size_t model = request.selected_model;
-        fill_the_bone_overlay(&scene, world.models[model], session.evaluator().results()[model],
+        fill_the_bone_overlay(&scene, model, world.models[model], session.evaluator().results()[model],
                               static_cast<FrameIndex>(request.frame), session.gesture_override(),
                               request.selected_bones, request.selected_controller, request.main_bone);
     }

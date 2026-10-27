@@ -616,8 +616,10 @@ std::vector<std::string> AppSession::candidate_bone_names() const {
         return names;
     const GestureOverride &candidate = session_->gesture_override();
     const DeformSkeleton &skeleton = scene.models[current_model()].skeleton;
+    //   候选属于一个模型：当前模型读的是自己那一份，别的模型的候选一格都不算（同号骨不是同一根骨）。
     for (const GestureOverrideBone &entry : candidate.bones) {
-        if (!entry.holds() || static_cast<std::size_t>(entry.bone) >= skeleton.bones.size())
+        if (!candidate.belongs_to(current_model()) || !entry.holds() ||
+            static_cast<std::size_t>(entry.bone) >= skeleton.bones.size())
             continue;
         names.push_back(skeleton.bones[static_cast<std::size_t>(entry.bone)].name);
     }

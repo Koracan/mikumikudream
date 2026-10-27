@@ -43,9 +43,10 @@ Mat4 parent_world_of_controller(const ModelInstance &model, const ModelEvaluatio
 }
 
 //  手势候选里这个控制器的那一格：只在这一帧真的握着候选值时才算数。
-const GestureOverrideController *held_candidate(const GestureOverride &candidate, const std::string &name) {
+const GestureOverrideController *held_candidate(const GestureOverride &candidate, std::size_t model_index,
+                                                const std::string &name) {
     const GestureOverrideController *entry = candidate.controller_at(name);
-    return (entry != nullptr && entry->holds()) ? entry : nullptr;
+    return (entry != nullptr && entry->holds() && candidate.belongs_to(model_index)) ? entry : nullptr;
 }
 
 }
@@ -63,8 +64,8 @@ std::string ik_apply_text(const IkApplyReadings &readings) {
     return out;
 }
 
-bool controller_world_position(const ModelInstance &model, const ModelEvaluation &evaluation, FrameIndex frame,
-                               const GestureOverride &candidate, const std::string &name, Vec3 *out) {
+bool controller_world_position(std::size_t model_index, const ModelInstance &model, const ModelEvaluation &evaluation,
+                               FrameIndex frame, const GestureOverride &candidate, const std::string &name, Vec3 *out) {
     if (name.empty())
         return false;
     const ControllerReading reading = read_controller_value(model, name, frame);
@@ -85,7 +86,7 @@ bool controller_world_position(const ModelInstance &model, const ModelEvaluation
         return false;
     SampledController value;
     sample_controller_track(model.motion, name, frame, &value);
-    if (const GestureOverrideController *held = held_candidate(candidate, name)) {
+    if (const GestureOverrideController *held = held_candidate(candidate, model_index, name)) {
         if (held->has_position)
             value.offset = held->position;
         if (held->has_rotation)
@@ -98,8 +99,8 @@ bool controller_world_position(const ModelInstance &model, const ModelEvaluation
     return true;
 }
 
-IkApplyReadings apply_controller_ik(const IkConstraintGraph &graph, const ModelInstance &model, FrameIndex frame,
-                                    const GestureOverride &candidate, ModelEvaluation &evaluation) {
+IkApplyReadings apply_controller_ik(const IkConstraintGraph &graph, std::size_t model_index, const ModelInstance &model,
+                                    FrameIndex frame, const GestureOverride &candidate, ModelEvaluation &evaluation) {
     IkApplyReadings out;
     const DeformSkeleton &skeleton = model.skeleton;
     if (evaluation.bones.size() != skeleton.bones.size())
@@ -143,16 +144,17 @@ IkApplyReadings apply_controller_ik(const IkConstraintGraph &graph, const ModelI
         IkPole pole;
         if (base.has_pole()) {
             Vec3 position;
-            if (controller_world_position(model, evaluation, frame, candidate, base.pole_controller, &position)) {
+            if (controller_world_position(model_index, model, evaluation, frame, candidate, base.pole_controller,
+                                          &position)) {
                 pole.has = true;
                 pole.position = position;
             }
         }
 
         const bool has_a_key = read_controller_value(model, base.goal_controller, frame).has_key;
-        const bool held = held_candidate(candidate, base.goal_controller) != nullptr;
+        const bool held = held_candidate(candidate, model_index, base.goal_controller) != nullptr;
         Vec3 goal;
-        if (!controller_world_position(model, evaluation, frame, candidate, base.goal_controller, &goal) ||
+        if (!controller_world_position(model_index, model, evaluation, frame, candidate, base.goal_controller, &goal) ||
             (!has_a_key && !held)) {
             entry.has_value = false;
             ++out.without_a_value;

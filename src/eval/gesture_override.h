@@ -3,10 +3,15 @@
 #include "core/scene.h"
 #include "eval/math.h"
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
 namespace mmdm {
+
+//   $MMDM_GESTURE_IGNORE_MODEL=1 makes a candidate apply to every model (the behaviour before the candidate
+//   knew which model it belongs to): the one injected way of taking the model dimension out, named out loud.
+bool gesture_override_ignores_the_model();
 
 //   一条手势在一根骨上的候选姿态：拖动与数值输入期间，求值在动作之后、IK 与付与之前把它叠到那一根骨上，
 //   于是子骨、付与与 IK 都跟着重解。它改的是求值读什么，不是编辑数据（不进撤销栈、不进工程文件、导出里看不见）。
@@ -34,9 +39,14 @@ struct GestureOverrideController {
 };
 
 //   一次拖拽动的是选中的那一组骨（或者那一个控制器）：每份一处键空间的候选值（同一个世界增量各按自己的父骨换算）。
+//   候选属于一个模型：两个模型的同号骨不是同一根骨，所以"这一份候选是谁的"由模型回答，求值与每一处读数都问这里。
 struct GestureOverride {
+    std::size_t model = 0;
     std::vector<GestureOverrideBone> bones;
     std::vector<GestureOverrideController> controllers;
+
+    //   The one place that answers "is this candidate this model's": the evaluator and every reading ask here.
+    bool belongs_to(std::size_t which) const { return gesture_override_ignores_the_model() || which == model; }
 
     bool holds() const {
         for (const GestureOverrideBone &entry : bones) {

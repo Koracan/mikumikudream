@@ -39,7 +39,8 @@ bool the_gesture_applies_to(const Bone &bone, bool the_gesture_rotates);
 //  叠加层的事实：画出来的骨就是上面那一组（同一处过滤），形状、颜色与尺寸由 session/bone_overlay.h 说。
 //  selected 与 main 是骨架里的号；不在这一层里的那几根不算标成选中，主选中也一样。
 //  非骨控制器也在这份事实里（它自成一档形状）：位置是它这一帧的世界位置，手势候选压过键。
-BoneOverlayFacts bone_overlay_facts_of(const ModelInstance &model, const ModelEvaluation &evaluation, FrameIndex frame,
+BoneOverlayFacts bone_overlay_facts_of(std::size_t model_index, const ModelInstance &model,
+                                       const ModelEvaluation &evaluation, FrameIndex frame,
                                        const GestureOverride &candidate, const std::vector<int> &selected,
                                        const std::string &selected_controller, int main);
 
@@ -115,9 +116,9 @@ struct PickResult {
 
 //  拾取只认"画出来的那个标记"：投影后的圆心加它的像素半径，于是点哪个标记就选哪根骨。它不读选中项：
 //  标记的尺寸与颜色都不随选中变，谁来点都一样。
-PickResult pick_bone(const ModelInstance &model, const ModelEvaluation &eval, const CameraParameters &camera,
-                     int width,
-                     int height, float px, float py, FrameIndex frame, const GestureOverride &candidate);
+PickResult pick_bone(std::size_t model_index, const ModelInstance &model, const ModelEvaluation &eval,
+                     const CameraParameters &camera, int width, int height, float px, float py, FrameIndex frame,
+                     const GestureOverride &candidate);
 
 std::string pick_result_json(const PickResult &result);
 

@@ -547,8 +547,10 @@ AppOutcome AppSession::preview_pose_component(const std::string &component, doub
     }
     const bool rotation_component = pose_component_decls()[static_cast<std::size_t>(slot)].rotation;
     const Scene &scene = session_->scene();
-    if (scene.models.empty() || static_cast<std::size_t>(bone) >= scene.models[0].skeleton.bones.size() ||
-        !the_gesture_applies_to(scene.models[0].skeleton.bones[static_cast<std::size_t>(bone)], rotation_component)) {
+    const std::size_t model = current_model();
+    if (model >= scene.models.size() || static_cast<std::size_t>(bone) >= scene.models[model].skeleton.bones.size() ||
+        !the_gesture_applies_to(scene.models[model].skeleton.bones[static_cast<std::size_t>(bone)],
+                                rotation_component)) {
         outcome.status = "refused";
         outcome.message = what + ": bone #" + std::to_string(bone) + " " + quote(bone_name) + " says " +
                           (rotation_component ? "it cannot be rotated" : "it cannot be moved") +
@@ -566,14 +568,14 @@ AppOutcome AppSession::preview_pose_component(const std::string &component, doub
         return finish(std::move(outcome));
     }
     const std::vector<ModelEvaluation> &results = session_->evaluator().poses_before_write_back();
-    if (results.empty() || static_cast<std::size_t>(bone) >= results[0].bones.size()) {
+    if (model >= results.size() || static_cast<std::size_t>(bone) >= results[model].bones.size()) {
         outcome.status = "refused";
         outcome.message =
             what + ": frame " + std::to_string(frame) + " has no evaluated pose for bone #" + std::to_string(bone);
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    const BonePose &pose = results[0].bones[static_cast<std::size_t>(bone)];
+    const BonePose &pose = results[model].bones[static_cast<std::size_t>(bone)];
     GestureOverrideBone entry;
     entry.bone = static_cast<BoneIndex>(bone);
     const int translation_slots = pose_translation_component_count();
@@ -587,6 +589,7 @@ AppOutcome AppSession::preview_pose_component(const std::string &component, doub
         (&entry.rotation.x)[slot - translation_slots] = static_cast<float>(value);
     }
     GestureOverride candidate;
+    candidate.model = model;
     candidate.put(entry);
     session_->set_gesture_override(candidate);
     if (!session_->beat_the_gesture(frame, &problem)) {

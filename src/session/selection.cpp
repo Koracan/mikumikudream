@@ -229,7 +229,8 @@ Vec3 bone_head_of(const ModelEvaluation &evaluation, std::size_t bone) {
 
 } // namespace
 
-BoneOverlayFacts bone_overlay_facts_of(const ModelInstance &model, const ModelEvaluation &evaluation, FrameIndex frame,
+BoneOverlayFacts bone_overlay_facts_of(std::size_t model_index, const ModelInstance &model,
+                                       const ModelEvaluation &evaluation, FrameIndex frame,
                                        const GestureOverride &candidate, const std::vector<int> &selected,
                                        const std::string &selected_controller, int main) {
     BoneOverlayFacts facts;
@@ -254,7 +255,7 @@ BoneOverlayFacts bone_overlay_facts_of(const ModelInstance &model, const ModelEv
         if (locate_controller(model.skeleton, model.motion, track.name).kind != ControllerKind::Controller)
             continue;
         Vec3 position;
-        if (!controller_world_position(model, evaluation, frame, candidate, track.name, &position))
+        if (!controller_world_position(model_index, model, evaluation, frame, candidate, track.name, &position))
             continue;
         BoneOverlayControllerFacts one;
         one.name = track.name;
@@ -332,9 +333,9 @@ BoneOverlayFacts bone_overlay_facts_of(const ModelInstance &model, const ModelEv
     return facts;
 }
 
-PickResult pick_bone(const ModelInstance &model, const ModelEvaluation &eval, const CameraParameters &camera,
-                     int width,
-                     int height, float px, float py, FrameIndex frame, const GestureOverride &candidate) {
+PickResult pick_bone(std::size_t model_index, const ModelInstance &model, const ModelEvaluation &eval,
+                     const CameraParameters &camera, int width, int height, float px, float py, FrameIndex frame,
+                     const GestureOverride &candidate) {
     PickResult result;
     result.px = px;
     result.py = py;
@@ -400,7 +401,7 @@ PickResult pick_bone(const ModelInstance &model, const ModelEvaluation &eval, co
         if (locate_controller(model.skeleton, model.motion, track.name).kind != ControllerKind::Controller)
             continue;
         Vec3 position;
-        if (!controller_world_position(model, eval, frame, candidate, track.name, &position))
+        if (!controller_world_position(model_index, model, eval, frame, candidate, track.name, &position))
             continue;
         PickCandidate one;
         one.bone = -1;

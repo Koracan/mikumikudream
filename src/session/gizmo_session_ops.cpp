@@ -48,7 +48,7 @@ GizmoOpResult GizmoSession::press(float px, float py, SelectMode mode) {
         return result;
     }
     const CameraParameters camera = camera_view().camera;
-    const PickResult pick = pick_bone(*model, *eval, camera, request_.width, request_.height, px, py,
+    const PickResult pick = pick_bone(model_index(), *model, *eval, camera, request_.width, request_.height, px, py,
                                       static_cast<FrameIndex>(request_.frame), timeline().gesture_override());
     result.candidates = pick.pickable_count;
     result.hits = pick.hit_count;
@@ -361,8 +361,7 @@ GizmoHandleHit GizmoSession::hit_test(float px, float py, GizmoHandleMode mode, 
             : std::string();
     note("[INFO] gizmo hit: mode=" + std::string(gizmo_handle_mode_name(mode)) + " pixels (" + float_text(px) + ", " +
          float_text(py) + ") bone #" + std::to_string(selected) + " '" + bone_name +
-         "' pivot=" + vec3_values_to_text(request.pivot) +
-         " -> " +
+         "' pivot=" + vec3_values_to_text(request.pivot) + " -> " +
          (hit.hit ? ("grabbed " + hit.handle_name + " (distance " + float_text(hit.distance) + " pixels, tolerance " +
                      float_text(hit.tolerance_pixels) + ")")
                   : ("grabbed NO handle at all (the nearest " +
@@ -628,6 +627,7 @@ bool GizmoSession::hold_the_candidate_pose(GizmoOpResult &result) {
         return false;
     }
     GestureOverride candidate;
+    candidate.model = model_index();
     for (const GizmoBoneKey &one : gesture_group_) {
         GestureOverrideBone entry;
         entry.bone = static_cast<BoneIndex>(one.bone);
@@ -1159,7 +1159,7 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
         one.name = skeleton.bones[static_cast<std::size_t>(bone)].name;
         one.key_space = result.group[target].transform;
         one.subject = takeover_subject_of(one.name, op.edit_frame);
-        one.commits_a_candidate = candidate.at(bone) != nullptr;
+        one.commits_a_candidate = candidate.belongs_to(model_index()) && candidate.at(bone) != nullptr;
         result.takeover_considered = result.takeover_considered || one.subject.is_ik_bone;
         if (one.commits_a_candidate && one.subject.is_ik_bone && !one.subject.ik_on_at_frame)
             result.takeover_ik_off = true;
@@ -1167,7 +1167,7 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
     }
     bool any_candidate = false;
     for (const PreparedBone &one : prepared) {
-        const GestureOverrideBone *entry = candidate.at(one.bone);
+        const GestureOverrideBone *entry = candidate.belongs_to(model_index()) ? candidate.at(one.bone) : nullptr;
         if (entry == nullptr)
             continue;
         any_candidate = true;
@@ -1338,8 +1338,7 @@ GizmoOpResult GizmoSession::run_hit_op(const GizmoOp &op, int index) {
     }
     result.bone = selected_bone();
     const ModelInstance *model = the_model();
-    if (result.bone >= 0 && model != nullptr &&
-        static_cast<std::size_t>(result.bone) < model->skeleton.bones.size()) {
+    if (result.bone >= 0 && model != nullptr && static_cast<std::size_t>(result.bone) < model->skeleton.bones.size()) {
         result.bone_name = model->skeleton.bones[static_cast<std::size_t>(result.bone)].name;
     }
     result.ok = true;
