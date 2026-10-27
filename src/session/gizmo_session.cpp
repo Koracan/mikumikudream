@@ -66,6 +66,42 @@ std::string rotate_handle_refusal_text(const DeformSkeleton &skeleton, BoneIndex
 
 std::string float_text(float value) { return json::number(value); }
 
+namespace {
+
+std::string the_names_of(const std::vector<std::string> &names) {
+    std::string text;
+    for (const std::string &name : names) {
+        if (!text.empty())
+            text += ", ";
+        text += "'" + name + "'";
+    }
+    return text;
+}
+
+const char *the_permission_bit_of(bool the_gesture_rotates) {
+    return the_gesture_rotates ? "can be rotated" : "can be moved";
+}
+
+} // namespace
+
+std::string gesture_scope_refusal_text(bool the_gesture_rotates, const std::vector<std::string> &skipped) {
+    return std::string("gizmo: refusing to start a ") + (the_gesture_rotates ? "rotate" : "translate") +
+           " gesture: not one of the selected bones says '" + the_permission_bit_of(the_gesture_rotates) +
+           "' in its own bits (" + the_names_of(skipped) +
+           "), so this gesture would move nothing; NOTHING was written and the undo stack did not move.";
+}
+
+std::string gesture_scope_note_text(bool the_gesture_rotates, const std::vector<std::string> &skipped,
+                                    std::size_t applied) {
+    return std::string("[INFO] gizmo: this ") + (the_gesture_rotates ? "rotate" : "translate") +
+           " gesture does not apply to " + std::to_string(skipped.size()) + " of the selected bones ('" +
+           the_permission_bit_of(the_gesture_rotates) +
+           "' is false on them, so the candidate pose does not cover"
+           " them): skipped " +
+           the_names_of(skipped) + "; the candidate pose covers " + std::to_string(applied) +
+           (applied == 1 ? " bone" : " bones");
+}
+
 Vec3 world_translation(const Mat4 &matrix) { return Vec3{matrix.m[3], matrix.m[7], matrix.m[11]}; }
 
 const std::vector<ModelEvaluation> &edit_pose_pass(TimelineSession &session) {

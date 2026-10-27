@@ -27,6 +27,15 @@ bool viewport_pixel_ray(const CameraParameters &camera, float aspect, int width,
 //  结构视图不读它：要选一根被滤掉的骨，走那条路。
 bool the_bone_can_be_handled(const ModelInstance &model, std::size_t bone);
 
+//  能平移 / 能旋转：PMX 写在骨上的两个操作许可位。它们只说编辑面，求值、付与、IK、物理写回与 VMD 编码都不读，
+//  所以"动作与物理真的动了这根骨"不因为这两位而改变。
+bool the_bone_can_be_translated(const Bone &bone);
+bool the_bone_can_be_rotated(const Bone &bone);
+
+//  这一门手势对这一根骨成不成立：平移读"能平移"、旋转读"能旋转"。两条手势入口与属性面板的数值输入都从这里问，
+//  视口点选不问它（它读的是上面那条可操作，一根骨可以既点得中又不能平移）。
+bool the_gesture_applies_to(const Bone &bone, bool the_gesture_rotates);
+
 //  叠加层的事实：画出来的骨就是上面那一组（同一处过滤），形状、颜色与尺寸由 session/bone_overlay.h 说。
 //  selected 与 main 是骨架里的号；不在这一层里的那几根不算标成选中，主选中也一样。
 //  非骨控制器也在这份事实里（它自成一档形状）：位置是它这一帧的世界位置，手势候选压过键。

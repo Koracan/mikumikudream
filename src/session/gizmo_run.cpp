@@ -319,6 +319,13 @@ std::string gizmo_run_json(const GizmoRun &run) {
                "," + json::number(result.axis_vector.z) + "]}";
         out += ",\"transform_sha256\":" + json::quote(result.transform_sha256);
         out += ",\"moved_bones\":" + json::integer(static_cast<long long>(result.moved_bones));
+        out += ",\"skipped\":[";
+        for (std::size_t at = 0; at < result.skipped.size(); at++) {
+            if (at != 0)
+                out += ",";
+            out += json::quote(result.skipped[at]);
+        }
+        out += "]";
         out += ",\"group\":[";
         for (std::size_t i = 0; i < result.group.size(); i++) {
             if (i != 0)

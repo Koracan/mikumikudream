@@ -176,6 +176,9 @@ class MainWindow : public QMainWindow {
         std::string action;
         std::string landed;
         std::string focus;
+        std::string gesture;
+        std::string gesture_axis;
+        bool gesture_drag_ended = false;
         bool focus_is_a_text_input = false;
         bool reached_the_window = false;
         bool the_keymap_was_consulted = false;
@@ -187,6 +190,10 @@ class MainWindow : public QMainWindow {
     KeyDelivery deliver_the_key(int key, Qt::KeyboardModifiers modifiers);
     const KeyDelivery &last_key_delivery() const { return last_key_delivery_; }
 
+    //  窗口侧的接缝：把键盘交给点名的那个控件，接完读一次焦点。它不进会话、不进工程、不进撤销栈。
+    //  认不出那个名字、或者那一下焦点没落到它身上，都按名字拒绝，读回来的焦点照旧写进 focus_now。
+    bool hand_the_keyboard_to(const std::string &widget, std::string *focus_now, std::string *problem);
+
   protected:
     void resizeEvent(QResizeEvent *event) override;
     void closeEvent(QCloseEvent *event) override;
@@ -194,7 +201,7 @@ class MainWindow : public QMainWindow {
     void hideEvent(QHideEvent *event) override;
     void changeEvent(QEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
-    //  键位表里 g / r 那两行在焦点控件之前被窗口收下（文本输入框那一格由 the_key_arrived 那处判定让回去）。
+    //  键位表里手势那几行在焦点控件之前被窗口收下（文本输入框那一格由 the_key_arrived 那处判定让回去）。
     bool eventFilter(QObject *watched, QEvent *event) override;
 
   private:

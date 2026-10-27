@@ -224,6 +224,13 @@ std::string the_properties_field_refusal(const std::string &name, const Params &
     return std::string();
 }
 
+std::string the_window_focus_refusal(const std::string &name, const Params &values) {
+    if (param_text(values, "widget").empty())
+        return name + ": refusing: --widget is the name of the widget the keyboard goes to (an empty name names"
+                      " nothing); nothing was done";
+    return std::string();
+}
+
 std::string the_window_key_refusal(const std::string &name, const Params &values) {
     const std::string key = param_text(values, "key");
     int ignored = 0;
@@ -366,6 +373,8 @@ std::string the_input_refusal(const std::string &name, const Params &values, con
     }
     if (name == kWindowKeyOperatorName)
         return the_window_key_refusal(name, values);
+    if (name == kWindowFocusOperatorName)
+        return the_window_focus_refusal(name, values);
     if (name == kStructureRowOperatorName)
         return the_structure_row_refusal(name, values);
     if (name == kTimeCellOperatorName)
@@ -581,7 +590,9 @@ OperatorResult run_the_window_key(MainWindow &window, const Params &values, cons
         ",\"focus\":" + json::quote(delivery.focus) +
         ",\"focus_is_a_text_input\":" + (delivery.focus_is_a_text_input ? "true" : "false") +
         ",\"focus_input_chars\":" + json::integer(delivery.focus_input_chars) +
-        ",\"taken_by_the_focus_widget\":" + (delivery.taken_by_the_focus_widget ? "true" : "false") + "}";
+        ",\"taken_by_the_focus_widget\":" + (delivery.taken_by_the_focus_widget ? "true" : "false") +
+        ",\"gesture\":" + json::quote(delivery.gesture) + ",\"gesture_axis\":" + json::quote(delivery.gesture_axis) +
+        ",\"gesture_drag_ended\":" + (delivery.gesture_drag_ended ? "true" : "false") + "}";
     if (delivery.handled) {
         OperatorResult answer = the_answer_of_the_inner_command(window.the_inner_answer_landed(), name);
         if (!answer.ok) {
@@ -623,6 +634,35 @@ OperatorResult run_the_window_key(MainWindow &window, const Params &values, cons
         window.land_the_inner_answer(window.session().note_refusal("window_key", name, why)), name);
     answer.data_json = data;
     return answer;
+}
+
+//   把键盘交给点名的那个控件：窗口私有那一档，接完把焦点读回来（答案里那一格就是这一次读的）。
+OperatorResult run_the_window_focus(MainWindow &window, const Params &values, const std::string &name) {
+    const std::string widget = param_text(values, "widget");
+    std::string focus_now;
+    std::string problem;
+    const bool handed = !widget.empty() && window.hand_the_keyboard_to(widget, &focus_now, &problem);
+    const std::string data = std::string("{\"surface\":") + json::quote(name) +
+                             ",\"has_window\":true,\"widget\":" + json::quote(widget) +
+                             ",\"focus\":" + json::quote(focus_now) + "}";
+    if (!handed) {
+        OperatorResult answer = the_refusal(
+            window,
+            window.session().note_refusal("window_focus", "mmdm_main_window",
+                                          name + ": " + (problem.empty() ? "the hand-over was refused" : problem)),
+            name);
+        answer.data_json = data;
+        return answer;
+    }
+    OperatorResult out;
+    out.ok = true;
+    out.log.assign(1, log_line(LogLevel::Ok, name + ": the keyboard is on '" + focus_now +
+                                                 "' now (read back after the hand-over); this is the window's own"
+                                                 " cell alone: not one byte of the session, the project file or the"
+                                                 " undo stack"));
+    out.data_json = data;
+    window.session().note_what_this_call_did(name, out);
+    return out;
 }
 
 std::string the_structure_row_refusal(const std::string &name, const Params &values) {
@@ -1180,6 +1220,22 @@ std::vector<Operator> interface_input_operators() {
         },
         [the_name = std::string(kWindowKeyOperatorName)](const Params &values, InteractionContext &context) {
             return run_the_window_key(*the_window_of(context), values, the_name);
+        }));
+    ops.push_back(make_a_window_operator(
+        kWindowFocusOperatorName,
+        "give the keyboard to one widget of this window, by its name, and read the focus back: the answer names the"
+        " widget it reads the keyboard on after the hand-over. A name this window does not know is refused by name"
+        " and the focus stays where it was; this is the window's own cell alone (not one byte of the session, the"
+        " project file or the undo stack)",
+        {OperatorParam{"widget", true,
+                       "the name of the widget the keyboard goes to (the refusal of an unknown name lists the names"
+                       " this window can hand it to right now)",
+                       "", ParamType::Text}},
+        [the_name = std::string(kWindowFocusOperatorName)](const Params &values, const InteractionContext *context) {
+            return the_input_refusal(the_name, values, context);
+        },
+        [the_name = std::string(kWindowFocusOperatorName)](const Params &values, InteractionContext &context) {
+            return run_the_window_focus(*the_window_of(context), values, the_name);
         }));
     ops.push_back(make_a_window_operator(
         kTimeCellOperatorName,

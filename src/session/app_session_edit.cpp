@@ -7,6 +7,7 @@
 #include "session/file_dialogs.h"
 #include "session/phase_ledger.h"
 #include "session/preview_modes.h"
+#include "session/selection.h"
 #include "session/session_borrow.h"
 #include "io/json_writer.h"
 #include "io/nanoem_support.h"
@@ -543,6 +544,18 @@ AppOutcome AppSession::preview_pose_component(const std::string &component, doub
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
+    const bool rotation_component = pose_component_decls()[static_cast<std::size_t>(slot)].rotation;
+    const Scene &scene = session_->scene();
+    if (scene.models.empty() || static_cast<std::size_t>(bone) >= scene.models[0].skeleton.bones.size() ||
+        !the_gesture_applies_to(scene.models[0].skeleton.bones[static_cast<std::size_t>(bone)], rotation_component)) {
+        outcome.status = "refused";
+        outcome.message = what + ": bone #" + std::to_string(bone) + " " + quote(bone_name) + " says " +
+                          (rotation_component ? "it cannot be rotated" : "it cannot be moved") +
+                          " in its own bits, so this number does not apply to it; NOTHING was written and the undo"
+                          " stack did not move";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
     const FrameIndex frame = static_cast<FrameIndex>(session_->display_frame());
     std::string problem;
     if (!session_->ensure_evaluation_at(frame, &problem)) {
@@ -752,6 +765,13 @@ AppOutcome AppSession::note_gizmo_outcome(const GizmoOpResult &result, const std
                std::to_string(result.bone) + " " + quote(result.bone_name) +
                (result.picked ? std::string(" picked")
                               : std::string(" (no bone under this pixel: the selection is cleared)"));
+    }
+    if (!result.skipped.empty()) {
+        std::string names;
+        for (const std::string &name : result.skipped)
+            names += (names.empty() ? "'" : ", '") + name + "'";
+        what += std::string("; this gesture does not apply to ") + std::to_string(result.skipped.size()) +
+                " of the selected bones (their own bits forbid it): " + names;
     }
     outcome.message = "viewport " + command + at + ": " + what;
     return finish(std::move(outcome));

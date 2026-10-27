@@ -38,21 +38,22 @@ INJECTIONS = ("MMDM_PICK_IGNORE_MARKER", "MMDM_PICK_NEAREST_BONE", "MMDM_GIZMO_F
 PICK_PIXELS = [(640, 400), (640, 300), (640, 200), (640, 500), (600, 150),
                (100, 100), (1180, 700), (640, 780)]
 MISS_PIXELS = [(100, 100), (1180, 700), (640, 780)]
-#   每一串的按下像素是产品自己画出来的一个标记：上半身那个关节落在 (640, 300) 上（它的标记圆心就
-#   在那里），于是这一串手势拾到的始终是同一根骨，与手势的几何无关。
+#   每一串的按下像素是产品自己画出来的一个标记：腰パーツ親那个关节落在 (640, 343) 上（它的标记圆心就
+#   在那里；它自己写下的"可被移动"位为真，所以平移这一门手势对它成立），于是这一串手势拾到的始终是同一根骨，
+#   与手势的几何无关。
 DRAGS = [
-    "drag:translate_x:world:axis:0:640,300:700,300",
-    "drag:translate_y:world:axis:0:640,300:640,400",
-    "drag:translate_z:local:axis:0:640,300:700,370",
-    "drag:translate_xy:world:plane:0:640,300:700,370",
-    "drag:rotate_z:world:axis:0:640,300:700,300",
-    "drag:rotate_view:world:view:0:640,300:660,370",
-    "drag:translate_x:world:axis:10:640,300:704,300",
-    "drag:translate_x:world:view:0:640,300:700,330",
+    "drag:translate_x:world:axis:0:640,343:700,300",
+    "drag:translate_y:world:axis:0:640,343:640,400",
+    "drag:translate_z:local:axis:0:640,343:700,370",
+    "drag:translate_xy:world:plane:0:640,343:700,370",
+    "drag:rotate_z:world:axis:0:640,343:700,300",
+    "drag:rotate_view:world:view:0:640,343:660,370",
+    "drag:translate_x:world:axis:10:640,343:704,300",
+    "drag:translate_x:world:view:0:640,343:700,330",
 ]
 
 DRAGS_AFTER_A_TRANSLATE = [
-    "drag:translate_x:world:axis:0:640,300:700,300",
+    "drag:translate_x:world:axis:0:640,343:700,300",
 ]
 
 
@@ -306,7 +307,7 @@ class PickTest(unittest.TestCase):
 
     def test_ignore_marker_injection_is_caught_and_named(self):
         #   (640, 300) 在标记的圆里、但不在圆心上：把形状丢掉（只留圆心）就会从"命中"翻成"没命中"。
-        proc, dump = gizmo_dump("pick-ignore-marker.json", ["pick:640,300"],
+        proc, dump = gizmo_dump("pick-ignore-marker.json", ["pick:640,343"],
                                 env={"MMDM_PICK_IGNORE_MARKER": "1"})
         code, named = the_answer(proc, dump, "the pick with $MMDM_PICK_IGNORE_MARKER=1")
         self.assertEqual(code, 1, named)
@@ -437,7 +438,7 @@ class DragMathTest(unittest.TestCase):
         self.assertLess(abs(abs(world[0]) % 10.0), 1e-3, "the displacement after the snap %.6g is not a whole multiple of 10" % world[0])
 
     def test_flip_axis_injection_is_caught_and_named(self):
-        proc, dump = gizmo_dump("drag-flip.json", ["drag:translate_x:world:axis:0:640,300:700,300"],
+        proc, dump = gizmo_dump("drag-flip.json", ["drag:translate_x:world:axis:0:640,343:700,300"],
                                 env={"MMDM_GIZMO_FLIP_AXIS": "x"})
         code, combined = the_answer(proc, dump, "the drag with $MMDM_GIZMO_FLIP_AXIS=x")
         self.assertEqual(code, 1, combined)
@@ -469,7 +470,7 @@ def plane_hit(origin, direction, point, normal):
 
 def a_picked_pivot():
     """那根骨的枢轴投影：这一串像素从产品自己的读数读出来（拾取与手柄都说它落在哪一像素上）。"""
-    proc, dump = gizmo_dump("pivot.json", ["pick:640,300", "hit:rotate:640,300"])
+    proc, dump = gizmo_dump("pivot.json", ["pick:640,343", "hit:rotate:640,343"])
     if dump is None or not dump["results"][-1]["ok"]:
         raise AssertionError("the pivot probe was refused:\n%s" % text_of(proc))
     pivot = dump["results"][-1]["handle_hit"]["pivot_screen"]
@@ -486,9 +487,13 @@ class HeadlessEqualsGuiTest(unittest.TestCase):
         MODEL = require_miku()
         os.makedirs(TMP, exist_ok=True)
         px, py = a_picked_pivot()
-        cls.OPS = ["pick:640,300",
-                   "drag:translate_x:world:axis:0:640,300:700,300",
+        #   每两次拖拽之间丢掉候选姿态：按下去拾到的是"这一帧的标记"，而一条候选会把它们挪走，于是同一个
+        #   像素在第二条手势里落到另一根骨上（那一根未必能平移）。
+        cls.OPS = ["pick:640,343",
+                   "drag:translate_x:world:axis:0:640,343:700,300",
+                   "cancel",
                    "drag:rotate_z:world:axis:0:%d,%d:%d,%d" % (px, py, px + 100, py),
+                   "cancel",
                    "drag:translate_xy:world:plane:5:%d,%d:%d,%d" % (px, py, px + 104, py + 74)]
         argv = ["gizmo_probe", "--model", MODEL]
         for op in cls.OPS:
@@ -552,6 +557,7 @@ class WriteBackSeamTest(unittest.TestCase):
             raise AssertionError("the pivot probe was refused: %s" % text_of(probe))
         px, py = [int(round(value)) for value in probe_dump["results"][-1]["handle_hit"]["pivot_screen"]]
         cls.ops = list(DRAGS_AFTER_A_TRANSLATE) + [
+            "cancel",
             "drag:translate_y:world:axis:0:%d,%d:%d,%d" % (px, py, px, py + 100)]
         cls.proc, cls.dump = keypose_after(cls.ops, name="writeback")
         cls.written = len(cls.ops)
@@ -612,8 +618,8 @@ class WriteBackSeamTest(unittest.TestCase):
 GIZMO_ENTRIES = ("gizmo_dump", "gizmo_probe", "gizmo_window")
 OPERATOR = "gizmo_dump"
 REPEAT_SAID = re.compile(r"repeat this parameter|give this parameter again")
-GIZMO_OPS = ("pick:640,300", "select:3", "hit:translate:640,300",
-             "drag:translate_x:world:axis:0:640,300:700,300",
+GIZMO_OPS = ("pick:640,343", "select:3", "hit:translate:640,343",
+             "drag:translate_x:world:axis:0:640,343:700,300",
              "grab:rotate:world:axis:0:723,489:723,589", "scrub:0",
              "keypose:\u652d\u70b9:0", "setkey:\u652d\u70b9:0:0,0,0:0,0,0,1", "delkey:\u652d\u70b9:0",
              "undo", "redo")
