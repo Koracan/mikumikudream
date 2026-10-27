@@ -608,6 +608,13 @@ WINDOW_COLD_START_BUDGETS = {
         " and the current model switch), because every reading is that one widget's own two counters, the beat"
         " count of its own clock and the pixels of that one window. The sample motions and the two-model project"
         " come from the command line program, which costs no window at all"),
+    "test_266_the_counts_take_over_from_the_stopwatch": (1, "the counts: ONE real-display window carries the"
+        " whole string (ten paused beats read one by one, one row filter switch, then two key-count arms with"
+        " three beats each), because the two cells they judge are that one widget's own rebuild counter and that"
+        " one session's own upload ledger - a host with no window has neither a time view nor an RHI to upload"
+        " through. The third count (the per-beat skin count) and its control arm are read from"
+        " beat_keeps_its_state_test.exe, which drives the product's own session and costs no window at all;"
+        " the sample motions and the bone names come from the command line program"),
     "test_264_the_morph_rows_can_be_selected_and_their_keys_deleted": (2, "the morph rows and their keys: TWO"
         " offscreen windows, and neither shares the other. ONE carries the whole string (a morph row clicked, the"
         " properties panel's weight typed and then committed, the time view's diamond clicked and deleted, the"
@@ -1151,6 +1158,13 @@ WINDOW_HOST_REASONS = {
         " paused beat, a row filter switch, a current model switch and two key-count arms, plus the grid block cut"
         " out of a real screenshot before and after an edit. A host with no window has no widget, no beat clock and"
         " no pixels to grab, so every one of those readings is missing there",
+    "test_266_the_counts_take_over_from_the_stopwatch": "[window-run] what it judges on its window is two live"
+        " facts that exist nowhere else: how many times the time view rebuilt its cell list over ten paused beats"
+        " on one frame (and that the same counter still moves on a row filter switch), and how many vertex bytes"
+        " the render core really took on one beat of two arms whose key totals differ by a factor of two - the"
+        " ledger is refused by name on the offscreen platform, because there no RHI ever receives a batch. The"
+        " per-beat skin count and its control arm are read from beat_keeps_its_state_test.exe, a console"
+        " instrument that drives the product's own session and starts no window",
     "test_249_the_bone_decides_whether_the_gesture_applies": "[window-run] the half that needs the window is"
         " the key route: G is a key event into mmdm_viewport and the pointer move that follows it is the same"
         " widget's own event, so the modal gesture this module judges exists only where that widget is attached."
