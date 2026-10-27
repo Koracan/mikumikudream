@@ -187,6 +187,10 @@ class MainWindow : public QMainWindow {
     KeyDelivery deliver_the_key(int key, Qt::KeyboardModifiers modifiers);
     const KeyDelivery &last_key_delivery() const { return last_key_delivery_; }
 
+    //  窗口侧的接缝：把键盘交给点名的那个控件，接完读一次焦点。它不进会话、不进工程、不进撤销栈。
+    //  认不出那个名字、或者那一下焦点没落到它身上，都按名字拒绝，读回来的焦点照旧写进 focus_now。
+    bool hand_the_keyboard_to(const std::string &widget, std::string *focus_now, std::string *problem);
+
   protected:
     void resizeEvent(QResizeEvent *event) override;
     void closeEvent(QCloseEvent *event) override;
