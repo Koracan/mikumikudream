@@ -16,8 +16,7 @@ void TimelineSession::run_the_ik_half(FrameIndex frame) {
         const IkConstraintGraph *graph = ik_graph_of(i);
         if (graph == nullptr)
             continue;
-        const IkApplyReadings one =
-            apply_controller_ik(*graph, i, scene_.models[i], frame, gesture_, poses[i]);
+        const IkApplyReadings one = apply_controller_ik(*graph, i, scene_.models[i], frame, gesture_, poses[i]);
         if (!one.ran)
             continue;
         if (!ik_half_.ran) {
