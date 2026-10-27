@@ -26,7 +26,8 @@ void MainWindow::attach_the_time_view(bool seek) {
             time_view_->show_frame(initial);
             return;
         }
-        time_view_->attach_session(live, state.start_frame, state.end_frame, initial, seek);
+        time_view_->attach_session(live, state.start_frame, state.end_frame, initial, seek,
+                                   static_cast<int>(state.model_index));
     } else {
         time_view_->detach_session();
     }
@@ -88,7 +89,8 @@ void MainWindow::show_the_session_now(ViewportScene &&next) {
         if (TimelineSession *live = session_.timeline_session()) {
             const AppState state = session_.state();
             const int initial = state.frame >= 0 ? state.frame : state.start_frame;
-            time_view_->attach_session(live, state.start_frame, state.end_frame, initial);
+            time_view_->attach_session(live, state.start_frame, state.end_frame, initial, true,
+                                       static_cast<int>(state.model_index));
         } else {
             time_view_->detach_session();
         }

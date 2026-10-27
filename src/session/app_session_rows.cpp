@@ -12,10 +12,8 @@ AppOutcome AppSession::select_row(const std::string &row, SelectMode mode, const
     RowIdentity identity;
     if (!parse_row_identity(row, &identity)) {
         return note_refusal("select_row", action,
-                            "select_row: refusing: '" + row +
-                                "' is not a row identity (a row is addressed as model:0, bone:<index>,"
-                                " ik:<index>, group:<display frame index>, group:ungrouped,"
-                                " group:morph.<category> or morph:<index>); nothing was done");
+                            "select_row: refusing: '" + row + "' is not a row identity (" + row_identity_syntax_text() +
+                                "); nothing was done");
     }
     const std::string asked = identity.text();
     if (session_ == nullptr) {
@@ -24,7 +22,7 @@ AppOutcome AppSession::select_row(const std::string &row, SelectMode mode, const
                             " Import PMX . VMD / Open Project), so there is no row '" +
                                 asked + "'; nothing was done");
     }
-    const RowModel model = build_row_model(session_->scene());
+    const RowModel model = build_row_model(session_->scene(), static_cast<int>(current_model()));
     const Row *found = find_row(model, identity);
     if (found == nullptr) {
         return note_refusal("select_row", action,

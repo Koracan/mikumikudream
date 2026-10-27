@@ -143,7 +143,9 @@ class TimeView : public QWidget {
     static constexpr int kMaxPxPerFrame = 48;
 
     //   seek=false：只让游标那一格跟上，不把世界推到这一帧（推世界是装配的事，不是控件的事）。
-    void attach_session(TimelineSession *session, int start_frame, int end_frame, int initial_frame, bool seek = true);
+    //   model = 这一扇面板跟的那一个模型（行身份里的号）：行模型只渲染它那一支行。
+    void attach_session(TimelineSession *session, int start_frame, int end_frame, int initial_frame, bool seek = true,
+                        int model = 0);
     void show_frame(int frame);
     //   已经挂在这一份会话上时，"游标跟上"只是移游标：重挂会再走一次 set_range / sync_timer，那不是移游标。
     bool attached_to(const TimelineSession *session) const { return session_ == session; }
@@ -280,7 +282,9 @@ class TimeView : public QWidget {
   private:
     void apply_frame(int frame, bool sync_text);
     void refresh_labels();
-    void rebuild_rows(TimelineSession *live);
+    void rebuild_rows(TimelineSession *live, int model);
+    //   行序不变、只换可见的那几行：三档过滤走它，不重新拼行模型。
+    void choose_visible_rows();
     void sync_filter_buttons();
     void sync_view();
     void sync_scrollbars();

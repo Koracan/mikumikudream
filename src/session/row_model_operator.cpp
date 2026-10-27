@@ -12,20 +12,22 @@ const char *const kRowModelOperatorName = "row_model";
 
 OperatorResult run_the_row_model(const Params &params, InteractionContext &ctx) {
     (void)params;
-    const gui::RowModel model = ctx.scene_read == nullptr ? gui::RowModel() : gui::build_row_model(*ctx.scene_read);
+    const gui::RowModel model = ctx.scene_read == nullptr
+                                    ? gui::RowModel()
+                                    : gui::build_row_model(*ctx.scene_read, static_cast<int>(ctx.active_model));
     OperatorResult out;
     out.ok = true;
     out.data_json = gui::row_model_json(model);
-    out.log.assign(1,
-                   log_line(LogLevel::Ok,
-                            std::string(kRowModelOperatorName) + ": " + std::to_string(model.rows.size()) +
-                                " row(s) (" + std::to_string(model.groups) + " group(s), " +
-                                std::to_string(model.bone_rows) + " bone(s), " + std::to_string(model.morph_rows) +
-                                " morph(s), " + std::to_string(model.camera_rows) + " camera row, " +
-                                std::to_string(model.ik_rows) + " ik row(s), " + std::to_string(model.controller_rows) +
-                                " controller row(s)); the morph rows are here and this"
-                                " layer has no morph evaluation support; this is a reading: not one accounting"
-                                " line was written"));
+    out.log.assign(1, log_line(LogLevel::Ok,
+                               std::string(kRowModelOperatorName) + ": " + std::to_string(model.rows.size()) +
+                                   " row(s) of model " + std::to_string(model.model) + " (" +
+                                   std::to_string(model.groups) + " group(s), " + std::to_string(model.bone_rows) +
+                                   " bone(s), " + std::to_string(model.morph_rows) + " morph(s), " +
+                                   std::to_string(model.camera_rows) + " camera row, " + std::to_string(model.ik_rows) +
+                                   " ik row(s), " + std::to_string(model.controller_rows) +
+                                   " controller row(s)); the morph rows are here and this"
+                                   " layer has no morph evaluation support; this is a reading: not one accounting"
+                                   " line was written"));
     return out;
 }
 
@@ -37,8 +39,10 @@ Operator make_row_model_operator() {
                  " group / morph category / morph / camera / ik bone / controller (the controllers group holds the"
                  " controllers that are not bones, one row each; a controller that is also a bone is only its bone"
                  " row), each with its stable identity, its display"
-                 " name, its level and the frames it has a key on. Rows are addressed by identity, not by visible"
-                 " position, and the morph rows say that this layer has no morph evaluation support";
+                 " name, its level and the frames it has a key on. It renders the model the selection stands on"
+                 " and no other: that model's rows carry its prefix (model:1/bone:3), the first model's keep the"
+                 " spelling they always had (bone:3). Rows are addressed by identity, not by visible position, and"
+                 " the morph rows say that this layer has no morph evaluation support";
     op.context_requirements = kNeedsWindow;
     op.invoke = [](const Params &params, InteractionContext &ctx) { return run_the_row_model(params, ctx); };
     return op;

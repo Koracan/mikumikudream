@@ -1,9 +1,12 @@
 #include "session/row_model.h"
 
+#include "core/env.h"
 #include "eval/motion_edit.h"
 #include "io/json_writer.h"
 
 #include <algorithm>
+#include <cstdio>
+#include <cstring>
 #include <map>
 #include <string>
 #include <utility>
@@ -12,7 +15,7 @@
 namespace mmdm {
 namespace gui {
 
-const char *const kRowModelSchema = "mmdm_gui.row_model/1";
+const char *const kRowModelSchema = "mmdm_gui.row_model/2";
 
 namespace {
 
@@ -135,6 +138,22 @@ bool whole_number(const std::string &text, int *out) {
     return true;
 }
 
+//  反证缝：把"只渲染当前模型"钉回"永远渲染第 0 号模型"。默认不在，注入时自己报一行。
+int the_model_this_row_model_renders(int asked) {
+    const char *text = mmdm::environment("MMDM_ROW_MODEL_STAY_ON_MODEL_0");
+    if (text == nullptr || std::strcmp(text, "1") != 0)
+        return asked;
+    static bool warned = false;
+    if (!warned) {
+        warned = true;
+        std::fprintf(stderr, "[WARN] $MMDM_ROW_MODEL_STAY_ON_MODEL_0=1 is injected: this row model renders model 0"
+                             " whatever model the selection stands on (counter-proof: a row model that follows the"
+                             " current model must go red). This is a TEST INJECTION, not a normal path.\n");
+        std::fflush(stderr);
+    }
+    return 0;
+}
+
 bool known_group_tag(const std::string &tag) {
     if (tag == kUngroupedTag || tag == kControllerGroupTag)
         return true;
@@ -179,38 +198,67 @@ bool row_kind_named(const std::string &name, RowKind *out) {
     return false;
 }
 
-std::string row_identity_text(RowKind kind, int index, const std::string &tag) {
+std::string row_identity_text(RowKind kind, int index, const std::string &tag, int model) {
+    if (kind == RowKind::Model)
+        return std::string("model:") + std::to_string(model);
     const std::string head = std::string(row_kind_name(kind)) + ":";
-    if (!tag.empty())
-        return head + tag;
-    return head + std::to_string(index);
+    const std::string own = tag.empty() ? head + std::to_string(index) : head + tag;
+    if (model == 0)
+        return own;
+    return std::string("model:") + std::to_string(model) + "/" + own;
 }
 
-std::string RowIdentity::text() const { return row_identity_text(kind, index, tag); }
+std::string RowIdentity::text() const { return row_identity_text(kind, index, tag, model); }
+
+std::string row_identity_syntax_text() {
+    return "a row is addressed as model:0, bone:<index>, ik:<index>, group:<display frame index>,"
+           " group:ungrouped, group:morph.<category>, morph:<index>, controller:<index> or camera:0, and a row of a"
+           " later model carries that model's prefix (model:1/bone:3; model:1 is that model's own row)";
+}
 
 bool parse_row_identity(const std::string &text, RowIdentity *out) {
-    const std::size_t colon = text.find(':');
+    RowIdentity identity;
+    std::string rest = text;
+    const std::size_t slash = rest.find('/');
+    if (slash != std::string::npos) {
+        const std::string head = rest.substr(0, slash);
+        const std::size_t owner_colon = head.find(':');
+        if (owner_colon == std::string::npos || head.compare(0, owner_colon, "model") != 0)
+            return false;
+        if (!whole_number(head.substr(owner_colon + 1), &identity.model))
+            return false;
+        rest = rest.substr(slash + 1);
+    }
+    const std::size_t colon = rest.find(':');
     if (colon == std::string::npos)
         return false;
     RowKind kind = RowKind::Model;
-    if (!row_kind_named(text.substr(0, colon), &kind))
+    if (!row_kind_named(rest.substr(0, colon), &kind))
         return false;
-    const std::string rest = text.substr(colon + 1);
-    RowIdentity identity;
+    const std::string tail = rest.substr(colon + 1);
+    if (kind == RowKind::Model) {
+        //  模型行自己就是 model:<n>：它的号既是"第几个模型"也是它自己那一格，前缀再写一遍是自相矛盾。
+        if (slash != std::string::npos || !whole_number(tail, &identity.index))
+            return false;
+        identity.kind = kind;
+        identity.model = identity.index;
+        *out = identity;
+        return true;
+    }
     identity.kind = kind;
     if (kind == RowKind::Group) {
         int index = 0;
-        if (whole_number(rest, &index)) {
+        if (whole_number(tail, &index)) {
             identity.index = index;
             identity.tag.clear();
-        } else if (known_group_tag(rest)) {
+        } else if (known_group_tag(tail)) {
             identity.index = 0;
-            identity.tag = rest;
+            identity.tag = tail;
         } else {
             return false;
         }
     } else {
-        if (!whole_number(rest, &identity.index))
+        if (!whole_number(tail, &identity.index))
             return false;
         identity.tag.clear();
     }
@@ -218,14 +266,16 @@ bool parse_row_identity(const std::string &text, RowIdentity *out) {
     return true;
 }
 
-RowModel build_row_model(const Scene &scene) {
+RowModel build_row_model(const Scene &scene, int asked) {
     RowModel model;
-    if (scene.models.empty())
+    const int which = the_model_this_row_model_renders(asked);
+    if (scene.models.empty() || which < 0 || static_cast<std::size_t>(which) >= scene.models.size())
         return model;
-    const ModelInstance &instance = scene.models.front();
+    const ModelInstance &instance = scene.models[static_cast<std::size_t>(which)];
     const DeformSkeleton &skeleton = instance.skeleton;
     const Motion &motion = instance.motion;
     model.has_model = true;
+    model.model = which;
     model.model_name = instance.name;
     model.morph_evaluation_supported = false;
 
@@ -233,7 +283,7 @@ RowModel build_row_model(const Scene &scene) {
     const std::map<std::string, std::vector<FrameIndex>> morph_keys = morph_track_frames(motion);
     const std::map<std::string, std::vector<FrameIndex>> ik_keys = ik_track_frames(motion);
 
-    const RowIdentity model_identity = RowIdentity{RowKind::Model, 0, std::string()};
+    const RowIdentity model_identity = RowIdentity{RowKind::Model, which, std::string(), which};
     const std::string model_text = model_identity.text();
 
     std::vector<bool> in_a_frame(skeleton.bones.size(), false);
@@ -242,7 +292,7 @@ RowModel build_row_model(const Scene &scene) {
     for (std::size_t frame_index = 0; frame_index < instance.display_frames.size(); ++frame_index) {
         const DisplayFrame &frame = instance.display_frames[frame_index];
         Row group;
-        group.identity = RowIdentity{RowKind::Group, static_cast<int>(frame_index), std::string()};
+        group.identity = RowIdentity{RowKind::Group, static_cast<int>(frame_index), std::string(), which};
         group.name = frame.name;
         group.kind_text = "display frame";
         group.level = 1;
@@ -266,7 +316,7 @@ RowModel build_row_model(const Scene &scene) {
             already_row[slot] = true;
             const Bone &bone = skeleton.bones[slot];
             Row child;
-            child.identity = RowIdentity{RowKind::Bone, item.bone, std::string()};
+            child.identity = RowIdentity{RowKind::Bone, item.bone, std::string(), which};
             child.name = bone.name;
             child.kind_text = "bone";
             child.level = 2;
@@ -283,7 +333,7 @@ RowModel build_row_model(const Scene &scene) {
         const Bone &bone = skeleton.bones[slot];
         Row child;
         child.identity =
-            RowIdentity{RowKind::Bone, bone.index >= 0 ? bone.index : static_cast<int>(slot), std::string()};
+            RowIdentity{RowKind::Bone, bone.index >= 0 ? bone.index : static_cast<int>(slot), std::string(), which};
         child.name = bone.name;
         child.kind_text = "bone";
         child.level = 2;
@@ -293,7 +343,7 @@ RowModel build_row_model(const Scene &scene) {
     model.ungrouped_bones = ungrouped.size();
     if (!ungrouped.empty()) {
         Row group;
-        group.identity = RowIdentity{RowKind::Group, 0, std::string(kUngroupedTag)};
+        group.identity = RowIdentity{RowKind::Group, 0, std::string(kUngroupedTag), which};
         group.name = "ungrouped";
         group.kind_text = "ungrouped bones";
         group.level = 1;
@@ -317,7 +367,7 @@ RowModel build_row_model(const Scene &scene) {
             if (!belongs)
                 continue;
             Row child;
-            child.identity = RowIdentity{RowKind::Morph, static_cast<int>(index), std::string()};
+            child.identity = RowIdentity{RowKind::Morph, static_cast<int>(index), std::string(), which};
             child.name = morph.name;
             child.kind_text = "morph";
             child.level = 2;
@@ -327,7 +377,7 @@ RowModel build_row_model(const Scene &scene) {
             ++model.morph_rows;
         }
         Row group;
-        group.identity = RowIdentity{RowKind::Group, 0, morph_group_tag(category)};
+        group.identity = RowIdentity{RowKind::Group, 0, morph_group_tag(category), which};
         group.name = morph_category_name(category);
         group.kind_text = "morph category";
         group.level = 1;
@@ -337,7 +387,7 @@ RowModel build_row_model(const Scene &scene) {
 
     {
         Row camera;
-        camera.identity = RowIdentity{RowKind::Camera, 0, std::string()};
+        camera.identity = RowIdentity{RowKind::Camera, 0, std::string(), which};
         camera.name = "camera";
         camera.kind_text = "camera";
         camera.level = 1;
@@ -368,7 +418,7 @@ RowModel build_row_model(const Scene &scene) {
             if (locate_controller(skeleton, motion, track.name).kind != ControllerKind::Controller)
                 continue;
             Row child;
-            child.identity = RowIdentity{RowKind::Controller, static_cast<int>(slot), std::string()};
+            child.identity = RowIdentity{RowKind::Controller, static_cast<int>(slot), std::string(), which};
             child.name = track.name;
             child.kind_text = "controller";
             child.level = 2;
@@ -378,7 +428,7 @@ RowModel build_row_model(const Scene &scene) {
         }
         if (!children.empty()) {
             Row group;
-            group.identity = RowIdentity{RowKind::Group, 0, std::string(kControllerGroupTag)};
+            group.identity = RowIdentity{RowKind::Group, 0, std::string(kControllerGroupTag), which};
             group.name = "controllers";
             group.kind_text = "controllers";
             group.level = 1;
@@ -392,7 +442,8 @@ RowModel build_row_model(const Scene &scene) {
         if (!bone.ik.enabled)
             continue;
         Row row;
-        row.identity = RowIdentity{RowKind::Ik, bone.index >= 0 ? bone.index : static_cast<int>(slot), std::string()};
+        row.identity =
+            RowIdentity{RowKind::Ik, bone.index >= 0 ? bone.index : static_cast<int>(slot), std::string(), which};
         row.name = bone.name;
         row.kind_text = "ik";
         row.level = 1;
@@ -418,13 +469,13 @@ RowModel build_row_model(const Scene &scene) {
     return model;
 }
 
-std::vector<int> row_indices_with_ancestors(const RowModel &model, const std::vector<std::string> &identities) {
+std::vector<int> row_indices_with_ancestors(const std::vector<Row> &rows, const std::vector<std::string> &identities) {
     std::map<std::string, int> index_of;
-    for (std::size_t index = 0; index < model.rows.size(); ++index) {
-        const std::string text = model.rows[index].identity.text();
+    for (std::size_t index = 0; index < rows.size(); ++index) {
+        const std::string text = rows[index].identity.text();
         index_of.emplace(text, static_cast<int>(index));
     }
-    std::vector<bool> wanted(model.rows.size(), false);
+    std::vector<bool> wanted(rows.size(), false);
     for (const std::string &identity : identities) {
         std::string cursor = identity;
         while (!cursor.empty()) {
@@ -432,7 +483,7 @@ std::vector<int> row_indices_with_ancestors(const RowModel &model, const std::ve
             if (found == index_of.end() || wanted[static_cast<std::size_t>(found->second)])
                 break;
             wanted[static_cast<std::size_t>(found->second)] = true;
-            cursor = model.rows[static_cast<std::size_t>(found->second)].parent;
+            cursor = rows[static_cast<std::size_t>(found->second)].parent;
         }
     }
     std::vector<int> out;
@@ -441,6 +492,10 @@ std::vector<int> row_indices_with_ancestors(const RowModel &model, const std::ve
             out.push_back(static_cast<int>(index));
     }
     return out;
+}
+
+std::vector<int> row_indices_with_ancestors(const RowModel &model, const std::vector<std::string> &identities) {
+    return row_indices_with_ancestors(model.rows, identities);
 }
 
 const Row *find_row(const RowModel &model, const RowIdentity &identity) {
@@ -493,18 +548,18 @@ std::string row_model_json(const RowModel &model) {
     rows += "]";
     std::string out =
         std::string("{") + json::quote("schema") + ":" + json::quote(kRowModelSchema) + "," + json::quote("has_model") +
-        ":" + (model.has_model ? "true" : "false") + "," + json::quote("model_name") + ":" +
-        json::quote(model.model_name) + "," + json::quote("rows") + ":" + rows + "," + json::quote("rows_total") + ":" +
-        json::integer(static_cast<long long>(model.rows.size())) + "," + json::quote("groups") + ":" +
-        json::integer(static_cast<long long>(model.groups)) + "," + json::quote("bone_rows") + ":" +
-        json::integer(static_cast<long long>(model.bone_rows)) + "," + json::quote("morph_rows") + ":" +
-        json::integer(static_cast<long long>(model.morph_rows)) + "," + json::quote("camera_rows") + ":" +
-        json::integer(static_cast<long long>(model.camera_rows)) + "," + json::quote("ik_rows") + ":" +
-        json::integer(static_cast<long long>(model.ik_rows)) + "," + json::quote("controller_rows") + ":" +
-        json::integer(static_cast<long long>(model.controller_rows)) + "," + json::quote("ungrouped_bones") + ":" +
-        json::integer(static_cast<long long>(model.ungrouped_bones)) + "," + json::quote("duplicate_bone_items") + ":" +
-        json::integer(static_cast<long long>(model.duplicate_bone_items)) + "," +
-        json::quote("morph_items_under_display_frames") + ":" +
+        ":" + (model.has_model ? "true" : "false") + "," + json::quote("model") + ":" + json::integer(model.model) +
+        "," + json::quote("model_name") + ":" + json::quote(model.model_name) + "," + json::quote("rows") + ":" + rows +
+        "," + json::quote("rows_total") + ":" + json::integer(static_cast<long long>(model.rows.size())) + "," +
+        json::quote("groups") + ":" + json::integer(static_cast<long long>(model.groups)) + "," +
+        json::quote("bone_rows") + ":" + json::integer(static_cast<long long>(model.bone_rows)) + "," +
+        json::quote("morph_rows") + ":" + json::integer(static_cast<long long>(model.morph_rows)) + "," +
+        json::quote("camera_rows") + ":" + json::integer(static_cast<long long>(model.camera_rows)) + "," +
+        json::quote("ik_rows") + ":" + json::integer(static_cast<long long>(model.ik_rows)) + "," +
+        json::quote("controller_rows") + ":" + json::integer(static_cast<long long>(model.controller_rows)) + "," +
+        json::quote("ungrouped_bones") + ":" + json::integer(static_cast<long long>(model.ungrouped_bones)) + "," +
+        json::quote("duplicate_bone_items") + ":" + json::integer(static_cast<long long>(model.duplicate_bone_items)) +
+        "," + json::quote("morph_items_under_display_frames") + ":" +
         json::integer(static_cast<long long>(model.morph_items_under_display_frames)) + "," +
         json::quote("morph_evaluation_supported") + ":" + (model.morph_evaluation_supported ? "true" : "false") + "," +
         json::quote("morph_note") + ":" +
