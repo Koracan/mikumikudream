@@ -497,11 +497,23 @@ bool TimelineSession::install_the_ik_graph_where_it_matches(const std::string &t
             *installed = model;
         return true;
     }
-    if (error != nullptr)
-        *error = std::string("no model of this session answers to that graph's bone names and bone count (") +
-                 std::to_string(scene_.models.size()) +
-                 " model instance(s) checked): putting A's graph onto B would silently corrupt B's motion, so"
-                 " loading is refused here";
+    if (error != nullptr) {
+        if (scene_.models.empty()) {
+            *error = "the session has no model instance yet: the constraint graph must be reconciled against the model"
+                     " (bone names / bone count)";
+            return false;
+        }
+        //   一份也对不上时把每一份模型自己的对账理由说出来（图点名的是哪个模型、哪个控制器，也在这句里）。
+        std::string reasons;
+        for (std::size_t model = 0; model < scene_.models.size(); model++) {
+            std::string match_error;
+            (void)ik_constraint_graph_matches_model(graph, scene_.models[model], match_error);
+            reasons += (reasons.empty() ? "" : "; ") + std::string("model ") + std::to_string(model) + " ('" +
+                       scene_.models[model].name + "'): " + match_error;
+        }
+        *error = "no model of this session answers to that graph's bone names and bone count (" + reasons +
+                 "): putting A's graph onto B would silently corrupt B's motion, so loading is refused here";
+    }
     return false;
 }
 
