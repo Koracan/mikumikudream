@@ -16,6 +16,8 @@ namespace timeline_detail {
 
 bool write_binary_file(const std::string &path, const void *data, std::size_t size, std::string *error);
 
+FrameIndex max_motion_key_frame(const Motion &motion);
+
 }
 }
 }

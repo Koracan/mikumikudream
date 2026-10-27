@@ -37,6 +37,23 @@ constexpr int kSubstepsWithoutPhysics = 2;
 
 namespace timeline_detail {
 
+FrameIndex max_motion_key_frame(const Motion &motion) {
+    FrameIndex max_frame = 0;
+    for (const BoneTrack &track : motion.bone_tracks) {
+        for (const BoneKeyframe &key : track.keyframes)
+            max_frame = std::max(max_frame, key.frame);
+    }
+    for (const MorphTrack &track : motion.morph_tracks) {
+        for (const MorphKeyframe &key : track.keyframes)
+            max_frame = std::max(max_frame, key.frame);
+    }
+    for (const IkTrack &track : motion.ik_tracks) {
+        for (const IkKeyframe &key : track.keyframes)
+            max_frame = std::max(max_frame, key.frame);
+    }
+    return max_frame;
+}
+
 bool write_binary_file(const std::string &path, const void *data, std::size_t size, std::string *error) {
     std::error_code ec;
     const std::filesystem::path fs_path = std::filesystem::u8path(path);
@@ -212,12 +229,6 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
             return fail("the project file '" + request.project_load_path + "' cannot be used:" + document_error);
         }
         project_.project_path = request.project_load_path;
-        if (project_.models.size() > 1) {
-            return fail(
-                "the project file has " + std::to_string(project_.models.size()) +
-                " model instances: multiple instances are out of scope here (the session is single-instance, ctx.active_model is always 0)"
-                "- loading is refused rather than silently using only the first one");
-        }
         if (project_.fps != kTimelineFPS) {
             return fail(
                 "the timeline.fps= of the project file " + std::to_string(project_.fps) +
@@ -233,17 +244,43 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         meta_.frame_cache = request_.frame_cache;
         meta_.camera_aspect = request_.camera_aspect;
         meta_.start_frame = request_.start_frame;
-        const std::string model_path =
-            project_resolve_reference(request.project_load_path, project_.models[0].reference);
-        std::string model_error;
-        if (!load_model_file(model_path, model, model_error, &load_stats)) {
-            return fail("the project file '" + request.project_load_path + " of the model reference '" +
-                        project_.models[0].reference + "' (resolved to '" + model_path +
-                        "') cannot be read:" + model_error);
+        std::vector<std::string> unreadable;
+        std::string references_text;
+        for (std::size_t index = 0; index < project_.models.size(); index++) {
+            const ProjectModel &record = project_.models[index];
+            const std::string reference_path = project_resolve_reference(request.project_load_path, record.reference);
+            ModelInstance instance;
+            std::string instance_error;
+            LoadStats instance_stats;
+            if (!load_model_file(reference_path, instance, instance_error, &instance_stats)) {
+                unreadable.push_back("scene.models[" + std::to_string(index) + "] reference '" + record.reference +
+                                     "' (resolved to '" + reference_path + "') cannot be read:" + instance_error);
+                continue;
+            }
+            load_stats.read_ms += instance_stats.read_ms;
+            load_stats.parse_ms += instance_stats.parse_ms;
+            load_stats.convert_ms += instance_stats.convert_ms;
+            instance.transform = record.transform;
+            instance.motion = record.motion;
+            instance.motion.max_frame = timeline_detail::max_motion_key_frame(instance.motion);
+            scene_.models.push_back(std::move(instance));
+            references_text +=
+                (references_text.empty() ? "'" : ", '") + record.reference + "' (resolved to '" + reference_path + "')";
         }
-        model.transform = project_.models[0].transform;
-        model.motion = project_.models[0].motion;
-        scene_.models.push_back(model);
+        if (!unreadable.empty()) {
+            std::string joined;
+            for (const std::string &problem : unreadable) {
+                if (!joined.empty())
+                    joined += "; ";
+                joined += problem;
+            }
+            return fail("the project file '" + request.project_load_path + "' names " +
+                        std::to_string(project_.models.size()) + " model reference(s) and " +
+                        std::to_string(unreadable.size()) + " of them cannot be read: " + joined +
+                        " (every reference the file names has to be loaded: taking only the ones that happen to be"
+                        " readable would be a silent downgrade of the scene)");
+        }
+        const std::size_t instance_count = scene_.models.size();
         scene_.camera_keyframes = project_.scene_camera_keys;
         scene_.objects = project_.objects;
         scene_.physics.gravity = project_.gravity;
@@ -254,14 +291,14 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         meta_.camera_keyframes = scene_.camera_keyframes.size();
         motion_frames = project_.end_record;
         project_record_end_ = project_.end_record;
-        meta_.log.push_back(
-            "[INFO] timeline: project file '" + request.project_load_path + "' loaded: format=" + project_.format +
-            "; model reference='" + project_.models[0].reference + "' (resolved to '" + model_path +
-            "'); the motion is EMBEDDED: bone keys " + std::to_string(scene_.models[0].motion.bone_keyframe_count()) +
-            " / morph keys " + std::to_string(scene_.models[0].motion.morph_keyframe_count()) + " / camera keys " +
-            std::to_string(scene_.camera_keyframes.size()) + "; the load record in the file end=" +
-            std::to_string(project_.end_record) + " end_live=" + std::to_string(project_.end_live) +
-            " (the end frame is a DERIVED quantity: recomputed from the keys after loading)");
+        meta_.log.push_back("[INFO] timeline: project file '" + request.project_load_path +
+                            "' loaded: format=" + project_.format + "; " + std::to_string(instance_count) +
+                            " model instance(s): " + references_text + "; the motion is EMBEDDED: bone keys " +
+                            std::to_string(scene_.models[0].motion.bone_keyframe_count()) + " / morph keys " +
+                            std::to_string(scene_.models[0].motion.morph_keyframe_count()) + " / camera keys " +
+                            std::to_string(scene_.camera_keyframes.size()) + "; the load record in the file end=" +
+                            std::to_string(project_.end_record) + " end_live=" + std::to_string(project_.end_live) +
+                            " (the end frame is a DERIVED quantity: recomputed from the keys after loading)");
         if (!project_.models[0].motion_source.empty()) {
             const std::string source_path =
                 project_resolve_reference(request.project_load_path, project_.models[0].motion_source);
@@ -387,8 +424,10 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
             "=> the carrier self-check has NO VERDICT (it is not passed)";
         meta_.log.push_back("[INFO] timeline: " + carrier_.unchecked_reason);
     }
-    for (const SceneWarning &warning : scene_.models[0].warnings) {
-        meta_.log.push_back("[WARN] " + warning.code + ": " + warning.message);
+    for (const ModelInstance &instance : scene_.models) {
+        for (const SceneWarning &warning : instance.warnings) {
+            meta_.log.push_back("[WARN] " + warning.code + ": " + warning.message);
+        }
     }
 
     const bool have_motion_record = !request.motion_path.empty() || !request.project_load_path.empty();
@@ -419,15 +458,15 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
             " (the two records are diagnostics only and must NOT overwrite the live value - two values side by side)");
     }
 
-    meta_.log.push_back("[INFO] timeline: model '" + scene_.models[0].name + "' (" +
-                        std::to_string(scene_.models[0].skeleton.bones.size()) + " bones, " +
-                        std::to_string(scene_.models[0].vertices.size()) +
-                        " vertices) x 1 instance, "
-                        "frames " +
-                        std::to_string(request_.start_frame) + ".." + std::to_string(end_frame) + " (" +
-                        std::to_string(end_frame - request_.start_frame + 1) +
-                        " frames), skin=SkeletonEvaluator::skin (read " + std::to_string(load_stats.total_ms()) +
-                        " ms)");
+    meta_.log.push_back(
+        "[INFO] timeline: model '" + scene_.models[0].name + "' (" +
+        std::to_string(scene_.models[0].skeleton.bones.size()) + " bones, " +
+        std::to_string(scene_.models[0].vertices.size()) + " vertices) x " + std::to_string(scene_.models.size()) +
+        " instance(s), "
+        "frames " +
+        std::to_string(request_.start_frame) + ".." + std::to_string(end_frame) + " (" +
+        std::to_string(end_frame - request_.start_frame + 1) + " frames), skin=SkeletonEvaluator::skin (read " +
+        std::to_string(load_stats.total_ms()) + " ms)");
 
     std::string profile_label = request_.profile;
     const int requested_substeps = request_.substeps;
