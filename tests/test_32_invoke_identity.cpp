@@ -182,16 +182,20 @@ void operator_declarations(const std::string& model_path, const std::string& mot
         if (op->declaration.visibility == mmdm::OperatorVisibility::Internal) declared_internal.push_back(name);
     }
     //   render_frame 的两半都住在 src/render、row_model 住在 src/session（两条都不在会话那张表里）。
-    std::vector<std::string> want_context_rule = {"content_digest", "ik_takeover", "motion_delete_key",
-                                                  "motion_restore_record", "motion_set_key", "render_frame",
-                                                  "row_model"};
+    std::vector<std::string> want_context_rule = {"add_model", "content_digest", "edit_morph", "ik_takeover",
+                                                  "motion_delete_key", "motion_restore_morph_record",
+                                                  "motion_restore_record", "motion_set_key",
+                                                  "motion_set_morph_key", "render_frame", "row_model"};
     for (const mmdm::SessionDecl& row : mmdm::session_decls()) {
         if (row.face_note.empty()) want_context_rule.push_back(row.name);
     }
     for (const mmdm::Operator& op : mmdm::interface_layer_operators()) want_context_rule.push_back(op.name);
     std::sort(want_context_rule.begin(), want_context_rule.end());
+    //   固定那几条与两张动态表可能点名同一条：这里判的是点名了哪些，重复不改变事实。
+    want_context_rule.erase(std::unique(want_context_rule.begin(), want_context_rule.end()), want_context_rule.end());
     const std::vector<std::string> want_editors = {"ik_takeover", "motion_delete_key",
-                                                   "motion_restore_record", "motion_set_key"};
+                                                   "motion_restore_morph_record", "motion_restore_record",
+                                                   "motion_set_key", "motion_set_morph_key"};
     //   两族：验收器械，以及票 08 起那一条只活在会话里的派生动作（它不再占可见面，仍按名可调）。
     const std::vector<std::string> want_internal = {"abc_selftest",  "beat_schedule",  "build_ik_graph",
                                                    "camera_dump",   "dump_bones",     "eval_probe",

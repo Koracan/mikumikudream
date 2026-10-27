@@ -41,6 +41,9 @@ GROUP_PARAMS = ("model", "motion", "camera", "frame", "start", "instances",
 
 ONLY_IN_ONE = {
     (DUMP, "output"): "数据路径的产物就是那份 JSON，所以输出路径在它这里是必填的那一个",
+    (DUMP, "bones"): "骨骼叠加层这一层只有数据路径需要点名：它没有选中项，所以这一层出自哪一份实例由请求说",
+    (DUMP, "bones-model"): "同上：没有选中项的那条路上，叠加层属于哪一份实例是请求的实参，不是会话的一格",
+
     (RENDER, "shot"): "帧缓冲截图只属于真窗口渲染那一路：探针与数据路径连窗口都没有",
     (RENDER, "output"): "渲染那一路只是**顺手**把同一份数据也写出来，所以同一个名字在它这里可选",
 }
