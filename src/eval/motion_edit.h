@@ -12,6 +12,8 @@
 namespace mmdm {
 
 struct SampledMotion;
+struct MorphKeyEdit;
+struct MorphKeyRestore;
 
 struct EditOutcome {
     bool ok = false;
@@ -28,6 +30,15 @@ struct EditOutcome {
 EditOutcome apply_bone_key_edit(InteractionContext &ctx, BoneKeyEditKind kind, const BoneKeyEdit &edit);
 
 EditOutcome apply_bone_key_restore(InteractionContext &ctx, const BoneKeyRestore &restore);
+
+// 写一个形态键的唯一入口：按名字（这个名字必须是这个模型自己的形态）、按帧、按权重落下去；
+// 不新建形态（形态的创作是另一件事），也不把一个帧推到动作区间之外。
+EditOutcome apply_morph_key_edit(InteractionContext &ctx, const MorphKeyEdit &edit);
+
+EditOutcome apply_morph_key_restore(InteractionContext &ctx, const MorphKeyRestore &restore);
+
+constexpr const char *kMorphSetKeyOperatorName = "motion_set_morph_key";
+constexpr const char *kMorphRestoreRecordOperatorName = "motion_restore_morph_record";
 
 enum class ControllerKind { Missing = 0, Bone, Controller };
 const char *controller_kind_name(ControllerKind kind);
@@ -179,5 +190,9 @@ std::string rotation_norm_warning(const Vec4 &q);
 std::string stale_max_frame_warning(const Motion &motion, const Motion &camera_motion);
 
 Operator make_motion_restore_record_operator();
+
+Operator make_motion_set_morph_key_operator();
+
+Operator make_motion_restore_morph_record_operator();
 
 }

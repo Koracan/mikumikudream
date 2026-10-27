@@ -25,7 +25,26 @@ struct BoneKeyEdit {
     Vec4 rotation; // 四元数 (x,y,z,w) 与 VMD 文件同序：原样写入，不静默归一化。
 };
 
-enum class EditDeltaKind { BoneKey, IkGraph, ControllerKeys, IkSwitch };
+// 一个形态键的一笔：这一次写下去的是哪一个形态、哪一帧，以及这一帧原来有没有键、值是多少。
+struct MorphKeyEdit {
+    std::size_t model = 0;
+    std::string morph;
+    FrameIndex frame = 0;
+    float weight = 0.0f;
+};
+
+struct MorphKeyDelta {
+    std::size_t model = 0;
+    std::string morph;
+    FrameIndex frame = 0;
+    bool track_created = false;
+    bool had_key = false;
+    bool has_key = false;
+    MorphKeyframe before;
+    MorphKeyframe after;
+};
+
+enum class EditDeltaKind { BoneKey, IkGraph, ControllerKeys, IkSwitch, MorphKey };
 
 struct BoneKeyDelta {
     std::size_t model = 0;
@@ -86,6 +105,7 @@ struct EditDelta {
     IkGraphDelta graph_image;
     ControllerKeyDelta controller;
     IkSwitchDelta ik_switch;
+    MorphKeyDelta morph;
 };
 
 class EditJournal {
@@ -100,6 +120,15 @@ struct BoneKeyRestore {
     FrameIndex frame = 0;
     bool record_present = false;
     BoneKeyframe record;
+    bool drop_track_if_empty = false;
+};
+
+struct MorphKeyRestore {
+    std::size_t model = 0;
+    std::string morph;
+    FrameIndex frame = 0;
+    bool record_present = false;
+    MorphKeyframe record;
     bool drop_track_if_empty = false;
 };
 
@@ -148,6 +177,7 @@ struct InteractionContext {
     const IkConstraintGraph *ik_graph_read = nullptr;
 
     const BoneKeyRestore *restore = nullptr;
+    const MorphKeyRestore *morph_restore = nullptr;
 
     DigestSources *digest_sources = nullptr;
 

@@ -609,6 +609,87 @@ AppOutcome AppSession::preview_pose_component(const std::string &component, doub
     return finish(std::move(outcome));
 }
 
+AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight, const std::string &action) {
+    AppOutcome outcome = begin("edit_morph", action);
+    outcome.edit_component = morph;
+    outcome.edit_value = weight;
+    const std::string what = "hold morph weight (" + quote(morph) + " = " + number_text(weight) + ")";
+    if (session_ == nullptr || !gizmo_.has_session()) {
+        outcome.status = "refused";
+        outcome.message =
+            what + ": there is no session yet (first File -> New Project / Import PMX . VMD) - there is no motion to"
+                   " preview and no morph to hold";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    if (!std::isfinite(weight) || weight < 0.0 || weight > 1.0) {
+        outcome.status = "refused";
+        outcome.message = what + ": a morph weight is a number in [0, 1] (the slider's own range), and " +
+                          number_text(weight) + " is not one; NOTHING was held and the undo stack did not move";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const Scene &scene = session_->scene();
+    const std::size_t model = current_model();
+    if (model >= scene.models.size()) {
+        outcome.status = "refused";
+        outcome.message = what + ": the current model index " + std::to_string(model) +
+                          " is out of range: the scene"
+                          " has " +
+                          std::to_string(scene.models.size()) + " model instance(s)";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const ModelInstance &instance = scene.models[model];
+    bool found = false;
+    for (const Morph &one : instance.morphs) {
+        if (one.name == morph) {
+            found = true;
+            break;
+        }
+    }
+    if (!found) {
+        outcome.status = "refused";
+        outcome.message = what + ": model " + std::to_string(model) + " (" + quote(instance.name) +
+                          ") carries no morph"
+                          " named " +
+                          quote(morph) + " (" + std::to_string(instance.morphs.size()) +
+                          " morph(s)) - a weight is keyed by a morph this model wrote down, and creating one is a"
+                          " separate operation; NOTHING was held and the undo stack did not move";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const FrameIndex frame = static_cast<FrameIndex>(session_->display_frame());
+    //   候选姿态只有一份：它已经属于当前模型时把这一格加上去（骨与形态一起握着），否则从空的一份起手。
+    GestureOverride candidate = session_->gesture_override();
+    if (!candidate.belongs_to(model))
+        candidate = GestureOverride{};
+    candidate.model = model;
+    GestureOverrideMorph entry;
+    entry.name = morph;
+    entry.weight = static_cast<float>(weight);
+    candidate.put_morph(entry);
+    session_->set_gesture_override(candidate);
+    std::string problem;
+    if (!session_->beat_the_gesture(frame, &problem)) {
+        session_->clear_gesture_override();
+        outcome.status = "refused";
+        outcome.message = what + " was refused:" + problem;
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const AppState now = state();
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.message = what + ": model " + std::to_string(model) + " frame " + std::to_string(frame) +
+                      " is held as the gesture override (evaluation reads it after the motion's own sampled weight,"
+                      " so the picture is the one these keys make); the candidate pose holds " +
+                      std::to_string(now.candidate_morphs) + " morph weight(s) and " +
+                      std::to_string(now.candidate_poses) +
+                      " bone(s); no key, no undo entry, no replay, nothing in the project file";
+    return finish(std::move(outcome));
+}
+
 AppOutcome AppSession::keypose(const std::string &bone_name, int frame, const std::string &action) {
     AppOutcome outcome = begin("keypose", action);
     if (session_ == nullptr || !gizmo_.has_session()) {
@@ -633,7 +714,10 @@ AppOutcome AppSession::keypose(const std::string &bone_name, int frame, const st
     //   选中的是一个非骨控制器时，"写什么"由它回答：它的值住在它自己那一份里，不在任何骨键里。
     if (name.empty())
         name = gizmo_.selection().controller;
-    if (name.empty()) {
+    //   候选姿态里握着形态权重时，回车写的就是它：形态不用先选一根骨（它的名字就是它的身份）。
+    const std::size_t morphs_held = candidate_morph_names().size();
+    const bool holds_morphs = morphs_held != 0;
+    if (name.empty() && !holds_morphs) {
         outcome.status = "refused";
         outcome.message =
             "key pose: NO BONE IS SELECTED YET - the selection IS the write target, so there is no bone to write the"
@@ -660,16 +744,25 @@ AppOutcome AppSession::keypose(const std::string &bone_name, int frame, const st
     outcome.status = "ok";
     outcome.edit_bone = result.bone_name;
     outcome.edit_frame = target;
-    const std::size_t written = result.group.empty() ? 1 : result.group.size();
-    outcome.message =
-        "key pose: " + std::to_string(written) + (written == 1 ? " bone" : " bones") + " frame " +
-        std::to_string(target) + " wrote " + std::to_string(written) + (written == 1 ? " key" : " keys") +
-        " in one transaction (one undo entry; main bone #" + std::to_string(result.bone) + " " +
-        quote(result.bone_name) + "; through the operator '" + result.edit.operator_name +
-        "' of the write-back seam: wrote_edit=" + (result.edit.wrote_edit ? "1" : "0") +
-        "; the pose sha256 of this frame " + result.pose_before_sha256 + " -> " + result.pose_after_sha256 +
-        " (identical => the frame you saw was not changed by this key write); undo stack depth " +
-        std::to_string(session_->undo_depth()) + " / cursor " + std::to_string(session_->undo_cursor()) + ")";
+    const std::size_t written = result.group.size();
+    std::string what_was_written;
+    if (written != 0)
+        what_was_written = std::to_string(written) + (written == 1 ? " bone key" : " bone keys");
+    if (holds_morphs)
+        what_was_written += (what_was_written.empty() ? "" : " and ") + std::to_string(morphs_held) +
+                            (morphs_held == 1 ? " morph key" : " morph keys");
+    outcome.message = "key pose: frame " + std::to_string(target) + " wrote " + what_was_written +
+                      " in one transaction (one undo entry" +
+                      (written == 0 ? std::string()
+                                    : ("; main bone #" + std::to_string(result.bone) + " " + quote(result.bone_name))) +
+                      "; through the operator '" + result.edit.operator_name +
+                      "' of the write-back seam: wrote_edit=" + (result.edit.wrote_edit ? "1" : "0") +
+                      (written == 0 ? std::string()
+                                    : ("; the pose sha256 of this frame " + result.pose_before_sha256 + " -> " +
+                                       result.pose_after_sha256 +
+                                       " (identical => the frame you saw was not changed by this key write)")) +
+                      "; undo stack depth " + std::to_string(session_->undo_depth()) + " / cursor " +
+                      std::to_string(session_->undo_cursor()) + ")";
     return finish(std::move(outcome));
 }
 

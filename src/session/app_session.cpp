@@ -84,6 +84,7 @@ std::string describe_state(const AppState &state) {
     text += " substeps=" + std::to_string(state.substeps);
     text += " preview=" + (state.preview.empty() ? std::string("-") : state.preview);
     text += " candidate_poses=" + std::to_string(state.candidate_poses);
+    text += " candidate_morphs=" + std::to_string(state.candidate_morphs);
     text += " dirty=" + yes_no(state.dirty);
     return text;
 }
@@ -590,6 +591,8 @@ AppState AppSession::state() const {
     state.world_frame = session_->world_frame();
     state.gesture_bones = candidate_bone_names();
     state.candidate_poses = static_cast<int>(state.gesture_bones.size());
+    state.gesture_morphs = candidate_morph_names();
+    state.candidate_morphs = static_cast<int>(state.gesture_morphs.size());
     state.undo_depth = session_->undo_depth();
     state.undo_cursor = session_->undo_cursor();
     state.bones = state.model_index < scene.models.size() ? scene.models[state.model_index].skeleton.bones.size() : 0;
@@ -622,6 +625,23 @@ std::vector<std::string> AppSession::candidate_bone_names() const {
             static_cast<std::size_t>(entry.bone) >= skeleton.bones.size())
             continue;
         names.push_back(skeleton.bones[static_cast<std::size_t>(entry.bone)].name);
+    }
+    return names;
+}
+
+std::vector<std::string> AppSession::candidate_morph_names() const {
+    std::vector<std::string> names;
+    if (session_ == nullptr)
+        return names;
+    const Scene &scene = session_->scene();
+    if (current_model() >= scene.models.size())
+        return names;
+    const GestureOverride &candidate = session_->gesture_override();
+    if (!candidate.belongs_to(current_model()))
+        return names;
+    for (const GestureOverrideMorph &entry : candidate.morphs) {
+        if (entry.holds())
+            names.push_back(entry.name);
     }
     return names;
 }

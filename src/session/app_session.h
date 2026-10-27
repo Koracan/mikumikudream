@@ -108,6 +108,9 @@ struct AppState {
     std::vector<std::string> gesture_bones;
     //   此刻有几根骨握着候选姿态（0 = 没有候选）：状态行那一格读它，身份数组由 gesture_bones 说。
     int candidate_poses = 0;
+    //   候选姿态里形态权重那几格（身份 = 形态的名字），与骨头那一对同形：一个数组说身份，一格说个数。
+    std::vector<std::string> gesture_morphs;
+    int candidate_morphs = 0;
     bool dirty = false;
 };
 
@@ -458,7 +461,7 @@ class AppSession : public mmdm::SessionMarker {
     AppOutcome note_quit(bool closes, const std::string &note, const std::string &action = std::string());
 
     AppState state() const;
-    //   当前模型就是选择里那一格（ADR 0026）；没有会话时是 0，越界由读者点名拒绝。
+    //   当前模型就是选择里那一格；没有会话时是 0，越界由读者点名拒绝。
     std::size_t current_model() const;
     //   当前模型那一份 reference（工程里写下的那一段，或者读进来的那个文件）。
     std::string current_model_reference() const;
@@ -571,8 +574,8 @@ class AppSession : public mmdm::SessionMarker {
                           const std::string &model_pin = std::string());
     AppOutcome set_frame(int frame, const std::string &action = std::string());
     //   model = -1：落在当前模型那一格上；给了一个号就落在它上面（越界按名拒绝，不读成 0）。
-    AppOutcome select_bone(int index, SelectMode mode = SelectMode::Replace,
-                           const std::string &action = std::string(), long long model = -1);
+    AppOutcome select_bone(int index, SelectMode mode = SelectMode::Replace, const std::string &action = std::string(),
+                           long long model = -1);
     AppOutcome pick(float px, float py, const std::string &action = std::string());
     AppOutcome select_model(const std::string &action = std::string());
     AppOutcome build_ik_graph(bool force, const std::string &action = std::string());
@@ -644,6 +647,8 @@ class AppSession : public mmdm::SessionMarker {
     std::vector<int> selected_bone_indices() const;
     //   候选姿态握着的那几根骨的身份（骨的名字）：机读状态那一格与状态行那句话都读它。
     std::vector<std::string> candidate_bone_names() const;
+    //   候选姿态里形态权重那几格的身份（形态的名字）：与骨头那一格同形，按当前模型回答。
+    std::vector<std::string> candidate_morph_names() const;
 
     const std::string &the_sessions_default_preview() const { return default_preview_; }
 
@@ -702,6 +707,9 @@ class AppSession : public mmdm::SessionMarker {
     //   不写键、不涨撤销栈、不重放、不进工程文件。
     AppOutcome preview_pose_component(const std::string &component, double value,
                                       const std::string &action = std::string());
+    //   形态的一个权重还没落笔：它走的是同一条手势覆盖（求值在采样之后读它），不写键、不涨撤销栈、
+    //   不重放、不进工程文件；回车那一下（keypose）才把它写成形态键。
+    AppOutcome hold_morph_weight(const std::string &morph, double weight, const std::string &action = std::string());
 };
 
 }

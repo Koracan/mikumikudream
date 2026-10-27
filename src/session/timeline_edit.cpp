@@ -34,6 +34,13 @@ namespace gui {
 UndoSubject undo_subject(const UndoEntry &entry) {
     UndoSubject subject;
     for (const EditDelta &delta : entry.deltas) {
+        if (delta.kind == EditDeltaKind::MorphKey) {
+            subject.present = true;
+            subject.model = delta.morph.model;
+            subject.morph = delta.morph.morph;
+            subject.frame = delta.morph.frame;
+            return subject;
+        }
         if (delta.kind != EditDeltaKind::BoneKey)
             continue;
         subject.present = true;
@@ -59,6 +66,23 @@ ControllerKeyRestore controller_restore_target(const ControllerKeyDelta &control
     //   一整条轨道被丢掉的那一笔：撤销时它要带着原来的那些键回来。
     if (undo)
         restore.keys = controller.keys_before;
+    return restore;
+}
+
+MorphKeyRestore morph_restore_target(const MorphKeyDelta &morph, bool undo) {
+    MorphKeyRestore restore;
+    restore.model = morph.model;
+    restore.morph = morph.morph;
+    restore.frame = morph.frame;
+    if (undo) {
+        restore.record_present = morph.had_key;
+        restore.record = morph.before;
+        restore.drop_track_if_empty = (!morph.had_key && morph.track_created);
+    } else {
+        restore.record_present = morph.has_key;
+        restore.record = morph.after;
+        restore.drop_track_if_empty = false;
+    }
     return restore;
 }
 
@@ -175,6 +199,24 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction) {
                               "-th delta (a model IK switch) (" + restore_error +
                               "). The cursor does NOT move (this step did not happen); the ones already applied"
                               " stay in the data truthfully";
+                break;
+            }
+            if (step + 1 == count)
+                out.ok = true;
+            continue;
+        }
+        if (delta.kind == EditDeltaKind::MorphKey) {
+            const MorphKeyRestore restore = morph_restore_target(delta.morph, undo_direction);
+            const EditOutcome seam = apply_morph_restore_request(*this, restore, &carrier_);
+            out.log = seam.log;
+            if (!seam.ok) {
+                out.restore_problem = seam.problem;
+                out.problem =
+                    std::string("undo stack: ") + action + " was refused while restoring the " +
+                    std::to_string(step + 1) + "/" + std::to_string(count) + "-th delta (a morph key) (operator '" +
+                    seam.operator_name + "' status=" + seam.status + "): " + seam.problem +
+                    ". The cursor does NOT move (this step did not happen); the ones already applied stay in the"
+                    " data truthfully";
                 break;
             }
             if (step + 1 == count)

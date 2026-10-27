@@ -414,6 +414,8 @@ struct UndoSubject {
     bool present = false;
     std::size_t model = 0;
     std::string bone;
+    //   一笔形态键的撤销项说的是那一个形态：骨那一格此时是空的（两者不同时出现）。
+    std::string morph;
     FrameIndex frame = 0;
 };
 UndoSubject undo_subject(const UndoEntry &entry);
