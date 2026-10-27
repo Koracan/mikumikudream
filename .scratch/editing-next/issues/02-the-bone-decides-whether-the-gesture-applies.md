@@ -162,6 +162,48 @@ test_run_all_cold_start_budget 5/5、test_run_all_blocks 18/18。整档与全量
 - 模态手势从"指针最后停的地方"起手，本模块先用一次没有手势的移动把指针放到起点。那一下移动本身是被拒的
   （没有手势在进行），这是产品既有形状，不是本模块造出来的读法（test_203 同一处用法）。
 
+### 合入 03/04 之后暴露的这条接缝问题
+
+这一张票的第三条判据（属性面板的数值格）在主检出上红过一次（主检出 62665472，含 01 / 02 / 03+04 / 16）：
+
+    [FAIL] ...test_the_panels_numbers_read_the_same_bit_as_the_gesture:
+        the refused px field of bone #1 moved the undo stack's undo_cursor (0 -> 1)
+
+产品没坏，坏的是 `properties_field` 这条接缝。03 把回车收进了键位表、04 让窗口在焦点控件之前收下"手势那一族"键
+（`MainWindow::eventFilter` 读 `the_row_is_a_gesture_key`），于是 `PropertiesPanel::commit` 往那一格发的
+合成回车（`QCoreApplication::sendEvent(edit, &press)`）先被窗口看到；而这条接缝从没把键盘交给那一格，
+`focusWidget()` 还是视口 → `the_key_arrived` 判"焦点不在文本输入框" → 回车走了 keypose → 选中那一根骨被写下一帧键，
+撤销游标 +1。真实用户那一路键盘本来就在那一格里，窗口随即把键让回去，所以产品本身没坏。
+
+修法就是让这条接缝走用户那一条路：`PropertiesPanel::commit` 发那一下之前先 `box->setFocus(Qt::OtherFocusReason)`
+（"在这一格里按回车"的前提），窗口那条过滤器看到 `focus_is_a_text_input` 就把键让回控件，落笔回到面板自己的
+`editingFinished` → 会话的 `edit_pose`。窗口这一侧一个字节没动，没有给面板开特例。`blur` 与 `cancel` 不需要
+（一个发的是 FocusOut、一个只丢候选，一个键都不发）。
+
+这条修法自己也有读数：面板落笔之后 `window_key key=g` 的答案是 `focus=mmdm_prop_px`、
+`focus_is_a_text_input=true`、`keymap_consulted=false` → 键归输入框、手势没起来（与 test_247 / test_195 判的是同一格）。
+于是本模块那几臂"按 g"先把键盘交回视口（`window_focus mmdm_viewport`，答案里 `focus` 那一格印出来当 premise），
+不再依赖面板刷新时把控件重建、焦点自己掉回窗口。
+
+先红后绿（都在这棵工作树上；产品那一个文件的改动从 `git stash` 里换回来）：
+
+    # 红：合入之后的树，properties_panel.cpp 那一行换回 HEAD
+    [FAIL] ...test_the_panels_numbers_read_the_same_bit_as_the_gesture: the refused px field of bone #1 moved
+        the undo stack's undo_cursor (0 -> 1)
+    counts: cases=9 passed=8 failed=1 errored=0 skipped=0 unknown=0 => not green
+
+    # 绿：把那一行装回去
+    [RESULT] passed 9, failed 0, errored 0, skipped 0, unknown 0
+    counts: cases=9 passed=9 failed=0 errored=0 skipped=0 unknown=0 => green
+
+合入之后一起跑的窄跑（-j 4）：test_249 9/9、test_195 14/14、test_250 10/10、test_251 7/7、test_247 9/9、
+test_16_selection 12/12、test_17_undo 9/9、test_116 4/4、test_197 7/7、test_201 8/8、test_202 8/8、
+test_61 9/9、test_run_all_cold_start_budget 5/5。
+
+判不了什么（这一半）：面板的 `blur` / `cancel` 两格在"键盘停在那一格上"时的形状没有判——它们不发键，这一条红
+从来不在它们身上；另有一条本文没判的、与本票无关的既有形状：`window_focus` 紧跟在 `window_key` 之后调第二次时
+会报"这一次调用写了两行账"（一次调用一行账那条判词），留给 04 的读者。
+
 ### 越界与跨票
 
 - `tests/window_ledger.py` 多两行（本模块的冷启动预算 1 与它的 [window-run] 理由）：这在边界之外，但没有它 runner
@@ -174,6 +216,9 @@ test_run_all_cold_start_budget 5/5、test_run_all_blocks 18/18。整档与全量
   - `tests/test_17_undo.py`：同一个像素换法（两处 `640,300` → `640,343`，`TransactionBoundaryTest` 用它拾骨与取手柄）。
   - `tests/test_116_edits_read_the_pose_before_physics.py`：`PANEL_BONE` 从 128（`右髪４`，不能平移）换成 153
     （`腰パーツ親`，能平移）——面板那一路的平移格在这根上照旧成立。
+- `src/gui/properties_panel.cpp` 多三行（`commit` 里那句 `box->setFocus` 与它上面两行注释）：这是 03/04 合进来
+  之后那条接缝唯一的修法，走的是面板自己的落笔路径。窗口那一侧（`src/gui/shell.cpp`、`src/gui/keyboard_seam.cpp`、
+  `keyboard_seam` 的接口）一个字节没动，没有给面板开特例。
 - 给后面的契约：`gizmo_dump` 的每个 op 多一格 `"skipped":[...]`（名字数组，没有跳过的是空数组）。谁按"op 的格子只有那些"
   去数会数到这一格；今天没有这样的判据。另外 `press` 在手势被拒时现在报 ok=false（以前报 ok=true 加一句 error）。
 - 这里有一个将来要拍板的形状问题：真资产上"能平移"的骨只占少数，于是同一个视口里"按 g 会动"的骨只剩那么几根。
