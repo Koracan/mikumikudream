@@ -786,6 +786,42 @@ std::vector<GizmoOpResult> Viewport::run_gizmo_ops(const std::vector<GizmoOp> &o
     return out;
 }
 
+Viewport::GestureKeyAnswer Viewport::the_gesture_key_arrived(GestureKey which, const std::string &axis_key) {
+    GestureKeyAnswer answer;
+    if (gizmo_ == nullptr || !gizmo_->has_session())
+        return answer;
+    if (which == GestureKey::Translate || which == GestureKey::Rotate) {
+        start_the_gesture(which == GestureKey::Rotate);
+        answer.axis = modal_axis_ == 0 ? std::string() : std::string(1, modal_axis_);
+        return answer;
+    }
+    if (which == GestureKey::Confirm) {
+        //   回车：先结束这一条拖拽，再落键（落键的是窗口那一条动作，视口自己没有会话）。
+        if (gizmo_->dragging()) {
+            gizmo_->release();
+            answer.drag_ended = true;
+        }
+        modal_dragging_ = false;
+        gizmo_events_.events += 1;
+        if (confirm_)
+            confirm_();
+        return answer;
+    }
+    if (which == GestureKey::Cancel) {
+        if (modal_dragging_ || gizmo_->holding_a_candidate())
+            cancel_modal_gizmo();
+        return answer;
+    }
+    //   换轴：只在一条拖拽跑着的时候有意义，换成哪一根由按下的那个键说。
+    if (modal_dragging_ && !axis_key.empty()) {
+        modal_axis_ = axis_key[0];
+        gizmo_->cancel_drag();
+        start_modal_gizmo(modal_rotate_);
+    }
+    answer.axis = modal_axis_ == 0 ? std::string() : std::string(1, modal_axis_);
+    return answer;
+}
+
 void Viewport::start_the_gesture(bool rotate) {
     if (gizmo_ == nullptr || !gizmo_->has_session())
         return;
@@ -846,36 +882,15 @@ void Viewport::keyPressEvent(QKeyEvent *event) {
         QRhiWidget::keyPressEvent(event);
         return;
     }
-    const int key = event->key();
-    if (key == Qt::Key_Return || key == Qt::Key_Enter || key == Qt::Key_Space) {
-        //   回车确认：这一条拖拽到此为止（候选姿态留在会话里），把它写成键的是窗口那一条动作。
+    //  回车 / Esc / 换轴不住在这里：它们住在键位表里，处理者是 the_gesture_key_arrived（窗口那条按键入口调它）。
+    //  空格没搬：它在树与表格上是通用键，仍旧是这个控件自己的键 —— 一条模态拖拽用它确认。
+    if (event->key() == Qt::Key_Space) {
         if (gizmo_->dragging())
             gizmo_->release();
         modal_dragging_ = false;
         gizmo_events_.events += 1;
         if (confirm_)
             confirm_();
-        event->accept();
-        return;
-    }
-    //  g / r 不住在这里：那两行住在键位表里，起手势的处理者是 start_the_gesture（窗口那条按键入口调它）。
-    if (modal_dragging_) {
-        if (key == Qt::Key_Escape) {
-            cancel_modal_gizmo();
-            event->accept();
-            return;
-        }
-        if (key == Qt::Key_X || key == Qt::Key_Y || key == Qt::Key_Z) {
-            modal_axis_ = key == Qt::Key_X ? 'x' : (key == Qt::Key_Y ? 'y' : 'z');
-            gizmo_->cancel_drag();
-            start_modal_gizmo(modal_rotate_);
-            event->accept();
-            return;
-        }
-    }
-    if (key == Qt::Key_Escape && gizmo_->holding_a_candidate()) {
-        //   Esc 丢掉候选姿态：指针那条路松手之后它还在会话里握着，这一步不写任何东西，撤销栈也不动。
-        cancel_modal_gizmo();
         event->accept();
         return;
     }

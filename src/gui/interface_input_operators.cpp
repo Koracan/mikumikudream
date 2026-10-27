@@ -590,7 +590,9 @@ OperatorResult run_the_window_key(MainWindow &window, const Params &values, cons
         ",\"focus\":" + json::quote(delivery.focus) +
         ",\"focus_is_a_text_input\":" + (delivery.focus_is_a_text_input ? "true" : "false") +
         ",\"focus_input_chars\":" + json::integer(delivery.focus_input_chars) +
-        ",\"taken_by_the_focus_widget\":" + (delivery.taken_by_the_focus_widget ? "true" : "false") + "}";
+        ",\"taken_by_the_focus_widget\":" + (delivery.taken_by_the_focus_widget ? "true" : "false") +
+        ",\"gesture\":" + json::quote(delivery.gesture) + ",\"gesture_axis\":" + json::quote(delivery.gesture_axis) +
+        ",\"gesture_drag_ended\":" + (delivery.gesture_drag_ended ? "true" : "false") + "}";
     if (delivery.handled) {
         OperatorResult answer = the_answer_of_the_inner_command(window.the_inner_answer_landed(), name);
         if (!answer.ok) {

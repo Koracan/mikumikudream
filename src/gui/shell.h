@@ -176,6 +176,9 @@ class MainWindow : public QMainWindow {
         std::string action;
         std::string landed;
         std::string focus;
+        std::string gesture;
+        std::string gesture_axis;
+        bool gesture_drag_ended = false;
         bool focus_is_a_text_input = false;
         bool reached_the_window = false;
         bool the_keymap_was_consulted = false;
@@ -198,7 +201,7 @@ class MainWindow : public QMainWindow {
     void hideEvent(QHideEvent *event) override;
     void changeEvent(QEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
-    //  键位表里 g / r 那两行在焦点控件之前被窗口收下（文本输入框那一格由 the_key_arrived 那处判定让回去）。
+    //  键位表里手势那几行在焦点控件之前被窗口收下（文本输入框那一格由 the_key_arrived 那处判定让回去）。
     bool eventFilter(QObject *watched, QEvent *event) override;
 
   private:
