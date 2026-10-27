@@ -569,6 +569,10 @@ WINDOW_COLD_START_BUDGETS = {
         " through the gpu renderer into a file, and both pictures are read against the marker centres that"
         " same session projects. A second launch would be a second camera, so the two copies would no longer"
         " be read at the same places"),
+    "test_250_the_gesture_keeps_its_keys_wherever_the_focus_is": (1, "the keys: ONE offscreen window carries the"
+        " whole string (the table reading, the keyboard handed to the structure view once, and every press after"
+        " it); what it judges is one live widget's key route and the one gesture entry those keys land on, and a"
+        " host without a window has neither a focus nor a key route"),
     "test_251_the_window_hands_the_keyboard_to_a_widget": (2, "the hand-over: TWO offscreen windows, and neither"
         " can share the other's. ONE carries the whole string (the keyboard handed to the structure view and to"
         " the viewport, the two names it cannot go to, the session state on both sides of them, and the two"
@@ -1043,6 +1047,11 @@ WINDOW_HOST_REASONS = {
         " colour of a marker's stroke band, gap band and solid, and every pixel of a selected bone's line."
         " Those colours exist only where the gpu renderer drew the layer, on the host with a real display and"
         " an RHI; a host with no widget draws no frame. ONE launch carries the five arms",
+    "test_250_the_gesture_keeps_its_keys_wherever_the_focus_is": "[window-run] what it judges is the key"
+        " route of one live widget with the keyboard NOT on the viewport: whether the Return / Esc / the three"
+        " axis keys reach the window's own key table and the one gesture entry they name, and what the session"
+        " does with them. A host with no window has no focus widget and no key route at all. ONE launch carries"
+        " the table reading and every press",
     "test_251_the_window_hands_the_keyboard_to_a_widget": "[window-run] the object under test is the window's"
         " own focus cell: which widget really holds the keyboard after the hand-over (read back from the widget"
         " tree), what a name it does not know or a widget that cannot take it answers, and what a window started"
