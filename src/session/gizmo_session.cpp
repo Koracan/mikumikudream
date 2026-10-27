@@ -908,7 +908,7 @@ void GizmoSession::fill_range_after_edit(GizmoOpResult &result) {
         finish_upload();
         return;
     }
-    const MotionRange range = timeline().refresh_after_edit();
+    const MotionRange range = timeline().refresh_after_edit(model_index());
     result.range_recomputed = true;
     result.max_frame_before = static_cast<int>(range.max_frame_before);
     result.max_frame_after = static_cast<int>(range.max_frame_after);

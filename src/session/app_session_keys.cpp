@@ -123,7 +123,7 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    const MotionRange range = session_->refresh_after_edit();
+    const MotionRange range = session_->refresh_after_edit(current_model());
     const std::string note = reevaluate_at_the_live_frame();
     outcome.ok = true;
     outcome.status = "ok";
@@ -189,7 +189,7 @@ AppOutcome AppSession::delete_key(const std::string &action) {
                                 "', frame " + std::to_string(request.frame) + "): " + edit.problem +
                                 "; nothing was written");
     }
-    const MotionRange range = session_->refresh_after_edit();
+    const MotionRange range = session_->refresh_after_edit(current_model());
     const std::string note = reevaluate_at_the_live_frame();
     selected_key_ = AppSelectedKey{};
     AppOutcome outcome = begin("delete_key", action);

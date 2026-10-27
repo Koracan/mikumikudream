@@ -81,10 +81,10 @@ BoneKeyRestore restore_target(const BoneKeyDelta &bone, bool undo) {
 
 }
 
-UndoOutcome TimelineSession::undo() { return redo_or_undo(true); }
-UndoOutcome TimelineSession::redo() { return redo_or_undo(false); }
+UndoOutcome TimelineSession::undo(std::size_t model) { return redo_or_undo(true, model); }
+UndoOutcome TimelineSession::redo(std::size_t model) { return redo_or_undo(false, model); }
 
-UndoOutcome TimelineSession::redo_or_undo(bool undo_direction) {
+UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model) {
     UndoOutcome out;
     out.attempted = true;
     out.depth_before = undo_stack_.depth();
@@ -112,7 +112,8 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction) {
         out.frame = static_cast<int>(subject.frame);
     }
     out.graph_sha256_before = ik_graph_sha256();
-    out.landed_model = 0;
+    //   这一步之后的当前模型：调用者点名的那一格；撤销一次追加会把它改到还在的那一个上。
+    out.landed_model = model;
 
     const std::size_t count = entry->deltas.size();
     for (std::size_t step = 0; step < count; step++) {
@@ -227,7 +228,7 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction) {
     }
 
     if (out.ok) {
-        out.range = refresh_after_edit();
+        out.range = recompute_the_range(out.landed_model, std::string("after the ") + action);
         undo_stack_.set_cursor(undo_direction ? (out.cursor_before - 1) : (out.cursor_before + 1));
     }
     out.depth_after = undo_stack_.depth();
@@ -263,32 +264,44 @@ bool TimelineSession::remove_the_model(std::size_t model, std::string *problem) 
     return true;
 }
 
-FrameIndex TimelineSession::true_max_key_frame() const {
+FrameIndex TimelineSession::true_max_key_frame(std::size_t model) const {
     PhaseTimer timer(Phase::OutlineAndLiveRange);
-    FrameIndex true_max = scene_.models.empty() ? 0 : max_motion_key_frame(scene_.models[0].motion);
+    FrameIndex true_max = model < scene_.models.size() ? max_motion_key_frame(scene_.models[model].motion) : 0;
     for (const CameraKeyframe &key : scene_.camera_keyframes)
         true_max = std::max(true_max, key.frame);
     return true_max;
 }
 
-MotionRange TimelineSession::refresh_after_edit() {
+MotionRange TimelineSession::refresh_after_edit(std::size_t model) {
+    return recompute_the_range(model, "after the edit");
+}
+
+void TimelineSession::follow_the_current_model(std::size_t model) {
+    recompute_the_range(model, "for the current model (model " + std::to_string(model) + ")");
+    const FrameIndex end = scene_.timeline.end;
+    if (display_frame_ >= 0 && static_cast<FrameIndex>(display_frame_) > end)
+        stand_on(end, CursorMove::TheUserNamedIt);
+}
+
+MotionRange TimelineSession::recompute_the_range(std::size_t model, const std::string &why) {
     MotionRange range;
-    range.max_frame_before = motion_end();
+    range.max_frame_before = motion_end(model);
     range.timeline_end_before = scene_.timeline.end;
 
     Motion camera_motion;
     camera_motion.camera_keyframes = scene_.camera_keyframes;
-    const Motion &model_motion = scene_.models.empty() ? camera_motion : scene_.models[0].motion;
+    const bool has_model = model < scene_.models.size();
+    const Motion &model_motion = has_model ? scene_.models[model].motion : camera_motion;
     range.stale_before = stale_max_frame_warning(model_motion, camera_motion);
 
-    const FrameIndex true_max = true_max_key_frame();
+    const FrameIndex true_max = true_max_key_frame(model);
 
     range.max_frame_after = true_max;
     range.timeline_end_after = true_max;
     range.changed =
         (range.max_frame_after != range.max_frame_before || range.timeline_end_after != range.timeline_end_before);
-    if (!scene_.models.empty())
-        scene_.models[0].motion.max_frame = true_max;
+    if (has_model)
+        scene_.models[model].motion.max_frame = true_max;
     scene_.timeline.end = true_max;
     if (range.changed)
         note_edit_data_may_have_changed();
@@ -303,11 +316,11 @@ MotionRange TimelineSession::refresh_after_edit() {
     }
 
     range.stale_after = stale_max_frame_warning(model_motion, camera_motion);
-    log_.push_back("[INFO] timeline: the motion range recomputed after the edit: max_frame " +
-                   std::to_string(range.max_frame_before) + " -> " + std::to_string(range.max_frame_after) +
-                   "; timeline end frame " + std::to_string(range.timeline_end_before) + " -> " +
-                   std::to_string(range.timeline_end_after) + "; frame cache invalidated " +
-                   std::to_string(range.cache_entries_dropped) +
+    log_.push_back("[INFO] timeline: the motion range recomputed " + why + ": model " + std::to_string(model) +
+                   " max_frame " + std::to_string(range.max_frame_before) + " -> " +
+                   std::to_string(range.max_frame_after) + "; timeline end frame " +
+                   std::to_string(range.timeline_end_before) + " -> " + std::to_string(range.timeline_end_after) +
+                   "; frame cache invalidated " + std::to_string(range.cache_entries_dropped) +
                    " entries"
                    " (max_frame is a derived quantity: this function recomputes it and stores no second true value)" +
                    (range.stale_before.empty() ? "" : "; the naming before the recompute: " + range.stale_before));
@@ -370,7 +383,7 @@ void TimelineSession::fill_project_document(const std::string &path, ProjectDocu
     }
 }
 
-bool TimelineSession::save_project(const std::string &path, ProjectEvidence *evidence) {
+bool TimelineSession::save_project(const std::string &path, ProjectEvidence *evidence, std::size_t model) {
     if (evidence != nullptr)
         evidence->error.clear();
     ProjectDocument doc = project_;
@@ -416,7 +429,7 @@ bool TimelineSession::save_project(const std::string &path, ProjectEvidence *evi
         evidence->model_references.clear();
         for (const ProjectModel &written : doc.models)
             evidence->model_references.push_back(written.reference);
-        evidence->motion_reference = doc.models.empty() ? std::string() : doc.models[0].motion_source;
+        evidence->motion_reference = model < doc.models.size() ? doc.models[model].motion_source : std::string();
         evidence->graph_carrier = doc.graph.present ? project_blob_carrier(doc.graph.bytes) : "absent";
         evidence->graph_bytes = doc.graph.bytes.size();
         evidence->graph_source = doc.graph.source;
@@ -469,15 +482,16 @@ std::string TimelineSession::model_reference(std::size_t index) const {
     return std::string();
 }
 
-ProjectEvidence TimelineSession::project_evidence() const {
+ProjectEvidence TimelineSession::project_evidence(std::size_t model) const {
     ProjectEvidence out;
     out.loaded = from_project();
     out.load_path = request_.project_load_path;
     out.load_format = project_.format;
     for (const ProjectModel &loaded : project_.models)
         out.model_references.push_back(loaded.reference);
-    if (!project_.models.empty())
-        out.motion_reference = project_.models[0].motion_source;
+    //   动作来源与下面的键数都是「当前模型那一份」的：工程里写下的那一段，或者读进来的那个文件。
+    if (model < project_.models.size())
+        out.motion_reference = project_.models[model].motion_source;
     out.record_end = project_record_end_;
     out.live_end = static_cast<int>(scene_.timeline.end);
     out.graph_source = ik_graph_source_;
@@ -490,8 +504,8 @@ ProjectEvidence TimelineSession::project_evidence() const {
         out.graph_carrier = "absent";
     }
     out.camera_keys = scene_.camera_keyframes.size();
-    if (!scene_.models.empty()) {
-        const Motion &motion = scene_.models[0].motion;
+    if (model < scene_.models.size()) {
+        const Motion &motion = scene_.models[model].motion;
         out.bone_keys = motion.bone_keyframe_count();
         out.morph_keys = motion.morph_keyframe_count();
         for (const IkTrack &track : motion.ik_tracks)
@@ -515,19 +529,20 @@ ProjectEvidence TimelineSession::project_evidence() const {
     return out;
 }
 
-MotionRange TimelineSession::shrink_last_frame_keys(std::vector<std::string> *deleted_bones, std::string *problem) {
+MotionRange TimelineSession::shrink_last_frame_keys(std::size_t model, std::vector<std::string> *deleted_bones,
+                                                    std::string *problem) {
     if (problem != nullptr)
         problem->clear();
     if (deleted_bones != nullptr)
         deleted_bones->clear();
-    if (scene_.models.empty()) {
+    if (model >= scene_.models.size()) {
         if (problem != nullptr)
             *problem = "the session has no model instance (no end frame to delete)";
-        return refresh_after_edit();
+        return refresh_after_edit(model);
     }
-    const FrameIndex last = scene_.models[0].motion.max_frame;
+    const FrameIndex last = scene_.models[model].motion.max_frame;
     std::vector<std::string> names;
-    for (const BoneTrack &track : scene_.models[0].motion.bone_tracks) {
+    for (const BoneTrack &track : scene_.models[model].motion.bone_tracks) {
         for (const BoneKeyframe &key : track.keyframes) {
             if (key.frame == last) {
                 names.push_back(track.bone_name);
@@ -555,7 +570,7 @@ MotionRange TimelineSession::shrink_last_frame_keys(std::vector<std::string> *de
                 *problem = outcome.problem;
         }
     }
-    const MotionRange range = refresh_after_edit();
+    const MotionRange range = refresh_after_edit(model);
     const std::string shrink_log = shrink_line(last, removed, refused, range);
     log_.push_back(shrink_log);
     meta_.log.push_back(shrink_log);

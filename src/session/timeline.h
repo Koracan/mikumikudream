@@ -568,14 +568,22 @@ class TimelineSession {
     long long undo_record_calls() const { return undo_stack_.record_calls(); }
     long long undo_dangling_deltas() const { return undo_stack_.dangling_deltas(); }
 
-    UndoOutcome undo();
-    UndoOutcome redo();
+    //   这几个派生量按「哪一个模型」回答：当前模型就是选择里那一格，由调用者（GizmoSession / AppSession）
+    //   把它传进来，会话不另存一格。
+    UndoOutcome undo(std::size_t model);
+    UndoOutcome redo(std::size_t model);
 
-    MotionRange refresh_after_edit();
+    MotionRange refresh_after_edit(std::size_t model);
 
-    MotionRange shrink_last_frame_keys(std::vector<std::string> *deleted_bones, std::string *problem);
+    //   换模型：这几格派生量按新的当前模型重算，游标若落在新的 live range 之外就停在它的末尾。
+    void follow_the_current_model(std::size_t model);
 
-    FrameIndex motion_end() const { return scene_.models.empty() ? 0 : scene_.models[0].motion.max_frame; }
+    MotionRange shrink_last_frame_keys(std::size_t model, std::vector<std::string> *deleted_bones,
+                                       std::string *problem);
+
+    FrameIndex motion_end(std::size_t model) const {
+        return model < scene_.models.size() ? scene_.models[model].motion.max_frame : 0;
+    }
     FrameIndex timeline_end() const { return scene_.timeline.end; }
 
     //   一份模型进场景的唯一落点（装载、追加、重做都从这里过）：它自己的 max_frame 由它自己的键算。
@@ -583,7 +591,7 @@ class TimelineSession {
 
     const CarrierVerdict &carrier() const { return carrier_; }
 
-    bool save_project(const std::string &path, ProjectEvidence *evidence);
+    bool save_project(const std::string &path, ProjectEvidence *evidence, std::size_t model);
     bool from_project() const { return !project_.models.empty(); }
     //   第 index 个模型的身份：工程里写下的那一段，或者没有工程时读进来的那个文件。
     std::string model_reference(std::size_t index) const;
@@ -593,7 +601,7 @@ class TimelineSession {
     const std::string &ik_graph_source() const { return ik_graph_source_; }
     const std::string &ik_graph_origin() const { return ik_graph_origin_; }
     bool write_motion_bytes(std::vector<std::uint8_t> *out, std::string *error);
-    ProjectEvidence project_evidence() const;
+    ProjectEvidence project_evidence(std::size_t model) const;
 
   private:
     //   游标为什么动了：用户自己点了另一帧（步进 / 键入帧号 / 点菱形 / 切选择），还是节拍把它走了一格
@@ -622,9 +630,11 @@ class TimelineSession {
     //   求值之后、蒙皮之前：把这一帧交给 eval/ik_apply（只解 source=kController 的那几条）。求值每算一帧
     //   都要经过它，于是拖动、播放、换帧看到的画面是同一个解。
     void run_the_ik_half(FrameIndex frame);
-    UndoOutcome redo_or_undo(bool undo_direction);
+    UndoOutcome redo_or_undo(bool undo_direction, std::size_t model);
+    //   时间轴那几格派生量的唯一重算点：编辑之后与换模型之后都走这里，两个入口只差日志里那一个词。
+    MotionRange recompute_the_range(std::size_t model, const std::string &why);
 
-    FrameIndex true_max_key_frame() const;
+    FrameIndex true_max_key_frame(std::size_t model) const;
     //   追加的撤销：模型只追加，所以只有末尾那一份拿得掉。
     bool remove_the_model(std::size_t model, std::string *problem);
     void fill_project_document(const std::string &path, ProjectDocument *doc) const;

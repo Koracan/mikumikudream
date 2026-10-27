@@ -752,8 +752,13 @@ GizmoOpResult GizmoSession::run_op_inner(const GizmoOp &op, int index) {
                            std::to_string(skeleton.bones.size()) + " bones)";
             return result;
         }
+        const bool the_model_changed = selection_.model != model;
         selection_.model = model;
         selection_.apply(static_cast<BoneIndex>(op.bone), op.select_mode);
+        //   当前模型换了一份：时间轴那几格派生量跟着它重算（动作末尾、真实最大键帧、游标落在新的
+        //   live range 里）。
+        if (the_model_changed)
+            timeline().follow_the_current_model(model);
         result.ok = true;
         result.bone = selection_.main();
         result.bone_name = skeleton.bones[static_cast<std::size_t>(op.bone)].name;
@@ -822,13 +827,13 @@ GizmoOpResult GizmoSession::run_scrub_op(const GizmoOp &op, int index) {
     }
     const TimelineFrameSample &sample = timeline().go_to(static_cast<FrameIndex>(op.edit_frame));
     result.pose_after_sha256 = sample.frames.pose_sha256;
-    result.max_frame_before = static_cast<int>(timeline().motion_end());
+    result.max_frame_before = static_cast<int>(timeline().motion_end(model_index()));
     result.timeline_end_before = static_cast<int>(timeline().timeline_end());
     result.max_frame_after = result.max_frame_before;
     result.timeline_end_after = result.timeline_end_before;
     result.ok = true;
-    note("[INFO] gizmo: scrubbed to frame " + std::to_string(op.edit_frame) +
-         ", pose_sha256=" + result.pose_after_sha256 + " (motion end frame " + std::to_string(timeline().motion_end()) +
+    note("[INFO] gizmo: scrubbed to frame " + std::to_string(op.edit_frame) + ", pose_sha256=" +
+         result.pose_after_sha256 + " (motion end frame " + std::to_string(timeline().motion_end(model_index())) +
          ", timeline end frame " + std::to_string(timeline().timeline_end()) + ")");
     return result;
 }
@@ -868,7 +873,7 @@ GizmoOpResult GizmoSession::run_undo_op(const GizmoOp &op, int index) {
     //   撤销清空候选姿态：候选说的是"将要写进去的那一份"，编辑数据一被撤回去，它就不再是那一份了。
     timeline().clear_gesture_override();
     const std::size_t models_before = timeline().scene().models.size();
-    const UndoOutcome outcome = redo ? timeline().redo() : timeline().undo();
+    const UndoOutcome outcome = redo ? timeline().redo(model_index()) : timeline().undo(model_index());
     const std::size_t models_after = timeline().scene().models.size();
     //   这一步可能让场景里的模型数变了（撤销一次追加）：当前模型那一格跟着落到这步之后还在的那一份上。
     if (outcome.ok && (models_after != models_before || selection_.model >= models_after))

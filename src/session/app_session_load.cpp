@@ -161,7 +161,7 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
             *error = fresh->last_error();
         return false;
     }
-    const std::vector<std::string> references = fresh->project_evidence().model_references;
+    const std::vector<std::string> references = fresh->project_evidence(GizmoSelection{}.model).model_references;
     //   打开一份工程之后站在新选择的那一格上（adopt 把选择清成默认值）：model_path 与那条注记读它，
     //   不读"文件里的第一条 reference"。
     const std::size_t standing_model = GizmoSelection{}.model;
@@ -322,7 +322,7 @@ AppOutcome AppSession::do_add_model(const std::string &resolved, const std::stri
     for (const SceneWarning &warning : session_->scene().models[index].warnings)
         outcome.notes.push_back("[WARN] " + warning.code + ": " + warning.message);
     gizmo_.stand_on_the_model(index);
-    session_->refresh_after_edit();
+    session_->follow_the_current_model(index);
     const AppState now = state();
     outcome.ok = true;
     outcome.status = "ok";
@@ -487,7 +487,7 @@ AppOutcome AppSession::save_project(const std::string &path, const std::string &
     outcome.file_source = origin.source;
     outcome.file_from_queue = origin.from_queue;
     ProjectEvidence evidence;
-    if (!session_->save_project(resolved, &evidence)) {
+    if (!session_->save_project(resolved, &evidence, current_model())) {
         outcome.status = "refused";
         outcome.message =
             "saving project " + quote(resolved) + " failed:" + evidence.error +

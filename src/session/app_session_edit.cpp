@@ -274,7 +274,7 @@ void AppSession::reevaluate_after_edit(AppOutcome *outcome) {
 std::string AppSession::refresh_after_edit() {
     if (session_ == nullptr)
         return std::string();
-    session_->refresh_after_edit();
+    session_->refresh_after_edit(current_model());
     return reevaluate_at_the_live_frame();
 }
 
@@ -292,7 +292,7 @@ AppOutcome AppSession::undo_or_redo(bool undo_direction, const std::string &acti
     session_->clear_gesture_override();
     const std::size_t standing_before = current_model();
     const std::size_t models_before = session_->scene().models.size();
-    const UndoOutcome step = undo_direction ? session_->undo() : session_->redo();
+    const UndoOutcome step = undo_direction ? session_->undo(standing_before) : session_->redo(standing_before);
     const std::size_t models_after = session_->scene().models.size();
     outcome.undo_attempted = true;
     outcome.undo_depth_before = step.depth_before;

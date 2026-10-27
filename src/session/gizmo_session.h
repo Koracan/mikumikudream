@@ -298,7 +298,7 @@ class GizmoSession {
     const GizmoSessionRequest &request() const { return request_; }
     const std::vector<std::string> &log() const { return log_; }
     const TimelineRun &meta() const { return timeline().meta(); }
-    int motion_end() const { return static_cast<int>(timeline().motion_end()); }
+    int motion_end() const { return static_cast<int>(timeline().motion_end(model_index())); }
     int display_frame() const { return timeline().display_frame(); }
     int timeline_end() const { return static_cast<int>(timeline().timeline_end()); }
     const Scene &scene() const { return timeline().scene(); }
@@ -316,8 +316,8 @@ class GizmoSession {
     std::string ik_graph_slot() const { return timeline().edit_graph_slot(); }
     const EditStack &undo_stack() const { return timeline().undo_stack(); }
     EditStack &undo_stack() { return timeline().undo_stack(); }
-    UndoOutcome undo() { return timeline().undo(); }
-    UndoOutcome redo() { return timeline().redo(); }
+    UndoOutcome undo() { return timeline().undo(model_index()); }
+    UndoOutcome redo() { return timeline().redo(model_index()); }
     CameraParameters camera() const;
     std::string camera_source() const;
     bool camera_from_track() const;

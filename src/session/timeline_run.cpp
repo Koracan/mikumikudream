@@ -24,6 +24,7 @@
 #include <string>
 #include <vector>
 
+#include "session/gizmo_session.h"
 #include "session/timeline_internal.h"
 
 using namespace mmdm::gui::timeline_detail;
@@ -105,9 +106,9 @@ TimelineRun run_timeline(const TimelineRequest &request) {
             }
         }
     }
-    run.project = session.project_evidence();
+    run.project = session.project_evidence(GizmoSelection{}.model);
     if (run.error.empty() && !request.project_save_path.empty()) {
-        session.save_project(request.project_save_path, &run.project);
+        session.save_project(request.project_save_path, &run.project, GizmoSelection{}.model);
     }
     if (run.error.empty() && !request.project_motion_out.empty()) {
         std::vector<std::uint8_t> bytes;
@@ -256,7 +257,7 @@ TimelineRun run_timeline(const TimelineRequest &request) {
     }
     run.carrier = session.carrier();
     run.live_end_frame = static_cast<int>(session.timeline_end());
-    run.live_max_frame = static_cast<int>(session.motion_end());
+    run.live_max_frame = static_cast<int>(session.motion_end(GizmoSelection{}.model));
     return run;
 }
 

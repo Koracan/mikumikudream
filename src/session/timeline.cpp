@@ -33,6 +33,8 @@ namespace gui {
 namespace {
 
 constexpr int kSubstepsWithoutPhysics = 2;
+//   装载那一刻会话站在这一个模型上：新的选择就落在它上面（当前模型那一格在这里还没有读者）。
+constexpr std::size_t kTheModelTheSessionIsBornOn = 0;
 }
 
 namespace timeline_detail {
@@ -446,9 +448,9 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     scene_.timeline.end = static_cast<FrameIndex>(end_frame);
     scene_.timeline.fps = kTimelineFPS;
     if (!request.project_load_path.empty()) {
-        const FrameIndex live = true_max_key_frame();
+        const FrameIndex live = true_max_key_frame(kTheModelTheSessionIsBornOn);
         const FrameIndex record = static_cast<FrameIndex>(end_frame);
-        scene_.models[0].motion.max_frame = live;
+        scene_.models[kTheModelTheSessionIsBornOn].motion.max_frame = live;
         scene_.timeline.end = live;
         meta_.log.push_back(
             "[INFO] timeline: project file loaded: the end frame is a DERIVED quantity - the live value recomputed from the keys = " +
@@ -609,7 +611,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         shrink != nullptr && std::strcmp(shrink, "1") == 0) {
         std::vector<std::string> deleted;
         std::string shrink_problem;
-        shrink_last_frame_keys(&deleted, &shrink_problem);
+        shrink_last_frame_keys(kTheModelTheSessionIsBornOn, &deleted, &shrink_problem);
         meta_.log.push_back("[INFO] timeline: after the $MMDM_TIMELINE_SHRINK_LAST_FRAME=1 injection:"
                             " the live range [start, end] = [" +
                             std::to_string(request_.start_frame) + ", " + std::to_string(scene_.timeline.end) + "], " +

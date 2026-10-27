@@ -342,7 +342,7 @@ GizmoOpResult GizmoSession::run_controllers_op(const GizmoOp &op, int index) {
         return result;
     }
     //   图变了这一帧就要重解一次（求值之后那一半读的是图）。
-    timeline().refresh_after_edit();
+    timeline().refresh_after_edit(model_index());
     evaluated_frame_ = -1;
     if (!evaluate_at(request_.frame, &error)) {
         result.ok = false;

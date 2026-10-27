@@ -135,7 +135,7 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
         run.results.push_back(result);
         session.drain_timeline_log();
     }
-    run.max_frame = static_cast<int>(session.motion_end());
+    run.max_frame = session.motion_end();
     run.timeline_end = static_cast<int>(session.timeline_end());
     const int last_frame = session.display_frame() >= 0 ? session.display_frame() : request.frame;
     run.upload_after = session.upload_evidence(last_frame, request.width, request.height);
