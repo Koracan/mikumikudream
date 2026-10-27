@@ -583,6 +583,11 @@ WINDOW_COLD_START_BUDGETS = {
         " keystrokes that show the input line still holds it) - every cell is that one window's own focus. The"
         " other ONE is 'close it and open a new window': the default focus of a window started afterwards is a"
         " second process, not a second call on the same window"),
+    "test_257_the_morph_weight_becomes_something_you_can_write": (1, "the morph weight's own slice: ONE offscreen"
+        " window, and it carries only the arm that needs one - the Return refused while the resident beat runs"
+        " (play_pause is the time view's own switch, so a host with no time view cannot start the beat, and the"
+        " refusal is one session's own cell). Every other arm of that module is one windowless host's run_operator"
+        " answers and the VMD / project bytes those runs leave behind, which cost no window at all"),
     "test_249_the_bone_decides_whether_the_gesture_applies": (1, "the bone's own bits: ONE offscreen window"
         " carries the whole string, because a key press, a pointer move, a Return, the properties panel's field"
         " and the export are one session's steps one after another (the candidate a step holds is the next"
@@ -1079,6 +1084,12 @@ WINDOW_HOST_REASONS = {
         " tree), what a name it does not know or a widget that cannot take it answers, and what a window started"
         " afterwards reads. A host with no widget has no focus to hand anywhere and no input line to type into."
         " TWO launches: the string, and the fresh window",
+    "test_257_the_morph_weight_becomes_something_you_can_write": "[window-run] the one arm that needs the window"
+        " is the playback refusal: the beat is started by the time view's own play switch (play_pause), so the"
+        " session cell that refuses the Return while it runs exists only where that widget exists. Everything else"
+        " the module reads is a windowless host's run_operator answers (the state cells, the row model's key"
+        " frames, the content digest's vertex stream) or the bytes of the products those runs write (the project"
+        " file and the exported VMD), which start no window",
     "test_249_the_bone_decides_whether_the_gesture_applies": "[window-run] the half that needs the window is"
         " the key route: G is a key event into mmdm_viewport and the pointer move that follows it is the same"
         " widget's own event, so the modal gesture this module judges exists only where that widget is attached."
