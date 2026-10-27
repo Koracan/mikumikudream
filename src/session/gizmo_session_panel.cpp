@@ -36,17 +36,18 @@ GizmoOpResult GizmoSession::edit_pose_component(const GizmoPoseEditRequest &requ
     std::string error;
     if (!evaluate_at(request.frame, &error))
         return fail(error);
-    const Scene &scene = timeline().scene();
-    if (scene.models.empty())
-        return fail("[FAIL] gizmo: the session has no model instance");
-    const DeformSkeleton &skeleton = scene.models[0].skeleton;
+    const ModelInstance *model = the_model();
+    if (model == nullptr)
+        return fail(model_out_of_range_text());
+    const DeformSkeleton &skeleton = model->skeleton;
     const BoneIndex bone = skeleton.find(request.bone_name);
     if (bone < 0) {
         return fail("[FAIL] gizmo: the bone named by the number change '" + request.bone_name +
                     "' is not in the model (this model has " + std::to_string(skeleton.bones.size()) + " bones)");
     }
     const std::vector<ModelEvaluation> &results = edit_pose_pass(timeline());
-    if (results.empty() || static_cast<std::size_t>(bone) >= results[0].bones.size()) {
+    const ModelEvaluation *evaluated = the_model_pose(results);
+    if (evaluated == nullptr || static_cast<std::size_t>(bone) >= evaluated->bones.size()) {
         return fail("[FAIL] gizmo: cannot get frame " + std::to_string(request.frame) + "");
     }
     result.bone = static_cast<int>(bone);
@@ -60,10 +61,9 @@ GizmoOpResult GizmoSession::edit_pose_component(const GizmoPoseEditRequest &requ
             "': this bone's own bits say it cannot be " + (rotation_component ? "rotated" : "moved") +
             ", so the panel's number does not apply to it; NOTHING was written and the undo stack did not move");
     }
-    selection_.model = 0;
     selection_.bones.assign(1, bone);
 
-    const BonePose &pose = results[0].bones[static_cast<std::size_t>(bone)];
+    const BonePose &pose = evaluated->bones[static_cast<std::size_t>(bone)];
     GizmoTransform key_space{key_space_translation(pose), key_space_rotation(pose)};
     const int translation_slots = pose_translation_component_count();
     if (slot < translation_slots) {
@@ -79,6 +79,7 @@ GizmoOpResult GizmoSession::edit_pose_component(const GizmoPoseEditRequest &requ
     capture_upload_before(result);
 
     EditRequest edit;
+    edit.model = model_index();
     edit.kind = EditKind::Set;
     edit.frame = request.frame;
     edit.bone = result.bone;

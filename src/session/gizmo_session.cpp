@@ -262,13 +262,20 @@ bool parse_gizmo_op(const std::string &text, GizmoOp *op, std::string *error) {
         return parse_pixel(parts[1], &op->px, &op->py, error);
     }
     if (parts[0] == "select") {
-        if (parts.size() != 2) {
-            *error = "the syntax of select is select:<bone index>";
+        if (parts.size() != 2 && parts.size() != 3) {
+            *error = "the syntax of select is select:<bone index> or select:<model index>:<bone index>";
             return false;
         }
         op->kind = GizmoOp::Kind::SelectBone;
-        if (!parse_int_text(parts[1], &op->bone)) {
-            *error = "the bone index of select '" + parts[1] + "' is not a decimal integer";
+        const std::string bone_text = parts.back();
+        if (parts.size() == 3) {
+            if (!parse_int_text(parts[1], &op->model) || op->model < 0) {
+                *error = "the model index of select '" + parts[1] + "' is not a non-negative decimal integer";
+                return false;
+            }
+        }
+        if (!parse_int_text(bone_text, &op->bone)) {
+            *error = "the bone index of select '" + bone_text + "' is not a decimal integer";
             return false;
         }
         if (op->bone < 0) {
@@ -657,14 +664,15 @@ GizmoSession::BonePixelProjection GizmoSession::project_bone_pixel(int bone) {
                     " (the only source on the window path is the viewport widget's own width()/height())";
         return out;
     }
-    const Scene &scene = timeline().scene();
     const std::vector<ModelEvaluation> &results = timeline().evaluator().results();
-    if (scene.models.empty() || results.empty()) {
-        out.error = "[FAIL] bone pixel: the session has no model / the evaluator has no result";
+    const ModelInstance *model = the_model();
+    const ModelEvaluation *evaluated = the_model_pose(results);
+    if (model == nullptr || evaluated == nullptr) {
+        out.error = model_out_of_range_text();
         return out;
     }
-    const DeformSkeleton &skeleton = scene.models[0].skeleton;
-    if (bone < 0 || static_cast<std::size_t>(bone) >= results[0].bones.size() ||
+    const DeformSkeleton &skeleton = model->skeleton;
+    if (bone < 0 || static_cast<std::size_t>(bone) >= evaluated->bones.size() ||
         static_cast<std::size_t>(bone) >= skeleton.bones.size()) {
         out.error = "[FAIL] bone pixel: the bone index " + std::to_string(bone) + " is out of range (this model has " +
                     std::to_string(skeleton.bones.size()) + " bones)";
@@ -678,7 +686,7 @@ GizmoSession::BonePixelProjection GizmoSession::project_bone_pixel(int bone) {
     out.camera_source = view.source;
     out.matrices = camera_view_projection(view.camera, viewport_aspect());
     out.camera_matrix_sha256 = session_camera_matrix_sha256(view.camera, viewport_aspect());
-    out.world = world_translation(results[0].bones[static_cast<std::size_t>(bone)].world);
+    out.world = world_translation(evaluated->bones[static_cast<std::size_t>(bone)].world);
     if (!project_world_to_pixel(out.matrices.view, out.matrices.projection, out.width, out.height, out.world,
                                 &out.pixel, &error)) {
         out.error = "[FAIL] bone pixel: it does not project:" + error;
@@ -715,6 +723,25 @@ bool GizmoSession::pixel_ray(float px, float py, Ray *out, std::string *error) c
         return false;
     }
     return true;
+}
+
+const ModelInstance *GizmoSession::the_model() const {
+    if (timeline_ == nullptr)
+        return nullptr;
+    const Scene &scene = timeline_->scene();
+    const std::size_t index = model_index();
+    return index < scene.models.size() ? &scene.models[index] : nullptr;
+}
+
+const ModelEvaluation *GizmoSession::the_model_pose(const std::vector<ModelEvaluation> &poses) const {
+    const std::size_t index = model_index();
+    return index < poses.size() ? &poses[index] : nullptr;
+}
+
+std::string GizmoSession::model_out_of_range_text() const {
+    const std::size_t count = timeline_ == nullptr ? 0 : timeline_->scene().models.size();
+    return "[FAIL] gizmo: the current model index " + std::to_string(model_index()) +
+           " is out of range: the scene has " + std::to_string(count) + " model instance(s)";
 }
 
 mmdm::BoneSelection GizmoSession::selection_view() const {
@@ -765,10 +792,10 @@ void GizmoSelection::apply(BoneIndex bone, SelectMode mode) {
 
 GizmoSession::TakeoverSubject GizmoSession::takeover_subject_of(const std::string &bone_name, int frame) const {
     TakeoverSubject subject;
-    const Scene &scene = timeline().scene();
-    if (scene.models.empty())
+    const ModelInstance *model = the_model();
+    if (model == nullptr)
         return subject;
-    const DeformSkeleton &skeleton = scene.models[0].skeleton;
+    const DeformSkeleton &skeleton = model->skeleton;
     const BoneIndex bone = skeleton.find(bone_name);
     if (bone < 0)
         return subject;
@@ -776,9 +803,9 @@ GizmoSession::TakeoverSubject GizmoSession::takeover_subject_of(const std::strin
     subject.is_ik_bone = skeleton.bones[static_cast<std::size_t>(bone)].ik.enabled;
     if (!subject.is_ik_bone)
         return subject;
-    MotionSampler sampler(scene.models[0]);
+    MotionSampler sampler(*model);
     SampledMotion sampled;
-    sampled.resize(scene.models[0]);
+    sampled.resize(*model);
     sampler.sample(static_cast<FrameIndex>(frame), sampled);
     subject.ik_on_at_frame = ik_switch_on(sampled, bone);
     if (timeline().has_ik_graph()) {
@@ -819,6 +846,7 @@ void GizmoSession::run_takeover_for(GizmoOpResult &result, const TakeoverSubject
     result.graph_sha_before = timeline().ik_graph_sha256();
     result.graph_slot_before = timeline().edit_graph_slot();
     IkTakeoverRequest request;
+    request.model = view.model;
     request.chain = subject.chain_token;
     request.frame = frame;
     result.takeover = apply_takeover_request(timeline(), request, &view);
@@ -847,9 +875,9 @@ std::string GizmoSession::pose_digest_at(int frame, int bone, std::string *bone_
     const TimelineFrameSample &sample = timeline().go_to(static_cast<FrameIndex>(frame));
     if (bone_world != nullptr) {
         Mat4 world = Mat4{};
-        const std::vector<ModelEvaluation> &results = timeline().evaluator().results();
-        if (!results.empty() && bone >= 0 && static_cast<std::size_t>(bone) < results[0].bones.size()) {
-            world = results[0].bones[static_cast<std::size_t>(bone)].world;
+        const ModelEvaluation *evaluated = the_model_pose(timeline().evaluator().results());
+        if (evaluated != nullptr && bone >= 0 && static_cast<std::size_t>(bone) < evaluated->bones.size()) {
+            world = evaluated->bones[static_cast<std::size_t>(bone)].world;
         }
         *bone_world = matrix_json(world);
     }

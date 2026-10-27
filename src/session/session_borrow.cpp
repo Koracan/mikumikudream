@@ -35,9 +35,9 @@ mmdm::InteractionContext &SessionBorrow::borrow(const std::string &operator_name
         ctx_.journal = &timeline->undo_stack();
     }
     const AppState state = session_->state();
-    ctx_.active_model = 0;
+    ctx_.active_model = state.model_index;
     ctx_.frame = static_cast<FrameIndex>(state.frame);
-    selection_.model = 0;
+    selection_.model = state.model_index;
     selection_.bones.clear();
     for (const int bone : state.selected_bone_indices) {
         if (bone >= 0)

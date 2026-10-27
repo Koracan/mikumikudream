@@ -333,8 +333,12 @@ const std::vector<SessionDecl> &session_decls() {
          {
              {"index", "the bone index to select, as a whole number (0 is the first bone in the model)", "", "", true,
               kWayInvoke, ParamType::Integer},
+             {"model",
+              "optional: which model the bone index is a bone of, as a whole number; left out (or None) means the"
+              " model this session is on. A model index this scene does not have is refused by name, never read as 0",
+              "", "", false, kWayInvoke, ParamType::Integer},
          },
-         "select a bone by index: select_bone(index)",
+         "select a bone by index: select_bone(index, model)",
          SessionDeclKind::Action,
          SessionDeclContext::Session,
          false,

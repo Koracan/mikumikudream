@@ -580,6 +580,8 @@ class TimelineSession {
 
     bool save_project(const std::string &path, ProjectEvidence *evidence);
     bool from_project() const { return !project_.models.empty(); }
+    //   第 index 个模型的身份：工程里写下的那一段，或者没有工程时读进来的那个文件。
+    std::string model_reference(std::size_t index) const;
     const std::string &project_format() const { return project_.format; }
     int project_record_end() const { return project_record_end_; }
     int project_frame() const { return project_.viewport.frame; }

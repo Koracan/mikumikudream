@@ -332,7 +332,8 @@ BoneOverlayFacts bone_overlay_facts_of(const ModelInstance &model, const ModelEv
     return facts;
 }
 
-PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const CameraParameters &camera, int width,
+PickResult pick_bone(const ModelInstance &model, const ModelEvaluation &eval, const CameraParameters &camera,
+                     int width,
                      int height, float px, float py, FrameIndex frame, const GestureOverride &candidate) {
     PickResult result;
     result.px = px;
@@ -350,11 +351,6 @@ PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const Came
         result.error = "[FAIL] pick: no ray for pixel (" + float_text(px) + ", " + float_text(py) + "): " + error;
         return result;
     }
-    if (scene.models.empty()) {
-        result.error = "[FAIL] pick: the scene has no model instance (no skeleton to pick)";
-        return result;
-    }
-    const ModelInstance &model = scene.models[0];
     const DeformSkeleton &skeleton = model.skeleton;
     if (eval.bones.size() != skeleton.bones.size()) {
         result.error = "[FAIL] pick: the evaluated result does not line up with the skeleton (" +

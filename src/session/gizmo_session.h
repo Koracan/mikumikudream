@@ -53,6 +53,8 @@ struct GizmoOp {
     Kind kind = Kind::Pick;
     float px = 0.0f, py = 0.0f;
     int bone = -1;
+    //   select 点名的那一个模型（-1 = 选择现在那一格，也就是当前模型）。
+    int model = -1;
     GizmoHandleMode mode = GizmoHandleMode::Translate;
     GizmoHandle handle = GizmoHandle::TranslateX;
     GizmoSpace space = GizmoSpace::World;
@@ -382,6 +384,8 @@ class GizmoSession {
     void select_controller(const std::string &name, SelectMode mode);
     std::string selected_bone_name() const;
     const GizmoTransform &transform() const { return transform_; }
+    //   当前模型就是选择里那一格：它的下标只从这里读，越界由读者点名拒绝，不读成 0。
+    std::size_t model_index() const { return selection_.model; }
     const GizmoSelection &selection() const { return selection_; }
     int selected_bone() const { return selection_.main(); }
     const std::vector<BoneIndex> &selected_bones() const { return selection_.bones; }
@@ -458,6 +462,10 @@ class GizmoSession {
     void run_takeover_for(GizmoOpResult &result, const TakeoverSubject &subject, int frame,
                           const mmdm::BoneSelection &view);
     mmdm::BoneSelection selection_view() const;
+    //   当前模型那一份实例与那一份求值；没有这一号模型时是 nullptr，读者自己点名拒绝。
+    const ModelInstance *the_model() const;
+    const ModelEvaluation *the_model_pose(const std::vector<ModelEvaluation> &poses) const;
+    std::string model_out_of_range_text() const;
     std::string pose_digest_at(int frame, int bone, std::string *bone_world);
     void fill_range_after_edit(GizmoOpResult &result);
     bool pixel_ray(float px, float py, Ray *out, std::string *error) const;

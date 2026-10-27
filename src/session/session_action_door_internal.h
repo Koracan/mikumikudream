@@ -26,6 +26,9 @@ struct SessionLibraryDoor {
     }
     static AppOutcome set_frame(AppSession &session, int frame) { return session.set_frame(frame); }
     static AppOutcome select_bone(AppSession &session, int index) { return session.select_bone(index); }
+    static AppOutcome select_bone_on(AppSession &session, int index, long long model) {
+        return session.select_bone(index, SelectMode::Replace, std::string(), model);
+    }
     static AppOutcome select_bone(AppSession &session, int index, SelectMode mode) {
         return session.select_bone(index, mode);
     }

@@ -161,8 +161,11 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
         return false;
     }
     const std::vector<std::string> references = fresh->project_evidence().model_references;
-    const std::string resolved_model =
-        references.empty() ? std::string() : project_resolve_reference(path, references.front());
+    //   打开一份工程之后站在新选择的那一格上（adopt 把选择清成默认值）：model_path 与那条注记读它，
+    //   不读"文件里的第一条 reference"。
+    const std::size_t standing_model = GizmoSelection{}.model;
+    const std::string reference = standing_model < references.size() ? references[standing_model] : std::string();
+    const std::string resolved_model = reference.empty() ? std::string() : project_resolve_reference(path, reference);
     if (!viewport_size_known()) {
         if (error != nullptr) {
             *error = "the real widget pixels of the viewport have not been handed to the session (now " +
@@ -184,7 +187,7 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
     gizmo_.adopt(*session_, gizmo_request);
     project_path_ = path;
     project_format_note_ = session_->project_format();
-    project_reference_note_ = references.empty() ? std::string() : references.front();
+    project_reference_note_ = reference;
     model_path_ = resolved_model;
     motion_path_.clear();
     save_point_edit_version_ = session_->edit_version();
@@ -429,9 +432,13 @@ AppOutcome AppSession::save_project(const std::string &path, const std::string &
     save_point_edit_version_ = session_->edit_version();
     outcome.ok = true;
     outcome.status = "ok";
+    const std::size_t written_model = current_model();
+    const std::string written_reference = written_model < evidence.model_references.size()
+                                              ? evidence.model_references[written_model]
+                                              : std::string();
     outcome.message = "saving project " + quote(resolved) + ":" + std::to_string(evidence.document_bytes) +
                       " bytes sha256=" + evidence.document_sha256 + "; model reference " +
-                      quote(evidence.model_references.empty() ? std::string() : evidence.model_references.front()) +
+                      quote(written_reference) +
                       "; the motion is EMBEDDED (bone keys " + std::to_string(evidence.bone_keys) + " / morph keys " +
                       std::to_string(evidence.morph_keys) + " / camera keys " + std::to_string(evidence.camera_keys) +
                       "); end frame: the load record end=" + std::to_string(evidence.record_end) +

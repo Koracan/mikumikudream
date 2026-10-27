@@ -85,8 +85,17 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
+    const Scene &scene = session_->scene();
+    if (current_model() >= scene.models.size()) {
+        outcome.status = "refused";
+        outcome.message = "set_controller_value: the current model index " + std::to_string(current_model()) +
+                          " is out of range: the scene has " + std::to_string(scene.models.size()) +
+                          " model instance(s) - nothing was written";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
     //   名字先在这里问一次（只读）：不是骨、动作里也没有这条控制器时，写入点都不碰，什么都不改。
-    const ModelInstance &model = session_->scene().models[0];
+    const ModelInstance &model = scene.models[current_model()];
     if (locate_controller(model.skeleton, model.motion, name).kind == ControllerKind::Missing) {
         outcome.status = "refused";
         outcome.message =
@@ -99,7 +108,7 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
     }
     InteractionContext ctx;
     ctx.scene = &session_->scene_for_write_back();
-    ctx.active_model = 0;
+    ctx.active_model = current_model();
     ctx.frame = static_cast<FrameIndex>(frame);
     ctx.journal = &session_->undo_stack();
     const ControllerEditOutcome written = [&] {
@@ -164,6 +173,7 @@ AppOutcome AppSession::delete_key(const std::string &action) {
                                 " deleting something else");
     }
     EditRequest request;
+    request.model = current_model();
     request.kind = EditKind::Delete;
     request.frame = selected_key_.frame;
     request.bone = identity.index;
