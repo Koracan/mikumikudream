@@ -97,7 +97,7 @@ counts: cases=8 passed=8 failed=0 errored=0 skipped=0 unknown=0 => green
 [OK] tests
 ```
 
-回归：`test_24*.py` 168/168 绿、`test_40_*.py` 17/17 绿（这两个面今天读的就是图那几格与 `graph=absent` 那一句）。
+回归（都在最后这台构建上重跑过）：`test_24*.py` 168/168、`test_25*.py` 34/34、`test_40_*.py` 17/17、`test_1[7-9]*.py` 222/222、`test_2[23]*.py` 99/99，全绿（这些面读的就是图那几格、`graph=absent` 那一句、外观与叠加层那几行读数）。
 
 ### 判不了什么
 
@@ -117,5 +117,8 @@ counts: cases=8 passed=8 failed=0 errored=0 skipped=0 unknown=0 => green
 - `app_session_load.cpp`（存盘与证据那一路把当前模型传下去）、`timeline_run.cpp`（无头的 `run_timeline` 只有一份模型，读 0）。
 - `src/session/app_session.h` 上一条既有注释里的"（ADR 0026）"被删掉：源卫生钩子只判本次提交碰到的文件，这条一碰就红；
   删指针不改那句话的意思。
+- 一处判词跟着改了：`install_the_ik_graph_where_it_matches` 一份也对不上时，拒绝词把**每一份模型自己**的对账理由
+  说出来（图点名的是哪个模型、哪个控制器都在里面）。原来那条走 `set_ik_graph_text`，只有一个模型；换成"按名字找"
+  之后那几句会丢细节，test_237 的三条按名拒绝判据当场红 —— 现在每份模型各一句，test_237 与 test_260 同时绿。
 - `edit_graph_slot()` 的形状：只有一格图时它仍是 `graph=<sha>`（test_40 与 test_17 逐字判它），不止一格时才变成
   `graph=0:<sha>/1:<sha>`。这是"读数只在需要区分时点号"的选择，写在代码里。
