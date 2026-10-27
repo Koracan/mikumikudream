@@ -207,6 +207,14 @@ bool the_bone_can_be_handled(const ModelInstance &model, std::size_t bone) {
     return true;
 }
 
+bool the_bone_can_be_translated(const Bone &bone) { return bone.movable; }
+
+bool the_bone_can_be_rotated(const Bone &bone) { return bone.rotateable; }
+
+bool the_gesture_applies_to(const Bone &bone, bool the_gesture_rotates) {
+    return the_gesture_rotates ? the_bone_can_be_rotated(bone) : the_bone_can_be_translated(bone);
+}
+
 namespace {
 
 //  骨架的号 -> 它这一帧的世界矩阵与头位置（求值没算到的骨停在单位阵，与拾取读的是同一格）。
@@ -280,7 +288,7 @@ BoneOverlayFacts bone_overlay_facts_of(const ModelInstance &model, const ModelEv
         BoneOverlayBoneFacts one;
         one.bone = static_cast<int>(at);
         one.head = bone_head_of(evaluation, at);
-        one.movable = bone.movable;
+        one.movable = the_bone_can_be_translated(bone);
         one.ik_bone = bone.ik.enabled;
         one.ik_link = ik_link[at] != 0;
         //  朝子骨的那一点：PMX 的连接骨就是这一根骨的尾。子骨本身不在这一层时那一端没有标记盖住，
@@ -365,7 +373,7 @@ PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const Came
         candidate.bone = static_cast<int>(i);
         candidate.sequence = static_cast<int>(i);
         candidate.name = bone.name;
-        candidate.shape = marker_shape_of(bone.movable);
+        candidate.shape = marker_shape_of(the_bone_can_be_translated(bone));
         candidate.pickable = the_bone_can_be_handled(model, i);
         //   标记在屏幕上恒定的那个半径：画那一份读的也是它，于是"画出来的"与"点得到的"是同一个数。
         candidate.marker_radius = kOuterRadiusLogicalPixels;

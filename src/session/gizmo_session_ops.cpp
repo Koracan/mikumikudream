@@ -85,9 +85,12 @@ GizmoOpResult GizmoSession::press(float px, float py, SelectMode mode) {
     }
 
     if (!selection_.bones.empty()) {
-        if (!begin_drag(drag_spec_, ray, &result))
+        if (!begin_drag(drag_spec_, ray, &result)) {
+            result.ok = false;
             return result;
+        }
     } else if (!begin_controller_drag(drag_spec_, ray, &result)) {
+        result.ok = false;
         return result;
     }
     result.ok = true;
@@ -114,14 +117,21 @@ bool GizmoSession::begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOp
     const std::vector<ModelEvaluation> &eval = edit_poses;
     const int selected = selection_.main();
     const DeformSkeleton &skeleton = scene.models[0].skeleton;
+    const bool the_gesture_rotates = gizmo_handle_is_rotate(spec.handle);
     drag_spec_ = spec;
     //   一次拖拽对选中的全部骨生效：每根骨在按下那一刻记下它自己的键空间起点与父骨世界旋转
-    //   （父骨那一格整条手势不变，与一根骨的拖拽同一个口径）。
+    //   （父骨那一格整条手势不变，与一根骨的拖拽同一个口径）。骨自己说这一门手势对它不成立的那几根
+    //   不在这组里：它们的姿态就是它们自己的键，留下不写不会有第二个来源。
     drag_bones_.clear();
     drag_main_ = 0;
+    result->skipped.clear();
     for (BoneIndex bone : selection_.bones) {
         if (bone < 0 || static_cast<std::size_t>(bone) >= eval[0].bones.size() ||
             static_cast<std::size_t>(bone) >= skeleton.bones.size()) {
+            continue;
+        }
+        if (!the_gesture_applies_to(skeleton.bones[static_cast<std::size_t>(bone)], the_gesture_rotates)) {
+            result->skipped.push_back(skeleton.bones[static_cast<std::size_t>(bone)].name);
             continue;
         }
         DragBone entry;
@@ -134,10 +144,15 @@ bool GizmoSession::begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOp
         drag_bones_.push_back(entry);
     }
     if (drag_bones_.empty()) {
-        result->error = "[FAIL] gizmo: not one of the selected bones is in the evaluated pose (the selection and the"
-                        " skeleton disagree: the state machine is out of step)";
+        result->error =
+            !result->skipped.empty()
+                ? "[FAIL] " + gesture_scope_refusal_text(the_gesture_rotates, result->skipped)
+                : "[FAIL] gizmo: not one of the selected bones is in the evaluated pose (the selection and the"
+                  " skeleton disagree: the state machine is out of step)";
         return false;
     }
+    if (!result->skipped.empty())
+        note(gesture_scope_note_text(the_gesture_rotates, result->skipped, drag_bones_.size()));
     const BonePose &pose = eval[0].bones[static_cast<std::size_t>(selected)];
     const Bone &selected_bone = skeleton.bones[static_cast<std::size_t>(selected)];
     drag_start_ = drag_bones_[drag_main_].key_space;
@@ -1278,92 +1293,6 @@ void GizmoSession::select_controller(const std::string &name, SelectMode mode) {
         return;
     selection_.model = 0;
     selection_.apply_controller(name, mode);
-}
-
-GizmoOpResult GizmoSession::edit_pose_component(const GizmoPoseEditRequest &request, int index) {
-    GizmoOpResult result = prepare_result("panel_edit", index);
-    result.frame = request.frame;
-    const auto fail = [&](const std::string &why) {
-        result.ok = false;
-        result.error = why;
-        return result;
-    };
-    if (timeline_ == nullptr)
-        return fail("[FAIL] gizmo: there is no session yet - changing a number writes into a motion");
-    const int slot = pose_component_slot(request.component);
-    if (slot < 0) {
-        return fail("[FAIL] gizmo: the component name '" + request.component + "' is not recognised (only " +
-                    pose_component_names_text(" / ") + ")");
-    }
-    EditGesture gesture(timeline().undo_stack(), "panel-edit");
-    std::string error;
-    if (!evaluate_at(request.frame, &error))
-        return fail(error);
-    const Scene &scene = timeline().scene();
-    if (scene.models.empty())
-        return fail("[FAIL] gizmo: the session has no model instance");
-    const DeformSkeleton &skeleton = scene.models[0].skeleton;
-    const BoneIndex bone = skeleton.find(request.bone_name);
-    if (bone < 0) {
-        return fail("[FAIL] gizmo: the bone named by the number change '" + request.bone_name +
-                    "' is not in the model (this model has " + std::to_string(skeleton.bones.size()) + " bones)");
-    }
-    const std::vector<ModelEvaluation> &results = edit_pose_pass(timeline());
-    if (results.empty() || static_cast<std::size_t>(bone) >= results[0].bones.size()) {
-        return fail("[FAIL] gizmo: cannot get frame " + std::to_string(request.frame) + "");
-    }
-    result.bone = static_cast<int>(bone);
-    result.bone_name = request.bone_name;
-    selection_.model = 0;
-    selection_.bones.assign(1, bone);
-
-    const BonePose &pose = results[0].bones[static_cast<std::size_t>(bone)];
-    GizmoTransform key_space{key_space_translation(pose), key_space_rotation(pose)};
-    const int translation_slots = pose_translation_component_count();
-    if (slot < translation_slots) {
-        float *value = &key_space.translate.x;
-        value[slot] = static_cast<float>(request.value);
-    } else {
-        float *value = &key_space.rotate.x;
-        value[slot - translation_slots] = static_cast<float>(request.value);
-    }
-    result.transform = key_space;
-    result.transform_sha256 = gizmo_transform_sha256(key_space);
-    result.pose_before_sha256 = pose_digest_at(request.frame, result.bone, &result.bone_world_before);
-    capture_upload_before(result);
-
-    EditRequest edit;
-    edit.kind = EditKind::Set;
-    edit.frame = request.frame;
-    edit.bone = result.bone;
-    edit.bone_name = request.bone_name;
-    edit.transform = key_space;
-    const bool rotation_component = pose_component_decls()[static_cast<std::size_t>(slot)].rotation;
-    edit.has_translation = !rotation_component;
-    edit.has_rotation = rotation_component;
-    result.edit_transform_given = true;
-    result.edit_transform = key_space;
-    result.edit_has_translation = edit.has_translation;
-    result.edit_has_rotation = edit.has_rotation;
-
-    const mmdm::BoneSelection view = selection_view();
-    result.edit = apply_edit_request(timeline(), edit, &view, &timeline().carrier());
-    fill_range_after_edit(result);
-    result.ok = result.edit.ok && !result.edit.bypassed;
-    result.error = result.ok ? std::string() : result.edit.problem;
-    note("[INFO] gizmo: panel number change bone #" + std::to_string(result.bone) + " '" + result.bone_name +
-         "' frame=" + std::to_string(request.frame) + " component " + request.component + " = " +
-         float_text(static_cast<float>(request.value)) + " (the pose seen on this frame translate=(" +
-         vec3_values_to_text(key_space.translate) + ") rotate=(" + float_text(key_space.rotate.x) + ", " +
-         float_text(key_space.rotate.y) + ", " + float_text(key_space.rotate.z) + ", " +
-         float_text(key_space.rotate.w) + ")" + "); write-back seam: operator '" + result.edit.operator_name +
-         "' found=" + (result.edit.operator_found ? "1" : "0") + " status=" + result.edit.status +
-         " wrote_edit=" + (result.edit.wrote_edit ? "1" : "0"));
-    for (const std::string &line : split(result.edit.log, '\n')) {
-        if (!line.empty())
-            note(line);
-    }
-    return result;
 }
 
 GizmoOpResult GizmoSession::run_hit_op(const GizmoOp &op, int index) {

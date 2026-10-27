@@ -118,6 +118,8 @@ struct GizmoOpResult {
     //   这一次手势动的那一组骨：每根骨一份键空间的数（平移还是旋转由 axis_name 那一格说）。
     std::size_t moved_bones = 0;
     std::vector<GizmoBoneKey> group;
+    //   选中的那一组里这一门手势对之不成立的那几根骨（名字）：它们自己的位说的是"编辑器不许动它"。
+    std::vector<std::string> skipped;
     std::string axis_name;
     float amount = 0.0f;
     bool snapped = false;
