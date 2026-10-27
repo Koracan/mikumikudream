@@ -373,7 +373,8 @@ AppOutcome AppSession::select_index(int index, SelectMode mode, const char *comm
     outcome.status = "ok";
     const std::vector<std::string> selected = selected_bone_names();
     outcome.message =
-        "selected bone #" + std::to_string(index) + " " + quote(selected_bone_name()) + " with mode " +
+        "selected bone #" + std::to_string(index) + " " + quote(selected_bone_name()) + " of model " +
+        std::to_string(target) + " (" + quote(session_->model_reference(target)) + ") with mode " +
         select_mode_name(mode) + ": the selection holds " + std::to_string(selected.size()) +
         (selected.size() == 1 ? " bone" : " bones") +
         " and its main one (the one the handle is drawn over and the"

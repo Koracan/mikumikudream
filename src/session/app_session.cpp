@@ -581,7 +581,7 @@ AppState AppSession::state() const {
     state.project_path = project_path_;
     state.model_path = meta.model_path;
     state.motion_path = meta.motion_path;
-    state.model_name = meta.model_name;
+    state.model_name = state.model_index < scene.models.size() ? scene.models[state.model_index].name : meta.model_name;
     state.model_reference = session_->model_reference(state.model_index);
     state.start_frame = meta.start_frame;
     state.end_frame = static_cast<int>(session_->timeline_end());
