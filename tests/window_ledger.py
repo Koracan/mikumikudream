@@ -740,6 +740,12 @@ WINDOWLESS_HOST_MODULES = {
         " bytes one host over; one host is still the point - \"a request that queued for two minutes still gets"
         " its answer\" is one queue's own history (a second launch would be another queue), and that one launch"
         " starts no window at all",
+    "test_248_a_multi_model_project_survives_the_round_trip": "the multi-model project: every reading but one is a"
+        " timeline_dump run of the command line program (the model count, both references, the assembly's rigid body"
+        " count, the refused references and the project's own bytes), which starts no window at all. The one windowless"
+        " host launch is the edit arm: it opens the two-model project, writes one key on the current model and saves,"
+        " and the project file it leaves behind is what says the second model's motion did not move - that host is one"
+        " mmdm.exe --session start (which does not link Qt), and a window would only be a second session to reconcile",
 }
 
 WINDOW_HOST_CLASSES = {
