@@ -458,7 +458,7 @@ class AppSession : public mmdm::SessionMarker {
     AppOutcome note_quit(bool closes, const std::string &note, const std::string &action = std::string());
 
     AppState state() const;
-    //   当前模型就是选择里那一格（ADR 0026）；没有会话时是 0，越界由读者点名拒绝。
+    //   当前模型就是选择里那一格；没有会话时是 0，越界由读者点名拒绝。
     std::size_t current_model() const;
     //   当前模型那一份 reference（工程里写下的那一段，或者读进来的那个文件）。
     std::string current_model_reference() const;
