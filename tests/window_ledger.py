@@ -573,6 +573,10 @@ WINDOW_COLD_START_BUDGETS = {
         " whole string (the table reading, the keyboard handed to the structure view once, and every press after"
         " it); what it judges is one live widget's key route and the one gesture entry those keys land on, and a"
         " host without a window has neither a focus nor a key route"),
+    "test_252_the_line_a_call_lands_is_its_own": (1, "the books: ONE offscreen window carries the whole string"
+        " (the two steps that settle a held number and the three plain steps after them); what it judges is which"
+        " accounting book grew when one call ran another one inside itself, and a host without a window has neither"
+        " a session account nor a front-end record"),
     "test_251_the_window_hands_the_keyboard_to_a_widget": (2, "the hand-over: TWO offscreen windows, and neither"
         " can share the other's. ONE carries the whole string (the keyboard handed to the structure view and to"
         " the viewport, the two names it cannot go to, the session state on both sides of them, and the two"
@@ -1066,6 +1070,10 @@ WINDOW_HOST_REASONS = {
         " axis keys reach the window's own key table and the one gesture entry they name, and what the session"
         " does with them. A host with no window has no focus widget and no key route at all. ONE launch carries"
         " the table reading and every press",
+    "test_252_the_line_a_call_lands_is_its_own": "[window-run] the object under test is the window's two books"
+        " (the session's account and the front-end record) and which of them a call's own line lands in: the"
+        " 'outermost call' and 'how many lines its inner calls landed' are cells of one live window. A host with no"
+        " window keeps no such books. ONE launch carries the two settling steps and the three plain ones",
     "test_251_the_window_hands_the_keyboard_to_a_widget": "[window-run] the object under test is the window's"
         " own focus cell: which widget really holds the keyboard after the hand-over (read back from the widget"
         " tree), what a name it does not know or a widget that cannot take it answers, and what a window started"
