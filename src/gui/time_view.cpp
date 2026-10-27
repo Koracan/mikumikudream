@@ -139,7 +139,10 @@ TimeGrid::TimeGrid(QWidget *parent) : QWidget(parent) {
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 }
 
-void TimeGrid::set_rows(const std::vector<Row> &rows, const std::vector<int> &visible) {
+void TimeGrid::set_rows(const std::vector<Row> &rows, const std::vector<int> &visible, long long revision) {
+    if (revision == rows_revision_)
+        return;
+    rows_revision_ = revision;
     rows_ = rows;
     visible_ = visible;
     rebuild_cells();
@@ -147,22 +150,31 @@ void TimeGrid::set_rows(const std::vector<Row> &rows, const std::vector<int> &vi
 }
 
 void TimeGrid::set_range(int start_frame, int end_frame) {
+    const int end = std::max(start_frame, end_frame);
+    const bool moved = start_frame != start_frame_ || end != end_frame_;
     start_frame_ = start_frame;
-    end_frame_ = std::max(start_frame, end_frame);
-    update();
+    end_frame_ = end;
+    if (moved)
+        update();
 }
 
 void TimeGrid::set_view(int px_per_frame, int scroll_frame, int scroll_row, int cursor_frame) {
-    px_per_frame_ = std::max(1, px_per_frame);
+    const int zoom = std::max(1, px_per_frame);
+    const int line_x = x_of_frame(cursor_frame);
+    const bool moved =
+        zoom != px_per_frame_ || scroll_frame != scroll_frame_ || scroll_row != scroll_row_ || line_x != line_x_;
+    px_per_frame_ = zoom;
     scroll_frame_ = scroll_frame;
     scroll_row_ = scroll_row;
     cursor_frame_ = cursor_frame;
-    line_x_ = x_of_frame(cursor_frame_);
-    rebuild_cells();
-    update();
+    line_x_ = line_x;
+    if (moved)
+        update();
 }
 
 void TimeGrid::set_selection(const std::vector<std::string> &selected, const std::string &main) {
+    if (selected == selection_ && main == main_selection_)
+        return;
     selection_ = selected;
     main_selection_ = main;
     update();
@@ -176,6 +188,7 @@ TimeGrid::RowMark TimeGrid::row_mark(const std::string &identity) const {
 
 void TimeGrid::rebuild_cells() {
     cells_.clear();
+    ++cell_rebuilds_;
     for (int slot = 0; slot < static_cast<int>(visible_.size()); ++slot) {
         const int index = visible_[static_cast<std::size_t>(slot)];
         if (index < 0 || index >= static_cast<int>(rows_.size()))
@@ -183,28 +196,22 @@ void TimeGrid::rebuild_cells() {
         const Row &row = rows_[static_cast<std::size_t>(index)];
         for (const FrameIndex frame : row.key_frames) {
             Cell cell;
-            cell.identity = row.identity.text();
+            cell.row = slot;
             cell.frame = static_cast<int>(frame);
-            cell.x = x_of_frame(cell.frame);
-            cells_.push_back(std::move(cell));
+            cells_.push_back(cell);
         }
     }
+    cells_built_ += static_cast<long long>(cells_.size());
 }
 
 std::vector<TimeGrid::Cell> TimeGrid::visible_cells() const {
     std::vector<Cell> out;
     const int shown = std::min(rows_on_screen(), static_cast<int>(visible_.size()) - scroll_row_);
     for (const Cell &cell : cells_) {
-        if (cell.x < kLabelWidth - 4 || cell.x > width() + 4)
+        const int x = x_of_frame(cell.frame);
+        if (x < kLabelWidth - 4 || x > width() + 4)
             continue;
-        int row = -1;
-        for (int slot = 0; slot < static_cast<int>(visible_.size()); ++slot) {
-            if (identity_of_row(slot) == cell.identity) {
-                row = slot;
-                break;
-            }
-        }
-        if (row < scroll_row_ || row >= scroll_row_ + shown)
+        if (cell.row < scroll_row_ || cell.row >= scroll_row_ + shown)
             continue;
         out.push_back(cell);
     }
@@ -242,11 +249,10 @@ std::string TimeGrid::identity_of_row(int row) const {
 }
 
 const TimeGrid::Cell *TimeGrid::cell_of(int row, int frame) const {
-    const std::string identity = identity_of_row(row);
-    if (identity.empty())
+    if (row < 0 || row >= static_cast<int>(visible_.size()))
         return nullptr;
     for (const Cell &cell : cells_) {
-        if (cell.frame == frame && cell.identity == identity)
+        if (cell.frame == frame && cell.row == row)
             return &cell;
     }
     return nullptr;
@@ -311,21 +317,14 @@ void TimeGrid::paintEvent(QPaintEvent *event) {
     painter.setPen(Qt::NoPen);
     painter.setBrush(palette().color(QPalette::Link));
     for (const Cell &cell : cells_) {
-        if (cell.x < kLabelWidth - 4 || cell.x > width() + 4)
+        const int x = x_of_frame(cell.frame);
+        if (x < kLabelWidth - 4 || x > width() + 4)
             continue;
-        int row = -1;
-        for (int slot = 0; slot < static_cast<int>(visible_.size()); ++slot) {
-            if (identity_of_row(slot) == cell.identity) {
-                row = slot;
-                break;
-            }
-        }
-        if (row < scroll_row_ || row >= scroll_row_ + shown)
+        if (cell.row < scroll_row_ || cell.row >= scroll_row_ + shown)
             continue;
-        const int y = kRulerHeight + (row - scroll_row_) * kRowHeight + kRowHeight / 2;
+        const int y = kRulerHeight + (cell.row - scroll_row_) * kRowHeight + kRowHeight / 2;
         const int half = std::max(2, std::min(4, px_per_frame_ / 2));
-        const QPoint diamond[4] = {QPoint(cell.x, y - half), QPoint(cell.x + half, y), QPoint(cell.x, y + half),
-                                   QPoint(cell.x - half, y)};
+        const QPoint diamond[4] = {QPoint(x, y - half), QPoint(x + half, y), QPoint(x, y + half), QPoint(x - half, y)};
         painter.drawPolygon(diamond, 4);
     }
 
@@ -346,7 +345,7 @@ void TimeGrid::mousePressEvent(QMouseEvent *event) {
     const int frame = frame_of_x(static_cast<int>(event->position().x()));
     if (row >= 0) {
         if (const Cell *cell = cell_of(row, frame)) {
-            const std::string identity = cell->identity;
+            const std::string identity = identity_of_row(row);
             const int key_frame = cell->frame;
             event->accept();
             if (cell_clicked_)
@@ -526,7 +525,7 @@ void TimeView::attach_session(TimelineSession *session, int start_frame, int end
         sync_filter_buttons();
     }
     frame_ = clamp_int(initial_frame, start_, end_);
-    rebuild_rows(session_, model);
+    rebuild_rows(session_, model, true);
     if (seek)
         apply_frame(frame_, true);
     else
@@ -556,11 +555,12 @@ void TimeView::refresh(AppSession &session) {
                               ? row_identity_text(RowKind::Bone, state.selected_bone, std::string(), the_model)
                               : row_identity_text(RowKind::Model, 0, std::string(), the_model);
     }
+    const std::vector<std::string> previous_rows = selected_rows_;
     selected_rows_ = selection_;
     if (selected_rows_.empty() && state.has_model)
         selected_rows_.push_back(row_identity_text(RowKind::Model, 0, std::string(), the_model));
     if (live != nullptr)
-        rebuild_rows(live, the_model);
+        rebuild_rows(live, the_model, selected_rows_ != previous_rows);
     sync_view();
     refresh_labels();
 }
@@ -606,6 +606,7 @@ void TimeView::detach_session() {
     main_selection_.clear();
     rows_.clear();
     visible_.clear();
+    ++rows_revision_;
     frame_text_error_.clear();
     if (timer_ != nullptr && timer_->isActive())
         timer_->stop();
@@ -867,21 +868,29 @@ TimeView::FrameSubmission TimeView::submit_frame_text(const QString &text) {
 
 QString TimeView::frame_text() const { return frame_edit_ == nullptr ? QString() : frame_edit_->text(); }
 
-void TimeView::rebuild_rows(TimelineSession *live, int model) {
-    RowModel model_rows;
-    if (live != nullptr)
-        model_rows = build_row_model(live->scene(), model);
-    rows_ = model_rows.rows;
-    choose_visible_rows();
+void TimeView::rebuild_rows(TimelineSession *live, int model, bool selection_moved) {
+    const long long edit_version = live != nullptr ? live->edit_version() : 0;
+    const bool source_moved = live != rows_session_ || model != rows_model_ || edit_version != rows_edit_version_;
+    if (source_moved) {
+        RowModel model_rows;
+        if (live != nullptr)
+            model_rows = build_row_model(live->scene(), model);
+        rows_ = std::move(model_rows.rows);
+        rows_session_ = live;
+        rows_model_ = model;
+        rows_edit_version_ = edit_version;
+        ++rows_revision_;
+    }
+    if (source_moved || selection_moved)
+        choose_visible_rows();
 }
 
 void TimeView::choose_visible_rows() {
-    visible_.clear();
+    std::vector<int> next;
     switch (filter_) {
     case RowFilter::Selected:
         //   选中的那几行连同从模型行到它们的那条祖先链；一根骨都没选中时只剩模型行。
-        for (const int index : row_indices_with_ancestors(rows_, selected_rows_))
-            visible_.push_back(index);
+        next = row_indices_with_ancestors(rows_, selected_rows_);
         break;
     case RowFilter::WithKeys:
         for (std::size_t index = 0; index < rows_.size(); ++index) {
@@ -889,14 +898,18 @@ void TimeView::choose_visible_rows() {
             const bool selected =
                 std::find(selected_rows_.begin(), selected_rows_.end(), row.identity.text()) != selected_rows_.end();
             if (selected || !row.key_frames.empty())
-                visible_.push_back(static_cast<int>(index));
+                next.push_back(static_cast<int>(index));
         }
         break;
     case RowFilter::All:
         for (std::size_t index = 0; index < rows_.size(); ++index)
-            visible_.push_back(static_cast<int>(index));
+            next.push_back(static_cast<int>(index));
         break;
     }
+    if (next == visible_)
+        return;
+    visible_ = std::move(next);
+    ++rows_revision_;
     scroll_row_ = clamp_scroll_row(scroll_row_);
 }
 
@@ -913,7 +926,7 @@ void TimeView::sync_view() {
     if (grid_ == nullptr)
         return;
     scroll_frame_ = clamp_scroll_frame(scroll_frame_);
-    grid_->set_rows(rows_, visible_);
+    grid_->set_rows(rows_, visible_, rows_revision_);
     grid_->set_selection(selection_, main_selection_);
     grid_->set_range(start_, end_);
     grid_->set_view(px_per_frame_, scroll_frame_, scroll_row_, frame_);
@@ -1059,8 +1072,22 @@ TimeView::LiveReading TimeView::live_reading(AppSession &session) const {
         out.scroll_row = grid_->scroll_row();
         out.rows_on_screen = grid_->rows_on_screen();
         out.columns_on_screen = grid_->columns_on_screen();
-        out.cells = grid_->visible_cells();
+        for (const TimeGrid::Cell &cell : grid_->visible_cells()) {
+            LiveReading::Cell one;
+            one.identity = grid_->identity_of_row(cell.row);
+            one.frame = cell.frame;
+            one.x = grid_->x_of_frame(cell.frame);
+            out.cells.push_back(std::move(one));
+        }
         out.cells_total = grid_->cells().size();
+        out.cell_rebuilds = grid_->cell_rebuilds();
+        out.cells_built = grid_->cells_built();
+        //   抓一张整窗图之后要裁的那一块：格子控件在这个窗口里的左上角与它自己的宽高。
+        const QPoint at = grid_->mapTo(grid_->window(), QPoint(0, 0));
+        out.grid.x = at.x();
+        out.grid.y = at.y();
+        out.grid.width = grid_->width();
+        out.grid.height = grid_->height();
         for (int slot = 0; slot < grid_->visible_rows(); ++slot)
             out.identities.push_back(grid_->identity_of_row(slot));
         //   画成选中的行：数与身份都从格子自己那一处标记来，按它这一档持有的行算。
@@ -1157,6 +1184,10 @@ std::string time_view_reading_json(const std::string &surface, const TimeView::L
                  json::integer(reading.cells[index].x) + "}";
     }
     cells += "]";
+    const std::string grid = std::string("{") + json::quote("x") + ":" + json::integer(reading.grid.x) + "," +
+                             json::quote("y") + ":" + json::integer(reading.grid.y) + "," + json::quote("width") + ":" +
+                             json::integer(reading.grid.width) + "," + json::quote("height") + ":" +
+                             json::integer(reading.grid.height) + "}";
     std::string children = "[";
     for (std::size_t index = 0; index < reading.children.size(); ++index) {
         if (index != 0)
@@ -1188,17 +1219,20 @@ std::string time_view_reading_json(const std::string &surface, const TimeView::L
            json::integer(static_cast<long long>(reading.row_model_identities.size())) + "," +
            json::quote("identities_are_the_row_model") + ":" +
            (reading.identities_are_the_row_model ? "true" : "false") + "," + json::quote("cells_total") + ":" +
-           json::integer(static_cast<long long>(reading.cells_total)) + "," + json::quote("cells") + ":" + cells + "," +
-           json::quote("selected_rows") + ":" + json::integer(static_cast<long long>(reading.selected_rows)) + "," +
-           json::quote("selected_row_identities") + ":" + quote_list(reading.selected_row_identities) + "," +
-           json::quote("main_mark_rows") + ":" + json::integer(static_cast<long long>(reading.main_mark_rows)) + "," +
-           json::quote("main_mark_identity") + ":" + json::quote(reading.main_mark_identity) + "," +
-           json::quote("selected_identities") + ":" + quote_list(reading.selected_identities) + "," +
-           json::quote("selected_row") + ":" + json::quote(reading.selected_row) + "," +
-           json::quote("selected_key_present") + ":" + (reading.selected_key_present ? "true" : "false") + "," +
-           json::quote("selected_key_row") + ":" + json::quote(reading.selected_key_row) + "," +
-           json::quote("selected_key_frame") + ":" + json::integer(reading.selected_key_frame) + "," +
-           json::quote("playing") + ":" + (reading.playing ? "true" : "false") + "," + json::quote("frame_text") + ":" +
+           json::integer(static_cast<long long>(reading.cells_total)) + "," + json::quote("cell_rebuilds") + ":" +
+           json::integer(reading.cell_rebuilds) + "," + json::quote("cells_built") + ":" +
+           json::integer(reading.cells_built) + "," + json::quote("grid") + ":" + grid + "," + json::quote("cells") +
+           ":" + cells + "," + json::quote("selected_rows") + ":" +
+           json::integer(static_cast<long long>(reading.selected_rows)) + "," + json::quote("selected_row_identities") +
+           ":" + quote_list(reading.selected_row_identities) + "," + json::quote("main_mark_rows") + ":" +
+           json::integer(static_cast<long long>(reading.main_mark_rows)) + "," + json::quote("main_mark_identity") +
+           ":" + json::quote(reading.main_mark_identity) + "," + json::quote("selected_identities") + ":" +
+           quote_list(reading.selected_identities) + "," + json::quote("selected_row") + ":" +
+           json::quote(reading.selected_row) + "," + json::quote("selected_key_present") + ":" +
+           (reading.selected_key_present ? "true" : "false") + "," + json::quote("selected_key_row") + ":" +
+           json::quote(reading.selected_key_row) + "," + json::quote("selected_key_frame") + ":" +
+           json::integer(reading.selected_key_frame) + "," + json::quote("playing") + ":" +
+           (reading.playing ? "true" : "false") + "," + json::quote("frame_text") + ":" +
            json::quote(reading.frame_text) + "," + json::quote("frame_text_error") + ":" +
            json::quote(reading.frame_text_error) + "," + json::quote("children") + ":" + children + "," +
            json::quote("hscroll") + ":" + bar(reading.hscroll) + "," + json::quote("vscroll") + ":" +
