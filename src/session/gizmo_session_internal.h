@@ -28,6 +28,9 @@ Vec3 camera_forward(const CameraParameters &camera, float aspect);
 const std::vector<ModelEvaluation> &edit_pose_pass(TimelineSession &session);
 bool env_bool(const char *name, bool *out);
 std::string float_text(float value);
+std::string gesture_scope_note_text(bool the_gesture_rotates, const std::vector<std::string> &skipped,
+                                    std::size_t applied);
+std::string gesture_scope_refusal_text(bool the_gesture_rotates, const std::vector<std::string> &skipped);
 Quat key_space_rotation(const BonePose &pose);
 Vec3 key_space_translation(const BonePose &pose);
 std::string matrix_json(const Mat4 &matrix);

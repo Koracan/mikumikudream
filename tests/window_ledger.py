@@ -579,6 +579,14 @@ WINDOW_COLD_START_BUDGETS = {
         " keystrokes that show the input line still holds it) - every cell is that one window's own focus. The"
         " other ONE is 'close it and open a new window': the default focus of a window started afterwards is a"
         " second process, not a second call on the same window"),
+    "test_249_the_bone_decides_whether_the_gesture_applies": (1, "the bone's own bits: ONE offscreen window"
+        " carries the whole string, because a key press, a pointer move, a Return, the properties panel's field"
+        " and the export are one session's steps one after another (the candidate a step holds is the next"
+        " step's premise, and a second launch would be a second session's candidate). Every one of them is that"
+        " window's own answer (the state block's candidate names and undo cells, the row model's key frames, the"
+        " panel's values, the VMD bytes it exports). The rest of the module is gizmo_dump runs -- an operator of"
+        " the command line program, which costs no window at all -- and they are where the pick reading's marker"
+        " shapes, the drag entry's own skipped list and the one-bit counter-proof live"),
     "test_247_the_keymap_owns_g_and_r": (1, "the key: ONE offscreen window carries the whole string (the table"
         " reading and every press after it); what it judges is one live widget's key route, and a host without"
         " a window has no key route at all"),
@@ -1063,6 +1071,11 @@ WINDOW_HOST_REASONS = {
         " tree), what a name it does not know or a widget that cannot take it answers, and what a window started"
         " afterwards reads. A host with no widget has no focus to hand anywhere and no input line to type into."
         " TWO launches: the string, and the fresh window",
+    "test_249_the_bone_decides_whether_the_gesture_applies": "[window-run] the half that needs the window is"
+        " the key route: G is a key event into mmdm_viewport and the pointer move that follows it is the same"
+        " widget's own event, so the modal gesture this module judges exists only where that widget is attached."
+        " Everything else it reads is that one run's session cells (the state block, the row model, the panel,"
+        " the VMD bytes it exported) or the command line program's gizmo reading, which starts no window",
     "test_247_the_keymap_owns_g_and_r": "[window-run] what it judges is the key route of one live widget:"
         " whether a pressed key reaches the window's own key table or is swallowed by the focused view."
         " A host with no window has no focus widget and no key route. ONE launch carries the table reading"
