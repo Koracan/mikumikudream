@@ -274,6 +274,9 @@ bool PropertiesPanel::commit(const std::string &component, std::string *problem)
             *problem = "the properties field '" + component + "' does not exist in this panel";
         return false;
     }
+    //  落笔那一下是"在这一格里按回车"，所以键盘先得在这一格上：焦点在别处时窗口会先把回车收下（它现在在
+    //  键位表里，属于手势那几行），这一格根本收不到那一下 —— 那就不是用户走的那一条路了。
+    box->setFocus(Qt::OtherFocusReason);
     QKeyEvent press(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
     QCoreApplication::sendEvent(edit, &press);
     if (!problem_.empty()) {
