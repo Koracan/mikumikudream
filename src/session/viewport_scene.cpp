@@ -332,8 +332,9 @@ std::string viewport_pose_identity(const TimelineSession &session) {
     const char *injected = mmdm::environment(kPoseIdentityEnv);
     if (injected != nullptr && std::strcmp(injected, "stuck") == 0)
         return "stuck";
-    return "frame:" + std::to_string(session.display_frame()) + "/edit:" + std::to_string(session.edit_version()) +
-           "/content:" + std::to_string(session.content_sequence());
+    //   身份就是求值发布出去的那一份姿态的号：号动 = 姿态真的变了（逐位），不动 = 那一批顶点字节
+    //   还是这一批，于是不必再蒙、不必再传。
+    return "pose:" + std::to_string(session.evaluator().pose_serial());
 }
 
 std::shared_ptr<std::vector<float>> &VertexStreamPool::take() {
@@ -373,6 +374,12 @@ AssetGeometryRef AssetGeometryCache::geometry_for(const ModelInstance &model, bo
     if (reused != nullptr)
         *reused = false;
     return geometry;
+}
+
+void ViewportAssembly::forget_the_batch() {
+    resident_instances.clear();
+    pose_identity.clear();
+    skin_count = 0;
 }
 
 std::size_t ViewportAssembly::vertex_buffer_writes() const {
@@ -882,7 +889,7 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
             "- the camera_source field and this line both say so.");
     }
     scene.identity =
-        identity_of(scene, session.preview_text(), session.content_sequence(), session.edit_version()).text();
+        identity_of(scene, session.preview_text(), session.evaluator().pose_serial(), session.edit_version()).text();
     scene.log.push_back("[INFO] viewport(session): the CURRENT evaluation of session frame " +
                         std::to_string(request.frame) +
                         " of the session"

@@ -436,12 +436,8 @@ class TimelineSession {
     std::string frame_identity(FrameIndex frame) const;
     long long session_sequence() const { return session_sequence_; }
 
-    void note_edit_data_may_have_changed() {
-        edit_version_++;
-        content_sequence_++;
-    }
+    void note_edit_data_may_have_changed() { edit_version_++; }
 
-    long long content_sequence() const { return content_sequence_; }
     long long edit_version() const { return edit_version_; }
     //   这一趟算了几份内容摘要（一帧的全模型摘要算一份）。默认路径（播放、切帧、一次手势）上它是 0：
     //   只有点名要它的请求才会让它长。
@@ -721,7 +717,6 @@ class TimelineSession {
     long long gesture_version_ = 0;
     long long resident_gesture_version_ = 0;
     long long session_sequence_ = 0;
-    long long content_sequence_ = 0;
     long long content_digests_computed_ = 0;
     TimelineFrameSample scratch_;
 };

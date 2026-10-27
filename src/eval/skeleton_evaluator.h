@@ -5,6 +5,7 @@
 #include "eval/gesture_override.h"
 #include "eval/math.h"
 #include "eval/motion_sampler.h"
+#include "eval/skinning.h"
 
 #include <cstddef>
 #include <memory>
@@ -27,6 +28,10 @@ struct BonePose {
     Mat4 local;
     Mat4 world;
 };
+
+//   发布出去的那份姿态按字节比：它是一串 float、没有填充，所以"逐位没变"就是 memcmp 相等。
+static_assert(sizeof(BonePose) == 64 * sizeof(float),
+              "BonePose carries padding: the bitwise pose compare needs it tight");
 
 struct EvalWarning {
     std::string code;
@@ -79,6 +84,18 @@ class SkeletonEvaluator {
     long long write_backs() const { return write_backs_; }
     long long after_physics_passes() const { return after_physics_passes_; }
 
+    //   How many times the per-model state was built (the parent chain, the draw order, the IK chains).
+    //   A trip on the same model and the same motion keeps it, so this counts builds, not beats.
+    long long runtime_builds() const { return runtime_builds_; }
+    //   How many times a sampler was bound to a motion (the names and the key tables it read).
+    long long sampler_builds() const { return sampler_builds_; }
+    //   The number of distinct poses this evaluator has published: the first pose is one, and a publish
+    //   that leaves every value of the pose bit for bit where it was does not move it.
+    long long pose_serial() const { return pose_serial_; }
+    //   What the skin path has run: the vertices it wrote and the containers it had to build for them.
+    long long skinned_vertices() const { return skinned_vertices_; }
+    long long skin_containers() const { return skin_containers_; }
+
     void skin(const Scene &scene, std::size_t model_index);
 
     const std::vector<ModelEvaluation> &results() const { return results_; }
@@ -97,23 +114,43 @@ class SkeletonEvaluator {
   private:
     FrameIndex resolve_start_frame(FrameIndex frame);
 
+    //   The motion a sampler is bound to: the five containers it read the names out of, by address and
+    //   count. A key's own value is not part of it -- the sampler reads the keys through those containers
+    //   on every sample, so a key that is edited inside one of them is picked up without a rebinding.
+    struct MotionIdentity {
+        const ModelInstance *model = nullptr;
+        const void *bones = nullptr;
+        std::size_t bone_count = 0;
+        const void *morphs = nullptr;
+        std::size_t morph_count = 0;
+        const void *bone_tracks = nullptr;
+        std::size_t bone_track_count = 0;
+        const void *morph_tracks = nullptr;
+        std::size_t morph_track_count = 0;
+        const void *ik_tracks = nullptr;
+        std::size_t ik_track_count = 0;
+
+        static MotionIdentity of(const ModelInstance &model);
+        bool holds(const ModelInstance &model) const;
+    };
+
     struct SamplerCache {
         explicit SamplerCache(const ModelInstance &instance);
 
         MotionSampler sampler;
-        const ModelInstance *instance = nullptr;
-        std::vector<std::string> names;
-        std::vector<std::pair<const void *, std::size_t>> key_tables;
+        MotionIdentity identity;
 
-        void snapshot(const ModelInstance &instance);
-        bool matches(const ModelInstance &instance) const;
+        bool matches(const ModelInstance &instance) const { return identity.holds(instance); }
     };
     MotionSampler &sampler_for(std::size_t model_index, const ModelInstance &instance);
     std::vector<std::unique_ptr<SamplerCache>> samplers_;
+    bool the_samplers_hold(const Scene &scene) const;
 
-    //   The state the last evaluation left (its per-model runtime). The physics-only pass runs on it.
+    //   The state the last evaluation left (its per-model runtime). The physics-only pass runs on it, and a
+    //   trip on the same models keeps it: this is where a beat stops rebuilding what it could keep.
     struct Resident;
     std::unique_ptr<Resident> resident_;
+    void keep_the_state(Scene &scene);
 
     PhysicsStepper *stepper_ = nullptr;
     int substeps_ = 1;
@@ -126,10 +163,17 @@ class SkeletonEvaluator {
     std::vector<ModelEvaluation> results_;
     std::vector<ModelEvaluation> before_write_back_;
     std::vector<std::vector<Vec3>> bind_origins_;
+    std::vector<std::vector<Mat4>> bind_worlds_;
+    std::vector<SkinScratch> skin_scratch_;
     FrameIndex resident_frame_ = -1;
     long long fk_passes_ = 0;
     long long write_backs_ = 0;
     long long after_physics_passes_ = 0;
+    long long runtime_builds_ = 0;
+    long long sampler_builds_ = 0;
+    long long pose_serial_ = 0;
+    long long skinned_vertices_ = 0;
+    long long skin_containers_ = 0;
 };
 
 }

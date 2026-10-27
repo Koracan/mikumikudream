@@ -22,3 +22,9 @@ mmdm_register_module(session)
 add_executable(same_frame_beat_test "${CMAKE_SOURCE_DIR}/tests/test_176_the_same_frame_beat.cpp")
 mmdm_apply_common_settings(same_frame_beat_test)
 target_link_libraries(same_frame_beat_test PRIVATE mmdm_session)
+
+#  器械：同一份会话走三种"这一拍"，把「这一拍重建了什么、蒙了几个顶点、交出去的是哪一批」自报成
+#  机读行（判据是 tests/test_265_the_beat_keeps_its_state.py）。它不进包，也不进任何一档的产品面。
+add_executable(beat_keeps_its_state_test "${CMAKE_SOURCE_DIR}/tests/test_265_the_beat_keeps_its_state.cpp")
+mmdm_apply_common_settings(beat_keeps_its_state_test)
+target_link_libraries(beat_keeps_its_state_test PRIVATE mmdm_session)
