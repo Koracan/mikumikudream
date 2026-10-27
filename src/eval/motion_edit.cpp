@@ -622,6 +622,274 @@ EditOutcome apply_bone_key_restore(InteractionContext &ctx, const BoneKeyRestore
 
 namespace {
 
+MorphTrack *find_morph_track(Motion &motion, const std::string &name) {
+    for (MorphTrack &track : motion.morph_tracks) {
+        if (track.morph_name == name)
+            return &track;
+    }
+    return nullptr;
+}
+
+bool the_model_carries_morph(const ModelInstance &model, const std::string &name) {
+    for (const Morph &morph : model.morphs) {
+        if (morph.name == name)
+            return true;
+    }
+    return false;
+}
+
+std::vector<std::size_t> morph_keys_at(const MorphTrack &track, FrameIndex frame) {
+    std::vector<std::size_t> out;
+    for (std::size_t i = 0; i < track.keyframes.size(); i++) {
+        if (track.keyframes[i].frame == frame)
+            out.push_back(i);
+    }
+    return out;
+}
+
+bool same_morph_key(const MorphKeyframe &a, const MorphKeyframe &b) {
+    return a.frame == b.frame && a.weight == b.weight && a.raw_name_field == b.raw_name_field;
+}
+
+std::string morph_name_list(const ModelInstance &model, std::size_t cap = 16) {
+    std::string text;
+    const std::size_t shown = std::min(cap, model.morphs.size());
+    for (std::size_t i = 0; i < shown; i++) {
+        if (i != 0)
+            text += ", ";
+        text += "'" + model.morphs[i].name + "'";
+    }
+    if (model.morphs.size() > shown)
+        text += ", ... (" + std::to_string(model.morphs.size() - shown) + " more)";
+    return text;
+}
+
+}
+
+EditOutcome apply_morph_key_edit(InteractionContext &ctx, const MorphKeyEdit &edit) {
+    EditOutcome out;
+    const std::string op = kMorphSetKeyOperatorName;
+    const auto refuse = [&](const std::string &text) {
+        out.ok = false;
+        out.refused = true;
+        out.changed = false;
+        out.message = text;
+        return out;
+    };
+
+    if (ctx.scene == nullptr) {
+        return refuse(op + ": the interactive context carries no scene (ctx.scene == nullptr), so there is nothing to"
+                           " edit -- refusing instead of exiting 0 on an edit that never happened");
+    }
+    if (edit.model >= ctx.scene->models.size()) {
+        return refuse(op + ": model index " + std::to_string(edit.model) + " is out of range: the scene has " +
+                      std::to_string(ctx.scene->models.size()) + " model instance(s)");
+    }
+    ModelInstance &model = ctx.scene->models[edit.model];
+    if (!the_model_carries_morph(model, edit.morph)) {
+        return refuse(op + ": morph '" + edit.morph + "' is not in model '" + model.name + "' (" +
+                      std::to_string(model.morphs.size()) + " morph(s): " + morph_name_list(model) +
+                      "); refusing instead of writing a key nothing can reach (VMD tracks are matched by name, and"
+                      " creating a morph is a separate operation)");
+    }
+    Motion &motion = model.motion;
+    if (edit.frame < 0 || edit.frame > motion.max_frame) {
+        return refuse(op + ": frame " + std::to_string(edit.frame) + " is outside [0, " +
+                      std::to_string(motion.max_frame) +
+                      "] (the motion's max frame): extending a motion's span is a"
+                      " separate operation, not this one -- nothing was written");
+    }
+    if (!std::isfinite(edit.weight)) {
+        return refuse(op + ": the weight is not a finite number, and a morph key has to carry one -- nothing was"
+                           " written");
+    }
+
+    MorphTrack *track = find_morph_track(motion, edit.morph);
+    std::vector<std::size_t> at;
+    if (track != nullptr)
+        at = morph_keys_at(*track, edit.frame);
+    if (at.size() >= 2) {
+        std::string indices;
+        for (std::size_t i = 0; i < at.size(); i++) {
+            if (i != 0)
+                indices += ", ";
+            const int file_record = track->keyframes[at[i]].file_record;
+            indices += file_record >= 0 ? ("record " + std::to_string(file_record)) : "record (inserted)";
+        }
+        return refuse(op + ": morph '" + edit.morph + "' has " + std::to_string(at.size()) + " records at frame " +
+                      std::to_string(edit.frame) + " (" + indices +
+                      "). The key at this frame is AMBIGUOUS (the sampler would silently pick the later one), so this"
+                      " operator refuses instead of picking for you -- nothing was written");
+    }
+
+    if (!at.empty()) {
+        MorphKeyframe &key = track->keyframes[at[0]];
+        const MorphKeyframe before = key;
+        key.weight = edit.weight;
+        out.delta.kind = EditDeltaKind::MorphKey;
+        out.delta.morph.model = edit.model;
+        out.delta.morph.morph = edit.morph;
+        out.delta.morph.frame = edit.frame;
+        out.delta.morph.track_created = false;
+        out.delta.morph.had_key = true;
+        out.delta.morph.has_key = true;
+        out.delta.morph.before = before;
+        out.delta.morph.after = key;
+        out.ok = true;
+        out.changed = !same_morph_key(before, key);
+    } else {
+        const bool track_created = (track == nullptr);
+        if (track == nullptr) {
+            motion.morph_tracks.push_back(MorphTrack{});
+            motion.morph_tracks.back().morph_name = edit.morph;
+            track = &motion.morph_tracks.back();
+        }
+        MorphKeyframe key;
+        key.frame = edit.frame;
+        key.weight = edit.weight;
+        key.file_record = -1;
+        out.delta.kind = EditDeltaKind::MorphKey;
+        out.delta.morph.model = edit.model;
+        out.delta.morph.morph = edit.morph;
+        out.delta.morph.frame = edit.frame;
+        out.delta.morph.track_created = track_created;
+        out.delta.morph.had_key = false;
+        out.delta.morph.has_key = true;
+        out.delta.morph.before = MorphKeyframe{};
+        out.delta.morph.after = key;
+        track->keyframes.push_back(key);
+        out.ok = true;
+        out.changed = true;
+    }
+
+    if (out.changed && ctx.journal != nullptr)
+        ctx.journal->record(out.delta);
+    return out;
+}
+
+EditOutcome apply_morph_key_restore(InteractionContext &ctx, const MorphKeyRestore &restore) {
+    EditOutcome out;
+    const std::string op = kMorphRestoreRecordOperatorName;
+    const auto refuse = [&](const std::string &text) {
+        out.ok = false;
+        out.refused = true;
+        out.changed = false;
+        out.message = text;
+        return out;
+    };
+
+    if (ctx.scene == nullptr) {
+        return refuse(op + ": the interactive context carries no scene (ctx.scene == nullptr), so there is nothing to"
+                           " restore -- refusing instead of exiting 0 on a restore that never happened");
+    }
+    if (restore.model >= ctx.scene->models.size()) {
+        return refuse(op + ": model index " + std::to_string(restore.model) + " is out of range: the scene has " +
+                      std::to_string(ctx.scene->models.size()) + " model instance(s)");
+    }
+    ModelInstance &model = ctx.scene->models[restore.model];
+    if (!the_model_carries_morph(model, restore.morph)) {
+        return refuse(op + ": morph '" + restore.morph + "' is not in model '" + model.name + "' (" +
+                      morph_name_list(model) + "); refusing instead of restoring a record nothing can reach");
+    }
+    if (restore.record_present && restore.record.frame != restore.frame) {
+        return refuse(op + ": the payload contradicts itself: record_present=true but the record's own frame is " +
+                      std::to_string(restore.record.frame) + " while this restore targets frame " +
+                      std::to_string(restore.frame) +
+                      ". The record would land on a different frame than the one the payload names -- refusing"
+                      " instead of guessing which of the two is meant");
+    }
+
+    Motion &motion = model.motion;
+    MorphTrack *track = find_morph_track(motion, restore.morph);
+    std::vector<std::size_t> at;
+    if (track != nullptr)
+        at = morph_keys_at(*track, restore.frame);
+    if (at.size() >= 2) {
+        return refuse(op + ": morph '" + restore.morph + "' has " + std::to_string(at.size()) + " records at frame " +
+                      std::to_string(restore.frame) +
+                      ". The slot to restore into is AMBIGUOUS (the sampler would silently pick the later one), so"
+                      " this operator refuses instead of picking for you -- nothing was written");
+    }
+
+    if (restore.record_present) {
+        out.delta.kind = EditDeltaKind::MorphKey;
+        out.delta.morph.model = restore.model;
+        out.delta.morph.morph = restore.morph;
+        out.delta.morph.frame = restore.frame;
+        out.delta.morph.track_created = false;
+        if (at.size() == 1) {
+            MorphKeyframe &slot = track->keyframes[at[0]];
+            const MorphKeyframe before = slot;
+            slot = restore.record;
+            out.delta.morph.had_key = true;
+            out.delta.morph.has_key = true;
+            out.delta.morph.before = before;
+            out.delta.morph.after = slot;
+            out.changed = !same_morph_key(before, slot);
+        } else {
+            if (track == nullptr) {
+                motion.morph_tracks.push_back(MorphTrack{});
+                motion.morph_tracks.back().morph_name = restore.morph;
+                track = &motion.morph_tracks.back();
+                out.delta.morph.track_created = true;
+            }
+            std::size_t position = track->keyframes.size();
+            for (std::size_t i = 0; i < track->keyframes.size(); i++) {
+                if (track->keyframes[i].frame > restore.record.frame) {
+                    position = i;
+                    break;
+                }
+            }
+            out.delta.morph.had_key = false;
+            out.delta.morph.has_key = true;
+            out.delta.morph.before = MorphKeyframe{};
+            out.delta.morph.after = restore.record;
+            track->keyframes.insert(track->keyframes.begin() + static_cast<std::ptrdiff_t>(position), restore.record);
+            out.changed = true;
+        }
+        out.ok = true;
+    } else {
+        if (at.empty()) {
+            return refuse(op + ": morph '" + restore.morph + "' has no key at frame " + std::to_string(restore.frame) +
+                          " (the track has " + std::to_string(track == nullptr ? 0 : track->keyframes.size()) +
+                          " key(s)), so there is nothing to remove -- refusing instead of exiting 0 on a restore"
+                          " that never happened");
+        }
+        out.delta.kind = EditDeltaKind::MorphKey;
+        out.delta.morph.model = restore.model;
+        out.delta.morph.morph = restore.morph;
+        out.delta.morph.frame = restore.frame;
+        out.delta.morph.track_created = false;
+        out.delta.morph.had_key = true;
+        out.delta.morph.has_key = false;
+        out.delta.morph.before = track->keyframes[at[0]];
+        out.delta.morph.after = MorphKeyframe{};
+        track->keyframes.erase(track->keyframes.begin() + static_cast<std::ptrdiff_t>(at[0]));
+        bool dropped = false;
+        if (restore.drop_track_if_empty && track->keyframes.empty()) {
+            for (std::size_t i = 0; i < motion.morph_tracks.size(); i++) {
+                if (motion.morph_tracks[i].morph_name == restore.morph) {
+                    motion.morph_tracks.erase(motion.morph_tracks.begin() + static_cast<std::ptrdiff_t>(i));
+                    dropped = true;
+                    break;
+                }
+            }
+        }
+        out.ok = true;
+        out.changed = true;
+        out.note = op + ".restored: morph '" + restore.morph + "' frame " + std::to_string(restore.frame) +
+                   " record_present=false (the key was removed)" +
+                   (dropped ? " and the track it had created was dropped (it would have been left empty)"
+                            : " (the track stays: it existed before that edit)");
+    }
+
+    if (out.changed && ctx.journal != nullptr)
+        ctx.journal->record(out.delta);
+    return out;
+}
+
+namespace {
+
 bool a_bone_key_at_frame(const Motion &motion, const std::string &bone, FrameIndex frame) {
     for (const BoneTrack &track : motion.bone_tracks) {
         if (track.bone_name != bone)

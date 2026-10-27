@@ -80,6 +80,8 @@ enum class SessionCell {
     ControllerRest,
     ControllerShadowed,
     ControllerMotionEmpty,
+    GestureMorphs,
+    CandidateMorphs,
 };
 
 struct SessionCellDecl {
@@ -130,6 +132,9 @@ struct SessionStateCells {
     std::vector<std::string> gesture_bones;
     //   此刻有几根骨握着候选姿态（0 = 没有候选）：与 gesture_bones 同一个事实的计数那一面，状态行读它。
     long long candidate_poses = 0;
+    //   候选姿态里形态权重那几格：名字是形态的身份，计数是同一个事实的另一面（与骨头那一对同形）。
+    std::vector<std::string> gesture_morphs;
+    long long candidate_morphs = 0;
 };
 
 struct SessionEvidence {

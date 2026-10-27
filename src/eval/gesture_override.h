@@ -3,10 +3,15 @@
 #include "core/scene.h"
 #include "eval/math.h"
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
 namespace mmdm {
+
+//   $MMDM_GESTURE_IGNORE_MODEL=1 makes a candidate apply to every model (the behaviour before the candidate
+//   knew which model it belongs to): the one injected way of taking the model dimension out, named out loud.
+bool gesture_override_ignores_the_model();
 
 //   一条手势在一根骨上的候选姿态：拖动与数值输入期间，求值在动作之后、IK 与付与之前把它叠到那一根骨上，
 //   于是子骨、付与与 IK 都跟着重解。它改的是求值读什么，不是编辑数据（不进撤销栈、不进工程文件、导出里看不见）。
@@ -33,10 +38,25 @@ struct GestureOverrideController {
     bool holds() const { return !name.empty() && (has_position || has_rotation); }
 };
 
+//   一条手势在一个形态上的候选权重：与形态键同义（一帧一个 0..1 的数，没有插值曲线）。
+//   求值在动作之后、形变之前读它，于是拉着权重看到的画面就是那一帧按键算出来的画面。
+struct GestureOverrideMorph {
+    std::string name;
+    float weight = 0.0f;
+
+    bool holds() const { return !name.empty(); }
+};
+
 //   一次拖拽动的是选中的那一组骨（或者那一个控制器）：每份一处键空间的候选值（同一个世界增量各按自己的父骨换算）。
+//   候选属于一个模型：两个模型的同号骨不是同一根骨，所以"这一份候选是谁的"由模型回答，求值与每一处读数都问这里。
 struct GestureOverride {
+    std::size_t model = 0;
     std::vector<GestureOverrideBone> bones;
     std::vector<GestureOverrideController> controllers;
+    std::vector<GestureOverrideMorph> morphs;
+
+    //   The one place that answers "is this candidate this model's": the evaluator and every reading ask here.
+    bool belongs_to(std::size_t which) const { return gesture_override_ignores_the_model() || which == model; }
 
     bool holds() const {
         for (const GestureOverrideBone &entry : bones) {
@@ -47,7 +67,29 @@ struct GestureOverride {
             if (entry.holds())
                 return true;
         }
+        for (const GestureOverrideMorph &entry : morphs) {
+            if (entry.holds())
+                return true;
+        }
         return false;
+    }
+
+    const GestureOverrideMorph *morph_at(const std::string &name) const {
+        for (const GestureOverrideMorph &entry : morphs) {
+            if (entry.name == name)
+                return &entry;
+        }
+        return nullptr;
+    }
+
+    void put_morph(const GestureOverrideMorph &entry) {
+        for (GestureOverrideMorph &existing : morphs) {
+            if (existing.name == entry.name) {
+                existing = entry;
+                return;
+            }
+        }
+        morphs.push_back(entry);
     }
 
     const GestureOverrideController *controller_at(const std::string &name) const {

@@ -12,7 +12,7 @@ void TimelineSession::run_the_ik_half(FrameIndex frame) {
         return;
     std::vector<ModelEvaluation> &poses = evaluator_->pose_for_the_ik_half();
     for (std::size_t i = 0; i < poses.size() && i < scene_.models.size(); i++) {
-        const IkApplyReadings one = apply_controller_ik(ik_graph_, scene_.models[i], frame, gesture_, poses[i]);
+        const IkApplyReadings one = apply_controller_ik(ik_graph_, i, scene_.models[i], frame, gesture_, poses[i]);
         if (!one.ran)
             continue;
         if (!ik_half_.ran) {
