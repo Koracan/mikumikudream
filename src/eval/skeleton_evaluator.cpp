@@ -21,7 +21,6 @@ constexpr float kAngleEpsilon = 1.0e-6f;
 constexpr float kAxisEpsilon = 1.0e-12f;
 
 struct BoneState {
-    Vec3 initial_translate;
     Vec3 base_translate;
     Quat base_rotate;
     Vec3 anim_translate;
@@ -316,7 +315,7 @@ struct Runtime {
         source.anim_rotate = ps.anim_rotate;
         source.base_translate = ps.base_translate;
         source.base_rotate = ps.base_rotate;
-        source.initial_translate = ps.initial_translate;
+        source.initial_translate = initial_translate[pi];
         source.append_translate = ps.append_translate;
         source.append_rotate = ps.append_rotate;
         source.ik_rotate = ps.ik_rotate;

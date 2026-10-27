@@ -151,6 +151,65 @@
 - 新器械 `beat_keeps_its_state_test.exe` 进了 `src/session/CMakeLists.txt`、`tests/run_all_graph.py` 的八块与
   `tests/test_85_link_determinism_flag.py` 的链接边表（它链 `mmdm_session`，所以跟着 `same_frame_beat_test` 走）。
 
+
+### 全量档收尾抓到的付与回归：现象 / 根因 / 修法 / 红转绿
+
+**现象**（调度者在主检出 `9d5534fd` 上跑 `--tier full`：2166 例 2161 绿 5 红，其中两条是付与求值）：
+
+```text
+test_45_append_source_written_back.ReplayFidelityTest.test_the_product_replays_into_the_same_world_matrices:
+  append-physics-host: max world-matrix deviation 3.000e+00 at (0, 'mode1_move') over 217 samples (tol 1.5e-05)
+test_c3_append_translate.EvalAppendTranslateTest.test_matches_the_real_mmd_truth_all_four_bones:
+  the largest world position difference against the real MMD v9.32 is 1.000e+00 (at (0, '移動付与子1')), above 1.0e-05
+```
+
+在我这棵树上复现同形：`mise run test --no-build --pattern 'test_45_*|test_c3_*' -j 3` →
+`passed 3, failed 2`，两条理由逐字相同（3.000e+00 / 1.000e+00）。
+
+**根因**：我把 `BoneState::initial_translate`（这根骨相对它父骨的那个位移）搬到了 `Runtime::initial_translate`
+（它随骨表来，不随一帧来），却漏了它的第二个读者：`apply_append()` 把**父骨**的那一格交给
+`AppendSourcePose::initial_translate`，改成 Runtime 之后那一处读的是骨状态里已经不再被写的字段 = 恒 0。
+于是 `append_translate_from()` 里的 `parent.anim_translate + (parent.base_translate - parent.initial_translate)`
+少减了一个 rest 位移，付与子骨每一拍都多吃进父骨相对祖父骨的偏移 —— 最大正好是 3.0 单位（世界矩阵）与
+1.0 单位（世界位置）。候选姿态、切帧、播放三条路都走同一个 `apply_append`，所以两条判据一起红。
+
+**修法**：`source.initial_translate = initial_translate[pi];`，并把 `BoneState::initial_translate` 这个字段整个删掉 ——
+同一个事实只留一处，第二个读者不可能再读到一格恒 0 的副本。（`Vec3 initial_translate` 在 `AppendSourcePose`
+里仍然是那一份输入，住 `src/eval/append_source.h`。）
+
+**为什么我的判据没抓到**：`test_265` 的四份样机里没有一根"付与骨的平位移进画面"的骨 —— `single-leg-ik` /
+`single-joint-pendulum` / `arms-without-ik` / `content-rich` 都不是付与模型，而画面钉的那四格也没落在付与模型上。
+这是覆盖的缺口，不是"判据没错"：补的是把 `append-translate`（`test_c3` 用的那一份）的画面钉进同一张表 ——
+`walk/frame-1`、`walk/frame-2`、`walk/frame-3`、`drag/dragged` 四格，钉的仍是**改前那一版产品**的字节
+（`build/baseline/` 的探针跑出来的），与现在这一版逐字节相同。
+
+**红转绿原始输出**（三份）：
+
+```text
+# 一、修之前（两条既有判据）
+[FAIL] test_45_append_source_written_back…test_the_product_replays_into_the_same_world_matrices:
+       2.9999997599999997 not less than 1.501672459e-05 : append-physics-host: max world-matrix deviation
+       3.000e+00 at (0, 'mode1_move') over 217 samples (tol 1.5e-05)
+[FAIL] test_c3_append_translate…test_matches_the_real_mmd_truth_all_four_bones:
+       1.0 not less than 1e-05 : the largest world position difference against the real MMD v9.32 is
+       1.000e+00 (at (0, '移動付与子1')), above 1.0e-05
+[RESULT] passed 3, failed 2
+
+# 二、修之后（同一条命令）
+[RESULT] passed 5, failed 0
+
+# 三、把那个 bug 注回去（source.initial_translate 恒零），补上的那四格必须红（修之后是绿的）
+append-translate at 'walk/frame-1': the vertex stream is eb19a769…, and it was 3109e241… (the picture moved)
+append-translate at 'walk/frame-2': the vertex stream is a166634e…, and it was 1edbc4ba… (the picture moved)
+append-translate at 'walk/frame-3': the vertex stream is 646cd53a…, and it was 079d79e2… (the picture moved)
+append-translate at 'drag/dragged': the vertex stream is 1d1a3212…, and it was 1071a9bf… (the picture moved)
+Ran 11 tests … FAILED (failures=1)
+```
+
+**修之后跑过的**：`test_45`＋`test_c3`＋`test_265`＋`test_176`＋`test_175`＋`test_177`＋`test_178`＋`test_192`＋
+`test_62`（`-j 3`，58 passed / 0 failed）、付与与求值那一族 `test_04_*`＋`test_25_*`＋`test_30_*`＋`test_45_*`＋`test_c3*`
+（43 passed / 4 skipped / 0 failed）。提交 `e24c3b0c`。
+
 ### 跑过的相邻模块
 
 `test_265`（11）、`test_176`＋`test_175`＋`test_126`＋`test_107`＋`test_110`＋`test_106`（42）、

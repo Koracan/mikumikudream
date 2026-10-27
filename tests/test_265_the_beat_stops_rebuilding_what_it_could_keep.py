@@ -64,6 +64,9 @@ MOVING = "single-joint-pendulum"
 FEW = "arms-without-ik"
 MANY = "content-rich"
 FIXTURE_NAMES = (STILL, MOVING, FEW, MANY)
+#   append —— 付与骨（test_c3 与 test_45 钉的那条路）：全量档收尾时在这个模型上抓到过一条姿态回归，所以它的
+#   画面也钉在这里。
+APPEND = "append-translate"
 
 #   每个测点的名字：三趟脚本各一套前缀。
 BEATS = "beats"
@@ -81,8 +84,14 @@ PICTURE = {
     ("deform-after-physics", "walk/frame-3"): "533c5b1527aceb5cabcb4c6e6327f08677f5d8ba2396901413ea1f185a5c2f50",
     (MANY, "drag/dragged"): "2464ceeac5dbe9c3ec638af56da517ef594682720a9005f8ae78263f16328bb9",
     (MANY, "drag/dropped"): "94fe72f58c9b66fffea9f2cab3871a0b97cf05f351fb68bb0ff728077c7ec84c",
+    #   付与（append）那一族：付与骨的世界位置只由它父骨的初位移与这一帧的姿态决定，所以这几格是那条路上
+    #   会被"状态没清干净 / 初位移只填了一次"改坏的东西。钉的是改前那一版产品的字节。
+    (APPEND, "walk/frame-1"): "3109e241149a36a870873baac3f398718f51686c52ca728e9ca3afaa86e75231",
+    (APPEND, "walk/frame-2"): "1edbc4baff4828c78fa3c4d985ad6d9a812871fdcc24efebc0a9571818f30c7d",
+    (APPEND, "walk/frame-3"): "079d79e2b4c820d1edb1ac636e6eb8a08de436a57123d1980ce6426d94accbec",
+    (APPEND, "drag/dragged"): "1071a9bf29863533e9db5db6e8851418ef2ba2b1c3ee6afd2b1f97b4fb086078",
 }
-PICTURE_FIXTURES = ("deform-after-physics",)
+PICTURE_FIXTURES = ("deform-after-physics", APPEND)
 
 
 def names_of(fixture, scenario):
