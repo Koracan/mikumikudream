@@ -569,6 +569,16 @@ WINDOW_COLD_START_BUDGETS = {
         " through the gpu renderer into a file, and both pictures are read against the marker centres that"
         " same session projects. A second launch would be a second camera, so the two copies would no longer"
         " be read at the same places"),
+    "test_250_the_gesture_keeps_its_keys_wherever_the_focus_is": (1, "the keys: ONE offscreen window carries the"
+        " whole string (the table reading, the keyboard handed to the structure view once, and every press after"
+        " it); what it judges is one live widget's key route and the one gesture entry those keys land on, and a"
+        " host without a window has neither a focus nor a key route"),
+    "test_251_the_window_hands_the_keyboard_to_a_widget": (2, "the hand-over: TWO offscreen windows, and neither"
+        " can share the other's. ONE carries the whole string (the keyboard handed to the structure view and to"
+        " the viewport, the two names it cannot go to, the session state on both sides of them, and the two"
+        " keystrokes that show the input line still holds it) - every cell is that one window's own focus. The"
+        " other ONE is 'close it and open a new window': the default focus of a window started afterwards is a"
+        " second process, not a second call on the same window"),
     "test_247_the_keymap_owns_g_and_r": (1, "the key: ONE offscreen window carries the whole string (the table"
         " reading and every press after it); what it judges is one live widget's key route, and a host without"
         " a window has no key route at all"),
@@ -1043,6 +1053,16 @@ WINDOW_HOST_REASONS = {
         " colour of a marker's stroke band, gap band and solid, and every pixel of a selected bone's line."
         " Those colours exist only where the gpu renderer drew the layer, on the host with a real display and"
         " an RHI; a host with no widget draws no frame. ONE launch carries the five arms",
+    "test_250_the_gesture_keeps_its_keys_wherever_the_focus_is": "[window-run] what it judges is the key"
+        " route of one live widget with the keyboard NOT on the viewport: whether the Return / Esc / the three"
+        " axis keys reach the window's own key table and the one gesture entry they name, and what the session"
+        " does with them. A host with no window has no focus widget and no key route at all. ONE launch carries"
+        " the table reading and every press",
+    "test_251_the_window_hands_the_keyboard_to_a_widget": "[window-run] the object under test is the window's"
+        " own focus cell: which widget really holds the keyboard after the hand-over (read back from the widget"
+        " tree), what a name it does not know or a widget that cannot take it answers, and what a window started"
+        " afterwards reads. A host with no widget has no focus to hand anywhere and no input line to type into."
+        " TWO launches: the string, and the fresh window",
     "test_247_the_keymap_owns_g_and_r": "[window-run] what it judges is the key route of one live widget:"
         " whether a pressed key reaches the window's own key table or is swallowed by the focused view."
         " A host with no window has no focus widget and no key route. ONE launch carries the table reading"

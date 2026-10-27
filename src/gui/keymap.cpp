@@ -40,27 +40,52 @@ int key_of_name(const std::string &name) {
 
 namespace {
 
-//  这两行不是菜单项：它们的处理者只有一处，指到哪一格由下面那一个函数说。
+//  手势那几行不是菜单项：它们的处理者只有一处，指到哪一格由下面那一个函数说。回车那一行同时是
+//  edit.keypose 那条菜单动作，它的手势面是"结束这一条拖拽、再把键落下去"。
 const char *const kGestureTranslateAction = "mmdm_action_gizmo_translate";
 const char *const kGestureRotateAction = "mmdm_action_gizmo_rotate";
+const char *const kGestureConfirmAction = "mmdm_action_keypose";
+const char *const kGestureCancelAction = "mmdm_action_gizmo_cancel";
+const char *const kGestureAxisAction = "mmdm_action_gizmo_axis";
 
 }
 
-bool the_row_starts_a_gesture(const KeyRow &row, bool *rotate) {
+bool the_row_is_a_gesture_key(const KeyRow &row, GestureKey *out) {
     if (row.action == nullptr)
         return false;
     const std::string action = row.action;
-    if (action == kGestureTranslateAction) {
-        if (rotate != nullptr)
-            *rotate = false;
-        return true;
+    GestureKey which = GestureKey::Translate;
+    if (action == kGestureTranslateAction)
+        which = GestureKey::Translate;
+    else if (action == kGestureRotateAction)
+        which = GestureKey::Rotate;
+    else if (action == kGestureConfirmAction)
+        which = GestureKey::Confirm;
+    else if (action == kGestureCancelAction)
+        which = GestureKey::Cancel;
+    else if (action == kGestureAxisAction)
+        which = GestureKey::Axis;
+    else
+        return false;
+    if (out != nullptr)
+        *out = which;
+    return true;
+}
+
+const char *gesture_key_name(GestureKey key) {
+    switch (key) {
+    case GestureKey::Translate:
+        return "translate";
+    case GestureKey::Rotate:
+        return "rotate";
+    case GestureKey::Confirm:
+        return "confirm";
+    case GestureKey::Cancel:
+        return "cancel";
+    case GestureKey::Axis:
+        return "axis";
     }
-    if (action == kGestureRotateAction) {
-        if (rotate != nullptr)
-            *rotate = true;
-        return true;
-    }
-    return false;
+    return "";
 }
 
 const std::vector<KeyRow> &keymap() {
@@ -71,6 +96,9 @@ const std::vector<KeyRow> &keymap() {
         {"return", false, false, false, "mmdm_action_keypose",
          "write the pose this frame shows into a key: a drag only holds a candidate pose, this is what writes it"
          " (Esc drops it)"},
+        {"escape", false, false, false, "mmdm_action_gizmo_cancel",
+         "drop the candidate pose this drag holds: nothing is written, the undo stack does not move and the"
+         " picture goes back on the pose the keys put there"},
         {"p", true, false, false, "mmdm_action_play_pause",
          "start or stop the resident playback beat; the space bar stays the viewport's own key (a modal drag"
          " confirms with it)"},
@@ -90,6 +118,13 @@ const std::vector<KeyRow> &keymap() {
          " that holds the keyboard starts the same gesture"},
         {"r", false, false, false, "mmdm_action_gizmo_rotate",
          "start a rotate gesture on that same target; the rest is the same as g"},
+        {"x", false, false, false, "mmdm_action_gizmo_axis",
+         "switch the drag that is running to the x axis; the key that was pressed says which axis, and all three"
+         " axis keys name this one row"},
+        {"y", false, false, false, "mmdm_action_gizmo_axis",
+         "switch that same drag to the y axis (the key says which axis; one row for all three)"},
+        {"z", false, false, false, "mmdm_action_gizmo_axis",
+         "switch that same drag to the z axis (the key says which axis; one row for all three)"},
     };
     return rows;
 }

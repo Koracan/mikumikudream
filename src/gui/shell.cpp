@@ -730,8 +730,8 @@ void MainWindow::closeEvent(QCloseEvent *event) {
     }
 }
 
-//  g / r 那两行说"这一下起手势"，处理者是视口那条手势入口。窗口在焦点控件之前把它们收下：焦点停在
-//  结构视图、时间视图或视口都一样起得来（结构视图会把可打印的键吃掉、当键盘搜索，所以不能只等它冒上来）。
+//  手势那几行说"这一下交给那条手势入口"，处理者是视口那一处。窗口在焦点控件之前把它们收下：焦点停在
+//  结构视图、时间视图或视口都一样到得了（结构视图会把可打印的键吃掉、当键盘搜索，所以不能只等它冒上来）。
 //  文本输入框那一格仍归输入框 —— the_key_arrived 里那一处焦点判定不派发，这个键随即让回去。
 //  表里其余各行不经过这里，仍旧由冒上来的按键派发。
 bool MainWindow::eventFilter(QObject *watched, QEvent *event) {
@@ -743,8 +743,7 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event) {
     const KeyRow *row =
         find_key_row(key->key(), (key->modifiers() & Qt::ControlModifier) != 0,
                      (key->modifiers() & Qt::ShiftModifier) != 0, (key->modifiers() & Qt::AltModifier) != 0);
-    bool rotate = false;
-    if (row == nullptr || !the_row_starts_a_gesture(*row, &rotate))
+    if (row == nullptr || !the_row_is_a_gesture_key(*row, nullptr))
         return QMainWindow::eventFilter(watched, event);
     the_key_arrived(key);
     if (last_key_delivery_.handled)
@@ -775,20 +774,21 @@ void MainWindow::the_key_arrived(QKeyEvent *event) {
         const Qt::KeyboardModifiers modifiers = event->modifiers();
         const KeyRow *row = find_key_row(event->key(), (modifiers & Qt::ControlModifier) != 0,
                                          (modifiers & Qt::ShiftModifier) != 0, (modifiers & Qt::AltModifier) != 0);
-        //  回车是视口自己的手势键（与 Esc 同一处）：视口收下它、调那一条确认动作，这里不再派发。
-        const bool the_viewport_took_the_key = row != nullptr && std::string(row->key) == "return";
-        //  g / r 那两行的处理者是视口那条手势入口：它去问会话"当前的手势目标是谁"，起的是同一门手势。
-        bool rotate = false;
-        const bool the_row_starts_a_gesture_here =
-            row != nullptr && the_row_starts_a_gesture(*row, &rotate) && viewport_ != nullptr;
-        if (the_row_starts_a_gesture_here) {
+        //  手势那几行的处理者是视口那一处手势入口：换轴那一行按的是哪个键由这一下自己说（row->key）。
+        GestureKey which = GestureKey::Translate;
+        const bool the_row_is_a_gesture_here =
+            row != nullptr && the_row_is_a_gesture_key(*row, &which) && viewport_ != nullptr;
+        if (the_row_is_a_gesture_here) {
             delivery.the_keymap_was_consulted = true;
             delivery.command = key_combination_text(*row);
             delivery.action = row->action;
-            viewport_->start_the_gesture(rotate);
+            delivery.gesture = gesture_key_name(which);
+            const Viewport::GestureKeyAnswer gesture = viewport_->the_gesture_key_arrived(which, row->key);
+            delivery.gesture_axis = gesture.axis;
+            delivery.gesture_drag_ended = gesture.drag_ended;
             delivery.landed = last_outcome_.command;
             delivery.handled = true;
-        } else if (row != nullptr && !the_viewport_took_the_key) {
+        } else if (row != nullptr) {
             delivery.the_keymap_was_consulted = true;
             delivery.command = key_combination_text(*row);
             delivery.action = row->action;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "cpu_render/display_options.h"
+#include "gui/keymap.h"
 #include "session/app_session.h"
 #include "session/editor_camera.h"
 #include "session/gizmo_session.h"
@@ -119,9 +120,15 @@ class Viewport : public QRhiWidget {
 
     std::vector<GizmoOpResult> run_gizmo_ops(const std::vector<GizmoOp> &ops);
 
-    //  键位表里 g / r 那一行的处理者：窗口那条按键入口把"起哪一种手势"交到这里，控件自己问会话
-    //  "当前的手势目标是谁"（视口里选中的骨或控制器），起的是同一门手势。
-    void start_the_gesture(bool rotate);
+    //  手势入口只有这一处：键位表里手势那几行（g / r、回车、Esc、三个换轴键）都落到它，它自己问会话
+    //  "当前的手势目标是谁"（视口里选中的骨或控制器）。答案只报控件自己的那两格。
+    struct GestureKeyAnswer {
+        //  这一下之后这条手势沿着哪一根轴（空 = 视平面）。
+        std::string axis;
+        //  这一下把手上那条拖拽结束了。
+        bool drag_ended = false;
+    };
+    GestureKeyAnswer the_gesture_key_arrived(GestureKey which, const std::string &axis_key);
 
     void deliver_gizmo_mouse(QEvent::Type type, float x, float y, bool pressed, bool ctrl = false);
 
@@ -137,6 +144,7 @@ class Viewport : public QRhiWidget {
     void keyPressEvent(QKeyEvent *event) override;
 
   private:
+    void start_the_gesture(bool rotate);
     void reset_resources();
     bool build_resources(QRhiCommandBuffer *cb, std::string *failure);
     bool upload_the_scene(QRhiCommandBuffer *cb, std::string *failure);
