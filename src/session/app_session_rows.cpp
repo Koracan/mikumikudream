@@ -46,8 +46,9 @@ AppOutcome AppSession::select_row(const std::string &row, SelectMode mode, const
     case RowKind::Morph:
         return note_refusal("select_row", action,
                             "select_row: the row '" + asked +
-                                "' is a morph row, and this layer has no morph evaluation support: there is no"
-                                " selection to put on it and the selection is unchanged; nothing was done");
+                                "' is a morph row and the session's selection holds a bone or the model: a morph"
+                                " is neither, so there is nothing to put the selection on and it is unchanged;"
+                                " nothing was done");
     case RowKind::Controller: {
         //   非骨控制器那一行：名字即身份，选中的是它自己（它不在骨架里，所以没有骨下标可给）。
         if (!gizmo_.has_session()) {

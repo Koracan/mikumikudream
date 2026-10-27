@@ -25,9 +25,8 @@ OperatorResult run_the_row_model(const Params &params, InteractionContext &ctx) 
                                    " bone(s), " + std::to_string(model.morph_rows) + " morph(s), " +
                                    std::to_string(model.camera_rows) + " camera row, " + std::to_string(model.ik_rows) +
                                    " ik row(s), " + std::to_string(model.controller_rows) +
-                                   " controller row(s)); the morph rows are here and this"
-                                   " layer has no morph evaluation support; this is a reading: not one accounting"
-                                   " line was written"));
+                                   " controller row(s)); every morph row says whether a weight on it changes"
+                                   " the picture; this is a reading: not one accounting line was written"));
     return out;
 }
 
@@ -42,7 +41,7 @@ Operator make_row_model_operator() {
                  " name, its level and the frames it has a key on. It renders the model the selection stands on"
                  " and no other: that model's rows carry its prefix (model:1/bone:3), the first model's keep the"
                  " spelling they always had (bone:3). Rows are addressed by identity, not by visible position, and"
-                 " the morph rows say that this layer has no morph evaluation support";
+                 " each morph row answers, for its own kind, whether a weight on it changes the picture";
     op.context_requirements = kNeedsWindow;
     op.invoke = [](const Params &params, InteractionContext &ctx) { return run_the_row_model(params, ctx); };
     return op;

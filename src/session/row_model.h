@@ -36,6 +36,9 @@ std::string row_identity_text(RowKind kind, int index, const std::string &tag = 
 std::string row_identity_syntax_text();
 bool parse_row_identity(const std::string &text, RowIdentity *out);
 
+//  形态行的那一格：这一种形态被权重驱动之后会不会改变画面。不是形态行的那一行没有这一格（读数里是 null）。
+enum class MorphPicture { NotAMorph, Changes, DoesNotChange };
+
 struct Row {
     RowIdentity identity;
     std::string name;
@@ -43,7 +46,7 @@ struct Row {
     int level = 0;
     std::string parent;
     bool special = false;
-    std::string empty_reason;
+    MorphPicture picture = MorphPicture::NotAMorph;
     std::vector<FrameIndex> key_frames;
 };
 
@@ -63,7 +66,6 @@ struct RowModel {
     std::size_t ungrouped_bones = 0;
     std::size_t duplicate_bone_items = 0;
     std::size_t morph_items_under_display_frames = 0;
-    bool morph_evaluation_supported = false;
 };
 
 //  只渲染第 model 号模型的那些行：号不在现场时是一份空行模型（has_model=false），读者自己点名拒绝。

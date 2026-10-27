@@ -15,12 +15,9 @@
 namespace mmdm {
 namespace gui {
 
-const char *const kRowModelSchema = "mmdm_gui.row_model/2";
+const char *const kRowModelSchema = "mmdm_gui.row_model/3";
 
 namespace {
-
-const char *const kMorphEmptyReason =
-    "this layer has no morph evaluation support: the row is here, its weight is neither evaluated nor written";
 
 const char *const kUngroupedTag = "ungrouped";
 //  控制器那一组的组标签（不是"第几个组"：它像形态的四个类别一样按名字寻址）。
@@ -136,6 +133,22 @@ bool whole_number(const std::string &text, int *out) {
     }
     *out = value;
     return true;
+}
+
+//  反证缝：把逐形态的那一格钉回"整层不改变画面"（这一批之前那句过期断言）。默认不在，注入时自己报一行。
+bool the_picture_cell(bool changes) {
+    const char *text = mmdm::environment("MMDM_ROW_MODEL_MORPH_PICTURE_ALL_FALSE");
+    if (text == nullptr || std::strcmp(text, "1") != 0)
+        return changes;
+    static bool warned = false;
+    if (!warned) {
+        warned = true;
+        std::fprintf(stderr, "[WARN] $MMDM_ROW_MODEL_MORPH_PICTURE_ALL_FALSE=1 is injected: every morph row says its"
+                             " weight does not change the picture, whatever kind it is (counter-proof: a per morph"
+                             " answer must go red). This is a TEST INJECTION, not a normal path.\n");
+        std::fflush(stderr);
+    }
+    return false;
 }
 
 //  反证缝：把"只渲染当前模型"钉回"永远渲染第 0 号模型"。默认不在，注入时自己报一行。
@@ -277,7 +290,6 @@ RowModel build_row_model(const Scene &scene, int asked) {
     model.has_model = true;
     model.model = which;
     model.model_name = instance.name;
-    model.morph_evaluation_supported = false;
 
     const std::map<std::string, std::vector<FrameIndex>> bone_keys = bone_track_frames(motion);
     const std::map<std::string, std::vector<FrameIndex>> morph_keys = morph_track_frames(motion);
@@ -371,7 +383,8 @@ RowModel build_row_model(const Scene &scene, int asked) {
             child.name = morph.name;
             child.kind_text = "morph";
             child.level = 2;
-            child.empty_reason = kMorphEmptyReason;
+            child.picture = the_picture_cell(morph_type_changes_the_picture(morph.type)) ? MorphPicture::Changes
+                                                                                         : MorphPicture::DoesNotChange;
             child.key_frames = frames_named(morph_keys, morph.name);
             children.push_back(std::move(child));
             ++model.morph_rows;
@@ -526,14 +539,27 @@ std::string frames_json(const std::vector<FrameIndex> &frames) {
     return out;
 }
 
+//  形态行的那一格：会 / 不会 / 这一行不是形态行（null）。
+std::string picture_json(MorphPicture picture) {
+    switch (picture) {
+    case MorphPicture::Changes:
+        return "true";
+    case MorphPicture::DoesNotChange:
+        return "false";
+    case MorphPicture::NotAMorph:
+        break;
+    }
+    return "null";
+}
+
 std::string row_json(const Row &row) {
     return std::string("{") + json::quote("identity") + ":" + json::quote(row.identity.text()) + "," +
            json::quote("kind") + ":" + json::quote(row_kind_name(row.identity.kind)) + "," + json::quote("name") + ":" +
            json::quote(row.name) + "," + json::quote("kind_text") + ":" + json::quote(row.kind_text) + "," +
            json::quote("level") + ":" + json::integer(row.level) + "," + json::quote("parent") + ":" +
            json::quote(row.parent) + "," + json::quote("special") + ":" + (row.special ? "true" : "false") + "," +
-           json::quote("empty_reason") + ":" + json::quote(row.empty_reason) + "," + json::quote("key_frames") + ":" +
-           frames_json(row.key_frames) + "}";
+           json::quote("changes_the_picture") + ":" + picture_json(row.picture) + "," + json::quote("key_frames") +
+           ":" + frames_json(row.key_frames) + "}";
 }
 
 }
@@ -560,11 +586,7 @@ std::string row_model_json(const RowModel &model) {
         json::quote("ungrouped_bones") + ":" + json::integer(static_cast<long long>(model.ungrouped_bones)) + "," +
         json::quote("duplicate_bone_items") + ":" + json::integer(static_cast<long long>(model.duplicate_bone_items)) +
         "," + json::quote("morph_items_under_display_frames") + ":" +
-        json::integer(static_cast<long long>(model.morph_items_under_display_frames)) + "," +
-        json::quote("morph_evaluation_supported") + ":" + (model.morph_evaluation_supported ? "true" : "false") + "," +
-        json::quote("morph_note") + ":" +
-        json::quote(model.morph_rows == 0 ? std::string("this model has no morphs") : std::string(kMorphEmptyReason)) +
-        "}";
+        json::integer(static_cast<long long>(model.morph_items_under_display_frames)) + "}";
     return out;
 }
 
