@@ -39,6 +39,7 @@ EXTRA_LINKED_EXES = {
     "operators_install_test.exe": "ticket 03's instrument: it installs the registry once (it links the composition root and nothing else of its own) and prints the problem list plus the registry it sees, so tests/test_142_operators_install.py can judge them. It does not go into the package",
     "window_entries_report.exe": "ticket 08's instrument: it compiles that front end's own two declaration files (entries.cpp / param_groups.cpp) and prints the entry table as machine-readable lines, so tests/test_87_gui_entries.py can reconcile what the program renders against what it declares. It does not go into the package",
     "same_frame_beat_test.exe": "the same-frame beat instrument: it drives the session's own beat (the real-time preview's same-frame continuation) and prints what every beat ran as machine-readable rows, so tests/test_176_the_same_frame_beat.py can judge the fast path without reading the source. It does not go into the package",
+    "beat_keeps_its_state_test.exe": "ticket 18's instrument: it drives the session's own three kinds of beat (same-frame beats, frame changes, a candidate pose) and prints what each one rebuilt, skinned and handed over as machine-readable rows, so tests/test_265_the_beat_stops_rebuilding_what_it_could_keep.py can judge the readings without reading the source. It does not go into the package",
 }
 
 #   这几个 exe 只在 GUI 那个配置里才有（它们的源码在 src/gui 下，那份 CMakeLists 要求 Qt）：

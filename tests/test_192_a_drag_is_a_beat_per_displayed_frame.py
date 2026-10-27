@@ -12,7 +12,8 @@
 二、覆盖只喂给求值：拖动中读子骨的世界位置会变，而编辑数据（撤销栈深度、脏那一格）一动不动。
 三、撤销栈：拖动中不变，松手也不变，回车恰一条，取消零条；写回缝在一次手势里只被调用一次。
 四、松手不落笔、回车才落笔：拖动帧与松手那一拍的重放是 0，回车那一拍涨（整模型摘要就在那一格里算）。
-五、一次编辑不再新建第二份装配：每一拍的上传账读数里 skin_count 是 1，不是 2。
+五、一次编辑不再新建第二份装配：每一拍的上传账读数里 skin_count 至多是 1，不是 2；回车那一拍是 0（它复现的
+   就是已经画过的那一份姿态）。
 六、物理驱动的骨：同一个脚本、两份 profile，物理下的那根骨按回车被点名拒绝（什么都没写、撤销栈不动），
    关掉物理之后同一条手势写得下去 —— 拒绝来自物理，不是来自那根骨。
 七、两臂对照：导出预览下拖动帧不推世界、不重放（world_frame 停在那一帧、evaluation_replay 是 0）；实时预览
@@ -400,11 +401,18 @@ class TheDragFollowsEveryDisplayedFrameTest(unittest.TestCase):
         cells = self.cells
         counts = [number(cells[tag], "skin_count")
                   for tag in ("drag-frame-1", "drag-frame-2", "drag-after-release", "drag-after")]
-        self.assertEqual(counts, [1, 1, 1, 1],
-                         "the upload ledger reports skin_count=%r for the two dragged frames, the release and the"
-                         " Return, expected 1 each: one displayed frame is one beat, and one beat assembles once"
+        #   一件事：一拍至多蒙一次皮（一次编辑不再新建第二份装配）。回车那一拍是零 —— 它写下的键复现的
+        #   就是你看过的那一份姿态（上面那一条判的正是这件事），所以设备上那一批顶点字节就是这一批的。
+        self.assertEqual([count for count in counts if count > 1], [],
+                         "a displayed frame skinned more than once (skin_count=%r): one beat assembles once"
                          % (counts,))
-        for tag in ("drag-frame-1", "drag-frame-2", "drag-after-release", "drag-after"):
+        self.assertEqual(counts[:3], [1, 1, 1],
+                         "the upload ledger reports skin_count=%r for the two dragged frames and the release:"
+                         " their pictures move, so each of them has to be skinned once" % (counts,))
+        self.assertEqual(counts[3], 0,
+                         "the Return re-skinned the picture it had already drawn (skin_count=%r): the key it"
+                         " writes reproduces the pose that was on the screen" % (counts,))
+        for tag in ("drag-frame-1", "drag-frame-2", "drag-after-release"):
             self.assertGreater(number(cells[tag], "uploaded_vertex_bytes"), 0,
                                "the beat of %r transferred no vertex bytes: the ledger record does not belong to a"
                                " pose that changed" % tag)
