@@ -1,0 +1,383 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""票 09：时间轴那几格派生量跟着当前模型。
+
+判的是「动作末尾 / 真实最大键帧 / 编辑之后的重算 / 摘要与工程证据」按当前模型回答，而不是按第一个。
+一份两模型工程：两份动作各自的末尾不同（第二份在它自己的末尾之外又被本模块按同一份 VMD 的字节接长了
+几帧，两份的期望值都由本模块从资产与这份输入文档自己算），切到第二个模型读数就换成它的，切回来又换
+回去。
+
+四组读数：
+一、两模型工程里把选择落到第二个模型：state 的 end_frame 是它自己的最大帧（切回第一个又变回来）。
+二、在第一个模型末尾之外、第二个模型自己的动作之内落一个键：两格都不动（那个键落在第二个模型本来
+   就有的跨度里），第一个模型那一段字节一个字节没变，它自己的最大键帧仍是原来的那个数。
+三、编辑之后的重算：删掉第二个模型末尾的那一个键，end_frame 缩到它自己的下一档，第一个模型不动；
+   撤销之后两格都回到原值（存盘两段与编辑前逐字节相同）。
+四、摘要与工程证据里报的模型身份是当前模型：每一条答案自带的 state 那一块报 model_index /
+   model_reference / model_name 与 instances 是当前那一个，存盘答案自己点名的 reference 也是它。
+五、单个模型时与今天逐格相同：end_frame 等于那份动作的最大帧，删掉末尾那一个键跟着缩，撤销回原值。
+
+判不了什么：
+- 票里那句「在第二个模型末尾之外落一个键：动作末尾跟着长」在本产品里没有可走的路：写入的那道缝
+  （motion_set_key / set_controller_value / ik_takeover 共读）按名拒绝落在这一份动作
+  [0, motion.max_frame] 之外的帧（"extending a motion's span is a separate operation"），而
+  max_frame 恒等于这一份动作自己的最大键帧（或者它 + 场景相机轨），所以没有任何一条路能让末尾变长；
+  可达的方向只有变短。本模块把那条判成它可达的两半：末尾之外（第一个模型之外、第二个模型之内）落
+  一个键两格都不动（第二条），以及删掉末尾那一个键之后的重算（第三条）。要让「跟着长」可判，先要有
+  一条扩展动作跨度的产品入口——那是另一笔账，不在本票。
+- 「时间轴该显示谁的范围」是一个口径问题：本票按当前模型回答，跨模型并集不在这一批。
+- 相机轨是场景的一份（不是每个模型一份），本模块的两模型工程里没有相机键，判的就是「这一份动作自己
+  的末尾」；相机关键帧跟着当前模型这一条不在本模块。
+- 像素与装配（第二个模型画出来是什么样）不在本模块。
+"""
+import json
+import os
+import subprocess
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+for _path in (HERE, os.path.join(ROOT, "tools")):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
+
+import fixture_bytes as fb  # noqa: E402
+from test_248_a_multi_model_project_survives_the_round_trip import (  # noqa: E402
+    model_segments, with_second_model)
+from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
+
+import tmp_root  # noqa: E402
+
+TMP = tmp_root.tmp_dir("t259-range-follows-the-model")
+CLI = os.path.join(ROOT, "build", "mmdm.exe")
+FIXTURES = os.path.join(ROOT, "assets", "fixtures")
+PAIR = os.path.join(FIXTURES, "collision-pair.pmx")
+PAIR_B = os.path.join(FIXTURES, "collision-pair.b.pmx")
+MOTION = os.path.join(FIXTURES, "two-key-attribution.vmd")
+BONE = "全ての親"
+BONE_ROW = "bone:0"
+#: 第二份动作在自己的 30 之外再长出来的那几帧：两格因此分得开（第一份 30、第二份 60）。
+EXTRA_FRAMES = (40, 50, 60)
+IN_BETWEEN = 45
+FRAME = 0
+
+INJECTIONS = ("MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS",
+              "MMDM_RESTORE_BYPASS", "MMDM_TAKEOVER_BYPASS", "MMDM_TIMELINE_CACHE_CORRUPT",
+              "MMDM_TIMELINE_TIME_BASE", "MMDM_GIZMO_FLIP_AXIS", "MMDM_GIZMO_IGNORE_CONSTRAINT",
+              "MMDM_PICK_IGNORE_MARKER", "MMDM_PICK_NEAREST_BONE")
+
+
+def work(name):
+    os.makedirs(TMP, exist_ok=True)
+    path = os.path.join(TMP, name)
+    if os.path.isfile(path):
+        os.remove(path)
+    return path
+
+
+def read_bytes(path):
+    with open(path, "rb") as handle:
+        return handle.read()
+
+
+def read_text(path):
+    with open(path, encoding="utf-8") as handle:
+        return handle.read()
+
+
+def run_cli(*argv):
+    if not os.path.isfile(CLI):
+        raise unittest.SkipTest("the command line program %s is missing; add it with: mise run build" % CLI)
+    env = dict(os.environ)
+    for name in INJECTIONS:
+        env.pop(name, None)
+    return subprocess.run([CLI, *argv], capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", cwd=ROOT, env=env)
+
+
+def the_motions_key_frames(path):
+    """这份 VMD 写下的每一帧（骨 / 形态 / IK / 相机）：期望值的来源是资产自己的字节。"""
+    document = fb.vmd(read_bytes(path))
+    frames = [key["frame"] for key in document["bone_keys"]]
+    frames += [key["frame"] for key in document["morph_keys"]]
+    frames += [key["frame"] for key in document["ik_keys"]]
+    frames += list(document["camera_keys"])
+    return frames
+
+
+def the_largest_key_frame_of(segment):
+    """工程文件里某一段 scene.models 自己的最大键帧（从字节算，不从被测实现读）。"""
+    parsed = json.loads(segment)
+    frames = []
+    motion = parsed.get("motion") or {}
+    for kind in ("bone_tracks", "morph_tracks", "ik_tracks", "controller_tracks"):
+        for track in motion.get(kind) or []:
+            frames += [key["frame"] for key in track.get("keys") or []]
+    return max(frames) if frames else 0
+
+
+def save_one_model_project():
+    path = work("one-model.project.json")
+    report = work("one-model.json")
+    proc = run_cli("timeline_dump", "--model", PAIR, "--motion", MOTION, "--profile", "none",
+                   "--scrub", str(FRAME), "--output", report, "--project-save", path)
+    if proc.returncode != 0 or not os.path.isfile(path):
+        raise AssertionError("cannot build the one-model project this module's setup needs:\n%s" % proc.stdout)
+    return path, json.loads(read_text(report))
+
+
+def with_a_longer_second_model(source, target, extra_frames):
+    """两模型工程里第二份的动作在它自己末尾之外再长几帧：两份动作的末尾因此分得开。"""
+    text = read_text(source)
+    segments = model_segments(source)
+    if len(segments) != 2:
+        raise AssertionError("the setup project %s holds %d model object(s), not 2" % (source, len(segments)))
+    second = json.loads(segments[1])
+    tracks = second["motion"]["bone_tracks"]
+    if len(tracks) != 1 or not tracks[0]["keys"]:
+        raise AssertionError("the premise of this setup does not hold: the second model's motion has %d bone track(s)"
+                             % len(tracks))
+    last = tracks[0]["keys"][-1]
+    for frame in extra_frames:
+        extra = dict(last)
+        extra["frame"] = frame
+        tracks[0]["keys"].append(extra)
+    replacement = json.dumps(second, ensure_ascii=False, separators=(",", ":"))
+    at = text.index(segments[1])
+    with open(target, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text[:at] + replacement + text[at + len(segments[1]):])
+    return target
+
+
+def gizmo_model_name(name, model):
+    report = work(name + ".gizmo.json")
+    proc = run_cli("gizmo_dump", "--model", model, "--frame", str(FRAME), "--profile", "none",
+                   "--output", report, "--op", "pick:640,400")
+    if proc.returncode != 0 or not os.path.isfile(report):
+        raise AssertionError("the model-name reading this module's setup needs cannot be produced:\n%s\n%s"
+                             % (proc.stdout, proc.stderr))
+    return json.loads(read_text(report))["model_name"]
+
+
+class TheDerivedQuantitiesFollowTheCurrentModel(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        os.makedirs(TMP, exist_ok=True)
+        cls.one_model, cls.one_reading = save_one_model_project()
+        cls.two_model = with_a_longer_second_model(
+            with_second_model(cls.one_model, work("two-model.project.json")),
+            work("two-model-split.project.json"), EXTRA_FRAMES)
+        cls.frames = the_motions_key_frames(MOTION)
+        cls.first_end = max(cls.frames)
+        cls.second_end = max(list(cls.frames) + list(EXTRA_FRAMES))
+        #: 删掉第二个模型末尾那一个键（它在第二份动作的 60）之后它自己的最大帧。
+        cls.second_end_after_the_delete = max(list(cls.frames) + [frame for frame in EXTRA_FRAMES
+                                                                 if frame < cls.second_end])
+        if not (0 < cls.first_end < cls.second_end):
+            raise AssertionError("the two actions' ends are %d and %d: this setup cannot tell the two models apart"
+                                 % (cls.first_end, cls.second_end))
+        if cls.second_end_after_the_delete >= cls.second_end:
+            raise AssertionError("deleting the last key would not shrink the end: %d -> %d"
+                                 % (cls.second_end, cls.second_end_after_the_delete))
+        if not (cls.first_end < IN_BETWEEN < cls.second_end):
+            raise AssertionError("the frame %d is not between the two ends (%d, %d)"
+                                 % (IN_BETWEEN, cls.first_end, cls.second_end))
+        if cls.one_reading.get("live_max_frame") != cls.first_end:
+            raise AssertionError("the one-model premise does not hold: the product reads live_max_frame=%r and the "
+                                 "asset's largest key frame is %d"
+                                 % (cls.one_reading.get("live_max_frame"), cls.first_end))
+        cls.references = [json.loads(segment)["reference"] for segment in model_segments(cls.two_model)]
+        cls.names = [gizmo_model_name("name-a", PAIR), gizmo_model_name("name-b", PAIR_B)]
+        if cls.names[0] == cls.names[1]:
+            raise AssertionError("the two assets carry the same model name (%r): the identity cells cannot tell the "
+                                 "two models apart" % (cls.names[0],))
+
+    # ---- 产品面：一次无窗口会话，一条命令 -> 一次回答 ------------------------------------------
+
+    def a_session(self, project):
+        port = PortOnAHostWithNoWindow("t259-" + os.path.basename(project))
+        port.__enter__()
+        self.addCleanup(port.close)
+        answer = self.ask(port, "open_project", path=project)
+        self.assertTrue(answer["ok"], "the project %s cannot be opened: %r" % (project, answer.get("text")))
+        return port
+
+    def ask(self, port, operator, **params):
+        return port.ask_json({"op": "run_operator", "operator": operator, "context": "invoke",
+                              "params": dict((name, str(value)) for name, value in params.items())})
+
+    def state(self, port):
+        answer = self.ask(port, "state")
+        self.assertTrue(answer["ok"], "the state reading was refused: %r" % (answer.get("text"),))
+        return answer["data"]
+
+    def switch_to(self, port, model):
+        answer = self.ask(port, "select_bone", index=0, model=model)
+        self.assertTrue(answer["ok"], "the selection cannot land on model %d: %r" % (model, answer.get("text")))
+        return answer
+
+    def a_key_at(self, port, frame):
+        answer = self.ask(port, "set_controller_value", name=BONE, frame=frame, position="0,0,0")
+        self.assertTrue(answer["ok"], "a key at frame %d could not be written: %r" % (frame, answer.get("text")))
+        return answer
+
+    def delete_the_key_at(self, port, frame):
+        """删掉当前模型这一份动作在那一帧上的键：写回缝那条算子（motion_delete_key），它读当前模型。"""
+        answer = self.ask(port, "motion_delete_key", bone=BONE, frame=frame)
+        self.assertTrue(answer["ok"], "the key of %s at frame %d could not be deleted: %r"
+                        % (BONE, frame, answer.get("text")))
+        return answer
+
+    def save(self, port, name):
+        path = work(name + ".project.json")
+        answer = self.ask(port, "save_project", path=path)
+        self.assertTrue(answer["ok"], "the session cannot be saved: %r" % (answer.get("text"),))
+        return path, answer
+
+    def the_end_is(self, state, end, why):
+        self.assertEqual(state.get("end_frame"), end,
+                         "the state reading reports end_frame=%r, and %s is %d: %r"
+                         % (state.get("end_frame"), why, end, state))
+
+    # ---- 一、切到第二个模型：动作末尾是它自己的最大帧 ------------------------------------------
+
+    def test_the_motion_end_follows_the_current_model(self):
+        port = self.a_session(self.two_model)
+        self.the_end_is(self.state(port), self.first_end, "the first model's own largest key frame")
+        self.switch_to(port, 1)
+        self.the_end_is(self.state(port), self.second_end, "the second model's own largest key frame")
+        self.switch_to(port, 0)
+        self.the_end_is(self.state(port), self.first_end, "the first model's own largest key frame again")
+
+    # ---- 二、末尾之外（第一个模型之外、第二个模型之内）落一个键：两格都不动 --------------------
+
+    def test_a_key_past_the_first_models_end_moves_neither_end(self):
+        port = self.a_session(self.two_model)
+        self.switch_to(port, 1)
+        self.the_end_is(self.state(port), self.second_end, "the second model's own largest key frame")
+        answer = self.a_key_at(port, IN_BETWEEN)
+        self.assertIn("live range %d -> %d" % (self.second_end, self.second_end), answer["text"],
+                      "the answer to the key does not say the live range stayed where it was: %r"
+                      % (answer["text"],))
+        self.the_end_is(self.state(port), self.second_end, "the second model's own largest key frame")
+        saved, _ = self.save(port, "past-the-first-end")
+        before = model_segments(self.two_model)
+        after = model_segments(saved)
+        self.assertEqual(after[0], before[0],
+                         "the first model's segment changed while a key was written on the second one:\n"
+                         " before %r\n  after %r" % (before[0][:300], after[0][:300]))
+        self.assertEqual(the_largest_key_frame_of(before[0]), self.first_end,
+                         "the premise of this case does not hold: the first model's own largest key frame is not %d"
+                         % self.first_end)
+        self.assertEqual(the_largest_key_frame_of(after[0]), self.first_end,
+                         "the first model's own largest key frame moved to %d while the key was written on the second"
+                         " one: %d" % (the_largest_key_frame_of(after[0]), self.first_end))
+        self.assertNotEqual(after[1], before[1],
+                            "the key written on the second model did not reach the document")
+        self.switch_to(port, 0)
+        self.the_end_is(self.state(port), self.first_end, "the first model's own largest key frame")
+
+    # ---- 三、编辑之后的重算（删掉第二个模型末尾那一个键），撤销之后两格都回原值 ----------------
+
+    def test_deleting_the_second_models_last_key_recomputes_that_end_only(self):
+        port = self.a_session(self.two_model)
+        self.switch_to(port, 1)
+        before = self.state(port)
+        self.the_end_is(before, self.second_end, "the second model's own largest key frame")
+        #   比的是产品自己的两次输出（这一次的输入是本模块手写的工程文本，排版不是产品的排版）。
+        original, _ = self.save(port, "before-the-delete")
+        self.delete_the_key_at(port, self.second_end)
+        shrunk = self.state(port)
+        self.the_end_is(shrunk, self.second_end_after_the_delete,
+                        "the second model's next largest key frame after the last one was deleted")
+        saved, _ = self.save(port, "shrunk")
+        self.assertEqual(model_segments(saved)[0], model_segments(original)[0],
+                         "the first model's segment changed while a key was deleted from the second one")
+        self.assertEqual(the_largest_key_frame_of(model_segments(saved)[1]),
+                         self.second_end_after_the_delete,
+                         "the second model's own largest key frame in the document is %d after the delete"
+                         % the_largest_key_frame_of(model_segments(saved)[1]))
+        undo = self.ask(port, "undo")
+        self.assertTrue(undo["ok"], "the undo of the delete was refused: %r" % (undo.get("text"),))
+        undone = self.state(port)
+        self.the_end_is(undone, self.second_end, "the second model's own largest key frame")
+        self.assertEqual(undone.get("undo_cursor"), before.get("undo_cursor"),
+                         "the undo did not walk the cursor back: %r -> %r" % (before, undone))
+        back, _ = self.save(port, "undone")
+        self.assertEqual(read_bytes(back), read_bytes(original),
+                         "after one delete and one undo the document is not the one before the delete:\n"
+                         " before %r\n  after %r" % (read_bytes(original)[:400], read_bytes(back)[:400]))
+
+    # ---- 四、摘要与工程证据里报的模型身份是当前模型 --------------------------------------------
+
+    def test_the_answers_state_block_and_the_saved_evidence_name_the_current_model(self):
+        port = self.a_session(self.two_model)
+        self.switch_to(port, 1)
+        answer = self.a_key_at(port, IN_BETWEEN)
+        reported = answer.get("state") or {}
+        self.assertEqual(reported.get("model_index"), 1,
+                         "the answer of the call that acted reports model_index=%r, and it acted on model 1"
+                         % (reported.get("model_index"),))
+        self.assertEqual(reported.get("model_reference"), self.references[1],
+                         "the answer reports model_reference=%r, and model 1's reference is %r"
+                         % (reported.get("model_reference"), self.references[1]))
+        self.assertEqual(reported.get("model_name"), self.names[1],
+                         "the answer reports model_name=%r, and model 1 is the asset named %r"
+                         % (reported.get("model_name"), self.names[1]))
+        self.assertEqual(reported.get("instances"), 2,
+                         "the answer reports instances=%r for a scene that holds 2 models"
+                         % (reported.get("instances"),))
+        self.the_end_is(reported, self.second_end, "the second model's own largest key frame")
+        saved, saving = self.save(port, "evidence")
+        self.assertIn(self.references[1], saving["text"],
+                      "the save answer does not name the current model's reference (%r): %r"
+                      % (self.references[1], saving["text"]))
+        self.assertNotIn(self.references[0], saving["text"],
+                         "the save answer names the first model's reference instead of the current one: %r"
+                         % (saving["text"],))
+        self.assertEqual(len(model_segments(saved)), 2,
+                         "the saved document holds %d model object(s)" % len(model_segments(saved)))
+
+    # ---- 五、单个模型时与今天逐格相同 ----------------------------------------------------------
+
+    def test_one_model_reads_and_recomputes_the_same_cells_as_before(self):
+        port = self.a_session(self.one_model)
+        before = self.state(port)
+        self.the_end_is(before, self.first_end, "the only model's own largest key frame")
+        self.assertEqual(before.get("model_index"), 0, "%r" % (before,))
+        self.assertEqual(before.get("instances"), 1, "%r" % (before,))
+        self.delete_the_key_at(port, self.first_end)
+        shrunk = self.state(port)
+        next_key = max(frame for frame in self.frames if frame < self.first_end)
+        self.the_end_is(shrunk, next_key,
+                        "the only model's next largest key frame after the last one was deleted")
+        self.assertTrue(self.ask(port, "undo")["ok"], "the undo of the delete was refused")
+        self.the_end_is(self.state(port), self.first_end, "the only model's own largest key frame")
+
+    # ---- 反证：判据自己能被改坏的读数判红 ------------------------------------------------------
+
+    def test_a_doctored_reading_is_caught(self):
+        port = self.a_session(self.two_model)
+        self.switch_to(port, 1)
+        state = self.state(port)
+        self.the_end_is(state, self.second_end, "the second model's own largest key frame")
+        wrong = dict(state)
+        wrong["end_frame"] = self.first_end
+        with self.assertRaises(AssertionError):
+            self.the_end_is(wrong, self.second_end, "the second model's own largest key frame")
+        saved, _ = self.save(port, "doctored")
+        before = model_segments(self.two_model)
+        after = model_segments(saved)
+        self.assertEqual([json.loads(segment) for segment in after],
+                         [json.loads(segment) for segment in before],
+                         "the premise of this case does not hold: saving without an edit changed the two models")
+        with self.assertRaises(AssertionError):
+            self.assertEqual(after[0], "a segment that is not there")
+        self.assertEqual(the_largest_key_frame_of(before[0]), self.first_end)
+        with self.assertRaises(AssertionError):
+            self.assertEqual(the_largest_key_frame_of(before[1]), self.first_end)
+
+
+if __name__ == "__main__":
+    unittest.main()

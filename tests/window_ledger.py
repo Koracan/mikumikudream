@@ -762,6 +762,14 @@ WINDOWLESS_HOST_MODULES = {
         " bytes one host over; one host is still the point - \"a request that queued for two minutes still gets"
         " its answer\" is one queue's own history (a second launch would be another queue), and that one launch"
         " starts no window at all",
+    "test_259_the_timeline_derived_quantities_follow_the_current_model": "the range: every reading is one string of"
+        " **run_operator** requests on ONE session of a host with no interface layer (open_project, select_bone,"
+        " state, set_controller_value, motion_delete_key, undo, save_project), and each criterion reads that session's"
+        " own cells (the timeline end, which model the answer acted on, the model count) plus the project bytes those"
+        " calls left on disk - the two-model document itself is built from the product's own one-model save plus the"
+        " embedded motion segment. A host with no window serves exactly those requests and really runs them on its own"
+        " session (the launch is one mmdm.exe, which does not link Qt); one session is the point - switching the"
+        " current model and editing that model is one history, and a second launch would be another document",
     "test_258_one_more_model_can_be_added": "the append: every reading is one string of **run_operator** requests on"
         " ONE session of a host with no interface layer (open_model, add_model, state, select_bone, save_project,"
         " undo), and each criterion reads that session's own cells (the model count, which model is current, the"
