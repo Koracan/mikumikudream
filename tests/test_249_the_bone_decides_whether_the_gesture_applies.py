@@ -351,6 +351,8 @@ for slot, component in ((CIRCLE, "px"), (SQUARE, "px"), (CIRCLE, "rx"), (SQUARE,
 
 # 五、一组里三根不能平移、两根能
 named("open_model", path=GROUP)
+#  按 g 那几臂的键盘在视口上：上面那几格面板数值留过焦点，这里把它交回去（一次接手，读回来那一格就是它）。
+say("SAID keyboard_on_the_viewport", trying("window_focus", widget="mmdm_viewport"))
 say("CELL group_open", cells())
 say("KEYS group_open", keys())
 for position, slot in enumerate((TURNS, TURNS2, NEITHER, MOVES, MOVES2)):
@@ -563,7 +565,8 @@ class TheBoneDecidesWhetherTheGestureAppliesTest(unittest.TestCase):
                   "CELL square_move", "PANEL square_during", "PAIR_WORLD_DURING", "SAID square_return",
                   "CELL square_return", "PANEL square_written", "KEYS square_written",
                   "SAID export_after_square", "CELL square_undone", "SAID export_undone",
-                  "CELL group_selected", "GROUP_WORLD_BEFORE", "SAID group_g", "CELL group_g",
+                  "SAID keyboard_on_the_viewport", "CELL group_selected", "GROUP_WORLD_BEFORE",
+                  "SAID group_g", "CELL group_g",
                   "SAID group_move", "CELL group_move", "GROUP_WORLD_AFTER", "SAID group_escape",
                   "CELL group_escape", "KEYS group_open", "KEYS group_partial", "CELL still_selected",
                   "KEYS still_before", "SAID still_g", "CELL still_g", "SAID still_move",
