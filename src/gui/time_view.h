@@ -45,16 +45,18 @@ class TimeGrid : public QWidget {
     static constexpr int kRowHeight = 16;
     static constexpr int kRulerHeight = 14;
 
+    //   一个格子说的是"哪一可见行上的哪一帧有键"：行是下标进 visible_ 的那个槽位，x 由帧号按此刻的
+    //   缩放与滚动现算 —— 于是滚动与缩放不必重建格子，画的时候也不必现造字符串去比对身份。
     struct Cell {
-        std::string identity;
+        int row = 0;
         int frame = 0;
-        int x = 0;
     };
 
     //   一行画成什么样：不在选中的那一组里、是那一组的一员、或者就是那一组的当家那一行。
     enum class RowMark { None, Selected, Main };
 
-    void set_rows(const std::vector<Row> &rows, const std::vector<int> &visible);
+    //   revision 是"这份行与可见行的那一版"：与上一次建格子时是同一版就一份行也不复制、一个格子也不重建。
+    void set_rows(const std::vector<Row> &rows, const std::vector<int> &visible, long long revision);
     void set_range(int start_frame, int end_frame);
     void set_view(int px_per_frame, int scroll_frame, int scroll_row, int cursor_frame);
     void set_selection(const std::vector<std::string> &selected, const std::string &main);
@@ -62,6 +64,10 @@ class TimeGrid : public QWidget {
     RowMark row_mark(const std::string &identity) const;
 
     const std::vector<Cell> &cells() const { return cells_; }
+    //   格子重建的那两笔账（控件建起来以来的累计）：重建了几次、一共造了多少个格子。两张问题
+    //   （"一拍重建了几次"与"一次重建造了多少个"）各有一个答案，所以是两格。
+    long long cell_rebuilds() const { return cell_rebuilds_; }
+    long long cells_built() const { return cells_built_; }
     //   真的画在格子里的那几格：行在可视那一段里、帧列也在可视那一段里（外面那几格画不出来）。
     std::vector<Cell> visible_cells() const;
     struct ChildName {
@@ -103,6 +109,10 @@ class TimeGrid : public QWidget {
     std::vector<Row> rows_;
     std::vector<int> visible_;
     std::vector<Cell> cells_;
+    //   这一份格子是按哪一版建出来的（-1 = 还没建过），以及那两笔账。
+    long long rows_revision_ = -1;
+    long long cell_rebuilds_ = 0;
+    long long cells_built_ = 0;
     std::vector<std::string> selection_;
     std::string main_selection_;
     int px_per_frame_ = 8;
@@ -256,8 +266,25 @@ class TimeView : public QWidget {
         std::vector<std::string> identities;
         std::vector<std::string> row_model_identities;
         bool identities_are_the_row_model = false;
-        std::vector<TimeGrid::Cell> cells;
+        //   一格菱形画在整窗图里的哪一处：身份、帧号与它此刻站的那个像素（x 由缩放与滚动现算）。
+        struct Cell {
+            std::string identity;
+            int frame = 0;
+            int x = 0;
+        };
+        std::vector<Cell> cells;
         std::size_t cells_total = 0;
+        //   格子重建的那两笔账（见 TimeGrid 的同一对名字）。
+        long long cell_rebuilds = 0;
+        long long cells_built = 0;
+        //   格子控件在整窗图里的那一块（窗口坐标）：抓一张整窗图之后裁它。
+        struct Box {
+            int x = 0;
+            int y = 0;
+            int width = 0;
+            int height = 0;
+        };
+        Box grid;
         std::vector<TimeGrid::ChildName> children;
         std::size_t selected_rows = 0;
         std::vector<std::string> selected_row_identities;
@@ -282,7 +309,9 @@ class TimeView : public QWidget {
   private:
     void apply_frame(int frame, bool sync_text);
     void refresh_labels();
-    void rebuild_rows(TimelineSession *live, int model);
+    //   行模型只在它那三个来源（会话、模型号、编辑版本）动过时重拼；可见行只在行模型或选中的那几行动过时重算。
+    //   两者真的变了才让 rows_revision_ 长一格，格子按它决定要不要重建。
+    void rebuild_rows(TimelineSession *live, int model, bool selection_moved);
     //   行序不变、只换可见的那几行：三档过滤走它，不重新拼行模型。
     void choose_visible_rows();
     void sync_filter_buttons();
@@ -310,6 +339,11 @@ class TimeView : public QWidget {
     TimelineSession *session_ = nullptr;
     std::vector<Row> rows_;
     std::vector<int> visible_;
+    //   造出 rows_ 的那三个来源与它那一版：来源没动就不重拼行模型，格子按 rows_revision_ 决定重不重建。
+    long long rows_revision_ = 0;
+    TimelineSession *rows_session_ = nullptr;
+    int rows_model_ = -1;
+    long long rows_edit_version_ = -1;
     //   结构视图选中的那几行（没有选中任何骨时是模型行）：行过滤的前两档都读它。
     std::vector<std::string> selected_rows_;
     //   会话里整组选中的那几根（画成选中的行就是它们）与其中当家那一根。

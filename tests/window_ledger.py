@@ -603,6 +603,11 @@ WINDOW_COLD_START_BUDGETS = {
         " (play_pause is the time view's own switch, so a host with no time view cannot start the beat, and the"
         " refusal is one session's own cell). Every other arm of that module is one windowless host's run_operator"
         " answers and the VMD / project bytes those runs leave behind, which cost no window at all"),
+    "test_263_the_time_view_stops_rebuilding_its_cells_every_beat": (1, "the cells: ONE window carries the whole"
+        " string (the paused beat wait, the row filter switch, the three pixel round trips, the two key-count arms"
+        " and the current model switch), because every reading is that one widget's own two counters, the beat"
+        " count of its own clock and the pixels of that one window. The sample motions and the two-model project"
+        " come from the command line program, which costs no window at all"),
     "test_249_the_bone_decides_whether_the_gesture_applies": (1, "the bone's own bits: ONE offscreen window"
         " carries the whole string, because a key press, a pointer move, a Return, the properties panel's field"
         " and the export are one session's steps one after another (the candidate a step holds is the next"
@@ -1128,6 +1133,11 @@ WINDOW_HOST_REASONS = {
         " the module reads is a windowless host's run_operator answers (the state cells, the row model's key"
         " frames, the content digest's vertex stream) or the bytes of the products those runs write (the project"
         " file and the exported VMD), which start no window",
+    "test_263_the_time_view_stops_rebuilding_its_cells_every_beat": "[window-run] what it judges is one live"
+        " widget's own accounting and one window's own pixels: how many times that grid rebuilt its cells over a"
+        " paused beat, a row filter switch, a current model switch and two key-count arms, plus the grid block cut"
+        " out of a real screenshot before and after an edit. A host with no window has no widget, no beat clock and"
+        " no pixels to grab, so every one of those readings is missing there",
     "test_249_the_bone_decides_whether_the_gesture_applies": "[window-run] the half that needs the window is"
         " the key route: G is a key event into mmdm_viewport and the pointer move that follows it is the same"
         " widget's own event, so the modal gesture this module judges exists only where that widget is attached."
