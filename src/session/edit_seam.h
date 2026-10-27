@@ -72,6 +72,14 @@ struct EditOutcome {
 
 constexpr const char *kEditOperatorRestoreName = "motion_restore_record";
 
+//   一个形态键的一笔：与骨键那条同一个形状（哪一份、哪一帧、哪一个数），走的是同一个写回缝的另一条算子。
+struct MorphEditRequest {
+    std::size_t model = 0;
+    int frame = 0;
+    std::string morph;
+    float weight = 0.0f;
+};
+
 constexpr const char *kTakeoverOperatorName = "ik_takeover";
 
 struct IkTakeoverRequest {
@@ -89,6 +97,12 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
 EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore &restore,
                                   const mmdm::BoneSelection *selection = nullptr,
                                   const CarrierVerdict *carrier = nullptr);
+
+EditOutcome apply_morph_edit_request(TimelineSession &session, const MorphEditRequest &request,
+                                     const CarrierVerdict *carrier = nullptr);
+
+EditOutcome apply_morph_restore_request(TimelineSession &session, const MorphKeyRestore &restore,
+                                        const CarrierVerdict *carrier = nullptr);
 
 struct EditProductEvidence {
     bool ok = false;

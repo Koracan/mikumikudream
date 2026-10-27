@@ -81,17 +81,28 @@ AppIkGraph AppSession::ik_graph() const {
     if (session_ == nullptr)
         return reading;
     reading.has_session = true;
-    reading.source = session_->ik_graph_origin();
-    if (!session_->has_ik_graph())
+    //   主语是当前模型那一格：图、它的来源、它与这一份动作的对账都按它回答（越界由读者点名拒绝）。
+    const std::size_t model = current_model();
+    reading.model = model;
+    const Scene &scene = session_->scene();
+    if (model >= scene.models.size()) {
+        reading.mismatch = "the current model index " + std::to_string(model) + " is out of range: the scene has " +
+                           std::to_string(scene.models.size()) + " model instance(s)";
+        return reading;
+    }
+    reading.model_reference = session_->model_reference(model);
+    reading.model_name = scene.models[model].name;
+    reading.source = session_->ik_graph_origin(model);
+    const IkConstraintGraph *graph = session_->ik_graph_of(model);
+    if (graph == nullptr)
         return reading;
     reading.has_graph = true;
-    const IkConstraintGraph &graph = session_->ik_graph();
-    reading.constraints = graph.constraints.size();
-    reading.derived = graph.count_with_source(IkConstraintSource::kModel);
-    reading.generated = graph.count_with_source(IkConstraintSource::kController);
-    const Scene &scene = session_->scene();
-    if (!scene.models.empty())
-        reading.driven_frames = ik_constraint_graph_driven_frames(graph, scene.models[0].motion);
+    reading.constraints = graph->constraints.size();
+    reading.derived = graph->count_with_source(IkConstraintSource::kModel);
+    reading.generated = graph->count_with_source(IkConstraintSource::kController);
+    reading.driven_frames = ik_constraint_graph_driven_frames(*graph, scene.models[model].motion);
+    reading.sha256 = session_->ik_graph_sha256(model);
+    reading.matches_model = ik_constraint_graph_matches_model(*graph, scene.models[model], reading.mismatch);
     return reading;
 }
 
@@ -109,13 +120,18 @@ AppOutcome AppSession::ik_graph_command(AppIkGraph *reading, const std::string &
     }
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message =
-        "ik_graph: constraints=" + std::to_string(found.constraints) + " derived=" + std::to_string(found.derived) +
-        " generated=" + std::to_string(found.generated) + " driven_frames=" + std::to_string(found.driven_frames) +
-        " source=" + found.source +
-        (found.has_graph ? std::string()
-                         : std::string(" (this session holds no constraint graph at all: the grab-an-IK-bone"
-                                       " gesture has nothing to take a frame over on)"));
+    outcome.message = "ik_graph: model=" + std::to_string(found.model) + " model_name=" + quote(found.model_name) +
+                      " model_reference=" + quote(found.model_reference) +
+                      " constraints=" + std::to_string(found.constraints) +
+                      " derived=" + std::to_string(found.derived) + " generated=" + std::to_string(found.generated) +
+                      " driven_frames=" + std::to_string(found.driven_frames) + " source=" + found.source +
+                      " sha256=" + found.sha256 +
+                      (found.has_graph ? (" matches_model=" + std::string(found.matches_model ? "yes" : "no") +
+                                          (found.mismatch.empty() ? std::string() : (" (" + found.mismatch + ")")))
+                                       : std::string()) +
+                      (found.has_graph ? std::string()
+                                       : std::string(" (this model holds no constraint graph at all: the"
+                                                     " grab-an-IK-bone gesture has nothing to take a frame over on)"));
     return finish_a_reading(std::move(outcome));
 }
 
@@ -534,8 +550,7 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
         outcome.bones_dump_problem = "the bone exit " + quote(path) + ": the current model index " +
                                      std::to_string(model) + " is out of range: the scene has " +
                                      std::to_string(scene.models.size()) + " model instance(s) and the evaluator " +
-                                     std::to_string(results.size()) +
-                                     " result(s) - not one byte was written";
+                                     std::to_string(results.size()) + " result(s) - not one byte was written";
         outcome.message = outcome.bones_dump_problem;
         last_error_ = outcome.message;
         return finish(std::move(outcome));

@@ -90,6 +90,13 @@ struct GizmoBoneKey {
     GizmoTransform transform;
 };
 
+//   一次手势跳过的一根骨：名字、是哪一条说的，以及它自己写下的那一根固定轴（世界方向；没有写下它是零向量）。
+struct GizmoSkippedBone {
+    std::string name;
+    GestureScope why = GestureScope::Applies;
+    Vec3 own_axis;
+};
+
 struct GizmoOpResult {
     int index = 0;
     std::string kind;
@@ -120,8 +127,10 @@ struct GizmoOpResult {
     //   这一次手势动的那一组骨：每根骨一份键空间的数（平移还是旋转由 axis_name 那一格说）。
     std::size_t moved_bones = 0;
     std::vector<GizmoBoneKey> group;
-    //   选中的那一组里这一门手势对之不成立的那几根骨（名字）：它们自己的位说的是"编辑器不许动它"。
-    std::vector<std::string> skipped;
+    //   选中的那一组里这一门手势对之不成立的那几根骨，与它们各自为什么：骨自己的位说"编辑器不许动它"，
+    //   或者它只绕自己写下的那一根轴转、而这一次绕的是另一根。skipped_why 是同一件事的一句人话（名字也在里面）。
+    std::vector<GizmoSkippedBone> skipped;
+    std::string skipped_why;
     std::string axis_name;
     float amount = 0.0f;
     bool snapped = false;
@@ -302,17 +311,21 @@ class GizmoSession {
     int display_frame() const { return timeline().display_frame(); }
     int timeline_end() const { return static_cast<int>(timeline().timeline_end()); }
     const Scene &scene() const { return timeline().scene(); }
-    bool has_ik_graph() const { return timeline().has_ik_graph(); }
+    //   图与动作的对账按当前模型回答：约束条数、这份动作里被驱动了几帧、图是谁的 —— 主语都是那一格模型。
+    bool has_ik_graph() const { return timeline().has_ik_graph(model_index()); }
+    const IkConstraintGraph *ik_graph() const { return timeline().ik_graph_of(model_index()); }
     std::size_t ik_graph_constraints() const {
-        return timeline().has_ik_graph() ? timeline().ik_graph().constraints.size() : 0;
+        const IkConstraintGraph *graph = ik_graph();
+        return graph != nullptr ? graph->constraints.size() : 0;
     }
     std::size_t ik_graph_driven_frames() const {
-        if (!timeline().has_ik_graph() || timeline().scene().models.empty())
+        const IkConstraintGraph *graph = ik_graph();
+        if (graph == nullptr || model_index() >= timeline().scene().models.size())
             return 0;
-        return ik_constraint_graph_driven_frames(timeline().ik_graph(), timeline().scene().models[0].motion);
+        return ik_constraint_graph_driven_frames(*graph, timeline().scene().models[model_index()].motion);
     }
-    std::string ik_graph_text() const { return timeline().ik_graph_text(); }
-    std::string ik_graph_sha256() const { return timeline().ik_graph_sha256(); }
+    std::string ik_graph_text() const { return timeline().ik_graph_text(model_index()); }
+    std::string ik_graph_sha256() const { return timeline().ik_graph_sha256(model_index()); }
     std::string ik_graph_slot() const { return timeline().edit_graph_slot(); }
     const EditStack &undo_stack() const { return timeline().undo_stack(); }
     EditStack &undo_stack() { return timeline().undo_stack(); }

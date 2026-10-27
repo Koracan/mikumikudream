@@ -84,22 +84,45 @@ const char *the_permission_bit_of(bool the_gesture_rotates) {
 
 } // namespace
 
-std::string gesture_scope_refusal_text(bool the_gesture_rotates, const std::vector<std::string> &skipped) {
-    return std::string("gizmo: refusing to start a ") + (the_gesture_rotates ? "rotate" : "translate") +
-           " gesture: not one of the selected bones says '" + the_permission_bit_of(the_gesture_rotates) +
-           "' in its own bits (" + the_names_of(skipped) +
-           "), so this gesture would move nothing; NOTHING was written and the undo stack did not move.";
+std::string gesture_skipped_text(bool the_gesture_rotates, const std::vector<GizmoSkippedBone> &skipped,
+                                 const Vec3 &gesture_axis) {
+    std::vector<std::string> by_bits, by_axis;
+    std::string their_axes;
+    for (const GizmoSkippedBone &one : skipped) {
+        if (one.why == GestureScope::AnotherAxis) {
+            by_axis.push_back(one.name);
+            if (!their_axes.empty())
+                their_axes += ", ";
+            their_axes += vec3_values_to_text(one.own_axis);
+        } else {
+            by_bits.push_back(one.name);
+        }
+    }
+    std::string why;
+    if (!by_bits.empty())
+        why =
+            the_names_of(by_bits) + " (their own bits do not say '" + the_permission_bit_of(the_gesture_rotates) + "')";
+    if (!by_axis.empty()) {
+        if (!why.empty())
+            why += ", and ";
+        why += the_names_of(by_axis) + " (they only turn around their own fixed axis (" + their_axes +
+               "), and this gesture turns around (" + vec3_values_to_text(gesture_axis) + "))";
+    }
+    return why;
 }
 
-std::string gesture_scope_note_text(bool the_gesture_rotates, const std::vector<std::string> &skipped,
+std::string gesture_scope_refusal_text(bool the_gesture_rotates, const std::string &why) {
+    return std::string("gizmo: refusing to start a ") + (the_gesture_rotates ? "rotate" : "translate") +
+           " gesture: " + why +
+           " - this gesture would move nothing; NOTHING was written and the undo stack did not move.";
+}
+
+std::string gesture_scope_note_text(bool the_gesture_rotates, std::size_t skipped, const std::string &why,
                                     std::size_t applied) {
     return std::string("[INFO] gizmo: this ") + (the_gesture_rotates ? "rotate" : "translate") +
-           " gesture does not apply to " + std::to_string(skipped.size()) + " of the selected bones ('" +
-           the_permission_bit_of(the_gesture_rotates) +
-           "' is false on them, so the candidate pose does not cover"
-           " them): skipped " +
-           the_names_of(skipped) + "; the candidate pose covers " + std::to_string(applied) +
-           (applied == 1 ? " bone" : " bones");
+           " gesture does not apply to " + std::to_string(skipped) +
+           " of the selected bones, so the candidate pose does not cover them: " + why +
+           "; the candidate pose covers " + std::to_string(applied) + (applied == 1 ? " bone" : " bones");
 }
 
 Vec3 world_translation(const Mat4 &matrix) { return Vec3{matrix.m[3], matrix.m[7], matrix.m[11]}; }
@@ -552,10 +575,10 @@ void GizmoSession::adopt(TimelineSession &session, const GizmoSessionRequest &re
     note("[INFO] gizmo: viewport " + std::to_string(request_.width) + "x" + std::to_string(request_.height) +
          " aspect=" + float_text(viewport_aspect()) +
          " (the dump and the pick use the same camera and the same viewport pixels)");
-    if (timeline().has_ik_graph()) {
+    if (timeline().has_ik_graph(model_index())) {
         note(
-            "[INFO] gizmo: this session holds a CONSTRAINT GRAPH:" + std::to_string(ik_graph_constraints()) +
-            " constraints / " + std::to_string(ik_graph_driven_frames()) +
+            "[INFO] gizmo: this session holds a CONSTRAINT GRAPH for model " + std::to_string(model_index()) + ":" +
+            std::to_string(ik_graph_constraints()) + " constraints / " + std::to_string(ik_graph_driven_frames()) +
             " frame(s) driven by its controllers, text sha256=" + ik_graph_sha256() +
             " (it is a sibling of Scene, it is not in Scene and not in an edit request; a grab keys the controller and never writes this graph)");
     } else {
@@ -808,27 +831,28 @@ GizmoSession::TakeoverSubject GizmoSession::takeover_subject_of(const std::strin
     sampled.resize(*model);
     sampler.sample(static_cast<FrameIndex>(frame), sampled);
     subject.ik_on_at_frame = ik_switch_on(sampled, bone);
-    if (timeline().has_ik_graph()) {
+    if (const IkConstraintGraph *graph = timeline().ik_graph_of(model_index())) {
         std::size_t constraint = 0;
         BoneIndex resolved = -1;
         std::string error;
-        if (ik_takeover_resolve_subject(timeline().ik_graph(), skeleton, bone_name, constraint, resolved, error)) {
+        if (ik_takeover_resolve_subject(*graph, skeleton, bone_name, constraint, resolved, error)) {
             subject.is_graph_chain = true;
             subject.constraint = constraint;
             subject.chain_token = bone_name;
         }
     }
     if (!subject.ik_on_at_frame) {
-        subject.ik_off_message = subject.is_graph_chain
-                                     ? ik_takeover_ik_off_message(skeleton, timeline().ik_graph(), subject.constraint,
-                                                                  bone, static_cast<FrameIndex>(frame))
-                                     : ik_off_without_graph_text(skeleton, bone, static_cast<FrameIndex>(frame));
+        subject.ik_off_message =
+            subject.is_graph_chain
+                ? ik_takeover_ik_off_message(skeleton, *timeline().ik_graph_of(model_index()), subject.constraint, bone,
+                                             static_cast<FrameIndex>(frame))
+                : ik_off_without_graph_text(skeleton, bone, static_cast<FrameIndex>(frame));
     }
     return subject;
 }
 
 void GizmoSession::refuse_takeover(GizmoOpResult &result, const std::string &why) {
-    result.graph_sha_before = timeline().ik_graph_sha256();
+    result.graph_sha_before = timeline().ik_graph_sha256(model_index());
     result.graph_sha_after = result.graph_sha_before;
     result.graph_slot_before = timeline().edit_graph_slot();
     result.graph_slot_after = result.graph_slot_before;
@@ -843,14 +867,14 @@ void GizmoSession::run_takeover_for(GizmoOpResult &result, const TakeoverSubject
                                     const mmdm::BoneSelection &view) {
     result.takeover_attempted = true;
     result.takeover_chain = subject.chain_token;
-    result.graph_sha_before = timeline().ik_graph_sha256();
+    result.graph_sha_before = timeline().ik_graph_sha256(model_index());
     result.graph_slot_before = timeline().edit_graph_slot();
     IkTakeoverRequest request;
     request.model = view.model;
     request.chain = subject.chain_token;
     request.frame = frame;
     result.takeover = apply_takeover_request(timeline(), request, &view);
-    result.graph_sha_after = timeline().ik_graph_sha256();
+    result.graph_sha_after = timeline().ik_graph_sha256(model_index());
     result.graph_slot_after = timeline().edit_graph_slot();
     note("[INFO] gizmo: the takeover half bone '" + result.bone_name + "' chain='" + subject.chain_token +
          "' frame=" + std::to_string(frame) + "; operator '" + result.takeover.operator_name +

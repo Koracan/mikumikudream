@@ -394,6 +394,28 @@ OperatorResult run_edit_pose(SessionMarker &marker, const Params &params, const 
                       SessionLibraryDoor::edit_pose(session, mmdm::param_text(params, "component"), value), surface);
 }
 
+std::string refusal_edit_morph(const SessionMarker *session, const Params &params, const std::string &) {
+    if (const std::string early = before_touching_the_session(session, "edit_morph"); !early.empty()) {
+        return early;
+    }
+    const std::string morph = mmdm::param_text(params, "morph");
+    if (morph.empty() || morph == "None") {
+        return "edit_morph: refusing: --morph is required (it is the name this model wrote down); nothing was done";
+    }
+    double weight = 0.0;
+    return mmdm::param_number(params, "edit_morph", "weight", &weight);
+}
+OperatorResult run_edit_morph(SessionMarker &marker, const Params &params, const std::string &surface) {
+    const std::string early = refusal_edit_morph(&marker, params, surface);
+    if (!early.empty())
+        return the_refusal(early);
+    double weight = 0.0;
+    (void)mmdm::param_number(params, "edit_morph", "weight", &weight);
+    AppSession &session = the_session(marker);
+    return the_answer(session, "edit_morph",
+                      SessionLibraryDoor::hold_morph(session, mmdm::param_text(params, "morph"), weight), surface);
+}
+
 std::string refusal_keypose(const SessionMarker *session, const Params &params, const std::string &) {
     if (const std::string early = before_touching_the_session(session, "keypose"); !early.empty()) {
         return early;
@@ -772,10 +794,8 @@ std::string refusal_select_row(const SessionMarker *session, const Params &param
     gui::RowIdentity identity;
     const std::string text = mmdm::param_text(params, "row");
     if (!gui::parse_row_identity(text, &identity)) {
-        return std::string("select_row: refusing: --row '") + text +
-               "' is not a row identity (a row is addressed as model:0, bone:<index>, ik:<index>,"
-               " group:<display frame index>, group:ungrouped, group:morph.<category> or morph:<index>);"
-               " nothing was done";
+        return std::string("select_row: refusing: --row '") + text + "' is not a row identity (" +
+               gui::row_identity_syntax_text() + "); nothing was done";
     }
     SelectMode mode = SelectMode::Replace;
     const std::string mode_text = mmdm::param_text(params, "mode");
@@ -807,10 +827,8 @@ std::string refusal_select_key(const SessionMarker *session, const Params &param
     gui::RowIdentity identity;
     const std::string text = mmdm::param_text(params, "row");
     if (!gui::parse_row_identity(text, &identity)) {
-        return std::string("select_key: refusing: --row '") + text +
-               "' is not a row identity (a row is addressed as model:0, bone:<index>, ik:<index>,"
-               " group:<display frame index>, group:ungrouped, group:morph.<category> or morph:<index>);"
-               " nothing was done";
+        return std::string("select_key: refusing: --row '") + text + "' is not a row identity (" +
+               gui::row_identity_syntax_text() + "); nothing was done";
     }
     int frame = 0;
     return mmdm::param_integer(params, "select_key", "frame", &frame);
@@ -884,6 +902,7 @@ const SessionDeclImpl kSelectBoneRow{run_select_bone, refusal_select_bone};
 const SessionDeclImpl kPickRow{run_pick, refusal_pick};
 const SessionDeclImpl kSelectModelRow{run_select_model, refusal_select_model};
 const SessionDeclImpl kEditPoseRow{run_edit_pose, refusal_edit_pose};
+const SessionDeclImpl kEditMorphRow{run_edit_morph, refusal_edit_morph};
 const SessionDeclImpl kKeyposeRow{run_keypose, refusal_keypose};
 const SessionDeclImpl kSetControllerValueRow{run_set_controller_value, refusal_set_controller_value};
 const SessionDeclImpl kUndoRow{run_undo, refusal_undo};

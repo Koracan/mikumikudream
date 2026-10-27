@@ -487,7 +487,7 @@ AppOutcome AppSession::save_project(const std::string &path, const std::string &
     outcome.file_source = origin.source;
     outcome.file_from_queue = origin.from_queue;
     ProjectEvidence evidence;
-    if (!session_->save_project(resolved, &evidence, current_model())) {
+    if (!session_->save_project(resolved, current_model(), &evidence)) {
         outcome.status = "refused";
         outcome.message =
             "saving project " + quote(resolved) + " failed:" + evidence.error +

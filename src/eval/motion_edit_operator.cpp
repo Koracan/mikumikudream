@@ -181,6 +181,12 @@ std::string text_vec3(const Vec3 &v) {
     return buffer;
 }
 
+std::string text_float(float value) {
+    char buffer[40];
+    std::snprintf(buffer, sizeof(buffer), "%.9g", static_cast<double>(value));
+    return buffer;
+}
+
 std::string text_mat4(const Mat4 &m) {
     std::string text;
     char buffer[64];
@@ -538,6 +544,179 @@ Operator make_motion_delete_key_operator() {
     op.invoke = [](const Params &params, InteractionContext &ctx) {
         return run_motion_edit_invoke(BoneKeyEditKind::Delete, params, ctx);
     };
+    return op;
+}
+
+namespace {
+
+bool parse_morph_set_request(const Params &params, MorphKeyEdit *out, std::string &error) {
+    const std::string op = kMorphSetKeyOperatorName;
+    const std::string *morph = present(params, "morph");
+    const std::string *frame_text = present(params, "frame");
+    const std::string *weight_text = present(params, "weight");
+    if (morph == nullptr) {
+        error = op + ": --morph is required: a morph key is keyed by the morph's name (nothing was written)";
+        return false;
+    }
+    if (frame_text == nullptr) {
+        error = op + ": --frame is required (nothing was written)";
+        return false;
+    }
+    long long frame = 0;
+    if (!ik_parse_int(*frame_text, frame) || frame < 0 || frame > 0x7fffffffLL) {
+        error = op + ": --frame must be an integer in [0, 2147483647], got '" + *frame_text + "'";
+        return false;
+    }
+    if (weight_text == nullptr) {
+        error = op + ": --weight is required: a morph key carries exactly that number (nothing was written)";
+        return false;
+    }
+    double weight = 0.0;
+    if (!ik_parse_float(*weight_text, weight)) {
+        error = op + ": --weight expects a number, got '" + *weight_text + "'";
+        return false;
+    }
+    out->morph = *morph;
+    out->frame = static_cast<FrameIndex>(frame);
+    out->weight = static_cast<float>(weight);
+    return true;
+}
+
+std::string morph_set_flag_scope_error(const Params &params, const Way way) {
+    if (way != Way::Invoke)
+        return {};
+    return not_accepted_by_the_interactive_entry(kMorphSetKeyOperatorName, params);
+}
+
+std::string morph_restore_flag_scope_error(const Params &params, const Way way) {
+    if (way != Way::Invoke)
+        return {};
+    return not_accepted_by_the_interactive_entry(kMorphRestoreRecordOperatorName, params);
+}
+
+}
+
+OperatorResult run_morph_set_invoke(const Params &params, InteractionContext &ctx) {
+    const std::string op = kMorphSetKeyOperatorName;
+    OperatorResult result;
+    MorphKeyEdit edit;
+    std::string error;
+    if (!parse_morph_set_request(params, &edit, error))
+        return fail(error);
+    edit.model = ctx.active_model;
+    const EditOutcome outcome = apply_morph_key_edit(ctx, edit);
+    if (!outcome.ok)
+        return fail(outcome.message);
+    result.changed_edit_data = outcome.changed;
+    if (!outcome.changed) {
+        result.log.push_back(log_line(LogLevel::Warn, op + ".unchanged: morph '" + edit.morph + "' frame " +
+                                                          std::to_string(edit.frame) +
+                                                          " already carried exactly this weight; nothing was written"
+                                                          " and no edit was recorded"));
+    } else {
+        result.log.push_back(log_line(
+            LogLevel::Info, op + ": model=" + std::to_string(edit.model) + " morph='" + edit.morph +
+                                "' frame=" + std::to_string(edit.frame) + " weight=" + text_float(edit.weight) +
+                                " kind=" + (outcome.delta.morph.had_key ? "changed" : "added")));
+    }
+    if (!outcome.note.empty())
+        result.log.push_back(log_line(LogLevel::Info, outcome.note));
+    result.log.push_back(log_line(LogLevel::Ok, op + " (interactive entry)"));
+    note_the_call(ctx, op, result);
+    return result;
+}
+
+OperatorResult run_morph_restore_invoke(const Params &params, InteractionContext &ctx) {
+    const std::string op = kMorphRestoreRecordOperatorName;
+    OperatorResult result;
+    const std::string *morph = present(params, "morph");
+    const std::string *frame_text = present(params, "frame");
+    long long frame = 0;
+    if (morph == nullptr || frame_text == nullptr) {
+        return fail(op + ": --morph and --frame are both required (the parameter table is the public promise and"
+                         " these two are what it names)");
+    }
+    if (!ik_parse_int(*frame_text, frame) || frame < 0 || frame > 0x7fffffffLL) {
+        return fail(op + ": --frame must be an integer in [0, 2147483647], got '" + *frame_text + "'");
+    }
+    if (ctx.morph_restore == nullptr) {
+        return fail(op + ": the interactive context carries no restore payload (ctx.morph_restore == nullptr). This"
+                         " operator is an INVOKE-ONLY verb: the record it puts back is a whole MorphKeyframe (its raw"
+                         " bytes do not fit the string parameter table), so it cannot be driven by --flags -- the host"
+                         " session hands it in through InteractionContext::morph_restore. Nothing was written");
+    }
+    if (*morph != ctx.morph_restore->morph || static_cast<FrameIndex>(frame) != ctx.morph_restore->frame) {
+        return fail(op + ": the parameter table and the payload DISAGREE: --morph/--frame say '" + *morph + "'/" +
+                    std::to_string(frame) + " while the payload says '" + ctx.morph_restore->morph + "'/" +
+                    std::to_string(ctx.morph_restore->frame) +
+                    ". The two are meant to be the same fact (the flags are there to NAME the restore), so this"
+                    " operator refuses instead of guessing which of the two is meant -- nothing was written");
+    }
+    const EditOutcome outcome = apply_morph_key_restore(ctx, *ctx.morph_restore);
+    if (!outcome.ok)
+        return fail(outcome.message);
+    result.changed_edit_data = outcome.changed;
+    if (!outcome.changed) {
+        result.log.push_back(log_line(LogLevel::Warn, op + ".unchanged: morph '" + ctx.morph_restore->morph +
+                                                          "' frame=" + std::to_string(ctx.morph_restore->frame) +
+                                                          " already held exactly this record; nothing was written"
+                                                          " and no edit was recorded"));
+    } else {
+        result.log.push_back(log_line(
+            LogLevel::Info, op + ": model=" + std::to_string(ctx.morph_restore->model) + " morph='" +
+                                ctx.morph_restore->morph + "' frame=" + std::to_string(ctx.morph_restore->frame) +
+                                " record_present=" + (ctx.morph_restore->record_present ? "true" : "false")));
+    }
+    if (!outcome.note.empty())
+        result.log.push_back(log_line(LogLevel::Info, outcome.note));
+    result.log.push_back(log_line(LogLevel::Ok, op + " (interactive entry)"));
+    note_the_call(ctx, op, result);
+    return result;
+}
+
+Operator make_motion_set_morph_key_operator() {
+    Operator op{kMorphSetKeyOperatorName, {kWayInvoke, true, false, OperatorVisibility::Visible, false}};
+    op.summary = "insert or replace one morph key at (--morph, --frame), leaving every other key untouched";
+    op.params = {
+        {"morph", true,
+         "the morph name, matched the way MMD matches it; a name this model does not carry is refused by name (a"
+         " write never creates a morph)",
+         "", ParamType::Text, kWayInvoke},
+        {"frame", true, "the frame to key (0 up to the motion's last frame)", "", ParamType::Integer, kWayInvoke},
+        {"weight", true, "the weight, written exactly as given", "", ParamType::Number, kWayInvoke},
+        {"model", false, "not accepted by the window: it takes the model from the session", "", ParamType::Text,
+         kWaysNowhere},
+        {"motion", false, "not accepted by the window: it takes the motion from the session", "", ParamType::Text,
+         kWaysNowhere},
+        {"output", false, "not accepted by the window: it leaves saving to the host", "", ParamType::Text,
+         kWaysNowhere},
+    };
+    op.rules_of_the_way = morph_set_flag_scope_error;
+    op.context_requirements = kNeedsWindow | kNeedsSession;
+    op.invoke = [](const Params &params, InteractionContext &ctx) { return run_morph_set_invoke(params, ctx); };
+    return op;
+}
+
+Operator make_motion_restore_morph_record_operator() {
+    Operator op{kMorphRestoreRecordOperatorName, {kWayInvoke, true, false, OperatorVisibility::Visible, false}};
+    op.summary = "put one recorded morph key back exactly as it was recorded";
+    op.params = {
+        {"morph", true, "the morph name; it must agree with the recorded key, otherwise the restore is refused", "",
+         ParamType::Text, kWayInvoke},
+        {"frame", true,
+         "the frame being restored; it must agree with the recorded key. Unlike motion_set_morph_key there is no"
+         " upper bound here, because undoing the deletion of a last key has to be able to grow the motion again",
+         "", ParamType::Integer, kWayInvoke},
+        {"model", false, "not accepted by the window: it takes the model from the session", "", ParamType::Text,
+         kWaysNowhere},
+        {"motion", false, "not accepted by the window: it takes the motion from the session", "", ParamType::Text,
+         kWaysNowhere},
+        {"output", false, "not accepted by the window: it leaves saving to the host", "", ParamType::Text,
+         kWaysNowhere},
+    };
+    op.rules_of_the_way = morph_restore_flag_scope_error;
+    op.context_requirements = kNeedsWindow | kNeedsSession;
+    op.invoke = [](const Params &params, InteractionContext &ctx) { return run_morph_restore_invoke(params, ctx); };
     return op;
 }
 

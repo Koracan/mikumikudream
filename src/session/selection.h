@@ -32,14 +32,22 @@ bool the_bone_can_be_handled(const ModelInstance &model, std::size_t bone);
 bool the_bone_can_be_translated(const Bone &bone);
 bool the_bone_can_be_rotated(const Bone &bone);
 
-//  这一门手势对这一根骨成不成立：平移读"能平移"、旋转读"能旋转"。两条手势入口与属性面板的数值输入都从这里问，
-//  视口点选不问它（它读的是上面那条可操作，一根骨可以既点得中又不能平移）。
-bool the_gesture_applies_to(const Bone &bone, bool the_gesture_rotates);
+//  骨自己写下的那一根固定轴，方向在它的键空间里（没有写下它时是零向量）。旋转手势只许绕它转。
+Vec3 the_fixed_axis_of(const Bone &bone);
+
+//  这一门手势对这一根骨成不成立：平移读"能平移"、旋转读"能旋转"，旋转还要绕 the_key_axis 那一根（键空间；
+//  零向量 = 这一次手势没点名轴，谁都可以）。骨写下了固定轴而这一根不是同一条线时不成立。两条手势入口与属性
+//  面板的数值输入都从这里问，视口点选不问它（它读的是上面那条可操作，一根骨可以既点得中又不能平移）。
+bool the_gesture_applies_to(const Bone &bone, bool the_gesture_rotates, const Vec3 &the_key_axis = Vec3{});
+//  它不成立的时候是哪一条说的：骨自己写下的位，还是骨只绕它自己写下的那一根轴转。
+enum class GestureScope { Applies, TheBitsSayNo, AnotherAxis };
+GestureScope the_gesture_scope_of(const Bone &bone, bool the_gesture_rotates, const Vec3 &the_key_axis);
 
 //  叠加层的事实：画出来的骨就是上面那一组（同一处过滤），形状、颜色与尺寸由 session/bone_overlay.h 说。
 //  selected 与 main 是骨架里的号；不在这一层里的那几根不算标成选中，主选中也一样。
 //  非骨控制器也在这份事实里（它自成一档形状）：位置是它这一帧的世界位置，手势候选压过键。
-BoneOverlayFacts bone_overlay_facts_of(const ModelInstance &model, const ModelEvaluation &evaluation, FrameIndex frame,
+BoneOverlayFacts bone_overlay_facts_of(std::size_t model_index, const ModelInstance &model,
+                                       const ModelEvaluation &evaluation, FrameIndex frame,
                                        const GestureOverride &candidate, const std::vector<int> &selected,
                                        const std::string &selected_controller, int main);
 
@@ -115,9 +123,9 @@ struct PickResult {
 
 //  拾取只认"画出来的那个标记"：投影后的圆心加它的像素半径，于是点哪个标记就选哪根骨。它不读选中项：
 //  标记的尺寸与颜色都不随选中变，谁来点都一样。
-PickResult pick_bone(const ModelInstance &model, const ModelEvaluation &eval, const CameraParameters &camera,
-                     int width,
-                     int height, float px, float py, FrameIndex frame, const GestureOverride &candidate);
+PickResult pick_bone(std::size_t model_index, const ModelInstance &model, const ModelEvaluation &eval,
+                     const CameraParameters &camera, int width, int height, float px, float py, FrameIndex frame,
+                     const GestureOverride &candidate);
 
 std::string pick_result_json(const PickResult &result);
 

@@ -8,11 +8,16 @@ namespace gui {
 //   手势手里握着的那一份候选值也算有值（拖动期间画面跟的就是它）。
 void TimelineSession::run_the_ik_half(FrameIndex frame) {
     ik_half_ = IkApplyReadings{};
-    if (!has_ik_graph_ || scene_.models.empty() || evaluator_ == nullptr)
+    if (scene_.models.empty() || evaluator_ == nullptr)
         return;
     std::vector<ModelEvaluation> &poses = evaluator_->pose_for_the_ik_half();
     for (std::size_t i = 0; i < poses.size() && i < scene_.models.size(); i++) {
-        const IkApplyReadings one = apply_controller_ik(ik_graph_, scene_.models[i], frame, gesture_, poses[i]);
+        //   每一份模型只解它自己那一张图：一份模型的控制器不会去动另一份的骨。
+        const IkConstraintGraph *graph = ik_graph_of(i);
+        if (graph == nullptr)
+            continue;
+        const IkApplyReadings one =
+            apply_controller_ik(*graph, i, scene_.models[i], frame, gesture_, poses[i]);
         if (!one.ran)
             continue;
         if (!ik_half_.ran) {

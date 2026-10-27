@@ -163,6 +163,7 @@ bool key_tables_match(const ModelInstance &model, const std::vector<std::pair<co
 struct Runtime {
     ModelInstance &model;
     const DeformSkeleton &skeleton;
+    std::size_t model_index = 0;
     std::size_t bone_count = 0;
 
     std::vector<BoneIndex> parent;
@@ -178,8 +179,10 @@ struct Runtime {
     MotionSampler &sampler;
     std::vector<EvalWarning> *warnings = nullptr;
 
-    Runtime(ModelInstance &instance, MotionSampler &sampler_in, std::vector<EvalWarning> *warning_sink)
-        : model(instance), skeleton(instance.skeleton), sampler(sampler_in), warnings(warning_sink) {
+    Runtime(std::size_t index, ModelInstance &instance, MotionSampler &sampler_in,
+            std::vector<EvalWarning> *warning_sink)
+        : model(instance), skeleton(instance.skeleton), model_index(index), sampler(sampler_in),
+          warnings(warning_sink) {
         build();
     }
 
@@ -281,6 +284,20 @@ struct Runtime {
     void prepare_frame(FrameIndex frame, const GestureOverride &candidate) {
         sampler.sample(frame, sampled);
         morph_weights = sampled.morph_weights;
+        //   形态的候选权重与骨那条同义：它压在采样的权重上、组形态传播之前，所以拖滑块看到的画面就是那一帧
+        //   把同一个数写成键之后算出来的画面。候选属于一个模型，别的模型一个字节也不读它。
+        if (candidate.belongs_to(model_index)) {
+            for (const GestureOverrideMorph &entry : candidate.morphs) {
+                if (!entry.holds())
+                    continue;
+                for (std::size_t m = 0; m < model.morphs.size(); m++) {
+                    if (model.morphs[m].name == entry.name) {
+                        morph_weights[m] = entry.weight;
+                        break;
+                    }
+                }
+            }
+        }
         for (std::size_t i = 0; i < bone_count; i++) {
             BoneState &st = state[i];
             st.base_translate = st.initial_translate;
@@ -293,9 +310,10 @@ struct Runtime {
             st.prev_euler = Vec3{};
         }
         //   候选姿态读的是键空间的那份数字，与求值自己从动作里读出来的是同一格：它压在动作之后、付与与 IK
-        //   之前，所以那根骨的子骨、付与与 IK 都从它重解。
+        //   之前，所以那根骨的子骨、付与与 IK 都从它重解。候选属于一个模型，别的模型一个字节也不读它。
         for (const GestureOverrideBone &entry : candidate.bones) {
-            if (!entry.holds() || static_cast<std::size_t>(entry.bone) >= bone_count)
+            if (!candidate.belongs_to(model_index) || !entry.holds() ||
+                static_cast<std::size_t>(entry.bone) >= bone_count)
                 continue;
             BoneState &st = state[static_cast<std::size_t>(entry.bone)];
             if (entry.has_translation)
@@ -736,7 +754,7 @@ void SkeletonEvaluator::evaluate(Scene &scene, FrameIndex frame) {
     runtimes.reserve(scene.models.size());
     for (std::size_t i = 0; i < scene.models.size(); i++) {
         ModelInstance &model = scene.models[i];
-        runtimes.emplace_back(model, sampler_for(i, model), &warnings_);
+        runtimes.emplace_back(i, model, sampler_for(i, model), &warnings_);
     }
     for (Runtime &runtime : runtimes)
         runtime.prepare_frame(frame, gesture_);
@@ -775,7 +793,7 @@ void SkeletonEvaluator::republish_after_physics(Scene &scene, FrameIndex frame) 
     runtimes.reserve(scene.models.size());
     for (std::size_t i = 0; i < scene.models.size(); i++) {
         ModelInstance &model = scene.models[i];
-        runtimes.emplace_back(model, sampler_for(i, model), &warnings_);
+        runtimes.emplace_back(i, model, sampler_for(i, model), &warnings_);
     }
     for (Runtime &runtime : runtimes)
         runtime.prepare_frame(frame, gesture_);

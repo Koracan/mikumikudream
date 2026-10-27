@@ -34,6 +34,13 @@ namespace gui {
 UndoSubject undo_subject(const UndoEntry &entry) {
     UndoSubject subject;
     for (const EditDelta &delta : entry.deltas) {
+        if (delta.kind == EditDeltaKind::MorphKey) {
+            subject.present = true;
+            subject.model = delta.morph.model;
+            subject.morph = delta.morph.morph;
+            subject.frame = delta.morph.frame;
+            return subject;
+        }
         if (delta.kind != EditDeltaKind::BoneKey)
             continue;
         subject.present = true;
@@ -59,6 +66,23 @@ ControllerKeyRestore controller_restore_target(const ControllerKeyDelta &control
     //   一整条轨道被丢掉的那一笔：撤销时它要带着原来的那些键回来。
     if (undo)
         restore.keys = controller.keys_before;
+    return restore;
+}
+
+MorphKeyRestore morph_restore_target(const MorphKeyDelta &morph, bool undo) {
+    MorphKeyRestore restore;
+    restore.model = morph.model;
+    restore.morph = morph.morph;
+    restore.frame = morph.frame;
+    if (undo) {
+        restore.record_present = morph.had_key;
+        restore.record = morph.before;
+        restore.drop_track_if_empty = (!morph.had_key && morph.track_created);
+    } else {
+        restore.record_present = morph.has_key;
+        restore.record = morph.after;
+        restore.drop_track_if_empty = false;
+    }
     return restore;
 }
 
@@ -111,7 +135,7 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model
         out.bone = subject.bone;
         out.frame = static_cast<int>(subject.frame);
     }
-    out.graph_sha256_before = ik_graph_sha256();
+    out.graph_sha256_before = ik_graph_sha256(model);
     //   这一步之后的当前模型：调用者点名的那一格；撤销一次追加会把它改到还在的那一个上。
     out.landed_model = model;
 
@@ -142,23 +166,26 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model
         }
         if (delta.kind == EditDeltaKind::IkGraph) {
             const IkGraphDelta &image = delta.graph_image;
+            //   还原落在这一笔自己点名的那一份模型上：图绑到模型上仍按名字加骨数，落错一份当场按名拒绝。
             const std::string &text = undo_direction ? image.graph_before : image.graph_after;
+            out.graph_model = image.model;
             if (text.empty()) {
-                clear_ik_graph();
+                clear_ik_graph(image.model);
                 out.graph_restored = true;
             } else {
                 std::string graph_error;
                 const std::string &source = undo_direction ? image.source_before : image.source_after;
                 const std::string &origin = undo_direction ? image.origin_before : image.origin_after;
-                out.graph_restored = set_ik_graph_text(text, source, origin, &graph_error);
+                out.graph_restored = set_ik_graph_text(image.model, text, source, origin, &graph_error);
                 if (!out.graph_restored)
                     out.graph_problem = graph_error;
             }
             if (!out.graph_restored) {
                 out.problem = std::string("undo stack: ") + action + " was refused while restoring the " +
                               std::to_string(step + 1) + "/" + std::to_string(count) +
-                              "-th delta (the constraint graph image) (the session's single graph write point says:" +
-                              out.graph_problem + "). The cursor does NOT move (this step did not happen)";
+                              "-th delta (the constraint graph of model " + std::to_string(image.model) +
+                              ") (the session's single graph write point says:" + out.graph_problem +
+                              "). The cursor does NOT move (this step did not happen)";
                 break;
             }
             if (step + 1 == count)
@@ -204,6 +231,24 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model
                 out.ok = true;
             continue;
         }
+        if (delta.kind == EditDeltaKind::MorphKey) {
+            const MorphKeyRestore restore = morph_restore_target(delta.morph, undo_direction);
+            const EditOutcome seam = apply_morph_restore_request(*this, restore, &carrier_);
+            out.log = seam.log;
+            if (!seam.ok) {
+                out.restore_problem = seam.problem;
+                out.problem =
+                    std::string("undo stack: ") + action + " was refused while restoring the " +
+                    std::to_string(step + 1) + "/" + std::to_string(count) + "-th delta (a morph key) (operator '" +
+                    seam.operator_name + "' status=" + seam.status + "): " + seam.problem +
+                    ". The cursor does NOT move (this step did not happen); the ones already applied stay in the"
+                    " data truthfully";
+                break;
+            }
+            if (step + 1 == count)
+                out.ok = true;
+            continue;
+        }
         if (delta.kind != EditDeltaKind::BoneKey) {
             out.problem =
                 std::string("undo stack: one delta in this transaction has a kind with no restore path (kind=") +
@@ -234,7 +279,7 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model
     out.depth_after = undo_stack_.depth();
     out.cursor_after = undo_stack_.cursor();
     out.top_after = undo_stack_.top_serialized();
-    out.graph_sha256_after = ik_graph_sha256();
+    out.graph_sha256_after = ik_graph_sha256(model);
     log_.push_back(std::string("[INFO] timeline: ") + action + " '" + out.label + "' graph half: sha256 " +
                    (out.graph_sha256_before.empty() ? std::string("absent") : out.graph_sha256_before) + " -> " +
                    (out.graph_sha256_after.empty() ? std::string("absent") : out.graph_sha256_after) +
@@ -339,7 +384,7 @@ std::size_t count_unknown_members(const ProjectDocument &doc) {
 
 }
 
-void TimelineSession::fill_project_document(const std::string &path, ProjectDocument *doc) const {
+void TimelineSession::fill_project_document(const std::string &path, std::size_t model, ProjectDocument *doc) const {
     doc->format = kProjectFormat;
     doc->fps = kTimelineFPS;
     doc->start_frame = static_cast<int>(scene_.timeline.start);
@@ -353,11 +398,11 @@ void TimelineSession::fill_project_document(const std::string &path, ProjectDocu
     doc->session.profile = request_.profile;
     doc->session.substeps = request_.substeps;
     doc->session.frame_cache = request_.frame_cache;
-    if (has_ik_graph_) {
+    if (has_ik_graph(model)) {
         doc->graph.present = true;
         doc->graph.format = kProjectIkGraphFormat;
-        doc->graph.source = ik_graph_source_;
-        doc->graph.bytes = ik_graph_text();
+        doc->graph.source = ik_graph_source(model);
+        doc->graph.bytes = ik_graph_text(model);
     } else {
         doc->graph.present = false;
         doc->graph.format.clear();
@@ -366,28 +411,28 @@ void TimelineSession::fill_project_document(const std::string &path, ProjectDocu
     }
     doc->models.resize(scene_.models.empty() ? 1 : scene_.models.size());
     for (std::size_t index = 0; index < doc->models.size(); index++) {
-        ProjectModel &model = doc->models[index];
-        if (model.reference.empty()) {
+        ProjectModel &written = doc->models[index];
+        if (written.reference.empty()) {
             //   文件里没有这一份的 reference 时，它自己的来源是它自己读进来的那个文件（追加进来的那一份
             //   不是会话打开时的那一个）；请求里那条动作只属于它自己的模型，别的模型没有动作来源。
             const std::string &source = index < scene_.models.size() ? scene_.models[index].source_path : std::string();
-            model.reference = project_relative_reference(path, source.empty() ? request_.model_path : source);
-            model.motion_source = (index == 0 && !request_.motion_path.empty())
-                                      ? project_relative_reference(path, request_.motion_path)
-                                      : std::string();
+            written.reference = project_relative_reference(path, source.empty() ? request_.model_path : source);
+            written.motion_source = (index == 0 && !request_.motion_path.empty())
+                                        ? project_relative_reference(path, request_.motion_path)
+                                        : std::string();
         }
         if (index < scene_.models.size()) {
-            model.transform = scene_.models[index].transform;
-            model.motion = scene_.models[index].motion;
+            written.transform = scene_.models[index].transform;
+            written.motion = scene_.models[index].motion;
         }
     }
 }
 
-bool TimelineSession::save_project(const std::string &path, ProjectEvidence *evidence, std::size_t model) {
+bool TimelineSession::save_project(const std::string &path, std::size_t model, ProjectEvidence *evidence) {
     if (evidence != nullptr)
         evidence->error.clear();
     ProjectDocument doc = project_;
-    fill_project_document(path, &doc);
+    fill_project_document(path, model, &doc);
     std::string text;
     std::string error;
     if (!project_write(doc, &text, &error)) {
@@ -494,11 +539,11 @@ ProjectEvidence TimelineSession::project_evidence(std::size_t model) const {
         out.motion_reference = project_.models[model].motion_source;
     out.record_end = project_record_end_;
     out.live_end = static_cast<int>(scene_.timeline.end);
-    out.graph_source = ik_graph_source_;
-    if (has_ik_graph_) {
-        const std::string text = ik_graph_text();
+    out.graph_source = ik_graph_source(model);
+    if (has_ik_graph(model)) {
+        const std::string text = ik_graph_text(model);
         out.graph_bytes = text.size();
-        out.graph_sha256 = ik_graph_sha256();
+        out.graph_sha256 = ik_graph_sha256(model);
         out.graph_carrier = project_blob_carrier(text);
     } else {
         out.graph_carrier = "absent";

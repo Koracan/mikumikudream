@@ -323,7 +323,7 @@ std::string gizmo_run_json(const GizmoRun &run) {
         for (std::size_t at = 0; at < result.skipped.size(); at++) {
             if (at != 0)
                 out += ",";
-            out += json::quote(result.skipped[at]);
+            out += json::quote(result.skipped[at].name);
         }
         out += "]";
         out += ",\"group\":[";

@@ -73,6 +73,14 @@ WINDOW_COLD_START_BUDGETS = {
         " program carries the whole string (no bone selected / one bone / three bones in two groups / the three"
         " row levels / one refused level / a click on a diamond and its delete / a new session). Every reading is"
         " that live panel's own row reading in a process that built the panel, and one script is one process"),
+    "test_254_the_row_identity_knows_its_model": (1, "the row identity's model dimension: ONE launch of the"
+        " window program carries the whole string on one session (a two-model project opened, a structure row"
+        " clicked by identity, the time view's three row levels read, the current model switched to the second"
+        " one, and both views read again after the switch). What is judged on that launch is two live widgets'"
+        " own row readings - which rows a tree holds and which rows a grid shows - so it cannot be read off a"
+        " host that has no widget: the row model half of this module (the identity spelling, the two models'"
+        " disjoint rows, the parent chain) is an operator of the command line program and costs this row no"
+        " window at all, and it is read on hosts with no window"),
     "test_199_the_capability_table_lands": (2, "the capability table: TWO launches of the window program,"
         " and neither can share the other. ONE is a real window whose script reads the table's own reading and"
         " then clicks every menu cell once: what a menu row really lands on and whether the input entries answer"
@@ -583,6 +591,18 @@ WINDOW_COLD_START_BUDGETS = {
         " keystrokes that show the input line still holds it) - every cell is that one window's own focus. The"
         " other ONE is 'close it and open a new window': the default focus of a window started afterwards is a"
         " second process, not a second call on the same window"),
+    "test_262_the_fixed_axis_bone_only_turns_around_its_axis": (1, "the fixed axis: ONE offscreen window"
+        " carries the whole string, because the gesture under test is one session's steps one after another (press"
+        " r, move the pointer, press an axis key, re-select a row to read the other bone's panel, drop it, open the"
+        " next model). Every step's premise is the candidate the step before it holds, so a second launch would"
+        " be a second session. The rest of the module is gizmo_dump runs and one export pair -- operators of the"
+        " command line program, which cost no window at all -- and they are where the per-bone candidate"
+        " quaternions, the drag entry's own skipped list, the frame pose digests and the delivery bytes live"),
+    "test_257_the_morph_weight_becomes_something_you_can_write": (1, "the morph weight's own slice: ONE offscreen"
+        " window, and it carries only the arm that needs one - the Return refused while the resident beat runs"
+        " (play_pause is the time view's own switch, so a host with no time view cannot start the beat, and the"
+        " refusal is one session's own cell). Every other arm of that module is one windowless host's run_operator"
+        " answers and the VMD / project bytes those runs leave behind, which cost no window at all"),
     "test_249_the_bone_decides_whether_the_gesture_applies": (1, "the bone's own bits: ONE offscreen window"
         " carries the whole string, because a key press, a pointer move, a Return, the properties panel's field"
         " and the export are one session's steps one after another (the candidate a step holds is the next"
@@ -865,6 +885,13 @@ WINDOW_HOST_REASONS = {
         " really shows and in what order: the row identities the panel reports after a selection, the level the"
         " panel says it is on, the diamonds that follow from it, and the project file's bytes around a level"
         " switch - a host with no window has no grid to lay rows out in and no selection to follow",
+    "test_254_the_row_identity_knows_its_model": "[window-run] what it judges on its one launch is which rows"
+        " two live widgets hold: the identities a structure tree lays out and the identities a time grid shows"
+        " under each of its three levels, read before and after the current model is switched - a host with no"
+        " widget has no tree to lay a row out in and no grid to filter, so the 'the views show only the current"
+        " model's rows' half has no reading there. The module's other half (the identity spelling, the two"
+        " models' disjoint rows, the parent chain, the refusals) is a named operator of the command line program"
+        " and is read on hosts with no window, which is where that half runs",
     "test_211_the_structure_columns_can_be_dragged": "[window-run] what it judges is a live widget's own state:"
         " the three column widths of the structure tree, which row names the object column cannot show whole and"
         " what hover text those rows carry, and the header's horizontal scrollbar - none of that exists where no"
@@ -1095,11 +1122,23 @@ WINDOW_HOST_REASONS = {
         " tree), what a name it does not know or a widget that cannot take it answers, and what a window started"
         " afterwards reads. A host with no widget has no focus to hand anywhere and no input line to type into."
         " TWO launches: the string, and the fresh window",
+    "test_257_the_morph_weight_becomes_something_you_can_write": "[window-run] the one arm that needs the window"
+        " is the playback refusal: the beat is started by the time view's own play switch (play_pause), so the"
+        " session cell that refuses the Return while it runs exists only where that widget exists. Everything else"
+        " the module reads is a windowless host's run_operator answers (the state cells, the row model's key"
+        " frames, the content digest's vertex stream) or the bytes of the products those runs write (the project"
+        " file and the exported VMD), which start no window",
     "test_249_the_bone_decides_whether_the_gesture_applies": "[window-run] the half that needs the window is"
         " the key route: G is a key event into mmdm_viewport and the pointer move that follows it is the same"
         " widget's own event, so the modal gesture this module judges exists only where that widget is attached."
         " Everything else it reads is that one run's session cells (the state block, the row model, the panel,"
         " the VMD bytes it exported) or the command line program's gizmo reading, which starts no window",
+    "test_262_the_fixed_axis_bone_only_turns_around_its_axis": "[window-run] the half that needs the window is"
+        " the key route of the gesture: r is a key event into mmdm_viewport, and the two axis keys (x and z) are"
+        " the window's own table's rows landing on that same gesture entry, so 'which axis did this drag turn"
+        " around' and 'was this axis key refused' exist only where that widget is attached. Everything else it"
+        " reads is that one run's session cells (the state block, the panel, the row model, the VMD bytes it"
+        " exported) or the command line program's gizmo reading and export pair, which start no window",
     "test_247_the_keymap_owns_g_and_r": "[window-run] what it judges is the key route of one live widget:"
         " whether a pressed key reaches the window's own key table or is swallowed by the focused view."
         " A host with no window has no focus widget and no key route. ONE launch carries the table reading"

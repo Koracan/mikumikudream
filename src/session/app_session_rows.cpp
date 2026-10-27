@@ -12,10 +12,8 @@ AppOutcome AppSession::select_row(const std::string &row, SelectMode mode, const
     RowIdentity identity;
     if (!parse_row_identity(row, &identity)) {
         return note_refusal("select_row", action,
-                            "select_row: refusing: '" + row +
-                                "' is not a row identity (a row is addressed as model:0, bone:<index>,"
-                                " ik:<index>, group:<display frame index>, group:ungrouped,"
-                                " group:morph.<category> or morph:<index>); nothing was done");
+                            "select_row: refusing: '" + row + "' is not a row identity (" + row_identity_syntax_text() +
+                                "); nothing was done");
     }
     const std::string asked = identity.text();
     if (session_ == nullptr) {
@@ -24,7 +22,7 @@ AppOutcome AppSession::select_row(const std::string &row, SelectMode mode, const
                             " Import PMX . VMD / Open Project), so there is no row '" +
                                 asked + "'; nothing was done");
     }
-    const RowModel model = build_row_model(session_->scene());
+    const RowModel model = build_row_model(session_->scene(), static_cast<int>(current_model()));
     const Row *found = find_row(model, identity);
     if (found == nullptr) {
         return note_refusal("select_row", action,
@@ -48,8 +46,9 @@ AppOutcome AppSession::select_row(const std::string &row, SelectMode mode, const
     case RowKind::Morph:
         return note_refusal("select_row", action,
                             "select_row: the row '" + asked +
-                                "' is a morph row, and this layer has no morph evaluation support: there is no"
-                                " selection to put on it and the selection is unchanged; nothing was done");
+                                "' is a morph row and the session's selection holds a bone or the model: a morph"
+                                " is neither, so there is nothing to put the selection on and it is unchanged;"
+                                " nothing was done");
     case RowKind::Controller: {
         //   非骨控制器那一行：名字即身份，选中的是它自己（它不在骨架里，所以没有骨下标可给）。
         if (!gizmo_.has_session()) {

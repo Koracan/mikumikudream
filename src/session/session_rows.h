@@ -23,6 +23,7 @@ extern const SessionDeclImpl kSelectBoneRow;
 extern const SessionDeclImpl kPickRow;
 extern const SessionDeclImpl kSelectModelRow;
 extern const SessionDeclImpl kEditPoseRow;
+extern const SessionDeclImpl kEditMorphRow;
 extern const SessionDeclImpl kKeyposeRow;
 extern const SessionDeclImpl kSetControllerValueRow;
 extern const SessionDeclImpl kUndoRow;

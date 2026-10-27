@@ -31,6 +31,7 @@ using namespace mmdm::gui::gizmo_session_detail;
 bool GizmoSession::hold_the_controller_candidate() {
     const bool rotates = gizmo_handle_is_rotate(drag_spec_.handle);
     GestureOverride candidate;
+    candidate.model = model_index();
     GestureOverrideController entry;
     entry.name = drag_controller_.name;
     entry.has_position = !rotates;
@@ -90,7 +91,7 @@ bool GizmoSession::controller_position(const std::string &name, Vec3 *out) const
     const ModelEvaluation *evaluated = the_model_pose(poses);
     if (model == nullptr || evaluated == nullptr)
         return false;
-    return controller_world_position(*model, *evaluated, static_cast<FrameIndex>(request_.frame),
+    return controller_world_position(model_index(), *model, *evaluated, static_cast<FrameIndex>(request_.frame),
                                      timeline().gesture_override(), name, out);
 }
 
@@ -225,9 +226,9 @@ void GizmoSession::fill_ik_fields(GizmoOpResult &result) const {
     if (model == nullptr || evaluated == nullptr)
         return;
     //   这一帧画出来的控制器标记（与视口画的那一份、与拾取读的那一份是同一个函数）。
-    const BoneOverlayFacts facts =
-        bone_overlay_facts_of(*model, *evaluated, static_cast<FrameIndex>(frame), timeline().gesture_override(),
-                              selection_.bones, selection_.controller, selection_.main());
+    const BoneOverlayFacts facts = bone_overlay_facts_of(model_index(), *model, *evaluated,
+                                                         static_cast<FrameIndex>(frame), timeline().gesture_override(),
+                                                         selection_.bones, selection_.controller, selection_.main());
     result.controller_markers = facts.controllers.size();
 }
 
@@ -252,7 +253,9 @@ GizmoOpResult GizmoSession::key_the_controller(const GizmoOp &op, GizmoOpResult 
                          Quat{reading.rotation.x, reading.rotation.y, reading.rotation.z, reading.rotation.w}};
     bool has_translation = true;
     bool has_rotation = true;
-    const GestureOverrideController *held = timeline().gesture_override().controller_at(name);
+    const GestureOverride &candidate = timeline().gesture_override();
+    const GestureOverrideController *held =
+        candidate.belongs_to(model_index()) ? candidate.controller_at(name) : nullptr;
     if (held != nullptr && held->holds()) {
         if (held->has_position)
             value.translate = held->position;
@@ -328,7 +331,7 @@ GizmoOpResult GizmoSession::run_controllers_op(const GizmoOp &op, int index) {
     }
     IkControllerBuildReport report;
     std::string problem;
-    const bool ok = timeline().build_controllers_from_model(false, &report, &problem);
+    const bool ok = timeline().build_controllers_from_model(model_index(), false, &report, &problem);
     for (const std::string &line : report.chain_lines)
         note(line);
     for (const std::string &line : report.refused)

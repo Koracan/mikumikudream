@@ -398,6 +398,22 @@ const std::vector<SessionDecl> &session_decls() {
          SessionDeclFaceKind::Interactive,
          OperatorVisibility::Visible,
          gui::kEditPoseRow},
+        {"edit_morph",
+         {
+             {"morph", "the morph whose weight is held, by the name this model wrote down", "", "", true, kWayInvoke,
+              ParamType::Text},
+             {"weight", "the weight to hold, a decimal number in [0, 1]", "", "", true, kWayInvoke, ParamType::Number},
+         },
+         "hold one morph weight as the gesture candidate: edit_morph(morph, weight). The picture is the one those keys"
+         " make, and Return writes it into a morph key through motion_set_morph_key - no key, no undo entry and"
+         " nothing in the project file happen here",
+         SessionDeclKind::Action,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
+         gui::kEditMorphRow},
         {"keypose",
          {
              {"bone", "the bone name to write the key on, or None for the bone selected in the session", "", "", true,

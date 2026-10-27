@@ -2,6 +2,7 @@
 #include "core/env.h"
 
 #include "eval/ik_constraint_graph.h"
+#include "eval/motion_edit.h"
 #include "eval/vmd_draft.h"
 #include "session/phase_ledger.h"
 #include "session/timeline.h"
@@ -119,6 +120,68 @@ void bypass_direct_write(Scene &scene, const EditRequest &request) {
     key.rotation = Vec4{request.transform.rotate.x, request.transform.rotate.y, request.transform.rotate.z,
                         request.transform.rotate.w};
     track->keyframes.push_back(key);
+}
+
+void bypass_direct_morph_write(Scene &scene, const MorphEditRequest &request) {
+    if (request.model >= scene.models.size())
+        return;
+    Motion &motion = scene.models[request.model].motion;
+    MorphTrack *track = nullptr;
+    for (MorphTrack &candidate : motion.morph_tracks) {
+        if (candidate.morph_name == request.morph) {
+            track = &candidate;
+            break;
+        }
+    }
+    if (track != nullptr) {
+        for (MorphKeyframe &key : track->keyframes) {
+            if (key.frame == static_cast<FrameIndex>(request.frame)) {
+                key.weight = request.weight;
+                return;
+            }
+        }
+    } else {
+        motion.morph_tracks.push_back(MorphTrack{});
+        motion.morph_tracks.back().morph_name = request.morph;
+        track = &motion.morph_tracks.back();
+    }
+    track->keyframes.push_back(MorphKeyframe{static_cast<FrameIndex>(request.frame), request.weight, -1, {}});
+}
+
+void bypass_direct_morph_restore(Scene &scene, const MorphKeyRestore &restore) {
+    if (restore.model >= scene.models.size())
+        return;
+    Motion &motion = scene.models[restore.model].motion;
+    MorphTrack *track = nullptr;
+    for (MorphTrack &candidate : motion.morph_tracks) {
+        if (candidate.morph_name == restore.morph) {
+            track = &candidate;
+            break;
+        }
+    }
+    if (!restore.record_present) {
+        if (track == nullptr)
+            return;
+        for (std::size_t i = 0; i < track->keyframes.size(); i++) {
+            if (track->keyframes[i].frame == restore.frame) {
+                track->keyframes.erase(track->keyframes.begin() + static_cast<std::ptrdiff_t>(i));
+                return;
+            }
+        }
+        return;
+    }
+    if (track == nullptr) {
+        motion.morph_tracks.push_back(MorphTrack{});
+        motion.morph_tracks.back().morph_name = restore.morph;
+        track = &motion.morph_tracks.back();
+    }
+    for (MorphKeyframe &key : track->keyframes) {
+        if (key.frame == restore.frame) {
+            key = restore.record;
+            return;
+        }
+    }
+    track->keyframes.push_back(restore.record);
 }
 
 void bypass_direct_restore(Scene &scene, const BoneKeyRestore &restore) {
@@ -403,6 +466,129 @@ EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore
     return outcome;
 }
 
+EditOutcome apply_morph_edit_request(TimelineSession &session, const MorphEditRequest &request,
+                                     const CarrierVerdict *carrier) {
+    Scene &scene = session.scene_for_write_back();
+    EditOutcome outcome;
+    outcome.attempted = true;
+    outcome.operator_name = kMorphSetKeyOperatorName;
+    outcome.carrier_checked = carrier != nullptr && carrier->checked;
+    outcome.carrier_not_reproducible = carrier != nullptr && carrier->not_reproducible();
+    if (carrier != nullptr && carrier->checked) {
+        outcome.carrier_problem = outcome.carrier_not_reproducible ? carrier_not_reproducible_text(*carrier)
+                                                                   : carrier_identical_text(*carrier);
+        outcome.log =
+            log_line(outcome.carrier_not_reproducible ? LogLevel::Warn : LogLevel::Info, outcome.carrier_problem);
+    }
+
+    std::string bypass_warning;
+    const bool bypass = edit_bypass_from_environment(&bypass_warning);
+    if (!bypass_warning.empty())
+        outcome.log += (outcome.log.empty() ? "" : "\n") + bypass_warning;
+
+    Params params;
+    params["morph"] = request.morph;
+    params["frame"] = std::to_string(request.frame);
+    params["weight"] = float_text(request.weight);
+
+    InteractionContext ctx;
+    ctx.scene = &scene;
+    ctx.active_model = request.model;
+    ctx.frame = static_cast<FrameIndex>(request.frame);
+    ctx.journal = &session.undo_stack();
+
+    outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
+    if (bypass) {
+        bypass_direct_morph_write(scene, request);
+        outcome.status = "bypassed";
+        outcome.ok = false;
+        outcome.wrote_edit = true;
+    } else {
+        OperatorResult result;
+        std::string problem;
+        const CallStatus status = call_operator(outcome.operator_name, params, result, Way::Invoke, &ctx, &problem);
+        outcome.status = status_text(status, result.ok);
+        outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
+        outcome.log = joined_log(result.log);
+        outcome.ok = (status == CallStatus::Ran && result.ok);
+        outcome.wrote_edit = outcome.ok && result.changed_edit_data;
+    }
+    outcome.changed = outcome.wrote_edit;
+    outcome.bypassed = bypass;
+    if (outcome.bypassed) {
+        outcome.problem =
+            "the edit data CHANGED after the write-back, and someone bypassed the only write-back seam to"
+            " do it ($MMDM_EDIT_BYPASS=direct-write): expected the operator '" +
+            outcome.operator_name + "' to be the one that writes (it is " +
+            (outcome.operator_found ? "in the registry, but this run never reached it" : "not in the registry") +
+            "), actual = the Motion was written directly without it.";
+        outcome.log += (outcome.log.empty() ? "" : "\n") + log_line(LogLevel::Fail, outcome.problem);
+    }
+    return outcome;
+}
+
+EditOutcome apply_morph_restore_request(TimelineSession &session, const MorphKeyRestore &restore,
+                                        const CarrierVerdict *carrier) {
+    Scene &scene = session.scene_for_write_back();
+    EditOutcome outcome;
+    outcome.attempted = true;
+    outcome.operator_name = kMorphRestoreRecordOperatorName;
+    outcome.carrier_checked = carrier != nullptr && carrier->checked;
+    outcome.carrier_not_reproducible = carrier != nullptr && carrier->not_reproducible();
+    if (carrier != nullptr && carrier->checked) {
+        outcome.carrier_problem = outcome.carrier_not_reproducible ? carrier_not_reproducible_text(*carrier)
+                                                                   : carrier_identical_text(*carrier);
+        outcome.log =
+            log_line(outcome.carrier_not_reproducible ? LogLevel::Warn : LogLevel::Info, outcome.carrier_problem);
+    }
+
+    std::string bypass_warning;
+    const bool bypass = restore_bypass_from_environment(&bypass_warning);
+    if (!bypass_warning.empty())
+        outcome.log += (outcome.log.empty() ? "" : "\n") + bypass_warning;
+
+    Params params;
+    params["morph"] = restore.morph;
+    params["frame"] = std::to_string(restore.frame);
+
+    InteractionContext ctx;
+    ctx.scene = &scene;
+    ctx.active_model = restore.model;
+    ctx.frame = restore.frame;
+    ctx.journal = nullptr;
+    ctx.morph_restore = &restore;
+
+    outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
+    if (bypass) {
+        bypass_direct_morph_restore(scene, restore);
+        outcome.status = "bypassed";
+        outcome.ok = false;
+        outcome.wrote_edit = true;
+    } else {
+        OperatorResult result;
+        std::string problem;
+        const CallStatus status = call_operator(outcome.operator_name, params, result, Way::Invoke, &ctx, &problem);
+        outcome.status = status_text(status, result.ok);
+        outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
+        outcome.log = joined_log(result.log);
+        outcome.ok = (status == CallStatus::Ran && result.ok);
+        outcome.wrote_edit = outcome.ok && result.changed_edit_data;
+    }
+    outcome.changed = outcome.wrote_edit;
+    outcome.bypassed = bypass;
+    if (outcome.bypassed) {
+        outcome.problem =
+            "the edit data CHANGED after the restore, and someone bypassed the only write-back seam to"
+            " do it ($MMDM_RESTORE_BYPASS=direct-write): expected the operator '" +
+            outcome.operator_name + "' to be the one that writes (it is " +
+            (outcome.operator_found ? "in the registry, but this run never reached it" : "not in the registry") +
+            "), actual = the Motion was written directly without it. Undo and edit share the SAME"
+            " seam and the same guard.";
+        outcome.log += (outcome.log.empty() ? "" : "\n") + log_line(LogLevel::Fail, outcome.problem);
+    }
+    return outcome;
+}
+
 EditOutcome apply_takeover_request(TimelineSession &session, const IkTakeoverRequest &request,
                                    const mmdm::BoneSelection *selection) {
     EditOutcome outcome;
@@ -414,7 +600,7 @@ EditOutcome apply_takeover_request(TimelineSession &session, const IkTakeoverReq
     ctx.frame = static_cast<FrameIndex>(request.frame);
     ctx.journal = &session.undo_stack();
     ctx.selection = selection;
-    ctx.ik_graph = session.ik_graph_for_write_back();
+    ctx.ik_graph = session.ik_graph_for_write_back(ctx.active_model);
 
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
     Params params;
@@ -430,7 +616,7 @@ EditOutcome apply_takeover_request(TimelineSession &session, const IkTakeoverReq
     outcome.wrote_edit = outcome.ok && result.changed_edit_data;
     outcome.changed = outcome.wrote_edit;
     if (outcome.ok) {
-        const std::string text = session.ik_graph_text();
+        const std::string text = session.ik_graph_text(ctx.active_model);
         outcome.product_bytes = text.size();
         outcome.product_sha256 = sha256_of_text(text);
     }

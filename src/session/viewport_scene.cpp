@@ -282,11 +282,11 @@ void fill_camera(ViewportScene *scene, const SessionCamera &session_camera, floa
 
 //   骨骼叠加层的事实与它自己那一句读数：两条装配路（文件那一路与会话那一路）都从这一处填，
 //   于是画出来的形状、颜色与"画了几根"永远出自装配的那一份骨架。
-void fill_the_bone_overlay(ViewportScene *scene, const ModelInstance &model, const ModelEvaluation &evaluation,
-                           FrameIndex frame, const GestureOverride &candidate, const std::vector<int> &selected,
-                           const std::string &selected_controller, int main) {
+void fill_the_bone_overlay(ViewportScene *scene, std::size_t model_index, const ModelInstance &model,
+                           const ModelEvaluation &evaluation, FrameIndex frame, const GestureOverride &candidate,
+                           const std::vector<int> &selected, const std::string &selected_controller, int main) {
     scene->bone_overlay =
-        bone_overlay_facts_of(model, evaluation, frame, candidate, selected, selected_controller, main);
+        bone_overlay_facts_of(model_index, model, evaluation, frame, candidate, selected, selected_controller, main);
     const BoneOverlayFacts &facts = scene->bone_overlay;
     std::string injection_warning;
     if (controller_markers_dropped_by_injection(&injection_warning) && !injection_warning.empty())
@@ -304,7 +304,8 @@ void fill_the_bone_overlay(ViewportScene *scene, const ModelInstance &model, con
         std::to_string(facts.solids) + ", cone lines " + std::to_string(facts.cone_lines) + ", ik fills " +
         std::to_string(facts.ik_fills) + ", diamonds " + std::to_string(facts.diamonds) + ", controller markers " +
         std::to_string(facts.controllers.size()) + ", selected controller " +
-        (facts.selected_controller.empty() ? std::string("none") : facts.selected_controller));
+        (facts.selected_controller.empty() ? std::string("none") : facts.selected_controller) + ", overlay model " +
+        std::to_string(model_index));
 }
 
 ViewportBatchIdentity identity_of(const ViewportScene &scene, const std::string &preview, long long sequence,
@@ -355,20 +356,23 @@ std::string AssetIdentity::text() const {
            "/indices:" + std::to_string(indices) + "/materials:" + std::to_string(materials);
 }
 
-AssetGeometryRef AssetGeometryCache::geometry_for(const ModelInstance &model) {
+AssetGeometryRef AssetGeometryCache::geometry_for(const ModelInstance &model, bool *reused) {
     const AssetIdentity wanted = asset_identity_of(model);
-    if (geometry_ && identity_.same_as(wanted)) {
-        reused_ = true;
-        return geometry_;
+    for (GeometrySlot &slot : geometry_slots_) {
+        if (!slot.identity.same_as(wanted))
+            continue;
+        if (reused != nullptr)
+            *reused = true;
+        return slot.geometry;
     }
     auto geometry = std::make_shared<AssetGeometry>();
     geometry->id = next_asset_geometry_id();
     geometry->indices = model.indices;
     build_material_segments(model, &geometry->materials);
-    geometry_ = geometry;
-    identity_ = wanted;
-    reused_ = false;
-    return geometry_;
+    geometry_slots_.push_back(GeometrySlot{wanted, geometry});
+    if (reused != nullptr)
+        *reused = false;
+    return geometry;
 }
 
 std::size_t ViewportAssembly::vertex_buffer_writes() const {
@@ -558,7 +562,8 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
             target.z += corrupt.delta.z;
         }
 
-        const AssetGeometryRef geometry = assets.geometry_for(instance);
+        bool geometry_reused = false;
+        const AssetGeometryRef geometry = assets.geometry_for(instance, &geometry_reused);
         if (vertex_pools.size() <= i)
             vertex_pools.resize(i + 1);
         std::shared_ptr<std::vector<float>> &buffer = vertex_pools[i].take();
@@ -570,13 +575,11 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
             scene.error = fill_error;
             return scene;
         }
+        data.asset_geometry_reused = geometry_reused;
         scene.vertex_bytes += data.vertices.size() * sizeof(float);
         scene.index_bytes += data.indices.size() * sizeof(std::uint32_t);
         scene.instances.push_back(std::move(data));
     }
-    scene.asset_geometry_id = assets.id();
-    scene.asset_geometry_reused = assets.reused();
-    scene.asset = assets.identity();
 
     const SessionCamera session_camera =
         session_camera_at(camera_motion.camera_keyframes, camera_source, static_cast<FrameIndex>(request.frame));
@@ -590,9 +593,19 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
     fill_camera(&scene, session_camera, scene.aspect);
     scene.camera_matrix_sha256 = session_camera_matrix_sha256(scene.camera, scene.aspect);
 
-    if (request.bones)
-        fill_the_bone_overlay(&scene, world.models[0], results[0], static_cast<FrameIndex>(request.frame),
-                              GestureOverride{}, std::vector<int>(), std::string(), -1);
+    if (request.bones) {
+        //   这一层的骨出自哪一份实例由请求说：这条数据路径没有选中项，所以缺省是第一份，越界按名拒绝。
+        if (request.bones_model >= kInstanceCount) {
+            scene.error = "[FAIL] viewport: the bone overlay is asked for the model " +
+                          std::to_string(request.bones_model) + ", and this run assembles " +
+                          std::to_string(kInstanceCount) +
+                          " instance(s) - an out of range index is refused instead of being read as instance 0";
+            return scene;
+        }
+        fill_the_bone_overlay(&scene, request.bones_model, world.models[request.bones_model],
+                              results[request.bones_model], static_cast<FrameIndex>(request.frame), GestureOverride{},
+                              std::vector<int>(), std::string(), -1);
+    }
 
     scene.identity = identity_of(scene, "data-path", 0, 0).text();
 
@@ -664,6 +677,10 @@ std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneR
         out += ", \"index_count\": " + json::integer(static_cast<long long>(data.indices.size()));
         out += ", \"vertex_bytes_sha256\": " + json::quote(viewport_instance_vertex_sha256(data));
         out += ", \"index_bytes_sha256\": " + json::quote(viewport_instance_index_sha256(data));
+        out +=
+            ", \"asset_geometry_id\": " + json::integer(static_cast<long long>(data.geometry ? data.geometry->id : 0));
+        out += ", \"asset_geometry_reused\": " + std::string(data.asset_geometry_reused ? "true" : "false");
+        out += ", \"skin_count\": " + json::integer(static_cast<long long>(scene.skin_count));
         out += ", \"model\": " + json::quote(data.model_path);
         out += ", \"textures\": [";
         for (std::size_t t = 0; t < data.textures.size(); t++) {
@@ -797,9 +814,13 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
 
     //   这一份资产几何：索引流与材质段住在它里面（换了资产就是另一份，那两族要重建）。
     std::vector<AssetGeometryRef> geometries;
+    std::vector<char> geometry_reused(instance_count, 0);
     geometries.reserve(instance_count);
-    for (std::size_t i = 0; i < instance_count; i++)
-        geometries.push_back(assembly->assets.geometry_for(world.models[i]));
+    for (std::size_t i = 0; i < instance_count; i++) {
+        bool reused = false;
+        geometries.push_back(assembly->assets.geometry_for(world.models[i], &reused));
+        geometry_reused[i] = reused ? 1 : 0;
+    }
 
     //   姿态身份：这一批的顶点是按哪一份姿态蒙出来的。姿态没变 = 顶点字节没变 = 不必再蒙一次，
     //   交出去的仍是上一批那一份顶点流（那些字节已经在设备上）。
@@ -829,6 +850,7 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
             }
             assembly->skin_count += 1;
         }
+        data.asset_geometry_reused = geometry_reused[i] != 0;
         scene.vertex_bytes += data.vertices.size() * sizeof(float);
         scene.index_bytes += data.indices.size() * sizeof(std::uint32_t);
         scene.instances.push_back(std::move(data));
@@ -836,9 +858,6 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
     scene.skin_count = assembly->skin_count;
     assembly->pose_identity = pose;
     assembly->resident_instances = scene.instances;
-    scene.asset_geometry_id = assembly->assets.id();
-    scene.asset_geometry_reused = assembly->assets.reused();
-    scene.asset = assembly->assets.identity();
 
     const SessionCamera camera = session.camera_at(static_cast<FrameIndex>(request.frame));
     fill_camera(&scene, camera, scene.aspect);
@@ -852,7 +871,7 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
             return scene;
         }
         const std::size_t model = request.selected_model;
-        fill_the_bone_overlay(&scene, world.models[model], session.evaluator().results()[model],
+        fill_the_bone_overlay(&scene, model, world.models[model], session.evaluator().results()[model],
                               static_cast<FrameIndex>(request.frame), session.gesture_override(),
                               request.selected_bones, request.selected_controller, request.main_bone);
     }

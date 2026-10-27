@@ -161,14 +161,11 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     resident_gesture_version_ = gesture_version_;
     note_edit_data_may_have_changed();
     undo_stack_.clear();
-    ik_graph_ = IkConstraintGraph{};
-    has_ik_graph_ = false;
+    ik_graphs_.clear();
     project_ = ProjectDocument{};
     project_record_end_ = 0;
     editor_camera_ = EditorCamera{};
     editor_camera_.active = false;
-    ik_graph_source_.clear();
-    ik_graph_origin_ = kIkGraphOriginNone;
     meta_.model_path = request.model_path;
     meta_.motion_path = request.motion_path;
     meta_.start_frame = request.start_frame;
@@ -644,18 +641,22 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         have_graph = true;
     }
     if (have_graph) {
+        //   文件与工程那一格都没点名模型：装到它按名字加骨数对得上的那一份模型上（一份也对不上就按名拒绝）。
         std::string graph_error;
-        if (!set_ik_graph_text(graph_text, graph_source, graph_origin, &graph_error)) {
+        std::size_t installed = 0;
+        if (!install_the_ik_graph_where_it_matches(graph_text, graph_source, graph_origin, &installed, &graph_error)) {
             return fail("the constraint graph " + graph_label + " cannot be used:" + graph_error);
         }
-        meta_.ik_graph_text_bytes = ik_graph_text().size();
-        meta_.ik_graph_text_sha256 = ik_graph_sha256();
+        const IkConstraintGraph *graph = ik_graph_of(installed);
+        meta_.ik_graph_text_bytes = ik_graph_text(installed).size();
+        meta_.ik_graph_text_sha256 = ik_graph_sha256(installed);
         meta_.log.push_back(
-            "[INFO] timeline: constraint graph " + graph_label +
-            " loaded:" + std::to_string(ik_graph_.constraints.size()) + " constraints / " +
-            std::to_string(ik_graph_.count_with_source(IkConstraintSource::kModel)) + " from the model / " +
-            std::to_string(ik_graph_.count_with_source(IkConstraintSource::kController)) + " from controllers, text " +
-            std::to_string(meta_.ik_graph_text_bytes) + " bytes sha256=" + meta_.ik_graph_text_sha256 +
+            "[INFO] timeline: constraint graph " + graph_label + " loaded onto model " + std::to_string(installed) +
+            " (the one it matches by bone names and bone count):" + std::to_string(graph->constraints.size()) +
+            " constraints / " + std::to_string(graph->count_with_source(IkConstraintSource::kModel)) +
+            " from the model / " + std::to_string(graph->count_with_source(IkConstraintSource::kController)) +
+            " from controllers, text " + std::to_string(meta_.ik_graph_text_bytes) +
+            " bytes sha256=" + meta_.ik_graph_text_sha256 +
             " (held by the session; the only serialiser is ik_constraint_graph_to_text/from_text - at load time"
             " it is rewritten byte for byte with it, read and write are stable)");
     }

@@ -13,6 +13,8 @@ MOVE = 0x0004
 VISIBLE = 0x0008
 OPERABLE = 0x0010
 IK = 0x0020
+# A bone that only turns around the one axis it writes down (its vector follows this field).
+FIXED_AXIS = 0x0400
 
 # A bone that can be dragged through the viewport and one that cannot; the two marker shapes.
 PLAIN = ROTATE | MOVE | VISIBLE | OPERABLE
@@ -60,6 +62,8 @@ def write(path, bones, ik=None, bodies=()):
             out += struct.pack("<H", bone["tail"])
         else:
             out += struct.pack("<3f", *bone.get("axis", (0.0, 0.0, 0.0)))
+        if flags & FIXED_AXIS:
+            out += struct.pack("<3f", *bone["fixed_axis"])
         if flags & IK:
             one = (ik or {})[index]
             links = one.get("links") or [one["target"]]

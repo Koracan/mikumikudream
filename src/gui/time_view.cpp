@@ -509,7 +509,8 @@ void TimeView::retranslate() {
     refresh_labels();
 }
 
-void TimeView::attach_session(TimelineSession *session, int start_frame, int end_frame, int initial_frame, bool seek) {
+void TimeView::attach_session(TimelineSession *session, int start_frame, int end_frame, int initial_frame, bool seek,
+                              int model) {
     const bool another_session = session_ != session;
     session_ = session;
     load_end_frame_ = end_frame;
@@ -525,7 +526,7 @@ void TimeView::attach_session(TimelineSession *session, int start_frame, int end
         sync_filter_buttons();
     }
     frame_ = clamp_int(initial_frame, start_, end_);
-    rebuild_rows(session_);
+    rebuild_rows(session_, model);
     if (seek)
         apply_frame(frame_, true);
     else
@@ -539,25 +540,27 @@ void TimeView::refresh(AppSession &session) {
     TimelineSession *live = session.timeline_session();
     //   挂上来不等于推世界：refresh 只让控件跟上会话，把世界推到这一帧是装配的事（attach_the_time_view(false)）。
     //   会话那一侧没有会话时不在这里摘掉面板：挂 / 摘各有它自己的那一处（show_the_session_now / attach_the_time_view）。
-    if (live != nullptr && live != session_)
-        attach_session(live, session.state().start_frame, session.state().end_frame,
-                       session.state().frame >= 0 ? session.state().frame : session.state().start_frame, false);
     const AppState state = session.state();
+    const int the_model = static_cast<int>(state.model_index);
+    if (live != nullptr && live != session_)
+        attach_session(live, state.start_frame, state.end_frame, state.frame >= 0 ? state.frame : state.start_frame,
+                       false, the_model);
     //   结构视图选中的是一组骨，主选中是其中当家那一根；一根都没选中时"选中的那几行"只剩模型行
     //   （行过滤那两档读它），但画成选中的一行都没有——那一格说的是"这一行属于那份集合"。
     selection_.clear();
     main_selection_.clear();
     if (state.has_model) {
         for (const int bone : state.selected_bone_indices)
-            selection_.push_back(row_identity_text(RowKind::Bone, bone));
-        main_selection_ = state.selected_bone >= 0 ? row_identity_text(RowKind::Bone, state.selected_bone)
-                                                   : row_identity_text(RowKind::Model, 0);
+            selection_.push_back(row_identity_text(RowKind::Bone, bone, std::string(), the_model));
+        main_selection_ = state.selected_bone >= 0
+                              ? row_identity_text(RowKind::Bone, state.selected_bone, std::string(), the_model)
+                              : row_identity_text(RowKind::Model, 0, std::string(), the_model);
     }
     selected_rows_ = selection_;
     if (selected_rows_.empty() && state.has_model)
-        selected_rows_.push_back(row_identity_text(RowKind::Model, 0));
+        selected_rows_.push_back(row_identity_text(RowKind::Model, 0, std::string(), the_model));
     if (live != nullptr)
-        rebuild_rows(live);
+        rebuild_rows(live, the_model);
     sync_view();
     refresh_labels();
 }
@@ -785,7 +788,7 @@ int TimeView::set_display(int px_per_frame, int scroll_frame, int scroll_row, in
             ++changed;
             filter_ = wanted;
             sync_filter_buttons();
-            rebuild_rows(session_);
+            choose_visible_rows();
         }
     }
     if (scroll_row >= 0) {
@@ -864,16 +867,20 @@ TimeView::FrameSubmission TimeView::submit_frame_text(const QString &text) {
 
 QString TimeView::frame_text() const { return frame_edit_ == nullptr ? QString() : frame_edit_->text(); }
 
-void TimeView::rebuild_rows(TimelineSession *live) {
-    RowModel model;
+void TimeView::rebuild_rows(TimelineSession *live, int model) {
+    RowModel model_rows;
     if (live != nullptr)
-        model = build_row_model(live->scene());
-    rows_ = model.rows;
+        model_rows = build_row_model(live->scene(), model);
+    rows_ = model_rows.rows;
+    choose_visible_rows();
+}
+
+void TimeView::choose_visible_rows() {
     visible_.clear();
     switch (filter_) {
     case RowFilter::Selected:
         //   选中的那几行连同从模型行到它们的那条祖先链；一根骨都没选中时只剩模型行。
-        for (const int index : row_indices_with_ancestors(model, selected_rows_))
+        for (const int index : row_indices_with_ancestors(rows_, selected_rows_))
             visible_.push_back(index);
         break;
     case RowFilter::WithKeys:
@@ -1096,16 +1103,18 @@ TimeView::LiveReading TimeView::live_reading(AppSession &session) const {
             plain(child->objectName()),
             child->metaObject() == nullptr ? std::string() : std::string(child->metaObject()->className())});
     }
+    const int the_model = static_cast<int>(state.model_index);
     if (state.has_model) {
         for (const int bone : state.selected_bone_indices)
-            out.selected_identities.push_back(row_identity_text(RowKind::Bone, bone));
+            out.selected_identities.push_back(row_identity_text(RowKind::Bone, bone, std::string(), the_model));
     }
     out.selected_row = state.has_model
-                           ? (state.selected_bone >= 0 ? row_identity_text(RowKind::Bone, state.selected_bone)
-                                                       : row_identity_text(RowKind::Model, 0))
+                           ? (state.selected_bone >= 0
+                                  ? row_identity_text(RowKind::Bone, state.selected_bone, std::string(), the_model)
+                                  : row_identity_text(RowKind::Model, 0, std::string(), the_model))
                            : std::string();
     TimelineSession *live = session.timeline_session();
-    const RowModel model = live == nullptr ? RowModel() : build_row_model(live->scene());
+    const RowModel model = live == nullptr ? RowModel() : build_row_model(live->scene(), the_model);
     for (const Row &row : model.rows)
         out.row_model_identities.push_back(row.identity.text());
     //   行身份不变：显示出来的每一行都是行模型里的那一行，顺序也还是行模型里的顺序（过滤只拿掉行，不换行）。

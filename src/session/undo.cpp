@@ -83,6 +83,18 @@ std::string ik_switch_delta_text(const IkSwitchDelta &ik) {
            record_text(ik.after) + "}]";
 }
 
+std::string morph_delta_text(const MorphKeyDelta &morph) {
+    const auto record_text = [](const MorphKeyframe &key) {
+        return "frame=" + std::to_string(static_cast<long long>(key.frame)) + ",weight=" + number_text(key.weight) +
+               ",raw_name={" + bytes_text(key.raw_name_field) + "}";
+    };
+    return "delta[kind=morph_key,model=" + std::to_string(morph.model) + ",morph='" + morph.morph +
+           "',frame=" + std::to_string(static_cast<long long>(morph.frame)) +
+           ",track_created=" + bool_text(morph.track_created) + ",had_key=" + bool_text(morph.had_key) +
+           ",has_key=" + bool_text(morph.has_key) + ",before={" + record_text(morph.before) + "},after={" +
+           record_text(morph.after) + "}]";
+}
+
 std::string model_append_delta_text(const ModelAppendDelta &appended) {
     return "delta[kind=model_append,index=" + std::to_string(appended.index) + ",reference='" +
            appended.model.source_path + "',bones=" + std::to_string(appended.model.skeleton.bones.size()) +
@@ -94,6 +106,8 @@ std::string edit_delta_text(const EditDelta &delta) {
         return model_append_delta_text(delta.model_append);
     if (delta.kind == EditDeltaKind::IkGraph)
         return graph_image_delta_text(delta.graph_image);
+    if (delta.kind == EditDeltaKind::MorphKey)
+        return morph_delta_text(delta.morph);
     if (delta.kind == EditDeltaKind::ControllerKeys)
         return controller_delta_text(delta.controller);
     if (delta.kind == EditDeltaKind::IkSwitch)
