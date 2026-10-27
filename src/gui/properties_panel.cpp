@@ -27,7 +27,6 @@ namespace gui {
 
 namespace {
 
-constexpr int kPropertiesMinWidth = 320;
 constexpr double kFieldLimit = 1.0e6;
 
 std::string number_text(double value) {
@@ -59,7 +58,7 @@ PropertiesPanel::PropertiesPanel(QWidget *body) : body_(body) {
     if (body_ == nullptr)
         return;
     QVBoxLayout *layout = new QVBoxLayout(body_);
-    body->setMinimumWidth(kPropertiesMinWidth);
+    body->setMinimumWidth(minimum_width());
     state_label_ = new QLabel(body_);
     state_label_->setObjectName(QString::fromUtf8(state_label_object_name()));
     state_label_->setAlignment(Qt::AlignTop | Qt::AlignLeft);

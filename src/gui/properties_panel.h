@@ -24,6 +24,8 @@ class PropertiesPanel {
     ~PropertiesPanel();
 
     static const char *body_object_name() { return "mmdm_properties_body"; }
+    //   这一格面板自己的最小宽度：里头那七格与形态那一格都摆得下，滚动区与内容读的是同一个数。
+    static int minimum_width() { return 320; }
     static const char *state_label_object_name() { return "mmdm_properties_state"; }
     static const char *problem_label_object_name() { return "mmdm_prop_problem"; }
     //   选中的那一条形态的那一格权重：它是这一面板唯一一格形态的数（名字是它的主语，读数在 live_fields）。
