@@ -400,10 +400,15 @@ const std::vector<SessionDecl> &session_decls() {
              {"morph", "the morph whose weight is held, by the name this model wrote down", "", "", true, kWayInvoke,
               ParamType::Text},
              {"weight", "the weight to hold, a decimal number in [0, 1]", "", "", true, kWayInvoke, ParamType::Number},
+             {"phase",
+              "preview (the default) holds the weight as the gesture candidate while the field is being typed (no"
+              " key, no undo entry, no replay); commit writes it as this frame's morph key and lands one undo entry"
+              " through the same write-back seam the Return uses",
+              "preview,commit", "", false, kWayInvoke, ParamType::Text},
          },
-         "hold one morph weight as the gesture candidate: edit_morph(morph, weight). The picture is the one those keys"
-         " make, and Return writes it into a morph key through motion_set_morph_key - no key, no undo entry and"
-         " nothing in the project file happen here",
+         "hold one morph weight as the gesture candidate: edit_morph(morph, weight, phase). The picture is the one"
+         " those keys make, and Return writes it into a morph key through motion_set_morph_key; with phase=commit"
+         " the key is written by that same operator in one transaction",
          SessionDeclKind::Action,
          SessionDeclContext::Session,
          false,

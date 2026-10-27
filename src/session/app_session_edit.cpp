@@ -610,11 +610,14 @@ AppOutcome AppSession::preview_pose_component(const std::string &component, doub
     return finish(std::move(outcome));
 }
 
-AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight, const std::string &action) {
+AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight, MorphPhase phase,
+                                         const std::string &action) {
     AppOutcome outcome = begin("edit_morph", action);
     outcome.edit_component = morph;
     outcome.edit_value = weight;
-    const std::string what = "hold morph weight (" + quote(morph) + " = " + number_text(weight) + ")";
+    const bool lands = phase == MorphPhase::Commit;
+    const std::string what = std::string(lands ? "key morph weight (" : "hold morph weight (") + quote(morph) + " = " +
+                             number_text(weight) + ")";
     if (session_ == nullptr || !gizmo_.has_session()) {
         outcome.status = "refused";
         outcome.message =
@@ -661,6 +664,44 @@ AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight
         return finish(std::move(outcome));
     }
     const FrameIndex frame = static_cast<FrameIndex>(session_->display_frame());
+    if (lands) {
+        //   落笔：候选先交还给编辑数据，再走回车那一条写回缝（motion_set_morph_key）写下这一帧的形态键。
+        session_->clear_gesture_override();
+        MorphEditRequest edit;
+        edit.model = model;
+        edit.frame = static_cast<int>(frame);
+        edit.morph = morph;
+        edit.weight = static_cast<float>(weight);
+        const EditOutcome written = [&] {
+            EditGesture gesture(session_->undo_stack(), "edit_morph");
+            return apply_morph_edit_request(*session_, edit, &session_->carrier());
+        }();
+        if (!written.ok) {
+            outcome.status = "refused";
+            outcome.message = what + " was refused:" + written.problem + "; nothing was written";
+            last_error_ = outcome.message;
+            return finish(std::move(outcome));
+        }
+        const MotionRange range = session_->refresh_after_edit();
+        const std::string note = reevaluate_at_the_live_frame();
+        outcome.ok = true;
+        outcome.status = "ok";
+        outcome.edit_attempted = true;
+        outcome.edit_ok = written.ok;
+        outcome.edit_wrote = written.wrote_edit;
+        outcome.edit_bone = morph;
+        outcome.edit_frame = edit.frame;
+        outcome.edit_operator = written.operator_name;
+        outcome.edit_status = written.status;
+        outcome.message =
+            what + ": frame " + std::to_string(edit.frame) + " holds one morph key (through the operator '" +
+            written.operator_name + "' of the write-back seam: status=" + written.status +
+            ", wrote_edit=" + (written.wrote_edit ? "1" : "0") + ") - one key, one undo entry (undo stack depth " +
+            std::to_string(session_->undo_depth()) + " / cursor " + std::to_string(session_->undo_cursor()) +
+            ", live range " + std::to_string(range.timeline_end_before) + " -> " +
+            std::to_string(range.timeline_end_after) + ")" + note;
+        return finish(std::move(outcome));
+    }
     //   候选姿态只有一份：它已经属于当前模型时把这一格加上去（骨与形态一起握着），否则从空的一份起手。
     GestureOverride candidate = session_->gesture_override();
     if (!candidate.belongs_to(model))
@@ -1006,6 +1047,73 @@ std::vector<int> AppSession::selected_bone_indices() const {
     for (const BoneIndex bone : gizmo_.selected_bones())
         indices.push_back(static_cast<int>(bone));
     return indices;
+}
+
+std::vector<int> AppSession::selected_morph_indices() const {
+    std::vector<int> indices;
+    if (!gizmo_.has_session() || session_ == nullptr)
+        return indices;
+    const Scene &scene = session_->scene();
+    if (current_model() >= scene.models.size())
+        return indices;
+    //   名字是形态的身份，行身份里的下标由这一份模型回答：不在这一份模型里的那一条不算选中。
+    const ModelInstance &model = scene.models[current_model()];
+    for (const std::string &name : gizmo_.selection().morphs) {
+        for (std::size_t index = 0; index < model.morphs.size(); ++index) {
+            if (model.morphs[index].name != name)
+                continue;
+            indices.push_back(static_cast<int>(index));
+            break;
+        }
+    }
+    return indices;
+}
+
+std::vector<std::string> AppSession::selected_morph_names() const {
+    std::vector<std::string> names;
+    if (!gizmo_.has_session() || session_ == nullptr)
+        return names;
+    const Scene &scene = session_->scene();
+    if (current_model() >= scene.models.size())
+        return names;
+    const ModelInstance &model = scene.models[current_model()];
+    for (const int index : selected_morph_indices())
+        names.push_back(model.morphs[static_cast<std::size_t>(index)].name);
+    return names;
+}
+
+AppMorphWeight AppSession::morph_weight() const {
+    AppMorphWeight out;
+    if (session_ == nullptr || !gizmo_.has_session()) {
+        out.problem = "no session yet: File -> New Project / Import PMX . VMD";
+        return out;
+    }
+    out.has_session = true;
+    const std::vector<int> selected = selected_morph_indices();
+    if (selected.empty()) {
+        out.problem = "no morph selected (click a morph row in the structure view)";
+        return out;
+    }
+    out.selected = true;
+    out.index = selected.back();
+    const Scene &scene = session_->scene();
+    const std::size_t model = current_model();
+    out.morph = scene.models[model].morphs[static_cast<std::size_t>(out.index)].name;
+    out.frame = session_->display_frame();
+    if (gizmo_.evaluated_frame() != out.frame) {
+        out.problem = "this frame has not been computed yet (the weight this panel shows is the number the picture"
+                      " reads, so it comes from the evaluation of that frame)";
+        return out;
+    }
+    const std::vector<ModelEvaluation> &poses = session_->evaluator().results();
+    if (model >= poses.size() || static_cast<std::size_t>(out.index) >= poses[model].morph_weights.size()) {
+        out.problem = "the evaluated pose of frame " + std::to_string(out.frame) + " carries no weight for morph #" +
+                      std::to_string(out.index);
+        return out;
+    }
+    out.ok = true;
+    out.weight = poses[model].morph_weights[static_cast<std::size_t>(out.index)];
+    return out;
 }
 
 std::vector<std::string> AppSession::selected_bone_names() const {

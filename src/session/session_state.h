@@ -40,6 +40,9 @@ enum class SessionCell {
     ModelReference,
     //   整组选中的骨（身份 = 骨的名字，按点击顺序）：单值那一格是它的最后一根，也就是主选中。
     SelectedBones,
+    //   整组选中的形态（身份 = 形态的名字）：与骨那一对同形，单值那一格是它的最后一条，也就是主选中。
+    SelectedMorphs,
+    SelectedMorph,
     Bones,
     AccountLines,
     FromProject,
@@ -115,6 +118,8 @@ struct SessionStateCells {
     long long model_index = 0;
     std::string model_reference;
     std::vector<std::string> selected_bones;
+    std::vector<std::string> selected_morphs;
+    std::string selected_morph;
     long long bones = 0;
     long long account_lines = 0;
     bool from_project = false;

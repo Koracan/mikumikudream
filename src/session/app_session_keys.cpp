@@ -163,29 +163,43 @@ AppOutcome AppSession::delete_key(const std::string &action) {
                                 std::to_string(selected_key_.frame) +
                                 ") is not in this session any more (the motion changed under it); nothing was done");
     }
-    if (identity.kind != RowKind::Bone) {
+    const bool a_morph = identity.kind == RowKind::Morph;
+    if (identity.kind != RowKind::Bone && !a_morph) {
         return note_refusal("delete_key", action,
                             "delete_key: refusing: the selected key is on the row '" + asked +
-                                "', and this layer has one key writer only: motion_delete_key deletes a BONE key."
-                                " Morph, camera and ik keys have no writer here, so nothing was done rather than"
-                                " deleting something else");
+                                "', and this layer has two key writers only: motion_delete_key deletes a BONE key and"
+                                " motion_restore_morph_record removes a MORPH key. Camera, ik and controller keys have"
+                                " no writer here, so nothing was done rather than deleting something else");
     }
-    EditRequest request;
-    request.model = current_model();
-    request.kind = EditKind::Delete;
-    request.frame = selected_key_.frame;
-    request.bone = identity.index;
-    request.bone_name = found->name;
-    const EditOutcome edit = [&] {
+    const int frame = selected_key_.frame;
+    EditOutcome edit;
+    if (a_morph) {
+        //   形态键的删除走的是"把这一条记录拿掉"那一处实现（撤销一次形态写入走的是同一处的另一支）：
+        //   一条键一条撤销项，撤销一次把那条记录原样放回去。
+        EditGesture gesture(session_->undo_stack(), "delkey");
+        MorphKeyRestore restore;
+        restore.model = current_model();
+        restore.morph = found->name;
+        restore.frame = static_cast<FrameIndex>(frame);
+        restore.record_present = false;
+        //   删掉一条键之后它那条轨道空了就一起拿掉：动作回到写下这条键之前的那一份，不留一条空轨道。
+        restore.drop_track_if_empty = true;
+        edit = apply_morph_restore_request(*session_, restore, &session_->carrier(), true);
+    } else {
+        EditRequest request;
+        request.model = current_model();
+        request.kind = EditKind::Delete;
+        request.frame = frame;
+        request.bone = identity.index;
+        request.bone_name = found->name;
         //   一条删键就是一条撤销项：事务包住那一次写回，撤销一次回到原样。
         EditGesture gesture(session_->undo_stack(), "delkey");
-        return apply_edit_request(*session_, request, nullptr, &session_->carrier());
-    }();
+        edit = apply_edit_request(*session_, request, nullptr, &session_->carrier());
+    }
     if (!edit.ok) {
         return note_refusal("delete_key", action,
                             "delete_key: refusing: the write-back seam did not delete the key (row '" + asked +
-                                "', frame " + std::to_string(request.frame) + "): " + edit.problem +
-                                "; nothing was written");
+                                "', frame " + std::to_string(frame) + "): " + edit.problem + "; nothing was written");
     }
     const MotionRange range = session_->refresh_after_edit();
     const std::string note = reevaluate_at_the_live_frame();
@@ -196,12 +210,13 @@ AppOutcome AppSession::delete_key(const std::string &action) {
     outcome.edit_attempted = true;
     outcome.edit_ok = edit.ok;
     outcome.edit_wrote = edit.wrote_edit;
-    outcome.edit_bone = found->name;
-    outcome.edit_bone_index = identity.index;
-    outcome.edit_frame = request.frame;
+    outcome.edit_bone = a_morph ? std::string() : found->name;
+    outcome.edit_bone_index = a_morph ? -1 : identity.index;
+    outcome.edit_component = a_morph ? found->name : std::string();
+    outcome.edit_frame = frame;
     outcome.edit_operator = edit.operator_name;
     outcome.edit_status = edit.status;
-    outcome.message = "delete_key: the selected key (row '" + asked + "', frame " + std::to_string(request.frame) +
+    outcome.message = "delete_key: the selected key (row '" + asked + "', frame " + std::to_string(frame) +
                       ") was deleted through the operator '" + edit.operator_name +
                       "' of the write-back seam: one key, one undo entry (undo stack depth " +
                       std::to_string(session_->undo_depth()) + " / cursor " + std::to_string(session_->undo_cursor()) +

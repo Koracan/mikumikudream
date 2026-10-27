@@ -528,7 +528,7 @@ EditOutcome apply_morph_edit_request(TimelineSession &session, const MorphEditRe
 }
 
 EditOutcome apply_morph_restore_request(TimelineSession &session, const MorphKeyRestore &restore,
-                                        const CarrierVerdict *carrier) {
+                                        const CarrierVerdict *carrier, bool an_edit) {
     Scene &scene = session.scene_for_write_back();
     EditOutcome outcome;
     outcome.attempted = true;
@@ -555,7 +555,7 @@ EditOutcome apply_morph_restore_request(TimelineSession &session, const MorphKey
     ctx.scene = &scene;
     ctx.active_model = restore.model;
     ctx.frame = restore.frame;
-    ctx.journal = nullptr;
+    ctx.journal = an_edit ? &session.undo_stack() : nullptr;
     ctx.morph_restore = &restore;
 
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);

@@ -191,6 +191,8 @@ menu.help	en	Help
 menu.help	zh	帮助
 menu.view	en	View
 menu.view	zh	视图
+prop.component.morph	en	Morph weight of '%1' (0 .. 1: the number this frame's morph key carries)
+prop.component.morph	zh	形态 '%1' 的权重（0..1：这一帧的形态键带着的那个数）
 prop.component.px	en	Position X (key space: one of the three numbers in a VMD key)
 prop.component.px	zh	位置 X
 prop.component.py	en	Position Y

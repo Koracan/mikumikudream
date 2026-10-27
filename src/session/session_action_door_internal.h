@@ -43,8 +43,8 @@ struct SessionLibraryDoor {
     static AppOutcome preview_pose(AppSession &session, const std::string &component, double value) {
         return session.preview_pose_component(component, value);
     }
-    static AppOutcome hold_morph(AppSession &session, const std::string &morph, double weight) {
-        return session.hold_morph_weight(morph, weight);
+    static AppOutcome morph_weight(AppSession &session, const std::string &morph, double weight, MorphPhase phase) {
+        return session.hold_morph_weight(morph, weight, phase);
     }
     static AppOutcome keypose(AppSession &session, const std::string &bone_name, int frame) {
         return session.keypose(bone_name, frame);

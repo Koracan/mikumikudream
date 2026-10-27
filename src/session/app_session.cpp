@@ -566,6 +566,9 @@ AppState AppSession::state() const {
     state.selected_bone_name = selected_bone_name();
     state.selected_bones = selected_bone_names();
     state.selected_bone_indices = selected_bone_indices();
+    state.selected_morphs = selected_morph_names();
+    state.selected_morph = state.selected_morphs.empty() ? std::string() : state.selected_morphs.back();
+    state.selected_morph_indices = selected_morph_indices();
     state.preview = preview_;
     state.model_index = current_model();
     //   它与"装载过什么"无关，所以在没有会话对象的那次早退之前。

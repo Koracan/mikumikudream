@@ -390,6 +390,10 @@ std::string refusal_edit_morph(const SessionMarker *session, const Params &param
     if (morph.empty() || morph == "None") {
         return "edit_morph: refusing: --morph is required (it is the name this model wrote down); nothing was done";
     }
+    const std::string phase = mmdm::param_text(params, "phase");
+    if (!phase.empty() && phase != "commit" && phase != "preview") {
+        return "edit_morph: refusing: --phase must be one of preview / commit (got '" + phase + "'); nothing was done";
+    }
     double weight = 0.0;
     return mmdm::param_number(params, "edit_morph", "weight", &weight);
 }
@@ -400,8 +404,10 @@ OperatorResult run_edit_morph(SessionMarker &marker, const Params &params, const
     double weight = 0.0;
     (void)mmdm::param_number(params, "edit_morph", "weight", &weight);
     AppSession &session = the_session(marker);
+    const MorphPhase phase = mmdm::param_text(params, "phase") == "commit" ? MorphPhase::Commit : MorphPhase::Preview;
     return the_answer(session, "edit_morph",
-                      SessionLibraryDoor::hold_morph(session, mmdm::param_text(params, "morph"), weight), surface);
+                      SessionLibraryDoor::morph_weight(session, mmdm::param_text(params, "morph"), weight, phase),
+                      surface);
 }
 
 std::string refusal_keypose(const SessionMarker *session, const Params &params, const std::string &) {
