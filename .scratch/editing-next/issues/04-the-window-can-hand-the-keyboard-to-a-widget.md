@@ -108,3 +108,101 @@
   控件；与它同档的 `divider` / `structure_display` / `time_display` 也都不在那张表里。
 - 给后面的契约：`window_focus` 声明成"做"（不是读数），所以它必须落恰好一行账；它不在
   `tests/test_183` 那一族"无参数 invoke 算子"里（它有一个必填参数）。
+
+### 补记：一次调用落的那一行账是它自己的（这一票的接缝上发现的一处自相矛盾）
+
+合并之后（`68e52511`）02 的代理在写判据时撞到一处：`window_key` 紧跟一条 `window_focus` 时，
+`window_focus` 的答案被换成一句违规判词 —— "this call wrote 2 accounting line(s) (1 in the session's
+account, 1 in the front-end record, 2 of them this call's own), so it does not say it ran; nothing this call
+did is reported as done" —— 而它其实做了它说的那件事。下面把它判成产品缺陷、修掉，并为它立一条判据。
+
+#### 复现与判定
+
+离屏窗口里三条臂（一次进程一条）：
+
+- 甲：`properties_field component=px phase=typing text=1.5`（那一格握着一个没落笔的数）→
+  `window_focus widget=mmdm_prop_px`（键盘停在那一格上）→ `window_focus widget=mmdm_viewport`。
+  第三条被换成了上面那句判词；它那一步真的落了两行：会话账一行 `[OK] edit_pose: change number (px = 1.5)
+  ... written into the motion`（那一格失焦落笔），前台账一行（接缝自己那一行）。
+- 乙：同样的前提，把第三步换成 `window_key key=return`（回车落在那一格上）→ 同样被换掉、同样两行。
+- 丙（上报里点名的那一对，会话干净时）：`window_key key=g` → `window_focus widget=mmdm_viewport` →
+  **两条都是它们自己的答案**，各落一行。
+
+所以触发点不是"上一步是 `window_key`"，而是"这一步在自己内部把那一格握着的数落成了笔"（内层一次
+`edit_pose` 调用 + 自己那一行）。上报里"只有前面那一步是 `window_key` 时复现"是那一段脚本的形状碰巧：
+把它写成 `properties_field` 那一条（不打键）一样复现，而把 `window_key` 放在干净会话上就不复现。
+判定：**产品缺陷**，不是读法问题 —— 产品自己声明"做一次恰好一行"，而这里它落了两个"自己"的行，
+于是把自己的答案换成"什么都没做"；同时 `window_key` 那一面也一样中招（缺陷不在 04 这一处接缝，
+04 只是最容易看见它的那张脸）。为此没有给 `window_focus` 开任何特例。
+
+#### 分界错在哪
+
+"最外层是哪一个"按窗口算（`MainWindow::call_depth_`），而"内层落了几行"按 `WindowSessionAccess` 实例算
+（`lines_landed_by_the_calls_it_made_`，只在同一个实例自己身上 `calls_in_flight_ == 2` 时累加）。
+一扇窗口里不止一个实例：面板落笔那一次 `edit_pose` 走的是窗口的 `console_binding_`，于是它那一行
+**没有任何人认领**，被最外层当成自己落的 —— `own_lines` 记成 2。同一个事实两个来源，一处按窗口、一处
+按实例，这就是那句"两行"的来源。
+
+#### 修了什么
+
+两格搬到一起（`src/gui/shell.h` 的 `inner_call_lines_` 紧挨着 `call_depth_`）：最外层那一次调用开始时
+清零，**直接内层**（进这一层之前窗口深度是 1）那几次调用落的那几行累加进来，最外层判词用
+`落下的行数 - 内层落的行数` 算"自己的"。没有窗口的宿主仍旧退回自己的计数器（那里没有窗口可当那一处）。
+一处事实一处来源：谁是最外层、它自己落了几行，两格住在同一个对象上。
+
+#### 判据在哪
+
+新模块 `tests/test_252_the_line_a_call_lands_is_its_own.py`（4 例，全绿），`tests/window_ledger.py` 一行预算（1）。
+一次离屏窗口走完整串，读的都是产品自报的那几格：每一步的 `[STEP]` 行（`account_delta` / `record_delta`）、
+每次调用的答案、`state` 的撤销两格、`widgets` 里属性面板读到的那几个数。
+
+1. 一 → `test_a_hand_over_that_settles_a_pending_number_answers_as_itself`：甲那一步的答案是它自己的
+   （`focus` 是交到的那个控件），这一步 `account_delta=1`（那一格的落笔）且 `record_delta=1`（接缝自己
+   那一行），撤销栈从"交之前"涨一格，面板读回 1.5。
+2. 二 → `test_the_same_boundary_under_the_window_key`：乙那一步同样（回车落在那一格上，答案照旧是它自己的）。
+3. 三 → `test_a_call_with_nothing_held_lands_its_own_line_only`：反面（没有待落笔的东西）：四步各自
+   `account_delta=0` / `record_delta=1`，答案都是自己的 —— 所以"干脆不落那一行"的修法在这里就红。
+4. 反证 `test_a_doctored_step_is_caught`：把甲那一步的读数改一处（会话那一行不算 / 自己那一行不算 /
+   没做成 / 会话那一行算成两行 / 撤销栈没动 / 撤销栈动两次 / 那个数没落 / 落了别的数 / 答案是拒绝 /
+   答案读回另一个控件），判据红。
+
+#### 先红后绿
+
+坏法一「分界还是按实例算」（把两格搬回原处，重建）：`passed 2, failed 2`
+（`build/test-results/20261027T120441Z-pattern-j4.txt`）：
+
+```
+[FAIL] test_252_...test_a_hand_over_that_settles_a_pending_number_answers_as_itself: the window's own step row says ok=0 status='ok': this step is not reported as done
+（同一条用例的 traceback 里那第一句是产品自己说的话：the step was answered with a refusal
+("ContextRefusedError: [FAIL] operator 'window_focus' is declared a doing: it changes something and writes
+exactly one accounting line, and this call wrote 2 accounting line(s) (1 in the session's account,
+1 in the front-end record, 2 of them this call's own), so it does not say it ran; nothing this call did is
+reported as done"): what it did is reported as not done）
+[FAIL] test_252_...test_the_same_boundary_under_the_window_key: the window's own step row says ok=0 status='ok': this step is not reported as done
+```
+
+坏法二「让数字好看、把接缝自己那一行悄悄省掉」（分界已修，只在 `window_focus` 里加一句"会话账这一趟
+长了就不落自己那一行"，重建）：`passed 3, failed 1`（`build/test-results/20261027T120530Z-pattern-j4.txt`）：
+
+```
+[FAIL] test_252_...test_a_hand_over_that_settles_a_pending_number_answers_as_itself: the front-end record grew by 0 line(s) at this step, and this step's own line is one
+```
+
+装回正解、重建之后同一条命令绿：`passed 4, failed 0, errored 0, skipped 0, unknown 0`
+（`build/test-results/20261027T121400Z-pattern-j4.txt`）。同树既有的 195 / 247 / 249 / 250 / 251 / 183 /
+126 / 184 / 160 / 192 / 185 / 188 / 186 / 127 / 132 / 150 / 64 / 16 / 66 / 61 / 191 / 193 / 194 / 202 / 203 /
+204 / 211 / 212 / 59 / 87 全是 0 failed。
+
+#### 判不了什么
+
+- 一条把判词放松成"最多两行"的"修法"会穿过本模块：它读的是这两条臂上真的发生了什么，读不到"别的调用
+  违规时不拦"。规则的另一头（一次都不落必须拒）由 `test_183` 的两条注入判着。
+- 三层以上的嵌套每层各归谁：本模块只覆盖"最外层 + 它的直接内层"。
+- 账本里那一行的行文：只判"哪一册多了几行"，行文本身是措辞。
+- 别的前台（控制台、控制端口）当最外层时的分界：它们走同一个判定，但本模块只从脚本这一条路进去。
+
+#### 越界与跨票
+
+- `src/gui/session_executor.cpp` 与 `src/gui/shell.h`：判词的分界动了；`interface_input_operators.cpp`
+  与 `keyboard_seam.cpp` 一个字节没动（坏法二那两句注入已从副本还原）。这一处属于 03/04 之外的第四张
+  小票的位置，但它是这两条票合并之后才暴露出来的，所以补记在这张票下面。
