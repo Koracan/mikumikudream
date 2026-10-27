@@ -214,6 +214,8 @@ class MainWindow : public QMainWindow {
   private:
     //  缺省那条分隔位置：窗口第一次有了真实高度时按 72 / 28 摆一次，之后归鼠标与算子。
     void place_the_default_divider();
+    //   属性面板那一格：停靠区、滚动区与它那三格回调（预览 / 落笔 / 取消）只在那一处装配。
+    void build_the_properties_dock();
     void build_menus();
     void sync_menu_states();
     void apply_outcome(AppOutcome &outcome);
