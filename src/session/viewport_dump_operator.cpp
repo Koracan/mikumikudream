@@ -1,3 +1,4 @@
+#include "core/switch.h"
 #include "io/json_writer.h"
 #include "operators/registry.h"
 #include "report/digest.h"
@@ -213,6 +214,26 @@ std::string request_from_params(const Params &params, ViewportSceneRequest &requ
         request.height = height;
     }
 
+    Switch bones = Switch::Off;
+    if (names(params, "bones")) {
+        if (!parse_switch_or_default(value_of(params, "bones"), Switch::Off, &bones)) {
+            return std::string("viewport_dump takes ") + switch_expectation() + " for --bones, and '" +
+                   value_of(params, "bones") + "' is not one of them; nothing was done";
+        }
+    }
+    request.bones = bones == Switch::On;
+    if (names(params, "bones-model") && !value_of(params, "bones-model").empty()) {
+        const std::string text = value_of(params, "bones-model");
+        if (!parse_int(text, number)) {
+            return "viewport_dump needs --bones-model as a decimal integer, got '" + text + "'; nothing was done";
+        }
+        if (number < 0) {
+            return "viewport_dump does not take a negative --bones-model (instances are numbered from 0), got '" +
+                   text + "'; nothing was done";
+        }
+        request.bones_model = static_cast<std::size_t>(number);
+    }
+
     const char *env_backend = mmdm::environment("MMDM_RHI_BACKEND");
     const std::string env_name = env_backend == nullptr ? std::string() : std::string(env_backend);
     const std::string cli_name = value_of(params, "backend");
@@ -295,6 +316,14 @@ Operator make_viewport_dump_operator() {
          ParamType::Text},
         {"start", false, start_help(), "", ParamType::Integer},
         {"viewport-size", false, viewport_size_help(), "", ParamType::Text},
+        {"bones", false,
+         "draw the bone overlay this run reports the facts of (default off); it says which instance the layer's"
+         " bones come from and how many it drew",
+         "", ParamType::Switch},
+        {"bones-model", false,
+         "which of the two instances the bone overlay's bones come from (default 0); this reading assembles two"
+         " instances of one model, so an index outside 0..1 is refused by name instead of being read as 0",
+         "", ParamType::Integer},
     };
     op.execute = [](const Params &params) -> OperatorResult {
         OperatorResult result;
