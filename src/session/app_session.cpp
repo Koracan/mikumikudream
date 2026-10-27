@@ -549,6 +549,14 @@ AppOutcome AppSession::begin(const char *command, const std::string &action) con
     return outcome;
 }
 
+std::size_t AppSession::current_model() const { return gizmo_.has_session() ? gizmo_.model_index() : 0; }
+
+std::string AppSession::current_model_reference() const {
+    if (session_ == nullptr)
+        return std::string();
+    return session_->model_reference(current_model());
+}
+
 AppState AppSession::state() const {
     PhaseTimer timer(Phase::StateAndLog);
     AppState state;
@@ -558,6 +566,7 @@ AppState AppSession::state() const {
     state.selected_bones = selected_bone_names();
     state.selected_bone_indices = selected_bone_indices();
     state.preview = preview_;
+    state.model_index = current_model();
     //   它与"装载过什么"无关，所以在没有会话对象的那次早退之前。
     state.render_device = render_device_;
     if (session_ == nullptr)
@@ -573,6 +582,7 @@ AppState AppSession::state() const {
     state.model_path = meta.model_path;
     state.motion_path = meta.motion_path;
     state.model_name = meta.model_name;
+    state.model_reference = session_->model_reference(state.model_index);
     state.start_frame = meta.start_frame;
     state.end_frame = static_cast<int>(session_->timeline_end());
     state.load_end_frame = meta.end_frame;
@@ -582,7 +592,7 @@ AppState AppSession::state() const {
     state.candidate_poses = static_cast<int>(state.gesture_bones.size());
     state.undo_depth = session_->undo_depth();
     state.undo_cursor = session_->undo_cursor();
-    state.bones = scene.models.empty() ? 0 : scene.models[0].skeleton.bones.size();
+    state.bones = state.model_index < scene.models.size() ? scene.models[state.model_index].skeleton.bones.size() : 0;
     state.profile = meta.profile;
     state.profile_origin = meta.profile_origin;
     state.substeps = meta.substeps;
@@ -599,10 +609,13 @@ AppState AppSession::state() const {
 
 std::vector<std::string> AppSession::candidate_bone_names() const {
     std::vector<std::string> names;
-    if (session_ == nullptr || session_->scene().models.empty())
+    if (session_ == nullptr)
+        return names;
+    const Scene &scene = session_->scene();
+    if (current_model() >= scene.models.size())
         return names;
     const GestureOverride &candidate = session_->gesture_override();
-    const DeformSkeleton &skeleton = session_->scene().models[0].skeleton;
+    const DeformSkeleton &skeleton = scene.models[current_model()].skeleton;
     for (const GestureOverrideBone &entry : candidate.bones) {
         if (!entry.holds() || static_cast<std::size_t>(entry.bone) >= skeleton.bones.size())
             continue;

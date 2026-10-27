@@ -414,6 +414,14 @@ bool TimelineSession::write_motion_bytes(std::vector<std::uint8_t> *out, std::st
     return true;
 }
 
+std::string TimelineSession::model_reference(std::size_t index) const {
+    if (index < project_.models.size())
+        return project_.models[index].reference;
+    if (index < scene_.models.size())
+        return scene_.models[index].source_path;
+    return std::string();
+}
+
 ProjectEvidence TimelineSession::project_evidence() const {
     ProjectEvidence out;
     out.loaded = from_project();

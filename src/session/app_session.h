@@ -77,6 +77,9 @@ struct AppState {
     std::string model_path;
     std::string motion_path;
     std::string model_name;
+    //   当前模型就是选择里那一格：它的下标与那一份 reference 是同一个事实的两读法。
+    std::size_t model_index = 0;
+    std::string model_reference;
     int frame = -1;
     int world_frame = -1;
     int start_frame = 0;
@@ -455,6 +458,10 @@ class AppSession : public mmdm::SessionMarker {
     AppOutcome note_quit(bool closes, const std::string &note, const std::string &action = std::string());
 
     AppState state() const;
+    //   当前模型就是选择里那一格（ADR 0026）；没有会话时是 0，越界由读者点名拒绝。
+    std::size_t current_model() const;
+    //   当前模型那一份 reference（工程里写下的那一段，或者读进来的那个文件）。
+    std::string current_model_reference() const;
     AppPhysics physics();
     AppEvidence evidence();
     AppIkGraph ik_graph() const;
@@ -563,7 +570,9 @@ class AppSession : public mmdm::SessionMarker {
     AppOutcome dump_bones(const std::string &path, const std::string &action = std::string(),
                           const std::string &model_pin = std::string());
     AppOutcome set_frame(int frame, const std::string &action = std::string());
-    AppOutcome select_bone(int index, SelectMode mode = SelectMode::Replace, const std::string &action = std::string());
+    //   model = -1：落在当前模型那一格上；给了一个号就落在它上面（越界按名拒绝，不读成 0）。
+    AppOutcome select_bone(int index, SelectMode mode = SelectMode::Replace,
+                           const std::string &action = std::string(), long long model = -1);
     AppOutcome pick(float px, float py, const std::string &action = std::string());
     AppOutcome select_model(const std::string &action = std::string());
     AppOutcome build_ik_graph(bool force, const std::string &action = std::string());
@@ -617,7 +626,7 @@ class AppSession : public mmdm::SessionMarker {
     void fill_appearance_from(AppOutcome *outcome, const AppViewport &assembly);
     void fill_edit(AppOutcome *outcome, const GizmoOpResult &result);
     AppOutcome select_index(int index, SelectMode mode, const char *command, const std::string &action,
-                            const std::string &extra);
+                            const std::string &extra, long long model = -1);
     AppPose read_pose();
     std::string about_text();
     std::string physics_state_text();

@@ -23,6 +23,8 @@ const char *edit_kind_name(EditKind kind);
 const char *edit_operator_name(EditKind kind);
 
 struct EditRequest {
+    //   这一笔写进哪一个模型：调用者按当前模型那一格填它（与 BoneKeyRestore::model 同一个形状）。
+    std::size_t model = 0;
     EditKind kind = EditKind::Set;
     int frame = 0;
     int bone = -1;
@@ -73,6 +75,7 @@ constexpr const char *kEditOperatorRestoreName = "motion_restore_record";
 constexpr const char *kTakeoverOperatorName = "ik_takeover";
 
 struct IkTakeoverRequest {
+    std::size_t model = 0;
     std::string chain;
     int frame = 0;
 };

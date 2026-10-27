@@ -844,7 +844,14 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
     fill_camera(&scene, camera, scene.aspect);
     scene.camera_matrix_sha256 = session.camera_matrix_sha256(static_cast<FrameIndex>(request.frame), scene.aspect);
     if (request.bones) {
-        const std::size_t model = request.selected_model < instance_count ? request.selected_model : 0;
+        if (request.selected_model >= instance_count) {
+            scene.error = "[FAIL] viewport: the selected model index " + std::to_string(request.selected_model) +
+                          " is out of range: the scene has " + std::to_string(instance_count) +
+                          " model instance(s) - the bone overlay belongs to the model the selection is on, so an"
+                          " out of range index is refused instead of being read as model 0";
+            return scene;
+        }
+        const std::size_t model = request.selected_model;
         fill_the_bone_overlay(&scene, world.models[model], session.evaluator().results()[model],
                               static_cast<FrameIndex>(request.frame), session.gesture_override(),
                               request.selected_bones, request.selected_controller, request.main_bone);

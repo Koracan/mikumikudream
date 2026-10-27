@@ -125,10 +125,10 @@ AppControllerValue AppSession::controller_value(const std::string &name, FrameIn
         return reading;
     reading.has_session = true;
     const Scene &scene = session_->scene();
-    if (scene.models.empty())
+    if (current_model() >= scene.models.size())
         return reading;
     reading.has_model = true;
-    const ModelInstance &model = scene.models[0];
+    const ModelInstance &model = scene.models[current_model()];
     const ControllerReading found = read_controller_value(model, name, frame);
     reading.kind = controller_kind_name(found.place.kind);
     reading.name = name;
@@ -160,6 +160,14 @@ AppOutcome AppSession::controller_value_command(AppControllerValue *reading, con
         outcome.status = "refused";
         outcome.message = "controller_value: this session has no model instance yet - there is no skeleton to say"
                           " whether a name is a bone, so no name can be answered; nothing was read";
+        last_error_ = outcome.message;
+        return finish_a_reading(std::move(outcome));
+    }
+    if (current_model() >= session_->scene().models.size()) {
+        outcome.status = "refused";
+        outcome.message = "controller_value: the current model index " + std::to_string(current_model()) +
+                          " is out of range: the scene has " + std::to_string(session_->scene().models.size()) +
+                          " model instance(s); nothing was read";
         last_error_ = outcome.message;
         return finish_a_reading(std::move(outcome));
     }
@@ -256,7 +264,7 @@ AppOutcome AppSession::digest_command(const std::string &scope, const std::strin
 
     InteractionContext ctx;
     borrow_session_for_operator(kContentDigestOperatorName, session_.get(), &ctx);
-    ctx.active_model = 0;
+    ctx.active_model = current_model();
     ctx.frame = static_cast<FrameIndex>(session_->display_frame());
     ctx.digest_sources = &sources;
 
@@ -520,26 +528,39 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
     }
     const Scene &scene = session_->scene();
     const std::vector<ModelEvaluation> &results = session_->evaluator().results();
-    const std::size_t skeleton_bones = scene.models[0].skeleton.bones.size();
-    if (results.empty() || results.front().bones.size() != skeleton_bones) {
+    const std::size_t model = current_model();
+    if (model >= scene.models.size() || model >= results.size()) {
+        outcome.status = "refused";
+        outcome.bones_dump_problem = "the bone exit " + quote(path) + ": the current model index " +
+                                     std::to_string(model) + " is out of range: the scene has " +
+                                     std::to_string(scene.models.size()) + " model instance(s) and the evaluator " +
+                                     std::to_string(results.size()) +
+                                     " result(s) - not one byte was written";
+        outcome.message = outcome.bones_dump_problem;
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const DeformSkeleton &skeleton = scene.models[model].skeleton;
+    const std::size_t skeleton_bones = skeleton.bones.size();
+    if (results.empty() || results[model].bones.size() != skeleton_bones) {
         outcome.status = "refused";
         outcome.bones_dump_problem = "the bone exit " + quote(path) +
                                      ": the evaluated result does not match the skeleton (the skeleton has " +
                                      std::to_string(skeleton_bones) + " bones, the evaluated result " +
-                                     std::to_string(results.empty() ? 0 : results.front().bones.size()) +
+                                     std::to_string(results.empty() ? 0 : results[model].bones.size()) +
                                      ") - that is a defect, not no-model (not one byte was written)";
         outcome.message = outcome.bones_dump_problem;
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    const std::vector<BonePose> &bones = results.front().bones;
+    const std::vector<BonePose> &bones = results[model].bones;
     std::string text;
     text.reserve(bones.size() * 200);
     for (std::size_t i = 0; i < bones.size(); i++) {
         text += "{\"frame\":";
         text += json::integer(frame);
         text += ",\"bone\":";
-        text += json::quote(scene.models[0].skeleton.bones[i].name);
+        text += json::quote(skeleton.bones[i].name);
         text += ",\"idx\":";
         text += json::integer(static_cast<long long>(i));
         text += ",\"m\":[";

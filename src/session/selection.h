@@ -106,7 +106,8 @@ struct PickResult {
 
 //  拾取只认"画出来的那个标记"：投影后的圆心加它的像素半径，于是点哪个标记就选哪根骨。它不读选中项：
 //  标记的尺寸与颜色都不随选中变，谁来点都一样。
-PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const CameraParameters &camera, int width,
+PickResult pick_bone(const ModelInstance &model, const ModelEvaluation &eval, const CameraParameters &camera,
+                     int width,
                      int height, float px, float py, FrameIndex frame, const GestureOverride &candidate);
 
 std::string pick_result_json(const PickResult &result);

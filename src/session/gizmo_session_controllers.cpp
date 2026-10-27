@@ -85,11 +85,12 @@ bool GizmoSession::the_controller_drag_moved(const GizmoDragOutcome &outcome, Gi
 bool GizmoSession::controller_position(const std::string &name, Vec3 *out) const {
     if (timeline_ == nullptr)
         return false;
-    const Scene &scene = timeline().scene();
     const std::vector<ModelEvaluation> &poses = timeline().evaluator().results();
-    if (scene.models.empty() || poses.empty())
+    const ModelInstance *model = the_model();
+    const ModelEvaluation *evaluated = the_model_pose(poses);
+    if (model == nullptr || evaluated == nullptr)
         return false;
-    return controller_world_position(scene.models[0], poses[0], static_cast<FrameIndex>(request_.frame),
+    return controller_world_position(*model, *evaluated, static_cast<FrameIndex>(request_.frame),
                                      timeline().gesture_override(), name, out);
 }
 
@@ -101,9 +102,10 @@ bool GizmoSession::begin_controller_drag(const GizmoDragSpec &spec, const Ray &r
         result->ok = false;
         return false;
     };
-    if (timeline_ == nullptr || timeline().scene().models.empty())
-        return refuse("[FAIL] gizmo: the session has no model instance");
-    const ModelInstance &model = timeline().scene().models[0];
+    const ModelInstance *current = the_model();
+    if (current == nullptr)
+        return refuse(model_out_of_range_text());
+    const ModelInstance &model = *current;
     const std::string name = selection_.controller;
     const ControllerReading reading = read_controller_value(model, name, static_cast<FrameIndex>(request_.frame));
     if (reading.place.kind != ControllerKind::Controller)
@@ -128,11 +130,11 @@ bool GizmoSession::begin_controller_drag(const GizmoDragSpec &spec, const Ray &r
     const ControllerTrack *track = find_controller_track(model.motion, name);
     const BoneIndex parent = (track != nullptr && !track->parent_bone.empty()) ? model.skeleton.find(track->parent_bone)
                                                                                : static_cast<BoneIndex>(-1);
-    const std::vector<ModelEvaluation> &poses = timeline().evaluator().results();
+    const ModelEvaluation *evaluated = the_model_pose(timeline().evaluator().results());
     drag_controller_.parent_world = Quat{};
     drag_controller_.parent_origin = Vec3{};
-    if (parent >= 0 && static_cast<std::size_t>(parent) < poses[0].bones.size()) {
-        const Mat4 &world = poses[0].bones[static_cast<std::size_t>(parent)].world;
+    if (parent >= 0 && evaluated != nullptr && static_cast<std::size_t>(parent) < evaluated->bones.size()) {
+        const Mat4 &world = evaluated->bones[static_cast<std::size_t>(parent)].world;
         drag_controller_.parent_world = quat_normalize(quat_from_mat4(world));
         drag_controller_.parent_origin = Vec3{world.m[3], world.m[7], world.m[11]};
     }
@@ -216,14 +218,15 @@ void GizmoSession::fill_ik_fields(GizmoOpResult &result) const {
     }
     result.ik_driven_frames = ik_graph_driven_frames();
     result.ik_graph_constraints = ik_graph_constraints();
-    const Scene &scene = timeline().scene();
     const std::vector<ModelEvaluation> &poses = timeline().evaluator().results();
     const int frame = timeline().display_frame() >= 0 ? timeline().display_frame() : request_.frame;
-    if (scene.models.empty() || poses.empty())
+    const ModelInstance *model = the_model();
+    const ModelEvaluation *evaluated = the_model_pose(poses);
+    if (model == nullptr || evaluated == nullptr)
         return;
     //   这一帧画出来的控制器标记（与视口画的那一份、与拾取读的那一份是同一个函数）。
     const BoneOverlayFacts facts =
-        bone_overlay_facts_of(scene.models[0], poses[0], static_cast<FrameIndex>(frame), timeline().gesture_override(),
+        bone_overlay_facts_of(*model, *evaluated, static_cast<FrameIndex>(frame), timeline().gesture_override(),
                               selection_.bones, selection_.controller, selection_.main());
     result.controller_markers = facts.controllers.size();
 }
@@ -231,7 +234,13 @@ void GizmoSession::fill_ik_fields(GizmoOpResult &result) const {
 GizmoOpResult GizmoSession::key_the_controller(const GizmoOp &op, GizmoOpResult &result) {
     const std::string name = selection_.controller;
     const FrameIndex frame = static_cast<FrameIndex>(op.edit_frame);
-    const ModelInstance &model = timeline().scene().models[0];
+    const ModelInstance *current = the_model();
+    if (current == nullptr) {
+        result.ok = false;
+        result.error = model_out_of_range_text();
+        return result;
+    }
+    const ModelInstance &model = *current;
     const ControllerReading reading = read_controller_value(model, name, frame);
     if (reading.place.kind != ControllerKind::Controller) {
         result.ok = false;
@@ -273,7 +282,7 @@ GizmoOpResult GizmoSession::key_the_controller(const GizmoOp &op, GizmoOpResult 
                               : Quat{reading.rotation.x, reading.rotation.y, reading.rotation.z, reading.rotation.w};
     InteractionContext ctx;
     ctx.scene = &timeline().scene_for_write_back();
-    ctx.active_model = 0;
+    ctx.active_model = model_index();
     ctx.frame = frame;
     ctx.journal = &timeline().undo_stack();
     ControllerEditOutcome written;

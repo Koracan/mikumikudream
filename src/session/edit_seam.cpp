@@ -86,9 +86,9 @@ bool encode_product(const Scene &scene, std::vector<std::uint8_t> &bytes, std::s
 }
 
 void bypass_direct_write(Scene &scene, const EditRequest &request) {
-    if (scene.models.empty())
+    if (request.model >= scene.models.size())
         return;
-    Motion &motion = scene.models[0].motion;
+    Motion &motion = scene.models[request.model].motion;
     BoneTrack *track = nullptr;
     for (BoneTrack &candidate : motion.bone_tracks) {
         if (!request.bone_name.empty() && candidate.bone_name == request.bone_name) {
@@ -288,7 +288,7 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
 
     InteractionContext ctx;
     ctx.scene = &scene;
-    ctx.active_model = 0;
+    ctx.active_model = request.model;
     ctx.frame = static_cast<FrameIndex>(request.frame);
     ctx.journal = &session.undo_stack();
     ctx.selection = selection;
@@ -410,7 +410,7 @@ EditOutcome apply_takeover_request(TimelineSession &session, const IkTakeoverReq
     outcome.operator_name = kTakeoverOperatorName;
     InteractionContext ctx;
     ctx.scene = &session.scene_for_write_back();
-    ctx.active_model = 0;
+    ctx.active_model = request.model;
     ctx.frame = static_cast<FrameIndex>(request.frame);
     ctx.journal = &session.undo_stack();
     ctx.selection = selection;

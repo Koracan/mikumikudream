@@ -318,7 +318,7 @@ AppOutcome AppSession::undo(const std::string &action) { return undo_or_redo(tru
 AppOutcome AppSession::redo(const std::string &action) { return undo_or_redo(false, action); }
 
 AppOutcome AppSession::select_index(int index, SelectMode mode, const char *command, const std::string &action,
-                                    const std::string &extra) {
+                                    const std::string &extra, long long model) {
     AppOutcome outcome = begin(command, action);
     if (session_ == nullptr || session_->scene().models.empty()) {
         outcome.status = "refused";
@@ -327,7 +327,18 @@ AppOutcome AppSession::select_index(int index, SelectMode mode, const char *comm
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    const DeformSkeleton &skeleton = session_->scene().models[0].skeleton;
+    const Scene &scene = session_->scene();
+    const std::size_t target = model >= 0 ? static_cast<std::size_t>(model) : current_model();
+    if (target >= scene.models.size()) {
+        outcome.status = "refused";
+        outcome.message = "selected bone #" + std::to_string(index) + " of model " + std::to_string(target) +
+                          ": this scene has " + std::to_string(scene.models.size()) +
+                          " model instance(s) (legal indices 0.." + std::to_string(scene.models.size() - 1) +
+                          ") - an out of range model index must not be silently read as model 0";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const DeformSkeleton &skeleton = scene.models[target].skeleton;
     const int bones = static_cast<int>(skeleton.bones.size());
     if (index < 0 || index >= bones) {
         outcome.status = "refused";
@@ -347,6 +358,7 @@ AppOutcome AppSession::select_index(int index, SelectMode mode, const char *comm
     }
     GizmoOp op;
     op.kind = GizmoOp::Kind::SelectBone;
+    op.model = static_cast<int>(target);
     op.bone = index;
     op.select_mode = mode;
     const GizmoOpResult result = gizmo_.run_op(op, 0);
@@ -370,8 +382,8 @@ AppOutcome AppSession::select_index(int index, SelectMode mode, const char *comm
     return finish(std::move(outcome));
 }
 
-AppOutcome AppSession::select_bone(int index, SelectMode mode, const std::string &action) {
-    return select_index(index, mode, "select_bone", action, std::string());
+AppOutcome AppSession::select_bone(int index, SelectMode mode, const std::string &action, long long model) {
+    return select_index(index, mode, "select_bone", action, std::string(), model);
 }
 
 AppOutcome AppSession::select_model(const std::string &action) {
@@ -883,9 +895,12 @@ std::vector<int> AppSession::selected_bone_indices() const {
 
 std::vector<std::string> AppSession::selected_bone_names() const {
     std::vector<std::string> names;
-    if (!gizmo_.has_session() || session_ == nullptr || session_->scene().models.empty())
+    if (!gizmo_.has_session() || session_ == nullptr)
         return names;
-    const DeformSkeleton &skeleton = session_->scene().models[0].skeleton;
+    const Scene &scene = session_->scene();
+    if (current_model() >= scene.models.size())
+        return names;
+    const DeformSkeleton &skeleton = scene.models[current_model()].skeleton;
     for (const BoneIndex bone : gizmo_.selected_bones()) {
         if (static_cast<std::size_t>(bone) < skeleton.bones.size())
             names.push_back(skeleton.bones[static_cast<std::size_t>(bone)].name);

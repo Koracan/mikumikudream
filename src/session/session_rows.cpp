@@ -290,6 +290,17 @@ std::string refusal_select_bone(const SessionMarker *session, const Params &para
                            " (got '") +
                mmdm::param_text(params, "index") + "'); nothing was done";
     }
+    if (params.find("model") != params.end()) {
+        int model = 0;
+        if (const std::string bad = mmdm::param_integer(params, "select_bone", "model", &model); !bad.empty()) {
+            return bad;
+        }
+        if (model < 0) {
+            return std::string("operator 'select_bone': refusing: --model must be a non-negative integer"
+                               " (got '") +
+                   mmdm::param_text(params, "model") + "'); nothing was done";
+        }
+    }
     return {};
 }
 OperatorResult run_select_bone(SessionMarker &marker, const Params &params, const std::string &surface) {
@@ -299,6 +310,11 @@ OperatorResult run_select_bone(SessionMarker &marker, const Params &params, cons
     int index = 0;
     (void)mmdm::param_integer(params, "select_bone", "index", &index);
     AppSession &session = the_session(marker);
+    if (params.find("model") != params.end()) {
+        int model = 0;
+        (void)mmdm::param_integer(params, "select_bone", "model", &model);
+        return the_answer(session, "select_bone", SessionLibraryDoor::select_bone_on(session, index, model), surface);
+    }
     return the_answer(session, "select_bone", SessionLibraryDoor::select_bone(session, index), surface);
 }
 
