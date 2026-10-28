@@ -35,7 +35,8 @@ AppOutcome AppSession::select_key(const std::string &row, int frame, const std::
     const std::string asked = identity.text();
     if (session_ == nullptr)
         return note_refusal("select_key", action, no_session_text("select_key"));
-    const RowModel model = build_row_model(session_->scene(), static_cast<int>(current_model().index));
+    const RowModel model =
+        build_row_model(session_->scene(), static_cast<int>(current_model().index), suggested_project_name());
     const Row *found = find_row(model, identity);
     if (found == nullptr) {
         return note_refusal("select_key", action,
@@ -155,7 +156,8 @@ AppOutcome AppSession::delete_key(const std::string &action) {
                                 "', which is not a row identity any more; nothing was done");
     }
     const std::string asked = identity.text();
-    const RowModel model = build_row_model(session_->scene(), static_cast<int>(current_model().index));
+    const RowModel model =
+        build_row_model(session_->scene(), static_cast<int>(current_model().index), suggested_project_name());
     const Row *found = find_row(model, identity);
     if (found == nullptr || !row_holds_a_key(*found, selected_key_.frame)) {
         return note_refusal("delete_key", action,

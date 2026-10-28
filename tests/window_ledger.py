@@ -631,6 +631,14 @@ WINDOW_COLD_START_BUDGETS = {
         " and it exists only where a real window came up and no RHI batch ever arrived. The two-instance project"
         " is written by the command line program, which costs no window at all; 2 is what the worker's own"
         " counter reads"),
+    "test_277_an_empty_scene_is_a_project": (2, "an empty scene is a project: TWO offscreen control-port"
+        " windows, and the second one cannot share the first: the pad arm puts \"if it is empty, add one\" back"
+        " into the save path, and that switch ($MMDM_PROJECT_PAD_AN_EMPTY_SCENE) is read when the process starts."
+        " The first window carries everything else (the state the startup window opens on, new project after a"
+        " model, the 0-model save and the reopen, the appearance of an empty frame, the timeline end, the structure"
+        " view's one row, the constraint-graph refusal) - every reading is that one session's own cells. The"
+        " round trip and the beat's empty result set are timeline_dump runs of the command line program, which"
+        " starts no window at all"),
     "test_264_the_morph_rows_can_be_selected_and_their_keys_deleted": (2, "the morph rows and their keys: TWO"
         " offscreen windows, and neither shares the other. ONE carries the whole string (a morph row clicked, the"
         " properties panel's weight typed and then committed, the time view's diamond clicked and deleted, the"
@@ -1312,6 +1320,14 @@ WINDOW_HOST_REASONS = {
         " session's end and exists nowhere a widget is not attached. Everything else this module judges (the"
         " session's end_frame, the four entry points, the two refusals, the saved project's largest key frame)"
         " is read on a host with no interface layer, which costs this row no window",
+    "test_277_an_empty_scene_is_a_project": "[window-run] what it judges is the window's own readings of a"
+        " scene that holds no model: the session state the startup window opens on (has_session with instances 0"
+        " and the current-model cell absent), new project, the 0-model save, the appearance of an empty frame, the"
+        " structure view's one row and the constraint-graph refusal - every one of them is an operator of the"
+        " window program (kNeedsWindow), so a host with no widget has no reading to give. TWO launches: the pad arm"
+        " switches the save path back to \"if it is empty, add one\", and that variable is read when the process"
+        " starts, so it cannot ride along with the control arm's launch. The round trip and the beat's empty result"
+        " set are timeline_dump runs of the command line program, which costs this row no window",
     "test_274_the_handles_follow_the_selection": "[window-run] what it judges is the picture a window draws: the"
         " handles over the selected bone are pixels only a real display produces (the offscreen platform gets no"
         " RHI, and the headless frame does not draw them at all), and the reading it compares them with is that"

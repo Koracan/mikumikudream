@@ -441,6 +441,7 @@ std::string timeline_run_json(const TimelineRun &run) {
         out += ", \"rewound\": " + std::string(sample.rewound ? "true" : "false");
         out += ", \"world_rebuild_reason\": " + json::quote(sample.world_rebuild_reason);
         out += ", \"evaluations\": " + json::integer(sample.evaluations);
+        out += ", \"results\": " + json::integer(static_cast<long long>(sample.results));
         out += ", \"physics_advanced\": " + std::string(sample.physics_advanced ? "true" : "false");
         out += ", \"wrote_edit\": " + std::string(sample.wrote_edit ? "true" : "false");
         out += ", \"cache_mismatch\": " + std::string(sample.cache_mismatch ? "true" : "false");

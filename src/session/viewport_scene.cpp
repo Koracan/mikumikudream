@@ -810,11 +810,8 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
             ": evaluate the session to the target frame (go_to) before assembling - uploading the bytes of another frame is the hardest kind of false green.";
         return scene;
     }
+    //   0 份模型的会话照出一帧：这一批字节里一个实例都没有（顶点与索引都是 0），但帧号、相机与身份都在。
     const Scene &world = session.scene();
-    if (world.models.empty()) {
-        scene.error = "[FAIL] viewport: the session has no model instance (no geometry to assemble)";
-        return scene;
-    }
     const std::size_t instance_count = world.models.size();
     if (session.evaluator().results().size() != instance_count) {
         scene.error = "[FAIL] viewport: the evaluated result does not line up with the scene instance (" +
@@ -873,7 +870,7 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
     const SessionCamera camera = session.camera_at(static_cast<FrameIndex>(request.frame));
     fill_camera(&scene, camera, scene.aspect);
     scene.camera_matrix_sha256 = session.camera_matrix_sha256(static_cast<FrameIndex>(request.frame), scene.aspect);
-    if (request.bones) {
+    if (request.bones && instance_count != 0) {
         if (request.selected_model >= instance_count) {
             scene.error = "[FAIL] viewport: the selected model index " + std::to_string(request.selected_model) +
                           " is out of range: the scene has " + std::to_string(instance_count) +
@@ -894,13 +891,14 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
     }
     scene.identity =
         identity_of(scene, session.preview_text(), session.evaluator().pose_serial(), session.edit_version()).text();
-    scene.log.push_back("[INFO] viewport(session): the CURRENT evaluation of session frame " +
-                        std::to_string(request.frame) +
-                        " of the session"
-                        " (model '" +
-                        world.models[0].name + "', instances " + std::to_string(instance_count) +
-                        "); the strips and the identity come from the same assembly implementation"
-                        " (fill_instance_data)");
+    scene.log.push_back(
+        "[INFO] viewport(session): the CURRENT evaluation of session frame " + std::to_string(request.frame) +
+        " of the session"
+        " (" +
+        (world.models.empty() ? std::string("no model instance at all") : ("model '" + world.models[0].name + "'")) +
+        ", instances " + std::to_string(instance_count) +
+        "); the strips and the identity come from the same assembly implementation"
+        " (fill_instance_data)");
     scene.log.push_back("[INFO] viewport(session): camera source=" + scene.camera_source + " from_track=" +
                         (scene.camera_from_track ? "true" : "false") + " aspect=" + json::number(scene.aspect) +
                         " camera_matrix_sha256=" + scene.camera_matrix_sha256);

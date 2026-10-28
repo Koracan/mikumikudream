@@ -243,6 +243,21 @@ def pose_line_problems(proc, rendered):
             " the session's own diagnosis)" % (rendered, readings[-1])]
 
 
+def row_pattern(row):
+    """目录那一行是一句带 %1..%3 的句子：把占位符换成任意一段值，剩下的字面必须一字不差。"""
+    parts = re.split(r"%\d", row)
+    #   占位符可以是空的（没有当前模型时 model '%1' 里那个名字就是空的）。
+    return re.compile("^" + ".*?".join(re.escape(part) for part in parts) + "$", re.S)
+
+
+def row_problems(table, code, key, rendered, what):
+    row = text_of(table, key, code)
+    if row_pattern(row).match(rendered):
+        return []
+    return ["%s renders %r while the %s row of the catalog is %r with its values filled in"
+            % (what, rendered, code, row)]
+
+
 def describe(block):
     head = block["head"]
     titles = block["titles"]
@@ -444,10 +459,15 @@ class LanguageSelectionTest(unittest.TestCase):
         for code in ("zh", "en"):
             proc, block = self.loaded(**env_for(code))
             panels = block["panels"]
-            self.assertEqual(text_of(self.table, "time_view.no_session", code), panels["time_view_data"],
-                             "the time view cell is not the %s column of the catalog: %r" % (code, panels["time_view_data"]))
-            self.assertEqual(text_of(self.table, "prop.no_session", code), panels["properties_state"],
-                             "the properties-panel cell is not the %s column of the catalog: %r" % (code, panels["properties_state"]))
+            #   票 04：程序一起来就有一份空工程，所以时间视图那一格念的是 time_view.data（帧 + cache + 身份），
+            #   属性面板那一格念的是 prop.state.model（没有当前模型时名字是空的）。
+            problems = row_problems(self.table, code, "time_view.data", panels["time_view_data"], "the time view cell")
+            #   探针把面板那一格的多行读成一格，行与行之间是 "|"：这里要的是第一行（模型那一格）。
+            first_line = re.split(r"[|\n]", panels["properties_state"] or "")[0]
+            problems += row_problems(self.table, code, "prop.state.model", first_line, "the properties-panel cell")
+            self.assertEqual([], problems,
+                             "these cells are not the %s column of the catalog with their own values filled in: %r"
+                             % (code, panels))
             self.assertEqual(text_of(self.table, "time_view.play_tooltip", code), panels["time_view_play_tip"],
                              "the tooltip of the play button is not the %s column of the catalog: %r"
                              % (code, panels["time_view_play_tip"]))
@@ -494,8 +514,9 @@ class LanguageSelectionTest(unittest.TestCase):
         for name, shown in block["tips"].items():
             self.assertEqual("action_tip." + key_suffix(name, ACTION_PREFIX), shown,
                              "when the catalog cannot be read, the status tip has to render the key itself: %r" % shown)
-        self.assertEqual("time_view.no_session", panels["time_view_data"],
-                         "when the catalog cannot be read, the time view cell has to render the key itself: %r" % panels["time_view_data"])
+        self.assertEqual("time_view.data", panels["time_view_data"],
+                         "when the catalog cannot be read, the time view cell has to render the key itself: %r"
+                         % panels["time_view_data"])
 
     def catalog_without(self, victim):
         """把那一行从目录的副本里删掉：产品照常读一份目录，只是少了这一行。"""

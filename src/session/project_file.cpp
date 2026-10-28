@@ -225,10 +225,7 @@ bool project_read(const std::string &text, ProjectDocument *out, std::string *er
     const JsonNode *models = nullptr;
     if (!scene.get_array("models", &models))
         return fail("required field 'project.scene.models' is missing (or it is not an array)");
-    if (models->items.empty()) {
-        return fail(
-            "scene.models is empty: a project file needs at least one model instance (a model reference cannot be empty)");
-    }
+    //   0 份模型的工程是一份工程：scene.models 是空数组就装出一个空场景（有会话、没有模型）。
     long long identity = 0;
     for (std::size_t i = 0; i < models->items.size(); i++) {
         const std::string path = "project.scene.models[" + std::to_string(i) + "]";

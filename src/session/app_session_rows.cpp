@@ -22,7 +22,8 @@ AppOutcome AppSession::select_row(const std::string &row, SelectMode mode, const
                             " Import PMX . VMD / Open Project), so there is no row '" +
                                 asked + "'; nothing was done");
     }
-    const RowModel model = build_row_model(session_->scene(), static_cast<int>(current_model().index));
+    const RowModel model =
+        build_row_model(session_->scene(), static_cast<int>(current_model().index), suggested_project_name());
     const Row *found = find_row(model, identity);
     if (found == nullptr) {
         return note_refusal("select_row", action,
@@ -82,6 +83,12 @@ AppOutcome AppSession::select_row(const std::string &row, SelectMode mode, const
     }
     case RowKind::Camera:
         break;
+    case RowKind::Project:
+        return note_refusal("select_row", action,
+                            "select_row: the row '" + asked +
+                                "' is the project itself (this scene holds no model, so the project row is the whole"
+                                " row model): the selection holds bones and a model, and it has neither here;"
+                                " nothing was done");
     }
     return note_refusal("select_row", action,
                         "select_row: the row '" + asked +

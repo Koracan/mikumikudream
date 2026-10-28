@@ -247,8 +247,11 @@ class TheCandidateKnowsItsModel(unittest.TestCase):
         self.addCleanup(port.close)
         self.assertTrue(self.ask(port, "new_project")["ok"], "new project was refused")
         state = self.state(port)
-        self.assertFalse(state.get("has_session"), "new project left a session behind: %r" % (state,))
+        #   票 04：新工程不是"没有会话"，而是一份空工程：有会话、0 份模型、当前模型那一格缺席。
+        self.assertTrue(state.get("has_session"), "new project left no session: %r" % (state,))
+        self.assertEqual(state.get("instances"), 0, "new project holds a model: %r" % (state,))
         self.assertFalse(state.get("has_model"), "a fresh session reports a model: %r" % (state,))
+        self.assertNotIn("model_index", state, "an empty scene answers a current-model cell: %r" % (state,))
         self.assertEqual(state.get("candidate_poses"), 0,
                          "with no model the answer still reports %r candidate pose(s)"
                          % (state.get("candidate_poses"),))

@@ -208,7 +208,8 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
              : " (a scrub never resets the world: it keeps the state it has, and only the target frame is evaluated;"
                " the frame cache is not consulted, because the bytes of a frame are no longer a function of its number alone)"));
 
-    if (request.model_path.empty() && request.project_load_path.empty()) {
+    //   0 份模型的会话是一个能站住的状态（启动窗口、新建工程、装载一份 0 份模型的工程）：它不是"没有会话"。
+    if (request.model_path.empty() && request.project_load_path.empty() && !request.empty_project) {
         return fail(
             "the timeline needs --model <pmx>: the bone/vertex digests come from the evaluator's own skinning result, and without a model there is no data"
             " (or open a session from a project file with --project-load <file.json>)");
@@ -290,22 +291,25 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         scene_.camera_keyframes = project_.scene_camera_keys;
         scene_.objects = project_.objects;
         scene_.physics.gravity = project_.gravity;
-        camera_source_ = project_.models[0].motion_source.empty()
+        camera_source_ = project_.models.empty() || project_.models[0].motion_source.empty()
                              ? std::string()
                              : ("project(" + project_.models[0].motion_source + ")");
         meta_.camera_track_source = camera_source_;
         meta_.camera_keyframes = scene_.camera_keyframes.size();
         motion_frames = project_.end_record;
         project_record_end_ = project_.end_record;
-        meta_.log.push_back("[INFO] timeline: project file '" + request.project_load_path +
-                            "' loaded: format=" + project_.format + "; " + std::to_string(instance_count) +
-                            " model instance(s): " + references_text + "; the motion is EMBEDDED: bone keys " +
-                            std::to_string(scene_.models[0].motion.bone_keyframe_count()) + " / morph keys " +
-                            std::to_string(scene_.models[0].motion.morph_keyframe_count()) + " / camera keys " +
-                            std::to_string(scene_.camera_keyframes.size()) + "; the load record in the file end=" +
-                            std::to_string(project_.end_record) + " end_live=" + std::to_string(project_.end_live) +
-                            " (the end frame is a DERIVED quantity: recomputed from the keys after loading)");
-        if (!project_.models[0].motion_source.empty()) {
+        meta_.log.push_back(
+            "[INFO] timeline: project file '" + request.project_load_path + "' loaded: format=" + project_.format +
+            "; " + std::to_string(instance_count) +
+            " model instance(s): " + (references_text.empty() ? std::string("<none>") : references_text) +
+            "; the motion is EMBEDDED: bone keys " +
+            std::to_string(scene_.models.empty() ? 0 : scene_.models[0].motion.bone_keyframe_count()) +
+            " / morph keys " +
+            std::to_string(scene_.models.empty() ? 0 : scene_.models[0].motion.morph_keyframe_count()) +
+            " / camera keys " + std::to_string(scene_.camera_keyframes.size()) + "; the load record in the file end=" +
+            std::to_string(project_.end_record) + " end_live=" + std::to_string(project_.end_live) +
+            " (the end frame is a DERIVED quantity: recomputed from the keys after loading)");
+        if (!project_.models.empty() && !project_.models[0].motion_source.empty()) {
             const std::string source_path =
                 project_resolve_reference(request.project_load_path, project_.models[0].motion_source);
             std::vector<std::uint8_t> source_bytes;
@@ -354,7 +358,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                 "the project file records no source motion reference (motion_source is empty) => the carrier self-check has NO VERDICT (it is not passed)";
             meta_.log.push_back("[INFO] timeline: " + carrier_.unchecked_reason);
         }
-    } else {
+    } else if (!request.model_path.empty()) {
         if (!load_model_file(request.model_path, model, load_error, &load_stats)) {
             return fail("cannot read model '" + request.model_path + "':" + load_error);
         }
@@ -448,14 +452,16 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     }
     meta_.end_frame = static_cast<int>(end_frame);
     meta_.start_frame = static_cast<int>(request_.start_frame);
-    meta_.model_name = scene_.models[0].name;
+    meta_.model_name = scene_.models.empty() ? std::string() : scene_.models[0].name;
     scene_.timeline.start = static_cast<FrameIndex>(request_.start_frame);
     scene_.timeline.end = static_cast<FrameIndex>(end_frame);
     scene_.timeline.fps = kTimelineFPS;
     if (!request.project_load_path.empty()) {
         const FrameIndex live = true_max_key_frame(kTheModelTheSessionIsBornOn);
         const FrameIndex record = static_cast<FrameIndex>(end_frame);
-        scene_.models[kTheModelTheSessionIsBornOn].motion.max_frame = live;
+        //   0 份模型的工程没有"那一份模型的 max_frame"要写：末尾仍是按键算出来的派生量（0）。
+        if (!scene_.models.empty())
+            scene_.models[kTheModelTheSessionIsBornOn].motion.max_frame = live;
         scene_.timeline.end = live;
         meta_.log.push_back(
             "[INFO] timeline: project file loaded: the end frame is a DERIVED quantity - the live value recomputed from the keys = " +
@@ -464,15 +470,19 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
             " (the two records are diagnostics only and must NOT overwrite the live value - two values side by side)");
     }
 
-    meta_.log.push_back(
-        "[INFO] timeline: model '" + scene_.models[0].name + "' (" +
-        std::to_string(scene_.models[0].skeleton.bones.size()) + " bones, " +
-        std::to_string(scene_.models[0].vertices.size()) + " vertices) x " + std::to_string(scene_.models.size()) +
-        " instance(s), "
-        "frames " +
-        std::to_string(request_.start_frame) + ".." + std::to_string(end_frame) + " (" +
-        std::to_string(end_frame - request_.start_frame + 1) + " frames), skin=SkeletonEvaluator::skin (read " +
-        std::to_string(load_stats.total_ms()) + " ms)");
+    std::string loaded_line =
+        scene_.models.empty()
+            ? ("[INFO] timeline: this session holds NO model instance (0 of them: a scene with no model), frames ")
+            : ("[INFO] timeline: model '" + scene_.models[0].name + "' (" +
+               std::to_string(scene_.models[0].skeleton.bones.size()) + " bones, " +
+               std::to_string(scene_.models[0].vertices.size()) + " vertices) x " +
+               std::to_string(scene_.models.size()) + " instance(s), frames ");
+    loaded_line += std::to_string(request_.start_frame) + ".." + std::to_string(end_frame) + " (" +
+                   std::to_string(end_frame - request_.start_frame + 1) + " frames)";
+    if (!scene_.models.empty()) {
+        loaded_line += ", skin=SkeletonEvaluator::skin (read " + std::to_string(load_stats.total_ms()) + " ms)";
+    }
+    meta_.log.push_back(loaded_line);
 
     std::string profile_label = request_.profile;
     const int requested_substeps = request_.substeps;
@@ -888,6 +898,7 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame, CursorMove w
                            " (it records the data of frame " + std::to_string(found->second.frame) + " frames) world=" +
                            std::to_string(world_frame_) + " evaluations=" + std::to_string(evaluations_));
             sample.evaluations = evaluations_;
+            sample.results = evaluator_->results().size();
             return sample;
         }
     }
@@ -901,6 +912,8 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame, CursorMove w
         return sample;
     }
     sample.evaluations = evaluations_;
+    //   这一拍之后求值器的结果集有几份：0 份模型的场景上它是 0，而这与"这一拍没有求值"（evaluations 不长）不同。
+    sample.results = evaluator_->results().size();
     const bool recomputed = evaluations_ != evaluations_before_the_seek;
     if (recomputed) {
         PhaseTimer timer(Phase::EvaluationReplay);
