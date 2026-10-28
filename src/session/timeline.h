@@ -429,6 +429,12 @@ struct UndoSubject {
 };
 UndoSubject undo_subject(const UndoEntry &entry);
 
+struct MotionInstall {
+    std::size_t bone_keys = 0;
+    std::size_t morph_keys = 0;
+    std::size_t camera_keys_left_out = 0;
+};
+
 class TimelineSession {
   public:
     TimelineSession();
@@ -436,7 +442,7 @@ class TimelineSession {
 
     bool open(const TimelineRequest &request, std::string *error);
     //   装一份动作进一份模型（导入动作那一路）：相机轨仍归场景，别的一份模型一个字节不动。
-    bool load_motion_into(std::size_t model, const std::string &path, std::string *error);
+    bool load_motion_into(std::size_t model, const std::string &path, MotionInstall *installed, std::string *error);
     //   换 profile 就地重装求值器与步进器，场景里的模型与动作不跟着重开。
     bool switch_profile(const std::string &profile, std::string *error);
     const TimelineRun &meta() const { return meta_; }

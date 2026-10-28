@@ -340,24 +340,17 @@ bool AppSession::reload_with_profile(const std::string &profile, std::string *er
             *error = "there is no session yet - there is no profile to switch";
         return false;
     }
-    if (session_->from_project()) {
-        return load_project(project_path_, error, profile);
-    }
-    //   一份还没存过文件的空工程：换 profile 就是重开同一份空工程（它没有模型可装载）。
-    if (session_->scene().models.empty())
-        return open_an_empty_project(error);
-    //   从模型路径开出来的会话不再按"模型路径 + 动作路径"重开：那会把两份模型与它们各自的动作用路径覆盖掉。
-    const CurrentModel standing = current_model();
+    //   换 profile 换的是求值器与步进器，不是场景：模型、动作、身份、顺序、撤销栈与选择一个都不动，
+    //   所以这条路对从工程文件开出来的会话与从模型文件开出来的会话是同一条。
     if (!session_->switch_profile(profile, error))
         return false;
     session_generation_++;
     phase_totals_reset();
-    selected_key_ = AppSelectedKey{};
-    gizmo_.clear_selection();
-    if (standing.present)
-        gizmo_.stand_on_the_model(standing.index);
     resident_assembly_.forget_the_batch();
-    session_->go_to(static_cast<FrameIndex>(session_->meta().start_frame));
+    const int start = session_->meta().start_frame;
+    const int end = static_cast<int>(session_->timeline_end());
+    const int cursor = session_->display_frame();
+    session_->go_to(static_cast<FrameIndex>(cursor >= start && cursor <= end ? cursor : start));
     if (!session_->last_error().empty()) {
         if (error != nullptr)
             *error = session_->last_error();
@@ -401,10 +394,13 @@ AppOutcome AppSession::toggle_physics(const std::string &action) {
         "physics preview: " + std::string(was_physics ? "off" : "on") + " - the profile of the session is '" + from +
         "' -> '" + now.profile + "' (source " + now.profile_origin + ", substeps " + std::to_string(now.substeps) +
         ", physics=" + std::string(now.physics ? "on" : "off") +
-        "); * the session was REALLY REBUILT (TimelineSession::open: the stepper and the evaluator are both the new profile "
-        "one) => the preview and the EXPORT use the same profile *. The cost stated plainly: a rebuild = the undo stack and the selection"
-        " are cleared and the cursor goes back to the start frame " +
-        std::to_string(now.start_frame) + ".";
+        "); the stepper and the evaluator are both the new profile's (the preview and the EXPORT use the same"
+        " profile), and the switch was made IN PLACE: the " +
+        std::to_string(now.instances) +
+        " model instance(s), their motions, their identities, the scene order, the undo stack (depth " +
+        std::to_string(now.undo_depth) + ", cursor " + std::to_string(now.undo_cursor) +
+        ") and the selection stayed exactly as they were, and the cursor stayed on frame " + std::to_string(now.frame) +
+        ".";
     return finish(std::move(outcome));
 }
 

@@ -271,6 +271,9 @@ def reset_refusal_problems(label, answer, cell, wanted_cell):
 #     推进才动，所以那一下落在所有读数的括号之外。要接住它得让世界自己报"我收到过几次重建请求"
 #     （器械/产品的读数），那是产品的公共面，不在这张票的边界里。
 #     二是共用器械里一个不改变行为的预览名字：外面根本看不出差别，判不了，也不该判。
+#   两处没有读者的 undo 退场：撤销栈里只有"追加一份模型"这一条，点它就把场景清空，而 setup 的后半段
+#   （滞后于游标的那一条臂）本来还要在一份模型上跑；空场景的 live range 是 [0, 0]，游标移不过去，整段
+#   setup 就报错。退场的是两条没人读的回答，下面的判据一条都没少。
 
 
 class TheSwitchAndTheResetTest(unittest.TestCase):
@@ -324,7 +327,6 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
         cls.reset_evidence = cls.named("mmdm.invoke_operator('evidence')['data']")
         cls.reset_digest = cls.edit_digest()
         cls.reset_product = cls.reset_evidence.get("product_sha256")
-        cls.undo_after_reset = cls.script("mmdm.invoke_operator('undo')['data']")
 
         cls.to_export_for_the_refusal = cls.script("mmdm.invoke_operator('set_preview', name=%r)['data']" % EXPORT)
         cls.refusal_state = cls.to_export_for_the_refusal.get("state") or {}
@@ -339,7 +341,6 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
         cls.lag_reset = cls.script("mmdm.invoke_operator('reset_physics')['data']")
         cls.lag_reset_log = log_line(cls.lag_reset)
         cls.lag_after = cls.lag_reset.get("state") or {}
-        cls.lag_undo = cls.script("mmdm.invoke_operator('undo')['data']")
 
         for name, answer in (("set_preview(real-time) for the lagging arm", cls.back_for_the_lag),
                              ("the read at the world frame", cls.read_at_the_world_frame),
