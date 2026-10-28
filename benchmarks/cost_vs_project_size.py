@@ -5,13 +5,16 @@
 结论依赖墙钟的判据有自己的入口（mise run bench），判据只许**同一次跑内的两臂之差**。
 行为那一半（那四相的调用差必须为 0、一条编辑命令一遍摘要都不算、每次编辑真的改了值、样本形状）留在
 tests/test_109_the_cost_stops_growing_with_the_project_size.py 的**快档**里 —— 档位语义一个字没动，
-那一半照旧跑它那一台真窗口。这一份只带**结论依赖墙钟**的那两条：常量、判据函数、控制臂与反证臂照搬，
-一个数都没改（要动任何一个，另立一票并带自己的反证）。
+那一半照旧跑它那一台真窗口。这一份只带**结论依赖墙钟**的那两条：编辑那一条的常量、判据函数、控制臂与
+反证臂照搬，一个数都没改（要动任何一个，另立一票并带自己的反证）。
 
-## 两条待测项：一条判据一条
+## 两条待测项：一条只记、一条判
 
 * read_only_command_slope：同一段只读脚本（选一根骨 + 擦到它已经站着的帧）在 1x / 2x / 4x 动作规模上
-  的 duration_ms，逐对算微秒 / 键的斜率，闸 = MAX_READ_SLOPE_US_PER_KEY（0.5）。
+  的 duration_ms，逐对算微秒 / 键的斜率 —— **只转录，不判**（票 01）。三档各自的毫秒与键数、相邻两档的
+  斜率都进读数，而这条读数里没有一个数会变成判词：它不抛、不让那条读数是 void、也不让整趟跑退出码 11。
+  它什么时候该重新立，写在读数里那一格 restand_on_reading：产品能为一条只读遍历自报「这一趟访问了几个
+  键」时，判据按那个计数重立；绝对毫秒继续只记不判。
 * edit_excess_over_digest_growth：一条真的改了值的编辑命令，除那份编辑数据摘要之外的费
   （excess_ms = duration_ms - edit_digest.ms）的涨幅必须远小于那份摘要自己的涨幅，闸 =
   EDIT_EXCESS_FRACTION（0.25）× 摘要的涨幅。为什么用比例而不是绝对的微秒 / 键：摘要自己就随键数长
@@ -27,9 +30,10 @@ tests/test_109_the_cost_stops_growing_with_the_project_size.py 的**快档**里 
   取最小值见下面 READ_REPEATS / EDIT_REPEATS 那段注释）。
 * **绝对读数只记不判**：每一档的 duration_ms、摘要的 ms、样本的键数都进结果文件，判据只用它们之间的
   差（斜率 / 涨幅差）。**不与存盘基线比**：这一份一次都不读上一次跑的数。
-* 两条判据各带**控制臂**（本次真跑的读数必须绿）与**反证臂**（同一条判据函数喂给「改动前那个形状」
+* 编辑那一半带着**控制臂**（本次真跑的读数必须绿）与**反证臂**（同一条判据函数喂给「改动前那个形状」
   必须红，并点名它判的是哪两档、期望多少、实际拿到多少）。反证臂喂的是**上一版那个形状的登记读数**
-  （生产者写在常量旁边），它**不是产品读数**：职分只有一个 —— 证明这条判据还能红。
+  （生产者写在常量旁边），它**不是产品读数**：职分只有一个 —— 证明这条判据还能红。只读那一半今天一个
+  判词都没有，它的反证是同一条拼法在注入老闸那次跑里的红（tests/test_267）。
 
 ## 复用，不新造第二份
 
@@ -51,8 +55,8 @@ run() 交回 {"command": ..., "preview": ..., "world_frame": ..., "start_frame":
   多行脚本按 \\n 拼成一行（这套命令的线上形态是一段脚本，读的人要能一眼看完）。
 * 本条待测项**自己的**命令行不占这一格（那一格是给读结果文件的人回到产品用的）：它在读数里，
   key = item_argv。
-* readings["duration_ms"] 是**最大那一档**上那条命令的墙钟读数；三档各自那一条、样本的键数与判据自己
-  用的那两个差各自成格，读的人不必猜。编辑那一条 min-of-N 的**胜者**也在读数里逐字点名
+* readings["duration_ms"] 是**最大那一档**上那条命令的墙钟读数；三档各自那一条、样本的键数、相邻两档
+  的斜率与「什么时候重新立」那一格各自成格，读的人不必猜。编辑那一条 min-of-N 的**胜者**也在读数里逐字点名
   （reported_edit_call / reported_edit_repeat），因为胜者的实参随机器变、装不进源码里的字面量。
 """
 import json
@@ -134,17 +138,16 @@ def edit_value(repeat):
     return scale_motion.PROBE_VALUE + repeat * EDIT_VALUE_STEP
 
 
-#: 只读命令的斜率闸（微秒 / 键）。被换掉的那个形状实测是 **2.2 µs/键**（notes-scale §6：同一份
-#: select_bone 在 15038 / 30076 / 60152 键上是 127.6 / 168.8 / 226.4 ms），闸是它的零头。
-MAX_READ_SLOPE_US_PER_KEY = 0.5
+#: 只读那一半的读数里那格「什么时候该重新立」的名字，以及它的答案：**一个读数名**（机读），不是一句散文。
+#: 产品一旦能为一条只读遍历自报「这一趟访问了几个键」，判据就按那个计数重立；绝对毫秒继续只记不判。
+#: 这两处是这条待测项唯一没有判词的证据 —— 读的人与判据读同一格，不必去解析散文。
+RESTAND_CELL = "restand_on_reading"
+RESTAND_ON_READING = "read_only_traversal_keys_touched"
 
 #: 编辑命令那一半的闸：那个括号里除摘要之外那笔账的涨幅，最多只许是那份摘要自己涨幅的这个比例。
 #: （摘要那两遍由括号自己点名求：一条常规编辑命令自己一遍都不算。）
 EDIT_EXCESS_FRACTION = 0.25
 
-#: 反证臂喂进去的"改动前那个形状"：只读命令的逐档读数（生产者 = notes-scale §6 那次真跑，
-#: 同一份 select_bone / 同一台机器家族 / 同一个模型；15038 / 30076 / 60152 键）。
-BEFORE_READ_POINTS = (("scale-1x", 15038, 127.6), ("scale-2x", 30076, 168.8), ("scale-4x", 60152, 226.4))
 #: 反证臂喂进去的"编辑里多一笔产物编码"：一个编辑括号的 duration_ms / edit_digest.ms
 #: （改动前那个形状：产物编码真的在普通编辑里跑过，而它随键数长 —— 那笔账见票 04 §3 的 30.845 ms / 15k 键）。
 BEFORE_EDIT_POINTS = (("scale-1x", 15038, 200.0, 180.0), ("scale-4x", 60152, 700.0, 360.0))
@@ -165,25 +168,12 @@ def slope_us_per_key(earlier, later):
     return (later[1] - earlier[1]) * 1000.0 / float(later[0] - earlier[0])
 
 
-def read_slope_problems(label, points, ceiling_us_per_key):
-    """一段只读脚本在两个规模上的斜率：逐对算，任何一对超过闸就点名那一对与两个数。-> [problem, ...]
+def restand_declaration():
+    """只读那一半「什么时候该重新立」的唯一一份：{读数里那一格的名字: 产品该自报的那一条读数}。
 
-    points = [(档名, 键数, duration_ms), ...]。它只用**两次读数之差**这一个数，所以把它喂成"改动前那个
-    形状"的那一份（2.2 µs/键）照样判 —— 反证臂就是这么做的，不必去改产品。
+    它是一个**名字**，不是一句判词：读的人不必去解析散文，判据与读的人读的是同一格。
     """
-    ordered = sorted(points, key=lambda point: point[1])
-    if len(ordered) < 2:
-        return ["%s: %d reading(s) is not a slope (a comparison needs at least two scales)"
-                % (label, len(ordered))]
-    problems = []
-    for earlier, later in zip(ordered, ordered[1:]):
-        slope = slope_us_per_key((earlier[1], earlier[2]), (later[1], later[2]))
-        if slope > ceiling_us_per_key:
-            problems.append("%s: %s -> %s costs %.3f us per key (%d keys: %r ms -> %d keys: %r ms), over"
-                            " the %.3f us/key ceiling: this command's cost still grows with the project's"
-                            " size" % (label, earlier[0], later[0], slope, earlier[1], earlier[2],
-                                       later[1], later[2], ceiling_us_per_key))
-    return problems
+    return {RESTAND_CELL: RESTAND_ON_READING}
 
 
 def edit_excess_problems(label, points, fraction):
@@ -236,6 +226,47 @@ def cheapest(brackets, key):
     EDIT_REPEATS 那段注释。
     """
     return min(brackets, key=lambda bracket: float(bracket[key]))
+
+
+def read_only_points(scales):
+    """三档规模 -> [(档名, 键数, duration_ms)]：每档取 min-of-N 的**那一个括号**。
+
+    取的是**整个括号**里最小的那一个（不是逐格各取最小）：那一档的毫秒与它自己的那两格分相读数必须来自
+    同一次运行。为什么是 min-of-N 见上面 READ_REPEATS 那段注释。
+    """
+    return [(scale["label"], scale["record"]["keys"],
+             cheapest(scale["reads"], "duration_ms")["duration_ms"]) for scale in scales]
+
+
+def read_only_readings(points, repeats, tracks, span=None):
+    """只读那一半的读数：**只转录，一个斜率都不判**。-> readings
+
+    points = [(档名, 键数, duration_ms), ...]（每档已经取过 min-of-N）。三档各自的毫秒与键数、相邻两档
+    的微秒 / 键斜率、样本的轨道数与帧域、以及「什么时候该重新立」那一格，都逐格写进读数。键数撞上时那
+    一对的斜率**缺席**并说出为什么：除零没有答案，而抛异常会把这条读数变成 void —— 那正是这一票要拿掉
+    的那件事。
+    """
+    ordered = sorted(points, key=lambda point: point[1])
+    if not ordered:
+        return {RESTAND_CELL: RESTAND_ON_READING, "reads_per_scale": repeats,
+                "tracks": tracks, "span": span}
+    readings = {"duration_ms": ordered[-1][2],
+                "reads_per_scale": repeats,
+                "tracks": tracks,
+                "span": span,
+                "item_argv": self_command("read_only_command_slope")}
+    readings.update(restand_declaration())
+    for label, keys, milliseconds in ordered:
+        readings["duration_ms_scale_%s" % label] = milliseconds
+        readings["keys_scale_%s" % label] = keys
+    collisions = key_axis_problems(ordered)
+    readings["key_axis"] = collisions[0] if collisions else "scaled: %s keys" % " / ".join(
+        "%d" % keys for _label, keys, _milliseconds in ordered)
+    if not collisions:
+        for earlier, later in zip(ordered, ordered[1:]):
+            readings["slope_us_per_key_%s_to_%s" % (earlier[0], later[0])] = round(
+                slope_us_per_key((earlier[1], earlier[2]), (later[1], later[2])), 6)
+    return readings
 
 
 def inspect_bones(model):
@@ -320,7 +351,8 @@ def measure_one_scale(session, model, record):
 
 
 def measure_family(item_label):
-    """三档规模在**同一台窗口**上各量一遍（换样本 → 选骨 / 擦回起始帧 → 三个只读括号 + 两个编辑括号）。
+    """三档规模在**同一台窗口**上各量一遍（换样本 → 选骨 / 擦回起始帧 → READ_REPEATS 个只读括号 +
+    EDIT_REPEATS 个编辑括号）。
 
     一台窗口量一档会让窗口自己的预热落进那一档的第一个括号里，两档就不可比 —— 所以三档共用这一台。
     样本落在**唯一**那个临时根下面；每一次重跑都从空目录开始（样本是生成的证据，不是随包的资产）。
@@ -412,49 +444,33 @@ def identity_problems(item_name, ran_line):
 
 
 def read_only_command_slope():
-    """待测项之一：同一段只读脚本在三档规模上的斜率（同一台窗口 / 同一次跑内的两臂之差）。"""
+    """待测项之一：同一段只读脚本在三档规模上的斜率 —— **只记不判**（票 01）。
+
+    这里是这条读数唯一的出口：三档各自的毫秒与键数、相邻两档的斜率与「什么时候该重新立」都进读数，
+    而**没有一个数会变成判词** —— 不抛、不让这条读数是 void、不让整趟跑退出码 11。它以前拿 0.5 微秒 / 键
+    判红，那条红的形状与「这台机器量不出来」一模一样，正是这一票拿掉的那件事。
+    """
     family = measure_family("bench-read-only-slope")
     #   身份与读数说的是同一件事：真的跑的那几条产品命令必须与声明里那一格逐字相同。
     identity = identity_problems("read_only_command_slope", read_command_line())
     if identity:
         raise AssertionError("this item's identity is broken: %s" % " | ".join(identity))
-    points = [(scale["label"], scale["record"]["keys"],
-               cheapest(scale["reads"], "duration_ms")["duration_ms"]) for scale in family["scales"]]
+    points = read_only_points(family["scales"])
     ordered = sorted(points, key=lambda point: point[1])
     arm = cheapest(biggest_scale(family["scales"])["reads"], "duration_ms")
-    premise = key_axis_problems(points)
-    control = read_slope_problems("the read-only command", points, MAX_READ_SLOPE_US_PER_KEY)
-    red = read_slope_problems("the shape this criterion replaced", BEFORE_READ_POINTS,
-                              MAX_READ_SLOPE_US_PER_KEY)
+    readings = read_only_readings(points, READ_REPEATS, family["scales"][0]["record"]["tracks"],
+                                  family["scales"][0]["record"]["span"])
     note("the read-only command, one point per scale (the least of %d repeats each): %s"
          % (READ_REPEATS, " | ".join("%s keys=%d duration_ms=%r" % point for point in ordered)))
-    note("the read-only command slopes: %s (ceiling %.4f us/key)"
-         % (" | ".join("%s -> %s = %.4f us/key"
-                       % (earlier[0], later[0],
-                          slope_us_per_key((earlier[1], earlier[2]), (later[1], later[2])))
-                       for earlier, later in zip(ordered, ordered[1:])),
-            MAX_READ_SLOPE_US_PER_KEY))
-    summarize_arms("the read-only command", control, red)
-    if premise or control:
-        raise AssertionError("the read-only command's cost still grows with the project's size (this"
-                             " run's own two-arm comparison on one window, the least of %d repeats each):"
-                             " %s" % (READ_REPEATS, " | ".join(premise + control)))
-    if not red:
-        raise AssertionError("a command that costs 2.2 us per key is still judged flat, so this criterion"
-                             " spins on nothing: its red arm is fed %r and came back with no problem at all"
-                             % (BEFORE_READ_POINTS,))
-    readings = {"duration_ms": arm["duration_ms"],
-                "ceiling_us_per_key": MAX_READ_SLOPE_US_PER_KEY,
-                "reads_per_scale": READ_REPEATS,
-                "item_argv": self_command("read_only_command_slope"),
-                "tracks": family["scales"][0]["record"]["tracks"],
-                "span": family["scales"][0]["record"]["span"]}
-    for label, keys, milliseconds in ordered:
-        readings["duration_ms_scale_%s" % label] = milliseconds
-        readings["keys_scale_%s" % label] = keys
-    for earlier, later in zip(ordered, ordered[1:]):
-        readings["slope_us_per_key_%s_to_%s" % (earlier[0], later[0])] = round(
-            slope_us_per_key((earlier[1], earlier[2]), (later[1], later[2])), 6)
+    note("the read-only command slopes, recorded and never judged: %s"
+         % " | ".join("%s -> %s = %s us/key"
+                      % (earlier[0], later[0],
+                         readings.get("slope_us_per_key_%s_to_%s" % (earlier[0], later[0]),
+                                      "not a slope (two scales share one key count)"))
+                      for earlier, later in zip(ordered, ordered[1:])))
+    note("the re-stand condition of this item: %s=%s -- when the product reports how many keys a"
+         " read-only traversal touched, the judgement gets re-stood on that count, and the"
+         " milliseconds above stay record-only" % (RESTAND_CELL, RESTAND_ON_READING))
     return {"command": declared_command("read_only_command_slope"),
             "guest_exe": os.path.abspath(gui_environment().exe),
             "preview": arm.get("preview"), "world_frame": arm.get("world_frame"),
@@ -532,15 +548,18 @@ def edit_excess_over_digest_growth():
 #: edit_value(i) 的 repr（第 3、4 笔因此带着浮点的长尾 12.345878899999999），那两行点名求摘要的命令也在
 #: 同一格里 —— 那不是笔误：这条通道要求**逐字节**相同，identity_problems() 拿它跟当场真的跑过的那几条
 #: 命令对账，对不上就红。
-# BENCH-ITEM: read_only_command_slope -- one read-only session action's cost per key across the 1x / 2x / 4x motion scales
+# BENCH-ITEM: read_only_command_slope -- one read-only session action's cost per key across the 1x / 2x / 4x motion scales, recorded and never judged
 # BENCH-ITEM: edit_excess_over_digest_growth -- the edit work that is NOT the edit-data digest, against that digest's own growth
 BENCH_ITEMS = (
     bench_item("read_only_command_slope",
-               "the contract this reads: one session action's fixed cost does not grow with the project's"
-               " size. The two arms are the same read-only script measured on ONE offscreen window at 1x /"
-               " 2x / 4x motion scale (15038 / 30076 / 60152 keys, one shared frame domain), the least of 4"
-               " brackets each; the criterion is the us/key slope between two of those scales (ceiling 0.5),"
-               " never an absolute number",
+               "one read-only session action's cost per key across the 1x / 2x / 4x motion scales, RECORDED"
+               " AND NEVER JUDGED: the same read-only script measured on ONE offscreen window at 1x / 2x / 4x"
+               " motion scale (15038 / 30076 / 60152 keys, one shared frame domain), the least of 4 brackets"
+               " each, and the us/key slope between two of those scales written down with no ceiling over it."
+               " This item hands back a reading whatever the slope is: it never voids a run, so a red here"
+               " cannot be mistaken for a machine that could not measure. It gets a criterion back when the"
+               " product reports how many keys a read-only traversal touched (the reading cell"
+               " restand_on_reading names it); until then absolute milliseconds stay record-only",
                "mmdm.invoke_operator('select_bone', index=0)['data'] | mmdm.invoke_operator('set_frame', frame=0)['data']",
                read_only_command_slope),
     bench_item("edit_excess_over_digest_growth",
