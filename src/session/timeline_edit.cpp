@@ -753,24 +753,41 @@ bool TimelineSession::save_project(const std::string &path, std::size_t model, P
     return true;
 }
 
-bool TimelineSession::write_motion_bytes(std::vector<std::uint8_t> *out, std::string *error) {
-    if (scene_.models.empty()) {
+bool TimelineSession::write_motion_bytes(std::size_t model, std::vector<std::uint8_t> *out, std::string *error) {
+    if (model >= scene_.models.size()) {
         if (error != nullptr)
-            *error = "the session has no model instance (no motion to encode)";
+            *error = "this scene holds " + std::to_string(scene_.models.size()) +
+                     " model instance(s) and the one whose motion was asked for is not one of them";
         return false;
     }
-    Motion camera_motion;
-    camera_motion.camera_keyframes = scene_.camera_keyframes;
     const MotionReproduction reproduction =
-        reproduce_motion(scene_.models[0], camera_motion, std::vector<std::uint8_t>(), UnkeyedPlacement::Anchored);
+        reproduce_motion(scene_.models[model], Motion(), std::vector<std::uint8_t>(), UnkeyedPlacement::Anchored);
     if (!reproduction.ok) {
         if (error != nullptr)
-            *error = "encoding the motion of the session into VMD failed:" + reproduction.error;
+            *error = "encoding this model's motion into VMD failed:" + reproduction.error;
         return false;
     }
     for (const std::string &line : reproduction.warnings)
         log_.push_back("[WARN] vmd: " + line);
     *out = reproduction.bytes;
+    return true;
+}
+
+bool TimelineSession::write_camera_bytes(std::vector<std::uint8_t> *out, std::string *error) {
+    io::VmdFile file;
+    file.version = 2;
+    file.camera_keys.reserve(scene_.camera_keyframes.size());
+    for (const CameraKeyframe &keyframe : scene_.camera_keyframes)
+        file.camera_keys.push_back(to_vmd_camera_key(keyframe));
+    std::vector<std::string> warnings;
+    std::string write_error;
+    if (!io::write_vmd_bytes(file, *out, &write_error, &warnings)) {
+        if (error != nullptr)
+            *error = "encoding this scene's camera track into VMD failed:" + write_error;
+        return false;
+    }
+    for (const std::string &line : warnings)
+        log_.push_back("[WARN] vmd: " + line);
     return true;
 }
 

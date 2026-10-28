@@ -63,15 +63,28 @@ AppPhysics AppSession::physics() {
     return evidence;
 }
 
-AppEvidence AppSession::evidence() {
+AppEvidence AppSession::evidence(std::size_t model) const {
     AppEvidence evidence;
     if (session_ == nullptr)
         return evidence;
     evidence.has_session = true;
-    const EditProductEvidence product = product_evidence(*session_);
+    const Scene &scene = session_->scene();
+    if (model >= scene.models.size()) {
+        evidence.problem = "this scene holds " + std::to_string(scene.models.size()) +
+                           " model instance(s) and this reading names none of them";
+        return evidence;
+    }
+    const ModelInstance &instance = scene.models[model];
+    evidence.model = model;
+    evidence.model_identity = session_->model_identity_cell(model);
+    evidence.bones = instance.skeleton.bones.size();
+    const EditProductEvidence product = product_evidence(*session_, model);
     evidence.product_ok = product.ok;
     evidence.product_bytes = product.bytes;
     evidence.product_sha256 = product.sha256;
+    evidence.bone_keys = product.bone_keys;
+    evidence.morph_keys = product.morph_keys;
+    evidence.camera_keys = product.camera_keys;
     evidence.problem = product.problem;
     return evidence;
 }
@@ -223,7 +236,7 @@ AppOutcome AppSession::controller_value_command(AppControllerValue *reading, con
     return finish_a_reading(std::move(outcome));
 }
 
-AppOutcome AppSession::evidence_command(AppEvidence *reading, const std::string &action) {
+AppOutcome AppSession::evidence_command(AppEvidence *reading, const ModelAddress &model, const std::string &action) {
     AppOutcome outcome = begin("evidence", action);
     if (session_ == nullptr) {
         outcome.status = "refused";
@@ -232,21 +245,30 @@ AppOutcome AppSession::evidence_command(AppEvidence *reading, const std::string 
         last_error_ = outcome.message;
         return finish_a_reading(std::move(outcome));
     }
-    const AppEvidence found = evidence();
+    std::size_t target = 0;
+    if (!the_model_this_call_names(model, "evidence", &outcome, &target)) {
+        if (reading != nullptr)
+            *reading = AppEvidence{};
+        return finish_a_reading(std::move(outcome));
+    }
+    const AppEvidence found = evidence(target);
     if (reading != nullptr)
         *reading = found;
     if (!found.product_ok) {
         outcome.status = "refused";
-        outcome.message = "evidence: the product this session's motion encodes to right now cannot be"
-                          " produced (" +
-                          found.problem + "); nothing was done";
+        outcome.message = "evidence: the product the motion of " + model_cell(*session_, target) +
+                          " encodes to right now cannot be produced (" + found.problem + "); nothing was done";
         last_error_ = outcome.message;
         return finish_a_reading(std::move(outcome));
     }
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "evidence: this session's motion encodes to " + std::to_string(found.product_bytes) +
-                      " bytes, sha256=" + found.product_sha256 + " (produced because this request named it)";
+    outcome.message = "evidence: " + model_cell(*session_, target) + " encodes to " +
+                      std::to_string(found.product_bytes) + " bytes, sha256=" + found.product_sha256 + " (" +
+                      std::to_string(found.bones) + " bones, " + std::to_string(found.bone_keys) + " bone key(s), " +
+                      std::to_string(found.morph_keys) + " morph key(s), " + std::to_string(found.camera_keys) +
+                      " camera key(s); produced because this request named it, and a model's product carries no"
+                      " camera track - the scene's track has its own door)";
     return finish_a_reading(std::move(outcome));
 }
 

@@ -109,7 +109,7 @@ OperatorResult run_evidence(SessionMarker &marker, const Params &params, const s
         return the_refusal(early);
     AppSession &session = the_session(marker);
     AppEvidence evidence;
-    const AppOutcome outcome = session.evidence_command(&evidence);
+    const AppOutcome outcome = session.evidence_command(&evidence, the_model_this_call_names(params));
     return the_answer(session, "evidence", outcome, surface, &evidence);
 }
 
@@ -294,7 +294,27 @@ OperatorResult run_export_baked_vmd(SessionMarker &marker, const Params &params,
         return the_refusal(early);
     AppSession &session = the_session(marker);
     return the_answer(session, "export_baked_vmd",
-                      SessionLibraryDoor::export_baked_vmd(session, mmdm::param_text(params, "path")), surface);
+                      SessionLibraryDoor::export_baked_vmd(session, the_model_this_call_names(params),
+                                                           mmdm::param_text(params, "path")),
+                      surface);
+}
+
+std::string refusal_export_camera(const SessionMarker *session, const Params &params, const std::string &) {
+    if (const std::string early = before_touching_the_session(session, "export_camera"); !early.empty())
+        return early;
+    if (mmdm::param_text(params, "path").empty()) {
+        return "export_camera: refusing: this call names no path, and a camera track is written to a file - name the"
+               " file to write it to; nothing was written";
+    }
+    return {};
+}
+OperatorResult run_export_camera(SessionMarker &marker, const Params &params, const std::string &surface) {
+    const std::string early = refusal_export_camera(&marker, params, surface);
+    if (!early.empty())
+        return the_refusal(early);
+    AppSession &session = the_session(marker);
+    return the_answer(session, "export_camera",
+                      SessionLibraryDoor::export_camera(session, mmdm::param_text(params, "path")), surface);
 }
 
 std::string refusal_dump_bones(const SessionMarker *session, const Params &params, const std::string &) {
@@ -1027,6 +1047,7 @@ const SessionDeclImpl kOpenCameraRow{run_open_camera, refusal_open_camera};
 const SessionDeclImpl kOpenProjectRow{run_open_project, refusal_open_project};
 const SessionDeclImpl kSaveProjectRow{run_save_project, refusal_save_project};
 const SessionDeclImpl kExportBakedVmdRow{run_export_baked_vmd, refusal_export_baked_vmd};
+const SessionDeclImpl kExportCameraRow{run_export_camera, refusal_export_camera};
 const SessionDeclImpl kDumpBonesRow{run_dump_bones, refusal_dump_bones};
 const SessionDeclImpl kSetFrameRow{run_set_frame, refusal_set_frame};
 const SessionDeclImpl kSelectBoneRow{run_select_bone, refusal_select_bone};

@@ -10,8 +10,14 @@ action 集合与菜单接线由 test_59 判，入口参数两向对账仍在本�
 
 第二轮（误咬表）：又删了 8 条（逐字节那条里已断言的落地、消息里的参数拼法、状态栏前缀、菜单项、项目文件参数拼法、队列拒绝格、读回走哪个函数、真资产骨数 206）。重新立的条件：某个入口不再被留下那条判。
 
-削过（票 15c）：删了读回的两句判词（could not be read / NOT on disk at all）；两条红路径仍由点名那条路径、不重试的调用次数与盘上有没有那份字节判。重新立的条件：读回把不成的那一面做成答案里的一格。"""
+削过（票 15c）：删了读回的两句判词（could not be read / NOT on disk at all）；两条红路径仍由点名那条路径、不重试的调用次数与盘上有没有那份字节判。重新立的条件：读回把不成的那一面做成答案里的一格。
+
+改形（票 08）：原来那一条判"交给烘焙算子的动作与源 VMD 逐字节相同"，而那时的相等是靠把场景的镜头轨焊进
+一份模型的产物换来的；镜头轨不再进一份模型的产物之后，那句话判的就不是同一件事了，而它真正拦的那件坏
+事（源 VMD 的模型半边被改写、或者产物的字节里混进场景的镜头轨）仍然要有人看着，所以它改成判"交给算子的
+动作 = 源 VMD 去掉镜头那一段之后的字节，且产物里镜头键 0 条"。期望值取自资产自己的字节与 VMD 容器的分段。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+import hashlib
 import os
 import re
 import shutil
@@ -27,6 +33,7 @@ for _extra in (HERE, TOOLS):
     if _extra not in sys.path:
         sys.path.insert(0, _extra)
 
+import fixture_bytes as fb  # noqa: E402
 import hashing  # noqa: E402
 from door_support import door  # noqa: E402
 from gui_entries_support import PARAM_ROW, declared_params_of  # noqa: E402
@@ -90,7 +97,7 @@ DIALOG_LINE = re.compile(
     r"source=(?P<source>\S+) path=(?P<path>.*)$")
 PRODUCT = re.compile(r"the product (?P<bytes>\d+) bytes sha256=(?P<sha>[0-9a-f]{64})")
 MOTION = re.compile(r"materialised (?P<bytes>\d+) bytes sha256=(?P<sha>[0-9a-f]{64}), the single encoder "
-                    r"reproduce_motion; byte-for-byte identical to the source motion=(?P<same>[01])")
+                    r"reproduce_motion\)")
 PARAMS = re.compile(r"\(arguments:(?P<params>.*?)\); the motion")
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
@@ -104,6 +111,11 @@ def sha256_of(relative):
 
 def size_and_sha256_of(relative):
     return atomic_bake.read_once(absolute(relative))[1][:2]
+
+
+def source_bytes(relative):
+    """一次读回那几个字节：与 sha256_of 同一个读法，只是把字节也拿回来。"""
+    return atomic_bake.read_once(absolute(relative), with_blob=True)[1][2]
 
 
 def listing(relative):
@@ -285,14 +297,33 @@ class ProductMatchesTheCliByteForByteTest(unittest.TestCase):
               % (self.cli_product, self.cli_size, self.cli_sha))
         print("[T63] the same sha256=%s (the two commands:\n%s)" % (self.cli_sha, self.note))
 
-    def test_the_motion_handed_to_the_operator_is_the_session_motion_byte_for_byte(self):
-        fields = motion_fields(export_step(self.proc))
-        self.assertIsNotNone(fields, export_step(self.proc)["raw"])
-        self.assertEqual(fields["same"], "1", "the session motion of the fixture should reproduce the source"
-                         " VMD byte for byte: %s" % fields)
-        self.assertEqual(fields["sha"], sha256_of(FIXTURE_MOTION),
-                         "the materialised motion is not the same batch of bytes as the source VMD: %s" % fields)
-        self.assertGreater(int(fields["bytes"]), 0, fields)
+    def test_the_motion_handed_to_the_operator_is_the_model_half_byte_for_byte(self):
+        """这一份模型的产物只带它的骨与形态：交给算子的动作正是源 VMD 去掉镜头那一段之后的字节。
+
+        原来这一条判的是"交给算子的动作与源 VMD 逐字节相同"，也就是把场景的镜头轨算进一份模型的产物里；
+        两份模型住进一个场景之后那句话不再成立，而它判的事实（源 VMD 的模型半边一个字节没被改写）仍然成立，
+        所以改形不删。期望值取自资产自己的字节与 VMD 容器的分段，不取自被测实现：一个仍然把镜头轨焊进
+        产物里的实现，交出来的字节比这多出那 61 字节一条的镜头段，这一条因此必红。
+        """
+        step = export_step(self.proc)
+        fields = motion_fields(step)
+        self.assertIsNotNone(fields, step["raw"])
+        source = source_bytes(FIXTURE_MOTION)
+        expected = fb.without_the_camera_section(source)
+        self.assertTrue(fb.vmd(source)["camera_keys"],
+                        "the fixture carries no camera key: with an empty camera section the source VMD and its"
+                        " model half are the same bytes, and this arm would judge nothing")
+        self.assertEqual(int(fields["bytes"]), len(expected),
+                         "the motion handed to the operator is %s bytes and the model half of the source VMD is %d"
+                         " bytes (the difference is %d: one 61-byte camera record each?): %s"
+                         % (fields["bytes"], len(expected), int(fields["bytes"]) - len(expected), fields))
+        self.assertEqual(fields["sha"], hashlib.sha256(expected).hexdigest(),
+                         "the materialised motion is not the model half of the source VMD (its bytes with the"
+                         " camera section emptied): %s" % fields)
+        product = fb.vmd(source_bytes(self.product))
+        self.assertEqual(product["camera_keys"], [],
+                         "the product carries the scene's camera keys %r: a camera track belongs to the scene and"
+                         " has its own door" % (product["camera_keys"],))
 
 class ProjectSessionExportsTheSameBytesTest(unittest.TestCase):
     @classmethod

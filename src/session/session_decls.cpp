@@ -59,10 +59,12 @@ const std::vector<SessionDecl> &session_decls() {
          OperatorVisibility::Visible,
          gui::kLogRow},
         {"evidence",
-         {},
-         "the product this session's motion encodes to right now, produced because this request names it:"
-         " its byte count and the sha256 of those bytes (the edit data's own content digest is a separate"
-         " named request: digest)",
+         {{"model", the_model_named, "", "", false, kWayInvoke, ParamType::Text}},
+         "the product the motion of the model this call names encodes to right now, produced because this request"
+         " names it: which model it is (index, identity, name, bones), its byte count, the sha256 of those bytes,"
+         " and how many bone / morph / camera keys are in them (a model's product carries no camera key: the scene's"
+         " track is the scene's). Left out (or None) means the current model (the edit data's own content digest is"
+         " a separate named request: digest)",
          SessionDeclKind::NamedReading,
          SessionDeclContext::Session,
          false,
@@ -303,8 +305,11 @@ const std::vector<SessionDecl> &session_decls() {
          OperatorVisibility::Visible,
          gui::kSaveProjectRow},
         {"export_baked_vmd",
-         {{"path", "where to write the baked VMD", "", "", true, kWayInvoke, ParamType::Text}},
-         "bake the session motion and write it as a VMD: export_baked_vmd(path)",
+         {{"model", the_model_named, "", "", false, kWayInvoke, ParamType::Text},
+          {"path", "where to write the baked VMD", "", "", true, kWayInvoke, ParamType::Text}},
+         "bake the motion of the model this call names and write it as a VMD: the product carries that model's bones"
+         " and shapes and no camera key at all (the scene's camera track has its own door, export_camera). Left out"
+         " (or None) means the current model: export_baked_vmd(model, path)",
          SessionDeclKind::Action,
          SessionDeclContext::Session,
          false,
@@ -312,6 +317,18 @@ const std::vector<SessionDecl> &session_decls() {
          SessionDeclFaceKind::Interactive,
          OperatorVisibility::Visible,
          gui::kExportBakedVmdRow},
+        {"export_camera",
+         {{"path", "where to write the scene's camera track as a VMD", "", "", true, kWayInvoke, ParamType::Text}},
+         "export the scene's camera track as a VMD whose keys are camera keys only (0 bone keys, 0 morph keys): a"
+         " camera track belongs to the SCENE and not to a model, so this names no model and works in a scene that"
+         " holds none. A model's own product is export_baked_vmd's business: export_camera(path)",
+         SessionDeclKind::Action,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
+         gui::kExportCameraRow},
         {"dump_bones",
          {
              {"model",

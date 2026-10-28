@@ -598,7 +598,7 @@ FileDialogResult AppSession::ask_the_user_for_a_path(FileDialogKind kind) {
     if (kind == FileDialogKind::SaveProject)
         request.suggested = suggested_project_name();
     if (kind == FileDialogKind::ExportBakedVmd)
-        request.suggested = suggested_export_name();
+        request.suggested = suggested_export_name(current_model().index);
     return ask_for_a_path(request);
 }
 
@@ -765,7 +765,7 @@ void AppSession::set_event_loop_pump(std::function<void()> pump) { pump_ = std::
 
 void AppSession::request_export_cancel() { export_cancel_requested_.store(true); }
 
-AppOutcome AppSession::export_baked_vmd(const std::string &path, const std::string &action) {
+AppOutcome AppSession::export_baked_vmd(const ModelAddress &model, const std::string &path, const std::string &action) {
     if (export_in_progress_) {
         AppOutcome outcome = begin("export_baked_vmd", action);
         outcome.status = "refused";
@@ -788,31 +788,44 @@ AppOutcome AppSession::export_baked_vmd(const std::string &path, const std::stri
         outcome.export_problem = outcome.message;
         return finish(std::move(outcome));
     }
-    if (!state().has_motion) {
-        AppOutcome outcome = begin("export_baked_vmd", action);
-        outcome.status = "refused";
-        outcome.message =
-            "export baked VMD: this session has no motion yet" +
-            std::string(session_->scene().models.empty() ? " and no model either (an empty project)"
-                                                         : " (only a model)") +
-            " - what is baked is THIS SESSION'S MOTION, with no motion there is nothing to collapse into pure FK."
-            " Import a .vmd first, or open a project with an embedded motion.";
-        last_error_ = outcome.message;
-        outcome.export_problem = outcome.message;
-        return finish(std::move(outcome));
+    AppOutcome addressed = begin("export_baked_vmd", action);
+    std::size_t target = 0;
+    if (session_->scene().models.empty()) {
+        addressed.status = "refused";
+        addressed.message =
+            "export baked VMD: this scene holds 0 model instance(s) - there is no motion yet and no model either (an"
+            " empty project): what is baked is the motion of ONE model, named by the identity the readings report, so"
+            " with no model there is nothing to collapse into pure FK. Import a .pmx first, or open a project that"
+            " carries one.";
+        last_error_ = addressed.message;
+        addressed.export_problem = addressed.message;
+        return finish(std::move(addressed));
+    }
+    if (!the_model_this_call_names(model, "export_baked_vmd", &addressed, &target))
+        return finish(std::move(addressed));
+    const ModelInstance &named_model = session_->scene().models[target];
+    if (named_model.motion.empty() && named_model.motion_source.empty()) {
+        addressed.status = "refused";
+        addressed.message = "export baked VMD: " + model_cell(*session_, target) +
+                            " carries no motion yet - what is baked is that model's OWN motion, and with no motion"
+                            " there is nothing to collapse into pure FK. Open a .vmd on it first, or open a project"
+                            " whose file carries that model's keys.";
+        last_error_ = addressed.message;
+        addressed.export_problem = addressed.message;
+        return finish(std::move(addressed));
     }
     std::string resolved = path;
     FileDialogResult origin;
     if (resolved.empty()) {
         FileDialogRequest request = file_dialog_request(FileDialogKind::ExportBakedVmd);
-        request.suggested = suggested_export_name();
+        request.suggested = suggested_export_name(target);
         const FileDialogResult answer = ask_for_a_path(request);
         if (!answer.answered)
             return dialog_outcome("export_baked_vmd", action, answer);
         resolved = answer.path;
         origin = answer;
     }
-    return do_export_baked_vmd(resolved, action, origin);
+    return do_export_baked_vmd(target, resolved, action, origin);
 }
 std::string the_export_hold_dir() {
     const char *const hold = mmdm::environment("MMDM_EXPORT_HOLD");
@@ -847,7 +860,7 @@ void hold_here_until_the_criterion_says_go(const std::string &dir, bool *held,
     }
 }
 
-AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const std::string &action,
+AppOutcome AppSession::do_export_baked_vmd(std::size_t model, const std::string &resolved, const std::string &action,
                                            const FileDialogResult &origin) {
     // 取消旗标残留会把下一次导出也杀掉（没人按过的取消变成静默状态）。
 
@@ -882,16 +895,24 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
     std::error_code target_probe_error;
     const bool target_existed = std::filesystem::is_regular_file(fs_target, target_probe_error);
 
+    outcome.export_model = model;
+    outcome.export_model_identity = session_->model_identity_cell(model);
+    const std::string export_model_path = session_->scene().models[model].source_path;
+    if (export_model_path.empty()) {
+        return refuse("export baked VMD " + quote(resolved) + ": " + model_cell(*session_, model) +
+                      " records no source file on disk, so the bones and shapes of that model cannot be read to"
+                      " bake them; nothing was written out.");
+    }
     outcome.export_attempted = true;
     std::vector<std::uint8_t> motion_bytes;
     std::string encode_error;
-    if (!session_->write_motion_bytes(&motion_bytes, &encode_error)) {
-        return refuse("export baked VMD: encoding THIS SESSION'S MOTION into VMD failed:" + encode_error +
+    if (!session_->write_motion_bytes(model, &motion_bytes, &encode_error)) {
+        return refuse("export baked VMD: encoding the motion of " + model_cell(*session_, model) +
+                      " into VMD failed:" + encode_error +
                       " (the only encoder = reproduce_motion in eval/vmd_draft.h) - not one byte was written out.");
     }
     outcome.export_motion_bytes = motion_bytes.size();
     outcome.export_motion_sha256 = sha256_of_bytes(motion_bytes);
-    outcome.export_motion_matches_source = session_->carrier().matches_source;
 
     const std::filesystem::path temp_root = std::filesystem::temp_directory_path(fs_error);
     if (fs_error) {
@@ -911,24 +932,24 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
                       fs_error.message() + " (not one byte was written out)");
     }
     outcome.export_scratch = scratch.string();
-    const std::filesystem::path session_motion = scratch / "session-motion.vmd";
+    const std::filesystem::path model_motion = scratch / "model-motion.vmd";
     {
         std::string write_error;
-        if (!write_binary_bytes(session_motion.string(), motion_bytes.data(), motion_bytes.size(), &write_error)) {
+        if (!write_binary_bytes(model_motion.string(), motion_bytes.data(), motion_bytes.size(), &write_error)) {
             std::filesystem::remove_all(scratch, fs_error);
-            return refuse("export baked VMD: cannot write the temporary motion file " + quote(session_motion.string()) +
+            return refuse("export baked VMD: cannot write the temporary motion file " + quote(model_motion.string()) +
                           ":" + write_error +
                           " (the temporary directory has been deleted; not one byte was written out)");
         }
     }
-    outcome.export_motion_path = session_motion.string();
+    outcome.export_motion_path = model_motion.string();
 
     const TimelineRun &meta = session_->meta();
     const int start_frame = meta.start_frame;
     const int end_frame = static_cast<int>(session_->timeline_end());
     mmdm::Params params;
-    params["model"] = source_of_the_current_model();
-    params["motion"] = session_motion.string();
+    params["model"] = export_model_path;
+    params["motion"] = model_motion.string();
     params["output-dir"] = scratch.string();
     params["start"] = std::to_string(start_frame);
     params["end"] = std::to_string(end_frame);
@@ -952,7 +973,6 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
     outcome.export_operator = "bake";
     outcome.export_params = params_text;
 
-    const std::string export_model_path = source_of_the_current_model();
     const long long export_frame_total = end_frame - static_cast<long long>(start_frame) + 1;
 
     std::shared_ptr<ExportJob> job = std::make_shared<ExportJob>();
@@ -1248,21 +1268,113 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
         " bytes sha256=" + outcome.export_product_sha256 +
         "; what run_operator(\"bake\") through the OPERATOR ENTRY runs is"
         " is the SAME operator (arguments:" +
-        params_text +
-        "); the motion handed to the operator is THIS SESSION'S MOTION"
-        " (materialised " +
+        params_text + "); it baked " + model_cell(*session_, model) + ", whose source is " + quote(export_model_path) +
+        "; the motion handed to the operator is THAT MODEL'S OWN MOTION (materialised " +
         std::to_string(outcome.export_motion_bytes) + " bytes sha256=" + outcome.export_motion_sha256 +
-        ", the single encoder reproduce_motion; byte-for-byte identical to the source motion=" +
-        (outcome.export_motion_matches_source ? "1" : "0") +
-        "); * the source PMX / source VMD "
+        ", the single encoder reproduce_motion) - its bone and morph keys and no camera key at all, because the"
+        " scene's camera track is the scene's and has its own door (export_camera): " +
+        std::to_string(session_->scene().camera_keyframes.size()) +
+        " of them stayed out of this product; * the source PMX / source VMD "
         "are not written by a single byte, and the product directory holds exactly one more file (the operator manifest is written into the temporary directory and"
         " was deleted along with it) *" +
         export_progress_text(outcome.export_progress);
     return finish(std::move(outcome));
 }
 
-std::string AppSession::suggested_export_name() const {
-    const std::string source = source_of_the_current_model();
+AppOutcome AppSession::export_camera(const std::string &path, const std::string &action) {
+    AppOutcome outcome = begin("export_camera", action);
+    if (session_ == nullptr) {
+        outcome.status = "refused";
+        outcome.message = "export camera: there is no session yet (first File -> New Project, or open a project"
+                          " file) - a camera track belongs to the SCENE, and a session is what holds one.";
+        last_error_ = outcome.message;
+        outcome.export_problem = outcome.message;
+        return finish(std::move(outcome));
+    }
+    return do_export_camera(path, action);
+}
+
+AppOutcome AppSession::do_export_camera(const std::string &resolved, const std::string &action) {
+    AppOutcome outcome = begin("export_camera", action);
+    outcome.file_path = resolved;
+    const auto refuse = [&outcome, this](const std::string &why) {
+        outcome.status = "refused";
+        outcome.message = why;
+        outcome.export_problem = why;
+        last_error_ = why;
+        return finish(outcome);
+    };
+    if (resolved.empty()) {
+        return refuse("export camera: this call names no path, and a camera track is written to a file - name one"
+                      " (nothing was written)");
+    }
+    const std::vector<CameraKeyframe> &track = session_->scene().camera_keyframes;
+    if (track.empty()) {
+        return refuse("export camera " + quote(resolved) +
+                      ": this scene holds no camera track at all (0 camera keys), so there is nothing to write - the"
+                      " door that loads one is open_camera; this one writes the track the scene already has, and it"
+                      " did not touch " +
+                      quote(resolved));
+    }
+    const std::filesystem::path fs_target = std::filesystem::u8path(resolved);
+    std::error_code fs_error;
+    const std::filesystem::path parent = fs_target.parent_path();
+    if (!parent.empty() && !std::filesystem::is_directory(parent, fs_error)) {
+        return refuse("export camera " + quote(resolved) +
+                      ": the DIRECTORY to write into does not exist:" + quote(parent.string()) +
+                      " - create the directory first, then export; this layer does NOT create the directory for you,"
+                      " and leaves NO half product behind.");
+    }
+    if (std::filesystem::is_directory(fs_target, fs_error)) {
+        return refuse("export camera " + quote(resolved) +
+                      ": the target is already a DIRECTORY, cannot write into it - the product path must point at a"
+                      " file (this layer does not guess which one you meant).");
+    }
+    std::vector<std::uint8_t> bytes;
+    std::string encode_error;
+    if (!session_->write_camera_bytes(&bytes, &encode_error)) {
+        return refuse("export camera " + quote(resolved) + ": encoding this scene's camera track into VMD failed:" +
+                      encode_error + " - not one byte was written out.");
+    }
+    const std::string part_path = resolved + "." + unique_suffix("part");
+    std::string write_error;
+    if (!write_binary_bytes(part_path, bytes.data(), bytes.size(), &write_error)) {
+        std::filesystem::remove(std::filesystem::u8path(part_path), fs_error);
+        return refuse("export camera " + quote(resolved) + ": writing to disk failed:" + write_error +
+                      " (the temporary file " + quote(part_path) + " has been deleted - NO half product is left)");
+    }
+    std::filesystem::rename(std::filesystem::u8path(part_path), fs_target, fs_error);
+    if (fs_error) {
+        const std::string why = system_error_text(fs_error);
+        std::filesystem::remove(std::filesystem::u8path(part_path), fs_error);
+        return refuse("export camera " + quote(resolved) + ": renaming the temporary file into the product failed:" +
+                      why + " (the temporary file has been deleted - NO half product is left)");
+    }
+    const std::string disk_sha = sha256_of_bytes(bytes);
+    report_export_commit(resolved, static_cast<long long>(bytes.size()), disk_sha, 0);
+    outcome.export_ok = true;
+    outcome.export_product_path = resolved;
+    outcome.export_product_bytes = bytes.size();
+    outcome.export_product_sha256 = disk_sha;
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.product_summary = "export camera: the product " + quote(resolved) + " " +
+                              std::to_string(outcome.export_product_bytes) +
+                              " bytes sha256=" + outcome.export_product_sha256;
+    outcome.message = "export camera " + quote(resolved) + ": the product " + std::to_string(bytes.size()) +
+                      " bytes sha256=" + disk_sha + "; the keys in it are " + std::to_string(track.size()) +
+                      " camera key(s) (frames " + std::to_string(track.front().frame) + ".." +
+                      std::to_string(track.back().frame) +
+                      ") and 0 bone keys, 0 morph keys - a camera track is the scene's, so not one key of the " +
+                      std::to_string(session_->scene().models.size()) +
+                      " model instance(s) here is in it, and no model had to be named to write it";
+    return finish(std::move(outcome));
+}
+
+std::string AppSession::suggested_export_name(std::size_t model) const {
+    //   建议的名字出自要点名那一份模型自己的来源：别的模型的文件名不该冒充这一份的产物名。
+    const Scene &scene = session_->scene();
+    const std::string &source = model < scene.models.size() ? scene.models[model].source_path : std::string();
     const std::string stem = file_stem(source.empty() ? std::string("model") : source);
     return stem + "_baked.vmd";
 }

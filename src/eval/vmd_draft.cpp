@@ -111,6 +111,27 @@ KeyCurves curves_of_key(const BoneKeyframe &key) {
     return out;
 }
 
+io::VmdCameraKey to_vmd_camera_key(const CameraKeyframe &keyframe) {
+    io::VmdCameraKey key;
+    key.frame = static_cast<std::uint32_t>(keyframe.frame);
+    key.distance = keyframe.distance;
+    key.position[0] = keyframe.look_at.x;
+    key.position[1] = keyframe.look_at.y;
+    key.position[2] = keyframe.look_at.z;
+    key.rotation[0] = keyframe.angle.x;
+    key.rotation[1] = keyframe.angle.y;
+    key.rotation[2] = keyframe.angle.z;
+    key.curve[0] = to_vmd_curve(keyframe.ix);
+    key.curve[1] = to_vmd_curve(keyframe.iy);
+    key.curve[2] = to_vmd_curve(keyframe.iz);
+    key.curve[3] = to_vmd_curve(keyframe.irotation);
+    key.curve[4] = to_vmd_curve(keyframe.idistance);
+    key.curve[5] = to_vmd_curve(keyframe.ifov);
+    key.fov_degrees = keyframe.fov;
+    key.projection = keyframe.perspective ? 0 : 1;
+    return key;
+}
+
 void set_curves(BoneKeyframe &key, const KeyCurves &curves) {
     InterpolationCurve *channels[kCurveChannelCount] = {&key.ix, &key.iy, &key.iz, &key.irotation};
     for (std::size_t channel = 0; channel < kCurveChannelCount; channel++) {
@@ -197,26 +218,8 @@ VmdDraft draft_from_motion(const ModelInstance &model, const Motion &camera_moti
             draft.morph_keys.push_back(std::move(entry));
         }
     }
-    for (const CameraKeyframe &keyframe : camera_motion.camera_keyframes) {
-        io::VmdCameraKey key;
-        key.frame = static_cast<std::uint32_t>(keyframe.frame);
-        key.distance = keyframe.distance;
-        key.position[0] = keyframe.look_at.x;
-        key.position[1] = keyframe.look_at.y;
-        key.position[2] = keyframe.look_at.z;
-        key.rotation[0] = keyframe.angle.x;
-        key.rotation[1] = keyframe.angle.y;
-        key.rotation[2] = keyframe.angle.z;
-        key.curve[0] = to_vmd_curve(keyframe.ix);
-        key.curve[1] = to_vmd_curve(keyframe.iy);
-        key.curve[2] = to_vmd_curve(keyframe.iz);
-        key.curve[3] = to_vmd_curve(keyframe.irotation);
-        key.curve[4] = to_vmd_curve(keyframe.idistance);
-        key.curve[5] = to_vmd_curve(keyframe.ifov);
-        key.fov_degrees = keyframe.fov;
-        key.projection = keyframe.perspective ? 0 : 1;
-        draft.camera_keys.push_back(key);
-    }
+    for (const CameraKeyframe &keyframe : camera_motion.camera_keyframes)
+        draft.camera_keys.push_back(to_vmd_camera_key(keyframe));
     for (const IkTrack &track : model.motion.ik_tracks) {
         for (const IkKeyframe &keyframe : track.keyframes) {
             draft.ik_frames[keyframe.frame].push_back(std::make_pair(track.bone_name, keyframe.enabled));

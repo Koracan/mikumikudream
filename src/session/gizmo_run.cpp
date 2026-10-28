@@ -31,13 +31,13 @@ int drawn_handle_count(const GizmoHandleGeometry &geometry) {
     return drawn;
 }
 
-void fill_probe_product_evidence(GizmoOpResult &result, const TimelineSession &session) {
+void fill_probe_product_evidence(GizmoOpResult &result, const TimelineSession &session, std::size_t model) {
     if (result.edit.ok && result.edit.wrote_edit) {
-        fill_product_evidence(result.edit, session);
+        fill_product_evidence(result.edit, session, model);
     }
     if (result.undo_attempted && result.undo_ok) {
         EditOutcome restored;
-        fill_product_evidence(restored, session);
+        fill_product_evidence(restored, session, model);
         result.undo_product_bytes = restored.product_bytes;
         result.undo_product_sha256 = restored.product_sha256;
     }
@@ -124,7 +124,7 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request, const SessionFile
     for (std::size_t i = 0; i < request.ops.size(); i++) {
         GizmoOpResult result = session.run_op(request.ops[i], static_cast<int>(i));
         name_the_digest_after(result);
-        fill_probe_product_evidence(result, timeline);
+        fill_probe_product_evidence(result, timeline, session.model_index());
         if (!result.ok && first_error.empty())
             first_error = result.error;
         if (result.upload_after.attempted && !result.upload_after.ok && run.violation.empty()) {

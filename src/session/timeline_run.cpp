@@ -114,7 +114,7 @@ TimelineRun run_timeline(const TimelineRequest &request, const SessionFiles &fil
     if (run.error.empty() && !request.project_motion_out.empty()) {
         std::vector<std::uint8_t> bytes;
         std::string encode_error;
-        if (!session.write_motion_bytes(&bytes, &encode_error)) {
+        if (!session.write_motion_bytes(GizmoSelection{}.model, &bytes, &encode_error)) {
             run.project.write_error = encode_error;
             run.error = encode_error;
         } else {

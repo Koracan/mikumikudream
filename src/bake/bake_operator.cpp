@@ -229,6 +229,9 @@ inline bool finite_of(const Mat4 &value) {
 
 constexpr std::size_t kMaxNonFiniteNames = 4;
 
+//   这一次烘焙自己的场景由这个算子就地建起来，只装它被交给的那一份模型：它的位置是这一趟的，不是池里的第几份。
+constexpr std::size_t the_one_model_of_this_bake = 0;
+
 struct LocalPose {
     Vec3 translate;
     Quat rotate;
@@ -272,11 +275,11 @@ std::string non_finite_eval_error(const EvalOutput &out, const char *pass) {
     return text;
 }
 
-EvalOutput evaluate_range(Scene &scene, PhysicsStepper *stepper, const ResolvedPhysicsInputs &inputs,
+EvalOutput evaluate_range(Scene &scene, std::size_t model, PhysicsStepper *stepper, const ResolvedPhysicsInputs &inputs,
                           const std::string &profile_name, long long start, long long end, bool want_worlds,
                           bool report_progress = false) {
     EvalOutput out;
-    const std::size_t bone_count = scene.models.empty() ? 0 : scene.models[0].skeleton.bones.size();
+    const std::size_t bone_count = model < scene.models.size() ? scene.models[model].skeleton.bones.size() : 0;
     out.poses.assign(static_cast<std::size_t>(end - start + 1), std::vector<LocalPose>(bone_count));
     if (want_worlds)
         out.worlds.assign(static_cast<std::size_t>(end - start + 1), std::vector<Mat4>(bone_count));
@@ -294,9 +297,9 @@ EvalOutput evaluate_range(Scene &scene, PhysicsStepper *stepper, const ResolvedP
         if (report_progress) {
             report_operator_progress(static_cast<long long>(frame) - start + 1, total_frames);
         }
-        if (evaluator.results().empty())
+        if (model >= evaluator.results().size())
             return;
-        const std::vector<BonePose> &bones = evaluator.results().front().bones;
+        const std::vector<BonePose> &bones = evaluator.results()[model].bones;
         const std::size_t at = static_cast<std::size_t>(static_cast<long long>(frame) - start);
         std::vector<LocalPose> &row = out.poses[at];
         const bool gate_on = !no_nonfinite_gate_red_arm();
@@ -310,8 +313,8 @@ EvalOutput evaluate_range(Scene &scene, PhysicsStepper *stepper, const ResolvedP
                     out.non_finite_values++;
                     if (out.non_finite.size() < kMaxNonFiniteNames) {
                         const std::string bone_name =
-                            !scene.models.empty() && i < scene.models.front().skeleton.bones.size()
-                                ? scene.models.front().skeleton.bones[i].name
+                            model < scene.models.size() && i < scene.models[model].skeleton.bones.size()
+                                ? scene.models[model].skeleton.bones[i].name
                                 : std::string("(out of range)");
                         std::string what = "frame " + std::to_string(static_cast<long long>(frame)) + " bone " +
                                            std::to_string(i) + " '" + bone_name + "'";
@@ -741,12 +744,12 @@ Operator make_bake_operator() {
         const ResolvedPhysicsInputs inputs =
             physics_on ? resolve_physics_inputs(profile, substeps, gravity_override, "override")
                        : resolve_physics_inputs_without_physics(substeps);
-        const EvalOutput ground_truth =
-            evaluate_range(scene, stepper.get(), inputs, profile.name, start, end, !ground_truth_path.empty(), true);
+        const EvalOutput ground_truth = evaluate_range(scene, the_one_model_of_this_bake, stepper.get(), inputs,
+                                                       profile.name, start, end, !ground_truth_path.empty(), true);
         if (!ground_truth.non_finite.empty()) {
             return fail(non_finite_eval_error(ground_truth, "the baked frames"));
         }
-        const ModelInstance &baked_model = scene.models[0];
+        const ModelInstance &baked_model = scene.models[the_one_model_of_this_bake];
         const DeformSkeleton &skeleton = baked_model.skeleton;
 
         std::snprintf(

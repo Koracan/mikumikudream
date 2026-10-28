@@ -69,20 +69,25 @@ std::string joined_log(const std::vector<std::string> &lines) {
     return out;
 }
 
-bool encode_product(const Scene &scene, std::vector<std::uint8_t> &bytes, std::string *error) {
-    if (scene.models.empty()) {
-        *error = "the session has no model instance, so no product can be encoded";
+//   一份模型的产物只有那一份的骨与形态：镜头轨是场景的事实，它在 write_camera_bytes 那一半。
+bool encode_product(const Scene &scene, std::size_t model, EditProductEvidence *evidence, std::string *error) {
+    if (model >= scene.models.size()) {
+        *error = "this scene holds " + std::to_string(scene.models.size()) +
+                 " model instance(s) and the one whose product was asked for is not one of them";
         return false;
     }
-    Motion camera_motion;
-    camera_motion.camera_keyframes = scene.camera_keyframes;
-    const VmdDraft draft = draft_from_motion(scene.models[0], camera_motion, UnkeyedPlacement::Anchored);
+    const VmdDraft draft = draft_from_motion(scene.models[model], Motion(), UnkeyedPlacement::Anchored);
+    const io::VmdFile file = draft.to_vmd_file();
     std::string write_error;
     std::vector<std::string> write_warnings;
-    if (!io::write_vmd_bytes(draft.to_vmd_file(), bytes, &write_error, &write_warnings)) {
+    if (!io::write_vmd_bytes(file, evidence->encoded, &write_error, &write_warnings)) {
         *error = write_error;
         return false;
     }
+    //   产物里那三样键各几条，读的是刚写出去的那一份文件（不是另算一遍动作）。
+    evidence->bone_keys = file.bone_keys.size();
+    evidence->morph_keys = file.morph_keys.size();
+    evidence->camera_keys = file.camera_keys.size();
     return true;
 }
 
@@ -255,23 +260,22 @@ const char *edit_operator_name(EditKind kind) {
     return kind == EditKind::Set ? kEditOperatorSetName : kEditOperatorDeleteName;
 }
 
-EditProductEvidence product_evidence(const TimelineSession &session) {
+EditProductEvidence product_evidence(const TimelineSession &session, std::size_t model) {
     PhaseTimer timer(Phase::MotionEncode);
     EditProductEvidence evidence;
-    std::vector<std::uint8_t> bytes;
     std::string error;
-    if (!encode_product(session.scene(), bytes, &error)) {
-        evidence.problem = "the session's motion cannot be encoded into VMD bytes (" + error + ")";
+    if (!encode_product(session.scene(), model, &evidence, &error)) {
+        evidence.problem = "this model's motion cannot be encoded into VMD bytes (" + error + ")";
         return evidence;
     }
     evidence.ok = true;
-    evidence.bytes = bytes.size();
-    evidence.sha256 = sha256_of_bytes(bytes);
+    evidence.bytes = evidence.encoded.size();
+    evidence.sha256 = sha256_of_bytes(evidence.encoded);
     return evidence;
 }
 
-void fill_product_evidence(EditOutcome &outcome, const TimelineSession &session) {
-    const EditProductEvidence evidence = product_evidence(session);
+void fill_product_evidence(EditOutcome &outcome, const TimelineSession &session, std::size_t model) {
+    const EditProductEvidence evidence = product_evidence(session, model);
     if (!evidence.ok) {
         outcome.product_error = evidence.problem;
         return;
