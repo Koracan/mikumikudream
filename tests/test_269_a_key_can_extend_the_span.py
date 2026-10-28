@@ -44,6 +44,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 import fixture_bytes as fb  # noqa: E402
 import tmp_root  # noqa: E402
+from door_support import door, door_script  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
@@ -83,8 +84,7 @@ def view():
     return mmdm.invoke_operator("time_view")["data"]
 
 
-mmdm.invoke_operator("open_model", path=@MODEL@)
-mmdm.invoke_operator("open_motion", path=@MOTION@)
+@DOOR@
 mmdm.invoke_operator("time_display", filter="all")
 say("STATE before", state())
 say("VIEW before", view())
@@ -193,8 +193,8 @@ class AWindowlessSession(object):
 
 
 def open_the_fixtures(session):
-    session.ran("open_model", "opening %s" % MODEL, path=MODEL)
-    session.ran("open_motion", "opening %s" % MOTION, path=MOTION)
+    for operator, params in door(MODEL, MOTION):
+        session.ran(operator, "opening the session through %s" % operator, **params)
 
 
 class TheEndFollowsTheKeyTest(unittest.TestCase):
@@ -243,7 +243,7 @@ class TheTimeViewFollowsTheEndTest(unittest.TestCase):
         env["QT_QPA_PLATFORM"] = "offscreen"
         for name in INJECTIONS:
             env.pop(name, None)
-        body = (WINDOW_SCRIPT.replace("@MODEL@", repr(MODEL)).replace("@MOTION@", repr(MOTION))
+        body = (WINDOW_SCRIPT.replace("@DOOR@", door_script(MODEL, MOTION))
                 .replace("@BONE@", repr(BONE)).replace("@FRAME@", repr(BEYOND)))
         os.makedirs(TMP, exist_ok=True)
         script = os.path.join(TMP, "a-key-extends-the-span.py")

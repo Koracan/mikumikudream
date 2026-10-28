@@ -18,6 +18,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import ground_truth                                   # noqa: E402
+from door_support import door_script                  # noqa: E402
 from test_13_gui_shell import gui_environment         # noqa: E402
 from test_92_control_port import Port                 # noqa: E402
 
@@ -138,9 +139,10 @@ class TheDigestOperatorTest(unittest.TestCase):
             raise AssertionError("the window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
         cls.answers = {}
-        for label, code in (("open_model", "mmdm.invoke_operator('open_model', path=%r)['data']" % cls.model),
-                            ("open_motion", "mmdm.invoke_operator('open_motion', path=%r)['data']" % cls.motion),
-                            ("warm frame", "mmdm.invoke_operator('set_frame', frame=%d)['data']" % WARM_FRAME),
+        answer = cls.run_script(door_script(cls.model, cls.motion))
+        if not answer.get("ok"):
+            raise AssertionError("the door did not open: %s" % fold(json.dumps(answer)))
+        for label, code in (("warm frame", "mmdm.invoke_operator('set_frame', frame=%d)['data']" % WARM_FRAME),
                             ("select a bone", "mmdm.invoke_operator('select_bone', index=%d)['data']" % WARMED_BONE)):
             answer = cls.run_script(code)
             if not answer.get("ok"):
@@ -267,14 +269,13 @@ class TheDigestOperatorTest(unittest.TestCase):
         env["MMDM_DATA_DIR"] = os.path.join(TMP, "probe")
         #   这段代码跑在那个窗口自己的控制台面板里（一次执行，面板的命名空间跨语句留住），判的仍是
         #   "控制台这条路算出的摘要与脚本那条路算出的相同"。
-        code = "; ".join(
-            ["import mmdm",
-             "mmdm.invoke_operator('open_model', path=%r)['data']" % model.replace("\\", "/"),
-             "mmdm.invoke_operator('open_motion', path=%r)['data']" % motion.replace("\\", "/"),
-             "mmdm.invoke_operator('set_frame', frame=%d)['data']" % WARM_FRAME,
-             "print(%r + mmdm.invoke_operator('%s', scope=%r, frame='None',"
-             " start_frame='None', preview='None')['data']['%s'])"
-             % (CONSOLE_MARK, DIGEST_COMMAND, FRAME_SCOPE, VALUE_CELL)])
+        code = ("import mmdm\n"
+                + door_script(model.replace("\\", "/"), motion.replace("\\", "/"))
+                + "; ".join(
+                    ["mmdm.invoke_operator('set_frame', frame=%d)['data']" % WARM_FRAME,
+                     "print(%r + mmdm.invoke_operator('%s', scope=%r, frame='None',"
+                     " start_frame='None', preview='None')['data']['%s'])"
+                     % (CONSOLE_MARK, DIGEST_COMMAND, FRAME_SCOPE, VALUE_CELL)]))
         script = write_script("console-face.py",
                               ["mmdm.invoke_operator('console', code=%r)['data']" % code])
         argv = [environment.exe, "python", "--script", script]

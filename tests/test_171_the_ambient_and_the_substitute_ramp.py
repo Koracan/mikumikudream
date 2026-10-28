@@ -37,6 +37,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 from control_port_support import Port, fold, setUpModule  # noqa: E402,F401  那一份 tmp 根
+from door_support import door_script  # noqa: E402
 from test_28_gui_screenshot import png_pixels  # noqa: E402
 from test_166_the_textures_alpha_test_and_the_cannot_draw_gate import (  # noqa: E402
     block_rect,
@@ -196,9 +197,7 @@ class TheAmbientAndTheSubstituteRampTest(unittest.TestCase):
         cls.model = copy_the_sample("as-authored")
         write_the_textures("as-authored")
         loaded = cls.port.ask_json({"op": "run_script", "script": "import mmdm\n"
-                                    "mmdm.invoke_operator('open_model', path=%r)\n"
-                                    "mmdm.invoke_operator('open_motion', path=%r)\n"
-                                    % (cls.model, fixture(MOTION, ".vmd"))})
+                                    + door_script(cls.model, fixture(MOTION, ".vmd"))})
         if not (loaded or {}).get("ok"):
             raise AssertionError("the sample never got loaded, so this module spins on nothing: %s"
                                  % fold(json.dumps(loaded)))

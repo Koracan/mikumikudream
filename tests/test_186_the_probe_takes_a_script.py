@@ -32,6 +32,7 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+from door_support import door_script  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
 
 import tmp_root  # noqa: E402
@@ -150,11 +151,12 @@ class TheScriptMustBeAFileTest(unittest.TestCase):
 class TheScriptConclusionIsNotHiddenTest(unittest.TestCase):
     """脚本里的异常：traceback 印出来、计入结论，探针后面的收尾行照旧印。"""
 
+    CALLS = tuple(door_script(MODEL).splitlines())
+
     @classmethod
     def setUpClass(cls):
-        source = ("import mmdm\n"
-                  "mmdm.invoke_operator('open_model', path=%r)\n"
-                  "raise RuntimeError('t186: this line must reach stderr')\n" % MODEL)
+        source = ("import mmdm\n" + "".join(line + "\n" for line in cls.CALLS)
+                  + "raise RuntimeError('t186: this line must reach stderr')\n")
         cls.path = write_script("raises.py", source)
         cls.proc = run_probe(ENTRY, "--profile", PROFILE, "--script", cls.path)
 
@@ -162,10 +164,11 @@ class TheScriptConclusionIsNotHiddenTest(unittest.TestCase):
         self.assertNotEqual(self.proc.returncode, 0,
                             "a script that raised still concluded green (rc=0): %s" % text_of(self.proc)[-3000:])
         steps = [line for line in fact_lines(self.proc) if line.startswith("[STEP] ")]
-        self.assertEqual(len(steps), 1,
-                         "the one call the script made before it raised is not reported as one [STEP] line"
+        self.assertEqual(len(steps), len(self.CALLS),
+                         "the calls the script made before it raised are not reported one [STEP] line each"
                          " (got %d): %s" % (len(steps), text_of(self.proc)[-3000:]))
-        self.assertIn("ok=1", steps[0], steps[0])
+        for step in steps:
+            self.assertIn("ok=1", step, step)
 
 
 class ARefusedCallIsNamedTest(unittest.TestCase):

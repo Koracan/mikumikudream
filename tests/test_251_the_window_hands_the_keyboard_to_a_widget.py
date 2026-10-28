@@ -38,6 +38,7 @@ for _extra in (HERE, os.path.join(ROOT, "tools")):
     if _extra not in sys.path:
         sys.path.insert(0, _extra)
 
+from door_support import door_script  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
 
 import tmp_root  # noqa: E402
@@ -72,8 +73,7 @@ def said(the_operator, **params):
     return {"ok": bool(answer.get("ok")), "data": answer.get("data")}
 
 
-mmdm.invoke_operator("open_model", path=@MODEL@)
-mmdm.invoke_operator("open_motion", path=@MOTION@)
+@DOOR@
 say("SAID row", said("structure_row", row=@BONE_ROW@))
 
 # 这一扇窗口的默认焦点：手势那一行由窗口自己派发，答案点名这一下键盘在谁手上（没有交过任何东西）。
@@ -99,7 +99,8 @@ say("SAID unknown_at_the_input", said("window_focus", widget=@UNKNOWN@))
 say("SAID typed_two", said("window_key", key="q"))
 say("SAID console_off", said("toggle_panel", panel="console"))
 '''
-BODY = (BODY.replace("@MODEL@", repr(MODEL)).replace("@MOTION@", repr(MOTION))
+BODY = (BODY.replace("@DOOR@", door_script(MODEL, MOTION))
+        .replace("@MODEL@", repr(MODEL)).replace("@MOTION@", repr(MOTION))
         .replace("@BONE_ROW@", repr(BONE_ROW)).replace("@TREE@", repr(TREE))
         .replace("@VIEWPORT@", repr(VIEWPORT)).replace("@HIDDEN@", repr(HIDDEN))
         .replace("@UNKNOWN@", repr(UNKNOWN)))
@@ -122,12 +123,12 @@ def said(the_operator, **params):
     return {"ok": bool(answer.get("ok")), "data": answer.get("data")}
 
 
-mmdm.invoke_operator("open_model", path=@MODEL@)
-mmdm.invoke_operator("open_motion", path=@MOTION@)
+@DOOR@
 say("SAID row", said("structure_row", row=@BONE_ROW@))
 say("SAID fresh_g", said("window_key", key="g"))
 '''
-FRESH = (FRESH.replace("@MODEL@", repr(MODEL)).replace("@MOTION@", repr(MOTION))
+FRESH = (FRESH.replace("@DOOR@", door_script(MODEL, MOTION))
+         .replace("@MODEL@", repr(MODEL)).replace("@MOTION@", repr(MOTION))
          .replace("@BONE_ROW@", repr(BONE_ROW)))
 
 NAMED = re.compile(r"^(?P<tag>[A-Z][A-Z ]*[A-Z]) (?P<name>\S+) (?P<json>\{.*\})$")

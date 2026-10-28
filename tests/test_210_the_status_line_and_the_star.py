@@ -44,6 +44,7 @@ for _extra in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _extra)
 
 from test_70_atomic_bake_products import one_call, run_raw, script_path, script_source, steps  # noqa: E402
+from door_support import door  # noqa: E402
 from test_123_session_state_shape import read_declared_cells  # noqa: E402
 
 import tmp_root  # noqa: E402
@@ -70,18 +71,20 @@ def the_stars(title):
 
 #   这一次跑里每一步在哪一格上（两份脚本的顺序；判据按位置读那一步自己的三行读数）。
 GREEN_STEPS = {
-    "open_model": 0,
-    "open_motion": 1,
-    "display_switch": 2,
-    "physics_switch": 3,
-    "edit": 5,
-    "save": 6,
-    "preview_switch": 7,
-    "drag_grab": 9,
-    "drag_frame": 10,
-    "state_answer": 11,
+    "new_project": 0,
+    "import_model": 1,
+    "open_motion": 2,
+    "save_point": 3,
+    "display_switch": 4,
+    "physics_switch": 5,
+    "edit": 7,
+    "save": 8,
+    "preview_switch": 9,
+    "drag_grab": 11,
+    "drag_frame": 12,
+    "state_answer": 13,
 }
-REFUSED_STEPS = {"edit": 3, "refused_save": 4, "missing_model": 5}
+REFUSED_STEPS = {"new_project": 0, "save_point": 3, "edit": 5, "refused_save": 6, "missing_model": 7}
 
 
 def work(name):
@@ -93,9 +96,8 @@ def work(name):
 
 
 def the_green_script(good_path):
-    return (
-        one_call("open_model", path=FIXTURE_MODEL),
-        one_call("open_motion", path=FIXTURE_MOTION),
+    return tuple(door(FIXTURE_MODEL, FIXTURE_MOTION)) + (
+        one_call("save_project", path=good_path),
         one_call("trigger_action", action="mmdm_action_view_grid"),
         one_call("trigger_action", action="mmdm_action_view_physics"),
         one_call("select_bone", index=DRAGGED_BONE),
@@ -108,10 +110,9 @@ def the_green_script(good_path):
     )
 
 
-def the_refused_script(bad_path, missing_path):
-    return (
-        one_call("open_model", path=FIXTURE_MODEL),
-        one_call("open_motion", path=FIXTURE_MOTION),
+def the_refused_script(point_path, bad_path, missing_path):
+    return tuple(door(FIXTURE_MODEL, FIXTURE_MOTION)) + (
+        one_call("save_project", path=point_path),
         one_call("select_bone", index=DRAGGED_BONE),
         one_call("edit_pose", component="pz", value=2),
         one_call("save_project", path=bad_path),
@@ -135,9 +136,10 @@ def the_runs():
     if not _RUNS:
         _RUNS["good"] = work("saved.project.json")
         _RUNS["green"] = run_a_script(the_green_script(_RUNS["good"]), STATE_READER)
+        _RUNS["point"] = work("refused-run.project.json")
         _RUNS["bad"] = os.path.join(TMP, "no-such-directory", "saved.project.json")
         _RUNS["missing"] = os.path.join(TMP, "no-such-model.pmx")
-        _RUNS["refused"] = run_a_script(the_refused_script(_RUNS["bad"], _RUNS["missing"]))
+        _RUNS["refused"] = run_a_script(the_refused_script(_RUNS["point"], _RUNS["bad"], _RUNS["missing"]))
     return _RUNS
 
 
@@ -343,8 +345,8 @@ class TheStarFollowsTheSavePointTest(unittest.TestCase):
     def test_the_edit_wears_the_star_and_the_save_takes_it_away(self):
         self.set_up(self.green, self.green_steps, self.green_titles)
         problems = []
-        for label, index in (("after the model", GREEN_STEPS["open_model"]),
-                             ("after the motion", GREEN_STEPS["open_motion"]),
+        for label, index in (("after the new project", GREEN_STEPS["new_project"]),
+                             ("after the save that landed the door", GREEN_STEPS["save_point"]),
                              ("after View -> grid", GREEN_STEPS["display_switch"]),
                              ("after View -> physics preview", GREEN_STEPS["physics_switch"]),
                              ("after the save wrote the project file", GREEN_STEPS["save"])):
@@ -391,7 +393,7 @@ class TheStarFollowsTheSavePointTest(unittest.TestCase):
     def test_a_held_candidate_is_not_an_edit(self):
         self.set_up(self.green, self.green_steps, self.green_titles)
         problems = []
-        clean = self.green_titles.get(GREEN_STEPS["open_model"])
+        clean = self.green_titles.get(GREEN_STEPS["save"])
         after_state = machine_state(self.green)
         held = after_state.get("gesture_bones")
         dragged = after_state.get("selected_bone_name")
