@@ -606,6 +606,22 @@ bool gizmo_hit_injection_active(std::string *warn_line) {
     return nearest;
 }
 
+bool gizmo_draw_all_handles_injection_active(std::string *warn_line) {
+    const char *value = mmdm::environment("MMDM_GIZMO_DRAW_ALL_HANDLES");
+    const bool always = value != nullptr && (std::strcmp(value, "1") == 0 || std::strcmp(value, "true") == 0);
+    if (warn_line != nullptr) {
+        warn_line->clear();
+        if (always) {
+            *warn_line =
+                "[WARN] gizmo handles: $MMDM_GIZMO_DRAW_ALL_HANDLES=1 is injected: both handle families are drawn"
+                " even when not one of the selected bones can do them (counter-proof: always drawing the two"
+                " families must turn the reading 'a selection that can do nothing draws no family' red). This is a"
+                " TEST INJECTION, not a normal path.";
+        }
+    }
+    return always;
+}
+
 GizmoHandleGeometry gizmo_handle_geometry(const GizmoHitRequest &request) {
     GizmoHandleGeometry out;
     out.mode = request.mode;

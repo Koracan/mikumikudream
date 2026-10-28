@@ -156,6 +156,26 @@ struct GizmoHandleGeometry {
 
 GizmoHandleGeometry gizmo_handle_geometry(const GizmoHitRequest &request);
 
+//  画了几族手柄、选择里能做到它们各几根：一族只有在选择里至少一根骨能做到它时才画（控制器不是骨，
+//  它两个手势都成立，选中它时两族都画）。这一份是画那一处与读数那一处的同一个来源。
+struct GizmoHandleFamilyReading {
+    int selected = 0;
+    int can_translate = 0;
+    int can_rotate = 0;
+    int families_drawn = 0;
+    bool translate_drawn = false;
+    bool rotate_drawn = false;
+};
+
+struct GizmoHandleDrawing {
+    GizmoHandleFamilyReading reading;
+    GizmoHandleGeometry translate;
+    GizmoHandleGeometry rotate;
+};
+
+//  反证缝：让两族永远都画（选择里一根都做不到也一样），第一条判据必须红。
+bool gizmo_draw_all_handles_injection_active(std::string *warn_line);
+
 struct GizmoHandleHit {
     bool attempted = false;
     bool ok = false;

@@ -112,13 +112,10 @@ Viewport::~Viewport() {}
 void Viewport::set_gizmo_session(GizmoSession *session) {
     gizmo_ = session;
     if (session == nullptr) {
-        handle_provider_ = std::function<GizmoHandleGeometry()>();
+        handle_provider_ = std::function<GizmoHandleDrawing()>();
         return;
     }
-    handle_provider_ = [session]() {
-        std::string why;
-        return session->handle_geometry(session->grab_mode(), &why);
-    };
+    handle_provider_ = [session]() { return session->drawn_handles(); };
 }
 
 void Viewport::set_scene(ViewportScene scene) {
@@ -161,38 +158,41 @@ std::vector<RenderCoreWire> Viewport::handle_wires(float to_device_pixels) {
     std::vector<RenderCoreWire> wires;
     if (!display_.gizmo || !handle_provider_)
         return wires;
-    const GizmoHandleGeometry geometry = handle_provider_();
-    if (!geometry.ok)
-        return wires;
-    for (const GizmoHitCandidate &candidate : geometry.candidates) {
-        if (candidate.degenerate)
+    //  会话说哪一族画、哪一族不画：选择里一根都做不到的那一族连一根线都不出。
+    const GizmoHandleDrawing drawing = handle_provider_();
+    for (const GizmoHandleGeometry *family : {&drawing.translate, &drawing.rotate}) {
+        if (!family->ok)
             continue;
-        const float *colour = handle_colour(candidate.handle);
-        if (candidate.radius > 0.0f) {
-            constexpr int kRingSegments = 48;
-            constexpr float kTurn = 2.0f * kPi;
-            float previous_x = candidate.screen_a.x + candidate.radius;
-            float previous_y = candidate.screen_a.y;
-            for (int at = 1; at <= kRingSegments; at++) {
-                const float angle = kTurn * static_cast<float>(at) / static_cast<float>(kRingSegments);
-                const float x = candidate.screen_a.x + candidate.radius * std::cos(angle);
-                const float y = candidate.screen_a.y + candidate.radius * std::sin(angle);
-                wires.push_back(wire_between(previous_x, previous_y, x, y, colour));
-                previous_x = x;
-                previous_y = y;
+        for (const GizmoHitCandidate &candidate : family->candidates) {
+            if (candidate.degenerate)
+                continue;
+            const float *colour = handle_colour(candidate.handle);
+            if (candidate.radius > 0.0f) {
+                constexpr int kRingSegments = 48;
+                constexpr float kTurn = 2.0f * kPi;
+                float previous_x = candidate.screen_a.x + candidate.radius;
+                float previous_y = candidate.screen_a.y;
+                for (int at = 1; at <= kRingSegments; at++) {
+                    const float angle = kTurn * static_cast<float>(at) / static_cast<float>(kRingSegments);
+                    const float x = candidate.screen_a.x + candidate.radius * std::cos(angle);
+                    const float y = candidate.screen_a.y + candidate.radius * std::sin(angle);
+                    wires.push_back(wire_between(previous_x, previous_y, x, y, colour));
+                    previous_x = x;
+                    previous_y = y;
+                }
+                continue;
             }
-            continue;
-        }
-        wires.push_back(wire_between(candidate.screen_a.x, candidate.screen_a.y, candidate.screen_b.x,
-                                     candidate.screen_b.y, colour));
-        if (!gizmo_handle_is_rotate(candidate.handle)) {
-            const float tip_x = candidate.screen_b.x;
-            const float tip_y = candidate.screen_b.y;
-            const float reach = cpu_render::kHandleTipPixels;
-            wires.push_back(wire_between(tip_x - reach, tip_y - reach, tip_x + reach, tip_y - reach, colour));
-            wires.push_back(wire_between(tip_x + reach, tip_y - reach, tip_x + reach, tip_y + reach, colour));
-            wires.push_back(wire_between(tip_x + reach, tip_y + reach, tip_x - reach, tip_y + reach, colour));
-            wires.push_back(wire_between(tip_x - reach, tip_y + reach, tip_x - reach, tip_y - reach, colour));
+            wires.push_back(wire_between(candidate.screen_a.x, candidate.screen_a.y, candidate.screen_b.x,
+                                         candidate.screen_b.y, colour));
+            if (!gizmo_handle_is_rotate(candidate.handle)) {
+                const float tip_x = candidate.screen_b.x;
+                const float tip_y = candidate.screen_b.y;
+                const float reach = cpu_render::kHandleTipPixels;
+                wires.push_back(wire_between(tip_x - reach, tip_y - reach, tip_x + reach, tip_y - reach, colour));
+                wires.push_back(wire_between(tip_x + reach, tip_y - reach, tip_x + reach, tip_y + reach, colour));
+                wires.push_back(wire_between(tip_x + reach, tip_y + reach, tip_x - reach, tip_y + reach, colour));
+                wires.push_back(wire_between(tip_x - reach, tip_y + reach, tip_x - reach, tip_y - reach, colour));
+            }
         }
     }
     for (RenderCoreWire &wire : wires) {

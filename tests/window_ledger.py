@@ -750,6 +750,13 @@ WINDOW_COLD_START_BUDGETS = {
         " link-time fact, only readable inside the program that has the interface layer), which builds no window."
         " 3 is what the worker's own counter reads: every counter-proof of this module is arithmetic over those"
         " runs' own readings"),
+    "test_274_the_handles_follow_the_selection": (2, "the handle families: TWO real-display windows, and"
+        " neither can share the other's picture. ONE is the three-bone group and the bone both bits allow (the"
+        " cells on that live run, the same-run pixels of a selection that can do both, the g key starting a drag);"
+        " the other is the bone whose own bits allow neither (the g and r refusals by name, and the same-run"
+        " pixels of a selection that draws no family at all). Two pictures of two different selections cannot be"
+        " one launch. 2 is what the worker's own counter reads: the eight cells of the whole reading are also"
+        " asked of gizmo_dump, an operator of the command line program, which costs this row no window at all"),
 }
 
 WINDOWLESS_HOST_MODULES = {
@@ -1269,6 +1276,13 @@ WINDOW_HOST_REASONS = {
         " title (QWidget::windowTitle, the only place the star can be). A host with no window has neither a"
         " status bar to print into nor a title to set, and the star's whole point is that a person looking at"
         " that window does not close an unsaved project",
+    "test_274_the_handles_follow_the_selection": "[window-run] what it judges is the picture a window draws: the"
+        " handles over the selected bone are pixels only a real display produces (the offscreen platform gets no"
+        " RHI, and the headless frame does not draw them at all), and the reading it compares them with is that"
+        " same run's own [GIZMO] cells. Two arms, because two different selections have to leave two different"
+        " pictures - one that draws both families and one that draws none - and one launch is one selection's"
+        " picture. The eight cells of the reading are also asked of gizmo_dump (an operator of the command line"
+        " program) on six arms, which costs this row no window",
 }
 
 # 数窗口冷启的钩子按可执行文件名认，不依赖 PATH 与环境变量，任何机器上数的是同一件事

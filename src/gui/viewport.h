@@ -69,8 +69,9 @@ class Viewport : public QRhiWidget {
 
     void set_gizmo_session(GizmoSession *session);
 
-    //   手柄的那一份屏幕空间候选从会话来（选中骨头那条读数）：没有会话就一个手柄都不画。
-    void set_handle_provider(std::function<GizmoHandleGeometry()> provider) { handle_provider_ = std::move(provider); }
+    //   画出来的那两族手柄从会话来（选中骨头那条读数）：没有会话就一个手柄都不画，
+    //   选择里做不到的那一族也不画。
+    void set_handle_provider(std::function<GizmoHandleDrawing()> provider) { handle_provider_ = std::move(provider); }
     GizmoSession *gizmo_session() const { return gizmo_; }
 
     struct GizmoEvents {
@@ -170,7 +171,7 @@ class Viewport : public QRhiWidget {
     RenderCore core_; // 画法与这一批几何的 buffer 都在它手里，控件不持有第二份
 
     GizmoSession *gizmo_ = nullptr;
-    std::function<GizmoHandleGeometry()> handle_provider_;
+    std::function<GizmoHandleDrawing()> handle_provider_;
     GizmoEvents gizmo_events_;
     GizmoMouseDelivery gizmo_delivery_ = GizmoMouseDelivery::Direct;
     std::string delivery_failure_;
