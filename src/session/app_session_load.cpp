@@ -515,6 +515,13 @@ AppOutcome AppSession::do_open_motion(const std::string &resolved, const std::st
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
+    std::string injection_problem;
+    if (!session_->finish_the_load(&injection_problem)) {
+        outcome.status = "refused";
+        outcome.message = "opening motion " + quote(resolved) + " failed:" + injection_problem;
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
     //   装动作换了一份模型的键：窗口那一侧靠这一格认出"我挂的那一份该重读了"（与从前重开会话同形）。
     session_generation_++;
     const AppState now = state();

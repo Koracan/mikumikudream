@@ -450,6 +450,9 @@ class TimelineSession {
     bool open(const TimelineRequest &request, std::string *error);
     //   装一份动作进一份模型（导入动作那一路）：相机轨仍归场景，别的一份模型一个字节不动。
     bool load_motion_into(std::size_t model, const std::string &path, MotionInstall *installed, std::string *error);
+    //   "这一次装载完成了"只有一个时刻：装载期的那几个注入（最后一帧的键、两格注入帧的边界）在这里落地。
+    //   一份空工程的模型与动作是之后几次调用装进来的，所以 open 不替那条路说它完成；调用它的那几条门说。
+    bool finish_the_load(std::string *problem);
     //   装一份 VMD 的镜头轨进场景（导入镜头那一路）：骨与形态那两半丢掉并按条数报出，一份模型都不碰。
     bool load_camera_track(const std::string &path, CameraTrackInstall *installed, std::string *error);
     //   换 profile 就地重装求值器与步进器，场景里的模型与动作不跟着重开。
@@ -497,9 +500,6 @@ class TimelineSession {
                                                const std::string &origin, std::size_t *installed, std::string *error);
     //   --ik-graph 那道门的文件那一半：对账要对着一份已经在场景里的模型，所以它在模型之后。
     bool install_the_graph_file(const std::string &file, std::string *error);
-    //   "这一次装载完成了"只有一个时刻：装载期的那几个注入（最后一帧的键、两格注入帧的边界）在这里落地。
-    //   一份空工程的模型与动作是之后几次调用装进来的，所以 open 不替那条路说它完成。
-    bool finish_the_load(std::string *problem);
     bool check_the_injected_frames(std::string *problem) const;
     //   派生不是一次编辑：把这一份模型自己的 PMX IK 交出来的那一张图放进它自己那一格（已有的不动）。
     void derive_the_ik_graph_for(std::size_t model);
@@ -709,6 +709,9 @@ class TimelineSession {
     FrameIndex true_max_key_frame(std::size_t model) const;
     //   镜头轨自己那最后一个键：末尾是按键算出来的，这一半由装镜头轨那道门带进来。
     FrameIndex camera_track_max_frame() const;
+    //   这一份会话的 live 末尾：每一份实例自己那些键与镜头轨里最大的那一帧。末尾总是这几份材料算出来的，
+    //   不读哪一份"当前模型"，也不读文件里那两格诊断记录。
+    FrameIndex live_end_frame() const;
     //   身份的分配器只此一处：池自己记着发到哪个号，只增不减，于是删除不回收、重做不发第二个。
     int allocate_model_identity();
     //   三处一起挪的那一处：场景的模型向量、逐模型那一格约束图、工程文件里按位置写的那一段。
