@@ -38,6 +38,7 @@ TOOLS = os.path.join(ROOT, "tools")
 if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
 
+from door_support import door  # noqa: E402
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 
 import tmp_root
@@ -70,6 +71,11 @@ SCRIPTS = {}
 def call(the_operator, **params):
     """脚本里一条算子调用的实参：算子名加参数，参数照声明点名。"""
     return ", ".join(["%r" % the_operator] + ["%s=%r" % (key, value) for key, value in sorted(params.items())])
+
+
+def opened(model):
+    """The door as this module's script lines: an empty project, then the model appended to the pool."""
+    return [call(name, **params) for name, params in door(model)]
 
 
 def pixel(value):
@@ -123,59 +129,59 @@ def run_probe(name, ops):
 
 
 def pivot_pixel():
-    run = run_probe("pivot", [call("open_model", path=MODEL), call("select_bone", index=BONE),
-                              call("pixel_of", bone=BONE)])
+    run = run_probe("pivot", opened(MODEL) + [call("select_bone", index=BONE),
+                                              call("pixel_of", bone=BONE)])
     assert run["proc"].returncode == 0, run["blob"][-4000:]
-    reading = run["pixels"].get(2)
+    reading = run["pixels"].get(3)
     if reading is None:
-        raise AssertionError("the 2nd op (pixel-of) has no [PIXEL-OF] line:\n%s" % run["blob"][-4000:])
+        raise AssertionError("the 4th op (pixel-of) has no [PIXEL-OF] line:\n%s" % run["blob"][-4000:])
     if reading["ok"] != "1":
         raise AssertionError("the pivot pixel of bone %d was refused:\n%s" % (BONE, run["blob"][-4000:]))
     return float(reading["px"]), float(reading["py"])
 
 
 #   指针那一臂那几步的序号（按下 / 移动 / 松开 / 回车 / 空处按下）：判据读的就是这几个号上的 [GIZMO] 行。
-POINTER_PRESS = 3
-POINTER_MOVE = 4
-POINTER_RELEASE = 5
-POINTER_RETURN = 6
-POINTER_EMPTY = 7
+POINTER_PRESS = 4
+POINTER_MOVE = 5
+POINTER_RELEASE = 6
+POINTER_RETURN = 7
+POINTER_EMPTY = 8
 
 
 def pointer_run():
     px, py = pivot_pixel()
     px, py = pixel(px), pixel(py)
     empty = call("gizmo_mouse", phase="press", x=pixel(EMPTY_PIXEL[0]), y=pixel(EMPTY_PIXEL[1]))
-    ops = [call("open_model", path=MODEL), call("select_bone", index=BONE), call("pixel_of", bone=BONE),
-           call("gizmo_mouse", phase="press", x=px, y=py),
-           call("gizmo_mouse", phase="move", x=pixel(px + DRAG_PIXELS), y=py),
-           call("gizmo_mouse", phase="release", x=pixel(px + DRAG_PIXELS), y=py),
+    ops = opened(MODEL) + [call("select_bone", index=BONE), call("pixel_of", bone=BONE),
+                           call("gizmo_mouse", phase="press", x=px, y=py),
+                           call("gizmo_mouse", phase="move", x=pixel(px + DRAG_PIXELS), y=py),
+                           call("gizmo_mouse", phase="release", x=pixel(px + DRAG_PIXELS), y=py),
            call("viewport_key", key="return"),
            empty]
     return run_probe("pointer", ops)
 
 
 #   键盘那一臂那几步的序号：G / 移动 / 回车 / R / 移动 / 回车 / G / 移动 / Esc / G / 移动 / 左键按下。
-MODAL_G = 4
-MODAL_MOVE = 5
-MODAL_RETURN = 6
-MODAL_R = 7
-MODAL_R_MOVE = 8
-MODAL_R_RETURN = 9
-MODAL_ESCAPE_G = 10
-MODAL_ESCAPE_MOVE = 11
-MODAL_ESCAPE = 12
-MODAL_CLICK_G = 13
-MODAL_CLICK_MOVE = 14
-MODAL_CLICK = 15
+MODAL_G = 5
+MODAL_MOVE = 6
+MODAL_RETURN = 7
+MODAL_R = 8
+MODAL_R_MOVE = 9
+MODAL_R_RETURN = 10
+MODAL_ESCAPE_G = 11
+MODAL_ESCAPE_MOVE = 12
+MODAL_ESCAPE = 13
+MODAL_CLICK_G = 14
+MODAL_CLICK_MOVE = 15
+MODAL_CLICK = 16
 
 
 def key_run():
     px, py = pivot_pixel()
     px, py = pixel(px), pixel(py)
-    ops = [call("open_model", path=MODEL), call("select_bone", index=BONE), call("pixel_of", bone=BONE),
-           call("gizmo_mouse", phase="press", x=px, y=py),
-           call("viewport_key", key="g"),
+    ops = opened(MODEL) + [call("select_bone", index=BONE), call("pixel_of", bone=BONE),
+                           call("gizmo_mouse", phase="press", x=px, y=py),
+                           call("viewport_key", key="g"),
            call("gizmo_mouse", phase="move", x=pixel(px + DRAG_PIXELS), y=py),
            call("viewport_key", key="return"),
            call("viewport_key", key="r"),
@@ -194,7 +200,7 @@ class TheViewportTakesThePointerAndTheKeys(unittest.TestCase):
     def test_A_a_drag_on_a_handle_holds_a_candidate_and_the_return_writes_it(self):
         run = pointer_run()
         self.assertEqual(run["proc"].returncode, 0, run["blob"][-6000:])
-        before = run["gizmos"][2]["digest"]
+        before = run["gizmos"][3]["digest"]
         grabbed = run["gizmos"][POINTER_PRESS]
         self.assertEqual(grabbed["attempted"], "0", "pressing a handle must not write anything yet")
         self.assertEqual(grabbed["digest"], before, "the press alone changed the edit data")

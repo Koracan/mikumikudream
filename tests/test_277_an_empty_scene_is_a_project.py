@@ -41,6 +41,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import tmp_root  # noqa: E402
+from door_support import door  # noqa: E402
 from control_port_support import Port  # noqa: E402
 from test_13_gui_shell import text_of  # noqa: E402
 
@@ -228,9 +229,10 @@ class AnEmptySceneIsAProject(unittest.TestCase):
                          % (cells.get("model_reference"), cells))
 
     def test_2_the_new_project_row_opens_the_same_empty_project(self):
-        opened = self.ask("open_model", {"path": MODEL})
-        self.assertTrue(opened.get("ok"), "the model under test cannot be opened: %s"
-                        % json.dumps(opened, sort_keys=True)[:800])
+        for operator, params in door(MODEL):
+            opened = self.ask(operator, params)
+            self.assertTrue(opened.get("ok"), "the door's %s call cannot run: %s"
+                            % (operator, json.dumps(opened, sort_keys=True)[:800]))
         before = self.state_now()
         self.assertEqual(before.get("instances"), 1,
                          "the premise is not there: the session holds %r model instance(s) after opening one model"

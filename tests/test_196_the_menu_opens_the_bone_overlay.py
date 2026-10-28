@@ -36,6 +36,7 @@ for _extra in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _extra)
 
 import bone_overlay_pixels as overlay  # noqa: E402
+from door_support import door  # noqa: E402
 from control_port_support import window_environment  # noqa: E402
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 from test_152_one_command_one_png import fixture  # noqa: E402
@@ -60,9 +61,10 @@ SELECTED_BONE = 2
 CLICK = one_call("trigger_action", action=ROW)
 PRESS = one_call("window_key", key="c")
 ARMS = (("off", ()), ("on", (CLICK,)), ("key-on", (PRESS,)), ("on-then-off", (PRESS, PRESS)))
-#   The five calls every arm makes before its own: open the model and its motion, pick the frame, select a
-#   bone, and switch the two other line layers off so nothing else paints over the viewport.
-SETUP_CALLS = 5
+#   The six calls every arm makes before its own: open an empty project and put the model and its motion in
+#   it, pick the frame, select a bone, and switch the two other line layers off so nothing else paints over
+#   the viewport.
+SETUP_CALLS = 6
 
 DISPLAY_BONES = re.compile(r"\bbones=(on|off)\b")
 
@@ -81,13 +83,12 @@ def shot_path(name):
 def the_script(name, clicks):
     """Open the sample, stand on frame 0, select one bone, switch the two other layers off, then the arm's
     own calls, then render this session's frame through the gpu renderer."""
-    calls = [one_call("open_model", path=fixture(MODEL)),
-             one_call("open_motion", path=fixture(MODEL, ".vmd")),
-             one_call("set_frame", frame=0),
-             one_call("select_bone", index=SELECTED_BONE),
-             one_call("render_display", gizmo="off", grid="off", axes="off"),
-             *clicks,
-             one_call("render_frame", output=shot_path(name), device="gpu")]
+    calls = list(door(fixture(MODEL), fixture(MODEL, ".vmd"))) + [
+        one_call("set_frame", frame=0),
+        one_call("select_bone", index=SELECTED_BONE),
+        one_call("render_display", gizmo="off", grid="off", axes="off"),
+        *clicks,
+        one_call("render_frame", output=shot_path(name), device="gpu")]
     return script_source(tuple(calls))
 
 

@@ -33,6 +33,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+from door_support import door_script  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
 
 import tmp_root  # noqa: E402
@@ -144,13 +145,8 @@ def the_arms(payload):
     return arms
 
 
-PROBE_HEAD = ("import mmdm\n"
-              "MODEL = %r\n"
-              "MOTION = %r\n")
-
-
 def probe_source(arms):
-    parts = [PROBE_HEAD % (FIXTURE_MODEL, FIXTURE_MOTION)]
+    parts = ["import mmdm\n"]
     parts.append("ARMS = %r" % (list(arms),))
     parts.append("""
 def cell():
@@ -161,9 +157,7 @@ def cell():
 def reopen_if_the_session_is_gone():
     document = cell()
     if not document.get("has_session"):
-        mmdm.invoke_operator("open_model", path=MODEL)
-        mmdm.invoke_operator("open_motion", path=MOTION)
-
+@DOOR@
 
 for name, declared in ARMS:
     reopen_if_the_session_is_gone()
@@ -178,7 +172,8 @@ for name, declared in ARMS:
           % (name, 1 if declared else 0,
              "-" if before is None else before, "-" if after is None else after, said))
 """)
-    return "\n".join(parts)
+    return "\n".join(parts).replace("@DOOR@", "\n".join(
+        "        " + line for line in door_script(FIXTURE_MODEL, FIXTURE_MOTION).splitlines()))
 
 
 def arm_readings(proc):

@@ -24,6 +24,7 @@ for _extra in (HERE, TOOLS):
         sys.path.insert(0, _extra)
 
 import hashing  # noqa: E402
+from door_support import door  # noqa: E402
 import window_batch  # noqa: E402
 from test_59_window_wiring import (  # noqa: E402
     run_cli, run_raw, text_of,
@@ -170,7 +171,7 @@ IMPORT_OPS = (one_call("trigger_action", action="mmdm_action_import_pmx"),
 IMPORT_ENV = {"MMDM_FILE_DIALOG_ANSWERS": FIXTURE_MODEL + ";" + FIXTURE_MOTION}
 WRONG_KIND_ENV = {"MMDM_FILE_DIALOG_ANSWERS": FIXTURE_MOTION + ";" + FIXTURE_MODEL}
 NO_MODEL_OPS = (one_call("trigger_action", action="mmdm_action_import_vmd"),
-                one_call("open_model", path=FIXTURE_MODEL),
+                *door(FIXTURE_MODEL),
                 one_call("trigger_action", action="mmdm_action_import_pmx"))
 NO_MODEL_ENV = {"MMDM_FILE_DIALOG_ANSWERS": FIXTURE_MOTION + ";" + NOT_A_MODEL}
 IMPORT_DIALOG_QUEUE_OPS = (one_call("open_model", path=""), one_call("open_motion", path=""),
@@ -186,14 +187,14 @@ NO_SESSION_ENV = {"MMDM_FILE_DIALOG_ANSWERS": ";".join(
     (NO_SESSION_MISSING_MODEL, NO_SESSION_MISSING_PROJECT, "assets/fixtures"))}
 MISSING_MOTION = absent(TMP + "/no-such-motion-anywhere.vmd")
 BAD_PROJECT = work("bad.project.json", text="{ 这不是 JSON，是一份坏掉的工程文件\n")
-BAD_PROJECT_OPS = (one_call("open_model", path=FIXTURE_MODEL), one_call("open_project", path=BAD_PROJECT),
+BAD_PROJECT_OPS = (*door(FIXTURE_MODEL), one_call("open_project", path=BAD_PROJECT),
                    one_call("trigger_action", action="mmdm_action_import_vmd"))
 BAD_PROJECT_ENV = {"MMDM_FILE_DIALOG_ANSWERS": MISSING_MOTION}
 SAVE_MISSING_DIR = absent_dir(TMP + "/no-such-dir-anywhere")
 SAVE_WRAPPER_TARGET = SAVE_MISSING_DIR + "/half.project.json"
 SAVE_EXPLICIT_DIR = absent_dir(TMP + "/also-no-such-dir")
 SAVE_EXPLICIT_TARGET = SAVE_EXPLICIT_DIR + "/half.project.json"
-SAVE_TARGET_OPS = (one_call("open_model", path=FIXTURE_MODEL), one_call("save_project", path=""),
+SAVE_TARGET_OPS = (*door(FIXTURE_MODEL), one_call("save_project", path=""),
                    one_call("save_project", path=SAVE_EXPLICIT_TARGET))
 SAVE_TARGET_ENV = {"MMDM_FILE_DIALOG_ANSWERS": SAVE_WRAPPER_TARGET}
 HEADLESS_CLICK_OPS = (one_call("trigger_action", action="mmdm_action_import_pmx"),
@@ -350,7 +351,7 @@ class TheOtherRefusalOnTheSameTwoEntriesTest(unittest.TestCase):
     def test_a_non_pmx_fed_to_the_pmx_entry_is_refused_by_name_and_leaves_the_session_alone(self):
         proc = refusing_family(*NO_MODEL_OPS, env=NO_MODEL_ENV)
         step = assert_named_refusal(self, proc, words=("not a PMX",), path=NOT_A_MODEL,
-                                    state={"has_model": "1", "model": FIXTURE_MODEL_NAME}, index=2)
+                                    state={"has_model": "1", "model": FIXTURE_MODEL_NAME}, index=3)
         self.assertEqual(step["action"], "mmdm_action_import_pmx", step["raw"])
 
 
@@ -420,13 +421,13 @@ class DialogPathTest(unittest.TestCase):
 
     def test_the_same_answer_queue_drives_the_built_in_script_and_the_op(self):
         target = work("queue-driven.project.json")
-        proc = run_probe(one_call("open_model", path=FIXTURE_MODEL),
+        proc = run_probe(*door(FIXTURE_MODEL),
                          one_call("trigger_action", action="mmdm_action_save_project"),
                          env={"MMDM_FILE_DIALOG_ANSWERS": target})
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         self.assertTrue(os.path.isfile(absolute(target)), "the answer from the queue was not really written out:\n%s" % blob)
-        step = one_step(proc, 1)
+        step = one_step(proc, 2)
         self.assertEqual(step["state_fields"]["project"], target,
                          "the session did not take the path the queue handed over: %s" % step["raw"])
         match = SAVE_HASH.search(step["message"])
@@ -442,7 +443,7 @@ class DialogPathTest(unittest.TestCase):
                          "the path the script took did not come out of the injected queue: %s" % dialogs[0])
         self.assertEqual(dialogs[0]["path"], target, dialogs[0])
         direct = work("queue-driven-direct.project.json")
-        proc2 = run_probe(one_call("open_model", path=FIXTURE_MODEL), one_call("save_project", path=direct))
+        proc2 = run_probe(*door(FIXTURE_MODEL), one_call("save_project", path=direct))
         self.assertEqual(proc2.returncode, 0, text_of(proc2))
         self.assertEqual(sha256_of(target), sha256_of(direct),
                          "the product the menu item wrote and the one the op wrote are not byte-for-byte"
@@ -467,10 +468,10 @@ class ErrorSurfaceTest(unittest.TestCase):
                       "the very same refusal must land **verbatim** on one stderr line:\n%s" % blob)
 
     def test_a_successful_command_puts_the_session_state_back_into_the_status_bar(self):
-        proc = probe_with_the_state_answer(one_call("open_model", path=FIXTURE_MODEL))
+        proc = probe_with_the_state_answer(*door(FIXTURE_MODEL))
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
-        status = status_lines(proc)[0]
+        status = status_lines(proc)[1]
         self.assertEqual(status["path"], FIXTURE_MODEL,
                          "the path= of a file action has to say where the path came from: %s" % (status,))
         state = the_state_answer(proc)

@@ -23,6 +23,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+from door_support import door  # noqa: E402
 from run_all import block  # noqa: E402
 import tmp_root  # noqa: E402
 import process_identity  # noqa: E402
@@ -192,12 +193,12 @@ def the_long_request(data):
 
 
 def load_the_fixture(host):
-    for operator, path in (("open_model", MODEL), ("open_motion", MOTION)):
+    for operator, params in door(MODEL, MOTION):
         answer = host.ask({"op": "run_operator", "operator": operator, "context": "invoke",
-                           "params": {"path": path}})
+                           "params": params})
         if answer.get("exit_code") != 0:
-            raise AssertionError("%s did not run on that host (%s): %s"
-                                 % (operator, path, fold(answer.get("refusal") or answer.get("text") or "")))
+            raise AssertionError("%s did not run on that host (%r): %s"
+                                 % (operator, params, fold(answer.get("refusal") or answer.get("text") or "")))
     answer = host.ask({"op": "run_operator", "operator": "state", "context": "invoke"})
     if not answer.get("state"):
         raise AssertionError("asking that host for its session state got no state block back: %s"
