@@ -327,22 +327,26 @@ class TheAssemblyKeepsOneGeometrySlotPerModel(unittest.TestCase):
 
     # ---- 五、一份模型也没有 --------------------------------------------------------------------
 
-    def test_a_session_without_a_model_refuses_instead_of_crashing(self):
+    def test_a_session_without_a_model_answers_an_empty_assembly_instead_of_crashing(self):
         port = PortOnAHostWithNoWindow("t261-empty")
         port.__enter__()
         self.addCleanup(port.close)
         appearance = self.ask(port, "appearance")
-        self.assertFalse(appearance["ok"], "a session with no model answered an assembly: %r"
-                         % (appearance.get("text"),))
-        self.assertIn("no session", appearance["text"],
-                      "the refusal does not name what is missing: %r" % (appearance["text"],))
+        self.assertTrue(appearance["ok"], "an empty session answered no assembly at all: %r"
+                        % (appearance.get("text"),))
+        text = appearance["text"]
+        self.assertIn("0 vertices", text, "the empty assembly claims vertices: %r" % (text,))
+        self.assertIn("instances:0", text, "the empty assembly claims model instances: %r" % (text,))
+        self.assertIn("skin_count=0", text, "the empty assembly skinned something: %r" % (text,))
         picture = self.ask(port, "render_frame", output=work("empty.png"), device="cpu")
-        self.assertFalse(picture["ok"], "a session with no model drew a frame: %r" % (picture.get("text"),))
+        self.assertTrue(picture["ok"], "an empty scene drew no frame at all (a scene with no model still shows a"
+                        " frame): %r" % (picture.get("text"),))
         state = self.ask(port, "state")
-        self.assertTrue(state["ok"], "the host stopped answering after the refusals (it crashed): %r"
-                        % (state.get("text"),))
-        self.assertFalse(state["data"].get("has_session"),
-                         "the reading says there is a session although nothing was opened: %r" % (state["data"],))
+        self.assertTrue(state["ok"], "the host stopped answering (it crashed): %r" % (state.get("text"),))
+        data = state["data"]
+        self.assertTrue(data.get("has_session"), "the empty session is not a session at all: %r" % (data,))
+        self.assertEqual(data.get("instances"), 0, "the empty session claims model instances: %r" % (data,))
+        self.assertNotIn("model_index", data, "the empty session still names a current model: %r" % (data,))
 
     # ---- 反证：判据自己能把一个改坏的读数判红 --------------------------------------------------
 

@@ -198,8 +198,10 @@ class TheTwoSentencesTest(unittest.TestCase):
                     self.assertNotIn("data", answer,
                                      "%s: a refusal carries the data half on the %s host: %r"
                                      % (name, label, sorted(answer)))
-        self.assertFalse(self.after.get("has_session"),
-                         "a refused action opened a session: %s" % json.dumps(self.after, sort_keys=True))
+        before = state_of(self.control)
+        self.assertEqual(self.after, before,
+                         "the refused actions changed the session: before %s / after %s"
+                         % (json.dumps(before, sort_keys=True), json.dumps(self.after, sort_keys=True)))
 
 
 
