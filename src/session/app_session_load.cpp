@@ -579,7 +579,8 @@ AppOutcome AppSession::do_open_motion(const std::string &resolved, const std::st
     outcome.notes = dialog_notes(origin);
     outcome.file_source = origin.source;
     outcome.file_from_queue = origin.from_queue;
-    if (session_ == nullptr || model_path_.empty()) {
+    const CurrentModel standing = current_model();
+    if (session_ == nullptr || !standing.present) {
         outcome.status = "refused";
         outcome.message = "opening motion " + quote(resolved) +
                           ": there is no model yet - a motion hangs off a model"
@@ -588,22 +589,28 @@ AppOutcome AppSession::do_open_motion(const std::string &resolved, const std::st
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    const std::string previous_preview = preview_;
-    preview_ = the_sessions_default_preview();
     std::string error;
-    if (!load(model_path_, resolved, &error)) {
-        preview_ = previous_preview;
+    if (!session_->load_motion_into(standing.index, resolved, &error)) {
         outcome.status = "refused";
         outcome.message = "opening motion " + quote(resolved) + " failed:" + error;
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
+    motion_path_ = resolved;
+    //   装载换了一份场景内容：窗口那一侧靠这一格认出"我挂的那一份该重读了"（与从前重开会话同形）。
+    session_generation_++;
     const AppState now = state();
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "opening motion " + quote(resolved) + ": frame " + std::to_string(now.start_frame) + ".." +
-                      std::to_string(now.end_frame) + " (" + std::to_string(now.end_frame + 1) +
-                      " frames; the end frame is the LIVE range)" + start_frame_hint(now);
+    outcome.message = "opening motion " + quote(resolved) + ": model " + std::to_string(standing.index) + " (" +
+                      now.model_identity + ", " + quote(now.model_reference) + ") frame " +
+                      std::to_string(now.start_frame) + ".." + std::to_string(now.end_frame) + " (" +
+                      std::to_string(now.end_frame + 1) + " frames; the end frame is the LIVE range; the other " +
+                      std::to_string(now.instances - 1) + " model instance(s) keep their own motion)" +
+                      start_frame_hint(now);
+    reevaluate_after_edit(&outcome);
+    //   导入动作是装载，不是一次编辑：存盘点落在这一步之后（与从前重开会话的读法一致），撤销栈不增长。
+    save_point_edit_version_ = session_->edit_version();
     return finish(std::move(outcome));
 }
 

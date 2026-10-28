@@ -706,6 +706,171 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     return true;
 }
 
+bool TimelineSession::load_motion_into(std::size_t model, const std::string &path, std::string *error) {
+    if (error != nullptr)
+        error->clear();
+    if (model >= scene_.models.size()) {
+        if (error != nullptr)
+            *error = "this session holds " + std::to_string(scene_.models.size()) +
+                     " model instance(s) and the motion was asked for model " + std::to_string(model) +
+                     " (there is no such instance to hang it on)";
+        return false;
+    }
+    const ModelInstance &standing = scene_.models[model];
+    //   先在旁边读：坏文件在读的时候失败，场景里的那一份动作一个字节都不动。
+    ModelInstance staging;
+    staging.name = standing.name;
+    staging.skeleton = standing.skeleton;
+    staging.morphs = standing.morphs;
+    Motion camera_motion;
+    MotionLoadStats stats;
+    std::string read_error;
+    if (!load_motion_file(path, staging, camera_motion, read_error, &stats)) {
+        if (error != nullptr)
+            *error = read_error;
+        return false;
+    }
+
+    {
+        Scene &scene = scene_for_write_back();
+        ModelInstance &target = scene.models[model];
+        target.motion = std::move(staging.motion);
+        target.warnings.insert(target.warnings.end(), staging.warnings.begin(), staging.warnings.end());
+        scene.camera_keyframes = std::move(camera_motion.camera_keyframes);
+    }
+    camera_source_ = scene_.camera_keyframes.empty() ? std::string() : ("motion(" + path + ")");
+    meta_.camera_track_source = camera_source_;
+    meta_.camera_keyframes = scene_.camera_keyframes.size();
+    meta_.motion_path = path;
+    if (from_project() && model < project_.models.size())
+        project_.models[model].motion_source =
+            request_.project_load_path.empty() ? path : project_relative_reference(request_.project_load_path, path);
+
+    {
+        std::vector<std::uint8_t> source_bytes;
+        std::string source_error;
+        Motion camera_for_reproduction;
+        camera_for_reproduction.camera_keyframes = scene_.camera_keyframes;
+        if (nanoem_support::read_binary_file(path, source_bytes, source_error)) {
+            const MotionReproduction reproduction = reproduce_motion(scene_.models[model], camera_for_reproduction,
+                                                                     source_bytes, UnkeyedPlacement::Anchored);
+            carrier_.checked = true;
+            carrier_.ok = reproduction.ok;
+            carrier_.error = reproduction.error;
+            carrier_.matches_source = reproduction.matches_source;
+            carrier_.reencoded_bytes = reproduction.bytes.size();
+            carrier_.source_bytes = source_bytes.size();
+            carrier_.first_difference = reproduction.first_difference;
+            for (const std::string &text : reproduction.warnings)
+                log_.push_back("[WARN] vmd: " + text);
+        } else {
+            carrier_.unchecked_reason = "the original bytes of the imported motion cannot be read (" + source_error +
+                                        ") => the reproducibility of the carrier has NO VERDICT (it is not passed)";
+            log_.push_back("[WARN] motion_edit.carrier: " + carrier_.unchecked_reason);
+        }
+    }
+
+    const MotionRange range = refresh_after_edit(model);
+    meta_.end_frame = static_cast<int>(scene_.timeline.end);
+    if (const char *shrink = mmdm::environment("MMDM_TIMELINE_SHRINK_LAST_FRAME");
+        shrink != nullptr && std::strcmp(shrink, "1") == 0) {
+        std::vector<std::string> deleted;
+        std::string shrink_problem;
+        shrink_last_frame_keys(model, &deleted, &shrink_problem);
+        log_.push_back("[INFO] timeline: after the $MMDM_TIMELINE_SHRINK_LAST_FRAME=1 injection on the imported"
+                       " motion: model " +
+                       std::to_string(model) + ", " + std::to_string(deleted.size()) + " bone keys deleted" +
+                       (shrink_problem.empty() ? "" : ("(named:" + shrink_problem + ")")));
+    }
+    log_.push_back(
+        "[INFO] timeline: motion '" + path + "' parsed in " + std::to_string(stats.total_ms()) +
+        " ms and loaded into model " + std::to_string(model) + " (bone keys " +
+        std::to_string(scene_.models[model].motion.bone_keyframe_count()) + " / morph keys " +
+        std::to_string(scene_.models[model].motion.morph_keyframe_count()) + " / camera keys " +
+        std::to_string(scene_.camera_keyframes.size()) +
+        "); the camera track lives on the SCENE, the other model instances keep their own motion; live end " +
+        std::to_string(range.timeline_end_before) + " -> " + std::to_string(range.timeline_end_after));
+    return true;
+}
+
+bool TimelineSession::switch_profile(const std::string &profile, std::string *error) {
+    if (error != nullptr)
+        error->clear();
+    if (evaluator_ == nullptr) {
+        if (error != nullptr)
+            *error = "there is no session yet - there is no profile to switch";
+        return false;
+    }
+    TimelineRequest request = request_;
+    request.model_path.clear();
+    request.motion_path.clear();
+    request.project_load_path.clear();
+    request.ik_graph_path.clear();
+    request.project_save_path.clear();
+    request.project_motion_out.clear();
+    request.project_graph_out.clear();
+    request.empty_project = true;
+    request.profile = profile;
+    request.substeps = 0;
+    request.start_frame = request_.start_frame;
+    request.end_frame = static_cast<int>(scene_.timeline.end);
+    request.write_edit_frame = -1;
+    std::string fresh_error;
+    TimelineSession fresh;
+    if (!fresh.open(request, &fresh_error)) {
+        if (error != nullptr)
+            *error = fresh_error;
+        return false;
+    }
+
+    request_.profile = fresh.request_.profile;
+    request_.substeps = fresh.request_.substeps;
+    meta_.profile = fresh.meta_.profile;
+    meta_.profile_origin = fresh.meta_.profile_origin;
+    meta_.profile_handover = fresh.meta_.profile_handover;
+    meta_.profile_sha256 = fresh.meta_.profile_sha256;
+    meta_.gravity = fresh.meta_.gravity;
+    meta_.substeps = fresh.meta_.substeps;
+    meta_.step_seconds = fresh.meta_.step_seconds;
+    meta_.physics_advanced = fresh.meta_.physics_advanced;
+    owned_stepper_ = std::move(fresh.owned_stepper_);
+    world_profile_ = fresh.world_profile_;
+    evaluator_ = std::move(fresh.evaluator_);
+    if (from_project()) {
+        const ResolvedPhysicsInputs inputs =
+            resolve_physics_inputs(world_profile_, request_.substeps, &scene_.physics.gravity);
+        meta_.gravity = inputs.gravity;
+        world_profile_.gravity = inputs.gravity;
+    } else {
+        scene_.physics.gravity = meta_.gravity;
+    }
+
+    session_sequence_++;
+    evaluations_ = 0;
+    cache_hits_ = 0;
+    cache_misses_ = 0;
+    rewinds_ = 0;
+    rebuild_requests_ = 0;
+    edit_records_written_ = 0;
+    content_digests_computed_ = 0;
+    cache_.clear();
+    frames_.clear();
+    world_frame_ = -1;
+    world_results_stale_ = false;
+    gesture_ = GestureOverride{};
+    gesture_version_++;
+    resident_gesture_version_ = gesture_version_;
+    undo_stack_.clear();
+    note_edit_data_may_have_changed();
+    apply_seed_preroll();
+    log_.push_back(
+        "[INFO] timeline: the profile switched to '" + meta_.profile + "' in place: the " +
+        std::to_string(scene_.models.size()) +
+        " model instance(s) and their motions were not reloaded (the profile is the evaluator and the stepper,"
+        " not the scene)");
+    return true;
+}
+
 SessionCamera TimelineSession::camera_at(FrameIndex frame) const {
     return view_camera_at(scene_.camera_keyframes, camera_source_, frame, editor_camera_);
 }
