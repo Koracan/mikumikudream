@@ -44,7 +44,8 @@ for _extra in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _extra)
 
 from test_13_gui_shell import gui_environment  # noqa: E402
-from test_248_a_multi_model_project_survives_the_round_trip import model_segments  # noqa: E402
+from test_248_a_multi_model_project_survives_the_round_trip import (  # noqa: E402
+    model_segments, with_another_identity)
 from control_port_support import Port  # noqa: E402
 
 import tmp_root  # noqa: E402
@@ -55,6 +56,9 @@ MODEL = os.path.join("assets", "fixtures", "single-joint-pendulum.pmx")
 MOTION = os.path.join("assets", "fixtures", "single-joint-pendulum.vmd")
 #   两条实例那一臂：同一份资产放两份（同一条动作能同时推动两份，于是"每蒙一份加一"有 2 可读）。
 TWO_INSTANCES_SHIFT = "2.5"
+#: 复制出来的那一份要换一个身份：工程文件按身份认模型，重号会被装载按名拒绝，"两份实例"这件事本身
+#: 就不成立（这一臂要读的"每蒙一份加一"也就无从读起）。
+SECOND_INSTANCE_IDENTITY = 2
 #   现场串里的帧号：5 与 9 都在这条动作的键域里，同帧重复一次是第四条要的"姿态没变的一拍"。
 FIRST_FRAME = 5
 SECOND_FRAME = 9
@@ -176,6 +180,11 @@ def two_instances_of(project):
     if shifted == segment:
         raise AssertionError("the copied model segment did not move: the two instances would sit on top of"
                              " each other and the arm could not tell them apart")
+    renamed = with_another_identity(shifted, SECOND_INSTANCE_IDENTITY)
+    if renamed == shifted:
+        raise AssertionError("the copied model segment carries no identity to change: two instances sharing"
+                             " one number are not two instances (the load refuses them by name)")
+    shifted = renamed
     end = text.index(segment) + len(segment)
     target = work("two-instances.project.json")
     with open(target, "w", encoding="utf-8", newline="\n") as handle:
