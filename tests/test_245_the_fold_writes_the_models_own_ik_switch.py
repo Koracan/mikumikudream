@@ -30,6 +30,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 import hashing  # noqa: E402
 import tmp_root  # noqa: E402
+from door_support import door  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
@@ -222,8 +223,8 @@ def evidence(port):
 
 
 def open_session(port, motion=MOTION):
-    ran(ask(port, "open_model", path=MODEL), "open_model")
-    ran(ask(port, "open_motion", path=motion), "open_motion")
+    for operator, params in door(MODEL, motion):
+        ran(ask(port, operator, **params), operator)
 
 
 def save_project(port, name, frame=GRABBED_FRAME):

@@ -33,6 +33,7 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+from door_support import door  # noqa: E402
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 
 import tmp_root
@@ -322,6 +323,10 @@ def call(the_operator, **params):
     return ", ".join(["%r" % the_operator] + ["%s=%r" % (key, value) for key, value in sorted(params.items())])
 
 
+def the_door(model):
+    return [call(name, **params) for name, params in door(model)]
+
+
 def script_file(name, ops):
     if not os.path.isdir(TMP):
         os.makedirs(TMP)
@@ -361,27 +366,27 @@ def window_run(name, ops):
 
 class ThePictureFollowsTheConvertedPose(unittest.TestCase):
     def test_H_the_world_position_after_the_drag_frame_is_the_one_the_key_lands_on(self):
-        run = window_run("pivot", [call("open_model", path=os.path.relpath(MODEL, ROOT)),
-                                    call("select_bone", index=WINDOW_BONE),
-                                    call("pixel_of", bone=WINDOW_BONE)])
+        run = window_run("pivot", the_door(os.path.relpath(MODEL, ROOT))
+                            + [call("select_bone", index=WINDOW_BONE),
+                               call("pixel_of", bone=WINDOW_BONE)])
         if run["proc"].returncode != 0:
             raise AssertionError(run["blob"][-6000:])
-        begin = run["pivots"].get(2)
+        begin = run["pivots"].get(3)
         if begin is None:
             raise AssertionError("the pivot probe printed no [PIXEL-OF] line:\n%s" % run["blob"][-6000:])
         px, py = begin
-        run = window_run("drag", [call("open_model", path=os.path.relpath(MODEL, ROOT)),
-                                   call("select_bone", index=WINDOW_BONE),
-                                   call("pixel_of", bone=WINDOW_BONE),
-                                   call("gizmo_mouse", phase="press", x=px, y=py),
-                                   call("gizmo_mouse", phase="move", x=px + DRAG_PIXELS, y=py),
-                                   call("pixel_of", bone=WINDOW_BONE),
-                                   call("gizmo_mouse", phase="release", x=px + DRAG_PIXELS, y=py),
-                                   call("pixel_of", bone=WINDOW_BONE)])
+        run = window_run("drag", the_door(os.path.relpath(MODEL, ROOT))
+                           + [call("select_bone", index=WINDOW_BONE),
+                              call("pixel_of", bone=WINDOW_BONE),
+                              call("gizmo_mouse", phase="press", x=px, y=py),
+                              call("gizmo_mouse", phase="move", x=px + DRAG_PIXELS, y=py),
+                              call("pixel_of", bone=WINDOW_BONE),
+                              call("gizmo_mouse", phase="release", x=px + DRAG_PIXELS, y=py),
+                              call("pixel_of", bone=WINDOW_BONE)])
         if run["proc"].returncode != 0:
             raise AssertionError(run["blob"][-6000:])
-        held = run["worlds"].get(5)
-        landed = run["worlds"].get(7)
+        held = run["worlds"].get(6)
+        landed = run["worlds"].get(8)
         self.assertIsNotNone(held, "the drag frame printed no world reading:\n%s" % run["blob"][-6000:])
         self.assertIsNotNone(landed, "the release printed no world reading:\n%s" % run["blob"][-6000:])
         for axis in range(3):

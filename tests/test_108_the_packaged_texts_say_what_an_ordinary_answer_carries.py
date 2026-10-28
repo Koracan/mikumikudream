@@ -25,6 +25,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 import api_doc            # noqa: E402
 import control_port_doc    # noqa: E402
 import skill_doc           # noqa: E402
+from door_support import door_script   # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow   # noqa: E402
 from test_13_gui_shell import run_gui   # noqa: E402
 import tmp_root            # noqa: E402
@@ -129,11 +130,9 @@ class TheDocumentedExamplesRunOnTheLiveSessionTest(unittest.TestCase):
         if cls.port.port is None:
             raise AssertionError("that host opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
-        for label, code in (("open_model", "mmdm.invoke_operator('open_model', path=%r)['data']" % FIXTURE_MODEL),
-                            ("open_motion", "mmdm.invoke_operator('open_motion', path=%r)['data']" % FIXTURE_MOTION)):
-            answer = cls.run_script(code)
-            if not answer.get("ok"):
-                raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
+        answer = cls.run_script(door_script(FIXTURE_MODEL, FIXTURE_MOTION))
+        if not answer.get("ok"):
+            raise AssertionError("the door did not open: %s" % fold(json.dumps(answer)))
         cls.cells = {"ordinary": cls.cells_of("mmdm.invoke_operator('state')['data']"),
                      "evidence": cls.cells_of("mmdm.invoke_operator('evidence')['data']"),
                      "appearance": cls.cells_of("mmdm.invoke_operator('appearance')['data']")}

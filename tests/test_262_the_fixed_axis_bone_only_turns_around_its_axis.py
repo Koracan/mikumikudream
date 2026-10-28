@@ -62,6 +62,7 @@ for _extra in (HERE, os.path.join(ROOT, "tools")):
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 
 import bone_overlay_models as models  # noqa: E402
+from door_support import door_script  # noqa: E402
 import fixture_bytes  # noqa: E402
 import tmp_root  # noqa: E402
 
@@ -214,12 +215,22 @@ def shifted(point, offset):
     return (float(point[0]) + offset[0], float(point[1]) + offset[1])
 
 
+CONTROL = write_model("fixed-view-axis", VIEW_AXIS)
+SLANT = write_model("fixed-slant-axis", SLANT_AXIS)
+OPEN_MODEL = write_model("no-fixed-axis", None)
+MOTION_FILE = motion_path()
+
+
+def open_and_save(name, model, motion=None):
+    return door_script(model, motion) + 'named("save_project", path=os.path.join(BASE, %r))\n' % (name + ".json",)
+
+
 SCRIPT = r"""
 import json
 import os
 import mmdm
 
-CONTROL, SLANT, OPEN, MOTION, BASE = @CONTROL@, @SLANT@, @OPEN@, @MOTION@, @BASE@
+BASE = @BASE@
 TWIST, PLAIN = @TWIST@, @PLAIN@
 VIEW_AXIS, SLANT_AXIS = (@VIEW_AXIS@), (@SLANT_AXIS@)
 GRIP, STEP, STEP_AGAIN = (@GRIP@), (@STEP@), (@STEP_AGAIN@)
@@ -316,7 +327,7 @@ def arm(bone, tag, step=None):
 
 
 # 一、写下 (0, 0, 1) 的那根上按 r 并拖：姿态转了、转的轴是它自己写下的那一根
-named("open_model", path=CONTROL)
+@DOOR_CONTROL@
 say("SAID select_twist", select(TWIST))
 say("CELL control_before", cells())
 arm(TWIST, "control")
@@ -342,7 +353,7 @@ say("SAID escape_z", window_key("escape"))
 say("CELL z_dropped", cells())
 
 # 四、写下 (0.6, 0, 0.8) 的那根：转的轴就是那一根，而换轴键一根都点不中它
-named("open_model", path=SLANT)
+@DOOR_SLANT@
 say("SAID select_slant", select(TWIST))
 say("CELL slant_before", cells())
 arm(TWIST, "slant")
@@ -351,7 +362,7 @@ say("SAID z_slant", window_key("z"))
 say("CELL z_slant", cells())
 
 # 五、一组里夹着固定轴骨与普通骨（主选中是普通骨）
-named("open_model", path=SLANT)
+@DOOR_SLANT@
 say("SAID select_slant_group", select(TWIST))
 say("SAID select_plain_group", select(PLAIN, "add"))
 say("CELL group_selected", cells())
@@ -362,7 +373,7 @@ say("SAID escape_group", window_key("escape"))
 say("CELL group_dropped", cells())
 
 # 六、同一个组、主选中换成那根固定轴骨
-named("open_model", path=SLANT)
+@DOOR_SLANT@
 say("SAID select_plain_main", select(PLAIN))
 say("SAID select_twist_main", select(TWIST, "add"))
 say("CELL group2_selected", cells())
@@ -373,8 +384,7 @@ say("SAID escape_group2", window_key("escape"))
 say("CELL group2_dropped", cells())
 
 # 七、求值与交付：同一条动作、两份只差"轴固定"那几位的骨架
-named("open_model", path=CONTROL)
-named("open_motion", path=MOTION)
+@DOOR_CONTROL_MOTION@
 say("KEYS control_motion", keys())
 say("SAID export_control", export("control"))
 say("SAID select_twist_motion", select(TWIST))
@@ -384,19 +394,14 @@ say("KEYS motion_before_refusal", keys())
 say("SAID x_motion", window_key("x"))
 say("CELL motion_refused", cells())
 say("KEYS motion_after_refusal", keys())
-named("open_model", path=OPEN)
-named("open_motion", path=MOTION)
-say("KEYS open_motion", keys())
+@DOOR_OPEN_MOTION@
+say("KEYS open_skeleton", keys())
 say("SAID export_open", export("open"))
 say("SAID select_twist_open", select(TWIST))
 say("WORLD open_world", {"twist": world(TWIST), "plain": world(PLAIN)})
 """
 
 SCRIPT_VALUES = (
-    ("@CONTROL@", repr(write_model("fixed-view-axis", VIEW_AXIS))),
-    ("@SLANT@", repr(write_model("fixed-slant-axis", SLANT_AXIS))),
-    ("@OPEN@", repr(write_model("no-fixed-axis", None))),
-    ("@MOTION@", repr(motion_path())),
     ("@BASE@", repr(TMP)),
     ("@TWIST@", str(TWIST)),
     ("@PLAIN@", str(PLAIN)),
@@ -405,6 +410,10 @@ SCRIPT_VALUES = (
     ("@GRIP@", "%r, %r" % GRIP),
     ("@STEP@", "%r, %r" % STEP),
     ("@STEP_AGAIN@", "%r, %r" % STEP_AGAIN),
+    ("@DOOR_CONTROL@", open_and_save("control-session", CONTROL)),
+    ("@DOOR_SLANT@", open_and_save("slant-session", SLANT)),
+    ("@DOOR_CONTROL_MOTION@", open_and_save("control-motion-session", CONTROL, MOTION_FILE)),
+    ("@DOOR_OPEN_MOTION@", open_and_save("open-motion-session", OPEN_MODEL, MOTION_FILE)),
 )
 
 PRINTED = re.compile(r"^T262 (?P<tag>.*?) (?P<json>\{.*\})$")
@@ -603,7 +612,7 @@ class TheFixedAxisBoneOnlyTurnsAroundItsAxisTest(unittest.TestCase):
                   "SAID escape_group2", "CELL group2_dropped", "KEYS control_motion", "SAID export_control",
                   "SAID select_twist_motion", "CELL motion_before", "SAID r_motion_refusal",
                   "KEYS motion_before_refusal", "SAID x_motion", "CELL motion_refused",
-                  "KEYS motion_after_refusal", "KEYS open_motion", "SAID export_open", "WORLD open_world"]
+                  "KEYS motion_after_refusal", "KEYS open_skeleton", "SAID export_open", "WORLD open_world"]
         missing = [tag for tag in wanted if tag not in cls.cells]
         if missing:
             raise AssertionError("the script printed no %r line(s): %s" % (missing, fold(cls.blob)))
@@ -779,7 +788,7 @@ class TheFixedAxisBoneOnlyTurnsAroundItsAxisTest(unittest.TestCase):
         problems += untouched_problems(self.reading("CELL motion_before"), self.reading("CELL motion_refused"),
                                        "the refused axis key while the motion is open")
         self.assertIs(self.said("x_motion").get("ok"), False, "the axis key was not refused with a motion open")
-        rows = self.reading("KEYS open_motion")
+        rows = self.reading("KEYS open_skeleton")
         if rows != written:
             problems.append("the skeleton without the fixed axis reads the rows %r where the one with it reads %r"
                             % (rows, written))

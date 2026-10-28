@@ -23,6 +23,7 @@ from test_123_session_state_shape import (  # noqa: E402
 )
 from api_json_support import operator_face  # noqa: E402
 from account_declaration_support import record_only_problems  # noqa: E402
+from door_support import door_script  # noqa: E402
 
 import hashing  # noqa: E402
 import tmp_root  # noqa: E402
@@ -120,10 +121,8 @@ NEW_PROJECT = trigger("mmdm_action_new_project")
 WINDOW_TRIGGERS = (trigger("mmdm_action_help_usage"), trigger("mmdm_action_help_about"),
                    trigger("mmdm_action_view_viewport"), trigger("mmdm_action_view_timeline"),
                    trigger("mmdm_action_view_panels"), trigger("mmdm_action_view_align_camera"))
-OPS = ("mmdm.invoke_operator('open_model', path=%r)" % MODEL,
-       "mmdm.invoke_operator('open_motion', path=%r)" % MOTION,
-       "mmdm.invoke_operator('select_bone', index=0)") + SESSION_TRIGGERS \
-    + WINDOW_TRIGGERS + (NEW_PROJECT,)
+OPS = tuple(door_script(MODEL, MOTION).splitlines()) + ("mmdm.invoke_operator('select_bone', index=0)",) \
+    + SESSION_TRIGGERS + WINDOW_TRIGGERS + (NEW_PROJECT,)
 
 
 def fold(text, limit=1200):
@@ -198,8 +197,7 @@ class TheAccountThroughTheControlPortTest(unittest.TestCase):
     def setUpClass(cls):
         cls.port = Port(label="t126-account")
         cls.open_report = cls.ask({"op": "run_script",
-                                   "script": "import mmdm\nmmdm.invoke_operator('open_model', path=%r)['data']\n"
-                                             "mmdm.invoke_operator('open_motion', path=%r)['data']\n" % (MODEL, MOTION)})
+                                   "script": "import mmdm\n" + door_script(MODEL, MOTION)})
         cls.reader = cls.ask({"op": "run_script", "script": cls.READER_SCRIPT})
         cls.before = cls.count()
         cls.acting = cls.ask({"op": "run_script", "script": "import mmdm\nmmdm.invoke_operator('set_frame', frame=5)['data']\n"})
@@ -304,8 +302,7 @@ BOOKKEEPING_READING_OPS = (
     ("note_viewport_assembly", APPEARANCE_READ),
     ("note_bone_pixel", BONE_PIXEL_READ),
 )
-LOADS = ("mmdm.invoke_operator('open_model', path=%r)" % MODEL,
-         "mmdm.invoke_operator('open_motion', path=%r)" % MOTION)
+LOADS = tuple(door_script(MODEL, MOTION).splitlines())
 HOST_FACE_OPS = (LOADS + tuple(op for _name, op in VIEW_STATE_OPS) + tuple(op for _name, op in BOOKKEEPING_OPS)
                  + tuple(op for _name, op in BOOKKEEPING_READING_OPS))
 

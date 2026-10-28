@@ -36,15 +36,19 @@ from test_62_viewport_timeline_binding import (  # noqa: E402
     text_of,
     viewports,
 )
+from door_support import door  # noqa: E402
 
 FIXTURE_MODEL = "assets/fixtures/single-joint-pendulum.pmx"
 FIXTURE_MOTION = "assets/fixtures/single-joint-pendulum.vmd"
 #   顶点流是八格 float（位置 / 法线 / uv）：整条流的字节。
 VERTEX_STRIDE = 32
 
+def the_door(model, motion):
+    return [call(name, **params) for name, params in door(model, motion)]
+
+
 #   这一串 op 就是这个模块的现场：一次转视角、一次开关网格、一次换帧，每一步后面跟一次上传账。
-OPS = [call("open_model", path=FIXTURE_MODEL),
-       call("open_motion", path=FIXTURE_MOTION),
+OPS = the_door(FIXTURE_MODEL, FIXTURE_MOTION) + [
        call("set_frame", frame=5),
        call("move_camera", gesture="orbit", dx=30, dy=0),
        call("viewport_ledger"),
@@ -56,16 +60,16 @@ OPS = [call("open_model", path=FIXTURE_MODEL),
        call("edit_pose", component="pz", value=2),
        call("undo"),
        call("viewport_ledger")]
-FRAME_OP = 2
-CAMERA_OP = 3
-GRID_OP = 5
-POSE_OP = 7
-EDIT_OP = 10
-UNDO_OP = 11
-CAMERA_LEDGER = 4
-GRID_LEDGER = 6
-POSE_LEDGER = 8
-UNDO_LEDGER = 12
+FRAME_OP = 3
+CAMERA_OP = 4
+GRID_OP = 6
+POSE_OP = 8
+EDIT_OP = 11
+UNDO_OP = 12
+CAMERA_LEDGER = 5
+GRID_LEDGER = 7
+POSE_LEDGER = 9
+UNDO_LEDGER = 13
 STUCK_ENV = "MMDM_VIEWPORT_POSE_IDENTITY"
 
 SKIN_COUNT = re.compile(r"skin_count=(?P<count>\d+)")
