@@ -65,7 +65,7 @@
 
 ### 先红后绿
 
-红：同一份新模块（现在这份）跑在基线产品上（`d2410bf8`，`exe-sha256=66bf71cd...`）：
+红：同一份新模块（现在这份）跑在基线产品上（`d2410bf8`，工作树 dirty=yes 只是因为判据文件还没提交，产品侧是基线，`exe-sha256=66bf71cd...`）：
 
 ```
 mise run test --no-build --pattern 'test_270_*.py' -j 3
@@ -78,9 +78,9 @@ mise run test --no-build --pattern 'test_270_*.py' -j 3
 [FAIL] ...TheFixedAxisBoneDrawsACrossTest.test_the_reading_counts_one_cross_for_each_fixed_axis_bone: only_fixed: the bone overlay reading line carries no crosses cell (it reads '[INFO] viewport: bone overlay: bones 2, drawn 2, filtered 0, ik bones 0, ik links 0, selected 0, main bone -1, circles 1, squares 1, centre solids 2, cone lines 2, ik fills 0, diamonds 0, controller markers 0, selected controller none, overlay model 0')
 ```
 
-通过的那一条是正控那一臂（`test_a_bone_without_a_fixed_axis_keeps_its_solid_centre`）：今天不带固定轴的骨本来就该是那样，它红才说明判据跑偏了。
+通过的那一条是正控那一臂（`test_a_bone_without_a_fixed_axis_keeps_its_solid_centre`）：今天不带固定轴的骨本来就该是那样；它要是红了，说明判据读偏了，而不是产品坏了。
 
-产品级反证：`$MMDM_OVERLAY_SKIP_CROSSES=1`（注入"固定轴不画叉"，两次启动里的第二次），同一条漫步命令，绿跑里那一臂自己打出来的红：
+产品级反证：`$MMDM_OVERLAY_SKIP_CROSSES=1`（注入"固定轴不画叉"，两次启动里的第二次），同一条命令，绿跑里那一臂自己打出来的红：
 
 ```
 [T270] with MMDM_OVERLAY_SKIP_CROSSES=1: reading ["no_cross: the layer's own reading says crosses=0 where this asset has 2", "no_cross: the layer's own reading says solids=4 where this asset has 2"], picture ["the circle marker's centre holds no cross along one diagonal: it paints none of [4.0, 4.5] of the way out ...", "the circle marker's strokes measure [0.0, 0.0, 0.0, 0.0] pixels across where the spec says about 2 (tolerance 1.4..3.0)", "the circle marker still holds a centre solid: it paints [((1.0, 0.0), 3.0), ...] along its axes ...", "the circle marker's middle mark is [7, 7] pixels wide where a cross measures 2..4 ...", "the square marker's arms end at [4.29, 4.29, 4.19, 4.19] pixels from the centre where the spec says 5.5 (tolerance 4.4..5.7; the square's inner corner is at 7.78, so an arm stretched to the outline would end there)", "the square marker's strokes measure [1.0, 1.0, 0.75, 0.75] pixels across ...", "the square marker still holds a centre solid: ...", "the square marker's middle mark is [7, 7] pixels wide ..."]
@@ -88,12 +88,12 @@ mise run test --no-build --pattern 'test_270_*.py' -j 3
 
 读数两条（`crosses=0`、`solids=4`）与像素两条（两档都没有叉、中间那块退回 7 宽）同时红，正是票面要的那两条。
 
-绿：还原产品之后同一条命令，新模块与既有那几族一起窄跑（`-j 3`，一次跑）：
+绿：产品改动提交之后（`4e256f0f`，`dirty=no`）同一条命令，新模块与既有那几族一起窄跑（`-j 3`，一次跑）：
 
 ```
 mise run test --no-build --pattern 'test_270_*.py|test_189_*.py|test_196_*.py|test_220_*.py|test_221_*.py|test_231_*.py|test_243_*.py|test_261_*.py|test_262_*.py|test_run_all_cold_start_budget.py' -j 3
 [RESULT] passed 57, failed 0, errored 0, skipped 0, unknown 0
-#20261028T103439Z-pattern-j3 pattern ...@d2410bf8 ... exe-sha256=e2bf055bdf1150ae9fc365211daa962edd5a3ebb553c67bd27bcfbd5d47610be ... counts: cases=57 passed=57 failed=0 errored=0 skipped=0 unknown=0 => green
+#20261028T103724Z-pattern-j3 pattern ...@4e256f0f ... exe-sha256=e2bf055bdf1150ae9fc365211daa962edd5a3ebb553c67bd27bcfbd5d47610be ... counts: cases=57 passed=57 failed=0 errored=0 skipped=0 unknown=0 => green
 ```
 
 那 57 例里：新模块 6 例；既有的标记形状（`test_221`）、标记尺寸与拾取（`test_220`）、标记颜色（`test_231`）、锥形骨线（`test_189`）、控制器标记（`test_243`）、叠加层跟着哪一份模型（`test_261`）、固定轴手势（`test_262`）、菜单里那一行（`test_196`）全绿；窗口冷启账（`test_run_all_cold_start_budget`）也绿——新模块在 `WINDOW_COLD_START_BUDGETS` 与 `WINDOW_HOST_REASONS` 各有一条（预算 2：一次载四档与只含固定轴的那份，一次带注入）。整档快档没有自己跑（调度者做）。
