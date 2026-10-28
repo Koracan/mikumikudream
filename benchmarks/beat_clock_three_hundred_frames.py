@@ -36,6 +36,7 @@ from test_59_window_wiring import FIXTURE_MODEL, FIXTURE_MOTION  # noqa: E402 �
 from test_13_gui_shell import gui_environment                     # noqa: E402 —— 哪一份窗口二进制只有那一份
 from test_92_control_port import Port                             # noqa: E402 —— 起窗口 / 发请求只有那一份
 
+from door import door_script      # noqa: E402 —— 开场那两次调用只有一份实现
 from registry import bench_item  # noqa: E402 —— 待测项的声明只有那一份
 
 #: 常驻那一笔在相位读数里的**自己的名字**（与产品那一侧同名；读数按名字取）。
@@ -54,8 +55,7 @@ WALK_TIMEOUT_MS = 20000.0
 COMMAND = '{"op": "phases"}'
 
 #: 装载那对夹具（每条读数都从同一个装载好的会话上取）：这里是逐字交给执行器的那串代码。
-LOAD_COMMAND = "import mmdm; mmdm.invoke_operator('open_model', path=%r)['data']; mmdm.invoke_operator('open_motion', path=%r)['data']" % (
-    FIXTURE_MODEL, FIXTURE_MOTION)
+LOAD_COMMAND = "import mmdm\n" + door_script(FIXTURE_MODEL, FIXTURE_MOTION)
 
 
 def _phases(port):

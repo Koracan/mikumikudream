@@ -40,6 +40,7 @@ for _path in (HERE, ROOT, os.path.join(ROOT, "tests"), os.path.join(ROOT, "tools
 import ground_truth                                   # noqa: E402 —— 真资产的定位与红契约
 from test_92_control_port import Port                 # noqa: E402 —— 起窗口 / 发请求：只有一份实现
 from test_13_gui_shell import gui_environment         # noqa: E402 —— 窗口二进制在哪：只有一份实现
+from door import door_codes                           # noqa: E402 —— 开场那两次调用只有一份实现
 from registry import bench_item                       # noqa: E402 —— 待测项的声明：只有一份实现
 
 #: 这一票量的两条都在**导出预览**上：世界从起始帧连续跑到你那一帧（实时预览是另一个起点）。
@@ -196,8 +197,7 @@ def open_the_session(port):
     """一台真窗口上一个装载好的会话：真资产（miku / lamb）+ 一根选中的骨 —— 与那两个模块同一形状。"""
     model = ground_truth.require_miku()
     motion = ground_truth.require_lamb()
-    for label, code in (("open_model", "mmdm.invoke_operator('open_model', path=%r)['data']" % model),
-                        ("open_motion", "mmdm.invoke_operator('open_motion', path=%r)['data']" % motion)):
+    for label, code in door_codes(model, motion):
         answer = ask(port, code)
         if not answer.get("ok"):
             raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))

@@ -26,6 +26,7 @@ for _path in (HERE, ROOT, os.path.join(ROOT, 'tests'), os.path.join(ROOT, 'tools
 import test_192_a_drag_is_a_beat_per_displayed_frame as scene  # noqa: E402 - 夹具、像素与那条指针路只有那一份
 from test_92_control_port import Port                          # noqa: E402 - 起窗口 / 发请求只有那一份
 
+from door import door_script                                   # noqa: E402 - 开场那两次调用只有一份实现
 from registry import bench_item                                # noqa: E402 - 待测项的声明只有那一份
 
 COMMAND = '{"op": "phases"}'
@@ -44,10 +45,9 @@ REAL_DISPLAY = {'QT_QPA_PLATFORM': 'windows'}
 
 #: 装载：只装模型与动作，**不**移游标 —— 播放那一臂要世界从它会走的地方开始走（一次跳帧之后常驻拍会停，
 #: 那是别的一票在管的事，不是这一条读数）。
-LOAD = ("mmdm.invoke_operator('open_model', path=%r)['data']\n"
-        "mmdm.invoke_operator('open_motion', path=%r)['data']\n"
+LOAD = ("import mmdm\n" + door_script(scene.MODEL, scene.MOTION) +
         "mmdm.invoke_operator('select_bone', index=%d)['data']\n"
-        "print('loaded')" % (scene.MODEL, scene.MOTION, scene.BONE))
+        "print('loaded')" % scene.BONE)
 
 
 def calls_of(block, name):

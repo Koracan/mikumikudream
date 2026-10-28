@@ -42,6 +42,7 @@ from test_92_control_port import Port                  # noqa: E402 —— 起�
 from cost_vs_project_size import inspect_bones         # noqa: E402 —— 真模型的骨名（轨道就是它们）只有那一份
 from mmd_harness import scale_motion                   # noqa: E402 —— 动作样本的唯一生成器
 
+from door import door_codes                            # noqa: E402 —— 开场那两次调用只有一份实现
 from registry import bench_item                        # noqa: E402 —— 待测项那份声明的唯一实现
 
 #: 本文件的名字（声明里那一格命令行按它拼：改名 => 与声明对不上 => 这条读数自己红并点名）。
@@ -120,10 +121,9 @@ def build_arm_samples(directory, model):
 
 def load_script(model_path, motion_path):
     """把一台空窗口装到"这一臂 + 实时预览"的那几行（逐字，读数里逐格点名）。"""
-    return "\n".join(["import mmdm",
-                       "mmdm.invoke_operator(%s)['data']" % call("open_model", path=model_path),
-                       "mmdm.invoke_operator(%s)['data']" % call("open_motion", path=motion_path),
-                       "mmdm.invoke_operator(%s)['data']" % call("set_preview", name="real-time")])
+    return "\n".join(["import mmdm"]
+                     + [code for _name, code in door_codes(model_path, motion_path)]
+                     + ["mmdm.invoke_operator(%s)['data']" % call("set_preview", name="real-time")])
 
 
 def run_script(port, code, what):

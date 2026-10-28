@@ -24,6 +24,7 @@ import time
 import process_identity
 import portable_common as common
 
+from door import door, door_script
 from check_portable_window import (
     WINDOW_PATH_MODEL, WINDOW_PATH_MOTION, fixture_facts, model_facts,
 )
@@ -468,15 +469,14 @@ def the_packaged_script(model, motion, scrub):
     同一条端口上的读数对账 —— 这一段脚本自己不去盘上读任何东西。
     """
     return ("import mmdm\n"
-            "mmdm.invoke_operator('open_model', path=%r)['data']\n"
-            "mmdm.invoke_operator('open_motion', path=%r)['data']\n"
-            "mmdm.invoke_operator('set_frame', frame=%d)['data']\n"
-            "answer = mmdm.invoke_operator('state')['data']\n"
-            "print('BONES', answer['bones'])\n"
-            "print('FRAME', answer['frame'])\n"
-            "print('END', answer['end_frame'])\n"
-            "print('MODEL', answer['model_path'])\n"
-            "print('MOTION', answer['motion_path'])\n" % (model, motion, scrub))
+            + door_script(model, motion)
+            + ("mmdm.invoke_operator('set_frame', frame=%d)['data']\n"
+               "answer = mmdm.invoke_operator('state')['data']\n"
+               "print('BONES', answer['bones'])\n"
+               "print('FRAME', answer['frame'])\n"
+               "print('END', answer['end_frame'])\n"
+               "print('MODEL', answer['model_reference'])\n"
+               "print('MOTION', answer['motion_path'])\n" % scrub))
 
 
 def one_line(text, limit=400):
@@ -743,16 +743,16 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
                  "the reading taken **before** the model was carried in already says has_model=%r bones=%r: the loading reading below would judge nothing"
                  % (before_state.get("has_model"), before_state.get("bones")))
 
-            opened = ask_json_at(host_port, {"op": "run_operator", "operator": "open_model",
-                                             "params": {"path": brought}, "context": "invoke"},
-                                 read_timeout=timeout)
-            raw.append(json.dumps(opened, ensure_ascii=False))
-            note(opened.get("ok") is True and opened.get("exit_code") == 0,
-                 "the test model carried in from outside the package was loaded: %s"
-                 % one_line(opened.get("text", ""), 200),
-                 "loading the test model was not green (ok=%r exit_code=%r refused=%r): %s"
-                 % (opened.get("ok"), opened.get("exit_code"), opened.get("refused"),
-                    one_line(json.dumps(opened, ensure_ascii=False), 300)))
+            for name, params in door(brought):
+                step = ask_json_at(host_port, {"op": "run_operator", "operator": name,
+                                               "params": params, "context": "invoke"},
+                                   read_timeout=timeout)
+                raw.append(json.dumps(step, ensure_ascii=False))
+                note(step.get("ok") is True and step.get("exit_code") == 0,
+                     "the packaged host ran %s: %s" % (name, one_line(step.get("text", ""), 200)),
+                     "%s was not green on the packaged host (ok=%r exit_code=%r refused=%r): %s"
+                     % (name, step.get("ok"), step.get("exit_code"), step.get("refused"),
+                        one_line(json.dumps(step, ensure_ascii=False), 300)))
 
             after = ask_json_at(host_port, {"op": "run_operator", "operator": "state",
                                             "context": "invoke"}, read_timeout=timeout)
@@ -764,10 +764,10 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
                  "the session reading after the load says has_model=%r bones=%r while the manifest says %s bones:"
                  " that model is not really in that session"
                  % (after_state.get("has_model"), after_state.get("bones"), model["bones"]))
-            note(os.path.normcase(str(after_state.get("model_path", ""))) == os.path.normcase(brought),
+            note(os.path.normcase(str(after_state.get("model_reference", ""))) == os.path.normcase(brought),
                  "the session names the very file that was carried in from outside the package (%s)" % brought,
                  "the session names %r as its model while the criterion carried %s in: that is not the file this run fed it"
-                 % (after_state.get("model_path"), brought))
+                 % (after_state.get("model_reference"), brought))
 
             #  ⑤b 这条路里真的跑得动一条**脚本**：那一段 Python 装载（模型 + 动作）-> 擦洗 -> 点名读数，
             #     它看见的是**这一台自己那份会话**。读数取自它自己印出来的那几行，再拿**同一条端口**先

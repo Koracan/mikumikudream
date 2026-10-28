@@ -42,6 +42,7 @@ REPO_ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+from door import door_codes  # noqa: E402 —— 开场那两次调用只有一份实现
 import dsh_root        # noqa: E402 —— .dsh/<子路径> 寻址的唯一实现
 import hashing         # noqa: E402 —— 文件 sha256 的唯一实现
 import verify_qt       # noqa: E402 —— Qt 安装根寻址的唯一实现
@@ -430,8 +431,7 @@ def run_once(args, cmds, script_path, script_sha256, script_lines, model, motion
     try:
         port = Port(args.gui, os.path.join(out, "data"), timeout=args.timeout)
         document["window_lines_at_start"] = port.lines[-3:]
-        for code, kind in (("mmdm.invoke_operator('open_model', path=%r)['data']" % model, "open_model"),
-                           ("mmdm.invoke_operator('open_motion', path=%r)['data']" % motion, "open_motion")):
+        for kind, code in door_codes(model, motion):
             answer = port.run(code)
             document["setup"].append({"kind": kind, "code": code,
                                       "duration_ms": answer.get("duration_ms"),
@@ -572,8 +572,7 @@ def main(argv=None):
     try:
         port = Port(args.gui, os.path.join(out, "data"), timeout=args.timeout)
         document["window_lines_at_start"] = port.lines[-3:]
-        for code, kind in (("mmdm.invoke_operator('open_model', path=%r)['data']" % model, "open_model"),
-                           ("mmdm.invoke_operator('open_motion', path=%r)['data']" % motion, "open_motion")):
+        for kind, code in door_codes(model, motion):
             answer = port.run(code)
             document["setup"].append({"kind": kind, "code": code,
                                       "duration_ms": answer.get("duration_ms"),

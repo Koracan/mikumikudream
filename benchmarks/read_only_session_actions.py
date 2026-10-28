@@ -12,6 +12,7 @@ from test_59_window_wiring import FIXTURE_MODEL, FIXTURE_MOTION  # noqa: E402 �
 from test_13_gui_shell import gui_environment               # noqa: E402 —— which window binary: one implementation
 from test_92_control_port import Port                            # noqa: E402 —— starting the window / sending requests: one implementation
 
+from door import door_script  # noqa: E402 —— 开场那两次调用只有一份实现
 from registry import bench_item  # noqa: E402 —— the item declaration: one implementation
 
 #: 每一条待测项逐字发送的那一条**只读点名读数**（它同时是声明里那一格 command）。
@@ -19,11 +20,10 @@ from registry import bench_item  # noqa: E402 —— the item declaration: one i
 APPEARANCE_COMMAND = '{"op": "run_script", "script": "import mmdm; mmdm.invoke_operator(\'appearance\')[\'data\']"}'
 EVIDENCE_COMMAND = '{"op": "run_script", "script": "import mmdm; mmdm.invoke_operator(\'evidence\')[\'data\']"}'
 
-#: 装进会话的那一行（夹具样机 + 动作）：每条读数都从**同一个**装载好的会话上取，
+#: 装进会话的那一段（夹具样机 + 动作）：每条读数都从**同一个**装载好的会话上取，
 #: 所以两条读数之间差的是「读什么」，不是「会话里有什么」。会话起的那一份窗口二进制由
 #: test_13_gui_shell 认（bench 不另立一份「窗口在哪」的说法），它也是每条读数如实点名的 guest-exe。
-LOAD_COMMAND = ("import mmdm; mmdm.invoke_operator('open_model', path=%r)['data']; mmdm.invoke_operator('open_motion', path=%r)['data']"
-                % (FIXTURE_MODEL, FIXTURE_MOTION))
+LOAD_COMMAND = "import mmdm\n" + door_script(FIXTURE_MODEL, FIXTURE_MOTION)
 
 
 def _reading(label, command):
