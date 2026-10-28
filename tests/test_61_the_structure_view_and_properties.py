@@ -132,7 +132,7 @@ GIZMO = re.compile(
     r"upload_same=(?P<upload_same>[01]) edit_attempted=(?P<edit_attempted>[01]) "
     r"edit_wrote=(?P<edit_wrote>[01]) edit_bypassed=(?P<edit_bypassed>[01]) "
     r"edit_operator=(?P<edit_operator>\S+) edit_translation=(?P<edit_translation>[01]) "
-    r"edit_rotation=(?P<edit_rotation>[01])$")
+    r"edit_rotation=(?P<edit_rotation>[01])(?: .*)?$")
 STATE_FIELD = re.compile(r"(?P<key>[a-z_]+)=(?P<value>'[^']*'|\S+)")
 
 
