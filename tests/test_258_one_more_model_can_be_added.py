@@ -99,6 +99,16 @@ def resolved_against(project, reference):
     return os.path.join(os.path.dirname(project), reference)
 
 
+def identity_at(port, position):
+    """点名用的是身份，不是位置：位置 -> 此刻读数报出的那个身份（越界由它自己说，这里不猜）。"""
+    answer = port.ask_json({"op": "run_operator", "operator": "state", "context": "invoke", "params": {}})
+    order = (answer.get("data") or {}).get("model_order") or []
+    if position >= len(order):
+        raise AssertionError("the scene's order cell holds %d identities %r, and this call names position %d"
+                             % (len(order), order, position))
+    return order[position]
+
+
 class TheSceneTakesOneMoreModel(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -218,14 +228,14 @@ class TheSceneTakesOneMoreModel(unittest.TestCase):
         self.assertTrue(same_file(landed.get("model_reference"), PAIR_B),
                         "the state reading names %r as the current model's reference, and the appended file is %r"
                         % (landed.get("model_reference"), PAIR_B))
-        select = self.ask(port, "select_bone", index=0, model=1)
+        select = self.ask(port, "select_bone", index=0, model=identity_at(port, 1))
         self.assertTrue(select["ok"], "selecting a bone of the added model was refused: %r"
                         % (select.get("text"),))
         self.assertIn("model 1", select["text"], "the select answer does not name the added model: %r"
                       % (select["text"],))
         self.assertIn("collision-pair.b.pmx", select["text"],
                       "the select answer does not name the added model's reference: %r" % (select["text"],))
-        first = self.ask(port, "select_bone", index=0, model=0)
+        first = self.ask(port, "select_bone", index=0, model=identity_at(port, 0))
         self.assertTrue(first["ok"], "the model that was there before is not addressable any more: %r"
                         % (first.get("text"),))
         self.assertIn("collision-pair.pmx", first["text"],

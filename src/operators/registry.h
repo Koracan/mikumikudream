@@ -40,6 +40,8 @@ std::string param_integer(const Params &params, const std::string &operator_name
 std::string param_number(const Params &params, const std::string &operator_name, const std::string &param_name,
                          double *out);
 std::string param_text(const Params &params, const std::string &param_name);
+//   这一格写没写：没写与写了一个空值不是一回事（写了空值也算点名，认不出就按名拒绝）。
+bool param_named(const Params &params, const std::string &param_name);
 
 std::string one_line(const std::string &text);
 

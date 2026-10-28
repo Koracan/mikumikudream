@@ -230,24 +230,16 @@ class AHostOnAProject(unittest.TestCase):
         return {"identity": found.group("identity"), "from": int(found.group("from")), "to": int(found.group("to")),
                 "before": order.group("before").strip(), "after": order.group("after").strip(), "text": text}
 
-    def select(self, port, model):
-        answer = self.ask(port, "select_bone", index=0, model=model)
-        self.assertTrue(answer["ok"], "selecting bone 0 of model %d was refused: %r"
-                        % (model, answer.get("text")))
+    def select(self, port, identity):
+        answer = self.ask(port, "select_bone", index=0, model=identity)
+        self.assertTrue(answer["ok"], "selecting bone 0 of the model %s was refused: %r"
+                        % (identity, answer.get("text")))
         return answer
 
     def standing(self, port):
         """当前模型那一格：下标 + 身份 + 名字。"""
         reading = self.state(port)
         return reading.get("model_index"), reading.get("model_identity"), reading.get("model_name")
-
-    def identities_in_order(self, port):
-        count = self.state(port).get("instances") or 0
-        out = []
-        for index in range(count):
-            self.select(port, index)
-            out.append(self.state(port).get("model_identity"))
-        return out
 
     def save(self, port, name):
         path = work(name + ".project.json")
@@ -266,10 +258,9 @@ class AHostOnAProject(unittest.TestCase):
 
     def derive_the_graphs(self, port):
         """每一份模型自己那一张约束图是"站到它上面"时派生的，而且只填空的那一格：站一轮不够，站两轮。"""
-        count = self.state(port).get("instances") or 0
         for _round in range(2):
-            for index in range(count):
-                self.select(port, index)
+            for identity in self.order(port):
+                self.select(port, identity)
 
     def the_graphs_by_identity(self, path):
         """盘上每一段里那一份模型自己带的约束图，按身份认（没有图的那一份是 None）。"""
@@ -336,7 +327,7 @@ class TheFirstModelGoesToTheThirdPositionTest(AHostOnAProject):
                          "one move has to land exactly one undo entry: %r -> %r"
                          % (depth_before, self.state(port).get("undo_depth")))
         #   顺序那一格与"站到第几份上"那一格说的是同一件事：逐个站上去读，身份与顺序一格一格对得上。
-        self.assertEqual(self.identities_in_order(port), ["#2", "#3", "#1"],
+        self.assertEqual(self.order(port), ["#2", "#3", "#1"],
                          "the identities the reading reports position by position are not the order the one cell"
                          " names")
 
@@ -521,7 +512,7 @@ class TheCurrentModelIsAnInstanceTest(AHostOnAProject):
 
     def test_the_model_that_moved_stays_the_current_model(self):
         port = self.a_session(self.project)
-        self.select(port, 0)
+        self.select(port, "#1")
         before = self.standing(port)
         self.assertEqual(before[1], "#1", "the setup does not stand on the first model: %r" % (before,))
         self.move(port, "#1", 2)
@@ -530,7 +521,7 @@ class TheCurrentModelIsAnInstanceTest(AHostOnAProject):
 
     def test_a_model_that_was_not_moved_keeps_its_identity_and_follows_its_position(self):
         port = self.a_session(self.project)
-        self.select(port, 1)
+        self.select(port, "#2")
         before = self.standing(port)
         self.assertEqual(before[1], "#2", "the setup does not stand on the second model: %r" % (before,))
         self.move(port, "#1", 2)
@@ -664,7 +655,7 @@ class AnIdentityComputedFromAPositionIsCaughtTest(AHostOnAProject):
 
     def test_a_position_derived_identity_makes_the_last_two_criteria_red(self):
         port = self.a_session(self.project)
-        self.select(port, 0)
+        self.select(port, "#1")
         before_reading = self.standing(port)
         before_order = self.order(port)
         self.move(port, "#1", 2)
@@ -673,7 +664,7 @@ class AnIdentityComputedFromAPositionIsCaughtTest(AHostOnAProject):
         self.the_order_criterion(before_order, self.order(port))
 
         lying = self.a_session(self.project, env={POSITION_INJECTION: "1"})
-        self.select(lying, 0)
+        self.select(lying, "#1")
         doctored_reading = self.standing(lying)
         doctored_order = self.order(lying)
         self.assertEqual(self.move(lying, "#1", 2)["ok"], True,

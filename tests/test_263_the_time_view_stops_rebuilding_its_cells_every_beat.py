@@ -192,7 +192,7 @@ for arm, motion in (("few", @FEW@), ("many", @MANY@)):
 say("SAID", "project", said("open_project", path=@PROJECT@))
 say("VIEW", "model0", view())
 say("STATE", "model0", cell())
-say("SAID", "model-one", said("select_bone", index=@BONE@, model=1))
+say("SAID", "model-one", said("select_bone", index=@BONE@, model="#2"))
 say("VIEW", "model1", view())
 say("STATE", "model1", cell())
 """

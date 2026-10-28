@@ -16,7 +16,7 @@ struct SessionLibraryDoor {
     static AppOutcome new_project(AppSession &session) { return session.new_project(); }
     static AppOutcome open_model(AppSession &session, const std::string &path) { return session.open_model(path); }
     static AppOutcome add_model(AppSession &session, const std::string &path) { return session.add_model(path); }
-    static AppOutcome move_model(AppSession &session, const std::string &identity, long long to) {
+    static AppOutcome move_model(AppSession &session, const ModelAddress &identity, long long to) {
         return session.move_model(identity, to);
     }
     static AppOutcome import_model(AppSession &session, const std::string &path) { return session.import_model(path); }
@@ -31,7 +31,7 @@ struct SessionLibraryDoor {
     }
     static AppOutcome set_frame(AppSession &session, int frame) { return session.set_frame(frame); }
     static AppOutcome select_bone(AppSession &session, int index) { return session.select_bone(index); }
-    static AppOutcome select_bone_on(AppSession &session, int index, long long model) {
+    static AppOutcome select_bone_on(AppSession &session, int index, const ModelAddress &model) {
         return session.select_bone(index, SelectMode::Replace, std::string(), model);
     }
     static AppOutcome select_bone(AppSession &session, int index, SelectMode mode) {
@@ -39,7 +39,7 @@ struct SessionLibraryDoor {
     }
     static AppOutcome pick(AppSession &session, float px, float py) { return session.pick(px, py); }
     static AppOutcome select_model(AppSession &session) { return session.select_model(); }
-    static AppOutcome delete_model(AppSession &session, const std::string &model) {
+    static AppOutcome delete_model(AppSession &session, const ModelAddress &model) {
         return session.delete_model(model);
     }
     static AppOutcome select_row(AppSession &session, const std::string &row, SelectMode mode) {
@@ -51,19 +51,21 @@ struct SessionLibraryDoor {
     static AppOutcome preview_pose(AppSession &session, const std::string &component, double value) {
         return session.preview_pose_component(component, value);
     }
-    static AppOutcome morph_weight(AppSession &session, const std::string &morph, double weight, MorphPhase phase) {
-        return session.hold_morph_weight(morph, weight, phase);
+    static AppOutcome morph_weight(AppSession &session, const std::string &morph, double weight, MorphPhase phase,
+                                   const ModelAddress &model) {
+        return session.hold_morph_weight(morph, weight, phase, model);
     }
     static AppOutcome keypose(AppSession &session, const std::string &bone_name, int frame) {
         return session.keypose(bone_name, frame);
     }
     static AppOutcome set_controller_value(AppSession &session, const std::string &name, int frame, bool has_position,
-                                           const Vec3 &position, bool has_rotation, const Vec4 &rotation) {
-        return session.set_controller_value(name, frame, has_position, position, has_rotation, rotation);
+                                           const Vec3 &position, bool has_rotation, const Vec4 &rotation,
+                                           const ModelAddress &model) {
+        return session.set_controller_value(name, frame, has_position, position, has_rotation, rotation, model);
     }
     static AppOutcome set_key_curve(AppSession &session, const std::string &bone, int frame, const std::string &channel,
-                                    const InterpolationCurve &curve) {
-        return session.set_key_curve(bone, frame, channel, curve);
+                                    const InterpolationCurve &curve, const ModelAddress &model) {
+        return session.set_key_curve(bone, frame, channel, curve, model);
     }
     static AppOutcome undo(AppSession &session) { return session.undo(); }
     static AppOutcome redo(AppSession &session) { return session.redo(); }
@@ -82,9 +84,15 @@ struct SessionLibraryDoor {
     static AppOutcome render_display(AppSession &session, const cpu_render::DisplayOptions &wanted, bool bones) {
         return session.render_display(wanted, bones);
     }
-    static AppOutcome build_ik_graph(AppSession &session, bool force) { return session.build_ik_graph(force); }
-    static AppOutcome build_controllers(AppSession &session, bool force) { return session.build_controllers(force); }
-    static AppOutcome collapse_controllers(AppSession &session) { return session.collapse_controllers(); }
+    static AppOutcome build_ik_graph(AppSession &session, bool force, const ModelAddress &model) {
+        return session.build_ik_graph(force, model);
+    }
+    static AppOutcome build_controllers(AppSession &session, bool force, const ModelAddress &model) {
+        return session.build_controllers(force, model);
+    }
+    static AppOutcome collapse_controllers(AppSession &session, const ModelAddress &model) {
+        return session.collapse_controllers(model);
+    }
     static AppOutcome select_key(AppSession &session, const std::string &row, int frame) {
         return session.select_key(row, frame);
     }

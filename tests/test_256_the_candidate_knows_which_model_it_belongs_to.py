@@ -129,6 +129,16 @@ def assert_unchanged(testcase, before, after, what):
                   % (what, len(moved), moved[:3]))
 
 
+def identity_at(port, position):
+    """点名用的是身份，不是位置：位置 -> 此刻读数报出的那个身份（越界由它自己说，这里不猜）。"""
+    answer = port.ask_json({"op": "run_operator", "operator": "state", "context": "invoke", "params": {}})
+    order = (answer.get("data") or {}).get("model_order") or []
+    if position >= len(order):
+        raise AssertionError("the scene's order cell holds %d identities %r, and this call names position %d"
+                             % (len(order), order, position))
+    return order[position]
+
+
 class TheCandidateKnowsItsModel(unittest.TestCase):
 
     @classmethod
@@ -171,7 +181,7 @@ class TheCandidateKnowsItsModel(unittest.TestCase):
         return rows
 
     def hold_the_candidate(self, port, model, value=VALUE):
-        self.assertTrue(self.ask(port, "select_bone", index=BONE, model=model)["ok"],
+        self.assertTrue(self.ask(port, "select_bone", index=BONE, model=identity_at(port, model))["ok"],
                         "the selection cannot land on model %d's bone #%d" % (model, BONE))
         before = self.state(port)
         answer = self.ask(port, "edit_pose", component=COMPONENT, value=value, phase="preview")
@@ -188,9 +198,9 @@ class TheCandidateKnowsItsModel(unittest.TestCase):
         port = self.a_session(self.two_model)
         self.assertEqual(self.state(port)["model_index"], 0, "a project opens on model 0")
         #   模型 1 的读数要在当前模型是它的时候取：骨世界矩阵里带着实例平移，两份读数必须读同一个模型。
-        self.assertTrue(self.ask(port, "select_bone", index=BONE, model=1)["ok"], "the selection cannot land on model 1")
+        self.assertTrue(self.ask(port, "select_bone", index=BONE, model=identity_at(port, 1))["ok"], "the selection cannot land on model 1")
         other_before = self.bones(port, "model-1-before")
-        self.assertTrue(self.ask(port, "select_bone", index=BONE, model=0)["ok"],
+        self.assertTrue(self.ask(port, "select_bone", index=BONE, model=identity_at(port, 0))["ok"],
                         "the selection cannot go back to model 0")
         first_before = self.bones(port, "model-0-before")
         held = self.hold_the_candidate(port, 0)
@@ -202,7 +212,7 @@ class TheCandidateKnowsItsModel(unittest.TestCase):
                                msg="the candidate says px=%s on model 0's bone #%d, and its world x moved by %r"
                                    % (VALUE, BONE, moved))
 
-        self.assertTrue(self.ask(port, "select_bone", index=BONE, model=1)["ok"],
+        self.assertTrue(self.ask(port, "select_bone", index=BONE, model=identity_at(port, 1))["ok"],
                         "the selection cannot land on model 1")
         other_after = self.bones(port, "model-1-held")
         assert_unchanged(self, other_before, other_after,
@@ -222,7 +232,7 @@ class TheCandidateKnowsItsModel(unittest.TestCase):
         self.assertEqual(list(held.get("gesture_bones") or ()), [name],
                          "the candidate pose is on model 0's %r, the answer says %r"
                          % (name, held.get("gesture_bones")))
-        self.assertTrue(self.ask(port, "select_bone", index=BONE, model=1)["ok"],
+        self.assertTrue(self.ask(port, "select_bone", index=BONE, model=identity_at(port, 1))["ok"],
                         "the selection cannot land on model 1")
         elsewhere = self.state(port)
         self.assertEqual(elsewhere["model_index"], 1, "the current model did not move to model 1")
@@ -232,7 +242,7 @@ class TheCandidateKnowsItsModel(unittest.TestCase):
         self.assertEqual(list(elsewhere.get("gesture_bones") or ()), [],
                          "the candidate belongs to model 0, the answer gives model 1 %r"
                          % (elsewhere.get("gesture_bones"),))
-        self.assertTrue(self.ask(port, "select_bone", index=BONE, model=0)["ok"],
+        self.assertTrue(self.ask(port, "select_bone", index=BONE, model=identity_at(port, 0))["ok"],
                         "the selection cannot go back to model 0")
         back = self.state(port)
         self.assertEqual(back.get("candidate_poses"), 1,
@@ -288,10 +298,10 @@ class TheCandidateKnowsItsModel(unittest.TestCase):
 
     def test_with_the_model_dimension_taken_out_the_same_reading_goes_red(self):
         port = self.a_session(self.two_model, env={"MMDM_GESTURE_IGNORE_MODEL": "1"})
-        self.assertTrue(self.ask(port, "select_bone", index=BONE, model=1)["ok"], "the selection cannot land on model 1")
+        self.assertTrue(self.ask(port, "select_bone", index=BONE, model=identity_at(port, 1))["ok"], "the selection cannot land on model 1")
         other_before = self.bones(port, "injected-model-1-before")
         self.hold_the_candidate(port, 0)
-        self.assertTrue(self.ask(port, "select_bone", index=BONE, model=1)["ok"],
+        self.assertTrue(self.ask(port, "select_bone", index=BONE, model=identity_at(port, 1))["ok"],
                         "the selection cannot land on model 1")
         other_after = self.bones(port, "injected-model-1-held")
         with self.assertRaises(AssertionError):

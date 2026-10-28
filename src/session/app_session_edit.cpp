@@ -105,7 +105,7 @@ AppOutcome AppSession::step_frame(int frames, const std::string &action) {
     return finish(std::move(outcome));
 }
 
-AppOutcome AppSession::build_ik_graph(bool force, const std::string &action) {
+AppOutcome AppSession::build_ik_graph(bool force, const ModelAddress &model, const std::string &action) {
     AppOutcome outcome = begin("build_ik_graph", action);
     if (session_ == nullptr) {
         outcome.status = "refused";
@@ -115,9 +115,12 @@ AppOutcome AppSession::build_ik_graph(bool force, const std::string &action) {
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
+    std::size_t target = 0;
+    if (!the_model_this_call_names(model, "build_ik_graph", &outcome, &target))
+        return finish(std::move(outcome));
     IkGraphBuildReport report;
     std::string problem;
-    if (!session_->build_ik_graph_from_model(current_model().index, force, &report, &problem)) {
+    if (!session_->build_ik_graph_from_model(target, force, &report, &problem)) {
         outcome.status = "refused";
         outcome.message = problem;
         last_error_ = outcome.message;
@@ -125,7 +128,7 @@ AppOutcome AppSession::build_ik_graph(bool force, const std::string &action) {
     }
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "build_ik_graph: the constraint graph of model " + std::to_string(current_model().index) +
+    outcome.message = "build_ik_graph: the constraint graph of " + model_cell(*session_, target) +
                       " was derived from its own PMX IK: constraints=" + std::to_string(report.constraints) + " from " +
                       std::to_string(report.ik_bones) +
                       " enabled IK bone(s), chain links=" + std::to_string(report.links) +
@@ -140,7 +143,7 @@ AppOutcome AppSession::build_ik_graph(bool force, const std::string &action) {
     return finish(std::move(outcome));
 }
 
-AppOutcome AppSession::build_controllers(bool force, const std::string &action) {
+AppOutcome AppSession::build_controllers(bool force, const ModelAddress &model, const std::string &action) {
     AppOutcome outcome = begin("build_controllers", action);
     if (session_ == nullptr) {
         outcome.status = "refused";
@@ -150,9 +153,12 @@ AppOutcome AppSession::build_controllers(bool force, const std::string &action) 
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
+    std::size_t target = 0;
+    if (!the_model_this_call_names(model, "build_controllers", &outcome, &target))
+        return finish(std::move(outcome));
     IkControllerBuildReport report;
     std::string problem;
-    if (!session_->build_controllers_from_model(current_model().index, force, &report, &problem)) {
+    if (!session_->build_controllers_from_model(target, force, &report, &problem)) {
         outcome.status = "refused";
         outcome.message = problem;
         last_error_ = outcome.message;
@@ -170,8 +176,7 @@ AppOutcome AppSession::build_controllers(bool force, const std::string &action) 
     for (const std::string &line : report.refused)
         skipped += (skipped.empty() ? "" : "; ") + line;
     outcome.message =
-        "build_controllers: for model " + std::to_string(current_model().index) + ", " +
-        std::to_string(report.generated) +
+        "build_controllers: for " + model_cell(*session_, target) + ", " + std::to_string(report.generated) +
         " constraint(s) were generated (source=controller)"
         " over " +
         std::to_string(report.chains) + " chain(s): " + chains + "; the graph now holds " +
@@ -188,7 +193,7 @@ AppOutcome AppSession::build_controllers(bool force, const std::string &action) 
     return finish(std::move(outcome));
 }
 
-AppOutcome AppSession::collapse_controllers(const std::string &action) {
+AppOutcome AppSession::collapse_controllers(const ModelAddress &model, const std::string &action) {
     AppOutcome outcome = begin("collapse_controllers", action);
     if (session_ == nullptr) {
         outcome.status = "refused";
@@ -197,9 +202,12 @@ AppOutcome AppSession::collapse_controllers(const std::string &action) {
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
+    std::size_t target = 0;
+    if (!the_model_this_call_names(model, "collapse_controllers", &outcome, &target))
+        return finish(std::move(outcome));
     ControllerFoldReport report;
     std::string problem;
-    if (!session_->collapse_controllers_into_plain_fk(current_model().index, &report, &problem)) {
+    if (!session_->collapse_controllers_into_plain_fk(target, &report, &problem)) {
         outcome.status = "refused";
         outcome.message = problem;
         last_error_ = outcome.message;
@@ -227,14 +235,16 @@ AppOutcome AppSession::collapse_controllers(const std::string &action) {
         bones.empty() ? "(none)" : bones.c_str(), static_cast<double>(report.worst_residual), report.controller_keys,
         controllers.empty() ? "(none)" : controllers.c_str(), report.constraints,
         report.driven_frames - report.folded_frames, skipped.empty() ? "" : (" (" + skipped + ")").c_str());
-    outcome.message = buffer;
+    outcome.message = std::string(buffer) + " | " + model_cell(*session_, target);
     if (report.folded_frames == 0 && report.controller_keys == 0) {
         outcome.ok = true;
         outcome.status = "ok";
-        outcome.message = std::string(buffer) + " (nothing was changed and no undo entry was made)";
+        outcome.message = std::string(buffer) + " (nothing was changed and no undo entry was made) | " +
+                          model_cell(*session_, target);
         return finish(std::move(outcome));
     }
-    const std::string note = refresh_after_edit();
+    session_->refresh_after_edit(target);
+    const std::string note = reevaluate_at_the_live_frame();
     outcome.ok = true;
     outcome.status = "ok";
     outcome.edit_attempted = true;
@@ -242,8 +252,9 @@ AppOutcome AppSession::collapse_controllers(const std::string &action) {
     outcome.edit_wrote = true;
     outcome.edit_operator = "collapse_controllers";
     outcome.edit_status = "ok";
-    outcome.message = std::string(buffer) + " | undo stack depth " + std::to_string(session_->undo_depth()) +
-                      " / cursor " + std::to_string(session_->undo_cursor()) + note;
+    outcome.message = std::string(buffer) + " | " + model_cell(*session_, target) + " | undo stack depth " +
+                      std::to_string(session_->undo_depth()) + " / cursor " + std::to_string(session_->undo_cursor()) +
+                      note;
     return finish(std::move(outcome));
 }
 
@@ -281,7 +292,7 @@ std::string AppSession::refresh_after_edit() {
     return reevaluate_at_the_live_frame();
 }
 
-AppOutcome AppSession::delete_model(const std::string &model_text, const std::string &action) {
+AppOutcome AppSession::delete_model(const ModelAddress &model, const std::string &action) {
     AppOutcome outcome = begin("delete_model", action);
     if (session_ == nullptr) {
         outcome.status = "refused";
@@ -299,29 +310,9 @@ AppOutcome AppSession::delete_model(const std::string &model_text, const std::st
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    std::size_t target = current_model().index;
-    if (!model_text.empty() && model_text != "None") {
-        char *end = nullptr;
-        const long long asked = std::strtoll(model_text.c_str(), &end, 10);
-        if (end == nullptr || *end != '\0' || asked < 0 || asked > 1000000000LL) {
-            outcome.status = "refused";
-            outcome.message = "delete_model: '" + model_text +
-                              "' is not a model index (a whole number >= 0, or None"
-                              " for the model this session is on); nothing was done";
-            last_error_ = outcome.message;
-            return finish(std::move(outcome));
-        }
-        target = static_cast<std::size_t>(asked);
-    }
-    if (target >= held) {
-        outcome.status = "refused";
-        outcome.message = "delete_model: there is no model " + std::to_string(target) + " in this scene (" +
-                          std::to_string(held) + " model instance(s), legal indices 0.." + std::to_string(held - 1) +
-                          ") - an out of range index is refused by name instead of being read as the last one;"
-                          " nothing was done";
-        last_error_ = outcome.message;
+    std::size_t target = 0;
+    if (!the_model_this_call_names(model, "delete_model", &outcome, &target))
         return finish(std::move(outcome));
-    }
     session_->clear_gesture_override();
     //   站在哪一份上是按身份说的：拿走的不是站着的那一份时，站着的仍是同一个实例（它只会因为前面的空位而挪下标）。
     const std::size_t standing = current_model().index;
@@ -448,7 +439,7 @@ AppOutcome AppSession::undo(const std::string &action) { return undo_or_redo(tru
 AppOutcome AppSession::redo(const std::string &action) { return undo_or_redo(false, action); }
 
 AppOutcome AppSession::select_index(int index, SelectMode mode, const char *command, const std::string &action,
-                                    const std::string &extra, long long model) {
+                                    const std::string &extra, const ModelAddress &model) {
     AppOutcome outcome = begin(command, action);
     if (session_ == nullptr || session_->scene().models.empty()) {
         outcome.status = "refused";
@@ -458,16 +449,9 @@ AppOutcome AppSession::select_index(int index, SelectMode mode, const char *comm
         return finish(std::move(outcome));
     }
     const Scene &scene = session_->scene();
-    const std::size_t target = model >= 0 ? static_cast<std::size_t>(model) : current_model().index;
-    if (target >= scene.models.size()) {
-        outcome.status = "refused";
-        outcome.message = "selected bone #" + std::to_string(index) + " of model " + std::to_string(target) +
-                          ": this scene has " + std::to_string(scene.models.size()) +
-                          " model instance(s) (legal indices 0.." + std::to_string(scene.models.size() - 1) +
-                          ") - an out of range model index must not be silently read as model 0";
-        last_error_ = outcome.message;
+    std::size_t target = 0;
+    if (!the_model_this_call_names(model, command, &outcome, &target))
         return finish(std::move(outcome));
-    }
     const DeformSkeleton &skeleton = scene.models[target].skeleton;
     const int bones = static_cast<int>(skeleton.bones.size());
     if (index < 0 || index >= bones) {
@@ -502,8 +486,8 @@ AppOutcome AppSession::select_index(int index, SelectMode mode, const char *comm
     outcome.status = "ok";
     const std::vector<std::string> selected = selected_bone_names();
     outcome.message =
-        "selected bone #" + std::to_string(index) + " " + quote(selected_bone_name()) + " of model " +
-        std::to_string(target) + " (" + quote(session_->model_reference(target)) + ") with mode " +
+        "selected bone #" + std::to_string(index) + " " + quote(selected_bone_name()) + " of " +
+        model_cell(*session_, target) + " (" + quote(session_->model_reference(target)) + ") with mode " +
         select_mode_name(mode) + ": the selection holds " + std::to_string(selected.size()) +
         (selected.size() == 1 ? " bone" : " bones") +
         " and its main one (the one the handle is drawn over and the"
@@ -513,7 +497,7 @@ AppOutcome AppSession::select_index(int index, SelectMode mode, const char *comm
     return finish(std::move(outcome));
 }
 
-AppOutcome AppSession::select_bone(int index, SelectMode mode, const std::string &action, long long model) {
+AppOutcome AppSession::select_bone(int index, SelectMode mode, const std::string &action, const ModelAddress &model) {
     return select_index(index, mode, "select_bone", action, std::string(), model);
 }
 
@@ -759,7 +743,7 @@ AppOutcome AppSession::preview_pose_component(const std::string &component, doub
 }
 
 AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight, MorphPhase phase,
-                                         const std::string &action) {
+                                         const ModelAddress &model, const std::string &action) {
     AppOutcome outcome = begin("edit_morph", action);
     outcome.edit_component = morph;
     outcome.edit_value = weight;
@@ -782,17 +766,10 @@ AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight
         return finish(std::move(outcome));
     }
     const Scene &scene = session_->scene();
-    const std::size_t model = current_model().index;
-    if (model >= scene.models.size()) {
-        outcome.status = "refused";
-        outcome.message = what + ": the current model index " + std::to_string(model) +
-                          " is out of range: the scene"
-                          " has " +
-                          std::to_string(scene.models.size()) + " model instance(s)";
-        last_error_ = outcome.message;
+    std::size_t target = 0;
+    if (!the_model_this_call_names(model, "edit_morph", &outcome, &target))
         return finish(std::move(outcome));
-    }
-    const ModelInstance &instance = scene.models[model];
+    const ModelInstance &instance = scene.models[target];
     bool found = false;
     for (const Morph &one : instance.morphs) {
         if (one.name == morph) {
@@ -802,8 +779,8 @@ AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight
     }
     if (!found) {
         outcome.status = "refused";
-        outcome.message = what + ": model " + std::to_string(model) + " (" + quote(instance.name) +
-                          ") carries no morph"
+        outcome.message = what + ": " + model_cell(*session_, target) +
+                          " carries no morph"
                           " named " +
                           quote(morph) + " (" + std::to_string(instance.morphs.size()) +
                           " morph(s)) - a weight is keyed by a morph this model wrote down, and creating one is a"
@@ -816,7 +793,7 @@ AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight
         //   落笔：候选先交还给编辑数据，再走回车那一条写回缝（motion_set_morph_key）写下这一帧的形态键。
         session_->clear_gesture_override();
         MorphEditRequest edit;
-        edit.model = model;
+        edit.model = target;
         edit.frame = static_cast<int>(frame);
         edit.morph = morph;
         edit.weight = static_cast<float>(weight);
@@ -830,7 +807,7 @@ AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight
             last_error_ = outcome.message;
             return finish(std::move(outcome));
         }
-        const MotionRange range = session_->refresh_after_edit(current_model().index);
+        const MotionRange range = session_->refresh_after_edit(target);
         const std::string note = reevaluate_at_the_live_frame();
         outcome.ok = true;
         outcome.status = "ok";
@@ -842,19 +819,19 @@ AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight
         outcome.edit_operator = written.operator_name;
         outcome.edit_status = written.status;
         outcome.message =
-            what + ": frame " + std::to_string(edit.frame) + " holds one morph key (through the operator '" +
-            written.operator_name + "' of the write-back seam: status=" + written.status +
-            ", wrote_edit=" + (written.wrote_edit ? "1" : "0") + ") - one key, one undo entry (undo stack depth " +
-            std::to_string(session_->undo_depth()) + " / cursor " + std::to_string(session_->undo_cursor()) +
-            ", live range " + std::to_string(range.timeline_end_before) + " -> " +
-            std::to_string(range.timeline_end_after) + ")" + note;
+            what + ": frame " + std::to_string(edit.frame) + " of " + model_cell(*session_, target) +
+            " holds one morph key (through the operator '" + written.operator_name +
+            "' of the write-back seam: status=" + written.status + ", wrote_edit=" + (written.wrote_edit ? "1" : "0") +
+            ") - one key, one undo entry (undo stack depth " + std::to_string(session_->undo_depth()) + " / cursor " +
+            std::to_string(session_->undo_cursor()) + ", live range " + std::to_string(range.timeline_end_before) +
+            " -> " + std::to_string(range.timeline_end_after) + ")" + note;
         return finish(std::move(outcome));
     }
     //   候选姿态只有一份：它已经属于当前模型时把这一格加上去（骨与形态一起握着），否则从空的一份起手。
     GestureOverride candidate = session_->gesture_override();
-    if (!candidate.belongs_to(model))
+    if (!candidate.belongs_to(target))
         candidate = GestureOverride{};
-    candidate.model = model;
+    candidate.model = target;
     GestureOverrideMorph entry;
     entry.name = morph;
     entry.weight = static_cast<float>(weight);
@@ -871,7 +848,7 @@ AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight
     const AppState now = state();
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = what + ": model " + std::to_string(model) + " frame " + std::to_string(frame) +
+    outcome.message = what + ": " + model_cell(*session_, target) + " frame " + std::to_string(frame) +
                       " is held as the gesture override (evaluation reads it after the motion's own sampled weight,"
                       " so the picture is the one these keys make); the candidate pose holds " +
                       std::to_string(now.candidate_morphs) + " morph weight(s) and " +
