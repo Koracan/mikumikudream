@@ -95,15 +95,15 @@ FAILED (failures=14)
 
 ```
 $ export MMDM_MODEL_IDENTITY_FROM_POSITION=1 && mise run test --no-build --pattern test_280_the_models_can_be_reordered -j 4
-[RESULT] passed 4, failed 9, errored 0, skipped 0, unknown 0 (per-item reasons are in the result file)
+[RESULT] passed 5, failed 9, errored 0, skipped 0, unknown 0 (per-item reasons are in the result file)
 [FAIL] …TheCurrentModelIsAnInstanceTest.test_the_model_that_moved_stays_the_current_model: … + #1
 [FAIL] …TheCurrentModelIsAnInstanceTest.test_a_model_that_was_not_moved_keeps_its_identity_and_follows_its_position: … + #2
 [FAIL] …TheCurrentModelIsAnInstanceTest.test_the_readings_name_the_order_in_one_cell: … + ['#3', '#1', '#2'] : the order cell does not name the order after the move: ['#1', '#2', '#3'] -> ['#1', '#2', '#3']
 [FAIL] …TheAssemblyAndThePhysicsFollowTheOrderTest.test_the_assembly_draws_the_new_first_model_first: … + ['#2', '#1'] : the reading does not name the order the assembly was built in
-counts: cases=13 passed=4 failed=9 errored=0 skipped=0 unknown=0 => not green
+counts: cases=14 passed=5 failed=9 errored=0 skipped=0 unknown=0 => not green
 ```
 
-（那一跑里另有五条顺带红：顺序那一格在那种写法下永远是 `#1,#2,#3`，于是"顺序变了"那几条也判红；撤销与"挪一下什么都没变"那四条不读身份格，照样绿。）
+（那一跑里另有四条顺带红：顺序那一格在那种写法下永远是 `#1,#2,#3`，于是"顺序变了"那几条也判红；撤销、"挪一下什么都没变"与"没有那个号 / 越界的位置"那五条不读身份格，照样绿。）
 
 绿（改动之后，同一份模块）：
 
