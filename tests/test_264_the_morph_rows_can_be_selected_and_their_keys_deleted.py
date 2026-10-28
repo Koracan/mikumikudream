@@ -56,6 +56,8 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 import fixture_bytes  # noqa: E402
 import hashing  # noqa: E402
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
+from test_248_a_multi_model_project_survives_the_round_trip import (  # noqa: E402
+    with_another_identity)
 
 import tmp_root  # noqa: E402
 
@@ -165,6 +167,7 @@ def the_two_model_project():
         text = handle.read()
     segment = segments[0]
     second = segment.replace('"translation": [0, 0, 0]', '"translation": [%.9g, 0, 0]' % SECOND_TRANSLATION, 1)
+    second = with_another_identity(second, 2)
     if second == segment:
         raise AssertionError("the copied model segment did not change: the two instances would be the same one")
     end = text.index(segment) + len(segment)

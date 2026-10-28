@@ -261,6 +261,8 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
             load_stats.convert_ms += instance_stats.convert_ms;
             instance.transform = record.transform;
             instance.motion = record.motion;
+            //   身份来自文件：装载不从位置重新编号，存盘再写回的就是它。
+            instance.identity = record.identity;
             append_model(std::move(instance));
             references_text +=
                 (references_text.empty() ? "'" : ", '") + record.reference + "' (resolved to '" + reference_path + "')";
@@ -631,14 +633,36 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         graph_source = request.ik_graph_path;
         graph_origin = kIkGraphOriginFile;
         have_graph = true;
-    } else if (!request.project_load_path.empty() && project_.graph.present) {
-        graph_text = project_.graph.bytes;
-        graph_source = project_.graph.source;
-        graph_origin = kIkGraphOriginProject;
-        graph_label = "the opaque blob in the project file (carrier " + std::string(project_blob_carrier(graph_text)) +
-                      ", source=" + (project_.graph.source.empty() ? std::string("<none>") : project_.graph.source) +
-                      ")";
-        have_graph = true;
+    } else if (!request.project_load_path.empty()) {
+        //   工程文件里每一份模型各带一份图：装进它自己那一格（不按骨名加骨数去找一份对得上的：
+        //   两份模型可以同名同骨数，那样两张图会撞到同一格上）。
+        for (std::size_t model = 0; model < project_.models.size(); model++) {
+            const ProjectIkGraph &blob = project_.models[model].graph;
+            if (!blob.present)
+                continue;
+            std::string graph_error;
+            if (!set_ik_graph_text(model, blob.bytes, blob.source, kIkGraphOriginProject, &graph_error)) {
+                return fail("the constraint graph of scene.models[" + std::to_string(model) +
+                            "] in the project file '" + request.project_load_path + "' cannot be used:" + graph_error);
+            }
+            const IkConstraintGraph *loaded = ik_graph_of(model);
+            const std::string text_sha256 = ik_graph_sha256(model);
+            meta_.log.push_back(
+                "[INFO] timeline: constraint graph of model " + std::to_string(model) +
+                " loaded from the project file (carrier " + std::string(project_blob_carrier(blob.bytes)) +
+                ", source=" + (blob.source.empty() ? std::string("<none>") : blob.source) +
+                "): " + std::to_string(loaded->constraints.size()) + " constraints / " +
+                std::to_string(loaded->count_with_source(IkConstraintSource::kModel)) + " from the model / " +
+                std::to_string(loaded->count_with_source(IkConstraintSource::kController)) +
+                " from controllers, text " + std::to_string(blob.bytes.size()) + " bytes sha256=" + text_sha256 +
+                " (held by the session in that model's own slot; the only serialiser is"
+                " ik_constraint_graph_to_text/from_text - at load time it is rewritten byte for byte with it,"
+                " read and write are stable)");
+            if (model == kTheModelTheSessionIsBornOn) {
+                meta_.ik_graph_text_bytes = blob.bytes.size();
+                meta_.ik_graph_text_sha256 = text_sha256;
+            }
+        }
     }
     if (have_graph) {
         //   文件与工程那一格都没点名模型：装到它按名字加骨数对得上的那一份模型上（一份也对不上就按名拒绝）。

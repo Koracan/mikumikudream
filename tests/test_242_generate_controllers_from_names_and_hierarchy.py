@@ -134,8 +134,13 @@ def save_project(port, name):
     return path
 
 
+def the_graph_blob(document, model=0):
+    """工程里那一份模型的图（单模型时在第一段里）：图跟着模型走，工程顶层不再有那一格。"""
+    return document["scene"]["models"][model]["ik_graph"]
+
+
 def graph_text(path):
-    blob = read_json(path)["ik_graph"]
+    blob = the_graph_blob(read_json(path))
     if not blob.get("present"):
         return ""
     if "text" in blob:
@@ -672,7 +677,8 @@ class TheWholeThingIsOneUndoStepTest(unittest.TestCase):
 
     def test_undo_counter_evidence_a_graph_restored_without_the_tracks_is_caught(self):
         document = read_json(self.before)
-        document["ik_graph"] = read_json(self.after)["ik_graph"]
+        the_graph_blob(document).clear()
+        the_graph_blob(document).update(the_graph_blob(read_json(self.after)))
         leaked = write_json(work("leak-graph-only.project.json"), document)
         self.assertNotEqual(read_bytes(self.before), read_bytes(leaked),
                             "a project whose graph came back without its controller tracks stayed byte-identical to"
@@ -682,7 +688,7 @@ class TheWholeThingIsOneUndoStepTest(unittest.TestCase):
 def tamper_graph(project_path, mutate):
     """把工程里那一份图换成改过一个字符的那一份（载体是 text 或 text_hex，节数与摘要一起写回去）。"""
     document = read_json(project_path)
-    blob = document["ik_graph"]
+    blob = the_graph_blob(document)
     text = blob["text"] if "text" in blob else bytes.fromhex(blob["text_hex"]).decode("utf-8")
     text = mutate(text)
     payload = text.encode("utf-8")

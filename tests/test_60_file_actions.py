@@ -402,7 +402,7 @@ class ProjectCommandsTest(unittest.TestCase):
                              "%r vs %r\n%s" % (name, mine, theirs, step["raw"]))
         self.assertEqual(state["frame"], "5", "the cursor frame recorded in the project file was not restored: %s" % step["raw"])
         self.assertEqual(state["has_motion"], "1", step["raw"])
-        self.assertIn("mmdm.project/2", step["message"], step["raw"])
+        self.assertIn("mmdm.project/3", step["message"], step["raw"])
 
 
 class DialogPathTest(unittest.TestCase):

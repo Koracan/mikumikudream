@@ -289,9 +289,18 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model
 }
 
 std::size_t TimelineSession::append_model(ModelInstance instance) {
+    if (instance.identity == 0)
+        instance.identity = next_model_identity();
     instance.motion.max_frame = timeline_detail::max_motion_key_frame(instance.motion);
     scene_.models.push_back(std::move(instance));
     return scene_.models.size() - 1;
+}
+
+int TimelineSession::next_model_identity() const {
+    int highest = 0;
+    for (const ModelInstance &instance : scene_.models)
+        highest = std::max(highest, instance.identity);
+    return highest + 1;
 }
 
 bool TimelineSession::remove_the_model(std::size_t model, std::string *problem) {
@@ -383,10 +392,10 @@ MotionRange TimelineSession::recompute_the_numbers(std::size_t model) {
 namespace {
 
 std::size_t count_unknown_members(const ProjectDocument &doc) {
-    std::size_t count = doc.unknown.size() + doc.scene_unknown.size() + doc.viewport.unknown.size() +
-                        doc.session.unknown.size() + doc.graph.unknown.size();
+    std::size_t count =
+        doc.unknown.size() + doc.scene_unknown.size() + doc.viewport.unknown.size() + doc.session.unknown.size();
     for (const ProjectModel &model : doc.models)
-        count += model.unknown.size();
+        count += model.unknown.size() + model.graph.unknown.size();
     return count;
 }
 
@@ -406,20 +415,18 @@ void TimelineSession::fill_project_document(const std::string &path, std::size_t
     doc->session.profile = request_.profile;
     doc->session.substeps = request_.substeps;
     doc->session.frame_cache = request_.frame_cache;
-    if (has_ik_graph(model)) {
-        doc->graph.present = true;
-        doc->graph.format = kProjectIkGraphFormat;
-        doc->graph.source = ik_graph_source(model);
-        doc->graph.bytes = ik_graph_text(model);
-    } else {
-        doc->graph.present = false;
-        doc->graph.format.clear();
-        doc->graph.source.clear();
-        doc->graph.bytes.clear();
-    }
     doc->models.resize(scene_.models.empty() ? 1 : scene_.models.size());
     for (std::size_t index = 0; index < doc->models.size(); index++) {
         ProjectModel &written = doc->models[index];
+        if (index < scene_.models.size()) {
+            written.identity = scene_.models[index].identity;
+            written.transform = scene_.models[index].transform;
+            written.motion = scene_.models[index].motion;
+            written.graph.present = has_ik_graph(index);
+            written.graph.format = written.graph.present ? std::string(kProjectIkGraphFormat) : std::string();
+            written.graph.source = written.graph.present ? ik_graph_source(index) : std::string();
+            written.graph.bytes = written.graph.present ? ik_graph_text(index) : std::string();
+        }
         if (written.reference.empty()) {
             //   文件里没有这一份的 reference 时，它自己的来源是它自己读进来的那个文件（追加进来的那一份
             //   不是会话打开时的那一个）；请求里那条动作只属于它自己的模型，别的模型没有动作来源。
@@ -428,10 +435,6 @@ void TimelineSession::fill_project_document(const std::string &path, std::size_t
             written.motion_source = (index == 0 && !request_.motion_path.empty())
                                         ? project_relative_reference(path, request_.motion_path)
                                         : std::string();
-        }
-        if (index < scene_.models.size()) {
-            written.transform = scene_.models[index].transform;
-            written.motion = scene_.models[index].motion;
         }
     }
 }
@@ -483,9 +486,12 @@ bool TimelineSession::save_project(const std::string &path, std::size_t model, P
         for (const ProjectModel &written : doc.models)
             evidence->model_references.push_back(written.reference);
         evidence->motion_reference = model < doc.models.size() ? doc.models[model].motion_source : std::string();
-        evidence->graph_carrier = doc.graph.present ? project_blob_carrier(doc.graph.bytes) : "absent";
-        evidence->graph_bytes = doc.graph.bytes.size();
-        evidence->graph_source = doc.graph.source;
+        //   这几格说的是当前这一份模型手上那一张图（别的模型各自那一张在它自己那一段里，各有 sha）。
+        const ProjectIkGraph no_graph;
+        const ProjectIkGraph &current_graph = model < doc.models.size() ? doc.models[model].graph : no_graph;
+        evidence->graph_carrier = current_graph.present ? project_blob_carrier(current_graph.bytes) : "absent";
+        evidence->graph_bytes = current_graph.bytes.size();
+        evidence->graph_source = current_graph.source;
         evidence->record_end = doc.end_record;
         evidence->live_end = doc.end_live;
     }
@@ -494,10 +500,11 @@ bool TimelineSession::save_project(const std::string &path, std::size_t model, P
         " bytes sha256=" + sha256_of_text(text) + "; the edit data is EMBEDDED (bone keys " +
         std::to_string(scene_.models.empty() ? 0 : scene_.models[0].motion.bone_keyframe_count()) + " / morph keys " +
         std::to_string(scene_.models.empty() ? 0 : scene_.models[0].motion.morph_keyframe_count()) + " / camera keys " +
-        std::to_string(scene_.camera_keyframes.size()) + "); the graph blob " +
-        (doc.graph.present ? (std::to_string(doc.graph.bytes.size()) + " bytes (carrier " +
-                              std::string(project_blob_carrier(doc.graph.bytes)) + ")")
-                           : std::string("absent")) +
+        std::to_string(scene_.camera_keyframes.size()) + "); the graph blob of model " + std::to_string(model) + " " +
+        (model < doc.models.size() && doc.models[model].graph.present
+             ? (std::to_string(doc.models[model].graph.bytes.size()) + " bytes (carrier " +
+                std::string(project_blob_carrier(doc.models[model].graph.bytes)) + ")")
+             : std::string("absent")) +
         "; end frame: the load record end=" + std::to_string(doc.end_record) + " the live value end_live=" +
         std::to_string(doc.end_live) + "; * saving is NOT an undoable action: depth=" + std::to_string(depth_before) +
         " cursor=" + std::to_string(cursor_before) + " top of stack " + std::to_string(top_before.size()) +

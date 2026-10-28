@@ -79,11 +79,11 @@ def clean_environment(**overrides):
     return env
 
 
-def project_graph_blob(path):
-    """工程文件里那一份图：载体是 text 或 text_hex 之一，两种都读成字节。"""
+def project_graph_blob(path, model=0):
+    """工程文件里那一份模型的图：载体是 text 或 text_hex 之一，两种都读成字节。"""
     with open(path, "r", encoding="utf-8") as handle:
         document = json.load(handle)
-    blob = document["ik_graph"]
+    blob = document["scene"]["models"][model]["ik_graph"]
     if "text" in blob:
         return blob["text"].encode("utf-8")
     return bytes.fromhex(blob["text_hex"])
@@ -155,7 +155,7 @@ def shared_script(directory, route):
         "",
         "def edit_the_blob(source, target):",
         "    document = json.load(open(source, encoding='utf-8'))",
-        "    blob = document['ik_graph']",
+        "    blob = document['scene']['models'][0]['ik_graph']",
         "    carrier = 'text' if 'text' in blob else 'text_hex'",
         "    payload = blob['text'].encode('utf-8') if carrier == 'text' else bytes.fromhex(blob['text_hex'])",
         "    needle = b'constraint.0.iterations=40'",

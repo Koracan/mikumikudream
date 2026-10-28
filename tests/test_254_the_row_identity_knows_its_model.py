@@ -42,7 +42,8 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 import fixture_bytes as fb  # noqa: E402
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 from test_190_the_row_model_reads_the_disk import expected_rows  # noqa: E402
-from test_248_a_multi_model_project_survives_the_round_trip import model_segments  # noqa: E402
+from test_248_a_multi_model_project_survives_the_round_trip import (  # noqa: E402
+    model_segments, with_another_identity)
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
 import tmp_root  # noqa: E402
@@ -110,6 +111,7 @@ def with_second_model(source, target):
         raise AssertionError("the setup project %s holds %d model object(s), not 1" % (source, len(segments)))
     segment = segments[0]
     second = segment.replace(FIRST, SECOND, 1)
+    second = with_another_identity(second, 2)
     if second == segment:
         raise AssertionError("the copied model segment did not change: the setup cannot tell the two references apart")
     end = text.index(segment) + len(segment)

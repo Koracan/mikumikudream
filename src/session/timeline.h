@@ -606,12 +606,13 @@ class TimelineSession {
     }
     FrameIndex timeline_end() const { return scene_.timeline.end; }
 
-    //   一份模型进场景的唯一落点（装载、追加、重做都从这里过）：它自己的 max_frame 由它自己的键算。
+    //   一份模型进场景的唯一落点（装载、追加、重做都从这里过）：它自己的 max_frame 由它自己的键算，
+    //   没有身份的那一份（追加进来的）在这里拿到一个。
     std::size_t append_model(ModelInstance instance);
 
     const CarrierVerdict &carrier() const { return carrier_; }
 
-    //   工程文件里只有一格图：写的是当前这一份模型手上那一张（格式没变，所以点出写谁的）。
+    //   工程文件里每一份模型各写自己那一张图（下标就是它住哪一格）。
     bool save_project(const std::string &path, std::size_t model, ProjectEvidence *evidence);
     bool from_project() const { return !project_.models.empty(); }
     //   第 index 个模型的身份：工程里写下的那一段，或者没有工程时读进来的那个文件。
@@ -659,6 +660,8 @@ class TimelineSession {
     FrameIndex true_max_key_frame(std::size_t model) const;
     //   追加的撤销：模型只追加，所以只有末尾那一份拿得掉。
     bool remove_the_model(std::size_t model, std::string *problem);
+    //   场景里最高的那个身份 + 1（0 份时是 1）。02 只到这里；"删除不复用"的那个分配器是 03。
+    int next_model_identity() const;
     void fill_project_document(const std::string &path, std::size_t model, ProjectDocument *doc) const;
     //   这一份模型那一格图：下标就是它住哪一格（越界在读者那一侧拒绝，这里不悄悄扩展成 0）。
     IkGraphSlot &slot_at(std::size_t model);

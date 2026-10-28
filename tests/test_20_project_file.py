@@ -237,7 +237,7 @@ class ProjectRoundTripTest(ProjectFixture):
         self.assertTrue(evidence["saved"], "the save path did not record saved: %r" % (evidence,))
         self.assertEqual(evidence["document_bytes"], os.path.getsize(again), "%r" % (evidence,))
         self.assertEqual(evidence["document_sha256"], second, "%r" % (evidence,))
-        self.assertEqual(evidence["load_format"], "mmdm.project/2", "%r" % (evidence,))
+        self.assertEqual(evidence["load_format"], "mmdm.project/3", "%r" % (evidence,))
         doc = load_project(self.basic)
         reference = doc["scene"]["models"][0]["reference"]
         self.assertFalse(os.path.isabs(reference), "the model reference is an absolute path: %r" % (reference,))
@@ -384,7 +384,8 @@ class ProjectGraphTest(ProjectFixture):
                          "a project file with the graph is not byte-for-byte identical after reading it back and "
                          "writing it out: \n %s" % text_of(proc))
         doc = load_project(self.with_graph)
-        blob = doc["ik_graph"]
+        #   图跟着模型走：一份模型一段，图在它自己那一段里（工程顶层不再有那一格）。
+        blob = doc["scene"]["models"][0]["ik_graph"]
         self.assertTrue(blob["present"], "%r" % (blob,))
         self.assertEqual(blob["format"], "mmdm.project.ikgraph/2", "%r" % (blob,))
         carrier = "text" if "text" in blob else "hex"
@@ -401,10 +402,11 @@ class ProjectGraphTest(ProjectFixture):
 
     def test_a_self_inconsistent_blob_is_refused_by_name(self):
         def break_digest(doc):
-            doc["ik_graph"]["sha256"] = "0" * 64
+            doc["scene"]["models"][0]["ik_graph"]["sha256"] = "0" * 64
 
         def break_bytes(doc):
-            doc["ik_graph"]["bytes"] = int(doc["ik_graph"]["bytes"]) + 1
+            graph = doc["scene"]["models"][0]["ik_graph"]
+            graph["bytes"] = int(graph["bytes"]) + 1
 
         cases = (("blob-digest", break_digest, "sha256"), ("blob-bytes", break_bytes, "bytes"))
         for name, mutate, field in cases:

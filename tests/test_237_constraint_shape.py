@@ -193,8 +193,9 @@ class TheReadingCountsBothSourcesTest(unittest.TestCase):
             self.assertEqual(saved.get("exit_code"), 0, "save_project answered %r" % (saved,))
         with open(project, encoding="utf-8") as handle:
             document = json.load(handle)
-        #   工程里的图是不透明的 blob（十六进制载体）：只换它的内容，节数与摘要跟着它一起写回去。
-        blob = document["ik_graph"]
+        #   工程里的图是不透明的 blob（十六进制载体），跟模型走（单模型时在第一段里）：
+        #   只换它的内容，节数与摘要跟着它一起写回去。
+        blob = document["scene"]["models"][0]["ik_graph"]
         payload = text.encode("utf-8")
         if "text" in blob:
             blob["text"] = text

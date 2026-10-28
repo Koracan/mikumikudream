@@ -36,7 +36,8 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from test_248_a_multi_model_project_survives_the_round_trip import model_segments  # noqa: E402
+from test_248_a_multi_model_project_survives_the_round_trip import (  # noqa: E402
+    model_segments, with_another_identity)
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
 import tmp_root  # noqa: E402
@@ -138,6 +139,7 @@ def second_model_in(project, asset):
     second = segment.replace(reference, swapped, 1)
     second = second.replace('"translation": [0, 0, 0]',
                             '"translation": [%s, 0, 0]' % canonical_float(SECOND_OFFSET), 1)
+    second = with_another_identity(second, 2)
     if second == segment:
         raise AssertionError("the copied model segment did not change: the setup cannot tell the two models apart")
     end = text.index(segment) + len(segment)

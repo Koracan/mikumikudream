@@ -151,6 +151,11 @@ def motion_of(project_path):
     return read_json(project_path)["scene"]["models"][0]["motion"]
 
 
+def the_graph_blob(document, model=0):
+    """工程里那一份模型的图（单模型时在第一段里）：图跟着模型走，工程顶层不再有那一格。"""
+    return document["scene"]["models"][model]["ik_graph"]
+
+
 def bone_key(project_path, bone, frame):
     for track in motion_of(project_path)["bone_tracks"]:
         if track.get("name") != bone:
@@ -693,8 +698,8 @@ class TheFoldWritesOnlyBoneKeysAndSwitchesTest(unittest.TestCase):
                          % (self.model_sha_before, self.model_sha_after))
 
     def test_the_graph_with_the_limits_and_the_iterations_is_not_touched(self):
-        before = read_json(self.before)["ik_graph"]
-        after = read_json(self.after)["ik_graph"]
+        before = the_graph_blob(read_json(self.before))
+        after = the_graph_blob(read_json(self.after))
         text = before.get("text") or ""
         print("[T245] the graph text the project carries: %s" % fold(text, 400))
         self.assertIn("iterations=", text,
@@ -722,21 +727,22 @@ class TheFoldWritesOnlyBoneKeysAndSwitchesTest(unittest.TestCase):
 
     def test_counter_evidence_a_changed_graph_is_caught(self):
         document = read_json(self.after)
-        text = document["ik_graph"]["text"]
+        blob_of = the_graph_blob(document)
+        text = blob_of["text"]
         marker = "iterations="
         at = text.index(marker) + len(marker)
         end = at
         while end < len(text) and text[end].isdigit():
             end += 1
-        document["ik_graph"]["text"] = text[:at] + str(int(text[at:end]) + 1) + text[end:]
-        blob = document["ik_graph"]["text"].encode("utf-8")
-        document["ik_graph"]["bytes"] = len(blob)
-        document["ik_graph"]["sha256"] = hashing.sha256_bytes(blob)
+        blob_of["text"] = text[:at] + str(int(text[at:end]) + 1) + text[end:]
+        blob = blob_of["text"].encode("utf-8")
+        blob_of["bytes"] = len(blob)
+        blob_of["sha256"] = hashing.sha256_bytes(blob)
         tampered = write_json(work("only-graph-tampered.project.json"), document)
         with PortOnAHostWithNoWindow("t245-only-graph") as port:
             ran(ask(port, "open_project", path=tampered), "open_project (the graph's iteration count changed)")
             again = save_project(port, "only-graph-tampered-again.project.json")
-        self.assertNotEqual(read_json(again)["ik_graph"], read_json(self.after)["ik_graph"],
+        self.assertNotEqual(the_graph_blob(read_json(again)), the_graph_blob(read_json(self.after)),
                             "a project whose graph iteration count was changed came back identical: the graph"
                             " comparison of this module reads nothing")
 
