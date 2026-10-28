@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QtCore/QObject>
 #include <QtCore/QString>
 
 #include <cstddef>
@@ -18,7 +19,7 @@ namespace gui {
 
 class AppSession;
 
-class PropertiesPanel {
+class PropertiesPanel : public QObject {
   public:
     explicit PropertiesPanel(QWidget *body);
     ~PropertiesPanel();

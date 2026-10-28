@@ -54,7 +54,7 @@ class SteppedSpinBox : public QDoubleSpinBox {
 
 std::string PropertiesPanel::field_object_name(const std::string &component) { return "mmdm_prop_" + component; }
 
-PropertiesPanel::PropertiesPanel(QWidget *body) : body_(body) {
+PropertiesPanel::PropertiesPanel(QWidget *body) : QObject(nullptr), body_(body) {
     if (body_ == nullptr)
         return;
     QVBoxLayout *layout = new QVBoxLayout(body_);
@@ -88,7 +88,12 @@ PropertiesPanel::PropertiesPanel(QWidget *body) : body_(body) {
     layout->addStretch(1);
 }
 
-PropertiesPanel::~PropertiesPanel() = default;
+PropertiesPanel::~PropertiesPanel() {
+    for (auto &entry : fields_) {
+        if (SteppedSpinBox *box = static_cast<SteppedSpinBox *>(entry.second))
+            box->stepped = std::function<void(double)>();
+    }
+}
 
 void PropertiesPanel::build_fields(QWidget *body) {
     for (const PoseComponentDecl &component : pose_component_decls()) {
@@ -102,13 +107,13 @@ void PropertiesPanel::build_fields(QWidget *body) {
         box->setSingleStep(0.1);
         box->setKeyboardTracking(false);
         const std::string name = component.name;
-        QObject::connect(box, &QDoubleSpinBox::editingFinished, body, [this, name]() { finished(name); });
+        QObject::connect(box, &QDoubleSpinBox::editingFinished, this, [this, name]() { finished(name); });
         //  步进改的是这一格的数：它同样是一拍预览，落笔仍在回车 / 失焦那一下。
         box->stepped = [this, name](double value) { stepped(name, value); };
         if (QLineEdit *edit = box->findChild<QLineEdit *>()) {
             //  这一格要接住"不是数字"的那一下：控件自己的校验器会当场把它改回数字，判词就没有人看得见了。
             edit->setValidator(nullptr);
-            QObject::connect(edit, &QLineEdit::textEdited, body,
+            QObject::connect(edit, &QLineEdit::textEdited, this,
                              [this, name](const QString &text) { typed(name, text); });
         }
         QVBoxLayout *layout = qobject_cast<QVBoxLayout *>(body->layout());
@@ -138,11 +143,11 @@ void PropertiesPanel::build_morph_field(QWidget *body) {
     box->setSingleStep(0.1);
     box->setKeyboardTracking(false);
     box->setEnabled(false);
-    QObject::connect(box, &QDoubleSpinBox::editingFinished, body, [this, component]() { finished(component); });
+    QObject::connect(box, &QDoubleSpinBox::editingFinished, this, [this, component]() { finished(component); });
     box->stepped = [this, component](double value) { stepped(component, value); };
     if (QLineEdit *edit = box->findChild<QLineEdit *>()) {
         edit->setValidator(nullptr);
-        QObject::connect(edit, &QLineEdit::textEdited, body,
+        QObject::connect(edit, &QLineEdit::textEdited, this,
                          [this, component](const QString &text) { typed(component, text); });
     }
     QVBoxLayout *layout = qobject_cast<QVBoxLayout *>(body->layout());
