@@ -275,6 +275,8 @@ BoneOverlayFacts bone_overlay_facts_of(std::size_t model_index, const ModelInsta
     //   非骨控制器：每一条控制器轨道一个标记。名字同时是一根骨的那几条不在这里（它只是那一行骨）。
     std::string injection;
     const bool drop_controllers = controller_markers_dropped_by_injection(&injection);
+    std::string cross_injection;
+    const bool drop_crosses = cross_markers_dropped_by_injection(&cross_injection);
     for (const ControllerTrack &track : model.motion.controller_tracks) {
         if (drop_controllers)
             break;
@@ -316,6 +318,8 @@ BoneOverlayFacts bone_overlay_facts_of(std::size_t model_index, const ModelInsta
         one.bone = static_cast<int>(at);
         one.head = bone_head_of(evaluation, at);
         one.movable = the_bone_can_be_translated(bone);
+        //   与旋转手势读同一处事实：资产真的写下了一根轴（零向量不算写下），才有那个叉。
+        one.fixed_axis = length(the_fixed_axis_of(bone)) > 0.0f && !drop_crosses;
         one.ik_bone = bone.ik.enabled;
         one.ik_link = ik_link[at] != 0;
         //  朝子骨的那一点：PMX 的连接骨就是这一根骨的尾。子骨本身不在这一层时那一端没有标记盖住，
@@ -347,7 +351,10 @@ BoneOverlayFacts bone_overlay_facts_of(std::size_t model_index, const ModelInsta
             facts.squares += 1;
         else
             facts.circles += 1;
-        facts.solids += 1;
+        if (one.fixed_axis)
+            facts.crosses += 1;
+        else
+            facts.solids += 1;
         facts.bones.push_back(one);
     }
     facts.drawn = static_cast<int>(facts.bones.size());

@@ -577,6 +577,12 @@ WINDOW_COLD_START_BUDGETS = {
         " through the gpu renderer into a file, and both pictures are read against the marker centres that"
         " same session projects. A second launch would be a second camera, so the two copies would no longer"
         " be read at the same places"),
+    "test_270_the_fixed_axis_bone_draws_a_cross": (2, "the cross: TWO launches, and the second one cannot"
+        " share the first. ONE offscreen window carries the four-tier skeleton and the copy of it that holds"
+        " only the fixed-axis bones; every reading and every picture number comes from that session's own"
+        " projection and its own frame. The other runs the same skeleton under $MMDM_OVERLAY_SKIP_CROSSES=1,"
+        " which is a per-process injection: a counter-arm that told the same window to stop drawing crosses"
+        " would be telling the arm before it as well"),
     "test_250_the_gesture_keeps_its_keys_wherever_the_focus_is": (1, "the keys: ONE offscreen window carries the"
         " whole string (the table reading, the keyboard handed to the structure view once, and every press after"
         " it); what it judges is one live widget's key route and the one gesture entry those keys land on, and a"
@@ -1123,6 +1129,11 @@ WINDOW_HOST_REASONS = {
         " marker fills its corners and how far it reaches along a diagonal. The gpu renderer is the only one"
         " that draws this layer, and it needs a real display and an RHI; a host with no widget paints"
         " nothing. ONE launch reads both copies of the skeleton",
+    "test_270_the_fixed_axis_bone_draws_a_cross": "[window-run] what it judges is pixels: where a cross's"
+        " two strokes sit, how wide they are, how far they reach, and what the middle run of a row through"
+        " the centre measures. The gpu renderer is the only one that draws this layer, and it needs a real"
+        " display and an RHI; a host with no widget paints nothing. TWO launches: the four tiers in one, the"
+        " counter-arm's injection in the other",
     "test_231_the_marker_wears_the_colours_of_its_bone": "[window-run] what it judges is pixels: the exact"
         " colour of a marker's stroke band, gap band and solid, and every pixel of a selected bone's line."
         " Those colours exist only where the gpu renderer drew the layer, on the host with a real display and"

@@ -41,7 +41,11 @@ READING = re.compile(
     r"bone overlay: bones (?P<bones>\d+), drawn (?P<drawn>\d+), filtered (?P<filtered>\d+), "
     r"ik bones (?P<ik_bones>\d+), ik links (?P<ik_links>\d+), selected (?P<selected>\d+), "
     r"main bone (?P<main>-?\d+), circles (?P<circles>\d+), squares (?P<squares>\d+), "
-    r"centre solids (?P<solids>\d+), cone lines (?P<cone_lines>\d+), ik fills (?P<ik_fills>\d+)")
+    r"crosses (?P<crosses>\d+), centre solids (?P<solids>\d+), cone lines (?P<cone_lines>\d+), "
+    r"ik fills (?P<ik_fills>\d+)")
+# The layer's own line, found before it is parsed: a line that cannot be parsed is a missing cell, and
+# the criterion that reads the cell has to be able to say which line it could not read.
+OVERLAY_LINE = re.compile(r"bone overlay: ")
 
 SCRIPT_MARK = "[OVERLAY] "
 # The largest gap in across offsets that still counts as one edge of a bone line (in pixels).
@@ -339,6 +343,14 @@ def fit_line(pairs):
     return (slope, mean_y - slope * mean_x)
 
 
+def overlay_line_of(lines):
+    """The layer's own reading line as it was printed; None when no such line is there."""
+    for line in lines or []:
+        if OVERLAY_LINE.search(line) is not None:
+            return line
+    return None
+
+
 def reading_of(lines):
     """The layer's own one-line reading, as its cells; None when that line is not there."""
     for line in lines or []:
@@ -350,8 +362,13 @@ def reading_of(lines):
 
 # --- the one window launch ------------------------------------------------------------------------
 
-def arms_to_facts(arms):
-    """One mmdm_gui launch, one picture per arm, and the product's own answers taken inside it."""
+def arms_to_facts(arms, environment=None):
+    """One mmdm_gui launch, one picture per arm, and the product's own answers taken inside it.
+
+    'environment' holds the injections this launch is to run under (a counter-arm's): the launch's own
+    environment is built the same way either way, so an ordinary run and an injected one differ in
+    nothing but that mapping.
+    """
     import tmp_root
     scratch = tmp_root.tmp_dir("bone-overlay-pixels")
     if not os.path.isdir(scratch):
@@ -362,10 +379,13 @@ def arms_to_facts(arms):
     script = os.path.join(scratch, "arms-%s.py" % hashlib.sha256(source.encode("utf-8")).hexdigest()[:16])
     with open(script, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(source)
-    environment = _gui_environment()
-    proc = subprocess.run([environment.exe, "python", "--script", script], capture_output=True,
+    gui = _gui_environment()
+    window = _window_environment(scratch)
+    for name, value in (environment or {}).items():
+        window[name] = value
+    proc = subprocess.run([gui.exe, "python", "--script", script], capture_output=True,
                           text=True, encoding="utf-8", errors="replace",
-                          env=_window_environment(scratch), cwd=ROOT)
+                          env=window, cwd=ROOT)
     facts = []
     for line in (proc.stdout or "").splitlines():
         if line.startswith(SCRIPT_MARK):
@@ -400,7 +420,7 @@ def _window_environment(data_dir):
     env["QT_QPA_PLATFORM"] = "windows"
     env["MMDM_DATA_DIR"] = data_dir
     for variable in ("MMDM_RHI_BACKEND", "QT_WIDGETS_RHI_BACKEND", "QT_WIDGETS_RHI",
-                     "QSG_RHI_PREFER_SOFTWARE_RENDERER", "QT_D3D_ADAPTER_INDEX"):
+                     "QSG_RHI_PREFER_SOFTWARE_RENDERER", "QT_D3D_ADAPTER_INDEX", "MMDM_OVERLAY_SKIP_CROSSES"):
         env.pop(variable, None)
     return env
 
@@ -441,6 +461,7 @@ for arm in ARMS:
         fact["pixels"][str(bone)] = [data.get("pixel_x"), data.get("pixel_y")]
         fact["viewport"] = [data.get("width"), data.get("height")]
     answer = call("render_frame", output=arm["picture"], device="gpu")
+    fact["overlay_line"] = tool.overlay_line_of(answer.get("log") or [])
     fact["reading"] = tool.reading_of(answer.get("log") or [])
     image = tool.read_png(arm["picture"])
     fact["size"] = [image[0], image[1]]
