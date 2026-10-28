@@ -44,6 +44,8 @@ enum class SessionCell {
     ModelReference,
     //   场景里有几份模型（与装载/追加读数的 instances 是同一个事实）。
     Instances,
+    //   场景的顺序：每一份模型的身份，按位置序。顺序是编辑数据，所以它自己是一格，不由下标反推。
+    ModelOrder,
     //   整组选中的骨（身份 = 骨的名字，按点击顺序）：单值那一格是它的最后一根，也就是主选中。
     SelectedBones,
     //   整组选中的形态（身份 = 形态的名字）：与骨那一对同形，单值那一格是它的最后一条，也就是主选中。
@@ -133,6 +135,8 @@ struct SessionStateCells {
     std::string model_identity;
     std::string model_reference;
     long long instances = 0;
+    //   顺序那一格：#3 这种形式，位置序（0 份模型时它是空数组，不是缺席）。
+    std::vector<std::string> model_order;
     std::vector<std::string> selected_bones;
     std::vector<std::string> selected_morphs;
     std::string selected_morph;

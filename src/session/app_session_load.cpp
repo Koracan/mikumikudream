@@ -395,6 +395,131 @@ AppOutcome AppSession::do_add_model(const std::string &resolved, const std::stri
     return finish(std::move(outcome));
 }
 
+namespace {
+
+std::string order_text(const std::vector<std::string> &order) {
+    std::string out;
+    for (const std::string &identity : order)
+        out += (out.empty() ? "" : ",") + identity;
+    return out.empty() ? std::string("(none)") : out;
+}
+
+//   身份那一格写的是 #3 这种形式：位置不是身份，于是别的东西在这里按名拒绝，而不是当成一个下标去读。
+bool identity_from_text(const std::string &text, int *out) {
+    if (out == nullptr || text.size() < 2 || text[0] != '#')
+        return false;
+    long long value = 0;
+    for (std::size_t at = 1; at < text.size(); at++) {
+        const char digit = text[at];
+        if (digit < '0' || digit > '9')
+            return false;
+        value = value * 10 + (digit - '0');
+        if (value > 1000000000LL)
+            return false;
+    }
+    if (value <= 0)
+        return false;
+    *out = static_cast<int>(value);
+    return true;
+}
+
+}
+
+AppOutcome AppSession::move_model(const std::string &identity_text, long long to, const std::string &action) {
+    AppOutcome outcome = begin("move_model", action);
+    if (session_ == nullptr) {
+        outcome.status = "refused";
+        outcome.message = "move_model: there is no session yet (first open a model, a project or a new project) -"
+                          " there is no order to move a model in; nothing was done";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    int identity = 0;
+    if (!identity_from_text(identity_text, &identity)) {
+        outcome.status = "refused";
+        outcome.message = "move_model: refusing: --identity '" + identity_text +
+                          "' is not an identity (the readings report one as #3, and a position is not an identity);"
+                          " nothing was done";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    if (to < 0) {
+        outcome.status = "refused";
+        outcome.message = "move_model: refusing: --to " + std::to_string(to) +
+                          " is not a position (positions start at 0); nothing was done";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    session_->clear_gesture_override();
+    const std::vector<std::string> order_before = session_->model_order();
+    const std::size_t from = session_->index_of_the_model(identity);
+    const int standing_identity = identity_of_the_current_model();
+    std::string problem;
+    bool moved = false;
+    {
+        EditGesture gesture(session_->undo_stack(), "move-model");
+        if (session_->move_the_model(identity, static_cast<std::size_t>(to), &problem)) {
+            moved = true;
+            //   记录带的是身份与两个位置：撤销把它从 to 挪回 from，重做再挪过去。一次手势一条记录。
+            EditDelta recorded;
+            recorded.kind = EditDeltaKind::ModelMove;
+            recorded.model_move.identity = identity;
+            recorded.model_move.from = from;
+            recorded.model_move.to = static_cast<std::size_t>(to);
+            session_->undo_stack().record(recorded);
+        }
+    }
+    if (!moved) {
+        outcome.status = "refused";
+        outcome.message = "move_model: refusing: " + problem + "; nothing was done";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    //   当前模型是那一份实例，不是那个位置：跟它自己走（被挪动的正是它时它仍是当前模型）。
+    const std::size_t landing = follow_the_current_model_identity(standing_identity, static_cast<std::size_t>(to));
+    session_->follow_the_current_model(landing);
+    outcome.ok = true;
+    outcome.status = "ok";
+    const std::vector<std::string> order_after = session_->model_order();
+    outcome.message =
+        "move_model: identity " + model_identity_text(identity) + " moved from " + std::to_string(from) + " to " +
+        std::to_string(to) + "; the order before: " + order_text(order_before) +
+        "; the order after: " + order_text(order_after) + "; the current model is " +
+        (standing_identity == 0
+             ? std::string("none")
+             : (model_identity_text(standing_identity) + " at position " + std::to_string(landing))) +
+        " (the current model is an instance, not a position, so a move never puts you on another model); one undo"
+        " step puts the order back, and nothing else moved with it: every model keeps its own number, its own"
+        " motion, its own transform and its own constraint graph";
+    reevaluate_after_edit(&outcome);
+    return finish(std::move(outcome));
+}
+
+int AppSession::identity_of_the_current_model() const {
+    if (session_ == nullptr)
+        return 0;
+    const CurrentModel standing = current_model();
+    const Scene &scene = session_->scene();
+    if (!standing.present || standing.index >= scene.models.size())
+        return 0;
+    return scene.models[standing.index].identity;
+}
+
+std::size_t AppSession::follow_the_current_model_identity(int identity, std::size_t fallback) {
+    if (session_ == nullptr)
+        return fallback;
+    const std::size_t found = identity == 0 ? session_->scene().models.size() : session_->index_of_the_model(identity);
+    if (found < session_->scene().models.size()) {
+        if (found != gizmo_.model_index())
+            gizmo_.the_current_model_moved_to(found);
+        return found;
+    }
+    //   那一份实例不在了（撤销一次追加就是这条）：落到这一步之后还在的那一份上，选择跟着清空。
+    if (fallback < session_->scene().models.size() && fallback != gizmo_.model_index())
+        gizmo_.stand_on_the_model(fallback);
+    return fallback;
+}
+
 AppOutcome AppSession::add_model(const std::string &path, const std::string &action) {
     if (!path.empty())
         return do_add_model(path, action, FileDialogResult());
