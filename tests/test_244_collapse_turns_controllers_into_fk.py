@@ -30,6 +30,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 import hashing  # noqa: E402
 import tmp_root  # noqa: E402
+from door_support import door  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
@@ -161,8 +162,8 @@ def dump_bones(port, name, frame):
 
 
 def open_session(port):
-    for operator, path in (("open_model", MODEL), ("open_motion", MOTION)):
-        ran(ask(port, operator, path=path), "%s %s" % (operator, path))
+    for operator, params in door(MODEL, MOTION):
+        ran(ask(port, operator, **params), "%s %r" % (operator, params))
 
 
 def motion_of(project_path):

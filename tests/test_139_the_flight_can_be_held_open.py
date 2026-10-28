@@ -18,6 +18,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 import tmp_root                                                        # noqa: E402
 from control_port_support import EXPORT_HOLD_INJECTION, sha256_file     # noqa: E402
+from door_support import door_script                                   # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow            # noqa: E402
 
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
@@ -60,9 +61,8 @@ def mark(root, name):
 def export_request(product):
     return {"op": "run_script",
             "script": ("import mmdm\n"
-                       "mmdm.invoke_operator('open_model', path=%r)\n"
-                       "mmdm.invoke_operator('open_motion', path=%r)\n"
-                       "mmdm.invoke_operator('export_baked_vmd', path=%r)\n" % (MODEL, MOTION, product))}
+                       + door_script(MODEL, MOTION)
+                       + "mmdm.invoke_operator('export_baked_vmd', path=%r)\n" % product)}
 
 
 def wait_for_a_judgeable_event(root, answer):

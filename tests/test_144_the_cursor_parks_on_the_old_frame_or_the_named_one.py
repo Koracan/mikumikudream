@@ -19,6 +19,7 @@ for _path in (HERE, TOOLS):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+from door_support import door_script  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
 from test_66_viewport_navigation import INJECTIONS, PIXEL_OF, text_of  # noqa: E402
 
@@ -50,8 +51,7 @@ FRAME_CELL = re.compile(r"\bframe=(?P<frame>-?\d+)")
 
 #   探针这一次跑的脚本：一行 = 一次算子调用（票 07：--script 只收文件）。旁边那一列是同一个调用在
 #   判据消息里的短名字 —— 说的是同一次调用，不读产品的任何一格。
-STEPS = (("open_model", "mmdm.invoke_operator('open_model', path=%r)" % MODEL),
-         ("open_motion", "mmdm.invoke_operator('open_motion', path=%r)" % MOTION),
+STEPS = tuple((line, line) for line in door_script(MODEL, MOTION).splitlines()) + (
          ("set_frame %d" % SETUP_FRAME, "mmdm.invoke_operator('set_frame', frame=%d)" % SETUP_FRAME),
          ("pixel_of %d" % BONE, "mmdm.invoke_operator('pixel_of', bone=%d)" % BONE),
          ("set_frame %d" % SECOND_FRAME, "mmdm.invoke_operator('set_frame', frame=%d)" % SECOND_FRAME),
@@ -59,7 +59,7 @@ STEPS = (("open_model", "mmdm.invoke_operator('open_model', path=%r)" % MODEL),
 OPS = tuple(label for label, _line in STEPS)
 
 # 设游标那条 op 与只读那条 op 之间没有别的 op，所以前者的收尾状态就是后者的起点
-READS = ((2, SETUP_FRAME, 3), (4, SECOND_FRAME, 5))
+READS = ((3, SETUP_FRAME, 4), (5, SECOND_FRAME, 6))
 
 PARKED_ON_THE_OLD_FRAME = "old-frame"
 PARKED_ON_THE_NAMED_FRAME = "named-frame"

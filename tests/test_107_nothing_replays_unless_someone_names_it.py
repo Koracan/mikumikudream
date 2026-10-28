@@ -18,6 +18,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import ground_truth                                   # noqa: E402
+from door_support import door_script                  # noqa: E402
 from test_13_gui_shell import gui_environment         # noqa: E402
 from test_92_control_port import Port                 # noqa: E402
 import hashing                                       # noqa: E402
@@ -240,11 +241,9 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
         if cls.port.port is None:
             raise AssertionError("the window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
-        for label, code in (("open_model", "mmdm.invoke_operator('open_model', path=%r)['data']" % cls.model),
-                            ("open_motion", "mmdm.invoke_operator('open_motion', path=%r)['data']" % cls.motion)):
-            answer = cls.run_script(code)
-            if not answer.get("ok"):
-                raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
+        answer = cls.run_script(door_script(cls.model, cls.motion))
+        if not answer.get("ok"):
+            raise AssertionError("the door did not run: %s" % fold(json.dumps(answer)))
         cls.run_script("mmdm.invoke_operator('select_bone', index=0)['data']")
 
         cls.quiet = [cls.bracket("mmdm.invoke_operator('set_frame', frame=%d)['data']" % CURSOR_WALK[0]),
@@ -379,9 +378,7 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
         env = dict(os.environ)
         env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
         env["QT_QPA_PLATFORM"] = "offscreen"
-        ops = ["mmdm.invoke_operator('open_model', path=%r)" % cls.model,
-               "mmdm.invoke_operator('open_motion', path=%r)" % cls.motion,
-               PROBE_FRAME_CALL]
+        ops = door_script(cls.model, cls.motion).splitlines() + [PROBE_FRAME_CALL]
         ops += [line for _label, line in PROBE_ORDINARY_CALLS]
         argv = [environment.exe, "python", "--profile", "stable",
                 "--script", write_probe_script(ops)]

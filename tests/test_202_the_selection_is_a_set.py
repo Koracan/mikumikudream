@@ -33,6 +33,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
+from door_support import door_script  # noqa: E402
 
 import tmp_root  # noqa: E402
 
@@ -54,8 +55,6 @@ SCRIPT = r'''
 import json
 import mmdm
 
-MODEL = @MODEL@
-MOTION = @MOTION@
 OTHER_MODEL = @OTHER@
 WAY = @WAY@
 TIP = @TIP@
@@ -131,9 +130,7 @@ def clear_the_selection():
     trying("structure_row", row="model:0")
 
 
-named("open_model", path=MODEL)
-named("open_motion", path=MOTION)
-rows = named("row_model").get("rows") or []
+@DOOR@rows = named("row_model").get("rows") or []
 names = {}
 for entry in rows:
     identity = str(entry.get("identity") or "")
@@ -205,8 +202,7 @@ say("other-model", **st())
 '''
 
 SCRIPT_VALUES = (
-    ("@MODEL@", repr(MODEL)),
-    ("@MOTION@", repr(MOTION)),
+    ("@DOOR@", door_script(MODEL, MOTION)),
     ("@OTHER@", repr(OTHER_MODEL)),
     ("@WAY@", str(WAY_BONE)),
     ("@TIP@", str(TIP_BONE)),

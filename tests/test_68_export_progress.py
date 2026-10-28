@@ -25,6 +25,7 @@ from test_70_atomic_bake_products import (  # noqa: E402
 from test_82_i18n_catalog import read_catalog, i18n_blocks  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
 from test_63_export_baked_vmd import cli_bake, sha256_of, absolute, CLI_PRODUCT_NAME  # noqa: E402
+from door_support import door  # noqa: E402
 import ground_truth as gt  # noqa: E402
 
 import tmp_root
@@ -81,8 +82,8 @@ TAIL_CANCEL_AFTER = 7193
 NO_SESSION_STEP = 0
 NO_MOTION_STEP = 2
 MISSING_DIR_STEP = 7
-CANCELLED_STEP = 8
-AFTER_CANCEL_STEP = 9
+CANCELLED_STEP = 9
+AFTER_CANCEL_STEP = 10
 SENTINEL_BYTES = b"this file was already here\n"
 
 
@@ -266,7 +267,7 @@ def cancel_window_run():
     kept_sha = sha256_of(paths["kept"])
     proc = run_probe(
         one_call("export_baked_vmd", path=paths["no_session"]),
-        one_call("open_model", path=FIXTURE_MODEL),
+        *door(FIXTURE_MODEL),
         one_call("export_baked_vmd", path=paths["no_motion"]),
         one_call("open_motion", path=FIXTURE_MOTION),
         one_call("structure_row", row='bone:0'),
@@ -399,8 +400,8 @@ class ProgressIsRealTest(unittest.TestCase):
         cls.proc_off = run_probe(*the_fixtures_opened(), one_call("export_baked_vmd", path=cls.off),
                                  env={"MMDM_EXPORT_PROGRESS": "off"})
         cls.cli_sha, cls.cli_product = fixture_cli_sha()
-        cls.note = ("  GUI : mmdm_gui.exe python --profile none --script <a script of three calls>\n"
-                    "        open_model(path=%s) / open_motion(path=%s) / export_baked_vmd(path=%s)\n"
+        cls.note = ("  GUI : mmdm_gui.exe python --profile none --script <a script of four calls>\n"
+                    "        new_project / import_model(path=%s) / open_motion(path=%s) / export_baked_vmd(path=%s)\n"
                     "  CLI : mmdm.exe bake --model %s --motion %s --output-dir %s --start 0 --end %d "
                     "--physics off" % (FIXTURE_MODEL, FIXTURE_MOTION, cls.on, FIXTURE_MODEL,
                                        FIXTURE_MOTION, TMP + "/cli-out", FIXTURE_END))
@@ -456,7 +457,7 @@ class LongRealBakeStaysResponsiveTest(unittest.TestCase):
         cls.model = os.path.relpath(gt.require_miku(), ROOT).replace(os.sep, "/")
         cls.motion = os.path.relpath(gt.require_lamb(), ROOT).replace(os.sep, "/")
         cls.product = work("real/real-export.vmd")
-        cls.proc = run_probe(one_call("open_model", path=cls.model), one_call("open_motion", path=cls.motion),
+        cls.proc = run_probe(*door(cls.model, cls.motion),
                              one_call("export_baked_vmd", path=cls.product))
 
 class FailurePathsKeepTheProgressClosedTest(unittest.TestCase):
@@ -557,10 +558,10 @@ class CancelLandsInTheTailSegmentTest(unittest.TestCase):
         cls.model = os.path.relpath(gt.require_miku(), ROOT).replace(os.sep, "/")
         cls.motion = os.path.relpath(gt.require_lamb(), ROOT).replace(os.sep, "/")
         cls.product = work("real/tail-cancel.vmd")
-        cls.proc = run_probe(one_call("open_model", path=cls.model), one_call("open_motion", path=cls.motion),
+        cls.proc = run_probe(*door(cls.model, cls.motion),
                              one_call("export_baked_vmd", path=cls.product),
                              env={CANCEL_ENV: str(TAIL_CANCEL_AFTER)})
-        cls.reading = cancel_reading(cls.proc, None, cls.product, step_of(cls.proc, 1)["state_fields"])
+        cls.reading = cancel_reading(cls.proc, None, cls.product, step_of(cls.proc, 2)["state_fields"])
 
 class TheCriterionGoesRedForFakeCancelsTest(unittest.TestCase):
 

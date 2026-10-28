@@ -51,6 +51,7 @@ for _extra in (HERE, os.path.join(ROOT, "tools")):
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 
 import bone_overlay_models as models  # noqa: E402
+from door_support import door_script  # noqa: E402
 import tmp_root  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t278-the-typed-rotation-follows-the-fixed-axis")
@@ -142,8 +143,7 @@ def field(component, phase, text=None):
     return trying("properties_field", **params)
 
 
-named("open_model", path=MODEL)
-named("set_preview", name="export")
+@DOOR@named("set_preview", name="export")
 named("set_frame", frame=@FRAME@)
 
 # 一至四：固定轴骨上打一格不在它那一根轴上的
@@ -169,7 +169,6 @@ say("PANEL plain_after", panel())
 """
 
 SCRIPT_VALUES = (
-    ("MODEL", repr(model_path())),
     ("@FRAME@", str(FRAME)),
     ("@TWIST@", str(TWIST)),
     ("@ARM@", str(ARM)),
@@ -180,6 +179,7 @@ SCRIPT_VALUES = (
     ("@PF_TEXT@", repr(PLAIN_FIRST[1])),
     ("@PT_COMPONENT@", repr(PLAIN_TYPED[0])),
     ("@PT_TEXT@", repr(PLAIN_TYPED[1])),
+    ("@DOOR@", door_script(model_path())),
 )
 
 #   properties_field 那几行在这一跑里的先后：固定轴骨两格在前，普通骨两格在后。下标是"这一跑里的第几次"，

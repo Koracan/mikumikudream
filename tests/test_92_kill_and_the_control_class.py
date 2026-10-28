@@ -54,6 +54,7 @@ from control_port_support import (
     the_ports_own_status,
     wait_for_a_reading,              # noqa: F401
 )
+from door_support import door_script  # noqa: E402
 
 
 BYTES_ON_THE_WIRE = re.compile(r"\((\d+) of (\d+) bytes")
@@ -589,8 +590,8 @@ class TheKillCancelsTheCancellableLongWorkTest(unittest.TestCase):
         cls.port = Port(label="kill-export", env={EXPORT_HOLD_INJECTION: cls.hold})
         cls.load = cls.port.ask_json(
             {"op": "run_script",
-             "script": "import mmdm\nmmdm.invoke_operator('open_model', path=%r)['data']\nmmdm.invoke_operator('open_motion', path=%r)['data']\n"
-                       "mmdm.invoke_operator('state')['data']" % (cls.EXPORT_MODEL, cls.EXPORT_MOTION)})
+             "script": "import mmdm\n" + door_script(cls.EXPORT_MODEL, cls.EXPORT_MOTION)
+                       + "mmdm.invoke_operator('state')['data']"})
         cls.product = os.path.join(cls.port.data, "killed-baked.vmd")
         cls.plain_product = os.path.join(cls.port.data, "after-the-kill-baked.vmd")
         for leftover in (cls.product, cls.plain_product):

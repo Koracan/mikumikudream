@@ -36,6 +36,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 from test_13_gui_shell import gui_environment  # noqa: E402
 from test_59_window_wiring import ACTION_LINE, MENU_ROW, STEP  # noqa: E402
+from door_support import door  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
 import api_doc  # noqa: E402
@@ -237,9 +238,9 @@ def port_reading():
     if "port" in _WORLD:
         return _WORLD["port"]
     with PortOnAHostWithNoWindow("t246-menu-row") as port:
-        for operator, path in (("open_model", MODEL), ("open_motion", MOTION)):
+        for operator, params in door(MODEL, MOTION):
             answer = port.ask_json({"op": "run_operator", "operator": operator,
-                                    "params": {"path": path}, "context": "invoke"})
+                                    "params": params, "context": "invoke"})
             if answer.get("exit_code") != 0:
                 raise AssertionError("%s on the host with no window answered rc=%s: %s"
                                      % (operator, answer.get("exit_code"),

@@ -31,6 +31,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+from door_support import door                      # noqa: E402
 from test_13_gui_shell import gui_environment      # noqa: E402
 from test_92_control_port import Port             # noqa: E402
 from control_port_support import (
@@ -613,7 +614,8 @@ class TheOperatorVerbActsOnTheWindowTest(unittest.TestCase):
         self.assertEqual([held.get("has_model"), held.get("instances"), held.get("undo_depth")], [False, 0, 0],
                          "the refused call moved the session it could not act on: %s"
                          % fold(json.dumps(held)))
-        mcp_call(self, act("open_model", path=MODEL), self.data)
+        for operator, params in door(MODEL):
+            mcp_call(self, act(operator, **params), self.data)
         proc = run_mcp(["op", "motion_set_key", "--bone", BONE, "--frame", "0",
                         "--translation", "1,2,3"], self.data)
         self.assertEqual(proc.returncode, 0, "an operator that needs this window's context did not run: %s / %s"
@@ -663,11 +665,10 @@ class TheWindowFollowsThePortTest(unittest.TestCase):
         return mcp_call(self, ["request", json.dumps({"op": "widgets"})], self.data)
 
     def test_a_change_through_the_wrapper_moves_that_window_s_pixels(self):
-        mcp_call(self, act("new_project"), self.data)
-        opened = mcp_call(self, act("open_model", path=MODEL), self.data)
-        self.assertTrue(state_of(opened)["has_model"],
-                        "the model did not open: %s" % fold(json.dumps(opened)))
-        mcp_call(self, act("open_motion", path=MOTION), self.data)
+        opened = dict((operator, mcp_call(self, act(operator, **params), self.data))
+                      for operator, params in door(MODEL, MOTION))
+        self.assertTrue(state_of(opened["import_model"])["has_model"],
+                        "the model did not open: %s" % fold(json.dumps(opened["import_model"])))
         mcp_call(self, act("select_bone", index="0"), self.data)
         mcp_call(self, act("set_frame", frame="5"), self.data)
 
@@ -817,7 +818,6 @@ class TheUndoStackMovesTest(unittest.TestCase):
         os.makedirs(self.work, exist_ok=True)
 
     def test_a_change_moves_the_undo_depth_and_one_undo_puts_the_session_back(self):
-        mcp_call(self, act("new_project"), self.data)
         opened = mcp_call(self, act("open_model", path=MODEL), self.data)
         self.assertTrue(state_of(opened)["has_model"], "the model did not open: %s" % fold(json.dumps(opened)))
         self.assertEqual(state_of(opened)["model_path"], MODEL,

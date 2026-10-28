@@ -28,6 +28,7 @@ import hashing  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
 from test_59_window_wiring import run_raw, text_of  # noqa: E402
 import ground_truth as gt  # noqa: E402
+from door_support import door  # noqa: E402
 
 import tmp_root
 
@@ -57,7 +58,7 @@ def one_call(name, **params):
 
 
 def the_fixtures_opened(model=FIXTURE_MODEL, motion=FIXTURE_MOTION):
-    return (one_call("open_model", path=model), one_call("open_motion", path=motion))
+    return door(model, motion)
 
 
 def script_source(calls, catching=True):
@@ -689,9 +690,8 @@ class TwoProcessesOneRelativeTargetTest(unittest.TestCase):
         cls.cli.reader = cls.watcher
         cls.probes = []
         for index, root in enumerate(cls.roots):
-            proc = start_gui_probe(root, [one_call("open_model", path=cls.model_abs),
-                                          one_call("open_motion", path=cls.motion_abs),
-                                          one_call("export_baked_vmd", path="out.vmd")])
+            proc = start_gui_probe(root, door(cls.model_abs, cls.motion_abs)
+                                   + [one_call("export_baked_vmd", path="out.vmd")])
             cls.probes.append(proc)
             proc.reader = Drain(proc.stdout, os.path.join(TMP, "probe-%d.log" % index))
         cls.gui_watcher = ProductWatcher(cls.probes[0].stdout, cls.products[0], None,

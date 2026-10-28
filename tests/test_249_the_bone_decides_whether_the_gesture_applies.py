@@ -47,6 +47,7 @@ from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 import bone_overlay_models as models  # noqa: E402
 import fixture_bytes  # noqa: E402
 import tmp_root  # noqa: E402
+from door_support import door_script  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t249-the-bone-decides-whether-the-gesture-applies")
 
@@ -212,7 +213,6 @@ import os
 import mmdm
 
 PAIR = @PAIR@
-MOTION = @MOTION@
 GROUP = @GROUP@
 BASE = @BASE@
 FRAME = @FRAME@
@@ -296,9 +296,7 @@ def field(component, phase, text="2.5"):
     return trying("properties_field", component=component, phase=phase, text=text)
 
 
-named("open_model", path=PAIR)
-named("open_motion", path=MOTION)
-trying("set_frame", frame=FRAME)
+@DOOR@trying("set_frame", frame=FRAME)
 
 # 四、求值与交付不读这两位：先读改之前的那一份
 say("PAIR_WORLD", {"square": world(SQUARE), "circle": world(CIRCLE)})
@@ -391,8 +389,8 @@ say("CELL after_neither_fields", cells())
 """
 
 SCRIPT_VALUES = (
+    ("@DOOR@", door_script(pair_model(), motion_fixture())),
     ("@PAIR@", repr(pair_model())),
-    ("@MOTION@", repr(motion_fixture())),
     ("@GROUP@", repr(group_model())),
     ("@BASE@", repr(TMP)),
     ("@FRAME@", str(FRAME)),

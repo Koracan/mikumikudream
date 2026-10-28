@@ -22,6 +22,7 @@ import hashing                                      # noqa: E402
 import tmp_root                                     # noqa: E402
 
 from api_json_support import FedReading             # noqa: E402
+from door_support import door_script                # noqa: E402
 from api_json_support import SHORT_READING_MARK     # noqa: E402
 from api_json_support import ShortReading           # noqa: E402
 from api_json_support import help_reading           # noqa: E402
@@ -654,10 +655,8 @@ class TheFourFrontEndsAgreeOnOneIllShapedValueTest(unittest.TestCase):
         cls.window_switch = switch_front_readings(cls.window_proc.stdout)
         cls.port = Port(label="t132-typed-params", env={})
         opened = run_script_in(cls.port,
-                               "mmdm.invoke_operator('open_model', path=%r)\n"
-                               "mmdm.invoke_operator('open_motion', path=%r)\n"
-                               % (os.path.join(FIXTURES, "chain-pinned.pmx"),
-                                  os.path.join(FIXTURES, "chain-pinned.vmd")))
+                               door_script(os.path.join(FIXTURES, "chain-pinned.pmx"),
+                                           os.path.join(FIXTURES, "chain-pinned.vmd")))
         cls.session_opened = opened.get("exit_code") == 0
         cls.before = {"state": session_state(cls.port), "digest": edit_digest(cls.port)}
         cls.port_execute = port_reading(cls.port, "execute")

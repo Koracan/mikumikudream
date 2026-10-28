@@ -25,6 +25,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import hashing  # noqa: E402
+from door_support import door  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
 import tmp_root  # noqa: E402
@@ -180,8 +181,8 @@ class TheReadingCountsBothSourcesTest(unittest.TestCase):
         text = graph_text([bone_goal_constraint(), controller_goal_constraint()])
         project = os.path.join(WORK, "sources.project.json")
         with PortOnAHostWithNoWindow("t237-shape") as port:
-            for operator, path in (("open_model", LEG_MODEL), ("open_motion", LEG_MOTION)):
-                answer = port.ask_json({"op": "run_operator", "operator": operator, "params": {"path": path},
+            for operator, params in door(LEG_MODEL, LEG_MOTION):
+                answer = port.ask_json({"op": "run_operator", "operator": operator, "params": params,
                                         "context": "invoke"})
                 self.assertEqual(answer.get("exit_code"), 0, "%s answered %r" % (operator, answer))
             #   先让会话手上有一份图（派生），工程才带 blob 那一格；随后把 blob 换成我按票面键表手写的那一份。

@@ -22,6 +22,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+from door_support import door  # noqa: E402
 from test_62_viewport_timeline_binding import (  # noqa: E402
     BATCH_NUMBERS,
     FIXTURE_MODEL,
@@ -58,9 +59,9 @@ def cell_problems(cells, expected):
 class TheViewportRebuildsOnlyWhatChangedTest(unittest.TestCase):
     """上传账自己报的那几格：没变的那三族不重建、不重传；顶点流在批次身份变了的那一拍才重传。"""
 
-    OPS = [call("open_model", path=FIXTURE_MODEL), call("open_motion", path=FIXTURE_MOTION),
-           call("set_frame", frame=5), call("viewport_ledger")]
-    LEDGER_OP = 3
+    OPS = [call(operator, **params) for operator, params in door(FIXTURE_MODEL, FIXTURE_MOTION)] + [
+        call("set_frame", frame=5), call("viewport_ledger")]
+    LEDGER_OP = 4
 
     @classmethod
     def setUpClass(cls):

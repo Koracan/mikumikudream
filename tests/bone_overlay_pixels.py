@@ -428,10 +428,15 @@ def _window_environment(data_dir):
 SCRIPT_TEMPLATE = '''
 import importlib.util
 import json
+import os
+import sys
 
 spec = importlib.util.spec_from_file_location("bone_overlay_pixels", __TOOL__)
 tool = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tool)
+
+sys.path.insert(0, os.path.dirname(__TOOL__))
+from door_support import door
 
 import mmdm
 
@@ -447,9 +452,8 @@ for arm in ARMS:
     fact = {"arm": arm["name"], "picture": arm["picture"], "pixels": {}, "centres": {}, "painted": {},
             "picks": [], "reading": None, "viewport": None, "size": None}
     if arm.get("model"):
-        call("open_model", path=arm["model"])
-    if arm.get("motion"):
-        call("open_motion", path=arm["motion"])
+        for operator, params in door(arm["model"], arm.get("motion")):
+            call(operator, **params)
     call("set_frame", frame=arm.get("frame", 0))
     call("render_display", **DISPLAY)
     for bone in arm.get("select", []):

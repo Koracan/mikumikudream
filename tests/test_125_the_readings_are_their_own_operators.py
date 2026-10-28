@@ -22,6 +22,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import ground_truth                                   # noqa: E402
+from door_support import door_script                  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow   # noqa: E402
 from api_json_support import operator_face  # noqa: E402
 from test_123_session_state_shape import (             # noqa: E402
@@ -260,8 +261,7 @@ class TheReadingsAnswerThroughTheOperatorFaceTest(unittest.TestCase):
 
     @classmethod
     def load(cls, model, motion):
-        answer = cls.run_script("mmdm.invoke_operator('open_model', path=%r)['data']\nmmdm.invoke_operator('open_motion', path=%r)['data']"
-                                % (model, motion))
+        answer = cls.run_script(door_script(model, motion))
         if answer.get("exit_code") != 0:
             raise AssertionError("the fixtures did not load: %s" % fold(json.dumps(answer)))
 

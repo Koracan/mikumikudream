@@ -32,6 +32,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+from door_support import door_script                    # noqa: E402
 from ground_truth import require_lamb, require_miku      # noqa: E402
 from test_13_gui_shell import gui_environment, text_of   # noqa: E402
 from test_92_control_port import Port                    # noqa: E402
@@ -278,9 +279,9 @@ class TheRealWindowInTheRealTimePreviewTest(unittest.TestCase):
             raise AssertionError("the real-display window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
         cls.opened_request = cls.run_script(
-            "mmdm.invoke_operator('open_model', path=%r)['data']\nmmdm.invoke_operator('open_motion', path=%r)['data']\n"
-            "mmdm.invoke_operator('set_preview', name=%r)['data']\nmmdm.invoke_operator('set_frame', frame=%d)['data']\nmmdm.invoke_operator('appearance')['data']"
-            % (PENDULUM_MODEL, PENDULUM_MOTION, REAL_TIME, STAND_FRAME))
+            door_script(PENDULUM_MODEL, PENDULUM_MOTION)
+            + "mmdm.invoke_operator('set_preview', name=%r)['data']\nmmdm.invoke_operator('set_frame', frame=%d)['data']\nmmdm.invoke_operator('appearance')['data']"
+            % (REAL_TIME, STAND_FRAME))
         cls.opened = cls.opened_request.get("state") or {}
 
         cls.before = cls.reading()

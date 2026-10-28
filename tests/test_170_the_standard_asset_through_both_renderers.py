@@ -53,6 +53,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 from control_port_support import Port, fold  # noqa: E402
+from door_support import door_script  # noqa: E402
 from not_judged import NotJudged  # noqa: E402
 from test_28_gui_screenshot import png_pixels  # noqa: E402
 from test_162_the_material_segments_of_an_instance import read_nullable_index, read_text  # noqa: E402
@@ -597,11 +598,9 @@ class TheStandardAssetThroughBothRenderersTest(unittest.TestCase):
 
     @classmethod
     def load(cls, model):
-        answer = cls.script("mmdm.invoke_operator('open_model', path=%r)\n"
-                            "mmdm.invoke_operator('open_motion', path=%r)\n"
-                            "mmdm.invoke_operator('set_preview', name='export')\n"
-                            "mmdm.invoke_operator('set_frame', frame=%d)\n"
-                            % (model, cls.motion, FRAME))
+        answer = cls.script(door_script(model, cls.motion)
+                            + "mmdm.invoke_operator('set_preview', name='export')\n"
+                              "mmdm.invoke_operator('set_frame', frame=%d)\n" % FRAME)
         if not (answer or {}).get("ok"):
             raise AssertionError("the standard asset never got loaded, so every arm below draws nothing: %s"
                                  % fold(json.dumps(answer), 900))

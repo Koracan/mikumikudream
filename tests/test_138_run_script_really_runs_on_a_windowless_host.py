@@ -23,6 +23,7 @@ from test_92_control_port import (                # noqa: E402
     Port, bypass_problems, control_class_problems,
 )
 import test_135_the_windowless_host_edits as windowless   # noqa: E402
+from door_support import door_script                      # noqa: E402
 
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
@@ -43,10 +44,8 @@ CAPABILITY_ACTION = "window"
 # pid / port / duration_ms / queue 跨进程跨连接本来就会变，别的格子一个字节都不许差
 PER_PROCESS_CELLS = ("pid", "port", "duration_ms", "queue")
 
-OPEN_STEPS = ("import mmdm\n"
-              "mmdm.invoke_operator('open_model', path=%r)['data']\n"
-              "mmdm.invoke_operator('open_motion', path=%r)['data']\n"
-              "mmdm.invoke_operator('set_preview', name=%r)['data']\n" % (MODEL, MOTION, PREVIEW))
+OPEN_STEPS = ("import mmdm\n" + door_script(MODEL, MOTION)
+              + "mmdm.invoke_operator('set_preview', name=%r)['data']\n" % PREVIEW)
 READ_STEPS = ("mmdm.invoke_operator('set_frame', frame=%d)['data']\n"
               "answer = mmdm.invoke_operator('state')['data']\n"
               "print('BONES', answer['bones'])\n"

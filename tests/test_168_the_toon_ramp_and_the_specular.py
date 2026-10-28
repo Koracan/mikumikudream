@@ -47,6 +47,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 from control_port_support import Port, fold, setUpModule  # noqa: E402,F401  那一份 tmp 根
+from door_support import door_script  # noqa: E402
 from test_28_gui_screenshot import png_pixels  # noqa: E402
 from test_162_the_material_segments_of_an_instance import read_nullable_index, read_text  # noqa: E402
 from test_166_the_textures_alpha_test_and_the_cannot_draw_gate import (  # noqa: E402
@@ -568,9 +569,7 @@ class TheToonRampAndTheSpecularTest(unittest.TestCase):
     @classmethod
     def render(cls, case, model):
         write_the_ramps(case)
-        loaded = cls.script("mmdm.invoke_operator('open_model', path=%r)\n"
-                            "mmdm.invoke_operator('open_motion', path=%r)\n"
-                            % (model, fixture(MOTION, ".vmd")))
+        loaded = cls.script(door_script(model, fixture(MOTION, ".vmd")))
         if not (loaded or {}).get("ok"):
             raise AssertionError("the sample %r never got loaded, so its arm spins on nothing: %s"
                                  % (case, fold(json.dumps(loaded))))

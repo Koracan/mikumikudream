@@ -35,6 +35,7 @@ import hashing  # noqa: E402
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+from door_support import door_script  # noqa: E402
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 from test_28_gui_screenshot import png_ihdr, png_pixels  # noqa: E402
 
@@ -243,10 +244,8 @@ def two_arms(name):
     script = os.path.join(fresh_dir(name + "-script"), "the-window-run.py")
     with open(script, "w", encoding="utf-8", newline="\n") as handle:
         handle.write("import mmdm\n"
-                     "mmdm.invoke_operator('open_model', path=%r)\n"
-                     "mmdm.invoke_operator('open_motion', path=%r)\n"
-                     "mmdm.invoke_operator('render_display', gizmo='off', grid='off', axes='off')\n"
-                     % (fixture(MODEL), fixture(ARM_MOTION, ".vmd")))
+                     + door_script(fixture(MODEL), fixture(ARM_MOTION, ".vmd"))
+                     + "mmdm.invoke_operator('render_display', gizmo='off', grid='off', axes='off')\n")
     window = run_gui("python", "--script", script, "--shot", shot)
     frame, frame_proc = render(name + "-frame", MODEL, ARM_MOTION, ARM_FRAME, overlays=False)
     return shot, window, frame, frame_proc

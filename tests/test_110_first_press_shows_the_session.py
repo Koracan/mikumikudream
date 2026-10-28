@@ -20,6 +20,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 from test_92_control_port import Port                 # noqa: E402
+from door_support import door_script                  # noqa: E402
 
 import hashing                                        # noqa: E402
 import tmp_root                                       # noqa: E402
@@ -181,8 +182,8 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
             raise AssertionError("the window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
         # 这一声明必须跟在最后一次装载后面：每次装载都把这一格翻回缺省，而真窗口上缺省就是实时预览
-        cls.opening = cls.run_script("mmdm.invoke_operator('open_model', path=%r)['data']\nmmdm.invoke_operator('open_motion', path=%r)['data']\n"
-                                     "mmdm.invoke_operator('set_preview', name=%r)['data']" % (MODEL, MOTION, EXPORT))
+        cls.opening = cls.run_script(door_script(MODEL, MOTION)
+                                     + "mmdm.invoke_operator('set_preview', name=%r)['data']" % EXPORT)
         if not cls.opening.get("ok"):
             raise AssertionError("opening the fixture in the export preview did not run: %s"
                                  % fold(json.dumps(cls.opening)))

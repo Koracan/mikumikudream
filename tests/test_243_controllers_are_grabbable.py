@@ -39,6 +39,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import tmp_root  # noqa: E402
+from door_support import door  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
@@ -367,8 +368,8 @@ class TheRowsSayWhichControllersThereAreTest(unittest.TestCase):
     def setUpClass(cls):
         os.makedirs(WORK, exist_ok=True)
         with PortOnAHostWithNoWindow("t243-rows") as port:
-            for operator, path in (("open_model", MODEL), ("open_motion", MOTION)):
-                ran(ask(port, operator, path=path), "%s %s" % (operator, path))
+            for operator, params in door(MODEL, MOTION):
+                ran(ask(port, operator, **params), "%s %r" % (operator, params))
             cls.before = row_document(port, "before generating")
             ran(ask(port, "build_controllers"), "build_controllers")
             cls.after = row_document(port, "after generating")

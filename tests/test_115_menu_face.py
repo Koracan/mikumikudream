@@ -16,6 +16,7 @@ for _extra in (HERE, TOOLS):
         sys.path.insert(0, _extra)
 
 import hashing  # noqa: E402
+from door_support import door_script  # noqa: E402
 from test_13_gui_shell import gui_environment   # noqa: E402
 from test_92_control_port import Port           # noqa: E402
 
@@ -141,19 +142,18 @@ class TheMenuFaceTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        lines = ["mmdm.invoke_operator('open_model', path=%r)" % MODEL,
-                 "mmdm.invoke_operator('open_motion', path=%r)" % MOTION,
-                 trigger("mmdm_action_view_preview_real_time"),
-                 trigger(RESET_ACTION),
-                 trigger("mmdm_action_view_preview_export"),
-                 trigger(RESET_ACTION)]
+        lines = door_script(MODEL, MOTION).splitlines() + [
+            trigger("mmdm_action_view_preview_real_time"),
+            trigger(RESET_ACTION),
+            trigger("mmdm_action_view_preview_export"),
+            trigger(RESET_ACTION)]
         cls.proc = run_python_entry(write_script(lines))
         cls.blob = (cls.proc.stdout or "") + (cls.proc.stderr or "")
         cls.actions = probe_actions(cls.proc)
         cls.steps = probe_steps(cls.proc)
-        cls.ran = cls.steps.get(3)
-        cls.refused = cls.steps.get(5)
-        missing = [index for index in (0, 1, 2, 3, 4, 5) if index not in cls.steps]
+        cls.ran = cls.steps.get(4)
+        cls.refused = cls.steps.get(6)
+        missing = [index for index in (0, 1, 2, 3, 4, 5, 6) if index not in cls.steps]
         if missing:
             raise AssertionError("the probe run did not produce the op readings %s (rc=%d): %s"
                                  % (missing, cls.proc.returncode, fold(cls.blob)))

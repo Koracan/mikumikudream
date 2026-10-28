@@ -29,6 +29,7 @@ for _extra in (HERE, os.path.join(ROOT, "tools")):
     if _extra not in sys.path:
         sys.path.insert(0, _extra)
 
+from door_support import door_script  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
 import tmp_root  # noqa: E402
 
@@ -90,8 +91,7 @@ def say(tag, **cells):
     print("T214 " + tag + " " + json.dumps(cells, ensure_ascii=False, sort_keys=True))
 
 
-named("open_model", path=MODEL)
-named("open_motion", path=MOTION)
+@DOOR@
 rows = named("row_model").get("rows") or []
 say("rows", rows=[{"identity": entry.get("identity"), "name": entry.get("name"), "kind": entry.get("kind")}
                   for entry in rows])
@@ -124,7 +124,8 @@ def fold(text, limit=1600):
 def the_window():
     os.makedirs(TMP, exist_ok=True)
     path = os.path.join(TMP, "whole-selection.py")
-    body = (SCRIPT.replace("@MODEL@", repr(MODEL)).replace("@MOTION@", repr(MOTION))
+    body = (SCRIPT.replace("@DOOR@", door_script(MODEL, MOTION))
+            .replace("@MODEL@", repr(MODEL)).replace("@MOTION@", repr(MOTION))
             .replace("@FIRST@", repr(TARGETS[0])).replace("@SECOND@", repr(TARGETS[1]))
             .replace("@THIRD@", repr(TARGETS[2])))
     with open(path, "w", encoding="utf-8", newline="\n") as handle:

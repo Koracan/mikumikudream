@@ -43,6 +43,7 @@ from control_port_support import window_environment  # noqa: E402
 from test_13_gui_shell import text_of  # noqa: E402
 from test_152_one_command_one_png import fixture, gui_environment, png_pixels, run_cli  # noqa: E402
 
+from door_support import door  # noqa: E402
 from test_70_atomic_bake_products import one_call, script_path, script_source  # noqa: E402
 
 import tmp_root  # noqa: E402
@@ -101,9 +102,7 @@ def run_python_entry(name, calls):
 
 def opened(model, motion, frame, tail=()):
     """打开模型与动作、站到那一帧，后面接这一臂自己的那几条调用。"""
-    calls = [one_call("open_model", path=fixture(model)),
-             one_call("open_motion", path=fixture(motion, ".vmd")),
-             one_call("set_frame", frame=frame)]
+    calls = door(fixture(model), fixture(motion, ".vmd")) + [one_call("set_frame", frame=frame)]
     return tuple(calls) + tuple(tail)
 
 

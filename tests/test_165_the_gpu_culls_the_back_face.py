@@ -52,6 +52,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 from control_port_support import Port, fold  # noqa: E402
+from door_support import door_script  # noqa: E402
 from test_28_gui_screenshot import png_pixels  # noqa: E402
 #   颜色分簇那一份口径只有一处：哪一块占了哪个通道，两个模块判的是同一件事。
 from test_163_the_gpu_draws_once_per_material import partition  # noqa: E402
@@ -406,10 +407,8 @@ class TheGpuCullsTheBackFaceTest(unittest.TestCase):
         if cls.port.port is None:
             raise AssertionError("the real-display window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
-        cls.loaded = cls.script("mmdm.invoke_operator('open_model', path=%r)\n"
-                                "mmdm.invoke_operator('open_motion', path=%r)\n"
-                                "mmdm.invoke_operator('set_frame', frame=%d)\n"
-                                % (fixture(MODEL), fixture(MODEL, ".vmd"), FRAME))
+        cls.loaded = cls.script(door_script(fixture(MODEL), fixture(MODEL, ".vmd"))
+                                + "mmdm.invoke_operator('set_frame', frame=%d)\n" % FRAME)
         if not (cls.loaded or {}).get("ok"):
             raise AssertionError("the fixture never got loaded, so every arm below spins on nothing: %s"
                                  % fold(json.dumps(cls.loaded)))

@@ -17,6 +17,7 @@ for _extra in (HERE, TOOLS):
         sys.path.insert(0, _extra)
 
 import hashing  # noqa: E402
+from door_support import door_script   # noqa: E402
 from test_13_gui_shell import gui_environment   # noqa: E402
 from test_92_control_port import Port           # noqa: E402
 
@@ -280,7 +281,7 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
         cls.port = Port(label="t115-switch")
         if cls.port.port is None:
             raise AssertionError("the window opened no control port at all: %s" % fold("\n".join(cls.port.lines)))
-        answer = cls.script("mmdm.invoke_operator('open_model', path=%r)['data']\nmmdm.invoke_operator('open_motion', path=%r)['data']" % (MODEL, MOTION))
+        answer = cls.script(door_script(MODEL, MOTION))
         if not answer.get("ok"):
             raise AssertionError("the fixture did not load: %s" % fold(json.dumps(answer)))
 

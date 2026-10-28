@@ -52,6 +52,7 @@ for _extra in (HERE, os.path.join(ROOT, "tools")):
     if _extra not in sys.path:
         sys.path.insert(0, _extra)
 
+from door_support import door_script  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
 import instrument_self_report as instrument  # noqa: E402
 from mmd_harness import scale_motion  # noqa: E402
@@ -135,8 +136,7 @@ def keys():
     return total
 
 
-say("SAID", "model", named('open_model', path=@MODEL@))
-say("SAID", "motion", named('open_motion', path=@MOTION@))
+@DOOR@
 say("STATE", "opened", state())
 say("VIEW", "paused-before", view())
 for beat in range(1, @BEATS@ + 1):
@@ -205,7 +205,7 @@ def build_arms(model):
 
 def write_script(arms):
     path = work("the-counts.py")
-    body = (SCRIPT.replace("@MODEL@", repr(MODEL)).replace("@MOTION@", repr(MOTION))
+    body = (SCRIPT.replace("@DOOR@", door_script(MODEL, MOTION))
             .replace("@FEW@", repr(arms["few"]["path"])).replace("@MANY@", repr(arms["many"]["path"]))
             .replace("@BEATS@", str(BEATS)).replace("@ARM_BEATS@", str(ARM_BEATS))
             .replace("@PUMP_TRIES@", str(PUMP_TRIES)))

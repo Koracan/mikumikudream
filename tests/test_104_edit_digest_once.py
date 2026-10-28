@@ -14,6 +14,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import ground_truth                                   # noqa: E402
+from door_support import door_script                  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow   # noqa: E402
 
 PHASES_OP = "phases"
@@ -108,11 +109,9 @@ class OneEditDigestsTheSameDataOnceTest(unittest.TestCase):
         cls.witness = {}
         cls.witness_brackets = {}
 
-        for label, code in (("open_model", "mmdm.invoke_operator('open_model', path=%r)['data']" % cls.model),
-                            ("open_motion", "mmdm.invoke_operator('open_motion', path=%r)['data']" % cls.motion)):
-            answer = cls.run_command(code)
-            if not answer.get("ok"):
-                raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
+        answer = cls.run_command(door_script(cls.model, cls.motion))
+        if not answer.get("ok"):
+            raise AssertionError("the door did not open: %s" % fold(json.dumps(answer)))
         cls.run_command("mmdm.invoke_operator('select_bone', index=%d)['data']" % WARMED_BONE)
         answer = cls.run_command("mmdm.invoke_operator('set_frame', frame=%d)['data']" % WARM_FRAME)
         if not answer.get("ok"):

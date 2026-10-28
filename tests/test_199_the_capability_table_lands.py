@@ -37,6 +37,7 @@ for _extra in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _extra)
 
 from test_13_gui_shell import gui_environment  # noqa: E402
+from door_support import door_script  # noqa: E402
 from test_161_the_menu_turns_the_display_switches import menu_rows  # noqa: E402
 
 import tmp_root  # noqa: E402
@@ -68,8 +69,7 @@ def said(name, **params):
     return {"ran": True, "ok": bool(answer.get("ok")), "said": ""}
 
 
-mmdm.invoke_operator("open_model", path=@MODEL@)
-mmdm.invoke_operator("open_motion", path=@MOTION@)
+@DOOR@
 mmdm.invoke_operator("set_frame", frame=0)
 
 table = mmdm.invoke_operator("capability_table")["data"]
@@ -82,7 +82,7 @@ for row in table.get("rows") or []:
     elif kind == "input_operator":
         say("ENTRY", {"cell": row.get("name"), "trigger": row.get("trigger"),
                       "said": said(row.get("trigger"))})
-""".replace("@MODEL@", repr(MODEL)).replace("@MOTION@", repr(MOTION))
+""".replace("@DOOR@", door_script(MODEL, MOTION))
 
 TAG = re.compile(r"^(?P<tag>[A-Z][A-Z ]*[A-Z]) (?P<json>\{.*\})$")
 STEP = re.compile(

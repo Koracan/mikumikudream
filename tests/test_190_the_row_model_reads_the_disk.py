@@ -29,6 +29,7 @@ for _extra in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _extra)
 
 import fixture_bytes as fb  # noqa: E402
+from door_support import door  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
@@ -211,8 +212,8 @@ class TheRowModelReadsTheDiskTest(unittest.TestCase):
         if cls.port.port is None:
             raise AssertionError("the host with no window opened no control port at all")
         cls.opened = [cls.port.ask_json({"op": "run_operator", "operator": name, "context": "invoke",
-                                        "params": {"path": path}})
-                      for name, path in (("open_model", MODEL), ("open_motion", MOTION))]
+                                        "params": params})
+                      for name, params in door(MODEL, MOTION)]
         cls.account_before = cls.port.ask_json({"op": "run_operator", "operator": "state", "context": "invoke"})
         cls.raw_first = cls.port.ask_raw(row_model_request())
         cls.raw_second = cls.port.ask_raw(row_model_request())
@@ -314,10 +315,9 @@ class TheCameraRowFollowsTheCameraTrackTest(unittest.TestCase):
         try:
             if port.port is None:
                 raise AssertionError("the host with no window opened no control port at all")
-            port.ask_json({"op": "run_operator", "operator": "open_model", "context": "invoke",
-                           "params": {"path": MODEL}})
-            port.ask_json({"op": "run_operator", "operator": "open_motion", "context": "invoke",
-                           "params": {"path": CAMERA_MOTION}})
+            for name, params in door(MODEL, CAMERA_MOTION):
+                port.ask_json({"op": "run_operator", "operator": name, "context": "invoke",
+                               "params": params})
             answer = port.ask_json({"op": "run_operator", "operator": "row_model", "context": "invoke"})
         finally:
             port.close()

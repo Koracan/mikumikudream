@@ -20,6 +20,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import ground_truth                                   # noqa: E402
+from door_support import door_script                  # noqa: E402
 import tmp_root                                       # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow   # noqa: E402
 from mmd_harness import scale_motion                   # noqa: E402
@@ -157,11 +158,9 @@ class TheCostStopsGrowingWithTheProjectSizeTest(unittest.TestCase):
     @classmethod
     def measure_one_scale(cls, record):
         label = record["label"]
-        for code in ("mmdm.invoke_operator('open_model', path=%r)['data']" % cls.model,
-                     "mmdm.invoke_operator('open_motion', path=%r)['data']" % record["path"]):
-            answer = cls.run_command(code)
-            if not answer.get("ok"):
-                raise AssertionError("%s did not run: %s" % (code, fold(json.dumps(answer))))
+        answer = cls.run_command(door_script(cls.model, record["path"]))
+        if not answer.get("ok"):
+            raise AssertionError("the door did not run: %s" % fold(json.dumps(answer)))
         print("[T109] scale %s: keys=%d tracks=%d keys/track=%d bytes=%d span=%d"
               % (label, record["keys"], record["tracks"], record["keys_per_track"], record["bytes"],
                  record["span"]))

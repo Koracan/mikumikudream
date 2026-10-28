@@ -46,6 +46,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 import hashing  # noqa: E402
 import tmp_root  # noqa: E402
+from door_support import door, door_script  # noqa: E402
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
@@ -246,8 +247,8 @@ class AWindowlessSession(object):
 
 
 def open_the_fixtures(session):
-    session.ran("open_model", "opening %s" % MODEL, path=MODEL)
-    session.ran("open_motion", "opening %s" % MOTION, path=MOTION)
+    for operator, params in door(MODEL, MOTION):
+        session.ran(operator, "opening the session through %s" % operator, **params)
 
 
 def the_key_at(project, bone, frame):
@@ -644,8 +645,7 @@ def st():
             "frame": cells.get("frame")}
 
 
-named("open_model", path=@MODEL@)
-named("open_motion", path=@MOTION@)
+@DOOR@
 named("set_frame", frame=@FRAME@)
 say("BEFORE", st())
 say("PLAY", named("play_pause"))
@@ -675,7 +675,7 @@ class ThePlaybackRefusesTheGestureTest(unittest.TestCase):
         env["QT_QPA_PLATFORM"] = "offscreen"
         for name in INJECTIONS:
             env.pop(name, None)
-        body = (WINDOW_SCRIPT.replace("@MODEL@", repr(MODEL)).replace("@MOTION@", repr(MOTION))
+        body = (WINDOW_SCRIPT.replace("@DOOR@", door_script(MODEL, MOTION))
                 .replace("@BONE@", repr(BONE)).replace("@FRAME@", str(RAW_KEY))
                 .replace("@CHANNEL@", repr(CHANNEL)).replace("@CURVE@", repr("%d,%d,%d,%d" % WRITTEN)))
         os.makedirs(TMP, exist_ok=True)

@@ -15,6 +15,7 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+from door_support import door_script            # noqa: E402
 from test_92_control_port import Port           # noqa: E402
 
 import tmp_root                                 # noqa: E402
@@ -344,8 +345,7 @@ class TheBeatClockKeepsItsScheduleTest(unittest.TestCase):
         if cls.port.port is None:
             raise AssertionError("the window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
-        for label, code in (("open_model", "mmdm.invoke_operator('open_model', path=%r)['data']" % PENDULUM_MODEL),
-                            ("open_motion", "mmdm.invoke_operator('open_motion', path=%r)['data']" % PENDULUM_MOTION),
+        for label, code in (("the door", door_script(PENDULUM_MODEL, PENDULUM_MOTION)),
                             ("stand", "mmdm.invoke_operator('set_frame', frame=%d)['data']" % STAND_FRAME)):
             answer = cls.run_script(code)
             if not answer.get("ok"):

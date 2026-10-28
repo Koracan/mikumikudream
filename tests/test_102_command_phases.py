@@ -25,6 +25,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import ground_truth                                   # noqa: E402
+from door_support import door_script                   # noqa: E402
 from test_92_control_port import Port                  # noqa: E402
 
 PHASE_NAMES = ("edit_digest", "motion_encode", "viewport_assembly", "evaluation_replay",
@@ -169,11 +170,9 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
         before_any_session = cls.ask({"op": PHASES_OP})
         cls.answers[PHASES_OP] = set(before_any_session.keys())
         cls.before_any_session = before_any_session.get(PHASES_OP)
-        for label, code in (("open_model", "mmdm.invoke_operator('open_model', path=%r)['data']" % cls.model),
-                            ("open_motion", "mmdm.invoke_operator('open_motion', path=%r)['data']" % cls.motion)):
-            answer = cls.run_command(code)
-            if not answer.get("ok"):
-                raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
+        answer = cls.run_command(door_script(cls.model, cls.motion))
+        if not answer.get("ok"):
+            raise AssertionError("the door did not run: %s" % fold(json.dumps(answer)))
         cls.reads.append(("after the session was opened", cls.phases()))
         with_a_session = cls.ask({"op": PHASES_OP})
         cls.answers[PHASES_OP] = set(with_a_session.keys())

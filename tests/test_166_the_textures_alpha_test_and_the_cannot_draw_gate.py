@@ -55,6 +55,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 from control_port_support import Port, fold, setUpModule  # noqa: E402,F401  那一份 tmp 根
+from door_support import door_script  # noqa: E402
 from test_28_gui_screenshot import png_pixels  # noqa: E402
 from test_162_the_material_segments_of_an_instance import (  # noqa: E402
     read_nullable_index,
@@ -873,9 +874,7 @@ class TheTexturesAndTheAlphaTestTest(unittest.TestCase):
                 model = copy_the_model(name)
             if data is not None:
                 write_the_texture(name, data)
-            loaded = cls.script("mmdm.invoke_operator('open_model', path=%r)\n"
-                                "mmdm.invoke_operator('open_motion', path=%r)\n"
-                                % (model, fixture(MOTION, ".vmd")))
+            loaded = cls.script(door_script(model, fixture(MOTION, ".vmd")))
             if not (loaded or {}).get("ok"):
                 raise AssertionError("the sample %r never got loaded, so its arm spins on nothing: %s"
                                      % (name, fold(json.dumps(loaded))))
@@ -1081,9 +1080,7 @@ class TheHostThatCannotDrawWithTheGpuTest(unittest.TestCase):
         model = copy_the_model("offscreen")
         path = os.path.join(case_dir("offscreen"), "the-frame.png")
         cls.loaded = cls.port.ask_json({"op": "run_script", "script": "import mmdm\n"
-                                        "mmdm.invoke_operator('open_model', path=%r)\n"
-                                        "mmdm.invoke_operator('open_motion', path=%r)\n"
-                                        % (model, fixture(MOTION, ".vmd"))})
+                                        + door_script(model, fixture(MOTION, ".vmd"))})
         cls.state = (cls.op("state", {}) or {}).get("state") or {}
         if os.path.isfile(path):
             os.remove(path)

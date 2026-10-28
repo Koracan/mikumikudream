@@ -33,6 +33,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 from test_13_gui_shell import gui_environment  # noqa: E402
+from door_support import door, door_script   # noqa: E402
 
 import tmp_root  # noqa: E402
 
@@ -225,9 +226,7 @@ def said(name, **params):
     return {"ok": bool(answer.get("ok")), "data": answer.get("data")}
 
 
-mmdm.invoke_operator("open_model", path=@MODEL@)
-mmdm.invoke_operator("open_motion", path=@MOTION@)
-print("PYVERSION " + sys.version)
+@DOOR@print("PYVERSION " + sys.version)
 print("PYPREFIX " + sys.prefix)
 say("CONSOLE", said("console", code="print(6 * 7)"))
 mmdm.invoke_operator("set_frame", frame=2)
@@ -253,8 +252,8 @@ say("STATE afterclose", cell())
 def calls_run():
     key = ("calls",)
     if key not in _RUNS:
-        script = write_script("calls.py", CALLS_SCRIPT.replace("@MODEL@", repr(FIXTURE_MODEL))
-                              .replace("@MOTION@", repr(FIXTURE_MOTION)))
+        script = write_script("calls.py", CALLS_SCRIPT.replace(
+            "@DOOR@", door_script(FIXTURE_MODEL, FIXTURE_MOTION)))
         proc = run_gui("python", "--script", script, "--profile", "none")
         if proc.returncode != 0:
             raise AssertionError("the window's own Python exit answered rc=%s: %s"
@@ -442,19 +441,16 @@ class TheWholeStringOfOpsOnThisTreeTest(unittest.TestCase):
     以后任何一次产品改动都要先通过一个已经不属于这棵树的形状，那不是判据，是枷锁。
     """
 
-    ACTS = [
-        ("open_model", {"path": FIXTURE_MODEL}),
-        ("open_motion", {"path": FIXTURE_MOTION}),
-        ("structure_row", {"row": "bone:2"}),
-        ("select_bone", {"index": 1}),
-        ("view_mouse", {"phase": "press", "button": "middle", "x": 300, "y": 250}),
-        ("view_mouse", {"phase": "move", "x": 400, "y": 300}),
-        ("view_mouse", {"phase": "release", "button": "middle"}),
-        ("viewport_key", {"key": "g"}),
-        ("gizmo_mouse", {"phase": "move", "x": 400, "y": 320}),
-        ("trigger_action", {"action": "mmdm_action_view_viewport"}),
-        ("play", {"ticks": 3}),
-    ]
+    ACTS = (door(FIXTURE_MODEL, FIXTURE_MOTION)
+            + [("structure_row", {"row": "bone:2"}),
+               ("select_bone", {"index": 1}),
+               ("view_mouse", {"phase": "press", "button": "middle", "x": 300, "y": 250}),
+               ("view_mouse", {"phase": "move", "x": 400, "y": 300}),
+               ("view_mouse", {"phase": "release", "button": "middle"}),
+               ("viewport_key", {"key": "g"}),
+               ("gizmo_mouse", {"phase": "move", "x": 400, "y": 320}),
+               ("trigger_action", {"action": "mmdm_action_view_viewport"}),
+               ("play", {"ticks": 3})])
 
     @classmethod
     def setUpClass(cls):
@@ -470,13 +466,12 @@ class TheWholeStringOfOpsOnThisTreeTest(unittest.TestCase):
         self.assertEqual(refusals, [], "a call in this string was refused:\n%s" % "\n".join(refusals))
 
     def test_a_refused_call_still_reports_every_call_after_it(self):
-        refused = probe_calls([("open_model", {"path": FIXTURE_MODEL}),
-                               ("select_bone", {"index": 9}),
-                               ("play", {"ticks": 2})], catching=False)
+        calls = door(FIXTURE_MODEL) + [("select_bone", {"index": 9}), ("play", {"ticks": 2})]
+        refused = probe_calls(calls, catching=False)
         self.assertNotEqual(refused.returncode, 0,
                             "a run whose call was refused ended green:\n%s" % fold(text_of(refused)))
         steps = [line for line in (refused.stdout or "").splitlines() if line.startswith("[STEP] ")]
-        self.assertEqual(len(steps), 3,
+        self.assertEqual(len(steps), len(calls),
                          "the probe stopped reporting at the refusal instead of printing every call:\n%s"
                          % fold(text_of(refused)))
         named = [line for line in steps if " ok=0 " in line]
@@ -485,7 +480,10 @@ class TheWholeStringOfOpsOnThisTreeTest(unittest.TestCase):
         self.assertIn("9", named[0], named[0])
 
     def test_closing_the_window_goes_through_the_exit_flow(self):
-        closed = probe_calls([("open_model", {"path": FIXTURE_MODEL}), ("close_window", {})])
+        #   存一次工程落到存盘点：这道门开完之后会话里有一笔没存的编辑，而"关窗走退出流程"要的是一份没东西可存的会话。
+        closed = probe_calls(door(FIXTURE_MODEL)
+                             + [("save_project", {"path": os.path.join(TMP, "before-the-close.project.json")}),
+                                ("close_window", {})])
         lines = [line for line in (closed.stdout or "").splitlines() if line.startswith("[CLOSE]")]
         self.assertTrue(lines, "the probe printed no [CLOSE] line: the close did not go through the exit flow")
         self.assertIn("outcome_closes=1", lines[0], lines[0])

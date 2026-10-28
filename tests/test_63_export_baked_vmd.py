@@ -28,6 +28,7 @@ for _extra in (HERE, TOOLS):
         sys.path.insert(0, _extra)
 
 import hashing  # noqa: E402
+from door_support import door  # noqa: E402
 from gui_entries_support import PARAM_ROW, declared_params_of  # noqa: E402
 from test_59_window_wiring import run_raw, text_of  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
@@ -432,7 +433,7 @@ class RealAssetsTest(unittest.TestCase):
         cls.source_sha = {cls.model: sha256_of(cls.model), cls.motion: sha256_of(cls.motion)}
         cls.product = work("real/gui-real.vmd")
         os.makedirs(os.path.dirname(absolute(cls.product)), exist_ok=True)
-        cls.proc = run_probe(one_call("open_model", path=cls.model), one_call("open_motion", path=cls.motion),
+        cls.proc = run_probe(*door(cls.model, cls.motion),
                              one_call("export_baked_vmd", path=cls.product))
         cls.blob = text_of(cls.proc)
         step = export_step(cls.proc)

@@ -24,6 +24,7 @@ for _extra in (HERE, os.path.join(ROOT, "tools")):
 
 from test_13_gui_shell import gui_environment  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
+from door_support import door_script  # noqa: E402
 
 import tmp_root  # noqa: E402
 
@@ -74,9 +75,7 @@ def said(name, **params):
     return {"ok": bool(answer.get("ok")), "data": answer.get("data")}
 
 
-mmdm.invoke_operator("open_model", path=@MODEL@)
-mmdm.invoke_operator("open_motion", path=@MOTION@)
-say("KEYMAP", mmdm.invoke_operator("keymap")["data"])
+@DOOR@say("KEYMAP", mmdm.invoke_operator("keymap")["data"])
 say("CELL opened", cell())
 say("VIEW opened", view())
 
@@ -137,9 +136,7 @@ def said(name, **params):
     return {"ok": bool(answer.get("ok")), "data": answer.get("data")}
 
 
-mmdm.invoke_operator("open_model", path=@MODEL@)
-mmdm.invoke_operator("open_motion", path=@MOTION@)
-say("CELL opened", cell())
+@DOOR@say("CELL opened", cell())
 say("SAID back_at_start", said("step_frame", frames=-1))
 say("CELL back_at_start", cell())
 say("SAID forward_one", said("step_frame", frames=1))
@@ -188,7 +185,7 @@ def write_script(name, body):
         os.makedirs(TMP)
     path = os.path.join(TMP, name)
     with open(path, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(body.replace("@MODEL@", repr(MODEL)).replace("@MOTION@", repr(MOTION))
+        handle.write(body.replace("@DOOR@", door_script(MODEL, MOTION))
                      .replace("@START@", str(START)).replace("@END@", str(END)))
     return path
 

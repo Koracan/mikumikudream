@@ -38,6 +38,7 @@ import check_portable                # noqa: E402
 import deploy_qt                     # noqa: E402
 import portable_common as common     # noqa: E402
 import portable_support as support   # noqa: E402
+from door_support import door        # noqa: E402
 
 
 def package_parts(testcase):
@@ -342,11 +343,11 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
 
     def drive(self):
         steps = []
-        for name, values in (("new_project", ()),
-                             ("open_model", (self.fixtures[check_portable.WINDOW_PATH_MODEL],)),
-                             ("open_motion", (self.fixtures[check_portable.WINDOW_PATH_MOTION],)),
-                             ("set_preview", ("export",)),
-                             ("set_frame", (self.scrub,))):
+        calls = door(self.fixtures[check_portable.WINDOW_PATH_MODEL],
+                     self.fixtures[check_portable.WINDOW_PATH_MOTION]) \
+            + [("set_preview", {"name": "export"}), ("set_frame", {"frame": self.scrub})]
+        for name, params in calls:
+            values = tuple(params.values())
             proc, response = self.call_operator(name, values)
             steps.append((name, values, proc, response))
         return steps

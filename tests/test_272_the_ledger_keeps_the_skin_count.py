@@ -43,6 +43,7 @@ for _extra in (HERE, os.path.join(ROOT, "tools")):
     if _extra not in sys.path:
         sys.path.insert(0, _extra)
 
+from door_support import door, door_script  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
 from test_248_a_multi_model_project_survives_the_round_trip import (  # noqa: E402
     model_segments, with_another_identity)
@@ -120,8 +121,7 @@ def step(the_operator, **params):
         return {"ok": False, "message": str(problem)}
 
 
-say("SAID", "model", step('open_model', path=@MODEL@))
-say("SAID", "motion", step('open_motion', path=@MOTION@))
+@DOOR@
 say("STATE", "one-model", state())
 for name, frame in (("one-model-beat-1", @FIRST_FRAME@), ("one-model-beat-2", @FIRST_FRAME@),
                     ("one-model-beat-3", @SECOND_FRAME@)):
@@ -194,8 +194,8 @@ def two_instances_of(project):
 
 def write_script(project):
     path = work("the-ledger-keeps-the-skin-count.py")
-    body = (SCRIPT.replace("@MARK@", repr(MARK)).replace("@MODEL@", repr(MODEL))
-            .replace("@MOTION@", repr(MOTION)).replace("@PROJECT@", repr(os.path.relpath(project, ROOT)))
+    body = (SCRIPT.replace("@MARK@", repr(MARK)).replace("@DOOR@", door_script(MODEL, MOTION))
+            .replace("@PROJECT@", repr(os.path.relpath(project, ROOT)))
             .replace("@FIRST_FRAME@", str(FIRST_FRAME)).replace("@SECOND_FRAME@", str(SECOND_FRAME)))
     with open(path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(body)
@@ -223,13 +223,11 @@ def run_the_no_upload_window():
     """真窗口、一块也没上传过的现场：一串操作之后读一次账（这是本次唯一一次读账）。"""
     port = Port(env=NO_UPLOAD_ENV, label="t272-no-upload")
     try:
-        said = ask(port, "open_model", path=MODEL)
-        if not said.get("ok"):
-            raise AssertionError("this window will not open a model, so nothing is assembled:\n%r"
-                                 % (said.get("text"),))
-        said = ask(port, "open_motion", path=MOTION)
-        if not said.get("ok"):
-            raise AssertionError("this window will not open a motion:\n%r" % (said.get("text"),))
+        for operator, params in door(MODEL, MOTION):
+            said = ask(port, operator, **params)
+            if not said.get("ok"):
+                raise AssertionError("this window will not run the door's %s call, so nothing is assembled:\n%r"
+                                     % (operator, said.get("text")))
         said = ask(port, "set_frame", frame=FIRST_FRAME)
         if not said.get("ok"):
             raise AssertionError("this window will not stand on frame %d:\n%r"

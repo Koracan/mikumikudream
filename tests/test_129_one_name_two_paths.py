@@ -28,6 +28,7 @@ from test_59_window_wiring import gui_environment   # noqa: E402
 from test_92_control_port import Port               # noqa: E402
 import hashing                                      # noqa: E402
 import tmp_root                                     # noqa: E402
+from door_support import door_script               # noqa: E402
 
 BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(BUILD, "mmdm.exe")
@@ -491,11 +492,10 @@ class TheConsoleHandsOutTheSameShapeTest(unittest.TestCase):
         cls.script = os_path("console", "the-console-run.py")
         with open(cls.script, "w", encoding="utf-8", newline="\n") as handle:
             handle.write("import mmdm\n"
-                         "mmdm.invoke_operator('open_model', path=%r)\n"
-                         "mmdm.invoke_operator('open_motion', path=%r)\n"
-                         "mmdm.invoke_operator('set_frame', frame=3)\n"
+                         + door_script(SESSION_MODEL, SESSION_MOTION)
+                         + "mmdm.invoke_operator('set_frame', frame=3)\n"
                          "mmdm.invoke_operator('console', code=%r)\n"
-                         % (SESSION_MODEL, SESSION_MOTION, console_code(cls.product)))
+                         % console_code(cls.product))
         cls.proc = run_gui("python", "--profile", "none", "--script", cls.script)
 
     def test_the_console_answer_carried_the_same_data_half(self):
@@ -557,10 +557,8 @@ class TheControlPortAnswersWithBothHalvesTest(unittest.TestCase):
         for path in (cls.invoke_product, cls.execute_product):
             rm(path)
         cls.opened = cls.port.ask_json({"op": "run_script",
-                                        "script": "import mmdm\nmmdm.invoke_operator('open_model', path=%r)['data']\n"
-                                                  "mmdm.invoke_operator('open_motion', path=%r)['data']\n"
-                                                  "mmdm.invoke_operator('set_frame', frame=3)['data']\n"
-                                                  % (SESSION_MODEL, SESSION_MOTION)})
+                                        "script": "import mmdm\n" + door_script(SESSION_MODEL, SESSION_MOTION)
+                                                  + "mmdm.invoke_operator('set_frame', frame=3)['data']\n"})
         cls.invoke = cls.port.ask_json({"op": "run_operator", "operator": NAME,
                                         "params": {OUTPUT: cls.invoke_product},
                                         "context": "invoke"})

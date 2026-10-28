@@ -24,6 +24,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 from windowless_host_support import PortOnAHostWithNoWindow   # noqa: E402
 from test_13_gui_shell import run_gui   # noqa: E402
+from door_support import door_script   # noqa: E402
 import tmp_root            # noqa: E402
 
 TMP = tmp_root.tmp_dir("t118-which-copy")
@@ -190,11 +191,9 @@ class TheDocumentedPreviewExampleRunsOnTheLiveSessionTest(unittest.TestCase):
         if cls.port.port is None:
             raise AssertionError("that host opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
-        for label, code in (("open_model", "mmdm.invoke_operator('open_model', path=%r)['data']" % FIXTURE_MODEL),
-                            ("open_motion", "mmdm.invoke_operator('open_motion', path=%r)['data']" % FIXTURE_MOTION)):
-            answer = cls.run_script(code)
-            if not answer.get("ok"):
-                raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
+        opened = cls.run_script(door_script(FIXTURE_MODEL, FIXTURE_MOTION))
+        if not opened.get("ok"):
+            raise AssertionError("the door did not run: %s" % fold(json.dumps(opened)))
         switched = cls.run_script("mmdm.invoke_operator('set_preview', name=%r)['data']" % cls.declared[-1])
         if not switched.get("ok"):
             raise AssertionError("the port could not switch the session: %s" % fold(json.dumps(switched)))

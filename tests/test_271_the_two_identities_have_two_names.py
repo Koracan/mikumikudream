@@ -30,6 +30,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+from door_support import door  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 import tmp_root                                            # noqa: E402
 
@@ -181,8 +182,9 @@ class TheTwoIdentitiesHaveTwoNamesTest(unittest.TestCase):
     def setUpClass(cls):
         os.makedirs(TMP, exist_ok=True)
         cls.port = PortOnAHostWithNoWindow("t271-two-names")
-        cls.opening = [cls.operator("open_model", path=MODEL), cls.operator("open_motion", path=MOTION)]
-        for label, answer in zip(("open_model", "open_motion"), cls.opening):
+        cls.opening = [(operator, cls.operator(operator, **params))
+                       for operator, params in door(MODEL, MOTION)]
+        for label, answer in cls.opening:
             if not answer.get("ok"):
                 raise AssertionError("%s did not run on the host with no window: %s"
                                      % (label, fold(json.dumps(answer))))

@@ -25,6 +25,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+from door_support import door_script  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 import tmp_root                                              # noqa: E402
 
@@ -296,11 +297,9 @@ class TheDigestCountCellTest(unittest.TestCase):
         if cls.port.port is None:
             raise AssertionError("the host opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
-        for label, code in (("open_model", "mmdm.invoke_operator('open_model', path=%r)['data']" % MODEL),
-                            ("open_motion", "mmdm.invoke_operator('open_motion', path=%r)['data']" % MOTION)):
-            answer = cls.run_script(code)
-            if not answer.get("ok"):
-                raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
+        opened = cls.run_script(door_script(MODEL, MOTION))
+        if not opened.get("ok"):
+            raise AssertionError("the door did not run: %s" % fold(json.dumps(opened)))
         cls.walked = [cls.run_script("mmdm.invoke_operator('set_frame', frame=%d)['data']" % frame)
                       for frame in (0, 3, NAMED_FRAME)]
         cls.ordinary = cls.answer(frames_digest_code(SCOPE_EDIT), "ORDINARY")
