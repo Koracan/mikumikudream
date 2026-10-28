@@ -394,6 +394,17 @@ void push_line_quad(std::vector<float> &triangles, const ScreenPoint &from, cons
     push_triangle(triangles, head_left, tip_right, tip_left, colour);
 }
 
+//   固定轴那一档的记号：两条 45 度的斜杠穿过圆心，伸到描边的内缘；两端是方角，各宽半个叉宽。中心那块
+//   实心不再画：这个叉就是"这根骨只绕自己写下的那一根轴转"的样子。
+void push_cross(std::vector<float> &triangles, const ScreenPoint &centre, float reach, float half_width,
+                const float *colour) {
+    const float arm = reach * 0.70710678f;
+    push_line_quad(triangles, ScreenPoint{centre.x - arm, centre.y - arm}, ScreenPoint{centre.x + arm, centre.y + arm},
+                   half_width, colour);
+    push_line_quad(triangles, ScreenPoint{centre.x + arm, centre.y - arm}, ScreenPoint{centre.x - arm, centre.y + arm},
+                   half_width, colour);
+}
+
 //   两根线：在父标记中心分开 ±外半径，在子标记中心收成一个尖。两端都被那两个标记盖住。
 void push_cone(std::vector<float> &triangles, const ScreenPoint &head, const ScreenPoint &tip, float mouth_half,
                float half_width, const float *colour) {
@@ -438,6 +449,8 @@ std::vector<float> bone_overlay_triangles(const BoneOverlayFacts &facts, const Q
     const float stroke_inner = (kOuterRadiusLogicalPixels - kStrokeLogicalPixels) * scale;
     const float gap_inner = (kOuterRadiusLogicalPixels - kStrokeLogicalPixels - kGapLogicalPixels) * scale;
     const float solid_half = kSolidDiameterLogicalPixels * 0.5f * scale;
+    const float cross_half = kCrossStrokeLogicalPixels * 0.5f * scale;
+    const float cross_reach = kCrossReachLogicalPixels * scale;
     const float line_half = kBoneLineWidthLogicalPixels * 0.5f * scale;
     const float tip_length = kConeTipLengthLogicalPixels * scale;
 
@@ -490,12 +503,18 @@ std::vector<float> bone_overlay_triangles(const BoneOverlayFacts &facts, const Q
             push_square_ring(triangles, head, outer, stroke_inner, stroke);
             if (bone.ik_bone)
                 push_square_ring(triangles, head, stroke_inner, gap_inner, kIkColour);
-            push_square_solid(triangles, head, solid_half, solid);
+            if (bone.fixed_axis)
+                push_cross(triangles, head, cross_reach, cross_half, solid);
+            else
+                push_square_solid(triangles, head, solid_half, solid);
         } else {
             push_circle_ring(triangles, head, outer, stroke_inner, stroke);
             if (bone.ik_bone)
                 push_circle_ring(triangles, head, stroke_inner, gap_inner, kIkColour);
-            push_circle_disc(triangles, head, solid_half, solid);
+            if (bone.fixed_axis)
+                push_cross(triangles, head, cross_reach, cross_half, solid);
+            else
+                push_circle_disc(triangles, head, solid_half, solid);
         }
     }
     return triangles;

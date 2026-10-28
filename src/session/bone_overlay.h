@@ -14,6 +14,10 @@ constexpr float kOuterRadiusLogicalPixels = 7.5f;
 constexpr float kStrokeLogicalPixels = 2.0f;
 constexpr float kGapLogicalPixels = 2.0f;
 constexpr float kSolidDiameterLogicalPixels = 7.0f;
+//   固定轴那一档的叉：两条斜杠的宽度，与它们从圆心伸到哪儿——描边的内缘（外径减描边，5.5），于是叉与
+//   外圈之间不留缝，中心那块实心不再画。
+constexpr float kCrossStrokeLogicalPixels = 2.0f;
+constexpr float kCrossReachLogicalPixels = kOuterRadiusLogicalPixels - kStrokeLogicalPixels;
 constexpr float kBoneLineWidthLogicalPixels = 1.0f;
 //   锥口的两点沿垂直于父→子方向各偏外半径，于是锥口宽 = 外径；没有子骨可连时那对线沿这根骨的轴悬在
 //   这个长度处。
@@ -26,8 +30,10 @@ constexpr float kSelectedLineColour[3] = {255.0f / 255.0f, 50.0f / 255.0f, 50.0f
 constexpr float kIkColour[3] = {255.0f / 255.0f, 155.0f / 255.0f, 0.0f / 255.0f};
 
 //   骨两档：能平移的骨是方，不能平移的是圆；两者都在屏幕平面上，所以形状本身就是那个多边形。
-//   控制器自成一档（菱形：转了 45 度的方）。画出来的那一处（gpu_render/render_core.cpp）与点得中的那一处
-//   （session/selection.cpp）读的都是这两个函数，于是"画多大、画成什么样"与"点多大、点到什么"是同一个数。
+//   中间那块的记号另有一档：资产写下了固定轴的骨画一个叉，没写的画那块实心（session/selection.cpp 填这一位，
+//   画它的仍是同一处）。控制器自成一档（菱形：转了 45 度的方）。画出来的那一处（gpu_render/render_core.cpp）
+//   与点得中的那一处（session/selection.cpp）读的都是这两个函数，于是"画多大、画成什么样"与"点多大、点到什么"
+//   是同一个数。
 enum class BoneMarkerShape { Circle, Square, Diamond };
 constexpr BoneMarkerShape marker_shape_of(bool movable) {
     return movable ? BoneMarkerShape::Square : BoneMarkerShape::Circle;
@@ -61,6 +67,8 @@ struct BoneOverlayBoneFacts {
     Vec3 child_head;
     bool has_child = false;
     Vec3 axis;
+    //   资产写下的那一根轴（PMX 的固定轴位）：它只换中间那块记号，形状仍只读能不能平移。
+    bool fixed_axis = false;
     bool movable = false;
     bool ik_bone = false;
     bool ik_link = false;
@@ -80,6 +88,8 @@ struct BoneOverlayFacts {
     int filtered = 0;
     int circles = 0;
     int squares = 0;
+    //   画了叉的那几根（固定轴的骨）：它们没有中间那块实心，于是 crosses 与 solids 加起来才是画出来的标记数。
+    int crosses = 0;
     int diamonds = 0;
     int solids = 0;
     int cone_lines = 0;
@@ -94,5 +104,9 @@ struct BoneOverlayFacts {
 //   （RenderRequest 不带这一层，绘制处也没有第二个来源）。窗口那一侧的视口读它自己手上那一批。
 void hand_the_bone_overlay_facts(const BoneOverlayFacts &facts);
 const BoneOverlayFacts &the_handed_bone_overlay_facts();
+
+//   反证缝：把"带固定轴的骨"那一档的叉丢掉，画与读数一起退回一块实心（拾取不受影响，它只读外半径）。
+//   默认不在；注入时自己报一行，值只认 "1"。
+bool cross_markers_dropped_by_injection(std::string *warn_line);
 
 } // namespace mmdm

@@ -291,21 +291,24 @@ void fill_the_bone_overlay(ViewportScene *scene, std::size_t model_index, const 
     std::string injection_warning;
     if (controller_markers_dropped_by_injection(&injection_warning) && !injection_warning.empty())
         scene->log.push_back(injection_warning);
+    if (cross_markers_dropped_by_injection(&injection_warning) && !injection_warning.empty())
+        scene->log.push_back(injection_warning);
     if (!facts.refusal.empty()) {
         scene->log.push_back("[WARN] " + facts.refusal);
         return;
     }
-    scene->log.push_back(
-        "[INFO] viewport: bone overlay: bones " + std::to_string(facts.drawn + facts.filtered) + ", drawn " +
-        std::to_string(facts.drawn) + ", filtered " + std::to_string(facts.filtered) + ", ik bones " +
-        std::to_string(facts.ik_bones) + ", ik links " + std::to_string(facts.ik_links) + ", selected " +
-        std::to_string(facts.selected.size()) + ", main bone " + std::to_string(facts.main) + ", circles " +
-        std::to_string(facts.circles) + ", squares " + std::to_string(facts.squares) + ", centre solids " +
-        std::to_string(facts.solids) + ", cone lines " + std::to_string(facts.cone_lines) + ", ik fills " +
-        std::to_string(facts.ik_fills) + ", diamonds " + std::to_string(facts.diamonds) + ", controller markers " +
-        std::to_string(facts.controllers.size()) + ", selected controller " +
-        (facts.selected_controller.empty() ? std::string("none") : facts.selected_controller) + ", overlay model " +
-        std::to_string(model_index));
+    scene->log.push_back("[INFO] viewport: bone overlay: bones " + std::to_string(facts.drawn + facts.filtered) +
+                         ", drawn " + std::to_string(facts.drawn) + ", filtered " + std::to_string(facts.filtered) +
+                         ", ik bones " + std::to_string(facts.ik_bones) + ", ik links " +
+                         std::to_string(facts.ik_links) + ", selected " + std::to_string(facts.selected.size()) +
+                         ", main bone " + std::to_string(facts.main) + ", circles " + std::to_string(facts.circles) +
+                         ", squares " + std::to_string(facts.squares) + ", crosses " + std::to_string(facts.crosses) +
+                         ", centre solids " + std::to_string(facts.solids) + ", cone lines " +
+                         std::to_string(facts.cone_lines) + ", ik fills " + std::to_string(facts.ik_fills) +
+                         ", diamonds " + std::to_string(facts.diamonds) + ", controller markers " +
+                         std::to_string(facts.controllers.size()) + ", selected controller " +
+                         (facts.selected_controller.empty() ? std::string("none") : facts.selected_controller) +
+                         ", overlay model " + std::to_string(model_index));
 }
 
 ViewportBatchIdentity identity_of(const ViewportScene &scene, const std::string &preview, long long sequence,
@@ -751,9 +754,9 @@ std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneR
 bool the_same_bone_overlay(const BoneOverlayFacts &a, const BoneOverlayFacts &b) {
     if (a.refusal != b.refusal || a.selected != b.selected || a.selected_controller != b.selected_controller ||
         a.main != b.main || a.drawn != b.drawn || a.controllers.size() != b.controllers.size() ||
-        a.filtered != b.filtered || a.circles != b.circles || a.squares != b.squares || a.diamonds != b.diamonds ||
-        a.solids != b.solids || a.cone_lines != b.cone_lines || a.ik_fills != b.ik_fills || a.ik_bones != b.ik_bones ||
-        a.ik_links != b.ik_links || a.bones.size() != b.bones.size())
+        a.filtered != b.filtered || a.circles != b.circles || a.squares != b.squares || a.crosses != b.crosses ||
+        a.diamonds != b.diamonds || a.solids != b.solids || a.cone_lines != b.cone_lines || a.ik_fills != b.ik_fills ||
+        a.ik_bones != b.ik_bones || a.ik_links != b.ik_links || a.bones.size() != b.bones.size())
         return false;
     for (std::size_t at = 0; at < a.controllers.size(); at++) {
         if (a.controllers[at].name != b.controllers[at].name ||
@@ -766,10 +769,11 @@ bool the_same_bone_overlay(const BoneOverlayFacts &a, const BoneOverlayFacts &b)
         const BoneOverlayBoneFacts &one = a.bones[at];
         const BoneOverlayBoneFacts &other = b.bones[at];
         if (one.bone != other.bone || one.has_child != other.has_child || one.movable != other.movable ||
-            one.ik_bone != other.ik_bone || one.ik_link != other.ik_link || one.head.x != other.head.x ||
-            one.head.y != other.head.y || one.head.z != other.head.z || one.child_head.x != other.child_head.x ||
-            one.child_head.y != other.child_head.y || one.child_head.z != other.child_head.z ||
-            one.axis.x != other.axis.x || one.axis.y != other.axis.y || one.axis.z != other.axis.z)
+            one.fixed_axis != other.fixed_axis || one.ik_bone != other.ik_bone || one.ik_link != other.ik_link ||
+            one.head.x != other.head.x || one.head.y != other.head.y || one.head.z != other.head.z ||
+            one.child_head.x != other.child_head.x || one.child_head.y != other.child_head.y ||
+            one.child_head.z != other.child_head.z || one.axis.x != other.axis.x || one.axis.y != other.axis.y ||
+            one.axis.z != other.axis.z)
             return false;
     }
     return true;
