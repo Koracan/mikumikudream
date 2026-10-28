@@ -32,6 +32,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 from test_13_gui_shell import gui_environment   # noqa: E402
 from test_62_viewport_timeline_binding import call, run_probe, steps, text_of  # noqa: E402
 from test_92_control_port import Port           # noqa: E402
+from door_support import door                   # noqa: E402
 
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
@@ -86,8 +87,8 @@ class TheBatchSharesTheAssetGeometryTest(unittest.TestCase):
             raise AssertionError("the window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
         cls.readings = {}
-        cls.run_op("open_model", "mmdm.invoke_operator('open_model', path=%r)['data']" % MODEL)
-        cls.run_op("open_motion", "mmdm.invoke_operator('open_motion', path=%r)['data']" % MOTION)
+        for operator, params in door(MODEL, MOTION):
+            cls.run_op(operator, "mmdm.invoke_operator(%r, **%r)['data']" % (operator, params))
         cls.run_op("select_bone", "mmdm.invoke_operator('select_bone', index=%d)['data']" % BONE)
         cls.readings["first"] = cls.appearance()
         cls.readings["second"] = cls.appearance()
@@ -274,7 +275,7 @@ class TheSessionNeverRewritesAHandedOutBufferTest(unittest.TestCase):
     所以"写次数往前走"这件事要靠真的换帧来造出来 —— 每一拍装配之前先换一帧。
     """
 
-    OPS = ([call("open_model", path=MODEL), call("open_motion", path=MOTION)]
+    OPS = ([call(name, **params) for name, params in door(MODEL, MOTION)]
            + [one for frame in (5, 6, 7, 8)
               for one in (call("set_frame", frame=frame), call("appearance"))])
 

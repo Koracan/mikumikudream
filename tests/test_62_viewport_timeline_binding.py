@@ -17,6 +17,7 @@ if HERE not in sys.path:
 
 from test_13_gui_shell import gui_environment  # noqa: E402
 import ground_truth as gt  # noqa: E402
+from door_support import door  # noqa: E402
 
 import tmp_root
 
@@ -455,7 +456,7 @@ def state_cells(text):
     return cells
 
 
-FIXTURE = [call("open_model", path=FIXTURE_MODEL), call("open_motion", path=FIXTURE_MOTION)]
+FIXTURE = [call(name, **params) for name, params in door(FIXTURE_MODEL, FIXTURE_MOTION)]
 SCRUB = FIXTURE + [call("set_frame", frame=5), call("set_frame", frame=9), call("set_frame", frame=0)]
 
 
@@ -586,7 +587,7 @@ class ViewportPixelTest(ProbeCase):
         self.assertIsNotNone(size, text_of(smoke))
         proc = run_probe(*(FIXTURE + [call("set_frame", frame=5)]))
         self.assertEqual(proc.returncode, 0, text_of(proc))
-        line = viewports(proc)[2]
+        line = viewports(proc)[3]
         dump = run_cli("viewport_dump", "--output", dump_path("dump-5.json"),
                        "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
                        "--frame", "5", "--viewport-size", "%dx%d" % size)
@@ -608,7 +609,7 @@ class ScrubbingTest(ProbeCase):
         self.assertEqual(proc.returncode, 0, text_of(proc))
         previous = None
         seen = []
-        for index in range(5):
+        for index in range(6):
             _, viewport, _ = self.assert_viewport_and_timeline_invariant(
                 proc, index, previous=previous)
             if batch_of(viewport) != "-":
@@ -616,25 +617,25 @@ class ScrubbingTest(ProbeCase):
             previous = viewport
         self.assertGreaterEqual(len(set(seen)), 3,
                                 "not a single scrub changed the upload batch (the image does not follow): %s" % seen)
-        self.assertNotEqual(batch_of(viewports(proc)[2]),
-                            batch_of(viewports(proc)[3]), "the bytes of frame 5 and frame 9 are the same?")
+        self.assertNotEqual(batch_of(viewports(proc)[3]),
+                            batch_of(viewports(proc)[4]), "the bytes of frame 5 and frame 9 are the same?")
 
     def test_scrubbing_to_n_equals_running_from_the_start_to_n(self):
         direct = run_probe(*(FIXTURE + [call("set_frame", frame=5)]))
         walked = run_probe(*(FIXTURE + [call("set_frame", frame=frame) for frame in (1, 2, 3, 4, 5)]))
         self.assertEqual(direct.returncode, 0, text_of(direct))
         self.assertEqual(walked.returncode, 0, text_of(walked))
-        straight = batch_of(viewports(direct)[2])
-        self.assertRegex(straight, "^%s$" % HEX64, viewports(direct)[2]["raw"])
-        self.assertEqual(straight, batch_of(viewports(walked)[6]),
+        straight = batch_of(viewports(direct)[3])
+        self.assertRegex(straight, "^%s$" % HEX64, viewports(direct)[3]["raw"])
+        self.assertEqual(straight, batch_of(viewports(walked)[7]),
                          "scrubbing straight to frame 5 and walking there yield different bytes:\n%s\n%s"
-                         % (viewports(direct)[2]["raw"], viewports(walked)[6]["raw"]))
+                         % (viewports(direct)[3]["raw"], viewports(walked)[7]["raw"]))
         rewound = run_probe(*(FIXTURE + [call("set_frame", frame=5), call("set_frame", frame=8),
                                           call("set_frame", frame=5)]))
         self.assertEqual(rewound.returncode, 0, text_of(rewound))
-        self.assertEqual(batch_of(viewports(rewound)[4]), straight,
+        self.assertEqual(batch_of(viewports(rewound)[5]), straight,
                          "after 5 -> 8 -> 5 what was handed over is not the bytes of frame 5 (on a frame-cache hit the evaluator is still sitting on frame 8 "
-                         "-- this is exactly the false green this ticket measured on the window path):\n%s" % viewports(rewound)[4]["raw"])
+                         "-- this is exactly the false green this ticket measured on the window path):\n%s" % viewports(rewound)[5]["raw"])
 
     def test_the_frame_cache_only_accelerates_bit_for_bit(self):
         ops = [call("set_frame", frame=frame) for frame in (5, 8, 2, 5)]
@@ -652,21 +653,21 @@ class ScrubbingTest(ProbeCase):
     def test_playback_advances_the_session_and_the_viewport_follows(self):
         proc = run_probe(*(FIXTURE + [call("set_frame", frame=5), call("play", ticks=3)]))
         self.assertEqual(proc.returncode, 0, text_of(proc))
-        _, play_view, play_time = self.assert_viewport_and_timeline_invariant(proc, 3,
-                                                                            previous=viewports(proc)[2],
+        _, play_view, play_time = self.assert_viewport_and_timeline_invariant(proc, 4,
+                                                                            previous=viewports(proc)[3],
                                                                             advanced_by=3)
         self.assertEqual(play_view["conclusion_frame"], "8", play_view["raw"])
         self.assertEqual(play_time["frame"], "8", play_time["raw"])
         self.assertEqual(play_time["playing"], "0", play_time["raw"])
-        self.assertNotEqual(batch_digest(proc, 3), batch_digest(proc, 2),
+        self.assertNotEqual(batch_digest(proc, 4), batch_digest(proc, 3),
                             "playing on from frame 5 to frame 8 has to hand over other bytes: %s"
                             % play_view["raw"])
 
     def test_playback_pauses_at_the_live_end(self):
         proc = run_probe(*(FIXTURE + [call("set_frame", frame=FIXTURE_END), call("play", ticks=3)]))
         self.assertEqual(proc.returncode, 0, text_of(proc))
-        _, view, time = self.assert_viewport_and_timeline_invariant(proc, 3,
-                                                                  previous=viewports(proc)[2])
+        _, view, time = self.assert_viewport_and_timeline_invariant(proc, 4,
+                                                                  previous=viewports(proc)[3])
         self.assertEqual(view["conclusion_frame"], str(FIXTURE_END), view["raw"])
         self.assertEqual(time["frame"], str(FIXTURE_END), time["raw"])
         self.assertEqual(time["playing"], "0", time["raw"])
@@ -674,13 +675,14 @@ class ScrubbingTest(ProbeCase):
     def test_the_live_end_follows_the_edit(self):
         model = os.path.relpath(gt.require_miku(), ROOT)
         tail = "assets/fixtures/shrinkable-tail.vmd"
-        clean = run_probe(call("open_model", path=model), call("open_motion", path=tail), call("set_frame", frame=0))
+        opened = [call(name, **params) for name, params in door(model, tail)]
+        clean = run_probe(*(opened + [call("set_frame", frame=0)]))
         self.assertEqual(clean.returncode, 0, text_of(clean))
-        shrunk = run_probe(call("open_model", path=model), call("open_motion", path=tail), call("set_frame", frame=0),
+        shrunk = run_probe(*(opened + [call("set_frame", frame=0)]),
                            env={"MMDM_TIMELINE_SHRINK_LAST_FRAME": "1"})
         self.assertEqual(shrunk.returncode, 0, text_of(shrunk))
-        before = timelines(clean)[2]
-        after = timelines(shrunk)[2]
+        before = timelines(clean)[3]
+        after = timelines(shrunk)[3]
         self.assertEqual(before["end"], before["load_end"],
                          "with no edit the two last frames must be identical (the old semantics did not change on the 'no edit' side): %s" % before["raw"])
         self.assertEqual(before["end"], "620", before["raw"])
@@ -693,18 +695,18 @@ class ScrubbingTest(ProbeCase):
     def test_a_real_character_and_a_real_motion_follow_the_scrub(self):
         model = os.path.relpath(gt.require_miku(), ROOT)
         motion = os.path.relpath(gt.require_lamb(), ROOT)
-        proc = run_probe(call("open_model", path=model), call("open_motion", path=motion),
-                         call("set_frame", frame=0), call("set_frame", frame=10))
+        opened = [call(name, **params) for name, params in door(model, motion)]
+        proc = run_probe(*(opened + [call("set_frame", frame=0), call("set_frame", frame=10)]))
         self.assertEqual(proc.returncode, 0, text_of(proc))
         previous = None
-        for index in range(4):
+        for index in range(5):
             _, viewport, _ = self.assert_viewport_and_timeline_invariant(proc, index, previous=previous)
             previous = viewport
-        bones = state_cells(steps(proc)[0]["state"]).get("bones")
+        bones = state_cells(steps(proc)[1]["state"]).get("bones")
         self.assertEqual(bones, "206",
                          "the real character's state says bones=%s (206 expected: the asset's own bone count),"
-                         " the state is:\n%s" % (bones, steps(proc)[0]["state"]))
-        self.assertNotEqual(batch_of(viewports(proc)[2]), batch_of(viewports(proc)[3]),
+                         " the state is:\n%s" % (bones, steps(proc)[1]["state"]))
+        self.assertNotEqual(batch_of(viewports(proc)[3]), batch_of(viewports(proc)[4]),
                             "the bytes of frame 0 and frame 10 of the real asset are the same?")
 
 
@@ -714,22 +716,22 @@ class EditReassemblyTest(ProbeCase):
                                       call("edit_pose", component="pz", value=2), call("undo"), call("redo")]))
         self.assertEqual(proc.returncode, 0, text_of(proc))
         previous = None
-        for index in range(2, 7):
+        for index in range(3, 8):
             _, viewport, _ = self.assert_viewport_and_timeline_invariant(proc, index, previous=previous)
             previous = viewport
         seen = batches(proc)
-        before = seen[3]
-        edited = seen[4]
-        undone = seen[5]
-        redone = seen[6]
+        before = seen[4]
+        edited = seen[5]
+        undone = seen[6]
+        redone = seen[7]
         self.assertNotEqual(before, edited,
                             "after changing a number the upload batch did not change (the edit did not invalidate the cache and the world => "
-                            "the image still shows the pre-edit copy):\n%s" % viewports(proc)[4]["raw"])
+                            "the image still shows the pre-edit copy):\n%s" % viewports(proc)[5]["raw"])
         self.assertEqual(before, undone,
-                         "after the undo it did not return byte-for-byte to the copy from before the change:\n%s" % viewports(proc)[5]["raw"])
-        self.assertEqual(edited, redone, viewports(proc)[6]["raw"])
-        self.assertEqual(viewports(proc)[4]["conclusion_frame"], viewports(proc)[5]["conclusion_frame"],
-                         "after the edit the frame number must not drift (the same frame recomputed):\n%s" % viewports(proc)[5]["raw"])
+                         "after the undo it did not return byte-for-byte to the copy from before the change:\n%s" % viewports(proc)[6]["raw"])
+        self.assertEqual(edited, redone, viewports(proc)[7]["raw"])
+        self.assertEqual(viewports(proc)[5]["conclusion_frame"], viewports(proc)[6]["conclusion_frame"],
+                         "after the edit the frame number must not drift (the same frame recomputed):\n%s" % viewports(proc)[6]["raw"])
 
 
 class FailurePathTest(ProbeCase):
@@ -738,16 +740,16 @@ class FailurePathTest(ProbeCase):
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         self.assert_viewport_and_timeline_invariant(
-            proc, 2, ok=False, status="refused", previous=viewports(proc)[1])
-        self.assertEqual(viewports(proc)[2]["session_frame"], "0", viewports(proc)[2]["raw"])
+            proc, 3, ok=False, status="refused", previous=viewports(proc)[2])
+        self.assertEqual(viewports(proc)[3]["session_frame"], "0", viewports(proc)[3]["raw"])
 
     def test_asking_for_the_real_upload_ledger_offscreen_is_refused_by_name(self):
         proc = run_probe(*(FIXTURE + [call("set_frame", frame=5), call("viewport_ledger")]))
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         step, viewport, _ = self.assert_viewport_and_timeline_invariant(
-            proc, 3, ok=False, status="refused",
-            previous=viewports(proc)[2], ledger="unavailable(offscreen)")
+            proc, 4, ok=False, status="refused",
+            previous=viewports(proc)[3], ledger="unavailable(offscreen)")
         self.assertEqual(viewport["uploads"], "0", viewport["raw"])
         self.assertEqual(step["command"], "viewport_ledger", step["raw"])
 
@@ -768,26 +770,26 @@ class RealWindowUploadTest(ProbeCase):
                          "the real window drew on backend=%s and this arm asks the D3D11 one: %s"
                          % (backend["backend"], backend["raw"]))
         uploads = []
-        for index in range(6):
+        for index in range(7):
             _, viewport, _ = self.assert_viewport_and_timeline_invariant(proc, index, ledger="real")
             uploads.append(int(viewport["uploads"]))
         for left, right in zip(uploads, uploads[1:]):
             self.assertLessEqual(left, right, "in the real window the upload count must not go backwards: %s" % uploads)
-        self.assertGreater(uploads[2], uploads[1],
+        self.assertGreater(uploads[3], uploads[2],
                            "in the real window from open-motion to frame:5 it **did not upload even once** more: %s" % uploads)
-        self.assertNotEqual(batch_digest(proc, 2), batch_digest(proc, 1),
+        self.assertNotEqual(batch_digest(proc, 3), batch_digest(proc, 2),
                             "after scrubbing to frame 5 the bytes to upload did not change (the image did not"
-                            " follow):\n%s" % viewports(proc)[2]["raw"])
-        ledger_step = steps(proc)[3]
+                            " follow):\n%s" % viewports(proc)[3]["raw"])
+        ledger_step = steps(proc)[4]
         self.assertEqual(ledger_step["ok"], "1", ledger_step["raw"])
         #   新建工程之后窗口手里那一批是**空工程自己那一帧**（实例 0、0 顶点）：这一批把"一起来就是一份
         #   空工程"立成规矩之后，新建工程不再丢掉会话语义，所以"手里什么都没有"不再是产品会处的状态。
-        self.assert_viewport_and_timeline_invariant(proc, 5, ledger="real")
-        identity = viewports(proc)[5]["upload_identity"]
+        self.assert_viewport_and_timeline_invariant(proc, 6, ledger="real")
+        identity = viewports(proc)[6]["upload_identity"]
         self.assertIn("instances:0", identity,
                       "after new project the widget does not hold the empty project's own batch: %s"
-                      % viewports(proc)[5]["raw"])
-        self.assertEqual(viewports(proc)[5]["upload_vertex_bytes"], "0", viewports(proc)[5]["raw"])
+                      % viewports(proc)[6]["raw"])
+        self.assertEqual(viewports(proc)[6]["upload_vertex_bytes"], "0", viewports(proc)[6]["raw"])
 
 
 class UploadLedgerCellsTest(ProbeCase):
@@ -800,8 +802,8 @@ class UploadLedgerCellsTest(ProbeCase):
     def the_real_ledger(self):
         proc = run_probe(*self.LEDGER_OPS, platform="windows")
         self.assertEqual(proc.returncode, 0, text_of(proc))
-        step = steps(proc).get(3)
-        viewport = viewports(proc).get(3)
+        step = steps(proc).get(4)
+        viewport = viewports(proc).get(4)
         self.assertIsNotNone(step, "the probe printed no [STEP] line for the ledger op:\n%s" % text_of(proc))
         self.assertIsNotNone(viewport, "the probe printed no [VIEWPORT] line for the ledger op:\n%s" % text_of(proc))
         return step, viewport

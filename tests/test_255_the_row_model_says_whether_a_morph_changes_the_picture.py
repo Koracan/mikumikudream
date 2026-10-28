@@ -45,6 +45,7 @@ import fixture_bytes as fb  # noqa: E402
 from test_08b_fk_to_ik_snapshot import write_vmd  # noqa: E402
 from test_13_gui_shell import text_of  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
+from door_support import door  # noqa: E402
 
 import tmp_root  # noqa: E402
 
@@ -293,7 +294,7 @@ class TheRowModelSaysWhetherThePictureChangesTest(unittest.TestCase):
         cls.report = read_report()
         cls.port = PortOnAHostWithNoWindow("t255-morph-picture")
         cls.port.__enter__()
-        cls.opened = [cls.ask("open_model", path=cls.model), cls.ask("open_motion", path=cls.motion)]
+        cls.opened = [cls.ask(operator, **params) for operator, params in door(cls.model, cls.motion)]
         cls.first = cls.row_model()
 
     @classmethod
@@ -316,7 +317,7 @@ class TheRowModelSaysWhetherThePictureChangesTest(unittest.TestCase):
     # ---- 一、逐形态 -------------------------------------------------------------------------
 
     def test_every_morph_row_says_whether_a_weight_changes_the_picture(self):
-        self.assertEqual([answer.get("ok") for answer in self.opened], [True, True],
+        self.assertEqual([answer.get("ok") for answer in self.opened], [True] * len(self.opened),
                          "the model and the motion this module wrote cannot be opened: %r"
                          % ([answer.get("text") for answer in self.opened],))
         rows = self.first.get("rows") or []
@@ -419,10 +420,11 @@ class TheRowModelSaysWhetherThePictureChangesTest(unittest.TestCase):
         port = PortOnAHostWithNoWindow("t255-morph-picture-all-false", env={ALL_FALSE: "1"})
         port.__enter__()
         self.addCleanup(port.close)
-        for name, path in (("open_model", self.model), ("open_motion", self.motion)):
-            answer = port.ask_json({"op": "run_operator", "operator": name, "context": "invoke",
-                                    "params": {"path": path}})
-            self.assertTrue(answer.get("ok"), "%s was refused under the injection: %r" % (name, answer.get("text")))
+        for operator, params in door(self.model, self.motion):
+            answer = port.ask_json({"op": "run_operator", "operator": operator, "context": "invoke",
+                                    "params": params})
+            self.assertTrue(answer.get("ok"),
+                            "%s was refused under the injection: %r" % (operator, answer.get("text")))
         data = port.ask_json({"op": "run_operator", "operator": "row_model", "context": "invoke"})["data"]
         rows = data.get("rows") or []
         answered = dict((row["name"], row.get("changes_the_picture")) for row in rows if row.get("kind") == "morph")

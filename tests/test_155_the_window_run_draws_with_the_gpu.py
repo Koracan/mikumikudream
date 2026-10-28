@@ -46,6 +46,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 from control_port_support import Port, fold, setUpModule  # noqa: E402,F401  setUpModule: 那一份 tmp 根
 from test_28_gui_screenshot import png_pixels  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
+from door_support import door_script  # noqa: E402
 
 import tmp_root  # noqa: E402
 
@@ -234,9 +235,7 @@ class TheWindowRunDrawsWithTheGpuTest(unittest.TestCase):
             raise AssertionError("the real-display window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
         loaded_or_stop(cls.script(
-            "mmdm.invoke_operator('open_model', path=%r)\n"
-            "mmdm.invoke_operator('open_motion', path=%r)\n"
-            "mmdm.invoke_operator('set_frame', frame=%d)\n" % (MODEL, MOTION, FRAME)))
+            door_script(MODEL, MOTION) + "mmdm.invoke_operator('set_frame', frame=%d)\n" % FRAME))
         cls.before = state_of(cls.op("state", {}))
         #   缺省那一臂（不带 --device）与点名那一臂（--device gpu）都要落到 gpu 上。
         cls.default_path = out_path("the-frame-this-window-draws-by-default.png")
@@ -314,10 +313,8 @@ class TheHostWithoutAGraphicsBackendRefusesTheGpuTest(unittest.TestCase):
             raise AssertionError("the offscreen window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
         loaded_or_stop(cls.port.ask_json({"op": "run_script", "script": "import mmdm\n"
-                                          "mmdm.invoke_operator('open_model', path=%r)\n"
-                                          "mmdm.invoke_operator('open_motion', path=%r)\n"
-                                          "mmdm.invoke_operator('set_frame', frame=%d)\n"
-                                          % (MODEL, MOTION, FRAME)}))
+                                          + door_script(MODEL, MOTION)
+                                          + "mmdm.invoke_operator('set_frame', frame=%d)\n" % FRAME}))
         cls.before = state_of(cls.op("state", {}))
         cls.target = out_path("must-not-be-written-gpu.png")
         if os.path.isfile(cls.target):
