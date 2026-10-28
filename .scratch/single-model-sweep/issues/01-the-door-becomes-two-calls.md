@@ -4,7 +4,7 @@
 
 **Blocked by:** 00
 
-**Status:** ready-for-agent
+**Status:** claimed（进行中）
 
 - [ ] 测试侧有一个 fixture 把"开空工程 + 追加模型 + （可选）装动作"拼一次，模块只写一句
 - [ ] 只拿装载入口当门用的模块都换成它，这些模块跑起来仍然绿
