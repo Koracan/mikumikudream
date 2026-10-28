@@ -142,6 +142,9 @@ struct AppPose {
     std::string bone_name;
     double tx = 0.0, ty = 0.0, tz = 0.0;
     double rx = 0.0, ry = 0.0, rz = 0.0, rw = 1.0;
+    //   这一帧的这七格开不开：平移三格读"能平移"、旋转四格读"能旋转"，与按 g / r 那条手势同一处判定。
+    bool can_translate = false;
+    bool can_rotate = false;
     std::string problem;
     std::vector<std::pair<std::string, double>> components() const;
 };

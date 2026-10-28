@@ -60,8 +60,10 @@ std::string MainWindow::live_widgets_json() const {
         for (std::size_t k = 0; k < live.values.size(); ++k) {
             if (k != 0)
                 out += ",";
+            const bool open = k < live.enabled.size() && live.enabled[k];
             out += "{" + json::quote("component") + ":" + json::quote(live.values[k].first) + "," +
-                   json::quote("value") + ":" + json::number(live.values[k].second) + "}";
+                   json::quote("value") + ":" + json::number(live.values[k].second) + "," + json::quote("enabled") +
+                   ":" + (open ? "true" : "false") + "}";
         }
         out += "]}";
     }

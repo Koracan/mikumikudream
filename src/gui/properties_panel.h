@@ -43,6 +43,8 @@ class PropertiesPanel {
         int frame = -1;
         std::size_t fields = 0;
         std::vector<std::pair<std::string, double>> values;
+        //   与 values 逐格对齐：这一格现在开没开（关掉 = 这一门手势对这根骨不成立）。
+        std::vector<bool> enabled;
         std::string pose_line;
         //   形态那一格：选中了哪一条形态、这一格现在拿着什么数（与骨那七格分开报，骨那七格说的是姿势）。
         bool has_morph = false;
@@ -82,6 +84,9 @@ class PropertiesPanel {
     void finished(const std::string &component);
     void restore_the_field(const std::string &component);
     void set_problem(const std::string &problem);
+    //   关掉的格子在被驱动时由面板自己按名拒绝：不把这一下交给会话，于是那句"change number ..."不会为了
+    //   一个本来就点不动的格子被拼出来（会话那条拒绝仍是 edit_pose 的答案）。
+    bool the_cell_is_closed(const std::string &component, std::string *problem);
     bool parse(const std::string &component, const std::string &text, double *value, std::string *problem) const;
     void build_fields(QWidget *body);
     void build_morph_field(QWidget *body);
@@ -96,6 +101,9 @@ class PropertiesPanel {
     std::map<std::string, std::string> typed_;
     std::map<std::string, double> shown_;
     std::map<std::string, bool> dirty_;
+    //   关掉的那几格为什么关：这一格自己的答案里要说得出来（与开合同一处判定算出来的那一句）。
+    std::map<std::string, std::string> closed_;
+    bool pose_ok_ = false;
     std::size_t field_count_ = 0;
     int shown_bone_ = -1;
     std::string shown_bone_name_;

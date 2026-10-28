@@ -955,6 +955,23 @@ void AppSession::fill_edit(AppOutcome *outcome, const GizmoOpResult &result) {
     }
 }
 
+namespace {
+
+//  面板那七格的开合读的是这一门手势成不成立：与按 g / r 那条手势、与面板落笔那条拒绝是同一个判定。
+void name_the_cells_this_bone_can_hold(AppSession &owner, const Scene &scene, int bone, AppPose *pose) {
+    const std::size_t model = owner.current_model();
+    if (bone < 0 || model >= scene.models.size())
+        return;
+    const DeformSkeleton &skeleton = scene.models[model].skeleton;
+    if (static_cast<std::size_t>(bone) >= skeleton.bones.size())
+        return;
+    const Bone &one = skeleton.bones[static_cast<std::size_t>(bone)];
+    pose->can_translate = the_gesture_applies_to(one, false);
+    pose->can_rotate = the_gesture_applies_to(one, true);
+}
+
+} // namespace
+
 AppPose AppSession::read_pose() {
     AppPose pose;
     if (session_ == nullptr || !gizmo_.has_session()) {
@@ -972,6 +989,7 @@ AppPose AppSession::read_pose() {
     const GizmoPoseFields fields = gizmo_.pose_fields(bone, frame, &error);
     pose.frame = frame;
     pose.bone = bone;
+    name_the_cells_this_bone_can_hold(*this, session_->scene(), bone, &pose);
     if (!fields.ok) {
         pose.problem = fields.problem.empty() ? error : fields.problem;
         return pose;
@@ -1006,6 +1024,7 @@ AppPose AppSession::pose_if_computed() {
     const int frame = session_->display_frame();
     pose.frame = frame;
     pose.bone = bone;
+    name_the_cells_this_bone_can_hold(*this, session_->scene(), bone, &pose);
     if (gizmo_.evaluated_frame() != frame) {
         pose.problem = "this frame has not been computed yet (the picture is assembled for it later; the fields"
                        " show the last computed frame until then)";

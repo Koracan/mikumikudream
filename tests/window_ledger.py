@@ -597,6 +597,11 @@ WINDOW_COLD_START_BUDGETS = {
         " keystrokes that show the input line still holds it) - every cell is that one window's own focus. The"
         " other ONE is 'close it and open a new window': the default focus of a window started afterwards is a"
         " second process, not a second call on the same window"),
+    "test_275_the_panel_closes_the_cells": (1, "the panel's cells: ONE offscreen window carries the whole"
+        " string (five bones selected one at a time with the panel's own per-cell reading after each, a closed"
+        " cell typed into and committed, an open cell committed for position and for rotation, one text that is"
+        " not a number, and one headless edit_pose). Every step's premise is the session the step before it left"
+        " (the selection, the undo stack, the keys), and a second launch would be a second session"),
     "test_262_the_fixed_axis_bone_only_turns_around_its_axis": (1, "the fixed axis: ONE offscreen window"
         " carries the whole string, because the gesture under test is one session's steps one after another (press"
         " r, move the pointer, press an axis key, re-select a row to read the other bone's panel, drop it, open the"
@@ -1167,6 +1172,11 @@ WINDOW_HOST_REASONS = {
         " marker fills its corners and how far it reaches along a diagonal. The gpu renderer is the only one"
         " that draws this layer, and it needs a real display and an RHI; a host with no widget paints"
         " nothing. ONE launch reads both copies of the skeleton",
+    "test_275_the_panel_closes_the_cells": "[window-run] what it judges is a live panel's own per-cell"
+        " reading: which of the seven number cells a bone's own bits leave open, read from the widgets answer"
+        " after each selection, and what the window's own field answers when a closed cell is driven - a host"
+        " with no widget has no cells to open or close. ONE launch carries the whole string; the undo cells, the"
+        " edit-data digest and the key frames it compares are that same session's own cells",
     "test_270_the_fixed_axis_bone_draws_a_cross": "[window-run] what it judges is pixels: where a cross's"
         " two strokes sit, how wide they are, how far they reach, and what the middle run of a row through"
         " the centre measures. The gpu renderer is the only one that draws this layer, and it needs a real"
