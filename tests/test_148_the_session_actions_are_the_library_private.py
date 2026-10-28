@@ -46,7 +46,7 @@ ALLOWED_FACE = (
         "session_.physics();",
         "session_.selected_pose();",
         "session_.view_camera();",
-        "session_.evidence();",
+        "session_.evidence(0);",
         "session_.appearance();",
         "session_.has_session();",
         "session_.views();",
