@@ -959,7 +959,7 @@ namespace {
 
 //  面板那七格的开合读的是这一门手势成不成立：与按 g / r 那条手势、与面板落笔那条拒绝是同一个判定。
 void name_the_cells_this_bone_can_hold(AppSession &owner, const Scene &scene, int bone, AppPose *pose) {
-    const std::size_t model = owner.current_model();
+    const std::size_t model = owner.current_model().index;
     if (bone < 0 || model >= scene.models.size())
         return;
     const DeformSkeleton &skeleton = scene.models[model].skeleton;
