@@ -113,4 +113,5 @@ $ mise run test --no-build --pattern "test_36_session_honesty|test_272_the_ledge
 - 为了让"程序一起来就有会话"不把面板抢走，动了一处界面机器：`AppSession::session_generation()` 在每次装载 / 打开工程 / 新建工程时加一，`TimeView` 记下自己挂的是哪一代（`attached_to(session, generation)` / `holds_generation()`），`the_catch_up_seam` 与 `refresh` 只在代数换掉时才重挂。原因：窗口现在永远有一份会话，而 `timeline_probe` 那一类探针把自己的会话挂到同一个面板上，窗口的 catch-up 原来靠"窗口没有会话"才不抢——不补这一处，`test_36` / `test_194` / `test_204` 会在中途读到被换掉的面板。探针那两个 `attach_session` 因此要交上窗口那一刻的代数（`src/gui/timeline_cli.cpp`）。
 - `i18n/catalog.tsv` 多一行 `structure.kind.project`（`Project` / `工程`）。
 - `tests/test_82_i18n_catalog.py`：时间视图那一格现在念 `time_view.data`（带值），属性面板那一格念 `prop.state.model`，所以那两处判据改成"目录那一行把占位符填上之后一字不差"。
+- 合并时补了一处判据：便携包那条窗口判据的第 ④ 项原来钉的是"新建工程之后会话都没有"（`has_session=0`）。本票把新建工程变成"开一份空工程"，于是那一项自己红了（`mise run pack` 里的 `[FAIL] (4) new project`）——它判的是旧行为，不是产品坏了。改成 `has_session=1 has_model=0 has_motion=0`（会话还在、模型没了），成功那一句也照着说。
 - 票 05 / 06 可以直接接着用：`RowKind::Project`、`project_only`、`project:0` 这一行身份、`AppSession::suggested_project_name()`（现在是公开的）、`TimelineRequest::empty_project`、`TimelineFrameSample::results`。
