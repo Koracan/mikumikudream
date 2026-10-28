@@ -25,6 +25,7 @@ for _path in (HERE,):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+from door_support import door_script  # noqa: E402
 from test_28_gui_screenshot import png_pixels  # noqa: E402
 from test_62_viewport_timeline_binding import run_gui, text_of, viewports  # noqa: E402
 
@@ -197,9 +198,7 @@ class TheShotEntryDrawsTheFrameTest(unittest.TestCase):
     def run_window():
         script = os.path.join(TMP, "the-window-run.py")
         with open(script, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write("import mmdm\n"
-                         "mmdm.invoke_operator('open_model', path=%r)\n"
-                         "mmdm.invoke_operator('open_motion', path=%r)\n" % (MODEL, MOTION))
+            handle.write("import mmdm\n" + door_script(MODEL, MOTION))
         proc = run_gui("python", "--profile", "none", "--script", script,
                        "--shot", shot_path("window-probe-shot.png"), platform="windows")
         blob = text_of(proc)

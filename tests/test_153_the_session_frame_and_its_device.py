@@ -44,6 +44,7 @@ from api_json_support import WAYS_KEY, operator_face  # noqa: E402
 from test_28_gui_screenshot import png_ihdr, png_pixels  # noqa: E402
 #   那批灰格与它那条门槛只有一处口径（tests/test_152 的 [T152-overlays] 那一族），这里借它。
 from test_152_one_command_one_png import FLOOR_BAND, MIN_GRID_PIXELS, floor_grey  # noqa: E402
+from door_support import door_script  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
 import hashing  # noqa: E402
@@ -101,6 +102,14 @@ def run_operator(port, name, params):
 
 def run_script(port, code):
     return port.ask_json({"op": "run_script", "script": "import mmdm\n" + code})
+
+
+def model_path():
+    return os.path.join(FIXTURES, MODEL + ".pmx")
+
+
+def motion_path():
+    return os.path.join(FIXTURES, MOTION + ".vmd")
 
 
 def state_of(answer):
@@ -198,12 +207,8 @@ class TheSessionWayWritesOneFrameTest(unittest.TestCase):
         cls.port = PortOnAHostWithNoWindow(label="t153-frame")
         if cls.port.port is None:
             raise AssertionError("the background host opened no control port at all")
-        loaded = run_script(cls.port, (
-            "mmdm.invoke_operator('open_model', path=%r)\n"
-            "mmdm.invoke_operator('open_motion', path=%r)\n"
-            "mmdm.invoke_operator('set_frame', frame=%d)\n"
-            % (os.path.join(FIXTURES, MODEL + ".pmx"),
-               os.path.join(FIXTURES, MOTION + ".vmd"), FRAME)))
+        loaded = run_script(cls.port, door_script(model_path(), motion_path())
+                            + "mmdm.invoke_operator('set_frame', frame=%d)\n" % FRAME)
         if not loaded.get("ok"):
             raise AssertionError("the fixture never got loaded, so every arm below spins on nothing: %s"
                                  % fold(json.dumps(loaded)))
@@ -323,12 +328,8 @@ class TheSessionsDisplaySwitchesReachThePictureTest(unittest.TestCase):
         cls.port = PortOnAHostWithNoWindow(label="t153-display")
         if cls.port.port is None:
             raise AssertionError("the background host opened no control port at all")
-        loaded = run_script(cls.port, (
-            "mmdm.invoke_operator('open_model', path=%r)\n"
-            "mmdm.invoke_operator('open_motion', path=%r)\n"
-            "mmdm.invoke_operator('set_frame', frame=%d)\n"
-            % (os.path.join(FIXTURES, MODEL + ".pmx"),
-               os.path.join(FIXTURES, MOTION + ".vmd"), FRAME)))
+        loaded = run_script(cls.port, door_script(model_path(), motion_path())
+                            + "mmdm.invoke_operator('set_frame', frame=%d)\n" % FRAME)
         if not loaded.get("ok"):
             raise AssertionError("the fixture never got loaded, so this arm spins on nothing: %s"
                                  % fold(json.dumps(loaded)))
@@ -387,8 +388,7 @@ class TheRenderDeviceCellTest(unittest.TestCase):
         cls.port = PortOnAHostWithNoWindow(label="t153-device")
         if cls.port.port is None:
             raise AssertionError("the background host opened no control port at all")
-        run_script(cls.port, "mmdm.invoke_operator('open_model', path=%r)\n"
-                             % os.path.join(FIXTURES, MODEL + ".pmx"))
+        run_script(cls.port, door_script(model_path()))
         cls.before = state_of(run_operator(cls.port, "state", {}))
         cls.on_the_cpu = run_operator(cls.port, "set_render_device", {"device": "cpu"})
         cls.after_cpu = state_of(run_operator(cls.port, "state", {}))
@@ -440,10 +440,8 @@ class TheProjectFileDoesNotCarryTheCellTest(unittest.TestCase):
         cls.project = out_path("the-session.project.json")
         if os.path.isfile(cls.project):
             os.remove(cls.project)
-        cls.saved = run_script(cls.port, (
-            "mmdm.invoke_operator('open_model', path=%r)\n"
-            "mmdm.invoke_operator('save_project', path=%r)\n"
-            % (os.path.join(FIXTURES, MODEL + ".pmx"), cls.project)))
+        cls.saved = run_script(cls.port, door_script(model_path())
+                               + "mmdm.invoke_operator('save_project', path=%r)\n" % cls.project)
         cls.reopened = run_script(cls.port, "mmdm.invoke_operator('open_project', path=%r)\n"
                                             % cls.project)
         cls.after = state_of(run_operator(cls.port, "state", {}))
@@ -521,8 +519,7 @@ class TheSessionWayRefusesTheHeadlessParametersTest(unittest.TestCase):
         cls.port = PortOnAHostWithNoWindow(label="t153-params")
         if cls.port.port is None:
             raise AssertionError("the background host opened no control port at all")
-        run_script(cls.port, "mmdm.invoke_operator('open_model', path=%r)\n"
-                             % os.path.join(FIXTURES, MODEL + ".pmx"))
+        run_script(cls.port, door_script(model_path()))
         cls.arms = {}
         for name, value in (("model", os.path.join(FIXTURES, MODEL + ".pmx")), ("motion", "x.vmd"),
                             ("start", "0"), ("frame", str(FRAME)), ("gizmo", "off"), ("grid", "off"),
@@ -594,8 +591,7 @@ class TheCriterionCanGoRedTest(unittest.TestCase):
         cls.port = PortOnAHostWithNoWindow(label="t153-counter-proof")
         if cls.port.port is None:
             raise AssertionError("the background host opened no control port at all")
-        run_script(cls.port, "mmdm.invoke_operator('open_model', path=%r)\n"
-                             % os.path.join(FIXTURES, MODEL + ".pmx"))
+        run_script(cls.port, door_script(model_path()))
         run_script(cls.port, "mmdm.invoke_operator('set_frame', frame=%d)\n" % FRAME)
         cls.state = state_of(run_operator(cls.port, "state", {}))
         cls.appearance = state_of(run_operator(cls.port, "appearance", {}))
