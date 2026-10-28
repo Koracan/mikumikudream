@@ -37,6 +37,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import fixture_bytes as fb  # noqa: E402
+from door_support import door  # noqa: E402
 from test_248_a_multi_model_project_survives_the_round_trip import (  # noqa: E402
     model_segments, with_second_model)
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
@@ -295,8 +296,9 @@ class TheMotionLandsOnTheCurrentModel(unittest.TestCase):
         port = PortOnAHostWithNoWindow("t282-profile")
         port.__enter__()
         self.addCleanup(port.close)
-        self.assertTrue(self.ask(port, "open_model", path=PAIR)["ok"], "the first model cannot be opened")
-        self.assertTrue(self.ask(port, "open_motion", path=MOTION)["ok"], "the first motion cannot be imported")
+        for operator, params in door(PAIR, MOTION):
+            self.assertTrue(self.ask(port, operator, **params)["ok"],
+                            "the %s call of the door was refused: %r" % (operator, params))
         self.assertTrue(self.ask(port, "add_model", path=PAIR_B)["ok"], "the second model cannot be added")
         key = self.ask(port, "set_controller_value", name=BONE, frame=EDIT_FRAME, position="0,0,0")
         self.assertTrue(key["ok"], "a key cannot be written on the second model: %r" % (key.get("text"),))

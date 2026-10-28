@@ -27,6 +27,7 @@ for _extra in (HERE, os.path.join(ROOT, "tools")):
     if _extra not in sys.path:
         sys.path.insert(0, _extra)
 
+from door_support import door_script  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
 import tmp_root  # noqa: E402
 
@@ -45,9 +46,6 @@ TAG = re.compile(r"^" + MARK + r"(?P<tag>[a-z]+) (?P<json>\{.*\})$")
 SCRIPT = r'''
 import json
 import mmdm
-
-MODEL = @MODEL@
-MOTION = @MOTION@
 
 VIEW_CELLS = ("rows", "selected_rows", "selected_row_identities", "selected_identities",
               "selected_identity", "main_mark_rows", "main_mark_identity", "indentation",
@@ -82,8 +80,7 @@ def say(tag, **cells):
     print("T213 " + tag + " " + json.dumps(cells, ensure_ascii=False, sort_keys=True))
 
 
-named("open_model", path=MODEL)
-named("open_motion", path=MOTION)
+@DOOR@
 rows = named("row_model").get("rows") or []
 say("levels", rows=[{"identity": entry.get("identity"), "kind": entry.get("kind"),
                      "level": entry.get("level")} for entry in rows])
@@ -112,7 +109,7 @@ def the_window():
     if not os.path.isdir(TMP):
         os.makedirs(TMP)
     path = os.path.join(TMP, "whole-selection.py")
-    body = SCRIPT.replace("@MODEL@", repr(MODEL)).replace("@MOTION@", repr(MOTION))
+    body = SCRIPT.replace("@DOOR@", door_script(MODEL, MOTION))
     with open(path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(body)
     environment = gui_environment()

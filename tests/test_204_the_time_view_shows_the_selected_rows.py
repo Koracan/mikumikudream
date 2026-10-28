@@ -23,6 +23,7 @@ for _extra in (HERE, os.path.join(ROOT, "tools")):
     if _extra not in sys.path:
         sys.path.insert(0, _extra)
 
+from door_support import door_script  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
 import tmp_root  # noqa: E402
 
@@ -69,8 +70,7 @@ def said_row(**params):
     return said("structure_row", **params)
 
 
-mmdm.invoke_operator("open_model", path=@MODEL@)
-mmdm.invoke_operator("open_motion", path=@MOTION@)
+@DOOR@
 say("ROWS", "all", mmdm.invoke_operator("row_model")["data"])
 say("VIEW", "nothing", view())
 say("SAID", "arm", said_row(row=@FIRST@))
@@ -109,8 +109,7 @@ say("VIEW", "undone", view())
 
 say("SAID", "new", said("new_project"))
 say("VIEW", "reset", view())
-say("SAID", "open2", said("open_model", path=@MODEL@))
-say("SAID", "openm2", said("open_motion", path=@MOTION@))
+@DOOR@
 say("VIEW", "second", view())
 say("SAID", "third", said_row(row=@FIRST@))
 say("VIEW", "second_selected", view())
@@ -143,7 +142,7 @@ def run_window():
     for name in ("MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS",
                  "MMDM_WINDOW_SYNC_HALF", "MMDM_OPERATOR_NO_ACCOUNTING", "MMDM_OPERATOR_READING_ARM"):
         env.pop(name, None)
-    body = (SCRIPT.replace("@MODEL@", repr(MODEL)).replace("@MOTION@", repr(MOTION))
+    body = (SCRIPT.replace("@DOOR@", door_script(MODEL, MOTION))
             .replace("@PROJECT_BEFORE@", repr(PROJECT_BEFORE))
             .replace("@PROJECT_AFTER_LEVELS@", repr(PROJECT_AFTER_LEVELS))
             .replace("@FIRST@", repr(TARGETS[0])).replace("@SECOND@", repr(TARGETS[1]))
