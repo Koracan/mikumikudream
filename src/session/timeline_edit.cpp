@@ -556,6 +556,14 @@ FrameIndex TimelineSession::camera_track_max_frame() const {
     return true_max;
 }
 
+FrameIndex TimelineSession::live_end_frame() const {
+    PhaseTimer timer(Phase::OutlineAndLiveRange);
+    FrameIndex live = camera_track_max_frame();
+    for (const ModelInstance &instance : scene_.models)
+        live = std::max(live, max_motion_key_frame(instance.motion));
+    return live;
+}
+
 MotionRange TimelineSession::refresh_after_edit(std::size_t model) {
     return recompute_the_range(model, "after the edit");
 }

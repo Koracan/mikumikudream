@@ -388,11 +388,9 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     scene_.timeline.end = static_cast<FrameIndex>(end_frame);
     scene_.timeline.fps = kTimelineFPS;
     if (!request.project_load_path.empty()) {
-        const FrameIndex live = true_max_key_frame(kTheModelTheSessionIsBornOn);
+        //   末尾是全部实例的键与镜头轨算出来的：场景里有几份，就有几份材料（不是"当前那一份"，也不是第 0 份）。
+        const FrameIndex live = live_end_frame();
         const FrameIndex record = static_cast<FrameIndex>(end_frame);
-        //   0 份模型的工程没有"那一份模型的 max_frame"要写：末尾仍是按键算出来的派生量（0）。
-        if (!scene_.models.empty())
-            scene_.models[kTheModelTheSessionIsBornOn].motion.max_frame = live;
         scene_.timeline.end = live;
         meta_.log.push_back(
             "[INFO] timeline: project file loaded: the end frame is a DERIVED quantity - the live value recomputed from the keys = " +
@@ -804,6 +802,17 @@ bool TimelineSession::load_motion_into(std::size_t model, const std::string &pat
             carrier_.first_difference = reproduction.first_difference;
             for (const std::string &text : reproduction.warnings)
                 log_.push_back("[WARN] vmd: " + text);
+            //   这一趟的判词说出来（与打开一份工程那一路同一个说法）：读它的人要知道这一份能不能原样写回去。
+            if (!reproduction.ok) {
+                log_.push_back(
+                    "[WARN] motion_edit.carrier: the carrier self-check cannot run to the end (re-encoding failed:" +
+                    reproduction.error +
+                    ") => whether this motion reproduces byte for byte has NO VERDICT (the write-back says so too)");
+            } else if (reproduction.matches_source) {
+                log_.push_back("[INFO] " + carrier_identical_text(carrier_));
+            } else {
+                log_.push_back("[WARN] " + carrier_not_reproducible_text(carrier_));
+            }
         } else {
             carrier_.unchecked_reason = "the original bytes of the imported motion cannot be read (" + source_error +
                                         ") => the reproducibility of the carrier has NO VERDICT (it is not passed)";
@@ -814,16 +823,6 @@ bool TimelineSession::load_motion_into(std::size_t model, const std::string &pat
     const MotionRange range = refresh_after_edit(model);
     meta_.end_frame = static_cast<int>(scene_.timeline.end);
     meta_.motion_path = scene_.models[model].motion_source;
-    if (const char *shrink = mmdm::environment("MMDM_TIMELINE_SHRINK_LAST_FRAME");
-        shrink != nullptr && std::strcmp(shrink, "1") == 0) {
-        std::vector<std::string> deleted;
-        std::string shrink_problem;
-        shrink_last_frame_keys(model, &deleted, &shrink_problem);
-        log_.push_back("[INFO] timeline: after the $MMDM_TIMELINE_SHRINK_LAST_FRAME=1 injection on the imported"
-                       " motion: model " +
-                       std::to_string(model) + ", " + std::to_string(deleted.size()) + " bone keys deleted" +
-                       (shrink_problem.empty() ? "" : ("(named:" + shrink_problem + ")")));
-    }
     const std::size_t camera_keys = camera_motion.camera_keyframes.size();
     if (installed != nullptr) {
         installed->bone_keys = scene_.models[model].motion.bone_keyframe_count();
@@ -838,8 +837,7 @@ bool TimelineSession::load_motion_into(std::size_t model, const std::string &pat
         " camera key(s) of the file were NOT loaded - the camera track lives on the SCENE and this door does not"
         " touch it); the other model instances keep their own motion; live end " +
         std::to_string(range.timeline_end_before) + " -> " + std::to_string(range.timeline_end_after));
-    //   动作落地就是这次装载完成的时刻：装载期的注入在这里看得到这几份键与新范围。
-    return finish_the_load(error);
+    return true;
 }
 
 bool TimelineSession::load_camera_track(const std::string &path, CameraTrackInstall *installed, std::string *error) {
