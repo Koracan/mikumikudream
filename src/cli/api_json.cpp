@@ -41,7 +41,13 @@ namespace {
 //   (model_identity / model_index / model_order, the two current-model cells absent when the scene
 //   holds none); the project file is written as version 3. A reader of /16 has none of those
 //   operators and cannot tell which model is the one being edited.
-const char kApiJsonSchema[] = "mmdm.api/17";
+//   /17 -> /18: the session holds no model. open_model is gone - a session is opened by its own entry and
+//   a model is appended by import_model, so import_model no longer creates the session - two doors for the
+//   scene's camera track join (open_camera / export_camera), every operator that acts on one model names
+//   it by identity (#3, left out = the current model), and evidence's answer carries the six cells of the
+//   product it names. A reader of /17 calls an operator that is no longer there, and cannot name the model
+//   a call is about.
+const char kApiJsonSchema[] = "mmdm.api/18";
 
 std::string quoted(const std::string &value) { return json::quote(value); }
 

@@ -153,11 +153,14 @@ nothing was done, and the same exit code comes back.
 ## Reading an answer
 
 An ordinary answer carries the session's state and nothing else that costs something: the digest
-of the session's edit data, the bytes of the product this session's motion would write back and
+of the session's edit data, the bytes of the product the model a request names would write back and
 their sha, the identity of the batch the viewport would upload, the readings the window's panels
 hold, and how long each phase of the work has taken so far are absent from it. They appear only
 in the answer to a request that names them: mmdm.invoke_operator('evidence')['data'] produces the
-digest with the product's byte count and its sha, mmdm.invoke_operator('appearance')['data']
+product of the model that request named - which model it is by position and by identity, how many
+bones it has, the byte count and the sha of those bytes, and how many bone, morph and camera keys
+are in them (a model's product carries no camera key: the scene's camera track is the scene's, and
+a request that names no model means the current one) - and mmdm.invoke_operator('appearance')['data']
 produces the identity of the batch it would upload (a few counted cells, not a digest), that
 batch's content digest, the frame it is for, and its vertex and index counts, and the readings the
 panels hold, the phase accumulations and the window's own readings are the control port's own
