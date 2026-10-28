@@ -36,6 +36,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 import ground_truth  # noqa: E402
 import hashing  # noqa: E402
+from door_support import door  # noqa: E402
 import tmp_root  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
@@ -359,8 +360,8 @@ class TheTwoArmsGetOneConstraintAndTwoControllersEachTest(unittest.TestCase):
     def setUpClass(cls):
         os.makedirs(WORK, exist_ok=True)
         with PortOnAHostWithNoWindow("t242-build") as port:
-            for operator, path in (("open_model", MODEL), ("open_motion", MOTION)):
-                ran(ask(port, operator, path=path), "%s %s" % (operator, path))
+            for operator, params in door(MODEL, MOTION):
+                ran(ask(port, operator, **params), "%s %s" % (operator, params))
             cls.before = save_project(port, "before.project.json")
             cls.answer = ask(port, "build_controllers")
             cls.built = graph_cells(ran(cls.answer, "build_controllers"), "build_controllers")
@@ -377,8 +378,8 @@ class TheTwoArmsGetOneConstraintAndTwoControllersEachTest(unittest.TestCase):
         cls.model = inspect_model(MODEL)
         cls.text = graph_text(cls.after)
         with PortOnAHostWithNoWindow("t242-derive") as port:
-            for operator, path in (("open_model", MODEL), ("open_motion", MOTION)):
-                ran(ask(port, operator, path=path), "%s %s" % (operator, path))
+            for operator, params in door(MODEL, MOTION):
+                ran(ask(port, operator, **params), "%s %s" % (operator, params))
             ran(ask(port, "build_ik_graph"), "build_ik_graph")
             cls.derived_project = save_project(port, "derived.project.json")
         cls.derived_text = graph_text(cls.derived_project)
@@ -513,8 +514,8 @@ class TheTwoArmsGetOneConstraintAndTwoControllersEachTest(unittest.TestCase):
             self.assertNotIn(name, bones, "the generated controller %r is also a bone of this model" % (name,))
         self.assertEqual(len(set(names)), 4, "the two sides do not carry four distinct controller names: %r" % (names,))
         with PortOnAHostWithNoWindow("t242-again") as port:
-            for operator, path in (("open_model", MODEL), ("open_motion", MOTION)):
-                ran(ask(port, operator, path=path), "%s %s" % (operator, path))
+            for operator, params in door(MODEL, MOTION):
+                ran(ask(port, operator, **params), "%s %s" % (operator, params))
             ran(ask(port, "build_controllers"), "build_controllers (second session)")
             again = graph_text(save_project(port, "again.project.json"))
         second = sorted([one.get("goal.controller", "") for one in generated_entries(again)] +
@@ -559,8 +560,8 @@ class TheGeneratedControllersAreControllersTest(unittest.TestCase):
     def setUpClass(cls):
         os.makedirs(WORK, exist_ok=True)
         with PortOnAHostWithNoWindow("t242-address") as port:
-            for operator, path in (("open_model", MODEL), ("open_motion", MOTION)):
-                ran(ask(port, operator, path=path), "%s %s" % (operator, path))
+            for operator, params in door(MODEL, MOTION):
+                ran(ask(port, operator, **params), "%s %s" % (operator, params))
             ran(ask(port, "build_controllers"), "build_controllers")
             cls.generated = save_project(port, "addressed.project.json")
             cls.generated_reading = controller_cells(
@@ -631,8 +632,8 @@ class TheWholeThingIsOneUndoStepTest(unittest.TestCase):
     def setUpClass(cls):
         os.makedirs(WORK, exist_ok=True)
         with PortOnAHostWithNoWindow("t242-undo") as port:
-            for operator, path in (("open_model", MODEL), ("open_motion", MOTION)):
-                ran(ask(port, operator, path=path), "%s %s" % (operator, path))
+            for operator, params in door(MODEL, MOTION):
+                ran(ask(port, operator, **params), "%s %s" % (operator, params))
             cls.before = save_project(port, "undo-before.project.json")
             cls.depth_before = ran(ask(port, "state"), "state").get("data", {})
             ran(ask(port, "build_controllers"), "build_controllers")
@@ -724,8 +725,8 @@ class AGraphThatIsNotThisOneIsRefusedUnlessForcedTest(unittest.TestCase):
     def setUpClass(cls):
         os.makedirs(WORK, exist_ok=True)
         with PortOnAHostWithNoWindow("t242-force") as port:
-            for operator, path in (("open_model", MODEL), ("open_motion", MOTION)):
-                ran(ask(port, operator, path=path), "%s %s" % (operator, path))
+            for operator, params in door(MODEL, MOTION):
+                ran(ask(port, operator, **params), "%s %s" % (operator, params))
             ran(ask(port, "build_controllers"), "build_controllers")
             cls.plain = save_project(port, "force-plain.project.json")
         cls.generated_text = graph_text(cls.plain)
@@ -776,8 +777,8 @@ class AModelWhoseChainCannotBeRecognizedIsRefusedByNameTest(unittest.TestCase):
     def setUpClass(cls):
         os.makedirs(WORK, exist_ok=True)
         with PortOnAHostWithNoWindow("t242-refused") as port:
-            for operator, path in (("open_model", LEG_MODEL), ("open_motion", LEG_MOTION)):
-                ran(ask(port, operator, path=path), "%s %s" % (operator, path))
+            for operator, params in door(LEG_MODEL, LEG_MOTION):
+                ran(ask(port, operator, **params), "%s %s" % (operator, params))
             cls.before = save_project(port, "refused-model-before.project.json")
             cls.answer = ask(port, "build_controllers")
             cls.after = save_project(port, "refused-model-after.project.json")
@@ -809,15 +810,15 @@ class TheFoldRightAfterGeneratingIsTheSourceActionTest(unittest.TestCase):
         os.makedirs(WORK, exist_ok=True)
         cls.source_bytes = read_bytes(MOTION)
         with PortOnAHostWithNoWindow("t242-fold") as port:
-            for operator, path in (("open_model", MODEL), ("open_motion", MOTION)):
-                ran(ask(port, operator, path=path), "%s %s" % (operator, path))
+            for operator, params in door(MODEL, MOTION):
+                ran(ask(port, operator, **params), "%s %s" % (operator, params))
             cls.before = save_project(port, "fold-before.project.json")
             ran(ask(port, "build_controllers"), "build_controllers")
             cls.reading = graph_cells(ran(ask(port, "ik_graph"), "ik_graph"), "ik_graph")
             cls.after = save_project(port, "fold-after.project.json")
         with PortOnAHostWithNoWindow("t242-fold-derive") as port:
-            for operator, path in (("open_model", MODEL), ("open_motion", MOTION)):
-                ran(ask(port, operator, path=path), "%s %s" % (operator, path))
+            for operator, params in door(MODEL, MOTION):
+                ran(ask(port, operator, **params), "%s %s" % (operator, params))
             ran(ask(port, "build_ik_graph"), "build_ik_graph (a derivation of this model's own IK)")
             cls.derived = save_project(port, "fold-derived.project.json")
         cls.derived_path = work("derived.ikgraph")
@@ -910,13 +911,15 @@ class MikuGetsTheArmPairAndKeepsItsOwnChainsTest(unittest.TestCase):
         os.makedirs(WORK, exist_ok=True)
         cls.path = ground_truth.require_miku()
         with PortOnAHostWithNoWindow("t242-miku") as port:
-            ran(ask(port, "open_model", path=cls.path), "open_model %s" % cls.path)
+            for operator, params in door(cls.path):
+                ran(ask(port, operator, **params), "%s %s" % (operator, params))
             cls.before = save_project(port, "miku-before.project.json")
             cls.answer = ask(port, "build_controllers")
             cls.reading = graph_cells(ran(cls.answer, "build_controllers"), "build_controllers")
             cls.after = save_project(port, "miku-after.project.json")
         with PortOnAHostWithNoWindow("t242-miku-derive") as port:
-            ran(ask(port, "open_model", path=cls.path), "open_model %s" % cls.path)
+            for operator, params in door(cls.path):
+                ran(ask(port, operator, **params), "%s %s" % (operator, params))
             ran(ask(port, "build_ik_graph"), "build_ik_graph")
             cls.derived_project = save_project(port, "miku-derived.project.json")
         cls.model = inspect_model(cls.path)

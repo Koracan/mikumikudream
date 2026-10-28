@@ -44,6 +44,7 @@ for _extra in (HERE, os.path.join(ROOT, "tools")):
     if _extra not in sys.path:
         sys.path.insert(0, _extra)
 
+from door_support import door_script  # noqa: E402
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 
 import bone_overlay_models as models  # noqa: E402
@@ -140,7 +141,7 @@ def snapshot(tag):
     say("DIGEST " + tag, {"value": digest()})
     say("KEYS " + tag, keys())
 
-named("open_model", path=MODEL)
+@DOOR@
 
 # 一至五：五根骨各读一次面板的开关
 for BONE in range(5):
@@ -215,7 +216,8 @@ def probe_environment():
 
 
 def the_script():
-    text = SCRIPT.replace("NAMES", repr(NAMES)).replace("MODEL", repr(model_path()))
+    text = SCRIPT.replace("@DOOR@", door_script(model_path())).replace("NAMES", repr(NAMES)) \
+        .replace("MODEL", repr(model_path()))
     for name, value in (("WHOLE", WHOLE), ("TURNS", TURNS), ("STILL", STILL), ("FIXED", FIXED), ("MOVES", MOVES)):
         text = text.replace(name, str(value))
     return text

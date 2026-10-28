@@ -44,6 +44,7 @@ for _extra in (HERE, os.path.join(ROOT, "tools")):
     if _extra not in sys.path:
         sys.path.insert(0, _extra)
 
+from door_support import door_script  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
 
 import tmp_root  # noqa: E402
@@ -94,8 +95,7 @@ def keys_of(bone):
     return []
 
 
-mmdm.invoke_operator("open_model", path=@MODEL@)
-mmdm.invoke_operator("open_motion", path=@MOTION@)
+@DOOR@
 say("KEYMAP", mmdm.invoke_operator("keymap")["data"])
 say("SAID row", said("structure_row", row=@BONE_ROW@))
 say("SAID focus_tree", said("window_focus", widget=@TREE@))
@@ -149,7 +149,7 @@ say("KEYS after_input", {"bone0": keys_of(0)})
 say("SAID console_off", said("toggle_panel", panel="console"))
 cells("CELL after_console")
 '''
-SCRIPT = (SCRIPT.replace("@MODEL@", repr(MODEL)).replace("@MOTION@", repr(MOTION))
+SCRIPT = (SCRIPT.replace("@DOOR@", door_script(MODEL, MOTION))
           .replace("@BONE_ROW@", repr(BONE_ROW)).replace("@TREE@", repr(TREE))
           .replace("@DRAG_X@", repr(DRAG_TO[0])).replace("@DRAG_Y@", repr(DRAG_TO[1]))
           .replace("@ON_X@", repr(DRAG_ON[0])).replace("@ON_Y@", repr(DRAG_ON[1])))

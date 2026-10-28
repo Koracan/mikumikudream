@@ -44,6 +44,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+from door_support import door_script  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
 
 import tmp_root  # noqa: E402
@@ -94,9 +95,7 @@ PUMPS = 600
 FAR_FRAME = 5
 SELECTED_BONE = 1
 
-OPEN_THE_FIXTURE = ("import mmdm\n"
-                    "mmdm.invoke_operator('open_model', path=%r)['data']\n"
-                    "mmdm.invoke_operator('open_motion', path=%r)['data']\n" % (MODEL, MOTION))
+OPEN_THE_FIXTURE = "import mmdm\n" + door_script(MODEL, MOTION)
 
 
 _FACE = {}

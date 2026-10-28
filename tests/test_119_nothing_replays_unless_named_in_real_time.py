@@ -19,6 +19,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+from door_support import door_script                     # noqa: E402
 from ground_truth import require_lamb, require_miku      # noqa: E402
 import hashing                                          # noqa: E402
 from test_92_control_port import Port                    # noqa: E402
@@ -228,9 +229,8 @@ def edit_witness_request():
 
 
 def entries(preview):
-    plan = [{"kind": "declare", "frame": DEPTHS[0], "lines": [
-        "mmdm.invoke_operator('open_model', path=%r)['data']" % require_miku(),
-        "mmdm.invoke_operator('open_motion', path=%r)['data']" % require_lamb(),
+    plan = [{"kind": "declare", "frame": DEPTHS[0],
+             "lines": door_script(require_miku(), require_lamb()).splitlines() + [
         "mmdm.invoke_operator('set_preview', name=%r)['data']" % preview,
         "mmdm.invoke_operator('select_bone', index=%d)['data']" % BONE,
         "mmdm.invoke_operator('set_frame', frame=%d)['data']" % DEPTHS[0],

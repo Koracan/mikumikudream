@@ -29,6 +29,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+from door_support import door_script  # noqa: E402
 from test_59_window_wiring import (  # noqa: E402
     menu_rows, run_script_probe, steps, text_of,
 )
@@ -316,7 +317,7 @@ def the_menu_path_run():
     saved = work("menu-path-saved.project.json")
     answers = (SAVE, saved, DISCARD, CANCEL, FIXTURE_MOTION)
     proc = run_script_probe(
-            call("open_model", path=FIXTURE_MODEL), call("open_motion", path=FIXTURE_MOTION),
+            *door_script(FIXTURE_MODEL, FIXTURE_MOTION).splitlines(),
             refused(call("trigger_action", action=QUIT_ROW)),
             *EDIT_OPS,
             refused(call("trigger_action", action=QUIT_ROW)),
@@ -361,49 +362,49 @@ class TheMenuPathTest(unittest.TestCase):
         self.assertIn(SAVE_ROW, self.menu, self.blob)
         target = self.menu[SAVE_ROW]["target"]
         self.assertTrue(target, self.menu[SAVE_ROW])
-        problems = landed_problems("the save branch of the quit flow", self.quits.get(5), target)
+        problems = landed_problems("the save branch of the quit flow", self.quits.get(6), target)
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_nothing_unsaved_is_never_asked_about_and_the_three_branches_go_where_they_belong(self):
         problems = []
-        problems += quit_problems("the clean quit (#2)", self.quits.get(2),
-                                  state_of(self.proc, 2)["state_fields"],
+        problems += quit_problems("the clean quit (#3)", self.quits.get(3),
+                                  state_of(self.proc, 3)["state_fields"],
                                   {"dirty": "0", "asked": "0", "branch": CLEAN, "closes": "1"})
-        problems += quit_problems("the quit with unsaved changes (#5)", self.quits.get(5),
-                                  state_of(self.proc, 5)["state_fields"],
+        problems += quit_problems("the quit with unsaved changes (#6)", self.quits.get(6),
+                                  state_of(self.proc, 6)["state_fields"],
                                   {"dirty": "1", "asked": "1", "branch": SAVE, "closes": "1",
                                    "after_dirty": "0"})
-        problems += quit_problems("the quit right after that save (#6)", self.quits.get(6),
-                                  state_of(self.proc, 6)["state_fields"],
+        problems += quit_problems("the quit right after that save (#7)", self.quits.get(7),
+                                  state_of(self.proc, 7)["state_fields"],
                                   {"dirty": "0", "asked": "0", "branch": CLEAN, "closes": "1"})
-        problems += quit_problems("the discard branch (#8)", self.quits.get(8),
-                                  state_of(self.proc, 8)["state_fields"],
-                                  {"dirty": "1", "asked": "1", "branch": DISCARD, "closes": "1"})
-        problems += quit_problems("the cancel branch (#9)", self.quits.get(9),
+        problems += quit_problems("the discard branch (#9)", self.quits.get(9),
                                   state_of(self.proc, 9)["state_fields"],
+                                  {"dirty": "1", "asked": "1", "branch": DISCARD, "closes": "1"})
+        problems += quit_problems("the cancel branch (#10)", self.quits.get(10),
+                                  state_of(self.proc, 10)["state_fields"],
                                   {"dirty": "1", "asked": "1", "branch": CANCEL, "closes": "0"})
-        problems += quit_problems("the clean quit (#11)", self.quits.get(11),
-                                  state_of(self.proc, 11)["state_fields"],
+        problems += quit_problems("the clean quit (#12)", self.quits.get(12),
+                                  state_of(self.proc, 12)["state_fields"],
                                   {"dirty": "0", "asked": "0", "branch": CLEAN, "closes": "1"})
         problems += choice_problems("the menu path", self.taken, self.quits)
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_answers_taken_are_exactly_the_planned_ones(self):
-        plan = [(2, 0, "there is nothing unsaved: nothing may be asked about"),
-                (5, 2, "one question (the three branches) plus the one path the save branch asks for while"
+        plan = [(3, 0, "there is nothing unsaved: nothing may be asked about"),
+                (6, 2, "one question (the three branches) plus the one path the save branch asks for while"
                        " the session has no landing place yet"),
-                (6, 0, "the save just moved the save point forward: nothing is unsaved any more"),
-                (8, 1, "one question, and the discard branch asks for no path"),
-                (9, 1, "one question, and the cancel branch asks for no path"),
-                (10, 0, "the menu row of that same script asks for no path either: the session has one by now"),
-                (11, 0, "nothing unsaved again: nothing may be asked about"),
-                (12, 1, "the closing op takes the last answer of the queue")]
+                (7, 0, "the save just moved the save point forward: nothing is unsaved any more"),
+                (9, 1, "one question, and the discard branch asks for no path"),
+                (10, 1, "one question, and the cancel branch asks for no path"),
+                (11, 0, "the menu row of that same script asks for no path either: the session has one by now"),
+                (12, 0, "nothing unsaved again: nothing may be asked about"),
+                (13, 1, "the closing op takes the last answer of the queue")]
         problems = question_plan_problems("the menu path", self.taken, plan, self.reading["answers"])
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_save_script_asks_for_a_path_only_while_the_session_has_none(self):
         asked = [entry for entry in paths_asked(self.proc) if entry["kind"] == "save-project"]
-        self.assertEqual([entry["op"] for entry in asked], [5],
+        self.assertEqual([entry["op"] for entry in asked], [6],
                          "the save step asked for a path %d time(s) (%r); it has to ask on the first save"
                          " (the session has no landing place yet) and never again after that: %s"
                          % (len(asked), [entry["op"] for entry in asked], self.blob))
@@ -412,7 +413,7 @@ class TheMenuPathTest(unittest.TestCase):
         self.assertEqual(asked[0]["path"], self.SAVED, asked[0])
         self.assertTrue(os.path.isfile(absolute(self.SAVED)), self.blob)
         self.assertNotEqual(self.saved_sha256, "", self.blob)
-        for index in (5, 6, 10, 11):
+        for index in (6, 7, 11, 12):
             self.assertEqual(state_of(self.proc, index)["state_fields"]["project"], self.SAVED,
                              state_of(self.proc, index)["raw"])
 
@@ -421,17 +422,17 @@ class TheMenuPathTest(unittest.TestCase):
 
     def test_the_save_point_moves_where_it_should_and_nowhere_else(self):
         readings = [
-            ("the state right after the model and motion load (#1)",
-             state_of(self.proc, 1)["state_fields"]["dirty"], "0",
+            ("the state right after the model and motion load (#2)",
+             state_of(self.proc, 2)["state_fields"]["dirty"], "0",
              "装载之后不算脏：存盘点就记在装载完成那一刻"),
-            ("the state right after the save branch (#5)", state_of(self.proc, 5)["state_fields"]["dirty"],
+            ("the state right after the save branch (#6)", state_of(self.proc, 6)["state_fields"]["dirty"],
              "0", "存盘成功之后不算脏：存盘点跟着那次成功的存盘走"),
-            ("the state right after the edit (#4)", state_of(self.proc, 4)["state_fields"]["dirty"],
+            ("the state right after the edit (#5)", state_of(self.proc, 5)["state_fields"]["dirty"],
              "1", "改动之后算脏：编辑数据比存盘点更靠后了"),
-            ("the state right after the menu row saved again (#10)",
-             state_of(self.proc, 10)["state_fields"]["dirty"], "0",
+            ("the state right after the menu row saved again (#11)",
+             state_of(self.proc, 11)["state_fields"]["dirty"], "0",
              "那一条脚本存回原处之后同样不算脏（存盘点只有一处记号）"),
-            ("the state right after the cancel branch (#9)", state_of(self.proc, 9)["state_fields"]["dirty"],
+            ("the state right after the cancel branch (#10)", state_of(self.proc, 10)["state_fields"]["dirty"],
              "1", "取消什么都没做：会话照旧算脏"),
         ]
         problems = save_point_problems("the menu path", readings)
@@ -445,7 +446,7 @@ class TheClosePathTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.proc = run_script_probe(
-            call("open_model", path=FIXTURE_MODEL), call("open_motion", path=FIXTURE_MOTION),
+            *door_script(FIXTURE_MODEL, FIXTURE_MOTION).splitlines(),
             *EDIT_OPS,
             refused(call("close_window")),
             refused(call("close_window")),
@@ -456,30 +457,30 @@ class TheClosePathTest(unittest.TestCase):
         cls.taken = answers_taken(cls.proc)
 
     def test_the_close_route_asks_once_and_the_cancelled_close_leaves_the_window_open(self):
-        problems = quit_problems("the cancelled close (#4)", self.quits.get(4),
-                                 state_of(self.proc, 4)["state_fields"],
+        problems = quit_problems("the cancelled close (#5)", self.quits.get(5),
+                                 state_of(self.proc, 5)["state_fields"],
                                  {"dirty": "1", "asked": "1", "branch": CANCEL, "closes": "0"})
         self.assertEqual(problems, [], "\n".join(problems))
-        reading = self.closes.get(4)
+        reading = self.closes.get(5)
         self.assertIsNotNone(reading, "the close route left no live widget reading:\n%s" % self.blob)
         self.assertEqual((reading["outcome_closes"], reading["window_visible"]), ("0", "1"),
                          "the flow decided to stay and the live widget has to say the window is still open:"
                          " %r" % (reading,))
 
     def test_the_discard_branch_really_closes_the_window(self):
-        problems = quit_problems("the discarded close (#5)", self.quits.get(5),
-                                 state_of(self.proc, 5)["state_fields"],
+        problems = quit_problems("the discarded close (#6)", self.quits.get(6),
+                                 state_of(self.proc, 6)["state_fields"],
                                  {"dirty": "1", "asked": "1", "branch": DISCARD, "closes": "1"})
         self.assertEqual(problems, [], "\n".join(problems))
-        reading = self.closes.get(5)
+        reading = self.closes.get(6)
         self.assertIsNotNone(reading, self.blob)
         self.assertEqual((reading["outcome_closes"], reading["window_visible"]), ("1", "0"),
                          "the flow decided to close and the live widget reading has to agree (the window is"
                          " really hidden): %r" % (reading,))
 
     def test_each_close_asked_exactly_once_and_asked_for_no_path(self):
-        plan = [(4, 1, "one question for that close, and the cancel branch asks for no path"),
-                (5, 1, "one question for that close, and the discard branch asks for no path")]
+        plan = [(5, 1, "one question for that close, and the cancel branch asks for no path"),
+                (6, 1, "one question for that close, and the discard branch asks for no path")]
         problems = question_plan_problems("the close route", self.taken, plan, len(self.ANSWERS))
         self.assertEqual(problems, [], "\n".join(problems))
         self.assertEqual(paths_asked(self.proc), [], self.blob)
@@ -489,15 +490,17 @@ class TheCleanCloseIsNeverAskedAboutTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.proc = run_script_probe(call("open_model", path=FIXTURE_MODEL), refused(call("close_window")))
+        cls.proc = run_script_probe(*door_script(FIXTURE_MODEL).splitlines(),
+                                    call("save_project", path=work("clean-close.project.json")),
+                                    refused(call("close_window")))
         cls.blob = text_of(cls.proc)
 
     def test_the_reading_says_it_was_not_asked_and_the_window_really_closed(self):
-        reading = quit_readings(self.proc).get(1)
-        problems = quit_problems("the clean close (#1)", reading, state_of(self.proc, 1)["state_fields"],
+        reading = quit_readings(self.proc).get(3)
+        problems = quit_problems("the clean close (#3)", reading, state_of(self.proc, 3)["state_fields"],
                                  {"dirty": "0", "asked": "0", "branch": CLEAN, "closes": "1"})
         self.assertEqual(problems, [], "\n".join(problems))
-        close = close_readings(self.proc).get(1)
+        close = close_readings(self.proc).get(3)
         self.assertIsNotNone(close, self.blob)
         self.assertEqual((close["outcome_closes"], close["window_visible"]), ("1", "0"), close)
 
@@ -510,7 +513,7 @@ class TheSaveThatFailsKeepsTheWindowOpenTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.proc = run_script_probe(
-            call("open_model", path=FIXTURE_MODEL), call("open_motion", path=FIXTURE_MOTION),
+            *door_script(FIXTURE_MODEL, FIXTURE_MOTION).splitlines(),
             *EDIT_OPS,
             refused(call("trigger_action", action=QUIT_ROW)),
             env={"MMDM_FILE_DIALOG_ANSWERS": SAVE + ";" + cls.TARGET})
@@ -522,15 +525,15 @@ class TheSaveThatFailsKeepsTheWindowOpenTest(unittest.TestCase):
         self.assertIn(self.TARGET, self.blob, self.blob)
 
     def test_the_window_does_not_close_and_nothing_is_written(self):
-        reading = quit_readings(self.proc).get(4)
-        problems = quit_problems("the save that failed (#4)", reading, state_of(self.proc, 4)["state_fields"],
+        reading = quit_readings(self.proc).get(5)
+        problems = quit_problems("the save that failed (#5)", reading, state_of(self.proc, 5)["state_fields"],
                                  {"dirty": "1", "asked": "1", "branch": SAVE, "closes": "0"})
         self.assertEqual(problems, [], "\n".join(problems))
         self.assertFalse(os.path.exists(absolute(self.TARGET)),
                          "the failed save left a file behind: %s" % self.TARGET)
         self.assertFalse(os.path.isdir(absolute(self.MISSING_DIR)),
                          "the save path created a directory on the user's behalf")
-        self.assertEqual(state_of(self.proc, 4)["state_fields"]["dirty"], "1",
+        self.assertEqual(state_of(self.proc, 5)["state_fields"]["dirty"], "1",
                          "the session has to stay dirty: nothing was saved")
 
 
@@ -540,7 +543,7 @@ _HEADLESS_REFUSAL_RUN = {}
 def the_headless_refusal_run():
     if _HEADLESS_REFUSAL_RUN:
         return _HEADLESS_REFUSAL_RUN
-    proc = run_script_probe(call("open_model", path=FIXTURE_MODEL), call("open_motion", path=FIXTURE_MOTION),
+    proc = run_script_probe(*door_script(FIXTURE_MODEL, FIXTURE_MOTION).splitlines(),
                             *EDIT_OPS,
                             refused(call("trigger_action", action=QUIT_ROW)),
                             call("edit_pose", component="pz", value=4))
@@ -565,7 +568,7 @@ class TheHeadlessQuestionIsANamedRefusalTest(unittest.TestCase):
         #   票 13 之后这一次跑跑的就是那个"报脚本自己得出的结论"的入口：脚本把这条拒绝接住了，所以它自己的
         #   结论是绿的（rc=0），而那一行还是把"这条调用没有跑成"及其理由点名印出来。
         self.assertEqual(self.proc.returncode, 0, self.blob)
-        self.assertIn("[FAIL] window op 4 trigger_action action=%s" % QUIT_ROW, self.blob)
+        self.assertIn("[FAIL] window op 5 trigger_action action=%s" % QUIT_ROW, self.blob)
 
     def test_the_refusal_says_which_queue_is_missing_and_both_ways_to_drive_it(self):
         said = self.blob
@@ -580,11 +583,11 @@ class TheHeadlessQuestionIsANamedRefusalTest(unittest.TestCase):
                           " drive this path\n%s" % (needle, fold(said)))
 
     def test_the_reading_says_it_was_not_asked_and_the_window_stayed(self):
-        problems = quit_problems("the quit with unsaved changes and nobody to ask (#4)",
-                                 self.reading["quits"].get(4), state_of(self.proc, 4)["state_fields"],
+        problems = quit_problems("the quit with unsaved changes and nobody to ask (#5)",
+                                 self.reading["quits"].get(5), state_of(self.proc, 5)["state_fields"],
                                  {"dirty": "1", "asked": "0", "branch": "-", "closes": "0"})
         self.assertEqual(problems, [], "\n".join(problems))
-        after = state_of(self.proc, 5)
+        after = state_of(self.proc, 6)
         self.assertEqual(after["ok"], "1",
                          "the op right after the refused quit did not run (%s): the window is gone or something"
                          " blocked this run (a modal exec() under a headless platform never returns)" % after)
