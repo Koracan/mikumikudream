@@ -10,7 +10,8 @@ namespace mmdm {
 enum class SessionCellWhen {
     Always,
     WithTheSession,
-    //   "当前模型有哪一份"那一格：0 份模型的会话里这一档缺席（不是报一个越界的 0）。
+    //   说的是当前那一份模型的几格（"有哪一份"、它的身份、路径、名字）：0 份模型的会话里这一档缺席
+    //   （不是报一个越界的 0，也不是报第 0 份的数）。
     WhenTheCurrentModelIsNamed,
     WhenEvidenceIsNamed,
     WhenAppearanceIsNamed,

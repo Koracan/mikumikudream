@@ -75,8 +75,8 @@ std::string describe_state(const AppState &state) {
     text += " selected_name=" + quote(state.selected_bone_name);
     text += " bones=" + std::to_string(state.bones);
     text += " account_lines=" + std::to_string(state.account_lines);
-    text += " model=" + quote(state.model_name);
-    //   没有当前模型时这两格读 "-"：0 不冒充"没有"。
+    //   没有当前模型时这三格读 "-"：0 不冒充"没有"。
+    text += " model=" + (state.current_model.present ? quote(state.model_name) : std::string("-"));
     text +=
         " model_index=" + (state.current_model.present ? std::to_string(state.current_model.index) : std::string("-"));
     text += " model_identity=" + (state.model_identity.empty() ? std::string("-") : state.model_identity);
@@ -597,22 +597,23 @@ AppState AppSession::state() const {
     const TimelineRun &meta = session_->meta();
     const Scene &scene = session_->scene();
     state.has_session = true;
-    state.has_model = !scene.models.empty();
     state.instances = scene.models.size();
-    state.has_motion = !meta.motion_path.empty() || session_->from_project();
     state.from_project = session_->from_project();
     state.project_path = project_path_;
-    state.model_path = meta.model_path;
-    state.motion_path = meta.motion_path;
     //   顺序与"这第几份是谁"读的是会话的同一处：模型的向量只有一处，身份那一格只有一种拼法。
     state.model_order = session_->model_order();
+    //   有模型没有 / 有动作没有 / 模型路径 / 动作路径 / 模型名这五格说的是当前那一份模型：它们读的是
+    //   实例自己身上的来源与动作，会话不替任何一份说话，所以换一份当前模型它们就跟着换。
     const CurrentModel &standing = state.current_model;
+    state.has_model = standing.present;
     if (standing.present) {
-        state.model_name = scene.models[standing.index].name;
+        const ModelInstance &model = scene.models[standing.index];
+        state.has_motion = !model.motion_source.empty() || !model.motion.empty();
+        state.model_path = model.source_path;
+        state.motion_path = model.motion_source;
+        state.model_name = model.name;
         state.model_identity = session_->model_identity_cell(standing.index);
-        state.bones = scene.models[standing.index].skeleton.bones.size();
-    } else {
-        state.model_name = meta.model_name;
+        state.bones = model.skeleton.bones.size();
     }
     state.model_reference = session_->model_reference(standing.index);
     state.start_frame = meta.start_frame;
