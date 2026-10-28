@@ -798,6 +798,14 @@ WINDOW_COLD_START_BUDGETS = {
         " pixels of a selection that draws no family at all). Two pictures of two different selections cannot be"
         " one launch. 2 is what the worker's own counter reads: the eight cells of the whole reading are also"
         " asked of gizmo_dump, an operator of the command line program, which costs this row no window at all"),
+    "test_281_the_import_appends_a_model": (3, "the File menu's import-PMX row: THREE launches of the"
+        " window program, and no two of them can share one - every reading is what pressing that live row did to"
+        " one session. ONE opens a model and a motion, presses the row, saves, undoes and saves again (the scene"
+        " that already held one model); ONE presses it on the empty project the program starts on (0 models, no"
+        " session to share with anything else); ONE presses it twice on the same PMX (the same asset twice is two"
+        " same-label calls, so they cannot ride on another launch's steps). The two names this module's setup"
+        " needs (the two assets' own model names) come from gizmo_dump, an operator of the command line program,"
+        " which costs this row no window at all. 3 is what the worker's own counter reads"),
 }
 
 WINDOWLESS_HOST_MODULES = {
@@ -1369,6 +1377,13 @@ WINDOW_HOST_REASONS = {
         " pictures - one that draws both families and one that draws none - and one launch is one selection's"
         " picture. The eight cells of the reading are also asked of gizmo_dump (an operator of the command line"
         " program) on six arms, which costs this row no window",
+    "test_281_the_import_appends_a_model": "[window-run] what it judges is the File menu's import-PMX row:"
+        " the row is a live QAction the shell built, the press goes through that row (trigger_action), and the"
+        " path it imports comes out of the window's own file-dialog queue - a host with no window has no menu and"
+        " no dialog, so there is nothing there that could press it. Every arm reads that same launch's own"
+        " [STEP] cells (command / landed / the step's state) plus the project file the product wrote, so three"
+        " sessions mean three launches; the two asset names the setup needs come from gizmo_dump, an operator of"
+        " the command line program, which costs this row no window",
 }
 
 # 数窗口冷启的钩子按可执行文件名认，不依赖 PATH 与环境变量，任何机器上数的是同一件事

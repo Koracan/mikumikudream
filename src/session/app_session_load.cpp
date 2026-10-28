@@ -530,6 +530,48 @@ AppOutcome AppSession::add_model(const std::string &path, const std::string &act
     return do_add_model(answer.path, action, answer);
 }
 
+AppOutcome AppSession::do_import_model(const std::string &resolved, const std::string &action,
+                                       const FileDialogResult &origin) {
+    if (session_ == nullptr)
+        return do_open_model(resolved, action, origin);
+    if (gizmo_.has_session())
+        return do_add_model(resolved, action, origin);
+    //   0 份模型的空工程还没有拾取会话：进来的这一份是第一份，画与点都要落在它上面，所以先把会话接上。
+    const GizmoSessionRequest request = gizmo_request_for(*session_, resolved, viewport_width_, viewport_height_);
+    std::string error;
+    if (!GizmoSession::validate_request(request, false, &error)) {
+        AppOutcome outcome = begin("import_model", action);
+        outcome.file_path = resolved;
+        outcome.notes = dialog_notes(origin);
+        outcome.file_source = origin.source;
+        outcome.file_from_queue = origin.from_queue;
+        outcome.status = "refused";
+        outcome.message = "importing model " + quote(resolved) + ": " + error + " (nothing was changed)";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    gizmo_.adopt(*session_, request);
+    AppOutcome outcome = do_add_model(resolved, action, origin);
+    if (!outcome.ok) {
+        //   一份都没加进去：把这份空工程的拾取会话原样还回去，读数与按下之前一样。
+        gizmo_.release_session();
+        return outcome;
+    }
+    //   这一份就是这份会话的模型：导入 VMD 那一行与导出那一行都挂在它上面。
+    model_path_ = resolved;
+    return outcome;
+}
+
+AppOutcome AppSession::import_model(const std::string &path, const std::string &action) {
+    if (!path.empty())
+        return do_import_model(path, action, FileDialogResult());
+    const FileDialogRequest request = file_dialog_request(FileDialogKind::OpenModel);
+    const FileDialogResult answer = ask_for_a_path(request);
+    if (!answer.answered)
+        return dialog_outcome("import_model", action, answer);
+    return do_import_model(answer.path, action, answer);
+}
+
 AppOutcome AppSession::do_open_motion(const std::string &resolved, const std::string &action,
                                       const FileDialogResult &origin) {
     AppOutcome outcome = begin("open_motion", action);

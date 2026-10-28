@@ -625,6 +625,8 @@ class AppSession : public mmdm::SessionMarker {
     AppOutcome add_model(const std::string &path, const std::string &action = std::string());
     //   重排：把身份是 identity 的那一份挪到第 to 位（顺序是编辑数据：一次手势一条记录，可撤销、进工程文件）。
     AppOutcome move_model(const std::string &identity, long long to, const std::string &action = std::string());
+    //   File 菜单那条导入行：会话已经有一份就追加，一份都没有才开一份新的（两条路各自的语义不动）。
+    AppOutcome import_model(const std::string &path, const std::string &action = std::string());
     AppOutcome open_motion(const std::string &path, const std::string &action = std::string());
     AppOutcome open_project(const std::string &path, const std::string &action = std::string());
     AppOutcome save_project(const std::string &path, const std::string &action = std::string());
@@ -685,6 +687,7 @@ class AppSession : public mmdm::SessionMarker {
     bool open_an_empty_project(std::string *error);
     AppOutcome do_open_model(const std::string &resolved, const std::string &action, const FileDialogResult &origin);
     AppOutcome do_add_model(const std::string &resolved, const std::string &action, const FileDialogResult &origin);
+    AppOutcome do_import_model(const std::string &resolved, const std::string &action, const FileDialogResult &origin);
     AppOutcome do_open_motion(const std::string &resolved, const std::string &action, const FileDialogResult &origin);
     AppOutcome dialog_outcome(const char *command, const std::string &action, const struct FileDialogResult &answer);
     AppOutcome do_export_baked_vmd(const std::string &resolved, const std::string &action,

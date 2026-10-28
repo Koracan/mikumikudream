@@ -293,7 +293,7 @@ const std::vector<AppAction> &app_actions() {
         {"mmdm_action_import_pmx",
          "mmdm_menu_file",
          AppActionLanding::Operator,
-         "open_model",
+         "import_model",
          0,
          false,
          {{"path", AppArgFrom::Path, ""}}},

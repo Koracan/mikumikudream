@@ -46,7 +46,7 @@ FIXTURE_END = 40
 
 ACTIONS = {
     "mmdm_action_new_project": ("mmdm_menu_file", "new_project", 0),
-    "mmdm_action_import_pmx": ("mmdm_menu_file", "open_model", 0),
+    "mmdm_action_import_pmx": ("mmdm_menu_file", "import_model", 0),
     "mmdm_action_import_vmd": ("mmdm_menu_file", "open_motion", 0),
     "mmdm_action_open_project": ("mmdm_menu_file", "open_project", 0),
     "mmdm_action_save_project": ("mmdm_menu_file", "save_project", 0),
