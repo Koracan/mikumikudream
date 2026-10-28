@@ -268,6 +268,9 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
             load_stats.convert_ms += instance_stats.convert_ms;
             instance.transform = record.transform;
             instance.motion = record.motion;
+            instance.motion_source = record.motion_source.empty()
+                                         ? std::string()
+                                         : project_resolve_reference(request.project_load_path, record.motion_source);
             //   身份来自文件：装载不从位置重新编号，存盘再写回的就是它。
             instance.identity = record.identity;
             append_model(std::move(instance));
@@ -372,6 +375,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         if (!load_motion_file(request.motion_path, scene_.models[0], camera_motion, motion_error, &motion_stats)) {
             return fail("cannot read motion '" + request.motion_path + "':" + motion_error);
         }
+        scene_.models[0].motion_source = request.motion_path;
         motion_frames = static_cast<long long>(scene_.models[0].motion.max_frame);
         scene_.camera_keyframes = camera_motion.camera_keyframes;
         camera_source_ = scene_.camera_keyframes.empty() ? std::string() : ("motion(" + request.motion_path + ")");
@@ -735,6 +739,7 @@ bool TimelineSession::load_motion_into(std::size_t model, const std::string &pat
         Scene &scene = scene_for_write_back();
         ModelInstance &target = scene.models[model];
         target.motion = std::move(staging.motion);
+        target.motion_source = path;
         target.warnings.insert(target.warnings.end(), staging.warnings.begin(), staging.warnings.end());
         scene.camera_keyframes = std::move(camera_motion.camera_keyframes);
     }

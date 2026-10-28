@@ -444,6 +444,8 @@ struct ModelInstance {
     std::string name, name_en;
     std::string comment, comment_en;
     std::string source_path;
+    //   这一份动作的来源：读进来的那个文件；空 = 这一份的动作不是从一个文件来的。
+    std::string motion_source;
     //   模型身份：随工程存下来的那个整数，与它在 Scene::models 里的下标无关（0 = 这一份还没有身份）。
     int identity = 0;
 
