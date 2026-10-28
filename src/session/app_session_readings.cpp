@@ -82,8 +82,16 @@ AppIkGraph AppSession::ik_graph() const {
         return reading;
     reading.has_session = true;
     //   主语是当前模型那一格：图、它的来源、它与这一份动作的对账都按它回答（越界由读者点名拒绝）。
-    const std::size_t model = current_model().index;
+    const CurrentModel standing = current_model();
+    reading.has_model = standing.present;
+    const std::size_t model = standing.index;
     reading.model = model;
+    if (!standing.present) {
+        reading.mismatch = "this session holds " + std::to_string(session_->scene().models.size()) +
+                           " model instance(s) and none of them is the current model: there is no model whose"
+                           " constraint graph could be reported";
+        return reading;
+    }
     const Scene &scene = session_->scene();
     if (model >= scene.models.size()) {
         reading.mismatch = "the current model index " + std::to_string(model) + " is out of range: the scene has " +
@@ -115,6 +123,15 @@ AppOutcome AppSession::ik_graph_command(AppIkGraph *reading, const std::string &
         outcome.status = "refused";
         outcome.message = "ik_graph: there is no session yet (first File -> New Project / Import PMX . VMD)"
                           " - there is no constraint graph to report";
+        last_error_ = outcome.message;
+        return finish_a_reading(std::move(outcome));
+    }
+    //   0 份模型：这一格缺席，而不是"ok 加一个空身份"（那是一个读不出主语的假绿）。
+    if (!found.has_model) {
+        outcome.status = "refused";
+        outcome.message = "ik_graph: there is no current model - " + found.mismatch +
+                          " (the constraint graph belongs to a model, so with no model the cell is ABSENT; asking"
+                          " for it is answered by name instead of with an empty identity)";
         last_error_ = outcome.message;
         return finish_a_reading(std::move(outcome));
     }
@@ -326,6 +343,9 @@ bool AppSession::reload_with_profile(const std::string &profile, std::string *er
     if (session_->from_project()) {
         return load_project(project_path_, error, profile);
     }
+    //   一份还没存过文件的空工程：换 profile 就是重开同一份空工程（它没有模型可装载）。
+    if (session_->scene().models.empty())
+        return open_an_empty_project(error);
     return load(model_path_, motion_path_, error);
 }
 

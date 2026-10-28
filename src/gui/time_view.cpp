@@ -509,9 +509,10 @@ void TimeView::retranslate() {
 }
 
 void TimeView::attach_session(TimelineSession *session, int start_frame, int end_frame, int initial_frame, bool seek,
-                              int model) {
-    const bool another_session = session_ != session;
+                              long long generation, int model) {
+    const bool another_session = session_ != session || attached_generation_ != generation;
     session_ = session;
+    attached_generation_ = generation;
     load_end_frame_ = end_frame;
     set_range(start_frame, session != nullptr ? static_cast<int>(session->timeline_end()) : end_frame);
     if (another_session) {
@@ -541,9 +542,14 @@ void TimeView::refresh(AppSession &session) {
     //   会话那一侧没有会话时不在这里摘掉面板：挂 / 摘各有它自己的那一处（show_the_session_now / attach_the_time_view）。
     const AppState state = session.state();
     const int the_model = static_cast<int>(state.current_model.index);
-    if (live != nullptr && live != session_)
+    //   会话换了一份（装载 / 打开工程 / 新建工程）才重挂：同一份会话上这一步只是"跟上"。
+    //   手里这一格代数是外面挂进来的那一份（探针自己的会话）时不抢：它不是这扇窗口的会话。
+    const long long generation = session.session_generation();
+    if (live != nullptr && holds_generation(generation) && !attached_to(live, generation))
+        return;
+    if (live != nullptr && !attached_to(live, generation))
         attach_session(live, state.start_frame, state.end_frame, state.frame >= 0 ? state.frame : state.start_frame,
-                       false, the_model);
+                       false, generation, the_model);
     //   结构视图选中的是一组骨，主选中是其中当家那一根；一根都没选中时"选中的那几行"只剩模型行
     //   （行过滤那两档读它），但画成选中的一行都没有——那一格说的是"这一行属于那份集合"。
     selection_.clear();
@@ -566,7 +572,7 @@ void TimeView::refresh(AppSession &session) {
     if (selected_rows_.empty() && state.has_model)
         selected_rows_.push_back(row_identity_text(RowKind::Model, 0, std::string(), the_model));
     if (live != nullptr)
-        rebuild_rows(live, the_model, selected_rows_ != previous_rows);
+        rebuild_rows(live, the_model, selected_rows_ != previous_rows, session.suggested_project_name());
     sync_view();
     refresh_labels();
 }
@@ -597,6 +603,7 @@ void TimeView::sync_range_from_session() {
 
 void TimeView::detach_session() {
     session_ = nullptr;
+    attached_generation_ = -1;
     frame_ = 0;
     start_ = 0;
     end_ = 0;
@@ -874,13 +881,13 @@ TimeView::FrameSubmission TimeView::submit_frame_text(const QString &text) {
 
 QString TimeView::frame_text() const { return frame_edit_ == nullptr ? QString() : frame_edit_->text(); }
 
-void TimeView::rebuild_rows(TimelineSession *live, int model, bool selection_moved) {
+void TimeView::rebuild_rows(TimelineSession *live, int model, bool selection_moved, const std::string &project_name) {
     const long long edit_version = live != nullptr ? live->edit_version() : 0;
     const bool source_moved = live != rows_session_ || model != rows_model_ || edit_version != rows_edit_version_;
     if (source_moved) {
         RowModel model_rows;
         if (live != nullptr)
-            model_rows = build_row_model(live->scene(), model);
+            model_rows = build_row_model(live->scene(), model, project_name);
         rows_ = std::move(model_rows.rows);
         rows_session_ = live;
         rows_model_ = model;
@@ -1147,7 +1154,8 @@ TimeView::LiveReading TimeView::live_reading(AppSession &session) const {
                                   : row_identity_text(RowKind::Model, 0, std::string(), the_model))
                            : std::string();
     TimelineSession *live = session.timeline_session();
-    const RowModel model = live == nullptr ? RowModel() : build_row_model(live->scene(), the_model);
+    const RowModel model =
+        live == nullptr ? RowModel() : build_row_model(live->scene(), the_model, session.suggested_project_name());
     for (const Row &row : model.rows)
         out.row_model_identities.push_back(row.identity.text());
     //   行身份不变：显示出来的每一行都是行模型里的那一行，顺序也还是行模型里的顺序（过滤只拿掉行，不换行）。

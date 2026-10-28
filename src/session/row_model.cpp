@@ -196,13 +196,15 @@ const char *row_kind_name(RowKind kind) {
         return "ik";
     case RowKind::Controller:
         return "controller";
+    case RowKind::Project:
+        return "project";
     }
     return "model";
 }
 
 bool row_kind_named(const std::string &name, RowKind *out) {
     for (const RowKind kind : {RowKind::Model, RowKind::Group, RowKind::Bone, RowKind::Morph, RowKind::Camera,
-                               RowKind::Ik, RowKind::Controller}) {
+                               RowKind::Ik, RowKind::Controller, RowKind::Project}) {
         if (name == row_kind_name(kind)) {
             *out = kind;
             return true;
@@ -225,8 +227,9 @@ std::string RowIdentity::text() const { return row_identity_text(kind, index, ta
 
 std::string row_identity_syntax_text() {
     return "a row is addressed as model:0, bone:<index>, ik:<index>, group:<display frame index>,"
-           " group:ungrouped, group:morph.<category>, morph:<index>, controller:<index> or camera:0, and a row of a"
-           " later model carries that model's prefix (model:1/bone:3; model:1 is that model's own row)";
+           " group:ungrouped, group:morph.<category>, morph:<index>, controller:<index>, camera:0 or project:0 (the"
+           " project row a scene with no model is left with), and a row of a later model carries that model's"
+           " prefix (model:1/bone:3; model:1 is that model's own row)";
 }
 
 bool parse_row_identity(const std::string &text, RowIdentity *out) {
@@ -279,10 +282,21 @@ bool parse_row_identity(const std::string &text, RowIdentity *out) {
     return true;
 }
 
-RowModel build_row_model(const Scene &scene, int asked) {
+RowModel build_row_model(const Scene &scene, int asked, const std::string &project_name) {
     RowModel model;
+    if (scene.models.empty()) {
+        //   0 份模型：结构视图只剩工程那一行（工程还在，模型不在）。
+        model.project_only = true;
+        Row project;
+        project.identity = RowIdentity{RowKind::Project, 0, std::string(), 0};
+        project.name = project_name;
+        project.kind_text = "project";
+        project.level = 0;
+        model.rows.push_back(std::move(project));
+        return model;
+    }
     const int which = the_model_this_row_model_renders(asked);
-    if (scene.models.empty() || which < 0 || static_cast<std::size_t>(which) >= scene.models.size())
+    if (which < 0 || static_cast<std::size_t>(which) >= scene.models.size())
         return model;
     const ModelInstance &instance = scene.models[static_cast<std::size_t>(which)];
     const DeformSkeleton &skeleton = instance.skeleton;
@@ -576,19 +590,20 @@ std::string row_model_json(const RowModel &model) {
     rows += "]";
     std::string out =
         std::string("{") + json::quote("schema") + ":" + json::quote(kRowModelSchema) + "," + json::quote("has_model") +
-        ":" + (model.has_model ? "true" : "false") + "," + json::quote("model") + ":" + json::integer(model.model) +
-        "," + json::quote("model_name") + ":" + json::quote(model.model_name) + "," + json::quote("model_identity") +
-        ":" + json::quote(model.model_identity) + "," + json::quote("rows") + ":" + rows + "," +
-        json::quote("rows_total") + ":" + json::integer(static_cast<long long>(model.rows.size())) + "," +
-        json::quote("groups") + ":" + json::integer(static_cast<long long>(model.groups)) + "," +
-        json::quote("bone_rows") + ":" + json::integer(static_cast<long long>(model.bone_rows)) + "," +
-        json::quote("morph_rows") + ":" + json::integer(static_cast<long long>(model.morph_rows)) + "," +
-        json::quote("camera_rows") + ":" + json::integer(static_cast<long long>(model.camera_rows)) + "," +
-        json::quote("ik_rows") + ":" + json::integer(static_cast<long long>(model.ik_rows)) + "," +
-        json::quote("controller_rows") + ":" + json::integer(static_cast<long long>(model.controller_rows)) + "," +
-        json::quote("ungrouped_bones") + ":" + json::integer(static_cast<long long>(model.ungrouped_bones)) + "," +
-        json::quote("duplicate_bone_items") + ":" + json::integer(static_cast<long long>(model.duplicate_bone_items)) +
-        "," + json::quote("morph_items_under_display_frames") + ":" +
+        ":" + (model.has_model ? "true" : "false") + "," + json::quote("project_only") + ":" +
+        (model.project_only ? "true" : "false") + "," + json::quote("model") + ":" + json::integer(model.model) + "," +
+        json::quote("model_name") + ":" + json::quote(model.model_name) + "," + json::quote("model_identity") + ":" +
+        json::quote(model.model_identity) + "," + json::quote("rows") + ":" + rows + "," + json::quote("rows_total") +
+        ":" + json::integer(static_cast<long long>(model.rows.size())) + "," + json::quote("groups") + ":" +
+        json::integer(static_cast<long long>(model.groups)) + "," + json::quote("bone_rows") + ":" +
+        json::integer(static_cast<long long>(model.bone_rows)) + "," + json::quote("morph_rows") + ":" +
+        json::integer(static_cast<long long>(model.morph_rows)) + "," + json::quote("camera_rows") + ":" +
+        json::integer(static_cast<long long>(model.camera_rows)) + "," + json::quote("ik_rows") + ":" +
+        json::integer(static_cast<long long>(model.ik_rows)) + "," + json::quote("controller_rows") + ":" +
+        json::integer(static_cast<long long>(model.controller_rows)) + "," + json::quote("ungrouped_bones") + ":" +
+        json::integer(static_cast<long long>(model.ungrouped_bones)) + "," + json::quote("duplicate_bone_items") + ":" +
+        json::integer(static_cast<long long>(model.duplicate_bone_items)) + "," +
+        json::quote("morph_items_under_display_frames") + ":" +
         json::integer(static_cast<long long>(model.morph_items_under_display_frames)) + "}";
     return out;
 }

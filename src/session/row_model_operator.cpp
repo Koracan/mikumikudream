@@ -2,6 +2,7 @@
 
 #include "operators/interaction_context.h"
 #include "operators/registry.h"
+#include "session/app_session.h"
 
 #include <string>
 
@@ -12,9 +13,14 @@ const char *const kRowModelOperatorName = "row_model";
 
 OperatorResult run_the_row_model(const Params &params, InteractionContext &ctx) {
     (void)params;
-    const gui::RowModel model = ctx.scene_read == nullptr
-                                    ? gui::RowModel()
-                                    : gui::build_row_model(*ctx.scene_read, static_cast<int>(ctx.active_model));
+    //   工程那一行（0 份模型时结构视图只剩它）的名字是这份工程自己的名字：会话那一格，与存盘建议的名字同一处。
+    const gui::AppSession *session =
+        ctx.session == nullptr ? nullptr : static_cast<const gui::AppSession *>(ctx.session);
+    const std::string project_name = session == nullptr ? std::string() : session->suggested_project_name();
+    const gui::RowModel model =
+        ctx.scene_read == nullptr
+            ? gui::RowModel()
+            : gui::build_row_model(*ctx.scene_read, static_cast<int>(ctx.active_model), project_name);
     OperatorResult out;
     out.ok = true;
     out.data_json = gui::row_model_json(model);

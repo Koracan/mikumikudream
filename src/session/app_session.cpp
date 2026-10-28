@@ -519,7 +519,12 @@ bool FileDialogAnswers::next_answer(const std::string &label, const std::string 
 
 AppSession::AppSession(HostFacts host)
     : host_(std::move(host)), profile_choice_(kAppSessionProfileDefault), physics_profile_(kAppSessionProfileDefault),
-      preview_(kPreviewExport), render_device_(cpu_render::kCpuRendererName), default_preview_(kPreviewExport) {}
+      preview_(kPreviewExport), render_device_(cpu_render::kCpuRendererName), default_preview_(kPreviewExport) {
+    //   程序一起来就有一份空工程：启动窗口之后的读数立刻是"有会话、模型数 0"，不是"还没有会话"。
+    std::string why;
+    if (!open_an_empty_project(&why))
+        last_error_ = "the empty project this session starts on cannot be opened:" + why;
+}
 AppSession::~AppSession() = default;
 
 void AppSession::the_host_starts_the_session_in(const std::string &preview) {

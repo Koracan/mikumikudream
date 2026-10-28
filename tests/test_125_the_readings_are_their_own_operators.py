@@ -63,6 +63,11 @@ def reading_names(rows):
     return [row["name"] for row in rows if row["kind"] == READING_KIND]
 
 
+#   票 03 给"当前模型"这一档：有当前模型时那两格在，没有时它们**缺席**。它们不属于任何一条具名读数
+#   （没有任何 ThatReading 的名字叫 current model），它们属于状态文档自己——与 Always / WithTheSession 同一族。
+WHEN_CURRENT_MODEL_NAMED = "WhenTheCurrentModelIsNamed"
+
+
 def timing_owners(rows, table):
     """每一次「什么时候在」归哪个读数：格名不带归属，守着这条归属的是那条命名约定（When<Reading>IsNamed）。"""
     names = reading_names(rows)
@@ -334,11 +339,26 @@ class TheReadingsAnswerThroughTheOperatorFaceTest(unittest.TestCase):
         self.assertEqual(operator["cells"], sorted(script_face),
                          "the state reading answers a different document on a session with nothing loaded than"
                          " the script face does: %r vs %r" % (operator["cells"], sorted(script_face)))
-        self.assertIs(operator["data"].get("has_session"), False,
-                      "the premise of this criterion is a session with nothing loaded: %s"
+        #   票 04：程序一起来就有一份空工程，所以"什么都没装载"今天是"有会话、0 份模型、没有当前模型"，
+        #   不再是"没有会话"（那件事只留给命令行不带会话的场合）。
+        self.assertIs(operator["data"].get("has_session"), True,
+                      "the premise of this criterion is a session with nothing loaded (a session with no model):"
+                      " %s" % json.dumps(operator["data"])[:400])
+        self.assertEqual(operator["data"].get("instances"), 0,
+                         "the premise of this criterion is a session that holds no model: %s"
+                         % json.dumps(operator["data"])[:400])
+        self.assertIs(operator["data"].get("has_model"), False,
+                      "the premise of this criterion is a session that holds no model: %s"
                       % json.dumps(operator["data"])[:400])
+        self.assertNotIn("model_index", operator["data"],
+                         "a session that holds no model answers a current-model cell (%r): the cell is absent: %s"
+                         % (operator["data"].get("model_index"), json.dumps(operator["data"])[:400]))
+        #   这一档的格子按它自己的条件缺席（没有当前模型就没有那两格）：所以这一臂要的族是状态那一族
+        #   去掉"当前模型"那两格——缺席由上面那三条判，不由"缺了哪几格"判。
+        absent_by_tier = [name for name, when, _line in self.table if when == WHEN_CURRENT_MODEL_NAMED]
+        wanted = [name for name in self.base if name not in absent_by_tier]
         problems = reading_answer_problems("the state reading on an empty session", operator["cells"],
-                                           self.base, self.owners, self.table)
+                                           wanted, self.owners, self.table)
         present = [name for name in self.conditional if name in operator["cells"]]
         if present:
             problems.append("the state reading on an empty session answers %s: a session with no model has no"

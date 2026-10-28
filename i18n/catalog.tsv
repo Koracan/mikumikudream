@@ -379,6 +379,8 @@ structure.kind.morph	en	Morph
 structure.kind.morph	zh	表情
 structure.kind.morph_category	en	Morph category
 structure.kind.morph_category	zh	表情类别
+structure.kind.project	en	Project
+structure.kind.project	zh	工程
 structure.kind.special_frame	en	Special frame
 structure.kind.special_frame	zh	特殊枠
 structure.kind.ungrouped	en	Ungrouped

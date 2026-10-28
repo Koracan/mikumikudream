@@ -21,12 +21,16 @@ void MainWindow::attach_the_time_view(bool seek) {
     if (TimelineSession *live = session_.timeline_session()) {
         const AppState state = session_.state();
         const int initial = state.frame >= 0 ? state.frame : state.start_frame;
+        const long long generation = session_.session_generation();
+        //   面板手里已经是这一代会话、但不是这一份（探针把自己的会话挂上去了）时不抢：它不是这扇窗口的。
+        if (time_view_->holds_generation(generation) && !time_view_->attached_to(live, generation))
+            return;
         //   已经挂在这一份会话上时，"游标跟上"只是移游标：重挂会再走一次 set_range / sync_timer。
-        if (!seek && time_view_->attached_to(live)) {
+        if (!seek && time_view_->attached_to(live, generation)) {
             time_view_->show_frame(initial);
             return;
         }
-        time_view_->attach_session(live, state.start_frame, state.end_frame, initial, seek,
+        time_view_->attach_session(live, state.start_frame, state.end_frame, initial, seek, generation,
                                    static_cast<int>(state.current_model.index));
     } else {
         time_view_->detach_session();
@@ -89,8 +93,12 @@ void MainWindow::show_the_session_now(ViewportScene &&next) {
         if (TimelineSession *live = session_.timeline_session()) {
             const AppState state = session_.state();
             const int initial = state.frame >= 0 ? state.frame : state.start_frame;
-            time_view_->attach_session(live, state.start_frame, state.end_frame, initial, true,
-                                       static_cast<int>(state.current_model.index));
+            const long long generation = session_.session_generation();
+            //   面板手里已经是这一代会话、但挂的是另一份（探针自己的会话）时不动它。
+            if (!time_view_->holds_generation(generation) || time_view_->attached_to(live, generation)) {
+                time_view_->attach_session(live, state.start_frame, state.end_frame, initial, true, generation,
+                                           static_cast<int>(state.current_model.index));
+            }
         } else {
             time_view_->detach_session();
         }

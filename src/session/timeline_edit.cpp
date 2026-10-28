@@ -1,5 +1,6 @@
 #include "session/timeline.h"
 
+#include "core/env.h"
 #include "core/physics_stepper.h"
 #include "eval/motion_edit.h"
 #include "eval/vmd_draft.h"
@@ -389,6 +390,13 @@ MotionRange TimelineSession::recompute_the_numbers(std::size_t model) {
 
 namespace {
 
+//   反证用的那一句"空就补一份"：只有测试注入把它打开时，存盘才会为一份空场景凭空补出一份模型
+//   （这正是从前那套行为，往返那条判据必须因此变红）。正常路径上它恒为假。
+bool the_save_pads_an_empty_scene() {
+    const char *text = mmdm::environment("MMDM_PROJECT_PAD_AN_EMPTY_SCENE");
+    return text != nullptr && std::strcmp(text, "1") == 0;
+}
+
 std::size_t count_unknown_members(const ProjectDocument &doc) {
     std::size_t count =
         doc.unknown.size() + doc.scene_unknown.size() + doc.viewport.unknown.size() + doc.session.unknown.size();
@@ -413,7 +421,8 @@ void TimelineSession::fill_project_document(const std::string &path, std::size_t
     doc->session.profile = request_.profile;
     doc->session.substeps = request_.substeps;
     doc->session.frame_cache = request_.frame_cache;
-    doc->models.resize(scene_.models.empty() ? 1 : scene_.models.size());
+    //   0 份就写 0 份：存盘不发明模型（"空就补一份"只在注入下为了反证还存在）。
+    doc->models.resize(scene_.models.empty() && the_save_pads_an_empty_scene() ? 1 : scene_.models.size());
     for (std::size_t index = 0; index < doc->models.size(); index++) {
         ProjectModel &written = doc->models[index];
         if (index < scene_.models.size()) {
@@ -429,7 +438,9 @@ void TimelineSession::fill_project_document(const std::string &path, std::size_t
             //   文件里没有这一份的 reference 时，它自己的来源是它自己读进来的那个文件（追加进来的那一份
             //   不是会话打开时的那一个）；请求里那条动作只属于它自己的模型，别的模型没有动作来源。
             const std::string &source = index < scene_.models.size() ? scene_.models[index].source_path : std::string();
-            written.reference = project_relative_reference(path, source.empty() ? request_.model_path : source);
+            const std::string from = source.empty() ? request_.model_path : source;
+            //   一份来源为空的模型（只有注入里那句"空就补一份"会造出来）不拿空路径去算相对路径。
+            written.reference = from.empty() ? std::string() : project_relative_reference(path, from);
             written.motion_source = (index == 0 && !request_.motion_path.empty())
                                         ? project_relative_reference(path, request_.motion_path)
                                         : std::string();

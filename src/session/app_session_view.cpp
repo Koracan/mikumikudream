@@ -102,12 +102,8 @@ AppSession::AppViewport AppSession::assemble_viewport() {
             "there is no session yet - nothing to draw (first File -> New Project / Import PMX . VMD / Open Project)";
         return result;
     }
-    if (session_->scene().models.empty()) {
-        result.nothing_to_draw = true;
-        result.problem =
-            "the session has no model instance - no geometry to assemble (import a .pmx first, or open a project file)";
-        return result;
-    }
+    //   0 份模型仍然要出一帧：空场景画的是"什么都没有"，而这一帧是真的（帧号、相机、身份都在），
+    //   所以这里不早退成"没有画面"。
     result.attempted = true;
     result.frame = session_->display_frame();
     if (!viewport_size_known()) {
@@ -349,7 +345,8 @@ AppOutcome AppSession::note_viewport_ledger(std::size_t uploads, const std::stri
 }
 
 bool AppSession::view_gesture_ready(AppOutcome *outcome, const std::string &what) {
-    if (session_ == nullptr || !gizmo_.has_session()) {
+    //   相机属于会话，不属于某一份模型：0 份模型的会话里它照样转得动（没有可拾取的东西，那就没有拾取会话）。
+    if (session_ == nullptr) {
         outcome->status = "refused";
         outcome->message = what +
                            ": there is no session yet (first File -> New Project / Import PMX . VMD / Open Project) - "
@@ -636,7 +633,9 @@ AppViewCamera AppSession::view_camera() const {
     if (viewport_size_known()) {
         const float aspect = static_cast<float>(viewport_width_) / static_cast<float>(viewport_height_);
         view.assembly_camera_sha256 = session_camera_matrix_sha256(current.camera, aspect);
-        view.picking_camera_sha256 = session_camera_matrix_sha256(gizmo_.camera(), aspect);
+        //   0 份模型的会话没有拾取会话（没有可拾取的东西），所以也没有拾取相机：那一格缺席。
+        view.picking_camera_sha256 =
+            gizmo_.has_session() ? session_camera_matrix_sha256(gizmo_.camera(), aspect) : std::string();
         view.session_camera_sha256 = session_camera_matrix_sha256(only.camera, aspect);
         view.cameras_matched =
             !view.assembly_camera_sha256.empty() && view.assembly_camera_sha256 == view.picking_camera_sha256;

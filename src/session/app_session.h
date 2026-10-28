@@ -219,6 +219,8 @@ struct AppExportProgressReport {
 
 struct AppIkGraph {
     bool has_session = false;
+    //   这一份读数有没有主语：0 份模型（或当前模型那一格缺席）时它是假，读者按名拒绝。
+    bool has_model = false;
     bool has_graph = false;
     //   这一读数说的是哪一份模型（当前模型那一格）与它自己的名字：图按模型各留一份，读数必须有主语。
     std::size_t model = 0;
@@ -606,6 +608,11 @@ class AppSession : public mmdm::SessionMarker {
     const std::string &last_error() const { return last_error_; }
     FileDialogAnswers &dialogs() { return dialogs_; }
     const std::string &project_path() const { return project_path_; }
+    //   换一份会话（装载 / 打开工程 / 新建工程）这一格就长一格：控件靠它认出"我挂的那一份已经不是现在这一份"。
+    //   指针不够：新建与装载都在旧的那一份还活着的时候申请新的，而控件手里那一份可能已经被换掉了。
+    long long session_generation() const { return session_generation_; }
+    //   结构视图里工程那一行的名字：它有文件时是那个文件的名字，还没有文件时就是存盘会建议的那个名字。
+    std::string suggested_project_name() const;
 
     std::string refresh_after_edit();
 
@@ -668,11 +675,12 @@ class AppSession : public mmdm::SessionMarker {
     bool load_request(const TimelineRequest &request, const std::string &model_path, std::string *error);
     bool reload_with_profile(const std::string &profile, std::string *error);
     bool load_project(const std::string &path, std::string *error, const std::string &profile_override = std::string());
+    //   一份空工程（有会话、有工程、没有模型）：启动窗口、新建工程与装载一份 0 份模型的工程都落到这一处。
+    bool open_an_empty_project(std::string *error);
     AppOutcome do_open_model(const std::string &resolved, const std::string &action, const FileDialogResult &origin);
     AppOutcome do_add_model(const std::string &resolved, const std::string &action, const FileDialogResult &origin);
     AppOutcome do_open_motion(const std::string &resolved, const std::string &action, const FileDialogResult &origin);
     AppOutcome dialog_outcome(const char *command, const std::string &action, const struct FileDialogResult &answer);
-    std::string suggested_project_name() const;
     AppOutcome do_export_baked_vmd(const std::string &resolved, const std::string &action,
                                    const FileDialogResult &origin);
     std::string suggested_export_name() const;
@@ -725,6 +733,7 @@ class AppSession : public mmdm::SessionMarker {
     std::string model_path_;
     std::string motion_path_;
     std::string project_path_;
+    long long session_generation_ = 0;
     long long save_point_edit_version_ = 0;
     std::string project_format_note_;
     std::string project_reference_note_;

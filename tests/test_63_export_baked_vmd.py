@@ -320,13 +320,15 @@ class FailurePathsTest(unittest.TestCase):
         self.source_sha = {FIXTURE_MODEL: sha256_of(FIXTURE_MODEL),
                            FIXTURE_MOTION: sha256_of(FIXTURE_MOTION)}
 
-    def test_without_a_session_is_refused_by_name(self):
+    def test_an_empty_project_is_refused_by_name(self):
+        #   票 04：没有会话那一档没有了（程序一起来就有一份空工程），差的那两样东西是模型与动作。
         product = work("no-session.vmd")
         proc = run_probe_catching_nothing(one_call("export_baked_vmd", path=product))
-        step = assert_named_refusal(self, proc, words=("carries no scene", "no session to act on"),
+        step = assert_named_refusal(self, proc, words=("no motion yet", "no model either", "empty project"),
                                     product=product, source_sha=self.source_sha)
         self.assertEqual(step["command"], "export_baked_vmd", step["raw"])
-        self.assertEqual(step["state_fields"]["has_session"], "0", step["raw"])
+        self.assertEqual(step["state_fields"]["has_session"], "1", step["raw"])
+        self.assertEqual(step["state_fields"]["instances"], "0", step["raw"])
 
     def test_a_target_that_cannot_be_written_is_refused_and_leaves_nothing(self):
         product = work("read-only.vmd")

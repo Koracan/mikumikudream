@@ -996,7 +996,12 @@ void name_the_cells_this_bone_can_hold(AppSession &owner, const Scene &scene, in
 AppPose AppSession::read_pose() {
     AppPose pose;
     if (session_ == nullptr || !gizmo_.has_session()) {
-        pose.problem = "no session yet: File -> New Project / Import PMX . VMD";
+        //   会话现在永远在：0 份模型的空工程不是"没有会话"，那一格要照实说差的是什么。
+        const std::string empty_problem =
+            session_ != nullptr
+                ? "no model yet: this session holds 0 model instance(s) - import a PMX or open a project that carries one"
+                : std::string("no session yet: File -> New Project / Import PMX . VMD");
+        pose.problem = empty_problem;
         return pose;
     }
     const int bone = gizmo_.selected_bone();
@@ -1033,7 +1038,12 @@ AppPose AppSession::pose_if_computed() {
     //   控件那一侧刷新时走这条：这一帧没算过就报"还没算"，绝不用一次求值把世界推过去。
     AppPose pose;
     if (session_ == nullptr || !gizmo_.has_session()) {
-        pose.problem = "no session yet: File -> New Project / Import PMX . VMD";
+        //   会话现在永远在：0 份模型的空工程不是"没有会话"，那一格要照实说差的是什么。
+        const std::string empty_problem =
+            session_ != nullptr
+                ? "no model yet: this session holds 0 model instance(s) - import a PMX or open a project that carries one"
+                : std::string("no session yet: File -> New Project / Import PMX . VMD");
+        pose.problem = empty_problem;
         return pose;
     }
     const int bone = gizmo_.selected_bone();

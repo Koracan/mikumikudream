@@ -81,6 +81,7 @@ bool AppSession::load_request(const TimelineRequest &request, const std::string 
     if (!GizmoSession::validate_request(gizmo_request, false, error))
         return false;
     session_ = std::move(fresh);
+    session_generation_++;
     phase_totals_reset();
     //   换一份会话就回默认：选中的键是会话持有的一格，不跨会话；装配留下的那一批也属于上一份会话。
     selected_key_ = AppSelectedKey{};
@@ -168,6 +169,22 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
     const std::size_t standing_model = GizmoSelection{}.model;
     const std::string reference = standing_model < references.size() ? references[standing_model] : std::string();
     const std::string resolved_model = reference.empty() ? std::string() : project_resolve_reference(path, reference);
+    //   0 份模型的工程也能打开：没有可拾取的东西，所以既不问视口像素、也不建拾取会话。
+    if (fresh->scene().models.empty()) {
+        session_ = std::move(fresh);
+        session_generation_++;
+        phase_totals_reset();
+        resident_assembly_.forget_the_batch();
+        gizmo_.release_session();
+        selected_key_ = AppSelectedKey{};
+        project_path_ = path;
+        project_format_note_ = session_->project_format();
+        project_reference_note_.clear();
+        model_path_.clear();
+        motion_path_.clear();
+        save_point_edit_version_ = session_->edit_version();
+        return true;
+    }
     if (!viewport_size_known()) {
         if (error != nullptr) {
             *error = "the real widget pixels of the viewport have not been handed to the session (now " +
@@ -185,6 +202,7 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
     if (!GizmoSession::validate_request(gizmo_request, false, error))
         return false;
     session_ = std::move(fresh);
+    session_generation_++;
     phase_totals_reset();
     resident_assembly_.forget_the_batch();
     gizmo_.adopt(*session_, gizmo_request);
@@ -204,12 +222,30 @@ std::string AppSession::suggested_project_name() const {
     return slash == std::string::npos ? project_path_ : project_path_.substr(slash + 1);
 }
 
-AppOutcome AppSession::new_project(const std::string &action) {
-    AppOutcome outcome = begin("new_project", action);
-    const bool had = session_ != nullptr;
-    session_.reset();
+//   一份空工程：有会话、有工程、没有模型。它不是"没有会话"——启动窗口之后读数立刻就是它。
+bool AppSession::open_an_empty_project(std::string *error) {
+    TimelineRequest request;
+    request.empty_project = true;
+    request.start_frame = 0;
+    request.end_frame = -1;
+    request.frame_cache = !window_no_frame_cache();
+    request.profile = profile_choice_;
+    request.preview = preview_;
+    request.camera_aspect = kAppSessionAspect;
+    auto fresh = std::make_unique<TimelineSession>();
+    if (!fresh->open(request, error))
+        return false;
+    fresh->go_to(static_cast<FrameIndex>(fresh->meta().start_frame));
+    if (!fresh->last_error().empty()) {
+        if (error != nullptr)
+            *error = fresh->last_error();
+        return false;
+    }
+    session_ = std::move(fresh);
+    session_generation_++;
     phase_totals_reset();
     resident_assembly_.forget_the_batch();
+    //   0 份模型没有可拾取的东西：拾取会话整个松开，那一格"当前模型"因此按"没有"回答。
     gizmo_.release_session();
     selected_key_ = AppSelectedKey{};
     model_path_.clear();
@@ -219,12 +255,31 @@ AppOutcome AppSession::new_project(const std::string &action) {
     project_reference_note_.clear();
     project_frame_note_.clear();
     last_error_.clear();
+    save_point_edit_version_ = session_->edit_version();
+    return true;
+}
+
+AppOutcome AppSession::new_project(const std::string &action) {
+    AppOutcome outcome = begin("new_project", action);
+    const bool had = session_ != nullptr && !session_->scene().models.empty();
+    const std::string previous_preview = preview_;
     preview_ = the_sessions_default_preview();
+    std::string error;
+    if (!open_an_empty_project(&error)) {
+        preview_ = previous_preview;
+        outcome.status = "refused";
+        outcome.message = "new project: an empty project cannot be opened:" + error +
+                          " (the session that was there before is kept as it was)";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message =
-        had ? "new project: the session went back to empty (model / motion / undo stack / selection all cleared)"
-            : "new project: it was already an empty session (this step is still a command and still records one line)";
+        had ? "new project: a project with no model is open (the model / motion / undo stack / selection are all"
+              " cleared and the session itself stands: this is an empty project, not 'no session')"
+            : "new project: a project with no model is open (it already was: this step is still a command and still"
+              " records one line)";
     return finish(std::move(outcome));
 }
 
@@ -454,11 +509,14 @@ AppOutcome AppSession::open_project(const std::string &path, const std::string &
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message =
-        "opening project " + quote(resolved) + ": format=" + quote(project_format_note_) + ", model reference " +
-        quote(project_reference_note_) + " (resolved to " + quote(model_path_) + "), " + std::to_string(now.bones) +
-        " bones, frame " + std::to_string(now.start_frame) + ".." + std::to_string(now.end_frame) +
-        " (LIVE range; the load record load_end=" + std::to_string(now.load_end_frame) + "), standing at frame " +
-        std::to_string(now.frame) + " frame" + project_frame_note_ + start_frame_hint(now);
+        "opening project " + quote(resolved) + ": format=" + quote(project_format_note_) + ", " +
+        ((!now.has_model)
+             ? ("0 model instance(s) (the file's scene.models is empty: a project with no model, and a session that"
+                " stands) ")
+             : ("model reference " + quote(project_reference_note_) + " (resolved to " + quote(model_path_) + ") ")) +
+        std::to_string(now.bones) + " bones, frame " + std::to_string(now.start_frame) + ".." +
+        std::to_string(now.end_frame) + " (LIVE range; the load record load_end=" + std::to_string(now.load_end_frame) +
+        "), standing at frame " + std::to_string(now.frame) + " frame" + project_frame_note_ + start_frame_hint(now);
     return finish(std::move(outcome));
 }
 
@@ -507,7 +565,11 @@ AppOutcome AppSession::save_project(const std::string &path, const std::string &
     const std::string written_reference =
         written_model < evidence.model_references.size() ? evidence.model_references[written_model] : std::string();
     outcome.message = "saving project " + quote(resolved) + ":" + std::to_string(evidence.document_bytes) +
-                      " bytes sha256=" + evidence.document_sha256 + "; model reference " + quote(written_reference) +
+                      " bytes sha256=" + evidence.document_sha256 +
+                      (evidence.model_references.empty()
+                           ? std::string("; scene.models is EMPTY (0 model instances: the file says the same thing"
+                                         " this scene does - not one model was invented)")
+                           : ("; model reference " + quote(written_reference))) +
                       "; the motion is EMBEDDED (bone keys " + std::to_string(evidence.bone_keys) + " / morph keys " +
                       std::to_string(evidence.morph_keys) + " / camera keys " + std::to_string(evidence.camera_keys) +
                       "); end frame: the load record end=" + std::to_string(evidence.record_end) +
@@ -586,9 +648,11 @@ AppOutcome AppSession::export_baked_vmd(const std::string &path, const std::stri
         AppOutcome outcome = begin("export_baked_vmd", action);
         outcome.status = "refused";
         outcome.message =
-            "export baked VMD: this session has no motion yet (only a model) - what is baked is THIS SESSION'S MOTION,"
-            " with no motion there is nothing to collapse into pure FK. Import a .vmd first, or open a project with an embedded motion."
-            ".";
+            "export baked VMD: this session has no motion yet" +
+            std::string(session_->scene().models.empty() ? " and no model either (an empty project)"
+                                                         : " (only a model)") +
+            " - what is baked is THIS SESSION'S MOTION, with no motion there is nothing to collapse into pure FK."
+            " Import a .vmd first, or open a project with an embedded motion.";
         last_error_ = outcome.message;
         outcome.export_problem = outcome.message;
         return finish(std::move(outcome));

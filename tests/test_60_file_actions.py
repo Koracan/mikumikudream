@@ -325,8 +325,9 @@ class FeedingTheWrongKindTest(unittest.TestCase):
 
     def test_a_vmd_fed_to_the_pmx_entry_does_not_load_a_motion(self):
         proc = refusing_family(*IMPORT_OPS, env=WRONG_KIND_ENV)
+        #   票 04：程序一起来就有一份空工程，所以"什么都没装载"是"有会话、0 份模型、当前模型那一格缺席"。
         step = assert_named_refusal(self, proc, words=("not a PMX",), path=FIXTURE_MOTION,
-                                    state={"has_session": "0", "has_model": "0", "has_motion": "0"},
+                                    state={"has_session": "1", "has_model": "0", "has_motion": "0", "instances": "0", "model_index": "-"},
                                     index=0)
         self.assertEqual(step["action"], "mmdm_action_import_pmx", step["raw"])
         self.assertEqual(step["command"], "open_model", step["raw"])
@@ -337,7 +338,7 @@ class TheOtherRefusalOnTheSameTwoEntriesTest(unittest.TestCase):
     def test_a_vmd_without_a_model_is_refused_by_name(self):
         proc = refusing_family(*NO_MODEL_OPS, env=NO_MODEL_ENV)
         step = assert_named_refusal(self, proc, words=("no model yet",), path=FIXTURE_MOTION,
-                                    state={"has_session": "0", "has_model": "0", "has_motion": "0"},
+                                    state={"has_session": "1", "has_model": "0", "has_motion": "0", "instances": "0", "model_index": "-"},
                                     index=0)
         self.assertEqual(step["action"], "mmdm_action_import_vmd", step["raw"])
 
@@ -410,7 +411,7 @@ class DialogPathTest(unittest.TestCase):
         proc = run_probe(one_call("trigger_action", action="mmdm_action_import_pmx"),
                          env={"MMDM_FILE_DIALOG_ANSWERS": ";"}, catching=False)
         step = assert_named_refusal(self, proc, words=("is EMPTY", "silently taken for the user cancelling"),
-                                    state={"has_session": "0"})
+                                    state={"has_session": "1", "instances": "0"})
 
     def test_the_same_answer_queue_drives_the_built_in_script_and_the_op(self):
         target = work("queue-driven.project.json")
@@ -478,7 +479,7 @@ class FailurePathsTest(unittest.TestCase):
     def test_an_open_of_a_directory_is_refused_by_name(self):
         proc = refusing_family(*NO_SESSION_OPS, env=NO_SESSION_ENV)
         assert_named_refusal(self, proc, words=("is not a regular file", "directory"), path="assets/fixtures",
-                             state={"has_session": "0"}, index=3)
+                             state={"has_session": "1", "instances": "0"}, index=3)
 
 
 class ContractTest(unittest.TestCase):

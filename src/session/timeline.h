@@ -242,6 +242,8 @@ struct TimelineRequest {
     std::vector<TimelineRequestStep> steps;
 
     std::string project_load_path;
+    //   一份还没有模型、也没有文件的工程（启动窗口与新建工程开的就是它）：空场景是能站住的状态。
+    bool empty_project = false;
     std::string profile_override;
     std::string project_save_path;
     std::string project_motion_out;
@@ -283,6 +285,9 @@ struct TimelineFrameSample {
     SessionCamera camera;
     std::string camera_matrix_sha256;
     long long evaluations = 0;
+    //   这一刻求值器的结果集里有几份（= Scene::models 里有几份）：0 份模型的会话上它是 0，
+    //   与"没有求值"（evaluations 不长）是两件事。
+    std::size_t results = 0;
 };
 
 struct ProjectEvidence {
