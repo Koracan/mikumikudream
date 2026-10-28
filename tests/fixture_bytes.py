@@ -400,6 +400,27 @@ def vmd(data):
     return out
 
 
+def camera_section_bounds(data):
+    """镜头那一段在文件里的起止：起点是形态键之后，终点是它自己的计数器加它自己的条数（容器分段）。"""
+    parsed = vmd(data)
+    start = parsed["bone_end"] + 4 + len(parsed["morph_keys"]) * VMD_MORPH_STRIDE
+    if int.from_bytes(data[start:start + 4], "little") != len(parsed["camera_keys"]):
+        raise AssertionError("the camera section of this file does not start at byte %d (the count there is not the"
+                             " %d key(s) this file parses to)" % (start, len(parsed["camera_keys"])))
+    return start, start + 4 + len(parsed["camera_keys"]) * VMD_CAMERA_STRIDE
+
+
+def without_the_camera_section(data):
+    """一份 VMD 去掉镜头那一段之后的字节：计数器写 0，其余部分原样（模型那一半的容器形状）。"""
+    start, end = camera_section_bounds(data)
+    return data[:start] + b"\x00\x00\x00\x00" + data[end:]
+
+
+def camera_section_records(data):
+    start, end = camera_section_bounds(data)
+    return data[start + 4:end]
+
+
 def non_canonical_blocks(parsed):
     return [key for key in parsed["bone_keys"]
             if key["block"] != canonical_bone_block(curve_fields(key["block"]))]

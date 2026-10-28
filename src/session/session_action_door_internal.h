@@ -23,8 +23,11 @@ struct SessionLibraryDoor {
     static AppOutcome open_camera(AppSession &session, const std::string &path) { return session.open_camera(path); }
     static AppOutcome open_project(AppSession &session, const std::string &path) { return session.open_project(path); }
     static AppOutcome save_project(AppSession &session, const std::string &path) { return session.save_project(path); }
-    static AppOutcome export_baked_vmd(AppSession &session, const std::string &path) {
-        return session.export_baked_vmd(path);
+    static AppOutcome export_baked_vmd(AppSession &session, const ModelAddress &model, const std::string &path) {
+        return session.export_baked_vmd(model, path);
+    }
+    static AppOutcome export_camera(AppSession &session, const std::string &path) {
+        return session.export_camera(path);
     }
     static AppOutcome dump_bones(AppSession &session, const std::string &path, const std::string &model_pin) {
         return session.dump_bones(path, std::string(), model_pin);

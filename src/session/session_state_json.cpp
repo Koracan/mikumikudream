@@ -56,6 +56,12 @@ std::string session_state_json(const AppSession &session, const std::string &sur
     if (evidence != nullptr) {
         named_evidence.product_bytes = static_cast<long long>(evidence->product_bytes);
         named_evidence.product_sha256 = evidence->product_sha256;
+        named_evidence.model = static_cast<long long>(evidence->model);
+        named_evidence.model_identity = evidence->model_identity;
+        named_evidence.bones = static_cast<long long>(evidence->bones);
+        named_evidence.bone_keys = static_cast<long long>(evidence->bone_keys);
+        named_evidence.morph_keys = static_cast<long long>(evidence->morph_keys);
+        named_evidence.camera_keys = static_cast<long long>(evidence->camera_keys);
         answer.evidence = &named_evidence;
     }
     mmdm::SessionAppearance named_appearance;

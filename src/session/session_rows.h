@@ -19,6 +19,7 @@ extern const SessionDeclImpl kOpenCameraRow;
 extern const SessionDeclImpl kOpenProjectRow;
 extern const SessionDeclImpl kSaveProjectRow;
 extern const SessionDeclImpl kExportBakedVmdRow;
+extern const SessionDeclImpl kExportCameraRow;
 extern const SessionDeclImpl kDumpBonesRow;
 extern const SessionDeclImpl kSetFrameRow;
 extern const SessionDeclImpl kSelectBoneRow;

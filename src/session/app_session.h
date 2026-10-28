@@ -242,6 +242,13 @@ struct AppIkGraph {
 
 struct AppEvidence {
     bool has_session = false;
+    //   这一份产物是哪一份模型的：下标与身份，与产物里那几个数字说的是同一份。
+    std::size_t model = 0;
+    std::string model_identity;
+    std::size_t bones = 0;
+    std::size_t bone_keys = 0;
+    std::size_t morph_keys = 0;
+    std::size_t camera_keys = 0;
     bool product_ok = false;
     std::size_t product_bytes = 0;
     std::string product_sha256;
@@ -391,12 +398,14 @@ struct AppOutcome {
     bool export_attempted = false;
     bool export_ok = false;
     bool export_ran_operator = false;
+    //   这一次导出点名的是哪一份模型（下标 + 身份）：产物与这一格说的是同一份。
+    std::size_t export_model = 0;
+    std::string export_model_identity;
     std::string export_operator;
     std::string export_params;
     std::string export_motion_path;
     std::size_t export_motion_bytes = 0;
     std::string export_motion_sha256;
-    bool export_motion_matches_source = false;
     std::string export_scratch;
     std::size_t export_operator_lines = 0;
     std::string export_product_path;
@@ -521,7 +530,7 @@ class AppSession : public mmdm::SessionMarker {
     //   读者要的是"这个答案说的是哪一份"（附在答案上的读数），拒绝的话由算子自己说。
     bool model_index_of(const ModelAddress &address, std::size_t *index) const;
     AppPhysics physics();
-    AppEvidence evidence();
+    AppEvidence evidence(std::size_t model) const;
     AppIkGraph ik_graph(std::size_t model) const;
     AppOutcome ik_graph_command(AppIkGraph *reading, const ModelAddress &model = ModelAddress(),
                                 const std::string &action = std::string());
@@ -529,7 +538,8 @@ class AppSession : public mmdm::SessionMarker {
     AppOutcome controller_value_command(AppControllerValue *reading, const std::string &name, const std::string &frame,
                                         const ModelAddress &model = ModelAddress(),
                                         const std::string &action = std::string());
-    AppOutcome evidence_command(AppEvidence *reading, const std::string &action = std::string());
+    AppOutcome evidence_command(AppEvidence *reading, const ModelAddress &model = ModelAddress(),
+                                const std::string &action = std::string());
     AppAppearance appearance();
     AppOutcome appearance_command(AppAppearance *reading, const std::string &action = std::string());
     AppOutcome digest_command(const std::string &scope, const std::string &frame, const std::string &start_frame,
@@ -637,7 +647,11 @@ class AppSession : public mmdm::SessionMarker {
     AppOutcome open_camera(const std::string &path, const std::string &action = std::string());
     AppOutcome open_project(const std::string &path, const std::string &action = std::string());
     AppOutcome save_project(const std::string &path, const std::string &action = std::string());
-    AppOutcome export_baked_vmd(const std::string &path, const std::string &action = std::string());
+    //   烘焙导出的产物只带点名那一份的骨与形态（省略点名 = 当前模型）：镜头轨走它自己的那道门。
+    AppOutcome export_baked_vmd(const ModelAddress &model, const std::string &path,
+                                const std::string &action = std::string());
+    //   场景那一条镜头轨自己的出口：产物里只有镜头键，一份模型的键都不在里面。
+    AppOutcome export_camera(const std::string &path, const std::string &action = std::string());
     AppOutcome dump_bones(const std::string &path, const std::string &action = std::string(),
                           const std::string &model_pin = std::string());
     AppOutcome set_frame(int frame, const std::string &action = std::string());
@@ -702,9 +716,10 @@ class AppSession : public mmdm::SessionMarker {
     AppOutcome do_open_motion(const std::string &resolved, const std::string &action, const FileDialogResult &origin);
     AppOutcome do_open_camera(const std::string &resolved, const std::string &action, const FileDialogResult &origin);
     AppOutcome dialog_outcome(const char *command, const std::string &action, const struct FileDialogResult &answer);
-    AppOutcome do_export_baked_vmd(const std::string &resolved, const std::string &action,
+    AppOutcome do_export_baked_vmd(std::size_t model, const std::string &resolved, const std::string &action,
                                    const FileDialogResult &origin);
-    std::string suggested_export_name() const;
+    AppOutcome do_export_camera(const std::string &resolved, const std::string &action);
+    std::string suggested_export_name(std::size_t model) const;
     std::string reevaluate_at_the_live_frame();
     void reevaluate_after_edit(AppOutcome *outcome);
     void fill_appearance_from(AppOutcome *outcome, const AppViewport &assembly);

@@ -108,14 +108,19 @@ EditOutcome apply_morph_restore_request(TimelineSession &session, const MorphKey
 
 struct EditProductEvidence {
     bool ok = false;
+    std::vector<std::uint8_t> encoded;
     std::size_t bytes = 0;
     std::string sha256;
+    //   产物里那几样键各几条（读的是写出去的那一份文件）。
+    std::size_t bone_keys = 0;
+    std::size_t morph_keys = 0;
+    std::size_t camera_keys = 0;
     std::string problem;
 };
 
-EditProductEvidence product_evidence(const TimelineSession &session);
+EditProductEvidence product_evidence(const TimelineSession &session, std::size_t model);
 
-void fill_product_evidence(EditOutcome &outcome, const TimelineSession &session);
+void fill_product_evidence(EditOutcome &outcome, const TimelineSession &session, std::size_t model);
 
 bool restore_bypass_from_environment(std::string *warn_line);
 

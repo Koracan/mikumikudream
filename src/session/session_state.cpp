@@ -162,6 +162,18 @@ std::string cell_value(const SessionCellDecl &decl, const SessionState &state, c
         return json::integer(state.evidence->product_bytes);
     case SessionCell::ProductSha256:
         return json::quote(state.evidence->product_sha256);
+    case SessionCell::EvidenceModel:
+        return json::integer(state.evidence->model);
+    case SessionCell::EvidenceModelIdentity:
+        return json::quote(state.evidence->model_identity);
+    case SessionCell::EvidenceBones:
+        return json::integer(state.evidence->bones);
+    case SessionCell::EvidenceBoneKeys:
+        return json::integer(state.evidence->bone_keys);
+    case SessionCell::EvidenceMorphKeys:
+        return json::integer(state.evidence->morph_keys);
+    case SessionCell::EvidenceCameraKeys:
+        return json::integer(state.evidence->camera_keys);
     case SessionCell::UploadIdentity:
         return json::quote(state.appearance->identity);
     case SessionCell::UploadBatchSha256:
@@ -260,6 +272,12 @@ const std::vector<SessionCellDecl> &session_state_cells() {
         {SessionCell::CandidateMorphs, "candidate_morphs", SessionCellWhen::WithTheSession},
         {SessionCell::ProductBytes, "product_bytes", SessionCellWhen::WhenEvidenceIsNamed},
         {SessionCell::ProductSha256, "product_sha256", SessionCellWhen::WhenEvidenceIsNamed},
+        {SessionCell::EvidenceModel, "evidence_model", SessionCellWhen::WhenEvidenceIsNamed},
+        {SessionCell::EvidenceModelIdentity, "evidence_model_identity", SessionCellWhen::WhenEvidenceIsNamed},
+        {SessionCell::EvidenceBones, "evidence_bones", SessionCellWhen::WhenEvidenceIsNamed},
+        {SessionCell::EvidenceBoneKeys, "evidence_bone_keys", SessionCellWhen::WhenEvidenceIsNamed},
+        {SessionCell::EvidenceMorphKeys, "evidence_morph_keys", SessionCellWhen::WhenEvidenceIsNamed},
+        {SessionCell::EvidenceCameraKeys, "evidence_camera_keys", SessionCellWhen::WhenEvidenceIsNamed},
         {SessionCell::UploadIdentity, "upload_identity", SessionCellWhen::WhenAppearanceIsNamed},
         {SessionCell::UploadBatchSha256, "upload_batch_sha256", SessionCellWhen::WhenAppearanceIsNamed},
         {SessionCell::UploadFrame, "upload_frame", SessionCellWhen::WhenAppearanceIsNamed},

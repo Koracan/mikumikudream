@@ -68,6 +68,12 @@ enum class SessionCell {
     CandidatePoses,
     ProductBytes,
     ProductSha256,
+    EvidenceModel,
+    EvidenceModelIdentity,
+    EvidenceBones,
+    EvidenceBoneKeys,
+    EvidenceMorphKeys,
+    EvidenceCameraKeys,
     UploadIdentity,
     UploadBatchSha256,
     UploadFrame,
@@ -166,6 +172,12 @@ struct SessionStateCells {
 struct SessionEvidence {
     long long product_bytes = 0;
     std::string product_sha256;
+    long long model = 0;
+    std::string model_identity;
+    long long bones = 0;
+    long long bone_keys = 0;
+    long long morph_keys = 0;
+    long long camera_keys = 0;
 };
 
 struct SessionAppearance {

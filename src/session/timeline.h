@@ -663,7 +663,10 @@ class TimelineSession {
     int project_record_end() const { return project_record_end_; }
     int project_frame() const { return project_.viewport.frame; }
 
-    bool write_motion_bytes(std::vector<std::uint8_t> *out, std::string *error);
+    //   这一份模型自己的动作落成 VMD 字节：那一份的骨与形态，镜头轨不在里面（它是场景的，另有 write_camera_bytes）。
+    bool write_motion_bytes(std::size_t model, std::vector<std::uint8_t> *out, std::string *error);
+    //   场景自己那一条镜头轨落成 VMD 字节：只有镜头键，骨与形态 0 条。
+    bool write_camera_bytes(std::vector<std::uint8_t> *out, std::string *error);
     ProjectEvidence project_evidence(std::size_t model) const;
 
   private:
