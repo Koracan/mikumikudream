@@ -1,24 +1,3 @@
-#!/usr/bin/env python3
-"""selftest.py：saba-harness 的**牙齿**自测（plan §12 的三条）。
-
-    python selftest.py [--repo <mikumikudream root>] [--python <interpreter>]
-
-`--python` 没给时，那份解释器**只认 `$MMDM_PYTHON_ROOT`**（mise.toml 的 [env] 声明它）；拿不到就指名拒绝，
-不回落到任何写死的路径。
-
-票 56b：输入换成**库内样机** 
-原来这里打开的是**仓库外**那份第三方模型见证 + 它的两份动作（按真名 + 它自己的帧域；帧域数字按政策移除）。
-那份见证已按政策移除；本脚本改为读**库内**（`assets/fixtures/**`，随 git 走）——
-同一份模型 + **两份不同的动作**，判据与本文件的性质一条都没变：
-
-  1. 同一份自比              -> over_tolerance == 0  且 rc == 0（正控：它不会永远在报错）；
-  2. --shift 1（错位一帧）    -> 大量超差、rc != 0（反证：它真的会失败）；
-  3. 换成另一份动作（同一模型的另一份库内动作）-> 大量超差、rc != 0（第二条反证）。
-
-比较器的"另一份动作"这一条按 plan §12 的口径是**两份 saba dump 互比**，
-所以这里也这么比。基线数字是**我们自己的样机上实测**的（见 OUR_BASELINES）——
-不是任何外部资产的数值（历史触发点；见证已按政策移除，数字不可再生、不再作为判据）。
-"""
 import argparse
 import json
 import os
@@ -28,40 +7,31 @@ import sys
 HARNESS = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_REPO = os.path.abspath(os.path.join(HARNESS, "..", "..", ".."))
 
-#: 需要 CPython 的地方**只认**这一个变量（mise.toml 的 [env] 声明它；没显式给时取 mise 解析出来的那份工具 python）。
 PYTHON_ROOT_ENV = "MMDM_PYTHON_ROOT"
 PY_EXE = "python.exe"
 
 
 class PythonRootMissing(Exception):
-    """拿不到解释器：说清是哪个变量、以及怎么给上它（而不是回落到某台机器上的路径）。"""
+    pass
 
 
 def python_from_env():
     root = os.environ.get(PYTHON_ROOT_ENV)
     if not root:
         raise PythonRootMissing(
-            "%s is not set and this script does not fall back to any other python (a hardcoded path would be"
-            " one machine's path, and it is not the interpreter the rest of the repo runs). Give it:"
-            " 'mise run fetch_saba_harness' / any mise task resolves it for you, 'mise env' prints the"
-            " resolved value, or set %s=<prefix> (that prefix has to contain %s); --python <exe> hands over"
-            " an interpreter outright." % (PYTHON_ROOT_ENV, PYTHON_ROOT_ENV, PY_EXE))
+            "%s is not set: pass --python <exe>, or set %s=<prefix> ('mise env' prints the resolved value)"
+            % (PYTHON_ROOT_ENV, PYTHON_ROOT_ENV))
     exe = os.path.join(root, PY_EXE)
     if not os.path.isfile(exe):
         raise PythonRootMissing(
-            "%s=%s has no %s there (%s). Give a prefix that contains one: 'mise env' prints the resolved"
-            " value, or set %s=<prefix>." % (PYTHON_ROOT_ENV, root, PY_EXE, exe, PYTHON_ROOT_ENV))
+            "%s=%s has no %s (looked for %s)" % (PYTHON_ROOT_ENV, root, PY_EXE, exe))
     return exe
 
-
-# 库内样机（都在 git 里；见 assets/fixtures/manifest.json）：同一份模型 + 两份不同的动作。
 MODEL = ("assets", "fixtures", "content-rich.pmx")
 MOTION = ("assets", "fixtures", "content-rich.vmd")
 OTHER_MOTION = ("assets", "fixtures", "shrinkable-tail.vmd")
 FIRST_FRAME = 0
 LAST_FRAME = 620
-# 我们自己的**库内**样机（content-rich.pmx + 两份动作，0..620，tol=1e-3）上实测的基线：
-# 本文件只把它们打出来供对照；判据仍然是"self 恰为 0 / 另两条 > 0"（数字不是判据）。
 OUR_BASELINES = {"self": 0, "shift1": 5393, "other_motion": 9936}
 
 
@@ -75,15 +45,13 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", default=DEFAULT_REPO)
     ap.add_argument("--python", default=None,
-                    help="the interpreter that runs compare_bone_dumps.py (default: %s\\python.exe)" % PYTHON_ROOT_ENV)
+                    help="the interpreter that runs compare_bone_dumps.py")
     ap.add_argument("--tol", type=float, default=1e-3)
     ap.add_argument("--start", type=int, default=FIRST_FRAME)
     ap.add_argument("--end", type=int, default=LAST_FRAME)
     ap.add_argument("--runs", type=int, default=1, help="how many times to run each self-test (default 1)")
     args = ap.parse_args(argv)
 
-    # 解析**放在 parse 之后**：--help / --runs 这些与解释器无关的用法不该被一个环境变量卡住。
-    # 显式给的 --python 仍然优先；缺省只认 $MMDM_PYTHON_ROOT，拿不到就指名拒绝（rc=2）。
     if args.python is None:
         try:
             args.python = python_from_env()

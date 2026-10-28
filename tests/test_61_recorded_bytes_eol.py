@@ -37,12 +37,22 @@ TREE = {
     "assets/oracle/sample/provenance.json": "{}\n",
     "licenses/.gitattributes": "* text eol=lf\n",
     "licenses/Qt-GPL-3.0.txt": "GPL\n",
-    "profiles/.gitattributes": "stable.json text eol=crlf\n",
+    "profiles/.gitattributes": "stable.json text eol=lf\n",
     "profiles/stable.json": "{}\n",
     "scripts/.gitattributes": "* text eol=lf\nmmd_oracle_collect.py text eol=crlf\n",
-    "scripts/mmd_oracle_collect.py": "# collector\n",
-    "tools/.gitattributes": "* text eol=lf\nsaba_harness/** text eol=crlf\n",
+    "scripts/mmd_oracle_collect.py": "collect()\n",
+    "tools/.gitattributes": "* text eol=lf\nsaba_harness/saba_dump.cpp text eol=crlf\n"
+                          "saba_harness/saba_physics_stub.cpp text eol=crlf\n"
+                          "saba_harness/CMakeLists.txt text eol=crlf\n"
+                          "saba_harness/compare_bone_dumps.py text eol=crlf\n"
+                          "saba_harness/selftest.py text eol=crlf\n"
+                          "saba_harness/fidelity.py text eol=crlf\n",
     "tools/saba_harness/saba_dump.cpp": "int main() {}\n",
+    "tools/saba_harness/saba_physics_stub.cpp": "int main() {}\n",
+    "tools/saba_harness/CMakeLists.txt": "project(x)\n",
+    "tools/saba_harness/compare_bone_dumps.py": "print()\n",
+    "tools/saba_harness/selftest.py": "print()\n",
+    "tools/saba_harness/fidelity.py": "print()\n",
     "assets/fixtures/.gitattributes": "*.pmx binary\nmanifest.json text eol=lf\n",
     "assets/fixtures/manifest.json": "{}\n",
     "assets/fixtures/sample.pmx": "\x00binary",

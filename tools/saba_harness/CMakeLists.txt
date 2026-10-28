@@ -1,15 +1,3 @@
-# saba-harness：把 saba（上游 MIT 参考实现）编成 saba_dump.exe。
-#
-# 目录布局（全部相对本文件）：
-#   <repo>/.dsh/vendor/saba-harness/   本文件 + saba_dump.cpp + saba_physics_stub.cpp
-#   <repo>/.dsh/vendor/saba/           saba 源码副本（只读上游子集，revision 记在 REVISION.txt）
-#   <repo>/third_party/bullet-2.76/    仓库 vendored 的 Bullet 2.76
-#
-# 两个目标：
-#   * saba_dump                        运行用（MMDPhysics 走空实现，见 saba_physics_stub.cpp 的注释）；
-#   * saba_mmdphysics_bullet_compile_check
-#                                     把**上游原封的** MMDPhysics.cpp 对着 vendored Bullet 2.76
-#                                     编一遍（plan §12：这是对 vendoring 的独立交叉验证）。
 cmake_minimum_required(VERSION 3.15)
 project(saba_harness CXX)
 
@@ -21,7 +9,6 @@ get_filename_component(REPO_ROOT "${HARNESS_DIR}/../../.." ABSOLUTE)
 set(SABA_DIR "${REPO_ROOT}/.dsh/vendor/saba" CACHE PATH "saba source tree (read-only upstream copy)")
 set(BULLET_ROOT "${REPO_ROOT}/third_party/bullet-2.76" CACHE PATH "vendored Bullet 2.76 root")
 
-# ---- 前提必须显式检查（缺了要说清缺哪个，别让编译器报一堆找不到头）----
 set(SABA_BASE_SOURCES
     Saba/Base/File.cpp
     Saba/Base/Log.cpp
@@ -70,7 +57,6 @@ set(SABA_INCLUDE_DIRS
     "${SABA_DIR}/external/spdlog/include"
 )
 
-# ---- 运行用可执行：MMDPhysics.cpp 从列表里去掉，由 saba_physics_stub.cpp 顶替 ----
 set(SABA_RUNTIME_SOURCES ${SABA_ALL_SOURCES})
 list(REMOVE_ITEM SABA_RUNTIME_SOURCES Saba/Model/MMD/MMDPhysics.cpp)
 set(SABA_RUNTIME_PATHS "")
@@ -89,7 +75,6 @@ if(MSVC)
     target_compile_options(saba_dump PRIVATE /MP /W3)
 endif()
 
-# ---- 交叉验证目标：上游原封的 MMDPhysics.cpp 对着 vendored Bullet 2.76 编过 ----
 add_library(saba_mmdphysics_bullet_compile_check OBJECT
     "${SABA_DIR}/src/Saba/Model/MMD/MMDPhysics.cpp"
 )

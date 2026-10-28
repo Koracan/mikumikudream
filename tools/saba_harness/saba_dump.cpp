@@ -1,24 +1,3 @@
-// saba_dump：把 saba（MIT，MMD 求值参考实现）的逐帧骨骼世界矩阵 dump 成 JSONL，
-// 与 mmdm 的 \`dump_bones --format json\` 同 schema（tests/test_04_eval.py 的独立 oracle 缝）。
-//
-// 契约（消费者是 tests/test_04_eval.py::saba_dump / compare_bone_dumps.py）：
-//
-//   saba_dump --pmx <path> --vmd <path> --start <int> --end <int> --out <path> [--no-ik]
-//
-//   * 帧范围 start..end **含两端**；
-//   * --no-ik：每帧求值后把**所有** IK 解算器强制 Enable(false)（纯 FK）。
-//     为什么必须放在 Evaluate 之后：VMD 的 IK 开关轨道（VMDIKController::Evaluate）会在每帧覆盖
-//     Enable 状态，只在启动时关一次会被动画重新打开（见 VMDAnimation.cpp:464-503）；
-//   * 输出：每行 {"frame":N,"bone":"<PMX 日文原名>","idx":<骨序号>,"m":[16 个浮点]}。
-//     m 是 **MMD 左手系**的行主序世界矩阵（平移在 3/7/11），与 mmdm dump_bones 同一布局；
-//   * 骨名匹配按 PMX 原名（saba VMDAnimation.cpp:200 用 node->GetName() 建 map，节点名就是 PMX 原名）。
-//
-// 坐标系：saba 内部是右手系（逐层 InvZ），mmdm 是 MMD 左手系。
-//   G_saba = D · G_mmd · D（D = diag(1,1,-1,1)）⇒ 输出前做 mm = D · G_saba · D 回到左手系。
-//
-// 物理：本工具**不接 Bullet**。saba_physics_stub.cpp 提供 MMDPhysics 的空实现，
-// 于是「物理驱动的骨保持动画姿态」—— 与 mmdm 不给 --profile 时（NullPhysicsStepper）同语义，
-// 这样两边比的才是 FK/IK 求值本身（saba 侧本来就是无物理替身，plan §17）。
 #include <Saba/Base/UnicodeUtil.h>
 #include <Saba/Model/MMD/MMDModel.h>
 #include <Saba/Model/MMD/MMDNode.h>
@@ -128,8 +107,6 @@ std::string DirName(const std::string& path) {
     return path.substr(0, pos);
 }
 
-// 浮点格式与 mmdm 的 io/json_writer.cpp::number 一致（%.9g，非有限值写 0）：比较器按数值读，
-// 但逐字节可读性/可 diff 性也照抄，便于两边 dump 直接对拍。
 std::string JsonNumber(double value) {
     char buffer[64];
     std::snprintf(buffer, sizeof(buffer), "%.9g", value);
@@ -162,9 +139,6 @@ std::string JsonQuote(const std::string& value) {
     return out;
 }
 
-// G_saba（glm 列主序，右手系）-> MMD 左手系的行主序 16 元组（平移在 3/7/11）。
-//   mm = D · G_saba · D，D = diag(1,1,-1,1) ⇒ 元素 (r,c) 取负当且仅当 (r==2) XOR (c==2)。
-//   glm 的 m[col][row] = 数学元素 (row, col)。
 void ToMmdRowMajor(const glm::mat4& g, double out[16]) {
     for (int r = 0; r < 4; r++) {
         for (int c = 0; c < 4; c++) {
@@ -174,12 +148,11 @@ void ToMmdRowMajor(const glm::mat4& g, double out[16]) {
     }
 }
 
-}  // namespace
+}
 
 int main(int argc, char** argv) {
     std::vector<std::string> args;
 #if defined(_WIN32)
-    // argv 在 Windows 上是 ANSI 代码页；骨名/路径可能是 CP932/UTF-8，绕开代码页走宽字符。
     int wide_argc = 0;
     LPWSTR* wide_argv = ::CommandLineToArgvW(::GetCommandLineW(), &wide_argc);
     if (wide_argv == nullptr) {
@@ -211,9 +184,9 @@ int main(int argc, char** argv) {
     model->InitializeAnimation();
 
     std::unique_ptr<saba::VMDAnimation> anim;
-    std::size_t vmd_tracks = 0;   // 不重复的 VMD 骨名数
-    std::size_t vmd_matched = 0;  // 其中能在 PMX 节点里按原名找到的数量
-    std::size_t vmd_keys = 0;     // 键数（同一个骨名可能有多帧关键帧）
+    std::size_t vmd_tracks = 0;
+    std::size_t vmd_matched = 0;
+    std::size_t vmd_keys = 0;
     if (!opts.vmd.empty()) {
         saba::VMDFile vmd;
         if (!saba::ReadVMDFile(&vmd, opts.vmd.c_str())) {
@@ -229,9 +202,6 @@ int main(int argc, char** argv) {
             Fail("VMDAnimation::Add failed");
             return 3;
         }
-        // 命中统计（plan §12 的基线，**按不重复的骨名**：那两份第三方见证 = （比率数字按政策移除），
-        // 那份第三方烘焙见证 = （比率数字按政策移除））：轨道名按 PMX **原名**匹配，匹配不上的轨道会被静默丢弃
-        // —— 必须被看见（plan §10.3：早期样机用英语名时这里会是 0/…）。
         std::set<std::string> names;
         for (const auto& motion : vmd.m_motions) {
             names.insert(motion.m_boneName.ToUtf8String());
@@ -265,7 +235,7 @@ int main(int argc, char** argv) {
         }
         model->UpdateMorphAnimation();
         model->UpdateNodeAnimation(false);
-        model->UpdatePhysicsAnimation(1.0f / 30.0f);  // 空实现：不推进物理（与 mmdm 的 NullPhysicsStepper 同语义）
+        model->UpdatePhysicsAnimation(1.0f / 30.0f);
         model->UpdateNodeAnimation(true);
         model->EndAnimation();
 

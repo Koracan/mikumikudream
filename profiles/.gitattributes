@@ -1,4 +1,4 @@
 # stable.json 的 sha256 会进 manifest.json 的 physics.profile_sha256
-# （tests/test_07_export_abc.py 用的就是真实那一份）⇒ 同一个 bake 在不同检出配置下必须给出同一份 manifest。
-# 这里保持今天的 CRLF 口径；若有一天要跨平台逐字节一致，那是另一次**一次性重记**（票 05，未开工）。
-stable.json text eol=crlf
+# （tests/test_07_export_abc.py 用的就是真实那一份）⇒ 同一个 bake 在不同检出配置下必须给出同一份 manifest，
+# 所以检出字节必须跨机器确定：text eol=lf = blob 恒为 LF + 检出恒为 LF。
+stable.json text eol=lf

@@ -1,39 +1,3 @@
-#!/usr/bin/env python3
-"""compare_bone_dumps.py：把两份「逐帧骨骼世界矩阵」dump（JSONL）配对后比容差。
-
-消费者是 tests/test_04_eval.py::oracle_compare（plan §12 的独立 oracle 缝）：
-
-    compare_bone_dumps.py <ours.jsonl> <theirs.jsonl> --tol <float> --json <report.json>
-                          [--key idx|bone] [--fail-on-missing] [--exclude-bone <glob>]... [--shift <N>]
-
-判据（**写死，不给"永远绿"留缝**）：
-
-* 输入 schema：一行一个样本 {"frame":N,"bone":"<名>","idx":<骨序号>,"m":[16 个浮点]}
-  （mmdm 的 dump_bones --format json 与 saba-harness 的 saba_dump.exe 同 schema）；
-* --key idx：按 (frame, idx) 配对；--key bone：按 (frame, bone)。默认 idx
-  （plan §12：比较器按 --key idx 配对；按骨名配会在两边的名字编码/截断不同时假红）；
-* 一个**样本**超差 = 该 16 个元素里 max|ours - theirs| > tol（严格大于；边界值不算超差）；
-* --exclude-bone 是 **fnmatch 通配**（例如 '左ひざ*'），命中的样本在**配对前**从两边剔除，
-  既不算超差也不算缺失（plan §12：IK 链的骨必须能整排除）；
-* --shift N：给**第二份**（theirs）的帧号加 N 再配对。自测用它做「错位 1 帧必须 FAIL」；
-* --fail-on-missing：任一边有对方没有的样本 ⇒ 非零退出（否则"只比交集"会让漏读静默变绿）。
-
-退出码：0 = over_tolerance == 0（并且没有触发 --fail-on-missing）；
-        1 = 有超差样本；3 = 有缺失样本且给了 --fail-on-missing；2 = 用法/IO/解析错误。
-
-报告 JSON（--json）字段（至少这几个是测试直接读的）：
-    paired_samples, over_tolerance, max_abs_err, max_abs_err_at, max_rel_err, max_rel_err_at
-再加：tol / key / shift / excludes / missing_samples / excluded_samples / files / ...
-
-max_rel_err 的口径（README §容差纪律里也写了一遍，**别改口径不改文档**）：
-
-    rel(sample) = ||m_ours - m_theirs||_F / max(||m_ours||_F, ||m_theirs||_F, 1e-9)
-
-即**样本级 Frobenius 相对误差**：分子是 16 个元素的总偏差，分母是两边世界矩阵里更大的那个的
-Frobenius 范数（旋转块保证分母 >= sqrt(3)，所以不会因为「某个元素恰好是 0」而放大）。
-为什么不用逐元素 |a-b|/max(|a|,|b|)：旋转矩阵里大量元素是 0/接近 0，逐元素的相对误差在
-这些位上没有意义（会随浮点噪声爆到 O(1)），不能当"相对精度"的判据。
-"""
 import argparse
 import fnmatch
 import json
@@ -52,14 +16,14 @@ def parse_args(argv):
     ap.add_argument("ours", help="our dump (mmdm dump_bones --format json)")
     ap.add_argument("theirs", help="the reference dump (saba_dump.exe)")
     ap.add_argument("--tol", type=float, required=True, help="the absolute tolerance per element")
-    ap.add_argument("--json", dest="report", required=True, help="where the report is written (**it has to be written on failure too**)")
+    ap.add_argument("--json", dest="report", required=True, help="where the report is written")
     ap.add_argument("--key", choices=("idx", "bone"), default="idx", help="the pairing key (default idx)")
     ap.add_argument("--fail-on-missing", action="store_true",
-                    help="exit non-zero when either side holds samples the other does not (comparing only the intersection is not allowed)")
+                    help="exit non-zero when a sample is missing on either side")
     ap.add_argument("--exclude-bone", action="append", default=[],
-                    help="exclude bone names by an fnmatch wildcard (repeatable); the matching samples are dropped before pairing")
+                    help="drop bone names matching this fnmatch wildcard (repeatable, applied before pairing)")
     ap.add_argument("--shift", type=int, default=0,
-                    help="add this offset to the frame numbers of the **second** dump (theirs) before pairing")
+                    help="add this offset to the frame numbers of the second dump before pairing")
     return ap.parse_args(argv)
 
 
@@ -73,7 +37,6 @@ def write_report(path, report):
 
 
 def load_dump(path, key, shift, excludes):
-    """返回 (samples, excluded_count, duplicate_count)。samples: 配对键 -> (bone, idx, [16 float])。"""
     samples = {}
     excluded = 0
     duplicates = 0
@@ -111,7 +74,6 @@ def describe(sample_key, entry, key):
 
 
 def sample_error(ours, theirs):
-    """(max_abs_err, element_index, rel_err)。rel_err 口径见模块 docstring。"""
     max_abs = 0.0
     max_at = 0
     sum_sq_diff = 0.0
@@ -153,8 +115,8 @@ def main(argv=None):
         return EXIT_USAGE
 
     paired_keys = sorted(set(ours) & set(theirs))
-    missing_ours = sorted(set(theirs) - set(ours))     # 参考有、我们没有
-    missing_theirs = sorted(set(ours) - set(theirs))   # 我们有、参考没有
+    missing_ours = sorted(set(theirs) - set(ours))
+    missing_theirs = sorted(set(ours) - set(theirs))
 
     over_tolerance = 0
     max_abs_err = 0.0

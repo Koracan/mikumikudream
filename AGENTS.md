@@ -39,6 +39,7 @@ mise run clean              # 清理 .dsh/ 与 build/ 下的临时文件（白�
 - 源文件长度限制：代码文件（`.py` / `.cpp` / `.h` 等）一律 ≤1500 行，超了就按概念拆；文档（`docs/**`、`*.md`）不受这条约束。
 - 禁止在非 `.md` 文件（注释, 字符串字面量，`.txt`，etc）中使用 MarkDown 语法。在 `.md` 文件中对 MarkDown 语法保持克制，不要每个专有名词都用粗体。
 - 保持 docs 整洁且极简，不要在其中记录历史
+- 被钉的文本文件（字节被 sha256 记账、或被逐字节比对：`tools/saba_harness/` 的六份配方、`profiles/stable.json`、`scripts/mmd_oracle_collect.py`）不许有注释与字符串散文，说明写进旁边的 `.md`；纯散文（`*.md`）不许被钉。改了被钉的字节就在同一个提交里重钉它记下的 sha。
 
 ## Agent skills
 

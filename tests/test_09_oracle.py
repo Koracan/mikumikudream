@@ -140,7 +140,6 @@ class OracleCollectorTest(unittest.TestCase):
         self.assertEqual(provenance["export_fps"], 30.0)
         self.assertEqual(provenance["objects"], [0])
         self.assertEqual(provenance["bones"], {"0": [0, 1, 2]})
-        self.assertIn("转置", provenance["matrix_layout"])
         self.assertIn("sha256", provenance["model"]["0"])
         self.assertEqual(len(provenance["model"]["0"]["sha256"]), 64)
         self.assertEqual(len(provenance["motion"]["sha256"]), 64)

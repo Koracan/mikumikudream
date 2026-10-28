@@ -26,7 +26,7 @@ RECIPE = os.path.join(TOOLS, "saba_harness")
 VERIFY = os.path.join(TOOLS, "verify_saba_harness.py")
 TASK = os.path.join(ROOT, "mise-tasks", "fetch_saba_harness.py")
 RECIPE_FILES = ("saba_dump.cpp", "saba_physics_stub.cpp", "CMakeLists.txt",
-                "compare_bone_dumps.py", "README.md", "selftest.py", "fidelity.py")
+                "compare_bone_dumps.py", "selftest.py", "fidelity.py")
 
 
 def read(path):

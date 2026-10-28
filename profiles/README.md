@@ -15,12 +15,12 @@
 ③ 让「从别的目录、用绝对路径调 mmdm.exe」也能找到仓库里的 profiles/；② 给打包/测试用。
 ④ 一定会发 `[WARN]`：结果只能由二进制解释，不能由仓库里的具名文件解释。
 
-profile 文件是**严格**的：`schema` 必须是 `mmdm.physics.profile/2`，下面每个字段都必须出现（缺一个就报错退出，
+profile 文件是**严格**的：`schema` 必须是 `mmdm.physics.profile/3`，下面每个字段都必须出现（缺一个就报错退出，
 不许静默吃默认值），未知的键会发 `[WARN]`（提示拼写错误）。字段名的拼写就是契约。
 
-格式升版是一次**声明的 breaking change**：`schema` 与 `version` 一起升，旧版（`…/1`）文件被**点名拒绝**
+格式升版是一次**声明的 breaking change**：`schema` 与 `version` 一起升，旧版文件被**点名拒绝**
 （退出码非 0，消息里写明这是旧版本、这个构建要新版），**没有迁移逻辑** —— 载荷只走加载器的相等比较，
-所以旧文件不会按新语义静默跑。
+所以旧文件不会按新语义静默跑。profile 里没有散文：每个字段都只装数值或标识，说明写在本文档里。
 
 ## 字段 → Bullet 2.76 成员 → 引擎默认值
 
@@ -78,5 +78,7 @@ profile 文件是**严格**的：`schema` 必须是 `mmdm.physics.profile/2`，�
 
 - `--substeps` 必须是 `substeps.allowed` 里的值（1/2/4）：子步数决定物理离散化，随便取值会让结果无法与
   任何已记录的结果比较。要别的值就改 profile（改了要连同 manifest 一起记）。
-- 附加阻尼与子步数 N **不可复合**（文件里的 notes 有完整推导）：所以 `--substeps 1` 与 `--substeps 2` 的
-  逐帧结果本来就不该相同；相同的是「模拟的总时长」。
+- 附加阻尼与子步数 N **不可复合**：btRigidBody::applyDamping 的低速死区那一支每步把速度乘一次
+  `additional_damping.factor`（不是 `pow(factor, dt)`），所以同一帧里 N 越大、死区被命中的次数越多，
+  一帧的减速结果随 N 改变；纯阻尼走 `pow(1-d, dt)`，才可精确复合。所以 `--substeps 1` 与 `--substeps 2`
+  的逐帧结果本来就不该相同；相同的是「模拟的总时长」。

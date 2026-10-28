@@ -1,23 +1,17 @@
-# 通配在前、具体在后（**谁被记了字节，就给谁一条"确定行尾"的规则**；规则住在这棵树旁边，
-# 不做仓库根通配）。下面这一条 text eol=lf 之所以写在**最上面**，就是为了让本文件后面那条
-# saba_harness/** text eol=crlf 仍然赢 —— 同一个 .gitattributes 里多条规则按出现顺序应用，
-# **后匹配的那条赢**。
+# 通配在前、具体在后（谁被记了字节，就给谁一条确定行尾的规则；规则住在这棵树旁边，不做仓库根通配）。
+# 同一个 .gitattributes 里多条规则按出现顺序应用，后匹配的那条赢 —— 所以下面那几条具体路径写在最后。
 #
 # 为什么 tools/ 也需要一条通配：这里的脚本被它们自己的判据逐字读（也出现在文档给的复算配方里），
-# 而逐字比对判的是字节；core.autocrlf=true 来自**系统级** gitconfig，没有规则时同一份内容换一台机器
-# 检出就是另一份字节。text eol=lf 让 blob 与检出都恒为 LF（历史一个字节都不动：这批文件的 blob 本来
-# 就是 LF）。
+# 而逐字比对判的是字节；core.autocrlf=true 来自系统级 gitconfig，没有规则时同一份内容换一台机器
+# 检出就是另一份字节。text eol=lf 让 blob 与检出都恒为 LF。
 * text eol=lf
 
-# 被记账的字节必须有**确定的行尾**）。
-#
-# 为什么是 `text eol=crlf` 而不是 `-text`：`-text` 保的是 **blob**，而这些文件的 blob 里是 LF ——
-# 于是工作树会变成 LF，采集器那套 CRLF 假设、以及
-# tests/test_58_real_mmd_attribution.py 钉住的采集器字节**当场断掉**（与目标相反）。
-# `text eol=crlf` = blob 仍是 LF（历史不动一个字节）、检出恒 CRLF（换机器也确定）。
-#
-# 规则住在这棵树**旁边**；不做仓库根通配 —— 那会一次动 404 个文件的字节。
-# tools/saba_harness/** 的 8 份配方要被「部署副本 == 仓库配方」**逐字节**比
-# （tools/verify_saba_harness.py 的 recipe_drift；部署走 shutil.copyfile 字节拷贝）
-# ⇒ 两边都必须是确定的 CRLF，否则哪边按检出配置变一下都会假报漂移。
-saba_harness/** text eol=crlf
+# saba 配方的六份代码要被「部署副本 == 仓库配方」逐字节比（tools/verify_saba_harness.py 的
+# recipe_drift；部署走 shutil.copyfile 字节拷贝）⇒ 两边都必须是确定的 CRLF，否则哪边按检出配置
+# 变一下都会假报漂移。tools/saba_harness/README.md 不在这张名单里：它是散文，不钉、也不部署。
+saba_harness/saba_dump.cpp text eol=crlf
+saba_harness/saba_physics_stub.cpp text eol=crlf
+saba_harness/CMakeLists.txt text eol=crlf
+saba_harness/compare_bone_dumps.py text eol=crlf
+saba_harness/selftest.py text eol=crlf
+saba_harness/fidelity.py text eol=crlf

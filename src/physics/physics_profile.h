@@ -41,7 +41,6 @@ struct PhysicsProfile {
     std::string schema;
     std::string name;
     std::string version;
-    std::string notes;
 
     float frame_rate = 30.0f;
     int substeps = 2;

@@ -16,15 +16,9 @@
 
 namespace mmdm {
 
-const char *const kPhysicsProfileSchema = "mmdm.physics.profile/2";
+const char *const kPhysicsProfileSchema = "mmdm.physics.profile/3";
 
 namespace {
-
-constexpr const char *kNonComposableNote =
-    "additional damping and the substep count N do not compose: the low-speed dead zone of "
-    "btRigidBody::applyDamping multiplies the velocity by the factor once per step (not pow(factor, dt)), so "
-    "the finer the substeps, the more often that dead zone is hit, and the deceleration of one frame changes "
-    "with N; pure damping uses pow(1-d, dt), which does compose exactly.";
 
 bool read_text_file(const std::string &path, std::string &out) {
     std::ifstream input(std::filesystem::path(path), std::ios::binary);
@@ -198,11 +192,7 @@ const PhysicsProfile &builtin_physics_profile() {
         PhysicsProfile p;
         p.schema = kPhysicsProfileSchema;
         p.name = "stable";
-        p.version = "2.0.0";
-        p.notes = std::string("built-in default (its values are the ones of profiles/stable.json; it is compiled "
-                              "into the binary, used only when --profile cannot be resolved, and it always emits a "
-                              "[WARN]). ") +
-                  kNonComposableNote;
+        p.version = "3.0.0";
         p.solver.split_impulse = false;
         p.origin = PhysicsProfile::Origin::BuiltinDefault;
         return p;
@@ -281,7 +271,6 @@ PhysicsProfileLoad load_from_text(const std::string &text, const std::string &di
     }
     read_string(root, "profile", "name", p.name, result.errors);
     read_string(root, "profile", "version", p.version, result.errors);
-    read_string(root, "profile", "notes", p.notes, result.errors);
 
     double frame_rate = 0.0;
     if (read_number(root, "profile", "frame_rate", frame_rate, result.errors))
@@ -378,8 +367,8 @@ PhysicsProfileLoad load_from_text(const std::string &text, const std::string &di
     }
 
     report_unknown_keys(root, "profile",
-                        {"schema", "name", "version", "notes", "frame_rate", "substeps", "gravity", "solver", "erp",
-                         "erp2", "sleeping", "additional_damping", "joints", "preroll"},
+                        {"schema", "name", "version", "frame_rate", "substeps", "gravity", "solver", "erp", "erp2",
+                         "sleeping", "additional_damping", "joints", "preroll"},
                         result.log);
 
     if (result.errors.empty())
@@ -565,7 +554,7 @@ std::string builtin_profile_canonical_text(const PhysicsProfile &profile) {
     char buffer[1024];
     std::snprintf(
         buffer, sizeof(buffer),
-        "mmdm.builtin.physics.profile/2\nname=%s\nversion=%s\nframe_rate=%.9g\nsubsteps.default=%d\n"
+        "mmdm.builtin.physics.profile/3\nname=%s\nversion=%s\nframe_rate=%.9g\nsubsteps.default=%d\n"
         "gravity=%.9g,%.9g,%.9g\nsolver.iterations=%d\nsolver.split_impulse=%d\n"
         "solver.split_impulse_penetration_threshold=%.9g\nerp=%.9g\nerp2=%.9g\n"
         "sleeping.linear_threshold=%.9g\nsleeping.angular_threshold_deg=%.9g\n"

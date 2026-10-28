@@ -1000,7 +1000,7 @@ Operator make_physics_probe_operator() {
                     ",\"preroll\":{\"blend_steps\":" + jint(profile.preroll.blend_steps) +
                     ",\"hold_steps\":" + jint(profile.preroll.hold_steps) + "}" +
                     ",\"preroll_source\":" + jstr(preroll_source);
-            json += ",\"notes\":" + jstr(profile.notes) + "}";
+            json += "}";
             const std::string dt_text = "1/(" + jnum(inputs.frame_rate) + "*" + std::to_string(inputs.substeps) + ")";
             json += ",\"run\":{\"start_frame\":" + jint(start) + ",\"frames\":" + jint(frames) +
                     ",\"substeps\":" + jint(inputs.substeps) + ",\"steps\":" + jint(run.steps) +

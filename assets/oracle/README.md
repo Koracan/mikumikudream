@@ -63,15 +63,31 @@ H2 量级对比（`scripts/h2_compare.py`）与各用例的数值真值。
 
 ## 怎么采（人工步骤，不进 CI）
 
-完整步骤（配置项、体积警告、故障表）见 **[docs/mmd-oracle-refresh.md](../../docs/mmd-oracle-refresh.md)**。摘要：
-
-1. 把 `scripts/mmd_oracle_collect.py` 复制到 `<MMD>/mmdbridge_scripts/`；
+1. 把 `scripts/mmd_oracle_collect.py` 与 **`tools/hashing.py` 两份一起**复制到 `<MMD>/mmdbridge_scripts/`
+   （采集器要自己算自己的 sha256，也要给每份输入算摘要；找不到任何一份就报错、一个字节都不写）；
 2. 在 MMD 里载入样机（`assets/fixtures/` 的模型 + 动作）；
 3. MMDBridge 插件里选这个脚本、StartFrame / EndFrame、**ExportFPS = 30**；
 4. 点「渲染到 AVI 文件」（脚本只在 AVI 导出期间被调用）；
 5. 产物 `oracle.jsonl` + `provenance.json` 放进 `assets/oracle/<run>/`，并在 `status.json` 里加一条；
 5b.（只在要判蒙皮 / 形变时）配置里打开 `vertices`，额外得到 `oracle.vertices.jsonl`；
 6. 提交：`assets/oracle/**` 可以进仓库（只限自造样机的结果）。
+
+配置 `mmdbridge_scripts/mmd_oracle_collect.config.json`（或用 `MMDM_ORACLE_CONFIG` 指到别处）：
+
+| 键 | 值 | 作用 |
+|---|---|---|
+| `output_dir` | 路径（默认 `<MMD>/out/oracle`） | 产物落点 |
+| `objects` | `[0]` / `"all"` | 采哪几个模型实例 |
+| `bones` | `"all"` / 骨名或骨序号的列表 | 采哪些骨 |
+| `matrix_layout` | `"dump_bones"`（默认）/ `"d3dmatrix"` | 输出前是否把 D3DMATRIX 转置成我们的布局（平移 3/7/11） |
+| `vertices` | `"none"`（默认）/ `"all"` / 顶点序号列表 | 额外采顶点级真值 |
+| `vertex_buffers` | `"all"` / 缓冲序号列表 | 只在 `vertices != "none"` 时生效 |
+| `sample` | 名字 | 写进 provenance 的样机名 |
+| `operator` | 名字 | 执行人 |
+| `model_path` / `motion_path` | 路径（**必填**） | 两者的 sha256 进 provenance |
+| `physics_reset` | 布尔 | 采前做没做「reset 物理 → 播到 StartFrame → 导」 |
+| `switches` | 对象 | 原样抄进 provenance 的开关值（采集器不猜） |
+| `collector_path` | 路径（可选） | 显式指定这一次在跑的是哪份副本 |
 
 在**普通解释器**里跑采集器**故意** rc=3（没有 MMD 的 GUI 会话就没有 `RecWindow`，脚本不会被调用）
 —— 这是明确失败，不要「修」它。

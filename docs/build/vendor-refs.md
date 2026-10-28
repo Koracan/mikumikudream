@@ -47,14 +47,15 @@ pin 只写在校验脚本里（nanoem → `NANOEM_SHA`；bullet → `TGZ_SHA256`
 
 ## 5. saba oracle harness（配方进 git，产物不进）
 
-配方进 git：`tools/saba_harness/**`（`saba_dump.cpp`、`saba_physics_stub.cpp`、`CMakeLists.txt`、`compare_bone_dumps.py`
-、`README.md`、`selftest.py`、`fidelity.py`）；产物不进（`saba_dump.exe` 是构建产物）。
+配方进 git：`tools/saba_harness/` 的六份代码（`saba_dump.cpp`、`saba_physics_stub.cpp`、`CMakeLists.txt`、
+`compare_bone_dumps.py`、`selftest.py`、`fidelity.py`）；同目录的 `README.md` 是散文，不部署、也不比对；
+产物不进（`saba_dump.exe` 是构建产物）。
 
     mise run fetch_saba_harness          :: 取回 + 部署 + 编译 + 校验
     <python> tools\verify_saba_harness.py            :: 只校验
     <python> tools\verify_saba_harness.py --deploy   :: 改过配方后只重新部署（不 clone、不编译）
     <python> tools\verify_saba_harness.py --status   :: 只打印状态
 
-校验分两层：① 永远要：`REVISION.txt` 点名的 revision == pin；配方文件齐；产物在；部署的副本 == 仓库配方（内容比较，行尾按 git 规矩归一化，因为工作树是 CRLF、blob 是 LF，不归一化会假报漂移）。② 有上游 clone 时再核：clone 的 HEAD == pin，且部署的 `src/` 与 clone 的 `src/` 逐字节相同。`$MMDM_SABA_UPSTREAM` 可以指一个已有的干净 clone；显式指定了却不可用就是红。
+校验分两层：① 永远要：`REVISION.txt` 点名的 revision == pin；配方文件齐；产物在；部署的副本 == 仓库配方（逐字节比较 —— 两边的行尾都由 `tools/.gitattributes` 的 `text eol=crlf` 钉成确定的 CRLF）。② 有上游 clone 时再核：clone 的 HEAD == pin，且部署的 `src/` 与 clone 的 `src/` 逐字节相同。`$MMDM_SABA_UPSTREAM` 可以指一个已有的干净 clone；显式指定了却不可用就是红。
 
 跳过契约：`saba-harness` 登记在 `tools/vendor_refs.py` 的参考源表里，取回命令走 `FETCH_COMMANDS["saba-harness"]`；缺它时那几条用例按契约 skip（理由带全部候选路径与取回命令，由 `[SKIP-CENSUS]` 打出来）；`$MMDM_VENDOR_DIR` 显式指了却没有那份参考源就是红。守卫在 `tests/test_26_saba_harness_recipe.py`：配方必须被 git 跟踪、取回链路连通、沙箱里改一个部署字节必须红。

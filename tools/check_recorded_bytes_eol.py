@@ -42,24 +42,33 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
+#: 被逐字节比对 / 记账的配方文件（tools/saba_harness/ 下）。散文（README.md）不在其中：它按 lf 检出，
+#: 不是被钉的字节。
+SABA_RECIPE = ("saba_dump.cpp", "saba_physics_stub.cpp", "CMakeLists.txt",
+               "compare_bone_dumps.py", "selftest.py", "fidelity.py")
+
 #: 被记账的路径清单。pattern 用 fnmatch 语法（以 /** 结尾表示"这一棵子树"）。
 #: expect: lf / crlf / bytes（bytes = -text / binary，检出字节 == blob）。
+#: 被钉的文本只有两种形状：机器读的数据（json）与逐字节比对的配方（代码）。散文（*.md）不进这张表 ——
+#: 散文改得动，钉住它就把"改一段说明"变成"改一次 sha"。
 RECORDED = [
     # ---- ① 测试里被钉的对象 ----------------------------------------------------------------
     dict(pattern="assets/oracle/**", expect="lf",
          why="the oracle assets are recorded byte for byte (README / provenance.json / status.json) and the docs ask the reader to recompute them with sha256sum"),
     dict(pattern="licenses/**", expect="lf",
          why="THIRD_PARTY_NOTICES and licenses/README.md record the checked-out bytes; readers run sha256sum on them directly"),
-    dict(pattern="profiles/stable.json", expect="crlf",
-         why="its sha256 goes into manifest.json as physics.profile_sha256 (tests/test_07_export_abc.py uses the real one); "
-             "the field set grew with the format versions (schema/version went to /2, preroll gained two sections), so the recorded bytes changed, "
-             "but the line-ending rule still has to land on it -- otherwise the same content checks out with different bytes under different core.autocrlf, "
-             "and the recorded sha changes with the machine (tests/test_61_recorded_bytes_eol.py test_vi pins the new field set side of this)"),
+    dict(pattern="profiles/stable.json", expect="lf",
+         why="its sha256 goes into manifest.json as physics.profile_sha256 (tests/test_07_export_abc.py uses the real one), "
+             "so the same bake has to read the same bytes on every machine: text eol=lf pins both the blob and the checkout"),
     dict(pattern="scripts/mmd_oracle_collect.py", expect="crlf",
          why="the bytes are the collector **version identity** (the collector_sha256 in the stored provenance records the copy it ran from; "
              "the recorded value is historical and is not updated in step)"),
-    dict(pattern="tools/saba_harness/**", expect="crlf",
-         why="the 8 recipes have to be byte-for-byte equal to the deployed copies (tools/verify_saba_harness.py recipe_drift)"),
+] + [
+    dict(pattern="tools/saba_harness/" + name, expect="crlf",
+         why="the recipe files have to be byte-for-byte equal to the deployed copies (tools/verify_saba_harness.py recipe_drift); "
+             "README.md is prose and is deployed by nobody")
+    for name in SABA_RECIPE
+] + [
     dict(pattern="assets/fixtures/**", expect=None,
          why="the stored sample models: manifest.json / README.md are text (lf), *.pmx / *.vmd are binary (binary)"),
     # ---- ② 文档里给读者的复算配方指向的路径 ------------------------------------------------
@@ -76,7 +85,8 @@ RECORDED = [
              "verdict that depends on core.autocrlf is a verdict about the machine, not about the code"),
     dict(pattern="tools/**", expect="lf",
          why="the tool scripts are read and diffed verbatim by the criteria that drive them, so this tree is a "
-             "recorded side too. tools/saba_harness/** keeps its own crlf rule (PER_FILE below)"),
+             "recorded side too. The saba recipe files keep their own crlf rule (listed above); "
+             "tools/saba_harness/README.md is prose and lands here"),
     dict(pattern="scripts/**", expect="lf",
          why="scripts/h2_compare.py compares the ground-truth byte stream verbatim and "
              "scripts/mmd_oracle_collect.py sits next to it; without a rule of their own these were the only "
@@ -93,9 +103,6 @@ PER_FILE = [
     dict(pattern="scripts/mmd_oracle_collect.py", expect="crlf",
          why="the collector bytes are its version identity; the lf wildcard above must not take it (in one "
              ".gitattributes the later matching line wins, so the specific rule is written last)"),
-    dict(pattern="tools/saba_harness/**", expect="crlf",
-         why="the 8 recipes have to stay byte-for-byte equal to the deployed copies; same ordering reason "
-             "as the collector"),
 ]
 
 VALID_TEXT = ("set", "unset")

@@ -1,16 +1,14 @@
-<!-- 本目录是**配方**（进 git）。构建时 mise run fetch_saba_harness 会把这里的文件复制到
+<!-- 本目录的六份代码是**配方**（进 git）：saba_dump.cpp / saba_physics_stub.cpp / CMakeLists.txt /
+     compare_bone_dumps.py / selftest.py / fidelity.py。构建时 mise run fetch_saba_harness 把它们复制到
      <repo>/.dsh/vendor/saba-harness/ 再编译（CMakeLists 按自己的位置推 <repo>，所以必须在那一层）。
-     校验器 tools/verify_saba_harness.py 会核对「部署的副本 == 这份配方」，改一边不改另一边就红。 -->
+     校验器 tools/verify_saba_harness.py 会核对「部署的副本 == 这份配方」，改一边不改另一边就红。
+     本文件是散文：不部署、不比对字节，也不被任何 sha 记账。 -->
 
-# saba-harness：票 04 的独立 oracle（重建版）
+# saba-harness：独立的 MMD 求值 oracle
 
 把 **saba**（另一份独立的 MMD 求值实现，MIT）拿来跑同一份 PMX+VMD，dump 逐帧骨骼世界矩阵，
 与我们的 `mmdm dump_bones --format json` 逐样本比容差。消费者是 `tests/test_04_eval.py`
 （`SABA_DIR = .dsh/vendor/saba-harness`，`SABA_OK = 存在 saba_dump.exe 且有 compare_bone_dumps.py`）。
-
-> 这一份是**重建**：上一轮清理删掉了 `.dsh/vendor/`（含手工构建的 `saba-harness/`）。
-> saba 源码本体没丢（上游 clone 仍在），真值现场也没丢，所以这里按消费者代码里的**契约**
-> （`tests/test_04_eval.py` 的 `saba_dump()` / `oracle_compare()`）把配方补回来。
 
 ## 1. 目录布局与 revision
 
@@ -21,9 +19,10 @@
       （构建脚本不随部署分发：`mise run saba_harness_build` 在仓里）
       compare_bone_dumps.py      比较器（--tol/--json/--key/--exclude-bone/--shift/--fail-on-missing）
       selftest.py                plan §12 的三条自测（自比 / --shift 1 / 换动作；输入 = 库内样机）
-      fidelity.py                把我们自己样机上记的基线逐条重测（对照表生成器）
+      fidelity.py                把库内样机上的对账逐条重测（对照表生成器）
       saba_dump.exe              编好的可执行（tests 直接找这个路径）
       build/                     构建产物与证据日志（.jsonl dump、report、*.log）
+      （这份 README 不复制过去：它是散文，不是配方）
     .dsh/vendor/saba/            saba 源码副本（**只读上游子集**；revision 见其 REVISION.txt）
 
 **saba revision**：取上游 <https://github.com/benikabocha/saba.git> 的
@@ -158,9 +157,10 @@ stride 1 取列 ⇒ 平移 Z 与旋转 x1 永远读成填充字节 0，nanoem �
 | `--shift 1`（错位一帧） | 大量超差、rc≠0 | **5393/9920**（32 个样本因错位没有配对） |
 | 换动作（content-rich vs shrinkable-tail） | 大量超差、rc≠0 | **9936/9936** ✅ |
 
-`fidelity.py`（复用消费侧 helper，跑的就是测试用的那份输入）实测 —— **每一行的输入都是库内样机**：
+`fidelity.py`（复用消费侧 helper，跑的就是测试用的那份输入）打印的对照表 —— **每一行的输入都是库内样机**，
+"旧记录"那一列只作对照，脚本本身不再记任何基线：
 
-| 用例 | 脚本里记的基线 | 本机实测 |
+| 用例 | 旧记录（只作对照） | 本机实测 |
 |---|---|---|
 | append-chain 适用域（dual_read，0..20，tol 1e-4） | 0 超差、最差 ~1.49e-5 | **over=0/105，max_abs=1.49091e-05** ✅ |
 | append-chain 原封动作（负控，tol 1e-3） | ~0.2401 | **0.240066**（frame 6，`abcd日本語ですテスト`） ✅ |
@@ -208,5 +208,5 @@ stride 1 取列 ⇒ 平移 Z 与旋转 x1 永远读成填充字节 0，nanoem �
     # 4) 消费侧（真判据）
     <python> tests\run_all.py --pattern test_04_eval.py
 
-`.dsh/` 在 `.gitignore` 里，所以本目录下的任何东西都不进 git；仓库里被 git 跟踪的文件一个都没改
-（`git status --short` 交付前后相同）。
+`.dsh/` 在 `.gitignore` 里，所以部署副本与构建产物都不进 git；仓库里被跟踪的只有本目录那六份配方
+（部署副本要重新跟上就用 `tools/verify_saba_harness.py --deploy`）。

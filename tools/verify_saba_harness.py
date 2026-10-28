@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """saba oracle harness：**pin 只住在本文件**（与 tools/verify_*_vendor.py 同形状）。
 
-配方（**进 git**）：`tools/saba_harness/**` —— saba_dump.cpp / saba_physics_stub.cpp / CMakeLists.txt /
-                   compare_bone_dumps.py / README.md / selftest.py / fidelity.py
+配方（**进 git**）：`tools/saba_harness/*` 的六份 —— saba_dump.cpp / saba_physics_stub.cpp / CMakeLists.txt /
+                   compare_bone_dumps.py / selftest.py / fidelity.py（同目录的 README.md 是散文：不进部署、
+                   也不逐字节比对）
 部署（**不进 git**）：`<vendor>/saba/**`          上游只读子集（src + external/glm + external/spdlog + LICENCE
                                                + REVISION.txt）
                      `<vendor>/saba-harness/**`  配方副本 + 构建产物 saba_dump.exe
@@ -54,7 +55,7 @@ REVISION_FILENAME = "REVISION.txt"
 RECIPE_DIRNAME = "saba_harness"
 RECIPE_FILES = (
     "saba_dump.cpp", "saba_physics_stub.cpp", "CMakeLists.txt",
-    "compare_bone_dumps.py", "README.md", "selftest.py", "fidelity.py",
+    "compare_bone_dumps.py", "selftest.py", "fidelity.py",
 )
 SABA_SUBTREES = ("src", os.path.join("external", "glm"), os.path.join("external", "spdlog"))
 SABA_EXTRA_FILES = ("LICENCE",)
@@ -162,7 +163,7 @@ def revision_file_text():
         "",
         "MMDPhysics.cpp is compiled AS-IS against the repository vendored Bullet 2.76",
         "(CMake target saba_mmdphysics_bullet_compile_check); the running exe swaps it",
-        "for saba_physics_stub.cpp (physics must not write back into bones; see README.md).",
+        "for saba_physics_stub.cpp (physics must not write back into bones).",
         "",
         "Re-fetch and re-verify: mise run fetch_saba_harness",
         "pin lives in tools/verify_saba_harness.py (SABA_REV).",
