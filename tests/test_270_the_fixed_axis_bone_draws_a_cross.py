@@ -74,8 +74,9 @@ ARM_DISTANCES = (3.5, 4.0, 4.5)
 # The square tier's arm ends in the void, so its end is read off the pixel grid: every painted cell on
 # the arm, and the farthest of them along it. 5.5 to the pixel grid, and under 6.0 either way.
 CROSS_REACH = (4.4, 5.7)
-# 2.0 along an axis is inside a centre solid whatever the pixel's phase; 3.0 or further is outside both a
-# 2-wide stroke at 45 degrees (its edge is sqrt(2) away from the axes) and the solid's radius.
+# 2.0 along an axis is inside a centre solid (radius 3.5) whatever the pixel's phase. 3.0 or further is
+# outside a 2-wide stroke at 45 degrees: a point r along an axis sits r / sqrt(2) away from that stroke's
+# centre line, which is over two pixels at r = 3 and grows from there.
 SOLID_DISTANCES = (2.0,)
 AXIS_DISTANCES = (3.0, 4.0, 4.5, 5.0)
 # 30 degrees off each of the four arms: two 2-wide strokes hold nothing there, and the perpendicular
