@@ -20,13 +20,20 @@ landed 格）与盘上的字节（工程文件里每一段模型），没有一�
 五、“这一下是加了一份”是产品自己报的格：那一步报的 command 与答案的 landed 格都是这一行落到的那个
    入口（换一份那条路报的是 open_model），state 那几格说加进去的是第几份、一共几份，答案点名它落到的
    身份与导入后的模型数。哪一条分支真的跑了不靠一句人话：换一份会把整个会话换掉，模型数与撤销栈都从头来。
+六、空工程里按下那一行的那一步之内，窗口就把那一批字节交到了控件上：[STEP] 的 upload 是一批的身份
+   （instances 那一格是 1）、[VIEWPORT] 的 conclusion_batch_sha256 是一份 64 位摘要、控件手里那一份与
+   结论里那一份是同一批。交了没有是"画面跟不跟得上"的前提，所以它与"哪一套读数是同一份"一起判：
+   三处只要有一样不是同一批就红。
 
 判不了什么：
 - “没有会话时导入会开一份新的会话”这一格在本版驱动不出来：窗口与无窗口宿主起来的时候就各持有一份
   0 份模型的空工程，到不了“还没有会话”那一档；本模块没有一条按了会红的路去判它，所以不判（写在
   票面 Comments 的“判不了什么”下面）。
-- 导入的具名拒绝（空队列、坏文件）与“一次导入恰好一行账”归 test_60 / test_59；像素、上传、物理归
+- 导入的具名拒绝（空队列、坏文件）与“一次导入恰好一行账”归 test_60 / test_59；像素与物理归
   装配与物理那一族。
+- 真上传那一格（uploads>=1、控件变脏之后真的被画出来）在离屏平台上读不到：那里没有 RHI，台账那一格
+  自己报 unavailable(offscreen)，所以本模块判的是“窗口把那一批交到控件上了”（scene_upload 与它那一份
+  摘要）。真台账由打包窗口路径那一跑判（probe 的 flush 失败就是它红的方式），不在这一档里。
 - 菜单那一行落成哪个算子由能力表（test_199）与 test_59 的菜单表两向对账判；本模块只判按下去发生了什么。
 """
 import hashing
@@ -46,6 +53,9 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 from test_13_gui_shell import gui_environment  # noqa: E402
 from test_248_a_multi_model_project_survives_the_round_trip import model_segments  # noqa: E402
 from test_59_window_wiring import action_lines, steps, text_of  # noqa: E402
+#   [VIEWPORT] 那一行按具名格读：本模块要的是"窗口交没交那一批"（scene_upload）与它那一份摘要，
+#   读法与判同一件事的 test_62 共用一份，不在这里再写第二种。
+from test_62_viewport_timeline_binding import identity_cells, identity_problems, viewports  # noqa: E402
 
 import tmp_root  # noqa: E402
 
@@ -65,6 +75,8 @@ OPENED = "open_model"
 
 #   产品自己写工程文件时的那一格：每一段模型的身份（票 02/03）。
 IDENTITY = re.compile(r'"identity": (\d+)')
+#   那一批字节的内容摘要：产品自报的 64 位，只答"这是哪一批字节"。
+HEX64 = r"[0-9a-f]{64}"
 TAG = re.compile(r"^(?P<tag>[A-Z][A-Z0-9-]*) (?P<json>\{.*\})$")
 
 INJECTIONS = ("MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS",
@@ -171,6 +183,7 @@ def run_the_window(label, calls, answers=None):
             tagged[match.group("tag")] = json.loads(match.group("json"))
     reading["said"] = tagged
     reading["rows"] = action_lines(proc)
+    reading["viewports"] = viewports(proc)
     return reading
 
 
@@ -250,6 +263,38 @@ def the_import_that_added_one(step, landed, instances, index, name=None):
     if name is not None and name not in step["message"] and "the current model is the added one" not in step["message"]:
         problems.append("the answer names neither the current model %r nor the added one as the current model: %s"
                         % (name, step["raw"]))
+    return problems
+
+
+def the_window_was_handed_a_batch(step, viewport, instances):
+    """这一步之内窗口有没有把那一批字节交到控件上：三处说的是不是同一批。
+
+    期望值不在这里算：身份与摘要都是产品这一步自己报的（[STEP] 的 upload、[VIEWPORT] 的 conclusion_*），
+    控件手里那一份是同一行报的读数。这里判的是"有"与"三处同一批"。
+    """
+    problems = []
+    upload = step["upload"]
+    if upload in ("", "-"):
+        problems.append("the step reports no batch identity (upload=%r): the import left the session a model and"
+                        " nothing to draw" % (upload,))
+    else:
+        problems.extend(identity_problems(upload))
+        if identity_cells(upload).get("instances") != str(instances):
+            problems.append("the batch identity %r does not carry the %d model instance(s) the scene holds after"
+                            " this import" % (upload, instances))
+    digest = viewport.get("conclusion_batch_sha256") or "-"
+    if re.match(r"^%s$" % HEX64, digest) is None:
+        problems.append("the window reports no content digest for this batch (conclusion_batch_sha256=%r):"
+                        " there is no batch of bytes to draw" % (digest,))
+    if viewport.get("scene_upload") in (None, "", "-"):
+        problems.append("the viewport widget holds no batch (scene_upload=%r): the window did not hand this frame"
+                        " over, so there is nothing it could upload" % (viewport.get("scene_upload"),))
+    elif viewport.get("scene_upload") != viewport.get("conclusion_upload"):
+        problems.append("the batch the widget holds (%r) and the batch of the conclusion (%r) are not the same one"
+                        % (viewport.get("scene_upload"), viewport.get("conclusion_upload")))
+    elif upload not in ("", "-") and viewport.get("conclusion_upload") != upload:
+        problems.append("the conclusion hands over the batch %r while this step reports %r"
+                        % (viewport.get("conclusion_upload"), upload))
     return problems
 
 
@@ -424,6 +469,32 @@ class TheImportRowAppendsTest(unittest.TestCase):
         self.assertEqual(after.get("model_identity"), identity_cell(the_identity_of(segments[0])),
                          "the reading names the current model %r and the document's one segment carries %r: %r"
                          % (after.get("model_identity"), identity_cell(the_identity_of(segments[0])), after))
+
+    def test_the_first_import_hands_the_window_a_batch_within_that_step(self):
+        self.green(self.empty, "empty")
+        before = cells(self.empty, "BEFORE")
+        self.assertEqual(before.get("instances"), 0, "the premise is an empty project: %r" % (before,))
+        step = one_step(self.empty, 1)
+        viewport = self.empty["viewports"].get(1)
+        self.assertIsNotNone(viewport, "the probe printed no [VIEWPORT] line for the import step:\n%s"
+                             % self.empty["blob"][-2500:])
+        problems = the_window_was_handed_a_batch(step, viewport, 1)
+        self.assertEqual(problems, [], "\n".join(problems) + "\n" + step["raw"] + "\n" + viewport["raw"])
+        self.assertEqual(viewport["conclusion_frame"], str(FRAME),
+                         "the batch handed over belongs to another frame: %s" % viewport["raw"])
+        #   同一行按在一个已经有模型的场景上（第二份）也一样：那一步之内控件手里就是两份实例的那一批。
+        added = one_step(self.main, 4)
+        two = self.main["viewports"].get(4)
+        self.assertIsNotNone(two, "the probe printed no [VIEWPORT] line for the import step of the run that"
+                             " already held one model:\n%s" % self.main["blob"][-2500:])
+        problems = the_window_was_handed_a_batch(added, two, 2)
+        self.assertEqual(problems, [], "\n".join(problems) + "\n" + added["raw"] + "\n" + two["raw"])
+        #   "交出去了"不是这一段自己说了算的读数：同一份判词喂一条改坏的读数必须红。
+        self.assertTrue(the_window_was_handed_a_batch(step, dict(viewport, scene_upload="-"), 1),
+                        "a widget that holds no batch went green => this criterion cannot tell a hand-over from"
+                        " a frame nobody handed over")
+        self.assertTrue(the_window_was_handed_a_batch(step, dict(viewport, conclusion_batch_sha256="-"), 1),
+                        "a step with no content digest went green => the digest cell is not judged")
 
     # ---- 三、一次导入一个事务：撤销一次回到导入之前 ------------------------------------------
 
