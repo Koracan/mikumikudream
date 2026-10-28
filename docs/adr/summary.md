@@ -33,5 +33,5 @@
 - [0029](0029-controllers-are-what-you-grab.md)：控制器是唯一能拖的东西，模型自带的 IK 骨是其中一种，接管不另记账
 - [0030](0030-fixtures-are-registered-not-rebuilt.md)：已提交的样机只登记不重造，新的样机由规格文本写
 - [0031](0031-operating-constraints-lock-the-editing-surface-only.md)：操作约束只锁编辑面，不锁求值
-- [0032](0032-world-snapshots-need-a-ruler.md)：世界快照前先造世界的尺子
+- [0032](0032-world-snapshots-keep-the-world.md)：世界快照只在世界没被销毁时成立
 - [0033](0033-who-skins.md)：蒙皮归渲染器，装配交出静置网格与骨矩阵流
