@@ -17,6 +17,7 @@
 #include "report/digest.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -148,7 +149,7 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model
             const ModelAppendDelta &appended = delta.model_append;
             if (undo_direction) {
                 std::string remove_error;
-                if (!remove_the_model(appended.index, &remove_error)) {
+                if (!remove_the_model(appended.index, nullptr, &remove_error)) {
                     out.problem = std::string("undo stack: ") + action + " was refused while taking the " +
                                   std::to_string(step + 1) + "/" + std::to_string(count) +
                                   "-th delta (an appended model) back out (" + remove_error +
@@ -159,6 +160,38 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model
                 out.landed_model = scene_.models.empty() ? 0 : std::min(appended.index, scene_.models.size() - 1);
             } else {
                 out.landed_model = append_model(appended.model);
+            }
+            note_edit_data_may_have_changed();
+            if (step + 1 == count)
+                out.ok = true;
+            continue;
+        }
+        if (delta.kind == EditDeltaKind::ModelRemove) {
+            const ModelRemoveDelta &taken = delta.model_remove;
+            if (undo_direction) {
+                const std::size_t restored = restore_the_model(taken);
+                //   回来的那一份站在它原来的下标上：调用者站着的那一份排在它后面时跟着往后挪一格，否则还是它自己。
+                out.landed_model = std::min(model + (model >= restored ? 1 : 0), scene_.models.size() - 1);
+            } else {
+                std::string remove_error;
+                if (!remove_the_model(taken.index, nullptr, &remove_error)) {
+                    out.problem = std::string("undo stack: ") + action + " was refused while taking the " +
+                                  std::to_string(step + 1) + "/" + std::to_string(count) +
+                                  "-th delta (a model that was taken out) back out again (" + remove_error +
+                                  "). The cursor does NOT move (this step did not happen); the ones already applied"
+                                  " stay in the data truthfully";
+                    break;
+                }
+                //   重做一次删除与那条手势同一句：拿走的就是站着的那一份时由同下标那一份接替（末位是前一个），
+                //   否则站着的还是同一个实例，只因前面的空位往前挪一格。
+                if (scene_.models.empty())
+                    out.landed_model = 0;
+                else if (model > taken.index)
+                    out.landed_model = model - 1;
+                else if (model == taken.index)
+                    out.landed_model = std::min(taken.index, scene_.models.size() - 1);
+                else
+                    out.landed_model = model;
             }
             note_edit_data_may_have_changed();
             if (step + 1 == count)
@@ -302,19 +335,78 @@ std::size_t TimelineSession::append_model(ModelInstance instance) {
 
 int TimelineSession::allocate_model_identity() { return ++identity_cursor_; }
 
-bool TimelineSession::remove_the_model(std::size_t model, std::string *problem) {
+bool TimelineSession::remove_the_model(std::size_t model, ModelRemoveDelta *taken, std::string *problem) {
     if (problem != nullptr)
         problem->clear();
-    if (scene_.models.empty() || model + 1 != scene_.models.size()) {
+    if (model >= scene_.models.size()) {
         if (problem != nullptr)
             *problem = "the scene holds " + std::to_string(scene_.models.size()) +
-                       " model instance(s) and only the"
-                       " LAST one can be taken back out (asked for model " +
-                       std::to_string(model) + "): models are only ever appended, never removed from the middle";
+                       " model instance(s), so there is no model " + std::to_string(model) +
+                       " to take out (an out of range index is refused by name instead of being read as the last one)";
         return false;
     }
-    scene_.models.pop_back();
+    //   三处行李跟着这一份走：实例（动作、形态权重、变换、身份）、它自己那一张图、工程文件里它那一段。
+    const bool in_project = model < project_.models.size();
+    const bool has_slot = model < ik_graphs_.size();
+    if (taken != nullptr) {
+        *taken = ModelRemoveDelta{};
+        taken->index = model;
+        taken->had_project_record = in_project;
+        taken->had_graph_slot = has_slot;
+        if (in_project) {
+            taken->reference = project_.models[model].reference;
+            taken->motion_source = project_.models[model].motion_source;
+        }
+        if (has_slot) {
+            const IkGraphSlot &slot = ik_graphs_[model];
+            taken->graph_text = slot.has ? ik_constraint_graph_to_text(slot.graph) : std::string();
+            taken->graph_source = slot.source;
+            taken->graph_origin = slot.origin;
+        }
+        taken->model = std::move(scene_.models[model]);
+    }
+    if (in_project)
+        project_.models.erase(project_.models.begin() + static_cast<std::ptrdiff_t>(model));
+    if (has_slot)
+        ik_graphs_.erase(ik_graphs_.begin() + static_cast<std::ptrdiff_t>(model));
+    scene_.models.erase(scene_.models.begin() + static_cast<std::ptrdiff_t>(model));
+    note_edit_data_may_have_changed();
     return true;
+}
+
+std::size_t TimelineSession::restore_the_model(const ModelRemoveDelta &taken) {
+    ModelInstance instance = taken.model;
+    instance.motion.max_frame = timeline_detail::max_motion_key_frame(instance.motion);
+    //   身份不回收也不重发：回来的是它自己那一个号，池的游标仍是发到过的最大值。
+    identity_cursor_ = std::max(identity_cursor_, instance.identity);
+    const std::size_t index = std::min(taken.index, scene_.models.size());
+    scene_.models.insert(scene_.models.begin() + static_cast<std::ptrdiff_t>(index), std::move(instance));
+    if (taken.had_project_record) {
+        ProjectModel record;
+        record.identity = taken.model.identity;
+        record.reference = taken.reference;
+        record.motion_source = taken.motion_source;
+        record.transform = taken.model.transform;
+        record.motion = taken.model.motion;
+        const std::size_t at = std::min(index, project_.models.size());
+        project_.models.insert(project_.models.begin() + static_cast<std::ptrdiff_t>(at), std::move(record));
+    }
+    if (taken.had_graph_slot || !taken.graph_text.empty()) {
+        const std::size_t at = std::min(index, ik_graphs_.size());
+        ik_graphs_.insert(ik_graphs_.begin() + static_cast<std::ptrdiff_t>(at), IkGraphSlot{});
+        if (!taken.graph_text.empty()) {
+            std::string graph_error;
+            //   图从唯一那个写点回来（它自己那一份按骨名与骨数对账过，回来的是逐字节同一张图）。
+            if (!set_ik_graph_text(at, taken.graph_text,
+                                   taken.graph_source.empty() ? std::string("undo") : taken.graph_source,
+                                   taken.graph_origin, &graph_error))
+                log_.push_back("[WARN] timeline: the constraint graph of the model that came back could not be"
+                               " restored (" +
+                               graph_error + ")");
+        }
+    }
+    note_edit_data_may_have_changed();
+    return index;
 }
 
 FrameIndex TimelineSession::true_max_key_frame(std::size_t model) const {

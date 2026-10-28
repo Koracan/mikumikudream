@@ -44,7 +44,7 @@ struct MorphKeyDelta {
     MorphKeyframe after;
 };
 
-enum class EditDeltaKind { BoneKey, IkGraph, ControllerKeys, IkSwitch, MorphKey, ModelAppend };
+enum class EditDeltaKind { BoneKey, IkGraph, ControllerKeys, IkSwitch, MorphKey, ModelAppend, ModelRemove };
 
 struct BoneKeyDelta {
     std::size_t model = 0;
@@ -89,10 +89,25 @@ struct IkSwitchDelta {
     IkKeyframe after;
 };
 
-// 一个模型进场景的那一笔：模型只追加，所以撤销就是把它从末尾拿掉，重做是把它原样放回来。
+// 一个模型进场景的那一笔：撤销就是按这一笔记下的下标把它拿掉，重做是把它原样放回来。
 struct ModelAppendDelta {
     std::size_t index = 0;
     ModelInstance model;
+};
+
+// 一个模型出场景的那一笔：它原来站在哪一个下标，以及出门时带走的全部东西（实例本身：身份、动作、形态权重、
+// 变换；它在工程文件里那一段的 reference 与动作来源；它自己那一张约束图）。撤销按这份记录原样放回原处。
+struct ModelRemoveDelta {
+    std::size_t index = 0;
+    ModelInstance model;
+    //   这一份在工程文件里有自己那一段吗（追加进来的那一份没有：它的 reference 是空的，不是"文件里那一段是空的"）。
+    bool had_project_record = false;
+    bool had_graph_slot = false;
+    std::string reference;
+    std::string motion_source;
+    std::string graph_text;
+    std::string graph_source;
+    std::string graph_origin;
 };
 
 struct IkGraphDelta {
@@ -113,6 +128,7 @@ struct EditDelta {
     IkSwitchDelta ik_switch;
     MorphKeyDelta morph;
     ModelAppendDelta model_append;
+    ModelRemoveDelta model_remove;
 };
 
 class EditJournal {

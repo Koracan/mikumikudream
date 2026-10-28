@@ -101,9 +101,21 @@ std::string model_append_delta_text(const ModelAppendDelta &appended) {
            ",vertices=" + std::to_string(appended.model.vertices.size()) + "]";
 }
 
+std::string model_remove_delta_text(const ModelRemoveDelta &taken) {
+    return "delta[kind=model_remove,index=" + std::to_string(taken.index) +
+           ",identity=" + model_identity_text(taken.model.identity) + ",reference='" + taken.model.source_path +
+           "',bones=" + std::to_string(taken.model.skeleton.bones.size()) +
+           ",vertices=" + std::to_string(taken.model.vertices.size()) +
+           ",morph_keys=" + std::to_string(taken.model.motion.morph_keyframe_count()) +
+           ",bone_keys=" + std::to_string(taken.model.motion.bone_keyframe_count()) +
+           ",graph_bytes=" + std::to_string(taken.graph_text.size()) + "]";
+}
+
 std::string edit_delta_text(const EditDelta &delta) {
     if (delta.kind == EditDeltaKind::ModelAppend)
         return model_append_delta_text(delta.model_append);
+    if (delta.kind == EditDeltaKind::ModelRemove)
+        return model_remove_delta_text(delta.model_remove);
     if (delta.kind == EditDeltaKind::IkGraph)
         return graph_image_delta_text(delta.graph_image);
     if (delta.kind == EditDeltaKind::MorphKey)

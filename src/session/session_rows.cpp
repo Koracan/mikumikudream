@@ -893,6 +893,25 @@ OperatorResult run_select_row(SessionMarker &marker, const Params &params, const
                       SessionLibraryDoor::select_row(session, mmdm::param_text(params, "row"), mode), surface);
 }
 
+std::string refusal_delete_model(const SessionMarker *session, const Params &params, const std::string &) {
+    if (const std::string early = before_touching_the_session(session, "delete_model"); !early.empty())
+        return early;
+    const std::string model = mmdm::param_text(params, "model");
+    if (model.empty() || model == "None")
+        return {};
+    int number = 0;
+    return mmdm::param_integer(params, "delete_model", "model", &number);
+}
+
+OperatorResult run_delete_model(SessionMarker &marker, const Params &params, const std::string &surface) {
+    const std::string early = refusal_delete_model(&marker, params, surface);
+    if (!early.empty())
+        return the_refusal(early);
+    AppSession &session = the_session(marker);
+    return the_answer(session, "delete_model",
+                      SessionLibraryDoor::delete_model(session, mmdm::param_text(params, "model")), surface);
+}
+
 //   一个键的寻址：行身份 + 帧。它选的是"那一行在那一帧的那一个键"，不是"第几个键"。
 std::string refusal_select_key(const SessionMarker *session, const Params &params, const std::string &) {
     if (const std::string early = before_touching_the_session(session, "select_key"); !early.empty()) {
@@ -975,6 +994,7 @@ const SessionDeclImpl kSetFrameRow{run_set_frame, refusal_set_frame};
 const SessionDeclImpl kSelectBoneRow{run_select_bone, refusal_select_bone};
 const SessionDeclImpl kPickRow{run_pick, refusal_pick};
 const SessionDeclImpl kSelectModelRow{run_select_model, refusal_select_model};
+const SessionDeclImpl kDeleteModelRow{run_delete_model, refusal_delete_model};
 const SessionDeclImpl kEditPoseRow{run_edit_pose, refusal_edit_pose};
 const SessionDeclImpl kEditMorphRow{run_edit_morph, refusal_edit_morph};
 const SessionDeclImpl kKeyposeRow{run_keypose, refusal_keypose};

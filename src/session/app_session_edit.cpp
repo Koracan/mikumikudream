@@ -17,6 +17,7 @@
 #include "operators/registry.h"
 #include "report/digest.h"
 
+#include <algorithm>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -278,6 +279,126 @@ std::string AppSession::refresh_after_edit() {
         return std::string();
     session_->refresh_after_edit(current_model().index);
     return reevaluate_at_the_live_frame();
+}
+
+AppOutcome AppSession::delete_model(const std::string &model_text, const std::string &action) {
+    AppOutcome outcome = begin("delete_model", action);
+    if (session_ == nullptr) {
+        outcome.status = "refused";
+        outcome.message =
+            "delete_model: there is no session yet (first new project / import a model) - there is no scene a model"
+            " could be taken out of; nothing was done";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const std::size_t held = session_->scene().models.size();
+    if (held == 0) {
+        outcome.status = "refused";
+        outcome.message = "delete_model: this session holds 0 model instance(s) - there is nothing to take out (0 is"
+                          " a legal scene, not a missing model); nothing was done and the undo stack did not move";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    std::size_t target = current_model().index;
+    if (!model_text.empty() && model_text != "None") {
+        char *end = nullptr;
+        const long long asked = std::strtoll(model_text.c_str(), &end, 10);
+        if (end == nullptr || *end != '\0' || asked < 0 || asked > 1000000000LL) {
+            outcome.status = "refused";
+            outcome.message = "delete_model: '" + model_text +
+                              "' is not a model index (a whole number >= 0, or None"
+                              " for the model this session is on); nothing was done";
+            last_error_ = outcome.message;
+            return finish(std::move(outcome));
+        }
+        target = static_cast<std::size_t>(asked);
+    }
+    if (target >= held) {
+        outcome.status = "refused";
+        outcome.message = "delete_model: there is no model " + std::to_string(target) + " in this scene (" +
+                          std::to_string(held) + " model instance(s), legal indices 0.." + std::to_string(held - 1) +
+                          ") - an out of range index is refused by name instead of being read as the last one;"
+                          " nothing was done";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    session_->clear_gesture_override();
+    //   站在哪一份上是按身份说的：拿走的不是站着的那一份时，站着的仍是同一个实例（它只会因为前面的空位而挪下标）。
+    const std::size_t standing = current_model().index;
+    //   这几格在拿走之前读：那一下之后这一份就不在场景里了（答案要按名说出去的是它自己那一份）。
+    const ModelInstance &going = session_->scene().models[target];
+    const std::string identity = model_identity_text(going.identity);
+    const std::string name = going.name;
+    const std::string reference = session_->model_reference(target);
+    const std::size_t bone_keys = going.motion.bone_keyframe_count();
+    const std::size_t morph_keys = going.motion.morph_keyframe_count();
+    const bool had_graph = session_->has_ik_graph(target);
+    const std::size_t depth_before = session_->undo_depth();
+    ModelRemoveDelta taken;
+    std::string problem;
+    {
+        EditGesture gesture(session_->undo_stack(), "delete-model");
+        if (!session_->remove_the_model(target, &taken, &problem)) {
+            outcome.status = "refused";
+            outcome.message = "delete_model: model " + std::to_string(target) + " was refused:" + problem +
+                              "; nothing was done and the undo stack did not move";
+            last_error_ = outcome.message;
+            return finish(std::move(outcome));
+        }
+        EditDelta delta;
+        delta.kind = EditDeltaKind::ModelRemove;
+        delta.model_remove = std::move(taken);
+        session_->undo_stack().record(delta);
+    }
+    session_->note_edit_data_may_have_changed();
+    const std::size_t remaining = session_->scene().models.size();
+    //   接替的规则只有这一句：拿走的就是站着的那一份时，同下标那一份（原来是后一个）接替它，拿走的是最后一份
+    //   就由前一个接；拿走的不是站着的那一份时，站着的还是同一个实例，只因排在它前面的空位往前挪一格。
+    std::size_t landed = standing;
+    if (remaining == 0)
+        landed = 0;
+    else if (target < standing)
+        landed = standing - 1;
+    else if (target == standing)
+        landed = std::min(target, remaining - 1);
+    if (remaining != 0)
+        gizmo_.stand_on_the_model(landed);
+    //   一次删除是编辑数据：帧缓存与世界都得作废（否则装配拿到的还是删之前那一份求值结果）。
+    session_->refresh_after_edit(landed);
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.message = "delete_model: took model " + std::to_string(target) + " (identity " + identity +
+                      (reference.empty() ? std::string() : (", reference '" + reference + "'")) +
+                      (name.empty() ? std::string() : (", name '" + name + "'")) +
+                      ") out of the scene together with its motion (bone keys " + std::to_string(bone_keys) +
+                      " / morph keys " + std::to_string(morph_keys) +
+                      "), its morph weights and its constraint graph (" + (had_graph ? "one graph" : "none") +
+                      "); one gesture, one undo entry (undo stack depth " + std::to_string(depth_before) + " -> " +
+                      std::to_string(session_->undo_depth()) + ") puts it back at index " + std::to_string(target) +
+                      " as it was";
+    if (remaining == 0) {
+        outcome.message +=
+            "; it was the last model instance, so the scene now holds 0 model instance(s) and there is NO current"
+            " model - an empty scene is still a project (the session stands and the project saves and opens)";
+    } else {
+        const ModelInstance &now = session_->scene().models[landed];
+        outcome.message +=
+            "; the scene now holds " + std::to_string(remaining) +
+            " model instance(s) and the current"
+            " model is model " +
+            std::to_string(landed) + " (identity " + model_identity_text(now.identity) +
+            (session_->model_reference(landed).empty() ? std::string()
+                                                       : (", reference '" + session_->model_reference(landed) + "'")) +
+            ")" +
+            (target != standing
+                 ? std::string(" - the current model is still that same instance (it was not the one"
+                               " that was taken out)")
+                 : (target < remaining ? std::string(" - it took the index of the one that was taken out")
+                                       : std::string(" - the last one was taken out, so the previous one is"
+                                                     " current")));
+    }
+    reevaluate_after_edit(&outcome);
+    return finish(std::move(outcome));
 }
 
 AppOutcome AppSession::undo_or_redo(bool undo_direction, const std::string &action) {
