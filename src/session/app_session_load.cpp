@@ -378,6 +378,9 @@ AppOutcome AppSession::do_add_model(const std::string &resolved, const std::stri
         session_->undo_stack().record(appended);
     }
     session_->note_edit_data_may_have_changed();
+    //   场景多了一份实例：站在这一帧的那次求值只认得旧的几份，作废它，否则装配拿到 0 份结果对着 1 份实例，
+    //   第一份模型就交不出可画的批次。与拿走一份那一处同一对调用。
+    session_->refresh_after_edit(index);
     for (const SceneWarning &warning : session_->scene().models[index].warnings)
         outcome.notes.push_back("[WARN] " + warning.code + ": " + warning.message);
     gizmo_.stand_on_the_model(index);
