@@ -2,6 +2,7 @@
 """削过（票 05）：原来这里钉的是8 条英文句子断言（例如「no such entry」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 行数与键集合这一族（票 05 补判）：数出来的东西留在原样 —— 这里的「恰好 N 行」判的是「读数少了一条」这件坏法，行数多了不是合法改动会做的事；把字面量换成地板的做法试过，是放宽，已退回。
 削过（票 12）：删掉的是文档例子的五条（文档那一半归票 04）、两条「已删动词」形状、四条同一拒绝在第二条入口上重演、一条慢答案的假端口臂（真会话那一条已判）与四条反证/前提。重新立：那件事实只在被删的那条入口上存在。
+重新立（票 19）：setup 那一句 oracle 原来钉的是窗口脚本入口的"没有会话"拒绝；04 之后起跑线就是一份 0 模型的空工程（has_session=1 / instances=0 / has_model=0），那一句不可达。改钉同一件事在新次序上的样子：窗口入口读到那三格、set_frame(0) 是真命令，而真正短的那件事（模型）按名拒绝，且控制端口上同一个动作说的是同一句（TheEmptyProjectsMissingModelTest）。同一条新次序把 TheOperatorVerbActsOnTheWindowTest 那一条的拒绝档从入口的 refused/2 换成算子自己的 ok=false/1（会话在，拒绝的是没有模型）。
 删掉（本批）：TheScreenshotVerbWritesTheWindowTest.test_it_writes_a_png_the_size_of_that_window —— 它的判据是一次经过控制端口的来回，而那条来回的客户端一侧有产品自己的 1000 ms 投递闸（那条闸由 test_92_limits_and_preferences 自己判）：机器一忙，客户端那一侧迟交，端口当场答一句具名拒绝（rc=2、stderr 空），与「真窗口写不出图」同形，判据分不开，也等不到任何一格产品读数。真窗口上同一个算子的那几格读数由 test_28_gui_screenshot 的脚本入口那条判，本模块 TheWindowFollowsThePortTest 仍在同一扇真窗口上驱动同一个算子。重新立：产品把「这一扇窗口的画已经跟上」报成一格读数，且那一次截图不再是唯一能表明它成没成的证据。
 """
 # -*- coding: utf-8 -*-
@@ -262,23 +263,64 @@ def command_line_unknown_operator(name):
     return lines[0]
 
 
-def window_session_refusal():
-    """两种拒绝不是同一句：非 Qt 前端 ctx == nullptr 说 needs a window to run in，窗口那条路 ctx.scene == nullptr。"""
-    script = _write_text(os.path.join(TMP, "oracle", "no-session.py"),
-                         "import mmdm\nmmdm.invoke_operator('set_frame', frame=0)['data']\n")
+EMPTY_PROJECT_SCRIPT = (
+    "import json\n"
+    "import mmdm\n"
+    "\n"
+    "\n"
+    "state = mmdm.invoke_operator('state')['data']\n"
+    "cells = dict((name, state.get(name)) for name in ('has_session', 'has_model', 'instances', 'frame'))\n"
+    "print('T98-EMPTY ' + json.dumps(cells, sort_keys=True), flush=True)\n"
+    "scrub = mmdm.invoke_operator('set_frame', frame=0)\n"
+    "print('T98-SCRUB ' + json.dumps({'ok': bool(scrub.get('ok'))}), flush=True)\n"
+    "mmdm.invoke_operator('open_motion', path=%r)\n"
+)
+
+
+def run_the_window_entry(name, body):
+    """窗口那一条 Python 出口（同一个 exe、同一套环境）：脚本交上去，stdout / stderr / 退出码原样回来。"""
+    script = _write_text(os.path.join(TMP, "oracle", name + ".py"), body)
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
     env["QT_QPA_PLATFORM"] = "offscreen"
-    for name in ("MMDM_DATA_DIR", "MMDM_DATA_MODE", "MMDM_CONTROL_PORT_MODAL"):
-        env.pop(name, None)
-    proc = subprocess.run([environment.exe, "python", "--script", script], stdout=subprocess.PIPE,
+    for variable in ("MMDM_DATA_DIR", "MMDM_DATA_MODE", "MMDM_CONTROL_PORT_MODAL"):
+        env.pop(variable, None)
+    return subprocess.run([environment.exe, "python", "--script", script], stdout=subprocess.PIPE,
                           stderr=subprocess.PIPE, cwd=ROOT, env=env)
-    lines = [line for line in as_text(proc.stderr).splitlines()
-             if line.startswith("[FAIL] ") and "there is no session" in line]
-    if not lines:
-        raise AssertionError("the window's script entry printed no missing-session refusal (rc=%s): %s"
+
+
+def the_empty_projects_missing_model():
+    """起跑线上那一份空工程：这是一份会话、没有模型（原来钉的是"没有会话"，那一句今天不可达）。
+
+    读两件事：空工程那几格（判据自己要先站在这条起跑线上），以及真正短的那样东西（模型）按名拒绝的那一句。
+    """
+    proc = run_the_window_entry("empty-project", EMPTY_PROJECT_SCRIPT % MOTION)
+    cells = None
+    scrub = None
+    for line in as_text(proc.stdout).splitlines():
+        if line.startswith("T98-EMPTY "):
+            cells = json.loads(line[len("T98-EMPTY "):])
+        elif line.startswith("T98-SCRUB "):
+            scrub = json.loads(line[len("T98-SCRUB "):])
+    if cells is None or scrub is None:
+        raise AssertionError("the window's script entry printed no empty-project reading (rc=%s): %s"
                              % (proc.returncode, fold(as_text(proc.stderr))))
+    lines = [line for line in as_text(proc.stderr).splitlines() if line.startswith("[FAIL] opening motion ")]
+    if not lines:
+        raise AssertionError("the window's script entry printed no refusal for a motion on a session with no"
+                             " model (rc=%s): %s" % (proc.returncode, fold(as_text(proc.stderr))))
+    return {"cells": cells, "scrub": scrub, "refusal": lines[0]}
+
+
+def the_ports_sentence_for_the_same_act():
+    """同一个动作在控制端口上的那一句：端口那一扇窗口的会话同样是空工程。"""
+    answer = _OFFSCREEN.ask_json({"op": "run_operator", "operator": "open_motion",
+                                  "params": {"path": MOTION}, "context": "invoke"})
+    lines = [line for line in (answer.get("log") or []) if line.startswith("[FAIL] ")]
+    if not lines:
+        raise AssertionError("the control port answered no refusal line for a motion on a session with no model:"
+                             " %s" % fold(json.dumps(answer)))
     return lines[0]
 
 
@@ -336,7 +378,8 @@ def setUpModule():
         raise AssertionError("the window on this display did not report a control port: %s"
                              % fold("\n".join(_DISPLAY.lines)))
     _ORACLE["unknown-operator"] = command_line_unknown_operator(UNKNOWN_OPERATOR)
-    _ORACLE["missing-session"] = window_session_refusal()
+    _ORACLE["missing-model"] = the_empty_projects_missing_model()
+    _ORACLE["missing-model-on-the-port"] = the_ports_sentence_for_the_same_act()
     _ORACLE["no-context"] = command_line_context_refusal()
     _ORACLE["missing-window"] = command_line_window_refusal()
 
@@ -548,13 +591,28 @@ class TheOperatorVerbActsOnTheWindowTest(unittest.TestCase):
                          "an operator that declares no context requirement did not take the execute path: %s"
                          % fold(as_text(proc.stdout)))
 
-    def test_an_operator_that_needs_the_context_borrows_this_windows_session(self):
+    def test_an_operator_that_needs_the_context_acts_only_on_what_the_session_holds(self):
+        """本意不变：这条算子借的是这一扇窗口的会话，会话手上没有东西时它不能动。
+
+        04 之后起跑线是一份 0 模型的空工程，所以拒绝的那一档换了：入口不再拒绝（会话在），拒绝的是算子自己
+        —— 答案那几格是 ok=false / exit_code=1，不是入口那一条的 refused / 2。判的是"没有模型时它没有成功、也
+        没有动"，以及"有模型时同一条落在 invoke 那一路上并真的动了"。
+        """
         mcp_call(self, act("new_project"), self.data)
         empty = run_mcp(["op", "motion_set_key", "--bone", BONE, "--frame", "0",
                          "--translation", "1,2,3"], self.data)
-        self.assertEqual(empty.returncode, 2, "an operator that needs this window's session ran without one: %s"
+        answer = parse_json(empty.stdout)
+        held = state_of(answer)
+        self.assertNotEqual(empty.returncode, 0,
+                            "an operator that needs this window's session answered success on an empty project: %s"
+                            % fold(as_text(empty.stdout)))
+        self.assertFalse(answer.get("ok"), "the empty-project answer does not say it did not run: %s"
                          % fold(as_text(empty.stdout)))
-        self.assertTrue(parse_json(empty.stdout)["refused"], fold(as_text(empty.stdout)))
+        self.assertTrue(answer.get("log"), "the refusal came back with no line saying what happened: %s"
+                        % fold(as_text(empty.stdout)))
+        self.assertEqual([held.get("has_model"), held.get("instances"), held.get("undo_depth")], [False, 0, 0],
+                         "the refused call moved the session it could not act on: %s"
+                         % fold(json.dumps(held)))
         mcp_call(self, act("open_model", path=MODEL), self.data)
         proc = run_mcp(["op", "motion_set_key", "--bone", BONE, "--frame", "0",
                         "--translation", "1,2,3"], self.data)
@@ -646,6 +704,32 @@ class TheWindowFollowsThePortTest(unittest.TestCase):
                                second, os.path.getsize(after), identity_after))
 
 
+
+
+class TheEmptyProjectsMissingModelTest(unittest.TestCase):
+    """本意（旧 setup 里那一句 oracle）：窗口脚本入口的具名拒绝，与另一条入口说的是同一句。
+
+    04 之后起跑线是一份 0 模型的空工程："没有会话"那一句不可达（同一跑里 set_frame(0) 是真命令），
+    真正短的那件事是模型 —— 判的就是它按名拒绝，而且两条入口说的是同一句。
+    """
+
+    def test_the_empty_project_refuses_by_name_and_both_entries_print_the_same_sentence(self):
+        empty = _ORACLE["missing-model"]
+        cells = empty["cells"]
+        self.assertEqual([cells.get("has_session"), cells.get("has_model"), cells.get("instances")],
+                         [True, False, 0],
+                         "this run did not start on the empty project (has_session / has_model / instances read"
+                         " %s): the refusal below would be judged on another starting line"
+                         % json.dumps(cells, sort_keys=True))
+        self.assertTrue(empty["scrub"]["ok"],
+                        "a frame scrub on an empty project was refused: the missing-session refusal is not just"
+                        " unreachable, a real command went red")
+        self.assertIn("no model", empty["refusal"],
+                      "the refusal does not say what is missing (the model): %r" % empty["refusal"])
+        self.assertEqual(_ORACLE["missing-model-on-the-port"], empty["refusal"],
+                         "the two entries refuse the same act with two different sentences:\n"
+                         "  window script %r\n  control port  %r"
+                         % (empty["refusal"], _ORACLE["missing-model-on-the-port"]))
 
 
 class TheRefusalIsTheCommandLinesSentenceTest(unittest.TestCase):
