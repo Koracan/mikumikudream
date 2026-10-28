@@ -32,7 +32,7 @@ EditOutcome apply_bone_key_edit(InteractionContext &ctx, BoneKeyEditKind kind, c
 EditOutcome apply_bone_key_restore(InteractionContext &ctx, const BoneKeyRestore &restore);
 
 // 写一个形态键的唯一入口：按名字（这个名字必须是这个模型自己的形态）、按帧、按权重落下去；
-// 不新建形态（形态的创作是另一件事），也不把一个帧推到动作区间之外。
+// 不新建形态（形态的创作是另一件事）。帧只拒负帧与超过荒唐值上界的帧：末尾是派生量，写回之后由会话重算。
 EditOutcome apply_morph_key_edit(InteractionContext &ctx, const MorphKeyEdit &edit);
 
 EditOutcome apply_morph_key_restore(InteractionContext &ctx, const MorphKeyRestore &restore);
@@ -148,8 +148,8 @@ struct IkSwitchEditOutcome {
     FrameIndex frame = 0;
 };
 
-// 写 Motion::ik_tracks 的唯一入口：值按「帧 + 骨 + 开关」落下去。不新建不是 IK 的骨的轨道，
-// 也不把一个帧推到动作区间之外（撑长动作是另一件事）。
+// 写 Motion::ik_tracks 的唯一入口：值按「帧 + 骨 + 开关」落下去。不新建不是 IK 的骨的轨道。
+// 帧只拒负帧与超过荒唐值上界的帧：末尾是派生量，写回之后由会话重算。
 IkSwitchEditOutcome set_ik_switch(InteractionContext &ctx, const std::string &bone, FrameIndex frame, bool enabled);
 
 // 折叠折掉一条 IK 时写哪几笔，只有这一份：折叠那一帧关掉、区间之后（下一帧）那一帧按源动作恢复。

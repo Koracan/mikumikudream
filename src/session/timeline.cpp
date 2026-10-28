@@ -39,6 +39,8 @@ constexpr std::size_t kTheModelTheSessionIsBornOn = 0;
 
 namespace timeline_detail {
 
+//   这份动作自己的末尾：它全部键的最大帧。控制器键也是它的键（时间视图给控制器画菱形），漏掉一类就会让
+//   "写了一个更远的控制器键"的末尾留在原地。
 FrameIndex max_motion_key_frame(const Motion &motion) {
     FrameIndex max_frame = 0;
     for (const BoneTrack &track : motion.bone_tracks) {
@@ -51,6 +53,10 @@ FrameIndex max_motion_key_frame(const Motion &motion) {
     }
     for (const IkTrack &track : motion.ik_tracks) {
         for (const IkKeyframe &key : track.keyframes)
+            max_frame = std::max(max_frame, key.frame);
+    }
+    for (const ControllerTrack &track : motion.controller_tracks) {
+        for (const ControllerKeyframe &key : track.keyframes)
             max_frame = std::max(max_frame, key.frame);
     }
     return max_frame;
