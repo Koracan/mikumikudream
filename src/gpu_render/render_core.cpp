@@ -842,7 +842,6 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
 
     QRhiResourceUpdateBatch *batch = graphics_->nextResourceUpdateBatch();
     Upload tally;
-    tally.facts.skin_count = frame.skin_count;
     //   顶点流：批次身份变了才重传。身份没变 = 姿态没变 = 那一批顶点字节已经在设备上了。
     const bool the_batch_is_the_same = !last_batch_identity_.empty() && last_batch_identity_ == frame.batch_identity;
     //   凭什么跳过：这一格记的是**这一拍真的没做的事**的理由（没有东西可放进去的那一份）。

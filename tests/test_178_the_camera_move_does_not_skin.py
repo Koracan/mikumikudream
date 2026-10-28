@@ -72,7 +72,10 @@ SKIN_COUNT = re.compile(r"skin_count=(?P<count>\d+)")
 
 
 def skin_count_of(message):
-    """上传账那句话里的蒙皮次数：装配自己数的那一格（姿态没变时是 0）。"""
+    """上传账那句话里的蒙皮次数：装配自己数的那一格，跟着它交下来的那一批走。
+
+    姿态没变的那一拍不交新的一批，所以它读的仍是手上那一批的数；换了相机的那
+    一拍交上去的是一份重新装配过的批次，它蒙了几次就读几次 —— 这一条判的正是那一批。"""
     match = SKIN_COUNT.search(message or "")
     if match is None:
         return None

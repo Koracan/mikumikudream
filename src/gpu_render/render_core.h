@@ -86,8 +86,6 @@ struct RenderCoreFrame {
     std::size_t world_line_identity = 0;
     //   这一批的身份：顶点流按它决定重传还是命中（身份没变 = 姿态没变 = 那些字节已经在设备上）。
     std::string batch_identity;
-    //   这一批蒙了几次（装配那一半数出来的那一格，这一格只是把它带到上传账里）。
-    std::size_t skin_count = 0;
     // 像素坐标的线（左上角原点、y 向下）：手柄，不写也不看深度。
     std::vector<RenderCoreWire> on_the_screen;
     //   骨骼叠加层的事实：为空 = 这一帧不画这一层。逻辑像素到设备像素的那一个比例也在这一格里

@@ -621,6 +621,16 @@ WINDOW_COLD_START_BUDGETS = {
         " through. The third count (the per-beat skin count) and its control arm are read from"
         " beat_keeps_its_state_test.exe, which drives the product's own session and costs no window at all;"
         " the sample motions and the bone names come from the command line program"),
+    "test_272_the_ledger_keeps_the_skin_count": (2, "the ledger's skin count: TWO real-display windows, and"
+        " neither can share the other's. ONE is a python script on the window program: it walks one model's beats,"
+        " then opens a two-instance project and walks that project's beats, and every cell it reads is that"
+        " window's own upload ledger and state (how many times the assembly skinned the batch the window holds,"
+        " how many times it uploaded, how many instances the scene holds). ONE is a control-port window whose"
+        " composition backend is not the one the viewport declares, so the viewport refuses to pretend success"
+        " on another backend and the widget uploaded NOT ONCE - that is the state 'a beat with no upload record',"
+        " and it exists only where a real window came up and no RHI batch ever arrived. The two-instance project"
+        " is written by the command line program, which costs no window at all; 2 is what the worker's own"
+        " counter reads"),
     "test_264_the_morph_rows_can_be_selected_and_their_keys_deleted": (2, "the morph rows and their keys: TWO"
         " offscreen windows, and neither shares the other. ONE carries the whole string (a morph row clicked, the"
         " properties panel's weight typed and then committed, the time view's diamond clicked and deleted, the"
@@ -1189,6 +1199,13 @@ WINDOW_HOST_REASONS = {
         " ledger is refused by name on the offscreen platform, because there no RHI ever receives a batch. The"
         " per-beat skin count and its control arm are read from beat_keeps_its_state_test.exe, a console"
         " instrument that drives the product's own session and starts no window",
+    "test_272_the_ledger_keeps_the_skin_count": "[window-run] what it judges is the window's own upload ledger:"
+        " how many times the assembly skinned the batch the window holds, read off the ledger's own answer after"
+        " one model's beats and after a two-instance project's beats, together with that window's record count"
+        " and the scene's instance count. The arm that matters most reads a real window that uploaded NOT ONCE"
+        " (the composition backend it was given is not the one the viewport declares, so the viewport refuses to"
+        " pretend success elsewhere): there is no RHI batch on such a host, and no ledger at all on the offscreen"
+        " platform, so neither reading exists without a real window",
     "test_249_the_bone_decides_whether_the_gesture_applies": "[window-run] the half that needs the window is"
         " the key route: G is a key event into mmdm_viewport and the pointer move that follows it is the same"
         " widget's own event, so the modal gesture this module judges exists only where that widget is attached."

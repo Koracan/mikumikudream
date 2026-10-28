@@ -303,16 +303,9 @@ AppOutcome AppSession::note_viewport_ledger(std::size_t uploads, const std::stri
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    if (uploads == 0) {
-        outcome.status = "refused";
-        outcome.message =
-            "upload ledger (Viewport::uploads()): real window (platform=" + platform +
-            ") came up, but the widget uploaded NOT ONCE (0 uploads) - that means initialize() did not succeed,"
-            " or no set_scene ever reached render(). This is not an empty ledger, it is"
-            " the picture never moved at all (rc=1).";
-        last_error_ = outcome.message;
-        return finish(std::move(outcome));
-    }
+    //   一条上传记录也没有时不拒答"蒙了几次"：那一格是装配自己的计数，跟着它交下来的那一批走，
+    //   与上传记录无关。上传那几格仍然只由记录答，所以空账在这里被点名，而不是被读成一排零。
+    const bool a_record_exists = uploads > 0;
     outcome.ok = true;
     outcome.status = "ok";
     outcome.upload_records = uploads;
@@ -328,15 +321,22 @@ AppOutcome AppSession::note_viewport_ledger(std::size_t uploads, const std::stri
                        " they were not rebuilt; a new one means they were rebuilt)";
     outcome.upload_last_facts = answered;
     const bool changed = first_identity != last_identity;
-    outcome.message = "upload ledger (Viewport::uploads(), platform=" + platform + "): really uploaded " +
-                      std::to_string(uploads) + " times; first identity " + first_identity + "; last identity " +
-                      last_identity + " (scene frame " + std::to_string(last_scene_frame) + ", vertices " +
-                      std::to_string(last_vertex_bytes) +
-                      " bytes); identities changed=" + (changed ? std::string("yes") : std::string("no"));
+    outcome.message =
+        "upload ledger (Viewport::uploads(), platform=" + platform + "): " +
+        (a_record_exists ? "really uploaded " + std::to_string(uploads) + " times"
+                         : std::string("a real window came up, but the widget uploaded NOT ONCE (0 uploads) - that"
+                                       " means initialize() did not succeed, or no set_scene ever reached render()."
+                                       " This is not an empty ledger, it is the picture never moved at all (rc=1),"
+                                       " and not one upload cell of this answer is a reading")) +
+        "; first identity " + first_identity + "; last identity " + last_identity + " (scene frame " +
+        std::to_string(last_scene_frame) + ", vertices " + std::to_string(last_vertex_bytes) +
+        " bytes); identities changed=" + (changed ? std::string("yes") : std::string("no"));
     //   这一拍重建了什么：新建了几个缓冲、传了多少字节、凭什么跳过 —— 连同这一批是哪一批。
-    //   蒙皮次数也答出来：姿态没变时装配一次也没蒙（那一格是装配自己数的）。
-    outcome.message +=
-        "; skin_count=" + std::to_string(facts.skin_count) + " (how many times the assembly skinned this beat)";
+    //   蒙皮次数读装配自己数的那一格（resident_assembly_），不从上传记录里再抄一份：记录不为它作证，
+    //   所以一条记录也没有时这一格照样答。
+    outcome.message += "; skin_count=" + std::to_string(resident_assembly_.skin_count) +
+                       " (how many times the assembly skinned the batch it last assembled for the window:" +
+                       " the assembly's own count)";
     outcome.message += "; this batch identity=" + last_identity +
                        " created_vertex_buffers=" + std::to_string(facts.created_vertex_buffers) +
                        " created_index_buffers=" + std::to_string(facts.created_index_buffers) +
