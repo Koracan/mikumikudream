@@ -802,6 +802,45 @@ bool TimelineSession::load_motion_into(std::size_t model, const std::string &pat
     return true;
 }
 
+bool TimelineSession::load_camera_track(const std::string &path, CameraTrackInstall *installed, std::string *error) {
+    if (error != nullptr)
+        error->clear();
+    if (installed != nullptr)
+        *installed = CameraTrackInstall{};
+    //   先在旁边读：坏文件在读的时候失败，场景里那一份轨一个字节都不动。
+    ModelInstance staging;
+    Motion camera_motion;
+    MotionLoadStats stats;
+    std::string read_error;
+    if (!load_motion_file(path, staging, camera_motion, read_error, &stats)) {
+        if (error != nullptr)
+            *error = read_error;
+        return false;
+    }
+    const std::size_t bone_keys = staging.motion.bone_keyframe_count();
+    const std::size_t morph_keys = staging.motion.morph_keyframe_count();
+    scene_.camera_keyframes = std::move(camera_motion.camera_keyframes);
+    camera_source_ = scene_.camera_keyframes.empty() ? std::string() : ("camera(" + path + ")");
+    meta_.camera_track_source = camera_source_;
+    meta_.camera_keyframes = scene_.camera_keyframes.size();
+    //   末尾是按键算出来的派生量：这一轨能把末尾推后，不能把它提前（模型那几份的键不归这条门管）。
+    scene_.timeline.end = std::max(scene_.timeline.end, camera_track_max_frame());
+    meta_.end_frame = static_cast<int>(scene_.timeline.end);
+    if (installed != nullptr) {
+        installed->camera_keys = scene_.camera_keyframes.size();
+        installed->bone_keys_left_out = bone_keys;
+        installed->morph_keys_left_out = morph_keys;
+    }
+    log_.push_back(
+        "[INFO] timeline: camera track '" + path + "' parsed in " + std::to_string(stats.total_ms()) +
+        " ms and loaded into the SCENE (camera keys " + std::to_string(scene_.camera_keyframes.size()) +
+        " of the file landed on the scene; the " + std::to_string(bone_keys) + " bone key(s) and " +
+        std::to_string(morph_keys) +
+        " morph key(s) of the file were NOT loaded - a bone and a morph belong to one model instance, and this door"
+        " touches no model at all; the viewport and the pick both sample the scene track)");
+    return true;
+}
+
 bool TimelineSession::switch_profile(const std::string &profile, std::string *error) {
     if (error != nullptr)
         error->clear();

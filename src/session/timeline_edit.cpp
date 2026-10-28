@@ -546,6 +546,11 @@ std::size_t TimelineSession::restore_the_model(const ModelRemoveDelta &taken) {
 FrameIndex TimelineSession::true_max_key_frame(std::size_t model) const {
     PhaseTimer timer(Phase::OutlineAndLiveRange);
     FrameIndex true_max = model < scene_.models.size() ? max_motion_key_frame(scene_.models[model].motion) : 0;
+    return std::max(true_max, camera_track_max_frame());
+}
+
+FrameIndex TimelineSession::camera_track_max_frame() const {
+    FrameIndex true_max = 0;
     for (const CameraKeyframe &key : scene_.camera_keyframes)
         true_max = std::max(true_max, key.frame);
     return true_max;

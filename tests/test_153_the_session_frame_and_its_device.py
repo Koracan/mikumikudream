@@ -104,6 +104,11 @@ def run_script(port, code):
     return port.ask_json({"op": "run_script", "script": "import mmdm\n" + code})
 
 
+def camera_script(path):
+    """镜头轨那道门：一条调用，装的是这一份 VMD 的镜头轨，不是它那半骨键。"""
+    return "mmdm.invoke_operator('open_camera', path=%r)\n" % path
+
+
 def model_path():
     return os.path.join(FIXTURES, MODEL + ".pmx")
 
@@ -207,7 +212,9 @@ class TheSessionWayWritesOneFrameTest(unittest.TestCase):
         cls.port = PortOnAHostWithNoWindow(label="t153-frame")
         if cls.port.port is None:
             raise AssertionError("the background host opened no control port at all")
+        #   镜头轨走它自己那道门：动作门只装骨与形态键，画面里那一台相机是场景的轨带来的。
         loaded = run_script(cls.port, door_script(model_path(), motion_path())
+                            + camera_script(motion_path())
                             + "mmdm.invoke_operator('set_frame', frame=%d)\n" % FRAME)
         if not loaded.get("ok"):
             raise AssertionError("the fixture never got loaded, so every arm below spins on nothing: %s"
@@ -230,11 +237,11 @@ class TheSessionWayWritesOneFrameTest(unittest.TestCase):
         cls.other_frame_path = out_path("the-other-frame.png")
         cls.other_frame = run_operator(cls.port, "render_frame", {"output": cls.other_frame_path})
         run_operator(cls.port, "set_frame", {"frame": FRAME})
-        run_operator(cls.port, "open_motion", {"path": os.path.join(FIXTURES, OTHER_MOTION + ".vmd")})
+        run_operator(cls.port, "open_camera", {"path": os.path.join(FIXTURES, OTHER_MOTION + ".vmd")})
         run_operator(cls.port, "set_frame", {"frame": FRAME})
         cls.other_camera_path = out_path("another-camera.png")
         cls.other_camera = run_operator(cls.port, "render_frame", {"output": cls.other_camera_path})
-        run_operator(cls.port, "open_motion", {"path": os.path.join(FIXTURES, MOTION + ".vmd")})
+        run_operator(cls.port, "open_camera", {"path": os.path.join(FIXTURES, MOTION + ".vmd")})
         run_operator(cls.port, "set_frame", {"frame": FRAME})
         cls.before_the_navigation_path = out_path("before-the-navigation.png")
         cls.before_the_navigation = run_operator(cls.port, "render_frame",
