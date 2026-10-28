@@ -29,7 +29,7 @@ landed 格）与盘上的字节（工程文件里每一段模型），没有一�
   装配与物理那一族。
 - 菜单那一行落成哪个算子由能力表（test_199）与 test_59 的菜单表两向对账判；本模块只判按下去发生了什么。
 """
-import hashlib
+import hashing
 import json
 import os
 import re
@@ -143,7 +143,7 @@ def the_script(calls):
 
 def run_the_window(label, calls, answers=None):
     source = the_script(calls)
-    digest = hashlib.sha256(source.encode("utf-8")).hexdigest()[:16]
+    digest = hashing.sha256_bytes(source.encode("utf-8"))[:16]
     path = work("run-%s-%s.py" % (label, digest))
     with open(path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(source)
