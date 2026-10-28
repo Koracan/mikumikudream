@@ -26,6 +26,7 @@
     counts: cases=31 passed=31 failed=0 errored=0 skipped=0 unknown=0 => green
 
 （同一批判据在 `aca33167` 上也跑过一趟 31/31：`#20261028T165252Z-pattern-j4 ...@aca33167 ... green`。）
+这一趟之后只有改这份记录的提交：判据与测试一个字节没动。
 
 31 = 278 的 6 + 98 的 21（20 + 本票新立的一条）+ 271 的 4。
 
