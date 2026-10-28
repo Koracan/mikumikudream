@@ -953,7 +953,17 @@ void open_the_session_said_so() {
     std::fflush(stdout);
 }
 
+//  一步的事实行：会话自己的那几行先说，答案那一样后说（两者都不是判词）。
+void say_one_call(const mmdm::gui::AppOutcome &outcome) {
+    for (const std::string &note : outcome.notes)
+        std::printf("%s\n", note.c_str());
+    std::printf("%s\n", outcome.log_line.c_str());
+    std::fflush(stdout);
+}
+
 //  会话来源那一组参数（给了就开）：窗口建好之后、脚本跑起来之前开好，于是脚本读到的是这扇窗口的会话。
+//  --model 与 --motion 只是两次调用的组合：开一份会话、往池里追加一份模型、在它身上装一份动作。
+//  模型那一下不再重开会话，所以它不会把动作文件再读一遍。
 int open_the_session_the_parameters_name(mmdm::gui::MainWindow &window, const WindowScriptRequest &args) {
     const mmdm::gui::TimelineRequest &request = args.session_request;
     mmdm::gui::WindowSessionAccess binding(&window.session(), &window, mmdm::gui::has_a_real_window(),
@@ -964,8 +974,11 @@ int open_the_session_the_parameters_name(mmdm::gui::MainWindow &window, const Wi
         open_the_session_said_so();
         return 0;
     }
-    const mmdm::gui::AppOutcome opened = window.session().open_request(request);
-    std::printf("%s\n", opened.log_line.c_str());
+    mmdm::gui::TimelineRequest opening = request;
+    opening.model_path.clear();
+    opening.motion_path.clear();
+    const mmdm::gui::AppOutcome opened = window.session().open_request(opening);
+    say_one_call(opened);
     if (!opened.ok) {
         std::fprintf(stderr, "[FAIL] entry 'python': %s\n", opened.message.c_str());
         std::fprintf(stderr,
@@ -975,6 +988,27 @@ int open_the_session_the_parameters_name(mmdm::gui::MainWindow &window, const Wi
         std::fflush(stderr);
         return mmdm::exit_code_refused();
     }
+    const auto call_one_operator = [&](const char *name, const std::string &path) {
+        mmdm::Params params;
+        params["path"] = path;
+        const mmdm::gui::AppOutcome outcome =
+            mmdm::gui::run_the_operator_call(window.session(), binding, name, params, name);
+        say_one_call(outcome);
+        if (!outcome.ok) {
+            std::fprintf(stderr, "[FAIL] entry 'python': %s\n", outcome.message.c_str());
+            std::fprintf(stderr,
+                         "[FAIL] entry 'python': '%s' was refused, so the session the script would drive is not the"
+                         " one the parameters name; nothing was done (rc=%d)\n",
+                         name, mmdm::exit_code_refused());
+            std::fflush(stderr);
+            return false;
+        }
+        return true;
+    };
+    if (!call_one_operator("import_model", request.model_path))
+        return mmdm::exit_code_refused();
+    if (!request.motion_path.empty() && !call_one_operator("open_motion", request.motion_path))
+        return mmdm::exit_code_refused();
     if (args.frame_given) {
         mmdm::Params params;
         params["frame"] = std::to_string(args.frame_hint);
@@ -1181,7 +1215,7 @@ int runWindowScript(const WindowScriptRequest &args, int argc, char **argv) {
                       "substituted.)";
         } else if (window.session().state().instances == 0) {
             refusal = "--shot: this session holds NO MODEL (an empty project: first File -> Import PMX . VMD /"
-                      " Open Project, or one --script that calls open_model / open_motion) - what would be captured"
+                      " Open Project, or one --script that calls import_model / open_motion) - what would be captured"
                       " is the empty scene, not a model, and the gap registered in item 7 is exactly that there is"
                       " no picture of a real window WITH a model loaded.";
         }

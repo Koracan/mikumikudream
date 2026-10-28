@@ -234,6 +234,9 @@ struct TimelineRequest {
     std::string motion_path;
     int start_frame = 0;
     int end_frame = -1;
+    //   这一格为真：上面那个末尾是会话自己的事实（时间轴属于会话），装一份动作只重算这一份模型的最大键帧，
+    //   不把 live 末尾推出去。为假：末尾是派生量，按下过的键重算。
+    bool end_pinned = false;
     std::string profile = "stable";
     int substeps = 0;
     bool frame_cache = true;
@@ -700,6 +703,8 @@ class TimelineSession {
     void grow_the_graph_slots();
 
     TimelineRequest request_;
+    //   这份会话的 live 末尾钉住了没有：开了它之后只有"再开一份会话"能改这一格，装动作改不动它。
+    bool end_pinned_ = false;
     TimelineRun meta_;
     Scene scene_;
     std::string camera_source_;

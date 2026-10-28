@@ -37,62 +37,6 @@ using namespace mmdm::gui::app_session_detail;
 namespace mmdm {
 namespace gui {
 
-bool AppSession::load(const std::string &model_path, const std::string &motion_path, std::string *error) {
-    TimelineRequest request;
-    request.model_path = model_path;
-    request.motion_path = motion_path;
-    request.start_frame = 0;
-    request.end_frame = -1;
-    request.frame_cache = !window_no_frame_cache();
-    request.profile = profile_choice_;
-    request.preview = preview_;
-    request.camera_aspect = kAppSessionAspect;
-    return load_request(request, model_path, error);
-}
-
-bool AppSession::load_request(const TimelineRequest &request, const std::string &model_path, std::string *error) {
-    TimelineRequest opening = request;
-    if (opening.preview.empty()) {
-        opening.preview = the_sessions_default_preview();
-    }
-    auto fresh = std::make_unique<TimelineSession>();
-    if (!fresh->open(opening, error))
-        return false;
-    preview_ = opening.preview;
-    fresh->go_to(static_cast<FrameIndex>(fresh->meta().start_frame));
-    if (!fresh->last_error().empty()) {
-        if (error != nullptr)
-            *error = fresh->last_error();
-        return false;
-    }
-    if (!viewport_size_known()) {
-        if (error != nullptr) {
-            *error = "the real widget pixels of the viewport have not been handed to the session (now " +
-                     std::to_string(viewport_width_) + "x" + std::to_string(viewport_height_) +
-                     "): picking (pixel -> ray) and assembly (the aspect of the camera matrix) use the SAME pair,"
-                     " without it neither can be computed - whoever draws hands the width()/height() of what it"
-                     " draws into in before every command (the window hands the real widget's own pair every"
-                     " command; a host with no widget of its own hands in the canvas it assembles for), and"
-                     " handing 0x0 in is how a caller says it has none.";
-        }
-        return false;
-    }
-    const GizmoSessionRequest gizmo_request = gizmo_request_for(*fresh, model_path, viewport_width_, viewport_height_);
-    if (!GizmoSession::validate_request(gizmo_request, false, error))
-        return false;
-    session_ = std::move(fresh);
-    session_generation_++;
-    phase_totals_reset();
-    //   换一份会话就回默认：选中的键是会话持有的一格，不跨会话；装配留下的那一批也属于上一份会话。
-    selected_key_ = AppSelectedKey{};
-    resident_assembly_.forget_the_batch();
-    gizmo_.adopt(*session_, gizmo_request);
-    model_path_ = model_path;
-    motion_path_ = request.motion_path;
-    save_point_edit_version_ = session_->edit_version();
-    return true;
-}
-
 AppOutcome AppSession::open_request(const TimelineRequest &request, const std::string &action) {
     AppOutcome outcome = begin("open_request", action);
     if (!request.profile.empty())
@@ -111,23 +55,35 @@ AppOutcome AppSession::open_request(const TimelineRequest &request, const std::s
     } else {
         preview_ = the_sessions_default_preview();
     }
+    //   开一份会话只认会话自己的那一组参数：哪一份模型、哪一份动作各是一次调用，不在这条入口上。
+    if (!opening.model_path.empty() || !opening.motion_path.empty()) {
+        outcome.status = "refused";
+        outcome.message =
+            "open session: no session is opened on a model or a motion any more - these parameters name a session,"
+            " and a model is appended by its own call (import_model) and a motion installed by its own call"
+            " (open_motion); nothing was done.";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
     std::string error;
     const bool loaded = !opening.project_load_path.empty()
                             ? load_project(opening.project_load_path, &error, opening.profile)
-                            : load_request(opening, opening.model_path, &error);
+                            : open_an_empty_project(opening, &error);
     if (!loaded) {
         outcome.status = "refused";
         outcome.message = error;
         last_error_ = error;
         return finish(std::move(outcome));
     }
+    carry_session_log(outcome);
+    const AppState now = state();
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "opened the session from the given parameters: model '" + model_path_ + "' motion '" +
-                      (motion_path_.empty() ? std::string("<none>") : motion_path_) + "' frames " +
-                      std::to_string(session_->meta().start_frame) + ".." +
-                      std::to_string(static_cast<int>(session_->timeline_end())) + " profile '" + profile_choice_ +
-                      "'" + start_frame_hint(state());
+    outcome.message = "opened the session from the given parameters: " +
+                      (now.from_project ? ("project '" + project_path_ + "', ") : std::string("an empty project, ")) +
+                      std::to_string(now.instances) + " model instance(s), frames " + std::to_string(now.start_frame) +
+                      ".." + std::to_string(now.end_frame) + " profile '" + profile_choice_ + "'" +
+                      start_frame_hint(now);
     return finish(std::move(outcome));
 }
 
@@ -224,14 +180,21 @@ std::string AppSession::suggested_project_name() const {
 
 //   一份空工程：有会话、有工程、没有模型。它不是"没有会话"——启动窗口之后读数立刻就是它。
 bool AppSession::open_an_empty_project(std::string *error) {
-    TimelineRequest request;
+    TimelineRequest shape;
+    shape.frame_cache = !window_no_frame_cache();
+    shape.camera_aspect = kAppSessionAspect;
+    return open_an_empty_project(shape, error);
+}
+
+bool AppSession::open_an_empty_project(const TimelineRequest &shape, std::string *error) {
+    TimelineRequest request = shape;
+    request.model_path.clear();
+    request.motion_path.clear();
+    request.project_load_path.clear();
     request.empty_project = true;
-    request.start_frame = 0;
-    request.end_frame = -1;
-    request.frame_cache = !window_no_frame_cache();
+    request.frame_cache = shape.frame_cache && !window_no_frame_cache();
     request.profile = profile_choice_;
     request.preview = preview_;
-    request.camera_aspect = kAppSessionAspect;
     auto fresh = std::make_unique<TimelineSession>();
     if (!fresh->open(request, error))
         return false;
@@ -273,6 +236,7 @@ AppOutcome AppSession::new_project(const std::string &action) {
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
+    carry_session_log(outcome);
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message =
@@ -298,46 +262,6 @@ AppOutcome AppSession::dialog_outcome(const char *command, const std::string &ac
     return finish(std::move(outcome));
 }
 
-AppOutcome AppSession::do_open_model(const std::string &resolved, const std::string &action,
-                                     const FileDialogResult &origin) {
-    AppOutcome outcome = begin("open_model", action);
-    outcome.file_path = resolved;
-    outcome.notes = dialog_notes(origin);
-    outcome.file_source = origin.source;
-    outcome.file_from_queue = origin.from_queue;
-    const std::string previous_preview = preview_;
-    preview_ = the_sessions_default_preview();
-    std::string error;
-    if (!load(resolved, motion_path_, &error)) {
-        preview_ = previous_preview;
-        outcome.status = "refused";
-        outcome.message = "opening model " + quote(resolved) + " failed:" + error;
-        last_error_ = outcome.message;
-        return finish(std::move(outcome));
-    }
-    carry_session_log(outcome);
-    const AppState now = state();
-    outcome.ok = true;
-    outcome.status = "ok";
-    outcome.message =
-        "opening model " + quote(resolved) + ": model name " + quote(now.model_name) + ", " +
-        std::to_string(now.bones) + " bones" +
-        (now.has_motion ? ("; the motion that is already open " + quote(now.motion_path) + " is kept as it was")
-                        : "; there is no motion yet") +
-        start_frame_hint(now);
-    return finish(std::move(outcome));
-}
-
-AppOutcome AppSession::open_model(const std::string &path, const std::string &action) {
-    if (!path.empty())
-        return do_open_model(path, action, FileDialogResult());
-    const FileDialogRequest request = file_dialog_request(FileDialogKind::OpenModel);
-    const FileDialogResult answer = ask_for_a_path(request);
-    if (!answer.answered)
-        return dialog_outcome("open_model", action, answer);
-    return do_open_model(answer.path, action, answer);
-}
-
 AppOutcome AppSession::do_add_model(const std::string &resolved, const std::string &action,
                                     const FileDialogResult &origin) {
     AppOutcome outcome = begin("add_model", action);
@@ -347,9 +271,11 @@ AppOutcome AppSession::do_add_model(const std::string &resolved, const std::stri
     outcome.file_from_queue = origin.from_queue;
     if (session_ == nullptr || !gizmo_.has_session()) {
         outcome.status = "refused";
-        outcome.message = "adding model " + quote(resolved) +
-                          ": there is no session yet (first open a model or a project) - a model is appended to the"
-                          " scene this session holds; nothing was changed";
+        outcome.message =
+            "adding model " + quote(resolved) +
+            ": this session holds no model yet (an empty project) - a model is appended into the scene a session"
+            " holds, and the pick session that says which instance is the current one starts on the first one that"
+            " goes in through import_model; nothing was changed";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -413,7 +339,7 @@ AppOutcome AppSession::move_model(const ModelAddress &identity, long long to, co
     AppOutcome outcome = begin("move_model", action);
     if (session_ == nullptr) {
         outcome.status = "refused";
-        outcome.message = "move_model: there is no session yet (first open a model, a project or a new project) -"
+        outcome.message = "move_model: there is no session yet (first open a project, or start a new project) -"
                           " there is no order to move a model in; nothing was done";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
@@ -517,8 +443,21 @@ AppOutcome AppSession::add_model(const std::string &path, const std::string &act
 
 AppOutcome AppSession::do_import_model(const std::string &resolved, const std::string &action,
                                        const FileDialogResult &origin) {
-    if (session_ == nullptr)
-        return do_open_model(resolved, action, origin);
+    if (session_ == nullptr) {
+        AppOutcome outcome = begin("import_model", action);
+        outcome.file_path = resolved;
+        outcome.notes = dialog_notes(origin);
+        outcome.file_source = origin.source;
+        outcome.file_from_queue = origin.from_queue;
+        outcome.status = "refused";
+        outcome.message =
+            "importing model " + quote(resolved) +
+            ": there is no session yet (the empty project this session starts on could not be opened: " + last_error_ +
+            ") - a model is appended into a session, it does not open one; nothing was"
+            " changed";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
     if (gizmo_.has_session())
         return do_add_model(resolved, action, origin);
     //   0 份模型的空工程还没有拾取会话：进来的这一份是第一份，画与点都要落在它上面，所以先把会话接上。

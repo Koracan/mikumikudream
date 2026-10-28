@@ -186,18 +186,6 @@ OperatorResult run_new_project(SessionMarker &marker, const Params &params, cons
     return the_answer(session, "new_project", SessionLibraryDoor::new_project(session), surface);
 }
 
-std::string refusal_open_model(const SessionMarker *session, const Params &, const std::string &) {
-    return before_touching_the_session(session, "open_model");
-}
-OperatorResult run_open_model(SessionMarker &marker, const Params &params, const std::string &surface) {
-    const std::string early = refusal_open_model(&marker, params, surface);
-    if (!early.empty())
-        return the_refusal(early);
-    AppSession &session = the_session(marker);
-    return the_answer(session, "open_model", SessionLibraryDoor::open_model(session, mmdm::param_text(params, "path")),
-                      surface);
-}
-
 std::string refusal_add_model(const SessionMarker *session, const Params &, const std::string &) {
     return before_touching_the_session(session, "add_model");
 }
@@ -1012,7 +1000,6 @@ const SessionDeclImpl kEvidenceRow{run_evidence, refusal_evidence};
 const SessionDeclImpl kAppearanceRow{run_appearance, refusal_appearance};
 const SessionDeclImpl kDigestRow{run_digest, refusal_digest};
 const SessionDeclImpl kNewProjectRow{run_new_project, refusal_new_project};
-const SessionDeclImpl kOpenModelRow{run_open_model, refusal_open_model};
 const SessionDeclImpl kAddModelRow{run_add_model, refusal_add_model};
 const SessionDeclImpl kMoveModelRow{run_move_model, refusal_move_model};
 const SessionDeclImpl kImportModelRow{run_import_model, refusal_import_model};

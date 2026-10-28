@@ -604,12 +604,14 @@ MotionRange TimelineSession::recompute_the_numbers(std::size_t model) {
     const FrameIndex true_max = true_max_key_frame(model);
 
     range.max_frame_after = true_max;
-    range.timeline_end_after = true_max;
+    //   钉住的末尾是会话自己那一格：这一份模型的最大键帧仍然重算，live 末尾留在钉住的那个值上。
+    range.timeline_end_after = end_pinned_ ? scene_.timeline.end : true_max;
     range.changed =
         (range.max_frame_after != range.max_frame_before || range.timeline_end_after != range.timeline_end_before);
     if (has_model)
         scene_.models[model].motion.max_frame = true_max;
-    scene_.timeline.end = true_max;
+    if (!end_pinned_)
+        scene_.timeline.end = true_max;
     range.stale_after = stale_max_frame_warning(model_motion, camera_motion);
     return range;
 }

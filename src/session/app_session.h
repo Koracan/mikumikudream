@@ -627,11 +627,10 @@ class AppSession : public mmdm::SessionMarker {
   private:
     friend struct SessionLibraryDoor;
     AppOutcome new_project(const std::string &action = std::string());
-    AppOutcome open_model(const std::string &path, const std::string &action = std::string());
     AppOutcome add_model(const std::string &path, const std::string &action = std::string());
     //   重排：把身份是 identity 的那一份挪到第 to 位（顺序是编辑数据：一次手势一条记录，可撤销、进工程文件）。
     AppOutcome move_model(const ModelAddress &identity, long long to, const std::string &action = std::string());
-    //   File 菜单那条导入行：会话已经有一份就追加，一份都没有才开一份新的（两条路各自的语义不动）。
+    //   File 菜单那条导入行：往池里追加一份（0 份模型的工程也算同一份会话，不走第二条路）。
     AppOutcome import_model(const std::string &path, const std::string &action = std::string());
     AppOutcome open_motion(const std::string &path, const std::string &action = std::string());
     AppOutcome open_project(const std::string &path, const std::string &action = std::string());
@@ -690,13 +689,12 @@ class AppSession : public mmdm::SessionMarker {
     AppOutcome finish_a_reading(AppOutcome outcome) { return finish(std::move(outcome), TheCallWrites::NoLine); }
     FileDialogResult ask_for_a_path(const FileDialogRequest &request);
     AppOutcome undo_or_redo(bool undo_direction, const std::string &action);
-    bool load(const std::string &model_path, const std::string &motion_path, std::string *error);
-    bool load_request(const TimelineRequest &request, const std::string &model_path, std::string *error);
     bool reload_with_profile(const std::string &profile, std::string *error);
     bool load_project(const std::string &path, std::string *error, const std::string &profile_override = std::string());
     //   一份空工程（有会话、有工程、没有模型）：启动窗口、新建工程与装载一份 0 份模型的工程都落到这一处。
+    //   带 shape 的那一份从参数里取起止帧与 aspect，其余仍取会话自己的那两格（profile / preview）。
     bool open_an_empty_project(std::string *error);
-    AppOutcome do_open_model(const std::string &resolved, const std::string &action, const FileDialogResult &origin);
+    bool open_an_empty_project(const TimelineRequest &shape, std::string *error);
     AppOutcome do_add_model(const std::string &resolved, const std::string &action, const FileDialogResult &origin);
     AppOutcome do_import_model(const std::string &resolved, const std::string &action, const FileDialogResult &origin);
     AppOutcome do_open_motion(const std::string &resolved, const std::string &action, const FileDialogResult &origin);
