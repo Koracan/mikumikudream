@@ -710,9 +710,12 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     return true;
 }
 
-bool TimelineSession::load_motion_into(std::size_t model, const std::string &path, std::string *error) {
+bool TimelineSession::load_motion_into(std::size_t model, const std::string &path, MotionInstall *installed,
+                                       std::string *error) {
     if (error != nullptr)
         error->clear();
+    if (installed != nullptr)
+        *installed = MotionInstall{};
     if (model >= scene_.models.size()) {
         if (error != nullptr)
             *error = "this session holds " + std::to_string(scene_.models.size()) +
@@ -741,12 +744,7 @@ bool TimelineSession::load_motion_into(std::size_t model, const std::string &pat
         target.motion = std::move(staging.motion);
         target.motion_source = path;
         target.warnings.insert(target.warnings.end(), staging.warnings.begin(), staging.warnings.end());
-        scene.camera_keyframes = std::move(camera_motion.camera_keyframes);
     }
-    camera_source_ = scene_.camera_keyframes.empty() ? std::string() : ("motion(" + path + ")");
-    meta_.camera_track_source = camera_source_;
-    meta_.camera_keyframes = scene_.camera_keyframes.size();
-    meta_.motion_path = path;
     if (from_project() && model < project_.models.size())
         project_.models[model].motion_source =
             request_.project_load_path.empty() ? path : project_relative_reference(request_.project_load_path, path);
@@ -754,11 +752,11 @@ bool TimelineSession::load_motion_into(std::size_t model, const std::string &pat
     {
         std::vector<std::uint8_t> source_bytes;
         std::string source_error;
-        Motion camera_for_reproduction;
-        camera_for_reproduction.camera_keyframes = scene_.camera_keyframes;
+        //   逐字节复现判的是"这个文件能不能被原样写回去"，而一份 VMD 的两半同在一条文件里：复现因此用刚读出来的
+        //   镜头那半，不用场景的镜头轨（这条门没碰它，它可能来自另一份动作）。
         if (nanoem_support::read_binary_file(path, source_bytes, source_error)) {
-            const MotionReproduction reproduction = reproduce_motion(scene_.models[model], camera_for_reproduction,
-                                                                     source_bytes, UnkeyedPlacement::Anchored);
+            const MotionReproduction reproduction =
+                reproduce_motion(scene_.models[model], camera_motion, source_bytes, UnkeyedPlacement::Anchored);
             carrier_.checked = true;
             carrier_.ok = reproduction.ok;
             carrier_.error = reproduction.error;
@@ -787,13 +785,19 @@ bool TimelineSession::load_motion_into(std::size_t model, const std::string &pat
                        std::to_string(model) + ", " + std::to_string(deleted.size()) + " bone keys deleted" +
                        (shrink_problem.empty() ? "" : ("(named:" + shrink_problem + ")")));
     }
+    const std::size_t camera_keys = camera_motion.camera_keyframes.size();
+    if (installed != nullptr) {
+        installed->bone_keys = scene_.models[model].motion.bone_keyframe_count();
+        installed->morph_keys = scene_.models[model].motion.morph_keyframe_count();
+        installed->camera_keys_left_out = camera_keys;
+    }
     log_.push_back(
         "[INFO] timeline: motion '" + path + "' parsed in " + std::to_string(stats.total_ms()) +
         " ms and loaded into model " + std::to_string(model) + " (bone keys " +
         std::to_string(scene_.models[model].motion.bone_keyframe_count()) + " / morph keys " +
-        std::to_string(scene_.models[model].motion.morph_keyframe_count()) + " / camera keys " +
-        std::to_string(scene_.camera_keyframes.size()) +
-        "); the camera track lives on the SCENE, the other model instances keep their own motion; live end " +
+        std::to_string(scene_.models[model].motion.morph_keyframe_count()) + "; the " + std::to_string(camera_keys) +
+        " camera key(s) of the file were NOT loaded - the camera track lives on the SCENE and this door does not"
+        " touch it); the other model instances keep their own motion; live end " +
         std::to_string(range.timeline_end_before) + " -> " + std::to_string(range.timeline_end_after));
     return true;
 }
@@ -841,6 +845,7 @@ bool TimelineSession::switch_profile(const std::string &profile, std::string *er
     owned_stepper_ = std::move(fresh.owned_stepper_);
     world_profile_ = fresh.world_profile_;
     evaluator_ = std::move(fresh.evaluator_);
+    evaluator_->set_gesture_override(gesture_);
     if (from_project()) {
         const ResolvedPhysicsInputs inputs =
             resolve_physics_inputs(world_profile_, request_.substeps, &scene_.physics.gravity);
@@ -862,17 +867,15 @@ bool TimelineSession::switch_profile(const std::string &profile, std::string *er
     frames_.clear();
     world_frame_ = -1;
     world_results_stale_ = false;
-    gesture_ = GestureOverride{};
-    gesture_version_++;
-    resident_gesture_version_ = gesture_version_;
-    undo_stack_.clear();
+    //   旧的求值器连同它的候选姿态一起走了，手势本身还在（它属于那一条拖动，不属于某一个 profile）。
     note_edit_data_may_have_changed();
     apply_seed_preroll();
     log_.push_back(
         "[INFO] timeline: the profile switched to '" + meta_.profile + "' in place: the " +
         std::to_string(scene_.models.size()) +
-        " model instance(s) and their motions were not reloaded (the profile is the evaluator and the stepper,"
-        " not the scene)");
+        " model instance(s), their motions, their identities, the scene order, the undo stack (depth " +
+        std::to_string(undo_stack_.depth()) + ", cursor " + std::to_string(undo_stack_.cursor()) +
+        ") and the selection were not touched (the profile is the evaluator and the stepper, not the scene)");
     return true;
 }
 

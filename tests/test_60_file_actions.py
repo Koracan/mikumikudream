@@ -343,7 +343,7 @@ class TheOtherRefusalOnTheSameTwoEntriesTest(unittest.TestCase):
 
     def test_a_vmd_without_a_model_is_refused_by_name(self):
         proc = refusing_family(*NO_MODEL_OPS, env=NO_MODEL_ENV)
-        step = assert_named_refusal(self, proc, words=("no model yet",), path=FIXTURE_MOTION,
+        step = assert_named_refusal(self, proc, words=("no model",), path=FIXTURE_MOTION,
                                     state={"has_session": "1", "has_model": "0", "has_motion": "0", "instances": "0", "model_index": "-"},
                                     index=0)
         self.assertEqual(step["action"], "mmdm_action_import_vmd", step["raw"])

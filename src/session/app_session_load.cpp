@@ -565,34 +565,53 @@ AppOutcome AppSession::do_open_motion(const std::string &resolved, const std::st
     outcome.file_source = origin.source;
     outcome.file_from_queue = origin.from_queue;
     const CurrentModel standing = current_model();
-    if (session_ == nullptr || !standing.present) {
+    if (session_ == nullptr) {
         outcome.status = "refused";
         outcome.message = "opening motion " + quote(resolved) +
-                          ": there is no model yet - a motion hangs off a model"
-                          " (first File -> Import PMX . VMD to import a .pmx, or open a session from a project file);"
-                          " this one is a NAMED REFUSAL: no silent success and no half session left behind.";
+                          ": there is no session yet - a motion hangs off a model, and a scene is what holds one"
+                          " (first File -> New Project, import a .pmx from File -> Import PMX . VMD, or open a"
+                          " project file); this one is a NAMED REFUSAL: no silent success and no half session left"
+                          " behind.";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
+    if (!standing.present) {
+        outcome.status = "refused";
+        outcome.message = "opening motion " + quote(resolved) +
+                          ": this scene has no model to hang a motion on"
+                          " (it holds " +
+                          std::to_string(session_->scene().models.size()) +
+                          " model instance(s), so there is no current model either) - a motion belongs to one model"
+                          " instance, so there is nothing here to install these keys into; this one is a NAMED"
+                          " REFUSAL: nothing was changed (first import a .pmx or open a project file, then import"
+                          " the motion onto the model it stands on).";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    MotionInstall installed;
     std::string error;
-    if (!session_->load_motion_into(standing.index, resolved, &error)) {
+    if (!session_->load_motion_into(standing.index, resolved, &installed, &error)) {
         outcome.status = "refused";
         outcome.message = "opening motion " + quote(resolved) + " failed:" + error;
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     motion_path_ = resolved;
-    //   装载换了一份场景内容：窗口那一侧靠这一格认出"我挂的那一份该重读了"（与从前重开会话同形）。
+    //   装动作换了一份模型的键：窗口那一侧靠这一格认出"我挂的那一份该重读了"（与从前重开会话同形）。
     session_generation_++;
     const AppState now = state();
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "opening motion " + quote(resolved) + ": model " + std::to_string(standing.index) + " (" +
-                      now.model_identity + ", " + quote(now.model_reference) + ") frame " +
-                      std::to_string(now.start_frame) + ".." + std::to_string(now.end_frame) + " (" +
-                      std::to_string(now.end_frame + 1) + " frames; the end frame is the LIVE range; the other " +
-                      std::to_string(now.instances - 1) + " model instance(s) keep their own motion)" +
-                      start_frame_hint(now);
+    outcome.message =
+        "opening motion " + quote(resolved) + ": model " + std::to_string(standing.index) + " (" + now.model_identity +
+        ", " + quote(now.model_reference) + ") frame " + std::to_string(now.start_frame) + ".." +
+        std::to_string(now.end_frame) + " (" + std::to_string(now.end_frame + 1) +
+        " frames; the end frame is the LIVE range); bone keys " + std::to_string(installed.bone_keys) +
+        " / morph keys " + std::to_string(installed.morph_keys) + " landed on that model; the " +
+        std::to_string(installed.camera_keys_left_out) +
+        " camera key(s) in the file were NOT loaded (a camera track belongs to the scene, not to a model, and this"
+        " door does not touch it); the other " +
+        std::to_string(now.instances - 1) + " model instance(s) keep their own motion" + start_frame_hint(now);
     reevaluate_after_edit(&outcome);
     //   导入动作是装载，不是一次编辑：存盘点落在这一步之后（与从前重开会话的读法一致），撤销栈不增长。
     save_point_edit_version_ = session_->edit_version();
