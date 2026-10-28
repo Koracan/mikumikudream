@@ -13,10 +13,10 @@ bench 侧按名字取相位用的名字是产品自己声明的那张表里的�
 三条，各带一条会失败的路径（反证臂住在判读函数里，红里点名判的是哪一格、期望什么、实际拿到什么）：
 一，协议号：产品自己声明的那个号是这一批交付的号（mmdm.control/7），读它的两处是同一个串。
    把期望换成旧号（/6），同一段判读必须红。
-二，对外的 Python API 号跟着这一批动了：机读出口的 schema 是 mmdm.api/16 ——
-   骨骼叠加层离开 cpu 渲染器，上传账少了它那七格（改成装配那一行散文），render_display 与
-   render_frame 的 bones 说明换成新的形状，而 --device cpu 的 --bones on 从此是一次具名拒绝。
-   把期望换成 /15，同一段判读必须红。
+二，对外的 Python API 号跟着这一批动了：机读出口的 schema 是 mmdm.api/17 ——
+   池里可以有几份模型：多出 delete_model / move_model / import_model / set_key_curve 四个算子，
+   读数多出点名一份模型的那几格（model_identity / model_index / model_order），工程文件写到版本 3。
+   把期望换成 /16，同一段判读必须红。
 三，bench 侧按名字取的那几个相位名是产品自己声明的那张表里的名字；退掉的那一格
    （从前两件事共用一个名字）不许再出现在任何一份名单里。
    把一个名字换成它，同一段判读必须红。
@@ -40,7 +40,7 @@ import one_beat_occupancy                             # noqa: E402
 #: The control port protocol number this delivery carries (the product declares it).
 DELIVERED_PROTOCOL = "mmdm.control/7"
 #: The schema number of the outward machine-readable document: the bone overlay left the cpu renderer.
-DELIVERED_API_SCHEMA = "mmdm.api/16"
+DELIVERED_API_SCHEMA = "mmdm.api/17"
 #: The retired phase cell: the hand-over and the upload-and-draw used to share one name.
 RETIRED_PHASE = "viewport_beat_present"
 

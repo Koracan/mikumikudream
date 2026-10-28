@@ -36,7 +36,12 @@ namespace {
 //   滤掉几根、标成选中几根、主选中是哪一根），那几格改成装配那一行散文；render_display 与 render_frame 的
 //   bones 说明换成新的形状；--device cpu 的 --bones on 从此是一次具名拒绝。读 /15 的人少七格、也还会以为
 //   那七格随每条渲染帧都有。
-const char kApiJsonSchema[] = "mmdm.api/16";
+//   /16 → /17: the pool can hold several models. This batch adds four operators
+//   (delete_model / move_model / import_model / set_key_curve) and the cells that name a model
+//   (model_identity / model_index / model_order, the two current-model cells absent when the scene
+//   holds none); the project file is written as version 3. A reader of /16 has none of those
+//   operators and cannot tell which model is the one being edited.
+const char kApiJsonSchema[] = "mmdm.api/17";
 
 std::string quoted(const std::string &value) { return json::quote(value); }
 
