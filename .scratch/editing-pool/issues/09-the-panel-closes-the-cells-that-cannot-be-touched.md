@@ -4,7 +4,7 @@
 
 **Blocked by:** 无
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 不能平移的骨：位置三格是灰的、点不动，也不再出现那句 `change number ... was refused`
 - [ ] 不能旋转的骨：旋转四格同样关掉
