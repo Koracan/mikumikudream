@@ -87,6 +87,7 @@ bool project_write(const ProjectDocument &doc, std::string *out, std::string *er
     JsonNode models = j_array();
     for (const ProjectModel &model : doc.models) {
         JsonNode item = j_object();
+        add_member(&item, "identity", j_int(model.identity));
         add_text_or_hex(&item, "reference", model.reference);
         add_text_or_hex(&item, "motion_source", model.motion_source);
         JsonNode transform = j_object();
@@ -95,6 +96,17 @@ bool project_write(const ProjectDocument &doc, std::string *out, std::string *er
         add_unknowns(&transform, doc.transform_unknown);
         add_member(&item, "transform", std::move(transform));
         add_member(&item, "motion", motion_to_json(model.motion));
+        JsonNode graph = j_object();
+        add_member(&graph, "present", j_bool(model.graph.present));
+        if (model.graph.present) {
+            add_text_or_hex(&graph, "format", model.graph.format);
+            add_text_or_hex(&graph, "source", model.graph.source);
+            add_text_or_hex(&graph, "text", model.graph.bytes);
+            add_member(&graph, "bytes", j_int(static_cast<long long>(model.graph.bytes.size())));
+            add_member(&graph, "sha256", j_string(sha256_of_text(model.graph.bytes)));
+        }
+        add_unknowns(&graph, model.graph.unknown);
+        add_member(&item, "ik_graph", std::move(graph));
         add_unknowns(&item, model.unknown);
         models.items.push_back(std::move(item));
     }
@@ -139,18 +151,6 @@ bool project_write(const ProjectDocument &doc, std::string *out, std::string *er
     add_member(&session, "frame_cache", j_bool(doc.session.frame_cache));
     add_unknowns(&session, doc.session.unknown);
     add_member(&root, "session", std::move(session));
-
-    JsonNode graph = j_object();
-    add_member(&graph, "present", j_bool(doc.graph.present));
-    if (doc.graph.present) {
-        add_text_or_hex(&graph, "format", doc.graph.format);
-        add_text_or_hex(&graph, "source", doc.graph.source);
-        add_text_or_hex(&graph, "text", doc.graph.bytes);
-        add_member(&graph, "bytes", j_int(static_cast<long long>(doc.graph.bytes.size())));
-        add_member(&graph, "sha256", j_string(sha256_of_text(doc.graph.bytes)));
-    }
-    add_unknowns(&graph, doc.graph.unknown);
-    add_member(&root, "ik_graph", std::move(graph));
 
     add_unknowns(&root, doc.unknown);
 
@@ -208,15 +208,11 @@ bool project_read(const std::string &text, ProjectDocument *out, std::string *er
             "): reading it is refused - reading a version this program does not know would silently drop the unknown fields it holds");
     }
     if (version < kProjectFormatVersion) {
-        return fail(
-            "the format= of this project file is '" + format + "', which is OLDER than what this program knows ('" +
-            kProjectFormat + "', version " + std::to_string(version) + " < " + std::to_string(kProjectFormatVersion) +
-            "): the constraint graph a version " + std::to_string(version) +
-            " project carries is a version 1 graph, whose per frame takeover account has no home in this build (a "
-            "frame is driven by a controller when the motion carries that controller's key), and there is no upgrade "
-            "path that would say where that account went: reading it is refused by name rather than silently "
-            "dropping the account (re-derive the graph with ik_graph_from_model / build_ik_graph and key the "
-            "controllers you grabbed)");
+        return fail("the format= of this project file is '" + format +
+                    "', which is OLDER than what this build writes ('" + kProjectFormat + "', version " +
+                    std::to_string(version) + " < " + std::to_string(kProjectFormatVersion) +
+                    "): this build writes version " + std::to_string(kProjectFormatVersion) +
+                    " and there is no upgrade path from an older file, so reading it is refused by name");
     }
     doc.format = format;
 
@@ -233,6 +229,7 @@ bool project_read(const std::string &text, ProjectDocument *out, std::string *er
         return fail(
             "scene.models is empty: a project file needs at least one model instance (a model reference cannot be empty)");
     }
+    long long identity = 0;
     for (std::size_t i = 0; i < models->items.size(); i++) {
         const std::string path = "project.scene.models[" + std::to_string(i) + "]";
         const JsonNode &value = models->items[i];
@@ -241,6 +238,26 @@ bool project_read(const std::string &text, ProjectDocument *out, std::string *er
             return fail("the field '" + path + "' wants an object");
         ObjReader reader = at_path(value, path);
         ProjectModel model;
+        if (!reader.get_int("identity", &identity, &message))
+            return fail(message);
+        if (identity <= 0) {
+            return fail(path + ".identity=" + std::to_string(identity) +
+                        " is not a positive integer: every model instance carries its own identity, and 0 is the"
+                        " absence of one, not an identity");
+        }
+        if (identity > 2147483647LL) {
+            return fail(path + ".identity=" + std::to_string(identity) +
+                        " does not fit in a model identity (2147483647 is the ceiling)");
+        }
+        for (std::size_t earlier = 0; earlier < doc.models.size(); earlier++) {
+            if (doc.models[earlier].identity != identity)
+                continue;
+            return fail(path + ".identity=" + std::to_string(identity) +
+                        " is already the identity of project.scene.models[" + std::to_string(earlier) +
+                        "]: two model instances must not share one identity (the project, the undo record and the"
+                        " per-model constraint graph name a model by it, so one number would name two models)");
+        }
+        model.identity = static_cast<int>(identity);
         if (!reader.get_text_or_hex("reference", &model.reference, &message))
             return fail(message);
         if (model.reference.empty())
@@ -267,8 +284,63 @@ bool project_read(const std::string &text, ProjectDocument *out, std::string *er
         }
         if (!motion_from_json(reader, *motion, &model.motion, &message))
             return fail(message);
-        model.unknown = collect_unknown(
-            value, {"reference", "reference_hex", "motion_source", "motion_source_hex", "transform", "motion"});
+        const JsonNode *graph_value = reader.get_object("ik_graph", &message);
+        if (graph_value == nullptr)
+            return fail(message);
+        ObjReader graph = child(reader, "ik_graph", *graph_value);
+        static const std::vector<std::string> graph_keys = {"present", "format",   "format_hex", "source", "source_hex",
+                                                            "text",    "text_hex", "bytes",      "sha256"};
+        if (!graph.get_bool("present", &model.graph.present, &message))
+            return fail(message);
+        if (model.graph.present) {
+            if (!graph.get_text_or_hex("format", &model.graph.format, &message))
+                return fail(message);
+            if (!graph.get_text_or_hex("source", &model.graph.source, &message))
+                return fail(message);
+            const JsonNode *plain = graph.find("text");
+            const JsonNode *encoded = graph.find("text_hex");
+            if (plain != nullptr && encoded != nullptr) {
+                return fail("the blob carrier of " + graph.path +
+                            " must be EXACTLY one of (text / text_hex), both are present");
+            }
+            if (plain == nullptr && encoded == nullptr) {
+                return fail(graph.path + " has no blob carrier (text or text_hex): present=true requires content");
+            }
+            if (plain != nullptr) {
+                if (plain->kind != JsonNode::Kind::String)
+                    return fail(graph.path + ".text wants a string");
+                model.graph.bytes = plain->text;
+            } else {
+                if (encoded->kind != JsonNode::Kind::String)
+                    return fail(graph.path + ".text_hex wants a string");
+                std::string decode_error;
+                if (!project_hex_decode(encoded->text, &model.graph.bytes, &decode_error)) {
+                    return fail(graph.path + ".text_hex is not a hex byte stream:" + decode_error);
+                }
+            }
+            long long size = 0;
+            if (!graph.get_int("bytes", &size, &message))
+                return fail(message);
+            std::string digest;
+            if (!graph.get_text("sha256", &digest, &message))
+                return fail(message);
+            if (size != static_cast<long long>(model.graph.bytes.size())) {
+                return fail(
+                    graph.path + ".bytes=" + std::to_string(size) + " does not match the actual length of the blob " +
+                    std::to_string(model.graph.bytes.size()) +
+                    ": this file contradicts itself, rather not read than silently use a graph of unknown provenance");
+            }
+            const std::string actual = sha256_of_text(model.graph.bytes);
+            if (digest != actual) {
+                return fail(graph.path + ".sha256=" + digest +
+                            " does not match the actual sha256 of the blob=" + actual +
+                            ": this file contradicts itself, rather not read than silently use a graph of unknown"
+                            " provenance");
+            }
+        }
+        model.graph.unknown = collect_unknown(*graph_value, graph_keys);
+        model.unknown = collect_unknown(value, {"identity", "reference", "reference_hex", "motion_source",
+                                                "motion_source_hex", "transform", "motion", "ik_graph"});
         doc.models.push_back(std::move(model));
     }
 
@@ -391,64 +463,7 @@ bool project_read(const std::string &text, ProjectDocument *out, std::string *er
         doc.session.unknown = collect_unknown(*session_value, session_keys);
     }
 
-    const JsonNode *graph_value = top.get_object("ik_graph", nullptr);
-    if (graph_value == nullptr)
-        return fail("required field 'project.ik_graph' is missing (or it is not an object)");
-    {
-        ObjReader graph = child(top, "ik_graph", *graph_value);
-        std::string message;
-        static const std::vector<std::string> graph_keys = {"present", "format",   "format_hex", "source", "source_hex",
-                                                            "text",    "text_hex", "bytes",      "sha256"};
-        if (!graph.get_bool("present", &doc.graph.present, &message))
-            return fail(message);
-        if (doc.graph.present) {
-            if (!graph.get_text_or_hex("format", &doc.graph.format, &message))
-                return fail(message);
-            if (!graph.get_text_or_hex("source", &doc.graph.source, &message))
-                return fail(message);
-            const JsonNode *plain = graph.find("text");
-            const JsonNode *encoded = graph.find("text_hex");
-            if (plain != nullptr && encoded != nullptr) {
-                return fail("the blob carrier of ik_graph must be EXACTLY one of (text / text_hex), both are present");
-            }
-            if (plain == nullptr && encoded == nullptr) {
-                return fail("ik_graph has no blob carrier (text or text_hex): present=true requires content");
-            }
-            if (plain != nullptr) {
-                if (plain->kind != JsonNode::Kind::String)
-                    return fail("ik_graph.text wants a string");
-                doc.graph.bytes = plain->text;
-            } else {
-                if (encoded->kind != JsonNode::Kind::String)
-                    return fail("ik_graph.text_hex wants a string");
-                std::string decode_error;
-                if (!project_hex_decode(encoded->text, &doc.graph.bytes, &decode_error)) {
-                    return fail("ik_graph.text_hex is not a hex byte stream:" + decode_error);
-                }
-            }
-            long long size = 0;
-            if (!graph.get_int("bytes", &size, &message))
-                return fail(message);
-            std::string digest;
-            if (!graph.get_text("sha256", &digest, &message))
-                return fail(message);
-            if (size != static_cast<long long>(doc.graph.bytes.size())) {
-                return fail(
-                    "ik_graph.bytes=" + std::to_string(size) + " does not match the actual length of the blob " +
-                    std::to_string(doc.graph.bytes.size()) +
-                    ": this file contradicts itself, rather not read than silently use a graph of unknown provenance");
-            }
-            const std::string actual = sha256_of_text(doc.graph.bytes);
-            if (digest != actual) {
-                return fail(
-                    "ik_graph.sha256=" + digest + " does not match the actual sha256 of the blob=" + actual +
-                    ": this file contradicts itself, rather not read than silently use a graph of unknown provenance");
-            }
-        }
-        doc.graph.unknown = collect_unknown(*graph_value, graph_keys);
-    }
-
-    doc.unknown = collect_unknown(root, {"format", "scene", "viewport", "session", "ik_graph"});
+    doc.unknown = collect_unknown(root, {"format", "scene", "viewport", "session"});
 
     *out = std::move(doc);
     if (error != nullptr)

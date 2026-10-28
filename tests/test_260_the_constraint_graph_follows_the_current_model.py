@@ -22,8 +22,8 @@ enabled_pmx_ik 条数）或产品另一条读数：
 判不了什么：
 - "一份会话里同时存在两张可编辑的图"不在这一批（面只承认当前模型）；本模块判的是每一份模型手上
   那一份图各自对不对，不判同时显示两张。
-- 工程文件里仍是"一格图"（当前模型那张），多模型工程里第二份模型的图不写进文件 —— 这是格式的形状，
-  不属于本票；test_248 判工程往返本身。
+- 工程文件怎么写图是格式的形状，不属于本票：票 02 之后每份模型各带一份（test_268 判那条往返），
+  本模块只判会话里每一份模型手上那一份。
 - 图与模型的绑定为什么按名字加骨数（而不是下标）是既有行为，本模块只判它仍然成立。
 """
 import json
@@ -40,7 +40,8 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from test_248_a_multi_model_project_survives_the_round_trip import model_segments  # noqa: E402
+from test_248_a_multi_model_project_survives_the_round_trip import (  # noqa: E402
+    model_segments, with_another_identity)
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
 import tmp_root  # noqa: E402
@@ -130,6 +131,7 @@ def project_with_two(asset):
     segment = segments[0]
     second = segment.replace('"translation": [0, 0, 0]',
                              '"translation": [%s, 0, 0]' % canonical_float(SECOND_OFFSET), 1)
+    second = with_another_identity(second, 2)
     if second == segment:
         raise AssertionError("the copied model segment did not change: the two models would be the same instance")
     end = text.index(segment) + len(segment)
@@ -154,6 +156,7 @@ def project_with(asset, other):
     second = segment.replace(reference, swapped, 1)
     second = second.replace('"translation": [0, 0, 0]',
                             '"translation": [%s, 0, 0]' % canonical_float(SECOND_OFFSET), 1)
+    second = with_another_identity(second, 2)
     if second == segment:
         raise AssertionError("the copied model segment did not change: the setup cannot tell the two models apart")
     end = text.index(segment) + len(segment)

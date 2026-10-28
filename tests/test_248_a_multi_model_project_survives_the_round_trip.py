@@ -24,6 +24,7 @@
 """
 import json
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -135,6 +136,19 @@ def model_segments(path):
     return out
 
 
+IDENTITY = re.compile(r'"identity": (\d+)')
+
+
+def with_another_identity(segment, identity):
+    """把一段模型的身份换成给定的数：复制出来的那一份不许与原件共享身份（装载按名拒绝重号）。
+
+    没有身份那一段照原样回来：本函数只负责"换一个号"，"这一段有没有号"由读它的判据点名。"""
+    found = IDENTITY.search(segment)
+    if found is None:
+        return segment
+    return segment[:found.start(1)] + str(identity) + segment[found.end(1):]
+
+
 def canonical_float(value):
     """产品写工程文件用的浮点文本形状（9 位有效数字）：手工拼的那一段要和它同形，后面比的才是内容。"""
     narrowed = struct.unpack("<f", struct.pack("<f", value))[0]
@@ -160,6 +174,7 @@ def with_second_model(source, target, second_reference="collision-pair.b.pmx"):
     second = segment.replace("collision-pair.pmx", second_reference, 1)
     second = second.replace('"translation": [0, 0, 0]',
                             '"translation": [%s, 0, 0]' % canonical_float(SECOND_OFFSET), 1)
+    second = with_another_identity(second, 2)
     if second == segment:
         raise AssertionError("the copied model segment did not change: the setup cannot tell the two references apart")
     end = text.index(segment) + len(segment)

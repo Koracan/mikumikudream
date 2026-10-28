@@ -823,6 +823,13 @@ WINDOWLESS_HOST_MODULES = {
         " bytes), which starts no window at all. A host with no window serves exactly those requests and really runs"
         " them on its own session (the launch is one mmdm.exe, which does not link Qt); one session is the point -"
         " appending a model and undoing that append is one history, and a second launch would be another document",
+    "test_268_the_project_carries_model_identity": "the project format carries a model identity and one graph per"
+        " model: every reading but one is a timeline_dump run of the command line program (the model count, the"
+        " project's own bytes, the refusal of a version 2 file, the refusal of two models sharing an identity), which"
+        " starts no window at all. The one windowless host launch is the append arm: it opens the one-model project,"
+        " adds a second model and saves, and the project file it leaves behind is what says the appended model got an"
+        " identity of its own - that host is one mmdm.exe --session start (which does not link Qt), and a window"
+        " would only be a second session to reconcile",
     "test_248_a_multi_model_project_survives_the_round_trip": "the multi-model project: every reading but one is a"
         " timeline_dump run of the command line program (the model count, both references, the assembly's rigid body"
         " count, the refused references and the project's own bytes), which starts no window at all. The one windowless"

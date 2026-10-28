@@ -444,6 +444,8 @@ struct ModelInstance {
     std::string name, name_en;
     std::string comment, comment_en;
     std::string source_path;
+    //   模型身份：随工程存下来的那个整数，与它在 Scene::models 里的下标无关（0 = 这一份还没有身份）。
+    int identity = 0;
 
     std::vector<std::uint8_t> source_bytes;
 

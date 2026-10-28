@@ -391,8 +391,6 @@ std::string timeline_run_json(const TimelineRun &run) {
         out += json::quote(run.project.model_references[i]);
     }
     out += "]";
-    out += ", \"model_reference\": " +
-           json::quote(run.project.model_references.empty() ? std::string() : run.project.model_references.front());
     out += ", \"motion_reference\": " + json::quote(run.project.motion_reference);
     out += ", \"record_end\": " + json::integer(run.project.record_end);
     out += ", \"live_end\": " + json::integer(run.project.live_end);
