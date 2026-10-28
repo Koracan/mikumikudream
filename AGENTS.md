@@ -20,7 +20,7 @@ mise run pack               # 便携构建 + zip 包
 
 - 哲学，与用户要求同等效力: `PHILOSOPHY.md`.
 - Windows 平台相关陷阱 `docs/agents/windows-pitfalls.md`.
-- 代码中的字符串字面量一律使用英文，CJK集中放在 `src\mmd\names.h`；注释中不准引用文档。
+- 代码中的字符串字面量一律使用英文，CJK集中放在 `src/mmd/names.h`；注释中不准引用文档。
 - 少些或不写注释，每处注释或 docstring 都要上报必须写的理由。
 - 源文件长度限制：代码文件一律 ≤1500 行，超了就按概念拆；文档（`docs/**`、`*.md`）不受这条约束。
 - 禁止在非 `.md` 文件中使用 MarkDown 语法。在 `.md` 文件中对 MarkDown 语法保持克制，不要每个专有名词都用粗体。
@@ -28,7 +28,7 @@ mise run pack               # 便携构建 + zip 包
 
 ### 按需查看
 
-- 跑测试、看测试读数 `docs\agents\test-running.md`.
+- 跑测试、看测试读数 `docs/agents/test-running.md`.
 - 写测试的准则 `docs/agents/test-disciplines.md`.
 - 需要了解构建系统: `docs/build/`.
 - 架构决策记录的目录 `docs/adr/summary.md`.
