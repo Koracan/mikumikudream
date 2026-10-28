@@ -4,7 +4,7 @@
 
 **Blocked by:** 无
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 写下一条曲线之后，中间帧的采样值变了（读数），答案回报通道名与四条数
 - [ ] 这条键的 VMD 原块消失，导出的那 64 字节等于曲线的规范编码
