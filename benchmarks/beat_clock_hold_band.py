@@ -55,6 +55,7 @@ import test_122_the_beat_clock_keeps_its_schedule as moved  # noqa: E402 —— 
 from test_13_gui_shell import gui_environment               # noqa: E402 —— 窗口二进制在哪：只有一份实现
 from test_92_control_port import Port                       # noqa: E402 —— 起窗口 / 发请求：只有一份实现
 
+from door import door_codes                                # noqa: E402 —— 开场那两次调用只有一份实现
 from registry import bench_item                             # noqa: E402 —— 待测项的声明只有那一份实现
 
 #: 那个绝对的半边：**从 tests/test_122 逐字搬来**（"占住时长之外允许丢多少毫秒"）。
@@ -309,12 +310,10 @@ def the_world_lag_equals_the_occupied_time():
         if port.port is None:
             raise AssertionError("the window opened no control port at all: %s"
                                  % fold(" | ".join(port.lines[-6:])))
-        for label, code in (("open_model", "mmdm.invoke_operator('open_model', path=%r)['data']"
-                                              % moved.PENDULUM_MODEL),
-                            ("open_motion", "mmdm.invoke_operator('open_motion', path=%r)['data']"
-                                               % moved.PENDULUM_MOTION),
-                            ("stand", "mmdm.invoke_operator('set_frame', frame=%d)['data']"
-                                       % moved.STAND_FRAME)):
+        loading = door_codes(moved.PENDULUM_MODEL, moved.PENDULUM_MOTION)
+        loading.append(("stand", "mmdm.invoke_operator('set_frame', frame=%d)['data']"
+                                 % moved.STAND_FRAME))
+        for label, code in loading:
             answer = port.ask_json({"op": "run_script", "script": "import mmdm\n" + code})
             if not answer.get("ok"):
                 raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))

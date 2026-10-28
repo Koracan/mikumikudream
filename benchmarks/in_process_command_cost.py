@@ -64,6 +64,7 @@ import tmp_root                                       # noqa: E402 —— 临时
 from test_92_control_port import Port                 # noqa: E402 —— 起窗口 / 发请求：只有一份实现
 from test_13_gui_shell import gui_environment         # noqa: E402 —— 窗口二进制在哪：只有一份实现
 
+from door import door_codes                           # noqa: E402 —— 开场那两次调用只有一份实现
 from registry import bench_item                       # noqa: E402 —— 待测项的声明只有那一份实现
 
 #: 那条上界常量：从 tests/test_106 逐字搬来（它原来的意思是「进程内的耗时 < 10 ms」）。它今天只作一格
@@ -286,8 +287,7 @@ def port_reading(model, motion):
         if port.port is None:
             raise AssertionError("the window opened no control port at all: %s"
                                  % fold(" | ".join(port.lines[-6:])))
-        for label, code in (("open_model", "mmdm.invoke_operator('open_model', path=%r)['data']" % model),
-                            ("open_motion", "mmdm.invoke_operator('open_motion', path=%r)['data']" % motion)):
+        for label, code in door_codes(model, motion):
             answer = port.ask_json({"op": "run_script", "script": "import mmdm\n" + code})
             if not answer.get("ok"):
                 raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))

@@ -77,6 +77,7 @@ from test_92_control_port import Port                 # noqa: E402 —— 既有
 from test_13_gui_shell import gui_environment         # noqa: E402 —— 窗口二进制在哪：只有一份实现
 from mmd_harness import scale_motion                  # noqa: E402 —— 动作侧倍数样本的唯一生成器
 
+from door import door_script                          # noqa: E402 —— 开场那两次调用只有一份实现
 from registry import bench_item                       # noqa: E402 —— 待测项那份声明的唯一实现
 
 #: 本文件的名字（声明里那一格命令行按它拼：改名 ⇒ 与声明对不上 ⇒ runner 把那条读数标 invalid 并点名）。
@@ -331,8 +332,7 @@ class Session(object):
 def measure_one_scale(session, model, record):
     """一档规模：把会话换成这一份样本，再各取若干次只读括号与编辑括号的读数。"""
     label = record["label"]
-    for code in ("mmdm.invoke_operator('open_model', path=%r)['data']" % model,
-                 "mmdm.invoke_operator('open_motion', path=%r)['data']" % record["path"]):
+    for code in door_script(model, record["path"]).splitlines():
         answer = session.run_command(code)
         if not answer.get("ok"):
             raise AssertionError("%s did not run: %s" % (code, fold(json.dumps(answer))))
