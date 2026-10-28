@@ -464,6 +464,20 @@ AppOutcome AppSession::pick(float px, float py, const std::string &action) {
     return selected;
 }
 
+namespace {
+
+//  投影那一句话：答案说的数与窗口账行报的是同一组（轴、留下的角、丢掉的 swing）。没有写下固定轴的骨没有这一句。
+std::string the_projection_clause(const FixedAxisProjection &projection) {
+    if (!projection.applied)
+        return std::string();
+    return "; this bone wrote down the fixed axis (" + vec3_text(projection.axis) +
+           ") and turns around no other, so the typed rotation was projected onto it: " +
+           number_text(projection.kept_degrees) + " deg kept about that axis and " +
+           number_text(projection.dropped_degrees) + " deg of swing dropped (the key holds the projected rotation)";
+}
+
+} // namespace
+
 AppOutcome AppSession::edit_pose(const std::string &component, double value, const std::string &action) {
     AppOutcome outcome = begin("edit_pose", action);
     outcome.edit_component = component;
@@ -512,7 +526,7 @@ AppOutcome AppSession::edit_pose(const std::string &component, double value, con
                       ", wrote_edit=" + (result.edit.wrote_edit ? "1" : "0") + ", overwrote " +
                       (result.edit_has_rotation ? "rotation" : "translation") + " component; undo stack depth " +
                       std::to_string(session_->undo_depth()) + " / cursor " + std::to_string(session_->undo_cursor()) +
-                      ")";
+                      ")" + the_projection_clause(result.projection);
     return finish(std::move(outcome));
 }
 
@@ -586,6 +600,7 @@ AppOutcome AppSession::preview_pose_component(const std::string &component, doub
     const BonePose &pose = results[model].bones[static_cast<std::size_t>(bone)];
     GestureOverrideBone entry;
     entry.bone = static_cast<BoneIndex>(bone);
+    FixedAxisProjection projection;
     const int translation_slots = pose_translation_component_count();
     if (slot < translation_slots) {
         entry.has_translation = true;
@@ -595,6 +610,10 @@ AppOutcome AppSession::preview_pose_component(const std::string &component, doub
         entry.has_rotation = true;
         entry.rotation = pose.anim_rotate;
         (&entry.rotation.x)[slot - translation_slots] = static_cast<float>(value);
+        //  落笔那一条走的是同一处投影：面板这一次预览看见的旋转就是回车写进键里的那一份。
+        projection = project_onto_the_fixed_axis(scene.models[model].skeleton.bones[static_cast<std::size_t>(bone)],
+                                                 entry.rotation);
+        entry.rotation = projection.rotation;
     }
     GestureOverride candidate;
     candidate.model = model;
@@ -613,7 +632,8 @@ AppOutcome AppSession::preview_pose_component(const std::string &component, doub
                       std::to_string(frame) +
                       " is held as the gesture override (evaluation reads it after the motion and before the appends"
                       " and the IK, so the child bones, the appends and the IK follow); no key, no undo entry, no"
-                      " replay, nothing in the project file";
+                      " replay, nothing in the project file" +
+                      the_projection_clause(projection);
     return finish(std::move(outcome));
 }
 
@@ -952,6 +972,7 @@ void AppSession::fill_edit(AppOutcome *outcome, const GizmoOpResult &result) {
         write_back_.operator_name = outcome->edit_operator;
         write_back_.has_translation = outcome->edit_has_translation;
         write_back_.has_rotation = outcome->edit_has_rotation;
+        write_back_.projection = result.projection;
     }
 }
 

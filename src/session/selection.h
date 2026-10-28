@@ -35,6 +35,18 @@ bool the_bone_can_be_rotated(const Bone &bone);
 //  骨自己写下的那一根固定轴，方向在它的键空间里（没有写下它时是零向量）。旋转手势只许绕它转。
 Vec3 the_fixed_axis_of(const Bone &bone);
 
+//  数值输入打下去的那一份旋转折到骨自己写下的那一根轴上：q = swing * twist，留下绕那一根的 twist（写进键里
+//  的那一份），丢掉的是 swing。没有写下固定轴的骨原样返回（applied=false，一个字节都不改）。这一处读的就是
+//  the_fixed_axis_of 那一格，与旋转手势同一个事实；预览与落笔都从它这里拿旋转，于是两处是同一份旋转。
+struct FixedAxisProjection {
+    bool applied = false;
+    Vec3 axis;                    // 键空间，单位向量；applied=false 时是零向量
+    Quat rotation;                // 折算之后写下去的那一份（applied=false 时就是给进来的那一份）
+    double kept_degrees = 0.0;    // 留下的 twist：绕那一根转了多少
+    double dropped_degrees = 0.0; // 丢掉的 swing：原样写下去会偏出那一根多少
+};
+FixedAxisProjection project_onto_the_fixed_axis(const Bone &bone, const Quat &rotation);
+
 //  这一门手势对这一根骨成不成立：平移读"能平移"、旋转读"能旋转"，旋转还要绕 the_key_axis 那一根（键空间；
 //  零向量 = 这一次手势没点名轴，谁都可以）。骨写下了固定轴而这一根不是同一条线时不成立。两条手势入口与属性
 //  面板的数值输入都从这里问，视口点选不问它（它读的是上面那条可操作，一根骨可以既点得中又不能平移）。

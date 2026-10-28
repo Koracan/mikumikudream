@@ -73,6 +73,12 @@ GizmoOpResult GizmoSession::edit_pose_component(const GizmoPoseEditRequest &requ
         float *value = &key_space.rotate.x;
         value[slot - translation_slots] = static_cast<float>(request.value);
     }
+    if (rotation_component) {
+        //  骨自己写下的那一根轴：写下去的那一份旋转从这里折过去（预览那一条走同一处），于是键里只绕那一根。
+        result.projection =
+            project_onto_the_fixed_axis(skeleton.bones[static_cast<std::size_t>(bone)], key_space.rotate);
+        key_space.rotate = result.projection.rotation;
+    }
     result.transform = key_space;
     result.transform_sha256 = gizmo_transform_sha256(key_space);
     result.pose_before_sha256 = pose_digest_at(request.frame, result.bone, &result.bone_world_before);

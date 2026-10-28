@@ -215,6 +215,37 @@ Vec3 the_fixed_axis_of(const Bone &bone) {
     return bone.has_fixed_axis ? normalize(bone.fixed_axis) : Vec3{0.0f, 0.0f, 0.0f};
 }
 
+FixedAxisProjection project_onto_the_fixed_axis(const Bone &bone, const Quat &rotation) {
+    FixedAxisProjection out;
+    const Vec3 axis = the_fixed_axis_of(bone);
+    if (length(axis) <= 0.0f) {
+        out.rotation = rotation;
+        return out;
+    }
+    out.applied = true;
+    out.axis = axis;
+    const Quat q = quat_normalize(rotation);
+    const float along = q.x * axis.x + q.y * axis.y + q.z * axis.z;
+    Quat twist{along * axis.x, along * axis.y, along * axis.z, q.w};
+    const float scale = std::sqrt(along * along + q.w * q.w);
+    //  轴外的一百八十度：标量与沿轴那一半同时为零，twist 在这里没有定义（整圈都是 swing，什么都不绕）。
+    if (scale <= 1.0e-6f) {
+        out.dropped_degrees = 180.0;
+        return out;
+    }
+    twist = Quat{twist.x / scale, twist.y / scale, twist.z / scale, twist.w / scale};
+    //  同一个旋转有两种写法：取标量非负的那一份，于是留下的角落在 [0, 180]，写下去的轴就是 asset 那一根。
+    if (twist.w < 0.0f)
+        twist = Quat{-twist.x, -twist.y, -twist.z, -twist.w};
+    const double kept = 2.0 * std::acos(static_cast<double>(twist.w));
+    const double cosine = std::fabs(static_cast<double>(q.x) * twist.x + static_cast<double>(q.y) * twist.y +
+                                    static_cast<double>(q.z) * twist.z + static_cast<double>(q.w) * twist.w);
+    out.rotation = twist;
+    out.kept_degrees = kept * 180.0 / static_cast<double>(kPi);
+    out.dropped_degrees = 2.0 * std::acos(std::min(1.0, cosine)) * 180.0 / static_cast<double>(kPi);
+    return out;
+}
+
 namespace {
 
 //  两根轴算同一条线时的余弦下界。两条轴要么就是同一根（换轴手势点名的那一根等于骨自己写下的那一根），

@@ -433,6 +433,8 @@ struct AppWriteBack {
     std::string operator_name;
     bool has_translation = false;
     bool has_rotation = false;
+    //   这一次写回之前那一次数值输入的投影（预览那一拍不写账，它只在答案里说）。
+    FixedAxisProjection projection;
 };
 
 struct AppCarriedEvidence {
