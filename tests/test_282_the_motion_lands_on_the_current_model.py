@@ -165,6 +165,16 @@ def vmd_frames(document):
     return frames
 
 
+def identity_at(port, position):
+    """点名用的是身份，不是位置：位置 -> 此刻读数报出的那个身份（越界由它自己说，这里不猜）。"""
+    answer = port.ask_json({"op": "run_operator", "operator": "state", "context": "invoke", "params": {}})
+    order = (answer.get("data") or {}).get("model_order") or []
+    if position >= len(order):
+        raise AssertionError("the scene's order cell holds %d identities %r, and this call names position %d"
+                             % (len(order), order, position))
+    return order[position]
+
+
 class TheMotionLandsOnTheCurrentModel(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -209,7 +219,7 @@ class TheMotionLandsOnTheCurrentModel(unittest.TestCase):
         return answer["data"]
 
     def switch_to(self, port, model):
-        answer = self.ask(port, "select_bone", index=0, model=model)
+        answer = self.ask(port, "select_bone", index=0, model=identity_at(port, model))
         self.assertTrue(answer["ok"], "the selection cannot land on model %d: %r" % (model, answer.get("text")))
         return answer
 

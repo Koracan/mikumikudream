@@ -76,7 +76,8 @@ AppOutcome AppSession::select_key(const std::string &row, int frame, const std::
 }
 
 AppOutcome AppSession::set_controller_value(const std::string &name, int frame, bool has_position, const Vec3 &position,
-                                            bool has_rotation, const Vec4 &rotation, const std::string &action) {
+                                            bool has_rotation, const Vec4 &rotation, const ModelAddress &model,
+                                            const std::string &action) {
     AppOutcome outcome = begin("set_controller_value", action);
     if (session_ == nullptr || session_->scene().models.empty()) {
         outcome.status = "refused";
@@ -86,17 +87,12 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
         return finish(std::move(outcome));
     }
     const Scene &scene = session_->scene();
-    const CurrentModel standing = current_model();
-    if (!standing.present) {
-        outcome.status = "refused";
-        outcome.message = "set_controller_value: the scene has " + std::to_string(scene.models.size()) +
-                          " model instance(s) and none of them is the current model - nothing was written";
-        last_error_ = outcome.message;
+    std::size_t target = 0;
+    if (!the_model_this_call_names(model, "set_controller_value", &outcome, &target))
         return finish(std::move(outcome));
-    }
     //   名字先在这里问一次（只读）：不是骨、动作里也没有这条控制器时，写入点都不碰，什么都不改。
-    const ModelInstance &model = scene.models[standing.index];
-    if (locate_controller(model.skeleton, model.motion, name).kind == ControllerKind::Missing) {
+    const ModelInstance &instance = scene.models[target];
+    if (locate_controller(instance.skeleton, instance.motion, name).kind == ControllerKind::Missing) {
         outcome.status = "refused";
         outcome.message =
             "set_controller_value: refusing to write '" + name +
@@ -108,7 +104,7 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
     }
     InteractionContext ctx;
     ctx.scene = &session_->scene_for_write_back();
-    ctx.active_model = standing.index;
+    ctx.active_model = target;
     ctx.frame = static_cast<FrameIndex>(frame);
     ctx.journal = &session_->undo_stack();
     const ControllerEditOutcome written = [&] {
@@ -123,7 +119,7 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    const MotionRange range = session_->refresh_after_edit(standing.index);
+    const MotionRange range = session_->refresh_after_edit(target);
     const std::string note = reevaluate_at_the_live_frame();
     outcome.ok = true;
     outcome.status = "ok";
@@ -133,8 +129,8 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
     outcome.edit_bone = name;
     outcome.edit_frame = frame;
     outcome.edit_status = written.place.kind == ControllerKind::Bone ? kEditOperatorSetName : "set_controller_value";
-    outcome.message = written.note + " (name '" + name + "' is " + controller_kind_name(written.place.kind) +
-                      " in this model/motion) | undo stack depth " + std::to_string(session_->undo_depth()) +
+    outcome.message = written.note + " (name '" + name + "' is " + controller_kind_name(written.place.kind) + " in " +
+                      model_cell(*session_, target) + ") | undo stack depth " + std::to_string(session_->undo_depth()) +
                       " / cursor " + std::to_string(session_->undo_cursor()) + ", live range " +
                       std::to_string(range.timeline_end_before) + " -> " + std::to_string(range.timeline_end_after) +
                       note;
@@ -142,7 +138,8 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
 }
 
 AppOutcome AppSession::set_key_curve(const std::string &bone, int frame, const std::string &channel,
-                                     const InterpolationCurve &curve, const std::string &action) {
+                                     const InterpolationCurve &curve, const ModelAddress &model,
+                                     const std::string &action) {
     AppOutcome outcome = begin("set_key_curve", action);
     char numbers[64];
     std::snprintf(numbers, sizeof(numbers), "%u,%u,%u,%u", static_cast<unsigned>(curve.x1),
@@ -165,12 +162,9 @@ AppOutcome AppSession::set_key_curve(const std::string &bone, int frame, const s
         return refuse(what + ": there is no session whose motion a curve could be written into (first File -> New"
                              " Project / Import PMX . VMD) - nothing was written");
     }
-    const Scene &scene = session_->scene();
-    const std::size_t model = current_model().index;
-    if (model >= scene.models.size()) {
-        return refuse(what + ": the current model index " + std::to_string(model) + " is out of range: the scene has " +
-                      std::to_string(scene.models.size()) + " model instance(s) - nothing was written");
-    }
+    std::size_t target = 0;
+    if (!the_model_this_call_names(model, "set_key_curve", &outcome, &target))
+        return finish(std::move(outcome));
     BoneCurveChannel parsed = BoneCurveChannel::TranslationX;
     if (!mmdm::bone_curve_channel_from_name(channel, &parsed)) {
         return refuse(what + ": '" + channel + "' is not one of the four channels (" +
@@ -179,11 +173,11 @@ AppOutcome AppSession::set_key_curve(const std::string &bone, int frame, const s
     }
     InteractionContext ctx;
     ctx.scene = &session_->scene_for_write_back();
-    ctx.active_model = model;
+    ctx.active_model = target;
     ctx.frame = static_cast<FrameIndex>(frame);
     ctx.journal = &session_->undo_stack();
     BoneKeyCurveEdit edit;
-    edit.model = model;
+    edit.model = target;
     edit.bone = bone;
     edit.frame = static_cast<FrameIndex>(frame);
     edit.channel = parsed;
@@ -195,7 +189,7 @@ AppOutcome AppSession::set_key_curve(const std::string &bone, int frame, const s
     }();
     if (!written.ok)
         return refuse(written.message);
-    const MotionRange range = session_->refresh_after_edit(model);
+    const MotionRange range = session_->refresh_after_edit(target);
     const std::string note = reevaluate_at_the_live_frame();
     outcome.ok = true;
     outcome.status = "ok";
@@ -206,8 +200,8 @@ AppOutcome AppSession::set_key_curve(const std::string &bone, int frame, const s
     outcome.edit_frame = frame;
     outcome.edit_status = "set_key_curve";
     outcome.message =
-        written.note +
-        " | the key no longer carries its own VMD block (edited=1 = 'it carries no raw block any"
+        written.note + " (" + model_cell(*session_, target) +
+        ") | the key no longer carries its own VMD block (edited=1 = 'it carries no raw block any"
         " more'; a key whose read block already was the canonical encoding reads as edited from the start) |"
         " undo stack depth " +
         std::to_string(session_->undo_depth()) + " / cursor " + std::to_string(session_->undo_cursor()) +

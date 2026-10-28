@@ -4,6 +4,7 @@
 #include "operators/interaction_context.h"
 #include "session/file_dialogs.h"
 #include "session/gizmo_session.h"
+#include "session/model_address.h"
 #include "session/session_state.h"
 #include "session/timeline.h"
 #include "session/viewport_scene.h"
@@ -516,12 +517,17 @@ class AppSession : public mmdm::SessionMarker {
     CurrentModel current_model() const;
     //   当前模型那一份 reference（工程里写下的那一段，或者读进来的那个文件）。
     std::string current_model_reference() const;
+    //   这一格点名的那一份模型此刻在场景里的下标（没点名就是当前模型）：认不出时答 false，不动 index。
+    //   读者要的是"这个答案说的是哪一份"（附在答案上的读数），拒绝的话由算子自己说。
+    bool model_index_of(const ModelAddress &address, std::size_t *index) const;
     AppPhysics physics();
     AppEvidence evidence();
-    AppIkGraph ik_graph() const;
-    AppOutcome ik_graph_command(AppIkGraph *reading, const std::string &action = std::string());
-    AppControllerValue controller_value(const std::string &name, FrameIndex frame) const;
+    AppIkGraph ik_graph(std::size_t model) const;
+    AppOutcome ik_graph_command(AppIkGraph *reading, const ModelAddress &model = ModelAddress(),
+                                const std::string &action = std::string());
+    AppControllerValue controller_value(const std::string &name, FrameIndex frame, std::size_t model) const;
     AppOutcome controller_value_command(AppControllerValue *reading, const std::string &name, const std::string &frame,
+                                        const ModelAddress &model = ModelAddress(),
                                         const std::string &action = std::string());
     AppOutcome evidence_command(AppEvidence *reading, const std::string &action = std::string());
     AppAppearance appearance();
@@ -624,7 +630,7 @@ class AppSession : public mmdm::SessionMarker {
     AppOutcome open_model(const std::string &path, const std::string &action = std::string());
     AppOutcome add_model(const std::string &path, const std::string &action = std::string());
     //   重排：把身份是 identity 的那一份挪到第 to 位（顺序是编辑数据：一次手势一条记录，可撤销、进工程文件）。
-    AppOutcome move_model(const std::string &identity, long long to, const std::string &action = std::string());
+    AppOutcome move_model(const ModelAddress &identity, long long to, const std::string &action = std::string());
     //   File 菜单那条导入行：会话已经有一份就追加，一份都没有才开一份新的（两条路各自的语义不动）。
     AppOutcome import_model(const std::string &path, const std::string &action = std::string());
     AppOutcome open_motion(const std::string &path, const std::string &action = std::string());
@@ -634,23 +640,28 @@ class AppSession : public mmdm::SessionMarker {
     AppOutcome dump_bones(const std::string &path, const std::string &action = std::string(),
                           const std::string &model_pin = std::string());
     AppOutcome set_frame(int frame, const std::string &action = std::string());
-    //   model = -1：落在当前模型那一格上；给了一个号就落在它上面（越界按名拒绝，不读成 0）。
+    //   没点名就落在当前模型那一格上；点了一个名字就落在它上面（认不出与越界按名拒绝，不读成 0）。
     AppOutcome select_bone(int index, SelectMode mode = SelectMode::Replace, const std::string &action = std::string(),
-                           long long model = -1);
+                           const ModelAddress &model = ModelAddress());
     AppOutcome pick(float px, float py, const std::string &action = std::string());
     AppOutcome select_model(const std::string &action = std::string());
-    //   model = 空（或 None）：落在当前模型那一格上；给了一个号就落在它上面（越界按名拒绝，不读成末位）。
-    AppOutcome delete_model(const std::string &model, const std::string &action = std::string());
-    AppOutcome build_ik_graph(bool force, const std::string &action = std::string());
-    AppOutcome build_controllers(bool force, const std::string &action = std::string());
-    AppOutcome collapse_controllers(const std::string &action = std::string());
+    //   没点名（或 None）：落在当前模型那一格上；点了一个名字就落在它上面（认不出与越界按名拒绝，不读成末位）。
+    AppOutcome delete_model(const ModelAddress &model, const std::string &action = std::string());
+    AppOutcome build_ik_graph(bool force, const ModelAddress &model = ModelAddress(),
+                              const std::string &action = std::string());
+    AppOutcome build_controllers(bool force, const ModelAddress &model = ModelAddress(),
+                                 const std::string &action = std::string());
+    AppOutcome collapse_controllers(const ModelAddress &model = ModelAddress(),
+                                    const std::string &action = std::string());
     AppOutcome edit_pose(const std::string &component, double value, const std::string &action = std::string());
     AppOutcome keypose(const std::string &bone_name, int frame, const std::string &action = std::string());
     AppOutcome set_controller_value(const std::string &name, int frame, bool has_position, const Vec3 &position,
-                                    bool has_rotation, const Vec4 &rotation, const std::string &action = std::string());
+                                    bool has_rotation, const Vec4 &rotation, const ModelAddress &model = ModelAddress(),
+                                    const std::string &action = std::string());
     //   一条键的一条插值曲线：骨骼键的四条通道里的一条，一次写一条；这个写入者从不新建键。
     AppOutcome set_key_curve(const std::string &bone, int frame, const std::string &channel,
-                             const InterpolationCurve &curve, const std::string &action = std::string());
+                             const InterpolationCurve &curve, const ModelAddress &model = ModelAddress(),
+                             const std::string &action = std::string());
     AppOutcome select_key(const std::string &row, int frame, const std::string &action = std::string());
     AppOutcome delete_key(const std::string &action = std::string());
     AppOutcome undo(const std::string &action = std::string());
@@ -702,8 +713,14 @@ class AppSession : public mmdm::SessionMarker {
     std::size_t follow_the_current_model_identity(int identity, std::size_t fallback);
     //   此刻站着的正是哪一份实例（没有会话或没有当前模型时是 0）。
     int identity_of_the_current_model() const;
+    //   没点名时落在哪一份：当前模型那一格；它不在时给一个场景里没有的下标，解析那一处因此按名拒绝而不是读成 0。
+    std::size_t the_standing_model_or_none() const;
+    //   这一格点名的那一份模型落在场景的哪个下标：没点名就是当前模型（名字认成下标只在一处）。
+    //   认不出、越界时按名拒绝：答案与 last_error 在这里写好，答 false。
+    bool the_model_this_call_names(const ModelAddress &address, const char *command, AppOutcome *outcome,
+                                   std::size_t *index);
     AppOutcome select_index(int index, SelectMode mode, const char *command, const std::string &action,
-                            const std::string &extra, long long model = -1);
+                            const std::string &extra, const ModelAddress &model = ModelAddress());
     AppPose read_pose();
     std::string about_text();
     std::string physics_state_text();
@@ -789,7 +806,7 @@ class AppSession : public mmdm::SessionMarker {
     //   不重放、不进工程文件；回车那一下（keypose）才把它写成形态键。属性面板那一格落笔时直接给 Commit：
     //   同一个写回缝、同一条算子，一次事务写下这一帧的形态键。
     AppOutcome hold_morph_weight(const std::string &morph, double weight, MorphPhase phase = MorphPhase::Preview,
-                                 const std::string &action = std::string());
+                                 const ModelAddress &model = ModelAddress(), const std::string &action = std::string());
 };
 
 }

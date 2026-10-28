@@ -115,6 +115,16 @@ def identity_on_disk(segment):
     return int(found.group(1))
 
 
+def identity_at(port, position):
+    """点名用的是身份，不是位置：位置 -> 此刻读数报出的那个身份（越界由它自己说，这里不猜）。"""
+    answer = port.ask_json({"op": "run_operator", "operator": "state", "context": "invoke", "params": {}})
+    order = (answer.get("data") or {}).get("model_order") or []
+    if position >= len(order):
+        raise AssertionError("the scene's order cell holds %d identities %r, and this call names position %d"
+                             % (len(order), order, position))
+    return order[position]
+
+
 class PoolCase(unittest.TestCase):
     """产品面：一次无窗口会话，一条命令一次回答；读数只取产品自己的答案。"""
 
@@ -159,10 +169,11 @@ class PoolCase(unittest.TestCase):
         return path
 
     def standing_on(self, port, index):
-        """把当前模型挪到第 index 份：select_bone 的 model 参数就是那一个入口。"""
-        answer = self.ask(port, "select_bone", index=0, model=index)
-        self.assertTrue(answer["ok"], "selecting bone 0 of model %d was refused: %r"
-                        % (index, answer.get("text")))
+        """把当前模型挪到第 index 份：select_bone 的 model 参数是那一个入口，点名的是身份。"""
+        identity = identity_at(port, index)
+        answer = self.ask(port, "select_bone", index=0, model=identity)
+        self.assertTrue(answer["ok"], "selecting bone 0 of the model %s was refused: %r"
+                        % (identity, answer.get("text")))
         return answer
 
     def row_model(self, port):

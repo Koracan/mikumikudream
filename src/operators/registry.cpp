@@ -282,6 +282,10 @@ std::string param_text(const Params &params, const std::string &param_name) {
     return it == params.end() ? std::string() : it->second;
 }
 
+bool param_named(const Params &params, const std::string &param_name) {
+    return params.find(param_name) != params.end();
+}
+
 std::string param_integer(const Params &params, const std::string &operator_name, const std::string &param_name,
                           int *out) {
     const auto it = params.find(param_name);

@@ -76,28 +76,20 @@ AppEvidence AppSession::evidence() {
     return evidence;
 }
 
-AppIkGraph AppSession::ik_graph() const {
+AppIkGraph AppSession::ik_graph(std::size_t model) const {
     AppIkGraph reading;
     if (session_ == nullptr)
         return reading;
     reading.has_session = true;
-    //   主语是当前模型那一格：图、它的来源、它与这一份动作的对账都按它回答（越界由读者点名拒绝）。
-    const CurrentModel standing = current_model();
-    reading.has_model = standing.present;
-    const std::size_t model = standing.index;
-    reading.model = model;
-    if (!standing.present) {
-        reading.mismatch = "this session holds " + std::to_string(session_->scene().models.size()) +
-                           " model instance(s) and none of them is the current model: there is no model whose"
-                           " constraint graph could be reported";
-        return reading;
-    }
+    //   主语是调用者点名的那一份：图、它的来源、它与这一份动作的对账都按它回答。
     const Scene &scene = session_->scene();
     if (model >= scene.models.size()) {
-        reading.mismatch = "the current model index " + std::to_string(model) + " is out of range: the scene has " +
-                           std::to_string(scene.models.size()) + " model instance(s)";
+        reading.mismatch = "the scene holds " + std::to_string(scene.models.size()) +
+                           " model instance(s) and this reading names none of them";
         return reading;
     }
+    reading.has_model = true;
+    reading.model = model;
     reading.model_reference = session_->model_reference(model);
     reading.model_name = scene.models[model].name;
     reading.source = session_->ik_graph_origin(model);
@@ -114,27 +106,26 @@ AppIkGraph AppSession::ik_graph() const {
     return reading;
 }
 
-AppOutcome AppSession::ik_graph_command(AppIkGraph *reading, const std::string &action) {
+AppOutcome AppSession::ik_graph_command(AppIkGraph *reading, const ModelAddress &model, const std::string &action) {
     AppOutcome outcome = begin("ik_graph", action);
-    const AppIkGraph found = ik_graph();
-    if (reading != nullptr)
-        *reading = found;
-    if (!found.has_session) {
+    if (session_ == nullptr) {
         outcome.status = "refused";
         outcome.message = "ik_graph: there is no session yet (first File -> New Project / Import PMX . VMD)"
                           " - there is no constraint graph to report";
         last_error_ = outcome.message;
+        if (reading != nullptr)
+            *reading = AppIkGraph{};
         return finish_a_reading(std::move(outcome));
     }
-    //   0 份模型：这一格缺席，而不是"ok 加一个空身份"（那是一个读不出主语的假绿）。
-    if (!found.has_model) {
-        outcome.status = "refused";
-        outcome.message = "ik_graph: there is no current model - " + found.mismatch +
-                          " (the constraint graph belongs to a model, so with no model the cell is ABSENT; asking"
-                          " for it is answered by name instead of with an empty identity)";
-        last_error_ = outcome.message;
+    std::size_t target = 0;
+    if (!the_model_this_call_names(model, "ik_graph", &outcome, &target)) {
+        if (reading != nullptr)
+            *reading = AppIkGraph{};
         return finish_a_reading(std::move(outcome));
     }
+    const AppIkGraph found = ik_graph(target);
+    if (reading != nullptr)
+        *reading = found;
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message = "ik_graph: model=" + std::to_string(found.model) + " model_name=" + quote(found.model_name) +
@@ -148,22 +139,22 @@ AppOutcome AppSession::ik_graph_command(AppIkGraph *reading, const std::string &
                                        : std::string()) +
                       (found.has_graph ? std::string()
                                        : std::string(" (this model holds no constraint graph at all: the"
-                                                     " grab-an-IK-bone gesture has nothing to take a frame over on)"));
+                                                     " grab-an-IK-bone gesture has nothing to take a frame over on)")) +
+                      " model_identity=" + session_->model_identity_cell(found.model);
     return finish_a_reading(std::move(outcome));
 }
 
-AppControllerValue AppSession::controller_value(const std::string &name, FrameIndex frame) const {
+AppControllerValue AppSession::controller_value(const std::string &name, FrameIndex frame, std::size_t model) const {
     AppControllerValue reading;
     if (session_ == nullptr)
         return reading;
     reading.has_session = true;
     const Scene &scene = session_->scene();
-    const CurrentModel standing = current_model();
-    if (!standing.present)
+    if (model >= scene.models.size())
         return reading;
     reading.has_model = true;
-    const ModelInstance &model = scene.models[standing.index];
-    const ControllerReading found = read_controller_value(model, name, frame);
+    const ModelInstance &instance = scene.models[model];
+    const ControllerReading found = read_controller_value(instance, name, frame);
     reading.kind = controller_kind_name(found.place.kind);
     reading.name = name;
     reading.frame = frame;
@@ -173,12 +164,13 @@ AppControllerValue AppSession::controller_value(const std::string &name, FrameIn
     reading.parent = found.parent_bone;
     reading.rest = found.rest;
     reading.shadowed = found.shadowed;
-    reading.motion_empty = model.motion.empty();
+    reading.motion_empty = instance.motion.empty();
     return reading;
 }
 
 AppOutcome AppSession::controller_value_command(AppControllerValue *reading, const std::string &name,
-                                                const std::string &frame_text, const std::string &action) {
+                                                const std::string &frame_text, const ModelAddress &model,
+                                                const std::string &action) {
     AppOutcome outcome = begin("controller_value", action);
     AppControllerValue found;
     if (reading != nullptr)
@@ -190,20 +182,9 @@ AppOutcome AppSession::controller_value_command(AppControllerValue *reading, con
         last_error_ = outcome.message;
         return finish_a_reading(std::move(outcome));
     }
-    if (session_->scene().models.empty()) {
-        outcome.status = "refused";
-        outcome.message = "controller_value: this session has no model instance yet - there is no skeleton to say"
-                          " whether a name is a bone, so no name can be answered; nothing was read";
-        last_error_ = outcome.message;
+    std::size_t target = 0;
+    if (!the_model_this_call_names(model, "controller_value", &outcome, &target))
         return finish_a_reading(std::move(outcome));
-    }
-    if (!current_model().present) {
-        outcome.status = "refused";
-        outcome.message = "controller_value: the scene has " + std::to_string(session_->scene().models.size()) +
-                          " model instance(s) and none of them is the current model; nothing was read";
-        last_error_ = outcome.message;
-        return finish_a_reading(std::move(outcome));
-    }
     FrameIndex frame = static_cast<FrameIndex>(session_->display_frame());
     if (frame < 0)
         frame = static_cast<FrameIndex>(session_->meta().start_frame);
@@ -222,7 +203,7 @@ AppOutcome AppSession::controller_value_command(AppControllerValue *reading, con
         frame = static_cast<FrameIndex>(number);
     }
 
-    found = controller_value(name, frame);
+    found = controller_value(name, frame, target);
     if (reading != nullptr)
         *reading = found;
     outcome.ok = true;
@@ -238,7 +219,7 @@ AppOutcome AppSession::controller_value_command(AppControllerValue *reading, con
                          vec3_text(found.value) + "), rotation=(" + rotation_text + "), parent='" + found.parent +
                          "', rest=(" + vec3_text(found.rest) + "), shadowed=" + (found.shadowed ? "true" : "false") +
                          ", motion_empty=" + (found.motion_empty ? "true" : "false") + ")")) +
-        "; this is a reading: it wrote nothing and changed nothing";
+        "; it is about " + model_cell(*session_, target) + "; this is a reading: it wrote nothing and changed nothing";
     return finish_a_reading(std::move(outcome));
 }
 

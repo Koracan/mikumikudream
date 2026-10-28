@@ -19,7 +19,7 @@ scene.models 的逐段切片），不来自被测的那一次实现。
 五、删的是当前模型时按同下标接替（原来是后一个）；删的是最后一个就接前一个。
 六、物理与装配跟着少一份：会话自报的装配里少一条实例、活下来的两条仍是原来那两份几何；存下来的工程里
    模型数与刚体数各少要拿走的那一份的数（刚体数由资产自己解析出来）。
-七、一个这个场景没有的下标、一个不是数的下标：按名拒绝，盘上的字节与读数其余各格一个不动。
+七、一个这个场景没有的身份、一个不是身份的名字：按名拒绝，盘上的字节与读数其余各格一个不动。
 八、反证：把读数改坏（模型数、当前模型、整段字节的顺序）判据必须红。
 
 反证臂（票里那一条）：把"出场景只拿末位"那句留在产品里，删中间一份之后的那一步必红——本条由开发过程中
@@ -58,6 +58,10 @@ MOTION = os.path.join(FIXTURES, "collision-pair.vmd")
 KEY_FRAME = 3
 MORPH_WEIGHT = 0.5
 MIDDLE = 1
+#   点名用的是身份，不是位置：这份 setup 的三份模型身份按位置序是 1、2、3（setup 自己断言过），
+#   一个位置对应的身份因此是 #(位置 + 1)。位置与身份不是同一件事，这个换算只说"中间那一份是谁"。
+def identity_of_position(position):
+    return "#%d" % (position + 1)
 #   调用者环境里带着的注入会让被测的那条路变成另一条；本模块判的是普通路径。
 INJECTIONS = ("MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS",
               "MMDM_RESTORE_BYPASS", "MMDM_TAKEOVER_BYPASS", "MMDM_TIMELINE_CACHE_CORRUPT",
@@ -146,7 +150,7 @@ def a_three_model_project(morph):
         for step in (ask("open_project", path=one),
                      ask("add_model", path=LEG),
                      ask("add_model", path=PAIR_B),
-                     ask("select_bone", index=0, model=MIDDLE),
+                     ask("select_bone", index=0, model=identity_of_position(MIDDLE)),
                      ask("set_frame", frame=KEY_FRAME),
                      ask("keypose", bone="None", frame=KEY_FRAME),
                      ask("edit_morph", morph=morph, weight=MORPH_WEIGHT, phase="commit"),
@@ -215,9 +219,14 @@ class AModelCanBeTakenOut(unittest.TestCase):
                         % (params, answer.get("text")))
         return answer
 
-    def select(self, port, model, index=0):
+    def order(self, port):
+        """顺序那一格：按位置排的身份（位置不是身份，这一格是，点名用的是它）。"""
+        return self.state(port).get("model_order") or []
+
+    def select(self, port, position, index=0):
+        model = self.order(port)[position]
         answer = self.ask(port, "select_bone", index=index, model=model)
-        self.assertTrue(answer["ok"], "selecting bone %d of model %d was refused: %r"
+        self.assertTrue(answer["ok"], "selecting bone %d of the model %s was refused: %r"
                         % (index, model, answer.get("text")))
         return answer
 
@@ -245,7 +254,7 @@ class AModelCanBeTakenOut(unittest.TestCase):
         self.assertEqual(identities_of(before), [1, 2, 3],
                          "the premise is not there: the setup project's identities are %r"
                          % (identities_of(before),))
-        answer = self.delete(port, model=MIDDLE)
+        answer = self.delete(port, model=identity_of_position(MIDDLE))
         self.assertIn("#2", answer["text"],
                       "the answer does not name the identity that was taken out: %r" % (answer["text"],))
         self.assertIn("2 model instance(s)", answer["text"],
@@ -280,7 +289,7 @@ class AModelCanBeTakenOut(unittest.TestCase):
         port = self.a_session()
         baseline = self.save(port, "undo-baseline")
         baseline_segments = model_segments(baseline)
-        self.delete(port, model=MIDDLE)
+        self.delete(port, model=identity_of_position(MIDDLE))
         self.assertEqual(self.state(port).get("instances"), 2, "the take-out did not happen: nothing to undo")
         undo = self.ask(port, "undo")
         self.assertTrue(undo["ok"], "the undo of the take-out was refused: %r" % (undo.get("text"),))
@@ -319,10 +328,10 @@ class AModelCanBeTakenOut(unittest.TestCase):
         port = self.a_session()
         baseline = self.save(port, "chain-baseline")
         baseline_segments = model_segments(baseline)
-        self.delete(port, model=MIDDLE)
+        self.delete(port, model=identity_of_position(MIDDLE))
         self.assertEqual(identities_of(self.save(port, "chain-one")), [1, 3],
                          "after taking the middle one out the scene does not hold the other two in order")
-        self.delete(port, model=0)
+        self.delete(port, model=identity_of_position(0))
         one = self.save(port, "chain-two")
         self.assertEqual(identities_of(one), [3],
                          "after a second take-out the scene does not hold the one that was left: %r"
@@ -439,7 +448,7 @@ class AModelCanBeTakenOut(unittest.TestCase):
                          "the premise is not there: the session stands on %r"
                          % ((standing.get("model_index"), standing.get("model_identity")),))
         #   站着第一份，拿走排在它后面的中间那一份：站着的还是它自己，下标也不动
-        self.delete(port, model=MIDDLE)
+        self.delete(port, model=identity_of_position(MIDDLE))
         cells = self.state(port)
         self.assertEqual((cells.get("instances"), cells.get("model_index"), cells.get("model_identity")),
                          (2, 0, "#1"),
@@ -449,7 +458,7 @@ class AModelCanBeTakenOut(unittest.TestCase):
         self.select(port, 1)
         self.assertEqual(self.state(port).get("model_identity"), "#3",
                          "the premise is not there: the model at index 1 is not the third one")
-        self.delete(port, model=0)
+        self.delete(port, model=identity_of_position(0))
         cells = self.state(port)
         self.assertEqual((cells.get("instances"), cells.get("model_index"), cells.get("model_identity")),
                          (1, 0, "#3"),
@@ -489,7 +498,7 @@ class AModelCanBeTakenOut(unittest.TestCase):
                          % (data.get("physics_bodies"), [self.bodies[PAIR], self.bodies[LEG], self.bodies[PAIR_B]],
                             data.get("project")))
         #   拿走第一份（两条刚体的那一份）：活下来的两条仍是原来那两份几何，装配里少一条实例
-        self.delete(port, model=0)
+        self.delete(port, model=identity_of_position(0))
         second = self.appearance(port)
         self.assertEqual(sorted(second["instances"]), [0, 1],
                          "after one of three was taken out the assembly holds %r instance(s)"
@@ -510,20 +519,20 @@ class AModelCanBeTakenOut(unittest.TestCase):
                          % (data.get("physics_bodies"), [self.bodies[LEG], self.bodies[PAIR_B]], self.bodies[PAIR],
                             data.get("project")))
 
-    # ---- 七、这个场景没有的下标：按名拒绝，一个字节不动 --------------------------------------
+    # ---- 七、这个场景没有的身份：按名拒绝，一个字节不动 ----------------------------------------
 
-    def test_an_index_this_scene_does_not_have_is_refused_and_changes_nothing(self):
+    def test_an_identity_this_scene_does_not_carry_is_refused_and_changes_nothing(self):
         port = self.a_session()
         baseline = self.save(port, "refused-before")
         before = self.state(port)
-        answer = self.ask(port, "delete_model", model=3)
-        self.assertFalse(answer["ok"], "a model index this scene does not have was accepted: %r"
+        answer = self.ask(port, "delete_model", model="#9")
+        self.assertFalse(answer["ok"], "a model identity this scene does not carry was accepted: %r"
                          % (answer.get("text"),))
-        self.assertIn("model 3", answer["text"],
-                      "the refusal does not name the index that was asked for: %r" % (answer["text"],))
-        not_a_number = self.ask(port, "delete_model", model="middle")
-        self.assertFalse(not_a_number["ok"], "a value that is not a model index was accepted: %r"
-                         % (not_a_number.get("text"),))
+        self.assertIn("#9", answer["text"],
+                      "the refusal does not name the identity that was asked for: %r" % (answer["text"],))
+        not_a_name = self.ask(port, "delete_model", model="middle")
+        self.assertFalse(not_a_name["ok"], "a value that is not a model identity was accepted: %r"
+                         % (not_a_name.get("text"),))
         after = self.state(port)
         self.assertEqual(dict((name, value) for name, value in after.items() if name != "account_lines"),
                          dict((name, value) for name, value in before.items() if name != "account_lines"),
@@ -537,7 +546,7 @@ class AModelCanBeTakenOut(unittest.TestCase):
         port = self.a_session()
         baseline = self.save(port, "doctored-baseline")
         before_segments = model_segments(baseline)
-        self.delete(port, model=MIDDLE)
+        self.delete(port, model=identity_of_position(MIDDLE))
         after = self.save(port, "doctored-after")
         after_segments = model_segments(after)
         self.assertEqual(after_segments, [before_segments[0], before_segments[2]], "the take-out itself is not clean")

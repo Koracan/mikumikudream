@@ -407,28 +407,9 @@ std::string order_text(const std::vector<std::string> &order) {
     return out.empty() ? std::string("(none)") : out;
 }
 
-//   身份那一格写的是 #3 这种形式：位置不是身份，于是别的东西在这里按名拒绝，而不是当成一个下标去读。
-bool identity_from_text(const std::string &text, int *out) {
-    if (out == nullptr || text.size() < 2 || text[0] != '#')
-        return false;
-    long long value = 0;
-    for (std::size_t at = 1; at < text.size(); at++) {
-        const char digit = text[at];
-        if (digit < '0' || digit > '9')
-            return false;
-        value = value * 10 + (digit - '0');
-        if (value > 1000000000LL)
-            return false;
-    }
-    if (value <= 0)
-        return false;
-    *out = static_cast<int>(value);
-    return true;
 }
 
-}
-
-AppOutcome AppSession::move_model(const std::string &identity_text, long long to, const std::string &action) {
+AppOutcome AppSession::move_model(const ModelAddress &identity, long long to, const std::string &action) {
     AppOutcome outcome = begin("move_model", action);
     if (session_ == nullptr) {
         outcome.status = "refused";
@@ -437,15 +418,17 @@ AppOutcome AppSession::move_model(const std::string &identity_text, long long to
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    int identity = 0;
-    if (!identity_from_text(identity_text, &identity)) {
+    if (!identity.names_a_model()) {
         outcome.status = "refused";
-        outcome.message = "move_model: refusing: --identity '" + identity_text +
-                          "' is not an identity (the readings report one as #3, and a position is not an identity);"
-                          " nothing was done";
+        outcome.message = "move_model: refusing: nobody named the model to move - a move names the model the way the"
+                          " readings write it down (#3), and a position is not an identity; nothing was done";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
+    std::size_t from = 0;
+    if (!the_model_this_call_names(identity, "move_model", &outcome, &from))
+        return finish(std::move(outcome));
+    const int identity_number = session_->scene().models[from].identity;
     if (to < 0) {
         outcome.status = "refused";
         outcome.message = "move_model: refusing: --to " + std::to_string(to) +
@@ -455,18 +438,17 @@ AppOutcome AppSession::move_model(const std::string &identity_text, long long to
     }
     session_->clear_gesture_override();
     const std::vector<std::string> order_before = session_->model_order();
-    const std::size_t from = session_->index_of_the_model(identity);
     const int standing_identity = identity_of_the_current_model();
     std::string problem;
     bool moved = false;
     {
         EditGesture gesture(session_->undo_stack(), "move-model");
-        if (session_->move_the_model(identity, static_cast<std::size_t>(to), &problem)) {
+        if (session_->move_the_model(identity_number, static_cast<std::size_t>(to), &problem)) {
             moved = true;
             //   记录带的是身份与两个位置：撤销把它从 to 挪回 from，重做再挪过去。一次手势一条记录。
             EditDelta recorded;
             recorded.kind = EditDeltaKind::ModelMove;
-            recorded.model_move.identity = identity;
+            recorded.model_move.identity = identity_number;
             recorded.model_move.from = from;
             recorded.model_move.to = static_cast<std::size_t>(to);
             session_->undo_stack().record(recorded);
@@ -485,8 +467,8 @@ AppOutcome AppSession::move_model(const std::string &identity_text, long long to
     outcome.status = "ok";
     const std::vector<std::string> order_after = session_->model_order();
     outcome.message =
-        "move_model: identity " + model_identity_text(identity) + " moved from " + std::to_string(from) + " to " +
-        std::to_string(to) + "; the order before: " + order_text(order_before) +
+        "move_model: identity " + model_identity_text(identity_number) + " moved from " + std::to_string(from) +
+        " to " + std::to_string(to) + "; the order before: " + order_text(order_before) +
         "; the order after: " + order_text(order_after) + "; the current model is " +
         (standing_identity == 0
              ? std::string("none")

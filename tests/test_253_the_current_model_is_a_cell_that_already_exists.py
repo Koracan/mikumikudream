@@ -127,6 +127,16 @@ def with_second_model(source, target):
     return target
 
 
+def identity_at(port, position):
+    """点名用的是身份，不是位置：位置 -> 此刻读数报出的那个身份（越界由它自己说，这里不猜）。"""
+    answer = port.ask_json({"op": "run_operator", "operator": "state", "context": "invoke", "params": {}})
+    order = (answer.get("data") or {}).get("model_order") or []
+    if position >= len(order):
+        raise AssertionError("the scene's order cell holds %d identities %r, and this call names position %d"
+                             % (len(order), order, position))
+    return order[position]
+
+
 class TheCurrentModelIsACell(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -180,7 +190,7 @@ class TheCurrentModelIsACell(unittest.TestCase):
         self.the_reading_names_the_model(before, 0, self.references[0], self.names[0])
         self.assertEqual(before.get("selected_bone", -1), -1, "a project opens with no bone selected: %r" % (before,))
 
-        answer = self.ask(port, "select_bone", index=EDIT_BONE, model=1)
+        answer = self.ask(port, "select_bone", index=EDIT_BONE, model=identity_at(port, 1))
         self.assertTrue(answer["ok"], "selecting bone %d of model 1 was refused: %r" % (EDIT_BONE, answer.get("text")))
         self.assertIn("model 1", answer["text"],
                       "the select answer does not name the model it landed on: %r" % (answer["text"],))
@@ -210,7 +220,7 @@ class TheCurrentModelIsACell(unittest.TestCase):
         if model is None:
             answer = self.ask(port, "select_bone", index=EDIT_BONE)
         else:
-            answer = self.ask(port, "select_bone", index=EDIT_BONE, model=model)
+            answer = self.ask(port, "select_bone", index=EDIT_BONE, model=identity_at(port, model))
         self.assertTrue(answer["ok"], "selecting bone %d of model %r was refused: %r"
                         % (EDIT_BONE, model, answer.get("text")))
         self.assertTrue(self.ask(port, "set_frame", frame=EDIT_FRAME)["ok"], "the session cannot stand on frame %d"
@@ -242,7 +252,7 @@ class TheCurrentModelIsACell(unittest.TestCase):
 
     def test_undo_returns_both_models_to_the_bytes_before_the_edit(self):
         port = self.a_session(self.two_model)
-        self.assertTrue(self.ask(port, "select_bone", index=EDIT_BONE, model=1)["ok"], "the selection cannot land")
+        self.assertTrue(self.ask(port, "select_bone", index=EDIT_BONE, model=identity_at(port, 1))["ok"], "the selection cannot land")
         before = self.state(port)
         self.assertTrue(self.ask(port, "set_frame", frame=EDIT_FRAME)["ok"], "the session cannot stand on frame 5")
         self.assertTrue(self.ask(port, "edit_pose", component=EDIT_COMPONENT, value=EDIT_VALUE)["ok"],
@@ -281,7 +291,7 @@ class TheCurrentModelIsACell(unittest.TestCase):
     def test_the_pose_reading_is_the_current_models_pose(self):
         port = self.a_session(self.two_model)
         first = self.bone_exit(port, "bones-model-0")
-        self.assertTrue(self.ask(port, "select_bone", index=EDIT_BONE, model=1)["ok"], "the selection cannot land")
+        self.assertTrue(self.ask(port, "select_bone", index=EDIT_BONE, model=identity_at(port, 1))["ok"], "the selection cannot land")
         second = self.bone_exit(port, "bones-model-1")
         self.assertEqual(set(first), set(second),
                          "the two readings do not describe the same skeleton: %r vs %r" % (sorted(first), sorted(second)))
@@ -304,7 +314,7 @@ class TheCurrentModelIsACell(unittest.TestCase):
         self.assertIn("selected bone #%d" % EDIT_BONE, hit["text"],
                       "the pixel %r that the product reports as this bone's marker does not pick it: %r"
                       % (pixel, hit["text"]))
-        self.assertTrue(self.ask(port, "select_bone", index=EDIT_BONE, model=1)["ok"], "the selection cannot land")
+        self.assertTrue(self.ask(port, "select_bone", index=EDIT_BONE, model=identity_at(port, 1))["ok"], "the selection cannot land")
         miss = self.ask(port, "pick", x=pixel[0], y=pixel[1])
         self.assertIn("no bone was hit", miss["text"],
                       "the same pixel still picks a bone while the current model is the one placed at x=%s - "
@@ -337,23 +347,25 @@ class TheCurrentModelIsACell(unittest.TestCase):
 
     def test_a_model_index_the_scene_does_not_have_is_refused_by_name(self):
         port = self.a_session(self.two_model)
-        self.assertTrue(self.ask(port, "select_bone", index=EDIT_BONE, model=1)["ok"], "the selection cannot land")
+        self.assertTrue(self.ask(port, "select_bone", index=EDIT_BONE, model=identity_at(port, 1))["ok"], "the selection cannot land")
         before = self.state(port)
-        answer = self.ask(port, "select_bone", index=EDIT_BONE, model=2)
-        self.assertFalse(answer["ok"], "a model index the scene does not have was accepted: %r" % (answer.get("text"),))
-        self.assertIn("model 2", answer["text"], "the refusal does not name the index asked for: %r" % (answer["text"],))
+        answer = self.ask(port, "select_bone", index=EDIT_BONE, model="#9")
+        self.assertFalse(answer["ok"], "a model identity the scene does not carry was accepted: %r"
+                         % (answer.get("text"),))
+        self.assertIn("#9", answer["text"], "the refusal does not name the identity asked for: %r"
+                      % (answer["text"],))
         self.assertIn("2 model instance", answer["text"],
                       "the refusal does not name how many models the scene has: %r" % (answer["text"],))
         after = self.state(port)
         self.assertEqual(after, before,
-                         "a refused selection changed the session's own reading (an out of range index must not be read "
-                         "as model 0): %r -> %r" % (before, after))
+                         "a refused selection changed the session's own reading (a name the scene does not carry must not be"
+                         " read as a position): %r -> %r" % (before, after))
 
     # ---- 反证：判据自己能被改坏的答案判红 ----------------------------------------------------
 
     def test_a_doctored_answer_is_caught(self):
         port = self.a_session(self.two_model)
-        self.assertTrue(self.ask(port, "select_bone", index=EDIT_BONE, model=1)["ok"], "the selection cannot land")
+        self.assertTrue(self.ask(port, "select_bone", index=EDIT_BONE, model=identity_at(port, 1))["ok"], "the selection cannot land")
         state = self.state(port)
         self.the_reading_names_the_model(state, 1, self.references[1], self.names[1])
         wrong_index = dict(state)

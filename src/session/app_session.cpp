@@ -569,6 +569,31 @@ CurrentModel AppSession::current_model() const {
     return cell;
 }
 
+std::size_t AppSession::the_standing_model_or_none() const {
+    const CurrentModel standing = current_model();
+    return standing.present ? standing.index : session_->scene().models.size();
+}
+
+bool AppSession::model_index_of(const ModelAddress &address, std::size_t *index) const {
+    if (session_ == nullptr || index == nullptr)
+        return false;
+    std::string refusal;
+    return resolve_model_address(*session_, address, the_standing_model_or_none(), index, &refusal);
+}
+
+bool AppSession::the_model_this_call_names(const ModelAddress &address, const char *command, AppOutcome *outcome,
+                                           std::size_t *index) {
+    if (session_ == nullptr || outcome == nullptr || index == nullptr)
+        return false;
+    std::string refusal;
+    if (resolve_model_address(*session_, address, the_standing_model_or_none(), index, &refusal))
+        return true;
+    outcome->status = "refused";
+    outcome->message = std::string(command) + ": refusing: " + refusal + "; nothing was done";
+    last_error_ = outcome->message;
+    return false;
+}
+
 std::string AppSession::current_model_reference() const {
     const CurrentModel standing = current_model();
     if (session_ == nullptr || !standing.present)

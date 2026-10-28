@@ -376,10 +376,10 @@ class TheRowIdentityKnowsItsModelTest(unittest.TestCase):
         self.assertTrue(answer["ok"], "the row model reading was refused: %r" % (answer.get("text"),))
         return answer["data"]
 
-    def land_on(self, port, model, bone=0):
-        answer = self.ask(port, "select_bone", index=bone, model=model)
-        self.assertTrue(answer["ok"], "landing on bone %d of model %d was refused: %r"
-                        % (bone, model, answer.get("text")))
+    def land_on(self, port, identity, bone=0):
+        answer = self.ask(port, "select_bone", index=bone, model=identity)
+        self.assertTrue(answer["ok"], "landing on bone %d of the model %s was refused: %r"
+                        % (bone, identity, answer.get("text")))
 
     # ---- 一、第一个模型的行，换一份工程不改一格 ------------------------------------------------
 
@@ -397,7 +397,7 @@ class TheRowIdentityKnowsItsModelTest(unittest.TestCase):
 
     def test_the_second_models_rows_are_its_own(self):
         port = self.a_session(self.two_model)
-        self.land_on(port, 1)
+        self.land_on(port, "#2")
         data = self.rows_of(port)
         problems = model_row_problems(data, 1, self.second_name)
         problems += counts_problems(data, self.second, 1)
@@ -407,7 +407,7 @@ class TheRowIdentityKnowsItsModelTest(unittest.TestCase):
     def test_no_identity_is_shared_between_the_two_models(self):
         port = self.a_session(self.two_model)
         first = self.rows_of(port)
-        self.land_on(port, 1)
+        self.land_on(port, "#2")
         second = self.rows_of(port)
         first_identities = [row.get("identity") for row in first.get("rows") or ()]
         second_identities = [row.get("identity") for row in second.get("rows") or ()]
@@ -437,7 +437,7 @@ class TheRowIdentityKnowsItsModelTest(unittest.TestCase):
 
     def test_an_identity_of_the_other_model_is_refused_by_name(self):
         port = self.a_session(self.two_model)
-        self.land_on(port, 1)
+        self.land_on(port, "#2")
         mine = self.ask(port, "select_row", row="model:1/bone:0")
         self.assertTrue(mine["ok"], "the identity this model's own row carries was refused: %r"
                         % (mine.get("text"),))
@@ -460,7 +460,7 @@ class TheRowIdentityKnowsItsModelTest(unittest.TestCase):
     def test_every_row_has_exactly_one_parent_chain(self):
         port = self.a_session(self.two_model)
         problems = chain_problems(self.rows_of(port).get("rows") or [], 0)
-        self.land_on(port, 1)
+        self.land_on(port, "#2")
         problems += chain_problems(self.rows_of(port).get("rows") or [], 1)
         self.assertEqual(problems, [], "\n".join(problems))
         second = self.rows_of(port).get("rows") or []
@@ -474,7 +474,7 @@ class TheRowIdentityKnowsItsModelTest(unittest.TestCase):
 
     def test_the_product_pinned_to_the_first_model_turns_these_judgements_red(self):
         port = self.a_session(self.two_model, **{STAY_ON_THE_FIRST: "1"})
-        self.land_on(port, 1)
+        self.land_on(port, "#2")
         data = self.rows_of(port)
         problems = []
         problems += model_row_problems(data, 1, self.second_name)
@@ -490,7 +490,7 @@ class TheRowIdentityKnowsItsModelTest(unittest.TestCase):
     def test_the_judgements_turn_red_on_bad_readings(self):
         port = self.a_session(self.two_model)
         first = self.rows_of(port)
-        self.land_on(port, 1)
+        self.land_on(port, "#2")
         second = self.rows_of(port)
         self.assertEqual(belongs_problems(second.get("rows") or [], 1, "control"), [],
                          "the control reading is judged red")
@@ -579,7 +579,7 @@ named("time_display", filter="all")
 say("TIME model0 all", named("time_view"))
 named("time_display", filter="with_keys")
 say("TIME model0 with_keys", named("time_view"))
-say("SELECT model1", trying("select_bone", index=0, model=1))
+say("SELECT model1", trying("select_bone", index=0, model="#2"))
 say("CELLS model1", named("state"))
 say("ROWS model1", named("row_model"))
 say("VIEW model1", named("structure_view"))

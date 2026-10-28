@@ -34,6 +34,14 @@ std::string before_touching_the_session(const SessionMarker *session, const char
     return {};
 }
 
+//   点名那一格：没写这一格就是没点名（落在当前模型上），写了（哪怕写的是空串）就交给会话按名认。
+ModelAddress the_model_this_call_names(const Params &params, const char *param_name = "model") {
+    ModelAddress address;
+    address.written = mmdm::param_named(params, param_name);
+    address.text = mmdm::param_text(params, param_name);
+    return address;
+}
+
 AppSession &the_session(SessionMarker &marker) { return static_cast<AppSession &>(marker); }
 const AppSession *the_session(const SessionMarker *marker) { return static_cast<const AppSession *>(marker); }
 
@@ -142,7 +150,7 @@ OperatorResult run_ik_graph(SessionMarker &marker, const Params &params, const s
         return the_refusal(early);
     AppSession &session = the_session(marker);
     AppIkGraph reading;
-    const AppOutcome outcome = session.ik_graph_command(&reading);
+    const AppOutcome outcome = session.ik_graph_command(&reading, the_model_this_call_names(params));
     return the_answer(session, "ik_graph", outcome, surface, nullptr, nullptr, nullptr, &reading);
 }
 
@@ -162,7 +170,8 @@ OperatorResult run_controller_value(SessionMarker &marker, const Params &params,
     AppSession &session = the_session(marker);
     AppControllerValue reading;
     const AppOutcome outcome =
-        session.controller_value_command(&reading, mmdm::param_text(params, "name"), mmdm::param_text(params, "frame"));
+        session.controller_value_command(&reading, mmdm::param_text(params, "name"), mmdm::param_text(params, "frame"),
+                                         the_model_this_call_names(params));
     return the_answer(session, "controller_value", outcome, surface, nullptr, nullptr, nullptr, nullptr, &reading);
 }
 
@@ -205,15 +214,6 @@ OperatorResult run_add_model(SessionMarker &marker, const Params &params, const 
 std::string refusal_move_model(const SessionMarker *session, const Params &params, const std::string &) {
     if (const std::string early = before_touching_the_session(session, "move_model"); !early.empty())
         return early;
-    const std::string identity = mmdm::param_text(params, "identity");
-    bool well_formed = identity.size() > 1 && identity[0] == '#';
-    for (std::size_t at = 1; well_formed && at < identity.size(); at++)
-        well_formed = identity[at] >= '0' && identity[at] <= '9';
-    if (!well_formed || identity == "#0") {
-        return std::string("move_model: refusing: --identity '") + identity +
-               "' is not an identity (the readings report one as #3, a positive number, and a position is not an"
-               " identity); nothing was done";
-    }
     int to = 0;
     return mmdm::param_integer(params, "move_model", "to", &to);
 }
@@ -226,7 +226,8 @@ OperatorResult run_move_model(SessionMarker &marker, const Params &params, const
     (void)mmdm::param_integer(params, "move_model", "to", &to);
     AppSession &session = the_session(marker);
     return the_answer(session, "move_model",
-                      SessionLibraryDoor::move_model(session, mmdm::param_text(params, "identity"), to), surface);
+                      SessionLibraryDoor::move_model(session, the_model_this_call_names(params, "identity"), to),
+                      surface);
 }
 
 std::string refusal_import_model(const SessionMarker *session, const Params &, const std::string &) {
@@ -343,17 +344,6 @@ std::string refusal_select_bone(const SessionMarker *session, const Params &para
                            " (got '") +
                mmdm::param_text(params, "index") + "'); nothing was done";
     }
-    if (params.find("model") != params.end()) {
-        int model = 0;
-        if (const std::string bad = mmdm::param_integer(params, "select_bone", "model", &model); !bad.empty()) {
-            return bad;
-        }
-        if (model < 0) {
-            return std::string("operator 'select_bone': refusing: --model must be a non-negative integer"
-                               " (got '") +
-                   mmdm::param_text(params, "model") + "'); nothing was done";
-        }
-    }
     return {};
 }
 OperatorResult run_select_bone(SessionMarker &marker, const Params &params, const std::string &surface) {
@@ -363,12 +353,8 @@ OperatorResult run_select_bone(SessionMarker &marker, const Params &params, cons
     int index = 0;
     (void)mmdm::param_integer(params, "select_bone", "index", &index);
     AppSession &session = the_session(marker);
-    if (params.find("model") != params.end()) {
-        int model = 0;
-        (void)mmdm::param_integer(params, "select_bone", "model", &model);
-        return the_answer(session, "select_bone", SessionLibraryDoor::select_bone_on(session, index, model), surface);
-    }
-    return the_answer(session, "select_bone", SessionLibraryDoor::select_bone(session, index), surface);
+    return the_answer(session, "select_bone",
+                      SessionLibraryDoor::select_bone_on(session, index, the_model_this_call_names(params)), surface);
 }
 
 float pick_pixel_of(const Params &params, const char *name) {
@@ -459,7 +445,8 @@ OperatorResult run_edit_morph(SessionMarker &marker, const Params &params, const
     AppSession &session = the_session(marker);
     const MorphPhase phase = mmdm::param_text(params, "phase") == "commit" ? MorphPhase::Commit : MorphPhase::Preview;
     return the_answer(session, "edit_morph",
-                      SessionLibraryDoor::morph_weight(session, mmdm::param_text(params, "morph"), weight, phase),
+                      SessionLibraryDoor::morph_weight(session, mmdm::param_text(params, "morph"), weight, phase,
+                                                       the_model_this_call_names(params)),
                       surface);
 }
 
@@ -543,10 +530,10 @@ OperatorResult run_set_key_curve(SessionMarker &marker, const Params &params, co
     CurveWriteRequest request;
     (void)parse_curve_write(params, &request);
     AppSession &session = the_session(marker);
-    return the_answer(
-        session, "set_key_curve",
-        SessionLibraryDoor::set_key_curve(session, request.bone, request.frame, request.channel, request.curve),
-        surface);
+    return the_answer(session, "set_key_curve",
+                      SessionLibraryDoor::set_key_curve(session, request.bone, request.frame, request.channel,
+                                                        request.curve, the_model_this_call_names(params)),
+                      surface);
 }
 
 std::string refusal_undo(const SessionMarker *session, const Params &, const std::string &) {
@@ -624,9 +611,9 @@ OperatorResult run_set_controller_value(SessionMarker &marker, const Params &par
     (void)parse_controller_write(params, &request);
     AppSession &session = the_session(marker);
     return the_answer(session, "set_controller_value",
-                      SessionLibraryDoor::set_controller_value(session, request.name, request.frame,
-                                                               request.has_position, request.position,
-                                                               request.has_rotation, request.rotation),
+                      SessionLibraryDoor::set_controller_value(
+                          session, request.name, request.frame, request.has_position, request.position,
+                          request.has_rotation, request.rotation, the_model_this_call_names(params)),
                       surface);
 }
 
@@ -815,8 +802,10 @@ OperatorResult run_build_ik_graph(SessionMarker &marker, const Params &params, c
     const std::string text = mmdm::param_text(params, "force");
     if (!text.empty())
         (void)mmdm::parse_switch(text, &value);
-    return the_answer(session, "build_ik_graph", SessionLibraryDoor::build_ik_graph(session, value == mmdm::Switch::On),
-                      surface);
+    return the_answer(
+        session, "build_ik_graph",
+        SessionLibraryDoor::build_ik_graph(session, value == mmdm::Switch::On, the_model_this_call_names(params)),
+        surface);
 }
 
 std::string refusal_build_controllers(const SessionMarker *session, const Params &params, const std::string &) {
@@ -840,8 +829,10 @@ OperatorResult run_build_controllers(SessionMarker &marker, const Params &params
     const std::string text = mmdm::param_text(params, "force");
     if (!text.empty())
         (void)mmdm::parse_switch(text, &value);
-    const AppOutcome outcome = SessionLibraryDoor::build_controllers(session, value == mmdm::Switch::On);
-    const AppIkGraph reading = session.ik_graph();
+    const ModelAddress address = the_model_this_call_names(params);
+    const AppOutcome outcome = SessionLibraryDoor::build_controllers(session, value == mmdm::Switch::On, address);
+    std::size_t named = 0;
+    const AppIkGraph reading = session.model_index_of(address, &named) ? session.ik_graph(named) : AppIkGraph{};
     return the_answer(session, "build_controllers", outcome, surface, nullptr, nullptr, nullptr, &reading);
 }
 
@@ -854,8 +845,10 @@ OperatorResult run_collapse_controllers(SessionMarker &marker, const Params &par
     if (!early.empty())
         return the_refusal(early);
     AppSession &session = the_session(marker);
-    const AppOutcome outcome = SessionLibraryDoor::collapse_controllers(session);
-    const AppIkGraph reading = session.ik_graph();
+    const ModelAddress address = the_model_this_call_names(params);
+    const AppOutcome outcome = SessionLibraryDoor::collapse_controllers(session, address);
+    std::size_t named = 0;
+    const AppIkGraph reading = session.model_index_of(address, &named) ? session.ik_graph(named) : AppIkGraph{};
     return the_answer(session, "collapse_controllers", outcome, surface, nullptr, nullptr, nullptr, &reading);
 }
 
@@ -936,11 +929,7 @@ OperatorResult run_select_row(SessionMarker &marker, const Params &params, const
 std::string refusal_delete_model(const SessionMarker *session, const Params &params, const std::string &) {
     if (const std::string early = before_touching_the_session(session, "delete_model"); !early.empty())
         return early;
-    const std::string model = mmdm::param_text(params, "model");
-    if (model.empty() || model == "None")
-        return {};
-    int number = 0;
-    return mmdm::param_integer(params, "delete_model", "model", &number);
+    return {};
 }
 
 OperatorResult run_delete_model(SessionMarker &marker, const Params &params, const std::string &surface) {
@@ -949,7 +938,7 @@ OperatorResult run_delete_model(SessionMarker &marker, const Params &params, con
         return the_refusal(early);
     AppSession &session = the_session(marker);
     return the_answer(session, "delete_model",
-                      SessionLibraryDoor::delete_model(session, mmdm::param_text(params, "model")), surface);
+                      SessionLibraryDoor::delete_model(session, the_model_this_call_names(params)), surface);
 }
 
 //   一个键的寻址：行身份 + 帧。它选的是"那一行在那一帧的那一个键"，不是"第几个键"。

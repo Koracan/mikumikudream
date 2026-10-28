@@ -31,6 +31,11 @@ const std::vector<SessionDecl> &session_decls() {
     static const std::vector<SessionDeclParam> the_model_file = {
         {"path", "the PMX file this entry opens", "", "", true, kWayInvoke, ParamType::Text},
     };
+    //   点名那一格的写法只有一处：没写这一格就是当前模型，写了名字就按身份（#3）认，认不出按名拒绝。
+    static const std::string the_model_named =
+        "which model this call is about, by the identity the readings report (#3); left out (or None) means the"
+        " model this session is on. A position is not an identity, and a name no model of this scene carries is"
+        " refused by name";
     static const std::string panel_names = gui::app_panel_names_text(",");
     static const std::vector<SessionDecl> table = {
         {"state",
@@ -106,7 +111,7 @@ const std::vector<SessionDecl> &session_decls() {
          OperatorVisibility::Visible,
          gui::kDigestRow},
         {"ik_graph",
-         {},
+         {{"model", the_model_named, "", "", false, kWayInvoke, ParamType::Text}},
          "the constraint graph this session holds right now, read now: how many constraints it has, how many of"
          " them came from the model's own PMX IK, how many were generated from controllers, how many frames this"
          " motion drives through one of the graph's controllers, and where this session got the graph from"
@@ -127,13 +132,14 @@ const std::vector<SessionDecl> &session_decls() {
              {"frame",
               "the frame this answer is about, as a whole number, or None for the frame this session stands on", "", "",
               true, kWayInvoke, ParamType::Integer},
+             {"model", the_model_named, "", "", false, kWayInvoke, ParamType::Text},
          },
          "what a name is and where its value lives, read now: bone / controller / missing, whether this frame"
          " carries that controller's own key, the value this frame (for a controller: the offset from its captured"
          " rest, in the parent bone's space; for a bone: the bone key's translation), its rotation, the parent bone"
          " the captured position lives in, the rest itself, whether the name is a bone that also carries a"
          " controller track (two sources - the bone key is the one read), and whether this motion has any key at"
-         " all (a controller key counts): controller_value(name, frame)",
+         " all (a controller key counts): controller_value(name, frame, model)",
          SessionDeclKind::NamedReading,
          SessionDeclContext::Session,
          false,
@@ -156,10 +162,11 @@ const std::vector<SessionDecl> &session_decls() {
            "on = replace, as part of this action, a graph this session holds that is not the one this derivation"
            " produces (the user has changed it); off = the default: that graph is refused by name and nothing is"
            " written",
-           "on,off", "", false, kWayInvoke, ParamType::Switch}},
-         "derive this session's IK constraint graph from the current model's own PMX IK: every bone with an"
+           "on,off", "", false, kWayInvoke, ParamType::Switch},
+          {"model", the_model_named, "", "", false, kWayInvoke, ParamType::Text}},
+         "derive this session's IK constraint graph from the named model's own PMX IK: every bone with an"
          " enabled IK becomes exactly one constraint, and one undo step puts back what the session held before"
-         " (graph and source together): build_ik_graph(force). It says where the graph comes from; it says"
+         " (graph and source together): build_ik_graph(force, model). It says where the graph comes from; it says"
          " nothing about whether the solver's order matches MikuMikuDance's. It is internal: this one fills the"
          " session, the menu row that derives a graph is build_controllers, and the entry that writes a whole"
          " graph file is ik_graph_from_model",
@@ -175,7 +182,8 @@ const std::vector<SessionDecl> &session_decls() {
            "on = replace, as part of this action, a graph this session holds that is not the one this action"
            " produces (and a controller track captured somewhere else); off = the default: both are refused by name"
            " and nothing is written",
-           "on,off", "", false, kWayInvoke, ParamType::Switch}},
+           "on,off", "", false, kWayInvoke, ParamType::Switch},
+          {"model", the_model_named, "", "", false, kWayInvoke, ParamType::Text}},
          "build IK controllers for this model's arms: the MMD standard bone names and the hierarchy say which chain"
          " is there (the wrist is the end, the elbow is its middle, a twist bone stays out of the chain and the"
          " shoulder is outside it), left and right are derived from the names, and one constraint (source=controller)"
@@ -183,7 +191,7 @@ const std::vector<SessionDecl> &session_decls() {
          " the position they were generated at in the chain root's parent bone space, and no key is written. Chains"
          " the model's own IK already covers are left alone; a model whose arm bones cannot be recognized is refused"
          " by name, and a controller name that is also a bone's name is refused rather than renamed. One undo step"
-         " puts back the graph and the controller tracks: build_controllers(force)",
+         " puts back the graph and the controller tracks: build_controllers(force, model)",
          SessionDeclKind::Action,
          SessionDeclContext::Session,
          false,
@@ -192,7 +200,7 @@ const std::vector<SessionDecl> &session_decls() {
          OperatorVisibility::Visible,
          gui::kBuildControllersRow},
         {"collapse_controllers",
-         {},
+         {{"model", the_model_named, "", "", false, kWayInvoke, ParamType::Text}},
          "collapse every controller this session's constraint graph drives into plain FK, in ONE transaction: at"
          " each frame where one of the graph's controllers carries a key, the goal is read from the controller's own"
          " value (a controller goal: the value and the place it was captured in, resolved to the world; a bone goal:"
@@ -200,7 +208,7 @@ const std::vector<SessionDecl> &session_decls() {
          " chain links get the rotation the solver answers for, and the controller keys of the folded frames are"
          " dropped. A frame where the model's own IK is switched off is left alone (that IK drives nothing there)."
          " Idempotent: collapsing twice is collapsing once, byte for byte. One undo step puts the bone keys and the"
-         " controller keys back together: collapse_controllers",
+         " controller keys back together: collapse_controllers(model)",
          SessionDeclKind::Action,
          SessionDeclContext::Session,
          false,
@@ -369,10 +377,7 @@ const std::vector<SessionDecl> &session_decls() {
          {
              {"index", "the bone index to select, as a whole number (0 is the first bone in the model)", "", "", true,
               kWayInvoke, ParamType::Integer},
-             {"model",
-              "optional: which model the bone index is a bone of, as a whole number; left out (or None) means the"
-              " model this session is on. A model index this scene does not have is refused by name, never read as 0",
-              "", "", false, kWayInvoke, ParamType::Integer},
+             {"model", the_model_named, "", "", false, kWayInvoke, ParamType::Text},
          },
          "select a bone by index: select_bone(index, model)",
          SessionDeclKind::Action,
@@ -413,11 +418,7 @@ const std::vector<SessionDecl> &session_decls() {
          OperatorVisibility::Visible,
          gui::kSelectModelRow},
         {"delete_model",
-         {{"model",
-           "which model instance to take out, as a whole number (the model_index of the state reading); left"
-           " out (or None) means the model this session is on. A model index this scene does not have is"
-           " refused by name, never read as the last one",
-           "", "", false, kWayInvoke, ParamType::Integer}},
+         {{"model", the_model_named, "", "", false, kWayInvoke, ParamType::Text}},
          "take exactly ONE model instance out of the scene, together with its motion, its morph weights, its own"
          " constraint graph and its own segment of the project file: one gesture, one transaction, one undo entry."
          " The models after it move up by one index and keep their identity, their motion and their graph; the"
@@ -463,8 +464,9 @@ const std::vector<SessionDecl> &session_decls() {
               " key, no undo entry, no replay); commit writes it as this frame's morph key and lands one undo entry"
               " through the same write-back seam the Return uses",
               "preview,commit", "", false, kWayInvoke, ParamType::Text},
+             {"model", the_model_named, "", "", false, kWayInvoke, ParamType::Text},
          },
-         "hold one morph weight as the gesture candidate: edit_morph(morph, weight, phase). The picture is the one"
+         "hold one morph weight as the gesture candidate: edit_morph(morph, weight, phase, model). The picture is the one"
          " those keys make, and Return writes it into a morph key through motion_set_morph_key; with phase=commit"
          " the key is written by that same operator in one transaction",
          SessionDeclKind::Action,
@@ -504,11 +506,12 @@ const std::vector<SessionDecl> &session_decls() {
               "x,y,z,w quaternion in VMD order (relative to the captured rest rotation); a degenerate quaternion is"
               " refused. On an existing key only this part changes",
               "", "", false, kWayInvoke, ParamType::Numbers},
+             {"model", the_model_named, "", "", false, kWayInvoke, ParamType::Text},
          },
          "write one frame of a controller's value: when the name is a bone of this model the value is that bone's"
          " key (one bone, one source - a same-named controller track is dropped), otherwise it is the controller's"
          " own key in its own track. A name that is neither is refused by name and nothing is written; the write"
-         " point is not touched at all: set_controller_value(name, frame, position, rotation)",
+         " point is not touched at all: set_controller_value(name, frame, position, rotation, model)",
          SessionDeclKind::Action,
          SessionDeclContext::Session,
          false,
@@ -534,12 +537,13 @@ const std::vector<SessionDecl> &session_decls() {
               "the four whole numbers x1,y1,x2,y2 of that channel's bezier curve, each in 0..255 (20,20,107,107 is"
               " MMD's linear curve). Writing exactly the four numbers this key already carries is refused whole",
               "", "", true, kWayInvoke, ParamType::Numbers},
+             {"model", the_model_named, "", "", false, kWayInvoke, ParamType::Text},
          },
          "rewrite ONE interpolation curve of ONE bone key that already exists: the four numbers of that channel,"
          " one channel at a time. The key drops the VMD interpolation block it was read with, so the export writes"
          " the canonical encoding of the curve (an untouched key keeps its own block and round-trips byte for"
          " byte); exactly one undo entry, and undo puts the whole recorded key back - its block included. While the"
-         " resident playback beat runs the whole write is refused: set_key_curve(bone, frame, channel, curve)",
+         " resident playback beat runs the whole write is refused: set_key_curve(bone, frame, channel, curve, model)",
          SessionDeclKind::Action,
          SessionDeclContext::Session,
          false,
