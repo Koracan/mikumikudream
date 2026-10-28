@@ -35,3 +35,4 @@
 - [0031](0031-operating-constraints-lock-the-editing-surface-only.md)：操作约束只锁编辑面，不锁求值
 - [0032](0032-world-snapshots-keep-the-world.md)：世界快照只在世界没被销毁时成立
 - [0033](0033-who-skins.md)：蒙皮归渲染器，装配交出静置网格与骨矩阵流
+- [0034](0034-the-pool-and-its-identity.md)：号由池发且不回收，动作跟着实例，顺序是编辑数据，0 份模型是一份工程
