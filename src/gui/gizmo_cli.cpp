@@ -171,11 +171,11 @@ bool gizmo_request_from(const Entry &entry, const EntryArgs &args, GizmoArgs *ou
             continue;
         }
         if (name == "model") {
-            out->session.model_path = text;
+            out->files.model = text;
             continue;
         }
         if (name == "motion") {
-            out->session.motion_path = text;
+            out->files.motion = text;
             continue;
         }
         if (name == "profile") {
@@ -337,7 +337,7 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
     TimelineSession timeline;
     GizmoSession session;
     std::string error;
-    if (!open_own_gizmo_session(timeline, session, request, &error)) {
+    if (!open_own_gizmo_session(timeline, session, request, args.files, &error)) {
         std::fprintf(stderr, "[FAIL] gizmo window: %s\n", error.c_str());
         return 1;
     }
@@ -537,7 +537,7 @@ int run_gizmo_mode(const GizmoArgs &args, int argc, char **argv) {
     TimelineSession timeline;
     GizmoSession session;
     std::string error;
-    if (!open_own_gizmo_session(timeline, session, request, &error)) {
+    if (!open_own_gizmo_session(timeline, session, request, args.files, &error)) {
         std::fprintf(stderr, "[FAIL] gizmo probe: %s\n", error.c_str());
         return 1;
     }
@@ -580,7 +580,7 @@ int run_gizmo_mode(const GizmoArgs &args, int argc, char **argv) {
     }
     viewport->set_gizmo_session(nullptr);
 
-    const GizmoRun twin = run_gizmo_session(request);
+    const GizmoRun twin = run_gizmo_session(request, args.files);
     if (!twin.ok && twin.results.empty()) {
         std::fprintf(stderr, "[FAIL] gizmo probe: the headless twin does not run: %s\n", twin.error.c_str());
         return 1;

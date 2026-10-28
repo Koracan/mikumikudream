@@ -19,6 +19,7 @@ namespace {
 using gui::kTimeBaseFloat;
 using gui::kTimeBaseInteger;
 using gui::run_timeline;
+using gui::SessionFiles;
 using gui::TimelineRequest;
 using gui::TimelineRequestStep;
 using gui::TimelineRun;
@@ -78,11 +79,11 @@ std::string preview_help() {
            " Not given: the export preview (this run opens its own session: there is no host's live cell to read)";
 }
 
-std::string request_from_params(const Params &params, TimelineRequest &request) {
+std::string request_from_params(const Params &params, TimelineRequest &request, SessionFiles &files) {
     if (names(params, "model"))
-        request.model_path = value_of(params, "model");
+        files.model = value_of(params, "model");
     if (names(params, "motion"))
-        request.motion_path = value_of(params, "motion");
+        files.motion = value_of(params, "motion");
     if (names(params, "project-load"))
         request.project_load_path = value_of(params, "project-load");
     if (names(params, "project-save"))
@@ -137,6 +138,8 @@ std::string request_from_params(const Params &params, TimelineRequest &request) 
                 request.start_frame = static_cast<int>(number);
             } else {
                 request.end_frame = static_cast<int>(number);
+                //   点了名的末尾是这一次运行的一格事实：装动作不许把它推走。
+                request.end_pinned = true;
             }
         }
     }
@@ -244,9 +247,9 @@ std::string request_from_params(const Params &params, TimelineRequest &request) 
 
     if (!request.project_load_path.empty()) {
         const char *conflict = nullptr;
-        if (!request.model_path.empty())
+        if (!files.model.empty())
             conflict = "model";
-        else if (!request.motion_path.empty())
+        else if (!files.motion.empty())
             conflict = "motion";
         else if (!request.ik_graph_path.empty())
             conflict = "ik-graph";
@@ -275,7 +278,7 @@ std::string request_from_params(const Params &params, TimelineRequest &request) 
                " runs, so the result is bit for bit the same as leaving --substeps out; give --profile"
                " <name|path> or drop --substeps; nothing was done";
     }
-    if (request.model_path.empty() && request.project_load_path.empty()) {
+    if (files.model.empty() && request.project_load_path.empty()) {
         return "timeline_dump needs --model <file.pmx> or --project-load <file.json>: every frame this run"
                " reports is one the evaluator computed, and with no model there is no data; nothing was done";
     }
@@ -364,12 +367,13 @@ Operator make_timeline_dump_operator() {
             return result;
         }
         TimelineRequest request;
-        if (const std::string problem = request_from_params(params, request); !problem.empty()) {
+        SessionFiles files;
+        if (const std::string problem = request_from_params(params, request, files); !problem.empty()) {
             result.refuse(problem);
             return result;
         }
 
-        const TimelineRun run = run_timeline(request);
+        const TimelineRun run = run_timeline(request, files);
         const std::string json = timeline_run_json(run);
         std::string write_problem;
         std::string sha256;

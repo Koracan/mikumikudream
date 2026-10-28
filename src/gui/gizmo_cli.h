@@ -20,6 +20,8 @@ struct GizmoArgs {
     GizmoMode mode = GizmoMode::None;
     QString shot_path;
     QString shot_before_path;
+    //   这一跑要装进来的那两份文件：模型进池，动作与它的镜头轨各走各的门（它们不是拾取会话的事实）。
+    SessionFiles files;
     GizmoSessionRequest session;
 };
 

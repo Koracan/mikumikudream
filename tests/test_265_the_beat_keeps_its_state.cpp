@@ -85,13 +85,14 @@ void measure(Walk &walk, const std::string &name) {
 bool open_walk(Walk &walk, const std::string &model, const std::string &motion, const std::string &preview,
                mmdm::FrameIndex frame) {
     mmdm::gui::TimelineRequest request;
-    request.model_path = model;
-    request.motion_path = motion;
     request.preview = preview;
     request.profile = "stable";
     request.start_frame = 0;
+    mmdm::gui::SessionFiles files;
+    files.model = model;
+    files.motion = motion;
     std::string error;
-    if (!walk.session.open(request, &error)) {
+    if (!mmdm::gui::open_and_load(walk.session, request, files, &error)) {
         std::fprintf(stderr, "[FAIL] the session does not come up: %s\n", error.c_str());
         return false;
     }

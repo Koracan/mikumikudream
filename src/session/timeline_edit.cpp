@@ -610,13 +610,14 @@ MotionRange TimelineSession::recompute_the_numbers(std::size_t model) {
 
     range.max_frame_after = true_max;
     //   钉住的末尾是会话自己那一格：这一份模型的最大键帧仍然重算，live 末尾留在钉住的那个值上。
-    range.timeline_end_after = end_pinned_ ? scene_.timeline.end : true_max;
+    //   没有钉住时末尾由键算，但不早于起始帧（从第 100000 帧开始的会话不是负长度的一段）。
+    range.timeline_end_after = end_pinned_ ? scene_.timeline.end : std::max(true_max, scene_.timeline.start);
     range.changed =
         (range.max_frame_after != range.max_frame_before || range.timeline_end_after != range.timeline_end_before);
     if (has_model)
         scene_.models[model].motion.max_frame = true_max;
     if (!end_pinned_)
-        scene_.timeline.end = true_max;
+        scene_.timeline.end = range.timeline_end_after;
     range.stale_after = stale_max_frame_warning(model_motion, camera_motion);
     return range;
 }
@@ -667,17 +668,14 @@ void TimelineSession::fill_project_document(const std::string &path, std::size_t
             written.graph.source = written.graph.present ? ik_graph_source(index) : std::string();
             written.graph.bytes = written.graph.present ? ik_graph_text(index) : std::string();
         }
-        if (written.reference.empty()) {
-            //   文件里没有这一份的 reference 时，它自己的来源是它自己读进来的那个文件（追加进来的那一份
-            //   不是会话打开时的那一个）；请求里那条动作只属于它自己的模型，别的模型没有动作来源。
-            const std::string &source = index < scene_.models.size() ? scene_.models[index].source_path : std::string();
-            const std::string from = source.empty() ? request_.model_path : source;
-            //   一份来源为空的模型（只有注入里那句"空就补一份"会造出来）不拿空路径去算相对路径。
-            written.reference = from.empty() ? std::string() : project_relative_reference(path, from);
-            written.motion_source = (index == 0 && !request_.motion_path.empty())
-                                        ? project_relative_reference(path, request_.motion_path)
-                                        : std::string();
-        }
+        //   每一份的来源与它动作的来源都从那一份实例上取：一段模型一个来源，没有"第 0 份替别人说话"，
+        //   也没有"工程那一段优先、实例兜底"这一层。
+        const std::string source = index < scene_.models.size() ? scene_.models[index].source_path : std::string();
+        const std::string motion_source =
+            index < scene_.models.size() ? scene_.models[index].motion_source : std::string();
+        //   一份来源为空的模型（只有注入里那句"空就补一份"会造出来）不拿空路径去算相对路径。
+        written.reference = source.empty() ? std::string() : project_relative_reference(path, source);
+        written.motion_source = motion_source.empty() ? std::string() : project_relative_reference(path, motion_source);
     }
 }
 

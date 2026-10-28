@@ -968,16 +968,13 @@ int open_the_session_the_parameters_name(mmdm::gui::MainWindow &window, const Wi
     const mmdm::gui::TimelineRequest &request = args.session_request;
     mmdm::gui::WindowSessionAccess binding(&window.session(), &window, mmdm::gui::has_a_real_window(),
                                            std::string("script_entry"));
-    if (request.model_path.empty() && request.project_load_path.empty()) {
+    if (args.files.model.empty() && request.project_load_path.empty()) {
         std::printf("[INFO] entry 'python': no --model and no --project-load => an EMPTY session "
                     "(the frame number and the undo stack are real; there is no geometry)\n");
         open_the_session_said_so();
         return 0;
     }
-    mmdm::gui::TimelineRequest opening = request;
-    opening.model_path.clear();
-    opening.motion_path.clear();
-    const mmdm::gui::AppOutcome opened = window.session().open_request(opening);
+    const mmdm::gui::AppOutcome opened = window.session().open_request(request);
     say_one_call(opened);
     if (!opened.ok) {
         std::fprintf(stderr, "[FAIL] entry 'python': %s\n", opened.message.c_str());
@@ -1005,9 +1002,9 @@ int open_the_session_the_parameters_name(mmdm::gui::MainWindow &window, const Wi
         }
         return true;
     };
-    if (!call_one_operator("import_model", request.model_path))
+    if (!args.files.model.empty() && !call_one_operator("import_model", args.files.model))
         return mmdm::exit_code_refused();
-    if (!request.motion_path.empty() && !call_one_operator("open_motion", request.motion_path))
+    if (!args.files.motion.empty() && !call_one_operator("open_motion", args.files.motion))
         return mmdm::exit_code_refused();
     if (args.frame_given) {
         mmdm::Params params;
