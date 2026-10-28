@@ -22,7 +22,7 @@ AppOutcome AppSession::select_row(const std::string &row, SelectMode mode, const
                             " Import PMX . VMD / Open Project), so there is no row '" +
                                 asked + "'; nothing was done");
     }
-    const RowModel model = build_row_model(session_->scene(), static_cast<int>(current_model()));
+    const RowModel model = build_row_model(session_->scene(), static_cast<int>(current_model().index));
     const Row *found = find_row(model, identity);
     if (found == nullptr) {
         return note_refusal("select_row", action,

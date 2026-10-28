@@ -17,12 +17,14 @@ std::string vec4_json(const Vec4 &value) {
            json::number(value.w) + "]";
 }
 
-bool cell_is_there(const SessionCellDecl &decl, const SessionState &state) {
+bool cell_is_there(const SessionCellDecl &decl, const SessionState &state, const SessionStateCells &cells) {
     switch (decl.when) {
     case SessionCellWhen::Always:
         return true;
     case SessionCellWhen::WithTheSession:
         return state.cells != nullptr;
+    case SessionCellWhen::WhenTheCurrentModelIsNamed:
+        return state.cells != nullptr && cells.current_model.present;
     case SessionCellWhen::WhenEvidenceIsNamed:
         return state.evidence != nullptr;
     case SessionCellWhen::WhenAppearanceIsNamed:
@@ -74,7 +76,9 @@ std::string cell_value(const SessionCellDecl &decl, const SessionState &state, c
     case SessionCell::SelectedBoneName:
         return json::quote(cells.selected_bone_name);
     case SessionCell::ModelIndex:
-        return json::integer(cells.model_index);
+        return json::integer(static_cast<long long>(cells.current_model.index));
+    case SessionCell::ModelIdentity:
+        return json::quote(cells.model_identity);
     case SessionCell::ModelReference:
         return json::quote(cells.model_reference);
     case SessionCell::Instances:
@@ -221,7 +225,8 @@ const std::vector<SessionCellDecl> &session_state_cells() {
         {SessionCell::UndoCursor, "undo_cursor", SessionCellWhen::WithTheSession},
         {SessionCell::SelectedBone, "selected_bone", SessionCellWhen::WithTheSession},
         {SessionCell::SelectedBoneName, "selected_bone_name", SessionCellWhen::WithTheSession},
-        {SessionCell::ModelIndex, "model_index", SessionCellWhen::WithTheSession},
+        {SessionCell::ModelIndex, "model_index", SessionCellWhen::WhenTheCurrentModelIsNamed},
+        {SessionCell::ModelIdentity, "model_identity", SessionCellWhen::WhenTheCurrentModelIsNamed},
         {SessionCell::ModelReference, "model_reference", SessionCellWhen::WithTheSession},
         {SessionCell::Instances, "instances", SessionCellWhen::WithTheSession},
         {SessionCell::SelectedBones, "selected_bones", SessionCellWhen::WithTheSession},
@@ -282,7 +287,7 @@ std::string session_state_text(const SessionState &state) {
     const SessionStateCells &cells = state.cells != nullptr ? *state.cells : kNoSessionObject;
     std::string out = "{";
     for (const SessionCellDecl &decl : session_state_cells()) {
-        if (!cell_is_there(decl, state))
+        if (!cell_is_there(decl, state, cells))
             continue;
         if (out.size() > 1)
             out += ",";

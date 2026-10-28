@@ -116,7 +116,7 @@ AppOutcome AppSession::build_ik_graph(bool force, const std::string &action) {
     }
     IkGraphBuildReport report;
     std::string problem;
-    if (!session_->build_ik_graph_from_model(current_model(), force, &report, &problem)) {
+    if (!session_->build_ik_graph_from_model(current_model().index, force, &report, &problem)) {
         outcome.status = "refused";
         outcome.message = problem;
         last_error_ = outcome.message;
@@ -124,7 +124,7 @@ AppOutcome AppSession::build_ik_graph(bool force, const std::string &action) {
     }
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "build_ik_graph: the constraint graph of model " + std::to_string(current_model()) +
+    outcome.message = "build_ik_graph: the constraint graph of model " + std::to_string(current_model().index) +
                       " was derived from its own PMX IK: constraints=" + std::to_string(report.constraints) + " from " +
                       std::to_string(report.ik_bones) +
                       " enabled IK bone(s), chain links=" + std::to_string(report.links) +
@@ -151,7 +151,7 @@ AppOutcome AppSession::build_controllers(bool force, const std::string &action) 
     }
     IkControllerBuildReport report;
     std::string problem;
-    if (!session_->build_controllers_from_model(current_model(), force, &report, &problem)) {
+    if (!session_->build_controllers_from_model(current_model().index, force, &report, &problem)) {
         outcome.status = "refused";
         outcome.message = problem;
         last_error_ = outcome.message;
@@ -169,7 +169,8 @@ AppOutcome AppSession::build_controllers(bool force, const std::string &action) 
     for (const std::string &line : report.refused)
         skipped += (skipped.empty() ? "" : "; ") + line;
     outcome.message =
-        "build_controllers: for model " + std::to_string(current_model()) + ", " + std::to_string(report.generated) +
+        "build_controllers: for model " + std::to_string(current_model().index) + ", " +
+        std::to_string(report.generated) +
         " constraint(s) were generated (source=controller)"
         " over " +
         std::to_string(report.chains) + " chain(s): " + chains + "; the graph now holds " +
@@ -197,7 +198,7 @@ AppOutcome AppSession::collapse_controllers(const std::string &action) {
     }
     ControllerFoldReport report;
     std::string problem;
-    if (!session_->collapse_controllers_into_plain_fk(current_model(), &report, &problem)) {
+    if (!session_->collapse_controllers_into_plain_fk(current_model().index, &report, &problem)) {
         outcome.status = "refused";
         outcome.message = problem;
         last_error_ = outcome.message;
@@ -275,7 +276,7 @@ void AppSession::reevaluate_after_edit(AppOutcome *outcome) {
 std::string AppSession::refresh_after_edit() {
     if (session_ == nullptr)
         return std::string();
-    session_->refresh_after_edit(current_model());
+    session_->refresh_after_edit(current_model().index);
     return reevaluate_at_the_live_frame();
 }
 
@@ -291,7 +292,7 @@ AppOutcome AppSession::undo_or_redo(bool undo_direction, const std::string &acti
     }
     //   撤销清空候选姿态：候选说的是"将要写进去的那一份"，编辑数据一被撤回去，它就不再是那一份了。
     session_->clear_gesture_override();
-    const std::size_t standing_before = current_model();
+    const std::size_t standing_before = current_model().index;
     const std::size_t models_before = session_->scene().models.size();
     const UndoOutcome step = undo_direction ? session_->undo(standing_before) : session_->redo(standing_before);
     const std::size_t models_after = session_->scene().models.size();
@@ -336,7 +337,7 @@ AppOutcome AppSession::select_index(int index, SelectMode mode, const char *comm
         return finish(std::move(outcome));
     }
     const Scene &scene = session_->scene();
-    const std::size_t target = model >= 0 ? static_cast<std::size_t>(model) : current_model();
+    const std::size_t target = model >= 0 ? static_cast<std::size_t>(model) : current_model().index;
     if (target >= scene.models.size()) {
         outcome.status = "refused";
         outcome.message = "selected bone #" + std::to_string(index) + " of model " + std::to_string(target) +
@@ -554,7 +555,7 @@ AppOutcome AppSession::preview_pose_component(const std::string &component, doub
     }
     const bool rotation_component = pose_component_decls()[static_cast<std::size_t>(slot)].rotation;
     const Scene &scene = session_->scene();
-    const std::size_t model = current_model();
+    const std::size_t model = current_model().index;
     if (model >= scene.models.size() || static_cast<std::size_t>(bone) >= scene.models[model].skeleton.bones.size() ||
         !the_gesture_applies_to(scene.models[model].skeleton.bones[static_cast<std::size_t>(bone)],
                                 rotation_component)) {
@@ -640,7 +641,7 @@ AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight
         return finish(std::move(outcome));
     }
     const Scene &scene = session_->scene();
-    const std::size_t model = current_model();
+    const std::size_t model = current_model().index;
     if (model >= scene.models.size()) {
         outcome.status = "refused";
         outcome.message = what + ": the current model index " + std::to_string(model) +
@@ -688,7 +689,7 @@ AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight
             last_error_ = outcome.message;
             return finish(std::move(outcome));
         }
-        const MotionRange range = session_->refresh_after_edit(current_model());
+        const MotionRange range = session_->refresh_after_edit(current_model().index);
         const std::string note = reevaluate_at_the_live_frame();
         outcome.ok = true;
         outcome.status = "ok";
@@ -1060,10 +1061,11 @@ std::vector<int> AppSession::selected_morph_indices() const {
     if (!gizmo_.has_session() || session_ == nullptr)
         return indices;
     const Scene &scene = session_->scene();
-    if (current_model() >= scene.models.size())
+    const CurrentModel standing = current_model();
+    if (!standing.present)
         return indices;
     //   名字是形态的身份，行身份里的下标由这一份模型回答：不在这一份模型里的那一条不算选中。
-    const ModelInstance &model = scene.models[current_model()];
+    const ModelInstance &model = scene.models[standing.index];
     for (const std::string &name : gizmo_.selection().morphs) {
         for (std::size_t index = 0; index < model.morphs.size(); ++index) {
             if (model.morphs[index].name != name)
@@ -1080,9 +1082,10 @@ std::vector<std::string> AppSession::selected_morph_names() const {
     if (!gizmo_.has_session() || session_ == nullptr)
         return names;
     const Scene &scene = session_->scene();
-    if (current_model() >= scene.models.size())
+    const CurrentModel standing = current_model();
+    if (!standing.present)
         return names;
-    const ModelInstance &model = scene.models[current_model()];
+    const ModelInstance &model = scene.models[standing.index];
     for (const int index : selected_morph_indices())
         names.push_back(model.morphs[static_cast<std::size_t>(index)].name);
     return names;
@@ -1103,7 +1106,7 @@ AppMorphWeight AppSession::morph_weight() const {
     out.selected = true;
     out.index = selected.back();
     const Scene &scene = session_->scene();
-    const std::size_t model = current_model();
+    const std::size_t model = current_model().index;
     out.morph = scene.models[model].morphs[static_cast<std::size_t>(out.index)].name;
     out.frame = session_->display_frame();
     if (gizmo_.evaluated_frame() != out.frame) {
@@ -1127,9 +1130,10 @@ std::vector<std::string> AppSession::selected_bone_names() const {
     if (!gizmo_.has_session() || session_ == nullptr)
         return names;
     const Scene &scene = session_->scene();
-    if (current_model() >= scene.models.size())
+    const CurrentModel standing = current_model();
+    if (!standing.present)
         return names;
-    const DeformSkeleton &skeleton = scene.models[current_model()].skeleton;
+    const DeformSkeleton &skeleton = scene.models[standing.index].skeleton;
     for (const BoneIndex bone : gizmo_.selected_bones()) {
         if (static_cast<std::size_t>(bone) < skeleton.bones.size())
             names.push_back(skeleton.bones[static_cast<std::size_t>(bone)].name);

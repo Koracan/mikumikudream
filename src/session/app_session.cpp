@@ -76,7 +76,10 @@ std::string describe_state(const AppState &state) {
     text += " bones=" + std::to_string(state.bones);
     text += " account_lines=" + std::to_string(state.account_lines);
     text += " model=" + quote(state.model_name);
-    text += " model_index=" + std::to_string(state.model_index);
+    //   没有当前模型时这两格读 "-"：0 不冒充"没有"。
+    text +=
+        " model_index=" + (state.current_model.present ? std::to_string(state.current_model.index) : std::string("-"));
+    text += " model_identity=" + (state.model_identity.empty() ? std::string("-") : state.model_identity);
     text += " instances=" + std::to_string(state.instances);
     text += " from_project=" + yes_no(state.from_project);
     text += " project=" + quote(state.project_path);
@@ -552,12 +555,20 @@ AppOutcome AppSession::begin(const char *command, const std::string &action) con
     return outcome;
 }
 
-std::size_t AppSession::current_model() const { return gizmo_.has_session() ? gizmo_.model_index() : 0; }
+CurrentModel AppSession::current_model() const {
+    //   整个会话里"现在没有当前模型"只在这里说：没有会话、或者那一份不在场景里，就是 present=false。
+    const std::size_t index = gizmo_.has_session() ? gizmo_.model_index() : 0;
+    CurrentModel cell;
+    cell.present = session_ != nullptr && gizmo_.has_session() && index < session_->scene().models.size();
+    cell.index = index;
+    return cell;
+}
 
 std::string AppSession::current_model_reference() const {
-    if (session_ == nullptr)
+    const CurrentModel standing = current_model();
+    if (session_ == nullptr || !standing.present)
         return std::string();
-    return session_->model_reference(current_model());
+    return session_->model_reference(standing.index);
 }
 
 AppState AppSession::state() const {
@@ -572,7 +583,7 @@ AppState AppSession::state() const {
     state.selected_morph = state.selected_morphs.empty() ? std::string() : state.selected_morphs.back();
     state.selected_morph_indices = selected_morph_indices();
     state.preview = preview_;
-    state.model_index = current_model();
+    state.current_model = current_model();
     //   它与"装载过什么"无关，所以在没有会话对象的那次早退之前。
     state.render_device = render_device_;
     if (session_ == nullptr)
@@ -588,8 +599,15 @@ AppState AppSession::state() const {
     state.project_path = project_path_;
     state.model_path = meta.model_path;
     state.motion_path = meta.motion_path;
-    state.model_name = state.model_index < scene.models.size() ? scene.models[state.model_index].name : meta.model_name;
-    state.model_reference = session_->model_reference(state.model_index);
+    const CurrentModel &standing = state.current_model;
+    if (standing.present) {
+        state.model_name = scene.models[standing.index].name;
+        state.model_identity = model_identity_text(scene.models[standing.index].identity);
+        state.bones = scene.models[standing.index].skeleton.bones.size();
+    } else {
+        state.model_name = meta.model_name;
+    }
+    state.model_reference = session_->model_reference(standing.index);
     state.start_frame = meta.start_frame;
     state.end_frame = static_cast<int>(session_->timeline_end());
     state.load_end_frame = meta.end_frame;
@@ -601,7 +619,6 @@ AppState AppSession::state() const {
     state.candidate_morphs = static_cast<int>(state.gesture_morphs.size());
     state.undo_depth = session_->undo_depth();
     state.undo_cursor = session_->undo_cursor();
-    state.bones = state.model_index < scene.models.size() ? scene.models[state.model_index].skeleton.bones.size() : 0;
     state.profile = meta.profile;
     state.profile_origin = meta.profile_origin;
     state.substeps = meta.substeps;
@@ -620,14 +637,15 @@ std::vector<std::string> AppSession::candidate_bone_names() const {
     std::vector<std::string> names;
     if (session_ == nullptr)
         return names;
-    const Scene &scene = session_->scene();
-    if (current_model() >= scene.models.size())
+    const CurrentModel standing = current_model();
+    if (!standing.present)
         return names;
+    const Scene &scene = session_->scene();
     const GestureOverride &candidate = session_->gesture_override();
-    const DeformSkeleton &skeleton = scene.models[current_model()].skeleton;
+    const DeformSkeleton &skeleton = scene.models[standing.index].skeleton;
     //   候选属于一个模型：当前模型读的是自己那一份，别的模型的候选一格都不算（同号骨不是同一根骨）。
     for (const GestureOverrideBone &entry : candidate.bones) {
-        if (!candidate.belongs_to(current_model()) || !entry.holds() ||
+        if (!candidate.belongs_to(standing.index) || !entry.holds() ||
             static_cast<std::size_t>(entry.bone) >= skeleton.bones.size())
             continue;
         names.push_back(skeleton.bones[static_cast<std::size_t>(entry.bone)].name);
@@ -639,11 +657,11 @@ std::vector<std::string> AppSession::candidate_morph_names() const {
     std::vector<std::string> names;
     if (session_ == nullptr)
         return names;
-    const Scene &scene = session_->scene();
-    if (current_model() >= scene.models.size())
+    const CurrentModel standing = current_model();
+    if (!standing.present)
         return names;
     const GestureOverride &candidate = session_->gesture_override();
-    if (!candidate.belongs_to(current_model()))
+    if (!candidate.belongs_to(standing.index))
         return names;
     for (const GestureOverrideMorph &entry : candidate.morphs) {
         if (entry.holds())

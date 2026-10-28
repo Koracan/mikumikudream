@@ -82,7 +82,7 @@ AppIkGraph AppSession::ik_graph() const {
         return reading;
     reading.has_session = true;
     //   主语是当前模型那一格：图、它的来源、它与这一份动作的对账都按它回答（越界由读者点名拒绝）。
-    const std::size_t model = current_model();
+    const std::size_t model = current_model().index;
     reading.model = model;
     const Scene &scene = session_->scene();
     if (model >= scene.models.size()) {
@@ -141,10 +141,11 @@ AppControllerValue AppSession::controller_value(const std::string &name, FrameIn
         return reading;
     reading.has_session = true;
     const Scene &scene = session_->scene();
-    if (current_model() >= scene.models.size())
+    const CurrentModel standing = current_model();
+    if (!standing.present)
         return reading;
     reading.has_model = true;
-    const ModelInstance &model = scene.models[current_model()];
+    const ModelInstance &model = scene.models[standing.index];
     const ControllerReading found = read_controller_value(model, name, frame);
     reading.kind = controller_kind_name(found.place.kind);
     reading.name = name;
@@ -179,11 +180,10 @@ AppOutcome AppSession::controller_value_command(AppControllerValue *reading, con
         last_error_ = outcome.message;
         return finish_a_reading(std::move(outcome));
     }
-    if (current_model() >= session_->scene().models.size()) {
+    if (!current_model().present) {
         outcome.status = "refused";
-        outcome.message = "controller_value: the current model index " + std::to_string(current_model()) +
-                          " is out of range: the scene has " + std::to_string(session_->scene().models.size()) +
-                          " model instance(s); nothing was read";
+        outcome.message = "controller_value: the scene has " + std::to_string(session_->scene().models.size()) +
+                          " model instance(s) and none of them is the current model; nothing was read";
         last_error_ = outcome.message;
         return finish_a_reading(std::move(outcome));
     }
@@ -280,7 +280,7 @@ AppOutcome AppSession::digest_command(const std::string &scope, const std::strin
 
     InteractionContext ctx;
     borrow_session_for_operator(kContentDigestOperatorName, session_.get(), &ctx);
-    ctx.active_model = current_model();
+    ctx.active_model = current_model().index;
     ctx.frame = static_cast<FrameIndex>(session_->display_frame());
     ctx.digest_sources = &sources;
 
@@ -544,7 +544,7 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
     }
     const Scene &scene = session_->scene();
     const std::vector<ModelEvaluation> &results = session_->evaluator().results();
-    const std::size_t model = current_model();
+    const std::size_t model = current_model().index;
     if (model >= scene.models.size() || model >= results.size()) {
         outcome.status = "refused";
         outcome.bones_dump_problem = "the bone exit " + quote(path) + ": the current model index " +

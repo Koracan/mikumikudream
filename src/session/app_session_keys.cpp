@@ -35,7 +35,7 @@ AppOutcome AppSession::select_key(const std::string &row, int frame, const std::
     const std::string asked = identity.text();
     if (session_ == nullptr)
         return note_refusal("select_key", action, no_session_text("select_key"));
-    const RowModel model = build_row_model(session_->scene(), static_cast<int>(current_model()));
+    const RowModel model = build_row_model(session_->scene(), static_cast<int>(current_model().index));
     const Row *found = find_row(model, identity);
     if (found == nullptr) {
         return note_refusal("select_key", action,
@@ -84,16 +84,16 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
         return finish(std::move(outcome));
     }
     const Scene &scene = session_->scene();
-    if (current_model() >= scene.models.size()) {
+    const CurrentModel standing = current_model();
+    if (!standing.present) {
         outcome.status = "refused";
-        outcome.message = "set_controller_value: the current model index " + std::to_string(current_model()) +
-                          " is out of range: the scene has " + std::to_string(scene.models.size()) +
-                          " model instance(s) - nothing was written";
+        outcome.message = "set_controller_value: the scene has " + std::to_string(scene.models.size()) +
+                          " model instance(s) and none of them is the current model - nothing was written";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     //   名字先在这里问一次（只读）：不是骨、动作里也没有这条控制器时，写入点都不碰，什么都不改。
-    const ModelInstance &model = scene.models[current_model()];
+    const ModelInstance &model = scene.models[standing.index];
     if (locate_controller(model.skeleton, model.motion, name).kind == ControllerKind::Missing) {
         outcome.status = "refused";
         outcome.message =
@@ -106,7 +106,7 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
     }
     InteractionContext ctx;
     ctx.scene = &session_->scene_for_write_back();
-    ctx.active_model = current_model();
+    ctx.active_model = standing.index;
     ctx.frame = static_cast<FrameIndex>(frame);
     ctx.journal = &session_->undo_stack();
     const ControllerEditOutcome written = [&] {
@@ -121,7 +121,7 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    const MotionRange range = session_->refresh_after_edit(current_model());
+    const MotionRange range = session_->refresh_after_edit(standing.index);
     const std::string note = reevaluate_at_the_live_frame();
     outcome.ok = true;
     outcome.status = "ok";
@@ -155,7 +155,7 @@ AppOutcome AppSession::delete_key(const std::string &action) {
                                 "', which is not a row identity any more; nothing was done");
     }
     const std::string asked = identity.text();
-    const RowModel model = build_row_model(session_->scene(), static_cast<int>(current_model()));
+    const RowModel model = build_row_model(session_->scene(), static_cast<int>(current_model().index));
     const Row *found = find_row(model, identity);
     if (found == nullptr || !row_holds_a_key(*found, selected_key_.frame)) {
         return note_refusal("delete_key", action,
@@ -178,7 +178,7 @@ AppOutcome AppSession::delete_key(const std::string &action) {
         //   一条键一条撤销项，撤销一次把那条记录原样放回去。
         EditGesture gesture(session_->undo_stack(), "delkey");
         MorphKeyRestore restore;
-        restore.model = current_model();
+        restore.model = current_model().index;
         restore.morph = found->name;
         restore.frame = static_cast<FrameIndex>(frame);
         restore.record_present = false;
@@ -187,7 +187,7 @@ AppOutcome AppSession::delete_key(const std::string &action) {
         edit = apply_morph_restore_request(*session_, restore, &session_->carrier(), true);
     } else {
         EditRequest request;
-        request.model = current_model();
+        request.model = current_model().index;
         request.kind = EditKind::Delete;
         request.frame = frame;
         request.bone = identity.index;
@@ -201,7 +201,7 @@ AppOutcome AppSession::delete_key(const std::string &action) {
                             "delete_key: refusing: the write-back seam did not delete the key (row '" + asked +
                                 "', frame " + std::to_string(frame) + "): " + edit.problem + "; nothing was written");
     }
-    const MotionRange range = session_->refresh_after_edit(current_model());
+    const MotionRange range = session_->refresh_after_edit(current_model().index);
     const std::string note = reevaluate_at_the_live_frame();
     selected_key_ = AppSelectedKey{};
     AppOutcome outcome = begin("delete_key", action);

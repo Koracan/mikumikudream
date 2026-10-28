@@ -10,6 +10,8 @@ namespace mmdm {
 enum class SessionCellWhen {
     Always,
     WithTheSession,
+    //   "当前模型有哪一份"那一格：0 份模型的会话里这一档缺席（不是报一个越界的 0）。
+    WhenTheCurrentModelIsNamed,
     WhenEvidenceIsNamed,
     WhenAppearanceIsNamed,
     WhenDigestIsNamed,
@@ -37,6 +39,8 @@ enum class SessionCell {
     SelectedBoneName,
     //   当前模型就是选择里那一格：下标与它那一份 reference 是同一个事实的两读法。
     ModelIndex,
+    //   当前模型的身份（#3 这种形式）：与下标是两件事，身份随实例走，下标随位置走。
+    ModelIdentity,
     ModelReference,
     //   场景里有几份模型（与装载/追加读数的 instances 是同一个事实）。
     Instances,
@@ -102,6 +106,13 @@ constexpr const char *kPreviewRealTime = "real-time";
 //   这一台宿主用哪个渲染器那一格的闭集文本；两个名字的拼法住在 cpu_render/renderer.h。
 std::string render_device_names_text(const std::string &separator);
 
+//   当前模型这一格：有哪一份（present=false 就是"没有"，这时 index 不被读）。0 不冒充"没有"，
+//   也没有第二个并行的布尔位：整个会话只有这一处说"现在没有当前模型"。
+struct CurrentModel {
+    bool present = false;
+    std::size_t index = 0;
+};
+
 struct SessionStateCells {
     bool has_model = false;
     bool has_motion = false;
@@ -117,7 +128,9 @@ struct SessionStateCells {
     long long undo_cursor = 0;
     long long selected_bone = -1;
     std::string selected_bone_name;
-    long long model_index = 0;
+    CurrentModel current_model;
+    //  当前模型的身份（#3）：与 model_index 同一个事实的另一种读法，也是窗口与结构视图报的那一串。
+    std::string model_identity;
     std::string model_reference;
     long long instances = 0;
     std::vector<std::string> selected_bones;

@@ -480,6 +480,15 @@ struct ModelInstance {
     }
 };
 
+//   身份写给人看的那一串只拼这一处：#3（界面与读数都读它，不是资产路径，也不是下标）。
+inline std::string model_identity_text(int identity) { return "#" + std::to_string(identity); }
+
+//   模型行与模型列表上那一条的文本（身份加名字）：两处显示同一串，所以只有这一处拼。
+inline std::string model_label_text(int identity, const std::string &name) {
+    const std::string identity_text = model_identity_text(identity);
+    return name.empty() ? identity_text : identity_text + " " + name;
+}
+
 struct SceneObject {
     enum class Kind { ModelInstance, Accessory };
     Kind kind = Kind::ModelInstance;
