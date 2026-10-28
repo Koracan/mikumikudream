@@ -24,3 +24,11 @@
 ## 判不了什么
 
 崩在退出那一刻，崩之前的读数全都在，所以"编辑数据对不对"这一半与它无关；真正要定的是退出时谁在拆什么东西（读的时候没有崩，写之后才崩）。
+
+
+## Comments
+
+这一张落地了，落地记录在 `.scratch/single-model-sweep/issues/00-a-window-that-wrote-a-key-dies-at-exit.md`
+（main `aa957398`）。要点：崩溃是三个面板的所有权错位 —— 非 QObject 的接收者往比自己活得久的控件上接了捕获
+`this` 的 lambda，`MainWindow` 先析构成员、后删控件树，拆除时 FocusOut 打进已死的 panel。
+"只有写过键才崩"不成立：写键只是"落笔把焦点留在那一格"的代理。修后四臂各 24 次全 0。
