@@ -38,7 +38,22 @@ ee881fbe test: the cross criterion says why its sample radii are safe           
 
 ## 读数对照
 
-待这一批唯一一次整档全量档跑完填（基线：`build/test-results/20261028T100453Z-fast-j14.txt`，`dc20f60f`，1988 例）。
+| | 基线 | 这一批 |
+|---|---|---|
+| 读数文件 | `20261028T100453Z-fast-j14.txt` | `20261028T170929Z-fast-j8.txt` |
+| 提交 | `dc20f60f` | `a2f5f1d`（合并 p19 之后） |
+| 用例 | 1988：passed 1988 | 2119：passed 2119 |
+| 核数 | 14 | 8 |
+
+`readings compare` 的结论：`cases 1988 -> 2119`、`passed 1988 -> 2119`，两边 failed / errored 都是 0；153 个模块从 `record: none` 变成 `present`（这一批新写的判据模块与几个改名后的用例）；`present -> none` 的用例逐一对应到改名（`test_64` / `test_141` / `test_261` 那几例），没有模块被删。
+
+这一批唯一一次整档全量档（`--tier full -j 8`）：`cases=2297 passed=2291 failed=3 errored=3`，**六条红全在 `test_61_the_structure_view_and_properties`**，见下面那条未了的事。自检档：`cases=398 passed=397`，唯一那条红（本模块的 sha256 守卫）当场修掉之后 398 全绿。
+
+## 一件未了的事：`test_61` 在这一批之后红了
+
+- 基线 `dc20f60f` 的一个干净工作树里跑 `test_61_*`：`cases=12 passed=12` **全绿**。
+- 这一批之后的干净工作树（`.dsh/wt/p19`，代码与 main 相同）里跑同一套：`cases=12 passed=6 failed=3 errored=3`，理由两条——`[WARN] fell back to the MMDM_PYTHON_HOME` 与 `[FAIL] gui window probe: one of the ones named above did not hold (rc=2)`，三例 ERROR 是 `KeyError`。
+- 所以它不是"老环境红"，是这一批带出来的，而且**没有修**。最可能的根因是同一个窗口进程在退出时崩（`.scratch/editing-pool/issues/20-a-window-that-wrote-a-key-dies-at-exit.md` 里那条：写过一条键的窗口在退出时 `0xC0000005`，四分之一到三分之一的概率），`test_61` 的脚本刚好足够长、也真的落过笔。这条留给下一个人：先按 issue 20 的最小脚本把崩治掉，再看 `test_61` 是不是自己就绿了。
 
 ## 逐条核 spec 的"不做什么"
 
