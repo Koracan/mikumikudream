@@ -744,6 +744,12 @@ WINDOW_COLD_START_BUDGETS = {
         " link-time fact, only readable inside the program that has the interface layer), which builds no window."
         " 3 is what the worker's own counter reads: every counter-proof of this module is arithmetic over those"
         " runs' own readings"),
+    "test_269_a_key_can_extend_the_span": (1, "ONE offscreen launch carries the whole window arm: one"
+        " session opens the fixture pair, reads the time view's visible interval, writes one key past the motion's"
+        " end through the session operator that recomputes the end, and reads the interval again - both readings"
+        " are that one live panel's own cells, and the rest of the module (the four entry points, the two"
+        " refusals, the saved document) runs on a host with no window, which costs this row no window at all."
+        " 1 is what the worker's own counter reads"),
 }
 
 WINDOWLESS_HOST_MODULES = {
@@ -1251,6 +1257,11 @@ WINDOW_HOST_REASONS = {
         " title (QWidget::windowTitle, the only place the star can be). A host with no window has neither a"
         " status bar to print into nor a title to set, and the star's whole point is that a person looking at"
         " that window does not close an unsaved project",
+    "test_269_a_key_can_extend_the_span": "[window-run] what stays on a window is the time view's own"
+        " visible interval end (the time_view reading's end_frame): that cell is a live panel's copy of the"
+        " session's end and exists nowhere a widget is not attached. Everything else this module judges (the"
+        " session's end_frame, the four entry points, the two refusals, the saved project's largest key frame)"
+        " is read on a host with no interface layer, which costs this row no window",
 }
 
 # 数窗口冷启的钩子按可执行文件名认，不依赖 PATH 与环境变量，任何机器上数的是同一件事
