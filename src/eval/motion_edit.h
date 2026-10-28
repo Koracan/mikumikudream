@@ -40,6 +40,28 @@ EditOutcome apply_morph_key_restore(InteractionContext &ctx, const MorphKeyResto
 constexpr const char *kMorphSetKeyOperatorName = "motion_set_morph_key";
 constexpr const char *kMorphRestoreRecordOperatorName = "motion_restore_morph_record";
 
+// 一条通道一条曲线：骨骼键的四条（平移 x/y/z、旋转），一次写一条。形态键本来没有插值，不在这一批；
+// 相机键的六条也不在这一批。
+enum class BoneCurveChannel { TranslationX, TranslationY, TranslationZ, Rotation };
+
+// 通道名的闭集：参数表与写入点读同一份（"写进去的是哪一条"只有这一个来源）。
+constexpr const char *kBoneCurveChannelNames = "translation_x,translation_y,translation_z,rotation";
+const char *bone_curve_channel_name(BoneCurveChannel channel);
+bool bone_curve_channel_from_name(const std::string &name, BoneCurveChannel *out);
+
+struct BoneKeyCurveEdit {
+    std::size_t model = 0;
+    std::string bone;
+    FrameIndex frame = 0;
+    BoneCurveChannel channel = BoneCurveChannel::TranslationX;
+    InterpolationCurve curve;
+};
+
+// 写一条已经存在的键的一条曲线：这个写入者从不新建键（曲线没有键就无处可放）。
+// 四条数与这条键原来那一条逐格相同 → 整条拒绝并点名，不写、不涨撤销（"一次不改动什么的那一下不算一次"）。
+// 写下去就清掉这份键的 VMD 原块：判"这条键被改过没有"只有"原块还在不在"这一个来源，导出于是退回规范编码。
+EditOutcome apply_bone_key_curve(InteractionContext &ctx, const BoneKeyCurveEdit &edit);
+
 enum class ControllerKind { Missing = 0, Bone, Controller };
 const char *controller_kind_name(ControllerKind kind);
 

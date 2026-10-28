@@ -2,6 +2,7 @@
 
 #include "core/switch.h"
 #include "eval/ik_cli_text.h"
+#include "eval/motion_edit.h"
 #include "operators/interaction_context.h"
 #include "operators/registry.h"
 #include "session/editor_camera.h"
@@ -439,6 +440,73 @@ OperatorResult run_keypose(SessionMarker &marker, const Params &params, const st
     const std::string bone = mmdm::param_text(params, "bone");
     return the_answer(session, "keypose",
                       SessionLibraryDoor::keypose(session, bone == "None" ? std::string() : bone, frame), surface);
+}
+
+namespace {
+
+//   set_key_curve 的参数：哪一条通道、那四条数。闭集与范围都在这里拒绝（参数表把它们再声明一次给读者）。
+struct CurveWriteRequest {
+    std::string bone;
+    int frame = 0;
+    std::string channel;
+    InterpolationCurve curve;
+};
+
+std::string parse_curve_write(const Params &params, CurveWriteRequest *out) {
+    out->bone = mmdm::param_text(params, "bone");
+    if (out->bone.empty() || out->bone == "None") {
+        return "set_key_curve: refusing: it has to name the bone whose key is rewritten -- a curve belongs to one"
+               " bone's own key, and an unnamed write would have no target; nothing was done";
+    }
+    if (const std::string bad = mmdm::param_integer(params, "set_key_curve", "frame", &out->frame); !bad.empty())
+        return bad;
+    out->channel = mmdm::param_text(params, "channel");
+    BoneCurveChannel channel = BoneCurveChannel::TranslationX;
+    if (!mmdm::bone_curve_channel_from_name(out->channel, &channel)) {
+        return "set_key_curve: refusing: '" + out->channel + "' is not one of the four channels (" +
+               std::string(mmdm::kBoneCurveChannelNames) +
+               ") - one channel one curve, and a key has no fifth one;"
+               " nothing was done";
+    }
+    const std::string curve = mmdm::param_text(params, "curve");
+    const std::vector<std::string> parts = mmdm::ik_split(curve, ',');
+    if (parts.size() != 4) {
+        return "set_key_curve: refusing: the curve needs four comma separated whole numbers (x1,y1,x2,y2), got '" +
+               curve + "'; nothing was done";
+    }
+    std::uint8_t values[4] = {0, 0, 0, 0};
+    for (std::size_t i = 0; i < 4; i++) {
+        long long number = 0;
+        if (!mmdm::ik_parse_int(parts[i], number) || number < 0 || number > 255) {
+            return "set_key_curve: refusing: the curve's numbers are whole numbers in 0..255 (the VMD format's"
+                   " quantisation), and '" +
+                   mmdm::ik_trim(parts[i]) + "' is not one of them (in '" + curve + "'); nothing was done";
+        }
+        values[i] = static_cast<std::uint8_t>(number);
+    }
+    out->curve = InterpolationCurve{values[0], values[1], values[2], values[3]};
+    return {};
+}
+
+}
+
+std::string refusal_set_key_curve(const SessionMarker *session, const Params &params, const std::string &) {
+    if (const std::string early = before_touching_the_session(session, "set_key_curve"); !early.empty())
+        return early;
+    CurveWriteRequest request;
+    return parse_curve_write(params, &request);
+}
+OperatorResult run_set_key_curve(SessionMarker &marker, const Params &params, const std::string &surface) {
+    const std::string early = refusal_set_key_curve(&marker, params, surface);
+    if (!early.empty())
+        return the_refusal(early);
+    CurveWriteRequest request;
+    (void)parse_curve_write(params, &request);
+    AppSession &session = the_session(marker);
+    return the_answer(
+        session, "set_key_curve",
+        SessionLibraryDoor::set_key_curve(session, request.bone, request.frame, request.channel, request.curve),
+        surface);
 }
 
 std::string refusal_undo(const SessionMarker *session, const Params &, const std::string &) {
@@ -911,6 +979,7 @@ const SessionDeclImpl kEditPoseRow{run_edit_pose, refusal_edit_pose};
 const SessionDeclImpl kEditMorphRow{run_edit_morph, refusal_edit_morph};
 const SessionDeclImpl kKeyposeRow{run_keypose, refusal_keypose};
 const SessionDeclImpl kSetControllerValueRow{run_set_controller_value, refusal_set_controller_value};
+const SessionDeclImpl kSetKeyCurveRow{run_set_key_curve, refusal_set_key_curve};
 const SessionDeclImpl kUndoRow{run_undo, refusal_undo};
 const SessionDeclImpl kRedoRow{run_redo, refusal_redo};
 const SessionDeclImpl kSetPreviewRow{run_set_preview, refusal_set_preview};

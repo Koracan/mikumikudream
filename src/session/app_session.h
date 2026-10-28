@@ -631,6 +631,9 @@ class AppSession : public mmdm::SessionMarker {
     AppOutcome keypose(const std::string &bone_name, int frame, const std::string &action = std::string());
     AppOutcome set_controller_value(const std::string &name, int frame, bool has_position, const Vec3 &position,
                                     bool has_rotation, const Vec4 &rotation, const std::string &action = std::string());
+    //   一条键的一条插值曲线：骨骼键的四条通道里的一条，一次写一条；这个写入者从不新建键。
+    AppOutcome set_key_curve(const std::string &bone, int frame, const std::string &channel,
+                             const InterpolationCurve &curve, const std::string &action = std::string());
     AppOutcome select_key(const std::string &row, int frame, const std::string &action = std::string());
     AppOutcome delete_key(const std::string &action = std::string());
     AppOutcome undo(const std::string &action = std::string());
