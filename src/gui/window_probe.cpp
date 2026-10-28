@@ -1179,11 +1179,11 @@ int runWindowScript(const WindowScriptRequest &args, int argc, char **argv) {
                       " (size zero) - the widget has not been laid out yet => this picture means nothing."
                       " (assembly and picking use the same pair; 0x0 is always a named refusal and a constant is never "
                       "substituted.)";
-        } else if (!window.session().has_session()) {
-            refusal = "--shot: there is NO SESSION yet (first File -> New Project / Import PMX . VMD,"
-                      " or one --script that calls open_model / open_motion) - "
-                      "the gap registered in item 7 is exactly that there is no picture of a real window WITH a model "
-                      "loaded.";
+        } else if (window.session().state().instances == 0) {
+            refusal = "--shot: this session holds NO MODEL (an empty project: first File -> Import PMX . VMD /"
+                      " Open Project, or one --script that calls open_model / open_motion) - what would be captured"
+                      " is the empty scene, not a model, and the gap registered in item 7 is exactly that there is"
+                      " no picture of a real window WITH a model loaded.";
         }
         if (!refusal.empty()) {
             std::fprintf(stderr, "[FAIL] %s\n", refusal.c_str());
