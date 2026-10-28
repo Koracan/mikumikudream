@@ -346,7 +346,25 @@ bool AppSession::reload_with_profile(const std::string &profile, std::string *er
     //   一份还没存过文件的空工程：换 profile 就是重开同一份空工程（它没有模型可装载）。
     if (session_->scene().models.empty())
         return open_an_empty_project(error);
-    return load(model_path_, motion_path_, error);
+    //   从模型路径开出来的会话不再按"模型路径 + 动作路径"重开：那会把两份模型与它们各自的动作用路径覆盖掉。
+    const CurrentModel standing = current_model();
+    if (!session_->switch_profile(profile, error))
+        return false;
+    session_generation_++;
+    phase_totals_reset();
+    selected_key_ = AppSelectedKey{};
+    gizmo_.clear_selection();
+    if (standing.present)
+        gizmo_.stand_on_the_model(standing.index);
+    resident_assembly_.forget_the_batch();
+    session_->go_to(static_cast<FrameIndex>(session_->meta().start_frame));
+    if (!session_->last_error().empty()) {
+        if (error != nullptr)
+            *error = session_->last_error();
+        return false;
+    }
+    save_point_edit_version_ = session_->edit_version();
+    return true;
 }
 
 AppOutcome AppSession::toggle_physics(const std::string &action) {
