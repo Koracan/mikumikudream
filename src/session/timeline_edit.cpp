@@ -138,8 +138,10 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model
         out.frame = static_cast<int>(subject.frame);
     }
     out.graph_sha256_before = ik_graph_sha256(model);
-    //   这一步之后的当前模型：调用者点名的那一格；撤销一次追加会把它改到还在的那一个上。
+    //   这一步之后的当前模型：调用者点名的那一格；撤销一次追加会把它改到还在的那一个上，
+    //   撤销一次重排会让它跟着自己那一份实例换位置（下面那一条 delta 自己算）。
     out.landed_model = model;
+    const int standing_identity = model < scene_.models.size() ? scene_.models[model].identity : 0;
 
     const std::size_t count = entry->deltas.size();
     for (std::size_t step = 0; step < count; step++) {
@@ -194,6 +196,35 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model
                     out.landed_model = model;
             }
             note_edit_data_may_have_changed();
+            if (step + 1 == count)
+                out.ok = true;
+            continue;
+        }
+        if (delta.kind == EditDeltaKind::ModelMove) {
+            const ModelMoveDelta &move = delta.model_move;
+            //   这一笔说的是哪一份实例、它从哪儿挪到哪儿：撤销把它从 to 挪回 from，重做把它从 from 挪到 to。
+            //   先按身份认它现在站在哪儿：记下来的位置若对不上，这一笔不是"再挪一次"就能恢复的那一份。
+            const std::size_t leaving = undo_direction ? move.to : move.from;
+            const std::size_t landing = undo_direction ? move.from : move.to;
+            const std::size_t standing = index_of_the_model(move.identity);
+            if (standing != leaving) {
+                out.problem = std::string("undo stack: ") + action + " was refused while restoring the " +
+                              std::to_string(step + 1) + "/" + std::to_string(count) +
+                              "-th delta (a model move): the model " + model_identity_text(move.identity) +
+                              " stands at position " + std::to_string(standing) + " and this record left it at " +
+                              std::to_string(leaving) + " (the scene holds " + std::to_string(scene_.models.size()) +
+                              " model instance(s)). The cursor does NOT move (this step did not happen); the ones"
+                              " already applied stay in the data truthfully";
+                break;
+            }
+            move_the_model_slot(leaving, landing);
+            note_edit_data_may_have_changed();
+            cache_.clear();
+            frames_.clear();
+            //   撤销一次重排之后会话该按哪一份回答：调用者站着的那一份实例（它自己也可能被这一次挪动搬走了）。
+            const std::size_t standing_after = index_of_the_model(standing_identity);
+            if (standing_after < scene_.models.size())
+                out.landed_model = standing_after;
             if (step + 1 == count)
                 out.ok = true;
             continue;
@@ -334,6 +365,109 @@ std::size_t TimelineSession::append_model(ModelInstance instance) {
 }
 
 int TimelineSession::allocate_model_identity() { return ++identity_cursor_; }
+
+namespace {
+
+//   一条向量里的一项挪位置：挪的是这几条向量里的同一份实例，所以只有这一处写法。
+template <typename Entry> void move_the_entry(std::vector<Entry> &entries, std::size_t from, std::size_t to) {
+    if (from == to || from >= entries.size() || to >= entries.size())
+        return;
+    Entry held = std::move(entries[from]);
+    entries.erase(entries.begin() + static_cast<std::ptrdiff_t>(from));
+    entries.insert(entries.begin() + static_cast<std::ptrdiff_t>(to), std::move(held));
+}
+
+std::string identities_text(const std::vector<std::string> &order) {
+    std::string out;
+    for (const std::string &identity : order)
+        out += (out.empty() ? "" : ",") + identity;
+    return out;
+}
+
+}
+
+void TimelineSession::move_the_model_slot(std::size_t from, std::size_t to) {
+    move_the_entry(scene_.models, from, to);
+    //   每一份模型自己那一张图住在它自己那一格：图跟着实例走，不跟着位置走。
+    ik_graphs_.resize(std::max(ik_graphs_.size(), scene_.models.size()));
+    move_the_entry(ik_graphs_, from, to);
+    //   工程文件里那一段（它的来源引用与动作来源）也是按位置写的，于是它跟着同一份实例走。没有工程的会话
+    //   这一格本来就是空的：铺开它会让 from_project() 说"这是一份工程"。
+    if (!project_.models.empty()) {
+        project_.models.resize(std::max(project_.models.size(), scene_.models.size()));
+        move_the_entry(project_.models, from, to);
+    }
+}
+
+std::size_t TimelineSession::index_of_the_model(int identity) const {
+    for (std::size_t index = 0; index < scene_.models.size(); index++) {
+        if (scene_.models[index].identity == identity)
+            return index;
+    }
+    return scene_.models.size();
+}
+
+std::string TimelineSession::model_identity_cell(std::size_t index) const {
+    if (index >= scene_.models.size())
+        return std::string();
+    const char *text = mmdm::environment("MMDM_MODEL_IDENTITY_FROM_POSITION");
+    const bool from_the_position = text != nullptr && std::strcmp(text, "1") == 0;
+    return model_identity_text(from_the_position ? static_cast<int>(index) + 1 : scene_.models[index].identity);
+}
+
+std::vector<std::string> TimelineSession::model_order() const {
+    std::vector<std::string> order;
+    order.reserve(scene_.models.size());
+    for (std::size_t index = 0; index < scene_.models.size(); index++)
+        order.push_back(model_identity_cell(index));
+    return order;
+}
+
+bool TimelineSession::move_the_model(int identity, std::size_t to, std::string *problem) {
+    if (problem != nullptr)
+        problem->clear();
+    const auto refuse = [problem](const std::string &message) {
+        if (problem != nullptr)
+            *problem = message;
+        return false;
+    };
+    const std::size_t from = index_of_the_model(identity);
+    if (from >= scene_.models.size()) {
+        return refuse("the scene holds " + std::to_string(scene_.models.size()) + " model instance(s) (" +
+                      (scene_.models.empty() ? std::string("none") : identities_text(model_order())) +
+                      ") and none of them carries the identity " + model_identity_text(identity) +
+                      ": a position is not an identity, so this is refused by name instead of being read as the"
+                      " model 0");
+    }
+    if (to >= scene_.models.size()) {
+        return refuse("the scene holds " + std::to_string(scene_.models.size()) +
+                      " model instance(s) and only the"
+                      " positions 0.." +
+                      std::to_string(scene_.models.size() - 1) + " exist (asked for position " + std::to_string(to) +
+                      ")");
+    }
+    if (from == to) {
+        return refuse(model_identity_text(identity) + " already stands at position " + std::to_string(to) +
+                      ": a gesture that changes nothing is not a gesture, so nothing was moved and no undo entry"
+                      " was made");
+    }
+    move_the_model_slot(from, to);
+    note_edit_data_may_have_changed();
+    //   顺序是世界输入（一份模型的刚体属于它站的那个位置），所以世界不能再按旧的位置把那几批刚体写回模型：
+    //   清掉这一帧的驻留状态，让下一次要世界的读按新的顺序重建它。
+    cache_.clear();
+    frames_.clear();
+    if (world_starts_over())
+        world_frame_ = -1;
+    else
+        world_results_stale_ = true;
+    log_.push_back("[INFO] timeline: the model " + model_identity_text(identity) + " moved from position " +
+                   std::to_string(from) + " to " + std::to_string(to) + "; the order is now " +
+                   identities_text(model_order()) +
+                   " (the order is edit data: one gesture, one entry; the bodies of"
+                   " a model are the bodies of its position, so the world is rebuilt on the next read)");
+    return true;
+}
 
 bool TimelineSession::remove_the_model(std::size_t model, ModelRemoveDelta *taken, std::string *problem) {
     if (problem != nullptr)

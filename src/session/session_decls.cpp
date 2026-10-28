@@ -217,6 +217,32 @@ const std::vector<SessionDecl> &session_decls() {
          " add_model(path)",
          SessionDeclKind::Action, SessionDeclContext::Session, false, "", SessionDeclFaceKind::Interactive,
          OperatorVisibility::Visible, gui::kAddModelRow},
+        {"move_model",
+         {
+             {"identity",
+              "the model to move, by the identity the readings report (#3): a position is not an identity, so a"
+              " number without the #, or one no model of this scene carries, is refused by name",
+              "", "", true, kWayInvoke, ParamType::Text},
+             {"to",
+              "the position in the scene's order that model moves to, as a whole number (0 is the first); a"
+              " position this scene does not have, and the one the model already stands on, are refused by name",
+              "", "", true, kWayInvoke, ParamType::Integer},
+         },
+         "move one model instance to another position in the scene's order: the order is edit data, so one call is"
+         " one gesture = one undo entry, the order is what the project file saves, and undo puts it back. Nothing"
+         " but the order moves: every model keeps its own identity, its own motion, its own transform and its own"
+         " constraint graph, and the current model stays the model it was - an instance, not a position - even when"
+         " it is the one that moved. A swap is this same operator: two neighbouring models swap in ONE call (from"
+         " either side of the pair, with one order and one document), two models far apart swap in two calls. The"
+         " assembly and the physics world are built in this order, so a new order is a new world:"
+         " move_model(identity, to)",
+         SessionDeclKind::Action,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
+         gui::kMoveModelRow},
         {"open_motion",
          {{"path", "the VMD file to load into the session", "", "", true, kWayInvoke, ParamType::Text}},
          "load a VMD into the session: open_motion(path)",

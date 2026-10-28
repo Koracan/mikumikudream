@@ -111,11 +111,18 @@ std::string model_remove_delta_text(const ModelRemoveDelta &taken) {
            ",graph_bytes=" + std::to_string(taken.graph_text.size()) + "]";
 }
 
+std::string model_move_delta_text(const ModelMoveDelta &move) {
+    return "delta[kind=model_move,identity=#" + std::to_string(move.identity) + ",from=" + std::to_string(move.from) +
+           ",to=" + std::to_string(move.to) + "]";
+}
+
 std::string edit_delta_text(const EditDelta &delta) {
     if (delta.kind == EditDeltaKind::ModelAppend)
         return model_append_delta_text(delta.model_append);
     if (delta.kind == EditDeltaKind::ModelRemove)
         return model_remove_delta_text(delta.model_remove);
+    if (delta.kind == EditDeltaKind::ModelMove)
+        return model_move_delta_text(delta.model_move);
     if (delta.kind == EditDeltaKind::IkGraph)
         return graph_image_delta_text(delta.graph_image);
     if (delta.kind == EditDeltaKind::MorphKey)

@@ -620,6 +620,17 @@ class TimelineSession {
     //   按记录把那一份放回它原来那个下标（撤销一次删除）：身份、动作、形态权重、约束图都是它自己那一份。
     std::size_t restore_the_model(const ModelRemoveDelta &taken);
 
+    //   场景的次序是编辑数据：一份模型实例（连同它自己那一格约束图、工程文件里那一段）挪到另一个位置。
+    //   身份、动作、变换与图都不动，只有位置变；一次调用是一条记录（挪到自己已经在的位置按名拒绝）。
+    bool move_the_model(int identity, std::size_t to, std::string *problem);
+    //   顺序的读法只此一处：场景里每一份的身份，按位置序（窗口、读数与工程文件读的是同一个向量）。
+    std::vector<std::string> model_order() const;
+    //   身份是它自己的那一份住在哪儿；没有它时答 scene_.models.size()（读者按名拒绝，不读成 0）。
+    std::size_t index_of_the_model(int identity) const;
+    //   第 index 份的身份（#3 这种形式），状态行与顺序那一格读它。反证缝：$MMDM_MODEL_IDENTITY_FROM_POSITION=1
+    //   时按位置算号，"身份不随位置变"那几条判据必红。
+    std::string model_identity_cell(std::size_t index) const;
+
     const CarrierVerdict &carrier() const { return carrier_; }
 
     //   工程文件里每一份模型各写自己那一张图（下标就是它住哪一格）。
@@ -670,6 +681,8 @@ class TimelineSession {
     FrameIndex true_max_key_frame(std::size_t model) const;
     //   身份的分配器只此一处：池自己记着发到哪个号，只增不减，于是删除不回收、重做不发第二个。
     int allocate_model_identity();
+    //   三处一起挪的那一处：场景的模型向量、逐模型那一格约束图、工程文件里按位置写的那一段。
+    void move_the_model_slot(std::size_t from, std::size_t to);
     void fill_project_document(const std::string &path, std::size_t model, ProjectDocument *doc) const;
     //   这一份模型那一格图：下标就是它住哪一格（越界在读者那一侧拒绝，这里不悄悄扩展成 0）。
     IkGraphSlot &slot_at(std::size_t model);

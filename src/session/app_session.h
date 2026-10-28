@@ -85,6 +85,8 @@ struct AppState {
     std::string model_reference;
     //   场景里有几份模型：装载与追加的读数与这一格读的是同一个数（Scene::models 的大小）。
     std::size_t instances = 0;
+    //   场景的顺序（每一份的身份，位置序）：顺序是编辑数据，所以在读数里它自己是一格，不由下标反推。
+    std::vector<std::string> model_order;
     int frame = -1;
     int world_frame = -1;
     int start_frame = 0;
@@ -621,6 +623,8 @@ class AppSession : public mmdm::SessionMarker {
     AppOutcome new_project(const std::string &action = std::string());
     AppOutcome open_model(const std::string &path, const std::string &action = std::string());
     AppOutcome add_model(const std::string &path, const std::string &action = std::string());
+    //   重排：把身份是 identity 的那一份挪到第 to 位（顺序是编辑数据：一次手势一条记录，可撤销、进工程文件）。
+    AppOutcome move_model(const std::string &identity, long long to, const std::string &action = std::string());
     AppOutcome open_motion(const std::string &path, const std::string &action = std::string());
     AppOutcome open_project(const std::string &path, const std::string &action = std::string());
     AppOutcome save_project(const std::string &path, const std::string &action = std::string());
@@ -690,6 +694,11 @@ class AppSession : public mmdm::SessionMarker {
     void reevaluate_after_edit(AppOutcome *outcome);
     void fill_appearance_from(AppOutcome *outcome, const AppViewport &assembly);
     void fill_edit(AppOutcome *outcome, const GizmoOpResult &result);
+    //   当前模型按身份认：场景重排之后它跟着自己那一份实例换位置，找不到那一份时落到 fallback 上。
+    //   答它这一步落在哪一份上。
+    std::size_t follow_the_current_model_identity(int identity, std::size_t fallback);
+    //   此刻站着的正是哪一份实例（没有会话或没有当前模型时是 0）。
+    int identity_of_the_current_model() const;
     AppOutcome select_index(int index, SelectMode mode, const char *command, const std::string &action,
                             const std::string &extra, long long model = -1);
     AppPose read_pose();

@@ -405,6 +405,8 @@ class GizmoSession {
     void clear_selection();
     //   当前模型换到另一份（追加之后、撤销把它拿掉之后）：骨属于另一份，所以选择清空。
     void stand_on_the_model(std::size_t model);
+    //   场景重排：当前模型还是那一份实例，只是它换了个位置 —— 选择属于那一份模型，所以骨一根不动，只换下标。
+    void the_current_model_moved_to(std::size_t model) { selection_.model = model; }
     //   结构视图里点一行控制器（或者脚本点名一个名字）：选中的是它自己，骨那一组不再兼任。
     void select_controller(const std::string &name, SelectMode mode);
     //   结构视图里点一行形态：选中的是这一组形态（名字即身份），骨与控制器那一格不再兼任。

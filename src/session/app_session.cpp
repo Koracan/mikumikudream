@@ -604,10 +604,12 @@ AppState AppSession::state() const {
     state.project_path = project_path_;
     state.model_path = meta.model_path;
     state.motion_path = meta.motion_path;
+    //   顺序与"这第几份是谁"读的是会话的同一处：模型的向量只有一处，身份那一格只有一种拼法。
+    state.model_order = session_->model_order();
     const CurrentModel &standing = state.current_model;
     if (standing.present) {
         state.model_name = scene.models[standing.index].name;
-        state.model_identity = model_identity_text(scene.models[standing.index].identity);
+        state.model_identity = session_->model_identity_cell(standing.index);
         state.bones = scene.models[standing.index].skeleton.bones.size();
     } else {
         state.model_name = meta.model_name;

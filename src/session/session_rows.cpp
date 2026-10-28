@@ -201,6 +201,34 @@ OperatorResult run_add_model(SessionMarker &marker, const Params &params, const 
                       surface);
 }
 
+//   重排的寻址：一份模型的身份（#3）与一个位置。两个都写成数，但不是同一件事 —— 位置不是身份。
+std::string refusal_move_model(const SessionMarker *session, const Params &params, const std::string &) {
+    if (const std::string early = before_touching_the_session(session, "move_model"); !early.empty())
+        return early;
+    const std::string identity = mmdm::param_text(params, "identity");
+    bool well_formed = identity.size() > 1 && identity[0] == '#';
+    for (std::size_t at = 1; well_formed && at < identity.size(); at++)
+        well_formed = identity[at] >= '0' && identity[at] <= '9';
+    if (!well_formed || identity == "#0") {
+        return std::string("move_model: refusing: --identity '") + identity +
+               "' is not an identity (the readings report one as #3, a positive number, and a position is not an"
+               " identity); nothing was done";
+    }
+    int to = 0;
+    return mmdm::param_integer(params, "move_model", "to", &to);
+}
+
+OperatorResult run_move_model(SessionMarker &marker, const Params &params, const std::string &surface) {
+    const std::string early = refusal_move_model(&marker, params, surface);
+    if (!early.empty())
+        return the_refusal(early);
+    int to = 0;
+    (void)mmdm::param_integer(params, "move_model", "to", &to);
+    AppSession &session = the_session(marker);
+    return the_answer(session, "move_model",
+                      SessionLibraryDoor::move_model(session, mmdm::param_text(params, "identity"), to), surface);
+}
+
 std::string refusal_open_motion(const SessionMarker *session, const Params &, const std::string &) {
     return before_touching_the_session(session, "open_motion");
 }
@@ -985,6 +1013,7 @@ const SessionDeclImpl kDigestRow{run_digest, refusal_digest};
 const SessionDeclImpl kNewProjectRow{run_new_project, refusal_new_project};
 const SessionDeclImpl kOpenModelRow{run_open_model, refusal_open_model};
 const SessionDeclImpl kAddModelRow{run_add_model, refusal_add_model};
+const SessionDeclImpl kMoveModelRow{run_move_model, refusal_move_model};
 const SessionDeclImpl kOpenMotionRow{run_open_motion, refusal_open_motion};
 const SessionDeclImpl kOpenProjectRow{run_open_project, refusal_open_project};
 const SessionDeclImpl kSaveProjectRow{run_save_project, refusal_save_project};

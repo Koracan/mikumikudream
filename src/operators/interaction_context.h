@@ -44,7 +44,7 @@ struct MorphKeyDelta {
     MorphKeyframe after;
 };
 
-enum class EditDeltaKind { BoneKey, IkGraph, ControllerKeys, IkSwitch, MorphKey, ModelAppend, ModelRemove };
+enum class EditDeltaKind { BoneKey, IkGraph, ControllerKeys, IkSwitch, MorphKey, ModelAppend, ModelRemove, ModelMove };
 
 struct BoneKeyDelta {
     std::size_t model = 0;
@@ -110,6 +110,14 @@ struct ModelRemoveDelta {
     std::string graph_origin;
 };
 
+//   一次重排的一笔：哪一份实例（按身份认，位置只说它原先站在哪儿）从哪个位置挪到了哪个位置。两个位置都记下来，
+//   所以撤销不必回到那一份场景去问它原来在哪儿：把这一份从 to 挪回 from 就是原来那一个顺序。
+struct ModelMoveDelta {
+    int identity = 0;
+    std::size_t from = 0;
+    std::size_t to = 0;
+};
+
 struct IkGraphDelta {
     std::size_t model = 0;
     std::string source_before;
@@ -129,6 +137,7 @@ struct EditDelta {
     MorphKeyDelta morph;
     ModelAppendDelta model_append;
     ModelRemoveDelta model_remove;
+    ModelMoveDelta model_move;
 };
 
 class EditJournal {
