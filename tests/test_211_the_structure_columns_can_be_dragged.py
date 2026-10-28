@@ -26,6 +26,7 @@ for _extra in (HERE, os.path.join(ROOT, "tools")):
     if _extra not in sys.path:
         sys.path.insert(0, _extra)
 
+from door_support import door_script  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
 import account_declaration_support  # noqa: E402
 import tmp_root  # noqa: E402
@@ -71,8 +72,7 @@ def cell(tag, name):
     say(tag, name, mmdm.invoke_operator("state")["data"])
 
 
-mmdm.invoke_operator("open_model", path=@MODEL@)
-mmdm.invoke_operator("open_motion", path=@MOTION@)
+@DOOR@
 mmdm.invoke_operator("select_bone", index=1)
 
 view("VIEW", "loaded")
@@ -149,7 +149,7 @@ _RUNS = {}
 def the_run(stem="columns"):
     """整支模块共用一扇窗口：这一跑就是整串动作，每个用例只读它自己那几行读数。"""
     if stem not in _RUNS:
-        body = (SCRIPT.replace("@MODEL@", repr(MODEL)).replace("@MOTION@", repr(MOTION))
+        body = (SCRIPT.replace("@DOOR@", door_script(MODEL, MOTION))
                 .replace("@PROJECT_BEFORE@", repr(PROJECT_BEFORE))
                 .replace("@PROJECT_AFTER_DISPLAY@", repr(PROJECT_AFTER_DISPLAY))
                 .replace("@PROJECT_EDITED@", repr(PROJECT_EDITED)))

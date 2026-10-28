@@ -31,6 +31,7 @@ for _path in (HERE, os.path.join(ROOT, "tools"), os.path.join(ROOT, "benchmarks"
         sys.path.insert(0, _path)
 
 from control_port_support import Port   # noqa: E402
+from door_support import door_script   # noqa: E402
 
 HAND_OVER_PHASE = "viewport_beat_hand_over"
 UPLOAD_AND_DRAW_PHASE = "viewport_beat_upload_and_draw"
@@ -53,8 +54,7 @@ MIN_BEATS = 5
 OFFSCREEN = "offscreen"
 DISPLAY = "windows"
 
-OPEN_MODEL = "mmdm.invoke_operator('open_model', path=%r)['data']" % PENDULUM_MODEL
-OPEN_MOTION = "mmdm.invoke_operator('open_motion', path=%r)['data']" % PENDULUM_MOTION
+DOOR = door_script(PENDULUM_MODEL, PENDULUM_MOTION)
 SET_REAL_TIME = "mmdm.invoke_operator('set_preview', name='real-time')['data']"
 
 
@@ -129,8 +129,7 @@ class BeatWindow(object):
         return self.port.ask_json({"op": "run_script", "script": "import mmdm\n" + code})
 
     def open_the_session(self):
-        for label, code in (("open_model", OPEN_MODEL), ("open_motion", OPEN_MOTION),
-                            ("set_preview", SET_REAL_TIME)):
+        for label, code in (("the door", DOOR), ("set_preview", SET_REAL_TIME)):
             answer = self.run(code)
             if not answer.get("ok"):
                 raise AssertionError("%s did not run on the %s window: %s"

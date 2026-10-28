@@ -32,6 +32,7 @@ for _extra in (HERE, os.path.join(ROOT, "tools")):
     if _extra not in sys.path:
         sys.path.insert(0, _extra)
 
+from door_support import door_script  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
 from test_28_gui_screenshot import png_pixels  # noqa: E402
 from test_253_the_current_model_is_a_cell_that_already_exists import with_second_model  # noqa: E402
@@ -117,8 +118,7 @@ def grab(label, name):
     return path
 
 
-mmdm.invoke_operator("open_model", path=@MODEL@)
-mmdm.invoke_operator("open_motion", path=@MOTION@)
+@DOOR@
 
 say("SAID", "preview", said("set_preview", name="real-time"))
 say("SAID", "appearance", said("appearance"))
@@ -268,7 +268,7 @@ def write_script(body):
 
 
 def script_text(arms, project):
-    return (SCRIPT.replace("@MODEL@", repr(MODEL)).replace("@MOTION@", repr(MOTION))
+    return (SCRIPT.replace("@DOOR@", door_script(MODEL, MOTION))
             .replace("@FEW@", repr(arms["few"]["path"])).replace("@MANY@", repr(arms["many"]["path"]))
             .replace("@PROJECT@", repr(project)).replace("@SHOTDIR@", repr(SHOTS))
             .replace("@EDIT_VALUE@", repr(EDIT_VALUE)).replace("@TICKS@", str(TICKS))

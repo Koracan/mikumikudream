@@ -37,6 +37,7 @@ for _extra in (HERE, os.path.join(ROOT, "tools")):
     if _extra not in sys.path:
         sys.path.insert(0, _extra)
 
+from door_support import door_script  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
 
 import tmp_root  # noqa: E402
@@ -85,8 +86,7 @@ def field(tag, wanted):
     say(tag, {"bone": properties.get("bone"), "value": values.get(wanted)})
 
 
-mmdm.invoke_operator("open_model", path=@MODEL@)
-mmdm.invoke_operator("open_motion", path=@MOTION@)
+@DOOR@
 mmdm.invoke_operator("structure_row", row=@BONE_ROW@)
 
 # 一、键盘停在那一格上，那一格握着一个没落笔的数；把键盘交走的那一刻它落笔
@@ -113,7 +113,7 @@ say("SAID escape", said("window_key", key="escape"))
 say("SAID tree", said("window_focus", widget=@TREE@))
 cells("CELL c_after")
 '''
-SCRIPT = (SCRIPT.replace("@MODEL@", repr(MODEL)).replace("@MOTION@", repr(MOTION))
+SCRIPT = (SCRIPT.replace("@DOOR@", door_script(MODEL, MOTION))
           .replace("@BONE_ROW@", repr(BONE_ROW)).replace("@VIEWPORT@", repr(VIEWPORT))
           .replace("@TREE@", repr(TREE)).replace("@GRID@", repr(GRID))
           .replace("@PX_BOX@", repr(PX_BOX)).replace("@PY_BOX@", repr(PY_BOX))
