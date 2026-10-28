@@ -766,6 +766,13 @@ WINDOW_COLD_START_BUDGETS = {
         " are that one live panel's own cells, and the rest of the module (the four entry points, the two"
         " refusals, the saved document) runs on a host with no window, which costs this row no window at all."
         " 1 is what the worker's own counter reads"),
+    "test_274_the_handles_follow_the_selection": (2, "the handle families: TWO real-display windows, and"
+        " neither can share the other's picture. ONE is the three-bone group and the bone both bits allow (the"
+        " cells on that live run, the same-run pixels of a selection that can do both, the g key starting a drag);"
+        " the other is the bone whose own bits allow neither (the g and r refusals by name, and the same-run"
+        " pixels of a selection that draws no family at all). Two pictures of two different selections cannot be"
+        " one launch. 2 is what the worker's own counter reads: the eight cells of the whole reading are also"
+        " asked of gizmo_dump, an operator of the command line program, which costs this row no window at all"),
 }
 
 WINDOWLESS_HOST_MODULES = {
@@ -1297,6 +1304,13 @@ WINDOW_HOST_REASONS = {
         " session's end and exists nowhere a widget is not attached. Everything else this module judges (the"
         " session's end_frame, the four entry points, the two refusals, the saved project's largest key frame)"
         " is read on a host with no interface layer, which costs this row no window",
+    "test_274_the_handles_follow_the_selection": "[window-run] what it judges is the picture a window draws: the"
+        " handles over the selected bone are pixels only a real display produces (the offscreen platform gets no"
+        " RHI, and the headless frame does not draw them at all), and the reading it compares them with is that"
+        " same run's own [GIZMO] cells. Two arms, because two different selections have to leave two different"
+        " pictures - one that draws both families and one that draws none - and one launch is one selection's"
+        " picture. The eight cells of the reading are also asked of gizmo_dump (an operator of the command line"
+        " program) on six arms, which costs this row no window",
 }
 
 # 数窗口冷启的钩子按可执行文件名认，不依赖 PATH 与环境变量，任何机器上数的是同一件事

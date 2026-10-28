@@ -360,16 +360,30 @@ void print_gizmo_evidence(mmdm::gui::MainWindow &window, std::size_t index, cons
     const bool digest_same = !gizmo_digest.empty() && gizmo_digest == named_digest;
     const bool upload_same =
         !gizmo_upload.empty() && !conclusion_upload_sha256.empty() && gizmo_upload == conclusion_upload_sha256;
-    std::printf("[GIZMO] window op %zu gizmo_digest=%s conclusion_digest=%s digest_same=%d "
-                "gizmo_upload=%s conclusion_upload=%s upload_same=%d edit_attempted=%d edit_wrote=%d "
-                "edit_bypassed=%d edit_operator=%s edit_translation=%d edit_rotation=%d\n",
-                index, gizmo_digest.empty() ? "-" : gizmo_digest.c_str(),
-                named_digest.empty() ? "-" : named_digest.c_str(), digest_same ? 1 : 0,
-                gizmo_upload.empty() ? "-" : gizmo_upload.c_str(),
-                outcome.upload_identity.empty() ? "-" : outcome.upload_identity.c_str(), upload_same ? 1 : 0,
-                outcome.edit_attempted ? 1 : 0, outcome.edit_wrote ? 1 : 0, outcome.edit_bypassed ? 1 : 0,
-                outcome.edit_operator.empty() ? "-" : outcome.edit_operator.c_str(),
-                outcome.edit_has_translation ? 1 : 0, outcome.edit_has_rotation ? 1 : 0);
+    //  画出来的手柄跟着选择里真正做得到的事：这一格是那一处决定自己报的，与画那一处同一个来源。
+    const mmdm::gui::GizmoHandleDrawing handles =
+        gizmo.has_session() ? gizmo.drawn_handles() : mmdm::gui::GizmoHandleDrawing{};
+    int translate_handles = 0;
+    int rotate_handles = 0;
+    for (const mmdm::gui::GizmoHitCandidate &candidate : handles.translate.candidates)
+        translate_handles += candidate.degenerate ? 0 : 1;
+    for (const mmdm::gui::GizmoHitCandidate &candidate : handles.rotate.candidates)
+        rotate_handles += candidate.degenerate ? 0 : 1;
+    std::printf(
+        "[GIZMO] window op %zu gizmo_digest=%s conclusion_digest=%s digest_same=%d "
+        "gizmo_upload=%s conclusion_upload=%s upload_same=%d edit_attempted=%d edit_wrote=%d "
+        "edit_bypassed=%d edit_operator=%s edit_translation=%d edit_rotation=%d "
+        "handles_selected=%d handles_can_translate=%d handles_can_rotate=%d handles_families_drawn=%d "
+        "handles_translate_drawn=%d handles_rotate_drawn=%d handles_translate_count=%d"
+        " handles_rotate_count=%d\n",
+        index, gizmo_digest.empty() ? "-" : gizmo_digest.c_str(), named_digest.empty() ? "-" : named_digest.c_str(),
+        digest_same ? 1 : 0, gizmo_upload.empty() ? "-" : gizmo_upload.c_str(),
+        outcome.upload_identity.empty() ? "-" : outcome.upload_identity.c_str(), upload_same ? 1 : 0,
+        outcome.edit_attempted ? 1 : 0, outcome.edit_wrote ? 1 : 0, outcome.edit_bypassed ? 1 : 0,
+        outcome.edit_operator.empty() ? "-" : outcome.edit_operator.c_str(), outcome.edit_has_translation ? 1 : 0,
+        outcome.edit_has_rotation ? 1 : 0, handles.reading.selected, handles.reading.can_translate,
+        handles.reading.can_rotate, handles.reading.families_drawn, handles.reading.translate_drawn ? 1 : 0,
+        handles.reading.rotate_drawn ? 1 : 0, translate_handles, rotate_handles);
 }
 
 void print_physics_evidence(mmdm::gui::MainWindow &window, std::size_t index) {

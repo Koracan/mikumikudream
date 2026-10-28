@@ -282,6 +282,9 @@ struct GizmoRun {
     std::string undo_nested_problem;
     int max_frame = 0;
     int timeline_end = 0;
+    //  这一跑最后的选择里画了几族手柄、每一族画了几根：与画那一处同一个决定。
+    GizmoHandleFamilyReading handles;
+    int handles_translate = 0, handles_rotate = 0;
     GizmoUploadEvidence upload_before, upload_after;
     bool upload_changed = false;
     std::vector<GizmoOpResult> results;
@@ -369,8 +372,9 @@ class GizmoSession {
 
     GizmoHandleHit hit_test(float px, float py, GizmoHandleMode mode, std::string *error);
 
-    //   画出来的手柄读的也是这一份：与 hit_test() 同一个请求、同一个枚举函数，所以画与点不可能漂。
-    GizmoHandleGeometry handle_geometry(GizmoHandleMode mode, std::string *error);
+    //   画出来的那一份：每一族一份几何，加上"画了几族 / 选择里能做到它各几根"那一格读数。
+    //   画与读数是同一处决定：选择里至少一根骨能做到这一族它才画，一根都不能就不画。
+    GizmoHandleDrawing drawn_handles();
 
     void set_grab_spec(const GizmoDragSpec &spec, GizmoHandleMode mode) {
         grab_spec_ = spec;
@@ -431,6 +435,9 @@ class GizmoSession {
         Vec3 parent_origin;
     };
     bool hit_request(GizmoHandleMode mode, GizmoHitRequest *out, std::string *error);
+    //   画出来的手柄读的也是这一份：与 hit_test() 同一个请求、同一个枚举函数，所以画与点不可能漂。
+    GizmoHandleGeometry handle_geometry(GizmoHandleMode mode, std::string *error);
+    GizmoHandleFamilyReading the_families_to_draw(bool forced) const;
     GizmoOpResult run_op_inner(const GizmoOp &op, int index);
     GizmoOpResult run_undo_op(const GizmoOp &op, int index);
     void fill_stack_fields(GizmoOpResult &result) const;
@@ -528,6 +535,8 @@ class GizmoSession {
     int candidate_seed_bone_ = -1;
     std::string candidate_seed_pose_sha256_;
     std::string candidate_seed_bone_world_;
+    //   注入那一句 WARN 每一次会话只说一次（画那一处每一帧都会问一次）。
+    bool handles_injection_noted_ = false;
     //   上传证据那一份装配的常驻输出：同一个对象每一拍原地覆写，不每次新建第二份。
     ViewportAssembly gesture_assembly_;
 };

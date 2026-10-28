@@ -21,6 +21,16 @@ namespace gui {
 using namespace mmdm::gui::gizmo_session_detail;
 
 namespace {
+//  一族画出来的那几根：退化掉的那几根没有屏幕几何，画不出来。
+int drawn_handle_count(const GizmoHandleGeometry &geometry) {
+    if (!geometry.ok)
+        return 0;
+    int drawn = 0;
+    for (const GizmoHitCandidate &candidate : geometry.candidates)
+        drawn += candidate.degenerate ? 0 : 1;
+    return drawn;
+}
+
 void fill_probe_product_evidence(GizmoOpResult &result, const TimelineSession &session) {
     if (result.edit.ok && result.edit.wrote_edit) {
         fill_product_evidence(result.edit, session);
@@ -137,6 +147,12 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
     }
     run.max_frame = session.motion_end();
     run.timeline_end = static_cast<int>(session.timeline_end());
+    {
+        const GizmoHandleDrawing drawing = session.drawn_handles();
+        run.handles = drawing.reading;
+        run.handles_translate = drawn_handle_count(drawing.translate);
+        run.handles_rotate = drawn_handle_count(drawing.rotate);
+    }
     const int last_frame = session.display_frame() >= 0 ? session.display_frame() : request.frame;
     run.upload_after = session.upload_evidence(last_frame, request.width, request.height);
     run.upload_changed = (run.upload_before.ok && run.upload_after.ok && !run.upload_before.digest.empty() &&
@@ -237,6 +253,14 @@ std::string gizmo_run_json(const GizmoRun &run) {
     out += ",\"upload_before\":" + upload_evidence_json(run.upload_before);
     out += ",\"upload_after\":" + upload_evidence_json(run.upload_after);
     out += ",\"upload_changed\":" + std::string(run.upload_changed ? "true" : "false");
+    out += ",\"handles\":{\"selected\":" + json::integer(run.handles.selected) +
+           ",\"can_translate\":" + json::integer(run.handles.can_translate) +
+           ",\"can_rotate\":" + json::integer(run.handles.can_rotate) +
+           ",\"families_drawn\":" + json::integer(run.handles.families_drawn) +
+           ",\"translate_drawn\":" + std::string(run.handles.translate_drawn ? "true" : "false") +
+           ",\"rotate_drawn\":" + std::string(run.handles.rotate_drawn ? "true" : "false") +
+           ",\"translate_count\":" + json::integer(run.handles_translate) +
+           ",\"rotate_count\":" + json::integer(run.handles_rotate) + "}";
     out += ",\"results\":[";
     for (std::size_t i = 0; i < run.results.size(); i++) {
         const GizmoOpResult &result = run.results[i];

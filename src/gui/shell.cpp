@@ -318,11 +318,7 @@ MainWindow::MainWindow(QWidget *parent)
     time_view->set_scrub_callback([this](int) { sync_viewport_to_session(); });
     viewport->set_view_navigation_callback(
         [this](const ViewNavigationEvent &event) { return this->navigate_view(event); });
-    viewport->set_handle_provider([this]() {
-        GizmoSession &gizmo = session_.gizmo();
-        std::string why;
-        return gizmo.handle_geometry(gizmo.grab_mode(), &why);
-    });
+    viewport->set_handle_provider([this]() { return session_.gizmo().drawn_handles(); });
     viewport->set_gizmo_mouse_delivery(QGuiApplication::platformName() == QString::fromUtf8("offscreen")
                                            ? Viewport::GizmoMouseDelivery::Direct
                                            : Viewport::GizmoMouseDelivery::QtEvent);
