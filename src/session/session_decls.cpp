@@ -217,6 +217,12 @@ const std::vector<SessionDecl> &session_decls() {
          " add_model(path)",
          SessionDeclKind::Action, SessionDeclContext::Session, false, "", SessionDeclFaceKind::Interactive,
          OperatorVisibility::Visible, gui::kAddModelRow},
+        {"import_model", the_model_file,
+         "import one PMX into the scene the way the window's File row does it: appended to the pool when the"
+         " session already holds one (an empty project counts - it holds none and stays the same session) and a"
+         " session is opened with it when there is none: import_model(path)",
+         SessionDeclKind::Action, SessionDeclContext::None, true, "", SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible, gui::kImportModelRow},
         {"open_motion",
          {{"path", "the VMD file to load into the session", "", "", true, kWayInvoke, ParamType::Text}},
          "load a VMD into the session: open_motion(path)",

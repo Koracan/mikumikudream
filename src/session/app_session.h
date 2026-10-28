@@ -621,6 +621,8 @@ class AppSession : public mmdm::SessionMarker {
     AppOutcome new_project(const std::string &action = std::string());
     AppOutcome open_model(const std::string &path, const std::string &action = std::string());
     AppOutcome add_model(const std::string &path, const std::string &action = std::string());
+    //   File 菜单那条导入行：会话已经有一份就追加，一份都没有才开一份新的（两条路各自的语义不动）。
+    AppOutcome import_model(const std::string &path, const std::string &action = std::string());
     AppOutcome open_motion(const std::string &path, const std::string &action = std::string());
     AppOutcome open_project(const std::string &path, const std::string &action = std::string());
     AppOutcome save_project(const std::string &path, const std::string &action = std::string());
@@ -679,6 +681,7 @@ class AppSession : public mmdm::SessionMarker {
     bool open_an_empty_project(std::string *error);
     AppOutcome do_open_model(const std::string &resolved, const std::string &action, const FileDialogResult &origin);
     AppOutcome do_add_model(const std::string &resolved, const std::string &action, const FileDialogResult &origin);
+    AppOutcome do_import_model(const std::string &resolved, const std::string &action, const FileDialogResult &origin);
     AppOutcome do_open_motion(const std::string &resolved, const std::string &action, const FileDialogResult &origin);
     AppOutcome dialog_outcome(const char *command, const std::string &action, const struct FileDialogResult &answer);
     AppOutcome do_export_baked_vmd(const std::string &resolved, const std::string &action,

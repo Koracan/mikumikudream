@@ -49,7 +49,7 @@ TMP = tmp_root.tmp_dir("t60-file-actions")
 
 ACTIONS = {
     "mmdm_action_new_project": ("mmdm_menu_file", "new_project", 0),
-    "mmdm_action_import_pmx": ("mmdm_menu_file", "open_model", 0),
+    "mmdm_action_import_pmx": ("mmdm_menu_file", "import_model", 0),
     "mmdm_action_import_vmd": ("mmdm_menu_file", "open_motion", 0),
     "mmdm_action_open_project": ("mmdm_menu_file", "open_project", 0),
     "mmdm_action_save_project": ("mmdm_menu_file", "save_project", 0),
@@ -283,15 +283,20 @@ def make_project(name, frame=5):
 
 class ImportTest(unittest.TestCase):
 
-    def test_the_pmx_entry_opens_a_new_session_with_the_model(self):
+    #   票 15：这一行不再是“开一份新会话”。程序一起来就是一份 0 份模型的空工程，模型进的是那一份：
+    #   撤销栈长了一格（depth 1）就是“还是原来那一份会话”的读数，新开的会话从 0 开始。
+    def test_the_pmx_entry_puts_the_model_into_the_project_that_is_there(self):
         proc = family(*IMPORT_OPS, env=IMPORT_ENV)
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         step = one_step(proc, 0)
         self.assertEqual((step["ok"], step["status"]), ("1", "ok"), step["raw"])
         self.assertEqual(step["action"], "mmdm_action_import_pmx", step["raw"])
-        self.assertEqual(step["command"], "open_model", step["raw"])
+        self.assertEqual(step["command"], "import_model", step["raw"])
         state = step["state_fields"]
+        self.assertEqual(state["has_session"], "1", step["raw"])
+        self.assertEqual(state["instances"], "1", step["raw"])
+        self.assertEqual(state["undo_depth"], "1", step["raw"])
         self.assertEqual(state["has_model"], "1", step["raw"])
         self.assertEqual(state["has_motion"], "0", step["raw"])
         self.assertEqual(state["model"], FIXTURE_MODEL_NAME, step["raw"])
@@ -313,7 +318,7 @@ class ImportTest(unittest.TestCase):
         self.assertNotIn("*.pmx", dialogs[1]["filter"], dialogs[1])
         model_step = one_step(proc, 0)
         motion_step = one_step(proc, 1)
-        self.assertEqual(model_step["command"], "open_model", model_step["raw"])
+        self.assertEqual(model_step["command"], "import_model", model_step["raw"])
         self.assertEqual(model_step["state_fields"]["has_model"], "1", model_step["raw"])
         self.assertEqual(model_step["state_fields"]["has_motion"], "0", model_step["raw"])
         self.assertEqual(motion_step["command"], "open_motion", motion_step["raw"])
@@ -330,7 +335,7 @@ class FeedingTheWrongKindTest(unittest.TestCase):
                                     state={"has_session": "1", "has_model": "0", "has_motion": "0", "instances": "0", "model_index": "-"},
                                     index=0)
         self.assertEqual(step["action"], "mmdm_action_import_pmx", step["raw"])
-        self.assertEqual(step["command"], "open_model", step["raw"])
+        self.assertEqual(step["command"], "import_model", step["raw"])
 
 
 class TheOtherRefusalOnTheSameTwoEntriesTest(unittest.TestCase):
