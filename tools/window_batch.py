@@ -2,7 +2,7 @@
 
 探针每一条 op 打两行：`[STEP]` 行的 `upload=` 是那批字节的**身份**，`[VIEWPORT]` 行的
 `conclusion_batch_sha256` 是探针**点名**算出来的**内容摘要**。"这几个字节变没变"只能读后者：
-身份里有两个只增的序号（会话侧序号 / 编辑版本号），拿它判"是不是同一批字节"会恒真或恒假。
+身份里有两个只增的序号（姿态序号 / 编辑版本号），拿它判"是不是同一批字节"会恒真或恒假。
 
 为什么单独一个模块：`tools/portable_common.py` 在**导入时**读 `i18n/catalog.tsv`（一棵只有
 `tests/` 与 `tools/*.py` 的干净克隆里没有那棵树 ⇒ 导入当场抛），而判据模块要能在那种克隆里被导入。
@@ -10,7 +10,7 @@
 import re
 
 #: 那批字节的**身份**那一格的形状（一处拼写：src/session/viewport_scene.cpp 的 text()）。
-IDENTITY_RE = re.compile(r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/sequence:\d+/edit:\d+"
+IDENTITY_RE = re.compile(r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/pose:\d+/edit:\d+"
                          r"/instances:\d+/vertices:\d+/indices:\d+$")
 #: 探针那条 [VIEWPORT] 行里这一票要读的那几格（一处拼写：src/gui/main.cpp 那一行）。
 VIEWPORT_RE = re.compile(r"^\[VIEWPORT\] window op (?P<index>\d+) .*?"

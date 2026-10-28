@@ -408,7 +408,7 @@ std::size_t ViewportAssembly::vertex_buffer_writes_on_a_held_buffer() const {
 
 std::string ViewportBatchIdentity::text() const {
     return "frame:" + std::to_string(frame) + "/start:" + std::to_string(start_frame) + "/preview:" + preview +
-           "/sequence:" + std::to_string(sequence) + "/edit:" + std::to_string(edit_version) +
+           "/pose:" + std::to_string(sequence) + "/edit:" + std::to_string(edit_version) +
            "/instances:" + std::to_string(instances) + "/vertices:" + std::to_string(vertices) +
            "/indices:" + std::to_string(indices);
 }

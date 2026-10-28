@@ -562,7 +562,7 @@ std::string TimelineSession::frame_identity(FrameIndex frame) const {
 
 std::string TimelineFrameIdentity::text() const {
     return "frame:" + std::to_string(frame) + "/start:" + std::to_string(start_frame) + "/preview:" + preview +
-           "/sequence:" + std::to_string(sequence) + "/edit:" + std::to_string(edit_version) +
+           "/open:" + std::to_string(sequence) + "/edit:" + std::to_string(edit_version) +
            "/bones:" + std::to_string(bones) + "/vertices:" + std::to_string(vertices);
 }
 
