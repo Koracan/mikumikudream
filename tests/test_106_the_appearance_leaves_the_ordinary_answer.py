@@ -18,6 +18,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 import ground_truth                                   # noqa: E402
 from test_92_control_port import Port                 # noqa: E402
 from control_port_support import WIDGET_FIELDS        # noqa: E402
+from door_support import door_script                  # noqa: E402
 
 WIDGETS_OP = "widgets"
 PHASES_OP = "phases"
@@ -94,11 +95,9 @@ class TheAppearanceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
         if cls.port.port is None:
             raise AssertionError("the window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
-        for label, code in (("open_model", "mmdm.invoke_operator('open_model', path=%r)['data']" % cls.model),
-                            ("open_motion", "mmdm.invoke_operator('open_motion', path=%r)['data']" % cls.motion)):
-            answer = cls.run_script(code)
-            if not answer.get("ok"):
-                raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
+        opened = cls.run_script(door_script(cls.model, cls.motion))
+        if not opened.get("ok"):
+            raise AssertionError("the door did not run: %s" % fold(json.dumps(opened)))
         cls.run_script("mmdm.invoke_operator('select_bone', index=%d)['data']" % WARMED_BONE)
         cls.run_script("mmdm.invoke_operator('set_frame', frame=%d)['data']" % WARM_FRAME)
 

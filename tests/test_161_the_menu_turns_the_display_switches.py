@@ -29,6 +29,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 from test_13_gui_shell import gui_environment  # noqa: E402
+from door_support import door, door_script  # noqa: E402
 
 import tmp_root  # noqa: E402
 
@@ -184,14 +185,14 @@ class TheMenuTurnsTheDisplaySwitchesTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        lines = ["mmdm.invoke_operator('open_model', path=%r)" % MODEL]
+        lines = [door_script(MODEL)]
         lines += [trigger(ACTION_OF[switch]) for switch in CLICKS]
         cls.proc = run_python_entry(write_script(lines))
         cls.blob = (cls.proc.stdout or "") + (cls.proc.stderr or "")
         cls.before_rows = menu_rows(cls.blob)
         cls.after_rows = menu_rows(cls.blob, after=True)
         cls.actions = action_lines(cls.blob)
-        cls.steps = [step_at(cls.blob, 1 + index) for index in range(len(CLICKS))]
+        cls.steps = [step_at(cls.blob, len(door(MODEL)) + index) for index in range(len(CLICKS))]
         cls.before_state = {switch: ("on" if cls.before_rows.get(ACTION_OF[switch], {}).get("checked") else "off")
                             for switch in SWITCHES}
         #   每点一次之后的那一份：states[0] 是点之前（菜单表读的那一份），states[i+1] 是第 i 次点之后。

@@ -34,6 +34,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 from test_59_window_wiring import gui_environment  # noqa: E402
 from test_92_control_port import Port              # noqa: E402
 from api_json_support import api_json_payload      # noqa: E402
+from door_support import door_script               # noqa: E402
 import tmp_root                                    # noqa: E402
 
 BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
@@ -130,9 +131,7 @@ class TheControlPortAnswersWithBothHalvesTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.port = Port(label="t124-port")
-        cls.script_report = cls.ask({"op": "run_script", "script": "import mmdm\nmmdm.invoke_operator('open_model', path=%r)['data']\n"
-                                                             "mmdm.invoke_operator('open_motion', path=%r)['data']\n"
-                                                             % (MODEL, MOTION)})
+        cls.script_report = cls.ask({"op": "run_script", "script": "import mmdm\n" + door_script(MODEL, MOTION)})
         cls.answer = cls.ask({"op": "run_operator", "operator": "set_frame",
                               "params": {"frame": "7"}, "context": "invoke"})
         cls.refusals = dict((name, cls.ask({"op": "run_operator", "operator": name, "params": params,

@@ -24,6 +24,7 @@ for _extra in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _extra)
 
 from test_13_gui_shell import gui_environment  # noqa: E402
+from door_support import door_script  # noqa: E402
 import tmp_root  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t191-structure-view")
@@ -58,9 +59,7 @@ def said(name, **params):
     return {"ok": bool(answer.get("ok")), "data": answer.get("data")}
 
 
-mmdm.invoke_operator("open_model", path=@MODEL@)
-mmdm.invoke_operator("open_motion", path=@MOTION@)
-say("ROWS all", rows())
+@DOOR@say("ROWS all", rows())
 say("VIEW before", mmdm.invoke_operator("structure_view")["data"])
 say("SAID bone2", said("structure_row", row="bone:2"))
 say("STATE afterbone2", cell())
@@ -107,7 +106,7 @@ def run_window():
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
     env["QT_QPA_PLATFORM"] = "offscreen"
-    script = write_script(SCRIPT.replace("@MODEL@", repr(MODEL)).replace("@MOTION@", repr(MOTION)))
+    script = write_script(SCRIPT.replace("@DOOR@", door_script(MODEL, MOTION)))
     return subprocess.run([environment.exe, "python", "--profile", "none", "--script", script],
                           capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, cwd=ROOT)
 

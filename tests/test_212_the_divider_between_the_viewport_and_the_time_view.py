@@ -35,6 +35,7 @@ for _extra in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _extra)
 
 from test_13_gui_shell import gui_environment  # noqa: E402
+from door_support import door_script  # noqa: E402
 
 import tmp_root  # noqa: E402
 
@@ -97,9 +98,7 @@ def digest(path):
 
 
 OUT = {}
-mmdm.invoke_operator("open_model", path=@MODEL@)
-mmdm.invoke_operator("open_motion", path=@MOTION@)
-mmdm.invoke_operator("save_project", path=@PROJECT@)
+@DOOR@mmdm.invoke_operator("save_project", path=@PROJECT@)
 OUT["saved"] = digest(@PROJECT@)
 OUT["default"] = window()
 OUT["before"] = state()
@@ -125,7 +124,7 @@ OUT["after_refusals"] = window()
 OUT["after"] = state()
 OUT["at_the_end"] = digest(@PROJECT@)
 print("ARM " + json.dumps(OUT, sort_keys=True))
-'''.replace("@MODEL@", repr(FIXTURE_MODEL)).replace("@MOTION@", repr(FIXTURE_MOTION)) \
+'''.replace("@DOOR@", door_script(FIXTURE_MODEL, FIXTURE_MOTION)) \
     .replace("@PROJECT@", repr(project)) \
     .replace("@TIMELINE@", str(TIMELINE_PIXELS)).replace("@VIEWPORT@", str(VIEWPORT_PIXELS)) \
     .replace("@PANELS@", str(PANELS_PIXELS)).replace("@CONSOLE@", str(CONSOLE_PIXELS))
