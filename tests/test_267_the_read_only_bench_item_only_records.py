@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# SELF-TEST-MODULE: mise run bench -- the read-only bench item records its slopes and judges none
 """只读命令那条 bench 待测项（benchmarks/cost_vs_project_size.py 的 read_only_command_slope）从
 "拿墙钟斜率判产品"改成"只记不判"：三档规模（1x / 2x / 4x）各自的键数与毫秒、相邻两档的斜率照旧逐格
 转录，判词从这条读数里退场 —— 它不再抛、不再让那一条读数是 void、也不再让整趟跑退出码 11。

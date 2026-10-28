@@ -148,6 +148,6 @@ counts: cases=60 passed=60 failed=0 errored=0 skipped=0 unknown=0 => green
 
 ### 越界与跨票
 
-- `tests/run_all_collect.py` 的 `SELF_TEST_ONLY` 没有动：本模块判的是读数机器（这条待测项的读数拼法 + runner 的 status 机器），按纪律它属于自检档，可是加 `# SELF-TEST-MODULE:` 标记就必须同时在 `SELF_TEST_ONLY` 里登记（那张表两向对账），而 `tests/run_all_collect.py` 不在本票的所有权里。所以它今天落在快档（5 例、约 4 秒、不取时间），把它登记进自检档留给那张表的主人。
+- `tests/run_all_collect.py` 的 `SELF_TEST_ONLY` 在合并时由调度者补上：本模块判的是读数机器（这条待测项的读数拼法 + runner 的 status 机器），按纪律它属于自检档，所以 `# SELF-TEST-MODULE:` 标记与那张表的登记在同一个提交里一起落下（两向对账由 `self_test_registry_problems()` 当场验过）。它因此不再进快档，跑 `--tier self-test --pattern 'test_267*'`。
 - `--pattern test_267` 会被归一成 `test_267.py`、一个用例都收不到（`tier=pattern jobs=1 ... in 0 modules`、`counts: cases=0 ... => green` —— 一次假装绿的跑）；本票的三次跑用的是 `--pattern 'test_267*'`。
 - `benchmarks/cost_vs_project_size.py` 里 `measure_family()` 的 docstring 原来写"三个只读括号 + 两个编辑括号"（今天两处都是 4），顺手改成按 `READ_REPEATS` / `EDIT_REPEATS` 说，同一个提交。
