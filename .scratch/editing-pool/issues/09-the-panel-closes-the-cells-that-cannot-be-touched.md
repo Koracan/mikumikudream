@@ -77,21 +77,22 @@ counts: cases=8 passed=3 failed=5 errored=0 skipped=0 unknown=0 => not green
 仍然绿的三条是正控与固定轴那一条（七格本来就该全开）与无头那一臂。
 ```
 
-还原之后（`git diff` 回到注入前那一份，`grep 'TEST INJECTION' src/gui/properties_panel.cpp` 无命中）：
+还原之后（`git diff` 回到注入前那一份，`grep 'TEST INJECTION' src/gui/properties_panel.cpp` 无命中），这次的提交是 `ffddbf58`（提交前的 pre-commit 只按 clang-format 重排了两份 src 的空白，之后重新构建再跑，`dirty=no`）：
 
 ```
 mise run test --no-build --pattern test_275_the_panel_closes_the_cells -j 3
 [RESULT] passed 8, failed 0, errored 0, skipped 0, unknown 0 (per-item reasons are in the result file)
-#20261028T113449Z-pattern-j3 pattern ...@d0ee0555 ... build\mmdm.exe (dirty=yes, branch=p09-panel-cells, exe-sha256=10b02835a4e9e5c1ae2120cef24cdf402138d0a5ef426053052f71fab7f73db2, cpus=14, stale=no)
+#20261028T113812Z-pattern-j3 pattern D:\Koracan\source\cpp\mikumikudream\.dsh\wt\p09@ffddbf58 D:\Koracan\source\cpp\mikumikudream\.dsh\wt\p09\build\mmdm.exe (dirty=no, branch=p09-panel-cells, exe-sha256=10b02835a4e9e5c1ae2120cef24cdf402138d0a5ef426053052f71fab7f73db2, cpus=14, stale=no)
 counts: cases=8 passed=8 failed=0 errored=0 skipped=0 unknown=0 => green
 ```
 
-既有判据的窄跑（同一个提交，`-j 3`，一次跑：属性面板、数值输入、拒绝答案那几族）：
+既有判据的窄跑（同一个提交 `ffddbf58`，`-j 3`，一次跑：属性面板、数值输入、拒绝答案那几族）：
 
 ```
 mise run test --no-build --pattern 'test_13_gui_shell|test_59_window_wiring|test_61_the_structure_view_and_properties|test_64_window_input_parity|test_82_i18n_catalog|test_185_the_window_readings_and_the_catch_up_seam|test_197_the_properties_follow_the_number|test_202_the_selection_is_a_set|test_247_the_keymap_owns_g_and_r|test_249_the_bone_decides_whether_the_gesture_applies|test_252_the_line_a_call_lands_is_its_own|test_262_the_fixed_axis_bone_only_turns_around_its_axis|test_264_the_morph_rows_can_be_selected_and_their_keys_deleted|test_275_the_panel_closes_the_cells' -j 3
 [RESULT] passed 112, failed 0, errored 0, skipped 0, unknown 0 (per-item reasons are in the result file)
-#20261028T113255Z-pattern-j3 @d0ee0555 ... counts: cases=112 passed=112 failed=0 errored=0 skipped=0 unknown=0 => green
+#20261028T113744Z-pattern-j3 pattern D:\Koracan\source\cpp\mikumikudream\.dsh\wt\p09@ffddbf58 D:\Koracan\source\cpp\mikumikudream\.dsh\wt\p09\build\mmdm.exe (dirty=no, branch=p09-panel-cells, exe-sha256=10b02835a4e9e5c1ae2120cef24cdf402138d0a5ef426053052f71fab7f73db2, cpus=14, stale=no)
+counts: cases=112 passed=112 failed=0 errored=0 skipped=0 unknown=0 => green
 [MODULE] module=test_275_the_panel_closes_the_cells cases=8 blocks=1 window_cold_starts=1 window_cold_start_budget=1
 ```
 
