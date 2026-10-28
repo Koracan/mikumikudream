@@ -15,8 +15,8 @@
 一、一根都不能：读数 0 族、两族都没画、每族 0 根；同一个选择在那个真窗口那一臂的画面上，骨骼像素周围
    一段手柄长度之内一个带彩像素、一个暖色像素都没有。
 二、一根能动、两根不能（三根一组）：两族照画，读数报能动 1、不能 2（不能 = 选中的减去能动的）。
-三、两样都行：两族都画（正控），平移族三根、旋转族四根；真窗口那一臂的画面上三条轴的带彩像素与
-   旋转族那只圆环（手柄长度的那个半径上一圈暖色像素）都在。
+三、两样都行：两族都画（正控），每一族至少一根（这份样机上平移族三根、旋转族三到四根——正对镜头的
+   那一根轴投不出线段，就不画）；真窗口那一臂的画面上三条轴的带彩像素与旋转族那只圆环都在。
 四、读数与那一帧的像素一致：同一个真窗口那一臂里 [GIZMO] 的格与视口那一片的像素互相点名——0 族就没有
    手柄像素，有族就有，旋转族画了才有那只圆环。
 五、手柄不画的时候，那一门手势仍能被键起手并给出"整条拒绝并点名"的答案：同一个 g 键，点在什么都做不到
@@ -321,10 +321,11 @@ def picture_problems(label, cells, handle_near, ring):
     """读数与那一帧的像素：说没画就没有手柄像素，说画了就有；圆环只证明旋转族。"""
     problems = []
     families = (cells or {}).get("families_drawn")
+    count = handle_near[2] if handle_near is not None else 0
     if families is None:
         return ["%s: this run's reading carries no families_drawn cell (it reports %s), so whether the picture"
-                " agrees with it cannot be read" % (label, sorted(cells or {}))]
-    count = handle_near[2] if handle_near is not None else 0
+                " agrees with it cannot be read; the frame holds %d coloured pixel(s) within %.0f pixels of the"
+                " bone's pixel and %d ring pixel(s)" % (label, sorted(cells or {}), count, HANDLE_REACH, len(ring))]
     if families == 0:
         if count > MAX_STRAY_PIXELS:
             problems.append("%s: the reading says no handle family was drawn and the frame holds %d coloured"

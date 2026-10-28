@@ -338,51 +338,6 @@ bool GizmoSession::hit_request(GizmoHandleMode mode, GizmoHitRequest *out, std::
     return true;
 }
 
-//  这一族画不画：选择里至少一根骨能做到它才画。控制器不是骨（它自己不带这两个位，两个手势对它都成立），
-//  所以选中控制器时两族都画——与上一批一样点得中。读的是与手势判定同一处的那两个位。
-GizmoHandleFamilyReading GizmoSession::the_families_to_draw(bool forced) const {
-    GizmoHandleFamilyReading reading;
-    const ModelInstance *model = the_model();
-    if (model != nullptr) {
-        const DeformSkeleton &skeleton = model->skeleton;
-        for (const BoneIndex bone : selection_.bones) {
-            if (bone < 0 || static_cast<std::size_t>(bone) >= skeleton.bones.size())
-                continue;
-            const Bone &one = skeleton.bones[static_cast<std::size_t>(bone)];
-            reading.selected += 1;
-            reading.can_translate += the_bone_can_be_translated(one) ? 1 : 0;
-            reading.can_rotate += the_bone_can_be_rotated(one) ? 1 : 0;
-        }
-    }
-    const bool the_controller_carries_no_bit = selection_.bones.empty() && !selection_.controller.empty();
-    reading.translate_drawn = forced || the_controller_carries_no_bit || reading.can_translate > 0;
-    reading.rotate_drawn = forced || the_controller_carries_no_bit || reading.can_rotate > 0;
-    reading.families_drawn = (reading.translate_drawn ? 1 : 0) + (reading.rotate_drawn ? 1 : 0);
-    return reading;
-}
-
-GizmoHandleDrawing GizmoSession::drawn_handles() {
-    std::string injection_note;
-    const bool forced = gizmo_draw_all_handles_injection_active(&injection_note);
-    if (forced && !handles_injection_noted_) {
-        note(injection_note);
-        handles_injection_noted_ = true;
-    }
-    GizmoHandleDrawing out;
-    out.reading = the_families_to_draw(forced);
-    std::string why;
-    if (out.reading.translate_drawn) {
-        out.translate = handle_geometry(GizmoHandleMode::Translate, &why);
-        out.reading.translate_drawn = out.translate.ok;
-    }
-    if (out.reading.rotate_drawn) {
-        out.rotate = handle_geometry(GizmoHandleMode::Rotate, &why);
-        out.reading.rotate_drawn = out.rotate.ok;
-    }
-    out.reading.families_drawn = (out.reading.translate_drawn ? 1 : 0) + (out.reading.rotate_drawn ? 1 : 0);
-    return out;
-}
-
 GizmoHandleGeometry GizmoSession::handle_geometry(GizmoHandleMode mode, std::string *error) {
     GizmoHitRequest request;
     std::string why;
