@@ -4,7 +4,7 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 启动窗口之后读数立刻是"有会话、模型数 0"，当前模型那一格**缺席**（不是 0）
 - [ ] 新建工程得到同一份空工程
