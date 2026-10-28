@@ -199,13 +199,16 @@ void PropertiesPanel::typed(const std::string &component, const QString &text) {
     }
     if (!preview_)
         return;
+    //  这一格归用户：预览那一下会在它自己里面把这个窗口的面板刷新一遍（每一条算子之后刷新一次），所以"正在
+    //  打字的这一格不抢"必须在问预览之前就成立 —— 否则预览折算出来的数会把用户打的那串字换掉，回车落下的
+    //  就不是他打的数。预览被拒绝时这一格交还给刷新。
+    active_ = component;
     std::string why;
     if (!preview_(component, value, &why)) {
         set_problem(why);
         active_.clear();
         return;
     }
-    active_ = component;
     set_problem(std::string());
 }
 
@@ -216,13 +219,13 @@ void PropertiesPanel::stepped(const std::string &component, double value) {
     dirty_[component] = true;
     if (!preview_)
         return;
+    active_ = component;
     std::string why;
     if (!preview_(component, value, &why)) {
         set_problem(why);
         active_.clear();
         return;
     }
-    active_ = component;
     set_problem(std::string());
 }
 

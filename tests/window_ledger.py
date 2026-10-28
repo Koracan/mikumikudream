@@ -602,6 +602,11 @@ WINDOW_COLD_START_BUDGETS = {
         " cell typed into and committed, an open cell committed for position and for rotation, one text that is"
         " not a number, and one headless edit_pose). Every step's premise is the session the step before it left"
         " (the selection, the undo stack, the keys), and a second launch would be a second session"),
+    "test_278_the_typed_rotation_follows_the_fixed_axis": (1, "a typed rotation on a fixed-axis bone: ONE"
+        " offscreen window carries the whole string (two bones selected one at a time, two cells written on each"
+        " with the panel's own reading, the child bone's world position and the window's own ledger line after"
+        " every typing and every Enter). Every step's premise is the selection the step before it left and the"
+        " key that step wrote, so a second launch would be a second session"),
     "test_262_the_fixed_axis_bone_only_turns_around_its_axis": (1, "the fixed axis: ONE offscreen window"
         " carries the whole string, because the gesture under test is one session's steps one after another (press"
         " r, move the pointer, press an axis key, re-select a row to read the other bone's panel, drop it, open the"
@@ -1179,6 +1184,12 @@ WINDOW_HOST_REASONS = {
         " marker fills its corners and how far it reaches along a diagonal. The gpu renderer is the only one"
         " that draws this layer, and it needs a real display and an RHI; a host with no widget paints"
         " nothing. ONE launch reads both copies of the skeleton",
+    "test_278_the_typed_rotation_follows_the_fixed_axis": "[window-run] what it judges is a live panel's own"
+        " numbers: the four cells a typed rotation lands in, read back after the refresh that follows the Enter,"
+        " and the window's own ledger line for that op (which axis the rotation was projected onto and how much"
+        " swing was dropped) - a host with no widget has no cell to type into and no refresh to read. ONE launch"
+        " carries the whole string, and the child bone's world position it compares is that same session's own"
+        " evaluated pose",
     "test_275_the_panel_closes_the_cells": "[window-run] what it judges is a live panel's own per-cell"
         " reading: which of the seven number cells a bone's own bits leave open, read from the widgets answer"
         " after each selection, and what the window's own field answers when a closed cell is driven - a host"

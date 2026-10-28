@@ -168,6 +168,8 @@ struct GizmoOpResult {
     GizmoTransform edit_transform;
     bool edit_has_translation = false;
     bool edit_has_rotation = false;
+    //   面板那一格写下的旋转折到骨自己写下的那一根固定轴上：留下的 twist、丢掉的 swing，与那一根轴。
+    FixedAxisProjection projection;
     GizmoUploadEvidence upload_before;
     GizmoUploadEvidence upload_after;
     bool upload_changed = false;

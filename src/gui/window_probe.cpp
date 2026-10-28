@@ -363,6 +363,10 @@ void print_gizmo_evidence(mmdm::gui::MainWindow &window, std::size_t index, cons
     //  画出来的手柄跟着选择里真正做得到的事：这一格是那一处决定自己报的，与画那一处同一个来源。
     const mmdm::gui::GizmoHandleDrawing handles =
         gizmo.has_session() ? gizmo.drawn_handles() : mmdm::gui::GizmoHandleDrawing{};
+    //  数值输入投影那几格读的是这次写回自己记下的那一份：没有写回的拍上（打字那一下）没有它，答案是那一拍
+    //  自己的那句话。
+    const mmdm::gui::FixedAxisProjection projection =
+        outcome.edit_attempted ? session.last_write_back().projection : mmdm::gui::FixedAxisProjection{};
     int translate_handles = 0;
     int rotate_handles = 0;
     for (const mmdm::gui::GizmoHitCandidate &candidate : handles.translate.candidates)
@@ -375,7 +379,8 @@ void print_gizmo_evidence(mmdm::gui::MainWindow &window, std::size_t index, cons
         "edit_bypassed=%d edit_operator=%s edit_translation=%d edit_rotation=%d "
         "handles_selected=%d handles_can_translate=%d handles_can_rotate=%d handles_families_drawn=%d "
         "handles_translate_drawn=%d handles_rotate_drawn=%d handles_translate_count=%d"
-        " handles_rotate_count=%d\n",
+        " handles_rotate_count=%d edit_projection=%d edit_fixed_axis=%s edit_kept_degrees=%s"
+        " edit_dropped_degrees=%s\n",
         index, gizmo_digest.empty() ? "-" : gizmo_digest.c_str(), named_digest.empty() ? "-" : named_digest.c_str(),
         digest_same ? 1 : 0, gizmo_upload.empty() ? "-" : gizmo_upload.c_str(),
         outcome.upload_identity.empty() ? "-" : outcome.upload_identity.c_str(), upload_same ? 1 : 0,
@@ -383,7 +388,10 @@ void print_gizmo_evidence(mmdm::gui::MainWindow &window, std::size_t index, cons
         outcome.edit_operator.empty() ? "-" : outcome.edit_operator.c_str(), outcome.edit_has_translation ? 1 : 0,
         outcome.edit_has_rotation ? 1 : 0, handles.reading.selected, handles.reading.can_translate,
         handles.reading.can_rotate, handles.reading.families_drawn, handles.reading.translate_drawn ? 1 : 0,
-        handles.reading.rotate_drawn ? 1 : 0, translate_handles, rotate_handles);
+        handles.reading.rotate_drawn ? 1 : 0, translate_handles, rotate_handles, projection.applied ? 1 : 0,
+        (number_text(projection.axis.x) + "," + number_text(projection.axis.y) + "," + number_text(projection.axis.z))
+            .c_str(),
+        number_text(projection.kept_degrees).c_str(), number_text(projection.dropped_degrees).c_str());
 }
 
 void print_physics_evidence(mmdm::gui::MainWindow &window, std::size_t index) {
