@@ -27,7 +27,7 @@ const std::vector<SessionDecl> &session_decls() {
     static const std::string gesture_names = gui::editor_camera_gesture_names_text(",");
     //   这一跑用哪个渲染器的闭集：两个名字的拼法住在渲染那一侧（cpu_render/renderer.h），这里只借它。
     static const std::string render_device_names = render_device_names_text(",");
-    //   打开模型那两行（替换 / 追加）共用的参数表：一个文件路径，两条入口读同一份。
+    //   追加一份模型那两行（导入 / 追加）共用的参数表：一个文件路径，两条入口读同一份。
     static const std::vector<SessionDeclParam> the_model_file = {
         {"path", "the PMX file this entry opens", "", "", true, kWayInvoke, ParamType::Text},
     };
@@ -216,9 +216,6 @@ const std::vector<SessionDecl> &session_decls() {
          SessionDeclFaceKind::Interactive,
          OperatorVisibility::Visible,
          gui::kCollapseControllersRow},
-        {"open_model", the_model_file, "open a PMX as the session model, replacing the one it holds: open_model(path)",
-         SessionDeclKind::Action, SessionDeclContext::None, true, "", SessionDeclFaceKind::Interactive,
-         OperatorVisibility::Visible, gui::kOpenModelRow},
         {"add_model", the_model_file,
          "append one more PMX to the scene and make it the current model: nothing is removed, reordered or"
          " swapped (models are only ever appended), and one undo step takes the added model back out:"
@@ -252,10 +249,10 @@ const std::vector<SessionDecl> &session_decls() {
          OperatorVisibility::Visible,
          gui::kMoveModelRow},
         {"import_model", the_model_file,
-         "import one PMX into the scene the way the window's File row does it: appended to the pool when the"
-         " session already holds one (an empty project counts - it holds none and stays the same session) and a"
-         " session is opened with it when there is none: import_model(path)",
-         SessionDeclKind::Action, SessionDeclContext::None, true, "", SessionDeclFaceKind::Interactive,
+         "import one PMX into the scene the way the window's File row does it: appended to the pool and made the"
+         " current model (an empty project counts - it holds none and stays the same session; a session is opened"
+         " by its own entry, never by this one): import_model(path)",
+         SessionDeclKind::Action, SessionDeclContext::Session, false, "", SessionDeclFaceKind::Interactive,
          OperatorVisibility::Visible, gui::kImportModelRow},
         {"open_motion",
          {{"path", "the VMD file to load into the session", "", "", true, kWayInvoke, ParamType::Text}},

@@ -174,6 +174,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     editor_camera_.active = false;
     meta_.model_path = request.model_path;
     meta_.motion_path = request.motion_path;
+    end_pinned_ = request.end_pinned;
     meta_.start_frame = request.start_frame;
     meta_.frame_cache = request.frame_cache;
     meta_.fps = kTimelineFPS;

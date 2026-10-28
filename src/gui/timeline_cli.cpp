@@ -146,6 +146,8 @@ bool timeline_args_from_entry(const std::string &entry, const EntryArgs &parsed,
                 request.start_frame = static_cast<int>(number);
             } else {
                 request.end_frame = static_cast<int>(number);
+                //   点了名的末尾是这一份会话的一格事实：装动作不许把它推走。
+                request.end_pinned = true;
             }
         }
     }
