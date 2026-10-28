@@ -780,9 +780,13 @@ class RealWindowUploadTest(ProbeCase):
                             " follow):\n%s" % viewports(proc)[2]["raw"])
         ledger_step = steps(proc)[3]
         self.assertEqual(ledger_step["ok"], "1", ledger_step["raw"])
-        self.assert_viewport_and_timeline_invariant(proc, 5, ledger="real", scene_upload="-",
-                                                    timeline_has_session=False)
-        self.assertEqual(viewports(proc)[5]["upload_identity"], "-", viewports(proc)[5]["raw"])
+        #   新建工程之后窗口手里那一批是**空工程自己那一帧**（实例 0、0 顶点）：这一批把"一起来就是一份
+        #   空工程"立成规矩之后，新建工程不再丢掉会话语义，所以"手里什么都没有"不再是产品会处的状态。
+        self.assert_viewport_and_timeline_invariant(proc, 5, ledger="real")
+        identity = viewports(proc)[5]["upload_identity"]
+        self.assertIn("instances:0", identity,
+                      "after new project the widget does not hold the empty project's own batch: %s"
+                      % viewports(proc)[5]["raw"])
         self.assertEqual(viewports(proc)[5]["upload_vertex_bytes"], "0", viewports(proc)[5]["raw"])
 
 
