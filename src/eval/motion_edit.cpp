@@ -15,6 +15,21 @@
 namespace mmdm {
 namespace {
 
+//   写回缝只拒两类帧（负帧、超过荒唐值上界），判定只在这里；四条写回路径读同一处常量与同一段文字。
+constexpr FrameIndex kTheAbsurdFrameBound = 1000000;
+std::string refused_frame_text(const std::string &op, FrameIndex frame) {
+    if (frame < 0)
+        return op + ": frame " + std::to_string(frame) +
+               " is negative: the timeline has no position below zero -- nothing was written";
+    if (frame > kTheAbsurdFrameBound)
+        return op + ": frame " + std::to_string(frame) + " is beyond the ABSURD frame bound (" +
+               std::to_string(kTheAbsurdFrameBound) +
+               "), which no real motion reaches: the model is broken, this"
+               " number is nonsense -- the motion's end is a consequence of its keys, not the thing that refused this"
+               " frame; nothing was written";
+    return {};
+}
+
 std::string bone_name_list(const DeformSkeleton &skeleton, std::size_t cap = 16) {
     std::string text;
     const std::size_t shown = std::min(cap, skeleton.bones.size());
@@ -294,6 +309,10 @@ std::string stale_max_frame_warning(const Motion &motion, const Motion &camera_m
         for (const IkKeyframe &key : track.keyframes)
             note(key.frame);
     }
+    //   控制器键也是这份动作的键（末尾是它全部键的最大帧），漏掉一类就会把"末尾落后于自己的键"说成正常。
+    for (const ControllerTrack &track : motion.controller_tracks)
+        for (const ControllerKeyframe &key : track.keyframes)
+            note(key.frame);
     for (const CameraKeyframe &key : camera_motion.camera_keyframes)
         note(key.frame);
     if (true_max >= motion.max_frame)
@@ -304,7 +323,8 @@ std::string stale_max_frame_warning(const Motion &motion, const Motion &camera_m
                   "%d. max_frame is DERIVED (VMD has no such field: it is the max over the keyframes), and this "
                   "operator does NOT recompute it -- recomputing it would also change the session's timeline, which "
                   "is a second thing. The session (tickets 16/17/20) must recompute max_frame / the timeline end "
-                  "after a deletion; reading the written file back gives the true value",
+                  "after an edit that moves the end (a key past it, or a deletion at it); reading the written file"
+                  " back gives the true value",
                   static_cast<int>(true_max), static_cast<int>(motion.max_frame));
     return buffer;
 }
@@ -337,12 +357,8 @@ EditOutcome apply_bone_key_edit(InteractionContext &ctx, BoneKeyEditKind kind, c
     }
 
     Motion &motion = model.motion;
-    if (edit.frame < 0 || edit.frame > motion.max_frame) {
-        return refuse(op + ": frame " + std::to_string(edit.frame) + " is outside [0, " +
-                      std::to_string(motion.max_frame) +
-                      "] (the motion's max frame): extending a motion's span is a "
-                      "separate operation, not this one -- nothing was written");
-    }
+    if (const std::string outside = refused_frame_text(op, edit.frame); !outside.empty())
+        return refuse(outside);
 
     BoneTrack *track = find_track(motion, edit.bone);
     std::vector<std::size_t> at;
@@ -693,12 +709,8 @@ EditOutcome apply_morph_key_edit(InteractionContext &ctx, const MorphKeyEdit &ed
                       " creating a morph is a separate operation)");
     }
     Motion &motion = model.motion;
-    if (edit.frame < 0 || edit.frame > motion.max_frame) {
-        return refuse(op + ": frame " + std::to_string(edit.frame) + " is outside [0, " +
-                      std::to_string(motion.max_frame) +
-                      "] (the motion's max frame): extending a motion's span is a"
-                      " separate operation, not this one -- nothing was written");
-    }
+    if (const std::string outside = refused_frame_text(op, edit.frame); !outside.empty())
+        return refuse(outside);
     if (!std::isfinite(edit.weight)) {
         return refuse(op + ": the weight is not a finite number, and a morph key has to carry one -- nothing was"
                            " written");
@@ -1045,11 +1057,8 @@ ControllerEditOutcome set_controller_value(InteractionContext &ctx, const std::s
                       ") with no new value at all, and a green exit code would then be read as an edit that never"
                       " happened; nothing was written");
     }
-    if (frame < 0 || frame > motion.max_frame) {
-        return refuse(op + ": frame " + std::to_string(frame) + " is outside [0, " + std::to_string(motion.max_frame) +
-                      "] (the motion's max frame): extending a motion's span is a separate operation, not this one"
-                      " -- nothing was written");
-    }
+    if (const std::string outside = refused_frame_text(op, frame); !outside.empty())
+        return refuse(outside);
 
     if (out.place.kind == ControllerKind::Bone) {
         BoneKeyEdit edit;
@@ -1373,11 +1382,8 @@ IkSwitchEditOutcome set_ik_switch(InteractionContext &ctx, const std::string &bo
                       " -- this writer writes the model's own IK switches only; nothing was written");
     }
     Motion &motion = model.motion;
-    if (frame < 0 || frame > motion.max_frame) {
-        return refuse(op + ": frame " + std::to_string(frame) + " is outside [0, " + std::to_string(motion.max_frame) +
-                      "] (the motion's max frame): extending a motion's span is a separate operation, not this one"
-                      " -- nothing was written");
-    }
+    if (const std::string outside = refused_frame_text(op, frame); !outside.empty())
+        return refuse(outside);
 
     IkTrack *track = find_ik_track(motion, bone);
     std::vector<std::size_t> at;

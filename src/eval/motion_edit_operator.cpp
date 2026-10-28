@@ -503,8 +503,9 @@ Operator make_motion_set_key_operator() {
          ParamType::Text, kWayExecute},
         {"bone", true, "the bone name, matched the way MMD matches it", "", ParamType::Text, kWayExecute | kWayInvoke},
         {"frame", true,
-         "the frame to key (0 up to the motion's last frame; making a motion longer is a separate operation)", "",
-         ParamType::Integer, kWayExecute | kWayInvoke},
+         "the frame to key: any non-negative frame below the absurd bound. A frame past the motion's last key"
+         " extends the motion there, and the session recomputes the motion's end after the write",
+         "", ParamType::Integer, kWayExecute | kWayInvoke},
         {"translation", false,
          "x,y,z in MMD units, written exactly as given. On an existing key only this part changes; on a new key the rotation is taken from the motion's value at that frame",
          "", ParamType::Numbers, kWayExecute | kWayInvoke},
@@ -535,8 +536,10 @@ Operator make_motion_delete_key_operator() {
          "write the edited motion here. Required on the command line; the window leaves saving to the host", "",
          ParamType::Text, kWayExecute},
         {"bone", true, "the bone name, matched the way MMD matches it", "", ParamType::Text, kWayExecute | kWayInvoke},
-        {"frame", true, "the frame whose key is deleted (0 up to the motion's last frame)", "", ParamType::Integer,
-         kWayExecute | kWayInvoke},
+        {"frame", true,
+         "the frame whose key is deleted (a non-negative frame below the absurd bound; deleting the last key"
+         " shrinks the motion's end, and the session recomputes it after the write)",
+         "", ParamType::Integer, kWayExecute | kWayInvoke},
     };
     op.rules_of_the_way = motion_delete_key_flag_scope_error;
     op.context_requirements = kNeedsWindow | kNeedsSession;
@@ -682,7 +685,10 @@ Operator make_motion_set_morph_key_operator() {
          "the morph name, matched the way MMD matches it; a name this model does not carry is refused by name (a"
          " write never creates a morph)",
          "", ParamType::Text, kWayInvoke},
-        {"frame", true, "the frame to key (0 up to the motion's last frame)", "", ParamType::Integer, kWayInvoke},
+        {"frame", true,
+         "the frame to key: any non-negative frame below the absurd bound. A frame past the motion's last key"
+         " extends the motion there, and the session recomputes the motion's end after the write",
+         "", ParamType::Integer, kWayInvoke},
         {"weight", true, "the weight, written exactly as given", "", ParamType::Number, kWayInvoke},
         {"model", false, "not accepted by the window: it takes the model from the session", "", ParamType::Text,
          kWaysNowhere},
