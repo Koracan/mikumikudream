@@ -2,7 +2,9 @@
 # -*- coding: utf-8 -*-
 """两次调用拼出来的开场：开空工程 -> 追加一份模型 -> （要动作时）在它身上装动作。
 
-benchmark 与便携包验收都从这里取那串调用：顺序只写这一处，算子本身仍由产品那份算子表说。
+benchmark、便携包验收与判据都从这里取那串调用：顺序只写这一处，算子本身仍由产品那份算子表说。
+两种写法都从这里出：door_codes 那一族带回 ['data']（benchmark 记下的命令行是这一种），door_lines 那一族
+只写调用（判据脚本用的是这一种）。
 """
 
 
@@ -20,6 +22,11 @@ def door_codes(model, motion=None):
 
 def door_script(model, motion=None):
     return "".join(code + "\n" for _name, code in door_codes(model, motion))
+
+
+def door_lines(model, motion=None):
+    return "".join("mmdm.invoke_operator(%r%s)\n" % (name, _params(params))
+                   for name, params in door(model, motion))
 
 
 def _params(params):

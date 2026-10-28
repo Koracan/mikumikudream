@@ -1,26 +1,15 @@
 #!/usr/bin/env python3
 """The door a criterion opens its session through: an empty project, one model appended, a motion on it.
 
-Opening a session and putting a model in it are three operator calls: open an empty project, append one
-model to the pool, and (when the criterion needs one) land a motion on the model the session now stands
-on. Each of those calls is its own fact elsewhere; this module only writes the three of them down once,
-in the order the door means, so that a criterion writes one line and names no call of its own.
+The order of those three calls lives in tools/door.py; this module only hands it to a criterion under the
+name a criterion reads (door / door_script), so a criterion writes one line and names no call of its own.
 """
+import os
+import sys
 
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_TOOLS = os.path.join(_ROOT, "tools")
+if _TOOLS not in sys.path:
+    sys.path.insert(0, _TOOLS)
 
-def door(model, motion=None):
-    """The calls this door makes, in order: one (name, params) pair per call."""
-    calls = [("new_project", {}), ("import_model", {"path": model})]
-    if motion is not None:
-        calls.append(("open_motion", {"path": motion}))
-    return calls
-
-
-def door_script(model, motion=None):
-    """The same door as script text: one call per line, every line ending in a newline."""
-    return "".join("mmdm.invoke_operator(%r%s)\n" % (name, _params(params))
-                   for name, params in door(model, motion))
-
-
-def _params(params):
-    return "".join(", %s=%r" % (key, value) for key, value in sorted(params.items()))
+from door import door, door_lines as door_script  # noqa: E402,F401
