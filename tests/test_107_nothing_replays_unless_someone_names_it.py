@@ -61,10 +61,10 @@ VIEWPORT = re.compile(r"^\[VIEWPORT\] window op (?P<index>[0-9]+) .*"
 UPLOAD_CELLS = ("upload_frame", "upload", "batch_sha256")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 BATCH_IDENTITY = re.compile(
-    r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/sequence:\d+/edit:\d+/instances:\d+"
+    r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/pose:\d+/edit:\d+/instances:\d+"
     r"/vertices:\d+/indices:\d+$")
 LIVE_RANGE = re.compile(r"\[start, end\] = \[(?P<low>-?\d+), (?P<high>-?\d+)\]")
-EDIT_VERSION = re.compile(r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/sequence:\d+/edit:(?P<edit>\d+)/")
+EDIT_VERSION = re.compile(r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/pose:\d+/edit:(?P<edit>\d+)/")
 EDIT_COMPONENT = "py"
 EDIT_VALUE = 12.3456789
 READ_FRAME = 5

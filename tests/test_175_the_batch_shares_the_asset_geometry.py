@@ -45,7 +45,7 @@ POOL_CELLS = re.compile(
     r"vertex_buffer_writes=(?P<writes>\d+) vertex_buffer_allocations=(?P<allocations>\d+) "
     r"vertex_buffer_writes_on_a_held_buffer=(?P<on_a_held>\d+)")
 BATCH_IDENTITY = re.compile(
-    r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/sequence:\d+/edit:\d+/instances:\d+/vertices:\d+/indices:\d+$")
+    r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/pose:\d+/edit:\d+/instances:\d+/vertices:\d+/indices:\d+$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 VERTEX_STRIDE = 32
 INDEX_STRIDE = 4

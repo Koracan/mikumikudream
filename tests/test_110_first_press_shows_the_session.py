@@ -51,7 +51,7 @@ STAND_FRAME = 40
 OTHER_FRAME = 0
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 BATCH_IDENTITY = re.compile(
-    r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/sequence:\d+/edit:\d+/instances:\d+"
+    r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/pose:\d+/edit:\d+/instances:\d+"
     r"/vertices:\d+/indices:\d+$")
 PNG_MAGIC = bytes([137, 80, 78, 71, 13, 10, 26, 10])
 

@@ -41,8 +41,8 @@ TIME_BASE_FLOAT = "float-fps"
 FPS = 30
 
 FRAME_IDENTITY = re.compile(
-    r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/sequence:\d+/edit:\d+/bones:\d+/vertices:\d+$")
-EDIT_VERSION = re.compile(r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/sequence:\d+/edit:(?P<edit>\d+)/")
+    r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/open:\d+/edit:\d+/bones:\d+/vertices:\d+$")
+EDIT_VERSION = re.compile(r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/open:\d+/edit:(?P<edit>\d+)/")
 
 
 PANEL_LINE = re.compile(

@@ -33,7 +33,7 @@ INDICES_CELL = "upload_indices"
 APPEARANCE_CELLS = (IDENTITY_CELL, BATCH_CELL, FRAME_CELL, VERTICES_CELL, INDICES_CELL)
 HEX64 = r"^[0-9a-f]{64}$"
 BATCH_IDENTITY = re.compile(
-r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/sequence:\d+/edit:\d+/instances:\d+"
+r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/pose:\d+/edit:\d+/instances:\d+"
     r"/vertices:\d+/indices:\d+$")
 
 WARM_FRAME = 5

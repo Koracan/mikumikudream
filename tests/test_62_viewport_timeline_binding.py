@@ -36,8 +36,8 @@ INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_TIMELINE_SHRINK_LAST_FRAME",
 HEX64 = r"[0-9a-f]{64}"
 
 #   批身份是"名字:值"用 / 连起来的一串：这里按名字取域。多一个域是合法加法，不在判据里。
-IDENTITY_CELLS = ("frame", "start", "preview", "sequence", "edit", "instances", "vertices", "indices")
-IDENTITY_NUMBERS = ("frame", "start", "sequence", "edit", "instances", "vertices", "indices")
+IDENTITY_CELLS = ("frame", "start", "preview", "pose", "edit", "instances", "vertices", "indices")
+IDENTITY_NUMBERS = ("frame", "start", "pose", "edit", "instances", "vertices", "indices")
 
 
 def batch_of(viewport):
@@ -103,7 +103,7 @@ LEDGER_MARKER = "this batch "
 CELL_NAME = re.compile(r"^[a-z_]+$")
 #   批身份里的那几个数：这一批带了多少实例、顶点与索引。
 BATCH_NUMBERS = re.compile(
-    r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/sequence:\d+/edit:\d+/instances:(?P<instances>\d+)/"
+    r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/pose:\d+/edit:\d+/instances:(?P<instances>\d+)/"
     r"vertices:(?P<vertices>\d+)/indices:(?P<indices>\d+)$")
 
 # 「这一行是不是我这一族」与「这一行长什么样」分开：前者认得出来、后者读不懂的时候要红。
