@@ -4,7 +4,7 @@
 
 **Blocked by:** 无
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 三档规模照旧各量 4 遍取最小，读数里三档的斜率与毫秒都还在
 - [ ] 整趟跑不再因为这条待测项而不 measured（同一天两次连跑都是全 measured、退出码 0）
