@@ -8,6 +8,14 @@
 
 改之前两条都叫 sequence（同一名字、两个源），所以前三条用例在改之前红。反证那一条把两个值互换（批身份拿
 open 的值、帧身份拿 pose 的值）：两半判据都必红 —— 判的是"哪一个值答哪一个源"，不是"名字对不对"。
+
+判不了什么：
+- "同一份姿态跨一次打开又答同一个号"：批身份那一格是这一份会话的姿态发布序号（姿态逐位不变就不涨；变过再回到
+  同一帧又是另一个号）。导入一份动作今天落在当前模型那一份上、会话不重开，姿态于是又发布一次；甚至不重开、只
+  换帧再回来也拿新号（另一次手驱的读数：frame 0 的 pose:1 → 换到 frame 9 再回 frame 0 是 pose:11）。这一条只判
+  "一次打开没有把姿态号变成打开的次数、两条身份各带自己的名字、读一次不是一次姿态写"。
+- "open: 跨打开会长一号"：帧身份来自 timeline_dump 自己开的那一份会话，每一次打开都是它的第一次，所以任何一跑
+  里它都是 1；跨会话的大小在本产品上量不出来。
 """
 import json
 import os
@@ -185,9 +193,17 @@ class TheTwoIdentitiesHaveTwoNamesTest(unittest.TestCase):
         for frame in FRAMES[1:]:
             cls.batch.append(dict(cls.read_the_batch(frame), pose="frame %d" % frame))
 
-        # 重新打开一次：产品把每一次打开都当成一份新的会话（同一条 motion 再装载一次）
+        # 重新打开一次：同一条 motion 再装载一次，落在当前模型那一份上（会话不重开，游标留在原处）。
+        #   随后两次读之间什么都不动：姿态那一格在这两次读之间必须一个字都不动。
         cls.reopening = cls.operator("open_motion", path=MOTION)
-        cls.reopened = dict(cls.read_the_batch(FRAMES[0], move=False), pose="frame 0 after the reopen")
+        if not cls.reopening.get("ok"):
+            raise AssertionError("open_motion did not run on the host with no window: %s"
+                                 % (fold(json.dumps(cls.reopening)),))
+        cls.reopened = cls.read_the_batch(FRAMES[-1], move=False)
+        cls.reopened_again = cls.read_the_batch(FRAMES[-1], move=False)
+        for entry in (cls.reopened, cls.reopened_again):
+            #   读的是产品自己报的那一帧，不是判据以为的那一帧：这一跑站在哪，读数那一格说。
+            entry["pose"] = "frame %s after the reopen" % identity_cells(entry["identity"]).get("frame")
 
         # 帧身份那一侧：一次打开一份会话，这一趟走同样的那几帧
         cls.dump_proc, cls.dump = timeline_dump("first", ",".join(str(frame) for frame in FRAMES))
@@ -202,7 +218,7 @@ class TheTwoIdentitiesHaveTwoNamesTest(unittest.TestCase):
                                  % (cls.again_proc.returncode, fold(cls.again_proc.stdout + cls.again_proc.stderr)))
         cls.second_run = run_of(cls.again)
 
-        for entry in cls.batch + [cls.reopened]:
+        for entry in cls.batch + [cls.reopened, cls.reopened_again]:
             print("[T271] batch identity, %-34s: %s" % (entry["pose"], entry["identity"]))
         for entry in cls.first_run + cls.second_run:
             print("[T271] frame identity, frame %d: %s" % (entry["frame"], entry["identity"]))
@@ -245,7 +261,9 @@ class TheTwoIdentitiesHaveTwoNamesTest(unittest.TestCase):
               % (OPEN + ":", [entry["frame"] for entry in self.first_run], values))
 
     def test_the_two_names_do_not_interfere(self):
-        """同一跑里两条身份各说各的：姿态动了的那一处动的是 pose:，帧动了的那一处 open: 不动。"""
+        """同一跑里两条身份各说各的：姿态动了的那一处动的是 pose:，帧动了的那一处 open: 不动；
+        重新打开一次之后，姿态那一格仍是它自己的序号（读一次不是一次姿态写：两次读之间什么都不动就一个字不动），
+        帧身份那一侧仍是它自己的名字。"""
         problems = []
         for entry in self.batch:
             problems += named_problems(entry["identity"], POSE, "the batch identity of %s" % entry["pose"])
@@ -262,15 +280,23 @@ class TheTwoIdentitiesHaveTwoNamesTest(unittest.TestCase):
                             " %s" % json.dumps([entry["identity"] for entry in self.first_run]))
         self.assertEqual(problems, [], "\n".join(problems))
 
-        # 重新打开一次：产品把每一次打开都当成一份新的会话（这是产品读数，不是判据的假设）。
-        # 同一份姿态在新会话里又答同一个 pose 号；帧身份又是这一份会话的第一次打开。
+        # 重新打开一次之后：姿态那一格在这一份会话里仍是"第几份姿态"的号。两次读之间什么都没动，号必须一个字
+        # 都不动（读一次不是一次姿态写）；两条身份也仍各带自己的名字。
         reopened = identity_cells(self.reopened["identity"]).get(POSE)
-        print("[T271] after one reopen, frame 0: pose %r -> %r (the same distinct pose answers the same number);"
-              " the frame identity of the second opened session: %s"
-              % (first, reopened, self.second_run[0]["identity"]))
-        self.assertEqual(reopened, first,
-                         "the same pose answered another number after the view was reopened (%r -> %r): the"
-                         " batch identity is counting opens, not poses" % (first, reopened))
+        reopened_again = identity_cells(self.reopened_again["identity"]).get(POSE)
+        after = []
+        for entry in (self.reopened, self.reopened_again):
+            after += named_problems(entry["identity"], POSE, "the batch identity of %s" % entry["pose"])
+        for entry in self.second_run:
+            after += named_problems(entry["identity"], OPEN, "the frame identity at frame %d" % entry["frame"])
+        print("[T271] after one reopen, %s: pose %r then %r with nothing in between; before the reopen frame %s"
+              " answered %r; the frame identity of the second opened session: %s"
+              % (self.reopened["pose"], reopened, reopened_again, FRAMES[0], first, self.second_run[0]["identity"]))
+        self.assertEqual(after, [], "\n".join(after))
+        self.assertEqual(reopened, reopened_again,
+                         "two readings with nothing in between answered two different pose numbers (%r -> %r):"
+                         " reading the appearance is being counted as a pose write, so that number does not"
+                         " answer 'which pose'" % (reopened, reopened_again))
 
     def test_swapping_the_two_values_makes_the_judge_go_red(self):
         """反证：把两个值互换（批身份拿 open 的值、帧身份拿 pose 的值），两半判据都必红。"""
