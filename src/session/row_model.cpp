@@ -290,6 +290,7 @@ RowModel build_row_model(const Scene &scene, int asked) {
     model.has_model = true;
     model.model = which;
     model.model_name = instance.name;
+    model.model_identity = model_identity_text(instance.identity);
 
     const std::map<std::string, std::vector<FrameIndex>> bone_keys = bone_track_frames(motion);
     const std::map<std::string, std::vector<FrameIndex>> morph_keys = morph_track_frames(motion);
@@ -474,7 +475,8 @@ RowModel build_row_model(const Scene &scene, int asked) {
 
     Row model_row;
     model_row.identity = model_identity;
-    model_row.name = instance.name;
+    //   模型行显示的是身份加名字：与窗口那一侧同一个拼法，不是第二套。
+    model_row.name = model_label_text(instance.identity, instance.name);
     model_row.kind_text = "model";
     model_row.level = 0;
     model_row.key_frames = union_frames(model.rows);
@@ -575,8 +577,9 @@ std::string row_model_json(const RowModel &model) {
     std::string out =
         std::string("{") + json::quote("schema") + ":" + json::quote(kRowModelSchema) + "," + json::quote("has_model") +
         ":" + (model.has_model ? "true" : "false") + "," + json::quote("model") + ":" + json::integer(model.model) +
-        "," + json::quote("model_name") + ":" + json::quote(model.model_name) + "," + json::quote("rows") + ":" + rows +
-        "," + json::quote("rows_total") + ":" + json::integer(static_cast<long long>(model.rows.size())) + "," +
+        "," + json::quote("model_name") + ":" + json::quote(model.model_name) + "," + json::quote("model_identity") +
+        ":" + json::quote(model.model_identity) + "," + json::quote("rows") + ":" + rows + "," +
+        json::quote("rows_total") + ":" + json::integer(static_cast<long long>(model.rows.size())) + "," +
         json::quote("groups") + ":" + json::integer(static_cast<long long>(model.groups)) + "," +
         json::quote("bone_rows") + ":" + json::integer(static_cast<long long>(model.bone_rows)) + "," +
         json::quote("morph_rows") + ":" + json::integer(static_cast<long long>(model.morph_rows)) + "," +

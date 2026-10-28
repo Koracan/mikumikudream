@@ -289,19 +289,17 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model
 }
 
 std::size_t TimelineSession::append_model(ModelInstance instance) {
+    //   没有身份的那一份（装载 / 追加）在这里拿池发的一个号；带着身份回来的（工程文件、重做）就是它自己
+    //   那一个，池跟着长到至少它，于是下发的号不会再撞上场景里已有的。
     if (instance.identity == 0)
-        instance.identity = next_model_identity();
+        instance.identity = allocate_model_identity();
+    identity_cursor_ = std::max(identity_cursor_, instance.identity);
     instance.motion.max_frame = timeline_detail::max_motion_key_frame(instance.motion);
     scene_.models.push_back(std::move(instance));
     return scene_.models.size() - 1;
 }
 
-int TimelineSession::next_model_identity() const {
-    int highest = 0;
-    for (const ModelInstance &instance : scene_.models)
-        highest = std::max(highest, instance.identity);
-    return highest + 1;
-}
+int TimelineSession::allocate_model_identity() { return ++identity_cursor_; }
 
 bool TimelineSession::remove_the_model(std::size_t model, std::string *problem) {
     if (problem != nullptr)

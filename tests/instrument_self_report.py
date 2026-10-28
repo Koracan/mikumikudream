@@ -49,7 +49,7 @@ WAY_TOKENS = ("execute", "invoke")
 VISIBILITY_TOKENS = ("visible", "internal")
 WHEN_TOKENS = ("Always", "WithTheSession", "WhenEvidenceIsNamed", "WhenAppearanceIsNamed",
               "WhenDigestIsNamed", "WhenTheDigestIsAboutAFrame", "WhenTheIkGraphIsNamed",
-              "WhenTheControllerValueIsNamed")
+              "WhenTheControllerValueIsNamed", "WhenTheCurrentModelIsNamed")
 KIND_TOKENS = ("Action", "NamedReading", "Count")
 CONTEXT_TOKENS = ("None", "Session")
 COUNT_CELLS = ("version", "lines", "declarations", "context", "params", "impl", "fk", "write_backs",

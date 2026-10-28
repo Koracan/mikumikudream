@@ -227,9 +227,14 @@ def model_row_problems(data, model, name):
         problems.append("the model row of model %d is named %r" % (model, first.get("identity")))
     if first.get("parent"):
         problems.append("the model row of model %d has the parent %r" % (model, first.get("parent")))
-    if first.get("name") != name:
-        problems.append("the model row of model %d is named %r, and that asset is named %r"
-                        % (model, first.get("name"), name))
+    #  03：模型行显示的是身份加名字（与读数报的那个身份同一串），不是名字本身。
+    identity = data.get("model_identity")
+    if not identity:
+        problems.append("the row model of model %d reports no model identity (%r): the model row displays it"
+                        % (model, data.get("model_identity")))
+    elif first.get("name") != identity + " " + name:
+        problems.append("the model row of model %d displays %r, and its identity plus that asset's name is %r"
+                        % (model, first.get("name"), identity + " " + name))
     if data.get("model_name") != name:
         problems.append("the reading names the model %r while that asset is named %r"
                         % (data.get("model_name"), name))

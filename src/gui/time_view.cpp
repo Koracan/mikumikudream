@@ -540,7 +540,7 @@ void TimeView::refresh(AppSession &session) {
     //   挂上来不等于推世界：refresh 只让控件跟上会话，把世界推到这一帧是装配的事（attach_the_time_view(false)）。
     //   会话那一侧没有会话时不在这里摘掉面板：挂 / 摘各有它自己的那一处（show_the_session_now / attach_the_time_view）。
     const AppState state = session.state();
-    const int the_model = static_cast<int>(state.model_index);
+    const int the_model = static_cast<int>(state.current_model.index);
     if (live != nullptr && live != session_)
         attach_session(live, state.start_frame, state.end_frame, state.frame >= 0 ? state.frame : state.start_frame,
                        false, the_model);
@@ -1136,7 +1136,7 @@ TimeView::LiveReading TimeView::live_reading(AppSession &session) const {
             plain(child->objectName()),
             child->metaObject() == nullptr ? std::string() : std::string(child->metaObject()->className())});
     }
-    const int the_model = static_cast<int>(state.model_index);
+    const int the_model = static_cast<int>(state.current_model.index);
     if (state.has_model) {
         for (const int bone : state.selected_bone_indices)
             out.selected_identities.push_back(row_identity_text(RowKind::Bone, bone, std::string(), the_model));

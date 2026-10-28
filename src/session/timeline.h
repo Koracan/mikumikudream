@@ -660,8 +660,8 @@ class TimelineSession {
     FrameIndex true_max_key_frame(std::size_t model) const;
     //   追加的撤销：模型只追加，所以只有末尾那一份拿得掉。
     bool remove_the_model(std::size_t model, std::string *problem);
-    //   场景里最高的那个身份 + 1（0 份时是 1）。02 只到这里；"删除不复用"的那个分配器是 03。
-    int next_model_identity() const;
+    //   身份的分配器只此一处：池自己记着发到哪个号，只增不减，于是删除不回收、重做不发第二个。
+    int allocate_model_identity();
     void fill_project_document(const std::string &path, std::size_t model, ProjectDocument *doc) const;
     //   这一份模型那一格图：下标就是它住哪一格（越界在读者那一侧拒绝，这里不悄悄扩展成 0）。
     IkGraphSlot &slot_at(std::size_t model);
@@ -672,6 +672,8 @@ class TimelineSession {
     TimelineRun meta_;
     Scene scene_;
     std::string camera_source_;
+    //   池发出去的最后一个号（0 = 还没发过）：一份实例进来时它跟着长到至少那一份的号。
+    int identity_cursor_ = 0;
     EditorCamera editor_camera_;
     std::vector<IkGraphSlot> ik_graphs_;
     EditStack undo_stack_;

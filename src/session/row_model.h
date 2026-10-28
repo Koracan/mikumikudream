@@ -55,6 +55,8 @@ struct RowModel {
     //  这一份行模型渲染的是第几号模型（行身份里的那个号）。
     int model = 0;
     std::string model_name;
+    //  它那一份实例的身份（#3 这种形式）：模型行显示的是身份加名字，与它是两件事。
+    std::string model_identity;
     std::vector<Row> rows;
     std::size_t groups = 0;
     std::size_t bone_rows = 0;

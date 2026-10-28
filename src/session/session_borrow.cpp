@@ -31,14 +31,15 @@ mmdm::InteractionContext &SessionBorrow::borrow(const std::string &operator_name
     ctx_.surface = surface_;
     //   借图画在哪一份模型上先落地：借条里那一格是"这一条算子动的是哪一份"，读与写两侧都读它。
     const AppState state = session_->state();
-    ctx_.active_model = state.model_index;
+    //   这一条算子动的是当前模型那一份：空调用的借用条也照它落（没有当前模型时是 0，读者自己拒绝）。
+    ctx_.active_model = state.current_model.index;
     TimelineSession *timeline = session_->timeline_session();
     if (timeline != nullptr) {
         borrow_session_for_operator(operator_name, timeline, &ctx_);
         ctx_.journal = &timeline->undo_stack();
     }
     ctx_.frame = static_cast<FrameIndex>(state.frame);
-    selection_.model = state.model_index;
+    selection_.model = state.current_model.index;
     selection_.bones.clear();
     for (const int bone : state.selected_bone_indices) {
         if (bone >= 0)

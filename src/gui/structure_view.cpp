@@ -145,7 +145,7 @@ void StructureView::refresh(AppSession &session) {
     if (tree_ == nullptr)
         return;
     TimelineSession *live = session.timeline_session();
-    const int the_model = static_cast<int>(session.state().model_index);
+    const int the_model = static_cast<int>(session.state().current_model.index);
     const RowModel model = live == nullptr ? RowModel() : build_row_model(live->scene(), the_model);
     std::vector<QTreeWidgetItem *> items = all_items();
     bool same = items.size() == model.rows.size();
@@ -205,7 +205,7 @@ void StructureView::sync_selection(AppSession &session) {
     const AppState state = session.state();
     //   整组选中读的是会话那一格身份数组；主选中是它最后那一根，也就是控件的当前行。
     //   身份带模型：树里摆的是当前模型那一支行，选中项的名字也按它拼。
-    const int the_model = static_cast<int>(state.model_index);
+    const int the_model = static_cast<int>(state.current_model.index);
     std::vector<std::string> selected;
     if (state.has_model) {
         for (const int bone : state.selected_bone_indices)
@@ -367,7 +367,7 @@ StructureView::LiveReading StructureView::live_reading(AppSession &session) {
         out.selected_identity = identity_of(current);
     }
     const AppState state = session.state();
-    const int the_model = static_cast<int>(state.model_index);
+    const int the_model = static_cast<int>(state.current_model.index);
     for (const int bone : state.selected_bone_indices)
         out.selected_identities.push_back(row_identity_text(RowKind::Bone, bone, std::string(), the_model));
     for (const int morph : state.selected_morph_indices)
@@ -385,7 +385,7 @@ StructureView::LiveReading StructureView::live_reading(AppSession &session) {
     out.selection_matches_the_session = out.has_selection && out.selected_identity == out.session_selected_identity;
     TimelineSession *live = session.timeline_session();
     const RowModel model =
-        live == nullptr ? RowModel() : build_row_model(live->scene(), static_cast<int>(state.model_index));
+        live == nullptr ? RowModel() : build_row_model(live->scene(), static_cast<int>(state.current_model.index));
     out.row_model_rows = model.rows.size();
     out.identities_match_the_row_model = model.rows.size() == out.identities.size();
     for (std::size_t index = 0; out.identities_match_the_row_model && index < model.rows.size(); ++index) {

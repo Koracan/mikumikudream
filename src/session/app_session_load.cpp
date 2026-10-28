@@ -314,11 +314,12 @@ AppOutcome AppSession::do_add_model(const std::string &resolved, const std::stri
     EditDelta appended;
     appended.kind = EditDeltaKind::ModelAppend;
     appended.model_append.index = before;
-    appended.model_append.model = instance;
     std::size_t index = before;
     {
         EditGesture gesture(session_->undo_stack(), "add-model");
         index = session_->append_model(std::move(instance));
+        //   记录带的是池刚发给这一份的那个号：重做按记录原样回来，不再向池要第二个。
+        appended.model_append.model = session_->scene().models[index];
         session_->undo_stack().record(appended);
     }
     session_->note_edit_data_may_have_changed();
@@ -490,7 +491,7 @@ AppOutcome AppSession::save_project(const std::string &path, const std::string &
     outcome.file_source = origin.source;
     outcome.file_from_queue = origin.from_queue;
     ProjectEvidence evidence;
-    if (!session_->save_project(resolved, current_model(), &evidence)) {
+    if (!session_->save_project(resolved, current_model().index, &evidence)) {
         outcome.status = "refused";
         outcome.message =
             "saving project " + quote(resolved) + " failed:" + evidence.error +
@@ -502,7 +503,7 @@ AppOutcome AppSession::save_project(const std::string &path, const std::string &
     save_point_edit_version_ = session_->edit_version();
     outcome.ok = true;
     outcome.status = "ok";
-    const std::size_t written_model = current_model();
+    const std::size_t written_model = current_model().index;
     const std::string written_reference =
         written_model < evidence.model_references.size() ? evidence.model_references[written_model] : std::string();
     outcome.message = "saving project " + quote(resolved) + ":" + std::to_string(evidence.document_bytes) +

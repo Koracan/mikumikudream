@@ -859,6 +859,14 @@ WINDOWLESS_HOST_MODULES = {
         " host launch is the edit arm: it opens the two-model project, writes one key on the current model and saves,"
         " and the project file it leaves behind is what says the second model's motion did not move - that host is one"
         " mmdm.exe --session start (which does not link Qt), and a window would only be a second session to reconcile",
+    "test_273_the_pool_hands_out_identities": "the pool's identity: every reading is a string of **run_operator**"
+        " requests on ONE session of a host with no interface layer (open_project, add_model, select_bone, state,"
+        " row_model, undo, redo, save_project), and each criterion reads that session's own cells (the current"
+        " model's identity and name, the row model's model row, the model count) plus the project bytes those calls"
+        " leave on disk; the one-model document every arm starts from is a timeline_dump run of the command line"
+        " program, which starts no window at all. A host with no window serves exactly those requests and really runs"
+        " them on its own session (the launch is one mmdm.exe, which does not link Qt); one session is the point -"
+        " appending, undoing and appending again is one history of numbers, and a second launch would be another",
 }
 
 WINDOW_HOST_CLASSES = {

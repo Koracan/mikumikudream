@@ -4,6 +4,7 @@
 #include "operators/interaction_context.h"
 #include "session/file_dialogs.h"
 #include "session/gizmo_session.h"
+#include "session/session_state.h"
 #include "session/timeline.h"
 #include "session/viewport_scene.h"
 
@@ -77,8 +78,10 @@ struct AppState {
     std::string model_path;
     std::string motion_path;
     std::string model_name;
-    //   当前模型就是选择里那一格：它的下标与那一份 reference 是同一个事实的两读法。
-    std::size_t model_index = 0;
+    //   当前模型就是选择里那一格：present=false 就是"没有"，这一格自己说，不留一个并行的 bool。
+    CurrentModel current_model;
+    //   它的身份（#3 那种形式，与下标是两件事）：窗口、结构视图与读数报的是同一串。
+    std::string model_identity;
     std::string model_reference;
     //   场景里有几份模型：装载与追加的读数与这一格读的是同一个数（Scene::models 的大小）。
     std::size_t instances = 0;
@@ -500,8 +503,8 @@ class AppSession : public mmdm::SessionMarker {
     AppOutcome note_quit(bool closes, const std::string &note, const std::string &action = std::string());
 
     AppState state() const;
-    //   当前模型就是选择里那一格；没有会话时是 0，越界由读者点名拒绝。
-    std::size_t current_model() const;
+    //   当前模型就是选择里那一格；没有会话、或者会话里一份模型也没有时 present=false（0 不冒充"没有"）。
+    CurrentModel current_model() const;
     //   当前模型那一份 reference（工程里写下的那一段，或者读进来的那个文件）。
     std::string current_model_reference() const;
     AppPhysics physics();

@@ -40,6 +40,7 @@ const char* when_name(mmdm::SessionCellWhen when) {
     case mmdm::SessionCellWhen::WhenTheDigestIsAboutAFrame: return "WhenTheDigestIsAboutAFrame";
     case mmdm::SessionCellWhen::WhenTheIkGraphIsNamed: return "WhenTheIkGraphIsNamed";
     case mmdm::SessionCellWhen::WhenTheControllerValueIsNamed: return "WhenTheControllerValueIsNamed";
+    case mmdm::SessionCellWhen::WhenTheCurrentModelIsNamed: return "WhenTheCurrentModelIsNamed";
     }
     return "unknown";
 }
@@ -94,6 +95,10 @@ mmdm::SessionStateCells filled_cells() {
     cells.undo_cursor = 2;
     cells.selected_bone = 11;
     cells.selected_bone_name = "probe bone";
+    //  03：当前模型这一格有"没有"那一档，探针的这一份有（身份与名字一起报）。
+    cells.current_model.present = true;
+    cells.current_model.index = 3;
+    cells.model_identity = "#4";
     cells.bones = 206;
     cells.account_lines = 42;
     cells.from_project = true;
