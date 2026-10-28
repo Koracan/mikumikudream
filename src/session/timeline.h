@@ -611,9 +611,14 @@ class TimelineSession {
     }
     FrameIndex timeline_end() const { return scene_.timeline.end; }
 
-    //   一份模型进场景的唯一落点（装载、追加、重做都从这里过）：它自己的 max_frame 由它自己的键算，
-    //   没有身份的那一份（追加进来的）在这里拿到一个。
+    //   一份模型进场景的落点（装载、追加、重做都从这里过，落的是末尾）：它自己的 max_frame 由它自己的键算，
+    //   没有身份的那一份（追加进来的）在这里拿到一个。撤销一次删除落的是记录里的那个下标，走 restore_the_model。
     std::size_t append_model(ModelInstance instance);
+    //   一份模型出场景的唯一落点（删除手势、撤销一次追加、重做一次删除都从这里过）：它不认末位，认的是调用者
+    //   点名的那个下标。taken 非空时把拿走的全部东西（实例、工程里那一段、它自己那张图）交给调用者记账。
+    bool remove_the_model(std::size_t model, ModelRemoveDelta *taken, std::string *problem);
+    //   按记录把那一份放回它原来那个下标（撤销一次删除）：身份、动作、形态权重、约束图都是它自己那一份。
+    std::size_t restore_the_model(const ModelRemoveDelta &taken);
 
     const CarrierVerdict &carrier() const { return carrier_; }
 
@@ -663,8 +668,6 @@ class TimelineSession {
     MotionRange recompute_the_numbers(std::size_t model);
 
     FrameIndex true_max_key_frame(std::size_t model) const;
-    //   追加的撤销：模型只追加，所以只有末尾那一份拿得掉。
-    bool remove_the_model(std::size_t model, std::string *problem);
     //   身份的分配器只此一处：池自己记着发到哪个号，只增不减，于是删除不回收、重做不发第二个。
     int allocate_model_identity();
     void fill_project_document(const std::string &path, std::size_t model, ProjectDocument *doc) const;

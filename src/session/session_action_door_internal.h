@@ -35,6 +35,9 @@ struct SessionLibraryDoor {
     }
     static AppOutcome pick(AppSession &session, float px, float py) { return session.pick(px, py); }
     static AppOutcome select_model(AppSession &session) { return session.select_model(); }
+    static AppOutcome delete_model(AppSession &session, const std::string &model) {
+        return session.delete_model(model);
+    }
     static AppOutcome select_row(AppSession &session, const std::string &row, SelectMode mode) {
         return session.select_row(row, mode, "select_row");
     }

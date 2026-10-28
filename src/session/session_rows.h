@@ -22,6 +22,7 @@ extern const SessionDeclImpl kSetFrameRow;
 extern const SessionDeclImpl kSelectBoneRow;
 extern const SessionDeclImpl kPickRow;
 extern const SessionDeclImpl kSelectModelRow;
+extern const SessionDeclImpl kDeleteModelRow;
 extern const SessionDeclImpl kEditPoseRow;
 extern const SessionDeclImpl kEditMorphRow;
 extern const SessionDeclImpl kKeyposeRow;

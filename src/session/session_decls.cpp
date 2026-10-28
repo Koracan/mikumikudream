@@ -380,6 +380,28 @@ const std::vector<SessionDecl> &session_decls() {
          SessionDeclFaceKind::Interactive,
          OperatorVisibility::Visible,
          gui::kSelectModelRow},
+        {"delete_model",
+         {{"model",
+           "which model instance to take out, as a whole number (the model_index of the state reading); left"
+           " out (or None) means the model this session is on. A model index this scene does not have is"
+           " refused by name, never read as the last one",
+           "", "", false, kWayInvoke, ParamType::Integer}},
+         "take exactly ONE model instance out of the scene, together with its motion, its morph weights, its own"
+         " constraint graph and its own segment of the project file: one gesture, one transaction, one undo entry."
+         " The models after it move up by one index and keep their identity, their motion and their graph; the"
+         " identity of the one that was taken out is RETIRED (the pool never hands it out again). When it was the"
+         " current model, the current model becomes the instance that took its index (the one after it, or the"
+         " previous one when the last was taken out); when no model is left the scene holds 0 models and there is"
+         " no current model, which is a legal project (the session stands and the project saves and opens). The"
+         " answer names the identity that was taken out, how many models remain and which one is current now:"
+         " delete_model(model)",
+         SessionDeclKind::Action,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
+         gui::kDeleteModelRow},
         {"edit_pose",
          {
              {"component", "which pose component of the selected bone to set", pose_components, "", true, kWayInvoke,

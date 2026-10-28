@@ -633,6 +633,8 @@ class AppSession : public mmdm::SessionMarker {
                            long long model = -1);
     AppOutcome pick(float px, float py, const std::string &action = std::string());
     AppOutcome select_model(const std::string &action = std::string());
+    //   model = 空（或 None）：落在当前模型那一格上；给了一个号就落在它上面（越界按名拒绝，不读成末位）。
+    AppOutcome delete_model(const std::string &model, const std::string &action = std::string());
     AppOutcome build_ik_graph(bool force, const std::string &action = std::string());
     AppOutcome build_controllers(bool force, const std::string &action = std::string());
     AppOutcome collapse_controllers(const std::string &action = std::string());
