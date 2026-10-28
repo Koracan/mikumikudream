@@ -115,3 +115,5 @@ $ mise run test --no-build --pattern "test_36_session_honesty|test_272_the_ledge
 - `tests/test_82_i18n_catalog.py`：时间视图那一格现在念 `time_view.data`（带值），属性面板那一格念 `prop.state.model`，所以那两处判据改成"目录那一行把占位符填上之后一字不差"。
 - 合并时补了一处判据：便携包那条窗口判据的第 ④ 项原来钉的是"新建工程之后会话都没有"（`has_session=0`）。本票把新建工程变成"开一份空工程"，于是那一项自己红了（`mise run pack` 里的 `[FAIL] (4) new project`）——它判的是旧行为，不是产品坏了。改成 `has_session=1 has_model=0 has_motion=0`（会话还在、模型没了），成功那一句也照着说。
 - 票 05 / 06 可以直接接着用：`RowKind::Project`、`project_only`、`project:0` 这一行身份、`AppSession::suggested_project_name()`（现在是公开的）、`TimelineRequest::empty_project`、`TimelineFrameSample::results`。
+- 本票换掉的那个次序把十四份写在"起跑线上没有会话"上的判据弄红了（另有一条只在全量档里）。逐条怎么重立的、
+  以及本票带出来的三处产品回归（交出去的那一批、`--shot` 的拒绝、状态行那一格）见 `17-the-criteria-follow-the-empty-project.md`。

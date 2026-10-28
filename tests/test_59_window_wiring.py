@@ -498,21 +498,24 @@ class EveryTriggerProducesExactlyOneLogLineTest(unittest.TestCase):
 
 
 class TheRowLandsOnTheOperatorAndNotOnTheSessionItselfTest(unittest.TestCase):
+    """本意：一条按不动的菜单行，判词是那个算子自己的具名拒绝，而且什么都没动 —— 行自己不做那件事。
+    今天空工程里"按不动"的那一行是撤销（栈是空的），不是 set_preview（会话站得住，它是一条真命令）。"""
 
     @classmethod
     def setUpClass(cls):
-        cls.proc = run_script_probe(trigger_call("mmdm_action_view_preview_real_time"))
+        cls.proc = run_script_probe(trigger_call("mmdm_action_undo"))
         cls.blob = text_of(cls.proc)
 
     def test_the_verdict_is_the_operators_own_refusal(self):
         step = one_step(self.proc, 0)
-        self.assertEqual(step["op"], trigger_label("mmdm_action_view_preview_real_time"), step["raw"])
+        self.assertEqual(step["op"], trigger_label("mmdm_action_undo"), step["raw"])
         self.assertEqual((step["ok"], step["status"]), ("0", "refused"),
-                         "with no session this row has to end as a NAMED refusal (that is what the operator's"
-                         " own context rule says): %s" % step["raw"])
-        self.assertEqual(step["command"], "set_preview", step["raw"])
-        self.assertEqual(step["state_fields"]["preview"], "export",
-                         "the preview cell moved on a refusal (nothing may be done): %s" % step["raw"])
+                         "on an empty project this row has to end as a NAMED refusal (that is what the operator's"
+                         " own context rule says: there is nothing to undo): %s" % step["raw"])
+        self.assertEqual(step["command"], "undo", step["raw"])
+        self.assertEqual(step["state_fields"]["undo_depth"], "0",
+                         "the undo stack moved on a refusal (nothing may be done): %s" % step["raw"])
+        self.assertEqual(step["state_fields"]["undo_cursor"], "0", step["raw"])
 
 
 class SessionStateAndUploadBytesTest(unittest.TestCase):
@@ -625,13 +628,21 @@ class FailurePathsTest(unittest.TestCase):
         self.assertEqual(last["state_fields"]["end"], str(FIXTURE_END), last["raw"])
 
     def test_a_request_that_cannot_run_is_refused_by_name_and_moves_nothing(self):
+        """本意：一条跑不动的请求要按名拒绝，而且什么都没动。
+        今天"跑不动"是空工程（有一份会话、0 份模型），不是"没有会话"：会话那一格站得住，模型那几格是空的。"""
         proc = run_script_probe("mmdm.invoke_operator('set_frame', frame=10)")
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, "without a model, frame:10 must give a non-zero rc:\n%s" % blob)
         self.assertIn("frame=10", blob, blob)
         step = steps(proc)[-1]
         self.assertEqual(step["command"], "set_frame", step["raw"])
-        self.assertEqual(step["state_fields"]["has_session"], "0", blob)
+        self.assertEqual(step["state_fields"]["has_session"], "1",
+                         "the session of an empty project has to stand (there is no 'no session' state any more): %s"
+                         % blob)
+        self.assertEqual(step["state_fields"]["has_model"], "0", blob)
+        self.assertEqual(step["state_fields"]["instances"], "0", blob)
+        self.assertEqual(step["state_fields"]["frame"], "0",
+                         "the refused scrub moved the cursor: %s" % step["raw"])
 
         proc = run_script_probe("mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL,
                          "mmdm.invoke_operator('open_motion', path=%r)" % FIXTURE_MOTION,
@@ -676,7 +687,10 @@ class FileDialogInjectionTest(unittest.TestCase):
                          env={"MMDM_FILE_DIALOG_ANSWERS": ";"})
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, "an empty queue must be a **refusal** (non-zero rc):\n%s" % blob)
-        self.assertEqual(steps(proc)[-1]["state_fields"]["has_session"], "0", blob)
+        last = steps(proc)[-1]["state_fields"]
+        self.assertEqual(last["has_session"], "1", blob)
+        self.assertEqual(last["has_model"], "0", "the refused dialog loaded a model anyway: %s" % blob)
+        self.assertEqual(last["instances"], "0", blob)
 
         proc = run_script_probe("mmdm.invoke_operator('open_model', path='')")
         blob = text_of(proc)

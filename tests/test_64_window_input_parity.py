@@ -371,7 +371,7 @@ class ProbeCase(unittest.TestCase):
     def assert_window_input_invariant(self, proc, index, *, ok=True, status=None,
                                       expected_pick=None, pick_pixel_used=None,
                                       timeline_matched=None, timeline_has_session=None,
-                                      pixels_pair=None, pixels_matched=True, no_session_labels=False):
+                                      pixels_pair=None, pixels_matched=True, empty_project_labels=False):
         blob = text_of(proc)
         step = steps(proc).get(index)
         self.assertIsNotNone(step, "the probe printed no [STEP] line for op #%d:\n%s" % (index, blob))
@@ -425,17 +425,23 @@ class ProbeCase(unittest.TestCase):
         if timeline_has_session is not None:
             self.assertEqual(timeline["has_session"], "1" if timeline_has_session else "0",
                              timeline["raw"])
-        if no_session_labels:
+        if empty_project_labels:
+            #   空工程仍然是会话（has_session=1），只是 0 份模型：控件读的是那几格，不是"没有会话"。
             live = timeline_live(proc).get(index)
             self.assertIsNotNone(live, "op #%d is missing its [TIME-VIEW-LIVE] line:\n%s" % (index, blob))
-            self.assertEqual(live["no_session"], "1",
-                             "the session is already empty but the live label of the time view does not say 'no session': %s" % live["raw"])
+            self.assertEqual(live["no_session"], "0",
+                             "this session is an empty project (it holds no model), so the time view may not say"
+                             " 'no session': %s" % live["raw"])
             self.assertTrue(live["range_label"].strip(),
-                            "the session is already empty but the frame readout is blank: %s" % live["raw"])
+                            "the empty project left the frame readout blank: %s" % live["raw"])
             self.assertEqual(live["cursor"], "0",
-                             "the session is already empty but the cursor line is still parked at the old position: %s" % live["raw"])
+                             "the empty project left the cursor line parked at the old position: %s" % live["raw"])
             self.assertEqual((live["range_start"], live["range_end"]), ("0", "0"), live["raw"])
-            self.assertEqual(timeline["has_session"], "0", timeline["raw"])
+            self.assertEqual(timeline["has_session"], "1",
+                             "an empty project is still a session, so the time view has to read has_session=1: %s"
+                             % timeline["raw"])
+            self.assertEqual(timeline["rows"], "0",
+                             "the previous motion's row is still on the timeline: %s" % timeline["raw"])
             self.assertEqual(timeline["matched"], "1", timeline["raw"])
         return step, px, timeline
 
@@ -502,19 +508,24 @@ class NewProjectResetTest(ProbeCase):
         cls.proc = run_probe(*cls.ops)
         cls.blob = text_of(cls.proc)
 
-    def test_the_timeline_control_shows_no_session_after_new_project(self):
+    def test_the_timeline_control_shows_the_empty_project_after_new_project(self):
+        """本意：新工程之后时间视图不保留上一个模型的那一段（游标回 0、区间 0..0、那条动作行不见了）。
+        今天"新工程之后"是空工程（会话站得住、0 份模型），不是"没有会话"：读数从 has_session=0 换成那几格。"""
         step, px, timeline = self.assert_window_input_invariant(
-            self.proc, 4, timeline_matched=True, timeline_has_session=False,
-            no_session_labels=True, pixels_pair=None)
+            self.proc, 4, timeline_matched=True, timeline_has_session=True,
+            empty_project_labels=True, pixels_pair=None)
         self.assertEqual(step["command"], "new_project", step["raw"])
         self.assertEqual(timeline["frame"], "0", timeline["raw"])
         self.assertEqual(timeline["cursor"], "0", timeline["raw"])
-        self.assertIn("has_session=0", step["state"], step["raw"])
+        self.assertIn("has_session=1", step["state"], step["raw"])
+        self.assertIn("instances=0", step["state"], step["raw"])
         before = timelines(self.proc)[3]
         self.assertEqual((before["matched"], before["has_session"], before["frame"]),
                          ("1", "1", "5"), before["raw"])
 
-    def test_the_panels_go_back_to_no_session(self):
+    def test_the_panels_go_back_to_the_empty_project(self):
+        """本意：新工程之后属性面板与结构视图不再挂着上一个模型（没有骨、没有选择、那一行也没了）。
+        今天它们读的是空工程：结构视图只剩工程那一行，与 0 份模型会话自己的行模型逐行相同。"""
         panel = props(self.proc)[4]
         structure = structures(self.proc)[4]
         self.assertEqual(panel["has_bone"], "0", panel["raw"])
@@ -523,8 +534,11 @@ class NewProjectResetTest(ProbeCase):
         for key, value in field_map(panel["live"]).items():
             self.assertEqual(float(value), 0.0,
                              "the panel is still repeating the numbers of the previous bone (%s=%s): %s" % (key, value, panel["raw"]))
-        self.assertEqual(structure["rows"], "0", structure["raw"])
         self.assertEqual(structure["has_selection"], "0", structure["raw"])
+        self.assertEqual(structure["identities_match"], "1",
+                         "the structure view and the row model of the empty project do not hold the same rows: %s"
+                         % structure["raw"])
+        self.assertEqual(structure["rows"], structure["row_model_rows"], structure["raw"])
 
 
 class RealWindowPickTest(ProbeCase):
@@ -562,13 +576,21 @@ class WindowShotTest(ProbeCase):
         self.assertGreater(int(fields["colors"]), 1, fields)
         self.assertEqual(fields["nonblank"], "true", fields)
 
-    def test_the_shot_without_a_session_is_refused_by_name(self):
-        out = tmp_path("must-not-exist-no-session.png")
+    def test_the_shot_of_an_empty_project_is_refused_by_name(self):
+        """本意：没有东西可拍的时候，--shot 按名拒绝而且不落文件（拒绝 = 什么都没做）。
+        今天"没有东西可拍"是空工程（0 份模型），不是"没有会话"：一张空场景的图不算产品。"""
+        out = tmp_path("must-not-exist-empty-project.png")
         _rm(out)
         proc = run_probe(call("trigger_action", action="mmdm_action_new_project"), platform="windows", shot=out)
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 1, blob)
         self.assertIn("--shot", blob, blob)
+        step = steps(proc)[0]
+        self.assertEqual(step["command"], "new_project", step["raw"])
+        self.assertIn("has_model=0", step["state"],
+                      "this premise is not an empty project (the shot was refused on something else): %s"
+                      % step["raw"])
+        self.assertIn("instances=0", step["state"], step["raw"])
         self.assertFalse(os.path.exists(out), "a refusal still wrote a file: %s" % out)
 
     def test_the_shot_offscreen_is_refused_by_name(self):
@@ -582,15 +604,20 @@ class WindowShotTest(ProbeCase):
 
 
 class FailurePathTest(ProbeCase):
-    def test_picking_without_a_session_is_refused_by_name(self):
+    def test_picking_with_no_model_is_refused_by_name(self):
+        """本意：场景里没有可拾取的东西时，pick 按名拒绝（它不是"蒙一个最近的"）。
+        今天那件事是空工程（0 份模型），不是"没有会话"：时间视图读 has_session=1。"""
         proc = run_probe(call("pick", x=10, y=10))
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         step, px, _ = self.assert_window_input_invariant(
-            proc, 0, ok=False, status="refused", timeline_has_session=False)
+            proc, 0, ok=False, status="refused", timeline_has_session=True)
         self.assertEqual(step["command"], "pick", step["raw"])
         self.assertIn("pick", step["message"], step["raw"])
         self.assertEqual(px["matched"], "1", px["raw"])
+        state = step["state"]
+        self.assertIn("has_model=0", state, state)
+        self.assertIn("instances=0", state, state)
 
     def test_a_zero_viewport_size_is_refused_by_name_and_never_silently_greened(self):
         proc = run_probe(call("open_model", path=PICK_MODEL), call("appearance"),

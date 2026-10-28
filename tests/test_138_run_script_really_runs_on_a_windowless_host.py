@@ -131,10 +131,11 @@ def live_session_problems(script_answer, port_state, empty_state):
             problems.append("the script reads %s=%s while the same host answers %s=%r over its port:"
                             " the script is not looking at this host's own session"
                             % (name, cells[name], cell, port_state.get(cell)))
-    if empty_state.get("has_session") or as_int(empty_state.get("bones")) != 0:
-        problems.append("the session already had a model before this script ran (has_session=%r bones=%r)"
-                        ": the loading reading above judges nothing"
-                        % (empty_state.get("has_session"), empty_state.get("bones")))
+    #   起跑线：这台宿主生在空工程上（会话站得住、0 份模型），所以下面读到的装载只能是这个脚本装进去的。
+    if empty_state.get("has_model") or as_int(empty_state.get("instances")) != 0 or as_int(empty_state.get("bones")) != 0:
+        problems.append("the session already held a model before this script ran (has_model=%r instances=%r"
+                        " bones=%r): the loading reading above judges nothing"
+                        % (empty_state.get("has_model"), empty_state.get("instances"), empty_state.get("bones")))
     return problems
 
 
@@ -297,9 +298,12 @@ class TheScriptRunsAndDrivesThisHostsSessionTest(unittest.TestCase):
                          "a host with no window started its session in %r while the session's own initial"
                          " preview is %r (that default must not be derived from the platform: a host that"
                          " has a window says its own preview separately)" % (self.empty.get("preview"), PREVIEW))
-        self.assertFalse(self.empty.get("has_session"),
-                         "this reading is of a session that already had a model: it cannot say what the"
+        self.assertFalse(self.empty.get("has_model"),
+                         "this reading is of a session that already held a model: it cannot say what the"
                          " initial preview was")
+        self.assertEqual(as_int(self.empty.get("instances")), 0,
+                         "a host that has just started has to be born on an empty project (0 model instances): %s"
+                         % json.dumps(self.empty, sort_keys=True))
 
 class TheSameScriptOnBothHostsTest(unittest.TestCase):
 
