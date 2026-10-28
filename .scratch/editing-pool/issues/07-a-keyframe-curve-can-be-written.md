@@ -74,12 +74,13 @@ mise run test --no-build --pattern "test_276*" -j 4
 counts: cases=26 passed=20 failed=6 errored 0 skipped 0 unknown 0 => not green
 ```
 
-还原那一句之后（最终提交，`dirty=no`），新模块与既有那批一次跑：
+还原那一句之后（提交 `b29a31d9`，`dirty=no`，同一份产物），新模块与既有那批一次跑：
 
 ```
 mise run test --no-build --pattern "test_276*|test_17_undo|test_20_project_file|test_03_motion|test_04c_camera|test_32_motion_edit|test_33_write_back|test_35_inserted_curve_rule|test_37_refuse_ik_solved_keys|test_63_export_baked_vmd|test_83_operator_declarations|test_122_operator_answer_carries_data|test_123_session_state_shape|test_145_one_row_is_a_declaration_and_its_implementation|test_148_the_session_actions_are_the_library_private|test_201_the_candidate_waits_for_the_return|test_257_the_morph_weight_becomes_something_you_can_write|test_264_the_morph_rows_can_be_selected_and_their_keys_deleted|test_269_a_key_can_extend_the_span|test_io_vmd_curve_semantics" -j 4
-[INFO] tier=pattern jobs=4 pattern=… elapsed=46.7s perf=0
+[INFO] tier=pattern jobs=4 pattern=test_276*.py|test_17_undo.py|…|test_io_vmd_curve_semantics.py elapsed=46.0s perf=0
 [RESULT] passed 153, failed 0, errored 0, skipped 0, unknown 0 (per-item reasons are in the result file)
+#20261028T121516Z-pattern-j4 pattern D:\Koracan\source\cpp\mikumikudream\.dsh\wt\p07@b29a31d9 D:\Koracan\source\cpp\mikumikudream\.dsh\wt\p07\build\mmdm.exe (dirty=no, branch=p07-curve-write, exe-sha256=70b321daaaca8c8ef2d58bf6c0c450a5f7495b6cea947f708bc5da5c4f542c45, cpus=14, stale=no)
 counts: cases=153 passed=153 failed=0 errored=0 skipped=0 unknown=0 => green
 [OK] tests
 ```
@@ -89,15 +90,18 @@ counts: cases=153 passed=153 failed=0 errored=0 skipped=0 unknown=0 => green
 ```
 mise run test --no-build --pattern "test_276*" -j 4
 [RESULT] passed 27, failed 0, errored 0, skipped 0, unknown 0 (per-item reasons are in the result file)
+#20261028T121601Z-pattern-j4 pattern D:\Koracan\source\cpp\mikumikudream\.dsh\wt\p07@b29a31d9 D:\Koracan\source\cpp\mikumikudream\.dsh\wt\p07\build\mmdm.exe (dirty=no, branch=p07-curve-write, exe-sha256=70b321daaaca8c8ef2d58bf6c0c450a5f7495b6cea947f708bc5da5c4f542c45, cpus=14, stale=no)
 counts: cases=27 passed=27 failed=0 errored=0 skipped=0 unknown=0 => green
 [OK] tests
 ```
 
-声明面与格式那两条也跑了（新增一行会话声明会动 `test_32_invoke_identity.cpp` 那两张名单的边）：
+声明面、格式与端口那几条也跑了（新增一行会话声明会动 `test_32_invoke_identity.cpp` 那几张名单的边，`test_159` 判的是已提交那份源码树的格式）：
 
 ```
 mise run test --no-build --pattern "test_159_the_source_tree_is_formatted|test_124_session_actions_are_operators|test_92_what_the_port_runs|test_141_the_command_line_declares_its_answers" -j 4
-[RESULT] passed 39, failed 0, errored 0, skipped 0, unknown 0 => green
+[RESULT] passed 39, failed 0, errored 0, skipped 0, unknown 0 (per-item reasons are in the result file)
+#20261028T121624Z-pattern-j4 pattern D:\Koracan\source\cpp\mikumikudream\.dsh\wt\p07@b29a31d9 D:\Koracan\source\cpp\mikumikudream\.dsh\wt\p07\build\mmdm.exe (dirty=no, branch=p07-curve-write, exe-sha256=70b321daaaca8c8ef2d58bf6c0c450a5f7495b6cea947f708bc5da5c4f542c45, cpus=14, stale=no)
+counts: cases=39 passed=39 failed=0 errored=0 skipped=0 unknown=0 => green
 ```
 
 整档快档没有跑：那是收尾那一步（调度者做）。
