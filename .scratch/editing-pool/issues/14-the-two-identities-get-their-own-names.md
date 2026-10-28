@@ -8,7 +8,7 @@
 
 - [x] 批身份的前缀改成 `pose:`，值仍是"第几份不同的姿态"（姿态逐位不变就不涨）
 - [x] 帧身份的前缀改成 `open:`，值仍是每次打开加一
-- [x] 同一跑里两者同时出现、互不干扰：`open:` 变了而 `pose:` 没变（正控）
+- [x] 同一跑里两者同时出现、各答自己的来源：`pose:` 随姿态走（同一个姿态两次答同一个号），`open:` 不随帧走（一次打开里每一帧答同一个号）（正控；"重开一次 `open:` 长一号"这一半产品今天摆不出来 —— 每次打开都新造一份会话，见"判不了什么"第 1 条）
 - [x] 全部解析点一次切换：仓库里不再有 `sequence:` 这个前缀（测试、工具里的正则一并换）
 - [x] 反证：把两个值互换，判据必红
 
@@ -39,7 +39,7 @@
 10. `tests/test_175_the_batch_shares_the_asset_geometry.py:47-48`
 11. `tools/window_batch.py:13` `IDENTITY_RE`（顺手把同一段 docstring 里"会话侧序号"改成"姿态序号"：那一格早就是姿态序号）
 
-"另有两个模块经同一个正则间接读"的那两个（`tools/check_portable.py`、`tools/check_portable_window.py`）与另一批间接读者（`test_185` / `test_92_window_follows_the_port` 经 `control_port_support`，`test_61` / `test_65` / `test_66` 经 `window_batch`）一个字节没动 —— 它们读的就是上面那两处正则，跟着换了。
+"另有两个模块经同一个正则间接读"的那两个（`tools/check_portable.py`、`tools/check_portable_window.py`）与另一批间接读者（`test_185` / `test_92_window_follows_the_port` 经 `control_port_support`，`test_61` / `test_65` / `test_66` 经 `window_batch`）读的就是上面那两处正则，跟着换了；它们里面只有 `tools/check_portable_window.py` 的一句 note 散文顺带把这一格的名字从 "session sequence" 改成 "pose"（见"越界与跨票"）。
 
 `sequence:` 这个前缀现在仓库里一处不剩：`grep -rn 'sequence:' src tests tools scripts benchmarks docs mise-tasks` 只剩 `Consequence:` 那几句散文（`src/core/instance_transform.cpp`、`src/gpu_render/viewport_rhi.cpp`、`src/physics/bullet_physics_stepper_assembly.cpp`）与 `tests/test_15_timeline.py:231` 的 "due sequence"（说的是节拍表，不是这一格）。
 
@@ -131,9 +131,9 @@ counts: cases=169 passed=169 failed=0 errored=0 skipped=0 unknown=0 => green
    判的是"同一跑里两条身份同时出现、各说各的、互换值必红"（姿态动 / open 不动的那一半），不是"open 会长"。要让 `open:` 真的
    一次打开加一，得让会话对象跨打开复用（那是产品行为改动，票里写的是"值不变"，也出了本票边界）。
 2. 帧身份的 `open:` 因此在真实 GUI 上跨打开也是 1：它今天读的是"这一份会话的第几次打开"，不是"这个进程第几次打开"。
-3. `tools/check_portable_window.py:533` 的 note 句子还在说 "`... / preview / session sequence / edit version / counts ...`"：
-   那里没有冒号，不是解析点，也没在本票点名的正则点里，所以我没动；但它现在把这一格叫错了名字（那一格现在叫 `pose:`，
-   而且自从上一批 18 号票起它的值就是姿态序号）。要收的话是那一句散文的一处改名。
+3. `tools/check_portable_window.py:531-533` 那句 note 的散文没有判据看着（它是写给人读的对账话，没有正则读它）：这一票把
+   那一句里的 "session sequence" 改成 "pose"，但它与产品是否一致不由任何用例回答（那一格自从上一批 18 号票起值就是姿态序号，
+   这一票只是把名字换对）。
 4. 帧身份那一侧只判了"一次打开一份会话、这一份会话里它不随帧动"；它跨会话的**大小**（1、2、3…）在本产品上量不出来，
    同第 1 条。
 5. 像素与真实窗口的上传账不在本票（`test_110` / `test_177` / `test_178` 判）。
@@ -142,6 +142,8 @@ counts: cases=169 passed=169 failed=0 errored=0 skipped=0 unknown=0 => green
 
 - `tools/window_batch.py` 只改了 `IDENTITY_RE` 与同一段 docstring 里的一个词（"会话侧序号" → "姿态序号"）：那一段说的就是
   这一格，名字换了它不能还叫旧的。
+- `tools/check_portable_window.py:531-533` 只改了一句 note 里的一个词（"session sequence" → "pose"），散文、没有正则；
+  没有一份被钉的字节因此改动（被钉的是 saba harness 那六份、`profiles/stable.json`、`scripts/mmd_oracle_collect.py`，pin 没动）。
 - 没碰 GUI / `project_file*` / gizmo / motion，也没碰 `tests/window_ledger.py`：新模块用的是无窗口宿主（`mmdm.exe --session start`）
   与命令行算子 `timeline_dump`，一个窗口进程都没起，所以它不需要 `WINDOW_COLD_START_BUDGETS` / `WINDOW_HOST_REASONS` 的条目
   （那两张表只校验自己列出的模块）；如果后面谁给它加一条起窗口的臂，那两张表要跟着加。
