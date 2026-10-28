@@ -222,6 +222,8 @@ class MainWindow : public QMainWindow {
     std::string the_status_text_of(const AppOutcome &outcome) const;
     //  状态行那一格只有这一处写法：四格挑出来的会话状态，前面一个 session:。
     std::string the_status_cells_text() const;
+    //  帮助那一份载荷挂在状态行末尾的那一段（没有就是空的）：两个写手共用它，否则后写的那个会把它抹掉。
+    std::string the_help_status_suffix(const AppOutcome &outcome) const;
     void write_the_status_line(const AppOutcome &outcome);
     void write_the_session_status_line();
     //  标题栏那颗星读的是会话那一格"未存盘"；标题只在它变了的时候重设一次。
@@ -263,6 +265,7 @@ class MainWindow : public QMainWindow {
     StructureTree *structure_tree_ = nullptr;
     QDockWidget *dock_properties_ = nullptr;
     QStatusBar *status_ = nullptr;
+    std::string status_help_suffix_;
     QToolButton *status_language_ = nullptr;
     QLabel *status_port_ = nullptr;
     QString window_title_;

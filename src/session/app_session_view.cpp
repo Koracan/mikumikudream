@@ -88,15 +88,16 @@ AppSession::AppViewport AppSession::assemble_viewport() {
     AppViewport result;
     result.width = viewport_width_;
     result.height = viewport_height_;
+    if (has_handed_batch_) {
+        //   外面装配好的那一批已经在会话里了：交出去的就是它（会话是唯一交画面的来源）。这一条排在最前：
+        //   会话现在总是有一份（空工程也是工程），重装配会把外面那一批悄悄换成会话自己那一份。
+        result.attempted = true;
+        result.ok = true;
+        result.frame = handed_batch_.frame;
+        result.scene = handed_batch_;
+        return result;
+    }
     if (session_ == nullptr) {
-        if (has_handed_batch_) {
-            //   外面装配好的那一批已经在会话里了：交出去的就是它（会话是唯一交画面的来源）。
-            result.attempted = true;
-            result.ok = true;
-            result.frame = handed_batch_.frame;
-            result.scene = handed_batch_;
-            return result;
-        }
         result.nothing_to_draw = true;
         result.problem =
             "there is no session yet - nothing to draw (first File -> New Project / Import PMX . VMD / Open Project)";

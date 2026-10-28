@@ -237,12 +237,21 @@ class TheWholeChainTest(unittest.TestCase):
                  str(data_of(cls.after_undo).get("product_sha256"))[:12],
                  os.path.getsize(cls.out) if os.path.isfile(cls.out) else -1))
 
-    def test_the_host_started_and_its_session_is_empty(self):
+    def test_the_host_started_on_an_empty_project(self):
+        """本意：一台刚起来的宿主手上什么都没有，读到的第一份状态说得出来。
+        今天那件事是空工程（会话站得住、0 份模型），不是"没有会话"：会话那一格从此总是 1。"""
         self.assertGreater(self.host.port or 0, 0, "the host published no port: %s"
                            % fold(self.host.start_stdout + self.host.start_stderr))
-        self.assertFalse(self.empty.get("has_session"),
-                         "the session of a host that has just started is not empty: %s"
+        self.assertIs(self.empty.get("has_session"), True,
+                      "a host that has just started has to stand on a session (the empty project): %s"
+                      % json.dumps(self.empty, sort_keys=True))
+        self.assertIs(self.empty.get("has_model"), False,
+                      "the session of a host that has just started is not empty: %s"
+                      % json.dumps(self.empty, sort_keys=True))
+        self.assertEqual(as_int(self.empty.get("instances")), 0,
+                         "a host that has just started is not born on an empty project: %s"
                          % json.dumps(self.empty, sort_keys=True))
+        self.assertEqual(as_int(self.empty.get("bones")), 0, self.empty)
         self.assertIn("surface", self.empty, "the state answer carries no surface cell: %s"
                       % json.dumps(self.empty, sort_keys=True))
 

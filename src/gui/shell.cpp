@@ -1088,21 +1088,24 @@ std::string the_cells_the_status_line_says(const std::string &state_text) {
 
 std::string MainWindow::the_status_cells_text() const { return the_cells_the_status_line_says(session_.state_text()); }
 
+std::string MainWindow::the_help_status_suffix(const AppOutcome &outcome) const {
+    if (outcome.help_payload.empty())
+        return std::string();
+    return "; Help -> " + (outcome.help_kind == "about" ? std::string("about") : std::string("usage")) + ":" +
+           one_line(outcome.help_payload);
+}
+
 std::string MainWindow::the_status_text_of(const AppOutcome &outcome) const {
     //  状态栏那一格的两句话：成功了说的是"会话现在是什么样"（只挑那五格），失败了说的是"这一条判词"。
     //  写在这里一处，因为除了应用那一步之外，这一格还要在算子返回之后补写一次。
-    if (outcome.ok) {
-        std::string text = "session:" + the_status_cells_text();
-        if (!outcome.help_payload.empty()) {
-            text += "; Help -> " + (outcome.help_kind == "about" ? std::string("about") : std::string("usage")) + ":" +
-                    one_line(outcome.help_payload);
-        }
-        return text;
-    }
+    if (outcome.ok)
+        return "session:" + the_status_cells_text() + the_help_status_suffix(outcome);
     return outcome.command.empty() ? std::string() : "failed: " + outcome.message;
 }
 
 void MainWindow::write_the_status_line(const AppOutcome &outcome) {
+    //  末尾那一段跟着这一条判词走：下一个不帮助的判词把它清掉，于是它活得与它所在的那句话一样久。
+    status_help_suffix_ = the_help_status_suffix(outcome);
     if (status_ == nullptr)
         return;
     const std::string text = the_status_text_of(outcome);
@@ -1113,7 +1116,7 @@ void MainWindow::write_the_status_line(const AppOutcome &outcome) {
 void MainWindow::write_the_session_status_line() {
     if (status_ == nullptr)
         return;
-    status_->showMessage(QString::fromUtf8(("session:" + the_status_cells_text()).c_str()));
+    status_->showMessage(QString::fromUtf8(("session:" + the_status_cells_text() + status_help_suffix_).c_str()));
 }
 
 QString MainWindow::the_window_title() const {

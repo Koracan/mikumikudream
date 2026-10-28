@@ -787,17 +787,78 @@ class NavigationIsNotAnEditTest(ProbeCase):
 
 
 class FailurePathTest(ProbeCase):
-    def test_navigating_without_a_session_is_refused_by_name(self):
-        #   没有会话时那一条拒绝问的是**会话那一族的同一句**（"要一个现成会话"那一位的唯一实现：
-        #   src/operators/registry.cpp 的 missing_context_reason）—— 票 08 之后相机也是会话上的一条
-        #   算子，所以它说的是家族那一句，而不是它自己另拼一句。
-        proc = run_probe(call("move_camera", gesture="orbit", dx=10.0, dy=0.0))
+    #   空工程里相机那两条边：它转得动（第一条），而它转不动的时候按名拒绝（第二条，0x0 视口）。
+    EMPTY_BEFORE, EMPTY_AFTER = "empty-project-before.project.json", "empty-project-after.project.json"
+
+    def test_a_camera_gesture_on_an_empty_project_is_a_real_command(self):
+        """本意（旧次序）：没有会话时一条相机手势要按名拒绝，而不是悄悄当没发生 —— 相机是会话上的一条算子。
+        今天空工程里相机转得动（相机属于会话，不属于某一份模型），于是同一件坏事的另一半：
+        这一下必须是一条真命令 —— 编辑器相机真的转了，会话相机与它编出来的相机键一个字节没动，
+        它不是一次编辑（撤销栈、脏标记、编辑摘要都不动）；它仍然转不动的那一半由
+        test_a_zero_viewport_is_refused_by_name 判。"""
+        before, after = tmp_path(self.EMPTY_BEFORE), tmp_path(self.EMPTY_AFTER)
+        for path in (before, after):
+            _rm(path)
+        ops = [call("save_project", path=before),
+               call("move_camera", gesture="orbit", dx=10.0, dy=0.0),
+               call("move_camera", gesture="pan", dx=10.0, dy=0.0),
+               call("move_camera", gesture="zoom", steps=2),
+               call("move_camera", gesture="align"),
+               call("save_project", path=after)]
+        proc = run_probe(*ops)
         blob = text_of(proc)
-        self.assertNotEqual(proc.returncode, 0, blob)
+        self.assertEqual(proc.returncode, 0,
+                         "a camera gesture on an empty project is a real command, not a refusal:\n%s" % blob)
+        self.assertNotIn("[FAIL]", blob)
+
+        #   起跑线：这一跑真的是空工程（会话站得住、0 份模型），否则下面读的就不是"空工程里的相机"。
+        reference_step = steps(proc)[0]
+        self.assertIn("has_session=1", reference_step["state"], reference_step["raw"])
+        self.assertIn("instances=0", reference_step["state"], reference_step["raw"])
+        reference = navs(proc)[0]
+        self.assertEqual(reference["has_session"], "1", reference["raw"])
+        self.assertEqual(reference["active"], "0",
+                         "the empty project starts on the session camera: %s" % reference["raw"])
+        self.assertNotEqual(reference["session"], "-", reference["raw"])
+
+        moved = []
+        for index, gesture in ((1, "orbit"), (2, "pan"), (3, "zoom")):
+            step, nav = self.assert_view_navigation_invariant(
+                proc, index, gesture=gesture, active=True, source="editor-camera",
+                cameras_matched=False, digest=reference["digest"])
+            self.assertEqual(nav["session"], reference["session"],
+                             "the %s moved the SESSION camera (its matrix is not the one the empty project"
+                             " started with): %s" % (gesture, nav["raw"]))
+            self.assertNotEqual(nav["assembly"], reference["assembly"],
+                                "the %s did not move the editor camera by a single byte: %s"
+                                % (gesture, nav["raw"]))
+            self.assertIn("dirty=0", step["state"],
+                          "a camera gesture is not an edit, yet it moved the save point: %s" % step["raw"])
+            moved.append(nav["assembly"])
+        self.assertEqual(len(set(moved)), len(moved),
+                         "two of the three gestures left the editor camera on the very same matrix: %r" % moved)
+
+        #   对齐会话相机那一条把编辑器相机交还回去，所以它读的是会话相机那一侧。
         step, nav = self.assert_view_navigation_invariant(
-            proc, 0, ok=False, status="refused", cameras_matched=False)
-        self.assertEqual(step["command"], "move_camera", step["raw"])
-        self.assertEqual(nav["active"], "0", nav["raw"])
+            proc, 4, gesture="align", active=False, cameras_matched=False, digest=reference["digest"])
+        self.assertEqual(nav["source"], nav["session_source"], nav["raw"])
+        self.assertEqual(nav["assembly"], reference["assembly"],
+                         "after aligning, the editor camera is not the session camera the empty project"
+                         " started with: %s" % nav["raw"])
+        self.assertEqual(nav["session"], reference["session"], nav["raw"])
+        self.assertIn("dirty=0", step["state"], step["raw"])
+
+        #   会话相机那一侧的证据落在盘上：两次存盘之间只发生了这四次手势，两份工程逐字节相同。
+        for path in (before, after):
+            self.assertTrue(os.path.isfile(path), "the project was not written to %s:\n%s" % (path, blob))
+        with open(before, "rb") as handle:
+            written_before = handle.read()
+        with open(after, "rb") as handle:
+            written_after = handle.read()
+        self.assertTrue(written_before, "the empty project saved zero bytes")
+        self.assertEqual(written_before, written_after,
+                         "four camera gestures changed the project file (%d bytes vs %d): a gesture is not"
+                         " part of the data" % (len(written_before), len(written_after)))
 
     def test_a_zero_viewport_is_refused_by_name(self):
         proc = run_probe(call("open_model", path=PICK_MODEL),
