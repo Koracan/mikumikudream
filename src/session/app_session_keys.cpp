@@ -6,6 +6,7 @@
 #include "session/timeline.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <string>
 
 namespace mmdm {
@@ -136,6 +137,81 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
                       " / cursor " + std::to_string(session_->undo_cursor()) + ", live range " +
                       std::to_string(range.timeline_end_before) + " -> " + std::to_string(range.timeline_end_after) +
                       note;
+    return finish(std::move(outcome));
+}
+
+AppOutcome AppSession::set_key_curve(const std::string &bone, int frame, const std::string &channel,
+                                     const InterpolationCurve &curve, const std::string &action) {
+    AppOutcome outcome = begin("set_key_curve", action);
+    char numbers[64];
+    std::snprintf(numbers, sizeof(numbers), "%u,%u,%u,%u", static_cast<unsigned>(curve.x1),
+                  static_cast<unsigned>(curve.y1), static_cast<unsigned>(curve.x2), static_cast<unsigned>(curve.y2));
+    const std::string what =
+        "write curve (" + channel + " = " + numbers + ") of bone '" + bone + "' frame " + std::to_string(frame);
+    const auto refuse = [&](const std::string &why) {
+        outcome.status = "refused";
+        outcome.message = why;
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    };
+    //   播放中整条拒绝：与骨、形态那两条手势读同一格（窗口在回车那一下把"驻留节拍在不在跑"交给会话）。
+    if (beat_runs_) {
+        return refuse(what + ": the resident playback beat is RUNNING - the frame a curve would land on is whichever"
+                             " frame the beat has walked to by then, so it is not the frame you picked (stop the beat"
+                             " first); NOTHING was written and the undo stack did not move");
+    }
+    if (session_ == nullptr || session_->scene().models.empty()) {
+        return refuse(what + ": there is no session whose motion a curve could be written into (first File -> New"
+                             " Project / Import PMX . VMD) - nothing was written");
+    }
+    const Scene &scene = session_->scene();
+    if (current_model() >= scene.models.size()) {
+        return refuse(what + ": the current model index " + std::to_string(current_model()) +
+                      " is out of range: the scene has " + std::to_string(scene.models.size()) +
+                      " model instance(s) - nothing was written");
+    }
+    BoneCurveChannel parsed = BoneCurveChannel::TranslationX;
+    if (!mmdm::bone_curve_channel_from_name(channel, &parsed)) {
+        return refuse(what + ": '" + channel + "' is not one of the four channels (" +
+                      std::string(mmdm::kBoneCurveChannelNames) +
+                      "), and a key has no fifth curve - nothing was written");
+    }
+    InteractionContext ctx;
+    ctx.scene = &session_->scene_for_write_back();
+    ctx.active_model = current_model();
+    ctx.frame = static_cast<FrameIndex>(frame);
+    ctx.journal = &session_->undo_stack();
+    BoneKeyCurveEdit edit;
+    edit.model = current_model();
+    edit.bone = bone;
+    edit.frame = static_cast<FrameIndex>(frame);
+    edit.channel = parsed;
+    edit.curve = curve;
+    //   一条曲线就是一条撤销项：事务包住那一次写回，撤销一次把这条键作为一整条记录原样放回去（原块也在里面）。
+    const mmdm::EditOutcome written = [&] {
+        EditGesture gesture(session_->undo_stack(), "curve");
+        return mmdm::apply_bone_key_curve(ctx, edit);
+    }();
+    if (!written.ok)
+        return refuse(written.message);
+    const MotionRange range = session_->refresh_after_edit(current_model());
+    const std::string note = reevaluate_at_the_live_frame();
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.edit_attempted = true;
+    outcome.edit_ok = true;
+    outcome.edit_wrote = written.changed;
+    outcome.edit_bone = bone;
+    outcome.edit_frame = frame;
+    outcome.edit_status = "set_key_curve";
+    outcome.message =
+        written.note +
+        " | the key no longer carries its own VMD block (edited=1 = 'it carries no raw block any"
+        " more'; a key whose read block already was the canonical encoding reads as edited from the start) |"
+        " undo stack depth " +
+        std::to_string(session_->undo_depth()) + " / cursor " + std::to_string(session_->undo_cursor()) +
+        ", live range " + std::to_string(range.timeline_end_before) + " -> " +
+        std::to_string(range.timeline_end_after) + note;
     return finish(std::move(outcome));
 }
 

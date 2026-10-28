@@ -750,6 +750,13 @@ WINDOW_COLD_START_BUDGETS = {
         " link-time fact, only readable inside the program that has the interface layer), which builds no window."
         " 3 is what the worker's own counter reads: every counter-proof of this module is arithmetic over those"
         " runs' own readings"),
+    "test_276_a_curve_can_be_written": (1, "ONE offscreen launch carries the playback arm: one session opens"
+        " the fixture pair, starts the resident beat, hands that fact to the session the only way it is ever"
+        " handed over (the Return on the viewport), asks the curve write to land while the beat runs and then"
+        " again after stopping it, and reads the undo stack around both. Every reading in that arm is a live"
+        " window's own hand-over plus the session's own cells; the rest of the module (the sampled value, the"
+        " exported bytes, the undo restore, the project round trip) runs on a host with no window, which costs"
+        " this row no window at all. 1 is what the worker's own counter reads"),
     "test_269_a_key_can_extend_the_span": (1, "ONE offscreen launch carries the whole window arm: one"
         " session opens the fixture pair, reads the time view's visible interval, writes one key past the motion's"
         " end through the session operator that recomputes the end, and reads the interval again - both readings"
@@ -1275,6 +1282,12 @@ WINDOW_HOST_REASONS = {
         " title (QWidget::windowTitle, the only place the star can be). A host with no window has neither a"
         " status bar to print into nor a title to set, and the star's whole point is that a person looking at"
         " that window does not close an unsaved project",
+    "test_276_a_curve_can_be_written": "[window-run] what stays on a window is ONE fact: the resident beat"
+        " is running (the time view's own playing state), and the session only ever hears it at the Return on"
+        " the viewport - there is no other hand-over in the product, and a host with no window has no beat to"
+        " run. Everything else this module judges (the sampled value at a middle frame, the exported bytes'"
+        " sha256, the raw block the undo puts back, the saved project's bytes) is read on a host with no"
+        " interface layer, which costs this row no window",
     "test_269_a_key_can_extend_the_span": "[window-run] what stays on a window is the time view's own"
         " visible interval end (the time_view reading's end_frame): that cell is a live panel's copy of the"
         " session's end and exists nowhere a widget is not attached. Everything else this module judges (the"

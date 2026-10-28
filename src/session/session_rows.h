@@ -26,6 +26,7 @@ extern const SessionDeclImpl kEditPoseRow;
 extern const SessionDeclImpl kEditMorphRow;
 extern const SessionDeclImpl kKeyposeRow;
 extern const SessionDeclImpl kSetControllerValueRow;
+extern const SessionDeclImpl kSetKeyCurveRow;
 extern const SessionDeclImpl kUndoRow;
 extern const SessionDeclImpl kRedoRow;
 extern const SessionDeclImpl kSetPreviewRow;

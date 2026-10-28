@@ -54,6 +54,10 @@ struct SessionLibraryDoor {
                                            const Vec3 &position, bool has_rotation, const Vec4 &rotation) {
         return session.set_controller_value(name, frame, has_position, position, has_rotation, rotation);
     }
+    static AppOutcome set_key_curve(AppSession &session, const std::string &bone, int frame, const std::string &channel,
+                                    const InterpolationCurve &curve) {
+        return session.set_key_curve(bone, frame, channel, curve);
+    }
     static AppOutcome undo(AppSession &session) { return session.undo(); }
     static AppOutcome redo(AppSession &session) { return session.redo(); }
     static AppOutcome set_preview(AppSession &session, const std::string &name) { return session.set_preview(name); }

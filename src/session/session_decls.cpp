@@ -2,6 +2,7 @@
 
 #include "session/session_rows.h"
 
+#include "eval/motion_edit.h"
 #include "eval/pose_components.h"
 #include "session/app_session.h"
 #include "session/content_digest.h"
@@ -461,6 +462,37 @@ const std::vector<SessionDecl> &session_decls() {
          SessionDeclFaceKind::Interactive,
          OperatorVisibility::Visible,
          gui::kSetControllerValueRow},
+        {"set_key_curve",
+         {
+             {"bone",
+              "the bone whose key is rewritten, matched the way MMD matches it; a name this model does not carry is"
+              " refused by name",
+              "", "", true, kWayInvoke, ParamType::Text},
+             {"frame",
+              "the frame of the key whose curve is rewritten: this writer never creates a key, so a frame this bone"
+              " has no key on is refused by name",
+              "", "", true, kWayInvoke, ParamType::Integer},
+             {"channel",
+              "which of the key's four curves is written - one channel one curve, one per call (a key has no fifth"
+              " curve, and camera keys / morph keys are not this entry's)",
+              kBoneCurveChannelNames, "", true, kWayInvoke, ParamType::Text},
+             {"curve",
+              "the four whole numbers x1,y1,x2,y2 of that channel's bezier curve, each in 0..255 (20,20,107,107 is"
+              " MMD's linear curve). Writing exactly the four numbers this key already carries is refused whole",
+              "", "", true, kWayInvoke, ParamType::Numbers},
+         },
+         "rewrite ONE interpolation curve of ONE bone key that already exists: the four numbers of that channel,"
+         " one channel at a time. The key drops the VMD interpolation block it was read with, so the export writes"
+         " the canonical encoding of the curve (an untouched key keeps its own block and round-trips byte for"
+         " byte); exactly one undo entry, and undo puts the whole recorded key back - its block included. While the"
+         " resident playback beat runs the whole write is refused: set_key_curve(bone, frame, channel, curve)",
+         SessionDeclKind::Action,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
+         gui::kSetKeyCurveRow},
         {"undo",
          {},
          "undo one step of the session undo stack",
