@@ -4,7 +4,7 @@
 
 **Blocked by:** 无
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 批身份的前缀改成 `pose:`，值仍是"第几份不同的姿态"（姿态逐位不变就不涨）
 - [ ] 帧身份的前缀改成 `open:`，值仍是每次打开加一
