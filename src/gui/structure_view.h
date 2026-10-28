@@ -2,6 +2,7 @@
 
 #include "session/gizmo.h"
 
+#include <QtCore/QObject>
 #include <QtWidgets/QTreeWidget>
 
 #include <cstddef>
@@ -34,7 +35,7 @@ class StructureTree : public QTreeWidget {
     long long delete_keys_ignored_ = 0;
 };
 
-class StructureView {
+class StructureView : public QObject {
   public:
     enum class Activation { Unknown, Selected, Folded };
 

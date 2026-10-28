@@ -2,6 +2,7 @@
 
 #include "cli/embedded_python.h"
 
+#include <QtCore/QObject>
 #include <QtCore/QString>
 
 #include <functional>
@@ -16,7 +17,7 @@ class QWidget;
 namespace mmdm {
 namespace gui {
 
-class ConsolePanel {
+class ConsolePanel : public QObject {
   public:
     explicit ConsolePanel(QWidget *parent);
     ~ConsolePanel();

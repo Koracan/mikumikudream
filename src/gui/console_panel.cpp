@@ -23,7 +23,7 @@ const char *const kConsoleSurface = "console";
 
 }
 
-ConsolePanel::ConsolePanel(QWidget *parent) {
+ConsolePanel::ConsolePanel(QWidget *parent) : QObject(nullptr) {
     dock_ = new QDockWidget(i18n::tr("dock.console"), parent);
     dock_->setObjectName(QString::fromUtf8("mmdm_dock_console"));
 
@@ -58,14 +58,14 @@ ConsolePanel::ConsolePanel(QWidget *parent) {
     dock_->setWidget(body);
     dock_->hide();
 
-    QObject::connect(run_button_, &QToolButton::clicked, dock_, [this]() {
+    QObject::connect(run_button_, &QToolButton::clicked, this, [this]() {
         const QString code = input_->text();
         if (code.trimmed().isEmpty())
             return;
         input_->clear();
         this->run(code.toStdString());
     });
-    QObject::connect(input_, &QLineEdit::returnPressed, dock_, [this]() {
+    QObject::connect(input_, &QLineEdit::returnPressed, this, [this]() {
         const QString code = input_->text();
         if (code.trimmed().isEmpty())
             return;

@@ -75,7 +75,7 @@ void StructureTree::keyPressEvent(QKeyEvent *event) {
     QTreeWidget::keyPressEvent(event);
 }
 
-StructureView::StructureView(StructureTree *tree) : tree_(tree) {
+StructureView::StructureView(StructureTree *tree) : QObject(nullptr), tree_(tree) {
     if (tree_ == nullptr)
         return;
     //   一行可以被标成选中，也可以只是当前行：整组选中靠控件自己的 selection，当前行另带那一格字重。
@@ -88,7 +88,7 @@ StructureView::StructureView(StructureTree *tree) : tree_(tree) {
         header->setMinimumSectionSize(kMinColumnWidth);
     }
     set_columns(kDefaultObjectWidth, kDefaultKindWidth, kDefaultKeysWidth);
-    QObject::connect(tree_, &QTreeWidget::currentItemChanged, tree_,
+    QObject::connect(tree_, &QTreeWidget::currentItemChanged, this,
                      [this](QTreeWidgetItem *current, QTreeWidgetItem *previous) {
                          if (updating_ || current == nullptr)
                              return;
