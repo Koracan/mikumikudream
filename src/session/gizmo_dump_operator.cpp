@@ -26,6 +26,7 @@ using gui::kPreviewExport;
 using gui::kPreviewRealTime;
 using gui::parse_gizmo_op;
 using gui::run_gizmo_session;
+using gui::SessionFiles;
 using gui::WorldStartPoint;
 using gui::world_start_point_for;
 
@@ -105,7 +106,7 @@ bool parse_viewport_size(const std::string &text, int *width, int *height, std::
     return true;
 }
 
-std::string request_from_params(const Params &params, GizmoSessionRequest &request) {
+std::string request_from_params(const Params &params, GizmoSessionRequest &request, SessionFiles &files) {
     //   这一份读数要交"笔之前 / 笔之后"那一对上传字节，所以它点名要这份证据。
     request.upload_evidence = true;
     if (names(params, "op")) {
@@ -129,9 +130,9 @@ std::string request_from_params(const Params &params, GizmoSessionRequest &reque
         request.preview = text;
     }
     if (names(params, "model"))
-        request.model_path = value_of(params, "model");
+        files.model = value_of(params, "model");
     if (names(params, "motion"))
-        request.motion_path = value_of(params, "motion");
+        files.motion = value_of(params, "motion");
     if (names(params, "profile"))
         request.profile = value_of(params, "profile");
     if (names(params, "ik-graph"))
@@ -266,12 +267,13 @@ Operator make_gizmo_dump_operator() {
             return result;
         }
         GizmoSessionRequest request;
-        if (const std::string problem = request_from_params(params, request); !problem.empty()) {
+        SessionFiles files;
+        if (const std::string problem = request_from_params(params, request, files); !problem.empty()) {
             result.refuse(problem);
             return result;
         }
 
-        const GizmoRun run = run_gizmo_session(request);
+        const GizmoRun run = run_gizmo_session(request, files);
         const std::string json = gizmo_run_json(run);
         push_lines(gizmo_run_summary(run), result.log);
 

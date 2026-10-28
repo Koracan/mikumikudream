@@ -32,10 +32,11 @@ using namespace mmdm::gui::timeline_detail;
 namespace mmdm {
 namespace gui {
 
-TimelineRun run_timeline(const TimelineRequest &request) {
+TimelineRun run_timeline(const TimelineRequest &request, const SessionFiles &files) {
     TimelineSession session;
     std::string error;
-    if (!session.open(request, &error)) {
+    //   开会话与装模型是两次调用：这一跑把那两份文件各自走自己的门，然后才读会话的那几格。
+    if (!open_and_load(session, request, files, &error)) {
         TimelineRun run = session.meta();
         run.ok = false;
         run.error = error;

@@ -26,8 +26,10 @@ struct WindowScriptRequest {
     bool script_given = false;
     std::string script_path;
     std::string script_source;
-    //  会话来源那一组参数（--model / --project-load 与它们的伙伴）：给了就先开好会话，再跑脚本。
+    //  会话来源那一组参数（--project-load 与它的伙伴）：给了就先开好会话，再跑脚本。
     mmdm::gui::TimelineRequest session_request;
+    //  --model / --motion 是两次调用的组合里的那两份文件：先开会话，再把它们各自走自己的门。
+    mmdm::gui::SessionFiles files;
     bool frame_given = false;
     int frame_hint = 0;
 };

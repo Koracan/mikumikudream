@@ -162,6 +162,7 @@ int run_gui_entry(const mmdm::gui::Entry &entry, const std::vector<std::string> 
             return mmdm::exit_code_refused();
         }
         request.session_request = source.request;
+        request.files = source.files;
         request.frame_given = source.frame_given;
         request.frame_hint = source.frame_hint;
         return runWindowScript(request, argc, argv);

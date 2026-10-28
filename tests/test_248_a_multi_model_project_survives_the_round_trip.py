@@ -260,6 +260,20 @@ class TheRoundTripKeepsEveryModelTest(TwoModelProject):
             for member in ("reference", "motion_source", "transform", "motion"):
                 self.assertIn(member, parsed, "scene.models[%d] lost its %r member" % (index, member))
 
+    def test_each_segment_carries_its_own_model_source_and_motion_source(self):
+        first, _ = self.product_two_model_project("sources-first")
+        given = [json.loads(segment) for segment in model_segments(self.two_model)]
+        saved = [json.loads(segment) for segment in model_segments(first)]
+        self.assertEqual(len(saved), len(given), "saving lost a model segment")
+        for index, (before, after) in enumerate(zip(given, saved)):
+            self.assertEqual(after["reference"], before["reference"],
+                             "scene.models[%d] came back with reference %r, and the document the run opened names %r"
+                             % (index, after["reference"], before["reference"]))
+            self.assertEqual(after["motion_source"], before["motion_source"],
+                             "scene.models[%d] came back with motion_source %r, and the document the run opened names"
+                             " %r: a model's motion source belongs to that model's own segment"
+                             % (index, after["motion_source"], before["motion_source"]))
+
     def test_the_whole_document_is_a_fixed_point(self):
         first, _ = self.product_two_model_project("fixed-point-first")
         second = work("fixed-point-second.project.json")

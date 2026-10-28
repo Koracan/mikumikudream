@@ -172,8 +172,6 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     project_record_end_ = 0;
     editor_camera_ = EditorCamera{};
     editor_camera_.active = false;
-    meta_.model_path = request.model_path;
-    meta_.motion_path = request.motion_path;
     end_pinned_ = request.end_pinned;
     meta_.start_frame = request.start_frame;
     meta_.frame_cache = request.frame_cache;
@@ -210,19 +208,18 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                " the frame cache is not consulted, because the bytes of a frame are no longer a function of its number alone)"));
 
     //   0 份模型的会话是一个能站住的状态（启动窗口、新建工程、装载一份 0 份模型的工程）：它不是"没有会话"。
-    if (request.model_path.empty() && request.project_load_path.empty() && !request.empty_project) {
+    //   于是"什么都没有"要由调用者说出来：没点名工程时，这一条请求得说它开的是一份空工程。
+    if (request.project_load_path.empty() && !request.empty_project) {
         return fail(
-            "the timeline needs --model <pmx>: the bone/vertex digests come from the evaluator's own skinning result, and without a model there is no data"
-            " (or open a session from a project file with --project-load <file.json>)");
+            "this request names neither a project file nor an empty project: the bone/vertex digests come from the evaluator's own skinning result, and a scene that holds nothing"
+            " has to be asked for as one (empty_project) instead of being read as a session whose model is missing");
     }
     if (request.start_frame < 0) {
         return fail("--start must not be negative (the timeline is integer frames, the start frame " +
                     std::to_string(request.start_frame) + ")");
     }
 
-    ModelInstance model;
     LoadStats load_stats;
-    std::string load_error;
     long long motion_frames = 0;
     if (!request.project_load_path.empty()) {
         std::vector<std::uint8_t> document_bytes;
@@ -362,81 +359,10 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                 "the project file records no source motion reference (motion_source is empty) => the carrier self-check has NO VERDICT (it is not passed)";
             meta_.log.push_back("[INFO] timeline: " + carrier_.unchecked_reason);
         }
-    } else if (!request.model_path.empty()) {
-        if (!load_model_file(request.model_path, model, load_error, &load_stats)) {
-            return fail("cannot read model '" + request.model_path + "':" + load_error);
-        }
-        append_model(std::move(model));
-    }
-
-    if (request.project_load_path.empty() && !request.motion_path.empty()) {
-        Motion camera_motion;
-        MotionLoadStats motion_stats;
-        std::string motion_error;
-        if (!load_motion_file(request.motion_path, scene_.models[0], camera_motion, motion_error, &motion_stats)) {
-            return fail("cannot read motion '" + request.motion_path + "':" + motion_error);
-        }
-        scene_.models[0].motion_source = request.motion_path;
-        motion_frames = static_cast<long long>(scene_.models[0].motion.max_frame);
-        scene_.camera_keyframes = camera_motion.camera_keyframes;
-        camera_source_ = scene_.camera_keyframes.empty() ? std::string() : ("motion(" + request.motion_path + ")");
-        meta_.camera_track_source = camera_source_;
-        meta_.camera_keyframes = scene_.camera_keyframes.size();
-        meta_.log.push_back(
-            "[INFO] timeline: motion '" + request.motion_path + "' parsed in " +
-            std::to_string(motion_stats.total_ms()) + " ms | bone keyframes " +
-            std::to_string(scene_.models[0].motion.bone_keyframe_count()) + " | morph keyframes " +
-            std::to_string(scene_.models[0].motion.morph_keyframe_count()) + " | camera keyframes " +
-            std::to_string(camera_motion.camera_keyframes.size()) +
-            " (the camera track goes into the SCENE (Scene::camera_keyframes); the viewport and the pick both sample it)");
-        {
-            std::vector<std::uint8_t> source_bytes;
-            std::string read_error;
-            if (nanoem_support::read_binary_file(request.motion_path, source_bytes, read_error)) {
-                const MotionReproduction reproduction =
-                    reproduce_motion(scene_.models[0], camera_motion, source_bytes, UnkeyedPlacement::Anchored);
-                carrier_.checked = true;
-                carrier_.ok = reproduction.ok;
-                carrier_.error = reproduction.error;
-                carrier_.matches_source = reproduction.matches_source;
-                carrier_.reencoded_bytes = reproduction.bytes.size();
-                carrier_.source_bytes = source_bytes.size();
-                carrier_.first_difference = reproduction.first_difference;
-                for (const std::string &text : reproduction.warnings) {
-                    meta_.log.push_back("[WARN] vmd: " + text);
-                }
-                if (!reproduction.ok) {
-                    meta_.log.push_back(
-                        "[WARN] motion_edit.carrier: the carrier self-check cannot run to the end (re-encoding failed:" +
-                        reproduction.error +
-                        ") => whether this motion reproduces byte for byte has NO VERDICT (the write-back says so too)");
-                } else if (reproduction.matches_source) {
-                    meta_.log.push_back("[INFO] " + carrier_identical_text(carrier_));
-                } else {
-                    meta_.log.push_back("[WARN] " + carrier_not_reproducible_text(carrier_));
-                    meta_.log.push_back(
-                        "[WARN] timeline: this verdict from loading stays in the session (carrier);"
-                        " the write-back path says it again verbatim - the GUI does NOT refuse to save: destroying what the user"
-                        " just did is worse than a few bytes changing while saying so clearly (the CLI motion_set_key does"
-                        " refuse on the same file, that is a deliberate difference; the naming on the GUI side is produced by "
-                        "carrier_not_reproducible_text() in src/session/edit_seam.h)");
-                }
-            } else {
-                carrier_.unchecked_reason = "the original bytes of the source motion cannot be read (" + read_error +
-                                            ") => the reproducibility of the carrier has NO VERDICT (it is not passed)";
-                meta_.log.push_back("[WARN] motion_edit.carrier: " + carrier_.unchecked_reason);
-            }
-        }
-        if (scene_.camera_keyframes.empty()) {
-            meta_.log.push_back(
-                "[INFO] timeline: this motion has NOT ONE camera key => the session camera = "
-                "viewport_default_camera(frame) (source=vmd-key-defaults). This is not "
-                " a default camera that was read, it is no camera that was read (the same accounting as in the viewport work).");
-        }
-    } else if (request.project_load_path.empty()) {
+    } else {
         carrier_.unchecked_reason =
-            "this session has no motion file (no --motion, and it was not loaded from a project file)"
-            "=> the carrier self-check has NO VERDICT (it is not passed)";
+            "this session carries no motion yet (it was not opened from a project file, and a motion is installed into"
+            " a model after the session is open) => the carrier self-check has NO VERDICT (it is not passed)";
         meta_.log.push_back("[INFO] timeline: " + carrier_.unchecked_reason);
     }
     for (const ModelInstance &instance : scene_.models) {
@@ -445,7 +371,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         }
     }
 
-    const bool have_motion_record = !request.motion_path.empty() || !request.project_load_path.empty();
+    const bool have_motion_record = !request.project_load_path.empty();
     const long long end_frame =
         request_.end_frame >= 0
             ? request_.end_frame
@@ -593,13 +519,6 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                         "non-negative frame number (an injection that names no frame must not look like a clean run)");
         }
         inject_world_input_frame_ = static_cast<FrameIndex>(parsed);
-        if (inject_world_input_frame_ < request_.start_frame || inject_world_input_frame_ > end_frame) {
-            return fail("$MMDM_TIMELINE_INJECT_WORLD_INPUT_FRAME=" + std::to_string(parsed) +
-                        " falls outside [start, end] = [" + std::to_string(request_.start_frame) + ", " +
-                        std::to_string(end_frame) +
-                        "]: the injection would never reach that frame anyway (a typo "
-                        "must not be silent)");
-        }
         meta_.log.push_back("[WARN] timeline: $MMDM_TIMELINE_INJECT_WORLD_INPUT=" + inject_world_input_mode_ +
                             " will fire at frame " + std::to_string(inject_world_input_frame_) +
                             ". This is a TEST INJECTION (counter-proof of the world-input rebuild judgment), not a "
@@ -619,24 +538,6 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
             "[WARN] timeline: $MMDM_TIMELINE_WRITE_EDIT=" + std::to_string(request.write_edit_frame) +
             " is injected: scrubbing to this frame writes A KEY into the motion (= scrubbing wrote edit data,"
             " which the ticket forbids in item 5). This is a TEST INJECTION (counter-proof: scrubbing must go red), not a normal path.");
-        if (request.write_edit_frame < request_.start_frame || request.write_edit_frame > end_frame) {
-            return fail("$MMDM_TIMELINE_WRITE_EDIT=" + std::to_string(request.write_edit_frame) +
-                        " falls outside [start, end] = [" + std::to_string(request_.start_frame) + ", " +
-                        std::to_string(end_frame) +
-                        "]: the injection would never reach that frame anyway (a typo must not be silent)");
-        }
-    }
-
-    if (const char *shrink = mmdm::environment("MMDM_TIMELINE_SHRINK_LAST_FRAME");
-        shrink != nullptr && std::strcmp(shrink, "1") == 0) {
-        std::vector<std::string> deleted;
-        std::string shrink_problem;
-        shrink_last_frame_keys(kTheModelTheSessionIsBornOn, &deleted, &shrink_problem);
-        meta_.log.push_back("[INFO] timeline: after the $MMDM_TIMELINE_SHRINK_LAST_FRAME=1 injection:"
-                            " the live range [start, end] = [" +
-                            std::to_string(request_.start_frame) + ", " + std::to_string(scene_.timeline.end) + "], " +
-                            std::to_string(deleted.size()) + " bone keys deleted" +
-                            (shrink_problem.empty() ? "" : ("(named:" + shrink_problem + ")")));
     }
     std::string graph_text;
     std::string graph_label;
@@ -706,9 +607,145 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
             " it is rewritten byte for byte with it, read and write are stable)");
     }
     meta_.edit_graph = edit_graph_slot();
+    //   空工程的那几份模型与动作是之后几次调用装进来的：装载完成的那个时刻由那几条门说，所以这些注入落在那之后。
+    std::string injection_problem;
+    if (!request.empty_project && !finish_the_load(&injection_problem))
+        return fail(injection_problem);
     meta_.ok = true;
     log_ = meta_.log;
     return true;
+}
+
+bool TimelineSession::check_the_injected_frames(std::string *problem) const {
+    if (problem != nullptr)
+        problem->clear();
+    const long long end_frame = static_cast<long long>(scene_.timeline.end);
+    if (request_.write_edit_frame >= 0 &&
+        (request_.write_edit_frame < request_.start_frame || request_.write_edit_frame > end_frame)) {
+        if (problem != nullptr)
+            *problem = "$MMDM_TIMELINE_WRITE_EDIT=" + std::to_string(request_.write_edit_frame) +
+                       " falls outside [start, end] = [" + std::to_string(request_.start_frame) + ", " +
+                       std::to_string(end_frame) +
+                       "]: the injection would never reach that frame anyway (a typo must not be silent)";
+        return false;
+    }
+    if (inject_world_input_frame_ >= 0 &&
+        (inject_world_input_frame_ < request_.start_frame || inject_world_input_frame_ > end_frame)) {
+        if (problem != nullptr)
+            *problem = "$MMDM_TIMELINE_INJECT_WORLD_INPUT_FRAME=" + std::to_string(inject_world_input_frame_) +
+                       " falls outside [start, end] = [" + std::to_string(request_.start_frame) + ", " +
+                       std::to_string(end_frame) +
+                       "]: the injection would never reach that frame anyway (a typo must not be silent)";
+        return false;
+    }
+    return true;
+}
+
+bool TimelineSession::finish_the_load(std::string *problem) {
+    if (problem != nullptr)
+        problem->clear();
+    if (the_load_is_finished_)
+        return true;
+    the_load_is_finished_ = true;
+    if (const char *shrink = mmdm::environment("MMDM_TIMELINE_SHRINK_LAST_FRAME");
+        shrink != nullptr && std::strcmp(shrink, "1") == 0) {
+        std::vector<std::string> deleted;
+        std::string shrink_problem;
+        shrink_last_frame_keys(kTheModelTheSessionIsBornOn, &deleted, &shrink_problem);
+        meta_.log.push_back("[INFO] timeline: after the $MMDM_TIMELINE_SHRINK_LAST_FRAME=1 injection:"
+                            " the live range [start, end] = [" +
+                            std::to_string(request_.start_frame) + ", " + std::to_string(scene_.timeline.end) + "], " +
+                            std::to_string(deleted.size()) + " bone keys deleted" +
+                            (shrink_problem.empty() ? "" : ("(named:" + shrink_problem + ")")));
+    }
+    return check_the_injected_frames(problem);
+}
+
+bool TimelineSession::load_the_model(const std::string &file, std::size_t *index, std::string *error) {
+    if (error != nullptr)
+        error->clear();
+    ModelInstance instance;
+    LoadStats stats;
+    std::string read_error;
+    //   先读：读不出来的文件在这里失败，场景里不会多出一份半成品实例。
+    if (!load_model_file(file, instance, read_error, &stats)) {
+        if (error != nullptr)
+            *error = "cannot read model '" + file + "':" + read_error;
+        return false;
+    }
+    const std::size_t landed = append_model(std::move(instance));
+    meta_.model_path = scene_.models[landed].source_path;
+    meta_.model_name = scene_.models[landed].name;
+    if (index != nullptr)
+        *index = landed;
+    log_.push_back("[INFO] timeline: model '" + file + "' parsed in " + std::to_string(stats.total_ms()) +
+                   " ms and loaded into the scene as instance " + std::to_string(landed) + " (" +
+                   std::to_string(scene_.models[landed].skeleton.bones.size()) + " bones, " +
+                   std::to_string(scene_.models[landed].vertices.size()) +
+                   " vertices); where it came from is written on the instance itself");
+    return true;
+}
+
+bool TimelineSession::install_the_graph_file(const std::string &file, std::string *error) {
+    if (error != nullptr)
+        error->clear();
+    std::vector<std::uint8_t> graph_bytes;
+    std::string read_error;
+    if (!nanoem_support::read_binary_file(file, graph_bytes, read_error)) {
+        if (error != nullptr)
+            *error = "cannot read the constraint graph '" + file + "':" + read_error;
+        return false;
+    }
+    const std::string text(graph_bytes.begin(), graph_bytes.end());
+    //   文件没点名模型：装到它按名字加骨数对得上的那一份上（一份也对不上就按名拒绝）。
+    std::size_t installed = 0;
+    std::string graph_error;
+    if (!install_the_ik_graph_where_it_matches(text, file, kIkGraphOriginFile, &installed, &graph_error)) {
+        if (error != nullptr)
+            *error = "the constraint graph '" + file + "' cannot be used:" + graph_error;
+        return false;
+    }
+    const IkConstraintGraph *graph = ik_graph_of(installed);
+    meta_.ik_graph_text_bytes = ik_graph_text(installed).size();
+    meta_.ik_graph_text_sha256 = ik_graph_sha256(installed);
+    meta_.edit_graph = edit_graph_slot();
+    log_.push_back("[INFO] timeline: constraint graph '" + file + "' loaded onto model " + std::to_string(installed) +
+                   " (the one it matches by bone names and bone count):" + std::to_string(graph->constraints.size()) +
+                   " constraints / " + std::to_string(graph->count_with_source(IkConstraintSource::kModel)) +
+                   " from the model / " + std::to_string(graph->count_with_source(IkConstraintSource::kController)) +
+                   " from controllers, text " + std::to_string(meta_.ik_graph_text_bytes) +
+                   " bytes sha256=" + meta_.ik_graph_text_sha256);
+    return true;
+}
+
+bool open_and_load(TimelineSession &session, const TimelineRequest &request, const SessionFiles &files,
+                   std::string *error) {
+    TimelineRequest opening = request;
+    //   一份会话先开起来：一份还没有模型的场景是能站住的状态，模型与动作是它之后的两次调用。
+    opening.empty_project = opening.project_load_path.empty();
+    //   图按骨名与骨数对账到一份模型上，所以它只有在那一份模型进来之后才装得进去。
+    const std::string graph_file = files.model.empty() ? std::string() : opening.ik_graph_path;
+    if (!graph_file.empty())
+        opening.ik_graph_path.clear();
+    if (!session.open(opening, error))
+        return false;
+    if (files.model.empty())
+        return true;
+    std::size_t landed = 0;
+    if (!session.load_the_model(files.model, &landed, error))
+        return false;
+    if (!graph_file.empty() && !session.install_the_graph_file(graph_file, error))
+        return false;
+    if (!files.motion.empty()) {
+        MotionInstall installed;
+        if (!session.load_motion_into(landed, files.motion, &installed, error))
+            return false;
+        CameraTrackInstall camera;
+        if (!session.load_camera_track(files.motion, &camera, error))
+            return false;
+    }
+    //   一份只有模型、没有动作的装载也要走完那几道装载期的检查（动作那道门自己也走一次，它是幂等的）。
+    return session.finish_the_load(error);
 }
 
 bool TimelineSession::load_motion_into(std::size_t model, const std::string &path, MotionInstall *installed,
@@ -776,6 +813,7 @@ bool TimelineSession::load_motion_into(std::size_t model, const std::string &pat
 
     const MotionRange range = refresh_after_edit(model);
     meta_.end_frame = static_cast<int>(scene_.timeline.end);
+    meta_.motion_path = scene_.models[model].motion_source;
     if (const char *shrink = mmdm::environment("MMDM_TIMELINE_SHRINK_LAST_FRAME");
         shrink != nullptr && std::strcmp(shrink, "1") == 0) {
         std::vector<std::string> deleted;
@@ -800,7 +838,8 @@ bool TimelineSession::load_motion_into(std::size_t model, const std::string &pat
         " camera key(s) of the file were NOT loaded - the camera track lives on the SCENE and this door does not"
         " touch it); the other model instances keep their own motion; live end " +
         std::to_string(range.timeline_end_before) + " -> " + std::to_string(range.timeline_end_after));
-    return true;
+    //   动作落地就是这次装载完成的时刻：装载期的注入在这里看得到这几份键与新范围。
+    return finish_the_load(error);
 }
 
 bool TimelineSession::load_camera_track(const std::string &path, CameraTrackInstall *installed, std::string *error) {
@@ -825,7 +864,9 @@ bool TimelineSession::load_camera_track(const std::string &path, CameraTrackInst
     meta_.camera_track_source = camera_source_;
     meta_.camera_keyframes = scene_.camera_keyframes.size();
     //   末尾是按键算出来的派生量：这一轨能把末尾推后，不能把它提前（模型那几份的键不归这条门管）。
-    scene_.timeline.end = std::max(scene_.timeline.end, camera_track_max_frame());
+    //   钉住的末尾是会话自己那一格，这条门也不推它。
+    if (!end_pinned_)
+        scene_.timeline.end = std::max(scene_.timeline.end, camera_track_max_frame());
     meta_.end_frame = static_cast<int>(scene_.timeline.end);
     if (installed != nullptr) {
         installed->camera_keys = scene_.camera_keyframes.size();
@@ -851,8 +892,6 @@ bool TimelineSession::switch_profile(const std::string &profile, std::string *er
         return false;
     }
     TimelineRequest request = request_;
-    request.model_path.clear();
-    request.motion_path.clear();
     request.project_load_path.clear();
     request.ik_graph_path.clear();
     request.project_save_path.clear();

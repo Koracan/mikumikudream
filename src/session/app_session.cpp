@@ -136,11 +136,8 @@ std::vector<std::string> dialog_notes(const FileDialogResult &answer) {
     return notes;
 }
 
-GizmoSessionRequest gizmo_request_for(const TimelineSession &session, const std::string &model_path, int viewport_width,
-                                      int viewport_height) {
+GizmoSessionRequest gizmo_request_for(const TimelineSession &session, int viewport_width, int viewport_height) {
     GizmoSessionRequest request;
-    request.model_path = model_path;
-    request.motion_path = session.meta().motion_path;
     request.start_frame = session.meta().start_frame;
     request.end_frame = -1;
     request.frame = session.display_frame() >= 0 ? session.display_frame() : session.meta().start_frame;
@@ -599,6 +596,13 @@ std::string AppSession::current_model_reference() const {
     if (session_ == nullptr || !standing.present)
         return std::string();
     return session_->model_reference(standing.index);
+}
+
+std::string AppSession::source_of_the_current_model() const {
+    const CurrentModel standing = current_model();
+    if (session_ == nullptr || !standing.present || standing.index >= session_->scene().models.size())
+        return std::string();
+    return session_->scene().models[standing.index].source_path;
 }
 
 AppState AppSession::state() const {

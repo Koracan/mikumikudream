@@ -714,6 +714,8 @@ class AppSession : public mmdm::SessionMarker {
     std::size_t follow_the_current_model_identity(int identity, std::size_t fallback);
     //   此刻站着的正是哪一份实例（没有会话或没有当前模型时是 0）。
     int identity_of_the_current_model() const;
+    //   当前那一份模型是从哪个文件读进来的：来源写在实例上，会话自己不留那两格。
+    std::string source_of_the_current_model() const;
     //   没点名时落在哪一份：当前模型那一格；它不在时给一个场景里没有的下标，解析那一处因此按名拒绝而不是读成 0。
     std::size_t the_standing_model_or_none() const;
     //   这一格点名的那一份模型落在场景的哪个下标：没点名就是当前模型（名字认成下标只在一处）。
@@ -762,8 +764,6 @@ class AppSession : public mmdm::SessionMarker {
     std::string physics_profile_;
     std::string preview_;
     std::string render_device_;
-    std::string model_path_;
-    std::string motion_path_;
     std::string project_path_;
     long long session_generation_ = 0;
     long long save_point_edit_version_ = 0;

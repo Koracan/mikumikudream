@@ -46,12 +46,13 @@ std::string pose_digest(const mmdm::SkeletonEvaluator &evaluator) {
 bool open_session(mmdm::gui::TimelineSession &session, const std::string &model, const std::string &motion,
                   std::string *error) {
     mmdm::gui::TimelineRequest request;
-    request.model_path = model;
-    request.motion_path = motion;
     request.preview = mmdm::kPreviewRealTime;
     request.profile = "stable";
     request.start_frame = 0;
-    return session.open(request, error);
+    mmdm::gui::SessionFiles files;
+    files.model = model;
+    files.motion = motion;
+    return mmdm::gui::open_and_load(session, request, files, error);
 }
 
 struct Scenario {

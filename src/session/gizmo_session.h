@@ -234,8 +234,6 @@ struct GizmoDragSpec {
 };
 
 struct GizmoSessionRequest {
-    std::string model_path;
-    std::string motion_path;
     int start_frame = 0;
     int end_frame = -1;
     int frame = 0;
@@ -552,9 +550,9 @@ GizmoUploadEvidence upload_evidence_of(const ViewportScene &scene);
 TimelineRequest timeline_request_of(const GizmoSessionRequest &request);
 
 bool open_own_gizmo_session(TimelineSession &timeline, GizmoSession &session, const GizmoSessionRequest &request,
-                            std::string *error);
+                            const SessionFiles &files, std::string *error);
 
-GizmoRun run_gizmo_session(const GizmoSessionRequest &request);
+GizmoRun run_gizmo_session(const GizmoSessionRequest &request, const SessionFiles &files);
 
 std::string gizmo_run_json(const GizmoRun &run);
 std::string gizmo_run_summary(const GizmoRun &run);

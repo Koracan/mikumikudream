@@ -230,8 +230,6 @@ struct TimelineRequestStep {
 };
 
 struct TimelineRequest {
-    std::string model_path;
-    std::string motion_path;
     int start_frame = 0;
     int end_frame = -1;
     //   这一格为真：上面那个末尾是会话自己的事实（时间轴属于会话），装一份动作只重算这一份模型的最大键帧，
@@ -497,6 +495,12 @@ class TimelineSession {
     //   一份也对不上时按名拒绝。
     bool install_the_ik_graph_where_it_matches(const std::string &text, const std::string &source,
                                                const std::string &origin, std::size_t *installed, std::string *error);
+    //   --ik-graph 那道门的文件那一半：对账要对着一份已经在场景里的模型，所以它在模型之后。
+    bool install_the_graph_file(const std::string &file, std::string *error);
+    //   "这一次装载完成了"只有一个时刻：装载期的那几个注入（最后一帧的键、两格注入帧的边界）在这里落地。
+    //   一份空工程的模型与动作是之后几次调用装进来的，所以 open 不替那条路说它完成。
+    bool finish_the_load(std::string *problem);
+    bool check_the_injected_frames(std::string *problem) const;
     //   派生不是一次编辑：把这一份模型自己的 PMX IK 交出来的那一张图放进它自己那一格（已有的不动）。
     void derive_the_ik_graph_for(std::size_t model);
     bool build_ik_graph_from_model(std::size_t model, bool force, IkGraphBuildReport *report, std::string *problem);
@@ -635,6 +639,9 @@ class TimelineSession {
     //   一份模型进场景的落点（装载、追加、重做都从这里过，落的是末尾）：它自己的 max_frame 由它自己的键算，
     //   没有身份的那一份（追加进来的）在这里拿到一个。撤销一次删除落的是记录里的那个下标，走 restore_the_model。
     std::size_t append_model(ModelInstance instance);
+    //   一份模型文件的装载门：读它、给它一个身份、落在末尾。它的来源写在实例上（ModelInstance::source_path），
+    //   会话自己不留第二格（"这个会话的模型路径"没有地方可住）。
+    bool load_the_model(const std::string &file, std::size_t *index, std::string *error);
     //   一份模型出场景的唯一落点（删除手势、撤销一次追加、重做一次删除都从这里过）：它不认末位，认的是调用者
     //   点名的那个下标。taken 非空时把拿走的全部东西（实例、工程里那一段、它自己那张图）交给调用者记账。
     bool remove_the_model(std::size_t model, ModelRemoveDelta *taken, std::string *problem);
@@ -759,6 +766,7 @@ class TimelineSession {
     std::string last_error_;
     std::string violation_;
     bool write_edit_done_ = false;
+    bool the_load_is_finished_ = false;
     long long edit_version_ = 0;
     //   The edit version the resident state of the evaluator was made with: the fast path is legal
     //   only while that is still the current one.
@@ -772,7 +780,19 @@ class TimelineSession {
     TimelineFrameSample scratch_;
 };
 
-TimelineRun run_timeline(const TimelineRequest &request);
+//   一条命令点名要装进来的那两份文件。它不是会话的事实：会话把模型的来源与它动作的来源各写在实例上，
+//   自己一格路径也不留；这两格只是"这一次调用读哪两个文件"。
+struct SessionFiles {
+    std::string model;
+    std::string motion;
+};
+
+//   一次装载是几次调用：先开会话（或打开一份工程），再把这两份文件各自走自己的门——模型进池，
+//   动作落在它身上，它的镜头轨落在场景上。开会话与装模型不是一条路。
+bool open_and_load(TimelineSession &session, const TimelineRequest &request, const SessionFiles &files,
+                   std::string *error);
+
+TimelineRun run_timeline(const TimelineRequest &request, const SessionFiles &files);
 
 std::string timeline_run_json(const TimelineRun &run);
 

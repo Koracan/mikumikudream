@@ -508,10 +508,6 @@ bool GizmoSession::validate_request(const GizmoSessionRequest &request, bool req
             *error = message;
         return false;
     };
-    if (request.model_path.empty()) {
-        return fail(
-            "--model <pmx> is required: what is picked is the skeleton world position and the skinned vertices computed by the evaluator, and without a model there are none");
-    }
     if (request.width <= 0 || request.height <= 0) {
         return fail("both width and height of --viewport-size must be > 0 (got " + std::to_string(request.width) + "x" +
                     std::to_string(request.height) + ")");
@@ -603,8 +599,6 @@ void GizmoSession::adopt(TimelineSession &session, const GizmoSessionRequest &re
 TimelineRequest timeline_request_of(const GizmoSessionRequest &request) {
     TimelineRequest timeline;
     timeline.preview = request.preview;
-    timeline.model_path = request.model_path;
-    timeline.motion_path = request.motion_path;
     timeline.start_frame = request.start_frame;
     timeline.end_frame = request.end_frame;
     timeline.profile = request.profile;
@@ -615,11 +609,18 @@ TimelineRequest timeline_request_of(const GizmoSessionRequest &request) {
 }
 
 bool open_own_gizmo_session(TimelineSession &timeline, GizmoSession &session, const GizmoSessionRequest &request,
-                            std::string *error) {
+                            const SessionFiles &files, std::string *error) {
     if (!GizmoSession::validate_request(request, true, error))
         return false;
+    if (files.model.empty()) {
+        if (error != nullptr)
+            *error = "--model <pmx> is required: what is picked is the skeleton world position and the skinned vertices"
+                     " computed by the evaluator, and without a model there are none";
+        return false;
+    }
+    //   开一份会话与装一份模型是两次调用：这一跑先开一份空工程，再把点名的这几份文件各自走自己的门。
     std::string timeline_error;
-    if (!timeline.open(timeline_request_of(request), &timeline_error)) {
+    if (!open_and_load(timeline, timeline_request_of(request), files, &timeline_error)) {
         if (error != nullptr)
             *error = "cannot open an evaluation session:" + timeline_error;
         return false;

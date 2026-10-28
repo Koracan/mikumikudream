@@ -44,10 +44,8 @@ void fill_probe_product_evidence(GizmoOpResult &result, const TimelineSession &s
 }
 }
 
-GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
+GizmoRun run_gizmo_session(const GizmoSessionRequest &request, const SessionFiles &files) {
     GizmoRun run;
-    run.model_path = request.model_path;
-    run.motion_path = request.motion_path;
     run.frame = request.frame;
     run.start_frame = request.start_frame;
     run.width = request.width;
@@ -60,10 +58,17 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
     TimelineSession timeline;
     GizmoSession session;
     std::string error;
-    if (!open_own_gizmo_session(timeline, session, request, &error)) {
+    if (!open_own_gizmo_session(timeline, session, request, files, &error)) {
         run.error = error;
         run.log = session.log();
         return run;
+    }
+    //   这一跑读的是哪两个文件：两份来源都从装进来的那一份实例上读，命令行的参数不再是它。
+    const Scene &loaded = timeline.scene();
+    const std::size_t standing = session.model_index();
+    if (standing < loaded.models.size()) {
+        run.model_path = loaded.models[standing].source_path;
+        run.motion_path = loaded.models[standing].motion_source;
     }
     run.model_name = session.meta().model_name;
     run.end_frame = session.meta().end_frame;

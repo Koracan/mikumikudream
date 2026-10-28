@@ -95,9 +95,9 @@ bool timeline_args_from_entry(const std::string &entry, const EntryArgs &parsed,
     TimelineRequest &request = args->request;
 
     if (parsed.has("model"))
-        request.model_path = parsed.value("model");
+        args->files.model = parsed.value("model");
     if (parsed.has("motion"))
-        request.motion_path = parsed.value("motion");
+        args->files.motion = parsed.value("motion");
     if (parsed.has("project-load"))
         request.project_load_path = parsed.value("project-load");
     if (parsed.has("profile"))
@@ -231,9 +231,9 @@ bool timeline_args_from_entry(const std::string &entry, const EntryArgs &parsed,
 
     if (!request.project_load_path.empty()) {
         const char *conflict = nullptr;
-        if (!request.model_path.empty())
+        if (!args->files.model.empty())
             conflict = "model";
-        else if (!request.motion_path.empty())
+        else if (!args->files.motion.empty())
             conflict = "motion";
         else if (!request.ik_graph_path.empty())
             conflict = "ik-graph";
@@ -328,10 +328,10 @@ int run_probe(const TimelineArgs &args, int argc, char **argv) {
     if (script.empty())
         script.push_back(static_cast<FrameIndex>(args.request.start_frame));
 
-    if (!args.request.model_path.empty() || !args.request.project_load_path.empty()) {
+    if (!args.files.model.empty() || !args.request.project_load_path.empty()) {
         std::string error;
         session = std::make_unique<TimelineSession>();
-        if (!session->open(args.request, &error)) {
+        if (!open_and_load(*session, args.request, args.files, &error)) {
             std::fprintf(stderr, "%s\n", error.c_str());
             std::fprintf(stderr,
                          "[FAIL] gui timeline probe: the session does not come up (see the naming above, rc=1)\n");
@@ -433,10 +433,10 @@ int run_window_mode(const TimelineArgs &args, int argc, char **argv) {
         return 1;
     }
     std::unique_ptr<TimelineSession> session;
-    if (!args.request.model_path.empty() || !args.request.project_load_path.empty()) {
+    if (!args.files.model.empty() || !args.request.project_load_path.empty()) {
         std::string error;
         session = std::make_unique<TimelineSession>();
-        if (!session->open(args.request, &error)) {
+        if (!open_and_load(*session, args.request, args.files, &error)) {
             std::fprintf(stderr, "%s\n", error.c_str());
             std::fprintf(stderr,
                          "[FAIL] gui timeline window: the session does not come up (see the naming above, rc=1)\n");

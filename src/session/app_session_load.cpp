@@ -55,16 +55,8 @@ AppOutcome AppSession::open_request(const TimelineRequest &request, const std::s
     } else {
         preview_ = the_sessions_default_preview();
     }
-    //   开一份会话只认会话自己的那一组参数：哪一份模型、哪一份动作各是一次调用，不在这条入口上。
-    if (!opening.model_path.empty() || !opening.motion_path.empty()) {
-        outcome.status = "refused";
-        outcome.message =
-            "open session: no session is opened on a model or a motion any more - these parameters name a session,"
-            " and a model is appended by its own call (import_model) and a motion installed by its own call"
-            " (open_motion); nothing was done.";
-        last_error_ = outcome.message;
-        return finish(std::move(outcome));
-    }
+    //   开一份会话只认会话自己的那一组参数：哪一份模型、哪一份动作各是一次调用，不在这条入口上
+    //   （装载请求上已经没有它们的格子了）。
     std::string error;
     const bool loaded = !opening.project_load_path.empty()
                             ? load_project(opening.project_load_path, &error, opening.profile)
@@ -120,11 +112,10 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
         return false;
     }
     const std::vector<std::string> references = fresh->project_evidence(GizmoSelection{}.model).model_references;
-    //   打开一份工程之后站在新选择的那一格上（adopt 把选择清成默认值）：model_path 与那条注记读它，
+    //   打开一份工程之后站在新选择的那一格上（adopt 把选择清成默认值）：那条注记读它，
     //   不读"文件里的第一条 reference"。
     const std::size_t standing_model = GizmoSelection{}.model;
     const std::string reference = standing_model < references.size() ? references[standing_model] : std::string();
-    const std::string resolved_model = reference.empty() ? std::string() : project_resolve_reference(path, reference);
     //   0 份模型的工程也能打开：没有可拾取的东西，所以既不问视口像素、也不建拾取会话。
     if (fresh->scene().models.empty()) {
         session_ = std::move(fresh);
@@ -136,8 +127,6 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
         project_path_ = path;
         project_format_note_ = session_->project_format();
         project_reference_note_.clear();
-        model_path_.clear();
-        motion_path_.clear();
         save_point_edit_version_ = session_->edit_version();
         return true;
     }
@@ -153,8 +142,7 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
         }
         return false;
     }
-    const GizmoSessionRequest gizmo_request =
-        gizmo_request_for(*fresh, resolved_model, viewport_width_, viewport_height_);
+    const GizmoSessionRequest gizmo_request = gizmo_request_for(*fresh, viewport_width_, viewport_height_);
     if (!GizmoSession::validate_request(gizmo_request, false, error))
         return false;
     session_ = std::move(fresh);
@@ -165,8 +153,6 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
     project_path_ = path;
     project_format_note_ = session_->project_format();
     project_reference_note_ = reference;
-    model_path_ = resolved_model;
-    motion_path_.clear();
     save_point_edit_version_ = session_->edit_version();
     return true;
 }
@@ -188,8 +174,6 @@ bool AppSession::open_an_empty_project(std::string *error) {
 
 bool AppSession::open_an_empty_project(const TimelineRequest &shape, std::string *error) {
     TimelineRequest request = shape;
-    request.model_path.clear();
-    request.motion_path.clear();
     request.project_load_path.clear();
     request.empty_project = true;
     request.frame_cache = shape.frame_cache && !window_no_frame_cache();
@@ -211,8 +195,6 @@ bool AppSession::open_an_empty_project(const TimelineRequest &shape, std::string
     //   0 份模型没有可拾取的东西：拾取会话整个松开，那一格"当前模型"因此按"没有"回答。
     gizmo_.release_session();
     selected_key_ = AppSelectedKey{};
-    model_path_.clear();
-    motion_path_.clear();
     project_path_.clear();
     project_format_note_.clear();
     project_reference_note_.clear();
@@ -461,7 +443,7 @@ AppOutcome AppSession::do_import_model(const std::string &resolved, const std::s
     if (gizmo_.has_session())
         return do_add_model(resolved, action, origin);
     //   0 份模型的空工程还没有拾取会话：进来的这一份是第一份，画与点都要落在它上面，所以先把会话接上。
-    const GizmoSessionRequest request = gizmo_request_for(*session_, resolved, viewport_width_, viewport_height_);
+    const GizmoSessionRequest request = gizmo_request_for(*session_, viewport_width_, viewport_height_);
     std::string error;
     if (!GizmoSession::validate_request(request, false, &error)) {
         AppOutcome outcome = begin("import_model", action);
@@ -481,8 +463,6 @@ AppOutcome AppSession::do_import_model(const std::string &resolved, const std::s
         gizmo_.release_session();
         return outcome;
     }
-    //   这一份就是这份会话的模型：导入 VMD 那一行与导出那一行都挂在它上面。
-    model_path_ = resolved;
     return outcome;
 }
 
@@ -535,7 +515,6 @@ AppOutcome AppSession::do_open_motion(const std::string &resolved, const std::st
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    motion_path_ = resolved;
     //   装动作换了一份模型的键：窗口那一侧靠这一格认出"我挂的那一份该重读了"（与从前重开会话同形）。
     session_generation_++;
     const AppState now = state();
@@ -677,7 +656,8 @@ AppOutcome AppSession::open_project(const std::string &path, const std::string &
         ((!now.has_model)
              ? ("0 model instance(s) (the file's scene.models is empty: a project with no model, and a session that"
                 " stands) ")
-             : ("model reference " + quote(project_reference_note_) + " (resolved to " + quote(model_path_) + ") ")) +
+             : ("model reference " + quote(project_reference_note_) + " (resolved to " + quote(now.model_path) +
+                ") ")) +
         std::to_string(now.bones) + " bones, frame " + std::to_string(now.start_frame) + ".." +
         std::to_string(now.end_frame) + " (LIVE range; the load record load_end=" + std::to_string(now.load_end_frame) +
         "), standing at frame " + std::to_string(now.frame) + " frame" + project_frame_note_ + start_frame_hint(now);
@@ -947,7 +927,7 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
     const int start_frame = meta.start_frame;
     const int end_frame = static_cast<int>(session_->timeline_end());
     mmdm::Params params;
-    params["model"] = model_path_;
+    params["model"] = source_of_the_current_model();
     params["motion"] = session_motion.string();
     params["output-dir"] = scratch.string();
     params["start"] = std::to_string(start_frame);
@@ -972,7 +952,7 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
     outcome.export_operator = "bake";
     outcome.export_params = params_text;
 
-    const std::string export_model_path = model_path_;
+    const std::string export_model_path = source_of_the_current_model();
     const long long export_frame_total = end_frame - static_cast<long long>(start_frame) + 1;
 
     std::shared_ptr<ExportJob> job = std::make_shared<ExportJob>();
@@ -1282,7 +1262,8 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
 }
 
 std::string AppSession::suggested_export_name() const {
-    const std::string stem = file_stem(model_path_.empty() ? std::string("model") : model_path_);
+    const std::string source = source_of_the_current_model();
+    const std::string stem = file_stem(source.empty() ? std::string("model") : source);
     return stem + "_baked.vmd";
 }
 
