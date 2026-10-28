@@ -133,18 +133,21 @@ OperatorResult the_upload_ledger(const Params &params, InteractionContext &ctx) 
         return the_refusal(ctx.surface, the_empty_ledger_is_not_green(platform));
     }
     const MainWindow::ViewportLedger ledger = window->viewport_ledger();
-    if (ledger.uploads == 0) {
-        return the_refusal(
-            ctx.surface, std::string(kViewportLedgerOperatorName) + ": refusing: a real window (platform=" + platform +
-                             ") came up, but the viewport uploaded NOT ONCE - initialize() did not succeed, or no"
-                             " scene ever reached render(). That is not an empty ledger, it is the picture never"
-                             " moving at all, so it is refused instead of reported as 'nothing pending'; nothing"
-                             " was read");
-    }
+    Viewport *viewport = window->viewport();
+    //   这一拍蒙了几次：装配自己数的那一格，跟着窗口手上那一批走（那一批就是装配交下来的那一份场景）。
+    //   上传记录不为它作证，所以这一格在没有一条上传记录时也照答 —— 不是从记录里抄来的第二个数。
+    const std::size_t this_beat_skinned = viewport != nullptr ? viewport->scene().skin_count : 0;
     //   这一拍那几格（新建了几个缓冲、传了多少字节、凭什么跳过）跟着最后那一条记录走。
     UploadFacts facts;
-    if (window->viewport() != nullptr && !window->viewport()->uploads().empty())
-        facts = window->viewport()->uploads().back().facts;
+    const bool a_record_exists = viewport != nullptr && !viewport->uploads().empty();
+    if (a_record_exists)
+        facts = viewport->uploads().back().facts;
+    else
+        facts.skipped =
+            "not one upload record exists for this window (platform=" + platform +
+            "): initialize() did not succeed, or no scene ever reached render() - the picture never moved at all,"
+            " so not one upload cell of this answer is a reading of this run; the assembly's own count for the"
+            " batch the window holds (skin_count) is the one cell that is";
     out.ok = true;
     out.data_json =
         std::string("{\"surface\":") + json::quote(ctx.surface) +
@@ -155,7 +158,7 @@ OperatorResult the_upload_ledger(const Params &params, InteractionContext &ctx) 
         ",\"last_scene_frame\":" + json::integer(ledger.last_scene_frame) +
         ",\"last_vertex_bytes\":" + json::integer(static_cast<long long>(ledger.last_vertex_bytes)) +
         ",\"identities_changed\":" + (ledger.first_identity == ledger.last_identity ? "false" : "true") +
-        ",\"skin_count\":" + json::integer(static_cast<long long>(facts.skin_count)) +
+        ",\"skin_count\":" + json::integer(static_cast<long long>(this_beat_skinned)) +
         ",\"created_vertex_buffers\":" + json::integer(static_cast<long long>(facts.created_vertex_buffers)) +
         ",\"created_index_buffers\":" + json::integer(static_cast<long long>(facts.created_index_buffers)) +
         ",\"created_material_buffers\":" + json::integer(static_cast<long long>(facts.created_material_buffers)) +
@@ -163,23 +166,32 @@ OperatorResult the_upload_ledger(const Params &params, InteractionContext &ctx) 
         ",\"uploaded_vertex_bytes\":" + json::integer(static_cast<long long>(facts.uploaded_vertex_bytes)) +
         ",\"uploaded_index_bytes\":" + json::integer(static_cast<long long>(facts.uploaded_index_bytes)) +
         ",\"skipped\":" + json::quote(facts.skipped) + "}";
-    out.log.assign(1, log_line(LogLevel::Ok,
-                               std::string(kViewportLedgerOperatorName) + ": really uploaded " +
-                                   std::to_string(ledger.uploads) + " times (platform=" + platform +
-                                   "), and this"
-                                   " is a reading: not one accounting line was written; first identity " +
-                                   ledger.first_identity + "; last identity " + ledger.last_identity +
-                                   " (scene frame " + std::to_string(ledger.last_scene_frame) + ", vertices " +
-                                   std::to_string(ledger.last_vertex_bytes) + " bytes); identities changed=" +
-                                   (ledger.first_identity == ledger.last_identity ? "no" : "yes") + "; skin_count=" +
-                                   std::to_string(facts.skin_count) + "; this batch identity=" + ledger.last_identity +
-                                   " created_vertex_buffers=" + std::to_string(facts.created_vertex_buffers) +
-                                   " created_index_buffers=" + std::to_string(facts.created_index_buffers) +
-                                   " created_material_buffers=" + std::to_string(facts.created_material_buffers) +
-                                   " created_world_line_buffers=" + std::to_string(facts.created_world_line_buffers) +
-                                   " uploaded_vertex_bytes=" + std::to_string(facts.uploaded_vertex_bytes) +
-                                   " uploaded_index_bytes=" + std::to_string(facts.uploaded_index_bytes) +
-                                   " skipped=" + facts.skipped));
+    const std::string the_uploads_sentence =
+        a_record_exists
+            ? std::string("really uploaded ") + std::to_string(ledger.uploads) + " times (platform=" + platform +
+                  "), and this is a reading: not one accounting line was written"
+            : std::string("a real window (platform=") + platform +
+                  ") came up, but the viewport uploaded NOT ONCE - initialize() did not succeed, or no"
+                  " scene ever reached render(): that is not an empty ledger, it is the picture never"
+                  " moving at all, so NOT ONE upload cell of this answer is a reading (rc=1 for"
+                  " 'the picture follows')";
+    out.log.assign(
+        1, log_line(
+               a_record_exists ? LogLevel::Ok : LogLevel::Warn,
+               std::string(kViewportLedgerOperatorName) + ": " + the_uploads_sentence + "; first identity " +
+                   ledger.first_identity + "; last identity " + ledger.last_identity + " (scene frame " +
+                   std::to_string(ledger.last_scene_frame) + ", vertices " + std::to_string(ledger.last_vertex_bytes) +
+                   " bytes); identities changed=" + (ledger.first_identity == ledger.last_identity ? "no" : "yes") +
+                   "; skin_count=" + std::to_string(this_beat_skinned) +
+                   " (how many times the assembly skinned the batch the window holds: it is the"
+                   " assembly's own count, taken with the batch, not a second copy kept by an"
+                   " upload record); this batch identity=" +
+                   ledger.last_identity + " created_vertex_buffers=" + std::to_string(facts.created_vertex_buffers) +
+                   " created_index_buffers=" + std::to_string(facts.created_index_buffers) +
+                   " created_material_buffers=" + std::to_string(facts.created_material_buffers) +
+                   " created_world_line_buffers=" + std::to_string(facts.created_world_line_buffers) +
+                   " uploaded_vertex_bytes=" + std::to_string(facts.uploaded_vertex_bytes) + " uploaded_index_bytes=" +
+                   std::to_string(facts.uploaded_index_bytes) + " skipped=" + facts.skipped));
 
     return out;
 }
