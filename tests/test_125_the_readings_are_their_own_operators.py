@@ -25,8 +25,8 @@ import ground_truth                                   # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow   # noqa: E402
 from api_json_support import operator_face  # noqa: E402
 from test_123_session_state_shape import (             # noqa: E402
-    ALWAYS, WHEN_ABOUT_A_FRAME, WHEN_APPEARANCE, WHEN_DIGEST, WHEN_EVIDENCE, WITH_THE_SESSION,
-    read_declaration_rows as declaration_rows, read_declared_cells,
+    ALWAYS, WHEN_ABOUT_A_FRAME, WHEN_APPEARANCE, WHEN_DIGEST, WHEN_EVIDENCE, WHEN_THE_CURRENT_MODEL,
+    WITH_THE_SESSION, read_declaration_rows as declaration_rows, read_declared_cells,
 )
 
 BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
@@ -66,7 +66,10 @@ def reading_names(rows):
 def timing_owners(rows, table):
     """每一次「什么时候在」归哪个读数：格名不带归属，守着这条归属的是那条命名约定（When<Reading>IsNamed）。"""
     names = reading_names(rows)
-    owners = {ALWAYS: STATE_READING, WITH_THE_SESSION: STATE_READING}
+    owners = {ALWAYS: STATE_READING, WITH_THE_SESSION: STATE_READING,
+              #  这一档不是"另一个读数"：它是 state 家族里"会话有当前模型时才有"的那两格
+              #  （0 份模型的会话里它们缺席），归属仍在这一族。
+              WHEN_THE_CURRENT_MODEL: STATE_READING}
     for _name, when, _line in table:
         if when in owners:
             continue
@@ -206,7 +209,11 @@ class TheReadingsAnswerThroughTheOperatorFaceTest(unittest.TestCase):
         cls.face = operator_face()
         cls.table = read_declared_cells()
         cls.names, cls.owners = timing_owners(cls.rows, cls.table)
-        cls.base = family_cells(cls.owners, cls.table, STATE_READING, True)
+        #  当前模型那一档的两格在"什么都没装"的会话里缺席（0 份模型就是没有当前模型）：它们不属于
+        #  空会话那一臂的期望，而是那一臂要判"确实不出现"的两格。
+        cls.conditional = [name for name, when, _line in cls.table if when == WHEN_THE_CURRENT_MODEL]
+        cls.base = [name for name in family_cells(cls.owners, cls.table, STATE_READING, True)
+                    if name not in cls.conditional]
         cls.port = PortOnAHostWithNoWindow(label="t125-readings")
         if cls.port.port is None:
             raise AssertionError("the host opened no control port at all: %s"
@@ -332,6 +339,11 @@ class TheReadingsAnswerThroughTheOperatorFaceTest(unittest.TestCase):
                       % json.dumps(operator["data"])[:400])
         problems = reading_answer_problems("the state reading on an empty session", operator["cells"],
                                            self.base, self.owners, self.table)
+        present = [name for name in self.conditional if name in operator["cells"]]
+        if present:
+            problems.append("the state reading on an empty session answers %s: a session with no model has no"
+                            " current model to name, so those cells are absent, not a 0 standing for nothing"
+                            % ", ".join(present))
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_each_reading_answers_with_exactly_its_own_family(self):
