@@ -428,7 +428,7 @@ int run_viewport_mode(const ViewportArgs &args, int argc, char **argv) {
                 std::to_string(static_cast<double>(viewport->width()) / std::max(1, viewport->height())).c_str());
     std::printf(
         "[INFO] gui viewport render: the uploaded identity is the IDENTITY of that batch (frame / start frame /"
-        " preview / session sequence / edit version / counts) - it answers 'is this the batch that was just handed over', and"
+        " preview / pose number / edit version / counts) - it answers 'is this the batch that was just handed over', and"
         " computing it feeds NOT ONE byte to sha256. 'Are these bytes byte-for-byte the same' is another question: it has to be"
         " NAMED (the probe's per-op reading, the appearance command's batch sha256, --viewport-dump's batch_sha256).\n");
     std::fflush(stdout);

@@ -398,7 +398,7 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
                 session.meta().preview.c_str(), session.meta().world_start.c_str());
     std::printf(
         "[INFO] gizmo window: upload #%zu identity=%s frame=%d instances=%zu vertices %zu bytes + indices %zu bytes"
-        " (the IDENTITY of that batch - frame / start frame / preview / session sequence / edit version / counts; NOT a content"
+        " (the IDENTITY of that batch - frame / start frame / preview / pose number / edit version / counts; NOT a content"
         " digest: the assembly feeds nothing to sha256)\n",
         viewport->uploads().size(), viewport->uploads().back().identity.c_str(), viewport->uploads().back().frame,
         viewport->uploads().back().instances, viewport->uploads().back().vertex_bytes,
