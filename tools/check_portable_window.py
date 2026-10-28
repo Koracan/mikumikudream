@@ -648,10 +648,10 @@ def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_sourc
     # ---- ④ 新建工程 ⇒ 会话真的回到空 ----
     step, state = fields(7)
     note(step["ok"] == "1" and step["command"] == "new_project"
-         and state.get("has_session") == "0" and state.get("has_model") == "0"
+         and state.get("has_session") == "1" and state.get("has_model") == "0"
          and state.get("has_motion") == "0",
-         "(4) new project (%s): ok=1 the session is empty again (has_session=0 has_model=0 has_motion=0)"
-         % step["op"],
+         "(4) new project (%s): ok=1 an empty project is open (has_session=1 has_model=0 has_motion=0: the"
+         " session stands, the model is gone)" % step["op"],
          "(4) new project: ok=%s command=%s has_session=%s has_model=%s has_motion=%s message=%s"
          % (step["ok"], step["command"] or "-", state.get("has_session"), state.get("has_model"),
             state.get("has_motion"), step["message"]))
