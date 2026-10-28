@@ -435,6 +435,12 @@ struct MotionInstall {
     std::size_t camera_keys_left_out = 0;
 };
 
+struct CameraTrackInstall {
+    std::size_t camera_keys = 0;
+    std::size_t bone_keys_left_out = 0;
+    std::size_t morph_keys_left_out = 0;
+};
+
 class TimelineSession {
   public:
     TimelineSession();
@@ -443,6 +449,8 @@ class TimelineSession {
     bool open(const TimelineRequest &request, std::string *error);
     //   装一份动作进一份模型（导入动作那一路）：相机轨仍归场景，别的一份模型一个字节不动。
     bool load_motion_into(std::size_t model, const std::string &path, MotionInstall *installed, std::string *error);
+    //   装一份 VMD 的镜头轨进场景（导入镜头那一路）：骨与形态那两半丢掉并按条数报出，一份模型都不碰。
+    bool load_camera_track(const std::string &path, CameraTrackInstall *installed, std::string *error);
     //   换 profile 就地重装求值器与步进器，场景里的模型与动作不跟着重开。
     bool switch_profile(const std::string &profile, std::string *error);
     const TimelineRun &meta() const { return meta_; }
@@ -689,6 +697,8 @@ class TimelineSession {
     MotionRange recompute_the_numbers(std::size_t model);
 
     FrameIndex true_max_key_frame(std::size_t model) const;
+    //   镜头轨自己那最后一个键：末尾是按键算出来的，这一半由装镜头轨那道门带进来。
+    FrameIndex camera_track_max_frame() const;
     //   身份的分配器只此一处：池自己记着发到哪个号，只增不减，于是删除不回收、重做不发第二个。
     int allocate_model_identity();
     //   三处一起挪的那一处：场景的模型向量、逐模型那一格约束图、工程文件里按位置写的那一段。

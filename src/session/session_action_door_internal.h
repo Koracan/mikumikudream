@@ -21,6 +21,7 @@ struct SessionLibraryDoor {
     }
     static AppOutcome import_model(AppSession &session, const std::string &path) { return session.import_model(path); }
     static AppOutcome open_motion(AppSession &session, const std::string &path) { return session.open_motion(path); }
+    static AppOutcome open_camera(AppSession &session, const std::string &path) { return session.open_camera(path); }
     static AppOutcome open_project(AppSession &session, const std::string &path) { return session.open_project(path); }
     static AppOutcome save_project(AppSession &session, const std::string &path) { return session.save_project(path); }
     static AppOutcome export_baked_vmd(AppSession &session, const std::string &path) {

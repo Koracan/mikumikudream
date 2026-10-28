@@ -315,7 +315,8 @@ class TheCameraRowFollowsTheCameraTrackTest(unittest.TestCase):
         try:
             if port.port is None:
                 raise AssertionError("the host with no window opened no control port at all")
-            for name, params in door(MODEL, CAMERA_MOTION):
+            #   镜头轨走它自己那道门：这一份 VMD 只有镜头键，动作门进来一条键也装不上。
+            for name, params in door(MODEL) + [("open_camera", {"path": CAMERA_MOTION})]:
                 port.ask_json({"op": "run_operator", "operator": name, "context": "invoke",
                                "params": params})
             answer = port.ask_json({"op": "run_operator", "operator": "row_model", "context": "invoke"})

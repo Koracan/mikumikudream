@@ -618,6 +618,53 @@ AppOutcome AppSession::do_open_motion(const std::string &resolved, const std::st
     return finish(std::move(outcome));
 }
 
+AppOutcome AppSession::do_open_camera(const std::string &resolved, const std::string &action,
+                                      const FileDialogResult &origin) {
+    AppOutcome outcome = begin("open_camera", action);
+    outcome.file_path = resolved;
+    outcome.notes = dialog_notes(origin);
+    outcome.file_source = origin.source;
+    outcome.file_from_queue = origin.from_queue;
+    if (session_ == nullptr) {
+        outcome.status = "refused";
+        outcome.message = "opening the camera track of " + quote(resolved) +
+                          ": there is no session yet - a camera track belongs to the SCENE, and a session is what"
+                          " holds one (first File -> New Project, or open a project file); this one is a NAMED"
+                          " REFUSAL: no silent success and no half session left behind.";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    CameraTrackInstall installed;
+    std::string error;
+    if (!session_->load_camera_track(resolved, &installed, &error)) {
+        outcome.status = "refused";
+        outcome.message = "opening the camera track of " + quote(resolved) + " failed:" + error;
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    session_generation_++;
+    const AppState now = state();
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.message =
+        "opening the camera track of " + quote(resolved) + ": " + std::to_string(installed.camera_keys) +
+        " camera key(s) landed on the SCENE (frame " + std::to_string(now.start_frame) + ".." +
+        std::to_string(now.end_frame) + "; the track is the scene's, not a model's, so not one key of the " +
+        std::to_string(now.instances) +
+        " model instance(s) here was touched and every one of them keeps its own motion); the " +
+        std::to_string(installed.bone_keys_left_out) + " bone key(s) and " +
+        std::to_string(installed.morph_keys_left_out) +
+        " morph key(s) in the file were NOT loaded (a bone and a morph belong to one model instance, and the door"
+        " for those is open_motion)";
+    //   导入一条轨是装载，不是一次编辑：存盘点落在这一步之后，撤销栈不增长。
+    save_point_edit_version_ = session_->edit_version();
+    return finish(std::move(outcome));
+}
+
+AppOutcome AppSession::open_camera(const std::string &path, const std::string &action) {
+    return do_open_camera(path, action, FileDialogResult());
+}
+
 AppOutcome AppSession::open_motion(const std::string &path, const std::string &action) {
     if (!path.empty())
         return do_open_motion(path, action, FileDialogResult());

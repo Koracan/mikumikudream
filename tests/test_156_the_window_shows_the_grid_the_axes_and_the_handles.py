@@ -101,8 +101,14 @@ def run_python_entry(name, calls):
 
 
 def opened(model, motion, frame, tail=()):
-    """打开模型与动作、站到那一帧，后面接这一臂自己的那几条调用。"""
-    calls = door(fixture(model), fixture(motion, ".vmd")) + [one_call("set_frame", frame=frame)]
+    """打开模型与动作、装那一份动作自带的镜头轨、站到那一帧，后面接这一臂自己的那几条调用。
+
+    镜头轨是场景的事实，走它自己那道门：动作门只装骨与形态键，而这条画面里的相机、网格与三根轴
+    的样子都是那一份轨摆出来的。
+    """
+    calls = (door(fixture(model), fixture(motion, ".vmd"))
+             + [one_call("open_camera", path=fixture(motion, ".vmd")),
+                one_call("set_frame", frame=frame)])
     return tuple(calls) + tuple(tail)
 
 

@@ -806,6 +806,13 @@ WINDOW_COLD_START_BUDGETS = {
         " same-label calls, so they cannot ride on another launch's steps). The two names this module's setup"
         " needs (the two assets' own model names) come from gizmo_dump, an operator of the command line program,"
         " which costs this row no window at all. 3 is what the worker's own counter reads"),
+    "test_283_the_camera_track_has_its_own_door": (1, "the last arm asks which camera the pick samples:"
+        " that is the [NAV] line of the window program's own probe, and the pick's camera is a reading no host"
+        " without a widget prints. ONE offscreen launch carries the whole string on one session (the empty"
+        " project, one model, the camera door) and the arm reads two of that launch's own [NAV] lines, before and"
+        " after the door. Everything else in the module (the two model segments, the frames of the scene track,"
+        " the 0-model session's pictures, the two doors' counters, the source cell, the two refusals) runs on a"
+        " host with no window, which costs this row no window at all. 1 is what the worker's own counter reads"),
 }
 
 WINDOWLESS_HOST_MODULES = {
@@ -1384,6 +1391,13 @@ WINDOW_HOST_REASONS = {
         " [STEP] cells (command / landed / the step's state) plus the project file the product wrote, so three"
         " sessions mean three launches; the two asset names the setup needs come from gizmo_dump, an operator of"
         " the command line program, which costs this row no window",
+    "test_283_the_camera_track_has_its_own_door": "[window-run] the pick's own camera exists only in the"
+        " window: the [NAV] line pairs the assembly's camera with the picking session's, and the picking session"
+        " is the live widget's own (its pointer path, its viewport size, its projection). A host with no window"
+        " prints no such line and its pick path has no viewport to project into, so the arm that judges 'the"
+        " viewport and the pick sample the same track' has to be a window run. The rest of the module reads the"
+        " session's own cells, the pictures render_frame writes and the project file the product saves, none of"
+        " which needs a widget",
 }
 
 # 数窗口冷启的钩子按可执行文件名认，不依赖 PATH 与环境变量，任何机器上数的是同一件事

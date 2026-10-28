@@ -267,6 +267,24 @@ const std::vector<SessionDecl> &session_decls() {
          SessionDeclFaceKind::Interactive,
          OperatorVisibility::Visible,
          gui::kOpenMotionRow},
+        {"open_camera",
+         {{"path",
+           "the VMD whose camera track this scene takes; the file's bone and morph keys are left out, and the"
+           " answer names how many of each",
+           "", "", true, kWayInvoke, ParamType::Text}},
+         "open the camera track of a VMD as this scene's camera track: the keys land on the SCENE, which is what"
+         " the viewport and the pick sample, so this works in a scene that holds no model at all and not one key of"
+         " any model is touched. A scene has one camera track, so this one replaces the track that was there (the"
+         " answer names the frames it now covers). A file that also carries bone and morph keys drops them and the"
+         " answer names how many - the door for those is open_motion. One call is one load, not an edit: no undo"
+         " entry is written: open_camera(path)",
+         SessionDeclKind::Action,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
+         gui::kOpenCameraRow},
         {"open_project",
          {{"path", "the project file to open as the session", "", "", true, kWayInvoke, ParamType::Text}},
          "open a project file as the session: open_project(path)",
