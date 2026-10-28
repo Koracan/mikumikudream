@@ -165,10 +165,10 @@ AppOutcome AppSession::set_key_curve(const std::string &bone, int frame, const s
                              " Project / Import PMX . VMD) - nothing was written");
     }
     const Scene &scene = session_->scene();
-    if (current_model() >= scene.models.size()) {
-        return refuse(what + ": the current model index " + std::to_string(current_model()) +
-                      " is out of range: the scene has " + std::to_string(scene.models.size()) +
-                      " model instance(s) - nothing was written");
+    const std::size_t model = current_model().index;
+    if (model >= scene.models.size()) {
+        return refuse(what + ": the current model index " + std::to_string(model) + " is out of range: the scene has " +
+                      std::to_string(scene.models.size()) + " model instance(s) - nothing was written");
     }
     BoneCurveChannel parsed = BoneCurveChannel::TranslationX;
     if (!mmdm::bone_curve_channel_from_name(channel, &parsed)) {
@@ -178,11 +178,11 @@ AppOutcome AppSession::set_key_curve(const std::string &bone, int frame, const s
     }
     InteractionContext ctx;
     ctx.scene = &session_->scene_for_write_back();
-    ctx.active_model = current_model();
+    ctx.active_model = model;
     ctx.frame = static_cast<FrameIndex>(frame);
     ctx.journal = &session_->undo_stack();
     BoneKeyCurveEdit edit;
-    edit.model = current_model();
+    edit.model = model;
     edit.bone = bone;
     edit.frame = static_cast<FrameIndex>(frame);
     edit.channel = parsed;
@@ -194,7 +194,7 @@ AppOutcome AppSession::set_key_curve(const std::string &bone, int frame, const s
     }();
     if (!written.ok)
         return refuse(written.message);
-    const MotionRange range = session_->refresh_after_edit(current_model());
+    const MotionRange range = session_->refresh_after_edit(model);
     const std::string note = reevaluate_at_the_live_frame();
     outcome.ok = true;
     outcome.status = "ok";
