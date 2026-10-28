@@ -164,7 +164,7 @@ QDoubleSpinBox *the_box(std::map<std::string, QDoubleSpinBox *> &fields, const s
 
 bool PropertiesPanel::parse(const std::string &component, const std::string &text, double *value,
                             std::string *problem) const {
-    const std::string what = "change number (" + component + " = '" + text + "')";
+    const std::string what = "the properties field '" + component + "' with the text '" + text + "'";
     const auto miss = [&problem, &what](const std::string &why) {
         if (problem != nullptr)
             *problem = what + ": " + why +
@@ -275,6 +275,22 @@ void PropertiesPanel::set_problem(const std::string &problem) {
     problem_label_->setText(QString::fromStdString(problem));
 }
 
+bool PropertiesPanel::the_cell_is_closed(const std::string &component, std::string *problem) {
+    //   只有"这根骨自己说这一门手势不成立"才在这里拒绝。面板还没拿到这一帧的数时那几格也是灰的，但那是
+    //   "还没算"，不是"做不到"：那一下仍旧交给会话，由会话自己算、自己答（无头驱动因此不被一次刷新挡掉）。
+    if (!pose_ok_)
+        return false;
+    const auto it = closed_.find(component);
+    if (it == closed_.end() || it->second.empty())
+        return false;
+    const std::string said =
+        "the properties field '" + component + "' of " + it->second + " - this cell is closed, so NOTHING was written";
+    set_problem(said);
+    if (problem != nullptr)
+        *problem = said;
+    return true;
+}
+
 bool PropertiesPanel::type_into(const std::string &component, const std::string &text, std::string *problem) {
     QDoubleSpinBox *box = the_box(fields_, component);
     QLineEdit *edit = box == nullptr ? nullptr : box->findChild<QLineEdit *>();
@@ -287,6 +303,8 @@ bool PropertiesPanel::type_into(const std::string &component, const std::string 
         return miss("this panel has no such field (only " + pose_component_names_text(" / ") + ")");
     if (edit == nullptr)
         return miss("the field holds no text input, so there is nowhere to type");
+    if (the_cell_is_closed(component, problem))
+        return false;
     //  这条路口不碰焦点：焦点是窗口前台的事（一扇不在前台的窗口会因为别人的窗口抢走前台账而收到离开事件），
     //  而这里要的是"这一格现在拿着这些字"，它由控件自己的编辑信号给。
     edit->selectAll();
@@ -307,6 +325,8 @@ bool PropertiesPanel::commit(const std::string &component, std::string *problem)
             *problem = "the properties field '" + component + "' does not exist in this panel";
         return false;
     }
+    if (the_cell_is_closed(component, problem))
+        return false;
     //  落笔那一下是"在这一格里按回车"，所以键盘先得在这一格上：焦点在别处时窗口会先把回车收下（它现在在
     //  键位表里，属于手势那几行），这一格根本收不到那一下 —— 那就不是用户走的那一条路了。
     box->setFocus(Qt::OtherFocusReason);
@@ -328,6 +348,8 @@ bool PropertiesPanel::blur(const std::string &component, std::string *problem) {
             *problem = "the properties field '" + component + "' does not exist in this panel";
         return false;
     }
+    if (the_cell_is_closed(component, problem))
+        return false;
     //  焦点离开这一格：真的那一下由 Qt 交给握着焦点的那一格，这里把同一个离开事件交给控件自己 —— 同一个槽。
     QFocusEvent leave(QEvent::FocusOut, Qt::OtherFocusReason);
     QCoreApplication::sendEvent(box, &leave);
@@ -361,6 +383,8 @@ bool PropertiesPanel::step(const std::string &component, int steps, std::string 
             *problem = "the properties field '" + component + "' does not exist in this panel";
         return false;
     }
+    if (the_cell_is_closed(component, problem))
+        return false;
     static_cast<SteppedSpinBox *>(box)->take_steps(steps);
     if (!problem_.empty()) {
         if (problem != nullptr)
@@ -450,11 +474,25 @@ void PropertiesPanel::refresh(AppSession &session) {
             typed_[morph_component] = morph_box->text().toStdString();
         }
     }
+    pose_ok_ = pose.ok;
+    //  一格的开合读的就是这一门手势成不成立：位置三格读"能平移"、旋转四格读"能旋转"（与按 g / r 那条手势
+    //  同一个判定）。关掉的那一格的说明也在这里现算，于是答案与开关读的是同一句话。
     for (const PoseComponentDecl &component : pose_component_decls()) {
         const auto it = fields_.find(component.name);
         if (it == fields_.end() || it->second == nullptr)
             continue;
-        it->second->setEnabled(pose.ok);
+        const bool open = pose.ok && (component.rotation ? pose.can_rotate : pose.can_translate);
+        it->second->setEnabled(open);
+        if (open) {
+            closed_[component.name].clear();
+        } else if (pose.ok) {
+            closed_[component.name] = "bone #" + std::to_string(pose.bone) + " '" + pose.bone_name +
+                                      "': this bone's own bits say it cannot be " +
+                                      (component.rotation ? "rotated" : "moved");
+        } else {
+            //  还没拿到这一帧的数：格子是灰的，但不是这根骨说做不到（见 the_cell_is_closed）。
+            closed_[component.name].clear();
+        }
     }
     if (pose.ok) {
         const QString line =
@@ -508,15 +546,14 @@ PropertiesPanel::LiveFields PropertiesPanel::live_fields() const {
                 reported = parsed;
         }
         live.values.push_back({component.name, reported});
+        live.enabled.push_back(it != fields_.end() && it->second != nullptr && it->second->isEnabled());
     }
     if (pose_label_ != nullptr)
         live.pose_line = pose_label_->text().toStdString();
     live.problem = problem_;
-    //   "骨那七格现在有没有数"读的是姿势那一格（不读字段表的第一个键：形态那一格排在最前面）。
-    if (!pose_component_decls().empty()) {
-        const auto first = fields_.find(pose_component_decls().front().name);
-        live.has_bone = first != fields_.end() && first->second != nullptr && first->second->isEnabled();
-    }
+    //   "骨那七格现在有没有数"读的是姿势那一格（有没有一根骨、这一帧算过没有），不读某一格的开关：
+    //   一根只能转的骨没有关闭它的那七格里的数。
+    live.has_bone = pose_ok_;
     live.morph = shown_morph_;
     const auto morph_box = fields_.find(morph_field_component());
     if (morph_box != fields_.end() && morph_box->second != nullptr) {
