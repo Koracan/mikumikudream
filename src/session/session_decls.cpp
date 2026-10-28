@@ -257,8 +257,13 @@ const std::vector<SessionDecl> &session_decls() {
          SessionDeclKind::Action, SessionDeclContext::Session, false, "", SessionDeclFaceKind::Interactive,
          OperatorVisibility::Visible, gui::kImportModelRow},
         {"open_motion",
-         {{"path", "the VMD file to load into the session", "", "", true, kWayInvoke, ParamType::Text}},
-         "load a VMD into the session: open_motion(path)",
+         {{"path",
+           "the VMD whose bone and morph keys land on the model this scene is on; the camera keys it carries are"
+           " left out, and the answer names how many",
+           "", "", true, kWayInvoke, ParamType::Text}},
+         "load a VMD's bone and morph keys into the current model: the models around it keep their own motions,"
+         " and the camera keys the file carries are left out and counted (a camera track belongs to the scene and"
+         " has its own door, open_camera): open_motion(path)",
          SessionDeclKind::Action,
          SessionDeclContext::None,
          true,
@@ -649,10 +654,10 @@ const std::vector<SessionDecl> &session_decls() {
          gui::kResetPhysicsRow},
         {"toggle_physics",
          {},
-         "switch the session's physics profile and REBUILD the session with it: on = the named profile"
-         " (physics really steps), off = none (pure FK/IK); the profile the preview uses and the profile"
-         " the export uses are therefore the same one. The cost stated plainly: a rebuild clears the undo"
-         " stack and the selection and the cursor goes back to the start frame",
+         "switch the session's physics profile IN PLACE: on = the named profile (physics really steps), off ="
+         " none (pure FK/IK); the profile the preview uses and the profile the export uses are therefore the same"
+         " one. The cost stated plainly: nothing is rebuilt, so the models, their motions, their identities, the"
+         " scene order, the undo stack, the selection and the cursor all stay exactly as they were",
          SessionDeclKind::Action,
          SessionDeclContext::Session,
          false,

@@ -75,16 +75,16 @@ action.view_viewport	en	Viewport
 action.view_viewport	zh	视口
 action_tip.build_controllers	en	Edit: build the IK controllers of this model's arms and put their constraints in the session (the MMD standard bone names and the hierarchy say where each chain is, and a chain the model's own IK already covers is left alone), so that grabbing an arm controller poses that arm. A graph carried by a project file comes first, an explicit build overrides it and becomes the new source, and a graph this session holds that is not the one this action produces (the user has changed it) is refused by name unless force is asked for. It says where the graph comes from; it does not say the solver's order already matches MikuMikuDance's
 action_tip.build_controllers	zh	Edit：为这个模型的手臂造 IK 控制器、把它们的约束装进会话（链在哪由 MMD 的标准骨名与层级回答，模型自带 IK 覆盖的链不碰），抓手臂的控制器就能摆手。工程文件里带的图优先，显式生成会覆盖它并成为新的来源；手上这份不是这次生成会得到的那一份（用户改过）时点名拒绝，除非显式强制。它说的是这张图从哪来，不声称 IK 解算的顺序已经与 MMD 一致
-action_tip.export_baked_vmd	en	File: export a baked VMD (runs bake through the operator entry so the session motion collapses into pure FK; the product is byte-identical to the CLI command)
-action_tip.export_baked_vmd	zh	File：导出烘焙 VMD（把这个会话的动作经算子入口跑 bake 塌陷成纯 FK；产物与 CLI 那条命令逐字节相同）
+action_tip.export_baked_vmd	en	File: export a baked VMD (runs bake through the operator entry so the current model's motion collapses into pure FK; the product is byte-identical to the CLI command)
+action_tip.export_baked_vmd	zh	File：导出烘焙 VMD（把当前模型那一份动作经算子入口跑 bake 塌陷成纯 FK；产物与 CLI 那条命令逐字节相同）
 action_tip.help_about	en	Help: about (version and platform)
 action_tip.help_about	zh	Help：关于（版本与平台）
 action_tip.help_usage	en	Help: usage
 action_tip.help_usage	zh	Help：用法
 action_tip.import_pmx	en	File: import a PMX model (one dialog whose filter takes *.pmx only; this entry asks for a model, and which entry you click decides what runs - the path that came back does not)
 action_tip.import_pmx	zh	File：导入 PMX 模型（一个对话框，过滤器只要 *.pmx；这一项要的就是一个模型 —— 结论由点的是哪一项决定，不由对话框返回的路径决定）
-action_tip.import_vmd	en	File: import a VMD motion (one dialog whose filter takes *.vmd only; this entry asks for a motion and loads it into the current session - which entry you click decides what runs)
-action_tip.import_vmd	zh	File：导入 VMD 动作（一个对话框，过滤器只要 *.vmd；这一项要的是一个动作，装进当前会话 —— 结论由点的是哪一项决定）
+action_tip.import_vmd	en	File: import a VMD motion (one dialog whose filter takes *.vmd only; this entry asks for a motion and loads its bone and morph keys into the current model - the camera keys it carries stay out, their door is open_camera - and which entry you click decides what runs)
+action_tip.import_vmd	zh	File：导入 VMD 动作（一个对话框，过滤器只要 *.vmd；这一项要的是一个动作，骨键与形态键装进当前模型 —— 文件里的镜头键不进来，它们的门是 open_camera —— 结论由点的是哪一项决定）
 action_tip.keypose	en	Edit: key pose (write the pose you see at this frame as a key; pose edits and the write-back seam are ticket 03)
 action_tip.keypose	zh	Edit：打关键帧（把这一帧看见的姿态写成键；位姿就地编辑 + 写回缝 = 票 03）
 action_tip.new_project	en	File: new project (clears the session, the undo stack and the selection back to empty)
@@ -109,8 +109,8 @@ action_tip.step_forward_ten	en	View: move the cursor forward ten frames (clamped
 action_tip.step_forward_ten	zh	View：游标前进十帧（到头就停在末帧）；不推进物理世界
 action_tip.undo	en	Edit: undo (one gesture = one step)
 action_tip.undo	zh	Edit：撤销（一次手势 = 一步）
-action_tip.view_align_camera	en	View: align the viewport camera to the session camera (the camera track in the motion / the default camera) - after orbiting, panning or zooming with the mouse, press it to snap back
-action_tip.view_align_camera	zh	View：把视口的相机对齐到会话相机（动作里的相机轨 / 默认相机）—— 用鼠标转过/推过视图（中键轨道 / Shift+中键平移 / 滚轮推拉）之后，按一下它就回到会话相机
+action_tip.view_align_camera	en	View: align the viewport camera to the session camera (the scene's camera track, the one open_camera installs / the default camera) - after orbiting, panning or zooming with the mouse, press it to snap back
+action_tip.view_align_camera	zh	View：把视口的相机对齐到会话相机（场景的镜头轨，即 open_camera 装进来的那一份 / 默认相机）—— 用鼠标转过/推过视图（中键轨道 / Shift+中键平移 / 滚轮推拉）之后，按一下它就回到会话相机
 action_tip.view_axes	en	View: the three world axes (red x, green y, blue z) drawn in the viewport - turn them on / off
 action_tip.view_axes	zh	View：视口里那三根世界坐标轴（红 x、绿 y、蓝 z）的显隐（开 / 关）
 action_tip.view_bones	en	View: the bone overlay of the selected model - one marker per bone (a circle for a bone that cannot translate, a square for one that can), a line to each child, the IK bone's gap filled and the selected bone in red - turn it on / off; the gpu renderer draws it (it is off by default)
@@ -291,16 +291,16 @@ readme.walkthrough.lead	en	  the name on each line below is the menu item itself
 readme.walkthrough.lead	zh	  下面每一行的名字就是菜单里的那一项：这一节是打包时从包里这个程序自己的菜单清单里生成的
 readme.walkthrough.note.build_controllers	en	build the IK controllers of this model's arms and put their constraints in the session; after that a grabbed arm controller poses the arm (the solver's order is a separate open question - this only builds the graph)
 readme.walkthrough.note.build_controllers	zh	为这个模型的手臂造 IK 控制器、把约束装进会话；之后抓住手臂的控制器就能摆手（解算顺序是另一个仍未定的议题 —— 这一项只负责把图建起来）
-readme.walkthrough.note.export_baked_vmd	en	bake this session's motion out as a VMD (byte-identical to what the command line mmdm.exe bake writes)
-readme.walkthrough.note.export_baked_vmd	zh	把这个会话的动作烘焙成 VMD 写出来（与命令行 mmdm.exe bake 的产物逐字节相同）
+readme.walkthrough.note.export_baked_vmd	en	bake the current model's motion out as a VMD (byte-identical to what the command line mmdm.exe bake writes)
+readme.walkthrough.note.export_baked_vmd	zh	把当前模型那一份动作烘焙成 VMD 写出来（与命令行 mmdm.exe bake 的产物逐字节相同）
 readme.walkthrough.note.help_about	en	version / Qt / platform / licences and where to get the sources
 readme.walkthrough.note.help_about	zh	版本 / Qt/ 平台 / 许可与源码获取路径
 readme.walkthrough.note.help_usage	en	show the same copy as the command line --help in the Help panel at the bottom of the window (scrollable, selectable), and that status-bar line takes the same text; under a headless (offscreen) run the panel does not light up - the conclusion goes to the status bar and the command log only
 readme.walkthrough.note.help_usage	zh	把与命令行 --help 同一份的用法显示在窗口底部的「帮助 / Help」面板里（可滚动、可选中），状态栏那一行也接上同一段文本；无头（offscreen）下不亮面板 —— 结论只进状态栏与命令日志
 readme.walkthrough.note.import_pmx	en	pick a .pmx to install a model (it is drawn in the viewport and its bones are listed in the structure view)
 readme.walkthrough.note.import_pmx	zh	选一个 .pmx 装上模型（视口里画出来、结构视图里列出骨头）
-readme.walkthrough.note.import_vmd	en	pick a .vmd to load motion into this session (there are frames to scrub on the timeline at the bottom)
-readme.walkthrough.note.import_vmd	zh	选一个 .vmd 把动作装进这个会话（底部时间轴上有帧可擦了）
+readme.walkthrough.note.import_vmd	en	pick a .vmd to load its motion into the current model (there are frames to scrub on the timeline at the bottom)
+readme.walkthrough.note.import_vmd	zh	选一个 .vmd 把动作装进当前模型（底部时间轴上有帧可擦了）
 readme.walkthrough.note.keypose	en	click a bone in the structure view on the left first, then write the pose you see at this frame as a key
 readme.walkthrough.note.keypose	zh	先在左边结构视图里点一根骨，再把这一帧看见的姿态写成键
 readme.walkthrough.note.new_project	en	clear the session
@@ -325,8 +325,8 @@ readme.walkthrough.note.step_forward_ten	en	move the cursor forward ten frames (
 readme.walkthrough.note.step_forward_ten	zh	游标前进十帧（到头就停在末帧）；不推进物理世界
 readme.walkthrough.note.undo	en	undo the last edit (one gesture = one step; scrubbing does not enter the undo stack)
 readme.walkthrough.note.undo	zh	退掉上一次编辑（一次手势 = 一步；擦洗不进撤销栈）
-readme.walkthrough.note.view_align_camera	en	align the viewport camera to the session camera (the camera track in the motion / the default camera). After turning or pushing the view with the mouse (middle-drag = orbit, shift+middle-drag = pan, wheel = dolly), press it to snap back to the session camera (what is exported is always the session camera - the mouse camera is only how you look, it never enters the project file)
-readme.walkthrough.note.view_align_camera	zh	把视口的相机对齐到会话相机（动作里的相机轨 / 默认相机）。用鼠标转过 / 推过视图之后（中键拖 = 轨道旋转、Shift+中键拖 = 平移、滚轮 = 推拉），按一下它就回到会话相机（导出用的永远是会话相机 —— 鼠标那台相机只是「看的方式」，不进工程文件）
+readme.walkthrough.note.view_align_camera	en	align the viewport camera to the session camera (the scene's camera track, the one open_camera installs / the default camera). After turning or pushing the view with the mouse (middle-drag = orbit, shift+middle-drag = pan, wheel = dolly), press it to snap back to the session camera (what is exported is always the session camera - the mouse camera is only how you look, it never enters the project file)
+readme.walkthrough.note.view_align_camera	zh	把视口的相机对齐到会话相机（场景的镜头轨，即 open_camera 装进来的那一份 / 默认相机）。用鼠标转过 / 推过视图之后（中键拖 = 轨道旋转、Shift+中键拖 = 平移、滚轮 = 推拉），按一下它就回到会话相机（导出用的永远是会话相机 —— 鼠标那台相机只是「看的方式」，不进工程文件）
 readme.walkthrough.note.view_axes	en	draw the three world axes (red x, green y, blue z) in the viewport, or leave them out
 readme.walkthrough.note.view_axes	zh	在视口里画那三根世界坐标轴（红 x、绿 y、蓝 z），或者不画
 readme.walkthrough.note.view_bones	en	draw the selected model's bone overlay with the gpu renderer - one marker per bone (a circle for a bone that cannot translate, a square for one that can), a line to each child and the IK bone's gap filled - or leave it out: it is off by default
@@ -337,8 +337,8 @@ readme.walkthrough.note.view_grid	en	draw the world grid on the ground, or leave
 readme.walkthrough.note.view_grid	zh	在地面上画那张世界网格，或者不画
 readme.walkthrough.note.view_panels	en	show / hide the panels on the left (structure view + properties)
 readme.walkthrough.note.view_panels	zh	显示 / 隐藏左边的面板（结构视图 + 属性）
-readme.walkthrough.note.view_physics	en	turn this session's physics preview on / off: on = really advance the physics with the stable profile (the same one the export and the command-line bake use by default), off = pure FK / IK (none). The current state is on that status-bar line (profile= / physics=); flipping it once rebuilds the session with the new profile (the undo stack and the selection are cleared)
-readme.walkthrough.note.view_physics	zh	开 / 关这个会话的物理预览：开 = 用 stable 那份 profile 真的推进物理（与导出、与命令行 bake 的默认同一份），关 = 纯 FK / IK（none）。当前状态看状态栏那一行（profile= / physics=）；切一次 = 用新 profile 重建会话（撤销栈与选择清空）
+readme.walkthrough.note.view_physics	en	turn this session's physics preview on / off: on = really advance the physics with the stable profile (the same one the export and the command-line bake use by default), off = pure FK / IK (none). The current state is on that status-bar line (profile= / physics=); flipping it switches the profile in place (the models, their motions, the undo stack and the selection stay exactly as they were)
+readme.walkthrough.note.view_physics	zh	开 / 关这个会话的物理预览：开 = 用 stable 那份 profile 真的推进物理（与导出、与命令行 bake 的默认同一份），关 = 纯 FK / IK（none）。当前状态看状态栏那一行（profile= / physics=）；切一次 = 就地换 profile（模型、它们的动作、撤销栈与选择都原样不动）
 readme.walkthrough.note.view_preview_export	en	switch this session to the export preview: the world runs continuously from the start frame to the frame you stand on, bit for bit reproducible - what delivery and the criteria read. The live cell is in the preview= field of the status bar line.
 readme.walkthrough.note.view_preview_export	zh	把这个会话切到导出预览：世界从起始帧连续跑到你站的那一帧，逐位可复现 —— 交付与判据读的就是这一份。此刻这一格见状态栏那一行的 preview= 一格。
 readme.walkthrough.note.view_preview_real_time	en	switch this session to the real-time preview: the world keeps going with the state it has and is not reproducible - editing is what looks at this one. The live cell is in the preview= field of the status bar line.

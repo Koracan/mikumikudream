@@ -57,7 +57,9 @@ const std::vector<EntryParam> &session_source_params() {
          "the model (.pmx) the geometry comes from; the evaluator's own skinning produces every vertex, "
          "normal and bone position this run reports"},
         {"motion", false, true,
-         "the motion (.vmd) to play; a camera track inside it is the session's camera source too"},
+         "the motion (.vmd) to play: its bone and morph keys land on the model this run appends, and the camera"
+         " keys it carries stay out (a camera track belongs to the scene, and the door that installs one is the"
+         " open_camera operator)"},
         {"start", false, true, start_help()},
     };
     return kParams;
