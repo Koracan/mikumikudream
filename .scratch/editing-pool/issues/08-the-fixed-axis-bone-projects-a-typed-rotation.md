@@ -4,7 +4,7 @@
 
 **Blocked by:** 无
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 在固定轴骨上把四格打成一条不在它轴上的姿态，落笔之后键里的旋转只绕那一根（读数给出轴与角）
 - [ ] 答案与读数报出被丢掉的 swing 角度
