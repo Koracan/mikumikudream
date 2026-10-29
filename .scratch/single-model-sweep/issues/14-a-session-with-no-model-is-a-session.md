@@ -4,7 +4,7 @@
 
 **Blocked by:** 13
 
-**Status:** claimed
+**Status:** resolved
 
 - [x] 全树清查：每一处"0 份模型"的分支/早退/读数/文案都被点名，并判成"语义要求"或"实现遗迹"（见下面的清查表）
 - [x] 所有"实现遗迹"收掉：0 份模型的会话在同一件事上给出与带模型会话同形状的答案（形状相同，数值当然可以是 0/没有）
@@ -151,3 +151,44 @@
 就是盘上那条轨、`appearance` 两边都是一帧；反证注入 `$MMDM_ROW_MODEL_ZERO_MODEL_IS_A_PROJECT_ONLY=1` 把"0 份模型的表只剩
 工程那一行"塞回去，第二条必红并点名丢掉的是镜头那一行。
 
+
+
+## Comments
+
+落地：main `d0c6f105`（分支提交 `a3dd60a4`）。清查表在本文末尾那一节（实施方写的，60+ 行，一行一处，
+三档：语义要求 / 实现遗迹 / 归票 13）。
+
+### 主控独立复核（我自己跑的一趟，不看它的读数）
+
+    0 份模型的会话：has_session=True has_model=False instances=0 model_index=None from_project=… end_frame=0
+                    state 的格子 34 个；appearance ok=True upload_frame=0 upload_vertices=0（一帧照旧在）
+                    pick(400,300) -> [FAIL] viewport pick (400, 300): this scene holds no model - picking wants the
+                                     bone world positions a model's skeleton …（按名拒绝，什么都没动）
+    装一份模型之后：  instances=1 model_identity=#1 has_model=True undo_depth=1
+                    state 比 0 份时**只多这六格**：model_identity / model_index / model_name / model_path /
+                    model_reference / motion_path
+    （合并 13/16 之后整条快档：cases=2156 passed=2156 failed=0 errored=0 skipped=0 unknown=0 => green）
+
+### 收掉的遗迹（要点，逐条前后读数在清查表里）
+
+- 0 份模型的**工程**不再走一条跳过视口像素 / adopt / reference 注记的早退分支；
+- 会话级日志与 meta 不再替第 0 份说话（镜头轨来源 `project(<这份工程文件>)`、bone/morph keys 报场景合计、
+  装载日志报份数而不是"第 0 份的名字与骨数"）；
+- `from_project()` 从"工程里记了几份模型"改成"这次装载是不是自文件"；`landed_model` 的 `0` 兜底改成越界；
+- 行模型：0 份模型也有**镜头那一行**（`camera:0`，键帧就是盘上那条轨），`project_only` 那格删掉；
+- 17 处 `!gizmo_.has_session()` 与"还没有会话"的措辞：要模型的改按名拒绝并点名要哪一样，纯读数的去掉守卫；
+  `read_pose` / `pose_if_computed` / `morph_weight` 拆成"没有会话"与"没有模型"两句；
+- `model_reference` 那一格的门从"有会话"改成"当前模型在"（0 份时**缺席**，不是空串）；
+- 世界与手势不再要求一份模型；装配日志报份数；`--shot` 不再拒绝 0 份模型的窗口。
+
+### 新的判据
+
+`tests/test_285_a_session_with_no_model_is_a_session.py`（5 臂）：两份由产品自己写出来的工程（1 份 / 0 份，同一条镜头轨）
+开在同一台没有界面层的宿主上，判 state 的格子集合与"与模型无关"的那几格逐格相同、行表两边都有镜头那一行、
+appearance 两边都是一帧。反证：`MMDM_ROW_MODEL_ZERO_MODEL_IS_A_PROJECT_ONLY=1` 把"只剩工程那一行"塞回去 → 第二条红。
+
+### 还欠一处（我复核时撞见的，已另派）
+
+窗口面板的措辞还在把 0 份模型当退化：`properties_state` 印的是 `model ''`（空名字而不是"没有模型"），
+`properties_pose` 说的是 `no model yet: this scene holds 0 model instance(s) - import a PMX …`（"yet" 那口气）。
+读数本身同形状，话没说到位。这一处的收尾记在票 15。
