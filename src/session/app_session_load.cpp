@@ -251,20 +251,35 @@ AppOutcome AppSession::do_add_model(const std::string &resolved, const std::stri
     outcome.notes = dialog_notes(origin);
     outcome.file_source = origin.source;
     outcome.file_from_queue = origin.from_queue;
-    if (session_ == nullptr || !gizmo_.has_session()) {
+    if (session_ == nullptr) {
         outcome.status = "refused";
         outcome.message =
             "adding model " + quote(resolved) +
-            ": this session holds no model yet (an empty project) - a model is appended into the scene a session"
-            " holds, and the pick session that says which instance is the current one starts on the first one that"
-            " goes in through import_model; nothing was changed";
+            ": there is no session yet (an empty project this session starts on could not be opened: " + last_error_ +
+            ") - a model is appended into a session, it does not open one; nothing was"
+            " changed";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
+    }
+    //   0 份模型的空工程还没有拾取会话：进来的这一份是第一份，画与点都要落在它上面，所以先把会话接上。
+    const bool adopted = !gizmo_.has_session();
+    if (adopted) {
+        const GizmoSessionRequest request = gizmo_request_for(*session_, viewport_width_, viewport_height_);
+        std::string why;
+        if (!GizmoSession::validate_request(request, false, &why)) {
+            outcome.status = "refused";
+            outcome.message = "adding model " + quote(resolved) + ": " + why + " (nothing was changed)";
+            last_error_ = outcome.message;
+            return finish(std::move(outcome));
+        }
+        gizmo_.adopt(*session_, request);
     }
     ModelInstance instance;
     std::string error;
     LoadStats stats;
     if (!load_model_file(resolved, instance, error, &stats)) {
+        if (adopted)
+            gizmo_.release_session();
         outcome.status = "refused";
         outcome.message = "adding model " + quote(resolved) + " failed:" + error +
                           " (the scene is untouched: the file is read before anything is appended, and not one byte"
@@ -280,7 +295,15 @@ AppOutcome AppSession::do_add_model(const std::string &resolved, const std::stri
     std::size_t index = before;
     {
         EditGesture gesture(session_->undo_stack(), "add-model");
-        index = session_->append_model(std::move(instance));
+        if (!session_->append_model(std::move(instance), &index, &error)) {
+            if (adopted)
+                gizmo_.release_session();
+            outcome.status = "refused";
+            outcome.message = "adding model " + quote(resolved) + " failed:" + error +
+                              " (the scene is untouched: not one byte was written)";
+            last_error_ = outcome.message;
+            return finish(std::move(outcome));
+        }
         //   记录带的是池刚发给这一份的那个号：重做按记录原样回来，不再向池要第二个。
         appended.model_append.model = session_->scene().models[index];
         session_->undo_stack().record(appended);

@@ -271,7 +271,12 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                                          : project_resolve_reference(request.project_load_path, record.motion_source);
             //   身份来自文件：装载不从位置重新编号，存盘再写回的就是它。
             instance.identity = record.identity;
-            append_model(std::move(instance));
+            std::size_t landed = 0;
+            std::string append_error;
+            if (!append_model(std::move(instance), &landed, &append_error)) {
+                return fail("scene.models[" + std::to_string(index) + "] of the project file '" +
+                            request.project_load_path + "' cannot be added:" + append_error);
+            }
             references_text +=
                 (references_text.empty() ? "'" : ", '") + record.reference + "' (resolved to '" + reference_path + "')";
         }
@@ -537,23 +542,9 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
             " is injected: scrubbing to this frame writes A KEY into the motion (= scrubbing wrote edit data,"
             " which the ticket forbids in item 5). This is a TEST INJECTION (counter-proof: scrubbing must go red), not a normal path.");
     }
-    std::string graph_text;
-    std::string graph_label;
-    std::string graph_source;
-    std::string graph_origin;
-    bool have_graph = false;
-    if (!request.ik_graph_path.empty()) {
-        std::vector<std::uint8_t> graph_bytes;
-        std::string read_error;
-        if (!nanoem_support::read_binary_file(request.ik_graph_path, graph_bytes, read_error)) {
-            return fail("cannot read the constraint graph '" + request.ik_graph_path + "':" + read_error);
-        }
-        graph_text.assign(graph_bytes.begin(), graph_bytes.end());
-        graph_label = "'" + request.ik_graph_path + "'";
-        graph_source = request.ik_graph_path;
-        graph_origin = kIkGraphOriginFile;
-        have_graph = true;
-    } else if (!request.project_load_path.empty()) {
+    //   图不在这里装：它按骨名与骨数对账到一份模型上，所以装它的时刻是那份模型落进场景的那一处
+    //   （append_model -> install_the_graph_the_request_named）。这一格只跟着请求活下去。
+    if (request.ik_graph_path.empty() && !request.project_load_path.empty()) {
         //   工程文件里每一份模型各带一份图：装进它自己那一格（不按骨名加骨数去找一份对得上的：
         //   两份模型可以同名同骨数，那样两张图会撞到同一格上）。
         for (std::size_t model = 0; model < project_.models.size(); model++) {
@@ -583,26 +574,6 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                 meta_.ik_graph_text_sha256 = text_sha256;
             }
         }
-    }
-    if (have_graph) {
-        //   文件与工程那一格都没点名模型：装到它按名字加骨数对得上的那一份模型上（一份也对不上就按名拒绝）。
-        std::string graph_error;
-        std::size_t installed = 0;
-        if (!install_the_ik_graph_where_it_matches(graph_text, graph_source, graph_origin, &installed, &graph_error)) {
-            return fail("the constraint graph " + graph_label + " cannot be used:" + graph_error);
-        }
-        const IkConstraintGraph *graph = ik_graph_of(installed);
-        meta_.ik_graph_text_bytes = ik_graph_text(installed).size();
-        meta_.ik_graph_text_sha256 = ik_graph_sha256(installed);
-        meta_.log.push_back(
-            "[INFO] timeline: constraint graph " + graph_label + " loaded onto model " + std::to_string(installed) +
-            " (the one it matches by bone names and bone count):" + std::to_string(graph->constraints.size()) +
-            " constraints / " + std::to_string(graph->count_with_source(IkConstraintSource::kModel)) +
-            " from the model / " + std::to_string(graph->count_with_source(IkConstraintSource::kController)) +
-            " from controllers, text " + std::to_string(meta_.ik_graph_text_bytes) +
-            " bytes sha256=" + meta_.ik_graph_text_sha256 +
-            " (held by the session; the only serialiser is ik_constraint_graph_to_text/from_text - at load time"
-            " it is rewritten byte for byte with it, read and write are stable)");
     }
     meta_.edit_graph = edit_graph_slot();
     //   空工程的那几份模型与动作是之后几次调用装进来的：装载完成的那个时刻由那几条门说，所以这些注入落在那之后。
@@ -671,7 +642,9 @@ bool TimelineSession::load_the_model(const std::string &file, std::size_t *index
             *error = "cannot read model '" + file + "':" + read_error;
         return false;
     }
-    const std::size_t landed = append_model(std::move(instance));
+    std::size_t landed = 0;
+    if (!append_model(std::move(instance), &landed, error))
+        return false;
     meta_.model_path = scene_.models[landed].source_path;
     meta_.model_name = scene_.models[landed].name;
     if (index != nullptr)
@@ -684,9 +657,14 @@ bool TimelineSession::load_the_model(const std::string &file, std::size_t *index
     return true;
 }
 
-bool TimelineSession::install_the_graph_file(const std::string &file, std::string *error) {
+//   这一处就是"图什么时候装"的唯一答案：请求点名的那份图由落进场景的那一份模型装（骨名与骨数对得上它），
+//   别的路径不装第二遍。模型没落成时调用者把这一份退回去，于是对不上什么都没写。
+bool TimelineSession::install_the_graph_the_request_named(std::size_t model, std::string *error) {
     if (error != nullptr)
         error->clear();
+    if (request_.ik_graph_path.empty())
+        return true;
+    const std::string file = request_.ik_graph_path;
     std::vector<std::uint8_t> graph_bytes;
     std::string read_error;
     if (!nanoem_support::read_binary_file(file, graph_bytes, read_error)) {
@@ -695,44 +673,55 @@ bool TimelineSession::install_the_graph_file(const std::string &file, std::strin
         return false;
     }
     const std::string text(graph_bytes.begin(), graph_bytes.end());
-    //   文件没点名模型：装到它按名字加骨数对得上的那一份上（一份也对不上就按名拒绝）。
-    std::size_t installed = 0;
     std::string graph_error;
-    if (!install_the_ik_graph_where_it_matches(text, file, kIkGraphOriginFile, &installed, &graph_error)) {
+    if (!set_ik_graph_text(model, text, file, kIkGraphOriginFile, &graph_error)) {
         if (error != nullptr)
             *error = "the constraint graph '" + file + "' cannot be used:" + graph_error;
         return false;
     }
-    const IkConstraintGraph *graph = ik_graph_of(installed);
-    meta_.ik_graph_text_bytes = ik_graph_text(installed).size();
-    meta_.ik_graph_text_sha256 = ik_graph_sha256(installed);
+    request_.ik_graph_path.clear();
+    const IkConstraintGraph *graph = ik_graph_of(model);
+    meta_.ik_graph_text_bytes = ik_graph_text(model).size();
+    meta_.ik_graph_text_sha256 = ik_graph_sha256(model);
     meta_.edit_graph = edit_graph_slot();
-    log_.push_back("[INFO] timeline: constraint graph '" + file + "' loaded onto model " + std::to_string(installed) +
-                   " (the one it matches by bone names and bone count):" + std::to_string(graph->constraints.size()) +
-                   " constraints / " + std::to_string(graph->count_with_source(IkConstraintSource::kModel)) +
-                   " from the model / " + std::to_string(graph->count_with_source(IkConstraintSource::kController)) +
+    log_.push_back("[INFO] timeline: constraint graph '" + file + "' loaded onto model " + std::to_string(model) +
+                   " (the model that just landed, the one it matches by bone names and bone count):" +
+                   std::to_string(graph->constraints.size()) + " constraints / " +
+                   std::to_string(graph->count_with_source(IkConstraintSource::kModel)) + " from the model / " +
+                   std::to_string(graph->count_with_source(IkConstraintSource::kController)) +
                    " from controllers, text " + std::to_string(meta_.ik_graph_text_bytes) +
-                   " bytes sha256=" + meta_.ik_graph_text_sha256);
+                   " bytes sha256=" + meta_.ik_graph_text_sha256 +
+                   " (held by the session; the only serialiser is ik_constraint_graph_to_text/from_text - at load"
+                   " time it is rewritten byte for byte with it, read and write are stable)");
     return true;
+}
+
+std::string graph_has_no_model_to_hang_on(const TimelineRequest &request, const std::string &model_file) {
+    if (request.ik_graph_path.empty() || !model_file.empty())
+        return std::string();
+    return "the constraint graph '" + request.ik_graph_path +
+           "' has to hang on a model: it is reconciled against that model's bone names and bone count, and a call"
+           " that does not bring the model it belongs to has nothing to hang it on; nothing was done";
 }
 
 bool open_and_load(TimelineSession &session, const TimelineRequest &request, const SessionFiles &files,
                    std::string *error) {
+    //   图按骨名与骨数对账到一份模型上，所以点名了图却没点名模型，它就没有地方可挂：按名拒绝，不悄悄丢掉。
+    const std::string graph_with_no_model = graph_has_no_model_to_hang_on(request, files.model);
+    if (!graph_with_no_model.empty()) {
+        if (error != nullptr)
+            *error = graph_with_no_model;
+        return false;
+    }
     TimelineRequest opening = request;
     //   一份会话先开起来：一份还没有模型的场景是能站住的状态，模型与动作是它之后的两次调用。
     opening.empty_project = opening.project_load_path.empty();
-    //   图按骨名与骨数对账到一份模型上，所以它只有在那一份模型进来之后才装得进去。
-    const std::string graph_file = files.model.empty() ? std::string() : opening.ik_graph_path;
-    if (!graph_file.empty())
-        opening.ik_graph_path.clear();
     if (!session.open(opening, error))
         return false;
     if (files.model.empty())
         return true;
     std::size_t landed = 0;
     if (!session.load_the_model(files.model, &landed, error))
-        return false;
-    if (!graph_file.empty() && !session.install_the_graph_file(graph_file, error))
         return false;
     if (!files.motion.empty()) {
         MotionInstall installed;

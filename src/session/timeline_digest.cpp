@@ -477,46 +477,6 @@ bool TimelineSession::set_ik_graph_text(std::size_t model, const std::string &te
     return true;
 }
 
-bool TimelineSession::install_the_ik_graph_where_it_matches(const std::string &text, const std::string &source,
-                                                            const std::string &origin, std::size_t *installed,
-                                                            std::string *error) {
-    IkConstraintGraph graph;
-    std::string parse_error;
-    if (!ik_constraint_graph_from_text(text, graph, parse_error)) {
-        if (error != nullptr)
-            *error = std::string("the constraint graph does not parse (the SINGLE parser says:") + parse_error + ")";
-        return false;
-    }
-    for (std::size_t model = 0; model < scene_.models.size(); model++) {
-        std::string match_error;
-        if (!ik_constraint_graph_matches_model(graph, scene_.models[model], match_error))
-            continue;
-        if (!set_ik_graph_text(model, text, source, origin, error))
-            return false;
-        if (installed != nullptr)
-            *installed = model;
-        return true;
-    }
-    if (error != nullptr) {
-        if (scene_.models.empty()) {
-            *error = "the session has no model instance yet: the constraint graph must be reconciled against the model"
-                     " (bone names / bone count)";
-            return false;
-        }
-        //   一份也对不上时把每一份模型自己的对账理由说出来（图点名的是哪个模型、哪个控制器，也在这句里）。
-        std::string reasons;
-        for (std::size_t model = 0; model < scene_.models.size(); model++) {
-            std::string match_error;
-            (void)ik_constraint_graph_matches_model(graph, scene_.models[model], match_error);
-            reasons += (reasons.empty() ? "" : "; ") + std::string("model ") + std::to_string(model) + " ('" +
-                       scene_.models[model].name + "'): " + match_error;
-        }
-        *error = "no model of this session answers to that graph's bone names and bone count (" + reasons +
-                 "): putting A's graph onto B would silently corrupt B's motion, so loading is refused here";
-    }
-    return false;
-}
-
 void TimelineSession::clear_ik_graph(std::size_t model) {
     IkGraphSlot &slot = slot_at(model);
     if (!slot.has && slot.source.empty() && slot.origin == kIkGraphOriginNone)

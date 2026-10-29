@@ -494,12 +494,9 @@ class TimelineSession {
     void clear_ik_graph(std::size_t model);
     const std::string &ik_graph_source(std::size_t model) const;
     const std::string &ik_graph_origin(std::size_t model) const;
-    //   装一张图到它按名字加骨数对得上的那一份模型上（打开工程 / --ik-graph 那一路：文件没点名模型）。
-    //   一份也对不上时按名拒绝。
-    bool install_the_ik_graph_where_it_matches(const std::string &text, const std::string &source,
-                                               const std::string &origin, std::size_t *installed, std::string *error);
-    //   --ik-graph 那道门的文件那一半：对账要对着一份已经在场景里的模型，所以它在模型之后。
-    bool install_the_graph_file(const std::string &file, std::string *error);
+    //   请求点名的那份图：它按骨名与骨数对账到这份模型上，于是它由这份模型落进场景的那一处装（append_model）。
+    //   一份也对不上、或者文件读不出来时按名拒绝，调用者把落了一半的那一份退回去。
+    bool install_the_graph_the_request_named(std::size_t model, std::string *error);
     bool check_the_injected_frames(std::string *problem) const;
     //   派生不是一次编辑：把这一份模型自己的 PMX IK 交出来的那一张图放进它自己那一格（已有的不动）。
     void derive_the_ik_graph_for(std::size_t model);
@@ -638,7 +635,8 @@ class TimelineSession {
 
     //   一份模型进场景的落点（装载、追加、重做都从这里过，落的是末尾）：它自己的 max_frame 由它自己的键算，
     //   没有身份的那一份（追加进来的）在这里拿到一个。撤销一次删除落的是记录里的那个下标，走 restore_the_model。
-    std::size_t append_model(ModelInstance instance);
+    //   请求点名的那份图也在这里装：图对账到一份模型上，所以"模型落进来"就是"图装上去"的那一个时刻。
+    bool append_model(ModelInstance instance, std::size_t *index, std::string *error);
     //   一份模型文件的装载门：读它、给它一个身份、落在末尾。它的来源写在实例上（ModelInstance::source_path），
     //   会话自己不留第二格（"这个会话的模型路径"没有地方可住）。
     bool load_the_model(const std::string &file, std::size_t *index, std::string *error);
@@ -797,6 +795,9 @@ struct SessionFiles {
 //   动作落在它身上，它的镜头轨落在场景上。开会话与装模型不是一条路。
 bool open_and_load(TimelineSession &session, const TimelineRequest &request, const SessionFiles &files,
                    std::string *error);
+
+//   图要挂在某一份模型上：点了图却没点模型的那一条调用，它就没有地方可挂。说这一句的地方只此一处。
+std::string graph_has_no_model_to_hang_on(const TimelineRequest &request, const std::string &model_file);
 
 TimelineRun run_timeline(const TimelineRequest &request, const SessionFiles &files);
 

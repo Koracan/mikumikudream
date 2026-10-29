@@ -963,11 +963,22 @@ void say_one_call(const mmdm::gui::AppOutcome &outcome) {
 
 //  会话来源那一组参数（给了就开）：窗口建好之后、脚本跑起来之前开好，于是脚本读到的是这扇窗口的会话。
 //  --model 与 --motion 只是两次调用的组合：开一份会话、往池里追加一份模型、在它身上装一份动作。
-//  模型那一下不再重开会话，所以它不会把动作文件再读一遍。
+//  模型那一下不再重开会话，所以它不会把动作文件再读一遍。--ik-graph 不在这条组合里：图对账到一份模型上，
+//  于是它由"装模型"那一次之后装，装的地方只有一处（会话里模型落进场景的那一处），这里既不装也不丢。
 int open_the_session_the_parameters_name(mmdm::gui::MainWindow &window, const WindowScriptRequest &args) {
     const mmdm::gui::TimelineRequest &request = args.session_request;
     mmdm::gui::WindowSessionAccess binding(&window.session(), &window, mmdm::gui::has_a_real_window(),
                                            std::string("script_entry"));
+    const std::string graph_with_no_model = mmdm::gui::graph_has_no_model_to_hang_on(request, args.files.model);
+    if (!graph_with_no_model.empty()) {
+        std::fprintf(stderr, "[FAIL] entry 'python': %s\n", graph_with_no_model.c_str());
+        std::fprintf(stderr,
+                     "[FAIL] entry 'python': the session named by the parameters does not open, so the script did"
+                     " not run; nothing was done (rc=%d)\n",
+                     mmdm::exit_code_refused());
+        std::fflush(stderr);
+        return mmdm::exit_code_refused();
+    }
     if (args.files.model.empty() && request.project_load_path.empty()) {
         std::printf("[INFO] entry 'python': no --model and no --project-load => an EMPTY session "
                     "(the frame number and the undo stack are real; there is no geometry)\n");
@@ -1002,7 +1013,7 @@ int open_the_session_the_parameters_name(mmdm::gui::MainWindow &window, const Wi
         }
         return true;
     };
-    if (!args.files.model.empty() && !call_one_operator("import_model", args.files.model))
+    if (!args.files.model.empty() && !call_one_operator("add_model", args.files.model))
         return mmdm::exit_code_refused();
     if (!args.files.motion.empty() && !call_one_operator("open_motion", args.files.motion))
         return mmdm::exit_code_refused();

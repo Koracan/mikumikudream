@@ -161,7 +161,17 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model
                 }
                 out.landed_model = scene_.models.empty() ? 0 : std::min(appended.index, scene_.models.size() - 1);
             } else {
-                out.landed_model = append_model(appended.model);
+                std::size_t landed = 0;
+                std::string append_error;
+                if (!append_model(appended.model, &landed, &append_error)) {
+                    out.problem = std::string("undo stack: ") + action + " was refused while putting the " +
+                                  std::to_string(step + 1) + "/" + std::to_string(count) +
+                                  "-th delta (an appended model) back in (" + append_error +
+                                  "). The cursor does NOT move (this step did not happen); the ones already applied"
+                                  " stay in the data truthfully";
+                    break;
+                }
+                out.landed_model = landed;
             }
             note_edit_data_may_have_changed();
             if (step + 1 == count)
@@ -353,7 +363,9 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model
     return out;
 }
 
-std::size_t TimelineSession::append_model(ModelInstance instance) {
+bool TimelineSession::append_model(ModelInstance instance, std::size_t *index, std::string *error) {
+    if (error != nullptr)
+        error->clear();
     //   没有身份的那一份（装载 / 追加）在这里拿池发的一个号；带着身份回来的（工程文件、重做）就是它自己
     //   那一个，池跟着长到至少它，于是下发的号不会再撞上场景里已有的。
     if (instance.identity == 0)
@@ -361,7 +373,16 @@ std::size_t TimelineSession::append_model(ModelInstance instance) {
     identity_cursor_ = std::max(identity_cursor_, instance.identity);
     instance.motion.max_frame = timeline_detail::max_motion_key_frame(instance.motion);
     scene_.models.push_back(std::move(instance));
-    return scene_.models.size() - 1;
+    const std::size_t landed = scene_.models.size() - 1;
+    //   装图是这一步的一部分（见 install_the_graph_the_request_named）：对不上这份模型时，刚落进来的这一份
+    //   连同它的图一起退回去，于是拒绝之后场景里一个字节都没变。
+    if (!install_the_graph_the_request_named(landed, error)) {
+        scene_.models.pop_back();
+        return false;
+    }
+    if (index != nullptr)
+        *index = landed;
+    return true;
 }
 
 int TimelineSession::allocate_model_identity() { return ++identity_cursor_; }
