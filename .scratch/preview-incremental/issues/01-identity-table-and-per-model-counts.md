@@ -145,9 +145,11 @@ asset_parses=1 asset_geometry_hits=1
 
 - mise run build -> [OK] build/mmdm.exe（快档与整档用的都是这一枚 exe，exe-sha256=a63df066...）。
 - mise run test --tier fast --pattern 'test_2*' --no-build -j 7 -> cases=782 passed=782 failed=0
-  errored=0 skipped=0 unknown=0 => green（build/test-results/20261029T141143Z-pattern-j7.txt）。
+  errored=0 skipped=0 unknown=0 => green（build/test-results/20261029T143437Z-pattern-j7.txt）。
 - mise run test --tier fast -j 7（整档快档）-> cases=2180 passed=2180 failed=0 errored=0 skipped=0
-  unknown=0 => green（build/test-results/20261029T142855Z-fast-j7.txt）。
+  unknown=0 => green（build/test-results/20261029T144018Z-fast-j7.txt）。
+- 上面那一枚 exe 是提交之后重建的：pre-commit 的 clang-format 动过四个文件的空白，所以受理用的
+  build 与两条跑都在那一次重排之后（判定与字节都没变，重排只在空白上）。
 - 同一棵树的上一趟整档（22:18）红过两条窗口臂，各自单独跑都是绿的：test_110 那条判的是"任何请求点名外观之前
   视口不持有任何一批"（读的是窗口自己那一格的上交时机），test_92 那条判的是"跑飞的脚本已经跑到第一行"（读的
   是一个刚写下的 marker）。两条都不读本票的任何一格；它们是不是负载型判据不在本票射程，记在这里免得下一趟
