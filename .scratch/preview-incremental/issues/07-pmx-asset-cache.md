@@ -129,6 +129,14 @@ RED-C / RED-D（改答案里的值，同一份判据必红）：
           ('単関節振り子' -> 'あ関節振り子')
 ```
 
+### 验收读数（这一趟真跑的）
+
+- `mise run build` -> `[OK] build/mmdm.exe`（下面两条跑用的都是这一枚，exe-sha256=f8e6097c9450d1c792503e4893d39fc408174e1e00b0579d2adc543230a37f24）。
+- `mise run test --tier fast --pattern 'test_03*|test_261*|test_273*|test_175*|test_30*' --no-build -j 5`
+  -> cases=73 passed=68 failed=0 errored=0 skipped=5 unknown=0 => green（那 5 个 skip 是便携包不在盘上，快档从来不建它）。
+- `mise run test --tier fast --no-build -j 5`（整档快档）-> cases=2219 passed=2219 failed=0 errored=0 skipped=0
+  unknown=0 => green（`build/test-results/20261029T171258Z-fast-j5.txt`）。
+
 ### 改形的既有判据的清单与理由
 
 - `tests/test_288_the_asset_parse_count_and_hits.py` 第二条（唯一改形的既有判据）：原来判"一份两模型的工程开一趟，
