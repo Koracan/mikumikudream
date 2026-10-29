@@ -547,8 +547,8 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
     if (session_->scene().models.empty()) {
         outcome.status = "refused";
         outcome.bones_dump_problem =
-            "the bone exit: this session has no model instance yet - there is no skeleton to hand over (import a .pmx first)"
-            "; not one byte was written.";
+            "the bone exit: this scene holds no model - there is no skeleton to hand over (import a .pmx first); not"
+            " one byte was written.";
         outcome.message = outcome.bones_dump_problem;
         last_error_ = outcome.message;
         return finish(std::move(outcome));

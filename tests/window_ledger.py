@@ -814,6 +814,14 @@ WINDOW_COLD_START_BUDGETS = {
         " after the door. Everything else in the module (the two model segments, the frames of the scene track,"
         " the 0-model session's pictures, the two doors' counters, the source cell, the two refusals) runs on a"
         " host with no window, which costs this row no window at all. 1 is what the worker's own counter reads"),
+    "test_286_a_session_with_no_model_reads_the_same": (2, "the three panels of a scene that holds no model:"
+        " ONE offscreen window runs the whole string (set_frame / add_model / set_frame), and the same command's"
+        " two readings are the two worlds - the panel cell set at startup (0 models, the [I18N] block printed"
+        " before the script) against the same cells after the model arrived (the after-ops block), plus each"
+        " call's own [TIME-VIEW] / [TIME-VIEW-LIVE] / [STRUCTURE] / [PROPS] rows. Every cell is a live widget's"
+        " own reading, so a host with no window has nothing to answer here. The second launch is the"
+        " counter-proof: the empty name is put back by an injection a process reads once when it starts, so it"
+        " cannot ride along with the control run. 2 is what the worker's own counter reads"),
 }
 
 WINDOWLESS_HOST_MODULES = {
@@ -1410,6 +1418,13 @@ WINDOW_HOST_REASONS = {
         " viewport and the pick sample the same track' has to be a window run. The rest of the module reads the"
         " session's own cells, the pictures render_frame writes and the project file the product saves, none of"
         " which needs a widget",
+    "test_286_a_session_with_no_model_reads_the_same": "[window-run] what it judges is what three live panels"
+        " show in a window whose scene holds no model: the properties panel's own state label (how many cells it"
+        " has and whether one of them leaves its value empty), the time view's attached-and-has-a-frame cells, the"
+        " structure tree's rows against the row model, and the pose cell the session hands the panel. All of that"
+        " is a widget's own reading - a host with no window has no panel to read and answers no such cell - and"
+        " the two worlds are one window's own two readings (the same command before and after the model arrived),"
+        " so a second session would answer about a different history",
 }
 
 # 数窗口冷启的钩子按可执行文件名认，不依赖 PATH 与环境变量，任何机器上数的是同一件事

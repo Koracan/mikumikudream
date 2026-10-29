@@ -211,18 +211,20 @@ prop.no_bone	en	No bone selected
 prop.no_bone	zh	未选中骨
 prop.no_session	en	No session yet: File -> New Project / Import PMX / VMD
 prop.no_session	zh	还没有会话：File → 新建工程 / 导入 PMX · VMD
+prop.none	en	none
+prop.none	zh	没有
 prop.pose_line	en	bone #%1 '%2' position / rotation at frame %3 (key space: these are the numbers that get written back)
 prop.pose_line	zh	骨 #%1 '%2' 第 %3 帧的位置 / 旋转
 prop.pose_unreadable	en	the pose cannot be read
 prop.pose_unreadable	zh	位姿读不出来
 prop.selected_bone	en	Selected bone #%1 '%2'
 prop.selected_bone	zh	选中骨 #%1 '%2'
-prop.state.bones	en	%1 bones
-prop.state.bones	zh	%1 根骨
+prop.state.bones	en	bones: %1
+prop.state.bones	zh	骨：%1
 prop.state.frame	en	frame %1 / last frame %2 (load record %3)
 prop.state.frame	zh	第 %1 帧 / 末帧 %2（装载记录 %3）
-prop.state.model	en	model '%1'
-prop.state.model	zh	model '%1'
+prop.state.model	en	model: %1
+prop.state.model	zh	模型：%1
 prop.state.undo	en	undo %1/%2; %3
 prop.state.undo	zh	撤销 %1/%2；%3
 readme.agent.heading	en	Using the package from an agent (the client folder and the skill)

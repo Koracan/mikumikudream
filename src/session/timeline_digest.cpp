@@ -456,7 +456,8 @@ bool TimelineSession::set_ik_graph_text(std::size_t model, const std::string &te
     }
     if (scene_.models.empty())
         return fail(
-            "the session has no model instance yet: the constraint graph must be reconciled against the model (bone names / bone count)");
+            "this scene holds no model: the constraint graph must be reconciled against the model that carries the"
+            " bone names and the bone count, and there is none here");
     if (model >= scene_.models.size())
         return fail("there is no model " + std::to_string(model) + " in this session: it holds " +
                     std::to_string(scene_.models.size()) +

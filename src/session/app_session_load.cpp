@@ -745,10 +745,9 @@ AppOutcome AppSession::export_baked_vmd(const ModelAddress &model, const std::st
     if (session_->scene().models.empty()) {
         addressed.status = "refused";
         addressed.message =
-            "export baked VMD: this scene holds 0 model instance(s) - there is no motion yet and no model either (an"
-            " empty project): what is baked is the motion of ONE model, named by the identity the readings report, so"
-            " with no model there is nothing to collapse into pure FK. Import a .pmx first, or open a project that"
-            " carries one.";
+            "export baked VMD: this scene holds no model - what is baked is the motion of ONE model, named by the"
+            " identity the readings report, so with no model there is nothing to collapse into pure FK. Import a .pmx"
+            " first, or open a project that carries one.";
         last_error_ = addressed.message;
         addressed.export_problem = addressed.message;
         return finish(std::move(addressed));

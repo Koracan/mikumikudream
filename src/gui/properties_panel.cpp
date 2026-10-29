@@ -1,5 +1,6 @@
 #include "gui/properties_panel.h"
 
+#include "core/env.h"
 #include "eval/pose_components.h"
 #include "session/app_session.h"
 #include "gui/i18n.h"
@@ -21,6 +22,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 namespace mmdm {
 namespace gui {
@@ -28,6 +30,23 @@ namespace gui {
 namespace {
 
 constexpr double kFieldLimit = 1.0e6;
+
+//  反证缝：把"没有模型时那一格说没有模型"钉回"空名字"。默认不在，注入时自己报一行。
+bool the_missing_model_is_an_empty_name() {
+    const char *text = mmdm::environment("MMDM_PROPERTIES_STATE_ZERO_MODEL_IS_AN_EMPTY_NAME");
+    if (text == nullptr || std::strcmp(text, "1") != 0)
+        return false;
+    static bool warned = false;
+    if (!warned) {
+        warned = true;
+        std::fprintf(stderr,
+                     "[WARN] $MMDM_PROPERTIES_STATE_ZERO_MODEL_IS_AN_EMPTY_NAME=1 is injected: the properties panel"
+                     " names the model this scene does not hold as an empty name (counter-proof: a cell that says"
+                     " there is no model must go red). This is a TEST INJECTION, not a normal path.\n");
+        std::fflush(stderr);
+    }
+    return true;
+}
 
 std::string number_text(double value) {
     char buffer[64];
@@ -436,14 +455,22 @@ void PropertiesPanel::refresh(AppSession &session) {
                                                .arg(state.selected_bone)
                                                .arg(QString::fromStdString(state.selected_bone_name))
                                          : i18n::tr("prop.no_bone");
-            text = i18n::tr("prop.state.model").arg(QString::fromStdString(state.model_name)) + QChar('\n') +
+            //   这两个格子的值是当前那一份模型：场景里没有模型时它说"没有"，不是一份叫 '' 的模型、也不是 0
+            //   （0 是"有一份模型，它一根骨都没有"）。
+            QString model_cell = QString::fromStdString(state.model_name);
+            QString bones_cell = QString::number(static_cast<qulonglong>(state.bones));
+            if (!state.has_model) {
+                model_cell = the_missing_model_is_an_empty_name() ? QString() : i18n::tr("prop.none");
+                bones_cell = i18n::tr("prop.none");
+            }
+            text = i18n::tr("prop.state.model").arg(model_cell) + QChar('\n') +
                    i18n::tr("prop.state.frame").arg(state.frame).arg(state.end_frame).arg(state.load_end_frame) +
                    QChar('\n') +
                    i18n::tr("prop.state.undo")
                        .arg(static_cast<qulonglong>(state.undo_cursor))
                        .arg(static_cast<qulonglong>(state.undo_depth))
                        .arg(selected) +
-                   QChar('\n') + i18n::tr("prop.state.bones").arg(static_cast<qulonglong>(state.bones));
+                   QChar('\n') + i18n::tr("prop.state.bones").arg(bones_cell);
         }
         state_label_->setText(text);
     }

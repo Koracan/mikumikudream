@@ -1092,8 +1092,8 @@ AppPose AppSession::read_pose() {
     }
     //   差的可以是模型，不是会话：0 份模型的会话照样走到这里。
     if (session_->scene().models.empty()) {
-        pose.problem =
-            "no model yet: this scene holds 0 model instance(s) - import a PMX or open a project that carries one";
+        pose.problem = "this scene holds no model - a pose is one model's bone at this frame, so there is no bone to"
+                       " read here (import a PMX, or open a project that carries one)";
         return pose;
     }
     const int bone = gizmo_.selected_bone();
@@ -1135,8 +1135,8 @@ AppPose AppSession::pose_if_computed() {
     }
     //   差的可以是模型，不是会话：0 份模型的会话照样走到这里。
     if (session_->scene().models.empty()) {
-        pose.problem =
-            "no model yet: this scene holds 0 model instance(s) - import a PMX or open a project that carries one";
+        pose.problem = "this scene holds no model - a pose is one model's bone at this frame, so there is no bone to"
+                       " read here (import a PMX, or open a project that carries one)";
         return pose;
     }
     const int bone = gizmo_.selected_bone();
@@ -1237,7 +1237,8 @@ AppMorphWeight AppSession::morph_weight() const {
         return out;
     }
     if (session_->scene().models.empty()) {
-        out.problem = "no model yet: this scene holds 0 model instance(s), so there is no morph weight to read";
+        out.problem = "this scene holds no model - a morph weight is one model's morph at this frame, so there is"
+                      " no weight to read here (import a PMX, or open a project that carries one)";
         return out;
     }
     out.has_session = true;
