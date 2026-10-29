@@ -282,7 +282,13 @@ AppOutcome AppSession::do_add_model(const std::string &resolved, const std::stri
     std::size_t index = before;
     {
         EditGesture gesture(session_->undo_stack(), "add-model");
-        index = session_->append_model(std::move(instance));
+        if (!session_->append_model(std::move(instance), &index, &error)) {
+            outcome.status = "refused";
+            outcome.message = "adding model " + quote(resolved) + " failed:" + error +
+                              " (the scene is untouched: not one byte was written)";
+            last_error_ = outcome.message;
+            return finish(std::move(outcome));
+        }
         //   记录带的是池刚发给这一份的那个号：重做按记录原样回来，不再向池要第二个。
         appended.model_append.model = session_->scene().models[index];
         session_->undo_stack().record(appended);
