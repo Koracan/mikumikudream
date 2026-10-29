@@ -97,7 +97,8 @@ def world(bone):
 def ledger():
     cells = named('viewport_ledger')
     return {"uploads": cells.get('uploads'), "skin_count": cells.get('skin_count'),
-            "uploaded_vertex_bytes": cells.get('uploaded_vertex_bytes')}
+            "uploaded_vertex_bytes": cells.get('uploaded_vertex_bytes'),
+            "uploaded_bone_matrix_rows": cells.get('uploaded_bone_matrix_rows')}
 
 def state():
     cells = named('state')
@@ -312,10 +313,20 @@ class TheNumberFollowsThePanelTest(unittest.TestCase):
         self.assertEqual(uploaded[3], uploaded[2] + 1,
                          "the Enter did not hand over exactly one batch (uploads %r): the written pose never reached"
                          " the picture" % (uploaded,))
+        #   改形（本票）：蒙皮次数数的"这一拍有没有组出一份新的骨矩阵流"。回车交出去的那一批字节与第二次打字那一批
+        #   逐位相同（键复现的正是你看过的那一份姿态），骨矩阵流的版本因此没动 —— 它照样多了一条上传记录
+        #   （编辑版本动了），但这一拍没有第二份骨矩阵流要组。于是判的是 [1, 1, 0]，并加判回车那一批的行数为 0。
         skins = [number(cells[tag], "skin_count") for tag in ("typed-1", "typed-2", "commit")]
-        self.assertEqual(skins, [1, 1, 1],
+        self.assertEqual(skins, [1, 1, 0],
                          "the uploaded batches report skin_count=%r for the two typed numbers and the Enter, expected"
-                         " 1 each: one displayed frame is one beat, and one beat skins once" % (skins,))
+                         " 1 / 1 / 0: each typed number is one displayed frame and one beat; the Enter hands over the"
+                         " very bytes already on the device, so it composes no second stream" % (skins,))
+        rows = [number(cells[tag], "uploaded_bone_matrix_rows") for tag in ("typed-1", "typed-2", "commit")]
+        self.assertGreater(rows[0], 0, "the first typed number sent no bone matrix row at all (%r)" % (rows,))
+        self.assertGreater(rows[1], 0, "the second typed number sent no bone matrix row at all (%r)" % (rows,))
+        self.assertEqual(rows[2], 0,
+                         "the Enter re-sent %d bone matrix row(s): the key it writes reproduces the stream that is"
+                         " already on the device" % rows[2])
         rest = cells["opened"]["child"]
         first = cells["typed-1"]["child"]
         second = cells["typed-2"]["child"]
