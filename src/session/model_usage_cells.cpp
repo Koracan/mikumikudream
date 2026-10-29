@@ -61,6 +61,32 @@ std::string model_usage_json(const std::vector<ModelUsageRow> &rows) {
     return out + "]";
 }
 
+std::string model_usage_rebuild_json(const std::vector<ModelUsageRow> &rows) {
+    std::string out = "[";
+    for (std::size_t at = 0; at < rows.size(); at++) {
+        if (at != 0)
+            out += ",";
+        out += "{\"index\": " + json::integer(static_cast<long long>(rows[at].index));
+        out += ", \"runtime_builds\": " + json::integer(rows[at].runtime_builds);
+        out += ", \"sampler_builds\": " + json::integer(rows[at].sampler_builds) + "}";
+    }
+    return out + "]";
+}
+
+std::string model_usage_rebuild_columns(const std::vector<ModelUsageRow> &rows, const ModelUsageTotals &totals) {
+    std::string runtime;
+    std::string sampler;
+    for (std::size_t at = 0; at < rows.size(); at++) {
+        const std::string separator = at == 0 ? std::string() : ",";
+        runtime += separator + std::to_string(rows[at].runtime_builds);
+        sampler += separator + std::to_string(rows[at].sampler_builds);
+    }
+    return "models=" + std::to_string(rows.size()) + " runtime_builds=" + std::to_string(totals.runtime_builds) +
+           " sampler_builds=" + std::to_string(totals.sampler_builds) +
+           " runtime_builds_per_model=" + (runtime.empty() ? std::string("-") : runtime) +
+           " sampler_builds_per_model=" + (sampler.empty() ? std::string("-") : sampler);
+}
+
 std::string model_usage_columns(const std::vector<ModelUsageRow> &rows, const ModelUsageTotals &totals) {
     std::string runtime;
     std::string sampler;

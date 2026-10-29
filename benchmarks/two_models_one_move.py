@@ -1,0 +1,325 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""两臂：这一拍动了一个模型，还是两个 —— **只记不判**（没有阈值、没有断言、永远不会红）。
+
+这一条待测项的票面定的口径：
+
+* 场景是**产品自己的存盘**长出来的两模型工程：同一份资产两条实例，只换身份（tests/two_model_project_support.py，
+  它用的仍是 test_248 的 model_segments / with_another_identity 那唯一一份读者）。不新增样机字节，不动样机清单。
+* 两臂只差"这一帧动了一个模型还是两个"。旋钮定死成"**新建一个键**"：给一根**没有轨**的骨写一个键
+  （`set_controller_value`），那一份模型的采样器身份因此变化（MotionIdentity 只看容器地址与条数），而改已有键的
+  值两份都不重绑 —— 所以臂的旋钮只能是这一种，改它就是改这一条待测项量的是什么。
+* 两臂各起一台**无窗口宿主**（`--session start`，不起真窗口）：open_project -> 读一次 model_usage（基线）-> 这一臂
+  的那几个键 -> 读一次 model_usage -> 读一次 appearance（装配那一批字节）。
+
+读数里带什么（两臂各一份，`<臂>.` 前缀）：
+
+* `model_usage`：逐模型那几行（index / runtime_builds / sampler_builds）的 JSON，来自 `model_usage` 那条只读算子
+  （唯一来源 src/session/model_usage_cells.h；蒙皮那一格属于 appearance，不在这里）；`model_usage_before` 是这一臂
+  动手之前的同一份；
+* `columns`：产品自己印的那一句（`models=` / 两个合计 / 两个 `*_per_model=`），逐字抄下来 —— 合计在这一句里，
+  逐模型那几行在上面那一格；
+* `assembly.viewport_assembly.calls` / `.ms`：装配那一格相位（`op=phases` 的差），`assembly_duration_ms` 是那条
+  `appearance` 自己的 duration_ms；
+* `assembly.skin_count` / `skin_count_by_model`：这一批字节蒙了几次、逐模型各几次（appearance 那句话里的两格）；
+* `beat_duration_ms`：这一臂动手那一条 run_script 自己的 duration_ms；`beat_phase.<名字>.calls|ms` 是同一个括号里
+  九格相位的差；
+* `instances` / `edits` / `bone` / `frame`：这一臂自己的前提（场景里有几条实例、这一臂动了几次、写在哪根骨、
+  哪一帧）。
+
+**它不判什么**：没有阈值、没有两臂之比、没有断言 —— 读数行里没有一个数会变成判词。它也不量真窗口那两格相位
+（`viewport_beat_hand_over` / `viewport_beat_upload_and_draw`）：那两格要一台真窗口才有，这一条按票面收窄成
+"装配那一格 + appearance 的 skin 格"。它不判绝对性能，不判超过两个模型的规模，也不判这些重建是不是必须的。
+
+今天这两臂分得开的是哪一格：`sampler_builds_per_model`（只动模型 1 时读 `1,2`，两个都动时读 `2,2`）；
+`runtime_builds_per_model` 两臂都是 `2,2`（运行态仍是整批重建的），`skin_count_by_model` 两臂同数（装配只有整批
+一个姿态身份）—— 那两格要等 03/04 落地才分得开。这是读数，不是判据：这一条一条都不会因此变红。
+
+反证那一枪**不在这个文件里**（票面：反证只能由人手工跑）：把 B 臂改成"A 臂的走法"或把两臂都改成两个都动，
+同样的命令再跑一次，读 `sampler_builds_per_model` 那一格。
+"""
+import json
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+for _path in (HERE, ROOT, os.path.join(ROOT, "tests"), os.path.join(ROOT, "tools")):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
+
+import fixture_bytes as fb                              # noqa: E402 —— 动作字节的唯一读者（哪根骨有轨）
+import tmp_root                                          # noqa: E402 —— 临时文件的唯一落点
+from two_model_project_support import two_instance_project  # noqa: E402 —— 两模型工程那一条拼法的唯一实现
+from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402 —— 无窗口宿主的唯一 harness
+import test_133_the_first_windowless_host as windowless  # noqa: E402 —— 宿主是哪一份二进制：只有一份实现
+
+from registry import bench_item                          # noqa: E402 —— 待测项的声明：只有一份实现
+
+#: 本文件的名字（声明里那一格命令行按它拼；改了名就与声明对不上，runner 会把那条读数标 invalid）。
+MODULE = os.path.splitext(os.path.basename(__file__))[0]
+ITEM = "two_models_one_move"
+
+#: 被量的那一对样机：一份模型、一段只驱动一根骨的动作（动作里只有一条轨，见下面 BONE）。
+MODEL = os.path.join("assets", "fixtures", "single-joint-pendulum.pmx")
+MOTION = os.path.join("assets", "fixtures", "single-joint-pendulum.vmd")
+#: 那一根"没有轨"的骨：这一条动作只驱动 支点（U+652F U+70B9），所以 棒（U+68D2）上写一个键等于新建一条 BoneTrack。
+BONE = "\u68d2"
+#: 写在哪一帧、写什么：平移那一格（与动作里任何键都不同），帧在动作的键域里。
+FRAME = 5
+POSITION = "0.1,0,0"
+#: 两份实例的身份（工程里写下的那两个号）：臂**按身份**点名，不按位置。
+FIRST_IDENTITY = "#1"
+SECOND_IDENTITY = "#2"
+#: 两臂：A = 只动模型 1（身份 #2）；B = 两个模型各动一次（#1 然后 #2）。
+ONE_MODEL_EDITS = (SECOND_IDENTITY,)
+TWO_MODELS_EDITS = (FIRST_IDENTITY, SECOND_IDENTITY)
+#: 两臂的读数前缀（结果文件里的人读那一行按它分组）。
+ONE_MODEL = "one_model"
+TWO_MODELS = "two_models"
+#: 九格相位的稳定名（产品那一侧同一组名字；读数按名字取，不按位置）。
+PHASE_NAMES = ("edit_digest", "motion_encode", "viewport_assembly", "evaluation_replay",
+               "state_and_log", "outline_and_live_range", "real_time_world_advance",
+               "viewport_beat_hand_over", "viewport_beat_upload_and_draw")
+#: 装配那一格相位的名字（这一条收窄成的那一格）。
+ASSEMBLY_PHASE = "viewport_assembly"
+CALLS_KEY = "calls"
+MS_KEY = "ms"
+#: 产品自己印的那几格（`名字=数字` 或 `名字=1,2`）：合计与逐模型都在同一句里，按名字取，不按位置。
+CELL = re.compile(r"([a-z_]+)=([0-9]+(?:,[0-9]+)*)")
+
+
+def edit_line(identity):
+    """这一臂写在某一份模型上的那一条产品命令（逐字）：给没有轨的骨写一个键（新建一条轨）。"""
+    return ("mmdm.invoke_operator('set_controller_value', name=%r, frame=%d, position=%r, model=%r)['data']"
+            % (BONE, FRAME, POSITION, identity))
+
+
+def arm_script(identities):
+    """这一臂真的跑的那几行脚本（一行一条产品命令）。"""
+    return "\n".join(edit_line(identity) for identity in identities)
+
+
+def command_line():
+    """这一条待测项真跑的那几条产品命令，按 ` | ` 拼成一行（与声明里那一格逐字相同）。"""
+    return " | ".join(edit_line(identity) for identity in ONE_MODEL_EDITS + TWO_MODELS_EDITS)
+
+
+def declared_command(item_name=ITEM):
+    """声明里那一格的唯一一份：run_item() 交回的就是它（结果文件里那一行与源码里的字面量因此不可能漂）。"""
+    for entry in BENCH_ITEMS:
+        if entry["name"] == item_name:
+            return entry["command"]
+    raise AssertionError("this module declares no item named %r (it declares: %s)"
+                         % (item_name, ", ".join(entry["name"] for entry in BENCH_ITEMS)))
+
+
+def identity_problems(ran_line):
+    """这一条读数量的是产品的哪一格：真的跑的那几条命令必须与声明里那一格逐字相同。"""
+    declared = declared_command()
+    if ran_line == declared:
+        return []
+    return ["%s: the product commands this item really ran are not the ones its declaration spells: ran %r,"
+            " declared %r (the declaration is the identity a reader follows back to the product, so the two may"
+            " not drift)" % (ITEM, ran_line, declared)]
+
+
+def bone_without_a_track():
+    """这一臂要写键的那根骨：动作字节里没有轨的第一根骨（期望值来自资产字节，不是本模块自己造）。
+
+    动作里已经有轨的骨上写键只会在那条轨里加一个键（容器地址与条数都不变，采样器不重绑），那就不是这一条
+    待测项量的那一件事了。
+    """
+    parsed = fb.vmd(fb.read_bytes(os.path.join(ROOT, MOTION)))
+    driven = set(key["name"] for key in parsed["bone_keys"])
+    if BONE in driven:
+        raise AssertionError("the motion %s already drives the bone this item writes on (%r): a key there would"
+                             " land in an existing track and no sampler would be rebound - this item's knob is"
+                             " 'write a key on a bone that has no track at all'" % (MOTION, BONE))
+    return BONE
+
+
+def fold(text, limit=1200):
+    joined = " / ".join(line.strip() for line in (text or "").split("\n") if line.strip())
+    return joined[:limit]
+
+
+def note(line):
+    print("[BENCH] " + line, flush=True)
+
+
+def ask(port, operator, **params):
+    return port.ask_json({"op": "run_operator", "operator": operator, "context": "invoke",
+                          "params": dict((name, str(value)) for name, value in params.items())})
+
+
+def phases(port):
+    block = port.ask_json({"op": "phases"}).get("phases")
+    return block if isinstance(block, dict) else {}
+
+
+def delta_of(before, after):
+    """两次累计读数之差：按名字减，不假设顺序，也不假设一共几个名字。"""
+    delta = {}
+    for name in sorted(set(before) | set(after)):
+        was = before.get(name) if isinstance(before.get(name), dict) else {}
+        now = after.get(name) if isinstance(after.get(name), dict) else {}
+        delta[name] = {CALLS_KEY: int(now.get(CALLS_KEY) or 0) - int(was.get(CALLS_KEY) or 0),
+                       MS_KEY: round(float(now.get(MS_KEY) or 0.0) - float(was.get(MS_KEY) or 0.0), 6)}
+    return delta
+
+
+def cells_of(text):
+    """产品自己印的那几格 -> {名字: 值原文}（逐模型那一格是 `1,2` 这样的原文，一个字不改）。"""
+    return dict(CELL.findall(text or ""))
+
+
+def columns_of(answer):
+    """`model_usage` 那条读数自己的第二格：产品自己印的那一句（三个合计与三个逐模型列都在里面）。"""
+    cell = (answer.get("data") or {}).get("model_usage_columns")
+    if not isinstance(cell, str) or not cell.strip():
+        raise AssertionError("the model_usage reading carries no 'model_usage_columns' cell (it reads %r): the"
+                             " batch totals beside the per-model rows cannot be read at all" % (cell,))
+    return cell
+
+
+def rows_of(answer):
+    """`model_usage` 那条读数自己的第一格：逐模型那几行（产品给的 JSON，本模块一个字不改）。"""
+    cell = (answer.get("data") or {}).get("model_usage_rows")
+    try:
+        rows = json.loads(cell or "null")
+    except ValueError:
+        rows = None
+    if not isinstance(rows, list) or not rows:
+        raise AssertionError("the model_usage reading carries no 'model_usage_rows' cells (it reads %r, the log"
+                             " says %s): this arm's per-model counts cannot be read at all"
+                             % (cell, fold(answer.get("text") or "")))
+    return rows
+
+
+def measure_arm(label, identities, project):
+    """一台无窗口宿主上一个臂：开工程 -> 基线 -> 这一臂动手 -> 读数 -> 装那一批字节。"""
+    port = PortOnAHostWithNoWindow(label)
+    try:
+        opened = ask(port, "open_project", path=project)
+        if not opened.get("ok"):
+            raise AssertionError("%s: the two-model project did not open: %s"
+                                 % (label, fold(opened.get("text") or json.dumps(opened))))
+        state = ask(port, "state").get("data") or {}
+        order = state.get("model_order") or []
+        premise = []
+        if state.get("instances") != 2:
+            premise.append("%s: the scene holds %r instance(s), and this item's two arms need two"
+                           % (label, state.get("instances")))
+        if order != [FIRST_IDENTITY, SECOND_IDENTITY]:
+            premise.append("%s: the scene's identities are %r, and this item's arms name %r by identity"
+                           % (label, order, [FIRST_IDENTITY, SECOND_IDENTITY]))
+        if premise:
+            raise AssertionError("this arm's own premise is not met: %s" % " | ".join(premise))
+        before = ask(port, "model_usage")
+        beat_before = phases(port)
+        beat = port.ask_json({"op": "run_script", "script": "import mmdm\n" + arm_script(identities)})
+        beat_after = phases(port)
+        if beat.get("refused") or not beat.get("ok"):
+            raise AssertionError("%s: this arm's beat was refused: %s"
+                                 % (label, fold(beat.get("refusal") or json.dumps(beat))))
+        after = ask(port, "model_usage")
+        assembly_before = phases(port)
+        appearance = ask(port, "appearance")
+        assembly_after = phases(port)
+        if appearance.get("refused") or not appearance.get("ok"):
+            raise AssertionError("%s: this arm's appearance reading was refused: %s"
+                                 % (label, fold(appearance.get("refusal") or json.dumps(appearance))))
+        assembly = delta_of(assembly_before, assembly_after)
+        readings = {
+            label + ".instances": state.get("instances"),
+            label + ".edits": len(identities),
+            label + ".bone": BONE,
+            label + ".frame": FRAME,
+            label + ".model_usage_before": json.dumps(rows_of(before), sort_keys=True),
+            label + ".model_usage": json.dumps(rows_of(after), sort_keys=True),
+            label + ".columns": columns_of(after),
+            label + ".assembly.skin_count": cells_of(" ".join(appearance.get("log") or [])).get("skin_count"),
+            label + ".assembly.skin_count_by_model":
+                cells_of(" ".join(appearance.get("log") or [])).get("skin_count_by_model"),
+            label + ".assembly_present": bool(assembly.get(ASSEMBLY_PHASE)),
+            label + "." + ASSEMBLY_PHASE + ".calls": (assembly.get(ASSEMBLY_PHASE) or {}).get(CALLS_KEY),
+            label + "." + ASSEMBLY_PHASE + ".ms": (assembly.get(ASSEMBLY_PHASE) or {}).get(MS_KEY),
+            label + ".beat_duration_ms": beat.get("duration_ms"),
+            label + ".assembly_duration_ms": appearance.get("duration_ms"),
+        }
+        beat_phases = delta_of(beat_before, beat_after)
+        for name in PHASE_NAMES:
+            readings[label + ".beat_phase." + name + "." + CALLS_KEY] = (beat_phases.get(name) or {}).get(CALLS_KEY)
+            readings[label + ".beat_phase." + name + "." + MS_KEY] = (beat_phases.get(name) or {}).get(MS_KEY)
+        state_after = appearance.get("state") or {}
+        note("%s: %d edit(s) -> model_usage=%s columns=%s"
+             % (label, len(identities), readings[label + ".model_usage"],
+                cells_of(readings[label + ".columns"])))
+        note("%s: beat %r ms, appearance %r ms, %s calls=%r ms=%r, skins=%r/%r"
+             % (label, readings[label + ".beat_duration_ms"], readings[label + ".assembly_duration_ms"],
+                ASSEMBLY_PHASE, readings[label + "." + ASSEMBLY_PHASE + ".calls"],
+                readings[label + "." + ASSEMBLY_PHASE + ".ms"],
+                readings[label + ".assembly.skin_count"], readings[label + ".assembly.skin_count_by_model"]))
+        return {"readings": readings, "state": state_after}
+    finally:
+        port.close()
+
+
+def run_item():
+    """两臂各起一台无窗口宿主，同一份两模型工程 -> 每臂一份只记不判的读数。"""
+    identity = identity_problems(command_line())
+    if identity:
+        raise AssertionError("this item's identity is broken: %s" % " | ".join(identity))
+    bone_without_a_track()
+    exe = windowless.MMDM
+    sandbox = tmp_root.tmp_dir("bench-two-models-one-move")
+    project = two_instance_project(os.path.join(sandbox, "two-instances.project.json"), exe,
+                                   os.path.join(ROOT, MODEL), os.path.join(ROOT, MOTION), sandbox)
+    note("the two-model project this item's arms open: %s (%d instance(s) of one asset, identities %r)"
+         % (project, 2, [FIRST_IDENTITY, SECOND_IDENTITY]))
+    one = measure_arm(ONE_MODEL, ONE_MODEL_EDITS, project)
+    two = measure_arm(TWO_MODELS, TWO_MODELS_EDITS, project)
+    readings = {}
+    readings.update(one["readings"])
+    readings.update(two["readings"])
+    readings["duration_ms"] = two["readings"][TWO_MODELS + ".beat_duration_ms"]
+    readings["duration_ms_one_model"] = one["readings"][ONE_MODEL + ".beat_duration_ms"]
+    readings["duration_ms_two_models"] = two["readings"][TWO_MODELS + ".beat_duration_ms"]
+    readings["item_argv"] = self_command()
+    state = two["state"]
+    return {"command": declared_command(),
+            "guest_exe": os.path.abspath(exe),
+            "preview": state.get("preview"),
+            "world_frame": state.get("world_frame"),
+            "start_frame": state.get("start_frame"),
+            "readings": readings}
+
+
+def self_command(item_name=ITEM):
+    """本条目**自己的**逐字命令行（读数格 item_argv；**不占** command 那一格 —— 那一格是产品的现场）。"""
+    return "python benchmarks/run_bench.py --_item %s:%s" % (MODULE, item_name)
+
+
+#: 声明放在**最后**：`bench_item` 的第四个位置参数是**对象引用**（不是字符串名册），所以 run_item 必须已经存在。
+# BENCH-ITEM: two_models_one_move -- one beat of a two-model project: per-model rebuild/sampler counts, the viewport assembly phase and the arm's own duration_ms, with one model edited against both (recorded, never judged)
+BENCH_ITEMS = (
+    bench_item("two_models_one_move",
+               "one beat of the product's own two-model project (two instances of one asset, identities #1/#2,"
+               " opened from a project the product saved itself): arm A writes one key on one model (a bone without"
+               " a track, so that model's sampler is rebound), arm B writes one key on each model. Each arm runs on"
+               " its own windowless host and records the per-model runtime/sampler/skin rows (the model_usage"
+               " reading), the sentence the product prints beside them (the batch totals), the viewport assembly"
+               " phase it pays to assemble the batch, that arm's own duration_ms, and the two skin cells of that"
+               " assembly. RECORDED AND NEVER JUDGED: no threshold, no two-arm ratio, no assertion - the arms differ"
+               " in how many models this beat touched, and the reading says which cells can tell them apart today"
+               " (sampler_builds_per_model) and which need the per-model invalidation of tickets 03/04"
+               " (runtime_builds_per_model)",
+               ("mmdm.invoke_operator('set_controller_value', name='\u68d2', frame=5, position='0.1,0,0', model='#2')['data']"
+                " | "
+                "mmdm.invoke_operator('set_controller_value', name='\u68d2', frame=5, position='0.1,0,0', model='#1')['data']"
+                " | "
+                "mmdm.invoke_operator('set_controller_value', name='\u68d2', frame=5, position='0.1,0,0', model='#2')['data']"),
+               run_item),
+)

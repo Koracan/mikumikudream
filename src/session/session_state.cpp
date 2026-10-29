@@ -37,6 +37,8 @@ bool cell_is_there(const SessionCellDecl &decl, const SessionState &state, const
         return state.ik_graph != nullptr;
     case SessionCellWhen::WhenTheControllerValueIsNamed:
         return state.controller != nullptr;
+    case SessionCellWhen::WhenModelUsageIsNamed:
+        return state.model_usage != nullptr;
     }
     return false;
 }
@@ -222,6 +224,10 @@ std::string cell_value(const SessionCellDecl &decl, const SessionState &state, c
         return flag(state.controller->shadowed);
     case SessionCell::ControllerMotionEmpty:
         return flag(state.controller->motion_empty);
+    case SessionCell::ModelUsageRows:
+        return json::quote(state.model_usage->rows);
+    case SessionCell::ModelUsageColumns:
+        return json::quote(state.model_usage->columns);
     }
     return {};
 }
@@ -302,6 +308,9 @@ const std::vector<SessionCellDecl> &session_state_cells() {
         {SessionCell::ControllerRest, "controller_rest", SessionCellWhen::WhenTheControllerValueIsNamed},
         {SessionCell::ControllerShadowed, "controller_shadowed", SessionCellWhen::WhenTheControllerValueIsNamed},
         {SessionCell::ControllerMotionEmpty, "controller_motion_empty", SessionCellWhen::WhenTheControllerValueIsNamed},
+        //   逐模型那几格：行是产品自己的 JSON 数组，另一格是它旁边那一句（三个合计与三个逐模型列都在里面）。
+        {SessionCell::ModelUsageRows, "model_usage_rows", SessionCellWhen::WhenModelUsageIsNamed},
+        {SessionCell::ModelUsageColumns, "model_usage_columns", SessionCellWhen::WhenModelUsageIsNamed},
     };
     return table;
 }

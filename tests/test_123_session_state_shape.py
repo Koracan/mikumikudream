@@ -30,6 +30,7 @@ WHEN_DIGEST = "WhenDigestIsNamed"
 WHEN_ABOUT_A_FRAME = "WhenTheDigestIsAboutAFrame"
 WHEN_IK_GRAPH = "WhenTheIkGraphIsNamed"
 WHEN_CONTROLLER_VALUE = "WhenTheControllerValueIsNamed"
+WHEN_MODEL_USAGE = "WhenModelUsageIsNamed"
 #  03 起"当前模型"那一档有自己的时机：每一份答案有没有那两格由会话自己那一格说。
 WHEN_THE_CURRENT_MODEL = "WhenTheCurrentModelIsNamed"
 TIMINGS = (ALWAYS, WITH_THE_SESSION, WHEN_EVIDENCE, WHEN_APPEARANCE, WHEN_DIGEST, WHEN_ABOUT_A_FRAME,
@@ -137,6 +138,9 @@ def expected_cells(table, has_a_session_object, evidence, appearance, digest, ab
             continue
         elif when == WHEN_CONTROLLER_VALUE:
             # 同一形状：这一份器械的答案没有一个点名 controller_value 那条读数；那十格由 test_241 点到
+            continue
+        elif when == WHEN_MODEL_USAGE:
+            # 同一形状：这一份器械的答案没有一个点名 model_usage 那条读数；那两格由 test_125 / test_296 点到
             continue
         elif when == WHEN_THE_CURRENT_MODEL:
             # 03：这一档由"有没有当前模型"决定；这一份器械的探针有会话对象时就有（它自己那一格说的）。

@@ -7,7 +7,7 @@ namespace gui {
 
 std::string session_state_json(const AppSession &session, const std::string &surface, const AppEvidence *evidence,
                                const AppAppearance *appearance, const AppDigest *digest, const AppIkGraph *ik_graph,
-                               const AppControllerValue *controller) {
+                               const AppControllerValue *controller, const mmdm::SessionModelUsage *model_usage) {
     const AppState state = session.state();
     mmdm::SessionStateCells cells;
     cells.has_model = state.has_model;
@@ -103,6 +103,12 @@ std::string session_state_json(const AppSession &session, const std::string &sur
         named_controller.shadowed = controller->shadowed;
         named_controller.motion_empty = controller->motion_empty;
         answer.controller = &named_controller;
+    }
+    mmdm::SessionModelUsage named_model_usage;
+    if (model_usage != nullptr) {
+        named_model_usage.rows = model_usage->rows;
+        named_model_usage.columns = model_usage->columns;
+        answer.model_usage = &named_model_usage;
     }
     return mmdm::session_state_text(answer);
 }
