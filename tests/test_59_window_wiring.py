@@ -112,7 +112,8 @@ TMP = tmp_root.tmp_dir("t59-window-wiring")
 
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 BATCH_IDENTITY = re.compile(
-    r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/pose:\d+/edit:\d+/instances:\d+/vertices:\d+/indices:\d+$")
+    r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/pose:\d+/edit:\d+/instances:\d+/vertices:\d+/indices:\d+"
+    r"/poses:(?:-|\d+=\d+(?:,\d+=\d+)*)$")
 HEX64 = r"[0-9a-f]{64}"
 
 #   标签那一格（op 与 ok 之间）在脚本那条输入下是"算子名 + 参数"，可以带空格，所以读到 " ok=" 为止

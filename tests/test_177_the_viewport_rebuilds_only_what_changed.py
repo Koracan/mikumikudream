@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""票 10 削过：删了1 条只做反证（把索引计数改成 7 判它红）；留下的五条判的是没变的那三族不重建、顶点流在身份变了那一拍整条重传，以及另一个后端每拍重建。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
+"""票 10 削过：删了1 条只做反证（把索引计数改成 7 判它红）；留下的五条判的是没变的那三族不重建、变了的那一半（骨矩阵流）必须传，以及另一个后端每拍重建。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
+票 05 改过一句：那一臂不再说"整条顶点流重传"，改成"没变的不重传、变了必须传"（见 expected() 那一段）。
 """
 # WINDOW-MODULE: 本模块起窗口进程（上传账只有真窗口才有），所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-"""视口那一侧按身份分别重建：索引流、材质段与世界线没变就不重建、不重传；顶点流在批次身份变了的那一拍才重传。
+"""视口那一侧按身份分别重建：索引流、材质段与世界线没变就不重建、不重传；静置顶点流只在资产换的那一刻传一次，
+每拍那一半（骨矩阵流与形态权重）按实例的版本命中，变了才传。
 
 射程：上传账那条具名读数自己报的那几格（这一拍新建了几个缓冲、传了多少字节、凭什么跳过），
 加上批次身份文本里的那几个数（这一批带了多少顶点与索引）与整条流的字节。
@@ -50,7 +52,8 @@ def cell_problems(cells, expected):
                       ("created material buffers", "created_material_buffers"),
                       ("created world-line buffers", "created_world_line_buffers"),
                       ("uploaded vertex bytes", "uploaded_vertex_bytes"),
-                      ("uploaded index bytes", "uploaded_index_bytes")):
+                      ("uploaded index bytes", "uploaded_index_bytes"),
+                      ("uploaded bone matrix bytes", "uploaded_bone_matrix_bytes")):
         got = int(cells[key])
         want = expected[key]
         if got != want:
@@ -98,14 +101,22 @@ class TheViewportRebuildsOnlyWhatChangedTest(unittest.TestCase):
                 "indices": int(numbers.group("indices")) * INDEX_STRIDE}
 
     def expected(self, reading, vertex_buffers):
-        """这一拍该答什么：没变的那三族不重建、不重传；批次身份变了的那一拍把整条顶点流重传上去。"""
+        """这一拍该答什么：没变的一个字节也不重传，变了的那一半必须传。
+
+        改形（票 05，按 docs/agents/test-disciplines.md §0.4）：原来这一格说"批次身份变了的那一拍把整条
+        顶点流重传上去"（uploaded_vertex_bytes = 整条流）；票 10 把顶点流分成静置网格与骨矩阵流之后，同一句
+        话落在真的一拍一变的骨矩阵流上（行数 × 64），静置那三族一个字节也不重传。为什么不是弱化：这一格
+        原来证明的是"换了一拍就把该传的传上去"，现在两句都在（没变的 0、变了的整条），而"这一批没有省上传"
+        由传出去的那一半自己说 —— 一次真正的上传仍是整条流的量。"""
         whole = self.whole_stream(reading)
+        rows = (FIXTURE_BONES + 1) * whole["instances"]
         return {"created_vertex_buffers": vertex_buffers,
                 "created_index_buffers": 0,
                 "created_material_buffers": 0,
                 "created_world_line_buffers": 0,
-                "uploaded_vertex_bytes": whole["vertices"],
-                "uploaded_index_bytes": 0}
+                "uploaded_vertex_bytes": 0,
+                "uploaded_index_bytes": 0,
+                "uploaded_bone_matrix_bytes": rows * 64}
 
     def changed_beat(self, reading):
         """这一跑里批次身份（产品自报的 conclusion_batch_sha256）与上一拍不同的那一拍（最后一个这样的一拍）。
@@ -159,11 +170,15 @@ class TheViewportRebuildsOnlyWhatChangedTest(unittest.TestCase):
                          " was built %d time(s)" % int(reading["cells"]["created_world_line_buffers"]))
 
     def test_the_per_beat_half_is_uploaded_when_the_batch_identity_changed(self):
-        """改了哪一句：原来这一臂判"批次身份变了那一拍把整条顶点流重传"（uploaded_vertex_bytes = 整条流），
-        现在顶点流是资产那一半，身份变了只重传这一拍的骨矩阵流 —— 判的是 uploaded_bone_matrix_bytes =
-        (骨数 + 1) × 64，而 uploaded_vertex_bytes 与 uploaded_index_bytes 都是 0。
-        不是弱化：这一臂原来证明的是"换了一拍就把该重传的传上去"，现在同一句话落在新的那一半上，
-        而且加了一条原来没有的：换了拍之后静置那一半一个字节都没动。"""
+        """改了哪一句：原来这一臂判"批次身份变了那一拍把整条顶点流重传"（uploaded_vertex_bytes = 整条流）。
+        票 10 之后顶点流分成两半，票 05 之后每一份实例各答各的"变了没有"，于是这一臂判的是那两句：
+        没变的不重传（静置顶点流、索引流一个字节也不传），变了必须传（这一拍的骨矩阵流，行数 x 64）。
+        不是弱化：这一臂原来证明的是"换了一拍就把该重传的传上去"，现在两句都在，而且加了一条原来没有的：
+        换了拍之后静置那一半一个字节都没动。
+
+        这一批没有省上传：一次真正的上传仍是整条流的量（静置网格按资产整条传、骨矩阵流按实例整条传，
+        没有一次上传是半条流）。下面那一格 upload_vertex_bytes 说的是"这一批带着多少顶点字节"，不是
+        "传了多少"；传了多少由上传账那几格说。"""
         reading = self.d3d11
         beat = self.changed_beat(reading)
         self.assertIsNotNone(
@@ -186,22 +201,20 @@ class TheViewportRebuildsOnlyWhatChangedTest(unittest.TestCase):
         self.assertEqual(int(change["upload_vertex_bytes"]), whole["vertices"],
                          "the [VIEWPORT] upload_vertex_bytes cell of op #%d reads %s; that cell is the whole vertex"
                          " stream the batch carries (it is not what was transferred), and this batch carries %d"
-                         " byte(s)" % (beat, change["upload_vertex_bytes"], whole["vertices"]))
+                         " byte(s): this batch did not upload part of a stream, it saved the re-skinning and the"
+                         " writing, not the bytes" % (beat, change["upload_vertex_bytes"], whole["vertices"]))
         ledger = reading["viewport"]
         cells = reading["cells"]
         self.assertEqual(int(cells["uploaded_vertex_bytes"]), 0,
                          "the upload ledger says %s vertex byte(s) really went up on that beat: the still mesh"
                          " belongs to the asset, so a change of beat must not re-send it"
                          % cells["uploaded_vertex_bytes"])
+        #   最后那一条上传记录仍是身份变了的那一拍时，这一拍该答什么由 expected() 说全套：
+        #   没变的那三族与静置顶点流一个字节也不传，变了的那一半整条传（行数 x 64）。
         if (int(ledger["uploads"]) == int(change["uploads"])
                 and ledger["upload_identity"] == change["upload_identity"]):
-            self.assertEqual(int(cells["uploaded_bone_matrix_bytes"]), rows * 64,
-                             "the upload ledger's last record is still the beat whose batch identity changed"
-                             " (the upload count did not grow past op #%d), yet its uploaded_bone_matrix_bytes"
-                             " cell reads %s, expected %d" % (beat, cells["uploaded_bone_matrix_bytes"], rows * 64))
-            self.assertEqual(int(cells["uploaded_vertex_bytes"]), 0,
-                             "the same record reports %s vertex byte(s): the still mesh was re-sent"
-                             % cells["uploaded_vertex_bytes"])
+            problems = cell_problems(cells, self.expected(reading, 0))
+            self.assertEqual(problems, [], "\n".join(problems) + "\n" + ledger["raw"])
         print("[T177-upload] the beat whose batch identity changed is op #%d: identity=%s batch=%s"
               " upload_bone_matrix_bytes=%s (%d rows of 64); the batch's whole vertex stream %s; uploads %s -> %s"
               % (beat, change["upload_identity"], change["conclusion_batch_sha256"],

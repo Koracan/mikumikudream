@@ -135,6 +135,8 @@ struct InstancePoseIdentity {
     int model = 0;
     long long pose = 0;
     bool same_as(const InstancePoseIdentity &other) const { return model == other.model && pose == other.pose; }
+    //   批身份文本里那一格："模型号=姿态号"（"#2" 那个 # 不进来，几份实例用逗号连起来）。
+    std::string text() const;
 };
 
 struct ViewportInstanceData {
@@ -165,6 +167,9 @@ struct ViewportBatchIdentity {
     std::size_t instances = 0;
     std::size_t vertices = 0;
     std::size_t indices = 0;
+    //   逐实例那份身份，按场景次序（"1=1,2=2" = 模型号=姿态号）。它排在尾部：挂在 instances: 后面会造出
+    //   instances_poses: 这样的名字，写在前面的那一格就成了它的前缀。
+    std::string instance_poses;
     std::string text() const;
 };
 
@@ -193,6 +198,9 @@ struct ViewportScene {
     //   这一批蒙了几次（装配那一半数出来的那一格）：姿态没变时它是 0。合计是逐模型那几格的和。
     std::size_t skin_count = 0;
     std::vector<std::size_t> skin_by_model;
+    //   这一拍写了哪几份实例的顶点流（模型号，一次写入一个）：装配那一处记录交到这一格，
+    //   "这拍写了几个实例"就是它的长度。
+    std::vector<int> written_instances;
     //   这一批有几条实例的资产几何命中了（装配侧 asset_geometry_reused 那几格数出来的）。
     std::size_t asset_geometry_hits = 0;
     //   骨骼叠加层的事实：开关关着时是空的（这一层一个像素也不画）。
@@ -282,8 +290,10 @@ std::string viewport_bone_stream_version(const TimelineSession &session);
 bool viewport_pose_identity_is_frozen();
 ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &request, TimelineSession &session);
 
-//   这一批蒙了几次，逐模型各一格再加合计（合计就是那几格的和）：账与外观读数都读这一处。
-std::string viewport_skin_cells(std::size_t skin_count, const std::vector<std::size_t> &skin_by_model);
+//   这一批蒙了几次，逐模型各一格再加合计（合计就是那几格的和），外加"这拍写了几个实例的顶点流"那一格：
+//   账与外观读数都读这一处，三个数同一个来源。
+std::string viewport_skin_cells(std::size_t skin_count, const std::vector<std::size_t> &skin_by_model,
+                                std::size_t vertex_stream_writes);
 
 //   装配到一份常驻的输出里：顶点流原地覆写，资产几何按共享所有权带过去。
 ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, TimelineSession &session,

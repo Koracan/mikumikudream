@@ -337,6 +337,7 @@ ViewportBatchIdentity identity_of(const ViewportScene &scene, const std::string 
         identity.instances++;
         identity.vertices += data.vertex_count;
         identity.indices += data.still.indices.size();
+        identity.instance_poses += (identity.instance_poses.empty() ? "" : ",") + data.pose.text();
     }
     return identity;
 }
@@ -398,6 +399,8 @@ std::string viewport_bone_stream_version(const TimelineSession &session) {
         return injected;
     return the_bone_stream_version(session.scene().models, session.evaluator().results());
 }
+
+std::string InstancePoseIdentity::text() const { return std::to_string(model) + "=" + std::to_string(pose); }
 
 bool viewport_pose_identity_is_frozen() {
     const char *injected = mmdm::environment(kPoseIdentityEnv);
@@ -465,12 +468,14 @@ void ViewportAssembly::forget_the_model(int model) {
     }
 }
 
-std::string viewport_skin_cells(std::size_t skin_count, const std::vector<std::size_t> &skin_by_model) {
+std::string viewport_skin_cells(std::size_t skin_count, const std::vector<std::size_t> &skin_by_model,
+                                std::size_t vertex_stream_writes) {
     std::string rows;
     for (std::size_t at = 0; at < skin_by_model.size(); at++)
         rows += (at == 0 ? "" : ",") + std::to_string(skin_by_model[at]);
     return "skin_count=" + std::to_string(skin_count) +
-           " skin_count_by_model=" + (rows.empty() ? std::string("-") : rows);
+           " skin_count_by_model=" + (rows.empty() ? std::string("-") : rows) +
+           " vertex_stream_writes=" + std::to_string(vertex_stream_writes);
 }
 
 std::size_t ViewportAssembly::vertex_buffer_writes() const {
@@ -498,7 +503,8 @@ std::string ViewportBatchIdentity::text() const {
     return "frame:" + std::to_string(frame) + "/start:" + std::to_string(start_frame) + "/preview:" + preview +
            "/pose:" + std::to_string(sequence) + "/edit:" + std::to_string(edit_version) +
            "/instances:" + std::to_string(instances) + "/vertices:" + std::to_string(vertices) +
-           "/indices:" + std::to_string(indices);
+           "/indices:" + std::to_string(indices) +
+           "/poses:" + (instance_poses.empty() ? std::string("-") : instance_poses);
 }
 
 std::string viewport_instance_vertex_sha256(const ViewportInstanceData &data) {
@@ -676,6 +682,7 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
         }
         fill_the_beat_half(instance, after[i], version, &data);
         data.pose = the_pose_identity_of(instance, after[i], evaluator.pose_serial());
+        scene.written_instances.push_back(data.pose.model);
         data.asset_geometry_reused = geometry_reused;
         if (geometry_reused)
             scene.asset_geometry_hits += 1;
@@ -982,7 +989,7 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
         const InstancePoseIdentity pose = the_pose_identity_of(instance, evaluations[i], the_batch_number);
         const ViewportInstanceData *held = the_bytes_the_batch_holds(assembly->resident_instances, pose.model);
         const bool the_pose_is_the_ones_the_batch_holds =
-            held != nullptr && (the_identities_are_frozen || held->pose.pose == pose.pose);
+            held != nullptr && (the_identities_are_frozen || held->pose.same_as(pose));
         //   第二条路答的是同一件事的另一半：重发一份一模一样的姿态不该被当成另一批字节。
         const bool the_bytes_are_the_ones_the_batch_holds = held != nullptr && held->beat.version == version;
         const bool the_beat_holds = (the_pose_is_the_ones_the_batch_holds || the_bytes_are_the_ones_the_batch_holds) &&
@@ -1020,7 +1027,7 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
         scene.instances.push_back(std::move(data));
     }
     scene.bone_matrix_sha256 = sha256_of_the_bone_stream(scene);
-    //   那条记录的两个读者：合计与按场景次序的那几行。
+    //   那条记录的三个读者：合计、按场景次序的那几行，以及"这拍写了几个实例的顶点流"那一格。
     assembly->skin_count = assembly->stream_writes.size();
     assembly->skin_by_model.clear();
     if (!assembly->stream_writes.empty())
@@ -1035,6 +1042,7 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
     }
     scene.skin_count = assembly->skin_count;
     scene.skin_by_model = assembly->skin_by_model;
+    scene.written_instances = assembly->stream_writes;
     assembly->resident_instances = scene.instances;
 
     const SessionCamera camera = session.camera_at(static_cast<FrameIndex>(request.frame));
