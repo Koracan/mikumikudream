@@ -640,8 +640,6 @@ class AppSession : public mmdm::SessionMarker {
     AppOutcome add_model(const std::string &path, const std::string &action = std::string());
     //   重排：把身份是 identity 的那一份挪到第 to 位（顺序是编辑数据：一次手势一条记录，可撤销、进工程文件）。
     AppOutcome move_model(const ModelAddress &identity, long long to, const std::string &action = std::string());
-    //   File 菜单那条导入行：往池里追加一份（0 份模型的工程也算同一份会话，不走第二条路）。
-    AppOutcome import_model(const std::string &path, const std::string &action = std::string());
     AppOutcome open_motion(const std::string &path, const std::string &action = std::string());
     //   只装镜头轨那道门：它落在场景上（0 份模型的场景也照装），一份模型的键一个字节都不动。
     AppOutcome open_camera(const std::string &path, const std::string &action = std::string());
@@ -712,7 +710,6 @@ class AppSession : public mmdm::SessionMarker {
     bool open_an_empty_project(std::string *error);
     bool open_an_empty_project(const TimelineRequest &shape, std::string *error);
     AppOutcome do_add_model(const std::string &resolved, const std::string &action, const FileDialogResult &origin);
-    AppOutcome do_import_model(const std::string &resolved, const std::string &action, const FileDialogResult &origin);
     AppOutcome do_open_motion(const std::string &resolved, const std::string &action, const FileDialogResult &origin);
     AppOutcome do_open_camera(const std::string &resolved, const std::string &action, const FileDialogResult &origin);
     AppOutcome dialog_outcome(const char *command, const std::string &action, const struct FileDialogResult &answer);

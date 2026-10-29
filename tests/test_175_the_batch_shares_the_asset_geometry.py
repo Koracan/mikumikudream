@@ -102,7 +102,7 @@ class TheBatchSharesTheAssetGeometryTest(unittest.TestCase):
         cls.readings["after_the_undo"] = cls.appearance()
         cls.run_op("open_another_motion", "mmdm.invoke_operator('open_motion', path=%r)['data']" % OTHER_MOTION)
         cls.readings["after_another_motion"] = cls.appearance()
-        cls.run_op("import_another_model", "mmdm.invoke_operator('import_model', path=%r)['data']" % OTHER_MODEL)
+        cls.run_op("import_another_model", "mmdm.invoke_operator('add_model', path=%r)['data']" % OTHER_MODEL)
         cls.readings["after_another_model"] = cls.appearance()
         cls.dump = cls.viewport_dump()
 

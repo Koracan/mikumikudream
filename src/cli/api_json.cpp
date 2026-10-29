@@ -36,18 +36,22 @@ namespace {
 //   滤掉几根、标成选中几根、主选中是哪一根），那几格改成装配那一行散文；render_display 与 render_frame 的
 //   bones 说明换成新的形状；--device cpu 的 --bones on 从此是一次具名拒绝。读 /15 的人少七格、也还会以为
 //   那七格随每条渲染帧都有。
-//   /16 → /17: the pool can hold several models. This batch adds four operators
-//   (delete_model / move_model / import_model / set_key_curve) and the cells that name a model
-//   (model_identity / model_index / model_order, the two current-model cells absent when the scene
-//   holds none); the project file is written as version 3. A reader of /16 has none of those
-//   operators and cannot tell which model is the one being edited.
+//   /16 → /17: the pool can hold several models. This batch adds four operators around the pool
+//   (delete_model / move_model / set_key_curve and an append that also opened a session) and the cells
+//   that name a model (model_identity / model_index / model_order, the two current-model cells absent
+//   when the scene holds none); the project file is written as version 3. A reader of /16 has none of
+//   those operators and cannot tell which model is the one being edited.
 //   /17 -> /18: the session holds no model. open_model is gone - a session is opened by its own entry and
-//   a model is appended by import_model, so import_model no longer creates the session - two doors for the
+//   a model is appended by a call of its own, which no longer creates the session - two doors for the
 //   scene's camera track join (open_camera / export_camera), every operator that acts on one model names
 //   it by identity (#3, left out = the current model), and evidence's answer carries the six cells of the
 //   product it names. A reader of /17 calls an operator that is no longer there, and cannot name the model
 //   a call is about.
-const char kApiJsonSchema[] = "mmdm.api/18";
+//   /18 -> /19: one door for a model. The append that also opened a session is gone, so a project with no
+//   model gains its first one through add_model and that model is the current one; the window's File row
+//   composes 'open a session when there is none' plus that append in one built-in script. A reader of /18
+//   calls an operator that is no longer there.
+const char kApiJsonSchema[] = "mmdm.api/19";
 
 std::string quoted(const std::string &value) { return json::quote(value); }
 

@@ -212,7 +212,7 @@ class TheWholeChainTest(unittest.TestCase):
         os.makedirs(TMP, exist_ok=True)
         cls.host = WindowlessHost("the-chain").start()
         cls.empty = state_of(cls.host.action("state"))
-        cls.opened_model = ran(cls.host.action("import_model", {"path": MODEL}), "import_model")
+        cls.opened_model = ran(cls.host.action("add_model", {"path": MODEL}), "add_model")
         cls.opened_motion = ran(cls.host.action("open_motion", {"path": MOTION}), "open_motion")
         cls.scrubbed = ran(cls.host.action("set_frame", {"frame": 5}), "set_frame")
         cls.selected = ran(cls.host.action("select_bone", {"index": 1}), "select_bone")

@@ -219,9 +219,10 @@ const std::vector<SessionDecl> &session_decls() {
          OperatorVisibility::Visible,
          gui::kCollapseControllersRow},
         {"add_model", the_model_file,
-         "append one more PMX to the scene and make it the current model: nothing is removed, reordered or"
-         " swapped (models are only ever appended), and one undo step takes the added model back out:"
-         " add_model(path)",
+         "append one PMX to the scene and make it the current model: an empty project (0 model instances) gains"
+         " its first model through this same door, and that one is the current model too - nothing is removed,"
+         " reordered or swapped (models are only ever appended), and one undo step takes the added model back"
+         " out: add_model(path)",
          SessionDeclKind::Action, SessionDeclContext::Session, false, "", SessionDeclFaceKind::Interactive,
          OperatorVisibility::Visible, gui::kAddModelRow},
         {"move_model",
@@ -250,12 +251,6 @@ const std::vector<SessionDecl> &session_decls() {
          SessionDeclFaceKind::Interactive,
          OperatorVisibility::Visible,
          gui::kMoveModelRow},
-        {"import_model", the_model_file,
-         "import one PMX into the scene the way the window's File row does it: appended to the pool and made the"
-         " current model (an empty project counts - it holds none and stays the same session; a session is opened"
-         " by its own entry, never by this one): import_model(path)",
-         SessionDeclKind::Action, SessionDeclContext::Session, false, "", SessionDeclFaceKind::Interactive,
-         OperatorVisibility::Visible, gui::kImportModelRow},
         {"open_motion",
          {{"path",
            "the VMD whose bone and morph keys land on the model this scene is on; the camera keys it carries are"

@@ -72,7 +72,7 @@ def the_stars(title):
 #   这一次跑里每一步在哪一格上（两份脚本的顺序；判据按位置读那一步自己的三行读数）。
 GREEN_STEPS = {
     "new_project": 0,
-    "import_model": 1,
+    "add_model": 1,
     "open_motion": 2,
     "save_point": 3,
     "display_switch": 4,
@@ -116,7 +116,7 @@ def the_refused_script(point_path, bad_path, missing_path):
         one_call("select_bone", index=DRAGGED_BONE),
         one_call("edit_pose", component="pz", value=2),
         one_call("save_project", path=bad_path),
-        one_call("import_model", path=missing_path),
+        one_call("add_model", path=missing_path),
     )
 
 

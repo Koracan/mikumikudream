@@ -392,7 +392,7 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
         cls.empty_after = cls.widgets()
         cls.empty_phases_after = cls.phases()
         cls.empty_delta = phase_delta(cls.empty_phases_before, cls.empty_phases_after)
-        cls.reloaded = [cls.run_script("mmdm.invoke_operator('import_model', path=%r)['data']" % PENDULUM_MODEL),
+        cls.reloaded = [cls.run_script("mmdm.invoke_operator('add_model', path=%r)['data']" % PENDULUM_MODEL),
                         cls.run_script("mmdm.invoke_operator('open_motion', path=%r)['data']" % PENDULUM_MOTION)]
         cls.reload_phases_before = cls.phases()
         cls.reload_before = cls.widgets()
@@ -576,7 +576,7 @@ class TheFramePushCarriesItsPhysicsTest(unittest.TestCase):
         cls.proc = run_probe(*cls.ops)
         cls.blob = (cls.proc.stdout or "") + (cls.proc.stderr or "")
         cls.printed_ops = ["new_project",
-                           "import_model path=%s" % PENDULUM_MODEL,
+                           "add_model path=%s" % PENDULUM_MODEL,
                            "open_motion path=%s" % PENDULUM_MOTION,
                            "set_preview name=%s" % REAL_TIME,
                            frame_label(0),

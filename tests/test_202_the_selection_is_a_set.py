@@ -197,7 +197,7 @@ row(FOLD_GROUP)
 say("fold", before=before, view=view(), **st())
 
 # 六、换模型回默认
-mmdm.invoke_operator("import_model", path=OTHER_MODEL)
+mmdm.invoke_operator("add_model", path=OTHER_MODEL)
 say("other-model", **st())
 '''
 

@@ -47,7 +47,7 @@ FIXTURE_END = 40
 
 ACTIONS = {
     "mmdm_action_new_project": ("mmdm_menu_file", "new_project", 0),
-    "mmdm_action_import_pmx": ("mmdm_menu_file", "import_model", 0),
+    "mmdm_action_import_pmx": ("mmdm_menu_file", "add_model", 0),
     "mmdm_action_import_vmd": ("mmdm_menu_file", "open_motion", 0),
     "mmdm_action_open_project": ("mmdm_menu_file", "open_project", 0),
     "mmdm_action_save_project": ("mmdm_menu_file", "save_project", 0),
@@ -612,7 +612,7 @@ class FailurePathsTest(unittest.TestCase):
         missing_model = "assets/fixtures/no-such-model-anywhere.pmx"
         proc = run_script_probe(*door_lines(FIXTURE_MODEL, FIXTURE_MOTION),
                                 "mmdm.invoke_operator('select_bone', index=3)",
-                                "mmdm.invoke_operator('import_model', path=%r)" % missing_model)
+                                "mmdm.invoke_operator('add_model', path=%r)" % missing_model)
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, "a model that cannot be opened must give a non-zero rc:\n%s" % blob)
         self.assertIn(missing_model, blob, "the error must name that path:\n%s" % blob)
@@ -658,7 +658,7 @@ class FailurePathsTest(unittest.TestCase):
         self.assertEqual(last["ok"], "0", last["raw"])
         self.assertEqual(last["state_fields"]["frame"], "0", "an out-of-range scrub moved the cursor: %s" % last["raw"])
 
-        proc = run_script_probe("mmdm.invoke_operator('import_model', path=%r)" % FIXTURE_MODEL,
+        proc = run_script_probe("mmdm.invoke_operator('add_model', path=%r)" % FIXTURE_MODEL,
                                 "mmdm.invoke_operator('select_bone', index=%d)" % (FIXTURE_BONES + 5))
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
@@ -674,9 +674,9 @@ class FailurePathsTest(unittest.TestCase):
 
 
 class FileDialogInjectionTest(unittest.TestCase):
-    #   一个空路径就是"打开那个对话框"（就是 import_model 收到一个空 path 这件事）
+    #   一个空路径就是"打开那个对话框"（就是 add_model 收到一个空 path 这件事）
     def test_the_dialog_only_ever_runs_off_an_injected_answer(self):
-        proc = run_script_probe("mmdm.invoke_operator('import_model', path='')",
+        proc = run_script_probe("mmdm.invoke_operator('add_model', path='')",
                          "mmdm.invoke_operator('open_motion', path='')",
                          "mmdm.invoke_operator('set_frame', frame=0)",
                          env={"MMDM_FILE_DIALOG_ANSWERS": FIXTURE_MODEL + ";" + FIXTURE_MOTION})
@@ -688,7 +688,7 @@ class FileDialogInjectionTest(unittest.TestCase):
             self.assertEqual(step["account_delta"], "1", step["raw"])
             self.assertEqual(step["record_delta"], "0", step["raw"])
 
-        proc = run_script_probe("mmdm.invoke_operator('import_model', path='')",
+        proc = run_script_probe("mmdm.invoke_operator('add_model', path='')",
                                 env={"MMDM_FILE_DIALOG_ANSWERS": ";"})
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, "an empty queue must be a **refusal** (non-zero rc):\n%s" % blob)
@@ -697,7 +697,7 @@ class FileDialogInjectionTest(unittest.TestCase):
         self.assertEqual(last["has_model"], "0", "the refused dialog loaded a model anyway: %s" % blob)
         self.assertEqual(last["instances"], "0", blob)
 
-        proc = run_script_probe("mmdm.invoke_operator('import_model', path='')")
+        proc = run_script_probe("mmdm.invoke_operator('add_model', path='')")
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         self.assertIn("$MMDM_FILE_DIALOG_ANSWERS", blob,

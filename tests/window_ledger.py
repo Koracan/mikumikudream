@@ -880,7 +880,7 @@ WINDOWLESS_HOST_MODULES = {
         " session (the launch is one mmdm.exe, which does not link Qt); one session is the point - switching the"
         " current model and editing that model is one history, and a second launch would be another document",
     "test_258_one_more_model_can_be_added": "the append: every reading is one string of **run_operator** requests on"
-        " ONE session of a host with no interface layer (new_project, import_model, add_model, state, select_bone,"
+        " ONE session of a host with no interface layer (new_project, add_model, state, select_bone,"
         " save_project, undo), and each criterion reads that session's own cells (the model count, which model is"
         " current, the"
         " reference it names) plus the project file those calls left on disk. The one arm that leaves that session is a"
@@ -1099,7 +1099,7 @@ WINDOW_HOST_REASONS = {
     "test_175_the_batch_shares_the_asset_geometry": "[window-run] what it judges is which asset"
         " geometry the assembled batch points at, and whether the session ever writes a vertex buffer that"
         " somebody else is holding: those are facts about a session that holds a loaded model, and the session"
-        " operators (import_model, open_motion, edit_pose, undo, appearance) refuse by name on a host with no"
+        " operators (add_model, open_motion, edit_pose, undo, appearance) refuse by name on a host with no"
         " interactive context, so only the host with a window can answer them. TWO launches run the whole module"
         " and neither of them can share the other's: ONE control port carries the session (the model opened, a"
         " motion opened, an edit, an undo, another motion, another model), and ONE window probe carries the"

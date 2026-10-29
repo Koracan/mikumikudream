@@ -165,7 +165,7 @@ class TheCameraDoorTouchesOnlyTheSceneTest(unittest.TestCase):
             raise AssertionError("the background host opened no control port at all")
         for name, params in door(PAIR):
             ask(cls.port, name, **params)
-        ask(cls.port, "import_model", path=PAIR_B)
+        ask(cls.port, "add_model", path=PAIR_B)
         ask(cls.port, "open_motion", path=MIXED)
         cls.before_project = work("two-models-before.project.json")
         ask(cls.port, "save_project", path=cls.before_project)
@@ -464,7 +464,7 @@ class TheViewportAndThePickSampleTheSameTrackTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         calls = ["mmdm.invoke_operator('new_project')",
-                 "mmdm.invoke_operator('import_model', path=%r)" % PENDULUM,
+                 "mmdm.invoke_operator('add_model', path=%r)" % PENDULUM,
                  "mmdm.invoke_operator('open_camera', path=%r)" % CAMERA]
         cls.proc = run_python_entry(write_script(calls))
         cls.blob = text_of(cls.proc)

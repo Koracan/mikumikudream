@@ -1002,7 +1002,7 @@ int open_the_session_the_parameters_name(mmdm::gui::MainWindow &window, const Wi
         }
         return true;
     };
-    if (!args.files.model.empty() && !call_one_operator("import_model", args.files.model))
+    if (!args.files.model.empty() && !call_one_operator("add_model", args.files.model))
         return mmdm::exit_code_refused();
     if (!args.files.motion.empty() && !call_one_operator("open_motion", args.files.motion))
         return mmdm::exit_code_refused();
@@ -1212,7 +1212,7 @@ int runWindowScript(const WindowScriptRequest &args, int argc, char **argv) {
                       "substituted.)";
         } else if (window.session().state().instances == 0) {
             refusal = "--shot: this session holds NO MODEL (an empty project: first File -> Import PMX . VMD /"
-                      " Open Project, or one --script that calls import_model / open_motion) - what would be captured"
+                      " Open Project, or one --script that calls add_model / open_motion) - what would be captured"
                       " is the empty scene, not a model, and the gap registered in item 7 is exactly that there is"
                       " no picture of a real window WITH a model loaded.";
         }

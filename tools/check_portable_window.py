@@ -555,8 +555,8 @@ def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_sourc
     # ---- ① 导入：菜单里那两项真的做事（不是死项）----
     step, state = fields(0)
     note(step["ok"] == "1" and step["action"] == "mmdm_action_import_pmx"
-         and step["command"] == "import_model" and step["account_delta"] == "1",
-         "(1) import the PMX (%s): ok=1 command=import_model account_delta=1" % step["op"],
+         and step["command"] == "add_model" and step["account_delta"] == "1",
+         "(1) import the PMX (%s): ok=1 command=add_model account_delta=1" % step["op"],
          "(1) importing the PMX: the verdict of %s is ok=%s action=%s command=%s account_delta=%s -- "
          "clicking it and nothing happening is exactly what this one has to condemn (the session's own account does not grow by a single line => that entry is not wired to the session)"
          % (step["op"], step["ok"], step["action"] or "-", step["command"] or "-", step["account_delta"]))

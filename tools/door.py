@@ -9,7 +9,7 @@ benchmark、便携包验收与判据都从这里取那串调用：顺序只写�
 
 
 def door(model, motion=None):
-    calls = [("new_project", {}), ("import_model", {"path": model})]
+    calls = [("new_project", {}), ("add_model", {"path": model})]
     if motion is not None:
         calls.append(("open_motion", {"path": motion}))
     return calls

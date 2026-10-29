@@ -39,6 +39,8 @@ namespace gui {
 namespace app_session_detail {
 
 constexpr float kAppSessionAspect = 1.6f;
+//   宿主还没交像素时那一对宽高里的宽度：高度按会话自己的相机宽高比算出来，所以这一格只是一个尺度。
+constexpr int kTheWidthWhenNoPixelsWereHandedIn = 1280;
 
 std::string yes_no(bool value);
 std::string the_injected_save_point();
@@ -49,6 +51,8 @@ std::string without_fail_prefix(const std::string &text);
 std::string one_line_verdict_text(const std::vector<std::string> &lines);
 std::vector<std::string> dialog_notes(const FileDialogResult &answer);
 GizmoSessionRequest gizmo_request_for(const TimelineSession &session, int viewport_width, int viewport_height);
+GizmoSessionRequest gizmo_request_for_an_empty_scene(const TimelineSession &session, int viewport_width,
+                                                     int viewport_height);
 std::string number_text(double value);
 std::string vec3_text(const Vec3 &value);
 bool parse_float_text(const std::string &text, float *out);

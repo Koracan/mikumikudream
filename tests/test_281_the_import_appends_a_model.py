@@ -18,7 +18,7 @@ landed 格）与盘上的字节（工程文件里每一段模型），没有一�
    存盘的字节与导入前逐字节相同。
 四、同一份 PMX 经这一行按两次：两份实例、两个不同的身份（池发号，不按路径去重）。
 五、“这一下是加了一份”是产品自己报的格：那一步报的 command 与答案的 landed 格都是这一行落到的那个
-   入口（import_model），state 那几格说加进去的是第几份、一共几份，答案点名它落到的身份与导入后的模型数。
+   入口（add_model），state 那几格说加进去的是第几份、一共几份，答案点名它落到的身份与导入后的模型数。
    哪一条分支真的跑了不靠一句人话：读的是模型数、当前模型的身份与盘上那两段字节。
 
    票 09 改形：原来这一格点的是"换一份那条路报的是 open_model"，那个入口已经不存在，所以反证里那个
@@ -74,7 +74,7 @@ FRAME = 0
 ACTION = "mmdm_action_import_pmx"
 VMD_ACTION = "mmdm_action_import_vmd"
 MENU = "mmdm_menu_file"
-ROW_LANDING = "import_model"
+ROW_LANDING = "add_model"
 REPLACING = "open_project"
 
 #   产品自己写工程文件时的那一格：每一段模型的身份（票 02/03）。

@@ -97,7 +97,7 @@ def opened_with_two_models(label):
         raise AssertionError("the background host opened no control port at all")
     for name, params in door(PAIR, PAIR_MOTION):
         ask(port, name, **params)
-    ask(port, "import_model", path=PENDULUM)
+    ask(port, "add_model", path=PENDULUM)
     ask(port, "open_motion", path=PENDULUM_MOTION)
     ask(port, "open_camera", path=CAMERA)
     return port

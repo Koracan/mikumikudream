@@ -167,7 +167,7 @@ emit("playing-stopped", **st())
 
 drag(@NEXT@)
 held = st()
-named('import_model', path=OTHER_MODEL)
+named('add_model', path=OTHER_MODEL)
 emit("other-model", held=held, **st())
 '''
 

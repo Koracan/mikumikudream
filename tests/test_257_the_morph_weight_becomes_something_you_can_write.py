@@ -489,7 +489,7 @@ say("CELL stopped", cells())
             if found is None:
                 continue
             out[found.group("tag")] = json.loads(found.group("json"))
-        for tag in ("SAID new_project", "SAID import_model", "SAID open_motion", "SAID set_frame", "SAID hold",
+        for tag in ("SAID new_project", "SAID add_model", "SAID open_motion", "SAID set_frame", "SAID hold",
                     "CELL held", "KEYS held", "SAID focus", "SAID play", "SAID return_while_playing",
                     "CELL after_return", "KEYS after_return", "SAID stop", "CELL stopped"):
             if tag not in out:
@@ -498,7 +498,7 @@ say("CELL stopped", cells())
 
     def test_the_return_is_refused_while_the_beat_runs(self):
         arm = self.playback
-        for tag in ("SAID new_project", "SAID import_model", "SAID open_motion", "SAID set_frame", "SAID hold",
+        for tag in ("SAID new_project", "SAID add_model", "SAID open_motion", "SAID set_frame", "SAID hold",
                     "SAID focus", "SAID play", "SAID stop"):
             self.assertTrue(arm[tag]["ok"], "the setup step %r was refused: %r" % (tag, arm[tag].get("said")))
         self.assertEqual(arm["CELL held"].get("candidate_morphs"), 1,

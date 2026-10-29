@@ -38,6 +38,7 @@ std::string without_the_fail_mark(const std::string &text) {
 }
 
 const char *const kSaveProjectScriptName = "save_project";
+const char *const kAddModelScriptName = "add_model";
 
 bool has_a_real_window() { return QGuiApplication::platformName() != QString::fromUtf8("offscreen"); }
 
@@ -119,6 +120,19 @@ const std::vector<BuiltinScriptDecl> &script_table() {
          "_answer = mmdm.invoke_operator('save_project', path=_path)\n"
          "# the operator's own conclusion is what this row reports: a script relays, it does not\n"
          "# write a second sentence for the same step.\n"
+         "print(_answer['log'][0])\n"},
+        {kAddModelScriptName, OperatorVisibility::Visible,
+         "open a session when there is none, then append the model the person picks and make it the current one",
+         "import mmdm\n"
+         "import mmdm_gui\n"
+         "\n"
+         "# two steps: a model is appended into the scene a session holds, and a session is opened by its own\n"
+         "# entry - so this row reads whether a session is there and opens one only when it is not.\n"
+         "_cell = mmdm.invoke_operator('state')['data']\n"
+         "if not _cell['has_session']:\n"
+         "    mmdm.invoke_operator('new_project')\n"
+         "_path = mmdm_gui.ask_path('open-model')\n"
+         "_answer = mmdm.invoke_operator('add_model', path=_path)\n"
          "print(_answer['log'][0])\n"},
     };
     return table;
@@ -215,11 +229,20 @@ void fill_the_verdict_of_a_script(AppOutcome *outcome, const mmdm::ScriptReport 
 }
 
 AppOutcome run_the_script_row(AppSession &session, WindowSessionAccess &binding, const AppAction &row) {
+    const long long carried_before = session.carried_evidence().generation;
     const mmdm::ScriptReport report = run_builtin_script(row.command, binding);
     AppOutcome outcome;
     outcome.command = row.command;
     outcome.action = row.name;
     fill_the_verdict_of_a_script(&outcome, report);
+    //   这一步问过的路径与它来自哪一格由它内层那一次调用交出（与算子那一行走的是同一处取法）：
+    //   窗口那一行"这个路径是谁给的"因此不因为它是一条脚本而缺席。
+    const AppCarriedEvidence &carried = session.carried_evidence();
+    if (carried.generation != carried_before) {
+        outcome.file_path = carried.file_path;
+        outcome.file_source = carried.file_source;
+        outcome.file_from_queue = carried.file_from_queue;
+    }
     outcome.state = session.state();
     outcome.views = session.views();
     //   一次拒绝也是这一跑里前端做的事：与算子那一行的 fold_the_answer 同一条规则（拒绝落一行）。
