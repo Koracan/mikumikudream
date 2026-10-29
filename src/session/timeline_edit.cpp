@@ -233,6 +233,7 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model
             note_edit_data_may_have_changed();
             cache_.clear();
             frames_.clear();
+            replay_watermarks_.clear();
             //   撤销一次重排之后会话该按哪一份回答：调用者站着的那一份实例（它自己也可能被这一次挪动搬走了）。
             const std::size_t standing_after = index_of_the_model(standing_identity);
             if (standing_after < scene_.models.size())
@@ -487,6 +488,7 @@ bool TimelineSession::move_the_model(int identity, std::size_t to, std::string *
     //   清掉这一帧的驻留状态，让下一次要世界的读按新的顺序重建它。
     cache_.clear();
     frames_.clear();
+    replay_watermarks_.clear();
     if (world_starts_over())
         world_frame_ = -1;
     else
@@ -615,6 +617,7 @@ MotionRange TimelineSession::recompute_the_range(std::size_t model, const std::s
     range.cache_entries_dropped = cache_.size();
     cache_.clear();
     frames_.clear();
+    replay_watermarks_.clear();
     if (world_starts_over()) {
         world_frame_ = -1;
     } else {

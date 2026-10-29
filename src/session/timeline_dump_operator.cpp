@@ -8,6 +8,7 @@
 #include "session/model_usage_cells.h"
 #include "core/env.h"
 
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -28,6 +29,12 @@ using gui::TimelineRun;
 using gui::TimelineStepKind;
 using gui::timeline_run_json;
 using gui::world_start_point_for;
+
+std::string hex_word(std::uint64_t value) {
+    char text[19];
+    std::snprintf(text, sizeof(text), "0x%016llx", static_cast<unsigned long long>(value));
+    return std::string(text);
+}
 
 bool parse_int(const std::string &text, long long &out) {
     if (text.empty())
@@ -104,6 +111,13 @@ std::string request_from_params(const Params &params, TimelineRequest &request, 
             return "timeline_dump needs --no-frame-cache as a switch (" + switch_expectation() + "); nothing was done";
         }
         request.frame_cache = cache_switch != Switch::On;
+    }
+    if (names(params, "world-snapshots")) {
+        Switch snapshot_switch = Switch::On;
+        if (!parse_switch_or_default(value_of(params, "world-snapshots"), Switch::On, &snapshot_switch)) {
+            return "timeline_dump needs --world-snapshots as a switch (" + switch_expectation() + "); nothing was done";
+        }
+        request.world_snapshots = snapshot_switch == Switch::On;
     }
     if (names(params, "preview")) {
         const std::string text = value_of(params, "preview");
@@ -343,6 +357,12 @@ Operator make_timeline_dump_operator() {
          "turn the frame cache off (giving it is 'on'; write --no-frame-cache=off to leave it on); it is only an"
          " accelerator and every byte of the result stays the same",
          "", ParamType::Switch},
+        {"world-snapshots", false,
+         "whether the physics world keeps snapshots of itself (giving it is 'on'; --world-snapshots=off turns them"
+         " off). On, a scrub that goes back puts the world back on the newest snapshot before the frame and only"
+         " replays the tail; off, the world is rebuilt from the start frame and runs every frame again. The bytes"
+         " of a frame are the same either way - the account says how many frames were replayed",
+         "", ParamType::Switch},
         {"camera-aspect", false, aspect_help(), "", ParamType::Number},
         {"digest", false,
          "the frames whose whole-model content digest this run names, comma separated (for example 5 or 5,7)."
@@ -420,7 +440,14 @@ Operator make_timeline_dump_operator() {
             " edit_records=" + std::to_string(run.edit_records_after) + " " +
             gui::model_usage_columns(run.model_usage, run.usage_totals) +
             " asset_parses=" + std::to_string(run.asset_parses) +
-            " identities=" + std::to_string(mmdm::identity_table().size());
+            " identities=" + std::to_string(mmdm::identity_table().size()) +
+            " world_inputs=0x" + hex_word(run.world_inputs_digest) +
+            " world_substeps=" + std::to_string(run.world_substeps) +
+            " world_snapshots=" + std::to_string(run.world_snapshots) +
+            " world_snapshot_interval=" + std::to_string(run.world_snapshot_interval) +
+            " world_restores=" + std::to_string(run.world_restores) +
+            " world_restored_frame=" + std::to_string(run.world_restored_frame) +
+            " world_replayed=" + std::to_string(run.world_replayed_frames);
         result.log.push_back(log_line(LogLevel::Ok, summary));
         result.ok = true;
         return result;

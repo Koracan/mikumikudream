@@ -50,8 +50,10 @@ std::string world_start_point_text(WorldStartPoint point) {
 
 std::string world_rebuild_reason_text(WorldRebuildReason reason) {
     switch (reason) {
-    case WorldRebuildReason::FrameRewound:
-        return std::string("frame-rewound");
+    case WorldRebuildReason::NoSnapshot:
+        return std::string("no-snapshot");
+    case WorldRebuildReason::SnapshotMismatch:
+        return std::string("snapshot-mismatch");
     case WorldRebuildReason::InputsChanged:
         return std::string("world-inputs-changed");
     case WorldRebuildReason::SameFrameRerun:
@@ -59,7 +61,7 @@ std::string world_rebuild_reason_text(WorldRebuildReason reason) {
     case WorldRebuildReason::None:
         break;
     }
-    return std::string("none");
+    return std::string(kWorldRebuildReasonNone);
 }
 
 namespace {
@@ -69,8 +71,8 @@ WorldRebuildReason weakened_rebuild_judgment() {
     if (text == nullptr)
         return WorldRebuildReason::None;
     const std::string name(text);
-    if (name == "frame-rewound")
-        return WorldRebuildReason::FrameRewound;
+    if (name == "no-snapshot")
+        return WorldRebuildReason::NoSnapshot;
     if (name == "world-inputs-changed")
         return WorldRebuildReason::InputsChanged;
     if (name == "same-frame-rerun")
@@ -84,14 +86,18 @@ ExportWorldPolicy::ExportWorldPolicy(WorldStartPoint start) : start_(start), wea
 
 WorldRebuildReason ExportWorldPolicy::rebuild_reason(const PhysicsStepper &stepper, FrameIndex target,
                                                      std::uint64_t wanted_inputs_digest) const {
+    if (tail_rejected_) {
+        tail_rejected_ = false;
+        return WorldRebuildReason::SnapshotMismatch;
+    }
     const PhysicsWorldReadings readings = stepper.readings();
     if (readings.world_frame < 0)
         return WorldRebuildReason::None;
     WorldRebuildReason reason = WorldRebuildReason::None;
-    if (starts_over() && target < readings.world_frame) {
-        reason = WorldRebuildReason::FrameRewound;
-    } else if (wanted_inputs_digest != readings.built_inputs_digest) {
+    if (wanted_inputs_digest != readings.built_inputs_digest) {
         reason = WorldRebuildReason::InputsChanged;
+    } else if (starts_over() && target < readings.world_frame) {
+        reason = stepper.can_rewind_to(target) ? WorldRebuildReason::None : WorldRebuildReason::NoSnapshot;
     } else if (target == readings.world_frame && readings.steps != readings.steps_at_frame_begin) {
         reason = WorldRebuildReason::SameFrameRerun;
     }
@@ -157,12 +163,31 @@ void TimelineSession::apply_seed_preroll() {
         return;
     const SeedPreroll seed = seed_preroll_for(world_policy_.start(), world_profile_);
     owned_stepper_->set_seed_preroll(seed.blend_steps, seed.hold_steps);
+    apply_world_snapshots();
+}
+
+void TimelineSession::apply_world_snapshots() {
+    if (owned_stepper_ == nullptr)
+        return;
+    owned_stepper_->set_world_snapshots(request_.world_snapshots && world_policy_.starts_over());
 }
 
 std::uint64_t TimelineSession::wanted_world_inputs_digest() const {
     if (owned_stepper_ == nullptr)
         return 0;
-    return physics_world_digest(resolve_physics_inputs(world_profile_, request_.substeps), scene_);
+    PhysicsProfile seeded = world_profile_;
+    const SeedPreroll seed = seed_preroll_for(world_policy_.start(), world_profile_);
+    seeded.preroll.blend_steps = seed.blend_steps;
+    seeded.preroll.hold_steps = seed.hold_steps;
+    return physics_world_digest(resolve_physics_inputs(seeded, request_.substeps), scene_);
+}
+
+PhysicsWorldReadings TimelineSession::world_readings() const {
+    return owned_stepper_ != nullptr ? owned_stepper_->readings() : PhysicsWorldReadings{};
+}
+
+PhysicsSnapshotReadings TimelineSession::snapshot_readings() const {
+    return owned_stepper_ != nullptr ? owned_stepper_->snapshot_readings() : PhysicsSnapshotReadings{};
 }
 
 WorldRebuildReason TimelineSession::advance_world_policy(FrameIndex seed_frame) {
@@ -203,6 +228,7 @@ PreviewSwitchReadings TimelineSession::switch_preview(WorldStartPoint point) {
     world_policy_ = ExportWorldPolicy(point);
     meta_.world_start = world_start_point_text(point);
     frames_.clear();
+    replay_watermarks_.clear();
 
     if (point == WorldStartPoint::StartFrame) {
         cache_.clear();
@@ -293,6 +319,7 @@ PhysicsResetReadings TimelineSession::reset_physics() {
     world_frame_ = static_cast<int>(frame);
     world_results_stale_ = false;
     frames_.clear();
+    replay_watermarks_.clear();
     readings.world_frame_after = world_frame_;
     readings.evaluations_after = evaluations_;
     readings.requests_total = rebuild_requests_;
@@ -352,9 +379,9 @@ bool TimelineSession::continue_the_world_one_beat() {
 bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample) {
     const FrameIndex start = static_cast<FrameIndex>(request_.start_frame);
     const FrameIndex phys_before = static_cast<FrameIndex>(world_frame_);
-    const bool backwards = world_frame_ != -1 && target < world_frame_;
     const bool starts_over = world_starts_over();
     FrameIndex from = start;
+    FrameIndex restored = -1;
     if (world_frame_ == -1) {
         from = start;
     } else if (target > world_frame_) {
@@ -362,11 +389,7 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
     } else if (target == world_frame_) {
         from = target;
     } else if (starts_over) {
-        from = start;
-        log_.push_back("[INFO] timeline: scrubbing backwards (the world is at " + std::to_string(world_frame_) +
-                       " frames, the target " + std::to_string(target) +
-                       "): the physics world is REBUILT from the start frame (" + std::to_string(start) +
-                       ") and runs continuously to the target frame");
+        from = put_the_world_back(target, &restored);
     } else {
         from = target;
     }
@@ -377,41 +400,55 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
         }
         return true;
     }
-    {
-        PhaseTimer timer(Phase::EvaluationReplay);
-        for (FrameIndex frame = from; frame <= target; frame++) {
-            const WorldRebuildReason rebuilt = advance_world_policy(frame);
-            if (rebuilt != WorldRebuildReason::None) {
-                rewinds_++;
-                log_.push_back("[INFO] timeline: the physics world was rebuilt at frame " + std::to_string(frame) +
-                               " (" + world_rebuild_reason_text(rebuilt) + ")");
-                if (sample != nullptr)
-                    sample->world_rebuild_reason = world_rebuild_reason_text(rebuilt);
+    FrameIndex replayed_from = from;
+    for (int attempt = 0; attempt < 2; attempt++) {
+        FrameIndex mismatch = -1;
+        {
+            PhaseTimer timer(Phase::EvaluationReplay);
+            for (FrameIndex frame = replayed_from; frame <= target; frame++) {
+                const WorldRebuildReason rebuilt = advance_world_policy(frame);
+                if (rebuilt != WorldRebuildReason::None) {
+                    rewinds_++;
+                    log_.push_back("[INFO] timeline: the physics world was rebuilt at frame " + std::to_string(frame) +
+                                   " (" + world_rebuild_reason_text(rebuilt) + ")");
+                    if (sample != nullptr)
+                        sample->world_rebuild_reason = world_rebuild_reason_text(rebuilt);
+                    world_from_a_snapshot_ = false;
+                }
+                evaluator_->evaluate(scene_, frame);
+                run_the_ik_half(frame);
+                evaluations_++;
+                the_resident_state_holds_this_edit_version();
+                note_the_replayed_frame(frame, &mismatch);
             }
-            evaluator_->evaluate(scene_, frame);
-            run_the_ik_half(frame);
-            evaluations_++;
-            the_resident_state_holds_this_edit_version();
         }
+        if (mismatch < 0 || !world_from_a_snapshot_ || attempt != 0)
+            break;
+        //   A frame this session had already computed came out of the snapshot path with other bytes: the world
+        //   cannot be put back on that snapshot exactly, so it is discarded and this seek is run again from the
+        //   start frame - once - rather than handing back a frame that is not the frame it names.
+        log_.push_back("[WARN] timeline: the world snapshot could not be put back exactly (frame " +
+                       std::to_string(mismatch) +
+                       " no longer carries the bytes it had the first time): the physics world is discarded and this"
+                       " seek is run again from the start frame (" +
+                       std::to_string(start) + "), once");
+        if (sample != nullptr)
+            sample->world_rebuild_reason = world_rebuild_reason_text(WorldRebuildReason::SnapshotMismatch);
+        world_policy_.reject_the_tail();
+        restored = -1;
+        replayed_from = start;
     }
-    const bool was_backwards = backwards;
+    const long long replayed =
+        restored >= 0 && target >= replayed_from ? static_cast<long long>(target - replayed_from) + 1 : 0;
+    world_from_a_snapshot_ = restored >= 0;
+    replayed_after_snapshot_ += replayed;
     world_frame_ = target;
     world_results_stale_ = false;
-    if (was_backwards && starts_over && owned_stepper_ != nullptr) {
-        if (!owned_stepper_->report().world_rewound) {
-            note_warning(
-                "timeline.rewind_not_reported",
-                "scrubbed back to frame " + std::to_string(target) +
-                    ", but the physics stepper did NOT report "
-                    "world-rewound - the world may keep running with the history of the previous segment (the rebuild-from-the-start-frame"
-                    " that the start frame requires did not happen). The retroactive byte acceptance for the same frame is in the frame_mismatch below.");
-        } else if (sample != nullptr) {
-            sample->rewound = true;
-        }
-    }
     if (sample != nullptr) {
         sample->phys_world_frame = phys_before;
         sample->world_frame_after = static_cast<FrameIndex>(world_frame_);
+        sample->world_restored_frame = restored;
+        sample->world_replayed = replayed;
         sample->physics_advanced = owned_stepper_ != nullptr && owned_stepper_->last_frame_advanced();
     }
     return true;

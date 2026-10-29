@@ -81,6 +81,19 @@ class SubstepInjector final : public PhysicsStepper {
     PhysicsContactStats contacts() const override { return inner_.contacts(); }
     void current_body_samples(std::vector<PhysicsBodySample> &out) const override { inner_.current_body_samples(out); }
 
+    void capture_world_snapshot(const Scene &scene, PhysicsWorldSnapshot &out) const override {
+        inner_.capture_world_snapshot(scene, out);
+    }
+    bool restore_world_snapshot(Scene &scene, const PhysicsWorldSnapshot &snapshot) override {
+        return inner_.restore_world_snapshot(scene, snapshot);
+    }
+    bool can_rewind_to(FrameIndex target) const override { return inner_.can_rewind_to(target); }
+    FrameIndex restore_nearest_snapshot(Scene &scene, FrameIndex target) override {
+        return inner_.restore_nearest_snapshot(scene, target);
+    }
+    PhysicsSnapshotReadings snapshot_readings() const override { return inner_.snapshot_readings(); }
+    void set_world_snapshots(bool on) override { return inner_.set_world_snapshots(on); }
+
   private:
     PhysicsStepper &inner_;
     std::string mode_;
@@ -158,6 +171,19 @@ class InputChangeInjector final : public PhysicsStepper {
     bool last_frame_advanced() const override { return inner_.last_frame_advanced(); }
     PhysicsContactStats contacts() const override { return inner_.contacts(); }
     void current_body_samples(std::vector<PhysicsBodySample> &out) const override { inner_.current_body_samples(out); }
+
+    void capture_world_snapshot(const Scene &scene, PhysicsWorldSnapshot &out) const override {
+        inner_.capture_world_snapshot(scene, out);
+    }
+    bool restore_world_snapshot(Scene &scene, const PhysicsWorldSnapshot &snapshot) override {
+        return inner_.restore_world_snapshot(scene, snapshot);
+    }
+    bool can_rewind_to(FrameIndex target) const override { return inner_.can_rewind_to(target); }
+    FrameIndex restore_nearest_snapshot(Scene &scene, FrameIndex target) override {
+        return inner_.restore_nearest_snapshot(scene, target);
+    }
+    PhysicsSnapshotReadings snapshot_readings() const override { return inner_.snapshot_readings(); }
+    void set_world_snapshots(bool on) override { return inner_.set_world_snapshots(on); }
 
     bool observed() const { return observed_; }
     bool rewound() const { return rewound_; }

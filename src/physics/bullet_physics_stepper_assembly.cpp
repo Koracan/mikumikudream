@@ -33,6 +33,7 @@ btRigidBody *BulletPhysicsStepper::Impl::find_body(std::size_t model_index, int 
 }
 
 void BulletPhysicsStepper::Impl::build(Scene &scene, const PhysicsProfile &profile, PhysicsRunReport &report) {
+    snapshots.clear();
     config = std::make_unique<btDefaultCollisionConfiguration>();
     dispatcher = std::make_unique<btCollisionDispatcher>(config.get());
     broadphase = std::make_unique<btDbvtBroadphase>();

@@ -3,6 +3,7 @@
 #pragma once
 
 #include "core/physics_report.h"
+#include "core/physics_snapshot.h"
 #include "core/scene.h"
 
 #include <string>
@@ -34,6 +35,9 @@ struct PhysicsWorldReadings {
     long long steps = 0;
     long long steps_at_frame_begin = 0;
     std::uint64_t built_inputs_digest = 0;
+    int substeps = 0;
+    double step_seconds = 0.0;
+    bool advanced_this_frame = false;
 };
 
 struct PhysicsWorldRebuildNote {
@@ -78,6 +82,32 @@ class PhysicsStepper {
     virtual bool last_frame_advanced() const { return false; }
     virtual PhysicsContactStats contacts() const { return PhysicsContactStats{}; }
     virtual void current_body_samples(std::vector<PhysicsBodySample> &out) const { out.clear(); }
+
+    // The two holes a world state travels through: every number the world holds that also has a setter. The scene
+    // is a parameter because the pose channel a frame wrote back into is part of that state. A stepper that keeps
+    // no state of its own leaves both alone.
+    virtual void capture_world_snapshot(const Scene &scene, PhysicsWorldSnapshot &out) const {
+        (void)scene;
+        out = PhysicsWorldSnapshot{};
+    }
+    virtual bool restore_world_snapshot(Scene &scene, const PhysicsWorldSnapshot &snapshot) {
+        (void)scene;
+        (void)snapshot;
+        return false;
+    }
+    // Whether a snapshot strictly before the target is there to put the world back on.
+    virtual bool can_rewind_to(FrameIndex target) const {
+        (void)target;
+        return false;
+    }
+    // Puts the world back on the newest snapshot strictly before the target and answers its frame (-1: none).
+    virtual FrameIndex restore_nearest_snapshot(Scene &scene, FrameIndex target) {
+        (void)scene;
+        (void)target;
+        return -1;
+    }
+    virtual PhysicsSnapshotReadings snapshot_readings() const { return PhysicsSnapshotReadings{}; }
+    virtual void set_world_snapshots(bool on) { (void)on; }
 };
 
 class NullPhysicsStepper final : public PhysicsStepper {
