@@ -4,6 +4,7 @@
 #include "core/scene.h"
 #include "eval/gesture_override.h"
 #include "eval/math.h"
+#include "eval/model_workers.h"
 #include "eval/motion_sampler.h"
 #include "eval/skinning.h"
 
@@ -72,9 +73,15 @@ class SkeletonEvaluator {
     void clear_gesture_override() { gesture_ = GestureOverride{}; }
     const GestureOverride &gesture_override() const { return gesture_; }
 
-    void evaluate(Scene &scene, FrameIndex frame);
+    //   Which models want their skin in the SAME round as the trip after the physics write-back: a beat that
+    //   needs both halves wakes the workers twice, never three times (once for the FK pass, once for the trip
+    //   the physics left behind with the skin on its tail), and never once per model.
+    enum class SkinTheModels { None, EveryModel, TheOneThisCallNames };
 
-    void republish_after_physics(Scene &scene, FrameIndex frame);
+    void evaluate(Scene &scene, FrameIndex frame, SkinTheModels skin = SkinTheModels::None, std::size_t skin_model = 0);
+
+    void republish_after_physics(Scene &scene, FrameIndex frame, SkinTheModels skin = SkinTheModels::None,
+                                 std::size_t skin_model = 0);
 
     //   The trip that runs after the physics write-back: the physics pose and the pass over the bones
     //   that deform after it, on the state the last evaluation left. It never re-samples the motion,
@@ -127,6 +134,14 @@ class SkeletonEvaluator {
 
     void skin(const Scene &scene, std::size_t model_index);
 
+    //   The per-model work's threads: how many this evaluator may run on (the caller included), how many of
+    //   them are threads of their own, and the rounds and per-model jobs that work has paid for so far.
+    int model_threads() const;
+    int resident_model_threads() const;
+    long long model_rounds() const;
+    long long model_jobs() const;
+    long long model_thread_starts() const;
+
     const std::vector<ModelEvaluation> &results() const { return results_; }
     //   求值之后、蒙皮之前的那一半要写这一帧的姿态：控制器那几条约束的链上骨旋转由 src/eval/ik_apply
     //   解出来写回这里，蒙皮与摘要读的就是它（这是这一层唯一的第二个写入口）。
@@ -142,6 +157,14 @@ class SkeletonEvaluator {
 
   private:
     FrameIndex resolve_start_frame(FrameIndex frame);
+    //   The rows the per-model fan-out writes: sized before a round, so no job grows a vector another job reads.
+    void reserve_the_per_model_rows(std::size_t models);
+    //   The models' warning lines merged into the evaluator's own list: model order, one line per code.
+    void merge_the_warnings();
+    //   The frame the per-model workers sample (the beat's own, unless a counter-proof arm asks otherwise).
+    FrameIndex the_frame_this_beat_samples(FrameIndex frame);
+    //   The trip the physics write-back leaves behind, with the skin pass on its tail: one round.
+    void the_trip_after_the_write_back(const Scene &scene, SkinTheModels skin, std::size_t skin_model);
 
     //   The motion a sampler is bound to: the five containers it read the names out of, by address and
     //   count. A key's own value is not part of it -- the sampler reads the keys through those containers
@@ -202,6 +225,9 @@ class SkeletonEvaluator {
     //   state build). It never shrinks: a row is what that model cost, not what is resident now.
     std::vector<ModelUsage> model_usage_;
     ModelUsage &usage_of(std::size_t model_index);
+    //   The threads the per-model work runs on, and their account: both live as long as this evaluator does,
+    //   so a beat never pays for a thread and the round/job counts belong to one reading.
+    std::unique_ptr<ModelWorkers> workers_;
 };
 
 }
