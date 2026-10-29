@@ -38,6 +38,8 @@ from test_62_viewport_timeline_binding import (  # noqa: E402
 #   顶点流是八格 float（位置 / 法线 / uv），索引是四字节一个的整数：两条流的步长。
 VERTEX_STRIDE = 32
 INDEX_STRIDE = 4
+#   这台样机自己声明了 4 根骨（产品那边一读就有；这里写死的是资产的事实，不是产品的中间量）。
+FIXTURE_BONES = 4
 
 
 #   这一族读的是产品自己印出来的格名：上传账那条读数里的名字就是这几个。
@@ -156,7 +158,12 @@ class TheViewportRebuildsOnlyWhatChangedTest(unittest.TestCase):
                          "the grid and the axes did not change between the two beats, yet the world-line buffer"
                          " was built %d time(s)" % int(reading["cells"]["created_world_line_buffers"]))
 
-    def test_the_vertex_stream_is_uploaded_when_the_batch_identity_changed(self):
+    def test_the_per_beat_half_is_uploaded_when_the_batch_identity_changed(self):
+        """改了哪一句：原来这一臂判"批次身份变了那一拍把整条顶点流重传"（uploaded_vertex_bytes = 整条流），
+        现在顶点流是资产那一半，身份变了只重传这一拍的骨矩阵流 —— 判的是 uploaded_bone_matrix_bytes =
+        (骨数 + 1) × 64，而 uploaded_vertex_bytes 与 uploaded_index_bytes 都是 0。
+        不是弱化：这一臂原来证明的是"换了一拍就把该重传的传上去"，现在同一句话落在新的那一半上，
+        而且加了一条原来没有的：换了拍之后静置那一半一个字节都没动。"""
         reading = self.d3d11
         beat = self.changed_beat(reading)
         self.assertIsNotNone(
@@ -166,43 +173,66 @@ class TheViewportRebuildsOnlyWhatChangedTest(unittest.TestCase):
             % reading["blob"])
         change = reading["viewports"][beat]
         whole = self.whole_stream({"viewport": change})
+        #   那一半读得成"行数 x 64"：行数由产品自己报，字节数与它对得上才算数。
+        rows = int(change["upload_bone_matrix_rows"])
+        self.assertGreater(rows, 0, "op #%d transferred no bone matrix row at all" % beat)
+        self.assertEqual(int(change["upload_bone_matrix_bytes"]), rows * 64,
+                         "the beat whose batch identity changed (op #%d) transferred %s byte(s) of bone matrices"
+                         " and %d row(s): that half is rows x 64 = %d"
+                         % (beat, change["upload_bone_matrix_bytes"], rows, rows * 64))
+        self.assertEqual(rows, (FIXTURE_BONES + 1) * whole["instances"],
+                         "the beat carries %d bone matrix row(s), expected (%d bones + 1) x %d instance(s)"
+                         % (rows, FIXTURE_BONES, whole["instances"]))
         self.assertEqual(int(change["upload_vertex_bytes"]), whole["vertices"],
-                         "the upload_vertex_bytes cell of the beat whose batch identity changed (op #%d) reads"
-                         " %s byte(s), expected the whole stream (%d bytes): the accounting must not become the"
-                         " updated part" % (beat, change["upload_vertex_bytes"], whole["vertices"]))
-        self.assertGreater(int(change["upload_vertex_bytes"]), 0,
-                         "op #%d is the beat whose batch identity changed (%s) and it transferred no vertex"
-                         " byte at all: the whole vertex stream has to go up again"
-                         % (beat, change["upload_identity"]))
+                         "the [VIEWPORT] upload_vertex_bytes cell of op #%d reads %s; that cell is the whole vertex"
+                         " stream the batch carries (it is not what was transferred), and this batch carries %d"
+                         " byte(s)" % (beat, change["upload_vertex_bytes"], whole["vertices"]))
         ledger = reading["viewport"]
+        cells = reading["cells"]
+        self.assertEqual(int(cells["uploaded_vertex_bytes"]), 0,
+                         "the upload ledger says %s vertex byte(s) really went up on that beat: the still mesh"
+                         " belongs to the asset, so a change of beat must not re-send it"
+                         % cells["uploaded_vertex_bytes"])
         if (int(ledger["uploads"]) == int(change["uploads"])
                 and ledger["upload_identity"] == change["upload_identity"]):
-            cells = reading["cells"]
-            self.assertEqual(int(cells["uploaded_vertex_bytes"]), whole["vertices"],
+            self.assertEqual(int(cells["uploaded_bone_matrix_bytes"]), rows * 64,
                              "the upload ledger's last record is still the beat whose batch identity changed"
-                             " (the upload count did not grow past op #%d), yet its uploaded_vertex_bytes cell"
-                             " reads %s, expected the whole stream (%d bytes)"
-                             % (beat, cells["uploaded_vertex_bytes"], whole["vertices"]))
+                             " (the upload count did not grow past op #%d), yet its uploaded_bone_matrix_bytes"
+                             " cell reads %s, expected %d" % (beat, cells["uploaded_bone_matrix_bytes"], rows * 64))
+            self.assertEqual(int(cells["uploaded_vertex_bytes"]), 0,
+                             "the same record reports %s vertex byte(s): the still mesh was re-sent"
+                             % cells["uploaded_vertex_bytes"])
         print("[T177-upload] the beat whose batch identity changed is op #%d: identity=%s batch=%s"
-              " upload_vertex_bytes=%s (whole stream %d); the ledger's upload count %s -> %s"
+              " upload_bone_matrix_bytes=%s (%d rows of 64); the batch's whole vertex stream %s; uploads %s -> %s"
               % (beat, change["upload_identity"], change["conclusion_batch_sha256"],
-                 change["upload_vertex_bytes"], whole["vertices"], change["uploads"], ledger["uploads"]))
+                 change["upload_bone_matrix_bytes"], rows, change["upload_vertex_bytes"], change["uploads"],
+                 ledger["uploads"]))
 
-    def test_a_backend_that_is_not_direct3d11_creates_the_vertex_buffer_again_every_beat(self):
-        """反例臂：后端判断报出别的名字（产品已有那一格）时，新建数必须回到每拍 1。"""
+    def test_a_backend_that_is_not_direct3d11_creates_the_beat_buffer_again_every_beat(self):
+        """反例臂：后端判断报出别的名字（产品已有那一格）时，每拍那一半的缓冲必须每拍重建。
+
+        改形：原来判的是顶点缓冲（那时整条顶点流都是每拍那一半）；顶点流进了资产那一半之后，
+        同一条前提落在骨矩阵缓冲上（它才是现在每拍重传的那两格），而顶点缓冲在后端说谎的那一臂上
+        依旧只建一次 —— 加这一条是要它别跟着一起重建。"""
         reading = self.other_backend
         self.assert_a_beat_after_the_first_one(reading)
         whole = self.whole_stream(reading)
-        self.assertEqual(int(reading["cells"]["created_vertex_buffers"]), whole["instances"],
-                         "the backend judgment reported a backend that is not Direct3D11, so the vertex buffer"
-                         " has to be created again on every beat: the cells read %d, expected %d"
-                         % (int(reading["cells"]["created_vertex_buffers"]), whole["instances"]))
-        self.assertEqual(int(reading["cells"]["uploaded_vertex_bytes"]), whole["vertices"],
-                         "the whole vertex stream must still be transferred on that backend: %d byte(s),"
-                         " expected %d" % (int(reading["cells"]["uploaded_vertex_bytes"]), whole["vertices"]))
+        self.assertEqual(int(reading["cells"]["created_bone_matrix_buffers"]), 2 * whole["instances"],
+                         "the backend judgment reported a backend that is not Direct3D11, so the two per-beat"
+                         " buffers (bone matrices and morph weights) have to be created again on every beat:"
+                         " the cells read %d, expected %d"
+                         % (int(reading["cells"]["created_bone_matrix_buffers"]), 2 * whole["instances"]))
+        self.assertGreater(int(reading["cells"]["uploaded_bone_matrix_bytes"]), 0,
+                           "that beat transferred no bone matrix byte at all")
+        self.assertEqual(int(reading["cells"]["created_vertex_buffers"]), 0,
+                         "the still mesh is already resident (the asset geometry did not change), yet %d vertex"
+                         " buffer(s) were created again" % int(reading["cells"]["created_vertex_buffers"]))
         self.assertEqual(int(self.d3d11["cells"]["created_vertex_buffers"]), 0,
                          "on Direct3D11 the vertex buffer is reused (the capacity did not change), so the"
                          " created count reads %d" % int(self.d3d11["cells"]["created_vertex_buffers"]))
+        self.assertEqual(int(self.d3d11["cells"]["created_bone_matrix_buffers"]), 0,
+                         "on Direct3D11 the per-beat buffers are reused (the capacity did not change), so the"
+                         " created count reads %d" % int(self.d3d11["cells"]["created_bone_matrix_buffers"]))
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -39,12 +39,31 @@ constexpr float kSphereUvYSign = -1.0f;
 //   MMD 自己的成图对照定出来（见这条常量旁边那一份读数）。
 constexpr float kAmbientShare = 0.0f;
 
+//   骨矩阵流能放几根骨（顶点着色器里那条 cbuffer 的长度就是它）：每骨一行 mat4，外加最后一行单位矩阵。
+//   一具骨架超过这个数就是具名拒绝，不是画一半。
+constexpr std::size_t kSkinBoneLimit = 256;
+//   形态权重每四个一行；模型管线按这个行数声明那条 cbuffer。
+constexpr std::size_t kSkinMorphRows = 256;
+constexpr std::size_t kSkinMorphLimit = kSkinMorphRows * 4;
+
 // 渲染到纹理核心：设备、渲染目标、一对像素、一批帧视图、一份显示选项进来，这一帧就画出去。
 // 视口控件是它的第一个调用方。它不拥有调用方的渲染目标，只拥有自己建的管线、uniform 与几何 buffer。
 struct RenderCoreInstance {
-    // 交错顶点流，每顶点 cpu_render::kViewportVertexFloats 个 float；模型管线只声明位置与法线两组。
+    //   不变的那一半：静置顶点流（每顶点 cpu_render::kViewportVertexFloats 格）与每顶点的那条蒙皮属性
+    //   （cpu_render::kSkinAttributeFloats 格），以及形态的顶点偏移表。它们只在资产换的那一刻重传。
     const float *vertices = nullptr;
     std::size_t vertex_floats = 0;
+    const float *skin_attributes = nullptr;
+    std::size_t attribute_floats = 0;
+    const float *morph_hits = nullptr;
+    std::size_t morph_hit_count = 0;
+    //   每拍变的那一半：骨矩阵流（每骨一行 + 最后一行单位矩阵）与形态权重，以及这一半的版本号
+    //   （版本没变 = 那些字节已经在设备上）。
+    const Mat4 *bone_matrices = nullptr;
+    std::size_t bone_count = 0;
+    const float *morph_weights = nullptr;
+    std::size_t morph_weight_count = 0;
+    const char *bone_stream_version = nullptr;
     const std::uint32_t *indices = nullptr;
     std::size_t index_count = 0;
     // 一次绘制一段；颜色来自这一段自己的 diffuse。
@@ -84,7 +103,7 @@ struct RenderCoreFrame {
     std::vector<RenderCoreWire> in_the_world;
     //   世界线那一族的身份（显示声明）：变了才重建那一条线，没变就留着上一拍那一份。
     std::size_t world_line_identity = 0;
-    //   这一批的身份：顶点流按它决定重传还是命中（身份没变 = 姿态没变 = 那些字节已经在设备上）。
+    //   这一批的身份：账与读数按它说"这是哪一批"（顶点流本身按资产几何的身份决定传不传）。
     std::string batch_identity;
     // 像素坐标的线（左上角原点、y 向下）：手柄，不写也不看深度。
     std::vector<RenderCoreWire> on_the_screen;
@@ -104,8 +123,12 @@ class RenderCore {
     // 这一次上传的账；身份不在这里，那是调用方自己那一批的事。
     struct Upload {
         std::size_t instances = 0;
+        //   不变的那一半（整条静置顶点流与索引流）：只在资产换的那一刻传。
         std::size_t vertex_bytes = 0;
         std::size_t index_bytes = 0;
+        //   每拍变的那一半：骨矩阵流与形态权重。这一批每拍真的动的是这两格。
+        std::size_t bone_matrix_bytes = 0;
+        std::size_t morph_weight_bytes = 0;
         //   这一拍新建了几个缓冲、传了多少字节、凭什么跳过。
         UploadFacts facts;
     };
@@ -145,6 +168,10 @@ class RenderCore {
     // 模型管线的着色资源布局要一份"有一段材质"的样子，建管线时还不知道这一帧有几段：这一份占位。
     QRhiBuffer *placeholder_material_buffer_ = nullptr;
     QRhiShaderResourceBindings *placeholder_material_resources_ = nullptr;
+    //   模型管线的布局里还有"一条骨矩阵流、一条形态权重、一条形态偏移表"这几格：同样只给布局看。
+    QRhiBuffer *placeholder_bone_buffer_ = nullptr;
+    QRhiBuffer *placeholder_morph_weight_buffer_ = nullptr;
+    QRhiBuffer *placeholder_morph_hit_buffer_ = nullptr;
     //   一台设备一张贴图表：白 = 没挂贴图、品红 = 挂了解不开，两张标记与采样器都随它一起建、一起删。
     TextureTable textures_;
     // 一帧的每段材质 uniform 与逐段的着色资源（绘制时只切换这一族）。
@@ -169,15 +196,26 @@ class RenderCore {
     QRhiGraphicsPipeline *screen_triangle_pipeline_ = nullptr;
     QRhiBuffer *screen_triangle_buffer_ = nullptr;
     std::size_t screen_triangle_capacity_ = 0;
-    std::vector<QRhiBuffer *> vertex_buffers_;
+    //   一份实例在设备上的那几族缓冲：不变的那一半按资产几何的身份命中，每拍变的那一半按版本号命中。
+    struct InstanceBuffers {
+        QRhiBuffer *vertices = nullptr;
+        QRhiBuffer *attributes = nullptr;
+        QRhiBuffer *morph_hits = nullptr;
+        QRhiBuffer *bone_matrices = nullptr;
+        QRhiBuffer *morph_weights = nullptr;
+        std::size_t asset_geometry_id = 0;
+        std::size_t vertex_bytes = 0;
+        std::size_t attribute_bytes = 0;
+        std::size_t morph_hit_count = 0;
+        std::string bone_stream_version;
+    };
+    std::vector<InstanceBuffers> skinned_;
     std::vector<QRhiBuffer *> index_buffers_;
     std::vector<std::uint32_t> index_counts_;
-    //   上一拍每一份实例用的资产几何身份：身份没变就命中（那一族不重建、不重传）。
+    //   上一拍每一份实例用的资产几何身份：身份没变就命中（材质段那一族按它决定重建与否）。
     std::vector<std::size_t> asset_geometry_ids_;
     //   上一拍世界线那一族的身份。
     std::size_t world_line_identity_ = 0;
-    //   上一拍这一批的身份：顶点流按它决定重传还是命中。
-    std::string last_batch_identity_;
     bool ready_ = false;
 };
 

@@ -28,6 +28,10 @@ struct Point {
     long long skin_count = 0;
     long long skinned_vertices = 0;
     long long skin_containers = 0;
+    //   这一批的每拍那一半：骨矩阵的行数与字节（行数 x 64）加上形态权重的字节。
+    long long bone_matrix_rows = 0;
+    long long bone_matrix_bytes = 0;
+    long long morph_weight_bytes = 0;
     long long streams = 0;
     std::string batch;
 };
@@ -71,6 +75,9 @@ void measure(Walk &walk, const std::string &name) {
     point.skin_count = static_cast<long long>(scene.skin_count);
     point.skinned_vertices = evaluator.skinned_vertices() - walk.skinned_vertices;
     point.skin_containers = evaluator.skin_containers() - walk.skin_containers;
+    point.bone_matrix_rows = static_cast<long long>(scene.bone_matrix_rows);
+    point.bone_matrix_bytes = static_cast<long long>(scene.bone_matrix_bytes);
+    point.morph_weight_bytes = static_cast<long long>(scene.morph_weight_bytes);
     walk.skinned_vertices = evaluator.skinned_vertices();
     walk.skin_containers = evaluator.skin_containers();
     if (scene.identity != walk.last_identity) {
@@ -211,10 +218,12 @@ int main(int argc, char **argv) {
     for (const Point &point : points) {
         std::printf("KEEP name=%s frames=%d beats=%d runtime_builds=%lld sampler_builds=%lld fk=%lld"
                     " write_backs=%lld after_physics=%lld pose_serial=%lld skin_count=%lld"
-                    " skinned_vertices=%lld skin_containers=%lld streams=%lld batch=%s cells=14\n",
+                    " skinned_vertices=%lld skin_containers=%lld bone_matrix_rows=%lld bone_matrix_bytes=%lld"
+                    " morph_weight_bytes=%lld streams=%lld batch=%s cells=17\n",
                     point.name.c_str(), point.frames, point.beats, point.runtime_builds, point.sampler_builds, point.fk,
                     point.write_backs, point.after_physics, point.pose_serial, point.skin_count, point.skinned_vertices,
-                    point.skin_containers, point.streams, point.batch.c_str());
+                    point.skin_containers, point.bone_matrix_rows, point.bone_matrix_bytes, point.morph_weight_bytes,
+                    point.streams, point.batch.c_str());
     }
     return 0;
 }

@@ -1033,6 +1033,9 @@ MainWindow::ViewportLedger MainWindow::viewport_ledger() const {
     ledger.last_identity = records.back().identity;
     ledger.last_scene_frame = records.back().frame;
     ledger.last_vertex_bytes = records.back().vertex_bytes;
+    ledger.last_bone_matrix_rows = records.back().facts.uploaded_bone_matrix_rows;
+    ledger.last_bone_matrix_bytes = records.back().facts.uploaded_bone_matrix_bytes;
+    ledger.last_morph_weight_bytes = records.back().facts.uploaded_morph_weight_bytes;
     return ledger;
 }
 

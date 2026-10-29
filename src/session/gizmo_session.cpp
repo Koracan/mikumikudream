@@ -254,6 +254,9 @@ std::string upload_evidence_json(const GizmoUploadEvidence &evidence) {
     out += ",\"digest\":" + json::quote(evidence.digest);
     out += ",\"vertex_bytes\":" + json::integer(static_cast<long long>(evidence.vertex_bytes));
     out += ",\"index_bytes\":" + json::integer(static_cast<long long>(evidence.index_bytes));
+    out += ",\"bone_matrix_sha256\":" + json::quote(evidence.bone_matrix_sha256);
+    out += ",\"bone_matrix_rows\":" + json::integer(static_cast<long long>(evidence.bone_matrix_rows));
+    out += ",\"morph_weight_bytes\":" + json::integer(static_cast<long long>(evidence.morph_weight_bytes));
     out += ",\"camera_matrix_sha256\":" + json::quote(evidence.camera_matrix_sha256);
     out += ",\"instance0_vertex_sha256\":" + json::quote(evidence.instance0_vertex_sha256);
     out += ",\"instance0_index_sha256\":" + json::quote(evidence.instance0_index_sha256);

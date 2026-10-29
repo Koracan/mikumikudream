@@ -178,11 +178,19 @@ OperatorResult the_upload_ledger(const Params &params, InteractionContext &ctx) 
         ",\"asset_parses\":" + json::integer(asset_parses) +
         ",\"asset_geometry_hits\":" + json::integer(static_cast<long long>(asset_geometry_hits)) +
         ",\"created_vertex_buffers\":" + json::integer(static_cast<long long>(facts.created_vertex_buffers)) +
+        ",\"created_skin_attribute_buffers\":" +
+        json::integer(static_cast<long long>(facts.created_skin_attribute_buffers)) +
         ",\"created_index_buffers\":" + json::integer(static_cast<long long>(facts.created_index_buffers)) +
         ",\"created_material_buffers\":" + json::integer(static_cast<long long>(facts.created_material_buffers)) +
         ",\"created_world_line_buffers\":" + json::integer(static_cast<long long>(facts.created_world_line_buffers)) +
+        ",\"created_bone_matrix_buffers\":" + json::integer(static_cast<long long>(facts.created_bone_matrix_buffers)) +
         ",\"uploaded_vertex_bytes\":" + json::integer(static_cast<long long>(facts.uploaded_vertex_bytes)) +
+        ",\"uploaded_skin_attribute_bytes\":" +
+        json::integer(static_cast<long long>(facts.uploaded_skin_attribute_bytes)) +
         ",\"uploaded_index_bytes\":" + json::integer(static_cast<long long>(facts.uploaded_index_bytes)) +
+        ",\"uploaded_bone_matrix_bytes\":" + json::integer(static_cast<long long>(facts.uploaded_bone_matrix_bytes)) +
+        ",\"uploaded_bone_matrix_rows\":" + json::integer(static_cast<long long>(facts.uploaded_bone_matrix_rows)) +
+        ",\"uploaded_morph_weight_bytes\":" + json::integer(static_cast<long long>(facts.uploaded_morph_weight_bytes)) +
         ",\"skipped\":" + json::quote(facts.skipped) + "}";
     const std::string the_uploads_sentence =
         a_record_exists
@@ -208,11 +216,18 @@ OperatorResult the_upload_ledger(const Params &params, InteractionContext &ctx) 
                    " (this process parsed that many model files, and that many instances of this batch hit the"
                    " asset geometry the session already held); this batch identity=" +
                    ledger.last_identity + " created_vertex_buffers=" + std::to_string(facts.created_vertex_buffers) +
+                   " created_skin_attribute_buffers=" + std::to_string(facts.created_skin_attribute_buffers) +
                    " created_index_buffers=" + std::to_string(facts.created_index_buffers) +
                    " created_material_buffers=" + std::to_string(facts.created_material_buffers) +
                    " created_world_line_buffers=" + std::to_string(facts.created_world_line_buffers) +
-                   " uploaded_vertex_bytes=" + std::to_string(facts.uploaded_vertex_bytes) + " uploaded_index_bytes=" +
-                   std::to_string(facts.uploaded_index_bytes) + " skipped=" + facts.skipped));
+                   " created_bone_matrix_buffers=" + std::to_string(facts.created_bone_matrix_buffers) +
+                   " uploaded_vertex_bytes=" + std::to_string(facts.uploaded_vertex_bytes) +
+                   " uploaded_skin_attribute_bytes=" + std::to_string(facts.uploaded_skin_attribute_bytes) +
+                   " uploaded_index_bytes=" + std::to_string(facts.uploaded_index_bytes) +
+                   " uploaded_bone_matrix_bytes=" + std::to_string(facts.uploaded_bone_matrix_bytes) +
+                   " uploaded_bone_matrix_rows=" + std::to_string(facts.uploaded_bone_matrix_rows) +
+                   " uploaded_morph_weight_bytes=" + std::to_string(facts.uploaded_morph_weight_bytes) +
+                   " skipped=" + facts.skipped));
 
     return out;
 }

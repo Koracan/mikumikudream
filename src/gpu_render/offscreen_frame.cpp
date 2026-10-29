@@ -65,8 +65,19 @@ RenderCoreFrame the_frame_of(const cpu_render::RenderRequest &request, const Bon
     for (std::size_t index = 0; index < request.instances.size(); index++) {
         const cpu_render::RenderInstanceView &given = request.instances[index];
         RenderCoreInstance instance;
+        //   不变的那一半：静置顶点流与每顶点的蒙皮属性（形态偏移表挂在资产上，核心按身份取）。
         instance.vertices = given.vertices;
         instance.vertex_floats = given.vertex_count * cpu_render::kViewportVertexFloats;
+        instance.skin_attributes = given.skin_attributes;
+        instance.attribute_floats = given.vertex_count * cpu_render::kSkinAttributeFloats;
+        instance.morph_hits = given.morph_hits;
+        instance.morph_hit_count = given.morph_hit_count;
+        //   每拍变的那一半：骨矩阵流与形态权重。
+        instance.bone_matrices = given.bone_matrices;
+        instance.bone_count = given.bone_count;
+        instance.morph_weights = given.morph_weights;
+        instance.morph_weight_count = given.morph_weight_count;
+        instance.bone_stream_version = given.bone_stream_version;
         instance.indices = given.indices;
         instance.index_count = given.index_count;
         instance.materials = given.materials;

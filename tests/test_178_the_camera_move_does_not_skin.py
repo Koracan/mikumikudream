@@ -109,6 +109,9 @@ def camera_move_problems(cells, skin, before, after):
     elif skin != 0:
         problems.append("the skin count reads %d, expected 0: the pose did not change, so the assembly must"
                         " not skin a single vertex this beat" % skin)
+    if int(cells.get("uploaded_bone_matrix_rows") or 0) != 0:
+        problems.append("the uploaded bone matrix rows read %s, expected 0: the pose did not change, so this beat's"
+                        " bone matrix stream is already on the device" % cells.get("uploaded_bone_matrix_rows"))
     if int(cells["uploaded_vertex_bytes"]) != 0:
         problems.append("the uploaded vertex bytes read %d, expected 0: the pose did not change, so those bytes"
                         " are already on the device and none of them may be transferred again"
@@ -133,13 +136,16 @@ def grid_problems(cells, skin):
         return ["the upload ledger's answer carries none of the cells that say what this beat rebuilt"]
     wanted = {"created_vertex_buffers": 0, "created_index_buffers": 0,
               "created_material_buffers": 0, "created_world_line_buffers": 1,
-              "uploaded_vertex_bytes": 0, "uploaded_index_bytes": 0}
+              "uploaded_vertex_bytes": 0, "uploaded_index_bytes": 0,
+              "uploaded_bone_matrix_bytes": 0, "uploaded_bone_matrix_rows": 0}
     for name, key in (("created vertex buffers", "created_vertex_buffers"),
                       ("created index buffers", "created_index_buffers"),
                       ("created material buffers", "created_material_buffers"),
                       ("created world-line buffers", "created_world_line_buffers"),
                       ("uploaded vertex bytes", "uploaded_vertex_bytes"),
-                      ("uploaded index bytes", "uploaded_index_bytes")):
+                      ("uploaded index bytes", "uploaded_index_bytes"),
+                      ("uploaded bone matrix bytes", "uploaded_bone_matrix_bytes"),
+                      ("uploaded bone matrix rows", "uploaded_bone_matrix_rows")):
         got = int(cells[key])
         if got != wanted[key]:
             problems.append("the %s cell reads %d, expected %d: only the world lines may move when the grid"
@@ -154,16 +160,28 @@ def grid_problems(cells, skin):
 
 
 def full_pass_problems(cells, skin, whole):
-    """姿态变了的那一拍立刻回到整趟：整条流都传了、蒙皮真的发生了。"""
+    """姿态变了的那一拍立刻回到整趟：这一拍的骨矩阵流整条重传、蒙皮真的发生了，而静置网格一个字节也不动。
+
+    改形的理由（本票）：原来这里判"整条顶点流又传了一遍"（uploaded_vertex_bytes = 整条流）。顶点流
+    进了资产那一半之后，"整趟"这个词落在每拍那一半上：骨矩阵流整条重传（行数 = 骨数 + 1，字节 =
+    行数 × 64），而静置顶点流交给 GPU 的字节是 0。不是弱化：换的是"哪一半在这时候动"，而且加了一条原来
+    没有的（换了姿态之后资产那一半一个字节都没动），另外 whole 那一格仍旧要求批次身份里还带着整条静置流。
+    """
     problems = []
     if cells is None:
         return ["the upload ledger's answer carries none of the cells that say what this beat rebuilt"]
     if whole is None:
-        return ["the ledger's last identity is not a batch identity, so the whole vertex stream is unknown"]
-    if int(cells["uploaded_vertex_bytes"]) != whole:
-        problems.append("the uploaded vertex bytes read %d, expected the whole stream (%d bytes): a pose change"
-                        " goes straight back to the full pass"
-                        % (int(cells["uploaded_vertex_bytes"]), whole))
+        return ["the ledger's last identity is not a batch identity, so the still vertex stream is unknown"]
+    if int(cells["uploaded_vertex_bytes"]) != 0:
+        problems.append("the uploaded vertex bytes read %d, expected 0: the still mesh belongs to the asset, so a"
+                        " pose change must not send it again" % int(cells["uploaded_vertex_bytes"]))
+    rows = int(cells.get("uploaded_bone_matrix_rows") or 0)
+    if rows <= 0:
+        problems.append("the uploaded bone matrix rows read %d: a pose change has to send this beat's bone matrix"
+                        " stream again" % rows)
+    elif int(cells["uploaded_bone_matrix_bytes"]) != rows * 64:
+        problems.append("the uploaded bone matrix bytes read %s for %d row(s): that half is rows x 64 = %d"
+                        % (cells["uploaded_bone_matrix_bytes"], rows, rows * 64))
     if skin is None:
         problems.append("the ledger's answer carries no skin count: the reading does not say how many times"
                         " the assembly skinned this beat")

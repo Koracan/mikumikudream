@@ -189,14 +189,16 @@ void print_viewport_evidence(mmdm::gui::MainWindow &window, std::size_t index, c
     std::printf(
         "[VIEWPORT] window op %d viewport=%dx%d viewport_at=%d,%d session_frame=%d scene_frame=%d scene_upload=%s "
         "conclusion_frame=%d conclusion_upload=%s conclusion_batch_sha256=%s aspect=%s camera=%s uploads=%zu "
-        "upload_identity=%s upload_frame=%d upload_vertex_bytes=%zu dirty=%d ledger=%s flushed=%d\n",
+        "upload_identity=%s upload_frame=%d upload_vertex_bytes=%zu upload_bone_matrix_bytes=%zu"
+        " upload_bone_matrix_rows=%zu upload_morph_weight_bytes=%zu dirty=%d ledger=%s flushed=%d\n",
         static_cast<int>(index), width, height, in_the_window.x(), in_the_window.y(), window.session().state().frame,
         scene_frame, scene_upload.empty() ? "-" : scene_upload.c_str(), outcome.upload_frame,
         outcome.upload_identity.empty() ? "-" : outcome.upload_identity.c_str(),
         conclusion_batch_sha256.empty() ? "-" : conclusion_batch_sha256.c_str(), aspect.empty() ? "-" : aspect.c_str(),
         camera.empty() ? "-" : camera.c_str(), ledger.uploads,
         ledger.last_identity.empty() ? "-" : ledger.last_identity.c_str(), ledger.last_scene_frame,
-        ledger.last_vertex_bytes, viewport != nullptr && viewport->scene_dirty() ? 1 : 0,
+        ledger.last_vertex_bytes, ledger.last_bone_matrix_bytes, ledger.last_bone_matrix_rows,
+        ledger.last_morph_weight_bytes, viewport != nullptr && viewport->scene_dirty() ? 1 : 0,
         headless ? "unavailable(offscreen)" : "real", flushed ? 1 : 0);
 }
 
@@ -790,6 +792,9 @@ StepReport print_the_facts_of_one_step(mmdm::gui::MainWindow &window, std::size_
             "[FAIL] window op %d %s: the widget did NOT hand over a new batch of bytes (the scene stayed dirty,"
             " uploads stayed at %zu) - that-the-picture-follows is broken at the real upload layer (rc=1)\n",
             static_cast<int>(index), label.c_str(), window.viewport_ledger().uploads);
+        //   为什么没交出去：控件自己那一格写着理由（喂给"画面对不上"这一句，否则只剩一个数字）。
+        if (!window.viewport()->report().failure.empty())
+            std::fprintf(stderr, "%s", window.viewport()->report().failure.c_str());
         report.failed = true;
     }
     return report;

@@ -318,12 +318,20 @@ def fold(text, limit=600):
     return " / ".join(line.strip() for line in str(text or "").splitlines() if line.strip())[:limit]
 
 
+#   票 10 加了两族带 skin 的格：静置那一半的蒙皮属性流建了几条缓冲、传了多少字节
+#   （created_skin_attribute_buffers / uploaded_skin_attribute_bytes）。它们答的是那条**属性流**的
+#   新建与字节，不是"这一拍蒙了几次"的第二种叫法，所以判"合计只有一个名字"时按后缀把它们排掉；
+#   计数那一族（skin_count / skin_count_by_model）仍然只许有两个名字。
+SKIN_STREAM_SUFFIXES = ("_bytes", "_buffers")
+
+
 def cell_names(data):
-    return sorted(name for name in data.keys() if "skin" in name.lower())
+    return sorted(name for name in data.keys()
+                  if "skin" in name.lower() and not name.lower().endswith(SKIN_STREAM_SUFFIXES))
 
 
-#   票 01 起账里有两族与蒙皮有关的格：合计那一格（skin_count）与逐模型那一格（skin_count_by_model）。
-#   合计仍然只有一个名字；逐模型那一格是一条数组。除这两格之外的任何名字都是同一个数的第二种叫法。
+#   票 01 起账里有两族与蒙皮计数有关的格：合计那一格（skin_count）与逐模型那一格（skin_count_by_model）。
+#   合计仍然只有一个名字；逐模型那一格是一条数组。除这两格之外的任何计数名字都是同一个数的第二种叫法。
 SKIN_CELLS = ("skin_count", "skin_count_by_model")
 
 

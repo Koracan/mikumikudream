@@ -571,13 +571,18 @@ TimelineFrameDigests TimelineSession::named_frame_digest() {
 namespace {
 
 //   一帧的六份流与它们合并的那一枚：喂法与次序只写着一处，于是"缓存交出来的"与"驻留算出来的"是同一份字节。
-TimelineFrameDigests digest_of_the_results(const std::vector<ModelEvaluation> &results, const std::string &pose) {
+//   顶点与法线这两份不进条目：它们由那一份骨（骨矩阵流）与资产的静置网格算出来，两个读者走同一条算式。
+TimelineFrameDigests digest_of_the_results(const std::vector<ModelEvaluation> &results,
+                                           const std::vector<ModelInstance> &models, const std::string &pose) {
     TimelineFrameDigests digests;
     Sha256 bone_hash;
     Sha256 world_hash;
     Sha256 local_hash;
     Sha256 position_hash;
     Sha256 normal_hash;
+    std::vector<Vec3> skinned_positions;
+    std::vector<Vec3> skinned_normals;
+    std::vector<Mat4> bone_matrices;
     for (std::size_t i = 0; i < results.size(); i++) {
         for (const BonePose &bone : results[i].bones) {
             float block[32];
@@ -590,13 +595,19 @@ TimelineFrameDigests digest_of_the_results(const std::vector<ModelEvaluation> &r
             local_hash.update(block + 16, 16 * sizeof(float));
             digests.bone_count++;
         }
-        if (!results[i].skinned_positions.empty()) {
-            position_hash.update(results[i].skinned_positions.data(),
-                                 results[i].skinned_positions.size() * sizeof(Vec3));
-            digests.vertex_count += results[i].skinned_positions.size();
+        if (i < models.size()) {
+            bone_matrix_stream(models[i], results[i].bones, &bone_matrices);
+            skin_vertices(models[i], bone_matrices, results[i].morph_weights, skinned_positions, &skinned_normals);
+        } else {
+            skinned_positions.clear();
+            skinned_normals.clear();
         }
-        if (!results[i].skinned_normals.empty()) {
-            normal_hash.update(results[i].skinned_normals.data(), results[i].skinned_normals.size() * sizeof(Vec3));
+        if (!skinned_positions.empty()) {
+            position_hash.update(skinned_positions.data(), skinned_positions.size() * sizeof(Vec3));
+            digests.vertex_count += skinned_positions.size();
+        }
+        if (!skinned_normals.empty()) {
+            normal_hash.update(skinned_normals.data(), skinned_normals.size() * sizeof(Vec3));
         }
     }
     digests.pose_sha256 = pose;
@@ -617,20 +628,18 @@ TimelineFrameDigests digest_of_the_results(const std::vector<ModelEvaluation> &r
 
 }
 
-//   缓存答得了这一帧时，摘要读的就是缓存里那一份结果（骨、形态权重与蒙皮），与驻留求值停在哪一帧无关。
+//   缓存答得了这一帧时，摘要读的就是缓存里那一份结果（骨与形态权重），与驻留求值停在哪一帧无关。
 TimelineFrameDigests TimelineSession::digest_frame() {
     if (request_.frame_cache && display_frame_ >= 0 && !the_cache_is_injected("stale-pose")) {
         const FrameIndex frame = static_cast<FrameIndex>(display_frame_);
         const FrameCacheEntry *entry = cache_.find(static_cast<FrameIndex>(cache_lookup_key(frame)));
         if (entry != nullptr && the_entry_still_answers(*entry, frame_identity(frame), world_results_stale_)) {
             content_digests_computed_++;
-            return digest_of_the_results(entry->evaluation, entry->state.pose_sha256);
+            return digest_of_the_results(entry->evaluation, scene_.models, entry->state.pose_sha256);
         }
     }
-    for (std::size_t i = 0; i < scene_.models.size(); i++)
-        evaluator_->skin(scene_, i);
     content_digests_computed_++;
-    return digest_of_the_results(evaluator_->results(), pose_watermark());
+    return digest_of_the_results(evaluator_->results(), scene_.models, pose_watermark());
 }
 
 }

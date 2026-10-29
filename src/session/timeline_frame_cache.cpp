@@ -41,13 +41,13 @@ void TimelineSession::remember_the_frame_in_the_cache(FrameIndex frame, const Ti
     entry.state.pose_sha256 = pose_sha256;
     entry.state.physics_advanced = physics_advanced;
     entry.edit_identity = frame_identity(frame);
-    {
-        PhaseTimer timer(Phase::EvaluationReplay);
-        //   蒙皮是这一帧结果的一半：缓存存的是那一帧的画面，不是"骨摆好了，等谁来蒙"。
-        for (std::size_t i = 0; i < scene_.models.size(); i++)
-            evaluator_->skin(scene_, i);
-    }
     entry.evaluation = evaluator_->results();
+    //   条目存的是那一帧的骨（连同形态权重），不是蒙完的顶点：读的人从骨矩阵流自己蒙。那一半由骨与
+    //   资产的静置网格唯一决定，于是它与驻留那一条路算出来的是同一份字节（test_297 的逐位比对就是它）。
+    for (ModelEvaluation &one : entry.evaluation) {
+        one.skinned_positions.clear();
+        one.skinned_normals.clear();
+    }
     entry.poses.reserve(scene_.models.size());
     for (const ModelInstance &model : scene_.models)
         entry.poses.push_back(model.pose);

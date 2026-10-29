@@ -152,6 +152,19 @@ const std::vector<Entry> &table() {
          {
              {"backend", false, true, backend_help()},
          }},
+        {"skin_arms",
+         EntryVisibility::Visible,
+         "draw one frame twice on the offscreen device -- once with the skinning in the vertex shader (the still"
+         " mesh and this beat's bone matrix stream) and once with the vertices the cpu skinned -- and report how"
+         " many pixels of the two pictures differ; 0 differing pixels is the judgement",
+         {
+             {"model", true, true, "the PMX whose geometry is drawn"},
+             {"motion", false, true, "a VMD; the frame it names is drawn"},
+             {"frame", false, true, FRAME_HELP},
+             {"size", false, true, "WxH, both above zero (default 1280x800)"},
+             {"shader-output", false, true, "also write the vertex-shader arm there as a PNG"},
+             {"cpu-output", false, true, "also write the cpu arm there as a PNG"},
+         }},
     };
     return kEntries;
 }

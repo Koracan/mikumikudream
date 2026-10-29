@@ -152,7 +152,7 @@ void AppSession::fill_appearance_from(AppOutcome *outcome, const AppViewport &as
     outcome->upload_frame = assembly.scene.frame;
     if (!assembly.scene.instances.empty()) {
         outcome->upload_vertices = assembly.scene.instances[0].vertex_count;
-        outcome->upload_indices = assembly.scene.instances[0].indices.size();
+        outcome->upload_indices = assembly.scene.instances[0].still.indices.size();
     }
     outcome->upload_scene = assembly.scene;
 }
@@ -180,15 +180,20 @@ AppAppearance AppSession::appearance() {
     reading.batch_sha256 = viewport_scene_digest(assembly.scene);
     reading.skins = assembly.scene.skin_count;
     reading.skins_by_model = assembly.scene.skin_by_model;
+    reading.bone_matrix_bytes = assembly.scene.bone_matrix_bytes;
+    reading.bone_matrix_rows = assembly.scene.bone_matrix_rows;
+    reading.morph_weight_bytes = assembly.scene.morph_weight_bytes;
+    reading.bone_matrix_sha256 = assembly.scene.bone_matrix_sha256;
+    reading.digest_version = kViewportSceneDigestVersion;
     for (const ViewportInstanceData &instance : assembly.scene.instances) {
         AppAssetGeometry one;
-        one.id = instance.geometry ? instance.geometry->id : 0;
+        one.id = instance.still.geometry ? instance.still.geometry->id : 0;
         one.reused = instance.asset_geometry_reused;
         reading.geometries.push_back(one);
     }
     if (!assembly.scene.instances.empty()) {
         reading.vertices = assembly.scene.instances[0].vertex_count;
-        reading.indices = assembly.scene.instances[0].indices.size();
+        reading.indices = assembly.scene.instances[0].still.indices.size();
     }
     return reading;
 }
@@ -225,6 +230,11 @@ AppOutcome AppSession::appearance_command(AppAppearance *reading, const std::str
                        " (the index stream and the material segments live in those shared objects: the same object"
                        " means they hit, a new one means they were rebuilt; each model of the scene has its own, so"
                        " which one is current does not throw the other away)";
+    outcome.message += "; bone matrices " + std::to_string(found.bone_matrix_rows) +
+                       " x 64 = " + std::to_string(found.bone_matrix_bytes) + " bytes and morph weights " +
+                       std::to_string(found.morph_weight_bytes) +
+                       " bytes this beat (the half that changes every beat), batch digest version " +
+                       found.digest_version;
     outcome.message += "; " + viewport_skin_cells(found.skins, found.skins_by_model) +
                        " (how many times this assembly skinned each model, and the batch total: the pose did"
                        " not change, so none)";
@@ -330,11 +340,16 @@ AppOutcome AppSession::note_viewport_ledger(std::size_t uploads, const std::stri
                        " window, and the batch total: the assembly's own count)";
     outcome.message += "; this batch identity=" + last_identity +
                        " created_vertex_buffers=" + std::to_string(facts.created_vertex_buffers) +
+                       " created_skin_attribute_buffers=" + std::to_string(facts.created_skin_attribute_buffers) +
                        " created_index_buffers=" + std::to_string(facts.created_index_buffers) +
                        " created_material_buffers=" + std::to_string(facts.created_material_buffers) +
                        " created_world_line_buffers=" + std::to_string(facts.created_world_line_buffers) +
+                       " created_bone_matrix_buffers=" + std::to_string(facts.created_bone_matrix_buffers) +
                        " uploaded_vertex_bytes=" + std::to_string(facts.uploaded_vertex_bytes) +
+                       " uploaded_skin_attribute_bytes=" + std::to_string(facts.uploaded_skin_attribute_bytes) +
                        " uploaded_index_bytes=" + std::to_string(facts.uploaded_index_bytes) +
+                       " uploaded_bone_matrix_bytes=" + std::to_string(facts.uploaded_bone_matrix_bytes) +
+                       " uploaded_morph_weight_bytes=" + std::to_string(facts.uploaded_morph_weight_bytes) +
                        " skipped=" + answered.skipped;
     return finish(std::move(outcome));
 }

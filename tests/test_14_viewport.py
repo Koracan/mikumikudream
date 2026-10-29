@@ -18,6 +18,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
+from test_14_sdef_real_spherical_deform import read_pmx_vertices  # noqa: E402
 from api_json_support import entry_listing_text, entry_page_text, operator_page_text  # noqa: E402
 
 import tmp_root
@@ -186,32 +187,35 @@ class ViewportDataPathTest(unittest.TestCase):
                              "--print-vertices 0 = print all")
         self.assertIn("identity=", proc.stdout, "the report line has to carry the batch identity:\n%s" % blob)
 
-    def test_dump_vertices_are_the_same_skinning_result_as_dump_bones_vertices(self):
+    def test_the_dumped_vertices_are_the_assets_own_rest_mesh(self):
+        """改形的理由（本票）：原来这一臂判"视口交出的顶点与 dump_bones --vertices 是同一次蒙皮的结果"——
+        那时顶点流是装配在 CPU 上蒙好的那一份。装配不再交出蒙好的顶点流之后，那一半成了资产的静置网格
+        （模型空间、不随帧变），于是同一句话落在两处：dump 的每个顶点位置等于判据自己从 PMX 字节里读出的
+        该顶点原点（逐位），而且它在另一帧上与这一帧一模一样。不是弱化：原来判"这两个数是同一份几何"，
+        现在判"它就是资产自己写下的那 24 个数"，并且换帧不动；蒙出来的结果归两个渲染器（票面把它交给
+        像素那一臂）。"""
         frame = 5
         proc, data, _path = dump_json("crosscheck.json", "--frame", str(frame), "--start", "0",
                                       "--print-vertices", "0")
         self.assertEqual(proc.returncode, 0, text_of(proc))
-        cli_out = os.path.join(TMP, "crosscheck-bones.jsonl")
-        cli_vertices = os.path.join(TMP, "crosscheck-vertices.jsonl")
-        cli = run_cli("dump_bones", "--model", MODEL, "--motion", MOTION, "--start", "0",
-                      "--end", str(frame), "--output", cli_out, "--vertices", cli_vertices)
-        self.assertEqual(cli.returncode, 0, "dump_bones has to be green:\n%s" % text_of(cli))
-        rows = [json.loads(line) for line in open(cli_vertices, "r", encoding="utf-8") if line.strip()]
-        self.assertEqual(len(rows), frame + 1, "one line per frame over start..end")
-        last = rows[-1]
-        self.assertEqual(last["frame"], frame)
-        expected = [v for v in last["v"]]
+        expected = [list(v["position"]) for v in read_pmx_vertices(MODEL)]
         actual = [[v[0], v[1], v[2]] for v in data["instances"][0]["vertices"]]
         self.assertEqual(len(actual), len(expected),
-                         "the vertex counts disagree: viewport %d, dump_bones %d" % (len(actual), len(expected)))
+                         "the vertex counts disagree: viewport %d, the asset %d" % (len(actual), len(expected)))
         worst = 0.0
         for got, want in zip(actual, expected):
             worst = max(worst, max(abs(got[k] - want[k]) for k in range(3)))
-        self.assertEqual(worst, 0.0,
-                         "the viewport's vertices and dump_bones --vertices are **not** the same skinning "
-                         "result (worst deviation %g): is the viewport using another geometry?\n"
-                         "viewport instance 0, first 3: %s\ndump_bones, first 3: %s"
+        #   读数里的数是 %.9g 印出来的，同一个 float32 读回来会差最后一位：1e-7 是"同一个 float32"的界。
+        self.assertLessEqual(worst, 1e-7,
+                         "the viewport's still vertices and the asset's own origins are not the same numbers"
+                         " (worst deviation %g): is the viewport using another geometry?\n"
+                         "viewport instance 0, first 3: %s\nasset, first 3: %s"
                          % (worst, actual[:3], expected[:3]))
+        _other, later, _path2 = dump_json("crosscheck-later.json", "--frame", "20", "--start", "0",
+                                          "--print-vertices", "0")
+        self.assertEqual([[v[0], v[1], v[2]] for v in later["instances"][0]["vertices"]], actual,
+                         "the still vertices moved between frame %d and frame 20: that half belongs to the asset"
+                         % frame)
 
     def test_two_instances_are_placed_differently_and_the_printed_matrix_explains_it(self):
         proc, data, _path = dump_json("instances.json", "--print-vertices", "0",
@@ -223,30 +227,44 @@ class ViewportDataPathTest(unittest.TestCase):
         self.assertEqual(first["model_matrix"],
                          [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
                          "when instance 0 has the identity transform, model_matrix must be the identity matrix bit for bit")
+        #   改形（本票）：两个实例从前各交一份"已经摆好"的顶点流，现在它们共享资产的同一个静置网格，
+        #   摆放只活在 model_matrix 里。于是同一个事实换成两处：两边的顶点流逐字节相同（真的共享），
+        #   而 model_matrix 就是那一份摆放（判据自己按 +12 平移算出来，逐位比）。
         p0 = [v[:3] for v in first["vertices"]]
         p1 = [v[:3] for v in second["vertices"]]
-        self.assertNotEqual(p0, p1, "the vertices of the two instances must differ (the same PMX placed twice)")
-        worst_shift = max(max(abs(f32(a[k] + (12.0 if k == 0 else 0.0)) - b[k]) for k in range(3))
-                          for a, b in zip(p0, p1))
-        self.assertLessEqual(worst_shift, 1e-6, "instance 1 is not instance 0 shifted by +12 (worst deviation %g)" % worst_shift)
-        worst_matrix = max(max(abs(apply_model_matrix(second["model_matrix"], a)[k] - b[k])
-                               for k in range(3)) for a, b in zip(p0, p1))
-        self.assertLessEqual(worst_matrix, 1e-4,
-                             "the printed model_matrix is not the same transform as the vertex data "
-                             "(worst deviation %g)" % worst_matrix)
+        self.assertEqual(p0, p1, "the two instances of the same PMX do not carry the same still vertices")
+        expected = [1, 0, 0, 12.0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+        worst_matrix = max(abs(f32(second["model_matrix"][i]) - expected[i]) for i in range(16))
+        self.assertLessEqual(worst_matrix, 1e-6,
+                             "the printed model_matrix of the instance placed at +12 is not that translation"
+                             " (worst deviation %g): %s" % (worst_matrix, second["model_matrix"]))
+        worst_shift = max(max(abs(apply_model_matrix(second["model_matrix"], a)[k] - (a[k] + (12.0 if k == 0 else 0.0)))
+                              for k in range(3)) for a in p0)
+        self.assertLessEqual(worst_shift, 1e-4,
+                             "the printed model_matrix does not place the shared still mesh at +12 (worst"
+                             " deviation %g)" % worst_shift)
 
     def test_rotation_instance_is_applied_too(self):
         proc, data, _path = dump_json("instances-rot.json", "--print-vertices", "0",
                                       "--instances", "1:t=6,0,0;r=0,0.7071068,0,0.7071068")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         first, second = data["instances"][0], data["instances"][1]
+        #   改形（本票）：转角落在 model_matrix 上，顶点流还是那一份共享的静置网格；判据自己按那个四元数
+        #   算出 3x3，再要求矩阵的前三行就是它（+6 的平移同样逐位比）。
         p0 = [v[:3] for v in first["vertices"]]
         p1 = [v[:3] for v in second["vertices"]]
-        worst = max(max(abs(apply_model_matrix(second["model_matrix"], a)[k] - b[k])
-                        for k in range(3)) for a, b in zip(p0, p1))
-        self.assertLessEqual(worst, 1e-3, "the model_matrix of the rotated instance disagrees with the vertices (worst deviation %g)" % worst)
-        self.assertNotEqual([round(v, 3) for v in p0[0]], [round(v, 3) for v in p1[0]],
-                            "after a 90 degree turn about Y the vertices must differ clearly")
+        self.assertEqual(p0, p1, "the rotated instance does not carry the same still vertices as the first one")
+        x, y, z, w = 0.0, 0.7071068, 0.0, 0.7071068
+        rotation = [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w),
+                    2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w),
+                    2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]
+        matrix = second["model_matrix"]
+        worst = max(abs(f32(matrix[r * 4 + c]) - rotation[r * 3 + c]) for r in range(3) for c in range(3))
+        self.assertLessEqual(worst, 1e-6, "the model_matrix of the rotated instance is not that 90 degree turn"
+                                          " about Y (worst deviation %g): %s" % (worst, matrix))
+        worst_shift = max(abs(f32(matrix[r * 4 + 3]) - (6.0 if r == 0 else 0.0)) for r in range(3))
+        self.assertLessEqual(worst_shift, 1e-6, "the rotated instance is not placed at +6 (worst deviation %g)"
+                                                % worst_shift)
 
     def test_camera_without_keys_is_named_as_the_vmd_key_defaults(self):
         path = os.path.join(TMP, "no-camera.json")

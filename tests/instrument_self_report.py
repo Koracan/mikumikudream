@@ -20,7 +20,7 @@
          edit_unchanged=<0|1> on_cursor=<0|1> pose=<摘要> cells=9
     KEEP name=<测点> frames=<n> beats=<n> runtime_builds=<n> sampler_builds=<n> fk=<n> write_backs=<n>
          after_physics=<n> pose_serial=<n> skin_count=<n> skinned_vertices=<n> skin_containers=<n>
-         streams=<n> batch=<摘要> cells=14
+         bone_matrix_rows=<n> bone_matrix_bytes=<n> morph_weight_bytes=<n> streams=<n> batch=<摘要> cells=17
 
 每一行以 cells= 收尾，数的是它前面的格；PROBLEM 是唯一没有格的行，它那件事实就是一整句。
 一条行要么整份认得、要么整份拒绝：版本不是本读者读的那一版、格数与格对不上、多一格少一格，
@@ -55,7 +55,8 @@ KIND_TOKENS = ("Action", "NamedReading", "Count")
 CONTEXT_TOKENS = ("None", "Session")
 COUNT_CELLS = ("version", "lines", "declarations", "context", "params", "impl", "fk", "write_backs",
                "after_physics", "frames", "beats", "runtime_builds", "sampler_builds", "pose_serial",
-               "skin_count", "skinned_vertices", "skin_containers", "streams")
+               "skin_count", "skinned_vertices", "skin_containers", "streams",
+               "bone_matrix_rows", "bone_matrix_bytes", "morph_weight_bytes")
 FLAG_CELLS = ("writes_edit_data", "answer_carries_data", "required", "ok", "creates",
               "takes_value", "repeatable", "advanced", "same_frame", "edit_unchanged", "on_cursor")
 WAYS_CELLS = ("ways",)
@@ -77,7 +78,7 @@ ROW_CELLS = {
               "edit_unchanged", "on_cursor", "pose"),
     TAG_KEEP: ("name", "frames", "beats", "runtime_builds", "sampler_builds", "fk", "write_backs",
                "after_physics", "pose_serial", "skin_count", "skinned_vertices", "skin_containers",
-               "streams", "batch"),
+               "bone_matrix_rows", "bone_matrix_bytes", "morph_weight_bytes", "streams", "batch"),
     TAG_ENTRY: ("name", "visibility", "params"),
     TAG_ENTRY_PARAM: ("name", "entry", "required", "takes_value", "repeatable"),
 }

@@ -78,18 +78,21 @@ POINTS = {
     DRAG: ["opened", "dragged", "dropped"],
 }
 
-#   画面：这一批顶点流的摘要，逐条是改前那一版产品写出来的字节（见票里那一跑）。
+#   画面：这一批的摘要（静置网格 + 这一拍的骨矩阵流），逐条是这一版产品写出来的字节。
+#   票 10 重录过一次：原来钉的是"蒙好的顶点流"的摘要，那一份字节已经不进批次了（蒙皮归两个渲染器），
+#   于是同一批事实（播放那一拍、换帧那一帧、拖动那一份候选与松手之后）换成同一批拍的新字节。
+#   此后它照旧钉住字节：这四份样机上这批摘要一动，"画面"就动了。
 PICTURE = {
-    (MOVING, "beats/beat-3"): "2fc47e70bbd7a8f4e1899dba4f03a7e1eebbbd212ffc42b1cd29942107981230",
-    ("deform-after-physics", "walk/frame-3"): "533c5b1527aceb5cabcb4c6e6327f08677f5d8ba2396901413ea1f185a5c2f50",
-    (MANY, "drag/dragged"): "2464ceeac5dbe9c3ec638af56da517ef594682720a9005f8ae78263f16328bb9",
-    (MANY, "drag/dropped"): "94fe72f58c9b66fffea9f2cab3871a0b97cf05f351fb68bb0ff728077c7ec84c",
+    (MOVING, "beats/beat-3"): "2d53cbb1535881529464c629f1cd6db6734917ad47a32c1b5e72bcb69319570e",
+    ("deform-after-physics", "walk/frame-3"): "04504a19bef4faf9d662b11dac7c34997003411e50ca607e18db68a3b9a4c3dc",
+    (MANY, "drag/dragged"): "359a931498a6a2794e556cf6fbc2b28ce0bb5d647a07598abda10bd8833d77e8",
+    (MANY, "drag/dropped"): "b7e2ab37fe9226592c9135db860c98f78f20b6a6a2345ea266a64eb8f8e980ad",
     #   付与（append）那一族：付与骨的世界位置只由它父骨的初位移与这一帧的姿态决定，所以这几格是那条路上
-    #   会被"状态没清干净 / 初位移只填了一次"改坏的东西。钉的是改前那一版产品的字节。
-    (APPEND, "walk/frame-1"): "3109e241149a36a870873baac3f398718f51686c52ca728e9ca3afaa86e75231",
-    (APPEND, "walk/frame-2"): "1edbc4baff4828c78fa3c4d985ad6d9a812871fdcc24efebc0a9571818f30c7d",
-    (APPEND, "walk/frame-3"): "079d79e2b4c820d1edb1ac636e6eb8a08de436a57123d1980ce6426d94accbec",
-    (APPEND, "drag/dragged"): "1071a9bf29863533e9db5db6e8851418ef2ba2b1c3ee6afd2b1f97b4fb086078",
+    #   会被"状态没清干净 / 初位移只填了一次"改坏的东西。
+    (APPEND, "walk/frame-1"): "b96945d61ae25317757277f5fcbec93b623526e2cde58eb4370688ef46442ffc",
+    (APPEND, "walk/frame-2"): "9c9981cb40298df00eb453a2e047b73a02ebe2fd0910581ad39e3fdbdae1aee8",
+    (APPEND, "walk/frame-3"): "c7c3d9f6a8da817cf168daff468fbc068bc8c73f6a5f709c51c51f3a6cc1d46b",
+    (APPEND, "drag/dragged"): "bc7c878849a7c4522ed13e2d63d303d150a11a3fc6d1b7299887744c065f512a",
 }
 PICTURE_FIXTURES = ("deform-after-physics", APPEND)
 
@@ -192,47 +195,51 @@ def pose_hold_problems(still_rows, moving_rows):
         if row["skin_count"] < 1:
             problems.append("the control arm (%r) skinned %d time(s) on beat %d, expected at least 1: the physics"
                             " moves a bone there every beat, so the picture changes" % (MOVING, row["skin_count"], beat))
-        if row["skinned_vertices"] < 1:
-            problems.append("the control arm (%r) wrote no vertex on beat %d: a beat that changes the pose has to"
-                            " skin it again" % (MOVING, beat))
+        #   改形（本票）：那一拍动的是这一拍的骨矩阵流（原来动的是蒙好的顶点流）。
+        if row["bone_matrix_rows"] < 1:
+            problems.append("the control arm (%r) sent no bone matrix row on beat %d: a beat that changes the pose"
+                            " has to send this beat's bone matrix stream again" % (MOVING, beat))
+        elif row["bone_matrix_bytes"] != row["bone_matrix_rows"] * 64:
+            problems.append("the control arm (%r) reads %d row(s) and %d byte(s) on beat %d: that half is rows x 64"
+                            % (MOVING, row["bone_matrix_rows"], row["bone_matrix_bytes"], beat))
         if row["streams"] != beat + 1:
             problems.append("the control arm (%r) changed the batch identity %d time(s) by beat %d, expected %d:"
                             " every beat there is a new picture" % (MOVING, row["streams"], beat, beat + 1))
     return problems
 
 
-def container_problems(few_rows, many_rows):
-    """四：第二拍起每一拍新建的容器数是 0，两个顶点数差一个量级的样机上都一样；蒙到的顶点数就是顶点数。"""
+def beat_half_problems(few_rows, many_rows):
+    """四：每拍那一半是骨数（行数 x 64），装配不再为顶点现造容器，两条样机上都一样。
+
+    改形（本票）：原来这一臂判"蒙到的顶点数与新建的容器数无关"—— 那时装配自己蒙皮，逐顶点的容器是
+    它每拍可能要建的。装配不再蒙皮、顶点流进了资产那一半之后，同一句话落在两处：每一点的 skinned_vertices
+    与 skin_containers 恒为 0（这一条路根本不写顶点），而每拍那一半是骨矩阵的行数乘 64，与顶点数无关。
+    不是弱化：原来判"不随顶点数长"，现在判"根本不写顶点"加上"每拍的量是行数 × 64"，两条都比原来更硬；
+    两条样机的顶点数本来就差一个量级，判据仍然只在两条都读到的时候才判。
+    """
     problems = []
+    judged = 0
     few_by_name = rows_by_name(few_rows)
     many_by_name = rows_by_name(many_rows)
-    few_vertices = 0
-    many_vertices = 0
-    judged = 0
     for name in sorted(many_by_name):
         many = many_by_name[name]
         few = few_by_name[name]
-        many_vertices = max(many_vertices, many["skinned_vertices"])
-        few_vertices = max(few_vertices, few["skinned_vertices"])
-        if name.endswith("/opened"):
-            continue
         for fixture, row in ((FEW, few), (MANY, many)):
-            if row["skinned_vertices"] < 1:
-                continue
             judged += 1
-            if row["skin_containers"] != 0:
-                problems.append("%s: the point %r built %d container(s) for %d vertex/vertices, expected 0: the"
-                                " containers of this path belong to the caller and were already big enough"
-                                % (fixture, name, row["skin_containers"], row["skinned_vertices"]))
-    if judged < 4:
-        problems.append("only %d point(s) of the two arms skinned anything: \"the containers do not grow with the"
-                        " vertex count\" is judged over nothing" % judged)
-    if few_vertices == 0 or many_vertices == 0:
-        problems.append("this arm never skinned anything (%r: %d vertices, %r: %d)"
-                        % (FEW, few_vertices, MANY, many_vertices))
-    if many_vertices // max(few_vertices, 1) < 4:
-        problems.append("the two arms carry %d and %d vertices: they are not an order of magnitude apart, so"
-                        " \"does not grow with the vertex count\" is judged over nothing" % (few_vertices, many_vertices))
+            if row["skinned_vertices"] != 0 or row["skin_containers"] != 0:
+                problems.append("%s: the point %r wrote %d vertex/vertices and built %d container(s), expected 0"
+                                " and 0: the assembly hands over the still mesh and this beat's bone matrix stream,"
+                                " it does not skin a vertex" % (fixture, name, row["skinned_vertices"],
+                                                                row["skin_containers"]))
+            if row["bone_matrix_rows"] < 1:
+                problems.append("%s: the point %r carries no bone matrix row at all" % (fixture, name))
+            elif row["bone_matrix_bytes"] != row["bone_matrix_rows"] * 64:
+                problems.append("%s: the point %r reads %d bone matrix row(s) and %d byte(s), expected %d: that half"
+                                " is rows x 64" % (fixture, name, row["bone_matrix_rows"], row["bone_matrix_bytes"],
+                                                   row["bone_matrix_rows"] * 64))
+    if judged < 8:
+        problems.append("only %d point(s) of the two arms were judged: \"the per beat half is bone sized\" is judged"
+                        " over nothing" % judged)
     return problems
 
 
@@ -304,16 +311,16 @@ class TheBeatStopsRebuildingWhatItCouldKeepTest(unittest.TestCase):
                  MOVING, [control["beats/beat-%d" % beat]["skin_count"] for beat in range(1, STEPS + 1)],
                  control["beats/beat-%d" % STEPS]["streams"]))
 
-    def test_the_skin_path_builds_no_container_per_vertex(self):
-        problems = container_problems(self.runs[FEW], self.runs[MANY])
+    def test_the_per_beat_half_is_bone_sized_and_the_assembly_skins_nothing(self):
+        problems = beat_half_problems(self.runs[FEW], self.runs[MANY])
         self.assertEqual(problems, [], "\n".join(problems))
         few = rows_by_name(self.runs[FEW])
         many = rows_by_name(self.runs[MANY])
-        print("[t265] D: %r opened containers=%d for %d vertex/vertices, dragged containers=%d; %r opened"
-              " containers=%d for %d vertex/vertices, dragged containers=%d"
-              % (FEW, few["drag/opened"]["skin_containers"], few["drag/opened"]["skinned_vertices"],
-                 few["drag/dragged"]["skin_containers"], MANY, many["drag/opened"]["skin_containers"],
-                 many["drag/opened"]["skinned_vertices"], many["drag/dragged"]["skin_containers"]))
+        print("[t265] D: %r rows/bytes %d/%d skin %d/%d; %r rows/bytes %d/%d skin %d/%d"
+              % (FEW, few["drag/dragged"]["bone_matrix_rows"], few["drag/dragged"]["bone_matrix_bytes"],
+                 few["drag/dragged"]["skinned_vertices"], few["drag/dragged"]["skin_containers"],
+                 MANY, many["drag/dragged"]["bone_matrix_rows"], many["drag/dragged"]["bone_matrix_bytes"],
+                 many["drag/dragged"]["skinned_vertices"], many["drag/dragged"]["skin_containers"]))
 
     def test_the_picture_is_the_bytes_it_was(self):
         problems = picture_problems(self.runs)
@@ -348,12 +355,11 @@ class TheBeatStopsRebuildingWhatItCouldKeepTest(unittest.TestCase):
         self.assertTrue(problems, "a beat that handed over a new batch identity is still judged as fine")
         self.assertIn("handed over a new batch identity", " ".join(problems))
 
-    def test_a_reading_that_counts_a_container_per_vertex_is_red(self):
-        vertices = rows_by_name(self.runs[MANY])["drag/dragged"]["skinned_vertices"]
-        many = doctor(self.runs[MANY], "drag/dragged", "skin_containers", vertices)
-        problems = container_problems(self.runs[FEW], many)
-        self.assertTrue(problems, "a skin path that built one container per vertex is still judged as fine")
-        self.assertIn("built %d container(s) for %d vertex/vertices" % (vertices, vertices), " ".join(problems))
+    def test_a_reading_that_skins_a_vertex_again_is_red(self):
+        rows = doctor(self.runs[MANY], "drag/dragged", "skinned_vertices", 24)
+        problems = beat_half_problems(self.runs[FEW], rows)
+        self.assertTrue(problems, "a reading whose assembly skins vertices again is still judged as fine")
+        self.assertIn("it does not skin a vertex", " ".join(problems))
 
     def test_a_reading_whose_picture_moved_is_red(self):
         rows = doctor(self.runs[MANY], "drag/dropped", "batch", "0" * 64)

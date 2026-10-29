@@ -7,6 +7,7 @@
 #include "cpu_render/vertex_format.h"
 #include "eval/camera.h"
 #include "eval/math.h"
+#include "eval/skinning.h"
 #include "session/bone_overlay.h"
 #include "session/session_camera.h"
 
@@ -66,8 +67,10 @@ class MaterialSegments {
     std::size_t count_ = 0;
 };
 
-//   资产几何：一个资产版本的索引流与材质段。不可变，按共享所有权持有，每个资产版本一份。
+//   资产几何：一个资产版本的静置网格（位置 / 法线 / uv）、它的蒙皮属性、形态的顶点偏移表、索引流与材质段。
+//   不可变，按共享所有权持有，每个资产版本一份：同一份资产放两份实例时，那一半一个字节也只有一份。
 struct AssetGeometry {
+    SkinMesh still;
     std::vector<std::uint32_t> indices;
     std::vector<cpu_render::MaterialSegment> materials;
     std::size_t id = 0;
@@ -107,15 +110,30 @@ class AssetGeometryCache {
     std::size_t id_cursor_ = 0;
 };
 
+//   这一批里的不变的那一半：静置网格（顶点流）、它的蒙皮属性与形态偏移表（在资产几何里）、索引流与材质段。
+//   它只在资产换的那一刻写一次，之后每拍一个字节都不动。
+struct ViewportStillHalf {
+    VertexStream vertices;
+    AssetGeometryRef geometry;
+    IndexStream indices;
+    MaterialSegments materials;
+};
+
+//   这一批里每拍变的那一半：这一拍的骨矩阵流（每骨一行，最后一行是单位矩阵）与形态权重，以及它的版本号。
+//   版本号没变 = 这一份已经在设备上；变了就是另一份骨矩阵流。
+struct ViewportBeatHalf {
+    std::vector<Mat4> bone_matrices;
+    std::vector<float> morph_weights;
+    std::string version;
+};
+
 struct ViewportInstanceData {
     std::size_t index = 0;
     std::string name;
     InstanceTransform transform;
     Mat4 model_matrix;
-    VertexStream vertices;
-    AssetGeometryRef geometry;
-    IndexStream indices;
-    MaterialSegments materials;
+    ViewportStillHalf still;
+    ViewportBeatHalf beat;
     std::size_t vertex_count = 0;
     std::size_t triangle_count = 0;
     //   这一份实例的资产几何是不是缓存里已经有的那一份（同一批里第二份资产不算命中）。
@@ -151,8 +169,14 @@ struct ViewportScene {
     std::string camera_matrix_sha256;
     std::vector<ViewportInstanceData> instances;
     std::string identity;
+    //   不变的那一半的字节（整条静置顶点流与索引流）：每拍上传的账读的是它们与下面那两格的和。
     std::size_t vertex_bytes = 0;
     std::size_t index_bytes = 0;
+    //   每拍变的那一半的字节：骨矩阵流与形态权重。这一批的实际负载就是它们，量级是骨数而不是顶点数。
+    std::size_t bone_matrix_bytes = 0;
+    std::size_t bone_matrix_rows = 0;
+    std::size_t morph_weight_bytes = 0;
+    std::string bone_matrix_sha256;
     std::vector<std::string> log;
     //   这一批蒙了几次（装配那一半数出来的那一格）：姿态没变时它是 0。合计是逐模型那几格的和。
     std::size_t skin_count = 0;
@@ -216,8 +240,8 @@ struct ViewportAssembly {
     AssetGeometryCache assets;
     //   上一批装配交出去的那些实例：姿态没变时交出去的仍是它们（顶点流不重蒙、不重写）。
     std::vector<ViewportInstanceData> resident_instances;
-    //   上一批的姿态身份：这一批的姿态没变，这一格就与它一样。
-    std::string pose_identity;
+    //   上一批那一半的版本号：这一拍的骨矩阵流没变，这一格就与它一样（于是那一份已经在设备上）。
+    std::string bone_stream_version;
     //   最近这一批蒙了几次（装配这一半自己数的那一格），逐模型那一份是它的几行。
     std::size_t skin_count = 0;
     std::vector<std::size_t> skin_by_model;
@@ -233,9 +257,9 @@ struct ViewportAssembly {
 
 class TimelineSession;
 
-//   姿态身份：这一批的顶点是按求值发布出去的第几份姿态蒙出来的（号动 = 姿态真的变了，逐位）。
-//   相机不在里面：转视角不改姿态，那一格不动，装配就知道不必再蒙一次。
-std::string viewport_pose_identity(const TimelineSession &session);
+//   这一拍的骨矩阵流的版本：求值发布出去的那一份姿态的号（号动 = 那一份骨矩阵流真的变了，逐位）。
+//   相机不在里面：转视角不改姿态，那一格不动，装配就知道不必再交一份、设备上那一份还是这一份。
+std::string viewport_bone_stream_version(const TimelineSession &session);
 ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &request, TimelineSession &session);
 
 //   这一批蒙了几次，逐模型各一格再加合计（合计就是那几格的和）：账与外观读数都读这一处。
@@ -250,6 +274,9 @@ bool the_same_bone_overlay(const BoneOverlayFacts &a, const BoneOverlayFacts &b)
 
 std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneRequest &request);
 
+//   视口作用域那一份字节的版本：作用域从"装配蒙完的顶点流"变成"静置网格 + 当拍骨矩阵流"，
+//   于是它的值换了前缀（换名、换号，或者一个能说出"这是哪一版"的字段，至少要有一样）。
+extern const char *const kViewportSceneDigestVersion;
 std::string viewport_scene_digest(const ViewportScene &scene);
 
 std::string viewport_instance_vertex_sha256(const ViewportInstanceData &data);

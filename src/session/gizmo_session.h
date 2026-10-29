@@ -77,6 +77,9 @@ struct GizmoUploadEvidence {
     std::size_t instances = 0;
     std::string digest;
     std::size_t vertex_bytes = 0, index_bytes = 0;
+    //   这一批的每拍那一半：骨矩阵流的摘要与行数（每实例骨数 + 1）加上形态权重的字节。
+    std::string bone_matrix_sha256;
+    std::size_t bone_matrix_rows = 0, morph_weight_bytes = 0;
     std::string camera_matrix_sha256;
     std::string instance0_vertex_sha256, instance0_index_sha256;
     std::size_t instance0_vertex_count = 0, instance0_index_count = 0;

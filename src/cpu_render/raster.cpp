@@ -342,8 +342,12 @@ RenderImage raster_the_frame(const RenderRequest &request) {
     Canvas canvas(request.width, request.height);
 
     for (const RenderInstanceView &instance : request.instances) {
-        if (instance.vertices == nullptr || instance.indices == nullptr)
+        if (instance.vertices == nullptr || instance.indices == nullptr || instance.vertex_count == 0)
             continue;
+        //   蒙皮在这一侧做：装配交下来的只有静置网格与这一拍的骨矩阵流，蒙出来的世界坐标是这一条路自己的。
+        std::vector<Vec3> positions;
+        std::vector<Vec3> normals;
+        skin_the_vertices(skin_source_of(instance), &positions, &normals);
         for (std::size_t at = 0; at + 2 < instance.index_count; at += 3) {
             ScreenVertex corners[3];
             bool on_screen = true;
@@ -353,10 +357,9 @@ RenderImage raster_the_frame(const RenderRequest &request) {
                     on_screen = false;
                     break;
                 }
-                const float *vertex = instance.vertices + static_cast<std::size_t>(index) * kViewportVertexFloats;
-                // 顶点与法线已经是场景世界坐标，这里一格变换都不做。
-                const Vec3 world = vec3(vertex[0], vertex[1], vertex[2]);
-                const Vec3 normal = normalize(vec3(vertex[3], vertex[4], vertex[5]));
+                //   蒙出来的那两格已经是场景世界坐标，这里一格变换都不做。
+                const Vec3 world = positions[index];
+                const Vec3 normal = normalize(normals[index]);
                 on_screen = to_screen(request.view, request.projection, request.width, request.height, world, normal,
                                       corners[corner]);
             }
