@@ -56,6 +56,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 import fixture_bytes  # noqa: E402
 import hashing  # noqa: E402
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
+from door_support import door  # noqa: E402
 from test_248_a_multi_model_project_survives_the_round_trip import (  # noqa: E402
     with_another_identity)
 
@@ -273,8 +274,8 @@ def scene(tag):
     say("DIGEST " + tag, {"edit": edit_data(), "picture": picture()})
 
 
-say("SAID open_model", trying("open_model", path=MODEL))
-say("SAID open_motion", trying("open_motion", path=MOTION))
+for _name, _params in DOOR:
+    say("SAID " + _name, trying(_name, **_params))
 say("SAID set_frame", trying("set_frame", frame=FRAME))
 say("SAID time_display", trying("time_display", filter="all"))
 scene("opened")
@@ -364,8 +365,8 @@ def keys():
     return [list(row.get("key_frames") or ()) for row in rows if row.get("kind") == "morph"]
 
 
-say("SAID open_model", trying("open_model", path=MODEL))
-say("SAID open_motion", trying("open_motion", path=MOTION))
+for _name, _params in DOOR:
+    say("SAID " + _name, trying(_name, **_params))
 say("SAID set_frame", trying("set_frame", frame=FRAME))
 say("SAID select_morph", trying("structure_row", row="morph:0"))
 say("CELL before", state())
@@ -375,7 +376,8 @@ say("KEYS after", keys())
 """
 
 
-NEEDED = ("SAID open_model", "SAID open_motion", "SAID set_frame", "SAID time_display", "SAID select_morph",
+NEEDED = ("SAID new_project", "SAID import_model", "SAID open_motion", "SAID set_frame", "SAID time_display",
+          "SAID select_morph",
           "SAID select_model", "SAID select_again", "SAID type", "SAID commit", "SAID export_one", "SAID cell_morph",
           "SAID delete_morph", "SAID undo_morph", "SAID export_two", "SAID select_bone", "SAID bone_edit",
           "SAID bone_key", "SAID morph_key", "SAID cell_bone", "SAID delete_bone_key", "SAID undo_bone",
@@ -430,7 +432,8 @@ class TheMorphRowsAndTheirKeys(unittest.TestCase):
         cls.baked_one = work("baked-one.vmd")
         cls.baked_two = work("baked-two.vmd")
         #   数那几格按数写进脚本（它们要在脚本里参与 %d / 比较），名字与路径那几格按字面量写。
-        values = (("@MORPH@", repr(cls.morph)), ("@FRAME@", str(FRAME)), ("@BONE@", str(BONE)),
+        values = (("DOOR", repr(tuple(door(MODEL, MOTION)))), ("@MORPH@", repr(cls.morph)),
+                  ("@FRAME@", str(FRAME)), ("@BONE@", str(BONE)),
                   ("@BONE_COMPONENT@", repr(BONE_COMPONENT)), ("@BONE_VALUE@", str(BONE_VALUE)),
                   ("@WEIGHT@", repr(WEIGHT)), ("@MODEL@", repr(MODEL)), ("@MOTION@", repr(MOTION)),
                   ("@BAKED_ONE@", repr(cls.baked_one)), ("@BAKED_TWO@", repr(cls.baked_two)),
@@ -446,15 +449,15 @@ class TheMorphRowsAndTheirKeys(unittest.TestCase):
         if missing:
             raise AssertionError("the window printed no %r line(s): %s" % (missing, fold(cls.blob[-4000:])))
         bypass = BYPASS_SCRIPT
-        for token, value in (("@MORPH@", repr(cls.morph)), ("@FRAME@", str(FRAME)), ("@MODEL@", repr(MODEL)),
-                             ("@MOTION@", repr(MOTION))):
+        for token, value in (("DOOR", repr(tuple(door(MODEL, MOTION)))), ("@MORPH@", repr(cls.morph)),
+                             ("@FRAME@", str(FRAME)), ("@MODEL@", repr(MODEL)), ("@MOTION@", repr(MOTION))):
             bypass = bypass.replace(token, value)
         bypass_proc, blob = run_a_window("morph-bypass.py", bypass, {"MMDM_EDIT_BYPASS": "direct-write"})
         if bypass_proc.returncode != 0:
             raise AssertionError("the bypass arm's window answered rc=%s: %s" % (bypass_proc.returncode, fold(blob)))
         cls.bypass = readings(blob)
-        for tag in ("SAID open_model", "SAID open_motion", "SAID set_frame", "SAID select_morph", "CELL before",
-                    "SAID commit", "CELL after", "KEYS after"):
+        for tag in ("SAID new_project", "SAID import_model", "SAID open_motion", "SAID set_frame",
+                    "SAID select_morph", "CELL before", "SAID commit", "CELL after", "KEYS after"):
             if tag not in cls.bypass:
                 raise AssertionError("the bypass arm printed no %r line: %s" % (tag, fold(blob)))
 
@@ -662,15 +665,16 @@ class TheMorphRowsAndTheirKeys(unittest.TestCase):
 
     def test_a_write_that_bypasses_the_seam_is_named(self):
         arm = self.bypass
-        for tag in ("SAID open_model", "SAID open_motion", "SAID set_frame", "SAID select_morph"):
+        for tag in ("SAID new_project", "SAID import_model", "SAID open_motion", "SAID set_frame",
+                    "SAID select_morph"):
             self.assertIs(arm[tag]["ok"], True, "the setup step %r was refused: %r" % (tag, arm[tag].get("said")))
         commit = arm["SAID commit"]
         self.assertIs(commit["ok"], False, "a write that bypassed the seam answered ok=1: %r" % (commit,))
         self.assertIn("bypassed", str(commit.get("said")),
                       "the answer does not name the bypass it took: %r" % (str(commit.get("said"))[:400],))
-        self.assertEqual(arm["CELL after"]["undo_depth"], 0,
-                         "a bypassed write went through the operator and landed an undo entry: %r"
-                         % (arm["CELL after"],))
+        self.assertEqual(arm["CELL after"]["undo_depth"], arm["CELL before"]["undo_depth"],
+                         "a bypassed write went through the operator and landed an undo entry (%r -> %r): %r"
+                         % (arm["CELL before"]["undo_depth"], arm["CELL after"]["undo_depth"], arm["CELL after"]))
         self.assertEqual(arm["KEYS after"], [[FRAME]],
                          "the bypassed write did not land the key it wrote directly: %r" % (arm["KEYS after"],))
         print("[t264] F: the bypassed write said %r, undo depth %r, keys %r"

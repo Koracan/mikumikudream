@@ -12,8 +12,8 @@
 一、状态行只报产品自己声明过的格：每一条成功的 [STATUS] 行以 session: 起头，格名都在产品自报的那份会话状态
    声明表里（多报一格、少报一格都不在这里判 —— 这一行有几格不是这一条的事实）；其中 undo_depth / undo_cursor /
    physics / preview / candidate_poses 这几格跟着会话走 —— 翻物理开关时 physics 翻、切到实时预览时 preview
-   变成 real-time、改一次之后 undo_depth 与 undo_cursor 都从 0 变成 1、按着光标拖一帧之后 candidate_poses
-   从 0 变成 1。
+   变成 real-time、改一次之后 undo_depth 与 undo_cursor 各涨一格（一次编辑恰好一条撤销项，与开场那几格留下
+   几条无关）、按着光标拖一帧之后 candidate_poses 从 0 变成 1。
 二、失败时那两行状态栏以 failed: 起头，并点名那个缺失的路径。
 三、标题栏的星只认"工程未存盘"：装载之后没有星；翻两个显示开关、切预览都不产生星；改一次之后标题上恰好一颗
    星；存到缺目录被拒之后星还在；真的写出那个文件之后星消失。数的是渲染出来的标题那一格上的星，不扫翻译
@@ -116,7 +116,7 @@ def the_refused_script(point_path, bad_path, missing_path):
         one_call("select_bone", index=DRAGGED_BONE),
         one_call("edit_pose", component="pz", value=2),
         one_call("save_project", path=bad_path),
-        one_call("open_model", path=missing_path),
+        one_call("import_model", path=missing_path),
     )
 
 
@@ -264,10 +264,15 @@ class TheStatusLineNamesItsCellsTest(unittest.TestCase):
                             % (before_switch.get("physics"), after_switch.get("physics")))
         before_edit = cells_from_a_line(self.green_status[GREEN_STEPS["physics_switch"]]["statusbar"])
         after_edit = cells_from_a_line(self.green_status[GREEN_STEPS["edit"]]["statusbar"])
+        #   判的是"一次编辑只涨一条"，不是"游标从 0 到 2"：开场那几格留下几条由产品自己说。
         for cell in ("undo_depth", "undo_cursor"):
-            if (before_edit.get(cell), after_edit.get(cell)) != ("0", "1"):
-                problems.append("the %s cell went %r -> %r over one edit (one key is one undo entry)"
-                                % (cell, before_edit.get(cell), after_edit.get(cell)))
+            before_value, after_value = before_edit.get(cell), after_edit.get(cell)
+            if not (before_value or "").isdigit() or not (after_value or "").isdigit():
+                problems.append("the %s cell reads %r -> %r over one edit, and this arm needs a number on both"
+                                " sides to judge by how much it moved" % (cell, before_value, after_value))
+            elif int(after_value) - int(before_value) != 1:
+                problems.append("the %s cell went %r -> %r over one edit (one key is exactly one undo entry)"
+                                % (cell, before_value, after_value))
         after_preview = cells_from_a_line(self.green_status[GREEN_STEPS["preview_switch"]]["statusbar"])
         if after_preview.get("preview") != "real-time":
             problems.append("after View -> real-time preview the preview cell reads %r"

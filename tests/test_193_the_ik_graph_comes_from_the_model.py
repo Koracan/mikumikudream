@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-"""票 11：从模型生成 IK 约束。
+"""票 09 退场一条：「再撤一次必须按名拒绝（栈里恰好只有生成那一格）」。它原来判的是"生成恰好一条、且栈里再没有别的"。删掉的原因：那个前提是"开场不往撤销栈里记任何东西"；今天开场自己就落一条（装模型是一次可撤销的追加），于是再撤一次是真的能撤——判它只会把合法的产品判红。生成恰好一条这件事改为：脚本自己先读开场那一刻的两格（UNDO_BASE），撤销之后再读一次，判"深度 +1、游标退回开场那一格"。重新立的条件：开场那几次调用重新变成不留撤销项的装载，或产品自报"这一次调用有没有动撤销栈"。
+
+票 11：从模型生成 IK 约束。
 
 这个模块判的是"从当前模型的 PMX IK 派生一张约束图装进会话"这一件事，判在两条路上：
 窗口那一路（真窗口 + 脚本串界面层算子 + 真的点菜单项 + 真的在视口像素上抓控制器）与
@@ -44,6 +46,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 from test_13_gui_shell import gui_environment  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
+from door_support import door  # noqa: E402
 
 import tmp_root  # noqa: E402
 
@@ -179,6 +182,9 @@ def shared_script(directory, route):
         "",
         "cell('before')",
         "answer_has_the_cells()",
+        #   开场那几步留下的条数由产品自己报：这一族判的是"生成恰好一条、撤销恰好退一格"。
+        "d = mmdm.invoke_operator('ik_graph')['data']",
+        "print('UNDO_BASE %d %d' % (d['undo_depth'], d['undo_cursor']))",
         build,
         "cell('built')",
         "save('built.project.json')",
@@ -190,11 +196,6 @@ def shared_script(directory, route):
         "cell('undone')",
         "d = mmdm.invoke_operator('ik_graph')['data']",
         "print('UNDO_DEPTH %d %d' % (d['undo_depth'], d['undo_cursor']))",
-        "try:",
-        "    mmdm.invoke_operator('undo')",
-        "    print('UNDO2 ok')",
-        "except mmdm.ContextRefusedError:",
-        "    print('UNDO2 refused')",
         build,
         "cell('rebuilt')",
         "save('plain.project.json')",
@@ -229,6 +230,17 @@ def shared_script(directory, route):
     return "\n".join(lines) + "\n"
 
 
+def numbers_of(lines):
+    """UNDO_BASE / UNDO_DEPTH 那两行里的两个数（没印就是 None）。"""
+    if not lines:
+        return None
+    parts = lines[0].split()
+    try:
+        return (int(parts[1]), int(parts[2]))
+    except (IndexError, ValueError):
+        return None
+
+
 def parse_steps(text):
     """产品脚本自己印的那几行（判据读它们，不猜）。"""
     found = {"steps": [], "lines": {}}
@@ -240,7 +252,8 @@ def parse_steps(text):
             found["steps"].append((parts[1], int(cells["constraints"]), int(cells["derived"]),
                                    int(cells["generated"]), int(cells["driven"]), cells["source"]))
         elif line and (line.split(" ")[0] in ("GRAB", "OPERATOR_GRAB", "SAVE", "OPEN", "OPEN_EDITED",
-                                              "REFUSED", "FORCED", "UNDO1", "UNDO2", "PLAIN_CELLS", "UNDO_DEPTH")):
+                                              "REFUSED", "FORCED", "UNDO1", "UNDO_BASE", "PLAIN_CELLS",
+                                              "UNDO_DEPTH")):
             found["lines"].setdefault(line.split(" ")[0], []).append(line)
     return found
 
@@ -285,8 +298,8 @@ def headless_reading():
     if not _HEADLESS:
         os.makedirs(HEADLESS_DIR, exist_ok=True)
         with PortOnAHostWithNoWindow("t193-ik-graph") as port:
-            for operator, path in (("open_model", MODEL), ("open_motion", MOTION)):
-                answer = port.ask_json({"op": "run_operator", "operator": operator, "params": {"path": path},
+            for operator, params in door(MODEL, MOTION):
+                answer = port.ask_json({"op": "run_operator", "operator": operator, "params": params,
                                         "context": "invoke"})
                 if answer.get("exit_code") != 0:
                     raise AssertionError("%s on the host with no window answered rc=%s: %s"
@@ -349,12 +362,19 @@ class OneDerivationIsOneUndoStepTest(unittest.TestCase):
         self.assertEqual(step_of(reading, "undone"), (0, 0, 0, 0, "none"),
                          "%s: one undo must put the session back to 'no graph at all' (the derivation is ONE "
                          "transaction), and the source must go back with it" % route)
-        self.assertEqual(reading["lines"].get("UNDO_DEPTH"), ["UNDO_DEPTH 1 0"],
-                         "%s: after that one undo the stack must hold exactly one entry (the derivation) and the "
-                         "cursor stand at 0: %r" % (route, reading["lines"].get("UNDO_DEPTH")))
-        self.assertEqual(reading["lines"].get("UNDO2"), ["UNDO2 refused"],
-                         "%s: a second undo must be refused by name (there was exactly one step to undo): %r"
-                         % (route, reading["lines"].get("UNDO2")))
+        #   期望值从产品自己前后两步读出来：生成之后深度 +1、一次撤销把游标退回去。
+        #   票 09 退场一条：原来还判"再撤一次必须按名拒绝（栈里只有那一格）"。那个前提是"开场不往栈里记
+        #   任何东西"，今天开场自己就落一条（装模型是一次可撤销的追加），于是再撤一次是真的能撤——判它
+        #   只会把合法的产品判红。重新立的条件：开场那几次调用重新变成不留撤销项的装载。
+        base = numbers_of(reading["lines"].get("UNDO_BASE"))
+        after = numbers_of(reading["lines"].get("UNDO_DEPTH"))
+        self.assertIsNotNone(base, "%s: the script printed no UNDO_BASE line: %r"
+                             % (route, reading["lines"].get("UNDO_BASE")))
+        self.assertIsNotNone(after, "%s: the script printed no UNDO_DEPTH line: %r"
+                             % (route, reading["lines"].get("UNDO_DEPTH")))
+        self.assertEqual(after, (base[0] + 1, base[1]),
+                         "%s: the derivation is exactly one undo entry (base %r -> after one undo %r)"
+                         % (route, base, after))
 
     def test_the_window_route(self):
         self.check(window_reading()["reading"], "window")

@@ -17,6 +17,7 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+from door_support import door_script  # noqa: E402
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 from test_92_control_port import Port                 # noqa: E402
 
@@ -244,11 +245,9 @@ class TheHeadlessSessionTest(unittest.TestCase):
         cls.port = Port(label="t112-headless")
         if cls.port.port is None:
             raise AssertionError("the window opened no control port at all: %s" % fold("\n".join(cls.port.lines)))
-        for label, code in (("open_model", "mmdm.invoke_operator('open_model', path=%r)['data']" % MODEL),
-                            ("open_motion", "mmdm.invoke_operator('open_motion', path=%r)['data']" % MOTION)):
-            answer = cls.run_script(code)
-            if not answer.get("ok"):
-                raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
+        answer = cls.run_script(door_script(MODEL, MOTION))
+        if not answer.get("ok"):
+            raise AssertionError("the door did not run on the offscreen session: %s" % fold(json.dumps(answer)))
         cls.opened = state_of(answer)
         cls.before = state_of(cls.run_script("mmdm.invoke_operator('state')['data']"))
         cls.switched = cls.run_script("mmdm.invoke_operator('set_preview', name=%r)['data']" % REAL_TIME)
@@ -354,9 +353,9 @@ class TheRealWindowTest(unittest.TestCase):
         if cls.port.port is None:
             raise AssertionError("the real-display window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
-        answer = cls.run_script("mmdm.invoke_operator('open_model', path=%r)['data']" % MODEL)
+        answer = cls.run_script(door_script(MODEL, MOTION))
         if not answer.get("ok"):
-            raise AssertionError("open_model did not run on the real window: %s" % fold(json.dumps(answer)))
+            raise AssertionError("the door did not run on the real window: %s" % fold(json.dumps(answer)))
         cls.opened = state_of(answer)
         cls.script_face = cls.run_script(SCRIPT_PRINTS_THE_CELL)
         print("[T112] real-display window: the port says %s, the window reports %s"
@@ -390,9 +389,8 @@ class TheMenuCarriesTheSameCommandTest(unittest.TestCase):
         os.makedirs(TMP, exist_ok=True)
         script = os.path.join(TMP, "the-menu-click.py")
         with open(script, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write("import mmdm\n"
-                         "mmdm.invoke_operator('open_model', path=%r)\n"
-                         "mmdm.invoke_operator('trigger_action', action=%r)\n" % (MODEL, MENU_REAL_TIME))
+            handle.write("import mmdm\n" + door_script(MODEL, MOTION)
+                         + "mmdm.invoke_operator('trigger_action', action=%r)\n" % (MENU_REAL_TIME,))
         argv = ["python", "--profile", "none", "--script", script]
         proc = run_script_entry(argv)
         cls.blob = (proc.stdout or "") + (proc.stderr or "")
@@ -400,7 +398,7 @@ class TheMenuCarriesTheSameCommandTest(unittest.TestCase):
             raise AssertionError("the window probe did not judge yes (rc=%d): %s" % (proc.returncode, fold(cls.blob)))
         cls.step = probe_step(cls.blob, "trigger_action action=" + MENU_REAL_TIME)
         cls.status = probe_status(cls.blob, probe_index(cls.step))
-        cls.opened_step = probe_step(cls.blob, "open_model path=" + MODEL)
+        cls.opened_step = probe_step(cls.blob, "import_model path=" + MODEL)
         cls.opened_status = probe_status(cls.blob, probe_index(cls.opened_step))
         cls.actions = dict(ACTION.findall(cls.blob))
         print("[T112] probe: cell in the state line=%s, in the status bar=%s, after open=%s"

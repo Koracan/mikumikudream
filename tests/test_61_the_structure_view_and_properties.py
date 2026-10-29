@@ -26,6 +26,7 @@ for _extra in (HERE, TOOLS):
         sys.path.insert(0, _extra)
 
 from test_13_gui_shell import gui_environment  # noqa: E402
+from door_support import door_calls  # noqa: E402
 import ground_truth as gt  # noqa: E402
 import window_batch  # noqa: E402
 
@@ -317,7 +318,10 @@ def display_value(text):
     return round(float(text), 6)
 
 
-FIXTURE = [call("open_model", path=FIXTURE_MODEL), call("open_motion", path=FIXTURE_MOTION)]
+#   开场那三次调用（空工程 -> 追加一份模型 -> 在它身上装动作）从 tools/door.py 取；OPENED 是其中
+#   最后一次，也就是"会话站起来了"那一格。
+FIXTURE = door_calls(FIXTURE_MODEL, FIXTURE_MOTION)
+OPENED = len(FIXTURE) - 1
 
 CLI_EXE = os.path.join(ROOT, "build", "mmdm.exe")
 REFUSAL_NAMES = re.compile(r"\(only (?P<names>[^)]*)\)")
@@ -431,6 +435,12 @@ class ProbeCase(unittest.TestCase):
         self.__class__._before_digest = gizmo_lines(proc)[index]["gizmo_digest"]
         return self.__class__._before_digest
 
+    def stack_from_the_open(self, depth_delta, cursor_delta, proc=None):
+        """开场那几步留下的条数由产品自己报；这一族判的是它之后的每一下涨了几格、退了几格。"""
+        step = steps(proc if proc is not None else self.proc)[OPENED]
+        return (int(step["state_fields"]["undo_depth"]) + depth_delta,
+                int(step["state_fields"]["undo_cursor"]) + cursor_delta)
+
 
 class OneSceneTest(ProbeCase):
     @classmethod
@@ -440,7 +450,10 @@ class OneSceneTest(ProbeCase):
         cls.blob = text_of(cls.proc)
 
     def test_every_op_keeps_the_two_sides_of_the_single_session_equal(self):
+        #   op 0 是开场那一下（空工程）：会话里还没有模型，两边没有可比的摘要，所以从"模型进来之后"读起。
         for index in sorted(gizmo_lines(self.proc)):
+            if index < 1:
+                continue
             gizmo = gizmo_lines(self.proc)[index]
             self.assertEqual(gizmo["digest_same"], "1", gizmo["raw"])
             assert_same_bytes_on_both_sides(self, self.proc, index, gizmo)
@@ -459,18 +472,19 @@ class StructureViewTest(ProbeCase):
         proc = run_probe(*(FIXTURE + [call("structure_row", row="bone:9")]))
         self.assertNotEqual(proc.returncode, 0, "clicking a row that does not exist has to be a non-zero rc:\n%s" % text_of(proc))
         step, _, structure, _ = self.assert_op_invariant(
-            proc, 2, ok=False, status="refused", selection=-1)
+            proc, len(FIXTURE), ok=False, status="refused", selection=-1)
         self.assertEqual(structure["identities_match"], "1", structure["raw"])
-        self.assertEqual(step["state_fields"]["undo_depth"], "0", step["raw"])
+        self.assertEqual(step["state_fields"]["undo_depth"],
+                         steps(proc)[OPENED]["state_fields"]["undo_depth"],
+                         "the refused click moved the undo stack: %s" % step["raw"])
 
     def test_the_real_character_addresses_every_bone(self):
         model = os.path.relpath(gt.require_miku(), ROOT)
         motion = os.path.relpath(gt.require_lamb(), ROOT)
-        proc = run_probe(call("open_model", path=model), call("open_motion", path=motion),
-                         call("structure_row", row="bone:6"))
+        proc = run_probe(*door_calls(model, motion), call("structure_row", row="bone:6"))
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
-        step, _, structure, _ = self.assert_op_invariant(proc, 2, ok=True, status="ok", selection=6)
+        step, _, structure, _ = self.assert_op_invariant(proc, len(FIXTURE), ok=True, status="ok", selection=6)
         self.assertEqual(step["state_fields"]["bones"], "206", step["raw"])
         self.assertEqual(structure["identities_match"], "1", structure["raw"])
         self.assertEqual(structure["rows"], structure["row_model_rows"], structure["raw"])
@@ -485,24 +499,26 @@ class PropertiesPanelTest(ProbeCase):
                              call("edit_pose", component="pz", value=2), call("undo"), call("redo")]
         cls.proc = run_probe(*cls.ops)
         cls.blob = text_of(cls.proc)
-        cls.original = field_map(panel_lines(cls.proc)[2]["conclusion"])
-        cls._before_digest = gizmo_lines(cls.proc)[2]["gizmo_digest"]
+        cls.original = field_map(panel_lines(cls.proc)[OPENED + 1]["conclusion"])
+        cls._before_digest = gizmo_lines(cls.proc)[OPENED + 1]["gizmo_digest"]
 
     def test_undo_brings_the_number_and_the_bytes_back(self):
         step, panel, _, gizmo = self.assert_op_invariant(
-            self.proc, 5, ok=True, status="ok", selection=BONE_PIVOT, pose_ok=True, stack=(1, 0))
+            self.proc, OPENED + 4, ok=True, status="ok", selection=BONE_PIVOT, pose_ok=True,
+            stack=self.stack_from_the_open(1, 0))
         self.assertEqual(display_value(field_map(panel["live"])["pz"]), display_value(self.original["pz"]),
                          panel["raw"])
         self.assertEqual(gizmo["gizmo_digest"], self._before_digest,
                          "after undo the digest has to be the one from before the edit: %s" % gizmo["raw"])
         self.assertRegex(step["upload"], window_batch.IDENTITY_RE, step["raw"])
-        self.assertEqual(batch_digest(self.proc, 5), batch_digest(self.proc, 2),
+        self.assertEqual(batch_digest(self.proc, OPENED + 4), batch_digest(self.proc, OPENED + 1),
                          "after undo the batch of bytes to upload has to be the one from before the edit: %s"
                          % step["raw"])
 
     def test_redo_puts_the_number_back(self):
         _, panel, _, gizmo = self.assert_op_invariant(
-            self.proc, 6, ok=True, status="ok", selection=BONE_PIVOT, pose_ok=True, stack=(1, 1))
+            self.proc, OPENED + 5, ok=True, status="ok", selection=BONE_PIVOT, pose_ok=True,
+            stack=self.stack_from_the_open(1, 1))
         self.assertEqual(field_map(panel["live"])["pz"], "2", panel["raw"])
         self.assertNotEqual(gizmo["gizmo_digest"], self._before_digest, gizmo["raw"])
 
@@ -516,33 +532,35 @@ class KeyposeTest(ProbeCase):
         cls.blob = text_of(cls.proc)
 
     def test_the_menu_item_writes_the_visible_pose_at_frame_zero(self):
-        self.remember_digest(self.proc, 3)
+        self.remember_digest(self.proc, OPENED + 2)
         step, panel, _, gizmo = self.assert_op_invariant(
-            self.proc, 4, ok=True, status="ok", selection=BONE_TIP, pose_ok=True,
-            digest=True, stack=(1, 1))
+            self.proc, OPENED + 3, ok=True, status="ok", selection=BONE_TIP, pose_ok=True,
+            digest=True, stack=self.stack_from_the_open(1, 1))
         self.assertEqual(step["action"], "mmdm_action_keypose", step["raw"])
         self.assertEqual(step["command"], "keypose", step["raw"])
         self.assertEqual(gizmo["edit_operator"], "motion_set_key", gizmo["raw"])
         self.assertEqual(gizmo["edit_wrote"], "1", gizmo["raw"])
         self.assertIn("key pose", step["message"], step["raw"])
-        before = field_map(panel_lines(self.proc)[3]["conclusion"])
+        before = field_map(panel_lines(self.proc)[OPENED + 2]["conclusion"])
         after = field_map(panel["conclusion"])
         self.assertEqual(after, before, "keying changed the pose of this frame (which is exactly what keypose must not do)")
         self.assertRegex(step["upload"], window_batch.IDENTITY_RE, step["raw"])
-        self.assertEqual(batch_digest(self.proc, 4), batch_digest(self.proc, 3),
+        self.assertEqual(batch_digest(self.proc, OPENED + 3), batch_digest(self.proc, OPENED + 2),
                          "the key that was written equals the pose that is displayed => the batch of bytes to"
                          " upload must not change: %s" % step["raw"])
 
     def test_undo_and_redo_walk_the_existing_stack(self):
         undone, _, _, gizmo = self.assert_op_invariant(
-            self.proc, 5, ok=True, status="ok", selection=BONE_TIP, pose_ok=True, stack=(1, 0))
+            self.proc, OPENED + 4, ok=True, status="ok", selection=BONE_TIP, pose_ok=True,
+            stack=self.stack_from_the_open(1, 0))
         self.assertEqual(gizmo["gizmo_digest"], self._before_digest, gizmo["raw"])
         redone, _, _, _ = self.assert_op_invariant(
-            self.proc, 6, ok=True, status="ok", selection=BONE_TIP, pose_ok=True, stack=(1, 1))
+            self.proc, OPENED + 5, ok=True, status="ok", selection=BONE_TIP, pose_ok=True,
+            stack=self.stack_from_the_open(1, 1))
         self.assertIn("keypose", undone["message"], undone["raw"])
         self.assertIn("keypose", redone["message"], redone["raw"])
-        self.assertNotEqual(gizmo_lines(self.proc)[6]["gizmo_digest"], self._before_digest,
-                            gizmo_lines(self.proc)[6]["raw"])
+        self.assertNotEqual(gizmo_lines(self.proc)[OPENED + 5]["gizmo_digest"], self._before_digest,
+                            gizmo_lines(self.proc)[OPENED + 5]["raw"])
 
 
 class TheDeclaredPoseComponentsTest(ProbeCase):
@@ -555,10 +573,10 @@ class TheDeclaredPoseComponentsTest(ProbeCase):
         cls.proc = run_probe(*cls.OPS)
         cls.blob = text_of(cls.proc)
         cls.steps = steps(cls.proc)
-        cls.panel = panel_lines(cls.proc).get(2)
+        cls.panel = panel_lines(cls.proc).get(OPENED + 1)
         cls.declared, cls.declared_problem = declared_pose_component_values()
-        cls.refused = (refusal_component_names(cls.steps[3]["message"])
-                       if 3 in cls.steps else None)
+        cls.refused = (refusal_component_names(cls.steps[OPENED + 2]["message"])
+                       if OPENED + 2 in cls.steps else None)
         cls.panel_names = sorted(field_map(cls.panel["live"])) if cls.panel else []
 
     def test_changing_one_declared_value_turns_it_red_and_names_it(self):

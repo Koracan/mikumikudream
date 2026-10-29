@@ -348,7 +348,7 @@ for slot, component in ((CIRCLE, "px"), (SQUARE, "px"), (CIRCLE, "rx"), (SQUARE,
         say("CELL undo_" + tag, cells())
 
 # 五、一组里三根不能平移、两根能
-named("open_model", path=GROUP)
+@GROUP_DOOR@
 #  按 g 那几臂的键盘在视口上：上面那几格面板数值留过焦点，这里把它交回去（一次接手，读回来那一格就是它）。
 say("SAID keyboard_on_the_viewport", trying("window_focus", widget="mmdm_viewport"))
 say("CELL group_open", cells())
@@ -390,6 +390,7 @@ say("CELL after_neither_fields", cells())
 
 SCRIPT_VALUES = (
     ("@DOOR@", door_script(pair_model(), motion_fixture())),
+    ("@GROUP_DOOR@", door_script(group_model(), motion_fixture())),
     ("@PAIR@", repr(pair_model())),
     ("@GROUP@", repr(group_model())),
     ("@BASE@", repr(TMP)),

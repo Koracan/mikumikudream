@@ -23,6 +23,7 @@ for _path in (HERE, TOOLS):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+from door_support import door_calls  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
 import hashing  # noqa: E402
 import window_batch  # noqa: E402
@@ -258,7 +259,10 @@ def dot_of(a, b):
     return sum(left * right for left, right in zip(a, b))
 
 
-FIXTURE = [call("open_model", path=PICK_MODEL), call("open_motion", path=PICK_MOTION)]
+#   开场那三次调用（空工程 -> 追加一份模型 -> 在它身上装动作）从 tools/door.py 取；这一族自己写的
+#   每一次调用都排在它后面，所以下面的 op 号从 OPENED 起算。
+FIXTURE = door_calls(PICK_MODEL, PICK_MOTION)
+OPENED = len(FIXTURE)
 
 
 class ProbeCase(unittest.TestCase):
@@ -327,8 +331,19 @@ class ProbeCase(unittest.TestCase):
                          "Qt delivered the synthesised mouse events to the widget %s times (expected %s) — the delivery path "
                          "must not fall back silently:\n%s"
                          % (nav["delivery_failures"], delivery_failures, nav["raw"]))
-        self.assertEqual(nav["undo_depth"], "0", nav["raw"])
-        self.assertEqual(nav["undo_cursor"], "0", nav["raw"])
+        #   导航不是编辑：栈那两格与开场站住那一刻相同（开场那几步留下的条数由产品自己报）。
+        #   开场那几步自己会动栈，所以只对它们之后的调用判。
+        if index > OPENED:
+            opened = navs(proc).get(OPENED)
+            if opened is None:
+                self.fail("this run printed no [NAV] line for op %d (the last call of the door), so 'navigation "
+                          "did not touch the undo stack' has nothing to be compared with:\n%s" % (OPENED, blob))
+            self.assertEqual((nav["undo_depth"], nav["undo_cursor"]),
+                             (opened["undo_depth"], opened["undo_cursor"]),
+                             "op %d moved the undo stack (%s/%s) while it was standing at %s/%s before:"
+                             " navigation is **not** an edit\n%s"
+                             % (index, nav["undo_depth"], nav["undo_cursor"], opened["undo_depth"],
+                                opened["undo_cursor"], nav["raw"]))
         if digest is not None:
             self.assertEqual(nav["digest"], digest,
                              "navigation changed the session's edit digest (it is **not** an edit): %s" % nav["raw"])
@@ -366,8 +381,8 @@ class GestureTest(ProbeCase):
     #   轨道的几何那几条在同一个窗口里跑（同一个会话、同一串调用，冷启预算不动）：先在平视下竖直拖两次，
     #   再把 yaw 转到四分之一圈、转到 124 度各竖直拖一次，最后两次撞俯仰的界。每一对竖拖都夹在两次
     #   pixel_of 中间，所以几何是这条会话自己前后两步的读数。
-    VERTICAL_AT_YAW_ZERO, VERTICAL_AT_A_QUARTER_TURN, VERTICAL_AT_A_WIDE_YAW = 9, 13, 17
-    PITCH_TO_THE_BOUND, PITCH_TO_THE_BOUND_AGAIN = 19, 21
+    VERTICAL_AT_YAW_ZERO, VERTICAL_AT_A_QUARTER_TURN, VERTICAL_AT_A_WIDE_YAW = OPENED + 7, OPENED + 11, OPENED + 15
+    PITCH_TO_THE_BOUND, PITCH_TO_THE_BOUND_AGAIN = OPENED + 17, OPENED + 19
 
     @classmethod
     def setUpClass(cls):
@@ -396,7 +411,7 @@ class GestureTest(ProbeCase):
         cls.blob = text_of(cls.proc)
 
     def test_the_default_is_the_session_camera(self):
-        for index in (0, 1):
+        for index in range(1, OPENED):
             step, nav = self.assert_view_navigation_invariant(
                 self.proc, index, active=False, cameras_matched=True, nav_events=0, handled=0,
                 fell_through=0)
@@ -406,18 +421,18 @@ class GestureTest(ProbeCase):
 
     def test_orbit_turns_the_camera_and_keeps_the_object_still(self):
         step, nav = self.assert_view_navigation_invariant(
-            self.proc, 2, gesture="orbit", active=True, source="editor-camera",
+            self.proc, OPENED, gesture="orbit", active=True, source="editor-camera",
             cameras_matched=True, cameras_differ_from_session=False, nav_events=0, handled=0)
-        self.assertAlmostEqual(float(nav["distance"]), float(navs(self.proc)[1]["distance"]),
+        self.assertAlmostEqual(float(nav["distance"]), float(navs(self.proc)[OPENED - 1]["distance"]),
                                delta=1e-4, msg="orbiting must not change the distance: %s" % nav["raw"])
-        self.assert_camera_changed(self.proc, 2, 1, changed=True)
+        self.assert_camera_changed(self.proc, OPENED, OPENED - 1, changed=True)
         #   帧的全模型内容摘要退出默认路径之后，这一条由姿态水印（廉价水印，仍然在默认路径上）与下一行的
         #   上传批字节一起判：姿态没动 + 要传的字节没动 = 相机只管相机。
-        self.assertEqual(physics(self.proc)[2]["pose"], physics(self.proc)[1]["pose"],
+        self.assertEqual(physics(self.proc)[OPENED]["pose"], physics(self.proc)[OPENED - 1]["pose"],
                          "the camera was turned yet the pose of the frame changed (is the object moving?): %s" % self.blob)
-        self.assertRegex(steps(self.proc)[2]["upload"], window_batch.IDENTITY_RE,
+        self.assertRegex(steps(self.proc)[OPENED]["upload"], window_batch.IDENTITY_RE,
                          "the batch cell is not an identity: %s" % self.blob)
-        self.assertEqual(batch_digest(self.proc, 2), batch_digest(self.proc, 1),
+        self.assertEqual(batch_digest(self.proc, OPENED), batch_digest(self.proc, OPENED - 1),
                          "the camera was turned yet the bytes to be uploaded changed (the camera is not part of"
                          " the batch): %s" % self.blob)
 
@@ -505,17 +520,17 @@ class GestureTest(ProbeCase):
                                    " to keep it from flipping over\n%s" % (forward[1], index, pixel["raw"]))
 
     def test_pan_moves_the_pivot_and_keeps_the_angles(self):
-        before = navs(self.proc)[2]
+        before = navs(self.proc)[OPENED]
         step, nav = self.assert_view_navigation_invariant(
-            self.proc, 3, gesture="pan", active=True, source="editor-camera", cameras_matched=True,
+            self.proc, OPENED + 1, gesture="pan", active=True, source="editor-camera", cameras_matched=True,
             cameras_differ_from_session=True)
         self.assertNotEqual(nav["pivot"], before["pivot"],
                             "after the pan not one number of the pivot moved: %s" % nav["raw"])
         self.assertAlmostEqual(float(nav["yaw"]), float(before["yaw"]), delta=1e-6, msg=nav["raw"])
         self.assertAlmostEqual(float(nav["pitch"]), float(before["pitch"]), delta=1e-6, msg=nav["raw"])
         self.assertAlmostEqual(float(nav["distance"]), float(before["distance"]), delta=1e-6, msg=nav["raw"])
-        self.assert_camera_changed(self.proc, 3, 2, changed=True)
-        self.assertEqual(physics(self.proc)[3]["pose"], physics(self.proc)[2]["pose"],
+        self.assert_camera_changed(self.proc, OPENED + 1, OPENED, changed=True)
+        self.assertEqual(physics(self.proc)[OPENED + 1]["pose"], physics(self.proc)[OPENED]["pose"],
                          self.blob)
 
     def test_pan_moves_the_projected_pixel_by_exactly_the_mouse_delta(self):
@@ -523,8 +538,8 @@ class GestureTest(ProbeCase):
                          call("pixel_of", bone=1)]
         proc = run_probe(*ops)
         self.assertEqual(proc.returncode, 0, text_of(proc))
-        first = pixel_ofs(proc)[2]
-        second = pixel_ofs(proc)[4]
+        first = pixel_ofs(proc)[OPENED]
+        second = pixel_ofs(proc)[OPENED + 2]
         self.assertEqual(first["ok"], "1", first["raw"])
         self.assertEqual(second["ok"], "1", second["raw"])
         dx = float(second["px"]) - float(first["px"])
@@ -537,9 +552,9 @@ class GestureTest(ProbeCase):
                                   % (dy, first["raw"], second["raw"]))
 
     def test_zoom_changes_only_the_distance(self):
-        before = navs(self.proc)[3]
+        before = navs(self.proc)[OPENED + 1]
         step, nav = self.assert_view_navigation_invariant(
-            self.proc, 4, gesture="zoom", active=True, source="editor-camera", cameras_matched=True,
+            self.proc, OPENED + 2, gesture="zoom", active=True, source="editor-camera", cameras_matched=True,
             cameras_differ_from_session=True, clamped=False)
         expected = float(before["distance"]) / (ZOOM_STEP_RATIO ** 3)
         self.assertAlmostEqual(float(nav["distance"]), expected, delta=1e-4,
@@ -547,25 +562,25 @@ class GestureTest(ProbeCase):
         self.assertGreater(float(nav["distance"]), 0.0, nav["raw"])
         self.assertEqual(nav["pivot"], before["pivot"], nav["raw"])
         self.assertAlmostEqual(float(nav["yaw"]), float(before["yaw"]), delta=1e-6, msg=nav["raw"])
-        self.assert_camera_changed(self.proc, 4, 3, changed=True)
-        self.assertEqual(physics(self.proc)[4]["pose"], physics(self.proc)[3]["pose"],
+        self.assert_camera_changed(self.proc, OPENED + 2, OPENED + 1, changed=True)
+        self.assertEqual(physics(self.proc)[OPENED + 2]["pose"], physics(self.proc)[OPENED + 1]["pose"],
                          self.blob)
 
     def test_align_camera_goes_back_to_the_session_camera_byte_for_byte(self):
-        before = navs(self.proc)[1]
-        after = navs(self.proc)[4]
+        before = navs(self.proc)[OPENED - 1]
+        after = navs(self.proc)[OPENED + 2]
         step, nav = self.assert_view_navigation_invariant(
-            self.proc, 5, gesture="align", active=False, cameras_matched=True)
+            self.proc, OPENED + 3, gesture="align", active=False, cameras_matched=True)
         self.assertNotEqual(before["assembly"], after["assembly"], self.blob)
         self.assertEqual(nav["assembly"], before["assembly"],
                          "after 'align to the session camera' the camera matrix is **not** identical to the one before navigation:\n%s\n%s"
                          % (before["raw"], nav["raw"]))
         self.assertEqual(nav["source"], nav["session_source"], nav["raw"])
-        seeded = pixel_ofs(self.proc)[6]
+        seeded = pixel_ofs(self.proc)[OPENED + 4]
         self.assertEqual(seeded["ok"], "1", seeded["raw"])
         self.assertEqual(numbers(nav["pivot"]), numbers(seeded["look_at"]),
                          "after the alignment the pivot was not seeded with the session camera's look-at point:\n%s\n%s" % (nav["raw"], seeded["raw"]))
-        for index in (1, 2, 3, 4, 5):
+        for index in range(OPENED - 1, OPENED + 3):
             self.assertEqual(navs(self.proc)[index]["session"], before["session"],
                              "the session camera (the export-contract end of it) was polluted by the editor camera:\n%s"
                              % navs(self.proc)[index]["raw"])
@@ -576,17 +591,17 @@ class GestureTest(ProbeCase):
                          call("move_camera", gesture="zoom", steps=100)]
         proc = run_probe(*ops)
         self.assertEqual(proc.returncode, 0, text_of(proc))
-        near = self.assert_view_navigation_invariant(proc, 2, gesture="zoom", clamped=True,
+        near = self.assert_view_navigation_invariant(proc, OPENED, gesture="zoom", clamped=True,
                                                     clamp="distance-near", distance=MIN_DISTANCE)[1]
-        self.assertIn("at the limit", steps(proc)[2]["message"], steps(proc)[2]["raw"])
-        far = self.assert_view_navigation_invariant(proc, 3, gesture="zoom", clamped=True,
+        self.assertIn("at the limit", steps(proc)[OPENED]["message"], steps(proc)[OPENED]["raw"])
+        far = self.assert_view_navigation_invariant(proc, OPENED + 1, gesture="zoom", clamped=True,
                                                     clamp="distance-far", distance=MAX_DISTANCE)[1]
-        self.assertIn("at the limit", steps(proc)[3]["message"], steps(proc)[3]["raw"])
-        again = self.assert_view_navigation_invariant(proc, 4, gesture="zoom", clamped=True,
+        self.assertIn("at the limit", steps(proc)[OPENED + 1]["message"], steps(proc)[OPENED + 1]["raw"])
+        again = self.assert_view_navigation_invariant(proc, OPENED + 2, gesture="zoom", clamped=True,
                                                      clamp="distance-near", distance=MIN_DISTANCE)[1]
         self.assertGreater(float(near["distance"]), 0.0, near["raw"])
         self.assertEqual(again["distance"], near["distance"], again["raw"])
-        self.assert_camera_changed(proc, 4, 2, changed=False)
+        self.assert_camera_changed(proc, OPENED + 2, OPENED, changed=False)
 
 
 class OneCameraTest(ProbeCase):
@@ -599,7 +614,7 @@ class OneCameraTest(ProbeCase):
         cls.blob = text_of(cls.first)
         if cls.first.returncode != 0:
             raise AssertionError("the probe went red on the run that took the bone projection pixel:\n%s" % cls.blob)
-        pixel = pixel_ofs(cls.first)[4]
+        pixel = pixel_ofs(cls.first)[OPENED + 2]
         cls.pixel = (int(round(float(pixel["px"]))), int(round(float(pixel["py"]))))
         cls.size = (int(pixel["width"]), int(pixel["height"]))
         cls.ops = cls.prelude + [call("pick", x=cls.pixel[0], y=cls.pixel[1])]
@@ -607,17 +622,17 @@ class OneCameraTest(ProbeCase):
         cls.blob = text_of(cls.proc)
 
     def test_the_assembly_camera_and_the_picking_camera_are_one_and_the_same(self):
-        for index in range(len(self.ops)):
+        for index in range(1, len(self.ops)):
             nav = self.assert_view_navigation_invariant(self.proc, index, cameras_matched=True)[1]
-            if index >= 2:
+            if index >= OPENED:
                 self.assertEqual(nav["source"], "editor-camera", nav["raw"])
-        nav = navs(self.proc)[4]
+        nav = navs(self.proc)[OPENED + 2]
         self.assertNotEqual(nav["assembly"], nav["session"],
                             "the editor camera is not the one that wins (assembly == session) => this criterion would run vacuously: %s" % nav["raw"])
 
     def test_the_known_bone_is_picked_at_the_pixel_it_projects_to(self):
         step, nav = self.assert_view_navigation_invariant(
-            self.proc, 5, cameras_matched=True, cameras_differ_from_session=True)
+            self.proc, OPENED + 3, cameras_matched=True, cameras_differ_from_session=True)
         self.assertEqual(step["command"], "pick", step["raw"])
         selected = step["state"].split("selected_bone=")[1].split(" ")[0]
         selected_name = step["state"].split("selected_name=")[1].split(" ")[0]
@@ -634,7 +649,7 @@ class OneCameraTest(ProbeCase):
                         % (self.pixel, width, height))
 
     def test_the_pixel_comes_from_the_projection_and_can_be_recomputed(self):
-        pixel = pixel_ofs(self.first)[4]
+        pixel = pixel_ofs(self.first)[OPENED + 2]
         view = [float(x) for x in pixel["view"].split(",")]
         projection = [float(x) for x in pixel["projection"].split(",")]
         world = numbers(pixel["world"])
@@ -671,8 +686,8 @@ class OrbitKeepsThePivotCentredTest(ProbeCase):
         self.assertEqual(self.proc.returncode, 0, self.blob)
 
     def test_the_pivot_stays_centred_and_the_bone_moves(self):
-        before = pixel_ofs(self.proc)[2]
-        after = pixel_ofs(self.proc)[4]
+        before = pixel_ofs(self.proc)[OPENED]
+        after = pixel_ofs(self.proc)[OPENED + 2]
         for pixel in (before, after):
             width, height = int(pixel["width"]), int(pixel["height"])
             self.assertAlmostEqual(float(pixel["lx"]), width / 2.0, delta=0.5, msg=pixel["raw"])
@@ -681,7 +696,7 @@ class OrbitKeepsThePivotCentredTest(ProbeCase):
         self.assertGreater(moved, 5.0,
                            "after turning 80 pixels around the pivot, the projected pixel of that bone barely moved (%.3f pixels) — "
                            "this is not an orbit:\n%s\n%s" % (moved, before["raw"], after["raw"]))
-        self.assertEqual(navs(self.proc)[2]["session"], navs(self.proc)[1]["session"], self.blob)
+        self.assertEqual(navs(self.proc)[OPENED]["session"], navs(self.proc)[OPENED - 1]["session"], self.blob)
 
 
 class LeftButtonIsNotNavigationTest(ProbeCase):
@@ -696,26 +711,26 @@ class LeftButtonIsNotNavigationTest(ProbeCase):
 
     def test_the_middle_button_is_navigation_and_it_really_turns_the_camera(self):
         press = self.assert_view_navigation_invariant(
-            self.proc, 2, gesture="orbit", phase="press", button="middle", active=True,
+            self.proc, OPENED, gesture="orbit", phase="press", button="middle", active=True,
             source="editor-camera", nav_events=1, handled=1, fell_through=0)[1]
         moved = self.assert_view_navigation_invariant(
-            self.proc, 3, gesture="orbit", phase="drag", button="middle", nav_events=1, handled=1,
+            self.proc, OPENED + 1, gesture="orbit", phase="drag", button="middle", nav_events=1, handled=1,
             fell_through=0)[1]
         released = self.assert_view_navigation_invariant(
-            self.proc, 4, gesture="orbit", phase="release", button="middle", nav_events=1, handled=1,
+            self.proc, OPENED + 2, gesture="orbit", phase="release", button="middle", nav_events=1, handled=1,
             fell_through=0)[1]
-        self.assert_camera_changed(self.proc, 3, 2, changed=True)
-        self.assert_camera_changed(self.proc, 4, 3, changed=False)
+        self.assert_camera_changed(self.proc, OPENED + 1, OPENED, changed=True)
+        self.assert_camera_changed(self.proc, OPENED + 2, OPENED + 1, changed=False)
         self.assertNotEqual(moved["assembly"], press["assembly"], moved["raw"])
         self.assertEqual(released["distance"], moved["distance"], released["raw"])
 
     def test_the_left_button_is_not_orbit(self):
         step, nav = self.assert_view_navigation_invariant(
-            self.proc, 5, gesture="select", phase="press", button="left", nav_events=1, handled=0,
+            self.proc, OPENED + 3, gesture="select", phase="press", button="left", nav_events=1, handled=0,
             fell_through=1, cameras_matched=True)
         self.assertIn("is NOT navigation", step["message"], step["raw"])
         self.assertIn("left button", step["message"], step["raw"])
-        self.assert_camera_changed(self.proc, 5, 4, changed=False)
+        self.assert_camera_changed(self.proc, OPENED + 3, OPENED + 2, changed=False)
         self.assertEqual(nav["active"], "1",
                          "the left button **switched the editor camera off** (it must not change anything): %s" % nav["raw"])
 
@@ -723,10 +738,10 @@ class LeftButtonIsNotNavigationTest(ProbeCase):
         proc = run_probe(*(FIXTURE + [call("view_mouse", phase="wheel", steps=2, x=359, y=332)]))
         self.assertEqual(proc.returncode, 0, text_of(proc))
         step, nav = self.assert_view_navigation_invariant(
-            proc, 2, gesture="zoom", phase="wheel", button="other", nav_events=1, handled=1,
+            proc, OPENED, gesture="zoom", phase="wheel", button="other", nav_events=1, handled=1,
             fell_through=0, distance=None)
         self.assertAlmostEqual(float(nav["distance"]),
-                               float(navs(proc)[1]["distance"]) / (ZOOM_STEP_RATIO ** 2),
+                               float(navs(proc)[OPENED - 1]["distance"]) / (ZOOM_STEP_RATIO ** 2),
                                delta=1e-4, msg=nav["raw"])
         self.assertIn("wheel", step["message"], step["raw"])
 
@@ -735,12 +750,12 @@ class LeftButtonIsNotNavigationTest(ProbeCase):
                                       call("view_mouse", phase="move", x=420, y=280),
                                       call("view_mouse", phase="release", button="middle")]))
         self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assert_view_navigation_invariant(proc, 2, gesture="pan", phase="press", button="middle",
+        self.assert_view_navigation_invariant(proc, OPENED, gesture="pan", phase="press", button="middle",
                                               handled=1)[1]
-        moved = self.assert_view_navigation_invariant(proc, 3, gesture="pan", phase="drag",
+        moved = self.assert_view_navigation_invariant(proc, OPENED + 1, gesture="pan", phase="drag",
                                                      handled=1)[1]
-        self.assertNotEqual(moved["pivot"], navs(proc)[2]["pivot"], moved["raw"])
-        self.assert_camera_changed(proc, 3, 2, changed=True)
+        self.assertNotEqual(moved["pivot"], navs(proc)[OPENED]["pivot"], moved["raw"])
+        self.assert_camera_changed(proc, OPENED + 1, OPENED, changed=True)
 
 
 class NavigationIsNotAnEditTest(ProbeCase):
@@ -769,21 +784,25 @@ class NavigationIsNotAnEditTest(ProbeCase):
                          % (self.plain, self.navigated))
 
     def test_the_undo_stack_and_the_edit_digest_never_move(self):
-        digest = navs(self.before)[1]["digest"]
-        self.assertNotEqual(digest, "-", navs(self.before)[1]["raw"])
-        for index in range(1, 6):
+        digest = navs(self.before)[OPENED - 1]["digest"]
+        self.assertNotEqual(digest, "-", navs(self.before)[OPENED - 1]["raw"])
+        #   开场留下的条数由产品自己报（见 FIXTURE），这里判的是导航一格都没让它动。
+        stack = (navs(self.before)[OPENED - 1]["undo_depth"], navs(self.before)[OPENED - 1]["undo_cursor"])
+        for index in range(OPENED - 1, OPENED + 4):
             nav = self.assert_view_navigation_invariant(self.after, index, digest=digest)[1]
-            self.assertEqual(nav["undo_depth"], "0", nav["raw"])
-            self.assertEqual(nav["undo_cursor"], "0", nav["raw"])
+            self.assertEqual((nav["undo_depth"], nav["undo_cursor"]), stack,
+                             "navigating moved the undo stack: %s" % nav["raw"])
 
     def test_a_new_session_starts_on_the_session_camera_again(self):
         proc = run_probe(*(FIXTURE + [call("move_camera", gesture="orbit", dx=40.0, dy=-20.0),
                                       call("trigger_action", action="mmdm_action_new_project")]
                            + FIXTURE))
         self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertEqual(navs(proc)[2]["active"], "1", navs(proc)[2]["raw"])
-        self.assertEqual(navs(proc)[5]["active"], "0", navs(proc)[5]["raw"])
-        self.assertEqual(navs(proc)[5]["source"], navs(proc)[5]["session_source"], navs(proc)[5]["raw"])
+        relaid = 2 * len(FIXTURE) + 1
+        self.assertEqual(navs(proc)[OPENED]["active"], "1", navs(proc)[OPENED]["raw"])
+        self.assertEqual(navs(proc)[relaid]["active"], "0", navs(proc)[relaid]["raw"])
+        self.assertEqual(navs(proc)[relaid]["source"], navs(proc)[relaid]["session_source"],
+                         navs(proc)[relaid]["raw"])
 
 
 class FailurePathTest(ProbeCase):
@@ -861,7 +880,7 @@ class FailurePathTest(ProbeCase):
                          " part of the data" % (len(written_before), len(written_after)))
 
     def test_a_zero_viewport_is_refused_by_name(self):
-        proc = run_probe(call("open_model", path=PICK_MODEL),
+        proc = run_probe(call("import_model", path=PICK_MODEL),
                          call("move_camera", gesture="orbit", dx=10.0, dy=0.0),
                          env={"MMDM_WINDOW_ZERO_VIEWPORT": "1"})
         blob = text_of(proc)
@@ -869,21 +888,23 @@ class FailurePathTest(ProbeCase):
         self.assertIn("[WARN] $MMDM_WINDOW_ZERO_VIEWPORT=1 is injected", blob, blob)
         step, nav = self.assert_view_navigation_invariant(
             proc, 0, ok=False, status="refused", cameras_matched=False)
-        self.assertEqual(step["command"], "open_model", step["raw"])
+        self.assertEqual(step["command"], "import_model", step["raw"])
 
     def test_a_drag_without_a_press_is_refused_by_name(self):
         proc = run_probe(*(FIXTURE + [call("view_mouse", phase="move", x=400, y=300)]))
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         self.assertIn("drag:middle", blob, blob)
-        nav = navs(proc)[2]
+        nav = navs(proc)[OPENED]
         self.assertIsNotNone(nav, blob)
-        self.assertEqual(nav["assembly"], navs(proc)[1]["assembly"],
+        self.assertEqual(nav["assembly"], navs(proc)[OPENED - 1]["assembly"],
                          "a refused move nevertheless changed the camera: %s" % nav["raw"])
 
 
 class RealWindowTest(ProbeCase):
-    OPEN_MOTION, DECLARE, PRESS, MOVE, RELEASE, WHEEL, LEFT_PRESS = 1, 2, 3, 4, 5, 6, 7
+    OPEN_MOTION, DECLARE, PRESS, MOVE, RELEASE, WHEEL, LEFT_PRESS = (OPENED - 1, OPENED, OPENED + 1,
+                                                                     OPENED + 2, OPENED + 3, OPENED + 4,
+                                                                     OPENED + 5)
     @classmethod
     def setUpClass(cls):
         cls.out = tmp_path("navigation-frame.png")

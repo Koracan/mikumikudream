@@ -27,6 +27,7 @@ from test_59_window_wiring import (  # noqa: E402
     run_script_probe, run_raw, script_file, text_of, steps, one_step,
     trigger_call,
 )
+from door_support import door_script  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
 from gui_entries_support import declared_params_of, rendered_params  # noqa: E402
 import ground_truth as gt  # noqa: E402
@@ -72,7 +73,7 @@ NAMED_DIGEST = re.compile(r"^\[NAMED-DIGEST\] (?P<json>\{.*\})$")
 ACTION_LINE = re.compile(
     r"^\[OK\]\s+window action (?P<name>\S+) found=1 objectName=(?P<objectName>\S+) "
     r"menu=(?P<menu>\S+) command=(?P<command>\S+) ticket=(?P<ticket>\d+) label=(?P<label>.*)$")
-PARAMS = re.compile(r"\(arguments:(?P<params>.*?)\); the motion")
+PARAMS = re.compile(r"\(arguments:(?P<params>.*?)\); it baked")
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 def absolute(relative):
@@ -103,8 +104,7 @@ def gravity_profile(gravity):
 
 #   会话编辑那一族在脚本里的写法：一行 = 一次算子调用（[STEP] 的标签就是"算子名 + 参数"）。
 def script_load(model, motion):
-    return ("mmdm.invoke_operator('open_model', path=%r)" % model,
-            "mmdm.invoke_operator('open_motion', path=%r)" % motion)
+    return tuple(door_script(model, motion).strip().split("\n"))
 
 
 def script_frame(frame):
@@ -435,7 +435,7 @@ class ExportIsThePhysicsOneTest(unittest.TestCase):
                                 "--output-dir", cls.cli_off_dir, "--start", "0", "--end",
                                 str(FIXTURE_END), "--physics", "off")
         cls.note = ("\n  GUI : mmdm_gui.exe python --script <one file>\n"
-                    "        open_model(%s) / open_motion(%s) / export_baked_vmd(%s)\n"
+                    "        new_project() / import_model(%s) / open_motion(%s) / export_baked_vmd(%s)\n"
                     "  CLI : mmdm.exe bake --model %s --motion %s --output-dir %s --start 0 --end %d "
                     "--physics on --profile %s --substeps 2\n"
                     % (FIXTURE_MODEL, FIXTURE_MOTION, cls.product_on, FIXTURE_MODEL, FIXTURE_MOTION,
@@ -449,7 +449,7 @@ class ExportIsThePhysicsOneTest(unittest.TestCase):
 class TheSwitchIsVisibleTest(unittest.TestCase):
 
     def test_the_view_item_is_named_and_checkable(self):
-        proc = run_script_probe("mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL)
+        proc = run_script_probe("mmdm.invoke_operator('import_model', path=%r)" % FIXTURE_MODEL)
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         candidate = [line for line in proc.stdout.splitlines() if "mmdm_action_view_physics" in line]
@@ -669,7 +669,7 @@ class FailurePathsTest(unittest.TestCase):
 
     def test_an_unknown_profile_name_is_refused_by_name(self):
         proc = run_raw("python", "--profile", "does-not-exist-yet",
-                       "--script", script_file(["mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL]))
+                       "--script", script_file(["mmdm.invoke_operator('import_model', path=%r)" % FIXTURE_MODEL]))
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)
         self.assertIn("does-not-exist-yet", blob, blob)
@@ -681,7 +681,7 @@ class FailurePathsTest(unittest.TestCase):
                            (script_frame(FIXTURE_FRAME),)), profile=None)
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
-        step = one_step(proc, 2)
+        step = one_step(proc, len(script_load(FIXTURE_MODEL, FIXTURE_MOTION)))
         self.assertEqual(step["state_fields"]["profile"], DEFAULT_PROFILE, step["raw"])
         self.assertEqual(step["state_fields"]["physics"], "on", step["raw"])
         self.assertEqual(step["state_fields"]["substeps"], "2", step["raw"])

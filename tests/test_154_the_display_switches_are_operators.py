@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""票 18 削过：两条把摘掉 / 改类型的参数表喂回判定函数的反证、一条把读数改坏的臂、面板三次读数（与「每个开关读回来」同一事实）、两份工程逐字节相同（与「撤销栈与存盘点没动」同一件坏事，且 test_150 已判同一件事）、像素那两条反证臂。重新立的条件：开关的像素差成为一个独立读数，或工程文件那一格换成机读的「这一格没进工程」。"""
+"""票 18 削过：两条把摘掉 / 改类型的参数表喂回判定函数的反证、一条把读数改坏的臂、面板三次读数（与「每个开关读回来」同一事实）、两份工程逐字节相同（与「撤销栈与存盘点没动」同一件坏事，且 test_150 已判同一件事）、像素那两条反证臂。重新立的条件：开关的像素差成为一个独立读数，或工程文件那一格换成机读的「这一格没进工程」。
+票 09 退场一条：「四次按压之后撤销栈是空的（0 条）」。它原来判的是"四次按压一条也没往栈里加"，但用的是绝对数，而绝对数建立在"开场不往撤销栈里记东西"上；今天开场自己就落一条（装模型是一次可撤销的追加）。同一件事实由同一条用例里 before / after 两格必须相同判。重新立的条件：开场那几次调用重新变成不留撤销项的装载，或产品自报"这一次调用有没有动撤销栈"。"""
 
 import json
 import os
@@ -16,6 +17,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 import tmp_root                                   # noqa: E402
 from api_json_support import operator_face        # noqa: E402 —— 机读出口那个取数口只有那一处
+from door_support import door                     # noqa: E402 —— 开场那几次调用的顺序只有那一处
 # 那三格读数与那张 PNG 的解码器只有一份（tests/test_152），这一条读同一份。
 from test_152_one_command_one_png import (        # noqa: E402
     FLOOR_BAND, MIN_AXIS_PIXELS, MIN_GRID_PIXELS, MODEL, MOTION, FRAME,
@@ -288,7 +290,8 @@ class TheSwitchesOnTheSessionTest(unittest.TestCase):
         cls.before_file = os.path.join(fresh_dir("project"), "before.project.json")
         cls.after_file = os.path.join(fresh_dir("project-after"), "after.project.json")
         cls.host = Host("host").start()
-        cls.loaded = cls.host.action("open_model", {"path": cls.model_path()})
+        for name, params in door(cls.model_path()):
+            cls.loaded = cls.host.action(name, params)
         cls.saved = cls.host.action("save_project", {"path": cls.before_file})
         cls.state_before = state_of(cls.host.action("state"))
         cls.presses = {}
@@ -344,9 +347,10 @@ class TheSwitchesOnTheSessionTest(unittest.TestCase):
                 self.assertEqual(self.state_after.get(cell), self.state_before.get(cell),
                                  "the cell %s moved from %r to %r: a display switch is not an edit"
                                  % (cell, self.state_before.get(cell), self.state_after.get(cell)))
-        self.assertEqual(self.state_after.get("undo_depth"), 0,
-                         "the undo stack holds %r entry/entries after four presses: %s"
-                         % (self.state_after.get("undo_depth"), fold(json.dumps(self.state_after))))
+        #   票 09 退场一条：原来这里还判"四次按压之后撤销栈是空的（0 条）"。那个绝对数建立在"开场不往
+        #   撤销栈里记东西"上；今天开场自己就落一条（装模型是一次可撤销的追加）。它判的事实——四次按压
+        #   一条也没往栈里加——由上面那一条格子对格子地判（before / after 两格必须相同）。重新立的条件：
+        #   开场那几次调用重新变成不留撤销项的装载，或产品自报"这一次调用有没有动撤销栈"。
 
     def test_the_session_account_gained_one_line_per_press(self):
         presses = [answer for answer, _expected in self.presses.values() if answer.get("exit_code") == 0]

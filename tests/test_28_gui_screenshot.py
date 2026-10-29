@@ -28,6 +28,7 @@ import hashing  # noqa: E402
 
 import dsh_root  # noqa: E402
 from api_json_support import entry_listing_text, entry_page_text  # noqa: E402
+from door_support import door_script  # noqa: E402
 
 import tmp_root
 
@@ -284,8 +285,7 @@ def the_session_run(*lines):
 
 
 def open_the_fixtures():
-    return ("mmdm.invoke_operator('open_model', path=%r)" % SESSION_MODEL,
-            "mmdm.invoke_operator('open_motion', path=%r)" % SESSION_MOTION)
+    return tuple(door_script(SESSION_MODEL, SESSION_MOTION).strip().split("\n"))
 
 
 def session_shot(name):
@@ -549,8 +549,16 @@ class SessionScreenshotWithoutAWindowTest(unittest.TestCase):
                          "the refusal touched the session account: %s" % self.blob)
         self.assertEqual(self.row["record_delta"], "1", self.blob)
         self.assertEqual(self.row["state_fields"].get("has_session"), "1", self.blob)
-        for field, value in (("frame", "0"), ("undo_depth", "0"), ("undo_cursor", "0"),
-                             ("selected_bone", "-1"), ("bones", SESSION_BONES)):
+        before = [row for row in step_rows(self.proc) if int(row["index"]) < int(self.row["index"])]
+        if not before:
+            raise AssertionError("this run printed no step before the refused one: the arms below would spin on"
+                                 " nothing: %s" % self.blob)
+        wanted = {"frame": before[-1]["state_fields"].get("frame"), "selected_bone": "-1",
+                  "bones": SESSION_BONES,
+                  "undo_depth": before[-1]["state_fields"].get("undo_depth"),
+                  "undo_cursor": before[-1]["state_fields"].get("undo_cursor")}
+        self.assertEqual(self.row["state_fields"].get("frame"), "0", self.blob)
+        for field, value in sorted(wanted.items()):
             self.assertEqual(self.row["state_fields"].get(field), value,
                              "the refusal changed the session's %s: %s" % (field, self.blob))
         self.assertEqual(os.listdir(self.workdir), [],

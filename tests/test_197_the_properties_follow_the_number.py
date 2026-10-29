@@ -48,6 +48,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 from test_92_control_port import Port  # noqa: E402
+from door_support import door, door_script  # noqa: E402
 
 import tmp_root  # noqa: E402
 
@@ -136,8 +137,8 @@ def field(phase, text=None):
     return {"ok": bool(answer.get('ok')), "text": data.get('text'), "holding": data.get('holding'),
             "message": answer.get('message')}
 
-named('open_model', path=MODEL_PATH)
-named('open_motion', path=MOTION_PATH)
+for _name, _params in DOOR:
+    named(_name, **_params)
 named('set_preview', name='export')
 named('set_frame', frame=FRAME_NUMBER)
 named('select_bone', index=BONE_INDEX)
@@ -159,6 +160,7 @@ say("commit-step", field('commit'))
 '''
 
 WORLD_VALUES = (
+    ("DOOR", repr(tuple(door(MODEL, MOTION)))),
     ("MODEL_PATH", repr(MODEL)),
     ("MOTION_PATH", repr(MOTION)),
     ("FRAME_NUMBER", str(FRAME)),
@@ -344,9 +346,10 @@ class TheNumberFollowsThePanelTest(unittest.TestCase):
     def test_the_typed_number_is_not_edit_data(self):
         """二：打字期间撤销栈不涨、编辑数据摘要不动，而子骨照样跟着走；落笔那一下摘要才变一次。"""
         cells = self.cells
-        self.assertEqual(number(cells["opened"], "undo_depth"), 0, cells["opened"])
+        #   开场那几步留下的条数由产品自己报（CELL "opened" 就是它）。
+        base = number(cells["opened"], "undo_depth")
         for tag in ("typed-1", "typed-2"):
-            self.assertEqual(number(cells[tag], "undo_depth"), 0,
+            self.assertEqual(number(cells[tag], "undo_depth"), base,
                              "a typed number put something on the undo stack (op %s): the candidate pose is not edit"
                              " data" % tag)
         self.assertEqual(cells["typed-1"]["digest"], cells["opened"]["digest"],
@@ -364,22 +367,23 @@ class TheNumberFollowsThePanelTest(unittest.TestCase):
     def test_one_editing_session_lands_one_undo_entry(self):
         """三：连打几个字 0 条，回车恰 1 条，紧接着失焦不再是第二条；另一次编辑失焦又恰 +1。"""
         cells = self.cells
-        self.assertEqual(number(cells["typed-3"], "undo_depth"), 1,
-                         "typing after the first transaction put something on the undo stack (%r)"
-                         % cells["typed-3"]["undo_depth"])
-        self.assertEqual(number(cells["commit"], "undo_depth"), 1,
-                         "the Enter did not land exactly one undo entry (depth %r)"
-                         % cells["commit"]["undo_depth"])
-        self.assertEqual(number(cells["blur-after-commit"], "undo_depth"), 1,
+        base = number(cells["opened"], "undo_depth")
+        self.assertEqual(number(cells["typed-3"], "undo_depth"), base + 1,
+                         "typing after the first transaction put something on the undo stack (%r, it stood at %r"
+                         " after the first Enter)" % (cells["typed-3"]["undo_depth"], base + 1))
+        self.assertEqual(number(cells["commit"], "undo_depth"), base + 1,
+                         "the Enter did not land exactly one undo entry (depth %r, it was %r)"
+                         % (cells["commit"]["undo_depth"], base))
+        self.assertEqual(number(cells["blur-after-commit"], "undo_depth"), base + 1,
                          "the blur right after the Enter landed a second undo entry (depth %r): that is +2 for one"
                          " editing session" % cells["blur-after-commit"]["undo_depth"])
-        self.assertEqual(number(cells["blur"], "undo_depth"), 2,
+        self.assertEqual(number(cells["blur"], "undo_depth"), base + 2,
                          "the blur of the second editing session did not land exactly one undo entry (depth %r)"
                          % cells["blur"]["undo_depth"])
-        self.assertEqual(number(cells["stepped"], "undo_depth"), 2,
+        self.assertEqual(number(cells["stepped"], "undo_depth"), base + 2,
                          "stepping the field put something on the undo stack (depth %r): a step is a candidate pose,"
                          " not edit data" % cells["stepped"]["undo_depth"])
-        self.assertEqual(number(cells["commit-step"], "undo_depth"), 3,
+        self.assertEqual(number(cells["commit-step"], "undo_depth"), base + 3,
                          "the Enter after the step did not land exactly one undo entry (depth %r)"
                          % cells["commit-step"]["undo_depth"])
         self.assertEqual(cells["blur-after-commit"]["digest"], cells["commit"]["digest"],
@@ -519,12 +523,11 @@ class TheTypingCostsNoReplayTest(unittest.TestCase):
         if cls.port.port is None:
             raise AssertionError("the window opened no control port at all:\n%s"
                                  % "\n".join(cls.port.lines)[-4000:])
-        cls.script("mmdm.invoke_operator('open_model', path=%r)['data']\n"
-                   "mmdm.invoke_operator('open_motion', path=%r)['data']\n"
+        cls.script(door_script(MODEL, MOTION) +
                    "mmdm.invoke_operator('set_preview', name='export')['data']\n"
                    "mmdm.invoke_operator('set_frame', frame=%d)['data']\n"
                    "mmdm.invoke_operator('select_bone', index=%d)['data']\n"
-                   "print('OPEN', mmdm.invoke_operator('state')['data'])" % (MODEL, MOTION, FRAME, BONE))
+                   "print('OPEN', mmdm.invoke_operator('state')['data'])" % (FRAME, BONE))
         cls.first = cls.bracket("typing-1", cls.typing(FIRST))
         cls.second = cls.bracket("typing-2", cls.typing(SECOND))
         cls.commit = cls.bracket("commit",

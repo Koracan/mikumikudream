@@ -28,7 +28,7 @@ from test_59_window_wiring import gui_environment   # noqa: E402
 from test_92_control_port import Port               # noqa: E402
 import hashing                                      # noqa: E402
 import tmp_root                                     # noqa: E402
-from door_support import door_script               # noqa: E402
+from door_support import door, door_script         # noqa: E402
 
 BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(BUILD, "mmdm.exe")
@@ -259,6 +259,17 @@ class TheHeadlessPathIsUnchangedTest(unittest.TestCase):
 EDIT_COMPONENT = "pz"
 EDIT_VALUE = "3.5"
 
+def drive_door(model_expression, motion_expression):
+    """door 那一串调用，落在驱动脚本自己的那两个变量上。
+
+    脚本里的路径从环境读（同一条脚本在两个前端上跑），所以这里只按 tools/door.py 说的顺序与参数名渲染，
+    值写成驱动脚本里的表达式，不写成这一侧的字面量。
+    """
+    return "".join("mmdm.invoke_operator(%r%s)['data']\n"
+                   % (name, "".join(", %s=%s" % (key, value) for key, value in sorted(params.items())))
+                   for name, params in door(model_expression, motion_expression))
+
+
 DRIVE = """
 import json
 import os
@@ -286,8 +297,7 @@ def show(tag, call):
                                     str(exc)))
 
 
-mmdm.invoke_operator('open_model', path=model)['data']
-mmdm.invoke_operator('open_motion', path=motion)['data']
+""" + drive_door("model", "motion") + """
 mmdm.invoke_operator('set_frame', frame=3)['data']
 mmdm.invoke_operator('select_bone', index=0)['data']
 

@@ -36,6 +36,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
+from door_support import door  # noqa: E402
 
 import tmp_root  # noqa: E402
 
@@ -111,8 +112,8 @@ def drag(dx):
     named('gizmo_mouse', phase='release', x=x + dx, y=y)
 
 
-named('open_model', path=MODEL)
-named('open_motion', path=MOTION)
+for _name, _params in DOOR:
+    named(_name, **_params)
 named('set_preview', name='export')
 named('set_frame', frame=@FRAME@)
 named('select_bone', index=@BONE@)
@@ -166,11 +167,12 @@ emit("playing-stopped", **st())
 
 drag(@NEXT@)
 held = st()
-named('open_model', path=OTHER_MODEL)
+named('import_model', path=OTHER_MODEL)
 emit("other-model", held=held, **st())
 '''
 
 SCRIPT_VALUES = (
+    ("DOOR", repr(tuple(door(MODEL, MOTION)))),
     ("@MODEL@", repr(MODEL)),
     ("@MOTION@", repr(MOTION)),
     ("@OTHER@", repr(OTHER_MODEL)),

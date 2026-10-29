@@ -62,7 +62,7 @@ FACT_LINE = re.compile(r"^\[(?P<tag>[A-Z-]+)\] ")
 THE_STOPWATCH = re.compile(r"\b(?:op_ms|ticks|first_event_ms|last_event_ms)=-?\d+")
 
 #: 归一化（二）：[STEP] 里标签那一格。它说的是"这一次输入是怎么写的"——一边是被退役的动词串
-#: （open-model:<path> / frame:5），一边是算子名加参数（open_model path=... / set_frame frame=5）。
+#: （open-model:<path> / frame:5），一边是算子名加参数（import_model path=... / set_frame frame=5）。
 #: 它后面的每一格（ok / status / action / command / account_* / record_* / upload* / viewport / state /
 #: message）说的是"做了什么"，一个字节都不许动。归一化不是空过场：下面有一条判据要求两边的标签真的不同。
 THE_LABEL = re.compile(r"^(\[STEP\] window op \d+ ).*?( ok=.*)$")

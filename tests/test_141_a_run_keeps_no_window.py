@@ -212,7 +212,7 @@ class TheWholeChainTest(unittest.TestCase):
         os.makedirs(TMP, exist_ok=True)
         cls.host = WindowlessHost("the-chain").start()
         cls.empty = state_of(cls.host.action("state"))
-        cls.opened_model = ran(cls.host.action("open_model", {"path": MODEL}), "open_model")
+        cls.opened_model = ran(cls.host.action("import_model", {"path": MODEL}), "import_model")
         cls.opened_motion = ran(cls.host.action("open_motion", {"path": MOTION}), "open_motion")
         cls.scrubbed = ran(cls.host.action("set_frame", {"frame": 5}), "set_frame")
         cls.selected = ran(cls.host.action("select_bone", {"index": 1}), "select_bone")
@@ -274,8 +274,13 @@ class TheWholeChainTest(unittest.TestCase):
 
     def test_the_edit_really_went_through_the_write_back_seam(self):
         line = "\n".join(account_lines_of(self.edited))
-        self.assertEqual(as_int(state_of(self.edited).get("undo_depth"), 0), 1,
-                         "the edit left no undo entry: %s" % fold(self.edited.get("text") or ""))
+        #   开场那几步留下的条数由产品自己报（self.empty 是它们之后那一刻的读数）：这里判的是这一次编辑涨了
+        #   一条，不是栈里只有一条。
+        opened = as_int(state_of(self.opened_motion).get("undo_depth"), 0)
+        self.assertEqual(as_int(state_of(self.edited).get("undo_depth"), 0), opened + 1,
+                         "the edit did not add exactly one undo entry (%d -> %r): %s"
+                         % (opened, state_of(self.edited).get("undo_depth"),
+                            fold(self.edited.get("text") or "")))
         self.assertIs(state_of(self.edited).get("dirty"), True,
                       "the edit did not move the save point: %s" % fold(self.edited.get("text") or ""))
         self.assertIn("motion_set_key", line,
@@ -306,8 +311,10 @@ class TheWholeChainTest(unittest.TestCase):
                             % fold(json.dumps(data_of(self.after_edit))))
 
     def test_undo_really_stepped_back_to_those_bytes(self):
-        self.assertEqual(as_int(state_of(self.undone).get("undo_cursor")), 0,
-                         "the undo did not step the cursor back: %s" % fold(self.undone.get("text") or ""))
+        self.assertEqual(as_int(state_of(self.undone).get("undo_cursor")),
+                         as_int(state_of(self.opened_motion).get("undo_cursor"), 0),
+                         "the undo did not step the cursor back to where the opening left it: %s"
+                         % fold(self.undone.get("text") or ""))
         self.assertEqual(data_of(self.after_undo).get("product_sha256"),
                          data_of(self.before_edit).get("product_sha256"),
                          "after the undo this session does not encode to the bytes it encoded to before"
