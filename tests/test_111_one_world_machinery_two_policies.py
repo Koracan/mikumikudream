@@ -169,8 +169,9 @@ class TheSnapshotRewindTest(unittest.TestCase):
     #   evaluations 回到 0..target）。世界今天整场留在内存里，往回溯要么恢复最近的一份快照、只重放尾段，要么在
     #   自证不过时把世界丢掉、点名重建 —— 两条路都在读数里。换形后判的还是同一件事的新答案：这一次后退走了哪条路、
     #   它自报的代价与它重放的帧数对得上，而"同一帧仍是同一份字节"那条没有动。不弱化：--world-snapshots=off 那一臂
-    #   把今天之前的行为原样放回来，姿态水印逐位相同，差别只在账上 —— 那正是这条判据判的东西。这条世界（tda 的
-    #   miku）走的是兜底那条路；快照那条路本身由 test_290 / test_291 在样机上判。
+    #   把今天之前的行为原样放回来，姿态水印逐位相同，差别只在账上 —— 那正是这条判据判的东西。
+    #   这一条世界（tda 的 miku）现在走的是"留在快照上"那条路：快照把接触对与 broadphase 一起放回去之后它自证
+    #   通过，所以原来那句"miku 走兜底"不再成立，而重建那一半仍由下面那条用例的 off 臂判（它点名 no-snapshot）。
     def test_a_backwards_scrub_takes_one_of_the_two_named_paths(self):
         last = self.data["requests"][-1]
         reason = last["world_rebuild_reason"]
@@ -190,6 +191,13 @@ class TheSnapshotRewindTest(unittest.TestCase):
             self.assertTrue(last["rewound"], "the request does not report the rebuild: %r" % last)
             self.assertEqual(last["world_restored_frame"], -1, last)
             self.assertEqual(last["world_replayed"], 0, last)
+        #   重建那一半的入口今天是这条 off 臂：同一个后退、同一个世界，只是不让它留快照。
+        off = self.off["requests"][-1]
+        self.assertEqual(off["world_rebuild_reason"], "no-snapshot",
+                         "the run with the snapshots off does not name the rebuild it took: %r" % off)
+        self.assertEqual(self.off["rewinds"], 1, self.off.get("log"))
+        self.assertEqual(off["world_restored_frame"], -1, off)
+        self.assertEqual(off["world_replayed"], 0, off)
         self.assertEqual(last["world_frame_before"], BACKWARDS_FROM, last)
         self.assertEqual(last["world_frame_after"], BACKWARDS_TO, last)
 
