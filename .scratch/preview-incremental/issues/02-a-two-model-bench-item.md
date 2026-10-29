@@ -6,19 +6,19 @@
 
 **Blocked by:** 无（可以立刻开工）
 
-**Status:** claimed（不结：下面"等 03/04 才能判的那一条"要等那两张票落地后由同一张票收尾）
+**Status:** resolved
 
-票面第 5 条反证有一条真边：**"两臂的 `runtime_builds_per_model` 分开"要等 03、04**——今天任一份模型的
-采样器一换，求值器就把整批运行态丢掉、每份各建一次，所以"只动了模型 1"这件事在运行态那一格上读不出来
-（只动一份时读 `2,2`、两个都动时读 `3,3`）；逐模型的**采样器**那一格今天已经分得开（`1,2` 对 `2,2`，
-见下面的手工反证），而 `skin_count_by_model` 两臂同数（装配只有整批一个姿态身份）。
+票面第 5 条反证在票 03 落地之后**两条都成立**（下面"03 之后的重跑"一节是这一枪的读数原文）：A 臂
+`runtime_builds_per_model=1,2` / `sampler_builds_per_model=1,2`，B 臂两格都是 `2,2` —— 只动一份模型
+时模型 0 那一行一格都不涨。票 03 之前这里只成立一半（运行态那一格是整批重建的，两臂都涨），那一半的原文
+也留在下面当证据。还没分开的只剩装配侧那一格（`skin_count_by_model` 两臂同数），它等票 04。
 
 - [x] `mise run bench` 里出现这一条，读数带着它自己的前提（被量的是哪一份二进制、机器当时什么状态）
 - [x] 读数里能读出"两臂只差动了几个模型"：逐模型计数与装配相位都在
 - [x] 这一条只记不判，没有阈值、没有红绿
 - [x] 仓库里没有新增样机字节，样机清单逐字不变
-- [x] 反证：把两臂改成"两个模型都动"，逐模型计数那一格必须变化（变的是 `sampler_builds_per_model`；
-      `runtime_builds_per_model` 那一半见上面那条真边）
+- [x] 反证：把两臂改成"两个模型都动"，逐模型计数那一格必须变化（`sampler_builds_per_model` 票 03 之前就变，
+      `runtime_builds_per_model` 03 之后也变 —— 见"03 之后的重跑"）
 
 ## 这一票交了什么
 
@@ -149,7 +149,7 @@ test_288 各自那一份私有实现还在（各自的 flag、profile、目标�
 
 枪三，两臂都改成"两个模型都动"：这就是 B 臂自己（`2,2`）。
 
-### 等 03/04 才能判的那一条
+### 那时候等 03/04 才能判的那一条（03 已落地，只剩 04）
 
 `runtime_builds_per_model` 那一格今天说不了"只动了变的那一份"：枪二的两个现场里，只动一份模型时模型 0 的
 运行态也涨（想要的 `2,1` 今天读成 `2,2`）。03/04 把失效逐模型化之后，同一条待测项的读数应当变成：
@@ -159,6 +159,73 @@ test_288 各自那一份私有实现还在（各自的 flag、profile、目标�
 - 读数行的形状一格不用改，反证那一枪（改 B 臂的走法）因此从"变一格"变成"变两格"。
 
 到那时同一张票发回收尾：把反证那一枪跑一遍、把两臂读数分开，再把这一条标 resolved。
+
+### 03 之后的重跑（反证那一枪）
+
+`git merge main` 之后（main 上是 `e2832981`：票 03 把"一次编辑只重建它点名的那一份"落了地，那几行逐模型
+的读数也多了 `edit_version` 与 `pose_serial` 两格）。同一枚 `build/mmdm.exe`、同一份两模型工程、每臂一台新的
+无窗口宿主。
+
+两臂（这一条待测项自己跑出来的）：
+
+    one_model: 1 edit(s) -> rows=[{"edit_version": 0, "index": 0, "pose_serial": 1, "runtime_builds": 1, "sampler_builds": 1},
+                                  {"edit_version": 1, "index": 1, "pose_serial": 2, "runtime_builds": 2, "sampler_builds": 2}]
+               columns={'models': '2', 'runtime_builds': '3', 'sampler_builds': '3',
+                        'runtime_builds_per_model': '1,2', 'sampler_builds_per_model': '1,2'}
+               beat 74 ms, appearance 0 ms, viewport_assembly calls=1 ms=0.1149, skins='2'/'1,1'
+    two_models: 2 edit(s) -> rows=[{"edit_version": 1, "index": 0, "pose_serial": 2, "runtime_builds": 2, "sampler_builds": 2},
+                                   {"edit_version": 1, "index": 1, "pose_serial": 2, "runtime_builds": 2, "sampler_builds": 2}]
+                columns={'models': '2', 'runtime_builds': '4', 'sampler_builds': '4',
+                         'runtime_builds_per_model': '2,2', 'sampler_builds_per_model': '2,2'}
+                beat 67 ms, appearance 0 ms, viewport_assembly calls=1 ms=0.2663, skins='2'/'1,1'
+
+反证那一枪（把 A 臂那一条命令**改成两个模型都动**，别的都不动，再跑一次）：
+
+    before (both shots): rows=[{"edit_version": 0, "index": 0, "pose_serial": 1, "runtime_builds": 1, "sampler_builds": 1},
+                               {"edit_version": 0, "index": 1, "pose_serial": 1, "runtime_builds": 1, "sampler_builds": 1}]
+    A  one key on model 1 (#2) only:
+       rows    = [{"edit_version": 0, "index": 0, "pose_serial": 1, "runtime_builds": 1, "sampler_builds": 1},
+                  {"edit_version": 1, "index": 1, "pose_serial": 2, "runtime_builds": 2, "sampler_builds": 2}]
+       columns = models=2 runtime_builds=3 sampler_builds=3
+                 runtime_builds_per_model=1,2 sampler_builds_per_model=1,2
+    A turned into B (one key on each model):
+       rows    = [{"edit_version": 1, "index": 0, "pose_serial": 2, "runtime_builds": 2, "sampler_builds": 2},
+                  {"edit_version": 1, "index": 1, "pose_serial": 2, "runtime_builds": 2, "sampler_builds": 2}]
+       columns = models=2 runtime_builds=4 sampler_builds=4
+                 runtime_builds_per_model=2,2 sampler_builds_per_model=2,2
+
+逐模型那一格确实变了（`1,2` -> `2,2`，两格都变），所以这一条量到的是"这一拍动了几个模型"，不是别的。
+
+另外两枪（证明这一条说的是**动了哪一份模型**，不是动了几次）：
+
+    two edits, both on model 1 (#2), frames 5 and 9:
+       rows    = [{"edit_version": 0, "index": 0, "pose_serial": 1, "runtime_builds": 1, "sampler_builds": 1},
+                  {"edit_version": 2, "index": 1, "pose_serial": 2, "runtime_builds": 2, "sampler_builds": 2}]
+       columns = models=2 runtime_builds=3 sampler_builds=3
+                 runtime_builds_per_model=1,2 sampler_builds_per_model=1,2
+    nobody edits anything:
+       rows    = [{"edit_version": 0, "index": 0, "pose_serial": 1, "runtime_builds": 1, "sampler_builds": 1},
+                  {"edit_version": 0, "index": 1, "pose_serial": 1, "runtime_builds": 1, "sampler_builds": 1}]
+       columns = models=2 runtime_builds=2 sampler_builds=2
+                 runtime_builds_per_model=1,1 sampler_builds_per_model=1,1
+
+两次编辑落在同一份模型上，重建与绑定那两格仍是 `1,2`（只有 `edit_version` 从 1 涨到 2）；谁都不动时两格都不涨。
+
+现在这两臂读数分得开 / 分不开的格，照实写：
+
+- 分开了：`runtime_builds_per_model`（`1,2` 对 `2,2`）、`sampler_builds_per_model`（`1,2` 对 `2,2`）、
+  逐行的 `edit_version`（`0/1` 对 `1/1`）、逐行的 `pose_serial`（`1/2` 对 `2/2`）；
+- 还没分开：`assembly.skin_count_by_model`（两臂都是 `1,1`）与装配那一格相位（两臂都是 `calls=1`）——
+  **`skins` 那一格要等票 04 落地才会分开**（装配今天仍只有整批一个姿态身份，谁动都得把两份各蒙一次）。
+
+这一趟重跑的验收（都跑在 `e2832981` + 本票这一笔之上，exe-sha256=5233fd90a2f13961b7b08ecb19d0f6d7ce2766639613d7ca8df4316422ce6f61）：
+
+- `mise run bench --list`：`[ITEM] two_models_one_move (two_models_one_move) ... declared at two_models_one_move:308`，
+  14 条待测项，无 declaration 问题；
+- `python benchmarks/run_bench.py --mmdm build/mmdm.exe --_item two_models_one_move:two_models_one_move`：交回
+  上面那两行；
+- `mise run test --tier fast -j 5`：cases=2274 passed=2274 failed=0 errored=0 skipped=0 unknown=0 => green
+  （build/test-results/20261029T192715Z-fast-j5.txt，@b72482ed dirty=no）。
 
 ### 改判据的清单与理由
 
