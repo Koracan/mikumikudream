@@ -460,7 +460,7 @@ class LanguageSelectionTest(unittest.TestCase):
             proc, block = self.loaded(**env_for(code))
             panels = block["panels"]
             #   票 04：程序一起来就有一份空工程，所以时间视图那一格念的是 time_view.data（帧 + cache + 身份），
-            #   属性面板那一格念的是 prop.state.model（没有当前模型时名字是空的）。
+            #   属性面板那一格念的是 prop.state.model（没有当前模型时它的值是"没有"，不是空名字）。
             problems = row_problems(self.table, code, "time_view.data", panels["time_view_data"], "the time view cell")
             #   探针把面板那一格的多行读成一格，行与行之间是 "|"：这里要的是第一行（模型那一格）。
             first_line = re.split(r"[|\n]", panels["properties_state"] or "")[0]
