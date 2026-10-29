@@ -10,7 +10,7 @@ viewport_dump 的输出行。期望值从资产的 PMX 字节读出来，不抄�
     浮点，vertex_bytes 等于顶点总数乘 32。
 二、uv：每个顶点的第 6、7 格等于判据自己从 PMX 字节读出的该顶点 uv（two-material-faces 与
     two-material-shared-vertex 逐顶点）；求值器不参与：single-joint-pendulum 的同一顶点在另一帧
-    上 uv 不变，而位置变了。
+    上 uv 与静置位置都不变，而骨矩阵流换了（票 10 改的口径，理由见 evaluator_free_problems）。
 三、灰模：同一份样机以 --grid off --axes off 画一帧，画面里每一个像素的 R、G、B 三格相等（背景
     也是灰的），而且不是背景的像素够多（模型真的画进去了）。
 四、退场：two-material-shared-vertex 的装配读数里一条 material-shared-vertex 都没有，而同一次
@@ -192,14 +192,20 @@ def uv_problems(label, instances, asset_uvs):
 
 
 def evaluator_free_problems(label, before, after):
-    """同一个顶点在两帧上 uv 一样、而位置动了 -> [问题]。"""
+    """同一个顶点在两帧上 uv 与位置都一样，而骨矩阵流真的换了 -> [问题]。
+
+    改形的理由（本票）：原来这里判"同一个顶点两帧位置动了、uv 没动" —— 位置由求值器蒙出来，所以它
+    动了就证明 uv 不是求值器给的。装配不再交出蒙好的顶点流之后，静置网格的位置本来就不该随帧变，
+    于是同一条事实换到两处：静置网格那八格（位置与 uv）两帧逐格相同，而骨矩阵流至少有一行不同。
+    这不是弱化：原来判的是"uv 不跟着求值器走"，现在判的是同一句话加上"位置也不跟着它走"，
+    并且另有一条（静置那一半逐字节相同、每拍真的换了）说明这一臂没变成两帧都一样。
+    """
     problems = []
     first = before.get("instances") or []
     later = after.get("instances") or []
     if len(first) != len(later):
         return ["%s: the two frames report %d and %d instance(s), so the same vertex cannot be followed"
                 % (label, len(first), len(later))]
-    moved = 0
     for one, two in zip(first, later):
         vertices_a = one.get("vertices") or []
         vertices_b = two.get("vertices") or []
@@ -215,10 +221,17 @@ def evaluator_free_problems(label, before, after):
                                 " other: the uv followed the evaluator to another frame"
                                 % (label, one.get("index"), at, uv_a, uv_b))
             if list(a[:3]) != list(b[:3]):
+                problems.append("%s: instance %d vertex %d rests at %r on one frame and %r on the other: the"
+                                " still mesh is the asset's own geometry, so it does not follow the frame"
+                                % (label, one.get("index"), at, list(a[:3]), list(b[:3])))
+    moved = 0
+    for one, two in zip(first, later):
+        for left, right in zip(one.get("bone_matrices") or [], two.get("bone_matrices") or []):
+            if [f32(value) for value in left] != [f32(value) for value in right]:
                 moved += 1
     if moved == 0:
-        problems.append("%s: not one vertex moved between those two frames, so 'the uv did not move'"
-                        " says nothing about who owns it" % label)
+        problems.append("%s: not one bone matrix row differs between those two frames, so 'the stream did not"
+                        " follow the frame' says nothing about a pose that changed" % label)
     return problems
 
 

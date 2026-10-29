@@ -109,7 +109,8 @@ def ledger():
     cells = named('viewport_ledger')
     return {"uploads": cells.get('uploads'),
             "skin_count": cells.get('skin_count'),
-            "uploaded_vertex_bytes": cells.get('uploaded_vertex_bytes')}
+            "uploaded_vertex_bytes": cells.get('uploaded_vertex_bytes'),
+            "uploaded_bone_matrix_rows": cells.get('uploaded_bone_matrix_rows')}
 
 def state():
     cells = named('state')
@@ -414,10 +415,17 @@ class TheDragFollowsEveryDisplayedFrameTest(unittest.TestCase):
         self.assertEqual(counts[3], 0,
                          "the Return re-skinned the picture it had already drawn (skin_count=%r): the key it"
                          " writes reproduces the pose that was on the screen" % (counts,))
+        #   改形（本票）：原来这里判"那一拍真的传了顶点字节" —— 那时整条顶点流都是每拍那一半。
+        #   顶点流进了资产那一半之后，同一条前提落在每拍那一半上（骨矩阵流的行与字节），而且加了一条
+        #   原来没有的：那几拍一个顶点字节也没传（静置网格已经在设备上）。不是弱化：原来判"这一拍的记录
+        #   确实属于一次姿态变化"，现在同一句话由骨矩阵那一半答，并且多判了资产那一半没被动过。
         for tag in ("drag-frame-1", "drag-frame-2", "drag-after-release"):
-            self.assertGreater(number(cells[tag], "uploaded_vertex_bytes"), 0,
-                               "the beat of %r transferred no vertex bytes: the ledger record does not belong to a"
-                               " pose that changed" % tag)
+            self.assertGreater(number(cells[tag], "uploaded_bone_matrix_rows"), 0,
+                               "the beat of %r transferred no bone matrix row: the ledger record does not belong"
+                               " to a pose that changed" % tag)
+            self.assertEqual(number(cells[tag], "uploaded_vertex_bytes"), 0,
+                             "the beat of %r transferred vertex bytes: the still mesh belongs to the asset"
+                             % tag)
         print("[t192] E: skin_count per dragged frame, at the release and at the Return = %r" % (counts,))
 
     def test_the_undo_stack_grows_once_at_the_return_and_never_on_a_frame(self):

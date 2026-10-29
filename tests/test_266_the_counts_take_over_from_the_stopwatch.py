@@ -106,6 +106,7 @@ def view():
 def ledger():
     cells = named('viewport_ledger')
     return {key: cells.get(key) for key in ('uploads', 'skin_count', 'uploaded_vertex_bytes',
+                                            'uploaded_bone_matrix_bytes', 'uploaded_bone_matrix_rows',
                                             'last_identity', 'last_scene_frame', 'platform')}
 
 
@@ -386,7 +387,13 @@ def cell_problems(beats_readings, before, after, control, beats=BEATS):
 
 
 def upload_problems(few, many, few_beats, many_beats):
-    """三：把键总数翻倍，一拍的上传字节数不随键数增长。"""
+    """三：把键总数翻倍，一拍的上传字节数不随键数增长。
+
+    改形（本票）：这一臂量的是这一拍的那一半（每拍上传的字节）。顶点流进了资产那一半之后，
+    每拍那一半是骨矩阵流，于是"一拍传了多少字节"读成 uploaded_bone_matrix_bytes，并要求它与
+    uploaded_bone_matrix_rows x 64 对得上。不是弱化：同一句话（"一拍的量不随键数长"）换成真的那一半，
+    而且"骨矩阵那一半一条也没传"仍然是红的（下面那一条 > 0）。
+    """
     problems = []
     few_keys, many_keys = int(few["keys"]), int(many["keys"])
     if few_keys <= 0:
@@ -411,11 +418,19 @@ def upload_problems(few, many, few_beats, many_beats):
         problems.append("one of the two arms printed no beat at all (few %d, many %d reading(s)): there is no"
                         " byte count to compare" % (len(few_beats), len(many_beats)))
         return problems
-    few_bytes = number((few_beats[-1] or {}).get("ledger") or {}, "uploaded_vertex_bytes", "the few-key arm")
-    many_bytes = number((many_beats[-1] or {}).get("ledger") or {}, "uploaded_vertex_bytes", "the many-key arm")
+    few_bytes = number((few_beats[-1] or {}).get("ledger") or {}, "uploaded_bone_matrix_bytes",
+                       "the few-key arm")
+    many_bytes = number((many_beats[-1] or {}).get("ledger") or {}, "uploaded_bone_matrix_bytes",
+                        "the many-key arm")
     if few_bytes <= 0:
-        problems.append("the arm with %d key(s) transferred not one vertex byte over its beats: 'the bytes do not"
-                        " follow the keys' would be a comparison of nothing with nothing" % few_keys)
+        problems.append("the arm with %d key(s) transferred not one bone matrix byte over its beats: 'the bytes"
+                        " do not follow the keys' would be a comparison of nothing with nothing" % few_keys)
+    for label, beats in (("few", few_beats), ("many", many_beats)):
+        rows = number((beats[-1] or {}).get("ledger") or {}, "uploaded_bone_matrix_rows", "the %s arm" % label)
+        size = number((beats[-1] or {}).get("ledger") or {}, "uploaded_bone_matrix_bytes", "the %s arm" % label)
+        if rows <= 0 or size != rows * 64:
+            problems.append("the %s arm's per beat half reads %d row(s) and %d byte(s): that half is rows x 64"
+                            % (label, rows, size))
     if many_bytes > few_bytes:
         problems.append("one beat uploaded %d byte(s) on the arm with %d key(s) and %d byte(s) on the arm with"
                         " %d key(s): the bytes one beat transfers must not grow with the motion's key count"
@@ -502,10 +517,10 @@ class TheCountsTakeOverFromTheStopwatch(unittest.TestCase):
         arms = {label: payload("ARM", label) for label, _per in machines}
         beats = {label: self.arm_beats(label) for label, _per in machines}
         problems = upload_problems(arms["few"], arms["many"], beats["few"], beats["many"])
-        print("[T266] one beat, two arms in one window: keys %d -> %d, uploaded_vertex_bytes/beat %s vs %s"
+        print("[T266] one beat, two arms in one window: keys %d -> %d, uploaded_bone_matrix_bytes/beat %s vs %s"
               % (arms["few"]["keys"], arms["many"]["keys"],
-                 [((reading.get("ledger") or {}).get("uploaded_vertex_bytes")) for reading in beats["few"]],
-                 [((reading.get("ledger") or {}).get("uploaded_vertex_bytes")) for reading in beats["many"]]))
+                 [((reading.get("ledger") or {}).get("uploaded_bone_matrix_bytes")) for reading in beats["few"]],
+                 [((reading.get("ledger") or {}).get("uploaded_bone_matrix_bytes")) for reading in beats["many"]]))
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_a_re_skin_that_follows_the_beat_is_named(self):
@@ -549,8 +564,9 @@ class TheCountsTakeOverFromTheStopwatch(unittest.TestCase):
         many_beats = [dict(record) for record in self.arm_beats("many")]
         last = many_beats[-1]
         last["ledger"] = dict(last["ledger"])
-        last["ledger"]["uploaded_vertex_bytes"] = (number(last["ledger"], "uploaded_vertex_bytes", "the many arm")
-                                                   * 2)
+        #   这一臂量的那一半是骨矩阵流（本票）：把它翻倍，第三条必须红。
+        last["ledger"]["uploaded_bone_matrix_bytes"] = (
+            number(last["ledger"], "uploaded_bone_matrix_rows", "the many arm") * 64 * 2)
         problems = upload_problems(arms["few"], arms["many"], few_beats, many_beats)
         print("[T266] the doctored bytes: %s" % (problems[:2],))
         self.assertTrue(problems, "an arm whose bytes doubled with its keys got past this criterion")

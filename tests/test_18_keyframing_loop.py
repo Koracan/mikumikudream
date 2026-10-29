@@ -218,7 +218,14 @@ class LoopClosedTest(unittest.TestCase):
         self.assertFalse(self.result["upload_changed"],
                          "writing the candidate pose changed the bytes to upload: the key does not reproduce what the"
                          " drag showed")
-        self.assertNotEqual(after["instance0_vertex_sha256"], before["instance0_vertex_sha256"])
+        #   改形（本票）：手势换的是这一拍的骨矩阵流；顶点流是资产的静置网格，它一个字节都不该动。
+        self.assertNotEqual(after["bone_matrix_sha256"], before["bone_matrix_sha256"],
+                            "writing the key left this beat's bone matrix stream untouched: the closed loop is"
+                            " broken")
+        self.assertEqual(after["instance0_vertex_sha256"], before["instance0_vertex_sha256"],
+                         "the still vertex stream moved across the gesture: it belongs to the asset")
+        self.assertGreater(after["bone_matrix_rows"], 0)
+        self.assertGreater(after["morph_weight_bytes"], 0)
         self.assertNotEqual(after["digest"], before["digest"])
         self.assertEqual(after["vertex_bytes"], before["vertex_bytes"], "the vertex byte count must not change (the geometry did not change)")
         request = self.result["edit_request"]

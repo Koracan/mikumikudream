@@ -85,6 +85,9 @@ SAMPLE_VALUES = {
     "preview": "export",
     "scrub": "0",
     "shot-before": "declared-shot-before.png",
+    # 两臂对照那条入口写下的两张图：吃文件，所以按用例 tag 各取一份（见 PRODUCT_PARAMETERS 旁边那一组）。
+    "shader-output": "declared-shader.png",
+    "cpu-output": "declared-cpu.png",
 }
 
 ENTRY_SAMPLE_OVERRIDES = {
@@ -292,7 +295,7 @@ def rm(path):
         pass
 
 
-PRODUCT_PARAMETERS = ("output", "shot", "shot-before")
+PRODUCT_PARAMETERS = ("output", "shot", "shot-before", "shader-output", "cpu-output")
 
 # 四块各起一个进程并行跑：吃文件的样本值按用例 tag 各取一份，保证产物路径不相交。
 FILE_SAMPLE_PARAMS = ("script", "ik-graph")

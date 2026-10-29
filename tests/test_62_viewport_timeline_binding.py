@@ -80,7 +80,8 @@ STEP_CELLS = ("ok", "status", "action", "command", "account_delta", "account_lin
               "state", "upload_error", "message")
 VIEWPORT_CELLS = ("viewport", "viewport_at", "session_frame", "scene_frame", "scene_upload", "conclusion_frame",
                   "conclusion_upload", "conclusion_batch_sha256", "aspect", "camera", "uploads", "upload_identity",
-                  "upload_frame", "upload_vertex_bytes", "dirty", "ledger", "flushed")
+                  "upload_frame", "upload_vertex_bytes", "upload_bone_matrix_bytes", "upload_bone_matrix_rows",
+                  "upload_morph_weight_bytes", "dirty", "ledger", "flushed")
 TIME_VIEW_CELLS = ("cursor", "frame", "session_frame", "matched", "start", "end", "load_end", "playing",
                    "has_session", "rows", "zoom", "scroll", "filter_all", "line_x", "cache", "error")
 GUI_VIEWPORT_CELLS = ("requested", "backend")
