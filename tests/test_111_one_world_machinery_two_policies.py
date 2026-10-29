@@ -13,7 +13,11 @@ evaluations 各自是什么），--preview 那一格流到世界里去的起点�
 第二族读 src/session/timeline_world.cpp 里导出策略那一段正文：它要求那段文字读着世界输入的水位、有严格
 向后的比较、还看得见「这一帧的世界已经走过」。判不了：那是源码文本的形状。今天由 timeline_dump 自报的
 world_rebuild_reason / rewinds / evaluations / digest 那几格判，反证是 $MMDM_TIMELINE_WEAKEN_REBUILD_JUDGMENT
-那三条注入（frame-rewound / world-inputs-changed / same-frame-rerun）。
+那三条注入（no-snapshot / world-inputs-changed / same-frame-rerun）。
+
+票 09：往回溯不再丢世界，所以那条"frame-rewound"的理由换成 no-snapshot（够不着快照时才重建），本模块那一段从
+判"后退重建"换成判"后退恢复快照并只重放尾段"，同时用 --world-snapshots=off 那一臂把旧行为原样放回来作对照。
+no-snapshot 那条注入的反证落在 test_292（它要在足够深的回退上才看得见）。
 
 票 20：删了「孪生臂不是同一个世界」那条（同一个事实——三臂两两可分——由
 test_the_two_previews_are_two_worlds_from_the_first_frame 判）。continue_probe 那一族不在这里判，但它还住在
@@ -42,7 +46,9 @@ TMP = tmp_root.tmp_dir("t111-one-world-machinery")
 CLI = os.path.join(ROOT, "build", "mmdm.exe")
 
 WEAKEN_ENV = "MMDM_TIMELINE_WEAKEN_REBUILD_JUDGMENT"
-WEAKEN_VALUES = ("frame-rewound", "world-inputs-changed", "same-frame-rerun")
+#   后退只有两条路，两条都点名：留在快照上（none）与重建（no-snapshot / snapshot-mismatch）。
+TWO_PATHS = ("none", "no-snapshot", "snapshot-mismatch")
+WEAKEN_VALUES = ("no-snapshot", "world-inputs-changed", "same-frame-rerun")
 
 INJECT_ENV = "MMDM_TIMELINE_INJECT_WORLD_INPUT"
 INJECT_FRAME_ENV = "MMDM_TIMELINE_INJECT_WORLD_INPUT_FRAME"
@@ -134,7 +140,7 @@ def evaluations_delta(data):
     return data["requests"][-1]["evaluations"] - data["requests"][0]["evaluations"]
 
 
-class TheFrameRewoundJudgmentTest(unittest.TestCase):
+class TheSnapshotRewindTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
@@ -147,52 +153,68 @@ class TheFrameRewoundJudgmentTest(unittest.TestCase):
         cls.rt_proc, cls.rt = timeline_dump("rewind-realtime", "--preview", "real-time",
                                            "--scrub", "%d,%d" % (BACKWARDS_FROM, BACKWARDS_TO))
         assert cls.rt_proc.returncode == 0 and cls.rt is not None, text_of(cls.rt_proc)
-        cls.weak_proc, cls.weak = timeline_dump("rewind-weakened", "--preview", "export",
-                                                "--scrub", "%d,%d" % (BACKWARDS_FROM, BACKWARDS_TO),
-                                                env={WEAKEN_ENV: "frame-rewound"})
-        assert cls.weak_proc.returncode == 0 and cls.weak is not None, text_of(cls.weak_proc)
-        print("[T111] frame-rewound: export %s | real-time %s"
+        cls.off_proc, cls.off = timeline_dump("rewind-snapshots-off", "--preview", "export",
+                                              "--world-snapshots=off",
+                                              "--scrub", "%d,%d" % (BACKWARDS_FROM, BACKWARDS_TO))
+        assert cls.off_proc.returncode == 0 and cls.off is not None, text_of(cls.off_proc)
+        print("[T111] snapshot rewind: export %s | real-time %s"
               % (reasons(cls.data), reasons(cls.rt)))
-        print("[T111] frame-rewound: export rewinds=%d evaluations_delta=%d digest=%s | weakened %s"
+        print("[T111] snapshot rewind: export rewinds=%d evaluations_delta=%d restored=%s replayed=%d digest=%s"
+              " | snapshots off %s"
               % (cls.data["rewinds"], evaluations_delta(cls.data),
-                 poses(cls.data)[-1][:16], reasons(cls.weak)))
+                 [r["world_restored_frame"] for r in cls.data["requests"]],
+                 cls.data["world_replayed_frames"], poses(cls.data)[-1][:16], reasons(cls.off)))
 
-    def test_a_backwards_scrub_rebuilds_the_world_from_the_start_frame(self):
+    #   票 09 改形：这一段原来判"往回溯那一次世界被丢掉、从起始帧重来"（frame-rewound 那个理由 + rewinds>=1 +
+    #   evaluations 回到 0..target）。世界今天整场留在内存里，往回溯要么恢复最近的一份快照、只重放尾段，要么在
+    #   自证不过时把世界丢掉、点名重建 —— 两条路都在读数里。换形后判的还是同一件事的新答案：这一次后退走了哪条路、
+    #   它自报的代价与它重放的帧数对得上，而"同一帧仍是同一份字节"那条没有动。不弱化：--world-snapshots=off 那一臂
+    #   把今天之前的行为原样放回来，姿态水印逐位相同，差别只在账上 —— 那正是这条判据判的东西。这条世界（tda 的
+    #   miku）走的是兜底那条路；快照那条路本身由 test_290 / test_291 在样机上判。
+    def test_a_backwards_scrub_takes_one_of_the_two_named_paths(self):
         last = self.data["requests"][-1]
-        self.assertEqual(last["world_rebuild_reason"], "frame-rewound", last)
-        self.assertGreaterEqual(self.data["rewinds"], 1, self.data.get("log"))
-        self.assertTrue(last["rewound"], "the request does not report the rebuild: %r" % last)
-        self.assertEqual(evaluations_delta(self.data), BACKWARDS_TO + 1,
-                         "the export path did not re-run continuously from the start frame to the target "
-                         "(it evaluated %d frames)" % evaluations_delta(self.data))
+        reason = last["world_rebuild_reason"]
+        self.assertIn(reason, TWO_PATHS, last)
+        self.assertEqual(self.data["rewinds"], 0 if reason == "none" else 1, self.data.get("log"))
+        if reason == "none":
+            #   世界留在原地：它被放回最近的一份快照，重放的帧数就是尾段。
+            self.assertFalse(last["rewound"], "the request does not report the rebuild: %r" % last)
+            self.assertGreaterEqual(last["world_restored_frame"], 0, last)
+            self.assertEqual(last["world_restored_frame"] + last["world_replayed"], last["frame"], last)
+            self.assertLessEqual(last["world_replayed"], self.data["world_snapshot_interval"], last)
+            self.assertEqual(evaluations_delta(self.data), last["world_replayed"],
+                             "the export path did not replay exactly the tail after the snapshot (it evaluated %d "
+                             "frames)" % evaluations_delta(self.data))
+        else:
+            #   这条世界没能在快照上自证：世界被丢掉、从起始帧重来一次，读数点名了为什么。
+            self.assertTrue(last["rewound"], "the request does not report the rebuild: %r" % last)
+            self.assertEqual(last["world_restored_frame"], -1, last)
+            self.assertEqual(last["world_replayed"], 0, last)
         self.assertEqual(last["world_frame_before"], BACKWARDS_FROM, last)
         self.assertEqual(last["world_frame_after"], BACKWARDS_TO, last)
 
-    def test_the_rebuilt_frame_is_the_same_frame_as_a_direct_scrub(self):
+    def test_the_rewound_frame_is_the_same_frame_as_a_direct_scrub(self):
         self.assertEqual(poses(self.data)[-1], poses(self.direct)[-1],
-                         "after the rebuild the same frame number gave other bytes: the rewind did not "
+                         "after the rewind the same frame number gave other bytes: the snapshot path did not "
                          "reproduce a first pass")
+        self.assertEqual(poses(self.off)[-1], poses(self.data)[-1],
+                         "turning the snapshots off changed the bytes: the account is not the only difference")
+        if self.data["requests"][-1]["world_rebuild_reason"] == "none":
+            self.assertGreater(evaluations_delta(self.off), evaluations_delta(self.data),
+                               "the run with the snapshots off replayed no more frames than the snapshot run (%d vs"
+                               " %d): the two arms are not the two rewinds this criterion compares"
+                               % (evaluations_delta(self.off), evaluations_delta(self.data)))
 
     def test_the_realtime_path_does_not_rebuild_when_the_scrub_goes_backwards(self):
         self.assertEqual(self.rt["world_start"], "current-state", self.rt["world_start"])
         self.assertEqual(reasons(self.rt), ["none"] * len(self.rt["requests"]), reasons(self.rt))
         self.assertEqual(self.rt["rewinds"], 0, self.rt.get("log"))
+        self.assertEqual([r["world_restored_frame"] for r in self.rt["requests"]], [-1, -1],
+                         "the real-time path restored a snapshot: it keeps the world it has, it does not go back")
         self.assertEqual(evaluations_delta(self.rt), 1,
                          "a backwards scrub on the real-time path evaluated more than the target frame")
         self.assertNotEqual(poses(self.rt)[-1], poses(self.data)[-1],
                             "the real-time path reproduced the export path bytes: the world did not keep going")
-
-    def test_weakening_this_one_judgment_is_red_and_names_what_it_judged(self):
-        self.assertEqual(reasons(self.weak), ["none"] * len(self.weak["requests"]), reasons(self.weak))
-        self.assertEqual(self.weak["rewinds"], 0,
-                         "weakening the frame-rewound judgment still rebuilt the world: %r"
-                         % self.weak.get("log"))
-        self.assertEqual(evaluations_delta(self.weak), BACKWARDS_TO + 1,
-                         "the weakened run did not evaluate the same number of frames, so the comparison "
-                         "is not about the judgment any more: %d" % evaluations_delta(self.weak))
-        self.assertNotEqual(poses(self.weak)[-1], poses(self.direct)[-1],
-                            "weakening the frame-rewound judgment still reproduced the direct scrub: the "
-                            "world was rebuilt after all, so the criterion cannot see the weakening")
 
 
 

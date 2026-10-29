@@ -52,7 +52,7 @@ WORLD_STEPS = "world_steps"
 SEED_BLEND = "seed_preroll_blend_steps"
 SEED_HOLD = "seed_preroll_hold_steps"
 LAG_FRAME = DEEP
-REASONS = ("frame-rewound", "world-inputs-changed", "same-frame-rerun")
+REASONS = ("no-snapshot", "world-inputs-changed", "same-frame-rerun")
 
 #   原来这里还导出 timeline_world.cpp / physics_stepper.h 的路径与它们的名字表（源码锚点）。
 #   读法换成读数后那两个判据搬进了 test_115_switching_and_resetting.py 的注释里：判什么、由谁接住。

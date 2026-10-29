@@ -300,10 +300,23 @@ class ScrubInvarianceTest(unittest.TestCase):
                              "the identity this criterion compares is not the frame's identity: %r"
                              % (cells["frame_identity"],))
         back_request = [s for s in back["requests"] if s["frame"] == target][-1]
-        self.assertTrue(back_request["rewound"], "scrubbing back did not make the physics world rewind and rebuild (world-rewound)")
+        #   票 09 改形：这里原来判"往回溯那一次把世界丢掉、从起始帧重建"（rewound 那一格 + rewinds>=1）。世界今天
+        #   整场留在内存里，退回最近的一份快照再只重放尾段，所以那条事实不存在了；换形后判的是同一件事的新答案：
+        #   世界被"放回去"了（恢复的那一份快照在前，重放的帧数只等于尾段）。这不是弱化 —— 上面那三条 frame_cells
+        #   的逐位相等没有动，"世界真的回到了那一帧"仍由它们判。
+        self.assertFalse(back_request["rewound"],
+                         "scrubbing back discarded the world again (the rewind rebuilt it): %r" % (back_request,))
+        self.assertEqual(back["rewinds"], 0, back.get("log"))
+        self.assertEqual(back_request["world_restored_frame"], 0,
+                         "the rewind did not put the world back on the newest snapshot before the target: %r"
+                         % (back_request,))
+        self.assertEqual(back_request["world_replayed"], target,
+                         "the rewind replayed %r frame(s) instead of the tail after the snapshot (%d): %r"
+                         % (back_request["world_replayed"], target, back_request))
+        self.assertLessEqual(back_request["world_replayed"], back["world_snapshot_interval"],
+                             "the replayed tail is longer than one snapshot interval: %r" % (back_request,))
         self.assertEqual(back_request["world_frame_before"], 12)
         self.assertEqual(back_request["world_frame_after"], target)
-        self.assertGreaterEqual(back["rewinds"], 1)
 
     def test_cache_hit_returns_exactly_the_fresh_run_bytes(self):
         proc_back, revisit = timeline_dump("revisit-back", "--scrub", "5,3,5")

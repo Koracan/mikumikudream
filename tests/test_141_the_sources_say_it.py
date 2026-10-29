@@ -41,7 +41,7 @@ from test_82_i18n_catalog import (
 
 #   TheRebuildRuleIsWrittenOnTheWorldInputsTest 已删（票 12）：它读 src/session/timeline_world.cpp 的文本，
 #   判重建规则写在「世界输入」上而不是帧号上。判不了：源码文本的形状。现在由谁拦：test_111 的 timeline_dump
-#   读数 —— 三条重建理由（frame-rewound / world-inputs-changed / same-frame-rerun）各由一条用例按行为判，
+#   读数 —— 三条重建理由（no-snapshot / world-inputs-changed / same-frame-rerun）各由一条用例按行为判，
 #   并且带 MMDM_TIMELINE_WEAKEN_REBUILD_JUDGMENT 那条注入缝做反证。
 
 #   TheEditReadsOnePosePassTest 已删（票 12）：它读 src/session/gizmo_session*.cpp 与 src/eval 的两份文本，

@@ -220,13 +220,19 @@ class TheTwoStartingPointsTest(unittest.TestCase):
         self.assertEqual(data["world_start"], WORLD_CURRENT_STATE)
         self.assertEqual(data["rewinds"], 0,
                          "a backwards scrub in the real-time preview rebuilt the world: %s" % data["rewinds"])
-        self.assertFalse(warned(data, "timeline.rewind_not_reported"),
-                         "the real-time preview reported 'the world kept running with the previous segment's "
-                         "history' as a fault; this run warned: %s" % data["warn_codes"])
         last = data["requests"][-1]
         self.assertEqual([last["world_frame_before"], last["world_frame_after"]],
                          [BACKWARDS_FROM, BACKWARDS_TO], last)
         self.assertFalse(last["rewound"], "the backwards request claims the world was rebuilt")
+        #   票 09 改形：这里原来判"实时预览没有把'世界带着上一段的历史继续跑'报成故障"（那条警告今天没有产出者，
+        #   留下的一句是空的）。换形后判世界自己的账：这条预览既没有恢复快照、也没有重放尾段 —— 它只是把世界
+        #   留在原地。为什么不弱化：原来拦的是"这条预览不该重建世界"，那件事仍由 rewinds 与上面那三行判。
+        self.assertEqual(last["world_restored_frame"], -1,
+                         "the real-time preview put the world back on a snapshot: %r" % (last,))
+        self.assertEqual(last["world_replayed"], 0,
+                         "the real-time preview replayed a tail: %r" % (last,))
+        self.assertEqual(data["world_snapshots"], 0,
+                         "the real-time preview kept world snapshots it can never use: %d" % data["world_snapshots"])
         self.assertEqual(evaluations_delta(data), 1,
                          "a backwards scrub evaluated more than the target frame itself (it evaluated %d frames)"
                          % evaluations_delta(data))
