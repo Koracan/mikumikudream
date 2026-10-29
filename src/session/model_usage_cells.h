@@ -39,5 +39,11 @@ std::string model_usage_json(const std::vector<ModelUsageRow> &rows);
 //   The same rows as report columns: one total per kind and one comma separated row per model.
 std::string model_usage_columns(const std::vector<ModelUsageRow> &rows, const ModelUsageTotals &totals);
 
+//   The two rebuild cells of each row, as the session reading answers them. The skin count is not one of them: the
+//   same pass that skins also bumps it, so it belongs to the assembly's own reading (and a count that another
+//   request can move is not this row's fact).
+std::string model_usage_rebuild_json(const std::vector<ModelUsageRow> &rows);
+std::string model_usage_rebuild_columns(const std::vector<ModelUsageRow> &rows, const ModelUsageTotals &totals);
+
 }
 }

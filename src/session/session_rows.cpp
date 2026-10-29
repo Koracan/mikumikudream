@@ -7,6 +7,7 @@
 #include "operators/registry.h"
 #include "session/editor_camera.h"
 #include "session/app_session.h"
+#include "session/model_usage_cells.h"
 #include "session/editor_camera.h"
 #include "session/row_model.h"
 #include "session/session_action_door_internal.h"
@@ -124,6 +125,37 @@ OperatorResult run_appearance(SessionMarker &marker, const Params &params, const
     AppAppearance appearance;
     const AppOutcome outcome = session.appearance_command(&appearance);
     return the_answer(session, "appearance", outcome, surface, nullptr, &appearance);
+}
+
+std::string refusal_model_usage(const SessionMarker *session, const Params &, const std::string &) {
+    return before_touching_the_session(session, "model_usage");
+}
+//   The rows and the sentence come from session/model_usage_cells.h and from nowhere else: this row hands the
+//   evaluator's own account to the script side instead of keeping a second copy of those counts.
+OperatorResult run_model_usage(SessionMarker &marker, const Params &params, const std::string &surface) {
+    const std::string early = refusal_model_usage(&marker, params, surface);
+    if (!early.empty())
+        return the_refusal(early);
+    AppSession &session = the_session(marker);
+    const TimelineSession *timeline = session.timeline_session();
+    std::vector<std::string> notes;
+    const std::vector<ModelUsageRow> rows = model_usage_rows(timeline->evaluator(), &notes);
+    const ModelUsageTotals totals = model_usage_totals(timeline->evaluator());
+    SessionModelUsage row_cells;
+    row_cells.rows = model_usage_rebuild_json(rows);
+    row_cells.columns = model_usage_rebuild_columns(rows, totals);
+    OperatorResult result;
+    result.ok = true;
+    result.data_json = session_state_json(session, surface, nullptr, nullptr, nullptr, nullptr, nullptr, &row_cells);
+    result.log.push_back(log_line(
+        LogLevel::Ok, "model_usage: " + row_cells.columns +
+                          " (what the rebuild of each model of this scene cost so far: the state it was built with"
+                          " and the sampler bound to its motion - one row per model in scene order, with the"
+                          " two batch sums of those rows; the skin count is the assembly's own reading, not"
+                          " this one's; these are the rows timeline_dump writes into its report, read here on"
+                          " this live session; this is a reading: not one accounting line was written)"));
+    result.log.insert(result.log.end(), notes.begin(), notes.end());
+    return result;
 }
 
 std::string refusal_digest(const SessionMarker *session, const Params &, const std::string &) {
@@ -1025,6 +1057,7 @@ const SessionDeclImpl kStateRow{run_state, refusal_state};
 const SessionDeclImpl kLogRow{run_log, refusal_log};
 const SessionDeclImpl kEvidenceRow{run_evidence, refusal_evidence};
 const SessionDeclImpl kAppearanceRow{run_appearance, refusal_appearance};
+const SessionDeclImpl kModelUsageRow{run_model_usage, refusal_model_usage};
 const SessionDeclImpl kDigestRow{run_digest, refusal_digest};
 const SessionDeclImpl kNewProjectRow{run_new_project, refusal_new_project};
 const SessionDeclImpl kAddModelRow{run_add_model, refusal_add_model};

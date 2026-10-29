@@ -41,6 +41,7 @@ const char* when_name(mmdm::SessionCellWhen when) {
     case mmdm::SessionCellWhen::WhenTheIkGraphIsNamed: return "WhenTheIkGraphIsNamed";
     case mmdm::SessionCellWhen::WhenTheControllerValueIsNamed: return "WhenTheControllerValueIsNamed";
     case mmdm::SessionCellWhen::WhenTheCurrentModelIsNamed: return "WhenTheCurrentModelIsNamed";
+    case mmdm::SessionCellWhen::WhenModelUsageIsNamed: return "WhenModelUsageIsNamed";
     }
     return "unknown";
 }

@@ -19,6 +19,8 @@ enum class SessionCellWhen {
     WhenTheDigestIsAboutAFrame,
     WhenTheIkGraphIsNamed,
     WhenTheControllerValueIsNamed,
+    //   逐模型的重建 / 绑定 / 蒙皮那几格：只在那条读数被点名时出现（与 evidence / appearance / digest 同一族）。
+    WhenModelUsageIsNamed,
 };
 
 enum class SessionCell {
@@ -100,6 +102,8 @@ enum class SessionCell {
     ControllerMotionEmpty,
     GestureMorphs,
     CandidateMorphs,
+    ModelUsageRows,
+    ModelUsageColumns,
 };
 
 struct SessionCellDecl {
@@ -206,6 +210,13 @@ struct SessionIkGraph {
     std::string source;
 };
 
+// 一条 model_usage 读数的那两格：逐模型的重建 / 绑定那几行（产品自己的 JSON）与它旁边印的那一句（合计在那一句里）。
+// 两者都由 session/model_usage_cells.h 生成，这里只是把它们交给答案，不另存第二份。
+struct SessionModelUsage {
+    std::string rows;
+    std::string columns;
+};
+
 // 一条 controller_value 读数的那几格：一个名字此刻是谁、值住在哪、这一帧的值是多少。
 struct SessionControllerValue {
     std::string kind; // bone / controller / missing
@@ -231,6 +242,7 @@ struct SessionState {
     const SessionDigest *digest = nullptr;
     const SessionIkGraph *ik_graph = nullptr;
     const SessionControllerValue *controller = nullptr;
+    const SessionModelUsage *model_usage = nullptr;
 };
 
 std::string session_state_text(const SessionState &state);

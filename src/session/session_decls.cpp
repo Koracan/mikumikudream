@@ -83,6 +83,19 @@ const std::vector<SessionDecl> &session_decls() {
          SessionDeclFaceKind::Interactive,
          OperatorVisibility::Visible,
          gui::kAppearanceRow},
+        {"model_usage",
+         {},
+         "what rebuilding each model of this scene cost so far, read now: the state it was built with and the"
+         " sampler bound to its motion, one row per model in scene order, with the two batch sums of those rows. The"
+         " rows are the evaluator's own account, the same ones the timeline report writes into its model_usage"
+         " block; the skin path's count is the assembly's own reading (appearance), not this one's: model_usage()",
+         SessionDeclKind::NamedReading,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible,
+         gui::kModelUsageRow},
         {"digest",
          {
              {"scope",
