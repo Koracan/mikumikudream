@@ -2,6 +2,7 @@
 
 #include "control/control_port.h"
 #include "control/host_session_access.h"
+#include "session/offscreen_session.h"
 
 #include <utility>
 
@@ -26,9 +27,29 @@ ControlPort &SessionHost::port() { return *port_; }
 
 mmdm::SessionAccess &SessionHost::session_access() { return *session_access_; }
 
+mmdm::OffscreenSession *SessionHost::offscreen() {
+    if (!offscreen_)
+        offscreen_ = make_the_offscreen_session();
+    return offscreen_.get();
+}
+
+std::string SessionHost::let_go_of_the_offscreen_session() {
+    if (!offscreen_)
+        return std::string();
+    const std::string line = offscreen_->release();
+    offscreen_.reset();
+    return line;
+}
+
 void SessionHost::attach_the_view(HostView &view) {
     session_access_->attach_the_view(&view);
     port_->attach_the_view(view);
+}
+
+mmdm::OffscreenSession *the_offscreen_session() { return SessionHost::the_one(mmdm::gui::HostFacts()).offscreen(); }
+
+std::string let_go_of_the_offscreen_session() {
+    return SessionHost::the_one(mmdm::gui::HostFacts()).let_go_of_the_offscreen_session();
 }
 
 }

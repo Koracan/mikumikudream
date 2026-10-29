@@ -16,6 +16,7 @@
 #include "gpu_render/viewport_rhi.h"
 #include "io/json_writer.h"
 #include "session/bone_overlay.h"
+#include "session/offscreen_session.h"
 #include "report/digest.h"
 
 #include <QtCore/QCoreApplication>
@@ -498,6 +499,12 @@ MainWindow::~MainWindow() {
         QObject::disconnect(console_->dock(), nullptr, this, nullptr);
     }
     i18n::forget_language_hook(language_hook_);
+    //   每一扇窗口各自造一个 QApplication，而宿主比它活得久：这一扇窗走了就把离屏设备点名还回去，
+    //   于是"设备在 Qt 还在的时候就被放下"对每一条窗口入口都成立，不只对有名字的那一处收尾成立。
+    if (const std::string released = mmdm::let_go_of_the_offscreen_session(); !released.empty()) {
+        std::fprintf(stdout, "%s\n", mmdm::log_line(mmdm::LogLevel::Ok, released).c_str());
+        std::fflush(stdout);
+    }
 }
 
 void MainWindow::retranslate_ui() {

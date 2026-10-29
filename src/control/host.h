@@ -2,6 +2,7 @@
 
 #include "operators/registry.h"
 #include "session/app_session.h"
+#include "session/offscreen_session.h"
 
 #include <memory>
 #include <string>
@@ -63,6 +64,12 @@ class SessionHost {
     mmdm::SessionAccess &session_access();
     void attach_the_view(HostView &view);
 
+    //   离屏那几张图要的设备、目标与核心：这一台宿主持有它们（渲染器表是函数表，挂不住状态），
+    //   第一次有人要时才建，之后按"设备 + 尺寸"判复用。
+    mmdm::OffscreenSession *offscreen();
+    //   点名还给它们：这一台宿主比 QApplication 活得久，靠栈序释放就是在退出时用一块已经放下的设备。
+    std::string let_go_of_the_offscreen_session();
+
     ~SessionHost();
 
   private:
@@ -75,6 +82,7 @@ class SessionHost {
     mmdm::gui::AppSession session_;
     std::unique_ptr<HostSessionAccess> session_access_;
     std::unique_ptr<ControlPort> port_;
+    std::unique_ptr<mmdm::OffscreenSession> offscreen_;
 };
 
 static_assert(!std::is_copy_constructible<SessionHost>::value,

@@ -16,7 +16,12 @@ std::string answer_data(const render::FrameImageOutcome &outcome) {
     return std::string("{\"path\":") + json::quote(outcome.path) + ",\"bytes\":" + json::integer(outcome.bytes) +
            ",\"sha256\":" + json::quote(outcome.sha256) + ",\"width\":" + json::integer(outcome.width) +
            ",\"height\":" + json::integer(outcome.height) + ",\"renderer\":" + json::quote(outcome.renderer) +
-           ",\"backend\":" + json::quote(outcome.backend) + ",\"adapter\":" + json::quote(outcome.adapter) + "}";
+           ",\"backend\":" + json::quote(outcome.backend) + ",\"adapter\":" + json::quote(outcome.adapter) +
+           ",\"devices\":" + json::integer(static_cast<long long>(outcome.facts.devices)) +
+           ",\"targets\":" + json::integer(static_cast<long long>(outcome.facts.targets)) +
+           ",\"pipelines\":" + json::integer(static_cast<long long>(outcome.facts.pipelines)) +
+           ",\"static_geometry_uploads\":" +
+           json::integer(static_cast<long long>(outcome.facts.static_geometry_uploads)) + "}";
 }
 
 } // namespace

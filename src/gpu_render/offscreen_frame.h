@@ -1,0 +1,52 @@
+#pragma once
+
+#include "cpu_render/renderer.h"
+#include "gpu_render/render_core.h"
+#include "gpu_render/viewport_rhi.h"
+#include "session/bone_overlay.h"
+#include "session/offscreen_session.h"
+
+#include <QtCore/QSize>
+#include <rhi/qrhi.h>
+
+#include <memory>
+#include <string>
+
+namespace mmdm {
+namespace gui {
+
+//   The offscreen pictures' device, the target it draws into and the core that draws them, kept between the
+//   requests of one host. The same device at the same size rebuilds nothing; another size rebuilds the target
+//   and the pipelines and keeps the asset's geometry and the texture table.
+class OffscreenFrame final : public mmdm::OffscreenSession {
+  public:
+    ~OffscreenFrame() override;
+    std::string release() override;
+
+    //   The gate's own question, answered by the device that will draw the pictures: builds it once and keeps it.
+    //   空串 = 这台宿主能画；非空 = 具名理由。
+    std::string make_sure_the_device_stands(const RhiRequest &backend, std::string *failure);
+    //   One offscreen picture.
+    cpu_render::RenderImage draw(const RhiRequest &backend, const cpu_render::RenderRequest &request,
+                                 const BoneOverlayFacts &bones);
+
+  private:
+    struct Target;
+    //   Which device and which target size the pictures are rendered with: the one place that keeps or rebuilds.
+    bool the_device_and_the_target_for(const RhiRequest &backend, const QSize &pixels, std::string *failure);
+    bool open_the_target(const QSize &pixels, std::string *failure);
+    void give_everything_back();
+
+    std::unique_ptr<QRhi> graphics_;
+    RhiRequest backend_;
+    std::unique_ptr<Target> target_;
+    RenderCore core_;
+    QSize pixels_;
+    cpu_render::RenderFacts facts_;
+};
+
+//   The graphics layer's handle on the one the session host holds (nullptr = this host holds none).
+OffscreenFrame *offscreen_frame_of(mmdm::OffscreenSession *held);
+
+}
+}

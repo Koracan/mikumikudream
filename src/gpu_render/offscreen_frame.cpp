@@ -1,0 +1,265 @@
+#include "gpu_render/offscreen_frame.h"
+#include "core/env.h"
+
+#include "cpu_render/display_options.h"
+#include "cpu_render/raster.h"
+#include "cpu_render/vertex_format.h"
+#include "gpu_render/render_core.h"
+
+#include <QtCore/QSize>
+#include <QtGui/QColor>
+#include <rhi/qrhi.h>
+
+#include <cstddef>
+#include <cstdio>
+#include <cstdlib>
+#include <memory>
+#include <string>
+#include <utility>
+
+namespace mmdm {
+namespace gui {
+namespace {
+
+//   反证：$MMDM_OFFSCREEN_NEW_DEVICE_PER_FRAME 点名时，每一张图都重新建设备（用于判"连拍只建一次"那条判据）。
+const char *const kNewDevicePerFrame = "MMDM_OFFSCREEN_NEW_DEVICE_PER_FRAME";
+
+bool a_new_device_per_frame_is_asked_for() {
+    const char *text = mmdm::environment(kNewDevicePerFrame);
+    if (text == nullptr || *text == '\0' || std::string(text) == "off")
+        return false;
+    static bool warned = false;
+    if (!warned) {
+        warned = true;
+        std::fprintf(stderr,
+                     "[WARN] $%s=1 is injected: every offscreen picture builds a new device, target and pipeline"
+                     " (this is a TEST INJECTION, not a normal path)\n",
+                     kNewDevicePerFrame);
+        std::fflush(stderr);
+    }
+    return true;
+}
+
+std::string cell(const char *name, std::size_t value) { return std::string(" ") + name + "=" + std::to_string(value); }
+
+RenderCoreFrame the_frame_of(const cpu_render::RenderRequest &request, const BoneOverlayFacts &bones) {
+    RenderCoreFrame frame;
+    frame.pixels = QSize(request.width, request.height);
+    frame.view_projection = mat4_mul(request.projection, request.view);
+    frame.view = request.view;
+    frame.eye = request.eye;
+    //   网格与坐标轴：与 cpu 渲染器同一份线段几何、同一份显示选项。手柄不在这里（离屏那一帧没有鼠标）。
+    //   这一族的身份就是那三个开关：显示声明变了，线要重画；没变就留着上一张那一份。
+    frame.world_line_identity =
+        1 + (request.display.grid ? 1u : 0u) + (request.display.axes ? 2u : 0u) + (request.display.gizmo ? 4u : 0u);
+    for (const cpu_render::LineSegment &segment : cpu_render::overlay_segments(request.display)) {
+        RenderCoreWire wire;
+        wire.from = segment.from;
+        wire.to = segment.to;
+        wire.colour[0] = segment.colour[0];
+        wire.colour[1] = segment.colour[1];
+        wire.colour[2] = segment.colour[2];
+        frame.in_the_world.push_back(wire);
+    }
+    frame.instances.reserve(request.instances.size());
+    for (std::size_t index = 0; index < request.instances.size(); index++) {
+        const cpu_render::RenderInstanceView &given = request.instances[index];
+        RenderCoreInstance instance;
+        instance.vertices = given.vertices;
+        instance.vertex_floats = given.vertex_count * cpu_render::kViewportVertexFloats;
+        instance.indices = given.indices;
+        instance.index_count = given.index_count;
+        instance.materials = given.materials;
+        instance.material_count = given.material_count;
+        instance.textures = given.textures;
+        instance.texture_count = given.texture_count;
+        instance.model_path = given.model_path;
+        instance.asset_geometry_id = given.asset_geometry_id;
+        instance.index = index;
+        frame.instances.push_back(instance);
+    }
+    frame.bone_overlay = bones;
+    //   离屏这一帧按 dpr = 1 画（逻辑 px 就是设备 px）；窗口那一侧按渲染目标 / 控件的那一对换算。
+    //   两条路之间只差这一个比例。
+    frame.bone_overlay_scale = 1.0f;
+    return frame;
+}
+
+} // namespace
+
+//   一帧的离屏目标：颜色纹理、深度与 render pass 都随这一对像素建，也随这一对像素放。
+struct OffscreenFrame::Target {
+    QRhiTexture *colour = nullptr;
+    QRhiRenderBuffer *depth = nullptr;
+    QRhiRenderPassDescriptor *pass = nullptr;
+    QRhiTextureRenderTarget *target = nullptr;
+
+    ~Target() {
+        delete target;
+        delete pass;
+        delete depth;
+        delete colour;
+    }
+};
+
+OffscreenFrame::~OffscreenFrame() { give_everything_back(); }
+
+void OffscreenFrame::give_everything_back() {
+    //   核心的管线与缓冲属于这台设备：先放下它们，再放目标，最后放设备。
+    core_.release();
+    target_.reset();
+    pixels_ = QSize();
+    graphics_.reset();
+}
+
+std::string OffscreenFrame::release() {
+    give_everything_back();
+    return "offscreen session: released" + cell("devices", facts_.devices) + cell("targets", facts_.targets) +
+           cell("pipelines", facts_.pipelines) + cell("static_geometry_uploads", facts_.static_geometry_uploads);
+}
+
+bool OffscreenFrame::open_the_target(const QSize &pixels, std::string *failure) {
+    target_.reset();
+    pixels_ = QSize();
+    std::unique_ptr<Target> target(new Target());
+    const std::string size = std::to_string(pixels.width()) + "x" + std::to_string(pixels.height());
+    target->colour = graphics_->newTexture(QRhiTexture::RGBA8, pixels, 1,
+                                           QRhiTexture::RenderTarget | QRhiTexture::UsedAsTransferSource);
+    if (!target->colour->create()) {
+        *failure = "[FAIL] gpu renderer: cannot create the " + size + " RGBA8 texture to draw into";
+        return false;
+    }
+    target->depth = graphics_->newRenderBuffer(QRhiRenderBuffer::DepthStencil, pixels);
+    if (!target->depth->create()) {
+        *failure = "[FAIL] gpu renderer: cannot create the depth buffer of the " + size + " offscreen target";
+        return false;
+    }
+    QRhiTextureRenderTargetDescription description(QRhiColorAttachment(target->colour));
+    description.setDepthStencilBuffer(target->depth);
+    target->target = graphics_->newTextureRenderTarget(description);
+    target->pass = target->target->newCompatibleRenderPassDescriptor();
+    target->target->setRenderPassDescriptor(target->pass);
+    if (!target->target->create()) {
+        *failure = "[FAIL] gpu renderer: cannot create the " + size + " offscreen render target";
+        return false;
+    }
+    target_ = std::move(target);
+    pixels_ = pixels;
+    facts_.targets += 1;
+    return true;
+}
+
+bool OffscreenFrame::the_device_and_the_target_for(const RhiRequest &backend, const QSize &pixels,
+                                                   std::string *failure) {
+    if (graphics_ == nullptr || backend_.name != backend.name) {
+        //   另一块设备是另一个世界：目标、管线与那些缓冲都跟着它走。
+        give_everything_back();
+        std::unique_ptr<QRhi> fresh = make_verified_rhi(backend, failure);
+        if (!fresh)
+            return false;
+        graphics_ = std::move(fresh);
+        backend_ = backend;
+        facts_.devices += 1;
+    }
+    if (target_ != nullptr && pixels_ == pixels)
+        return true;
+    return open_the_target(pixels, failure);
+}
+
+std::string OffscreenFrame::make_sure_the_device_stands(const RhiRequest &backend, std::string *failure) {
+    if (graphics_ != nullptr && backend_.name == backend.name)
+        return {};
+    std::unique_ptr<QRhi> fresh = make_verified_rhi(backend, failure);
+    if (!fresh)
+        return failure->empty() ? std::string("the graphics device could not be built") : *failure;
+    give_everything_back();
+    graphics_ = std::move(fresh);
+    backend_ = backend;
+    facts_.devices += 1;
+    return {};
+}
+
+cpu_render::RenderImage OffscreenFrame::draw(const RhiRequest &backend, const cpu_render::RenderRequest &request,
+                                             const BoneOverlayFacts &bones) {
+    cpu_render::RenderImage image;
+    if (a_new_device_per_frame_is_asked_for())
+        give_everything_back();
+    std::string failure;
+    const QSize pixels(request.width, request.height);
+    if (!the_device_and_the_target_for(backend, pixels, &failure)) {
+        image.problem = failure;
+        return image;
+    }
+
+    //   清屏色读显示声明那一份：cpu 渲染器写的是同一个数，两种画法因此是同一份观感。
+    RenderCoreDisplay display;
+    display.clear_colour =
+        QColor(cpu_render::kBackgroundRed, cpu_render::kBackgroundGreen, cpu_render::kBackgroundBlue);
+    //   设备那一层（管线、采样器、贴图表）只属于一台设备与一个渲染目标：同一对就一个也不重建。
+    if (!core_.prepared_for(graphics_.get(), target_->target)) {
+        if (!core_.prepare(graphics_.get(), target_->target, display, &failure)) {
+            image.problem = failure;
+            return image;
+        }
+        facts_.pipelines += 1;
+    }
+    const RenderCoreFrame frame = the_frame_of(request, bones);
+
+    QRhiCommandBuffer *cb = nullptr;
+    if (graphics_->beginOffscreenFrame(&cb) != QRhi::FrameOpSuccess || cb == nullptr) {
+        image.problem = "[FAIL] gpu renderer: the graphics backend refused to start a frame"
+                        " (beginOffscreenFrame() handed over no command buffer)";
+        return image;
+    }
+    RenderCore::Upload uploaded;
+    if (!core_.upload(cb, frame, &uploaded, &failure, &image.log)) {
+        graphics_->endOffscreenFrame();
+        image.problem = failure;
+        return image;
+    }
+    core_.draw(cb, frame);
+
+    QRhiReadbackResult readback;
+    readback.completed = [] {};
+    QRhiResourceUpdateBatch *batch = graphics_->nextResourceUpdateBatch();
+    batch->readBackTexture(QRhiReadbackDescription(target_->colour), &readback);
+    cb->resourceUpdate(batch);
+    graphics_->endOffscreenFrame();
+
+    //   资产几何（索引流）真的又传上去过一张：同一台设备同一份资产只该有这么一张。
+    if (uploaded.facts.created_index_buffers > 0)
+        facts_.static_geometry_uploads += 1;
+
+    const std::size_t expected =
+        static_cast<std::size_t>(request.width) * static_cast<std::size_t>(request.height) * std::size_t{4};
+    if (static_cast<std::size_t>(readback.data.size()) != expected || readback.pixelSize != pixels) {
+        image.problem = "[FAIL] gpu renderer: the frame was drawn but " + std::to_string(readback.data.size()) +
+                        " byte(s) came back at " + std::to_string(readback.pixelSize.width()) + "x" +
+                        std::to_string(readback.pixelSize.height()) + " where " + std::to_string(expected) +
+                        " bytes at " + std::to_string(request.width) + "x" + std::to_string(request.height) +
+                        " were expected";
+        return image;
+    }
+    image.ok = true;
+    image.width = request.width;
+    image.height = request.height;
+    image.rgba8.assign(readback.data.begin(), readback.data.end());
+    image.facts = facts_;
+    //   这一帧是哪块设备画的，由画它的那个设备说：表里那两格说的是"这一版有它"，不是"这一台是它"。
+    image.backend = rhi_backend_name(graphics_.get());
+    image.adapter = rhi_adapter_name(graphics_.get()) + " (" + rhi_device_facts(graphics_.get()) + ")";
+    return image;
+}
+
+OffscreenFrame *offscreen_frame_of(mmdm::OffscreenSession *held) {
+    //   这一层是造它的那一层：主机手里那一格只可能是这里交出去的这一种。
+    return dynamic_cast<OffscreenFrame *>(held);
+}
+
+} // namespace gui
+
+std::unique_ptr<OffscreenSession> make_the_offscreen_session() {
+    return std::unique_ptr<OffscreenSession>(new gui::OffscreenFrame());
+}
+
+} // namespace mmdm

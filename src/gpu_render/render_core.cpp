@@ -644,6 +644,13 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
     delete screen_triangle_buffer_;
     screen_triangle_buffer_ = nullptr;
     screen_triangle_capacity_ = 0;
+    //   逐段材质的着色资源与它们那一份缓冲跟的是管线那一套布局：新管线建的是另一份布局，旧的这一族
+    //   不能再拿去画（几何缓冲不在这里，它们按身份留到下一张图）。
+    for (QRhiShaderResourceBindings *resources : material_resources_)
+        delete resources;
+    material_resources_.clear();
+    delete material_buffer_;
+    material_buffer_ = nullptr;
     ready_ = false;
     graphics_ = graphics;
     target_ = target;

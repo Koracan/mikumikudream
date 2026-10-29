@@ -17,6 +17,7 @@
 #include "operators/registry.h"
 #include "runtime/data_dirs.h"
 #include "session/app_session.h"
+#include "session/offscreen_session.h"
 
 #include <chrono>
 #include <cstdio>
@@ -646,6 +647,10 @@ int run_the_host(const SessionGesture &gesture) {
     drain.begin(port);
     drain.end();
 
+    //   离屏那几张图的设备、目标与核心在这里点名还回去：这台宿主活得比它所在的栈还久，等到析构才放，
+    //   放的就是一块已经不在的图形设备。
+    if (const std::string released = mmdm::let_go_of_the_offscreen_session(); !released.empty())
+        say(mmdm::log_line(mmdm::LogLevel::Ok, released));
     port.stop();
     remove_the_port_file(file.path, wire.port, current_process_id());
     return mmdm::exit_code_judged(true);

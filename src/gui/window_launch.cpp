@@ -22,6 +22,7 @@
 
 #include "cli/api_json.h"
 #include "cli/embedded_python.h"
+#include "operators/registry.h"
 #include "gui/control_port.h"
 #include "session/digest_sources.h"
 #include "gui/entries.h"
@@ -38,6 +39,7 @@
 #include "gui/usage_text.h"
 #include "report/digest.h"
 #include "physics/physics_profile.h"
+#include "session/offscreen_session.h"
 
 #include "gui/main_internal.h"
 
@@ -72,6 +74,11 @@ int runWindow(int argc, char **argv, const mmdm::gui::ControlPortRequest &port_r
     std::fflush(stdout);
 
     const int code = app.exec();
+    //   窗口这一侧的收尾：离屏设备在这里点名还回去——QApplication 还活着，而宿主比它走得晚。
+    if (const std::string released = mmdm::let_go_of_the_offscreen_session(); !released.empty()) {
+        std::fprintf(stdout, "%s\n", mmdm::log_line(mmdm::LogLevel::Ok, released).c_str());
+        std::fflush(stdout);
+    }
     port.stop();
     return code;
 }
