@@ -314,8 +314,7 @@ PhysicsResetReadings TimelineSession::reset_physics() {
 }
 
 bool TimelineSession::world_stands_on_the_cursor() const {
-    return owned_stepper_ != nullptr && !scene_.models.empty() && world_frame_ >= 0 && world_frame_ == display_frame_ &&
-           !world_results_stale_;
+    return owned_stepper_ != nullptr && world_frame_ >= 0 && world_frame_ == display_frame_ && !world_results_stale_;
 }
 
 TimelineSession::SameFrameConditions TimelineSession::same_frame_conditions(FrameIndex frame) const {

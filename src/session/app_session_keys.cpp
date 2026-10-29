@@ -81,8 +81,8 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
     AppOutcome outcome = begin("set_controller_value", action);
     if (session_ == nullptr || session_->scene().models.empty()) {
         outcome.status = "refused";
-        outcome.message = "set_controller_value: there is no session whose model and motion a name could be written to"
-                          " (first File -> New Project / Import PMX . VMD) - nothing was written";
+        outcome.message = "set_controller_value: this scene holds no model - a controller value is written into one"
+                          " model's motion, and there is none here; nothing was written";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -159,8 +159,8 @@ AppOutcome AppSession::set_key_curve(const std::string &bone, int frame, const s
                              " first); NOTHING was written and the undo stack did not move");
     }
     if (session_ == nullptr || session_->scene().models.empty()) {
-        return refuse(what + ": there is no session whose motion a curve could be written into (first File -> New"
-                             " Project / Import PMX . VMD) - nothing was written");
+        return refuse(what + ": this scene holds no model - a curve belongs to a key of one model's motion, and"
+                             " there is no such key here; nothing was written");
     }
     std::size_t target = 0;
     if (!the_model_this_call_names(model, "set_key_curve", &outcome, &target))

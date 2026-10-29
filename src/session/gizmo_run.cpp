@@ -69,8 +69,8 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request, const SessionFile
     if (standing < loaded.models.size()) {
         run.model_path = loaded.models[standing].source_path;
         run.motion_path = loaded.models[standing].motion_source;
+        run.model_name = loaded.models[standing].name;
     }
-    run.model_name = session.meta().model_name;
     run.end_frame = session.meta().end_frame;
     run.profile = session.meta().profile;
     run.preview = session.meta().preview;

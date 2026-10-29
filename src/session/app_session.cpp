@@ -642,9 +642,9 @@ AppState AppSession::state() const {
         state.motion_path = model.motion_source;
         state.model_name = model.name;
         state.model_identity = session_->model_identity_cell(standing.index);
+        state.model_reference = session_->model_reference(standing.index);
         state.bones = model.skeleton.bones.size();
     }
-    state.model_reference = session_->model_reference(standing.index);
     state.start_frame = meta.start_frame;
     state.end_frame = static_cast<int>(session_->timeline_end());
     state.load_end_frame = meta.end_frame;

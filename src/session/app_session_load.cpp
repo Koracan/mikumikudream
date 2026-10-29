@@ -116,20 +116,7 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
     //   不读"文件里的第一条 reference"。
     const std::size_t standing_model = GizmoSelection{}.model;
     const std::string reference = standing_model < references.size() ? references[standing_model] : std::string();
-    //   0 份模型的工程也能打开：没有可拾取的东西，所以既不问视口像素、也不建拾取会话。
-    if (fresh->scene().models.empty()) {
-        session_ = std::move(fresh);
-        session_generation_++;
-        phase_totals_reset();
-        resident_assembly_.forget_the_batch();
-        gizmo_.release_session();
-        selected_key_ = AppSelectedKey{};
-        project_path_ = path;
-        project_format_note_ = session_->project_format();
-        project_reference_note_.clear();
-        save_point_edit_version_ = session_->edit_version();
-        return true;
-    }
+    //   一份工程里有 0 份模型也走这一条：它要的视口像素、它的拾取会话与它的 reference 注记与带模型时同一套。
     if (!viewport_size_known()) {
         if (error != nullptr) {
             *error = "the real widget pixels of the viewport have not been handed to the session (now " +
@@ -150,6 +137,8 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
     phase_totals_reset();
     resident_assembly_.forget_the_batch();
     gizmo_.adopt(*session_, gizmo_request);
+    //   键选择说的是上一份工程里的某一行：新打开的这一份没有它。
+    selected_key_ = AppSelectedKey{};
     project_path_ = path;
     project_format_note_ = session_->project_format();
     project_reference_note_ = reference;
@@ -206,7 +195,6 @@ bool AppSession::open_an_empty_project(const TimelineRequest &shape, std::string
 
 AppOutcome AppSession::new_project(const std::string &action) {
     AppOutcome outcome = begin("new_project", action);
-    const bool had = session_ != nullptr && !session_->scene().models.empty();
     const std::string previous_preview = preview_;
     preview_ = the_sessions_default_preview();
     std::string error;
@@ -222,10 +210,8 @@ AppOutcome AppSession::new_project(const std::string &action) {
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message =
-        had ? "new project: a project with no model is open (the model / motion / undo stack / selection are all"
-              " cleared and the session itself stands: this is an empty project, not 'no session')"
-            : "new project: a project with no model is open (it already was: this step is still a command and still"
-              " records one line)";
+        "new project: a project with no model is open (the model / motion / undo stack / selection are all cleared"
+        " and the session itself stands: this is an empty project, not 'no session')";
     return finish(std::move(outcome));
 }
 

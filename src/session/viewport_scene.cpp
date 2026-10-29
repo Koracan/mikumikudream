@@ -891,14 +891,10 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
     }
     scene.identity =
         identity_of(scene, session.preview_text(), session.evaluator().pose_serial(), session.edit_version()).text();
-    scene.log.push_back(
-        "[INFO] viewport(session): the CURRENT evaluation of session frame " + std::to_string(request.frame) +
-        " of the session"
-        " (" +
-        (world.models.empty() ? std::string("no model instance at all") : ("model '" + world.models[0].name + "'")) +
-        ", instances " + std::to_string(instance_count) +
-        "); the strips and the identity come from the same assembly implementation"
-        " (fill_instance_data)");
+    scene.log.push_back("[INFO] viewport(session): the CURRENT evaluation of session frame " +
+                        std::to_string(request.frame) + " of the session (" + std::to_string(instance_count) +
+                        " model instance(s)); the strips and the identity come from the same assembly implementation"
+                        " (fill_instance_data)");
     scene.log.push_back("[INFO] viewport(session): camera source=" + scene.camera_source + " from_track=" +
                         (scene.camera_from_track ? "true" : "false") + " aspect=" + json::number(scene.aspect) +
                         " camera_matrix_sha256=" + scene.camera_matrix_sha256);

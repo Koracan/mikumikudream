@@ -817,6 +817,16 @@ WINDOW_COLD_START_BUDGETS = {
 }
 
 WINDOWLESS_HOST_MODULES = {
+    "test_285_a_session_with_no_model_is_a_session": "the whole family is four readings on hosts with no interface"
+        " layer (run_operator, context=invoke): the two project files it judges are written by the product itself"
+        " on one such host (the door, one camera track through its own door, two save_project calls), and each"
+        " arm then opens one of them and reads state / row_model / appearance. Every cell it compares is that"
+        " answer's own data block, so the same bytes are answered one host over; the counter-proof arm is one"
+        " more launch because the injection it puts back is read when the process starts. A host with no window"
+        " serves every operator this module names (open_project / save_project / open_camera / row_model / state"
+        " / appearance), and none of those readings comes from a widget - the session itself is what is being"
+        " asked. The controller itself (an injection flag the product keeps off by default) is on the same"
+        " footing one host over",
     "test_190_the_row_model_reads_the_disk": "the whole family is the **row model** asked as a named"
         " operator (run_operator, context=invoke) on ONE session of a host with no interface layer: two opens,"
         " then the same reading twice, then one more read. Every cell it compares is that answer's own data"

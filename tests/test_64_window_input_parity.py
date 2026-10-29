@@ -10,6 +10,8 @@
 票 13 削过：`assert_window_input_invariant` 的 `words` needle（拒绝里那几句话）—— 措辞不是产品面，拒绝的退出码、`ok`/`status` 与被点名的具名格留下。重新立的条件：结论把成因做成答案里的一格。
 票 14（文本 / i18n）：new_project 之后那句 pose 行 needle（no session yet）改成同一跑内对账：[PROPS] 自报的
 pose_line 必须等于 i18n 报告里面板渲染出来的 properties_pose 那一格。重新立的条件：产品给 pose 行一格 code。
+改形（票 16）：原来判"空工程的 --shot 按名拒绝且不落文件"，理由是"一张空场景的图不算产品"。0 份模型的会话就是
+一份会话，那张图是真的，所以这一臂改成判它落得下（自报的字节/摘要/宽高与盘上那一份对得上），像素仍然不判。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
@@ -578,22 +580,25 @@ class WindowShotTest(ProbeCase):
         self.assertGreater(int(fields["colors"]), 1, fields)
         self.assertEqual(fields["nonblank"], "true", fields)
 
-    def test_the_shot_of_an_empty_project_is_refused_by_name(self):
-        """本意：没有东西可拍的时候，--shot 按名拒绝而且不落文件（拒绝 = 什么都没做）。
-        今天"没有东西可拍"是空工程（0 份模型），不是"没有会话"：一张空场景的图不算产品。"""
-        out = tmp_path("must-not-exist-empty-project.png")
+    def test_the_shot_of_an_empty_project_is_a_picture_like_any_other(self):
+        """一条 0 份模型的会话也是一份会话，所以它拍得下：落一张 PNG，自报的字节、摘要与宽高就是盘上那一份。
+        像素不判（空场景画的是"什么都没有"，与"有模型但没画出来"在像素上分不开），判的是"这张图真的落了"。"""
+        out = tmp_path("empty-project.png")
         _rm(out)
         proc = run_probe(call("trigger_action", action="mmdm_action_new_project"), platform="windows", shot=out)
         blob = text_of(proc)
-        self.assertEqual(proc.returncode, 1, blob)
-        self.assertIn("--shot", blob, blob)
         step = steps(proc)[0]
+        self.assertIn("instances=0", step["state"],
+                      "this arm is about a project that holds no model: %s" % step["raw"])
         self.assertEqual(step["command"], "new_project", step["raw"])
-        self.assertIn("has_model=0", step["state"],
-                      "this premise is not an empty project (the shot was refused on something else): %s"
-                      % step["raw"])
-        self.assertIn("instances=0", step["state"], step["raw"])
-        self.assertFalse(os.path.exists(out), "a refusal still wrote a file: %s" % out)
+        self.assertEqual(proc.returncode, 0, blob)
+        fields = shot_line_of(proc)
+        self.assertIsNotNone(fields, "there is no [OK] gui screenshot: ... line:\n%s" % blob)
+        self.assertTrue(os.path.isfile(out), "the PNG of a project that holds no model never landed:\n%s" % blob)
+        self.assertEqual(int(fields["bytes"]), os.path.getsize(out), fields)
+        self.assertEqual(fields["sha256"], sha256_of(out), fields)
+        width, height, _depth, _color = png_ihdr(out)
+        self.assertEqual((width, height), (int(fields["width"]), int(fields["height"])), fields)
 
     def test_the_shot_offscreen_is_refused_by_name(self):
         out = tmp_path("must-not-exist-offscreen.png")

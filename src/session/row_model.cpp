@@ -15,7 +15,7 @@
 namespace mmdm {
 namespace gui {
 
-const char *const kRowModelSchema = "mmdm_gui.row_model/3";
+const char *const kRowModelSchema = "mmdm_gui.row_model/4";
 
 namespace {
 
@@ -167,6 +167,38 @@ int the_model_this_row_model_renders(int asked) {
     return 0;
 }
 
+//  反证缝：把"0 份模型的表与带模型时同形"钉回"0 份模型的表只剩工程那一行"。默认不在，注入时自己报一行。
+bool the_empty_scene_keeps_only_the_project_row() {
+    const char *text = mmdm::environment("MMDM_ROW_MODEL_ZERO_MODEL_IS_A_PROJECT_ONLY");
+    if (text == nullptr || std::strcmp(text, "1") != 0)
+        return false;
+    static bool warned = false;
+    if (!warned) {
+        warned = true;
+        std::fprintf(stderr, "[WARN] $MMDM_ROW_MODEL_ZERO_MODEL_IS_A_PROJECT_ONLY=1 is injected: a scene with 0 model"
+                             " instances gets the project row alone (counter-proof: a row model that keeps the"
+                             " camera row must go red). This is a TEST INJECTION, not a normal path.\n");
+        std::fflush(stderr);
+    }
+    return true;
+}
+
+//  镜头那一行是场景的轨：带模型时它挂在模型行下，0 份模型时挂在工程行下，两种表里都是同一行。
+Row the_camera_row(const Scene &scene, int model, const std::string &parent) {
+    Row camera;
+    camera.identity = RowIdentity{RowKind::Camera, 0, std::string(), model};
+    camera.name = "camera";
+    camera.kind_text = "camera";
+    camera.level = 1;
+    camera.parent = parent;
+    std::vector<FrameIndex> frames;
+    frames.reserve(scene.camera_keyframes.size());
+    for (const CameraKeyframe &key : scene.camera_keyframes)
+        frames.push_back(key.frame);
+    camera.key_frames = sorted_frames(std::move(frames));
+    return camera;
+}
+
 bool known_group_tag(const std::string &tag) {
     if (tag == kUngroupedTag || tag == kControllerGroupTag)
         return true;
@@ -227,9 +259,9 @@ std::string RowIdentity::text() const { return row_identity_text(kind, index, ta
 
 std::string row_identity_syntax_text() {
     return "a row is addressed as model:0, bone:<index>, ik:<index>, group:<display frame index>,"
-           " group:ungrouped, group:morph.<category>, morph:<index>, controller:<index>, camera:0 or project:0 (the"
-           " project row a scene with no model is left with), and a row of a later model carries that model's"
-           " prefix (model:1/bone:3; model:1 is that model's own row)";
+           " group:ungrouped, group:morph.<category>, morph:<index>, controller:<index>, camera:0 (the scene's own"
+           " camera lane) or project:0 (the root row of a scene that holds no model), and a row of a later model"
+           " carries that model's prefix (model:1/bone:3; model:1 is that model's own row)";
 }
 
 bool parse_row_identity(const std::string &text, RowIdentity *out) {
@@ -285,14 +317,21 @@ bool parse_row_identity(const std::string &text, RowIdentity *out) {
 RowModel build_row_model(const Scene &scene, int asked, const std::string &project_name) {
     RowModel model;
     if (scene.models.empty()) {
-        //   0 份模型：结构视图只剩工程那一行（工程还在，模型不在）。
-        model.project_only = true;
+        //   0 份模型的表与带模型时同形：工程那一行是根，镜头那一行（场景的轨）挂在它下面。
         Row project;
         project.identity = RowIdentity{RowKind::Project, 0, std::string(), 0};
         project.name = project_name;
         project.kind_text = "project";
         project.level = 0;
+        if (the_empty_scene_keeps_only_the_project_row()) {
+            model.rows.push_back(std::move(project));
+            return model;
+        }
+        Row camera = the_camera_row(scene, 0, project.identity.text());
+        project.key_frames = camera.key_frames;
         model.rows.push_back(std::move(project));
+        model.rows.push_back(std::move(camera));
+        ++model.camera_rows;
         return model;
     }
     const int which = the_model_this_row_model_renders(asked);
@@ -413,21 +452,8 @@ RowModel build_row_model(const Scene &scene, int asked, const std::string &proje
         append_group(model, std::move(group), std::move(children));
     }
 
-    {
-        Row camera;
-        camera.identity = RowIdentity{RowKind::Camera, 0, std::string(), which};
-        camera.name = "camera";
-        camera.kind_text = "camera";
-        camera.level = 1;
-        camera.parent = model_text;
-        std::vector<FrameIndex> frames;
-        frames.reserve(scene.camera_keyframes.size());
-        for (const CameraKeyframe &key : scene.camera_keyframes)
-            frames.push_back(key.frame);
-        camera.key_frames = sorted_frames(std::move(frames));
-        model.rows.push_back(std::move(camera));
-        ++model.camera_rows;
-    }
+    model.rows.push_back(the_camera_row(scene, which, model_text));
+    ++model.camera_rows;
 
     {
         //   控制器的身份是它的名字（0029），值住在它自己那一份里；名字同时是一根骨的那几条不进这一组，
@@ -590,20 +616,19 @@ std::string row_model_json(const RowModel &model) {
     rows += "]";
     std::string out =
         std::string("{") + json::quote("schema") + ":" + json::quote(kRowModelSchema) + "," + json::quote("has_model") +
-        ":" + (model.has_model ? "true" : "false") + "," + json::quote("project_only") + ":" +
-        (model.project_only ? "true" : "false") + "," + json::quote("model") + ":" + json::integer(model.model) + "," +
-        json::quote("model_name") + ":" + json::quote(model.model_name) + "," + json::quote("model_identity") + ":" +
-        json::quote(model.model_identity) + "," + json::quote("rows") + ":" + rows + "," + json::quote("rows_total") +
-        ":" + json::integer(static_cast<long long>(model.rows.size())) + "," + json::quote("groups") + ":" +
-        json::integer(static_cast<long long>(model.groups)) + "," + json::quote("bone_rows") + ":" +
-        json::integer(static_cast<long long>(model.bone_rows)) + "," + json::quote("morph_rows") + ":" +
-        json::integer(static_cast<long long>(model.morph_rows)) + "," + json::quote("camera_rows") + ":" +
-        json::integer(static_cast<long long>(model.camera_rows)) + "," + json::quote("ik_rows") + ":" +
-        json::integer(static_cast<long long>(model.ik_rows)) + "," + json::quote("controller_rows") + ":" +
-        json::integer(static_cast<long long>(model.controller_rows)) + "," + json::quote("ungrouped_bones") + ":" +
-        json::integer(static_cast<long long>(model.ungrouped_bones)) + "," + json::quote("duplicate_bone_items") + ":" +
-        json::integer(static_cast<long long>(model.duplicate_bone_items)) + "," +
-        json::quote("morph_items_under_display_frames") + ":" +
+        ":" + (model.has_model ? "true" : "false") + "," + json::quote("model") + ":" + json::integer(model.model) +
+        "," + json::quote("model_name") + ":" + json::quote(model.model_name) + "," + json::quote("model_identity") +
+        ":" + json::quote(model.model_identity) + "," + json::quote("rows") + ":" + rows + "," +
+        json::quote("rows_total") + ":" + json::integer(static_cast<long long>(model.rows.size())) + "," +
+        json::quote("groups") + ":" + json::integer(static_cast<long long>(model.groups)) + "," +
+        json::quote("bone_rows") + ":" + json::integer(static_cast<long long>(model.bone_rows)) + "," +
+        json::quote("morph_rows") + ":" + json::integer(static_cast<long long>(model.morph_rows)) + "," +
+        json::quote("camera_rows") + ":" + json::integer(static_cast<long long>(model.camera_rows)) + "," +
+        json::quote("ik_rows") + ":" + json::integer(static_cast<long long>(model.ik_rows)) + "," +
+        json::quote("controller_rows") + ":" + json::integer(static_cast<long long>(model.controller_rows)) + "," +
+        json::quote("ungrouped_bones") + ":" + json::integer(static_cast<long long>(model.ungrouped_bones)) + "," +
+        json::quote("duplicate_bone_items") + ":" + json::integer(static_cast<long long>(model.duplicate_bone_items)) +
+        "," + json::quote("morph_items_under_display_frames") + ":" +
         json::integer(static_cast<long long>(model.morph_items_under_display_frames)) + "}";
     return out;
 }

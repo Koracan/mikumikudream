@@ -343,9 +343,9 @@ int run_probe(const TimelineArgs &args, int argc, char **argv) {
         //   把窗口那一刻的代数写进面板，窗口自己的 sync 就不会把面板抢回它的会话上。
         panel->attach_session(session.get(), meta.start_frame, meta.end_frame, static_cast<int>(script.front()), true,
                               window.session().session_generation());
-        std::printf("[INFO] gui timeline probe: the session is loaded (model='%s' frames %d..%d profile=%s "
+        std::printf("[INFO] gui timeline probe: the session is loaded (instances=%zu frames %d..%d profile=%s "
                     "frame_cache=%s)\n",
-                    meta.model_name.c_str(), meta.start_frame, meta.end_frame, meta.profile.c_str(),
+                    meta.instances, meta.start_frame, meta.end_frame, meta.profile.c_str(),
                     meta.frame_cache ? "on" : "off");
     } else {
         panel->set_range(args.request.start_frame,
@@ -449,9 +449,9 @@ int run_window_mode(const TimelineArgs &args, int argc, char **argv) {
         const int initial = args.frame_given ? args.frame_hint : meta.start_frame;
         panel->attach_session(session.get(), meta.start_frame, meta.end_frame, initial, true,
                               window.session().session_generation());
-        std::printf("[INFO] gui timeline window: model='%s' frames %d..%d profile=%s(%s) substeps=%d\n",
-                    meta.model_name.c_str(), meta.start_frame, meta.end_frame, meta.profile.c_str(),
-                    meta.profile_origin.c_str(), meta.substeps);
+        std::printf("[INFO] gui timeline window: instances=%zu frames %d..%d profile=%s(%s) substeps=%d\n",
+                    meta.instances, meta.start_frame, meta.end_frame, meta.profile.c_str(), meta.profile_origin.c_str(),
+                    meta.substeps);
     } else {
         panel->set_range(args.request.start_frame, args.request.start_frame);
         std::printf("[INFO] gui timeline window: neither --model nor --project-load => the cursor only\n");

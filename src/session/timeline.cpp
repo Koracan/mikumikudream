@@ -292,9 +292,9 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         scene_.camera_keyframes = project_.scene_camera_keys;
         scene_.objects = project_.objects;
         scene_.physics.gravity = project_.gravity;
-        camera_source_ = project_.models.empty() || project_.models[0].motion_source.empty()
-                             ? std::string()
-                             : ("project(" + project_.models[0].motion_source + ")");
+        //   镜头轨是场景的：它的来源就是这份工程文件，不借某一份模型的动作来源说话。
+        camera_source_ =
+            scene_.camera_keyframes.empty() ? std::string() : ("project(" + request.project_load_path + ")");
         meta_.camera_track_source = camera_source_;
         meta_.camera_keyframes = scene_.camera_keyframes.size();
         motion_frames = project_.end_record;
@@ -303,12 +303,10 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
             "[INFO] timeline: project file '" + request.project_load_path + "' loaded: format=" + project_.format +
             "; " + std::to_string(instance_count) +
             " model instance(s): " + (references_text.empty() ? std::string("<none>") : references_text) +
-            "; the motion is EMBEDDED: bone keys " +
-            std::to_string(scene_.models.empty() ? 0 : scene_.models[0].motion.bone_keyframe_count()) +
-            " / morph keys " +
-            std::to_string(scene_.models.empty() ? 0 : scene_.models[0].motion.morph_keyframe_count()) +
-            " / camera keys " + std::to_string(scene_.camera_keyframes.size()) + "; the load record in the file end=" +
-            std::to_string(project_.end_record) + " end_live=" + std::to_string(project_.end_live) +
+            "; the motion is EMBEDDED: bone keys " + std::to_string(scene_bone_keys()) + " / morph keys " +
+            std::to_string(scene_morph_keys()) + " / camera keys " + std::to_string(scene_.camera_keyframes.size()) +
+            "; the load record in the file end=" + std::to_string(project_.end_record) +
+            " end_live=" + std::to_string(project_.end_live) +
             " (the end frame is a DERIVED quantity: recomputed from the keys after loading)");
         if (!project_.models.empty() && !project_.models[0].motion_source.empty()) {
             const std::string source_path =
@@ -354,6 +352,12 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                     " the reproducibility of the carrier has NO VERDICT (it is not passed)";
                 meta_.log.push_back("[WARN] motion_edit.carrier: " + carrier_.unchecked_reason);
             }
+        } else if (project_.models.empty()) {
+            //   自证一份动作要那一份模型的骨与顶点：0 份模型时没有可自证的东西，理由要说这一条，不冒充"文件里没记来源"。
+            carrier_.unchecked_reason =
+                "this project file holds 0 model instance(s), so there is no motion of a model to reproduce => the"
+                " carrier self-check has NO VERDICT (it is not passed)";
+            meta_.log.push_back("[INFO] timeline: " + carrier_.unchecked_reason);
         } else {
             carrier_.unchecked_reason =
                 "the project file records no source motion reference (motion_source is empty) => the carrier self-check has NO VERDICT (it is not passed)";
@@ -383,7 +387,8 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     }
     meta_.end_frame = static_cast<int>(end_frame);
     meta_.start_frame = static_cast<int>(request_.start_frame);
-    meta_.model_name = scene_.models.empty() ? std::string() : scene_.models[0].name;
+    //   名字这一格说的是装载之后会话站着的那一份（选择清成默认值，adopt 也清成它）；0 份时为空。
+    meta_.model_name = scene_.models.empty() ? std::string() : scene_.models.front().name;
     scene_.timeline.start = static_cast<FrameIndex>(request_.start_frame);
     scene_.timeline.end = static_cast<FrameIndex>(end_frame);
     scene_.timeline.fps = kTimelineFPS;
@@ -400,12 +405,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     }
 
     std::string loaded_line =
-        scene_.models.empty()
-            ? ("[INFO] timeline: this session holds NO model instance (0 of them: a scene with no model), frames ")
-            : ("[INFO] timeline: model '" + scene_.models[0].name + "' (" +
-               std::to_string(scene_.models[0].skeleton.bones.size()) + " bones, " +
-               std::to_string(scene_.models[0].vertices.size()) + " vertices) x " +
-               std::to_string(scene_.models.size()) + " instance(s), frames ");
+        "[INFO] timeline: " + std::to_string(scene_.models.size()) + " model instance(s), frames ";
     loaded_line += std::to_string(request_.start_frame) + ".." + std::to_string(end_frame) + " (" +
                    std::to_string(end_frame - request_.start_frame + 1) + " frames)";
     if (!scene_.models.empty()) {
@@ -879,6 +879,20 @@ bool TimelineSession::load_camera_track(const std::string &path, CameraTrackInst
         " morph key(s) of the file were NOT loaded - a bone and a morph belong to one model instance, and this door"
         " touches no model at all; the viewport and the pick both sample the scene track)");
     return true;
+}
+
+std::size_t TimelineSession::scene_bone_keys() const {
+    std::size_t keys = 0;
+    for (const ModelInstance &model : scene_.models)
+        keys += model.motion.bone_keyframe_count();
+    return keys;
+}
+
+std::size_t TimelineSession::scene_morph_keys() const {
+    std::size_t keys = 0;
+    for (const ModelInstance &model : scene_.models)
+        keys += model.motion.morph_keyframe_count();
+    return keys;
 }
 
 bool TimelineSession::switch_profile(const std::string &profile, std::string *error) {

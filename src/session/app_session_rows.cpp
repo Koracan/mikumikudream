@@ -29,9 +29,10 @@ AppOutcome AppSession::select_row(const std::string &row, SelectMode mode, const
         return note_refusal("select_row", action,
                             "select_row: refusing: there is no row '" + asked +
                                 "' in this session's row model (it has " + std::to_string(model.rows.size()) +
-                                " row(s): one model row, one row per display-frame group, one ungrouped group,"
-                                " the morph categories, one camera row and one row per ik bone, plus the bones and"
-                                " morphs under those groups); nothing was done");
+                                " row(s): a root row (the model's, or the project's when the scene holds no model),"
+                                " one row per display-frame group, one ungrouped group, the morph categories, one"
+                                " camera row and one row per ik bone, plus the bones and morphs under those groups);"
+                                " nothing was done");
     }
     switch (found->identity.kind) {
     case RowKind::Model:
@@ -45,12 +46,6 @@ AppOutcome AppSession::select_row(const std::string &row, SelectMode mode, const
                                 "' is a group: a group row only expands or collapses in the structure view and"
                                 " the selection is unchanged; nothing was done");
     case RowKind::Morph: {
-        if (!gizmo_.has_session()) {
-            return note_refusal("select_row", action,
-                                "select_row: the row '" + asked +
-                                    "' is a morph, and there is no viewport session to put the selection on;"
-                                    " nothing was done");
-        }
         gizmo_.select_morph(found->name, mode);
         const AppState now = state();
         AppOutcome outcome = begin("select_row", action);
@@ -66,12 +61,6 @@ AppOutcome AppSession::select_row(const std::string &row, SelectMode mode, const
     }
     case RowKind::Controller: {
         //   非骨控制器那一行：名字即身份，选中的是它自己（它不在骨架里，所以没有骨下标可给）。
-        if (!gizmo_.has_session()) {
-            return note_refusal("select_row", action,
-                                "select_row: the row '" + asked +
-                                    "' is a controller, and there is no viewport session to put the selection on;"
-                                    " nothing was done");
-        }
         gizmo_.select_controller(found->name, mode);
         AppOutcome outcome = begin("select_row", action);
         outcome.ok = true;
@@ -86,9 +75,8 @@ AppOutcome AppSession::select_row(const std::string &row, SelectMode mode, const
     case RowKind::Project:
         return note_refusal("select_row", action,
                             "select_row: the row '" + asked +
-                                "' is the project itself (this scene holds no model, so the project row is the whole"
-                                " row model): the selection holds bones and a model, and it has neither here;"
-                                " nothing was done");
+                                "' is the project itself (the root row of a scene that holds no model): the selection"
+                                " holds bones and a model, and it has neither here; nothing was done");
     }
     return note_refusal("select_row", action,
                         "select_row: the row '" + asked +
