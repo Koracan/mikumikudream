@@ -310,7 +310,6 @@ class GizmoSession {
     TimelineSession &timeline() { return *timeline_; }
     const TimelineSession &timeline() const { return *timeline_; }
     bool has_session() const { return timeline_ != nullptr; }
-    void release_session();
     const GizmoSessionRequest &request() const { return request_; }
     const std::vector<std::string> &log() const { return log_; }
     const TimelineRun &meta() const { return timeline().meta(); }

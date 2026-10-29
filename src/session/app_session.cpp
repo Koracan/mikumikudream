@@ -149,6 +149,20 @@ GizmoSessionRequest gizmo_request_for(const TimelineSession &session, int viewpo
     return request;
 }
 
+//   0 份模型的会话也有拾取会话，而宿主可能还没交像素：那一对宽高这时取自会话自己的相机宽高比，
+//   宿主之后交真实像素时从 set_viewport_size 进来。这一对不决定画面（空场景没有东西可画）。
+GizmoSessionRequest gizmo_request_for_an_empty_scene(const TimelineSession &session, int viewport_width,
+                                                     int viewport_height) {
+    GizmoSessionRequest request = gizmo_request_for(session, viewport_width, viewport_height);
+    if (request.width > 0 && request.height > 0)
+        return request;
+    const float aspect = session.camera_aspect() > 0.0f ? session.camera_aspect() : kAppSessionAspect;
+    request.width = kTheWidthWhenNoPixelsWereHandedIn;
+    const int height = static_cast<int>(static_cast<float>(request.width) / aspect + 0.5f);
+    request.height = height > 0 ? height : 1;
+    return request;
+}
+
 std::string number_text(double value) {
     char buffer[64];
     std::snprintf(buffer, sizeof(buffer), "%.9g", value);
@@ -287,13 +301,7 @@ std::string one_line_verdict(const std::vector<std::string> &lines) { return one
 const std::vector<AppAction> &app_actions() {
     static const std::vector<AppAction> actions = {
         {"mmdm_action_new_project", "mmdm_menu_file", AppActionLanding::Operator, "new_project", 0, false, {}},
-        {"mmdm_action_import_pmx",
-         "mmdm_menu_file",
-         AppActionLanding::Operator,
-         "import_model",
-         0,
-         false,
-         {{"path", AppArgFrom::Path, ""}}},
+        {"mmdm_action_import_pmx", "mmdm_menu_file", AppActionLanding::Script, "add_model", 0, false, {}},
         {"mmdm_action_import_vmd",
          "mmdm_menu_file",
          AppActionLanding::Operator,
@@ -558,10 +566,11 @@ AppOutcome AppSession::begin(const char *command, const std::string &action) con
 }
 
 CurrentModel AppSession::current_model() const {
-    //   整个会话里"现在没有当前模型"只在这里说：没有会话、或者那一份不在场景里，就是 present=false。
+    //   整个会话里"现在没有当前模型"只在这里说：没有会话、或者那个下标上没有模型，就是 present=false
+    //   （0 份模型的会话正是后者：拾取会话在，而它站在一个空的下标上）。
     const std::size_t index = gizmo_.has_session() ? gizmo_.model_index() : 0;
     CurrentModel cell;
-    cell.present = session_ != nullptr && gizmo_.has_session() && index < session_->scene().models.size();
+    cell.present = session_ != nullptr && index < session_->scene().models.size();
     cell.index = index;
     return cell;
 }

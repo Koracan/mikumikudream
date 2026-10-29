@@ -486,8 +486,8 @@ class TheVerbsSpeakTheCommandLinesArgumentsTest(unittest.TestCase):
 
     def test_a_windows_path_is_passed_through_as_a_literal(self):
         expected = request_bytes({"op": "run_script",
-                                  "script": "import mmdm\nmmdm.invoke_operator('import_model', path=%r)['data']\n" % MODEL})
-        proc, _answer = self.stub_call(act("import_model", path=MODEL), expected, answer_op="run_script")
+                                  "script": "import mmdm\nmmdm.invoke_operator('add_model', path=%r)['data']\n" % MODEL})
+        proc, _answer = self.stub_call(act("add_model", path=MODEL), expected, answer_op="run_script")
         self.assertEqual(proc.returncode, 0, fold(as_text(proc.stderr)))
         literal = json.loads(expected.decode("utf-8"))["script"].split("path=", 1)[1]
         literal = literal.rsplit(")", 1)[0]
@@ -667,8 +667,8 @@ class TheWindowFollowsThePortTest(unittest.TestCase):
     def test_a_change_through_the_wrapper_moves_that_window_s_pixels(self):
         opened = dict((operator, mcp_call(self, act(operator, **params), self.data))
                       for operator, params in door(MODEL, MOTION))
-        self.assertTrue(state_of(opened["import_model"])["has_model"],
-                        "the model did not open: %s" % fold(json.dumps(opened["import_model"])))
+        self.assertTrue(state_of(opened["add_model"])["has_model"],
+                        "the model did not open: %s" % fold(json.dumps(opened["add_model"])))
         mcp_call(self, act("select_bone", index="0"), self.data)
         mcp_call(self, act("set_frame", frame="5"), self.data)
 
@@ -818,7 +818,7 @@ class TheUndoStackMovesTest(unittest.TestCase):
         os.makedirs(self.work, exist_ok=True)
 
     def test_a_change_moves_the_undo_depth_and_one_undo_puts_the_session_back(self):
-        opened = mcp_call(self, act("import_model", path=MODEL), self.data)
+        opened = mcp_call(self, act("add_model", path=MODEL), self.data)
         self.assertTrue(state_of(opened)["has_model"], "the model did not open: %s" % fold(json.dumps(opened)))
         self.assertEqual(os.path.normcase(state_of(opened)["model_reference"]), os.path.normcase(MODEL),
                          "the reference the session reports for the current model is not the path that was given"

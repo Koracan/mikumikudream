@@ -376,7 +376,7 @@ say("KEYS after", keys())
 """
 
 
-NEEDED = ("SAID new_project", "SAID import_model", "SAID open_motion", "SAID set_frame", "SAID time_display",
+NEEDED = ("SAID new_project", "SAID add_model", "SAID open_motion", "SAID set_frame", "SAID time_display",
           "SAID select_morph",
           "SAID select_model", "SAID select_again", "SAID type", "SAID commit", "SAID export_one", "SAID cell_morph",
           "SAID delete_morph", "SAID undo_morph", "SAID export_two", "SAID select_bone", "SAID bone_edit",
@@ -456,7 +456,7 @@ class TheMorphRowsAndTheirKeys(unittest.TestCase):
         if bypass_proc.returncode != 0:
             raise AssertionError("the bypass arm's window answered rc=%s: %s" % (bypass_proc.returncode, fold(blob)))
         cls.bypass = readings(blob)
-        for tag in ("SAID new_project", "SAID import_model", "SAID open_motion", "SAID set_frame",
+        for tag in ("SAID new_project", "SAID add_model", "SAID open_motion", "SAID set_frame",
                     "SAID select_morph", "CELL before", "SAID commit", "CELL after", "KEYS after"):
             if tag not in cls.bypass:
                 raise AssertionError("the bypass arm printed no %r line: %s" % (tag, fold(blob)))
@@ -665,7 +665,7 @@ class TheMorphRowsAndTheirKeys(unittest.TestCase):
 
     def test_a_write_that_bypasses_the_seam_is_named(self):
         arm = self.bypass
-        for tag in ("SAID new_project", "SAID import_model", "SAID open_motion", "SAID set_frame",
+        for tag in ("SAID new_project", "SAID add_model", "SAID open_motion", "SAID set_frame",
                     "SAID select_morph"):
             self.assertIs(arm[tag]["ok"], True, "the setup step %r was refused: %r" % (tag, arm[tag].get("said")))
         commit = arm["SAID commit"]

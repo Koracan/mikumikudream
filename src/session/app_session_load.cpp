@@ -116,13 +116,14 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
     //   不读"文件里的第一条 reference"。
     const std::size_t standing_model = GizmoSelection{}.model;
     const std::string reference = standing_model < references.size() ? references[standing_model] : std::string();
-    //   0 份模型的工程也能打开：没有可拾取的东西，所以既不问视口像素、也不建拾取会话。
+    //   0 份模型的工程也能打开：这时没有可拾取的东西，但拾取会话照旧有一份（它拾取不到任何东西），
+    //   所以这里不问视口像素 —— 那一对宽高取自会话自己的相机宽高比。
     if (fresh->scene().models.empty()) {
         session_ = std::move(fresh);
         session_generation_++;
         phase_totals_reset();
         resident_assembly_.forget_the_batch();
-        gizmo_.release_session();
+        gizmo_.adopt(*session_, gizmo_request_for_an_empty_scene(*session_, viewport_width_, viewport_height_));
         selected_key_ = AppSelectedKey{};
         project_path_ = path;
         project_format_note_ = session_->project_format();
@@ -192,8 +193,9 @@ bool AppSession::open_an_empty_project(const TimelineRequest &shape, std::string
     session_generation_++;
     phase_totals_reset();
     resident_assembly_.forget_the_batch();
-    //   0 份模型没有可拾取的东西：拾取会话整个松开，那一格"当前模型"因此按"没有"回答。
-    gizmo_.release_session();
+    //   0 份模型的会话也有拾取会话：它这一刻拾取不到任何东西，而"当前模型"那一格仍按"没有"回答，
+    //   因为下标 0 上没有模型（那一格只由下标上有没有模型决定）。
+    gizmo_.adopt(*session_, gizmo_request_for_an_empty_scene(*session_, viewport_width_, viewport_height_));
     selected_key_ = AppSelectedKey{};
     project_path_.clear();
     project_format_note_.clear();
@@ -251,13 +253,13 @@ AppOutcome AppSession::do_add_model(const std::string &resolved, const std::stri
     outcome.notes = dialog_notes(origin);
     outcome.file_source = origin.source;
     outcome.file_from_queue = origin.from_queue;
-    if (session_ == nullptr || !gizmo_.has_session()) {
+    if (session_ == nullptr) {
         outcome.status = "refused";
         outcome.message =
             "adding model " + quote(resolved) +
-            ": this session holds no model yet (an empty project) - a model is appended into the scene a session"
-            " holds, and the pick session that says which instance is the current one starts on the first one that"
-            " goes in through import_model; nothing was changed";
+            ": there is no session yet (the empty project this session starts on could not be opened:" + last_error_ +
+            ") - a model is appended into the scene a session holds, and opening one is its own entry;"
+            " nothing was changed";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -421,59 +423,6 @@ AppOutcome AppSession::add_model(const std::string &path, const std::string &act
     if (!answer.answered)
         return dialog_outcome("add_model", action, answer);
     return do_add_model(answer.path, action, answer);
-}
-
-AppOutcome AppSession::do_import_model(const std::string &resolved, const std::string &action,
-                                       const FileDialogResult &origin) {
-    if (session_ == nullptr) {
-        AppOutcome outcome = begin("import_model", action);
-        outcome.file_path = resolved;
-        outcome.notes = dialog_notes(origin);
-        outcome.file_source = origin.source;
-        outcome.file_from_queue = origin.from_queue;
-        outcome.status = "refused";
-        outcome.message =
-            "importing model " + quote(resolved) +
-            ": there is no session yet (the empty project this session starts on could not be opened: " + last_error_ +
-            ") - a model is appended into a session, it does not open one; nothing was"
-            " changed";
-        last_error_ = outcome.message;
-        return finish(std::move(outcome));
-    }
-    if (gizmo_.has_session())
-        return do_add_model(resolved, action, origin);
-    //   0 份模型的空工程还没有拾取会话：进来的这一份是第一份，画与点都要落在它上面，所以先把会话接上。
-    const GizmoSessionRequest request = gizmo_request_for(*session_, viewport_width_, viewport_height_);
-    std::string error;
-    if (!GizmoSession::validate_request(request, false, &error)) {
-        AppOutcome outcome = begin("import_model", action);
-        outcome.file_path = resolved;
-        outcome.notes = dialog_notes(origin);
-        outcome.file_source = origin.source;
-        outcome.file_from_queue = origin.from_queue;
-        outcome.status = "refused";
-        outcome.message = "importing model " + quote(resolved) + ": " + error + " (nothing was changed)";
-        last_error_ = outcome.message;
-        return finish(std::move(outcome));
-    }
-    gizmo_.adopt(*session_, request);
-    AppOutcome outcome = do_add_model(resolved, action, origin);
-    if (!outcome.ok) {
-        //   一份都没加进去：把这份空工程的拾取会话原样还回去，读数与按下之前一样。
-        gizmo_.release_session();
-        return outcome;
-    }
-    return outcome;
-}
-
-AppOutcome AppSession::import_model(const std::string &path, const std::string &action) {
-    if (!path.empty())
-        return do_import_model(path, action, FileDialogResult());
-    const FileDialogRequest request = file_dialog_request(FileDialogKind::OpenModel);
-    const FileDialogResult answer = ask_for_a_path(request);
-    if (!answer.answered)
-        return dialog_outcome("import_model", action, answer);
-    return do_import_model(answer.path, action, answer);
 }
 
 AppOutcome AppSession::do_open_motion(const std::string &resolved, const std::string &action,

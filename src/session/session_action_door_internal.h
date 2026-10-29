@@ -18,7 +18,6 @@ struct SessionLibraryDoor {
     static AppOutcome move_model(AppSession &session, const ModelAddress &identity, long long to) {
         return session.move_model(identity, to);
     }
-    static AppOutcome import_model(AppSession &session, const std::string &path) { return session.import_model(path); }
     static AppOutcome open_motion(AppSession &session, const std::string &path) { return session.open_motion(path); }
     static AppOutcome open_camera(AppSession &session, const std::string &path) { return session.open_camera(path); }
     static AppOutcome open_project(AppSession &session, const std::string &path) { return session.open_project(path); }

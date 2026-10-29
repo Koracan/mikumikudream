@@ -50,7 +50,7 @@ TMP = tmp_root.tmp_dir("t60-file-actions")
 
 ACTIONS = {
     "mmdm_action_new_project": ("mmdm_menu_file", "new_project", 0),
-    "mmdm_action_import_pmx": ("mmdm_menu_file", "import_model", 0),
+    "mmdm_action_import_pmx": ("mmdm_menu_file", "add_model", 0),
     "mmdm_action_import_vmd": ("mmdm_menu_file", "open_motion", 0),
     "mmdm_action_open_project": ("mmdm_menu_file", "open_project", 0),
     "mmdm_action_save_project": ("mmdm_menu_file", "save_project", 0),
@@ -174,14 +174,14 @@ NO_MODEL_OPS = (one_call("trigger_action", action="mmdm_action_import_vmd"),
                 *door(FIXTURE_MODEL),
                 one_call("trigger_action", action="mmdm_action_import_pmx"))
 NO_MODEL_ENV = {"MMDM_FILE_DIALOG_ANSWERS": FIXTURE_MOTION + ";" + NOT_A_MODEL}
-IMPORT_DIALOG_QUEUE_OPS = (one_call("import_model", path=""), one_call("open_motion", path=""),
+IMPORT_DIALOG_QUEUE_OPS = (one_call("add_model", path=""), one_call("open_motion", path=""),
                            one_call("trigger_action", action="mmdm_action_import_pmx"),
                            one_call("trigger_action", action="mmdm_action_import_vmd"))
 IMPORT_DIALOG_QUEUE_ENV = {"MMDM_FILE_DIALOG_ANSWERS": ";".join([FIXTURE_MODEL, FIXTURE_MOTION] * 2)}
 NO_SESSION_MISSING_MODEL = absent(TMP + "/no-such-model-anywhere.pmx")
 NO_SESSION_MISSING_PROJECT = absent(TMP + "/no-such-project-anywhere.json")
 NO_SESSION_SAVE_TARGET = work("no-session.project.json")
-NO_SESSION_OPS = (one_call("import_model", path=""), one_call("open_project", path=""),
+NO_SESSION_OPS = (one_call("add_model", path=""), one_call("open_project", path=""),
                   one_call("save_project", path=NO_SESSION_SAVE_TARGET), one_call("open_project", path=""))
 NO_SESSION_ENV = {"MMDM_FILE_DIALOG_ANSWERS": ";".join(
     (NO_SESSION_MISSING_MODEL, NO_SESSION_MISSING_PROJECT, "assets/fixtures"))}
@@ -293,7 +293,7 @@ class ImportTest(unittest.TestCase):
         step = one_step(proc, 0)
         self.assertEqual((step["ok"], step["status"]), ("1", "ok"), step["raw"])
         self.assertEqual(step["action"], "mmdm_action_import_pmx", step["raw"])
-        self.assertEqual(step["command"], "import_model", step["raw"])
+        self.assertEqual(step["command"], "add_model", step["raw"])
         state = step["state_fields"]
         self.assertEqual(state["has_session"], "1", step["raw"])
         self.assertEqual(state["instances"], "1", step["raw"])
@@ -319,7 +319,7 @@ class ImportTest(unittest.TestCase):
         self.assertNotIn("*.pmx", dialogs[1]["filter"], dialogs[1])
         model_step = one_step(proc, 0)
         motion_step = one_step(proc, 1)
-        self.assertEqual(model_step["command"], "import_model", model_step["raw"])
+        self.assertEqual(model_step["command"], "add_model", model_step["raw"])
         self.assertEqual(model_step["state_fields"]["has_model"], "1", model_step["raw"])
         self.assertEqual(model_step["state_fields"]["has_motion"], "0", model_step["raw"])
         self.assertEqual(motion_step["command"], "open_motion", motion_step["raw"])
@@ -336,7 +336,7 @@ class FeedingTheWrongKindTest(unittest.TestCase):
                                     state={"has_session": "1", "has_model": "0", "has_motion": "0", "instances": "0", "model_index": "-"},
                                     index=0)
         self.assertEqual(step["action"], "mmdm_action_import_pmx", step["raw"])
-        self.assertEqual(step["command"], "import_model", step["raw"])
+        self.assertEqual(step["command"], "add_model", step["raw"])
 
 
 class TheOtherRefusalOnTheSameTwoEntriesTest(unittest.TestCase):

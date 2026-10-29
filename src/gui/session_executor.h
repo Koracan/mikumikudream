@@ -25,6 +25,7 @@ struct BuiltinScriptDecl {
 };
 
 extern const char *const kSaveProjectScriptName;
+extern const char *const kAddModelScriptName;
 
 const std::vector<BuiltinScriptDecl> &builtin_scripts();
 const BuiltinScriptDecl *find_builtin_script(const std::string &name);

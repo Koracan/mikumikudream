@@ -61,7 +61,7 @@ TMP = tmp_root.tmp_dir("t63-export-baked-vmd")
 
 ACTIONS = {
     "mmdm_action_new_project": ("mmdm_menu_file", "new_project", 0),
-    "mmdm_action_import_pmx": ("mmdm_menu_file", "import_model", 0),
+    "mmdm_action_import_pmx": ("mmdm_menu_file", "add_model", 0),
     "mmdm_action_import_vmd": ("mmdm_menu_file", "open_motion", 0),
     "mmdm_action_open_project": ("mmdm_menu_file", "open_project", 0),
     "mmdm_action_save_project": ("mmdm_menu_file", "save_project", 0),
@@ -185,7 +185,7 @@ def params_text(step):
 
 def two_commands(model, motion, product, cli_dir, start, end):
     return ("  GUI : mmdm_gui.exe python --profile none --script <a script of four calls>\n"
-            "        new_project() / import_model(path=%s) / open_motion(path=%s) / export_baked_vmd(path=%s)\n"
+            "        new_project() / add_model(path=%s) / open_motion(path=%s) / export_baked_vmd(path=%s)\n"
             "  CLI : mmdm.exe bake --model %s --motion %s --output-dir %s --start %d --end %d --physics off"
             % (model, motion, product, model, motion, cli_dir, start, end))
 

@@ -398,7 +398,7 @@ class TheMenuCarriesTheSameCommandTest(unittest.TestCase):
             raise AssertionError("the window probe did not judge yes (rc=%d): %s" % (proc.returncode, fold(cls.blob)))
         cls.step = probe_step(cls.blob, "trigger_action action=" + MENU_REAL_TIME)
         cls.status = probe_status(cls.blob, probe_index(cls.step))
-        cls.opened_step = probe_step(cls.blob, "import_model path=" + MODEL)
+        cls.opened_step = probe_step(cls.blob, "add_model path=" + MODEL)
         cls.opened_status = probe_status(cls.blob, probe_index(cls.opened_step))
         cls.actions = dict(ACTION.findall(cls.blob))
         print("[T112] probe: cell in the state line=%s, in the status bar=%s, after open=%s"

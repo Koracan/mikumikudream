@@ -991,9 +991,9 @@ class ADragMovesTheSelectedGroup(unittest.TestCase):
         prose = dict(self.status)
         prose[STATUS_ONE_RELEASE] = str(prose.get(STATUS_ONE_RELEASE, "")) + "; this drag moved 1 bone"
         self.assertTrue(status_problems(prose), "a status line carrying the drag sentence was accepted")
-        self.assertEqual(log_problems("[STEP] window op 0 import_model ok=1 message=nothing"), [],
+        self.assertEqual(log_problems("[STEP] window op 0 add_model ok=1 message=nothing"), [],
                          "a clean log line was judged as carrying the candidate prose")
-        self.assertTrue(log_problems("[STEP] window op 0 import_model ok=1 message=1 bone holds a candidate pose"
+        self.assertTrue(log_problems("[STEP] window op 0 add_model ok=1 message=1 bone holds a candidate pose"
                                      " that waits to be keyed"),
                         "a log line carrying the candidate prose was accepted")
 

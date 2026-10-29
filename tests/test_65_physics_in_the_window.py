@@ -435,7 +435,7 @@ class ExportIsThePhysicsOneTest(unittest.TestCase):
                                 "--output-dir", cls.cli_off_dir, "--start", "0", "--end",
                                 str(FIXTURE_END), "--physics", "off")
         cls.note = ("\n  GUI : mmdm_gui.exe python --script <one file>\n"
-                    "        new_project() / import_model(%s) / open_motion(%s) / export_baked_vmd(%s)\n"
+                    "        new_project() / add_model(%s) / open_motion(%s) / export_baked_vmd(%s)\n"
                     "  CLI : mmdm.exe bake --model %s --motion %s --output-dir %s --start 0 --end %d "
                     "--physics on --profile %s --substeps 2\n"
                     % (FIXTURE_MODEL, FIXTURE_MOTION, cls.product_on, FIXTURE_MODEL, FIXTURE_MOTION,
@@ -449,7 +449,7 @@ class ExportIsThePhysicsOneTest(unittest.TestCase):
 class TheSwitchIsVisibleTest(unittest.TestCase):
 
     def test_the_view_item_is_named_and_checkable(self):
-        proc = run_script_probe("mmdm.invoke_operator('import_model', path=%r)" % FIXTURE_MODEL)
+        proc = run_script_probe("mmdm.invoke_operator('add_model', path=%r)" % FIXTURE_MODEL)
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         candidate = [line for line in proc.stdout.splitlines() if "mmdm_action_view_physics" in line]
@@ -669,7 +669,7 @@ class FailurePathsTest(unittest.TestCase):
 
     def test_an_unknown_profile_name_is_refused_by_name(self):
         proc = run_raw("python", "--profile", "does-not-exist-yet",
-                       "--script", script_file(["mmdm.invoke_operator('import_model', path=%r)" % FIXTURE_MODEL]))
+                       "--script", script_file(["mmdm.invoke_operator('add_model', path=%r)" % FIXTURE_MODEL]))
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)
         self.assertIn("does-not-exist-yet", blob, blob)

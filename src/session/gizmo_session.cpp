@@ -519,15 +519,6 @@ bool GizmoSession::validate_request(const GizmoSessionRequest &request, bool req
     return true;
 }
 
-void GizmoSession::release_session() {
-    timeline_ = nullptr;
-    selection_ = GizmoSelection{};
-    evaluated_frame_ = -1;
-    dragging_ = false;
-    drag_armed_ = false;
-    grab_armed_ = false;
-}
-
 void GizmoSession::set_viewport_size(int width, int height) {
     request_.width = width > 0 ? width : 0;
     request_.height = height > 0 ? height : 0;
