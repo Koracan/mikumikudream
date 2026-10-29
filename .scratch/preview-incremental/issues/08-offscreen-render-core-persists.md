@@ -28,7 +28,7 @@
    `gpu_render/offscreen_frame.cpp`，`mmdm.exe` 那一版是 `src/cli/offscreen_session.cpp`（交空）。
 2. 按"设备 + 尺寸"判复用：`OffscreenFrame::the_device_and_the_target_for()` 是唯一一处比较 —— 同一块设备
    同一个尺寸就一个东西都不重建；设备换了整套重来；尺寸换了只重开目标（targets 加 1），下一步
-   `core_.prepared_for()` 说管线不属于这个目标，于是 `prepare()` 重建设备那一层（pipelines 加 1）。
+   `core_.prepared_for()` 说管线不属于这个目标，于是 `prepare()` 重建设备那一层（pipelines 加 1）。那一对的身份是一个号（`pair_` / `prepared_pair_`），不是两个指针：目标放下再建可能拿到同一个地址。
    `RenderCore::prepare()` 因此只放下与管线布局绑在一起的那一族（逐段材质的着色资源与它的 uniform 缓冲），
    顶点 / 索引 / 世界线 / 贴图表按身份留着 —— 这就是"静态几何不重传"。
 3. 静态几何按身份留：`RenderInstanceView` 多一格 `asset_geometry_id`（`src/cpu_render/renderer.h`），
@@ -63,34 +63,34 @@
 
 同一个尺寸连要五张图（每张的答案行都一样，五张 PNG 逐字节相同）：
 
-`T293` picture #0: {'devices': 1, 'targets': 1, 'pipelines': 1, 'static_geometry_uploads': 1} size=(702, 529)
-`T293` picture #1..4: 同一对数字；五张的 sha256 全是
+[T293] picture #0: {'devices': 1, 'targets': 1, 'pipelines': 1, 'static_geometry_uploads': 1} size=(702, 529)
+[T293] picture #1..4: 同一对数字；五张的 sha256 全是
 5318a9a2c624e44d55b9ce82f36204943256d35a049b778ee28538b1e5b88070
 
 改一次尺寸（divider: 视口 529 -> 494 px）再要图：
 
-`T294` the picture size went (702, 529) -> (702, 494)
-`T294` picture after the resize #0: {'devices': 1, 'targets': 2, 'pipelines': 2, 'static_geometry_uploads': 1}
-`T294` picture after the resize #1: {'devices': 1, 'targets': 2, 'pipelines': 2, 'static_geometry_uploads': 1}
-`T294` released: {'devices': 1, 'targets': 2, 'pipelines': 2, 'static_geometry_uploads': 1}
+[T294] the picture size went (702, 529) -> (702, 494)
+[T294] picture after the resize #0: {'devices': 1, 'targets': 2, 'pipelines': 2, 'static_geometry_uploads': 1}
+[T294] picture after the resize #1: {'devices': 1, 'targets': 2, 'pipelines': 2, 'static_geometry_uploads': 1}
+[T294] released: {'devices': 1, 'targets': 2, 'pipelines': 2, 'static_geometry_uploads': 1}
        (the last picture said the same), exit code 0
 
 门那一台（离屏平台，选 gpu 被拒之后退出）：
 
-`T295` the gate's host released: {'devices': 0, 'targets': 0, 'pipelines': 0,
+[T295] the gate's host released: {'devices': 0, 'targets': 0, 'pipelines': 0,
        'static_geometry_uploads': 0}, exit code 0
 
 ### 反证（产品级注入，原始红）
 
 `$MMDM_OFFSCREEN_NEW_DEVICE_PER_FRAME=1`，同一串请求（五张同尺寸 + 一次改尺寸 + 两张）：
 
-`T295` the injected run: [{'devices': 2, 'targets': 1, 'pipelines': 1, 'static_geometry_uploads': 1},
+[T295] the injected run: [{'devices': 2, 'targets': 1, 'pipelines': 1, 'static_geometry_uploads': 1},
        {'devices': 3, 'targets': 2, 'pipelines': 2, 'static_geometry_uploads': 2},
        {'devices': 4, 'targets': 3, 'pipelines': 3, 'static_geometry_uploads': 3},
        {'devices': 5, 'targets': 4, 'pipelines': 4, 'static_geometry_uploads': 4},
        {'devices': 6, 'targets': 5, 'pipelines': 5, 'static_geometry_uploads': 5}]
-`T295` 293's judge, red: picture #0: the devices cell reads 2, expected 1 (the reading is {'devices': 2, ...})
-`T295` 294's judge, red: the picture after the resize: the devices cell reads 7, expected 6 ...;
+[T295] 293's judge, red: picture #0: the devices cell reads 2, expected 1 (the reading is {'devices': 2, ...})
+[T295] 294's judge, red: the picture after the resize: the devices cell reads 7, expected 6 ...;
        the static_geometry_uploads cell reads 6, expected 5
 
 293 与 294 的正控就是上面那两段读数（同一个判定函数在它们上面是绿的），所以红的不是判据本身。
@@ -99,6 +99,56 @@ offscreen picture builds a new device, target and pipeline (this is a TEST INJEC
 
 改形前的红（这一票开工时必红、现在绿）：293 / 294 那行答案里没有那四格，读它的时候是
 `the render_frame line carries no devices, targets, pipelines, static_geometry_uploads cell`。
+
+### 票 08 补一次（同一分支）：一条会随负载无辜变红的判据
+
+**原来判什么**：294 的那一臂"中间改一次尺寸再要图：目标与管线各重建一次、静态几何不重传"，判的是
+"divider 之后再要的那两张图的四格 == 前面那张各多一个"。它把"改完尺寸，下一张图就是新尺寸"当前件 ——
+机器忙的时候视口的重建事件落得晚，这个前件不成立，于是它会在产品完全正确的时候红（main 上一次整档就红在
+这里：`the picture after the resize #1: the pipelines cell reads 1, expected 2`）。
+
+**现在等的是哪个事件**：产品自己那一格 —— 下一张 `render_frame` 答案里的 `width=/height=` 与上一张不同。
+等不到就一直要下一张（每一次要图是一个事件，不是一个时长；没有 sleep、没有把时长交给超时参数），要是它
+永远不变，由 runner 的停滞检测收走这一块（那是"未判定"，不是红）。尺寸从哪来也不再是猜的：判据读的就是
+产品自报的那一对像素。
+
+**为什么不是弱化**：判定从"汇总一次"变成"逐对判"。整串图（改尺寸之前、之中、之后）里每一对相邻都要满足
+两条规则：同一尺寸 ⇒ 四格一格都不许动；尺寸变了 ⇒ 只有目标与管线各多一个，设备与静态几何不动。
+原来那条臂只判"改完之后的那两张"，现在整串都判，而且"同一尺寸什么都不重建"这一半在改尺寸的路上也被判了
+（原来它只在 293 里判）。三条规则（第一张从零各建一次 / 逐对 / 同尺寸逐字节同图）是
+`tests/test_293` 里的 `run_problems` 一处实现，294 与 295 读同一份。
+
+**同一趟里被这条判据撞出来的产品缺陷**：那条红里的读数 `{'devices': 1, 'targets': 2, 'pipelines': 1}`
+说明目标真的重建了、管线没跟着重建 —— 那不是"尺寸没落地"（那种情况会读到 targets 也是 1）。原因是
+`RenderCore::prepared_for()` 拿 `QRhiRenderTarget *` 当身份，而目标放下之后紧接着建的那一个可能拿到同一个
+地址，于是核心把管线留在上一对里（管线绑的是一个已经放下的 render pass）。本地证据：一个窗口里连续改尺寸
+24 次（48 张图），修之前 8 次读到"目标动了、管线没动"，修之后 0 次。修法是给"设备 + 那一个目标"一个号
+（`OffscreenFrame::pair_ / prepared_pair_`），判据照实判"尺寸变了就该各多一个"。
+
+### 补一次之后的读数形状（逐对判，同一趟跑出来的）
+
+同一尺寸连要五张图：每一张都是 `{'devices': 1, 'targets': 1, 'pipelines': 1, 'static_geometry_uploads': 1}`，
+五张的尺寸都是 702x529，五张 PNG 逐字节相同。
+
+[T293] the first picture of this host: {'devices': 1, 'targets': 1, 'pipelines': 1, 'static_geometry_uploads': 1} at (702, 529)
+[T293] sizes: [(702, 529), (702, 529), (702, 529), (702, 529), (702, 529)]
+
+改一次尺寸（divider 让视口 529 -> 494 px）：判据要到"下一张图报的尺寸与上一张不同"为止，然后判那一对和
+之后每一对。
+
+[T294] the picture size went (702, 529) -> (702, 494) (1 picture(s) were taken after the divider)
+[T294] that step: {'devices': 1, 'targets': 1, 'pipelines': 1, 'static_geometry_uploads': 1} ->
+       {'devices': 1, 'targets': 2, 'pipelines': 2, 'static_geometry_uploads': 1}
+       (expected {'devices': 1, 'targets': 2, 'pipelines': 2, 'static_geometry_uploads': 1})
+[T294] sizes: [(702, 529), (702, 529), (702, 494), (702, 494)]
+[T294] released: {'devices': 1, 'targets': 2, 'pipelines': 2, 'static_geometry_uploads': 1}, exit code 0
+
+注入那一跑（每一张都新建设备）在三条判定上都红，点名的是哪一格：
+
+[T295] 293's first rule, red: picture #0: the devices cell reads 2, expected 1
+[T295] the per-step rule, red: picture #1: this picture is 702x529, the same size as the one before it, and the
+       devices cell moved from 2 to 3: nothing of that size changed, so nothing may be built or transferred again
+[T295] run_problems, red: picture #0: the devices cell reads 2, expected 1
 
 ### 改形的既有判据清单与理由
 
@@ -115,22 +165,21 @@ offscreen picture builds a new device, target and pipeline (this is a TEST INJEC
 - 没有别的既有判据被改：答案行是加四格（既有九格与次序一个不差），`render_frame` 的参数表、两条路、拒绝的
   措辞都没有动。
 
-### 验收读数（这一趟真跑的）
+### 验收读数（补一次之后这一趟真跑的）
 
 - `mise run build` -> [OK] build/mmdm.exe（exe-sha256=3a22c89563e9c282758689e908205f4983476d94b00be10441c02e635bdec37c）。
-- `mise run test --tier fast --pattern 'test_29*' --no-build -j 5` -> cases=25 passed=25 green（293 / 294 / 295 与
-  289 都在这一个 pattern 里）。
-- `mise run test --tier fast --pattern 'test_29*|test_153*|test_166*' --no-build -j 5` -> cases=52 passed=52
-  failed=0 errored=0 skipped=0 unknown=0 => green。
-- `mise run test --tier fast -j 5`（整档快档）-> cases=2195 passed=2195 failed=0 errored=0 skipped=0
-  unknown=0 => green（build/test-results/20261029T154206Z-fast-j5.txt）。
-- @mise run test --tier self-test -j 5@（自检档：这一票改了 @tests/window_ledger.py@，那一半属于测试机器）-> cases=398 passed=398 failed=0 errored=0 skipped=0
-  unknown=0 => green（里面有窗口冷启预算与宿主分布表那两张表的对账、
-  源树格式、注释与判据不取钟那几条）。
-- 同一天有一趟整档红过一条：`test_110_first_press_shows_the_session` 的 "the window holds nothing until a
-  request names the appearance"（读的是窗口自己上交那一批的时机）。单独跑三趟都是绿的，票 01 的验收读数里
-  也记过同一条在同一棵树上偶发红；它一格也不读本票的任何读数（它读的是窗口的上交时机），记在这里免得下一趟
-  把这条红当成这一票的回退。
+- `mise run test --tier fast --pattern 'test_293*|test_294*|test_295*' --no-build -j 8` 连跑三次：
+  cases=17 passed=17 failed=0 errored=0 skipped=0 unknown=0 => green（三次一样）。
+- `mise run test --tier fast -j 8`（整档快档）连跑两次：
+  cases=2197 passed=2197 failed=0 errored=0 skipped=0 unknown=0 => green（两次一样）。
+- `mise run test --tier self-test -j 5`（自检档：这一票改了 `tests/window_ledger.py`）->
+  cases=398 passed=398 => green。
+- 早一轮是在两个 agent 同时跑整档的机器上取的，不作数：那一轮里有一次 `--pattern` 被 runner 的停滞检测
+  收走了 293 那一块（no new block has started for 360.6s，同一刻机器上还有别的工作树的窗口在跑），
+  又有一次整档因为 runner 的锁拿不到而没有结果行。上面那四条是机器空下来之后重跑的。
+- 更早那一轮（补一次之前）：`--pattern 'test_29*|test_153*|test_166*'` cases=52 green、整档快档 -j 5
+  cases=2195 green、自检档 398 green。同一天整档里 `test_110` 那一条偶发红过（它读的是窗口上交时机，
+  与本票读数无关，单独跑三趟全绿）。
 
 ### 给后面票（10：`RenderCore` 上加蒙皮那一半）的契约
 
