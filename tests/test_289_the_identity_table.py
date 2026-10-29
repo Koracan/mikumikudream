@@ -8,7 +8,9 @@
 四条判据：
 
 一、那八个身份一个不少、也一个不多：编辑版本、候选姿态版本、姿态号、资产身份、批次身份、离屏设备、逐模型号、
-   逐模型约束图槽、帧缓存条目、会话序号（十个名字，每个恰好一行）。
+   逐模型约束图槽、帧缓存条目、会话序号（十个名字，每个恰好一行）。票 03 加了第十一个：逐模型编辑版本
+   （那个"整体编辑版本"仍在，它取"任一模型动过"的合并号；逐模型那一个答的是"这一份模型自己的编辑数据
+   是第几版"）。
 二、每一行都答得出那四件事：它回答哪一件事（answers）、谁推进它（advanced_by 至少一处）、谁读它（read_by
    至少一处）、什么让它失效（invalidated_by 非空）；行的名字与序号一一对上，没有第二行说同一个名字。
 三、推进点那一个数：除了逐模型约束图槽（它由"长出那一格"与"跟着实例挪位置"两处推进，这一票收不成一处，
@@ -53,9 +55,11 @@ INJECTIONS = ("MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WRITE_EDIT", "MM
               "MMDM_RESTORE_BYPASS", "MMDM_TAKEOVER_BYPASS", "MMDM_TIMELINE_CACHE_CORRUPT",
               "MMDM_TIMELINE_TIME_BASE", "MMDM_MODEL_IDENTITY_FROM_POSITION", "MMDM_MODEL_COUNTS_FROM_THE_BATCH")
 
-#   票面点名的那十个身份（名字就是读数里那一格）。
-WANTED = ("edit_version", "gesture_version", "pose_serial", "asset_identity", "batch_identity",
-          "offscreen_device", "model_identity", "ik_graph_slot", "frame_cache_entry", "session_sequence")
+#   票面点名的那十个身份，加上票 03 交出来的逐模型编辑版本（名字就是读数里那一格）：逐模型失效要用它，
+#   它与那个"整体编辑版本"各答一件事，所以各占一行。
+WANTED = ("edit_version", "model_edit_version", "gesture_version", "pose_serial", "asset_identity",
+          "batch_identity", "offscreen_device", "model_identity", "ik_graph_slot", "frame_cache_entry",
+          "session_sequence")
 #   这一票收不成一个推进点的那些：表里自己列了几个，票面 ## 判不了什么 里点了名。
 MANY_ADVANCING_POINTS = {"ik_graph_slot": ("TimelineSession::grow_the_graph_slots()",
                                            "TimelineSession::move_the_model_slot()")}
