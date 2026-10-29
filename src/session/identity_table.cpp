@@ -19,8 +19,9 @@ const char *const kGestureVersionReaders[] = {"TimelineSession::same_frame_condi
 const char *const kPoseSerialAdvance[] = {"apply_physics_write_back_and_collect (one published pose per model"
                                           " per trip)",
                                           nullptr};
-const char *const kPoseSerialReaders[] = {"viewport_pose_identity() (the assembly decides to skin or keep: the"
-                                          " merged number, the sum of the models' own)",
+const char *const kPoseSerialReaders[] = {"the assembly's per-instance pose identity (InstancePoseIdentity: the"
+                                          " model's own number and that model's pose serial; the assembly decides"
+                                          " per instance whether to write that instance's vertex stream again)",
                                           "the per-model pose_serial cell of the model_usage rows",
                                           "TimelineFrameIdentity (the pose: cell of every frame identity)",
                                           "content_digest (the pose_sha256 of a named frame)", nullptr};
@@ -31,7 +32,8 @@ const char *const kAssetIdentityReaders[] = {"AssetGeometryCache::geometry_for()
                                              "ViewportInstanceData::asset_geometry_reused",
                                              "the viewport ledger's asset_geometry_id / reused cells", nullptr};
 const char *const kBatchIdentityAdvance[] = {"identity_of (frame, preview, pose number, edit version, instance"
-                                             " count and sizes)",
+                                             " count and sizes, and one identity per instance: its model's number"
+                                             " and its pose serial)",
                                              nullptr};
 const char *const kBatchIdentityReaders[] = {"the window's upload ledger (first and last identity)",
                                              "ViewportScene::identity", nullptr};

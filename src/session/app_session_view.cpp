@@ -236,8 +236,8 @@ AppOutcome AppSession::appearance_command(AppAppearance *reading, const std::str
                        " bytes this beat (the half that changes every beat), batch digest version " +
                        found.digest_version;
     outcome.message += "; " + viewport_skin_cells(found.skins, found.skins_by_model) +
-                       " (how many times this assembly skinned each model, and the batch total: the pose did"
-                       " not change, so none)";
+                       " (how many times this assembly wrote a vertex stream for each model, and the batch total:"
+                       " a beat whose pose and asset did not change writes none)";
     outcome.message += "; " + vertex_buffer_cells(*this);
     return finish_a_reading(std::move(outcome));
 }
@@ -336,8 +336,8 @@ AppOutcome AppSession::note_viewport_ledger(std::size_t uploads, const std::stri
     //   蒙皮次数读装配自己数的那一格（resident_assembly_），不从上传记录里再抄一份：记录不为它作证，
     //   所以一条记录也没有时这一格照样答。
     outcome.message += "; " + viewport_skin_cells(resident_assembly_.skin_count, resident_assembly_.skin_by_model) +
-                       " (how many times the assembly skinned each model of the batch it last assembled for the"
-                       " window, and the batch total: the assembly's own count)";
+                       " (how many times the assembly wrote a vertex stream for each model of the batch it last"
+                       " assembled for the window, and the batch total: the assembly's own record)";
     outcome.message += "; this batch identity=" + last_identity +
                        " created_vertex_buffers=" + std::to_string(facts.created_vertex_buffers) +
                        " created_skin_attribute_buffers=" + std::to_string(facts.created_skin_attribute_buffers) +

@@ -341,6 +341,32 @@ ViewportBatchIdentity identity_of(const ViewportScene &scene, const std::string 
     return identity;
 }
 
+constexpr const char *kPoseIdentityFromTheBatchEnv = "MMDM_VIEWPORT_POSE_IDENTITY_FROM_THE_BATCH";
+
+bool the_pose_identity_comes_from_the_batch() {
+    const char *injected = mmdm::environment(kPoseIdentityFromTheBatchEnv);
+    return injected != nullptr && *injected != '\0';
+}
+
+//   一份实例这一拍的姿态身份：模型的号来自场景，姿态号来自求值器给那一份模型的那一格 —— 不自己凑。
+//   注入那一支把姿态号换成整批那个合并号：改一份模型于是让每一份的身份一起变，而装配看不出来。
+InstancePoseIdentity the_pose_identity_of(const ModelInstance &instance, const ModelEvaluation &evaluation,
+                                          long long the_batch_number) {
+    InstancePoseIdentity identity;
+    identity.model = instance.identity;
+    identity.pose = the_pose_identity_comes_from_the_batch() ? the_batch_number : evaluation.pose_serial;
+    return identity;
+}
+
+//   上一批那一份字节里，这一份模型交出去的是哪一份：按模型的号找，不按位置（move_model 会换位置）。
+const ViewportInstanceData *the_bytes_the_batch_holds(const std::vector<ViewportInstanceData> &resident, int model) {
+    for (const ViewportInstanceData &held : resident) {
+        if (held.pose.model == model)
+            return &held;
+    }
+    return nullptr;
+}
+
 }
 
 namespace {
@@ -371,6 +397,11 @@ std::string viewport_bone_stream_version(const TimelineSession &session) {
     if (injected != nullptr && *injected != '\0')
         return injected;
     return the_bone_stream_version(session.scene().models, session.evaluator().results());
+}
+
+bool viewport_pose_identity_is_frozen() {
+    const char *injected = mmdm::environment(kPoseIdentityEnv);
+    return injected != nullptr && *injected != '\0';
 }
 
 std::shared_ptr<std::vector<float>> &VertexStreamPool::take() {
@@ -418,9 +449,20 @@ AssetGeometryRef AssetGeometryCache::geometry_for(const ModelInstance &model, bo
 
 void ViewportAssembly::forget_the_batch() {
     resident_instances.clear();
-    bone_stream_version.clear();
+    vertex_pools.clear();
+    stream_writes.clear();
     skin_count = 0;
     skin_by_model.clear();
+}
+
+void ViewportAssembly::forget_the_model(int model) {
+    vertex_pools.erase(model);
+    for (std::size_t at = 0; at < resident_instances.size(); at++) {
+        if (resident_instances[at].pose.model != model)
+            continue;
+        resident_instances.erase(resident_instances.begin() + static_cast<std::ptrdiff_t>(at));
+        return;
+    }
 }
 
 std::string viewport_skin_cells(std::size_t skin_count, const std::vector<std::size_t> &skin_by_model) {
@@ -433,22 +475,22 @@ std::string viewport_skin_cells(std::size_t skin_count, const std::vector<std::s
 
 std::size_t ViewportAssembly::vertex_buffer_writes() const {
     std::size_t total = 0;
-    for (const VertexStreamPool &pool : vertex_pools)
-        total += pool.writes;
+    for (const auto &pool : vertex_pools)
+        total += pool.second.writes;
     return total;
 }
 
 std::size_t ViewportAssembly::vertex_buffer_allocations() const {
     std::size_t total = 0;
-    for (const VertexStreamPool &pool : vertex_pools)
-        total += pool.allocations;
+    for (const auto &pool : vertex_pools)
+        total += pool.second.allocations;
     return total;
 }
 
 std::size_t ViewportAssembly::vertex_buffer_writes_on_a_held_buffer() const {
     std::size_t total = 0;
-    for (const VertexStreamPool &pool : vertex_pools)
-        total += pool.writes_on_a_held_buffer;
+    for (const auto &pool : vertex_pools)
+        total += pool.second.writes_on_a_held_buffer;
     return total;
 }
 
@@ -633,6 +675,7 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
             return scene;
         }
         fill_the_beat_half(instance, after[i], version, &data);
+        data.pose = the_pose_identity_of(instance, after[i], evaluator.pose_serial());
         data.asset_geometry_reused = geometry_reused;
         if (geometry_reused)
             scene.asset_geometry_hits += 1;
@@ -876,7 +919,8 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
                                       ViewportAssembly *assembly) {
     PhaseTimer timer(Phase::ViewportAssembly);
     ViewportScene scene;
-    //   蒙皮次数从这一拍重新数：姿态没变时它停在 0，装配失败时它也是 0。
+    //   这一拍的写入记录从零开始：姿态没变时它停在空，装配失败时它也是空。
+    assembly->stream_writes.clear();
     assembly->skin_count = 0;
     assembly->skin_by_model.clear();
     scene.frame = request.frame;
@@ -919,25 +963,38 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
         geometry_reused[i] = reused ? 1 : 0;
     }
 
-    //   这一拍的骨矩阵流的版本：版本没变 = 那一份骨矩阵流已经交出去过 = 不必再算一次，交出去的仍是
-    //   上一批那一份（它已经在设备上）。相机不在版本里：转视角不改姿态。
-    const std::string version = viewport_bone_stream_version(session);
-    bool the_beat_holds =
-        version == assembly->bone_stream_version && assembly->resident_instances.size() == instance_count;
-    for (std::size_t i = 0; the_beat_holds && i < instance_count; i++)
-        the_beat_holds = assembly->resident_instances[i].still.geometry == geometries[i];
-
+    //   这一拍新写出去的那一半的版本：它由内容算，于是"号没变"就是"这些字节没变"（设备上那一份仍是这一份）。
+    //   相机不在里面：转视角不改姿态。沿用上一批那一份字节的实例带着它自己那一个号，号不动就一个字节也不传。
     const std::vector<ModelEvaluation> &evaluations = session.evaluator().results();
+    const std::string version = viewport_bone_stream_version(session);
+    const long long the_batch_number = session.evaluator().pose_serial();
+    const bool the_identities_are_frozen = viewport_pose_identity_is_frozen();
+    if (the_identities_are_frozen) {
+        scene.log.push_back(
+            std::string("[WARN] viewport: $") + kPoseIdentityEnv +
+            " is injected: every instance keeps the pose identity it already had, so the assembly believes the"
+            " bytes it holds are still this beat's. This is a TEST INJECTION (counter-proof: a frozen pose"
+            " identity must freeze the picture), not a normal path.");
+    }
+
     for (std::size_t i = 0; i < instance_count; i++) {
         const ModelInstance &instance = world.models[i];
+        const InstancePoseIdentity pose = the_pose_identity_of(instance, evaluations[i], the_batch_number);
+        const ViewportInstanceData *held = the_bytes_the_batch_holds(assembly->resident_instances, pose.model);
+        const bool the_pose_is_the_ones_the_batch_holds =
+            held != nullptr && (the_identities_are_frozen || held->pose.pose == pose.pose);
+        //   第二条路答的是同一件事的另一半：重发一份一模一样的姿态不该被当成另一批字节。
+        const bool the_bytes_are_the_ones_the_batch_holds = held != nullptr && held->beat.version == version;
+        const bool the_beat_holds = (the_pose_is_the_ones_the_batch_holds || the_bytes_are_the_ones_the_batch_holds) &&
+                                    held->still.geometry != nullptr && held->still.geometry->id == geometries[i]->id &&
+                                    held->vertex_count == geometries[i]->still.vertex_count;
         ViewportInstanceData data;
         if (the_beat_holds) {
-            data = assembly->resident_instances[i];
+            data = *held;
         } else {
-            if (assembly->vertex_pools.size() <= i)
-                assembly->vertex_pools.resize(i + 1);
-            std::shared_ptr<std::vector<float>> &buffer = assembly->vertex_pools[i].take();
-            write_vertex_stream(assembly->vertex_pools[i], buffer, geometries[i]->still, CorruptSpec{}, i);
+            VertexStreamPool &pool = assembly->vertex_pools[pose.model];
+            std::shared_ptr<std::vector<float>> &buffer = pool.take();
+            write_vertex_stream(pool, buffer, geometries[i]->still, CorruptSpec{}, i);
             std::string fill_error;
             if (!fill_instance_data(i, instance, geometries[i], VertexStream(buffer), &data, &fill_error)) {
                 scene.error = fill_error;
@@ -945,11 +1002,13 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
             }
             //   这一拍真的变的那一半：每骨一行，外加最后那一行单位矩阵。
             fill_the_beat_half(instance, evaluations[i], version, &data);
-            assembly->skin_count += 1;
-            if (assembly->skin_by_model.size() <= i)
-                assembly->skin_by_model.resize(i + 1, 0);
-            assembly->skin_by_model[i] += 1;
+            data.pose = pose;
+            //   这一处是那条记录唯一的一次写入：下面那三格都是它的读者。
+            assembly->stream_writes.push_back(pose.model);
         }
+        //   位置会换（move_model 换的是位置），号不会：这一份此刻在第几条是这一拍的事。
+        data.index = i;
+        data.name = instance.name + " #" + std::to_string(i);
         data.asset_geometry_reused = geometry_reused[i] != 0;
         if (data.asset_geometry_reused)
             scene.asset_geometry_hits += 1;
@@ -961,9 +1020,21 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
         scene.instances.push_back(std::move(data));
     }
     scene.bone_matrix_sha256 = sha256_of_the_bone_stream(scene);
+    //   那条记录的两个读者：合计与按场景次序的那几行。
+    assembly->skin_count = assembly->stream_writes.size();
+    assembly->skin_by_model.clear();
+    if (!assembly->stream_writes.empty())
+        assembly->skin_by_model.assign(instance_count, 0);
+    for (const int model : assembly->stream_writes) {
+        for (std::size_t i = 0; i < instance_count; i++) {
+            if (world.models[i].identity != model)
+                continue;
+            assembly->skin_by_model[i] += 1;
+            break;
+        }
+    }
     scene.skin_count = assembly->skin_count;
     scene.skin_by_model = assembly->skin_by_model;
-    assembly->bone_stream_version = version;
     assembly->resident_instances = scene.instances;
 
     const SessionCamera camera = session.camera_at(static_cast<FrameIndex>(request.frame));

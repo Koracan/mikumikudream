@@ -6,7 +6,7 @@
 
 **Blocked by:** 04
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 只动模型 1 时，"这拍写了几个实例的顶点流"那一格只加一（新一格读数）
 - [ ] 批身份文本多出逐实例那一列，`frame:`、`edit:`、`instances:`、顶点与索引计数的形状不变

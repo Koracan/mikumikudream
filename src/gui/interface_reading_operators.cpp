@@ -209,9 +209,9 @@ OperatorResult the_upload_ledger(const Params &params, InteractionContext &ctx) 
                    std::to_string(ledger.last_scene_frame) + ", vertices " + std::to_string(ledger.last_vertex_bytes) +
                    " bytes); identities changed=" + (ledger.first_identity == ledger.last_identity ? "no" : "yes") +
                    "; " + viewport_skin_cells(this_beat_skinned, skinned_per_model) +
-                   " (how many times the assembly skinned each model of the batch the window holds and the"
-                   " batch total: the assembly's own count, taken with the batch, not a second copy kept by an"
-                   " upload record); asset_parses=" +
+                   " (how many times the assembly wrote a vertex stream for each model of the batch the window"
+                   " holds and the batch total: the assembly's own record, taken with the batch, not a second copy"
+                   " kept by an upload record); asset_parses=" +
                    std::to_string(asset_parses) + " asset_geometry_hits=" + std::to_string(asset_geometry_hits) +
                    " (this process parsed that many model files, and that many instances of this batch hit the"
                    " asset geometry the session already held); this batch identity=" +
