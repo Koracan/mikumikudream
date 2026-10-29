@@ -14,8 +14,10 @@
 三、推进点那一个数：除了逐模型约束图槽（它由"长出那一格"与"跟着实例挪位置"两处推进，这一票收不成一处，
    票面 ## 判不了什么 里点了名），每一个身份都只有一个推进点；读数里那一格（advancing_points）与它自己
    列出来的那些名字的个数相同。
-四、离屏设备那一行是唯一的例外，也是它自己说出来的：它今天没有读数（has_a_reading=false），没有推进点
-   （这一票不改设备），并且它是唯一这样的行 —— 08 才给它出口。
+四、读数的那一格：摘要行末尾那一个数（identities=<行数>）与表自己的行数相同。
+票 08 削过：删了"离屏设备那一行没有读数"那一条。08 给了它出口 —— 它现在有推进点，读数在 render_frame 的答案行
+里那四格（tests/test_293 / 294 / 295 判它），于是"它没有读数"这句话不再真，留着就是把一条会说谎的判据
+摆在这里。重新立的条件：哪一天这一段读数回到身份表里，那一条再按那一格写。
 
 反证（产品级，改答案里的值）：删掉一行、把某一行的 answers 掏空、给某一行的 advanced_by 添第二个名字，
 同一条判据必红并点名那一行；同一份判据在不改的读数上是绿的。
@@ -26,7 +28,8 @@
   收成了一处（逐模型号的游标、手势版本、驻留状态的那一对版本、会话序号），收不成的写在表里与票面里。
   谁要是新添第二个推进点而不改这张表，本模块看不出来。
 - 判不了"表里那些名字与代码里的符号仍然同名"：不读 src/ 的文本，这一条没有读数可判。
-- 判不了离屏设备的创建次数：它属于 08（本模块只判"这一行登记了、并且自己说没有读数"）。
+- 判不了离屏设备的创建次数：那是 08 的那四格，判在 tests/test_293 / 294 / 295；本模块只判"这一行登记了，
+  并且它自己说得出谁推进它、谁读它"。
 """
 import json
 import os
@@ -56,8 +59,6 @@ WANTED = ("edit_version", "gesture_version", "pose_serial", "asset_identity", "b
 #   这一票收不成一个推进点的那些：表里自己列了几个，票面 ## 判不了什么 里点了名。
 MANY_ADVANCING_POINTS = {"ik_graph_slot": ("TimelineSession::grow_the_graph_slots()",
                                            "TimelineSession::move_the_model_slot()")}
-#   今天没有读数的那些（08 才给出口）：它们说 has_a_reading=false，并且不许有推进点。
-NO_READING = ("offscreen_device",)
 
 
 def work(name):
@@ -159,11 +160,6 @@ def advancing_problems(document, where):
         if declared != len(advanced):
             problems.append("%s: %r says advancing_points=%r and lists %d name(s): the count is the length of"
                             " that list, not a second number" % (where, name, declared, len(advanced)))
-        if name in NO_READING:
-            if advanced:
-                problems.append("%s: %r has no reading today and this ticket builds nothing for it, so it must"
-                                " declare no advancing point (it declares %r)" % (where, name, advanced))
-            continue
         wanted = MANY_ADVANCING_POINTS.get(name, None)
         if wanted is None:
             if len(advanced) != 1:
@@ -173,23 +169,6 @@ def advancing_problems(document, where):
         elif tuple(advanced) != wanted:
             problems.append("%s: %r is the one identity this ticket could not collapse, and its two advancing"
                             " points are %r, expected %r" % (where, name, advanced, list(wanted)))
-    return problems
-
-
-def no_reading_problems(document, where):
-    """四：离屏设备那一行是唯一的"今天没有读数"，它自己说出来，并且没有推进点（08 才给它出口）。"""
-    problems = []
-    rows = the_table(document, where)
-    without = [row.get("name") for row in rows if row.get("has_a_reading") is False]
-    if sorted(without) != sorted(NO_READING):
-        problems.append("%s: the identities without a reading today are %r, expected %r: a cell that is judged"
-                        " and a cell that is not have to be told apart by the reading itself"
-                        % (where, without, list(NO_READING)))
-    for row in rows:
-        if row.get("name") in NO_READING and row.get("advanced_by"):
-            problems.append("%s: %r has no reading today and still claims the advancing point(s) %r: this ticket"
-                            " changes no device, so it registers the identity and counts nothing"
-                            % (where, row.get("name"), row.get("advanced_by")))
     return problems
 
 
@@ -231,13 +210,11 @@ class TheIdentityTableTest(unittest.TestCase):
         print("[T289] C: advancing points %r"
               % [(row["name"], row["advancing_points"]) for row in self.reading["document"]["identities"]])
 
-    def test_the_offscreen_device_is_the_only_identity_without_a_reading(self):
-        """四：离屏设备登记了，但它今天没有读数（08 才给它出口）。"""
-        problems = no_reading_problems(self.reading["document"], "this run")
-        problems += summary_problems(self.reading["stdout"], self.reading["document"], "this run")
+    def test_the_summary_line_says_how_many_rows_this_table_has(self):
+        """四：读数的那一格（摘要行末尾那一个数）与表自己的行数对得上。"""
+        problems = summary_problems(self.reading["stdout"], self.reading["document"], "this run")
         self.assertEqual(problems, [], "\n".join(problems))
-        print("[T289] D: identities=%d, no reading yet: %r"
-              % (len(self.reading["document"]["identities"]), list(NO_READING)))
+        print("[T289] D: identities=%d" % len(self.reading["document"]["identities"]))
 
 
 class TheIdentityTableCanGoRedTest(unittest.TestCase):

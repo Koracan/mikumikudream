@@ -822,6 +822,24 @@ WINDOW_COLD_START_BUDGETS = {
         " own reading, so a host with no window has nothing to answer here. The second launch is the"
         " counter-proof: the empty name is put back by an injection a process reads once when it starts, so it"
         " cannot ride along with the control run. 2 is what the worker's own counter reads"),
+    "test_293_the_offscreen_pictures_keep_their_device": (1, "the offscreen pictures keep their device: ONE"
+        " real-display window carries the whole module (one session, five render_frame requests of the same"
+        " size). The four counts the answer line reports (device / target / pipeline / static-geometry uploads)"
+        " are that host's own account of what it built, and gpu exists only in the program that links the"
+        " interface layer and only draws where a real display gave it an RHI - a host with no window draws no"
+        " picture and answers none of those cells"),
+    "test_294_a_new_size_rebuilds_the_target_and_keeps_the_geometry": (1, "the resize: ONE real-display window"
+        " carries the whole module - four pictures and the divider call between them (the target and the pipeline"
+        " rebuild once, the device and the static geometry do not), and then the close that ends that same"
+        " process, whose release line is the reading 'the device was given back by name'. Every cell compared"
+        " here is that one host's own counters, and a window started afterwards would be a different host with"
+        " its own account"),
+    "test_295_the_offscreen_device_is_built_inside_the_gate": (2, "the gate: TWO launches, and neither can share"
+        " the other. ONE real-display window carries the injected run (a new device for every picture, and the"
+        " same two judging functions of 293 / 294 - imported, not copied - go red on its readings), because that"
+        " switch is read when the process starts. ONE offscreen window carries the refusal (gpu is named, no"
+        " picture is written, and the host's own release line reports zero devices). The CPU-only arm is a"
+        " background host (mmdm.exe, which links no Qt) and costs this row no window"),
 }
 
 WINDOWLESS_HOST_MODULES = {
@@ -1425,6 +1443,20 @@ WINDOW_HOST_REASONS = {
         " is a widget's own reading - a host with no window has no panel to read and answers no such cell - and"
         " the two worlds are one window's own two readings (the same command before and after the model arrived),"
         " so a second session would answer about a different history",
+    "test_293_the_offscreen_pictures_keep_their_device": "[window-run] what it judges is a graphics device and"
+        " the pictures it drew: the offscreen render path builds one only where a real display gave it an RHI"
+        " (gpu exists only in the program that links the interface layer, and an offscreen window refuses it by"
+        " name), and the four counts are that one host's own account. A host with no window draws no picture and"
+        " has no such account, so this reading exists nowhere else",
+    "test_294_a_new_size_rebuilds_the_target_and_keeps_the_geometry": "[window-run] the resize is a live layout's"
+        " own act: the viewport's height comes from the window's splitter, and 'the size changed' is read off the"
+        " pictures that same window then draws - a host with no window has neither a layout to resize nor a"
+        " device to draw with. The release line it reads is that process's own ending",
+    "test_295_the_offscreen_device_is_built_inside_the_gate": "[window-run] two of its arms are window"
+        " processes: one real display draws the injected run (the four counts of a device that is rebuilt for"
+        " every picture) and one offscreen window is the host whose gate refuses gpu, whose own release line then"
+        " says nothing was ever built. The third arm is a background host (mmdm.exe), which costs this row no"
+        " window",
 }
 
 # 数窗口冷启的钩子按可执行文件名认，不依赖 PATH 与环境变量，任何机器上数的是同一件事
