@@ -10,6 +10,7 @@
 #include "io/vmd_reader.h"
 #include "report/digest.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -152,7 +153,7 @@ CorruptSpec parse_corrupt_vertex(const std::string &text) {
 std::string sha256_of_instance_vertices(const ViewportScene &scene) {
     DigestBuilder digest;
     for (const ViewportInstanceData &data : scene.instances) {
-        digest.floats(data.vertices.data(), data.vertices.size());
+        digest.floats(data.still.vertices.data(), data.still.vertices.size());
     }
     return digest.hex();
 }
@@ -160,7 +161,18 @@ std::string sha256_of_instance_vertices(const ViewportScene &scene) {
 std::string sha256_of_instance_indices(const ViewportScene &scene) {
     DigestBuilder digest;
     for (const ViewportInstanceData &data : scene.instances) {
-        digest.u32(data.indices.data(), data.indices.size());
+        digest.u32(data.still.indices.data(), data.still.indices.size());
+    }
+    return digest.hex();
+}
+
+std::string sha256_of_the_bone_stream(const ViewportScene &scene) {
+    DigestBuilder digest;
+    for (const ViewportInstanceData &data : scene.instances) {
+        digest.text(data.beat.version);
+        digest.floats(reinterpret_cast<const float *>(data.beat.bone_matrices.data()),
+                      data.beat.bone_matrices.size() * sizeof(Mat4) / sizeof(float));
+        digest.floats(data.beat.morph_weights.data(), data.beat.morph_weights.size());
     }
     return digest.hex();
 }
@@ -215,39 +227,33 @@ void build_material_segments(const ModelInstance &instance, std::vector<cpu_rend
     }
 }
 
-void write_vertex_stream(VertexStreamPool &pool, std::shared_ptr<std::vector<float>> &buffer,
-                         const ModelInstance &instance, const std::vector<Vec3> &positions,
-                         const std::vector<Vec3> &normals) {
+void write_vertex_stream(VertexStreamPool &pool, std::shared_ptr<std::vector<float>> &buffer, const SkinMesh &still,
+                         const CorruptSpec &corrupt, std::size_t index) {
     ++pool.writes;
     //   不变量：会话不许写一块别人还拿着的那一块（视口手里那份就是"已经交出去的"）。这一格量它。
     if (buffer.use_count() > 1)
         ++pool.writes_on_a_held_buffer;
-    //   尺寸不变就原地覆写：这一块缓冲是常驻的那一份，不每拍重新分配。
-    buffer->resize(positions.size() * cpu_render::kViewportVertexFloats);
-    float *out = buffer->data();
-    for (std::size_t v = 0; v < positions.size(); v++) {
-        float *vertex = out + v * cpu_render::kViewportVertexFloats;
-        vertex[0] = positions[v].x;
-        vertex[1] = positions[v].y;
-        vertex[2] = positions[v].z;
-        vertex[3] = normals[v].x;
-        vertex[4] = normals[v].y;
-        vertex[5] = normals[v].z;
-        // 求值器只产出位置与法线：uv 是资产自带的，这里不做任何变形。
-        vertex[6] = instance.vertices[v].texcoord.x;
-        vertex[7] = instance.vertices[v].texcoord.y;
+    //   这一半只在资产换的那一刻写一次：尺寸不变就原地覆写，于是同一份资产连拍十拍只有第一拍真的写。
+    buffer->resize(still.rest.size());
+    if (!still.rest.empty())
+        std::copy(still.rest.begin(), still.rest.end(), buffer->begin());
+    //   注入：把一条实例的那一个顶点挪一格（判据用；静置网格是这一批里唯一逐顶点的字节）。
+    if (corrupt.present && corrupt.instance == index && corrupt.vertex < still.vertex_count) {
+        float *vertex = buffer->data() + corrupt.vertex * cpu_render::kViewportVertexFloats;
+        vertex[0] += corrupt.delta.x;
+        vertex[1] += corrupt.delta.y;
+        vertex[2] += corrupt.delta.z;
     }
 }
 
 bool fill_instance_data(std::size_t index, const ModelInstance &instance, const AssetGeometryRef &geometry,
-                        const VertexStream &vertices, const std::vector<Vec3> &positions,
-                        const std::vector<Vec3> &normals, ViewportInstanceData *data, std::string *error) {
-    if (positions.size() != instance.vertices.size() || normals.size() != positions.size()) {
+                        const VertexStream &vertices, ViewportInstanceData *data, std::string *error) {
+    if (geometry->still.vertex_count != instance.vertices.size() || vertices.size() != geometry->still.rest.size()) {
         *error = "[FAIL] viewport: instance " + std::to_string(index) +
-                 " has a skinned result whose vertex count differs from the asset (the asset has " +
-                 std::to_string(instance.vertices.size()) + " vertices, skinned positions " +
-                 std::to_string(positions.size()) + ", normals " + std::to_string(normals.size()) +
-                 "): refuse to upload half a geometry";
+                 " has a still mesh whose vertex count differs from the asset (the asset has " +
+                 std::to_string(instance.vertices.size()) + " vertices, the asset geometry " +
+                 std::to_string(geometry->still.vertex_count) + ", the stream " + std::to_string(vertices.size()) +
+                 " float(s)): refuse to upload half a geometry";
         return false;
     }
     if (geometry->indices.size() % 3 != 0) {
@@ -260,17 +266,25 @@ bool fill_instance_data(std::size_t index, const ModelInstance &instance, const 
     data->name = instance.name + " #" + std::to_string(index);
     data->transform = instance.transform;
     data->model_matrix = instance_matrix(instance.transform);
-    data->vertices = vertices;
-    data->geometry = geometry;
-    data->indices = IndexStream(geometry->indices.data(), geometry->indices.size());
-    data->materials = MaterialSegments(geometry->materials.data(), geometry->materials.size());
+    data->still.vertices = vertices;
+    data->still.geometry = geometry;
+    data->still.indices = IndexStream(geometry->indices.data(), geometry->indices.size());
+    data->still.materials = MaterialSegments(geometry->materials.data(), geometry->materials.size());
     data->model_path = instance.source_path;
     data->textures.reserve(instance.textures.size());
     for (const Texture &texture : instance.textures)
         data->textures.push_back(texture.path);
-    data->vertex_count = positions.size();
+    data->vertex_count = geometry->still.vertex_count;
     data->triangle_count = geometry->indices.size() / 3;
     return true;
+}
+
+//   每拍变的那一半：这一拍的骨矩阵流与形态权重，加上它的版本号（三样一起是"这一拍交出去的负载"）。
+void fill_the_beat_half(const ModelInstance &instance, const ModelEvaluation &evaluation, const std::string &version,
+                        ViewportInstanceData *data) {
+    bone_matrix_stream(instance, evaluation.bones, &data->beat.bone_matrices);
+    data->beat.morph_weights = evaluation.morph_weights;
+    data->beat.version = version;
 }
 
 void fill_camera(ViewportScene *scene, const SessionCamera &session_camera, float aspect) {
@@ -322,22 +336,41 @@ ViewportBatchIdentity identity_of(const ViewportScene &scene, const std::string 
     for (const ViewportInstanceData &data : scene.instances) {
         identity.instances++;
         identity.vertices += data.vertex_count;
-        identity.indices += data.indices.size();
+        identity.indices += data.still.indices.size();
     }
     return identity;
 }
 
 }
 
-std::string viewport_pose_identity(const TimelineSession &session) {
-    //   这一条注入只为反证：把姿态身份恒等成"没变"，装配就一直跳过蒙皮，画面会停住
-    //   （默认空 = 不注入，报的是这一份姿态自己的身份）。
+namespace {
+
+//   这一半的版本由它的**内容**说了算：同样的骨矩阵与形态权重得到同一个号，于是"号没变"就是"这些字节没变"，
+//   而重算一遍同样的姿态（拖动的候选、写回一个键）不会被当成另一批字节。
+std::string the_bone_stream_version(const std::vector<ModelInstance> &models,
+                                    const std::vector<ModelEvaluation> &results) {
+    DigestBuilder digest;
+    digest.text("mmdm.bone-matrix-stream/1");
+    std::vector<Mat4> rows;
+    for (std::size_t i = 0; i < models.size(); i++) {
+        if (i >= results.size())
+            break;
+        bone_matrix_stream(models[i], results[i].bones, &rows);
+        digest.floats(reinterpret_cast<const float *>(rows.data()), rows.size() * sizeof(Mat4) / sizeof(float));
+        digest.floats(results[i].morph_weights.data(), results[i].morph_weights.size());
+    }
+    return "bones:" + digest.hex();
+}
+
+}
+
+std::string viewport_bone_stream_version(const TimelineSession &session) {
+    //   这一条注入只为反证：把这一半的版本号冻成一个常量，装配就一直认为"还是那一份"，于是摘要停住、
+    //   上传账那一格归零（默认空 = 不注入，报的是这一批字节自己的号）。
     const char *injected = mmdm::environment(kPoseIdentityEnv);
-    if (injected != nullptr && std::strcmp(injected, "stuck") == 0)
-        return "stuck";
-    //   身份就是求值发布出去的那一份姿态的号：号动 = 姿态真的变了（逐位），不动 = 那一批顶点字节
-    //   还是这一批，于是不必再蒙、不必再传。
-    return "pose:" + std::to_string(session.evaluator().pose_serial());
+    if (injected != nullptr && *injected != '\0')
+        return injected;
+    return the_bone_stream_version(session.scene().models, session.evaluator().results());
 }
 
 std::shared_ptr<std::vector<float>> &VertexStreamPool::take() {
@@ -371,6 +404,7 @@ AssetGeometryRef AssetGeometryCache::geometry_for(const ModelInstance &model, bo
     }
     auto geometry = std::make_shared<AssetGeometry>();
     geometry->id = next_asset_geometry_id();
+    build_skin_mesh(model, &geometry->still);
     geometry->indices = model.indices;
     build_material_segments(model, &geometry->materials);
     geometry_slots_.push_back(GeometrySlot{wanted, geometry});
@@ -381,7 +415,7 @@ AssetGeometryRef AssetGeometryCache::geometry_for(const ModelInstance &model, bo
 
 void ViewportAssembly::forget_the_batch() {
     resident_instances.clear();
-    pose_identity.clear();
+    bone_stream_version.clear();
     skin_count = 0;
     skin_by_model.clear();
 }
@@ -423,20 +457,31 @@ std::string ViewportBatchIdentity::text() const {
 }
 
 std::string viewport_instance_vertex_sha256(const ViewportInstanceData &data) {
-    return sha256_of_floats(data.vertices.data(), data.vertices.size());
+    return sha256_of_floats(data.still.vertices.data(), data.still.vertices.size());
 }
 
 std::string viewport_instance_index_sha256(const ViewportInstanceData &data) {
-    return sha256_of_u32(data.indices.data(), data.indices.size());
+    return sha256_of_u32(data.still.indices.data(), data.still.indices.size());
 }
 
+const char *const kViewportSceneDigestVersion = "mmdm.viewport-digest/2";
+
+//   视口作用域那一份摘要：静置网格（每实例的静置顶点流与索引流）加当拍的骨矩阵流与形态权重。
+//   版本在前：这一版算的是哪一批字节，由它自己说。
 std::string viewport_scene_digest(const ViewportScene &scene) {
     DigestBuilder digest;
+    digest.text(kViewportSceneDigestVersion);
     for (const ViewportInstanceData &data : scene.instances) {
-        digest.floats(data.vertices.data(), data.vertices.size());
+        digest.floats(data.still.vertices.data(), data.still.vertices.size());
     }
     for (const ViewportInstanceData &data : scene.instances) {
-        digest.u32(data.indices.data(), data.indices.size());
+        digest.text(data.beat.version);
+        digest.floats(reinterpret_cast<const float *>(data.beat.bone_matrices.data()),
+                      data.beat.bone_matrices.size() * sizeof(Mat4) / sizeof(float));
+        digest.floats(data.beat.morph_weights.data(), data.beat.morph_weights.size());
+    }
+    for (const ViewportInstanceData &data : scene.instances) {
+        digest.u32(data.still.indices.data(), data.still.indices.size());
     }
     return digest.hex();
 }
@@ -558,27 +603,18 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
 
     AssetGeometryCache assets;
     std::vector<VertexStreamPool> vertex_pools;
+    const std::vector<ModelEvaluation> &after = evaluator.results();
+    const std::string version = the_bone_stream_version(world.models, after);
     for (std::size_t i = 0; i < kInstanceCount; i++) {
-        evaluator.skin(world, i);
-        const std::vector<ModelEvaluation> &after = evaluator.results();
-        const std::vector<Vec3> &positions = after[i].skinned_positions;
-        const std::vector<Vec3> &normals = after[i].skinned_normals;
         const ModelInstance &instance = world.models[i];
 
         ViewportInstanceData data;
 
-        std::vector<Vec3> vertex_positions = positions;
-        if (corrupt.present && corrupt.instance == i) {
-            if (corrupt.vertex >= vertex_positions.size()) {
-                scene.error = "[FAIL] viewport: $" + std::string(kCorruptEnv) + " names the vertex number " +
-                              std::to_string(corrupt.vertex) + " which is out of range (instance " + std::to_string(i) +
-                              " has only " + std::to_string(vertex_positions.size()) + " vertices)";
-                return scene;
-            }
-            Vec3 &target = vertex_positions[corrupt.vertex];
-            target.x += corrupt.delta.x;
-            target.y += corrupt.delta.y;
-            target.z += corrupt.delta.z;
+        if (corrupt.present && corrupt.instance == i && corrupt.vertex >= instance.vertices.size()) {
+            scene.error = "[FAIL] viewport: $" + std::string(kCorruptEnv) + " names the vertex number " +
+                          std::to_string(corrupt.vertex) + " which is out of range (instance " + std::to_string(i) +
+                          " has only " + std::to_string(instance.vertices.size()) + " vertices)";
+            return scene;
         }
 
         bool geometry_reused = false;
@@ -586,21 +622,25 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
         if (vertex_pools.size() <= i)
             vertex_pools.resize(i + 1);
         std::shared_ptr<std::vector<float>> &buffer = vertex_pools[i].take();
-        write_vertex_stream(vertex_pools[i], buffer, instance, vertex_positions, normals);
+        write_vertex_stream(vertex_pools[i], buffer, geometry->still, corrupt, i);
 
         std::string fill_error;
-        if (!fill_instance_data(i, instance, geometry, VertexStream(buffer), vertex_positions, normals, &data,
-                                &fill_error)) {
+        if (!fill_instance_data(i, instance, geometry, VertexStream(buffer), &data, &fill_error)) {
             scene.error = fill_error;
             return scene;
         }
+        fill_the_beat_half(instance, after[i], version, &data);
         data.asset_geometry_reused = geometry_reused;
         if (geometry_reused)
             scene.asset_geometry_hits += 1;
-        scene.vertex_bytes += data.vertices.size() * sizeof(float);
-        scene.index_bytes += data.indices.size() * sizeof(std::uint32_t);
+        scene.vertex_bytes += data.still.vertices.size() * sizeof(float);
+        scene.index_bytes += data.still.indices.size() * sizeof(std::uint32_t);
+        scene.bone_matrix_bytes += data.beat.bone_matrices.size() * sizeof(Mat4);
+        scene.bone_matrix_rows += data.beat.bone_matrices.size();
+        scene.morph_weight_bytes += data.beat.morph_weights.size() * sizeof(float);
         scene.instances.push_back(std::move(data));
     }
+    scene.bone_matrix_sha256 = sha256_of_the_bone_stream(scene);
 
     const SessionCamera session_camera =
         session_camera_at(camera_motion.camera_keyframes, camera_source, static_cast<FrameIndex>(request.frame));
@@ -633,7 +673,7 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
     scene.log.push_back("[INFO] viewport: model '" + model.name + "' (" + std::to_string(model.vertices.size()) +
                         " vertices, " + std::to_string(model.skeleton.bones.size()) + " bones) x " +
                         std::to_string(kInstanceCount) + " instances, frames " + std::to_string(request.start_frame) +
-                        ".." + std::to_string(request.frame) + ", skin=SkeletonEvaluator::skin (read " +
+                        ".." + std::to_string(request.frame) + ", skin=the renderer's own (read " +
                         std::to_string(load_stats.total_ms()) + " ms)");
     scene.log.push_back(
         "[INFO] viewport: camera source=" + scene.camera_source +
@@ -648,7 +688,10 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
                         std::to_string(scene.vertex_bytes / sizeof(float) / cpu_render::kViewportVertexFloats) +
                         " + indices " + std::to_string(scene.index_bytes / sizeof(std::uint32_t)) + " (" +
                         std::to_string(scene.vertex_bytes) + " + " + std::to_string(scene.index_bytes) +
-                        " bytes), identity=" + scene.identity);
+                        " bytes once), bone matrices " + std::to_string(scene.bone_matrix_rows) + " x " +
+                        std::to_string(sizeof(Mat4)) + " = " + std::to_string(scene.bone_matrix_bytes) +
+                        " bytes and morph weights " + std::to_string(scene.morph_weight_bytes) +
+                        " bytes every beat, identity=" + scene.identity);
 
     scene.ok = true;
     return scene;
@@ -695,11 +738,35 @@ std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneR
         out += ", \"model_matrix\": " + jmatrix(data.model_matrix);
         out += ", \"vertex_count\": " + json::integer(static_cast<long long>(data.vertex_count));
         out += ", \"triangle_count\": " + json::integer(static_cast<long long>(data.triangle_count));
-        out += ", \"index_count\": " + json::integer(static_cast<long long>(data.indices.size()));
+        out += ", \"index_count\": " + json::integer(static_cast<long long>(data.still.indices.size()));
         out += ", \"vertex_bytes_sha256\": " + json::quote(viewport_instance_vertex_sha256(data));
         out += ", \"index_bytes_sha256\": " + json::quote(viewport_instance_index_sha256(data));
-        out +=
-            ", \"asset_geometry_id\": " + json::integer(static_cast<long long>(data.geometry ? data.geometry->id : 0));
+        out += ", \"skin_attribute_count\": " +
+               json::integer(static_cast<long long>(data.still.geometry ? data.still.geometry->still.attributes.size() /
+                                                                              cpu_render::kSkinAttributeFloats
+                                                                        : 0));
+        out += ", \"morph_hit_count\": " + json::integer(static_cast<long long>(
+                                               data.still.geometry ? data.still.geometry->still.morph_hit_count() : 0));
+        out += ", \"bone_count\": " + json::integer(static_cast<long long>(
+                                          data.beat.bone_matrices.empty() ? 0 : data.beat.bone_matrices.size() - 1));
+        out += ", \"morph_count\": " + json::integer(static_cast<long long>(data.beat.morph_weights.size()));
+        out += ", \"bone_matrix_rows\": " + json::integer(static_cast<long long>(data.beat.bone_matrices.size()));
+        out += ", \"bone_matrix_bytes\": " +
+               json::integer(static_cast<long long>(data.beat.bone_matrices.size() * sizeof(Mat4)));
+        out += ", \"morph_weight_bytes\": " +
+               json::integer(static_cast<long long>(data.beat.morph_weights.size() * sizeof(float)));
+        out += ", \"bone_stream_version\": " + json::quote(data.beat.version);
+        out += ", \"bone_matrices\": [";
+        for (std::size_t b = 0; b < data.beat.bone_matrices.size(); b++) {
+            if (b != 0)
+                out += ",";
+            out += jmatrix(data.beat.bone_matrices[b]);
+        }
+        out += "]";
+        out += ", \"morph_weights\": " +
+               jfloats(data.beat.morph_weights.data(), static_cast<int>(data.beat.morph_weights.size()));
+        out += ", \"asset_geometry_id\": " +
+               json::integer(static_cast<long long>(data.still.geometry ? data.still.geometry->id : 0));
         out += ", \"asset_geometry_reused\": " + std::string(data.asset_geometry_reused ? "true" : "false");
         out += ", \"skin_count\": " + json::integer(static_cast<long long>(scene.skin_count));
         out += ", \"model\": " + json::quote(data.model_path);
@@ -710,8 +777,8 @@ std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneR
             out += json::quote(data.textures[t]);
         }
         out += "], \"materials\": [";
-        for (std::size_t m = 0; m < data.materials.size(); m++) {
-            const cpu_render::MaterialSegment &segment = data.materials[m];
+        for (std::size_t m = 0; m < data.still.materials.size(); m++) {
+            const cpu_render::MaterialSegment &segment = data.still.materials[m];
             if (m != 0)
                 out += ",";
             out += "\n      {\"name\": " + json::quote(segment.name);
@@ -740,7 +807,7 @@ std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneR
         for (std::size_t v = 0; v < data.vertex_count && v < limit; v++) {
             if (v != 0)
                 out += ",";
-            const float *value = data.vertices.data() + v * cpu_render::kViewportVertexFloats;
+            const float *value = data.still.vertices.data() + v * cpu_render::kViewportVertexFloats;
             out += "[";
             for (int k = 0; k < cpu_render::kViewportVertexFloats; k++) {
                 if (k != 0)
@@ -754,8 +821,13 @@ std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneR
     out += "\n  ],\n";
     out += "  \"vertex_bytes\": " + json::integer(static_cast<long long>(scene.vertex_bytes)) + ",\n";
     out += "  \"index_bytes\": " + json::integer(static_cast<long long>(scene.index_bytes)) + ",\n";
+    out += "  \"bone_matrix_rows\": " + json::integer(static_cast<long long>(scene.bone_matrix_rows)) + ",\n";
+    out += "  \"bone_matrix_bytes\": " + json::integer(static_cast<long long>(scene.bone_matrix_bytes)) + ",\n";
+    out += "  \"morph_weight_bytes\": " + json::integer(static_cast<long long>(scene.morph_weight_bytes)) + ",\n";
+    out += "  \"bone_matrix_sha256\": " + json::quote(scene.bone_matrix_sha256) + ",\n";
     out += "  \"vertex_bytes_sha256\": " + json::quote(sha256_of_instance_vertices(scene)) + ",\n";
     out += "  \"index_bytes_sha256\": " + json::quote(sha256_of_instance_indices(scene)) + ",\n";
+    out += "  \"batch_digest_version\": " + json::quote(kViewportSceneDigestVersion) + ",\n";
     out += "  \"batch_sha256\": " + json::quote(viewport_scene_digest(scene)) + ",\n";
     out += "  \"asset_parses\": " + json::integer(model_parses()) + ",\n";
     out += "  \"asset_geometry_hits\": " + json::integer(static_cast<long long>(scene.asset_geometry_hits)) + ",\n";
@@ -844,32 +916,32 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
         geometry_reused[i] = reused ? 1 : 0;
     }
 
-    //   姿态身份：这一批的顶点是按哪一份姿态蒙出来的。姿态没变 = 顶点字节没变 = 不必再蒙一次，
-    //   交出去的仍是上一批那一份顶点流（那些字节已经在设备上）。
-    const std::string pose = viewport_pose_identity(session);
-    bool the_pose_holds = pose == assembly->pose_identity && assembly->resident_instances.size() == instance_count;
-    for (std::size_t i = 0; the_pose_holds && i < instance_count; i++)
-        the_pose_holds = assembly->resident_instances[i].geometry == geometries[i];
+    //   这一拍的骨矩阵流的版本：版本没变 = 那一份骨矩阵流已经交出去过 = 不必再算一次，交出去的仍是
+    //   上一批那一份（它已经在设备上）。相机不在版本里：转视角不改姿态。
+    const std::string version = viewport_bone_stream_version(session);
+    bool the_beat_holds =
+        version == assembly->bone_stream_version && assembly->resident_instances.size() == instance_count;
+    for (std::size_t i = 0; the_beat_holds && i < instance_count; i++)
+        the_beat_holds = assembly->resident_instances[i].still.geometry == geometries[i];
 
+    const std::vector<ModelEvaluation> &evaluations = session.evaluator().results();
     for (std::size_t i = 0; i < instance_count; i++) {
         const ModelInstance &instance = world.models[i];
         ViewportInstanceData data;
-        if (the_pose_holds) {
+        if (the_beat_holds) {
             data = assembly->resident_instances[i];
         } else {
-            session.skin_for_render(i);
-            const ModelEvaluation &evaluation = session.evaluator().results()[i];
             if (assembly->vertex_pools.size() <= i)
                 assembly->vertex_pools.resize(i + 1);
             std::shared_ptr<std::vector<float>> &buffer = assembly->vertex_pools[i].take();
-            write_vertex_stream(assembly->vertex_pools[i], buffer, instance, evaluation.skinned_positions,
-                                evaluation.skinned_normals);
+            write_vertex_stream(assembly->vertex_pools[i], buffer, geometries[i]->still, CorruptSpec{}, i);
             std::string fill_error;
-            if (!fill_instance_data(i, instance, geometries[i], VertexStream(buffer), evaluation.skinned_positions,
-                                    evaluation.skinned_normals, &data, &fill_error)) {
+            if (!fill_instance_data(i, instance, geometries[i], VertexStream(buffer), &data, &fill_error)) {
                 scene.error = fill_error;
                 return scene;
             }
+            //   这一拍真的变的那一半：每骨一行，外加最后那一行单位矩阵。
+            fill_the_beat_half(instance, evaluations[i], version, &data);
             assembly->skin_count += 1;
             if (assembly->skin_by_model.size() <= i)
                 assembly->skin_by_model.resize(i + 1, 0);
@@ -878,13 +950,17 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
         data.asset_geometry_reused = geometry_reused[i] != 0;
         if (data.asset_geometry_reused)
             scene.asset_geometry_hits += 1;
-        scene.vertex_bytes += data.vertices.size() * sizeof(float);
-        scene.index_bytes += data.indices.size() * sizeof(std::uint32_t);
+        scene.vertex_bytes += data.still.vertices.size() * sizeof(float);
+        scene.index_bytes += data.still.indices.size() * sizeof(std::uint32_t);
+        scene.bone_matrix_bytes += data.beat.bone_matrices.size() * sizeof(Mat4);
+        scene.bone_matrix_rows += data.beat.bone_matrices.size();
+        scene.morph_weight_bytes += data.beat.morph_weights.size() * sizeof(float);
         scene.instances.push_back(std::move(data));
     }
+    scene.bone_matrix_sha256 = sha256_of_the_bone_stream(scene);
     scene.skin_count = assembly->skin_count;
     scene.skin_by_model = assembly->skin_by_model;
-    assembly->pose_identity = pose;
+    assembly->bone_stream_version = version;
     assembly->resident_instances = scene.instances;
 
     const SessionCamera camera = session.camera_at(static_cast<FrameIndex>(request.frame));
@@ -922,7 +998,10 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
                         std::to_string(scene.vertex_bytes / sizeof(float) / cpu_render::kViewportVertexFloats) +
                         " + indices " + std::to_string(scene.index_bytes / sizeof(std::uint32_t)) + " (" +
                         std::to_string(scene.vertex_bytes) + " + " + std::to_string(scene.index_bytes) +
-                        " bytes), identity=" + scene.identity);
+                        " bytes once), bone matrices " + std::to_string(scene.bone_matrix_rows) + " x " +
+                        std::to_string(sizeof(Mat4)) + " = " + std::to_string(scene.bone_matrix_bytes) +
+                        " bytes and morph weights " + std::to_string(scene.morph_weight_bytes) +
+                        " bytes every beat, identity=" + scene.identity);
     scene.ok = true;
     return scene;
 }

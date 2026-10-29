@@ -38,6 +38,10 @@ struct EvalWarning {
     std::string message;
 };
 
+//   这一拍的骨矩阵流：每骨一行 world × inverse(bind world)，第 bone_count 行是单位矩阵（它替"没有骨"那一档，
+//   于是越界的骨下标在着色器与这一侧的公式里落到同一行）。它是批次里每拍真的变的那一半。
+void bone_matrix_stream(const ModelInstance &model, const std::vector<BonePose> &bones, std::vector<Mat4> *out);
+
 struct ModelEvaluation {
     std::size_t model_index = 0;
     std::vector<BonePose> bones;

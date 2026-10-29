@@ -214,7 +214,7 @@ GizmoUploadEvidence upload_evidence_of(const ViewportScene &scene) {
         evidence.instance0_vertex_sha256 = viewport_instance_vertex_sha256(first);
         evidence.instance0_index_sha256 = viewport_instance_index_sha256(first);
         evidence.instance0_vertex_count = first.vertex_count;
-        evidence.instance0_index_count = first.indices.size();
+        evidence.instance0_index_count = first.still.indices.size();
         evidence.instance0_transform = instance_transform_text(first.transform);
     }
     return evidence;

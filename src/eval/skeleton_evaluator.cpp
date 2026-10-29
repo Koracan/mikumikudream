@@ -871,6 +871,19 @@ bool SkeletonEvaluator::hold_the_frame(Scene &scene, const std::vector<ModelEval
     return true;
 }
 
+void bone_matrix_stream(const ModelInstance &model, const std::vector<BonePose> &bones, std::vector<Mat4> *out) {
+    std::vector<Vec3> bind_origins;
+    bind_origins.reserve(model.skeleton.bones.size());
+    for (const Bone &bone : model.skeleton.bones)
+        bind_origins.push_back(bone.origin);
+    const std::vector<Mat4> bind_worlds = bind_world_matrices(bind_origins);
+    out->resize(bones.size() + 1);
+    for (std::size_t i = 0; i < bones.size(); i++)
+        (*out)[i] =
+            i < bind_worlds.size() ? mat4_mul(bones[i].world, mat4_inverse_rigid(bind_worlds[i])) : bones[i].world;
+    (*out)[bones.size()] = Mat4();
+}
+
 void SkeletonEvaluator::skin(const Scene &scene, std::size_t model_index) {
     if (model_index >= scene.models.size() || model_index >= results_.size())
         return;

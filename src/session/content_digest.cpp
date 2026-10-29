@@ -10,12 +10,14 @@ const std::vector<DigestScopeDecl> &digest_scope_decls() {
          " (every model's source bytes, vertices, indices, morphs, bones, motion keys, the scene camera"
          " keys and the IK constraint graph slot) - the digest of 11.0 MB on the real asset"},
         {kDigestScopeViewportBatch,
-         "the batch of bytes the viewport would upload: the assembled vertex stream followed by the index"
-         " stream of every instance, exactly the bytes behind viewport_scene_digest()"},
+         "the batch of bytes the viewport would upload: the still mesh (the rest vertex stream and the index"
+         " stream of every instance, which do not change from beat to beat) followed by this beat's bone"
+         " matrix stream and morph weights, exactly the bytes behind viewport_scene_digest() and prefixed"
+         " with its version"},
         {kDigestScopeFrame,
          "one frame: the value digest_frame() hands to the panel and to the frame cache for that"
-         " frame (skinned bones, skinned vertices and normals, the pose channel, and the frame digest"
-         " those six are combined into)"},
+         " frame (the bones, the vertices and normals skinned from that bone stream, the pose channel,"
+         " and the frame digest those six are combined into)"},
     };
     return table;
 }

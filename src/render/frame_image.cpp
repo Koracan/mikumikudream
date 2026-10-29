@@ -46,14 +46,30 @@ FrameImageOutcome render_a_frame(const FrameImageRequest &request) {
     for (std::size_t index = 0; index < request.scene->instances.size(); index++) {
         const gui::ViewportInstanceData &instance = request.scene->instances[index];
         cpu_render::RenderInstanceView view;
-        view.vertex_count = instance.vertices.size() / cpu_render::kViewportVertexFloats;
-        view.vertices = instance.vertices.data();
-        view.index_count = instance.indices.size();
-        view.indices = instance.indices.data();
-        view.materials = instance.materials.data();
-        view.material_count = instance.materials.size();
+        //   不变的那一半：静置网格、每顶点的蒙皮属性与形态偏移表。
+        view.vertex_count = instance.still.vertices.size() / cpu_render::kViewportVertexFloats;
+        view.vertices = instance.still.vertices.data();
+        if (instance.still.geometry != nullptr) {
+            view.skin_attributes = instance.still.geometry->still.attributes.empty()
+                                       ? nullptr
+                                       : instance.still.geometry->still.attributes.data();
+            view.morph_hits = instance.still.geometry->still.morph_hits.empty()
+                                  ? nullptr
+                                  : instance.still.geometry->still.morph_hits.data();
+            view.morph_hit_count = instance.still.geometry->still.morph_hit_count();
+        }
+        //   每拍变的那一半：骨矩阵流与形态权重（两个渲染器都从这两半自己蒙皮）。
+        view.bone_matrices = instance.beat.bone_matrices.empty() ? nullptr : instance.beat.bone_matrices.data();
+        view.bone_count = instance.beat.bone_matrices.empty() ? 0 : instance.beat.bone_matrices.size() - 1;
+        view.morph_weights = instance.beat.morph_weights.empty() ? nullptr : instance.beat.morph_weights.data();
+        view.morph_weight_count = instance.beat.morph_weights.size();
+        view.bone_stream_version = instance.beat.version.c_str();
+        view.index_count = instance.still.indices.size();
+        view.indices = instance.still.indices.data();
+        view.materials = instance.still.materials.data();
+        view.material_count = instance.still.materials.size();
         //   资产几何的身份随这一批走：离屏那一侧靠它决定索引流与材质段是命中还是重传。
-        view.asset_geometry_id = instance.geometry ? instance.geometry->id : 0;
+        view.asset_geometry_id = instance.still.geometry ? instance.still.geometry->id : 0;
         for (const std::string &texture : instance.textures)
             texture_tables[index].push_back(texture.c_str());
         view.textures = texture_tables[index].data();

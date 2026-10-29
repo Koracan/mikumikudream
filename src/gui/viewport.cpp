@@ -215,14 +215,29 @@ RenderCoreFrame Viewport::render_core_frame() {
     for (std::size_t at = 0; at < scene_.instances.size(); at++) {
         const ViewportInstanceData &data = scene_.instances[at];
         RenderCoreInstance instance;
-        instance.vertices = data.vertices.data();
-        instance.vertex_floats = data.vertices.size();
-        instance.indices = data.indices.data();
-        instance.index_count = data.indices.size();
-        instance.materials = data.materials.data();
-        instance.material_count = data.materials.size();
-        //   这一份实例的资产几何身份：索引流与材质段住在它里面，核心按它决定那两族要不要重建。
-        instance.asset_geometry_id = data.geometry ? data.geometry->id : 0;
+        //   不变的那一半：静置顶点流、每顶点的蒙皮属性与形态偏移表（它们只在资产换的那一刻重传）。
+        instance.vertices = data.still.vertices.data();
+        instance.vertex_floats = data.still.vertices.size();
+        instance.skin_attributes = data.still.geometry != nullptr && !data.still.geometry->still.attributes.empty()
+                                       ? data.still.geometry->still.attributes.data()
+                                       : nullptr;
+        instance.attribute_floats = data.still.geometry != nullptr ? data.still.geometry->still.attributes.size() : 0;
+        instance.morph_hits = data.still.geometry != nullptr && !data.still.geometry->still.morph_hits.empty()
+                                  ? data.still.geometry->still.morph_hits.data()
+                                  : nullptr;
+        instance.morph_hit_count = data.still.geometry != nullptr ? data.still.geometry->still.morph_hit_count() : 0;
+        //   每拍变的那一半：骨矩阵流（每骨一行，最后一行是单位矩阵）与形态权重，以及它的版本号。
+        instance.bone_matrices = data.beat.bone_matrices.empty() ? nullptr : data.beat.bone_matrices.data();
+        instance.bone_count = data.beat.bone_matrices.empty() ? 0 : data.beat.bone_matrices.size() - 1;
+        instance.morph_weights = data.beat.morph_weights.empty() ? nullptr : data.beat.morph_weights.data();
+        instance.morph_weight_count = data.beat.morph_weights.size();
+        instance.bone_stream_version = data.beat.version.c_str();
+        instance.indices = data.still.indices.data();
+        instance.index_count = data.still.indices.size();
+        instance.materials = data.still.materials.data();
+        instance.material_count = data.still.materials.size();
+        //   这一份实例的资产几何身份：索引流与材质段住在它里面，核心按它决定那两族与那两半要不要重建。
+        instance.asset_geometry_id = data.still.geometry ? data.still.geometry->id : 0;
         for (const std::string &texture : data.textures)
             frame.texture_tables[at].push_back(texture.c_str());
         instance.textures = frame.texture_tables[at].data();

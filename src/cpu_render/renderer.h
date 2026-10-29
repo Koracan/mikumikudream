@@ -2,6 +2,7 @@
 
 #include "cpu_render/display_options.h"
 #include "cpu_render/material_segment.h"
+#include "cpu_render/skinning.h"
 #include "eval/math.h"
 
 #include <cstddef>
@@ -23,10 +24,24 @@ struct LineSegment {
     float colour[3];
 };
 
-// 借来的指针，调用期间有效。顶点已经是场景世界坐标（装配那一步把实例变换做过了）。
+//   借来的指针，调用期间有效。装配交出的这一份实例有两半：不变的那一半（静置网格、蒙皮属性、形态偏移表、
+//   索引流、材质段）与每拍变的那一半（骨矩阵流、形态权重）。蒙皮由渲染器自己做：顶点流是渲染器算出来的，
+//   不是装配交下来的。
 struct RenderInstanceView {
+    //   静置顶点流（每顶点 kViewportVertexFloats 格：位置 / 法线 / uv）与每顶点的那条蒙皮属性。
     const float *vertices = nullptr;
     std::size_t vertex_count = 0;
+    const float *skin_attributes = nullptr;
+    //   形态的顶点偏移表（每一段 kMorphHitFloats 格：形态号、偏移 xyz）。
+    const float *morph_hits = nullptr;
+    std::size_t morph_hit_count = 0;
+    //   这一拍变的那一半：每骨一行的骨矩阵流（最后一行是单位矩阵）与每个形态一格的权重。
+    const Mat4 *bone_matrices = nullptr;
+    std::size_t bone_count = 0;
+    const float *morph_weights = nullptr;
+    std::size_t morph_weight_count = 0;
+    //   这一拍那一半的版本号：它没变 = 这一份的骨矩阵流已经在设备上（核心按它决定传不传）。
+    const char *bone_stream_version = nullptr;
     const std::uint32_t *indices = nullptr;
     std::size_t index_count = 0;
     //   这一份实例的资产几何身份：索引流与材质段住在它里面。身份没变就命中（不重建、不重传）；
@@ -40,6 +55,20 @@ struct RenderInstanceView {
     std::size_t texture_count = 0;
     const char *model_path = nullptr;
 };
+
+//   一份实例那两半就是蒙皮的来源：两个渲染器从这里取同一份，于是"蒙成什么样"只有一处说得清。
+inline SkinSource skin_source_of(const RenderInstanceView &instance) {
+    SkinSource source;
+    source.rest = instance.vertices;
+    source.attributes = instance.skin_attributes;
+    source.vertex_count = instance.vertex_count;
+    source.morph_hits = instance.morph_hits;
+    source.bone_matrices = instance.bone_matrices;
+    source.bone_count = instance.bone_count;
+    source.morph_weights = instance.morph_weights;
+    source.morph_weight_count = instance.morph_weight_count;
+    return source;
+}
 
 struct RenderRequest {
     int width = 0;

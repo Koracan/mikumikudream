@@ -283,15 +283,21 @@ struct AppControllerValue {
     bool motion_empty = true;
 };
 
-//   这一拍上传的那几格：新建了几个缓冲、传了多少字节、凭什么跳过。
-//   顶点字节与索引字节是**真的传上去的那一份**（整条流的那几格在别处，两者的差就是省下的活）。
+//   这一拍上传的那几格：新建了几个缓冲、传了多少字节、凭什么跳过。字节按这一批的两半分开：
+//   静置网格与索引流是只传一次的那一半，骨矩阵与形态权重是每拍都传的那一半 —— 两者的量级差就是省下的活。
 struct UploadFacts {
     std::size_t created_vertex_buffers = 0;
+    std::size_t created_skin_attribute_buffers = 0;
     std::size_t created_index_buffers = 0;
     std::size_t created_material_buffers = 0;
     std::size_t created_world_line_buffers = 0;
+    std::size_t created_bone_matrix_buffers = 0;
     std::size_t uploaded_vertex_bytes = 0;
+    std::size_t uploaded_skin_attribute_bytes = 0;
     std::size_t uploaded_index_bytes = 0;
+    //   这一拍的骨矩阵字节：每实例（骨数 + 1）× 64。它取代了原来"整条顶点流每拍重传"那一笔。
+    std::size_t uploaded_bone_matrix_bytes = 0;
+    std::size_t uploaded_morph_weight_bytes = 0;
     std::string skipped;
 };
 
@@ -315,6 +321,12 @@ struct AppAppearance {
     std::size_t skins = 0;
     //   这一拍蒙了几次，逐模型各一格；合计就是 skins 那一格。
     std::vector<std::size_t> skins_by_model;
+    //   这一拍交出去的那一半：骨矩阵流（每实例骨数 + 1 行）与形态权重，以及它们的摘要与摘要的版本。
+    std::size_t bone_matrix_rows = 0;
+    std::size_t bone_matrix_bytes = 0;
+    std::size_t morph_weight_bytes = 0;
+    std::string bone_matrix_sha256;
+    std::string digest_version;
     std::string problem;
 };
 

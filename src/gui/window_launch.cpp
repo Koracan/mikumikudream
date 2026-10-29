@@ -25,6 +25,7 @@
 #include "operators/registry.h"
 #include "gui/control_port.h"
 #include "session/digest_sources.h"
+#include "gpu_render/skin_arms.h"
 #include "gui/entries.h"
 #include "gui/gizmo_cli.h"
 #include "gui/i18n.h"
@@ -143,6 +144,16 @@ int run_gui_entry(const mmdm::gui::Entry &entry, const std::vector<std::string> 
             return mmdm::exit_code_refused();
         }
         return runScreenshot(request, argc, argv);
+    }
+    if (entry.name == "skin_arms") {
+        mmdm::gui::SkinArmsRequest arms;
+        std::string message;
+        if (!mmdm::gui::skin_arms_request_from(parsed, &arms, &message)) {
+            std::fprintf(stderr, "%s\n", message.c_str());
+            std::fflush(stderr);
+            return mmdm::exit_code_refused();
+        }
+        return mmdm::gui::run_the_skin_arms_entry(arms, argc, argv);
     }
     if (entry.name == "viewport_render" || entry.name == "rhi_probe") {
         const mmdm::gui::ViewportArgs viewport = mmdm::gui::viewport_args_from_entry(entry, parsed);

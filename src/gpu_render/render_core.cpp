@@ -11,7 +11,9 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-// 顶点流是三组（position.xyz / normal.xyz / uv.xy）：模型管线只声明前两组，uv 留给贴图那一份。
+//   静置顶点流是三组（position.xyz / normal.xyz / uv.xy），蒙皮属性那一条是另外五组（骨下标、权重、
+//   种类与形态那一段的四个数、SDEF 的三组）。两族各自一条顶点缓冲，这个布局读的是两边的每一格：
+//   cpu_render/vertex_format.h 改了格数，这里与着色器要一起改。
 constexpr int kPositionComponents = 3;
 constexpr int kNormalComponents = 3;
 constexpr int kUvComponents = 2;
@@ -21,6 +23,17 @@ constexpr int kUvOffset = (kPositionComponents + kNormalComponents) * static_cas
 static_assert(kPositionComponents + kNormalComponents + kUvComponents == cpu_render::kViewportVertexFloats,
               "the interleaved stream is position, normal and uv and this layout reads all three of them;"
               " change cpu_render/vertex_format.h and this layout together");
+constexpr int kSkinBonesOffset = cpu_render::kSkinAttributeBonesCell * static_cast<int>(sizeof(float));
+constexpr int kSkinWeightsOffset = cpu_render::kSkinAttributeWeightsCell * static_cast<int>(sizeof(float));
+constexpr int kSkinShapeOffset = cpu_render::kSkinAttributeKindCell * static_cast<int>(sizeof(float));
+constexpr int kSkinSdefCenterOffset = cpu_render::kSkinAttributeSdefCenterCell * static_cast<int>(sizeof(float));
+constexpr int kSkinSdefOffset0Offset = cpu_render::kSkinAttributeSdefOffset0Cell * static_cast<int>(sizeof(float));
+constexpr int kSkinSdefOffset1Offset = cpu_render::kSkinAttributeSdefOffset1Cell * static_cast<int>(sizeof(float));
+static_assert(cpu_render::kSkinAttributeWeightCountCell == cpu_render::kSkinAttributeKindCell + 1 &&
+                  cpu_render::kSkinAttributeMorphStartCell == cpu_render::kSkinAttributeKindCell + 2 &&
+                  cpu_render::kSkinAttributeMorphCountCell == cpu_render::kSkinAttributeKindCell + 3,
+              "the shader reads the kind, the weight count and the two shape cells as one float4; the four cells"
+              " have to be next to each other for that to be one attribute");
 
 // 线自己的一组六格（position.xyz / colour.rgb）：模型顶点流没有颜色，线的颜色只属于线。
 constexpr int kWireFloats = 6;
@@ -46,6 +59,13 @@ QRhiShaderResourceBinding::StageFlags camera_stages() {
 //   这一处翻过来，两个视角的取舍整体对调。
 constexpr QRhiGraphicsPipeline::FrontFace kFrontFace = QRhiGraphicsPipeline::CW;
 
+//   蒙皮在顶点着色器里：输入是静置位置 / 法线 / uv（一次性上传）与每顶点的那条蒙皮属性，每拍只进一条
+//   骨矩阵流（每骨一行，最后一行是单位矩阵）与每个形态一格的权重。形态的顶点偏移表常驻设备，于是
+//   被形态驱动的帧也不会把每拍上传拖回顶点数级。
+//
+//   算式与 cpu_render/skinning.cpp 是同一份：形态先叠在位置上（法线不吃形态）、四骨混合的加法顺序
+//   从第 0 格起依次累加、SDEF 走四元数 slerp 而不是按 BDEF2 近似。片的着色器与原来那条逐字相同，
+//   两条路只差顶点阶段，像素因此才可比。
 const char *const kVertexShaderHlsl = R"Hlsl(
 cbuffer Camera : register(b0)
 {
@@ -56,11 +76,35 @@ cbuffer Camera : register(b0)
     float4 spare;
 };
 
+//   骨矩阵流：每骨一行，第 boneStreamFacts.x 行是单位矩阵（它替"没有骨"那一档，与 CPU 那一侧同一行）。
+//   长度就是 RenderCore 里那个 kSkinBoneLimit：改一处要改两处。
+cbuffer BoneStream : register(b5)
+{
+    row_major float4x4 bones[256];
+};
+
+//   形态权重：第 m 个形态在第 m/4 行的第 m%4 格。
+cbuffer MorphWeights : register(b6)
+{
+    float4 morph_weights[256];
+};
+
+//   形态的顶点偏移表：每一段是 (形态号, 偏移 xyz)，一段接一段。
+StructuredBuffer<float4> morph_hits : register(t7);
+
 struct VSInput
 {
     float3 position : TEXCOORD0;
     float3 normal   : TEXCOORD1;
     float2 uv       : TEXCOORD2;
+    float4 bone     : TEXCOORD3;
+    float4 weight   : TEXCOORD4;
+    //   x = 蒙皮种类（0 BDEF1 / 1 BDEF2 / 2 BDEF4 / 3 SDEF），y = 有几条骨权重，
+    //   z = 这个顶点的形态偏移表从哪一段起，w = 那一段有几条。
+    float4 shape    : TEXCOORD5;
+    float3 sdef_c   : TEXCOORD6;
+    float3 sdef_r0  : TEXCOORD7;
+    float3 sdef_r1  : TEXCOORD8;
 };
 
 struct VSOutput
@@ -72,16 +116,159 @@ struct VSOutput
     float3 view_normal    : TEXCOORD3;
 };
 
+//   eval/math.h 那几个四元数运算的同一份算式：矩阵转四元数（按迹分四支）、单位化、slerp、绕四元数转。
+float4 quat_from_matrix(row_major float4x4 m)
+{
+    const float trace = m[0][0] + m[1][1] + m[2][2];
+    float4 q;
+    if (trace > 0.0)
+    {
+        const float s = sqrt(trace + 1.0) * 2.0;
+        q = float4((m[2][1] - m[1][2]) / s, (m[0][2] - m[2][0]) / s, (m[1][0] - m[0][1]) / s, 0.25 * s);
+    }
+    else if (m[0][0] > m[1][1] && m[0][0] > m[2][2])
+    {
+        const float s = sqrt(1.0 + m[0][0] - m[1][1] - m[2][2]) * 2.0;
+        q = float4(0.25 * s, (m[0][1] + m[1][0]) / s, (m[0][2] + m[2][0]) / s, (m[2][1] - m[1][2]) / s);
+    }
+    else if (m[1][1] > m[2][2])
+    {
+        const float s = sqrt(1.0 + m[1][1] - m[0][0] - m[2][2]) * 2.0;
+        q = float4((m[0][1] + m[1][0]) / s, 0.25 * s, (m[1][2] + m[2][1]) / s, (m[0][2] - m[2][0]) / s);
+    }
+    else
+    {
+        const float s = sqrt(1.0 + m[2][2] - m[0][0] - m[1][1]) * 2.0;
+        q = float4((m[0][2] + m[2][0]) / s, (m[1][2] + m[2][1]) / s, 0.25 * s, (m[1][0] - m[0][1]) / s);
+    }
+    const float length_of = sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
+    if (length_of <= 0.0)
+        return float4(0.0, 0.0, 0.0, 1.0);
+    return q / length_of;
+}
+
+float4 quat_slerp_between(float4 a, float4 b, float t)
+{
+    float cos_theta = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
+    if (cos_theta < 0.0)
+    {
+        cos_theta = -cos_theta;
+        b = -b;
+    }
+    if (cos_theta > 0.9995)
+    {
+        const float4 mixed = float4(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t,
+                                    a.w + (b.w - a.w) * t);
+        const float length_of = sqrt(mixed.x * mixed.x + mixed.y * mixed.y + mixed.z * mixed.z + mixed.w * mixed.w);
+        return length_of <= 0.0 ? float4(0.0, 0.0, 0.0, 1.0) : mixed / length_of;
+    }
+    const float theta = acos(cos_theta);
+    const float sin_theta = sin(theta);
+    const float wa = sin((1.0 - t) * theta) / sin_theta;
+    const float wb = sin(t * theta) / sin_theta;
+    return float4(a.x * wa + b.x * wb, a.y * wa + b.y * wb, a.z * wa + b.z * wb, a.w * wa + b.w * wb);
+}
+
+float3 quat_rotate_by(float4 q, float3 v)
+{
+    const float3 u = q.xyz;
+    const float3 t = cross(u, v) + v * q.w;
+    return v + cross(u, t) * 2.0;
+}
+
+//   一个顶点的形态：偏移按它自己那一段依次叠加上去，权重是 0 的那一段不参与（与 CPU 那一侧同一个次序）。
+float3 shape_the_position(float3 rest, float4 shape)
+{
+    float3 position = rest;
+    [loop]
+    for (int k = 0; k < (int)shape.w; k++)
+    {
+        const float4 hit = morph_hits[(int)shape.z + k];
+        const int key = (int)hit.x;
+        const float weight = morph_weights[key >> 2][key & 3];
+        position = position + hit.yzw * weight;
+    }
+    return position;
+}
+
 VSOutput main(VSInput input)
 {
     VSOutput output;
-    output.clip_pos = mul(viewproj, float4(input.position, 1.0));
-    output.world_normal = input.normal;
+    const float3 position = shape_the_position(input.position, input.shape);
+    const int kind = (int)input.shape.x;
+    const int weights = (int)input.shape.y;
+
+    float3 skinned_position = position;
+    float3 skinned_normal = input.normal;
+    if (kind == 3 && weights >= 2)
+    {
+        //   SDEF：中心与两个偏移随权重摊平，旋转取两条骨的四元数 slerp，位移按各骨的权重加。
+        const float w0 = input.weight.x;
+        const float w1 = 1.0 - w0;
+        const row_major float4x4 m0 = bones[(int)input.bone.x];
+        const row_major float4x4 m1 = bones[(int)input.bone.y];
+        const float3 rw = input.sdef_r0 * w0 + input.sdef_r1 * w1;
+        const float3 r0 = input.sdef_c + input.sdef_r0 - rw;
+        const float3 r1 = input.sdef_c + input.sdef_r1 - rw;
+        const float3 cr0 = (input.sdef_c + r0) * 0.5;
+        const float3 cr1 = (input.sdef_c + r1) * 0.5;
+        const float4 rotation = quat_slerp_between(quat_from_matrix(m0), quat_from_matrix(m1), 1.0 - w0);
+        skinned_position = quat_rotate_by(rotation, position - input.sdef_c) + mul(m0, float4(cr0, 1.0)).xyz * w0 +
+                           mul(m1, float4(cr1, 1.0)).xyz * w1;
+        skinned_normal = normalize(quat_rotate_by(rotation, input.normal));
+    }
+    else if ((kind == 0 || kind == 3) && weights < 2)
+    {
+        //   SDEF 只有一条骨权重时与 BDEF1 同一支（CPU 那一侧也是从这个 case 穿过去的）。
+        if (weights == 1)
+        {
+            const row_major float4x4 m0 = bones[(int)input.bone.x];
+            skinned_position = mul(m0, float4(position, 1.0)).xyz;
+            skinned_normal = normalize(mul(m0, float4(input.normal, 0.0)).xyz);
+        }
+    }
+    else if (kind == 2)
+    {
+        float3 position_sum = float3(0.0, 0.0, 0.0);
+        float3 normal_sum = float3(0.0, 0.0, 0.0);
+        float weight_sum = 0.0;
+        [unroll]
+        for (int k = 0; k < 4; k++)
+        {
+            if (k >= weights)
+                continue;
+            const row_major float4x4 m = bones[(int)input.bone[k]];
+            position_sum = position_sum + mul(m, float4(position, 1.0)).xyz * input.weight[k];
+            normal_sum = normal_sum + mul(m, float4(input.normal, 0.0)).xyz * input.weight[k];
+            weight_sum += input.weight[k];
+        }
+        if (weight_sum > 0.0)
+        {
+            skinned_position = position_sum;
+            skinned_normal = normalize(normal_sum);
+        }
+    }
+    else if (kind == 0 || kind == 1)
+    {
+        //   BDEF1 带两条骨（资产里那一种）与 BDEF2 是同一份两骨混合：权重从第 0 格起算，另一条取 1 - w0。
+        const float w0 = input.weight.x;
+        const row_major float4x4 m0 = bones[(int)input.bone.x];
+        const row_major float4x4 m1 = weights >= 2 ? bones[(int)input.bone.y] : m0;
+        const float3 p0 = mul(m0, float4(position, 1.0)).xyz;
+        const float3 p1 = mul(m1, float4(position, 1.0)).xyz;
+        const float3 n0 = mul(m0, float4(input.normal, 0.0)).xyz;
+        const float3 n1 = mul(m1, float4(input.normal, 0.0)).xyz;
+        skinned_position = p0 * w0 + p1 * (1.0 - w0);
+        skinned_normal = normalize(n0 * w0 + n1 * (1.0 - w0));
+    }
+
+    output.clip_pos = mul(viewproj, float4(skinned_position, 1.0));
+    output.world_normal = skinned_normal;
     output.uv = input.uv;
-    //   装配交过来的顶点已经是世界坐标，这一格随顶点一起交出去。
-    output.world_position = input.position;
+    //   蒙出来的位置已经是世界坐标，这一格随顶点一起交出去。
+    output.world_position = skinned_position;
     //   法线跟着相机那一格走：视空间的法线是球面 uv 的取样依据，而 w = 0 就是"只取旋转部分、不平移"。
-    output.view_normal = mul(view, float4(input.normal, 0.0)).xyz;
+    output.view_normal = mul(view, float4(skinned_normal, 0.0)).xyz;
     return output;
 }
 )Hlsl";
@@ -554,9 +741,14 @@ void RenderCore::drop_geometry() {
     material_resources_.clear();
     delete material_buffer_;
     material_buffer_ = nullptr;
-    for (QRhiBuffer *buffer : vertex_buffers_)
-        delete buffer;
-    vertex_buffers_.clear();
+    for (InstanceBuffers &resident : skinned_) {
+        delete resident.vertices;
+        delete resident.attributes;
+        delete resident.morph_hits;
+        delete resident.bone_matrices;
+        delete resident.morph_weights;
+    }
+    skinned_.clear();
     for (QRhiBuffer *buffer : index_buffers_)
         delete buffer;
     index_buffers_.clear();
@@ -673,12 +865,32 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
         return false;
     }
 
-    //   建管线时还不知道这一帧有几段材质，但着色资源的布局必须是一份"相机 + 一段材质"的样子：
-    //   这一份占位只给布局看，从不拿来画（内容从未上传），绘制时用的是每段自己那一份。
+    //   建管线时还不知道这一帧有几段材质，但着色资源的布局必须是一份"相机 + 一段材质 + 一条骨矩阵流 +
+    //   一条形态权重 + 一条形态偏移表"的样子：这一份占位只给布局看，从不拿来画（内容从未上传），
+    //   绘制时用的是每段自己那一份。
     placeholder_material_buffer_ =
         graphics->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, kMaterialUniformStride);
     if (!placeholder_material_buffer_->create()) {
         *failure = "[FAIL] viewport: cannot create the placeholder material uniform buffer";
+        return false;
+    }
+    placeholder_bone_buffer_ = graphics->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer,
+                                                   static_cast<quint32>(kSkinBoneLimit * sizeof(Mat4)));
+    if (placeholder_bone_buffer_ == nullptr || !placeholder_bone_buffer_->create()) {
+        *failure = "[FAIL] viewport: cannot create the placeholder bone matrix buffer";
+        return false;
+    }
+    placeholder_morph_weight_buffer_ = graphics->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer,
+                                                           static_cast<quint32>(kSkinMorphRows * sizeof(float) * 4));
+    if (placeholder_morph_weight_buffer_ == nullptr || !placeholder_morph_weight_buffer_->create()) {
+        *failure = "[FAIL] viewport: cannot create the placeholder morph weight buffer";
+        return false;
+    }
+    placeholder_morph_hit_buffer_ =
+        graphics->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::StorageBuffer,
+                            static_cast<quint32>(cpu_render::kMorphHitFloats * sizeof(float) * 4));
+    if (placeholder_morph_hit_buffer_ == nullptr || !placeholder_morph_hit_buffer_->create()) {
+        *failure = "[FAIL] viewport: cannot create the placeholder morph offset buffer";
         return false;
     }
     //   相机那一格两个阶段都要：顶点着色器要 viewproj，片元着色器要 eye。
@@ -693,18 +905,33 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
                                                    textures_.generated_ramp(), textures_.ramp_sampler()),
          //   没有球面图的材质绑的是 1x1 白：布局里这一格必须在，模式为 0 时着色器不采它。
          QRhiShaderResourceBinding::sampledTexture(4, QRhiShaderResourceBinding::FragmentStage, textures_.white(),
-                                                   textures_.sampler())});
+                                                   textures_.sampler()),
+         //   顶点阶段那三格：这一拍的骨矩阵流、这一拍的形态权重、常驻的形态偏移表。
+         QRhiShaderResourceBinding::uniformBuffer(5, QRhiShaderResourceBinding::VertexStage, placeholder_bone_buffer_),
+         QRhiShaderResourceBinding::uniformBuffer(6, QRhiShaderResourceBinding::VertexStage,
+                                                  placeholder_morph_weight_buffer_),
+         QRhiShaderResourceBinding::bufferLoad(7, QRhiShaderResourceBinding::VertexStage,
+                                               placeholder_morph_hit_buffer_)});
     if (!placeholder_material_resources_->create()) {
         *failure = "[FAIL] viewport: cannot create the shader resource bindings of the material uniform";
         return false;
     }
 
+    //   两条顶点缓冲：静置顶点流（位置 / 法线 / uv）与每顶点的那条蒙皮属性（骨下标、权重、种类与形态那一段、
+    //   SDEF 三组）。蒙皮的算式在顶点着色器里，于是这一批每拍要换的只有骨矩阵与形态权重两条 uniform。
     QRhiVertexInputLayout layout;
-    layout.setBindings({QRhiVertexInputBinding(cpu_render::kViewportVertexStride)});
+    layout.setBindings({QRhiVertexInputBinding(cpu_render::kViewportVertexStride),
+                        QRhiVertexInputBinding(cpu_render::kSkinAttributeStride)});
     layout.setAttributes({
         QRhiVertexInputAttribute(0, 0, QRhiVertexInputAttribute::Float3, kPositionOffset),
         QRhiVertexInputAttribute(0, 1, QRhiVertexInputAttribute::Float3, kNormalOffset),
         QRhiVertexInputAttribute(0, 2, QRhiVertexInputAttribute::Float2, kUvOffset),
+        QRhiVertexInputAttribute(1, 3, QRhiVertexInputAttribute::Float4, kSkinBonesOffset),
+        QRhiVertexInputAttribute(1, 4, QRhiVertexInputAttribute::Float4, kSkinWeightsOffset),
+        QRhiVertexInputAttribute(1, 5, QRhiVertexInputAttribute::Float4, kSkinShapeOffset),
+        QRhiVertexInputAttribute(1, 6, QRhiVertexInputAttribute::Float3, kSkinSdefCenterOffset),
+        QRhiVertexInputAttribute(1, 7, QRhiVertexInputAttribute::Float3, kSkinSdefOffset0Offset),
+        QRhiVertexInputAttribute(1, 8, QRhiVertexInputAttribute::Float3, kSkinSdefOffset1Offset),
     });
 
     //   四格：(剔除 / 不剔除) × (不透明 / 半透明)。四格共用同一份 srb 布局与同一份着色器，只差剔除与
@@ -840,84 +1067,190 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
     }
     //   每一族按身份分别决定重建什么：身份没变就留着上一拍那一份缓冲（不重建、不重传）。
     //   实例的个数变了，缓冲与身份就配不上了，对不上就整批重来。
-    if (vertex_buffers_.size() != frame.instances.size())
+    if (skinned_.size() != frame.instances.size())
         drop_geometry();
-    vertex_buffers_.resize(frame.instances.size(), nullptr);
+    skinned_.resize(frame.instances.size());
     index_buffers_.resize(frame.instances.size(), nullptr);
     index_counts_.resize(frame.instances.size(), 0);
     asset_geometry_ids_.resize(frame.instances.size(), 0);
 
     QRhiResourceUpdateBatch *batch = graphics_->nextResourceUpdateBatch();
     Upload tally;
-    //   顶点流：批次身份变了才重传。身份没变 = 姿态没变 = 那一批顶点字节已经在设备上了。
-    const bool the_batch_is_the_same = !last_batch_identity_.empty() && last_batch_identity_ == frame.batch_identity;
     //   凭什么跳过：这一格记的是**这一拍真的没做的事**的理由（没有东西可放进去的那一份）。
     std::vector<std::string> skipped;
-    //   这一条前提写在代码旁边：可覆写的顶点缓冲（容量不变就复用）只在 Direct3D11 那一格成立，
+    //   这一条前提写在代码旁边：可覆写的缓冲（容量不变就复用）只在 Direct3D11 那一格成立，
     //   别的后端退回每拍新建。后端名是产品已有的判断给的那一格，这里不另开一个开关。
     const bool the_updatable_buffer_holds = the_backend_name(graphics_) == kDirect3D11BackendName;
     //   这一拍每一份实例的资产几何身份（材质段那一族拿它当自己的身份）。
     std::vector<std::size_t> current_asset_geometry_ids;
     current_asset_geometry_ids.reserve(frame.instances.size());
+    //   这一拍有没有新建过一份"每拍那一半"的缓冲：逐段的着色资源指向它，于是那些资源得跟着重建。
+    bool a_beat_buffer_was_created = false;
     for (std::size_t at = 0; at < frame.instances.size(); at++) {
         const RenderCoreInstance &instance = frame.instances[at];
+        InstanceBuffers &resident = skinned_[at];
+        const std::string name = "instance " + std::to_string(instance.index);
         const std::size_t vertex_bytes = instance.vertex_floats * sizeof(float);
+        const std::size_t attribute_bytes = instance.attribute_floats * sizeof(float);
         tally.vertex_bytes += vertex_bytes;
         tally.index_bytes += instance.index_count * sizeof(std::uint32_t);
         tally.instances += 1;
         current_asset_geometry_ids.push_back(instance.asset_geometry_id);
-        //   顶点流：批次身份变了就重传（整条流）。容量不变就复用上一拍那一份缓冲（可覆写的那一格
-        //   只在 Direct3D11 成立）。身份没变就一个字节也不传：那些字节已经在设备上。
-        if (instance.vertices != nullptr && instance.vertex_floats > 0) {
-            QRhiBuffer *vertex_buffer = vertex_buffers_[at];
-            if (the_batch_is_the_same && vertex_buffer != nullptr) {
-                skipped.push_back("instance " + std::to_string(instance.index) +
-                                  ": the vertex stream hit (the batch identity did not change: the pose did"
-                                  " not change, the vertex bytes are already on the device)");
-            } else {
-                const bool reusable = the_updatable_buffer_holds && vertex_buffer != nullptr &&
-                                      static_cast<std::size_t>(vertex_buffer->size()) == vertex_bytes;
-                if (reusable) {
-                    batch->updateDynamicBuffer(vertex_buffer, 0, vertex_bytes, instance.vertices);
-                    skipped.push_back(
-                        "instance " + std::to_string(instance.index) +
-                        ": the vertex buffer was reused (the capacity did not change), the whole stream was"
-                        " still uploaded");
-                } else {
-                    delete vertex_buffer;
-                    vertex_buffer = nullptr;
-                    vertex_buffers_[at] = nullptr;
-                    QRhiBuffer *fresh =
-                        graphics_->newBuffer(the_updatable_buffer_holds ? QRhiBuffer::Dynamic : QRhiBuffer::Immutable,
-                                             QRhiBuffer::VertexBuffer, static_cast<quint32>(vertex_bytes));
-                    if (!fresh->create()) {
-                        *failure = "[FAIL] viewport: cannot create the vertex buffer (" + std::to_string(vertex_bytes) +
-                                   " bytes, instance " + std::to_string(instance.index) + ")";
-                        delete fresh;
-                        return false;
-                    }
-                    if (static_cast<std::size_t>(fresh->size()) != vertex_bytes) {
-                        *failure = "[FAIL] viewport: instance " + std::to_string(instance.index) +
-                                   " has vertex buffer size " + std::to_string(fresh->size()) +
-                                   " which does not match the " + std::to_string(vertex_bytes) +
-                                   " bytes about to be uploaded";
-                        delete fresh;
-                        return false;
-                    }
-                    if (the_updatable_buffer_holds)
-                        batch->updateDynamicBuffer(fresh, 0, vertex_bytes, instance.vertices);
-                    else
-                        batch->uploadStaticBuffer(fresh, instance.vertices);
-                    vertex_buffer = fresh;
-                    tally.facts.created_vertex_buffers += 1;
+        //   不变的那一半（静置顶点流与每顶点的蒙皮属性）：按资产几何的身份命中。身份没变 = 这几条字节
+        //   已经在设备上，于是这一拍一个字节也不传 —— 换帧、换姿态都不动它。
+        const bool the_still_hits =
+            instance.asset_geometry_id != 0 && resident.asset_geometry_id == instance.asset_geometry_id &&
+            resident.vertex_bytes == vertex_bytes && resident.attribute_bytes == attribute_bytes;
+        if (the_still_hits) {
+            skipped.push_back(name + ": the still mesh hit (the asset geometry #" +
+                              std::to_string(instance.asset_geometry_id) +
+                              " is the same one: the rest vertex stream and its skin attributes are already on"
+                              " the device)");
+        } else if (instance.vertices != nullptr && instance.vertex_floats > 0) {
+            const auto a_static_buffer = [&](QRhiBuffer **slot, const void *bytes, std::size_t count,
+                                             const std::string &what) {
+                delete *slot;
+                *slot = nullptr;
+                QRhiBuffer *fresh =
+                    graphics_->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::VertexBuffer, static_cast<quint32>(count));
+                if (fresh == nullptr || !fresh->create()) {
+                    delete fresh;
+                    *failure = "[FAIL] viewport: cannot create the " + what + " (" + std::to_string(count) +
+                               " bytes, " + name + ")";
+                    return false;
                 }
-                vertex_buffers_[at] = vertex_buffer;
-                tally.facts.uploaded_vertex_bytes += vertex_bytes;
+                batch->uploadStaticBuffer(fresh, bytes);
+                *slot = fresh;
+                return true;
+            };
+            const std::string creation =
+                "the " + std::string(instance.asset_geometry_id != resident.asset_geometry_id ? "asset geometry changed"
+                                                                                              : "buffer size changed");
+            if (!a_static_buffer(&resident.vertices, instance.vertices, vertex_bytes, "vertex buffer"))
+                return false;
+            tally.facts.created_vertex_buffers += 1;
+            tally.facts.uploaded_vertex_bytes += vertex_bytes;
+            resident.vertex_bytes = vertex_bytes;
+            resident.asset_geometry_id = instance.asset_geometry_id;
+            if (instance.skin_attributes != nullptr && attribute_bytes > 0) {
+                if (!a_static_buffer(&resident.attributes, instance.skin_attributes, attribute_bytes,
+                                     "skin attribute buffer"))
+                    return false;
+                tally.facts.created_skin_attribute_buffers += 1;
+                tally.facts.uploaded_skin_attribute_bytes += attribute_bytes;
+                resident.attribute_bytes = attribute_bytes;
             }
+            if (instance.morph_hits != nullptr && instance.morph_hit_count > 0) {
+                const std::size_t hit_bytes =
+                    instance.morph_hit_count * static_cast<std::size_t>(cpu_render::kMorphHitFloats) * sizeof(float);
+                delete resident.morph_hits;
+                resident.morph_hits = nullptr;
+                QRhiBuffer *fresh = graphics_->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::StorageBuffer,
+                                                         static_cast<quint32>(hit_bytes));
+                if (fresh == nullptr || !fresh->create()) {
+                    delete fresh;
+                    *failure = "[FAIL] viewport: cannot create the morph offset buffer (" + std::to_string(hit_bytes) +
+                               " bytes, " + name + ")";
+                    return false;
+                }
+                batch->uploadStaticBuffer(fresh, instance.morph_hits);
+                resident.morph_hits = fresh;
+                resident.morph_hit_count = instance.morph_hit_count;
+                tally.facts.created_skin_attribute_buffers += 1;
+                tally.facts.uploaded_skin_attribute_bytes += hit_bytes;
+            }
+            skipped.push_back(name + ": the still mesh was transferred (" + creation +
+                              "): the rest vertex stream and its skin attributes go up once per asset");
         } else {
-            delete vertex_buffers_[at];
-            vertex_buffers_[at] = nullptr;
-            skipped.push_back("instance " + std::to_string(instance.index) + " carries no vertex stream");
+            delete resident.vertices;
+            resident.vertices = nullptr;
+            delete resident.attributes;
+            resident.attributes = nullptr;
+            delete resident.morph_hits;
+            resident.morph_hits = nullptr;
+            resident.asset_geometry_id = 0;
+            resident.vertex_bytes = 0;
+            resident.attribute_bytes = 0;
+            resident.morph_hit_count = 0;
+            skipped.push_back(name + " carries no still mesh");
+        }
+
+        //   每拍变的那一半（骨矩阵流与形态权重）：按版本号命中。版本没变 = 这一份骨矩阵流已经在设备上。
+        const std::string version =
+            instance.bone_stream_version == nullptr ? std::string() : instance.bone_stream_version;
+        if (instance.bone_count + 1 > kSkinBoneLimit) {
+            *failure = "[FAIL] viewport: " + name + " carries " + std::to_string(instance.bone_count) +
+                       " bone(s) and the bone matrix stream of one skeleton holds " +
+                       std::to_string(kSkinBoneLimit - 1) + ": refuse to draw it with a stream that would be cut short";
+            return false;
+        }
+        if (instance.morph_weight_count > kSkinMorphLimit) {
+            *failure = "[FAIL] viewport: " + name + " carries " + std::to_string(instance.morph_weight_count) +
+                       " morph weight(s) and the morph weight stream holds " + std::to_string(kSkinMorphLimit) +
+                       ": refuse to draw it with a stream that would be cut short";
+            return false;
+        }
+        const std::size_t bone_bytes = (instance.bone_count + 1) * sizeof(Mat4);
+        const std::size_t weight_rows = (instance.morph_weight_count + 3) / 4;
+        const std::size_t weight_bytes = weight_rows * 4 * sizeof(float);
+        if (resident.bone_matrices != nullptr && resident.morph_weights != nullptr &&
+            version == resident.bone_stream_version) {
+            skipped.push_back(name + ": the bone matrix stream hit (the version '" + version +
+                              "' did not change: the bone matrices and the morph weights are already on the device)");
+        } else {
+            if (resident.bone_matrices == nullptr || !the_updatable_buffer_holds) {
+                delete resident.bone_matrices;
+                resident.bone_matrices = nullptr;
+                delete resident.morph_weights;
+                resident.morph_weights = nullptr;
+            }
+            if (resident.bone_matrices == nullptr) {
+                resident.bone_matrices = graphics_->newBuffer(
+                    the_updatable_buffer_holds ? QRhiBuffer::Dynamic : QRhiBuffer::Immutable, QRhiBuffer::UniformBuffer,
+                    static_cast<quint32>(kSkinBoneLimit * sizeof(Mat4)));
+                if (resident.bone_matrices == nullptr || !resident.bone_matrices->create()) {
+                    *failure = "[FAIL] viewport: cannot create the bone matrix buffer (" +
+                               std::to_string(kSkinBoneLimit * sizeof(Mat4)) + " bytes, " + name + ")";
+                    return false;
+                }
+                tally.facts.created_bone_matrix_buffers += 1;
+                a_beat_buffer_was_created = true;
+            }
+            if (resident.morph_weights == nullptr) {
+                resident.morph_weights = graphics_->newBuffer(
+                    the_updatable_buffer_holds ? QRhiBuffer::Dynamic : QRhiBuffer::Immutable, QRhiBuffer::UniformBuffer,
+                    static_cast<quint32>(kSkinMorphRows * 4 * sizeof(float)));
+                if (resident.morph_weights == nullptr || !resident.morph_weights->create()) {
+                    *failure = "[FAIL] viewport: cannot create the morph weight buffer (" +
+                               std::to_string(kSkinMorphRows * 4 * sizeof(float)) + " bytes, " + name + ")";
+                    return false;
+                }
+                tally.facts.created_bone_matrix_buffers += 1;
+                a_beat_buffer_was_created = true;
+            }
+            //   只传这一具骨架真的有的那几行：骨数加最后那一行单位矩阵（形态权重同理，只传用到的那几行）。
+            if (instance.bone_matrices != nullptr && bone_bytes > 0) {
+                if (the_updatable_buffer_holds)
+                    batch->updateDynamicBuffer(resident.bone_matrices, 0, bone_bytes, instance.bone_matrices);
+                else
+                    batch->uploadStaticBuffer(resident.bone_matrices, 0, static_cast<quint32>(bone_bytes),
+                                              instance.bone_matrices);
+                tally.bone_matrix_bytes += bone_bytes;
+                tally.facts.uploaded_bone_matrix_bytes += bone_bytes;
+            }
+            if (instance.morph_weights != nullptr && weight_bytes > 0) {
+                if (the_updatable_buffer_holds)
+                    batch->updateDynamicBuffer(resident.morph_weights, 0, weight_bytes, instance.morph_weights);
+                else
+                    batch->uploadStaticBuffer(resident.morph_weights, 0, static_cast<quint32>(weight_bytes),
+                                              instance.morph_weights);
+                tally.morph_weight_bytes += weight_bytes;
+                tally.facts.uploaded_morph_weight_bytes += weight_bytes;
+            }
+            resident.bone_stream_version = version;
+            skipped.push_back(name + ": the bone matrix stream was transferred (the version became '" + version +
+                              "'): " + std::to_string(bone_bytes) + " byte(s) of bone matrices and " +
+                              std::to_string(weight_bytes) + " byte(s) of morph weights");
         }
         //   索引流：身份（这一份实例的资产几何）没变就命中 —— 不重建、不重传。
         const std::size_t index_bytes = instance.index_count * sizeof(std::uint32_t);
@@ -967,8 +1300,9 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
     for (const RenderCoreInstance &instance : frame.instances)
         segments += segment_count_of(instance);
     //   材质段那一族：身份（每一份实例的资产几何）没变就留着上一拍那一份 uniform 缓冲与逐段的着色资源。
+    //   逐段的着色资源里还接着这一份实例的骨矩阵流与形态权重，那两条缓冲新建过就一并重建。
     const bool the_materials_hit = material_buffer_ != nullptr && material_resources_.size() == segments &&
-                                   asset_geometry_ids_ == current_asset_geometry_ids;
+                                   asset_geometry_ids_ == current_asset_geometry_ids && !a_beat_buffer_was_created;
     if (!the_materials_hit) {
         for (QRhiShaderResourceBindings *resources : material_resources_)
             delete resources;
@@ -994,7 +1328,8 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
         std::size_t built_in_toons = 0;
         std::size_t subtexture_materials = 0;
         std::vector<std::string> said;
-        for (const RenderCoreInstance &instance : frame.instances) {
+        for (std::size_t instance_at = 0; instance_at < frame.instances.size(); instance_at++) {
+            const RenderCoreInstance &instance = frame.instances[instance_at];
             const std::string model_path =
                 instance.model_path == nullptr ? std::string() : std::string(instance.model_path);
             for (std::size_t slot = 0; slot < segment_count_of(instance); slot++, at++) {
@@ -1097,6 +1432,7 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                         }
                     }
                 }
+                const InstanceBuffers &resident = skinned_[instance_at];
                 QRhiShaderResourceBindings *resources = graphics_->newShaderResourceBindings();
                 resources->setBindings(
                     {QRhiShaderResourceBinding::uniformBuffer(0, camera_stages(), uniform_buffer_),
@@ -1108,7 +1444,15 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                                                                textures_.ramp_sampler()),
                      QRhiShaderResourceBinding::sampledTexture(4, QRhiShaderResourceBinding::FragmentStage,
                                                                sphere == nullptr ? textures_.white() : sphere,
-                                                               textures_.sampler())});
+                                                               textures_.sampler()),
+                     //   顶点阶段那三格：这一份实例这一拍的骨矩阵流与形态权重，加上随资产常驻的形态偏移表。
+                     QRhiShaderResourceBinding::uniformBuffer(5, QRhiShaderResourceBinding::VertexStage,
+                                                              resident.bone_matrices),
+                     QRhiShaderResourceBinding::uniformBuffer(6, QRhiShaderResourceBinding::VertexStage,
+                                                              resident.morph_weights),
+                     QRhiShaderResourceBinding::bufferLoad(
+                         7, QRhiShaderResourceBinding::VertexStage,
+                         resident.morph_hits != nullptr ? resident.morph_hits : placeholder_morph_hit_buffer_)});
                 if (!resources->create()) {
                     *failure = "[FAIL] viewport: cannot create the shader resource bindings of material segment " +
                                std::to_string(at) + " (instance " + std::to_string(instance.index) + ", material " +
@@ -1166,7 +1510,6 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
         skipped.push_back("this batch carries no world line");
     }
     world_line_identity_ = frame.world_line_identity;
-    last_batch_identity_ = frame.batch_identity;
     if (skipped.empty()) {
         tally.facts.skipped = "nothing was skipped";
     } else {
@@ -1258,14 +1601,18 @@ void RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame) {
     //   选中的那一条只在换段时才重新绑定；段与段之间不排序，画的顺序就是资产里材质的顺序。
     QRhiGraphicsPipeline *bound = nullptr;
     std::size_t segment = 0;
-    for (std::size_t i = 0; i < vertex_buffers_.size() && i < frame.instances.size(); i++) {
+    for (std::size_t i = 0; i < skinned_.size() && i < frame.instances.size(); i++) {
         const RenderCoreInstance &instance = frame.instances[i];
         const std::size_t segments = segment_count_of(instance);
-        if (vertex_buffers_[i] == nullptr || index_buffers_[i] == nullptr || index_counts_[i] == 0) {
+        const InstanceBuffers &resident = skinned_[i];
+        if (resident.vertices == nullptr || resident.attributes == nullptr || resident.bone_matrices == nullptr ||
+            resident.morph_weights == nullptr || index_buffers_[i] == nullptr || index_counts_[i] == 0) {
             segment += segments;
             continue;
         }
-        const QRhiCommandBuffer::VertexInput input(vertex_buffers_[i], 0);
+        //   两条顶点缓冲：静置网格与每顶点的那条蒙皮属性；那两半每拍变的东西在着色资源里。
+        const QRhiCommandBuffer::VertexInput inputs[2] = {QRhiCommandBuffer::VertexInput(resident.vertices, 0),
+                                                          QRhiCommandBuffer::VertexInput(resident.attributes, 0)};
         for (std::size_t slot = 0; slot < segments && segment + slot < material_resources_.size(); slot++) {
             const cpu_render::MaterialSegment &material = instance.materials[slot];
             if (material.index_count == 0)
@@ -1277,7 +1624,7 @@ void RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame) {
                 bound = wanted;
             }
             cb->setShaderResources(material_resources_[segment + slot]);
-            cb->setVertexInput(0, 1, &input, index_buffers_[i], material.index_offset * sizeof(quint32),
+            cb->setVertexInput(0, 2, inputs, index_buffers_[i], material.index_offset * sizeof(quint32),
                                QRhiCommandBuffer::IndexUInt32);
             cb->drawIndexed(material.index_count);
         }

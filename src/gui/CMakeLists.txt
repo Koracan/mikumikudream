@@ -10,6 +10,7 @@ set(MMDM_GPU_RENDER_SOURCES
   "${CMAKE_SOURCE_DIR}/src/gpu_render/gpu_frame.cpp"
   "${CMAKE_SOURCE_DIR}/src/gpu_render/offscreen_frame.cpp"
   "${CMAKE_SOURCE_DIR}/src/gpu_render/render_core.cpp"
+  "${CMAKE_SOURCE_DIR}/src/gpu_render/skin_arms.cpp"
   "${CMAKE_SOURCE_DIR}/src/gpu_render/texture_table.cpp"
   "${CMAKE_SOURCE_DIR}/src/gpu_render/viewport_rhi.cpp"
   "${CMAKE_SOURCE_DIR}/src/gpu_render/interface_layer_renderers.cpp")
