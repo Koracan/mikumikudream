@@ -457,6 +457,7 @@ def state_cells(text):
 
 
 FIXTURE = [call(name, **params) for name, params in door(FIXTURE_MODEL, FIXTURE_MOTION)]
+FIRST_OP = len(FIXTURE)
 SCRUB = FIXTURE + [call("set_frame", frame=5), call("set_frame", frame=9), call("set_frame", frame=0)]
 
 
@@ -585,9 +586,11 @@ class ViewportPixelTest(ProbeCase):
         smoke = run_gui("--smoke-test")
         size = smoke_viewport_size(smoke)
         self.assertIsNotNone(size, text_of(smoke))
-        proc = run_probe(*(FIXTURE + [call("set_frame", frame=5)]))
+        #   这一条比的是"两边装配出同一台相机"：命令行那条入口（viewport_dump --model --motion）把这份文件的两半都装上，
+        #   所以探针这边也要走镜头门装一次镜头轨 —— 一个场景的镜头轨只有 open_camera 写它，门自己不会顺手带。
+        proc = run_probe(*(FIXTURE + [call("open_camera", path=FIXTURE_MOTION), call("set_frame", frame=5)]))
         self.assertEqual(proc.returncode, 0, text_of(proc))
-        line = viewports(proc)[3]
+        line = viewports(proc)[FIRST_OP + 1]
         dump = run_cli("viewport_dump", "--output", dump_path("dump-5.json"),
                        "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
                        "--frame", "5", "--viewport-size", "%dx%d" % size)
@@ -609,7 +612,7 @@ class ScrubbingTest(ProbeCase):
         self.assertEqual(proc.returncode, 0, text_of(proc))
         previous = None
         seen = []
-        for index in range(6):
+        for index in range(len(SCRUB)):
             _, viewport, _ = self.assert_viewport_and_timeline_invariant(
                 proc, index, previous=previous)
             if batch_of(viewport) != "-":
@@ -617,25 +620,25 @@ class ScrubbingTest(ProbeCase):
             previous = viewport
         self.assertGreaterEqual(len(set(seen)), 3,
                                 "not a single scrub changed the upload batch (the image does not follow): %s" % seen)
-        self.assertNotEqual(batch_of(viewports(proc)[3]),
-                            batch_of(viewports(proc)[4]), "the bytes of frame 5 and frame 9 are the same?")
+        self.assertNotEqual(batch_of(viewports(proc)[FIRST_OP]),
+                            batch_of(viewports(proc)[FIRST_OP + 1]), "the bytes of frame 5 and frame 9 are the same?")
 
     def test_scrubbing_to_n_equals_running_from_the_start_to_n(self):
         direct = run_probe(*(FIXTURE + [call("set_frame", frame=5)]))
         walked = run_probe(*(FIXTURE + [call("set_frame", frame=frame) for frame in (1, 2, 3, 4, 5)]))
         self.assertEqual(direct.returncode, 0, text_of(direct))
         self.assertEqual(walked.returncode, 0, text_of(walked))
-        straight = batch_of(viewports(direct)[3])
-        self.assertRegex(straight, "^%s$" % HEX64, viewports(direct)[3]["raw"])
-        self.assertEqual(straight, batch_of(viewports(walked)[7]),
+        straight = batch_of(viewports(direct)[FIRST_OP])
+        self.assertRegex(straight, "^%s$" % HEX64, viewports(direct)[FIRST_OP]["raw"])
+        self.assertEqual(straight, batch_of(viewports(walked)[FIRST_OP + 4]),
                          "scrubbing straight to frame 5 and walking there yield different bytes:\n%s\n%s"
-                         % (viewports(direct)[3]["raw"], viewports(walked)[7]["raw"]))
+                         % (viewports(direct)[FIRST_OP]["raw"], viewports(walked)[FIRST_OP + 4]["raw"]))
         rewound = run_probe(*(FIXTURE + [call("set_frame", frame=5), call("set_frame", frame=8),
                                           call("set_frame", frame=5)]))
         self.assertEqual(rewound.returncode, 0, text_of(rewound))
-        self.assertEqual(batch_of(viewports(rewound)[5]), straight,
+        self.assertEqual(batch_of(viewports(rewound)[FIRST_OP + 2]), straight,
                          "after 5 -> 8 -> 5 what was handed over is not the bytes of frame 5 (on a frame-cache hit the evaluator is still sitting on frame 8 "
-                         "-- this is exactly the false green this ticket measured on the window path):\n%s" % viewports(rewound)[5]["raw"])
+                         "-- this is exactly the false green this ticket measured on the window path):\n%s" % viewports(rewound)[FIRST_OP + 2]["raw"])
 
     def test_the_frame_cache_only_accelerates_bit_for_bit(self):
         ops = [call("set_frame", frame=frame) for frame in (5, 8, 2, 5)]
@@ -653,13 +656,13 @@ class ScrubbingTest(ProbeCase):
     def test_playback_advances_the_session_and_the_viewport_follows(self):
         proc = run_probe(*(FIXTURE + [call("set_frame", frame=5), call("play", ticks=3)]))
         self.assertEqual(proc.returncode, 0, text_of(proc))
-        _, play_view, play_time = self.assert_viewport_and_timeline_invariant(proc, 4,
-                                                                            previous=viewports(proc)[3],
+        _, play_view, play_time = self.assert_viewport_and_timeline_invariant(proc, FIRST_OP + 1,
+                                                                            previous=viewports(proc)[FIRST_OP],
                                                                             advanced_by=3)
         self.assertEqual(play_view["conclusion_frame"], "8", play_view["raw"])
         self.assertEqual(play_time["frame"], "8", play_time["raw"])
         self.assertEqual(play_time["playing"], "0", play_time["raw"])
-        self.assertNotEqual(batch_digest(proc, 4), batch_digest(proc, 3),
+        self.assertNotEqual(batch_digest(proc, FIRST_OP + 1), batch_digest(proc, FIRST_OP),
                             "playing on from frame 5 to frame 8 has to hand over other bytes: %s"
                             % play_view["raw"])
 

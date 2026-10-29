@@ -341,13 +341,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                     meta_.log.push_back("[INFO] " + carrier_identical_text(carrier_));
                 } else {
                     meta_.log.push_back("[WARN] " + carrier_not_reproducible_text(carrier_));
-                    meta_.log.push_back(
-                        "[WARN] timeline: this verdict from loading stays in the session (carrier); the write-back path"
-                        " says it again verbatim - the GUI does NOT refuse to save: destroying what the user just did is worse than a few"
-                        " bytes changing while saying so clearly (the CLI motion_set_key does refuse on the same file, that is a deliberate"
-                        " difference; the naming on the GUI side is produced by"
-                        " carrier_not_reproducible_text() in src/session/edit_seam.h). What is compared here is the SOURCE MOTION FILE,"
-                        " and the motion embedded in the project file is that source AFTER the edits");
+                    meta_.log.push_back(carrier_stays_in_the_session_text());
                 }
             } else {
                 carrier_.unchecked_reason =
@@ -801,6 +795,7 @@ bool TimelineSession::load_motion_into(std::size_t model, const std::string &pat
                 log_.push_back("[INFO] " + carrier_identical_text(carrier_));
             } else {
                 log_.push_back("[WARN] " + carrier_not_reproducible_text(carrier_));
+                log_.push_back(carrier_stays_in_the_session_text());
             }
         } else {
             carrier_.unchecked_reason = "the original bytes of the imported motion cannot be read (" + source_error +

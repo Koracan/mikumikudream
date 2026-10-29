@@ -47,6 +47,9 @@ struct CarrierVerdict {
 };
 
 std::string carrier_not_reproducible_text(const CarrierVerdict &verdict);
+//   判词之后那一段：这一份动作留在会话里、写回去时同一句还会说一遍，以及"GUI 为什么不拒绝存盘"。两条装载路
+//   （工程文件那一路与动作那道门）说的是同一段话，所以它只写在这一处。
+std::string carrier_stays_in_the_session_text();
 std::string carrier_identical_text(const CarrierVerdict &verdict);
 
 struct EditOutcome {
