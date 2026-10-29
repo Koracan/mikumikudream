@@ -10,6 +10,7 @@ namespace mmdm {
 //   reading below is its only copy, and no document holds a second one.
 enum class IdentityRow {
     EditVersion,
+    ModelEditVersion,
     GestureVersion,
     PoseSerial,
     AssetIdentity,

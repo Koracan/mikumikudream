@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -493,9 +494,25 @@ class TimelineSession {
     std::string frame_identity(FrameIndex frame) const;
     long long session_sequence() const { return session_sequence_; }
 
-    void note_edit_data_may_have_changed() { edit_version_++; }
+    //   The one advancing point of the edit version: the edit data of the model named here is not what it
+    //   was, or (no model named) the scene's own edit data moved -- the order, the camera track, a model
+    //   coming or going. The model named moves its own number with the session's merged one; one door, so
+    //   the two can never drift apart.
+    void note_edit_data_may_have_changed(std::optional<std::size_t> model = std::nullopt) {
+        edit_version_++;
+        if (model && *model < model_edit_versions_.size())
+            model_edit_versions_[*model]++;
+    }
 
+    //   The merged edit version, which every reader that answers for the whole session keeps reading: "has
+    //   any model moved". It no longer decides which model is rebuilt -- that is each model's own identity.
     long long edit_version() const { return edit_version_; }
+    //   One model's own edit version: an edit that names another model does not move it.
+    long long edit_version_of(std::size_t model) const {
+        return model < model_edit_versions_.size() ? model_edit_versions_[model] : 0;
+    }
+    //   One number per model, in scene order (the per-model rows of a reading).
+    const std::vector<long long> &model_edit_versions() const { return model_edit_versions_; }
     //   这一趟算了几份内容摘要（一帧的全模型摘要算一份）。默认路径（播放、切帧、一次手势）上它是 0：
     //   只有点名要它的请求才会让它长。
     long long content_digests_computed() const { return content_digests_computed_; }
@@ -514,7 +531,6 @@ class TimelineSession {
     bool has_ik_graph(std::size_t model) const;
     const IkConstraintGraph *ik_graph_of(std::size_t model) const;
     IkConstraintGraph *ik_graph_for_write_back(std::size_t model) {
-        note_edit_data_may_have_changed();
         return has_ik_graph(model) ? &slot_at(model).graph : nullptr;
     }
     std::string ik_graph_text(std::size_t model) const;
@@ -642,10 +658,7 @@ class TimelineSession {
 
     // 只许一个世界：GUI 里直接改 Scene/Motion/BoneTrack 的代码都是缺陷。
 
-    Scene &scene_for_write_back() {
-        note_edit_data_may_have_changed();
-        return scene_;
-    }
+    Scene &scene_for_write_back() { return scene_; }
 
     EditStack &undo_stack() { return undo_stack_; }
     const EditStack &undo_stack() const { return undo_stack_; }
@@ -661,7 +674,10 @@ class TimelineSession {
     UndoOutcome undo(std::size_t model);
     UndoOutcome redo(std::size_t model);
 
-    MotionRange refresh_after_edit(std::size_t model);
+    //   The post-edit door: the edit data of this model moved (the_edit_data_changed says whether the operator
+    //   that ran names it as a change), so the derived quantities, the frame cache and the world are recomputed
+    //   and this model's edit version moves with them.
+    MotionRange refresh_after_edit(std::size_t model, bool the_edit_data_changed = true);
 
     //   换模型：这几格派生量按新的当前模型重算，游标若落在新的 live range 之外就停在它的末尾。
     void follow_the_current_model(std::size_t model);
@@ -775,7 +791,7 @@ class TimelineSession {
     void run_the_ik_half(FrameIndex frame);
     UndoOutcome redo_or_undo(bool undo_direction, std::size_t model);
     //   时间轴那几格派生量的唯一重算点：编辑之后与换模型之后都走这里，两个入口只差日志里那一个词。
-    MotionRange recompute_the_range(std::size_t model, const std::string &why);
+    MotionRange recompute_the_range(std::size_t model, const std::string &why, bool the_edit_data_changed);
     //   只重算数字（哪一份动作的末尾、live range 到哪里）：编辑之后要连缓存与世界一起作废，换模型不要。
     MotionRange recompute_the_numbers(std::size_t model);
 
@@ -860,6 +876,9 @@ class TimelineSession {
     bool write_edit_done_ = false;
     bool the_load_is_finished_ = false;
     long long edit_version_ = 0;
+    //   One entry per model, in scene order: that model's own edit version. It lives and moves with the model
+    //   list (the three doors that change that list keep it in step).
+    std::vector<long long> model_edit_versions_;
     //   The edit version the resident state of the evaluator was made with: the fast path is legal
     //   only while that is still the current one.
     long long resident_edit_version_ = -1;

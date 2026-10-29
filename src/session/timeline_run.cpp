@@ -184,7 +184,7 @@ TimelineRun run_timeline(const TimelineRequest &request, const SessionFiles &fil
                     " names a frame this run never stood on: a content digest is always the digest of the frame"
                     " the session is on, so a frame the scrub / play steps never reached has nothing to digest";
     }
-    run.model_usage = model_usage_rows(session.evaluator(), &run.log);
+    run.model_usage = model_usage_rows(session.evaluator(), session.model_edit_versions(), &run.log);
     run.usage_totals = model_usage_totals(session.evaluator());
     run.asset_parses = model_parses();
     run.asset_parse_hits = session.asset_parse_hits();

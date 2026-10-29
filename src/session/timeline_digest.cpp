@@ -474,7 +474,7 @@ bool TimelineSession::set_ik_graph_text(std::size_t model, const std::string &te
     slot.has = true;
     slot.source = source;
     slot.origin = origin;
-    note_edit_data_may_have_changed();
+    note_edit_data_may_have_changed(model);
     return true;
 }
 
@@ -486,7 +486,7 @@ void TimelineSession::clear_ik_graph(std::size_t model) {
     slot.has = false;
     slot.source.clear();
     slot.origin = kIkGraphOriginNone;
-    note_edit_data_may_have_changed();
+    note_edit_data_may_have_changed(model);
 }
 
 std::string TimelineSession::edit_graph_slot() const {
@@ -518,7 +518,7 @@ std::string TimelineSession::edit_digest_now() const {
 std::string TimelineSession::frame_identity(FrameIndex frame) const {
     return "frame=" + std::to_string(frame) + " start=" + std::to_string(request_.start_frame) +
            " preview=" + meta_.preview + " session=" + std::to_string(session_sequence_) +
-           " edit_version=" + std::to_string(edit_version_);
+           " edit_version=" + std::to_string(edit_version());
 }
 
 std::string TimelineFrameIdentity::text() const {
@@ -535,7 +535,7 @@ TimelineFrameIdentity TimelineSession::frame_identity_cells(FrameIndex frame) co
     //   身份答的是"是不是同一份编辑数据上的同一帧"：会话序号 + 编辑版本 + 帧号就够了。驻留字节动过
     //   没有回答在求值发布的那一份姿态的号上，不在这一格。
     identity.sequence = session_sequence_;
-    identity.edit_version = edit_version_;
+    identity.edit_version = edit_version();
     for (const ModelInstance &model : scene_.models) {
         identity.bones += model.skeleton().bones.size();
         identity.vertices += model.vertices().size();

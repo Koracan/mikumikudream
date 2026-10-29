@@ -11,12 +11,17 @@ const char *const kEditVersionAdvance[] = {"TimelineSession::note_edit_data_may_
 const char *const kEditVersionReaders[] = {
     "TimelineSession::same_frame_conditions()", "TimelineSession::frame_identity()",
     "the edit-data digest (named_edit_data_digest)", "AppSession::dirty (the save point)", nullptr};
+const char *const kModelEditVersionAdvance[] = {"TimelineSession::note_edit_data_may_have_changed()", nullptr};
+const char *const kModelEditVersionReaders[] = {"the per-model edit_version cell of the model_usage rows", nullptr};
 const char *const kGestureVersionAdvance[] = {"TimelineSession::put_the_gesture()", nullptr};
 const char *const kGestureVersionReaders[] = {"TimelineSession::same_frame_conditions() (gesture_unchanged)",
                                               "TimelineSession::beat_the_gesture()", nullptr};
-const char *const kPoseSerialAdvance[] = {"apply_physics_write_back_and_collect (one published pose per trip)",
+const char *const kPoseSerialAdvance[] = {"apply_physics_write_back_and_collect (one published pose per model"
+                                          " per trip)",
                                           nullptr};
-const char *const kPoseSerialReaders[] = {"viewport_pose_identity() (the assembly decides to skin or keep)",
+const char *const kPoseSerialReaders[] = {"viewport_pose_identity() (the assembly decides to skin or keep: the"
+                                          " merged number, the sum of the models' own)",
+                                          "the per-model pose_serial cell of the model_usage rows",
                                           "TimelineFrameIdentity (the pose: cell of every frame identity)",
                                           "content_digest (the pose_sha256 of a named frame)", nullptr};
 const char *const kAssetIdentityAdvance[] = {"asset_identity_of (path, source bytes, vertex / index / material"
@@ -53,10 +58,18 @@ const char *const kSessionSequenceReaders[] = {"TimelineSession::frame_identity(
 const std::vector<IdentityDecl> &table() {
     static const std::vector<IdentityDecl> rows = {
         {IdentityRow::EditVersion, "edit_version",
-         "which version of the edit data the resident state and the cached frames were made from", kEditVersionAdvance,
-         kEditVersionReaders,
+         "which version of the edit data the resident state and the cached frames were made from (the merged"
+         " number: it moves when any model's edit data moved)",
+         kEditVersionAdvance, kEditVersionReaders,
          "it is compared with the version a resident state or a cache entry recorded; one that has moved makes"
          " both of them stale",
+         true},
+        {IdentityRow::ModelEditVersion, "model_edit_version",
+         "which version of one model's own edit data (its motion, its morph weights, its constraint graph) the"
+         " derived state of that model was made from",
+         kModelEditVersionAdvance, kModelEditVersionReaders,
+         "an edit that names another model does not move it; the order, the camera track and a model coming or"
+         " going move only the merged number",
          true},
         {IdentityRow::GestureVersion, "gesture_version",
          "which candidate pose (a drag) the resident state was evaluated with", kGestureVersionAdvance,

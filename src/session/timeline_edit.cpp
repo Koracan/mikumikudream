@@ -282,6 +282,7 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model
                               " stay in the data truthfully";
                 break;
             }
+            note_edit_data_may_have_changed(delta.controller.model);
             if (step + 1 == count)
                 out.ok = true;
             continue;
@@ -305,6 +306,7 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model
                               " stay in the data truthfully";
                 break;
             }
+            note_edit_data_may_have_changed(ik.model);
             if (step + 1 == count)
                 out.ok = true;
             continue;
@@ -351,7 +353,11 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model
     }
 
     if (out.ok) {
-        out.range = recompute_the_range(out.landed_model, std::string("after the ") + action);
+        //   这一笔动的是它自己点名的那一份模型（骨键 / 形态键 / 图）；没有点名的那几种 delta 是场景的
+        //   （一份模型进、出、挪位置），它们的版本在各自那一段里由场景那一处推进。
+        out.range = recompute_the_range(out.landed_model, std::string("after the ") + action, false);
+        if (subject.present && subject.model < scene_.models.size())
+            note_edit_data_may_have_changed(subject.model);
         undo_stack_.set_cursor(undo_direction ? (out.cursor_before - 1) : (out.cursor_before + 1));
     }
     out.depth_after = undo_stack_.depth();
@@ -376,11 +382,13 @@ bool TimelineSession::append_model(ModelInstance instance, std::size_t *index, s
     raise_the_identity_cursor(instance.identity);
     instance.motion.max_frame = timeline_detail::max_motion_key_frame(instance.motion);
     scene_.models.push_back(std::move(instance));
+    model_edit_versions_.push_back(0);
     const std::size_t landed = scene_.models.size() - 1;
     //   装图是这一步的一部分（见 install_the_graph_the_request_named）：对不上这份模型时，刚落进来的这一份
     //   连同它的图一起退回去，于是拒绝之后场景里一个字节都没变。
     if (!install_the_graph_the_request_named(landed, error)) {
         scene_.models.pop_back();
+        model_edit_versions_.pop_back();
         return false;
     }
     if (index != nullptr)
@@ -419,6 +427,9 @@ std::string identities_text(const std::vector<std::string> &order) {
 
 void TimelineSession::move_the_model_slot(std::size_t from, std::size_t to) {
     move_the_entry(scene_.models, from, to);
+    //   每一份模型自己的编辑版本跟着它自己走，不跟着位置走。
+    model_edit_versions_.resize(std::max(model_edit_versions_.size(), scene_.models.size()));
+    move_the_entry(model_edit_versions_, from, to);
     //   每一份模型自己那一张图住在它自己那一格：图跟着实例走，不跟着位置走。
     ik_graphs_.resize(std::max(ik_graphs_.size(), scene_.models.size()));
     move_the_entry(ik_graphs_, from, to);
@@ -536,6 +547,8 @@ bool TimelineSession::remove_the_model(std::size_t model, ModelRemoveDelta *take
     if (has_slot)
         ik_graphs_.erase(ik_graphs_.begin() + static_cast<std::ptrdiff_t>(model));
     scene_.models.erase(scene_.models.begin() + static_cast<std::ptrdiff_t>(model));
+    if (model < model_edit_versions_.size())
+        model_edit_versions_.erase(model_edit_versions_.begin() + static_cast<std::ptrdiff_t>(model));
     note_edit_data_may_have_changed();
     return true;
 }
@@ -547,6 +560,7 @@ std::size_t TimelineSession::restore_the_model(const ModelRemoveDelta &taken) {
     raise_the_identity_cursor(instance.identity);
     const std::size_t index = std::min(taken.index, scene_.models.size());
     scene_.models.insert(scene_.models.begin() + static_cast<std::ptrdiff_t>(index), std::move(instance));
+    model_edit_versions_.insert(model_edit_versions_.begin() + static_cast<std::ptrdiff_t>(index), 0);
     if (taken.had_project_record) {
         ProjectModel record;
         record.identity = taken.model.identity;
@@ -596,8 +610,8 @@ FrameIndex TimelineSession::live_end_frame() const {
     return live;
 }
 
-MotionRange TimelineSession::refresh_after_edit(std::size_t model) {
-    return recompute_the_range(model, "after the edit");
+MotionRange TimelineSession::refresh_after_edit(std::size_t model, bool the_edit_data_changed) {
+    return recompute_the_range(model, "after the edit", the_edit_data_changed);
 }
 
 void TimelineSession::follow_the_current_model(std::size_t model) {
@@ -612,7 +626,8 @@ void TimelineSession::follow_the_current_model(std::size_t model) {
         stand_on(end, CursorMove::TheUserNamedIt);
 }
 
-MotionRange TimelineSession::recompute_the_range(std::size_t model, const std::string &why) {
+MotionRange TimelineSession::recompute_the_range(std::size_t model, const std::string &why,
+                                                 bool the_edit_data_changed) {
     MotionRange range = recompute_the_numbers(model);
     range.cache_entries_dropped = cache_.size();
     cache_.clear();
@@ -623,8 +638,8 @@ MotionRange TimelineSession::recompute_the_range(std::size_t model, const std::s
     } else {
         world_results_stale_ = true;
     }
-    if (range.changed)
-        note_edit_data_may_have_changed();
+    if (the_edit_data_changed)
+        note_edit_data_may_have_changed(model);
     log_.push_back("[INFO] timeline: the motion range recomputed " + why + ": model " + std::to_string(model) +
                    " max_frame " + std::to_string(range.max_frame_before) + " -> " +
                    std::to_string(range.max_frame_after) + "; timeline end frame " +

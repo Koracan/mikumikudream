@@ -9,13 +9,16 @@
 namespace mmdm {
 namespace gui {
 
-//   What one model of a run cost: the state it was built with, the sampler bound to its motion, and how many
-//   times the skin path ran for it. One row per model, in scene order.
+//   What one model of a run cost -- the state it was built with, the sampler bound to its motion, and how many
+//   times the skin path ran for it -- together with the two numbers that are that model's own: which version its
+//   edit data is at, and which of its poses it published last. One row per model, in scene order.
 struct ModelUsageRow {
     std::size_t index = 0;
     long long runtime_builds = 0;
     long long sampler_builds = 0;
     long long skins = 0;
+    long long edit_version = 0;
+    long long pose_serial = 0;
 };
 
 struct ModelUsageTotals {
@@ -27,8 +30,11 @@ struct ModelUsageTotals {
 //   The rows are this model's own counts, never the batch's. $MMDM_MODEL_COUNTS_FROM_THE_BATCH=1 is the
 //   counter-proof seam: it makes every row report the batch total, which is exactly the defect (one count
 //   for the whole batch passed off as one per model) these rows exist to refuse. The trip appends one line
-//   saying the injection is on.
-std::vector<ModelUsageRow> model_usage_rows(const SkeletonEvaluator &evaluator, std::vector<std::string> *log);
+//   saying the injection is on. $MMDM_MODEL_POSE_SERIAL_FROM_THE_BATCH=1 does the same to the pose number.
+//   The edit versions are the session's own per-model numbers, in scene order.
+std::vector<ModelUsageRow> model_usage_rows(const SkeletonEvaluator &evaluator,
+                                            const std::vector<long long> &model_edit_versions,
+                                            std::vector<std::string> *log);
 
 //   The batch counts, each the sum of the rows above (there is no second count of the same thing).
 ModelUsageTotals model_usage_totals(const SkeletonEvaluator &evaluator);
