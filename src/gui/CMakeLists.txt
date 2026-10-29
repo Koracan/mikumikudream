@@ -8,6 +8,7 @@ file(GLOB MMDM_GUI_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
 #   src/gpu_render 是一组源文件，不是一个 target：GLOB 只认本层，子文件夹要在这里逐份登记。
 set(MMDM_GPU_RENDER_SOURCES
   "${CMAKE_SOURCE_DIR}/src/gpu_render/gpu_frame.cpp"
+  "${CMAKE_SOURCE_DIR}/src/gpu_render/offscreen_frame.cpp"
   "${CMAKE_SOURCE_DIR}/src/gpu_render/render_core.cpp"
   "${CMAKE_SOURCE_DIR}/src/gpu_render/texture_table.cpp"
   "${CMAKE_SOURCE_DIR}/src/gpu_render/viewport_rhi.cpp"

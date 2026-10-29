@@ -52,6 +52,8 @@ FrameImageOutcome render_a_frame(const FrameImageRequest &request) {
         view.indices = instance.indices.data();
         view.materials = instance.materials.data();
         view.material_count = instance.materials.size();
+        //   资产几何的身份随这一批走：离屏那一侧靠它决定索引流与材质段是命中还是重传。
+        view.asset_geometry_id = instance.geometry ? instance.geometry->id : 0;
         for (const std::string &texture : instance.textures)
             texture_tables[index].push_back(texture.c_str());
         view.textures = texture_tables[index].data();
@@ -82,6 +84,7 @@ FrameImageOutcome render_a_frame(const FrameImageRequest &request) {
         return outcome;
     }
     outcome.ok = true;
+    outcome.facts = image.facts;
     outcome.log = image.log;
     outcome.renderer = renderer->name;
     //   画这一帧的设备自己报了就用它报的；没建设备的渲染器由表里那两格说它是谁。

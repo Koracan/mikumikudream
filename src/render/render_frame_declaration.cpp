@@ -66,7 +66,10 @@ std::string render_frame_answer_line(const FrameImageOutcome &outcome) {
     return "render_frame: path=\"" + outcome.path + "\" bytes=" + std::to_string(outcome.bytes) +
            " sha256=" + outcome.sha256 + " width=" + std::to_string(outcome.width) +
            " height=" + std::to_string(outcome.height) + " renderer=\"" + outcome.renderer + "\" backend=\"" +
-           outcome.backend + "\" adapter=\"" + outcome.adapter + "\"";
+           outcome.backend + "\" adapter=\"" + outcome.adapter + "\"" +
+           " devices=" + std::to_string(outcome.facts.devices) + " targets=" + std::to_string(outcome.facts.targets) +
+           " pipelines=" + std::to_string(outcome.facts.pipelines) +
+           " static_geometry_uploads=" + std::to_string(outcome.facts.static_geometry_uploads);
 }
 
 namespace {

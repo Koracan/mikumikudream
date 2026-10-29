@@ -38,6 +38,8 @@ struct FrameImageOutcome {
     std::string sha256;
     int width = 0;
     int height = 0;
+    //   这一版为这些图建过几次设备 / 目标 / 管线，以及资产几何真的传上设备过几张（整台宿主的一生）。
+    cpu_render::RenderFacts facts;
     //   渲染器交回来的那几行（这一帧里画不出来的贴图，每材质一行）；答案把它们原样推给调用方。
     std::vector<std::string> log;
 };
