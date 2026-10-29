@@ -615,11 +615,13 @@ MotionRange TimelineSession::recompute_the_numbers(std::size_t model) {
     range.stale_before = stale_max_frame_warning(model_motion, camera_motion);
 
     const FrameIndex true_max = true_max_key_frame(model);
+    const FrameIndex live_end = live_end_frame();
 
     range.max_frame_after = true_max;
-    //   钉住的末尾是会话自己那一格：这一份模型的最大键帧仍然重算，live 末尾留在钉住的那个值上。
-    //   没有钉住时末尾由键算，但不早于起始帧（从第 100000 帧开始的会话不是负长度的一段）。
-    range.timeline_end_after = end_pinned_ ? scene_.timeline.end : std::max(true_max, scene_.timeline.start);
+    //   末尾与装载这份工程时走同一处（live_end_frame）：全部实例的键与镜头轨里最大的那一帧，不是"当前那一份"，
+    //   于是换当前模型改不动它，删掉最长那一份的末尾键才让它缩。
+    //   钉住的末尾是会话自己那一格；没有钉住时也不早于起始帧（从第 100000 帧开始的会话不是负长度的一段）。
+    range.timeline_end_after = end_pinned_ ? scene_.timeline.end : std::max(live_end, scene_.timeline.start);
     range.changed =
         (range.max_frame_after != range.max_frame_before || range.timeline_end_after != range.timeline_end_before);
     if (has_model)

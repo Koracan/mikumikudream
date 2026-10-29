@@ -8,7 +8,9 @@
 回去。
 
 四组读数：
-一、两模型工程里把选择落到第二个模型：state 的 end_frame 是它自己的最大帧（切回第一个又变回来）。
+一、两模型工程（两份动作的末尾是 30 与 60）：state 的 end_frame 是会话的那一格——全部实例的键里
+   最大的那一帧，装载之后就是 60；把选择落到第二个模型、再切回第一个，它一直是 60。把最长那一份末尾以外
+   的键逐条删掉，它才跟着缩（50 / 40 / 30），最后落在另一份自己的末尾上。
 二、在第一个模型末尾之外、第二个模型自己的动作之内落一个键：两格都不动（那个键落在第二个模型本来
    就有的跨度里），第一个模型那一段字节一个字节没变，它自己的最大键帧仍是原来的那个数。
 三、编辑之后的重算：删掉第二个模型末尾的那一个键，end_frame 缩到它自己的下一档，第一个模型不动；
@@ -22,9 +24,10 @@
   当门槛，本模块的第二条把键落在第二个模型自己的跨度之内（第一个模型之外、第二个模型之内），判的是
   「两格都不动」那半边；「跟着长」那半边由票 10 判。ik_takeover 自己那条 [0, motion.max_frame] 前置判定
   不在写回缝上，也不在本模块的射程。
-- 「时间轴该显示谁的范围」是一个口径问题：本票按当前模型回答，跨模型并集不在这一批。
-- 相机轨是场景的一份（不是每个模型一份），本模块的两模型工程里没有相机键，判的就是「这一份动作自己
-  的末尾」；相机关键帧跟着当前模型这一条不在本模块。
+- 「哪一份模型自己的末尾」这一格不在本模块：这条缝上报的是会话那一格（并集），一份模型自己的末尾
+  只用工程文件里它那一段的字节判。
+- 相机轨是场景的一份（不是每个模型一份），本模块的两模型工程里没有相机键；镜头键把会话那一格推后这
+  一条由镜头轨自己的判据判。
 - 像素与装配（第二个模型画出来是什么样）不在本模块。
 """
 import json
@@ -181,12 +184,19 @@ class TheDerivedQuantitiesFollowTheCurrentModel(unittest.TestCase):
         #: 删掉第二个模型末尾那一个键（它在第二份动作的 60）之后它自己的最大帧。
         cls.second_end_after_the_delete = max(list(cls.frames) + [frame for frame in EXTRA_FRAMES
                                                                  if frame < cls.second_end])
+        #: 把最长那一份末尾以外的键逐条删掉之后，会话那一格依次读到的值（从资产字节算，不从被测实现读）。
+        cls.ends_after_each_delete = [max(list(cls.frames) + [frame for frame in EXTRA_FRAMES if frame < deleted])
+                                      for deleted in sorted(EXTRA_FRAMES, reverse=True)]
         if not (0 < cls.first_end < cls.second_end):
             raise AssertionError("the two actions' ends are %d and %d: this setup cannot tell the two models apart"
                                  % (cls.first_end, cls.second_end))
         if cls.second_end_after_the_delete >= cls.second_end:
             raise AssertionError("deleting the last key would not shrink the end: %d -> %d"
                                  % (cls.second_end, cls.second_end_after_the_delete))
+        if cls.ends_after_each_delete[-1] != cls.first_end:
+            raise AssertionError("deleting every key past the first model's end leaves %d, and that model's own end"
+                                 " is %d: this setup cannot reach the other model's end"
+                                 % (cls.ends_after_each_delete[-1], cls.first_end))
         if not (cls.first_end < IN_BETWEEN < cls.second_end):
             raise AssertionError("the frame %d is not between the two ends (%d, %d)"
                                  % (IN_BETWEEN, cls.first_end, cls.second_end))
@@ -247,15 +257,27 @@ class TheDerivedQuantitiesFollowTheCurrentModel(unittest.TestCase):
                          "the state reading reports end_frame=%r, and %s is %d: %r"
                          % (state.get("end_frame"), why, end, state))
 
-    # ---- 一、切到第二个模型：动作末尾是它自己的最大帧 ------------------------------------------
+    # ---- 一、会话那一格：全部实例的键里最大的那一帧，换当前模型不动它 --------------------------
 
-    def test_the_motion_end_follows_the_current_model(self):
+    def test_the_motion_end_is_the_sessions_frame_not_the_current_models(self):
         port = self.a_session(self.two_model)
-        self.the_end_is(self.state(port), self.first_end, "the first model's own largest key frame")
+        self.the_end_is(self.state(port), self.second_end,
+                        "the session's live end (the farthest key any instance carries)")
         self.switch_to(port, 1)
-        self.the_end_is(self.state(port), self.second_end, "the second model's own largest key frame")
+        self.the_end_is(self.state(port), self.second_end,
+                        "the session's live end, which the current model does not move")
         self.switch_to(port, 0)
-        self.the_end_is(self.state(port), self.first_end, "the first model's own largest key frame again")
+        self.the_end_is(self.state(port), self.second_end,
+                        "the session's live end after the selection went back to the first model")
+        self.switch_to(port, 1)
+        for deleted, expected in zip(sorted(EXTRA_FRAMES, reverse=True), self.ends_after_each_delete):
+            self.delete_the_key_at(port, deleted)
+            self.the_end_is(self.state(port), expected,
+                            "the session's live end after the longest model lost the key at frame %d" % deleted)
+        self.assertEqual(self.state(port).get("model_index"), 1,
+                         "the selection left model 1 while its keys were deleted: %r" % (self.state(port),))
+        self.the_end_is(self.state(port), self.first_end,
+                        "the first model's own end, which the session reads while standing on the second model")
 
     # ---- 二、末尾之外（第一个模型之外、第二个模型之内）落一个键：两格都不动 --------------------
 
@@ -283,7 +305,8 @@ class TheDerivedQuantitiesFollowTheCurrentModel(unittest.TestCase):
         self.assertNotEqual(after[1], before[1],
                             "the key written on the second model did not reach the document")
         self.switch_to(port, 0)
-        self.the_end_is(self.state(port), self.first_end, "the first model's own largest key frame")
+        self.the_end_is(self.state(port), self.second_end,
+                        "the session's live end, which the current model does not move")
 
     # ---- 三、编辑之后的重算（删掉第二个模型末尾那一个键），撤销之后两格都回原值 ----------------
 
@@ -335,7 +358,8 @@ class TheDerivedQuantitiesFollowTheCurrentModel(unittest.TestCase):
         self.assertEqual(reported.get("instances"), 2,
                          "the answer reports instances=%r for a scene that holds 2 models"
                          % (reported.get("instances"),))
-        self.the_end_is(reported, self.second_end, "the second model's own largest key frame")
+        self.the_end_is(reported, self.second_end,
+                        "the session's live end, which is the second model's own end here")
         saved, saving = self.save(port, "evidence")
         self.assertIn(self.references[1], saving["text"],
                       "the save answer does not name the current model's reference (%r): %r"
@@ -368,11 +392,12 @@ class TheDerivedQuantitiesFollowTheCurrentModel(unittest.TestCase):
         port = self.a_session(self.two_model)
         self.switch_to(port, 1)
         state = self.state(port)
-        self.the_end_is(state, self.second_end, "the second model's own largest key frame")
+        self.the_end_is(state, self.second_end,
+                        "the session's live end, which is the second model's own end here")
         wrong = dict(state)
         wrong["end_frame"] = self.first_end
         with self.assertRaises(AssertionError):
-            self.the_end_is(wrong, self.second_end, "the second model's own largest key frame")
+            self.the_end_is(wrong, self.second_end, "the session's live end")
         saved, _ = self.save(port, "doctored")
         before = model_segments(self.two_model)
         after = model_segments(saved)
