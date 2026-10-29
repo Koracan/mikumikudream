@@ -311,6 +311,8 @@ struct AppAppearance {
     //   这一批每一条实例各一份（切换当前模型不该换掉别人的那一份），以及这一拍蒙了几次。
     std::vector<AppAssetGeometry> geometries;
     std::size_t skins = 0;
+    //   这一拍蒙了几次，逐模型各一格；合计就是 skins 那一格。
+    std::vector<std::size_t> skins_by_model;
     std::string problem;
 };
 

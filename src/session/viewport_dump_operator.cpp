@@ -1,5 +1,6 @@
 #include "core/switch.h"
 #include "io/json_writer.h"
+#include "io/pmx_reader.h"
 #include "operators/registry.h"
 #include "report/digest.h"
 #include "session/screenshot_limits.h"
@@ -289,7 +290,9 @@ std::string scene_summary(const ViewportScene &scene) {
     }
     return "frame=" + std::to_string(scene.frame) + " camera_source=" + scene.camera_source +
            " instances=" + std::to_string(scene.instances.size()) + " vertices=" + std::to_string(vertices) +
-           " triangles=" + std::to_string(triangles) + " identity=" + scene.identity;
+           " triangles=" + std::to_string(triangles) + " identity=" + scene.identity +
+           " asset_parses=" + std::to_string(model_parses()) +
+           " asset_geometry_hits=" + std::to_string(scene.asset_geometry_hits);
 }
 
 }

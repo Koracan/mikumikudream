@@ -150,8 +150,11 @@ struct ViewportScene {
     std::size_t vertex_bytes = 0;
     std::size_t index_bytes = 0;
     std::vector<std::string> log;
-    //   这一批蒙了几次（装配那一半数出来的那一格）：姿态没变时它是 0。
+    //   这一批蒙了几次（装配那一半数出来的那一格）：姿态没变时它是 0。合计是逐模型那几格的和。
     std::size_t skin_count = 0;
+    std::vector<std::size_t> skin_by_model;
+    //   这一批有几条实例的资产几何命中了（装配侧 asset_geometry_reused 那几格数出来的）。
+    std::size_t asset_geometry_hits = 0;
     //   骨骼叠加层的事实：开关关着时是空的（这一层一个像素也不画）。
     BoneOverlayFacts bone_overlay;
 };
@@ -211,8 +214,9 @@ struct ViewportAssembly {
     std::vector<ViewportInstanceData> resident_instances;
     //   上一批的姿态身份：这一批的姿态没变，这一格就与它一样。
     std::string pose_identity;
-    //   最近这一批蒙了几次（装配这一半自己数的那一格）。
+    //   最近这一批蒙了几次（装配这一半自己数的那一格），逐模型那一份是它的几行。
     std::size_t skin_count = 0;
+    std::vector<std::size_t> skin_by_model;
 
     //   换一份会话：上一批那一份姿态不再属于谁，交出去的那几份实例与姿态身份一起作废。顶点流池与资产几何
     //   留着 —— 它们按资产说话，不按会话。
@@ -229,6 +233,9 @@ class TimelineSession;
 //   相机不在里面：转视角不改姿态，那一格不动，装配就知道不必再蒙一次。
 std::string viewport_pose_identity(const TimelineSession &session);
 ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &request, TimelineSession &session);
+
+//   这一批蒙了几次，逐模型各一格再加合计（合计就是那几格的和）：账与外观读数都读这一处。
+std::string viewport_skin_cells(std::size_t skin_count, const std::vector<std::size_t> &skin_by_model);
 
 //   装配到一份常驻的输出里：顶点流原地覆写，资产几何按共享所有权带过去。
 ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, TimelineSession &session,

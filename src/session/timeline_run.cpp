@@ -4,6 +4,8 @@
 #include "eval/motion_edit.h"
 #include "eval/vmd_draft.h"
 #include "session/digest_sources.h"
+#include "session/identity_table.h"
+#include "session/model_usage_cells.h"
 #include "session/phase_ledger.h"
 #include "io/json_writer.h"
 #include "io/nanoem_support.h"
@@ -169,6 +171,9 @@ TimelineRun run_timeline(const TimelineRequest &request, const SessionFiles &fil
                     " names a frame this run never stood on: a content digest is always the digest of the frame"
                     " the session is on, so a frame the scrub / play steps never reached has nothing to digest";
     }
+    run.model_usage = model_usage_rows(session.evaluator(), &run.log);
+    run.usage_totals = model_usage_totals(session.evaluator());
+    run.asset_parses = model_parses();
     run.evaluations = session.evaluations();
     run.world_steps = session.world_steps();
     run.physics_bodies = session.physics_report().bodies.size();
@@ -425,6 +430,12 @@ std::string timeline_run_json(const TimelineRun &run) {
     out += ", \"write_error\": " + json::quote(run.project.write_error);
     out += ", \"error\": " + json::quote(run.project.error);
     out += "},\n";
+    out += "  \"model_usage\": " + model_usage_json(run.model_usage) + ",\n";
+    out += "  \"model_usage_totals\": {\"runtime_builds\": " + json::integer(run.usage_totals.runtime_builds) +
+           ", \"sampler_builds\": " + json::integer(run.usage_totals.sampler_builds) +
+           ", \"skins\": " + json::integer(run.usage_totals.skins) + "},\n";
+    out += "  \"asset_parses\": " + json::integer(run.asset_parses) + ",\n";
+    out += "  \"identities\": " + identity_table_json() + ",\n";
     out += "  \"ok\": " + std::string(run.ok ? "true" : "false") + ",\n";
     out += "  \"error\": " + json::quote(run.error) + ",\n";
     out += "  \"requests\": [";

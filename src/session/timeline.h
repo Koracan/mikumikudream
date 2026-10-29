@@ -12,6 +12,7 @@
 #include "session/undo.h"
 #include "session/preview_modes.h"
 #include "session/project_file.h"
+#include "session/model_usage_cells.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -381,6 +382,12 @@ struct TimelineRun {
     std::vector<TimelineFrameSample> samples;
     std::map<int, std::string> named_digests;
     long long digests_computed = 0;
+    //   What each model of this run cost (the evaluator's own rows) and the three batch sums of them; the
+    //   counts belong to the models, and a run of N models answers with N rows.
+    std::vector<ModelUsageRow> model_usage;
+    ModelUsageTotals usage_totals;
+    //   How many model files this process parsed for this run (the parse door's own count).
+    long long asset_parses = 0;
     std::vector<std::string> log;
 };
 
@@ -720,6 +727,15 @@ class TimelineSession {
     FrameIndex live_end_frame() const;
     //   身份的分配器只此一处：池自己记着发到哪个号，只增不减，于是删除不回收、重做不发第二个。
     int allocate_model_identity();
+    //   The cursor's only advancing point: a number the scene already carries raises it, and the next issue is
+    //   that same move one step further.
+    int raise_the_identity_cursor(int identity);
+    //   The gesture's only advancing point: the candidate changes, and the version with it.
+    void put_the_gesture(const GestureOverride &candidate);
+    //   The resident state's only advancing point: what it was made with, recorded in one place.
+    void the_resident_state_holds_this_edit_version();
+    //   The session's generation's only advancing point: open() and switch_profile() both replace the evaluator.
+    void begin_a_new_session_generation();
     //   三处一起挪的那一处：场景的模型向量、逐模型那一格约束图、工程文件里按位置写的那一段。
     void move_the_model_slot(std::size_t from, std::size_t to);
     void fill_project_document(const std::string &path, std::size_t model, ProjectDocument *doc) const;

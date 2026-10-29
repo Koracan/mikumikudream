@@ -179,6 +179,7 @@ AppAppearance AppSession::appearance() {
     reading.identity = assembly.scene.identity;
     reading.batch_sha256 = viewport_scene_digest(assembly.scene);
     reading.skins = assembly.scene.skin_count;
+    reading.skins_by_model = assembly.scene.skin_by_model;
     for (const ViewportInstanceData &instance : assembly.scene.instances) {
         AppAssetGeometry one;
         one.id = instance.geometry ? instance.geometry->id : 0;
@@ -224,8 +225,9 @@ AppOutcome AppSession::appearance_command(AppAppearance *reading, const std::str
                        " (the index stream and the material segments live in those shared objects: the same object"
                        " means they hit, a new one means they were rebuilt; each model of the scene has its own, so"
                        " which one is current does not throw the other away)";
-    outcome.message += "; skin_count=" + std::to_string(found.skins) +
-                       " (how many instances this assembly skinned: the pose did not change, so none)";
+    outcome.message += "; " + viewport_skin_cells(found.skins, found.skins_by_model) +
+                       " (how many times this assembly skinned each model, and the batch total: the pose did"
+                       " not change, so none)";
     outcome.message += "; " + vertex_buffer_cells(*this);
     return finish_a_reading(std::move(outcome));
 }
@@ -323,9 +325,9 @@ AppOutcome AppSession::note_viewport_ledger(std::size_t uploads, const std::stri
     //   这一拍重建了什么：新建了几个缓冲、传了多少字节、凭什么跳过 —— 连同这一批是哪一批。
     //   蒙皮次数读装配自己数的那一格（resident_assembly_），不从上传记录里再抄一份：记录不为它作证，
     //   所以一条记录也没有时这一格照样答。
-    outcome.message += "; skin_count=" + std::to_string(resident_assembly_.skin_count) +
-                       " (how many times the assembly skinned the batch it last assembled for the window:" +
-                       " the assembly's own count)";
+    outcome.message += "; " + viewport_skin_cells(resident_assembly_.skin_count, resident_assembly_.skin_by_model) +
+                       " (how many times the assembly skinned each model of the batch it last assembled for the"
+                       " window, and the batch total: the assembly's own count)";
     outcome.message += "; this batch identity=" + last_identity +
                        " created_vertex_buffers=" + std::to_string(facts.created_vertex_buffers) +
                        " created_index_buffers=" + std::to_string(facts.created_index_buffers) +

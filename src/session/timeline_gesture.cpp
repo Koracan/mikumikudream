@@ -37,12 +37,14 @@ void TimelineSession::run_the_ik_half(FrameIndex frame) {
     }
 }
 
-void TimelineSession::set_gesture_override(const GestureOverride &candidate) {
+void TimelineSession::put_the_gesture(const GestureOverride &candidate) {
     gesture_ = candidate;
     gesture_version_++;
     if (evaluator_ != nullptr)
         evaluator_->set_gesture_override(gesture_);
 }
+
+void TimelineSession::set_gesture_override(const GestureOverride &candidate) { put_the_gesture(candidate); }
 
 //   游标的唯一落点，也是"这一次换帧对一条手势覆盖做了什么"的唯一判词。放在这里而不是两个调用点各自
 //   一份，是因为换帧的入口不止一个（用户那一路的 move_cursor，读与播放那一路的 go_to），而候选姿态的
@@ -58,10 +60,7 @@ void TimelineSession::stand_on(FrameIndex frame, CursorMove why) {
 void TimelineSession::drop_the_gesture() {
     if (!gesture_.holds())
         return;
-    gesture_ = GestureOverride{};
-    gesture_version_++;
-    if (evaluator_ != nullptr)
-        evaluator_->clear_gesture_override();
+    put_the_gesture(GestureOverride{});
 }
 
 bool TimelineSession::republish_the_frame(FrameIndex frame) {
@@ -72,8 +71,7 @@ bool TimelineSession::republish_the_frame(FrameIndex frame) {
     //   只把这一帧再算一遍：不推世界（实时预览的物理由节拍推进）、不重放历史（导出预览的世界本来就不动）。
     evaluator_->republish_after_physics(scene_, frame);
     run_the_ik_half(frame);
-    resident_edit_version_ = edit_version_;
-    resident_gesture_version_ = gesture_version_;
+    the_resident_state_holds_this_edit_version();
     return true;
 }
 

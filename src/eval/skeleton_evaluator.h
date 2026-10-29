@@ -84,17 +84,31 @@ class SkeletonEvaluator {
     long long write_backs() const { return write_backs_; }
     long long after_physics_passes() const { return after_physics_passes_; }
 
+    //   What one model of this evaluator has cost so far: the state it was built with, the sampler bound to
+    //   its motion, and what the skin path wrote for it. One row per model, and the batch accessors below
+    //   are the sums of these rows -- there is no second count of the same thing.
+    struct ModelUsage {
+        long long runtime_builds = 0;
+        long long sampler_builds = 0;
+        long long skins = 0;
+        long long skinned_vertices = 0;
+        long long skin_containers = 0;
+    };
+    const std::vector<ModelUsage> &model_usage() const { return model_usage_; }
+
     //   How many times the per-model state was built (the parent chain, the draw order, the IK chains).
     //   A trip on the same model and the same motion keeps it, so this counts builds, not beats.
-    long long runtime_builds() const { return runtime_builds_; }
+    long long runtime_builds() const;
     //   How many times a sampler was bound to a motion (the names and the key tables it read).
-    long long sampler_builds() const { return sampler_builds_; }
+    long long sampler_builds() const;
     //   The number of distinct poses this evaluator has published: the first pose is one, and a publish
     //   that leaves every value of the pose bit for bit where it was does not move it.
     long long pose_serial() const { return pose_serial_; }
     //   What the skin path has run: the vertices it wrote and the containers it had to build for them.
-    long long skinned_vertices() const { return skinned_vertices_; }
-    long long skin_containers() const { return skin_containers_; }
+    long long skinned_vertices() const;
+    long long skin_containers() const;
+    //   How many times the skin path ran at all (once per model per skin() call that found its model).
+    long long skins() const;
 
     void skin(const Scene &scene, std::size_t model_index);
 
@@ -169,11 +183,11 @@ class SkeletonEvaluator {
     long long fk_passes_ = 0;
     long long write_backs_ = 0;
     long long after_physics_passes_ = 0;
-    long long runtime_builds_ = 0;
-    long long sampler_builds_ = 0;
     long long pose_serial_ = 0;
-    long long skinned_vertices_ = 0;
-    long long skin_containers_ = 0;
+    //   One row per model index; grown by the two doors that touch a model (the sampler binding and the
+    //   state build). It never shrinks: a row is what that model cost, not what is resident now.
+    std::vector<ModelUsage> model_usage_;
+    ModelUsage &usage_of(std::size_t model_index);
 };
 
 }
