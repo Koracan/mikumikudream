@@ -171,13 +171,34 @@ test_288 各自那一份私有实现还在（各自的 flag、profile、目标�
 
 ### 验收读数（这一趟真跑的）
 
-- `mise run build` -> `[OK] build/mmdm.exe`（exe-sha256=b007f611...）。
+- `mise run build` -> `[OK] build/mmdm.exe`（exe-sha256=b007f611d1f1d8664164beb0d5cc535e19c26d2d93ce6f22775ba1a98d4b2e18，
+  三趟读数都是这一枚）。
 - `mise run test --tier fast -j 5` -> cases=2186 passed=2186 failed=0 errored=0 skipped=0 unknown=0 => green
-  （build/test-results/20261029T155138Z-fast-j5.txt）。
+  （build/test-results/20261029T160256Z-fast-j5.txt，@ec6bbab0 dirty=no）。
+- `mise run test --tier self-test -j 5` -> cases=398 passed=398 failed=0 errored=0 skipped=0 unknown=0 => green
+  （build/test-results/20261029T161517Z-self-test-j5.txt，@22d9e9ea dirty=no）。它先红过一条：
+  `test_71_comments_carry_no_ticket_or_doc_pointer` 判 `tests/two_model_project_support.py` 的抬头写了
+  `.scratch` 那条路径 —— 两个新模块的抬头因此不再写路径，只写"哪一张票"，红转绿是那两行文字的改动。
 - `mise run bench --list` -> `[ITEM] two_models_one_move (two_models_one_move) ... declared at two_models_one_move:308`，
   14 条待测项，无 declaration 问题。
 - `python benchmarks/run_bench.py --mmdm build/mmdm.exe --_item two_models_one_move:two_models_one_move` -> 一条
-  `[BENCH-ITEM]` 读数（上面第 2 条那几行就是它自己的转录）。
+  `[BENCH-ITEM]` 读数。最后一趟的转录：
+
+      the two-model project this item's arms open: ...two-instances.project.json
+        (2 instance(s) of one asset, identities ['#1', '#2'])
+      one_model:  1 edit(s) -> model_usage=[{"index": 0, "runtime_builds": 2, "sampler_builds": 1},
+                                            {"index": 1, "runtime_builds": 2, "sampler_builds": 2}]
+                  columns={'models': '2', 'runtime_builds': '4', 'sampler_builds': '3',
+                           'runtime_builds_per_model': '2,2', 'sampler_builds_per_model': '1,2'}
+                  beat 97 ms, appearance 0 ms, viewport_assembly calls=1 ms=0.1628, skins='2'/'1,1'
+      two_models: 2 edit(s) -> model_usage=[{"index": 0, "runtime_builds": 3, "sampler_builds": 2},
+                                            {"index": 1, "runtime_builds": 3, "sampler_builds": 2}]
+                  columns={'models': '2', 'runtime_builds': '6', 'sampler_builds': '4',
+                           'runtime_builds_per_model': '3,3', 'sampler_builds_per_model': '2,2'}
+                  beat 85 ms, appearance 1 ms, viewport_assembly calls=1 ms=0.3008, skins='2'/'1,1'
+
+- 分支 `pi-02-two-model-bench`；提交 `ec6bbab0`（读数 + 待测项 + helper + 296）与 `22d9e9ea`（两个新模块的抬头
+  不再写路径），本节的提交是第三个。
 
 ### 判不了什么
 
