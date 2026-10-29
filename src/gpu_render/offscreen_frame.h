@@ -9,6 +9,7 @@
 #include <QtCore/QSize>
 #include <rhi/qrhi.h>
 
+#include <cstdint>
 #include <memory>
 #include <string>
 
@@ -43,6 +44,10 @@ class OffscreenFrame final : public mmdm::OffscreenSession {
     RenderCore core_;
     QSize pixels_;
     cpu_render::RenderFacts facts_;
+    //   这一对"设备 + 那一个目标"的号：目标放下再建可能拿到同一个地址，指针不是身份。
+    std::uint64_t pair_ = 0;
+    //   核心最后一次为哪一号建过管线（0 = 还没建过）。
+    std::uint64_t prepared_pair_ = 0;
 };
 
 //   The graphics layer's handle on the one the session host holds (nullptr = this host holds none).
