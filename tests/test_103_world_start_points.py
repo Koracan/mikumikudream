@@ -148,12 +148,14 @@ def warned(data, code):
 
 
 def describe(data):
+    #   票 06 起这一行多两格：世界站在哪一帧是它自己那一格（命中之后它与请求的那一帧可以不同），
+    #   而"世界站在这一帧上"只是它的投影 —— 证据行把它写出来，免得读的人把两者当成一件事。
     rows = []
     for request in data["requests"]:
-        rows.append("frame=%d evaluations=%d world=%d->%d rewound=%s cache=%s pose=%s"
+        rows.append("frame=%d evaluations=%d world=%d->%d stands=%s rewound=%s cache=%s pose=%s"
                     % (request["frame"], request["evaluations"], request["world_frame_before"],
-                       request["world_frame_after"], request["rewound"], request["cache"],
-                       str(request["pose_sha256"])[:16]))
+                       request["world_frame_after"], request.get("world_stands_on_the_frame"),
+                       request["rewound"], request["cache"], str(request["pose_sha256"])[:16]))
     return ("preview=%s world_start=%s rewinds=%d evaluations=%d cache_hits=%d warn_codes=%s | %s"
             % (data["preview"], data["world_start"], data["rewinds"], data["evaluations"],
                data["cache_hits"], data["warn_codes"], " ; ".join(rows)))

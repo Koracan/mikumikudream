@@ -5,7 +5,11 @@
 "同一帧的三条路交同一份答案"改判身份 / 姿态水印 / 时间 / 相机那几格，缓存交回别的帧那条反证改判
 cached_frame / cached_identity / 姿态水印（都是产品自报的格）。frame_mismatch 那一格留着，但它现在比的是
 姿态水印（"这一帧的姿态变了没有"），不是整份摘要：同一帧第二次到达而水印不同，就是那条
-"任何一帧 == 从头跑到那一帧"的现场自证在红。"""
+"任何一帧 == 从头跑到那一帧"的现场自证在红。
+票 06 改过：缓存条目存的是那一帧的姿态与蒙皮，所以"命中交回的就是那一帧"这一条也逐位比那六份流（骨 / 世界 /
+局部 / 顶点 / 法线 / 姿态）与点名的那一枚摘要；另多判两件：同一帧在同一趟里第二次到达时那六格一字不差，
+以及命中没有把世界挪到这一帧（世界那一格是它真正站着的那一帧，关掉缓存的那一臂则相反）。原来判的那几格
+（frame / frame_identity / pose_sha256 / edit_identity / time / camera）一个没少。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import hashlib
 import json
@@ -43,6 +47,11 @@ FPS = 30
 FRAME_IDENTITY = re.compile(
     r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/open:\d+/edit:\d+/bones:\d+/vertices:\d+$")
 EDIT_VERSION = re.compile(r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/open:\d+/edit:(?P<edit>\d+)/")
+
+
+#   点名要过的那一帧的六份流与它们的合并：命中之后这一条也逐位比它们（姿态与蒙皮就是那几格）。
+DIGEST_CELLS = ("bone_sha256", "world_sha256", "local_sha256", "vertex_sha256", "normal_sha256", "pose_sha256",
+                "digest")
 
 
 PANEL_LINE = re.compile(
@@ -172,6 +181,10 @@ def sample_of(data, frame):
 #   同一帧的三条路要交出同一份答案：判的是"这一帧是谁"的那几格（身份、姿态水印、时间、相机、编辑身份），
 #   不是这一次走的是哪条路（cache / kind / index 与世界的起止帧本来就随路不同）。
 FRAME_CELLS = ("frame", "frame_identity", "pose_sha256", "edit_identity", "time", "camera")
+
+
+def digest_cells(sample):
+    return {name: (sample.get("frames") or {}).get(name) for name in DIGEST_CELLS}
 
 
 def frame_cells(sample):
@@ -319,14 +332,20 @@ class ScrubInvarianceTest(unittest.TestCase):
         self.assertEqual(back_request["world_frame_after"], target)
 
     def test_cache_hit_returns_exactly_the_fresh_run_bytes(self):
-        proc_back, revisit = timeline_dump("revisit-back", "--scrub", "5,3,5")
-        proc_off, revisit_off = timeline_dump("revisit-off", "--scrub", "5,3,5", "--no-frame-cache")
-        proc_direct, direct = timeline_dump("revisit-direct", "--scrub", "5")
+        #   票 06 改过：缓存条目存的是那一帧的姿态与蒙皮，所以命中之后要逐位比的不止身份与水印，还有那六份流
+        #   （骨 / 世界 / 局部 / 顶点 / 法线 / 姿态）。多判了两件事：同一帧在这一趟里第二次到达时交出来的
+        #   六格与第一次一字不差；命中没有把世界挪到这一帧（世界那一格是它真正站着的那一帧，关掉缓存的那一
+        #   臂则相反）。原来那几格一个没少，所以这不是弱化。
+        proc_back, revisit = timeline_dump("revisit-back", "--scrub", "5,3,5", "--digest", "5")
+        proc_off, revisit_off = timeline_dump("revisit-off", "--scrub", "5,3,5", "--no-frame-cache",
+                                              "--digest", "5")
+        proc_direct, direct = timeline_dump("revisit-direct", "--scrub", "5", "--digest", "5")
         for proc in (proc_back, proc_off, proc_direct):
             self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertGreaterEqual(revisit["cache_hits"], 1, "the last time of 5,3,5 must hit the cache")
         self.assertEqual(revisit["requests"][-1]["cache"], "hit")
-        hit = sample_of(revisit, 5)
+        hit = revisit["requests"][-1]
+        first = sample_of(revisit, 5)
         self.assertEqual(hit["cached_frame"], 5,
                          "the hit does not record the frame it answers: %r" % (hit["cached_frame"],))
         self.assertEqual(frame_cells(hit), frame_cells(sample_of(direct, 5)),
@@ -334,7 +353,33 @@ class ScrubInvarianceTest(unittest.TestCase):
                          "no longer an accelerator): %s vs %s"
                          % (json.dumps(frame_cells(hit), sort_keys=True),
                             json.dumps(frame_cells(sample_of(direct, 5)), sort_keys=True)))
-        self.assertEqual(frame_cells(sample_of(revisit, 5)), frame_cells(sample_of(revisit_off, 5)))
+        self.assertTrue(all(digest_cells(hit).get(cell) for cell in DIGEST_CELLS),
+                        "the hit carries an empty cell among %s: %s"
+                        % (list(DIGEST_CELLS), json.dumps(digest_cells(hit), sort_keys=True)))
+        for name, other in (("the direct seek", sample_of(direct, 5)),
+                            ("the first time this run reached frame 5", first),
+                            ("the run with the cache off", sample_of(revisit_off, 5))):
+            moved = [cell for cell in DIGEST_CELLS if digest_cells(hit).get(cell) != digest_cells(other).get(cell)]
+            self.assertEqual(moved, [],
+                             "the hit hands back another frame's pose and skinning: the cell(s) %s differ from"
+                             " %s | hit %s | other %s"
+                             % (moved, name, json.dumps(digest_cells(hit), sort_keys=True),
+                                json.dumps(digest_cells(other), sort_keys=True)))
+        self.assertEqual(revisit["named_digests"].get("5"), direct["named_digests"].get("5"),
+                         "the named digest of the frame the cache answered is not the digest of the same frame"
+                         " reached directly (%r vs %r)"
+                         % (revisit["named_digests"].get("5"), direct["named_digests"].get("5")))
+        self.assertIs(hit.get("world_stands_on_the_frame"), False,
+                      "the hit claims the world stands on frame 5 while the world stands on frame %r: a frame the"
+                      " cache answers is answered without running the world, and that cell says where it is"
+                      % (hit.get("world_frame_after"),))
+        self.assertEqual(hit["world_frame_after"], 3,
+                         "the last request of 5,3,5 moved the world to %r: a cache hit does not run the world"
+                         % (hit["world_frame_after"],))
+        self.assertIs(sample_of(revisit_off, 5).get("world_stands_on_the_frame"), True,
+                      "with the cache off the last request did not end with the world on frame 5: %r"
+                      % (sample_of(revisit_off, 5),))
+        self.assertEqual(frame_cells(first), frame_cells(sample_of(revisit_off, 5)))
         self.assertLess(revisit["evaluations"], revisit_off["evaluations"],
                         "the cache saved no evaluation at all (%s vs %s): it is not an accelerator"
                         % (revisit["evaluations"], revisit_off["evaluations"]))

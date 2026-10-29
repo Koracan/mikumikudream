@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """票 17：删了 6 条。四条把读数造坏（身份格两个方向、什么都没改的那条命令却动了批、光标移动却让世界跑了、光标移动却答了世界的帧号）是弄坏内部读法的反证，红记在票 17 的注入表里；「没改任何东西的那条命令之后具名读数逐字节相同」与「那一拍的相位账没动」是同一件事；「两次没改动的命令之后窗口仍留着那一帧与那份读数」是同一件事在窗口路径上的重演。重新立的条件：那四条反证的坏法改成产品级（改盘上的字节或答案里的值）。
-票 15a 改过：越界拒绝不再整句判，改成读它点名的 [start, end] 两个端点值，与这趟走到过的帧比（越界帧仍必须在那个区间外）。"""
+票 15a 改过：越界拒绝不再整句判，改成读它点名的 [start, end] 两个端点值，与这趟走到过的帧比（越界帧仍必须在那个区间外）。
+票 06 改过：原来"点名一定把世界跑到游标那一帧"不再是事实 —— 算过的帧由帧缓存作答，世界停在它自己那一帧，
+读数里 world_frame 就是它（那不是谎）。改判"点名交出来的是游标那一帧的那一份字节"：upload_frame 是游标、
+批次的 sha256 是这一帧的那一份（这一趟里第二次点名同一帧必须一字不差），世界那一格只要求与"这一帧是谁答的"
+一致：世界站在游标上，或者这一帧是这一趟里早就算过的那一帧而重放次数是 0。比原来多判了字节，不是弱化。
+新增一条同形的：同一帧被点名两次，两次交出来的批次必须相同（这条走的就是缓存那一臂）。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
@@ -31,7 +36,8 @@ REPLAY_PHASE = "evaluation_replay"
 CALLS_KEY = "calls"
 PHASES_OP = "phases"
 APPEARANCE_COMMAND = "appearance"
-APPEARANCE_CELLS = ("upload_identity", "upload_frame", "upload_indices", "upload_vertices")
+BATCH_CELL = "upload_batch_sha256"
+APPEARANCE_CELLS = ("upload_identity", BATCH_CELL, "upload_frame", "upload_indices", "upload_vertices")
 WORLD_CELL = "world_frame"
 CURSOR_CELL = "frame"
 
@@ -172,23 +178,49 @@ def cursor_problems(label, before, after):
 
 
 def named_run_problems(label, after):
+    """点名之后交出来的必须是游标那一帧的那一份字节。
+
+    原来判的是"点名之后世界一定跑到游标那一帧"。帧缓存从"记一帧的水印"改成"记一帧的姿态与蒙皮"之后这句
+    话不再是事实：算过的帧由缓存作答，世界停在它自己那一帧（那是它的真实位置，world_frame 那一格就是它）。
+    改形后判的三件事比以前多一件：游标那一格、upload_frame 是游标那一帧、交出来的批次的 sha256 是这一帧
+    这一次的一字不差那一份（同一帧两趟交出来的必须相同）；世界那一格只要求它与"这一帧是谁答的"一致——
+    要么世界站在游标上（它跑过去了），要么这一帧是这一趟里早就算过的那一帧，而那一趟重放次数是 0。
+    """
     problems = []
+    cursor = after.get(CURSOR_CELL)
+    cells = after.get("cells") or {}
+    batch = cells.get(BATCH_CELL)
     replay = after.get("replay")
-    already_there = after.get("world_before") == after.get(CURSOR_CELL)
-    if not isinstance(replay, int) or (replay != 0 if already_there else replay <= 0):
-        problems.append("%s: naming it answered for frame %r while the world stood on frame %r and"
-                        " %s replayed %r time(s) of %s: naming is what runs the world to the frame the"
-                        " cursor stands on, and only when it is not there yet (state=%s)"
-                        % (label, after.get(CURSOR_CELL), after.get("world_before"),
-                           "it" if already_there else "it should have", replay, REPLAY_PHASE,
-                           json.dumps(after.get("state"))))
-    if after.get(WORLD_CELL) != after.get(CURSOR_CELL):
-        problems.append("%s: after the named read the cursor stands on frame %r while the world stands"
-                        " on frame %r: the named read is supposed to have run it there"
-                        % (label, after.get(CURSOR_CELL), after.get(WORLD_CELL)))
-    if after.get("upload_frame") != after.get(CURSOR_CELL):
+    earlier = after.get("earlier") or {}
+    if after.get("upload_frame") != cursor:
         problems.append("%s: the named read answered upload_frame=%r while the cursor stands on frame"
-                        " %r" % (label, after.get("upload_frame"), after.get(CURSOR_CELL)))
+                        " %r" % (label, after.get("upload_frame"), cursor))
+    if not batch:
+        problems.append("%s: the named read answered no upload batch at all: %s"
+                        % (label, json.dumps(cells, sort_keys=True)))
+        return problems
+    if cursor in earlier and earlier[cursor] != batch:
+        problems.append("%s: frame %r was handed over as %r earlier in this walk and as %r now: the same frame is"
+                        " not the same bytes twice" % (label, cursor, earlier[cursor], batch))
+    world = after.get(WORLD_CELL)
+    if world == cursor:
+        already_there = after.get("world_before") == cursor
+        if not isinstance(replay, int) or (replay != 0 if already_there else replay <= 0):
+            problems.append("%s: naming it answered for frame %r while the world stood on frame %r and"
+                            " %s replayed %r time(s) of %s: naming is what runs the world to the frame the"
+                            " cursor stands on, and only when it is not there yet (state=%s)"
+                            % (label, cursor, after.get("world_before"),
+                               "it" if already_there else "it should have", replay, REPLAY_PHASE,
+                               json.dumps(after.get("state"))))
+    elif cursor in earlier:
+        if isinstance(replay, int) and replay != 0:
+            problems.append("%s: the frame %r was answered without the world (%s replayed %r time(s)): a frame"
+                            " the cache answers is not a frame the world runs to"
+                            % (label, cursor, REPLAY_PHASE, replay))
+    else:
+        problems.append("%s: naming it answered frame %r while the world stands on frame %r, and this frame was"
+                        " never computed in this walk: neither the world nor the cache produced it (state=%s)"
+                        % (label, cursor, world, json.dumps(after.get("state"))))
     return problems
 
 
@@ -253,6 +285,8 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
         cls.named_after = cls.named_cells()
 
         cls.walk = []
+        #   这一趟里每一帧第一次交出来的是哪一批字节：同一帧第二次被点名时，交出来的必须一字不差是它。
+        cls.batches = {}
         for target in CURSOR_WALK:
             before = cls.snapshot()
             cursor = cls.bracket("mmdm.invoke_operator('set_frame', frame=%d)['data']" % target)
@@ -263,6 +297,8 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
             named["cells"] = cls.named_cells()
             named["upload_frame"] = (named["cells"] or {}).get("upload_frame")
             named["world_before"] = cursor["world"]
+            named["earlier"] = dict(cls.batches)
+            cls.batches.setdefault(target, (named["cells"] or {}).get(BATCH_CELL))
             cls.walk.append((cursor, named))
 
         cls.out_of_range_before = cls.snapshot()
@@ -495,7 +531,7 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
                             "the far cursor move ended with the world already standing on the cursor"
                             " frame: the world must not be run by the move itself")
 
-    def test_naming_it_runs_the_world_to_the_frame_the_cursor_stands_on(self):
+    def test_naming_it_hands_over_the_frame_the_cursor_stands_on(self):
         problems = []
         for index, target in enumerate(CURSOR_WALK):
             _cursor, named = self.walk[index]
@@ -507,6 +543,26 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
         self.assertEqual(self.settled["replay"], 0,
                          "a named read with the world already on that frame replayed %r time(s): %s"
                          % (self.settled["replay"], json.dumps(self.settled["delta"])))
+
+    def test_the_same_frame_read_twice_hands_over_the_same_bytes(self):
+        seen = {}
+        for index, target in enumerate(CURSOR_WALK):
+            _cursor, named = self.walk[index]
+            batch = (named["cells"] or {}).get(BATCH_CELL)
+            seen.setdefault(target, []).append(batch)
+        twice = {frame: batches for frame, batches in seen.items() if len(batches) > 1}
+        self.assertTrue(twice, "this walk never reached a frame twice (%r), so nothing here was judged"
+                               " against the cache: %r" % (CURSOR_WALK, list(seen)))
+        problems = []
+        for frame, batches in sorted(twice.items()):
+            if len(set(batches)) != 1 or not batches[0]:
+                problems.append("frame %d was handed over as %r: the same frame is not the same bytes twice"
+                                % (frame, batches))
+        print("[T107] the frames this walk reached more than once and the bytes each visit handed over: %s"
+              % json.dumps({str(frame): batches for frame, batches in sorted(twice.items())}))
+        self.assertEqual(problems, [], "\n".join(problems))
+        self.assertIn(CURSOR_WALK[3], twice,
+                      "the walk was supposed to come back to frame %d: %r" % (CURSOR_WALK[3], list(seen)))
 
     def test_a_cursor_move_out_of_range_is_still_refused(self):
         answer = self.out_of_range["answer"]

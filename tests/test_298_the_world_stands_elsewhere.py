@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""票 06：命中之后世界停在别处，读数说得出来；缓存答不了的那一帧才让世界跑过去。
+
+判的是产品自报的读数：会话状态那一份机读答案里的 frame / world_frame / world_results_stale，点名装配交出来的
+upload_frame 与 upload_batch_sha256，以及相位账里 evaluation_replay 那一段的调用数差。不读任何源码文本，不取钟。
+
+三条判据：
+
+一、第一次读到那一帧：世界真的跑到了它上面（world_frame 是它，重放次数涨了），装配交出来的是那一帧，状态里
+   那一格 world_results_stale 说的是"世界那一份结果不旧"。
+二、退回到算过的帧：游标站在那一帧、装配交出来的是那一帧的字节（与第一次那一份一字不差），而世界停在它自己
+   那一帧 —— 它没有为了这一帧再跑一遍，world_frame 那一格说的就是它站在哪儿（"世界已到位"没有说谎）。
+三、缓存答不了的下一帧（谁也没算过）：世界跑过去，重放次数涨，装配交出来的仍是那一帧。
+
+判不了什么
+
+- 不判"世界结果陈旧时缓存不作答"那一关：今天在导出预览里它没有可走到的现场 —— 让世界结果变旧的那两条路
+  （重算区间、挪模型位置）要么把缓存一起丢掉、要么只属于实时预览（那里缓存本来不作答），而换当前模型只有
+  在模型记下的末尾帧已经过期时才把它置真。这一格（world_results_stale）在这一趟里读得到、说的是假；能判
+  它的那一天，是它第一次被一条正常路径置真的那天。
+- 不判"世界在别处"那一次交出来的字节与连续跑是否逐位相同：那一条由 test_297 的逐位比对判，这一条判的是账。
+"""
+import json
+import os
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+for _path in (HERE, os.path.join(ROOT, "tools")):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
+
+from door_support import door_script                         # noqa: E402
+from windowless_host_support import PortOnAHostWithNoWindow   # noqa: E402
+
+MODEL = os.path.join("assets", "fixtures", "single-joint-pendulum.pmx")
+MOTION = os.path.join("assets", "fixtures", "single-joint-pendulum.vmd")
+
+REPLAY_PHASE = "evaluation_replay"
+CALLS_KEY = "calls"
+CURSOR_CELL = "frame"
+WORLD_CELL = "world_frame"
+STALE_CELL = "world_results_stale"
+
+FRAME = 5
+FAR_FRAME = 20
+NEXT_FRAME = 21
+
+INJECTIONS = ("MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_TIME_BASE", "MMDM_TIMELINE_WRITE_EDIT",
+              "MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WEAKEN_REBUILD_JUDGMENT",
+              "MMDM_MODEL_COUNTS_FROM_THE_BATCH", "MMDM_MODEL_IDENTITY_FROM_POSITION")
+
+
+def fold(text, limit=1400):
+    joined = " / ".join(line.strip() for line in (text or "").splitlines() if line.strip())
+    return joined[:limit]
+
+
+def neutral(**overrides):
+    """这一次跑的注入一个都不留（空串 = 产品读成"没给"）。"""
+    env = {}
+    for name in INJECTIONS:
+        env[name] = ""
+    for name, value in overrides.items():
+        env[name] = value
+    return env
+
+
+class Host(object):
+    """一份无窗口的会话宿主：一次进程，一串算子调用。"""
+
+    def __init__(self, label, **overrides):
+        self.port = PortOnAHostWithNoWindow(label=label, env=neutral(**overrides))
+        if getattr(self.port, "port", None) is None:
+            raise AssertionError("the host opened no control port at all: %s"
+                                 % fold(json.dumps(getattr(self.port, "lines", []) or [])))
+
+    def close(self):
+        self.port.close()
+
+    def script(self, code):
+        return self.port.ask_json({"op": "run_script", "script": "import mmdm" + chr(10) + code})
+
+    def door(self):
+        answer = self.script(door_script(MODEL, MOTION))
+        if not answer.get("ok"):
+            raise AssertionError("the door did not run: %s" % fold(json.dumps(answer)))
+        self.script("mmdm.invoke_operator('set_preview', name='export')['data']")
+
+    def phases(self):
+        block = self.port.ask_json({"op": "phases"}).get("phases")
+        return block if isinstance(block, dict) else {}
+
+    def replay_since(self, before):
+        after = self.phases()
+        was = (before.get(REPLAY_PHASE) or {}).get(CALLS_KEY)
+        now = (after.get(REPLAY_PHASE) or {}).get(CALLS_KEY)
+        if not isinstance(was, int) or not isinstance(now, int):
+            raise AssertionError("the phase reading carries no call count for %r: %r -> %r"
+                                 % (REPLAY_PHASE, before.get(REPLAY_PHASE), after.get(REPLAY_PHASE)))
+        return now - was
+
+    def move(self, frame):
+        before = self.phases()
+        answer = self.script("mmdm.invoke_operator('set_frame', frame=%d)['data']" % frame)
+        return {"answer": answer, "state": answer.get("state") or {}, "replay": self.replay_since(before),
+                "target": frame}
+
+    def appearance(self):
+        before = self.phases()
+        code = ("import json" + chr(10) + "print('APPEARANCE',"
+                " json.dumps(mmdm.invoke_operator('appearance')['data'], sort_keys=True))")
+        answer = self.script(code)
+        cells = None
+        for line in (answer.get("text") or "").splitlines():
+            if line.startswith("APPEARANCE "):
+                cells = json.loads(line[len("APPEARANCE "):])
+        if cells is None:
+            raise AssertionError("the appearance printed no answer: %s" % fold(json.dumps(answer)))
+        return {"answer": answer, "cells": cells, "state": answer.get("state") or {},
+                "replay": self.replay_since(before)}
+
+
+def batch_of(read):
+    return (read.get("cells") or {}).get("upload_batch_sha256")
+
+
+def world_of(read):
+    return (read.get("state") or {}).get(WORLD_CELL)
+
+
+def cursor_of(read):
+    return (read.get("state") or {}).get(CURSOR_CELL)
+
+
+def stale_of(read):
+    return (read.get("state") or {}).get(STALE_CELL)
+
+
+class TheWorldStandsElsewhereTest(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.host = Host(label="t298-world-elsewhere")
+        cls.host.door()
+        cls.host.move(FRAME)
+        cls.first = cls.host.appearance()
+        cls.host.move(FAR_FRAME)
+        cls.far = cls.host.appearance()
+        cls.back = cls.host.move(FRAME)
+        cls.hit = cls.host.appearance()
+        cls.on = cls.host.move(NEXT_FRAME)
+        cls.next = cls.host.appearance()
+        for label, read in (("frame %d" % FRAME, cls.first), ("frame %d" % FAR_FRAME, cls.far),
+                            ("frame %d again" % FRAME, cls.hit), ("frame %d" % NEXT_FRAME, cls.next)):
+            print("[T298] %-16s cursor=%r world=%r stale=%r replay=%r upload_frame=%r batch=%s"
+                  % (label, cursor_of(read), world_of(read), stale_of(read), read.get("replay"),
+                     (read.get("cells") or {}).get("upload_frame"), str(batch_of(read))[:16]))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.host.close()
+
+    def test_the_first_read_runs_the_world_to_its_frame(self):
+        self.assertEqual(world_of(self.first), FRAME,
+                         "naming the appearance at frame %d left the world on %r: nothing ran it there"
+                         % (FRAME, world_of(self.first)))
+        self.assertGreater(self.first.get("replay") or 0, 0,
+                           "the first read of frame %d replayed nothing: the world never ran" % FRAME)
+        self.assertEqual((self.first.get("cells") or {}).get("upload_frame"), FRAME, self.first.get("cells"))
+        self.assertIs(stale_of(self.first), False,
+                      "the state answer does not carry the world_results_stale cell saying the world's results"
+                      " are fresh: %r" % (self.first.get("state"),))
+
+    def test_a_frame_the_cache_answers_does_not_run_the_world(self):
+        self.assertEqual(cursor_of(self.back), FRAME,
+                         "the cursor was supposed to stand on frame %d and the answer says %r"
+                         % (FRAME, cursor_of(self.back)))
+        self.assertEqual(world_of(self.back), FAR_FRAME,
+                         "moving the cursor back to a computed frame moved the world too (%r -> %r): a cursor move"
+                         " is not a read" % (FAR_FRAME, world_of(self.back)))
+        self.assertEqual(world_of(self.hit), FAR_FRAME,
+                         "the read at frame %d moved the world to %r: a frame the cache answers does not run the"
+                         " world, and world_frame is where the world really stands"
+                         % (FRAME, world_of(self.hit)))
+        self.assertEqual(self.hit.get("replay"), 0,
+                         "the read at frame %d replayed the world %r time(s) although the frame was computed"
+                         " already: %s" % (FRAME, self.hit.get("replay"), fold(json.dumps(self.hit.get("cells")))))
+        self.assertEqual((self.hit.get("cells") or {}).get("upload_frame"), FRAME,
+                         "the cached read answered upload_frame=%r while the cursor stands on frame %d"
+                         % ((self.hit.get("cells") or {}).get("upload_frame"), FRAME))
+        self.assertEqual(batch_of(self.hit), batch_of(self.first),
+                         "the bytes a computed frame is handed over with the second time are not the bytes it was"
+                         " handed over with the first time: %r vs %r" % (batch_of(self.hit), batch_of(self.first)))
+        self.assertIs(stale_of(self.hit), False,
+                      "the answer at frame %d says the world's results are stale, and nothing changed the edit"
+                      " data: %r" % (FRAME, self.hit.get("state")))
+
+    def test_a_frame_the_cache_cannot_answer_runs_the_world_again(self):
+        self.assertEqual(cursor_of(self.on), NEXT_FRAME, self.on.get("state"))
+        self.assertEqual(world_of(self.next), NEXT_FRAME,
+                         "frame %d was never computed, and naming it left the world on %r"
+                         % (NEXT_FRAME, world_of(self.next)))
+        self.assertGreater(self.next.get("replay") or 0, 0,
+                           "naming a frame nobody computed replayed nothing: the world did not run")
+        self.assertEqual((self.next.get("cells") or {}).get("upload_frame"), NEXT_FRAME,
+                         self.next.get("cells"))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
