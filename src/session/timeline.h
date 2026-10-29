@@ -346,6 +346,13 @@ struct TimelineRun {
     long long world_restores = 0;
     FrameIndex world_restored_frame = -1;
     long long world_replayed_frames = 0;
+    //   The size of one snapshot of this world and of the ones it still holds. Only a world that carries the contact
+    //   state set measures them: a snapshot without it holds another state.
+    bool world_snapshot_measured = false;
+    PhysicsSnapshotBytes world_snapshot_bytes;
+    long long world_snapshot_retained = 0;
+    double world_snapshot_capture_ms = 0.0;
+    double world_snapshot_restore_ms = 0.0;
     Vec3 gravity{0.0f, -98.0f, 0.0f};
     int substeps = 0;
     double step_seconds = 0.0;

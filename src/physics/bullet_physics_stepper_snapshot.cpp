@@ -9,6 +9,9 @@
 
 #include <btBulletDynamicsCommon.h>
 
+#include <chrono>
+
+#include "physics/bullet_physics_stepper_contacts.h"
 #include "physics/bullet_physics_stepper_internal.h"
 
 namespace mmdm {
@@ -16,7 +19,63 @@ namespace mmdm {
 namespace {
 
 constexpr int kSnapshotInterval = 10;
-constexpr std::size_t kSnapshotCapacity = 64;
+constexpr std::size_t kSnapshotCapacity = 900;
+// The switch off keeps the world of before the contact state set: that world's ring is the one it kept then.
+constexpr std::size_t kSnapshotCapacityWithoutContacts = 64;
+
+int env_int(const char *name) {
+    const char *text = mmdm::environment(name);
+    return text != nullptr ? std::atoi(text) : 0;
+}
+
+int snapshot_interval_setting() {
+    if (!bullet_stepper_detail::contact_lifecycle_on())
+        return kSnapshotInterval;
+    const int value = env_int("MMDM_PHYSICS_SNAPSHOT_INTERVAL");
+    return value > 0 ? value : kSnapshotInterval;
+}
+
+std::size_t snapshot_capacity_setting() {
+    if (!bullet_stepper_detail::contact_lifecycle_on())
+        return kSnapshotCapacityWithoutContacts;
+    const int value = env_int("MMDM_PHYSICS_SNAPSHOT_CAPACITY");
+    return value > 0 ? static_cast<std::size_t>(value) : kSnapshotCapacity;
+}
+
+double milliseconds_since(const std::chrono::steady_clock::time_point &started) {
+    const std::chrono::duration<double, std::milli> span = std::chrono::steady_clock::now() - started;
+    return span.count();
+}
+
+PhysicsSnapshotBytes bytes_of(const PhysicsWorldSnapshot &snapshot) {
+    PhysicsSnapshotBytes out;
+    out.bodies = static_cast<long long>(snapshot.bodies.size() * sizeof(PhysicsBodySnapshot));
+    out.constraints = static_cast<long long>(snapshot.constraints.size() * sizeof(PhysicsConstraintSnapshot));
+    long long manifolds = 0;
+    for (const PhysicsManifoldSnapshot &entry : snapshot.manifolds) {
+        manifolds += static_cast<long long>(sizeof(PhysicsManifoldSnapshot));
+        manifolds += static_cast<long long>(entry.points.size() * sizeof(PhysicsContactPointSnapshot));
+    }
+    out.manifolds = manifolds;
+    out.pairs = static_cast<long long>(snapshot.pairs.size() * sizeof(PhysicsPairSnapshot));
+    long long proxies = static_cast<long long>(snapshot.proxies.size() * sizeof(PhysicsProxySnapshot));
+    for (const std::vector<std::size_t> &list : snapshot.stage_lists)
+        proxies += static_cast<long long>(list.size() * sizeof(std::size_t));
+    out.proxies = proxies;
+    out.trees = static_cast<long long>((snapshot.dynamic_tree.nodes.size() + snapshot.fixed_tree.nodes.size()) *
+                                       sizeof(PhysicsTreeNodeSnapshot));
+    long long pose = 0;
+    for (const std::vector<BonePoseSample> &channel : snapshot.channel)
+        pose += static_cast<long long>(channel.size() * sizeof(BonePoseSample));
+    for (const std::vector<PhysicsTransformSnapshot> &entry : snapshot.bone_pose)
+        pose += static_cast<long long>(entry.size() * sizeof(PhysicsTransformSnapshot));
+    for (const std::vector<char> &entry : snapshot.driven_position)
+        pose += static_cast<long long>(entry.size());
+    for (const std::vector<char> &entry : snapshot.driven_rotation)
+        pose += static_cast<long long>(entry.size());
+    out.pose = pose;
+    return out;
+}
 
 bool no_inertia_recompute_red_arm() {
     static const bool set = [] {
@@ -54,70 +113,6 @@ btTransform to_transform(const PhysicsTransformSnapshot &value) {
 
 Vec3 vector_of(const btVector3 &value) { return Vec3{value.x(), value.y(), value.z()}; }
 
-PhysicsContactPointSnapshot contact_snapshot(const btManifoldPoint &point) {
-    PhysicsContactPointSnapshot out;
-    out.local_point_a = vector_of(point.m_localPointA);
-    out.local_point_b = vector_of(point.m_localPointB);
-    out.position_world_on_a = vector_of(point.m_positionWorldOnA);
-    out.position_world_on_b = vector_of(point.m_positionWorldOnB);
-    out.normal_world_on_b = vector_of(point.m_normalWorldOnB);
-    out.lateral_friction_dir1 = vector_of(point.m_lateralFrictionDir1);
-    out.lateral_friction_dir2 = vector_of(point.m_lateralFrictionDir2);
-    out.distance = point.m_distance1;
-    out.combined_friction = point.m_combinedFriction;
-    out.combined_restitution = point.m_combinedRestitution;
-    out.part_id0 = point.m_partId0;
-    out.part_id1 = point.m_partId1;
-    out.index0 = point.m_index0;
-    out.index1 = point.m_index1;
-    out.applied_impulse = point.m_appliedImpulse;
-    out.lateral_friction_initialized = point.m_lateralFrictionInitialized;
-    out.applied_impulse_lateral1 = point.m_appliedImpulseLateral1;
-    out.applied_impulse_lateral2 = point.m_appliedImpulseLateral2;
-    out.contact_motion1 = point.m_contactMotion1;
-    out.contact_motion2 = point.m_contactMotion2;
-    out.contact_cfm1 = point.m_contactCFM1;
-    out.contact_cfm2 = point.m_contactCFM2;
-    out.lifetime = point.m_lifeTime;
-    return out;
-}
-
-btManifoldPoint to_manifold_point(const PhysicsContactPointSnapshot &value) {
-    btManifoldPoint out;
-    out.m_localPointA = to_bt(value.local_point_a);
-    out.m_localPointB = to_bt(value.local_point_b);
-    out.m_positionWorldOnA = to_bt(value.position_world_on_a);
-    out.m_positionWorldOnB = to_bt(value.position_world_on_b);
-    out.m_normalWorldOnB = to_bt(value.normal_world_on_b);
-    out.m_lateralFrictionDir1 = to_bt(value.lateral_friction_dir1);
-    out.m_lateralFrictionDir2 = to_bt(value.lateral_friction_dir2);
-    out.m_distance1 = value.distance;
-    out.m_combinedFriction = value.combined_friction;
-    out.m_combinedRestitution = value.combined_restitution;
-    out.m_partId0 = value.part_id0;
-    out.m_partId1 = value.part_id1;
-    out.m_index0 = value.index0;
-    out.m_index1 = value.index1;
-    out.m_appliedImpulse = value.applied_impulse;
-    out.m_lateralFrictionInitialized = value.lateral_friction_initialized;
-    out.m_appliedImpulseLateral1 = value.applied_impulse_lateral1;
-    out.m_appliedImpulseLateral2 = value.applied_impulse_lateral2;
-    out.m_contactMotion1 = value.contact_motion1;
-    out.m_contactMotion2 = value.contact_motion2;
-    out.m_contactCFM1 = value.contact_cfm1;
-    out.m_contactCFM2 = value.contact_cfm2;
-    out.m_lifeTime = value.lifetime;
-    return out;
-}
-
-}
-
-std::size_t BulletPhysicsStepper::Impl::binding_index_of(const btCollisionObject *object) const {
-    for (std::size_t index = 0; index < bindings.size(); ++index) {
-        if (static_cast<const btCollisionObject *>(bindings[index]->body) == object)
-            return index;
-    }
-    return bindings.size();
 }
 
 void BulletPhysicsStepper::Impl::keep_snapshot(PhysicsWorldSnapshot &&snapshot) {
@@ -125,6 +120,13 @@ void BulletPhysicsStepper::Impl::keep_snapshot(PhysicsWorldSnapshot &&snapshot) 
         return;
     if (!snapshots.empty() && snapshots.back().frame >= snapshot.frame)
         return;
+    if (bullet_stepper_detail::contact_lifecycle_on()) {
+        snapshot_bytes_last = bytes_of(snapshot);
+        snapshot_capture_ms_total += snapshot_capture_ms_last;
+        snapshot_bytes_retained = snapshot_bytes_last.total();
+        for (const PhysicsWorldSnapshot &entry : snapshots)
+            snapshot_bytes_retained += bytes_of(entry).total();
+    }
     snapshot.steps = steps;
     snapshot.steps_at_frame_begin = steps_at_begin_frame;
     snapshots.push_back(std::move(snapshot));
@@ -145,6 +147,7 @@ void BulletPhysicsStepper::capture_world_snapshot(const Scene &scene, PhysicsWor
     out = PhysicsWorldSnapshot{};
     if (impl_ == nullptr || !impl_->built)
         return;
+    const std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
     out.frame = impl_->has_last_frame ? impl_->last_frame : -1;
     out.channel.resize(scene.models.size());
     for (std::size_t model = 0; model < scene.models.size(); ++model)
@@ -216,14 +219,20 @@ void BulletPhysicsStepper::capture_world_snapshot(const Scene &scene, PhysicsWor
     for (int index = 0; index < manifold_count; ++index) {
         const btPersistentManifold *manifold = impl_->dispatcher->getManifoldByIndexInternal(index);
         PhysicsManifoldSnapshot &entry = out.manifolds[static_cast<std::size_t>(index)];
-        entry.body_a = impl_->binding_index_of(static_cast<const btCollisionObject *>(manifold->getBody0()));
-        entry.body_b = impl_->binding_index_of(static_cast<const btCollisionObject *>(manifold->getBody1()));
+        entry.body_a = bullet_stepper_detail::binding_index_of(
+            impl_->bindings, static_cast<const btCollisionObject *>(manifold->getBody0()));
+        entry.body_b = bullet_stepper_detail::binding_index_of(
+            impl_->bindings, static_cast<const btCollisionObject *>(manifold->getBody1()));
         entry.index1a = manifold->m_index1a;
         entry.points.resize(static_cast<std::size_t>(manifold->getNumContacts()));
         for (int point = 0; point < manifold->getNumContacts(); ++point) {
-            entry.points[static_cast<std::size_t>(point)] = contact_snapshot(manifold->getContactPoint(point));
+            entry.points[static_cast<std::size_t>(point)] =
+                bullet_stepper_detail::contact_point_snapshot(manifold->getContactPoint(point));
         }
     }
+
+    bullet_stepper_detail::capture_contact_state(*impl_->dispatcher, *impl_->broadphase, impl_->bindings,
+                                                 impl_->ground_body.get(), out);
 
     out.bone_pose.resize(impl_->bone_pose.size());
     out.driven_position = impl_->driven_position;
@@ -234,11 +243,13 @@ void BulletPhysicsStepper::capture_world_snapshot(const Scene &scene, PhysicsWor
             out.bone_pose[model][bone] = transform_snapshot(impl_->bone_pose[model][bone]);
         }
     }
+    impl_->snapshot_capture_ms_last = milliseconds_since(started);
 }
 
 bool BulletPhysicsStepper::restore_world_snapshot(Scene &scene, const PhysicsWorldSnapshot &snapshot) {
     if (impl_ == nullptr || !impl_->built)
         return false;
+    const std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
     for (std::size_t model = 0; model < scene.models.size() && model < snapshot.channel.size(); ++model) {
         if (scene.models[model].pose.bones.size() != snapshot.channel[model].size())
             continue;
@@ -305,12 +316,14 @@ bool BulletPhysicsStepper::restore_world_snapshot(Scene &scene, const PhysicsWor
         }
     }
 
-    for (int index = 0; index < impl_->dispatcher->getNumManifolds(); ++index) {
+    const bool contacts_put_back = bullet_stepper_detail::restore_contact_state(
+        *impl_->dispatcher, *impl_->broadphase, impl_->bindings, impl_->ground_body.get(), snapshot);
+    for (int index = 0; !contacts_put_back && index < impl_->dispatcher->getNumManifolds(); ++index) {
         btPersistentManifold *manifold = impl_->dispatcher->getManifoldByIndexInternal(index);
-        const std::size_t body_a =
-            impl_->binding_index_of(static_cast<const btCollisionObject *>(manifold->getBody0()));
-        const std::size_t body_b =
-            impl_->binding_index_of(static_cast<const btCollisionObject *>(manifold->getBody1()));
+        const std::size_t body_a = bullet_stepper_detail::binding_index_of(
+            impl_->bindings, static_cast<const btCollisionObject *>(manifold->getBody0()));
+        const std::size_t body_b = bullet_stepper_detail::binding_index_of(
+            impl_->bindings, static_cast<const btCollisionObject *>(manifold->getBody1()));
         const PhysicsManifoldSnapshot *found = nullptr;
         for (const PhysicsManifoldSnapshot &entry : snapshot.manifolds) {
             if ((entry.body_a == body_a && entry.body_b == body_b) ||
@@ -323,7 +336,7 @@ bool BulletPhysicsStepper::restore_world_snapshot(Scene &scene, const PhysicsWor
         if (found == nullptr)
             continue;
         for (const PhysicsContactPointSnapshot &point : found->points)
-            manifold->addManifoldPoint(to_manifold_point(point));
+            manifold->addManifoldPoint(bullet_stepper_detail::to_manifold_point(point));
         manifold->m_index1a = found->index1a;
     }
 
@@ -374,7 +387,18 @@ bool BulletPhysicsStepper::restore_world_snapshot(Scene &scene, const PhysicsWor
     // The start-frame boxes belong to the build that was thrown away; they are not part of the state put back.
     impl_->want_start_snapshot = false;
     ++impl_->snapshot_restores;
+    impl_->snapshot_restore_ms_last = milliseconds_since(started);
+    impl_->snapshot_restore_ms_total += impl_->snapshot_restore_ms_last;
     impl_->last_restored_frame = snapshot.frame;
+    if (bullet_stepper_detail::contact_lifecycle_on() && !bullet_stepper_detail::contact_state_skip_list().empty()) {
+        impl_->warn_once(
+            "snapshot-contact-skip",
+            "$MMDM_PHYSICS_SNAPSHOT_SKIP=" + bullet_stepper_detail::contact_state_skip_list() +
+                ": one part of the contact lifecycle is deliberately left out of what is put back, so a snapshot"
+                " of this world is not the world it was taken from. This switch exists only to give 'the contact"
+                " state belongs to the snapshot' a red arm for each of its parts; no production entry point sets"
+                " it.");
+    }
     return true;
 }
 
@@ -407,6 +431,15 @@ PhysicsSnapshotReadings BulletPhysicsStepper::snapshot_readings() const {
     out.captures = impl_->snapshot_captures;
     out.restores = impl_->snapshot_restores;
     out.last_restored_frame = impl_->last_restored_frame;
+    out.measured = bullet_stepper_detail::contact_lifecycle_on();
+    if (out.measured) {
+        out.bytes_last = impl_->snapshot_bytes_last;
+        out.bytes_retained = impl_->snapshot_bytes_retained;
+        out.capture_ms_last = impl_->snapshot_capture_ms_last;
+        out.capture_ms_total = impl_->snapshot_capture_ms_total;
+        out.restore_ms_last = impl_->snapshot_restore_ms_last;
+        out.restore_ms_total = impl_->snapshot_restore_ms_total;
+    }
     return out;
 }
 
@@ -414,8 +447,18 @@ void BulletPhysicsStepper::set_world_snapshots(bool on) {
     if (impl_ == nullptr)
         return;
     impl_->snapshots_on = on;
-    impl_->snapshot_interval = on ? kSnapshotInterval : 0;
-    impl_->snapshot_capacity = on ? kSnapshotCapacity : 0;
+    impl_->snapshot_interval = on ? snapshot_interval_setting() : 0;
+    impl_->snapshot_capacity = on ? snapshot_capacity_setting() : 0;
+    if (on && bullet_stepper_detail::contact_lifecycle_on() &&
+        (env_int("MMDM_PHYSICS_SNAPSHOT_INTERVAL") > 0 || env_int("MMDM_PHYSICS_SNAPSHOT_CAPACITY") > 0)) {
+        impl_->warn_once("snapshot-ring-shape",
+                         "$MMDM_PHYSICS_SNAPSHOT_INTERVAL / $MMDM_PHYSICS_SNAPSHOT_CAPACITY: the ring this world"
+                         " keeps is not its own shape (every " +
+                             std::to_string(impl_->snapshot_interval) + " frames, " +
+                             std::to_string(impl_->snapshot_capacity) +
+                             " of them). These switches exist only to show what another interval costs on a real"
+                             " asset; no production entry point sets them.");
+    }
     if (!on)
         impl_->snapshots.clear();
 }

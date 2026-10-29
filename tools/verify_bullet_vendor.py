@@ -49,6 +49,9 @@ import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节）
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PATCH_DIR = os.path.join(REPO, "third_party", "bullet-2.76-patches")
+#   The orphan scan looks at patch files, not at everything in that directory: the directory carries its own
+#   .gitattributes (the patches have to be applied to LF bytes), and a file that is not a patch cannot be one.
+PATCH_SUFFIXES = (".diff", ".patch")
 
 # ---- pin（唯一来源；「改一个字符必须红」的反证打的就是它）----
 TGZ_SHA256 = "99276578f52b59a9f3873ac1f654668d81029443644796daaeecbae1618385a3"
@@ -66,6 +69,17 @@ PATCHES = {
         "three unary minus on a btSimdScalar impulse are ambiguous under clang-cl; "
         "-static_cast<float>(...) spells the float conversion cl applies",
         "0001-clang-cl-unary-minus.diff",
+    ),
+    "BulletCollision/BroadphaseCollision/btOverlappingPairCache.cpp": (
+        "379a980afc9749cefd221f7e7d99bb29cf625901cdab018bfb74bfc88e57a910",
+        "btHashedOverlappingPairCache::rebuildHashTable() rebuilds the hash lookup for a pair array a caller has"
+        " reordered (putting a kept physics world's broadphase state back); nothing else in the file is touched",
+        "0002-pair-cache-hash-rebuild.diff",
+    ),
+    "BulletCollision/BroadphaseCollision/btOverlappingPairCache.h": (
+        "49b803d87da985e53805113aded490193afd315e02432c4922ccd672cee2f04e",
+        "the declaration of that same rebuildHashTable(), beside the pair array accessor it keeps in step",
+        "0002-pair-cache-hash-rebuild.diff",
     ),
 }
 
@@ -211,6 +225,8 @@ def main(argv):
     if os.path.isdir(PATCH_DIR):
         registered = {entry[2] for entry in PATCHES.values()}
         for name in sorted(os.listdir(PATCH_DIR)):
+            if not name.endswith(PATCH_SUFFIXES):
+                continue
             if name not in registered:
                 problems.append("ORPHAN  " + name + " is in " + PATCH_DIR + " but no row of the table registers it")
 
@@ -227,7 +243,7 @@ def main(argv):
     print("vendor  : %s" % vendor)
     print("files   : tarball checked %d (.cpp %d / .h %d / root headers %d) | disk %d"
           % (len(members), n_cpp, n_h, n_root, len(on_disk)))
-    print("patches : %d registered, %d diff file(s) from %s"
+    print("patches : %d registered row(s) over %d diff file(s) from %s"
           % (len(PATCHES), len({entry[2] for entry in PATCHES.values()}) if patched is not None else 0, PATCH_DIR))
     for rel in sorted(PATCHES):
         print("  * %s (%s): %s" % (rel, PATCHES[rel][2], PATCHES[rel][1]))

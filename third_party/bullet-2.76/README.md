@@ -14,19 +14,25 @@
 | 包内前缀 | `bullet-2.76/src/{LinearMath,BulletCollision,BulletDynamics}` |
 | 复制进本目录 | `src/{LinearMath,BulletCollision,BulletDynamics}` + `src/{Bullet-C-Api.h,btBulletCollisionCommon.h,btBulletDynamicsCommon.h}` + `LICENSE` + `BulletLicense.txt` |
 
-**与官方 tarball 的关系：逐字节一致，除一处登记在 `tools/verify_bullet_vendor.py` 的补丁。**
+**与官方 tarball 的关系：逐字节一致，除两处登记在 `tools/verify_bullet_vendor.py` 的补丁。**
 那张补丁表（`PATCHES`）一条一行为：相对路径 → 打完补丁后的 sha256 + 一行理由 + 补丁文件名；
 表外的文件仍逐字节比，表内的文件必须与上游**不同**（字节若还等于上游，说明这张表已经过期，校验同样红）。
 
-补丁本身也留在仓库里：`third_party/bullet-2.76-patches/0001-clang-cl-unary-minus.diff`。
-在官方 tarball 解出来的 `src/` 根上 `git apply -p1` 这一份，得到的字节与本目录逐字节相同 ——
+补丁本身也留在仓库里，都在官方 tarball 解出来的 `src/` 根上 `git apply -p1`，得到的字节与本目录逐字节相同 ——
 这一条不是注释，是校验器每次跑都判的一步（`core.autocrlf=false` 打，否则行尾会把字节改掉）。
 补丁文件与代码被同一张表钉在一起：删掉它、改坏它、或者盘上的文件不再是它产出的字节，校验都红。
 
-那唯一一处是 `BulletDynamics/ConstraintSolver/btSequentialImpulseConstraintSolver.cpp` 的三个一元负号：
-`-x.m_appliedImpulse` 写成 `-static_cast<float>(x.m_appliedImpulse)`。实参 `btSimdScalar` 同时能转
+第一处是 `0001-clang-cl-unary-minus.diff`（`BulletDynamics/ConstraintSolver/btSequentialImpulseConstraintSolver.cpp`）：
+三个一元负号 `-x.m_appliedImpulse` 写成 `-static_cast<float>(x.m_appliedImpulse)`。实参 `btSimdScalar` 同时能转
 `float` 与 `__m128`，clang 在两条内建 `operator-` 之间判二义；显式写出的正是 cl 本来就会选的那个
 `float` 转换（取 lane 0 再取负）。语义零变化、cl 编出来的字节不变，所以“物理行为 = 官方 2.76”这个前提成立。
+
+第二处是 `0002-pair-cache-hash-rebuild.diff`（`BulletCollision/BroadphaseCollision/btOverlappingPairCache.cpp`
+与同目录的 `btOverlappingPairCache.h`，两个文件共 +36/−0）：加一个 `btHashedOverlappingPairCache::rebuildHashTable()`，
+把哈希索引按当前那条 pair 数组重建。需要一个世界快照把 broadphase 的 contact pair 数组整条写回（配对的内容与顺序
+都是世界状态），而哈希索引是那条数组的私有索引：数组一旦重排，`findPair` 与 `removeOverlappingPair` 会拿旧索引
+指到别的 pair 上。它只**加**一个重建索引的出口，不改 `addOverlappingPair` / `removeOverlappingPair` / `findPair` /
+`sortOverlappingPairs` / `growTables` 的一行，所以从不重排数组的那条连续路径逐字节不变。
 
 clang 侧另一处（`btSerializer.cpp` 的 C++11 窄化）不碰字节，只在 `CMakeLists.txt` 里给 `bullet276`
 这一个目标加一条 `-Wno-c++11-narrowing`，且只在编译器是 clang 系时生效；仓库级编译选项不动。
