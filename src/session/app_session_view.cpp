@@ -204,14 +204,6 @@ AppOutcome AppSession::appearance_command(AppAppearance *reading, const std::str
         last_error_ = outcome.message;
         return finish_a_reading(std::move(outcome));
     }
-    if (!found.attempted) {
-        outcome.status = "refused";
-        outcome.message = "appearance: this session has no model instance, so there is no geometry to"
-                          " assemble: " +
-                          found.problem;
-        last_error_ = outcome.message;
-        return finish_a_reading(std::move(outcome));
-    }
     if (!found.ok) {
         outcome.status = "refused";
         outcome.message = "appearance: the batch of bytes the viewport would upload right now cannot be"
@@ -581,13 +573,12 @@ AppOutcome AppSession::note_bone_pixel(int bone, const std::string &action) {
     outcome.view_nav.gesture = "-";
     outcome.view_nav.phase = "-";
     outcome.view_nav.button = "-";
-    if (session_ == nullptr || !gizmo_.has_session()) {
+    if (session_ == nullptr || session_->scene().models.empty()) {
         outcome.status = "refused";
         outcome.message =
             "bone pixel (pixel-of:" + std::to_string(bone) +
-            "): there is no session yet"
-            " (first File -> New Project / Import PMX . VMD / Open Project) - without an evaluated result there is no"
-            " bone world position";
+            "): this scene holds no model - a bone's world position is a bone's, and without an evaluated skeleton"
+            " there is no pixel to project";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -634,7 +625,7 @@ AppViewCamera AppSession::view_camera() const {
     if (viewport_size_known()) {
         const float aspect = static_cast<float>(viewport_width_) / static_cast<float>(viewport_height_);
         view.assembly_camera_sha256 = session_camera_matrix_sha256(current.camera, aspect);
-        //   0 份模型的会话没有拾取会话（没有可拾取的东西），所以也没有拾取相机：那一格缺席。
+        //   拾取相机是拾取会话的那一架：会话在，这一格就在，与场景里有几份模型无关。
         view.picking_camera_sha256 =
             gizmo_.has_session() ? session_camera_matrix_sha256(gizmo_.camera(), aspect) : std::string();
         view.session_camera_sha256 = session_camera_matrix_sha256(only.camera, aspect);

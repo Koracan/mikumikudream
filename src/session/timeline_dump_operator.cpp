@@ -408,10 +408,11 @@ Operator make_timeline_dump_operator() {
 
         char summary[1024];
         std::snprintf(summary, sizeof(summary),
-                      "timeline dump: wrote '%s' (%lld bytes, sha256 %s) | model='%s' motion=%s frames %d..%d"
+                      "timeline dump: wrote '%s' (%lld bytes, sha256 %s) | model=%s motion=%s frames %d..%d"
                       " fps=%d requests=%zu evaluations=%lld cache_hits=%lld cache_misses=%lld rewinds=%lld"
                       " frame_cache=%s edit_unchanged=%s edit_records=%lld",
-                      output->second.c_str(), bytes, sha256.c_str(), run.model_name.c_str(),
+                      output->second.c_str(), bytes, sha256.c_str(),
+                      run.model_path.empty() ? "<none>" : run.model_path.c_str(),
                       run.motion_path.empty() ? "<none>" : run.motion_path.c_str(), run.start_frame, run.end_frame,
                       run.fps, run.samples.size(), run.evaluations, run.cache_hits, run.cache_misses, run.rewinds,
                       run.frame_cache ? "on" : "off", run.edit_unchanged ? "true" : "false", run.edit_records_after);

@@ -8,7 +8,7 @@ namespace gui {
 //   手势手里握着的那一份候选值也算有值（拖动期间画面跟的就是它）。
 void TimelineSession::run_the_ik_half(FrameIndex frame) {
     ik_half_ = IkApplyReadings{};
-    if (scene_.models.empty() || evaluator_ == nullptr)
+    if (evaluator_ == nullptr)
         return;
     std::vector<ModelEvaluation> &poses = evaluator_->pose_for_the_ik_half();
     for (std::size_t i = 0; i < poses.size() && i < scene_.models.size(); i++) {
@@ -65,7 +65,7 @@ void TimelineSession::drop_the_gesture() {
 }
 
 bool TimelineSession::republish_the_frame(FrameIndex frame) {
-    if (evaluator_ == nullptr || scene_.models.empty())
+    if (evaluator_ == nullptr)
         return false;
     if (world_frame_ != static_cast<int>(frame) || world_results_stale_)
         return false;

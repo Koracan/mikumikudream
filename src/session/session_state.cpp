@@ -248,7 +248,7 @@ const std::vector<SessionCellDecl> &session_state_cells() {
         {SessionCell::SelectedBoneName, "selected_bone_name", SessionCellWhen::WithTheSession},
         {SessionCell::ModelIndex, "model_index", SessionCellWhen::WhenTheCurrentModelIsNamed},
         {SessionCell::ModelIdentity, "model_identity", SessionCellWhen::WhenTheCurrentModelIsNamed},
-        {SessionCell::ModelReference, "model_reference", SessionCellWhen::WithTheSession},
+        {SessionCell::ModelReference, "model_reference", SessionCellWhen::WhenTheCurrentModelIsNamed},
         {SessionCell::Instances, "instances", SessionCellWhen::WithTheSession},
         {SessionCell::ModelOrder, "model_order", SessionCellWhen::WithTheSession},
         {SessionCell::SelectedBones, "selected_bones", SessionCellWhen::WithTheSession},

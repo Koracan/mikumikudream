@@ -541,7 +541,7 @@ void GizmoSession::adopt(TimelineSession &session, const GizmoSessionRequest &re
         note(line);
 
     const SessionCamera first_frame = camera_view();
-    note("[INFO] gizmo: model '" + timeline().meta().model_name + "', frames " +
+    note("[INFO] gizmo: " + std::to_string(timeline().scene().models.size()) + " model instance(s), frames " +
          std::to_string(timeline().meta().start_frame) + ".." + std::to_string(timeline().meta().end_frame) +
          " (picked at frame " + std::to_string(request_.frame) + " frame)");
     note(

@@ -324,6 +324,7 @@ struct TimelineRun {
     bool ok = false;
     std::string error;
     std::string model_path, motion_path;
+    //   这一跑说的是那一份模型的名字（装载/追加时是刚装进来的那一份，拾取那一跑是它点名的那一份）：它不由第几号反推。
     std::string model_name;
     //   装载进这一份场景的模型实例数（= Scene::models 的大小）与物理世界装配进去的刚体数（= 步进器自己那份报告）。
     std::size_t instances = 0;
@@ -661,7 +662,8 @@ class TimelineSession {
 
     //   工程文件里每一份模型各写自己那一张图（下标就是它住哪一格）。
     bool save_project(const std::string &path, std::size_t model, ProjectEvidence *evidence);
-    bool from_project() const { return !project_.models.empty(); }
+    //   这一份会话是从一份工程文件开出来的：那一格就是装载请求自己，不由工程里记了几份模型回答。
+    bool from_project() const { return !request_.project_load_path.empty(); }
     //   第 index 个模型的身份：工程里写下的那一段，或者没有工程时读进来的那个文件。
     std::string model_reference(std::size_t index) const;
     const std::string &project_format() const { return project_.format; }
@@ -708,6 +710,9 @@ class TimelineSession {
     MotionRange recompute_the_numbers(std::size_t model);
 
     FrameIndex true_max_key_frame(std::size_t model) const;
+    //   场景里全部实例的键条数之和：日志说"这一份工程"有多少键，不替某一份模型说话（0 份时是 0）。
+    std::size_t scene_bone_keys() const;
+    std::size_t scene_morph_keys() const;
     //   镜头轨自己那最后一个键：末尾是按键算出来的，这一半由装镜头轨那道门带进来。
     FrameIndex camera_track_max_frame() const;
     //   这一份会话的 live 末尾：每一份实例自己那些键与镜头轨里最大的那一帧。末尾总是这几份材料算出来的，

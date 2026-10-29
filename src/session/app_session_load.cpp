@@ -116,22 +116,11 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
     //   不读"文件里的第一条 reference"。
     const std::size_t standing_model = GizmoSelection{}.model;
     const std::string reference = standing_model < references.size() ? references[standing_model] : std::string();
-    //   0 份模型的工程也能打开：这时没有可拾取的东西，但拾取会话照旧有一份（它拾取不到任何东西），
-    //   所以这里不问视口像素 —— 那一对宽高取自会话自己的相机宽高比。
-    if (fresh->scene().models.empty()) {
-        session_ = std::move(fresh);
-        session_generation_++;
-        phase_totals_reset();
-        resident_assembly_.forget_the_batch();
-        gizmo_.adopt(*session_, gizmo_request_for_an_empty_scene(*session_, viewport_width_, viewport_height_));
-        selected_key_ = AppSelectedKey{};
-        project_path_ = path;
-        project_format_note_ = session_->project_format();
-        project_reference_note_.clear();
-        save_point_edit_version_ = session_->edit_version();
-        return true;
-    }
-    if (!viewport_size_known()) {
+    //   一份工程里有 0 份模型也走这一条：拾取会话与 reference 注记与带模型时同一套。区别只有一处，而且是语义上的
+    //   —— 0 份模型没有可装配、可拾取的东西，那一对宽高对它是派生的（宿主还没交像素时按会话自己的相机宽高比算）；
+    //   带模型时那一对必须是真的，因为装配与拾取都拿它当相机矩阵的宽高比。
+    const bool holds_no_model = fresh->scene().models.empty();
+    if (!holds_no_model && !viewport_size_known()) {
         if (error != nullptr) {
             *error = "the real widget pixels of the viewport have not been handed to the session (now " +
                      std::to_string(viewport_width_) + "x" + std::to_string(viewport_height_) +
@@ -143,7 +132,9 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
         }
         return false;
     }
-    const GizmoSessionRequest gizmo_request = gizmo_request_for(*fresh, viewport_width_, viewport_height_);
+    const GizmoSessionRequest gizmo_request =
+        holds_no_model ? gizmo_request_for_an_empty_scene(*fresh, viewport_width_, viewport_height_)
+                       : gizmo_request_for(*fresh, viewport_width_, viewport_height_);
     if (!GizmoSession::validate_request(gizmo_request, false, error))
         return false;
     session_ = std::move(fresh);
@@ -151,6 +142,8 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
     phase_totals_reset();
     resident_assembly_.forget_the_batch();
     gizmo_.adopt(*session_, gizmo_request);
+    //   键选择说的是上一份工程里的某一行：新打开的这一份没有它。
+    selected_key_ = AppSelectedKey{};
     project_path_ = path;
     project_format_note_ = session_->project_format();
     project_reference_note_ = reference;
@@ -208,7 +201,6 @@ bool AppSession::open_an_empty_project(const TimelineRequest &shape, std::string
 
 AppOutcome AppSession::new_project(const std::string &action) {
     AppOutcome outcome = begin("new_project", action);
-    const bool had = session_ != nullptr && !session_->scene().models.empty();
     const std::string previous_preview = preview_;
     preview_ = the_sessions_default_preview();
     std::string error;
@@ -224,10 +216,8 @@ AppOutcome AppSession::new_project(const std::string &action) {
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message =
-        had ? "new project: a project with no model is open (the model / motion / undo stack / selection are all"
-              " cleared and the session itself stands: this is an empty project, not 'no session')"
-            : "new project: a project with no model is open (it already was: this step is still a command and still"
-              " records one line)";
+        "new project: a project with no model is open (the model / motion / undo stack / selection are all cleared"
+        " and the session itself stands: this is an empty project, not 'no session')";
     return finish(std::move(outcome));
 }
 

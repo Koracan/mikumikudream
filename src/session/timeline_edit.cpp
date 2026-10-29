@@ -159,7 +159,9 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model
                                   " stay in the data truthfully";
                     break;
                 }
-                out.landed_model = scene_.models.empty() ? 0 : std::min(appended.index, scene_.models.size() - 1);
+                //   场景空了就没有"落到的模型"：报一个越界下标（与"当前模型缺席"同一句），不报一个 0。
+                out.landed_model =
+                    scene_.models.empty() ? scene_.models.size() : std::min(appended.index, scene_.models.size() - 1);
             } else {
                 std::size_t landed = 0;
                 std::string append_error;
@@ -197,7 +199,7 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model
                 //   重做一次删除与那条手势同一句：拿走的就是站着的那一份时由同下标那一份接替（末位是前一个），
                 //   否则站着的还是同一个实例，只因前面的空位往前挪一格。
                 if (scene_.models.empty())
-                    out.landed_model = 0;
+                    out.landed_model = scene_.models.size();
                 else if (model > taken.index)
                     out.landed_model = model - 1;
                 else if (model == taken.index)
@@ -412,8 +414,8 @@ void TimelineSession::move_the_model_slot(std::size_t from, std::size_t to) {
     //   每一份模型自己那一张图住在它自己那一格：图跟着实例走，不跟着位置走。
     ik_graphs_.resize(std::max(ik_graphs_.size(), scene_.models.size()));
     move_the_entry(ik_graphs_, from, to);
-    //   工程文件里那一段（它的来源引用与动作来源）也是按位置写的，于是它跟着同一份实例走。没有工程的会话
-    //   这一格本来就是空的：铺开它会让 from_project() 说"这是一份工程"。
+    //   工程文件里那一段（它的来源引用与动作来源）也是按位置写的，于是它跟着同一份实例走；工程里没有记过模型时
+    //   这一格是空的，挪它只会凭空造出几段空记录。
     if (!project_.models.empty()) {
         project_.models.resize(std::max(project_.models.size(), scene_.models.size()));
         move_the_entry(project_.models, from, to);
@@ -769,8 +771,7 @@ bool TimelineSession::save_project(const std::string &path, std::size_t model, P
     log_.push_back(
         "[INFO] timeline: the project file was written: '" + path + "' " + std::to_string(text.size()) +
         " bytes sha256=" + sha256_of_text(text) + "; the edit data is EMBEDDED (bone keys " +
-        std::to_string(scene_.models.empty() ? 0 : scene_.models[0].motion.bone_keyframe_count()) + " / morph keys " +
-        std::to_string(scene_.models.empty() ? 0 : scene_.models[0].motion.morph_keyframe_count()) + " / camera keys " +
+        std::to_string(scene_bone_keys()) + " / morph keys " + std::to_string(scene_morph_keys()) + " / camera keys " +
         std::to_string(scene_.camera_keyframes.size()) + "); the graph blob of model " + std::to_string(model) + " " +
         (model < doc.models.size() && doc.models[model].graph.present
              ? (std::to_string(doc.models[model].graph.bytes.size()) + " bytes (carrier " +

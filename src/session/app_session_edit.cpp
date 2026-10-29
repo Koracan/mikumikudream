@@ -444,7 +444,8 @@ AppOutcome AppSession::select_index(int index, SelectMode mode, const char *comm
     if (session_ == nullptr || session_->scene().models.empty()) {
         outcome.status = "refused";
         outcome.message = "selected bone #" + std::to_string(index) +
-                          ": there is no model yet (a selection is a bone index of the model)";
+                          ": this scene holds no model (a selection is a bone index of one model), so there is"
+                          " nothing here to select a bone of - add a model first";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -459,14 +460,6 @@ AppOutcome AppSession::select_index(int index, SelectMode mode, const char *comm
         outcome.message = "selected bone #" + std::to_string(index) + ": this model has only " + std::to_string(bones) +
                           " bones (legal indices 0.." + std::to_string(bones - 1) +
                           ") - an out of range index must not be silently clamped";
-        last_error_ = outcome.message;
-        return finish(std::move(outcome));
-    }
-    if (!gizmo_.has_session()) {
-        outcome.status = "refused";
-        outcome.message =
-            "selected bone #" + std::to_string(index) +
-            ": the operator session is not attached to this session (that is a defect: the loading path must adopt it)";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -503,9 +496,9 @@ AppOutcome AppSession::select_bone(int index, SelectMode mode, const std::string
 
 AppOutcome AppSession::select_model(const std::string &action) {
     AppOutcome outcome = begin("select_model", action);
-    if (session_ == nullptr || !gizmo_.has_session()) {
+    if (session_ == nullptr || session_->scene().models.empty()) {
         outcome.status = "refused";
-        outcome.message = "select model: there is no session yet (first File -> New Project / Import PMX . VMD)";
+        outcome.message = "select model: this scene holds no model, so there is no model row to select";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -521,11 +514,11 @@ AppOutcome AppSession::select_model(const std::string &action) {
 
 AppOutcome AppSession::pick(float px, float py, const std::string &action) {
     AppOutcome outcome = begin("pick", action);
-    if (session_ == nullptr || !gizmo_.has_session()) {
+    if (session_ == nullptr || session_->scene().models.empty()) {
         outcome.status = "refused";
         outcome.message =
             "viewport pick (" + number_text(px) + ", " + number_text(py) +
-            "): there is no session yet (first new project / import a model) - picking wants the bone world positions computed by the evaluator";
+            "): this scene holds no model - picking wants the bone world positions a model's skeleton puts in the evaluator's hands";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -588,11 +581,11 @@ AppOutcome AppSession::edit_pose(const std::string &component, double value, con
     outcome.edit_component = component;
     outcome.edit_value = value;
     const std::string what = "change number (" + component + " = " + number_text(value) + ")";
-    if (session_ == nullptr || !gizmo_.has_session()) {
+    if (session_ == nullptr || session_->scene().models.empty()) {
         outcome.status = "refused";
-        outcome.message =
-            what +
-            ": there is no session yet (first File -> New Project / Import PMX . VMD) - there is no motion to write";
+        outcome.message = what +
+                          ": this scene holds no model - a pose component is a key of one model's motion, and there"
+                          " is no such key to write";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -640,11 +633,11 @@ AppOutcome AppSession::preview_pose_component(const std::string &component, doub
     outcome.edit_component = component;
     outcome.edit_value = value;
     const std::string what = "preview number (" + component + " = " + number_text(value) + ")";
-    if (session_ == nullptr || !gizmo_.has_session()) {
+    if (session_ == nullptr || session_->scene().models.empty()) {
         outcome.status = "refused";
-        outcome.message =
-            what +
-            ": there is no session yet (first File -> New Project / Import PMX . VMD) - there is no motion to preview";
+        outcome.message = what +
+                          ": this scene holds no model - a candidate pose is a rotation of a bone, and this scene"
+                          " has none to preview it on";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -750,11 +743,11 @@ AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight
     const bool lands = phase == MorphPhase::Commit;
     const std::string what = std::string(lands ? "key morph weight (" : "hold morph weight (") + quote(morph) + " = " +
                              number_text(weight) + ")";
-    if (session_ == nullptr || !gizmo_.has_session()) {
+    if (session_ == nullptr || session_->scene().models.empty()) {
         outcome.status = "refused";
-        outcome.message =
-            what + ": there is no session yet (first File -> New Project / Import PMX . VMD) - there is no motion to"
-                   " preview and no morph to hold";
+        outcome.message = what +
+                          ": this scene holds no model - a morph belongs to one model, so there is no weight of it to"
+                          " hold";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -859,10 +852,10 @@ AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight
 
 AppOutcome AppSession::keypose(const std::string &bone_name, int frame, const std::string &action) {
     AppOutcome outcome = begin("keypose", action);
-    if (session_ == nullptr || !gizmo_.has_session()) {
+    if (session_ == nullptr || session_->scene().models.empty()) {
         outcome.status = "refused";
         outcome.message =
-            "key pose: there is no session yet (first File -> New Project / Import PMX . VMD) - there is no motion to write";
+            "key pose: this scene holds no model - a key is written into one model's motion, and there is none here";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -936,11 +929,11 @@ AppOutcome AppSession::keypose(const std::string &bone_name, int frame, const st
 AppOutcome AppSession::mouse_op(const GizmoOp &op, const std::string &action) {
     const char *command = op.kind == GizmoOp::Kind::Grab ? "grab_viewport" : "drag_viewport";
     AppOutcome outcome = begin(command, action);
-    if (session_ == nullptr || !gizmo_.has_session()) {
+    if (session_ == nullptr || session_->scene().models.empty()) {
         outcome.status = "refused";
-        outcome.message =
-            std::string("viewport mouse (") + command +
-            "): there is no session yet (first new project / import a model) - dragging wants the bones computed by the evaluator";
+        outcome.message = std::string("viewport mouse (") + command +
+                          "): this scene holds no model - dragging wants the bones a model's skeleton puts in the"
+                          " evaluator's hands";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -1093,13 +1086,14 @@ void name_the_cells_this_bone_can_hold(AppSession &owner, const Scene &scene, in
 
 AppPose AppSession::read_pose() {
     AppPose pose;
-    if (session_ == nullptr || !gizmo_.has_session()) {
-        //   会话现在永远在：0 份模型的空工程不是"没有会话"，那一格要照实说差的是什么。
-        const std::string empty_problem =
-            session_ != nullptr
-                ? "no model yet: this session holds 0 model instance(s) - import a PMX or open a project that carries one"
-                : std::string("no session yet: File -> New Project / Import PMX . VMD");
-        pose.problem = empty_problem;
+    if (session_ == nullptr) {
+        pose.problem = "no session yet: File -> New Project / Import PMX . VMD";
+        return pose;
+    }
+    //   差的可以是模型，不是会话：0 份模型的会话照样走到这里。
+    if (session_->scene().models.empty()) {
+        pose.problem =
+            "no model yet: this scene holds 0 model instance(s) - import a PMX or open a project that carries one";
         return pose;
     }
     const int bone = gizmo_.selected_bone();
@@ -1135,13 +1129,14 @@ AppPose AppSession::selected_pose() { return read_pose(); }
 AppPose AppSession::pose_if_computed() {
     //   控件那一侧刷新时走这条：这一帧没算过就报"还没算"，绝不用一次求值把世界推过去。
     AppPose pose;
-    if (session_ == nullptr || !gizmo_.has_session()) {
-        //   会话现在永远在：0 份模型的空工程不是"没有会话"，那一格要照实说差的是什么。
-        const std::string empty_problem =
-            session_ != nullptr
-                ? "no model yet: this session holds 0 model instance(s) - import a PMX or open a project that carries one"
-                : std::string("no session yet: File -> New Project / Import PMX . VMD");
-        pose.problem = empty_problem;
+    if (session_ == nullptr) {
+        pose.problem = "no session yet: File -> New Project / Import PMX . VMD";
+        return pose;
+    }
+    //   差的可以是模型，不是会话：0 份模型的会话照样走到这里。
+    if (session_->scene().models.empty()) {
+        pose.problem =
+            "no model yet: this scene holds 0 model instance(s) - import a PMX or open a project that carries one";
         return pose;
     }
     const int bone = gizmo_.selected_bone();
@@ -1189,16 +1184,12 @@ std::vector<std::pair<std::string, double>> AppPose::components() const {
     return out;
 }
 
-int AppSession::selected_bone_index() const { return gizmo_.has_session() ? gizmo_.selected_bone() : -1; }
+int AppSession::selected_bone_index() const { return gizmo_.selected_bone(); }
 
-std::string AppSession::selected_bone_name() const {
-    return gizmo_.has_session() ? gizmo_.selected_bone_name() : std::string();
-}
+std::string AppSession::selected_bone_name() const { return gizmo_.selected_bone_name(); }
 
 std::vector<int> AppSession::selected_bone_indices() const {
     std::vector<int> indices;
-    if (!gizmo_.has_session())
-        return indices;
     for (const BoneIndex bone : gizmo_.selected_bones())
         indices.push_back(static_cast<int>(bone));
     return indices;
@@ -1206,7 +1197,7 @@ std::vector<int> AppSession::selected_bone_indices() const {
 
 std::vector<int> AppSession::selected_morph_indices() const {
     std::vector<int> indices;
-    if (!gizmo_.has_session() || session_ == nullptr)
+    if (session_ == nullptr)
         return indices;
     const Scene &scene = session_->scene();
     const CurrentModel standing = current_model();
@@ -1227,7 +1218,7 @@ std::vector<int> AppSession::selected_morph_indices() const {
 
 std::vector<std::string> AppSession::selected_morph_names() const {
     std::vector<std::string> names;
-    if (!gizmo_.has_session() || session_ == nullptr)
+    if (session_ == nullptr)
         return names;
     const Scene &scene = session_->scene();
     const CurrentModel standing = current_model();
@@ -1241,8 +1232,12 @@ std::vector<std::string> AppSession::selected_morph_names() const {
 
 AppMorphWeight AppSession::morph_weight() const {
     AppMorphWeight out;
-    if (session_ == nullptr || !gizmo_.has_session()) {
+    if (session_ == nullptr) {
         out.problem = "no session yet: File -> New Project / Import PMX . VMD";
+        return out;
+    }
+    if (session_->scene().models.empty()) {
+        out.problem = "no model yet: this scene holds 0 model instance(s), so there is no morph weight to read";
         return out;
     }
     out.has_session = true;
@@ -1275,7 +1270,7 @@ AppMorphWeight AppSession::morph_weight() const {
 
 std::vector<std::string> AppSession::selected_bone_names() const {
     std::vector<std::string> names;
-    if (!gizmo_.has_session() || session_ == nullptr)
+    if (session_ == nullptr)
         return names;
     const Scene &scene = session_->scene();
     const CurrentModel standing = current_model();
