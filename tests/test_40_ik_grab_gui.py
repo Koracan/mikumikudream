@@ -3,10 +3,16 @@
 
 票 02 改判：接管账没有了，「这一帧由 IK 驱动」= 这一帧有没有那个控制器的键。
 - 一次抓取写的是控制器自己的键，图一个字节都不动（原判据读的是图里那一格 takeover.count 与图文本的 sha 变化）；
-- 一次手势仍是一条事务，但栈上只剩一条 delta（kind=bone_key），撤销把动作的字节还回源文件；
+- 一次手势仍是一条事务，但栈上只剩一条 delta（kind=bone_key），撤销把动作的字节还回这一份模型的那一半；
 - 两条注入（MMDM_TAKEOVER_BYPASS 的两个方向）随图写入那一半一起删掉：抓取不再写图，那条缝没有主体了，
   而"键只能由算子写"这条不变量由既有的 $MMDM_EDIT_BYPASS 守着（它的反证在 test_37 / test_41 那一族里）。
 - 量"抓了哪几帧"改用产品自报的 ik_graph_driven_frames（这一份动作里由控制器键驱动的帧数）。
+
+撤销之后产物的字节（改形）：原来判的是"产物与源文件 single-leg-ik.vmd 逐字节相同"。模型的产物不再带场景
+的镜头轨（镜头那一段归场景，有自己的导出门），于是同一条判据改判"产物与源文件清空镜头那一段之后逐字节
+相同"——仍是同一件事：撤销把这一刀干净地滚了回去，只是把镜头那半从源文件里先摘掉。期望值从 fixture 自己
+的字节算（without_the_camera_section），不从实现自报。重立的条件：模型的导出门重新把场景镜头焊回产物，
+或者这份 fixture 换成不带镜头键的一份（那时两半相等，这条臂要说清它量的是哪一半）。
 """
 import json
 import math
@@ -25,6 +31,7 @@ TOOLS = os.path.join(ROOT, "tools")
 if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
 
+import fixture_bytes as fb  # noqa: E402
 import hashing  # noqa: E402
 
 from test_13_gui_shell import text_of  # noqa: E402
@@ -324,11 +331,19 @@ class IkGrabChannelGuiTest(unittest.TestCase):
         self.assertEqual(undo["undo_digest_after"], dump["edit_before_sha256"],
                          "after the undo the session digest did not return bit for bit to the pre-edit one")
         self.assertEqual(read_bytes(out_graph), read_bytes(DERIVED), "the graph moved although nothing writes it")
-        self.assertEqual(undo["undo_product_bytes"], os.path.getsize(LEG_VMD))
-        self.assertEqual(undo["undo_product_sha256"], sha256_file(LEG_VMD),
-                         "after the undo the product bytes != the source file bytes (the key did not roll back cleanly)")
+        #   产物是这一份模型的那一半：源文件里镜头那一段不属于它（判据的期望值从源文件字节摘掉那一段得到）。
+        model_half = fb.without_the_camera_section(read_bytes(LEG_VMD))
+        self.assertLess(len(model_half), os.path.getsize(LEG_VMD),
+                        "the fixture %s carries no camera key: this arm cannot tell the model half from the whole"
+                        " file" % LEG_VMD)
+        self.assertEqual(undo["undo_product_bytes"], len(model_half),
+                         "after the undo the product holds %r bytes, and the model half of the source (its camera"
+                         " section removed) holds %d" % (undo["undo_product_bytes"], len(model_half)))
+        self.assertEqual(undo["undo_product_sha256"], hashing.sha256_bytes(model_half),
+                         "after the undo the product bytes != the model half of the source file (the key did not"
+                         " roll back cleanly)")
         self.assertIn("ik_takeover", text)
-        print("[t40-gui] J7/J8: one delta; after the undo digest=%s (== before the edit); graph %s -> %s; product %s (== source)"
+        print("[t40-gui] J7/J8: one delta; after the undo digest=%s (== before the edit); graph %s -> %s; product %s (== the model half of the source)"
               % (undo["undo_digest_after"][:12], undo["graph_sha_before"][:12],
                  undo["graph_sha_after"][:12], undo["undo_product_sha256"][:16]))
 
