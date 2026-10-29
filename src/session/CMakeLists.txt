@@ -28,3 +28,9 @@ target_link_libraries(same_frame_beat_test PRIVATE mmdm_session)
 add_executable(beat_keeps_its_state_test "${CMAKE_SOURCE_DIR}/tests/test_265_the_beat_keeps_its_state.cpp")
 mmdm_apply_common_settings(beat_keeps_its_state_test)
 target_link_libraries(beat_keeps_its_state_test PRIVATE mmdm_session)
+
+#  器械：把产品的求值器按帧走一遍（两个模型、每帧每模型都 FK 与蒙皮），把交出去的字节写成盘上的产物，
+#  并自报这一趟的线程、轮次、逐模型计数与警告序列（判据是 tests/test_311..313）。它不进包。
+add_executable(model_arms_test "${CMAKE_SOURCE_DIR}/tests/test_311_the_model_arms_hand_over_the_same_bytes.cpp")
+mmdm_apply_common_settings(model_arms_test)
+target_link_libraries(model_arms_test PRIVATE mmdm_eval)

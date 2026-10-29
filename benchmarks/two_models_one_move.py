@@ -24,6 +24,9 @@
 * `assembly.skin_count` / `skin_count_by_model`：这一批字节蒙了几次、逐模型各几次（appearance 那句话里的两格）；
 * `beat_duration_ms`：这一臂动手那一条 run_script 自己的 duration_ms；`beat_phase.<名字>.calls|ms` 是同一个括号里
   九格相位的差；
+* `single_model.*`：同一台宿主换开那份**一模型**工程，把同一条拍的第一次编辑再走一遍的同一组读数
+  （`beat_duration_ms` / `assembly_duration_ms` / 那两格 skin）：它量的是"这一臂的 FK 与蒙皮在一份模型上
+  花多少"，与上面那份两模型的读数并排放着，就是"两个模型 ≈ 一个模型"那句话的两半 —— **仍然只记不判**；
 * `instances` / `edits` / `bone` / `frame`：这一臂自己的前提（场景里有几条实例、这一臂动了几次、写在哪根骨、
   哪一帧）。
 
@@ -51,7 +54,8 @@ for _path in (HERE, ROOT, os.path.join(ROOT, "tests"), os.path.join(ROOT, "tools
 
 import fixture_bytes as fb                              # noqa: E402 —— 动作字节的唯一读者（哪根骨有轨）
 import tmp_root                                          # noqa: E402 —— 临时文件的唯一落点
-from two_model_project_support import two_instance_project  # noqa: E402 —— 两模型工程那一条拼法的唯一实现
+from two_model_project_support import (  # noqa: E402 —— 两模型工程那一条拼法的唯一实现
+    save_one_model_project, two_instance_project)
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402 —— 无窗口宿主的唯一 harness
 import test_133_the_first_windowless_host as windowless  # noqa: E402 —— 宿主是哪一份二进制：只有一份实现
 
@@ -198,8 +202,12 @@ def rows_of(answer):
     return rows
 
 
-def measure_arm(label, identities, project):
-    """一台无窗口宿主上一个臂：开工程 -> 基线 -> 这一臂动手 -> 读数 -> 装那一批字节。"""
+def measure_arm(label, identities, project, single):
+    """一台无窗口宿主上一个臂：开工程 -> 基线 -> 这一臂动手 -> 读数 -> 装那一批字节。
+
+    然后同一个宿主换开那份一模型工程，把**同一条拍的第一次编辑**再走一遍：这一臂的 FK 与蒙皮在
+    一份模型上花多少，是"两个模型 ≈ 一个模型"那一句的另一半读数（只记不判）。
+    """
     port = PortOnAHostWithNoWindow(label)
     try:
         opened = ask(port, "open_project", path=project)
@@ -253,10 +261,17 @@ def measure_arm(label, identities, project):
         for name in PHASE_NAMES:
             readings[label + ".beat_phase." + name + "." + CALLS_KEY] = (beat_phases.get(name) or {}).get(CALLS_KEY)
             readings[label + ".beat_phase." + name + "." + MS_KEY] = (beat_phases.get(name) or {}).get(MS_KEY)
+        #   同一台宿主、同一段代码、同一条拍的第一次编辑，只是场景里只有一份模型：两臂各记一格。
+        single_readings, single_state = measure_one_model(port, label, single)
+        readings.update(single_readings)
         state_after = appearance.get("state") or {}
         note("%s: %d edit(s) -> model_usage=%s columns=%s"
              % (label, len(identities), readings[label + ".model_usage"],
                 cells_of(readings[label + ".columns"])))
+        note("%s: one model, the same beat: beat %r ms, appearance %r ms; two models: beat %r ms"
+             % (label, single_readings.get(label + ".single_model.beat_duration_ms"),
+                single_readings.get(label + ".single_model.assembly_duration_ms"),
+                readings[label + ".beat_duration_ms"]))
         note("%s: beat %r ms, appearance %r ms, %s calls=%r ms=%r, skins=%r/%r"
              % (label, readings[label + ".beat_duration_ms"], readings[label + ".assembly_duration_ms"],
                 ASSEMBLY_PHASE, readings[label + "." + ASSEMBLY_PHASE + ".calls"],
@@ -265,6 +280,40 @@ def measure_arm(label, identities, project):
         return {"readings": readings, "state": state_after}
     finally:
         port.close()
+
+
+def measure_one_model(port, label, single):
+    """同一个宿主换开那份一模型工程，把同一条拍的第一次编辑走一遍：只记这一臂的两个时长与两格 skin。"""
+    opened = ask(port, "open_project", path=single)
+    if not opened.get("ok"):
+        raise AssertionError("%s: the one-model project did not open: %s"
+                             % (label, fold(opened.get("text") or json.dumps(opened))))
+    before = phases(port)
+    beat = port.ask_json({"op": "run_script", "script": "import mmdm\n" + edit_line(FIRST_IDENTITY)})
+    after = phases(port)
+    if beat.get("refused") or not beat.get("ok"):
+        raise AssertionError("%s: the one-model beat was refused: %s"
+                             % (label, fold(beat.get("refusal") or json.dumps(beat))))
+    assembly_before = phases(port)
+    appearance = ask(port, "appearance")
+    assembly_after = phases(port)
+    if appearance.get("refused") or not appearance.get("ok"):
+        raise AssertionError("%s: the one-model appearance reading was refused: %s"
+                             % (label, fold(appearance.get("refusal") or json.dumps(appearance))))
+    assembly = delta_of(assembly_before, assembly_after)
+    state = appearance.get("state") or {}
+    readings = {
+        label + ".single_model.edits": 1,
+        label + ".single_model.instances": state.get("instances"),
+        label + ".single_model.beat_duration_ms": beat.get("duration_ms"),
+        label + ".single_model.assembly_duration_ms": appearance.get("duration_ms"),
+        label + ".single_model." + ASSEMBLY_PHASE + ".calls": (assembly.get(ASSEMBLY_PHASE) or {}).get(CALLS_KEY),
+        label + ".single_model." + ASSEMBLY_PHASE + ".ms": (assembly.get(ASSEMBLY_PHASE) or {}).get(MS_KEY),
+        label + ".single_model.assembly.skin_count": cells_of(" ".join(appearance.get("log") or [])).get("skin_count"),
+        label + ".single_model.assembly.skin_count_by_model":
+            cells_of(" ".join(appearance.get("log") or [])).get("skin_count_by_model"),
+    }
+    return readings, state
 
 
 def run_item():
@@ -279,8 +328,13 @@ def run_item():
                                    os.path.join(ROOT, MODEL), os.path.join(ROOT, MOTION), sandbox)
     note("the two-model project this item's arms open: %s (%d instance(s) of one asset, identities %r)"
          % (project, 2, [FIRST_IDENTITY, SECOND_IDENTITY]))
-    one = measure_arm(ONE_MODEL, ONE_MODEL_EDITS, project)
-    two = measure_arm(TWO_MODELS, TWO_MODELS_EDITS, project)
+    single = save_one_model_project(os.path.join(sandbox, "one-model-bench.project.json"),
+                                    os.path.join(sandbox, "one-model-bench.timeline.json"), exe,
+                                    os.path.join(ROOT, MODEL), os.path.join(ROOT, MOTION), cwd=ROOT)
+    note("the one-model project this item's arms also open (the other half of 'two models cost one model's FK"
+         " and skin'): %s" % single)
+    one = measure_arm(ONE_MODEL, ONE_MODEL_EDITS, project, single)
+    two = measure_arm(TWO_MODELS, TWO_MODELS_EDITS, project, single)
     readings = {}
     readings.update(one["readings"])
     readings.update(two["readings"])
@@ -311,8 +365,10 @@ BENCH_ITEMS = (
                " a track, so that model's sampler is rebound), arm B writes one key on each model. Each arm runs on"
                " its own windowless host and records the per-model runtime/sampler/skin rows (the model_usage"
                " reading), the sentence the product prints beside them (the batch totals), the viewport assembly"
-               " phase it pays to assemble the batch, that arm's own duration_ms, and the two skin cells of that"
-               " assembly. RECORDED AND NEVER JUDGED: no threshold, no two-arm ratio, no assertion - the arms differ"
+               " phase it pays to assemble the batch, that arm's own duration_ms, the two skin cells of that"
+               " assembly, and the same beat's first edit on a one-model project (the other half of \"two models"
+               " cost one model's FK and skin\", read on the same host). RECORDED AND NEVER JUDGED: no threshold,"
+               " no two-arm ratio, no assertion - the arms differ"
                " in how many models this beat touched, and the reading says which cells can tell them apart today"
                " (sampler_builds_per_model) and which need the per-model invalidation of tickets 03/04"
                " (runtime_builds_per_model)",
