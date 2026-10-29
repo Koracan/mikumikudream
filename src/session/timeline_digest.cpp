@@ -230,14 +230,14 @@ void digest_model(Digest &digest, const ModelInstance &model) {
     digest.text(model.format);
     digest.i64(model.text_encoding);
     digest.size(model.additional_uv_count);
-    digest.bytes(model.source_bytes);
+    digest.bytes(model.source_bytes());
     digest.vec3(model.transform.translation);
     digest.vec4(model.transform.rotation);
-    digest_skeleton(digest, model.skeleton);
-    digest_vertices(digest, model.vertices);
-    digest.u32_stream(model.indices);
-    digest.size(model.materials.size());
-    for (const Material &material : model.materials) {
+    digest_skeleton(digest, model.skeleton());
+    digest_vertices(digest, model.vertices());
+    digest.u32_stream(model.indices());
+    digest.size(model.materials().size());
+    for (const Material &material : model.materials()) {
         digest.text(material.name);
         digest.text(material.name_en);
         digest.vec4(material.diffuse);
@@ -261,8 +261,8 @@ void digest_model(Digest &digest, const ModelInstance &model) {
         digest.flag(material.line_draw);
         digest.i64(static_cast<long long>(material.vertex_index_count));
     }
-    digest.size(model.morphs.size());
-    for (const Morph &morph : model.morphs) {
+    digest.size(model.morphs().size());
+    for (const Morph &morph : model.morphs()) {
         digest.text(morph.name);
         digest.text(morph.name_en);
         digest.i64(static_cast<long long>(morph.category));
@@ -317,8 +317,8 @@ void digest_model(Digest &digest, const ModelInstance &model) {
             digest.vec3(offset.torque);
         }
     }
-    digest.size(model.rigid_bodies.size());
-    for (const RigidBody &body : model.rigid_bodies) {
+    digest.size(model.rigid_bodies().size());
+    for (const RigidBody &body : model.rigid_bodies()) {
         digest.text(body.name);
         digest.i64(body.bone);
         digest.i64(body.collision_group);
@@ -335,8 +335,8 @@ void digest_model(Digest &digest, const ModelInstance &model) {
         digest.i64(static_cast<long long>(body.mode));
         digest.flag(body.bone_relative_position);
     }
-    digest.size(model.joints.size());
-    for (const Joint &joint : model.joints) {
+    digest.size(model.joints().size());
+    for (const Joint &joint : model.joints()) {
         digest.text(joint.name);
         digest.i64(joint.rigid_body_a);
         digest.i64(joint.rigid_body_b);
@@ -350,8 +350,8 @@ void digest_model(Digest &digest, const ModelInstance &model) {
         digest.vec3(joint.angular_stiffness);
         digest.i64(joint.type_byte);
     }
-    digest.size(model.soft_bodies.size());
-    for (const SoftBody &soft : model.soft_bodies) {
+    digest.size(model.soft_bodies().size());
+    for (const SoftBody &soft : model.soft_bodies()) {
         digest.text(soft.name);
         digest.i64(soft.shape);
         digest.i64(soft.material);
@@ -537,8 +537,8 @@ TimelineFrameIdentity TimelineSession::frame_identity_cells(FrameIndex frame) co
     identity.sequence = session_sequence_;
     identity.edit_version = edit_version_;
     for (const ModelInstance &model : scene_.models) {
-        identity.bones += model.skeleton.bones.size();
-        identity.vertices += model.vertices.size();
+        identity.bones += model.skeleton().bones.size();
+        identity.vertices += model.vertices().size();
     }
     return identity;
 }

@@ -652,7 +652,7 @@ AppState AppSession::state() const {
         state.model_name = model.name;
         state.model_identity = session_->model_identity_cell(standing.index);
         state.model_reference = session_->model_reference(standing.index);
-        state.bones = model.skeleton.bones.size();
+        state.bones = model.skeleton().bones.size();
     }
     state.start_frame = meta.start_frame;
     state.end_frame = static_cast<int>(session_->timeline_end());
@@ -689,7 +689,7 @@ std::vector<std::string> AppSession::candidate_bone_names() const {
         return names;
     const Scene &scene = session_->scene();
     const GestureOverride &candidate = session_->gesture_override();
-    const DeformSkeleton &skeleton = scene.models[standing.index].skeleton;
+    const DeformSkeleton &skeleton = scene.models[standing.index].skeleton();
     //   候选属于一个模型：当前模型读的是自己那一份，别的模型的候选一格都不算（同号骨不是同一根骨）。
     for (const GestureOverrideBone &entry : candidate.bones) {
         if (!candidate.belongs_to(standing.index) || !entry.holds() ||

@@ -60,11 +60,11 @@ struct RestOrigins {
 
 RestOrigins snapshot_rest_origins(const ModelInstance &model) {
     RestOrigins out;
-    for (const Bone &bone : model.skeleton.bones)
+    for (const Bone &bone : model.skeleton().bones)
         out.bones.push_back(bone.origin);
-    for (const RigidBody &body : model.rigid_bodies)
+    for (const RigidBody &body : model.rigid_bodies())
         out.bodies.push_back(body.origin);
-    for (const Joint &joint : model.joints)
+    for (const Joint &joint : model.joints())
         out.joints.push_back(joint.origin);
     return out;
 }
@@ -420,15 +420,15 @@ Operator make_eval_probe_operator() {
                                              "' transform: " + instance_transform_text(scene.models[i].transform)));
         }
         ModelInstance &instance = scene.models[0];
-        const std::size_t bone_count = instance.skeleton.bones.size();
-        const std::vector<Vec3> rest_positions = rest_world_positions(instance.skeleton);
+        const std::size_t bone_count = instance.skeleton().bones.size();
+        const std::vector<Vec3> rest_positions = rest_world_positions(instance.skeleton());
 
         const ResolvedPhysicsInputs inputs = resolve_physics_inputs(profile, substeps);
         char summary[512];
         std::snprintf(summary, sizeof(summary),
                       "eval_probe: model=%s (%zu bones, %zu rigid bodies) motion=%s frames=%lld..%lld substeps=%d "
                       "profile=%s step_seconds=%.10g",
-                      instance.name.c_str(), bone_count, instance.rigid_bodies.size(),
+                      instance.name.c_str(), bone_count, instance.rigid_bodies().size(),
                       motion_path.empty() ? "(none)" : motion_path.c_str(), start, start + frames - 1, inputs.substeps,
                       profile.name.c_str(), inputs.step_seconds);
         log.push_back(log_line(LogLevel::Info, summary));
@@ -445,20 +445,20 @@ Operator make_eval_probe_operator() {
             double offset_translation = 0.0;
         };
         std::vector<FollowBinding> follow;
-        for (std::size_t i = 0; i < instance.rigid_bodies.size(); i++) {
-            const RigidBody &rb = instance.rigid_bodies[i];
+        for (std::size_t i = 0; i < instance.rigid_bodies().size(); i++) {
+            const RigidBody &rb = instance.rigid_bodies()[i];
             if (rb.mode != RigidBodyMode::FollowBone)
                 continue;
             FollowBinding binding;
             binding.body = i;
             binding.bone = rb.bone;
             if (rb.bone >= 0 && static_cast<std::size_t>(rb.bone) < bone_count) {
-                binding.offset_translation = vec_distance(rb.origin, instance.skeleton.bones[rb.bone].origin);
+                binding.offset_translation = vec_distance(rb.origin, instance.skeleton().bones[rb.bone].origin);
             }
             follow.push_back(binding);
         }
         std::vector<std::size_t> physics_bones;
-        for (const RigidBody &rb : instance.rigid_bodies) {
+        for (const RigidBody &rb : instance.rigid_bodies()) {
             if (rb.mode != RigidBodyMode::Physics && rb.mode != RigidBodyMode::PhysicsAndBone)
                 continue;
             if (rb.bone < 0 || static_cast<std::size_t>(rb.bone) >= bone_count)
@@ -495,7 +495,7 @@ Operator make_eval_probe_operator() {
                 if (d > pose_vs_rest) {
                     pose_vs_rest = d;
                     pose_worst_frame = static_cast<long long>(start) + static_cast<long long>(i);
-                    pose_worst_bone = instance.skeleton.bones[b].name;
+                    pose_worst_bone = instance.skeleton().bones[b].name;
                 }
             }
         }
@@ -506,10 +506,10 @@ Operator make_eval_probe_operator() {
             report.body = binding.body;
             report.bone = binding.bone;
             report.offset_translation = binding.offset_translation;
-            const RigidBody &rb = instance.rigid_bodies[binding.body];
+            const RigidBody &rb = instance.rigid_bodies()[binding.body];
             report.body_name = rb.name.empty() ? rb.name_en : rb.name;
             if (binding.bone >= 0 && static_cast<std::size_t>(binding.bone) < bone_count) {
-                report.bone_name = instance.skeleton.bones[static_cast<std::size_t>(binding.bone)].name;
+                report.bone_name = instance.skeleton().bones[static_cast<std::size_t>(binding.bone)].name;
             }
             if (binding.bone < 0 || pass1.empty() || binding.body >= pass1.front().bodies.size()) {
                 follow_reports.push_back(report);
@@ -538,8 +538,8 @@ Operator make_eval_probe_operator() {
         std::vector<WritebackReport> writeback_reports;
         for (std::size_t bone : physics_bones) {
             WritebackReport report;
-            report.bone_name = instance.skeleton.bones[bone].name;
-            for (const RigidBody &rb : instance.rigid_bodies) {
+            report.bone_name = instance.skeleton().bones[bone].name;
+            for (const RigidBody &rb : instance.rigid_bodies()) {
                 if (rb.bone != static_cast<BoneIndex>(bone))
                     continue;
                 if (rb.mode != RigidBodyMode::Physics && rb.mode != RigidBodyMode::PhysicsAndBone)
@@ -586,12 +586,13 @@ Operator make_eval_probe_operator() {
 
         if (corrupt_rest) {
             for (ModelInstance &candidate : scene.models) {
-                for (Bone &bone : candidate.skeleton.bones)
+                ModelAsset *asset = candidate.an_asset_of_its_own();
+                for (Bone &bone : asset->skeleton.bones)
                     bone.origin.x += 1.0f;
-                if (!candidate.rigid_bodies.empty())
-                    candidate.rigid_bodies[0].origin.x += 1.0f;
-                if (!candidate.joints.empty())
-                    candidate.joints[0].origin.x += 1.0f;
+                if (!asset->rigid_bodies.empty())
+                    asset->rigid_bodies[0].origin.x += 1.0f;
+                if (!asset->joints.empty())
+                    asset->joints[0].origin.x += 1.0f;
             }
         }
 
@@ -600,7 +601,7 @@ Operator make_eval_probe_operator() {
         bool bind_checked = false;
         if (!pass1.empty() && !evaluator_a.results().empty()) {
             const std::vector<BonePose> &last_pose = evaluator_a.results().front().bones;
-            const std::vector<Mat4> bind_worlds = rest_world_matrices(instance.skeleton);
+            const std::vector<Mat4> bind_worlds = rest_world_matrices(instance.skeleton());
             std::vector<Mat4> skin_matrix(last_pose.size());
             for (std::size_t i = 0; i < last_pose.size() && i < bind_worlds.size(); i++) {
                 skin_matrix[i] = mat4_mul(last_pose[i].world, mat4_inverse_rigid(bind_worlds[i]));
@@ -652,8 +653,8 @@ Operator make_eval_probe_operator() {
                           "joints=%zu changed=%d max|d|=%.9g%s (the corruption bumps every bone, the first rigid "
                           "body and the first joint of every instance by +1 in x)",
                           scene.models.size(), bone_count, rest.bones_changed, rest.bones_worst,
-                          instance.rigid_bodies.size(), rest.bodies_changed, rest.bodies_worst, instance.joints.size(),
-                          rest.joints_changed, rest.joints_worst,
+                          instance.rigid_bodies().size(), rest.bodies_changed, rest.bodies_worst,
+                          instance.joints().size(), rest.joints_changed, rest.joints_worst,
                           corrupt_rest ? "; deliberately corrupted: this MUST fail" : "");
             checks.push_back(Check{"rest data unchanged (Bone::origin / RigidBody::origin / Joint::origin are "
                                    "read-only)",
@@ -754,7 +755,7 @@ Operator make_eval_probe_operator() {
                     ",\"corrupt_rest\":" + std::string(corrupt_rest ? "true" : "false") + "}";
             json += ",\"model\":{\"name\":" + json::quote(instance.name) +
                     ",\"bones\":" + json::integer(static_cast<long long>(bone_count)) +
-                    ",\"rigid_bodies\":" + json::integer(static_cast<long long>(instance.rigid_bodies.size())) + "}";
+                    ",\"rigid_bodies\":" + json::integer(static_cast<long long>(instance.rigid_bodies().size())) + "}";
             json += ",\"pose_channel\":{\"published_every_frame\":" +
                     std::string(published_every_frame ? "true" : "false") +
                     ",\"max_position_delta_from_rest\":" + json::number(pose_vs_rest) +
@@ -770,10 +771,10 @@ Operator make_eval_probe_operator() {
             json += ",\"rest\":{\"bones\":" + json::integer(static_cast<long long>(bone_count)) +
                     ",\"changed\":" + json::integer(rest_changed) + ",\"max_abs_diff\":" + json::number(rest_worst) +
                     ",\"instances\":" + json::integer(static_cast<long long>(scene.models.size())) +
-                    ",\"rigid_bodies\":" + json::integer(static_cast<long long>(instance.rigid_bodies.size())) +
+                    ",\"rigid_bodies\":" + json::integer(static_cast<long long>(instance.rigid_bodies().size())) +
                     ",\"rigid_bodies_changed\":" + json::integer(rest.bodies_changed) +
                     ",\"rigid_bodies_max_abs_diff\":" + json::number(rest.bodies_worst) +
-                    ",\"joints\":" + json::integer(static_cast<long long>(instance.joints.size())) +
+                    ",\"joints\":" + json::integer(static_cast<long long>(instance.joints().size())) +
                     ",\"joints_changed\":" + json::integer(rest.joints_changed) +
                     ",\"joints_max_abs_diff\":" + json::number(rest.joints_worst) +
                     ",\"changed_total\":" + json::integer(rest.total()) + "}";
@@ -781,18 +782,18 @@ Operator make_eval_probe_operator() {
             for (std::size_t i = 0; i < scene.models.size(); ++i) {
                 if (i != 0)
                     json += ",";
-                json +=
-                    "{\"index\":" + json::integer(static_cast<long long>(i)) +
-                    ",\"name\":" + json::quote(scene.models[i].name) +
-                    ",\"bones\":" + json::integer(static_cast<long long>(scene.models[i].skeleton.bones.size())) +
-                    ",\"rigid_bodies\":" + json::integer(static_cast<long long>(scene.models[i].rigid_bodies.size())) +
-                    ",\"transform\":{\"translation\":[" + json::number(scene.models[i].transform.translation.x) + "," +
-                    json::number(scene.models[i].transform.translation.y) + "," +
-                    json::number(scene.models[i].transform.translation.z) + "],\"rotation\":[" +
-                    json::number(scene.models[i].transform.rotation.x) + "," +
-                    json::number(scene.models[i].transform.rotation.y) + "," +
-                    json::number(scene.models[i].transform.rotation.z) + "," +
-                    json::number(scene.models[i].transform.rotation.w) + "]}}";
+                json += "{\"index\":" + json::integer(static_cast<long long>(i)) +
+                        ",\"name\":" + json::quote(scene.models[i].name) +
+                        ",\"bones\":" + json::integer(static_cast<long long>(scene.models[i].skeleton().bones.size())) +
+                        ",\"rigid_bodies\":" +
+                        json::integer(static_cast<long long>(scene.models[i].rigid_bodies().size())) +
+                        ",\"transform\":{\"translation\":[" + json::number(scene.models[i].transform.translation.x) +
+                        "," + json::number(scene.models[i].transform.translation.y) + "," +
+                        json::number(scene.models[i].transform.translation.z) + "],\"rotation\":[" +
+                        json::number(scene.models[i].transform.rotation.x) + "," +
+                        json::number(scene.models[i].transform.rotation.y) + "," +
+                        json::number(scene.models[i].transform.rotation.z) + "," +
+                        json::number(scene.models[i].transform.rotation.w) + "]}}";
             }
             json += "]";
             json += ",\"bind_snapshot\":{\"checked\":" + std::string(bind_checked ? "true" : "false") +

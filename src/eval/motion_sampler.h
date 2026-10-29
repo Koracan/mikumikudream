@@ -28,9 +28,9 @@ struct SampledMotion {
     std::vector<char> ik_enabled;
 
     void resize(const ModelInstance &model) {
-        bones.assign(model.skeleton.bones.size(), SampledBoneMotion{});
-        morph_weights.assign(model.morphs.size(), 0.0f);
-        ik_enabled.assign(model.skeleton.bones.size(), 1);
+        bones.assign(model.skeleton().bones.size(), SampledBoneMotion{});
+        morph_weights.assign(model.morphs().size(), 0.0f);
+        ik_enabled.assign(model.skeleton().bones.size(), 1);
     }
 };
 

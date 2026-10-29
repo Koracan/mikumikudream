@@ -338,7 +338,7 @@ RowModel build_row_model(const Scene &scene, int asked, const std::string &proje
     if (which < 0 || static_cast<std::size_t>(which) >= scene.models.size())
         return model;
     const ModelInstance &instance = scene.models[static_cast<std::size_t>(which)];
-    const DeformSkeleton &skeleton = instance.skeleton;
+    const DeformSkeleton &skeleton = instance.skeleton();
     const Motion &motion = instance.motion;
     model.has_model = true;
     model.model = which;
@@ -355,8 +355,8 @@ RowModel build_row_model(const Scene &scene, int asked, const std::string &proje
     std::vector<bool> in_a_frame(skeleton.bones.size(), false);
     std::vector<bool> already_row(skeleton.bones.size(), false);
 
-    for (std::size_t frame_index = 0; frame_index < instance.display_frames.size(); ++frame_index) {
-        const DisplayFrame &frame = instance.display_frames[frame_index];
+    for (std::size_t frame_index = 0; frame_index < instance.display_frames().size(); ++frame_index) {
+        const DisplayFrame &frame = instance.display_frames()[frame_index];
         Row group;
         group.identity = RowIdentity{RowKind::Group, static_cast<int>(frame_index), std::string(), which};
         group.name = frame.name;
@@ -419,15 +419,15 @@ RowModel build_row_model(const Scene &scene, int asked, const std::string &proje
 
     std::vector<MorphCategory> categories = {MorphCategory::System, MorphCategory::Eyebrow, MorphCategory::Eye,
                                              MorphCategory::Mouth};
-    for (const Morph &morph : instance.morphs) {
+    for (const Morph &morph : instance.morphs()) {
         if (!a_standard_category(morph.category) &&
             std::find(categories.begin(), categories.end(), MorphCategory::Other) == categories.end())
             categories.push_back(MorphCategory::Other);
     }
     for (const MorphCategory category : categories) {
         std::vector<Row> children;
-        for (std::size_t index = 0; index < instance.morphs.size(); ++index) {
-            const Morph &morph = instance.morphs[index];
+        for (std::size_t index = 0; index < instance.morphs().size(); ++index) {
+            const Morph &morph = instance.morphs()[index];
             const bool belongs =
                 category == MorphCategory::Other ? !a_standard_category(morph.category) : morph.category == category;
             if (!belongs)

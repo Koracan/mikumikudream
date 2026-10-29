@@ -122,8 +122,7 @@ void same_frame_beats(Walk &walk, const std::string &model, const std::string &m
 }
 
 //   换帧：每一帧都是新的一帧，求值要把这一帧算出来。
-void frame_walk(Walk &walk, const std::string &model, const std::string &motion, mmdm::FrameIndex frame,
-                int frames) {
+void frame_walk(Walk &walk, const std::string &model, const std::string &motion, mmdm::FrameIndex frame, int frames) {
     if (!open_walk(walk, model, motion, mmdm::kPreviewExport, frame))
         std::exit(2);
     measure(walk, "walk/opened");
@@ -146,7 +145,7 @@ void dragged(Walk &walk, const std::string &model, const std::string &motion, mm
     if (!open_walk(walk, model, motion, mmdm::kPreviewExport, frame))
         std::exit(2);
     measure(walk, "drag/opened");
-    const std::size_t bones = walk.session.scene().models[0].skeleton.bones.size();
+    const std::size_t bones = walk.session.scene().models[0].skeleton().bones.size();
     mmdm::GestureOverride candidate;
     candidate.model = 0;
     mmdm::GestureOverrideBone entry;
@@ -213,9 +212,9 @@ int main(int argc, char **argv) {
         std::printf("KEEP name=%s frames=%d beats=%d runtime_builds=%lld sampler_builds=%lld fk=%lld"
                     " write_backs=%lld after_physics=%lld pose_serial=%lld skin_count=%lld"
                     " skinned_vertices=%lld skin_containers=%lld streams=%lld batch=%s cells=14\n",
-                    point.name.c_str(), point.frames, point.beats, point.runtime_builds, point.sampler_builds,
-                    point.fk, point.write_backs, point.after_physics, point.pose_serial, point.skin_count,
-                    point.skinned_vertices, point.skin_containers, point.streams, point.batch.c_str());
+                    point.name.c_str(), point.frames, point.beats, point.runtime_builds, point.sampler_builds, point.fk,
+                    point.write_backs, point.after_physics, point.pose_serial, point.skin_count, point.skinned_vertices,
+                    point.skin_containers, point.streams, point.batch.c_str());
     }
     return 0;
 }

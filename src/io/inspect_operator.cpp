@@ -118,7 +118,7 @@ std::string jmotion(const Motion &motion) {
 
 std::string jmodel(const ModelInstance &model, const LoadStats &stats) {
     JsonList bones, materials, textures, morphs, frames, rigid_bodies, joints, soft_bodies;
-    for (const auto &bone : model.skeleton.bones) {
+    for (const auto &bone : model.skeleton().bones) {
         JsonList ik_joints;
         for (const auto &limit : bone.ik.joint_limits) {
             ik_joints.add("{\"bone\":" + jint(limit.bone) + ",\"has_angle_limit\":" + jbool(limit.has_angle_limit) +
@@ -144,7 +144,7 @@ std::string jmodel(const ModelInstance &model, const LoadStats &stats) {
             "},\"local_axes\":{\"enabled\":" + jbool(bone.has_local_axes) + ",\"x\":" + jvec3(bone.local_x_axis) +
             ",\"z\":" + jvec3(bone.local_z_axis) + "}}");
     }
-    for (const auto &material : model.materials) {
+    for (const auto &material : model.materials()) {
         materials.add(
             "{\"name\":" + json::quote(material.name) + ",\"name_en\":" + json::quote(material.name_en) +
             ",\"vertex_index_count\":" + jint(material.vertex_index_count) + ",\"diffuse\":" + jvec4(material.diffuse) +
@@ -160,10 +160,10 @@ std::string jmodel(const ModelInstance &model, const LoadStats &stats) {
             jbool(material.shadow_map_enabled) + ",\"vertex_color\":" + jbool(material.vertex_color_enabled) +
             ",\"point_draw\":" + jbool(material.point_draw) + ",\"line_draw\":" + jbool(material.line_draw) + "}");
     }
-    for (const auto &texture : model.textures) {
+    for (const auto &texture : model.textures()) {
         textures.add("{\"path\":" + json::quote(texture.path) + "}");
     }
-    for (const auto &morph : model.morphs) {
+    for (const auto &morph : model.morphs()) {
         morphs.add("{\"name\":" + json::quote(morph.name) + ",\"name_en\":" + json::quote(morph.name_en) +
                    ",\"category\":" + json::quote(morph_category_name(morph.category)) +
                    ",\"type\":" + json::quote(morph_type_name(morph.type)) +
@@ -175,13 +175,13 @@ std::string jmodel(const ModelInstance &model, const LoadStats &stats) {
                    ",\"impulses\":" + jint(static_cast<long long>(morph.impulses.size())) +
                    ",\"materials\":" + jint(static_cast<long long>(morph.materials.size())) + "}}");
     }
-    for (const auto &frame : model.display_frames) {
+    for (const auto &frame : model.display_frames()) {
         frames.add("{\"name\":" + json::quote(frame.name) + ",\"name_en\":" + json::quote(frame.name_en) +
                    ",\"special\":" + jbool(frame.special) +
                    ",\"item_count\":" + jint(static_cast<long long>(frame.items.size())) + "}");
     }
-    for (std::size_t i = 0; i < model.rigid_bodies.size(); i++) {
-        const RigidBody &body = model.rigid_bodies[i];
+    for (std::size_t i = 0; i < model.rigid_bodies().size(); i++) {
+        const RigidBody &body = model.rigid_bodies()[i];
         rigid_bodies.add(
             "{\"index\":" + jint(static_cast<long long>(i)) + ",\"name\":" + json::quote(body.name) +
             ",\"name_en\":" + json::quote(body.name_en) + ",\"bone\":" + jint(body.bone) + ",\"mode\":" +
@@ -194,8 +194,8 @@ std::string jmodel(const ModelInstance &model, const LoadStats &stats) {
             ",\"collision_group\":" + jint(body.collision_group) + ",\"collision_mask\":" + jint(body.collision_mask) +
             ",\"bone_relative_position\":" + jbool(body.bone_relative_position) + "}");
     }
-    for (std::size_t i = 0; i < model.joints.size(); i++) {
-        const Joint &joint = model.joints[i];
+    for (std::size_t i = 0; i < model.joints().size(); i++) {
+        const Joint &joint = model.joints()[i];
         joints.add("{\"index\":" + jint(static_cast<long long>(i)) + ",\"name\":" + json::quote(joint.name) +
                    ",\"name_en\":" + json::quote(joint.name_en) + ",\"rigid_body_a\":" + jint(joint.rigid_body_a) +
                    ",\"rigid_body_b\":" + jint(joint.rigid_body_b) +
@@ -206,8 +206,8 @@ std::string jmodel(const ModelInstance &model, const LoadStats &stats) {
                    ",\"angular_upper_limit\":" + jvec3(joint.angular_upper_limit) + ",\"linear_stiffness\":" +
                    jvec3(joint.linear_stiffness) + ",\"angular_stiffness\":" + jvec3(joint.angular_stiffness) + "}");
     }
-    for (std::size_t i = 0; i < model.soft_bodies.size(); i++) {
-        const SoftBody &body = model.soft_bodies[i];
+    for (std::size_t i = 0; i < model.soft_bodies().size(); i++) {
+        const SoftBody &body = model.soft_bodies()[i];
         soft_bodies.add("{\"index\":" + jint(static_cast<long long>(i)) + ",\"name\":" + json::quote(body.name) +
                         ",\"name_en\":" + json::quote(body.name_en) + ",\"shape\":" + jint(body.shape) +
                         ",\"material\":" + jint(body.material) + ",\"collision_group\":" + jint(body.collision_group) +
@@ -221,18 +221,18 @@ std::string jmodel(const ModelInstance &model, const LoadStats &stats) {
     return "{\"path\":" + json::quote(model.source_path) + ",\"name\":" + json::quote(model.name) +
            ",\"name_en\":" + json::quote(model.name_en) + ",\"format\":" + json::quote(model.format) +
            ",\"text_encoding\":" + json::quote(model.text_encoding == 1 ? "utf8" : "utf16le") +
-           ",\"source_byte_count\":" + jint(static_cast<long long>(model.source_bytes.size())) +
-           ",\"counts\":{\"vertices\":" + jint(static_cast<long long>(model.vertices.size())) +
-           ",\"indices\":" + jint(static_cast<long long>(model.indices.size())) +
+           ",\"source_byte_count\":" + jint(static_cast<long long>(model.source_bytes().size())) +
+           ",\"counts\":{\"vertices\":" + jint(static_cast<long long>(model.vertices().size())) +
+           ",\"indices\":" + jint(static_cast<long long>(model.indices().size())) +
            ",\"additional_uvs\":" + jint(static_cast<long long>(model.additional_uv_count)) +
-           ",\"materials\":" + jint(static_cast<long long>(model.materials.size())) +
-           ",\"textures\":" + jint(static_cast<long long>(model.textures.size())) +
-           ",\"bones\":" + jint(static_cast<long long>(model.skeleton.bones.size())) +
-           ",\"morphs\":" + jint(static_cast<long long>(model.morphs.size())) +
-           ",\"display_frames\":" + jint(static_cast<long long>(model.display_frames.size())) +
-           ",\"rigid_bodies\":" + jint(static_cast<long long>(model.rigid_bodies.size())) +
-           ",\"joints\":" + jint(static_cast<long long>(model.joints.size())) +
-           ",\"soft_bodies\":" + jint(static_cast<long long>(model.soft_bodies.size())) + "}" +
+           ",\"materials\":" + jint(static_cast<long long>(model.materials().size())) +
+           ",\"textures\":" + jint(static_cast<long long>(model.textures().size())) +
+           ",\"bones\":" + jint(static_cast<long long>(model.skeleton().bones.size())) +
+           ",\"morphs\":" + jint(static_cast<long long>(model.morphs().size())) +
+           ",\"display_frames\":" + jint(static_cast<long long>(model.display_frames().size())) +
+           ",\"rigid_bodies\":" + jint(static_cast<long long>(model.rigid_bodies().size())) +
+           ",\"joints\":" + jint(static_cast<long long>(model.joints().size())) +
+           ",\"soft_bodies\":" + jint(static_cast<long long>(model.soft_bodies().size())) + "}" +
            ",\"bones\":" + bones.str() + ",\"materials\":" + materials.str() + ",\"textures\":" + textures.str() +
            ",\"morphs\":" + morphs.str() + ",\"display_frames\":" + frames.str() +
            ",\"rigid_bodies\":" + rigid_bodies.str() + ",\"joints\":" + joints.str() +
@@ -246,16 +246,16 @@ void text_counts(std::vector<std::string> &log, const ModelInstance &model) {
     std::snprintf(buffer, sizeof(buffer),
                   "model '%s' | %s | vertices %zu | indices %zu | materials %zu | textures %zu | bones %zu | morphs "
                   "%zu | display frames %zu | rigid bodies %zu | joints %zu | soft bodies %zu",
-                  model.name.c_str(), model.format.c_str(), model.vertices.size(), model.indices.size(),
-                  model.materials.size(), model.textures.size(), model.skeleton.bones.size(), model.morphs.size(),
-                  model.display_frames.size(), model.rigid_bodies.size(), model.joints.size(),
-                  model.soft_bodies.size());
+                  model.name.c_str(), model.format.c_str(), model.vertices().size(), model.indices().size(),
+                  model.materials().size(), model.textures().size(), model.skeleton().bones.size(),
+                  model.morphs().size(), model.display_frames().size(), model.rigid_bodies().size(),
+                  model.joints().size(), model.soft_bodies().size());
     log.push_back(log_line(LogLevel::Info, buffer));
 }
 
 void text_dump(std::vector<std::string> &log, const ModelInstance &model) {
     char buffer[640];
-    for (const auto &bone : model.skeleton.bones) {
+    for (const auto &bone : model.skeleton().bones) {
         std::snprintf(buffer, sizeof(buffer),
                       "bone[%d] '%s' parent=%d deform_layer=%d deform_after_physics=%s append_parent=%d "
                       "append_ratio=%.4g ik=%s",
@@ -270,8 +270,8 @@ void text_dump(std::vector<std::string> &log, const ModelInstance &model) {
             log.push_back(log_line(LogLevel::Info, buffer));
         }
     }
-    for (std::size_t i = 0; i < model.rigid_bodies.size(); i++) {
-        const RigidBody &body = model.rigid_bodies[i];
+    for (std::size_t i = 0; i < model.rigid_bodies().size(); i++) {
+        const RigidBody &body = model.rigid_bodies()[i];
         std::snprintf(buffer, sizeof(buffer),
                       "rigid_body[%zu] '%s' mode=%s(%d) shape=%s bone=%d mass=%.4g damping=(%.4g,%.4g) friction=%.4g "
                       "restitution=%.4g group=%d mask=0x%04X",
@@ -280,14 +280,14 @@ void text_dump(std::vector<std::string> &log, const ModelInstance &model) {
                       body.angular_damping, body.friction, body.restitution, body.collision_group, body.collision_mask);
         log.push_back(log_line(LogLevel::Info, buffer));
     }
-    for (std::size_t i = 0; i < model.joints.size(); i++) {
-        const Joint &joint = model.joints[i];
+    for (std::size_t i = 0; i < model.joints().size(); i++) {
+        const Joint &joint = model.joints()[i];
         std::snprintf(buffer, sizeof(buffer), "joint[%zu] '%s' rigid_body_a=%d rigid_body_b=%d type=%s(%d)", i,
                       joint.name.c_str(), joint.rigid_body_a, joint.rigid_body_b, joint_type_name(joint.type),
                       joint.type_byte);
         log.push_back(log_line(LogLevel::Info, buffer));
     }
-    for (const auto &morph : model.morphs) {
+    for (const auto &morph : model.morphs()) {
         std::snprintf(buffer, sizeof(buffer),
                       "morph '%s' category=%s type=%s vertices=%zu uvs=%zu bones=%zu groups=%zu flips=%zu impulses=%zu "
                       "materials=%zu",
@@ -296,13 +296,13 @@ void text_dump(std::vector<std::string> &log, const ModelInstance &model) {
                       morph.flips.size(), morph.impulses.size(), morph.materials.size());
         log.push_back(log_line(LogLevel::Info, buffer));
     }
-    for (const auto &frame : model.display_frames) {
+    for (const auto &frame : model.display_frames()) {
         std::snprintf(buffer, sizeof(buffer), "display_frame '%s' special=%s items=%zu", frame.name.c_str(),
                       frame.special ? "yes" : "no", frame.items.size());
         log.push_back(log_line(LogLevel::Info, buffer));
     }
-    for (std::size_t i = 0; i < model.soft_bodies.size(); i++) {
-        const SoftBody &body = model.soft_bodies[i];
+    for (std::size_t i = 0; i < model.soft_bodies().size(); i++) {
+        const SoftBody &body = model.soft_bodies()[i];
         std::snprintf(buffer, sizeof(buffer), "soft_body[%zu] '%s' anchors=%zu pinned_vertices=%zu shape=%d", i,
                       body.name.c_str(), body.anchors.size(), body.pinned_vertices.size(), body.shape);
         log.push_back(log_line(LogLevel::Info, buffer));
@@ -412,7 +412,7 @@ Operator make_inspect_operator() {
         } else {
             result.log.push_back(log_line(LogLevel::Info, "inspecting model " + model_param->second));
             result.log.push_back(
-                log_line(LogLevel::Info, "model bytes " + std::to_string(model.source_bytes.size()) + " | read " +
+                log_line(LogLevel::Info, "model bytes " + std::to_string(model.source_bytes().size()) + " | read " +
                                              std::to_string(static_cast<int>(stats.read_ms)) + " ms | nanoem parse " +
                                              std::to_string(static_cast<int>(stats.parse_ms)) + " ms | convert " +
                                              std::to_string(static_cast<int>(stats.convert_ms)) + " ms"));

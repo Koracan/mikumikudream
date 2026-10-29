@@ -26,7 +26,7 @@ namespace mmdm {
 
 namespace {
 
-BoneIndex add_bone(ModelInstance &model, const std::string &name, BoneIndex parent, const Vec3 &origin) {
+BoneIndex add_bone(ModelAsset &model, const std::string &name, BoneIndex parent, const Vec3 &origin) {
     Bone bone;
     bone.name = name;
     bone.name_en = name;
@@ -68,22 +68,23 @@ void build_three_modes_scene(Scene &scene) {
     model.name = "three-modes";
     model.name_en = "three-modes";
     model.format = "synthetic";
-    const BoneIndex root = add_bone(model, "root", -1, Vec3{0.0f, 0.0f, 0.0f});
-    const BoneIndex ground_bone = add_bone(model, "ground", root, Vec3{0.0f, 0.0f, 0.0f});
-    const BoneIndex mode0_bone = add_bone(model, "bone_mode0", root, Vec3{0.0f, 1.0f, 0.0f});
-    const BoneIndex mode1_bone = add_bone(model, "bone_mode1", root, Vec3{0.8f, 1.0f, 0.0f});
-    const BoneIndex mode2_bone = add_bone(model, "bone_mode2", root, Vec3{-0.8f, 1.0f, 0.0f});
+    ModelAsset *asset = model.an_asset_of_its_own();
+    const BoneIndex root = add_bone(*asset, "root", -1, Vec3{0.0f, 0.0f, 0.0f});
+    const BoneIndex ground_bone = add_bone(*asset, "ground", root, Vec3{0.0f, 0.0f, 0.0f});
+    const BoneIndex mode0_bone = add_bone(*asset, "bone_mode0", root, Vec3{0.0f, 1.0f, 0.0f});
+    const BoneIndex mode1_bone = add_bone(*asset, "bone_mode1", root, Vec3{0.8f, 1.0f, 0.0f});
+    const BoneIndex mode2_bone = add_bone(*asset, "bone_mode2", root, Vec3{-0.8f, 1.0f, 0.0f});
     (void)ground_bone;
-    model.rigid_bodies.push_back(make_body("ground", 1, 0, 0xFFFF, RigidBodyShape::Box, Vec3{5.0f, 0.1f, 5.0f},
-                                           Vec3{0.0f, -0.1f, 0.0f}, Vec3{0.0f, 0.0f, 0.0f}, 0.0f, 0.0f, 0.0f, 0.5f,
-                                           0.0f, RigidBodyMode::FollowBone));
-    model.rigid_bodies.push_back(make_body("mode0_box", mode0_bone, 1, 0xFFFF, RigidBodyShape::Box,
-                                           Vec3{0.2f, 0.2f, 0.2f}, Vec3{0.0f, 1.0f, 0.0f}, Vec3{kTilt30Deg, 0.0f, 0.0f},
-                                           0.0f, 0.0f, 0.0f, 0.5f, 0.0f, RigidBodyMode::FollowBone));
-    model.rigid_bodies.push_back(make_body("mode1_box", mode1_bone, 1, 0xFFFF, RigidBodyShape::Box,
-                                           Vec3{0.2f, 0.2f, 0.2f}, Vec3{0.8f, 1.0f, 0.0f}, Vec3{kTilt30Deg, 0.0f, 0.0f},
-                                           1.0f, 0.05f, 0.05f, 0.5f, 0.0f, RigidBodyMode::Physics));
-    model.rigid_bodies.push_back(make_body(
+    asset->rigid_bodies.push_back(make_body("ground", 1, 0, 0xFFFF, RigidBodyShape::Box, Vec3{5.0f, 0.1f, 5.0f},
+                                            Vec3{0.0f, -0.1f, 0.0f}, Vec3{0.0f, 0.0f, 0.0f}, 0.0f, 0.0f, 0.0f, 0.5f,
+                                            0.0f, RigidBodyMode::FollowBone));
+    asset->rigid_bodies.push_back(make_body(
+        "mode0_box", mode0_bone, 1, 0xFFFF, RigidBodyShape::Box, Vec3{0.2f, 0.2f, 0.2f}, Vec3{0.0f, 1.0f, 0.0f},
+        Vec3{kTilt30Deg, 0.0f, 0.0f}, 0.0f, 0.0f, 0.0f, 0.5f, 0.0f, RigidBodyMode::FollowBone));
+    asset->rigid_bodies.push_back(make_body(
+        "mode1_box", mode1_bone, 1, 0xFFFF, RigidBodyShape::Box, Vec3{0.2f, 0.2f, 0.2f}, Vec3{0.8f, 1.0f, 0.0f},
+        Vec3{kTilt30Deg, 0.0f, 0.0f}, 1.0f, 0.05f, 0.05f, 0.5f, 0.0f, RigidBodyMode::Physics));
+    asset->rigid_bodies.push_back(make_body(
         "mode2_box", mode2_bone, 1, 0xFFFF, RigidBodyShape::Box, Vec3{0.2f, 0.2f, 0.2f}, Vec3{-0.8f, 1.0f, 0.0f},
         Vec3{kTilt30Deg, 0.0f, 0.0f}, 1.0f, 0.05f, 0.05f, 0.5f, 0.0f, RigidBodyMode::PhysicsAndBone));
     scene.models.push_back(std::move(model));
@@ -94,28 +95,29 @@ void build_clamp_scene(Scene &scene) {
     model.name = "damping-clamp";
     model.name_en = "damping-clamp";
     model.format = "synthetic";
-    const BoneIndex root = add_bone(model, "root", -1, Vec3{0.0f, 0.0f, 0.0f});
-    const BoneIndex ground_bone = add_bone(model, "ground", root, Vec3{0.0f, 0.0f, 0.0f});
-    const BoneIndex tilted_frozen = add_bone(model, "tilt_clamped", root, Vec3{0.0f, 1.0f, 0.0f});
-    const BoneIndex frozen_move = add_bone(model, "clamp_linear", root, Vec3{0.9f, 1.0f, 0.0f});
-    const BoneIndex negative = add_bone(model, "clamp_negative", root, Vec3{-0.9f, 1.0f, 0.0f});
-    const BoneIndex tilted_control = add_bone(model, "tilt_control", root, Vec3{1.9f, 1.0f, 0.0f});
+    ModelAsset *asset = model.an_asset_of_its_own();
+    const BoneIndex root = add_bone(*asset, "root", -1, Vec3{0.0f, 0.0f, 0.0f});
+    const BoneIndex ground_bone = add_bone(*asset, "ground", root, Vec3{0.0f, 0.0f, 0.0f});
+    const BoneIndex tilted_frozen = add_bone(*asset, "tilt_clamped", root, Vec3{0.0f, 1.0f, 0.0f});
+    const BoneIndex frozen_move = add_bone(*asset, "clamp_linear", root, Vec3{0.9f, 1.0f, 0.0f});
+    const BoneIndex negative = add_bone(*asset, "clamp_negative", root, Vec3{-0.9f, 1.0f, 0.0f});
+    const BoneIndex tilted_control = add_bone(*asset, "tilt_control", root, Vec3{1.9f, 1.0f, 0.0f});
     (void)ground_bone;
-    model.rigid_bodies.push_back(make_body("ground", 1, 0, 0xFFFF, RigidBodyShape::Box, Vec3{5.0f, 0.1f, 5.0f},
-                                           Vec3{0.0f, -0.1f, 0.0f}, Vec3{0.0f, 0.0f, 0.0f}, 0.0f, 0.0f, 0.0f, 0.5f,
-                                           0.0f, RigidBodyMode::FollowBone));
-    model.rigid_bodies.push_back(make_body("tilt_clamped", tilted_frozen, 1, 0xFFFF, RigidBodyShape::Box,
-                                           Vec3{0.2f, 0.2f, 0.2f}, Vec3{0.0f, 1.0f, 0.0f}, Vec3{kTilt30Deg, 0.0f, 0.0f},
-                                           1.0f, 0.05f, 2.0f, 0.5f, 0.0f, RigidBodyMode::Physics));
-    model.rigid_bodies.push_back(make_body("clamp_linear", frozen_move, 1, 0xFFFF, RigidBodyShape::Sphere,
-                                           Vec3{0.2f, 0.0f, 0.0f}, Vec3{0.9f, 1.0f, 0.0f}, Vec3{0.0f, 0.0f, 0.0f}, 1.0f,
-                                           1.5f, 0.05f, 1.0f, 0.0f, RigidBodyMode::Physics));
-    model.rigid_bodies.push_back(make_body("clamp_negative", negative, 1, 0xFFFF, RigidBodyShape::Sphere,
-                                           Vec3{0.2f, 0.0f, 0.0f}, Vec3{-0.9f, 1.0f, 0.0f}, Vec3{0.0f, 0.0f, 0.0f},
-                                           1.0f, -0.5f, -1.0f, 0.0f, 0.0f, RigidBodyMode::Physics));
-    model.rigid_bodies.push_back(make_body("tilt_control", tilted_control, 1, 0xFFFF, RigidBodyShape::Box,
-                                           Vec3{0.2f, 0.2f, 0.2f}, Vec3{1.9f, 1.0f, 0.0f}, Vec3{kTilt30Deg, 0.0f, 0.0f},
-                                           1.0f, 0.05f, 0.05f, 0.5f, 0.0f, RigidBodyMode::Physics));
+    asset->rigid_bodies.push_back(make_body("ground", 1, 0, 0xFFFF, RigidBodyShape::Box, Vec3{5.0f, 0.1f, 5.0f},
+                                            Vec3{0.0f, -0.1f, 0.0f}, Vec3{0.0f, 0.0f, 0.0f}, 0.0f, 0.0f, 0.0f, 0.5f,
+                                            0.0f, RigidBodyMode::FollowBone));
+    asset->rigid_bodies.push_back(make_body(
+        "tilt_clamped", tilted_frozen, 1, 0xFFFF, RigidBodyShape::Box, Vec3{0.2f, 0.2f, 0.2f}, Vec3{0.0f, 1.0f, 0.0f},
+        Vec3{kTilt30Deg, 0.0f, 0.0f}, 1.0f, 0.05f, 2.0f, 0.5f, 0.0f, RigidBodyMode::Physics));
+    asset->rigid_bodies.push_back(make_body("clamp_linear", frozen_move, 1, 0xFFFF, RigidBodyShape::Sphere,
+                                            Vec3{0.2f, 0.0f, 0.0f}, Vec3{0.9f, 1.0f, 0.0f}, Vec3{0.0f, 0.0f, 0.0f},
+                                            1.0f, 1.5f, 0.05f, 1.0f, 0.0f, RigidBodyMode::Physics));
+    asset->rigid_bodies.push_back(make_body("clamp_negative", negative, 1, 0xFFFF, RigidBodyShape::Sphere,
+                                            Vec3{0.2f, 0.0f, 0.0f}, Vec3{-0.9f, 1.0f, 0.0f}, Vec3{0.0f, 0.0f, 0.0f},
+                                            1.0f, -0.5f, -1.0f, 0.0f, 0.0f, RigidBodyMode::Physics));
+    asset->rigid_bodies.push_back(make_body(
+        "tilt_control", tilted_control, 1, 0xFFFF, RigidBodyShape::Box, Vec3{0.2f, 0.2f, 0.2f}, Vec3{1.9f, 1.0f, 0.0f},
+        Vec3{kTilt30Deg, 0.0f, 0.0f}, 1.0f, 0.05f, 0.05f, 0.5f, 0.0f, RigidBodyMode::Physics));
     scene.models.push_back(std::move(model));
 }
 
@@ -124,24 +126,25 @@ void build_extremes_scene(Scene &scene) {
     model.name = "extreme-values";
     model.name_en = "extreme-values";
     model.format = "synthetic";
-    const BoneIndex root = add_bone(model, "root", -1, Vec3{0.0f, 0.0f, 0.0f});
-    const BoneIndex ground_bone = add_bone(model, "ground", root, Vec3{0.0f, 0.0f, 0.0f});
-    const BoneIndex no_friction = add_bone(model, "zero_friction_restitution", root, Vec3{0.0f, 1.0f, 0.0f});
-    const BoneIndex high_damping = add_bone(model, "high_damping", root, Vec3{0.9f, 1.0f, 0.0f});
-    const BoneIndex zero_mass = add_bone(model, "zero_mass_dynamic", root, Vec3{-0.9f, 1.0f, 0.0f});
+    ModelAsset *asset = model.an_asset_of_its_own();
+    const BoneIndex root = add_bone(*asset, "root", -1, Vec3{0.0f, 0.0f, 0.0f});
+    const BoneIndex ground_bone = add_bone(*asset, "ground", root, Vec3{0.0f, 0.0f, 0.0f});
+    const BoneIndex no_friction = add_bone(*asset, "zero_friction_restitution", root, Vec3{0.0f, 1.0f, 0.0f});
+    const BoneIndex high_damping = add_bone(*asset, "high_damping", root, Vec3{0.9f, 1.0f, 0.0f});
+    const BoneIndex zero_mass = add_bone(*asset, "zero_mass_dynamic", root, Vec3{-0.9f, 1.0f, 0.0f});
     (void)ground_bone;
-    model.rigid_bodies.push_back(make_body("ground", 1, 0, 0xFFFF, RigidBodyShape::Box, Vec3{5.0f, 0.1f, 5.0f},
-                                           Vec3{0.0f, -0.1f, 0.0f}, Vec3{0.0f, 0.0f, 0.0f}, 0.0f, 0.0f, 0.0f, 0.5f,
-                                           0.0f, RigidBodyMode::FollowBone));
-    model.rigid_bodies.push_back(make_body("zero_friction_restitution", no_friction, 1, 0xFFFF, RigidBodyShape::Sphere,
-                                           Vec3{0.2f, 0.0f, 0.0f}, Vec3{0.0f, 1.0f, 0.0f}, Vec3{0.0f, 0.0f, 0.0f}, 1.0f,
-                                           0.05f, 0.05f, 0.0f, 0.0f, RigidBodyMode::Physics));
-    model.rigid_bodies.push_back(make_body("high_damping", high_damping, 1, 0xFFFF, RigidBodyShape::Sphere,
-                                           Vec3{0.2f, 0.0f, 0.0f}, Vec3{0.9f, 1.0f, 0.0f}, Vec3{0.0f, 0.0f, 0.0f}, 1.0f,
-                                           0.9999f, 0.99f, 0.5f, 0.0f, RigidBodyMode::Physics));
-    model.rigid_bodies.push_back(make_body("zero_mass_dynamic", zero_mass, 1, 0xFFFF, RigidBodyShape::Sphere,
-                                           Vec3{0.2f, 0.0f, 0.0f}, Vec3{-0.9f, 1.0f, 0.0f}, Vec3{0.0f, 0.0f, 0.0f},
-                                           0.0f, 0.05f, 0.05f, 0.5f, 0.0f, RigidBodyMode::Physics));
+    asset->rigid_bodies.push_back(make_body("ground", 1, 0, 0xFFFF, RigidBodyShape::Box, Vec3{5.0f, 0.1f, 5.0f},
+                                            Vec3{0.0f, -0.1f, 0.0f}, Vec3{0.0f, 0.0f, 0.0f}, 0.0f, 0.0f, 0.0f, 0.5f,
+                                            0.0f, RigidBodyMode::FollowBone));
+    asset->rigid_bodies.push_back(make_body("zero_friction_restitution", no_friction, 1, 0xFFFF, RigidBodyShape::Sphere,
+                                            Vec3{0.2f, 0.0f, 0.0f}, Vec3{0.0f, 1.0f, 0.0f}, Vec3{0.0f, 0.0f, 0.0f},
+                                            1.0f, 0.05f, 0.05f, 0.0f, 0.0f, RigidBodyMode::Physics));
+    asset->rigid_bodies.push_back(make_body("high_damping", high_damping, 1, 0xFFFF, RigidBodyShape::Sphere,
+                                            Vec3{0.2f, 0.0f, 0.0f}, Vec3{0.9f, 1.0f, 0.0f}, Vec3{0.0f, 0.0f, 0.0f},
+                                            1.0f, 0.9999f, 0.99f, 0.5f, 0.0f, RigidBodyMode::Physics));
+    asset->rigid_bodies.push_back(make_body("zero_mass_dynamic", zero_mass, 1, 0xFFFF, RigidBodyShape::Sphere,
+                                            Vec3{0.2f, 0.0f, 0.0f}, Vec3{-0.9f, 1.0f, 0.0f}, Vec3{0.0f, 0.0f, 0.0f},
+                                            0.0f, 0.05f, 0.05f, 0.5f, 0.0f, RigidBodyMode::Physics));
     scene.models.push_back(std::move(model));
 }
 
@@ -150,16 +153,17 @@ void build_chain_clean_scene(Scene &scene) {
     model.name = "chain-clean";
     model.name_en = "chain-clean";
     model.format = "synthetic";
-    const BoneIndex root = add_bone(model, "root", -1, Vec3{0.0f, 0.0f, 0.0f});
-    const BoneIndex anchor_bone = add_bone(model, "anchor", root, Vec3{0.0f, 2.0f, 0.0f});
-    model.rigid_bodies.push_back(make_body("anchor", anchor_bone, 0, 0xFFFF, RigidBodyShape::Sphere,
-                                           Vec3{0.05f, 0.0f, 0.0f}, Vec3{0.0f, 2.0f, 0.0f}, Vec3{0.0f, 0.0f, 0.0f},
-                                           0.0f, 0.0f, 0.0f, 0.0f, 0.0f, RigidBodyMode::FollowBone));
+    ModelAsset *asset = model.an_asset_of_its_own();
+    const BoneIndex root = add_bone(*asset, "root", -1, Vec3{0.0f, 0.0f, 0.0f});
+    const BoneIndex anchor_bone = add_bone(*asset, "anchor", root, Vec3{0.0f, 2.0f, 0.0f});
+    asset->rigid_bodies.push_back(make_body("anchor", anchor_bone, 0, 0xFFFF, RigidBodyShape::Sphere,
+                                            Vec3{0.05f, 0.0f, 0.0f}, Vec3{0.0f, 2.0f, 0.0f}, Vec3{0.0f, 0.0f, 0.0f},
+                                            0.0f, 0.0f, 0.0f, 0.0f, 0.0f, RigidBodyMode::FollowBone));
     for (int i = 0; i < 5; ++i) {
         const std::string name = "link" + std::to_string(i);
-        const BoneIndex link_bone = add_bone(model, name, i == 0 ? anchor_bone : static_cast<BoneIndex>(1 + i),
+        const BoneIndex link_bone = add_bone(*asset, name, i == 0 ? anchor_bone : static_cast<BoneIndex>(1 + i),
                                              Vec3{0.0f, 1.8f - 0.3f * static_cast<float>(i), 0.0f});
-        model.rigid_bodies.push_back(
+        asset->rigid_bodies.push_back(
             make_body(name, link_bone, 1, 0x0002, RigidBodyShape::Capsule, Vec3{0.03f, 0.15f, 0.0f},
                       Vec3{0.0f, 1.85f - 0.3f * static_cast<float>(i), 0.0f}, Vec3{0.0f, 0.0f, 0.0f}, 0.1f, 0.05f,
                       0.05f, 0.2f, 0.0f, RigidBodyMode::Physics));
@@ -171,7 +175,7 @@ void build_chain_clean_scene(Scene &scene) {
     anchor_joint.origin = Vec3{0.0f, 2.0f, 0.0f};
     anchor_joint.type = JointType::Spring6Dof;
     anchor_joint.type_byte = 0;
-    model.joints.push_back(anchor_joint);
+    asset->joints.push_back(anchor_joint);
     for (int i = 0; i < 4; ++i) {
         Joint spring;
         spring.name = "spring" + std::to_string(i);
@@ -186,7 +190,7 @@ void build_chain_clean_scene(Scene &scene) {
         spring.angular_lower_limit = Vec3{-0.3f, -0.3f, -0.3f};
         spring.angular_upper_limit = Vec3{0.3f, 0.3f, 0.3f};
         spring.angular_stiffness = Vec3{100.0f, 100.0f, 100.0f};
-        model.joints.push_back(spring);
+        asset->joints.push_back(spring);
     }
     scene.models.push_back(std::move(model));
 }
@@ -196,15 +200,16 @@ void build_pendulum_static_scene(Scene &scene) {
     model.name = "pendulum-static";
     model.name_en = "pendulum-static";
     model.format = "synthetic";
-    const BoneIndex root = add_bone(model, "root", -1, Vec3{0.0f, 0.0f, 0.0f});
-    const BoneIndex pivot_bone = add_bone(model, "pivot", root, Vec3{0.0f, 2.0f, 0.0f});
-    const BoneIndex bob_bone = add_bone(model, "bob", root, Vec3{0.5f, 2.0f, 0.0f});
-    model.rigid_bodies.push_back(make_body("pivot", pivot_bone, 1, 0x0002, RigidBodyShape::Sphere,
-                                           Vec3{0.05f, 0.0f, 0.0f}, Vec3{0.0f, 2.0f, 0.0f}, Vec3{0.0f, 0.0f, 0.0f},
-                                           0.0f, 0.0f, 0.0f, 0.0f, 0.0f, RigidBodyMode::FollowBone));
-    model.rigid_bodies.push_back(make_body("bob", bob_bone, 0, 0x0001, RigidBodyShape::Box, Vec3{0.1f, 0.1f, 0.1f},
-                                           Vec3{0.5f, 2.0f, 0.0f}, Vec3{0.0f, 0.0f, 0.0f}, 1.0f, 0.02f, 0.02f, 0.5f,
-                                           0.0f, RigidBodyMode::Physics));
+    ModelAsset *asset = model.an_asset_of_its_own();
+    const BoneIndex root = add_bone(*asset, "root", -1, Vec3{0.0f, 0.0f, 0.0f});
+    const BoneIndex pivot_bone = add_bone(*asset, "pivot", root, Vec3{0.0f, 2.0f, 0.0f});
+    const BoneIndex bob_bone = add_bone(*asset, "bob", root, Vec3{0.5f, 2.0f, 0.0f});
+    asset->rigid_bodies.push_back(make_body("pivot", pivot_bone, 1, 0x0002, RigidBodyShape::Sphere,
+                                            Vec3{0.05f, 0.0f, 0.0f}, Vec3{0.0f, 2.0f, 0.0f}, Vec3{0.0f, 0.0f, 0.0f},
+                                            0.0f, 0.0f, 0.0f, 0.0f, 0.0f, RigidBodyMode::FollowBone));
+    asset->rigid_bodies.push_back(make_body("bob", bob_bone, 0, 0x0001, RigidBodyShape::Box, Vec3{0.1f, 0.1f, 0.1f},
+                                            Vec3{0.5f, 2.0f, 0.0f}, Vec3{0.0f, 0.0f, 0.0f}, 1.0f, 0.02f, 0.02f, 0.5f,
+                                            0.0f, RigidBodyMode::Physics));
     Joint joint;
     joint.name = "pin";
     joint.rigid_body_a = 0;
@@ -212,7 +217,7 @@ void build_pendulum_static_scene(Scene &scene) {
     joint.origin = Vec3{0.0f, 2.0f, 0.0f};
     joint.type = JointType::P2P;
     joint.type_byte = 2;
-    model.joints.push_back(joint);
+    asset->joints.push_back(joint);
     scene.models.push_back(std::move(model));
 }
 
@@ -222,12 +227,13 @@ void build_collision_demo_scene(Scene &scene) {
         model.name = std::string("collision-demo-") + (which == 0 ? "a" : "b");
         model.name_en = model.name;
         model.format = "synthetic";
-        const BoneIndex root = add_bone(model, "root", -1, Vec3{0.0f, 0.0f, 0.0f});
+        ModelAsset *asset = model.an_asset_of_its_own();
+        const BoneIndex root = add_bone(*asset, "root", -1, Vec3{0.0f, 0.0f, 0.0f});
         const float x = which == 0 ? 0.0f : 0.25f;
-        const BoneIndex ball_bone = add_bone(model, "ball", root, Vec3{x, 1.0f, 0.0f});
-        model.rigid_bodies.push_back(make_body("ball", ball_bone, 1, 0x0002, RigidBodyShape::Sphere,
-                                               Vec3{0.2f, 0.0f, 0.0f}, Vec3{x, 1.0f, 0.0f}, Vec3{0.0f, 0.0f, 0.0f},
-                                               1.0f, 0.02f, 0.02f, 0.5f, 0.0f, RigidBodyMode::Physics));
+        const BoneIndex ball_bone = add_bone(*asset, "ball", root, Vec3{x, 1.0f, 0.0f});
+        asset->rigid_bodies.push_back(make_body("ball", ball_bone, 1, 0x0002, RigidBodyShape::Sphere,
+                                                Vec3{0.2f, 0.0f, 0.0f}, Vec3{x, 1.0f, 0.0f}, Vec3{0.0f, 0.0f, 0.0f},
+                                                1.0f, 0.02f, 0.02f, 0.5f, 0.0f, RigidBodyMode::Physics));
         scene.models.push_back(std::move(model));
     }
 }

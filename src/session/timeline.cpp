@@ -170,6 +170,9 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     request_ = request;
     begin_a_new_session_generation();
     meta_ = TimelineRun{};
+    //   一次会话只留自己解析过的那几份资产：换一份会话，上一份会话的缓存与它一起走。
+    assets_ = ParsedAssetCache{};
+    asset_injection_named_ = false;
     //   换一份会话 = 换模型：手势覆盖只属于一条手势，不跟到另一份会话里。
     put_the_gesture(GestureOverride{});
     resident_gesture_version_ = gesture_version_;
@@ -266,7 +269,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
             ModelInstance instance;
             std::string instance_error;
             LoadStats instance_stats;
-            if (!load_model_file(reference_path, instance, instance_error, &instance_stats)) {
+            if (!bind_the_model_file(reference_path, &instance, &instance_error, &instance_stats)) {
                 unreadable.push_back("scene.models[" + std::to_string(index) + "] reference '" + record.reference +
                                      "' (resolved to '" + reference_path + "') cannot be read:" + instance_error);
                 continue;
@@ -646,14 +649,52 @@ bool TimelineSession::finish_the_load(std::string *problem) {
     return check_the_injected_frames(problem);
 }
 
+bool TimelineSession::bind_the_model_file(const std::string &file, ModelInstance *instance, std::string *error,
+                                          LoadStats *stats) {
+    if (error != nullptr)
+        error->clear();
+    AssetKey key;
+    std::string read_error;
+    if (!asset_key_of(file, &key, &read_error)) {
+        if (error != nullptr)
+            *error = "cannot read model '" + file + "':" + read_error;
+        return false;
+    }
+    if (!asset_injection_named_ && ParsedAssetCache::key_is_the_path_alone()) {
+        asset_injection_named_ = true;
+        log_.push_back(std::string("[WARN] timeline: $") + ParsedAssetCache::path_only_injection() +
+                       "=1 is injected: an asset is recognised by its path alone, so a file rewritten on disk under"
+                       " the same path comes back as the bytes this session already parsed. This is a TEST"
+                       " INJECTION (counter-proof: the mtime arm has to go red on it), not a normal path.");
+    }
+    const std::shared_ptr<const ModelAsset> asset = assets_.asset_for(key, &read_error, stats);
+    if (!asset) {
+        if (error != nullptr)
+            *error = "cannot read model '" + file + "':" + read_error;
+        return false;
+    }
+    if (instance != nullptr) {
+        *instance = ModelInstance{};
+        bind_the_asset(*instance, asset);
+    }
+    return true;
+}
+
+std::vector<AssetSlotRow> TimelineSession::asset_slots() const {
+    std::vector<AssetSlotRow> rows = asset_slot_rows(scene_);
+    for (AssetSlotRow &row : rows)
+        row.key = assets_.key_of(row.id);
+    return rows;
+}
+
 bool TimelineSession::load_the_model(const std::string &file, std::size_t *index, std::string *error) {
     if (error != nullptr)
         error->clear();
     ModelInstance instance;
     LoadStats stats;
     std::string read_error;
-    //   先读：读不出来的文件在这里失败，场景里不会多出一份半成品实例。
-    if (!load_model_file(file, instance, read_error, &stats)) {
+    //   先读：读不出来的文件在这里失败，场景里不会多出一份半成品实例；同一个文件第二次装进来时这一步不解析。
+    if (!bind_the_model_file(file, &instance, &read_error, &stats)) {
         if (error != nullptr)
             *error = "cannot read model '" + file + "':" + read_error;
         return false;
@@ -667,8 +708,8 @@ bool TimelineSession::load_the_model(const std::string &file, std::size_t *index
         *index = landed;
     log_.push_back("[INFO] timeline: model '" + file + "' parsed in " + std::to_string(stats.total_ms()) +
                    " ms and loaded into the scene as instance " + std::to_string(landed) + " (" +
-                   std::to_string(scene_.models[landed].skeleton.bones.size()) + " bones, " +
-                   std::to_string(scene_.models[landed].vertices.size()) +
+                   std::to_string(scene_.models[landed].skeleton().bones.size()) + " bones, " +
+                   std::to_string(scene_.models[landed].vertices().size()) +
                    " vertices); where it came from is written on the instance itself");
     return true;
 }
@@ -766,10 +807,7 @@ bool TimelineSession::load_motion_into(std::size_t model, const std::string &pat
     }
     const ModelInstance &standing = scene_.models[model];
     //   先在旁边读：坏文件在读的时候失败，场景里的那一份动作一个字节都不动。
-    ModelInstance staging;
-    staging.name = standing.name;
-    staging.skeleton = standing.skeleton;
-    staging.morphs = standing.morphs;
+    ModelInstance staging = standing;
     Motion camera_motion;
     MotionLoadStats stats;
     std::string read_error;
@@ -1041,7 +1079,7 @@ void TimelineSession::write_edit_record(FrameIndex frame) {
     }
     if (track == nullptr) {
         track = &model.motion.bone_tracks.emplace_back();
-        track->bone_name = model.skeleton.bones.empty() ? std::string("center") : model.skeleton.bones[0].name;
+        track->bone_name = model.skeleton().bones.empty() ? std::string("center") : model.skeleton().bones[0].name;
     }
     BoneKeyframe key;
     key.frame = frame;

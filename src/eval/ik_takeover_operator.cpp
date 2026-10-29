@@ -120,7 +120,7 @@ OperatorResult key_one_controller(InteractionContext &ctx, const Scene &scene, s
                           "' has an explicit goal point, so there is no controller to key on frame " +
                           std::to_string(frame) + " -- nothing was written");
     }
-    if (scene.models[model_index].skeleton.find(controller) < 0) {
+    if (scene.models[model_index].skeleton().find(controller) < 0) {
         return fail_quiet("ik_takeover: the constraint '" + constraint.name + "' hangs off the controller '" +
                           controller +
                           "', which is not a bone of this model and this build has no controller store "
@@ -209,7 +209,7 @@ OperatorResult run_ik_takeover_invoke_here(const Params &params, InteractionCont
     std::size_t constraint = 0;
     BoneIndex ik_bone = -1;
     std::string error;
-    if (!ik_takeover_resolve_subject(*ctx.ik_graph, model.skeleton, *chain, constraint, ik_bone, error)) {
+    if (!ik_takeover_resolve_subject(*ctx.ik_graph, model.skeleton(), *chain, constraint, ik_bone, error)) {
         return fail_quiet("ik_takeover: " + error + " (nothing was written)");
     }
 
@@ -218,7 +218,7 @@ OperatorResult run_ik_takeover_invoke_here(const Params &params, InteractionCont
     sampled.resize(model);
     sampler.sample(frame, sampled);
     if (!ik_switch_on(sampled, ik_bone)) {
-        return fail_quiet(ik_takeover_ik_off_message(model.skeleton, *ctx.ik_graph, constraint, ik_bone, frame));
+        return fail_quiet(ik_takeover_ik_off_message(model.skeleton(), *ctx.ik_graph, constraint, ik_bone, frame));
     }
 
     OperatorResult keyed =
@@ -232,13 +232,13 @@ OperatorResult run_ik_takeover_invoke_here(const Params &params, InteractionCont
                   "ik_takeover.invoke: active_model=%zu chain_requested='%s' constraint=%zu name=%s controller=%d(%s) "
                   "frame=%d wrote_key=%s",
                   ctx.active_model, chain->c_str(), constraint, ctx.ik_graph->constraints[constraint].name.c_str(),
-                  ik_bone, ik_bone_label(model.skeleton, ik_bone).c_str(), frame,
+                  ik_bone, ik_bone_label(model.skeleton(), ik_bone).c_str(), frame,
                   keyed.changed_edit_data ? "true" : "false");
     info(buffer);
     std::snprintf(buffer, sizeof(buffer),
                   "ik_takeover: frame %d is driven by the controller %s on model '%s'; that controller's own key is "
                   "the whole record -- the constraint graph was not touched, and neither was any file on disk",
-                  frame, ik_bone_label(model.skeleton, ik_bone).c_str(), model.name.c_str());
+                  frame, ik_bone_label(model.skeleton(), ik_bone).c_str(), model.name.c_str());
     result.log.push_back(log_line(LogLevel::Ok, buffer));
     return result;
 }
@@ -379,7 +379,7 @@ OperatorResult run_ik_takeover_execute(const Params &params) {
             if (controller.empty())
                 return fail("ik_takeover: the constraint '" + constraint.name +
                             "' has an explicit goal point, so there is no controller to key -- nothing was written");
-            if (scene.models[0].skeleton.find(controller) < 0)
+            if (scene.models[0].skeleton().find(controller) < 0)
                 return fail("ik_takeover: the constraint '" + constraint.name + "' hangs off the controller '" +
                             controller +
                             "', which is not a bone of this model and this build has no controller store "

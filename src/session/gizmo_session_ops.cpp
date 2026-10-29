@@ -121,7 +121,7 @@ bool GizmoSession::begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOp
     }
     const ModelEvaluation &eval = *evaluated;
     const int selected = selection_.main();
-    const DeformSkeleton &skeleton = model->skeleton;
+    const DeformSkeleton &skeleton = model->skeleton();
     const bool the_gesture_rotates = gizmo_handle_is_rotate(spec.handle);
     drag_spec_ = spec;
     drag_bones_.clear();
@@ -259,7 +259,7 @@ Quat GizmoSession::parent_world_rotation(int bone) {
     const ModelEvaluation *evaluated = the_model_pose(poses);
     if (model == nullptr || evaluated == nullptr || bone < 0)
         return Quat{};
-    const DeformSkeleton &skeleton = model->skeleton;
+    const DeformSkeleton &skeleton = model->skeleton();
     if (static_cast<std::size_t>(bone) >= skeleton.bones.size() ||
         static_cast<std::size_t>(bone) >= evaluated->bones.size())
         return Quat{};
@@ -320,7 +320,7 @@ bool GizmoSession::hit_request(GizmoHandleMode mode, GizmoHitRequest *out, std::
         return false;
     }
     const int selected = selection_.main();
-    const DeformSkeleton &skeleton = model->skeleton;
+    const DeformSkeleton &skeleton = model->skeleton();
     if (static_cast<std::size_t>(selected) >= evaluated->bones.size() ||
         static_cast<std::size_t>(selected) >= skeleton.bones.size()) {
         *error = "[FAIL] gizmo hit: the selected bone index " + std::to_string(selected) + " is out of range";
@@ -377,8 +377,8 @@ GizmoHandleHit GizmoSession::hit_test(float px, float py, GizmoHandleMode mode, 
     const int selected = selection_.main();
     const ModelInstance *model = the_model();
     const std::string bone_name =
-        model != nullptr && selected >= 0 && static_cast<std::size_t>(selected) < model->skeleton.bones.size()
-            ? model->skeleton.bones[static_cast<std::size_t>(selected)].name
+        model != nullptr && selected >= 0 && static_cast<std::size_t>(selected) < model->skeleton().bones.size()
+            ? model->skeleton().bones[static_cast<std::size_t>(selected)].name
             : std::string();
     note("[INFO] gizmo hit: mode=" + std::string(gizmo_handle_mode_name(mode)) + " pixels (" + float_text(px) + ", " +
          float_text(py) + ") bone #" + std::to_string(selected) + " '" + bone_name +
@@ -434,8 +434,8 @@ GizmoOpResult GizmoSession::press_grab(float px, float py) {
             const int selected = selection_.main();
             result.bone = selected;
             const ModelInstance *model = the_model();
-            if (model != nullptr && static_cast<std::size_t>(selected) < model->skeleton.bones.size())
-                result.bone_name = model->skeleton.bones[static_cast<std::size_t>(selected)].name;
+            if (model != nullptr && static_cast<std::size_t>(selected) < model->skeleton().bones.size())
+                result.bone_name = model->skeleton().bones[static_cast<std::size_t>(selected)].name;
             if (!begin_drag(spec, ray, &result))
                 return result;
             result.ok = true;
@@ -503,8 +503,8 @@ GizmoOpResult GizmoSession::begin_modal(GizmoHandleMode mode, const GizmoDragSpe
     }
     result.bone = selection_.main();
     if (const ModelInstance *model = the_model()) {
-        if (result.bone >= 0 && static_cast<std::size_t>(result.bone) < model->skeleton.bones.size())
-            result.bone_name = model->skeleton.bones[static_cast<std::size_t>(result.bone)].name;
+        if (result.bone >= 0 && static_cast<std::size_t>(result.bone) < model->skeleton().bones.size())
+            result.bone_name = model->skeleton().bones[static_cast<std::size_t>(result.bone)].name;
     }
     if (!begin_drag(spec, ray, &result))
         return result;
@@ -590,8 +590,9 @@ GizmoOpResult GizmoSession::move(float px, float py) {
         GizmoBoneKey entry;
         entry.bone = static_cast<int>(drag_bones_[i].bone);
         const ModelInstance *model = the_model();
-        if (model != nullptr && entry.bone >= 0 && static_cast<std::size_t>(entry.bone) < model->skeleton.bones.size())
-            entry.bone_name = model->skeleton.bones[static_cast<std::size_t>(entry.bone)].name;
+        if (model != nullptr && entry.bone >= 0 &&
+            static_cast<std::size_t>(entry.bone) < model->skeleton().bones.size())
+            entry.bone_name = model->skeleton().bones[static_cast<std::size_t>(entry.bone)].name;
         entry.transform = key_space.transform;
         gesture_group_.push_back(entry);
     }
@@ -671,7 +672,7 @@ bool GizmoSession::the_pose_is_physics_driven(int bone) const {
     if (model == nullptr || bone < 0)
         return false;
     const PoseChannel &channel = model->pose;
-    if (!channel.aligned(model->skeleton.bones.size()))
+    if (!channel.aligned(model->skeleton().bones.size()))
         return false;
     return static_cast<std::size_t>(bone) < channel.bones.size() && channel.bones[bone].physics_driven;
 }
@@ -767,7 +768,7 @@ GizmoOpResult GizmoSession::run_op_inner(const GizmoOp &op, int index) {
                            " model instance(s)";
             return result;
         }
-        const DeformSkeleton &skeleton = scene.models[model].skeleton;
+        const DeformSkeleton &skeleton = scene.models[model].skeleton();
         if (static_cast<std::size_t>(op.bone) >= skeleton.bones.size()) {
             result.error = "[FAIL] gizmo: the bone index of select " + std::to_string(op.bone) +
                            " is out of range (model " + std::to_string(model) + " has " +
@@ -884,7 +885,7 @@ GizmoOpResult GizmoSession::run_undo_op(const GizmoOp &op, int index) {
     } else {
         const Scene &scene = timeline().scene();
         if (subject.present && !subject.bone.empty() && subject.model < scene.models.size()) {
-            const BoneIndex bone = scene.models[subject.model].skeleton.find(subject.bone);
+            const BoneIndex bone = scene.models[subject.model].skeleton().find(subject.bone);
             result.bone = static_cast<int>(bone);
             result.bone_name = subject.bone;
             if (bone >= 0) {
@@ -998,7 +999,7 @@ GizmoOpResult GizmoSession::run_edit_op(const GizmoOp &op, int index) {
         result.error = model_out_of_range_text();
         return result;
     }
-    const DeformSkeleton &skeleton = model->skeleton;
+    const DeformSkeleton &skeleton = model->skeleton();
     const BoneIndex bone = skeleton.find(op.edit_bone);
     if (bone < 0) {
         result.error = "[FAIL] gizmo: the bone named by the edit '" + op.edit_bone +
@@ -1086,7 +1087,7 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
         result.error = model_out_of_range_text();
         return result;
     }
-    const DeformSkeleton &skeleton = model->skeleton;
+    const DeformSkeleton &skeleton = model->skeleton();
     //   候选姿态里形态权重那几格也是这一次回车写的东西：候选姿态交出去说的就是"手上那一份"。
     const GestureOverride candidate = timeline().gesture_override();
     std::vector<GestureOverrideMorph> morph_targets;
@@ -1339,7 +1340,7 @@ GizmoPoseFields GizmoSession::pose_fields(int bone, int frame, std::string *erro
     const ModelInstance *model = the_model();
     if (model == nullptr)
         return fail(model_out_of_range_text());
-    const DeformSkeleton &skeleton = model->skeleton;
+    const DeformSkeleton &skeleton = model->skeleton();
     if (bone < 0 || static_cast<std::size_t>(bone) >= skeleton.bones.size()) {
         return fail("[FAIL] gizmo: the bone index " + std::to_string(bone) + " is out of range (this model has " +
                     std::to_string(skeleton.bones.size()) + " bones)");
@@ -1369,10 +1370,10 @@ std::string GizmoSession::selected_bone_name() const {
         return std::string();
     const ModelInstance *model = the_model();
     const int bone = selection_.main();
-    if (model == nullptr || bone < 0 || static_cast<std::size_t>(bone) >= model->skeleton.bones.size()) {
+    if (model == nullptr || bone < 0 || static_cast<std::size_t>(bone) >= model->skeleton().bones.size()) {
         return std::string();
     }
-    return model->skeleton.bones[static_cast<std::size_t>(bone)].name;
+    return model->skeleton().bones[static_cast<std::size_t>(bone)].name;
 }
 
 void GizmoSession::clear_selection() { selection_ = GizmoSelection{}; }
@@ -1406,8 +1407,9 @@ GizmoOpResult GizmoSession::run_hit_op(const GizmoOp &op, int index) {
     }
     result.bone = selected_bone();
     const ModelInstance *model = the_model();
-    if (result.bone >= 0 && model != nullptr && static_cast<std::size_t>(result.bone) < model->skeleton.bones.size()) {
-        result.bone_name = model->skeleton.bones[static_cast<std::size_t>(result.bone)].name;
+    if (result.bone >= 0 && model != nullptr &&
+        static_cast<std::size_t>(result.bone) < model->skeleton().bones.size()) {
+        result.bone_name = model->skeleton().bones[static_cast<std::size_t>(result.bone)].name;
     }
     result.ok = true;
     return result;

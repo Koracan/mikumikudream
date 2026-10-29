@@ -289,11 +289,11 @@ void BulletPhysicsStepper::end_frame(Scene &scene, FrameIndex frame) {
             (!bullet_stepper_detail::finite_of(body_world) || !bullet_stepper_detail::finite_of(bone_world))) {
             const ModelInstance &host = scene.models[binding->model];
             const std::string body_name =
-                static_cast<std::size_t>(binding->rigid_body_index) < host.rigid_bodies.size()
-                    ? host.rigid_bodies[static_cast<std::size_t>(binding->rigid_body_index)].name
+                static_cast<std::size_t>(binding->rigid_body_index) < host.rigid_bodies().size()
+                    ? host.rigid_bodies()[static_cast<std::size_t>(binding->rigid_body_index)].name
                     : std::string("(out of range)");
             const std::string bone_name =
-                bone < host.skeleton.bones.size() ? host.skeleton.bones[bone].name : std::string("(out of range)");
+                bone < host.skeleton().bones.size() ? host.skeleton().bones[bone].name : std::string("(out of range)");
             impl_->warn_once(
                 "non-finite-writeback:" + std::to_string(binding->model) + ":" +
                     std::to_string(binding->rigid_body_index),
@@ -393,7 +393,7 @@ void BulletPhysicsStepper::capture_bone_names(const Scene &scene) {
     bone_names_.clear();
     bone_names_.resize(scene.models.size());
     for (std::size_t model = 0; model < scene.models.size(); ++model) {
-        const std::vector<Bone> &bones = scene.models[model].skeleton.bones;
+        const std::vector<Bone> &bones = scene.models[model].skeleton().bones;
         bone_names_[model].reserve(bones.size());
         for (const Bone &bone : bones) {
             bone_names_[model].push_back(bone.name);

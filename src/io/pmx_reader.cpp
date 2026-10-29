@@ -5,7 +5,11 @@
 #include <atomic>
 #include <chrono>
 #include <cstring>
+#include <filesystem>
+#include <memory>
 #include <string>
+#include <system_error>
+#include <utility>
 #include <vector>
 
 namespace mmdm {
@@ -142,7 +146,7 @@ int texture_index(const nanoem_model_texture_t *texture) {
     return texture != nullptr ? object_index(nanoemModelTextureGetModelObject(texture)) : -1;
 }
 
-void convert_vertices(nanoem_model_t *model, ModelInstance &out, std::string &error) {
+void convert_vertices(nanoem_model_t *model, ModelAsset &out, std::string &error) {
     nanoem_rsize_t count = 0;
     const auto *vertices = nanoemModelGetAllVertexObjects(model, &count);
     out.additional_uv_count = static_cast<std::size_t>(nanoemModelGetAdditionalUVSize(model));
@@ -207,13 +211,13 @@ void convert_vertices(nanoem_model_t *model, ModelInstance &out, std::string &er
     }
 }
 
-void convert_indices(nanoem_model_t *model, ModelInstance &out) {
+void convert_indices(nanoem_model_t *model, ModelAsset &out) {
     nanoem_rsize_t count = 0;
     const nanoem_u32_t *indices = nanoemModelGetAllVertexIndices(model, &count);
     out.indices.assign(indices, indices + static_cast<std::size_t>(count));
 }
 
-void convert_bones(nanoem_unicode_string_factory_t *factory, nanoem_model_t *model, ModelInstance &out) {
+void convert_bones(nanoem_unicode_string_factory_t *factory, nanoem_model_t *model, ModelAsset &out) {
     nanoem_rsize_t count = 0;
     const auto *bones = nanoemModelGetAllBoneObjects(model, &count);
     out.skeleton.bones.resize(static_cast<std::size_t>(count));
@@ -278,7 +282,7 @@ void convert_bones(nanoem_unicode_string_factory_t *factory, nanoem_model_t *mod
     }
 }
 
-void convert_materials(nanoem_unicode_string_factory_t *factory, nanoem_model_t *model, ModelInstance &out) {
+void convert_materials(nanoem_unicode_string_factory_t *factory, nanoem_model_t *model, ModelAsset &out) {
     nanoem_rsize_t count = 0;
     const auto *materials = nanoemModelGetAllMaterialObjects(model, &count);
     out.materials.resize(static_cast<std::size_t>(count));
@@ -311,7 +315,7 @@ void convert_materials(nanoem_unicode_string_factory_t *factory, nanoem_model_t 
     }
 }
 
-void convert_textures(nanoem_unicode_string_factory_t *factory, nanoem_model_t *model, ModelInstance &out) {
+void convert_textures(nanoem_unicode_string_factory_t *factory, nanoem_model_t *model, ModelAsset &out) {
     nanoem_rsize_t count = 0;
     const auto *textures = nanoemModelGetAllTextureObjects(model, &count);
     out.textures.resize(static_cast<std::size_t>(count));
@@ -320,7 +324,7 @@ void convert_textures(nanoem_unicode_string_factory_t *factory, nanoem_model_t *
     }
 }
 
-void convert_morphs(nanoem_unicode_string_factory_t *factory, nanoem_model_t *model, ModelInstance &out) {
+void convert_morphs(nanoem_unicode_string_factory_t *factory, nanoem_model_t *model, ModelAsset &out) {
     nanoem_rsize_t count = 0;
     const auto *morphs = nanoemModelGetAllMorphObjects(model, &count);
     out.morphs.resize(static_cast<std::size_t>(count));
@@ -463,7 +467,7 @@ void convert_morphs(nanoem_unicode_string_factory_t *factory, nanoem_model_t *mo
     }
 }
 
-void convert_display_frames(nanoem_unicode_string_factory_t *factory, nanoem_model_t *model, ModelInstance &out) {
+void convert_display_frames(nanoem_unicode_string_factory_t *factory, nanoem_model_t *model, ModelAsset &out) {
     nanoem_rsize_t count = 0;
     const auto *labels = nanoemModelGetAllLabelObjects(model, &count);
     out.display_frames.resize(static_cast<std::size_t>(count));
@@ -495,7 +499,7 @@ void convert_display_frames(nanoem_unicode_string_factory_t *factory, nanoem_mod
     }
 }
 
-void convert_rigid_bodies(nanoem_unicode_string_factory_t *factory, nanoem_model_t *model, ModelInstance &out) {
+void convert_rigid_bodies(nanoem_unicode_string_factory_t *factory, nanoem_model_t *model, ModelAsset &out) {
     nanoem_rsize_t count = 0;
     const auto *bodies = nanoemModelGetAllRigidBodyObjects(model, &count);
     out.rigid_bodies.resize(static_cast<std::size_t>(count));
@@ -547,7 +551,7 @@ void convert_rigid_bodies(nanoem_unicode_string_factory_t *factory, nanoem_model
     }
 }
 
-void convert_joints(nanoem_unicode_string_factory_t *factory, nanoem_model_t *model, ModelInstance &out) {
+void convert_joints(nanoem_unicode_string_factory_t *factory, nanoem_model_t *model, ModelAsset &out) {
     nanoem_rsize_t count = 0;
     const auto *joints = nanoemModelGetAllJointObjects(model, &count);
     out.joints.resize(static_cast<std::size_t>(count));
@@ -594,7 +598,7 @@ void convert_joints(nanoem_unicode_string_factory_t *factory, nanoem_model_t *mo
     }
 }
 
-void convert_soft_bodies(nanoem_unicode_string_factory_t *factory, nanoem_model_t *model, ModelInstance &out) {
+void convert_soft_bodies(nanoem_unicode_string_factory_t *factory, nanoem_model_t *model, ModelAsset &out) {
     nanoem_rsize_t count = 0;
     const auto *bodies = nanoemModelGetAllSoftBodyObjects(model, &count);
     out.soft_bodies.resize(static_cast<std::size_t>(count));
@@ -645,7 +649,7 @@ bool check_reference(int value, std::size_t limit, const char *what, std::string
     return true;
 }
 
-bool validate_model(const ModelInstance &model, std::string &error) {
+bool validate_model(const ModelAsset &model, std::string &error) {
     const std::size_t num_bones = model.skeleton.bones.size();
     const std::size_t num_vertices = model.vertices.size();
     const std::size_t num_morphs = model.morphs.size();
@@ -798,7 +802,7 @@ bool validate_model(const ModelInstance &model, std::string &error) {
     return true;
 }
 
-void collect_warnings(ModelInstance &out) {
+void collect_warnings(ModelAsset &out) {
     constexpr std::size_t kMaxPerKind = 5;
     std::size_t shown = 0;
     for (const auto &body : out.soft_bodies) {
@@ -889,12 +893,12 @@ void collect_warnings(ModelInstance &out) {
 
 long long model_parses() { return the_model_parses.load(); }
 
-bool load_model_file(const std::string &path, ModelInstance &out, std::string &error, LoadStats *stats) {
+bool load_model_asset(const AssetKey &key, ModelAsset &out, std::string &error, LoadStats *stats) {
     using clock = std::chrono::steady_clock;
     const auto t_start = clock::now();
 
     std::vector<std::uint8_t> bytes;
-    if (!read_binary_file(path, bytes, error)) {
+    if (!read_binary_file(key.path, bytes, error)) {
         return false;
     }
     const auto t_read = clock::now();
@@ -944,7 +948,7 @@ bool load_model_file(const std::string &path, ModelInstance &out, std::string &e
         return false;
     }
 
-    out.source_path = path;
+    out.key = key;
     out.format = header.format;
     out.text_encoding = header.text_encoding;
     out.name = to_utf8(factory.get(), nanoemModelGetName(model.get(), NANOEM_LANGUAGE_TYPE_JAPANESE));
@@ -981,6 +985,44 @@ bool load_model_file(const std::string &path, ModelInstance &out, std::string &e
         stats->convert_ms = std::chrono::duration<double, std::milli>(t_convert - t_parse).count();
     }
     the_model_parses++;
+    return true;
+}
+
+bool asset_key_of(const std::string &path, AssetKey *key, std::string *error) {
+    AssetKey wanted;
+    wanted.path = path;
+    std::error_code status;
+    const std::filesystem::path on_disk = std::filesystem::u8path(path);
+    const std::uintmax_t size = std::filesystem::file_size(on_disk, status);
+    if (status) {
+        if (error != nullptr)
+            *error = " cannot measure '" + path + "': " + status.message();
+        return false;
+    }
+    const std::filesystem::file_time_type written = std::filesystem::last_write_time(on_disk, status);
+    if (status) {
+        if (error != nullptr)
+            *error = " cannot read when '" + path + "' was written: " + status.message();
+        return false;
+    }
+    wanted.size = size;
+    wanted.modified = written.time_since_epoch().count();
+    if (key != nullptr)
+        *key = std::move(wanted);
+    return true;
+}
+
+bool load_model_file(const std::string &path, ModelInstance &out, std::string &error, LoadStats *stats) {
+    AssetKey key;
+    if (!asset_key_of(path, &key, &error)) {
+        return false;
+    }
+    std::shared_ptr<ModelAsset> asset = std::make_shared<ModelAsset>();
+    if (!load_model_asset(key, *asset, error, stats)) {
+        return false;
+    }
+    out = ModelInstance{};
+    bind_the_asset(out, std::move(asset));
     return true;
 }
 

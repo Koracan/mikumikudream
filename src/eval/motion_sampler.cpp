@@ -145,7 +145,7 @@ MotionSampler::MotionSampler(const ModelInstance &model) : model_(model) {
     bone_track_bone_.reserve(motion.bone_tracks.size());
     bone_track_index_.reserve(motion.bone_tracks.size());
     for (const BoneTrack &track : motion.bone_tracks) {
-        const BoneIndex bone = model.skeleton.find(track.bone_name);
+        const BoneIndex bone = model.skeleton().find(track.bone_name);
         bone_track_bone_.push_back(bone);
         bone_track_index_.push_back(build_key_index(track.keyframes));
         if (bone < 0) {
@@ -160,8 +160,8 @@ MotionSampler::MotionSampler(const ModelInstance &model) : model_(model) {
     morph_track_index_.reserve(motion.morph_tracks.size());
     for (const MorphTrack &track : motion.morph_tracks) {
         int index = -1;
-        for (std::size_t i = 0; i < model.morphs.size(); i++) {
-            if (model.morphs[i].name == track.morph_name) {
+        for (std::size_t i = 0; i < model.morphs().size(); i++) {
+            if (model.morphs()[i].name == track.morph_name) {
                 index = static_cast<int>(i);
                 break;
             }
@@ -176,7 +176,7 @@ MotionSampler::MotionSampler(const ModelInstance &model) : model_(model) {
     ik_track_bone_.reserve(motion.ik_tracks.size());
     ik_track_index_.reserve(motion.ik_tracks.size());
     for (const IkTrack &track : motion.ik_tracks) {
-        const BoneIndex bone = model.skeleton.find(track.bone_name);
+        const BoneIndex bone = model.skeleton().find(track.bone_name);
         ik_track_bone_.push_back(bone);
         ik_track_index_.push_back(build_key_index(track.keyframes));
         if (bone < 0)

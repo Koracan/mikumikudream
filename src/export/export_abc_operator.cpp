@@ -126,8 +126,8 @@ bool write_expected_json(const std::string &path, const AbcMeshSpec &spec, const
     out << "  \"winding_check_note\": " << json::quote(winding_note) << ",\n";
     if (with_asset_normals) {
         out << "  \"blender_normals\": [";
-        for (std::size_t v = 0; v < model.vertices.size(); ++v) {
-            const Vec3 &n = model.vertices[v].normal;
+        for (std::size_t v = 0; v < model.vertices().size(); ++v) {
+            const Vec3 &n = model.vertices()[v].normal;
             std::snprintf(buffer, sizeof(buffer), "[%.9g, %.9g, %.9g]", static_cast<double>(n.x),
                           static_cast<double>(n.z), static_cast<double>(n.y));
             out << (v ? ", " : "") << buffer;
@@ -229,14 +229,14 @@ Operator make_export_abc_operator() {
         if (!load_model_file(model_path, model, error, &load_stats)) {
             return fail("cannot read model '" + model_path + "': " + error);
         }
-        if (model.vertices.empty())
+        if (model.vertices().empty())
             return fail("model '" + model_path + "' has no vertices: nothing to export");
-        if (model.indices.empty() || model.indices.size() % 3 != 0) {
-            return fail("model '" + model_path + "' has " + std::to_string(model.indices.size()) +
+        if (model.indices().empty() || model.indices().size() % 3 != 0) {
+            return fail("model '" + model_path + "' has " + std::to_string(model.indices().size()) +
                         " vertex indices, which is not a positive multiple of 3: cannot build triangle topology");
         }
-        const std::size_t vertex_count = model.vertices.size();
-        for (std::uint32_t index : model.indices) {
+        const std::size_t vertex_count = model.vertices().size();
+        for (std::uint32_t index : model.indices()) {
             if (index >= vertex_count) {
                 return fail("model '" + model_path + "' has a face index " + std::to_string(index) +
                             " >= vertex count " + std::to_string(vertex_count) + ": refusing to write a broken mesh");
@@ -358,9 +358,9 @@ Operator make_export_abc_operator() {
             spec.object_name = file_stem(model_path);
         spec.frame_count = static_cast<int>(frame_count);
         spec.fps = static_cast<double>(kTimelineFPS);
-        spec.face_vertex_counts.assign(model.indices.size() / 3, 3);
-        spec.face_indices.reserve(model.indices.size());
-        for (std::uint32_t index : model.indices)
+        spec.face_vertex_counts.assign(model.indices().size() / 3, 3);
+        spec.face_indices.reserve(model.indices().size());
+        for (std::uint32_t index : model.indices())
             spec.face_indices.push_back(static_cast<int>(index));
 
         Scene scene;

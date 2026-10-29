@@ -136,11 +136,11 @@ struct RestOrigins {
 
 RestOrigins snapshot_rest_origins(const ModelInstance &model) {
     RestOrigins out;
-    for (const Bone &bone : model.skeleton.bones)
+    for (const Bone &bone : model.skeleton().bones)
         out.bone_origins.push_back(bone.origin);
-    for (const RigidBody &body : model.rigid_bodies)
+    for (const RigidBody &body : model.rigid_bodies())
         out.body_origins.push_back(body.origin);
-    for (const Joint &joint : model.joints)
+    for (const Joint &joint : model.joints())
         out.joint_origins.push_back(joint.origin);
     return out;
 }
@@ -190,11 +190,11 @@ RestDiff diff_rest_origins(const RestOrigins &current, const RestOrigins &refere
                            const ModelInstance &current_model) {
     RestDiff out;
     std::vector<std::string> bone_names, body_names, joint_names;
-    for (const Bone &bone : current_model.skeleton.bones)
+    for (const Bone &bone : current_model.skeleton().bones)
         bone_names.push_back(bone.name);
-    for (const RigidBody &body : current_model.rigid_bodies)
+    for (const RigidBody &body : current_model.rigid_bodies())
         body_names.push_back(body.name.empty() ? body.name_en : body.name);
-    for (const Joint &joint : current_model.joints)
+    for (const Joint &joint : current_model.joints())
         joint_names.push_back(joint.name.empty() ? joint.name_en : joint.name);
     diff_rest_list("bone", model_index, current.bone_origins, reference.bone_origins, bone_names, out);
     diff_rest_list("rigid body", model_index, current.body_origins, reference.body_origins, body_names, out);
@@ -456,7 +456,8 @@ Operator make_physics_probe_operator() {
             }
             for (std::size_t i = 0; i < scene.models.size(); ++i) {
                 instances.push_back(InstanceInfo{scene.models[i].name, "synthetic:" + synthetic,
-                                                 scene.models[i].rigid_bodies.size(), scene.models[i].joints.size()});
+                                                 scene.models[i].rigid_bodies().size(),
+                                                 scene.models[i].joints().size()});
             }
         } else {
             const std::string *model_path = param(params, "model");
@@ -482,7 +483,7 @@ Operator make_physics_probe_operator() {
                         log_line(LogLevel::Warn, "model '" + instance.name + "' (reader): " + warning.message));
                 }
                 instances.push_back(InstanceInfo{instance.name, file_name_only(source.path),
-                                                 instance.rigid_bodies.size(), instance.joints.size()});
+                                                 instance.rigid_bodies().size(), instance.joints().size()});
                 scene.models.push_back(std::move(instance));
             }
             if (const std::string *offset_text = param(params, "model2_offset")) {
@@ -557,12 +558,13 @@ Operator make_physics_probe_operator() {
             rest_before.push_back(snapshot_rest_origins(model));
         if (corrupt_rest) {
             for (ModelInstance &model : scene.models) {
-                if (!model.skeleton.bones.empty())
-                    model.skeleton.bones[0].origin.x += 1.0f;
-                if (!model.rigid_bodies.empty())
-                    model.rigid_bodies[0].origin.x += 1.0f;
-                if (!model.joints.empty())
-                    model.joints[0].origin.x += 1.0f;
+                ModelAsset *asset = model.an_asset_of_its_own();
+                if (!asset->skeleton.bones.empty())
+                    asset->skeleton.bones[0].origin.x += 1.0f;
+                if (!asset->rigid_bodies.empty())
+                    asset->rigid_bodies[0].origin.x += 1.0f;
+                if (!asset->joints.empty())
+                    asset->joints[0].origin.x += 1.0f;
             }
             log.push_back(log_line(LogLevel::Warn,
                                    "--corrupt-rest 1: the rest origins (first bone/rigid body/joint of every "
@@ -573,8 +575,9 @@ Operator make_physics_probe_operator() {
         if (corrupt_nan) {
             const float nan = std::numeric_limits<float>::quiet_NaN();
             for (ModelInstance &instance : scene.models) {
-                if (!instance.rigid_bodies.empty())
-                    instance.rigid_bodies[0].origin.x = nan;
+                ModelAsset *asset = instance.an_asset_of_its_own();
+                if (!asset->rigid_bodies.empty())
+                    asset->rigid_bodies[0].origin.x = nan;
             }
             log.push_back(log_line(
                 LogLevel::Warn,
@@ -947,7 +950,7 @@ Operator make_physics_probe_operator() {
             if (ground_truth_worlds.empty()) {
                 return fail("internal error: --ground-truth was requested but no world matrices were captured");
             }
-            const std::vector<Bone> &truth_bones = scene.models[0].skeleton.bones;
+            const std::vector<Bone> &truth_bones = scene.models[0].skeleton().bones;
             std::string text;
             text.reserve(ground_truth_worlds.size() * truth_bones.size() * 160);
             for (std::size_t at = 0; at < ground_truth_worlds.size(); ++at) {

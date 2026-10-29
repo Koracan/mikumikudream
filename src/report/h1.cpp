@@ -80,7 +80,7 @@ bool load_worlds_by_replay(const H1Options &options, ModelInstance *model, Frame
             return false;
         }
     }
-    const std::size_t bone_count = model->skeleton.bones.size();
+    const std::size_t bone_count = model->skeleton().bones.size();
     long long start = options.start;
     long long end = options.end;
     if (end < 0) {
@@ -134,7 +134,7 @@ bool load_worlds_by_samples(const H1Options &options, ModelInstance *model, Fram
         *err = "H1: cannot open the samples file '" + options.samples_path + "'";
         return false;
     }
-    const std::size_t bone_count = model->skeleton.bones.size();
+    const std::size_t bone_count = model->skeleton().bones.size();
     long long start = options.start;
     long long end = options.end;
     struct Row {
@@ -145,7 +145,7 @@ bool load_worlds_by_samples(const H1Options &options, ModelInstance *model, Fram
     std::vector<Row> rows;
     std::map<std::string, std::size_t> by_name;
     for (std::size_t i = 0; i < bone_count; ++i)
-        by_name[model->skeleton.bones[i].name] = i;
+        by_name[model->skeleton().bones[i].name] = i;
 
     std::string line;
     long long line_number = 0;
@@ -399,14 +399,14 @@ bool compute_h1(const H1Options &options, H1Report *out, std::string *err) {
     const std::size_t bone_count = source.bone_count;
 
     double extent = 0.0;
-    for (const Bone &bone : model.skeleton.bones)
+    for (const Bone &bone : model.skeleton().bones)
         extent = std::max(extent, length_of(bone.origin));
     report.scene_extent = std::max(extent, 1.0);
 
     std::vector<std::vector<Vec3>> positions(frames, std::vector<Vec3>(bone_count, Vec3{0.0f, 0.0f, 0.0f}));
     std::size_t root_bone = bone_count;
     for (std::size_t b = 0; b < bone_count; ++b) {
-        if (model.skeleton.bones[b].parent < 0) {
+        if (model.skeleton().bones[b].parent < 0) {
             root_bone = b;
             break;
         }
@@ -425,7 +425,7 @@ bool compute_h1(const H1Options &options, H1Report *out, std::string *err) {
 
     report.rig_relative = options.rig_relative;
     if (root_bone < bone_count)
-        report.rig_bone = model.skeleton.bones[root_bone].name;
+        report.rig_bone = model.skeleton().bones[root_bone].name;
     report.notes.push_back("rig-relative speed is |(p[f-1] - p[f]) + (root[f] - root[f-1])| * fps, so a body that is "
                            "ABSOLUTELY static in the world has a rig-relative speed exactly equal to the root bone's "
                            "own speed. 'A ground that is static in the world' and 'rig-relative tail below the limit "
@@ -471,7 +471,7 @@ bool compute_h1(const H1Options &options, H1Report *out, std::string *err) {
             const double speed = length_of(previous) * fps;
             if (speed > report.max_speed) {
                 report.max_speed = speed;
-                report.worst_speed_bone = model.skeleton.bones[b].name;
+                report.worst_speed_bone = model.skeleton().bones[b].name;
                 report.worst_speed_frame = source.start + static_cast<long long>(f);
             }
             const Vec3 rig_velocity = rig[f] - rig[f - 1];
@@ -498,8 +498,8 @@ bool compute_h1(const H1Options &options, H1Report *out, std::string *err) {
         new btCollisionWorld(dispatcher.get(), broadphase.get(), configuration.get()));
     std::vector<DetBody> bodies;
     std::vector<std::string> skipped;
-    for (std::size_t i = 0; i < model.rigid_bodies.size(); ++i) {
-        const RigidBody &rb = model.rigid_bodies[i];
+    for (std::size_t i = 0; i < model.rigid_bodies().size(); ++i) {
+        const RigidBody &rb = model.rigid_bodies()[i];
         DetBody body;
         body.index = static_cast<int>(i);
         body.name = rb.name;
@@ -526,7 +526,7 @@ bool compute_h1(const H1Options &options, H1Report *out, std::string *err) {
         }
         const btTransform bone_world =
             (rb.bone >= 0 && static_cast<std::size_t>(rb.bone) < bone_count)
-                ? translation_transform(model.skeleton.bones[static_cast<std::size_t>(rb.bone)].origin)
+                ? translation_transform(model.skeleton().bones[static_cast<std::size_t>(rb.bone)].origin)
                 : translation_transform(rb.origin);
         body.offset = bone_world.inverse() * mmd_transform(rb.origin, rb.orientation);
         body.object = std::make_unique<btCollisionObject>();
