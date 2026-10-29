@@ -177,7 +177,6 @@ CompareResult compare_passes(const std::vector<FrameSample> &a, const std::vecto
 void dump_frame_line(std::string &buffer, const Scene &scene, SkeletonEvaluator &evaluator, FrameIndex frame,
                      const std::vector<std::vector<Mat4>> &worlds) {
     for (std::size_t m = 0; m < scene.models.size(); m++) {
-        evaluator.skin(scene, m);
         buffer += "{\"frame\":" + json::integer(frame) + ",\"instance\":" + json::integer(static_cast<long long>(m)) +
                   ",\"name\":" + json::quote(scene.models[m].name) + ",\"transform\":{\"translation\":[" +
                   json::number(scene.models[m].transform.translation.x) + "," +
@@ -215,7 +214,11 @@ void run_pass(Scene &scene, SkeletonEvaluator &evaluator, PhysicsStepper &steppe
               std::vector<FrameSample> &out, std::string *dump = nullptr) {
     for (int i = 0; i < frames; i++) {
         const FrameIndex frame = static_cast<FrameIndex>(start + i);
-        evaluator.evaluate(scene, frame);
+        //   The skin of this frame is part of the same round as the trip the physics write-back leaves
+        //   behind: a dumped frame that asked for it in a round of its own would pay twice for one beat.
+        evaluator.evaluate(scene, frame,
+                           dump != nullptr ? SkeletonEvaluator::SkinTheModels::EveryModel
+                                           : SkeletonEvaluator::SkinTheModels::None);
         FrameSample sample;
         sample.worlds.resize(evaluator.results().size());
         for (std::size_t m = 0; m < evaluator.results().size(); m++) {

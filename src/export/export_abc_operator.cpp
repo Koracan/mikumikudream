@@ -392,8 +392,9 @@ Operator make_export_abc_operator() {
         std::vector<AbcMeshSample> samples;
         samples.reserve(static_cast<std::size_t>(frame_count));
         for (long long frame = start; frame <= end; frame++) {
-            evaluator.evaluate(scene, static_cast<FrameIndex>(frame));
-            evaluator.skin(scene, 0);
+            //   The skin rides in the same round as the trip after the physics write-back: one beat, one wake.
+            evaluator.evaluate(scene, static_cast<FrameIndex>(frame),
+                               SkeletonEvaluator::SkinTheModels::TheOneThisCallNames, 0);
             const std::vector<Vec3> &positions = evaluator.results().front().skinned_positions;
             if (positions.size() != vertex_count) {
                 return fail("internal error: skinning produced " + std::to_string(positions.size()) +

@@ -234,7 +234,10 @@ OperatorResult dump_bones_execute(const Params &params) {
         buffer += "\n";
     }
     for (long long frame = start; frame <= end; frame++) {
-        evaluator.evaluate(scene, static_cast<FrameIndex>(frame));
+        evaluator.evaluate(scene, static_cast<FrameIndex>(frame),
+                           vertices_path.empty() ? SkeletonEvaluator::SkinTheModels::None
+                                                 : SkeletonEvaluator::SkinTheModels::TheOneThisCallNames,
+                           0);
         const std::vector<BonePose> &bones = evaluator.results().front().bones;
         for (std::size_t i = 0; i < bones.size(); i++) {
             const std::string &name = scene.models[0].skeleton().bones[i].name;
@@ -259,7 +262,6 @@ OperatorResult dump_bones_execute(const Params &params) {
             }
         }
         if (!vertices_path.empty()) {
-            evaluator.skin(scene, 0);
             const std::vector<Vec3> &positions = evaluator.results().front().skinned_positions;
             vertex_buffer += "{\"frame\":";
             vertex_buffer += json::integer(frame);

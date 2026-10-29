@@ -106,21 +106,23 @@ struct Runtime {
     std::vector<float> morph_weights;
     SampledMotion sampled;
     MotionSampler &sampler;
-    std::vector<EvalWarning> *warnings = nullptr;
+    //   What this model said while its state was built, in the order it said it: one line per code, kept
+    //   for this model alone. The evaluator merges these buffers in model order and keeps the first line
+    //   under a code, so the smaller model index wins and a beat's sequence is a function of the scene, not
+    //   of which worker finished first.
+    std::vector<EvalWarning> warnings;
 
-    Runtime(std::size_t index, ModelInstance &instance, MotionSampler &sampler_in,
-            std::vector<EvalWarning> *warning_sink)
-        : model(instance), skeleton(instance.skeleton()), model_index(index), sampler(sampler_in),
-          warnings(warning_sink) {
+    Runtime(std::size_t index, ModelInstance &instance, MotionSampler &sampler_in)
+        : model(instance), skeleton(instance.skeleton()), model_index(index), sampler(sampler_in) {
         build();
     }
 
     void warn(const std::string &code, const std::string &message) {
-        for (const EvalWarning &existing : *warnings) {
+        for (const EvalWarning &existing : warnings) {
             if (existing.code == code)
                 return;
         }
-        warnings->push_back(EvalWarning{code, message});
+        warnings.push_back(EvalWarning{code, message});
     }
 
     void build() {
@@ -547,47 +549,46 @@ struct Slot {
     }
 };
 
-void collect_poses(std::vector<Slot> &slots, std::vector<ModelEvaluation> *results, bool *the_pose_moved) {
-    const bool compare = the_pose_moved != nullptr;
-    const bool everything_is_new = results->size() != slots.size();
-    if (the_pose_moved != nullptr && everything_is_new)
-        *the_pose_moved = true;
-    results->resize(slots.size());
-    bool moved = false;
-    for (std::size_t i = 0; i < slots.size(); i++) {
-        ModelEvaluation &out = (*results)[i];
-        out.model_index = i;
-        bool this_model_moved = everything_is_new;
-        slots[i].runtime->collect(out.bones, compare ? &this_model_moved : nullptr);
-        if (!compare) {
-            out.morph_weights = slots[i].runtime->morph_weights;
-        } else if (out.morph_weights != slots[i].runtime->morph_weights) {
-            out.morph_weights = slots[i].runtime->morph_weights;
-            this_model_moved = true;
-        }
-        out.skinned_positions.clear();
-        out.skinned_normals.clear();
-        if (compare) {
-            //   This model's own pose number: it moves when this model's pose moved, and only then.
-            if (this_model_moved || out.pose_serial == 0)
-                out.pose_serial += 1;
-            moved = moved || this_model_moved;
-        }
+//   One model's pose, published into the row that model owns. The 'compare' half answers "is this the same
+//   pose this model handed out before": it reads that row's previous bytes, so the two arms of the answer
+//   stay in the row and no second copy of a pose exists.
+void collect_one(std::size_t index, Slot &slot, ModelEvaluation *out, bool compare, bool everything_is_new,
+                 bool *moved) {
+    Runtime &runtime = *slot.runtime;
+    out->model_index = index;
+    bool this_model_moved = everything_is_new;
+    runtime.collect(out->bones, compare ? &this_model_moved : nullptr);
+    if (!compare) {
+        out->morph_weights = runtime.morph_weights;
+    } else if (out->morph_weights != runtime.morph_weights) {
+        out->morph_weights = runtime.morph_weights;
+        this_model_moved = true;
     }
-    if (the_pose_moved != nullptr && moved)
-        *the_pose_moved = true;
+    out->skinned_positions.clear();
+    out->skinned_normals.clear();
+    if (!compare)
+        return;
+    //   This model's own pose number: it moves when this model's pose moved, and only then.
+    if (this_model_moved || out->pose_serial == 0)
+        out->pose_serial += 1;
+    if (moved != nullptr && this_model_moved)
+        *moved = true;
 }
 
-void apply_physics_write_back_and_collect(std::vector<Slot> &slots, std::vector<ModelEvaluation> *results,
-                                          long long *write_backs, long long *after_physics_passes) {
-    for (Slot &slot : slots)
-        slot.runtime->apply_physics_pose();
-    (*write_backs)++;
-    for (Slot &slot : slots)
-        slot.runtime->evaluate_pass(true);
-    (*after_physics_passes)++;
-    bool moved = false;
-    collect_poses(slots, results, &moved);
+//   One model's share of the FK pass: the frame is sampled into that model's state, the pass over its bones
+//   runs, and the pose it produced lands in that model's row of the before-the-write-back half.
+void fk_pass_of(Slot &slot, std::size_t index, FrameIndex frame, const GestureOverride &gesture, ModelEvaluation *out) {
+    slot.runtime->prepare_frame(frame, gesture);
+    slot.runtime->evaluate_pass(false);
+    collect_one(index, slot, out, false, false, nullptr);
+}
+
+bool this_beat_skins(SkeletonEvaluator::SkinTheModels skin, std::size_t named, std::size_t index) {
+    if (skin == SkeletonEvaluator::SkinTheModels::EveryModel)
+        return true;
+    if (skin == SkeletonEvaluator::SkinTheModels::TheOneThisCallNames)
+        return index == named;
+    return false;
 }
 
 }
@@ -621,7 +622,8 @@ struct SkeletonEvaluator::Resident {
 SkeletonEvaluator::SkeletonEvaluator(PhysicsStepper *stepper, int substeps, std::string profile_name,
                                      double step_seconds)
     : resident_(std::make_unique<Resident>()), stepper_(stepper), substeps_(substeps > 0 ? substeps : 1),
-      step_seconds_(step_seconds), profile_(std::move(profile_name)) {
+      step_seconds_(step_seconds), profile_(std::move(profile_name)),
+      workers_(std::make_unique<ModelWorkers>(model_threads_from_the_environment())) {
     if (stepper_ != nullptr)
         stepper_->set_substeps(substeps_);
 }
@@ -756,10 +758,53 @@ MotionSampler &SkeletonEvaluator::sampler_for(std::size_t model_index, const Mod
     return slot->sampler;
 }
 
+void SkeletonEvaluator::reserve_the_per_model_rows(std::size_t models) {
+    if (samplers_.size() < models)
+        samplers_.resize(models);
+    if (skin_scratch_.size() < models)
+        skin_scratch_.resize(models);
+    if (model_usage_.size() < models)
+        model_usage_.resize(models);
+}
+
+//   The models' warning lines merged into the evaluator's own list: model order, one line per code. The
+//   smaller model index wins, so a beat's sequence is a function of the scene and not of which worker
+//   finished first. $MMDM_MODEL_THREADS_WARNINGS_BY_FINISH=1 is the counter-proof of that rule: it merges in
+//   the order the models finished (the race this rule exists to rule out).
+void SkeletonEvaluator::merge_the_warnings() {
+    std::vector<Slot> &slots = resident_->slots;
+    const bool by_finish = model_warnings_are_merged_by_finish();
+    if (by_finish) {
+        add_warning("eval.model_warnings_by_finish",
+                    "$MMDM_MODEL_THREADS_WARNINGS_BY_FINISH=1 is injected: the models' warning lines are merged in"
+                    " the order the models finished instead of in model order, so which line survives a shared"
+                    " code is up to the race. This is a TEST INJECTION (counter-proof: the smaller model index"
+                    " wins), not a normal path.");
+    }
+    const std::size_t count = slots.size();
+    for (std::size_t at = 0; at < count; at++) {
+        Slot &slot = slots[by_finish ? count - 1 - at : at];
+        if (slot.runtime == nullptr)
+            continue;
+        for (const EvalWarning &warning : slot.runtime->warnings) {
+            bool known = false;
+            for (const EvalWarning &existing : warnings_) {
+                if (existing.code == warning.code) {
+                    known = true;
+                    break;
+                }
+            }
+            if (!known)
+                warnings_.push_back(warning);
+        }
+        slot.runtime->warnings.clear();
+    }
+}
+
 //   The state a trip runs on: one slot per model, each kept while it is still the state of THAT model and that
 //   motion, and built only when that model's identity moved. Building one slot is the whole per-bone pass (the
 //   parent chain with its loop walk, the draw order, the IK chains), so a beat that keeps a slot pays none of
-//   that for it.
+//   that for it. A beat that keeps every slot wakes no worker at all.
 void SkeletonEvaluator::keep_the_state(Scene &scene) {
     //   The counter-proof: one model's identity moving drops every model's state and sampler, which is exactly
     //   the batch behaviour this door exists to leave behind.
@@ -771,21 +816,82 @@ void SkeletonEvaluator::keep_the_state(Scene &scene) {
         resident_->clear();
         samplers_.clear();
     }
+    reserve_the_per_model_rows(scene.models.size());
+    resident_->resize(scene.models.size());
+    //   The sampler of every model is asked about serially: rebinding one drops THAT model's state, and that
+    //   answer decides which slots the round below has to build.
     for (std::size_t i = 0; i < scene.models.size(); i++)
         sampler_for(i, scene.models[i]);
-    resident_->resize(scene.models.size());
+    std::vector<std::size_t> rebuild;
     for (std::size_t i = 0; i < scene.models.size(); i++) {
-        Slot &slot = resident_->slots[i];
-        if (slot.holds(scene.models[i]))
-            continue;
-        slot.runtime = std::make_unique<Runtime>(i, scene.models[i], samplers_[i]->sampler, &warnings_);
-        slot.model = &scene.models[i];
-        slot.bone_count = scene.models[i].skeleton().bones.size();
-        usage_of(i).runtime_builds++;
+        if (!resident_->slots[i].holds(scene.models[i]))
+            rebuild.push_back(i);
     }
+    workers_->run(rebuild.size(), [this, &scene, &rebuild](std::size_t at) {
+        const std::size_t index = rebuild[at];
+        Slot &slot = resident_->slots[index];
+        slot.runtime = std::make_unique<Runtime>(index, scene.models[index], samplers_[index]->sampler);
+        slot.model = &scene.models[index];
+        slot.bone_count = scene.models[index].skeleton().bones.size();
+        usage_of(index).runtime_builds++;
+    });
+    merge_the_warnings();
 }
 
-void SkeletonEvaluator::evaluate(Scene &scene, FrameIndex frame) {
+//   One beat's frame per model, and the skin pass on the tail of the same round: the two halves that used to
+//   be woken apart share one round here, so a beat that wants both pays for two rounds (the FK pass, and the
+//   trip the physics write-back leaves behind) and never for one round per model.
+void SkeletonEvaluator::the_trip_after_the_write_back(const Scene &scene, SkinTheModels which_models,
+                                                      std::size_t skin_model) {
+    std::vector<Slot> &slots = resident_->slots;
+    const bool everything_is_new = results_.size() != slots.size();
+    results_.resize(slots.size());
+    const bool the_skin_has_its_own_round = model_skin_is_its_own_round();
+    if (the_skin_has_its_own_round) {
+        add_warning("eval.model_skin_round",
+                    "$MMDM_MODEL_THREADS_SKIN_ROUND=1 is injected: the skin pass is woken in a round of its own"
+                    " instead of sharing the round of the trip after the physics write-back. This is a TEST"
+                    " INJECTION (counter-proof: asking for the skin must add no round), not a normal path.");
+    }
+    write_backs_++;
+    after_physics_passes_++;
+    workers_->run(slots.size(), [this, &scene, &slots, everything_is_new, which_models, skin_model,
+                                 the_skin_has_its_own_round](std::size_t index) {
+        Slot &slot = slots[index];
+        slot.runtime->apply_physics_pose();
+        slot.runtime->evaluate_pass(true);
+        collect_one(index, slot, &results_[index], true, everything_is_new, nullptr);
+        if (!the_skin_has_its_own_round && this_beat_skins(which_models, skin_model, index))
+            skin(scene, index);
+    });
+    if (the_skin_has_its_own_round) {
+        workers_->run(slots.size(), [this, &scene, &slots, which_models, skin_model](std::size_t index) {
+            if (this_beat_skins(which_models, skin_model, index))
+                skin(scene, index);
+        });
+    }
+    merge_the_warnings();
+}
+
+FrameIndex SkeletonEvaluator::the_frame_this_beat_samples(FrameIndex frame) {
+    if (model_worker_samples_the_previous_frame() && workers_->threads() > 1) {
+        add_warning("eval.model_threads_shift",
+                    "$MMDM_MODEL_THREADS_SHIFT=1 is injected: the per-model workers sample the frame BEFORE the"
+                    " one this beat is for, so this arm's pose is one frame behind. This is a TEST INJECTION"
+                    " (counter-proof: a result moved by one frame must be caught bit for bit), not a normal path.");
+        if (frame > 0)
+            return frame - 1;
+    }
+    return frame;
+}
+
+int SkeletonEvaluator::model_threads() const { return workers_->threads(); }
+int SkeletonEvaluator::resident_model_threads() const { return workers_->resident_threads(); }
+long long SkeletonEvaluator::model_rounds() const { return workers_->rounds(); }
+long long SkeletonEvaluator::model_jobs() const { return workers_->jobs(); }
+long long SkeletonEvaluator::model_thread_starts() const { return workers_->starts(); }
+
+void SkeletonEvaluator::evaluate(Scene &scene, FrameIndex frame, SkinTheModels which_models, std::size_t skin_model) {
     bool capture_bind = bind_origins_.size() != scene.models.size();
     if (!capture_bind) {
         for (std::size_t i = 0; i < scene.models.size() && !capture_bind; i++) {
@@ -814,14 +920,12 @@ void SkeletonEvaluator::evaluate(Scene &scene, FrameIndex frame) {
 
     keep_the_state(scene);
     std::vector<Slot> &slots = resident_->slots;
-    for (Slot &slot : slots)
-        slot.runtime->prepare_frame(frame, gesture_);
-
-    for (Slot &slot : slots)
-        slot.runtime->evaluate_pass(false);
+    const FrameIndex sampled = the_frame_this_beat_samples(frame);
+    before_write_back_.resize(slots.size());
+    workers_->run(slots.size(), [this, &slots, sampled](std::size_t index) {
+        fk_pass_of(slots[index], index, sampled, gesture_, &before_write_back_[index]);
+    });
     fk_passes_++;
-
-    collect_poses(slots, &before_write_back_, nullptr);
 
     for (Slot &slot : slots)
         slot.runtime->publish_pose(frame);
@@ -841,20 +945,21 @@ void SkeletonEvaluator::evaluate(Scene &scene, FrameIndex frame) {
     }
     stepper->end_frame(scene, frame);
 
-    apply_physics_write_back_and_collect(slots, &results_, &write_backs_, &after_physics_passes_);
+    the_trip_after_the_write_back(scene, which_models, skin_model);
     resident_frame_ = frame;
 }
 
-void SkeletonEvaluator::republish_after_physics(Scene &scene, FrameIndex frame) {
+void SkeletonEvaluator::republish_after_physics(Scene &scene, FrameIndex frame, SkinTheModels which_models,
+                                                std::size_t skin_model) {
     keep_the_state(scene);
     std::vector<Slot> &slots = resident_->slots;
-    for (Slot &slot : slots)
-        slot.runtime->prepare_frame(frame, gesture_);
-    for (Slot &slot : slots)
-        slot.runtime->evaluate_pass(false);
+    const FrameIndex sampled = the_frame_this_beat_samples(frame);
+    before_write_back_.resize(slots.size());
+    workers_->run(slots.size(), [this, &slots, sampled](std::size_t index) {
+        fk_pass_of(slots[index], index, sampled, gesture_, &before_write_back_[index]);
+    });
     fk_passes_++;
-    collect_poses(slots, &before_write_back_, nullptr);
-    apply_physics_write_back_and_collect(slots, &results_, &write_backs_, &after_physics_passes_);
+    the_trip_after_the_write_back(scene, which_models, skin_model);
     resident_frame_ = frame;
 }
 
@@ -871,7 +976,7 @@ bool SkeletonEvaluator::republish_the_physics_pass(Scene &scene) {
                     " edit data moved); nothing was republished");
         return false;
     }
-    apply_physics_write_back_and_collect(resident_->slots, &results_, &write_backs_, &after_physics_passes_);
+    the_trip_after_the_write_back(scene, SkinTheModels::None, 0);
     return true;
 }
 
