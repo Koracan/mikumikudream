@@ -463,8 +463,10 @@ class TheBusyWindowDoesNotFreezeThePortTest(unittest.TestCase):
         cls.parked = park_the_flight(the_ports_own_status(cls.port), cls.hold, long_one,
                                      want_op="run_script")
         second = {}
+        #   排队的这一段脚本必须在跑完之后留下一份"带动作"的会话：这个类后面还要再导出一次，而模型产物是
+        #   那一份模型自己的动作（没有动作就是一句按名拒绝，停不下来也就排不上队）。
         cls.second_thread = ask_in_a_thread(cls.port, second,
-                                            {"op": "run_script", "script": OPEN_THE_MODEL})
+                                            {"op": "run_script", "script": OPEN_THE_FIXTURE})
         cls.waiting = wait_for_a_reading(
             the_ports_own_status(cls.port),
             lambda reading: (int(reading["queue"]["depth"]) >= 1

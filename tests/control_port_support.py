@@ -10,6 +10,7 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -272,20 +273,29 @@ def open_the_hold(root):
 
 
 def rearm_the_hold(root):
-    path = os.path.join(root, EXPORT_HOLD_GO)
-    if os.path.exists(path):
-        os.remove(path)
+    #   重新上膛要把上一次的"已停住"标记一起清掉：产品写下它就不再撤销，留着它等于把上一次的事实当这一次的。
+    for name in (EXPORT_HOLD_GO, EXPORT_HOLD_HELD):
+        path = os.path.join(root, name)
+        if os.path.exists(path):
+            os.remove(path)
 
 
 def the_ports_own_status(port):
     return lambda: port.ask_json({"op": "status"})
 
 
-def wait_for_a_reading(ask, satisfied):
+def wait_for_a_reading(ask, satisfied, deadline_s=90.0, what="a reading"):
+    #   等一条读数要有个期限：等不到就是这一次的前提没成立，得红着说出来，不许把判据挂死在原地。
+    deadline = time.monotonic() + deadline_s
+    reading = ask()
     while True:
-        reading = ask()
         if satisfied(reading):
             return reading
+        if time.monotonic() >= deadline:
+            raise AssertionError("%s did not arrive within %.0f s; the last reading was %r"
+                                 % (what, deadline_s, reading))
+        time.sleep(0.05)
+        reading = ask()
 
 
 def queue_facts(reading):
