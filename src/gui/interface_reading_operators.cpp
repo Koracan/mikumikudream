@@ -189,6 +189,7 @@ OperatorResult the_upload_ledger(const Params &params, InteractionContext &ctx) 
         json::integer(static_cast<long long>(facts.uploaded_skin_attribute_bytes)) +
         ",\"uploaded_index_bytes\":" + json::integer(static_cast<long long>(facts.uploaded_index_bytes)) +
         ",\"uploaded_bone_matrix_bytes\":" + json::integer(static_cast<long long>(facts.uploaded_bone_matrix_bytes)) +
+        ",\"uploaded_bone_matrix_rows\":" + json::integer(static_cast<long long>(facts.uploaded_bone_matrix_rows)) +
         ",\"uploaded_morph_weight_bytes\":" + json::integer(static_cast<long long>(facts.uploaded_morph_weight_bytes)) +
         ",\"skipped\":" + json::quote(facts.skipped) + "}";
     const std::string the_uploads_sentence =
@@ -224,6 +225,7 @@ OperatorResult the_upload_ledger(const Params &params, InteractionContext &ctx) 
                    " uploaded_skin_attribute_bytes=" + std::to_string(facts.uploaded_skin_attribute_bytes) +
                    " uploaded_index_bytes=" + std::to_string(facts.uploaded_index_bytes) +
                    " uploaded_bone_matrix_bytes=" + std::to_string(facts.uploaded_bone_matrix_bytes) +
+                   " uploaded_bone_matrix_rows=" + std::to_string(facts.uploaded_bone_matrix_rows) +
                    " uploaded_morph_weight_bytes=" + std::to_string(facts.uploaded_morph_weight_bytes) +
                    " skipped=" + facts.skipped));
 

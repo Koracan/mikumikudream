@@ -239,7 +239,6 @@ void write_vertex_stream(VertexStreamPool &pool, std::shared_ptr<std::vector<flo
         vertex[0] += corrupt.delta.x;
         vertex[1] += corrupt.delta.y;
         vertex[2] += corrupt.delta.z;
-
     }
 }
 
@@ -278,6 +277,9 @@ bool fill_instance_data(std::size_t index, const ModelInstance &instance, const 
 }
 
 //   每拍变的那一半：这一拍的骨矩阵流与形态权重，加上它的版本号（三样一起是"这一拍交出去的负载"）。
+//   形态权重按每四个一行传（着色器里那一条 uniform 是四个 float 一行）：这一行的字节数就是行数乘四。
+std::size_t morph_weight_row_bytes(std::size_t count) { return ((count + 3) / 4) * 4 * sizeof(float); }
+
 void fill_the_beat_half(const ModelInstance &instance, const ModelEvaluation &evaluation, const std::string &version,
                         ViewportInstanceData *data) {
     bone_matrix_stream(instance, evaluation.bones, &data->beat.bone_matrices);
@@ -638,7 +640,7 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
         scene.index_bytes += data.still.indices.size() * sizeof(std::uint32_t);
         scene.bone_matrix_bytes += data.beat.bone_matrices.size() * sizeof(Mat4);
         scene.bone_matrix_rows += data.beat.bone_matrices.size();
-        scene.morph_weight_bytes += data.beat.morph_weights.size() * sizeof(float);
+        scene.morph_weight_bytes += morph_weight_row_bytes(data.beat.morph_weights.size());
         scene.instances.push_back(std::move(data));
     }
     scene.bone_matrix_sha256 = sha256_of_the_bone_stream(scene);
@@ -755,7 +757,7 @@ std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneR
         out += ", \"bone_matrix_bytes\": " +
                json::integer(static_cast<long long>(data.beat.bone_matrices.size() * sizeof(Mat4)));
         out += ", \"morph_weight_bytes\": " +
-               json::integer(static_cast<long long>(data.beat.morph_weights.size() * sizeof(float)));
+               json::integer(static_cast<long long>(morph_weight_row_bytes(data.beat.morph_weights.size())));
         out += ", \"bone_stream_version\": " + json::quote(data.beat.version);
         out += ", \"bone_matrices\": [";
         for (std::size_t b = 0; b < data.beat.bone_matrices.size(); b++) {
@@ -955,7 +957,7 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
         scene.index_bytes += data.still.indices.size() * sizeof(std::uint32_t);
         scene.bone_matrix_bytes += data.beat.bone_matrices.size() * sizeof(Mat4);
         scene.bone_matrix_rows += data.beat.bone_matrices.size();
-        scene.morph_weight_bytes += data.beat.morph_weights.size() * sizeof(float);
+        scene.morph_weight_bytes += morph_weight_row_bytes(data.beat.morph_weights.size());
         scene.instances.push_back(std::move(data));
     }
     scene.bone_matrix_sha256 = sha256_of_the_bone_stream(scene);

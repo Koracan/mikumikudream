@@ -208,6 +208,9 @@ GizmoUploadEvidence upload_evidence_of(const ViewportScene &scene) {
     evidence.digest = viewport_scene_digest(scene);
     evidence.vertex_bytes = scene.vertex_bytes;
     evidence.index_bytes = scene.index_bytes;
+    evidence.bone_matrix_sha256 = scene.bone_matrix_sha256;
+    evidence.bone_matrix_rows = scene.bone_matrix_rows;
+    evidence.morph_weight_bytes = scene.morph_weight_bytes;
     evidence.camera_matrix_sha256 = scene.camera_matrix_sha256;
     if (!scene.instances.empty()) {
         const ViewportInstanceData &first = scene.instances.front();

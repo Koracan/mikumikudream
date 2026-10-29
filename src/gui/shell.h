@@ -93,6 +93,10 @@ class MainWindow : public QMainWindow {
         std::string last_identity;
         int last_scene_frame = 0;
         std::size_t last_vertex_bytes = 0;
+        //   最后那一拍的每拍那一半：骨矩阵的行数与字节（行数 × 64）加上形态权重的字节。
+        std::size_t last_bone_matrix_rows = 0;
+        std::size_t last_bone_matrix_bytes = 0;
+        std::size_t last_morph_weight_bytes = 0;
     };
     ViewportLedger viewport_ledger() const;
 

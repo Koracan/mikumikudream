@@ -1205,9 +1205,9 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                 resident.morph_weights = nullptr;
             }
             if (resident.bone_matrices == nullptr) {
-                resident.bone_matrices = graphics_->newBuffer(
-                    the_updatable_buffer_holds ? QRhiBuffer::Dynamic : QRhiBuffer::Immutable, QRhiBuffer::UniformBuffer,
-                    static_cast<quint32>(kSkinBoneLimit * sizeof(Mat4)));
+                //   恒定缓冲在每一个后端上都是 Dynamic 那一档：别的后端上它每拍重建，但用法不变。
+                resident.bone_matrices = graphics_->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer,
+                                                              static_cast<quint32>(kSkinBoneLimit * sizeof(Mat4)));
                 if (resident.bone_matrices == nullptr || !resident.bone_matrices->create()) {
                     *failure = "[FAIL] viewport: cannot create the bone matrix buffer (" +
                                std::to_string(kSkinBoneLimit * sizeof(Mat4)) + " bytes, " + name + ")";
@@ -1217,9 +1217,8 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                 a_beat_buffer_was_created = true;
             }
             if (resident.morph_weights == nullptr) {
-                resident.morph_weights = graphics_->newBuffer(
-                    the_updatable_buffer_holds ? QRhiBuffer::Dynamic : QRhiBuffer::Immutable, QRhiBuffer::UniformBuffer,
-                    static_cast<quint32>(kSkinMorphRows * 4 * sizeof(float)));
+                resident.morph_weights = graphics_->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer,
+                                                              static_cast<quint32>(kSkinMorphRows * 4 * sizeof(float)));
                 if (resident.morph_weights == nullptr || !resident.morph_weights->create()) {
                     *failure = "[FAIL] viewport: cannot create the morph weight buffer (" +
                                std::to_string(kSkinMorphRows * 4 * sizeof(float)) + " bytes, " + name + ")";
@@ -1230,20 +1229,13 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
             }
             //   只传这一具骨架真的有的那几行：骨数加最后那一行单位矩阵（形态权重同理，只传用到的那几行）。
             if (instance.bone_matrices != nullptr && bone_bytes > 0) {
-                if (the_updatable_buffer_holds)
-                    batch->updateDynamicBuffer(resident.bone_matrices, 0, bone_bytes, instance.bone_matrices);
-                else
-                    batch->uploadStaticBuffer(resident.bone_matrices, 0, static_cast<quint32>(bone_bytes),
-                                              instance.bone_matrices);
+                batch->updateDynamicBuffer(resident.bone_matrices, 0, bone_bytes, instance.bone_matrices);
                 tally.bone_matrix_bytes += bone_bytes;
                 tally.facts.uploaded_bone_matrix_bytes += bone_bytes;
+                tally.facts.uploaded_bone_matrix_rows += instance.bone_count + 1;
             }
             if (instance.morph_weights != nullptr && weight_bytes > 0) {
-                if (the_updatable_buffer_holds)
-                    batch->updateDynamicBuffer(resident.morph_weights, 0, weight_bytes, instance.morph_weights);
-                else
-                    batch->uploadStaticBuffer(resident.morph_weights, 0, static_cast<quint32>(weight_bytes),
-                                              instance.morph_weights);
+                batch->updateDynamicBuffer(resident.morph_weights, 0, weight_bytes, instance.morph_weights);
                 tally.morph_weight_bytes += weight_bytes;
                 tally.facts.uploaded_morph_weight_bytes += weight_bytes;
             }

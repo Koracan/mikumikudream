@@ -297,6 +297,8 @@ struct UploadFacts {
     std::size_t uploaded_index_bytes = 0;
     //   这一拍的骨矩阵字节：每实例（骨数 + 1）× 64。它取代了原来"整条顶点流每拍重传"那一笔。
     std::size_t uploaded_bone_matrix_bytes = 0;
+    //   这一拍传上去的骨矩阵行数（每实例骨数 + 1）：字节那一格因此读得成"行数 × 64"。
+    std::size_t uploaded_bone_matrix_rows = 0;
     std::size_t uploaded_morph_weight_bytes = 0;
     std::string skipped;
 };
