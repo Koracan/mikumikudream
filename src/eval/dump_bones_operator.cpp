@@ -168,7 +168,7 @@ OperatorResult dump_bones_execute(const Params &params) {
     if (end < start)
         return fail("--end (" + std::to_string(end) + ") is before --start (" + std::to_string(start) + ")");
 
-    const std::size_t bone_count = model.skeleton.bones.size();
+    const std::size_t bone_count = model.skeleton().bones.size();
     const std::size_t frame_count = static_cast<std::size_t>(end - start + 1);
     char summary[640];
     std::snprintf(summary, sizeof(summary), "evaluating model '%s' (%zu bones) frames %lld..%lld (%zu frames)%s",
@@ -237,7 +237,7 @@ OperatorResult dump_bones_execute(const Params &params) {
         evaluator.evaluate(scene, static_cast<FrameIndex>(frame));
         const std::vector<BonePose> &bones = evaluator.results().front().bones;
         for (std::size_t i = 0; i < bones.size(); i++) {
-            const std::string &name = scene.models[0].skeleton.bones[i].name;
+            const std::string &name = scene.models[0].skeleton().bones[i].name;
             if (format == "json") {
                 buffer += "{\"frame\":";
                 buffer += json::integer(frame);

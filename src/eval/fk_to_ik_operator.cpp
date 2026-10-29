@@ -135,7 +135,7 @@ Operator make_fk_to_ik_operator() {
         if (!load_model_file(model_path, model, error, &load_stats)) {
             return fail("cannot read model '" + model_path + "': " + error);
         }
-        const DeformSkeleton &skeleton = model.skeleton;
+        const DeformSkeleton &skeleton = model.skeleton();
         if (skeleton.bones.empty()) {
             return fail("model '" + model_path + "' has no bones: there is no chain to constrain");
         }

@@ -177,26 +177,22 @@ std::string sha256_of_the_bone_stream(const ViewportScene &scene) {
     return digest.hex();
 }
 
-std::size_t next_asset_geometry_id() {
-    static std::size_t counter = 0;
-    return ++counter;
-}
-
 AssetIdentity asset_identity_of(const ModelInstance &instance) {
     AssetIdentity identity;
-    identity.source_path = instance.source_path;
-    identity.source_bytes = instance.source_bytes.size();
-    identity.vertices = instance.vertices.size();
-    identity.indices = instance.indices.size();
-    identity.materials = instance.materials.size();
+    identity.source_path = instance.asset->key.path;
+    identity.source_bytes = instance.asset->key.size;
+    identity.source_written = instance.asset->key.modified;
+    identity.vertices = instance.vertices().size();
+    identity.indices = instance.indices().size();
+    identity.materials = instance.materials().size();
     return identity;
 }
 
 void build_material_segments(const ModelInstance &instance, std::vector<cpu_render::MaterialSegment> *segments) {
-    segments->resize(instance.materials.size());
+    segments->resize(instance.materials().size());
     std::uint32_t offset = 0;
-    for (std::size_t m = 0; m < instance.materials.size(); m++) {
-        const Material &material = instance.materials[m];
+    for (std::size_t m = 0; m < instance.materials().size(); m++) {
+        const Material &material = instance.materials()[m];
         cpu_render::MaterialSegment &segment = (*segments)[m];
         segment.name = material.name;
         segment.index_offset = offset;
@@ -243,17 +239,19 @@ void write_vertex_stream(VertexStreamPool &pool, std::shared_ptr<std::vector<flo
         vertex[0] += corrupt.delta.x;
         vertex[1] += corrupt.delta.y;
         vertex[2] += corrupt.delta.z;
+
     }
 }
 
 bool fill_instance_data(std::size_t index, const ModelInstance &instance, const AssetGeometryRef &geometry,
                         const VertexStream &vertices, ViewportInstanceData *data, std::string *error) {
-    if (geometry->still.vertex_count != instance.vertices.size() || vertices.size() != geometry->still.rest.size()) {
+    if (geometry->still.vertex_count != instance.vertices().size() || vertices.size() != geometry->still.rest.size()) {
         *error = "[FAIL] viewport: instance " + std::to_string(index) +
                  " has a still mesh whose vertex count differs from the asset (the asset has " +
-                 std::to_string(instance.vertices.size()) + " vertices, the asset geometry " +
+                 std::to_string(instance.vertices().size()) + " vertices, the asset geometry " +
                  std::to_string(geometry->still.vertex_count) + ", the stream " + std::to_string(vertices.size()) +
                  " float(s)): refuse to upload half a geometry";
+
         return false;
     }
     if (geometry->indices.size() % 3 != 0) {
@@ -271,8 +269,8 @@ bool fill_instance_data(std::size_t index, const ModelInstance &instance, const 
     data->still.indices = IndexStream(geometry->indices.data(), geometry->indices.size());
     data->still.materials = MaterialSegments(geometry->materials.data(), geometry->materials.size());
     data->model_path = instance.source_path;
-    data->textures.reserve(instance.textures.size());
-    for (const Texture &texture : instance.textures)
+    data->textures.reserve(instance.textures().size());
+    for (const Texture &texture : instance.textures())
         data->textures.push_back(texture.path);
     data->vertex_count = geometry->still.vertex_count;
     data->triangle_count = geometry->indices.size() / 3;
@@ -384,12 +382,14 @@ std::shared_ptr<std::vector<float>> &VertexStreamPool::take() {
 }
 
 bool AssetIdentity::same_as(const AssetIdentity &other) const {
-    return source_path == other.source_path && source_bytes == other.source_bytes && vertices == other.vertices &&
-           indices == other.indices && materials == other.materials;
+    return source_path == other.source_path && source_bytes == other.source_bytes &&
+           source_written == other.source_written && vertices == other.vertices && indices == other.indices &&
+           materials == other.materials;
 }
 
 std::string AssetIdentity::text() const {
-    return "path:" + source_path + "/bytes:" + std::to_string(source_bytes) + "/vertices:" + std::to_string(vertices) +
+    return "path:" + source_path + "/bytes:" + std::to_string(source_bytes) +
+           "/written:" + std::to_string(source_written) + "/vertices:" + std::to_string(vertices) +
            "/indices:" + std::to_string(indices) + "/materials:" + std::to_string(materials);
 }
 
@@ -403,9 +403,10 @@ AssetGeometryRef AssetGeometryCache::geometry_for(const ModelInstance &model, bo
         return slot.geometry;
     }
     auto geometry = std::make_shared<AssetGeometry>();
-    geometry->id = next_asset_geometry_id();
+    geometry->id = ++id_cursor_;
     build_skin_mesh(model, &geometry->still);
-    geometry->indices = model.indices;
+    geometry->indices = model.indices();
+
     build_material_segments(model, &geometry->materials);
     geometry_slots_.push_back(GeometrySlot{wanted, geometry});
     if (reused != nullptr)
@@ -610,10 +611,10 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
 
         ViewportInstanceData data;
 
-        if (corrupt.present && corrupt.instance == i && corrupt.vertex >= instance.vertices.size()) {
+        if (corrupt.present && corrupt.instance == i && corrupt.vertex >= instance.vertices().size()) {
             scene.error = "[FAIL] viewport: $" + std::string(kCorruptEnv) + " names the vertex number " +
                           std::to_string(corrupt.vertex) + " which is out of range (instance " + std::to_string(i) +
-                          " has only " + std::to_string(instance.vertices.size()) + " vertices)";
+                          " has only " + std::to_string(instance.vertices().size()) + " vertices)";
             return scene;
         }
 
@@ -670,8 +671,8 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
 
     scene.identity = identity_of(scene, "data-path", 0, 0).text();
 
-    scene.log.push_back("[INFO] viewport: model '" + model.name + "' (" + std::to_string(model.vertices.size()) +
-                        " vertices, " + std::to_string(model.skeleton.bones.size()) + " bones) x " +
+    scene.log.push_back("[INFO] viewport: model '" + model.name + "' (" + std::to_string(model.vertices().size()) +
+                        " vertices, " + std::to_string(model.skeleton().bones.size()) + " bones) x " +
                         std::to_string(kInstanceCount) + " instances, frames " + std::to_string(request.start_frame) +
                         ".." + std::to_string(request.frame) + ", skin=the renderer's own (read " +
                         std::to_string(load_stats.total_ms()) + " ms)");

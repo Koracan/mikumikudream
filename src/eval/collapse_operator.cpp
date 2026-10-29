@@ -224,7 +224,7 @@ bool controller_place_in_world(const ModelInstance &model, const std::vector<IkB
     track.rest = reading.rest;
     Mat4 parent_world = mat4_identity();
     if (!reading.parent_bone.empty()) {
-        const BoneIndex parent = model.skeleton.find(reading.parent_bone);
+        const BoneIndex parent = model.skeleton().find(reading.parent_bone);
         if (parent < 0 || static_cast<std::size_t>(parent) >= pose.size()) {
             error = "the controller '" + name + "' is captured in the parent bone '" + reading.parent_bone +
                     "', which this model does not carry";
@@ -374,7 +374,7 @@ Operator make_collapse_operator() {
         if (!load_model_file(model_path, model, error, &load_stats)) {
             return fail_with("cannot read model '" + model_path + "': " + error);
         }
-        const DeformSkeleton &skeleton = model.skeleton;
+        const DeformSkeleton &skeleton = model.skeleton();
         if (skeleton.bones.empty())
             return fail_with("model '" + model_path + "' has no bones");
         std::vector<std::uint8_t> source_bytes;

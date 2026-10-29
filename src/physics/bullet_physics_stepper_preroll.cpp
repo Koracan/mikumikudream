@@ -62,7 +62,7 @@ void BulletPhysicsStepper::Impl::capture_blend_target(Scene &scene) {
     for (std::size_t model = 0; model < scene.models.size() && model < rest_pose.size(); ++model) {
         const ModelInstance &instance = scene.models[model];
         const PoseChannel &channel = instance.pose;
-        if (bullet_stepper_detail::no_pose_seed_red_arm() || !channel.aligned(instance.skeleton.bones.size()))
+        if (bullet_stepper_detail::no_pose_seed_red_arm() || !channel.aligned(instance.skeleton().bones.size()))
             continue;
         for (std::size_t bone = 0; bone < rest_pose[model].size() && bone < channel.bones.size(); ++bone) {
             blend_target[model][bone] = bullet_stepper_detail::channel_bone_world(instance, bone);
@@ -148,7 +148,7 @@ void BulletPhysicsStepper::Impl::run_preroll(Scene &scene, const PhysicsProfile 
 JointBoxSnapshot BulletPhysicsStepper::Impl::current_box_snapshot(Scene &scene) {
     box_bodies.assign(scene.models.size(), {});
     for (std::size_t model = 0; model < scene.models.size(); ++model) {
-        box_bodies[model].assign(scene.models[model].rigid_bodies.size(), JointBoxBody{});
+        box_bodies[model].assign(scene.models[model].rigid_bodies().size(), JointBoxBody{});
     }
     for (const auto &binding : bindings) {
         if (binding->model >= box_bodies.size())
@@ -168,7 +168,7 @@ JointBoxSnapshot BulletPhysicsStepper::Impl::current_box_snapshot(Scene &scene) 
 
 void BulletPhysicsStepper::Impl::refresh_bone_poses(Scene &scene) {
     for (std::size_t model = 0; model < scene.models.size() && model < bone_pose.size(); ++model) {
-        const DeformSkeleton &skeleton = scene.models[model].skeleton;
+        const DeformSkeleton &skeleton = scene.models[model].skeleton();
         const PoseChannel &channel = scene.models[model].pose;
         const bool posed = !bullet_stepper_detail::no_pose_seed_red_arm() && channel.aligned(skeleton.bones.size());
         for (std::size_t bone = 0; bone < skeleton.bones.size() && bone < bone_pose[model].size(); ++bone) {

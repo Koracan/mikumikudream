@@ -458,7 +458,7 @@ AppOutcome AppSession::select_index(int index, SelectMode mode, const char *comm
     std::size_t target = 0;
     if (!the_model_this_call_names(model, command, &outcome, &target))
         return finish(std::move(outcome));
-    const DeformSkeleton &skeleton = scene.models[target].skeleton;
+    const DeformSkeleton &skeleton = scene.models[target].skeleton();
     const int bones = static_cast<int>(skeleton.bones.size());
     if (index < 0 || index >= bones) {
         outcome.status = "refused";
@@ -673,8 +673,8 @@ AppOutcome AppSession::preview_pose_component(const std::string &component, doub
     const bool rotation_component = pose_component_decls()[static_cast<std::size_t>(slot)].rotation;
     const Scene &scene = session_->scene();
     const std::size_t model = current_model().index;
-    if (model >= scene.models.size() || static_cast<std::size_t>(bone) >= scene.models[model].skeleton.bones.size() ||
-        !the_gesture_applies_to(scene.models[model].skeleton.bones[static_cast<std::size_t>(bone)],
+    if (model >= scene.models.size() || static_cast<std::size_t>(bone) >= scene.models[model].skeleton().bones.size() ||
+        !the_gesture_applies_to(scene.models[model].skeleton().bones[static_cast<std::size_t>(bone)],
                                 rotation_component)) {
         outcome.status = "refused";
         outcome.message = what + ": bone #" + std::to_string(bone) + " " + quote(bone_name) + " says " +
@@ -714,7 +714,7 @@ AppOutcome AppSession::preview_pose_component(const std::string &component, doub
         entry.rotation = pose.anim_rotate;
         (&entry.rotation.x)[slot - translation_slots] = static_cast<float>(value);
         //  落笔那一条走的是同一处投影：面板这一次预览看见的旋转就是回车写进键里的那一份。
-        projection = project_onto_the_fixed_axis(scene.models[model].skeleton.bones[static_cast<std::size_t>(bone)],
+        projection = project_onto_the_fixed_axis(scene.models[model].skeleton().bones[static_cast<std::size_t>(bone)],
                                                  entry.rotation);
         entry.rotation = projection.rotation;
     }
@@ -769,7 +769,7 @@ AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight
         return finish(std::move(outcome));
     const ModelInstance &instance = scene.models[target];
     bool found = false;
-    for (const Morph &one : instance.morphs) {
+    for (const Morph &one : instance.morphs()) {
         if (one.name == morph) {
             found = true;
             break;
@@ -780,7 +780,7 @@ AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight
         outcome.message = what + ": " + model_cell(*session_, target) +
                           " carries no morph"
                           " named " +
-                          quote(morph) + " (" + std::to_string(instance.morphs.size()) +
+                          quote(morph) + " (" + std::to_string(instance.morphs().size()) +
                           " morph(s)) - a weight is keyed by a morph this model wrote down, and creating one is a"
                           " separate operation; NOTHING was held and the undo stack did not move";
         last_error_ = outcome.message;
@@ -1079,7 +1079,7 @@ void name_the_cells_this_bone_can_hold(AppSession &owner, const Scene &scene, in
     const std::size_t model = owner.current_model().index;
     if (bone < 0 || model >= scene.models.size())
         return;
-    const DeformSkeleton &skeleton = scene.models[model].skeleton;
+    const DeformSkeleton &skeleton = scene.models[model].skeleton();
     if (static_cast<std::size_t>(bone) >= skeleton.bones.size())
         return;
     const Bone &one = skeleton.bones[static_cast<std::size_t>(bone)];
@@ -1211,8 +1211,8 @@ std::vector<int> AppSession::selected_morph_indices() const {
     //   名字是形态的身份，行身份里的下标由这一份模型回答：不在这一份模型里的那一条不算选中。
     const ModelInstance &model = scene.models[standing.index];
     for (const std::string &name : gizmo_.selection().morphs) {
-        for (std::size_t index = 0; index < model.morphs.size(); ++index) {
-            if (model.morphs[index].name != name)
+        for (std::size_t index = 0; index < model.morphs().size(); ++index) {
+            if (model.morphs()[index].name != name)
                 continue;
             indices.push_back(static_cast<int>(index));
             break;
@@ -1231,7 +1231,7 @@ std::vector<std::string> AppSession::selected_morph_names() const {
         return names;
     const ModelInstance &model = scene.models[standing.index];
     for (const int index : selected_morph_indices())
-        names.push_back(model.morphs[static_cast<std::size_t>(index)].name);
+        names.push_back(model.morphs()[static_cast<std::size_t>(index)].name);
     return names;
 }
 
@@ -1256,7 +1256,7 @@ AppMorphWeight AppSession::morph_weight() const {
     out.index = selected.back();
     const Scene &scene = session_->scene();
     const std::size_t model = current_model().index;
-    out.morph = scene.models[model].morphs[static_cast<std::size_t>(out.index)].name;
+    out.morph = scene.models[model].morphs()[static_cast<std::size_t>(out.index)].name;
     out.frame = session_->display_frame();
     if (gizmo_.evaluated_frame() != out.frame) {
         out.problem = "this frame has not been computed yet (the weight this panel shows is the number the picture"
@@ -1282,7 +1282,7 @@ std::vector<std::string> AppSession::selected_bone_names() const {
     const CurrentModel standing = current_model();
     if (!standing.present)
         return names;
-    const DeformSkeleton &skeleton = scene.models[standing.index].skeleton;
+    const DeformSkeleton &skeleton = scene.models[standing.index].skeleton();
     for (const BoneIndex bone : gizmo_.selected_bones()) {
         if (static_cast<std::size_t>(bone) < skeleton.bones.size())
             names.push_back(skeleton.bones[static_cast<std::size_t>(bone)].name);

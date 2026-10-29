@@ -10,8 +10,11 @@ asset_geometry_reused）。两条出口各挂一份：timeline_dump 报 asset_pa
 
 一、解析的次数不是实例的条数：一份资产装成两条实例的那一趟（viewport_dump），instances 读 2 而
    asset_parses 读 1 —— 那一趟只点名了一份文件，第二条实例是同一份资产的第二次出现。
-二、一份两模型的工程开一趟（timeline_dump）：asset_parses 等于工程里点名的模型条数，两边各自有来源：
-   报告自己的 project.model_references 与盘上那几段（model_segments 读的是产品写下的字节）。
+二、一份两模型的工程开一趟（timeline_dump）：工程里那两段 reference 的是同一个文件时，asset_parses 读 1、
+   asset_parse_hits 读 1、实例读 2 —— 解析的次数是"读过几个文件"，不是"场景里有几份模型"。
+   票 07 改过这一条：原来判"解析次数等于工程里点名的模型条数"，那是因为当时每装一份就解析一次；缓存落地之后
+   同一个文件装第二次不再走解析门，那条期望说的就不再是"读过几个文件"了。改的是期望值的来源（同一个文件 =
+   一次解析），不是判据的射程：两个实例的证据仍分别在报告自己的 project.model_references 与盘上那几段里。
 三、命中：一份资产的两条实例里，第一条建了资产几何、第二条命中（per-instance 的 asset_geometry_reused
    是 false/true），asset_geometry_hits 就等于那些 true 的条数 —— 期望值从那几条实例自己的格子里数出来。
 四、两条出口的摘要行都把那几列加在既有列的后面，既有那几格（viewport 的 frame=/camera_source=/instances=/
@@ -187,8 +190,8 @@ class TheAssetParseCountAndHitsTest(unittest.TestCase):
         print("[T288] A: one asset -> instances=%r asset_parses=%r"
               % (instances_of(document), document.get("asset_parses")))
 
-    def test_a_two_model_project_parses_one_file_per_model(self):
-        """二：工程里有几条模型，解析门就走过几次。"""
+    def test_a_two_model_project_parses_the_one_file_it_names(self):
+        """二：两段 reference 的是同一个文件，解析门就走一次，第二条实例命中。"""
         document = self.timeline["document"]
         on_disk = self.timeline["models_on_disk"]
         named = document.get("project", {}).get("model_references")
@@ -197,10 +200,18 @@ class TheAssetParseCountAndHitsTest(unittest.TestCase):
             problems.append("the dump names %r model reference(s) and the project on disk holds %d model"
                             " object(s): the two arms of this criterion disagree before the count is read"
                             % (named, on_disk))
-        problems += parse_count_problems(document, {"parses": on_disk, "instances": on_disk},
+        if isinstance(named, list) and len(set(named)) != 1:
+            problems.append("the project this arm needs names %r; this arm is about two records naming one file,"
+                            " so the file it names has to be one" % (named,))
+        problems += parse_count_problems(document, {"parses": 1, "instances": on_disk},
                                          "the two-model project")
+        hits = document.get("asset_parse_hits")
+        if hits != 1:
+            problems.append("the two-model project reports asset_parse_hits=%r, expected 1: the second record of"
+                            " the same file is answered from the asset this session already parsed" % (hits,))
         self.assertEqual(problems, [], "\n".join(problems))
-        print("[T288] B: %d model(s) on disk -> asset_parses=%r" % (on_disk, document.get("asset_parses")))
+        print("[T288] B: %d model(s) on disk, %r reference(s) -> asset_parses=%r asset_parse_hits=%r"
+              % (on_disk, len(set(named or [])), document.get("asset_parses"), hits))
 
     def test_the_hits_are_the_instances_that_found_their_geometry(self):
         """三：命中数就是那几条实例自己的 asset_geometry_reused。"""

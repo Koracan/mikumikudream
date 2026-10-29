@@ -92,7 +92,7 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
         return finish(std::move(outcome));
     //   名字先在这里问一次（只读）：不是骨、动作里也没有这条控制器时，写入点都不碰，什么都不改。
     const ModelInstance &instance = scene.models[target];
-    if (locate_controller(instance.skeleton, instance.motion, name).kind == ControllerKind::Missing) {
+    if (locate_controller(instance.skeleton(), instance.motion, name).kind == ControllerKind::Missing) {
         outcome.status = "refused";
         outcome.message =
             "set_controller_value: refusing to write '" + name +

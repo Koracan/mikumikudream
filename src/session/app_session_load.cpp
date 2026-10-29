@@ -256,7 +256,8 @@ AppOutcome AppSession::do_add_model(const std::string &resolved, const std::stri
     ModelInstance instance;
     std::string error;
     LoadStats stats;
-    if (!load_model_file(resolved, instance, error, &stats)) {
+    //   这一份文件在本会话里装第二次时，下面这一步不读盘也不解析：拿回来的是同一个 asset（同一份共享资产）。
+    if (!session_->bind_the_model_file(resolved, &instance, &error, &stats)) {
         outcome.status = "refused";
         outcome.message = "adding model " + quote(resolved) + " failed:" + error +
                           " (the scene is untouched: the file is read before anything is appended, and not one byte"

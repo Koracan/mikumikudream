@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -440,25 +441,31 @@ struct InstanceTransform {
     }
 };
 
-struct ModelInstance {
+//   一份资产的身份：路径、盘上的字节数、盘上那一版几时写的。缓存按这一份认，不按内容摘要认。
+struct AssetKey {
+    std::string path;
+    std::uintmax_t size = 0;
+    long long modified = 0;
+    bool same_as(const AssetKey &other) const {
+        return path == other.path && size == other.size && modified == other.modified;
+    }
+    std::string text() const {
+        return path + "/bytes:" + std::to_string(size) + "/written:" + std::to_string(modified);
+    }
+};
+
+//   解析出来的那一半：只写一次，之后只读，同一个文件装成几份实例也还是这一份。
+struct ModelAsset {
+    AssetKey key;
+    //   会话发给这一份资产的号：同一份字节的几份实例读同一个号，两份资产各一个。
+    std::size_t id = 0;
     std::string name, name_en;
     std::string comment, comment_en;
-    std::string source_path;
-    //   这一份动作的来源：读进来的那个文件；空 = 这一份的动作不是从一个文件来的。
-    std::string motion_source;
-    //   模型身份：随工程存下来的那个整数，与它在 Scene::models 里的下标无关（0 = 这一份还没有身份）。
-    int identity = 0;
-
-    std::vector<std::uint8_t> source_bytes;
-
     std::string format;
     int text_encoding = 0;
     std::size_t additional_uv_count = 0;
-
-    InstanceTransform transform;
-
+    std::vector<std::uint8_t> source_bytes;
     DeformSkeleton skeleton;
-    PoseChannel pose;
     std::vector<Vertex> vertices;
     std::vector<std::uint32_t> indices;
     std::vector<Vec4> additional_uvs;
@@ -469,18 +476,77 @@ struct ModelInstance {
     std::vector<RigidBody> rigid_bodies;
     std::vector<Joint> joints;
     std::vector<SoftBody> soft_bodies;
+    std::vector<SceneWarning> warnings;
+    void warn(const std::string &code, const std::string &message) { warnings.push_back({code, message}); }
+};
 
+//   一份实例：动作、姿态、变换，加上它指向的那一份共享资产。资产那一半是只读的，读者从下面这几格取。
+struct ModelInstance {
+    std::shared_ptr<const ModelAsset> asset = std::make_shared<const ModelAsset>();
+    std::string name, name_en;
+    std::string comment, comment_en;
+    std::string source_path;
+    //   这一份动作的来源：读进来的那个文件；空 = 这一份的动作不是从一个文件来的。
+    std::string motion_source;
+    //   模型身份：随工程存下来的那个整数，与它在 Scene::models 里的下标无关（0 = 这一份还没有身份）。
+    int identity = 0;
+
+    //   资产自带的标签与计数在装配时抄一份到实例上：它们是这一份实例的名字与来源，一个字节的资产也不带。
+    std::string format;
+    int text_encoding = 0;
+    std::size_t additional_uv_count = 0;
+
+    InstanceTransform transform;
+
+    PoseChannel pose;
     Motion motion;
 
     std::vector<SceneWarning> warnings;
     void warn(const std::string &code, const std::string &message) { warnings.push_back({code, message}); }
 
+    const DeformSkeleton &skeleton() const { return asset->skeleton; }
+    const std::vector<Vertex> &vertices() const { return asset->vertices; }
+    const std::vector<std::uint32_t> &indices() const { return asset->indices; }
+    const std::vector<Vec4> &additional_uvs() const { return asset->additional_uvs; }
+    const std::vector<Texture> &textures() const { return asset->textures; }
+    const std::vector<Material> &materials() const { return asset->materials; }
+    const std::vector<Morph> &morphs() const { return asset->morphs; }
+    const std::vector<DisplayFrame> &display_frames() const { return asset->display_frames; }
+    const std::vector<RigidBody> &rigid_bodies() const { return asset->rigid_bodies; }
+    const std::vector<Joint> &joints() const { return asset->joints; }
+    const std::vector<SoftBody> &soft_bodies() const { return asset->soft_bodies; }
+    const std::vector<std::uint8_t> &source_bytes() const { return asset->source_bytes; }
+    const std::size_t source_byte_count() const { return asset->source_bytes.size(); }
+
     Vec4 additional_uv(std::size_t vertex, std::size_t k) const {
         const std::size_t n = additional_uv_count;
         const std::size_t at = vertex * n + k;
-        return (n != 0 && at < additional_uvs.size()) ? additional_uvs[at] : Vec4{};
+        return (n != 0 && at < asset->additional_uvs.size()) ? asset->additional_uvs[at] : Vec4{};
+    }
+
+    //   One instance's own copy of the shared half, for the probes that perturb an asset to prove a reading
+    //   reads it: the instance stops sharing, and every other instance of that file keeps the bytes it had.
+    ModelAsset *an_asset_of_its_own() {
+        auto copy = std::make_shared<ModelAsset>(*asset);
+        asset = copy;
+        return const_cast<ModelAsset *>(asset.get());
     }
 };
+
+//   Hang one parsed asset on one instance: the instance keeps the asset's labels and its source, and the half
+//   that carries the bytes stays the one object every instance of that file points at.
+inline void bind_the_asset(ModelInstance &instance, std::shared_ptr<const ModelAsset> asset) {
+    instance.asset = std::move(asset);
+    instance.name = instance.asset->name;
+    instance.name_en = instance.asset->name_en;
+    instance.comment = instance.asset->comment;
+    instance.comment_en = instance.asset->comment_en;
+    instance.source_path = instance.asset->key.path;
+    instance.format = instance.asset->format;
+    instance.text_encoding = instance.asset->text_encoding;
+    instance.additional_uv_count = instance.asset->additional_uv_count;
+    instance.warnings = instance.asset->warnings;
+}
 
 //   身份写给人看的那一串只拼这一处：#3（界面与读数都读它，不是资产路径，也不是下标）。
 inline std::string model_identity_text(int identity) { return "#" + std::to_string(identity); }

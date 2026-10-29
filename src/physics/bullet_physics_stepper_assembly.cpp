@@ -60,13 +60,13 @@ void BulletPhysicsStepper::Impl::build(Scene &scene, const PhysicsProfile &profi
     for (std::size_t model = 0; model < scene.models.size(); ++model) {
         instance_world[model] = bullet_stepper_detail::instance_bt_transform(scene.models[model].transform);
         instance_world_inverse[model] = instance_world[model].inverse();
-        const std::size_t bone_count = scene.models[model].skeleton.bones.size();
+        const std::size_t bone_count = scene.models[model].skeleton().bones.size();
         bone_pose[model].resize(bone_count);
         driven_position[model].assign(bone_count, 0);
         driven_rotation[model].assign(bone_count, 0);
         for (std::size_t bone = 0; bone < bone_count; ++bone) {
             bone_pose[model][bone] =
-                instance_world[model] * translation_transform(scene.models[model].skeleton.bones[bone].origin);
+                instance_world[model] * translation_transform(scene.models[model].skeleton().bones[bone].origin);
         }
     }
 
@@ -87,12 +87,12 @@ void BulletPhysicsStepper::Impl::build(Scene &scene, const PhysicsProfile &profi
     }
 
     for (std::size_t model = 0; model < scene.models.size(); ++model) {
-        for (std::size_t index = 0; index < scene.models[model].rigid_bodies.size(); ++index) {
+        for (std::size_t index = 0; index < scene.models[model].rigid_bodies().size(); ++index) {
             build_body(scene, profile, model, static_cast<int>(index), report);
         }
     }
     for (std::size_t model = 0; model < scene.models.size(); ++model) {
-        for (std::size_t index = 0; index < scene.models[model].joints.size(); ++index) {
+        for (std::size_t index = 0; index < scene.models[model].joints().size(); ++index) {
             build_joint(scene, profile, model, static_cast<int>(index), report);
         }
     }
@@ -142,7 +142,7 @@ void BulletPhysicsStepper::Impl::build_body(Scene &scene, const PhysicsProfile &
                                             int rigid_body_index, PhysicsRunReport &report) {
     const ModelInstance &model = scene.models[model_index];
     const std::size_t index = static_cast<std::size_t>(rigid_body_index);
-    const RigidBody &rb = model.rigid_bodies[index];
+    const RigidBody &rb = model.rigid_bodies()[index];
 
     PhysicsBodyReport entry;
     entry.model = model_index;
@@ -212,8 +212,8 @@ void BulletPhysicsStepper::Impl::build_body(Scene &scene, const PhysicsProfile &
     }
 
     btTransform bone_rest_world;
-    if (rb.bone >= 0 && static_cast<std::size_t>(rb.bone) < model.skeleton.bones.size()) {
-        bone_rest_world = translation_transform(model.skeleton.bones[static_cast<std::size_t>(rb.bone)].origin);
+    if (rb.bone >= 0 && static_cast<std::size_t>(rb.bone) < model.skeleton().bones.size()) {
+        bone_rest_world = translation_transform(model.skeleton().bones[static_cast<std::size_t>(rb.bone)].origin);
     } else {
         bone_rest_world = translation_transform(rb.origin);
         warn_once("nobone:" + std::to_string(model_index) + ":" + std::to_string(rigid_body_index),
@@ -225,7 +225,7 @@ void BulletPhysicsStepper::Impl::build_body(Scene &scene, const PhysicsProfile &
     const btTransform rb_mat_model = mmd_transform(rb.origin, rb.orientation);
     const btTransform offset = bone_rest_world.inverse() * rb_mat_model;
 
-    const bool have_host_pose = rb.bone >= 0 && static_cast<std::size_t>(rb.bone) < model.skeleton.bones.size() &&
+    const bool have_host_pose = rb.bone >= 0 && static_cast<std::size_t>(rb.bone) < model.skeleton().bones.size() &&
                                 static_cast<std::size_t>(rb.bone) < bone_pose[model_index].size();
     const btTransform rb_mat = have_host_pose ? bone_pose[model_index][static_cast<std::size_t>(rb.bone)] * offset
                                               : instance_of(model_index) * rb_mat_model;
@@ -418,7 +418,7 @@ void BulletPhysicsStepper::Impl::build_body(Scene &scene, const PhysicsProfile &
 void BulletPhysicsStepper::Impl::build_joint(Scene &scene, const PhysicsProfile &profile, std::size_t model_index,
                                              int joint_index, PhysicsRunReport &report) {
     const ModelInstance &model = scene.models[model_index];
-    const Joint &joint = model.joints[static_cast<std::size_t>(joint_index)];
+    const Joint &joint = model.joints()[static_cast<std::size_t>(joint_index)];
 
     PhysicsJointReport entry;
     entry.model = model_index;
@@ -451,8 +451,8 @@ void BulletPhysicsStepper::Impl::build_joint(Scene &scene, const PhysicsProfile 
         return;
     }
 
-    const RigidBody &body_a_asset = model.rigid_bodies[static_cast<std::size_t>(joint.rigid_body_a)];
-    const RigidBody &body_b_asset = model.rigid_bodies[static_cast<std::size_t>(joint.rigid_body_b)];
+    const RigidBody &body_a_asset = model.rigid_bodies()[static_cast<std::size_t>(joint.rigid_body_a)];
+    const RigidBody &body_b_asset = model.rigid_bodies()[static_cast<std::size_t>(joint.rigid_body_b)];
     const btTransform joint_rest = mmd_transform(joint.origin, joint.orientation);
     const btTransform frame_a = mmd_transform(body_a_asset.origin, body_a_asset.orientation).inverse() * joint_rest;
     const btTransform frame_b = mmd_transform(body_b_asset.origin, body_b_asset.orientation).inverse() * joint_rest;

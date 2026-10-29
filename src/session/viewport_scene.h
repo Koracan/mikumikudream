@@ -83,6 +83,8 @@ using AssetGeometryRef = std::shared_ptr<const AssetGeometry>;
 struct AssetIdentity {
     std::string source_path;
     std::size_t source_bytes = 0;
+    //   盘上那一版是几时写的：同一个路径、同样的字节数、内容换了，是另一份资产。
+    long long source_written = 0;
     std::size_t vertices = 0;
     std::size_t indices = 0;
     std::size_t materials = 0;
@@ -104,6 +106,8 @@ class AssetGeometryCache {
         AssetGeometryRef geometry;
     };
     std::vector<GeometrySlot> geometry_slots_;
+    //   这一份缓存发出的号：从 1 起，只增不减。它跟着缓存走，不跟着进程走（缓存只活一次会话）。
+    std::size_t id_cursor_ = 0;
 };
 
 //   这一批里的不变的那一半：静置网格（顶点流）、它的蒙皮属性与形态偏移表（在资产几何里）、索引流与材质段。

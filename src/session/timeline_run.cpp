@@ -187,6 +187,14 @@ TimelineRun run_timeline(const TimelineRequest &request, const SessionFiles &fil
     run.model_usage = model_usage_rows(session.evaluator(), &run.log);
     run.usage_totals = model_usage_totals(session.evaluator());
     run.asset_parses = model_parses();
+    run.asset_parse_hits = session.asset_parse_hits();
+    {
+        const AssetByteAccount account = session.asset_bytes_now();
+        run.asset_bytes_shared = account.shared;
+        run.asset_bytes_exclusive = account.exclusive;
+    }
+    run.asset_slots = session.asset_slots();
+    run.model_assets = session.model_asset_rows_now();
     run.evaluations = session.evaluations();
     run.world_steps = session.world_steps();
     run.physics_bodies = session.physics_report().bodies.size();
@@ -471,6 +479,33 @@ std::string timeline_run_json(const TimelineRun &run) {
            ", \"sampler_builds\": " + json::integer(run.usage_totals.sampler_builds) +
            ", \"skins\": " + json::integer(run.usage_totals.skins) + "},\n";
     out += "  \"asset_parses\": " + json::integer(run.asset_parses) + ",\n";
+    out += "  \"asset_parse_hits\": " + json::integer(run.asset_parse_hits) + ",\n";
+    out += "  \"asset_bytes_shared\": " + json::integer(static_cast<long long>(run.asset_bytes_shared)) + ",\n";
+    out += "  \"asset_bytes_exclusive\": " + json::integer(static_cast<long long>(run.asset_bytes_exclusive)) + ",\n";
+    out += "  \"asset_slots\": [";
+    for (std::size_t i = 0; i < run.asset_slots.size(); i++) {
+        const AssetSlotRow &slot = run.asset_slots[i];
+        if (i != 0)
+            out += ",";
+        out += "\n    {\"asset_id\": " + json::integer(static_cast<long long>(slot.id));
+        out += ", \"path\": " + json::quote(slot.path);
+        out += ", \"key\": " + json::quote(slot.key);
+        out += ", \"source_byte_count\": " + json::integer(static_cast<long long>(slot.source_bytes));
+        out += ", \"bytes\": " + json::integer(static_cast<long long>(slot.bytes));
+        out += ", \"instances\": " + json::integer(static_cast<long long>(slot.instances)) + "}";
+    }
+    out += "\n  ],\n";
+    out += "  \"model_assets\": [";
+    for (std::size_t i = 0; i < run.model_assets.size(); i++) {
+        const ModelAssetRow &row = run.model_assets[i];
+        if (i != 0)
+            out += ",";
+        out += "\n    {\"index\": " + json::integer(static_cast<long long>(row.index));
+        out += ", \"identity\": " + json::integer(row.identity);
+        out += ", \"asset_id\": " + json::integer(static_cast<long long>(row.asset_id));
+        out += ", \"source_byte_count\": " + json::integer(static_cast<long long>(row.source_bytes)) + "}";
+    }
+    out += "\n  ],\n";
     out += "  \"identities\": " + identity_table_json() + ",\n";
     out += "  \"ok\": " + std::string(run.ok ? "true" : "false") + ",\n";
     out += "  \"error\": " + json::quote(run.error) + ",\n";

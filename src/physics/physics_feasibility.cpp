@@ -153,13 +153,13 @@ JointBoxSnapshot joint_box_snapshot(const Scene &scene, const JointBoxBodies &bo
     for (std::size_t model_index = 0; model_index < scene.models.size() && model_index < bodies.size(); ++model_index) {
         const ModelInstance &model = scene.models[model_index];
         const std::vector<JointBoxBody> &model_bodies = bodies[model_index];
-        for (const Joint &joint : model.joints) {
+        for (const Joint &joint : model.joints()) {
             const int index_a = joint.rigid_body_a;
             const int index_b = joint.rigid_body_b;
             if (index_a < 0 || index_b < 0 || index_a == index_b)
                 continue;
-            if (static_cast<std::size_t>(index_a) >= model.rigid_bodies.size() ||
-                static_cast<std::size_t>(index_b) >= model.rigid_bodies.size()) {
+            if (static_cast<std::size_t>(index_a) >= model.rigid_bodies().size() ||
+                static_cast<std::size_t>(index_b) >= model.rigid_bodies().size()) {
                 continue;
             }
             if (static_cast<std::size_t>(index_a) >= model_bodies.size() ||
@@ -170,8 +170,8 @@ JointBoxSnapshot joint_box_snapshot(const Scene &scene, const JointBoxBodies &bo
             const JointBoxBody &world_b = model_bodies[static_cast<std::size_t>(index_b)];
             if (!world_a.present || !world_b.present)
                 continue;
-            const RigidBody &body_a = model.rigid_bodies[static_cast<std::size_t>(index_a)];
-            const RigidBody &body_b = model.rigid_bodies[static_cast<std::size_t>(index_b)];
+            const RigidBody &body_a = model.rigid_bodies()[static_cast<std::size_t>(index_a)];
+            const RigidBody &body_b = model.rigid_bodies()[static_cast<std::size_t>(index_b)];
             const bool angular_family =
                 body_a.mode == RigidBodyMode::PhysicsAndBone || body_b.mode == RigidBodyMode::PhysicsAndBone;
             const bool translation_family = follows_a_bone(body_a.mode) && follows_a_bone(body_b.mode);

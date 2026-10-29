@@ -106,23 +106,23 @@ bool build_model_mesh(const std::string &path, MeshData &m, std::string &error) 
     LoadStats stats;
     if (!load_model_file(path, model, error, &stats))
         return false;
-    if (model.vertices.empty()) {
+    if (model.vertices().empty()) {
         error = "model has no vertices: " + path;
         return false;
     }
-    if (model.indices.empty() || model.indices.size() % 3 != 0) {
+    if (model.indices().empty() || model.indices().size() % 3 != 0) {
         error = "model vertex index count is not a positive multiple of 3: " + path;
         return false;
     }
-    m.vertices.reserve(model.vertices.size());
-    m.normals.reserve(model.vertices.size());
-    for (const Vertex &v : model.vertices) {
+    m.vertices.reserve(model.vertices().size());
+    m.normals.reserve(model.vertices().size());
+    for (const Vertex &v : model.vertices()) {
         m.vertices.push_back({v.origin.x, v.origin.y, v.origin.z});
         m.normals.push_back({v.normal.x, v.normal.y, v.normal.z});
     }
-    const std::size_t face_count = model.indices.size() / 3;
+    const std::size_t face_count = model.indices().size() / 3;
     m.face_vertex_counts.assign(face_count, 3);
-    m.face_indices.assign(model.indices.begin(), model.indices.end());
+    m.face_indices.assign(model.indices().begin(), model.indices().end());
     return true;
 }
 
