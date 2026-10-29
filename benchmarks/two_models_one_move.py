@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """两臂：这一拍动了一个模型，还是两个 —— **只记不判**（没有阈值、没有断言、永远不会红）。
 
-票面（.scratch/preview-incremental/issues/02-a-two-model-bench-item.md）定的口径：
+这一条待测项的票面定的口径：
 
 * 场景是**产品自己的存盘**长出来的两模型工程：同一份资产两条实例，只换身份（tests/two_model_project_support.py，
   它用的仍是 test_248 的 model_segments / with_another_identity 那唯一一份读者）。不新增样机字节，不动样机清单。

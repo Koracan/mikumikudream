@@ -4,8 +4,8 @@
 
 盘上没有任何一份"两模型的工程文件"：它只能由产品自己的存盘长出来。仓库里这条拼法被抄过好几遍
 （tests/test_261 / test_268 / test_272 / test_280 / test_287 / test_288 各有一份），这一份是新的那一份：
-benchmarks/two_models_one_move.py 用它。那几份私有的还没有统一过来（各自的 flag 与目标名不同，见
-.scratch/preview-incremental/issues/02-a-two-model-bench-item.md 的 Report）。
+benchmarks/two_models_one_move.py 用它。那几份私有的还没有统一过来：它们各自的 flag、profile 与目标名都不同，
+把它们的形状收敛到这一份属于另一张票。
 
 "哪一段是模型对象"这件事不在这里：tests/test_248_a_multi_model_project_survives_the_round_trip.py 的
 model_segments / with_another_identity 是唯一实现，这里只把它们的调用顺序写一遍。
