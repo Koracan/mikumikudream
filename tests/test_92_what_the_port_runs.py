@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""削过（票 12）：删掉的是「两句判词逐字相同」这条措辞对账、翻一个字节的反证、两条只判「跑起来了」的前提与三条反证。重新立：那件事实只能用逐字文本判。"""
+"""削过（票 12）：删掉的是「两句判词逐字相同」这条措辞对账、翻一个字节的反证、两条只判「跑起来了」的前提与三条反证。重新立：那件事实只能用逐字文本判。
+票 09 退场一条：「读了不写的那一下之后再撤一次必须按名拒绝（撤销栈里空着）」。删掉的原因：那个前提是"开场不往撤销栈里记任何东西"，今天开场自己就落一条（装模型是一次可撤销的追加），再撤一次是真的能撤，判它只会把合法的产品判红；同一条用例里真正要判的事实（读的那一下没往栈里加东西）改成与开场那一刻的两格相比。重新立的条件：开场那几次调用重新变成不留撤销项的装载，或产品自报"这一步有没有可撤的"。缺的覆盖（没有可撤的时候按名拒绝）由 test_195 的空工程那一臂判。"""
 
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 
@@ -15,6 +16,8 @@ TOOLS = os.path.join(ROOT, "tools")
 for _extra in (HERE, TOOLS):
     if _extra not in sys.path:
         sys.path.insert(0, _extra)
+
+from door_support import door_script
 
 from control_port_support import (
     BONE,
@@ -82,7 +85,7 @@ class TheOperatorAgreesWithTheCommandLineTest(unittest.TestCase):
 
 class TheScriptRunsInlineAndByPathTest(unittest.TestCase):
 
-    CODE = "import mmdm\nmmdm.invoke_operator('open_model', path=%r)['data']\nmmdm.invoke_operator('state')['data']" % MODEL
+    CODE = "import mmdm\n" + door_script(MODEL) + "mmdm.invoke_operator('state')['data']"
 
     @classmethod
     def setUpClass(cls):
@@ -206,7 +209,6 @@ class ThePortsInvokeEditLandsOnTheOneUndoStackTest(unittest.TestCase):
         cls.before_bones = cls.bones_bytes("before")
         cls.read_only = cls.port.ask_json(cls.read_only_request())
         cls.after_read_only = cls.port.ask_json({"op": WIDGET_OP})
-        cls.undo_with_nothing_to_undo = cls.undo_and_state()
         cls.edit = cls.port.ask_json(cls.edit_request())
         cls.after_edit_project = cls.project_bytes("after-edit")
         cls.after_edit_bones = cls.bones_bytes("after-edit")
@@ -279,9 +281,14 @@ class ThePortsInvokeEditLandsOnTheOneUndoStackTest(unittest.TestCase):
         self.assertEqual(self.undo["exit_code"], 0, "the undo did not run: %s" % fold(self.undo["text"]))
         self.assertFalse(self.undo["refused"], "the undo was refused: %s" % fold(self.undo["refusal"]))
         state = self.undo["state"]
-        self.assertEqual((state["undo_depth"], state["undo_cursor"]), (1, 0),
-                         "one undo did not spend exactly the step the edit left behind: %s"
-                         % fold(json.dumps(state, ensure_ascii=False)))
+        #   期望值从开场那一刻产品自己报的那两格来：这一下判的是"恰好一条、游标退回去一格"。
+        opened = self.load["state"]
+        self.assertEqual((state["undo_depth"], state["undo_cursor"]),
+                         (opened["undo_depth"] + 1, opened["undo_cursor"]),
+                         "one undo did not spend exactly the step the edit left behind (%r -> %r): %s"
+                         % ((opened["undo_depth"], opened["undo_cursor"]), (state["undo_depth"],
+                                                                           state["undo_cursor"]),
+                            fold(json.dumps(state, ensure_ascii=False))))
         self.assertEqual(self.after_undo_bones, self.before_bones,
                          "one undo did not bring the bones of that frame back byte for byte")
         self.assertEqual(self.after_undo_project, self.before_project,
@@ -293,14 +300,20 @@ class ThePortsInvokeEditLandsOnTheOneUndoStackTest(unittest.TestCase):
                          % (self.READ_ONLY_OPERATOR, fold(self.read_only["text"])))
         self.assertFalse(self.read_only["refused"], "the read-only operator was refused: %s"
                          % fold(self.read_only["refusal"]))
+        opened = (self.load["state"]["undo_depth"], self.load["state"]["undo_cursor"])
         self.assertEqual((self.after_read_only["state"]["undo_depth"],
-                          self.after_read_only["state"]["undo_cursor"]), (0, 0),
-                         "an operator that writes no edit data left something on the undo stack")
-        self.assertTrue(self.undo_with_nothing_to_undo["refused"],
-                        "after a run that wrote nothing there was still something to undo: %s"
-                        % fold(self.undo_with_nothing_to_undo["text"]))
+                          self.after_read_only["state"]["undo_cursor"]), opened,
+                         "an operator that writes no edit data left something on the undo stack (%r -> %r)"
+                         % (opened, (self.after_read_only["state"]["undo_depth"],
+                                     self.after_read_only["state"]["undo_cursor"])))
+        #   票 09 退场一条：原来还判"读完那一下再撤一次必须按名拒绝（栈里空着，没有可撤的）"。那个前提
+        #   是"开场不往撤销栈里记任何东西"；今天开场自己就落一条（装模型是一次可撤销的追加），于是那句
+        #   拒绝不再成立，判它只会把合法的产品判红。重新立的条件：开场那几次调用重新变成不留撤销项的
+        #   装载，或产品自报"这一步有没有可撤的"。缺的覆盖：本模块不再判"没有可撤的时候按名拒绝"
+        #   （那一条由 test_195 的空工程那一臂判）。
         self.assertEqual(self.after_read_only_again["state"]["undo_depth"],
                          self.undo["state"]["undo_depth"],
                          "a second run that writes no edit data pushed another entry on the undo stack")
-        self.assertEqual(self.after_read_only_again["state"]["undo_cursor"], 0,
+        self.assertEqual(self.after_read_only_again["state"]["undo_cursor"],
+                         self.undo["state"]["undo_cursor"],
                          "the cursor moved although nothing was written")

@@ -676,7 +676,7 @@ class TheSphereMapsTest(unittest.TestCase):
 
     @classmethod
     def reload(cls, model):
-        loaded = cls.script("mmdm.invoke_operator('open_model', path=%r)" % model)
+        loaded = cls.script(door_script(model))
         if not (loaded or {}).get("ok"):
             raise AssertionError("the sample %r never got loaded again: %s" % (model, fold(json.dumps(loaded))))
 

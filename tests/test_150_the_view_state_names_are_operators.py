@@ -2,6 +2,8 @@
 # -*- coding: utf-8 -*-
 """看的方式长出了算子名（票 08）：名字与参数表报得出来、经端口与窗口那条路同码同句、而且它们不是编辑。
 
+票 09 退场一条：「三种看法之后撤销栈是空的（0 条）」。它原来判的是"三种看法一条也没往栈里加"，但用的是绝对数，而绝对数建立在"开场不往撤销栈里记东西"上；今天开场自己就落一条（装模型是一次可撤销的追加）。同一件事实由同一条用例里"before / after 两格必须相同"判。重新立的条件：开场那几次调用重新变成不留撤销项的装载，或产品自报"这一次调用有没有动撤销栈"。
+
 判四件事，四件都是外部行为（机读出口 / 答案的结构化读数 / 盘上产物 / 退出码），不读源码、不判措辞：
 
 一、机读出口（--api-json，读两份：没有窗口那一版 + 有窗口那一版）报得出 move_camera /
@@ -55,6 +57,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 import hashing                                    # noqa: E402 —— sha256 那一份实现（全仓只有这一份）
 import tmp_root                                   # noqa: E402
 from test_92_control_port import Port             # noqa: E402 —— 控制端口那条缝的客户端只有这一份
+from door_support import door                     # noqa: E402 —— 开场那几次调用的顺序只有那一处
 from api_json_support import operator_face        # noqa: E402 —— 机读出口那个取数口只有那一处
 from test_124_session_actions_are_operators import gui_operators   # noqa: E402 —— 它自己那份窗口出口读数
 
@@ -277,7 +280,7 @@ class TheSameRequestOnTwoPathsTest(unittest.TestCase):
                                  % fold("\n".join(cls.port.lines)))
         #   先装上一个模型：没有会话时那五条相机臂都会在框架那一条上被拦下（"要一个现成会话"），
         #   于是它们说的是同一件事 —— 那样这一族就判不出"参数缺失 / 闭集外 / 手势与参数不搭"各是什么。
-        cls.loaded = ask_the_script(cls.port, (("open", "open_model", {"path": MODEL}),))
+        cls.loaded = ask_the_script(cls.port, tuple((name, name, dict(params)) for name, params in door(MODEL)))
         cls.from_the_port = dict((label, ask_the_port(cls.port, name, params))
                                  for label, name, params in SAME_ANSWER_ARMS)
         cls.from_the_script = ask_the_script(cls.port, SAME_ANSWER_ARMS)
@@ -332,10 +335,8 @@ class TheThreeThingsReallyHappenTest(unittest.TestCase):
             raise AssertionError("the offscreen window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
         #   装上一个模型、存一次工程：从这里开始"存盘点"与"工程文件"都是可读的事实。
-        cls.loaded = ask_the_script(cls.port, (
-            ("open", "open_model", {"path": MODEL}),
-            ("save before", "save_project", {"path": cls.before_file}),
-        ))
+        cls.loaded = ask_the_script(cls.port, tuple((name, name, dict(params)) for name, params in door(MODEL))
+                                    + (("save before", "save_project", {"path": cls.before_file}),))
         cls.state_before = ask_the_port(cls.port, "state", {})
         #   三件事经控制端口各做一遍（面板那一条连问两次：一次收起、一次放出）。
         cls.camera = ask_the_port(cls.port, "move_camera", {"gesture": "orbit", "dx": "40", "dy": "-20"})
@@ -402,9 +403,10 @@ class TheThreeThingsReallyHappenTest(unittest.TestCase):
                 self.assertEqual(after.get(cell), before.get(cell),
                                  "the cell %s moved from %r to %r: a way of looking is not an edit"
                                  % (cell, before.get(cell), after.get(cell)))
-        self.assertEqual(after.get("undo_depth"), 0,
-                         "the undo stack holds %r entry/entries after three ways of looking: %s"
-                         % (after.get("undo_depth"), fold(json.dumps(after))))
+        #   票 09 退场一条：原来这里还判"三种看法之后撤销栈是空的（0 条）"。那个绝对数建立在"开场不往
+        #   撤销栈里记东西"上；今天开场自己就落一条（装模型是一次可撤销的追加）。它判的事实——三种看法
+        #   一条也没往栈里加——由上面那一条格子对格子地判（before / after 两格必须相同）。重新立的条件：
+        #   开场那几次调用重新变成不留撤销项的装载，或产品自报"这一次调用有没有动撤销栈"。
 
     def test_the_project_file_is_byte_identical_before_and_after(self):
         self.assertTrue(os.path.isfile(self.before_file), fold(json.dumps(self.loaded)))

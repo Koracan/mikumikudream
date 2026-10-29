@@ -44,6 +44,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
+from door_support import door  # noqa: E402
 
 import fixture_bytes  # noqa: E402
 import tmp_root  # noqa: E402
@@ -94,11 +95,12 @@ STATUS_CELL = re.compile(r"(?P<name>[a-z_]+)=(?P<value>\S*)")
 STATUS_PROSE = ("this drag moves", "this drag moved", "holds a candidate pose", "hold candidate poses",
                 "waits to be keyed")
 #: 这一趟每一步落在哪一格上（STATUS_SCRIPT 的调用顺序）：那几步的 candidate_poses 是这条判据读的东西。
-STATUS_ONE_GRAB = 3
-STATUS_ONE_RELEASE = 5
-STATUS_ESCAPE = 6
-STATUS_THREE_RELEASE = 12
-STATUS_AFTER_RETURN = 13
+#   开场那三次调用（空工程 -> 追加一份模型 -> 装上动作）占前三个位置。
+STATUS_ONE_GRAB = 4
+STATUS_ONE_RELEASE = 6
+STATUS_ESCAPE = 7
+STATUS_THREE_RELEASE = 13
+STATUS_AFTER_RETURN = 14
 EPSILON = 2.0e-4
 INJECTIONS = ("MMDM_WINDOW_SYNC_HALF", "MMDM_GIZMO_HIT_NEAREST", "MMDM_GIZMO_FLIP_AXIS",
               "MMDM_GIZMO_IGNORE_CONSTRAINT", "MMDM_PICK_IGNORE_MARKER", "MMDM_PICK_NEAREST_BONE",
@@ -213,8 +215,8 @@ def group_keys():
     return {"upper": keys(UPPER), "neck": keys(NECK), "head": keys(HEAD)}
 
 
-named("open_model", path=MODEL)
-named("open_motion", path=MOTION)
+for _name, _params in DOOR_ARGS:
+    named(_name, **_params)
 trying("set_preview", name="export")
 trying("set_frame", frame=FRAME)
 say("opened", **st())
@@ -276,8 +278,8 @@ say("rotate-undone", **st())
 say("export-rotate-undone", ok=export("rotate-undone")["ok"])
 
 #   五、组里夹着 IK 链头，一圈旋转写键：整条拒绝并点名；把链头拿掉之后同一串写得下去。
-named("open_model", path=IK_MODEL)
-named("open_motion", path=IK_MOTION)
+for _name, _params in DOOR_ARGS_IK:
+    named(_name, **_params)
 trying("set_frame", frame=IK_FRAME)
 say("ik-opened", **st(), normal_keys=keys(IK_NORMAL), ik_keys=keys(IK_BONE))
 say("export-ik-before", ok=export("ik-before")["ok"])
@@ -354,8 +356,8 @@ def returned():
     return trying("viewport_key", key="return")
 
 
-named("open_model", path=MODEL)
-named("open_motion", path=MOTION)
+for _name, _params in DOOR_ARGS_PENDULUM:
+    named(_name, **_params)
 trying("set_preview", name="export")
 trying("set_frame", frame=FRAME)
 select(PIVOT)
@@ -397,8 +399,8 @@ def returned():
     mmdm.invoke_operator("viewport_key", key="return")
 
 
-mmdm.invoke_operator("open_model", path=MODEL)
-mmdm.invoke_operator("open_motion", path=MOTION)
+for _name, _params in DOOR_ARGS:
+    mmdm.invoke_operator(_name, **_params)
 select(UPPER)
 release(STATUS_1_END)
 mmdm.invoke_operator("viewport_key", key="escape")
@@ -411,6 +413,9 @@ returned()
 
 
 SCRIPT_VALUES = (
+    ("DOOR_ARGS_IK", repr(tuple(door(IK_MODEL, IK_MOTION)))),
+    ("DOOR_ARGS_PENDULUM", repr(tuple(door(PENDULUM_MODEL, PENDULUM_MOTION)))),
+    ("DOOR_ARGS", repr(tuple(door(MODEL, MOTION)))),
     ("@MODEL@", repr(MODEL)),
     ("@MOTION@", repr(MOTION)),
     ("@IK_MODEL@", repr(IK_MODEL)),
@@ -436,6 +441,7 @@ SCRIPT_VALUES = (
 )
 
 PENDULUM_VALUES = (
+    ("DOOR_ARGS_PENDULUM", repr(tuple(door(PENDULUM_MODEL, PENDULUM_MOTION)))),
     ("@MODEL@", repr(PENDULUM_MODEL)),
     ("@MOTION@", repr(PENDULUM_MOTION)),
     ("@PIVOT@", str(PIVOT)),
@@ -985,9 +991,9 @@ class ADragMovesTheSelectedGroup(unittest.TestCase):
         prose = dict(self.status)
         prose[STATUS_ONE_RELEASE] = str(prose.get(STATUS_ONE_RELEASE, "")) + "; this drag moved 1 bone"
         self.assertTrue(status_problems(prose), "a status line carrying the drag sentence was accepted")
-        self.assertEqual(log_problems("[STEP] window op 0 open_model ok=1 message=nothing"), [],
+        self.assertEqual(log_problems("[STEP] window op 0 import_model ok=1 message=nothing"), [],
                          "a clean log line was judged as carrying the candidate prose")
-        self.assertTrue(log_problems("[STEP] window op 0 open_model ok=1 message=1 bone holds a candidate pose"
+        self.assertTrue(log_problems("[STEP] window op 0 import_model ok=1 message=1 bone holds a candidate pose"
                                      " that waits to be keyed"),
                         "a log line carrying the candidate prose was accepted")
 

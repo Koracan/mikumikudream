@@ -18,8 +18,11 @@ landed 格）与盘上的字节（工程文件里每一段模型），没有一�
    存盘的字节与导入前逐字节相同。
 四、同一份 PMX 经这一行按两次：两份实例、两个不同的身份（池发号，不按路径去重）。
 五、“这一下是加了一份”是产品自己报的格：那一步报的 command 与答案的 landed 格都是这一行落到的那个
-   入口（换一份那条路报的是 open_model），state 那几格说加进去的是第几份、一共几份，答案点名它落到的
-   身份与导入后的模型数。哪一条分支真的跑了不靠一句人话：换一份会把整个会话换掉，模型数与撤销栈都从头来。
+   入口（import_model），state 那几格说加进去的是第几份、一共几份，答案点名它落到的身份与导入后的模型数。
+   哪一条分支真的跑了不靠一句人话：读的是模型数、当前模型的身份与盘上那两段字节。
+
+   票 09 改形：原来这一格点的是"换一份那条路报的是 open_model"，那个入口已经不存在，所以反证里那个
+   错值改成 open_project —— 今天活着的那条会把整个会话换掉的路。
 六、空工程里按下那一行的那一步之内，窗口就把那一批字节交到了控件上：[STEP] 的 upload 是一批的身份
    （instances 那一格是 1）、[VIEWPORT] 的 conclusion_batch_sha256 是一份 64 位摘要、控件手里那一份与
    结论里那一份是同一批。交了没有是"画面跟不跟得上"的前提，所以它与"哪一套读数是同一份"一起判：
@@ -51,6 +54,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 from test_13_gui_shell import gui_environment  # noqa: E402
+from door_support import door  # noqa: E402
 from test_248_a_multi_model_project_survives_the_round_trip import model_segments  # noqa: E402
 from test_59_window_wiring import action_lines, steps, text_of  # noqa: E402
 #   [VIEWPORT] 那一行按具名格读：本模块要的是"窗口交没交那一批"（scene_upload）与它那一份摘要，
@@ -71,7 +75,7 @@ ACTION = "mmdm_action_import_pmx"
 VMD_ACTION = "mmdm_action_import_vmd"
 MENU = "mmdm_menu_file"
 ROW_LANDING = "import_model"
-OPENED = "open_model"
+REPLACING = "open_project"
 
 #   产品自己写工程文件时的那一格：每一段模型的身份（票 02/03）。
 IDENTITY = re.compile(r'"identity": (\d+)')
@@ -337,7 +341,7 @@ class TheImportRowAppendsTest(unittest.TestCase):
         cls.main_before = work("main-before.project.json")
         cls.main_after = work("main-after.project.json")
         cls.main_undone = work("main-undone.project.json")
-        calls = [("OPEN", "open_model", {"path": MODEL}),
+        calls = [(name, name, params) for name, params in door(MODEL)] + [
                  ("MOTION", "open_motion", {"path": MOTION}),
                  ("SAVE-BEFORE", "save_project", {"path": cls.main_before}),
                  ("BEFORE", "state", {}),
@@ -396,7 +400,7 @@ class TheImportRowAppendsTest(unittest.TestCase):
                          "the premise is the model %r: %r" % (self.names["first"], before))
         segments = model_segments(self.main_after)
         added_identity = the_identity_of(segments[1]) if len(segments) == 2 else 0
-        step = one_step(self.main, 4)
+        step = one_step(self.main, 5)
         landed = said(self.main, "IMPORT").get("data", {}).get("landed")
         problems = the_import_that_added_one(step, landed, 2, 1, self.names["other"])
         self.assertEqual(problems, [], "\n".join(problems))
@@ -483,8 +487,8 @@ class TheImportRowAppendsTest(unittest.TestCase):
         self.assertEqual(viewport["conclusion_frame"], str(FRAME),
                          "the batch handed over belongs to another frame: %s" % viewport["raw"])
         #   同一行按在一个已经有模型的场景上（第二份）也一样：那一步之内控件手里就是两份实例的那一批。
-        added = one_step(self.main, 4)
-        two = self.main["viewports"].get(4)
+        added = one_step(self.main, 5)
+        two = self.main["viewports"].get(5)
         self.assertIsNotNone(two, "the probe printed no [VIEWPORT] line for the import step of the run that"
                              " already held one model:\n%s" % self.main["blob"][-2500:])
         problems = the_window_was_handed_a_batch(added, two, 2)
@@ -501,7 +505,7 @@ class TheImportRowAppendsTest(unittest.TestCase):
     def test_one_undo_takes_the_added_model_back_out(self):
         self.green(self.main, "main")
         before, undone = cells(self.main, "BEFORE"), cells(self.main, "UNDONE")
-        undo = one_step(self.main, 7)
+        undo = one_step(self.main, 8)
         self.assertEqual((undo["ok"], undo["status"]), ("1", "ok"), undo["raw"])
         self.assertEqual(undone.get("instances"), 1, "after one undo the reading says instances=%r: %r"
                          % (undone.get("instances"), undone))
@@ -560,19 +564,19 @@ class TheImportRowAppendsTest(unittest.TestCase):
 
     def test_a_doctored_reading_is_caught(self):
         self.green(self.main, "main")
-        step = one_step(self.main, 4)
+        step = one_step(self.main, 5)
         landed = said(self.main, "IMPORT").get("data", {}).get("landed")
         self.assertEqual(the_import_that_added_one(step, landed, 2, 1, self.names["other"]), [])
-        #   换一份那条路报的是 command=open_model，答案也只点名自己那几个字。
+        #   把整个会话换掉的那条路（open_project）报的 command 与 landed 都不是这一行落到的那个入口。
         opened = dict(step)
-        opened["command"] = OPENED
+        opened["command"] = REPLACING
         self.assertTrue(any("command" in problem
                             for problem in the_import_that_added_one(opened, landed, 2, 1, self.names["other"])),
-                        "a step that reports command=open_model went green => this criterion cannot tell the"
-                        " window's entry from the one that replaces the session")
+                        "a step that reports command=%s went green => this criterion cannot tell the"
+                        " window's entry from the one that replaces the session" % REPLACING)
         self.assertTrue(any("landed" in problem
-                            for problem in the_import_that_added_one(step, OPENED, 2, 1, self.names["other"])),
-                        "a landed cell that says open_model went green")
+                            for problem in the_import_that_added_one(step, REPLACING, 2, 1, self.names["other"])),
+                        "a landed cell that says %s went green" % REPLACING)
         no_identity = dict(step)
         no_identity["message"] = "opening model 'x': model name 'y', 3 bones; there is no motion yet"
         problems = the_import_that_added_one(no_identity, landed, 2, 1, self.names["other"])

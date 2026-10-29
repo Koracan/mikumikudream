@@ -213,9 +213,9 @@ class TheFrontEndWithNoInterfaceLayerReadings(object):
             after = windowless.state_of(host.action("state"))
             script = host.ask({"op": "run_script", "script": HOST_IMPORT_PROBE})
             script_after = windowless.state_of(host.action("state"))
-            with_path = host.action("open_model", {"path": MODEL})
+            with_path = host.action("import_model", {"path": MODEL})
             model_state = windowless.state_of(host.action("state"))
-            without_path = host.action("open_model", {})
+            without_path = host.action("import_model", {})
         finally:
             host.stop()
         cls.cache = {
@@ -370,7 +370,7 @@ class ThePathTakingActionTakesItsOwnPathTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.data = TheFrontEndWithNoInterfaceLayerReadings.readings()
-        cls.row = "open_model"
+        cls.row = "import_model"
         cls.required = required_params_of(cls.row)
         print("[T137] %s declares %r as required; with a path: exit=%s bones=%s"
               % (cls.row, cls.required, cls.data["with_path"].get("exit_code"),

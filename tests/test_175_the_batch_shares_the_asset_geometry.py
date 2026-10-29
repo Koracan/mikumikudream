@@ -41,6 +41,7 @@ OTHER_MOTION = os.path.join(FIXTURES, "chain-hang.vmd")
 OTHER_MODEL = os.path.join(FIXTURES, "chain-hang.pmx")
 BONE = 0
 
+#   这一格每条实例各说一句：读那个人给的那一条（同一个对象 = 索引流与材质段命中）。
 APPEARANCE_CELLS = re.compile(r"asset_geometry_id=(?P<id>\d+) asset_geometry_reused=(?P<reused>yes|no)")
 POOL_CELLS = re.compile(
     r"vertex_buffer_writes=(?P<writes>\d+) vertex_buffer_allocations=(?P<allocations>\d+) "
@@ -56,11 +57,14 @@ import json
 import mmdm
 answer = mmdm.invoke_operator('appearance')
 data = answer.get('data') or {}
+state = mmdm.invoke_operator('state')['data'] or {}
 print('APPEARANCE ' + json.dumps({'log': answer.get('log') or [],
                                   'identity': data.get('upload_identity'),
                                   'vertices': data.get('upload_vertices'),
                                   'indices': data.get('upload_indices'),
-                                  'batch_sha256': data.get('upload_batch_sha256')}, sort_keys=True))
+                                  'batch_sha256': data.get('upload_batch_sha256'),
+                                  'model_index': state.get('model_index'),
+                                  'instances': state.get('instances')}, sort_keys=True))
 """
 
 
@@ -98,7 +102,7 @@ class TheBatchSharesTheAssetGeometryTest(unittest.TestCase):
         cls.readings["after_the_undo"] = cls.appearance()
         cls.run_op("open_another_motion", "mmdm.invoke_operator('open_motion', path=%r)['data']" % OTHER_MOTION)
         cls.readings["after_another_motion"] = cls.appearance()
-        cls.run_op("open_another_model", "mmdm.invoke_operator('open_model', path=%r)['data']" % OTHER_MODEL)
+        cls.run_op("import_another_model", "mmdm.invoke_operator('import_model', path=%r)['data']" % OTHER_MODEL)
         cls.readings["after_another_model"] = cls.appearance()
         cls.dump = cls.viewport_dump()
 
@@ -126,11 +130,12 @@ class TheBatchSharesTheAssetGeometryTest(unittest.TestCase):
         if printed is None:
             raise AssertionError("the script printed no APPEARANCE line: %s" % fold(json.dumps(answer)))
         log = " ".join(printed.get("log") or [])
-        cells = APPEARANCE_CELLS.search(log)
-        if cells is None:
+        found = list(APPEARANCE_CELLS.finditer(log))
+        if not found:
             raise AssertionError("the appearance answer names no asset geometry: %s" % fold(log))
-        printed["asset_geometry_id"] = int(cells.group("id"))
-        printed["asset_geometry_reused"] = cells.group("reused") == "yes"
+        printed["geometries"] = [(int(one.group("id")), one.group("reused") == "yes") for one in found]
+        printed["asset_geometry_id"] = printed["geometries"][0][0]
+        printed["asset_geometry_reused"] = printed["geometries"][0][1]
         printed["log_text"] = log
         return printed
 
@@ -194,13 +199,21 @@ class TheBatchSharesTheAssetGeometryTest(unittest.TestCase):
                         "after another motion the asset geometry was not reused: %s" % after["log_text"])
 
     def test_another_model_is_another_asset_geometry(self):
+        #   导入第二份模型是往池里追加：这一批此刻有两条实例，每一条各说一句。读的是会话说"当前模型"
+        #   的那一条（product 自报 model_index），不是第 0 条。
         before = self.readings["first"]
         after = self.readings["after_another_model"]
-        self.assertNotEqual(before["asset_geometry_id"], after["asset_geometry_id"],
+        index = after.get("model_index")
+        self.assertIsInstance(index, int, "the session names no current model: %s" % after["log_text"])
+        self.assertEqual(after.get("instances"), len(after["geometries"]),
+                         "the session says %r instance(s) and this batch names %d: %s"
+                         % (after.get("instances"), len(after["geometries"]), after["log_text"]))
+        current_id, current_reused = after["geometries"][index]
+        self.assertNotEqual(before["asset_geometry_id"], current_id,
                             "after another model the batch still points at the same asset geometry (%s): the"
                             " index stream and the material segments of the new asset are the old ones"
                             % before["asset_geometry_id"])
-        self.assertFalse(after["asset_geometry_reused"],
+        self.assertFalse(current_reused,
                          "after another model the asset geometry claims to be reused: %s" % after["log_text"])
 
     def test_one_named_request_hands_the_scene_over_exactly_once(self):

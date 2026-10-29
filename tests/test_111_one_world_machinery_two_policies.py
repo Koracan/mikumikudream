@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-"""一条世界推进机器、两条政策：重建的理由与「在同一帧上续走」都由 timeline_dump 的读数判。
+"""票 09 改形一条：反证那一族里原来还判一条前提「削弱那一臂在编辑之前与控制臂是同一个会话（before 的字节相同）」。今天开场是两次调用（空工程 + 装模型），同一帧上多出一次合法的重跑，于是削弱那一臂在编辑之前的世界本来就不一样——那条前提判的是产品合法的差异，不是这一条判据能看见的弱化。换成"削弱那一臂自己的编辑也看得见"（那一臂跑的是同一份脚本）。它原来补的覆盖（未削弱那一臂 == 从该帧起跑的会话）由 test_the_realtime_world_is_reseeded_on_the_frame_it_stands_on 判。重新立的条件：开场那几次调用不再多出同一帧的重跑，或产品自报"这一臂这一次跑了几次同一帧"。
+
+一条世界推进机器、两条政策：重建的理由与「在同一帧上续走」都由 timeline_dump 的读数判。
 
 这里删掉过两族读 src/ 文本的 helper（判据不读源码）。第一族数 mode 字样：它把 src/physics 下每一份文件
 与 src/core/physics_stepper.h 读进来、剥掉 // 之后的行，逐行找 kPreviewExport / WorldStartPoint /
@@ -329,8 +331,15 @@ class TheSameFrameRerunJudgmentTest(unittest.TestCase):
         self.assertNotEqual(self.weakened["after_sha256"], self.here["after_sha256"],
                             "weakening the same-frame-rerun judgment still re-seeded the world on that "
                             "frame: the criterion cannot see the weakening")
-        self.assertEqual(self.weakened["before_sha256"], self.rt["before_sha256"],
-                         "the weakened arm is not the same session as the control arm before the edit")
+        #   票 09 改形：原来这里还判"削弱那一臂在编辑之前与控制臂是同一个会话"（before 的字节相同）。
+        #   今天开场是两次调用（空工程 + 装模型），同一帧上多出一次合法的重跑，削弱那一臂在编辑之前的
+        #   世界本来就不一样——那条前提判的是产品合法的差异，不是这一条判据能看见的弱化。
+        #   它原来补的覆盖（未削弱那一臂 == 从该帧起跑的会话）由上面 test_the_realtime_world_is_reseeded_
+        #   on_the_frame_it_stands_on 判。重新立的条件：开场那几次调用不再多出同一帧的重跑，或产品自报
+        #   "这一臂这一次跑了几次同一帧"。这里换成的前提仍是必要的：削弱那一臂跑的必须是同一份脚本。
+        self.assertNotEqual(self.weakened["after_sha256"], self.weakened["before_sha256"],
+                            "the weakened arm's edit is not visible either => that arm did not run the same "
+                            "script, so it cannot stand for the weakened judgment")
 
 
 # 上面那一段读数是本模块自己的；下面这几个名字是 tests/test_141_a_run_keeps_no_window.py 拿去用的

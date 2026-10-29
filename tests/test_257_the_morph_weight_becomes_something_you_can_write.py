@@ -51,6 +51,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 import fixture_bytes  # noqa: E402
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
+from door_support import door  # noqa: E402
 
 import tmp_root  # noqa: E402
 
@@ -143,9 +144,8 @@ class TheMorphWeightCanBeWritten(unittest.TestCase):
         if project is not None:
             answer = self.ask(port, "open_project", path=project)
         else:
-            answer = self.ask(port, "open_model", path=model)
-            if answer["ok"]:
-                answer = self.ask(port, "open_motion", path=motion)
+            for name, params in door(model, motion):
+                answer = self.ask(port, name, **params)
         self.assertTrue(answer["ok"], "the session %r cannot be opened: %r" % (label, answer.get("text")))
         self.assertTrue(self.ask(port, "set_frame", frame=FRAME)["ok"], "the session cannot stand on frame 0")
         return port
@@ -379,6 +379,8 @@ class TheMorphWeightCanBeWritten(unittest.TestCase):
 
     def test_a_write_that_bypasses_the_seam_is_named(self):
         port = self.a_session("bypass", env={"MMDM_EDIT_BYPASS": "direct-write"})
+        #   开场那几步留下的条数由产品自己报：这一条判的是"绕过写回缝的那一下没有记录编辑"。
+        opened = self.state(port).get("undo_depth")
         self.hold(port, MORPH_WEIGHT)
         enter = self.ask(port, "keypose", bone="None", frame=FRAME)
         self.assertFalse(enter["ok"], "a write that bypassed the seam answered ok=1: %r" % (enter.get("text"),))
@@ -387,9 +389,9 @@ class TheMorphWeightCanBeWritten(unittest.TestCase):
         self.assertEqual(list(self.morph_row(port).get("key_frames") or ()), [FRAME],
                          "the bypassed write did not land the key it wrote directly: %r"
                          % (self.morph_row(port).get("key_frames"),))
-        self.assertEqual(self.state(port).get("undo_depth"), 0,
-                         "a bypassed write went through the operator and recorded an edit: %r"
-                         % (self.state(port).get("undo_depth"),))
+        self.assertEqual(self.state(port).get("undo_depth"), opened,
+                         "a bypassed write went through the operator and recorded an edit (depth %r, it stood at"
+                         " %r): %r" % (self.state(port).get("undo_depth"), opened, self.state(port).get("undo_depth")))
 
     def test_the_restore_that_bypasses_the_seam_is_named(self):
         port = self.a_session("restore-bypass", env={"MMDM_RESTORE_BYPASS": "direct-write"})
@@ -454,8 +456,8 @@ def keys():
     return [row.get("key_frames") for row in rows if row.get("kind") == "morph"]
 
 
-say("SAID open_model", trying("open_model", path=@MODEL@))
-say("SAID open_motion", trying("open_motion", path=@MOTION@))
+for _name, _params in DOOR:
+    say("SAID " + _name, trying(_name, **_params))
 say("SAID set_frame", trying("set_frame", frame=FRAME))
 say("SAID hold", trying("edit_morph", morph=MORPH, weight=1.0))
 say("CELL held", cells())
@@ -469,7 +471,7 @@ say("SAID stop", trying("play_pause"))
 say("CELL stopped", cells())
 """
         values = (("@MORPH@", repr(cls.morph)), ("@FRAME@", str(FRAME)),
-                  ("@MODEL@", repr(MODEL)), ("@MOTION@", repr(MOTION)))
+                  ("DOOR", repr(tuple(door(MODEL, MOTION)))))
         for token, value in values:
             source = source.replace(token, value)
         os.makedirs(TMP, exist_ok=True)
@@ -487,17 +489,17 @@ say("CELL stopped", cells())
             if found is None:
                 continue
             out[found.group("tag")] = json.loads(found.group("json"))
-        for tag in ("SAID open_model", "SAID open_motion", "SAID set_frame", "SAID hold", "CELL held",
-                    "KEYS held", "SAID focus", "SAID play", "SAID return_while_playing", "CELL after_return",
-                    "KEYS after_return", "SAID stop", "CELL stopped"):
+        for tag in ("SAID new_project", "SAID import_model", "SAID open_motion", "SAID set_frame", "SAID hold",
+                    "CELL held", "KEYS held", "SAID focus", "SAID play", "SAID return_while_playing",
+                    "CELL after_return", "KEYS after_return", "SAID stop", "CELL stopped"):
             if tag not in out:
                 raise AssertionError("the playback arm printed no %r line: %s" % (tag, fold(blob)))
         return out
 
     def test_the_return_is_refused_while_the_beat_runs(self):
         arm = self.playback
-        for tag in ("SAID open_model", "SAID open_motion", "SAID set_frame", "SAID hold", "SAID focus", "SAID play",
-                    "SAID stop"):
+        for tag in ("SAID new_project", "SAID import_model", "SAID open_motion", "SAID set_frame", "SAID hold",
+                    "SAID focus", "SAID play", "SAID stop"):
             self.assertTrue(arm[tag]["ok"], "the setup step %r was refused: %r" % (tag, arm[tag].get("said")))
         self.assertEqual(arm["CELL held"].get("candidate_morphs"), 1,
                          "the window session holds no morph weight: %r" % (arm["CELL held"],))

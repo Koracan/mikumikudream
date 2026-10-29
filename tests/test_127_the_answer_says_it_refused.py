@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""票 19：删了 3 条（「会话已开在 export 预览」这条前提、「两个读者分得开两个桶」的内存反证、「两个面都走到了」被并进目的地判据），并把「日志恰好一行」放宽成「日志里有一行是那句拒绝」。重新立的条件：refused 与 judged-no 之间多出第三种桶。
+"""票 09 改形一条：那一组拒绝里原来有一条是 undo（"开场之后没有可撤的"）。开场今天自己落一条撤销项（装模型是一次可撤销的追加），游标不在底，"没得撤"不成立了；同一条事实（没有可做的那一步 => 按名拒绝）换成 redo：游标在顶上，没得重做。重新立的条件：开场那几次调用重新变成不留撤销项的装载。
+票 19：删了 3 条（「会话已开在 export 预览」这条前提、「两个读者分得开两个桶」的内存反证、「两个面都走到了」被并进目的地判据），并把「日志恰好一行」放宽成「日志里有一行是那句拒绝」。重新立的条件：refused 与 judged-no 之间多出第三种桶。
 票 21c：删了两条反证臂里「红的理由行里要含 refused / exit_code 这两个词」——判的是判据自己那份报告的措辞；「那一格被折叠掉、或被伪造成拒绝时必须红」由同一条的 assertTrue 判。重新立的条件：产品把那一格的名字报成答案里的读数（那时判名字来自产品）。"""
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
@@ -18,6 +19,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 from test_59_window_wiring import gui_environment   # noqa: E402
+from door_support import door_script                # noqa: E402
 from test_92_control_port import Port               # noqa: E402
 import tmp_root                                     # noqa: E402
 
@@ -125,8 +127,7 @@ def edit_digest(port):
 
 
 def open_a_session(port):
-    opened = run_script(port, "mmdm.invoke_operator('open_model', path=%r)['data']\nmmdm.invoke_operator('open_motion', path=%r)['data']\n"
-                        % (MODEL, MOTION))
+    opened = run_script(port, door_script(MODEL, MOTION))
     if opened.get("exit_code") != 0:
         raise AssertionError("the session could not be opened: %s" % fold(json.dumps(opened)))
     switched = run_operator(port, "set_preview", {"name": EXPORT_PREVIEW})
@@ -144,7 +145,9 @@ def refusal_cases(state):
         ("reset_physics", {}, EXPORT_PREVIEW),
         ("digest", {"scope": EDIT_SCOPE, "frame": str(pinned), "start_frame": "None",
                     "preview": "None"}, str(pinned)),
-        ("undo", {}, "undo"),
+        #   票 09：这一臂原来是 undo（"开场之后没有可撤的"）。开场今天自己落一条撤销项（装模型是一次
+        #   可撤销的追加），所以游标不在底，"没得撤"不成立了；同一件事换成 redo：游标在顶上，没得重做。
+        ("redo", {}, "redo"),
     )
 
 

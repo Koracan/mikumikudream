@@ -29,6 +29,7 @@ for _extra in (HERE, TOOLS):
 
 import hashing  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
+from door_support import door_calls  # noqa: E402
 from api_json_support import entry_page_text  # noqa: E402
 
 import tmp_root
@@ -364,7 +365,8 @@ def row_selected_problems(label, state, name=OTHER_BONE_NAME):
     return problems
 
 
-FIXTURE = [call("open_model", path=FIXTURE_MODEL), call("open_motion", path=FIXTURE_MOTION)]
+#   开场那三次调用（空工程 -> 追加一份模型 -> 在它身上装动作）从 tools/door.py 取。
+FIXTURE = door_calls(FIXTURE_MODEL, FIXTURE_MOTION)
 
 
 class ProbeCase(unittest.TestCase):
@@ -451,11 +453,11 @@ class PixelsOneSourceTest(ProbeCase):
     def setUpClass(cls):
         cls.pixel, cls.size = pick_pixel("offscreen")
         cls.filtered_pixel, cls.filtered_size = pick_pixel("offscreen", bone=FILTERED_BONE)
-        cls.ops = [call("open_model", path=PICK_MODEL), call("open_motion", path=PICK_MOTION),
-                   call("pick", x=cls.pixel[0], y=cls.pixel[1]),
-                   call("select_bone", index=PICK_BONE),
-                   call("pick", x=cls.filtered_pixel[0], y=cls.filtered_pixel[1]),
-                   call("structure_row", row="bone:%d" % FILTERED_BONE)]
+        cls.ops = door_calls(PICK_MODEL, PICK_MOTION) + [
+            call("pick", x=cls.pixel[0], y=cls.pixel[1]),
+            call("select_bone", index=PICK_BONE),
+            call("pick", x=cls.filtered_pixel[0], y=cls.filtered_pixel[1]),
+            call("structure_row", row="bone:%d" % FILTERED_BONE)]
         cls.proc = run_probe(*cls.ops)
         cls.blob = text_of(cls.proc)
 
@@ -465,14 +467,15 @@ class PixelsOneSourceTest(ProbeCase):
 
     def test_the_known_bone_is_picked_at_the_pixel_it_projects_to(self):
         step, px, _ = self.assert_window_input_invariant(
-            self.proc, 2, expected_pick=PICK_BONE, pick_pixel_used=self.pixel,
+            self.proc, len(FIXTURE), expected_pick=PICK_BONE, pick_pixel_used=self.pixel,
             timeline_matched=True, timeline_has_session=True)
         self.assertIn("pixel (%d, %d)" % self.pixel, step["message"], step["raw"])
         self.assertEqual(px["matched"], "1", px["raw"])
 
     def test_the_bone_the_overlay_leaves_out_is_not_picked(self):
         """点在物理骨骼自己投出来的那个像素上：视口不会把它选上。"""
-        step, px, _ = self.assert_window_input_invariant(self.proc, 4, pixels_pair=self.filtered_size)
+        step, px, _ = self.assert_window_input_invariant(self.proc, len(FIXTURE) + 2,
+                                                           pixels_pair=self.filtered_size)
         print("[T64-filtered-pick] selected_bone after the pick on bone #%d's pixel: %d"
               % (FILTERED_BONE, selected_bone_of(step)))
         problems = not_picked_problems("the pick on the physics bone's own pixel", step["state"])
@@ -481,7 +484,7 @@ class PixelsOneSourceTest(ProbeCase):
 
     def test_the_structure_view_still_selects_that_bone(self):
         """同一根骨从结构视图那一行仍然选得中：过滤只进视口那条拾取。"""
-        step, _px, _ = self.assert_window_input_invariant(self.proc, 5)
+        step, _px, _ = self.assert_window_input_invariant(self.proc, len(FIXTURE) + 3)
         print("[T64-filtered-pick] selected_bone after the structure view's row for bone #%d: %d"
               % (FILTERED_BONE, selected_bone_of(step)))
         problems = row_selected_problems("the structure view's row", step["state"])
@@ -489,8 +492,8 @@ class PixelsOneSourceTest(ProbeCase):
 
     def test_a_reading_that_selected_it_is_caught(self):
         """反证：把那一格改成被滤掉的那根骨，同一份判据必须红（两半各一条）。"""
-        picked = steps(self.proc)[4]
-        row = steps(self.proc)[5]
+        picked = steps(self.proc)[len(FIXTURE) + 2]
+        row = steps(self.proc)[len(FIXTURE) + 3]
         broken = re.sub(r"selected_bone=-?\d+", "selected_bone=%d" % FILTERED_BONE, picked["state"], count=1)
         self.assertNotEqual(broken, picked["state"], "the criterion could not even build the counter-proof")
         self.assertTrue(not_picked_problems("the doctored state", broken),
@@ -512,22 +515,22 @@ class NewProjectResetTest(ProbeCase):
         """本意：新工程之后时间视图不保留上一个模型的那一段（游标回 0、区间 0..0、那条动作行不见了）。
         今天"新工程之后"是空工程（会话站得住、0 份模型），不是"没有会话"：读数从 has_session=0 换成那几格。"""
         step, px, timeline = self.assert_window_input_invariant(
-            self.proc, 4, timeline_matched=True, timeline_has_session=True,
+            self.proc, len(FIXTURE) + 2, timeline_matched=True, timeline_has_session=True,
             empty_project_labels=True, pixels_pair=None)
         self.assertEqual(step["command"], "new_project", step["raw"])
         self.assertEqual(timeline["frame"], "0", timeline["raw"])
         self.assertEqual(timeline["cursor"], "0", timeline["raw"])
         self.assertIn("has_session=1", step["state"], step["raw"])
         self.assertIn("instances=0", step["state"], step["raw"])
-        before = timelines(self.proc)[3]
+        before = timelines(self.proc)[len(FIXTURE) + 1]
         self.assertEqual((before["matched"], before["has_session"], before["frame"]),
                          ("1", "1", "5"), before["raw"])
 
     def test_the_panels_go_back_to_the_empty_project(self):
         """本意：新工程之后属性面板与结构视图不再挂着上一个模型（没有骨、没有选择、那一行也没了）。
         今天它们读的是空工程：结构视图只剩工程那一行，与 0 份模型会话自己的行模型逐行相同。"""
-        panel = props(self.proc)[4]
-        structure = structures(self.proc)[4]
+        panel = props(self.proc)[len(FIXTURE) + 2]
+        structure = structures(self.proc)[len(FIXTURE) + 2]
         self.assertEqual(panel["has_bone"], "0", panel["raw"])
         problems = pose_line_problems(self.proc, panel["pose_line"])
         self.assertEqual([], problems, "\n".join(problems))
@@ -545,8 +548,7 @@ class RealWindowPickTest(ProbeCase):
     @classmethod
     def setUpClass(cls):
         cls.pixel, cls.size = pick_pixel("windows", profile=NO_WORLD)
-        cls.ops = [call("open_model", path=PICK_MODEL), call("open_motion", path=PICK_MOTION),
-                   call("pick", x=cls.pixel[0], y=cls.pixel[1])]
+        cls.ops = door_calls(PICK_MODEL, PICK_MOTION) + [call("pick", x=cls.pixel[0], y=cls.pixel[1])]
         cls.proc = run_probe(*cls.ops, platform="windows", profile=NO_WORLD)
         cls.blob = text_of(cls.proc)
 
@@ -620,14 +622,14 @@ class FailurePathTest(ProbeCase):
         self.assertIn("instances=0", state, state)
 
     def test_a_zero_viewport_size_is_refused_by_name_and_never_silently_greened(self):
-        proc = run_probe(call("open_model", path=PICK_MODEL), call("appearance"),
+        proc = run_probe(call("import_model", path=PICK_MODEL), call("appearance"),
                          env={"MMDM_WINDOW_ZERO_VIEWPORT": "1"})
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         self.assertIn("[WARN] $MMDM_WINDOW_ZERO_VIEWPORT=1 is injected", blob, blob)
         step, px, _ = self.assert_window_input_invariant(
             proc, 0, ok=False, status="refused", pixels_matched=False)
-        self.assertEqual(step["command"], "open_model", step["raw"])
+        self.assertEqual(step["command"], "import_model", step["raw"])
         self.assertEqual((px["picking_w"], px["picking_h"]), ("0", "0"), px["raw"])
 
     def test_the_shot_without_a_script_is_refused_by_name(self):

@@ -34,6 +34,7 @@ for _extra in (HERE, os.path.join(ROOT, "tools")):
 
 from test_13_gui_shell import gui_environment  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
+from door_support import door  # noqa: E402
 
 import tmp_root  # noqa: E402
 
@@ -83,13 +84,16 @@ def said(name, **params):
     return {"ok": bool(answer.get("ok")), "data": answer.get("data")}
 
 
-mmdm.invoke_operator("open_model", path=@MODEL@)
-mmdm.invoke_operator("open_motion", path=@MOTION@)
+#   栈空那两条（以及键位表里那两个"按不动"的行）读的是还没装模型的那份会话：开场那几次调用
+#   （DOOR）会往撤销栈里记一条，所以它们排在它前面。
 say("KEYMAP empty", keymap())
 say("CELLS empty", cells())
 say("SAID empty_undo", said("window_key", key="z", ctrl=True))
 say("SAID empty_redo", said("window_key", key="z", ctrl=True, shift=True))
 say("CELLS afterempty", cells())
+for _name, _params in DOOR:
+    mmdm.invoke_operator(_name, **_params)
+say("CELLS opened", cells())
 say("SAID select", said("select_bone", index=0))
 say("SAID keypose", said("keypose", bone="None", frame=0))
 say("CELLS edited", cells())
@@ -120,6 +124,8 @@ say("SAID typing_c", said("window_key", key="c"))
 say("SAID console_off_c", said("toggle_panel", panel="console"))
 say("SAID window_c_off", said("window_key", key="c"))
 say("CELLS afterc_off", cells())
+#   把游标退到底：这时"没有可撤销的、有一条可重做的"才是真的。
+say("SAID undo_before_last", said("window_key", key="z", ctrl=True))
 say("KEYMAP last", keymap())
 say("CELLS last", cells())
 '''
@@ -153,7 +159,8 @@ def run_window():
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
     env["QT_QPA_PLATFORM"] = "offscreen"
-    script = write_script(SCRIPT.replace("@MODEL@", repr(MODEL)).replace("@MOTION@", repr(MOTION)))
+    script = write_script(SCRIPT.replace("@MODEL@", repr(MODEL)).replace("@MOTION@", repr(MOTION))
+                          .replace("DOOR", repr(tuple(door(MODEL, MOTION)))))
     return subprocess.run([environment.exe, "python", "--profile", "none", "--script", script],
                           capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, cwd=ROOT)
 
@@ -299,15 +306,19 @@ class TheKeymapAndTheWindowKeyTest(unittest.TestCase):
 
     # 二、Ctrl+Z / Ctrl+Shift+Z 各走一步（窗口那条路）
     def test_ctrl_z_undoes_exactly_one_step_in_the_window(self):
+        #   开场那几步留下的条数由产品自己报（CELLS opened 就是它）：这里判的是这一次编辑涨了几格。
+        empty = cells(self.proc, "opened")
         edited = cells(self.proc, "edited")
         undone = cells(self.proc, "undone")
         pressed = said(self.proc, "undo_key")
         self.assertIs(pressed.get("ok"), True, fold(text_of(self.proc)))
         self.assertEqual((pressed.get("data") or {}).get("landed"), "undo")
-        self.assertEqual((edited.get("depth"), edited.get("cursor")), (1, 1),
-                         "the edit did not leave exactly one undo entry: %r / %r"
-                         % (edited.get("depth"), edited.get("cursor")))
-        self.assertEqual((undone.get("depth"), undone.get("cursor")), (1, 0),
+        self.assertEqual((edited.get("depth"), edited.get("cursor")),
+                         (empty.get("depth") + 1, empty.get("cursor") + 1),
+                         "the edit did not leave exactly one undo entry: %r / %r -> %r / %r"
+                         % (empty.get("depth"), empty.get("cursor"),
+                            edited.get("depth"), edited.get("cursor")))
+        self.assertEqual((undone.get("depth"), undone.get("cursor")), (edited.get("depth"), edited.get("cursor") - 1),
                          "Ctrl+Z did not step the undo cursor back by one: depth/cursor %r -> %r"
                          % ((edited.get("depth"), edited.get("cursor")),
                             (undone.get("depth"), undone.get("cursor"))))
@@ -318,7 +329,7 @@ class TheKeymapAndTheWindowKeyTest(unittest.TestCase):
         pressed = said(self.proc, "redo_key")
         self.assertIs(pressed.get("ok"), True, fold(text_of(self.proc)))
         self.assertEqual((pressed.get("data") or {}).get("landed"), "redo")
-        self.assertEqual((redone.get("depth"), redone.get("cursor")), (1, 1),
+        self.assertEqual((redone.get("depth"), redone.get("cursor")), (undone.get("depth"), undone.get("cursor") + 1),
                          "Ctrl+Shift+Z did not put the undone step back: depth/cursor %r -> %r"
                          % ((undone.get("depth"), undone.get("cursor")),
                             (redone.get("depth"), redone.get("cursor"))))
@@ -337,24 +348,33 @@ class TheKeymapAndTheWindowKeyTest(unittest.TestCase):
             def cell():
                 return run("state").get("data") or {}
 
-            for name, params in (("open_model", {"path": MODEL}), ("open_motion", {"path": MOTION}),
-                                 ("select_bone", {"index": 0}), ("keypose", {"bone": "None", "frame": 0})):
+            for name, params in door(MODEL, MOTION):
+                answer = run(name, **params)
+                self.assertEqual(answer.get("exit_code"), 0,
+                                 "%s did not run on the host with no window: %r" % (name, answer))
+            empty = cell()
+            for name, params in (("select_bone", {"index": 0}), ("keypose", {"bone": "None", "frame": 0})):
                 answer = run(name, **params)
                 self.assertEqual(answer.get("exit_code"), 0,
                                  "%s did not run on the host with no window: %r" % (name, answer))
             edited = cell()
-            self.assertEqual((edited.get("undo_depth"), edited.get("undo_cursor")), (1, 1),
+            self.assertEqual((edited.get("undo_depth"), edited.get("undo_cursor")),
+                             (empty.get("undo_depth") + 1, empty.get("undo_cursor") + 1),
                              "the edit left the undo stack at depth %r / cursor %r on the host that has no"
-                             " window: %r" % (edited.get("undo_depth"), edited.get("undo_cursor"), edited))
+                             " window (it was %r / %r): %r"
+                             % (edited.get("undo_depth"), edited.get("undo_cursor"),
+                                empty.get("undo_depth"), empty.get("undo_cursor"), edited))
             self.assertEqual(run("undo").get("exit_code"), 0, "the same step (undo) is refused without a window")
             undone = cell()
-            self.assertEqual((undone.get("undo_depth"), undone.get("undo_cursor")), (1, 0),
+            self.assertEqual((undone.get("undo_depth"), undone.get("undo_cursor")),
+                             (edited.get("undo_depth"), edited.get("undo_cursor") - 1),
                              "undo is not the step Ctrl+Z lands on: depth/cursor %r -> %r"
                              % ((edited.get("undo_depth"), edited.get("undo_cursor")),
                                 (undone.get("undo_depth"), undone.get("undo_cursor"))))
             self.assertEqual(run("redo").get("exit_code"), 0, "the same step (redo) is refused without a window")
             redone = cell()
-            self.assertEqual((redone.get("undo_depth"), redone.get("undo_cursor")), (1, 1),
+            self.assertEqual((redone.get("undo_depth"), redone.get("undo_cursor")),
+                             (undone.get("undo_depth"), undone.get("undo_cursor") + 1),
                              "redo is not the step Ctrl+Shift+Z lands on: depth/cursor %r -> %r"
                              % ((undone.get("undo_depth"), undone.get("undo_cursor")),
                                 (redone.get("undo_depth"), redone.get("undo_cursor"))))
@@ -388,21 +408,35 @@ class TheKeymapAndTheWindowKeyTest(unittest.TestCase):
 
     # 四、撤销 / 重做菜单项的可按状态读撤销栈深度
     def test_the_undo_and_redo_rows_are_unusable_exactly_while_there_is_nothing_to_do(self):
-        wanted = {"empty": ((0, 0), {UNDO: False, REDO: False}),
-                  "edited": ((1, 1), {UNDO: True, REDO: False}),
-                  "last": ((1, 0), {UNDO: False, REDO: True})}
+        """那两个行能不能按，说的是栈自己那两格：游标下面没有一条时撤销按不动，游标顶上没有一条时重做按不动。
+
+        三条读数各站一种栈（空的 / 满满的 / 退到底的），期望是"行与它那一步同真同假"，不是某两个绝对数。
+        """
         problems = []
-        for name, (state, enabled) in wanted.items():
+        for name in ("empty", "edited", "last"):
             payload = keymap(self.proc, name)
+            stack = cells(self.proc, name)
+            depth, cursor = stack.get("depth"), stack.get("cursor")
+            if not isinstance(depth, int) or not isinstance(cursor, int):
+                problems.append("the %s session reports no undo stack at all: %r" % (name, stack))
+                continue
+            enabled = {UNDO: cursor > 0, REDO: depth > cursor}
             observed = {action: row_of(payload, action).get("menu_row_enabled") for action in (UNDO, REDO)}
             if observed != enabled:
-                problems.append("the %s session (%r) reports its undo / redo rows as %r: %r"
-                                % (name, state, observed, enabled))
+                problems.append("the %s session (depth %r / cursor %r) reports its undo / redo rows as %r, and"
+                                " there are %d step(s) below the cursor and %d above it: %r"
+                                % (name, depth, cursor, observed, cursor, depth - cursor, payload))
+        empty, last = cells(self.proc, "empty"), cells(self.proc, "last")
+        if (empty.get("depth"), empty.get("cursor")) != (0, 0):
+            problems.append("the first of the three sessions is not the empty stack this arm needs: %r" % (empty,))
+        if last.get("cursor") != 0:
+            problems.append("the last of the three sessions did not step all the way back: %r" % (last,))
         after = menu_rows(self.proc, after=True)
         live = {action: (after.get(action) or {}).get("enabled") for action in (UNDO, REDO)}
         if live != {UNDO: False, REDO: True}:
             problems.append("the menu table at the end of the run reports %r, and the undo stack stands at"
-                            " depth 1 / cursor 0 (nothing above the cursor, one step below it)" % (live,))
+                            " depth %r / cursor %r (nothing below the cursor, steps above it): %r"
+                            % (live, last.get("depth"), last.get("cursor"), after))
         self.assertEqual(problems, [], "\n".join(problems))
 
     # 五、焦点在文本输入框时按键归输入框

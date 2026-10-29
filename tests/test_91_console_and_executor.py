@@ -21,6 +21,7 @@ from test_13_gui_shell import launch_key, produces_product, SAME_COMMAND  # noqa
 from api_json_support import entry_listing_text, entry_page_text  # noqa: E402
 from account_declaration_support import the_operator_face  # noqa: E402
 from gui_entries_support import declared_params_of, rendered_params  # noqa: E402
+from door_support import door_script  # noqa: E402
 
 import hashing  # noqa: E402
 import tmp_root
@@ -137,8 +138,7 @@ def run_ops(*lines):
 
 
 def opened(*lines):
-    return run_ops("mmdm.invoke_operator('open_model', path=%r)['data']" % MODEL,
-                   "mmdm.invoke_operator('open_motion', path=%r)['data']" % MOTION, *lines)
+    return run_ops(*door_script(MODEL, MOTION).strip().split("\n"), *lines)
 
 
 def console_lines(proc):
@@ -148,6 +148,20 @@ def console_lines(proc):
         if match:
             out[int(match.group("index"))] = match.groupdict()
     return out
+
+
+SESSION_STATE = re.compile(r"^\[STATE\] window app-session (?P<fields>.*)$")
+SESSION_FIELD = re.compile(r"(?P<key>[a-z_]+)=(?P<value>'[^']*'|\S+)")
+
+
+def session_state_of(proc):
+    """探针最后那一格会话状态（产品自己印的 [STATE] 行）。"""
+    for line in (proc.stdout or "").splitlines():
+        match = SESSION_STATE.match(line.strip())
+        if match is not None:
+            return dict((found.group("key"), found.group("value").strip("'"))
+                        for found in SESSION_FIELD.finditer(match.group("fields")))
+    raise AssertionError("this run printed no [STATE] line at all:\n%s" % fold(text_of(proc)))
 
 
 def step_rows(proc):
@@ -217,13 +231,19 @@ class TheViewMenuTogglesThePanelTest(unittest.TestCase):
     def setUpClass(cls):
         cls.probe = opened(trigger(CONSOLE_ACTION), trigger(CONSOLE_ACTION),
                          trigger(CONSOLE_ACTION))
-        cls.readings = [fields["visible"]
-                        for _index, fields in sorted(console_lines(cls.probe).items())]
+        cls.readings = dict((index, fields["visible"]) for index, fields in console_lines(cls.probe).items())
+        cls.toggles = [row["index"] for row in step_rows(cls.probe) if row["op"].startswith("trigger_action")]
 
     def test_one_toggle_lights_it_and_the_next_one_hides_it(self):
-        self.assertEqual(self.readings, ["0", "0", "1", "0", "1"],
-                         "View -> Console: off by default, one click on, one click off, one click on (live widget readings; the first two"
-                         "are the load-model and load-motion ops, they have nothing to do with the console): %r" % self.readings)
+        #   开场那几步（空工程 -> 追加一份模型 -> 装上动作）与面板无关：先读它们留下的那一格，再看三次点击。
+        door_steps = [index for index in sorted(self.readings) if index not in self.toggles]
+        self.assertTrue(door_steps, "this run printed no console reading for the opening steps: %r" % (self.readings,))
+        self.assertEqual([self.readings[index] for index in door_steps], ["0"] * len(door_steps),
+                         "the console panel does not start hidden (the opening steps already show it): %r"
+                         % (self.readings,))
+        self.assertEqual([self.readings[index] for index in self.toggles], ["1", "0", "1"],
+                         "View -> Console: one click on, one click off, one click on (live widget readings over the"
+                         " three toggles): %r" % (self.readings,))
 
 class TheHeadlessOpFeedsTheConsoleItselfTest(unittest.TestCase):
     """控制台那条 op 走到面板本身，面板里那个命名空间是跨执行留住的那一份。
@@ -457,17 +477,21 @@ class TheConsoleDrivesTheSessionInFrontOfTheUserTest(unittest.TestCase):
                          " the same thing)")
 
     def test_the_undo_stack_is_the_one_the_menu_path_uses(self):
+        #   开场那几步留下的条数由产品自己报：这一条判的是"按下的那一下恰好涨一条、撤销与重做各走一格"。
+        before = self.state_at(self.console_indexes()[2])
         pressed = self.state_at(self.console_indexes()[3])
-        self.assertEqual(pressed.get("undo_depth"), "1",
-                         "the key the console pressed did not go onto the undo stack")
+        depth = int(before.get("undo_depth")) + 1
+        self.assertEqual(int(pressed.get("undo_depth")), depth,
+                         "the key the console pressed did not go onto the undo stack (%r -> %r)"
+                         % (before.get("undo_depth"), pressed.get("undo_depth")))
         undone = [row for row in self.rows if row["action"] == UNDO_ACTION][0]
-        self.assertEqual(undone["state_fields"].get("undo_cursor"), "0",
+        self.assertEqual(int(undone["state_fields"].get("undo_cursor")), depth - 1,
                          "the menu undo did not undo the step the console pushed: %s" % fold(undone["message"]))
         redone = [row for row in self.rows if row["action"] == REDO_ACTION][0]
-        self.assertEqual(redone["state_fields"].get("undo_cursor"), "1",
+        self.assertEqual(int(redone["state_fields"].get("undo_cursor")), depth,
                          "Edit -> Redo did not redo the step the console undid: %s" % fold(redone["message"]))
         back = self.state_at(self.console_indexes()[-1])
-        self.assertEqual(back.get("undo_cursor"), "0",
+        self.assertEqual(int(back.get("undo_cursor")), depth - 1,
                          "the cursor is wrong after the console undid the step the menu redid (that means two stacks)")
 
     def test_an_export_from_the_console_really_writes_the_product(self):
@@ -508,10 +532,15 @@ class TheMissingWindowIsRefusedByNameTest(unittest.TestCase):
         self.assertEqual(line["account_delta"], "0",
                          "the missing-window refusal touched the session account: %s" % fold(line["message"]))
         self.assertEqual(line["record_delta"], "1", fold(line["message"]))
-        wanted = (("frame", "0"), ("undo_depth", "0"), ("undo_cursor", "0"),
-                  ("selected_bone", "-1"), ("bones", "4"))
-        for field, value in wanted:
-            self.assertEqual(line["state_fields"].get(field), value,
+        earlier = [row for row in step_rows(self.proc) if row["index"] < line["index"]]
+        if not earlier:
+            raise AssertionError("this run printed no step before the refused one, so 'the refusal changed"
+                                 " nothing' has nothing to be compared with: %s" % fold(line["message"]))
+        wanted = dict((field, earlier[-1]["state_fields"].get(field))
+                      for field in ("undo_depth", "undo_cursor"))
+        wanted.update({"frame": "0", "selected_bone": "-1", "bones": "4"})
+        for field in sorted(wanted):
+            self.assertEqual(line["state_fields"].get(field), wanted[field],
                              "the missing-window refusal changed the session's %s (a refusal = nothing was done)" % field)
 
 class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
@@ -548,9 +577,15 @@ class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
                            % text_of(self.proc))
 
     def test_the_session_source_group_really_had_an_effect(self):
-        self.assertIn("frames 0..40", self.proc.stdout,
-                      "the motion did not really load into this session (--motion accepted it and ignored it = silently dropped): %s"
-                      % text_of(self.proc))
+        #   读的是探针最后那一格会话状态（产品自己的读数），不是那句散文：动作装进去了就是 load_end > 0。
+        state = session_state_of(self.proc)
+        self.assertEqual(state.get("has_motion"), "1",
+                         "the motion did not really load into this session (--motion accepted it and ignored it"
+                         " = silently dropped): %s" % fold(text_of(self.proc)))
+        self.assertTrue(int(state.get("load_end") or 0) > 0, state)
+        self.assertEqual(state.get("end"), state.get("load_end"),
+                         "the live end of a session that was handed a motion is that motion's last frame: %r"
+                         % (state,))
         listed = run_gui("--help").stdout
         self.assertIn(SCRIPT_ENTRY, listed, "the script entry must be a **visible** entry (the one a user would type themselves)")
 
@@ -562,12 +597,18 @@ class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
                         console_call("mmdm.invoke_operator('undo')['data']"))
         rows = [r for r in step_rows(window) if r["op"].startswith(CONSOLE_OPERATOR)]
         final = rows[-1]["state_fields"]
-        wanted = (("frame", "3"), ("selected_bone", "1"), ("undo_depth", "1"),
-                  ("undo_cursor", "0"), ("bones", "4"), ("has_session", "1"))
+        wanted = (("frame", "3"), ("selected_bone", "1"), ("bones", "4"), ("has_session", "1"))
         problems = ["%s: the console path read %r, wanted %r" % (key, final.get(key), value)
                     for key, value in wanted if final.get(key) != value]
+        #   栈那两格由脚本那一侧自己印出来（同一个开场、同一串调用），两边的绝对值由产品给，不经由这一侧。
+        found = re.search(r"^UNDO (?P<depth>\d+) (?P<cursor>\d+)$", self.proc.stdout, re.M)
+        self.assertIsNotNone(found, "the script-entry side printed no UNDO line: %s" % fold(text_of(self.proc)))
+        for key, value in (("undo_depth", found.group("depth")), ("undo_cursor", found.group("cursor"))):
+            if final.get(key) != value:
+                problems.append("%s: the console path read %r, and the script-entry side reads %r"
+                                % (key, final.get(key), value))
         self.assertEqual(problems, [], "the session readings on the console path do not match the script-entry run: %s" % problems)
-        self.assertIn("undo=1/0 frame=3", self.proc.stdout,
+        self.assertIn("undo=%s/%s frame=3" % (found.group("depth"), found.group("cursor")), self.proc.stdout,
                       "the final session reading on the script-entry side differs from the console side: %s" % text_of(self.proc))
 
     def test_a_session_that_cannot_open_is_refused_and_the_script_never_runs(self):

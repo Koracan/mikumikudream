@@ -23,6 +23,7 @@ if os.path.join(ROOT, "tools") not in sys.path:
 from test_13_gui_shell import gui_environment   # noqa: E402
 from test_92_control_port import Port           # noqa: E402
 from control_port_support import WINDOW_OP, run_cli   # noqa: E402
+from door_support import door_script             # noqa: E402
 
 import hashing                                  # noqa: E402
 import tmp_root                                 # noqa: E402
@@ -275,6 +276,10 @@ def probe_script(lines):
     return path
 
 
+def door_lines(model, motion=None):
+    return door_script(model, motion).strip().split("\n")
+
+
 def run_probe(*lines, **kwargs):
     if kwargs:
         raise TypeError("run_probe got a surplus keyword argument: %r" % (kwargs,))
@@ -301,11 +306,9 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
             raise AssertionError("the window opened no control port at all: %s" % fold("\n".join(cls.port.lines)))
         cls.injection_warning = injection_lines(cls.port.lines)
         cls.poll_ms = int(json.loads(run_cli("--api-json").stdout)["control_port"]["poll_interval_ms"])
-        for label, code in (("open_model", "mmdm.invoke_operator('open_model', path=%r)['data']" % PENDULUM_MODEL),
-                            ("open_motion", "mmdm.invoke_operator('open_motion', path=%r)['data']" % PENDULUM_MOTION)):
-            answer = cls.run_script(code)
-            if not answer.get("ok"):
-                raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
+        answer = cls.run_script(door_script(PENDULUM_MODEL, PENDULUM_MOTION))
+        if not answer.get("ok"):
+            raise AssertionError("the door did not run: %s" % fold(json.dumps(answer)))
         cls.opened = cls.state()
 
         cls.hidden_phases_before = cls.phases()
@@ -389,7 +392,7 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
         cls.empty_after = cls.widgets()
         cls.empty_phases_after = cls.phases()
         cls.empty_delta = phase_delta(cls.empty_phases_before, cls.empty_phases_after)
-        cls.reloaded = [cls.run_script("mmdm.invoke_operator('open_model', path=%r)['data']" % PENDULUM_MODEL),
+        cls.reloaded = [cls.run_script("mmdm.invoke_operator('import_model', path=%r)['data']" % PENDULUM_MODEL),
                         cls.run_script("mmdm.invoke_operator('open_motion', path=%r)['data']" % PENDULUM_MOTION)]
         cls.reload_phases_before = cls.phases()
         cls.reload_before = cls.widgets()
@@ -566,14 +569,14 @@ class TheFramePushCarriesItsPhysicsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         os.makedirs(TMP, exist_ok=True)
-        cls.ops = ["mmdm.invoke_operator('open_model', path=%r)" % PENDULUM_MODEL,
-                   "mmdm.invoke_operator('open_motion', path=%r)" % PENDULUM_MOTION,
-                   "mmdm.invoke_operator('set_preview', name=%r)" % REAL_TIME,
-                   frame_call(0),
-                   play_call(PLAY_TICKS)]
+        cls.ops = door_lines(PENDULUM_MODEL, PENDULUM_MOTION) + [
+            "mmdm.invoke_operator('set_preview', name=%r)" % REAL_TIME,
+            frame_call(0),
+            play_call(PLAY_TICKS)]
         cls.proc = run_probe(*cls.ops)
         cls.blob = (cls.proc.stdout or "") + (cls.proc.stderr or "")
-        cls.printed_ops = ["open_model path=%s" % PENDULUM_MODEL,
+        cls.printed_ops = ["new_project",
+                           "import_model path=%s" % PENDULUM_MODEL,
                            "open_motion path=%s" % PENDULUM_MOTION,
                            "set_preview name=%s" % REAL_TIME,
                            frame_label(0),

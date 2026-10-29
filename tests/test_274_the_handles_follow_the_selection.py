@@ -47,6 +47,7 @@ for _extra in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _extra)
 
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
+from door_support import door  # noqa: E402
 from test_152_one_command_one_png import png_pixels  # noqa: E402
 from test_156_the_window_shows_the_grid_the_axes_and_the_handles import (  # noqa: E402
     HANDLE_LENGTH, HANDLE_REACH, bone_pixel_of, handles_near, hues_of, pixels_in, viewport_of)
@@ -156,11 +157,16 @@ def dump(name, slots, injected=False):
 
 # --- 窗口那一半：探针 [GIZMO] 行上的同一组格，加一张整窗 PNG ---------------------------------------
 
+#   开场那几下（空工程 -> 追加这份模型）占最前面 OPENED 个位置，探针自己那一步（拍 PNG 那一趟）紧跟
+#   其后，脚本里自己写的那几下再从 OPENED + 1 起算。下面的 op 号都由 OPENED 加出来，不写死。
+OPENED = len(tuple(door(model_path())))
+
 SCRIPT_HEAD = """
 import json
 import mmdm
 
 MODEL = %s
+DOOR = %s
 
 def trying(name, **params):
     try:
@@ -179,12 +185,16 @@ def cells():
     state = trying("state")["data"] or {}
     return dict((name, state.get(name)) for name in
                 ("candidate_poses", "gesture_bones", "selected_bones", "undo_depth", "undo_cursor", "frame"))
-""" % json.dumps(model_path())
+_opened = {}
+for _name, _params in DOOR:
+    _opened = trying(_name, **_params)
+say("open", _opened)
+say("opened", cells())
+""" % (json.dumps(model_path()), repr(tuple(door(model_path()))))
 
 #   两样都行的那一臂：先看只能转的那一根（平移族不画），再看两样都行的这一根（同一个 g 键起手成功），
 #   再看三根一组（能动 1、不能 2），最后站回两样都行的这一根上留一张画面。
 SCRIPT_BOTH = SCRIPT_HEAD + """
-say("open", trying("open_model", path=MODEL))
 say("place", trying("gizmo_mouse", phase="move", x=%r, y=%r))
 say("turns", trying("select_row", row="bone:%d", mode="replace"))
 say("turns_g", trying("viewport_key", key="g"))
@@ -202,7 +212,7 @@ say("pixel", trying("pixel_of", bone=%d))
 
 #   一根都做不到的那一臂：同一串 g / r 两个键都被整条拒绝并点名，然后留一张画面。
 SCRIPT_STILL = SCRIPT_HEAD + """
-say("open", trying("open_model", path=MODEL))
+
 say("place", trying("gizmo_mouse", phase="move", x=%r, y=%r))
 say("still", trying("select_row", row="bone:%d", mode="replace"))
 say("still_g", trying("viewport_key", key="g"))
@@ -358,8 +368,8 @@ def picture_problems(label, cells, handle_near, ring):
     return problems
 
 
-def refusal_problems(label, answer, after, bone_name):
-    """整条拒绝并点名：不是 ok、名中有这根骨、候选姿势与撤销栈一格没动。"""
+def refusal_problems(label, answer, after, bone_name, opened=None):
+    """整条拒绝并点名：不是 ok、名中有这根骨、候选姿势与撤销栈一格没动（栈那两格与开场那一刻相同）。"""
     problems = []
     said = (answer or {}).get("said") or ""
     if (answer or {}).get("ok"):
@@ -373,9 +383,11 @@ def refusal_problems(label, answer, after, bone_name):
     state = after or {}
     if state.get("candidate_poses") != 0:
         problems.append("%s: the refused gesture held %r candidate pose(s)" % (label, state.get("candidate_poses")))
-    if state.get("undo_depth") != 0 or state.get("undo_cursor") != 0:
-        problems.append("%s: the refused gesture moved the undo stack (depth %r / cursor %r)"
-                        % (label, state.get("undo_depth"), state.get("undo_cursor")))
+    before = opened or {}
+    if (state.get("undo_depth"), state.get("undo_cursor")) != (before.get("undo_depth"), before.get("undo_cursor")):
+        problems.append("%s: the refused gesture moved the undo stack (%r / %r, it stood at %r / %r)"
+                        % (label, state.get("undo_depth"), state.get("undo_cursor"),
+                           before.get("undo_depth"), before.get("undo_cursor")))
     if state.get("gesture_bones"):
         problems.append("%s: the refused gesture names bones as being moved (%r)"
                         % (label, state.get("gesture_bones")))
@@ -472,8 +484,8 @@ class TheWindowArmsReadTheSameDecisionAndTheirPixelsTest(unittest.TestCase):
         return as_numbers(cells[op_index]), arm
 
     def test_the_cells_on_the_same_run_agree_about_what_is_drawn(self):
-        both, _ = self.read("both", 4)
-        still, _ = self.read("still", 2)
+        both, _ = self.read("both", OPENED + 4)
+        still, _ = self.read("still", OPENED + 2)
         print("[T274-window-both] %s" % (both,))
         print("[T274-window-still] %s" % (still,))
         problems = drawn_problems("the window arm, the 'both' bone", both, expectation((BOTH,)))
@@ -483,7 +495,7 @@ class TheWindowArmsReadTheSameDecisionAndTheirPixelsTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_one_bone_can_translate_and_the_other_two_cannot(self):
-        group, _ = self.read("both", 10)
+        group, _ = self.read("both", OPENED + 10)
         print("[T274-window-group] %s" % (group,))
         want = expectation(GROUP)
         problems = drawn_problems("the three-bone group", group, want)
@@ -497,7 +509,7 @@ class TheWindowArmsReadTheSameDecisionAndTheirPixelsTest(unittest.TestCase):
 
     def test_the_picture_holds_exactly_the_families_the_reading_names(self):
         problems = []
-        for name, op_index in (("both", 4), ("still", 2)):
+        for name, op_index in (("both", OPENED + 4), ("still", OPENED + 2)):
             cells, arm = self.read(name, op_index)
             viewport = viewport_of(arm["text"])
             pixel = bone_pixel_of(arm["text"])
@@ -514,13 +526,15 @@ class TheWindowArmsReadTheSameDecisionAndTheirPixelsTest(unittest.TestCase):
     def test_the_gesture_still_starts_and_is_refused_by_name_where_no_family_is_drawn(self):
         arm = self.green("still")
         tags = tags_of(arm["text"])
-        for tag in ("still", "still_g", "still_r", "after", "pixel"):
+        for tag in ("still", "still_g", "still_r", "after", "pixel", "opened"):
             self.assertIn(tag, tags, "the 'still' window arm printed no %r reading: %s"
                           % (tag, arm["text"][-2500:]))
         print("[T274-gesture] g -> %s" % (tags["still_g"].get("said"),))
         print("[T274-gesture] r -> %s" % (tags["still_r"].get("said"),))
-        problems = refusal_problems("the g gesture on 'still'", tags["still_g"], tags["after"], "still")
-        problems += refusal_problems("the r gesture on 'still'", tags["still_r"], tags["after"], "still")
+        problems = refusal_problems("the g gesture on 'still'", tags["still_g"], tags["after"], "still",
+                                    tags.get("opened"))
+        problems += refusal_problems("the r gesture on 'still'", tags["still_r"], tags["after"], "still",
+                                     tags.get("opened"))
         both = tags_of(self.green("both")["text"])
         self.assertIn("both_g", both, "the 'both' window arm printed no g reading: %s"
                       % (self.arms["both"]["text"][-2500:]))

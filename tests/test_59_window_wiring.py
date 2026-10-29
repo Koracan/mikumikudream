@@ -33,6 +33,7 @@ if os.path.join(ROOT, "tools") not in sys.path:
 
 from test_13_gui_shell import gui_environment, launch_key, produces_product, SAME_COMMAND  # noqa: E402
 from account_declaration_support import the_operator_face  # noqa: E402
+from door_support import door_script  # noqa: E402
 import hashing  # noqa: E402
 import ground_truth as gt  # noqa: E402
 
@@ -157,6 +158,10 @@ def script_file(lines):
             handle.write(script_source(lines))
         os.replace(scratch, path)
     return path
+
+
+def door_lines(model, motion=None):
+    return door_script(model, motion).strip().split("\n")
 
 
 def run_script_probe(*lines, **kwargs):
@@ -411,8 +416,7 @@ def the_trigger_all_run():
         return _TRIGGER_ALL_RUN
     triggers = ["undo", "redo"] + [name.split("mmdm_action_")[1] for name in ACTIONS
                                    if name not in ("mmdm_action_undo", "mmdm_action_redo")]
-    calls = ["mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL,
-             "mmdm.invoke_operator('open_motion', path=%r)" % FIXTURE_MOTION]
+    calls = door_lines(FIXTURE_MODEL, FIXTURE_MOTION)
     for trigger in triggers:
         if trigger == "keypose":
             calls.append("mmdm.invoke_operator('select_bone', index=0)")
@@ -484,17 +488,23 @@ class EveryTriggerProducesExactlyOneLogLineTest(unittest.TestCase):
         self.assertEqual(int(match.group("account_lines")) + int(match.group("record_lines")),
                          len(self.calls), self.blob)
 
+    #   这两条判的是"撤销与重做各走一格游标"，不是游标从 0 到 1：开场那几格留下几条由产品自己说，
+    #   这里读的是它自己那两格之差。
     def test_undo_and_redo_really_walk_the_cursor_over_the_load_time_edit(self):
-        opened = one_step(self.proc, 1)
-        self.assertEqual(opened["state_fields"]["undo_depth"], "1", opened["raw"])
-        self.assertEqual(opened["state_fields"]["undo_cursor"], "1", opened["raw"])
-        undone = one_step(self.proc, 2)
+        opened = one_step(self.proc, len(door_lines(FIXTURE_MODEL, FIXTURE_MOTION)) - 1)
+        depth = int(opened["state_fields"]["undo_depth"])
+        cursor = int(opened["state_fields"]["undo_cursor"])
+        self.assertGreaterEqual(depth, 1, "the session opened with an empty undo stack, so this arm would"
+                                          " judge nothing: %s" % opened["raw"])
+        self.assertEqual(cursor, depth, "the opened session is not standing on the top of its own stack: %s"
+                         % opened["raw"])
+        undone = one_step(self.proc, len(door_lines(FIXTURE_MODEL, FIXTURE_MOTION)))
         self.assertEqual((undone["ok"], undone["status"]), ("1", "ok"), undone["raw"])
-        self.assertEqual(undone["state_fields"]["undo_cursor"], "0", undone["raw"])
-        self.assertEqual(undone["state_fields"]["undo_depth"], "1", undone["raw"])
-        redone = one_step(self.proc, 3)
+        self.assertEqual(undone["state_fields"]["undo_cursor"], str(cursor - 1), undone["raw"])
+        self.assertEqual(undone["state_fields"]["undo_depth"], str(depth), undone["raw"])
+        redone = one_step(self.proc, len(door_lines(FIXTURE_MODEL, FIXTURE_MOTION)) + 1)
         self.assertEqual((redone["ok"], redone["status"]), ("1", "ok"), redone["raw"])
-        self.assertEqual(redone["state_fields"]["undo_cursor"], "1", redone["raw"])
+        self.assertEqual(redone["state_fields"]["undo_cursor"], str(cursor), redone["raw"])
 
 
 class TheRowLandsOnTheOperatorAndNotOnTheSessionItselfTest(unittest.TestCase):
@@ -521,17 +531,16 @@ class TheRowLandsOnTheOperatorAndNotOnTheSessionItselfTest(unittest.TestCase):
 class SessionStateAndUploadBytesTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.proc = run_script_probe("mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL,
-                             "mmdm.invoke_operator('open_motion', path=%r)" % FIXTURE_MOTION,
-                             "mmdm.invoke_operator('set_frame', frame=0)",
-                             "mmdm.invoke_operator('set_frame', frame=5)",
-                             "mmdm.invoke_operator('select_bone', index=3)")
+        cls.proc = run_script_probe(*door_lines(FIXTURE_MODEL, FIXTURE_MOTION),
+                                    "mmdm.invoke_operator('set_frame', frame=0)",
+                                    "mmdm.invoke_operator('set_frame', frame=5)",
+                                    "mmdm.invoke_operator('select_bone', index=3)")
         cls.blob = text_of(cls.proc)
 
     def test_the_session_cells_are_reported_as_they_are(self):
         self.assertEqual(self.proc.returncode, 0, self.blob)
         self.assertNotIn("[FAIL]", self.blob)
-        opened = one_step(self.proc, 0)
+        opened = one_step(self.proc, 1)
         state = opened["state_fields"]
         self.assertEqual((opened["ok"], opened["status"]), ("1", "ok"), opened["raw"])
         self.assertEqual(state["has_session"], "1", opened["raw"])
@@ -541,13 +550,13 @@ class SessionStateAndUploadBytesTest(unittest.TestCase):
         self.assertEqual(state["bones"], str(FIXTURE_BONES), opened["raw"])
         self.assertEqual(state["frame"], "0", opened["raw"])
         self.assertIn(FIXTURE_MODEL, opened["message"], opened["raw"])
-        motion = one_step(self.proc, 1)
+        motion = one_step(self.proc, 2)
         state = motion["state_fields"]
         self.assertEqual((motion["ok"], motion["status"]), ("1", "ok"), motion["raw"])
         self.assertEqual(state["has_motion"], "1", motion["raw"])
         self.assertEqual(state["end"], str(FIXTURE_END), motion["raw"])
         self.assertEqual(state["load_end"], str(FIXTURE_END), motion["raw"])
-        bone = one_step(self.proc, 4)
+        bone = one_step(self.proc, 5)
         state = bone["state_fields"]
         self.assertEqual((bone["ok"], bone["status"]), ("1", "ok"), bone["raw"])
         self.assertEqual(state["selected_bone"], "3", bone["raw"])
@@ -555,15 +564,15 @@ class SessionStateAndUploadBytesTest(unittest.TestCase):
         self.assertIn(state["selected_name"], bone["message"], bone["raw"])
 
     def test_scrubbing_moves_the_frame_and_the_bytes(self):
-        first = one_step(self.proc, 2)
-        second = one_step(self.proc, 3)
+        first = one_step(self.proc, 3)
+        second = one_step(self.proc, 4)
         self.assertEqual(first["state_fields"]["frame"], "0", first["raw"])
         self.assertEqual(second["state_fields"]["frame"], "5", second["raw"])
         for step in (first, second):
             self.assertRegex(step["upload"], BATCH_IDENTITY, "the identity of the batch to upload is malformed: %s" % step["raw"])
             self.assertEqual(int(step["upload_frame"]), int(step["state_fields"]["frame"]),
                              "the bytes to upload must belong to the frame the session is currently on: %s" % step["raw"])
-        self.assertNotEqual(batch_digests(self.proc, 2), batch_digests(self.proc, 3),
+        self.assertNotEqual(batch_digests(self.proc, 3), batch_digests(self.proc, 4),
                             "the bytes of frame 0 and frame 5 **must** differ (the picture follows the frame):\n%s\n%s"
                             % (first["raw"], second["raw"]))
         checked = 0
@@ -578,23 +587,22 @@ class SessionStateAndUploadBytesTest(unittest.TestCase):
     def test_the_real_character_and_the_real_motion_move_the_picture(self):
         model = repo_relative(gt.require_miku())
         motion = repo_relative(gt.require_lamb())
-        proc = run_script_probe("mmdm.invoke_operator('open_model', path=%r)" % model,
-                         "mmdm.invoke_operator('open_motion', path=%r)" % motion,
-                         "mmdm.invoke_operator('set_frame', frame=0)",
-                         "mmdm.invoke_operator('set_frame', frame=10)")
+        proc = run_script_probe(*door_lines(model, motion),
+                                "mmdm.invoke_operator('set_frame', frame=0)",
+                                "mmdm.invoke_operator('set_frame', frame=10)")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
-        opened = one_step(proc, 1)
+        opened = one_step(proc, 2)
         state = opened["state_fields"]
         self.assertEqual(state["has_model"], "1", opened["raw"])
         self.assertEqual(state["has_motion"], "1", opened["raw"])
         self.assertEqual(state["bones"], "206", "the bone count of TDA ミク must be 206: %s" % opened["raw"])
         self.assertGreater(int(state["end"]), 0, opened["raw"])
-        frame0 = one_step(proc, 2)
-        frame10 = one_step(proc, 3)
+        frame0 = one_step(proc, 3)
+        frame10 = one_step(proc, 4)
         self.assertGreater(int(frame10["upload_vertices"]), 20000, frame10["raw"])
         self.assertEqual(frame10["viewport"], frame10["upload"], frame10["raw"])
-        self.assertNotEqual(batch_digests(proc, 2), batch_digests(proc, 3),
+        self.assertNotEqual(batch_digests(proc, 3), batch_digests(proc, 4),
                             "on the real model and the real motion, the bytes of frame 0 and frame 10 must differ:\n%s\n%s"
                             % (frame0["raw"], frame10["raw"]))
 
@@ -602,10 +610,9 @@ class SessionStateAndUploadBytesTest(unittest.TestCase):
 class FailurePathsTest(unittest.TestCase):
     def test_a_model_or_a_motion_that_does_not_exist_is_named_and_leaves_the_previous_session_alone(self):
         missing_model = "assets/fixtures/no-such-model-anywhere.pmx"
-        proc = run_script_probe("mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL,
-                         "mmdm.invoke_operator('open_motion', path=%r)" % FIXTURE_MOTION,
-                         "mmdm.invoke_operator('select_bone', index=3)",
-                         "mmdm.invoke_operator('open_model', path=%r)" % missing_model)
+        proc = run_script_probe(*door_lines(FIXTURE_MODEL, FIXTURE_MOTION),
+                                "mmdm.invoke_operator('select_bone', index=3)",
+                                "mmdm.invoke_operator('import_model', path=%r)" % missing_model)
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, "a model that cannot be opened must give a non-zero rc:\n%s" % blob)
         self.assertIn(missing_model, blob, "the error must name that path:\n%s" % blob)
@@ -616,9 +623,8 @@ class FailurePathsTest(unittest.TestCase):
         self.assertEqual(last["state_fields"]["selected_bone"], "3", last["raw"])
 
         missing_motion = "assets/fixtures/no-such-motion-anywhere.vmd"
-        proc = run_script_probe("mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL,
-                         "mmdm.invoke_operator('open_motion', path=%r)" % FIXTURE_MOTION,
-                         "mmdm.invoke_operator('open_motion', path=%r)" % missing_motion)
+        proc = run_script_probe(*door_lines(FIXTURE_MODEL, FIXTURE_MOTION),
+                                "mmdm.invoke_operator('open_motion', path=%r)" % missing_motion)
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         self.assertIn(missing_motion, blob, blob)
@@ -644,23 +650,22 @@ class FailurePathsTest(unittest.TestCase):
         self.assertEqual(step["state_fields"]["frame"], "0",
                          "the refused scrub moved the cursor: %s" % step["raw"])
 
-        proc = run_script_probe("mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL,
-                         "mmdm.invoke_operator('open_motion', path=%r)" % FIXTURE_MOTION,
-                         "mmdm.invoke_operator('set_frame', frame=%d)" % (FIXTURE_END + 1))
+        proc = run_script_probe(*door_lines(FIXTURE_MODEL, FIXTURE_MOTION),
+                                "mmdm.invoke_operator('set_frame', frame=%d)" % (FIXTURE_END + 1))
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         last = steps(proc)[-1]
         self.assertEqual(last["ok"], "0", last["raw"])
         self.assertEqual(last["state_fields"]["frame"], "0", "an out-of-range scrub moved the cursor: %s" % last["raw"])
 
-        proc = run_script_probe("mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL,
-                         "mmdm.invoke_operator('select_bone', index=%d)" % (FIXTURE_BONES + 5))
+        proc = run_script_probe("mmdm.invoke_operator('import_model', path=%r)" % FIXTURE_MODEL,
+                                "mmdm.invoke_operator('select_bone', index=%d)" % (FIXTURE_BONES + 5))
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         self.assertEqual(steps(proc)[-1]["state_fields"]["selected_bone"], "-1", blob)
 
-        proc = run_script_probe("mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL,
-                         "mmdm.invoke_operator('undo')")
+        #   空工程（0 份模型）的撤销栈是空的：一条按不动的请求在这里被按名拒绝。
+        proc = run_script_probe("mmdm.invoke_operator('undo')")
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         last = steps(proc)[-1]
@@ -669,9 +674,9 @@ class FailurePathsTest(unittest.TestCase):
 
 
 class FileDialogInjectionTest(unittest.TestCase):
-    #   一个空路径就是"打开那个对话框"（就是 open_model 收到一个空 path 这件事）
+    #   一个空路径就是"打开那个对话框"（就是 import_model 收到一个空 path 这件事）
     def test_the_dialog_only_ever_runs_off_an_injected_answer(self):
-        proc = run_script_probe("mmdm.invoke_operator('open_model', path='')",
+        proc = run_script_probe("mmdm.invoke_operator('import_model', path='')",
                          "mmdm.invoke_operator('open_motion', path='')",
                          "mmdm.invoke_operator('set_frame', frame=0)",
                          env={"MMDM_FILE_DIALOG_ANSWERS": FIXTURE_MODEL + ";" + FIXTURE_MOTION})
@@ -683,8 +688,8 @@ class FileDialogInjectionTest(unittest.TestCase):
             self.assertEqual(step["account_delta"], "1", step["raw"])
             self.assertEqual(step["record_delta"], "0", step["raw"])
 
-        proc = run_script_probe("mmdm.invoke_operator('open_model', path='')",
-                         env={"MMDM_FILE_DIALOG_ANSWERS": ";"})
+        proc = run_script_probe("mmdm.invoke_operator('import_model', path='')",
+                                env={"MMDM_FILE_DIALOG_ANSWERS": ";"})
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, "an empty queue must be a **refusal** (non-zero rc):\n%s" % blob)
         last = steps(proc)[-1]["state_fields"]
@@ -692,7 +697,7 @@ class FileDialogInjectionTest(unittest.TestCase):
         self.assertEqual(last["has_model"], "0", "the refused dialog loaded a model anyway: %s" % blob)
         self.assertEqual(last["instances"], "0", blob)
 
-        proc = run_script_probe("mmdm.invoke_operator('open_model', path='')")
+        proc = run_script_probe("mmdm.invoke_operator('import_model', path='')")
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         self.assertIn("$MMDM_FILE_DIALOG_ANSWERS", blob,

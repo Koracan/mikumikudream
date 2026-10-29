@@ -51,6 +51,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 from test_92_control_port import Port  # noqa: E402
+from door_support import door, door_script  # noqa: E402
 
 import tmp_root  # noqa: E402
 
@@ -152,8 +153,8 @@ def played(ticks):
     return {"ok": answer.get('ok'), "ticks": cells.get('ticks'),
             "widget_frame": cells.get('widget_frame'), "session_frame": cells.get('session_frame')}
 
-named('open_model', path=MODEL_PATH)
-named('open_motion', path=MOTION_PATH)
+for _name, _params in DOOR:
+    named(_name, **_params)
 named('set_preview', name='export')
 named('set_frame', frame=DRAG_NUMBER)
 named('select_bone', index=BONE_INDEX)
@@ -213,6 +214,7 @@ line("ride-after-child", child=world(CHILD), **state())
 '''
 
 WORLD_VALUES = (
+    ("DOOR", repr(tuple(door(MODEL, MOTION)))),
     ("MODEL_PATH", repr(MODEL)),
     ("MOTION_PATH", repr(MOTION)),
     ("DRAG_NUMBER", str(DRAG_FRAME)),
@@ -421,22 +423,24 @@ class TheDragFollowsEveryDisplayedFrameTest(unittest.TestCase):
     def test_the_undo_stack_grows_once_at_the_return_and_never_on_a_frame(self):
         """三：拖动中不涨、松手也不涨，回车恰一条，取消零条；写回缝一次手势只调一次。"""
         cells = self.cells
-        self.assertEqual(number(cells["cancel-before"], "undo_depth"), 0, cells["cancel-before"])
-        self.assertEqual(number(cells["cancel-during"], "undo_depth"), 0,
+        #   开场那几步留下的条数由产品自己报（CELL "opened" 就是它）：这里判的是之后每一步涨了几条。
+        base = number(cells["opened"], "undo_depth")
+        self.assertEqual(number(cells["cancel-before"], "undo_depth"), base, cells["cancel-before"])
+        self.assertEqual(number(cells["cancel-during"], "undo_depth"), base,
                          "the dragged frame of the cancelled gesture put something on the undo stack")
-        self.assertEqual(number(cells["cancel-after"], "undo_depth"), 0,
+        self.assertEqual(number(cells["cancel-after"], "undo_depth"), base,
                          "dropping the candidate left an undo entry: a drop writes nothing")
-        self.assertEqual(number(cells["drag-before"], "undo_depth"), 0)
-        self.assertEqual(number(cells["drag-frame-1"], "undo_depth"), 0,
+        self.assertEqual(number(cells["drag-before"], "undo_depth"), base)
+        self.assertEqual(number(cells["drag-frame-1"], "undo_depth"), base,
                          "a dragged frame put something on the undo stack: the candidate pose is not edit data")
-        self.assertEqual(number(cells["drag-frame-2"], "undo_depth"), 0)
-        self.assertEqual(number(cells["drag-after-release"], "undo_depth"), 0,
-                         "the release put something on the undo stack (depth %r): a release only ends the drag"
-                         % (cells["drag-after-release"]["undo_depth"],))
-        self.assertEqual(number(cells["drag-after"], "undo_depth"), 1,
-                         "the Return did not land exactly one undo entry (depth %r)"
-                         % cells["drag-after"]["undo_depth"])
-        self.assertEqual(number(cells["drag-undone"], "undo_depth"), 1)
+        self.assertEqual(number(cells["drag-frame-2"], "undo_depth"), base)
+        self.assertEqual(number(cells["drag-after-release"], "undo_depth"), base,
+                         "the release put something on the undo stack (depth %r, it was %r): a release only ends"
+                         " the drag" % (cells["drag-after-release"]["undo_depth"], base))
+        self.assertEqual(number(cells["drag-after"], "undo_depth"), base + 1,
+                         "the Return did not land exactly one undo entry (depth %r, it was %r)"
+                         % (cells["drag-after"]["undo_depth"], base))
+        self.assertEqual(number(cells["drag-undone"], "undo_depth"), base + 1)
         self.assertEqual(holding(cells["drag-after-release"]), ["支点"],
                          "the release left no candidate pose in the session (%r): the drag arm this criterion reads"
                          " was never open" % (cells["drag-after-release"].get("gesture_bones"),))
@@ -651,12 +655,11 @@ class TheCloseOutCostsHappenOnceTest(unittest.TestCase):
         cls.port = Port(label="t192-beats", env={"QT_QPA_PLATFORM": "windows"})
         if cls.port.port is None:
             raise AssertionError("the window opened no control port at all:\n%s" % "\n".join(cls.port.lines)[-4000:])
-        cls.script("mmdm.invoke_operator('open_model', path=%r)['data']\n"
-                   "mmdm.invoke_operator('open_motion', path=%r)['data']\n"
+        cls.script(door_script(MODEL, MOTION) +
                    "mmdm.invoke_operator('set_preview', name='export')['data']\n"
                    "mmdm.invoke_operator('set_frame', frame=%d)['data']\n"
                    "mmdm.invoke_operator('select_bone', index=%d)['data']\n"
-                   "print('OPEN', mmdm.invoke_operator('state')['data'])" % (MODEL, MOTION, DRAG_FRAME, BONE))
+                   "print('OPEN', mmdm.invoke_operator('state')['data'])" % (DRAG_FRAME, BONE))
         cls.pivot = cls.bracket("pivot", "mmdm.invoke_operator('pixel_of', bone=%d)['data']" % BONE)
         cls.press = cls.bracket(
             "press",

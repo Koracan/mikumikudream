@@ -2,8 +2,13 @@
 # -*- coding: utf-8 -*-
 """票 08：往场景里再放一个模型。
 
-判的是一条会话语义的动作：把一份 PMX 追加进场景、它成为新的当前模型。替换当前模型那个入口
-（open_model）行为不变——两条入口共用一份参数表，但只有一条会清场。
+判的是一条会话语义的动作：把一份 PMX 追加进场景、它成为新的当前模型。
+
+票 09 退场一条：「替换当前模型那个入口行为不变」—— 那个入口（open_model）已经不存在，它判的事实
+（按一次会把整个场景换成一份）没有对应的产品面了。删的理由：判一条已经不存在的入口，产品换一种同样
+正确的写法（把"导入模型"写成追加）时它只会红。重新立的条件：产品重新出现一个"清场并装载"的入口，
+且它自报这次装载落在了哪一份、清掉了几份。缺的覆盖：本模块只判追加，不判"清场"那一侧；
+"导入是追加"这一条由本模块的一、二、三、五与 test_281 判。
 
 五组读数，期望值都来自资产或产品自己写下的字节：
 一、在一个已有一个模型的会话上追加第二个：state 报 instances=2 且 model_index 落在新的那一个上
@@ -11,7 +16,8 @@
 二、追加完立刻存盘再打开：scene.models 两段都在，第二段的 reference 指向那份资产；产品再存回一次，
    两段与整份文档逐字节相同（比的是产品自己的两次输出）。
 三、追加的那一个的下标与 reference 都能被读数点名（select_bone --model 的答案与 state 的两格）。
-四、替换当前模型的那个入口行为不变：再来一次 open_model 之后场景里只有它一个。
+四、（票 09 退场：原来这里判"再来一次 open_model 之后场景里只有它一个"。那个入口已不存在，
+   见文件头。）
 五、追加一个读不进来的文件：具名拒绝，场景仍旧只有一个模型、撤销栈没动、一个字节没写（前后两次
    存盘的字节相同）；追加是一次可撤销的事务：撤销一次回到只有第一个模型的场景（存盘字节与追加前相同）。
 
@@ -37,6 +43,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 from test_248_a_multi_model_project_survives_the_round_trip import model_segments  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
+from door_support import door  # noqa: E402
 
 import tmp_root  # noqa: E402
 
@@ -124,8 +131,10 @@ class TheSceneTakesOneMoreModel(unittest.TestCase):
         port = PortOnAHostWithNoWindow("t258-" + os.path.basename(model))
         port.__enter__()
         self.addCleanup(port.close)
-        answer = self.ask(port, "open_model", path=model)
-        self.assertTrue(answer["ok"], "the model %s cannot be opened: %r" % (model, answer.get("text")))
+        for name, params in door(model):
+            answer = self.ask(port, name, **params)
+            self.assertTrue(answer["ok"], "the door's %s call for %s was refused: %r"
+                            % (name, model, answer.get("text")))
         return port
 
     def ask(self, port, operator, **params):
@@ -240,21 +249,6 @@ class TheSceneTakesOneMoreModel(unittest.TestCase):
                         % (first.get("text"),))
         self.assertIn("collision-pair.pmx", first["text"],
                       "the first model's reference is not the one the session started from: %r" % (first["text"],))
-
-    # ---- 四、替换当前模型那个入口行为不变 ------------------------------------------------------
-
-    def test_opening_another_model_still_replaces_the_scene(self):
-        port = self.a_session()
-        self.add(port, PAIR_B)
-        answer = self.ask(port, "open_model", path=PAIR)
-        self.assertTrue(answer["ok"], "the replacement entry refused a model it used to open: %r"
-                        % (answer.get("text"),))
-        state = self.state(port)
-        self.the_reading_names_the_model(state, 0, PAIR, self.names[0], 1)
-        saved = self.save(port, "replaced")
-        self.assertEqual(len(model_segments(saved)), 1,
-                         "after an open_model the scene holds %d model instance(s): the replacement entry turned "
-                         "into an append" % len(model_segments(saved)))
 
     # ---- 五、读不进来的文件：具名拒绝，场景不动，一个字节没写 ----------------------------------
 

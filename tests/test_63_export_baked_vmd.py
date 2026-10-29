@@ -184,8 +184,8 @@ def params_text(step):
 
 
 def two_commands(model, motion, product, cli_dir, start, end):
-    return ("  GUI : mmdm_gui.exe python --profile none --script <a script of three calls>\n"
-            "        open_model(path=%s) / open_motion(path=%s) / export_baked_vmd(path=%s)\n"
+    return ("  GUI : mmdm_gui.exe python --profile none --script <a script of four calls>\n"
+            "        new_project() / import_model(path=%s) / open_motion(path=%s) / export_baked_vmd(path=%s)\n"
             "  CLI : mmdm.exe bake --model %s --motion %s --output-dir %s --start %d --end %d --physics off"
             % (model, motion, product, model, motion, cli_dir, start, end))
 

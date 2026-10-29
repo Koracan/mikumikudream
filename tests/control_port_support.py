@@ -19,6 +19,7 @@ for _path in (HERE, TOOLS):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+from door_support import door_script  # noqa: E402
 from test_59_window_wiring import gui_environment  # noqa: E402
 import check_portable                # noqa: E402
 import hashing                        # noqa: E402
@@ -52,9 +53,8 @@ SEND_FAULT_INJECTION = "MMDM_CONTROL_PORT_SEND_FAULT"
 # 10055 是 WSAENOBUFS（内存压力那一档）
 INJECTED_SEND_ERROR = 10055
 UNKNOWN_OPERATOR = "no_such_operator_at_all"
-OPEN_THE_MODEL = "import mmdm\nmmdm.invoke_operator('open_model', path=%r)['data']\nmmdm.invoke_operator('state')['data']" % MODEL
-OPEN_THE_FIXTURE = ("import mmdm\nmmdm.invoke_operator('open_model', path=%r)['data']\nmmdm.invoke_operator('open_motion', path=%r)['data']"
-                    % (MODEL, MOTION))
+OPEN_THE_MODEL = "import mmdm\n" + door_script(MODEL) + "mmdm.invoke_operator('state')['data']"
+OPEN_THE_FIXTURE = "import mmdm\n" + door_script(MODEL, MOTION)
 
 # 窗口读数按需：每条答案都带一份就是把「读一次控件树」变成每条都读
 RESPONSE_FIELDS = (

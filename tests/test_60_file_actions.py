@@ -174,14 +174,14 @@ NO_MODEL_OPS = (one_call("trigger_action", action="mmdm_action_import_vmd"),
                 *door(FIXTURE_MODEL),
                 one_call("trigger_action", action="mmdm_action_import_pmx"))
 NO_MODEL_ENV = {"MMDM_FILE_DIALOG_ANSWERS": FIXTURE_MOTION + ";" + NOT_A_MODEL}
-IMPORT_DIALOG_QUEUE_OPS = (one_call("open_model", path=""), one_call("open_motion", path=""),
+IMPORT_DIALOG_QUEUE_OPS = (one_call("import_model", path=""), one_call("open_motion", path=""),
                            one_call("trigger_action", action="mmdm_action_import_pmx"),
                            one_call("trigger_action", action="mmdm_action_import_vmd"))
 IMPORT_DIALOG_QUEUE_ENV = {"MMDM_FILE_DIALOG_ANSWERS": ";".join([FIXTURE_MODEL, FIXTURE_MOTION] * 2)}
 NO_SESSION_MISSING_MODEL = absent(TMP + "/no-such-model-anywhere.pmx")
 NO_SESSION_MISSING_PROJECT = absent(TMP + "/no-such-project-anywhere.json")
 NO_SESSION_SAVE_TARGET = work("no-session.project.json")
-NO_SESSION_OPS = (one_call("open_model", path=""), one_call("open_project", path=""),
+NO_SESSION_OPS = (one_call("import_model", path=""), one_call("open_project", path=""),
                   one_call("save_project", path=NO_SESSION_SAVE_TARGET), one_call("open_project", path=""))
 NO_SESSION_ENV = {"MMDM_FILE_DIALOG_ANSWERS": ";".join(
     (NO_SESSION_MISSING_MODEL, NO_SESSION_MISSING_PROJECT, "assets/fixtures"))}
