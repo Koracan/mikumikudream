@@ -843,6 +843,34 @@ bool SkeletonEvaluator::republish_the_physics_pass(Scene &scene) {
     return true;
 }
 
+bool SkeletonEvaluator::hold_the_frame(Scene &scene, const std::vector<ModelEvaluation> &results,
+                                       const std::vector<PoseChannel> &poses, FrameIndex frame) {
+    if (results.size() != scene.models.size() || poses.size() != scene.models.size())
+        return false;
+    for (std::size_t i = 0; i < scene.models.size(); i++) {
+        const std::size_t bones = scene.models[i].skeleton.bones.size();
+        if (results[i].bones.size() != bones || poses[i].bones.size() != bones)
+            return false;
+    }
+    bool moved = results.size() != results_.size();
+    for (std::size_t i = 0; i < results.size() && !moved; i++) {
+        const ModelEvaluation &held = results_[i];
+        if (results[i].morph_weights != held.morph_weights || results[i].bones.size() != held.bones.size()) {
+            moved = true;
+        } else if (!results[i].bones.empty() && std::memcmp(results[i].bones.data(), held.bones.data(),
+                                                            results[i].bones.size() * sizeof(BonePose)) != 0) {
+            moved = true;
+        }
+    }
+    results_ = results;
+    for (std::size_t i = 0; i < scene.models.size(); i++)
+        scene.models[i].pose = poses[i];
+    if (moved)
+        pose_serial_++;
+    resident_frame_ = frame;
+    return true;
+}
+
 void SkeletonEvaluator::skin(const Scene &scene, std::size_t model_index) {
     if (model_index >= scene.models.size() || model_index >= results_.size())
         return;

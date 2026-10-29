@@ -56,12 +56,17 @@ AppOutcome AppSession::set_frame(int frame, const std::string &action) {
     outcome.ok = true;
     outcome.status = "ok";
     const int world = session_->world_frame();
-    outcome.message = "set_frame(" + std::to_string(frame) + "): the cursor stands at frame " +
-                      std::to_string(session_->display_frame()) + " and the world stands at frame " +
-                      std::to_string(world) +
-                      (world == session_->display_frame()
-                           ? " (this frame's readings are the ones the world produced)"
-                           : " (this frame has NOT been run yet: the world runs when a read that needs it is named)");
+    const FrameIndex cursor = static_cast<FrameIndex>(session_->display_frame());
+    const TimelineSession::FrameStanding standing = session_->standing_of(cursor);
+    outcome.message =
+        "set_frame(" + std::to_string(frame) + "): the cursor stands at frame " + std::to_string(cursor) +
+        " and the world stands at frame " + std::to_string(world) +
+        (standing == TimelineSession::FrameStanding::TheWorldProducedIt
+             ? " (this frame's readings are the ones the world produced)"
+         : standing == TimelineSession::FrameStanding::TheCacheAnswersIt
+             ? " (this frame is already computed: the frame cache answers it, and the world stays where it"
+               " stands - it runs when a frame the cache cannot answer is named)"
+             : " (this frame has NOT been run yet: the world runs when a read that needs it is named)");
     return finish(std::move(outcome));
 }
 

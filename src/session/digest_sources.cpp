@@ -168,7 +168,8 @@ bool TimelineSessionDigests::one_frame(int frame, std::string *hex, std::string 
                    " there is nothing to digest for it (it was never evaluated)";
         return false;
     }
-    last_value_ = session_->named_frame_digest().digest;
+    last_frame_digests_ = session_->named_frame_digest();
+    last_value_ = last_frame_digests_.digest;
     if (last_value_.empty()) {
         *problem = "the session handed back no content digest for frame " + std::to_string(frame) +
                    " (its evaluator holds no result for that frame)";
@@ -196,11 +197,14 @@ std::string verdict_of(const std::vector<std::string> &lines) {
 }
 }
 
-bool named_frame_digest(TimelineSession &session, FrameIndex frame, std::string *hex, std::string *problem) {
+bool named_frame_digest(TimelineSession &session, FrameIndex frame, std::string *hex, std::string *problem,
+                        TimelineFrameDigests *cells) {
     if (hex != nullptr)
         hex->clear();
     if (problem != nullptr)
         problem->clear();
+    if (cells != nullptr)
+        *cells = TimelineFrameDigests{};
     TimelineSessionDigests sources(&session);
     Params params;
     params["scope"] = kDigestScopeFrame;
@@ -224,6 +228,8 @@ bool named_frame_digest(TimelineSession &session, FrameIndex frame, std::string 
     }
     if (hex != nullptr)
         *hex = sources.last_value();
+    if (cells != nullptr)
+        *cells = sources.last_frame_digests();
     return true;
 }
 

@@ -33,6 +33,8 @@ enum class SessionCell {
     ModelName,
     Frame,
     WorldFrame,
+    //   世界自己那一份结果旧了没有（编辑数据或跨度在它跑过之后动过）：与"世界站在哪一帧"是两件事。
+    WorldResultsStale,
     StartFrame,
     EndFrame,
     LoadEnd,
@@ -134,6 +136,7 @@ struct SessionStateCells {
     std::string model_name;
     long long frame = -1;
     long long world_frame = -1;
+    bool world_results_stale = false;
     long long start_frame = 0;
     long long end_frame = 0;
     long long load_end = 0;

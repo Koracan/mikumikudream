@@ -1,6 +1,7 @@
 #pragma once
 
 #include "operators/interaction_context.h"
+#include "session/frame_cells.h"
 
 #include <string>
 
@@ -42,16 +43,21 @@ class TimelineSessionDigests : public DigestSources {
     bool one_frame(int frame, std::string *hex, std::string *problem) override;
 
     const std::string &last_value() const { return last_value_; }
+    //   这一趟点名求出来的六格（骨、世界、局部、顶点、法线、姿态水印）：与那一枚合并摘要同一次算出来的。
+    const TimelineFrameDigests &last_frame_digests() const { return last_frame_digests_; }
 
   private:
     TimelineSession *session_ = nullptr;
     std::string last_value_;
+    TimelineFrameDigests last_frame_digests_;
 };
 
 bool named_edit_data_digest(TimelineSession &session, std::string *hex, std::string *problem);
 
 //   点名求一帧的内容摘要（scope=frame），走 content_digest 算子那一条路：它要求会话正站在这一帧上。
-bool named_frame_digest(TimelineSession &session, FrameIndex frame, std::string *hex, std::string *problem);
+//   cells 非空时交出同一次计算的那六格（读者要比"这一帧的画面"时用它，不必再算一遍）。
+bool named_frame_digest(TimelineSession &session, FrameIndex frame, std::string *hex, std::string *problem,
+                        TimelineFrameDigests *cells = nullptr);
 
 }
 }

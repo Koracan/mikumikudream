@@ -68,53 +68,56 @@ TimelineRun run_timeline(const TimelineRequest &request, const SessionFiles &fil
     }
     //   这一趟点名要的那几帧的内容摘要：走 content_digest 算子（唯一按请求算摘要的那一处），
     //   在会话正好站在那一帧上的时候问。空 = 这一趟一份都不算。
-    const auto name_the_digest_of = [&](FrameIndex frame) {
-        for (const FrameIndex wanted : request.digest_frames) {
-            if (wanted != frame || run.named_digests.count(static_cast<int>(frame)) != 0)
-                continue;
-            std::string hex;
-            std::string problem;
-            if (!named_frame_digest(session, frame, &hex, &problem)) {
-                if (run.error.empty())
-                    run.error = "[FAIL] timeline: the content digest of frame " + std::to_string(frame) +
-                                " that this dump named cannot be computed: " + problem;
-                return;
-            }
-            run.named_digests[static_cast<int>(frame)] = hex;
+    //   点名的摘要每一趟站上那一帧都算一次：同一帧第二次交出来的那六格必须与第一次逐位相同，判据读的就是这两趟。
+    const auto name_the_digest_of = [&](FrameIndex frame, TimelineFrameSample *sample) {
+        if (std::find(request.digest_frames.begin(), request.digest_frames.end(), frame) == request.digest_frames.end())
+            return;
+        std::string hex;
+        std::string problem;
+        TimelineFrameDigests cells;
+        if (!named_frame_digest(session, frame, &hex, &problem, &cells)) {
+            if (run.error.empty())
+                run.error = "[FAIL] timeline: the content digest of frame " + std::to_string(frame) +
+                            " that this dump named cannot be computed: " + problem;
+            return;
         }
+        run.named_digests[static_cast<int>(frame)] = hex;
+        if (sample != nullptr)
+            sample->frames = cells;
     };
     int index = 0;
-    const auto push = [&](const TimelineFrameSample &sample, const std::string &kind) {
-        TimelineFrameSample copy = sample;
+    const auto push = [&](const TimelineFrameSample &sample, const std::string &kind) -> TimelineFrameSample & {
+        run.samples.push_back(sample);
+        TimelineFrameSample &copy = run.samples.back();
         copy.request_index = index++;
         copy.kind = kind;
-        run.samples.push_back(copy);
+        return copy;
     };
     for (const TimelineRequestStep &step : request.steps) {
         if (run.error.empty()) {
             if (step.kind == TimelineStepKind::Scrub) {
                 for (FrameIndex frame = step.first; frame <= step.last; frame++) {
-                    push(session.go_to(frame), "scrub");
+                    TimelineFrameSample &sample = push(session.go_to(frame), "scrub");
                     if (!session.last_error().empty())
                         run.error = session.last_error();
                     if (!run.error.empty())
                         break;
-                    name_the_digest_of(frame);
+                    name_the_digest_of(frame, &sample);
                     if (!run.error.empty())
                         break;
                 }
             } else {
-                push(session.go_to(step.first), "play");
+                TimelineFrameSample &first_sample = push(session.go_to(step.first), "play");
                 if (!session.last_error().empty())
                     run.error = session.last_error();
                 if (run.error.empty())
-                    name_the_digest_of(step.first);
+                    name_the_digest_of(step.first, &first_sample);
                 while (run.error.empty() && session.display_frame() < static_cast<int>(step.last)) {
-                    push(session.advance(), "play");
+                    TimelineFrameSample &sample = push(session.advance(), "play");
                     if (!session.last_error().empty())
                         run.error = session.last_error();
                     if (run.error.empty())
-                        name_the_digest_of(static_cast<FrameIndex>(session.display_frame()));
+                        name_the_digest_of(static_cast<FrameIndex>(session.display_frame()), &sample);
                 }
             }
         }
@@ -483,6 +486,9 @@ std::string timeline_run_json(const TimelineRun &run) {
         out += ", \"cache_key_frame\": " + json::integer(sample.cache_key_frame);
         out += ", \"world_frame_before\": " + json::integer(sample.phys_world_frame);
         out += ", \"world_frame_after\": " + json::integer(sample.world_frame_after);
+        //   世界站在哪一帧是一个格，这一条只是它的投影：命中之后画面可以是这一帧，而世界停在别处。
+        out += ", \"world_stands_on_the_frame\": " +
+               std::string(sample.world_frame_after == sample.frame ? "true" : "false");
         out += ", \"rewound\": " + std::string(sample.rewound() ? "true" : "false");
         out += ", \"world_rebuild_reason\": " + json::quote(sample.world_rebuild_reason);
         out += ", \"world_restored_frame\": " + json::integer(sample.world_restored_frame);
@@ -502,6 +508,18 @@ std::string timeline_run_json(const TimelineRun &run) {
         out += ", \"edit_identity\": " + json::quote(sample.edit_identity);
         out += ", \"frame_identity\": " + json::quote(sample.identity.text());
         out += ", \"pose_sha256\": " + json::quote(sample.frames.pose_sha256);
+        //   只有这一趟点名要过这一帧的摘要时才有这一段：默认路径上一份内容摘要都不算。
+        if (!sample.frames.digest.empty()) {
+            out += ", \"frames\": {\"bone_sha256\": " + json::quote(sample.frames.bone_sha256);
+            out += ", \"world_sha256\": " + json::quote(sample.frames.world_sha256);
+            out += ", \"local_sha256\": " + json::quote(sample.frames.local_sha256);
+            out += ", \"vertex_sha256\": " + json::quote(sample.frames.vertex_sha256);
+            out += ", \"normal_sha256\": " + json::quote(sample.frames.normal_sha256);
+            out += ", \"pose_sha256\": " + json::quote(sample.frames.pose_sha256);
+            out += ", \"digest\": " + json::quote(sample.frames.digest);
+            out += ", \"bones\": " + json::integer(static_cast<long long>(sample.frames.bone_count));
+            out += ", \"vertices\": " + json::integer(static_cast<long long>(sample.frames.vertex_count)) + "}";
+        }
         out += ", \"camera\": " + camera_json(sample, run.camera_aspect);
         out += ", \"time\": " + time_json(sample);
         out += "}";
