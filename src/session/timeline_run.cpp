@@ -32,6 +32,16 @@ using namespace mmdm::gui::timeline_detail;
 namespace mmdm {
 namespace gui {
 
+namespace {
+
+std::string digest_text(std::uint64_t value) {
+    char buffer[24];
+    std::snprintf(buffer, sizeof(buffer), "0x%016llx", static_cast<unsigned long long>(value));
+    return std::string(buffer);
+}
+
+}
+
 TimelineRun run_timeline(const TimelineRequest &request, const SessionFiles &files) {
     TimelineSession session;
     std::string error;
@@ -180,6 +190,17 @@ TimelineRun run_timeline(const TimelineRequest &request, const SessionFiles &fil
     run.cache_hits = session.cache_hits();
     run.cache_misses = session.cache_misses();
     run.rewinds = session.rewinds();
+    {
+        const PhysicsWorldReadings world = session.world_readings();
+        const PhysicsSnapshotReadings snapshots = session.snapshot_readings();
+        run.world_inputs_digest = world.built_inputs_digest;
+        run.world_substeps = world.substeps;
+        run.world_snapshots = snapshots.count;
+        run.world_snapshot_interval = snapshots.interval;
+        run.world_restores = snapshots.restores;
+        run.world_restored_frame = snapshots.last_restored_frame;
+        run.world_replayed_frames = session.replayed_after_snapshot();
+    }
     run.warn_codes = session.warn_codes();
     run.cache_size = session.cache_size();
     const IkConstraintGraph *graph = session.ik_graph_of(0);
@@ -209,9 +230,14 @@ TimelineRun run_timeline(const TimelineRequest &request, const SessionFiles &fil
         if (!top.empty())
             run.undo_top_sha256 = sha256_of_text(top);
     }
-    run.log.push_back("[INFO] timeline: physics world rewinds=" + std::to_string(run.rewinds) + " evaluations=" +
-                      std::to_string(run.evaluations) + " cache hits=" + std::to_string(run.cache_hits) +
-                      " misses=" + std::to_string(run.cache_misses) + " size=" + std::to_string(run.cache_size));
+    run.log.push_back(
+        "[INFO] timeline: physics world rewinds=" + std::to_string(run.rewinds) +
+        " evaluations=" + std::to_string(run.evaluations) + " cache hits=" + std::to_string(run.cache_hits) +
+        " misses=" + std::to_string(run.cache_misses) + " size=" + std::to_string(run.cache_size) +
+        " | world inputs=" + digest_text(run.world_inputs_digest) + " substeps=" + std::to_string(run.world_substeps) +
+        " snapshots=" + std::to_string(run.world_snapshots) + " every=" + std::to_string(run.world_snapshot_interval) +
+        " restores=" + std::to_string(run.world_restores) + " restored_frame=" +
+        std::to_string(run.world_restored_frame) + " replayed=" + std::to_string(run.world_replayed_frames));
     run.log.push_back("[INFO] timeline: content digests this run=" + std::to_string(run.digests_computed) +
                       " (a frame's whole-model content digest - six sha256 and their combination, with the"
                       " skinning it needs - is computed only when a request names it: content_digest --scope"
@@ -363,6 +389,13 @@ std::string timeline_run_json(const TimelineRun &run) {
     out += "  \"cache_misses\": " + json::integer(run.cache_misses) + ",\n";
     out += "  \"cache_size\": " + json::integer(static_cast<long long>(run.cache_size)) + ",\n";
     out += "  \"rewinds\": " + json::integer(run.rewinds) + ",\n";
+    out += "  \"world_inputs_digest\": " + json::quote(digest_text(run.world_inputs_digest)) + ",\n";
+    out += "  \"world_substeps\": " + json::integer(run.world_substeps) + ",\n";
+    out += "  \"world_snapshots\": " + json::integer(run.world_snapshots) + ",\n";
+    out += "  \"world_snapshot_interval\": " + json::integer(run.world_snapshot_interval) + ",\n";
+    out += "  \"world_restores\": " + json::integer(run.world_restores) + ",\n";
+    out += "  \"world_restored_frame\": " + json::integer(run.world_restored_frame) + ",\n";
+    out += "  \"world_replayed_frames\": " + json::integer(run.world_replayed_frames) + ",\n";
     out += "  \"edit_before_sha256\": " + json::quote(run.edit_before_sha256) + ",\n";
     out += "  \"edit_after_sha256\": " + json::quote(run.edit_after_sha256) + ",\n";
     out += "  \"edit_unchanged\": " + std::string(run.edit_unchanged ? "true" : "false") + ",\n";
@@ -439,8 +472,14 @@ std::string timeline_run_json(const TimelineRun &run) {
         out += ", \"cache_key_frame\": " + json::integer(sample.cache_key_frame);
         out += ", \"world_frame_before\": " + json::integer(sample.phys_world_frame);
         out += ", \"world_frame_after\": " + json::integer(sample.world_frame_after);
-        out += ", \"rewound\": " + std::string(sample.rewound ? "true" : "false");
+        out += ", \"rewound\": " + std::string(sample.rewound() ? "true" : "false");
         out += ", \"world_rebuild_reason\": " + json::quote(sample.world_rebuild_reason);
+        out += ", \"world_restored_frame\": " + json::integer(sample.world_restored_frame);
+        out += ", \"world_replayed\": " + json::integer(sample.world_replayed);
+        out += ", \"world_inputs_digest\": " + json::quote(digest_text(sample.world_inputs_digest));
+        out += ", \"world_steps\": " + json::integer(sample.world_steps);
+        out += ", \"world_steps_at_frame_begin\": " + json::integer(sample.world_steps_at_frame_begin);
+        out += ", \"world_substeps\": " + json::integer(sample.world_substeps);
         out += ", \"evaluations\": " + json::integer(sample.evaluations);
         out += ", \"results\": " + json::integer(static_cast<long long>(sample.results));
         out += ", \"physics_advanced\": " + std::string(sample.physics_advanced ? "true" : "false");
@@ -489,7 +528,7 @@ std::string timeline_run_summary(const TimelineRun &run) {
         out += "[INFO] timeline: request " + std::to_string(sample.request_index) + " " + sample.kind +
                " frame=" + std::to_string(sample.frame) + " cache=" + sample.cache +
                " key=" + std::to_string(sample.cache_key_frame) + " world=" + std::to_string(sample.phys_world_frame) +
-               "->" + std::to_string(sample.world_frame_after) + " rewound=" + (sample.rewound ? "yes" : "no") +
+               "->" + std::to_string(sample.world_frame_after) + " rewound=" + (sample.rewound() ? "yes" : "no") +
                " physics_advanced=" + (sample.physics_advanced ? "yes" : "no") +
                " wrote_edit=" + (sample.wrote_edit ? "yes" : "no") + "\n";
         out += "         frame_identity=" + sample.identity.text() +

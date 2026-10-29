@@ -202,8 +202,10 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     meta_.log.push_back(
         "[INFO] timeline: preview '" + request.preview + "' -> the world starts from " + meta_.world_start +
         (world_starts_over()
-             ? " (a scrub that goes backwards rebuilds the world from the start frame and re-runs continuously to the target;"
-               " the bytes of a frame are a function of the frame number alone, so the frame cache may answer for it)"
+             ? " (a scrub that goes backwards puts the world back on its newest snapshot before the target and"
+               " replays only the tail; when no snapshot reaches that far the world is rebuilt from the start frame and"
+               " runs continuously to the target. Either way the bytes of a frame are a function of the frame number"
+               " alone, so the frame cache may answer for it)"
              : " (a scrub never resets the world: it keeps the state it has, and only the target frame is evaluated;"
                " the frame cache is not consulted, because the bytes of a frame are no longer a function of its number alone)"));
 
@@ -940,6 +942,7 @@ bool TimelineSession::switch_profile(const std::string &profile, std::string *er
     content_digests_computed_ = 0;
     cache_.clear();
     frames_.clear();
+    replay_watermarks_.clear();
     world_frame_ = -1;
     world_results_stale_ = false;
     //   旧的求值器连同它的候选姿态一起走了，手势本身还在（它属于那一条拖动，不属于某一个 profile）。
@@ -1122,6 +1125,7 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame, CursorMove w
             sample.edit_identity = found->second.edit_identity;
             sample.phys_world_frame = static_cast<FrameIndex>(world_frame_);
             sample.world_frame_after = static_cast<FrameIndex>(world_frame_);
+            name_the_world_account(sample);
             cache_hits_++;
             if (named_frame_checks_ && found->second.frame != frame) {
                 sample.cache_mismatch = true;
@@ -1160,6 +1164,7 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame, CursorMove w
         return sample;
     }
     sample.evaluations = evaluations_;
+    name_the_world_account(sample);
     //   这一拍之后求值器的结果集有几份：0 份模型的场景上它是 0，而这与"这一拍没有求值"（evaluations 不长）不同。
     sample.results = evaluator_->results().size();
     const bool recomputed = evaluations_ != evaluations_before_the_seek;
@@ -1215,7 +1220,7 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame, CursorMove w
     }
     log_.push_back("[INFO] timeline: frame=" + std::to_string(frame) + " cache=" + sample.cache + " key=" +
                    std::to_string(sample.cache_key_frame) + " world=" + std::to_string(sample.phys_world_frame) + "->" +
-                   std::to_string(sample.world_frame_after) + " rewound=" + (sample.rewound ? "yes" : "no") +
+                   std::to_string(sample.world_frame_after) + " rewound=" + (sample.rewound() ? "yes" : "no") +
                    " physics_advanced=" + (sample.physics_advanced ? "yes" : "no") +
                    " identity=" + sample.identity.text() + " pose=" + sample.frames.pose_sha256.substr(0, 16) +
                    " content_digests=" + std::to_string(content_digests_computed_) +

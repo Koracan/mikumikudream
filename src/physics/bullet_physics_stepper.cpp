@@ -90,7 +90,7 @@ void BulletPhysicsStepper::build_world(Scene &scene, FrameIndex seed_frame) {
     report_.step_seconds = step_seconds_;
     impl_->seed_frame = seed_frame;
     impl_->build(scene, seeded_profile(), report_);
-    impl_->built_digest = impl_->current_world_digest(scene, profile_);
+    impl_->built_digest = impl_->current_world_digest(scene, seeded_profile());
     capture_bone_names(scene);
     bone_report_dirty_ = true;
     bone_state_at_frame_end_ = false;
@@ -113,7 +113,7 @@ void BulletPhysicsStepper::perform_rebuild(Scene &scene, FrameIndex seed_frame, 
     impl_->steps = 0;
     impl_->seed_frame = seed_frame;
     impl_->build(scene, seeded_profile(), report_);
-    impl_->built_digest = impl_->current_world_digest(scene, profile_);
+    impl_->built_digest = impl_->current_world_digest(scene, seeded_profile());
     capture_bone_names(scene);
     bone_report_dirty_ = true;
     bone_state_at_frame_end_ = false;
@@ -221,6 +221,9 @@ PhysicsWorldReadings BulletPhysicsStepper::readings() const {
     out.steps = impl_->steps;
     out.steps_at_frame_begin = impl_->steps_at_begin_frame;
     out.built_inputs_digest = impl_->built_digest;
+    out.substeps = impl_->substeps;
+    out.step_seconds = step_seconds_;
+    out.advanced_this_frame = impl_->advanced_this_frame;
     return out;
 }
 
@@ -334,6 +337,11 @@ void BulletPhysicsStepper::end_frame(Scene &scene, FrameIndex frame) {
         report_.start_frame.frame = static_cast<long long>(impl_->seed_frame);
         report_.start_frame.boxes = impl_->current_box_snapshot(scene);
         report_.has_start_frame = true;
+    }
+    if (impl_->snapshots_on && impl_->snapshot_interval > 0 && frame % impl_->snapshot_interval == 0) {
+        PhysicsWorldSnapshot snapshot;
+        capture_world_snapshot(scene, snapshot);
+        impl_->keep_snapshot(std::move(snapshot));
     }
 
     bone_state_at_frame_end_ = true;

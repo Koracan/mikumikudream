@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <memory>
 #include <set>
 #include <string>
@@ -237,6 +238,19 @@ struct BulletPhysicsStepper::Impl {
     int substeps = 2;
     long long steps = 0;
 
+    // The world's own memory of where it has been: one snapshot every interval frames, the newest kept, the oldest
+    // dropped. A world that is thrown away takes its snapshots with it (reset_world).
+    std::deque<PhysicsWorldSnapshot> snapshots;
+    bool snapshots_on = true;
+    int snapshot_interval = 0;
+    std::size_t snapshot_capacity = 0;
+    long long snapshot_captures = 0;
+    long long snapshot_restores = 0;
+    FrameIndex last_restored_frame = -1;
+    std::size_t binding_index_of(const btCollisionObject *object) const;
+    void keep_snapshot(PhysicsWorldSnapshot &&snapshot);
+    FrameIndex snapshot_before(FrameIndex target) const;
+
     bool built = false;
     bool advanced_this_frame = false;
     long long steps_at_begin_frame = 0;
@@ -272,6 +286,7 @@ struct BulletPhysicsStepper::Impl {
         rest_pose.clear();
         blend_target.clear();
         box_bodies.clear();
+        snapshots.clear();
         built = false;
     }
 

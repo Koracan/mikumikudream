@@ -135,9 +135,16 @@ struct PhysicsResetReadings {
     std::string text;
 };
 
+constexpr const char *kWorldRebuildReasonNone = "none";
+
 enum class WorldRebuildReason {
     None,
-    FrameRewound,
+    // No snapshot lies before the frame the scrub goes back to: the world has to be discarded and run again from
+    // the start frame.
+    NoSnapshot,
+    // A snapshot was put back and the tail it replayed did not reproduce a frame this session had already
+    // computed: the world is discarded and the seek is run again from the start frame.
+    SnapshotMismatch,
     InputsChanged,
     SameFrameRerun,
 };
@@ -157,9 +164,14 @@ class ExportWorldPolicy {
     WorldRebuildReason apply(PhysicsStepper &stepper, Scene &scene, FrameIndex target,
                              std::uint64_t wanted_inputs_digest);
 
+    //   The tail a snapshot replayed did not reproduce a frame this session had already computed: the next frame
+    //   this policy is asked about answers that reason, once.
+    void reject_the_tail() const { tail_rejected_ = true; }
+
   private:
     WorldStartPoint start_;
     WorldRebuildReason weakened_ = WorldRebuildReason::None;
+    mutable bool tail_rejected_ = false;
 };
 
 struct FrameTime {
@@ -252,6 +264,8 @@ struct TimelineRequest {
 
     std::string cache_corrupt;
     std::string time_base = kTimeBaseInteger;
+    //   Whether the world keeps snapshots of itself so that a scrub that goes back only replays the tail.
+    bool world_snapshots = true;
     int write_edit_frame = -1;
     //   这一趟点名要哪几帧的内容摘要（空 = 一份也不算）。
     std::vector<FrameIndex> digest_frames;
@@ -266,8 +280,16 @@ struct TimelineFrameSample {
     std::string cache;
     FrameIndex cache_key_frame = 0;
     FrameIndex world_frame_after = 0;
-    bool rewound = false;
-    std::string world_rebuild_reason = "none";
+    std::string world_rebuild_reason = kWorldRebuildReasonNone;
+    //   The snapshot this request put the world back on (-1: none) and how many frames were replayed because of it.
+    FrameIndex world_restored_frame = -1;
+    long long world_replayed = 0;
+    //   The world's own account as it stands after this request: its inputs, its steps, its discretisation and
+    //   whether the frame really advanced.
+    std::uint64_t world_inputs_digest = 0;
+    long long world_steps = 0;
+    long long world_steps_at_frame_begin = 0;
+    int world_substeps = 0;
     //   同一帧第二次到达时姿态水印与第一次不同：这一帧的字节不是帧号的函数。身份答不了"字节一样没有"，
     //   水印能 —— 那条"任何一帧 == 从头跑到那一帧"的现场自证就立在它上面。
     bool frame_mismatch = false;
@@ -286,6 +308,9 @@ struct TimelineFrameSample {
     SessionCamera camera;
     std::string camera_matrix_sha256;
     long long evaluations = 0;
+    //   Whether the world was discarded and built again by this request: the reason above is the one answer, this
+    //   is only its projection for the readers that want a flag.
+    bool rewound() const { return world_rebuild_reason != kWorldRebuildReasonNone; }
     //   这一刻求值器的结果集里有几份（= Scene::models 里有几份）：0 份模型的会话上它是 0，
     //   与"没有求值"（evaluations 不长）是两件事。
     std::size_t results = 0;
@@ -337,6 +362,13 @@ struct TimelineRun {
     std::string profile_origin;
     std::string profile_handover;
     std::string profile_sha256;
+    std::uint64_t world_inputs_digest = 0;
+    int world_substeps = 0;
+    int world_snapshots = 0;
+    int world_snapshot_interval = 0;
+    long long world_restores = 0;
+    FrameIndex world_restored_frame = -1;
+    long long world_replayed_frames = 0;
     Vec3 gravity{0.0f, -98.0f, 0.0f};
     int substeps = 0;
     double step_seconds = 0.0;
@@ -530,6 +562,10 @@ class TimelineSession {
     const ExportWorldPolicy &world_policy() const { return world_policy_; }
     std::uint64_t wanted_world_inputs_digest() const;
     WorldRebuildReason advance_world_policy(FrameIndex seed_frame);
+    PhysicsWorldReadings world_readings() const;
+    PhysicsSnapshotReadings snapshot_readings() const;
+    //   这一趟里"恢复了快照之后重放的帧数"之和：快照路径与逐帧重放的代价差由这一格说。
+    long long replayed_after_snapshot() const { return replayed_after_snapshot_; }
     PreviewSwitchReadings switch_preview(WorldStartPoint point);
     PhysicsResetReadings reset_physics();
     bool continue_the_world_one_beat();
@@ -688,6 +724,16 @@ class TimelineSession {
     bool frame_in_live_range(FrameIndex frame) const;
     std::string out_of_range_text(FrameIndex frame) const;
     bool seek_world(FrameIndex target, TimelineFrameSample *sample);
+    //   后退只有一处答案：世界还在内存里就恢复最近的那份快照、只重放尾段；够不着快照就从起始帧重建。
+    //   返回要重放的第一帧，restored 交出恢复的那一份快照的帧号（-1 = 没恢复，要重建）。
+    FrameIndex put_the_world_back(FrameIndex target, FrameIndex *restored);
+    //   世界要不要留快照只有一处答案：请求点名的那一格，加上"这条预览会不会往回走"。
+    void apply_world_snapshots();
+    //   这一请求之后世界自己那几格账：一个投影，不另存一份。
+    void name_the_world_account(TimelineFrameSample &sample) const;
+    //   重放过的每一帧都记一笔"这一帧第一次到达时的字节"：快照路径靠它自证那一帧还是那一帧。
+    //   false = 这一帧与记录不符（记录不被覆盖，第一次那一份才是判据）。
+    bool note_the_replayed_frame(FrameIndex frame, FrameIndex *mismatch);
     TimelineFrameDigests digest_frame();
     //   廉价的姿态水印（每根骨 7 个 float + 两个标志，不蒙皮）：这一帧的姿态变了没有。
     std::string pose_watermark() const;
@@ -771,6 +817,12 @@ class TimelineSession {
     long long cache_misses_ = 0;
     long long rewinds_ = 0;
     long long rebuild_requests_ = 0;
+    long long replayed_after_snapshot_ = 0;
+    //   这一棵树是"放回快照"来的还是重建来的：只有前者才需要为尾段自证。
+    bool world_from_a_snapshot_ = false;
+    //   重放过的每一帧第一次算出来时的姿态水印：只给快照那条路的自证用（帧记事本 frames_ 只记被点名要过的帧，
+    //   两者的范围不同：这里记的是"这一趟算过的每一帧"）。
+    std::map<FrameIndex, std::string> replay_watermarks_;
     long long edit_records_written_ = 0;
     std::string last_error_;
     std::string violation_;

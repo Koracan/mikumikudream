@@ -103,6 +103,13 @@ std::string request_from_params(const Params &params, TimelineRequest &request, 
         }
         request.frame_cache = cache_switch != Switch::On;
     }
+    if (names(params, "world-snapshots")) {
+        Switch snapshot_switch = Switch::On;
+        if (!parse_switch_or_default(value_of(params, "world-snapshots"), Switch::On, &snapshot_switch)) {
+            return "timeline_dump needs --world-snapshots as a switch (" + switch_expectation() + "); nothing was done";
+        }
+        request.world_snapshots = snapshot_switch == Switch::On;
+    }
     if (names(params, "preview")) {
         const std::string text = value_of(params, "preview");
         gui::WorldStartPoint point = gui::WorldStartPoint::StartFrame;
@@ -341,6 +348,12 @@ Operator make_timeline_dump_operator() {
          "turn the frame cache off (giving it is 'on'; write --no-frame-cache=off to leave it on); it is only an"
          " accelerator and every byte of the result stays the same",
          "", ParamType::Switch},
+        {"world-snapshots", false,
+         "whether the physics world keeps snapshots of itself (giving it is 'on'; --world-snapshots=off turns them"
+         " off). On, a scrub that goes back puts the world back on the newest snapshot before the frame and only"
+         " replays the tail; off, the world is rebuilt from the start frame and runs every frame again. The bytes"
+         " of a frame are the same either way - the account says how many frames were replayed",
+         "", ParamType::Switch},
         {"camera-aspect", false, aspect_help(), "", ParamType::Number},
         {"digest", false,
          "the frames whose whole-model content digest this run names, comma separated (for example 5 or 5,7)."
@@ -406,16 +419,21 @@ Operator make_timeline_dump_operator() {
             return result;
         }
 
-        char summary[1024];
+        char summary[2048];
         std::snprintf(summary, sizeof(summary),
                       "timeline dump: wrote '%s' (%lld bytes, sha256 %s) | model=%s motion=%s frames %d..%d"
                       " fps=%d requests=%zu evaluations=%lld cache_hits=%lld cache_misses=%lld rewinds=%lld"
-                      " frame_cache=%s edit_unchanged=%s edit_records=%lld",
+                      " frame_cache=%s edit_unchanged=%s edit_records=%lld"
+                      " world_inputs=0x%016llx world_substeps=%d world_snapshots=%d world_snapshot_interval=%d"
+                      " world_restores=%lld world_restored_frame=%d world_replayed=%lld",
                       output->second.c_str(), bytes, sha256.c_str(),
                       run.model_path.empty() ? "<none>" : run.model_path.c_str(),
                       run.motion_path.empty() ? "<none>" : run.motion_path.c_str(), run.start_frame, run.end_frame,
                       run.fps, run.samples.size(), run.evaluations, run.cache_hits, run.cache_misses, run.rewinds,
-                      run.frame_cache ? "on" : "off", run.edit_unchanged ? "true" : "false", run.edit_records_after);
+                      run.frame_cache ? "on" : "off", run.edit_unchanged ? "true" : "false", run.edit_records_after,
+                      static_cast<unsigned long long>(run.world_inputs_digest), run.world_substeps, run.world_snapshots,
+                      run.world_snapshot_interval, run.world_restores, static_cast<int>(run.world_restored_frame),
+                      run.world_replayed_frames);
         result.log.push_back(log_line(LogLevel::Ok, summary));
         result.ok = true;
         return result;
