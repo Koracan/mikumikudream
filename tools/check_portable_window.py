@@ -530,7 +530,7 @@ def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_sourc
     not_an_identity = [index for index in READ_OPS if BATCH_IDENTITY_RE.match(steps[index]["upload"]) is None]
     note(not not_an_identity,
          "(0) the batch cell of every op these checks read is an identity (frame / start frame / preview / pose"
-         " / edit version / counts, no digest in it)",
+         " / edit version / counts / per-instance pose numbers, no digest in it)",
          "(0) op(s) %s: the batch cell is not an identity: %s -- that cell answers 'is this the batch that was just"
          " handed over', never 'which bytes are these'"
          % (", ".join(str(item) for item in not_an_identity),
