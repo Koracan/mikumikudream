@@ -14,8 +14,6 @@ mise run pack               # 便携构建 + zip 包
 
 任务的声明与全部环境变量默认值在 `mise.toml`；需要分支与退出码的入口逻辑在 `mise-tasks/`（mise 的 file task）。
 
-此刻编译通过、判据大面积红（`single-model-sweep` 进行中）：顺序与出口见 `.scratch/single-model-sweep/spec.md`。
-
 ## Guidelines
 
 ### 任何修改必读

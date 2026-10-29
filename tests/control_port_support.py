@@ -10,7 +10,6 @@ import socket
 import subprocess
 import sys
 import threading
-import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -284,18 +283,18 @@ def the_ports_own_status(port):
     return lambda: port.ask_json({"op": "status"})
 
 
-def wait_for_a_reading(ask, satisfied, deadline_s=90.0, what="a reading"):
+def wait_for_a_reading(ask, satisfied, attempts=400, what="a reading"):
     #   等一条读数要有个期限：等不到就是这一次的前提没成立，得红着说出来，不许把判据挂死在原地。
-    deadline = time.monotonic() + deadline_s
+    #   期限按**问几次**算，不读钟、也不睡 —— 每一次 ask() 自己就是一次往返，判据不拿时间当量。
     reading = ask()
-    while True:
+    for _ in range(attempts):
         if satisfied(reading):
             return reading
-        if time.monotonic() >= deadline:
-            raise AssertionError("%s did not arrive within %.0f s; the last reading was %r"
-                                 % (what, deadline_s, reading))
-        time.sleep(0.05)
         reading = ask()
+    if satisfied(reading):
+        return reading
+    raise AssertionError("%s did not arrive within %d readings; the last one was %r"
+                         % (what, attempts, reading))
 
 
 def queue_facts(reading):

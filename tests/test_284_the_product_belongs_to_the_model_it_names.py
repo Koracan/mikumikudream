@@ -18,7 +18,6 @@
 
 判不了什么：一次调用烘整个场景出多份产物；镜头轨的编辑（没有那道门）。
 """
-import hashlib
 import os
 import sys
 import unittest
@@ -30,6 +29,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import fixture_bytes as fb  # noqa: E402
+import hashing  # noqa: E402
 from door_support import door  # noqa: E402
 from test_253_the_current_model_is_a_cell_that_already_exists import identity_at  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
@@ -167,10 +167,10 @@ class TheProductBelongsToTheModelItNamesTest(unittest.TestCase):
             self.assertEqual(cells.get("product_bytes"), len(expected),
                              "the product of %s is %r bytes and its own source VMD without the camera section is %d"
                              % (identity, cells.get("product_bytes"), len(expected)))
-            self.assertEqual(cells.get("product_sha256"), hashlib.sha256(expected).hexdigest(),
+            self.assertEqual(cells.get("product_sha256"), hashing.sha256_bytes(expected),
                              "the product of %s is not its own source VMD's bytes without the camera section:"
                              " %r against %r" % (identity, cells.get("product_sha256"),
-                                                 hashlib.sha256(expected).hexdigest()))
+                                                 hashing.sha256_bytes(expected)))
             shas[identity] = cells.get("product_sha256")
         self.assertEqual(len(set(shas.values())), 2,
                          "two different models produced the very same batch of bytes %r: the product does not"
@@ -199,7 +199,7 @@ class TheProductBelongsToTheModelItNamesTest(unittest.TestCase):
             path = self.product_path[identity]
             data = read_bytes(path)
             parsed = fb.vmd(data)
-            shas[identity] = hashlib.sha256(data).hexdigest()
+            shas[identity] = hashing.sha256_bytes(data)
             print("[T284-export] %s -> %s %d bytes sha256 %s | %d bone keys, model name %r (that model has %r bones)"
                   % (identity, os.path.basename(path), len(data), shas[identity], len(parsed["bone_keys"]),
                      model_name_of(data), self.own[identity]["bones"]))

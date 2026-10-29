@@ -33,7 +33,6 @@ Arms:
 Not judged here: editing a camera key (there is no door for that), a second camera track (a
 scene has one), and whether the track lands in a model's product (the export door's business).
 """
-import hashlib
 import json
 import os
 import re
@@ -48,6 +47,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import fixture_bytes as fb  # noqa: E402
+import hashing  # noqa: E402
 from door_support import door  # noqa: E402
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 from test_248_a_multi_model_project_survives_the_round_trip import model_segments  # noqa: E402
@@ -106,7 +106,7 @@ def camera_frames(document):
 
 def segment_digests(path):
     """One sha256 per model segment of the saved project: the bytes on disk, not a number the product reports."""
-    return [hashlib.sha256(segment.encode("utf-8")).hexdigest() for segment in model_segments(path)]
+    return [hashing.sha256_bytes(segment.encode("utf-8")) for segment in model_segments(path)]
 
 
 def ask(port, operator, **params):

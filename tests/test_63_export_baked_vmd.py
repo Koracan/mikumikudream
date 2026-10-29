@@ -17,7 +17,6 @@ action 集合与菜单接线由 test_59 判，入口参数两向对账仍在本�
 事（源 VMD 的模型半边被改写、或者产物的字节里混进场景的镜头轨）仍然要有人看着，所以它改成判"交给算子的
 动作 = 源 VMD 去掉镜头那一段之后的字节，且产物里镜头键 0 条"。期望值取自资产自己的字节与 VMD 容器的分段。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-import hashlib
 import os
 import re
 import shutil
@@ -317,7 +316,7 @@ class ProductMatchesTheCliByteForByteTest(unittest.TestCase):
                          "the motion handed to the operator is %s bytes and the model half of the source VMD is %d"
                          " bytes (the difference is %d: one 61-byte camera record each?): %s"
                          % (fields["bytes"], len(expected), int(fields["bytes"]) - len(expected), fields))
-        self.assertEqual(fields["sha"], hashlib.sha256(expected).hexdigest(),
+        self.assertEqual(fields["sha"], hashing.sha256_bytes(expected),
                          "the materialised motion is not the model half of the source VMD (its bytes with the"
                          " camera section emptied): %s" % fields)
         product = fb.vmd(source_bytes(self.product))
@@ -356,7 +355,9 @@ class FailurePathsTest(unittest.TestCase):
         #   票 04：没有会话那一档没有了（程序一起来就有一份空工程），差的那两样东西是模型与动作。
         product = work("no-session.vmd")
         proc = run_probe_catching_nothing(one_call("export_baked_vmd", path=product))
-        step = assert_named_refusal(self, proc, words=("no motion yet", "no model either", "empty project"),
+        #   拒绝说的是"这个场景里没有模型"这件事本身（0 份模型的会话就是一个会话，不是"还没到"）：
+        #   判的是"按名拒绝 + 点出缺的是模型 + 盘上一个字节都没写"，不是某一句措辞。
+        step = assert_named_refusal(self, proc, words=("this scene holds no model",),
                                     product=product, source_sha=self.source_sha)
         self.assertEqual(step["command"], "export_baked_vmd", step["raw"])
         self.assertEqual(step["state_fields"]["has_session"], "1", step["raw"])
