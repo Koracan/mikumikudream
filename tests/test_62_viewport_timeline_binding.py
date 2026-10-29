@@ -37,7 +37,9 @@ INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_TIMELINE_SHRINK_LAST_FRAME",
 HEX64 = r"[0-9a-f]{64}"
 
 #   批身份是"名字:值"用 / 连起来的一串：这里按名字取域。多一个域是合法加法，不在判据里。
-IDENTITY_CELLS = ("frame", "start", "preview", "pose", "edit", "instances", "vertices", "indices")
+#   票 05 起尾部还有一格逐实例身份（poses:模型号=姿态号,...）：它答的不是"整批一个号"，所以不在 IDENTITY_NUMBERS
+#   那几个整数格里，但它是一批身份的一部分 —— 少了它这一串说的就不是这一批字节。
+IDENTITY_CELLS = ("frame", "start", "preview", "pose", "edit", "instances", "vertices", "indices", "poses")
 IDENTITY_NUMBERS = ("frame", "start", "pose", "edit", "instances", "vertices", "indices")
 
 
@@ -103,10 +105,10 @@ DUMP_CAMERA = re.compile(
 #   最后一格 skipped 的值是一整句话（里面有空格），所以不按空白硬切；这一段里有几格不是判据的事实。
 LEDGER_MARKER = "this batch "
 CELL_NAME = re.compile(r"^[a-z_]+$")
-#   批身份里的那几个数：这一批带了多少实例、顶点与索引。
+#   批身份里的那几个数：这一批带了多少实例、顶点与索引，以及尾部那一格逐实例身份。
 BATCH_NUMBERS = re.compile(
     r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/pose:\d+/edit:\d+/instances:(?P<instances>\d+)/"
-    r"vertices:(?P<vertices>\d+)/indices:(?P<indices>\d+)$")
+    r"vertices:(?P<vertices>\d+)/indices:(?P<indices>\d+)/poses:(?P<poses>-|\d+=\d+(?:,\d+=\d+)*)$")
 
 # 「这一行是不是我这一族」与「这一行长什么样」分开：前者认得出来、后者读不懂的时候要红。
 STEP_SIG = re.compile(r"^\[STEP\] ")

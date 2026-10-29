@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -127,9 +128,22 @@ struct ViewportBeatHalf {
     std::string version;
 };
 
+//   一份实例的姿态身份：模型自己的号（0 = 这一份还没有号）与这一份模型此刻是第几份姿态。
+//   号来自求值器给那一份模型的姿态号，不是从整批那个合并号硬凑的：拿合并号当逐实例身份，
+//   改一份模型会让所有实例一起变，装配就退回整批一个号的样子而看不出来。
+struct InstancePoseIdentity {
+    int model = 0;
+    long long pose = 0;
+    bool same_as(const InstancePoseIdentity &other) const { return model == other.model && pose == other.pose; }
+    //   批身份文本里那一格："模型号=姿态号"（"#2" 那个 # 不进来，几份实例用逗号连起来）。
+    std::string text() const;
+};
+
 struct ViewportInstanceData {
     std::size_t index = 0;
     std::string name;
+    //   这一份交出去的字节是哪一份姿态的：命中时它仍是那一批字节自己的号（字节没动，号就不动）。
+    InstancePoseIdentity pose;
     InstanceTransform transform;
     Mat4 model_matrix;
     ViewportStillHalf still;
@@ -153,6 +167,9 @@ struct ViewportBatchIdentity {
     std::size_t instances = 0;
     std::size_t vertices = 0;
     std::size_t indices = 0;
+    //   逐实例那份身份，按场景次序（"1=1,2=2" = 模型号=姿态号）。它排在尾部：挂在 instances: 后面会造出
+    //   instances_poses: 这样的名字，写在前面的那一格就成了它的前缀。
+    std::string instance_poses;
     std::string text() const;
 };
 
@@ -181,6 +198,9 @@ struct ViewportScene {
     //   这一批蒙了几次（装配那一半数出来的那一格）：姿态没变时它是 0。合计是逐模型那几格的和。
     std::size_t skin_count = 0;
     std::vector<std::size_t> skin_by_model;
+    //   这一拍写了哪几份实例的顶点流（模型号，一次写入一个）：装配那一处记录交到这一格，
+    //   "这拍写了几个实例"就是它的长度。
+    std::vector<int> written_instances;
     //   这一批有几条实例的资产几何命中了（装配侧 asset_geometry_reused 那几格数出来的）。
     std::size_t asset_geometry_hits = 0;
     //   骨骼叠加层的事实：开关关着时是空的（这一层一个像素也不画）。
@@ -236,19 +256,24 @@ class VertexStreamPool {
 
 //   会话侧常驻的装配输出：顶点流的缓冲与资产几何都在这里，批次只是指向它们。
 struct ViewportAssembly {
-    std::vector<VertexStreamPool> vertex_pools;
+    //   一份实例一池，按模型的号索引：位置会被 move_model 换掉，号不会。
+    std::map<int, VertexStreamPool> vertex_pools;
     AssetGeometryCache assets;
-    //   上一批装配交出去的那些实例：姿态没变时交出去的仍是它们（顶点流不重蒙、不重写）。
+    //   上一批装配交出去的那些实例。一份实例的身份是它的姿态身份（模型号 + 姿态号）与它指向的那份资产几何的号，
+    //   不是它手里那块缓冲的地址 —— 池子下一拍可能把另一块空闲缓冲交给同一份实例（字节同、指针变）。
     std::vector<ViewportInstanceData> resident_instances;
-    //   上一批那一半的版本号：这一拍的骨矩阵流没变，这一格就与它一样（于是那一份已经在设备上）。
-    std::string bone_stream_version;
-    //   最近这一批蒙了几次（装配这一半自己数的那一格），逐模型那一份是它的几行。
+    //   这一拍写了哪几份实例的顶点流（模型号，一次写入一个）。合计、逐模型那几行与"这拍写了几个实例"这一格
+    //   都是它的读者：同一次写入只记在这一处。
+    std::vector<int> stream_writes;
+    //   上面那条记录的读数（只在装配那一处填）。
     std::size_t skin_count = 0;
     std::vector<std::size_t> skin_by_model;
 
-    //   换一份会话：上一批那一份姿态不再属于谁，交出去的那几份实例与姿态身份一起作废。顶点流池与资产几何
-    //   留着 —— 它们按资产说话，不按会话。
+    //   换一份会话：上一批那一份姿态不再属于谁，交出去的那几份实例、姿态身份与顶点流池一起作废 ——
+    //   模型的号是一份工程自己的，另一份工程里的 #1 不是这里的 #1。资产几何留着：它按资产说话，不按会话。
     void forget_the_batch();
+    //   场景里少了这一份模型：它那一格与那一池不再属于谁。
+    void forget_the_model(int model);
 
     std::size_t vertex_buffer_writes() const;
     std::size_t vertex_buffer_allocations() const;
@@ -260,10 +285,15 @@ class TimelineSession;
 //   这一拍的骨矩阵流的版本：求值发布出去的那一份姿态的号（号动 = 那一份骨矩阵流真的变了，逐位）。
 //   相机不在里面：转视角不改姿态，那一格不动，装配就知道不必再交一份、设备上那一份还是这一份。
 std::string viewport_bone_stream_version(const TimelineSession &session);
+//   反证那一个开关：$MMDM_VIEWPORT_POSE_IDENTITY=<任何非空> 把这一拍的姿态身份冻住，装配于是认为
+//   "还是那一份"，画面必须停住。
+bool viewport_pose_identity_is_frozen();
 ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &request, TimelineSession &session);
 
-//   这一批蒙了几次，逐模型各一格再加合计（合计就是那几格的和）：账与外观读数都读这一处。
-std::string viewport_skin_cells(std::size_t skin_count, const std::vector<std::size_t> &skin_by_model);
+//   这一批蒙了几次，逐模型各一格再加合计（合计就是那几格的和），外加"这拍写了几个实例的顶点流"那一格：
+//   账与外观读数都读这一处，三个数同一个来源。
+std::string viewport_skin_cells(std::size_t skin_count, const std::vector<std::size_t> &skin_by_model,
+                                std::size_t vertex_stream_writes);
 
 //   装配到一份常驻的输出里：顶点流原地覆写，资产几何按共享所有权带过去。
 ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, TimelineSession &session,

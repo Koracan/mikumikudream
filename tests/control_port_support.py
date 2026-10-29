@@ -111,7 +111,7 @@ WIDGET_TIME_VIEW_FIELDS = ("has_session", "frame", "start_frame", "end_frame", "
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 BATCH_IDENTITY = re.compile(
     r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/pose:\d+/edit:\d+/instances:\d+"
-    r"/vertices:\d+/indices:\d+$")
+    r"/vertices:\d+/indices:\d+/poses:(?:-|\d+=\d+(?:,\d+=\d+)*)$")
 
 
 def fold(text, limit=1400):

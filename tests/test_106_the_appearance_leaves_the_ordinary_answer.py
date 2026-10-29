@@ -35,7 +35,7 @@ APPEARANCE_CELLS = (IDENTITY_CELL, BATCH_CELL, FRAME_CELL, VERTICES_CELL, INDICE
 HEX64 = r"^[0-9a-f]{64}$"
 BATCH_IDENTITY = re.compile(
 r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/pose:\d+/edit:\d+/instances:\d+"
-    r"/vertices:\d+/indices:\d+$")
+    r"/vertices:\d+/indices:\d+/poses:(?:-|\d+=\d+(?:,\d+=\d+)*)$")
 
 WARM_FRAME = 5
 WARMED_BONE = 0

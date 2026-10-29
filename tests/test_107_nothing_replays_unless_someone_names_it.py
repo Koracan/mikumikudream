@@ -69,7 +69,7 @@ UPLOAD_CELLS = ("upload_frame", "upload", "batch_sha256")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 BATCH_IDENTITY = re.compile(
     r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/pose:\d+/edit:\d+/instances:\d+"
-    r"/vertices:\d+/indices:\d+$")
+    r"/vertices:\d+/indices:\d+/poses:(?:-|\d+=\d+(?:,\d+=\d+)*)$")
 LIVE_RANGE = re.compile(r"\[start, end\] = \[(?P<low>-?\d+), (?P<high>-?\d+)\]")
 EDIT_VERSION = re.compile(r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/pose:\d+/edit:(?P<edit>\d+)/")
 EDIT_COMPONENT = "py"
