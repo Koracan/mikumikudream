@@ -2,6 +2,7 @@
 
 #include "io/nanoem_support.h"
 
+#include <atomic>
 #include <chrono>
 #include <cstring>
 #include <string>
@@ -9,6 +10,8 @@
 
 namespace mmdm {
 namespace {
+
+std::atomic<long long> the_model_parses{0};
 
 const char *joint_type_consequence(JointType type) {
     switch (type) {
@@ -884,6 +887,8 @@ void collect_warnings(ModelInstance &out) {
 
 }
 
+long long model_parses() { return the_model_parses.load(); }
+
 bool load_model_file(const std::string &path, ModelInstance &out, std::string &error, LoadStats *stats) {
     using clock = std::chrono::steady_clock;
     const auto t_start = clock::now();
@@ -975,6 +980,7 @@ bool load_model_file(const std::string &path, ModelInstance &out, std::string &e
         stats->parse_ms = std::chrono::duration<double, std::milli>(t_parse - t_read).count();
         stats->convert_ms = std::chrono::duration<double, std::milli>(t_convert - t_parse).count();
     }
+    the_model_parses++;
     return true;
 }
 

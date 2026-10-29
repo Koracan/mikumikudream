@@ -383,6 +383,15 @@ void ViewportAssembly::forget_the_batch() {
     resident_instances.clear();
     pose_identity.clear();
     skin_count = 0;
+    skin_by_model.clear();
+}
+
+std::string viewport_skin_cells(std::size_t skin_count, const std::vector<std::size_t> &skin_by_model) {
+    std::string rows;
+    for (std::size_t at = 0; at < skin_by_model.size(); at++)
+        rows += (at == 0 ? "" : ",") + std::to_string(skin_by_model[at]);
+    return "skin_count=" + std::to_string(skin_count) +
+           " skin_count_by_model=" + (rows.empty() ? std::string("-") : rows);
 }
 
 std::size_t ViewportAssembly::vertex_buffer_writes() const {
@@ -586,6 +595,8 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
             return scene;
         }
         data.asset_geometry_reused = geometry_reused;
+        if (geometry_reused)
+            scene.asset_geometry_hits += 1;
         scene.vertex_bytes += data.vertices.size() * sizeof(float);
         scene.index_bytes += data.indices.size() * sizeof(std::uint32_t);
         scene.instances.push_back(std::move(data));
@@ -746,6 +757,8 @@ std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneR
     out += "  \"vertex_bytes_sha256\": " + json::quote(sha256_of_instance_vertices(scene)) + ",\n";
     out += "  \"index_bytes_sha256\": " + json::quote(sha256_of_instance_indices(scene)) + ",\n";
     out += "  \"batch_sha256\": " + json::quote(viewport_scene_digest(scene)) + ",\n";
+    out += "  \"asset_parses\": " + json::integer(model_parses()) + ",\n";
+    out += "  \"asset_geometry_hits\": " + json::integer(static_cast<long long>(scene.asset_geometry_hits)) + ",\n";
     out += "  \"identity\": " + json::quote(scene.identity) + "\n";
     out += "}\n";
     return out;
@@ -790,6 +803,7 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
     ViewportScene scene;
     //   蒙皮次数从这一拍重新数：姿态没变时它停在 0，装配失败时它也是 0。
     assembly->skin_count = 0;
+    assembly->skin_by_model.clear();
     scene.frame = request.frame;
     scene.start_frame = session.meta().start_frame;
     scene.aspect = (request.width > 0 && request.height > 0)
@@ -857,13 +871,19 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
                 return scene;
             }
             assembly->skin_count += 1;
+            if (assembly->skin_by_model.size() <= i)
+                assembly->skin_by_model.resize(i + 1, 0);
+            assembly->skin_by_model[i] += 1;
         }
         data.asset_geometry_reused = geometry_reused[i] != 0;
+        if (data.asset_geometry_reused)
+            scene.asset_geometry_hits += 1;
         scene.vertex_bytes += data.vertices.size() * sizeof(float);
         scene.index_bytes += data.indices.size() * sizeof(std::uint32_t);
         scene.instances.push_back(std::move(data));
     }
     scene.skin_count = assembly->skin_count;
+    scene.skin_by_model = assembly->skin_by_model;
     assembly->pose_identity = pose;
     assembly->resident_instances = scene.instances;
 

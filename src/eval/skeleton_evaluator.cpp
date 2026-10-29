@@ -676,13 +676,54 @@ bool SkeletonEvaluator::the_samplers_hold(const Scene &scene) const {
     return true;
 }
 
+SkeletonEvaluator::ModelUsage &SkeletonEvaluator::usage_of(std::size_t model_index) {
+    if (model_index >= model_usage_.size())
+        model_usage_.resize(model_index + 1);
+    return model_usage_[model_index];
+}
+
+long long SkeletonEvaluator::runtime_builds() const {
+    long long total = 0;
+    for (const ModelUsage &usage : model_usage_)
+        total += usage.runtime_builds;
+    return total;
+}
+
+long long SkeletonEvaluator::sampler_builds() const {
+    long long total = 0;
+    for (const ModelUsage &usage : model_usage_)
+        total += usage.sampler_builds;
+    return total;
+}
+
+long long SkeletonEvaluator::skins() const {
+    long long total = 0;
+    for (const ModelUsage &usage : model_usage_)
+        total += usage.skins;
+    return total;
+}
+
+long long SkeletonEvaluator::skinned_vertices() const {
+    long long total = 0;
+    for (const ModelUsage &usage : model_usage_)
+        total += usage.skinned_vertices;
+    return total;
+}
+
+long long SkeletonEvaluator::skin_containers() const {
+    long long total = 0;
+    for (const ModelUsage &usage : model_usage_)
+        total += usage.skin_containers;
+    return total;
+}
+
 MotionSampler &SkeletonEvaluator::sampler_for(std::size_t model_index, const ModelInstance &instance) {
     if (model_index >= samplers_.size())
         samplers_.resize(model_index + 1);
     std::unique_ptr<SamplerCache> &slot = samplers_[model_index];
     if (slot == nullptr || !slot->matches(instance)) {
         slot = std::make_unique<SamplerCache>(instance);
-        sampler_builds_++;
+        usage_of(model_index).sampler_builds++;
         //   The state that was left behind samples through that cache, and a new cache is a new sampler: the
         //   state is dropped with the sampler it points at.
         resident_->clear();
@@ -706,8 +747,8 @@ void SkeletonEvaluator::keep_the_state(Scene &scene) {
     for (std::size_t i = 0; i < scene.models.size(); i++) {
         ModelInstance &model = scene.models[i];
         resident_->runtimes.emplace_back(i, model, samplers_[i]->sampler, &warnings_);
+        usage_of(i).runtime_builds++;
     }
-    runtime_builds_++;
     resident_->adopt(scene);
 }
 
@@ -833,8 +874,10 @@ void SkeletonEvaluator::skin(const Scene &scene, std::size_t model_index) {
         scratch.worlds[i] = mat4_mul(out.bones[i].world, mat4_inverse_rigid((*bind_worlds)[i]));
     }
     skin_vertices(model, scratch.worlds, out.morph_weights, out.skinned_positions, &out.skinned_normals, &scratch);
-    skinned_vertices_ += static_cast<long long>(model.vertices.size());
-    skin_containers_ += scratch.grown;
+    ModelUsage &usage = usage_of(model_index);
+    usage.skins++;
+    usage.skinned_vertices += static_cast<long long>(model.vertices.size());
+    usage.skin_containers += scratch.grown;
 }
 
 }

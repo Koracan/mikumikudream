@@ -288,8 +288,7 @@ PhysicsResetReadings TimelineSession::reset_physics() {
         evaluator_->evaluate(scene_, frame);
         run_the_ik_half(frame);
         evaluations_++;
-        resident_edit_version_ = edit_version_;
-        resident_gesture_version_ = gesture_version_;
+        the_resident_state_holds_this_edit_version();
     }
     world_frame_ = static_cast<int>(frame);
     world_results_stale_ = false;
@@ -341,8 +340,7 @@ bool TimelineSession::continue_the_world_one_beat() {
             const bool fast = same_frame_conditions(frame).all_hold() && evaluator_->republish_the_physics_pass(scene_);
             if (!fast) {
                 evaluator_->republish_after_physics(scene_, frame);
-                resident_edit_version_ = edit_version_;
-                resident_gesture_version_ = gesture_version_;
+                the_resident_state_holds_this_edit_version();
             }
             run_the_ik_half(frame);
             world_results_stale_ = false;
@@ -393,8 +391,7 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
             evaluator_->evaluate(scene_, frame);
             run_the_ik_half(frame);
             evaluations_++;
-            resident_edit_version_ = edit_version_;
-            resident_gesture_version_ = gesture_version_;
+            the_resident_state_holds_this_edit_version();
         }
     }
     const bool was_backwards = backwards;

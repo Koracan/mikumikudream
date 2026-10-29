@@ -4,6 +4,8 @@
 #include "report/digest.h"
 #include "session/timeline.h"
 #include "session/timeline_internal.h"
+#include "session/identity_table.h"
+#include "session/model_usage_cells.h"
 #include "core/env.h"
 
 #include <cstdio>
@@ -406,16 +408,19 @@ Operator make_timeline_dump_operator() {
             return result;
         }
 
-        char summary[1024];
-        std::snprintf(summary, sizeof(summary),
-                      "timeline dump: wrote '%s' (%lld bytes, sha256 %s) | model=%s motion=%s frames %d..%d"
-                      " fps=%d requests=%zu evaluations=%lld cache_hits=%lld cache_misses=%lld rewinds=%lld"
-                      " frame_cache=%s edit_unchanged=%s edit_records=%lld",
-                      output->second.c_str(), bytes, sha256.c_str(),
-                      run.model_path.empty() ? "<none>" : run.model_path.c_str(),
-                      run.motion_path.empty() ? "<none>" : run.motion_path.c_str(), run.start_frame, run.end_frame,
-                      run.fps, run.samples.size(), run.evaluations, run.cache_hits, run.cache_misses, run.rewinds,
-                      run.frame_cache ? "on" : "off", run.edit_unchanged ? "true" : "false", run.edit_records_after);
+        std::string summary =
+            "timeline dump: wrote '" + output->second + "' (" + std::to_string(bytes) + " bytes, sha256 " + sha256 +
+            ") | model=" + (run.model_path.empty() ? std::string("<none>") : run.model_path) +
+            " motion=" + (run.motion_path.empty() ? std::string("<none>") : run.motion_path) + " frames " +
+            std::to_string(run.start_frame) + ".." + std::to_string(run.end_frame) + " fps=" + std::to_string(run.fps) +
+            " requests=" + std::to_string(run.samples.size()) + " evaluations=" + std::to_string(run.evaluations) +
+            " cache_hits=" + std::to_string(run.cache_hits) + " cache_misses=" + std::to_string(run.cache_misses) +
+            " rewinds=" + std::to_string(run.rewinds) + " frame_cache=" + (run.frame_cache ? "on" : "off") +
+            " edit_unchanged=" + (run.edit_unchanged ? "true" : "false") +
+            " edit_records=" + std::to_string(run.edit_records_after) + " " +
+            gui::model_usage_columns(run.model_usage, run.usage_totals) +
+            " asset_parses=" + std::to_string(run.asset_parses) +
+            " identities=" + std::to_string(mmdm::identity_table().size());
         result.log.push_back(log_line(LogLevel::Ok, summary));
         result.ok = true;
         return result;

@@ -151,6 +151,15 @@ std::vector<std::string> TimelineSession::warn_codes() const {
     return codes;
 }
 
+//   The resident state and its two versions are one fact: what the state that is resident now was made with.
+//   Every trip that leaves a state behind records it here, and nothing else writes either version.
+void TimelineSession::the_resident_state_holds_this_edit_version() {
+    resident_edit_version_ = edit_version_;
+    resident_gesture_version_ = gesture_version_;
+}
+
+void TimelineSession::begin_a_new_session_generation() { session_sequence_++; }
+
 void TimelineSession::note_warning(const std::string &code, const std::string &message) {
     if (warned_.insert(std::make_pair(code, true)).second) {
         log_.push_back("[WARN] timeline: " + message);
@@ -159,11 +168,10 @@ void TimelineSession::note_warning(const std::string &code, const std::string &m
 
 bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     request_ = request;
-    session_sequence_++;
+    begin_a_new_session_generation();
     meta_ = TimelineRun{};
     //   换一份会话 = 换模型：手势覆盖只属于一条手势，不跟到另一份会话里。
-    gesture_ = GestureOverride{};
-    gesture_version_++;
+    put_the_gesture(GestureOverride{});
     resident_gesture_version_ = gesture_version_;
     note_edit_data_may_have_changed();
     undo_stack_.clear();
@@ -930,7 +938,7 @@ bool TimelineSession::switch_profile(const std::string &profile, std::string *er
         scene_.physics.gravity = meta_.gravity;
     }
 
-    session_sequence_++;
+    begin_a_new_session_generation();
     evaluations_ = 0;
     cache_hits_ = 0;
     cache_misses_ = 0;

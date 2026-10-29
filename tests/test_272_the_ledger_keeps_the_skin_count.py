@@ -13,14 +13,27 @@
    上传过：产品的组合后端被点名成视口没有声明的那一个，视口按自己的规矩拒绝在另一个后端上装作成功
    （"the viewport never pretends success on ANOTHER backend"），于是这一跑 uploads=0。同一串操作在
    一块真的上传过的窗口上跑一遍，两边的数字必须一样 —— 蒙皮次数不因为 GPU 收没收到而变。
-二、账里只有一个数：答案的 JSON 里只有一个名字带 skin 的格，那句人读的话里只有一个 skin_count=。
-   反证是把一份第二格（skins）塞进同一份答案里，判词必须红。
+二、账里的"蒙了几次"只有一个合计：答案的 JSON 里只有一个格叫 skin_count（合计），那句人读的话里只有
+   一处 skin_count=；逐模型那几格叫 skin_count_by_model，是一条数组，它的和就是合计。反证是把一份第二个名字
+   （skins，同一个合计的第二种叫法）塞进同一份答案里，判词必须红。
+   这一条在票 01 被改过形（见下面"改形的理由"）。
 三、装配每拍清零、每蒙一份加一：一份模型的一拍读 1（不是 2、3），两份模型的一拍读 2（不是 4、6），
-   而状态那一份说这一跑真的有两条实例。
+   而状态那一份说这一跑真的有两条实例。票 01 起同一条判据还读逐模型那一格：它有几行就说明场景有几份模型、
+   每一行是 0 或 1（一份模型一拍顶多蒙一次），而它的和必须等于合计（合计就是今天那个整批数）。
 四、一拍不重蒙（窗口侧，判据本身不改）：姿态没变的那一拍不再交一批、也不再多蒙一次 —— 上传记录不
    增长，账上那一格也不增长（重蒙一次就会翻倍）。
 
 反证（产品级）：把装配里"这一拍先清零"那一句拿去，第三条必红 —— 每拍都从上一拍的数接着加。
+
+改形的理由（票 01，按 docs/agents/test-disciplines.md §0.4）
+
+原来判什么：答案的 JSON 里"名字带 skin 的格恰好一个"、那句人读的话里 "skin_count=" 恰好一处 —— 也就是
+"蒙了几次"这件事在产品里只有一个名字、只印一次。
+改成判什么：合计仍然只有一个名字（skin_count）与一处印出来；逐模型那几格有自己的名字（skin_count_by_model），
+它是数组、行数等于场景里的模型数、每行 0 或 1、和等于合计。skins 这种"同一个合计的第二个名字"仍然红。
+为什么不是弱化：这一格原来的职责是"合计没有第二个来源"，它一字未动地保住了（计数与印出来两处都判）；
+新增的是它旁边多了一族不同的事实（逐模型各几格），它们必须与合计对得上，于是判得比原来多一样。
+改动来自票 01 的产品面（票面第 3 条：视口账那一格改成"逐模型各一格 + 合计"），不是为了让一条红变绿。
 
 判不了什么
 
@@ -309,21 +322,50 @@ def cell_names(data):
     return sorted(name for name in data.keys() if "skin" in name.lower())
 
 
+#   票 01 起账里有两族与蒙皮有关的格：合计那一格（skin_count）与逐模型那一格（skin_count_by_model）。
+#   合计仍然只有一个名字；逐模型那一格是一条数组。除这两格之外的任何名字都是同一个数的第二种叫法。
+SKIN_CELLS = ("skin_count", "skin_count_by_model")
+
+
 def one_number_problems(answer, where):
-    """二：账里只有一个数 —— 一个名字、一处印出来，没有第二个名字说同一个数。"""
+    """二：合计只有一个名字、一处印出来；逐模型那一格是它旁边另一件事，不是合计的第二个名字。"""
     problems = a_reading(answer, where)
     if problems:
         return problems
     names = cell_names(answer)
-    if names != ["skin_count"]:
-        problems.append("%s: the answer names the skin count %r (expected exactly one cell named"
-                        " 'skin_count'): a second name for the same number can disagree with the first"
-                        % (where, names))
+    if sorted(names) != sorted(SKIN_CELLS):
+        problems.append("%s: the answer names the skin cells %r (expected exactly %r: the batch total and the"
+                        " per-model rows, and no second name for either)"
+                        % (where, names, list(SKIN_CELLS)))
     fragments = SKIN_CELL.findall(fold(answer.get("lines")) + " " + fold(answer.get("refused")))
     if len(fragments) != 1:
         problems.append("%s: the answer prints skin_count= %d time(s) (expected exactly 1): the number of"
                         " times the assembly skinned this beat is one fact and has to be printed once"
                         % (where, len(fragments)))
+    return problems
+
+
+def per_model_problems(answer, expected_rows, where):
+    """票 01 新增的那一格：逐模型各几行、每行 0 或 1、行数等于场景里的实例数、和等于合计。"""
+    problems = []
+    rows = answer.get("skin_count_by_model")
+    if not isinstance(rows, list):
+        return ["%s: the ledger carries no skin_count_by_model rows (it reads %r): how many times the assembly"
+                " skinned each model cannot be read at all" % (where, rows)]
+    if len(rows) != expected_rows:
+        problems.append("%s: skin_count_by_model carries %d row(s) for %d instance(s): one row per model"
+                        % (where, len(rows), expected_rows))
+    for index, row in enumerate(rows):
+        if isinstance(row, bool) or not isinstance(row, int):
+            problems.append("%s: skin_count_by_model[%d] is %r, not a whole number" % (where, index, row))
+        elif row not in (0, 1):
+            problems.append("%s: skin_count_by_model[%d]=%d: one model is skinned at most once per beat"
+                            % (where, index, row))
+    got = number(answer, "skin_count", where)
+    summed = sum(row for row in rows if isinstance(row, int) and not isinstance(row, bool))
+    if summed != got:
+        problems.append("%s: skin_count=%d and the per-model rows sum to %d: the batch number is the sum of the"
+                        " rows, not a second count beside them" % (where, got, summed))
     return problems
 
 
@@ -387,6 +429,12 @@ class TheLedgerKeepsTheSkinCountTest(unittest.TestCase):
         self.assertTrue(doctors, "a second cell naming the same count is still judged as fine: this criterion"
                                  " spins on nothing")
         self.assertIn("skins", " ".join(doctors))
+        #   第二臂：逐模型那几格与合计对不上时也必须红（它们不是合计的第二个名字，而是它旁边的另一件事）。
+        doctored_rows = dict(self.two["two-models-beat-1"])
+        doctored_rows["skin_count_by_model"] = [1, 0]
+        doctors = per_model_problems(doctored_rows, 2, "a doctored answer")
+        self.assertTrue(doctors, "per-model rows that sum to less than the batch total are still judged as fine")
+        self.assertIn("sum", " ".join(doctors))
         print("[T272] B: the answer names the count once (%r) and a second name is red: %s"
               % (cell_names(self.one["one-model-beat-1"]), doctors[0][:120]))
 
@@ -405,10 +453,16 @@ class TheLedgerKeepsTheSkinCountTest(unittest.TestCase):
         problems += beats_problems([(name, self.two[name]) for name in
                                     ("two-models-opened", "two-models-beat-1", "two-models-beat-3")],
                                    2, "two models")
+        #   票 01：同一拍里逐模型那一格也要对得上 —— 行数等于场景里的模型数，和等于合计。
+        problems += per_model_problems(self.one["one-model-beat-1"], 1, "one model")
+        problems += per_model_problems(self.two["two-models-beat-1"], 2, "two models")
         self.assertEqual(problems, [], "\n".join(problems))
-        print("[T272] C: one model -> %r, two models -> %r (a beat that skins twice would read 2 and 4)"
+        print("[T272] C: one model -> %r (%r), two models -> %r (%r) (a beat that skins twice would read 2 and 4)"
               % ([self.one[name].get("skin_count") for name in moving],
+                 [self.one[name].get("skin_count_by_model") for name in moving],
                  [self.two[name].get("skin_count") for name in
+                  ("two-models-opened", "two-models-beat-1", "two-models-beat-3")],
+                 [self.two[name].get("skin_count_by_model") for name in
                   ("two-models-opened", "two-models-beat-1", "two-models-beat-3")]))
 
     def test_a_beat_whose_pose_did_not_move_does_not_re_skin(self):

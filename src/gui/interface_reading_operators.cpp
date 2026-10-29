@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "io/json_writer.h"
+#include "io/pmx_reader.h"
 #include "operators/interaction_context.h"
 #include "operators/registry.h"
 #include "session/app_session.h"
@@ -108,6 +109,16 @@ OperatorResult the_bone_pixel(const Params &params, InteractionContext &ctx) {
     return out;
 }
 
+std::string skin_by_model_json(const std::vector<std::size_t> &rows) {
+    std::string out = "[";
+    for (std::size_t at = 0; at < rows.size(); at++) {
+        if (at != 0)
+            out += ",";
+        out += std::to_string(rows[at]);
+    }
+    return out + "]";
+}
+
 std::string the_empty_ledger_is_not_green(const std::string &platform) {
     return std::string(kViewportLedgerOperatorName) +
            ": refusing: the real upload ledger (Viewport::uploads()) needs a REAL WINDOW and this call has none"
@@ -137,6 +148,10 @@ OperatorResult the_upload_ledger(const Params &params, InteractionContext &ctx) 
     //   这一拍蒙了几次：装配自己数的那一格，跟着窗口手上那一批走（那一批就是装配交下来的那一份场景）。
     //   上传记录不为它作证，所以这一格在没有一条上传记录时也照答 —— 不是从记录里抄来的第二个数。
     const std::size_t this_beat_skinned = viewport != nullptr ? viewport->scene().skin_count : 0;
+    const std::vector<std::size_t> skinned_per_model =
+        viewport != nullptr ? viewport->scene().skin_by_model : std::vector<std::size_t>();
+    const std::size_t asset_geometry_hits = viewport != nullptr ? viewport->scene().asset_geometry_hits : 0;
+    const long long asset_parses = mmdm::model_parses();
     //   这一拍那几格（新建了几个缓冲、传了多少字节、凭什么跳过）跟着最后那一条记录走。
     UploadFacts facts;
     const bool a_record_exists = viewport != nullptr && !viewport->uploads().empty();
@@ -159,6 +174,9 @@ OperatorResult the_upload_ledger(const Params &params, InteractionContext &ctx) 
         ",\"last_vertex_bytes\":" + json::integer(static_cast<long long>(ledger.last_vertex_bytes)) +
         ",\"identities_changed\":" + (ledger.first_identity == ledger.last_identity ? "false" : "true") +
         ",\"skin_count\":" + json::integer(static_cast<long long>(this_beat_skinned)) +
+        ",\"skin_count_by_model\":" + skin_by_model_json(skinned_per_model) +
+        ",\"asset_parses\":" + json::integer(asset_parses) +
+        ",\"asset_geometry_hits\":" + json::integer(static_cast<long long>(asset_geometry_hits)) +
         ",\"created_vertex_buffers\":" + json::integer(static_cast<long long>(facts.created_vertex_buffers)) +
         ",\"created_index_buffers\":" + json::integer(static_cast<long long>(facts.created_index_buffers)) +
         ",\"created_material_buffers\":" + json::integer(static_cast<long long>(facts.created_material_buffers)) +
@@ -182,10 +200,13 @@ OperatorResult the_upload_ledger(const Params &params, InteractionContext &ctx) 
                    ledger.first_identity + "; last identity " + ledger.last_identity + " (scene frame " +
                    std::to_string(ledger.last_scene_frame) + ", vertices " + std::to_string(ledger.last_vertex_bytes) +
                    " bytes); identities changed=" + (ledger.first_identity == ledger.last_identity ? "no" : "yes") +
-                   "; skin_count=" + std::to_string(this_beat_skinned) +
-                   " (how many times the assembly skinned the batch the window holds: it is the"
-                   " assembly's own count, taken with the batch, not a second copy kept by an"
-                   " upload record); this batch identity=" +
+                   "; " + viewport_skin_cells(this_beat_skinned, skinned_per_model) +
+                   " (how many times the assembly skinned each model of the batch the window holds and the"
+                   " batch total: the assembly's own count, taken with the batch, not a second copy kept by an"
+                   " upload record); asset_parses=" +
+                   std::to_string(asset_parses) + " asset_geometry_hits=" + std::to_string(asset_geometry_hits) +
+                   " (this process parsed that many model files, and that many instances of this batch hit the"
+                   " asset geometry the session already held); this batch identity=" +
                    ledger.last_identity + " created_vertex_buffers=" + std::to_string(facts.created_vertex_buffers) +
                    " created_index_buffers=" + std::to_string(facts.created_index_buffers) +
                    " created_material_buffers=" + std::to_string(facts.created_material_buffers) +

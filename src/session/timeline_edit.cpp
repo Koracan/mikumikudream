@@ -372,7 +372,7 @@ bool TimelineSession::append_model(ModelInstance instance, std::size_t *index, s
     //   那一个，池跟着长到至少它，于是下发的号不会再撞上场景里已有的。
     if (instance.identity == 0)
         instance.identity = allocate_model_identity();
-    identity_cursor_ = std::max(identity_cursor_, instance.identity);
+    raise_the_identity_cursor(instance.identity);
     instance.motion.max_frame = timeline_detail::max_motion_key_frame(instance.motion);
     scene_.models.push_back(std::move(instance));
     const std::size_t landed = scene_.models.size() - 1;
@@ -387,7 +387,14 @@ bool TimelineSession::append_model(ModelInstance instance, std::size_t *index, s
     return true;
 }
 
-int TimelineSession::allocate_model_identity() { return ++identity_cursor_; }
+//   The one place the pool's cursor moves: a number this scene already carries raises it to at least that
+//   number, and handing out the next one is the same move one step further. Nothing else writes it.
+int TimelineSession::raise_the_identity_cursor(int identity) {
+    identity_cursor_ = std::max(identity_cursor_, identity);
+    return identity_cursor_;
+}
+
+int TimelineSession::allocate_model_identity() { return raise_the_identity_cursor(identity_cursor_ + 1); }
 
 namespace {
 
@@ -535,7 +542,7 @@ std::size_t TimelineSession::restore_the_model(const ModelRemoveDelta &taken) {
     ModelInstance instance = taken.model;
     instance.motion.max_frame = timeline_detail::max_motion_key_frame(instance.motion);
     //   身份不回收也不重发：回来的是它自己那一个号，池的游标仍是发到过的最大值。
-    identity_cursor_ = std::max(identity_cursor_, instance.identity);
+    raise_the_identity_cursor(instance.identity);
     const std::size_t index = std::min(taken.index, scene_.models.size());
     scene_.models.insert(scene_.models.begin() + static_cast<std::ptrdiff_t>(index), std::move(instance));
     if (taken.had_project_record) {
