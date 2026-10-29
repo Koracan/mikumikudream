@@ -17,9 +17,15 @@ Debian snapshot 最早是 `2.81-rev2613` 且是 `+dfsg` 重打包。**唯一**�
 （`id_` = 取原始字节、不要 archive.org 的包装页；必须跟随 302）。实测 6193578 B，
 sha256 = 99276578f52b59a9f3873ac1f654668d81029443644796daaeecbaeae1618385a3。
 
-补丁表：vendored 树默认逐字节等于 tarball；只允许 PATCHES 里登记过的文件不同，而且必须真的不同 ——
-盘上的字节仍与上游相同 = 这张表已经过期（同样算失败，否则那张表就是废纸）。每条 = 相对路径 ->
-(打完补丁后的 sha256, 一行理由)，摘要行点名已登记补丁的个数。
+补丁表：vendored 树默认逐字节等于 tarball。每条 = 相对路径 -> (打完补丁后的 sha256, 一行理由,
+补丁文件名)。**补丁文件本身也在这里判**：把 tarball 的字节铺成一棵树、按顺序 `git apply` 这些补丁，
+结果必须与 vendored 树逐字节相同 —— 补丁文件与仓库里的代码是同一条事实的两份，判据把它们钉在一起：
+
+  third_party/bullet-2.76-patches/<补丁文件名>   （`git apply -p1` 在 tarball 的 `src/` 根上打；
+                                                行尾按 `core.autocrlf=false` 落，见下面的 -c 参数）
+
+盘上的字节仍与上游相同 = 这张表已经过期；盘上有补丁文件但表里没有 = 孤儿补丁（两者都算失败，
+否则那张表就是废纸）。摘要行点名已登记补丁的个数与打上的补丁个数。
 
 校验范围 = tarball 里 bullet-2.76/src/ 下的：三个模块目录全部文件 + src/ 根目录的几个头文件
 （btBulletDynamicsCommon.h / btBulletCollisionCommon.h / Bullet-C-Api.h —— 第一版 vendoring 漏了它们，
@@ -30,8 +36,11 @@ BulletSoftBody / BulletMultiThreaded 是刻意不 vendoring 的（冒烟配方�
 """
 import argparse
 import os
+import shutil
+import subprocess
 import sys
 import tarfile
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vendor_refs  # noqa: E402 —— 参考源的定位/取回只有这一份实现
@@ -39,6 +48,7 @@ import vendor_refs  # noqa: E402 —— 参考源的定位/取回只有这一份
 import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节）
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PATCH_DIR = os.path.join(REPO, "third_party", "bullet-2.76-patches")
 
 # ---- pin（唯一来源；「改一个字符必须红」的反证打的就是它）----
 TGZ_SHA256 = "99276578f52b59a9f3873ac1f654668d81029443644796daaeecbae1618385a3"
@@ -55,8 +65,53 @@ PATCHES = {
         "938867d0887e641e45fb4f8c9c4c93f9498046afc1169d3b56c0f5839754b1a0",
         "three unary minus on a btSimdScalar impulse are ambiguous under clang-cl; "
         "-static_cast<float>(...) spells the float conversion cl applies",
+        "0001-clang-cl-unary-minus.diff",
     ),
 }
+
+#   The diff is applied outside any repository, so git must not rewrite the line endings it is handed
+#   (this machine has core.autocrlf=true; the vendored tree is LF because of its own .gitattributes).
+GIT_APPLY = ("git", "-c", "core.autocrlf=false", "-c", "core.eol=lf", "apply", "-p1", "--whitespace=nowarn")
+
+
+def patch_the_reference(members, problems):
+    """打上登记过的补丁之后的那棵树：{相对路径: 字节}。判的不是"补丁看起来对"，是"字节对"。"""
+    if not PATCHES:
+        return dict(members)
+    order = []
+    for rel in sorted(PATCHES):
+        name = PATCHES[rel][2]
+        if name not in order:
+            order.append(name)
+    root = tempfile.mkdtemp(prefix="bullet-patched-")
+    try:
+        for rel, data in members.items():
+            target = os.path.join(root, rel.replace("/", os.sep))
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            with open(target, "wb") as handle:
+                handle.write(data)
+        for name in order:
+            diff = os.path.join(PATCH_DIR, name)
+            if not os.path.isfile(diff):
+                problems.append("MISSING patch " + name + " (the table registers it; put it in " + PATCH_DIR + ")")
+                continue
+            try:
+                done = subprocess.run(list(GIT_APPLY) + [diff], cwd=root, capture_output=True, text=True,
+                                      encoding="utf-8", errors="replace")
+            except OSError as exc:
+                problems.append("git is not runnable, so the patch files cannot be shown to produce these bytes: %s"
+                                % exc)
+                return None
+            if done.returncode != 0:
+                problems.append("PATCH FAILED " + name + ": git apply said " + (done.stderr or done.stdout).strip())
+                continue
+        patched = {}
+        for rel in members:
+            with open(os.path.join(root, rel.replace("/", os.sep)), "rb") as handle:
+                patched[rel] = handle.read()
+        return patched
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
 
 
 sha256_of = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节）
@@ -119,6 +174,8 @@ def main(argv):
         # 不许让脚本以 traceback 收场（那样的 rc 没有语义，也没人会去读）。
         problems.append("the tarball cannot be opened (is it a gzip tar?): %s" % exc)
 
+    patched = patch_the_reference(members, problems)
+
     src_root = os.path.join(vendor, "src")
     on_disk = set()
     if not os.path.isdir(src_root):
@@ -139,14 +196,23 @@ def main(argv):
             got_sha = hashing.sha256_bytes(on_disk_bytes)
             if got_sha != want_sha:
                 problems.append("PATCHED " + rel + " sha256 is not " + want_sha + " (got " + got_sha + ")")
-            if on_disk_bytes == members[rel]:
-                problems.append("STALE   " + rel + " is registered as patched but its bytes still equal the tarball")
-        elif on_disk_bytes != members[rel]:
-            problems.append("DIFFER  " + rel)
+            if patched is not None and patched[rel] == members[rel]:
+                problems.append("STALE   " + PATCHES[rel][2] + " changes nothing: the registered patch does not"
+                                " differ from the tarball")
+        if patched is not None and on_disk_bytes != patched[rel]:
+            if rel in PATCHES:
+                problems.append("PATCHED " + rel + " is not what " + PATCHES[rel][2] + " produces from the tarball")
+            else:
+                problems.append("DIFFER  " + rel)
     for rel in sorted(on_disk - set(members)):
         problems.append("EXTRA   " + rel)
     for rel in sorted(set(PATCHES) - set(members)):
         problems.append("PHANTOM " + rel + " is registered as patched but the tarball has no such file")
+    if os.path.isdir(PATCH_DIR):
+        registered = {entry[2] for entry in PATCHES.values()}
+        for name in sorted(os.listdir(PATCH_DIR)):
+            if name not in registered:
+                problems.append("ORPHAN  " + name + " is in " + PATCH_DIR + " but no row of the table registers it")
 
     for name in ("LICENSE", "BulletLicense.txt"):
         if not os.path.exists(os.path.join(vendor, name)):
@@ -161,9 +227,10 @@ def main(argv):
     print("vendor  : %s" % vendor)
     print("files   : tarball checked %d (.cpp %d / .h %d / root headers %d) | disk %d"
           % (len(members), n_cpp, n_h, n_root, len(on_disk)))
-    print("patches : %d registered" % len(PATCHES))
+    print("patches : %d registered, %d diff file(s) from %s"
+          % (len(PATCHES), len({entry[2] for entry in PATCHES.values()}) if patched is not None else 0, PATCH_DIR))
     for rel in sorted(PATCHES):
-        print("  * %s: %s" % (rel, PATCHES[rel][1]))
+        print("  * %s (%s): %s" % (rel, PATCHES[rel][2], PATCHES[rel][1]))
     for p in problems[:MAX_DIFF_LINES]:
         print("  ! " + p)
     if len(problems) > MAX_DIFF_LINES:

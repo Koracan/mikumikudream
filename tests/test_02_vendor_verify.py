@@ -78,6 +78,31 @@ def copy_shared_modules(tree):
         shutil.copyfile(os.path.join(TOOLS, name), os.path.join(tree, name))
 
 
+BULLET_VENDOR = os.path.join(ROOT, "third_party", "bullet-2.76")
+BULLET_PATCHES = os.path.join(ROOT, "third_party", "bullet-2.76-patches")
+BULLET_DIFF = "0001-clang-cl-unary-minus.diff"
+
+
+def a_fake_repo_with_bullet():
+    """一份只装了 bullet 那棵树与它的补丁表的假仓库：补丁文件是这里唯一被改的东西。"""
+    tree = os.path.join(TMP, "fake-bullet-repo")
+    shutil.rmtree(tree, ignore_errors=True)
+    os.makedirs(os.path.join(tree, "tools"))
+    os.makedirs(os.path.join(tree, "third_party"))
+    for name in (BULLET, "vendor_refs.py", "hashing.py", "dsh_root.py"):
+        shutil.copyfile(os.path.join(TOOLS, name), os.path.join(tree, "tools", name))
+    shutil.copytree(BULLET_VENDOR, os.path.join(tree, "third_party", "bullet-2.76"))
+    shutil.copytree(BULLET_PATCHES, os.path.join(tree, "third_party", "bullet-2.76-patches"))
+    return tree
+
+
+def run_fake_bullet_verify(tree, tarball):
+    proc = subprocess.run([PY, os.path.join(tree, "tools", BULLET), tarball,
+                           os.path.join(tree, "third_party", "bullet-2.76")],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=tree)
+    return proc.returncode, proc.stdout + proc.stderr
+
+
 class VendorScriptsAreInvokedTest(unittest.TestCase):
     def test_bullet_verify_is_green_and_prints_the_measured_sha256(self):
         require_or_skip(self, "bullet")
@@ -93,6 +118,35 @@ class VendorScriptsHaveFailingPathsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         os.makedirs(TMP, exist_ok=True)
+
+    def a_tree_and_its_tarball(self):
+        tarball = require_or_skip(self, "bullet")
+        return a_fake_repo_with_bullet(), tarball
+
+    def test_a_patch_file_that_was_corrupted_is_red_and_names_it(self):
+        """补丁文件与仓库里的代码是同一件事：改坏它，校验必须红并点名那一份。"""
+        tree, tarball = self.a_tree_and_its_tarball()
+        diff = os.path.join(tree, "third_party", "bullet-2.76-patches", BULLET_DIFF)
+        with open(diff, "r", encoding="utf-8") as handle:
+            text = handle.read()
+        with open(diff, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text.replace("m_appliedImpulse))", "m_appliedImpulse_half))", 1))
+        code, out = run_fake_bullet_verify(tree, tarball)
+        self.assertNotEqual(code, 0, "a diff that no longer produces the vendored bytes still passed:\n" + out)
+        self.assertIn(BULLET_DIFF, out, out)
+
+    def test_a_patch_file_that_is_gone_is_red_and_names_it(self):
+        """表里登记了、盘上没有：那是"这条推导没人能重放"，不是"没有补丁"。"""
+        tree, tarball = self.a_tree_and_its_tarball()
+        os.remove(os.path.join(tree, "third_party", "bullet-2.76-patches", BULLET_DIFF))
+        code, out = run_fake_bullet_verify(tree, tarball)
+        self.assertNotEqual(code, 0, "a missing diff file still passed:\n" + out)
+        self.assertIn("MISSING patch " + BULLET_DIFF, out, out)
+
+    def test_the_good_tree_is_green_so_the_two_arms_above_are_not_vacuous(self):
+        tree, tarball = self.a_tree_and_its_tarball()
+        code, out = run_fake_bullet_verify(tree, tarball)
+        self.assertEqual(code, 0, out)
 
 class VendorLocatorSkipContractTest(unittest.TestCase):
     def test_no_reference_anywhere_skips_with_every_candidate_and_the_fetch_command(self):
