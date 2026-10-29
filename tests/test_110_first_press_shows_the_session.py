@@ -211,6 +211,20 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
         return block if isinstance(block, dict) else {}
 
     @classmethod
+    def standing_after_the_press(cls, attempts=40):
+        #   一次按压之后窗口手里那一批字节是在它自己的节拍上装出来的：读到的是"它已经装好了"，不是"按下的那一瞬间"。
+        #   所以这里按**读几次**等到那一批里有模型（不读钟、不睡），等不到就把最后一次读数交出去让判据自己说。
+        reading = cls.widgets()
+        for _ in range(attempts):
+            viewport = reading.get(VIEWPORT_CELL) or {}
+            if int(viewport.get("instances") or 0) >= 1:
+                return reading
+            reading = cls.widgets()
+        print("[T110] the press left the window holding no model after %d readings: %s"
+              % (attempts, json.dumps((reading.get(VIEWPORT_CELL) or {}), sort_keys=True)))
+        return reading
+
+    @classmethod
     def printed(cls, answer, marker):
         for line in (answer.get("text") or "").splitlines():
             if line.startswith(marker + " "):
@@ -241,7 +255,7 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
                                  % (frame, fold(json.dumps(moved))))
         before = cls.widgets()
         first = cls.press(os.path.join(TMP, stem + "-first.png"))
-        after_the_first = cls.widgets()
+        after_the_first = cls.standing_after_the_press()
         second = cls.press(os.path.join(TMP, stem + "-second.png"))
         after_the_second = cls.widgets()
         record = {"label": label, "frame": frame, "moved": moved.get("state") or {},
