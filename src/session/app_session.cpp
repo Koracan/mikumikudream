@@ -659,6 +659,7 @@ AppState AppSession::state() const {
     state.load_end_frame = meta.end_frame;
     state.frame = session_->display_frame();
     state.world_frame = session_->world_frame();
+    state.world_results_stale = session_->world_results_are_stale();
     state.gesture_bones = candidate_bone_names();
     state.candidate_poses = static_cast<int>(state.gesture_bones.size());
     state.gesture_morphs = candidate_morph_names();

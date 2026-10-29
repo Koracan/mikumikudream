@@ -536,9 +536,21 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
             "[WARN] timeline: $MMDM_TIMELINE_CACHE_CORRUPT=off-by-one is injected: the LOOKUP"
             " key of the frame cache is shifted by one (querying frame N uses the key of frame N-1) => a hit returns the data of"
             " the PREVIOUS frame. This is a TEST INJECTION (counter-proof: the cache must go red), not a normal path.");
+    } else if (request.cache_corrupt == "stale-pose") {
+        meta_.log.push_back(
+            "[WARN] timeline: $MMDM_TIMELINE_CACHE_CORRUPT=stale-pose is injected: a hit fills the frame's cells"
+            " but leaves the pose where it was => the cache hands back the pose of another frame. This is a TEST"
+            " INJECTION (counter-proof: a frame the cache answers must be that frame itself), not a normal path.");
+    } else if (request.cache_corrupt == "stale-entry") {
+        meta_.log.push_back(
+            "[WARN] timeline: $MMDM_TIMELINE_CACHE_CORRUPT=stale-entry is injected: an entry answers although the"
+            " edit data moved under it => a frame edited after it was computed is answered with the bytes from"
+            " before that edit. This is a TEST INJECTION (counter-proof: an entry must compare its identity with"
+            " the session's), not a normal path.");
     } else if (!request.cache_corrupt.empty()) {
         return fail("$MMDM_TIMELINE_CACHE_CORRUPT='" + request.cache_corrupt +
-                    "' is not recognised: only 'off-by-one' is (a mistyped value must not be silently ignored)");
+                    "' is not recognised: only 'off-by-one' / 'stale-pose' / 'stale-entry' are (a mistyped value"
+                    " must not be silently ignored)");
     }
     if (request.write_edit_frame >= 0) {
         meta_.log.push_back(
@@ -987,8 +999,6 @@ long long TimelineSession::world_steps() const {
     return owned_stepper_ != nullptr ? owned_stepper_->readings().steps : 0;
 }
 
-int TimelineSession::cache_key(FrameIndex frame) const { return static_cast<int>(frame); }
-
 int TimelineSession::cache_lookup_key(FrameIndex frame) const {
     if (request_.cache_corrupt == "off-by-one")
         return static_cast<int>(frame) - 1;
@@ -996,12 +1006,15 @@ int TimelineSession::cache_lookup_key(FrameIndex frame) const {
 }
 
 bool TimelineSession::ensure_evaluation_at(FrameIndex frame, std::string *problem) {
-    go_to(frame);
+    const std::string cache_cell = go_to(frame).cache;
     if (!last_error_.empty()) {
         if (problem != nullptr)
             *problem = last_error_;
         return false;
     }
+    //   缓存答得了这一帧：这一帧的字节已经在手里，世界不必站到它上面（推它是没人点名的活）。
+    if (cache_cell == kCacheHit)
+        return true;
     if (world_frame_ == frame)
         return true;
     TimelineFrameSample rerun;
@@ -1046,10 +1059,9 @@ TimelineFrameState TimelineSession::frame_state(FrameIndex frame) const {
     TimelineFrameState state;
     state.frame = frame;
     if (request_.frame_cache) {
-        const auto cached = cache_.find(cache_lookup_key(frame));
-        if (cached != cache_.end()) {
-            return cached->second.state;
-        }
+        const FrameCacheEntry *cached = cache_.find(static_cast<FrameIndex>(cache_lookup_key(frame)));
+        if (cached != nullptr && the_entry_still_answers(*cached, frame_identity(frame), world_results_stale_))
+            return cached->state;
     }
     const auto seen = frames_.find(frame);
     if (seen != frames_.end())
@@ -1082,10 +1094,12 @@ bool TimelineSession::move_cursor(FrameIndex frame) {
     }
     //   用户自己点的帧：换帧清空手势覆盖（判词在 stand_on 那一处，与节拍走的那一格共用同一份）。
     stand_on(frame, CursorMove::TheUserNamedIt);
+    const FrameStanding standing = standing_of(frame);
     log_.push_back("[INFO] timeline: frame=" + std::to_string(frame) +
                    " cursor=only world=" + std::to_string(world_frame_) +
-                   (world_frame_ == static_cast<int>(frame)
-                        ? " (the world is already on this frame)"
+                   (standing == FrameStanding::TheWorldProducedIt ? " (the world is already on this frame)"
+                    : standing == FrameStanding::TheCacheAnswersIt
+                        ? " (the frame cache answers this frame: the world stays where it stands)"
                         : " (the world is NOT on this frame: it runs when a read that needs it is named)") +
                    " evaluations=" + std::to_string(evaluations_));
     return true;
@@ -1104,43 +1118,52 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame, CursorMove w
     last_error_.clear();
     if (evaluator_ == nullptr) {
         last_error_ = "[FAIL] timeline: a scrub happened before the session was opened";
-        sample.cache = "none";
+        sample.cache = kCacheNone;
         sample.evaluations = evaluations_;
         return sample;
     }
     if (!frame_in_live_range(frame)) {
         last_error_ = out_of_range_text(frame);
-        sample.cache = "out-of-range";
+        sample.cache = kCacheOutOfRange;
         sample.evaluations = evaluations_;
         log_.push_back(last_error_);
         return sample;
     }
     stand_on(frame, why);
 
+    const std::string edit_identity = frame_identity(frame);
     const bool starts_over = world_starts_over();
     //   手势覆盖期间这一帧的字节不是帧号的函数（候选姿态只活在这一条手势里）：缓存不许替它作答。
     const bool cache_in_play = request_.frame_cache && starts_over && !gesture_.holds();
     if (cache_in_play) {
         const int key = cache_lookup_key(frame);
         sample.cache_key_frame = static_cast<FrameIndex>(key);
-        const auto found = cache_.find(key);
-        if (found != cache_.end()) {
-            sample.cache = "hit";
-            sample.frames.pose_sha256 = found->second.state.pose_sha256;
-            sample.physics_advanced = found->second.state.physics_advanced;
-            sample.cached_frame = static_cast<FrameIndex>(found->second.frame);
-            sample.cached_identity = found->second.state.identity.text();
-            sample.edit_identity = found->second.edit_identity;
+        const FrameCacheEntry *found = cache_.find(static_cast<FrameIndex>(key));
+        //   一条缓存只在它还答得起这一帧时才算命中：身份（编辑版本、会话、起始帧）还是今天这一个、世界的
+        //   结果不陈旧、并且它真的带着这一帧的姿态与蒙皮。陈旧的那一条不是命中，是"这一帧要重算"。
+        const bool put_the_pose_back = !the_cache_is_injected("stale-pose");
+        //   off-by-one 把上一帧那一条连身份一起当成这一帧的，stale-entry 让编辑数据已经在它身下动过的条目照样
+        //   作答：前者由 cache_mismatch 当场点名，后者由那一帧的姿态与摘要那几格点名（它们与重算的那一份不同）。
+        const bool answers =
+            found != nullptr && (the_cache_is_injected("off-by-one") || the_cache_is_injected("stale-entry") ||
+                                 the_entry_still_answers(*found, edit_identity, world_results_stale_));
+        if (answers && (put_the_pose_back ? hold_the_cached_frame(*found) : true)) {
+            sample.cache = kCacheHit;
+            sample.frames.pose_sha256 = found->state.pose_sha256;
+            sample.physics_advanced = found->state.physics_advanced;
+            sample.cached_frame = found->state.frame;
+            sample.cached_identity = found->state.identity.text();
+            sample.edit_identity = edit_identity;
             sample.phys_world_frame = static_cast<FrameIndex>(world_frame_);
             sample.world_frame_after = static_cast<FrameIndex>(world_frame_);
             name_the_world_account(sample);
             cache_hits_++;
-            if (named_frame_checks_ && found->second.frame != frame) {
+            if (named_frame_checks_ && found->state.frame != frame) {
                 sample.cache_mismatch = true;
                 const std::string text =
                     "[FAIL] timeline: the frame cache handed back the data of ANOTHER frame (requested frame " +
                     std::to_string(frame) + ", the key it hit " + std::to_string(key) + " records frame " +
-                    std::to_string(found->second.frame) +
+                    std::to_string(found->state.frame) +
                     "). The cache is only an accelerator: it must return bit for bit the result of running continuously to the requested frame.";
                 if (violation_.empty())
                     violation_ = text;
@@ -1151,19 +1174,23 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame, CursorMove w
                     "timeline.cache_corrupt",
                     "the frame cache has an off-by-one injected (lookup key = frame number - 1): requested frame " +
                         std::to_string(frame) + ", the key it hit is " + std::to_string(key) +
-                        " (it records the data of frame " + std::to_string(found->second.frame) +
+                        " (it records the data of frame " + std::to_string(found->state.frame) +
                         " data) - this is exactly what the cache-returns-the-previous-frame counter-proof must see.");
             }
             log_.push_back("[INFO] timeline: frame=" + std::to_string(frame) + " cache=hit key=" + std::to_string(key) +
-                           " (it records the data of frame " + std::to_string(found->second.frame) + " frames) world=" +
-                           std::to_string(world_frame_) + " evaluations=" + std::to_string(evaluations_));
+                           " (it records the data of frame " + std::to_string(found->state.frame) +
+                           ") world=" + std::to_string(world_frame_) +
+                           (world_frame_ == static_cast<int>(frame)
+                                ? " (the world stands on this frame)"
+                                : " (the world stands on another frame: the picture came from the cache)") +
+                           " evaluations=" + std::to_string(evaluations_));
             sample.evaluations = evaluations_;
             sample.results = evaluator_->results().size();
             return sample;
         }
     }
 
-    sample.cache = cache_in_play ? "miss" : "off";
+    sample.cache = cache_in_play ? kCacheMiss : kCacheOff;
     if (cache_in_play)
         cache_misses_++;
     const long long evaluations_before_the_seek = evaluations_;
@@ -1216,15 +1243,8 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame, CursorMove w
     sample.edit_identity = frame_identity(frame);
 
     if (recomputed && cache_in_play) {
-        CacheEntry entry;
-        entry.frame = frame;
-        entry.state.present = true;
-        entry.state.frame = frame;
-        entry.state.identity = sample.identity;
-        entry.state.pose_sha256 = sample.frames.pose_sha256;
-        entry.state.physics_advanced = sample.frames.physics_advanced;
-        entry.edit_identity = sample.edit_identity;
-        cache_[cache_key(frame)] = entry;
+        remember_the_frame_in_the_cache(frame, sample.identity, sample.frames.pose_sha256,
+                                        sample.frames.physics_advanced);
     }
     log_.push_back("[INFO] timeline: frame=" + std::to_string(frame) + " cache=" + sample.cache + " key=" +
                    std::to_string(sample.cache_key_frame) + " world=" + std::to_string(sample.phys_world_frame) + "->" +
@@ -1246,7 +1266,7 @@ const TimelineFrameSample &TimelineSession::advance() {
         scratch_ = TimelineFrameSample{};
         scratch_.frame = next;
         scratch_.kind = "play";
-        scratch_.cache = "none";
+        scratch_.cache = kCacheNone;
         last_error_ =
             "[FAIL] timeline: play went past the last frame (frame " + std::to_string(next) +
             " > end=" + std::to_string(scene_.timeline.end) +

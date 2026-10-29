@@ -78,6 +78,12 @@ class SkeletonEvaluator {
     //   after the physics write-back runs on that state, so it is legal only for that frame.
     FrameIndex resident_frame() const { return resident_frame_; }
 
+    //   A publish that was made earlier, held out as the resident one again: the pose this evaluator hands
+    //   out, the pose channel the scene carries and the frame they belong to become that publish's. False
+    //   (and nothing is put back) when it does not line up with this scene's models and bone counts.
+    bool hold_the_frame(Scene &scene, const std::vector<ModelEvaluation> &results,
+                        const std::vector<PoseChannel> &poses, FrameIndex frame);
+
     //   What this evaluator has run: the FK pass (the pose work of a whole evaluation), the
     //   physics write-back, and the pass over the bones that deform after the physics.
     long long fk_passes() const { return fk_passes_; }

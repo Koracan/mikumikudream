@@ -90,6 +90,8 @@ struct AppState {
     std::vector<std::string> model_order;
     int frame = -1;
     int world_frame = -1;
+    //   世界自己那一份结果旧了没有：与 world_frame 是两件事（编辑之后世界还站在那一帧，结果已经旧了）。
+    bool world_results_stale = false;
     int start_frame = 0;
     int end_frame = 0;
     int load_end_frame = 0;

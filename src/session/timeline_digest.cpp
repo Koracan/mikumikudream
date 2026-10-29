@@ -561,19 +561,18 @@ std::string TimelineSession::pose_watermark() const {
     return pose_hash.hex_digest();
 }
 
-//   点名求摘要的那一处实现：蒙一次皮，喂六份流与一份合并。默认路径不走到这里。
+//   点名求摘要的那一处实现：这一帧的结果在缓存里就从缓存读，不然蒙一次皮读驻留的那一份。默认路径不走到这里。
 TimelineFrameDigests TimelineSession::named_frame_digest() {
     if (evaluator_ == nullptr)
         return TimelineFrameDigests{};
     return digest_frame();
 }
 
-TimelineFrameDigests TimelineSession::digest_frame() {
-    TimelineFrameDigests digests;
-    for (std::size_t i = 0; i < scene_.models.size(); i++)
-        evaluator_->skin(scene_, i);
-    const std::vector<ModelEvaluation> &results = evaluator_->results();
+namespace {
 
+//   一帧的六份流与它们合并的那一枚：喂法与次序只写着一处，于是"缓存交出来的"与"驻留算出来的"是同一份字节。
+TimelineFrameDigests digest_of_the_results(const std::vector<ModelEvaluation> &results, const std::string &pose) {
+    TimelineFrameDigests digests;
     Sha256 bone_hash;
     Sha256 world_hash;
     Sha256 local_hash;
@@ -600,8 +599,7 @@ TimelineFrameDigests TimelineSession::digest_frame() {
             normal_hash.update(results[i].skinned_normals.data(), results[i].skinned_normals.size() * sizeof(Vec3));
         }
     }
-    digests.pose_sha256 = pose_watermark();
-    content_digests_computed_++;
+    digests.pose_sha256 = pose;
     digests.bone_sha256 = bone_hash.hex_digest();
     digests.world_sha256 = world_hash.hex_digest();
     digests.local_sha256 = local_hash.hex_digest();
@@ -615,6 +613,24 @@ TimelineFrameDigests TimelineSession::digest_frame() {
     combined.update(joined.data(), joined.size());
     digests.digest = combined.hex_digest();
     return digests;
+}
+
+}
+
+//   缓存答得了这一帧时，摘要读的就是缓存里那一份结果（骨、形态权重与蒙皮），与驻留求值停在哪一帧无关。
+TimelineFrameDigests TimelineSession::digest_frame() {
+    if (request_.frame_cache && display_frame_ >= 0 && !the_cache_is_injected("stale-pose")) {
+        const FrameIndex frame = static_cast<FrameIndex>(display_frame_);
+        const FrameCacheEntry *entry = cache_.find(static_cast<FrameIndex>(cache_lookup_key(frame)));
+        if (entry != nullptr && the_entry_still_answers(*entry, frame_identity(frame), world_results_stale_)) {
+            content_digests_computed_++;
+            return digest_of_the_results(entry->evaluation, entry->state.pose_sha256);
+        }
+    }
+    for (std::size_t i = 0; i < scene_.models.size(); i++)
+        evaluator_->skin(scene_, i);
+    content_digests_computed_++;
+    return digest_of_the_results(evaluator_->results(), pose_watermark());
 }
 
 }

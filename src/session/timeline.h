@@ -13,6 +13,8 @@
 #include "session/preview_modes.h"
 #include "session/project_file.h"
 #include "session/model_usage_cells.h"
+#include "session/frame_cache.h"
+#include "session/frame_cells.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -200,39 +202,12 @@ int beat_schedule_lag_ms(std::int64_t now_ns, std::int64_t due_ns);
 
 std::string nominal_beat_period_ms_text();
 
-struct TimelineFrameIdentity {
-    FrameIndex frame = 0;
-    int start_frame = 0;
-    std::string preview;
-    long long sequence = 0;
-    long long edit_version = 0;
-    std::size_t bones = 0;
-    std::size_t vertices = 0;
-    std::string text() const;
-};
-
-struct TimelineFrameDigests {
-    std::string bone_sha256;
-    std::string world_sha256;
-    std::string local_sha256;
-    std::string vertex_sha256;
-    std::string normal_sha256;
-    std::string pose_sha256;
-    std::string digest;
-    std::size_t bone_count = 0;
-    std::size_t vertex_count = 0;
-    bool physics_advanced = false;
-};
-
-//   一帧的身份就是"同一份"的全部答案：帧号、起始帧、预览、内容序号、编辑版本、骨数/顶点数。
-//   那一格廉价水印（姿态）是"这一帧的字节变了没有"的水印，不是内容摘要：它不蒙皮、不喂顶点与骨矩阵。
-struct TimelineFrameState {
-    bool present = false;
-    FrameIndex frame = 0;
-    TimelineFrameIdentity identity;
-    std::string pose_sha256;
-    bool physics_advanced = false;
-};
+//   缓存那一格答的四句话：这一帧从缓存来的、算出来的、缓存关着、这一跑没有缓存可问。
+constexpr const char *kCacheHit = "hit";
+constexpr const char *kCacheMiss = "miss";
+constexpr const char *kCacheOff = "off";
+constexpr const char *kCacheNone = "none";
+constexpr const char *kCacheOutOfRange = "out-of-range";
 
 enum class TimelineStepKind { Scrub, Play };
 
@@ -606,6 +581,13 @@ class TimelineSession {
     SameFrameConditions same_frame_conditions(FrameIndex frame) const;
 
     bool world_stands_on_the_cursor() const;
+    //   世界那一侧的账：编辑数据或跨度在它跑过之后动过，它这一份结果就是旧的（与"世界站在哪一帧"是两件事）。
+    bool world_results_are_stale() const { return world_results_stale_; }
+    //   这一帧此刻能不能由缓存作答（于是不必推世界）：身份还是今天这一个、世界结果不陈旧、它也对得上这份场景。
+    bool the_frame_is_cached(FrameIndex frame) const;
+    //   这一帧与世界的三种关系：世界算的就是这一帧、缓存答得了这一帧、还没算过。说"世界在哪"的那两句读它。
+    enum class FrameStanding { TheWorldProducedIt, TheCacheAnswersIt, NotRunYet };
+    FrameStanding standing_of(FrameIndex frame) const;
     bool cache_enabled() const { return request_.frame_cache; }
     std::size_t cache_size() const { return cache_.size(); }
     long long evaluations() const { return evaluations_; }
@@ -745,8 +727,19 @@ class TimelineSession {
     //   廉价的姿态水印（每根骨 7 个 float + 两个标志，不蒙皮）：这一帧的姿态变了没有。
     std::string pose_watermark() const;
     TimelineFrameIdentity frame_identity_cells(FrameIndex frame) const;
-    int cache_key(FrameIndex frame) const;
     int cache_lookup_key(FrameIndex frame) const;
+    //   The cache answers this frame: the pose this session hands out becomes the entry's one (its bones, its
+    //   morph weights, its skinning and the pose channel it published), and the world stays where it stands.
+    bool hold_the_cached_frame(const FrameCacheEntry &entry);
+    //   Whether one of the cache counter-proofs is in effect: "off-by-one" takes the previous frame's entry as
+    //   this frame's, "stale-entry" takes an entry the edit data moved under, "stale-pose" leaves the pose where
+    //   it was (what a hit did before the cache held the frame).
+    bool the_cache_is_injected(const char *mode) const;
+
+    //   The cache's only writing point: what this trip evaluated for that frame, with the skinning it needs and
+    //   the pose channel it published.
+    void remember_the_frame_in_the_cache(FrameIndex frame, const TimelineFrameIdentity &identity,
+                                         const std::string &pose_sha256, bool physics_advanced);
     void note_warning(const std::string &code, const std::string &message);
     void apply_world_input_injection(FrameIndex frame);
     void apply_seed_preroll();
@@ -807,12 +800,7 @@ class TimelineSession {
     std::unique_ptr<PhysicsStepper> owned_stepper_;
     PhysicsProfile world_profile_;
     std::unique_ptr<SkeletonEvaluator> evaluator_;
-    struct CacheEntry {
-        int frame = 0;
-        TimelineFrameState state;
-        std::string edit_identity;
-    };
-    std::map<int, CacheEntry> cache_;
+    FrameCache cache_;
     std::map<FrameIndex, TimelineFrameState> frames_;
     std::vector<std::string> log_;
     std::map<std::string, bool> warned_;

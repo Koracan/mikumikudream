@@ -61,6 +61,8 @@ std::string cell_value(const SessionCellDecl &decl, const SessionState &state, c
         return json::integer(cells.frame);
     case SessionCell::WorldFrame:
         return json::integer(cells.world_frame);
+    case SessionCell::WorldResultsStale:
+        return flag(cells.world_results_stale);
     case SessionCell::StartFrame:
         return json::integer(cells.start_frame);
     case SessionCell::EndFrame:
@@ -239,6 +241,7 @@ const std::vector<SessionCellDecl> &session_state_cells() {
         {SessionCell::ModelName, "model_name", SessionCellWhen::WhenTheCurrentModelIsNamed},
         {SessionCell::Frame, "frame", SessionCellWhen::WithTheSession},
         {SessionCell::WorldFrame, "world_frame", SessionCellWhen::WithTheSession},
+        {SessionCell::WorldResultsStale, "world_results_stale", SessionCellWhen::WithTheSession},
         {SessionCell::StartFrame, "start_frame", SessionCellWhen::WithTheSession},
         {SessionCell::EndFrame, "end_frame", SessionCellWhen::WithTheSession},
         {SessionCell::LoadEnd, "load_end", SessionCellWhen::WithTheSession},

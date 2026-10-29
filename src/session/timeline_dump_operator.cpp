@@ -240,9 +240,10 @@ std::string request_from_params(const Params &params, TimelineRequest &request, 
     if (const char *corrupt = mmdm::environment("MMDM_TIMELINE_CACHE_CORRUPT");
         corrupt != nullptr && *corrupt != '\0') {
         request.cache_corrupt = corrupt;
-        if (request.cache_corrupt != "off-by-one") {
+        if (request.cache_corrupt != "off-by-one" && request.cache_corrupt != "stale-pose" &&
+            request.cache_corrupt != "stale-entry") {
             return "timeline_dump cannot read $MMDM_TIMELINE_CACHE_CORRUPT='" + request.cache_corrupt +
-                   "': only 'off-by-one' is known; nothing was done";
+                   "': only 'off-by-one' / 'stale-pose' / 'stale-entry' are known; nothing was done";
         }
     }
     if (const char *base = mmdm::environment("MMDM_TIMELINE_TIME_BASE"); base != nullptr && *base != '\0') {
@@ -440,9 +441,8 @@ Operator make_timeline_dump_operator() {
             " edit_records=" + std::to_string(run.edit_records_after) + " " +
             gui::model_usage_columns(run.model_usage, run.usage_totals) +
             " asset_parses=" + std::to_string(run.asset_parses) +
-            " identities=" + std::to_string(mmdm::identity_table().size()) +
-            " world_inputs=0x" + hex_word(run.world_inputs_digest) +
-            " world_substeps=" + std::to_string(run.world_substeps) +
+            " identities=" + std::to_string(mmdm::identity_table().size()) + " world_inputs=0x" +
+            hex_word(run.world_inputs_digest) + " world_substeps=" + std::to_string(run.world_substeps) +
             " world_snapshots=" + std::to_string(run.world_snapshots) +
             " world_snapshot_interval=" + std::to_string(run.world_snapshot_interval) +
             " world_restores=" + std::to_string(run.world_restores) +

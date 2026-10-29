@@ -40,10 +40,10 @@ const char *const kIkGraphSlotAdvance[] = {"TimelineSession::grow_the_graph_slot
 const char *const kIkGraphSlotReaders[] = {"TimelineSession::ik_graph_of()",
                                            "TimelineSession::ik_graph_for_write_back()",
                                            "TimelineSession::run_the_ik_half()", nullptr};
-const char *const kFrameCacheEntryAdvance[] = {"TimelineSession::stand_on() (the frame key and the pose"
-                                               " watermark it stores)",
-                                               nullptr};
-const char *const kFrameCacheEntryReaders[] = {"TimelineSession::frame_state()", "TimelineSession::go_to()", nullptr};
+const char *const kFrameCacheEntryAdvance[] = {"TimelineSession::remember_the_frame_in_the_cache()", nullptr};
+const char *const kFrameCacheEntryReaders[] = {"TimelineSession::frame_state()", "TimelineSession::go_to()",
+                                               "TimelineSession::digest_frame()",
+                                               "TimelineSession::the_frame_is_cached()", nullptr};
 const char *const kSessionSequenceAdvance[] = {"TimelineSession::begin_a_new_session_generation()", nullptr};
 const char *const kSessionSequenceReaders[] = {"TimelineSession::frame_identity() (the session: cell)",
                                                "the cached frame identities", nullptr};
@@ -95,8 +95,8 @@ const std::vector<IdentityDecl> &table() {
         {IdentityRow::FrameCacheEntry, "frame_cache_entry",
          "whether the bytes of this frame can be answered from the cache", kFrameCacheEntryAdvance,
          kFrameCacheEntryReaders,
-         "the edit data digest moving, the preview changing, or the same frame coming out with another pose"
-         " watermark",
+         "the identity it was made under moving (the edit version, the session, the start frame or the preview),"
+         " the world's results going stale, the preview changing, or the edit data being edited at all",
          true},
         {IdentityRow::SessionSequence, "session_sequence",
          "which generation of this session the frame identities belong to", kSessionSequenceAdvance,
