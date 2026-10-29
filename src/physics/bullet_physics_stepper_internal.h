@@ -182,6 +182,17 @@ struct BodyBinding {
     btTransform inverse_offset;
 };
 
+// The slot of a collision object: an index into the bindings, or bindings.size() for anything outside them (the
+// ground plane is the only such object a world has).
+inline std::size_t binding_index_of(const std::vector<std::unique_ptr<BodyBinding>> &bindings,
+                                    const btCollisionObject *object) {
+    for (std::size_t index = 0; index < bindings.size(); ++index) {
+        if (static_cast<const btCollisionObject *>(bindings[index]->body) == object)
+            return index;
+    }
+    return bindings.size();
+}
+
 inline JointType spec_joint_type(int type_byte) {
     switch (type_byte) {
     case 0:
@@ -247,7 +258,12 @@ struct BulletPhysicsStepper::Impl {
     long long snapshot_captures = 0;
     long long snapshot_restores = 0;
     FrameIndex last_restored_frame = -1;
-    std::size_t binding_index_of(const btCollisionObject *object) const;
+    PhysicsSnapshotBytes snapshot_bytes_last;
+    long long snapshot_bytes_retained = 0;
+    double snapshot_capture_ms_last = 0.0;
+    double snapshot_capture_ms_total = 0.0;
+    double snapshot_restore_ms_last = 0.0;
+    double snapshot_restore_ms_total = 0.0;
     void keep_snapshot(PhysicsWorldSnapshot &&snapshot);
     FrameIndex snapshot_before(FrameIndex target) const;
 

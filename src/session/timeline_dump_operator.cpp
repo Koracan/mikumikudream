@@ -447,7 +447,10 @@ Operator make_timeline_dump_operator() {
             " world_snapshot_interval=" + std::to_string(run.world_snapshot_interval) +
             " world_restores=" + std::to_string(run.world_restores) +
             " world_restored_frame=" + std::to_string(run.world_restored_frame) +
-            " world_replayed=" + std::to_string(run.world_replayed_frames);
+            " world_replayed=" + std::to_string(run.world_replayed_frames) +
+            (run.world_snapshot_measured ? " world_snapshot_bytes=" + std::to_string(run.world_snapshot_bytes.total()) +
+                                               " world_snapshot_retained=" + std::to_string(run.world_snapshot_retained)
+                                         : std::string());
         result.log.push_back(log_line(LogLevel::Ok, summary));
         result.ok = true;
         return result;

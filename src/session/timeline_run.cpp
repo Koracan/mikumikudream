@@ -208,6 +208,11 @@ TimelineRun run_timeline(const TimelineRequest &request, const SessionFiles &fil
         run.world_restores = snapshots.restores;
         run.world_restored_frame = snapshots.last_restored_frame;
         run.world_replayed_frames = session.replayed_after_snapshot();
+        run.world_snapshot_measured = snapshots.measured;
+        run.world_snapshot_bytes = snapshots.bytes_last;
+        run.world_snapshot_retained = snapshots.bytes_retained;
+        run.world_snapshot_capture_ms = snapshots.capture_ms_last;
+        run.world_snapshot_restore_ms = snapshots.restore_ms_last;
     }
     run.warn_codes = session.warn_codes();
     run.cache_size = session.cache_size();
@@ -245,7 +250,12 @@ TimelineRun run_timeline(const TimelineRequest &request, const SessionFiles &fil
         " | world inputs=" + digest_text(run.world_inputs_digest) + " substeps=" + std::to_string(run.world_substeps) +
         " snapshots=" + std::to_string(run.world_snapshots) + " every=" + std::to_string(run.world_snapshot_interval) +
         " restores=" + std::to_string(run.world_restores) + " restored_frame=" +
-        std::to_string(run.world_restored_frame) + " replayed=" + std::to_string(run.world_replayed_frames));
+        std::to_string(run.world_restored_frame) + " replayed=" + std::to_string(run.world_replayed_frames) +
+        (run.world_snapshot_measured ? " one_snapshot_bytes=" + std::to_string(run.world_snapshot_bytes.total()) +
+                                           " retained_bytes=" + std::to_string(run.world_snapshot_retained) +
+                                           " capture_ms=" + json::number(run.world_snapshot_capture_ms) +
+                                           " restore_ms=" + json::number(run.world_snapshot_restore_ms)
+                                     : std::string()));
     run.log.push_back("[INFO] timeline: content digests this run=" + std::to_string(run.digests_computed) +
                       " (a frame's whole-model content digest - six sha256 and their combination, with the"
                       " skinning it needs - is computed only when a request names it: content_digest --scope"
@@ -404,6 +414,19 @@ std::string timeline_run_json(const TimelineRun &run) {
     out += "  \"world_restores\": " + json::integer(run.world_restores) + ",\n";
     out += "  \"world_restored_frame\": " + json::integer(run.world_restored_frame) + ",\n";
     out += "  \"world_replayed_frames\": " + json::integer(run.world_replayed_frames) + ",\n";
+    if (run.world_snapshot_measured) {
+        out += "  \"world_snapshot_bytes\": " + json::integer(run.world_snapshot_bytes.total()) + ",\n";
+        out += "  \"world_snapshot_retained\": " + json::integer(run.world_snapshot_retained) + ",\n";
+        out += "  \"world_snapshot_bytes_bodies\": " + json::integer(run.world_snapshot_bytes.bodies) + ",\n";
+        out += "  \"world_snapshot_bytes_constraints\": " + json::integer(run.world_snapshot_bytes.constraints) + ",\n";
+        out += "  \"world_snapshot_bytes_manifolds\": " + json::integer(run.world_snapshot_bytes.manifolds) + ",\n";
+        out += "  \"world_snapshot_bytes_pairs\": " + json::integer(run.world_snapshot_bytes.pairs) + ",\n";
+        out += "  \"world_snapshot_bytes_proxies\": " + json::integer(run.world_snapshot_bytes.proxies) + ",\n";
+        out += "  \"world_snapshot_bytes_trees\": " + json::integer(run.world_snapshot_bytes.trees) + ",\n";
+        out += "  \"world_snapshot_bytes_pose\": " + json::integer(run.world_snapshot_bytes.pose) + ",\n";
+        out += "  \"world_snapshot_capture_ms\": " + json::number(run.world_snapshot_capture_ms) + ",\n";
+        out += "  \"world_snapshot_restore_ms\": " + json::number(run.world_snapshot_restore_ms) + ",\n";
+    }
     out += "  \"edit_before_sha256\": " + json::quote(run.edit_before_sha256) + ",\n";
     out += "  \"edit_after_sha256\": " + json::quote(run.edit_after_sha256) + ",\n";
     out += "  \"edit_unchanged\": " + std::string(run.edit_unchanged ? "true" : "false") + ",\n";
