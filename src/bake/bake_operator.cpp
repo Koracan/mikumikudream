@@ -279,7 +279,7 @@ EvalOutput evaluate_range(Scene &scene, std::size_t model, PhysicsStepper *stepp
                           const std::string &profile_name, long long start, long long end, bool want_worlds,
                           bool report_progress = false) {
     EvalOutput out;
-    const std::size_t bone_count = model < scene.models.size() ? scene.models[model].skeleton.bones.size() : 0;
+    const std::size_t bone_count = model < scene.models.size() ? scene.models[model].skeleton().bones.size() : 0;
     out.poses.assign(static_cast<std::size_t>(end - start + 1), std::vector<LocalPose>(bone_count));
     if (want_worlds)
         out.worlds.assign(static_cast<std::size_t>(end - start + 1), std::vector<Mat4>(bone_count));
@@ -313,8 +313,8 @@ EvalOutput evaluate_range(Scene &scene, std::size_t model, PhysicsStepper *stepp
                     out.non_finite_values++;
                     if (out.non_finite.size() < kMaxNonFiniteNames) {
                         const std::string bone_name =
-                            model < scene.models.size() && i < scene.models[model].skeleton.bones.size()
-                                ? scene.models[model].skeleton.bones[i].name
+                            model < scene.models.size() && i < scene.models[model].skeleton().bones.size()
+                                ? scene.models[model].skeleton().bones[i].name
                                 : std::string("(out of range)");
                         std::string what = "frame " + std::to_string(static_cast<long long>(frame)) + " bone " +
                                            std::to_string(i) + " '" + bone_name + "'";
@@ -616,8 +616,8 @@ Operator make_bake_operator() {
         std::snprintf(buffer, sizeof(buffer),
                       "bake: model '%s' (%zu bones, %zu rigid bodies, %zu joints)%s, motion '%s' (%zu bone keys, "
                       "%zu morph keys)",
-                      model.name.c_str(), model.skeleton.bones.size(), model.rigid_bodies.size(), model.joints.size(),
-                      has_motion ? "" : " and no motion (rest pose)",
+                      model.name.c_str(), model.skeleton().bones.size(), model.rigid_bodies().size(),
+                      model.joints().size(), has_motion ? "" : " and no motion (rest pose)",
                       motion_path.empty() ? "(none)" : motion_path.c_str(), source_bone_keys,
                       model.motion.morph_keyframe_count());
         info(buffer);
@@ -727,7 +727,7 @@ Operator make_bake_operator() {
             return fail("--end (" + std::to_string(end) + ") is before --start (" + std::to_string(start) + ")");
         }
         const long long frame_count = end - start + 1;
-        const std::size_t bone_count = model.skeleton.bones.size();
+        const std::size_t bone_count = model.skeleton().bones.size();
         if (bone_count == 0)
             return fail("bake: model '" + model_path + "' has no bones, there is nothing to bake");
 
@@ -750,7 +750,7 @@ Operator make_bake_operator() {
             return fail(non_finite_eval_error(ground_truth, "the baked frames"));
         }
         const ModelInstance &baked_model = scene.models[the_one_model_of_this_bake];
-        const DeformSkeleton &skeleton = baked_model.skeleton;
+        const DeformSkeleton &skeleton = baked_model.skeleton();
 
         std::snprintf(
             buffer, sizeof(buffer),
@@ -852,7 +852,7 @@ Operator make_bake_operator() {
 
         std::vector<DenseReasons> dense(bone_count);
         std::vector<char> host_physics_mode1(bone_count, 0);
-        for (const RigidBody &body : baked_model.rigid_bodies) {
+        for (const RigidBody &body : baked_model.rigid_bodies()) {
             if (body.bone < 0 || static_cast<std::size_t>(body.bone) >= bone_count)
                 continue;
             const std::size_t at = static_cast<std::size_t>(body.bone);

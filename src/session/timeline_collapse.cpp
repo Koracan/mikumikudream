@@ -80,7 +80,7 @@ ResolvedPlace resolve_controller_place(const ModelInstance &model, const std::ve
     track.rest = reading.rest;
     Mat4 parent_world = mat4_identity();
     if (!reading.parent_bone.empty()) {
-        const BoneIndex parent = model.skeleton.find(reading.parent_bone);
+        const BoneIndex parent = model.skeleton().find(reading.parent_bone);
         if (parent < 0 || static_cast<std::size_t>(parent) >= source.size()) {
             out.problem = "the controller '" + name + "' is captured in the parent bone '" + reading.parent_bone +
                           "', which this model does not carry";
@@ -194,7 +194,7 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
     const IkConstraintGraph &graph = *ik_graph_of(index);
 
     ModelInstance &model = scene_.models[index];
-    const DeformSkeleton &skeleton = model.skeleton;
+    const DeformSkeleton &skeleton = model.skeleton();
     const FrameIndex max_frame = model.motion.max_frame;
     if (report != nullptr)
         report->constraints = graph.constraints.size();
@@ -279,7 +279,7 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
         if (constraint.goal_kind == IkGoalKind::kBone)
             ik_bone = constraint.goal_bone;
         else if (constraint.goal_kind == IkGoalKind::kController)
-            ik_bone = model.skeleton.find(constraint.goal_controller);
+            ik_bone = model.skeleton().find(constraint.goal_controller);
         if (ik_bone >= 0 && !ik_switch_on(samples.at(frame), ik_bone))
             return ik_bone;
         return -1;

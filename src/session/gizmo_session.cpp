@@ -686,7 +686,7 @@ GizmoSession::BonePixelProjection GizmoSession::project_bone_pixel(int bone) {
         out.error = model_out_of_range_text();
         return out;
     }
-    const DeformSkeleton &skeleton = model->skeleton;
+    const DeformSkeleton &skeleton = model->skeleton();
     if (bone < 0 || static_cast<std::size_t>(bone) >= evaluated->bones.size() ||
         static_cast<std::size_t>(bone) >= skeleton.bones.size()) {
         out.error = "[FAIL] bone pixel: the bone index " + std::to_string(bone) + " is out of range (this model has " +
@@ -840,7 +840,7 @@ GizmoSession::TakeoverSubject GizmoSession::takeover_subject_of(const std::strin
     const ModelInstance *model = the_model();
     if (model == nullptr)
         return subject;
-    const DeformSkeleton &skeleton = model->skeleton;
+    const DeformSkeleton &skeleton = model->skeleton();
     const BoneIndex bone = skeleton.find(bone_name);
     if (bone < 0)
         return subject;
@@ -1018,7 +1018,7 @@ GizmoHandleFamilyReading GizmoSession::the_families_to_draw(bool forced) const {
     GizmoHandleFamilyReading reading;
     const ModelInstance *model = the_model();
     if (model != nullptr) {
-        const DeformSkeleton &skeleton = model->skeleton;
+        const DeformSkeleton &skeleton = model->skeleton();
         for (const BoneIndex bone : selection_.bones) {
             if (bone < 0 || static_cast<std::size_t>(bone) >= skeleton.bones.size())
                 continue;

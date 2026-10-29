@@ -62,7 +62,7 @@ std::vector<Mat4> bind_world_matrices(const std::vector<Vec3> &bind_origins) {
 
 void skin_vertices(const ModelInstance &model, const std::vector<Mat4> &worlds, const std::vector<float> &morph_weights,
                    std::vector<Vec3> &out_positions, std::vector<Vec3> *out_normals, SkinScratch *scratch) {
-    const std::size_t count = model.vertices.size();
+    const std::size_t count = model.vertices().size();
     out_positions.assign(count, Vec3{});
     if (out_normals != nullptr)
         out_normals->assign(count, Vec3{});
@@ -76,11 +76,11 @@ void skin_vertices(const ModelInstance &model, const std::vector<Mat4> &worlds, 
     std::fill(work.vertex_start.begin(), work.vertex_start.begin() + static_cast<std::ptrdiff_t>(count) + 1,
               static_cast<std::size_t>(0));
     std::size_t total = 0;
-    for (std::size_t m = 0; m < model.morphs.size() && m < morph_weights.size(); m++) {
+    for (std::size_t m = 0; m < model.morphs().size() && m < morph_weights.size(); m++) {
         const float weight = morph_weights[m];
-        if (weight == 0.0f || model.morphs[m].type != MorphType::Vertex)
+        if (weight == 0.0f || model.morphs()[m].type != MorphType::Vertex)
             continue;
-        for (const MorphVertexOffset &offset : model.morphs[m].vertices) {
+        for (const MorphVertexOffset &offset : model.morphs()[m].vertices) {
             if (offset.vertex >= count)
                 continue;
             work.vertex_start[offset.vertex + 1] += 1;
@@ -92,11 +92,11 @@ void skin_vertices(const ModelInstance &model, const std::vector<Mat4> &worlds, 
         work.vertex_cursor[i] = work.vertex_start[i];
     }
     grow_to(work.vertex_offsets, total, &work.grown);
-    for (std::size_t m = 0; m < model.morphs.size() && m < morph_weights.size(); m++) {
+    for (std::size_t m = 0; m < model.morphs().size() && m < morph_weights.size(); m++) {
         const float weight = morph_weights[m];
-        if (weight == 0.0f || model.morphs[m].type != MorphType::Vertex)
+        if (weight == 0.0f || model.morphs()[m].type != MorphType::Vertex)
             continue;
-        for (const MorphVertexOffset &offset : model.morphs[m].vertices) {
+        for (const MorphVertexOffset &offset : model.morphs()[m].vertices) {
             if (offset.vertex >= count)
                 continue;
             work.vertex_offsets[work.vertex_cursor[offset.vertex]++] = offset.offset * weight;
@@ -104,7 +104,7 @@ void skin_vertices(const ModelInstance &model, const std::vector<Mat4> &worlds, 
     }
 
     for (std::size_t i = 0; i < count; i++) {
-        const Vertex &vertex = model.vertices[i];
+        const Vertex &vertex = model.vertices()[i];
         Vec3 position = vertex.origin;
         for (std::size_t k = work.vertex_start[i]; k < work.vertex_start[i + 1]; k++)
             position = position + work.vertex_offsets[k];

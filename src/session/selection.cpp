@@ -192,13 +192,13 @@ bool controller_markers_dropped_by_injection(std::string *warn_line) {
 }
 
 bool the_bone_can_be_handled(const ModelInstance &model, std::size_t bone) {
-    if (bone >= model.skeleton.bones.size())
+    if (bone >= model.skeleton().bones.size())
         return false;
-    const Bone &candidate = model.skeleton.bones[bone];
+    const Bone &candidate = model.skeleton().bones[bone];
     if (!candidate.visible || !candidate.user_handleable)
         return false;
     const BoneIndex index = static_cast<BoneIndex>(bone);
-    for (const RigidBody &body : model.rigid_bodies) {
+    for (const RigidBody &body : model.rigid_bodies()) {
         if (body.bone != index)
             continue;
         if (body.mode == RigidBodyMode::Physics || body.mode == RigidBodyMode::PhysicsAndBone)
@@ -291,7 +291,7 @@ BoneOverlayFacts bone_overlay_facts_of(std::size_t model_index, const ModelInsta
                                        const GestureOverride &candidate, const std::vector<int> &selected,
                                        const std::string &selected_controller, int main) {
     BoneOverlayFacts facts;
-    const std::vector<Bone> &skeleton = model.skeleton.bones;
+    const std::vector<Bone> &skeleton = model.skeleton().bones;
     if (skeleton.empty())
         return facts;
     std::vector<char> drawn(skeleton.size(), 0);
@@ -311,7 +311,7 @@ BoneOverlayFacts bone_overlay_facts_of(std::size_t model_index, const ModelInsta
     for (const ControllerTrack &track : model.motion.controller_tracks) {
         if (drop_controllers)
             break;
-        if (locate_controller(model.skeleton, model.motion, track.name).kind != ControllerKind::Controller)
+        if (locate_controller(model.skeleton(), model.motion, track.name).kind != ControllerKind::Controller)
             continue;
         Vec3 position;
         if (!controller_world_position(model_index, model, evaluation, frame, candidate, track.name, &position))
@@ -416,7 +416,7 @@ PickResult pick_bone(std::size_t model_index, const ModelInstance &model, const 
         result.error = "[FAIL] pick: no ray for pixel (" + float_text(px) + ", " + float_text(py) + "): " + error;
         return result;
     }
-    const DeformSkeleton &skeleton = model.skeleton;
+    const DeformSkeleton &skeleton = model.skeleton();
     if (eval.bones.size() != skeleton.bones.size()) {
         result.error = "[FAIL] pick: the evaluated result does not line up with the skeleton (" +
                        std::to_string(eval.bones.size()) + " vs " + std::to_string(skeleton.bones.size()) +
@@ -462,7 +462,7 @@ PickResult pick_bone(std::size_t model_index, const ModelInstance &model, const 
 
     //   非骨控制器各占一条候选：与叠加层画出来的那些是同一份（同一条轨道、同一个世界位置、同一个半径）。
     for (const ControllerTrack &track : model.motion.controller_tracks) {
-        if (locate_controller(model.skeleton, model.motion, track.name).kind != ControllerKind::Controller)
+        if (locate_controller(model.skeleton(), model.motion, track.name).kind != ControllerKind::Controller)
             continue;
         Vec3 position;
         if (!controller_world_position(model_index, model, eval, frame, candidate, track.name, &position))

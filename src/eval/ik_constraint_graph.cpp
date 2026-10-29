@@ -121,7 +121,7 @@ std::size_t ik_constraint_graph_driven_frames(const IkConstraintGraph &graph, co
 
 void ik_constraint_graph_capture_model(IkConstraintGraph &graph, const ModelInstance &model) {
     graph.model_name = model.name;
-    graph.model_bone_count = model.skeleton.bones.size();
+    graph.model_bone_count = model.skeleton().bones.size();
 }
 
 std::string ik_constraint_graph_to_text(const IkConstraintGraph &graph) {
@@ -405,7 +405,7 @@ bool ik_constraint_graph_from_text(const std::string &text, IkConstraintGraph &g
 }
 
 bool ik_constraint_graph_matches_model(const IkConstraintGraph &graph, const ModelInstance &model, std::string &error) {
-    const DeformSkeleton &skeleton = model.skeleton;
+    const DeformSkeleton &skeleton = model.skeleton();
     if (graph.model_bone_count != skeleton.bones.size()) {
         error = "the constraint graph was built for a model with " + std::to_string(graph.model_bone_count) +
                 " bones but this model has " + std::to_string(skeleton.bones.size()) +

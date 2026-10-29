@@ -58,7 +58,7 @@ std::string standard_chain_text(const std::string &arm, const std::string &elbow
 
 void plan_side(const ModelInstance &model, const std::vector<IkConstraint> &derived, const SideNames &side,
                GeneratedArmChain &out) {
-    const DeformSkeleton &skeleton = model.skeleton;
+    const DeformSkeleton &skeleton = model.skeleton();
     out.side = side.side;
     out.arm_name = side.arm;
     out.elbow_name = side.elbow;

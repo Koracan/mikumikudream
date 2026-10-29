@@ -97,15 +97,15 @@ std::string morph_delta_text(const MorphKeyDelta &morph) {
 
 std::string model_append_delta_text(const ModelAppendDelta &appended) {
     return "delta[kind=model_append,index=" + std::to_string(appended.index) + ",reference='" +
-           appended.model.source_path + "',bones=" + std::to_string(appended.model.skeleton.bones.size()) +
-           ",vertices=" + std::to_string(appended.model.vertices.size()) + "]";
+           appended.model.source_path + "',bones=" + std::to_string(appended.model.skeleton().bones.size()) +
+           ",vertices=" + std::to_string(appended.model.vertices().size()) + "]";
 }
 
 std::string model_remove_delta_text(const ModelRemoveDelta &taken) {
     return "delta[kind=model_remove,index=" + std::to_string(taken.index) +
            ",identity=" + model_identity_text(taken.model.identity) + ",reference='" + taken.model.source_path +
-           "',bones=" + std::to_string(taken.model.skeleton.bones.size()) +
-           ",vertices=" + std::to_string(taken.model.vertices.size()) +
+           "',bones=" + std::to_string(taken.model.skeleton().bones.size()) +
+           ",vertices=" + std::to_string(taken.model.vertices().size()) +
            ",morph_keys=" + std::to_string(taken.model.motion.morph_keyframe_count()) +
            ",bone_keys=" + std::to_string(taken.model.motion.bone_keyframe_count()) +
            ",graph_bytes=" + std::to_string(taken.graph_text.size()) + "]";

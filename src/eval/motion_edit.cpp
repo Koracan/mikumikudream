@@ -349,10 +349,10 @@ EditOutcome apply_bone_key_edit(InteractionContext &ctx, BoneKeyEditKind kind, c
                       std::to_string(ctx.scene->models.size()) + " model instance(s)");
     }
     ModelInstance &model = ctx.scene->models[edit.model];
-    const BoneIndex bone = model.skeleton.find(edit.bone);
+    const BoneIndex bone = model.skeleton().find(edit.bone);
     if (bone < 0) {
         return refuse(op + ": bone '" + edit.bone + "' is not in model '" + model.name + "' (" +
-                      std::to_string(model.skeleton.bones.size()) + " bones: " + bone_name_list(model.skeleton) +
+                      std::to_string(model.skeleton().bones.size()) + " bones: " + bone_name_list(model.skeleton()) +
                       "); refusing instead of writing a key nothing can reach (VMD tracks are matched by name)");
     }
 
@@ -385,7 +385,7 @@ EditOutcome apply_bone_key_edit(InteractionContext &ctx, BoneKeyEditKind kind, c
     sampler.sample(edit.frame, sampled);
     const SampledBoneMotion &sampled_bone = sampled.bones[static_cast<std::size_t>(bone)];
 
-    const IkKeyVerdict verdict = judge_ik_solved_key(model.skeleton, sampled, kind, edit, at.empty());
+    const IkKeyVerdict verdict = judge_ik_solved_key(model.skeleton(), sampled, kind, edit, at.empty());
     if (verdict.refuse)
         return refuse(verdict.message);
     out.note = verdict.note;
@@ -516,10 +516,10 @@ EditOutcome apply_bone_key_restore(InteractionContext &ctx, const BoneKeyRestore
                       std::to_string(ctx.scene->models.size()) + " model instance(s)");
     }
     ModelInstance &model = ctx.scene->models[restore.model];
-    const BoneIndex bone = model.skeleton.find(restore.bone);
+    const BoneIndex bone = model.skeleton().find(restore.bone);
     if (bone < 0) {
         return refuse(op + ": bone '" + restore.bone + "' is not in model '" + model.name + "' (" +
-                      std::to_string(model.skeleton.bones.size()) + " bones: " + bone_name_list(model.skeleton) +
+                      std::to_string(model.skeleton().bones.size()) + " bones: " + bone_name_list(model.skeleton()) +
                       "); refusing instead of restoring a record nothing can reach (VMD tracks are matched "
                       "by name)");
     }
@@ -647,7 +647,7 @@ MorphTrack *find_morph_track(Motion &motion, const std::string &name) {
 }
 
 bool the_model_carries_morph(const ModelInstance &model, const std::string &name) {
-    for (const Morph &morph : model.morphs) {
+    for (const Morph &morph : model.morphs()) {
         if (morph.name == name)
             return true;
     }
@@ -669,14 +669,14 @@ bool same_morph_key(const MorphKeyframe &a, const MorphKeyframe &b) {
 
 std::string morph_name_list(const ModelInstance &model, std::size_t cap = 16) {
     std::string text;
-    const std::size_t shown = std::min(cap, model.morphs.size());
+    const std::size_t shown = std::min(cap, model.morphs().size());
     for (std::size_t i = 0; i < shown; i++) {
         if (i != 0)
             text += ", ";
-        text += "'" + model.morphs[i].name + "'";
+        text += "'" + model.morphs()[i].name + "'";
     }
-    if (model.morphs.size() > shown)
-        text += ", ... (" + std::to_string(model.morphs.size() - shown) + " more)";
+    if (model.morphs().size() > shown)
+        text += ", ... (" + std::to_string(model.morphs().size() - shown) + " more)";
     return text;
 }
 
@@ -704,7 +704,7 @@ EditOutcome apply_morph_key_edit(InteractionContext &ctx, const MorphKeyEdit &ed
     ModelInstance &model = ctx.scene->models[edit.model];
     if (!the_model_carries_morph(model, edit.morph)) {
         return refuse(op + ": morph '" + edit.morph + "' is not in model '" + model.name + "' (" +
-                      std::to_string(model.morphs.size()) + " morph(s): " + morph_name_list(model) +
+                      std::to_string(model.morphs().size()) + " morph(s): " + morph_name_list(model) +
                       "); refusing instead of writing a key nothing can reach (VMD tracks are matched by name, and"
                       " creating a morph is a separate operation)");
     }
@@ -983,7 +983,7 @@ ControllerPlace locate_controller(const DeformSkeleton &skeleton, const Motion &
 ControllerReading read_controller_value(const ModelInstance &model, const std::string &name, FrameIndex frame) {
     const Motion &motion = model.motion;
     ControllerReading out;
-    out.place = locate_controller(model.skeleton, motion, name);
+    out.place = locate_controller(model.skeleton(), motion, name);
     if (out.place.kind == ControllerKind::Missing)
         return out;
 
@@ -1039,10 +1039,10 @@ ControllerEditOutcome set_controller_value(InteractionContext &ctx, const std::s
     }
     ModelInstance &model = ctx.scene->models[ctx.active_model];
     Motion &motion = model.motion;
-    out.place = locate_controller(model.skeleton, motion, name);
+    out.place = locate_controller(model.skeleton(), motion, name);
     if (out.place.kind == ControllerKind::Missing) {
         return refuse(op + ": '" + name + "' is not a bone of model '" + model.name + "' (" +
-                      std::to_string(model.skeleton.bones.size()) + " bones: " + bone_name_list(model.skeleton) +
+                      std::to_string(model.skeleton().bones.size()) + " bones: " + bone_name_list(model.skeleton()) +
                       ") and the motion holds no controller track under that name (" +
                       std::to_string(motion.controller_tracks.size()) +
                       " controller track(s): " + controller_name_list(motion) +
@@ -1314,9 +1314,9 @@ IkSwitchReading read_ik_switch(const ModelInstance &model, const std::string &bo
     IkSwitchReading out;
     out.bone = bone;
     out.frame = frame;
-    const BoneIndex index = model.skeleton.find(bone);
+    const BoneIndex index = model.skeleton().find(bone);
     out.bone_found = index >= 0;
-    out.is_ik_bone = index >= 0 && model.skeleton.bones[static_cast<std::size_t>(index)].ik.enabled;
+    out.is_ik_bone = index >= 0 && model.skeleton().bones[static_cast<std::size_t>(index)].ik.enabled;
     if (const IkTrack *track = find_ik_track(model.motion, bone)) {
         for (const IkKeyframe &key : track->keyframes) {
             if (key.frame == frame) {
@@ -1370,13 +1370,13 @@ IkSwitchEditOutcome set_ik_switch(InteractionContext &ctx, const std::string &bo
                       std::to_string(ctx.scene->models.size()) + " model instance(s)");
     }
     ModelInstance &model = ctx.scene->models[ctx.active_model];
-    const BoneIndex index = model.skeleton.find(bone);
+    const BoneIndex index = model.skeleton().find(bone);
     if (index < 0) {
         return refuse(op + ": bone '" + bone + "' is not in model '" + model.name + "' (" +
-                      std::to_string(model.skeleton.bones.size()) + " bones: " + bone_name_list(model.skeleton) +
+                      std::to_string(model.skeleton().bones.size()) + " bones: " + bone_name_list(model.skeleton()) +
                       "); refusing instead of writing a switch nothing can reach (VMD tracks are matched by name)");
     }
-    if (!model.skeleton.bones[static_cast<std::size_t>(index)].ik.enabled) {
+    if (!model.skeleton().bones[static_cast<std::size_t>(index)].ik.enabled) {
         return refuse(op + ": '" + bone +
                       "' carries no IK in this model, so a switch record for it would say nothing"
                       " -- this writer writes the model's own IK switches only; nothing was written");

@@ -39,7 +39,7 @@ GizmoOpResult GizmoSession::edit_pose_component(const GizmoPoseEditRequest &requ
     const ModelInstance *model = the_model();
     if (model == nullptr)
         return fail(model_out_of_range_text());
-    const DeformSkeleton &skeleton = model->skeleton;
+    const DeformSkeleton &skeleton = model->skeleton();
     const BoneIndex bone = skeleton.find(request.bone_name);
     if (bone < 0) {
         return fail("[FAIL] gizmo: the bone named by the number change '" + request.bone_name +

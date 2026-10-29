@@ -440,9 +440,11 @@ Operator make_timeline_dump_operator() {
             " edit_records=" + std::to_string(run.edit_records_after) + " " +
             gui::model_usage_columns(run.model_usage, run.usage_totals) +
             " asset_parses=" + std::to_string(run.asset_parses) +
-            " identities=" + std::to_string(mmdm::identity_table().size()) +
-            " world_inputs=0x" + hex_word(run.world_inputs_digest) +
-            " world_substeps=" + std::to_string(run.world_substeps) +
+            " asset_parse_hits=" + std::to_string(run.asset_parse_hits) +
+            " asset_bytes_shared=" + std::to_string(run.asset_bytes_shared) +
+            " asset_bytes_exclusive=" + std::to_string(run.asset_bytes_exclusive) +
+            " identities=" + std::to_string(mmdm::identity_table().size()) + " world_inputs=0x" +
+            hex_word(run.world_inputs_digest) + " world_substeps=" + std::to_string(run.world_substeps) +
             " world_snapshots=" + std::to_string(run.world_snapshots) +
             " world_snapshot_interval=" + std::to_string(run.world_snapshot_interval) +
             " world_restores=" + std::to_string(run.world_restores) +

@@ -36,7 +36,7 @@ Mat4 parent_world_of_controller(const ModelInstance &model, const ModelEvaluatio
     const ControllerTrack *track = find_controller_track(model.motion, name);
     if (track == nullptr || track->parent_bone.empty())
         return mat4_identity();
-    const BoneIndex parent = model.skeleton.find(track->parent_bone);
+    const BoneIndex parent = model.skeleton().find(track->parent_bone);
     if (parent < 0 || static_cast<std::size_t>(parent) >= evaluation.bones.size())
         return mat4_identity();
     return evaluation.bones[static_cast<std::size_t>(parent)].world;
@@ -102,7 +102,7 @@ bool controller_world_position(std::size_t model_index, const ModelInstance &mod
 IkApplyReadings apply_controller_ik(const IkConstraintGraph &graph, std::size_t model_index, const ModelInstance &model,
                                     FrameIndex frame, const GestureOverride &candidate, ModelEvaluation &evaluation) {
     IkApplyReadings out;
-    const DeformSkeleton &skeleton = model.skeleton;
+    const DeformSkeleton &skeleton = model.skeleton();
     if (evaluation.bones.size() != skeleton.bones.size())
         return out;
     out.ran = true;

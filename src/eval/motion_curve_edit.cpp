@@ -102,10 +102,10 @@ EditOutcome apply_bone_key_curve(InteractionContext &ctx, const BoneKeyCurveEdit
                       std::to_string(ctx.scene->models.size()) + " model instance(s)");
     }
     ModelInstance &model = ctx.scene->models[edit.model];
-    const BoneIndex bone = model.skeleton.find(edit.bone);
+    const BoneIndex bone = model.skeleton().find(edit.bone);
     if (bone < 0) {
         return refuse(op + ": bone '" + edit.bone + "' is not in model '" + model.name + "' (" +
-                      std::to_string(model.skeleton.bones.size()) +
+                      std::to_string(model.skeleton().bones.size()) +
                       " bone(s)); a curve belongs to one of that bone's own keys and VMD tracks are matched by name"
                       " -- nothing was written");
     }

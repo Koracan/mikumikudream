@@ -148,10 +148,10 @@ Operator make_ik_takeover_probe_operator() {
         std::vector<IkConstraint> derived;
         IkDeriveReport report;
         std::string derive_error;
-        const bool derived_ok = ik_derive_constraints(scene.models[0].skeleton, derived, report, derive_error);
+        const bool derived_ok = ik_derive_constraints(scene.models[0].skeleton(), derived, report, derive_error);
         probe.check(derived_ok, "ik_derive_constraints ran (" + derive_error + ")");
         std::size_t enabled_ik = 0;
-        for (const Bone &bone : scene.models[0].skeleton.bones) {
+        for (const Bone &bone : scene.models[0].skeleton().bones) {
             if (bone.ik.enabled)
                 enabled_ik++;
         }

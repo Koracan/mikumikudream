@@ -129,8 +129,9 @@ bool GizmoSession::begin_controller_drag(const GizmoDragSpec &spec, const Ray &r
         reading.value, Quat{reading.rotation.x, reading.rotation.y, reading.rotation.z, reading.rotation.w}};
     drag_controller_.pivot = pivot;
     const ControllerTrack *track = find_controller_track(model.motion, name);
-    const BoneIndex parent = (track != nullptr && !track->parent_bone.empty()) ? model.skeleton.find(track->parent_bone)
-                                                                               : static_cast<BoneIndex>(-1);
+    const BoneIndex parent = (track != nullptr && !track->parent_bone.empty())
+                                 ? model.skeleton().find(track->parent_bone)
+                                 : static_cast<BoneIndex>(-1);
     const ModelEvaluation *evaluated = the_model_pose(timeline().evaluator().results());
     drag_controller_.parent_world = Quat{};
     drag_controller_.parent_origin = Vec3{};

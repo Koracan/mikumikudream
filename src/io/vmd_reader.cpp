@@ -697,7 +697,7 @@ bool load_motion_file(const std::string &path, ModelInstance &model, mmdm::Motio
     }
     std::size_t unmatched_bones = 0;
     for (const auto &track : result.bone_tracks) {
-        if (model.skeleton.find(track.bone_name) < 0) {
+        if (model.skeleton().find(track.bone_name) < 0) {
             unmatched_bones++;
         }
     }
@@ -710,7 +710,7 @@ bool load_motion_file(const std::string &path, ModelInstance &model, mmdm::Motio
     std::size_t unmatched_morphs = 0;
     for (const auto &track : result.morph_tracks) {
         bool found = false;
-        for (const auto &morph : model.morphs) {
+        for (const auto &morph : model.morphs()) {
             if (morph.name == track.morph_name) {
                 found = true;
                 break;
@@ -730,7 +730,7 @@ bool load_motion_file(const std::string &path, ModelInstance &model, mmdm::Motio
                                                          "' but this instance is '" + model.name +
                                                          "'; tracks are matched by bone and morph name only");
     }
-    if (!model.skeleton.bones.empty() && result.bone_tracks.empty() && !camera_out.camera_keyframes.empty()) {
+    if (!model.skeleton().bones.empty() && result.bone_tracks.empty() && !camera_out.camera_keyframes.empty()) {
         model.warn("vmd.camera_only", "this motion only carries camera keyframes; the model instance is unaffected");
     }
 

@@ -11,9 +11,10 @@ namespace {
 
 int failures = 0;
 
-void check(bool ok, const std::string& what) {
+void check(bool ok, const std::string &what) {
     std::printf("[%s] %s\n", ok ? " ok " : "FAIL", what.c_str());
-    if (!ok) failures++;
+    if (!ok)
+        failures++;
 }
 
 mmdm::BoneKeyframe bone_key(mmdm::FrameIndex frame, float x) {
@@ -39,7 +40,7 @@ mmdm::IkKeyframe ik_key(mmdm::FrameIndex frame, bool enabled) {
     return key;
 }
 
-float file_order_translate_x(const std::vector<mmdm::BoneKeyframe>& keys, mmdm::FrameIndex frame) {
+float file_order_translate_x(const std::vector<mmdm::BoneKeyframe> &keys, mmdm::FrameIndex frame) {
     std::size_t last_le = keys.size();
     for (std::size_t i = 0; i < keys.size(); i++) {
         if (keys[i].frame <= frame) {
@@ -48,15 +49,16 @@ float file_order_translate_x(const std::vector<mmdm::BoneKeyframe>& keys, mmdm::
             break;
         }
     }
-    if (last_le == keys.size()) return keys.front().translation.x;
-    if (last_le + 1 >= keys.size()) return keys[last_le].translation.x;
+    if (last_le == keys.size())
+        return keys.front().translation.x;
+    if (last_le + 1 >= keys.size())
+        return keys[last_le].translation.x;
     const float t = static_cast<float>(frame - keys[last_le].frame) /
                     static_cast<float>(keys[last_le + 1].frame - keys[last_le].frame);
-    return keys[last_le].translation.x +
-           (keys[last_le + 1].translation.x - keys[last_le].translation.x) * t;
+    return keys[last_le].translation.x + (keys[last_le + 1].translation.x - keys[last_le].translation.x) * t;
 }
 
-bool file_order_ik_enabled(const std::vector<mmdm::IkKeyframe>& keys, mmdm::FrameIndex frame) {
+bool file_order_ik_enabled(const std::vector<mmdm::IkKeyframe> &keys, mmdm::FrameIndex frame) {
     std::size_t last_le = keys.size();
     for (std::size_t i = 0; i < keys.size(); i++) {
         if (keys[i].frame <= frame) {
@@ -72,16 +74,17 @@ bool file_order_ik_enabled(const std::vector<mmdm::IkKeyframe>& keys, mmdm::Fram
 
 int main() {
     mmdm::ModelInstance model;
-    for (const char* name : {"root", "B", "C", "L1", "E", "ik", "TL", "TF", "TR", "TC", "ik2", "TS"}) {
+    mmdm::ModelAsset *asset = model.an_asset_of_its_own();
+    for (const char *name : {"root", "B", "C", "L1", "E", "ik", "TL", "TF", "TR", "TC", "ik2", "TS"}) {
         mmdm::Bone bone;
         bone.name = name;
-        bone.index = static_cast<mmdm::BoneIndex>(model.skeleton.bones.size());
+        bone.index = static_cast<mmdm::BoneIndex>(asset->skeleton.bones.size());
         bone.parent = 0;
-        model.skeleton.bones.push_back(bone);
+        asset->skeleton.bones.push_back(bone);
     }
     mmdm::Morph morph;
     morph.name = "MT";
-    model.morphs.push_back(morph);
+    asset->morphs.push_back(morph);
     constexpr std::size_t kB = 1, kC = 2, kIk = 5, kTL = 6, kTF = 7, kTR = 8, kTC = 9, kIk2 = 10, kTS = 11;
 
     mmdm::BoneTrack track_b;
@@ -166,8 +169,8 @@ int main() {
     const bool ik5 = out.ik_enabled[kIk] != 0;
     sampler.sample(15, out);
     const bool ik15 = out.ik_enabled[kIk] != 0;
-    std::printf("帧 5 / 15：IK = %s / %s（按文件顺序的参考解 = %s / %s）\n", ik5 ? "开" : "关",
-                ik15 ? "开" : "关", file_order_ik_enabled(track_ik.keyframes, 5) ? "开" : "关",
+    std::printf("帧 5 / 15：IK = %s / %s（按文件顺序的参考解 = %s / %s）\n", ik5 ? "开" : "关", ik15 ? "开" : "关",
+                file_order_ik_enabled(track_ik.keyframes, 5) ? "开" : "关",
                 file_order_ik_enabled(track_ik.keyframes, 15) ? "开" : "关");
     check(ik5, "IK 开关轨：帧 5 取帧 0 的键（开）");
     check(!ik15, "IK 开关轨：帧 15 取帧 10 的键（关），不是文件顺序给的帧 0（开）");
@@ -204,8 +207,9 @@ int main() {
     sampler.sample(5, out);
     const float ts5 = out.bones[kTS].translate.x;
     std::printf("帧 5：TS.x = %.6f（键 0 / 10 / 20，目标落在第一段里）\n", static_cast<double>(ts5));
-    check(std::fabs(ts5 - 5.0f) < 1e-4f,
-          "取段（第一段）：帧 5 的 TS.x == 5.0 —— 右端是帧 10 那条键（x = 10），不是这条轨的最后一条（帧 20, x = 100）");
+    check(
+        std::fabs(ts5 - 5.0f) < 1e-4f,
+        "取段（第一段）：帧 5 的 TS.x == 5.0 —— 右端是帧 10 那条键（x = 10），不是这条轨的最后一条（帧 20, x = 100）");
 
     sampler.sample(15, out);
     const float ts15 = out.bones[kTS].translate.x;

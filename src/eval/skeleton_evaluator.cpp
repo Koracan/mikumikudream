@@ -102,7 +102,7 @@ struct Runtime {
 
     Runtime(std::size_t index, ModelInstance &instance, MotionSampler &sampler_in,
             std::vector<EvalWarning> *warning_sink)
-        : model(instance), skeleton(instance.skeleton), model_index(index), sampler(sampler_in),
+        : model(instance), skeleton(instance.skeleton()), model_index(index), sampler(sampler_in),
           warnings(warning_sink) {
         build();
     }
@@ -212,8 +212,8 @@ struct Runtime {
             for (const GestureOverrideMorph &entry : candidate.morphs) {
                 if (!entry.holds())
                     continue;
-                for (std::size_t m = 0; m < model.morphs.size(); m++) {
-                    if (model.morphs[m].name == entry.name) {
+                for (std::size_t m = 0; m < model.morphs().size(); m++) {
+                    if (model.morphs()[m].name == entry.name) {
                         morph_weights[m] = entry.weight;
                         break;
                     }
@@ -245,11 +245,11 @@ struct Runtime {
     }
 
     void apply_morphs() {
-        for (std::size_t m = 0; m < model.morphs.size(); m++) {
+        for (std::size_t m = 0; m < model.morphs().size(); m++) {
             const float weight = morph_weights[m];
             if (weight == 0.0f)
                 continue;
-            const Morph &morph = model.morphs[m];
+            const Morph &morph = model.morphs()[m];
             if (morph.type == MorphType::Group) {
                 for (const MorphGroupOffset &group : morph.groups) {
                     if (group.morph < 0 || static_cast<std::size_t>(group.morph) >= morph_weights.size())
@@ -585,7 +585,7 @@ struct SkeletonEvaluator::Resident {
         bone_counts.clear();
         for (const ModelInstance &model : scene.models) {
             models.push_back(&model);
-            bone_counts.push_back(model.skeleton.bones.size());
+            bone_counts.push_back(model.skeleton().bones.size());
         }
     }
 
@@ -595,7 +595,7 @@ struct SkeletonEvaluator::Resident {
         for (std::size_t i = 0; i < scene.models.size(); i++) {
             if (models[i] != &scene.models[i])
                 return false;
-            if (bone_counts[i] != scene.models[i].skeleton.bones.size())
+            if (bone_counts[i] != scene.models[i].skeleton().bones.size())
                 return false;
         }
         return true;
@@ -641,10 +641,10 @@ void SkeletonEvaluator::add_warning(const std::string &code, const std::string &
 SkeletonEvaluator::MotionIdentity SkeletonEvaluator::MotionIdentity::of(const ModelInstance &instance) {
     MotionIdentity identity;
     identity.model = &instance;
-    identity.bones = static_cast<const void *>(instance.skeleton.bones.data());
-    identity.bone_count = instance.skeleton.bones.size();
-    identity.morphs = static_cast<const void *>(instance.morphs.data());
-    identity.morph_count = instance.morphs.size();
+    identity.bones = static_cast<const void *>(instance.skeleton().bones.data());
+    identity.bone_count = instance.skeleton().bones.size();
+    identity.morphs = static_cast<const void *>(instance.morphs().data());
+    identity.morph_count = instance.morphs().size();
     identity.bone_tracks = static_cast<const void *>(instance.motion.bone_tracks.data());
     identity.bone_track_count = instance.motion.bone_tracks.size();
     identity.morph_tracks = static_cast<const void *>(instance.motion.morph_tracks.data());
@@ -756,7 +756,7 @@ void SkeletonEvaluator::evaluate(Scene &scene, FrameIndex frame) {
     bool capture_bind = bind_origins_.size() != scene.models.size();
     if (!capture_bind) {
         for (std::size_t i = 0; i < scene.models.size() && !capture_bind; i++) {
-            if (bind_origins_[i].size() != scene.models[i].skeleton.bones.size())
+            if (bind_origins_[i].size() != scene.models[i].skeleton().bones.size())
                 capture_bind = true;
         }
     }
@@ -764,8 +764,8 @@ void SkeletonEvaluator::evaluate(Scene &scene, FrameIndex frame) {
         bind_origins_.assign(scene.models.size(), {});
         bind_worlds_.assign(scene.models.size(), {});
         for (std::size_t i = 0; i < scene.models.size(); i++) {
-            bind_origins_[i].reserve(scene.models[i].skeleton.bones.size());
-            for (const Bone &bone : scene.models[i].skeleton.bones)
+            bind_origins_[i].reserve(scene.models[i].skeleton().bones.size());
+            for (const Bone &bone : scene.models[i].skeleton().bones)
                 bind_origins_[i].push_back(bone.origin);
             bind_worlds_[i] = bind_world_matrices(bind_origins_[i]);
         }
@@ -848,7 +848,7 @@ void SkeletonEvaluator::skin(const Scene &scene, std::size_t model_index) {
         return;
     const ModelInstance &model = scene.models[model_index];
     ModelEvaluation &out = results_[model_index];
-    const DeformSkeleton &skeleton = model.skeleton;
+    const DeformSkeleton &skeleton = model.skeleton();
     const bool have_bind =
         model_index < bind_worlds_.size() && bind_worlds_[model_index].size() == skeleton.bones.size();
     //   绑定的那一份世界矩阵随骨表来（它只由 rest 位置决定），所以它跟着 bind_origins_ 一起留；
@@ -876,7 +876,7 @@ void SkeletonEvaluator::skin(const Scene &scene, std::size_t model_index) {
     skin_vertices(model, scratch.worlds, out.morph_weights, out.skinned_positions, &out.skinned_normals, &scratch);
     ModelUsage &usage = usage_of(model_index);
     usage.skins++;
-    usage.skinned_vertices += static_cast<long long>(model.vertices.size());
+    usage.skinned_vertices += static_cast<long long>(model.vertices().size());
     usage.skin_containers += scratch.grown;
 }
 

@@ -341,7 +341,7 @@ OperatorResult run_motion_edit_execute(BoneKeyEditKind kind, const Params &param
     ctx.journal = nullptr;
 
     SkeletonEvaluator evaluator(nullptr, 1, std::string());
-    const BoneIndex bone = scene.models[0].skeleton.find(request.bone);
+    const BoneIndex bone = scene.models[0].skeleton().find(request.bone);
     BonePose before_pose;
     bool have_before = false;
     if (bone >= 0) {

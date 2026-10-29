@@ -32,7 +32,7 @@ bool TimelineSession::build_ik_graph_from_model(std::size_t index, bool force, I
     std::vector<IkConstraint> constraints;
     IkDeriveReport derived;
     std::string derive_error;
-    if (!ik_derive_constraints(model.skeleton, constraints, derived, derive_error)) {
+    if (!ik_derive_constraints(model.skeleton(), constraints, derived, derive_error)) {
         return fail("build_ik_graph: this model's own PMX IK cannot be turned into a constraint graph:" + derive_error +
                     " - nothing was written");
     }
@@ -103,7 +103,7 @@ void TimelineSession::derive_the_ik_graph_for(std::size_t index) {
     std::vector<IkConstraint> constraints;
     IkDeriveReport derived;
     std::string derive_error;
-    if (!ik_derive_constraints(model.skeleton, constraints, derived, derive_error)) {
+    if (!ik_derive_constraints(model.skeleton(), constraints, derived, derive_error)) {
         log_.push_back("[WARN] timeline: model " + std::to_string(index) + " ('" + model.name +
                        "') keeps an empty constraint graph slot: its own PMX IK cannot be turned into a graph (" +
                        derive_error + ")");

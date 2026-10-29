@@ -58,7 +58,8 @@ bool TimelineSession::build_controllers_from_model(std::size_t index, bool force
     std::vector<IkConstraint> derived;
     IkDeriveReport derived_report;
     std::string derive_error;
-    if (!ik_derive_constraints(model.skeleton, derived, derived_report, derive_error) && derived_report.ik_bones != 0) {
+    if (!ik_derive_constraints(model.skeleton(), derived, derived_report, derive_error) &&
+        derived_report.ik_bones != 0) {
         return fail("build_controllers: this model's own PMX IK cannot be turned into a constraint graph:" +
                     derive_error + " - nothing was written");
     }
@@ -76,11 +77,11 @@ bool TimelineSession::build_controllers_from_model(std::size_t index, bool force
     std::vector<char> replace(plan.tracks.size(), 0);
     for (std::size_t i = 0; i < plan.tracks.size(); i++) {
         const ControllerTrack &wanted = plan.tracks[i];
-        const BoneIndex bone = model.skeleton.find(wanted.name);
+        const BoneIndex bone = model.skeleton().find(wanted.name);
         if (bone >= 0) {
             return fail("build_controllers: refusing: the generated controller name '" + wanted.name +
                         "' is also the name of a bone of this model ('" +
-                        model.skeleton.bones[static_cast<std::size_t>(bone)].name +
+                        model.skeleton().bones[static_cast<std::size_t>(bone)].name +
                         "'). A controller whose name is a bone's name has its value in that bone's key, so this name"
                         " cannot carry a controller - and this action does not rename it behind your back; nothing"
                         " was written");
@@ -134,9 +135,8 @@ bool TimelineSession::build_controllers_from_model(std::size_t index, bool force
     //   的那一份模型上看一遍，这样写下去的那一步不会在中途才发现对不上。
     std::string match_error;
     {
-        ModelInstance probe;
-        probe.name = model.name;
-        probe.skeleton = model.skeleton;
+        ModelInstance probe = model;
+        probe.motion = Motion{};
         probe.motion.controller_tracks = model.motion.controller_tracks;
         for (std::size_t i = 0; i < plan.tracks.size(); i++) {
             if (reuse[i] != nullptr)

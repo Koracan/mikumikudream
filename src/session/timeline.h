@@ -6,6 +6,7 @@
 #include "eval/gesture_override.h"
 #include "eval/ik_apply.h"
 #include "eval/skeleton_evaluator.h"
+#include "session/asset_cache.h"
 #include "session/edit_seam.h"
 #include "session/session_camera.h"
 #include "eval/ik_constraint_graph.h"
@@ -420,6 +421,13 @@ struct TimelineRun {
     ModelUsageTotals usage_totals;
     //   How many model files this process parsed for this run (the parse door's own count).
     long long asset_parses = 0;
+    //   How many of those requests this session answered from the asset it had already parsed.
+    long long asset_parse_hits = 0;
+    //   The model memory split in two: the asset halves (each one once) and what the instances hold themselves.
+    std::size_t asset_bytes_shared = 0;
+    std::size_t asset_bytes_exclusive = 0;
+    std::vector<AssetSlotRow> asset_slots;
+    std::vector<ModelAssetRow> model_assets;
     std::vector<std::string> log;
 };
 
@@ -684,6 +692,15 @@ class TimelineSession {
     //   一份模型文件的装载门：读它、给它一个身份、落在末尾。它的来源写在实例上（ModelInstance::source_path），
     //   会话自己不留第二格（"这个会话的模型路径"没有地方可住）。
     bool load_the_model(const std::string &file, std::size_t *index, std::string *error);
+    //   一份模型文件的装载门：同一个文件在本会话里装第二次时，不读第二遍、不解析第二遍、不留第二份资产半边，
+    //   拿到的是同一份不可变资产（同一个 shared_ptr、同一个资产号）。
+    bool bind_the_model_file(const std::string &file, ModelInstance *instance, std::string *error,
+                             LoadStats *stats = nullptr);
+    const ParsedAssetCache &assets() const { return assets_; }
+    long long asset_parse_hits() const { return assets_.hits(); }
+    AssetByteAccount asset_bytes_now() const { return asset_bytes_of(scene_); }
+    std::vector<AssetSlotRow> asset_slots() const;
+    std::vector<ModelAssetRow> model_asset_rows_now() const { return model_asset_rows(scene_); }
     //   一份模型出场景的唯一落点（删除手势、撤销一次追加、重做一次删除都从这里过）：它不认末位，认的是调用者
     //   点名的那个下标。taken 非空时把拿走的全部东西（实例、工程里那一段、它自己那张图）交给调用者记账。
     bool remove_the_model(std::size_t model, ModelRemoveDelta *taken, std::string *problem);
@@ -795,6 +812,9 @@ class TimelineSession {
     bool end_pinned_ = false;
     TimelineRun meta_;
     Scene scene_;
+    //   这一次会话解析过的资产：只活这一次会话（open() 重开时清空）。
+    ParsedAssetCache assets_;
+    bool asset_injection_named_ = false;
     std::string camera_source_;
     //   池发出去的最后一个号（0 = 还没发过）：一份实例进来时它跟着长到至少那一份的号。
     int identity_cursor_ = 0;

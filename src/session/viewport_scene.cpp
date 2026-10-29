@@ -165,26 +165,22 @@ std::string sha256_of_instance_indices(const ViewportScene &scene) {
     return digest.hex();
 }
 
-std::size_t next_asset_geometry_id() {
-    static std::size_t counter = 0;
-    return ++counter;
-}
-
 AssetIdentity asset_identity_of(const ModelInstance &instance) {
     AssetIdentity identity;
-    identity.source_path = instance.source_path;
-    identity.source_bytes = instance.source_bytes.size();
-    identity.vertices = instance.vertices.size();
-    identity.indices = instance.indices.size();
-    identity.materials = instance.materials.size();
+    identity.source_path = instance.asset->key.path;
+    identity.source_bytes = instance.asset->key.size;
+    identity.source_written = instance.asset->key.modified;
+    identity.vertices = instance.vertices().size();
+    identity.indices = instance.indices().size();
+    identity.materials = instance.materials().size();
     return identity;
 }
 
 void build_material_segments(const ModelInstance &instance, std::vector<cpu_render::MaterialSegment> *segments) {
-    segments->resize(instance.materials.size());
+    segments->resize(instance.materials().size());
     std::uint32_t offset = 0;
-    for (std::size_t m = 0; m < instance.materials.size(); m++) {
-        const Material &material = instance.materials[m];
+    for (std::size_t m = 0; m < instance.materials().size(); m++) {
+        const Material &material = instance.materials()[m];
         cpu_render::MaterialSegment &segment = (*segments)[m];
         segment.name = material.name;
         segment.index_offset = offset;
@@ -234,18 +230,18 @@ void write_vertex_stream(VertexStreamPool &pool, std::shared_ptr<std::vector<flo
         vertex[4] = normals[v].y;
         vertex[5] = normals[v].z;
         // 求值器只产出位置与法线：uv 是资产自带的，这里不做任何变形。
-        vertex[6] = instance.vertices[v].texcoord.x;
-        vertex[7] = instance.vertices[v].texcoord.y;
+        vertex[6] = instance.vertices()[v].texcoord.x;
+        vertex[7] = instance.vertices()[v].texcoord.y;
     }
 }
 
 bool fill_instance_data(std::size_t index, const ModelInstance &instance, const AssetGeometryRef &geometry,
                         const VertexStream &vertices, const std::vector<Vec3> &positions,
                         const std::vector<Vec3> &normals, ViewportInstanceData *data, std::string *error) {
-    if (positions.size() != instance.vertices.size() || normals.size() != positions.size()) {
+    if (positions.size() != instance.vertices().size() || normals.size() != positions.size()) {
         *error = "[FAIL] viewport: instance " + std::to_string(index) +
                  " has a skinned result whose vertex count differs from the asset (the asset has " +
-                 std::to_string(instance.vertices.size()) + " vertices, skinned positions " +
+                 std::to_string(instance.vertices().size()) + " vertices, skinned positions " +
                  std::to_string(positions.size()) + ", normals " + std::to_string(normals.size()) +
                  "): refuse to upload half a geometry";
         return false;
@@ -265,8 +261,8 @@ bool fill_instance_data(std::size_t index, const ModelInstance &instance, const 
     data->indices = IndexStream(geometry->indices.data(), geometry->indices.size());
     data->materials = MaterialSegments(geometry->materials.data(), geometry->materials.size());
     data->model_path = instance.source_path;
-    data->textures.reserve(instance.textures.size());
-    for (const Texture &texture : instance.textures)
+    data->textures.reserve(instance.textures().size());
+    for (const Texture &texture : instance.textures())
         data->textures.push_back(texture.path);
     data->vertex_count = positions.size();
     data->triangle_count = geometry->indices.size() / 3;
@@ -351,12 +347,14 @@ std::shared_ptr<std::vector<float>> &VertexStreamPool::take() {
 }
 
 bool AssetIdentity::same_as(const AssetIdentity &other) const {
-    return source_path == other.source_path && source_bytes == other.source_bytes && vertices == other.vertices &&
-           indices == other.indices && materials == other.materials;
+    return source_path == other.source_path && source_bytes == other.source_bytes &&
+           source_written == other.source_written && vertices == other.vertices && indices == other.indices &&
+           materials == other.materials;
 }
 
 std::string AssetIdentity::text() const {
-    return "path:" + source_path + "/bytes:" + std::to_string(source_bytes) + "/vertices:" + std::to_string(vertices) +
+    return "path:" + source_path + "/bytes:" + std::to_string(source_bytes) +
+           "/written:" + std::to_string(source_written) + "/vertices:" + std::to_string(vertices) +
            "/indices:" + std::to_string(indices) + "/materials:" + std::to_string(materials);
 }
 
@@ -370,8 +368,8 @@ AssetGeometryRef AssetGeometryCache::geometry_for(const ModelInstance &model, bo
         return slot.geometry;
     }
     auto geometry = std::make_shared<AssetGeometry>();
-    geometry->id = next_asset_geometry_id();
-    geometry->indices = model.indices;
+    geometry->id = ++id_cursor_;
+    geometry->indices = model.indices();
     build_material_segments(model, &geometry->materials);
     geometry_slots_.push_back(GeometrySlot{wanted, geometry});
     if (reused != nullptr)
@@ -630,8 +628,8 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
 
     scene.identity = identity_of(scene, "data-path", 0, 0).text();
 
-    scene.log.push_back("[INFO] viewport: model '" + model.name + "' (" + std::to_string(model.vertices.size()) +
-                        " vertices, " + std::to_string(model.skeleton.bones.size()) + " bones) x " +
+    scene.log.push_back("[INFO] viewport: model '" + model.name + "' (" + std::to_string(model.vertices().size()) +
+                        " vertices, " + std::to_string(model.skeleton().bones.size()) + " bones) x " +
                         std::to_string(kInstanceCount) + " instances, frames " + std::to_string(request.start_frame) +
                         ".." + std::to_string(request.frame) + ", skin=SkeletonEvaluator::skin (read " +
                         std::to_string(load_stats.total_ms()) + " ms)");

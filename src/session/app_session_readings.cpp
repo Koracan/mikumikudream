@@ -77,7 +77,7 @@ AppEvidence AppSession::evidence(std::size_t model) const {
     const ModelInstance &instance = scene.models[model];
     evidence.model = model;
     evidence.model_identity = session_->model_identity_cell(model);
-    evidence.bones = instance.skeleton.bones.size();
+    evidence.bones = instance.skeleton().bones.size();
     const EditProductEvidence product = product_evidence(*session_, model);
     evidence.product_ok = product.ok;
     evidence.product_bytes = product.bytes;
@@ -592,7 +592,7 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    const DeformSkeleton &skeleton = scene.models[model].skeleton;
+    const DeformSkeleton &skeleton = scene.models[model].skeleton();
     const std::size_t skeleton_bones = skeleton.bones.size();
     if (results.empty() || results[model].bones.size() != skeleton_bones) {
         outcome.status = "refused";
