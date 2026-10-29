@@ -1,5 +1,6 @@
 #include "eval/skeleton_evaluator.h"
 
+#include "core/env.h"
 #include "core/instance_transform.h"
 #include "eval/append_source.h"
 #include "eval/skinning.h"
@@ -19,6 +20,13 @@ namespace {
 
 constexpr float kAngleEpsilon = 1.0e-6f;
 constexpr float kAxisEpsilon = 1.0e-12f;
+
+constexpr const char *kSlotsFromTheBatchEnv = "MMDM_MODEL_SLOTS_FROM_THE_BATCH";
+
+bool the_slots_are_dropped_as_a_batch() {
+    const char *text = mmdm::environment(kSlotsFromTheBatchEnv);
+    return text != nullptr && std::strcmp(text, "1") == 0;
+}
 
 struct BoneState {
     Vec3 base_translate;
@@ -527,75 +535,83 @@ struct Runtime {
     }
 };
 
-void collect_poses(std::vector<Runtime> &runtimes, std::vector<ModelEvaluation> *results, bool *the_pose_moved) {
-    if (the_pose_moved != nullptr && results->size() != runtimes.size())
-        *the_pose_moved = true;
-    results->resize(runtimes.size());
+//   One model's slot: the runtime built for it, and the model it was built on. The identity is the same
+//   pointer and bone count the batch state used to ask about all models at once -- asked about this one.
+struct Slot {
+    std::unique_ptr<Runtime> runtime;
+    const ModelInstance *model = nullptr;
+    std::size_t bone_count = 0;
+
+    bool holds(const ModelInstance &instance) const {
+        return runtime != nullptr && model == &instance && bone_count == instance.skeleton().bones.size();
+    }
+};
+
+void collect_poses(std::vector<Slot> &slots, std::vector<ModelEvaluation> *results, bool *the_pose_moved) {
     const bool compare = the_pose_moved != nullptr;
+    const bool everything_is_new = results->size() != slots.size();
+    if (the_pose_moved != nullptr && everything_is_new)
+        *the_pose_moved = true;
+    results->resize(slots.size());
     bool moved = false;
-    for (std::size_t i = 0; i < runtimes.size(); i++) {
-        (*results)[i].model_index = i;
-        runtimes[i].collect((*results)[i].bones, compare ? &moved : nullptr);
+    for (std::size_t i = 0; i < slots.size(); i++) {
+        ModelEvaluation &out = (*results)[i];
+        out.model_index = i;
+        bool this_model_moved = everything_is_new;
+        slots[i].runtime->collect(out.bones, compare ? &this_model_moved : nullptr);
         if (!compare) {
-            (*results)[i].morph_weights = runtimes[i].morph_weights;
-        } else if ((*results)[i].morph_weights != runtimes[i].morph_weights) {
-            (*results)[i].morph_weights = runtimes[i].morph_weights;
-            moved = true;
+            out.morph_weights = slots[i].runtime->morph_weights;
+        } else if (out.morph_weights != slots[i].runtime->morph_weights) {
+            out.morph_weights = slots[i].runtime->morph_weights;
+            this_model_moved = true;
         }
-        (*results)[i].skinned_positions.clear();
-        (*results)[i].skinned_normals.clear();
+        out.skinned_positions.clear();
+        out.skinned_normals.clear();
+        if (compare) {
+            //   This model's own pose number: it moves when this model's pose moved, and only then.
+            if (this_model_moved || out.pose_serial == 0)
+                out.pose_serial += 1;
+            moved = moved || this_model_moved;
+        }
     }
     if (the_pose_moved != nullptr && moved)
         *the_pose_moved = true;
 }
 
-void apply_physics_write_back_and_collect(std::vector<Runtime> &runtimes, std::vector<ModelEvaluation> *results,
-                                          long long *write_backs, long long *after_physics_passes,
-                                          long long *pose_serial) {
-    for (Runtime &runtime : runtimes)
-        runtime.apply_physics_pose();
+void apply_physics_write_back_and_collect(std::vector<Slot> &slots, std::vector<ModelEvaluation> *results,
+                                          long long *write_backs, long long *after_physics_passes) {
+    for (Slot &slot : slots)
+        slot.runtime->apply_physics_pose();
     (*write_backs)++;
-    for (Runtime &runtime : runtimes)
-        runtime.evaluate_pass(true);
+    for (Slot &slot : slots)
+        slot.runtime->evaluate_pass(true);
     (*after_physics_passes)++;
     bool moved = false;
-    collect_poses(runtimes, results, &moved);
-    if (moved)
-        (*pose_serial)++;
+    collect_poses(slots, results, &moved);
 }
 
 }
 
-//   The state one evaluation leaves behind: its per-model runtime plus the models it was built on. The
-//   trip after the physics write-back runs on it, so it has to know which scene it belongs to.
+//   The state one evaluation leaves behind: one slot per model, each the runtime built for that model. The
+//   trip after the physics write-back runs on it, so each slot records which model it belongs to.
 struct SkeletonEvaluator::Resident {
-    std::vector<Runtime> runtimes;
-    std::vector<const ModelInstance *> models;
-    std::vector<std::size_t> bone_counts;
+    std::vector<Slot> slots;
 
-    void clear() {
-        runtimes.clear();
-        models.clear();
-        bone_counts.clear();
+    void clear() { slots.clear(); }
+
+    void resize(std::size_t count) { slots.resize(count); }
+
+    //   The slot of a model whose state is gone: the sampler it sampled through was replaced.
+    void drop(std::size_t index) {
+        if (index < slots.size())
+            slots[index] = Slot{};
     }
 
-    //   这一份状态属于这几份模型：录下来。运行态本身不动 —— 它们就是这一份状态。
-    void adopt(const Scene &scene) {
-        models.clear();
-        bone_counts.clear();
-        for (const ModelInstance &model : scene.models) {
-            models.push_back(&model);
-            bone_counts.push_back(model.skeleton().bones.size());
-        }
-    }
-
-    bool matches(const Scene &scene) const {
-        if (runtimes.size() != scene.models.size() || models.size() != scene.models.size())
+    bool all_hold(const Scene &scene) const {
+        if (slots.size() != scene.models.size())
             return false;
         for (std::size_t i = 0; i < scene.models.size(); i++) {
-            if (models[i] != &scene.models[i])
-                return false;
-            if (bone_counts[i] != scene.models[i].skeleton().bones.size())
+            if (!slots[i].holds(scene.models[i]))
                 return false;
         }
         return true;
@@ -696,6 +712,13 @@ long long SkeletonEvaluator::sampler_builds() const {
     return total;
 }
 
+long long SkeletonEvaluator::pose_serial() const {
+    long long total = 0;
+    for (const ModelEvaluation &result : results_)
+        total += result.pose_serial;
+    return total;
+}
+
 long long SkeletonEvaluator::skins() const {
     long long total = 0;
     for (const ModelUsage &usage : model_usage_)
@@ -722,34 +745,44 @@ MotionSampler &SkeletonEvaluator::sampler_for(std::size_t model_index, const Mod
         samplers_.resize(model_index + 1);
     std::unique_ptr<SamplerCache> &slot = samplers_[model_index];
     if (slot == nullptr || !slot->matches(instance)) {
+        //   The state that was left behind samples through that cache, and a new cache is a new sampler: THAT
+        //   model's state is dropped with the sampler it points at (the other models keep theirs), and it is
+        //   dropped before the cache it points at goes away.
+        resident_->drop(model_index);
+        resident_frame_ = -1;
         slot = std::make_unique<SamplerCache>(instance);
         usage_of(model_index).sampler_builds++;
-        //   The state that was left behind samples through that cache, and a new cache is a new sampler: the
-        //   state is dropped with the sampler it points at.
-        resident_->clear();
-        resident_frame_ = -1;
     }
     return slot->sampler;
 }
 
-//   The state a trip runs on: the one the last trip left when it is still the state of these models and these
-//   motions, a freshly built one only when the identity moved. Building it is the whole per-bone pass (the
-//   parent chain with its loop walk, the draw order, the IK chains), so a beat that keeps it pays none of that.
+//   The state a trip runs on: one slot per model, each kept while it is still the state of THAT model and that
+//   motion, and built only when that model's identity moved. Building one slot is the whole per-bone pass (the
+//   parent chain with its loop walk, the draw order, the IK chains), so a beat that keeps a slot pays none of
+//   that for it.
 void SkeletonEvaluator::keep_the_state(Scene &scene) {
+    //   The counter-proof: one model's identity moving drops every model's state and sampler, which is exactly
+    //   the batch behaviour this door exists to leave behind.
+    if (the_slots_are_dropped_as_a_batch() && (!resident_->all_hold(scene) || !the_samplers_hold(scene))) {
+        add_warning("eval.model_slots_from_the_batch",
+                    "$MMDM_MODEL_SLOTS_FROM_THE_BATCH=1 is injected: one model's identity moving drops the state"
+                    " and the sampler of EVERY model, so an edit of one model rebuilds the others. This is a TEST"
+                    " INJECTION (counter-proof: only the edited model's state may be rebuilt), not a normal path.");
+        resident_->clear();
+        samplers_.clear();
+    }
     for (std::size_t i = 0; i < scene.models.size(); i++)
         sampler_for(i, scene.models[i]);
-    if (resident_->matches(scene) && the_samplers_hold(scene)) {
-        resident_->adopt(scene);
-        return;
-    }
-    resident_->clear();
-    resident_->runtimes.reserve(scene.models.size());
+    resident_->resize(scene.models.size());
     for (std::size_t i = 0; i < scene.models.size(); i++) {
-        ModelInstance &model = scene.models[i];
-        resident_->runtimes.emplace_back(i, model, samplers_[i]->sampler, &warnings_);
+        Slot &slot = resident_->slots[i];
+        if (slot.holds(scene.models[i]))
+            continue;
+        slot.runtime = std::make_unique<Runtime>(i, scene.models[i], samplers_[i]->sampler, &warnings_);
+        slot.model = &scene.models[i];
+        slot.bone_count = scene.models[i].skeleton().bones.size();
         usage_of(i).runtime_builds++;
     }
-    resident_->adopt(scene);
 }
 
 void SkeletonEvaluator::evaluate(Scene &scene, FrameIndex frame) {
@@ -780,18 +813,18 @@ void SkeletonEvaluator::evaluate(Scene &scene, FrameIndex frame) {
     }
 
     keep_the_state(scene);
-    std::vector<Runtime> &runtimes = resident_->runtimes;
-    for (Runtime &runtime : runtimes)
-        runtime.prepare_frame(frame, gesture_);
+    std::vector<Slot> &slots = resident_->slots;
+    for (Slot &slot : slots)
+        slot.runtime->prepare_frame(frame, gesture_);
 
-    for (Runtime &runtime : runtimes)
-        runtime.evaluate_pass(false);
+    for (Slot &slot : slots)
+        slot.runtime->evaluate_pass(false);
     fk_passes_++;
 
-    collect_poses(runtimes, &before_write_back_, nullptr);
+    collect_poses(slots, &before_write_back_, nullptr);
 
-    for (Runtime &runtime : runtimes)
-        runtime.publish_pose(frame);
+    for (Slot &slot : slots)
+        slot.runtime->publish_pose(frame);
 
     resolve_start_frame(frame);
 
@@ -808,25 +841,25 @@ void SkeletonEvaluator::evaluate(Scene &scene, FrameIndex frame) {
     }
     stepper->end_frame(scene, frame);
 
-    apply_physics_write_back_and_collect(runtimes, &results_, &write_backs_, &after_physics_passes_, &pose_serial_);
+    apply_physics_write_back_and_collect(slots, &results_, &write_backs_, &after_physics_passes_);
     resident_frame_ = frame;
 }
 
 void SkeletonEvaluator::republish_after_physics(Scene &scene, FrameIndex frame) {
     keep_the_state(scene);
-    std::vector<Runtime> &runtimes = resident_->runtimes;
-    for (Runtime &runtime : runtimes)
-        runtime.prepare_frame(frame, gesture_);
-    for (Runtime &runtime : runtimes)
-        runtime.evaluate_pass(false);
+    std::vector<Slot> &slots = resident_->slots;
+    for (Slot &slot : slots)
+        slot.runtime->prepare_frame(frame, gesture_);
+    for (Slot &slot : slots)
+        slot.runtime->evaluate_pass(false);
     fk_passes_++;
-    collect_poses(runtimes, &before_write_back_, nullptr);
-    apply_physics_write_back_and_collect(runtimes, &results_, &write_backs_, &after_physics_passes_, &pose_serial_);
+    collect_poses(slots, &before_write_back_, nullptr);
+    apply_physics_write_back_and_collect(slots, &results_, &write_backs_, &after_physics_passes_);
     resident_frame_ = frame;
 }
 
 bool SkeletonEvaluator::republish_the_physics_pass(Scene &scene) {
-    if (!resident_->matches(scene)) {
+    if (!resident_->all_hold(scene)) {
         add_warning("eval.physics_pass_without_state",
                     "the trip after the physics write-back has no state of this scene to run on (the last"
                     " evaluation was on another scene or on another set of models); nothing was republished");
@@ -838,8 +871,7 @@ bool SkeletonEvaluator::republish_the_physics_pass(Scene &scene) {
                     " edit data moved); nothing was republished");
         return false;
     }
-    apply_physics_write_back_and_collect(resident_->runtimes, &results_, &write_backs_, &after_physics_passes_,
-                                         &pose_serial_);
+    apply_physics_write_back_and_collect(resident_->slots, &results_, &write_backs_, &after_physics_passes_);
     return true;
 }
 
@@ -852,21 +884,25 @@ bool SkeletonEvaluator::hold_the_frame(Scene &scene, const std::vector<ModelEval
         if (results[i].bones.size() != bones || poses[i].bones.size() != bones)
             return false;
     }
-    bool moved = results.size() != results_.size();
-    for (std::size_t i = 0; i < results.size() && !moved; i++) {
-        const ModelEvaluation &held = results_[i];
-        if (results[i].morph_weights != held.morph_weights || results[i].bones.size() != held.bones.size()) {
-            moved = true;
-        } else if (!results[i].bones.empty() && std::memcmp(results[i].bones.data(), held.bones.data(),
-                                                            results[i].bones.size() * sizeof(BonePose)) != 0) {
+    const bool everything_is_new = results.size() != results_.size();
+    results_.resize(results.size());
+    for (std::size_t i = 0; i < results.size(); i++) {
+        const ModelEvaluation &held = results[i];
+        ModelEvaluation &now = results_[i];
+        bool moved =
+            everything_is_new || held.morph_weights != now.morph_weights || held.bones.size() != now.bones.size();
+        if (!moved && !held.bones.empty() &&
+            std::memcmp(held.bones.data(), now.bones.data(), held.bones.size() * sizeof(BonePose)) != 0) {
             moved = true;
         }
+        const long long previous = now.pose_serial;
+        now = held;
+        //   The pose this model had is not the pose it hands out now, so its number moves: a held frame gets
+        //   THIS model's next number, never the number it carried when it was first computed.
+        now.pose_serial = previous + (moved || previous == 0 ? 1 : 0);
     }
-    results_ = results;
     for (std::size_t i = 0; i < scene.models.size(); i++)
         scene.models[i].pose = poses[i];
-    if (moved)
-        pose_serial_++;
     resident_frame_ = frame;
     return true;
 }

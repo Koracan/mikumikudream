@@ -119,7 +119,7 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    const MotionRange range = session_->refresh_after_edit(target);
+    const MotionRange range = session_->refresh_after_edit(target, written.changed);
     const std::string note = reevaluate_at_the_live_frame();
     outcome.ok = true;
     outcome.status = "ok";
@@ -189,7 +189,7 @@ AppOutcome AppSession::set_key_curve(const std::string &bone, int frame, const s
     }();
     if (!written.ok)
         return refuse(written.message);
-    const MotionRange range = session_->refresh_after_edit(target);
+    const MotionRange range = session_->refresh_after_edit(target, written.changed);
     const std::string note = reevaluate_at_the_live_frame();
     outcome.ok = true;
     outcome.status = "ok";
@@ -273,7 +273,7 @@ AppOutcome AppSession::delete_key(const std::string &action) {
                             "delete_key: refusing: the write-back seam did not delete the key (row '" + asked +
                                 "', frame " + std::to_string(frame) + "): " + edit.problem + "; nothing was written");
     }
-    const MotionRange range = session_->refresh_after_edit(current_model().index);
+    const MotionRange range = session_->refresh_after_edit(current_model().index, edit.wrote_edit);
     const std::string note = reevaluate_at_the_live_frame();
     selected_key_ = AppSelectedKey{};
     AppOutcome outcome = begin("delete_key", action);

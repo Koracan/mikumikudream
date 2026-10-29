@@ -805,7 +805,7 @@ AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight
             last_error_ = outcome.message;
             return finish(std::move(outcome));
         }
-        const MotionRange range = session_->refresh_after_edit(target);
+        const MotionRange range = session_->refresh_after_edit(target, written.wrote_edit);
         const std::string note = reevaluate_at_the_live_frame();
         outcome.ok = true;
         outcome.status = "ok";

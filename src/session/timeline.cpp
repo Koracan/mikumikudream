@@ -154,7 +154,7 @@ std::vector<std::string> TimelineSession::warn_codes() const {
 //   The resident state and its two versions are one fact: what the state that is resident now was made with.
 //   Every trip that leaves a state behind records it here, and nothing else writes either version.
 void TimelineSession::the_resident_state_holds_this_edit_version() {
-    resident_edit_version_ = edit_version_;
+    resident_edit_version_ = edit_version();
     resident_gesture_version_ = gesture_version_;
 }
 
@@ -1085,7 +1085,7 @@ void TimelineSession::write_edit_record(FrameIndex frame) {
     key.frame = frame;
     track->keyframes.push_back(key);
     model.motion.max_frame = std::max<FrameIndex>(model.motion.max_frame, frame);
-    note_edit_data_may_have_changed();
+    note_edit_data_may_have_changed(0);
     edit_records_written_++;
     log_.push_back(
         "[FAIL] timeline: scrubbing to frame " + std::to_string(frame) + " wrote a key into the motion (track '" +

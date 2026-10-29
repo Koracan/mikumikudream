@@ -346,7 +346,7 @@ bool TimelineSession::world_stands_on_the_cursor() const {
 TimelineSession::SameFrameConditions TimelineSession::same_frame_conditions(FrameIndex frame) const {
     SameFrameConditions conditions;
     conditions.same_frame = evaluator_ != nullptr && evaluator_->resident_frame() == frame;
-    conditions.edit_version_unchanged = resident_edit_version_ == edit_version_;
+    conditions.edit_version_unchanged = resident_edit_version_ == edit_version();
     conditions.gesture_unchanged = resident_gesture_version_ == gesture_version_;
     conditions.on_the_cursor = world_stands_on_the_cursor();
     return conditions;

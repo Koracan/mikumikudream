@@ -44,6 +44,10 @@ void bone_matrix_stream(const ModelInstance &model, const std::vector<BonePose> 
 
 struct ModelEvaluation {
     std::size_t model_index = 0;
+    //   Which pose of THAT model this is (1 is its first): a publish that leaves this model's bones and morph
+    //   weights bit for bit where they were does not move it, another model's publish never moves it. The
+    //   assembly answers instance by instance with this number (the merged one below is their sum).
+    long long pose_serial = 0;
     std::vector<BonePose> bones;
     std::vector<float> morph_weights;
     std::vector<Vec3> skinned_positions;
@@ -111,9 +115,10 @@ class SkeletonEvaluator {
     long long runtime_builds() const;
     //   How many times a sampler was bound to a motion (the names and the key tables it read).
     long long sampler_builds() const;
-    //   The number of distinct poses this evaluator has published: the first pose is one, and a publish
-    //   that leaves every value of the pose bit for bit where it was does not move it.
-    long long pose_serial() const { return pose_serial_; }
+    //   The number of distinct poses this evaluator has published, merged over its models: it is the sum of
+    //   the models' own numbers (each one in ModelEvaluation::pose_serial), so it moves when any model's pose
+    //   moved and stays where it was when none did -- there is no second counter to keep in step.
+    long long pose_serial() const;
     //   What the skin path has run: the vertices it wrote and the containers it had to build for them.
     long long skinned_vertices() const;
     long long skin_containers() const;
@@ -193,7 +198,6 @@ class SkeletonEvaluator {
     long long fk_passes_ = 0;
     long long write_backs_ = 0;
     long long after_physics_passes_ = 0;
-    long long pose_serial_ = 0;
     //   One row per model index; grown by the two doors that touch a model (the sampler binding and the
     //   state build). It never shrinks: a row is what that model cost, not what is resident now.
     std::vector<ModelUsage> model_usage_;
