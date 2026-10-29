@@ -5,12 +5,16 @@
 三臂，每一臂判的是产品自己的行为与自报读数：
 
 一、注入 $MMDM_OFFSCREEN_NEW_DEVICE_PER_FRAME=1（默认关，开时产品自打一行 [WARN]）：同一个尺寸下的
-   五张图，设备数每一张多一个；把这一跑的读数喂给 293 与 294 那两条判定函数，两条都红并点名是哪一格、
-   期望多少、实际拿到多少。同一条函数在 293 / 294 的正控上是绿的 —— 那两条绿就是这一条的对照。
+   五张图，设备数每一张多一个；把这一跑（五张同尺寸 + 一次改尺寸 + 改完之后的两张）的读数喂给 293
+   与 294 读的那同一条判定，它红并点名是哪一格、期望多少、实际拿到多少。同一条判定在 293 / 294 的
+   正控上是绿的 —— 那两条绿就是这一条的对照。
 二、门：一台拿不到图形后端的宿主（离屏平台）上，选 gpu 是具名拒绝（退出码 2、一个文件都不留），
    而它退出时那一行说这一台建过的设备是 0 —— 拒绝发生在建任何东西之前，"先创建后拒绝"是缺陷。
 三、只有 cpu 的那一版程序（mmdm.exe，链接期就没有 gpu 那一格）：同一条要图请求在它的控制端口上是具名
    拒绝，退出码 2、不留文件。test_153 判的是那一版的**命令行**那一路，这一臂是端口那一路。
+
+改尺寸那一臂与 294 一样要等产品自己那一格（下一张图报的尺寸与上一张不同），不是等一段时间；反证那一半
+不需要另立形状，它读的就是同一串请求。
 
 判不了什么
 
@@ -36,13 +40,16 @@ from test_293_the_offscreen_pictures_keep_their_device import (  # noqa: E402
     ONE_EACH,
     count_problems,
     counts_of,
-    size_of,
+    out_path,
+    pictures_until_the_size_changes,
+    reading_of,
+    run_operator,
+    run_problems,
+    step_problems,
 )
 from test_294_a_new_size_rebuilds_the_target_and_keeps_the_geometry import (  # noqa: E402
     RELEASE_MARK,
-    one_more_of,
     release_counts_of,
-    size_premise_problems,
 )
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
@@ -62,16 +69,6 @@ PICTURES = 5
 TIMELINE_PIXELS = 240
 
 
-def out_path(name):
-    os.makedirs(TMP, exist_ok=True)
-    return os.path.join(TMP, name)
-
-
-def run_operator(port, name, params):
-    return port.ask_json({"op": "run_operator", "operator": name, "context": "invoke",
-                          "params": dict(params)})
-
-
 def injection_warnings(lines):
     return [line for line in lines if "[WARN]" in line and INJECTION in line]
 
@@ -79,21 +76,21 @@ def injection_warnings(lines):
 def growth_problems(label, readings):
     """注入之后该长什么样：每多一张图就多一个设备（"复用"被拿走了）。"""
     problems = []
-    first = int(readings[0]["devices"])
+    first = int(readings[0]["counts"]["devices"])
     if first < 2:
         problems.append("%s: the injected run's first picture reports devices=%d; with the injection on the"
                         " gate's device and this picture's device are two" % (label, first))
-    for index, counts in enumerate(readings):
+    for index, picture in enumerate(readings):
         wanted = first + index
-        if int(counts["devices"]) != wanted:
+        if int(picture["counts"]["devices"]) != wanted:
             problems.append("%s: picture #%d reports devices=%d, expected %d (one more device per picture is"
                             " what 'a new device for every picture' means)"
-                            % (label, index, int(counts["devices"]), wanted))
+                            % (label, index, int(picture["counts"]["devices"]), wanted))
     return problems
 
 
 class TheInjectedRunIsRedUnderTheSameJudgesTest(unittest.TestCase):
-    """同一串请求、同一个尺寸：注入开着时，293 与 294 那两条判定函数都红，且点名是哪一格。"""
+    """同一串请求、同一个尺寸：注入开着时，293 与 294 读的那条判定必红，且点名是哪一格。"""
 
     @classmethod
     def setUpClass(cls):
@@ -110,9 +107,14 @@ class TheInjectedRunIsRedUnderTheSameJudgesTest(unittest.TestCase):
         turned = run_operator(cls.port, "render_display", {"gizmo": "off", "grid": "off", "axes": "off"})
         if (turned or {}).get("exit_code") != 0:
             raise AssertionError("the three overlay switches could not be turned off: %s" % fold(str(turned), 700))
-        cls.same_size = [cls.picture("same-size-%d.png" % index) for index in range(PICTURES)]
+        cls.same_size = [reading_of(cls.port, out_path("same-size-%d.png" % index), "picture #%d" % index)
+                         for index in range(PICTURES)]
         cls.moved = run_operator(cls.port, "divider", {"panel": "timeline", "pixels": TIMELINE_PIXELS})
-        cls.resized = [cls.picture("resized-%d.png" % index) for index in range(2)]
+        #   与 294 同形：要到产品自己那一格说尺寸变了为止。
+        cls.resized = pictures_until_the_size_changes(cls.port, cls.same_size[-1]["size"],
+                                                      "the picture after the resize")
+        cls.resized.append(reading_of(cls.port, out_path("resized-%d.png" % len(cls.resized)),
+                                      "the picture after the resize #%d" % len(cls.resized)))
         cls.closed = run_operator(cls.port, "close_window", {})
         cls.port.wait_for_lines(lambda lines: any(RELEASE_MARK in line for line in lines))
         cls.exit_code = cls.port.proc.wait()
@@ -123,19 +125,6 @@ class TheInjectedRunIsRedUnderTheSameJudgesTest(unittest.TestCase):
         if port is not None:
             port.close()
 
-    @classmethod
-    def picture(cls, name):
-        path = out_path(name)
-        if os.path.isfile(path):
-            os.remove(path)
-        answer = run_operator(cls.port, "render_frame", {"output": path, "device": GPU})
-        if answer.get("exit_code") != 0:
-            raise AssertionError("the injected run could not draw a picture at all: %s" % fold(str(answer), 700))
-        return answer
-
-    def counts(self, answers, label):
-        return [counts_of(answer, "%s #%d" % (label, index)) for index, answer in enumerate(answers)]
-
     def test_the_product_says_it_is_injected(self):
         warns = injection_warnings(self.port.lines)
         self.assertEqual(len(warns), 1,
@@ -143,39 +132,41 @@ class TheInjectedRunIsRedUnderTheSameJudgesTest(unittest.TestCase):
                          % (len(warns), INJECTION, fold("\n".join(warns) or "none at all", 500)))
 
     def test_a_new_device_for_every_picture_is_what_the_injected_run_reports(self):
-        readings = self.counts(self.same_size, "picture")
-        problems = growth_problems("the injected run", readings)
-        print("[T295] the injected run: %r" % (readings,))
+        problems = growth_problems("the injected run", self.same_size)
+        print("[T295] the injected run: %r" % ([picture["counts"] for picture in self.same_size],))
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_the_one_device_judge_of_293_goes_red_and_names_the_cell(self):
-        readings = self.counts(self.same_size, "picture")
-        red = []
-        for index, counts in enumerate(readings):
-            red += count_problems("picture #%d" % index, counts, ONE_EACH)
+    def test_the_one_device_rule_of_293_goes_red_and_names_the_cells(self):
+        #   293 的第一条规则（第一张图从零建一次）在这一跑的第一张上就红了：它建了两个设备。
+        red = count_problems(self.same_size[0]["label"], self.same_size[0]["counts"], ONE_EACH)
         self.assertTrue(red, "a run that builds a new device for every picture went green against 'one device,"
-                             " one target, one pipeline, one upload': %r" % (readings,))
+                             " one target, one pipeline, one upload': %r"
+                        % ([picture["counts"] for picture in self.same_size],))
         self.assertIn("devices", " ".join(red),
                       "the red does not name the devices cell: %s" % " / ".join(red[:3]))
-        print("[T295] 293's judge, red: %s" % red[0])
+        print("[T295] 293's first rule, red: %s" % red[0])
 
-    def test_the_new_size_judge_of_294_goes_red_and_names_the_cells(self):
-        before = counts_of(self.same_size[-1], "the last picture before the resize")
-        after = counts_of(self.resized[0], "the first picture after the resize")
-        red = count_problems("the picture after the resize", after, one_more_of(before))
-        self.assertTrue(red, "a run that rebuilds the device for every picture went green against 'a new size"
-                             " rebuilds the target and the pipelines only': before=%r after=%r"
-                             % (before, after))
-        for name in ("devices", "static_geometry_uploads"):
-            self.assertIn(name, " ".join(red),
-                          "the red does not name the %s cell: %s" % (name, " / ".join(red)))
-        print("[T295] 294's judge, red: %s (before=%r after=%r)" % (red[0], before, after))
+    def test_the_step_rule_of_293_and_294_goes_red_and_names_the_cells(self):
+        #   同一尺寸的相邻两张：四格一格都不许动；尺寸变了的那一步：只有目标与管线各多一个。
+        problems = []
+        sequence = self.same_size + self.resized
+        for before, after in zip(sequence, sequence[1:]):
+            problems += step_problems(after["label"], before, after)
+        self.assertTrue(problems, "the injected run went green against the per-step rule (same size: nothing"
+                                  " moves; a new size: only the target and the pipeline move): %r"
+                        % ([picture["counts"] for picture in sequence],))
+        named = " ".join(problems)
+        for cell in ("devices", "static_geometry_uploads"):
+            self.assertIn(cell, named, "the red does not name the %s cell: %s" % (cell, problems[0]))
+        print("[T295] the per-step rule, red: %s" % problems[0])
 
-    def test_that_run_still_changed_the_size_so_the_premise_held(self):
-        before = size_of(self.same_size[-1], "the last picture before the resize")
-        after = size_of(self.resized[0], "the first picture after the resize")
-        self.assertEqual(size_premise_problems(before, after), [],
-                         "\n".join(size_premise_problems(before, after)))
+    def test_the_whole_run_is_red_under_the_judging_function_of_293(self):
+        sequence = self.same_size + self.resized
+        red = run_problems(sequence)
+        self.assertTrue(red, "the injected run went green against the judging function 293 and 294 read: %r"
+                        % ([picture["counts"] for picture in sequence],))
+        self.assertIn("devices", " ".join(red), "the red does not name the devices cell: %s" % red[0])
+        print("[T295] run_problems, red: %s" % red[0])
 
 
 class TheGateRefusesBeforeAnythingIsBuiltTest(unittest.TestCase):

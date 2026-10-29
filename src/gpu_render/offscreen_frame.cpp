@@ -121,6 +121,7 @@ void OffscreenFrame::give_everything_back() {
     target_.reset();
     pixels_ = QSize();
     graphics_.reset();
+    prepared_pair_ = 0;
 }
 
 std::string OffscreenFrame::release() {
@@ -157,6 +158,7 @@ bool OffscreenFrame::open_the_target(const QSize &pixels, std::string *failure) 
     target_ = std::move(target);
     pixels_ = pixels;
     facts_.targets += 1;
+    pair_ += 1;
     return true;
 }
 
@@ -207,12 +209,17 @@ cpu_render::RenderImage OffscreenFrame::draw(const RhiRequest &backend, const cp
     display.clear_colour =
         QColor(cpu_render::kBackgroundRed, cpu_render::kBackgroundGreen, cpu_render::kBackgroundBlue);
     //   设备那一层（管线、采样器、贴图表）只属于一台设备与一个渲染目标：同一对就一个也不重建。
-    if (!core_.prepared_for(graphics_.get(), target_->target)) {
+    //   这一对的号是判据，不是那两个指针：目标放下之后紧接着建的那一个可能拿到同一个地址，于是
+    //   "指针没变"会把管线留在上一对里（读数会读到目标动了、管线没动）。
+    const bool the_same_pair =
+        prepared_pair_ != 0 && prepared_pair_ == pair_ && core_.prepared_for(graphics_.get(), target_->target);
+    if (!the_same_pair) {
         if (!core_.prepare(graphics_.get(), target_->target, display, &failure)) {
             image.problem = failure;
             return image;
         }
         facts_.pipelines += 1;
+        prepared_pair_ = pair_;
     }
     const RenderCoreFrame frame = the_frame_of(request, bones);
 

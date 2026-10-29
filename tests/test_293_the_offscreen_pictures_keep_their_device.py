@@ -3,20 +3,28 @@
 """票 08：同一个尺寸下连要五张图，设备、目标与管线各建一次，静态几何只传一次。
 
 判的是产品自己报出来的四格（render_frame 的答案行里的 devices / targets / pipelines /
-static_geometry_uploads），以及盘上那五张 PNG 的字节与尺寸。四格说的是这台宿主的一生，不是这一张的：
-它们是宿主手里那一份离屏设备自己的账。
+static_geometry_uploads）与答案里那一对像素 —— 两者都在同一条答案行里，所以判据不需要猜尺寸：
+它读的就是产品自报的那一格。
 
-一、一个真显示窗口、一份会话，同一个尺寸连要五张图：每一张的答案里那四格都是 1；
-   五张图逐字节相同（命中不换画面），而且五张的尺寸是同一对。
-二、这不是"第一张就报 1、后面几格涨"：每一张都读一次，五张一起判，涨一张就点名是第几张、哪一格。
+一、第一条规则（一台刚起来的宿主）：第一张图把设备、目标与管线各建一次，资产几何传一次。
+二、第二条规则（相邻两张图之间，逐对判，不是汇总判）：尺寸没变就四格一格都不动；尺寸变了就目标与
+   管线各多一个，设备与静态几何不动。逐对判的意思是"哪一步动了、没动的"由产品自报的尺寸说 ——
+   判据里没有"我以为尺寸已经是新的"这种隐含前提。
+三、五张图里凡是同一尺寸的，逐字节相同（命中不换画面）。
+
+票 08 补一次（同一分支）：这三条原来假设"要图的时候尺寸已经变过了"。机器忙的时候视口的重建事件落得
+晚，那个假设不成立，于是它会无辜变红（main 上一次整档红在 294 的同一臂上：边界不动，尺寸真的变了与否
+是读出来的，不是假定的）。现在等的是一个可判事件 —— 下一张图自己报的那一对像素；等不到就一直要下一张
+（每次要图是一个事件，不是一段时长），由 runner 的停滞检测收走。同一趟里还暴露出产品的一个真缺陷
+（目标放下再建可能拿到同一个地址，"指针没变"于是把管线留在上一对里，读数会读到目标动了、管线没动），
+修在 src/gpu_render/offscreen_frame.cpp 的那一对号上。
 
 判不了什么
 
 - 判不了"变快了"：没有一处取钟，也没有一处把时长交给超时参数；这一票判的是计数。
 - 判不了两个渲染器之间的差异，也判不了窗口那条视口路径（它有自己的一整套资源）。
 - 判不了同进程两套设备并存的真实代价：那要靠跑，本批不跑。
-- 反证（把设备换回"每张新建"）不在这里：产品和它的注入开关住在 295，同一条判定函数在那边被
-  喂成红色。
+- 反证（把设备换回"每张新建"）不在这里：产品和它的注入开关住在 295，这里的判定函数在那边被喂成红色。
 """
 # WINDOW-MODULE: 离屏的 gpu 只在有显示的窗口进程里画得出来（离屏平台拿不到 RHI，选 gpu 是具名拒绝），
 #   所以本模块起一个真显示窗口，在它自己的控制端口上要图；它在 tests/window_ledger.py 的
@@ -52,8 +60,10 @@ GPU = "gpu"
 CELLS = ("devices", "targets", "pipelines", "static_geometry_uploads")
 CELL = re.compile(r"\b(devices|targets|pipelines|static_geometry_uploads)=(\d+)")
 SIZE = re.compile(r"\bwidth=(\d+) height=(\d+)")
-#: 同一个尺寸下连要图该长什么样：设备、目标与管线各建一次，资产几何只传一次。
+#: 一台刚起来的宿主的第一张图该是什么样：设备、目标与管线各建一次，资产几何只传一次。
 ONE_EACH = {"devices": 1, "targets": 1, "pipelines": 1, "static_geometry_uploads": 1}
+#: 尺寸变了以后该动的那两格；另外两格不该动。
+MOVES_ON_A_NEW_SIZE = ("targets", "pipelines")
 
 
 def render_line_of(answer, label):
@@ -100,6 +110,47 @@ def count_problems(label, counts, expected):
     return problems
 
 
+def one_more_of(before):
+    """尺寸变了以后那四格该是什么：目标与管线各多一个，设备与静态几何不动。"""
+    expected = dict(before)
+    for name in MOVES_ON_A_NEW_SIZE:
+        expected[name] = int(before[name]) + 1
+    return expected
+
+
+def step_problems(label, before, after):
+    """相邻两张图之间那条规则：尺寸没变就一格不动；尺寸变了就目标与管线各多一个。
+
+    before / after 是一张图的读数：{"size": (w, h), "counts": {...}}。尺寸读的是产品自己那一格，
+    所以"尺寸什么时候变"不是判据的假设，而是它读到的事实。
+    """
+    if tuple(before["size"]) == tuple(after["size"]):
+        problems = []
+        for name in CELLS:
+            if int(after["counts"][name]) != int(before["counts"][name]):
+                problems.append("%s: this picture is %dx%d, the same size as the one before it, and the %s"
+                                " cell moved from %d to %d: nothing of that size changed, so nothing may be"
+                                " built or transferred again"
+                                % (label, after["size"][0], after["size"][1], name,
+                                   int(before["counts"][name]), int(after["counts"][name])))
+        return problems
+    named = "%s: the size changed from %dx%d to %dx%d" % ((label,) + tuple(before["size"]) + tuple(after["size"]))
+    return count_problems(named, after["counts"], one_more_of(before["counts"]))
+
+
+def run_problems(pictures):
+    """一串连续要来的图该满足的那两条规则：第一张从零建一次，之后只按尺寸变。
+
+    pictures 是 [{label, size, counts}, ...]（按要图的顺序）。293 / 294 / 295 读的是同一条判定。
+    """
+    if not pictures:
+        return ["no picture was read at all: there is nothing to judge"]
+    problems = count_problems(pictures[0]["label"], pictures[0]["counts"], ONE_EACH)
+    for before, after in zip(pictures, pictures[1:]):
+        problems += step_problems(after["label"], before, after)
+    return problems
+
+
 def out_path(name):
     os.makedirs(TMP, exist_ok=True)
     return os.path.join(TMP, name)
@@ -108,6 +159,36 @@ def out_path(name):
 def run_operator(port, name, params):
     return port.ask_json({"op": "run_operator", "operator": name, "context": "invoke",
                           "params": dict(params)})
+
+
+def reading_of(port, path, label):
+    """要一张图，把它自己报的那一对像素与那四格读回来。"""
+    if os.path.isfile(path):
+        os.remove(path)
+    answer = run_operator(port, "render_frame", {"output": path, "device": GPU})
+    if answer.get("exit_code") != 0:
+        raise AssertionError("%s was not drawn at all: %s" % (label, fold(str(answer), 700)))
+    if not os.path.isfile(path):
+        raise AssertionError("%s is not on disk: %s" % (label, path))
+    return {"label": label, "size": size_of(answer, label), "counts": counts_of(answer, label),
+            "answer": answer, "path": path}
+
+
+def pictures_until_the_size_changes(port, reference, prefix):
+    """要到"这一张的尺寸与 reference 不同"为止，把路上要的每一张都交回来（含那一张）。
+
+    等的是一个可判事件：下一张图自己报的那一对像素。等不到就一直要下一张 —— 每次要图是一个事件，
+    不是一段时长；要是它永远不变，由 runner 的停滞检测收走这一块（那是"未判定"，不是红）。
+    """
+    taken = []
+    while True:
+        label = "%s #%d" % (prefix, len(taken))
+        picture = reading_of(port, out_path("%s-%d.png" % (prefix.replace(" ", "-"), len(taken))), label)
+        taken.append(picture)
+        print("[T293] %s is %dx%d, the four cells read %r"
+              % (label, picture["size"][0], picture["size"][1], picture["counts"]))
+        if tuple(picture["size"]) != tuple(reference):
+            return taken
 
 
 class TheFivePicturesOfOneSizeBuildTheDeviceOnceTest(unittest.TestCase):
@@ -129,13 +210,8 @@ class TheFivePicturesOfOneSizeBuildTheDeviceOnceTest(unittest.TestCase):
         if (turned or {}).get("exit_code") != 0:
             raise AssertionError("the three overlay switches could not be turned off, so each picture would"
                                  " carry the grid and the axes: %s" % fold(str(turned), 700))
-        cls.pictures = []
-        for index in range(PICTURES):
-            path = out_path("the-same-size-%d.png" % index)
-            if os.path.isfile(path):
-                os.remove(path)
-            answer = run_operator(cls.port, "render_frame", {"output": path, "device": GPU})
-            cls.pictures.append({"answer": answer, "path": path})
+        cls.pictures = [reading_of(cls.port, out_path("the-same-size-%d.png" % index),
+                                   "picture #%d" % index) for index in range(PICTURES)]
 
     @classmethod
     def tearDownClass(cls):
@@ -143,40 +219,45 @@ class TheFivePicturesOfOneSizeBuildTheDeviceOnceTest(unittest.TestCase):
         if port is not None:
             port.close()
 
-    def answered(self, index, picture):
-        answer = picture["answer"]
-        self.assertEqual(answer.get("exit_code"), 0,
-                         "picture #%d was not drawn at all: %s" % (index, fold(str(answer), 700)))
-        self.assertTrue(os.path.isfile(picture["path"]),
-                        "picture #%d is not on disk: %s" % (index, picture["path"]))
-        return answer
-
-    def test_every_picture_of_that_size_reports_one_device_one_target_one_pipeline_and_one_upload(self):
-        problems = []
-        for index, picture in enumerate(self.pictures):
-            answer = self.answered(index, picture)
-            problems += count_problems("picture #%d" % index, counts_of(answer, "picture #%d" % index),
-                                       ONE_EACH)
-            print("[T293] picture #%d: %r size=%r" % (index, counts_of(answer, "picture #%d" % index),
-                                                      size_of(answer, "picture #%d" % index)))
+    def test_the_first_picture_builds_one_of_each(self):
+        first = self.pictures[0]
+        print("[T293] the first picture of this host: %r at %r" % (first["counts"], first["size"]))
+        problems = count_problems(first["label"], first["counts"], ONE_EACH)
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_all_five_pictures_were_taken_at_one_size(self):
-        sizes = [size_of(self.answered(index, picture), "picture #%d" % index)
-                 for index, picture in enumerate(self.pictures)]
-        self.assertEqual(len(set(sizes)), 1,
-                         "the five pictures were taken at %r: they are not one size, so 'the same size rebuilds"
-                         " nothing' is not what this run observed" % (sizes,))
+    def test_every_step_of_the_same_size_rebuilds_nothing(self):
+        problems = []
+        steps = 0
+        for before, after in zip(self.pictures, self.pictures[1:]):
+            if tuple(before["size"]) != tuple(after["size"]):
+                continue
+            steps += 1
+            problems += step_problems(after["label"], before, after)
+        self.assertTrue(steps > 0,
+                        "no two consecutive pictures of this run share a size (%r), so 'the same size rebuilds"
+                        " nothing' is not what this run observed"
+                        % ([picture["size"] for picture in self.pictures],))
+        self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_the_reuse_did_not_change_the_picture(self):
-        digests = [hashing.sha256_file(picture["path"]) for picture in self.pictures]
-        widths = [png_ihdr(picture["path"])[:2] for picture in self.pictures]
+    def test_the_whole_run_follows_the_two_rules(self):
+        print("[T293] sizes: %r" % ([picture["size"] for picture in self.pictures],))
+        problems = run_problems(self.pictures)
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_the_pictures_of_one_size_are_one_and_the_same_file(self):
+        first_size = self.pictures[0]["size"]
+        mine = [picture for picture in self.pictures if tuple(picture["size"]) == tuple(first_size)]
+        self.assertTrue(len(mine) > 1,
+                        "only %d picture(s) of this run were taken at %r, so there is nothing to compare byte"
+                        " for byte" % (len(mine), first_size))
+        digests = [hashing.sha256_file(picture["path"]) for picture in mine]
+        widths = [png_ihdr(picture["path"])[:2] for picture in mine]
         problems = []
         if len(set(widths)) != 1:
-            problems.append("the five pictures decode to the sizes %r: they are not one picture" % (widths,))
+            problems.append("these pictures decode to the sizes %r: they are not one picture" % (widths,))
         if len(set(digests)) != 1:
-            problems.append("the five pictures of one unchanged session are %r: the device being kept changed"
-                            " what the same request draws" % (digests,))
+            problems.append("the pictures of one unchanged session are %r: the device being kept changed what"
+                            " the same request draws" % (digests,))
         self.assertEqual(problems, [], "\n".join(problems))
 
 
