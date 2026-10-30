@@ -1,5 +1,6 @@
 #include "physics/physics_stepper_impl.h"
 
+#include "core/env.h"
 #include "core/instance_transform.h"
 #include "core/physics_snapshot.h"
 #include "operators/registry.h"
@@ -20,8 +21,6 @@ namespace {
 
 constexpr int kSnapshotInterval = 10;
 constexpr std::size_t kSnapshotCapacity = 900;
-// The switch off keeps the world of before the contact state set: that world's ring is the one it kept then.
-constexpr std::size_t kSnapshotCapacityWithoutContacts = 64;
 
 int env_int(const char *name) {
     const char *text = mmdm::environment(name);
@@ -29,15 +28,11 @@ int env_int(const char *name) {
 }
 
 int snapshot_interval_setting() {
-    if (!bullet_stepper_detail::contact_lifecycle_on())
-        return kSnapshotInterval;
     const int value = env_int("MMDM_PHYSICS_SNAPSHOT_INTERVAL");
     return value > 0 ? value : kSnapshotInterval;
 }
 
 std::size_t snapshot_capacity_setting() {
-    if (!bullet_stepper_detail::contact_lifecycle_on())
-        return kSnapshotCapacityWithoutContacts;
     const int value = env_int("MMDM_PHYSICS_SNAPSHOT_CAPACITY");
     return value > 0 ? static_cast<std::size_t>(value) : kSnapshotCapacity;
 }
@@ -77,22 +72,6 @@ PhysicsSnapshotBytes bytes_of(const PhysicsWorldSnapshot &snapshot) {
     return out;
 }
 
-bool no_inertia_recompute_red_arm() {
-    static const bool set = [] {
-        const char *text = mmdm::environment("MMDM_PHYSICS_NO_INERTIA_UPDATE");
-        return text != nullptr && std::strcmp(text, "1") == 0;
-    }();
-    return set;
-}
-
-bool nudged_snapshot_red_arm() {
-    static const bool set = [] {
-        const char *text = mmdm::environment("MMDM_PHYSICS_SNAPSHOT_NUDGE");
-        return text != nullptr && std::strcmp(text, "1") == 0;
-    }();
-    return set;
-}
-
 PhysicsTransformSnapshot transform_snapshot(const btTransform &value) {
     PhysicsTransformSnapshot out;
     const btMatrix3x3 &basis = value.getBasis();
@@ -120,13 +99,11 @@ void BulletPhysicsStepper::Impl::keep_snapshot(PhysicsWorldSnapshot &&snapshot) 
         return;
     if (!snapshots.empty() && snapshots.back().frame >= snapshot.frame)
         return;
-    if (bullet_stepper_detail::contact_lifecycle_on()) {
-        snapshot_bytes_last = bytes_of(snapshot);
-        snapshot_capture_ms_total += snapshot_capture_ms_last;
-        snapshot_bytes_retained = snapshot_bytes_last.total();
-        for (const PhysicsWorldSnapshot &entry : snapshots)
-            snapshot_bytes_retained += bytes_of(entry).total();
-    }
+    snapshot_bytes_last = bytes_of(snapshot);
+    snapshot_capture_ms_total += snapshot_capture_ms_last;
+    snapshot_bytes_retained = snapshot_bytes_last.total();
+    for (const PhysicsWorldSnapshot &entry : snapshots)
+        snapshot_bytes_retained += bytes_of(entry).total();
     snapshot.steps = steps;
     snapshot.steps_at_frame_begin = steps_at_begin_frame;
     snapshots.push_back(std::move(snapshot));
@@ -258,41 +235,13 @@ bool BulletPhysicsStepper::restore_world_snapshot(Scene &scene, const PhysicsWor
     }
     const std::size_t bodies =
         snapshot.bodies.size() < impl_->bindings.size() ? snapshot.bodies.size() : impl_->bindings.size();
-    std::size_t nudged = bodies;
-    if (nudged_snapshot_red_arm()) {
-        float fastest = -1.0f;
-        for (std::size_t index = 0; index < bodies; ++index) {
-            const Vec3 &velocity = snapshot.bodies[index].linear_velocity;
-            const float speed = velocity.x * velocity.x + velocity.y * velocity.y + velocity.z * velocity.z;
-            if (speed > fastest) {
-                fastest = speed;
-                nudged = index;
-            }
-        }
-        impl_->warn_once(
-            "snapshot-nudged",
-            "$MMDM_PHYSICS_SNAPSHOT_NUDGE=1: the linear velocity x of the fastest rigid body of every snapshot that"
-            " is put back is moved by 1e-3. This switch exists only to give 'a snapshot put back is the frame it was"
-            " taken on' a red arm; no production entry point sets it.");
-    }
-    if (no_inertia_recompute_red_arm()) {
-        impl_->warn_once(
-            "snapshot-no-inertia",
-            "$MMDM_PHYSICS_NO_INERTIA_UPDATE=1: the world-space inverse inertia tensor is deliberately NOT rebuilt"
-            " after the transforms go back in, so every body keeps the tensor of the pose it was taken from. This"
-            " switch exists only to give 'a snapshot put back replays the same tail' a red arm; no production entry"
-            " point sets it.");
-    }
     for (std::size_t index = 0; index < bodies; ++index) {
         PhysicsBodySnapshot entry = snapshot.bodies[index];
-        if (index == nudged)
-            entry.linear_velocity.x += 1e-3f;
         btRigidBody *body = impl_->bindings[index]->body;
         body->setWorldTransform(to_transform(entry.world));
         // Bullet holds the world-space inverse inertia tensor as a cache with no setter: the transform above is what
         // it is derived from, so it has to be derived again here.
-        if (!no_inertia_recompute_red_arm())
-            body->updateInertiaTensor();
+        body->updateInertiaTensor();
         body->setInterpolationWorldTransform(to_transform(entry.interpolation));
         body->setLinearVelocity(to_bt(entry.linear_velocity));
         body->setAngularVelocity(to_bt(entry.angular_velocity));
@@ -316,29 +265,8 @@ bool BulletPhysicsStepper::restore_world_snapshot(Scene &scene, const PhysicsWor
         }
     }
 
-    const bool contacts_put_back = bullet_stepper_detail::restore_contact_state(
-        *impl_->dispatcher, *impl_->broadphase, impl_->bindings, impl_->ground_body.get(), snapshot);
-    for (int index = 0; !contacts_put_back && index < impl_->dispatcher->getNumManifolds(); ++index) {
-        btPersistentManifold *manifold = impl_->dispatcher->getManifoldByIndexInternal(index);
-        const std::size_t body_a = bullet_stepper_detail::binding_index_of(
-            impl_->bindings, static_cast<const btCollisionObject *>(manifold->getBody0()));
-        const std::size_t body_b = bullet_stepper_detail::binding_index_of(
-            impl_->bindings, static_cast<const btCollisionObject *>(manifold->getBody1()));
-        const PhysicsManifoldSnapshot *found = nullptr;
-        for (const PhysicsManifoldSnapshot &entry : snapshot.manifolds) {
-            if ((entry.body_a == body_a && entry.body_b == body_b) ||
-                (entry.body_a == body_b && entry.body_b == body_a)) {
-                found = &entry;
-                break;
-            }
-        }
-        manifold->clearManifold();
-        if (found == nullptr)
-            continue;
-        for (const PhysicsContactPointSnapshot &point : found->points)
-            manifold->addManifoldPoint(bullet_stepper_detail::to_manifold_point(point));
-        manifold->m_index1a = found->index1a;
-    }
+    bullet_stepper_detail::restore_contact_state(*impl_->dispatcher, *impl_->broadphase, impl_->bindings,
+                                                 impl_->ground_body.get(), snapshot);
 
     if (impl_->broadphase != nullptr) {
         btDbvtBroadphase *phase = static_cast<btDbvtBroadphase *>(impl_->broadphase.get());
@@ -390,15 +318,6 @@ bool BulletPhysicsStepper::restore_world_snapshot(Scene &scene, const PhysicsWor
     impl_->snapshot_restore_ms_last = milliseconds_since(started);
     impl_->snapshot_restore_ms_total += impl_->snapshot_restore_ms_last;
     impl_->last_restored_frame = snapshot.frame;
-    if (bullet_stepper_detail::contact_lifecycle_on() && !bullet_stepper_detail::contact_state_skip_list().empty()) {
-        impl_->warn_once(
-            "snapshot-contact-skip",
-            "$MMDM_PHYSICS_SNAPSHOT_SKIP=" + bullet_stepper_detail::contact_state_skip_list() +
-                ": one part of the contact lifecycle is deliberately left out of what is put back, so a snapshot"
-                " of this world is not the world it was taken from. This switch exists only to give 'the contact"
-                " state belongs to the snapshot' a red arm for each of its parts; no production entry point sets"
-                " it.");
-    }
     return true;
 }
 
@@ -431,15 +350,13 @@ PhysicsSnapshotReadings BulletPhysicsStepper::snapshot_readings() const {
     out.captures = impl_->snapshot_captures;
     out.restores = impl_->snapshot_restores;
     out.last_restored_frame = impl_->last_restored_frame;
-    out.measured = bullet_stepper_detail::contact_lifecycle_on();
-    if (out.measured) {
-        out.bytes_last = impl_->snapshot_bytes_last;
-        out.bytes_retained = impl_->snapshot_bytes_retained;
-        out.capture_ms_last = impl_->snapshot_capture_ms_last;
-        out.capture_ms_total = impl_->snapshot_capture_ms_total;
-        out.restore_ms_last = impl_->snapshot_restore_ms_last;
-        out.restore_ms_total = impl_->snapshot_restore_ms_total;
-    }
+    out.measured = true;
+    out.bytes_last = impl_->snapshot_bytes_last;
+    out.bytes_retained = impl_->snapshot_bytes_retained;
+    out.capture_ms_last = impl_->snapshot_capture_ms_last;
+    out.capture_ms_total = impl_->snapshot_capture_ms_total;
+    out.restore_ms_last = impl_->snapshot_restore_ms_last;
+    out.restore_ms_total = impl_->snapshot_restore_ms_total;
     return out;
 }
 
@@ -449,8 +366,7 @@ void BulletPhysicsStepper::set_world_snapshots(bool on) {
     impl_->snapshots_on = on;
     impl_->snapshot_interval = on ? snapshot_interval_setting() : 0;
     impl_->snapshot_capacity = on ? snapshot_capacity_setting() : 0;
-    if (on && bullet_stepper_detail::contact_lifecycle_on() &&
-        (env_int("MMDM_PHYSICS_SNAPSHOT_INTERVAL") > 0 || env_int("MMDM_PHYSICS_SNAPSHOT_CAPACITY") > 0)) {
+    if (on && (env_int("MMDM_PHYSICS_SNAPSHOT_INTERVAL") > 0 || env_int("MMDM_PHYSICS_SNAPSHOT_CAPACITY") > 0)) {
         impl_->warn_once("snapshot-ring-shape",
                          "$MMDM_PHYSICS_SNAPSHOT_INTERVAL / $MMDM_PHYSICS_SNAPSHOT_CAPACITY: the ring this world"
                          " keeps is not its own shape (every " +

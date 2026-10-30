@@ -5,12 +5,13 @@
 判的是三格产品自报读数与一条产物的字节：这一次后退恢复了哪一份快照、重放了几帧、世界自己那几格账，以及
 同一帧的骨世界矩阵（点名摘要里的 world 那一份）与"从起始帧连续跑到那一帧"逐位相同。钟一个都不取。
 
-反证两条（都真跑出红）：恢复之后不重算世界空间逆惯量张量、把快照里最快刚体的一个速度改 1e-3。它们各自是产品
-的一个具名反证开关（进 --help 的不是它们），红落在"重放帧数 / 重建次数 / 重建理由"那三格上：世界一旦发现放回去的尾段没有重现那一帧，就把世界丢掉、从起始帧再跑一遍并在读数里
-点名 snapshot-mismatch —— 那是产品自己的兜底，骨矩阵在坏的时候也仍然对，所以反证不判骨矩阵。
+票 11：两条反证开关（$MMDM_PHYSICS_NO_INERTIA_UPDATE / $MMDM_PHYSICS_SNAPSHOT_NUDGE）从产品里删了。它们原来是
+"把放回去的世界故意写坏一格"，好让产品自己的兜底（发现尾段重现不出那一帧 → 丢掉世界、从起始帧重跑、点名
+snapshot-mismatch）跑出来。从外面伪造不出"放回去的世界坏了一格"这件事（那一步是产品自己的），所以那两条臂连
+正控一起删掉；今天没人拦的是"兜底真的会叫"—— 这一条写在票 11 的 Report 里。
 
 判不了什么：不判内存常驻一份世界的代价（没有一格读数说它占多少），不判超过一条快照间隔之外的规模，也不判
-"销毁重建再灌状态"那条路（0032 已给出归因）。
+"销毁重建再灌状态"那条路（0032 已给出归因），不判"一份放回去的快照坏了一格时兜底会不会叫"。
 """
 import json
 import os
@@ -39,11 +40,7 @@ FORWARD_TO = 100
 # 这两条调制是判据的自变量：这一趟必须从没有注入出发
 INJECT_ENV = ("MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_TIME_BASE", "MMDM_TIMELINE_WRITE_EDIT",
               "MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WEAKEN_REBUILD_JUDGMENT",
-              "MMDM_TIMELINE_WORLD_INPUT_FROM_ENV", "MMDM_TIMELINE_WORLD_INPUT_FROM_ENV_FRAME",
-              "MMDM_PHYSICS_NO_INERTIA_UPDATE", "MMDM_PHYSICS_SNAPSHOT_NUDGE")
-
-NO_INERTIA_ARM = "MMDM_PHYSICS_NO_INERTIA_UPDATE"
-NUDGED_SNAPSHOT_ARM = "MMDM_PHYSICS_SNAPSHOT_NUDGE"
+              "MMDM_TIMELINE_WORLD_INPUT_FROM_ENV", "MMDM_TIMELINE_WORLD_INPUT_FROM_ENV_FRAME")
 
 WORLD_ACCOUNT = ("world_inputs_digest", "world_steps", "world_steps_at_frame_begin", "world_substeps",
                  "physics_advanced")
@@ -123,18 +120,10 @@ class ARewindReplaysTheTailTest(unittest.TestCase):
         cls.proc_off, cls.off = timeline_dump("snapshots-off", "--no-frame-cache", "--world-snapshots=off",
                                               "--scrub", "%d,%d,%d" % (TAIL_FROM, BACKWARDS_TO, FORWARD_TO),
                                               "--digest", "%d,%d" % (BACKWARDS_TO, FORWARD_TO))
-        cls.proc_no_inertia, cls.no_inertia = timeline_dump(
-            "no-inertia", "--no-frame-cache", "--scrub", "%d,%d,%d" % (TAIL_FROM, BACKWARDS_TO, FORWARD_TO),
-            "--digest", "%d,%d" % (BACKWARDS_TO, FORWARD_TO), env={NO_INERTIA_ARM: "1"})
-        cls.proc_nudged, cls.nudged = timeline_dump(
-            "nudged", "--no-frame-cache", "--scrub", "%d,%d,%d" % (TAIL_FROM, BACKWARDS_TO, FORWARD_TO),
-            "--digest", "%d,%d" % (BACKWARDS_TO, FORWARD_TO), env={NUDGED_SNAPSHOT_ARM: "1"})
         for label, proc, data in (("the continuous run", cls.proc_straight, cls.straight),
                                   ("the direct scrub", cls.proc_direct, cls.direct),
                                   ("the rewind", cls.proc_rewind, cls.rewind),
-                                  ("the rewind with the snapshots off", cls.proc_off, cls.off),
-                                  ("the rewind without the inertia recompute", cls.proc_no_inertia, cls.no_inertia),
-                                  ("the rewind with a nudged snapshot", cls.proc_nudged, cls.nudged)):
+                                  ("the rewind with the snapshots off", cls.proc_off, cls.off)):
             if proc.returncode != 0 or data is None:
                 raise AssertionError("%s did not conclude: rc=%r\n%s\n%s"
                                      % (label, proc.returncode, proc.stdout, proc.stderr))
@@ -219,30 +208,6 @@ class ARewindReplaysTheTailTest(unittest.TestCase):
         self.assertGreater(self.off["rewinds"], 0,
                            "the run with the snapshots off did not rebuild the world on the backwards scrub:"
                            " the two arms are not the two rewinds this criterion compares")
-
-    #   两条反证都真跑出红：产品自己发现"放回去的尾段没有重现那一帧"，于是把世界丢掉、从起始帧再跑一遍，
-    #   并在读数里点名。红落在第一条判据的那几格上 —— 重放帧数、重建次数与理由 —— 而不是落在骨矩阵上：
-    #   兜底正是为了让骨矩阵在坏的时候也仍然对。所以这里判的是"兜底被触发并且点名了"，判不了的是"兜底的
-    #   存在会不会掩盖一次不精确的恢复"（它会，那正是它要做的）。
-    def test_a_restore_that_skips_the_inertia_recompute_is_caught_and_named(self):
-        last = sample_at(self.no_inertia, BACKWARDS_TO)
-        self.assertEqual(last.get("world_rebuild_reason"), "snapshot-mismatch",
-                         "leaving the world-space inverse inertia tensor stale after putting the transforms back was"
-                         " not caught by the world's own account, so the criterion cannot see it: %r" % (last,))
-        self.assertEqual(self.no_inertia["rewinds"], 1, self.no_inertia.get("log"))
-        self.assertEqual(last.get("world_replayed"), 0,
-                         "the run still reports a replayed tail although the world was rebuilt: %r" % (last,))
-        self.assertEqual(digest_of(self.no_inertia, BACKWARDS_TO), digest_of(self.direct, BACKWARDS_TO),
-                         "the frame is not the frame of a direct scrub even after the fallback")
-
-    def test_a_snapshot_whose_fastest_body_was_moved_by_1e_3_is_caught_and_named(self):
-        last = sample_at(self.nudged, BACKWARDS_TO)
-        self.assertEqual(last.get("world_rebuild_reason"), "snapshot-mismatch",
-                         "moving one linear velocity of the snapshot by 1e-3 was not caught by the world's own"
-                         " account, so the criterion cannot see it: %r" % (last,))
-        self.assertEqual(self.nudged["rewinds"], 1, self.nudged.get("log"))
-        self.assertEqual(digest_of(self.nudged, BACKWARDS_TO), digest_of(self.direct, BACKWARDS_TO),
-                         "the frame is not the frame of a direct scrub even after the fallback")
 
 
 if __name__ == "__main__":

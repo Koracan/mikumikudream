@@ -28,7 +28,6 @@ PROBE_SUBSTEPS = 2
 NONFINITE_FIXTURE = os.path.join(FIXTURES, "single-body-drop.pmx")
 NONFINITE_BODY = "落下物"          # 夹具那颗 mode 1 刚体叫 落下物（body 1 = 模式 1）；骨表 0 全ての親 / 1 地面 / 2 落下物
 NONFINITE_BONE = 2
-NONFINITE_GATE_ENV = "MMDM_PHYSICS_NO_WRITEBACK_GATE"
 NONFINITE_GATE_LINE = "non-finite write-back refused at frame"
 NONFINITE_CHANNEL_SIZE = 8              # physics_probe --output 里 frames[].bones[] 那八格：px,py,pz,rx,ry,rz,rw,physics_driven
 

@@ -6,14 +6,12 @@
 #include "physics/physics_inputs.h"
 #include "physics/physics_profile.h"
 #include "physics/physics_stepper_impl.h"
-#include "core/env.h"
 
 #include <btBulletDynamicsCommon.h>
 
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
-#include <cstring>
 #include <deque>
 #include <memory>
 #include <set>
@@ -147,14 +145,6 @@ struct GroundFilterCallback : public btOverlapFilterCallback {
         return collides && (proxy1->m_collisionFilterGroup & proxy0->m_collisionFilterMask) != 0;
     }
 };
-
-inline bool no_writeback_gate_red_arm() {
-    static const bool set = [] {
-        const char *text = mmdm::environment("MMDM_PHYSICS_NO_WRITEBACK_GATE");
-        return text != nullptr && std::strcmp(text, "1") == 0;
-    }();
-    return set;
-}
 
 //   What only the world build can answer about a rigid body's report row: the mass Bullet was given, and the pose and
 //   the velocity the body started with. Every other field of that row is the asset plus what Bullet made of it, so the

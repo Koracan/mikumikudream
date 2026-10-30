@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""第四刀（票 07）：删掉的两条是旧形态的归因守卫（旧的 seam 够不到写回、红臂只动了一个键），不判产品行为。重新立的条件：产品把"这一臂只动了一个键"报成一格读数。"""
+"""第四刀（票 07）：删掉的两条是旧形态的归因守卫（旧的 seam 够不到写回、红臂只动了一个键），不判产品行为。重新立的条件：产品把"这一臂只动了一个键"报成一格读数。
+
+票 11：两条"把闸门关掉"的反证开关从产品里删了（$MMDM_PHYSICS_NO_WRITEBACK_GATE、$MMDM_BAKE_NO_NONFINITE_GATE）。
+写回那道闸门今天的反证是从外面伪造的资产 —— 一份把刚体旋转写成 NaN 的 PMX 副本（改盘上的字节），产品必须拒绝
+写回并点名；"关掉闸门之后 NaN 落进通道"那一臂连正控一起删了（闸门在产品里只剩一条路）。烘焙那条红臂本来就没有
+用例指着它（只有一份跑过没判的读数），一并删掉。"""
 import json
 import math
 import os
@@ -26,7 +31,6 @@ from physics_invariants_support import (FIXTURES,
                                         NONFINITE_BONE,
                                         NONFINITE_CHANNEL_SIZE,
                                         NONFINITE_FIXTURE,
-                                        NONFINITE_GATE_ENV,
                                         NONFINITE_GATE_LINE,
                                         TMP,
                                         cli_exe,
@@ -91,15 +95,12 @@ def nan_writeback_fixture():
     return path
 
 
-def nonfinite_writeback_probe(name, model=None, red_arm=False):
+def nonfinite_writeback_probe(name, model=None):
     os.makedirs(TMP, exist_ok=True)
     path = os.path.join(TMP, name + ".json")
     if os.path.isfile(path):
         os.remove(path)
     env = dict(os.environ)
-    env.pop(NONFINITE_GATE_ENV, None)
-    if red_arm:
-        env[NONFINITE_GATE_ENV] = "1"
     proc = subprocess.run([cli_exe(), "physics_probe", "--model", model or NONFINITE_FIXTURE,
                            "--frames", "2", "--output", path],
                           capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=ROOT, env=env)
@@ -121,17 +122,16 @@ def quat_length(reading):
 
 
 class TheWriteBackEndHasANonFiniteGateTest(unittest.TestCase):
-    """JSON 打印器把非有限值印成 0（json::number），去掉闸门就看到一个看起来正常的 0、physics_driven=1。"""
+    """反证从外面伪造：同一份夹具的副本里，刚体旋转那一格写成 NaN（盘上的字节）。闸门必须拒绝写回并点名，
+    没被改过的夹具那一跑不许出现这一行。"""
 
     @classmethod
     def setUpClass(cls):
         cls.injected = nan_writeback_fixture()
         cls.gated_proc, cls.gated = nonfinite_writeback_probe("writeback-gated", model=cls.injected)
-        cls.red_proc, cls.red = nonfinite_writeback_probe("writeback-red", model=cls.injected, red_arm=True)
         cls.clean_proc, cls.clean = nonfinite_writeback_probe("writeback-clean")
-        for label, proc, report in (("the gated run", cls.gated_proc, cls.gated),
-                                    ("the red-arm run", cls.red_proc, cls.red),
-                                    ("the non-injected positive control", cls.clean_proc, cls.clean)):
+        for label, proc, report in (("the forged-asset run", cls.gated_proc, cls.gated),
+                                    ("the untouched-fixture run", cls.clean_proc, cls.clean)):
             if report is None:
                 raise AssertionError("%s did not write --output (rc=%s):\n%s"
                                      % (label, proc.returncode, text_of(proc)[:1200]))
@@ -146,23 +146,22 @@ class TheWriteBackEndHasANonFiniteGateTest(unittest.TestCase):
         self.assertGreater(abs(reading[1]), 1.0e-3,
                            "the position of the FK pose has to be non-zero (otherwise not-written-back and wrote-back-zero cannot be told apart): %r" % (reading,))
 
-    def test_without_the_gate_the_non_finite_lands_in_the_channel(self):
-        text = text_of(self.red_proc)
-        self.assertNotIn(NONFINITE_GATE_LINE, text, "the switch was set yet the gate is still reported:\n" + text[:1200])
-        reading = nonfinite_channel_reading(self.red)
-        self.assertTrue(reading[7], "with the gate removed the write-back did not happen: %r" % (reading,))
-        self.assertNotAlmostEqual(quat_length(reading), 1.0, places=6,
-                                  msg="with the gate removed the channel should hold that non-finite write-back (the quaternion length is no longer 1): %r"
-                                      % (reading,))
-        self.assertEqual(reading[0:7], [0.0] * 7,
-                         "the red-arm readings should be the non-finite values washed into 0 by the JSON printer (both position and quaternion): %r" % (reading,))
+    def test_the_gate_names_the_refusal(self):
+        text = text_of(self.gated_proc)
+        self.assertIn(NONFINITE_GATE_LINE, text,
+                      "the forged asset was refused but the product named nothing:\n" + text[:2000])
+        line = [row for row in text.splitlines() if NONFINITE_GATE_LINE in row][0]
+        self.assertIn("bone %d" % NONFINITE_BONE, line,
+                      "the refusal does not name the bone it did not write: %s" % line[:600])
+        self.assertIn("NOT finite", line, "the refusal does not say which value was not finite: %s" % line[:600])
+        self.assertNotIn(NONFINITE_GATE_LINE, text_of(self.clean_proc),
+                         "the untouched fixture was refused a write-back:\n" + text_of(self.clean_proc)[:1200])
 
 
 # VMD 关键帧就是 IEEE 浮点，读侧不校验有限性，损坏或手改的动作会原样进求值器。
 NONFINITE_MOTION_SOURCE = os.path.join(FIXTURES, "single-body-drop.vmd")
 NONFINITE_BAKE_MODEL = os.path.join(FIXTURES, "single-body-drop.pmx")
 VMD_POSITION_OFFSET = 19          # 骨键里 position(3f) 的偏移：name[15] + frame u32。
-BAKE_GATE_ENV = "MMDM_BAKE_NO_NONFINITE_GATE"
 BAKE_GATE_LINE = "produced non-finite numbers"
 
 
@@ -177,14 +176,11 @@ def nan_motion_fixture():
     return path, first["name"], first["frame"]
 
 
-def nonfinite_bake_probe(name, motion, red_arm=False):
+def nonfinite_bake_probe(name, motion):
     out = os.path.join(TMP, name)
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out, exist_ok=True)
     env = dict(os.environ)
-    env.pop(BAKE_GATE_ENV, None)
-    if red_arm:
-        env[BAKE_GATE_ENV] = "1"
     truth = os.path.join(out, "truth.jsonl")
     proc = subprocess.run([cli_exe(), "bake", "--model", NONFINITE_BAKE_MODEL, "--motion", motion,
                            "--output-dir", out, "--start", "0", "--end", "2",
@@ -205,7 +201,6 @@ class TheEvaluationRangeHasANonFiniteGateTest(unittest.TestCase):
     def setUpClass(cls):
         cls.motion, cls.bone_name, cls.bone_frame = nan_motion_fixture()
         cls.gated_proc, cls.gated_out, cls.gated_truth = nonfinite_bake_probe("nan-bake-gated", cls.motion)
-        cls.red_proc, cls.red_out, cls.red_truth = nonfinite_bake_probe("nan-bake-red", cls.motion, red_arm=True)
         cls.clean_proc, cls.clean_out, cls.clean_truth = nonfinite_bake_probe("nan-bake-clean",
                                                                              NONFINITE_MOTION_SOURCE)
 

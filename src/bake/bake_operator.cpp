@@ -19,7 +19,6 @@
 #include "physics/physics_stepper_factory.h"
 #include "report/manifest.h"
 #include "report/digest.h"
-#include "core/env.h"
 
 #include <LinearMath/btScalar.h>
 
@@ -205,14 +204,6 @@ void remove_staging_file(const std::string &path) {
     std::filesystem::remove(std::filesystem::path(io::utf8_to_wide(path)), ignored);
 }
 
-bool no_nonfinite_gate_red_arm() {
-    static const bool set = [] {
-        const char *text = mmdm::environment("MMDM_BAKE_NO_NONFINITE_GATE");
-        return text != nullptr && std::strcmp(text, "1") == 0;
-    }();
-    return set;
-}
-
 inline bool finite_of(float value) { return std::isfinite(value); }
 inline bool finite_of(double value) { return std::isfinite(value); }
 inline bool finite_of(const Vec3 &value) { return finite_of(value.x) && finite_of(value.y) && finite_of(value.z); }
@@ -300,32 +291,29 @@ EvalOutput evaluate_range(Scene &scene, std::size_t model, PhysicsStepper *stepp
         const std::vector<BonePose> &bones = evaluator.results()[model].bones;
         const std::size_t at = static_cast<std::size_t>(static_cast<long long>(frame) - start);
         std::vector<LocalPose> &row = out.poses[at];
-        const bool gate_on = !no_nonfinite_gate_red_arm();
         for (std::size_t i = 0; i < bone_count && i < bones.size(); i++) {
             const BonePose &bone = bones[i];
             const bool finite_position = finite_of(bone.translate);
             const bool finite_rotation = finite_of(bone.rotate);
             const bool finite_world = !want_worlds || finite_of(bone.world);
             if (!finite_position || !finite_rotation || !finite_world) {
-                if (gate_on) {
-                    out.non_finite_values++;
-                    if (out.non_finite.size() < kMaxNonFiniteNames) {
-                        const std::string bone_name =
-                            model < scene.models.size() && i < scene.models[model].skeleton().bones.size()
-                                ? scene.models[model].skeleton().bones[i].name
-                                : std::string("(out of range)");
-                        std::string what = "frame " + std::to_string(static_cast<long long>(frame)) + " bone " +
-                                           std::to_string(i) + " '" + bone_name + "'";
-                        if (!finite_position)
-                            what += " position";
-                        if (!finite_rotation)
-                            what += " rotation";
-                        if (!finite_world)
-                            what += " world";
-                        out.non_finite.push_back(what);
-                    }
-                    continue;
+                out.non_finite_values++;
+                if (out.non_finite.size() < kMaxNonFiniteNames) {
+                    const std::string bone_name =
+                        model < scene.models.size() && i < scene.models[model].skeleton().bones.size()
+                            ? scene.models[model].skeleton().bones[i].name
+                            : std::string("(out of range)");
+                    std::string what = "frame " + std::to_string(static_cast<long long>(frame)) + " bone " +
+                                       std::to_string(i) + " '" + bone_name + "'";
+                    if (!finite_position)
+                        what += " position";
+                    if (!finite_rotation)
+                        what += " rotation";
+                    if (!finite_world)
+                        what += " world";
+                    out.non_finite.push_back(what);
                 }
+                continue;
             }
             row[i].translate = bone.translate;
             row[i].rotate = bone.rotate;
@@ -343,19 +331,17 @@ EvalOutput evaluate_range(Scene &scene, std::size_t model, PhysicsStepper *stepp
     out.stepper_warnings = report.warnings;
     out.physics_steps = physics.steps();
     out.settling = report.settling;
-    if (!no_nonfinite_gate_red_arm()) {
-        const auto note_settling = [&out](const char *field, double value) {
-            if (finite_of(value))
-                return;
-            out.non_finite_values++;
-            if (out.non_finite.size() < kMaxNonFiniteNames) {
-                out.non_finite.push_back(std::string("settling ") + field + " (reported and never judged)");
-            }
-        };
-        note_settling("max_linear_velocity", out.settling.max_linear_velocity);
-        note_settling("max_angular_velocity", out.settling.max_angular_velocity);
-        note_settling("max_step_displacement", out.settling.max_step_displacement);
-    }
+    const auto note_settling = [&out](const char *field, double value) {
+        if (finite_of(value))
+            return;
+        out.non_finite_values++;
+        if (out.non_finite.size() < kMaxNonFiniteNames) {
+            out.non_finite.push_back(std::string("settling ") + field + " (reported and never judged)");
+        }
+    };
+    note_settling("max_linear_velocity", out.settling.max_linear_velocity);
+    note_settling("max_angular_velocity", out.settling.max_angular_velocity);
+    note_settling("max_step_displacement", out.settling.max_step_displacement);
     out.preroll_end = physics.feasibility(PhysicsBoxPoint::PrerollEnd);
     out.start_frame = physics.feasibility(PhysicsBoxPoint::StartFrame);
     return out;
