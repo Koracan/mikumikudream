@@ -22,6 +22,7 @@ struct Point {
     long long runtime_builds = 0;
     long long sampler_builds = 0;
     long long fk = 0;
+    std::string fk_per_model;
     long long write_backs = 0;
     long long after_physics = 0;
     long long pose_serial = 0;
@@ -64,6 +65,11 @@ void measure(Walk &walk, const std::string &name) {
     point.runtime_builds = evaluator.runtime_builds();
     point.sampler_builds = evaluator.sampler_builds();
     point.fk = evaluator.fk_passes();
+    for (std::size_t model = 0; model < evaluator.model_usage().size(); model++) {
+        if (model != 0)
+            point.fk_per_model += ",";
+        point.fk_per_model += std::to_string(evaluator.fk_passes_of(model));
+    }
     point.write_backs = evaluator.write_backs();
     point.after_physics = evaluator.after_physics_passes();
     point.pose_serial = evaluator.pose_serial();
@@ -89,12 +95,13 @@ void measure(Walk &walk, const std::string &name) {
     walk.points.push_back(point);
 }
 
-bool open_walk(Walk &walk, const std::string &model, const std::string &motion, const std::string &preview,
-               mmdm::FrameIndex frame) {
+bool open_walk(Walk &walk, const std::string &project, const std::string &model, const std::string &motion,
+               const std::string &preview, mmdm::FrameIndex frame) {
     mmdm::gui::TimelineRequest request;
     request.preview = preview;
     request.profile = "stable";
     request.start_frame = 0;
+    request.project_load_path = project;
     mmdm::gui::SessionFiles files;
     files.model = model;
     files.motion = motion;
@@ -113,9 +120,9 @@ bool open_walk(Walk &walk, const std::string &model, const std::string &motion, 
 }
 
 //   同一帧连推几拍：世界每拍都真的往前走了，而这一份姿态可以一直不动（刚体不在骨上时就是这样）。
-void same_frame_beats(Walk &walk, const std::string &model, const std::string &motion, mmdm::FrameIndex frame,
-                      int beats) {
-    if (!open_walk(walk, model, motion, mmdm::kPreviewRealTime, frame))
+void same_frame_beats(Walk &walk, const std::string &project, const std::string &model, const std::string &motion,
+                      mmdm::FrameIndex frame, int beats) {
+    if (!open_walk(walk, project, model, motion, mmdm::kPreviewRealTime, frame))
         std::exit(2);
     measure(walk, "beats/opened");
     for (int beat = 1; beat <= beats; beat++) {
@@ -129,8 +136,9 @@ void same_frame_beats(Walk &walk, const std::string &model, const std::string &m
 }
 
 //   换帧：每一帧都是新的一帧，求值要把这一帧算出来。
-void frame_walk(Walk &walk, const std::string &model, const std::string &motion, mmdm::FrameIndex frame, int frames) {
-    if (!open_walk(walk, model, motion, mmdm::kPreviewExport, frame))
+void frame_walk(Walk &walk, const std::string &project, const std::string &model, const std::string &motion,
+                mmdm::FrameIndex frame, int frames) {
+    if (!open_walk(walk, project, model, motion, mmdm::kPreviewExport, frame))
         std::exit(2);
     measure(walk, "walk/opened");
     for (int step = 1; step <= frames; step++) {
@@ -148,8 +156,9 @@ void frame_walk(Walk &walk, const std::string &model, const std::string &motion,
 }
 
 //   一条候选姿态落在一根骨上：这是拖动喂给求值的那一格（不是编辑数据，没有落笔）。
-void dragged(Walk &walk, const std::string &model, const std::string &motion, mmdm::FrameIndex frame) {
-    if (!open_walk(walk, model, motion, mmdm::kPreviewExport, frame))
+void dragged(Walk &walk, const std::string &project, const std::string &model, const std::string &motion,
+             mmdm::FrameIndex frame) {
+    if (!open_walk(walk, project, model, motion, mmdm::kPreviewExport, frame))
         std::exit(2);
     measure(walk, "drag/opened");
     const std::size_t bones = walk.session.scene().models[0].skeleton().bones.size();
@@ -176,6 +185,7 @@ void dragged(Walk &walk, const std::string &model, const std::string &motion, mm
 int main(int argc, char **argv) {
     std::string model;
     std::string motion;
+    std::string project;
     long long frame = 0;
     int steps = 3;
     for (int i = 1; i < argc; i++) {
@@ -184,6 +194,8 @@ int main(int argc, char **argv) {
             model = argv[++i];
         } else if (argument == "--motion" && i + 1 < argc) {
             motion = argv[++i];
+        } else if (argument == "--project" && i + 1 < argc) {
+            project = argv[++i];
         } else if (argument == "--frame" && i + 1 < argc) {
             frame = std::strtol(argv[++i], nullptr, 10);
         } else if (argument == "--steps" && i + 1 < argc) {
@@ -193,8 +205,8 @@ int main(int argc, char **argv) {
             return 2;
         }
     }
-    if (model.empty() || motion.empty()) {
-        std::fprintf(stderr, "[FAIL] --model and --motion are required\n");
+    if (project.empty() && (model.empty() || motion.empty())) {
+        std::fprintf(stderr, "[FAIL] --model and --motion are required (or --project instead)\n");
         return 2;
     }
     if (frame < 0 || steps < 1) {
@@ -203,11 +215,11 @@ int main(int argc, char **argv) {
     }
 
     Walk beats;
-    same_frame_beats(beats, model, motion, static_cast<mmdm::FrameIndex>(frame), steps);
+    same_frame_beats(beats, project, model, motion, static_cast<mmdm::FrameIndex>(frame), steps);
     Walk walk;
-    frame_walk(walk, model, motion, static_cast<mmdm::FrameIndex>(frame), steps);
+    frame_walk(walk, project, model, motion, static_cast<mmdm::FrameIndex>(frame), steps);
     Walk drag;
-    dragged(drag, model, motion, static_cast<mmdm::FrameIndex>(frame));
+    dragged(drag, project, model, motion, static_cast<mmdm::FrameIndex>(frame));
 
     std::vector<Point> points;
     points.insert(points.end(), beats.points.begin(), beats.points.end());
@@ -217,13 +229,13 @@ int main(int argc, char **argv) {
     std::printf("INSTRUMENT version=1 lines=%zu cells=2\n", points.size());
     for (const Point &point : points) {
         std::printf("KEEP name=%s frames=%d beats=%d runtime_builds=%lld sampler_builds=%lld fk=%lld"
-                    " write_backs=%lld after_physics=%lld pose_serial=%lld skin_count=%lld"
+                    " fk_per_model=%s write_backs=%lld after_physics=%lld pose_serial=%lld skin_count=%lld"
                     " skinned_vertices=%lld skin_containers=%lld bone_matrix_rows=%lld bone_matrix_bytes=%lld"
-                    " morph_weight_bytes=%lld streams=%lld batch=%s cells=17\n",
+                    " morph_weight_bytes=%lld streams=%lld batch=%s cells=18\n",
                     point.name.c_str(), point.frames, point.beats, point.runtime_builds, point.sampler_builds, point.fk,
-                    point.write_backs, point.after_physics, point.pose_serial, point.skin_count, point.skinned_vertices,
-                    point.skin_containers, point.bone_matrix_rows, point.bone_matrix_bytes, point.morph_weight_bytes,
-                    point.streams, point.batch.c_str());
+                    point.fk_per_model.c_str(), point.write_backs, point.after_physics, point.pose_serial,
+                    point.skin_count, point.skinned_vertices, point.skin_containers, point.bone_matrix_rows,
+                    point.bone_matrix_bytes, point.morph_weight_bytes, point.streams, point.batch.c_str());
     }
     return 0;
 }

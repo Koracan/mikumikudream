@@ -186,6 +186,13 @@ TimelineRun run_timeline(const TimelineRequest &request, const SessionFiles &fil
     }
     run.model_usage = model_usage_rows(session.evaluator(), session.model_edit_versions(), &run.log);
     run.usage_totals = model_usage_totals(session.evaluator());
+    {
+        const TimelineSession::IkHalfTotals ik = session.ik_half_totals();
+        run.ik_half_pose_copies = ik.pose_copies;
+        run.ik_half_sampler_builds = ik.sampler_builds;
+        run.internal_ik_hierarchy_builds = ik.hierarchy_builds;
+        run.internal_ik_pose_copies = ik.internal_pose_copies;
+    }
     run.asset_parses = model_parses();
     run.asset_parse_hits = session.asset_parse_hits();
     {
@@ -510,7 +517,14 @@ std::string timeline_run_json(const TimelineRun &run) {
     out += "  \"model_usage\": " + model_usage_json(run.model_usage) + ",\n";
     out += "  \"model_usage_totals\": {\"runtime_builds\": " + json::integer(run.usage_totals.runtime_builds) +
            ", \"sampler_builds\": " + json::integer(run.usage_totals.sampler_builds) +
-           ", \"skins\": " + json::integer(run.usage_totals.skins) + "},\n";
+           ", \"skins\": " + json::integer(run.usage_totals.skins) +
+           ", \"world_matrix_updates\": " + json::integer(run.usage_totals.world_matrix_updates) +
+           ", \"after_physics_world_matrix_updates\": " +
+           json::integer(run.usage_totals.after_physics_world_matrix_updates) + "},\n";
+    out += "  \"ik_half_pose_copies\": " + json::integer(run.ik_half_pose_copies) + ",\n";
+    out += "  \"ik_half_sampler_builds\": " + json::integer(run.ik_half_sampler_builds) + ",\n";
+    out += "  \"internal_ik_hierarchy_builds\": " + json::integer(run.internal_ik_hierarchy_builds) + ",\n";
+    out += "  \"internal_ik_pose_copies\": " + json::integer(run.internal_ik_pose_copies) + ",\n";
     out += "  \"asset_parses\": " + json::integer(run.asset_parses) + ",\n";
     out += "  \"asset_parse_hits\": " + json::integer(run.asset_parse_hits) + ",\n";
     out += "  \"asset_bytes_shared\": " + json::integer(static_cast<long long>(run.asset_bytes_shared)) + ",\n";

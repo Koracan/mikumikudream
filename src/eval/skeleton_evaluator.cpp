@@ -28,6 +28,30 @@ bool the_slots_are_dropped_as_a_batch() {
     return text != nullptr && std::strcmp(text, "1") == 0;
 }
 
+bool the_per_model_fk_is_frozen() {
+    static const bool injected = [] {
+        const char *text = mmdm::environment("MMDM_MODEL_FK_FROZEN");
+        const bool on = text != nullptr && std::strcmp(text, "1") == 0;
+        if (on) {
+            std::fprintf(stderr, "[WARN] $MMDM_MODEL_FK_FROZEN=1 is injected: every model reports 0 FK passes while the"
+                                 " batch cell keeps counting, so the per-model column cannot say which model paid."
+                                 " This is a TEST INJECTION (the counter-proof of the per-model FK column),"
+                                 " not a normal path.\n");
+            std::fflush(stderr);
+        }
+        return on;
+    }();
+    return injected;
+}
+
+long long sum_of(const std::vector<SkeletonEvaluator::ModelUsage> &rows,
+                 long long SkeletonEvaluator::ModelUsage::*field) {
+    long long total = 0;
+    for (const SkeletonEvaluator::ModelUsage &row : rows)
+        total += row.*field;
+    return total;
+}
+
 struct BoneState {
     Vec3 base_translate;
     Quat base_rotate;
@@ -101,6 +125,9 @@ struct Runtime {
     std::vector<bool> after_physics;
     std::vector<IkChain> ik_chains;
     std::vector<BoneState> state;
+    //   How many world matrices the pass that is running has written: a pass resets it when it starts, so the
+    //   count belongs to that pass and the caller adds it to this model's row.
+    long long world_writes = 0;
     //   每根骨相对它父骨的那个位移：随骨表来，不随一帧来，所以它不跟着 state 每帧清零。
     std::vector<Vec3> initial_translate;
     std::vector<float> morph_weights;
@@ -303,6 +330,7 @@ struct Runtime {
         } else {
             st.world = mat4_from_trs(world_position(mat4_mul(parent_world, st.physics_local)), st.physics_rotate);
         }
+        world_writes++;
         for (BoneIndex child : children[i])
             update_globals_from(static_cast<std::size_t>(child));
     }
@@ -336,7 +364,8 @@ struct Runtime {
         st.append_rotate = append_rotate_from(source, ap);
     }
 
-    void evaluate_pass(bool after_physics_pass) {
+    long long evaluate_pass(bool after_physics_pass) {
+        world_writes = 0;
         for (BoneIndex i : order) {
             if (after_physics_pass && !after_physics[static_cast<std::size_t>(i)])
                 continue;
@@ -359,6 +388,7 @@ struct Runtime {
             for (std::size_t i = 0; i < bone_count; i++)
                 state[i].fk_local = state[i].local;
         }
+        return world_writes;
     }
 
     void solve_link(const IkChain &chain, std::size_t k) {
@@ -475,10 +505,11 @@ struct Runtime {
         channel.frame = frame;
     }
 
-    void apply_physics_pose() {
+    long long apply_physics_pose() {
+        world_writes = 0;
         const PoseChannel &channel = model.pose;
         if (!channel.aligned(bone_count))
-            return;
+            return world_writes;
         bool any = false;
         for (std::size_t i = 0; i < bone_count; i++) {
             const BonePoseSample &sample = channel.bones[i];
@@ -498,7 +529,7 @@ struct Runtime {
             }
         }
         if (!any)
-            return;
+            return world_writes;
         update_all_globals();
         for (std::size_t i = 0; i < bone_count; i++) {
             if (!state[i].has_physics_world)
@@ -510,6 +541,7 @@ struct Runtime {
             state[i].translate = Vec3{local.m[3], local.m[7], local.m[11]};
             state[i].rotate = quat_from_mat4(local);
         }
+        return world_writes;
     }
 
     //   交出去的这份姿态与上一份逐位相同吗：同一个循环里顺手判，不为它再走一遍、也不留第二份姿态。
@@ -577,9 +609,11 @@ void collect_one(std::size_t index, Slot &slot, ModelEvaluation *out, bool compa
 
 //   One model's share of the FK pass: the frame is sampled into that model's state, the pass over its bones
 //   runs, and the pose it produced lands in that model's row of the before-the-write-back half.
-void fk_pass_of(Slot &slot, std::size_t index, FrameIndex frame, const GestureOverride &gesture, ModelEvaluation *out) {
+void fk_pass_of(Slot &slot, std::size_t index, FrameIndex frame, const GestureOverride &gesture, ModelEvaluation *out,
+                SkeletonEvaluator::ModelUsage &usage) {
     slot.runtime->prepare_frame(frame, gesture);
-    slot.runtime->evaluate_pass(false);
+    usage.world_matrix_updates += slot.runtime->evaluate_pass(false);
+    usage.fk_passes++;
     collect_one(index, slot, out, false, false, nullptr);
 }
 
@@ -742,6 +776,22 @@ long long SkeletonEvaluator::skin_containers() const {
     return total;
 }
 
+long long SkeletonEvaluator::fk_passes() const { return sum_of(model_usage_, &ModelUsage::fk_passes); }
+
+long long SkeletonEvaluator::fk_passes_of(std::size_t model_index) const {
+    if (the_per_model_fk_is_frozen())
+        return 0;
+    return model_index < model_usage_.size() ? model_usage_[model_index].fk_passes : 0;
+}
+
+long long SkeletonEvaluator::world_matrix_updates() const {
+    return sum_of(model_usage_, &ModelUsage::world_matrix_updates);
+}
+
+long long SkeletonEvaluator::after_physics_world_matrix_updates() const {
+    return sum_of(model_usage_, &ModelUsage::after_physics_world_matrix_updates);
+}
+
 MotionSampler &SkeletonEvaluator::sampler_for(std::size_t model_index, const ModelInstance &instance) {
     if (model_index >= samplers_.size())
         samplers_.resize(model_index + 1);
@@ -858,8 +908,10 @@ void SkeletonEvaluator::the_trip_after_the_write_back(const Scene &scene, SkinTh
     workers_->run(slots.size(), [this, &scene, &slots, everything_is_new, which_models, skin_model,
                                  the_skin_has_its_own_round](std::size_t index) {
         Slot &slot = slots[index];
-        slot.runtime->apply_physics_pose();
-        slot.runtime->evaluate_pass(true);
+        ModelUsage &usage = usage_of(index);
+        const long long wrote = slot.runtime->apply_physics_pose() + slot.runtime->evaluate_pass(true);
+        usage.world_matrix_updates += wrote;
+        usage.after_physics_world_matrix_updates += wrote;
         collect_one(index, slot, &results_[index], true, everything_is_new, nullptr);
         if (!the_skin_has_its_own_round && this_beat_skins(which_models, skin_model, index))
             skin(scene, index);
@@ -923,9 +975,8 @@ void SkeletonEvaluator::evaluate(Scene &scene, FrameIndex frame, SkinTheModels w
     const FrameIndex sampled = the_frame_this_beat_samples(frame);
     before_write_back_.resize(slots.size());
     workers_->run(slots.size(), [this, &slots, sampled](std::size_t index) {
-        fk_pass_of(slots[index], index, sampled, gesture_, &before_write_back_[index]);
+        fk_pass_of(slots[index], index, sampled, gesture_, &before_write_back_[index], usage_of(index));
     });
-    fk_passes_++;
 
     for (Slot &slot : slots)
         slot.runtime->publish_pose(frame);
@@ -956,9 +1007,8 @@ void SkeletonEvaluator::republish_after_physics(Scene &scene, FrameIndex frame, 
     const FrameIndex sampled = the_frame_this_beat_samples(frame);
     before_write_back_.resize(slots.size());
     workers_->run(slots.size(), [this, &slots, sampled](std::size_t index) {
-        fk_pass_of(slots[index], index, sampled, gesture_, &before_write_back_[index]);
+        fk_pass_of(slots[index], index, sampled, gesture_, &before_write_back_[index], usage_of(index));
     });
-    fk_passes_++;
     the_trip_after_the_write_back(scene, which_models, skin_model);
     resident_frame_ = frame;
 }

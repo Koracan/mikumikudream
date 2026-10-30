@@ -21,14 +21,14 @@ ENTRY name=<入口> visibility=<visible|internal> params=<n> cells=3
 ENTRY_PARAM name=<参数> entry=<入口> required=<0|1> takes_value=<0|1> repeatable=<0|1> cells=5
 BEAT name=<这一段的名字> advanced=<0|1> fk=<n> write_backs=<n> after_physics=<n> same_frame=<0|1>
      edit_unchanged=<0|1> on_cursor=<0|1> pose=<摘要> cells=9
-KEEP name=<测点> frames=<n> beats=<n> runtime_builds=<n> sampler_builds=<n> fk=<n> write_backs=<n>
-     after_physics=<n> pose_serial=<n> skin_count=<n> skinned_vertices=<n> skin_containers=<n>
-     streams=<n> batch=<摘要> cells=14
+KEEP name=<测点> frames=<n> beats=<n> runtime_builds=<n> sampler_builds=<n> fk=<n> fk_per_model=<逐模型逗号表>
+     write_backs=<n> after_physics=<n> pose_serial=<n> skin_count=<n> skinned_vertices=<n> skin_containers=<n>
+     bone_matrix_rows=<n> bone_matrix_bytes=<n> morph_weight_bytes=<n> streams=<n> batch=<摘要> cells=18
 ```
 
 `SESSIONDECL` 那一行的 `impl` 是实现函数的编号：两行用上同一份实现就拿到同一个号，所以「一行一个实现」在读数里读得出来。`face` 是这一行装出来的算子名，`-` 表示这一行没有算子面（那样它必须写一句为什么）。
 
-`KEEP` 那一行是「这一拍重建了什么、蒙了什么、交出去的是哪一批」：求值运行态与采样器各建了几次、FK 那一趟／物理写回／写回之后那一趟各跑了几次、发布出去的那一份姿态是第几份不同的姿态、装配蒙了几次、蒙皮路径写了几个顶点并为它们新建了几个容器、这一批的身份换过几次、以及那一批顶点的摘要。`frames` 与 `beats` 是跑到这个测点时走过几帧／几拍。
+`KEEP` 那一行是「这一拍重建了什么、蒙了什么、交出去的是哪一批」：求值运行态与采样器各建了几次、FK 那一趟／物理写回／写回之后那一趟各跑了几次、FK 那一趟按模型各跑了几次（`fk_per_model`，逗号分隔，和就是 `fk`）、发布出去的那一份姿态是第几份不同的姿态、装配蒙了几次、蒙皮路径写了几个顶点并为它们新建了几个容器、这一批的身份换过几次、以及那一批顶点的摘要。`frames` 与 `beats` 是跑到这个测点时走过几帧／几拍。
 
 `BEAT` 那一行是「产品自己的一拍到底跑了什么」：三个计数（整趟求值的 FK 那一趟、物理写回、物理写回之后那一趟）、三条快路条件与那一拍之后画面那一批姿态的摘要。计数那一族是产品自报的读数，不是时长。
 

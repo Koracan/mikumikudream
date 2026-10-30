@@ -18,9 +18,10 @@
              params=<n> impl=<n> cells=8
     BEAT name=<这一段的名字> advanced=<0|1> fk=<n> write_backs=<n> after_physics=<n> same_frame=<0|1>
          edit_unchanged=<0|1> on_cursor=<0|1> pose=<摘要> cells=9
-    KEEP name=<测点> frames=<n> beats=<n> runtime_builds=<n> sampler_builds=<n> fk=<n> write_backs=<n>
+    KEEP name=<测点> frames=<n> beats=<n> runtime_builds=<n> sampler_builds=<n> fk=<n>
+         fk_per_model=<逐模型逗号表> write_backs=<n>
          after_physics=<n> pose_serial=<n> skin_count=<n> skinned_vertices=<n> skin_containers=<n>
-         bone_matrix_rows=<n> bone_matrix_bytes=<n> morph_weight_bytes=<n> streams=<n> batch=<摘要> cells=17
+         bone_matrix_rows=<n> bone_matrix_bytes=<n> morph_weight_bytes=<n> streams=<n> batch=<摘要> cells=18
 
 每一行以 cells= 收尾，数的是它前面的格；PROBLEM 是唯一没有格的行，它那件事实就是一整句。
 一条行要么整份认得、要么整份拒绝：版本不是本读者读的那一版、格数与格对不上、多一格少一格，
@@ -76,7 +77,7 @@ ROW_CELLS = {
     TAG_SESSIONDECL: ("name", "kind", "context", "creates", "face", "visibility", "params", "impl"),
     TAG_BEAT: ("name", "advanced", "fk", "write_backs", "after_physics", "same_frame",
               "edit_unchanged", "on_cursor", "pose"),
-    TAG_KEEP: ("name", "frames", "beats", "runtime_builds", "sampler_builds", "fk", "write_backs",
+    TAG_KEEP: ("name", "frames", "beats", "runtime_builds", "sampler_builds", "fk", "fk_per_model", "write_backs",
                "after_physics", "pose_serial", "skin_count", "skinned_vertices", "skin_containers",
                "bone_matrix_rows", "bone_matrix_bytes", "morph_weight_bytes", "streams", "batch"),
     TAG_ENTRY: ("name", "visibility", "params"),

@@ -19,6 +19,10 @@ void TimelineSession::run_the_ik_half(FrameIndex frame) {
         const IkApplyReadings one = apply_controller_ik(*graph, i, scene_.models[i], frame, gesture_, poses[i]);
         if (!one.ran)
             continue;
+        ik_half_totals_.pose_copies += static_cast<long long>(one.pose_copies);
+        ik_half_totals_.sampler_builds += static_cast<long long>(one.sampler_builds);
+        ik_half_totals_.hierarchy_builds += static_cast<long long>(one.hierarchy_builds);
+        ik_half_totals_.internal_pose_copies += static_cast<long long>(one.internal_pose_copies);
         if (!ik_half_.ran) {
             ik_half_ = one;
             continue;

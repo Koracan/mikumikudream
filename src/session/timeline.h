@@ -411,6 +411,12 @@ struct TimelineRun {
     long long asset_parses = 0;
     //   How many of those requests this session answered from the asset it had already parsed.
     long long asset_parse_hits = 0;
+    //   What the IK half paid for over this run: the whole poses it copied, the samplers it built to read a
+    //   controller, and what the internal solver cost on the way (the hierarchies it built, the poses it copied).
+    long long ik_half_pose_copies = 0;
+    long long ik_half_sampler_builds = 0;
+    long long internal_ik_hierarchy_builds = 0;
+    long long internal_ik_pose_copies = 0;
     //   The model memory split in two: the asset halves (each one once) and what the instances hold themselves.
     std::size_t asset_bytes_shared = 0;
     std::size_t asset_bytes_exclusive = 0;
@@ -563,6 +569,15 @@ class TimelineSession {
     //   求值之后、蒙皮之前那一半的读数（控制器那几条约束解到哪、残差多少）。默认路径每一帧都跑它，
     //   没有图时它报 ran=false。
     const IkApplyReadings &ik_half() const { return ik_half_; }
+    //   What the IK half has paid for over this session, one cell per kind: the whole poses it copied, the
+    //   samplers it built to read a controller, and what the internal solver cost on the way.
+    struct IkHalfTotals {
+        long long pose_copies = 0;
+        long long sampler_builds = 0;
+        long long hierarchy_builds = 0;
+        long long internal_pose_copies = 0;
+    };
+    const IkHalfTotals &ik_half_totals() const { return ik_half_totals_; }
     //   点名求这一帧的内容摘要（六个 sha256 与它们的合并）：唯一按请求算摘要的入口，调用方是
     //   content_digest 算子（scope=frame）。默认路径从不走到这里。
     TimelineFrameDigests named_frame_digest();
@@ -895,6 +910,7 @@ class TimelineSession {
     long long resident_edit_version_ = -1;
     GestureOverride gesture_;
     IkApplyReadings ik_half_;
+    IkHalfTotals ik_half_totals_;
     long long gesture_version_ = 0;
     long long resident_gesture_version_ = 0;
     long long session_sequence_ = 0;
