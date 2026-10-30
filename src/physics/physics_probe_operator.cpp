@@ -113,6 +113,7 @@ struct FrameSample {
     FrameIndex frame = 0;
     std::vector<PhysicsBodySample> bodies;
     std::vector<PhysicsBonePose> bones;
+    PhysicsWorldReadings readings;
 };
 
 struct InstanceInfo {
@@ -717,6 +718,7 @@ Operator make_physics_probe_operator() {
                 ++frames_with_cross_contacts;
             FrameSample sample;
             sample.frame = frame;
+            sample.readings = driven->readings();
             stepper.current_body_samples(sample.bodies);
             if (include_bones)
                 sample.bones = stepper.report().bones;
@@ -1013,7 +1015,10 @@ Operator make_physics_probe_operator() {
                     ",\"continue_world_frame\":" + jint(continue_readings.world_frame) +
                     ",\"continue_steps_delta\":" + jint(continue_delta) +
                     ",\"step_seconds\":" + jnum(run.step_seconds) + ",\"dt_text\":" + jstr(dt_text) + "}";
-            json += ",\"bone_report\":{\"builds\":" + jint(report.bone_report_builds) + "}";
+            const PhysicsReportBuilds builds = stepper.report_builds();
+            json += ",\"report_builds\":{\"bodies\":" + jint(builds.bodies) + ",\"joints\":" + jint(builds.joints) +
+                    ",\"bones\":" + jint(builds.bones) + "}";
+            json += ",\"rigid_body_count\":" + jint(static_cast<long long>(physics_body_count(scene)));
             json +=
                 ",\"solver\":{\"iterations\":" + jint(profile.solver.iterations) +
                 ",\"split_impulse\":" + jbool(profile.solver.split_impulse) +
@@ -1120,8 +1125,12 @@ Operator make_physics_probe_operator() {
                 }
                 JsonList finite;
                 (void)finite;
-                frame_list.add("{\"frame\":" + jint(sample.frame) + ",\"bodies\":" + bodies.str() +
-                               ",\"bones\":" + bones.str() + "}");
+                frame_list.add("{\"frame\":" + jint(sample.frame) +
+                               ",\"bones_touched\":" + jint(sample.readings.bones_touched) +
+                               ",\"models_skipped\":" + jint(sample.readings.models_skipped) +
+                               ",\"preroll_bone_reads\":" + jint(sample.readings.preroll_bone_reads) +
+                               ",\"box_snapshots\":" + jint(sample.readings.box_snapshots) +
+                               ",\"bodies\":" + bodies.str() + ",\"bones\":" + bones.str() + "}");
             }
             json += ",\"frames\":" + frame_list.str();
             json += "}";
@@ -1142,10 +1151,15 @@ Operator make_physics_probe_operator() {
                 log_line(LogLevel::Info, "wrote " + *output + " (" + std::to_string(json.size()) + " bytes)"));
         }
 
-        log.push_back(log_line(LogLevel::Info,
-                               "bone report: builds=" + std::to_string(report.bone_report_builds) +
-                                   " while the frames were driven (the per-bone report is built when somebody asks "
-                                   "for it, so nobody asking means zero builds)"));
+        const PhysicsReportBuilds final_builds = stepper.report_builds();
+        log.push_back(log_line(
+            LogLevel::Info,
+            "report builds: bodies=" + std::to_string(final_builds.bodies) +
+                " joints=" + std::to_string(final_builds.joints) + " bones=" + std::to_string(final_builds.bones) +
+                " | rigid bodies (counted from the assets, no report built for it)=" +
+                std::to_string(physics_body_count(scene)) +
+                " | the bodies and the joints are built with the world, the bones only when somebody asks for them,"
+                " so this line says which of the three was asked for"));
         const bool rest_ok = rest_snapshot_diff.changed == 0 && rest_file_diff.changed == 0;
         const std::string summary_text =
             "physics_probe: profile=" + profile.name + " frames=" + std::to_string(run.frames) +

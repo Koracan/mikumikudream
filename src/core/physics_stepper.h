@@ -38,7 +38,31 @@ struct PhysicsWorldReadings {
     int substeps = 0;
     double step_seconds = 0.0;
     bool advanced_this_frame = false;
+    // The bone rows of the models this world holds rigid bodies for (a model it holds none for is not physics's
+    // business, so neither its bones nor itself are counted here), and how many models it holds none for.
+    long long bones_touched = 0;
+    long long models_skipped = 0;
+    // What this world has paid so far: the bone rows its pre-roll interpolation has read, and the box snapshots
+    // it has built. Both count the world's whole life.
+    long long preroll_bone_reads = 0;
+    long long box_snapshots = 0;
 };
+
+// How many times each family of the run report was built: the bodies and the joints are built with the world, the
+// bones when somebody asks for them. Asking for these numbers builds nothing.
+struct PhysicsReportBuilds {
+    long long bodies = 0;
+    long long joints = 0;
+    long long bones = 0;
+};
+
+// The rigid bodies the scene's assets declare, without building a report (one row per body the report would hold).
+inline std::size_t physics_body_count(const Scene &scene) {
+    std::size_t count = 0;
+    for (const ModelInstance &model : scene.models)
+        count += model.rigid_bodies().size();
+    return count;
+}
 
 struct PhysicsWorldRebuildNote {
     FrameIndex previous_frame = -1;
@@ -68,6 +92,7 @@ class PhysicsStepper {
 
     virtual const PhysicsRunReport &report() const = 0;
     virtual PhysicsWorldReadings readings() const = 0;
+    virtual PhysicsReportBuilds report_builds() const { return PhysicsReportBuilds{}; }
 
     virtual void set_substeps(int substeps) { (void)substeps; }
 

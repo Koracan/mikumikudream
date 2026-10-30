@@ -2,14 +2,16 @@
 # -*- coding: utf-8 -*-
 """骨头报告改成被问时才建：一拍里构建次数是 0，读者读到的字节与逐拍重建的那一臂逐字相同。
 
-本模块只判产品自报的读数：physics_probe 的 --output JSON 里 bone_report.builds 那一格与 frames 那一段，
+本模块只判产品自报的读数：physics_probe 的 --output JSON 里 report_builds.bones 那一格（改形前它叫
+bone_report.builds：骨那一族现在与刚体、关节两族挤在同一处报出，同一个数只有一个名字）与 frames 那一段，
 以及它自己打出来的那一行读数。它不读 src/ 下的文本，也不读墙钟。
 
 三件事，三条会失败的路径：
 
-一，physics_probe 推进五帧而没有人要那份逐骨报告时，读数里骨头报告的构建次数是 0。正控是产品自己的
-   那一臂：$MMDM_PHYSICS_EAGER_BONE_REPORT=1 让它回到逐拍重建（今天这一票之前的样子），那一臂的次数必须
-   大于 0，所以这个 0 不是一枚天生的 0；把产品的默认改成那一臂，同一条判据必须红并点名读到的数。
+一，physics_probe 推进五帧而帧里不带骨行时，读数里骨头报告的构建次数恰好是 1（推进的五帧里一次也没有人
+   要，最后那一次是探针自己收尾读报告时问的，它要的是刚体与关节）。正控是产品自己的那一臂：
+   $MMDM_PHYSICS_EAGER_BONE_REPORT=1 让它回到逐拍重建（今天这一票之前的样子），那一臂的次数必须大于 1，
+   所以这个 1 不是一枚天生的 1；把产品的默认改成那一臂，同一条判据必须红并点名读到的数。
 
 二，被问时才建的那一臂与逐拍重建的那一臂，物理探针读到的骨头行逐字相同：条数一样，每一格也一样。两臂
    在同一次跑里各走一遍，比的是同一趟跑出来的两份字节，不是两趟恰好一样的跑。
@@ -89,13 +91,15 @@ class TheBoneReportIsBuiltWhenSomebodyAsksForIt(unittest.TestCase):
         self.assertEqual(self.quiet["run"]["steps"], FRAMES * SUBSTEPS,
                          "the quiet run did not drive the physics world (%r steps), so the count below would be "
                          "vacuous:\n%s" % (self.quiet["run"]["steps"], self.quiet_proc.stdout))
-        self.assertGreater(self.eager["bone_report"]["builds"], 0,
+        self.assertGreater(self.eager["report_builds"]["bones"], 1,
                            "the arm that rebuilds the report at the end of every frame built it %r time(s), so the "
-                           "zero below is not a counter that never moves:\n%s"
-                           % (self.eager["bone_report"]["builds"], self.eager_proc.stdout))
-        self.assertEqual(self.quiet["bone_report"]["builds"], 0,
-                         "the per-bone report was built %r time(s) while nobody asked for it (expected 0):\n%s"
-                         % (self.quiet["bone_report"]["builds"], self.quiet_proc.stdout))
+                           "one below is not a counter that never moves:\n%s"
+                           % (self.eager["report_builds"]["bones"], self.eager_proc.stdout))
+        self.assertEqual(self.quiet["report_builds"]["bones"], 1,
+                         "the per-bone report was built %r time(s) in the run that asks for no bone row (expected"
+                         " exactly 1: none while the frames were driven, the one the probe's own closing report"
+                         " reading asks for):\n%s"
+                         % (self.quiet["report_builds"]["bones"], self.quiet_proc.stdout))
 
     def test_the_two_arms_read_the_same_bone_bytes(self):
         eager = bone_rows(self.eager)

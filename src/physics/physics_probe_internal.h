@@ -74,6 +74,7 @@ class SubstepInjector final : public PhysicsStepper {
     void reset_world() override { inner_.reset_world(); }
     void preroll(Scene &scene) override { inner_.preroll(scene); }
     PhysicsWorldReadings readings() const override { return inner_.readings(); }
+    PhysicsReportBuilds report_builds() const override { return inner_.report_builds(); }
 
     const PhysicsRunReport &report() const override { return inner_.report(); }
     long long steps() const override { return inner_.steps(); }
@@ -165,6 +166,7 @@ class InputChangeInjector final : public PhysicsStepper {
     void reset_world() override { inner_.reset_world(); }
     void preroll(Scene &scene) override { inner_.preroll(scene); }
     PhysicsWorldReadings readings() const override { return inner_.readings(); }
+    PhysicsReportBuilds report_builds() const override { return inner_.report_builds(); }
 
     const PhysicsRunReport &report() const override { return inner_.report(); }
     long long steps() const override { return inner_.steps(); }

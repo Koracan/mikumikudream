@@ -171,6 +171,14 @@ inline bool no_writeback_gate_red_arm() {
     return set;
 }
 
+inline bool stuck_bone_access_red_arm() {
+    static const bool set = [] {
+        const char *text = mmdm::environment("MMDM_PHYSICS_STUCK_BONE_ACCESS");
+        return text != nullptr && std::strcmp(text, "1") == 0;
+    }();
+    return set;
+}
+
 struct BodyBinding {
     std::size_t model = 0;
     int rigid_body_index = -1;
@@ -248,6 +256,15 @@ struct BulletPhysicsStepper::Impl {
 
     int substeps = 2;
     long long steps = 0;
+
+    // What this world has built or walked so far: the rows of the two eager report families, the bone rows of the
+    // models it holds bodies for, the models it holds none for, and what the pre-roll and the box snapshots cost.
+    long long body_report_builds = 0;
+    long long joint_report_builds = 0;
+    long long bones_touched = 0;
+    long long models_skipped = 0;
+    long long preroll_bone_reads = 0;
+    long long box_snapshots = 0;
 
     // The world's own memory of where it has been: one snapshot every interval frames, the newest kept, the oldest
     // dropped. A world that is thrown away takes its snapshots with it (reset_world).
