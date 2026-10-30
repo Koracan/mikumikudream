@@ -136,9 +136,11 @@ OperatorResult run_content_digest_invoke(const Params &params, InteractionContex
     OperatorResult result;
     result.log.push_back(
         log_line(LogLevel::Ok, op + ": scope=" + scope_name + " value=" + hex +
-                                   " (computed because this"
-                                   " request names it; the 64 hex digits are the sha256 of the bytes of that"
-                                   " scope, fed in exactly the order that scope has always been fed in)"));
+                                   " (named by this"
+                                   " request; the 64 hex digits are the sha256 of the bytes of that scope, fed"
+                                   " in exactly the order that scope has always been fed in, and the edit-data"
+                                   " scope answers a version this session has already digested without"
+                                   " computing it again)"));
     return result;
 }
 

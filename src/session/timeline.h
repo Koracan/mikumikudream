@@ -505,6 +505,9 @@ class TimelineSession {
     bool switch_profile(const std::string &profile, std::string *error);
     const TimelineRun &meta() const { return meta_; }
 
+    //   The edit data's digest of this version. Two namings of one version hand over the same 64 hex digits
+    //   and only the first of them computes: the value is a function of the two version numbers the single
+    //   advancing point moves, so nothing else can make it stale.
     std::string edit_digest_now() const;
     std::string frame_identity(FrameIndex frame) const;
     long long session_sequence() const { return session_sequence_; }
@@ -800,6 +803,9 @@ class TimelineSession {
     void count_the_summary_skins(const std::vector<std::size_t> &skinned_vertices);
     //   廉价的姿态水印（每根骨 7 个 float + 两个标志，不蒙皮）：这一帧的姿态变了没有。
     std::string pose_watermark() const;
+    //   这一份摘要的键：那个唯一的编辑版本，加上逐模型的号（两者出自同一个写点）。场景里任何一处被摘要的
+    //   字节动了，这两个号里至少有一个跟着动，所以键变了就是值可能变了。
+    std::string edit_digest_key() const;
     TimelineFrameIdentity frame_identity_cells(FrameIndex frame) const;
     int cache_lookup_key(FrameIndex frame) const;
     //   The cache answers this frame: the pose this session hands out becomes the entry's one (its bones, its
@@ -892,6 +898,11 @@ class TimelineSession {
     mutable bool camera_digest_valid_ = false;
     mutable float camera_digest_aspect_ = 0.0f;
     mutable CameraViewProjection camera_digest_matrices_;
+    //   上一份编辑数据摘要与它是对哪个版本算出来的：同一个键再被点名时交它，不重算。
+    mutable std::string edit_digest_key_;
+    mutable std::string edit_digest_held_;
+    mutable bool edit_digest_holds_ = false;
+    mutable bool edit_digest_said_it_forgets_ = false;
     mutable std::string camera_digest_value_;
     std::string inject_world_input_mode_ = "none";
     FrameIndex inject_world_input_frame_ = -1;
