@@ -3,6 +3,7 @@
 #include "gui/i18n.h"
 #include "io/json_writer.h"
 #include "session/app_session.h"
+#include "session/phase_ledger.h"
 #include "session/row_model.h"
 #include "session/timeline.h"
 
@@ -146,10 +147,9 @@ QTreeWidgetItem *StructureView::item_of(const std::string &identity) const {
 void StructureView::refresh(AppSession &session) {
     if (tree_ == nullptr)
         return;
-    TimelineSession *live = session.timeline_session();
     const int the_model = static_cast<int>(session.state().current_model.index);
-    const RowModel model =
-        live == nullptr ? RowModel() : build_row_model(live->scene(), the_model, session.suggested_project_name());
+    //  这一份与时间视图那一份是同一个键下的同一格：两块视图谁先问谁问，拼的还是那一份。
+    const RowModel &model = session.the_row_model(the_model);
     std::vector<QTreeWidgetItem *> items = all_items();
     bool same = items.size() == model.rows.size();
     for (std::size_t index = 0; same && index < items.size(); ++index)
@@ -387,11 +387,9 @@ StructureView::LiveReading StructureView::live_reading(AppSession &session) {
             out.session_selected_identity = row_identity_text(RowKind::Model, 0, std::string(), the_model);
     }
     out.selection_matches_the_session = out.has_selection && out.selected_identity == out.session_selected_identity;
-    TimelineSession *live = session.timeline_session();
-    const RowModel model = live == nullptr ? RowModel()
-                                           : build_row_model(live->scene(), static_cast<int>(state.current_model.index),
-                                                             session.suggested_project_name());
+    const RowModel &model = session.the_row_model(static_cast<int>(state.current_model.index));
     out.row_model_rows = model.rows.size();
+    out.row_model_builds = phase_totals().phase[static_cast<int>(Phase::RowModel)].calls;
     out.identities_match_the_row_model = model.rows.size() == out.identities.size();
     for (std::size_t index = 0; out.identities_match_the_row_model && index < model.rows.size(); ++index) {
         if (model.rows[index].identity.text() != out.identities[index])
@@ -474,8 +472,8 @@ std::string structure_reading_json(const std::string &surface, const StructureVi
            json::quote("session_selected_identity") + ":" + json::quote(reading.session_selected_identity) + "," +
            json::quote("selection_matches_the_session") + ":" +
            (reading.selection_matches_the_session ? "true" : "false") + "," + json::quote("row_model_rows") + ":" +
-           json::integer(static_cast<long long>(reading.row_model_rows)) + "," +
-           json::quote("identities_match_the_row_model") + ":" +
+           json::integer(static_cast<long long>(reading.row_model_rows)) + "," + json::quote("row_model_builds") + ":" +
+           json::integer(reading.row_model_builds) + "," + json::quote("identities_match_the_row_model") + ":" +
            (reading.identities_match_the_row_model ? "true" : "false") + "," + json::quote("delete_keys_ignored") +
            ":" + json::integer(reading.delete_keys_ignored) + "," + json::quote("columns") + ":{" +
            json::quote("object") + ":" + json::integer(reading.columns.object) + "," + json::quote("kind") + ":" +

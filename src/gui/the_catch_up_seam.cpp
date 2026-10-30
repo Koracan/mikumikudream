@@ -30,7 +30,7 @@ void MainWindow::attach_the_time_view(bool seek) {
             time_view_->show_frame(initial);
             return;
         }
-        time_view_->attach_session(live, state.start_frame, state.end_frame, initial, seek, generation,
+        time_view_->attach_session(&session_, live, state.start_frame, state.end_frame, initial, seek, generation,
                                    static_cast<int>(state.current_model.index));
     } else {
         time_view_->detach_session();
@@ -96,8 +96,8 @@ void MainWindow::show_the_session_now(ViewportScene &&next) {
             const long long generation = session_.session_generation();
             //   面板手里已经是这一代会话、但挂的是另一份（探针自己的会话）时不动它。
             if (!time_view_->holds_generation(generation) || time_view_->attached_to(live, generation)) {
-                time_view_->attach_session(live, state.start_frame, state.end_frame, initial, true, generation,
-                                           static_cast<int>(state.current_model.index));
+                time_view_->attach_session(&session_, live, state.start_frame, state.end_frame, initial, true,
+                                           generation, static_cast<int>(state.current_model.index));
             }
         } else {
             time_view_->detach_session();

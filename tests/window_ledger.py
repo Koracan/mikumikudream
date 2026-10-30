@@ -863,9 +863,29 @@ WINDOW_COLD_START_BUDGETS = {
         " same frame again, one edit that names only model 1) and every cell it judges is that window's own upload"
         " ledger, which is refused by name where no RHI ever receives a batch - a host with no window has no such"
         " cell. The two-model project itself is written by the command line program, which starts no window at all"),
+    "test_356_the_two_views_share_one_row_model": (3, "the two views' row model: THREE launches, and none of them"
+        " can share another. ONE real-display window drags a bone handle with real pointer events (the pixel comes"
+        " from that window's own pick) and reads both panels' own build cell before and after it - a drag and the"
+        " two live widgets it runs under exist nowhere on a host with no window. The other TWO are the same script"
+        " under one injection each ($MMDM_ROW_MODEL_EVERY_ASK_BUILDS / $MMDM_ROW_MODEL_KEY_IS_THE_MERGED_VERSION):"
+        " each is read from the environment once when the process starts, so neither can ride along with the"
+        " control arm's launch, and the '[WARN] ... TEST INJECTION ...' line that says which one is on is only"
+        " readable on that program's own stderr (a host with no window runs its session in a detached process"
+        " whose stderr nobody reads). The two-model project is written by the command line program, which costs"
+        " this row no window"),
 }
 
 WINDOWLESS_HOST_MODULES = {
+    "test_355_one_row_model_per_version": "the operator half of the row model sharing: every reading is one"
+        " string of **run_operator** requests on ONE session of a host with no interface layer (open the"
+        " fixtures, ask the row model twice, open the product's own two-model project, stand on model 1, write"
+        " one key on it, stand back on model 0), and the two cells it brackets are the phase account's own"
+        " row_model calls (op=phases), read before and after each ask. A host with no window serves every one of"
+        " those requests and really runs them on its own session (the launch is one mmdm.exe, which does not link"
+        " Qt), and the row model is derived from the scene, not from any widget. One session is the point: two"
+        " asks of one version are two steps of the same session's history, and a second launch would be another"
+        " session. The two product-level injections of this family stay on the window module (test_356) because a"
+        " host with no window runs its session in a detached process whose stderr nobody reads",
     "test_285_a_session_with_no_model_is_a_session": "the whole family is four readings on hosts with no interface"
         " layer (run_operator, context=invoke): the two project files it judges are written by the product itself"
         " on one such host (the door, one camera track through its own door, two save_project calls), and each"
@@ -1434,6 +1454,14 @@ WINDOW_HOST_REASONS = {
         " title (QWidget::windowTitle, the only place the star can be). A host with no window has neither a"
         " status bar to print into nor a title to set, and the star's whole point is that a person looking at"
         " that window does not close an unsaved project",
+    "test_356_the_two_views_share_one_row_model": "[window-run] what it judges is one live drag and two live"
+        " panels: the pointer events land on a viewport widget and the pixel they start at is that widget's own"
+        " projection (a host with no window has no viewport to press and no pixel to project), and the two cells"
+        " it reads are the structure tree's and the time grid's own readings. THREE launches, because the two"
+        " injections are each read from the environment once when the process starts and the line that says which"
+        " one is on is that process's own stderr - a host with no window runs its session in a detached process"
+        " whose stderr nobody reads, which is why the operator half of this family (tests/test_355) carries no"
+        " injection arm at all",
     "test_276_a_curve_can_be_written": "[window-run] what stays on a window is ONE fact: the resident beat"
         " is running (the time view's own playing state), and the session only ever hears it at the Return on"
         " the viewport - there is no other hand-over in the product, and a host with no window has no beat to"

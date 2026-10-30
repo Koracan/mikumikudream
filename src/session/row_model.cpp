@@ -3,6 +3,7 @@
 #include "core/env.h"
 #include "eval/motion_edit.h"
 #include "io/json_writer.h"
+#include "session/phase_ledger.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -315,6 +316,8 @@ bool parse_row_identity(const std::string &text, RowIdentity *out) {
 }
 
 RowModel build_row_model(const Scene &scene, int asked, const std::string &project_name) {
+    //  拼一份行模型只在这一处：相位账里那一格量的就是它，读者因此数得出"这一版一共拼了几份"。
+    PhaseTimer timer(Phase::RowModel);
     RowModel model;
     if (scene.models.empty()) {
         //   0 份模型的表与带模型时同形：工程那一行是根，镜头那一行（场景的轨）挂在它下面。

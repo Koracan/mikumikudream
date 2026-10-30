@@ -3,6 +3,7 @@
 #include "gui/i18n.h"
 #include "io/json_writer.h"
 #include "session/app_session.h"
+#include "session/phase_ledger.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QSignalBlocker>
@@ -508,8 +509,8 @@ void TimeView::retranslate() {
     refresh_labels();
 }
 
-void TimeView::attach_session(TimelineSession *session, int start_frame, int end_frame, int initial_frame, bool seek,
-                              long long generation, int model) {
+void TimeView::attach_session(AppSession *owner, TimelineSession *session, int start_frame, int end_frame,
+                              int initial_frame, bool seek, long long generation, int model) {
     const bool another_session = session_ != session || attached_generation_ != generation;
     session_ = session;
     attached_generation_ = generation;
@@ -526,7 +527,7 @@ void TimeView::attach_session(TimelineSession *session, int start_frame, int end
         sync_filter_buttons();
     }
     frame_ = clamp_int(initial_frame, start_, end_);
-    rebuild_rows(session_, model, true);
+    rebuild_rows(owner, model, true);
     if (seek)
         apply_frame(frame_, true);
     else
@@ -548,8 +549,8 @@ void TimeView::refresh(AppSession &session) {
     if (live != nullptr && holds_generation(generation) && !attached_to(live, generation))
         return;
     if (live != nullptr && !attached_to(live, generation))
-        attach_session(live, state.start_frame, state.end_frame, state.frame >= 0 ? state.frame : state.start_frame,
-                       false, generation, the_model);
+        attach_session(&session, live, state.start_frame, state.end_frame,
+                       state.frame >= 0 ? state.frame : state.start_frame, false, generation, the_model);
     //   结构视图选中的是一组骨，主选中是其中当家那一根；一根都没选中时"选中的那几行"只剩模型行
     //   （行过滤那两档读它），但画成选中的一行都没有——那一格说的是"这一行属于那份集合"。
     selection_.clear();
@@ -572,7 +573,7 @@ void TimeView::refresh(AppSession &session) {
     if (selected_rows_.empty() && state.has_model)
         selected_rows_.push_back(row_identity_text(RowKind::Model, 0, std::string(), the_model));
     if (live != nullptr)
-        rebuild_rows(live, the_model, selected_rows_ != previous_rows, session.suggested_project_name());
+        rebuild_rows(&session, the_model, selected_rows_ != previous_rows);
     sync_view();
     refresh_labels();
 }
@@ -881,17 +882,25 @@ TimeView::FrameSubmission TimeView::submit_frame_text(const QString &text) {
 
 QString TimeView::frame_text() const { return frame_edit_ == nullptr ? QString() : frame_edit_->text(); }
 
-void TimeView::rebuild_rows(TimelineSession *live, int model, bool selection_moved, const std::string &project_name) {
-    const long long edit_version = live != nullptr ? live->edit_version() : 0;
-    const bool source_moved = live != rows_session_ || model != rows_model_ || edit_version != rows_edit_version_;
+void TimeView::rebuild_rows(AppSession *owner, int model, bool selection_moved) {
+    //   会话手里那一格是这一份行模型的来源：命中就一个字节都不动，真拼过才把行抄一遍。
+    //   探针把面板挂在自己的会话上（那一份没有 AppSession）时按它自己的编辑版本认，与结构视图无关。
+    const long long version =
+        owner != nullptr ? owner->the_row_model_version(model) : (session_ != nullptr ? session_->edit_version() : 0);
+    const bool owned = owner != nullptr;
+    const bool source_moved = session_ != rows_session_ || model != rows_model_ || owned != rows_owned_ ||
+                              (owned ? version != rows_version_ : version != rows_edit_version_);
     if (source_moved) {
-        RowModel model_rows;
-        if (live != nullptr)
-            model_rows = build_row_model(live->scene(), model, project_name);
-        rows_ = std::move(model_rows.rows);
-        rows_session_ = live;
+        rows_ = owned ? owner->the_row_model(model).rows
+                      : (session_ == nullptr ? std::vector<Row>()
+                                             : build_row_model(session_->scene(), model, std::string()).rows);
+        rows_session_ = session_;
         rows_model_ = model;
-        rows_edit_version_ = edit_version;
+        rows_owned_ = owned;
+        if (owned)
+            rows_version_ = version;
+        else
+            rows_edit_version_ = version;
         ++rows_revision_;
     }
     if (source_moved || selection_moved)
@@ -1153,9 +1162,8 @@ TimeView::LiveReading TimeView::live_reading(AppSession &session) const {
                                   ? row_identity_text(RowKind::Bone, state.selected_bone, std::string(), the_model)
                                   : row_identity_text(RowKind::Model, 0, std::string(), the_model))
                            : std::string();
-    TimelineSession *live = session.timeline_session();
-    const RowModel model =
-        live == nullptr ? RowModel() : build_row_model(live->scene(), the_model, session.suggested_project_name());
+    const RowModel &model = session.the_row_model(the_model);
+    out.row_model_builds = phase_totals().phase[static_cast<int>(Phase::RowModel)].calls;
     for (const Row &row : model.rows)
         out.row_model_identities.push_back(row.identity.text());
     //   行身份不变：显示出来的每一行都是行模型里的那一行，顺序也还是行模型里的顺序（过滤只拿掉行，不换行）。
@@ -1231,6 +1239,7 @@ std::string time_view_reading_json(const std::string &surface, const TimeView::L
            json::integer(static_cast<long long>(reading.identities.size())) + "," + json::quote("identities") + ":" +
            quote_list(reading.identities) + "," + json::quote("row_model_rows") + ":" +
            json::integer(static_cast<long long>(reading.row_model_identities.size())) + "," +
+           json::quote("row_model_builds") + ":" + json::integer(reading.row_model_builds) + "," +
            json::quote("identities_are_the_row_model") + ":" +
            (reading.identities_are_the_row_model ? "true" : "false") + "," + json::quote("cells_total") + ":" +
            json::integer(static_cast<long long>(reading.cells_total)) + "," + json::quote("cell_rebuilds") + ":" +

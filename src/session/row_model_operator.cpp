@@ -17,10 +17,14 @@ OperatorResult run_the_row_model(const Params &params, InteractionContext &ctx) 
     const gui::AppSession *session =
         ctx.session == nullptr ? nullptr : static_cast<const gui::AppSession *>(ctx.session);
     const std::string project_name = session == nullptr ? std::string() : session->suggested_project_name();
-    const gui::RowModel model =
-        ctx.scene_read == nullptr
-            ? gui::RowModel()
-            : gui::build_row_model(*ctx.scene_read, static_cast<int>(ctx.active_model), project_name);
+    //  同一次会话里这一问与两块视图那一问是同一个键：第二次问命中会话手里那一份，不再拼一遍。
+    const gui::RowModel without_a_session =
+        session == nullptr && ctx.scene_read != nullptr
+            ? gui::build_row_model(*ctx.scene_read, static_cast<int>(ctx.active_model), project_name)
+            : gui::RowModel();
+    const gui::RowModel &model = session != nullptr && ctx.scene_read != nullptr
+                                     ? session->the_row_model(static_cast<int>(ctx.active_model))
+                                     : without_a_session;
     OperatorResult out;
     out.ok = true;
     out.data_json = gui::row_model_json(model);

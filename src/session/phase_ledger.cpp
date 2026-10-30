@@ -22,6 +22,7 @@ const char *const kPhaseNames[kPhaseCount] = {
     "viewport_assembly",
     "evaluation_replay",
     "state_and_log",
+    "row_model",
     "outline_and_live_range",
     "real_time_world_advance",
     "viewport_beat_hand_over",

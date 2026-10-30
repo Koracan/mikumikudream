@@ -110,6 +110,8 @@ class StructureView : public QObject {
         bool selection_matches_the_session = false;
         std::size_t row_model_rows = 0;
         bool identities_match_the_row_model = false;
+        //   这一份行模型是哪一版：会话手里那一格被拼了几次（两块视图读同一格，所以两边报的是同一个数）。
+        long long row_model_builds = 0;
         long long delete_keys_ignored = 0;
         Columns columns;
         int columns_total = 0;

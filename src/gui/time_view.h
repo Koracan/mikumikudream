@@ -156,8 +156,8 @@ class TimeView : public QWidget {
     //   model = 这一扇面板跟的那一个模型（行身份里的号）：行模型只渲染它那一支行。
     //   generation = 这扇窗口的会话那一格（AppSession::session_generation()）：面板记下它挂的是哪一份，
     //   会话换了一份（装载 / 打开工程 / 新建工程）它就跟着换；同一份会话上 refresh 只是跟上，不重挂。
-    void attach_session(TimelineSession *session, int start_frame, int end_frame, int initial_frame, bool seek,
-                        long long generation, int model = 0);
+    void attach_session(AppSession *owner, TimelineSession *session, int start_frame, int end_frame, int initial_frame,
+                        bool seek, long long generation, int model = 0);
     void show_frame(int frame);
     //   已经挂在这一份会话上时，"游标跟上"只是移游标：重挂会再走一次 set_range / sync_timer，那不是移游标。
     bool attached_to(const TimelineSession *session, long long generation) const {
@@ -272,6 +272,8 @@ class TimeView : public QWidget {
         std::vector<std::string> identities;
         std::vector<std::string> row_model_identities;
         bool identities_are_the_row_model = false;
+        //   这一份行模型是哪一版：会话手里那一格被拼了几次（结构视图读的是同一格，两边报同一个数）。
+        long long row_model_builds = 0;
         //   一格菱形画在整窗图里的哪一处：身份、帧号与它此刻站的那个像素（x 由缩放与滚动现算）。
         struct Cell {
             std::string identity;
@@ -315,10 +317,9 @@ class TimeView : public QWidget {
   private:
     void apply_frame(int frame, bool sync_text);
     void refresh_labels();
-    //   行模型只在它那三个来源（会话、模型号、编辑版本）动过时重拼；可见行只在行模型或选中的那几行动过时重算。
-    //   两者真的变了才让 rows_revision_ 长一格，格子按它决定要不要重建。
-    void rebuild_rows(TimelineSession *live, int model, bool selection_moved,
-                      const std::string &project_name = std::string());
+    //   行模型只在会话手里那一格的版号（会话、模型号、那一份模型自己的编辑版本）动过时才抄一遍；
+    //   可见行只在行模型或选中的那几行动过时重算。两者真的变了才让 rows_revision_ 长一格，格子按它决定要不要重建。
+    void rebuild_rows(AppSession *owner, int model, bool selection_moved);
     //   行序不变、只换可见的那几行：三档过滤走它，不重新拼行模型。
     void choose_visible_rows();
     void sync_filter_buttons();
@@ -350,6 +351,10 @@ class TimeView : public QWidget {
     long long rows_revision_ = 0;
     TimelineSession *rows_session_ = nullptr;
     int rows_model_ = -1;
+    //   会话手里那一份行模型是第几版（命中不换号）：版号没换就不把手里的行再抄一遍。
+    //   挂着的那一份没有 AppSession（探针把自己的会话挂上来）时，版号就是它自己的编辑版本。
+    bool rows_owned_ = false;
+    long long rows_version_ = -1;
     long long rows_edit_version_ = -1;
     //   结构视图选中的那几行（没有选中任何骨时是模型行）：行过滤的前两档都读它。
     std::vector<std::string> selected_rows_;

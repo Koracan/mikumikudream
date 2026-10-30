@@ -12,6 +12,8 @@ enum class Phase {
     ViewportAssembly,
     EvaluationReplay,
     StateAndLog,
+    //  拼一份行模型：结构视图与时间视图读的是同一份，一次版本只在这里付一次钱。
+    RowModel,
     OutlineAndLiveRange,
     RealTimeWorldAdvance,
     ViewportBeatHandOver,
