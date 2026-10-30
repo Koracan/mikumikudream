@@ -48,11 +48,8 @@ TMP = tmp_root.tmp_dir("t321-write-back-subtrees")
 CLI = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 
-#   $MMDM_* 注入：这一票只有一条（把整棵树那一趟退回来，由 test_323 判），这里把它连同别的族一起从环境里清掉。
-INJECTIONS = ("MMDM_AFTER_PHYSICS_WHOLE_TREE", "MMDM_MODEL_FK_FROZEN", "MMDM_MODEL_COUNTS_FROM_THE_BATCH",
-              "MMDM_MODEL_POSE_SERIAL_FROM_THE_BATCH", "MMDM_MODEL_SLOTS_FROM_THE_BATCH",
-              "MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS",
-              "MMDM_RESTORE_BYPASS", "MMDM_TAKEOVER_BYPASS", "MMDM_TIMELINE_TIME_BASE")
+#   环境里别处留下的名字：这一票的读数不受它们影响（其中多数已经在产品里删掉了，清它们是清一个不存在的变量）。
+INJECTIONS = ("MMDM_TIMELINE_TIME_BASE",)
 
 #   四份样机的声明。骨表都是"根（bone.center）+ 写回宿主（挂一个动力刚体）+ 宿主下面那根（host_child）+ 挂在根上
 #   的旁支骨"。dirty 是这一趟该写的那几根骨，按声明数得出来：

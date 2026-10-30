@@ -10,7 +10,7 @@
 一、世界矩阵更新：每条 model_usage 行有这一跑它自己写的世界矩阵数，另一格是"物理写回之后那一趟"写的份额；
    两个合计格各自等于逐模型之和；两模型那一趟里不可能每一行都等于合计（那是把整批抄了 N 遍的写法）。一个没有
    刚体的模型（physics_bodies=0，物理世界在走）在一次 after-physics 趟里写 0 个世界矩阵：那一趟没有一根骨是
-   脏的（它写的是脏子树；"把整棵树退回来"那一臂会让这一条红，见 test_323）。
+   脏的（它写的是脏子树；一份说那一趟每帧每根骨都写的读数会让这一条红，见 test_323）。
 二、IK 半边：复制整份姿态的次数、新建采样器的次数。只带 model 约束的图：两格都是 0（先数 controller 来源的
    约束，一条都没有就直接返回；采样器那一格改前就已经是 0：这条路不为控制器读一次值）；带 controller 约束的图：
    整份姿态每求值一次复制一份（解算器要它），采样器一格是 0（这一半借求值器自己那一份，不为同一帧建第二份）。
@@ -66,10 +66,7 @@ STILL_MOTION = "ik-toggle-on-nocam.vmd"
 CONTROLLER_FRAME = 15
 
 #   $MMDM_* 注入：这一票只有一条（逐模型 FK 那一列冻成 0，由 test_320 判），这里把它们都清掉。
-INJECTIONS = ("MMDM_AFTER_PHYSICS_WHOLE_TREE", "MMDM_MODEL_FK_FROZEN", "MMDM_MODEL_COUNTS_FROM_THE_BATCH",
-              "MMDM_MODEL_POSE_SERIAL_FROM_THE_BATCH", "MMDM_MODEL_SLOTS_FROM_THE_BATCH",
-              "MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS",
-              "MMDM_RESTORE_BYPASS", "MMDM_TAKEOVER_BYPASS", "MMDM_TIMELINE_TIME_BASE")
+INJECTIONS = ("MMDM_TIMELINE_TIME_BASE")
 
 #   这一票新增的六格：报告 JSON 里的名字与摘要行里的名字是同一个。
 WORLD_CELLS = ("world_matrix_updates", "after_physics_world_matrix_updates")

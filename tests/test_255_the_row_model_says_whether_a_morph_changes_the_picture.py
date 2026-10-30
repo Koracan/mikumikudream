@@ -55,8 +55,7 @@ MODEL = os.path.join(TMP, "morph-facts.pmx")
 MOTION = os.path.join(TMP, "morph-facts.vmd")
 MODEL_NAME = "morph-facts"
 
-INJECTIONS = ("MMDM_EDIT_BYPASS", "MMDM_RESTORE_BYPASS", "MMDM_TIMELINE_WRITE_EDIT",
-              "MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_SHRINK_LAST_FRAME")
+INJECTIONS = ()
 
 #   本批的规范：这一种形态被权重驱动之后会不会改变画面。键是 PMX 的类型字节（fixture_bytes 里的常数）。
 CHANGES = {0: True, 1: True, 2: True, 3: False, 4: False, 5: False, 6: False, 7: False, 8: False, 9: False,

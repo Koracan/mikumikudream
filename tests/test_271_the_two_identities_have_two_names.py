@@ -47,8 +47,7 @@ WHOLE = re.compile(r"^-?\d+$")
 # 这一趟走的帧：换帧就是另一份姿态
 FRAMES = (0, 1, 5, 9)
 # 装载注入会把这一趟的读数造坏：判据不接它们
-INJECTIONS = ("MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_TIME_BASE", "MMDM_TIMELINE_WRITE_EDIT",
-              "MMDM_TIMELINE_SHRINK_LAST_FRAME")
+INJECTIONS = ("MMDM_TIMELINE_TIME_BASE",)
 
 
 def fold(text, limit=1200):

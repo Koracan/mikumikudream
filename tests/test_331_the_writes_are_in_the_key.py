@@ -3,22 +3,21 @@
 """票 17：保存点与账行数进了键 —— 改了它们，下一次状态就是新值。
 
 会话状态那一份快照按版本命中。这一条判的是"哪些写点在版本里"：一条命令写下的那一行账、以及存盘点。
-两臂：控制臂（不注入）绿；产品级注入 $MMDM_STATE_VERSION_STUCK_ON_WRITES=1（把这两件事从版本里拿掉，
-也就是把这一票的改动退回去）之后，同一条判据必红并点名判什么 / 期望什么 / 实际拿到什么。
+反证在判据这一侧：把一份好读数里那一格写坏（账行数写成没动 / 存盘之后那一格写成脏的），同一条判据必红并点名
+判什么 / 期望什么 / 实际拿到什么。
 
 一、账行数进键：连着两次存到同一个路径 —— 第二次除了那一行账之外没有任何一格移动，它自己那一份答案里的
    account_lines 仍要比第一次多 1；紧随其后的那一次读停在这个新值上（读一行都不写，account_lines 不动）。
 二、保存点进键：写下一笔编辑之后脏位是 1，存盘之后是 0；再写一笔、再存到同一个路径（路径那一格不动），
    脏位还是 0。第二次存盘这一枪是这一条的要点：除存盘点之外没有任何一格移动。
-三、反证两臂：注入时第一条与第二条的第二个存盘各必红；控制臂同一份判据是绿的（否则这一枪空转）。
-   注入只冻这两件事：两臂的其余每一格逐字相同。
-四、注入的那一行在产品自报里：注入时 stderr 有一行 [WARN] ... TEST INJECTION ...，控制臂没有。
+三、反证（改答案里的值）：把"第二次存盘"那一份读数里的账行数写成与第一次同数，第一条必红；把第一个存盘
+   交出来的那一格写成"还脏"，第二条必红。
 
 判不了什么
 
 - 只判命令路径上的这两个写点：窗口里"面板各要一次"有没有消失要 GUI 侧计数，这一条判不了。
 - 不判别的写点（帧、选择、撤销、预览档）进没进键：那是每一条命令自己的答案与它后面的读数判的。
-- 不判墙钟；注入那一臂只证明"这两件事不在版本里时这一条会红"，不证明别的事实。
+- 不判墙钟。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
@@ -39,13 +38,10 @@ from door_support import door_script                      # noqa: E402
 
 TMP = tmp_root.tmp_dir("t331-the-writes-are-in-the-key")
 PROJECT = os.path.join(TMP, "session.mmdmproject")
-#: 反证：账行数与保存点不再动版本号（把这一票的改动退回去）。
-INJECTION = "MMDM_STATE_VERSION_STUCK_ON_WRITES"
 BONE = 1
 EDITS = (("py", 1.25), ("py", 1.5))
 STEPS = ("read0", "select", "read1", "edit1", "save1", "save2", "read2", "edit2", "save3", "read3")
-#: 注入只许留下这两格的痕迹；其余每一格两臂逐字相同。
-FROZEN = ("account_lines", "dirty")
+
 
 
 def fold(text, limit=900):
@@ -91,20 +87,9 @@ def save_point_problems(before, saved, label):
     return problems
 
 
-def the_same_cells_problems(one, other, label):
-    problems = []
-    for cell in sorted(set(one) | set(other)):
-        if cell in FROZEN:
-            continue
-        if one.get(cell) != other.get(cell):
-            problems.append("%s: the %r cell reads %r in one arm and %r in the other: the injection is only allowed"
-                            " to leave the two writes out of the version" % (label, cell, one.get(cell), other.get(cell)))
-    return problems
-
-
-def an_arm(label, injected):
-    """同一份工程、同一串命令；两臂只差那一个环境变量。"""
-    port = Port(label=label, env={INJECTION: "1"} if injected else None)
+def an_arm(label):
+    """一份工程、一串命令：每一格读数都是这条会话自己报的。"""
+    port = Port(label=label)
     if port.port is None:
         port.close()
         raise AssertionError("the window opened no control port at all: %s" % fold("\n".join(port.lines)))
@@ -143,14 +128,8 @@ _ARMS = {}
 
 def the_control_arm():
     if "control" not in _ARMS:
-        _ARMS["control"] = an_arm("t331-the-writes-plain", False)
+        _ARMS["control"] = an_arm("t331-the-writes-plain")
     return _ARMS["control"]
-
-
-def the_injected_arm():
-    if "injected" not in _ARMS:
-        _ARMS["injected"] = an_arm("t331-the-writes-stuck", True)
-    return _ARMS["injected"]
 
 
 class TheWritesAreInTheKeyTest(unittest.TestCase):
@@ -184,6 +163,34 @@ class TheWritesAreInTheKeyTest(unittest.TestCase):
         print("[T331] B: dirty edit %r -> save %r -> read %r / edit %r -> save %r -> read %r (%s)"
               % (arm["edit1"].get("dirty"), arm["save1"].get("dirty"), arm["read2"].get("dirty"),
                  arm["edit2"].get("dirty"), arm["save3"].get("dirty"), arm["read3"].get("dirty"), PROJECT))
+
+
+class TheDoctoredStateGoesRedTest(unittest.TestCase):
+    """三：反证（改答案里的值）—— 那一行账没动、存盘点没进版本，同一条判据必红。"""
+
+    def test_an_account_line_that_did_not_move_is_red(self):
+        arm = the_control_arm()
+        self.assertEqual(account_problems(arm["save1"], arm["save2"], "the second save (nothing else moved)"), [],
+                         "the control arm is not green: the counter-proof would spin on nothing")
+        doctored = dict(arm["save2"])
+        doctored["account_lines"] = arm["save1"]["account_lines"]
+        red = account_problems(arm["save1"], doctored, "a doctored reading")
+        self.assertTrue(red, "a second save whose answer carries the same account_lines as the first is still judged"
+                             " as the new state")
+        self.assertIn("account_lines", " ".join(red))
+        print("[T331] C: %s" % red[0][:200])
+
+    def test_a_save_that_left_the_state_dirty_is_red(self):
+        arm = the_control_arm()
+        self.assertEqual(save_point_problems(arm["edit1"], arm["save1"], "the first save"), [],
+                         "the control arm is not green: the counter-proof would spin on nothing")
+        doctored = dict(arm["save1"])
+        doctored["dirty"] = True
+        red = save_point_problems(arm["edit1"], doctored, "a doctored reading")
+        self.assertTrue(red, "a save whose answer still says the session is unsaved is still judged as the new"
+                             " state")
+        self.assertIn("dirty", " ".join(red))
+        print("[T331] D: %s" % red[0][:200])
 
 
 if __name__ == "__main__":

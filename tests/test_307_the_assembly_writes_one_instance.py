@@ -12,8 +12,7 @@ model_usage 那几行的 pose_serial）：
 一、前提：场景里两份实例（#1 / #2），第一拍两份都写（这一拍没有上一批可沿用）。
 二、两只都不动：第二拍一次也不写，而且批身份那一串一个字都不动。
 三、只动模型 1：这一拍写一次，逐模型那一行是 0,1（动的不是它那一条实例就不写）。
-四、反证（产品级注入 $MMDM_VIEWPORT_POSE_IDENTITY_FROM_THE_BATCH=1）：逐实例身份退回整批号，第三条必红并
-   点名模型 0；同一份判据在不注入时是绿的。
+四、反证（改答案里的值）：把一份好读数里的逐模型那一行改回"两份都写"，第三条必红并点名模型 0。
 五、反证（改答案里的值）：把一份好读数里模型 0 那一行改大，第三条必红。
 
 期望值从哪来：场景里有几份模型由读数自己那两格（instances / model_order）回答；"这一根骨没有轨"由动作文件
@@ -56,14 +55,7 @@ FRAME = 5
 POSITION = "0.1,0,0"
 FIRST_IDENTITY = "#1"
 SECOND_IDENTITY = "#2"
-#: 反证：逐实例姿态身份退回整批那个合并号（这一票之前的样子）。
-BATCH_INJECTION = "MMDM_VIEWPORT_POSE_IDENTITY_FROM_THE_BATCH"
-INJECTIONS = ("MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS",
-              "MMDM_RESTORE_BYPASS", "MMDM_TAKEOVER_BYPASS", "MMDM_TIMELINE_CACHE_CORRUPT",
-              "MMDM_TIMELINE_TIME_BASE", "MMDM_MODEL_IDENTITY_FROM_POSITION",
-              "MMDM_MODEL_COUNTS_FROM_THE_BATCH", "MMDM_MODEL_SLOTS_FROM_THE_BATCH",
-              "MMDM_MODEL_POSE_SERIAL_FROM_THE_BATCH", "MMDM_VIEWPORT_POSE_IDENTITY",
-              "MMDM_VIEWPORT_CORRUPT_VERTEX", "MMDM_ASSET_KEY_FROM_PATH_ONLY", BATCH_INJECTION)
+INJECTIONS = ("MMDM_TIMELINE_TIME_BASE",)
 #: appearance 那句话里那一对格：合计与逐模型各几行（"-" = 这一拍一次也没写）。
 SKIN_CELLS = re.compile(r"skin_count=(?P<count>\d+) skin_count_by_model=(?P<rows>-|[0-9]+(?:,[0-9]+)*)")
 
@@ -139,12 +131,12 @@ def the_two_model_project():
     return _PROJECT["path"]
 
 
-def measure(with_edit, injection=False):
+def measure(with_edit):
     """一台无窗口宿主：开那份两模型工程 -> 读两拍 -> 给模型 1 写一个键（或什么都不做）-> 再读两拍。"""
-    label = ("edit" if with_edit else "no-edit") + ("-injected" if injection else "")
+    label = "edit" if with_edit else "no-edit"
     for name in INJECTIONS:
         os.environ.pop(name, None)
-    host = PortOnAHostWithNoWindow("t307-" + label, env={BATCH_INJECTION: "1"} if injection else None)
+    host = PortOnAHostWithNoWindow("t307-" + label)
     try:
         opened = ask(host, "open_project", path=the_two_model_project())
         if not opened.get("ok"):
@@ -171,11 +163,10 @@ def measure(with_edit, injection=False):
 _RUNS = {}
 
 
-def a_run(with_edit, injection=False):
-    key = (with_edit, injection)
-    if key not in _RUNS:
-        _RUNS[key] = measure(with_edit, injection)
-    return _RUNS[key]
+def a_run(with_edit):
+    if with_edit not in _RUNS:
+        _RUNS[with_edit] = measure(with_edit)
+    return _RUNS[with_edit]
 
 
 def premise_problems(run, where):
@@ -287,7 +278,7 @@ class TheAssemblyWritesOneInstanceTest(unittest.TestCase):
 
 
 class TheWholeBatchIdentityGoesRedTest(unittest.TestCase):
-    """四、五：反证两臂 —— 逐实例身份退回整批号（产品级注入），与改过一份读数。"""
+    """四、五：反证 —— 改过一份读数（逐模型那一行改回"两份都写"）。"""
 
     def test_a_doctored_reading_of_model_0_is_red(self):
         good = a_run(with_edit=True)

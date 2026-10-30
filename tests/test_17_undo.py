@@ -54,10 +54,7 @@ def mmd_authored(*relparts):
 PENDULUM_PMX = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
 PENDULUM_VMD = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.vmd")
 
-INJECTIONS = ("MMDM_EDIT_BYPASS", "MMDM_RESTORE_BYPASS", "MMDM_TIMELINE_WRITE_EDIT",
-              "MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_CACHE_CORRUPT",
-              "MMDM_TIMELINE_TIME_BASE", "MMDM_PICK_IGNORE_MARKER", "MMDM_PICK_NEAREST_BONE",
-              "MMDM_GIZMO_FLIP_AXIS", "MMDM_GIZMO_IGNORE_CONSTRAINT", "MMDM_GIZMO_WIDGET_CORRUPT")
+INJECTIONS = ("MMDM_TIMELINE_TIME_BASE", "MMDM_GIZMO_WIDGET_CORRUPT")
 
 
 def run_cli(*argv, **kwargs):

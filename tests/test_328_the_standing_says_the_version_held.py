@@ -17,10 +17,8 @@
 
 反证两臂：
 
-a) 产品级注入 $MMDM_BONE_STREAM_VERSION_FROM_THE_BATCH=1（逐实例版本退回整批一个摘要）：第四条的命中那一句
-   必红，红里点名判什么（命中那一行要说这一份的版本没变）、期望 version_held、实际拿到的那一句。同一份判据
-   在不注入时是绿的。
-b) 把一份好读数里那两句话对调（改答案里的值）：第四条必红。
+反证（改答案里的值）：把一份好读数里那两句话对调：第四条必红，红里点名判什么（命中那一行要说这一份的版本
+没变）、期望 version_held、实际拿到的那一句。
 
 期望值从哪来：场景里有几份模型、它们的身份由 state 读数回答；"这道编辑只动了模型 1"由 model_usage 那几行
 自己报的姿态号回答；"哪一份命中了"由同一句话里 instance_streams 那一格回答（同一个来源的另一个读者）。
@@ -59,15 +57,7 @@ FRAME = 5
 POSITION = "0.1,0,0"
 FIRST_IDENTITY = "#1"
 SECOND_IDENTITY = "#2"
-#: 反证：逐实例版本退回整批一个摘要（这一票之前的形状）。
-BATCH_VERSION = "MMDM_BONE_STREAM_VERSION_FROM_THE_BATCH"
-INJECTIONS = ("MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS",
-              "MMDM_RESTORE_BYPASS", "MMDM_TAKEOVER_BYPASS", "MMDM_TIMELINE_CACHE_CORRUPT",
-              "MMDM_TIMELINE_TIME_BASE", "MMDM_MODEL_IDENTITY_FROM_POSITION",
-              "MMDM_MODEL_COUNTS_FROM_THE_BATCH", "MMDM_MODEL_SLOTS_FROM_THE_BATCH",
-              "MMDM_MODEL_POSE_SERIAL_FROM_THE_BATCH", "MMDM_VIEWPORT_POSE_IDENTITY",
-              "MMDM_VIEWPORT_POSE_IDENTITY_FROM_THE_BATCH", "MMDM_VIEWPORT_CORRUPT_VERTEX",
-              "MMDM_ASSET_KEY_FROM_PATH_ONLY", BATCH_VERSION)
+INJECTIONS = ("MMDM_TIMELINE_TIME_BASE",)
 STANDING = re.compile(r"instance_streams=(?P<states>-|[a-z]+(?:,[a-z]+)*) "
                       r"instance_stream_whys=(?P<whys>-|[a-z_]+(?:,[a-z_]+)*)")
 #: 那一族词：姿态身份、这一份自己的版本、资产身份各一半；上一批什么都没拿着是另一句。
@@ -145,12 +135,12 @@ def the_two_model_project():
     return _PROJECT["path"]
 
 
-def measure(injection=False):
+def measure():
     """一台无窗口宿主：开工程 -> 读两拍 -> 给模型 1 写一个键 -> 再读一拍。"""
-    label = "t328-" + ("injected" if injection else "plain")
+    label = "t328-plain"
     for name in INJECTIONS:
         os.environ.pop(name, None)
-    host = PortOnAHostWithNoWindow(label, env={BATCH_VERSION: "1"} if injection else None)
+    host = PortOnAHostWithNoWindow(label)
     try:
         opened = ask(host, "open_project", path=the_two_model_project())
         if not opened.get("ok"):
@@ -174,10 +164,10 @@ def measure(injection=False):
 _RUNS = {}
 
 
-def a_run(injection=False):
-    if injection not in _RUNS:
-        _RUNS[injection] = measure(injection)
-    return _RUNS[injection]
+def a_run():
+    if "plain" not in _RUNS:
+        _RUNS["plain"] = measure()
+    return _RUNS["plain"]
 
 
 def shape_problems(run, where):

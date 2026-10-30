@@ -48,7 +48,7 @@ NARROW_SKELETON = ({"name": "root", "flags": models.PLAIN, "pos": (0.0, 0.0, 0.0
 WIDE_SKELETON = tuple({"name": "link%d" % at, "flags": models.PLAIN if at % 2 == 0 else models.STILL,
                        "pos": (-14.0 + 4.0 * at, 2.0 + 1.5 * at, 0.0), "parent": at - 1}
                       for at in range(8))
-INJECTIONS = ("MMDM_OVERLAY_SKIP_CROSSES", "MMDM_VIEWPORT_POSE_IDENTITY", "MMDM_RHI_BACKEND")
+INJECTIONS = ("MMDM_RHI_BACKEND")
 MARK = "T337 "
 TAG = re.compile(r"^" + MARK + r"(?P<tag>[A-Z-]+) (?P<name>\S+) (?P<json>\{.*\})$")
 

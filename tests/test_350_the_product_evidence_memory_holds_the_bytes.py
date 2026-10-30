@@ -1,28 +1,24 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""票 20 的反证：关掉记忆化，第一条必红；两臂交出的产物字节必须逐位相同。
+"""票 20 的反证：同一份编辑交出的产物一份值；改过那一格的读数必红。
 
-产品级注入 $MMDM_PRODUCT_EVIDENCE_FORGOTTEN=1：每点名一次就把那一份产物整份重编码一次（记忆化被拿掉，
-别的都不动）。产品自己在第一次用到它时打一行 [WARN] ... TEST INJECTION ...。
+一条前门跑两趟：命令行那一趟 gizmo_dump 点名要"那一次编辑之后的产物"（--op setkey），它的报告在盘上
+写下那一份产物的字节数与 sha256。
 
-两臂（同一份脚本、同一份资产、只差那一个环境变量），各自跑 tests/test_349 那六条括号：
+判什么
 
-一、控制臂：六条括号的 calls 与"一个版本编码一次"一致（1 / 0 / 0 / 1 / 0，镜头轨那一条不判次数），三对
-   同版本的括号逐位相同，真写前后不同 —— 同一份判据，这里是绿的。
-二、注入臂：同一条判据必红，红里点名判什么（同一版本再点名）、期望 0、实际拿到 1。
-三、两臂的值逐位相同：注入只拿掉"记住"，不许改"值"。每一次点名都比一次。
-四、注入那一行在产品自报里：带注入跑一趟 gizmo_dump（它点名要那一份产物），它的 stderr 有那一行并点名
-   这个环境变量；不带注入的那一趟没有。同一趟在盘上写下的报告里，两个臂交出的产物字节数与 sha256 逐位
-   相同（注入只改"编码几次"，不改"编出来是什么"）。
+一、两趟交出的是同一份产物（逐位相同），并且它不是空的（字节数 > 0、sha256 是 64 位十六进制）。
+二、反证（改答案里的值）：把第二趟报告里那一份产物的 sha256 改掉一个字符，同一条判据必红并点名第几份产物。
 
 判不了什么
 
-- 不判编码一份产物用了多久（注入拿掉的是"记住"，省下的钱要 bench 去记）。
-- 不判"记忆化之后算法没变"：这一条只证明两臂的值相同；值本身的契约由既有的字节判据守着。
-- 不判窗口那一路（这一族都在无窗口宿主上跑）。
+- 不判编码一份产物用了多久（省下的钱要 bench 去记）。
+- 不判"记忆化之后算法没变"：值的契约由既有的字节判据守着。
+- 不判窗口那一路（这一族都在命令行上跑）。
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import unittest
@@ -37,12 +33,9 @@ import ground_truth                                        # noqa: E402
 import tmp_root                                            # noqa: E402
 import test_349_the_product_evidence_is_encoded_once_per_version as once  # noqa: E402
 
-#: 反证：一份模型的产物证据不再按版本记住（把这一票的改动退回去）。
-INJECTION = "MMDM_PRODUCT_EVIDENCE_FORGOTTEN"
 TMP = tmp_root.tmp_dir("t350-the-product-memory")
 CLI = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
-WARN_PREFIX = "[WARN]"
-TEST_INJECTION = "TEST INJECTION"
+HEX64 = re.compile(r"^[0-9a-f]{64}$")
 BYTES_CELL = "product_bytes"
 SHA_CELL = "product_sha256"
 DIVERGE_OP = "setkey:\u30bb\u30f3\u30bf\u30fc:6:0.5,1.5,2.5:0,0,0.0871557,0.9961947"
@@ -53,54 +46,15 @@ def fold(text, limit=900):
     return joined[:limit]
 
 
-_ARMS = {}
-
-
-def an_arm(injected):
-    key = "injected" if injected else "plain"
-    if key not in _ARMS:
-        _ARMS[key] = once.an_arm("t350-the-product-memory-" + key, {INJECTION: "1"} if injected else None)
-    return _ARMS[key]
-
-
-def the_plain_arm():
-    return an_arm(False)
-
-
-def the_injected_arm():
-    return an_arm(True)
-
-
-def same_values_problems(plain, injected):
-    """两臂的每一次点名都要交出同一份产物（注入只拿掉"记住"，不许改"值"）。"""
-    problems = []
-    if len(plain) != len(injected):
-        return ["the two arms ran %d and %d brackets: they are not the same script"
-                % (len(plain), len(injected))]
-    for at in range(len(plain)):
-        one, other = plain[at].get("value"), injected[at].get("value")
-        if not isinstance(one, dict) or not isinstance(other, dict):
-            problems.append("%s: one of the two arms handed over no product at all (%r / %r)"
-                            % (plain[at]["label"], one, other))
-            continue
-        if one != other:
-            problems.append("%s: the two arms handed over two different products of the same version (%s != %s):"
-                            " turning the memory off must not change the value"
-                            % (plain[at]["label"], json.dumps(one), json.dumps(other)))
-    return problems
-
-
-def dump_of(injected):
-    """一趟 gizmo_dump：它点名要那一次编辑之后的产物，报告落在盘上，stderr 是产品自己那一份。"""
-    path = os.path.join(TMP, "dump-%s.json" % ("injected" if injected else "plain"))
+def dump_of(name):
+    """一趟 gizmo_dump：它点名要那一次编辑之后的产物，报告落在盘上。"""
+    path = os.path.join(TMP, "dump-%s.json" % name)
     os.makedirs(TMP, exist_ok=True)
     if os.path.isfile(path):
         os.remove(path)
     env = dict(os.environ)
-    for name in once.INJECTIONS:
-        env.pop(name, None)
-    if injected:
-        env[INJECTION] = "1"
+    for one in once.INJECTIONS:
+        env.pop(one, None)
     proc = subprocess.run([CLI, "gizmo_dump", "--output", path, "--model", ground_truth.require_miku(),
                            "--motion", ground_truth.require_lamb(), "--frame", "6", "--op", DIVERGE_OP],
                           capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, cwd=ROOT)
@@ -109,99 +63,75 @@ def dump_of(injected):
         with open(path, encoding="utf-8") as handle:
             document = json.load(handle)
     if proc.returncode != 0 or document is None:
-        raise AssertionError("the gizmo dump did not run (rc=%d): %s"
-                             % (proc.returncode, fold(proc.stdout + proc.stderr)))
+        raise AssertionError("the gizmo dump %r did not run (rc=%d): %s"
+                             % (name, proc.returncode, fold(proc.stdout + proc.stderr)))
     products = []
     for result in document.get("results") or []:
         edit = result.get("edit") or {}
         if edit.get("wrote_edit"):
             products.append({BYTES_CELL: edit.get(BYTES_CELL), SHA_CELL: edit.get(SHA_CELL)})
-    return {"stderr": proc.stderr or "", "log": list(document.get("log") or []),
-            "products": products, "path": path}
+    return {"document": document, "products": products, "path": path}
 
 
 _DUMPS = {}
 
 
-def the_dump(injected):
-    if injected not in _DUMPS:
-        _DUMPS[injected] = dump_of(injected)
-    return _DUMPS[injected]
+def a_dump(name):
+    if name not in _DUMPS:
+        _DUMPS[name] = dump_of(name)
+    return _DUMPS[name]
 
 
-class TheMemoryIsTheOnlyDifferenceTest(unittest.TestCase):
-    """一、二、三：同一份判据，控制臂绿、注入臂红；两臂的值逐位相同。"""
+def product_problems(first, second):
+    """两趟交出的产物必须逐位相同，而且它不是空的：它判的是"一份产物一份值"。"""
+    problems = []
+    left, right = first.get("products") or [], second.get("products") or []
+    if not left or not right:
+        return ["one of the two runs wrote no product at all (%r / %r): there is nothing to compare"
+                % (left, right)]
+    if len(left) != len(right):
+        return ["the two runs wrote %d and %d products: they are not the same run" % (len(left), len(right))]
+    for at in range(len(left)):
+        one, other = left[at], right[at]
+        for where, product in (("the first run", one), ("the second run", other)):
+            if not isinstance(product.get(BYTES_CELL), int) or product.get(BYTES_CELL) <= 0:
+                problems.append("%s: product %d is %r byte(s) long, and a product it wrote is not empty"
+                                % (where, at, product.get(BYTES_CELL)))
+            if not isinstance(product.get(SHA_CELL), str) or not HEX64.match(product.get(SHA_CELL) or ""):
+                problems.append("%s: product %d carries %r where its sha256 is 64 lowercase hex digits"
+                                % (where, at, product.get(SHA_CELL)))
+        if one != other:
+            problems.append("product %d of the same edit is %s in one run and %s in the other"
+                            % (at, json.dumps(one), json.dumps(other)))
+    return problems
 
-    def test_the_control_arm_holds_one_encode_per_version(self):
-        problems = once.once_per_version_problems(the_plain_arm())
+
+class TheTwoRunsHandOverOneProductTest(unittest.TestCase):
+    """一、二：两趟同一份产物；改坏那一格必红并点名第几份。"""
+
+    def test_two_runs_of_the_same_edit_hand_over_the_same_product(self):
+        first = a_dump("first")
+        second = a_dump("second")
+        problems = product_problems(first, second)
         self.assertEqual(problems, [], "\n".join(problems))
-        print("[T350] A: the control arm's calls %r"
-              % ([record["calls"] for record in the_plain_arm()],))
+        print("[T350] A: the dump's product %s bytes sha256=%s (both runs)"
+              % (first["products"][0][BYTES_CELL], str(first["products"][0][SHA_CELL])[:16]))
 
-    def test_the_injection_takes_the_memory_away_and_that_criterion_goes_red(self):
-        self.assertEqual(once.once_per_version_problems(the_plain_arm()), [],
-                         "the control arm is not green: the counter-proof would spin on nothing")
-        injected = the_injected_arm()
-        red = once.once_per_version_problems(injected)
-        self.assertTrue(red, "with the memory switched off, a second naming of one version encodes the product"
-                            " again and the criterion is still judged as remembering it")
-        self.assertIn(injected[1]["label"], " | ".join(red),
-                      "when it goes red it has to name the bracket it judged: %s" % red)
-        self.assertIn("expected 0", " | ".join(red),
-                      "when it goes red it has to say how many it expected: %s" % red)
-        self.assertIn("got 1", " | ".join(red),
-                      "when it goes red it has to say what it got: %s" % red)
-        print("[T350] B: injected calls %r -> %s"
-              % ([record["calls"] for record in injected], red[0][:260]))
-
-    def test_the_two_arms_hand_over_the_same_bytes(self):
-        problems = same_values_problems(the_plain_arm(), the_injected_arm())
-        self.assertEqual(problems, [], "\n".join(problems))
-        print("[T350] C: plain %r / injected %r"
-              % ([(record["value"] or {}).get(SHA_CELL, "")[:16] for record in the_plain_arm()],
-                 [(record["value"] or {}).get(SHA_CELL, "")[:16] for record in the_injected_arm()]))
-
-
-class TheProductSaysTheInjectionIsOnTest(unittest.TestCase):
-    """四：注入那一行在产品自报里；同一趟 dump 在盘上的产物两臂逐位相同。"""
-
-    def test_the_injection_line_is_the_product_s_own(self):
-        injected = the_dump(True)
-        plain = the_dump(False)
-        said = [line for line in plain["log"] + injected["log"] + injected["stderr"].splitlines()
-                if WARN_PREFIX in line and TEST_INJECTION in line]
-        said_in_injected = [line for line in injected["log"] + injected["stderr"].splitlines()
-                            if WARN_PREFIX in line and TEST_INJECTION in line]
-        self.assertTrue(said_in_injected,
-                        "the injected run names no [WARN] ... TEST INJECTION line at all (stderr %r, log %r)"
-                        % (fold(injected["stderr"]), injected["log"][-3:]))
-        self.assertIn(INJECTION, "\n".join(said),
-                      "the injected run's warning does not name %s, so the two arms are not one difference: %s"
-                      % (INJECTION, fold("\n".join(said))))
-        self.assertNotIn(INJECTION, "\n".join(plain["stderr"].splitlines() + plain["log"]),
-                         "the run without the injection names %s too, so the two arms are not one difference"
-                         % INJECTION)
-        print("[T350] D: %s" % said[0][:260])
-
-    def test_the_dump_writes_the_same_product_in_both_arms(self):
-        plain = the_dump(False)
-        injected = the_dump(True)
-        self.assertTrue(plain["products"], "the dump wrote no product at all: %s" % json.dumps(plain["products"]))
-        problems = []
-        if len(plain["products"]) != len(injected["products"]):
-            problems.append("the two arms wrote %d and %d products: they are not the same run"
-                            % (len(plain["products"]), len(injected["products"])))
-        for at in range(min(len(plain["products"]), len(injected["products"]))):
-            one, other = plain["products"][at], injected["products"][at]
-            if not one.get(SHA_CELL) or not one.get(BYTES_CELL):
-                problems.append("product %d of the plain arm is empty (%s): the criterion would spin on nothing"
-                                % (at, json.dumps(one)))
-            if one != other:
-                problems.append("product %d of the same edit is %s with the memory and %s without it"
-                                % (at, json.dumps(one), json.dumps(other)))
-        self.assertEqual(problems, [], "\n".join(problems))
-        print("[T350] E: the dump's product %s bytes sha256=%s (both arms)"
-              % (plain["products"][0][BYTES_CELL], str(plain["products"][0][SHA_CELL])[:16]))
+    def test_a_product_that_moved_one_character_is_red(self):
+        first = a_dump("first")
+        second = a_dump("second")
+        self.assertEqual(product_problems(first, second), [],
+                         "the control arms are not green: the counter-proof would spin on nothing")
+        doctored = json.loads(json.dumps(second))
+        value = str(doctored["products"][0].get(SHA_CELL))
+        if not HEX64.match(value):
+            raise AssertionError("this arm cannot change a digit of %r: the product carries no sha256" % (value,))
+        doctored["products"][0][SHA_CELL] = value[:-1] + ("0" if value[-1] != "0" else "1")
+        red = product_problems(first, doctored)
+        self.assertTrue(red, "a product that hands over another sha256 for the same edit is still judged as the"
+                             " same product")
+        self.assertIn("product 0", " ".join(red))
+        print("[T350] B: %s" % red[0][:200])
 
 
 if __name__ == "__main__":

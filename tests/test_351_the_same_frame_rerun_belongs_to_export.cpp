@@ -112,11 +112,6 @@ ArmReading run_arm(const std::string &name, const std::string &preview, const st
     reading.reason = sample.world_rebuild_reason;
     reading.rewinds = session.rewinds() - rewinds_before;
     reading.world_frame = session.world_frame();
-    //   产品自己那一行警告（注入时才有）照原样转给读者：这一支器械没有别的自报信道。
-    for (const std::string &line : session.log()) {
-        if (line.find("TEST INJECTION") != std::string::npos)
-            std::fprintf(stderr, "%s\n", line.c_str());
-    }
     return reading;
 }
 

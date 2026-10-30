@@ -8,6 +8,8 @@
 
 票 05 削过：原来这里钉的是1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 削过（票 12）：删掉的是「两条路各说一句话」这条措辞对账、PinIsReallyLive 那一整类反证、三处「会话开着/两条路一致」的重演。重新立：那件事实只在那条入口上存在。
+削过（票 08）：PinIsReallyLive 那一类第二次被删的是它最后的两条 —— 它们靠 $MMDM_SESSION_MODEL_NAIL=off 造出
+"钉子不响就把别的模型收下"那一跑，而那条注入已经不在产品里了；钉子响不响由 TheModelPinIsANailTest 直接判。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import ast
@@ -47,8 +49,6 @@ SHAPE_ACCEPTED = "json"
 SHAPE_REFUSED = "csv"
 NOT_ONE_BYTE = "not one byte was written"
 NOTHING_DONE = "nothing was done"
-PIN_INJECTION = "MMDM_SESSION_MODEL_NAIL"
-PIN_OFF = "off"
 NAME = "dump_bones"
 OUTPUT = "output"
 PIN = "model"
@@ -80,10 +80,6 @@ def fold(text, limit=1400):
 BONE = "全ての親"
 
 
-def digest_of(stage, name):
-    return hashing.sha256_file(os.path.join(stage, name))
-
-
 def os_path(*parts):
     path = os.path.join(TMP, *parts)
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -113,7 +109,7 @@ def run_gui(*argv, **kwargs):
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
     env["QT_QPA_PLATFORM"] = "offscreen"
     env["MMDM_DATA_DIR"] = os.path.join(TMP, "data")
-    for name in ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_UI_LANG", "MMDM_UI_LANG_CLICKS", PIN_INJECTION):
+    for name in ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_UI_LANG", "MMDM_UI_LANG_CLICKS"):
         env.pop(name, None)
     env.update(extra)
     return subprocess.run([environment.exe, *argv], capture_output=True, text=True,
@@ -355,7 +351,7 @@ for name in PRODUCT_LIST:
 DRIVE_FIELDS = {}
 
 
-def drive_launch(env_extra=None, label="t129"):
+def drive_launch(label="t129"):
     stage = os.path.join(TMP, "drive-" + label)
     os.makedirs(stage, exist_ok=True)
     script = os.path.join(stage, "drive.py")
@@ -366,8 +362,6 @@ def drive_launch(env_extra=None, label="t129"):
                      .replace("BONE_NAME", repr(BONE)))
     env = {"T129_DIR": stage, "T129_MODEL": SESSION_MODEL, "T129_MOTION": SESSION_MOTION,
            "T129_OTHER": OTHER_MODEL}
-    if env_extra:
-        env.update(env_extra)
     proc = run_gui(SCRIPT_ENTRY, "--script", script, "--model", SESSION_MODEL,
                    "--motion", SESSION_MOTION, env=env)
     if proc.returncode != 0:
@@ -665,27 +659,6 @@ class TheDeclarationTableSaysWhichPathTakesWhatTest(unittest.TestCase):
         self.assertFalse(params.get(PIN, {}).get("required"),
                          "naming a model must be optional on the interactive path (the headless path's own"
                          " requirement is its own refusal): %r" % params.get(PIN))
-
-
-class ThePinIsReallyLiveTest(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        cls.fields, cls.stage = drive_launch({PIN_INJECTION: PIN_OFF}, label="injected")
-
-    def test_with_the_cell_dropped_the_wrong_model_is_silently_adopted(self):
-        self.assertEqual(self.fields.get("FACE_PIN_WRONG", []), [],
-                         "the pin fired although %s=%s was set: %r"
-                         % (PIN_INJECTION, PIN_OFF, self.fields.get("FACE_PIN_WRONG")))
-        reading = only(self.fields, "READING_PIN_WRONG")
-        self.assertIn("frame", reading,
-                      "the wrong model was adopted and the call did not run: %r" % reading)
-
-    def test_the_rest_of_the_run_is_unaffected_by_that_drop(self):
-        self.assertEqual(digest_of(self.stage, "new.jsonl"),
-                         digest_of(DRIVE_FIELDS["stage"], "new.jsonl"),
-                         "dropping the pin cell changed the product the interactive path writes")
-
 
 
 if __name__ == "__main__":

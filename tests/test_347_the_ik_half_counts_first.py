@@ -14,9 +14,9 @@
    求值的帧数，也就是"每个控制器每帧至多采一次"（改前是每帧三次：目标读两遍、极向量再一遍），并且确实采到了
    （> 0）；新建采样器 0 次（这一半借求值器自己那一份，改前每帧三次），整份姿态仍复制了（解算器要它，> 0）。
 三、摘要行把那几格印出来，数与报告里的同数（一格读数两张脸不许互相矛盾）。
-四、反证一（产品级注入 $MMDM_IK_HALF_ALWAYS_COPIES=1：把早退去掉）：第一条必红，点名判什么 / 期望什么 /
-   实际拿到什么；同一条注入臂的每一帧 pose_sha256、每一格 model_usage、其余 IK 格与不注入那一臂逐位相同——
-   注入只多付一次整份姿态的复制，不改任何一个字节的答案。
+四、反证一（改答案里的值）：把只带 model 约束那一份读数里的整份姿态复制数改成 1（"先复制再数约束"那个
+   形状），第一条必红并点名判什么 / 期望什么 / 实际拿到什么；改坏只动那一格——每一帧 pose_sha256 与其余
+   每一格逐位相同。
 五、反证二（改答案里的值）：把采样次数改成两倍求值次数，第二条必红。
 
 期望值从哪来：帧数来自产品自己的 evaluations（这一趟站过几帧），采样次数来自这一半自己的读数，图里有多少条
@@ -59,11 +59,7 @@ STILL = "single-leg-ik"
 STILL_MOTION = "ik-toggle-on-nocam.vmd"
 LAST_CONTROLLER_FRAME = 15
 
-INJECTIONS = ("MMDM_IK_HALF_ALWAYS_COPIES", "MMDM_MODEL_FK_FROZEN", "MMDM_MODEL_COUNTS_FROM_THE_BATCH",
-              "MMDM_MODEL_POSE_SERIAL_FROM_THE_BATCH", "MMDM_MODEL_SLOTS_FROM_THE_BATCH",
-              "MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS",
-              "MMDM_RESTORE_BYPASS", "MMDM_TAKEOVER_BYPASS", "MMDM_TIMELINE_TIME_BASE",
-              "MMDM_AFTER_PHYSICS_WHOLE_TREE")
+INJECTIONS = ("MMDM_TIMELINE_TIME_BASE",)
 WHOLE_NUMBER = re.compile(r"(?P<name>[a-z_]+)=(?P<value>-?\d+)")
 
 
@@ -239,7 +235,7 @@ _RUNS = {}
 def a_run(tag):
     if tag in _RUNS:
         return _RUNS[tag]
-    graph = a_model_only_graph() if tag in ("model-only", "model-only-injected") else a_controller_graph()
+    graph = a_model_only_graph() if tag == "model-only" else a_controller_graph()
     argv = ("--model", os.path.join(FIXTURES, STILL + ".pmx"), "--motion", os.path.join(FIXTURES, STILL_MOTION),
             "--profile", "none", "--no-frame-cache", "--ik-graph", graph,
             "--scrub", "0,%d" % LAST_CONTROLLER_FRAME)
@@ -247,14 +243,8 @@ def a_run(tag):
         run = a_dump("model-only", ("--model", os.path.join(FIXTURES, STILL + ".pmx"), "--motion",
                                     os.path.join(FIXTURES, STILL + ".vmd"), "--profile", "none", "--no-frame-cache",
                                     "--ik-graph", graph, "--scrub", "0,1"))
-    elif tag == "model-only-injected":
-        run = a_dump("model-only-injected", ("--model", os.path.join(FIXTURES, STILL + ".pmx"), "--motion",
-                                             os.path.join(FIXTURES, STILL + ".vmd"), "--profile", "none",
-                                             "--no-frame-cache", "--ik-graph", graph, "--scrub", "0,1"),
-                     env=clean_environment(MMDM_IK_HALF_ALWAYS_COPIES="1"))
-    elif tag in ("controller", "controller-injected"):
-        env = clean_environment(MMDM_IK_HALF_ALWAYS_COPIES="1") if tag.endswith("injected") else clean_environment()
-        run = a_dump(tag, argv, env=env)
+    elif tag == "controller":
+        run = a_dump(tag, argv)
     else:
         raise AssertionError("no such arm: %r" % (tag,))
     run["graph"] = graph
@@ -292,71 +282,37 @@ class TheIkHalfCountsFirstTest(unittest.TestCase):
                                                  "ik_half_controller_samples")))
 
 
-class TheEarlyReturnCanGoRedTest(unittest.TestCase):
-    """四：把早退去掉（产品级注入），第一条必红；其余每一格与每一帧的字节逐位相同。"""
+class TheCopyBeforeTheCountIsRedTest(unittest.TestCase):
+    """四：把整份姿态复制数改成 1（"先复制再数约束"那个形状），第一条必红；其余每一格与每一帧逐位相同。"""
 
-    @classmethod
-    def setUpClass(cls):
-        cls.plain = a_run("model-only")
-        cls.injected = a_run("model-only-injected")
-
-    def test_the_injection_says_what_it_is(self):
-        self.assertIn("TEST INJECTION", self.injected["stderr"],
-                      "the injected run printed no '[WARN] ... TEST INJECTION ...' line, so a run with the early"
-                      " return removed cannot be told from a normal one:\n%s" % self.injected["stderr"])
-        self.assertIn("MMDM_IK_HALF_ALWAYS_COPIES", self.injected["stderr"])
-
-    def test_the_zero_arm_is_red_under_the_injection(self):
-        red = zero_arm_problems(self.injected["document"], "the injected run", self.injected["graph"])
-        self.assertTrue(red, "a run whose IK half copies the whole pose before it counts the constraints is still"
-                             " judged as paying nothing")
+    def test_the_zero_arm_is_red_when_the_copy_is_reported(self):
+        plain = a_run("model-only")
+        doctored = json.loads(json.dumps(plain["document"]))
+        doctored["ik_half_pose_copies"] = 1
+        red = zero_arm_problems(doctored, "a reading that copies before it counts", plain["graph"])
+        self.assertTrue(red, "a reading whose IK half copies the whole pose before it counts the constraints is"
+                             " still judged as paying nothing")
         joined = " ".join(red)
         self.assertIn("whole pose", joined)
         self.assertIn("expected 0", joined)
         print("[T347] D: %s" % red[0][:200])
 
-    def test_the_injection_changes_nothing_but_the_copy(self):
-        plain = reading_face(self.plain["document"])
-        injected = reading_face(self.injected["document"])
-        self.assertEqual(plain, injected,
-                         "the two arms of the injection differ in a cell other than ik_half_pose_copies: the early"
-                         " return is supposed to save that copy and nothing else")
-        plain_poses = [sample.get("pose_sha256") for sample in self.plain["document"].get("requests") or []]
-        injected_poses = [sample.get("pose_sha256") for sample in self.injected["document"].get("requests") or []]
+    def test_the_doctored_reading_moves_one_cell(self):
+        plain = a_run("model-only")
+        doctored = json.loads(json.dumps(plain["document"]))
+        doctored["ik_half_pose_copies"] = 1
+        left = reading_face(plain["document"])
+        right = reading_face(doctored)
+        self.assertEqual(left, right, "the doctored reading moved a cell other than ik_half_pose_copies: the copy"
+                                      " before the count is supposed to cost that one copy and nothing else")
+        plain_poses = [sample.get("pose_sha256") for sample in plain["document"].get("requests") or []]
+        doctored_poses = [sample.get("pose_sha256") for sample in doctored.get("requests") or []]
         self.assertTrue(plain_poses, "this arm stood on no frame, so there is no frame to compare byte for byte")
-        self.assertEqual(plain_poses, injected_poses,
-                         "the frames of the two arms are not the same bytes: the early return changed the pose")
+        self.assertEqual(plain_poses, doctored_poses,
+                         "the doctored reading's frames moved: only the copy count is changed")
         print("[T347] E: %d frame(s) byte-identical; %d cell(s) identical but ik_half_pose_copies (%r vs %r)"
-              % (len(plain_poses), len(plain), self.plain["document"].get("ik_half_pose_copies"),
-                 self.injected["document"].get("ik_half_pose_copies")))
-
-    def test_the_solving_half_is_untouched_by_the_injection(self):
-        """两臂的 outcome 与 residual：同一条约束在注入臂上解出同一份答案。"""
-        answers = {}
-        for tag, env in (("plain", None), ("injected", clean_environment(MMDM_IK_HALF_ALWAYS_COPIES="1"))):
-            report = work("controller-%s.gizmo.json" % tag)
-            proc = run_cli("gizmo_dump", "--model", os.path.join(FIXTURES, STILL + ".pmx"), "--motion",
-                           os.path.join(FIXTURES, STILL_MOTION), "--frame", "0", "--profile", "none",
-                           "--ik-graph", a_controller_graph(), "--viewport-size", "320x200", "--op", "select:3",
-                           "--output", report, env=env)
-            if proc.returncode != 0:
-                raise AssertionError("gizmo_dump %r ended rc=%d: %s\n%s" % (tag, proc.returncode, proc.stdout,
-                                                                             proc.stderr))
-            with open(report, encoding="utf-8") as handle:
-                document = json.load(handle)
-            results = document.get("results") or []
-            if not results:
-                raise AssertionError("%s: the answer carries no result, so there is no outcome to compare" % tag)
-            answers[tag] = results[0].get("ik")
-        self.assertEqual(answers["plain"].get("chains"), answers["injected"].get("chains"),
-                         "the two arms report different chains (outcome / residual / end / goal): the early return"
-                         " changed the answer")
-        self.assertEqual(answers["plain"].get("residual"), answers["injected"].get("residual"))
-        self.assertEqual(answers["plain"].get("pose_sha256"), answers["injected"].get("pose_sha256"))
-        self.assertEqual(answers["plain"].get("solved"), answers["injected"].get("solved"))
-        print("[T347] F: outcome=%r residual=%r solved=%r pose=%s on both arms"
-              % (answers["plain"].get("chains")[0].get("outcome"), answers["plain"].get("residual"),
-                 answers["plain"].get("solved"), (answers["plain"].get("pose_sha256") or "")[:16]))
+              % (len(plain_poses), len(left), plain["document"].get("ik_half_pose_copies"),
+                 doctored.get("ik_half_pose_copies")))
 
     def test_a_reading_that_samples_twice_a_frame_is_red(self):
         document = json.loads(json.dumps(a_run("controller")["document"]))

@@ -80,10 +80,7 @@ TWINS = ((0, 1), (3, 4), (4, 5))
 #: 这一次真写动了产物的字节：它前后那两次点名交出的值必须不同。
 MOVED = (1, 3)
 #: 这一族里能被另一条判据带进来的注入：两臂都从干净的环境起步（这一票自己那个在 tests/test_350 里显式传进去）。
-INJECTIONS = ("MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS",
-              "MMDM_RESTORE_BYPASS", "MMDM_TAKEOVER_BYPASS", "MMDM_TIMELINE_CACHE_CORRUPT",
-              "MMDM_TIMELINE_TIME_BASE", "MMDM_MODEL_IDENTITY_FROM_POSITION",
-              "MMDM_EDIT_DIGEST_FORGOTTEN", "MMDM_PRODUCT_EVIDENCE_FORGOTTEN")
+INJECTIONS = ("MMDM_TIMELINE_TIME_BASE",)
 
 
 def fold(text, limit=1000):

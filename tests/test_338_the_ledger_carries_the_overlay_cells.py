@@ -43,8 +43,7 @@ SKELETON = ({"name": "root", "flags": models.PLAIN, "pos": (0.0, 0.0, 0.0), "par
             {"name": "one", "flags": models.STILL, "pos": (-9.0, 6.0, 0.0), "parent": 0},
             {"name": "two", "flags": models.PLAIN, "pos": (-3.0, 10.0, 0.0), "parent": 1},
             {"name": "three", "flags": models.STILL, "pos": (3.0, 12.0, 0.0), "parent": 2})
-INJECTIONS = ("MMDM_OVERLAY_SKIP_CROSSES", "MMDM_OVERLAY_EXPAND_EVERY_DRAW", "MMDM_VIEWPORT_POSE_IDENTITY",
-              "MMDM_RHI_BACKEND")
+INJECTIONS = ("MMDM_RHI_BACKEND")
 MARK = "T338 "
 TAG = re.compile(r"^" + MARK + r"(?P<tag>[A-Z-]+) (?P<name>\S+) (?P<json>\{.*\})$")
 CELLS = ("bone_overlay_beats", "bone_overlay_rebuilds", "bone_overlay_capacity_bytes")

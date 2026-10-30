@@ -139,13 +139,11 @@ WINDOW_COLD_START_BUDGETS = {
         " and it cannot share anything with the background host: 'the two answers are the same byte for"
         " byte outside the process cells' has to be read from two processes, so a second host is the"
         " minimum (a fresh launch would be yet another host, not the same one)"),
-    "test_129_one_name_two_paths": (4, "one name with two paths: the four launches cannot share a window."
+    "test_129_one_name_two_paths": (3, "one name with two paths: the three launches cannot share a window."
         " ONE script entry runs both faces of that name in the same session (the bytes they write, the"
         " refused switches of the other path, the shape switch's two values, the pin's three values, and"
         " one answer per path so the data half of each can be read), which is why the window is where the"
-        " whole string lives. ONE more script entry carries the pin's counter-proof switch"
-        " ($MMDM_SESSION_MODEL_NAIL is read once when the process starts, so it cannot ride along with the"
-        " control arm's launch). ONE window probe drives the console front end's own invoke. ONE offscreen"
+        " whole string lives. ONE window probe drives the console front end's own invoke. ONE offscreen"
         " control port answers run_operator on both paths. The headless path's readings (the recorded"
         " sha256 and the six refusals) start no window at all: mmdm.exe does not link Qt"),
     "test_132_typed_operator_parameters": (2, "the parameter type grid: ONE offscreen control port"
@@ -561,14 +559,14 @@ WINDOW_COLD_START_BUDGETS = {
         " one; the entry help is one; and the arm that names the refused operator is the same run as that refusal. The"
         " two-arm comparison against the frozen build used to cost two more: it is a one-off acceptance, read once and"
         " recorded in the ticket and the ADR, not a test"),
-    "test_183_a_call_is_a_reading_or_a_doing": (3, "THREE launches of the window program, and none of them"
-        " can share another: ONE machine-readable exit (the per-operator reading cell is a link-time fact, so it"
-        " is only readable inside the program that has the interface layer's operators), ONE offscreen python"
-        " entry that calls every parameterless invoke operator once and prints each call's own conclusion"
-        " together with the session account's own count before and after it, and ONE offscreen python entry"
-        " started with the two counter-proof injections (each of those two cells is read once per process, so"
-        " they cannot ride along with the plain launch). 3 is what the worker's own counter reads: every"
-        " counter-proof of that module besides those two is arithmetic over readings the worker builds itself"),
+    "test_183_a_call_is_a_reading_or_a_doing": (2, "TWO launches of the window program, and they cannot share"
+        " another: ONE machine-readable exit (the per-operator reading cell is a link-time fact, so it is only"
+        " readable inside the program that has the interface layer's operators), and ONE offscreen python entry"
+        " that calls every parameterless invoke operator once and prints each call's own conclusion together with"
+        " the session account's own count before and after it. The third launch carried the two counter-proof"
+        " injections; both of those injections are gone from the product (ticket 02/03), so the launch went with"
+        " them. 2 is what the worker's own counter reads: every counter-proof of that module is arithmetic over"
+        " readings the worker builds itself"),
     "test_193_the_ik_graph_comes_from_the_model": (1, "ONE launch of the window program, and it cannot be"
         " shared with anything: the whole window route is one offscreen python entry that presses the menu row,"
         " grabs an IK handle on the viewport's own pixels and saves project files between the steps, so every"
@@ -598,12 +596,11 @@ WINDOW_COLD_START_BUDGETS = {
         " through the gpu renderer into a file, and both pictures are read against the marker centres that"
         " same session projects. A second launch would be a second camera, so the two copies would no longer"
         " be read at the same places"),
-    "test_270_the_fixed_axis_bone_draws_a_cross": (2, "the cross: TWO launches, and the second one cannot"
-        " share the first. ONE offscreen window carries the four-tier skeleton and the copy of it that holds"
-        " only the fixed-axis bones; every reading and every picture number comes from that session's own"
-        " projection and its own frame. The other runs the same skeleton under $MMDM_OVERLAY_SKIP_CROSSES=1,"
-        " which is a per-process injection: a counter-arm that told the same window to stop drawing crosses"
-        " would be telling the arm before it as well"),
+    "test_270_the_fixed_axis_bone_draws_a_cross": (1, "the cross: ONE launch, and it is the whole module. The"
+        " offscreen window carries the four-tier skeleton and the copy of it that holds only the fixed-axis"
+        " bones; every reading and every picture number comes from that session's own projection and its own"
+        " frame. Its counter-arm changes one cell of that session's own reading (the count of crosses is"
+        " written to 0), which costs no window at all"),
     "test_250_the_gesture_keeps_its_keys_wherever_the_focus_is": (1, "the keys: ONE offscreen window carries the"
         " whole string (the table reading, the keyboard handed to the structure view once, and every press after"
         " it); what it judges is one live widget's key route and the one gesture entry those keys land on, and a"
@@ -882,16 +879,14 @@ WINDOW_COLD_START_BUDGETS = {
         " same frame again, one edit that names only model 1) and every cell it judges is that window's own upload"
         " ledger, which is refused by name where no RHI ever receives a batch - a host with no window has no such"
         " cell. The two-model project itself is written by the command line program, which starts no window at all"),
-    "test_356_the_two_views_share_one_row_model": (3, "the two views' row model: THREE launches, and none of them"
-        " can share another. ONE real-display window drags a bone handle with real pointer events (the pixel comes"
-        " from that window's own pick) and reads both panels' own build cell before and after it - a drag and the"
-        " two live widgets it runs under exist nowhere on a host with no window. The other TWO are the same script"
-        " under one injection each ($MMDM_ROW_MODEL_EVERY_ASK_BUILDS / $MMDM_ROW_MODEL_KEY_IS_THE_MERGED_VERSION):"
-        " each is read from the environment once when the process starts, so neither can ride along with the"
-        " control arm's launch, and the '[WARN] ... TEST INJECTION ...' line that says which one is on is only"
-        " readable on that program's own stderr (a host with no window runs its session in a detached process"
-        " whose stderr nobody reads). The two-model project is written by the command line program, which costs"
-        " this row no window"),
+    "test_356_the_two_views_share_one_row_model": (1, "the two views' row model: ONE launch, and it is the whole"
+        " module. One real-display window drags a bone handle with real pointer events (the pixel comes from that"
+        " window's own pick) and reads both panels' own build cell before and after it - a drag and the two live"
+        " widgets it runs under exist nowhere on a host with no window. The other two launches this row used to"
+        " carry were the product's two row-model injections"
+        " ($MMDM_ROW_MODEL_EVERY_ASK_BUILDS / $MMDM_ROW_MODEL_KEY_IS_THE_MERGED_VERSION); both are gone from the"
+        " product (ticket 02), so their launches went with them. The two-model project is written by the command"
+        " line program, which costs this row no window"),
 }
 
 WINDOWLESS_HOST_MODULES = {
@@ -1125,7 +1120,7 @@ WINDOW_HOST_REASONS = {
     "test_126_the_account_and_the_front_end_record": "[window-run] three launches: one window probe drives the script and reads the live status-bar cell (the account and record deltas, the summary counts), one offscreen window of that same program whose port answers run_script (the account's slice in the run answer) and one run_operator for the count, and one more window probe drives the host face's own fifteen calls (the six view-state ones and the nine bookkeeping ones, ticket 06) - those columns are read off the probe's own call-by-call cells, which only that program prints, and that script cannot be folded into the first probe (it has to stay the green string whose counter is one line per call). Every counter-proof of this module is arithmetic over those readings and starts no window at all",
     "test_127_the_answer_says_it_refused": "[window-run] four launches and no two of them can share a window: one offscreen window of that program runs the whole string as scripts, two arms are the same program started with $MMDM_OPERATOR_ANSWER_REFUSAL (read once when the process starts, so each value needs a launch of its own), and the fourth is its script entry, whose refusal escapes as the process code - a process code is only readable from an entry of its own",
     "test_128_two_python_exports": "[window-run] five mmdm_gui.exe launches (the machine-readable exit, the script entry in a working directory, the same exit again under a platform name Qt cannot initialise, and one that really does build a window): the object under test is the window program's python export",
-    "test_129_one_name_two_paths": "[window-run] four launches: two are the window program's script entry (one runs both faces in one session, one carries the pin's counter-proof switch), one is a window probe that drives the console front end's own invoke, and one is an offscreen window of that program whose port answers run_operator on both paths",
+    "test_129_one_name_two_paths": "[window-run] three launches: one is the window program's script entry (it runs both faces of that name in one session), one is a window probe that drives the console front end's own invoke, and one is an offscreen window of that program whose port answers run_operator on both paths",
     "test_130_quit_with_save_prompt": "[window-run] the quit prompt is a modal inside a real window and the menu row is what triggers the built-in script: each of the eight launches reads one step of that one session's own history",
     "test_144_the_cursor_parks_on_the_old_frame_or_the_named_one": "[window-run] the reading is the window program's own probe rows: the cursor after an op comes off the [STEP] line the probe prints once that op has returned, and the frame the answer named comes off the [PIXEL-OF] line printed right after it - the object under test is that string of ops as that program runs it (a host with no window answers an operator face, not this string), and every counter-proof of the module is arithmetic over those readings",
     "test_132_typed_operator_parameters": "[window-run] two launches: one offscreen window of that program answers the ill-shaped value on both execution paths, and its script entry carries a refusal that escapes as the process code - that entry is a process of its own, and its code cannot be read off the port's window",
@@ -1352,8 +1347,8 @@ WINDOW_HOST_REASONS = {
     "test_270_the_fixed_axis_bone_draws_a_cross": "[window-run] what it judges is pixels: where a cross's"
         " two strokes sit, how wide they are, how far they reach, and what the middle run of a row through"
         " the centre measures. The gpu renderer is the only one that draws this layer, and it needs a real"
-        " display and an RHI; a host with no widget paints nothing. TWO launches: the four tiers in one, the"
-        " counter-arm's injection in the other",
+        " display and an RHI; a host with no widget paints nothing. ONE launch: the four tiers and the"
+        " fixed-axis-only copy in it, and the counter-arm is arithmetic over that same run's reading",
     "test_231_the_marker_wears_the_colours_of_its_bone": "[window-run] what it judges is pixels: the exact"
         " colour of a marker's stroke band, gap band and solid, and every pixel of a selected bone's line."
         " Those colours exist only where the gpu renderer drew the layer, on the host with a real display and"

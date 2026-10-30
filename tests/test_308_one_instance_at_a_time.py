@@ -13,8 +13,8 @@
    （那一份的第二块），不是 2。
 二、两条实例各带一份资产几何（两个号）：第一拍两条都写、后面两拍两条都不写 —— 每一条的字节按它自己那份
    几何认了回来，没有串成别人的。
-三、反证（产品级注入 $MMDM_VIEWPORT_POSE_IDENTITY_FROM_THE_BATCH=1）：逐实例身份退回整批号，第一条必红
-   （写入涨 2、新分配的块涨 2）；同一份判据在不注入时是绿的。另加一条改答案里的值。
+三、反证（改答案里的值）：把一份好读数改成"写入涨 2、新分配的块也涨 2"（逐实例身份退回整批号那个形状），
+   第一条必红。
 
 期望值从哪来：场景里有几条实例由读数自己那两格（instances / model_order）回答；"这一根骨没有轨"由动作文件
 的字节回答（fixture_bytes）；两条实例各是另一份资产由产品自己报的 asset_geometry_id 回答。
@@ -65,13 +65,7 @@ POSITION = "0.1,0,0"
 FIRST_IDENTITY = "#1"
 SECOND_IDENTITY = "#2"
 SECOND_IDENTITY_NUMBER = 2
-BATCH_INJECTION = "MMDM_VIEWPORT_POSE_IDENTITY_FROM_THE_BATCH"
-INJECTIONS = ("MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS",
-              "MMDM_RESTORE_BYPASS", "MMDM_TAKEOVER_BYPASS", "MMDM_TIMELINE_CACHE_CORRUPT",
-              "MMDM_TIMELINE_TIME_BASE", "MMDM_MODEL_IDENTITY_FROM_POSITION",
-              "MMDM_MODEL_COUNTS_FROM_THE_BATCH", "MMDM_MODEL_SLOTS_FROM_THE_BATCH",
-              "MMDM_MODEL_POSE_SERIAL_FROM_THE_BATCH", "MMDM_VIEWPORT_POSE_IDENTITY",
-              "MMDM_VIEWPORT_CORRUPT_VERTEX", "MMDM_ASSET_KEY_FROM_PATH_ONLY", BATCH_INJECTION)
+INJECTIONS = ("MMDM_TIMELINE_TIME_BASE",)
 SKIN_CELLS = re.compile(r"skin_count=(?P<count>\d+) skin_count_by_model=(?P<rows>-|[0-9]+(?:,[0-9]+)*)")
 #: 顶点池那三格（合计：一份实例一池，数的是全部池子）。
 POOL_CELLS = re.compile(r"vertex_buffer_writes=(?P<writes>\d+) vertex_buffer_allocations=(?P<allocations>\d+) "
@@ -191,11 +185,11 @@ def strip_the_injections():
         os.environ.pop(name, None)
 
 
-def measure_the_edit(injection=False):
+def measure_the_edit():
     """两模型工程：读两拍 -> 给模型 1 写一个键 -> 再读一拍。"""
-    label = "t308-edit" + ("-injected" if injection else "")
+    label = "t308-edit"
     strip_the_injections()
-    host = PortOnAHostWithNoWindow(label, env={BATCH_INJECTION: "1"} if injection else None)
+    host = PortOnAHostWithNoWindow(label)
     try:
         opened = ask(host, "open_project", path=the_two_model_project())
         if not opened.get("ok"):
@@ -232,10 +226,10 @@ def measure_the_two_assets():
         host.close()
 
 
-def the_edit_run(injection=False):
-    if injection not in _EDIT:
-        _EDIT[injection] = measure_the_edit(injection)
-    return _EDIT[injection]
+def the_edit_run():
+    if "edit" not in _EDIT:
+        _EDIT["edit"] = measure_the_edit()
+    return _EDIT["edit"]
 
 
 def the_two_asset_run():

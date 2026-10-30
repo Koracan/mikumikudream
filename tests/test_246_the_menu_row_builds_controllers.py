@@ -78,8 +78,7 @@ CONSTRAINT_INDEX = re.compile(r"constraint\.(\d+)\.")
 CONSTRAINT_COUNT = re.compile(r"wrote (?P<path>\S+) \((?P<bytes>\d+) bytes?, (?P<constraints>\d+) constraint")
 TIP_LINE = re.compile(r'^\[I18N\] .*? tip (?P<name>\S+)="(?P<text>.*)"$')
 TAG = re.compile(r"^(?P<tag>[A-Z]+) (?P<json>\{.*\})$")
-INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_UI_LANG_CLICKS", "MMDM_TIMELINE_CACHE_CORRUPT",
-              "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS", "MMDM_OPERATOR_NO_ACCOUNTING")
+INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_UI_LANG_CLICKS",)
 
 SCRIPT = """
 import json

@@ -104,9 +104,8 @@ def the_action_of(step):
     return step["op"][len(TRIGGER_LABEL):]
 
 
-INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_TIMELINE_SHRINK_LAST_FRAME",
-              "MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_TIME_BASE",
-              "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS")
+INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_TIMELINE_TIME_BASE",
+              )
 
 TMP = tmp_root.tmp_dir("t59-window-wiring")
 

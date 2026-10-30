@@ -8,8 +8,8 @@
   "并行只改谁来算，不改这一拍说了什么"就是这一句。
 二、两条模型发出同一个 code 时，只有一条留下，而且留下的是下标小的那一份（模型 0）的消息：这条消息
   点名它自己那根"从外部付与"的骨（名字由产品自己的 inspect 从那份 .pmx 读出），点不到模型 1 那一根。
-三、反证（产品级注入 $MMDM_MODEL_THREADS_WARNINGS_BY_FINISH=1：两条模型的警告按"谁先跑完"合并）：
-  留下的是模型 1 那条消息，第二条必红并点名两条消息各自的骨。同一份判据在不注入时是绿的。
+三、反证（改答案里的值：把留下的那一条换成模型 1 的）第二条必红并点名两条消息各自的骨。产品里只有一条路
+  （按模型下标合并），"按谁先跑完合并"那个形状从外面伪造不出来，所以那一臂换成了改读数。
 四、反证（改答案里的值：把序列里两条对调）第一条必红。
 
 预期值从哪来：那根骨的名字来自产品对那份 .pmx 自己的 inspect；"同一个 code 只留一条"由这一跑里那两条
@@ -29,7 +29,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 from test_311_the_parallel_arms_hand_over_the_same_bytes import (  # noqa: E402 —— 两臂与样机的唯一一份实现
-    BY_FINISH_ENV, FRAMES, GUEST_INDEX, PARALLEL_ENV, SERIAL_ENV, a_run, fold, names_of, run_arm)
+    FRAMES, GUEST_INDEX, PARALLEL_ENV, SERIAL_ENV, a_run, fold, names_of)
 
 SCALE = "small"
 
@@ -104,19 +104,28 @@ class TheWarningsKeepOneOrder(unittest.TestCase):
                  guest[0], guest[1], lines_about(parallel, guest[0])))
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_the_finish_order_injection_is_red(self):
+    def test_a_reading_whose_surviving_line_is_model_1s_is_red(self):
         guest = guest_names()
         control = arm("t311-small-parallel", PARALLEL_ENV)
-        injected = run_arm(SCALE, "t311-small-by-finish", BY_FINISH_ENV)
-        red = shared_code_problems(injected, guest, "the injected run")
-        self.assertTrue(red, "the models' warnings were merged in finish order and no judgement says which line"
-                             " survived a shared code: the small index does not win (%s)" % sequence(injected))
-        self.assertIn(guest[1], " ".join(red), "the red did not name model 1's bone '%s': %s"
-                      % (guest[1], "\n".join(red)))
         self.assertEqual(shared_code_problems(control, guest, "the control arm"), [],
                          "the control arm is not green: the counter-proof would spin on nothing")
-        print("[T312] C: injected %r -> %s"
-              % (lines_about(injected, guest[1]) or lines_about(injected, guest[0]), fold(red[0], 300)))
+        kept = lines_about(control, guest[0])
+        self.assertEqual(len(kept), 1, "the control arm carries %d line(s) about model 0's bone '%s', so there is"
+                                       " no line to swap" % (len(kept), guest[0]))
+        #   把留下的那一条换成模型 1 的：这正是"按谁先跑完合并"那个形状（模型 1 先跑完）。
+        dropped = lines_about(control, guest[1])
+        if dropped:
+            raise AssertionError("the control arm already carries a line about model 1's bone '%s', so this"
+                                 " counter-proof could not tell the two apart: %s" % (guest[1], sequence(control)))
+        swapped = dict((code, message.replace(guest[0], guest[1])) for code, message in kept)
+        doctored = {"warnings": [entry for entry in control["warnings"] if entry[0] != kept[0][0]]
+                                + [(kept[0][0], swapped[kept[0][0]])]}
+        red = shared_code_problems(doctored, guest, "a reading whose surviving line is model 1's")
+        self.assertTrue(red, "the models' warnings were merged in finish order and no judgement says which line"
+                             " survived a shared code: the small index does not win (%s)" % sequence(doctored))
+        self.assertIn(guest[1], " ".join(red), "the red did not name model 1's bone '%s': %s"
+                      % (guest[1], "\n".join(red)))
+        print("[T312] C: swapped %r -> %s" % (kept[0][1][:80], fold(red[0], 300)))
 
     def test_a_doctored_sequence_is_red(self):
         serial = arm("t311-small-serial", SERIAL_ENV)

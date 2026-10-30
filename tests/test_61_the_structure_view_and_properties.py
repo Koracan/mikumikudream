@@ -100,10 +100,8 @@ def drag_ops():
             call("gizmo_mouse", phase="move", x=drag[0], y=drag[1]),
             call("gizmo_mouse", phase="release", x=drag[0], y=drag[1])]
 
-INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_TIMELINE_SHRINK_LAST_FRAME",
-              "MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_TIME_BASE",
-              "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS", "MMDM_RESTORE_BYPASS",
-              "MMDM_TAKEOVER_BYPASS")
+INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_TIMELINE_TIME_BASE",
+              )
 
 HEX64 = r"[0-9a-f]{64}"
 
