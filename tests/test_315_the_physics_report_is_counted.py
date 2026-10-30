@@ -6,18 +6,18 @@
 
 一、探针读得到三族报告构建次数各一格（刚体 / 关节 / 骨），以及一个不构造报告就能答出的刚体条数；这个
    条数等于产品自己在 instances 那一格报的刚体之和。
-二、三格构建次数会动：有人要那一族时它大于 0，没人要时它是 0。探针要刚体与关节（它们在世界建起来时就
-   建了）也要骨（--bones 默认开着，帧里带骨行），探针只读条数那一趟（--frames 0：一帧也不驱动，世界没有
-   建起来）三格全 0，而刚体条数照样答得出同一个数。
-三、dump 同样读得到：开着物理的那一趟里刚体与关节两族建过（世界建起来了），骨那一族是 0（dump 从不问它）；
-   换成 --profile none 的那一趟（没有步进器、没有世界、一份报告都没建）三格全 0，而 physics_bodies 还是
-   同一个数 —— 这就是"只读条数的那条路"。
+二、三格构建次数会动：有人要那一族时它大于 0，没人要时它是 0。探针要报告（--bones 默认开着，帧里带
+   骨行，收尾还要刚体与关节），所以有世界的那一趟三格都大于 0；探针只读条数那一趟（--frames 0：一帧也不
+   驱动，世界没有建起来）三格全 0，而刚体条数照样答得出同一个数。
+三、dump 同样读得到：开着物理的那一趟里三格全 0（dump 从不问报告），而同一份读数里的 world_builds 说得出
+   这一趟真的建了世界 —— 建了世界却没建报告，正是"报告被点名才建"；换成 --profile none 的那一趟（没有
+   步进器、没有世界、一份报告都没建）三格全 0，而 physics_bodies 还是同一个数 —— 这就是"只读条数的那条路"。
 
-这一条的正控与反证都在同一份判据里成对：同一个刚体条数在两趟（有世界 / 没有世界）里必须相同，构建次数
-必须在有世界的那一趟里动、在没有世界的那一趟里是 0。所以那个 0 不是一枚天生的 0。
+这一条的正控与反证都在同一份判据里成对：同一个刚体条数在两趟（有世界 / 没有世界）里必须相同，三格在探针
+那一趟（有人要）里必须动、在只读条数的那一趟里必须是 0。所以那些 0 不是一枚天生的 0。
 
-不判什么：不判这些构建该不该发生（把两族改成懒的构建是后面那一票的事，这一票只把格加出来）；不判条数的
-大小（它是资产的刚体数，由产品另一格对账）；不读源码文本，不取钟。
+不判什么：不判三格在预览里为 0 这件事（那是票 11 的 test_363）；不判条数的大小（它是资产的刚体数，由产品
+另一格对账）；不读源码文本，不取钟。
 """
 import json
 import os
@@ -171,13 +171,15 @@ class TheReportBuildCountsAreReadable(unittest.TestCase):
         problems += section
         none_builds, none_section = builds_of(self.no_world, "the dump without a world")
         problems += none_section
-        for family in ("bodies", "joints"):
-            if not (builds.get(family) or 0) > 0:
-                problems.append("the dump with a world reads report_builds.%s=%r, expected more than 0: the world"
-                                " was built, and that family is built with it" % (family, builds.get(family)))
-        if builds.get("bones") != 0:
-            problems.append("the dump reads report_builds.bones=%r, expected 0: a dump never asks for the per-bone"
-                            " report, so nobody built it" % (builds.get("bones"),))
+        built = self.dump.get("world_builds")
+        if not isinstance(built, int) or isinstance(built, bool) or built < 1:
+            problems.append("the dump with a world reads world_builds=%r, expected at least 1: this arm needs a world"
+                            " that was really built, else the zeros below say nothing" % (built,))
+        for family in BUILD_CELLS:
+            if builds.get(family) != 0:
+                problems.append("the dump with a world reads report_builds.%s=%r, expected 0: a dump asks for no"
+                                " report, so a world it builds (%r time(s)) builds no %s row"
+                                % (family, builds.get(family), built, family))
         for family in BUILD_CELLS:
             if none_builds.get(family) != 0:
                 problems.append("the dump without a world reads report_builds.%s=%r, expected 0: there is no"
@@ -192,8 +194,8 @@ class TheReportBuildCountsAreReadable(unittest.TestCase):
             problems.append("physics_bodies reads %r with a world and %r without one: the count has to be answerable"
                             " with no report built at all" % (world_bodies, none_bodies))
         self.assertEqual(problems, [], "\n".join(problems))
-        print("[T315] C: dump with a world -> report_builds=%r physics_bodies=%r; without a world -> %r / %r"
-              % (builds, world_bodies, none_builds, none_bodies))
+        print("[T315] C: dump with a world -> report_builds=%r world_builds=%r physics_bodies=%r; without a world"
+              " -> %r / %r" % (builds, built, world_bodies, none_builds, none_bodies))
 
 
 if __name__ == "__main__":

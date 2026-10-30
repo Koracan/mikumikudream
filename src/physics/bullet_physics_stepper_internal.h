@@ -196,6 +196,25 @@ inline bool stuck_bone_access_red_arm() {
     return set;
 }
 
+inline bool eager_report_red_arm() {
+    static const bool set = [] {
+        const char *text = mmdm::environment("MMDM_PHYSICS_EAGER_REPORT");
+        return text != nullptr && std::strcmp(text, "1") == 0;
+    }();
+    return set;
+}
+
+//   What only the world build can answer about a rigid body's report row: the mass Bullet was given, and the pose and
+//   the velocity the body started with. Every other field of that row is the asset plus what Bullet made of it, so the
+//   row is assembled when somebody asks for the report.
+struct BodyRowSeed {
+    float mass = 0.0f;
+    Vec3 position;
+    Vec4 rotation;
+    Vec3 linear_velocity;
+    Vec3 angular_velocity;
+};
+
 struct BodyBinding {
     std::size_t model = 0;
     int rigid_body_index = -1;
@@ -205,6 +224,7 @@ struct BodyBinding {
     BoneDrivenMotionState *kinematic_state = nullptr;
     btTransform offset;
     btTransform inverse_offset;
+    BodyRowSeed row;
 };
 
 // The slot of a collision object: an index into the bindings, or bindings.size() for anything outside them (the
@@ -217,6 +237,19 @@ inline std::size_t binding_index_of(const std::vector<std::unique_ptr<BodyBindin
     }
     return bindings.size();
 }
+
+//   What one joint of the asset says about the constraint a world makes of it, and what its report row says about that
+//   decision. The mapping is chosen here, so the constraint that is built and the row that describes it are one fact.
+enum class JointMapping { Spring, Dof6, PointToPoint, ConeTwist, Slider, Hinge };
+
+struct JointRowShape {
+    JointMapping kind = JointMapping::Spring;
+    const char *mapping = "btGeneric6DofSpringConstraint";
+    bool approximate = false;
+    std::string note;
+};
+
+JointRowShape the_row_of_a_joint(const Joint &joint);
 
 inline JointType spec_joint_type(int type_byte) {
     switch (type_byte) {
@@ -303,14 +336,20 @@ struct BulletPhysicsStepper::Impl {
     int substeps = 2;
     long long steps = 0;
 
-    // What this world has built or walked so far: the rows of the two eager report families, the bone rows of the
-    // models it holds bodies for, the models it holds none for, and what the pre-roll and the box snapshots cost.
+    // What this world has built or walked so far: how many times it was built at all, the rows of the two report
+    // families that are assembled when somebody asks for the report, the bone rows of the models it holds bodies for,
+    // the models it holds none for, and what the pre-roll and the box snapshots cost.
+    long long world_builds = 0;
     long long body_report_builds = 0;
     long long joint_report_builds = 0;
     long long bones_touched = 0;
     long long models_skipped = 0;
     long long preroll_bone_reads = 0;
     long long box_snapshots = 0;
+    //   Whether this world still owes the row families of the run report: nobody has asked for them since the world
+    //   was built, and a world that is built again owes them again.
+    bool body_rows_dirty = true;
+    bool joint_rows_dirty = true;
 
     // The world's own memory of where it has been: one snapshot every interval frames, the newest kept, the oldest
     // dropped. A world that is thrown away takes its snapshots with it (reset_world).
@@ -410,10 +449,10 @@ struct BulletPhysicsStepper::Impl {
     const JointBoxStatic &the_joint_geometry();
     const JointBoxSnapshot &built_boxes(PhysicsBoxPoint point);
     PhysicsFeasibilitySnapshot feasibility(PhysicsBoxPoint point);
-    void build_body(Scene &scene, const PhysicsProfile &profile, std::size_t model_index, int rigid_body_index,
-                    PhysicsRunReport &report);
-    void build_joint(Scene &scene, const PhysicsProfile &profile, std::size_t model_index, int joint_index,
-                     PhysicsRunReport &report);
+    void build_body(Scene &scene, const PhysicsProfile &profile, std::size_t model_index, int rigid_body_index);
+    void build_joint(Scene &scene, const PhysicsProfile &profile, std::size_t model_index, int joint_index);
+    void build_body_rows(PhysicsRunReport &report);
+    void build_joint_rows(PhysicsRunReport &report);
     btRigidBody *find_body(std::size_t model_index, int rigid_body_index) const;
 
     std::uint64_t current_world_digest(const Scene &scene, const PhysicsProfile &profile) const;

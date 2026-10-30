@@ -391,8 +391,10 @@ struct TimelineRun {
     std::vector<long long> cache_hits_by_model;
     std::vector<long long> cache_invalidations_by_model;
     long long rewinds = 0;
-    //   How many times each family of the physics run report was built, and how many of the edits this session made
-    //   were judged as reaching the world against those judged as not reaching it.
+    //   How many times this run's world was built at all (the first build counts, and so does every rebuild), how many
+    //   times each family of its run report was built, and how many of the edits this session made were judged as
+    //   reaching the world against those judged as not reaching it.
+    long long world_builds = 0;
     PhysicsReportBuilds report_builds;
     //   The joint box snapshots this run's world built, and the joint geometry they are made of: a preview never asks
     //   for a named reading, so it builds no snapshot and no geometry.

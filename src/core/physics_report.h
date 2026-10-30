@@ -120,6 +120,8 @@ struct PhysicsRunReport {
     int substeps = 2;
     double step_seconds = 0.0;
     long long steps = 0;
+    // The three families of rows. Each is built when somebody asks for the report and stays empty until then, so a
+    // world that nobody reads a report from builds none of them; a world that is built again builds them again.
     std::vector<PhysicsBodyReport> bodies;
     std::vector<PhysicsJointReport> joints;
     std::vector<PhysicsBonePose> bones;

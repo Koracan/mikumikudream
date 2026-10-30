@@ -132,13 +132,9 @@ def cell(data, name):
 
 
 def world_builds(data):
-    """"这个世界建起来几次"：刚体的构建条数除以这个世界自己那一条刚体条数。"""
-    bodies = cell(data, "physics_bodies")
-    built = (data.get("report_builds") or {}).get("bodies")
-    if not isinstance(built, int) or isinstance(built, bool) or bodies <= 0:
-        raise AssertionError("this reading cannot answer how many times the world was built "
-                             "(report_builds.bodies=%r, physics_bodies=%r)" % (built, data.get("physics_bodies")))
-    return built // bodies
+    """这个世界建起来几次：产品自己那一格（首发一次，之后每次重建都算一次）。"""
+    return cell(data, "world_builds")
+
 
 
 def step_jump(data, after_frame):

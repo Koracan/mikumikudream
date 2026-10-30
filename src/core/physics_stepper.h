@@ -35,6 +35,9 @@ enum class PhysicsBoxPoint { PrerollEnd, StartFrame };
 
 struct PhysicsWorldReadings {
     bool has_world = false;
+    // How many times this stepper has built its world: a world that is rebuilt counts again, and this number is
+    // answered without building anything.
+    long long world_builds = 0;
     FrameIndex world_frame = -1;
     long long steps = 0;
     long long steps_at_frame_begin = 0;
@@ -55,15 +58,16 @@ struct PhysicsWorldReadings {
     long long joint_geometry_reuses = 0;
 };
 
-// How many times each family of the run report was built: the bodies and the joints are built with the world, the
-// bones when somebody asks for them. Asking for these numbers builds nothing.
+// How many times each family of the run report was built: one per row, and every family is built when somebody asks
+// for the report -- never with the world. Asking for these numbers builds nothing.
 struct PhysicsReportBuilds {
     long long bodies = 0;
     long long joints = 0;
     long long bones = 0;
 };
 
-// The rigid bodies the scene's assets declare, without building a report (one row per body the report would hold).
+//   The rigid bodies the scene's assets declare, answered without building a report (one row per body the report
+//   would hold): this is the count-only entry point, and report() is the one that builds the rows.
 inline std::size_t physics_body_count(const Scene &scene) {
     std::size_t count = 0;
     for (const ModelInstance &model : scene.models)

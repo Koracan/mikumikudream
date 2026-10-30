@@ -35,6 +35,8 @@ btRigidBody *BulletPhysicsStepper::Impl::find_body(std::size_t model_index, int 
 void BulletPhysicsStepper::Impl::build(Scene &scene, const PhysicsProfile &profile, PhysicsRunReport &report) {
     snapshots.clear();
     built_on = &scene;
+    body_rows_dirty = true;
+    joint_rows_dirty = true;
     config = std::make_unique<btDefaultCollisionConfiguration>();
     dispatcher = std::make_unique<btCollisionDispatcher>(config.get());
     broadphase = std::make_unique<btDbvtBroadphase>();
@@ -90,12 +92,12 @@ void BulletPhysicsStepper::Impl::build(Scene &scene, const PhysicsProfile &profi
 
     for (std::size_t model = 0; model < scene.models.size(); ++model) {
         for (std::size_t index = 0; index < scene.models[model].rigid_bodies().size(); ++index) {
-            build_body(scene, profile, model, static_cast<int>(index), report);
+            build_body(scene, profile, model, static_cast<int>(index));
         }
     }
     for (std::size_t model = 0; model < scene.models.size(); ++model) {
         for (std::size_t index = 0; index < scene.models[model].joints().size(); ++index) {
-            build_joint(scene, profile, model, static_cast<int>(index), report);
+            build_joint(scene, profile, model, static_cast<int>(index));
         }
     }
 
@@ -117,6 +119,13 @@ void BulletPhysicsStepper::Impl::build(Scene &scene, const PhysicsProfile &profi
                   "built when somebody asks' a red arm whose two arms read the same bytes; no production entry point "
                   "sets it.");
     }
+    if (bullet_stepper_detail::eager_report_red_arm()) {
+        warn_once("eager-report",
+                  "$MMDM_PHYSICS_EAGER_REPORT=1: the rigid body and joint rows of the run report are built with the "
+                  "world instead of when somebody asks for the report, so a reading that only wants the count builds "
+                  "them again. This is a TEST INJECTION that gives 'the reading that only wants the count builds no "
+                  "report' a red arm whose two arms read the same bytes; no production entry point sets it.");
+    }
     if (bullet_stepper_detail::stuck_bone_access_red_arm()) {
         warn_once("stuck-bone-access",
                   "$MMDM_PHYSICS_STUCK_BONE_ACCESS=1: the bone rows this world touches are frozen at 0 and every "
@@ -125,7 +134,12 @@ void BulletPhysicsStepper::Impl::build(Scene &scene, const PhysicsProfile &profi
     }
 
     built = true;
+    ++world_builds;
     preroll(scene, profile, report);
+    if (bullet_stepper_detail::eager_report_red_arm()) {
+        build_body_rows(report);
+        build_joint_rows(report);
+    }
     want_start_snapshot = true;
 }
 
@@ -316,29 +330,14 @@ bool BulletPhysicsStepper::Impl::the_edit_reaches_the_world(const Scene &scene, 
 }
 
 void BulletPhysicsStepper::Impl::build_body(Scene &scene, const PhysicsProfile &profile, std::size_t model_index,
-                                            int rigid_body_index, PhysicsRunReport &report) {
+                                            int rigid_body_index) {
     const ModelInstance &model = scene.models[model_index];
     const std::size_t index = static_cast<std::size_t>(rigid_body_index);
     const RigidBody &rb = model.rigid_bodies()[index];
-
-    PhysicsBodyReport entry;
-    entry.model = model_index;
-    entry.model_name = model.name;
-    entry.rigid_body_index = rigid_body_index;
-    entry.name = rb.name.empty() ? rb.name_en : rb.name;
-    entry.mode = bullet_stepper_detail::mode_byte_name(rb.mode);
-    entry.mode_byte = bullet_stepper_detail::mode_byte(rb.mode);
-    entry.shape = rigid_body_shape_name(rb.shape);
-    entry.bone = rb.bone;
-    entry.collision_group = rb.collision_group;
-    entry.collision_mask = rb.collision_mask;
-    entry.linear_damping_file = rb.linear_damping;
-    entry.angular_damping_file = rb.angular_damping;
-    entry.friction_file = rb.friction;
-    entry.restitution_file = rb.restitution;
+    const std::string name = rb.name.empty() ? rb.name_en : rb.name;
 
     const std::string label = format_text("model %zu '%s' rigid body %d '%s'", model_index, model.name.c_str(),
-                                          rigid_body_index, entry.name.c_str());
+                                          rigid_body_index, name.c_str());
 
     std::unique_ptr<btCollisionShape> shape;
     switch (rb.shape) {
@@ -406,8 +405,9 @@ void BulletPhysicsStepper::Impl::build_body(Scene &scene, const PhysicsProfile &
                                 static_cast<std::size_t>(rb.bone) < bone_pose[model_index].size();
     const btTransform rb_mat = have_host_pose ? bone_pose[model_index][static_cast<std::size_t>(rb.bone)] * offset
                                               : instance_of(model_index) * rb_mat_model;
-    entry.initial_position = bullet_stepper_detail::to_vec3(rb_mat.getOrigin());
-    entry.initial_rotation = bullet_stepper_detail::to_vec4(rb_mat.getRotation());
+    bullet_stepper_detail::BodyRowSeed row;
+    row.position = bullet_stepper_detail::to_vec3(rb_mat.getOrigin());
+    row.rotation = bullet_stepper_detail::to_vec4(rb_mat.getRotation());
 
     btScalar mass = 0.0f;
     if (rb.mode != RigidBodyMode::FollowBone) {
@@ -416,7 +416,8 @@ void BulletPhysicsStepper::Impl::build_body(Scene &scene, const PhysicsProfile &
     if (rb.mode != RigidBodyMode::FollowBone && !(rb.mass > 0.0f)) {
         warn_once(
             "mass:" + std::to_string(model_index) + ":" + std::to_string(rigid_body_index),
-            label + ": mode is " + entry.mode + " but mass is " + std::to_string(rb.mass) +
+            label + ": mode is " + bullet_stepper_detail::mode_byte_name(rb.mode) + " but mass is " +
+                std::to_string(rb.mass) +
                 " -- Bullet treats mass 0 as an immovable body (inverseMass = 0). Consequence: gravity and "
                 "contacts will not move it, so it stays where it was put (only mode 0 is meant to be immovable).");
     }
@@ -457,8 +458,8 @@ void BulletPhysicsStepper::Impl::build_body(Scene &scene, const PhysicsProfile &
     body->setLinearVelocity(btVector3(0.0f, 0.0f, 0.0f));
     body->setAngularVelocity(btVector3(0.0f, 0.0f, 0.0f));
     body->clearForces();
-    entry.initial_linear_velocity = bullet_stepper_detail::to_vec3(body->getLinearVelocity());
-    entry.initial_angular_velocity = bullet_stepper_detail::to_vec3(body->getAngularVelocity());
+    row.linear_velocity = bullet_stepper_detail::to_vec3(body->getLinearVelocity());
+    row.angular_velocity = bullet_stepper_detail::to_vec3(body->getAngularVelocity());
 
     if (kinematic) {
         body->setCollisionFlags(body->getCollisionFlags() | btCollisionObject::CF_KINEMATIC_OBJECT);
@@ -493,18 +494,19 @@ void BulletPhysicsStepper::Impl::build_body(Scene &scene, const PhysicsProfile &
     binding->offset = offset;
     binding->inverse_offset = offset.inverse();
     body->setUserPointer(binding.get());
+    row.mass = static_cast<float>(mass);
+    binding->row = row;
     bindings.push_back(std::move(binding));
 
-    entry.mass = static_cast<float>(mass);
-    entry.linear_damping_effective = body->getLinearDamping();
-    entry.angular_damping_effective = body->getAngularDamping();
-    entry.friction_effective = body->getFriction();
-    entry.restitution_effective = body->getRestitution();
+    const float linear_damping_effective = body->getLinearDamping();
+    const float angular_damping_effective = body->getAngularDamping();
+    const float friction_effective = body->getFriction();
+    const float restitution_effective = body->getRestitution();
 
-    const bool linear_damping_finite = std::isfinite(entry.linear_damping_effective);
-    const bool angular_damping_finite = std::isfinite(entry.angular_damping_effective);
-    const bool friction_finite = std::isfinite(entry.friction_effective);
-    const bool restitution_finite = std::isfinite(entry.restitution_effective);
+    const bool linear_damping_finite = std::isfinite(linear_damping_effective);
+    const bool angular_damping_finite = std::isfinite(angular_damping_effective);
+    const bool friction_finite = std::isfinite(friction_effective);
+    const bool restitution_finite = std::isfinite(restitution_effective);
     const auto name_if_not_finite = [&](const char *field, float value, bool is_finite) {
         if (is_finite)
             return;
@@ -515,17 +517,15 @@ void BulletPhysicsStepper::Impl::build_body(Scene &scene, const PhysicsProfile &
                               "out loud",
                               label.c_str(), field, static_cast<double>(value)));
     };
-    name_if_not_finite("friction", entry.friction_file, friction_finite);
-    name_if_not_finite("restitution", entry.restitution_file, restitution_finite);
-    name_if_not_finite("linear_damping", entry.linear_damping_file, linear_damping_finite);
-    name_if_not_finite("angular_damping", entry.angular_damping_file, angular_damping_finite);
-    const bool linear_clamped = linear_damping_finite && entry.linear_damping_effective != entry.linear_damping_file;
-    const bool angular_clamped =
-        angular_damping_finite && entry.angular_damping_effective != entry.angular_damping_file;
-    entry.damping_clamped = linear_clamped || angular_clamped;
+    name_if_not_finite("friction", rb.friction, friction_finite);
+    name_if_not_finite("restitution", rb.restitution, restitution_finite);
+    name_if_not_finite("linear_damping", rb.linear_damping, linear_damping_finite);
+    name_if_not_finite("angular_damping", rb.angular_damping, angular_damping_finite);
+    const bool linear_clamped = linear_damping_finite && linear_damping_effective != rb.linear_damping;
+    const bool angular_clamped = angular_damping_finite && angular_damping_effective != rb.angular_damping;
     if (linear_clamped) {
         const std::string consequence =
-            entry.linear_damping_effective >= 1.0f
+            linear_damping_effective >= 1.0f
                 ? "applyDamping multiplies the linear velocity by pow(1-1, dt) = 0 every step, and it runs right "
                   "after gravity has been integrated for that step (btDiscreteDynamicsWorld::predictUnconstraintMotion "
                   "-> integrateVelocities then applyDamping), so this body's linear velocity is wiped to zero on every "
@@ -537,12 +537,12 @@ void BulletPhysicsStepper::Impl::build_body(Scene &scene, const PhysicsProfile &
         warn_once("clamp-lin:" + std::to_string(model_index) + ":" + std::to_string(rigid_body_index),
                   format_text("%s: PMX linear damping %g is out of range and Bullet 2.76 clamps it to %g "
                               "(btRigidBody::setDamping, btRigidBody.cpp:149-153). Consequence: %s",
-                              label.c_str(), static_cast<double>(entry.linear_damping_file),
-                              static_cast<double>(entry.linear_damping_effective), consequence.c_str()));
+                              label.c_str(), static_cast<double>(rb.linear_damping),
+                              static_cast<double>(linear_damping_effective), consequence.c_str()));
     }
     if (angular_clamped) {
         const std::string consequence =
-            entry.angular_damping_effective >= 1.0f
+            angular_damping_effective >= 1.0f
                 ? "applyDamping multiplies the angular velocity by pow(1-1, dt) = 0 every step, so this body's angular "
                   "velocity is forced to zero on every step: it cannot keep spinning -- no rolling, no coasting, it "
                   "can only translate. (Measured caveat, measured on this build: within a single step a contact or "
@@ -554,79 +554,34 @@ void BulletPhysicsStepper::Impl::build_body(Scene &scene, const PhysicsProfile &
         warn_once("clamp-ang:" + std::to_string(model_index) + ":" + std::to_string(rigid_body_index),
                   format_text("%s: PMX angular damping %g is out of range and Bullet 2.76 clamps it to %g "
                               "(btRigidBody::setDamping, btRigidBody.cpp:149-153). Consequence: %s",
-                              label.c_str(), static_cast<double>(entry.angular_damping_file),
-                              static_cast<double>(entry.angular_damping_effective), consequence.c_str()));
+                              label.c_str(), static_cast<double>(rb.angular_damping),
+                              static_cast<double>(angular_damping_effective), consequence.c_str()));
     }
-
-    if (entry.friction_effective == 0.0f) {
-        entry.extreme.push_back("friction=0 (passed through unchanged: the body slides without any friction, no "
-                                "tangential impulse is applied at contacts)");
-    }
-    if (entry.restitution_effective == 0.0f) {
-        entry.extreme.push_back("restitution=0 (passed through unchanged: perfectly inelastic contacts)");
-    }
-    if (entry.mode != "follow-bone") {
-        if (entry.linear_damping_effective >= 0.99f) {
-            entry.extreme.push_back(format_text(
-                "linear_damping=%g (legal upper range, passed through unchanged: pow(1-d, dt) at dt=1/60 multiplies "
-                "the speed by %.4f every step, so the body can hardly move); at exactly 1.0 the step is: gravity is "
-                "integrated first and the velocity is then multiplied by 0, so the body cannot fall, slide or coast "
-                "by itself at all",
-                static_cast<double>(entry.linear_damping_effective),
-                std::pow(1.0 - static_cast<double>(entry.linear_damping_effective), 1.0 / 60.0)));
-        }
-        if (entry.angular_damping_effective >= 0.99f) {
-            entry.extreme.push_back(format_text(
-                "angular_damping=%g (legal upper range, passed through unchanged: pow(1-d, dt) at dt=1/60 multiplies "
-                "the spin by %.4f every step%s)",
-                static_cast<double>(entry.angular_damping_effective),
-                std::pow(1.0 - static_cast<double>(entry.angular_damping_effective), 1.0 / 60.0),
-                entry.angular_damping_effective >= 1.0f
-                    ? "; at exactly 1.0 this zeroes the spin every step (measured: the spin is not carried across a "
-                      "step, so the body cannot roll or coast; a single-step contact/constraint impulse can still "
-                      "rotate it -- a 30 degree tilted box with angular damping clamped to 1 still tips flat)"
-                    : ""));
-        }
-    }
-
-    report.bodies.push_back(std::move(entry));
-    ++body_report_builds;
 }
 
 void BulletPhysicsStepper::Impl::build_joint(Scene &scene, const PhysicsProfile &profile, std::size_t model_index,
-                                             int joint_index, PhysicsRunReport &report) {
+                                             int joint_index) {
     const ModelInstance &model = scene.models[model_index];
     const Joint &joint = model.joints()[static_cast<std::size_t>(joint_index)];
+    const bullet_stepper_detail::JointRowShape row = bullet_stepper_detail::the_row_of_a_joint(joint);
 
-    ++joint_report_builds;
-    PhysicsJointReport entry;
-    entry.model = model_index;
-    entry.joint_index = joint_index;
-    entry.name = joint.name.empty() ? joint.name_en : joint.name;
-    entry.type_byte = joint.type_byte;
-    entry.type = joint_type_name(joint.type);
-
-    const std::string label =
-        format_text("model %zu '%s' joint %d '%s'", model_index, model.name.c_str(), joint_index, entry.name.c_str());
+    const std::string label = format_text("model %zu '%s' joint %d '%s'", model_index, model.name.c_str(), joint_index,
+                                          (joint.name.empty() ? joint.name_en : joint.name).c_str());
 
     if (joint.rigid_body_a < 0 || joint.rigid_body_b < 0 || joint.rigid_body_a == joint.rigid_body_b) {
-        entry.note = "invalid rigid body pair";
         warn_once("joint-pair:" + std::to_string(model_index) + ":" + std::to_string(joint_index),
                   label + ": rigid body A/B are " + std::to_string(joint.rigid_body_a) + "/" +
                       std::to_string(joint.rigid_body_b) +
                       " (must be two different valid indices) -- the joint is "
                       "skipped. Consequence: the two bodies are unconstrained and drift apart.");
-        report.joints.push_back(std::move(entry));
         return;
     }
     btRigidBody *body_a = find_body(model_index, joint.rigid_body_a);
     btRigidBody *body_b = find_body(model_index, joint.rigid_body_b);
     if (body_a == nullptr || body_b == nullptr) {
-        entry.note = "referenced rigid body was skipped (invalid shape)";
         warn_once("joint-body:" + std::to_string(model_index) + ":" + std::to_string(joint_index),
                   label + ": one of the referenced rigid bodies was skipped earlier (invalid shape) -- the joint is "
                           "skipped. Consequence: the pair is unconstrained.");
-        report.joints.push_back(std::move(entry));
         return;
     }
 
@@ -646,15 +601,7 @@ void BulletPhysicsStepper::Impl::build_joint(Scene &scene, const PhysicsProfile 
                       joint_type_name(joint.type) + "; using the PMX spec meaning (the byte is what the file says).");
     }
 
-    const char *mapping = "btGeneric6DofSpringConstraint";
-    bool approximate = false;
-    std::string note;
-
     if (!byte_available) {
-        approximate = true;
-        mapping = "btGeneric6DofSpringConstraint (fallback)";
-        note = "the joint type byte is unavailable (the reader normalises PMX type bytes outside 0..5, so a byte of 6 "
-               "arrives as -1); falling back to the 6DOF-spring reading with the file's limits";
         warn_once("joint-fallback:" + std::to_string(model_index) + ":" + std::to_string(joint_index),
                   label + ": PMX joint type byte is unavailable (byte " + std::to_string(joint.type_byte) +
                       ", semantic type " + joint_type_name(joint.type) +
@@ -665,7 +612,8 @@ void BulletPhysicsStepper::Impl::build_joint(Scene &scene, const PhysicsProfile 
     }
 
     std::unique_ptr<btTypedConstraint> constraint;
-    if (!byte_available || joint.type_byte == 0) {
+    switch (row.kind) {
+    case bullet_stepper_detail::JointMapping::Spring: {
         auto spring = std::make_unique<btGeneric6DofSpringConstraint>(*body_a, *body_b, frame_a, frame_b, true);
         spring->setLinearLowerLimit(to_bt(joint.linear_lower_limit));
         spring->setLinearUpperLimit(to_bt(joint.linear_upper_limit));
@@ -684,18 +632,9 @@ void BulletPhysicsStepper::Impl::build_joint(Scene &scene, const PhysicsProfile 
             }
         }
         constraint = std::move(spring);
-        if (!byte_available) {
-        } else if (joint.linear_stiffness.x != 0.0f || joint.linear_stiffness.y != 0.0f ||
-                   joint.linear_stiffness.z != 0.0f || joint.angular_stiffness.x != 0.0f ||
-                   joint.angular_stiffness.y != 0.0f || joint.angular_stiffness.z != 0.0f) {
-            note = "6DOF spring: stiffness values are passed through as-is (saba negates the Z linear stiffness "
-                   "because of its InvZ conversion; we do not -- see ticket 05 comments)";
-        }
-    } else if (joint.type_byte == 1) {
-        mapping = "btGeneric6DofConstraint";
-        approximate = true;
-        note = "6DOF without springs: the file's limits are used as-is; MMD's exact interpretation of this type is not "
-               "verified against MMD";
+        break;
+    }
+    case bullet_stepper_detail::JointMapping::Dof6: {
         auto dof = std::make_unique<btGeneric6DofConstraint>(*body_a, *body_b, frame_a, frame_b, true);
         dof->setLinearLowerLimit(to_bt(joint.linear_lower_limit));
         dof->setLinearUpperLimit(to_bt(joint.linear_upper_limit));
@@ -706,11 +645,9 @@ void BulletPhysicsStepper::Impl::build_joint(Scene &scene, const PhysicsProfile 
                   label + ": PMX type 1 (6DOF) is mapped to btGeneric6DofConstraint (approximate). Consequence: the "
                           "limits are applied in the joint's own frame; MMD's conventions for this type are not "
                           "verified in this ticket.");
-    } else if (joint.type_byte == 2) {
-        mapping = "btPoint2PointConstraint";
-        approximate = true;
-        note = "point-to-point: the two bodies share the joint origin; a point-to-point constraint has no limits, so "
-               "the file's linear/angular limits are ignored";
+        break;
+    }
+    case bullet_stepper_detail::JointMapping::PointToPoint: {
         auto p2p =
             std::make_unique<btPoint2PointConstraint>(*body_a, *body_b, frame_a.getOrigin(), frame_b.getOrigin());
         constraint = std::move(p2p);
@@ -718,11 +655,9 @@ void BulletPhysicsStepper::Impl::build_joint(Scene &scene, const PhysicsProfile 
                   label + ": PMX type 2 (P2P) is mapped to btPoint2PointConstraint (approximate). Consequence: both "
                           "bodies keep the joint point coincident, but the file's linear/angular limits are not used "
                           "(P2P has none); the axis conventions of MMD's P2P are not verified in this ticket.");
-    } else if (joint.type_byte == 3) {
-        mapping = "btConeTwistConstraint";
-        approximate = true;
-        note = "cone twist: spans taken from max(|lower|, |upper|) of the angular limits as (x = swing1, y = swing2, "
-               "z = twist)";
+        break;
+    }
+    case bullet_stepper_detail::JointMapping::ConeTwist: {
         auto cone = std::make_unique<btConeTwistConstraint>(*body_a, *body_b, frame_a, frame_b);
         const float swing1 = bullet_stepper_detail::max_of(bullet_stepper_detail::abs_of(joint.angular_lower_limit.x),
                                                            bullet_stepper_detail::abs_of(joint.angular_upper_limit.x));
@@ -736,10 +671,9 @@ void BulletPhysicsStepper::Impl::build_joint(Scene &scene, const PhysicsProfile 
                   label + ": PMX type 3 (cone twist) is mapped to btConeTwistConstraint (approximate). Consequence: "
                           "which angle is the swing and which is the twist depends on the author's frame; we take "
                           "(x = swing1, y = swing2, z = twist) and this mapping is not verified against MMD.");
-    } else if (joint.type_byte == 4) {
-        mapping = "btSliderConstraint";
-        approximate = true;
-        note = "slider: one linear axis (frame X) and one angular axis (frame X) are used; the Y/Z limits are ignored";
+        break;
+    }
+    case bullet_stepper_detail::JointMapping::Slider: {
         auto slider = std::make_unique<btSliderConstraint>(*body_a, *body_b, frame_a, frame_b, true);
         slider->setLowerLinLimit(joint.linear_lower_limit.x);
         slider->setUpperLinLimit(joint.linear_upper_limit.x);
@@ -750,10 +684,9 @@ void BulletPhysicsStepper::Impl::build_joint(Scene &scene, const PhysicsProfile 
                   label + ": PMX type 4 (slider) is mapped to btSliderConstraint (approximate). Consequence: only the "
                           "frame's X axis can slide/rotate; Y and Z limits in the file are ignored; the axis mapping "
                           "is not verified against MMD.");
-    } else {
-        mapping = "btHingeConstraint";
-        approximate = true;
-        note = "hinge: the frame's X axis is the hinge axis; the angular X limits are used as the hinge limits";
+        break;
+    }
+    case bullet_stepper_detail::JointMapping::Hinge: {
         auto hinge = std::make_unique<btHingeConstraint>(*body_a, *body_b, frame_a, frame_b, true);
         hinge->setLimit(joint.angular_lower_limit.x, joint.angular_upper_limit.x);
         constraint = std::move(hinge);
@@ -770,16 +703,13 @@ void BulletPhysicsStepper::Impl::build_joint(Scene &scene, const PhysicsProfile 
                                         "distance"
                                       : "") +
                       "; the axis mapping is not verified against MMD.");
+        break;
+    }
     }
 
     if (constraint != nullptr) {
         constraints.push_back(std::move(constraint));
         world->addConstraint(constraints.back().get(), profile.joints.disable_collisions_between_linked_bodies);
     }
-
-    entry.mapping = mapping;
-    entry.approximate = approximate;
-    entry.note = note;
-    report.joints.push_back(std::move(entry));
 }
 }
