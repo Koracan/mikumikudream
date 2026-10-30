@@ -5,6 +5,14 @@
 一个、把 upload 批次的 sha 抄成另一臂的）再要求判定函数红：坏法落在判定函数的输入上，不在产品上，删。留下的
 那条正控（两个预览交出来的 product 是同一批字节、两臂各自是两套世界）要红，只需让 real-time 预览自己造一份
 product（见票 20 的注入表）。若哪天端口把「这条命令重算了多少帧」写成一份独立读数，代价那条可以按那份读数重新立。
+
+票 19 改形过一条（premise_problems 里那一格 edit_digest calls）：
+原来判「一次编辑那一括号里点名两次 = 编辑摘要算两次」（#: 一条括号点名两次：两个新版本各算一次是上限，而下限是一次（同一次算出来的那份值可以再交出一次）。
+DIGESTS_PER_NAMED_EDIT = 2，恰好）。
+改成判「一次点名算一次，但同一版本第二次点名不付钱」：一条括号里两次点名，最多算两次、至少算一次；
+另加一条整臂的账「这些点名里至少有一次没付钱」（这一串里上一括号的 after 那一份就是下一括号的 before 那一份）。
+为什么不是弱化：旧判据把「2」钉死了，于是「同一版本第二次点名是 O(1)」这个形状在它眼里是红的（票 19 之后实测 1）；
+新判据仍抓得住「顺手多算一份」（超过那个上限就红），并且多判了一件旧判据看不见的事——记忆真的命中了。
 """
 
 import json
@@ -33,7 +41,9 @@ REAL_TIME = "real-time"
 
 REPLAY_PHASE = "evaluation_replay"
 DIGEST_PHASE = "edit_digest"
-DIGESTS_PER_NAMED_EDIT = 2
+#: 一条括号点名两次：两个新版本各算一次是上限，而下限是一次（同一次算出来的那份值可以再交出去一次）。
+DIGESTS_PER_NAMING_PAIR = 2
+DIGESTS_PER_NEW_VERSION = 1
 CALLS_KEY = "calls"
 MS_KEY = "ms"
 PHASES_OP = "phases"
@@ -173,11 +183,14 @@ def premise_problems(label, arm):
                             % (label, step.get("frame"), fold(edit.get("problem") or "")))
         digest = edit.get("digest")
         calls = None if digest is None else digest.get(CALLS_KEY)
-        if calls != DIGESTS_PER_NAMED_EDIT:
-            problems.append("%s: the edit request at frame %s computed the edit-data digest %r time(s) and"
-                            " not exactly the %d this criterion names itself (%s): the two named requests"
-                            " are the only ones that may compute it"
-                            % (label, step.get("frame"), calls, DIGESTS_PER_NAMED_EDIT,
+        if not isinstance(calls, int) or isinstance(calls, bool) or not (
+                DIGESTS_PER_NEW_VERSION <= calls <= DIGESTS_PER_NAMING_PAIR):
+            problems.append("%s: the edit request at frame %s computed the edit-data digest %r time(s); this"
+                            " bracket names that digest twice (before and after its edit), so one version is"
+                            " computed once and a version this session has already answered costs nothing"
+                            " (expected %d..%d, got %r): %s"
+                            % (label, step.get("frame"), calls, DIGESTS_PER_NEW_VERSION,
+                               DIGESTS_PER_NAMING_PAIR, calls,
                                two_readings_text(DIGEST_PHASE, digest,
                                                  "the edit at frame %s" % step.get("frame"))))
         witness = step.get("witness") or []
@@ -208,7 +221,29 @@ def premise_problems(label, arm):
         if not HEX64.match(str(step.get("appearance") or "")):
             problems.append("%s: the read after the edit at frame %s answered no upload identityint (%r)"
                             % (label, step.get("frame"), step.get("appearance")))
+    problems += memory_problems(label, arm)
     return problems
+
+
+def memory_problems(label, arm):
+    """整条臂的账：这些点名里至少有一次是从记忆里答的（同一版本被点名两次，第二次是 O(1)）。"""
+    namings = 0
+    paid = 0
+    for step in arm.get("steps") or []:
+        digest = ((step.get("edit") or {}).get("digest")) or {}
+        calls = digest.get(CALLS_KEY)
+        namings += 2
+        if isinstance(calls, int) and not isinstance(calls, bool):
+            paid += calls
+    if not namings:
+        return ["%s: this arm names the edit-data digest nowhere, so 'it was remembered once' is not observed"
+                % label]
+    if paid >= namings:
+        return ["%s: this arm's %d naming(s) of the edit-data digest paid %d computation(s) in all; a version this"
+                " session has already answered costs nothing when it is named again, so at least one of them has"
+                " to come out of the memory (expected fewer than %d, got %d)"
+                % (label, namings, paid, namings, paid)]
+    return []
 
 
 
@@ -400,9 +435,11 @@ class TheSmallScriptInTheTwoPreviewsTest(unittest.TestCase):
             for step in arm["steps"]:
                 witness = step.get("witness") or []
                 print("[T119]   the two digests this criterion named around the edit at frame %s: %s -> %s"
+                      " (edit_digest calls=%r)"
                       % (step["frame"],
                          str((witness[0] if witness else {}).get("digest_value"))[:16],
-                         str((witness[1] if len(witness) == 2 else {}).get("digest_value"))[:16]))
+                         str((witness[1] if len(witness) == 2 else {}).get("digest_value"))[:16],
+                         ((step.get("edit") or {}).get("digest") or {}).get(CALLS_KEY)))
 
 
     def test_the_premise_is_the_two_declared_copies_and_commands_that_really_edited(self):

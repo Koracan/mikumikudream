@@ -911,6 +911,8 @@ bool TimelineSession::load_camera_track(const std::string &path, CameraTrackInst
     if (!end_pinned_)
         scene_.timeline.end = std::max(scene_.timeline.end, camera_track_max_frame());
     meta_.end_frame = static_cast<int>(scene_.timeline.end);
+    //   镜头轨与末尾都是编辑数据（工程文件里写着它们）：场景自己这一处写点也要把版本推一格。
+    note_edit_data_may_have_changed();
     if (installed != nullptr) {
         installed->camera_keys = scene_.camera_keyframes.size();
         installed->bone_keys_left_out = bone_keys;

@@ -407,6 +407,25 @@ std::string scene_edit_digest(const Scene &scene) {
 constexpr const char *kSessionEditDigestVersion = "mmdm.edit-digest.session/1";
 constexpr const char *kEditGraphAbsent = "graph=absent";
 
+namespace {
+
+constexpr const char *kEditDigestForgottenEnv = "MMDM_EDIT_DIGEST_FORGOTTEN";
+
+bool the_edit_digest_is_forgotten() {
+    const char *text = mmdm::environment(kEditDigestForgottenEnv);
+    return text != nullptr && std::strcmp(text, "1") == 0;
+}
+
+}
+
+std::string TimelineSession::edit_digest_key() const {
+    std::string key = std::to_string(edit_version_) + "/" + std::to_string(scene_.models.size()) + "/" +
+                      std::to_string(model_edit_versions_.size());
+    for (const long long version : model_edit_versions_)
+        key += "/" + std::to_string(version);
+    return key;
+}
+
 TimelineSession::IkGraphSlot &TimelineSession::slot_at(std::size_t model) {
     if (ik_graphs_.size() <= model)
         ik_graphs_.resize(model + 1);
@@ -508,12 +527,28 @@ std::string TimelineSession::edit_graph_slot() const {
 }
 
 std::string TimelineSession::edit_digest_now() const {
+    const bool forgotten = the_edit_digest_is_forgotten();
+    if (forgotten && !edit_digest_said_it_forgets_) {
+        edit_digest_said_it_forgets_ = true;
+        std::fprintf(stderr,
+                     "[WARN] timeline: $%s=1 is injected: every naming of the edit-data digest computes it again,"
+                     " so the second naming of one version costs what the first one did. This is a TEST"
+                     " INJECTION (the counter-proof of 'one version is digested once'), not a normal path.\n",
+                     kEditDigestForgottenEnv);
+        std::fflush(stderr);
+    }
+    const std::string key = edit_digest_key();
+    if (!forgotten && edit_digest_holds_ && edit_digest_key_ == key)
+        return edit_digest_held_;
     PhaseTimer timer(Phase::EditDigest);
     Digest digest;
     digest.text(kSessionEditDigestVersion);
     digest.text(scene_edit_digest(scene_));
     digest.text(edit_graph_slot());
-    return digest.hex();
+    edit_digest_held_ = digest.hex();
+    edit_digest_key_ = key;
+    edit_digest_holds_ = true;
+    return edit_digest_held_;
 }
 
 std::string TimelineSession::frame_identity(FrameIndex frame) const {

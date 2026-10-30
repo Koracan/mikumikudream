@@ -1,6 +1,14 @@
 #!/usr/bin/env python3
 """削过（票 05）：原来这里钉的是1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 票 18 削过：operator 入口与控制台两条路各再判一次「同一个摘要」，与 timeline_dump 那一条是同一件坏事（一处实现、一个值）；喂六份合成读数给判定函数那条是弄坏内部写法才红的反证。重新立的条件：某条前端不再与另外两条共用同一份实现，那时「同一个值」要按前端再判。
+票 19 改形过一条（test_the_phase_ledger_counts_it_inside_that_bracket_only）：
+原来判「点名一次 = 编辑摘要算一次」——那条括号里点名一次就期望 calls 涨 1。
+改成判「同一版本里第二次被点名是 O(1)」：这条会话在那条括号之前已经答过这个版本（前面那两条点名），
+所以那条括号的 calls 期望 0；另加一条括号「一次编辑 + 它之后那一次点名」，期望 1（编辑推进了版本，
+新版本第一次被点名要算一次）。
+为什么不是弱化：旧判据只抓得住「重复算」，抓不住「没记住」——它给不出「同一版本第二次点名不付钱」这个形状；
+新判据两个形状都判（同一版本 0、新版本 1），而「普通命令不许顺手算一份」那一半仍由「一条什么都不动的命令」
+那条括号（期望 0）判着。
 """
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
@@ -49,11 +57,20 @@ WARMED_BONE = 0
 READ_BRACKET_BONE = 1
 EDIT_COMPONENT = "py"
 EDIT_VALUE = 12.3456789
+#: 相位那一族那条括号自己写下的值：它与后面 EDIT_VALUE 那一笔必须不同，否则"编辑推不动值"会把另一条判红。
+BRACKET_EDIT_VALUE = 3.25
 OTHER_FRAME = 999
 OTHER_PREVIEW = "real-time"
 UNKNOWN_SCOPE = "everything"
 CONSOLE_MARK = "CONSOLE-DIGEST "
 ANSWER_MARK = "ANSWER"
+#: 这三句话说明每一条括号里"为什么是这么多次"。
+NOTHING_TO_DIGEST = ("a command that changes nothing computes no digest: a digest is computed on request only"
+                     " - never as a side effect of another command")
+ALREADY_ANSWERED = ("this session has already answered this version, and one version is digested once, so naming"
+                    " it again hands the value over without computing")
+FIRST_NAMING = ("the edit at the start of this bracket made a version this session has never answered, so the"
+                " naming after it is that version's first and computes once")
 
 
 def setUpModule():
@@ -105,7 +122,7 @@ def case_problems(label, scope, answer, frame=None, wanted=None):
     return problems
 
 
-def count_problems(label, wanted, delta):
+def count_problems(label, wanted, delta, why):
     reading = delta.get(DIGEST_PHASE)
     if not isinstance(reading, dict):
         return ["%s: this bracket carries no %r reading: %r" % (label, DIGEST_PHASE, delta)]
@@ -113,9 +130,8 @@ def count_problems(label, wanted, delta):
     if isinstance(calls, bool) or not isinstance(calls, int):
         return ["%s: %r is not a call count: %r" % (label, DIGEST_PHASE, reading)]
     if calls != wanted:
-        return ["%s: the edit-data digest was computed %d time(s) inside this bracket; the contract says %d"
-                " for this shape (a digest is computed on request only - never as a side effect of another"
-                " command): %s" % (label, calls, wanted, json.dumps(reading))]
+        return ["%s: the edit-data digest was computed %d time(s) inside this bracket; %s (expected %d, got %d): %s"
+                % (label, calls, why, wanted, calls, json.dumps(reading))]
     return []
 
 
@@ -165,6 +181,10 @@ class TheDigestOperatorTest(unittest.TestCase):
                 "a command that changed nothing",
                 "mmdm.invoke_operator('select_bone', index=%d)['data']\nmmdm.invoke_operator('set_frame', frame=%d)['data']" % (READ_BRACKET_BONE, WARM_FRAME)),
             "the digest request": cls.bracket("the digest request", digest_scope_code(EDIT_SCOPE)),
+            "the first naming of the version an edit made": cls.bracket(
+                "the first naming of the version an edit made",
+                "mmdm.invoke_operator('edit_pose', component=%r, value=%r)['data']\n"
+                % (EDIT_COMPONENT, BRACKET_EDIT_VALUE) + digest_scope_code(EDIT_SCOPE)),
         }
         cls.before_edit = {scope: cls.answer_object(digest_scope_code(scope)) for scope in SCOPES}
         cls.edit = cls.run_script("mmdm.invoke_operator('edit_pose', component=%r, value=%r)['data']" % (EDIT_COMPONENT, EDIT_VALUE))
@@ -335,11 +355,18 @@ class TheDigestOperatorTest(unittest.TestCase):
     def test_the_phase_ledger_counts_it_inside_that_bracket_only(self):
         ordinary = self.brackets["a command that changed nothing"]
         named = self.brackets["the digest request"]
-        for label, record in (("a command that changed nothing", ordinary), ("the digest request", named)):
+        first = self.brackets["the first naming of the version an edit made"]
+        for label, record in (("a command that changed nothing", ordinary), ("the digest request", named),
+                              ("the first naming of the version an edit made", first)):
             self.assertTrue(record["answer"].get("ok"), "%s did not run: %s"
                             % (label, fold(json.dumps(record["answer"]))))
-        problems = count_problems(ordinary["label"], 0, ordinary["delta"])
-        problems += count_problems(named["label"], 1, named["delta"])
+        print("[T121] the edit_digest delta of the three brackets: %s"
+              % json.dumps({name: (record["delta"].get(DIGEST_PHASE) or {}).get(CALLS_KEY)
+                            for name, record in (("nothing", ordinary), ("named again", named),
+                                                 ("a new version", first))}))
+        problems = count_problems(ordinary["label"], 0, ordinary["delta"], NOTHING_TO_DIGEST)
+        problems += count_problems(named["label"], 0, named["delta"], ALREADY_ANSWERED)
+        problems += count_problems(first["label"], 1, first["delta"], FIRST_NAMING)
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_ordinary_answer_carries_none_of_those_cells(self):

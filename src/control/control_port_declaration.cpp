@@ -235,7 +235,8 @@ const std::vector<ControlPortField> &control_port_phase_fields() {
         {"edit_digest", true,
          "every edit-data digest of the whole scene (the source bytes, the vertices "
          "and the motion keys it walks are all inside it), computed only when a "
-         "request names the digest"},
+         "request names the digest and only once per version of the edit data: a "
+         "version this session has already answered charges this cell nothing"},
         {"motion_encode", true,
          "the write-back seam's whole-motion encode into VMD bytes together with "
          "the sha256 of those bytes (both halves are one charge, computed only "
