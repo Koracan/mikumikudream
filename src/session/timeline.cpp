@@ -507,8 +507,9 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         const long parsed = std::strtol(frame_text == nullptr ? "" : frame_text, &parsed_end, 10);
         if (frame_text == nullptr || *frame_text == '\0' || parsed_end == nullptr || *parsed_end != '\0' ||
             parsed < 0) {
-            return fail("$MMDM_TIMELINE_WORLD_INPUT_FROM_ENV needs $MMDM_TIMELINE_WORLD_INPUT_FROM_ENV_FRAME to be a "
-                        "non-negative frame number (an environment that names no frame must not look like a clean run)");
+            return fail(
+                "$MMDM_TIMELINE_WORLD_INPUT_FROM_ENV needs $MMDM_TIMELINE_WORLD_INPUT_FROM_ENV_FRAME to be a "
+                "non-negative frame number (an environment that names no frame must not look like a clean run)");
         }
         inject_world_input_frame_ = static_cast<FrameIndex>(parsed);
         meta_.log.push_back("[WARN] timeline: $MMDM_TIMELINE_WORLD_INPUT_FROM_ENV=" + inject_world_input_mode_ +
