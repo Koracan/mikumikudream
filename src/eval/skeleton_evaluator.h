@@ -120,6 +120,8 @@ class SkeletonEvaluator {
     struct ModelUsage {
         long long runtime_builds = 0;
         long long sampler_builds = 0;
+        //   How many skins of this model there are, which is that model's skin serial: a reader of a skin names it
+        //   by this number, and a skin the model already has does not make a second one.
         long long skins = 0;
         long long skinned_vertices = 0;
         long long skin_containers = 0;
@@ -148,13 +150,22 @@ class SkeletonEvaluator {
     //   What the skin path has run: the vertices it wrote and the containers it had to build for them.
     long long skinned_vertices() const;
     long long skin_containers() const;
-    //   How many times the skin path ran at all (once per model per skin() call that found its model).
+    //   How many skins this evaluator has made, which is the sum of the per-model serials above.
     long long skins() const;
 
+    //   One model's skin: the two streams its reader reads. Both live in that model's result row, and a reader that
+    //   names the pose this model was last skinned for gets those bytes back without a second pass over the
+    //   vertices -- the assembly's door and the summary read this one result, so one pose is skinned once however
+    //   many readers ask for it.
+    struct SkinnedModel {
+        const std::vector<Vec3> *positions = nullptr;
+        const std::vector<Vec3> *normals = nullptr;
+    };
+    //   The skin of one row: kept when that row was made from the pose this model was last skinned for (the kept
+    //   one is the pose, the morph weights and the instance it was made for), made and kept otherwise.
+    SkinnedModel the_skin_of(std::size_t model_index, const ModelEvaluation &row, const ModelInstance &model);
+    //   The skin door of this evaluator: the result row of this model, skinned if the kept one is another pose's.
     void skin(const Scene &scene, std::size_t model_index);
-    //   The summary's own trip over one model: the leg that computed those vertices for a content digest moves the
-    //   same per-model counter the skin path moves, because it is the same act on the same model.
-    void note_the_summary_skinned_the_model(std::size_t model_index, std::size_t vertices);
 
     //   The per-model work's threads: how many this evaluator may run on (the caller included), how many of
     //   them are threads of their own, and the rounds and per-model jobs that work has paid for so far.
@@ -186,7 +197,8 @@ class SkeletonEvaluator {
 
   private:
     FrameIndex resolve_start_frame(FrameIndex frame);
-    //   The rows the per-model fan-out writes: sized before a round, so no job grows a vector another job reads.
+    //   The rows the per-model fan-out writes: sized before a round, so no job grows a vector another job reads
+    //   (the kept skins are one of them: a skin grown inside the round would move the row a sibling thread holds).
     void reserve_the_per_model_rows(std::size_t models);
     //   The models' warning lines merged into the evaluator's own list: model order, one line per code.
     void merge_the_warnings();
@@ -255,6 +267,25 @@ class SkeletonEvaluator {
     //   state build). It never shrinks: a row is what that model cost, not what is resident now.
     std::vector<ModelUsage> model_usage_;
     ModelUsage &usage_of(std::size_t model_index);
+
+    //   The skin one model has made, and the three things it was made from: a pose (the bone matrices, one row per
+    //   bone plus the identity row a width-carrying skin reads past the last bone), that pose's morph weights, and
+    //   the instance the model is. A reader that names the same three reads the bytes that model's row already
+    //   carries. $MMDM_SKIN_SERIAL_FROZEN=1 is the counter-proof seam: no skin is ever the one a reader already has,
+    //   so every reader pays a pass of its own (the same bytes, a second payment).
+    struct KeptSkin {
+        bool held = false;
+        long long serial = 0;
+        std::size_t vertices = 0;
+        const ModelAsset *asset = nullptr;
+        std::size_t asset_vertices = 0;
+        std::size_t asset_morphs = 0;
+        InstanceTransform transform;
+        std::vector<Mat4> bones;
+        std::vector<float> morph_weights;
+    };
+    KeptSkin &kept_skin_of(std::size_t model_index);
+    std::vector<KeptSkin> kept_skin_;
     //   The threads the per-model work runs on, and their account: both live as long as this evaluator does,
     //   so a beat never pays for a thread and the round/job counts belong to one reading.
     std::unique_ptr<ModelWorkers> workers_;

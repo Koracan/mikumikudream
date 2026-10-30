@@ -17,7 +17,7 @@
    的逐模型键、逐模型蒙皮号）必须 per_model=true；整批那几行必须 per_model=false。
 四、每一行都指得到读它的那条测试：reader_test 写的是 tests/<文件>.py::<类>::<方法>；那个文件在、那个类在、
    那个方法也在（一行真代码里的 def，不是被注掉的那一行）。这一条红的时候点名的是那一行没人读。
-五、推进点那一个数（票 01 立的那一条，一字不改）：除了点过名的那两处，每一个身份都只有一个推进点；读数里
+五、推进点那一个数（票 01 立的那一条）：除了 ik_graph_slot 那一处，每一个身份都只有一个推进点；读数里
    那一格（advancing_points）与它自己列出来的那些名字的个数相同。摘要行末尾那一个数（identities=<行数>）
    与表自己的行数相同。
 
@@ -29,6 +29,11 @@
 - 四：新加的那一条比原来强：原来 read_by 只是一串符号名，谁都不能证明它有读者；现在每一行都带着一条测试的
   指针，而那条测试在不在、是不是被注掉了，由本模块当场读盘回答。
 - 三：新加的那一条把"形状含模型维度"变成一格可读的 bool，不是一句散文。
+- 五：票 14 把 skin_serial 从点名表里挪到"恰好一个推进点"那一档。原来判什么：它有两个推进点
+  （SkeletonEvaluator::skin() 与 note_the_summary_skinned_the_model()），表里逐字列着、本模块按名钉住。
+  改成判什么：它只许有一个，而且必须是蒙皮那一处；多一个就红。为什么不是弱化：点名表是"收不成的那些"的
+  清单，把一张收成了的票从里面拿出来，判的是更强的那一条（一票一个推进点），而钉住那两个名字的那条断言
+  换成了钉住那一个名字。
 
 反证（改答案里的值）：删掉一行、把某一行的 answers 掏空、给某一行的 advanced_by 添第二个名字、把某一行的
 reader_test 指到一个不存在的方法、把某一行的 per_model 说反，同一条判据必红并点名那一行；同一份判据在不改
@@ -66,7 +71,7 @@ INJECTIONS = ("MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WRITE_EDIT", "MM
               "MMDM_RESTORE_BYPASS", "MMDM_TAKEOVER_BYPASS", "MMDM_TIMELINE_CACHE_CORRUPT",
               "MMDM_TIMELINE_TIME_BASE", "MMDM_MODEL_IDENTITY_FROM_POSITION", "MMDM_MODEL_COUNTS_FROM_THE_BATCH",
               "MMDM_MODEL_SLOTS_FROM_THE_BATCH", "MMDM_MODEL_POSE_SERIAL_FROM_THE_BATCH",
-              "MMDM_CACHE_COUNTS_FROM_THE_BATCH", "MMDM_SUMMARY_SKINS_STAY_UNCOUNTED")
+              "MMDM_CACHE_COUNTS_FROM_THE_BATCH", "MMDM_SKIN_SERIAL_FROZEN")
 
 #: 这一批点名的十四个身份（包含式：多出来的行不判，少一个就是红）。
 WANTED = ("edit_version", "model_edit_version", "gesture_version", "pose_serial", "asset_identity",
@@ -78,10 +83,10 @@ PER_MODEL = ("model_edit_version", "pose_serial", "bone_matrix_stream", "frame_c
 NOT_PER_MODEL = ("edit_version", "gesture_version", "asset_identity", "batch_identity", "offscreen_device",
                  "model_identity", "ik_graph_slot", "frame_cache_entry", "session_sequence")
 #: 这一票收不成一个推进点的那些：表里自己列了几个，票面 判不了什么 那一节点了名。
+#: skin_serial 在票 14 收成了一个：那一份蒙皮只有一个号，也只有一个推进点（蒙皮那一处），所以它落到下面
+#: "恰好一个"那一档里，不再在点名表里。
 MANY_ADVANCING_POINTS = {
     "ik_graph_slot": ("TimelineSession::grow_the_graph_slots()", "TimelineSession::move_the_model_slot()"),
-    "skin_serial": ("SkeletonEvaluator::skin()",
-                    "SkeletonEvaluator::note_the_summary_skinned_the_model()"),
 }
 READER_TEST = re.compile(r"^(?P<path>tests/[A-Za-z0-9_]+\.py)::(?P<klass>[A-Za-z_][A-Za-z0-9_]*)::"
                          r"(?P<method>[A-Za-z_][A-Za-z0-9_]*)$")
