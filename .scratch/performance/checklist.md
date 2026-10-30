@@ -125,7 +125,7 @@
 
 - [x] K1 test_177 的整条流期望改成逐实例（Impact 中 / Effort S）— report.md:758-764（票 05：改成“没变的不重传、变了必须传”，反例臂一字未动）
 - [ ] K2 摘要值契约：只记忆化，不改算法（Impact 中 / Effort S）— report.md:766-772
-- [ ] K3 导出预览逐位可复现的证明（Impact 中 / Effort M）— report.md:774-780
+- [x] K3 导出预览逐位可复现的证明（Impact 中 / Effort M）— report.md:774-780（票 09/12：世界 checkpoint 恢复先证明逐位一致才落地——miku + lamb 四条走法“恢复后只重放尾段”与“从起始帧连续跑到那一帧”逐位相同，同一帧多次到达水印一致、导出读数不变；ADR 0032 记的就是这个证明）
 - [x] K4 批次身份文本与解析点同步（Impact 中 / Effort S）— report.md:782-788（票 05 加第九格 `/poses:` 并同步七处 `$` 锚定正则；`tools/window_batch.py` 那一份漏到收尾才补）
 - [x] K5 缓存键与命中/失效计数（Impact 中 / Effort S）— report.md:790-796（票 01/06/07：`cache_hits`/`cache_misses`、`asset_parse_hits`、快照的 `world_snapshots`/`world_restores`、帧缓存的 `world_stands_on_the_frame`）
 
