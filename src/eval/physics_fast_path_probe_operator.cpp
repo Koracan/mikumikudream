@@ -122,7 +122,8 @@ Operator make_physics_fast_path_probe_operator() {
         }
         const std::string fast = digest_of_the_products(evaluator.results());
 
-        evaluator.republish_after_physics(scene, static_cast<FrameIndex>(frame));
+        evaluator.republish_after_physics(scene, static_cast<FrameIndex>(frame),
+                                          std::vector<char>(scene.models.size(), 1));
         const std::string whole = digest_of_the_products(evaluator.results());
         const bool equal = whole == fast;
 

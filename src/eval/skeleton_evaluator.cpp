@@ -61,6 +61,23 @@ bool the_whole_tree_is_written() {
     return injected;
 }
 
+bool the_republish_runs_every_model() {
+    static const bool injected = [] {
+        const char *text = mmdm::environment("MMDM_REPUBLISH_EVERY_MODEL");
+        const bool on = text != nullptr && std::strcmp(text, "1") == 0;
+        if (on) {
+            std::fprintf(stderr, "[WARN] $MMDM_REPUBLISH_EVERY_MODEL=1 is injected: the trip after the physics"
+                                 " write-back runs the FK pass again for every model, the ones no write-back, no"
+                                 " candidate pose and no IK touched included, so its per-model column cannot say"
+                                 " which model paid. This is a TEST INJECTION (the counter-proof of the per-model"
+                                 " FK pass), not a normal path.\n");
+            std::fflush(stderr);
+        }
+        return on;
+    }();
+    return injected;
+}
+
 long long sum_of(const std::vector<SkeletonEvaluator::ModelUsage> &rows,
                  long long SkeletonEvaluator::ModelUsage::*field) {
     long long total = 0;
@@ -155,6 +172,11 @@ struct Runtime {
     //   under a code, so the smaller model index wins and a beat's sequence is a function of the scene, not
     //   of which worker finished first.
     std::vector<EvalWarning> warnings;
+    //   Whether this state was built by the FK pass of this beat, and whether a candidate pose reached that
+    //   pass: both are what the trip after the physics write-back asks before it keeps this state instead of
+    //   computing the pose again.
+    bool the_fk_pass_built_this_state = false;
+    bool the_gesture_is_in_this_state = false;
 
     Runtime(std::size_t index, ModelInstance &instance, MotionSampler &sampler_in)
         : model(instance), skeleton(instance.skeleton()), model_index(index), sampler(sampler_in) {
@@ -402,6 +424,16 @@ struct Runtime {
         }
     }
 
+    //   Whether this state still carries a physics pose: the write-back below only writes the bones its bodies
+    //   drive, so a state that starts from one of those would keep the pose it carried instead of the animated one.
+    bool carries_the_physics_pose() const {
+        for (std::size_t i = 0; i < bone_count; i++) {
+            if (state[i].has_physics_world)
+                return true;
+        }
+        return false;
+    }
+
     bool has_append(std::size_t i) const { return eats_append(skeleton, i); }
 
     void apply_append(std::size_t i) {
@@ -644,6 +676,32 @@ struct Slot {
     }
 };
 
+//   The halves of a candidate pose the FK pass reads: its bone and its morph entries. A controller entry is read
+//   by the half that runs after the evaluation, so it never makes this pass run again.
+bool the_gesture_reaches_the_fk_pass(const GestureOverride &gesture, std::size_t model_index) {
+    if (!gesture.belongs_to(model_index))
+        return false;
+    for (const GestureOverrideBone &entry : gesture.bones) {
+        if (entry.holds())
+            return true;
+    }
+    for (const GestureOverrideMorph &entry : gesture.morphs) {
+        if (entry.holds())
+            return true;
+    }
+    return false;
+}
+
+//   Whether this beat's physics wrote this model back at all: the pose channel carries a driven sample for the
+//   bones the bodies of this model moved.
+bool a_bone_of_this_model_was_written_back(const ModelInstance &model) {
+    for (const BonePoseSample &sample : model.pose.bones) {
+        if (sample.physics_driven)
+            return true;
+    }
+    return false;
+}
+
 //   One model's pose, published into the row that model owns. The 'compare' half answers "is this the same
 //   pose this model handed out before": it reads that row's previous bytes, so the two arms of the answer
 //   stay in the row and no second copy of a pose exists.
@@ -677,6 +735,8 @@ void fk_pass_of(Slot &slot, std::size_t index, FrameIndex frame, const GestureOv
     slot.runtime->prepare_frame(frame, gesture);
     usage.world_matrix_updates += slot.runtime->evaluate_pass(false);
     usage.fk_passes++;
+    slot.runtime->the_fk_pass_built_this_state = true;
+    slot.runtime->the_gesture_is_in_this_state = the_gesture_reaches_the_fk_pass(gesture, index);
     collect_one(index, slot, out, false, false, nullptr);
 }
 
@@ -1063,13 +1123,35 @@ void SkeletonEvaluator::evaluate(Scene &scene, FrameIndex frame, SkinTheModels w
     resident_frame_ = frame;
 }
 
-void SkeletonEvaluator::republish_after_physics(Scene &scene, FrameIndex frame, SkinTheModels which_models,
-                                                std::size_t skin_model) {
+//   Which models cannot hand their pose over from the state the last evaluation left: the caller's own reasons
+//   are in the list it passes, and these are the trip's own -- a state this pass did not build, a state that
+//   still carries a physics pose, a candidate pose this pass reads or read, and a write-back of this beat.
+bool SkeletonEvaluator::the_fk_pass_has_to_run(std::size_t index) const {
+    const Slot &slot = resident_->slots[index];
+    if (slot.runtime == nullptr || the_republish_runs_every_model())
+        return true;
+    const Runtime &runtime = *slot.runtime;
+    if (!runtime.the_fk_pass_built_this_state || runtime.carries_the_physics_pose())
+        return true;
+    if (runtime.the_gesture_is_in_this_state || the_gesture_reaches_the_fk_pass(gesture_, index))
+        return true;
+    return slot.model != nullptr && a_bone_of_this_model_was_written_back(*slot.model);
+}
+
+void SkeletonEvaluator::republish_after_physics(Scene &scene, FrameIndex frame, const std::vector<char> &the_pose_moved,
+                                                SkinTheModels which_models, std::size_t skin_model) {
     keep_the_state(scene);
     std::vector<Slot> &slots = resident_->slots;
     const FrameIndex sampled = the_frame_this_beat_samples(frame);
     before_write_back_.resize(slots.size());
-    workers_->run(slots.size(), [this, &slots, sampled](std::size_t index) {
+    std::vector<std::size_t> recompute;
+    for (std::size_t index = 0; index < slots.size(); index++) {
+        const bool the_caller_says_so = index >= the_pose_moved.size() || the_pose_moved[index] != 0;
+        if (the_caller_says_so || the_fk_pass_has_to_run(index))
+            recompute.push_back(index);
+    }
+    workers_->run(recompute.size(), [this, &slots, &recompute, sampled](std::size_t at) {
+        const std::size_t index = recompute[at];
         fk_pass_of(slots[index], index, sampled, gesture_, &before_write_back_[index], usage_of(index));
     });
     the_trip_after_the_write_back(scene, which_models, skin_model);
@@ -1121,6 +1203,12 @@ bool SkeletonEvaluator::hold_the_frame(Scene &scene, const std::vector<ModelEval
     }
     for (std::size_t i = 0; i < scene.models.size(); i++)
         scene.models[i].pose = poses[i];
+    //   The state behind those rows is not this frame's: it belongs to whatever the last evaluation ran on, so
+    //   the trip after the physics write-back computes every model's pose again instead of handing one over.
+    for (Slot &slot : resident_->slots) {
+        if (slot.runtime != nullptr)
+            slot.runtime->the_fk_pass_built_this_state = false;
+    }
     resident_frame_ = frame;
     return true;
 }

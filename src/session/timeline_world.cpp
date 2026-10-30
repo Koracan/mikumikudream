@@ -359,6 +359,28 @@ TimelineSession::SameFrameConditions TimelineSession::same_frame_conditions(Fram
     return conditions;
 }
 
+std::vector<char> TimelineSession::the_models_whose_pose_moved(FrameIndex frame) const {
+    std::vector<char> moved(scene_.models.size(), 0);
+    if (evaluator_ == nullptr)
+        return moved;
+    const auto held_version = [this](std::size_t model) -> long long {
+        return model < resident_model_edit_versions_.size() ? resident_model_edit_versions_[model] : -1;
+    };
+    bool a_model_was_named = false;
+    for (std::size_t model = 0; model < moved.size(); model++) {
+        if (edit_version_of(model) != held_version(model))
+            a_model_was_named = true;
+    }
+    const bool the_edit_named_no_model = edit_version() != resident_edit_version_ && !a_model_was_named;
+    const bool the_frame_moved = evaluator_->resident_frame() != frame;
+    for (std::size_t model = 0; model < moved.size(); model++) {
+        const bool its_own_edit_moved = edit_version_of(model) != held_version(model);
+        if (the_frame_moved || the_edit_named_no_model || its_own_edit_moved || ik_graph_of(model) != nullptr)
+            moved[model] = 1;
+    }
+    return moved;
+}
+
 bool TimelineSession::continue_the_world_one_beat() {
     if (!world_stands_on_the_cursor())
         return false;
@@ -373,7 +395,7 @@ bool TimelineSession::continue_the_world_one_beat() {
             //   evaluation left; the whole trip re-samples the motion and runs the FK pass again.
             const bool fast = same_frame_conditions(frame).all_hold() && evaluator_->republish_the_physics_pass(scene_);
             if (!fast) {
-                evaluator_->republish_after_physics(scene_, frame);
+                evaluator_->republish_after_physics(scene_, frame, the_models_whose_pose_moved(frame));
                 the_resident_state_holds_this_edit_version();
             }
             run_the_ik_half(frame);
