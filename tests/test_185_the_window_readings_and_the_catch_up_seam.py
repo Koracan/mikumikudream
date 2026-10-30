@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起窗口进程（一台离屏窗口的控制端口 + 两台真显示窗口的控制端口），所以它在
+# WINDOW-MODULE: 本模块起窗口进程（一台离屏窗口的控制端口 + 一台真显示窗口的控制端口），所以它在
 #   tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 """窗口那四条读数有名字了（票 05），活控件那一份读数与"让画面跟上"那条缝（票 06）。
 
@@ -13,9 +13,10 @@
 二、"读数一行账都不写"：一台离屏窗口上，四条各调一次，会话账那一格不动，而且它们都不是被
     "一次调用一行账"那条判词拒的；viewport_ledger 在没有真窗口时具名拒绝，拒绝里说清为什么空账不是绿。
 三、"控件那一侧 vs 状态那一侧"写成两条算子答案的相等：一台真显示窗口上做完一串动作，逐格比
-    widgets 那一侧与 state 那一侧；红时点名是哪一格不等。反证：同一串动作在
-    $MMDM_WINDOW_SYNC_HALF=off 的那一台上必须红，而且必须点名 time_view.frame —— 这一格就是
-    "把游标报成会话帧"那种自证式答案过不去的地方（控件那一侧与状态那一侧分别读，改一处不许两边一起变）。
+    widgets 那一侧与 state 那一侧；红时点名是哪一格不等。反证：把这一格控件那一侧的读数换成同一扇
+    窗口前一步交出来的那一份（控件停在旧批次上），同一串判读必须红，而且必须点名 time_view.frame ——
+    这一格就是"把游标报成会话帧"那种自证式答案过不去的地方（控件那一侧与状态那一侧分别读，
+    改一处不许两边一起变）。
 四、flush 的答案在真窗口上判得住：dirty / frames / identity / batch_sha256 / uploads 与那一批真上传
     一致（真上传账从 viewport_ledger 那条读数来，不从 flush 自己那几句话来）。反证：把 flush 的
     identity 换成这一拍之前那一批（"报成已跟上而画的是旧帧"）喂进同一个判定函数，红并点名 identity。
@@ -28,8 +29,7 @@
 一行账判词拒的」合成一条（后者是这条判据自己的材料），"assemble 不再是算子名"是旧物已删的一次性验收，
 删了；「端口字段表」与「协议号没换号」合成一条，「七族齐全」与它的反证合成一条。今天控件这一半留八条。
 
-四个窗口进程：一份机读出口、一台离屏窗口的控制端口、一台真显示窗口、以及无法与它同乘一程的那一台
-（$MMDM_WINDOW_SYNC_HALF 是开机读一次的环境，所以"把那根线摘掉"要一个自己的进程）。
+三个窗口进程：一份机读出口、一台离屏窗口的控制端口、一台真显示窗口。
 """
 import json
 import os
@@ -82,9 +82,6 @@ THE_SIX_FAMILIES = (
 #: 原来那四格：票 06 之后一个不少（多出来的格是加法）。
 WIDGETS_PARTS = ("handovers", "geometry_handovers", "viewport", "time_view")
 
-#: 反证用的那一格注入：它是这个产品里唯一能造出"控件停在旧批次"的坏法。
-SYNC_HALF_ENV = "MMDM_WINDOW_SYNC_HALF"
-
 #: 那条"一次调用一行账"判词自己的尾句。读数的结论里也写着"not one accounting line"，所以判
 #: "这一条不是被那条判词拒的"要认这一句，不能认 accounting line 这个词。
 ONE_LINE_VERDICT = "does not say it ran"
@@ -116,7 +113,7 @@ def the_operator_face():
     environ["QT_QPA_PLATFORM"] = "offscreen"
     environ["MMDM_DATA_DIR"] = os.path.join(TMP, "api-json-data")
     os.makedirs(environ["MMDM_DATA_DIR"], exist_ok=True)
-    for name in ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_UI_LANG", "MMDM_UI_LANG_CLICKS", SYNC_HALF_ENV):
+    for name in ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_UI_LANG", "MMDM_UI_LANG_CLICKS"):
         environ.pop(name, None)
     proc = subprocess.run([environment.exe, "--api-json"], capture_output=True, text=True,
                           encoding="utf-8", errors="replace", cwd=ROOT, env=environ)
@@ -436,83 +433,13 @@ class ThePortStillLooksTheSameTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
 
 
-class TheWidgetsMatchTheStateTest(unittest.TestCase):
-    """一台真显示窗口上的一串动作：每一步之后读 widget 那一侧与 state 那一侧，然后推进画面。"""
-
-    STEPS = (("set_frame", {"frame": FAR_FRAME}), ("select_bone", {"index": SELECTED_BONE}))
-
-    @classmethod
-    def the_walk(cls, label, env, with_the_pump):
-        port = Port(label=label, env=dict(env, QT_QPA_PLATFORM="windows"))
-        walked = []
-        extra = {}
-        try:
-            open_the_session(port)
-            walked.append(("open", data_of(asked(port, "widgets")), data_of(asked(port, "state"))))
-            the_export_preview(port)
-            if with_the_pump:
-                flush_the_picture(port)
-                extra["widgets_before"] = data_of(asked(port, "widgets"))
-                extra["ledger_before"] = data_of(asked(port, "viewport_ledger"))
-            for name, params in cls.STEPS:
-                ran(asked(port, name, **params), name)
-                walked.append((name, data_of(asked(port, "widgets")), data_of(asked(port, "state"))))
-            if with_the_pump:
-                #   画面那一半是点名要的：写算子收尾只让控件格子跟上，不装配也不交画面。
-                ran(asked(port, "appearance"), "appearance")
-                extra["flushes"] = flush_the_picture(port)
-                extra["ledger_after"] = data_of(asked(port, "viewport_ledger"))
-                extra["widgets_after"] = data_of(asked(port, "widgets"))
-        finally:
-            port.close()
-        extra["walked"] = walked
-        extra["problems"] = []
-        for name, widgets, state in walked:
-            extra["problems"] += widget_state_problems(widgets, state, "after %s" % name)
-        return extra
-
-    @classmethod
-    def setUpClass(cls):
-        cls.extra = the_walked_run("t185-sync-on", {}, with_the_pump=True)
-        cls.walked = cls.extra["walked"]
-        cls.problems = cls.extra["problems"]
-        cls.broken_problems = the_walked_run("t185-sync-off", {SYNC_HALF_ENV: "off"},
-                                             with_the_pump=False)["problems"]
-
-    def test_the_two_sides_are_the_same_answers(self):
-        self.assertTrue(self.walked, "that window answered nothing at all")
-        self.assertEqual(self.problems, [], "\n".join(self.problems))
-        for name, widgets, _state in self.walked:
-            print("[T185] after %-12s time_view.frame=%r properties.bone=%r"
-                  % (name, (widgets.get("time_view") or {}).get("frame"),
-                     (widgets.get("properties") or {}).get("bone")))
-
-        frames = [int((widgets.get("time_view") or {}).get("frame") or -1)
-                  for _name, widgets, _state in self.walked]
-        self.assertEqual(frames[-1], FAR_FRAME,
-                         "the time view cursor never followed the frame this run set: %r" % (frames,))
-
-    def test_taking_the_catch_up_seam_away_goes_red_and_names_the_cells(self):
-        self.assertTrue(self.broken_problems,
-                        "with $%s=off the two sides were still equal, so this comparison cannot fail"
-                        " - and a widget side computed from the state side would pass it forever"
-                        % SYNC_HALF_ENV)
-        named = "\n".join(self.broken_problems)
-        self.assertIn("time_view.frame", named,
-                      "the counter-proof has to name the widget's own cursor (that is where"
-                      " 'the cursor is the session frame' would hide): %s"
-                      % named[:1200])
-        print("[T185] counter-proof arm ($%s=off): red as it must be -- %s"
-              % (SYNC_HALF_ENV, named[:900]))
-
-
 _WALKS = {}
 
 
-def the_walked_run(label, env, with_the_pump):
+def the_walked_run(label):
     """一台真显示窗口上的一串动作只跑一次：两个类读的是同一份读数。"""
     if label not in _WALKS:
-        _WALKS[label] = TheWidgetsMatchTheStateTest.the_walk(label, env, with_the_pump)
+        _WALKS[label] = TheWidgetsMatchTheStateTest.the_walk(label)
     return _WALKS[label]
 
 
@@ -522,27 +449,25 @@ class TheWidgetsMatchTheStateTest(unittest.TestCase):
     STEPS = (("set_frame", {"frame": FAR_FRAME}), ("select_bone", {"index": SELECTED_BONE}))
 
     @classmethod
-    def the_walk(cls, label, env, with_the_pump):
-        port = Port(label=label, env=dict(env, QT_QPA_PLATFORM="windows"))
+    def the_walk(cls, label):
+        port = Port(label=label, env={"QT_QPA_PLATFORM": "windows"})
         walked = []
         extra = {}
         try:
             open_the_session(port)
             walked.append(("open", data_of(asked(port, "widgets")), data_of(asked(port, "state"))))
             the_export_preview(port)
-            if with_the_pump:
-                flush_the_picture(port)
-                extra["widgets_before"] = data_of(asked(port, "widgets"))
-                extra["ledger_before"] = data_of(asked(port, "viewport_ledger"))
+            flush_the_picture(port)
+            extra["widgets_before"] = data_of(asked(port, "widgets"))
+            extra["ledger_before"] = data_of(asked(port, "viewport_ledger"))
             for name, params in cls.STEPS:
                 ran(asked(port, name, **params), name)
                 walked.append((name, data_of(asked(port, "widgets")), data_of(asked(port, "state"))))
-            if with_the_pump:
-                #   画面那一半是点名要的：写算子收尾只让控件格子跟上，不装配也不交画面。
-                ran(asked(port, "appearance"), "appearance")
-                extra["flushes"] = flush_the_picture(port)
-                extra["ledger_after"] = data_of(asked(port, "viewport_ledger"))
-                extra["widgets_after"] = data_of(asked(port, "widgets"))
+            #   画面那一半是点名要的：写算子收尾只让控件格子跟上，不装配也不交画面。
+            ran(asked(port, "appearance"), "appearance")
+            extra["flushes"] = flush_the_picture(port)
+            extra["ledger_after"] = data_of(asked(port, "viewport_ledger"))
+            extra["widgets_after"] = data_of(asked(port, "widgets"))
         finally:
             port.close()
         extra["walked"] = walked
@@ -553,11 +478,9 @@ class TheWidgetsMatchTheStateTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.extra = the_walked_run("t185-sync-on", {}, with_the_pump=True)
+        cls.extra = the_walked_run("t185-widgets-and-state")
         cls.walked = cls.extra["walked"]
         cls.problems = cls.extra["problems"]
-        cls.broken_problems = the_walked_run("t185-sync-off", {SYNC_HALF_ENV: "off"},
-                                             with_the_pump=False)["problems"]
 
     def test_the_two_sides_are_the_same_answers(self):
         self.assertTrue(self.walked, "that window answered nothing at all")
@@ -572,18 +495,28 @@ class TheWidgetsMatchTheStateTest(unittest.TestCase):
         self.assertEqual(frames[-1], FAR_FRAME,
                          "the time view cursor never followed the frame this run set: %r" % (frames,))
 
-    def test_taking_the_catch_up_seam_away_goes_red_and_names_the_cells(self):
-        self.assertTrue(self.broken_problems,
-                        "with $%s=off the two sides were still equal, so this comparison cannot fail"
-                        " - and a widget side computed from the state side would pass it forever"
-                        % SYNC_HALF_ENV)
-        named = "\n".join(self.broken_problems)
+    def test_a_widget_side_left_on_the_step_before_goes_red_and_names_the_cells(self):
+        #   反证：把这一格控件那一侧的读数换成同一扇窗口前一步交出来的那一份（那份读数是产品自己的真读数）,
+        #   于是"控件停在旧批次上"这件事由两份读数拼出来，不再由产品的一条分支拼出来。
+        control = widget_state_problems(self.walked[-1][1], self.walked[-1][2], "after %s" % self.walked[-1][0])
+        self.assertEqual(control, [], "the arm this counter-proof doctors is red to begin with: %s"
+                         % "\n".join(control))
+        #   抓的是"游标动了那一步"：前一步的控件读数配上那一步之后的状态读数。
+        moved = next(index for index, entry in enumerate(self.walked) if entry[0] == "set_frame")
+        stale_step, stale_widgets, stale_state = self.walked[moved - 1][0], self.walked[moved - 1][1], self.walked[moved][2]
+        self.assertNotEqual((stale_widgets.get("time_view") or {}).get("frame"), stale_state.get("frame"),
+                            "the two readings this counter-proof splices carry the same cursor: nothing was"
+                            " left behind by that step")
+        broken = widget_state_problems(stale_widgets, stale_state, "after %s" % stale_step)
+        self.assertTrue(broken, "a widget side left on the step before went green: %s"
+                        % json.dumps(stale_widgets, sort_keys=True)[:1200])
+        named = "\n".join(broken)
         self.assertIn("time_view.frame", named,
                       "the counter-proof has to name the widget's own cursor (that is where"
                       " 'the cursor is the session frame' would hide): %s"
                       % named[:1200])
-        print("[T185] counter-proof arm ($%s=off): red as it must be -- %s"
-              % (SYNC_HALF_ENV, named[:900]))
+        print("[T185] counter-proof arm (the widgets left one step behind): red as it must be -- %s"
+              % named[:900])
 
 
 class TheCatchUpSeamTest(unittest.TestCase):
@@ -593,7 +526,7 @@ class TheCatchUpSeamTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.extra = the_walked_run("t185-sync-on", {}, with_the_pump=True)
+        cls.extra = the_walked_run("t185-widgets-and-state")
         cls.problems = flush_problems(cls.extra["flushes"], cls.extra["widgets_after"],
                                       cls.extra["ledger_after"], cls.extra["ledger_before"])
 

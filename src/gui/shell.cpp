@@ -95,11 +95,6 @@ QString menu_label(const std::string &object_name) {
 constexpr int kViewportStretch = 72;
 constexpr int kTimeViewStretch = 28;
 
-bool pixel_moves_are_ignored() {
-    const QString text = qEnvironmentVariable("MMDM_VIEWPORT_IGNORE_GEOMETRY");
-    return text == QString::fromUtf8("1");
-}
-
 QString language_status_text() {
     QString label = i18n::tr("status.language");
     if (label.contains(QLatin1String("%1")))
@@ -123,11 +118,6 @@ bool layout_tree_contains(QLayout *layout, const QWidget *widget) {
             return true;
     }
     return false;
-}
-
-bool window_zero_viewport() {
-    const char *text = mmdm::environment("MMDM_WINDOW_ZERO_VIEWPORT");
-    return text != nullptr && *text != '\0' && std::string(text) != "0";
 }
 
 //  焦点在文本输入框时按键归输入框：打字、插入与它自己的撤销都在它那里，所以那个键不进键位表。
@@ -473,11 +463,9 @@ MainWindow::MainWindow(QWidget *parent)
     {
         const char *env = mmdm::environment("MMDM_EXPORT_PROGRESS");
         export_progress_mode_ = (env == nullptr || *env == '\0') ? std::string("on") : std::string(env);
-        if (export_progress_mode_ != "off") {
-            session_.set_export_progress_callback(
-                [this](const AppExportProgress &event) { this->on_export_progress(event); });
-            export_feedback_.wired = true;
-        }
+        session_.set_export_progress_callback(
+            [this](const AppExportProgress &event) { this->on_export_progress(event); });
+        export_feedback_.wired = true;
         export_feedback_.mode = export_progress_mode_;
     }
     session_.set_event_loop_pump([]() {
@@ -788,22 +776,6 @@ MainWindow::KeyDelivery MainWindow::deliver_the_key(int key, Qt::KeyboardModifie
 void MainWindow::sync_viewport_size() {
     if (viewport_ == nullptr)
         return;
-    if (window_zero_viewport()) {
-        static bool warned = false;
-        if (!warned) {
-            warned = true;
-            std::fprintf(
-                stderr,
-                "[WARN] $MMDM_WINDOW_ZERO_VIEWPORT=1 is injected: what sync_viewport_size() hands over is "
-                "0x0 (the real geometry of the viewport widget is deliberately dropped) - this is a TEST INJECTION, not a normal path;"
-                " assembly / picking / --shot must all be a NAMED REFUSAL.\n");
-            std::fflush(stderr);
-        }
-        session_.set_viewport_size(0, 0);
-        pixels_width_ = 0;
-        pixels_height_ = 0;
-        return;
-    }
     session_.set_viewport_size(viewport_->width(), viewport_->height());
     session_.set_viewport_pixel_ratio(static_cast<float>(viewport_->devicePixelRatio()));
     pixels_width_ = viewport_->width();
@@ -907,8 +879,6 @@ bool MainWindow::put_the_pane_at(AppPanel panel, int pixels) {
 }
 
 void MainWindow::the_viewport_pixels_moved() {
-    if (pixel_moves_are_ignored())
-        return;
     if (viewport_ == nullptr || resyncing_pixels_)
         return;
     const int width = viewport_->width();
