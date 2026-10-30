@@ -416,9 +416,11 @@ struct TimelineRun {
     //   How many of those requests this session answered from the asset it had already parsed.
     long long asset_parse_hits = 0;
     //   What the IK half paid for over this run: the whole poses it copied, the samplers it built to read a
-    //   controller, and what the internal solver cost on the way (the hierarchies it built, the poses it copied).
+    //   controller, the controller values it sampled, and what the internal solver cost on the way (the hierarchies
+    //   it built, the poses it copied).
     long long ik_half_pose_copies = 0;
     long long ik_half_sampler_builds = 0;
+    long long ik_half_controller_samples = 0;
     long long internal_ik_hierarchy_builds = 0;
     long long internal_ik_pose_copies = 0;
     //   The model memory split in two: the asset halves (each one once) and what the instances hold themselves.
@@ -577,10 +579,12 @@ class TimelineSession {
     //   没有图时它报 ran=false。
     const IkApplyReadings &ik_half() const { return ik_half_; }
     //   What the IK half has paid for over this session, one cell per kind: the whole poses it copied, the
-    //   samplers it built to read a controller, and what the internal solver cost on the way.
+    //   samplers it built to read a controller, the controller values it sampled, and what the internal solver cost
+    //   on the way.
     struct IkHalfTotals {
         long long pose_copies = 0;
         long long sampler_builds = 0;
+        long long controller_samples = 0;
         long long hierarchy_builds = 0;
         long long internal_pose_copies = 0;
     };

@@ -190,6 +190,7 @@ TimelineRun run_timeline(const TimelineRequest &request, const SessionFiles &fil
         const TimelineSession::IkHalfTotals ik = session.ik_half_totals();
         run.ik_half_pose_copies = ik.pose_copies;
         run.ik_half_sampler_builds = ik.sampler_builds;
+        run.ik_half_controller_samples = ik.controller_samples;
         run.internal_ik_hierarchy_builds = ik.hierarchy_builds;
         run.internal_ik_pose_copies = ik.internal_pose_copies;
     }
@@ -539,6 +540,7 @@ std::string timeline_run_json(const TimelineRun &run) {
            json::integer(run.usage_totals.after_physics_world_matrix_updates) + "},\n";
     out += "  \"ik_half_pose_copies\": " + json::integer(run.ik_half_pose_copies) + ",\n";
     out += "  \"ik_half_sampler_builds\": " + json::integer(run.ik_half_sampler_builds) + ",\n";
+    out += "  \"ik_half_controller_samples\": " + json::integer(run.ik_half_controller_samples) + ",\n";
     out += "  \"internal_ik_hierarchy_builds\": " + json::integer(run.internal_ik_hierarchy_builds) + ",\n";
     out += "  \"internal_ik_pose_copies\": " + json::integer(run.internal_ik_pose_copies) + ",\n";
     out += "  \"asset_parses\": " + json::integer(run.asset_parses) + ",\n";
