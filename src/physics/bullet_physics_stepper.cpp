@@ -1,5 +1,4 @@
 #include "physics/physics_stepper_impl.h"
-#include "core/env.h"
 
 #include "core/instance_transform.h"
 #include "operators/registry.h"
@@ -16,7 +15,6 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <set>
 #include <string>
 
@@ -158,23 +156,9 @@ void BulletPhysicsStepper::begin_frame(Scene &scene, FrameIndex frame) {
     bone_state_at_frame_end_ = false;
 }
 
-bool continue_resets_red_arm() {
-    static const bool set = [] {
-        const char *text = mmdm::environment("MMDM_PHYSICS_CONTINUE_RESETS");
-        return text != nullptr && std::strcmp(text, "1") == 0;
-    }();
-    return set;
-}
-
 void BulletPhysicsStepper::continue_substeps(Scene &scene, int count, double step_seconds) {
     if (count <= 0)
         return;
-    if (continue_resets_red_arm()) {
-        const FrameIndex seed = impl_->has_last_frame ? impl_->last_frame : 0;
-        PhysicsWorldRebuildNote note;
-        note.previous_frame = seed;
-        perform_rebuild(scene, seed, note);
-    }
     if (!impl_->built) {
         impl_->warn_once("continue-without-world",
                          "continue_substeps() was called before the world was built: there is nothing to continue "
@@ -293,8 +277,7 @@ void BulletPhysicsStepper::end_frame(Scene &scene, FrameIndex frame) {
             continue;
         }
         const std::size_t bone = static_cast<std::size_t>(binding->bone);
-        if (!bullet_stepper_detail::no_writeback_gate_red_arm() &&
-            (!bullet_stepper_detail::finite_of(body_world) || !bullet_stepper_detail::finite_of(bone_world))) {
+        if (!bullet_stepper_detail::finite_of(body_world) || !bullet_stepper_detail::finite_of(bone_world)) {
             const ModelInstance &host = scene.models[binding->model];
             const std::string body_name =
                 static_cast<std::size_t>(binding->rigid_body_index) < host.rigid_bodies().size()

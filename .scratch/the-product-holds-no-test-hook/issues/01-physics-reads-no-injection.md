@@ -159,3 +159,11 @@ $ grep -rn "TEST INJECTION" tests/test_77_implicit_ground.py tests/test_172_*.py
 - `NO_GROUND` / `NO_POSE_SEED` 我判成"写错答案"而不是"世界模拟"。若主控不同意，回滚点是本提交里 `bullet_physics_stepper_assembly.cpp` 的 `build_ground()` / `the_channel_poses_the_model()` / `build()` 那三处 hunk，加上 `bullet_physics_stepper_internal.h` 的两个小函数、`test_77` 的 doctored 臂与 `test_290` 的 docstring 那半句。
 - `test_334` / `test_360` / `test_364` 是整条重写：它们原来的判词函数（`support.cost_problems` / `t359.preview_problems` / `asked.the_preview_builds_no_row` 等）一个字都没改，改的只是喂给它们的读数来自哪一趟。
 - 同批还有别的票在 `src/physics/` 里读环境变量（快照那一族与 `NO_WRITEBACK_GATE`、`CONTINUE_RESETS`）：本票没有碰它们，所以 `src/physics/` 整体仍有 `TEST INJECTION`。
+
+### 更正（主控要求补的，票 11 追记）
+
+上面两处的最后半句是错的，更正如下：
+
+- "产品改了什么"末尾那张表外名单说快照那一族"仍读环境变量、仍打印 `TEST INJECTION`"—— 它们**从来没打过这句话**。在 `cb4f6835` 上实测：整个 `src` 里打 `TEST INJECTION` 的只有 29 行，`src/physics` 里只有 `bullet_physics_stepper_assembly.cpp` 的 3 行；快照那一族（`SNAPSHOT_NUDGE` / `NO_INERTIA_UPDATE` / `SNAPSHOT_INTERVAL` / `SNAPSHOT_CAPACITY` / `SNAPSHOT_SKIP` / `SNAPSHOT_LIFECYCLE`）当时的警告就已经写着 "This switch exists only to give … a red arm; no production entry point sets it"。
+- 所以 `src/physics/` 在本票之后并不"仍有 `TEST INJECTION`"：本票删完那七条之后，这个目录里那句话是零命中；本票之后仍留在 `src/physics/` 的是快照那一族与 `NO_WRITEBACK_GATE`、`CONTINUE_RESETS` 这些**从来自称测试注入、按字面量扫一次也没碰到过**的开关，它们的名字仍在两份产物的字节里。这正是它们能活到票 11 才被逐条判定的机制。
+- 票 11 的处置：其中七条判成"为了让判据变红而留在产品里的错误逻辑分支"，连臂一起删掉（`NO_WRITEBACK_GATE`、`CONTINUE_RESETS`、`SNAPSHOT_NUDGE`、`NO_INERTIA_UPDATE`、`SNAPSHOT_SKIP`、`SNAPSHOT_LIFECYCLE`、`BAKE_NO_NONFINITE_GATE`）；`SNAPSHOT_INTERVAL` 与 `SNAPSHOT_CAPACITY` 判成"只为取读数存在的切换"（摆环的形状，不改任何一帧的答案）留下。

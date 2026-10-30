@@ -1,10 +1,7 @@
 #include "physics/bullet_physics_stepper_contacts.h"
 
-#include "core/env.h"
 #include "physics/math.h"
 
-#include <cstring>
-#include <string>
 #include <utility>
 #include <vector>
 
@@ -412,27 +409,6 @@ void put_proxies_back(const std::vector<std::unique_ptr<BodyBinding>> &bindings,
 
 }
 
-bool contact_lifecycle_on() {
-    static const bool set = [] {
-        const char *text = mmdm::environment("MMDM_PHYSICS_SNAPSHOT_LIFECYCLE");
-        return text == nullptr || std::strcmp(text, "0") != 0;
-    }();
-    return set;
-}
-
-std::string contact_state_skip_list() {
-    static const std::string listed = [] {
-        const char *text = mmdm::environment("MMDM_PHYSICS_SNAPSHOT_SKIP");
-        return std::string(text != nullptr ? text : "");
-    }();
-    return listed;
-}
-
-bool snapshot_category_skipped(const char *name) {
-    const std::string haystack = "," + contact_state_skip_list() + ",";
-    return haystack.find(std::string(",") + name + ",") != std::string::npos;
-}
-
 PhysicsContactPointSnapshot contact_point_snapshot(const btManifoldPoint &point) {
     PhysicsContactPointSnapshot out;
     out.local_point_a = to_vec3(point.m_localPointA);
@@ -492,41 +468,30 @@ btManifoldPoint to_manifold_point(const PhysicsContactPointSnapshot &value) {
 void capture_contact_state(btDispatcher &dispatcher, btBroadphaseInterface &broadphase,
                            const std::vector<std::unique_ptr<BodyBinding>> &bindings, const btCollisionObject *ground,
                            PhysicsWorldSnapshot &out) {
-    if (!contact_lifecycle_on())
-        return;
     btOverlappingPairCache *cache = broadphase.getOverlappingPairCache();
-    if (cache != nullptr && !snapshot_category_skipped("pairs"))
+    if (cache != nullptr)
         capture_pairs(bindings, *cache, out);
     btDbvtBroadphase *phase = static_cast<btDbvtBroadphase *>(&broadphase);
     if (phase == nullptr)
         return;
-    if (!snapshot_category_skipped("proxies"))
-        capture_proxies(bindings, ground, *phase, out);
-    if (!snapshot_category_skipped("trees")) {
-        capture_tree(phase->m_sets[btDbvtBroadphase::DYNAMIC_SET], bindings, out.dynamic_tree);
-        capture_tree(phase->m_sets[btDbvtBroadphase::FIXED_SET], bindings, out.fixed_tree);
-    }
+    capture_proxies(bindings, ground, *phase, out);
+    capture_tree(phase->m_sets[btDbvtBroadphase::DYNAMIC_SET], bindings, out.dynamic_tree);
+    capture_tree(phase->m_sets[btDbvtBroadphase::FIXED_SET], bindings, out.fixed_tree);
     (void)dispatcher;
 }
 
-bool restore_contact_state(btDispatcher &dispatcher, btBroadphaseInterface &broadphase,
+void restore_contact_state(btDispatcher &dispatcher, btBroadphaseInterface &broadphase,
                            const std::vector<std::unique_ptr<BodyBinding>> &bindings, const btCollisionObject *ground,
                            const PhysicsWorldSnapshot &snapshot) {
-    if (!contact_lifecycle_on())
-        return false;
     btOverlappingPairCache *cache = broadphase.getOverlappingPairCache();
-    if (cache != nullptr && !snapshot_category_skipped("pairs")) {
+    if (cache != nullptr) {
         drop_pairs_outside(bindings, *cache, dispatcher, wanted_pairs(snapshot.pairs));
         put_pairs_back(bindings, ground, *cache, dispatcher, snapshot);
-        if (!snapshot_category_skipped("pair-order"))
-            order_pairs(bindings, *static_cast<btHashedOverlappingPairCache *>(cache), snapshot);
+        order_pairs(bindings, *static_cast<btHashedOverlappingPairCache *>(cache), snapshot);
     }
     btCollisionDispatcher &concrete = static_cast<btCollisionDispatcher &>(dispatcher);
     std::vector<btPersistentManifold *> matched;
-    if (!snapshot_category_skipped("manifold-order"))
-        order_manifolds(concrete, bindings, snapshot, matched);
-    else
-        matched.assign(snapshot.manifolds.size(), nullptr);
+    order_manifolds(concrete, bindings, snapshot, matched);
     for (std::size_t slot = 0; slot < snapshot.manifolds.size(); ++slot) {
         btPersistentManifold *manifold = matched[slot];
         if (manifold == nullptr)
@@ -539,14 +504,10 @@ bool restore_contact_state(btDispatcher &dispatcher, btBroadphaseInterface &broa
     }
     btDbvtBroadphase *phase = static_cast<btDbvtBroadphase *>(&broadphase);
     if (phase == nullptr)
-        return true;
-    if (!snapshot_category_skipped("proxies"))
-        put_proxies_back(bindings, ground, *phase, snapshot);
-    if (!snapshot_category_skipped("trees")) {
-        relink_tree(phase->m_sets[btDbvtBroadphase::DYNAMIC_SET], snapshot.dynamic_tree, bindings, ground);
-        relink_tree(phase->m_sets[btDbvtBroadphase::FIXED_SET], snapshot.fixed_tree, bindings, ground);
-    }
-    return true;
+        return;
+    put_proxies_back(bindings, ground, *phase, snapshot);
+    relink_tree(phase->m_sets[btDbvtBroadphase::DYNAMIC_SET], snapshot.dynamic_tree, bindings, ground);
+    relink_tree(phase->m_sets[btDbvtBroadphase::FIXED_SET], snapshot.fixed_tree, bindings, ground);
 }
 
 }

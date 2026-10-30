@@ -7,15 +7,17 @@ miku 配 lamb 的长动作是唯一有真实规模的资产（90 刚体 / 69 关
 与"整环多少字节"只能在这里量。判的是产品自己报的那几格：一份快照的字节数、它的七个分项（刚体 / 约束 / 流形点 /
 接触对 / broadphase 代理 / 两棵树 / 姿态）、整环留着的字节数、以及捕获与恢复的耗时（只判"记下来了"，不判数值）。
 
-整环的格数也在这里判，用两件事：默认那一臂自报的间隔是 10；把间隔调到 1 跑过 900 帧之后，环里正好停着 900 份
-（那就是格数 —— 再装不进去了）。两个数乘起来是 9000 帧的覆盖，乘上一份的字节就是整环的占用：都对着 128 MiB
-这一票自己的预算判。
+整环的格数也在这里判，用两件事：默认那一臂自报的间隔是 10；把间隔调到 1（$MMDM_PHYSICS_SNAPSHOT_INTERVAL）
+跑过 900 帧之后，环里正好停着 900 份（那就是格数 —— 再装不进去了）。两个数乘起来是 9000 帧的覆盖，乘上一份的
+字节就是整环的占用：都对着 128 MiB 这一票自己的预算判。
 
-开关关掉那一臂判"读数就是今天的那一份"：没有字节格、间隔 10、环最多 64 份。
+票 11：原来还有一条"$MMDM_PHYSICS_SNAPSHOT_LIFECYCLE=0，读数就是这一套状态之前的那一份世界（没有字节格、间隔
+10、环最多 64 份）"的臂，随那条开关一起删了（从外面伪造不出"这个环是这一套状态之前的形状"）。间隔与容量这两个
+旋钮留着：它们只摆环的形状，不改任何一帧的答案。
 
 判不了什么：不判进程的堆占用（产品报的是快照自己的存储，不是 heap）；不判读数的绝对值有意义到什么程度（128 MiB
 是这一票自己的预算，不是机器事实）；不判捕获与恢复的墙钟（那两格只记不判，本模块只判它们存在且非负）；不判另外
-两份资产之外的世界。
+两份资产之外的世界；不判"环不是今天的形状时读数长什么样"（那条臂是票 11 删的）。
 """
 import json
 import os
@@ -35,14 +37,10 @@ TMP = tmp_root.tmp_dir("t304-a-snapshot-set-that-covers-the-film")
 CLI = os.path.join(ROOT, "build", "mmdm.exe")
 PROFILE = os.path.join(ROOT, "profiles", "stable.json")
 
-LIFECYCLE = "MMDM_PHYSICS_SNAPSHOT_LIFECYCLE"
 INTERVAL = "MMDM_PHYSICS_SNAPSHOT_INTERVAL"
 CAPACITY = "MMDM_PHYSICS_SNAPSHOT_CAPACITY"
-SKIP = "MMDM_PHYSICS_SNAPSHOT_SKIP"
 
-INJECT_ENV = (LIFECYCLE, INTERVAL, CAPACITY, SKIP, "MMDM_PHYSICS_SNAPSHOT_NUDGE",
-              "MMDM_PHYSICS_NO_INERTIA_UPDATE", "MMDM_TIMELINE_CACHE_CORRUPT",
-              "MMDM_TIMELINE_WEAKEN_REBUILD_JUDGMENT")
+INJECT_ENV = (INTERVAL, CAPACITY, "MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_WEAKEN_REBUILD_JUDGMENT")
 
 PARTS = ("world_snapshot_bytes_bodies", "world_snapshot_bytes_constraints", "world_snapshot_bytes_manifolds",
          "world_snapshot_bytes_pairs", "world_snapshot_bytes_proxies", "world_snapshot_bytes_trees",
@@ -105,8 +103,7 @@ class ASnapshotSetThatCoversTheFilmTest(unittest.TestCase):
     def setUpClass(cls):
         cls.runs = {}
         arms = (("default", ("--scrub", "400"), {}),
-                ("saturated", ("--scrub", str(LONG_RUN)), {INTERVAL: "1"}),
-                ("off", ("--scrub", str(LONG_RUN)), {LIFECYCLE: "0"}))
+                ("saturated", ("--scrub", str(LONG_RUN)), {INTERVAL: "1"}))
         for name, argv, env in arms:
             proc, data = timeline_dump(name, *argv, env=env)
             if proc.returncode != 0 or data is None:
@@ -181,21 +178,6 @@ class ASnapshotSetThatCoversTheFilmTest(unittest.TestCase):
                 value = self.runs[name].get(cell)
                 if value is None or not isinstance(value, (int, float)) or value < 0:
                     problems.append("%s: %s is %r" % (name, cell, value))
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_switch_off_reads_like_the_world_of_before_this_state_set(self):
-        data = self.runs["off"]
-        problems = []
-        for cell in ("world_snapshot_bytes", "world_snapshot_retained") + PARTS + \
-                ("world_snapshot_capture_ms", "world_snapshot_restore_ms"):
-            if cell in data:
-                problems.append("with the switch off the run still reports %s, so its readings are not the ones of"
-                                " the world before this state set" % cell)
-        if data.get("world_snapshot_interval") != 10:
-            problems.append("with the switch off the interval is %r, it is 10" % (data.get("world_snapshot_interval"),))
-        if data.get("world_snapshots") != 64:
-            problems.append("with the switch off the ring holds %r snapshot(s) over %d frames, today's ring holds 64"
-                            % (data.get("world_snapshots"), LONG_RUN))
         self.assertEqual(problems, [], "\n".join(problems))
 
 

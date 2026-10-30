@@ -16,7 +16,14 @@
 因为它们是两条编译路径（mmdm.exe 不链接 Qt，窗口那一份把界面层与它自己的自检一起链进去），一处干净
 不证明另一处干净。
 
-判不了什么：也不判"产品里没有为判据存在的分支" —— 那条由各票的删/留表守，这里只是最后一道粗糙的边界。
+票 11 把"注入名"那一半也接上了：名单是票 11 逐条判过、判成"为了让判据变红而留在产品里的错误逻辑分支"的那七个
+名字（$MMDM_PHYSICS_NO_WRITEBACK_GATE、_CONTINUE_RESETS、_SNAPSHOT_NUDGE、_NO_INERTIA_UPDATE、_SNAPSHOT_SKIP、
+_SNAPSHOT_LIFECYCLE、$MMDM_BAKE_NO_NONFINITE_GATE），两份产物的字节里一个都不许出现。判的是名字的字节，不是
+"产品里没有那条分支"：留下的旋钮（配置 / 外部模拟 / 只为取读数那三类）照样住在产物里，所以 C 臂拿一个留下的名字
+（$MMDM_PHYSICS_SNAPSHOT_INTERVAL）塞进同一个偏移，尺子必须不叫 —— 它只认判过的名单，不认所有 $MMDM_*。
+
+判不了什么：也不判"产品里没有为判据存在的分支" —— 那条由各票的删/留表守，这里只是最后一道粗糙的边界；一条
+"名字不在产物里、但那条分支还在"的注入它判不出来（名字与分支是两件事）。
 """
 import os
 import re
@@ -30,6 +37,19 @@ TMP = tmp_root.tmp_dir("t379-the-artifact-claim")
 
 CLAIM = b"TEST INJECTION"
 ALLOWED = b"this export reads its own progress (a simulation of an outside world, not a normal path)"
+
+#   票 11 判成"错误逻辑分支"、连代码带臂一起删掉的那七个名字。这份名单是两份产物字节的判据，也是这一批
+#   "交付产物里不许出现任何一个注入名"那半句的守门人。
+INJECTION_NAMES = (b"MMDM_PHYSICS_NO_WRITEBACK_GATE",
+                   b"MMDM_PHYSICS_CONTINUE_RESETS",
+                   b"MMDM_PHYSICS_SNAPSHOT_NUDGE",
+                   b"MMDM_PHYSICS_NO_INERTIA_UPDATE",
+                   b"MMDM_PHYSICS_SNAPSHOT_SKIP",
+                   b"MMDM_PHYSICS_SNAPSHOT_LIFECYCLE",
+                   b"MMDM_BAKE_NO_NONFINITE_GATE")
+
+#   留下来的旋钮之一（票 11 判成"只为取读数存在的切换"）：它就在产物字节里，C 臂用它证明这把尺子只认名单。
+KEPT_SWITCH = b"MMDM_PHYSICS_SNAPSHOT_INTERVAL"
 WINDOW = 64
 
 
@@ -54,6 +74,27 @@ def claim_problems(data, label):
         segments.append("offset %d: %r" % (offset, data[start:offset + len(CLAIM) + WINDOW]))
     return ["%s is %d byte(s) long and carries %r %d time(s): %s"
             % (label, len(data), CLAIM.decode("ascii"), len(found), "; ".join(segments))]
+
+
+def name_offsets(data):
+    """产物字节里每一个判过的注入名 -> [(名字, 偏移)]，按偏移排序。"""
+    found = []
+    for name in INJECTION_NAMES:
+        found += [(name, offset) for offset in offsets_of(data, name)]
+    return sorted(found, key=lambda hit: hit[1])
+
+
+def name_problems(data, label):
+    found = name_offsets(data)
+    if not found:
+        return []
+    segments = []
+    for name, offset in found:
+        start = max(0, offset - WINDOW)
+        segments.append("the switch name %s at offset %d: %r"
+                        % (name.decode("ascii"), offset, data[start:offset + len(name) + WINDOW]))
+    return ["%s is %d byte(s) long and carries %d judged switch name hit(s): %s"
+            % (label, len(data), len(found), "; ".join(segments))]
 
 
 def missing_reason(path):
@@ -113,6 +154,15 @@ class TheDeliveredArtifactsTest(unittest.TestCase):
             print("[T379] A: %d bytes of %s, not one of them says %r"
                   % (len(data), path, CLAIM.decode("ascii")))
 
+    def test_neither_delivered_artifact_carries_a_judged_switch_name(self):
+        problems = []
+        for path, data in self.artifacts:
+            problems += name_problems(data, "the delivered artifact %s" % path)
+        self.assertEqual(problems, [], "\n".join(problems))
+        for path, data in self.artifacts:
+            print("[T379] A2: %d bytes of %s, not one of the %d judged switch names is among them"
+                  % (len(data), path, len(INJECTION_NAMES)))
+
 
 class TheCounterProofTest(unittest.TestCase):
 
@@ -160,6 +210,45 @@ class TheCounterProofTest(unittest.TestCase):
                 print("[T379] C: %s, the same offset %d carrying %r adds no hit (%d hit(s) before, %d after)"
                       % (os.path.basename(allowed_path), at, ALLOWED[:32].decode("ascii"),
                          len(offsets_of(data)), len(allowed_offsets)))
+
+    def test_every_judged_switch_name_spliced_in_turns_the_rule_red_and_names_it(self):
+        for path, data in self.artifacts:
+            at = max(1, len(data) // 2)
+            for name in INJECTION_NAMES:
+                with self.subTest(artifact=os.path.basename(path), switch=name.decode("ascii")):
+                    claimed_path, claimed = spliced_readings(data, name, at, "name-" + name.decode("ascii").lower())[:2]
+                    problems = name_problems(claimed, "the doctored copy %s" % os.path.basename(claimed_path))
+                    self.assertTrue(problems,
+                                    "a copy of %s with %s spliced in at offset %d stayed green: the rule does not"
+                                    " read the names it says it reads"
+                                    % (path, name.decode("ascii"), at))
+                    joined = "\n".join(problems)
+                    self.assertIn(name.decode("ascii"), joined,
+                                  "the red does not name the switch it found:\n%s" % joined)
+                    self.assertIn("offset %d:" % at, joined,
+                                  "the red does not name the offset the name sits at:\n%s" % joined)
+                    self.assertIn("the doctored copy", joined, "the red does not name the file it read:\n%s" % joined)
+                    self.assertEqual(offsets_of(claimed, name), [at],
+                                     "the doctored copy of %s does not carry %s exactly once, at the offset the"
+                                     " splice names (%d)" % (path, name.decode("ascii"), at))
+                    print("[T379] B2: %s -> %s" % (os.path.basename(claimed_path), problems[0][:200]))
+
+    def test_the_same_offset_carrying_a_kept_switch_name_stays_green(self):
+        for path, data in self.artifacts:
+            at = max(1, len(data) // 2)
+            kept_path = a_copy_with(data, KEPT_SWITCH, at, "kept-switch")
+            with open(kept_path, "rb") as handle:
+                kept = handle.read()
+            self.assertEqual(kept.count(KEPT_SWITCH), data.count(KEPT_SWITCH) + 1,
+                             "the doctored copy of %s does not carry the kept switch name %s one more time than the"
+                             " artifact does" % (path, KEPT_SWITCH.decode("ascii")))
+            problems = name_problems(kept, "the doctored copy %s" % os.path.basename(kept_path))
+            self.assertEqual(problems, [],
+                             "a copy of %s whose offset %d carries a kept switch name went red: the rule judges more"
+                             " than the judged names, so a product with a legitimate knob would go red:\n%s"
+                             % (path, at, "\n".join(problems)))
+            print("[T379] C2: %s, the same offset %d carrying %s adds no hit"
+                  % (os.path.basename(kept_path), at, KEPT_SWITCH.decode("ascii")))
 
 
 if __name__ == "__main__":
