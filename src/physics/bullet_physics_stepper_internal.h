@@ -148,57 +148,9 @@ struct GroundFilterCallback : public btOverlapFilterCallback {
     }
 };
 
-inline bool no_ground_red_arm() {
-    static const bool set = [] {
-        const char *text = mmdm::environment("MMDM_PHYSICS_NO_GROUND");
-        return text != nullptr && std::strcmp(text, "1") == 0;
-    }();
-    return set;
-}
-
-inline bool no_pose_seed_red_arm() {
-    static const bool set = [] {
-        const char *text = mmdm::environment("MMDM_PHYSICS_NO_POSE_SEED");
-        return text != nullptr && std::strcmp(text, "1") == 0;
-    }();
-    return set;
-}
-
 inline bool no_writeback_gate_red_arm() {
     static const bool set = [] {
         const char *text = mmdm::environment("MMDM_PHYSICS_NO_WRITEBACK_GATE");
-        return text != nullptr && std::strcmp(text, "1") == 0;
-    }();
-    return set;
-}
-
-inline bool all_bones_red_arm() {
-    static const bool set = [] {
-        const char *text = mmdm::environment("MMDM_PHYSICS_ALL_BONES");
-        return text != nullptr && std::strcmp(text, "1") == 0;
-    }();
-    return set;
-}
-
-inline bool eager_box_snapshot_red_arm() {
-    static const bool set = [] {
-        const char *text = mmdm::environment("MMDM_PHYSICS_EAGER_BOX_SNAPSHOT");
-        return text != nullptr && std::strcmp(text, "1") == 0;
-    }();
-    return set;
-}
-
-inline bool stuck_bone_access_red_arm() {
-    static const bool set = [] {
-        const char *text = mmdm::environment("MMDM_PHYSICS_STUCK_BONE_ACCESS");
-        return text != nullptr && std::strcmp(text, "1") == 0;
-    }();
-    return set;
-}
-
-inline bool eager_report_red_arm() {
-    static const bool set = [] {
-        const char *text = mmdm::environment("MMDM_PHYSICS_EAGER_REPORT");
         return text != nullptr && std::strcmp(text, "1") == 0;
     }();
     return set;

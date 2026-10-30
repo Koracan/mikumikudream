@@ -24,18 +24,6 @@
 
 namespace mmdm {
 
-namespace {
-
-bool eager_bone_report_red_arm() {
-    static const bool set = [] {
-        const char *text = mmdm::environment("MMDM_PHYSICS_EAGER_BONE_REPORT");
-        return text != nullptr && std::strcmp(text, "1") == 0;
-    }();
-    return set;
-}
-
-}
-
 std::uint64_t BulletPhysicsStepper::Impl::current_world_digest(const Scene &scene,
                                                                const PhysicsProfile &profile) const {
     return physics_world_digest(resolve_physics_inputs(profile, substeps), scene);
@@ -95,13 +83,6 @@ void BulletPhysicsStepper::build_world(Scene &scene, FrameIndex seed_frame) {
     bone_report_dirty_ = true;
     bone_state_at_frame_end_ = false;
     report_.bone_report_builds = bone_report_builds_;
-    if (eager_bone_report_red_arm()) {
-        impl_->warn_once(
-            "eager-bone-report",
-            "$MMDM_PHYSICS_EAGER_BONE_REPORT=1: the per-bone report is rebuilt at the end of every frame instead of "
-            "when somebody asks for it. This switch exists only to give 'the report is built when somebody asks' "
-            "a red arm whose two arms read the same bytes; no production entry point sets it.");
-    }
 }
 
 void BulletPhysicsStepper::perform_rebuild(Scene &scene, FrameIndex seed_frame, const PhysicsWorldRebuildNote &note) {
@@ -225,7 +206,7 @@ PhysicsWorldReadings BulletPhysicsStepper::readings() const {
     out.substeps = impl_->substeps;
     out.step_seconds = step_seconds_;
     out.advanced_this_frame = impl_->advanced_this_frame;
-    out.bones_touched = bullet_stepper_detail::stuck_bone_access_red_arm() ? 0 : impl_->bones_touched;
+    out.bones_touched = impl_->bones_touched;
     out.models_skipped = impl_->models_skipped;
     out.preroll_bone_reads = impl_->preroll_bone_reads;
     out.box_snapshots = impl_->box_snapshots;
@@ -370,11 +351,7 @@ void BulletPhysicsStepper::end_frame(Scene &scene, FrameIndex frame) {
     }
 
     bone_state_at_frame_end_ = true;
-    if (eager_bone_report_red_arm()) {
-        build_bone_report();
-    } else {
-        bone_report_dirty_ = true;
-    }
+    bone_report_dirty_ = true;
     report_.bone_report_builds = bone_report_builds_;
     report_.warnings = impl_->warnings;
 }

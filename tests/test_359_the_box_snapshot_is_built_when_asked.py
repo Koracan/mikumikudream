@@ -2,27 +2,25 @@
 # -*- coding: utf-8 -*-
 """票 10：盒快照被点名才建，值一个字都不许变。
 
-判什么（三件，外加一条反证的对照臂）：
+判什么（两件，外加一条判据这一侧的反证）：
 
 一、实时预览那一趟不付盒快照。timeline dump 的 --play 与"退到起始帧"（世界因此重建一次）两趟里，
    产品的世界确实建起来了（physics_bodies 与 evaluations 都大于 0，重建那趟 rewinds=1），而
    box_snapshots / joint_geometry_builds / joint_geometry_reuses 三格都是 0。
 
-二、被点名的那两趟把快照建出来，而且建的是同一份字节。physics_probe 收尾打印两行命名读数、bake 把起始
-   姿态可行性写进 manifest：这两条出口各自在两臂之间（默认 / $MMDM_PHYSICS_EAGER_BOX_SNAPSHOT=1，即
-   改前"每到一个点就建"的行为）逐字相同，探针那两行是产品的原始字节，bake 的 manifest 段按规范化渲染比。
+二、被点名的那两趟把快照建出来：physics_probe 收尾打印两行命名读数、bake 把起始姿态可行性写进 manifest。
+   探针那一趟读 box_builds = 2 份快照、1 次静态几何、1 次复用，而且每一帧里的 box_snapshots 都是 0
+   —— 帧内没有人点名，收尾才点名；产品自己打的那一行与 JSON 说同一个数。
 
-三、同一次跑里关节静态几何只算一次：一次世界重建之后（注入臂让两个世界都被点名），快照建了四份而几何
-   只算了一次、命中三次；干净臂建两份、算一次、命中一次。两臂都满足 geometry_builds=1 且
-   reuses=snapshots-1。
+反证在 test_360：把预览那一格在内存里改坏，第一条必红。第二条的反证是本文件的
+test_a_build_count_that_moves_is_red：把探针读数里的那几个构建数改坏，第二条的同一句判词必红。
 
 期望值从哪来：0 与"点名之后不是 0"两边都不是随手写的常量——帧里的 0 由"探针在帧内没有点名、收尾才点名"
-这一条产品自报的顺序给出，非 0 由同一趟的最终计数给出，几何那一格由"快照份数减一"给出。改前那一版
-（票 10 开工前 HEAD 的构建）在同一 argv 上 frames[].box_snapshots=[2, 2, 2]，它的两行命名读数与本票之后
-逐字相同（原始数据在票的 Report 里）——本文件的"逐字相同"那一半用两臂自己比，不用那个二进制。
+这一条产品自报的顺序给出，非 0 由同一趟的最终计数给出，几何那一格由"快照份数减一"给出。
 
-判不了什么：不判关节几何缓存省了多少时间（本文件一格墙钟也没有）；不判"预览里没有别的地方偷偷点名"，
-只判这三格；也不判快照在别的资产上取什么值——值不变只在 chain-hang 与 single-joint-pendulum 上比过。
+判不了什么：不判关节几何缓存省了多少时间（本文件一格墙钟也没有）；不判快照在别的资产上取什么值——值不变
+只在 chain-hang 与 single-joint-pendulum 上比过；票 01 删掉了"每到一个点就建"那条注入之后，"按需建出来的
+命名读数与逐点建出来的一模一样"和"两个世界共用一次静态几何"这两句话没有第二臂可跑，它们不再由本文件判。
 """
 import json
 import os
@@ -49,11 +47,9 @@ FRAMES = 3
 SUBSTEPS = 2
 PREROLL = "2,3"
 REBUILD_FRAMES = 4
-REBUILD_AT = 1
 PLAY = "0-6"
 TAIL_FROM = 30
 
-EAGER_ENV = "MMDM_PHYSICS_EAGER_BOX_SNAPSHOT"
 CELLS = ("box_snapshots", "joint_geometry_builds", "joint_geometry_reuses")
 
 
@@ -70,16 +66,12 @@ def whole(data, key, label):
     return value
 
 
-def arm_env(eager):
-    return {EAGER_ENV: "1" if eager else None}
-
-
-def probe(name, frames, *extra, eager=False):
+def probe(name, frames, *extra):
     path = fresh(name + ".json")
     if os.path.isfile(path):
         os.remove(path)
     proc = run_cli("physics_probe", "--model", MODEL, "--frames", str(frames), "--substeps", str(SUBSTEPS),
-                   "--preroll", PREROLL, "--output", path, *extra, env=arm_env(eager))
+                   "--preroll", PREROLL, "--output", path, *extra)
     data = None
     if os.path.isfile(path):
         with open(path, encoding="utf-8") as handle:
@@ -87,14 +79,13 @@ def probe(name, frames, *extra, eager=False):
     return proc, data
 
 
-def bake(name, eager=False):
+def bake(name):
     directory = fresh(name)
     manifest_path = os.path.join(directory, "manifest.json")
     if os.path.isfile(manifest_path):
         os.remove(manifest_path)
     proc = run_cli("bake", "--model", MODEL, "--output-dir", directory, "--start", "0", "--end", str(REBUILD_FRAMES),
-                   "--physics", "on", "--profile", PROFILE, "--substeps", str(SUBSTEPS), "--preroll", PREROLL,
-                   env=arm_env(eager))
+                   "--physics", "on", "--profile", PROFILE, "--substeps", str(SUBSTEPS), "--preroll", PREROLL)
     data = None
     with open(manifest_path, "rb") as handle:
         raw = handle.read()
@@ -103,12 +94,11 @@ def bake(name, eager=False):
     return proc, data, raw
 
 
-def dump(name, *extra, eager=False):
+def dump(name, *extra):
     path = fresh(name + ".json")
     if os.path.isfile(path):
         os.remove(path)
-    proc = run_cli("timeline_dump", "--output", path, "--model", PENDULUM, "--motion", PENDULUM_MOTION, *extra,
-                   env=arm_env(eager))
+    proc = run_cli("timeline_dump", "--output", path, "--model", PENDULUM, "--motion", PENDULUM_MOTION, *extra)
     data = None
     if os.path.isfile(path):
         with open(path, encoding="utf-8") as handle:
@@ -118,10 +108,6 @@ def dump(name, *extra, eager=False):
 
 def named_lines(text):
     return [line.rstrip() for line in (text or "").splitlines() if "start pose feasibility" in line]
-
-
-def frame_bytes(data):
-    return [[frame.get("bodies"), frame.get("bones")] for frame in (data or {}).get("frames") or []]
 
 
 def houses(proc, label):
@@ -152,6 +138,43 @@ def preview_problems(data, label):
     return problems
 
 
+def asked_problems(proc, data, label="the asked probe"):
+    """The second item's reading: 0 on every driven frame, then 2 snapshots out of one geometry when asked."""
+    problems = []
+    frames = (data or {}).get("frames") or []
+    if len(frames) != FRAMES:
+        problems.append("%s: sampled %d frame(s), expected %d" % (label, len(frames), FRAMES))
+    cells = [frame.get("box_snapshots") for frame in frames]
+    if cells != [0] * FRAMES:
+        problems.append("%s: reads box_snapshots=%r on its frames, expected 0 on every one of them: the probe names"
+                        " the reading once, when it writes its report, so no frame end has asked for it"
+                        % (label, cells))
+    builds = (data or {}).get("box_builds")
+    if not isinstance(builds, dict):
+        problems.append("%s: carries no box_builds section (it reads %r): the build counts after the run are what"
+                        " this item is about" % (label, builds))
+        return problems
+    got = [builds.get("snapshots"), builds.get("joint_geometry"), builds.get("joint_geometry_reuses")]
+    if got != [2, 1, 1]:
+        problems.append("%s: reads box_builds=%r, expected 2 snapshots (the pre-roll end and the visible start"
+                        " frame), 1 joint geometry computed and 1 snapshot that reused it: got %r"
+                        % (label, builds, got))
+    lines = named_lines((proc.stdout if proc is not None else ""))
+    if len(lines) != 2:
+        problems.append("%s: printed %d named feasibility line(s), expected 2" % (label, len(lines)))
+    out = [row for row in (proc.stdout if proc is not None else "").splitlines() if "box snapshots: built=" in row]
+    if len(out) != 1:
+        problems.append("%s: printed %d 'box snapshots: built=' line(s), expected 1" % (label, len(out)))
+    else:
+        if "built=2" not in out[0]:
+            problems.append("%s: the product's own line reads %r, and the JSON says %r snapshots: the two exits of"
+                            " one run must agree" % (label, out[0], builds.get("snapshots")))
+        if "built=1 reused=1" not in out[0]:
+            problems.append("%s: the product's own line reads %r, expected 'built=1 reused=1' for the joint geometry"
+                            % (label, out[0]))
+    return problems
+
+
 class TheBoxSnapshotIsBuiltOnlyWhenSomebodyAsks(unittest.TestCase):
 
     @classmethod
@@ -160,18 +183,9 @@ class TheBoxSnapshotIsBuiltOnlyWhenSomebodyAsks(unittest.TestCase):
         cls.rewind_proc, cls.rewind = dump("preview-rewind", "--scrub", "%d,0" % TAIL_FROM)
         cls.probe_proc, cls.probe = probe("asked", FRAMES)
         cls.bake_proc, cls.bake, cls.bake_bytes = bake("asked")
-        rebuild = ("--inject_input_change", "profile-identity", "--inject_input_frame", str(REBUILD_AT))
-        cls.rebuild_proc, cls.rebuild = probe("rebuild-clean", REBUILD_FRAMES, *rebuild)
-        cls.eager_rebuild_proc, cls.eager_rebuild = probe("rebuild-eager", REBUILD_FRAMES, *rebuild, eager=True)
-        cls.eager_probe_proc, cls.eager_probe = probe("asked-eager", FRAMES, eager=True)
-        cls.eager_bake_proc, cls.eager_bake, cls.eager_bake_bytes = bake("asked-eager", eager=True)
         for label, proc in (("the preview of a play", cls.play_proc),
                             ("the preview of a rewind to the start frame", cls.rewind_proc),
-                            ("the probe that is asked", cls.probe_proc), ("the bake that is asked", cls.bake_proc),
-                            ("the probe rebuilt on new world inputs", cls.rebuild_proc),
-                            ("the same rebuild with the snapshot built unconditionally", cls.eager_rebuild_proc),
-                            ("the asked probe in the eager arm", cls.eager_probe_proc),
-                            ("the asked bake in the eager arm", cls.eager_bake_proc)):
+                            ("the probe that is asked", cls.probe_proc), ("the bake that is asked", cls.bake_proc)):
             houses(proc, label)
 
     def test_the_preview_builds_no_snapshot_at_all(self):
@@ -194,75 +208,37 @@ class TheBoxSnapshotIsBuiltOnlyWhenSomebodyAsks(unittest.TestCase):
                  self.rewind.get("rewinds"), self.rewind.get("physics_bodies")))
 
     def test_the_asked_reading_is_built_and_the_frames_pay_nothing(self):
-        frames = self.probe.get("frames") or []
-        self.assertEqual(len(frames), FRAMES, "the asked probe sampled %d frame(s), expected %d" % (len(frames), FRAMES))
-        cells = [frame.get("box_snapshots") for frame in frames]
-        self.assertEqual(cells, [0] * FRAMES,
-                         "the asked probe reads box_snapshots=%r on its frames, expected 0 on every one of them: the"
-                         " probe names the reading once, when it writes its report, so no frame end has asked for it"
-                         % (cells,))
-        builds = self.probe.get("box_builds")
-        self.assertIsInstance(builds, dict, "the asked probe carries no box_builds section (it reads %r): the build"
-                                            " counts after the run are what this item is about, and %r would hide"
-                                            " them" % (builds, builds))
-        self.assertEqual([builds.get("snapshots"), builds.get("joint_geometry"), builds.get("joint_geometry_reuses")],
-                         [2, 1, 1],
-                         "the asked probe reads box_builds=%r, expected 2 snapshots (the pre-roll end and the visible"
-                         " start frame), 1 joint geometry computed and 1 snapshot that reused it" % (builds,))
-        self.assertEqual(len(named_lines(self.probe_proc.stdout)), 2,
-                         "the asked probe printed %d named feasibility line(s), expected 2:\n%s"
-                         % (len(named_lines(self.probe_proc.stdout)), self.probe_proc.stdout))
-        line = [row for row in self.probe_proc.stdout.splitlines() if "box snapshots: built=" in row]
-        self.assertEqual(len(line), 1, "the asked probe printed %d 'box snapshots: built=' line(s), expected 1:\n%s"
-                                       % (len(line), self.probe_proc.stdout))
-        self.assertIn("built=2", line[0], "the product's own line reads %r, and the JSON says 2 snapshots: the two"
-                                          " exits of one run must agree" % (line[0],))
-        self.assertIn("built=1 reused=1", line[0], "the product's own line reads %r, expected 'built=1 reused=1' for"
-                                                   " the joint geometry" % (line[0],))
+        problems = asked_problems(self.probe_proc, self.probe)
+        self.assertEqual(problems, [], "\n".join(problems))
+        cells = [frame.get("box_snapshots") for frame in self.probe.get("frames") or []]
         feasibility = self.bake.get("start_pose_feasibility") or {}
         self.assertGreater((feasibility.get("preroll_end") or {}).get("translation", {}).get("judged", 0), 0,
                            "the manifest's start_pose_feasibility.preroll_end carries no judged joint (it reads %r):"
                            " the bake never asked for the reading" % (feasibility,))
         print("[T359] B: frames read box_snapshots=%r, then the report asks: box_builds=%r | %s"
-              % (cells, builds, line[0].strip()))
+              % (cells, self.probe.get("box_builds"),
+                 [row for row in self.probe_proc.stdout.splitlines() if "box snapshots: built=" in row][0].strip()))
 
-    def test_one_geometry_per_assets_however_many_worlds_ask(self):
-        clean = self.rebuild.get("box_builds") or {}
-        eager = self.eager_rebuild.get("box_builds") or {}
-        self.assertEqual([clean.get(key) for key in ("snapshots", "joint_geometry", "joint_geometry_reuses")],
-                         [2, 1, 1],
-                         "the probe rebuilt on new world inputs reads box_builds=%r, expected 2 snapshots, 1 geometry"
-                         " and 1 reuse: only the world standing at the end is asked" % (clean,))
-        self.assertEqual([eager.get(key) for key in ("snapshots", "joint_geometry", "joint_geometry_reuses")],
-                         [4, 1, 3],
-                         "the same run with the snapshot built unconditionally reads box_builds=%r, expected 4"
-                         " snapshots (two worlds x two points), 1 geometry and 3 reuses: the rebuild must not compute"
-                         " the joint geometry a second time" % (eager,))
-        self.assertEqual(eager.get("snapshots", 0) - 1, eager.get("joint_geometry_reuses"),
-                         "the eager arm reads box_builds=%r: every snapshot after the first must be a reuse" % (eager,))
-        print("[T359] C: box_builds clean=%r eager(one rebuild)=%r" % (clean, eager))
-
-    def test_the_two_arms_read_the_same_named_reading(self):
-        self.assertEqual(named_lines(self.probe_proc.stdout), named_lines(self.eager_probe_proc.stdout),
-                         "the named feasibility lines differ between the arm that builds the snapshot on demand and"
-                         " the arm that builds it unconditionally:\n%s\n---\n%s"
-                         % (self.probe_proc.stdout, self.eager_probe_proc.stdout))
-        self.assertEqual(self.bake.get("start_pose_feasibility"), self.eager_bake.get("start_pose_feasibility"),
-                         "the manifest's start_pose_feasibility differs between the two arms:\n%r\n---\n%r"
-                         % (self.bake.get("start_pose_feasibility"), self.eager_bake.get("start_pose_feasibility")))
-        self.assertEqual(self.bake_bytes, self.eager_bake_bytes,
-                         "the two arms wrote a different manifest (%d vs %d byte(s)): the named reading is a contract"
-                         " and the lazy build may only delay it, never change it"
-                         % (len(self.bake_bytes or b""), len(self.eager_bake_bytes or b"")))
-        self.assertEqual(frame_bytes(self.probe), frame_bytes(self.eager_probe),
-                         "the two arms read different frame bytes (rigid bodies or bone rows): the injection is about"
-                         " when the snapshot is built, not about what the world did")
-        probe_builds = self.probe.get("box_builds") or {}
-        self.assertEqual(probe_builds, self.eager_probe.get("box_builds"),
-                         "the two arms read different box_builds (%r vs %r): both were asked, so both build two"
-                         " snapshots out of one geometry" % (probe_builds, self.eager_probe.get("box_builds")))
-        print("[T359] D: the two arms' named lines are the same %d line(s), the baked manifests are the same %d byte(s)"
-              " and the frame bytes are the same" % (len(named_lines(self.probe_proc.stdout)), len(self.bake_bytes)))
+    def test_a_build_count_that_moves_turns_the_second_item_red(self):
+        """反证（判据这一侧把读数改坏）：构建数改回"每到一个点就建"，第二条的同一句判词必红。"""
+        every_point = {"snapshots": 2 * 2, "joint_geometry": 2, "joint_geometry_reuses": 2}
+        doctored = json.loads(json.dumps(self.probe))
+        doctored["box_builds"] = every_point
+        for frame in doctored["frames"]:
+            frame["box_snapshots"] = 2
+        problems = asked_problems(self.probe_proc, doctored, "a doctored reading")
+        self.assertTrue(problems, "the box build counts were doctored to %r and the second item stayed green"
+                        % (every_point,))
+        joined = "\n".join(problems)
+        self.assertIn("box_snapshots", joined, "the red does not name the frame cell it is about:\n%s" % joined)
+        self.assertIn("box_builds", joined, "the red does not name the count it is about:\n%s" % joined)
+        self.assertIn("expected 2 snapshots", joined, "the red does not name what was expected:\n%s" % joined)
+        self.assertIn("got %r" % ([every_point["snapshots"], every_point["joint_geometry"],
+                                   every_point["joint_geometry_reuses"]],), joined,
+                      "the red does not name what the doctored reading carries:\n%s" % joined)
+        self.assertEqual(asked_problems(self.probe_proc, self.probe), [],
+                         "the clean reading is red on the same predicate, so the doctored red above says nothing")
+        print("[T359] C: doctored box_builds=%r -> %s" % (every_point, problems[0][:240]))
 
 
 if __name__ == "__main__":

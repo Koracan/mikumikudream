@@ -74,14 +74,6 @@ void BulletPhysicsStepper::Impl::build(Scene &scene, const PhysicsProfile &profi
     }
 
     rest_pose = bone_pose;
-    if (bullet_stepper_detail::no_pose_seed_red_arm()) {
-        warn_once("no-pose-seed",
-                  "$MMDM_PHYSICS_NO_POSE_SEED=1: this world deliberately does NOT read the pose channel, so the "
-                  "pre-roll target is the modeled rest pose and the host bones come from the rest pose + the "
-                  "previous write-back (the old second loop). Consequence: the same model/motion/profile now seed "
-                  "a DIFFERENT world than a bake does. This switch exists only to give 'probe and bake are the same "
-                  "world' a red arm whose two sides are both complete data sets; no production entry point sets it.");
-    }
     const bool preroll_on = profile.preroll.blend_steps > 0 || profile.preroll.hold_steps > 0;
     if (preroll_on) {
         capture_blend_target(scene);
@@ -102,59 +94,16 @@ void BulletPhysicsStepper::Impl::build(Scene &scene, const PhysicsProfile &profi
     }
 
     build_the_host_index();
-    if (bullet_stepper_detail::all_bones_red_arm()) {
-        warn_once("all-bones",
-                  "$MMDM_PHYSICS_ALL_BONES=1: the index this world drives is deliberately every bone of every model"
-                  " instead of the bones that carry a rigid body, so the bones its refresh writes and the bones its"
-                  " pre-roll interpolates are every bone, and the two cells this world reports (the bones it touched"
-                  " and the models it skipped) are the ones it reported before that index existed. This is a TEST"
-                  " INJECTION that gives 'physics touches only its host bones' and 'the pre-roll walks the host bones'"
-                  " their red arms; no production entry point sets it.");
-    }
-    if (bullet_stepper_detail::eager_box_snapshot_red_arm()) {
-        warn_once("eager-box-snapshot",
-                  "$MMDM_PHYSICS_EAGER_BOX_SNAPSHOT=1: the joint box snapshot is built at every point this world "
-                  "reaches -- the end of the pre-roll and the end of the first visible frame -- instead of only when "
-                  "the named reading or a bake asks for it. This is a TEST INJECTION that gives 'the box snapshot is "
-                  "built when somebody asks' a red arm whose two arms read the same bytes; no production entry point "
-                  "sets it.");
-    }
-    if (bullet_stepper_detail::eager_report_red_arm()) {
-        warn_once("eager-report",
-                  "$MMDM_PHYSICS_EAGER_REPORT=1: the rigid body and joint rows of the run report are built with the "
-                  "world instead of when somebody asks for the report, so a reading that only wants the count builds "
-                  "them again. This is a TEST INJECTION that gives 'the reading that only wants the count builds no "
-                  "report' a red arm whose two arms read the same bytes; no production entry point sets it.");
-    }
-    if (bullet_stepper_detail::stuck_bone_access_red_arm()) {
-        warn_once("stuck-bone-access",
-                  "$MMDM_PHYSICS_STUCK_BONE_ACCESS=1: the bone rows this world touches are frozen at 0 and every "
-                  "other reading stays the one it would have been. This is a TEST INJECTION that gives 'the bones "
-                  "this frame touched are counted' a red arm; no production entry point sets it.");
-    }
 
     built = true;
     ++world_builds;
     preroll(scene, profile, report);
-    if (bullet_stepper_detail::eager_report_red_arm()) {
-        build_body_rows(report);
-        build_joint_rows(report);
-    }
     want_start_snapshot = true;
 }
 
 // 静态刚体不写 friction/restitution，让 Bullet 用默认 0.5/0（报告里的数必须从 Bullet 读）。
 
 void BulletPhysicsStepper::Impl::build_ground(PhysicsRunReport &report) {
-    if (bullet_stepper_detail::no_ground_red_arm()) {
-        warn_once("no-ground",
-                  "$MMDM_PHYSICS_NO_GROUND=1: the implicit ground body (the static plane y=0) was deliberately "
-                  "NOT added to this world. Consequence: nothing stops a rigid body that leaves its joint box -- "
-                  "it keeps falling through y=0. This switch exists only to give the 'a falling body stops at "
-                  "y=0' criterion a red arm; no production entry point sets it.");
-        return;
-    }
-
     ground_shape = std::make_unique<btStaticPlaneShape>(btVector3(0.0f, 1.0f, 0.0f), 0.0f);
     ground_state = std::make_unique<btDefaultMotionState>(btTransform::getIdentity());
     btRigidBody::btRigidBodyConstructionInfo ground_info(0.0f, ground_state.get(), ground_shape.get(),
@@ -199,14 +148,9 @@ void BulletPhysicsStepper::Impl::build_the_host_index() {
         std::sort(bones.begin(), bones.end());
         bones.erase(std::unique(bones.begin(), bones.end()), bones.end());
     }
-    const bool every_bone = bullet_stepper_detail::all_bones_red_arm();
     bones_touched = 0;
     models_skipped = 0;
     for (std::size_t model = 0; model < host_bones.size(); ++model) {
-        if (every_bone) {
-            bones_touched += static_cast<long long>(bone_pose[model].size());
-            continue;
-        }
         if (!model_holds_bodies[model]) {
             ++models_skipped;
             continue;
@@ -216,8 +160,6 @@ void BulletPhysicsStepper::Impl::build_the_host_index() {
 }
 
 bool BulletPhysicsStepper::Impl::the_channel_poses_the_model(const Scene &scene, std::size_t model) const {
-    if (bullet_stepper_detail::no_pose_seed_red_arm())
-        return false;
     if (model >= scene.models.size() || model >= bone_pose.size())
         return false;
     return scene.models[model].pose.aligned(scene.models[model].skeleton().bones.size());

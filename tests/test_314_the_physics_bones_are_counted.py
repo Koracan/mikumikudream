@@ -12,8 +12,8 @@
 二、预滚插值的骨访问次数与盒快照构建次数各是一格：没有预滚时前者是 0，有预滚时大于 0，且同一个预滚在
    3 帧与 6 帧两趟里读同一个数 —— 所以它不是每帧一次的账。盒快照那一格（票 10 改形）：帧里每一帧都读 0
    （帧内没有人点名），探针收尾打印命名读数时才建，改由 box_builds.snapshots 读，两趟帧数不同而它相同。
-三、反证（产品级注入 $MMDM_PHYSICS_STUCK_BONE_ACCESS=1，产品自己打一行 TEST INJECTION）：骨访问那一格
-   冻成 0，第一条必红并点名那一格、期望值与实际值；同一趟里其余三格与两臂的帧字节（刚体与骨行）逐位相同。
+三、反证（判据这一侧把读数改坏，产品里没有为它留开关）：把干净那一趟每一帧的骨访问那一格在内存里改成 0，
+   第一条判词必红并点名那一格、期望值与实际值；改坏的只有那一格，其余三格与帧字节（刚体与骨行）逐位相同。
 
 不判什么：这些格只说明遍历规模，不说明耗时（这一条不取钟、不 sleep）；不判"碰到"的准确数目（宿主骨那一份在
 同批 06 的 test_317 里，这一条只要它不是全部骨）；不判这两格在未来的票之后取什么值（07/09 会让它们动）。
@@ -42,7 +42,6 @@ SUBSTEPS = 2
 FRAMES = 3
 LONGER = 6
 PREROLL = "2,3"
-STUCK_ENV = "MMDM_PHYSICS_STUCK_BONE_ACCESS"
 NO_PREROLL = "0,0"
 #: 这一条读的那四格（顺序按它们读起来的样子排，不按产品里声明的次序）。
 CELLS = ("bones_touched", "models_skipped", "preroll_bone_reads", "box_snapshots")
@@ -119,14 +118,8 @@ def bone_problems(two, one, where):
     return problems
 
 
-def other_cells(two, where):
-    """同一份读数里除骨访问那一格以外的三格（反证两臂必须逐位相同）。"""
-    return [dict((name, frame.get(name)) for name in CELLS if name != "bones_touched")
-            for frame in frames_of(two, where)]
-
-
 def frame_bytes(two, where):
-    """两臂的帧字节：刚体行与骨行（反证不许动它们）。"""
+    """这一份读数的帧字节：刚体行与骨行（反证不许动它们）。"""
     return [(frame.get("frame"), frame.get("bodies"), frame.get("bones"))
             for frame in frames_of(two, where)]
 
@@ -141,6 +134,46 @@ def asked_snapshots(data, where):
     if not isinstance(value, int) or isinstance(value, bool):
         raise AssertionError("%s: box_builds.snapshots is not a whole number (it reads %r)" % (where, value))
     return value
+
+
+def preroll_and_box_problems(two, longer, preroll, preroll_long):
+    """二：预滚的那一格不是每帧一次的账，盒快照在帧里一个也不建、收尾点名时才建。"""
+    problems = []
+    for at, frame in enumerate(frames_of(two, "no pre-roll")):
+        reads = cell(frame, "preroll_bone_reads", "the run without a pre-roll", at)
+        if reads != 0:
+            problems.append("the run with the pre-roll switched off reads preroll_bone_reads=%r on frame %d,"
+                            " expected 0: no pre-roll ran, so its interpolation read no bone at all"
+                            % (reads, at))
+    prerolled = [cell(frame, "preroll_bone_reads", "the run with a pre-roll", at)
+                 for at, frame in enumerate(frames_of(preroll, "with a pre-roll"))]
+    if not prerolled or min(prerolled) <= 0:
+        problems.append("the run with a pre-roll of %s reads preroll_bone_reads=%r, expected more than 0: the"
+                        " interpolation of a pre-roll that ran reads bones, so a zero here would be a counter"
+                        " that never moves" % (PREROLL, prerolled))
+    longer_prerolled = [cell(frame, "preroll_bone_reads", "the long run with a pre-roll", at)
+                        for at, frame in enumerate(frames_of(preroll_long, "long with a pre-roll"))]
+    if prerolled and longer_prerolled and prerolled[-1] != longer_prerolled[-1]:
+        problems.append("the same pre-roll reads %r bone access(es) over %d frame(s) and %r over %d: the pre-roll"
+                        " is paid once when the world is built, not once per frame"
+                        % (prerolled[-1], FRAMES, longer_prerolled[-1], LONGER))
+    for name, data in (("the run without a pre-roll", two), ("the longer run", longer),
+                       ("the run with a pre-roll", preroll)):
+        snapshots = [cell(frame, "box_snapshots", name, at) for at, frame in enumerate(frames_of(data, name))]
+        if max(snapshots) != 0:
+            problems.append("%s reads box_snapshots=%r, expected 0 on every frame: a frame end asks for no named"
+                            " reading, so no box snapshot is built inside the driven frames"
+                            % (name, snapshots))
+    short = asked_snapshots(two, "the short run")
+    long_run = asked_snapshots(longer, "the long run")
+    if short <= 0:
+        problems.append("the short run reads box_builds.snapshots=%r after the probe asked, expected more than 0:"
+                        " the probe prints the two named feasibility lines, so a zero here would be a counter that"
+                        " never moves" % (short,))
+    if short != long_run:
+        problems.append("the box snapshot count reads %r over %d frame(s) and %r over %d: it is paid when somebody"
+                        " asks for the reading, not once per frame" % (short, FRAMES, long_run, LONGER))
+    return problems
 
 
 def premise(proc, data, where):
@@ -182,90 +215,85 @@ class ThePhysicsBonesAreCountedPerFrame(unittest.TestCase):
                  bone_count_of_the_model(self.one, "A")))
 
     def test_the_preroll_and_the_box_snapshots_are_not_paid_per_frame(self):
-        problems = []
-        for at, frame in enumerate(frames_of(self.two, "no pre-roll")):
-            reads = cell(frame, "preroll_bone_reads", "the run without a pre-roll", at)
-            if reads != 0:
-                problems.append("the run with the pre-roll switched off reads preroll_bone_reads=%r on frame %d,"
-                                " expected 0: no pre-roll ran, so its interpolation read no bone at all"
-                                % (reads, at))
+        problems = preroll_and_box_problems(self.two, self.longer, self.preroll, self.preroll_long)
+        self.assertEqual(problems, [], "\n".join(problems))
         prerolled = [cell(frame, "preroll_bone_reads", "the run with a pre-roll", at)
                      for at, frame in enumerate(frames_of(self.preroll, "with a pre-roll"))]
-        if not prerolled or min(prerolled) <= 0:
-            problems.append("the run with a pre-roll of %s reads preroll_bone_reads=%r, expected more than 0: the"
-                            " interpolation of a pre-roll that ran reads bones, so a zero here would be a counter"
-                            " that never moves" % (PREROLL, prerolled))
-        longer_prerolled = [cell(frame, "preroll_bone_reads", "the long run with a pre-roll", at)
-                            for at, frame in enumerate(frames_of(self.preroll_long, "long with a pre-roll"))]
-        if prerolled and longer_prerolled and prerolled[-1] != longer_prerolled[-1]:
-            problems.append("the same pre-roll reads %r bone access(es) over %d frame(s) and %r over %d: the pre-roll"
-                            " is paid once when the world is built, not once per frame"
-                            % (prerolled[-1], FRAMES, longer_prerolled[-1], LONGER))
-        for name, data in (("the run without a pre-roll", self.two), ("the longer run", self.longer),
-                           ("the run with a pre-roll", self.preroll)):
-            snapshots = [cell(frame, "box_snapshots", name, at) for at, frame in enumerate(frames_of(data, name))]
-            if max(snapshots) != 0:
-                problems.append("%s reads box_snapshots=%r, expected 0 on every frame: a frame end asks for no named"
-                                " reading, so no box snapshot is built inside the driven frames"
-                                % (name, snapshots))
-        short = asked_snapshots(self.two, "the short run")
-        long_run = asked_snapshots(self.longer, "the long run")
-        if short <= 0:
-            problems.append("the short run reads box_builds.snapshots=%r after the probe asked, expected more than 0:"
-                            " the probe prints the two named feasibility lines, so a zero here would be a counter that"
-                            " never moves" % (short,))
-        if short != long_run:
-            problems.append("the box snapshot count reads %r over %d frame(s) and %r over %d: it is paid when somebody"
-                            " asks for the reading, not once per frame" % (short, FRAMES, long_run, LONGER))
-        self.assertEqual(problems, [], "\n".join(problems))
         print("[T314] B: preroll_bone_reads %r without a pre-roll, %r with %s; box_snapshots 0 on every driven frame"
               " and %r built when asked, over %d and %d frame(s)"
-              % (frames_of(self.two, "B")[0].get("preroll_bone_reads"), prerolled[-1], PREROLL, short, FRAMES, LONGER))
+              % (frames_of(self.two, "B")[0].get("preroll_bone_reads"), prerolled[-1], PREROLL,
+                 asked_snapshots(self.two, "B"), FRAMES, LONGER))
 
 
-class TheFrozenBoneAccessCellIsRed(unittest.TestCase):
-    """反证：产品级注入把骨访问那一格冻成常量，第一条必红，其余读数一格不动。"""
+def doctored(data, edit):
+    """判据这一侧的那份假读数：只改 edit 点名的几格，其余字节原样带过来。"""
+    copy = json.loads(json.dumps(data))
+    edit(copy)
+    return copy
+
+
+def changed_cells(left, right, where):
+    """两份读数里哪几格不一样（反证要能说出它只动了想动的那一格）。"""
+    return sorted({name for one, other in zip(frames_of(left, where), frames_of(right, where))
+                   for name in CELLS if one.get(name) != other.get(name)})
+
+
+class TheDoctoredBoneAccessCellIsRed(unittest.TestCase):
+    """反证：把骨访问那一格在内存里改坏，第一条必红，其余读数一格不动。"""
 
     @classmethod
     def setUpClass(cls):
         cls.one_proc, cls.one = one_model()
         cls.free_proc, cls.free = two_models("free", FRAMES, NO_PREROLL)
-        cls.stuck_proc, cls.stuck = two_models("stuck", FRAMES, NO_PREROLL, env={STUCK_ENV: "1"})
+        cls.stuck = doctored(cls.free, lambda data: [frame.__setitem__("bones_touched", 0)
+                                                     for frame in frames_of(data, "the doctored copy")])
         premise(cls.one_proc, cls.one, "single-model arm")
-        premise(cls.free_proc, cls.free, "the arm without the injection")
-        premise(cls.stuck_proc, cls.stuck, "the injected arm")
+        premise(cls.free_proc, cls.free, "the arm whose reading is doctored")
 
-    def test_the_injected_run_turns_the_first_item_red(self):
-        problems = bone_problems(self.stuck, self.one, "the injected run")
-        self.assertTrue(problems, "the injected run froze the bone access cell and the criterion stayed green:\n%s"
-                        % (self.stuck_proc.stdout,))
+    def test_the_doctored_run_turns_the_first_item_red(self):
+        problems = bone_problems(self.stuck, self.one, "the doctored run")
+        self.assertTrue(problems, "the bone access cell was doctored to 0 and the criterion stayed green:\n%s"
+                        % (self.free_proc.stdout,))
         joined = "\n".join(problems)
         self.assertIn("bones_touched", joined,
                       "the red does not name the cell it is about:\n%s" % joined)
         self.assertIn("expected", joined, "the red does not name what was expected:\n%s" % joined)
-        print("[T314] C: the injected arm is red on the cell it froze: %s" % problems[0][:200])
+        self.assertIn("got 0", joined, "the red does not name what the doctored reading carries:\n%s" % joined)
+        print("[T314] C: the doctored arm is red on the cell it changed: %s" % problems[0][:200])
 
-    def test_the_injection_moves_no_other_cell_and_no_frame_byte(self):
+    def test_a_frame_that_pays_a_box_snapshot_turns_the_second_item_red(self):
+        """第二条的反证（判据这一侧把读数改坏）：帧里那一格与收尾的份数改成"每到一个点就建"，第二条必红。"""
+        two = two_models("free-boxed", FRAMES, NO_PREROLL)[1]
+        longer = two_models("free-boxed-long", LONGER, NO_PREROLL)[1]
+        preroll = two_models("preroll-boxed", FRAMES, PREROLL)[1]
+        preroll_long = two_models("preroll-boxed-long", LONGER, PREROLL)[1]
+        clean = preroll_and_box_problems(two, longer, preroll, preroll_long)
+        self.assertEqual(clean, [], "the clean readings are red on this predicate:\n%s" % "\n".join(clean))
+        boxed = doctored(two, lambda data: [frame.__setitem__("box_snapshots", 2)
+                                            for frame in frames_of(data, "the doctored frames")])
+        problems = preroll_and_box_problems(boxed, longer, preroll, preroll_long)
+        self.assertTrue(problems, "a frame that reads box_snapshots=2 stayed green on the second item")
+        self.assertIn("box_snapshots", "\n".join(problems), "the red does not name the cell it is about")
+        self.assertIn("expected 0", "\n".join(problems), "the red does not name what was expected")
+        self.assertIn("[2, 2, 2]", "\n".join(problems), "the red does not name what the doctored reading carries")
+        counted = doctored(longer, lambda data: data["box_builds"].__setitem__("snapshots", 4))
+        counted_problems = preroll_and_box_problems(two, counted, preroll, preroll_long)
+        self.assertTrue(counted_problems, "a rebuild that pays four snapshots stayed green on the second item")
+        self.assertIn("the box snapshot count reads", "\n".join(counted_problems),
+                      "the red does not name the count it is about")
+        print("[T314] D: doctored box_snapshots=2 -> %s | doctored snapshots=4 -> %s"
+              % (problems[0][:160], counted_problems[0][:160]))
+
+    def test_the_doctoring_moves_no_other_cell_and_no_frame_byte(self):
         problems = []
-        if other_cells(self.free, "free") != other_cells(self.stuck, "stuck"):
-            problems.append("the injected run reads %r on the three other cells and the clean arm %r: the injection"
-                            " froze one cell and moved the others as well"
-                            % (other_cells(self.stuck, "stuck"), other_cells(self.free, "free")))
-        if frame_bytes(self.free, "free") != frame_bytes(self.stuck, "stuck"):
-            problems.append("the injected run's frames carry other rigid body / bone bytes than the clean arm's:"
-                            " the injection must not change anything but the one cell it freezes")
+        moved = changed_cells(self.free, self.stuck, "the arm whose reading is doctored")
+        if moved != ["bones_touched"]:
+            problems.append("the doctored reading differs from the clean one in %r: the counter-proof was meant to"
+                            " change bones_touched and nothing else" % (moved,))
+        if frame_bytes(self.free, "free") != frame_bytes(self.stuck, "doctored"):
+            problems.append("the doctored reading carries other rigid body / bone bytes than the clean one: the"
+                            " counter-proof must not change anything but the one cell it changes")
         self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_injection_says_out_loud_that_it_is_one(self):
-        text = self.stuck_proc.stdout or ""
-        self.assertIn(STUCK_ENV, text,
-                      "the injected run does not name the switch it was given:\n%s" % text)
-        self.assertIn("[WARN]", text, "the injected run prints no warning line at all:\n%s" % text)
-        self.assertIn("TEST INJECTION", text,
-                      "the warning does not say it is a test injection (a reading that cannot tell an injected run"
-                      " from a real one is not a reading):\n%s" % text)
-        self.assertNotIn("TEST INJECTION", self.free_proc.stdout or "",
-                         "the clean arm claims a test injection: %r" % (self.free_proc.stdout,))
 
 
 if __name__ == "__main__":

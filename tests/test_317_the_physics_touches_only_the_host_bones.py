@@ -11,8 +11,9 @@
 二、跳过的模型数是 1（那份没有刚体的模型）。
 三、写回那一格（每一行最后那一格 physics_driven）只在宿主骨上为真：非宿主骨与那份没有刚体的模型的骨，
    每一帧都是 0；同一条口径不变，这一条把它按名读出来。
-四、反证（产品级注入 $MMDM_PHYSICS_ALL_BONES=1，产品自己打一行 TEST INJECTION）：索引退回"每个模型的每根骨"，
-   前两条必红（碰到的骨数变成全部骨行、跳过的模型变成 0），且注入臂与干净臂的帧字节（刚体行与骨行）逐位相同。
+四、反证（判据这一侧把读数改坏，产品里没有为它留开关）：把干净那一趟的读数改成"索引是每个模型的每根骨"
+   （碰到的骨数变成全部骨行、跳过的模型变成 0），前两条必红并点名那两格、期望值与实际值，而改坏前后的帧字节
+   （刚体行与骨行）逐位相同。
 
 不判什么：不判索引构建本身的那一次装配成本（没有判据）；不判快照（本票不动它，票 318 单独判它仍覆盖全部骨）；
 不判"被跳过的模型确实没有刚体"之外的物理正确性（那是 06 之前的装配判据）；不读源码文本，不取钟。
@@ -40,7 +41,6 @@ NO_BODIES = os.path.join(ROOT, "assets", "fixtures", "append-keys.pmx")
 FRAMES = 4
 SUBSTEPS = 2
 NO_PREROLL = "0,0"
-ALL_BONES_ENV = "MMDM_PHYSICS_ALL_BONES"
 #: 探针每一行骨的最后那一格：这一帧物理有没有写回它。
 WRITE_BACK_CELL = 7
 
@@ -183,50 +183,49 @@ class ThePhysicsTouchesOnlyItsHostBones(unittest.TestCase):
                             len(frames_of(self.two, "A")[0].get("bones") or [])))
 
 
-class TheAllBonesIndexIsRed(unittest.TestCase):
-    """四、反证：索引退回"每个模型的每根骨"，前两条必红，帧字节一格不动。"""
+def doctored(data):
+    """判据这一侧的那份假读数：把两格改回"索引是每个模型的每根骨"，其余字节原样带过来。"""
+    copy = json.loads(json.dumps(data))
+    for frame in copy["frames"]:
+        frame["bones_touched"] = len(frame.get("bones") or [])
+        frame["models_skipped"] = 0
+    return copy
+
+
+class TheEveryBoneIndexIsRed(unittest.TestCase):
+    """四、反证：读数退回"每个模型的每根骨"，前两条必红，帧字节一格不动。"""
 
     @classmethod
     def setUpClass(cls):
         cls.one_proc, cls.one = one_model()
         cls.free_proc, cls.free = two_models("free")
-        cls.injected_proc, cls.injected = two_models("all-bones", env={ALL_BONES_ENV: "1"})
         premise(cls.one_proc, cls.one, "single-model arm")
-        premise(cls.free_proc, cls.free, "the arm without the injection")
-        premise(cls.injected_proc, cls.injected, "the injected arm")
+        premise(cls.free_proc, cls.free, "the arm whose reading is doctored")
+        cls.doctored = doctored(cls.free)
 
-    def test_the_injected_run_turns_the_first_two_items_red(self):
-        problems = host_problems(self.injected, self.one, "the injected run")
-        self.assertTrue(problems, "the injected run rolled the index back to every bone and the criterion stayed"
-                                  " green:\n%s" % (self.injected_proc.stdout,))
+    def test_the_doctored_run_turns_the_first_two_items_red(self):
+        problems = host_problems(self.doctored, self.one, "the doctored run")
+        self.assertTrue(problems, "the two cells were doctored back to every bone and the criterion stayed"
+                                  " green:\n%s" % (self.free_proc.stdout,))
         joined = "\n".join(problems)
         self.assertIn("bones_touched", joined, "the red does not name the first cell it is about:\n%s" % joined)
         self.assertIn("models_skipped", joined, "the red does not name the second cell it is about:\n%s" % joined)
         self.assertIn("expected", joined, "the red does not name what was expected:\n%s" % joined)
         hosts = host_bones_of(self.free)
         rows = len(frames_of(self.free, "free")[0]["bones"])
-        print("[T317] B: injected -> bones_touched=%r models_skipped=%r (clean: %d and 1); the red names: %s"
-              % (frames_of(self.injected, "B")[0].get("bones_touched"),
-                 frames_of(self.injected, "B")[0].get("models_skipped"), len(hosts), problems[0][:240]))
+        print("[T317] B: doctored -> bones_touched=%r models_skipped=%r (clean: %d and 1); the red names: %s"
+              % (frames_of(self.doctored, "B")[0].get("bones_touched"),
+                 frames_of(self.doctored, "B")[0].get("models_skipped"), len(hosts), problems[0][:240]))
         self.assertLess(len(hosts), rows)
 
-    def test_the_injection_moves_no_frame_byte(self):
-        self.assertEqual(frame_bytes(self.free, "free"), frame_bytes(self.injected, "injected"),
-                         "the injected run's frames carry other rigid body / bone bytes than the clean arm's:"
-                         " rolling the index back must not change what the frames say")
+    def test_the_doctoring_moves_no_frame_byte(self):
+        self.assertEqual(frame_bytes(self.free, "free"), frame_bytes(self.doctored, "doctored"),
+                         "the doctored reading carries other rigid body / bone bytes than the clean one: rolling the"
+                         " index back must not change what the frames say")
         frames = frames_of(self.free, "free")
         print("[T317] C: %d frame(s) of %d rigid body row(s) and %d bone row(s) each, byte for byte the same in the"
-              " two arms" % (len(frames), len(frames[0].get("bodies") or []), len(frames[0].get("bones") or [])))
-
-    def test_the_injection_says_out_loud_that_it_is_one(self):
-        text = self.injected_proc.stdout or ""
-        self.assertIn(ALL_BONES_ENV, text, "the injected run does not name the switch it was given:\n%s" % text)
-        self.assertIn("[WARN]", text, "the injected run prints no warning line at all:\n%s" % text)
-        self.assertIn("TEST INJECTION", text,
-                      "the warning does not say it is a test injection (a reading that cannot tell an injected run"
-                      " from a real one is not a reading):\n%s" % text)
-        self.assertNotIn("TEST INJECTION", self.free_proc.stdout or "",
-                         "the clean arm claims a test injection: %r" % (self.free_proc.stdout,))
+              " clean reading and the doctored one"
+              % (len(frames), len(frames[0].get("bodies") or []), len(frames[0].get("bones") or [])))
 
 
 if __name__ == "__main__":

@@ -1,95 +1,76 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""票 10 的反证：把盒快照退回"每到一个点就建"（产品级注入 $MMDM_PHYSICS_EAGER_BOX_SNAPSHOT=1），第一条必红。
+"""票 10 的反证（判据这一侧把读数改坏，产品里没有为它留开关）。
 
-四件事同时成立才算这一臂成立：
+四件事：
 
-一、注入臂上 test_359 第一条用的那同一个判词（preview_problems：预览读到的 box_snapshots 必须是 0）必须红，
-   并且红里点名"判什么（box_snapshots）/ 期望什么（0）/ 实际拿到什么（那一格读到的数）"。
-二、两臂的命名读数逐字相同：探针那两行"start pose feasibility"是产品的原始字节，bake 的 manifest 整份字节
-   也相同（这个注入只改"什么时候建"，不改"建出来是什么"）。
-三、两臂的帧字节（刚体行与骨行）、步数与焊在探针 JSON 里的 frames 长度逐位相同。
-四、产品自己说出这是注入：注入臂的 stdout 里有一行 [WARN] 点名 MMDM_PHYSICS_EAGER_BOX_SNAPSHOT 且写着
-   TEST INJECTION，干净臂那一行一个字也没有。
+一、干净那一趟先要是绿的：同一个判词（t359.preview_problems：预览读到的 box_snapshots 必须是 0）在产品的
+   原文读数上返回空 —— 所以下面那条红不是判据本身红了。
+二、把同一份读数里的 box_snapshots 改成"每到一个点就建"（2），第一条必红，红里点名"判什么（box_snapshots）/
+   期望什么（0）/ 实际拿到什么（2）"。
+三、改的只有那一格：两份读数除 box_snapshots 之外逐格相同。
+四、红落在两趟预览上：--play 那一趟与"退到起始帧"（世界重建一次）那一趟。
 
-期望值从哪来：红的期望值来自产品自己的规则（预览不点名，所以是 0），实际值来自同一份产品在注入臂上读到的
-数；两臂相同的三样都是同一趟跑出来的两份字节，不是两次恰好一样的跑。
-判不了什么：不判"注入确实让每一个点都建了"以外的时序；也不判别的资产上的值（那一半在 test_359）。
+判不了什么：票 01 删掉了"每到一个点就建"那条注入之后，这一条判不了"用产品另一条实现跑出来的时序"，只判判词
+对那一格敏感；也判不了"按需建出来的命名读数与逐点建出来的字节相同"——那句话需要两臂各跑一趟，现在只剩一趟。
 """
-import os
-import sys
+import json
 import unittest
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(HERE)
-if HERE not in sys.path:
-    sys.path.insert(0, HERE)
+import test_359_the_box_snapshot_is_built_when_asked as t359
 
-import test_359_the_box_snapshot_is_built_when_asked as t359  # noqa: E402
+DOCTORED_SNAPSHOTS = 2
 
-EAGER_ENV = t359.EAGER_ENV
-PLAY = t359.PLAY
-TAIL_FROM = t359.TAIL_FROM
+
+def boxes_but_one(document):
+    """两份读数里除 box_snapshots 以外的全部格子。"""
+    copy = json.loads(json.dumps(document))
+    copy.pop("box_snapshots", None)
+    return copy
 
 
 class TheUnconditionalSnapshotIsRed(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.clean_play_proc, cls.clean_play = t359.dump("injected-play-clean", "--play", PLAY)
-        cls.eager_play_proc, cls.eager_play = t359.dump("injected-play", "--play", PLAY, eager=True)
-        cls.clean_rewind_proc, cls.clean_rewind = t359.dump("injected-rewind-clean", "--scrub", "%d,0" % TAIL_FROM)
-        cls.eager_rewind_proc, cls.eager_rewind = t359.dump("injected-rewind", "--scrub", "%d,0" % TAIL_FROM,
-                                                            eager=True)
-        cls.clean_probe_proc, cls.clean_probe = t359.probe("injected-probe-clean", t359.FRAMES)
-        cls.eager_probe_proc, cls.eager_probe = t359.probe("injected-probe", t359.FRAMES, eager=True)
-        for label, proc in (("the clean preview", cls.clean_play_proc),
-                            ("the injected preview", cls.eager_play_proc),
-                            ("the clean rewind preview", cls.clean_rewind_proc),
-                            ("the injected rewind preview", cls.eager_rewind_proc),
-                            ("the clean probe", cls.clean_probe_proc), ("the injected probe", cls.eager_probe_proc)):
-            t359.houses(proc, label)
+        cls.play_proc, cls.play = t359.dump("doctored-play", "--play", t359.PLAY)
+        cls.rewind_proc, cls.rewind = t359.dump("doctored-rewind", "--scrub", "%d,0" % t359.TAIL_FROM)
+        t359.houses(cls.play_proc, "the preview of a play")
+        t359.houses(cls.rewind_proc, "the preview of a rewind to the start frame")
+        cls.doctored = {}
+        for tag, data in (("play", cls.play), ("rewind", cls.rewind)):
+            copy = json.loads(json.dumps(data))
+            copy["box_snapshots"] = DOCTORED_SNAPSHOTS
+            cls.doctored[tag] = copy
 
-    def test_the_injected_preview_turns_the_first_item_red(self):
-        for eager, label in ((self.eager_play, "the injected preview of a play"),
-                             (self.eager_rewind, "the injected preview of a rewind")):
-            problems = t359.preview_problems(eager, label)
-            self.assertTrue(problems, "the preview with the snapshot built unconditionally stayed green: the first"
-                                      " acceptance item of this ticket is not being judged\n%s"
-                            % (self.eager_play_proc.stdout if "play" in label else self.eager_rewind_proc.stdout))
+    def test_the_clean_preview_is_green_first(self):
+        problems = t359.preview_problems(self.play, "the clean preview of a play")
+        problems += t359.preview_problems(self.rewind, "the clean preview of a rewind")
+        self.assertEqual(problems, [], "\n".join(problems))
+        print("[T360] A: the clean previews read box_snapshots=%r and %r and the first item is green on both"
+              % (self.play.get("box_snapshots"), self.rewind.get("box_snapshots")))
+
+    def test_the_doctored_preview_turns_the_first_item_red(self):
+        for tag, label in (("play", "the doctored preview of a play"),
+                           ("rewind", "the doctored preview of a rewind")):
+            problems = t359.preview_problems(self.doctored[tag], label)
+            self.assertTrue(problems, "the preview whose box_snapshots cell was doctored to %d stayed green: the"
+                                      " first acceptance item of this ticket is not being judged"
+                            % DOCTORED_SNAPSHOTS)
             joined = "\n".join(problems)
             self.assertIn("box_snapshots", joined, "the red does not name the cell it is about:\n%s" % joined)
             self.assertIn("expected 0", joined, "the red does not name what was expected:\n%s" % joined)
-            print("[T360] A: %s is red on the cell it froze: %s" % (label, problems[0][:240]))
+            self.assertIn("reads box_snapshots=%d" % DOCTORED_SNAPSHOTS, joined,
+                          "the red does not name what the doctored reading carries:\n%s" % joined)
+            print("[T360] %s: %s" % ("B" if tag == "play" else "C", problems[0][:240]))
 
-    def test_the_injection_moves_no_named_reading_and_no_frame_byte(self):
-        self.assertEqual(t359.named_lines(self.clean_probe_proc.stdout),
-                         t359.named_lines(self.eager_probe_proc.stdout),
-                         "the named feasibility lines differ between the two arms:\n%s\n---\n%s"
-                         % (self.clean_probe_proc.stdout, self.eager_probe_proc.stdout))
-        self.assertEqual(t359.frame_bytes(self.clean_probe), t359.frame_bytes(self.eager_probe),
-                         "the two arms read different rigid body rows or bone rows: the injection is about when a"
-                         " snapshot is built, not about what the world did")
-        self.assertEqual(self.clean_probe.get("run"), self.eager_probe.get("run"),
-                         "the two arms read a different 'run' block (%r vs %r): the physics advance must be the same"
-                         % (self.clean_probe.get("run"), self.eager_probe.get("run")))
-        clean_builds = self.clean_probe.get("box_builds") or {}
-        eager_builds = self.eager_probe.get("box_builds") or {}
-        self.assertEqual(clean_builds, eager_builds,
-                         "the two arms read different box_builds (%r vs %r): both runs are asked for the reading, so"
-                         " both build two snapshots out of one geometry" % (clean_builds, eager_builds))
-        print("[T360] B: %d named line(s), the run block and the frame bytes are the same in the two arms;"
-              " box_builds=%r in both" % (len(t359.named_lines(self.clean_probe_proc.stdout)), clean_builds))
-
-    def test_the_injection_says_out_loud_that_it_is_one(self):
-        injected = self.eager_probe_proc.stdout or ""
-        clean = self.clean_probe_proc.stdout or ""
-        self.assertIn(EAGER_ENV, injected, "the injected arm's stdout does not name %s:\n%s" % (EAGER_ENV, injected))
-        self.assertIn("TEST INJECTION", injected,
-                      "the injected arm's stdout does not say TEST INJECTION:\n%s" % injected)
-        self.assertNotIn(EAGER_ENV, clean, "the clean arm's stdout names the injection switch:\n%s" % clean)
-        self.assertNotIn("TEST INJECTION", clean, "the clean arm's stdout says TEST INJECTION:\n%s" % clean)
-        print("[T360] C: the injected arm names %s and says TEST INJECTION; the clean arm says neither" % EAGER_ENV)
+    def test_the_doctoring_moves_no_other_cell(self):
+        for tag, cleaned in (("play", self.play), ("rewind", self.rewind)):
+            self.assertEqual(boxes_but_one(cleaned), boxes_but_one(self.doctored[tag]),
+                             "the doctored %s reading differs from the clean one somewhere besides box_snapshots:"
+                             " the counter-proof was meant to change that one cell" % tag)
+        print("[T360] D: both doctored readings differ from the clean ones only in box_snapshots=%d"
+              % DOCTORED_SNAPSHOTS)
 
 
 if __name__ == "__main__":

@@ -58,7 +58,7 @@ void BulletPhysicsStepper::Impl::capture_blend_target(Scene &scene) {
     for (std::size_t model = 0; model < scene.models.size() && model < rest_pose.size(); ++model) {
         const ModelInstance &instance = scene.models[model];
         const PoseChannel &channel = instance.pose;
-        if (bullet_stepper_detail::no_pose_seed_red_arm() || !channel.aligned(instance.skeleton().bones.size()))
+        if (!channel.aligned(instance.skeleton().bones.size()))
             continue;
         for (std::size_t bone = 0; bone < rest_pose[model].size() && bone < channel.bones.size(); ++bone) {
             blend_target[model][bone] = bullet_stepper_detail::channel_bone_world(instance, bone);
@@ -78,13 +78,7 @@ void BulletPhysicsStepper::Impl::apply_blend_pose(double progress) {
         ++preroll_bone_reads;
     };
     // 世界不驱动的那几根骨不在这里插值：它们留在建世界时那份种子上，报告问 refresh 它们该是什么姿态。
-    const bool every_bone = bullet_stepper_detail::all_bones_red_arm();
     for (std::size_t model = 0; model < bone_pose.size(); ++model) {
-        if (every_bone) {
-            for (std::size_t bone = 0; bone < bone_pose[model].size(); ++bone)
-                blend_one(model, bone);
-            continue;
-        }
         if (model >= host_bones.size())
             continue;
         for (BoneIndex bone : host_bones[model])
@@ -176,8 +170,6 @@ void BulletPhysicsStepper::Impl::reach_the_preroll_end(Scene &scene) {
     preroll_end_reached = true;
     preroll_end_boxes = JointBoxSnapshot{};
     preroll_end_boxes_built = false;
-    if (bullet_stepper_detail::eager_box_snapshot_red_arm())
-        (void)built_boxes(PhysicsBoxPoint::PrerollEnd);
 }
 
 void BulletPhysicsStepper::Impl::reach_the_start_frame(Scene &scene) {
@@ -185,8 +177,6 @@ void BulletPhysicsStepper::Impl::reach_the_start_frame(Scene &scene) {
     start_frame_reached = true;
     start_frame_boxes = JointBoxSnapshot{};
     start_frame_boxes_built = false;
-    if (bullet_stepper_detail::eager_box_snapshot_red_arm())
-        (void)built_boxes(PhysicsBoxPoint::StartFrame);
 }
 
 const JointBoxStatic &BulletPhysicsStepper::Impl::the_joint_geometry() {
@@ -249,7 +239,6 @@ void BulletPhysicsStepper::Impl::seed_bone_poses(Scene &scene) { walk_bone_poses
 void BulletPhysicsStepper::Impl::refresh_bone_poses(Scene &scene) { walk_bone_poses(scene, false); }
 
 void BulletPhysicsStepper::Impl::walk_bone_poses(Scene &scene, bool the_whole_storage) {
-    const bool every_bone = the_whole_storage || bullet_stepper_detail::all_bones_red_arm();
     for (std::size_t model = 0; model < scene.models.size() && model < bone_pose.size(); ++model) {
         const DeformSkeleton &skeleton = scene.models[model].skeleton();
         const bool posed = the_channel_poses_the_model(scene, model);
@@ -260,7 +249,7 @@ void BulletPhysicsStepper::Impl::walk_bone_poses(Scene &scene, bool the_whole_st
                 driven_rotation[model][bone] = 0;
             }
         };
-        if (every_bone) {
+        if (the_whole_storage) {
             const std::size_t bones =
                 skeleton.bones.size() < bone_pose[model].size() ? skeleton.bones.size() : bone_pose[model].size();
             for (std::size_t bone = 0; bone < bones; ++bone)
