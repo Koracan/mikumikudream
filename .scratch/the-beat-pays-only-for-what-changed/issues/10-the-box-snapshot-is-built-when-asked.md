@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Status:** claimed
+**Status:** resolved
 
 - [ ] 预览重建世界时盒快照构建次数为 0（今天每次都建）。
 - [ ] 命名读数逐字相同：探针的"预滚结束帧可行性"行与 bake manifest 的起始姿态可行性段，懒构建前后逐字相等。

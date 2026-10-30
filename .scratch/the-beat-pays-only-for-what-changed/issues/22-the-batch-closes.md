@@ -16,3 +16,30 @@
 ## 判不了什么
 
 收尾票不新增一条判据，也不重新解释任何一项的收益；它记的是读数与否定清单。
+
+
+## 主控给的对照表（checklist 的 18 格 → 本批的票）
+
+勾的是 `.scratch/performance/checklist.md` 里本批落地的 18 项（高 Impact 剩下的全部：Effort M 14 项 + Effort S 4 项），
+每格后面写“（票 NN：…）”：
+
+| checklist 格 | 票 |
+| --- | --- |
+| A4 逐实例 GPU 顶点流身份：只重传变化的实例 | 04 |
+| A6 帧缓存按模型/帧范围失效 | 09 |
+| A8 SameFrameRerun 收窄到导出预览 | 21 |
+| A10 编辑不触物理时保留世界并 republish | 08 |
+| B1 物理写回后只更新受影响子树 | 12 |
+| B4 保留蒙皮结果，按 skin_serial 共享 | 14 |
+| B10 republish_after_physics 逐模型脏检查 | 13 |
+| B11 IK 半边与控制器的早退/共享采样 | 15 |
+| B12 solve_internal_ik 缓存层级、原位求解 | 16 |
+| C1 物理每帧遍历改成宿主骨/绑定列表 | 06 |
+| C2 预滚只处理 host 骨 | 07 |
+| C4 盒快照懒构建，关节静态几何缓存 | 10 |
+| C5 物理报告 bodies/joints/bones 懒构建，body_count 廉价 | 11 |
+| E5 骨骼叠加层缓存或 instancing | 05 |
+| F1 共享 RowModel 缓存 | 18 |
+| F2 AppState 一次命令一个快照 | 17 |
+| G1 edit_digest_now 按 edit version 记忆化 | 19 |
+| G3 product_evidence 记忆化并按需 | 20 |
