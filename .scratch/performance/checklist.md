@@ -1,48 +1,48 @@
 # 预览管线增量/缓存优化 Checklist（Draft）
 
-性质：草稿。不是 spec，不是 ticket；不承诺排期。方框已勾 = 这一项已落地，括号里写着落在哪一张票（票在 `.scratch/.closed/preview-incremental/issues/`）。
+性质：草稿。不是 spec，不是 ticket；不承诺排期。方框已勾 = 这一项已落地，括号里写着落在哪一张票（票在 `.scratch/.closed/preview-incremental/issues/` 与 `.scratch/the-beat-pays-only-for-what-changed/issues/`）。
 
 用法：每个方框是一个可独立完成的小项；指针指向 `report.md` 中该项的完整描述行范围。类型分组与报告一致，不是动手顺序。
 
-共 90 项。
+共 90 项。第二批（`.scratch/the-beat-pays-only-for-what-changed/`）勾掉高 Impact 剩下的 18 项之后还剩 57 项未动（高/L 1、中 40、低 15）。
 
 ## A. 身份、失效与缓存键
 
 - [x] A1 逐模型姿态号与 moved，替代单一 pose_serial（Impact 高 / Effort M）— report.md:38-44（票 03：`ModelEvaluation::pose_serial` 逐模型，合并号是它们的和）
 - [x] A2 逐模型编辑版本与逐模型 runtime/sampler 槽（Impact 高 / Effort L）— report.md:46-52（票 03：`Resident` 一模型一格、`edit_version_of(i)`、`runtime_builds_per_model` 两个模型能分开）
 - [x] A3 逐实例装配身份：只重蒙变化的模型（Impact 高 / Effort L）— report.md:54-60（票 04：`InstancePoseIdentity` 按模型的号；只动一份时 `skins=1`；换在场实例资产那一条没有公开路可判）
-- [ ] A4 逐实例 GPU 顶点流身份：只重传变化的实例（Impact 高 / Effort M）— report.md:62-68
+- [x] A4 逐实例 GPU 顶点流身份：只重传变化的实例（Impact 高 / Effort M）— report.md:62-68（票 04：骨矩阵流的版本按实例算，`version_read_bone_matrix_rows` 在只动一份的两模型工程上读那一份的骨数 + 1（5，整批是 10），把无关那份的骨数从四翻到八它不涨；命中的那一行说 `version_held`、重传的那一行说 `version_moved`，单模型工程每拍与整批摘要那一臂逐字相同）
 - [ ] A5 逐实例材质资源：不要一个资产变化就全删全建（Impact 中 / Effort M）— report.md:70-76
-- [ ] A6 帧缓存按模型/帧范围失效，不再全清（Impact 高 / Effort M）— report.md:78-84
+- [x] A6 帧缓存按模型/帧范围失效，不再全清（Impact 高 / Effort M）— report.md:78-84（票 09：条目仍是一帧一条，命中与失效逐模型判——编辑没碰到物理时只有被点名那一份模型的那一半拿走答案（失效 `1,0`、命中 `1,2`），碰到物理才整条作废、世界重建一次；命中之后的帧与摘要跟关掉缓存那一臂逐位相同）
 - [x] A7 ensure_evaluation_at 把 world_results_stale_ 纳入判据（Impact 中 / Effort S）— report.md:86-92（票 06：进命中条件并有 `world_stands_on_the_frame` 一格；今天没有能红它的产品路，票面写着）
-- [ ] A8 SameFrameRerun 收窄到导出预览（Impact 高 / Effort S）— report.md:94-100
+- [x] A8 SameFrameRerun 收窄到导出预览（Impact 高 / Effort S）— report.md:94-100（票 21：同帧重跑那条重建理由只由导出预览的起点策略判；库层器械 `same_frame_rerun_test` 上实时预览同帧编辑读 `reason=none`、`rewinds=0`，导出那一段仍是 `no-snapshot`、`rewinds=1`，一格不动）
 - [x] A9 帧缓存保存实际姿态/蒙皮，命中不再重放（Impact 高 / Effort L）— report.md:102-108（票 06：条目持有逐模型 `ModelEvaluation` 与 `PoseChannel`，命中时产品自报“这一帧来自缓存”）
-- [ ] A10 编辑不触物理时保留世界并 republish（Impact 高 / Effort M）— report.md:110-116
+- [x] A10 编辑不触物理时保留世界并 republish（Impact 高 / Effort M）— report.md:110-116（票 08：一次闭包判定答“这次编辑碰没碰到物理”，答“碰不到”时世界留住、只重算并 republish 那一帧——`touched=0 untouched=1 rewinds=0 world_builds=1`，五个画面字节与第 5 帧摘要跟“从起始帧连续跑到该帧”逐位相同）
 
 ## B. 求值、IK 与采样
 
-- [ ] B1 物理写回后只更新受影响子树（Impact 高 / Effort M）— report.md:122-128
+- [x] B1 物理写回后只更新受影响子树（Impact 高 / Effort M）— report.md:122-128（票 12：写回之后那一趟与写回那一趟都只从脏根走子树；没有刚体的模型在那趟写 0 次世界矩阵（`single-leg-ik` 6 → 0），四份 spec 样机每帧只写它自己脏子树那 1、1、2、2 次，六份样机上两臂的逐帧 sha256 与骨矩阵产物逐字节相同）
 - [ ] B2 apply_physics_pose 只遍历 driven 骨（Impact 中 / Effort S）— report.md:130-136
 - [ ] B3 prepare_frame 只重置脏骨（Impact 中 / Effort M）— report.md:138-144
-- [ ] B4 保留蒙皮结果，按 skin_serial 共享（Impact 高 / Effort M）— report.md:146-152
+- [x] B4 保留蒙皮结果，按 skin_serial 共享（Impact 高 / Effort M）— report.md:146-152（票 14：蒙皮只剩一个入口，结果按骨矩阵 + 形态权重 + 资产身份留下；同一帧第一个读者各涨 1、第二个读者涨 0，两次交出的摘要逐字相同，帧缓存条目形状与命中一个字节没动）
 - [ ] B5 蒙皮固定成本：inverse bind、清零与前缀和（Impact 中 / Effort S）— report.md:154-160
 - [ ] B6 before_write_back_ 改为按需收集（Impact 中 / Effort S）— report.md:162-168
 - [ ] B7 采样器构造与采样复用（Impact 中 / Effort M）— report.md:170-176
 - [ ] B8 solve_ik_for 的链索引与 scratch（Impact 中 / Effort S）— report.md:178-184
 - [ ] B9 apply_morphs 只扫非零形态（Impact 低 / Effort S）— report.md:186-192
-- [ ] B10 republish_after_physics 逐模型脏检查（Impact 高 / Effort M）— report.md:194-200
-- [ ] B11 IK 半边与控制器的早退/共享采样（Impact 高 / Effort M）— report.md:202-208
-- [ ] B12 solve_internal_ik 缓存层级、原位求解（Impact 高 / Effort M）— report.md:210-216
+- [x] B10 republish_after_physics 逐模型脏检查（Impact 高 / Effort M）— report.md:194-200（票 13：写回之后那一趟 FK 逐模型问要不要重跑，静态那份的 `fk_per_model` 停在 1（两模型工程 `held/*` 从 `1,1 / 2,2 / 3,3 / 4,4` 变成 `1,1 / 2,1 / 3,1 / 4,1`），被碰到的照常涨，逐模型那一列之和仍逐位等于整批那一格）
+- [x] B11 IK 半边与控制器的早退/共享采样（Impact 高 / Effort M）— report.md:202-208（票 15：先数 controller 来源的约束、为零直接返回（只带 model 约束的图上整份姿态复制 2 → 0），控制器值这一帧只采一次（新格 `ik_half_controller_samples`，goal 与 pole 共用一份），采样器借求值器那一份（48 → 0））
+- [x] B12 solve_internal_ik 缓存层级、原位求解（Impact 高 / Effort M）— report.md:210-216（票 16：骨架层级按骨表内容缓存，5 骨与 6 骨两份样机四帧只建 2 次（改前 8 = 2 × 帧数），求解在一份草稿姿态上原位做、整份复制 2 → 0，四帧 `pose_sha256` 两臂逐位相同）
 - [ ] B13 曲线、相机与时间基采样（Impact 中 / Effort M）— report.md:218-224
 - [ ] B14 motion_edit 的键/控制器查找索引（Impact 中 / Effort S）— report.md:226-232
 
 ## C. 物理世界、预滚与物理报告
 
-- [ ] C1 物理每帧遍历改成宿主骨/绑定列表（Impact 高 / Effort M）— report.md:238-244
-- [ ] C2 预滚只处理 host 骨（Impact 高 / Effort M）— report.md:246-252
+- [x] C1 物理每帧遍历改成宿主骨/绑定列表（Impact 高 / Effort M）— report.md:238-244（票 06：世界建起来时算一张宿主骨与绑定索引，每帧刷新只写宿主骨、放置与写回各走自己的列表；两模型工程 `bones_touched` 4 → 2 而同帧骨行仍是 9，零刚体的那份整段跳过（`models_skipped=1`））
+- [x] C2 预滚只处理 host 骨（Impact 高 / Effort M）— report.md:246-252（票 07：预滚只插值宿主骨；同一份工程把骨数从 4 翻到 8、刚体不动时 `preroll_bone_reads` 12 对 12，全骨插值会是 24 与 48；`rest_pose` 与 `blend_target` 仍是全骨数组，只省遍历不省内存）
 - [ ] C3 无预滚时不保留 rest_pose（Impact 低 / Effort S）— report.md:254-260
-- [ ] C4 盒快照懒构建，关节静态几何缓存（Impact 高 / Effort M）— report.md:262-268
-- [ ] C5 物理报告 bodies/joints/bones 懒构建，body_count 廉价（Impact 高 / Effort M）— report.md:270-276
+- [x] C4 盒快照懒构建，关节静态几何缓存（Impact 高 / Effort M）— report.md:262-268（票 10：两个点到达时只抄姿态，快照被点名才建——预览两趟 `box_snapshots`、`joint_geometry_builds`、`joint_geometry_reuses` 三格全 0，被点名那一趟收尾 `box_builds=[2,1,1]`；关节静态几何跨 `reset_world` 复用，一份几何 1 次构建 3 次命中）
+- [x] C5 物理报告 bodies/joints/bones 懒构建，body_count 廉价（Impact 高 / Effort M）— report.md:270-276（票 11：刚体与关节两族改在 `report()` 第一次被问时组装，骨那族仍是懒的；预览两趟三格全 0 而同一份读数 `world_builds>=1`，被点名时探针的行等于资产声明的行，`physics_body_count` 一份报告也不建）
 - [ ] C6 find_body 建索引（Impact 中 / Effort S）— report.md:278-284
 - [ ] C7 capture_bone_names 延迟/引用（Impact 中 / Effort S）— report.md:286-292
 - [ ] C8 报告/警告字符串按需生成（Impact 中 / Effort S）— report.md:294-300
@@ -65,7 +65,7 @@
 - [ ] E2 网格/坐标轴线段缓存（Impact 中 / Effort S）— report.md:390-396
 - [ ] E3 世界线 float 流缓存（Impact 低 / Effort S）— report.md:398-404
 - [ ] E4 手柄几何与线缓存（Impact 中 / Effort S）— report.md:406-412
-- [ ] E5 骨骼叠加层缓存或 instancing（Impact 高 / Effort M）— report.md:414-420
+- [x] E5 骨骼叠加层缓存或 instancing（Impact 高 / Effort M）— report.md:414-420（票 05：叠加层换成静态模板 + 每骨一份实例记录（全仓第一次实例绘制，QRhi/D3D11）；暂停且镜头不动 `bone_overlay_rebuilds` 不涨，镜头移动时 CPU 展开顶点数 ≤ 3 × 骨数（四骨 10、八骨 22 ≤ 24），三格读数与六个像素模块 21 条一字未改地绿）
 - [ ] E6 is_selected 从 O(选中×骨) 改直接查（Impact 低 / Effort S）— report.md:422-428
 - [ ] E7 overlay facts 的静态掩码缓存（Impact 中 / Effort S）— report.md:430-436
 - [ ] E8 bone_overlay 与 texture_tables 的拷贝（Impact 低 / Effort S）— report.md:438-444
@@ -74,8 +74,8 @@
 
 ## F. UI、会话读数与长跑账本
 
-- [ ] F1 共享 RowModel 缓存（Impact 高 / Effort S）— report.md:466-472
-- [ ] F2 AppState 一次命令一个快照（Impact 高 / Effort M）— report.md:474-480
+- [x] F1 共享 RowModel 缓存（Impact 高 / Effort S）— report.md:466-472（票 18：两块视图与算子问同一个 `the_row_model(model)`，键是（会话、模型、逐模型编辑版本、装载代数、模型数、型号、工程名）；一条会话里第一问拼 1 份、第二问 0 份，真窗口里一次拖动两格各 +0，行内容判据一字未改）
+- [x] F2 AppState 一次命令一个快照（Impact 高 / Effort M）— report.md:474-480（票 17：会话状态按版本命中，每个写点推进它自己那个号，面板/标题/状态行读同一份；一条 `edit_pose` 的 `state_and_log.calls` 10 → 1、一次读 7 → 0，21 步命令逐条比 `ok` / `refused` / log / state 零处不同）
 - [ ] F3 去掉 doing 命令路径的重复 refresh_panels（Impact 中 / Effort S）— report.md:482-488
 - [ ] F4 StructureView 逐项 diff 再 setText（Impact 中 / Effort S）— report.md:490-496
 - [ ] F5 PropertiesPanel 逐字段 diff（Impact 低 / Effort S）— report.md:498-504
@@ -86,9 +86,9 @@
 
 ## G. 摘要、编码与证据
 
-- [ ] G1 edit_digest_now 按 edit version 记忆化（Impact 高 / Effort S）— report.md:542-548
+- [x] G1 edit_digest_now 按 edit version 记忆化（Impact 高 / Effort S）— report.md:542-548（票 19：编辑摘要按版本记忆化，键是编辑版本 + 模型数 + 逐模型编辑版本那一串；首次点名 1 次、同一版本再点名 0 次、编辑之后下一次 1 次，注入臂与干净臂的值逐位相同）
 - [ ] G2 timeline_run 无编辑时复用 before digest（Impact 中 / Effort S）— report.md:550-556
-- [ ] G3 product_evidence 记忆化并按需（Impact 高 / Effort S）— report.md:558-564
+- [x] G3 product_evidence 记忆化并按需（Impact 高 / Effort S）— report.md:558-564（票 20：产物证据按版本记忆化，键复用编辑摘要那一份 + 哪一份模型；同一版本第二次点名 `motion_encode` 涨 0，两臂的产物字节数与 sha256 逐位相同，盘上报告里那一份 1718259 字节也相同）
 - [ ] G4 gizmo_run 只在真写时算 edit digest（Impact 中 / Effort S）— report.md:566-572
 - [ ] G5 gizmo_run 上传证据按需（Impact 中 / Effort S）— report.md:574-580
 - [ ] G6 viewport_scene_digest 按 identity 记忆化（Impact 中 / Effort S）— report.md:582-588
