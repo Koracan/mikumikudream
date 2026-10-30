@@ -776,8 +776,6 @@ Operator make_collapse_operator() {
                             seen->second.count++;
                         }
                     }
-                    pose = solved.bones;
-
                     for (std::size_t k = 0; k < constraint.links.size(); k++) {
                         const BoneIndex bone = constraint.links[k].bone;
                         const std::size_t index = static_cast<std::size_t>(bone);

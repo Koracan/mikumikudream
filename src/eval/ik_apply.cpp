@@ -260,7 +260,6 @@ IkApplyReadings apply_controller_ik(const IkConstraintGraph &graph, std::size_t 
             out.entries.push_back(std::move(entry));
             continue;
         }
-        pose = solved.bones;
         entry.applied = true;
         entry.outcome = ik_solve_outcome_name(solved.outcome);
         entry.residual = solved.residual;

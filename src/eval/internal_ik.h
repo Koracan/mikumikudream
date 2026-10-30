@@ -96,7 +96,6 @@ struct IkSolveWarning {
 struct IkSolveResult {
     bool ok = false;
     IkSolveOutcome outcome = IkSolveOutcome::kInvalid;
-    std::vector<IkBoneTransform> bones;
     std::vector<IkLinkSolution> links;
     Vec3 goal;
     Vec3 end_position;
@@ -118,8 +117,10 @@ struct IkSolveResult {
 
 // 初值绝不参与夹取；盒外只记 warning 与标志：夹回去会让静置膝角 0 度的模型永远拖不动。
 
+//   The draft is the pose the solve runs on and writes back into: one world transform per bone, in skeleton index
+//   order. A refused constraint leaves it untouched (every check runs before the first rotation).
 bool solve_internal_ik(const SkeletonLike &skeleton, const IkConstraint &constraint,
-                       const std::vector<IkBoneTransform> &initial, const IkPole &pole, IkSolveResult &result);
+                       std::vector<IkBoneTransform> &draft, const IkPole &pole, IkSolveResult &result);
 
 //   What the solver has paid for in this process: the skeleton hierarchies it built and the whole poses it copied.
 //   A caller reports the difference it caused around its own frame.
