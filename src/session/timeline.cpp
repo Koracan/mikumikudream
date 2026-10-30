@@ -151,11 +151,12 @@ std::vector<std::string> TimelineSession::warn_codes() const {
     return codes;
 }
 
-//   The resident state and its two versions are one fact: what the state that is resident now was made with.
-//   Every trip that leaves a state behind records it here, and nothing else writes either version.
+//   The resident state and its versions are one fact: what the state that is resident now was made with.
+//   Every trip that leaves a state behind records them here, and nothing else writes them.
 void TimelineSession::the_resident_state_holds_this_edit_version() {
     resident_edit_version_ = edit_version();
     resident_gesture_version_ = gesture_version_;
+    resident_model_edit_versions_ = model_edit_versions_;
 }
 
 void TimelineSession::begin_a_new_session_generation() { session_sequence_++; }

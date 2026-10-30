@@ -1,8 +1,9 @@
 // 机读行：每个测点一行，每行一件事实。判据只读这些行，不读 src/ 下的文本，也不读墙钟。
 //
-// 这一支器械驱动产品自己的会话（窗口驱动的那一个 class），把三种"这一拍"走一遍：同帧连推几拍、
-// 换帧、以及一条候选姿态落在一根骨上。每个测点报出这一拍到底重建了多少东西：求值运行态建了几次、
-// 采样器绑了几次、蒙皮路径上写了几个顶点、为它们新建了几个容器、装配蒙了几次、这一批的身份与字节。
+// 这一支器械驱动产品自己的会话（窗口驱动的那一个 class），把四种"这一拍"走一遍：同帧连推几拍、
+// 换帧、一条候选姿态落在一根骨上、以及一条候选姿态握在手里连推几拍。每个测点报出这一拍到底重建了
+// 多少东西：求值运行态建了几次、采样器绑了几次、蒙皮路径上写了几个顶点、为它们新建了几个容器、
+// 装配蒙了几次、这一批的身份与字节。
 #include "report/digest.h"
 #include "session/session_state.h"
 #include "session/timeline.h"
@@ -180,6 +181,34 @@ void dragged(Walk &walk, const std::string &project, const std::string &model, c
     measure(walk, "drag/dropped");
 }
 
+//   一次拖动配上播放：每一拍之前候选姿态换过一份（拖动每动一下就换一份），于是快路那一条条件每一拍都不
+//   成立，每一拍走的都是"整趟求值"那一条路。
+void held_beats(Walk &walk, const std::string &project, const std::string &model, const std::string &motion,
+                mmdm::FrameIndex frame, int beats) {
+    if (!open_walk(walk, project, model, motion, mmdm::kPreviewRealTime, frame))
+        std::exit(2);
+    measure(walk, "held/opened");
+    const std::size_t bones = walk.session.scene().models[0].skeleton().bones.size();
+    for (int beat = 1; beat <= beats; beat++) {
+        mmdm::GestureOverride candidate;
+        candidate.model = 0;
+        mmdm::GestureOverrideBone entry;
+        entry.bone = bones > 1 ? 1 : 0;
+        entry.has_rotation = true;
+        entry.rotation = mmdm::quat_from_axis_angle(mmdm::Vec3{0.0f, 0.0f, 1.0f}, 0.1f * static_cast<float>(beat));
+        candidate.put(entry);
+        walk.session.set_gesture_override(candidate);
+        if (!walk.session.continue_the_world_one_beat()) {
+            std::fprintf(stderr, "[FAIL] the held candidate beat %d did not advance the world at all\n", beat);
+            std::exit(2);
+        }
+        walk.beats++;
+        measure(walk, "held/beat-" + std::to_string(beat));
+    }
+    walk.session.clear_gesture_override();
+    measure(walk, "held/dropped");
+}
+
 }
 
 int main(int argc, char **argv) {
@@ -220,11 +249,14 @@ int main(int argc, char **argv) {
     frame_walk(walk, project, model, motion, static_cast<mmdm::FrameIndex>(frame), steps);
     Walk drag;
     dragged(drag, project, model, motion, static_cast<mmdm::FrameIndex>(frame));
+    Walk held;
+    held_beats(held, project, model, motion, static_cast<mmdm::FrameIndex>(frame), steps);
 
     std::vector<Point> points;
     points.insert(points.end(), beats.points.begin(), beats.points.end());
     points.insert(points.end(), walk.points.begin(), walk.points.end());
     points.insert(points.end(), drag.points.begin(), drag.points.end());
+    points.insert(points.end(), held.points.begin(), held.points.end());
 
     std::printf("INSTRUMENT version=1 lines=%zu cells=2\n", points.size());
     for (const Point &point : points) {

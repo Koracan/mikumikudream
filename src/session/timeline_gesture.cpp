@@ -73,7 +73,7 @@ bool TimelineSession::republish_the_frame(FrameIndex frame) {
     if (world_frame_ != static_cast<int>(frame) || world_results_stale_)
         return false;
     //   只把这一帧再算一遍：不推世界（实时预览的物理由节拍推进）、不重放历史（导出预览的世界本来就不动）。
-    evaluator_->republish_after_physics(scene_, frame);
+    evaluator_->republish_after_physics(scene_, frame, the_models_whose_pose_moved(frame));
     run_the_ik_half(frame);
     the_resident_state_holds_this_edit_version();
     return true;

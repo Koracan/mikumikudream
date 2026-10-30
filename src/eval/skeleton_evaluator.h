@@ -80,8 +80,12 @@ class SkeletonEvaluator {
 
     void evaluate(Scene &scene, FrameIndex frame, SkinTheModels skin = SkinTheModels::None, std::size_t skin_model = 0);
 
-    void republish_after_physics(Scene &scene, FrameIndex frame, SkinTheModels skin = SkinTheModels::None,
-                                 std::size_t skin_model = 0);
+    //   The caller's half of "which models the pose cannot be taken from the resident state for": one entry
+    //   per model, in scene order, 1 meaning that model's pose has to be computed again (the frame the state
+    //   was sampled at moved, or that model's own edit data did). An entry this list does not carry is read as
+    //   1, so a caller with nothing to say asks for every model.
+    void republish_after_physics(Scene &scene, FrameIndex frame, const std::vector<char> &the_pose_moved,
+                                 SkinTheModels skin = SkinTheModels::None, std::size_t skin_model = 0);
 
     //   The trip that runs after the physics write-back: the physics pose and the pass over the bones
     //   that deform after it, on the state the last evaluation left. It never re-samples the motion,
@@ -102,8 +106,8 @@ class SkeletonEvaluator {
     //   What this evaluator has run: the FK pass (the pose work of a whole evaluation), the
     //   physics write-back, and the pass over the bones that deform after the physics.
     long long fk_passes() const;
-    //   One model's FK passes, as a reading reports them: a beat that runs the pass over the bones runs it once
-    //   per model, so the batch cell above is the sum of these and nothing else. $MMDM_MODEL_FK_FROZEN=1 is the
+    //   One model's FK passes, as a reading reports them: a beat runs the pass over the bones once for each
+    //   model it touched, so the batch cell above is the sum of these and nothing else. $MMDM_MODEL_FK_FROZEN=1 is the
     //   counter-proof seam: every model reports 0 while the batch cell keeps counting, which is exactly the
     //   defect (one column that cannot say which model paid) these rows exist to refuse.
     long long fk_passes_of(std::size_t model_index) const;
@@ -183,6 +187,8 @@ class SkeletonEvaluator {
     FrameIndex the_frame_this_beat_samples(FrameIndex frame);
     //   The trip the physics write-back leaves behind, with the skin pass on its tail: one round.
     void the_trip_after_the_write_back(const Scene &scene, SkinTheModels skin, std::size_t skin_model);
+    //   Whether the trip above has to build this model's pose again instead of keeping the one that is resident.
+    bool the_fk_pass_has_to_run(std::size_t index) const;
 
     //   The motion a sampler is bound to: the five containers it read the names out of, by address and
     //   count. A key's own value is not part of it -- the sampler reads the keys through those containers

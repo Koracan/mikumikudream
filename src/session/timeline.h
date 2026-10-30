@@ -638,6 +638,10 @@ class TimelineSession {
         bool all_hold() const { return same_frame && edit_version_unchanged && gesture_unchanged && on_the_cursor; }
     };
     SameFrameConditions same_frame_conditions(FrameIndex frame) const;
+    //   The models whose pose cannot come out of the resident state: that state was sampled at another frame, or
+    //   that model's own edit data moved, or its IK half writes into its row. One entry per model, in scene
+    //   order, 1 for "run its pose again"; an edit that names no model is answered with 1 for every model.
+    std::vector<char> the_models_whose_pose_moved(FrameIndex frame) const;
 
     bool world_stands_on_the_cursor() const;
     //   世界那一侧的账：编辑数据或跨度在它跑过之后动过，它这一份结果就是旧的（与"世界站在哪一帧"是两件事）。
@@ -922,6 +926,8 @@ class TimelineSession {
     //   The edit version the resident state of the evaluator was made with: the fast path is legal
     //   only while that is still the current one.
     long long resident_edit_version_ = -1;
+    //   The same, one model at a time: which models' own edit data the resident state was made with.
+    std::vector<long long> resident_model_edit_versions_;
     GestureOverride gesture_;
     IkApplyReadings ik_half_;
     IkHalfTotals ik_half_totals_;
