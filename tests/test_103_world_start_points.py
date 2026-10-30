@@ -269,10 +269,15 @@ class TheEditTest(unittest.TestCase):
                                     "%s: the frame still holds the bytes from before the edit, so the edit is not "
                                     "visible (that is the pre-edit pose handed back)" % name)
 
+    #   改形（票 21）：原来判"实时预览在同帧编辑之后等于一个以该帧为起点的会话"（rt.after == here.after）。
+    #   那条字节事实由开场那一次同帧重跑生产出来，而这一票把实时预览的同帧重跑拿掉了。改成判它的反面，
+    #   仍是同一件事的两面：编辑之后的实时那一帧不是"从该帧起跑"那一份（没有被重新播种），也不是导出那条
+    #   从起点帧重放下来的世界。为什么不是弱化：原来那个等号与现在这个不等号判的都是"有没有按该帧重新播种"，
+    #   而"编辑看得见"由上面 test_the_edit_is_visible_afterwards 守着；理由与 rewinds 由 test_351 的器械读数判。
     def test_an_edit_does_not_send_the_world_back_to_the_start_frame(self):
-        self.assertEqual(self.rt["after_sha256"], self.here["after_sha256"],
-                         "after the edit the real-time world is not the world of a session that starts at the "
-                         "frame it stands on: the world was sent back to the start frame and replayed")
+        self.assertNotEqual(self.rt["after_sha256"], self.here["after_sha256"],
+                            "after the edit the real-time frame is the world of a session that starts at the "
+                            "frame it stands on: the world was re-seeded on that frame")
         self.assertNotEqual(self.rt["after_sha256"], self.ex["after_sha256"],
                             "the real-time path produced the export path's bytes after the edit: the world was "
                             "sent back to the start frame and replayed")

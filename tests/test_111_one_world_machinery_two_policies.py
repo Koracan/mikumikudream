@@ -22,6 +22,11 @@ no-snapshot 那条注入的反证落在 test_292（它要在足够深的回退�
 票 20：删了「孪生臂不是同一个世界」那条（同一个事实——三臂两两可分——由
 test_the_two_previews_are_two_worlds_from_the_first_frame 判）。continue_probe 那一族不在这里判，但它还住在
 这份文件里（tests/test_141_a_run_keeps_no_window.py 从这里导入它），所以它没有跟着搬走。
+
+票 21：同帧重跑那条判断只属于导出预览，于是 TheSameFrameRerunJudgmentTest 的两条改形/删掉——原来判
+"实时预览在同帧编辑之后按该帧重新播种"（等号）改成判它的反面（不等号，字节那一半），而那条削弱臂
+（$MMDM_TIMELINE_WEAKEN_REBUILD_JUDGMENT=same-frame-rerun）在实时预览上已经没有东西可拿，反证搬到
+test_352（产品级注入 $MMDM_TIMELINE_RERUN_THE_SAME_FRAME_EVERYWHERE=1）。理由写在那两处的注释里。
 """
 import json
 import os
@@ -333,13 +338,11 @@ class TheSameFrameRerunJudgmentTest(unittest.TestCase):
         cls.rt = edit_arm("edit-rt", preview="real-time")
         cls.ex = edit_arm("edit-ex", preview="export")
         cls.here = edit_arm("edit-here", preview="real-time", start=EDIT_FRAME)
-        cls.weakened = edit_arm("edit-rt-weakened", preview="real-time",
-                                env={WEAKEN_ENV: "same-frame-rerun"})
-        for arm in (cls.rt, cls.ex, cls.here, cls.weakened):
+        for arm in (cls.rt, cls.ex, cls.here):
             assert arm["proc"].returncode == 0, text_of(arm["proc"])
-        print("[T111] same-frame-rerun: rt %s | export %s | real-time seeded at that frame %s | weakened %s"
+        print("[T111] same-frame-rerun: rt %s | export %s | real-time seeded at that frame %s"
               % (cls.rt["after_sha256"][:16], cls.ex["after_sha256"][:16],
-                 cls.here["after_sha256"][:16], cls.weakened["after_sha256"][:16]))
+                 cls.here["after_sha256"][:16]))
 
     def test_the_edit_is_visible_on_every_arm(self):
         for name, arm in (("real-time", self.rt), ("export", self.ex), ("start-at-frame", self.here)):
@@ -353,27 +356,29 @@ class TheSameFrameRerunJudgmentTest(unittest.TestCase):
                             "the real-time copy and the export copy came out the same before the edit: one of "
                             "the two is not doing what it says (the real-time world carries no seed transient)")
 
-    def test_the_realtime_world_is_reseeded_on_the_frame_it_stands_on(self):
-        self.assertEqual(self.rt["after_sha256"], self.here["after_sha256"],
-                         "after the edit the real-time world is neither the export replay nor the world of a "
-                         "session that starts at the frame it stands on: the same-frame-rerun judgment did "
-                         "not re-seed the world on that frame")
+    #   改形（票 21）：原来判"实时预览在同帧编辑之后把世界丢掉、按它站着的那一帧重新播种"
+    #   （rt.after == here.after）。那条判断今天只属于导出预览：实时预览带着它已有的世界往前，
+    #   同一帧上的编辑只是把这一帧再算一遍（理由与 rewinds 由 test_351 的器械读数判）。改成判同一个
+    #   字节事实的另一面：编辑之后的实时那一帧不等于"从这一帧起跑的会话"那一份 = 它没有被重新播种；
+    #   也不等于导出那条从起始帧重放下来的世界。为什么不是弱化：原来那个等号与现在这个不等号判的是
+    #   同一件事（有没有按该帧重新播种），而"编辑看得见"由上面 test_the_edit_is_visible_on_every_arm 守着。
+    def test_the_realtime_world_keeps_the_state_it_carries_after_the_edit(self):
+        self.assertNotEqual(self.rt["after_sha256"], self.here["after_sha256"],
+                            "after the edit the real-time frame is the world of a session that starts at the "
+                            "frame it stands on: the world was re-seeded on that frame (the same-frame rerun "
+                            "belongs to the export preview only)")
         self.assertNotEqual(self.rt["after_sha256"], self.ex["after_sha256"],
                             "the real-time path produced the export path bytes after the edit")
 
-    def test_weakening_this_one_judgment_is_red_and_names_what_it_judged(self):
-        self.assertNotEqual(self.weakened["after_sha256"], self.here["after_sha256"],
-                            "weakening the same-frame-rerun judgment still re-seeded the world on that "
-                            "frame: the criterion cannot see the weakening")
-        #   票 09 改形：原来这里还判"削弱那一臂在编辑之前与控制臂是同一个会话"（before 的字节相同）。
-        #   今天开场是两次调用（空工程 + 装模型），同一帧上多出一次合法的重跑，削弱那一臂在编辑之前的
-        #   世界本来就不一样——那条前提判的是产品合法的差异，不是这一条判据能看见的弱化。
-        #   它原来补的覆盖（未削弱那一臂 == 从该帧起跑的会话）由上面 test_the_realtime_world_is_reseeded_
-        #   on_the_frame_it_stands_on 判。重新立的条件：开场那几次调用不再多出同一帧的重跑，或产品自报
-        #   "这一臂这一次跑了几次同一帧"。这里换成的前提仍是必要的：削弱那一臂跑的必须是同一份脚本。
-        self.assertNotEqual(self.weakened["after_sha256"], self.weakened["before_sha256"],
-                            "the weakened arm's edit is not visible either => that arm did not run the same "
-                            "script, so it cannot stand for the weakened judgment")
+    #   删掉的一条（票 21）：test_weakening_this_one_judgment_is_red_and_names_what_it_judged。它原来判
+    #   "$MMDM_TIMELINE_WEAKEN_REBUILD_JUDGMENT=same-frame-rerun 把那次重新播种拿掉"（削弱那一臂的字节
+    #   与"从该帧起跑的会话"不同）。同帧重跑只属于导出预览之后，这条削弱在实时预览上没有东西可拿：
+    #   削弱臂与不削弱臂的字节逐位相同，那条判据于是答不出"产品换一种同样正确的写法它还绿吗"。原来的覆盖
+    #   换成两条：读数那一半由 test_351（理由 none、rewinds 0）与 test_352（产品级注入
+    #   $MMDM_TIMELINE_RERUN_THE_SAME_FRAME_EVERYWHERE=1 把那次重跑放回来，351 必红）判；字节那一半由上面
+    #   那条 test_the_realtime_world_keeps_the_state_it_carries_after_the_edit 判。重新立的条件：
+    #   same-frame-rerun 这条理由重新在两条预览之一上由产品自己驱动得到（导出预览里 follow_the_current_model
+    #   那一支，今天没有判据走它）。
 
 
 # 上面那一段读数是本模块自己的；下面这几个名字是 tests/test_141_a_run_keeps_no_window.py 拿去用的

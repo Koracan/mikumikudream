@@ -22,6 +22,8 @@
          fk_per_model=<逐模型逗号表> write_backs=<n>
          after_physics=<n> pose_serial=<n> skin_count=<n> skinned_vertices=<n> skin_containers=<n>
          bone_matrix_rows=<n> bone_matrix_bytes=<n> morph_weight_bytes=<n> streams=<n> batch=<摘要> cells=18
+    RERUN name=<这一段的名字> reason=<世界重建的理由> rewinds=<n> beats=<n> world_frame=<n>
+          host_bodies=<n> cells=6
 
 每一行以 cells= 收尾，数的是它前面的格；PROBLEM 是唯一没有格的行，它那件事实就是一整句。
 一条行要么整份认得、要么整份拒绝：版本不是本读者读的那一版、格数与格对不上、多一格少一格，
@@ -43,6 +45,7 @@ TAG_SESSIONCELL = "SESSIONCELL"
 TAG_SESSIONDECL = "SESSIONDECL"
 TAG_BEAT = "BEAT"
 TAG_KEEP = "KEEP"
+TAG_RERUN = "RERUN"
 TAG_ENTRY = "ENTRY"
 TAG_ENTRY_PARAM = "ENTRY_PARAM"
 
@@ -57,7 +60,8 @@ CONTEXT_TOKENS = ("None", "Session")
 COUNT_CELLS = ("version", "lines", "declarations", "context", "params", "impl", "fk", "write_backs",
                "after_physics", "frames", "beats", "runtime_builds", "sampler_builds", "pose_serial",
                "skin_count", "skinned_vertices", "skin_containers", "streams",
-               "bone_matrix_rows", "bone_matrix_bytes", "morph_weight_bytes")
+               "bone_matrix_rows", "bone_matrix_bytes", "morph_weight_bytes",
+               "rewinds", "world_frame", "host_bodies")
 FLAG_CELLS = ("writes_edit_data", "answer_carries_data", "required", "ok", "creates",
               "takes_value", "repeatable", "advanced", "same_frame", "edit_unchanged", "on_cursor")
 WAYS_CELLS = ("ways",)
@@ -80,6 +84,7 @@ ROW_CELLS = {
     TAG_KEEP: ("name", "frames", "beats", "runtime_builds", "sampler_builds", "fk", "fk_per_model", "write_backs",
                "after_physics", "pose_serial", "skin_count", "skinned_vertices", "skin_containers",
                "bone_matrix_rows", "bone_matrix_bytes", "morph_weight_bytes", "streams", "batch"),
+    TAG_RERUN: ("name", "reason", "rewinds", "beats", "world_frame", "host_bodies"),
     TAG_ENTRY: ("name", "visibility", "params"),
     TAG_ENTRY_PARAM: ("name", "entry", "required", "takes_value", "repeatable"),
 }
@@ -233,6 +238,9 @@ class Reading(object):
 
     def keeps(self):
         return self.rows(TAG_KEEP)
+
+    def reruns(self):
+        return self.rows(TAG_RERUN)
 
     def entries(self):
         return self.rows(TAG_ENTRY)
