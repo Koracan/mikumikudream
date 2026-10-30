@@ -186,6 +186,10 @@ PhysicsWorldReadings TimelineSession::world_readings() const {
     return owned_stepper_ != nullptr ? owned_stepper_->readings() : PhysicsWorldReadings{};
 }
 
+PhysicsReportBuilds TimelineSession::physics_report_builds() const {
+    return owned_stepper_ != nullptr ? owned_stepper_->report_builds() : PhysicsReportBuilds{};
+}
+
 PhysicsSnapshotReadings TimelineSession::snapshot_readings() const {
     return owned_stepper_ != nullptr ? owned_stepper_->snapshot_readings() : PhysicsSnapshotReadings{};
 }
@@ -193,6 +197,9 @@ PhysicsSnapshotReadings TimelineSession::snapshot_readings() const {
 WorldRebuildReason TimelineSession::advance_world_policy(FrameIndex seed_frame) {
     if (owned_stepper_ == nullptr)
         return WorldRebuildReason::None;
+    //   Nothing answers "does this edit reach the world's inputs" yet, so every frame the world is asked is a frame
+    //   judged as touching it; the other cell stays where it is until that judgment exists.
+    ++world_edits_touched_;
     apply_world_input_injection(seed_frame);
     apply_seed_preroll();
     const WorldRebuildReason reason =

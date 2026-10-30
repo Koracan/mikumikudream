@@ -451,6 +451,11 @@ Operator make_timeline_dump_operator() {
             " world_restores=" + std::to_string(run.world_restores) +
             " world_restored_frame=" + std::to_string(run.world_restored_frame) +
             " world_replayed=" + std::to_string(run.world_replayed_frames) +
+            " world_edits_touched=" + std::to_string(run.world_edits_touched) +
+            " world_edits_untouched=" + std::to_string(run.world_edits_untouched) +
+            " report_builds_bodies=" + std::to_string(run.report_builds.bodies) +
+            " report_builds_joints=" + std::to_string(run.report_builds.joints) +
+            " report_builds_bones=" + std::to_string(run.report_builds.bones) +
             (run.world_snapshot_measured ? " world_snapshot_bytes=" + std::to_string(run.world_snapshot_bytes.total()) +
                                                " world_snapshot_retained=" + std::to_string(run.world_snapshot_retained)
                                          : std::string());

@@ -80,6 +80,7 @@ void BulletPhysicsStepper::Impl::apply_blend_pose(double progress) {
             pose.setOrigin(from.getOrigin().lerp(to.getOrigin(), t));
             pose.setRotation(from.getRotation().slerp(to.getRotation(), t));
             bone_pose[model][bone] = pose;
+            ++preroll_bone_reads;
         }
     }
 }
@@ -146,6 +147,7 @@ void BulletPhysicsStepper::Impl::run_preroll(Scene &scene, const PhysicsProfile 
 }
 
 JointBoxSnapshot BulletPhysicsStepper::Impl::current_box_snapshot(Scene &scene) {
+    ++box_snapshots;
     box_bodies.assign(scene.models.size(), {});
     for (std::size_t model = 0; model < scene.models.size(); ++model) {
         box_bodies[model].assign(scene.models[model].rigid_bodies().size(), JointBoxBody{});

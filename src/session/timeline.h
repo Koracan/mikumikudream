@@ -374,6 +374,11 @@ struct TimelineRun {
     long long cache_hits = 0;
     long long cache_misses = 0;
     long long rewinds = 0;
+    //   How many times each family of the physics run report was built, and how many of the frames the session
+    //   walked were judged as touching the world against those judged as not (today every one of them is the first).
+    PhysicsReportBuilds report_builds;
+    long long world_edits_touched = 0;
+    long long world_edits_untouched = 0;
     std::size_t cache_size = 0;
     std::string edit_before_sha256;
     std::string edit_after_sha256;
@@ -576,6 +581,10 @@ class TimelineSession {
     std::uint64_t wanted_world_inputs_digest() const;
     WorldRebuildReason advance_world_policy(FrameIndex seed_frame);
     PhysicsWorldReadings world_readings() const;
+    PhysicsReportBuilds physics_report_builds() const;
+    //   How many times a frame this session walked was judged as touching the world, and as not touching it.
+    long long world_edits_touched() const { return world_edits_touched_; }
+    long long world_edits_untouched() const { return world_edits_untouched_; }
     PhysicsSnapshotReadings snapshot_readings() const;
     //   这一趟里"恢复了快照之后重放的帧数"之和：快照路径与逐帧重放的代价差由这一格说。
     long long replayed_after_snapshot() const { return replayed_after_snapshot_; }
@@ -864,6 +873,8 @@ class TimelineSession {
     long long cache_misses_ = 0;
     long long rewinds_ = 0;
     long long rebuild_requests_ = 0;
+    long long world_edits_touched_ = 0;
+    long long world_edits_untouched_ = 0;
     long long replayed_after_snapshot_ = 0;
     //   这一棵树是"放回快照"来的还是重建来的：只有前者才需要为尾段自证。
     bool world_from_a_snapshot_ = false;

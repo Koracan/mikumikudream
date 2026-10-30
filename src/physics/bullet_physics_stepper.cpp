@@ -224,6 +224,20 @@ PhysicsWorldReadings BulletPhysicsStepper::readings() const {
     out.substeps = impl_->substeps;
     out.step_seconds = step_seconds_;
     out.advanced_this_frame = impl_->advanced_this_frame;
+    out.bones_touched = bullet_stepper_detail::stuck_bone_access_red_arm() ? 0 : impl_->bones_touched;
+    out.models_skipped = impl_->models_skipped;
+    out.preroll_bone_reads = impl_->preroll_bone_reads;
+    out.box_snapshots = impl_->box_snapshots;
+    return out;
+}
+
+PhysicsReportBuilds BulletPhysicsStepper::report_builds() const {
+    PhysicsReportBuilds out;
+    if (impl_ == nullptr)
+        return out;
+    out.bodies = impl_->body_report_builds;
+    out.joints = impl_->joint_report_builds;
+    out.bones = bone_report_builds_;
     return out;
 }
 

@@ -97,6 +97,26 @@ void BulletPhysicsStepper::Impl::build(Scene &scene, const PhysicsProfile &profi
         }
     }
 
+    bones_touched = 0;
+    models_skipped = 0;
+    for (std::size_t model = 0; model < bone_pose.size(); ++model) {
+        const bool holds_a_body =
+            std::any_of(bindings.begin(), bindings.end(),
+                        [model](const std::unique_ptr<bullet_stepper_detail::BodyBinding> &binding) {
+                            return binding->model == model;
+                        });
+        if (holds_a_body)
+            bones_touched += static_cast<long long>(bone_pose[model].size());
+        else
+            ++models_skipped;
+    }
+    if (bullet_stepper_detail::stuck_bone_access_red_arm()) {
+        warn_once("stuck-bone-access",
+                  "$MMDM_PHYSICS_STUCK_BONE_ACCESS=1: the bone rows this world touches are frozen at 0 and every "
+                  "other reading stays the one it would have been. This is a TEST INJECTION that gives 'the bones "
+                  "this frame touched are counted' a red arm; no production entry point sets it.");
+    }
+
     built = true;
     preroll(scene, profile, report);
     want_start_snapshot = true;
@@ -413,6 +433,7 @@ void BulletPhysicsStepper::Impl::build_body(Scene &scene, const PhysicsProfile &
     }
 
     report.bodies.push_back(std::move(entry));
+    ++body_report_builds;
 }
 
 void BulletPhysicsStepper::Impl::build_joint(Scene &scene, const PhysicsProfile &profile, std::size_t model_index,
@@ -420,6 +441,7 @@ void BulletPhysicsStepper::Impl::build_joint(Scene &scene, const PhysicsProfile 
     const ModelInstance &model = scene.models[model_index];
     const Joint &joint = model.joints()[static_cast<std::size_t>(joint_index)];
 
+    ++joint_report_builds;
     PhysicsJointReport entry;
     entry.model = model_index;
     entry.joint_index = joint_index;

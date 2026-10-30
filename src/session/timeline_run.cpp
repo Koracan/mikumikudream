@@ -197,7 +197,12 @@ TimelineRun run_timeline(const TimelineRequest &request, const SessionFiles &fil
     run.model_assets = session.model_asset_rows_now();
     run.evaluations = session.evaluations();
     run.world_steps = session.world_steps();
-    run.physics_bodies = session.physics_report().bodies.size();
+    //   The number of rigid bodies is answered from the assets and the report families from the stepper's own
+    //   counters: neither builds a report, so a session whose report nobody asked for answers 0 builds.
+    run.physics_bodies = physics_body_count(session.scene());
+    run.report_builds = session.physics_report_builds();
+    run.world_edits_touched = session.world_edits_touched();
+    run.world_edits_untouched = session.world_edits_untouched();
     {
         const SeedPreroll seed = session.seed_preroll();
         run.seed_preroll_blend_steps = seed.blend_steps;
@@ -385,6 +390,9 @@ std::string timeline_run_json(const TimelineRun &run) {
     out += "  \"fps\": " + json::integer(run.fps) + ",\n";
     out += "  \"instances\": " + json::integer(static_cast<long long>(run.instances)) + ",\n";
     out += "  \"physics_bodies\": " + json::integer(static_cast<long long>(run.physics_bodies)) + ",\n";
+    out += "  \"report_builds\": {\"bodies\": " + json::integer(run.report_builds.bodies) +
+           ", \"joints\": " + json::integer(run.report_builds.joints) +
+           ", \"bones\": " + json::integer(run.report_builds.bones) + "},\n";
     out += "  \"frame_cache\": " + std::string(run.frame_cache ? "true" : "false") + ",\n";
     out += "  \"cache_corrupt\": " + json::quote(run.cache_corrupt) + ",\n";
     out += "  \"preview\": " + json::quote(run.preview) + ",\n";
@@ -415,6 +423,8 @@ std::string timeline_run_json(const TimelineRun &run) {
     out += "  \"cache_misses\": " + json::integer(run.cache_misses) + ",\n";
     out += "  \"cache_size\": " + json::integer(static_cast<long long>(run.cache_size)) + ",\n";
     out += "  \"rewinds\": " + json::integer(run.rewinds) + ",\n";
+    out += "  \"world_edits_touched\": " + json::integer(run.world_edits_touched) + ",\n";
+    out += "  \"world_edits_untouched\": " + json::integer(run.world_edits_untouched) + ",\n";
     out += "  \"world_inputs_digest\": " + json::quote(digest_text(run.world_inputs_digest)) + ",\n";
     out += "  \"world_substeps\": " + json::integer(run.world_substeps) + ",\n";
     out += "  \"world_snapshots\": " + json::integer(run.world_snapshots) + ",\n";
