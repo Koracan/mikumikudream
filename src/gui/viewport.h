@@ -65,6 +65,8 @@ class Viewport : public QRhiWidget {
         UploadFacts facts;
     };
     const std::vector<UploadRecord> &uploads() const { return uploads_; }
+    //   骨骼叠加层那一族自己的账：画了几次、重建了几次、展开了几个顶点、两块动态缓冲多大。
+    const BoneOverlayReading &overlay_reading() const { return core_.bone_overlay_reading(); }
     bool scene_dirty() const { return resources_dirty_; }
 
     void set_gizmo_session(GizmoSession *session);
