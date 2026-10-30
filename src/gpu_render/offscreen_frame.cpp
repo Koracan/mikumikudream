@@ -21,25 +21,6 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-//   反证：$MMDM_OFFSCREEN_NEW_DEVICE_PER_FRAME 点名时，每一张图都重新建设备（用于判"连拍只建一次"那条判据）。
-const char *const kNewDevicePerFrame = "MMDM_OFFSCREEN_NEW_DEVICE_PER_FRAME";
-
-bool a_new_device_per_frame_is_asked_for() {
-    const char *text = mmdm::environment(kNewDevicePerFrame);
-    if (text == nullptr || *text == '\0' || std::string(text) == "off")
-        return false;
-    static bool warned = false;
-    if (!warned) {
-        warned = true;
-        std::fprintf(stderr,
-                     "[WARN] $%s=1 is injected: every offscreen picture builds a new device, target and pipeline"
-                     " (this is a TEST INJECTION, not a normal path)\n",
-                     kNewDevicePerFrame);
-        std::fflush(stderr);
-    }
-    return true;
-}
-
 std::string cell(const char *name, std::size_t value) { return std::string(" ") + name + "=" + std::to_string(value); }
 
 RenderCoreFrame the_frame_of(const cpu_render::RenderRequest &request, const BoneOverlayFacts &bones) {
@@ -195,8 +176,6 @@ std::string OffscreenFrame::make_sure_the_device_stands(const RhiRequest &backen
 cpu_render::RenderImage OffscreenFrame::draw(const RhiRequest &backend, const cpu_render::RenderRequest &request,
                                              const BoneOverlayFacts &bones) {
     cpu_render::RenderImage image;
-    if (a_new_device_per_frame_is_asked_for())
-        give_everything_back();
     std::string failure;
     const QSize pixels(request.width, request.height);
     if (!the_device_and_the_target_for(backend, pixels, &failure)) {

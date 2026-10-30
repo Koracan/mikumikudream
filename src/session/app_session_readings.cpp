@@ -554,7 +554,7 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    if (!model_pin.empty() && the_model_pin_is_live()) {
+    if (!model_pin.empty()) {
         const std::string current_model = state().model_path;
         if (model_pin != current_model) {
             outcome.status = "refused";

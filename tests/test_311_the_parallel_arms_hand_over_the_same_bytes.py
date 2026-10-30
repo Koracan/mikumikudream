@@ -49,14 +49,6 @@ FRAMES = 30
 #: 两条臂：不设开关 = 串行（今天的样子）；$MMDM_MODEL_THREADS=4 = 四条线程跑逐模型的活。
 SERIAL_ENV = {}
 PARALLEL_ENV = {"MMDM_MODEL_THREADS": "4"}
-#: 反证那一臂：并行臂的结果挪一帧（只在多线程那一支上生效）。
-SHIFT_ENV = {"MMDM_MODEL_THREADS": "4", "MMDM_MODEL_THREADS_SHIFT": "1"}
-#: 反证那一臂：两条模型的警告按"谁先跑完"合并（这一票的合并规则要排掉的那种竞赛）。
-BY_FINISH_ENV = {"MMDM_MODEL_THREADS": "4", "MMDM_MODEL_THREADS_WARNINGS_BY_FINISH": "1"}
-#: 反证那一臂：蒙皮自己单独一轮（这一票拿掉的那种形状）。
-SKIN_ROUND_ENV = {"MMDM_MODEL_THREADS": "4", "MMDM_MODEL_THREADS_SKIN_ROUND": "1"}
-#: 反证那一臂：每一轮都新建线程（"每帧建线程"那一挡）。
-SPAWN_ENV = {"MMDM_MODEL_THREADS": "4", "MMDM_MODEL_THREADS_SPAWN_PER_ROUND": "1"}
 #: 两份模型各自那根"从外部付与"的骨在这份资产里的下标（spec 的声明次序：center、arm、guest）。
 GUEST_INDEX = 2
 #: 这一族的开关名：跑之前全部从环境里清掉，免得外面的一个变量替这一跑做决定。
@@ -366,24 +358,6 @@ class TheTwoArmsHandOverTheSameBytesTest(unittest.TestCase):
                      parallel["arm"].get("jobs"), parallel["arm"].get("skins")))
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_a_result_moved_by_one_frame_is_named(self):
-        scale = "small"
-        names = names_of(scale)
-        serial = a_run(scale, "t311-%s-serial" % scale, SERIAL_ENV)
-        parallel = a_run(scale, "t311-%s-parallel" % scale, PARALLEL_ENV)
-        shifted = run_arm(scale, "t311-%s-shifted" % scale, SHIFT_ENV)
-        #   正控：不注入时两条臂逐位相同（否则这一条红的是别的东西）。
-        self.assertIsNone(first_difference(serial["bones"], parallel["bones"], serial["shape"]),
-                          "the control arm is not green: the serial and the parallel arm differ without any"
-                          " injection, so the counter-proof would spin on nothing")
-        found = first_difference(serial["bones"], shifted["bones"], serial["shape"])
-        self.assertIsNotNone(found, "the parallel arm's pose was moved by one frame and the bone world matrices"
-                                    " came out the same: this criterion cannot see a moved result at all")
-        self.assertNotIn("kind", found, "the moved arm's file does not even line up: %s" % difference_text(found, names))
-        self.assertEqual((found["frame"], found["model"]), (1, 0),
-                         "the first difference sits at %s, expected frame 1 of model 0: one frame of the worker"
-                         " path is exactly one frame of the motion" % difference_text(found, names))
-        print("[T311] the counter-proof (one frame behind): %s" % difference_text(found, names))
 
     def test_a_doctored_reading_of_one_component_is_named(self):
         scale = "small"

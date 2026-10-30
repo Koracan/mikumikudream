@@ -53,9 +53,7 @@ WIDE_SKELETON = tuple({"name": "link%d" % at, "flags": models.PLAIN if at % 2 ==
                       for at in range(8))
 #: 一根骨最多带走几份记录：一枚标记的记录 + 骨线两条边各一份。
 RECORDS_PER_BONE = 3
-INJECTION = "MMDM_OVERLAY_EXPAND_EVERY_DRAW"
-INJECTIONS = ("MMDM_OVERLAY_SKIP_CROSSES", "MMDM_VIEWPORT_POSE_IDENTITY", "MMDM_RHI_BACKEND",
-              "MMDM_OFFSCREEN_NEW_DEVICE_PER_FRAME", "MMDM_OVERLAY_EXPAND_EVERY_DRAW")
+INJECTIONS = ("MMDM_OVERLAY_SKIP_CROSSES", "MMDM_VIEWPORT_POSE_IDENTITY", "MMDM_RHI_BACKEND")
 MARK = "T337 "
 TAG = re.compile(r"^" + MARK + r"(?P<tag>[A-Z-]+) (?P<name>\S+) (?P<json>\{.*\})$")
 
@@ -161,11 +159,9 @@ def run(script, injected):
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
     env["QT_QPA_PLATFORM"] = "windows"
-    env["MMDM_DATA_DIR"] = os.path.join(TMP, "data-injected" if injected else "data-plain")
+    env["MMDM_DATA_DIR"] = os.path.join(TMP, "data-plain")
     for name in INJECTIONS:
         env.pop(name, None)
-    if injected:
-        env[INJECTION] = "1"
     proc = subprocess.run([environment.exe, "python", "--script", script], capture_output=True, text=True,
                           encoding="utf-8", errors="replace", env=env, cwd=ROOT)
     if proc.returncode != 0:
@@ -363,45 +359,6 @@ class TheOverlayIsATemplateAndAnInstanceTest(unittest.TestCase):
               % (shape("first")["bone_overlay_capacity_bytes"], shape("wide")["bone_overlay_capacity_bytes"],
                  len(NARROW_SKELETON), len(WIDE_SKELETON),
                  shape("first")["bone_overlay_expanded_vertices"], shape("wide")["bone_overlay_expanded_vertices"]))
-
-
-class TheSameTrianglesOnBothSidesTest(unittest.TestCase):
-    """四的前半：注入换的是谁来展开，不是三角形 —— 两臂每一张图逐字节相同。"""
-
-    def test_every_picture_is_the_same_on_the_injected_arm(self):
-        problems = premise_problems(True)
-        self.assertEqual(problems, [], "\n".join(problems))
-        self.assertEqual(still_problems(), [], "the control arm is not green: the counter-proof would spin on nothing")
-        red = []
-        for beat in ("first", "again", "moved", "moved-again", "wide"):
-            left = shape(beat)["sha256"]
-            right = shape(beat, True)["sha256"]
-            if left != right:
-                red.append("the %r picture of the two arms is not the same bytes (%s and %s): the injection is only"
-                           " allowed to change who expands the template, not one triangle" % (beat, left, right))
-        self.assertEqual(red, [], "\n".join(red))
-        print("[T337] D: 5 picture(s) identical across the two arms (%s)" % shape("first")["sha256"][:16])
-
-    def test_the_expansion_injection_is_red(self):
-        injected = the_run(True)
-        warnings = [line for line in (injected["proc"].stderr or "").splitlines() if "TEST INJECTION" in line]
-        self.assertTrue(warnings,
-                        "the injected run never printed its own warning line (the whole stderr is %d byte(s)): %s"
-                        % (len(injected["proc"].stderr or ""), fold(injected["proc"].stderr, 600)))
-        self.assertIn("MMDM_OVERLAY_EXPAND_EVERY_DRAW", warnings[0])
-        red = still_problems(injected)
-        self.assertTrue(red, "one expanded stream per draw and the still beat is still judged as 'rebuilt nothing'")
-        joined = " ".join(red)
-        self.assertIn("bone_overlay_rebuilds", joined,
-                      "the red does not name the cell it judged (rebuilds): %s" % joined[:400])
-        first = shape("first", True)
-        again = shape("again", True)
-        self.assertGreater(again["bone_overlay_expanded_vertices"], RECORDS_PER_BONE * len(NARROW_SKELETON),
-                           "the injected arm expanded %d vertex/vertices for %d bone(s): 'one expansion per draw' has"
-                           " to cost more than the per-bone budget this criterion names"
-                           % (again["bone_overlay_expanded_vertices"], len(NARROW_SKELETON)))
-        self.assertGreater(again["bone_overlay_rebuilds"], first["bone_overlay_rebuilds"])
-        print("[T337] E: %s" % red[0][:400])
 
 
 if __name__ == "__main__":

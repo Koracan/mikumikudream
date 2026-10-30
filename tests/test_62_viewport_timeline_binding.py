@@ -643,18 +643,6 @@ class ScrubbingTest(ProbeCase):
                          "after 5 -> 8 -> 5 what was handed over is not the bytes of frame 5 (on a frame-cache hit the evaluator is still sitting on frame 8 "
                          "-- this is exactly the false green this ticket measured on the window path):\n%s" % viewports(rewound)[FIRST_OP + 2]["raw"])
 
-    def test_the_frame_cache_only_accelerates_bit_for_bit(self):
-        ops = [call("set_frame", frame=frame) for frame in (5, 8, 2, 5)]
-        cached = run_probe(*(FIXTURE + ops))
-        uncached = run_probe(*(FIXTURE + ops), env={"MMDM_WINDOW_NO_FRAME_CACHE": "1"})
-        self.assertEqual(cached.returncode, 0, text_of(cached))
-        self.assertEqual(uncached.returncode, 0, text_of(uncached))
-        left = [batch_of(viewports(cached)[i]) for i in sorted(viewports(cached))]
-        right = [batch_of(viewports(uncached)[i]) for i in sorted(viewports(uncached))]
-        self.assertEqual(len(left), len(right), text_of(uncached))
-        self.assertEqual(left, right,
-                         "the upload batch changed after turning the frame cache off (it is only an accelerator):\n%s\n%s"
-                         % (left, right))
 
     def test_playback_advances_the_session_and_the_viewport_follows(self):
         proc = run_probe(*(FIXTURE + [call("set_frame", frame=5), call("play", ticks=3)]))

@@ -16,63 +16,14 @@ namespace gui {
 namespace {
 
 constexpr float kEpsilon = 1e-12f;
-constexpr float kMarkerCentrePixels = 0.5f;
 
 std::string float_text(float value) { return json::number(value); }
-
-bool parse_bool_env(const char *name, bool *out) {
-    const char *text = mmdm::environment(name);
-    if (text == nullptr || *text == '\0')
-        return false;
-    if (std::strcmp(text, "1") == 0 || std::strcmp(text, "true") == 0) {
-        *out = true;
-        return true;
-    }
-    if (std::strcmp(text, "0") == 0 || std::strcmp(text, "false") == 0) {
-        *out = false;
-        return true;
-    }
-    return false;
-}
 
 std::string jvec3(const Vec3 &v) {
     return "[" + json::number(v.x) + "," + json::number(v.y) + "," + json::number(v.z) + "]";
 }
 
 std::string jvec2(const Vec2 &v) { return "[" + json::number(v.x) + "," + json::number(v.y) + "]"; }
-
-bool same_decision(const PickDecision &a, const PickDecision &b) {
-    return a.hit == b.hit && a.bone == b.bone && a.controller == b.controller && a.source == b.source && a.t == b.t;
-}
-
-//   一句话说清标记被谁占住：拾取的判据只有一条，屏幕上的那几个数就是它。
-const char *rule_source(PickRule rule) {
-    switch (rule) {
-    case PickRule::Marker:
-        return "marker";
-    case PickRule::MarkerCentre:
-        return "marker-centre";
-    case PickRule::NearestBone:
-        return "nearest";
-    }
-    return "marker";
-}
-
-bool rule_hits(const PickCandidate &candidate, PickRule rule) {
-    switch (rule) {
-    case PickRule::Marker:
-        return candidate.inside;
-    case PickRule::MarkerCentre:
-        return candidate.inside && candidate.pixel_distance <= kMarkerCentrePixels;
-    case PickRule::NearestBone:
-        return candidate.marker_reach > 0.0f;
-    }
-    return false;
-}
-
-float rule_order(const PickCandidate &candidate, PickRule rule) {
-    return rule == PickRule::NearestBone ? candidate.pixel_distance : candidate.depth;
-}
 
 }
 
@@ -115,13 +66,13 @@ bool viewport_pixel_ray(const CameraParameters &camera, float aspect, int width,
     return true;
 }
 
-PickDecision best_of(const std::vector<PickCandidate> &candidates, PickRule rule) {
+PickDecision decide_pick_core(const std::vector<PickCandidate> &candidates) {
     PickDecision best;
     float best_order = 0.0f;
     for (const PickCandidate &candidate : candidates) {
-        if (!candidate.pickable || !rule_hits(candidate, rule))
+        if (!candidate.pickable || !candidate.inside)
             continue;
-        const float order = rule_order(candidate, rule);
+        const float order = candidate.depth;
         //   离相机近的赢；两颗在同一个深度上（骨骼叠在同一条视线上）时，光标离哪个标记的圆心更近就选哪个。
         const bool closer_to_camera = best.hit && order < best_order;
         const bool same_depth_nearer_centre =
@@ -139,56 +90,13 @@ PickDecision best_of(const std::vector<PickCandidate> &candidates, PickRule rule
         best.controller = candidate.controller;
         best.shape = candidate.shape;
         best.sequence = candidate.sequence;
-        best.source = rule_source(rule);
+        best.source = "marker";
         best.t = candidate.t;
         best.pixel_distance = candidate.pixel_distance;
         best.marker_reach = candidate.marker_reach;
         best_order = order;
     }
     return best;
-}
-
-PickDecision decide_pick_core(const std::vector<PickCandidate> &candidates, PickRule rule) {
-    return best_of(candidates, rule);
-}
-
-PickInjection pick_injection_from_environment(std::string *warn_line) {
-    PickInjection injection;
-    parse_bool_env("MMDM_PICK_IGNORE_MARKER", &injection.ignore_marker);
-    parse_bool_env("MMDM_PICK_NEAREST_BONE", &injection.nearest_bone);
-    if (warn_line != nullptr)
-        warn_line->clear();
-    if (injection.ignore_marker && warn_line != nullptr) {
-        *warn_line =
-            "[WARN] pick: $MMDM_PICK_IGNORE_MARKER is injected: the marker's SHAPE is dropped from the verdict"
-            " (only its centre pixel is left). This is a TEST INJECTION (counter-proof: dropping the shape must go red),"
-            " not a normal path.";
-    } else if (injection.nearest_bone && warn_line != nullptr) {
-        *warn_line =
-            "[WARN] pick: $MMDM_PICK_NEAREST_BONE is injected: it ALWAYS returns the nearest bone"
-            " (even a miss is ignored). This is a TEST INJECTION (counter-proof: always returning the nearest bone must go red),"
-            " not a normal path.";
-    }
-    return injection;
-}
-
-bool controller_markers_dropped_by_injection(std::string *warn_line) {
-    const char *text = mmdm::environment("MMDM_OVERLAY_SKIP_CONTROLLERS");
-    const bool dropped = (text != nullptr && std::strcmp(text, "1") == 0);
-    if (warn_line != nullptr) {
-        warn_line->clear();
-        if (dropped) {
-            *warn_line =
-                "[WARN] overlay: $MMDM_OVERLAY_SKIP_CONTROLLERS=1 is injected: the controller markers are dropped"
-                " from the layer that gets DRAWN (picking still sees them), so 'what is painted is what is picked'"
-                " must go red. This is a TEST INJECTION, not a normal path.";
-        } else if (text != nullptr && *text != '\0') {
-            *warn_line = std::string("[WARN] overlay: $MMDM_OVERLAY_SKIP_CONTROLLERS='") + text +
-                         "' is not recognised (only '1' is); treated as NOT injected - a mistyped injection must"
-                         " never take effect silently.";
-        }
-    }
-    return dropped;
 }
 
 bool the_bone_can_be_handled(const ModelInstance &model, std::size_t bone) {
@@ -304,13 +212,7 @@ BoneOverlayFacts bone_overlay_facts_of(std::size_t model_index, const ModelInsta
     if (!facts.refusal.empty())
         return facts;
     //   非骨控制器：每一条控制器轨道一个标记。名字同时是一根骨的那几条不在这里（它只是那一行骨）。
-    std::string injection;
-    const bool drop_controllers = controller_markers_dropped_by_injection(&injection);
-    std::string cross_injection;
-    const bool drop_crosses = cross_markers_dropped_by_injection(&cross_injection);
     for (const ControllerTrack &track : model.motion.controller_tracks) {
-        if (drop_controllers)
-            break;
         if (locate_controller(model.skeleton(), model.motion, track.name).kind != ControllerKind::Controller)
             continue;
         Vec3 position;
@@ -350,7 +252,7 @@ BoneOverlayFacts bone_overlay_facts_of(std::size_t model_index, const ModelInsta
         one.head = bone_head_of(evaluation, at);
         one.movable = the_bone_can_be_translated(bone);
         //   与旋转手势读同一处事实：资产真的写下了一根轴（零向量不算写下），才有那个叉。
-        one.fixed_axis = length(the_fixed_axis_of(bone)) > 0.0f && !drop_crosses;
+        one.fixed_axis = length(the_fixed_axis_of(bone)) > 0.0f;
         one.ik_bone = bone.ik.enabled;
         one.ik_link = ik_link[at] != 0;
         //  朝子骨的那一点：PMX 的连接骨就是这一根骨的尾。子骨本身不在这一层时那一端没有标记盖住，
@@ -407,9 +309,6 @@ PickResult pick_bone(std::size_t model_index, const ModelInstance &model, const 
     result.height = height;
     result.camera = camera;
     result.aspect = (width > 0 && height > 0) ? static_cast<float>(width) / static_cast<float>(height) : 1.6f;
-
-    std::string injection_warning;
-    result.injection = pick_injection_from_environment(&injection_warning);
 
     std::string error;
     if (!viewport_pixel_ray(camera, result.aspect, width, height, px, py, &result.ray, &error)) {
@@ -493,27 +392,7 @@ PickResult pick_bone(std::size_t model_index, const ModelInstance &model, const 
         at_back.t = dot(at_back.joint - result.ray.origin, result.ray.direction);
     }
 
-    const PickRule correct_rule = PickRule::Marker;
-    const PickRule injected_rule = result.injection.ignore_marker
-                                       ? PickRule::MarkerCentre
-                                       : (result.injection.nearest_bone ? PickRule::NearestBone : PickRule::Marker);
-    const PickDecision correct = decide_pick_core(result.candidates, correct_rule);
-    result.decision = decide_pick_core(result.candidates, injected_rule);
-
-    if (result.injection.active() && !same_decision(result.decision, correct)) {
-        result.violation =
-            "[FAIL] pick: the injection made the verdict deviate from the correct verdict ($MMDM_PICK_IGNORE_MARKER / "
-            "$MMDM_PICK_NEAREST_BONE): correct verdict = " +
-            (correct.hit ? ("bone#" + std::to_string(correct.bone) + " '" + correct.name + "' via " + correct.source +
-                            " t=" + float_text(correct.t))
-                         : std::string("miss")) +
-            ", verdict after the injection = " +
-            (result.decision.hit ? ("bone#" + std::to_string(result.decision.bone) + " '" + result.decision.name +
-                                    "' via " + result.decision.source + " t=" + float_text(result.decision.t))
-                                 : std::string("miss")) +
-            ". The ticket requires that both injections MUST be caught.";
-        result.error = result.violation;
-    }
+    result.decision = decide_pick_core(result.candidates);
     result.ok = true;
     return result;
 }
@@ -581,10 +460,7 @@ std::string pick_result_json(const PickResult &result) {
     out += ",\"pixel_distance\":" + json::number(result.decision.pixel_distance);
     out += ",\"marker_reach\":" + json::number(result.decision.marker_reach);
     out += "}";
-    out += ",\"injection\":{\"ignore_marker\":" + std::string(result.injection.ignore_marker ? "true" : "false") +
-           ",\"nearest_bone\":" + std::string(result.injection.nearest_bone ? "true" : "false") + "}";
     out += ",\"error\":" + json::quote(result.error);
-    out += ",\"violation\":" + json::quote(result.violation);
     out += "}";
     return out;
 }

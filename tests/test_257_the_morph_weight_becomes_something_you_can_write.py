@@ -377,30 +377,7 @@ class TheMorphWeightCanBeWritten(unittest.TestCase):
 
     # ---- 反证一 / 三：写回缝被绕过 -------------------------------------------------------------
 
-    def test_a_write_that_bypasses_the_seam_is_named(self):
-        port = self.a_session("bypass", env={"MMDM_EDIT_BYPASS": "direct-write"})
-        #   开场那几步留下的条数由产品自己报：这一条判的是"绕过写回缝的那一下没有记录编辑"。
-        opened = self.state(port).get("undo_depth")
-        self.hold(port, MORPH_WEIGHT)
-        enter = self.ask(port, "keypose", bone="None", frame=FRAME)
-        self.assertFalse(enter["ok"], "a write that bypassed the seam answered ok=1: %r" % (enter.get("text"),))
-        self.assertIn("bypassed", str(enter.get("text")),
-                      "the answer does not name the bypass it took: %r" % (str(enter.get("text"))[:400],))
-        self.assertEqual(list(self.morph_row(port).get("key_frames") or ()), [FRAME],
-                         "the bypassed write did not land the key it wrote directly: %r"
-                         % (self.morph_row(port).get("key_frames"),))
-        self.assertEqual(self.state(port).get("undo_depth"), opened,
-                         "a bypassed write went through the operator and recorded an edit (depth %r, it stood at"
-                         " %r): %r" % (self.state(port).get("undo_depth"), opened, self.state(port).get("undo_depth")))
 
-    def test_the_restore_that_bypasses_the_seam_is_named(self):
-        port = self.a_session("restore-bypass", env={"MMDM_RESTORE_BYPASS": "direct-write"})
-        self.hold(port, MORPH_WEIGHT)
-        self.assertTrue(self.ask(port, "keypose", bone="None", frame=FRAME)["ok"], "the Return was refused")
-        undo = self.ask(port, "undo")
-        self.assertFalse(undo["ok"], "an undo that bypassed the seam answered ok=1: %r" % (undo.get("text"),))
-        self.assertIn("bypassed", str(undo.get("text")),
-                      "the answer does not name the bypass it took: %r" % (str(undo.get("text"))[:400],))
 
     # ---- 反证二：读数的比较能红 ----------------------------------------------------------------
 

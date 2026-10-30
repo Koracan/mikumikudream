@@ -448,18 +448,6 @@ class TheMorphRowsAndTheirKeys(unittest.TestCase):
         missing = [tag for tag in NEEDED if tag not in cls.cells]
         if missing:
             raise AssertionError("the window printed no %r line(s): %s" % (missing, fold(cls.blob[-4000:])))
-        bypass = BYPASS_SCRIPT
-        for token, value in (("DOOR", repr(tuple(door(MODEL, MOTION)))), ("@MORPH@", repr(cls.morph)),
-                             ("@FRAME@", str(FRAME)), ("@MODEL@", repr(MODEL)), ("@MOTION@", repr(MOTION))):
-            bypass = bypass.replace(token, value)
-        bypass_proc, blob = run_a_window("morph-bypass.py", bypass, {"MMDM_EDIT_BYPASS": "direct-write"})
-        if bypass_proc.returncode != 0:
-            raise AssertionError("the bypass arm's window answered rc=%s: %s" % (bypass_proc.returncode, fold(blob)))
-        cls.bypass = readings(blob)
-        for tag in ("SAID new_project", "SAID add_model", "SAID open_motion", "SAID set_frame",
-                    "SAID select_morph", "CELL before", "SAID commit", "CELL after", "KEYS after"):
-            if tag not in cls.bypass:
-                raise AssertionError("the bypass arm printed no %r line: %s" % (tag, fold(blob)))
 
     def said(self, tag):
         return self.cells["SAID " + tag]
@@ -663,22 +651,6 @@ class TheMorphRowsAndTheirKeys(unittest.TestCase):
 
     # ---- 反证一：写回缝被绕过的落笔要点名 ----------------------------------------------------------
 
-    def test_a_write_that_bypasses_the_seam_is_named(self):
-        arm = self.bypass
-        for tag in ("SAID new_project", "SAID add_model", "SAID open_motion", "SAID set_frame",
-                    "SAID select_morph"):
-            self.assertIs(arm[tag]["ok"], True, "the setup step %r was refused: %r" % (tag, arm[tag].get("said")))
-        commit = arm["SAID commit"]
-        self.assertIs(commit["ok"], False, "a write that bypassed the seam answered ok=1: %r" % (commit,))
-        self.assertIn("bypassed", str(commit.get("said")),
-                      "the answer does not name the bypass it took: %r" % (str(commit.get("said"))[:400],))
-        self.assertEqual(arm["CELL after"]["undo_depth"], arm["CELL before"]["undo_depth"],
-                         "a bypassed write went through the operator and landed an undo entry (%r -> %r): %r"
-                         % (arm["CELL before"]["undo_depth"], arm["CELL after"]["undo_depth"], arm["CELL after"]))
-        self.assertEqual(arm["KEYS after"], [[FRAME]],
-                         "the bypassed write did not land the key it wrote directly: %r" % (arm["KEYS after"],))
-        print("[t264] F: the bypassed write said %r, undo depth %r, keys %r"
-              % (str(commit.get("said"))[:90], arm["CELL after"]["undo_depth"], arm["KEYS after"]))
 
     # ---- 反证二：两条编辑数据摘要不能被互换 --------------------------------------------------------
 

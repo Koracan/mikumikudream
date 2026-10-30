@@ -18,12 +18,6 @@ constexpr int kMostModelThreads = 32;
 //   Anything the number cannot say is one thread too (a knob that cannot be read is not a wide-open knob).
 int model_threads_from_the_environment();
 
-//   The three counter-proof arms of the per-model parallel path, each read once per process:
-bool model_warnings_are_merged_by_finish();
-bool model_skin_is_its_own_round();
-bool model_worker_samples_the_previous_frame();
-bool model_rounds_spawn_their_threads();
-
 //   The threads one model's work runs on. They are started when this pool is built and they stay until it
 //   goes away, so a beat pays for no thread. A round hands job(model) to them and returns when every job of
 //   that round has run; the caller runs jobs too, so a scene of one model never pays for a handover.
@@ -51,10 +45,8 @@ class ModelWorkers {
   private:
     void helper_loop();
     void run_on_the_resident_threads(std::size_t count, const std::function<void(std::size_t)> &job);
-    void run_on_threads_of_this_round(std::size_t count, const std::function<void(std::size_t)> &job);
 
     int threads_ = 1;
-    bool spawn_each_round_ = false;
     std::vector<std::thread> helpers_;
     std::mutex mutex_;
     std::condition_variable wake_;

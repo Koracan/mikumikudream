@@ -43,7 +43,6 @@ constexpr float kAppSessionAspect = 1.6f;
 constexpr int kTheWidthWhenNoPixelsWereHandedIn = 1280;
 
 std::string yes_no(bool value);
-std::string the_injected_save_point();
 std::string quote(const std::string &text);
 std::string describe_state(const AppState &state);
 std::string start_frame_hint(const AppState &state);
@@ -56,8 +55,6 @@ GizmoSessionRequest gizmo_request_for_an_empty_scene(const TimelineSession &sess
 std::string number_text(double value);
 std::string vec3_text(const Vec3 &value);
 bool parse_float_text(const std::string &text, float *out);
-bool window_no_frame_cache();
-bool the_model_pin_is_live();
 bool write_binary_bytes(const std::string &path, const void *data, std::size_t size, std::string *error);
 std::string unnamed_operator_failure(const OperatorResult &result);
 std::string file_stem(const std::string &path);

@@ -21,24 +21,6 @@ std::string number_text(float value) {
     return std::string(buffer);
 }
 
-//  反证：先复制整份姿态再数约束，就是"先数约束再动手"之前的样子。
-bool the_half_copies_before_it_counts() {
-    static const bool injected = [] {
-        const char *text = environment("MMDM_IK_HALF_ALWAYS_COPIES");
-        const bool on = text != nullptr && std::strcmp(text, "1") == 0;
-        if (on) {
-            std::fprintf(stderr,
-                         "[WARN] $MMDM_IK_HALF_ALWAYS_COPIES=1 is injected: the IK half copies the whole pose"
-                         " before it has counted a controller-sourced constraint, so a graph whose constraints all"
-                         " come from the model pays a copy it never needed. This is a TEST INJECTION (the"
-                         " counter-proof of the early return), not a normal path.\n");
-            std::fflush(stderr);
-        }
-        return on;
-    }();
-    return injected;
-}
-
 //  求解器读的初值与它交回来的姿态都是"每根骨一个世界变换"：与 collapse 那条折叠读的是同一份。
 std::vector<IkBoneTransform> world_pose_of(const ModelEvaluation &evaluation) {
     std::vector<IkBoneTransform> pose;
@@ -172,7 +154,7 @@ IkApplyReadings apply_controller_ik(const IkConstraintGraph &graph, std::size_t 
     }
     //  一张只带 model 约束的图在这一半上一分钱都不该付：上面那两个数就是全部答案，姿态不复制、控制器不读。
     std::vector<IkBoneTransform> pose;
-    if (out.controller_sourced != 0 || the_half_copies_before_it_counts()) {
+    if (out.controller_sourced != 0) {
         pose = world_pose_of(evaluation);
         out.pose_copies++;
     }

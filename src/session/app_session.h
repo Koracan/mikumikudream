@@ -827,7 +827,6 @@ class AppSession : public mmdm::SessionMarker {
     HostFacts host_;
     std::string default_preview_;
     mmdm::HostMarker *host_marker_ = nullptr;
-    bool this_call_loses_its_line_ = false;
     bool beat_runs_ = false;
     std::string surface_;
     std::unique_ptr<SessionBorrow> borrow_;

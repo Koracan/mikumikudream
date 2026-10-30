@@ -290,17 +290,6 @@ std::size_t push_record(std::vector<float> &records, const ScreenPoint &origin, 
     return index;
 }
 
-//   展开那一条路要算的点：与着色器里那一支逐字相同（起点 / 终点二选一，再加半个线宽）。
-ScreenPoint the_point(const float *record, const float *corner) {
-    if (corner[2] > 2.5f) {
-        const bool at_end = corner[1] > 0.5f;
-        const float base_x = at_end ? record[kEndCell + 0] : record[kOriginCell + 0];
-        const float base_y = at_end ? record[kEndCell + 1] : record[kOriginCell + 1];
-        return ScreenPoint{base_x + record[kNormalCell + 0] * corner[0], base_y + record[kNormalCell + 1] * corner[0]};
-    }
-    return ScreenPoint{record[kOriginCell + 0] + corner[0], record[kOriginCell + 1] + corner[1]};
-}
-
 void hash_bytes(std::uint64_t *hash, const void *data, std::size_t bytes) {
     const unsigned char *one = static_cast<const unsigned char *>(data);
     for (std::size_t at = 0; at < bytes; at++) {
@@ -340,7 +329,6 @@ void BoneOverlayLayer::release() {
     template_scale_ = 0.0f;
     identity_ = 0;
     holds_a_stream_ = false;
-    holds_an_expanded_stream_ = false;
     draws_.clear();
     reading_ = BoneOverlayReading();
 }
@@ -528,11 +516,10 @@ std::uint64_t BoneOverlayLayer::the_identity_of(const BoneOverlayFacts &facts, c
 }
 
 void BoneOverlayLayer::build_the_stream(const BoneOverlayFacts &facts, const QSize &pixels, float scale,
-                                        const Mat4 &view_projection, bool expand, Stream *stream) const {
+                                        const Mat4 &view_projection, Stream *stream) const {
     stream->vertices.clear();
     stream->records.clear();
     stream->draws.clear();
-    stream->expanded = 0;
     if (!facts.refusal.empty() || facts.bones.empty() || !(scale > 0.0f) || template_scale_ != scale)
         return;
     std::vector<char> is_selected(facts.bones.size(), 0);
@@ -548,23 +535,8 @@ void BoneOverlayLayer::build_the_stream(const BoneOverlayFacts &facts, const QSi
     const auto add_draw = [&](int piece, std::size_t record, const float *colour) {
         OverlayDraw draw;
         draw.count = pieces_[piece].count;
-        if (!expand) {
-            draw.first = pieces_[piece].first;
-            draw.record = static_cast<std::int32_t>(record);
-            stream->draws.push_back(draw);
-            return;
-        }
-        //   展开那一条路：这一块自己的一份记录（颜色放进描边那一格、位置那几格留空），角写成绝对位置。
-        const float zeros[3] = {0.0f, 0.0f, 0.0f};
-        const std::size_t own = push_record(stream->records, ScreenPoint{0.0f, 0.0f}, ScreenPoint{0.0f, 0.0f},
-                                            ScreenPoint{0.0f, 0.0f}, colour, zeros, zeros);
-        draw.first = static_cast<std::int32_t>(stream->vertices.size() / kCornerFloats);
-        draw.record = static_cast<std::int32_t>(own);
-        const float *cells = &stream->records[record * kRecordFloats];
-        for (std::int32_t at = 0; at < draw.count; at++) {
-            const float *corner = &template_vertices_[(pieces_[piece].first + at) * kCornerFloats];
-            push_corner(stream->vertices, the_point(cells, corner), 0.0f);
-        }
+        draw.first = pieces_[piece].first;
+        draw.record = static_cast<std::int32_t>(record);
         stream->draws.push_back(draw);
     };
 
@@ -644,8 +616,6 @@ void BoneOverlayLayer::build_the_stream(const BoneOverlayFacts &facts, const QSi
         else
             add_draw(square ? kSquareSolid : kCircleSolid, record, solid);
     }
-    stream->expanded = expand ? stream->vertices.size() / kCornerFloats + stream->records.size() / kRecordFloats
-                              : stream->records.size() / kRecordFloats;
 }
 
 void BoneOverlayLayer::record_the_beat(QRhiResourceUpdateBatch *batch, const BoneOverlayFacts &facts,
@@ -656,33 +626,21 @@ void BoneOverlayLayer::record_the_beat(QRhiResourceUpdateBatch *batch, const Bon
     reading_.beats += 1;
     //   顶点是设备像素里的位置：进着色器的是那一份像素到 NDC 的矩阵，不是相机矩阵。
     batch->updateDynamicBuffer(uniform_, 0, 16 * sizeof(float), pixel_matrix);
-    std::string injection_warning;
-    const bool expand = expand_every_draw_by_injection(&injection_warning);
-    if (expand && !injection_warning.empty()) {
-        static bool said = false;
-        if (!said) {
-            said = true;
-            std::fprintf(stderr, "%s\n", injection_warning.c_str());
-            std::fflush(stderr);
-        }
-    }
     if (template_scale_ != scale) {
         build_the_template(scale);
         holds_a_stream_ = false;
     }
     const std::uint64_t identity = the_identity_of(facts, pixels, scale, view_projection);
-    if (holds_a_stream_ && identity_ == identity && !expand && !holds_an_expanded_stream_)
+    if (holds_a_stream_ && identity_ == identity)
         return;
     Stream stream;
-    build_the_stream(facts, pixels, scale, view_projection, expand, &stream);
-    const std::vector<float> &vertices = expand ? stream.vertices : template_vertices_;
+    build_the_stream(facts, pixels, scale, view_projection, &stream);
+    const std::vector<float> &vertices = template_vertices_;
     if (stream.draws.empty()) {
         draws_.clear();
         identity_ = identity;
         holds_a_stream_ = true;
-        holds_an_expanded_stream_ = expand;
         reading_.rebuilds += 1;
-        reading_.expanded_vertices = 0;
         return;
     }
     if (!ensure_the_vertex_buffer(vertices.size()) ||
@@ -698,9 +656,7 @@ void BoneOverlayLayer::record_the_beat(QRhiResourceUpdateBatch *batch, const Bon
     draws_ = stream.draws;
     identity_ = identity;
     holds_a_stream_ = true;
-    holds_an_expanded_stream_ = expand;
     reading_.rebuilds += 1;
-    reading_.expanded_vertices = stream.expanded;
     reading_.capacity_bytes = (vertex_buffer_ != nullptr ? vertex_capacity_ * sizeof(float) : 0) +
                               (record_buffer_ != nullptr ? record_capacity_ * kRecordStride : 0);
 }

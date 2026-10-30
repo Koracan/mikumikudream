@@ -17,7 +17,6 @@ namespace {
 std::atomic<long long> the_hierarchy_builds{0};
 std::atomic<long long> the_pose_copies{0};
 
-constexpr const char *kFrozenHierarchyEnv = "MMDM_INTERNAL_IK_HIERARCHY_FROZEN";
 constexpr std::size_t kHierarchyEntries = 8;
 
 constexpr float kDirectionEpsilon = 1.0e-7f;
@@ -167,32 +166,12 @@ std::uint64_t fingerprint_of(const SkeletonLike &skeleton) {
     return hash;
 }
 
-bool the_hierarchy_is_frozen() {
-    static const bool injected = [] {
-        const char *text = environment(kFrozenHierarchyEnv);
-        const bool on = text != nullptr && std::strcmp(text, "1") == 0;
-        if (on) {
-            std::fprintf(stderr,
-                         "[WARN] $%s=1 is injected: the skeleton hierarchy the solver built first is served to every"
-                         " bone table afterwards, so a model whose bone table differs from it reuses a hierarchy that"
-                         " is not its own. This is a TEST INJECTION (the counter-proof of 'a bone table change builds"
-                         " the hierarchy again'), not a normal path.\n",
-                         kFrozenHierarchyEnv);
-            std::fflush(stderr);
-        }
-        return on;
-    }();
-    return injected;
-}
-
 std::shared_ptr<const Hierarchy> hierarchy_of(const SkeletonLike &skeleton) {
     static std::mutex lock;
     static std::vector<std::shared_ptr<Hierarchy>> cache;
     const std::uint64_t fingerprint = fingerprint_of(skeleton);
     const std::size_t count = skeleton.bones.size();
     std::lock_guard<std::mutex> guard(lock);
-    if (the_hierarchy_is_frozen() && !cache.empty())
-        return cache.front();
     const auto found =
         std::find_if(cache.begin(), cache.end(), [count, fingerprint](const std::shared_ptr<Hierarchy> &one) {
             return one->bone_count == count && one->fingerprint == fingerprint;

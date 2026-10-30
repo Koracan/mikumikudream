@@ -296,18 +296,6 @@ class TheCandidateKnowsItsModel(unittest.TestCase):
 
     # ---- 反证：把模型维度拿掉，同一条判据必须红 -------------------------------------------------
 
-    def test_with_the_model_dimension_taken_out_the_same_reading_goes_red(self):
-        port = self.a_session(self.two_model, env={"MMDM_GESTURE_IGNORE_MODEL": "1"})
-        self.assertTrue(self.ask(port, "select_bone", index=BONE, model=identity_at(port, 1))["ok"], "the selection cannot land on model 1")
-        other_before = self.bones(port, "injected-model-1-before")
-        self.hold_the_candidate(port, 0)
-        self.assertTrue(self.ask(port, "select_bone", index=BONE, model=identity_at(port, 1))["ok"],
-                        "the selection cannot land on model 1")
-        other_after = self.bones(port, "injected-model-1-held")
-        with self.assertRaises(AssertionError):
-            assert_unchanged(self, other_before, other_after,
-                             "the model dimension is taken out of the product ($MMDM_GESTURE_IGNORE_MODEL=1): model 1"
-                             " must be seen taking model 0's candidate, so this reading has to go red")
 
 
 if __name__ == "__main__":

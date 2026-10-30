@@ -63,10 +63,6 @@ BoneOverlayFacts bone_overlay_facts_of(std::size_t model_index, const ModelInsta
                                        const GestureOverride &candidate, const std::vector<int> &selected,
                                        const std::string &selected_controller, int main);
 
-//  反证缝：让"画出来的"那一侧丢掉控制器这一档（拾取那一侧不动），于是"画与点是同一件事"这条判据必须红。
-//  默认不在，注入时自己报一行。
-bool controller_markers_dropped_by_injection(std::string *warn_line);
-
 struct PickCandidate {
     //  骨那一档：骨架里的号；控制器那一档是 -1，名字在 controller 那一格。
     int bone = -1;
@@ -106,21 +102,11 @@ struct PickDecision {
     float marker_reach = 0.0f;
 };
 
-enum class PickRule { Marker, MarkerCentre, NearestBone };
-
-PickDecision decide_pick_core(const std::vector<PickCandidate> &candidates, PickRule rule);
-
-struct PickInjection {
-    bool ignore_marker = false;
-    bool nearest_bone = false;
-    bool active() const { return ignore_marker || nearest_bone; }
-};
-PickInjection pick_injection_from_environment(std::string *warn_line);
+PickDecision decide_pick_core(const std::vector<PickCandidate> &candidates);
 
 struct PickResult {
     bool ok = false;
     std::string error;
-    std::string violation;
     float px = 0.0f, py = 0.0f;
     int width = 0, height = 0;
     float aspect = 1.6f;
@@ -130,7 +116,6 @@ struct PickResult {
     std::size_t pickable_count = 0;
     std::size_t hit_count = 0;
     PickDecision decision;
-    PickInjection injection;
 };
 
 //  拾取只认"画出来的那个标记"：投影后的圆心加它的像素半径，于是点哪个标记就选哪根骨。它不读选中项：
