@@ -42,8 +42,8 @@ struct PhysicsWorldReadings {
     // business, so neither its bones nor itself are counted here), and how many models it holds none for.
     long long bones_touched = 0;
     long long models_skipped = 0;
-    // What this world has paid so far: the bone rows its pre-roll interpolation has read, and the box snapshots
-    // it has built. Both count the world's whole life.
+    // What this world has paid so far: the host bone rows its pre-roll interpolation has read (a model it holds no
+    // body for has none), and the box snapshots it has built. Both count the world's whole life.
     long long preroll_bone_reads = 0;
     long long box_snapshots = 0;
 };

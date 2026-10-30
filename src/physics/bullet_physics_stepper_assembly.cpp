@@ -103,10 +103,11 @@ void BulletPhysicsStepper::Impl::build(Scene &scene, const PhysicsProfile &profi
     if (bullet_stepper_detail::all_bones_red_arm()) {
         warn_once("all-bones",
                   "$MMDM_PHYSICS_ALL_BONES=1: the index this world drives is deliberately every bone of every model"
-                  " instead of the bones that carry a rigid body, so the two cells this world reports (the bones it"
-                  " touched and the models it skipped) are the ones it reported before that index existed. This is a"
-                  " TEST INJECTION that gives 'physics touches only its host bones' its red arm; no production entry"
-                  " point sets it.");
+                  " instead of the bones that carry a rigid body, so the bones its refresh writes and the bones its"
+                  " pre-roll interpolates are every bone, and the two cells this world reports (the bones it touched"
+                  " and the models it skipped) are the ones it reported before that index existed. This is a TEST"
+                  " INJECTION that gives 'physics touches only its host bones' and 'the pre-roll walks the host bones'"
+                  " their red arms; no production entry point sets it.");
     }
     if (bullet_stepper_detail::stuck_bone_access_red_arm()) {
         warn_once("stuck-bone-access",
