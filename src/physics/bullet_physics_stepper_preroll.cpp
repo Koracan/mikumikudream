@@ -70,16 +70,27 @@ void BulletPhysicsStepper::Impl::capture_blend_target(Scene &scene) {
 
 void BulletPhysicsStepper::Impl::apply_blend_pose(double progress) {
     const btScalar t = static_cast<btScalar>(progress);
+    const auto blend_one = [&](std::size_t model, std::size_t bone) {
+        const btTransform &from = rest_pose[model][bone];
+        const btTransform &to = blend_target[model][bone];
+        btTransform pose;
+        pose.setOrigin(from.getOrigin().lerp(to.getOrigin(), t));
+        pose.setRotation(from.getRotation().slerp(to.getRotation(), t));
+        bone_pose[model][bone] = pose;
+        ++preroll_bone_reads;
+    };
+    // 世界不驱动的那几根骨不在这里插值：它们留在建世界时那份种子上，报告问 refresh 它们该是什么姿态。
+    const bool every_bone = bullet_stepper_detail::all_bones_red_arm();
     for (std::size_t model = 0; model < bone_pose.size(); ++model) {
-        for (std::size_t bone = 0; bone < bone_pose[model].size(); ++bone) {
-            const btTransform &from = rest_pose[model][bone];
-            const btTransform &to = blend_target[model][bone];
-            btTransform pose;
-            pose.setOrigin(from.getOrigin().lerp(to.getOrigin(), t));
-            pose.setRotation(from.getRotation().slerp(to.getRotation(), t));
-            bone_pose[model][bone] = pose;
-            ++preroll_bone_reads;
+        if (every_bone) {
+            for (std::size_t bone = 0; bone < bone_pose[model].size(); ++bone)
+                blend_one(model, bone);
+            continue;
         }
+        if (model >= host_bones.size())
+            continue;
+        for (BoneIndex bone : host_bones[model])
+            blend_one(model, static_cast<std::size_t>(bone));
     }
 }
 
