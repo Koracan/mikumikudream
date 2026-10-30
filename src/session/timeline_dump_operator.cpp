@@ -440,6 +440,10 @@ Operator make_timeline_dump_operator() {
             " edit_unchanged=" + (run.edit_unchanged ? "true" : "false") +
             " edit_records=" + std::to_string(run.edit_records_after) + " " +
             gui::model_usage_columns(run.model_usage, run.usage_totals) +
+            " ik_half_pose_copies=" + std::to_string(run.ik_half_pose_copies) +
+            " ik_half_sampler_builds=" + std::to_string(run.ik_half_sampler_builds) +
+            " internal_ik_hierarchy_builds=" + std::to_string(run.internal_ik_hierarchy_builds) +
+            " internal_ik_pose_copies=" + std::to_string(run.internal_ik_pose_copies) +
             " asset_parses=" + std::to_string(run.asset_parses) +
             " asset_parse_hits=" + std::to_string(run.asset_parse_hits) +
             " asset_bytes_shared=" + std::to_string(run.asset_bytes_shared) +

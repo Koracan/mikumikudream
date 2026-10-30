@@ -92,6 +92,10 @@ struct ControllerReading {
 
 ControllerReading read_controller_value(const ModelInstance &model, const std::string &name, FrameIndex frame);
 
+//   How many samplers this process has built to read a controller's own value: a bone-type controller is read by
+//   sampling the whole motion once per reading. A caller reports the difference it caused.
+long long controller_value_samplers();
+
 struct ControllerEditOutcome {
     bool ok = false;
     bool refused = false;

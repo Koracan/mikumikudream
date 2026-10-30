@@ -7,6 +7,7 @@
 #include "eval/motion_sampler.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -14,6 +15,8 @@
 
 namespace mmdm {
 namespace {
+
+std::atomic<long long> the_controller_value_samplers{0};
 
 //   写回缝只拒两类帧（负帧、超过荒唐值上界），判定只在这里；四条写回路径读同一处常量与同一段文字。
 constexpr FrameIndex kTheAbsurdFrameBound = 1000000;
@@ -980,6 +983,8 @@ ControllerPlace locate_controller(const DeformSkeleton &skeleton, const Motion &
     return place;
 }
 
+long long controller_value_samplers() { return the_controller_value_samplers.load(); }
+
 ControllerReading read_controller_value(const ModelInstance &model, const std::string &name, FrameIndex frame) {
     const Motion &motion = model.motion;
     ControllerReading out;
@@ -989,6 +994,7 @@ ControllerReading read_controller_value(const ModelInstance &model, const std::s
 
     if (out.place.kind == ControllerKind::Bone) {
         //   骨型的值是那根骨这一帧的采样值：读的是求值器读的同一份（曲线与 slerp 不另写一遍）。
+        the_controller_value_samplers++;
         MotionSampler sampler(model);
         SampledMotion sampled;
         sampler.sample(frame, sampled);

@@ -31,6 +31,13 @@ struct IkApplyEntry {
 //  模型自带的链今天由求值器自己那套 PMX IK 解（同一帧不许解两遍）。
 struct IkApplyReadings {
     bool ran = false;
+    //   What this half paid for to say anything at all: the whole poses it copied, the samplers it built to read a
+    //   controller, and what the internal solver cost on the way (the hierarchies it built, the whole poses it
+    //   copied). The solver's two cells belong to the constraints this half solved, not to the process.
+    std::size_t pose_copies = 0;
+    std::size_t sampler_builds = 0;
+    std::size_t hierarchy_builds = 0;
+    std::size_t internal_pose_copies = 0;
     std::size_t constraints = 0;
     std::size_t controller_sourced = 0;
     std::size_t without_a_value = 0;

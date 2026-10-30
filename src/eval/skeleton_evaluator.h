@@ -101,7 +101,12 @@ class SkeletonEvaluator {
 
     //   What this evaluator has run: the FK pass (the pose work of a whole evaluation), the
     //   physics write-back, and the pass over the bones that deform after the physics.
-    long long fk_passes() const { return fk_passes_; }
+    long long fk_passes() const;
+    //   One model's FK passes, as a reading reports them: a beat that runs the pass over the bones runs it once
+    //   per model, so the batch cell above is the sum of these and nothing else. $MMDM_MODEL_FK_FROZEN=1 is the
+    //   counter-proof seam: every model reports 0 while the batch cell keeps counting, which is exactly the
+    //   defect (one column that cannot say which model paid) these rows exist to refuse.
+    long long fk_passes_of(std::size_t model_index) const;
     long long write_backs() const { return write_backs_; }
     long long after_physics_passes() const { return after_physics_passes_; }
 
@@ -114,8 +119,18 @@ class SkeletonEvaluator {
         long long skins = 0;
         long long skinned_vertices = 0;
         long long skin_containers = 0;
+        //   The FK passes this model ran, and the world matrices its bones were given: all of them, and the share
+        //   the trip after the physics write-back wrote for it.
+        long long fk_passes = 0;
+        long long world_matrix_updates = 0;
+        long long after_physics_world_matrix_updates = 0;
     };
     const std::vector<ModelUsage> &model_usage() const { return model_usage_; }
+
+    //   The world matrices every beat of this evaluator wrote, and the share the trip after the physics
+    //   write-back wrote: the batch cells are the sums of the rows above.
+    long long world_matrix_updates() const;
+    long long after_physics_world_matrix_updates() const;
 
     //   How many times the per-model state was built (the parent chain, the draw order, the IK chains).
     //   A trip on the same model and the same motion keeps it, so this counts builds, not beats.
@@ -218,7 +233,6 @@ class SkeletonEvaluator {
     std::vector<std::vector<Mat4>> bind_worlds_;
     std::vector<SkinScratch> skin_scratch_;
     FrameIndex resident_frame_ = -1;
-    long long fk_passes_ = 0;
     long long write_backs_ = 0;
     long long after_physics_passes_ = 0;
     //   One row per model index; grown by the two doors that touch a model (the sampler binding and the

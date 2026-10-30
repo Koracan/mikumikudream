@@ -19,12 +19,17 @@ struct ModelUsageRow {
     long long skins = 0;
     long long edit_version = 0;
     long long pose_serial = 0;
+    //   The world matrices this model's beats wrote, and the share the trip after the physics write-back wrote.
+    long long world_matrix_updates = 0;
+    long long after_physics_world_matrix_updates = 0;
 };
 
 struct ModelUsageTotals {
     long long runtime_builds = 0;
     long long sampler_builds = 0;
     long long skins = 0;
+    long long world_matrix_updates = 0;
+    long long after_physics_world_matrix_updates = 0;
 };
 
 //   The rows are this model's own counts, never the batch's. $MMDM_MODEL_COUNTS_FROM_THE_BATCH=1 is the

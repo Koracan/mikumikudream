@@ -121,4 +121,12 @@ struct IkSolveResult {
 bool solve_internal_ik(const SkeletonLike &skeleton, const IkConstraint &constraint,
                        const std::vector<IkBoneTransform> &initial, const IkPole &pole, IkSolveResult &result);
 
+//   What the solver has paid for in this process: the skeleton hierarchies it built and the whole poses it copied.
+//   A caller reports the difference it caused around its own frame.
+struct IkSolveAccount {
+    long long hierarchy_builds = 0;
+    long long pose_copies = 0;
+};
+IkSolveAccount internal_ik_account();
+
 }

@@ -1,11 +1,15 @@
 #include "eval/internal_ik.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 
 namespace mmdm {
 namespace {
+
+std::atomic<long long> the_hierarchy_builds{0};
+std::atomic<long long> the_pose_copies{0};
 
 constexpr float kDirectionEpsilon = 1.0e-7f;
 constexpr float kAngleEpsilon = 1.0e-6f;
@@ -104,6 +108,7 @@ std::string bone_label(const SkeletonLike &skeleton, BoneIndex bone) {
 
 void build_hierarchy(const SkeletonLike &skeleton, std::vector<BoneIndex> &parent,
                      std::vector<std::vector<BoneIndex>> &children) {
+    the_hierarchy_builds++;
     const std::size_t count = skeleton.bones.size();
     parent.assign(count, -1);
     children.assign(count, {});
@@ -294,6 +299,13 @@ TwoBoneAnswer solve_two_bone(const SkeletonLike &skeleton, const IkConstraint &c
 
 }
 
+IkSolveAccount internal_ik_account() {
+    IkSolveAccount account;
+    account.hierarchy_builds = the_hierarchy_builds.load();
+    account.pose_copies = the_pose_copies.load();
+    return account;
+}
+
 const char *ik_solve_outcome_name(IkSolveOutcome outcome) {
     switch (outcome) {
     case IkSolveOutcome::kConverged:
@@ -315,6 +327,7 @@ bool solve_internal_ik(const SkeletonLike &skeleton, const IkConstraint &constra
     result = IkSolveResult{};
     result.zero_displacement = true;
     result.bones = initial;
+    the_pose_copies++;
     result.links.resize(constraint.links.size());
     for (std::size_t k = 0; k < constraint.links.size(); k++)
         result.links[k].bone = constraint.links[k].bone;
@@ -375,6 +388,7 @@ bool solve_internal_ik(const SkeletonLike &skeleton, const IkConstraint &constra
     }
 
     result.bones = initial;
+    the_pose_copies++;
     std::vector<IkBoneTransform> &world = result.bones;
 
     const std::size_t end_index = static_cast<std::size_t>(constraint.end_bone);

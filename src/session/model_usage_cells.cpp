@@ -24,6 +24,8 @@ ModelUsageTotals model_usage_totals(const SkeletonEvaluator &evaluator) {
     totals.runtime_builds = evaluator.runtime_builds();
     totals.sampler_builds = evaluator.sampler_builds();
     totals.skins = evaluator.skins();
+    totals.world_matrix_updates = evaluator.world_matrix_updates();
+    totals.after_physics_world_matrix_updates = evaluator.after_physics_world_matrix_updates();
     return totals;
 }
 
@@ -42,6 +44,8 @@ std::vector<ModelUsageRow> model_usage_rows(const SkeletonEvaluator &evaluator,
         row.runtime_builds = counts_from_the_batch ? totals.runtime_builds : usage[index].runtime_builds;
         row.sampler_builds = counts_from_the_batch ? totals.sampler_builds : usage[index].sampler_builds;
         row.skins = counts_from_the_batch ? totals.skins : usage[index].skins;
+        row.world_matrix_updates = usage[index].world_matrix_updates;
+        row.after_physics_world_matrix_updates = usage[index].after_physics_world_matrix_updates;
         row.edit_version = index < model_edit_versions.size() ? model_edit_versions[index] : 0;
         if (index < results.size()) {
             row.pose_serial = pose_serial_from_the_batch ? evaluator.pose_serial() : results[index].pose_serial;
@@ -72,6 +76,9 @@ std::string model_usage_json(const std::vector<ModelUsageRow> &rows) {
         out += ", \"runtime_builds\": " + json::integer(rows[at].runtime_builds);
         out += ", \"sampler_builds\": " + json::integer(rows[at].sampler_builds);
         out += ", \"skins\": " + json::integer(rows[at].skins);
+        out += ", \"world_matrix_updates\": " + json::integer(rows[at].world_matrix_updates);
+        out +=
+            ", \"after_physics_world_matrix_updates\": " + json::integer(rows[at].after_physics_world_matrix_updates);
         out += ", \"edit_version\": " + json::integer(rows[at].edit_version);
         out += ", \"pose_serial\": " + json::integer(rows[at].pose_serial) + "}";
     }
@@ -110,17 +117,26 @@ std::string model_usage_columns(const std::vector<ModelUsageRow> &rows, const Mo
     std::string runtime;
     std::string sampler;
     std::string skins;
+    std::string world;
+    std::string after_physics;
     for (std::size_t at = 0; at < rows.size(); at++) {
         const std::string separator = at == 0 ? std::string() : ",";
         runtime += separator + std::to_string(rows[at].runtime_builds);
         sampler += separator + std::to_string(rows[at].sampler_builds);
         skins += separator + std::to_string(rows[at].skins);
+        world += separator + std::to_string(rows[at].world_matrix_updates);
+        after_physics += separator + std::to_string(rows[at].after_physics_world_matrix_updates);
     }
     return "models=" + std::to_string(rows.size()) + " runtime_builds=" + std::to_string(totals.runtime_builds) +
            " sampler_builds=" + std::to_string(totals.sampler_builds) + " skins=" + std::to_string(totals.skins) +
            " runtime_builds_per_model=" + (runtime.empty() ? std::string("-") : runtime) +
            " sampler_builds_per_model=" + (sampler.empty() ? std::string("-") : sampler) +
-           " skins_per_model=" + (skins.empty() ? std::string("-") : skins);
+           " skins_per_model=" + (skins.empty() ? std::string("-") : skins) +
+           " world_matrix_updates=" + std::to_string(totals.world_matrix_updates) +
+           " after_physics_world_matrix_updates=" + std::to_string(totals.after_physics_world_matrix_updates) +
+           " world_matrix_updates_per_model=" + (world.empty() ? std::string("-") : world) +
+           " after_physics_world_matrix_updates_per_model=" +
+           (after_physics.empty() ? std::string("-") : after_physics);
 }
 
 }

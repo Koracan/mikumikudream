@@ -107,8 +107,11 @@ IkApplyReadings apply_controller_ik(const IkConstraintGraph &graph, std::size_t 
         return out;
     out.ran = true;
     out.constraints = graph.constraints.size();
+    const long long samplers_before = controller_value_samplers();
+    const IkSolveAccount solver_before = internal_ik_account();
 
     std::vector<IkBoneTransform> pose = world_pose_of(evaluation);
+    out.pose_copies++;
     std::vector<BoneIndex> written;
     const auto remember = [&written](BoneIndex bone) {
         if (std::find(written.begin(), written.end(), bone) == written.end())
@@ -131,6 +134,7 @@ IkApplyReadings apply_controller_ik(const IkConstraintGraph &graph, std::size_t 
     if (a_switch_can_be_off) {
         sampler = std::make_unique<MotionSampler>(model);
         sampler->sample(frame, sampled);
+        out.sampler_builds++;
     }
 
     for (const IkConstraint &base : graph.constraints) {
@@ -201,6 +205,14 @@ IkApplyReadings apply_controller_ik(const IkConstraintGraph &graph, std::size_t 
             out.worst = base.name;
         }
         out.entries.push_back(std::move(entry));
+    }
+
+    out.sampler_builds += static_cast<std::size_t>(controller_value_samplers() - samplers_before);
+    {
+        const IkSolveAccount solver_after = internal_ik_account();
+        out.hierarchy_builds +=
+            static_cast<std::size_t>(solver_after.hierarchy_builds - solver_before.hierarchy_builds);
+        out.internal_pose_copies += static_cast<std::size_t>(solver_after.pose_copies - solver_before.pose_copies);
     }
 
     for (const BoneIndex bone : written) {
