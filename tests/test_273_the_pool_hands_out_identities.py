@@ -289,18 +289,17 @@ class TheStructureRowAndTheReadingAgreeTest(PoolCase):
         state = self.state(port)
         identity = self.the_identity(state, what)
         row = self.row_model(port)
-        self.assertEqual(row.get("model"), index,
-                         "the structure view renders model %r while the current model is %d"
-                         % (row.get("model"), index))
-        self.assertEqual(row.get("model_name"), state.get("model_name"),
-                         "the row model names %r and the reading names %r for the same model: one of the two is"
-                         " another model" % (row.get("model_name"), state.get("model_name")))
-        self.assertEqual(row.get("model_identity"), identity,
-                         "the structure view's model row reports identity %r and the reading reports %r for the"
-                         " same instance" % (row.get("model_identity"), identity))
-        rows = [entry for entry in (row.get("rows") or []) if entry.get("kind") == "model"]
-        self.assertEqual(len(rows), 1, "the row model holds %d model row(s)" % len(rows))
-        return identity, state.get("model_name"), rows[0].get("name")
+        instances = state.get("instances") or 0
+        self.assertEqual(row.get("roots"), ["camera:0"] + ["model:%d" % one for one in range(instances)],
+                         "the row model's top-level rows are %r, and the scene holds the camera lane beside %d"
+                         " model row(s)" % (row.get("roots"), instances))
+        rows = [entry for entry in (row.get("rows") or []) if entry.get("identity") == "model:%d" % index]
+        self.assertEqual(len(rows), 1, "the row model holds %d row(s) named model:%d" % (len(rows), index))
+        shown = rows[0].get("name")
+        self.assertTrue(str(shown).startswith(identity + " "),
+                        "the model row of model %d displays %r, and the reading reports the identity %r: the row"
+                        " shows the number the reading reports" % (index, shown, identity))
+        return identity, state.get("model_name"), shown
 
     def test_the_model_row_shows_the_number_the_reading_reports(self):
         port = self.a_session(one_model_project("row"))

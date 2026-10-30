@@ -886,14 +886,13 @@ void TimeView::rebuild_rows(AppSession *owner, int model, bool selection_moved) 
     //   会话手里那一格是这一份行模型的来源：命中就一个字节都不动，真拼过才把行抄一遍。
     //   探针把面板挂在自己的会话上（那一份没有 AppSession）时按它自己的编辑版本认，与结构视图无关。
     const long long version =
-        owner != nullptr ? owner->the_row_model_version(model) : (session_ != nullptr ? session_->edit_version() : 0);
+        owner != nullptr ? owner->the_row_model_version() : (session_ != nullptr ? session_->edit_version() : 0);
     const bool owned = owner != nullptr;
     const bool source_moved = session_ != rows_session_ || model != rows_model_ || owned != rows_owned_ ||
                               (owned ? version != rows_version_ : version != rows_edit_version_);
     if (source_moved) {
-        rows_ = owned ? owner->the_row_model(model).rows
-                      : (session_ == nullptr ? std::vector<Row>()
-                                             : build_row_model(session_->scene(), model, std::string()).rows);
+        rows_ = owned ? owner->the_row_model().rows
+                      : (session_ == nullptr ? std::vector<Row>() : build_row_model(session_->scene()).rows);
         rows_session_ = session_;
         rows_model_ = model;
         rows_owned_ = owned;
@@ -1162,7 +1161,7 @@ TimeView::LiveReading TimeView::live_reading(AppSession &session) const {
                                   ? row_identity_text(RowKind::Bone, state.selected_bone, std::string(), the_model)
                                   : row_identity_text(RowKind::Model, 0, std::string(), the_model))
                            : std::string();
-    const RowModel &model = session.the_row_model(the_model);
+    const RowModel &model = session.the_row_model();
     out.row_model_builds = phase_totals().phase[static_cast<int>(Phase::RowModel)].calls;
     for (const Row &row : model.rows)
         out.row_model_identities.push_back(row.identity.text());

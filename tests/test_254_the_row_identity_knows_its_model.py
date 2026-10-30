@@ -3,26 +3,26 @@
 # WINDOW-MODULE: 本模块起一个窗口进程（一次 python 入口跑完整串：打开两模型工程、点结构视图的行、读时间
 #   视图的三档过滤、切到第二个模型之后再把这两块视图读一遍），所以它在 tests/window_ledger.py 的
 #   WINDOW_COLD_START_BUDGETS 里有一笔预算。
-"""票 06：行身份知道自己属于哪一个模型，两块视图只渲染当前模型那一支行。
+"""票 06：行身份知道自己属于哪一个模型；一块行模型里有每一份模型那一棵。
 
 一个工程里放两个模型：第一个是 collision-pair.pmx（3 根骨、2 个表示枠、1 个形态），第二个是
 structure-groups.pmx（8 根骨、4 个表示枠、4 个形态）。两份形状差得够远，"行换过去了"才读得出来。
 
 判的是同一件事的四个面：
-一、第一个模型的行与它自己那份单模型工程逐格相同（产品另一条读数：同一份资产、同一个动作、没有第二个模型）；
-   第二个模型的行是它自己的：身份全部带 model:1/ 前缀、骨行数与形态行数由那份资产的字节说。
+一、同一份行模型里两份模型各一棵：第一份的行与它自己那份单模型工程逐格相同（产品另一条读数：同一份资产、
+   同一个动作、没有第二个模型），第二份的行是它自己的（身份全部带 model:1/ 前缀，骨行与形态行数由那份资产
+   的字节说）。一份模型的行不会因为另一份进来而改一格。
 二、行身份按模型寻址：两份行身份集合不相交，同一个骨下标在两个模型上是两个身份；两种拼法（有前缀与
-   没有前缀）都认，落到同一行；当前模型是 1 时 model:0 的那一种拼法按名拒绝。
-三、两块视图（结构视图与时间视图）的行全部属于当前模型，切到第二个模型之后全部换过去，且与行模型
-   同一份；时间视图的过滤三档只拿掉行——每一档都是行模型身份序列的一个子序列（不换行、不造新身份）；
-   选中一根骨时可见的行就是它那一条父链（模型行 + 它的组 + 它自己）。
-四、反证：把产品自己钉回"永远渲染模型 0"（$MMDM_ROW_MODEL_STAY_ON_MODEL_0）之后，第二条与第三条必须红。
+   没有前缀）都认，落到同一行；选中站在第二份模型上时，第一份模型的行按名拒绝。
+三、两块视图读的是同一份行模型：结构视图摆出全部模型的那些行（与当前站在哪一份模型无关）；时间视图的
+   选中档只摆当前模型那条父链，最宽一档摆出整份行模型；三档过滤每一档都是行模型身份序列的一个子序列。
+四、反证从判据这一侧伪造：把某一行的父行改到另一棵树上、把结构视图的行换成别的、把时间视图最宽一档
+   少一行，判定函数必红并点名。产品里没有为了让判据变红的开关。
 
 期望值来自资产的字节（tests/fixture_bytes.py 自己解析 PMX/VMD）、产品另一条读数（同一份资产的单模型
 工程）、以及行模型自己那格 parent；没有一条读 src/ 下的文本，不取钟。
 
 判不了什么：
-- "一次列出所有模型的模型行"不在这一票（spec 的"不在这一批"点名了）：本模块判的是"只渲染当前模型"。
 - 模型之间能不能互相碰撞、第二个模型的像素与上传不在本票（那是 01 与 11 的读数）。
 - 结构视图的折叠与三栏宽度、时间视图的缩放滚动不在本票，它们各有一条既有判据。
 """
@@ -55,12 +55,11 @@ FIRST = "collision-pair.pmx"
 SECOND = "structure-groups.pmx"
 MOTION = "collision-pair.vmd"
 FIRST_MOTION = "collision-pair.vmd"
-STAY_ON_THE_FIRST = "MMDM_ROW_MODEL_STAY_ON_MODEL_0"
 
 INJECTIONS = ("MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS",
               "MMDM_RESTORE_BYPASS", "MMDM_TAKEOVER_BYPASS", "MMDM_TIMELINE_CACHE_CORRUPT",
               "MMDM_TIMELINE_TIME_BASE", "MMDM_GIZMO_FLIP_AXIS", "MMDM_GIZMO_IGNORE_CONSTRAINT",
-              "MMDM_PICK_IGNORE_MARKER", "MMDM_PICK_NEAREST_BONE", STAY_ON_THE_FIRST)
+              "MMDM_PICK_IGNORE_MARKER", "MMDM_PICK_NEAREST_BONE")
 PRINTED = "T254 "
 
 
@@ -162,23 +161,24 @@ def prefixed(rows, model):
     return out
 
 
+def tree_rows(reading, model):
+    """一条读数里第 model 号模型自己那一棵：镜头那一行是场景的，不属于任何一份模型。"""
+    return [row for row in reading.get("rows") or ()
+            if row.get("kind") != "camera" and model_of(row.get("identity") or "") == model]
+
+
+def expected_tree(pmx, motion, model):
+    rows = [row for row in expected_rows(pmx, motion) if row.get("kind") != "camera"]
+    return prefixed(rows, model) if model else rows
+
+
 # ---- 判据函数：每一条都只判一类事实，坏读数喂进来必须红 --------------------------------------
-
-def belongs_problems(rows, model, where):
-    problems = []
-    for row in rows:
-        owner = model_of(row.get("identity") or "")
-        if owner != model:
-            problems.append("%s: the row %r belongs to model %d, and the current model is %d"
-                            % (where, row.get("identity"), owner, model))
-    return problems
-
 
 def row_problems(expected, got, where):
     """逐行对账：身份、类、层级、父行、名字、有键的帧（期望值来自字节或另一条产品读数）。"""
     problems = []
     if len(expected) != len(got):
-        problems.append("%s: the row model has %d row(s) where the expectation says %d: %r"
+        problems.append("%s: the tree holds %d row(s) where the expectation says %d: %r"
                         % (where, len(got), len(expected), [row.get("identity") for row in got]))
     for index, want in enumerate(expected):
         if index >= len(got):
@@ -200,44 +200,50 @@ def row_problems(expected, got, where):
     return problems
 
 
-def counts_problems(data, pmx, model):
-    """骨行与形态行各有多少：那份资产的字节说。"""
+def belongs_problems(rows, model, where):
     problems = []
-    want_bones = pmx["counts"]["bones"]
-    want_morphs = pmx["counts"]["morphs"]
-    if data.get("model") != model:
-        problems.append("the reading says it renders model %r while the current model is %d"
-                        % (data.get("model"), model))
-    for cell, want, what in (("bone_rows", want_bones, "bones"), ("morph_rows", want_morphs, "morphs")):
-        if data.get(cell) != want:
-            problems.append("model %d: %s=%r and its asset holds %d %s"
-                            % (model, cell, data.get(cell), want, what))
+    for row in rows:
+        owner = model_of(row.get("identity") or "")
+        if owner != model:
+            problems.append("%s: the row %r belongs to model %d, and this reading is about model %d"
+                            % (where, row.get("identity"), owner, model))
     return problems
 
 
-def model_row_problems(data, model, name):
-    rows = data.get("rows") or []
+def counts_problems(reading, model, pmx):
+    """骨行与形态行各有多少：那份资产的字节说。"""
+    problems = []
+    rows = tree_rows(reading, model)
+    want_bones = pmx["counts"]["bones"]
+    want_morphs = pmx["counts"]["morphs"]
+    got_bones = len([row for row in rows if row.get("kind") == "bone"])
+    got_morphs = len([row for row in rows if row.get("kind") == "morph"])
+    if got_bones != want_bones:
+        problems.append("model %d's tree holds %d bone row(s) and its asset holds %d bones"
+                        % (model, got_bones, want_bones))
+    if got_morphs != want_morphs:
+        problems.append("model %d's tree holds %d morph row(s) and its asset holds %d morphs"
+                        % (model, got_morphs, want_morphs))
+    return problems
+
+
+def model_row_problems(reading, model, identity, name):
+    rows = tree_rows(reading, model)
     problems = []
     if not rows:
-        return ["the row model of model %d holds no row at all" % model]
+        return ["model %d's tree holds no row at all" % model]
     first = rows[0]
     if first.get("kind") != "model":
         problems.append("the first row of model %d is %r, not the model row" % (model, first.get("identity")))
     if first.get("identity") != "model:%d" % model:
         problems.append("the model row of model %d is named %r" % (model, first.get("identity")))
-    if first.get("parent"):
-        problems.append("the model row of model %d has the parent %r" % (model, first.get("parent")))
+    if first.get("parent") or first.get("level") != 0:
+        problems.append("the model row of model %d has level=%r parent=%r, and it is a top-level row"
+                        % (model, first.get("level"), first.get("parent")))
     #  03：模型行显示的是身份加名字（与读数报的那个身份同一串），不是名字本身。
-    identity = data.get("model_identity")
-    if not identity:
-        problems.append("the row model of model %d reports no model identity (%r): the model row displays it"
-                        % (model, data.get("model_identity")))
-    elif first.get("name") != identity + " " + name:
+    if first.get("name") != identity + " " + name:
         problems.append("the model row of model %d displays %r, and its identity plus that asset's name is %r"
                         % (model, first.get("name"), identity + " " + name))
-    if data.get("model_name") != name:
-        problems.append("the reading names the model %r while that asset is named %r"
-                        % (data.get("model_name"), name))
     return problems
 
 
@@ -258,7 +264,7 @@ def ancestors(rows, identity):
 
 
 def chain_problems(rows, model):
-    """每一行只有一条父链：父行在同一份行模型里、属于同一个模型、层级严格递减、走到模型行为止。"""
+    """每一行只有一条父链：父行在同一棵树上、属于同一个模型、层级严格递减、走到模型行为止。"""
     problems = []
     by_identity = dict((row.get("identity"), row) for row in rows)
     for row in rows:
@@ -313,22 +319,25 @@ def subsequence_problems(visible, all_rows, where):
     return problems
 
 
-def view_row_problems(reading, rows, model, where, shows_every_row=True):
-    """一块视图的行：全部属于当前模型、按行模型的顺序、身份是行模型的身份。
+def all_rows_problems(reading, rows, where):
+    """最宽那一档摆的就是整份行模型：身份序列逐格相同，少一行多一行都红。"""
+    want = [row.get("identity") for row in rows]
+    got = list(reading.get("identities") or ())
+    if got != want:
+        return ["%s: the widest level shows %r where the row model holds %r" % (where, got, want)]
+    return []
 
-    shows_every_row=True 是结构视图（它永远摆出整份行模型）；时间视图的三档过滤只摆出一部分，
-    于是它那一条只判"每一行都是行模型里的下一行"。
-    """
-    problems = belongs_problems([{"identity": identity} for identity in reading.get("identities") or ()], model,
-                                where)
+
+def view_row_problems(reading, rows, where, shows_every_row=True):
+    problems = subsequence_problems(reading.get("identities") or (), rows, where)
     if reading.get("identities_match_the_row_model") is not True and reading.get(
             "identities_are_the_row_model") is not True:
         problems.append("%s: the view says its rows are not the row model's rows (%r of %r)"
                         % (where, reading.get("rows"), reading.get("row_model_rows")))
     if shows_every_row and reading.get("rows") != len(rows):
-        problems.append("%s: the view holds %r row(s) and the row model of model %d holds %d"
-                        % (where, reading.get("rows"), model, len(rows)))
-    return problems + subsequence_problems(reading.get("identities") or (), rows, where)
+        problems.append("%s: the view holds %r row(s) and the row model holds %d"
+                        % (where, reading.get("rows"), len(rows)))
+    return problems
 
 
 # ---- 无窗口那一半：行模型与按身份寻址 --------------------------------------------------------
@@ -350,12 +359,12 @@ class TheRowIdentityKnowsItsModelTest(unittest.TestCase):
         cls.second_name = model_name_of(SECOND)
         if cls.first_name == cls.second_name:
             raise AssertionError("the two assets carry the same model name (%r): the model row cannot tell them"
-                                 " apart" % (cls.first_name,))
+                                 " apart" % cls.first_name)
         if cls.first["counts"]["bones"] == cls.second["counts"]["bones"]:
             raise AssertionError("the two assets carry the same number of bones: 'the rows switched' would not be"
                                  " readable")
-        cls.first_rows = expected_rows(cls.first, cls.motion)
-        cls.second_rows = prefixed(expected_rows(cls.second, cls.motion), 1)
+        cls.first_rows = expected_tree(cls.first, cls.motion, 0)
+        cls.second_rows = expected_tree(cls.second, cls.motion, 1)
 
     # ---- 现场 -------------------------------------------------------------------------------
 
@@ -381,46 +390,55 @@ class TheRowIdentityKnowsItsModelTest(unittest.TestCase):
         self.assertTrue(answer["ok"], "landing on bone %d of the model %s was refused: %r"
                         % (bone, identity, answer.get("text")))
 
-    # ---- 一、第一个模型的行，换一份工程不改一格 ------------------------------------------------
+    # ---- 一、一棵树各自那份资产 --------------------------------------------------------------
 
     def test_the_first_models_rows_are_the_rows_of_its_own_project(self):
         alone = self.rows_of(self.a_session(self.one_model))
         together = self.rows_of(self.a_session(self.two_model))
-        self.assertEqual(together, alone,
-                         "putting a second model into the project changed the first model's rows:\n first"
-                         " difference: %r\n alone %r\n together %r"
-                         % (first_difference(alone, together),
-                            [row.get("identity") for row in (alone.get("rows") or ())],
-                            [row.get("identity") for row in (together.get("rows") or ())]))
-        self.assertEqual(row_problems(self.first_rows, together.get("rows") or [], "model 0"), [],
+        prefix = len(alone.get("rows") or [])
+        self.assertEqual((together.get("rows") or [])[:prefix], alone.get("rows"),
+                         "putting a second model into the project changed the first model's rows: the first"
+                         " %d row(s) are %r and the one-model project's are %r"
+                         % (prefix, [row.get("identity") for row in (together.get("rows") or [])[:prefix]],
+                            [row.get("identity") for row in alone.get("rows") or ()]))
+        self.assertEqual(row_problems(self.first_rows, tree_rows(together, 0), "model 0"), [],
                          "the first model's rows are not the rows its own asset and motion describe")
 
     def test_the_second_models_rows_are_its_own(self):
         port = self.a_session(self.two_model)
-        self.land_on(port, "#2")
-        data = self.rows_of(port)
-        problems = model_row_problems(data, 1, self.second_name)
-        problems += counts_problems(data, self.second, 1)
-        problems += row_problems(self.second_rows, data.get("rows") or [], "model 1")
+        together = self.rows_of(port)
+        state = self.ask(port, "state")["data"]
+        order = state.get("model_order") or []
+        problems = model_row_problems(together, 1, order[1] if len(order) > 1 else "#2", self.second_name)
+        problems += counts_problems(together, 1, self.second)
+        problems += row_problems(self.second_rows, tree_rows(together, 1), "model 1")
         self.assertEqual(problems, [], "\n".join(problems))
 
+    def test_the_four_top_level_rows_are_the_camera_and_the_two_models(self):
+        together = self.rows_of(self.a_session(self.two_model))
+        self.assertEqual(together.get("roots"), ["camera:0", "model:0", "model:1"],
+                         "the top-level rows are %r, not the camera lane beside the two model rows"
+                         % (together.get("roots"),))
+        cameras = [row for row in together.get("rows") or () if row.get("kind") == "camera"]
+        self.assertEqual(len(cameras), 1,
+                         "the table holds %d camera row(s): the camera lane is one row the scene owns"
+                         % len(cameras))
+        self.assertEqual((cameras[0].get("level"), cameras[0].get("parent")), (0, ""),
+                         "the camera row is level=%r parent=%r, and it is a top-level row"
+                         % (cameras[0].get("level"), cameras[0].get("parent")))
+
     def test_no_identity_is_shared_between_the_two_models(self):
-        port = self.a_session(self.two_model)
-        first = self.rows_of(port)
-        self.land_on(port, "#2")
-        second = self.rows_of(port)
-        first_identities = [row.get("identity") for row in first.get("rows") or ()]
-        second_identities = [row.get("identity") for row in second.get("rows") or ()]
+        together = self.rows_of(self.a_session(self.two_model))
+        first_identities = [row.get("identity") for row in tree_rows(together, 0)]
+        second_identities = [row.get("identity") for row in tree_rows(together, 1)]
         shared = sorted(set(first_identities) & set(second_identities))
         self.assertEqual(shared, [], "the same identity names a row of both models: %r" % (shared,))
-        self.assertNotEqual(first_identities, second_identities,
-                            "switching the current model left the very same rows in front of the editor")
         first_bones = [identity for identity in first_identities if kind_of(identity) == "bone"]
         second_bones = [identity for identity in second_identities if kind_of(identity) == "bone"]
         self.assertEqual(len(first_bones), self.first["counts"]["bones"])
         self.assertEqual(len(second_bones), self.second["counts"]["bones"])
 
-    # ---- 二、两种拼法都认，且各说各的模型 -----------------------------------------------------
+    # ---- 二、两种拼法都认，且各说各的模型 ---------------------------------------------------
 
     def test_both_spellings_of_an_identity_reach_the_same_row(self):
         port = self.a_session(self.one_model)
@@ -448,8 +466,8 @@ class TheRowIdentityKnowsItsModelTest(unittest.TestCase):
                          % (state.get("selected_bone"),))
         before = self.ask(port, "state")["data"]
         other = self.ask(port, "select_row", row="bone:0")
-        self.assertFalse(other["ok"], "while the current model is 1, the identity 'bone:0' (a row of model 0)"
-                                      " was accepted: %r" % (other.get("text"),))
+        self.assertFalse(other["ok"], "while the selection stands on model 1, the identity 'bone:0' (a row of"
+                                      " model 0) was accepted: %r" % (other.get("text"),))
         self.assertIn("bone:0", other.get("text") or "",
                       "the refusal does not name the identity asked for: %r" % (other.get("text"),))
         self.assertEqual(self.ask(port, "state")["data"], before,
@@ -458,87 +476,44 @@ class TheRowIdentityKnowsItsModelTest(unittest.TestCase):
     # ---- 三、一条父链 ------------------------------------------------------------------------
 
     def test_every_row_has_exactly_one_parent_chain(self):
-        port = self.a_session(self.two_model)
-        problems = chain_problems(self.rows_of(port).get("rows") or [], 0)
-        self.land_on(port, "#2")
-        problems += chain_problems(self.rows_of(port).get("rows") or [], 1)
+        together = self.rows_of(self.a_session(self.two_model))
+        problems = chain_problems(tree_rows(together, 0), 0)
+        problems += chain_problems(tree_rows(together, 1), 1)
         self.assertEqual(problems, [], "\n".join(problems))
-        second = self.rows_of(port).get("rows") or []
-        bone = [row for row in second if kind_of(row.get("identity")) == "bone"][0]
-        chain = [step.get("identity") for step in ancestors(second, bone["identity"])]
+        bone = [row for row in tree_rows(together, 1) if kind_of(row.get("identity")) == "bone"][0]
+        chain = [step.get("identity") for step in ancestors(tree_rows(together, 1), bone["identity"])]
         self.assertEqual(len(chain), 3, "a bone row's chain is the model row, its group and the bone itself: %r"
                          % (chain,))
         self.assertEqual(chain[-1], "model:1", "the chain of a bone row of model 1 ends on %r" % (chain[-1],))
 
-    # ---- 四、反证：钉回模型 0 -----------------------------------------------------------------
-
-    def test_the_product_pinned_to_the_first_model_turns_these_judgements_red(self):
-        port = self.a_session(self.two_model, **{STAY_ON_THE_FIRST: "1"})
-        self.land_on(port, "#2")
-        data = self.rows_of(port)
-        problems = []
-        problems += model_row_problems(data, 1, self.second_name)
-        problems += counts_problems(data, self.second, 1)
-        problems += belongs_problems(data.get("rows") or [], 1, "the pinned reading")
-        self.assertTrue(problems, "the product was pinned to render model 0 while the current model is 1, and the"
-                                  " judgements stayed green: %r" % (data.get("model"),))
-        self.assertEqual(data.get("model"), 0, "the injected reading does not report model 0: %r"
-                         % (data.get("model"),))
-
-    # ---- 五、坏读数：判据自己会被判红 ---------------------------------------------------------
+    # ---- 四、反证：从判据这一侧把读数改坏 ------------------------------------------------
 
     def test_the_judgements_turn_red_on_bad_readings(self):
-        port = self.a_session(self.two_model)
-        first = self.rows_of(port)
-        self.land_on(port, "#2")
-        second = self.rows_of(port)
-        self.assertEqual(belongs_problems(second.get("rows") or [], 1, "control"), [],
-                         "the control reading is judged red")
-        unpinned = self.rows_of(self.a_session(self.two_model, **{STAY_ON_THE_FIRST: "1"}))
-        self.assertTrue(belongs_problems(unpinned.get("rows") or [], 1, "the rows of model 0"),
-                        "the rows of model 0 were accepted as the rows of model 1")
-        doctored = dict(second, bone_rows=0)
-        self.assertTrue(counts_problems(doctored, self.second, 1),
-                        "a reading that claims no bone row was accepted")
-        doctored = dict(second, model=0)
-        self.assertTrue(counts_problems(doctored, self.second, 1),
-                        "a reading that renders model 0 was accepted as model 1's")
-        wrong_name = json.loads(json.dumps(second))
-        wrong_name["rows"][0]["name"] = first["rows"][0]["name"]
-        self.assertTrue(model_row_problems(wrong_name, 1, self.second_name),
-                        "the model row named the other model and was accepted")
-        broken = json.loads(json.dumps(second))
-        broken["rows"][1]["parent"] = "model:0"
-        self.assertTrue(chain_problems(broken["rows"], 1),
+        together = self.rows_of(self.a_session(self.two_model))
+        control = tree_rows(together, 1)
+        self.assertEqual(chain_problems(control, 1), [], "the control reading is judged red")
+        self.assertEqual(belongs_problems(control, 1, "control"), [], "the control reading is judged red")
+        crossed = json.loads(json.dumps(control))
+        crossed[1]["parent"] = "model:0"
+        self.assertTrue(chain_problems(crossed, 1),
                         "a row whose parent is of another model was accepted")
-        severed = json.loads(json.dumps(second))
-        severed["rows"][1]["parent"] = ""
-        self.assertTrue(chain_problems(severed["rows"], 1), "a row with no parent was accepted")
-        moved = list(second["rows"][1:4])
-        moved.append(second["rows"][0])
-        self.assertTrue(subsequence_problems([row["identity"] for row in moved], second["rows"], "moved"),
-                        "a row order that is not the row model's was accepted")
+        severed = json.loads(json.dumps(control))
+        severed[1]["parent"] = ""
+        self.assertTrue(chain_problems(severed, 1), "a row with no parent was accepted")
+        doctor = json.loads(json.dumps(control))
+        for row in doctor:
+            if row.get("kind") == "bone":
+                row["identity"] = "bone:0"
+                break
+        self.assertTrue(belongs_problems(doctor, 1, "the rows of model 0"),
+                        "a row of model 1 respelled as model 0's row was accepted as the rows of model 1")
+        wrong_name = json.loads(json.dumps(together))
+        wrong_name["rows"][1]["name"] = "not the model row's name"
+        self.assertTrue(model_row_problems(wrong_name, 0, "#1", self.first_name),
+                        "the model row named something else and was accepted")
 
 
-def first_difference(one, other, path=""):
-    if type(one) is not type(other):
-        return "%s: %r vs %r" % (path or "the reading", one, other)
-    if isinstance(one, dict):
-        for key in sorted(set(one) | set(other)):
-            if one.get(key) != other.get(key):
-                return first_difference(one.get(key), other.get(key), (path + "." if path else "") + str(key))
-        return None
-    if isinstance(one, list):
-        if len(one) != len(other):
-            return "%s: %d vs %d entries" % (path or "the reading", len(one), len(other))
-        for index, (left, right) in enumerate(zip(one, other)):
-            if left != right:
-                return first_difference(left, right, "%s[%d]" % (path, index))
-        return None
-    return "%s: %r vs %r" % (path or "the reading", one, other)
-
-
-# ---- 有窗口那一半：两块视图只渲染当前模型那一支行 --------------------------------------------
+# ---- 有窗口那一半：两块视图读同一份行模型 ------------------------------------------------------
 
 SCRIPT = r"""
 import json
@@ -564,7 +539,6 @@ def trying(name, **params):
 
 def say(tag, payload):
     print("T254 " + tag + " " + json.dumps(payload, ensure_ascii=True, sort_keys=True), flush=True)
-
 
 named("open_project", path=PROJECT)
 say("CELLS open", named("state"))
@@ -608,7 +582,6 @@ def script_file():
 
 TWO_MODEL_HOLDER = {}
 
-
 TAGGED = re.compile(r"^%s(?P<tag>.+?) (?P<json>\{.*\})$" % PRINTED)
 
 
@@ -622,7 +595,7 @@ def readings(blob):
     return out
 
 
-class TheTwoViewsShowTheCurrentModelsRowsTest(unittest.TestCase):
+class TheTwoViewsReadTheOneRowModelTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
@@ -660,42 +633,31 @@ class TheTwoViewsShowTheCurrentModelsRowsTest(unittest.TestCase):
 
     # ---- 结构视图 ----------------------------------------------------------------------------
 
-    def test_the_structure_view_shows_the_current_models_rows_and_nothing_else(self):
+    def test_the_structure_view_shows_every_models_rows_in_the_row_models_order(self):
         problems = []
-        for model, rows_tag, view_tag in ((0, "ROWS model0", "VIEW model0"), (1, "ROWS model1", "VIEW model1")):
-            rows = (self.reading(rows_tag) or {}).get("rows") or []
-            view = self.reading(view_tag)
-            problems += view_row_problems(view, rows, model, "the structure view of model %d" % model)
-            problems += belongs_problems([{"identity": identity} for identity in view.get("identities") or ()],
-                                         model, "the structure view of model %d" % model)
-            bones = [identity for identity in view.get("identities") or () if kind_of(identity) == "bone"]
-            want = self.second["counts"]["bones"] if model == 1 else None
-            if want is not None and len(bones) != want:
-                problems.append("the structure view of model %d holds %d bone row(s) and that asset holds %d"
-                                % (model, len(bones), want))
+        for tag in ("VIEW model0", "VIEW model1"):
+            rows = self.reading("ROWS model0").get("rows") or []
+            problems += view_row_problems(self.reading(tag), rows, tag)
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_switching_the_current_model_moves_every_row_of_the_structure_view(self):
-        before = self.reading("VIEW model0").get("identities") or []
-        after = self.reading("VIEW model1").get("identities") or []
-        self.assertTrue(before and after, "one of the two readings holds no row at all: %r / %r" % (before, after))
-        self.assertEqual(sorted(set(before) & set(after)), [],
-                         "the same rows are in front of the editor under both current models: %r"
-                         % (sorted(set(before) & set(after)),))
-        self.assertNotEqual(len(before), len(after),
-                            "the two models have different skeletons (%d vs %d bones) and the two readings hold the"
-                            " same number of rows (%d): one of them did not switch"
-                            % (fb.pmx(read_bytes(os.path.join(FIXTURES, FIRST)))["counts"]["bones"],
-                               self.second["counts"]["bones"], len(before)))
+    def test_switching_the_current_model_moves_no_row_of_the_structure_view(self):
+        before = self.reading("VIEW model0")
+        after = self.reading("VIEW model1")
+        self.assertTrue(before.get("identities"), "the structure view holds no row at all: %r" % (before,))
+        self.assertEqual(after.get("identities"), before.get("identities"),
+                         "moving the current model moved rows of the structure view: the row model is the"
+                         " session's, so the outline does not depend on which model the selection stands on")
+        self.assertEqual(self.reading("ROWS model1"), self.reading("ROWS model0"),
+                         "the row model document changed when the current model moved")
 
     # ---- 时间视图 ----------------------------------------------------------------------------
 
     def test_the_time_view_aggregates_one_parent_chain_of_the_current_model(self):
         problems = []
-        for model, rows_tag, cell_tag, bone in ((0, "ROWS model0", "CLICK model0 bone0", "bone:0"),
-                                                (1, "ROWS model1", "CELLS model1 bone1", "model:1/bone:1")):
+        for model, rows_tag, cell_tag, bone in ((0, "ROWS model0", "TIME model0 selected", "bone:0"),
+                                                (1, "ROWS model1", "TIME model1 bone1", "model:1/bone:1")):
             rows = self.reading(rows_tag).get("rows") or []
-            visible = self.reading("TIME model1 bone1" if model == 1 else "TIME model0 selected")
+            visible = self.reading(cell_tag)
             shown = visible.get("identities") or []
             #   一条父链从模型行往下念（行模型里的顺序），祖先的走来方向是自下而上，所以翻过来。
             chain = [step.get("identity") for step in reversed(ancestors(rows, bone))]
@@ -707,14 +669,14 @@ class TheTwoViewsShowTheCurrentModelsRowsTest(unittest.TestCase):
                 problems.append("the chain of %r holds %d row(s): %r" % (bone, len(chain), chain))
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_the_time_view_shows_only_the_current_models_rows(self):
+    def test_the_selected_level_shows_only_the_current_models_rows(self):
         problems = []
-        for model, rows_tag, tag in ((0, "ROWS model0", "TIME model0 none"), (1, "ROWS model1", "TIME model1 selected")):
-            rows = self.reading(rows_tag).get("rows") or []
+        for model, tag in ((0, "TIME model0 none"), (0, "TIME model0 selected"), (1, "TIME model1 selected")):
             reading = self.reading(tag)
-            problems += view_row_problems(reading, rows, model, tag, shows_every_row=False)
             problems += belongs_problems([{"identity": identity} for identity in reading.get("identities") or ()],
                                          model, tag)
+            problems += subsequence_problems(reading.get("identities") or (),
+                                             self.reading("ROWS model0").get("rows") or [], tag)
         none_selected = self.reading("TIME model0 none").get("identities") or []
         self.assertEqual(none_selected, ["model:0"],
                          "with no bone selected the time view shows the model row alone, and it shows %r"
@@ -725,51 +687,42 @@ class TheTwoViewsShowTheCurrentModelsRowsTest(unittest.TestCase):
 
     def test_the_three_row_filters_only_take_rows_away(self):
         problems = []
-        for model, rows_tag, all_tag in ((0, "ROWS model0", "TIME model0 all"),
-                                         (1, "ROWS model1", "TIME model1 all")):
-            rows = self.reading(rows_tag).get("rows") or []
-            every = self.reading(all_tag)
-            problems += subsequence_problems(every.get("identities") or (), rows, all_tag)
-            if list(every.get("identities") or ()) != [row.get("identity") for row in rows]:
-                problems.append("%s: the 'all rows' level shows %r where the row model holds %r"
-                                % (all_tag, every.get("identities"), [row.get("identity") for row in rows]))
+        rows = self.reading("ROWS model0").get("rows") or []
+        for all_tag in ("TIME model0 all", "TIME model1 all"):
+            problems += all_rows_problems(self.reading(all_tag), rows, all_tag)
+        for model in (0, 1):
             with_keys = self.reading("TIME model%d with_keys" % model)
             problems += subsequence_problems(with_keys.get("identities") or (), rows,
                                              "TIME model%d with_keys" % model)
             for identity in with_keys.get("identities") or ():
                 row = [one for one in rows if one.get("identity") == identity]
                 if not row:
-                    problems.append("the 'rows with keys' level shows %r, which is not a row of model %d"
-                                    % (identity, model))
-                elif not (row[0].get("key_frames") or ()) and identity != every.get("identities", [None])[0]:
+                    problems.append("the 'rows with keys' level shows %r, which is not a row of the row model"
+                                    % (identity,))
+                elif not (row[0].get("key_frames") or ()) and identity != rows[0].get("identity"):
                     problems.append("the 'rows with keys' level shows %r and that row holds no key" % (identity,))
         self.assertEqual(problems, [], "\n".join(problems))
 
-    # ---- 反证：钉回模型 0 之后，视图那几条必须红 ----------------------------------------------
+    # ---- 反证：坏的视图读数必须在判据这一侧变红 ----------------------------------------------
 
     def test_the_judgements_turn_red_on_bad_view_readings(self):
-        problems = []
-        rows1 = self.reading("ROWS model1").get("rows") or []
-        rows0 = self.reading("ROWS model0").get("rows") or []
-        self.assertEqual(view_row_problems(self.reading("VIEW model1"), rows1, 1, "control"), [],
+        rows = self.reading("ROWS model1").get("rows") or []
+        control = self.reading("VIEW model0")
+        self.assertEqual(view_row_problems(control, rows, "control"), [],
                          "the control reading is judged red")
-        stale = dict(self.reading("VIEW model1"), identities=[row["identity"] for row in rows0])
-        self.assertTrue(view_row_problems(stale, rows1, 1, "the rows of model 0"),
-                        "the structure view was accepted while it showed model 0's rows under model 1")
-        invented = dict(self.reading("VIEW model1"), identities=["model:1/bone:99"])
-        self.assertTrue(view_row_problems(invented, rows1, 1, "an invented row"),
+        missing = dict(control, identities=(control.get("identities") or [])[:-1], rows=control.get("rows") - 1)
+        self.assertTrue(view_row_problems(missing, rows, "a row missing"),
+                        "a structure view with one row fewer than the row model was accepted")
+        invented = dict(control, identities=["model:1/bone:99"])
+        self.assertTrue(view_row_problems(invented, rows, "an invented row"),
                         "a row the row model does not hold was accepted")
-        moved = list(reversed(self.reading("VIEW model1").get("identities") or ()))
-        self.assertTrue(subsequence_problems(moved, rows1, "reversed"),
+        moved = list(reversed(control.get("identities") or ()))
+        self.assertTrue(subsequence_problems(moved, rows, "reversed"),
                         "a reversed row order was accepted as the row model's order")
-        crossed = [step.get("identity") for step in ancestors(rows1, "model:1/bone:1")]
-        crossed = ["model:0"] + [identity for identity in crossed if identity != "model:1"]
-        self.assertTrue(subsequence_problems(crossed, rows1, "a chain of the other model"),
-                        "a chain that walks through model 0's model row was accepted")
-        wrong_chain = self.reading("TIME model1 bone1")
-        self.assertNotEqual(wrong_chain.get("identities"), ["model:1", "model:1/bone:1"],
-                            "the time view of a selected bone shows the model row and the bone and no group, so the"
-                            " chain this criterion reads would pass for a two step chain")
+        every = dict(self.reading("TIME model1 all"))
+        every["identities"] = (every.get("identities") or [])[:-1]
+        self.assertTrue(all_rows_problems(every, rows, "one row missing"),
+                        "the widest filter level was accepted with one row fewer than the row model")
 
 
 if __name__ == "__main__":

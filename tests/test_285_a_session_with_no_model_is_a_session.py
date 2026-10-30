@@ -8,11 +8,11 @@
 一、state：0 份模型的那一份与带模型的那一份逐格同形——当前模型那一族（model_index / model_identity /
    model_path / motion_path / model_name / model_reference）缺席，其余每一格都在，且"与模型无关"的那几格
    逐格相同（帧、时间轴那几格、撤销栈、profile、from_project、渲染器、选择、候选姿态）。
-二、row_model：两边的表都有一行镜头（identity camera:0，键帧就是盘上那条轨的帧）；0 份模型那一份的根是
-   工程那一行，模型那一份的根是模型那一行。结构视图那一行数与它同一份。
+二、row_model：两边的表都有一行镜头（identity camera:0，键帧就是盘上那条轨的帧），它是顶级行（level 0、
+   parent 空）：0 份模型那一份只剩它一行，模型那一份的顶级行是它与模型那一行。结构视图那一行数与它同一份。
 三、appearance：0 份模型的那一份照样是一帧（帧号、内容摘要、身份都在），顶点与索引是 0。
-四、反证：把"0 份模型的表只剩工程那一行"塞回行模型（$MMDM_ROW_MODEL_ZERO_MODEL_IS_A_PROJECT_ONLY=1），
-   第二条必红，并且红里点名丢掉的那一行是镜头那一行。
+四、反证从判据这一侧伪造：把工程那一行塞回 0 份模型的那份读数（镜头那一行跟着挂到它下面），第二条必红，
+   并且红里点名镜头那一行。产品里没有为了让判据变红的开关。
 
 判不了什么：一份模型自己的骨、形态、顶点那几格在 0 份模型时没有"值"（它们不存在，不是 0），所以第一、
 第三条不比那些数；像素不判——空场景要画的是"什么都没有"，它在像素上与"有模型但没画出来"分不开，这里读的
@@ -38,9 +38,6 @@ TMP = tmp_root.tmp_dir("t285-a-session-with-no-model")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 CAMERA = os.path.join(FIXTURES, "camera-only.vmd")
-
-#: 把"0 份模型的表只剩工程那一行"塞回行模型的反证开关（产品里那一句就是从前那一句）。
-ROW_INJECTION = "MMDM_ROW_MODEL_ZERO_MODEL_IS_A_PROJECT_ONLY"
 
 #: 当前模型那一族：它们说的是"哪一份模型"，0 份时缺席（不是报一个 0 或一个空串）。
 CURRENT_MODEL_CELLS = ("model_index", "model_identity", "model_path", "motion_path", "model_name",
@@ -164,18 +161,29 @@ def row_problems(model_rows, empty_rows, track_frames):
                             " is in the table whether or not the scene holds a model"
                             % (label, len(found), [row.get("identity") for row in rows.get("rows") or ()]))
             continue
-        if found[0].get("identity") != "camera:0":
-            problems.append("the camera row %s is %r, not camera:0" % (label, found[0].get("identity")))
-        if list(found[0].get("key_frames") or ()) != track_frames:
+        camera = found[0]
+        if camera.get("identity") != "camera:0":
+            problems.append("the camera row %s is %r, not camera:0" % (label, camera.get("identity")))
+        if list(camera.get("key_frames") or ()) != track_frames:
             problems.append("the camera row %s carries the key frames %r and the track on disk has %r"
-                            % (label, list(found[0].get("key_frames") or ()), track_frames))
-    empty_root = [row.get("identity") for row in (empty_rows.get("rows") or ())[:1]]
-    if empty_root != ["project:0"]:
-        problems.append("the root row of the table without a model is %r, not the project row project:0"
-                        % (empty_root,))
-    model_root = [row.get("identity") for row in (model_rows.get("rows") or ())[:1]]
-    if model_root != ["model:0"]:
-        problems.append("the root row of the table with a model is %r, not model:0" % (model_root,))
+                            % (label, list(camera.get("key_frames") or ()), track_frames))
+        if camera.get("level") != 0 or (camera.get("parent") or ""):
+            problems.append("the camera row %s has level=%r parent=%r, and it is a top-level row of the scene"
+                            " (expected level 0, parent '')" % (label, camera.get("level"), camera.get("parent")))
+    empty_identities = [row.get("identity") for row in empty_rows.get("rows") or ()]
+    if empty_identities != ["camera:0"]:
+        problems.append("the table without a model holds %r, not the scene's camera lane alone"
+                        % (empty_identities,))
+    if empty_rows.get("roots") != ["camera:0"]:
+        problems.append("the top-level rows of the table without a model are %r, not the camera lane alone"
+                        % (empty_rows.get("roots"),))
+    model_identities = [row.get("identity") for row in model_rows.get("rows") or ()]
+    if not model_identities or model_identities[0] != "camera:0":
+        problems.append("the first row of the table with a model is %r, not the scene's camera lane camera:0"
+                        % (model_identities[:1],))
+    if model_rows.get("roots") != ["camera:0", "model:0"]:
+        problems.append("the top-level rows of the table with a model are %r, not the camera lane beside model:0"
+                        % (model_rows.get("roots"),))
     if empty_rows.get("has_model") is not False:
         problems.append("the row model without a model says has_model=%r" % (empty_rows.get("has_model"),))
     if model_rows.get("has_model") is not True:
@@ -275,17 +283,22 @@ class ASessionWithNoModelIsASession(unittest.TestCase):
         problems = appearance_problems(self.model["appearance"], self.empty["appearance"])
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_5_putting_the_project_only_table_back_makes_it_red(self):
-        injected = read_a_project(self.no_model, "t285-injected", env={ROW_INJECTION: "1"})
-        rows = injected["rows"].get("rows") or []
-        print("[T285] rows without a model, injection on: %r"
-              % [(row.get("identity"), row.get("parent")) for row in rows])
-        problems = row_problems(self.model["rows"], injected["rows"], self.track_frames)
+    def test_5_putting_the_project_row_back_makes_it_red(self):
+        forged = json.loads(json.dumps(self.empty["rows"]))
+        forged["roots"] = ["project:0", "camera:0"]
+        forged["rows"].insert(0, {"identity": "project:0", "kind": "project", "level": 0, "parent": "",
+                                  "key_frames": []})
+        for row in forged["rows"][1:]:
+            row["level"] = 1
+            row["parent"] = "project:0"
+        print("[T285] rows without a model, project row put back: %r"
+              % [(row.get("identity"), row.get("parent")) for row in forged["rows"]])
+        problems = row_problems(self.model["rows"], forged, self.track_frames)
         self.assertTrue(problems, "the project-only table is back in the row model and the shape criterion is still"
-                                  " green: it spins on nothing (%r)" % (rows,))
+                                  " green: it spins on nothing (%r)" % (forged["rows"],))
         joined = "\n".join(problems)
         self.assertIn("camera row", joined,
-                      "the shape criterion went red without naming the row that went missing: %r" % (problems,))
+                      "the shape criterion went red without naming the row that moved: %r" % (problems,))
 
 
 if __name__ == "__main__":
