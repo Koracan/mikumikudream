@@ -171,6 +171,14 @@ inline bool no_writeback_gate_red_arm() {
     return set;
 }
 
+inline bool all_bones_red_arm() {
+    static const bool set = [] {
+        const char *text = mmdm::environment("MMDM_PHYSICS_ALL_BONES");
+        return text != nullptr && std::strcmp(text, "1") == 0;
+    }();
+    return set;
+}
+
 inline bool stuck_bone_access_red_arm() {
     static const bool set = [] {
         const char *text = mmdm::environment("MMDM_PHYSICS_STUCK_BONE_ACCESS");
@@ -248,6 +256,17 @@ struct BulletPhysicsStepper::Impl {
     std::vector<std::vector<char>> driven_position;
     std::vector<std::vector<char>> driven_rotation;
 
+    // What this world drives, one row per model: the bones that carry at least one of its rigid bodies (sorted, no
+    // duplicates), whether the model holds a body at all (a model whose bodies name no bone has no host bone but is
+    // not a skipped model), and the two halves of the binding list -- the ones that are placed and the ones that
+    // write back.
+    std::vector<std::vector<BoneIndex>> host_bones;
+    std::vector<char> model_holds_bodies;
+    std::vector<const bullet_stepper_detail::BodyBinding *> kinematic_bindings;
+    std::vector<const bullet_stepper_detail::BodyBinding *> writeback_bindings;
+    // The scene the world was built on: the pose of a bone it does not drive lives in that scene's channel, not here.
+    const Scene *built_on = nullptr;
+
     std::vector<std::vector<btTransform>> rest_pose;
     std::vector<std::vector<btTransform>> blend_target;
     std::vector<std::vector<JointBoxBody>> box_bodies;
@@ -316,6 +335,11 @@ struct BulletPhysicsStepper::Impl {
         bone_pose.clear();
         driven_position.clear();
         driven_rotation.clear();
+        host_bones.clear();
+        model_holds_bodies.clear();
+        kinematic_bindings.clear();
+        writeback_bindings.clear();
+        built_on = nullptr;
         rest_pose.clear();
         blend_target.clear();
         box_bodies.clear();
@@ -333,7 +357,13 @@ struct BulletPhysicsStepper::Impl {
 
     void build(Scene &scene, const PhysicsProfile &profile, PhysicsRunReport &report);
     void build_ground(PhysicsRunReport &report);
+    void build_the_host_index();
+    bool the_channel_poses_the_model(const Scene &scene, std::size_t model) const;
+    bool is_a_host_bone(std::size_t model, std::size_t bone) const;
+    btTransform pose_a_refresh_would_write(const Scene &scene, std::size_t model, std::size_t bone, bool posed) const;
+    void seed_bone_poses(Scene &scene);
     void refresh_bone_poses(Scene &scene);
+    void walk_bone_poses(Scene &scene, bool the_whole_storage);
     void place_kinematic_bodies();
     void capture_blend_target(Scene &scene);
     void apply_blend_pose(double progress);

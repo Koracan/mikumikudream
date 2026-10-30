@@ -46,9 +46,7 @@ void BulletPhysicsStepper::Impl::preroll(Scene &scene, const PhysicsProfile &pro
 void BulletPhysicsStepper::preroll(Scene &scene) { impl_->preroll(scene, seeded_profile(), report_); }
 
 void BulletPhysicsStepper::Impl::place_kinematic_bodies() {
-    for (const auto &binding : bindings) {
-        if (binding->kinematic_state == nullptr)
-            continue;
+    for (const bullet_stepper_detail::BodyBinding *binding : kinematic_bindings) {
         if (binding->bone < 0 || static_cast<std::size_t>(binding->bone) >= bone_pose[binding->model].size()) {
             continue;
         }
@@ -168,31 +166,48 @@ JointBoxSnapshot BulletPhysicsStepper::Impl::current_box_snapshot(Scene &scene) 
     return joint_box_snapshot(scene, box_bodies);
 }
 
-void BulletPhysicsStepper::Impl::refresh_bone_poses(Scene &scene) {
+btTransform BulletPhysicsStepper::Impl::pose_a_refresh_would_write(const Scene &scene, std::size_t model,
+                                                                   std::size_t bone, bool posed) const {
+    const ModelInstance &instance = scene.models[model];
+    if (posed)
+        return bullet_stepper_detail::channel_bone_world(instance, bone);
+    btTransform pose = bone_pose[model][bone];
+    if (!driven_position[model][bone])
+        pose.setOrigin(to_bt(instance_transform_point(instance.transform, instance.skeleton().bones[bone].origin)));
+    if (!driven_rotation[model][bone]) {
+        pose.setRotation(instance_transform_is_identity(instance.transform) ? btQuaternion(0.0f, 0.0f, 0.0f, 1.0f)
+                                                                            : instance_of(model).getRotation());
+    }
+    return pose;
+}
+
+void BulletPhysicsStepper::Impl::seed_bone_poses(Scene &scene) { walk_bone_poses(scene, true); }
+
+void BulletPhysicsStepper::Impl::refresh_bone_poses(Scene &scene) { walk_bone_poses(scene, false); }
+
+void BulletPhysicsStepper::Impl::walk_bone_poses(Scene &scene, bool the_whole_storage) {
+    const bool every_bone = the_whole_storage || bullet_stepper_detail::all_bones_red_arm();
     for (std::size_t model = 0; model < scene.models.size() && model < bone_pose.size(); ++model) {
         const DeformSkeleton &skeleton = scene.models[model].skeleton();
-        const PoseChannel &channel = scene.models[model].pose;
-        const bool posed = !bullet_stepper_detail::no_pose_seed_red_arm() && channel.aligned(skeleton.bones.size());
-        for (std::size_t bone = 0; bone < skeleton.bones.size() && bone < bone_pose[model].size(); ++bone) {
-            btTransform &pose = bone_pose[model][bone];
+        const bool posed = the_channel_poses_the_model(scene, model);
+        const auto write_one = [&](std::size_t bone) {
+            bone_pose[model][bone] = pose_a_refresh_would_write(scene, model, bone, posed);
             if (posed) {
-                pose = bullet_stepper_detail::channel_bone_world(scene.models[model], bone);
                 driven_position[model][bone] = 0;
                 driven_rotation[model][bone] = 0;
-            } else {
-                if (!driven_position[model][bone]) {
-                    pose.setOrigin(
-                        to_bt(instance_transform_point(scene.models[model].transform, skeleton.bones[bone].origin)));
-                }
-                if (!driven_rotation[model][bone]) {
-                    if (instance_transform_is_identity(scene.models[model].transform)) {
-                        pose.setRotation(btQuaternion(0.0f, 0.0f, 0.0f, 1.0f));
-                    } else {
-                        pose.setRotation(instance_of(model).getRotation());
-                    }
-                }
             }
+        };
+        if (every_bone) {
+            const std::size_t bones =
+                skeleton.bones.size() < bone_pose[model].size() ? skeleton.bones.size() : bone_pose[model].size();
+            for (std::size_t bone = 0; bone < bones; ++bone)
+                write_one(bone);
+            continue;
         }
+        if (model >= host_bones.size())
+            continue;
+        for (BoneIndex bone : host_bones[model])
+            write_one(static_cast<std::size_t>(bone));
     }
 }
 }

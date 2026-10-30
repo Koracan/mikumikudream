@@ -287,12 +287,9 @@ void BulletPhysicsStepper::end_frame(Scene &scene, FrameIndex frame) {
         return;
 
     const bool advanced = impl_->advanced_this_frame;
-    for (const auto &binding : impl_->bindings) {
+    for (const bullet_stepper_detail::BodyBinding *binding : impl_->writeback_bindings) {
         if (!advanced)
             break;
-        if (binding->mode != RigidBodyMode::Physics && binding->mode != RigidBodyMode::PhysicsAndBone) {
-            continue;
-        }
         const btTransform body_world = binding->body->getWorldTransform();
         const btTransform bone_world = body_world * binding->inverse_offset;
         if (binding->bone < 0 || static_cast<std::size_t>(binding->bone) >= impl_->bone_pose[binding->model].size()) {
@@ -381,7 +378,9 @@ const PhysicsRunReport &BulletPhysicsStepper::report() const {
 void BulletPhysicsStepper::build_bone_report() const {
     report_.bones.clear();
     if (impl_ != nullptr) {
+        const Scene *const scene = impl_->built_on;
         for (std::size_t model = 0; model < impl_->bone_pose.size(); ++model) {
+            const bool posed = scene != nullptr && impl_->the_channel_poses_the_model(*scene, model);
             for (std::size_t bone = 0; bone < impl_->bone_pose[model].size(); ++bone) {
                 PhysicsBonePose entry;
                 entry.model = model;
@@ -389,7 +388,11 @@ void BulletPhysicsStepper::build_bone_report() const {
                 if (model < bone_names_.size() && bone < bone_names_[model].size()) {
                     entry.name = bone_names_[model][bone];
                 }
-                const btTransform &pose = impl_->bone_pose[model][bone];
+                // The bones this world does not drive are not in its storage any more; their pose is the one a
+                // refresh would write for them.
+                const btTransform pose = scene != nullptr && !impl_->is_a_host_bone(model, bone)
+                                             ? impl_->pose_a_refresh_would_write(*scene, model, bone, posed)
+                                             : impl_->bone_pose[model][bone];
                 entry.position = bullet_stepper_detail::to_vec3(pose.getOrigin());
                 entry.rotation = bullet_stepper_detail::to_vec4(pose.getRotation());
                 entry.physics_driven = impl_->driven_rotation[model][bone] != 0;

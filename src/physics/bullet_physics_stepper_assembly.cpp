@@ -34,6 +34,7 @@ btRigidBody *BulletPhysicsStepper::Impl::find_body(std::size_t model_index, int 
 
 void BulletPhysicsStepper::Impl::build(Scene &scene, const PhysicsProfile &profile, PhysicsRunReport &report) {
     snapshots.clear();
+    built_on = &scene;
     config = std::make_unique<btDefaultCollisionConfiguration>();
     dispatcher = std::make_unique<btCollisionDispatcher>(config.get());
     broadphase = std::make_unique<btDbvtBroadphase>();
@@ -83,7 +84,8 @@ void BulletPhysicsStepper::Impl::build(Scene &scene, const PhysicsProfile &profi
     if (preroll_on) {
         capture_blend_target(scene);
     } else {
-        refresh_bone_poses(scene);
+        // Seeded whole: what this world drives is not known until its bodies are built.
+        seed_bone_poses(scene);
     }
 
     for (std::size_t model = 0; model < scene.models.size(); ++model) {
@@ -97,18 +99,14 @@ void BulletPhysicsStepper::Impl::build(Scene &scene, const PhysicsProfile &profi
         }
     }
 
-    bones_touched = 0;
-    models_skipped = 0;
-    for (std::size_t model = 0; model < bone_pose.size(); ++model) {
-        const bool holds_a_body =
-            std::any_of(bindings.begin(), bindings.end(),
-                        [model](const std::unique_ptr<bullet_stepper_detail::BodyBinding> &binding) {
-                            return binding->model == model;
-                        });
-        if (holds_a_body)
-            bones_touched += static_cast<long long>(bone_pose[model].size());
-        else
-            ++models_skipped;
+    build_the_host_index();
+    if (bullet_stepper_detail::all_bones_red_arm()) {
+        warn_once("all-bones",
+                  "$MMDM_PHYSICS_ALL_BONES=1: the index this world drives is deliberately every bone of every model"
+                  " instead of the bones that carry a rigid body, so the two cells this world reports (the bones it"
+                  " touched and the models it skipped) are the ones it reported before that index existed. This is a"
+                  " TEST INJECTION that gives 'physics touches only its host bones' its red arm; no production entry"
+                  " point sets it.");
     }
     if (bullet_stepper_detail::stuck_bone_access_red_arm()) {
         warn_once("stuck-bone-access",
@@ -156,6 +154,57 @@ void BulletPhysicsStepper::Impl::build_ground(PhysicsRunReport &report) {
         report.implicit_ground.collision_group = ground_body->getBroadphaseHandle()->m_collisionFilterGroup;
         report.implicit_ground.collision_mask = ground_body->getBroadphaseHandle()->m_collisionFilterMask;
     }
+}
+
+void BulletPhysicsStepper::Impl::build_the_host_index() {
+    host_bones.assign(bone_pose.size(), {});
+    model_holds_bodies.assign(bone_pose.size(), 0);
+    kinematic_bindings.clear();
+    writeback_bindings.clear();
+    for (const std::unique_ptr<bullet_stepper_detail::BodyBinding> &binding : bindings) {
+        if (binding->kinematic_state != nullptr)
+            kinematic_bindings.push_back(binding.get());
+        if (binding->mode == RigidBodyMode::Physics || binding->mode == RigidBodyMode::PhysicsAndBone)
+            writeback_bindings.push_back(binding.get());
+        if (binding->model >= host_bones.size())
+            continue;
+        model_holds_bodies[binding->model] = 1;
+        if (binding->bone >= 0 && static_cast<std::size_t>(binding->bone) < bone_pose[binding->model].size())
+            host_bones[binding->model].push_back(static_cast<BoneIndex>(binding->bone));
+    }
+    for (std::vector<BoneIndex> &bones : host_bones) {
+        std::sort(bones.begin(), bones.end());
+        bones.erase(std::unique(bones.begin(), bones.end()), bones.end());
+    }
+    const bool every_bone = bullet_stepper_detail::all_bones_red_arm();
+    bones_touched = 0;
+    models_skipped = 0;
+    for (std::size_t model = 0; model < host_bones.size(); ++model) {
+        if (every_bone) {
+            bones_touched += static_cast<long long>(bone_pose[model].size());
+            continue;
+        }
+        if (!model_holds_bodies[model]) {
+            ++models_skipped;
+            continue;
+        }
+        bones_touched += static_cast<long long>(host_bones[model].size());
+    }
+}
+
+bool BulletPhysicsStepper::Impl::the_channel_poses_the_model(const Scene &scene, std::size_t model) const {
+    if (bullet_stepper_detail::no_pose_seed_red_arm())
+        return false;
+    if (model >= scene.models.size() || model >= bone_pose.size())
+        return false;
+    return scene.models[model].pose.aligned(scene.models[model].skeleton().bones.size());
+}
+
+bool BulletPhysicsStepper::Impl::is_a_host_bone(std::size_t model, std::size_t bone) const {
+    if (model >= host_bones.size())
+        return false;
+    const std::vector<BoneIndex> &bones = host_bones[model];
+    return std::binary_search(bones.begin(), bones.end(), static_cast<BoneIndex>(bone));
 }
 
 void BulletPhysicsStepper::Impl::build_body(Scene &scene, const PhysicsProfile &profile, std::size_t model_index,
