@@ -52,7 +52,7 @@ const std::vector<ControlPortOpDecl> &control_port_shared_ops() {
         {"phases",
          "answer with how long each phase of this session's work has taken so far (a call count and a "
          "total in milliseconds per phase: the edit data digest, the whole-motion encode, the viewport "
-         "assembly, the evaluation replay, the state and log line, the live range, the "
+         "assembly, the evaluation replay, the state and log line, the row model, the live range, the "
          "resident beat of the real-time preview, the hand-over of that beat to the window and the "
          "upload-and-draw that follows it) "
          "without running anything",
@@ -258,6 +258,13 @@ const std::vector<ControlPortField> &control_port_phase_fields() {
          " record otherwise). One snapshot is made per version of what the state is"
          " made from, so a command that finds it already made for the version it is"
          " in charges this cell nothing: a reading costs no snapshot at all"},
+        {"row_model", true,
+         "one assembled row model: the rows of one model - its display-frame groups, its bones, its morph"
+         " categories and morphs, its camera row, its ik rows and its controllers - with the frames each of them"
+         " has a key on. The structure view, the time view and the row_model operator ask for the same one, and it"
+         " is remembered per session, per model and per that model's own edit version: an ask that finds the one"
+         " this version already assembled charges this cell nothing, and an edit that names another model does"
+         " not throw this model's rows away"},
         {"outline_and_live_range", true, "the live-range recompute"},
         {"real_time_world_advance", true,
          "one beat of the resident advancement of the real-time preview: "

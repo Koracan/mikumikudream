@@ -1,12 +1,98 @@
 #include "session/app_session.h"
 
+#include "core/env.h"
 #include "session/row_model.h"
 #include "session/timeline.h"
 
+#include <cstdio>
+#include <cstring>
 #include <string>
 
 namespace mmdm {
 namespace gui {
+namespace {
+
+//  反证缝：把键退成合并号那一个。默认不在，注入时自己报一行。
+bool the_key_is_the_merged_version() {
+    const char *text = mmdm::environment("MMDM_ROW_MODEL_KEY_IS_THE_MERGED_VERSION");
+    if (text == nullptr || std::strcmp(text, "1") != 0)
+        return false;
+    static bool warned = false;
+    if (!warned) {
+        warned = true;
+        std::fprintf(stderr,
+                     "[WARN] $MMDM_ROW_MODEL_KEY_IS_THE_MERGED_VERSION=1 is injected: the row model is remembered"
+                     " under the session's merged edit version, so an edit that names one model throws away every"
+                     " model's rows (counter-proof: 'editing model 1 leaves model 0's row model alone' must go"
+                     " red). This is a TEST INJECTION, not a normal path.\n");
+        std::fflush(stderr);
+    }
+    return true;
+}
+
+//  反证缝：把"一次版本只拼一份"钉回"谁问谁拼"。默认不在，注入时自己报一行。
+bool every_ask_builds() {
+    const char *text = mmdm::environment("MMDM_ROW_MODEL_EVERY_ASK_BUILDS");
+    if (text == nullptr || std::strcmp(text, "1") != 0)
+        return false;
+    static bool warned = false;
+    if (!warned) {
+        warned = true;
+        std::fprintf(stderr,
+                     "[WARN] $MMDM_ROW_MODEL_EVERY_ASK_BUILDS=1 is injected: every ask builds the row model again,"
+                     " so the two views and the operator each pay for their own copy (counter-proof: 'asking twice"
+                     " in one version builds once' must go red). This is a TEST INJECTION, not a normal path.\n");
+        std::fflush(stderr);
+    }
+    return true;
+}
+
+}
+
+const AppSession::RowModelSlot *AppSession::the_row_model_slot(int model) const {
+    if (session_ == nullptr)
+        return nullptr;
+    const Scene &scene = session_->scene();
+    const std::size_t count = scene.models.size();
+    if (count != 0 && (model < 0 || static_cast<std::size_t>(model) >= count))
+        return nullptr;
+    //  一份模型也没有时场景里只剩工程那一行与镜头那一行：那一份也有它自己的一格。
+    const std::size_t slot_index = count == 0 ? 0 : static_cast<std::size_t>(model);
+    if (row_model_slots_.size() <= slot_index)
+        row_model_slots_.resize(slot_index + 1);
+    RowModelSlot &slot = row_model_slots_[slot_index];
+    const long long merged = session_->edit_version();
+    const long long its_own = count == 0 ? 0 : session_->edit_version_of(slot_index);
+    const long long edit_version = the_key_is_the_merged_version() ? merged : its_own;
+    const int identity = count == 0 ? -1 : scene.models[slot_index].identity;
+    const std::string project_name = suggested_project_name();
+    const bool holds = slot.holds && !every_ask_builds() && slot.session_generation == session_generation_ &&
+                       slot.model == slot_index && slot.models == count && slot.model_identity == identity &&
+                       slot.model_edit_version == edit_version && slot.project_name == project_name;
+    if (holds)
+        return &slot;
+    slot.rows = build_row_model(scene, count == 0 ? 0 : model, project_name);
+    slot.holds = true;
+    slot.version = ++row_model_version_cursor_;
+    slot.session_generation = session_generation_;
+    slot.model = slot_index;
+    slot.models = count;
+    slot.model_identity = identity;
+    slot.model_edit_version = edit_version;
+    slot.project_name = project_name;
+    return &slot;
+}
+
+const RowModel &AppSession::the_row_model(int model) const {
+    static const RowModel kNoRows;
+    const RowModelSlot *slot = the_row_model_slot(model);
+    return slot == nullptr ? kNoRows : slot->rows;
+}
+
+long long AppSession::the_row_model_version(int model) const {
+    const RowModelSlot *slot = the_row_model_slot(model);
+    return slot == nullptr ? -1 : slot->version;
+}
 
 AppOutcome AppSession::select_row(const std::string &row, SelectMode mode, const std::string &action) {
     RowIdentity identity;
@@ -22,8 +108,7 @@ AppOutcome AppSession::select_row(const std::string &row, SelectMode mode, const
                             " Import PMX . VMD / Open Project), so there is no row '" +
                                 asked + "'; nothing was done");
     }
-    const RowModel model =
-        build_row_model(session_->scene(), static_cast<int>(current_model().index), suggested_project_name());
+    const RowModel &model = the_row_model(static_cast<int>(current_model().index));
     const Row *found = find_row(model, identity);
     if (found == nullptr) {
         return note_refusal("select_row", action,
