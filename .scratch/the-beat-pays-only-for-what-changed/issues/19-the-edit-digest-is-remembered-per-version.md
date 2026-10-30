@@ -4,7 +4,7 @@
 
 **Blocked by:** 无（可以立刻开工）
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 首次点名摘要 = 1 次调用；同一版本再点名 = 0 次。
 - [ ] 编辑推进版本之后的下一次点名 = 1 次。
