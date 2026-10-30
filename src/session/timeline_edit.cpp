@@ -452,9 +452,7 @@ std::size_t TimelineSession::index_of_the_model(int identity) const {
 std::string TimelineSession::model_identity_cell(std::size_t index) const {
     if (index >= scene_.models.size())
         return std::string();
-    const char *text = mmdm::environment("MMDM_MODEL_IDENTITY_FROM_POSITION");
-    const bool from_the_position = text != nullptr && std::strcmp(text, "1") == 0;
-    return model_identity_text(from_the_position ? static_cast<int>(index) + 1 : scene_.models[index].identity);
+    return model_identity_text(scene_.models[index].identity);
 }
 
 std::vector<std::string> TimelineSession::model_order() const {
@@ -697,7 +695,7 @@ MotionRange TimelineSession::recompute_the_range(std::size_t model, const std::s
     //   An edit that reaches the world takes every entry away: the bytes of a frame are a function of the world,
     //   and the world is one for the whole scene. An edit that reaches nothing takes only the edited model's half
     //   of every entry away -- that is what the entries' own per-model keys already say, so they stay.
-    const bool the_whole_entry_goes = reaches || the_frame_cache_forgets_the_whole_entry();
+    const bool the_whole_entry_goes = reaches;
     if (the_whole_entry_goes)
         cache_.clear();
     range.cache_entries_dropped = the_whole_entry_goes ? the_entries_it_could_take : 0;
@@ -759,13 +757,6 @@ MotionRange TimelineSession::recompute_the_numbers(std::size_t model) {
 
 namespace {
 
-//   反证用的那一句"空就补一份"：只有测试注入把它打开时，存盘才会为一份空场景凭空补出一份模型
-//   （这正是从前那套行为，往返那条判据必须因此变红）。正常路径上它恒为假。
-bool the_save_pads_an_empty_scene() {
-    const char *text = mmdm::environment("MMDM_PROJECT_PAD_AN_EMPTY_SCENE");
-    return text != nullptr && std::strcmp(text, "1") == 0;
-}
-
 std::size_t count_unknown_members(const ProjectDocument &doc) {
     std::size_t count =
         doc.unknown.size() + doc.scene_unknown.size() + doc.viewport.unknown.size() + doc.session.unknown.size();
@@ -790,8 +781,8 @@ void TimelineSession::fill_project_document(const std::string &path, std::size_t
     doc->session.profile = request_.profile;
     doc->session.substeps = request_.substeps;
     doc->session.frame_cache = request_.frame_cache;
-    //   0 份就写 0 份：存盘不发明模型（"空就补一份"只在注入下为了反证还存在）。
-    doc->models.resize(scene_.models.empty() && the_save_pads_an_empty_scene() ? 1 : scene_.models.size());
+    //   0 份就写 0 份：存盘不发明模型。
+    doc->models.resize(scene_.models.size());
     for (std::size_t index = 0; index < doc->models.size(); index++) {
         ProjectModel &written = doc->models[index];
         if (index < scene_.models.size()) {
@@ -978,71 +969,6 @@ ProjectEvidence TimelineSession::project_evidence(std::size_t model) const {
     }
     out.preserved_unknown_members = count_unknown_members(project_);
     return out;
-}
-
-MotionRange TimelineSession::shrink_last_frame_keys(std::size_t model, std::vector<std::string> *deleted_bones,
-                                                    std::string *problem) {
-    if (problem != nullptr)
-        problem->clear();
-    if (deleted_bones != nullptr)
-        deleted_bones->clear();
-    if (model >= scene_.models.size()) {
-        if (problem != nullptr)
-            *problem = "the session has no model instance (no end frame to delete)";
-        return refresh_after_edit(model);
-    }
-    const FrameIndex last = scene_.models[model].motion.max_frame;
-    std::vector<std::string> names;
-    for (const BoneTrack &track : scene_.models[model].motion.bone_tracks) {
-        for (const BoneKeyframe &key : track.keyframes) {
-            if (key.frame == last) {
-                names.push_back(track.bone_name);
-                break;
-            }
-        }
-    }
-    int removed = 0;
-    int refused = 0;
-    EditGesture shrink_gesture(undo_stack_, "shrink-last-frame-keys");
-    for (const std::string &name : names) {
-        EditRequest request;
-        request.kind = EditKind::Delete;
-        request.frame = static_cast<int>(last);
-        request.bone_name = name;
-        const EditOutcome outcome = apply_edit_request(*this, request, nullptr, &carrier_);
-        if (outcome.ok) {
-            removed++;
-            edit_records_written_++;
-            if (deleted_bones != nullptr)
-                deleted_bones->push_back(name);
-        } else {
-            refused++;
-            if (problem != nullptr && problem->empty())
-                *problem = outcome.problem;
-        }
-    }
-    //   This one edit names as many bones as the frame held: no single note speaks for it.
-    the_edit_being_refreshed_ = PhysicsEditTouch{};
-    const MotionRange range = refresh_after_edit(model);
-    const std::string shrink_log = shrink_line(last, removed, refused, range);
-    log_.push_back(shrink_log);
-    meta_.log.push_back(shrink_log);
-    return range;
-}
-
-std::string TimelineSession::shrink_line(FrameIndex last, int removed, int refused, const MotionRange &range) {
-    return "[WARN] timeline: $MMDM_TIMELINE_SHRINK_LAST_FRAME=1 is injected: the keys on the end frame (frame " +
-           std::to_string(last) + ") were deleted" + std::to_string(removed) +
-           " bone keys deleted"
-           " (through the ONLY write-back seam, apply_edit_request in session/edit_seam.h)" +
-           (refused != 0
-                ? "; another " + std::to_string(refused) + " entries were refused by the operator (named above)"
-                : "") +
-           " => the live range timeline_end " + std::to_string(range.timeline_end_before) + " -> " +
-           std::to_string(range.timeline_end_after) + "; the LOAD RECORD end_frame=" + std::to_string(meta_.end_frame) +
-           " was not touched by a single character (it is the diagnostic one)."
-           " This is a TEST INJECTION (counter-proof (ii): make the play still stop by the load record => the case must go red),"
-           " not a normal path.";
 }
 
 }

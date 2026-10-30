@@ -213,10 +213,6 @@ ViewportArgs viewport_args_from_entry(const Entry &entry, const EntryArgs &parse
     args.scene.instances_spec = kDefaultInstancesSpec;
     args.scene.width = kDefaultScreenshotWidth;
     args.scene.height = kDefaultScreenshotHeight;
-    if (const char *corrupt = mmdm::environment("MMDM_VIEWPORT_CORRUPT_VERTEX")) {
-        args.scene.corrupt_vertex = corrupt;
-    }
-
     args.dump_path = QString::fromStdString(parsed.value("output"));
     args.shot_path = QString::fromStdString(parsed.value("shot"));
     args.scene.model_path = parsed.value("model");

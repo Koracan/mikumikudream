@@ -407,16 +407,7 @@ std::string scene_edit_digest(const Scene &scene) {
 constexpr const char *kSessionEditDigestVersion = "mmdm.edit-digest.session/1";
 constexpr const char *kEditGraphAbsent = "graph=absent";
 
-namespace {
-
-constexpr const char *kEditDigestForgottenEnv = "MMDM_EDIT_DIGEST_FORGOTTEN";
-
-bool the_edit_digest_is_forgotten() {
-    const char *text = mmdm::environment(kEditDigestForgottenEnv);
-    return text != nullptr && std::strcmp(text, "1") == 0;
-}
-
-}
+namespace {}
 
 std::string TimelineSession::edit_digest_key() const {
     std::string key = std::to_string(edit_version_) + "/" + std::to_string(scene_.models.size()) + "/" +
@@ -527,18 +518,8 @@ std::string TimelineSession::edit_graph_slot() const {
 }
 
 std::string TimelineSession::edit_digest_now() const {
-    const bool forgotten = the_edit_digest_is_forgotten();
-    if (forgotten && !edit_digest_said_it_forgets_) {
-        edit_digest_said_it_forgets_ = true;
-        std::fprintf(stderr,
-                     "[WARN] timeline: $%s=1 is injected: every naming of the edit-data digest computes it again,"
-                     " so the second naming of one version costs what the first one did. This is a TEST"
-                     " INJECTION (the counter-proof of 'one version is digested once'), not a normal path.\n",
-                     kEditDigestForgottenEnv);
-        std::fflush(stderr);
-    }
     const std::string key = edit_digest_key();
-    if (!forgotten && edit_digest_holds_ && edit_digest_key_ == key)
+    if (edit_digest_holds_ && edit_digest_key_ == key)
         return edit_digest_held_;
     PhaseTimer timer(Phase::EditDigest);
     Digest digest;
@@ -661,9 +642,9 @@ TimelineFrameDigests digest_of_the_results(const std::vector<ModelEvaluation> &r
 
 //   缓存答得了这一帧时，摘要读的就是缓存里那一份结果（骨与形态权重），与驻留求值停在哪一帧无关。
 TimelineFrameDigests TimelineSession::digest_frame() {
-    if (request_.frame_cache && display_frame_ >= 0 && !the_cache_is_injected("stale-pose")) {
+    if (request_.frame_cache && display_frame_ >= 0) {
         const FrameIndex frame = static_cast<FrameIndex>(display_frame_);
-        const FrameCacheEntry *entry = cache_.find(static_cast<FrameIndex>(cache_lookup_key(frame)));
+        const FrameCacheEntry *entry = cache_.find(static_cast<FrameIndex>(frame));
         if (entry != nullptr &&
             the_entry_still_answers(*entry, the_frame_cache_beat_key(frame), world_results_stale_)) {
             content_digests_computed_++;

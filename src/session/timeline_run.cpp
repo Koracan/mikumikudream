@@ -272,7 +272,6 @@ TimelineRun run_timeline(const TimelineRequest &request, const SessionFiles &fil
         run.world_snapshot_capture_ms = snapshots.capture_ms_last;
         run.world_snapshot_restore_ms = snapshots.restore_ms_last;
     }
-    run.warn_codes = session.warn_codes();
     run.cache_size = session.cache_size();
     const IkConstraintGraph *graph = session.ik_graph_of(0);
     run.ik_graph_constraints = graph != nullptr ? graph->constraints.size() : 0;
@@ -325,9 +324,7 @@ TimelineRun run_timeline(const TimelineRequest &request, const SessionFiles &fil
         run.log.push_back(
             "[OK] timeline: the scrub wrote NOT ONE byte of edit data (the digest this dump named before and after the requests covers the model / motion / rest skeleton / vertices / instance"
             " transforms and is bit-for-bit unchanged, this run has edit records +" +
-            std::to_string(run.edit_records_after - run.edit_records_before) +
-            " entries - under the injection those were written AT LOAD TIME ($MMDM_TIMELINE_SHRINK_LAST_"
-            "FRAME), not by the scrub)");
+            std::to_string(run.edit_records_after - run.edit_records_before) + " entries, not by the scrub)");
     } else if (!run.edit_key.empty()) {
         run.log.push_back(
             "[INFO] timeline: the edit data moved because THIS RUN WAS ASKED FOR ONE KEY (--edit-key " + run.edit_key +
@@ -449,18 +446,9 @@ std::string timeline_run_json(const TimelineRun &run) {
            ", \"joint_geometry_builds\": " + json::integer(run.joint_geometry_builds) +
            ", \"joint_geometry_reuses\": " + json::integer(run.joint_geometry_reuses) + ",\n";
     out += "  \"frame_cache\": " + std::string(run.frame_cache ? "true" : "false") + ",\n";
-    out += "  \"cache_corrupt\": " + json::quote(run.cache_corrupt) + ",\n";
     out += "  \"preview\": " + json::quote(run.preview) + ",\n";
     out += "  \"world_start\": " + json::quote(run.world_start) + ",\n";
-    out += "  \"warn_codes\": [";
-    for (std::size_t i = 0; i < run.warn_codes.size(); i++) {
-        if (i != 0)
-            out += ", ";
-        out += json::quote(run.warn_codes[i]);
-    }
-    out += "],\n";
     out += "  \"time_base\": " + json::quote(run.time_base) + ",\n";
-    out += "  \"write_edit\": " + json::quote(run.write_edit) + ",\n";
     out += "  \"camera_track_source\": " + json::quote(run.camera_track_source) + ",\n";
     out += "  \"camera_keyframes\": " + json::integer(static_cast<long long>(run.camera_keyframes)) + ",\n";
     out += "  \"camera_aspect\": " + json::number(run.camera_aspect) + ",\n";
@@ -646,7 +634,6 @@ std::string timeline_run_json(const TimelineRun &run) {
         out += ", \"evaluations\": " + json::integer(sample.evaluations);
         out += ", \"results\": " + json::integer(static_cast<long long>(sample.results));
         out += ", \"physics_advanced\": " + std::string(sample.physics_advanced ? "true" : "false");
-        out += ", \"wrote_edit\": " + std::string(sample.wrote_edit ? "true" : "false");
         out += ", \"cache_mismatch\": " + std::string(sample.cache_mismatch ? "true" : "false");
         out += ", \"frame_mismatch\": " + std::string(sample.frame_mismatch ? "true" : "false");
         out += ", \"cached_frame\": " + json::integer(sample.cached_frame);
@@ -704,8 +691,7 @@ std::string timeline_run_summary(const TimelineRun &run) {
                " frame=" + std::to_string(sample.frame) + " cache=" + sample.cache +
                " key=" + std::to_string(sample.cache_key_frame) + " world=" + std::to_string(sample.phys_world_frame) +
                "->" + std::to_string(sample.world_frame_after) + " rewound=" + (sample.rewound() ? "yes" : "no") +
-               " physics_advanced=" + (sample.physics_advanced ? "yes" : "no") +
-               " wrote_edit=" + (sample.wrote_edit ? "yes" : "no") + "\n";
+               " physics_advanced=" + (sample.physics_advanced ? "yes" : "no") + "\n";
         out += "         frame_identity=" + sample.identity.text() +
                "\n         pose_sha256=" + sample.frames.pose_sha256 +
                "\n         time=" + std::to_string(sample.time.numerator) + "/" +

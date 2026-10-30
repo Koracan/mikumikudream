@@ -66,52 +66,13 @@ std::string world_rebuild_reason_text(WorldRebuildReason reason) {
 
 namespace {
 
-//   The counter-proof switch: the edit judgment is replaced by the one that answers "it reaches the world" every
-//   time, which is how every edit was judged before the closure existed.
-bool the_judgment_always_says_it_reaches() {
-    const char *text = mmdm::environment("MMDM_TIMELINE_ALWAYS_TOUCHES_THE_WORLD");
-    return text != nullptr && std::strcmp(text, "1") == 0;
-}
-
-WorldRebuildReason weakened_rebuild_judgment() {
-    const char *text = mmdm::environment("MMDM_TIMELINE_WEAKEN_REBUILD_JUDGMENT");
-    if (text == nullptr)
-        return WorldRebuildReason::None;
-    const std::string name(text);
-    if (name == "no-snapshot")
-        return WorldRebuildReason::NoSnapshot;
-    if (name == "world-inputs-changed")
-        return WorldRebuildReason::InputsChanged;
-    if (name == "same-frame-rerun")
-        return WorldRebuildReason::SameFrameRerun;
-    return WorldRebuildReason::None;
-}
-
 //   The same-frame rerun belongs to the export preview: only a preview that rebuilds the world from the start
 //   frame has to discard a frame it already ran, while the real-time preview carries its world forward.
-bool the_same_frame_rerun_is_the_export_previews(WorldStartPoint start) {
-    const char *text = mmdm::environment("MMDM_TIMELINE_RERUN_THE_SAME_FRAME_EVERYWHERE");
-    return (text != nullptr && std::strcmp(text, "1") == 0) || start == WorldStartPoint::StartFrame;
-}
-
-void note_the_same_frame_rerun_injection(std::vector<std::string> *log) {
-    const char *text = mmdm::environment("MMDM_TIMELINE_RERUN_THE_SAME_FRAME_EVERYWHERE");
-    if (text == nullptr || std::strcmp(text, "1") != 0)
-        return;
-    static bool noted = false;
-    if (noted)
-        return;
-    noted = true;
-    log->push_back(
-        "[WARN] timeline: $MMDM_TIMELINE_RERUN_THE_SAME_FRAME_EVERYWHERE=1 is injected: the same-frame rerun is"
-        " judged in the real-time preview too, so a read of the frame the world stands on discards and reseeds the"
-        " world there instead of letting it carry on. This is a TEST INJECTION (counter-proof of 'the same-frame"
-        " rerun belongs to the export preview'), not a normal path.");
-}
+bool the_same_frame_rerun_is_the_export_previews(WorldStartPoint start) { return start == WorldStartPoint::StartFrame; }
 
 }
 
-ExportWorldPolicy::ExportWorldPolicy(WorldStartPoint start) : start_(start), weakened_(weakened_rebuild_judgment()) {}
+ExportWorldPolicy::ExportWorldPolicy(WorldStartPoint start) : start_(start) {}
 
 WorldRebuildReason ExportWorldPolicy::rebuild_reason(const PhysicsStepper &stepper, FrameIndex target,
                                                      std::uint64_t wanted_inputs_digest) const {
@@ -131,8 +92,6 @@ WorldRebuildReason ExportWorldPolicy::rebuild_reason(const PhysicsStepper &stepp
                readings.steps != readings.steps_at_frame_begin) {
         reason = WorldRebuildReason::SameFrameRerun;
     }
-    if (reason != WorldRebuildReason::None && reason == weakened_)
-        return WorldRebuildReason::None;
     return reason;
 }
 
@@ -229,27 +188,12 @@ bool TimelineSession::the_edit_at_hand_reaches_the_world() {
     the_edit_being_refreshed_ = PhysicsEditTouch{};
     if (owned_stepper_ == nullptr)
         return false;
-    if (the_judgment_always_says_it_reaches()) {
-        if (!the_always_touches_switch_is_named_) {
-            the_always_touches_switch_is_named_ = true;
-            const std::string line =
-                "[WARN] timeline: $MMDM_TIMELINE_ALWAYS_TOUCHES_THE_WORLD=1 is injected: every edit is judged as"
-                " reaching the physics world, so every edit discards the world and runs it again from the start"
-                " frame, which is how every edit was judged before the closure existed. This is a TEST INJECTION"
-                " that gives 'an edit that misses physics keeps the world' its red arm; no production entry point"
-                " sets it.";
-            log_.push_back(line);
-            meta_.log.push_back(line);
-        }
-        return true;
-    }
     return owned_stepper_->does_this_edit_reach_the_world(scene_, touch, static_cast<FrameIndex>(world_frame_));
 }
 
 WorldRebuildReason TimelineSession::advance_world_policy(FrameIndex seed_frame) {
     if (owned_stepper_ == nullptr)
         return WorldRebuildReason::None;
-    note_the_same_frame_rerun_injection(&log_);
     apply_world_input_injection(seed_frame);
     apply_seed_preroll();
     const WorldRebuildReason reason =

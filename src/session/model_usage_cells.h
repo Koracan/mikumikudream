@@ -32,11 +32,9 @@ struct ModelUsageTotals {
     long long after_physics_world_matrix_updates = 0;
 };
 
-//   The rows are this model's own counts, never the batch's. $MMDM_MODEL_COUNTS_FROM_THE_BATCH=1 is the
-//   counter-proof seam: it makes every row report the batch total, which is exactly the defect (one count
-//   for the whole batch passed off as one per model) these rows exist to refuse. The trip appends one line
-//   saying the injection is on. $MMDM_MODEL_POSE_SERIAL_FROM_THE_BATCH=1 does the same to the pose number.
-//   The edit versions are the session's own per-model numbers, in scene order.
+//   The rows are this model's own counts, never the batch's: one count for the whole batch passed off as one
+//   per model is the defect these rows exist to refuse. The edit versions are the session's own per-model
+//   numbers, in scene order.
 std::vector<ModelUsageRow> model_usage_rows(const SkeletonEvaluator &evaluator,
                                             const std::vector<long long> &model_edit_versions,
                                             std::vector<std::string> *log);

@@ -176,7 +176,6 @@ class ExportWorldPolicy {
 
   private:
     WorldStartPoint start_;
-    WorldRebuildReason weakened_ = WorldRebuildReason::None;
     mutable bool tail_rejected_ = false;
 };
 
@@ -251,11 +250,9 @@ struct TimelineRequest {
     std::string project_motion_out;
     std::string project_graph_out;
 
-    std::string cache_corrupt;
     std::string time_base = kTimeBaseInteger;
     //   Whether the world keeps snapshots of itself so that a scrub that goes back only replays the tail.
     bool world_snapshots = true;
-    int write_edit_frame = -1;
     //   The edit this run was asked for: absent means this run edits nothing.
     TimelineEditKey edit_key;
     //   这一趟点名要哪几帧的内容摘要（空 = 一份也不算）。
@@ -287,7 +284,6 @@ struct TimelineFrameSample {
     bool cache_mismatch = false;
     FrameIndex cached_frame = -1;
     std::string cached_identity;
-    bool wrote_edit = false;
     bool physics_advanced = false;
     FrameIndex phys_world_frame = -1;
     TimelineFrameDigests frames;
@@ -371,12 +367,9 @@ struct TimelineRun {
     int substeps = 0;
     double step_seconds = 0.0;
     bool physics_advanced = false;
-    std::string cache_corrupt;
     std::string preview;
     std::string world_start;
-    std::vector<std::string> warn_codes;
     std::string time_base;
-    std::string write_edit;
     std::string camera_track_source;
     std::size_t camera_keyframes = 0;
     float camera_aspect = 1.6f;
@@ -703,7 +696,6 @@ class TimelineSession {
     long long edit_records_written() const { return edit_records_written_; }
     const std::string &last_error() const { return last_error_; }
     const std::string &violation() const { return violation_; }
-    std::vector<std::string> warn_codes() const;
     const std::vector<std::string> &log() const { return log_; }
     const Scene &scene() const { return scene_; }
     const SkeletonEvaluator &evaluator() const { return *evaluator_; }
@@ -760,9 +752,6 @@ class TimelineSession {
     //   换模型：这几格派生量按新的当前模型重算，游标若落在新的 live range 之外就停在它的末尾。
     void follow_the_current_model(std::size_t model);
 
-    MotionRange shrink_last_frame_keys(std::size_t model, std::vector<std::string> *deleted_bones,
-                                       std::string *problem);
-
     FrameIndex motion_end(std::size_t model) const {
         return model < scene_.models.size() ? scene_.models[model].motion.max_frame : 0;
     }
@@ -797,8 +786,7 @@ class TimelineSession {
     std::vector<std::string> model_order() const;
     //   身份是它自己的那一份住在哪儿；没有它时答 scene_.models.size()（读者按名拒绝，不读成 0）。
     std::size_t index_of_the_model(int identity) const;
-    //   第 index 份的身份（#3 这种形式），状态行与顺序那一格读它。反证缝：$MMDM_MODEL_IDENTITY_FROM_POSITION=1
-    //   时按位置算号，"身份不随位置变"那几条判据必红。
+    //   第 index 份的身份（#3 这种形式），状态行与顺序那一格读它。
     std::string model_identity_cell(std::size_t index) const;
 
     const CarrierVerdict &carrier() const { return carrier_; }
@@ -827,7 +815,6 @@ class TimelineSession {
     //   游标的唯一落点：每一次换帧都从这里过，于是"这一次换帧对一条手势覆盖做了什么"只写着一份。
     void stand_on(FrameIndex frame, CursorMove why);
     const TimelineFrameSample &go_to(FrameIndex frame, CursorMove why);
-    std::string shrink_line(FrameIndex last, int removed, int refused, const MotionRange &range);
     bool frame_in_live_range(FrameIndex frame) const;
     std::string out_of_range_text(FrameIndex frame) const;
     bool seek_world(FrameIndex target, TimelineFrameSample *sample);
@@ -849,15 +836,9 @@ class TimelineSession {
     std::string edit_digest_key() const;
     std::string product_evidence_key(std::size_t model) const;
     TimelineFrameIdentity frame_identity_cells(FrameIndex frame) const;
-    int cache_lookup_key(FrameIndex frame) const;
     //   The cache answers this frame: the pose this session hands out becomes the entry's one (its bones, its
     //   morph weights, its skinning and the pose channel it published), and the world stays where it stands.
     bool hold_the_cached_frame(const FrameCacheEntry &entry);
-    //   Whether one of the cache counter-proofs is in effect: "off-by-one" takes the previous frame's entry as
-    //   this frame's, "stale-entry" takes an entry the edit data moved under, "stale-pose" leaves the pose where
-    //   it was (what a hit did before the cache held the frame).
-    bool the_cache_is_injected(const char *mode) const;
-
     //   The cache's only writing point: what this trip evaluated for that frame, with the skinning it needs and
     //   the pose channel it published.
     void remember_the_frame_in_the_cache(FrameIndex frame, const TimelineFrameIdentity &identity,
@@ -868,16 +849,12 @@ class TimelineSession {
     FrameCacheBeatKey the_frame_cache_beat_key(FrameIndex frame) const;
     //   这一帧那条还站着的条目已经答不了了：这一拍答得出来的模型各算一次命中，答不出来的各算一次失效。
     void count_the_models_the_cache_invalidated(FrameIndex frame, const FrameCacheBeatKey &beat);
-    //   反证：把"没碰到物理的编辑"退回成"整条条目作废"（产品级注入，自己会打一行 TEST INJECTION）。
-    bool the_frame_cache_forgets_the_whole_entry();
-    void note_warning(const std::string &code, const std::string &message);
     void apply_world_input_injection(FrameIndex frame);
     //   Whether the edit being refreshed reaches the world: the one answer both previews read.
     bool the_edit_at_hand_reaches_the_world();
     void apply_seed_preroll();
     //   覆盖本身丢掉（不带那一帧的重算）：用户换了帧（stand_on）与换模型走这一处，它们紧接着就要算别的。
     void drop_the_gesture();
-    void write_edit_record(FrameIndex frame);
     //   The one place a frame's own notebook entry (its pose watermark) is written: reaching the frame and
     //   publishing it again are the same fact about it.
     void note_the_frame_as_reached(FrameIndex frame, const TimelineFrameIdentity &identity,
@@ -926,7 +903,6 @@ class TimelineSession {
     Scene scene_;
     //   这一次会话解析过的资产：只活这一次会话（open() 重开时清空）。
     ParsedAssetCache assets_;
-    bool asset_injection_named_ = false;
     std::string camera_source_;
     //   池发出去的最后一个号（0 = 还没发过）：一份实例进来时它跟着长到至少那一份的号。
     int identity_cursor_ = 0;
@@ -942,7 +918,6 @@ class TimelineSession {
     FrameCache cache_;
     std::map<FrameIndex, TimelineFrameState> frames_;
     std::vector<std::string> log_;
-    std::map<std::string, bool> warned_;
     int display_frame_ = -1;
     int world_frame_ = -1;
     bool world_results_stale_ = false;
@@ -954,7 +929,6 @@ class TimelineSession {
     mutable std::string edit_digest_key_;
     mutable std::string edit_digest_held_;
     mutable bool edit_digest_holds_ = false;
-    mutable bool edit_digest_said_it_forgets_ = false;
     //   每一份模型的产物证据与它是对哪个版本算出来的（一格一对）：同一个键再被点名时交它，不重编码一遍。
     struct ProductEvidenceHeld {
         std::string key;
@@ -962,7 +936,6 @@ class TimelineSession {
         bool holds = false;
     };
     mutable std::vector<ProductEvidenceHeld> product_evidence_held_;
-    mutable bool product_evidence_said_it_forgets_ = false;
     mutable std::string camera_digest_value_;
     std::string inject_world_input_mode_ = "none";
     FrameIndex inject_world_input_frame_ = -1;
@@ -975,11 +948,8 @@ class TimelineSession {
     long long rebuild_requests_ = 0;
     long long world_edits_touched_ = 0;
     long long world_edits_untouched_ = 0;
-    //   The edit the next refresh is about, and whether the counter-proof switch has already said out loud that it
-    //   replaced the judgment with the one that answers "it reaches the world" every time.
+    //   The edit the next refresh is about.
     PhysicsEditTouch the_edit_being_refreshed_;
-    bool the_always_touches_switch_is_named_ = false;
-    bool the_whole_entry_switch_is_named_ = false;
     long long replayed_after_snapshot_ = 0;
     //   这一棵树是"放回快照"来的还是重建来的：只有前者才需要为尾段自证。
     bool world_from_a_snapshot_ = false;
@@ -989,7 +959,6 @@ class TimelineSession {
     long long edit_records_written_ = 0;
     std::string last_error_;
     std::string violation_;
-    bool write_edit_done_ = false;
     bool the_load_is_finished_ = false;
     long long edit_version_ = 0;
     //   One entry per model, in scene order: that model's own edit version. It lives and moves with the model

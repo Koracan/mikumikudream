@@ -141,16 +141,6 @@ std::string nominal_beat_period_ms_text() {
 TimelineSession::TimelineSession() = default;
 TimelineSession::~TimelineSession() = default;
 
-std::vector<std::string> TimelineSession::warn_codes() const {
-    std::vector<std::string> codes;
-    codes.reserve(warned_.size());
-    for (const auto &entry : warned_) {
-        if (entry.second)
-            codes.push_back(entry.first);
-    }
-    return codes;
-}
-
 //   The resident state and its versions are one fact: what the state that is resident now was made with.
 //   Every trip that leaves a state behind records them here, and nothing else writes them.
 void TimelineSession::the_resident_state_holds_this_edit_version() {
@@ -161,19 +151,12 @@ void TimelineSession::the_resident_state_holds_this_edit_version() {
 
 void TimelineSession::begin_a_new_session_generation() { session_sequence_++; }
 
-void TimelineSession::note_warning(const std::string &code, const std::string &message) {
-    if (warned_.insert(std::make_pair(code, true)).second) {
-        log_.push_back("[WARN] timeline: " + message);
-    }
-}
-
 bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     request_ = request;
     begin_a_new_session_generation();
     meta_ = TimelineRun{};
     //   一次会话只留自己解析过的那几份资产：换一份会话，上一份会话的缓存与它一起走。
     assets_ = ParsedAssetCache{};
-    asset_injection_named_ = false;
     //   换一份会话 = 换模型：手势覆盖只属于一条手势，不跟到另一份会话里。
     put_the_gesture(GestureOverride{});
     resident_gesture_version_ = gesture_version_;
@@ -188,9 +171,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     meta_.start_frame = request.start_frame;
     meta_.frame_cache = request.frame_cache;
     meta_.fps = kTimelineFPS;
-    meta_.cache_corrupt = request.cache_corrupt.empty() ? std::string("none") : request.cache_corrupt;
     meta_.time_base = request.time_base.empty() ? std::string(kTimeBaseInteger) : request.time_base;
-    meta_.write_edit = request.write_edit_frame >= 0 ? std::to_string(request.write_edit_frame) : std::string("none");
     meta_.camera_aspect = request.camera_aspect;
 
     const auto fail = [&](const std::string &message) {
@@ -535,33 +516,6 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                             ". This is a TEST INJECTION (counter-proof of the world-input rebuild judgment), not a "
                             "normal path.");
     }
-    if (request.cache_corrupt == "off-by-one") {
-        meta_.log.push_back(
-            "[WARN] timeline: $MMDM_TIMELINE_CACHE_CORRUPT=off-by-one is injected: the LOOKUP"
-            " key of the frame cache is shifted by one (querying frame N uses the key of frame N-1) => a hit returns the data of"
-            " the PREVIOUS frame. This is a TEST INJECTION (counter-proof: the cache must go red), not a normal path.");
-    } else if (request.cache_corrupt == "stale-pose") {
-        meta_.log.push_back(
-            "[WARN] timeline: $MMDM_TIMELINE_CACHE_CORRUPT=stale-pose is injected: a hit fills the frame's cells"
-            " but leaves the pose where it was => the cache hands back the pose of another frame. This is a TEST"
-            " INJECTION (counter-proof: a frame the cache answers must be that frame itself), not a normal path.");
-    } else if (request.cache_corrupt == "stale-entry") {
-        meta_.log.push_back(
-            "[WARN] timeline: $MMDM_TIMELINE_CACHE_CORRUPT=stale-entry is injected: an entry answers although the"
-            " edit data moved under it => a frame edited after it was computed is answered with the bytes from"
-            " before that edit. This is a TEST INJECTION (counter-proof: an entry must compare its identity with"
-            " the session's), not a normal path.");
-    } else if (!request.cache_corrupt.empty()) {
-        return fail("$MMDM_TIMELINE_CACHE_CORRUPT='" + request.cache_corrupt +
-                    "' is not recognised: only 'off-by-one' / 'stale-pose' / 'stale-entry' are (a mistyped value"
-                    " must not be silently ignored)");
-    }
-    if (request.write_edit_frame >= 0) {
-        meta_.log.push_back(
-            "[WARN] timeline: $MMDM_TIMELINE_WRITE_EDIT=" + std::to_string(request.write_edit_frame) +
-            " is injected: scrubbing to this frame writes A KEY into the motion (= scrubbing wrote edit data,"
-            " which the ticket forbids in item 5). This is a TEST INJECTION (counter-proof: scrubbing must go red), not a normal path.");
-    }
     //   图不在这里装：它按骨名与骨数对账到一份模型上，所以装它的时刻是那份模型落进场景的那一处
     //   （append_model -> install_the_graph_the_request_named）。这一格只跟着请求活下去。
     if (request.ik_graph_path.empty() && !request.project_load_path.empty()) {
@@ -609,15 +563,6 @@ bool TimelineSession::check_the_injected_frames(std::string *problem) const {
     if (problem != nullptr)
         problem->clear();
     const long long end_frame = static_cast<long long>(scene_.timeline.end);
-    if (request_.write_edit_frame >= 0 &&
-        (request_.write_edit_frame < request_.start_frame || request_.write_edit_frame > end_frame)) {
-        if (problem != nullptr)
-            *problem = "$MMDM_TIMELINE_WRITE_EDIT=" + std::to_string(request_.write_edit_frame) +
-                       " falls outside [start, end] = [" + std::to_string(request_.start_frame) + ", " +
-                       std::to_string(end_frame) +
-                       "]: the injection would never reach that frame anyway (a typo must not be silent)";
-        return false;
-    }
     if (inject_world_input_frame_ >= 0 &&
         (inject_world_input_frame_ < request_.start_frame || inject_world_input_frame_ > end_frame)) {
         if (problem != nullptr)
@@ -636,17 +581,6 @@ bool TimelineSession::finish_the_load(std::string *problem) {
     if (the_load_is_finished_)
         return true;
     the_load_is_finished_ = true;
-    if (const char *shrink = mmdm::environment("MMDM_TIMELINE_SHRINK_LAST_FRAME");
-        shrink != nullptr && std::strcmp(shrink, "1") == 0) {
-        std::vector<std::string> deleted;
-        std::string shrink_problem;
-        shrink_last_frame_keys(kTheModelTheSessionIsBornOn, &deleted, &shrink_problem);
-        meta_.log.push_back("[INFO] timeline: after the $MMDM_TIMELINE_SHRINK_LAST_FRAME=1 injection:"
-                            " the live range [start, end] = [" +
-                            std::to_string(request_.start_frame) + ", " + std::to_string(scene_.timeline.end) + "], " +
-                            std::to_string(deleted.size()) + " bone keys deleted" +
-                            (shrink_problem.empty() ? "" : ("(named:" + shrink_problem + ")")));
-    }
     return check_the_injected_frames(problem);
 }
 
@@ -660,13 +594,6 @@ bool TimelineSession::bind_the_model_file(const std::string &file, ModelInstance
         if (error != nullptr)
             *error = "cannot read model '" + file + "':" + read_error;
         return false;
-    }
-    if (!asset_injection_named_ && ParsedAssetCache::key_is_the_path_alone()) {
-        asset_injection_named_ = true;
-        log_.push_back(std::string("[WARN] timeline: $") + ParsedAssetCache::path_only_injection() +
-                       "=1 is injected: an asset is recognised by its path alone, so a file rewritten on disk under"
-                       " the same path comes back as the bytes this session already parsed. This is a TEST"
-                       " INJECTION (counter-proof: the mtime arm has to go red on it), not a normal path.");
     }
     const std::shared_ptr<const ModelAsset> asset = assets_.asset_for(key, &read_error, stats);
     if (!asset) {
@@ -961,7 +888,6 @@ bool TimelineSession::switch_profile(const std::string &profile, std::string *er
     request.substeps = 0;
     request.start_frame = request_.start_frame;
     request.end_frame = static_cast<int>(scene_.timeline.end);
-    request.write_edit_frame = -1;
     std::string fresh_error;
     TimelineSession fresh;
     if (!fresh.open(request, &fresh_error)) {
@@ -1040,12 +966,6 @@ long long TimelineSession::world_steps() const {
     return owned_stepper_ != nullptr ? owned_stepper_->readings().steps : 0;
 }
 
-int TimelineSession::cache_lookup_key(FrameIndex frame) const {
-    if (request_.cache_corrupt == "off-by-one")
-        return static_cast<int>(frame) - 1;
-    return static_cast<int>(frame);
-}
-
 bool TimelineSession::ensure_evaluation_at(FrameIndex frame, std::string *problem) {
     const std::string cache_cell = go_to(frame).cache;
     if (!last_error_.empty()) {
@@ -1087,36 +1007,11 @@ void TimelineSession::note_the_frame_as_reached(FrameIndex frame, const Timeline
     frames_[frame] = state;
 }
 
-void TimelineSession::write_edit_record(FrameIndex frame) {
-    ModelInstance &model = scene_.models[0];
-    BoneTrack *track = nullptr;
-    for (BoneTrack &candidate : model.motion.bone_tracks) {
-        if (candidate.keyframes.empty())
-            continue;
-        track = &candidate;
-        break;
-    }
-    if (track == nullptr) {
-        track = &model.motion.bone_tracks.emplace_back();
-        track->bone_name = model.skeleton().bones.empty() ? std::string("center") : model.skeleton().bones[0].name;
-    }
-    BoneKeyframe key;
-    key.frame = frame;
-    track->keyframes.push_back(key);
-    model.motion.max_frame = std::max<FrameIndex>(model.motion.max_frame, frame);
-    note_edit_data_may_have_changed(0);
-    edit_records_written_++;
-    log_.push_back(
-        "[FAIL] timeline: scrubbing to frame " + std::to_string(frame) + " wrote a key into the motion (track '" +
-        track->bone_name + "', now " + std::to_string(track->keyframes.size()) +
-        " keys): this is what the ticket FORBIDS in item 5 (a scrub writes no edit data and does not go on the undo stack).");
-}
-
 TimelineFrameState TimelineSession::frame_state(FrameIndex frame) const {
     TimelineFrameState state;
     state.frame = frame;
     if (request_.frame_cache) {
-        const FrameCacheEntry *cached = cache_.find(static_cast<FrameIndex>(cache_lookup_key(frame)));
+        const FrameCacheEntry *cached = cache_.find(static_cast<FrameIndex>(frame));
         if (cached != nullptr &&
             the_entry_still_answers(*cached, the_frame_cache_beat_key(frame), world_results_stale_))
             return cached->state;
@@ -1195,18 +1090,13 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame, CursorMove w
     //   手势覆盖期间这一帧的字节不是帧号的函数（候选姿态只活在这一条手势里）：缓存不许替它作答。
     const bool cache_in_play = request_.frame_cache && starts_over && !gesture_.holds();
     if (cache_in_play) {
-        const int key = cache_lookup_key(frame);
+        const int key = static_cast<int>(frame);
         sample.cache_key_frame = static_cast<FrameIndex>(key);
         const FrameCacheEntry *found = cache_.find(static_cast<FrameIndex>(key));
         //   一条缓存只在它还答得起这一帧时才算命中：身份（编辑版本、会话、起始帧）还是今天这一个、世界的
         //   结果不陈旧、并且它真的带着这一帧的姿态与蒙皮。陈旧的那一条不是命中，是"这一帧要重算"。
-        const bool put_the_pose_back = !the_cache_is_injected("stale-pose");
-        //   off-by-one 把上一帧那一条连身份一起当成这一帧的，stale-entry 让编辑数据已经在它身下动过的条目照样
-        //   作答：前者由 cache_mismatch 当场点名，后者由那一帧的姿态与摘要那几格点名（它们与重算的那一份不同）。
-        const bool answers =
-            found != nullptr && (the_cache_is_injected("off-by-one") || the_cache_is_injected("stale-entry") ||
-                                 the_entry_still_answers(*found, beat, world_results_stale_));
-        if (answers && (put_the_pose_back ? hold_the_cached_frame(*found) : true)) {
+        const bool answers = found != nullptr && the_entry_still_answers(*found, beat, world_results_stale_);
+        if (answers && hold_the_cached_frame(*found)) {
             sample.cache = kCacheHit;
             sample.frames.pose_sha256 = found->state.pose_sha256;
             sample.physics_advanced = found->state.physics_advanced;
@@ -1228,14 +1118,6 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame, CursorMove w
                 if (violation_.empty())
                     violation_ = text;
                 log_.push_back(text);
-            }
-            if (request_.cache_corrupt == "off-by-one") {
-                note_warning(
-                    "timeline.cache_corrupt",
-                    "the frame cache has an off-by-one injected (lookup key = frame number - 1): requested frame " +
-                        std::to_string(frame) + ", the key it hit is " + std::to_string(key) +
-                        " (it records the data of frame " + std::to_string(found->state.frame) +
-                        " data) - this is exactly what the cache-returns-the-previous-frame counter-proof must see.");
             }
             log_.push_back("[INFO] timeline: frame=" + std::to_string(frame) + " cache=hit key=" + std::to_string(key) +
                            " (it records the data of frame " + std::to_string(found->state.frame) +
@@ -1287,11 +1169,6 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame, CursorMove w
         note_the_frame_as_reached(frame, sample.identity, sample.frames.pose_sha256, sample.frames.physics_advanced);
     }
 
-    if (request_.write_edit_frame == frame && !write_edit_done_) {
-        write_edit_record(frame);
-        write_edit_done_ = true;
-        sample.wrote_edit = true;
-    }
     sample.edit_identity = frame_identity(frame);
 
     if (recomputed && cache_in_play) {

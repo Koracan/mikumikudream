@@ -229,7 +229,6 @@ struct ViewportSceneRequest {
     int height = 800;
     std::string instances_spec;
     int print_vertices = 8;
-    std::string corrupt_vertex;
     //   这条数据路径没有选中项：要画骨骼叠加层时，整组选中是空的、主选中也没有；画哪一份实例的骨由
     //   bones_model 说（缺省 0，越界按名拒绝）。
     bool bones = false;
@@ -296,9 +295,6 @@ struct ViewportAssembly {
 
 class TimelineSession;
 
-//   反证那一个开关：$MMDM_VIEWPORT_POSE_IDENTITY=<任何非空> 把这一拍的姿态身份冻住，装配于是认为
-//   "还是那一份"，画面必须停住。
-bool viewport_pose_identity_is_frozen();
 ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &request, TimelineSession &session);
 
 //   这一批蒙了几次，逐模型各一格再加合计（合计就是那几格的和），外加"这拍写了几个实例的顶点流"那一格：

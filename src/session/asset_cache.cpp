@@ -7,25 +7,6 @@
 
 namespace mmdm {
 
-bool ParsedAssetCache::key_is_the_path_alone() {
-    const char *text = mmdm::environment(path_only_injection());
-    return text != nullptr && std::strcmp(text, "1") == 0;
-}
-
-namespace {
-
-//   The key the cache compares: the file's identity, or -- under the injection -- the path and nothing else.
-AssetKey the_compared_key(const AssetKey &key, bool path_only) {
-    AssetKey compared = key;
-    if (path_only) {
-        compared.size = 0;
-        compared.modified = 0;
-    }
-    return compared;
-}
-
-}
-
 std::string ParsedAssetCache::key_of(std::size_t asset_id) const {
     for (const Slot &slot : slots_) {
         if (slot.asset->id == asset_id)
@@ -38,10 +19,8 @@ std::shared_ptr<const ModelAsset> ParsedAssetCache::asset_for(const AssetKey &ke
                                                               LoadStats *stats) {
     if (error != nullptr)
         error->clear();
-    const bool path_only = key_is_the_path_alone();
-    const AssetKey compared = the_compared_key(key, path_only);
     for (const Slot &slot : slots_) {
-        if (!slot.key.same_as(compared))
+        if (!slot.key.same_as(key))
             continue;
         hits_++;
         return slot.asset;
@@ -56,8 +35,8 @@ std::shared_ptr<const ModelAsset> ParsedAssetCache::asset_for(const AssetKey &ke
     parsed->id = ++id_cursor_;
     parses_++;
     Slot slot;
-    slot.key = compared;
-    slot.key_text = path_only ? key.path : key.text();
+    slot.key = key;
+    slot.key_text = key.text();
     slot.asset = parsed;
     slots_.push_back(std::move(slot));
     return parsed;
