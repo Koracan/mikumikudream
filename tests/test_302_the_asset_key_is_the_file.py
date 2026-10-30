@@ -9,8 +9,8 @@
 二、盘上的文件被改写（大小不变、修改时间变了）：键跟着变，source_byte_count 不变 —— 缓存不会把上一次读到的
    字节当成这一次的。
 三、同尺寸改内容（改掉模型名里的一个字符、字节数一个不差）：键跟着变，model_name 也变（产品真的读了新字节）。
-四、反证（产品级，把键改成只有路径）：$MMDM_ASSET_KEY_FROM_PATH_ONLY=1 时缓存比过的那把键就是路径本身，
-   于是二、三两条必红（同样一个路径、同样一把键），产品自己打一行 TEST INJECTION 说出来。
+四、反证（改答案里的值）：把"写的时间动过"那一份读数里的键换成**同一路径**前一份的键（一把只认路径的
+   键就是这个样子），于是第二条必红并点名那把键（同样一个路径、同样一把键）。
 
 判不了什么
 
@@ -39,10 +39,7 @@ TMP = tmp_root.tmp_dir("t302-the-asset-key-is-the-file")
 CLI = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 MODEL = os.path.join("assets", "fixtures", "single-joint-pendulum.pmx")
 MOTION = os.path.join("assets", "fixtures", "single-joint-pendulum.vmd")
-INJECTION = "MMDM_ASSET_KEY_FROM_PATH_ONLY"
-INJECTIONS = ("MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS",
-              "MMDM_RESTORE_BYPASS", "MMDM_TAKEOVER_BYPASS", "MMDM_TIMELINE_CACHE_CORRUPT",
-              "MMDM_TIMELINE_TIME_BASE", "MMDM_MODEL_IDENTITY_FROM_POSITION", "MMDM_MODEL_COUNTS_FROM_THE_BATCH")
+INJECTIONS = ("MMDM_TIMELINE_TIME_BASE",)
 #   模型名在 PMX 里是 UTF-16LE 的一串：换一个码元，字节数一个不差。
 OTHER_FIRST_CHARACTER = u"\u3042"
 
@@ -201,41 +198,40 @@ class TheKeyIsTheFileOnDiskTest(unittest.TestCase):
                                                   the_key(self.rewritten_after, "after"), before_name, after_name))
 
 
-class TheKeyCanGoRedTest(unittest.TestCase):
-    """四：把键改成只有路径，同一个路径的两次读就是同一把键 —— 二、三两条必红。"""
+class TheKeyThatIgnoresTheFileIsRedTest(unittest.TestCase):
+    """四：把"写的时间动过"那一份的键换成同一路径前一份的键 —— 第二条必红并点名那把键。"""
 
     @classmethod
     def setUpClass(cls):
-        env = {INJECTION: "1"}
-        cls.still = a_copy("injected-still.pmx")
-        cls.first = a_run(cls.still, "t302-injected-1", env=env)
-        cls.second = a_run(cls.still, "t302-injected-2", env=env)
-
-        cls.touched = a_copy("injected-touched.pmx")
-        cls.touched_before = a_run(cls.touched, "t302-injected-touched-before", env=env)
+        cls.touched = a_copy("doctored-touched.pmx")
+        cls.touched_before = a_run(cls.touched, "t302-doctored-touched-before")
         move_the_written_time(cls.touched)
-        cls.touched_after = a_run(cls.touched, "t302-injected-touched-after", env=env)
+        cls.touched_after = a_run(cls.touched, "t302-doctored-touched-after")
+        cls.doctored = json.loads(json.dumps(cls.touched_after))
+        the_key(cls.touched_before, "the reading the doctored key comes from")
+        cls.doctored["document"]["asset_slots"][0]["key"] = the_key(cls.touched_before, "the earlier reading")
 
-    def test_the_injected_key_is_the_path_alone(self):
-        key = the_key(self.first, "the injected run")
-        claims = [line for line in self.first["stdout"].splitlines() if INJECTION in line and "TEST INJECTION" in line]
-        self.assertTrue(claims, "the injected run did not say it was an injection: %r"
-                        % (self.first["stdout"][-600:],))
-        self.assertNotIn("bytes:", key, "the injected key still carries the byte count (%r): the injection is what"
-                         " the arm below leans on" % (key,))
-        self.assertNotIn("written:", key, "the injected key still carries the written time (%r)" % (key,))
-        print("[T302] D: key=%r" % key)
-
-    def test_a_rewritten_file_keeps_the_key_under_the_injection(self):
-        red = changed_key_problems(self.touched_before, self.touched_after, "the injected key, a rewritten file")
-        self.assertTrue(red, "the same path with another written time reports another key even under the"
-                             " injection: the counter-proof leans on nothing")
+    def test_a_key_that_only_knows_the_path_is_red(self):
+        self.assertEqual(changed_key_problems(self.touched_before, self.touched_after, "the same file, written"
+                                                                                      " again"), [],
+                         "the control arm is not green: the counter-proof would spin on nothing")
+        red = changed_key_problems(self.touched_before, self.doctored, "a key that only knows the path")
+        self.assertTrue(red, "the same path with another written time reports the same key and the criterion is"
+                             " still judged as telling two files apart")
         self.assertIn("key reads", " ".join(red))
-        print("[T302] E: %s" % red[0][:200])
+        print("[T302] D: %s" % red[0][:200])
 
-    def test_the_same_file_still_reads_one_key_under_the_injection(self):
-        self.assertEqual(same_key_problems(self.first, self.second, "the injected key, one file"), [],
-                         "the injected key does not even agree with itself on one unchanged file")
+    def test_the_doctored_reading_moves_one_cell(self):
+        before = self.touched_before["document"]["asset_slots"][0]
+        after = self.doctored["document"]["asset_slots"][0]
+        self.assertEqual(sorted(before), sorted(after), "the two readings do not even carry the same cells")
+        for cell in sorted(before):
+            if cell == "key":
+                continue
+            self.assertEqual(before[cell], after[cell],
+                             "the doctored reading moved %r (%r -> %r): only the key is changed"
+                             % (cell, before[cell], after[cell]))
+        print("[T302] E: the doctored key reads %r" % (after["key"],))
 
 
 if __name__ == "__main__":

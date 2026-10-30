@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: the layer is drawn by the gpu renderer only, so its pixels come from render_frame's
-#   offscreen read-back; this module spends TWO mmdm_gui launches (the untouched skeleton, and the same
-#   skeleton with the counter-arm's injection).
+#   offscreen read-back; this module spends ONE mmdm_gui launch (the four-tier skeleton and the copy of it
+#   that holds only the fixed-axis bones, in the same session).
 """The marker of a bone that wrote down a fixed axis: a cross where the centre solid was.
 
 A marker's centre holds one of two marks. A bone with no fixed axis keeps the solid disc it has always
@@ -19,8 +19,12 @@ renderer: a file at the same path holding the other mark is what the eye cannot 
 is read as numbers (where each diagonal holds paint, where the axes hold none, how wide a stroke is, how
 far it reaches, what the middle run of a row measures) and never as a name or a colour.
 
-The counter-arm is the second launch: the product is told to draw no cross ($MMDM_OVERLAY_SKIP_CROSSES),
-and both the reading arm and the picture arm have to go red.
+The counter-arm changes one cell of the reading (the count of crosses is written to 0, which is what a layer
+that draws no cross would report) and the reading arm goes red naming that cell. The picture arm's own
+counter-evidence is the other half of the same skeleton: the two bones with no fixed axis must keep their solid
+centre, so a layer that painted every marker alike (all crosses, or all solids) goes red in one of the two arms.
+The asset's own MOVE / FIXED_AXIS bits are the only difference between the four bones, so every expectation comes
+from the asset.
 
 Out of scope: the bone line (that is the cone criterion's run), the four colours (the colour criterion's
 run), the marker's size on its own (the size criterion's run), and picking: a cross is not a second pick
@@ -107,7 +111,6 @@ OUTER_SPAN = (14, 16)
 DIAGONALS = tuple((across * math.sqrt(0.5), down * math.sqrt(0.5))
                   for across in (1.0, -1.0) for down in (1.0, -1.0))
 AXES = ((1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0))
-INJECTION = "MMDM_OVERLAY_SKIP_CROSSES"
 
 
 def turn(degrees):
@@ -144,11 +147,6 @@ def the_arms():
         {"name": "only_fixed", "model": tier_model("only-fixed", CROSSED),
          "picture": picture_path("only-fixed"), "bones": list(ONLY_FIXED)},
     ]
-
-
-def the_injected_arms():
-    return [{"name": "no_cross", "model": tier_model("tiers", range(len(TIERS))),
-             "picture": picture_path("no-cross"), "bones": list(range(len(TIERS)))}]
 
 
 # --- the picture's own numbers ---------------------------------------------------------------------
@@ -367,8 +365,6 @@ class TheFixedAxisBoneDrawsACrossTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.arms = dict((fact["arm"], fact) for fact in overlay.arms_to_facts(the_arms()))
-        cls.injected = dict((fact["arm"], fact) for fact in
-                            overlay.arms_to_facts(the_injected_arms(), {INJECTION: "1"}))
 
     def arm(self, name):
         self.assertIn(name, self.arms, "the window run reported no arm named %s (it reported %s)"
@@ -472,36 +468,29 @@ class TheFixedAxisBoneDrawsACrossTest(unittest.TestCase):
               % ([(bone, centre_of_marker(tiers["image"], self.where(tiers, bone))) for bone in plain],))
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_counter_evidence_a_fixed_axis_that_draws_no_cross_is_caught(self):
-        self.assertIn("no_cross", self.injected, "the run with %s=1 reported no arm (it reported %s)"
-                      % (INJECTION, sorted(self.injected)))
+    def test_counter_evidence_a_reading_that_counts_no_cross_is_caught(self):
         untouched = self.arm("tiers")
-        self.assertEqual(reading_problems(untouched, readable_wanted(range(len(TIERS))), "tiers"), [],
+        wanted = readable_wanted(range(len(TIERS)))
+        self.assertEqual(reading_problems(untouched, wanted, "tiers"), [],
                          "precondition: the untouched run counts one cross for every fixed-axis bone")
-        for bone in CROSSED:
-            near = untouched["pixels"].get(str(bone))
-            self.assertTrue(near and near[0] is not None, "precondition: bone %d is painted" % bone)
-            self.assertEqual(cross_problems(untouched["image"], (float(near[0]), float(near[1])),
-                                            bool(TIERS[bone]["flags"] & models.MOVE)), [],
-                             "precondition: the untouched run draws the cross")
-        injected = self.injected["no_cross"]
-        injected["image"] = overlay.read_png(injected["picture"])
-        reading = reading_problems(injected, readable_wanted(range(len(TIERS))), "no_cross")
-        pictured = []
-        for bone in CROSSED:
-            near = injected["pixels"].get(str(bone))
-            if not near or near[0] is None:
-                pictured.append("bone %d is painted nowhere with %s=1" % (bone, INJECTION))
-                continue
-            pictured.extend(cross_problems(injected["image"], (float(near[0]), float(near[1])),
-                                           bool(TIERS[bone]["flags"] & models.MOVE)))
-        print("[T270] with %s=1: reading %r, picture %r" % (INJECTION, reading, pictured))
-        self.assertTrue(reading, "a run that draws no cross still reported the same crosses cell: the reading"
-                                 " arm would not go red")
+        doctored = dict(untouched["reading"])
+        self.assertGreater(doctored.get("crosses") or 0, 0,
+                           "this reading already counts no cross (%r): there is nothing to change" % (doctored,))
+        doctored["crosses"] = 0
+        reading = reading_problems({"reading": doctored}, wanted, "a reading that counts no cross")
+        self.assertTrue(reading, "a reading that counts no cross for a skeleton whose two fixed-axis bones hold one"
+                                 " stayed green: the reading arm would not go red")
         self.assertIn("crosses", " ".join(reading), "the reading's red does not name the crosses cell: %r"
                       % (reading,))
-        self.assertTrue(pictured, "a run that draws no cross kept the picture arm green")
-        self.assertIn("cross", " ".join(pictured), "the picture's red does not name the cross: %r" % (pictured,))
+        #   改坏的只有那一格：同一张图里那两枚十字仍在，而没有固定轴的那两档仍是实心（同一张图互为反证）。
+        for bone in CROSSED:
+            near = untouched["pixels"].get(str(bone))
+            self.assertTrue(near and near[0] is not None, "the picture does not paint bone %d at all" % bone)
+            self.assertEqual(cross_problems(untouched["image"], (float(near[0]), float(near[1])),
+                                            bool(TIERS[bone]["flags"] & models.MOVE)), [],
+                             "the doctored reading says no cross is drawn and the picture disagrees: bone %d"
+                             " holds no cross" % bone)
+        print("[T270] a reading that counts no cross: %r" % (reading[0][:220],))
 
 
 if __name__ == "__main__":

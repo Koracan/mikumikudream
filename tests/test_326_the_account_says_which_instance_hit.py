@@ -13,10 +13,8 @@
    vertex_stream_writes（同一个来源的第四个读者，它由 tests/test_309 判）。
 二、什么都不动的那一拍：两份都命中（没有一行是 written）。
 三、只动模型 1 的那一拍：一份命中 + 一份重传 —— 这就是票面点名的那一格。
-四、反证两臂：
-   a) 产品级注入 $MMDM_VIEWPORT_POSE_IDENTITY_FROM_THE_BATCH=1（逐实例身份退回整批那一个号）：第三条必红
-      （两份都重传）；同一份判据在不注入时是绿的；两臂交出来的那一批字节逐字相同（sha256 一格不动）。
-   b) 把一份好读数里的模型 0 那一行改成 written（改答案里的值）：第二条必红。
+四、反证（改答案里的值）：把一份好读数里的模型 0 那一行改成 written：第二条必红；另一条把两份都说成
+   written（逐实例身份退回整批号那个形状），第三条必红。
 
 期望值从哪来：实例数与它们的身份由 state 读数回答；"这一笔真的动了画面"由这一臂自己那两份批次 sha256 不同
 回答（不是本模块自己算的）。
@@ -54,14 +52,7 @@ BONE = "\u68d2"
 FRAME = 5
 POSITION = "0.1,0,0"
 SECOND_IDENTITY = "#2"
-BATCH_INJECTION = "MMDM_VIEWPORT_POSE_IDENTITY_FROM_THE_BATCH"
-INJECTIONS = ("MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS",
-              "MMDM_RESTORE_BYPASS", "MMDM_TAKEOVER_BYPASS", "MMDM_TIMELINE_CACHE_CORRUPT",
-              "MMDM_TIMELINE_TIME_BASE", "MMDM_MODEL_IDENTITY_FROM_POSITION", "MMDM_MODEL_COUNTS_FROM_THE_BATCH",
-              "MMDM_MODEL_SLOTS_FROM_THE_BATCH", "MMDM_MODEL_POSE_SERIAL_FROM_THE_BATCH",
-              "MMDM_CACHE_COUNTS_FROM_THE_BATCH",
-              "MMDM_VIEWPORT_POSE_IDENTITY", "MMDM_VIEWPORT_CORRUPT_VERTEX", "MMDM_ASSET_KEY_FROM_PATH_ONLY",
-              BATCH_INJECTION)
+INJECTIONS = ("MMDM_TIMELINE_TIME_BASE",)
 STANDING = re.compile(r"instance_streams=(?P<states>-|[a-z]+(?:,[a-z]+)*) "
                       r"instance_stream_whys=(?P<whys>-|[a-z_]+(?:,[a-z_]+)*)")
 WRITTEN_STREAMS = re.compile(r"vertex_stream_writes=(?P<written>\d+)")
@@ -127,11 +118,11 @@ def the_two_model_project():
     return _PROJECT["path"]
 
 
-def measure(injection=False):
-    label = "t326-" + ("injected" if injection else "plain")
+def measure():
+    label = "t326-plain"
     for name in INJECTIONS:
         os.environ.pop(name, None)
-    host = PortOnAHostWithNoWindow(label, env={BATCH_INJECTION: "1"} if injection else None)
+    host = PortOnAHostWithNoWindow(label)
     try:
         opened = ask(host, "open_project", path=the_two_model_project())
         if not opened.get("ok"):
@@ -153,10 +144,10 @@ def measure(injection=False):
 _RUNS = {}
 
 
-def a_run(injection=False):
-    if injection not in _RUNS:
-        _RUNS[injection] = measure(injection)
-    return _RUNS[injection]
+def a_run():
+    if "plain" not in _RUNS:
+        _RUNS["plain"] = measure()
+    return _RUNS["plain"]
 
 
 def instances_of(run, where):

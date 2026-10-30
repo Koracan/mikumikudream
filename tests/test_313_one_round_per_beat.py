@@ -9,10 +9,9 @@
   入口，各唤醒一轮就是两次白花 —— 这一条判的正是"它们共用一轮"。
 二、一轮的边界：不蒙皮的那一趟付的轮次不超过"每帧两轮"（FK 一轮、物理写回之后一轮）加上建槽那一轮。
 三、工人常驻：并行臂自报的线程"起过几次"正好等于它自己的常驻线程数，而它服务的轮次远多于这个数。
-  反证那一臂（$MMDM_MODEL_THREADS_SPAWN_PER_ROUND=1：每一轮新建线程）交出同样的字节，但起过的线程数
-  每轮都涨 —— 第三条必红并点名两个数。
-四、反证（产品级注入 $MMDM_MODEL_THREADS_SKIN_ROUND=1：蒙皮自己单独一轮）第一条必红，并点名多出来的
-  那一轮正好是每帧一次。
+  反证（改答案里的值）：把起过的线程数写成"每轮都涨"（每一轮新建线程那个形状）—— 第三条必红并点名两个数。
+四、反证（改答案里的值）：把轮次写成"每帧多一轮"（蒙皮自己单独一轮那个形状）—— 第一条必红，并点名多出来的
+  那一轮正好是每帧一次。产品里这两个形状都只剩一条路，从外面伪造不出第二臂，所以两条反证都改成改读数。
 
 读数是产品自报的（求值器自己的 threads / resident / starts / rounds / jobs），不是秒表：这一条不取钟，
 也不判快慢。快慢只有 bench 与那一趟手工对照在记。
@@ -31,7 +30,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 from test_311_the_parallel_arms_hand_over_the_same_bytes import (  # noqa: E402 —— 两臂与样机的唯一一份实现
-    FRAMES, PARALLEL_ENV, SERIAL_ENV, SKIN_ROUND_ENV, SPAWN_ENV, a_run, fold, run_arm, whole)
+    FRAMES, PARALLEL_ENV, SERIAL_ENV, a_run, fold, whole)
 
 SCALE = "small"
 MODELS = 2
@@ -133,37 +132,38 @@ class OneRoundPerBeatAndResidentWorkers(unittest.TestCase):
                  parallel["arm"].get("rounds")))
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_the_pool_that_starts_a_thread_per_round_is_named(self):
+    def test_a_reading_that_starts_a_thread_per_round_is_red(self):
         parallel = with_skin()
-        spawned = run_arm(SCALE, "t311-small-spawn", SPAWN_ENV)
-        red = resident_problems(spawned, "the spawned-rounds run")
-        self.assertTrue(red, "a pool that starts its threads every round and one that keeps them report the same"
-                             " numbers: the reading cannot tell them apart (%r)" % spawned["arm"])
-        self.assertIn("thread(s) in all", " ".join(red), "the red did not name the thread count it read: %s"
-                      % "\n".join(red))
         self.assertEqual(resident_problems(parallel, "the control arm"), [],
                          "the control arm is not green: the counter-proof would spin on nothing")
-        #   这一臂的字节与常驻那一臂相同：红的是线程怎么起，不是结果换了。
-        with open(spawned["bones"], "rb") as left, open(parallel["bones"], "rb") as right:
-            self.assertEqual(left.read(), right.read(),
-                             "the two pools handed over different bone matrices: this counter-proof would be red"
-                             " for a reason that is not the thread count")
-        print("[T313] D: a thread per round -> starts %s over %s round(s), resident %s; the same bytes as the"
-              " resident pool" % (spawned["arm"].get("starts"), spawned["arm"].get("rounds"),
-                                  spawned["arm"].get("resident")))
+        arm = dict(parallel["arm"])
+        starts = whole(arm, "starts", "the control arm")
+        rounds = whole(arm, "rounds", "the control arm")
+        self.assertLess(starts, rounds, "this arm woke its pool %d time(s) over %d round(s), so 'a thread per"
+                                        " round' would not be a different reading" % (starts, rounds))
+        arm["starts"] = str(starts * rounds)
+        red = resident_problems({"arm": arm}, "a reading that starts a thread per round")
+        self.assertTrue(red, "a pool that starts its threads every round and one that keeps them report the same"
+                             " numbers: the reading cannot tell them apart (%r)" % (arm,))
+        self.assertIn("thread(s) in all", " ".join(red), "the red did not name the thread count it read: %s"
+                      % "\n".join(red))
+        print("[T313] D: a thread per round -> starts %s over %s round(s), resident %s"
+              % (arm.get("starts"), arm.get("rounds"), arm.get("resident")))
 
-    def test_the_injection_that_skins_alone_is_red(self):
+    def test_a_reading_that_skins_in_its_own_round_is_red(self):
         no_skin = without_skin()
         skin = with_skin()
-        alone = run_arm(SCALE, "t311-small-skin-round", SKIN_ROUND_ENV)
-        red = round_problems(alone, no_skin, "the injected run")
-        self.assertTrue(red, "the skin pass was woken in a round of its own and no judgement says so: %r vs %r"
-                        % (alone["arm"].get("rounds"), no_skin["arm"].get("rounds")))
-        extra = whole(alone["arm"], "rounds", "the injected run") - whole(no_skin["arm"], "rounds", "the control")
-        self.assertEqual(extra, FRAMES, "the injected run paid %d round(s) more than the control over %d frame(s),"
-                                        " expected exactly one more per frame: %s" % (extra, FRAMES, fold(red[0], 300)))
         self.assertEqual(round_problems(skin, no_skin, "the good run"), [],
                          "the control arm is not green: the counter-proof would spin on nothing")
+        arm = dict(no_skin["arm"])
+        rounds = whole(arm, "rounds", "the control arm")
+        arm["rounds"] = str(rounds + FRAMES)
+        red = round_problems({"arm": arm}, no_skin, "a reading that skins in a round of its own")
+        self.assertTrue(red, "the skin pass was woken in a round of its own and no judgement says so: %r vs %r"
+                        % (arm.get("rounds"), no_skin["arm"].get("rounds")))
+        extra = whole(arm, "rounds", "the reading") - rounds
+        self.assertEqual(extra, FRAMES, "the reading paid %d round(s) more than the control over %d frame(s),"
+                                        " expected exactly one more per frame: %s" % (extra, FRAMES, fold(red[0], 300)))
         print("[T313] E: divergent %s" % fold(red[0], 320))
 
 

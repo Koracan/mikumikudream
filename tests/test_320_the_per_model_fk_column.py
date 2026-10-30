@@ -12,9 +12,8 @@
 二、每一行的逐模型之和逐位等于同一行的 fk 那一格（不是近似、不是"约等于"）：整批那一格就是这几行的和，
    没有第二份计数可以跟它漂开。
 三、换帧那一趟每一份模型各涨一次、同帧连推那一拍一份都不涨（与 fk 那一格同形）。
-四、反证：$MMDM_MODEL_FK_FROZEN=1 把这一列冻成 0（产品自己在打开时打一行 [WARN] ... TEST INJECTION ...）。
-   这时第二条必红并点名判什么 / 期望什么 / 实际拿到什么；同时 fk 那一格一个数都没变，所以这一列不再等于它。
-   两臂的其它格（含每一批的字节摘要 batch）逐位相同：注入只改这一列，不改产品的任何一个字节。
+四、反证：把一份好读数里那一列冻成 0（改答案里的值）。这时第二条必红并点名判什么 / 期望什么 / 实际拿到
+   什么；同一格下面的 fk 那一格一个数都没变，所以这一列不再等于它。
 
 为什么它仍然绿（产品换一种同样正确的写法）：判的是"逐模型的和等于整批那一格"这条关系与"这一拍谁跑了
 FK 那一趟"，不判求值器把那一列存在哪、用什么容器、以什么顺序收；换一份并行调度、把计数收进另一个结构，
@@ -56,16 +55,9 @@ MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 STEPS = 3
 
-#   反证缝：把逐模型 FK 那一列冻成 0（产品级注入，产品自己打 [WARN] 那一行）。
-FK_FROZEN = "MMDM_MODEL_FK_FROZEN"
-INJECTIONS = (FK_FROZEN, "MMDM_REPUBLISH_EVERY_MODEL", "MMDM_MODEL_COUNTS_FROM_THE_BATCH",
-              "MMDM_MODEL_POSE_SERIAL_FROM_THE_BATCH",
-              "MMDM_MODEL_SLOTS_FROM_THE_BATCH", "MMDM_MODEL_THREADS", "MMDM_MODEL_THREADS_SHIFT",
-              "MMDM_MODEL_THREADS_SKIN_ROUND", "MMDM_MODEL_THREADS_WARNINGS_BY_FINISH",
-              "MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS",
-              "MMDM_RESTORE_BYPASS", "MMDM_TAKEOVER_BYPASS")
+INJECTIONS = ("MMDM_MODEL_THREADS",)
 
-#   fk 那一列的邻居：改这一列不许动它们中的任何一个（注入只改一格读数，不改产品的字节）。
+#   fk 那一列的邻居：反证只动那一列，不改它们中的任何一个。
 UNTOUCHED = ("fk", "write_backs", "after_physics", "pose_serial", "skin_count", "skinned_vertices",
              "skin_containers", "bone_matrix_rows", "bone_matrix_bytes", "morph_weight_bytes", "streams", "batch",
              "frames", "beats", "runtime_builds", "sampler_builds")
@@ -120,20 +112,18 @@ def model_count(path):
 _RUNS = {}
 
 
-def a_run(name, injected=False):
+def a_run(name):
     """一趟器械：两份模型的工程，三种"这一拍"各走一遍。"""
-    key = (name, injected)
-    if key in _RUNS:
-        return _RUNS[key]
+    if name in _RUNS:
+        return _RUNS[name]
     project = two_model_project()
-    extra = {FK_FROZEN: "1"} if injected else {}
     reading = instrument.read(UNIT, cwd=ROOT, args=("--project", project, "--frame", "0", "--steps", str(STEPS)),
-                             env=clean_environment(**extra), hint=UNIT_HINT)
+                             env=clean_environment(), hint=UNIT_HINT)
     if reading.returncode != 0:
         raise AssertionError("the instrument ended rc=%d, so this run has no reading to judge:\n%s\n%s"
                              % (reading.returncode, reading.text[-3000:], reading.stderr[-3000:]))
     run = {"rows": reading.keeps(), "stderr": reading.stderr, "models": model_count(project)}
-    _RUNS[key] = run
+    _RUNS[name] = run
     return run
 
 
@@ -252,46 +242,39 @@ class ThePerModelFkColumnTest(unittest.TestCase):
                  if "beats/beat-%d" % STEPS in by_name else None))
 
 
-class TheFreezeIsRedTest(unittest.TestCase):
-    """四：把这一列冻成 0（产品级注入），第二类判据必红，而产品的其它格一个数都不变。"""
+class TheFrozenColumnIsRedTest(unittest.TestCase):
+    """四：把这一列冻成 0（改答案里的值），第二类判据必红，而 fk 那一格一个数都没变。"""
 
     @classmethod
     def setUpClass(cls):
         cls.good = a_run("good")
-        cls.injected = a_run("injected", injected=True)
-
-    def test_the_product_says_the_injection_is_on(self):
-        text = self.injected["stderr"]
-        self.assertIn(FK_FROZEN, text, "the injected arm's stderr does not name %s at all: %r"
-                      % (FK_FROZEN, text[-800:]))
-        self.assertIn("[WARN]", text)
-        self.assertIn("TEST INJECTION", text)
-        print("[T320] D: %s" % [line for line in text.splitlines() if "TEST INJECTION" in line][0][:200])
+        cls.frozen = json.loads(json.dumps(cls.good["rows"]))
+        for row in cls.frozen:
+            row["fk_per_model"] = ",".join("0" for _value in column_of(row, "the frozen reading"))
 
     def test_the_frozen_column_no_longer_sums_to_the_batch_cell(self):
         self.assertEqual(column_problems(self.good["rows"], self.good["models"], "the good run"), [],
                          "the control arm is not green: the counter-proof would spin on nothing")
-        red = column_problems(self.injected["rows"], self.injected["models"], "the injected run")
+        red = column_problems(self.frozen, self.good["models"], "a frozen reading")
         self.assertTrue(red, "a column frozen to 0 while the batch cell keeps counting is still judged as fine")
         self.assertIn("sums to 0", " ".join(red))
-        by_name = rows_by_name(self.injected["rows"])
-        point = by_name["walk/frame-%d" % STEPS]
-        self.assertEqual(sum(column_of(point, "the injected run")), 0)
-        self.assertGreater(point["fk"], 0, "the batch fk cell reads 0 under the injection too: the freeze took the"
+        point = rows_by_name(self.frozen)["walk/frame-%d" % STEPS]
+        self.assertEqual(sum(column_of(point, "a frozen reading")), 0)
+        self.assertGreater(point["fk"], 0, "the batch fk cell reads 0 in the frozen reading too: the freeze took the"
                                            " batch cell with it, so this arm proves nothing")
-        print("[T320] E: injected column %r sums to 0 and fk reads %d -> %s"
-              % (column_of(point, "the injected run"), point["fk"], red[0][:160]))
+        print("[T320] D: frozen column %r sums to 0 and fk reads %d -> %s"
+              % (column_of(point, "a frozen reading"), point["fk"], red[0][:160]))
 
-    def test_the_injection_changes_nothing_but_that_column(self):
+    def test_the_doctored_copy_moves_no_other_cell(self):
         good = rows_by_name(self.good["rows"])
-        injected = rows_by_name(self.injected["rows"])
-        self.assertEqual(sorted(good), sorted(injected), "the two arms do not even report the same points")
+        frozen = rows_by_name(self.frozen)
+        self.assertEqual(sorted(good), sorted(frozen), "the two readings do not even report the same points")
         for name in sorted(good):
             for cell in UNTOUCHED:
-                self.assertEqual(good[name][cell], injected[name][cell],
-                                 "the injection moved %r at %r (%r -> %r): it is a reading seam, it must not change"
-                                 " one byte of the product" % (cell, name, good[name][cell], injected[name][cell]))
-        print("[T320] F: %d point(s) x %d cell(s) identical, only fk_per_model differs"
+                self.assertEqual(good[name][cell], frozen[name][cell],
+                                 "the doctored reading moved %r at %r (%r -> %r): only fk_per_model is changed"
+                                 % (cell, name, good[name][cell], frozen[name][cell]))
+        print("[T320] E: %d point(s) x %d cell(s) identical, only fk_per_model differs"
               % (len(good), len(UNTOUCHED)))
 
 

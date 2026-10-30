@@ -67,11 +67,7 @@ TMP = tmp_root.tmp_dir("t289-identity-table")
 CLI = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 MODEL = os.path.join("assets", "fixtures", "single-joint-pendulum.pmx")
 MOTION = os.path.join("assets", "fixtures", "single-joint-pendulum.vmd")
-INJECTIONS = ("MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS",
-              "MMDM_RESTORE_BYPASS", "MMDM_TAKEOVER_BYPASS", "MMDM_TIMELINE_CACHE_CORRUPT",
-              "MMDM_TIMELINE_TIME_BASE", "MMDM_MODEL_IDENTITY_FROM_POSITION", "MMDM_MODEL_COUNTS_FROM_THE_BATCH",
-              "MMDM_MODEL_SLOTS_FROM_THE_BATCH", "MMDM_MODEL_POSE_SERIAL_FROM_THE_BATCH",
-              "MMDM_CACHE_COUNTS_FROM_THE_BATCH", "MMDM_SKIN_SERIAL_FROZEN")
+INJECTIONS = ("MMDM_TIMELINE_TIME_BASE",)
 
 #: 这一批点名的十四个身份（包含式：多出来的行不判，少一个就是红）。
 WANTED = ("edit_version", "model_edit_version", "gesture_version", "pose_serial", "asset_identity",

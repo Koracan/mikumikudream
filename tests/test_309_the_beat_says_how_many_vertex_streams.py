@@ -11,7 +11,7 @@
 一、这一格在：同一句话里报得出它，而且它与合计、与逐模型那几行是同一个数（同一次写入只记一处，三格都是
    那条记录的读者）。
 二、什么都不动的那一拍读 0；只动模型 1 的那一拍读 1（不是 2）。
-三、反证（产品级注入 $MMDM_VIEWPORT_POSE_IDENTITY_FROM_THE_BATCH=1）：逐实例身份退回整批号，第二条必红。
+三、反证（改答案里的值）：把那一句读数里的那一格改大（"两份都写"那个形状），第二条必红。
 四、反证（改答案里的值）：把一份好读数里那一格改成 2，第二条必红。
 
 期望值从哪来：场景里有几份模型由读数自己那两格（instances / model_order）回答；"这一根骨没有轨"由动作文件
@@ -50,13 +50,7 @@ BONE = "\u68d2"
 FRAME = 5
 POSITION = "0.1,0,0"
 SECOND_IDENTITY = "#2"
-BATCH_INJECTION = "MMDM_VIEWPORT_POSE_IDENTITY_FROM_THE_BATCH"
-INJECTIONS = ("MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS",
-              "MMDM_RESTORE_BYPASS", "MMDM_TAKEOVER_BYPASS", "MMDM_TIMELINE_CACHE_CORRUPT",
-              "MMDM_TIMELINE_TIME_BASE", "MMDM_MODEL_IDENTITY_FROM_POSITION",
-              "MMDM_MODEL_COUNTS_FROM_THE_BATCH", "MMDM_MODEL_SLOTS_FROM_THE_BATCH",
-              "MMDM_MODEL_POSE_SERIAL_FROM_THE_BATCH", "MMDM_VIEWPORT_POSE_IDENTITY",
-              "MMDM_VIEWPORT_CORRUPT_VERTEX", "MMDM_ASSET_KEY_FROM_PATH_ONLY", BATCH_INJECTION)
+INJECTIONS = ("MMDM_TIMELINE_TIME_BASE",)
 #: 这一票要判的那一格，连同它旁边那两格（同一个来源的三个读者）。
 THE_THREE_CELLS = re.compile(r"skin_count=(?P<count>\d+) skin_count_by_model=(?P<rows>-|[0-9]+(?:,[0-9]+)*) "
                              r"vertex_stream_writes=(?P<written>\d+)")
@@ -114,12 +108,12 @@ def the_two_model_project():
     return _PROJECT["path"]
 
 
-def measure(injection=False):
+def measure():
     """两模型工程：读两拍 -> 给模型 1 写一个键 -> 再读一拍。"""
-    label = "t309-" + ("injected" if injection else "plain")
+    label = "t309-plain"
     for name in INJECTIONS:
         os.environ.pop(name, None)
-    host = PortOnAHostWithNoWindow(label, env={BATCH_INJECTION: "1"} if injection else None)
+    host = PortOnAHostWithNoWindow(label)
     try:
         opened = ask(host, "open_project", path=the_two_model_project())
         if not opened.get("ok"):
@@ -141,10 +135,10 @@ def measure(injection=False):
 _RUNS = {}
 
 
-def a_run(injection=False):
-    if injection not in _RUNS:
-        _RUNS[injection] = measure(injection)
-    return _RUNS[injection]
+def a_run():
+    if "plain" not in _RUNS:
+        _RUNS["plain"] = measure()
+    return _RUNS["plain"]
 
 
 def one_number_problems(reading, where):
@@ -212,7 +206,7 @@ class TheBeatSaysHowManyVertexStreamsItWroteTest(unittest.TestCase):
 
 
 class TheWholeBatchIdentityGoesRedTest(unittest.TestCase):
-    """三、四：反证两臂。"""
+    """三、四：反证（改答案里的值）。"""
 
     def test_a_doctored_cell_is_red(self):
         good = a_run()

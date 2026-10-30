@@ -12,13 +12,11 @@
 二、命中之后世界停在别处，而读数说得出来：帧号是退回来的那一帧、世界那一格是它真正站着的那一帧、
    "世界站在这一帧上"为假；下一个缓存答不了的帧才让世界跑过去。
 三、`--no-frame-cache` 与开着缓存逐位相同（缓存只是加速：它不改一个字节），缓存那一格自己说它是 off。
-四、同一帧上改一根骨之后立刻读：那一帧不再判成命中，装配拿到的六格等于"编辑之后从头跑到那一帧"的那一份，
-   并且与编辑之前那一份不同（否则这一条判的是空气）。
-五、反证（产品级）：`$MMDM_TIMELINE_CACHE_CORRUPT=stale-pose` 让命中交回旧的驻留姿态（改前那一版命中
-   什么都不做），第一条与二条必红并点名是那几格动了；同一份判据在不注入时是绿的。
-
-另外一条反证沿用既有的 `$MMDM_TIMELINE_CACHE_CORRUPT=off-by-one`：它把上一帧那一条连身份一起当成这一帧的，
-所以那一条由 `cache_mismatch` 当场点名（test_15 判）。
+四、同一帧上写一根骨之后立刻读：那一帧不再判成命中，装配拿到的六格等于"编辑之后从头跑到那一帧"的那一份，
+   并且与编辑之前那一份不同（否则这一条判的是空气）。那一笔键由产品自己的门写下去（`--edit-key`，
+   它在自报里印一行 "THIS RUN WAS ASKED FOR ONE KEY"）。
+五、反证（改答案里的值）：把命中的那几格换成**另一帧**交出来的那几格（"命中交回别处的画面"那个形状），
+   第一条的判词必红并点名动过的流；把编辑之后那一帧换成编辑之前那一份，第四条必红。
 
 判不了什么
 
@@ -26,6 +24,7 @@
 - 不判缓存的内存上限：这一批按帧号索引、一条也不挤出去，代价写在票面的"判不了什么"里。
 - 不判世界重放被省掉：命中不推世界，但那不省掉世界——它是票 09 的另一半。
 """
+import copy
 import json
 import os
 import subprocess
@@ -47,6 +46,7 @@ MODEL = os.path.join(FIXTURES, "content-rich.pmx")
 MOTION = os.path.join(FIXTURES, "content-rich.vmd")
 EDIT_MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 EDIT_MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
+INJECTIONS = ("MMDM_TIMELINE_TIME_BASE",)
 
 # 这一份动作到第 620 帧：退回来的那一段有一百帧深，够看出"重放计数不涨"
 BACK = 500
@@ -54,16 +54,14 @@ DEEP = 600
 NEXT = 601
 EDIT_FRAME = 5
 EDIT_WRITE = 3
+#   写下去的那一笔键：站在第 EDIT_WRITE 帧上写第 EDIT_WRITE 帧的键（骨表 0 全ての親 / 1 支点 / 2 棒 / 3 先端）。
+EDITED_BONE = "\u652f\u70b9"
+EDIT_SHIFT = "0.1,0.2,0.3"
+EDIT_KEY = "%d:%d:%s:%s" % (EDIT_WRITE, EDIT_WRITE, EDITED_BONE, EDIT_SHIFT)
+ONE_KEY_LINE = "THIS RUN WAS ASKED FOR ONE KEY"
 
 POSE_CELLS = ("bone_sha256", "world_sha256", "local_sha256", "vertex_sha256", "normal_sha256", "pose_sha256",
               "digest")
-CACHE_CORRUPT = "MMDM_TIMELINE_CACHE_CORRUPT"
-WRITE_EDIT = "MMDM_TIMELINE_WRITE_EDIT"
-INJECTIONS = (CACHE_CORRUPT, "MMDM_TIMELINE_TIME_BASE", WRITE_EDIT, "MMDM_TIMELINE_SHRINK_LAST_FRAME",
-              "MMDM_TIMELINE_WEAKEN_REBUILD_JUDGMENT", "MMDM_PHYSICS_NO_INERTIA_UPDATE",
-              "MMDM_PHYSICS_SNAPSHOT_NUDGE", "MMDM_MODEL_COUNTS_FROM_THE_BATCH")
-STALE_POSE_ARM = "stale-pose"
-STALE_ENTRY_ARM = "stale-entry"
 
 
 def fold(text, limit=1400):
@@ -279,41 +277,29 @@ class TheCacheOffChangesNoByteTest(unittest.TestCase):
 
 
 class TheEditUnderTheCacheTest(unittest.TestCase):
-    """同一帧上改一根骨之后立刻读：那一帧不再判成命中，拿到的是编辑之后那一份姿态。"""
+    """同一帧上写一根骨之后立刻读：那一帧不再判成命中，拿到的是编辑之后那一份姿态。"""
 
     @classmethod
     def setUpClass(cls):
         simple = {"model": EDIT_MODEL, "motion": EDIT_MOTION}
-        cls.proc_plain, cls.plain = timeline_dump("edit-plain", "--scrub",
-                                                  "%d,%d,%d" % (EDIT_FRAME, EDIT_WRITE, EDIT_FRAME),
-                                                  "--digest", str(EDIT_FRAME), **simple)
-        cls.proc_edit, cls.edit = timeline_dump("edit-read", "--scrub",
-                                                "%d,%d,%d" % (EDIT_FRAME, EDIT_WRITE, EDIT_FRAME),
-                                                "--digest", str(EDIT_FRAME), env={WRITE_EDIT: str(EDIT_WRITE)},
-                                                **simple)
-        #   同一条路、同一份注入，只把缓存关掉：这一臂是"编辑之后那一帧该长什么样"的答案本身。
-        cls.proc_off, cls.off = timeline_dump("edit-off", "--scrub",
-                                              "%d,%d,%d" % (EDIT_FRAME, EDIT_WRITE, EDIT_FRAME), "--no-frame-cache",
-                                              "--digest", str(EDIT_FRAME), env={WRITE_EDIT: str(EDIT_WRITE)},
-                                              **simple)
-        cls.proc_stale, cls.stale = timeline_dump("edit-stale", "--scrub",
-                                                  "%d,%d,%d" % (EDIT_FRAME, EDIT_WRITE, EDIT_FRAME),
-                                                  "--digest", str(EDIT_FRAME),
-                                                  env={WRITE_EDIT: str(EDIT_WRITE), CACHE_CORRUPT: STALE_ENTRY_ARM},
+        steps = "%d,%d,%d" % (EDIT_FRAME, EDIT_WRITE, EDIT_FRAME)
+        cls.proc_plain, cls.plain = timeline_dump("edit-plain", "--scrub", steps, "--digest", str(EDIT_FRAME),
                                                   **simple)
-        #   写了一个键的那两臂是红的（产品自己把"切帧写了编辑数据"报成失败）—— 那是注入自己的账，记下它，
-        #   读数照读：这一条判的是那一帧的姿态，不是这一次跑得干不干净。
+        cls.proc_edit, cls.edit = timeline_dump("edit-read", "--scrub", steps, "--digest", str(EDIT_FRAME),
+                                                "--edit-key", EDIT_KEY, **simple)
+        #   同一条路、同一个键，只把缓存关掉：这一臂是"编辑之后那一帧该长什么样"的答案本身。
+        cls.proc_off, cls.off = timeline_dump("edit-off", "--scrub", steps, "--no-frame-cache",
+                                              "--digest", str(EDIT_FRAME), "--edit-key", EDIT_KEY, **simple)
         for label, proc, data in (("the run that wrote nothing", cls.proc_plain, cls.plain),
                                   ("the run that wrote a key", cls.proc_edit, cls.edit),
-                                  ("the same walk with the cache off", cls.proc_off, cls.off),
-                                  ("the injected run", cls.proc_stale, cls.stale)):
-            if data is None or proc.returncode not in (0, 1):
+                                  ("the same walk with the cache off", cls.proc_off, cls.off)):
+            if proc.returncode != 0 or data is None:
                 raise AssertionError("%s did not run (rc=%s): %s"
                                      % (label, proc.returncode, fold(proc.stdout + proc.stderr)))
         for label, data in (("the run that wrote a key", cls.edit), ("the run with the cache off", cls.off)):
-            if not any(WRITE_EDIT in line and "TEST INJECTION" in line for line in data.get("log") or []):
-                raise AssertionError("%s did not carry the injection's own line, so it is not the run this"
-                                     " criterion means: %r" % (label, (data.get("log") or [])[:2]))
+            if not any(ONE_KEY_LINE in line for line in data.get("log") or []):
+                raise AssertionError("%s did not carry the product's own line about the key it was asked for, so it"
+                                     " is not the run this criterion means: %r" % (label, (data.get("log") or [])[:2]))
         print("[T297] the edit: before it %s | after it %s | the same walk with the cache off %s"
               % (cells_text(pose_cells(sample_at(cls.plain, EDIT_FRAME))),
                  cells_text(pose_cells(sample_at(cls.edit, EDIT_FRAME))),
@@ -337,27 +323,26 @@ class TheEditUnderTheCacheTest(unittest.TestCase):
                          " produces with the cache off (%r vs %r)"
                          % (digest_of(self.edit, EDIT_FRAME), digest_of(self.off, EDIT_FRAME)))
 
-    def test_the_counter_proof_answers_with_the_pose_from_before_the_edit(self):
-        injected = sample_at(self.stale, EDIT_FRAME)
-        self.assertEqual(injected.get("cache"), "hit",
-                         "the injection did not take effect: the frame the edit data moved under was not answered"
-                         " from the entry - %s" % fold(json.dumps(injected))[:600])
-        before = sample_at(self.plain, EDIT_FRAME)
-        moved = moved_cells(pose_cells(injected), pose_cells(sample_at(self.edit, EDIT_FRAME)))
-        self.assertTrue(moved,
-                        "an entry the edit data moved under still answers the frame the edit produced, so the"
-                        " criterion above is blind to it: %s" % cells_text(pose_cells(injected)))
-        print("[T297] the injected read moved %r" % (moved,))
-        self.assertEqual(moved_cells(pose_cells(injected), pose_cells(before)), [],
-                         "the injected read does not answer the frame as it was before the edit, so it is not the"
-                         " counter-proof this criterion means: %s vs %s"
-                         % (cells_text(pose_cells(injected)), cells_text(pose_cells(before))))
+    def test_a_reading_that_answers_from_before_the_edit_is_red(self):
+        doctored = copy.deepcopy(self.edit)
+        victim = sample_at(doctored, EDIT_FRAME)
+        before = sample_at(self.plain, EDIT_FRAME, 0)
+        self.assertTrue(pose_cells(before), "the run that wrote nothing carries no picture for frame %d, so there is"
+                                            " nothing to put in place of the edited one" % EDIT_FRAME)
+        victim["frames"] = copy.deepcopy(before["frames"])
+        moved = moved_cells(pose_cells(victim), pose_cells(sample_at(self.off, EDIT_FRAME)))
+        self.assertTrue(moved, "a hit that answers with the picture from before the edit is still judged as the"
+                               " edited frame: %s" % cells_text(pose_cells(victim)))
+        self.assertIn("vertex_sha256", moved,
+                      "the red does not name the skinned vertices (it moved %r): 'the entry is the pre-edit one'"
+                      " has to show in the picture" % (moved,))
+        print("[T297] the pre-edit entry moved %r" % (moved,))
 
     def test_the_edit_really_moved_the_bytes_of_that_frame(self):
         plain = sample_at(self.plain, EDIT_FRAME)
         edited = sample_at(self.edit, EDIT_FRAME)
         self.assertNotEqual(pose_cells(plain), pose_cells(edited),
-                            "the key the injection wrote did not change frame %d at all, so the criterion above"
+                            "the key this run was asked for did not change frame %d at all, so the criterion above"
                             " compares two identical frames and judges nothing: %s"
                             % (EDIT_FRAME, cells_text(pose_cells(edited))))
         self.assertNotEqual(sample_at(self.plain, EDIT_FRAME)["edit_identity"],
@@ -366,49 +351,44 @@ class TheEditUnderTheCacheTest(unittest.TestCase):
                             " the same one")
 
 
-class TheCounterProofTest(unittest.TestCase):
-    """产品级反证：命中直接返回旧的驻留姿态（改前那一版命中什么都不做）。"""
+class TheHitThatHandsOverAnotherFrameTest(unittest.TestCase):
+    """一二的独立反证：把命中交回的那几格换成另一帧的，第一条必红。"""
 
     @classmethod
     def setUpClass(cls):
-        cls.proc, cls.data = timeline_dump("counter-proof", "--scrub", "%d,%d,%d" % (BACK, DEEP, BACK),
-                                           "--digest", str(BACK), env={CACHE_CORRUPT: STALE_POSE_ARM})
-        cls.proc_control, cls.control = timeline_dump("counter-proof-control", "--scrub",
-                                                      "%d,%d,%d" % (BACK, DEEP, BACK), "--digest", str(BACK))
-        for label, proc, data in (("the injected run", cls.proc, cls.data),
-                                  ("the control", cls.proc_control, cls.control)):
+        cls.proc_straight, cls.straight = timeline_dump("counter-straight", "--scrub", str(BACK),
+                                                        "--digest", str(BACK))
+        #   另一帧那几格也在这一趟里：命中的反证要拿"别处的画面"换进来，别处得先有画面。
+        cls.proc_cached, cls.cached = timeline_dump("counter-cached", "--scrub", "%d,%d,%d" % (BACK, DEEP, BACK),
+                                                    "--digest", "%d,%d" % (BACK, DEEP))
+        for label, proc, data in (("the cached run", cls.proc_cached, cls.cached),
+                                  ("the straight run", cls.proc_straight, cls.straight)):
             if proc.returncode != 0 or data is None:
-                raise AssertionError("%s did not run (rc=%s): %s\n%s"
-                                     % (label, proc.returncode, fold(proc.stdout + proc.stderr),
-                                        fold(json.dumps(data))[:600]))
-        print("[T297] the injected hit: %s | the control hit: %s"
-              % (cells_text(pose_cells(sample_at(cls.data, BACK))),
-                 cells_text(pose_cells(sample_at(cls.control, BACK)))))
+                raise AssertionError("%s did not run (rc=%s): %s"
+                                     % (label, proc.returncode, fold(proc.stdout + proc.stderr)))
 
-    def test_the_injection_is_loud(self):
-        self.assertTrue(any(CACHE_CORRUPT in line and STALE_POSE_ARM in line and "TEST INJECTION" in line
-                            for line in self.data.get("log") or []),
-                        "no line named that this is a test injection while the injection was in effect: %r"
-                        % (self.data.get("log") or [])[-3:])
+    def test_the_control_hit_answers_the_frame_itself(self):
+        hit = pose_cells(sample_at(self.cached, BACK))
+        self.assertEqual(sample_at(self.cached, BACK).get("cache"), "hit",
+                         "this run carries no hit to counter-prove: %r" % (sample_at(self.cached, BACK),))
+        self.assertEqual(moved_cells(hit, pose_cells(sample_at(self.straight, BACK))), [],
+                         "the un-doctored hit already answers with another frame: %s"
+                         % cells_text(hit))
 
-    def test_the_control_arm_is_green(self):
-        hit = sample_at(self.control, BACK)
-        self.assertEqual(hit.get("cache"), "hit", hit)
-        self.assertEqual(moved_cells(pose_cells(hit), pose_cells(sample_at(self.control, BACK, 0))), [],
-                         "the un-injected hit already answers with another frame: %s vs %s"
-                         % (cells_text(pose_cells(hit)), cells_text(pose_cells(sample_at(self.control, BACK, 0)))))
-
-    def test_the_injected_hit_answers_another_frames_picture(self):
-        injected = pose_cells(sample_at(self.data, BACK))
-        control = pose_cells(sample_at(self.control, BACK))
-        moved = moved_cells(injected, control)
-        self.assertTrue(moved,
-                        "a hit that returns the pose the session still holds answers the frame itself any more, so"
-                        " the criterion above is blind to it: %s" % cells_text(injected))
-        print("[T297] the counter-proof moved %r" % (moved,))
+    def test_a_hit_that_answers_another_frames_picture_is_red(self):
+        doctored = copy.deepcopy(self.cached)
+        victim = sample_at(doctored, BACK)
+        elsewhere = sample_at(doctored, DEEP)
+        self.assertTrue(pose_cells(elsewhere), "this run carries no picture for frame %d, so there is nothing to put"
+                                               " in the hit's place" % DEEP)
+        victim["frames"] = copy.deepcopy(elsewhere["frames"])
+        moved = moved_cells(pose_cells(victim), pose_cells(sample_at(self.cached, BACK)))
+        self.assertTrue(moved, "a hit that returns another frame's picture is still judged as the frame itself, so"
+                               " the criterion above is blind to it: %s" % cells_text(pose_cells(victim)))
         self.assertIn("vertex_sha256", moved,
-                      "the counter-proof did not move the skinned vertices (it moved %r): 'the hit hands back the"
-                      " old pose' has to show in the picture" % (moved,))
+                      "the counter-proof did not move the skinned vertices (it moved %r): 'the hit hands back"
+                      " another frame' has to show in the picture" % (moved,))
+        print("[T297] a hit answering frame %d moved %r" % (DEEP, moved))
 
 
 if __name__ == "__main__":

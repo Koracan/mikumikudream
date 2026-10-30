@@ -16,10 +16,8 @@
 四、摘要行加列不改形状：既有那几列（model=/motion=/frames/fps=/requests=/evaluations=/cache_hits=/
    cache_misses=/rewinds=/frame_cache=/edit_unchanged=/edit_records=）一字不动、次序不变，新列只加在末尾；
    每一帧的 frame_identity 仍是那七格（frame/start/preview/open/edit/bones/vertices），一格不多。
-五、反证两臂：
-   a) 产品级注入 $MMDM_MODEL_COUNTS_FROM_THE_BATCH=1：每一行改报整批的数（模型 0 那一格从 1 涨成 2），
-      第二条与第三条必红并点名模型 0；同一份判据在不注入时是绿的，所以红的不是判据本身。
-   b) 把一份好读数里的模型 0 那一格改大（改答案里的值）：第二条必红，红里点名模型 0。
+五、反证：把一份好读数里的模型 0 那一格改大（改答案里的值）：第二条与第三条必红并点名模型 0，而同一份
+   判据在真读数上是绿的，所以红的不是判据本身。
 
 期望值从哪来：模型有几份由工程文件自己那几段回答（test_248 的 model_segments 读的就是产品写下的字节），
 "一次开会话每份模型各建一次"由产品自报的整批数回答，不是本模块自己算的。
@@ -57,11 +55,7 @@ MODEL = os.path.join("assets", "fixtures", "single-joint-pendulum.pmx")
 MOTION = os.path.join("assets", "fixtures", "single-joint-pendulum.vmd")
 SECOND_IDENTITY = 2
 SHIFT = "2.5"
-#   注入：每一行改报整批的数（反证那一臂用它把"逐模型"换回"整批一个号"）。
-BATCH_INJECTION = "MMDM_MODEL_COUNTS_FROM_THE_BATCH"
-INJECTIONS = ("MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS",
-              "MMDM_RESTORE_BYPASS", "MMDM_TAKEOVER_BYPASS", "MMDM_TIMELINE_CACHE_CORRUPT",
-              "MMDM_TIMELINE_TIME_BASE", "MMDM_MODEL_IDENTITY_FROM_POSITION", BATCH_INJECTION)
+INJECTIONS = ("MMDM_TIMELINE_TIME_BASE",)
 
 #   摘要行里既有那几列，一字不改、次序不变（票面：加列不改形状）。
 EXISTING_COLUMNS = ("model=", "motion=", "frames ", "fps=", "requests=", "evaluations=", "cache_hits=",
@@ -129,16 +123,15 @@ def two_model_project():
 _RUNS = {}
 
 
-def a_run(injection=False, frames=("0", "1", "0")):
+def a_run(frames=("0", "1", "0")):
     """两模型那一趟：同一份工程、同一条 scrub 串，读的是产品自己写下的报告与它印的摘要行。"""
-    key = (injection, frames)
+    key = frames
     if key in _RUNS:
         return _RUNS[key]
     project = two_model_project()
-    report = work("two-models%s.timeline.json" % ("-injected" if injection else ""))
-    env = {BATCH_INJECTION: "1"} if injection else {}
+    report = work("two-models.timeline.json")
     proc = run_cli("timeline_dump", "--project-load", project, "--scrub", ",".join(frames),
-                   "--output", report, env_extra=env)
+                   "--output", report)
     if proc.returncode != 0:
         raise AssertionError("the dump of the two-model project ended rc=%d, so the counts this module judges were"
                              " never written:\n%s\n%s" % (proc.returncode, proc.stdout, proc.stderr))
@@ -286,49 +279,26 @@ class ThePerModelRebuildCountsTest(unittest.TestCase):
 
 
 class TheCountsCanGoRedTest(unittest.TestCase):
-    """五：反证两臂 —— 整批一个号那种写法（产品级注入）与改过一份读数。"""
+    """五：反证 —— 把一份好读数里模型 0 那一格改大（改答案里的值）。"""
 
     @classmethod
     def setUpClass(cls):
         cls.good = a_run()
-        cls.injected = a_run(injection=True)
         cls.instances = cls.good["instances"]
-
-    def test_the_injection_that_reports_the_batch_count_is_red(self):
-        problems = []
-        injected = self.injected["document"]
-        rows = rows_of(injected, "the injected run")
-        if len(rows) != self.instances:
-            problems.append("the injected run does not even keep one row per model (%d rows, %d models)"
-                            % (len(rows), self.instances))
-        total = injected.get("model_usage_totals", {}).get("runtime_builds")
-        first = rows[0]["runtime_builds"] if rows else None
-        if first != total:
-            problems.append("the injection is on ($%s=1) and model 0 still reports its own count (%r, the batch"
-                            " total is %r): this arm would pass while the injection is not actually in effect"
-                            % (BATCH_INJECTION, first, total))
-        self.assertEqual(problems, [], "\n".join(problems))
-
-        #   同一份判据：不注入时它是绿的，注入了必须红并点名模型 0。
-        self.assertEqual(per_model_problems(self.good["document"], self.instances, "the good run"), [],
-                         "the control arm is not green: the counter-proof would spin on nothing")
-        red = per_model_problems(injected, self.instances, "the injected run")
-        self.assertTrue(red, "one count for the whole batch still passes as one per model: the per-model ledger"
-                             " is judged by nothing")
-        self.assertIn("model 0", " ".join(red))
-        self.assertEqual(total_problems(injected, "the injected run") != [], True,
-                         "the batch number and the sum of the rows disagree under the injection and no judgement"
-                         " says so")
-        print("[T287] D: injected rows %r vs the batch %r -> %s"
-              % ([row["runtime_builds"] for row in rows], total, red[0][:160]))
 
     def test_a_doctored_reading_of_one_model_is_red(self):
         document = json.loads(json.dumps(self.good["document"]))
         document["model_usage"][0]["runtime_builds"] = 2
+        self.assertEqual(per_model_problems(self.good["document"], self.instances, "the good run"), [],
+                         "the control arm is not green: the counter-proof would spin on nothing")
         red = per_model_problems(document, self.instances, "a doctored reading")
         self.assertTrue(red, "a reading that says model 0 was rebuilt twice is still judged as fine")
         self.assertIn("model 0", " ".join(red))
-        print("[T287] E: %s" % red[0][:160])
+        batches = total_problems(document, "a doctored reading")
+        self.assertTrue(batches, "the row that grew and the batch total it is the sum of disagree, and no"
+                                 " judgement says so: the batch number is judged by nothing")
+        self.assertIn("sum to", " ".join(batches))
+        print("[T287] D: %s | %s" % (red[0][:160], batches[0][:160]))
 
 
 if __name__ == "__main__":

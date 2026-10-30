@@ -15,7 +15,7 @@
 六、骨型控制器在控制器组里不出现第二行（同名的一根骨仍然只是一行骨）。
 
 反证打在哪几条上，逐条在用例里点名：把骨名那条轨道也当成控制器行（读数的拷贝）、
-把"画出来的"那一侧丢掉控制器（$MMDM_OVERLAY_SKIP_CONTROLLERS=1 这条注入）、
+把"画出来的"那一侧丢掉控制器（读数的拷贝：控制器标记数写成 0，而点得中的候选还是四份）、
 把残差那一格改大（产品读数的拷贝）。改的都是判据的输入，仓里的字节一个字都不动。
 
 判不了什么，先写清楚：
@@ -62,9 +62,6 @@ DRAG_PIXELS = 20.0
 APART = 20.0
 # 画与点这一对：产品自报的标记半径就是拾取用的那个数。
 MARKER_RADIUS = 7.5
-SKIP_INJECTION = "MMDM_OVERLAY_SKIP_CONTROLLERS"
-
-INJECTIONS = (SKIP_INJECTION,)
 
 
 def work(name):
@@ -80,25 +77,20 @@ def fold(text, limit=1400):
     return joined[:limit]
 
 
-def run_cli(*argv, env=None):
+def run_cli(*argv):
     if not os.path.isfile(MMDM):
         raise unittest.SkipTest("the product %s is missing; build it with: mise run build" % MMDM)
-    base = dict(os.environ)
-    for name in INJECTIONS:
-        base.pop(name, None)
-    for name, value in (env or {}).items():
-        base[name] = value
     return subprocess.run([MMDM, *argv], cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", env=base)
+                          errors="replace")
 
 
-def gizmo(name, ops, env=None, frame=FRAME):
+def gizmo(name, ops, frame=FRAME):
     path = work(name)
     argv = ["gizmo_dump", "--output", path, "--model", MODEL, "--motion", MOTION,
             "--viewport-size", VIEWPORT, "--frame", str(frame)]
     for op in ops:
         argv += ["--op", op]
-    proc = run_cli(*argv, env=env)
+    proc = run_cli(*argv)
     if proc.returncode != 0:
         raise AssertionError("gizmo_dump refused %r (rc=%d): %s" % (ops, proc.returncode, fold(proc.stdout + proc.stderr)))
     if not os.path.isfile(path):
@@ -466,8 +458,6 @@ class TheMarkerThatIsPickedIsTheMarkerThatIsDrawnTest(unittest.TestCase):
         cls.bone = others[0]
         cls.bone_pixel = marker_pixel(cls.bone)
         cls.on_the_bone = gizmo("pick-bone.json", ["controllers", "pick:%.1f,%.1f" % cls.bone_pixel])
-        cls.skipped = gizmo("skip-controllers.json", ["controllers", "pick:%.1f,%.1f" % cls.pixel],
-                            env={SKIP_INJECTION: "1"})
         cls.outside = gizmo("pick-outside.json", ["controllers", "pick:%.1f,%.1f"
                                                   % (cls.pixel[0] + MARKER_RADIUS + 3.0, cls.pixel[1])])
 
@@ -505,9 +495,18 @@ class TheMarkerThatIsPickedIsTheMarkerThatIsDrawnTest(unittest.TestCase):
 
     def test_counter_evidence_a_drawn_side_that_drops_controllers_is_caught(self):
         self.assertEqual(drawn_and_picked_problems(self.probe), [], "precondition: the untouched session is one thing")
-        problems = drawn_and_picked_problems(self.skipped)
-        print("[T243] with %s=1: %r" % (SKIP_INJECTION, problems))
-        self.assertTrue(problems, "a run that paints no controller marker and still picks them stayed green:"
+        doctored = json.loads(json.dumps(self.probe))
+        marked = 0
+        for result in doctored.get("results") or []:
+            if result.get("kind") == "controllers":
+                result["controller_markers"] = 0
+                marked += 1
+                break
+        self.assertEqual(marked, 1, "this reading carries no 'controllers' op to change (it holds %r)"
+                         % ([result.get("kind") for result in doctored.get("results") or []],))
+        problems = drawn_and_picked_problems(doctored)
+        print("[T243] painted 0 of %d controller(s): %r" % (len(controller_candidates(self.probe)), problems))
+        self.assertTrue(problems, "a reading that paints no controller marker and still picks them stayed green:"
                                   " 'what is painted is what is picked' would not hold here")
         self.assertIn("painted", " ".join(problems),
                       "the red does not say the painted and the picked sides disagree: %r" % (problems,))

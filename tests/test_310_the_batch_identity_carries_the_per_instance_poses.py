@@ -15,8 +15,8 @@
 三、只动模型 1：模型 1 那一格不变、模型 2 那一格前进；什么都不动时整串一个字不动。
 四、前八格的值仍是它们的形状：instances: 等于场景里的实例数，vertices:/indices: 等于资产那两格乘实例数
    （期望值来自产品自己对这份资产报的顶点与索引数，不是本模块自己写的常数）。
-五、反证（产品级注入 $MMDM_VIEWPORT_POSE_IDENTITY_FROM_THE_BATCH=1）：逐实例身份退回整批号，第三条必红；
-   反证（改答案里的值）：把模型 1 那一格改大，第三条必红。
+五、反证（改答案里的值）：把那一列里模型 1 那一格改大，第三条必红；另一条把逐实例那一列退回整批号
+   （"两份都说同一个姿态号"那个形状），第三条必红。
 
 判不了什么
 
@@ -53,13 +53,7 @@ BONE = "\u68d2"
 FRAME = 5
 POSITION = "0.1,0,0"
 SECOND_IDENTITY = "#2"
-BATCH_INJECTION = "MMDM_VIEWPORT_POSE_IDENTITY_FROM_THE_BATCH"
-INJECTIONS = ("MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS",
-              "MMDM_RESTORE_BYPASS", "MMDM_TAKEOVER_BYPASS", "MMDM_TIMELINE_CACHE_CORRUPT",
-              "MMDM_TIMELINE_TIME_BASE", "MMDM_MODEL_IDENTITY_FROM_POSITION",
-              "MMDM_MODEL_COUNTS_FROM_THE_BATCH", "MMDM_MODEL_SLOTS_FROM_THE_BATCH",
-              "MMDM_MODEL_POSE_SERIAL_FROM_THE_BATCH", "MMDM_VIEWPORT_POSE_IDENTITY",
-              "MMDM_VIEWPORT_CORRUPT_VERTEX", "MMDM_ASSET_KEY_FROM_PATH_ONLY", BATCH_INJECTION)
+INJECTIONS = ("MMDM_TIMELINE_TIME_BASE",)
 #: 前八格是产品一直有的那八个域（票 05 之前的那八个），第九个是这一票新加的那一列。
 THE_EIGHT = ("frame", "start", "preview", "pose", "edit", "instances", "vertices", "indices")
 NEW_COLUMN = "poses"
@@ -170,12 +164,12 @@ def the_two_model_project():
     return _PROJECT["path"]
 
 
-def measure(injection=False):
+def measure():
     """两模型工程：读两拍 -> 给模型 1 写一个键 -> 再读一拍。"""
-    label = "t310-" + ("injected" if injection else "plain")
+    label = "t310-plain"
     for name in INJECTIONS:
         os.environ.pop(name, None)
-    host = PortOnAHostWithNoWindow(label, env={BATCH_INJECTION: "1"} if injection else None)
+    host = PortOnAHostWithNoWindow(label)
     try:
         opened = ask(host, "open_project", path=the_two_model_project())
         if not opened.get("ok"):
@@ -197,10 +191,10 @@ def measure(injection=False):
 _RUNS = {}
 
 
-def a_run(injection=False):
-    if injection not in _RUNS:
-        _RUNS[injection] = measure(injection)
-    return _RUNS[injection]
+def a_run():
+    if "plain" not in _RUNS:
+        _RUNS["plain"] = measure()
+    return _RUNS["plain"]
 
 
 def column_problems(reading, instances, where):

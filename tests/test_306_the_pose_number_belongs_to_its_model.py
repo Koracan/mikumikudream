@@ -13,10 +13,8 @@
 三、编辑只让被编辑的那一份的姿态号前进：模型 0 的号不动，模型 1 的号涨；红里点名是第几份模型。
 四、改回原值（撤销这一笔）之后：这一帧的内容摘要（六份流与姿态水印合成的那一枚）与装配那一批字节的
    sha256 都与改动前逐字相同，模型 0 的姿态号仍是基线那一个。
-五、反证两臂：
-   a) 产品级注入 $MMDM_MODEL_POSE_SERIAL_FROM_THE_BATCH=1：每一行改报那个合并号（两行同数），第三条必红
-      并点名模型 0；同一份判据在不注入时是绿的。
-   b) 把一份好读数里模型 0 的姿态号改大（改答案里的值）：第三条必红并点名模型 0。
+五、反证：把一份好读数里模型 0 的姿态号改大（改答案里的值）：第三条必红并点名模型 0，而同一份判据在真
+   读数上是绿的，所以红的不是判据本身。
 
 期望值从哪来：场景里有几份模型、它们是谁由读数自己那两格回答；"这一笔真的动了画面"由这一臂自己的两份内容
 摘要不同回答（不是本模块自己算的）；"改回去逐位相同"由同一份摘要与装配字节的 sha256 逐字相等回答。
@@ -56,12 +54,7 @@ FRAME = 0
 POSITION = "0.1,0,0"
 FIRST_IDENTITY = "#1"
 SECOND_IDENTITY = "#2"
-#: 反证：每一行改报那个合并的姿态号（这一票之前的形状）。
-POSE_INJECTION = "MMDM_MODEL_POSE_SERIAL_FROM_THE_BATCH"
-INJECTIONS = ("MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS",
-              "MMDM_RESTORE_BYPASS", "MMDM_TAKEOVER_BYPASS", "MMDM_TIMELINE_CACHE_CORRUPT",
-              "MMDM_TIMELINE_TIME_BASE", "MMDM_MODEL_IDENTITY_FROM_POSITION",
-              "MMDM_MODEL_COUNTS_FROM_THE_BATCH", "MMDM_MODEL_SLOTS_FROM_THE_BATCH", POSE_INJECTION)
+INJECTIONS = ("MMDM_TIMELINE_TIME_BASE",)
 
 
 def fold(text, limit=900):
@@ -154,10 +147,10 @@ def the_two_model_project():
     return _PROJECT["path"]
 
 
-def measure(injection=False):
+def measure():
     """一台无窗口宿主：开工程 -> 基线 -> 给模型 1 写一个键 -> 读写 -> 撤销 -> 再读。"""
-    label = "edit-and-undo" + ("-injected" if injection else "")
-    host = PortOnAHostWithNoWindow(label, env={POSE_INJECTION: "1"} if injection else None)
+    label = "edit-and-undo"
+    host = PortOnAHostWithNoWindow(label)
     try:
         opened = ask(host, "open_project", path=the_two_model_project())
         if not opened.get("ok"):
@@ -190,10 +183,10 @@ def measure(injection=False):
 _RUNS = {}
 
 
-def a_run(injection=False):
-    if injection not in _RUNS:
-        _RUNS[injection] = measure(injection)
-    return _RUNS[injection]
+def a_run():
+    if "arm" not in _RUNS:
+        _RUNS["arm"] = measure()
+    return _RUNS["arm"]
 
 
 def premise_problems(run, where):
@@ -307,24 +300,13 @@ class ThePoseNumberBelongsToItsModelTest(unittest.TestCase):
                  self.measured["bytes_after_undo"]))
 
 
-class TheBatchPoseNumberGoesRedTest(unittest.TestCase):
-    """五：反证两臂 —— 一个号报给每一份（产品级注入）与改过一份读数。"""
-
-    def test_the_injection_that_reports_one_pose_number_is_red(self):
-        control = a_run()
-        injected = a_run(injection=True)
-        self.assertEqual(only_the_edited_model_moved_problems(control, "the good run"), [],
-                         "the control arm is not green: the counter-proof would spin on nothing")
-        red = only_the_edited_model_moved_problems(injected, "the injected run")
-        self.assertTrue(red, "one pose number handed to every model is still judged as one per model: the"
-                             " per-model number is judged by nothing")
-        self.assertIn("model 0", " ".join(red))
-        print("[T306] D: injected %r -> %r -> %s"
-              % (pose_numbers(injected["before"], "the injected run"),
-                 pose_numbers(injected["after_edit"], "the injected run"), red[0][:180]))
+class TheDoctoredPoseNumberGoesRedTest(unittest.TestCase):
+    """五：反证 —— 改过一份读数（把模型 0 的姿态号改大）。"""
 
     def test_a_doctored_pose_number_of_model_0_is_red(self):
         good = a_run()
+        self.assertEqual(only_the_edited_model_moved_problems(good, "the good run"), [],
+                         "the control arm is not green: the counter-proof would spin on nothing")
         after = json.loads(json.dumps(good["after_edit"]))
         rows = json.loads(after["data"]["model_usage_rows"])
         rows[0]["pose_serial"] += 1

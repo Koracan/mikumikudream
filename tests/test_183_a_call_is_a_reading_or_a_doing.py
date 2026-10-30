@@ -16,9 +16,10 @@ src/ 下的任何文本，不取时间，也不看这台机器当时有多忙。
    一条算子被更早的那道门拒了（这一趟没有真窗口、没有会话）就记成"这一趟没判到它"，连同产品
    自己那句话说清；这一趟至少要判到一条读数与一条动作，否则这条判据红。
    带必填参数的那几条（digest 是其中一条读数）这一族臂够不到，它们的行为由 test_107 / test_121 判。
-三、反证一：让一条动作算子这一次一行账都不落（$MMDM_OPERATOR_NO_ACCOUNTING）→ 它当场被拒绝，
-   红里点名这条算子、它被声明成什么、实际落了几个格、哪一侧。原来还有一条"把一条读数翻成做"的反证，
-   它随那条注入一起走了：那一格是算子自己的声明，产品里没有把它翻面的地方。
+三、反证一（已删）：让一条动作算子这一次一行账都不落的那条注入（$MMDM_OPERATOR_NO_ACCOUNTING）随产品里那条
+   分支一起走了（票 02/03）。它原来拦的是"落 0 行的那一次调用必须当场被拒并点名"；今天那一格是算子自己的
+   声明，落了几行与声明的读 / 做是同一处判断，从外面伪造不出"落 0 行"的那一跑。原来还有一条"把一条读数
+   翻成做"的反证，也随它一起走了：那一格是算子自己的声明，产品里没有把它翻面的地方。
 削过（票 12）：删掉的是四条反证与两处只判「脚本跑起来了」的前提。重新立：某件事实答不出误咬。
 """
 import json
@@ -50,9 +51,6 @@ COUNT_CELL = "account_lines"
 SESSION_CELL = "has_session"
 INVOKE = "invoke"
 
-#: 反证用的那一格注入：它自己那一声 [WARN] 说明这是 TEST INJECTION。
-NO_ACCOUNTING_ENV = "MMDM_OPERATOR_NO_ACCOUNTING"
-
 ARM_LINE = re.compile(r"^ARM (?P<name>\S+) reading=(?P<reading>[01]) "
                       r"before=(?P<before>-|-?\d+) after=(?P<after>-|-?\d+) "
                       r"said=(?P<said>.*)$")
@@ -67,7 +65,6 @@ def run_gui(*argv, **kwargs):
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
     env["QT_QPA_PLATFORM"] = "offscreen"
-    env.pop(NO_ACCOUNTING_ENV, None)
     env.update(extra)
     return __import__("subprocess").run([environment.exe, *argv], capture_output=True, text=True,
                                         encoding="utf-8", errors="replace", env=env, cwd=ROOT)
@@ -256,21 +253,10 @@ class Readings(object):
                         "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION)
         rows = arm_readings(plain)
         arm_lines, judged_readings, judged_doings, skipped = arm_problems(rows, arms)
-        #   反证：一条动作算子这一次不落账。那一格是开机读一次的环境，所以要一个自己的进程。
-        victim_doing = next((name for name, declared in arms
-                             if not declared and name in rows and not rows[name]["said"]), "")
-        injected = None
-        if victim_doing:
-            injected_arms = [(victim_doing, False)]
-            env = {NO_ACCOUNTING_ENV: victim_doing}
-            injected_proc = run_gui("python", "--script",
-                                    write_script("injected.py", probe_source(injected_arms)),
-                                    "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION, env=env)
-            injected = {"proc": injected_proc, "rows": arm_readings(injected_proc), "doing": victim_doing}
         cls.cache = {"payload": payload, "problems": problems, "readings": readings,
                      "doings": doings, "arms": arms, "rows": rows, "proc": plain,
                      "arm_lines": arm_lines, "judged_readings": judged_readings,
-                     "judged_doings": judged_doings, "skipped": skipped, "injected": injected}
+                     "judged_doings": judged_doings, "skipped": skipped}
         return cls.cache
 
 

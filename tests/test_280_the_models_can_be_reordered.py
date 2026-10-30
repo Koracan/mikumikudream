@@ -70,10 +70,7 @@ THIRD_OFFSET = -1.7
 #   注入：读数按位置报号那种写法（反证那一臂用它把产品换一种同样"说得过去"的写法）。
 
 #   调用者环境里带着的注入会让被测的那条路变成另一条；本模块判的是普通路径。
-INJECTIONS = ("MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS",
-              "MMDM_RESTORE_BYPASS", "MMDM_TAKEOVER_BYPASS", "MMDM_TIMELINE_CACHE_CORRUPT",
-              "MMDM_TIMELINE_TIME_BASE", "MMDM_GIZMO_FLIP_AXIS", "MMDM_GIZMO_IGNORE_CONSTRAINT",
-              "MMDM_PROJECT_PAD_AN_EMPTY_SCENE")
+INJECTIONS = ("MMDM_TIMELINE_TIME_BASE",)
 
 #   算子答案里那几格：挪的是哪一份、从哪儿到哪儿、前一天与后一天的顺序（身份，位置序）。
 MOVED = re.compile(r"move_model: identity (?P<identity>#\d+) moved from (?P<from>\d+) to (?P<to>\d+)")

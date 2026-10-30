@@ -12,15 +12,12 @@
    = 5。整批那个摘要今天会读两份（10），所以 5 说明读的只有姿态动过的那一份。
 二、把与这次编辑无关的那份模型（#1）的骨数翻倍（四根 -> 八根）：这一格仍是 5，不涨（整批会是 9 + 5 = 14）。
 三、什么都不动的那一拍读 0：上一批那两份实例的版本都是沿用下来的，一行骨矩阵也不必读。
-四、单模型工程：每一拍（刚开、不动、写键之后）的批次 sha256 与注入整批摘要那一臂逐字相同 —— 只有一份模型时
-   逐实例那一串与整批那一串本来就是同一个；逐实例切分因此不换来另一份字节，设备那一侧的命中键也逐字不变，
-   于是每拍传上去的行数与字节数不会多一次。注入换的只是这笔代价：什么都不动的两拍上它照旧每拍读一遍（0 对 5）。
+四、单模型工程：每一拍（刚开、不动、写键之后）这一格与用整批摘要去认时逐字相同 —— 只有一份模型时逐实例那一串
+   与整批那一串本来就是同一个；逐实例切分因此不换来另一份字节，设备那一侧的命中键也逐字不变，于是每拍传上去的
+   行数与字节数不会多一次。
 
-反证两臂：
-
-a) 产品级注入 $MMDM_BONE_STREAM_VERSION_FROM_THE_BATCH=1（逐实例版本退回整批一个摘要，这一票之前的形状）：
-   第一条必红，红里点名判什么、期望 5、实际拿到全部模型的骨数（8+1 与 4+1 = 14）。同一份判据在不注入时是绿的。
-b) 把一份好读数里的那一格改成整批那个数：第一条必红。
+反证（改答案里的值）：把一份好读数里的那一格改成整批那个数（逐实例版本退回整批一个摘要，这一票之前的形状），
+第一条必红，红里点名判什么、期望 5、实际拿到全部模型的骨数（8+1 与 4+1 = 14）。
 
 期望值从哪来：两份模型的骨数由资产字节回答（tests/fixture_bytes.py）；场景里有几份模型、它们的身份由 state
 读数回答；"这道编辑只动了模型 1 的姿态号"由 model_usage 那几行自己报的姿态号回答。
@@ -64,15 +61,7 @@ FRAME = 5
 POSITION = "0.1,0,0"
 FIRST_IDENTITY = "#1"
 SECOND_IDENTITY = "#2"
-#: 反证：逐实例版本退回整批一个摘要（这一票之前的形状）。
-BATCH_VERSION = "MMDM_BONE_STREAM_VERSION_FROM_THE_BATCH"
-INJECTIONS = ("MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS",
-              "MMDM_RESTORE_BYPASS", "MMDM_TAKEOVER_BYPASS", "MMDM_TIMELINE_CACHE_CORRUPT",
-              "MMDM_TIMELINE_TIME_BASE", "MMDM_MODEL_IDENTITY_FROM_POSITION",
-              "MMDM_MODEL_COUNTS_FROM_THE_BATCH", "MMDM_MODEL_SLOTS_FROM_THE_BATCH",
-              "MMDM_MODEL_POSE_SERIAL_FROM_THE_BATCH", "MMDM_VIEWPORT_POSE_IDENTITY",
-              "MMDM_VIEWPORT_POSE_IDENTITY_FROM_THE_BATCH", "MMDM_VIEWPORT_CORRUPT_VERTEX",
-              "MMDM_ASSET_KEY_FROM_PATH_ONLY", BATCH_VERSION)
+INJECTIONS = ("MMDM_TIMELINE_TIME_BASE",)
 ROWS_CELL = re.compile(r"version_read_bone_matrix_rows=(?P<rows>-|\d+)")
 
 
@@ -206,12 +195,12 @@ def the_wide_second_model_project():
     return target
 
 
-def measure(project, edit_identity, injection=False):
+def measure(project, edit_identity):
     """一台无窗口宿主：开工程 -> 读一拍 -> 再读一拍（什么都不动）-> 给那一份模型写一个键 -> 再读两拍。"""
-    label = "t327-" + os.path.basename(project) + ("-injected" if injection else "")
+    label = "t327-" + os.path.basename(project)
     for name in INJECTIONS:
         os.environ.pop(name, None)
-    host = PortOnAHostWithNoWindow(label, env={BATCH_VERSION: "1"} if injection else None)
+    host = PortOnAHostWithNoWindow(label)
     try:
         opened = ask(host, "open_project", path=project)
         if not opened.get("ok"):
@@ -236,9 +225,9 @@ def measure(project, edit_identity, injection=False):
 _RUNS = {}
 
 
-def a_run(key, project, edit_identity, injection=False):
+def a_run(key, project, edit_identity):
     if key not in _RUNS:
-        _RUNS[key] = measure(project, edit_identity, injection)
+        _RUNS[key] = measure(project, edit_identity)
     return _RUNS[key]
 
 
@@ -250,8 +239,8 @@ def the_wide_run():
     return a_run("wide", the_wide_second_model_project(), SECOND_IDENTITY)
 
 
-def the_one_model_run(injection=False):
-    return a_run("one-injected" if injection else "one", the_one_model_project(), FIRST_IDENTITY, injection)
+def the_one_model_run():
+    return a_run("one", the_one_model_project(), FIRST_IDENTITY)
 
 
 def premise_problems(run, where, instances, identity):

@@ -60,12 +60,7 @@ CLI = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 MODEL = os.path.join("assets", "fixtures", "single-joint-pendulum.pmx")
 MOTION = os.path.join("assets", "fixtures", "single-joint-pendulum.vmd")
 FRAME = 5
-INJECTIONS = ("MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS",
-              "MMDM_RESTORE_BYPASS", "MMDM_TAKEOVER_BYPASS", "MMDM_TIMELINE_CACHE_CORRUPT",
-              "MMDM_TIMELINE_TIME_BASE", "MMDM_MODEL_IDENTITY_FROM_POSITION",
-              "MMDM_MODEL_COUNTS_FROM_THE_BATCH", "MMDM_MODEL_SLOTS_FROM_THE_BATCH",
-              "MMDM_MODEL_POSE_SERIAL_FROM_THE_BATCH", "MMDM_CACHE_COUNTS_FROM_THE_BATCH",
-              "MMDM_MODEL_FK_FROZEN", "MMDM_REPUBLISH_EVERY_MODEL", "MMDM_SKIN_SERIAL_FROZEN")
+INJECTIONS = ("MMDM_TIMELINE_TIME_BASE",)
 
 
 def fold(text, limit=900):

@@ -13,10 +13,8 @@
 二、只动模型 1：模型 0 的运行态与采样器重建次数都不涨，模型 1 的两格各涨一次。红里点名是第几份模型。
 三、同一操作下模型 0 的编辑版本不动、模型 1 的编辑版本涨（那个"整体编辑版本"仍是合并号，本模块不判它）。
 四、什么都不动（同一份工程读两次）：任何一份模型的两格都不涨。
-五、反证两臂：
-   a) 产品级注入 $MMDM_MODEL_SLOTS_FROM_THE_BATCH=1：任一模型的身份一动就丢掉整批运行态与采样器，第二条
-      必红并点名模型 0；同一份判据在不注入时是绿的。
-   b) 把一份好读数里的模型 0 那一格改大（改答案里的值）：第二条必红并点名模型 0。
+五、反证：把一份好读数里的模型 0 那一格改大（改答案里的值）：第二条必红并点名模型 0，而同一份判据在真
+   读数上是绿的，所以红的不是判据本身。
 
 期望值从哪来：场景里有几份模型、它们是谁由读数自己那两格（instances / model_order）回答；"一次开会话每份
 模型各建 1 次"由这一趟自己读到的基线回答；"这一根骨没有轨"由动作文件的字节回答（fixture_bytes）。
@@ -57,12 +55,7 @@ POSITION = "0.1,0,0"
 #: 两份实例的身份（工程里写下的那两个号）：按身份点名，不按位置。
 FIRST_IDENTITY = "#1"
 SECOND_IDENTITY = "#2"
-#: 反证：任一模型的身份一动就整批丢（这一票之前的形状）。
-BATCH_INJECTION = "MMDM_MODEL_SLOTS_FROM_THE_BATCH"
-INJECTIONS = ("MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS",
-              "MMDM_RESTORE_BYPASS", "MMDM_TAKEOVER_BYPASS", "MMDM_TIMELINE_CACHE_CORRUPT",
-              "MMDM_TIMELINE_TIME_BASE", "MMDM_MODEL_IDENTITY_FROM_POSITION",
-              "MMDM_MODEL_COUNTS_FROM_THE_BATCH", "MMDM_MODEL_POSE_SERIAL_FROM_THE_BATCH", BATCH_INJECTION)
+INJECTIONS = ("MMDM_TIMELINE_TIME_BASE",)
 #: 一行里本模块要读的格（名字就是产品自己印的名字）。
 WANTED_CELLS = ("index", "runtime_builds", "sampler_builds", "edit_version", "pose_serial")
 #: 每一行里"重建了几次"那两格：这一票让它们分开的就是这一对。
@@ -139,10 +132,10 @@ def the_two_model_project():
     return _PROJECT["path"]
 
 
-def measure(with_edit, injection=False):
+def measure(with_edit):
     """一台无窗口宿主：开工程 -> 读一次基线 -> 给模型 1 写一个键（或什么都不做）-> 再读一次。"""
-    label = ("edit" if with_edit else "no-edit") + ("-injected" if injection else "")
-    host = PortOnAHostWithNoWindow(label, env={BATCH_INJECTION: "1"} if injection else None)
+    label = "edit" if with_edit else "no-edit"
+    host = PortOnAHostWithNoWindow(label)
     try:
         project = the_two_model_project()
         opened = ask(host, "open_project", path=project)
@@ -169,11 +162,10 @@ def measure(with_edit, injection=False):
 _RUNS = {}
 
 
-def a_run(with_edit, injection=False):
-    key = (with_edit, injection)
-    if key not in _RUNS:
-        _RUNS[key] = measure(with_edit, injection)
-    return _RUNS[key]
+def a_run(with_edit):
+    if with_edit not in _RUNS:
+        _RUNS[with_edit] = measure(with_edit)
+    return _RUNS[with_edit]
 
 
 def premise_problems(run, where):
@@ -313,27 +305,8 @@ class NothingMovesWhenNothingHappensTest(unittest.TestCase):
         print("[T305] D: two reads -> %s" % rows_of(run["after"], "the second read"))
 
 
-class TheBatchInvalidationGoesRedTest(unittest.TestCase):
-    """五：反证两臂 —— 整批丢（产品级注入）与改过一份读数。"""
-
-    def test_the_injection_that_drops_the_whole_batch_is_red(self):
-        control = a_run(with_edit=True)
-        injected = a_run(with_edit=True, injection=True)
-        red = only_the_edited_model_problems(injected["before"], injected["after"], "the injected run")
-        self.assertTrue(red, "one model's identity moving still rebuilds the whole batch and no judgement says"
-                             " so: the per-model slot is judged by nothing")
-        self.assertIn("model 0", " ".join(red))
-        grew = [row["runtime_builds"] for row in rows_of(injected["after"], "the injected run")]
-        self.assertTrue(all(now > was for now, was in zip(grew,
-                                                          [row["runtime_builds"]
-                                                           for row in rows_of(injected["before"], "the injected"
-                                                                              " run")])),
-                        "the injection is on ($%s=1) and the baseline is not below the reading (%r): this arm would"
-                        " pass while the injection is not in effect" % (BATCH_INJECTION, grew))
-        self.assertEqual(only_the_edited_model_problems(control["before"], control["after"], "the good run"), [],
-                         "the control arm is not green: the counter-proof would spin on nothing")
-        print("[T305] E: injected %s -> %s"
-              % ([row["runtime_builds"] for row in rows_of(injected["after"], "the injected run")], red[0][:180]))
+class TheDoctoredReadingGoesRedTest(unittest.TestCase):
+    """五：反证 —— 改过一份读数（把模型 0 那一格改大）。"""
 
     def test_a_doctored_reading_of_model_0_is_red(self):
         good = a_run(with_edit=True)

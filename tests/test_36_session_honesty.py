@@ -51,10 +51,7 @@ PANEL_LINE = re.compile(
     r"time=(?P<time>\S+) seconds=(?P<seconds>\S+) cache=(?P<cache>\S+) has_session=(?P<has_session>\d) "
     r"edit_records=(?P<edit_records>\d+) error=(?P<error>.*?) load_end=(?P<load_end>-?\d+) "
     r"identity=(?P<identity>\S*) frame_error=(?P<frame_error>.*)$")
-INJECTIONS = ("MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS",
-              "MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_TIME_BASE", "MMDM_GIZMO_FLIP_AXIS",
-              "MMDM_GIZMO_IGNORE_CONSTRAINT", "MMDM_GIZMO_WIDGET_CORRUPT", "MMDM_PICK_IGNORE_MARKER",
-              "MMDM_PICK_NEAREST_BONE")
+INJECTIONS = ("MMDM_TIMELINE_TIME_BASE", "MMDM_GIZMO_WIDGET_CORRUPT",)
 CAM_BONE = "センター"
 CAM_EDIT = "setkey:%s:0:1,2,3:0,0,0,1" % CAM_BONE
 

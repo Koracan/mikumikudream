@@ -60,11 +60,8 @@ def use(namespace):
     _SAMPLES.clear()
     _RUNS.clear()
 
-INJECTIONS = ("MMDM_INTERNAL_IK_HIERARCHY_FROZEN", "MMDM_IK_HALF_ALWAYS_COPIES", "MMDM_MODEL_FK_FROZEN",
-              "MMDM_MODEL_COUNTS_FROM_THE_BATCH", "MMDM_MODEL_POSE_SERIAL_FROM_THE_BATCH",
-              "MMDM_MODEL_SLOTS_FROM_THE_BATCH", "MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_WRITE_EDIT",
-              "MMDM_EDIT_BYPASS", "MMDM_RESTORE_BYPASS", "MMDM_TAKEOVER_BYPASS", "MMDM_TIMELINE_TIME_BASE",
-              "MMDM_AFTER_PHYSICS_WHOLE_TREE")
+INJECTIONS = ("MMDM_TIMELINE_TIME_BASE",
+              )
 WHOLE_NUMBER = re.compile(r"(?P<name>[a-z_]+)=(?P<value>-?\d+)")
 
 FRAMES = (0, 1, 2, 3)
@@ -272,7 +269,7 @@ def a_run(tag):
     if tag in _RUNS:
         return _RUNS[tag]
     samples = the_samples()
-    if tag in ("frames", "two", "frozen"):
+    if tag in ("frames", "two"):
         project = work("cache-a.project.json")
         run = a_dump("frames", ("--model", samples["a"]["pmx"], "--motion", samples["a"]["vmd"],
                                 "--profile", "none", "--no-frame-cache",
@@ -284,8 +281,7 @@ def a_run(tag):
             _RUNS[tag] = run
             return run
         two = two_model_project(run)
-        env = clean_environment(MMDM_INTERNAL_IK_HIERARCHY_FROZEN="1") if tag == "frozen" else None
-        run = a_dump(tag, ("--project-load", two, "--scrub", ",".join(str(frame) for frame in FRAMES)), env=env)
+        run = a_dump(tag, ("--project-load", two, "--scrub", ",".join(str(frame) for frame in FRAMES)))
         run["project"] = two
         _RUNS[tag] = run
         return run

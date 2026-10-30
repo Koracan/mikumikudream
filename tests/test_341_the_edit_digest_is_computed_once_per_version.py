@@ -69,10 +69,7 @@ TWINS = ((0, 1), (3, 4))
 #: 这一次编辑动了编辑数据：它的前后值必须不同。
 MOVED = (1, 3)
 #: 这一族里能被另一条判据带进来的注入：两臂都从干净的环境起步（这一票自己的那个在 tests/test_343 里显式传进去）。
-INJECTIONS = ("MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS",
-              "MMDM_RESTORE_BYPASS", "MMDM_TAKEOVER_BYPASS", "MMDM_TIMELINE_CACHE_CORRUPT",
-              "MMDM_TIMELINE_TIME_BASE", "MMDM_MODEL_IDENTITY_FROM_POSITION",
-              "MMDM_EDIT_DIGEST_FORGOTTEN")
+INJECTIONS = ("MMDM_TIMELINE_TIME_BASE",)
 
 
 def fold(text, limit=1000):

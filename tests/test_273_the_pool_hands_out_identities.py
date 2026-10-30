@@ -50,9 +50,7 @@ MODEL = os.path.join(FIXTURES, "single-leg-ik.pmx")
 ADDED = os.path.join(FIXTURES, "append-chain.pmx")
 
 #   调用者环境里带着的注入会让被测的那条路变成另一条；本模块判的是普通路径。
-INJECTIONS = ("MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS",
-              "MMDM_RESTORE_BYPASS", "MMDM_TAKEOVER_BYPASS", "MMDM_TIMELINE_CACHE_CORRUPT",
-              "MMDM_TIMELINE_TIME_BASE", "MMDM_GIZMO_FLIP_AXIS", "MMDM_GIZMO_IGNORE_CONSTRAINT")
+INJECTIONS = ("MMDM_TIMELINE_TIME_BASE")
 
 #   身份写出来的那一串：# 加一个正整数。形状本身就是票面说的 #3 那种形式。
 IDENTITY = re.compile(r"^#([1-9]\d*)$")

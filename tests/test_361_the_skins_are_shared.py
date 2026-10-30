@@ -22,9 +22,9 @@
    仍是 1（它的姿态、形态权重与实例变换一个字节都没动）。
 五、帧缓存开着与关掉是同一份读数：同一串请求加 --no-frame-cache，逐模型的 skins 与每一帧的摘要逐字相同。
 
-判不了什么：把蒙皮号冻住那条反证（$MMDM_SKIN_SERIAL_FROZEN，住在 tests/test_362）随产品里那条分支一起删了
-（票 02/04）：从外面伪造不出"冻住的蒙皮号"，所以那几臂连正控一起没有。它原来拦的是"每一读者都自己蒙一遍"，
-现在由求值器只留一份逐模型蒙皮结果、读者拿同一个号这一处保证。
+判不了什么：把蒙皮号冻住那条反证（$MMDM_SKIN_SERIAL_FROZEN 与它那支器械）随产品里那条分支一起删了（票 02/04）：
+从外面伪造不出"冻住的蒙皮号"，所以那几臂连正控一起没有。它原来拦的是"每一读者都自己蒙一遍"，现在由求值器
+只留一份逐模型蒙皮结果、读者拿同一个号这一处保证。
 
 期望值从哪来：模型数由报告自己那一段（model_usage 的行数）回答；"这一份会动、那一份不动"来自工程自己的
 动作（第 1 份没有动作）；"涨了几格"是 1，因为一次摘要对每一份模型蒙一遍（这一份的第一次）。
@@ -64,15 +64,7 @@ MOTION = os.path.join("assets", "fixtures", "single-joint-pendulum.vmd")
 STATIC_MODEL = os.path.join("assets", "fixtures", "append-keys.pmx")
 MOVING_FRAME = 5
 OTHER_FRAME = 9
-#: 反证：把这一票的共用退回去（每一份蒙皮都不认识自己，于是每个读者各蒙一遍）。
-SKIN_FROZEN_INJECTION = "MMDM_SKIN_SERIAL_FROZEN"
-INJECTIONS = ("MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS",
-              "MMDM_RESTORE_BYPASS", "MMDM_TAKEOVER_BYPASS", "MMDM_TIMELINE_CACHE_CORRUPT",
-              "MMDM_TIMELINE_TIME_BASE", "MMDM_MODEL_IDENTITY_FROM_POSITION",
-              "MMDM_MODEL_COUNTS_FROM_THE_BATCH", "MMDM_MODEL_SLOTS_FROM_THE_BATCH",
-              "MMDM_MODEL_POSE_SERIAL_FROM_THE_BATCH", "MMDM_CACHE_COUNTS_FROM_THE_BATCH",
-              "MMDM_MODEL_FK_FROZEN", "MMDM_REPUBLISH_EVERY_MODEL", "MMDM_BONE_STREAM_VERSION_FROM_THE_BATCH",
-              "MMDM_VIEWPORT_POSE_IDENTITY_FROM_THE_BATCH", SKIN_FROZEN_INJECTION)
+INJECTIONS = ("MMDM_TIMELINE_TIME_BASE",)
 SKINS_CELL = re.compile(r" skins=(?P<total>\d+) ")
 SKINS_PER_MODEL_CELL = re.compile(r" skins_per_model=(?P<rows>[0-9,]+) ")
 

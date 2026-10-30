@@ -52,11 +52,7 @@ PARALLEL_ENV = {"MMDM_MODEL_THREADS": "4"}
 #: 两份模型各自那根"从外部付与"的骨在这份资产里的下标（spec 的声明次序：center、arm、guest）。
 GUEST_INDEX = 2
 #: 这一族的开关名：跑之前全部从环境里清掉，免得外面的一个变量替这一跑做决定。
-INJECTIONS = ("MMDM_MODEL_THREADS", "MMDM_MODEL_THREADS_SHIFT", "MMDM_MODEL_THREADS_SKIN_ROUND",
-              "MMDM_MODEL_THREADS_WARNINGS_BY_FINISH", "MMDM_MODEL_THREADS_SPAWN_PER_ROUND",
-              "MMDM_MODEL_SLOTS_FROM_THE_BATCH", "MMDM_MODEL_COUNTS_FROM_THE_BATCH",
-              "MMDM_MODEL_POSE_SERIAL_FROM_THE_BATCH", "MMDM_VIEWPORT_POSE_IDENTITY",
-              "MMDM_VIEWPORT_POSE_IDENTITY_FROM_THE_BATCH")
+INJECTIONS = ("MMDM_MODEL_THREADS",)
 #: 两份模型各自那根"从外部付与"的骨：名字不同，于是同一个 code 的两条消息分得开。
 #: （共享的 code 与"下标小的那条留下"由 test_312 判。）
 GUEST_BONES = ("bone.head", "bone.neck")
