@@ -66,6 +66,13 @@ std::string world_rebuild_reason_text(WorldRebuildReason reason) {
 
 namespace {
 
+//   The counter-proof switch: the edit judgment is replaced by the one that answers "it reaches the world" every
+//   time, which is how every edit was judged before the closure existed.
+bool the_judgment_always_says_it_reaches() {
+    const char *text = mmdm::environment("MMDM_TIMELINE_ALWAYS_TOUCHES_THE_WORLD");
+    return text != nullptr && std::strcmp(text, "1") == 0;
+}
+
 WorldRebuildReason weakened_rebuild_judgment() {
     const char *text = mmdm::environment("MMDM_TIMELINE_WEAKEN_REBUILD_JUDGMENT");
     if (text == nullptr)
@@ -194,12 +201,31 @@ PhysicsSnapshotReadings TimelineSession::snapshot_readings() const {
     return owned_stepper_ != nullptr ? owned_stepper_->snapshot_readings() : PhysicsSnapshotReadings{};
 }
 
+bool TimelineSession::the_edit_at_hand_reaches_the_world() {
+    const PhysicsEditTouch touch = the_edit_being_refreshed_;
+    the_edit_being_refreshed_ = PhysicsEditTouch{};
+    if (owned_stepper_ == nullptr)
+        return false;
+    if (the_judgment_always_says_it_reaches()) {
+        if (!the_always_touches_switch_is_named_) {
+            the_always_touches_switch_is_named_ = true;
+            const std::string line =
+                "[WARN] timeline: $MMDM_TIMELINE_ALWAYS_TOUCHES_THE_WORLD=1 is injected: every edit is judged as"
+                " reaching the physics world, so every edit discards the world and runs it again from the start"
+                " frame, which is how every edit was judged before the closure existed. This is a TEST INJECTION"
+                " that gives 'an edit that misses physics keeps the world' its red arm; no production entry point"
+                " sets it.";
+            log_.push_back(line);
+            meta_.log.push_back(line);
+        }
+        return true;
+    }
+    return owned_stepper_->does_this_edit_reach_the_world(scene_, touch, static_cast<FrameIndex>(world_frame_));
+}
+
 WorldRebuildReason TimelineSession::advance_world_policy(FrameIndex seed_frame) {
     if (owned_stepper_ == nullptr)
         return WorldRebuildReason::None;
-    //   Nothing answers "does this edit reach the world's inputs" yet, so every frame the world is asked is a frame
-    //   judged as touching it; the other cell stays where it is until that judgment exists.
-    ++world_edits_touched_;
     apply_world_input_injection(seed_frame);
     apply_seed_preroll();
     const WorldRebuildReason reason =

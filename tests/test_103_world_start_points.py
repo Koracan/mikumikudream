@@ -49,14 +49,19 @@ tag = os.environ["T103_TAG"]
 frame = int(os.environ["T103_FRAME"])
 
 # 顺序：先选骨（这一步会把这个会话挪到 gizmo 会话自己那一帧上），再站到要看的那一帧。
-session_call("select_bone", index=0)
+# 票 08 改形：原来选第 0 根骨（操作中心）、改它的 py。那根骨名下没有刚体、也没有宿主骨挂在它下面，于是
+# "物理没被碰到"的编辑今天留住世界、不再把世界从起始帧重来——而这一臂要判的是同一帧重跑那条判定。换成一根
+# 挂着刚体的骨（index 11，上半身）改它的 rz：这一次编辑照旧碰得到物理，判定照旧跑在那条路上（那根骨不许平移，
+# 只许转，所以改的是旋转）。为什么不是弱化：仍然是一次真写的编辑、一个撤销事务，仍然要求"编辑之后 == 从该帧
+# 起跑的会话"并且" != 导出那一臂"。
+session_call("select_bone", index=11)
 state = session_call("set_frame", frame=frame)
 print("[t103] frame=%s" % (state["frame"],))
 
 before = os.path.join(out, tag + "-before.jsonl")
 after = os.path.join(out, tag + "-after.jsonl")
 session_call("dump_bones", output=before)
-edit = session_call("edit_pose", component="py", value=1.0)
+edit = session_call("edit_pose", component="rz", value=1.0)
 print("[t103] edit frame=%s undo_depth=%s bone=%s"
       % (edit["frame"], edit["undo_depth"], edit["selected_bone_name"]))
 session_call("dump_bones", output=after)

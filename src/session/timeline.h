@@ -23,6 +23,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace mmdm {
@@ -219,6 +220,16 @@ struct TimelineRequestStep {
     FrameIndex last = 0;
 };
 
+//   The one edit a headless run can be asked for: the frame it stands on when the key is written, the frame the key
+//   lands on, the bone it names and how far that key moves the bone.
+struct TimelineEditKey {
+    bool present = false;
+    FrameIndex at = 0;
+    FrameIndex frame = 0;
+    std::string bone;
+    Vec3 translation;
+};
+
 struct TimelineRequest {
     int start_frame = 0;
     int end_frame = -1;
@@ -245,6 +256,8 @@ struct TimelineRequest {
     //   Whether the world keeps snapshots of itself so that a scrub that goes back only replays the tail.
     bool world_snapshots = true;
     int write_edit_frame = -1;
+    //   The edit this run was asked for: absent means this run edits nothing.
+    TimelineEditKey edit_key;
     //   这一趟点名要哪几帧的内容摘要（空 = 一份也不算）。
     std::vector<FrameIndex> digest_frames;
 
@@ -378,11 +391,14 @@ struct TimelineRun {
     std::vector<long long> cache_hits_by_model;
     std::vector<long long> cache_invalidations_by_model;
     long long rewinds = 0;
-    //   How many times each family of the physics run report was built, and how many of the frames the session
-    //   walked were judged as touching the world against those judged as not (today every one of them is the first).
+    //   How many times each family of the physics run report was built, and how many of the edits this session made
+    //   were judged as reaching the world against those judged as not reaching it.
     PhysicsReportBuilds report_builds;
     long long world_edits_touched = 0;
     long long world_edits_untouched = 0;
+    //   The edit this run was asked for (the text the request named, empty when it was asked for none): the edit data
+    //   of this run moved because of it, so the dump's own "the scrub wrote nothing" verdict accounts for it by name.
+    std::string edit_key;
     std::size_t cache_size = 0;
     std::string edit_before_sha256;
     std::string edit_after_sha256;
@@ -612,9 +628,12 @@ class TimelineSession {
     WorldRebuildReason advance_world_policy(FrameIndex seed_frame);
     PhysicsWorldReadings world_readings() const;
     PhysicsReportBuilds physics_report_builds() const;
-    //   How many times a frame this session walked was judged as touching the world, and as not touching it.
+    //   How many of the edits this session made were judged as reaching its world, and as not reaching it.
     long long world_edits_touched() const { return world_edits_touched_; }
     long long world_edits_untouched() const { return world_edits_untouched_; }
+    //   What the edit that is being written names, so the world can answer whether it reaches it. One note, consumed
+    //   by the refresh it belongs to: an edit nobody named is an edit of the whole model, and it reaches the world.
+    void note_the_edit(PhysicsEditTouch touch) { the_edit_being_refreshed_ = std::move(touch); }
     PhysicsSnapshotReadings snapshot_readings() const;
     //   这一趟里"恢复了快照之后重放的帧数"之和：快照路径与逐帧重放的代价差由这一格说。
     long long replayed_after_snapshot() const { return replayed_after_snapshot_; }
@@ -725,6 +744,11 @@ class TimelineSession {
     //   that ran names it as a change), so the derived quantities, the frame cache and the world are recomputed
     //   and this model's edit version moves with them.
     MotionRange refresh_after_edit(std::size_t model, bool the_edit_data_changed = true);
+
+    //   The one edit a headless run can be asked for: one key, written through the same write-back seam the window
+    //   writes through, on the first model whose skeleton has that bone. False = nothing was written (problem says
+    //   why), and the session is left as it was.
+    bool write_the_asked_edit(const TimelineEditKey &key, std::string *problem);
 
     //   换模型：这几格派生量按新的当前模型重算，游标若落在新的 live range 之外就停在它的末尾。
     void follow_the_current_model(std::size_t model);
@@ -839,10 +863,16 @@ class TimelineSession {
     void count_the_models_the_cache_invalidated(FrameIndex frame);
     void note_warning(const std::string &code, const std::string &message);
     void apply_world_input_injection(FrameIndex frame);
+    //   Whether the edit being refreshed reaches the world: the one answer both previews read.
+    bool the_edit_at_hand_reaches_the_world();
     void apply_seed_preroll();
     //   覆盖本身丢掉（不带那一帧的重算）：用户换了帧（stand_on）与换模型走这一处，它们紧接着就要算别的。
     void drop_the_gesture();
     void write_edit_record(FrameIndex frame);
+    //   The one place a frame's own notebook entry (its pose watermark) is written: reaching the frame and
+    //   publishing it again are the same fact about it.
+    void note_the_frame_as_reached(FrameIndex frame, const TimelineFrameIdentity &identity,
+                                   const std::string &pose_sha256, bool physics_advanced);
     //   求值之后、蒙皮之前：把这一帧交给 eval/ik_apply（只解 source=kController 的那几条）。求值每算一帧
     //   都要经过它，于是拖动、播放、换帧看到的画面是同一个解。
     void run_the_ik_half(FrameIndex frame);
@@ -936,6 +966,10 @@ class TimelineSession {
     long long rebuild_requests_ = 0;
     long long world_edits_touched_ = 0;
     long long world_edits_untouched_ = 0;
+    //   The edit the next refresh is about, and whether the counter-proof switch has already said out loud that it
+    //   replaced the judgment with the one that answers "it reaches the world" every time.
+    PhysicsEditTouch the_edit_being_refreshed_;
+    bool the_always_touches_switch_is_named_ = false;
     long long replayed_after_snapshot_ = 0;
     //   这一棵树是"放回快照"来的还是重建来的：只有前者才需要为尾段自证。
     bool world_from_a_snapshot_ = false;

@@ -231,6 +231,13 @@ PhysicsWorldReadings BulletPhysicsStepper::readings() const {
     return out;
 }
 
+bool BulletPhysicsStepper::does_this_edit_reach_the_world(const Scene &scene, const PhysicsEditTouch &touch,
+                                                          FrameIndex world_frame) const {
+    if (impl_ == nullptr || !impl_->built)
+        return false;
+    return impl_->the_edit_reaches_the_world(scene, touch, world_frame);
+}
+
 PhysicsReportBuilds BulletPhysicsStepper::report_builds() const {
     PhysicsReportBuilds out;
     if (impl_ == nullptr)

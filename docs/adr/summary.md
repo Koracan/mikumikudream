@@ -39,3 +39,4 @@
 - [0035](0035-the-session-holds-no-model.md)：会话不持有模型的任何事实，开会话与装模型是两次调用，编译不红是硬线
 - [0036](0036-the-camera-track-keeps-its-own-door.md)：镜头轨归场景，不是池里的成员，导入导出各走各的门
 - [0037](0037-parallel-is-an-opt-in.md)：逐模型并行默认关闭，逐字节相同是它进门的前提，"更快"不进判据
+- [0038](0038-an-edit-that-misses-physics-keeps-the-world.md)：没碰到物理的编辑留住世界，判定由物理层的闭包回答
