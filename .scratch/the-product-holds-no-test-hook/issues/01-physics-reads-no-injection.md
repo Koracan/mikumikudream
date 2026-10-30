@@ -6,10 +6,13 @@
 
 ## 要做的
 
-1. 删产品站点：读环境变量那几处、注入分支、警告行。产品行为回到"只有一条路"。
-2. 删判据里指着它们变红的臂：`test_314`、`test_315`、`test_359`、`test_360`、`test_363`、`test_364` 与物理族（`test_01`、`test_06`、`test_07`、`test_10`、`test_11` 那几族的注入臂）。正面读数一格不许改。
-3. 若某条判据**唯一**的反证就是那条注入：换成"把读数在内存里改坏"那一档（`[Txxx] X: doctored` 这种），或者删掉那条臂并在 Report 里写清它判不了什么。
-4. 跑过之后再 grep 一遍，确认 `src/physics/` 与 `tests/` 里这两个字符串都没有了：`TEST INJECTION`、以及那七个名字。
+删的只是**错误逻辑分支**（用户定的）：读那个变量的代码、它分出去的那条路、`[WARN] … TEST INJECTION …` 那一行，以及判据里指着它变红的臂。
+
+按名字看，这一片里属于“错误逻辑”的：`$MMDM_PHYSICS_ALL_BONES`（把每根骨都当宿主骨）、`$MMDM_PHYSICS_EAGER_BOX_SNAPSHOT`、`$MMDM_PHYSICS_EAGER_REPORT`、`$MMDM_PHYSICS_EAGER_BONE_REPORT`、`$MMDM_PHYSICS_STUCK_BONE_ACCESS`。
+
+两条要先判再动（判完写进 Report）：`$MMDM_PHYSICS_NO_GROUND` 与 `$MMDM_PHYSICS_NO_POSE_SEED` —— 它们看起来是“把世界的一部拿掉”（模拟一个更简单的世界），而不是“把产品逻辑写错”；若它们只是取读数/造样机用的环境模拟，就留下并写理由。
+
+判据侧：指着上面那四条变红的臂全部删掉（`test_314`、`test_315`、`test_359`、`test_360`、`test_363`、`test_364` 与物理族）；**正面读数一格不许改**。唯一反证就是那条注入的，换成“把读数在内存里改坏”那一档，或删掉并写清它判不了什么。
 
 ## 验收
 
