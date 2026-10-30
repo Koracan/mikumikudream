@@ -44,6 +44,23 @@ bool the_per_model_fk_is_frozen() {
     return injected;
 }
 
+bool the_whole_tree_is_written() {
+    static const bool injected = [] {
+        const char *text = mmdm::environment("MMDM_AFTER_PHYSICS_WHOLE_TREE");
+        const bool on = text != nullptr && std::strcmp(text, "1") == 0;
+        if (on) {
+            std::fprintf(stderr, "[WARN] $MMDM_AFTER_PHYSICS_WHOLE_TREE=1 is injected: the trip after the physics"
+                                 " write-back writes a world matrix for every bone of a model again, instead of the"
+                                 " subtrees the write-back and that trip's own pass made dirty, so its cells cannot"
+                                 " say which bones paid. This is a TEST INJECTION (the counter-proof of the dirty"
+                                 " subtrees), not a normal path.\n");
+            std::fflush(stderr);
+        }
+        return on;
+    }();
+    return injected;
+}
+
 long long sum_of(const std::vector<SkeletonEvaluator::ModelUsage> &rows,
                  long long SkeletonEvaluator::ModelUsage::*field) {
     long long total = 0;
@@ -319,7 +336,7 @@ struct Runtime {
         st.local = mat4_from_trs(st.translate, st.rotate);
     }
 
-    void update_globals_from(std::size_t i) {
+    void write_world(std::size_t i) {
         const BoneIndex p = parent[i];
         const Mat4 parent_world = p >= 0 ? state[static_cast<std::size_t>(p)].world : Mat4{};
         BoneState &st = state[i];
@@ -331,13 +348,56 @@ struct Runtime {
             st.world = mat4_from_trs(world_position(mat4_mul(parent_world, st.physics_local)), st.physics_rotate);
         }
         world_writes++;
+    }
+
+    void update_globals_from(std::size_t i) {
+        write_world(i);
         for (BoneIndex child : children[i])
             update_globals_from(static_cast<std::size_t>(child));
+    }
+
+    //   写回那一趟已经走过的那一棵子树：那几根骨的世界矩阵由样本给出，写回之后那一趟不再写第二遍。
+    void update_globals_the_write_back_left(std::size_t i) {
+        if (state[i].has_physics_world)
+            return;
+        write_world(i);
+        for (BoneIndex child : children[i])
+            update_globals_the_write_back_left(static_cast<std::size_t>(child));
     }
 
     void update_all_globals() {
         for (std::size_t i = 0; i < bone_count; i++) {
             if (parent[i] < 0)
+                update_globals_from(i);
+        }
+    }
+
+    //   脏根：写回那一趟是"世界矩阵由样本给出"的骨，写回之后那一趟是"写回没碰过、而这一趟重算了 local"的骨。
+    //   一根骨的世界矩阵只读它自己的 local / 物理字段与它父骨的 world，没被脏根盖住的骨这两样都没变，所以它保住的
+    //   还是上一趟写下的那个值。祖上已经脏的骨留给那根祖先走，每根骨至多写一次。
+    void update_the_dirty_subtrees(bool after_physics_half) {
+        if (the_whole_tree_is_written()) {
+            update_all_globals();
+            return;
+        }
+        for (std::size_t i = 0; i < bone_count; i++) {
+            const bool dirty =
+                after_physics_half ? (after_physics[i] && !state[i].has_physics_world) : state[i].has_physics_world;
+            if (!dirty)
+                continue;
+            bool covered = false;
+            for (BoneIndex walk = parent[i]; walk >= 0; walk = parent[static_cast<std::size_t>(walk)]) {
+                const std::size_t at = static_cast<std::size_t>(walk);
+                if (state[at].has_physics_world || (after_physics_half && after_physics[at])) {
+                    covered = true;
+                    break;
+                }
+            }
+            if (covered)
+                continue;
+            if (after_physics_half)
+                update_globals_the_write_back_left(i);
+            else
                 update_globals_from(i);
         }
     }
@@ -371,7 +431,10 @@ struct Runtime {
                 continue;
             recompute_local(static_cast<std::size_t>(i));
         }
-        update_all_globals();
+        if (after_physics_pass)
+            update_the_dirty_subtrees(true);
+        else
+            update_all_globals();
         for (BoneIndex i : order) {
             const std::size_t index = static_cast<std::size_t>(i);
             if (after_physics_pass && !after_physics[index])
@@ -530,7 +593,7 @@ struct Runtime {
         }
         if (!any)
             return world_writes;
-        update_all_globals();
+        update_the_dirty_subtrees(false);
         for (std::size_t i = 0; i < bone_count; i++) {
             if (!state[i].has_physics_world)
                 continue;

@@ -8,9 +8,9 @@
 四族读数、各自的读者：
 
 一、世界矩阵更新：每条 model_usage 行有这一跑它自己写的世界矩阵数，另一格是"物理写回之后那一趟"写的份额；
-   两个合计格各自等于逐模型之和；两模型那一趟里一行不会等于合计（那是把整批抄了 N 遍的写法）。一个没有
-   刚体的模型（physics_bodies=0，物理世界在走）今天在一次 after-physics 趟里仍然非 0 —— 这是本票的起点，
-   票 12 才让它变 0。
+   两个合计格各自等于逐模型之和；两模型那一趟里不可能每一行都等于合计（那是把整批抄了 N 遍的写法）。一个没有
+   刚体的模型（physics_bodies=0，物理世界在走）在一次 after-physics 趟里写 0 个世界矩阵：那一趟没有一根骨是
+   脏的（它写的是脏子树；"把整棵树退回来"那一臂会让这一条红，见 test_323）。
 二、IK 半边：复制整份姿态的次数、新建采样器的次数。只带 model 约束的图：整份姿态每求值一次复制一份，
    采样器一格是 0（这一条路不为控制器读一次值）；带 controller 约束的图：两格都非 0。
 三、内部 IK：构建层级次数、复制姿态次数。只带 model 约束的图上两格都是 0（这一半跳过它），带 controller
@@ -26,7 +26,7 @@
 判不了什么
 
 - 只到"次数"：不区分骨数规模，也不回答这些次数该不该有（那是 12/15/16 各自的判据）。
-- "世界矩阵更新次数"分不出"从根走整棵树"与"从某个根只走子树"的成本差，只能判次数。
+- "世界矩阵更新次数"只判次数：它读不出那几根骨是哪几根（脏子树的大小由 test_321 判）。
 - 采样器那一格是"这一半自己新建了几个"，不是"采了几次样"：同一个采样器采样两次只算一格。
 - 进程级的计数（内部 IK 那两格）在一趟 dump 里只属于这一趟；同一个进程里跑第二个入口时它们会接着涨，
   这一票没有把"逐趟归零"做出来。
@@ -63,7 +63,7 @@ STILL_MOTION = "ik-toggle-on-nocam.vmd"
 CONTROLLER_FRAME = 15
 
 #   $MMDM_* 注入：这一票只有一条（逐模型 FK 那一列冻成 0，由 test_320 判），这里把它们都清掉。
-INJECTIONS = ("MMDM_MODEL_FK_FROZEN", "MMDM_MODEL_COUNTS_FROM_THE_BATCH",
+INJECTIONS = ("MMDM_AFTER_PHYSICS_WHOLE_TREE", "MMDM_MODEL_FK_FROZEN", "MMDM_MODEL_COUNTS_FROM_THE_BATCH",
               "MMDM_MODEL_POSE_SERIAL_FROM_THE_BATCH", "MMDM_MODEL_SLOTS_FROM_THE_BATCH",
               "MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS",
               "MMDM_RESTORE_BYPASS", "MMDM_TAKEOVER_BYPASS", "MMDM_TIMELINE_TIME_BASE")
@@ -175,11 +175,10 @@ def world_problems(document, where):
     if len(rows) > 1:
         for cell in WORLD_CELLS:
             total = totals.get(cell)
-            for index, row in enumerate(rows):
-                if total != 0 and row_number(row, cell, where) == total:
-                    problems.append("%s: model %d reports %s=%r, which is the batch total itself: a row that repeats"
-                                    " the batch cannot say which model wrote those world matrices"
-                                    % (where, index, cell, total))
+            if total != 0 and all(row_number(row, cell, where) == total for row in rows):
+                problems.append("%s: every model_usage row reports %s=%r, the batch total itself: rows that repeat"
+                                " the batch cannot say which model wrote those world matrices"
+                                % (where, cell, total))
     for index, row in enumerate(rows):
         whole = row_number(row, "world_matrix_updates", where)
         after_physics = row_number(row, "after_physics_world_matrix_updates", where)
@@ -191,12 +190,12 @@ def world_problems(document, where):
 
 
 def a_model_without_rigid_bodies_problems(document, where):
-    """一（起点）：没有刚体的模型在一次 after-physics 趟里今天仍然写世界矩阵 —— 非 0。"""
+    """一：没有刚体的模型在一次 after-physics 趟里写 0 个世界矩阵 —— 那一趟没有一根骨是脏的。"""
     problems = []
     bodies = number(document, "physics_bodies", where)
     if bodies != 0:
-        problems.append("%s: this reading says the world holds %d rigid body/bodies, and the starting point this"
-                        " arm judges is a model with none: the world has to be there, and to hold nothing"
+        problems.append("%s: this reading says the world holds %d rigid body/bodies, and the arm this criterion"
+                        " judges is a model with none: the world has to be there, and to hold nothing"
                         % (where, bodies))
     rows = rows_of(document, where)
     if len(rows) != 1:
@@ -204,21 +203,19 @@ def a_model_without_rigid_bodies_problems(document, where):
     totals = totals_of(document, where)
     whole = totals.get("world_matrix_updates")
     after_physics = totals.get("after_physics_world_matrix_updates")
+    if isinstance(whole, int) and whole <= 0:
+        problems.append("%s: the whole beat wrote %r world matrix/matrices: this arm judges a beat that ran, and"
+                        " the FK pass of this model writes its bones" % (where, whole))
     if isinstance(whole, int) and isinstance(after_physics, int) and after_physics > whole:
         problems.append("%s: the batch after_physics_world_matrix_updates=%d and the whole beat=%d: that half cannot"
                         " be bigger than the whole" % (where, after_physics, whole))
     bones = bones_of(document, where)
     for index, row in enumerate(rows):
         own_after = row_number(row, "after_physics_world_matrix_updates", where)
-        if own_after <= 0:
-            problems.append("%s: model %d reports after_physics_world_matrix_updates=%d, expected more than 0: this"
-                            " beat ran the trip after the physics write-back on every bone of the model, and nothing"
-                            " was written back (today that trip still walks the whole tree)"
-                            % (where, index, own_after))
-        elif own_after < bones:
+        if own_after != 0:
             problems.append("%s: model %d reports after_physics_world_matrix_updates=%d for a model of %d bone(s),"
-                            " expected at least one world matrix per bone: the trip after the physics write-back"
-                            " walks the whole tree today" % (where, index, own_after, bones))
+                            " expected 0: no bone of this model was written back, so that trip has no dirty subtree"
+                            " to walk" % (where, index, own_after, bones))
     return problems
 
 
@@ -424,14 +421,16 @@ class TheEvaluationReadingsLandTest(unittest.TestCase):
 class TheReadingsCanGoRedTest(unittest.TestCase):
     """反证：把答案里的那一格改成另一个数，判词必须红并点名判什么 / 期望什么 / 实际拿到什么。"""
 
-    def test_a_reading_whose_after_physics_cell_is_zero_is_red(self):
+    def test_a_reading_whose_after_physics_cell_is_not_zero_is_red(self):
         document = json.loads(json.dumps(a_run("still")["document"]))
-        document["model_usage_totals"]["after_physics_world_matrix_updates"] = 0
-        document["model_usage"][0]["after_physics_world_matrix_updates"] = 0
+        bones = bones_of(document, "a doctored reading")
+        document["model_usage_totals"]["after_physics_world_matrix_updates"] = bones
+        document["model_usage"][0]["after_physics_world_matrix_updates"] = bones
         red = a_model_without_rigid_bodies_problems(document, "a doctored reading")
-        self.assertTrue(red, "a reading that says the trip after the physics write-back wrote no world matrix at all"
-                             " is still judged as fine")
-        self.assertIn("after_physics_world_matrix_updates=0", " ".join(red))
+        self.assertTrue(red, "a reading that says the trip after the physics write-back wrote one world matrix per"
+                             " bone of a model nothing was written back on is still judged as fine")
+        self.assertIn("after_physics_world_matrix_updates=%d" % bones, " ".join(red))
+        self.assertIn("expected 0", " ".join(red))
         print("[T319] F: %s" % red[0][:180])
 
     def test_a_reading_that_repeats_the_batch_in_every_row_is_red(self):
