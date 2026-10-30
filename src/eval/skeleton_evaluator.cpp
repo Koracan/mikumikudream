@@ -21,83 +21,10 @@ namespace {
 constexpr float kAngleEpsilon = 1.0e-6f;
 constexpr float kAxisEpsilon = 1.0e-12f;
 
-constexpr const char *kSlotsFromTheBatchEnv = "MMDM_MODEL_SLOTS_FROM_THE_BATCH";
-
-bool the_slots_are_dropped_as_a_batch() {
-    const char *text = mmdm::environment(kSlotsFromTheBatchEnv);
-    return text != nullptr && std::strcmp(text, "1") == 0;
-}
-
-bool the_per_model_fk_is_frozen() {
-    static const bool injected = [] {
-        const char *text = mmdm::environment("MMDM_MODEL_FK_FROZEN");
-        const bool on = text != nullptr && std::strcmp(text, "1") == 0;
-        if (on) {
-            std::fprintf(stderr, "[WARN] $MMDM_MODEL_FK_FROZEN=1 is injected: every model reports 0 FK passes while the"
-                                 " batch cell keeps counting, so the per-model column cannot say which model paid."
-                                 " This is a TEST INJECTION (the counter-proof of the per-model FK column),"
-                                 " not a normal path.\n");
-            std::fflush(stderr);
-        }
-        return on;
-    }();
-    return injected;
-}
-
-bool the_skin_serial_is_frozen() {
-    static const bool injected = [] {
-        const char *text = mmdm::environment("MMDM_SKIN_SERIAL_FROZEN");
-        const bool on = text != nullptr && std::strcmp(text, "1") == 0;
-        if (on) {
-            std::fprintf(stderr, "[WARN] $MMDM_SKIN_SERIAL_FROZEN=1 is injected: no skin result can be named by the"
-                                 " pose, the morph weights and the instance it was made from, so every reader of a"
-                                 " model's vertices pays a skin of its own. This is a TEST INJECTION (counter-proof:"
-                                 " the second reader of the same skin must pay nothing), not a normal path.\n");
-            std::fflush(stderr);
-        }
-        return on;
-    }();
-    return injected;
-}
-
 bool the_same_instance(const InstanceTransform &a, const InstanceTransform &b) {
     return a.translation.x == b.translation.x && a.translation.y == b.translation.y &&
            a.translation.z == b.translation.z && a.rotation.x == b.rotation.x && a.rotation.y == b.rotation.y &&
            a.rotation.z == b.rotation.z && a.rotation.w == b.rotation.w;
-}
-
-bool the_whole_tree_is_written() {
-    static const bool injected = [] {
-        const char *text = mmdm::environment("MMDM_AFTER_PHYSICS_WHOLE_TREE");
-        const bool on = text != nullptr && std::strcmp(text, "1") == 0;
-        if (on) {
-            std::fprintf(stderr, "[WARN] $MMDM_AFTER_PHYSICS_WHOLE_TREE=1 is injected: the trip after the physics"
-                                 " write-back writes a world matrix for every bone of a model again, instead of the"
-                                 " subtrees the write-back and that trip's own pass made dirty, so its cells cannot"
-                                 " say which bones paid. This is a TEST INJECTION (the counter-proof of the dirty"
-                                 " subtrees), not a normal path.\n");
-            std::fflush(stderr);
-        }
-        return on;
-    }();
-    return injected;
-}
-
-bool the_republish_runs_every_model() {
-    static const bool injected = [] {
-        const char *text = mmdm::environment("MMDM_REPUBLISH_EVERY_MODEL");
-        const bool on = text != nullptr && std::strcmp(text, "1") == 0;
-        if (on) {
-            std::fprintf(stderr, "[WARN] $MMDM_REPUBLISH_EVERY_MODEL=1 is injected: the trip after the physics"
-                                 " write-back runs the FK pass again for every model, the ones no write-back, no"
-                                 " candidate pose and no IK touched included, so its per-model column cannot say"
-                                 " which model paid. This is a TEST INJECTION (the counter-proof of the per-model"
-                                 " FK pass), not a normal path.\n");
-            std::fflush(stderr);
-        }
-        return on;
-    }();
-    return injected;
 }
 
 long long sum_of(const std::vector<SkeletonEvaluator::ModelUsage> &rows,
@@ -420,10 +347,6 @@ struct Runtime {
     //   一根骨的世界矩阵只读它自己的 local / 物理字段与它父骨的 world，没被脏根盖住的骨这两样都没变，所以它保住的
     //   还是上一趟写下的那个值。祖上已经脏的骨留给那根祖先走，每根骨至多写一次。
     void update_the_dirty_subtrees(bool after_physics_half) {
-        if (the_whole_tree_is_written()) {
-            update_all_globals();
-            return;
-        }
         for (std::size_t i = 0; i < bone_count; i++) {
             const bool dirty =
                 after_physics_half ? (after_physics[i] && !state[i].has_physics_world) : state[i].has_physics_world;
@@ -929,8 +852,6 @@ long long SkeletonEvaluator::skin_containers() const {
 long long SkeletonEvaluator::fk_passes() const { return sum_of(model_usage_, &ModelUsage::fk_passes); }
 
 long long SkeletonEvaluator::fk_passes_of(std::size_t model_index) const {
-    if (the_per_model_fk_is_frozen())
-        return 0;
     return model_index < model_usage_.size() ? model_usage_[model_index].fk_passes : 0;
 }
 
@@ -971,21 +892,12 @@ void SkeletonEvaluator::reserve_the_per_model_rows(std::size_t models) {
 
 //   The models' warning lines merged into the evaluator's own list: model order, one line per code. The
 //   smaller model index wins, so a beat's sequence is a function of the scene and not of which worker
-//   finished first. $MMDM_MODEL_THREADS_WARNINGS_BY_FINISH=1 is the counter-proof of that rule: it merges in
-//   the order the models finished (the race this rule exists to rule out).
+//   finished first.
 void SkeletonEvaluator::merge_the_warnings() {
     std::vector<Slot> &slots = resident_->slots;
-    const bool by_finish = model_warnings_are_merged_by_finish();
-    if (by_finish) {
-        add_warning("eval.model_warnings_by_finish",
-                    "$MMDM_MODEL_THREADS_WARNINGS_BY_FINISH=1 is injected: the models' warning lines are merged in"
-                    " the order the models finished instead of in model order, so which line survives a shared"
-                    " code is up to the race. This is a TEST INJECTION (counter-proof: the smaller model index"
-                    " wins), not a normal path.");
-    }
     const std::size_t count = slots.size();
     for (std::size_t at = 0; at < count; at++) {
-        Slot &slot = slots[by_finish ? count - 1 - at : at];
+        Slot &slot = slots[at];
         if (slot.runtime == nullptr)
             continue;
         for (const EvalWarning &warning : slot.runtime->warnings) {
@@ -1008,16 +920,6 @@ void SkeletonEvaluator::merge_the_warnings() {
 //   parent chain with its loop walk, the draw order, the IK chains), so a beat that keeps a slot pays none of
 //   that for it. A beat that keeps every slot wakes no worker at all.
 void SkeletonEvaluator::keep_the_state(Scene &scene) {
-    //   The counter-proof: one model's identity moving drops every model's state and sampler, which is exactly
-    //   the batch behaviour this door exists to leave behind.
-    if (the_slots_are_dropped_as_a_batch() && (!resident_->all_hold(scene) || !the_samplers_hold(scene))) {
-        add_warning("eval.model_slots_from_the_batch",
-                    "$MMDM_MODEL_SLOTS_FROM_THE_BATCH=1 is injected: one model's identity moving drops the state"
-                    " and the sampler of EVERY model, so an edit of one model rebuilds the others. This is a TEST"
-                    " INJECTION (counter-proof: only the edited model's state may be rebuilt), not a normal path.");
-        resident_->clear();
-        samplers_.clear();
-    }
     reserve_the_per_model_rows(scene.models.size());
     resident_->resize(scene.models.size());
     //   The sampler of every model is asked about serially: rebinding one drops THAT model's state, and that
@@ -1048,45 +950,19 @@ void SkeletonEvaluator::the_trip_after_the_write_back(const Scene &scene, SkinTh
     std::vector<Slot> &slots = resident_->slots;
     const bool everything_is_new = results_.size() != slots.size();
     results_.resize(slots.size());
-    const bool the_skin_has_its_own_round = model_skin_is_its_own_round();
-    if (the_skin_has_its_own_round) {
-        add_warning("eval.model_skin_round",
-                    "$MMDM_MODEL_THREADS_SKIN_ROUND=1 is injected: the skin pass is woken in a round of its own"
-                    " instead of sharing the round of the trip after the physics write-back. This is a TEST"
-                    " INJECTION (counter-proof: asking for the skin must add no round), not a normal path.");
-    }
     write_backs_++;
     after_physics_passes_++;
-    workers_->run(slots.size(), [this, &scene, &slots, everything_is_new, which_models, skin_model,
-                                 the_skin_has_its_own_round](std::size_t index) {
+    workers_->run(slots.size(), [this, &scene, &slots, everything_is_new, which_models, skin_model](std::size_t index) {
         Slot &slot = slots[index];
         ModelUsage &usage = usage_of(index);
         const long long wrote = slot.runtime->apply_physics_pose() + slot.runtime->evaluate_pass(true);
         usage.world_matrix_updates += wrote;
         usage.after_physics_world_matrix_updates += wrote;
         collect_one(index, slot, &results_[index], true, everything_is_new, nullptr);
-        if (!the_skin_has_its_own_round && this_beat_skins(which_models, skin_model, index))
+        if (this_beat_skins(which_models, skin_model, index))
             skin(scene, index);
     });
-    if (the_skin_has_its_own_round) {
-        workers_->run(slots.size(), [this, &scene, &slots, which_models, skin_model](std::size_t index) {
-            if (this_beat_skins(which_models, skin_model, index))
-                skin(scene, index);
-        });
-    }
     merge_the_warnings();
-}
-
-FrameIndex SkeletonEvaluator::the_frame_this_beat_samples(FrameIndex frame) {
-    if (model_worker_samples_the_previous_frame() && workers_->threads() > 1) {
-        add_warning("eval.model_threads_shift",
-                    "$MMDM_MODEL_THREADS_SHIFT=1 is injected: the per-model workers sample the frame BEFORE the"
-                    " one this beat is for, so this arm's pose is one frame behind. This is a TEST INJECTION"
-                    " (counter-proof: a result moved by one frame must be caught bit for bit), not a normal path.");
-        if (frame > 0)
-            return frame - 1;
-    }
-    return frame;
 }
 
 int SkeletonEvaluator::model_threads() const { return workers_->threads(); }
@@ -1124,10 +1000,9 @@ void SkeletonEvaluator::evaluate(Scene &scene, FrameIndex frame, SkinTheModels w
 
     keep_the_state(scene);
     std::vector<Slot> &slots = resident_->slots;
-    const FrameIndex sampled = the_frame_this_beat_samples(frame);
     before_write_back_.resize(slots.size());
-    workers_->run(slots.size(), [this, &slots, sampled](std::size_t index) {
-        fk_pass_of(slots[index], index, sampled, gesture_, &before_write_back_[index], usage_of(index));
+    workers_->run(slots.size(), [this, &slots, frame](std::size_t index) {
+        fk_pass_of(slots[index], index, frame, gesture_, &before_write_back_[index], usage_of(index));
     });
 
     for (Slot &slot : slots)
@@ -1157,7 +1032,7 @@ void SkeletonEvaluator::evaluate(Scene &scene, FrameIndex frame, SkinTheModels w
 //   still carries a physics pose, a candidate pose this pass reads or read, and a write-back of this beat.
 bool SkeletonEvaluator::the_fk_pass_has_to_run(std::size_t index) const {
     const Slot &slot = resident_->slots[index];
-    if (slot.runtime == nullptr || the_republish_runs_every_model())
+    if (slot.runtime == nullptr)
         return true;
     const Runtime &runtime = *slot.runtime;
     if (!runtime.the_fk_pass_built_this_state || runtime.carries_the_physics_pose())
@@ -1171,7 +1046,6 @@ void SkeletonEvaluator::republish_after_physics(Scene &scene, FrameIndex frame, 
                                                 SkinTheModels which_models, std::size_t skin_model) {
     keep_the_state(scene);
     std::vector<Slot> &slots = resident_->slots;
-    const FrameIndex sampled = the_frame_this_beat_samples(frame);
     before_write_back_.resize(slots.size());
     std::vector<std::size_t> recompute;
     for (std::size_t index = 0; index < slots.size(); index++) {
@@ -1179,9 +1053,9 @@ void SkeletonEvaluator::republish_after_physics(Scene &scene, FrameIndex frame, 
         if (the_caller_says_so || the_fk_pass_has_to_run(index))
             recompute.push_back(index);
     }
-    workers_->run(recompute.size(), [this, &slots, &recompute, sampled](std::size_t at) {
+    workers_->run(recompute.size(), [this, &slots, &recompute, frame](std::size_t at) {
         const std::size_t index = recompute[at];
-        fk_pass_of(slots[index], index, sampled, gesture_, &before_write_back_[index], usage_of(index));
+        fk_pass_of(slots[index], index, frame, gesture_, &before_write_back_[index], usage_of(index));
     });
     the_trip_after_the_write_back(scene, which_models, skin_model);
     resident_frame_ = frame;
@@ -1309,11 +1183,10 @@ SkeletonEvaluator::SkinnedModel SkeletonEvaluator::the_skin_of(std::size_t model
     scratch.worlds[row.bones.size()] = Mat4();
     KeptSkin &kept = kept_skin_of(model_index);
     const bool the_kept_one_is_this_pose =
-        kept.held && !the_skin_serial_is_frozen() && kept.asset == model.asset.get() &&
-        kept.asset_vertices == model.vertices().size() && kept.asset_morphs == model.morphs().size() &&
-        kept.vertices == out.skinned_positions.size() && kept.vertices == out.skinned_normals.size() &&
-        the_same_instance(kept.transform, model.transform) && kept.morph_weights == row.morph_weights &&
-        kept.bones.size() == scratch.worlds.size() &&
+        kept.held && kept.asset == model.asset.get() && kept.asset_vertices == model.vertices().size() &&
+        kept.asset_morphs == model.morphs().size() && kept.vertices == out.skinned_positions.size() &&
+        kept.vertices == out.skinned_normals.size() && the_same_instance(kept.transform, model.transform) &&
+        kept.morph_weights == row.morph_weights && kept.bones.size() == scratch.worlds.size() &&
         std::memcmp(kept.bones.data(), scratch.worlds.data(), scratch.worlds.size() * sizeof(Mat4)) == 0;
     if (the_kept_one_is_this_pose)
         return SkinnedModel{&out.skinned_positions, &out.skinned_normals};

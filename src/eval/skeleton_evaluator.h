@@ -107,9 +107,7 @@ class SkeletonEvaluator {
     //   physics write-back, and the pass over the bones that deform after the physics.
     long long fk_passes() const;
     //   One model's FK passes, as a reading reports them: a beat runs the pass over the bones once for each
-    //   model it touched, so the batch cell above is the sum of these and nothing else. $MMDM_MODEL_FK_FROZEN=1 is the
-    //   counter-proof seam: every model reports 0 while the batch cell keeps counting, which is exactly the
-    //   defect (one column that cannot say which model paid) these rows exist to refuse.
+    //   model it touched, so the batch cell above is the sum of these and nothing else.
     long long fk_passes_of(std::size_t model_index) const;
     long long write_backs() const { return write_backs_; }
     long long after_physics_passes() const { return after_physics_passes_; }
@@ -203,7 +201,6 @@ class SkeletonEvaluator {
     //   The models' warning lines merged into the evaluator's own list: model order, one line per code.
     void merge_the_warnings();
     //   The frame the per-model workers sample (the beat's own, unless a counter-proof arm asks otherwise).
-    FrameIndex the_frame_this_beat_samples(FrameIndex frame);
     //   The trip the physics write-back leaves behind, with the skin pass on its tail: one round.
     void the_trip_after_the_write_back(const Scene &scene, SkinTheModels skin, std::size_t skin_model);
     //   Whether the trip above has to build this model's pose again instead of keeping the one that is resident.
@@ -271,8 +268,7 @@ class SkeletonEvaluator {
     //   The skin one model has made, and the three things it was made from: a pose (the bone matrices, one row per
     //   bone plus the identity row a width-carrying skin reads past the last bone), that pose's morph weights, and
     //   the instance the model is. A reader that names the same three reads the bytes that model's row already
-    //   carries. $MMDM_SKIN_SERIAL_FROZEN=1 is the counter-proof seam: no skin is ever the one a reader already has,
-    //   so every reader pays a pass of its own (the same bytes, a second payment).
+    //   carries.
     struct KeptSkin {
         bool held = false;
         long long serial = 0;
