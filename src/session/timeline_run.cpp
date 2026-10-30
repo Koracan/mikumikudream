@@ -205,6 +205,8 @@ TimelineRun run_timeline(const TimelineRequest &request, const SessionFiles &fil
     }
     run.cache_hits = session.cache_hits();
     run.cache_misses = session.cache_misses();
+    run.cache_hits_by_model = session.cache_hits_by_model(&run.log);
+    run.cache_invalidations_by_model = session.cache_invalidations_by_model(&run.log);
     run.rewinds = session.rewinds();
     {
         const PhysicsWorldReadings world = session.world_readings();
@@ -413,6 +415,20 @@ std::string timeline_run_json(const TimelineRun &run) {
     out += "  \"digests_computed\": " + json::integer(run.digests_computed) + ",\n";
     out += "  \"cache_hits\": " + json::integer(run.cache_hits) + ",\n";
     out += "  \"cache_misses\": " + json::integer(run.cache_misses) + ",\n";
+    out += "  \"cache_hits_by_model\": [";
+    for (std::size_t i = 0; i < run.cache_hits_by_model.size(); i++) {
+        if (i != 0)
+            out += ", ";
+        out += json::integer(run.cache_hits_by_model[i]);
+    }
+    out += "],\n";
+    out += "  \"cache_invalidations_by_model\": [";
+    for (std::size_t i = 0; i < run.cache_invalidations_by_model.size(); i++) {
+        if (i != 0)
+            out += ", ";
+        out += json::integer(run.cache_invalidations_by_model[i]);
+    }
+    out += "],\n";
     out += "  \"cache_size\": " + json::integer(static_cast<long long>(run.cache_size)) + ",\n";
     out += "  \"rewinds\": " + json::integer(run.rewinds) + ",\n";
     out += "  \"world_inputs_digest\": " + json::quote(digest_text(run.world_inputs_digest)) + ",\n";

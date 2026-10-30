@@ -6,8 +6,8 @@
 namespace mmdm {
 
 //   The identities this session decides with: one row per identity, and the row says what that identity
-//   answers, which places advance it, who reads it, and what makes it stale. The table is the fact -- the
-//   reading below is its only copy, and no document holds a second one.
+//   answers, which places advance it, who reads it, what makes it stale, whether one reading of it is one
+//   cell per model, and which test reads it.
 enum class IdentityRow {
     EditVersion,
     ModelEditVersion,
@@ -20,6 +20,9 @@ enum class IdentityRow {
     IkGraphSlot,
     FrameCacheEntry,
     SessionSequence,
+    BoneMatrixStream,
+    FrameCacheModelKey,
+    SkinSerial,
 };
 
 struct IdentityDecl {
@@ -34,6 +37,11 @@ struct IdentityDecl {
     const char *const *read_by;
     //   What makes it stale (empty: it never goes stale, it only moves).
     const char *invalidated_by;
+    //   Whether one reading of it is one cell per model (as opposed to one cell for the whole batch).
+    bool per_model;
+    //   The test that reads this identity, by file, class and method: the row hands out the pointer, so
+    //   "does anybody read this one" is answered by that test being there and not by a sentence.
+    const char *reader_test;
     //   Whether a reading of it exists today.
     bool has_a_reading;
 };

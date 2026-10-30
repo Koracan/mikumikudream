@@ -30,6 +30,13 @@ using gui::TimelineStepKind;
 using gui::timeline_run_json;
 using gui::world_start_point_for;
 
+std::string cache_row_text(const std::vector<long long> &rows) {
+    std::string text;
+    for (std::size_t at = 0; at < rows.size(); at++)
+        text += (at == 0 ? "" : ",") + std::to_string(rows[at]);
+    return text.empty() ? std::string("-") : text;
+}
+
 std::string hex_word(std::uint64_t value) {
     char text[19];
     std::snprintf(text, sizeof(text), "0x%016llx", static_cast<unsigned long long>(value));
@@ -453,7 +460,9 @@ Operator make_timeline_dump_operator() {
             " world_replayed=" + std::to_string(run.world_replayed_frames) +
             (run.world_snapshot_measured ? " world_snapshot_bytes=" + std::to_string(run.world_snapshot_bytes.total()) +
                                                " world_snapshot_retained=" + std::to_string(run.world_snapshot_retained)
-                                         : std::string());
+                                         : std::string()) +
+            " cache_hits_by_model=" + cache_row_text(run.cache_hits_by_model) +
+            " cache_invalidations_by_model=" + cache_row_text(run.cache_invalidations_by_model);
         result.log.push_back(log_line(LogLevel::Ok, summary));
         result.ok = true;
         return result;

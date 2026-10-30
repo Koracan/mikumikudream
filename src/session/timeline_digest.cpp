@@ -1,5 +1,6 @@
 #include "session/timeline.h"
 
+#include "core/env.h"
 #include "core/physics_stepper.h"
 #include "eval/motion_edit.h"
 #include "eval/vmd_draft.h"
@@ -570,10 +571,18 @@ TimelineFrameDigests TimelineSession::named_frame_digest() {
 
 namespace {
 
+constexpr const char *kSummarySkinsUncountedEnv = "MMDM_SUMMARY_SKINS_STAY_UNCOUNTED";
+
+bool the_summary_skins_stay_uncounted() {
+    const char *text = mmdm::environment(kSummarySkinsUncountedEnv);
+    return text != nullptr && std::strcmp(text, "1") == 0;
+}
+
 //   一帧的六份流与它们合并的那一枚：喂法与次序只写着一处，于是"缓存交出来的"与"驻留算出来的"是同一份字节。
 //   顶点与法线这两份不进条目：它们由那一份骨（骨矩阵流）与资产的静置网格算出来，两个读者走同一条算式。
 TimelineFrameDigests digest_of_the_results(const std::vector<ModelEvaluation> &results,
-                                           const std::vector<ModelInstance> &models, const std::string &pose) {
+                                           const std::vector<ModelInstance> &models, const std::string &pose,
+                                           std::vector<std::size_t> *skinned_vertices) {
     TimelineFrameDigests digests;
     Sha256 bone_hash;
     Sha256 world_hash;
@@ -598,6 +607,8 @@ TimelineFrameDigests digest_of_the_results(const std::vector<ModelEvaluation> &r
         if (i < models.size()) {
             bone_matrix_stream(models[i], results[i].bones, &bone_matrices);
             skin_vertices(models[i], bone_matrices, results[i].morph_weights, skinned_positions, &skinned_normals);
+            if (skinned_vertices != nullptr)
+                skinned_vertices->push_back(models[i].vertices().size());
         } else {
             skinned_positions.clear();
             skinned_normals.clear();
@@ -628,18 +639,41 @@ TimelineFrameDigests digest_of_the_results(const std::vector<ModelEvaluation> &r
 
 }
 
+//   摘要自己蒙的那一遍进蒙皮计数：它蒙的正是那几份模型的顶点，与求值那一路同一个计数器（一处事实一处来源）。
+void TimelineSession::count_the_summary_skins(const std::vector<std::size_t> &skinned_vertices) {
+    if (evaluator_ == nullptr)
+        return;
+    if (the_summary_skins_stay_uncounted()) {
+        log_.push_back(std::string("[WARN] timeline: $") + kSummarySkinsUncountedEnv +
+                       "=1 is injected: the skinning the content digest does is NOT counted in the per-model skin"
+                       " rows, so a summary that skins every model leaves that account where it was. This is a"
+                       " TEST INJECTION (counter-proof: a summary's skin has to show up in the skin count), not a"
+                       " normal path.");
+        return;
+    }
+    for (std::size_t at = 0; at < skinned_vertices.size(); at++)
+        evaluator_->note_the_summary_skinned_the_model(at, skinned_vertices[at]);
+}
+
 //   缓存答得了这一帧时，摘要读的就是缓存里那一份结果（骨与形态权重），与驻留求值停在哪一帧无关。
 TimelineFrameDigests TimelineSession::digest_frame() {
+    std::vector<std::size_t> skinned_vertices;
     if (request_.frame_cache && display_frame_ >= 0 && !the_cache_is_injected("stale-pose")) {
         const FrameIndex frame = static_cast<FrameIndex>(display_frame_);
         const FrameCacheEntry *entry = cache_.find(static_cast<FrameIndex>(cache_lookup_key(frame)));
         if (entry != nullptr && the_entry_still_answers(*entry, frame_identity(frame), world_results_stale_)) {
             content_digests_computed_++;
-            return digest_of_the_results(entry->evaluation, scene_.models, entry->state.pose_sha256);
+            TimelineFrameDigests digests =
+                digest_of_the_results(entry->evaluation, scene_.models, entry->state.pose_sha256, &skinned_vertices);
+            count_the_summary_skins(skinned_vertices);
+            return digests;
         }
     }
     content_digests_computed_++;
-    return digest_of_the_results(evaluator_->results(), scene_.models, pose_watermark());
+    TimelineFrameDigests digests =
+        digest_of_the_results(evaluator_->results(), scene_.models, pose_watermark(), &skinned_vertices);
+    count_the_summary_skins(skinned_vertices);
+    return digests;
 }
 
 }

@@ -139,6 +139,14 @@ struct InstancePoseIdentity {
     std::string text() const;
 };
 
+//   这一拍一条实例的顶点流落在哪儿：写了一遍，还是上一批那一份还在设备上。why 说的是凭什么这么判
+//   （哪一个条件还成立、哪一个已经动了），于是"哪一份命中、为什么重传"在一行里答完。
+struct InstanceStreamStanding {
+    int model = 0;
+    bool written = false;
+    std::string why;
+};
+
 struct ViewportInstanceData {
     std::size_t index = 0;
     std::string name;
@@ -201,6 +209,8 @@ struct ViewportScene {
     //   这一拍写了哪几份实例的顶点流（模型号，一次写入一个）：装配那一处记录交到这一格，
     //   "这拍写了几个实例"就是它的长度。
     std::vector<int> written_instances;
+    //   同一件事的逐实例说明，按场景次序：写了的与命中的各一行，连同它凭什么（written_instances 是它的读者）。
+    std::vector<InstanceStreamStanding> stream_standings;
     //   这一批有几条实例的资产几何命中了（装配侧 asset_geometry_reused 那几格数出来的）。
     std::size_t asset_geometry_hits = 0;
     //   骨骼叠加层的事实：开关关着时是空的（这一层一个像素也不画）。
@@ -294,6 +304,9 @@ ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &reque
 //   账与外观读数都读这一处，三个数同一个来源。
 std::string viewport_skin_cells(std::size_t skin_count, const std::vector<std::size_t> &skin_by_model,
                                 std::size_t vertex_stream_writes);
+
+//   逐实例那两格（写了没有、凭什么）与逐模型那一句在同一个地方印：账与外观读数读这一处。
+std::string viewport_stream_cells(const std::vector<InstanceStreamStanding> &rows);
 
 //   装配到一份常驻的输出里：顶点流原地覆写，资产几何按共享所有权带过去。
 ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, TimelineSession &session,

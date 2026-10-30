@@ -373,6 +373,10 @@ struct TimelineRun {
     int seed_preroll_hold_steps = 0;
     long long cache_hits = 0;
     long long cache_misses = 0;
+    //   逐模型的命中与失效，按场景次序各一格（与上面那两格同一个来源，不是它们的副本：一次作答对条目里
+    //   每一份模型都成立，所以它们的和是整批那两格乘以模型数）。
+    std::vector<long long> cache_hits_by_model;
+    std::vector<long long> cache_invalidations_by_model;
     long long rewinds = 0;
     std::size_t cache_size = 0;
     std::string edit_before_sha256;
@@ -626,6 +630,10 @@ class TimelineSession {
     SeedPreroll seed_preroll() const { return seed_preroll_for(world_policy_.start(), world_profile_); }
     long long cache_hits() const { return cache_hits_; }
     long long cache_misses() const { return cache_misses_; }
+    //   逐模型的命中与逐模型的失效，按场景次序各一格：一次作答对条目里每一份模型都成立，一次丢掉也是，
+    //   于是这几行不是整批那两格的副本，它们答的是"哪一份模型"。log 非空时注入那一行写进它。
+    std::vector<long long> cache_hits_by_model(std::vector<std::string> *log = nullptr) const;
+    std::vector<long long> cache_invalidations_by_model(std::vector<std::string> *log = nullptr) const;
     long long rewinds() const { return rewinds_; }
     long long edit_records_written() const { return edit_records_written_; }
     const std::string &last_error() const { return last_error_; }
@@ -764,6 +772,8 @@ class TimelineSession {
     //   false = 这一帧与记录不符（记录不被覆盖，第一次那一份才是判据）。
     bool note_the_replayed_frame(FrameIndex frame, FrameIndex *mismatch);
     TimelineFrameDigests digest_frame();
+    //   摘要自己蒙的那一遍：逐模型各一次，进求值器自己那一份蒙皮计数。
+    void count_the_summary_skins(const std::vector<std::size_t> &skinned_vertices);
     //   廉价的姿态水印（每根骨 7 个 float + 两个标志，不蒙皮）：这一帧的姿态变了没有。
     std::string pose_watermark() const;
     TimelineFrameIdentity frame_identity_cells(FrameIndex frame) const;
@@ -780,6 +790,10 @@ class TimelineSession {
     //   the pose channel it published.
     void remember_the_frame_in_the_cache(FrameIndex frame, const TimelineFrameIdentity &identity,
                                          const std::string &pose_sha256, bool physics_advanced);
+    //   条目里逐模型那一半的身份，按场景次序：模型自己的号与它自己那份编辑数据的版本。
+    std::vector<FrameCacheModelKey> the_model_keys_of_this_beat() const;
+    //   这一帧那条还站着的条目已经答不了了：动过自己那一格的模型各算一次失效。
+    void count_the_models_the_cache_invalidated(FrameIndex frame);
     void note_warning(const std::string &code, const std::string &message);
     void apply_world_input_injection(FrameIndex frame);
     void apply_seed_preroll();
