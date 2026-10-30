@@ -489,32 +489,33 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                         " milliseconds of it (the nominal beat period itself is never rounded)");
     if (request.time_base == kTimeBaseFloat) {
         meta_.log.push_back(
-            "[WARN] timeline: $MMDM_TIMELINE_TIME_BASE=float-fps is injected: frame number -> time became"
-            " a FLOATING POINT ACCUMULATION of += 1/fps per frame (it drifts). This is a TEST INJECTION"
-            " (counter-proof of the timeline: the time base must go red), not a normal path.");
+            "[WARN] timeline: $MMDM_TIMELINE_TIME_BASE=float-fps is set: frame number -> time is a"
+            " FLOATING POINT ACCUMULATION of += 1/fps per frame (it drifts). This is the configured time base"
+            " of this session, not the default one (frame number / fps is an exact rational).");
     }
-    if (const char *inject_input = mmdm::environment("MMDM_TIMELINE_INJECT_WORLD_INPUT");
-        inject_input != nullptr && std::strcmp(inject_input, "") != 0) {
-        inject_world_input_mode_ = inject_input;
+    if (const char *world_input = mmdm::environment("MMDM_TIMELINE_WORLD_INPUT_FROM_ENV");
+        world_input != nullptr && std::strcmp(world_input, "") != 0) {
+        inject_world_input_mode_ = world_input;
         if (inject_world_input_mode_ != "none" && inject_world_input_mode_ != "gravity" &&
             inject_world_input_mode_ != "profile-identity") {
-            return fail("$MMDM_TIMELINE_INJECT_WORLD_INPUT='" + inject_world_input_mode_ +
+            return fail("$MMDM_TIMELINE_WORLD_INPUT_FROM_ENV='" + inject_world_input_mode_ +
                         "' is not recognised: only 'none' / 'gravity' / 'profile-identity' are (a mistyped value "
                         "must not be silently ignored)");
         }
-        const char *inject_frame = mmdm::environment("MMDM_TIMELINE_INJECT_WORLD_INPUT_FRAME");
+        const char *frame_text = mmdm::environment("MMDM_TIMELINE_WORLD_INPUT_FROM_ENV_FRAME");
         char *parsed_end = nullptr;
-        const long parsed = std::strtol(inject_frame == nullptr ? "" : inject_frame, &parsed_end, 10);
-        if (inject_frame == nullptr || *inject_frame == '\0' || parsed_end == nullptr || *parsed_end != '\0' ||
+        const long parsed = std::strtol(frame_text == nullptr ? "" : frame_text, &parsed_end, 10);
+        if (frame_text == nullptr || *frame_text == '\0' || parsed_end == nullptr || *parsed_end != '\0' ||
             parsed < 0) {
-            return fail("$MMDM_TIMELINE_INJECT_WORLD_INPUT needs $MMDM_TIMELINE_INJECT_WORLD_INPUT_FRAME to be a "
-                        "non-negative frame number (an injection that names no frame must not look like a clean run)");
+            return fail("$MMDM_TIMELINE_WORLD_INPUT_FROM_ENV needs $MMDM_TIMELINE_WORLD_INPUT_FROM_ENV_FRAME to be a "
+                        "non-negative frame number (an environment that names no frame must not look like a clean run)");
         }
         inject_world_input_frame_ = static_cast<FrameIndex>(parsed);
-        meta_.log.push_back("[WARN] timeline: $MMDM_TIMELINE_INJECT_WORLD_INPUT=" + inject_world_input_mode_ +
+        meta_.log.push_back("[WARN] timeline: $MMDM_TIMELINE_WORLD_INPUT_FROM_ENV=" + inject_world_input_mode_ +
                             " will fire at frame " + std::to_string(inject_world_input_frame_) +
-                            ". This is a TEST INJECTION (counter-proof of the world-input rebuild judgment), not a "
-                            "normal path.");
+                            ". The world input of this session comes from the environment: one input of the"
+                            " outside world is changed on purpose, which is a simulation of an outside world and"
+                            " not a normal path.");
     }
     //   图不在这里装：它按骨名与骨数对账到一份模型上，所以装它的时刻是那份模型落进场景的那一处
     //   （append_model -> install_the_graph_the_request_named）。这一格只跟着请求活下去。
@@ -566,10 +567,10 @@ bool TimelineSession::check_the_injected_frames(std::string *problem) const {
     if (inject_world_input_frame_ >= 0 &&
         (inject_world_input_frame_ < request_.start_frame || inject_world_input_frame_ > end_frame)) {
         if (problem != nullptr)
-            *problem = "$MMDM_TIMELINE_INJECT_WORLD_INPUT_FRAME=" + std::to_string(inject_world_input_frame_) +
+            *problem = "$MMDM_TIMELINE_WORLD_INPUT_FROM_ENV_FRAME=" + std::to_string(inject_world_input_frame_) +
                        " falls outside [start, end] = [" + std::to_string(request_.start_frame) + ", " +
                        std::to_string(end_frame) +
-                       "]: the injection would never reach that frame anyway (a typo must not be silent)";
+                       "]: the environment input would never reach that frame anyway (a typo must not be silent)";
         return false;
     }
     return true;

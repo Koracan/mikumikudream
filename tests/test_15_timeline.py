@@ -441,9 +441,9 @@ class CacheCorruptionProofTest(unittest.TestCase):
         self.assertFalse(any(s["cache_mismatch"] for s in data["requests"]))
         self.assertEqual(data["time_base"], TIME_BASE_INTEGER)
         self.assertEqual(data["edit_records_after"], 0)
-        self.assertFalse(any("TEST INJECTION" in line for line in data["log"]),
-                         "no injection variable was set, yet the this-is-a-test-injection WARN appeared: %r" % (data["log"],))
-        self.assertNotIn("TEST INJECTION", text_of(proc))
+        self.assertFalse(any("$MMDM_TIMELINE_TIME_BASE" in line for line in data["log"]),
+                         "no time base variable was set, yet the product named a configured time base: %r" % (data["log"],))
+        self.assertNotIn("$MMDM_TIMELINE_TIME_BASE", text_of(proc))
         proc_explicit, explicit = timeline_dump(
             "cache-clean-explicit-default", "--play", "0-8",
             env={"MMDM_TIMELINE_TIME_BASE": TIME_BASE_INTEGER})
@@ -453,7 +453,9 @@ class CacheCorruptionProofTest(unittest.TestCase):
                          [frame_cells(s) for s in data["requests"]])
         self.assertEqual([s["time"] for s in explicit["requests"]],
                          [s["time"] for s in data["requests"]])
-        self.assertFalse(any("TEST INJECTION" in line for line in explicit["log"]))
+        self.assertFalse(any("$MMDM_TIMELINE_TIME_BASE" in line for line in explicit["log"]),
+                         "the integer time base was set explicitly, yet the product reported a configured one: %r"
+                         % (explicit["log"],))
 
 
 class CliDisciplineTest(unittest.TestCase):

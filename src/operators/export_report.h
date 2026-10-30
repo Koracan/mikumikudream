@@ -28,10 +28,10 @@ inline long long &export_report_events() {
 inline void export_report_announce_once() {
     static const bool announced = []() {
         std::fprintf(stderr,
-                     "[WARN] $%s=%s is injected: this export also writes its own progress events and its commit"
-                     " (the path / the digest / the one rename) to stdout, one line each. It is a TEST INJECTION,"
-                     " not a normal path: it opens a window and changes no answer, no product byte and no exit"
-                     " code.\n",
+                     "[WARN] $%s=%s is set: this export also writes its own progress events and its commit"
+                     " (the path / the digest / the one rename) to stdout, one line each (a simulation of an"
+                     " outside world watching an export, not a normal path: it changes no answer, no product"
+                     " byte and no exit code).\n",
                      export_report_env(), export_report_value());
         std::fflush(stderr);
         return true;

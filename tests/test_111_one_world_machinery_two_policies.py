@@ -54,8 +54,8 @@ CLI = os.path.join(ROOT, "build", "mmdm.exe")
 #   后退只有两条路，两条都点名：留在快照上（none）与重建（no-snapshot / snapshot-mismatch）。
 TWO_PATHS = ("none", "no-snapshot", "snapshot-mismatch")
 
-INJECT_ENV = "MMDM_TIMELINE_INJECT_WORLD_INPUT"
-INJECT_FRAME_ENV = "MMDM_TIMELINE_INJECT_WORLD_INPUT_FRAME"
+INJECT_ENV = "MMDM_TIMELINE_WORLD_INPUT_FROM_ENV"
+INJECT_FRAME_ENV = "MMDM_TIMELINE_WORLD_INPUT_FROM_ENV_FRAME"
 
 CONTINUE_RESET_ENV = "MMDM_PHYSICS_CONTINUE_RESETS"
 
