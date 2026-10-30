@@ -672,8 +672,8 @@ void TimelineSession::follow_the_current_model(std::size_t model) {
 MotionRange TimelineSession::recompute_the_range(std::size_t model, const std::string &why,
                                                  bool the_edit_data_changed) {
     MotionRange range = recompute_the_numbers(model);
-    range.cache_entries_dropped = cache_.size();
-    cache_.clear();
+    //   What this edit could take: read before the judgement, because the judgement decides whether it is taken.
+    const std::size_t the_entries_it_could_take = cache_.size();
     frames_.clear();
     replay_watermarks_.clear();
     //   An edit is judged only while a world stands to be kept or discarded: before the first world exists there is
@@ -694,14 +694,23 @@ MotionRange TimelineSession::recompute_the_range(std::size_t model, const std::s
             world_results_stale_ = true;
         }
     }
+    //   An edit that reaches the world takes every entry away: the bytes of a frame are a function of the world,
+    //   and the world is one for the whole scene. An edit that reaches nothing takes only the edited model's half
+    //   of every entry away -- that is what the entries' own per-model keys already say, so they stay.
+    const bool the_whole_entry_goes = reaches || the_frame_cache_forgets_the_whole_entry();
+    if (the_whole_entry_goes)
+        cache_.clear();
+    range.cache_entries_dropped = the_whole_entry_goes ? the_entries_it_could_take : 0;
     if (the_edit_data_changed)
         note_edit_data_may_have_changed(model);
     log_.push_back("[INFO] timeline: the motion range recomputed " + why + ": model " + std::to_string(model) +
                    " max_frame " + std::to_string(range.max_frame_before) + " -> " +
                    std::to_string(range.max_frame_after) + "; timeline end frame " +
                    std::to_string(range.timeline_end_before) + " -> " + std::to_string(range.timeline_end_after) +
-                   "; frame cache invalidated " + std::to_string(range.cache_entries_dropped) +
-                   " entries"
+                   "; frame cache " +
+                   (the_whole_entry_goes ? ("invalidated " + std::to_string(range.cache_entries_dropped) + " entries")
+                                         : ("kept " + std::to_string(the_entries_it_could_take) + ", and model " +
+                                            std::to_string(model) + "'s half of every one of them is gone")) +
                    " (max_frame is a derived quantity: this function recomputes it and stores no second true value)" +
                    "; this edit " +
                    (reaches ? "reaches the physics world, so the world is discarded and runs again from the start frame"

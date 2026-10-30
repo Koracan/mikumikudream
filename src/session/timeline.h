@@ -859,8 +859,12 @@ class TimelineSession {
                                          const std::string &pose_sha256, bool physics_advanced);
     //   条目里逐模型那一半的身份，按场景次序：模型自己的号与它自己那份编辑数据的版本。
     std::vector<FrameCacheModelKey> the_model_keys_of_this_beat() const;
-    //   这一帧那条还站着的条目已经答不了了：动过自己那一格的模型各算一次失效。
-    void count_the_models_the_cache_invalidated(FrameIndex frame);
+    //   这一拍问缓存的那一帧：整批共有的那几格与逐模型那一半，一次问出来的东西是一份。
+    FrameCacheBeatKey the_frame_cache_beat_key(FrameIndex frame) const;
+    //   这一帧那条还站着的条目已经答不了了：这一拍答得出来的模型各算一次命中，答不出来的各算一次失效。
+    void count_the_models_the_cache_invalidated(FrameIndex frame, const FrameCacheBeatKey &beat);
+    //   反证：把"没碰到物理的编辑"退回成"整条条目作废"（产品级注入，自己会打一行 TEST INJECTION）。
+    bool the_frame_cache_forgets_the_whole_entry();
     void note_warning(const std::string &code, const std::string &message);
     void apply_world_input_injection(FrameIndex frame);
     //   Whether the edit being refreshed reaches the world: the one answer both previews read.
@@ -970,6 +974,7 @@ class TimelineSession {
     //   replaced the judgment with the one that answers "it reaches the world" every time.
     PhysicsEditTouch the_edit_being_refreshed_;
     bool the_always_touches_switch_is_named_ = false;
+    bool the_whole_entry_switch_is_named_ = false;
     long long replayed_after_snapshot_ = 0;
     //   这一棵树是"放回快照"来的还是重建来的：只有前者才需要为尾段自证。
     bool world_from_a_snapshot_ = false;
