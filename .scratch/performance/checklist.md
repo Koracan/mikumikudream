@@ -47,7 +47,7 @@
 - [ ] C7 capture_bone_names 延迟/引用（Impact 中 / Effort S）— report.md:286-292
 - [ ] C8 报告/警告字符串按需生成（Impact 中 / Effort S）— report.md:294-300
 - [ ] C9 reset_world 复用 config/dispatcher/solver/shape（Impact 中 / Effort L）— report.md:302-308
-- [ ] C10 导出预览世界 checkpoint（Impact 高 / Effort L）— report.md:310-316
+- [x] C10 导出预览世界 checkpoint（Impact 高 / Effort L）— report.md:310-316（票 09 + 12：就地恢复整个世界——刚体、约束、流形点与顺序、接触对内容与数组顺序、两棵 broadphase 树与两个游标、proxy；miku + lamb 四条走法恢复后逐位相同，兜底保留。那条“solver 状态可能不能完整序列化”的风险结了：能，唯一需要的是 `btHashedOverlappingPairCache::rebuildHashTable()` 一处补丁，见 ADR 0032）
 - [ ] C11 世界输入摘要每帧重算（Impact 中 / Effort S）— report.md:318-324
 
 ## D. CPU 蒙皮到顶点流
