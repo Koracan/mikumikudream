@@ -135,6 +135,9 @@ def step(the_operator, **params):
 
 
 @DOOR@
+#   点名外观一次：产品今天保证"没人点名外观之前这扇窗口一批都不装配、一批都不交"，而被驱动那一侧交的是
+#   手里那一批的下一拍 —— 所以"这一拍上传了几次"要有得读，得先有人点名要过画面。打开夹具本身不是点名。
+say("SAID", "named", step('flush'))
 say("STATE", "one-model", state())
 for name, frame in (("one-model-beat-1", @FIRST_FRAME@), ("one-model-beat-2", @FIRST_FRAME@),
                     ("one-model-beat-3", @SECOND_FRAME@)):
@@ -245,6 +248,12 @@ def run_the_no_upload_window():
         if not said.get("ok"):
             raise AssertionError("this window will not stand on frame %d:\n%r"
                                  % (FIRST_FRAME, said.get("text")))
+        #   具名 flush 是"要画面"的那一条：这一臂要的是"手里有一批、但一次也没上传过"那一格，
+        #   所以先点名要一次画面（没人点名之前这扇窗口一批都不装配、一批都不交）。
+        named = ask(port, "flush")
+        if not named.get("ok"):
+            raise AssertionError("this window will not let the picture catch up after the appearance was named:"
+                                 "\n%r" % (named.get("text"),))
         answer = ask(port, "viewport_ledger")
         return {"answer": answer, "data": answer.get("data") or {},
                 "text": answer.get("text") or "", "lines": list(answer.get("log") or [])}

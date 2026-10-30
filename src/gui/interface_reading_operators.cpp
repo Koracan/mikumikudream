@@ -280,7 +280,9 @@ OperatorResult the_catch_up(const Params &params, InteractionContext &ctx) {
                                             " from the skeleton), so there is no batch to catch up with; nothing was"
                                             " pumped");
     }
-    //   单拍：把这一拍交给事件循环一次。产品里没有时长界 —— 没跟上就是 dirty 那一格的值，不是一个超时。
+    //   具名 flush 是"要画面"的那一条：它把会话此刻那一份装配好交给视口，再把这一拍交给事件循环一次。
+    //   产品里没有时长界 —— 没跟上就是 dirty 那一格的值，不是一个超时。
+    window->show_the_session_now();
     viewport->update();
     QCoreApplication::processEvents(QEventLoop::AllEvents);
     const ViewportScene &scene = viewport->scene();

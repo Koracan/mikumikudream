@@ -14,6 +14,12 @@
     那一笔吞进去。
 两臂合起来：两格各装一样东西，谁也不是另一格。
 
+判的是"点名之后那一段"：读数两头相减（起点是点名外观那一刻）。原来判的是从进程起来到读过的那一整段累计
+—— 那一段把"打开夹具"也算进去了，而那时候这扇窗口手里还没有一批可交；产品改成"没人点名外观就不装配、不交、
+被驱动那一侧也不推世界"之后，那一段里两格本来就是 0，累计判法会把 0 与拍数之比读成"这一拍没交"。起点之后
+那一段判的仍然是同一件事（一拍一次交接、一拍一次装配），它不是弱化：起点由产品自己的读数给（点名的读数），
+不是掐表，也不是把门槛放松。
+
 "上传+画"那一格不判上限（从前判"一拍最多记一次"）：这一格的记账落在这一拍之后的那次画里（交下去只是排队
 重画），所以读的那一刻它可能还差最后一拍没画完；而上限判的是一个随"读落在哪一刻"变的总数 —— 那不是产品的
 事实。留下的是它两头的定向：一个像素都没画的宿主上必须是 0（那说明它没装交接），真画了的宿主上至少记过一次。
@@ -56,6 +62,11 @@ DISPLAY = "windows"
 
 DOOR = door_script(PENDULUM_MODEL, PENDULUM_MOTION)
 SET_REAL_TIME = "mmdm.invoke_operator('set_preview', name='real-time')['data']"
+#   这一拍的两格只有在这扇窗口手里有一批之后才有得可记：点名外观是那一步（打开夹具不是）。
+#   所以"一拍一次"在点名之后那一段上判（读数两头相减），与"这一拍真的在走"是同一段。
+NAME_THE_APPEARANCE = "mmdm.invoke_operator('appearance')['data']"
+
+PHASE_CELLS = (RESIDENT_PHASE, ASSEMBLY_PHASE, HAND_OVER_PHASE, UPLOAD_AND_DRAW_PHASE)
 
 
 def calls_of(block, name):
@@ -73,6 +84,17 @@ def handovers_of(widgets):
     if isinstance(value, bool) or not isinstance(value, int):
         return -1
     return value
+
+
+def phase_delta(base, after):
+    """把"点名之后那一段"取出来：读数是累计的，先点名外观再起表，减掉点名那一刻的那一份。"""
+    delta = {}
+    for name in PHASE_CELLS:
+        before = calls_of(base, name)
+        now = calls_of(after, name)
+        #   一头读不到就整格读不到：拿 0 顶上去会把这个格判成"动了 0 次"。
+        delta[name] = {CALLS_KEY: (now - before) if (before >= 0 and now >= 0) else -1, MS_KEY: 0.0}
+    return delta
 
 
 def two_cells_problems(label, phases, drew):
@@ -129,7 +151,8 @@ class BeatWindow(object):
         return self.port.ask_json({"op": "run_script", "script": "import mmdm\n" + code})
 
     def open_the_session(self):
-        for label, code in (("the door", DOOR), ("set_preview", SET_REAL_TIME)):
+        for label, code in (("the door", DOOR), ("set_preview", SET_REAL_TIME),
+                            ("the appearance", NAME_THE_APPEARANCE)):
             answer = self.run(code)
             if not answer.get("ok"):
                 raise AssertionError("%s did not run on the %s window: %s"
@@ -143,9 +166,9 @@ class BeatWindow(object):
         block = self.port.ask_json({"op": WIDGETS_OP}).get(WIDGETS_OP)
         return block if isinstance(block, dict) else {}
 
-    def wait_for_beats(self, wanted):
+    def wait_for_beats(self, wanted, from_beats=0):
         #   等的是产品自报的拍数，不是钟：拍数够了就走；"那个数一直不来"由 runner 的停滞检测收走。
-        while calls_of(self.phases(), RESIDENT_PHASE) < wanted:
+        while calls_of(self.phases(), RESIDENT_PHASE) - from_beats < wanted:
             pass
 
     def close(self):
@@ -160,9 +183,18 @@ class TheBeatHandsOverAndDrawsInTwoCellsTest(unittest.TestCase):
         cls.display = BeatWindow("t172-display", DISPLAY)
         for window in (cls.offscreen, cls.display):
             window.open_the_session()
-            window.wait_for_beats(MIN_BEATS)
-        cls.offscreen_phases = cls.offscreen.phases()
-        cls.display_phases = cls.display.phases()
+        #   两头的读数：点名外观那一刻是起点（此前这扇窗口手里一批都没有，这一拍不推世界也不装配，所以
+        #   那一段里两格都是 0），"一拍一次"在起点之后那一段上判。
+        #   控件那一份先读：窗口自己数的交接不会少于账上那一刻已经记过的拍数，反过来读会把两头错开一拍。
+        cls.offscreen_base_widgets = cls.offscreen.widgets()
+        cls.display_base_widgets = cls.display.widgets()
+        cls.offscreen_base_phases = cls.offscreen.phases()
+        cls.display_base_phases = cls.display.phases()
+        for window, base_phases in ((cls.offscreen, cls.offscreen_base_phases),
+                                    (cls.display, cls.display_base_phases)):
+            window.wait_for_beats(MIN_BEATS, calls_of(base_phases, RESIDENT_PHASE))
+        cls.offscreen_phases = phase_delta(cls.offscreen_base_phases, cls.offscreen.phases())
+        cls.display_phases = phase_delta(cls.display_base_phases, cls.display.phases())
         cls.offscreen_widgets = cls.offscreen.widgets()
         cls.display_widgets = cls.display.widgets()
         for label, block in (("the offscreen window", cls.offscreen_phases),
@@ -181,10 +213,14 @@ class TheBeatHandsOverAndDrawsInTwoCellsTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
         problems = two_cells_problems("the offscreen window", self.offscreen_phases, False)
         self.assertEqual(problems, [], "\n".join(problems))
-        for label, block, widgets in (("the display window", self.display_phases, self.display_widgets),
-                                      ("the offscreen window", self.offscreen_phases, self.offscreen_widgets)):
+        for label, block, widgets, base_widgets in (
+                ("the display window", self.display_phases, self.display_widgets, self.display_base_widgets),
+                ("the offscreen window", self.offscreen_phases, self.offscreen_widgets,
+                 self.offscreen_base_widgets)):
             beats = calls_of(block, RESIDENT_PHASE)
-            handovers = handovers_of(widgets)
+            handed = handovers_of(widgets)
+            started = handovers_of(base_widgets)
+            handovers = (handed - started) if (handed >= 0 and started >= 0) else -1
             self.assertGreaterEqual(handovers, beats,
                                     "%s: the window was handed the world %d time(s) while the beat ran %d"
                                     " time(s): the hand-over cell is charged once per beat, so the window's"

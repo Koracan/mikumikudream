@@ -1,0 +1,193 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+"""test_366 那个正控的反证：读数被改成"打开就交过一批"时它必红并点名，而两臂画出来的是同一批字节。
+
+两条臂，各是一条窗口进程（同一份夹具、同一个导出预览）：
+  * 先空着那一条：打开夹具（一次请求）→ 读控件 → 点名外观（另一次请求）→ 读控件。
+  * 同一条请求那条：打开夹具与点名外观写在同一次脚本请求里 → 读控件。
+
+判两件事：
+  一、正控会红，而且红在该红的那一格：把"先空着"那条臂在点名之前的那份读数换成同一扇窗口在点名之后
+     交出来的那一份（identity / instances / 交画面那一格都换成真值），交给 test_366 的同一个判定函数 ——
+     它必须红，并且红里点着那份读数的 identity。这不是弱化：坏法由产品自己的两份真读数拼出来
+     （先空着那一份 + 点名之后那一份），不是本文件凭空造的字符串。
+  二、反证没有换掉画的是什么：两条臂点名之后手里那批的 identity 与 batch_sha256 相同，各自那张
+     render_frame 图的字节也相同（答案里报的 sha256 与盘上那份逐位一致）。改的只是"什么时候画"。
+
+反证的坏法是内存里的一次替换（不碰产品、不碰盘上的源码）：产品里没有开关能把那条旧路放回来，也不许有。
+不取钟、不 sleep、不轮询。
+"""
+import json
+import os
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+for _path in (HERE, os.path.join(ROOT, "tools")):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
+
+from control_port_support import Port                  # noqa: E402
+from door_support import door_script                   # noqa: E402
+from test_366_the_window_paints_nothing_until_the_appearance_is_named import (  # noqa: E402
+    HANDOVERS_CELL, NAME_THE_APPEARANCE, VIEWPORT_CELL, window_holds_nothing_problems)
+
+import hashing                                         # noqa: E402
+import tmp_root                                        # noqa: E402
+
+TMP = tmp_root.tmp_dir("t367-the-answer-that-says-it-painted")
+
+DISPLAY_PLATFORM = "windows"
+WIDGETS_OP = "widgets"
+EXPORT = "export"
+SCREENSHOT = "screenshot"
+RENDER = "render_frame"
+SHOT_MARKER = "SHOT"
+SHOT_SCRIPT = ("import json\n"
+               "import mmdm\n"
+               "print('%s', json.dumps(mmdm.invoke_operator('%s', path=%%r)['data'], sort_keys=True))\n"
+               % (SHOT_MARKER, SCREENSHOT))
+FIXTURES = os.path.join(ROOT, "assets", "fixtures")
+MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
+MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
+
+
+def fold(text, limit=1200):
+    joined = " / ".join(line.strip() for line in (text or "").split("\n") if line.strip())
+    return joined[:limit]
+
+
+def opening_the_fixture_in_the_export_preview():
+    return door_script(MODEL, MOTION) + "mmdm.invoke_operator('set_preview', name=%r)['data']\n" % EXPORT
+
+
+def said_it_painted_before_the_naming(before, after):
+    """那一份读数被改成"打开就交过一批"：点在名之前那一格里放点名之后那一份真读数。"""
+    doctored = dict(before)
+    doctored[VIEWPORT_CELL] = dict(after.get(VIEWPORT_CELL) or {})
+    doctored[HANDOVERS_CELL] = int(after.get(HANDOVERS_CELL) or 0) + 1
+    return doctored
+
+
+class TheAnswerThatSaysItPaintedTest(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        os.makedirs(TMP, exist_ok=True)
+        cls.split_arm = Port(label="t367-split", env={"QT_QPA_PLATFORM": DISPLAY_PLATFORM})
+        cls.one_step_arm = Port(label="t367-one-step", env={"QT_QPA_PLATFORM": DISPLAY_PLATFORM})
+        for port, name in ((cls.split_arm, "the arm that opens the fixture first"),
+                           (cls.one_step_arm, "the arm that names the appearance in the same request")):
+            if port.port is None:
+                raise AssertionError("%s opened no control port at all: %s" % (name, fold("\n".join(port.lines))))
+        cls.run_script(cls.split_arm, opening_the_fixture_in_the_export_preview())
+        cls.before_anything = cls.widgets(cls.split_arm)
+        cls.run_script(cls.split_arm, NAME_THE_APPEARANCE + "\n")
+        cls.after_the_naming = cls.widgets(cls.split_arm)
+        cls.run_script(cls.one_step_arm, opening_the_fixture_in_the_export_preview()
+                       + NAME_THE_APPEARANCE + "\n")
+        cls.one_step_after = cls.widgets(cls.one_step_arm)
+        cls.split_picture = cls.picture(cls.split_arm, os.path.join(TMP, "split-frame.png"))
+        cls.one_step_picture = cls.picture(cls.one_step_arm, os.path.join(TMP, "one-step-frame.png"))
+        cls.split_shot = cls.press(cls.split_arm, os.path.join(TMP, "split-window.png"))
+        cls.one_step_shot = cls.press(cls.one_step_arm, os.path.join(TMP, "one-step-window.png"))
+
+    @classmethod
+    def tearDownClass(cls):
+        for port in (getattr(cls, "split_arm", None), getattr(cls, "one_step_arm", None)):
+            if port is not None:
+                port.close()
+
+    @classmethod
+    def run_script(cls, port, code):
+        answer = port.ask_json({"op": "run_script", "script": "import mmdm\n" + code})
+        if not answer.get("ok"):
+            raise AssertionError("a script did not run on this window: %s" % fold(json.dumps(answer)))
+        return answer
+
+    @classmethod
+    def widgets(cls, port):
+        block = port.ask_json({"op": WIDGETS_OP}).get(WIDGETS_OP)
+        return block if isinstance(block, dict) else {}
+
+    @classmethod
+    def picture(cls, port, path):
+        if os.path.isfile(path):
+            os.remove(path)
+        answer = port.ask_json({"op": "run_operator", "operator": RENDER, "context": "invoke",
+                                "params": {"output": path}})
+        #   图那一份自报在答案的 outputs 那一格里（role=png 的那一条）：路径、字节数、sha256 都是产品自己说的。
+        outputs = answer.get("outputs") if isinstance(answer.get("outputs"), list) else []
+        first = outputs[0] if outputs and isinstance(outputs[0], dict) else {}
+        record = {"path": path, "reported": str(first.get("sha256") or ""), "reported_bytes": first.get("bytes"),
+                  "on_disk": hashing.sha256_file(path) if os.path.isfile(path) else "",
+                  "size": os.path.getsize(path) if os.path.isfile(path) else -1}
+        print("[T367] render_frame on %s: reported sha256=%s bytes=%s; on disk sha256=%s (%s bytes)"
+              % (os.path.basename(path), record["reported"], record["reported_bytes"], record["on_disk"],
+                 record["size"]))
+        return record
+
+    @classmethod
+    def press(cls, port, path):
+        if os.path.isfile(path):
+            os.remove(path)
+        answer = port.ask_json({"op": "run_script", "script": "import mmdm\n" + SHOT_SCRIPT % path})
+        reported = {}
+        for line in (answer.get("text") or "").splitlines():
+            if line.startswith(SHOT_MARKER + " "):
+                reported = json.loads(line[len(SHOT_MARKER) + 1:])
+        record = {"path": path, "reported": reported}
+        record["on_disk"] = hashing.sha256_file(path) if os.path.isfile(path) else ""
+        print("[T367] shutter on %s: reported sha256=%s; on disk sha256=%s"
+              % (os.path.basename(path), reported.get("sha256"), record["on_disk"]))
+        return record
+
+    def test_a_reading_that_painted_before_the_naming_turns_the_naming_criterion_red(self):
+        control = window_holds_nothing_problems("the window the fixture was opened on", self.before_anything)
+        self.assertEqual(control, [], "the control arm is red to begin with: %s" % "\n".join(control))
+        doctored = said_it_painted_before_the_naming(self.before_anything, self.after_the_naming)
+        problems = window_holds_nothing_problems("the window whose pre-naming reading says it painted",
+                                                 doctored)
+        self.assertTrue(problems, "a reading that says the window already held a batch before the appearance was"
+                                  " named is still judged as fine: %s" % json.dumps(doctored, sort_keys=True))
+        named = str((doctored.get(VIEWPORT_CELL) or {}).get("identity") or "")
+        self.assertTrue(named, "the doctored reading carries no batch identity to name: %s"
+                               % json.dumps(doctored.get(VIEWPORT_CELL) or {}, sort_keys=True))
+        self.assertIn(named, "\n".join(problems),
+                      "the counter-proof went red but did not name the batch it found: %s" % "\n".join(problems))
+        print("[T367] counter-proof arm: red as it must be -- %s" % "\n".join(problems))
+
+    def test_the_two_arms_draw_the_same_bytes(self):
+        left = self.after_the_naming.get(VIEWPORT_CELL) or {}
+        right = self.one_step_after.get(VIEWPORT_CELL) or {}
+        self.assertEqual(str(left.get("identity") or ""), str(right.get("identity") or ""),
+                         "the two arms hold two different batches after naming the appearance (%r vs %r)"
+                         % (left.get("identity"), right.get("identity")))
+        self.assertEqual(str(left.get("batch_sha256") or ""), str(right.get("batch_sha256") or ""),
+                         "the two arms hold the same identity but not the same bytes (%r vs %r)"
+                         % (left.get("batch_sha256"), right.get("batch_sha256")))
+        for label, picture in (("the arm that sat empty first", self.split_picture),
+                               ("the arm that named the appearance in the same request", self.one_step_picture)):
+            self.assertTrue(picture["on_disk"], "%s wrote no picture at all (%s)" % (label, picture["path"]))
+            self.assertEqual(picture["reported"], picture["on_disk"],
+                             "%s' answer reports %r while the bytes on disk are %r"
+                             % (label, picture["reported"], picture["on_disk"]))
+            self.assertEqual(picture["reported_bytes"], picture["size"],
+                             "%s' answer reports %r byte(s) while the file is %d byte(s)"
+                             % (label, picture["reported_bytes"], picture["size"]))
+        self.assertEqual(self.split_picture["on_disk"], self.one_step_picture["on_disk"],
+                         "the two arms drew two different pictures (%s vs %s): the counter-proof changed what"
+                         " the product draws, not just when"
+                         % (self.split_picture["path"], self.one_step_picture["path"]))
+        for label, shot in (("the arm that sat empty first", self.split_shot),
+                            ("the arm that named the appearance in the same request", self.one_step_shot)):
+            self.assertTrue(shot["on_disk"], "%s' shutter wrote nothing at all (%s)" % (label, shot["path"]))
+            self.assertEqual(str((shot.get("reported") or {}).get("sha256") or ""), shot["on_disk"],
+                             "%s' shutter answer does not report the bytes it wrote: %s"
+                             % (label, json.dumps(shot.get("reported") or {}, sort_keys=True)))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
