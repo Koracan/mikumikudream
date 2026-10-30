@@ -296,6 +296,13 @@ class TheDragProducesKeySpaceNumbers(unittest.TestCase):
         print("[t200] F: world x at %r -> key %r (expected %r)" % (angle, got, expected))
 
 
+GAUGE = re.compile(r"^\[GIZMO\] window op (?P<index>\d+) gizmo_digest=(?P<digest>\S+) ")
+PIXEL_OF = re.compile(r"^\[PIXEL-OF\] window op (?P<index>\d+) ok=(?P<ok>[01]) bone=(?P<bone>-?\d+) .*?"
+                      r"world=\((?P<x>[-0-9.eE+]+), (?P<y>[-0-9.eE+]+), (?P<z>[-0-9.eE+]+)\) .*?"
+                      r"pixel=\((?P<px>[-0-9.]+),(?P<py>[-0-9.]+)\)")
+
+LAUNCHES = {}
+
 def call(the_operator, **params):
     return ", ".join(["%r" % the_operator] + ["%s=%r" % (key, value) for key, value in sorted(params.items())])
 

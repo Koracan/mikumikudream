@@ -271,6 +271,29 @@ class TheWorldInputsChangedJudgmentTest(unittest.TestCase):
         self.assertEqual(self.none["rewinds"], 0, self.none.get("log"))
 
 
+
+EDIT_SCRIPT = "\n".join([
+    "import os",
+    "import mmdm",
+    "",
+    "def session_call(name, **params):",
+    "    return mmdm.invoke_operator(name, **params)['data']",
+    "",
+    "out = os.environ['T111_DIR']",
+    "tag = os.environ['T111_TAG']",
+    "frame = FRAME_VALUE",
+    #   票 08 改形：原来选第 0 根骨（操作中心）改 py。它名下没有刚体也没有宿主骨在它之下，"物理没被碰到"
+    #   的编辑今天留住世界，同一帧重跑那条判定不再经过这一臂。换成一根挂着刚体的骨（index 11，上半身）改
+    #   rz（那根骨不许平移）：这一臂仍然是一次碰得到物理的编辑，仍然要求" == 从该帧起跑的会话"且
+    #   " != 导出那一臂"。
+    "session_call('select_bone', index=11)",
+    "session_call('set_frame', frame=frame)",
+    "session_call('dump_bones', output=os.path.join(out, tag + '-before.jsonl'))",
+    "session_call('edit_pose', component='rz', value=1.0)",
+    "session_call('dump_bones', output=os.path.join(out, tag + '-after.jsonl'))",
+    "print('[t111] ' + tag)",
+]).replace("FRAME_VALUE", str(EDIT_FRAME))
+
 def sha256_file(path):
     # 盘上那些字节的 sha256 只算字节，不做行尾归一化
     return hashing.sha256_file(path)
