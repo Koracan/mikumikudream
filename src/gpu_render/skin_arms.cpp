@@ -196,8 +196,8 @@ int walk_the_two_arms(const SkinArmsRequest &request) {
         }
         corrupt = true;
         std::fprintf(stderr,
-                     "[WARN] $%s=%s is injected: one vertex of the cpu arm is moved by hand (this is a TEST"
-                     " INJECTION, not a normal path)\n",
+                     "[WARN] $%s=%s is set: one vertex of the cpu arm is moved by hand, so that this comparison"
+                     " of the two arms has to go red (the harness checking itself, not a normal path)\n",
                      kCorruptEnv, text);
         std::fflush(stderr);
         float *cells = &cpu_skinned.front()[corrupt_vertex * cpu_render::kViewportVertexFloats];

@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 """第四刀（票 07）：删掉的四条是器械前提（注入的可见性、隐藏跨度落在窗口内、窗口放回来）与一条"探针跑完整串"的前置。这个模块的其余每一条都是一个行为加它的红臂，成对留下。重新立器械前提的条件：器械自身成了被判的对象。
 
-票 14（文本 / i18n）：删了空身份那条判词 needle（nothing was compared）；problems 非空仍在判。重新立的条件：判定函数的问题变成一格 code。"""
+票 14（文本 / i18n）：删了空身份那条判词 needle（nothing was compared）；problems 非空仍在判。重新立的条件：判定函数的问题变成一格 code。
+
+票 07（界面那一份产物也不许带着那句话）：「窗口被藏起来一段时间」这件事的证明不再读那行 [WARN] 文本，改成
+这一跑里可判的行为——世界开始走的那一刻落在产品自己的轮询格上（hidden_start_problems），以及看得见之前常驻
+推进一次都没动（hidden_beats_problems），两条各带一条从外面改读数改出来的红臂。判不了什么：藏起来的时长本身
+（产品不自报那一格），只判它不短于这一跑名义跨度的一大截。"""
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 
@@ -55,9 +60,11 @@ SPAN_S = {
 }
 
 # 器械先隐藏、后显示回来；n 要盖住下面那几次读取，落在窗外即红
-HIDDEN_MS = 9000
-INJECTION_ENV = "MMDM_WINDOW_HIDDEN_MS"
-INJECTION_MARK = "is a TEST INJECTION"
+HIDDEN_MS = 15000
+HIDDEN_ENV = "MMDM_WINDOW_HIDDEN_MS"
+# "世界什么时候开始走"判在产品自己的轮询格上（见 hidden_start_problems）：这一跑的名义隐藏跨度折成格数，
+# 打到这个份额仍算它整段停着。折扣留给端口在开门那几下重活上少走的格数
+HIDDEN_START_SHARE = 0.4
 
 # 探针那一行里 op 文本原样印出（可以带空格），所以读到 " ok=" 为止
 STEP_LINE = re.compile(r"^\[STEP\] window op (\d+) (?P<op>.*?) ok=[01] status=\S+ "
@@ -122,8 +129,42 @@ def clock_cell(widgets, key, missing=-1):
     return int(value) if isinstance(value, int) and not isinstance(value, bool) else missing
 
 
-def injection_lines(lines):
-    return [line for line in (lines or []) if INJECTION_ENV in line]
+def hidden_span_polls(poll_ms):
+    return int(math.ceil(HIDDEN_MS / float(poll_ms)))
+
+
+#   隐藏那一格判的是这一跑里可判的行为，不读那行 [WARN] 文本：世界开始走的那一刻落在产品自己的轮询格上
+#   （event_polls 从进程起来就是 0 起算，一格 = 一个轮询周期），而"整段停着"由这几格说。
+#   拦：窗口明明在屏幕上，常驻推进从一开门就跟着走 —— 那么"走得跟钟一样、停也停得下来"就没有现场了。
+#   产品换一种同样正确的写法它为什么仍绿：它不判窗口怎么被藏起来、不判那行字说什么，只判世界开始走的时刻与
+#   "看得见之前一次都没走"。
+#   判不了什么：藏起来的时长本身（产品不自报那一格），只判它不短于这一跑名义跨度的一大截；端口在重活上少走
+#   几格是这台机器的负载，不是产品，折扣 HIDDEN_START_SHARE 就是给它的。
+def hidden_start_problems(label, poll_ms, polls_at_open, polls_at_start, beats):
+    nominal = hidden_span_polls(poll_ms)
+    wanted = int(nominal * HIDDEN_START_SHARE)
+    if polls_at_start < 0:
+        return ["%s: the resident advancement never moved after the appearance was named (%d beat(s) on the"
+                " counter, %d poll tick(s) after the opening): the window never came back, so 'the world carries"
+                " on once the window is visible again' has no reading here" % (label, beats, polls_at_open)]
+    if polls_at_open >= wanted:
+        return ["%s: the opening alone took %d poll tick(s) of the %d this run's hidden span is worth (%d ms /"
+                " %d ms), so the window was already back when this reading began: nothing about the stop is"
+                " judged here - the span has to be longer than the opening"
+                % (label, polls_at_open, nominal, HIDDEN_MS, poll_ms)]
+    if polls_at_start < wanted:
+        return ["%s: the resident advancement first moved at poll tick %d while the window was out of sight for"
+                " this run's whole hidden span (%d ms = about %d poll ticks) and %d is the least of it that can"
+                " still be that span: the world ran while the window was not visible"
+                % (label, polls_at_start, HIDDEN_MS, nominal, wanted)]
+    return []
+
+
+def hidden_beats_problems(label, held):
+    if held != 0:
+        return ["%s: the resident advancement ran %d time(s) while the window was out of sight: it did not stop"
+                % (label, held)]
+    return []
 
 
 def number_of(state, key, missing):
@@ -287,7 +328,7 @@ def run_probe(*lines, **kwargs):
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
     env["QT_QPA_PLATFORM"] = "offscreen"
-    env.pop(INJECTION_ENV, None)
+    env.pop(HIDDEN_ENV, None)
     argv = [environment.exe, "python", "--script", probe_script(lines)]
     return subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
                           errors="replace", env=env, cwd=ROOT)
@@ -301,22 +342,22 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
     def setUpClass(cls):
         os.makedirs(TMP, exist_ok=True)
         cls.port = Port(label="t114-resident", env={"QT_QPA_PLATFORM": "windows",
-                                                    INJECTION_ENV: str(HIDDEN_MS)})
+                                                    HIDDEN_ENV: str(HIDDEN_MS)})
         if cls.port.port is None:
             raise AssertionError("the window opened no control port at all: %s" % fold("\n".join(cls.port.lines)))
-        cls.injection_warning = injection_lines(cls.port.lines)
         cls.poll_ms = int(json.loads(run_cli("--api-json").stdout)["control_port"]["poll_interval_ms"])
         answer = cls.run_script(door_script(PENDULUM_MODEL, PENDULUM_MOTION))
         if not answer.get("ok"):
             raise AssertionError("the door did not run: %s" % fold(json.dumps(answer)))
         cls.opened = cls.state()
+        # 世界什么时候开始走，从门回答这一刻起算在轮询格上（进程起来那一格是 0）
+        cls.polls_at_open = cls.the_windows_own_polls()
+        cls.hidden_beats_before = resident_calls(cls.phases())
 
-        cls.hidden_phases_before = cls.phases()
         cls.hidden_before = cls.widgets()
-        cls.hidden_span = cls.wait_for_polls("hidden", cls.the_windows_own_polls())
+        cls.hidden_span = cls.wait_for_polls("hidden", cls.polls_at_open)
         cls.hidden_after = cls.widgets()
         cls.hidden_phases_after = cls.phases()
-        cls.hidden_delta = phase_delta(cls.hidden_phases_before, cls.hidden_phases_after)
 
         cls.bracket_phases_before = cls.phases()
         cls.bracket_before_state = cls.state()
@@ -324,15 +365,11 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
         cls.bracket_after_state = cls.state()
         cls.bracket_phases_after = cls.phases()
         cls.bracket_delta = phase_delta(cls.bracket_phases_before, cls.bracket_phases_after)
-        # 按需读一次读数也会把世界交出去一次，所以不能用 handovers 判节拍是否回来
-        cls.hide_covers_polls = (int(math.ceil(HIDDEN_MS / float(cls.poll_ms)))
-                                 + 2 * cls.polls_for("grow") + 20)
-        cls.showed_again = False
-        beats_when_hidden = resident_calls(cls.hidden_phases_after)
-        while cls.the_windows_own_polls() - cls.hidden_span[0] < cls.hide_covers_polls:
-            if resident_calls(cls.phases()) != beats_when_hidden:
-                cls.showed_again = True
-                break
+        # 按需读一次读数也会把世界交出去一次，所以不能用 handovers 判节拍是否回来；这里等的是常驻那一格自己动
+        cls.polls_after_the_bracket = cls.the_windows_own_polls()
+        cls.beats_after_the_bracket = resident_calls(cls.bracket_phases_after)
+        cls.started_polls, cls.started_beats = cls.until_the_world_starts(cls.polls_after_the_bracket,
+                                                                         cls.beats_after_the_bracket)
         cls.grow_commands_before = cls.state().get("account_lines")
         cls.grow_polls_before = cls.the_windows_own_polls()
         cls.grow_phases_before = cls.phases()
@@ -401,12 +438,16 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
         cls.reload_phases_after = cls.phases()
         cls.reload_delta = phase_delta(cls.reload_phases_before, cls.reload_phases_after)
 
-        print("[T114] the injection line: %s" % fold("\n".join(cls.injection_warning)))
-        print("[T114] hidden: %d of the window's own poll ticks (the injected window hides it for the first %d"
-              " ms), handovers %s -> %s, identity %s -> %s; the window showed up again inside that window: %s"
-              % (cls.hidden_span[1] - cls.hidden_span[0], HIDDEN_MS, handovers_of(cls.hidden_before),
-                 handovers_of(cls.hidden_after), identity_of(cls.hidden_before)[:12] or "(none)",
-                 identity_of(cls.hidden_after)[:12] or "(none)", cls.showed_again))
+        print("[T114] hidden: %d of the window's own poll ticks (the window is told to hide itself for the first"
+              " %d ms = about %d poll ticks), handovers %s -> %s, identity %s -> %s; resident beats %d while out of"
+              " sight (%d at the opening, %d after the bracket), so the world first moved at poll tick %d (%d beat(s)"
+              " there; %d is the least that can still be that whole span)"
+              % (cls.hidden_span[1] - cls.hidden_span[0], HIDDEN_MS, hidden_span_polls(cls.poll_ms),
+                 handovers_of(cls.hidden_before), handovers_of(cls.hidden_after),
+                 identity_of(cls.hidden_before)[:12] or "(none)",
+                 identity_of(cls.hidden_after)[:12] or "(none)", cls.hidden_beats_held(),
+                 cls.hidden_beats_before, cls.beats_after_the_bracket, cls.started_polls, cls.started_beats,
+                 int(hidden_span_polls(cls.poll_ms) * HIDDEN_START_SHARE)))
         print("[T114] the bracket that pushes a frame (while hidden): replay calls %d, resident calls %d,"
               " cursor %r -> %r, world frame %r"
               % (cell(cls.bracket_delta, REPLAY_PHASE)["calls"], beats_of(cls.bracket_delta),
@@ -488,6 +529,23 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
     def beats_in_polls(cls, polls):
         return NOMINAL_BEATS_PER_S * (polls * float(cls.poll_ms) / 1000.0)
 
+    @classmethod
+    def hidden_beats_held(cls):
+        return resident_calls(cls.hidden_phases_after) - cls.hidden_beats_before
+
+    #   等到常驻那一格自己动：动的那一刻产品自己的轮询格就是"窗口回来了、世界接着走"的读数。-1 = 这一跑里
+    #   它一次都没动（窗口没回来）。等的是可判事件，不设时长，等不到由这一格的预算收走
+    @classmethod
+    def until_the_world_starts(cls, start_polls, start_beats):
+        budget = hidden_span_polls(cls.poll_ms) + cls.polls_for("grow") + 40
+        while True:
+            polls = cls.the_windows_own_polls()
+            beats = resident_calls(cls.phases())
+            if beats > start_beats:
+                return polls, beats
+            if polls - start_polls > budget:
+                return -1, beats
+
 
 
 
@@ -515,6 +573,55 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
         problems = world_stays_put_problems("after redoing that edit", restarted, 5)
         self.assertTrue(problems, "an edit that ran the world back to the start frame is still judged as fine")
         self.assertIn("0", "\n".join(problems))
+
+
+    def test_the_world_starts_again_only_after_the_window_is_back(self):
+        problems = hidden_start_problems("the same window from its opening", self.poll_ms, self.polls_at_open,
+                                        self.started_polls, self.started_beats)
+        self.assertEqual(problems, [], "\n".join(problems))
+        print("[T114] the world first moved at poll tick %d of this run; the opening took %d of the about %d the"
+              " hidden span is worth, and %d is the least of it this criterion lets pass"
+              % (self.started_polls, self.polls_at_open, hidden_span_polls(self.poll_ms),
+                 int(hidden_span_polls(self.poll_ms) * HIDDEN_START_SHARE)))
+
+
+    def test_a_world_that_ran_from_the_first_poll_turns_that_criterion_red(self):
+        control = hidden_start_problems("the same window from its opening", self.poll_ms, self.polls_at_open,
+                                       self.started_polls, self.started_beats)
+        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
+        problems = hidden_start_problems("the same window from its opening", self.poll_ms, self.polls_at_open, 3,
+                                        self.started_beats)
+        self.assertTrue(problems, "a window whose world started at the third poll tick is still judged as stopped"
+                                  " while it was out of sight")
+        joined = "\n".join(problems)
+        self.assertIn("poll tick 3", joined, "the red does not name the poll tick it read: %r" % (problems,))
+        self.assertIn(str(int(hidden_span_polls(self.poll_ms) * HIDDEN_START_SHARE)), joined,
+                      "the red does not name the least it lets pass: %r" % (problems,))
+        never = hidden_start_problems("the same window from its opening", self.poll_ms, self.polls_at_open, -1,
+                                     self.started_beats)
+        self.assertTrue(never, "a window that never came back is still judged as 'the world carries on'")
+        self.assertIn("never moved", "\n".join(never))
+        late = hidden_start_problems("the same window from its opening", self.poll_ms,
+                                    int(hidden_span_polls(self.poll_ms) * HIDDEN_START_SHARE), 400, 40)
+        self.assertTrue(late, "an opening that already outlasted the whole hidden span is still judged as a reading"
+                              " of the stop")
+        self.assertIn("the span has to be longer than the opening", "\n".join(late))
+
+
+    def test_the_world_holds_still_while_the_window_is_out_of_sight(self):
+        problems = hidden_beats_problems("the same window while it is out of sight", self.hidden_beats_held())
+        self.assertEqual(problems, [], "\n".join(problems))
+        print("[T114] while out of sight the resident advancement moved %d time(s) over %d of the window's own poll"
+              " ticks" % (self.hidden_beats_held(), self.hidden_span[1] - self.hidden_span[0]))
+
+
+    def test_a_world_that_ran_out_of_sight_turns_that_criterion_red(self):
+        self.assertEqual(hidden_beats_problems("the same window while it is out of sight", self.hidden_beats_held()),
+                         [], "the control arm is red to begin with: %d beat(s) while hidden" % self.hidden_beats_held())
+        problems = hidden_beats_problems("the same window while it is out of sight", 7)
+        self.assertTrue(problems, "a world that ran 7 time(s) while the window was out of sight is still judged"
+                                  " as stopped")
+        self.assertIn("ran 7 time(s)", "\n".join(problems))
 
 
 

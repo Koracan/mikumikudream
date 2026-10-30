@@ -436,8 +436,9 @@ MainWindow::MainWindow(QWidget *parent)
         if (cancel_after_events_ > 0) {
             std::fprintf(
                 stderr,
-                "[WARN] $MMDM_EXPORT_CANCEL_AFTER=%d is injected: the cancel control next to the progress"
-                " cell is pressed once, after that many progress events (a TEST INJECTION, not a normal path).\n",
+                "[WARN] $MMDM_EXPORT_CANCEL_AFTER=%d is set: the cancel control next to the progress"
+                " cell is pressed once, after that many progress events (a simulation of an outside input, not a"
+                " normal path).\n",
                 cancel_after_events_);
             std::fflush(stderr);
         }
@@ -450,11 +451,11 @@ MainWindow::MainWindow(QWidget *parent)
             if (end != nullptr && *end == '\0' && parsed > 0) {
                 hidden_for_ms_ = static_cast<int>(parsed > 600000 ? 600000 : parsed);
                 std::fprintf(stderr,
-                             "[WARN] $MMDM_WINDOW_HIDDEN_MS=%d is injected: this window is hidden as soon as it is"
+                             "[WARN] $MMDM_WINDOW_HIDDEN_MS=%d is set: this window is hidden as soon as it is"
                              " built and is shown again after that many milliseconds, so that 'the resident loop stops"
                              " while the window is not visible' and 'it carries on once the window is visible again'"
-                             " can both be read on ONE window. This is a TEST INJECTION (the counter-proof of the"
-                             " visibility rule), not a normal path.\n",
+                             " can both be read on ONE window. This simulates a state of the outside world (a window"
+                             " that goes away and comes back), not a normal path.\n",
                              hidden_for_ms_);
                 std::fflush(stderr);
             }
