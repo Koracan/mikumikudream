@@ -331,6 +331,8 @@ struct AppAppearance {
     std::size_t bone_matrix_rows = 0;
     std::size_t bone_matrix_bytes = 0;
     std::size_t morph_weight_bytes = 0;
+    //   这一拍算版本读了多少行骨矩阵（逐实例版本只读姿态动过的那几份）。
+    std::size_t version_bone_matrix_rows = 0;
     std::string bone_matrix_sha256;
     std::string digest_version;
     std::string problem;
