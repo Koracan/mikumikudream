@@ -107,7 +107,7 @@ RED-A test_357 (baseline product: the whole entry goes on every edit)
   counts: cases=15 passed=12 failed=3 errored=0 skipped=0 unknown=0 => not green
 ```
 
-同一次跑里 `test_358` 八条全绿 —— 那一条判的是"缓存只是加速、条目形状与世界的边界"，它在改前与改后都必须绿，
+同一次跑里 `test_358` 八条全绿（那一枪时这条模块还是 8 条，之后多了一条改答案里的值那一臂）—— 那一条判的是"缓存只是加速、条目形状与世界的边界"，它在改前与改后都必须绿，
 所以它不是我这一票的新行为，是"口径不变"的守卫。
 
 注入那一臂的红（同一枚 exe、同一个工程，只差一个环境变量）：
@@ -120,7 +120,7 @@ RED-A test_357 (baseline product: the whole entry goes on every edit)
 [T357] F: 4 frame(s) and 1 named digest(s) are byte for byte the same in the two arms
 ```
 
-转绿：`counts: cases=16 passed=16 failed=0 errored=0 skipped=0 unknown=0 => green`（`test_357*|test_358*` 那一趟；两条模块各有正控、产品级注入反证与改答案里的值那一臂）。
+转绿：`counts: cases=16 passed=16 failed=0 errored=0 skipped=0 unknown=0 => green`（`test_357*|test_358*` 那一趟；357 带一条产品级注入的反证、358 带一条改答案里的值的反证，两条都有正控）。
 
 ### 验收读数（这一趟真跑的）
 
