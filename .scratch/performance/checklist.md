@@ -1,6 +1,6 @@
 # 预览管线增量/缓存优化 Checklist（Draft）
 
-性质：草稿。不是 spec，不是 ticket；不记录状态、不承诺排期。
+性质：草稿。不是 spec，不是 ticket；不承诺排期。方框已勾 = 这一项已落地，括号里写着落在哪一张票（票在 `.scratch/.closed/preview-incremental/issues/`）。
 
 用法：每个方框是一个可独立完成的小项；指针指向 `report.md` 中该项的完整描述行范围。类型分组与报告一致，不是动手顺序。
 
@@ -8,15 +8,15 @@
 
 ## A. 身份、失效与缓存键
 
-- [ ] A1 逐模型姿态号与 moved，替代单一 pose_serial（Impact 高 / Effort M）— report.md:38-44
-- [ ] A2 逐模型编辑版本与逐模型 runtime/sampler 槽（Impact 高 / Effort L）— report.md:46-52
-- [ ] A3 逐实例装配身份：只重蒙变化的模型（Impact 高 / Effort L）— report.md:54-60
+- [x] A1 逐模型姿态号与 moved，替代单一 pose_serial（Impact 高 / Effort M）— report.md:38-44（票 03：`ModelEvaluation::pose_serial` 逐模型，合并号是它们的和）
+- [x] A2 逐模型编辑版本与逐模型 runtime/sampler 槽（Impact 高 / Effort L）— report.md:46-52（票 03：`Resident` 一模型一格、`edit_version_of(i)`、`runtime_builds_per_model` 两个模型能分开）
+- [x] A3 逐实例装配身份：只重蒙变化的模型（Impact 高 / Effort L）— report.md:54-60（票 04：`InstancePoseIdentity` 按模型的号；只动一份时 `skins=1`；换在场实例资产那一条没有公开路可判）
 - [ ] A4 逐实例 GPU 顶点流身份：只重传变化的实例（Impact 高 / Effort M）— report.md:62-68
 - [ ] A5 逐实例材质资源：不要一个资产变化就全删全建（Impact 中 / Effort M）— report.md:70-76
 - [ ] A6 帧缓存按模型/帧范围失效，不再全清（Impact 高 / Effort M）— report.md:78-84
-- [ ] A7 ensure_evaluation_at 把 world_results_stale_ 纳入判据（Impact 中 / Effort S）— report.md:86-92
+- [x] A7 ensure_evaluation_at 把 world_results_stale_ 纳入判据（Impact 中 / Effort S）— report.md:86-92（票 06：进命中条件并有 `world_stands_on_the_frame` 一格；今天没有能红它的产品路，票面写着）
 - [ ] A8 SameFrameRerun 收窄到导出预览（Impact 高 / Effort S）— report.md:94-100
-- [ ] A9 帧缓存保存实际姿态/蒙皮，命中不再重放（Impact 高 / Effort L）— report.md:102-108
+- [x] A9 帧缓存保存实际姿态/蒙皮，命中不再重放（Impact 高 / Effort L）— report.md:102-108（票 06：条目持有逐模型 `ModelEvaluation` 与 `PoseChannel`，命中时产品自报“这一帧来自缓存”）
 - [ ] A10 编辑不触物理时保留世界并 republish（Impact 高 / Effort M）— report.md:110-116
 
 ## B. 求值、IK 与采样
@@ -100,9 +100,9 @@
 
 ## H. 加载、资产共享与内存
 
-- [ ] H1 PMX 解析资产缓存（Impact 高 / Effort L）— report.md:634-640
-- [ ] H2 source_bytes 按资产共享（Impact 中 / Effort M）— report.md:642-648
-- [ ] H3 AssetGeometry 身份与共享数组（Impact 中 / Effort M）— report.md:650-656
+- [x] H1 PMX 解析资产缓存（Impact 高 / Effort L）— report.md:634-640（票 07：一次会话一份，同一文件第二次加不过解析门；`asset_parses` / `asset_parse_hits`）
+- [x] H2 source_bytes 按资产共享（Impact 中 / Effort M）— report.md:642-648（票 07：源字节在 `ModelAsset` 里，多实例与撤销记录共一份）
+- [x] H3 AssetGeometry 身份与共享数组（Impact 中 / Effort M）— report.md:650-656（票 07：几何号与解析键同源，`AssetGeometryCache::geometry_for` 报复用）
 - [ ] H4 数据路径 viewport 不复制整份模型（Impact 低 / Effort S）— report.md:658-664
 - [ ] H5 TextureCache 的锁/异步/淘汰（Impact 中 / Effort M）— report.md:666-672
 - [ ] H6 TimelineRun 样本有界（Impact 中 / Effort S）— report.md:674-680
@@ -111,21 +111,21 @@
 ## I. 离屏渲染设备与 CPU 光栅
 
 - [ ] I1 GPU 可用性检查不要真建设备（Impact 中 / Effort S）— report.md:694-700
-- [ ] I2 离屏 RenderCore 持久化（Impact 高 / Effort L）— report.md:702-708
+- [x] I2 离屏 RenderCore 持久化（Impact 高 / Effort L）— report.md:702-708（票 08：设备/目标/管线常驻，同尺寸连要五张只建一次；另修了 render target 指针复用同一地址导致管线留在旧 render pass 上的缺陷）
 - [ ] I3 GPU 贴图表按设备缓存（Impact 中 / Effort M）— report.md:710-716
 - [ ] I4 CPU 光栅复用 Canvas 与网格线（Impact 低 / Effort S）— report.md:718-724
 
 ## J. 架构级：GPU 蒙皮、并行与后台化
 
-- [ ] J1 GPU 蒙皮（Impact 高 / Effort L）— report.md:730-736
-- [ ] J2 逐模型并行 FK/蒙皮/顶点流写入（Impact 高 / Effort L）— report.md:738-744
+- [x] J1 GPU 蒙皮（Impact 高 / Effort L）— report.md:730-736（票 10：顶点着色器里蒙皮，BDEF1/2/4 与 SDEF；装配交出静置网格 + 每拍骨矩阵流，miku 每拍 805248 → 13248 字节）
+- [ ] J2 逐模型并行 FK/蒙皮/顶点流写入（Impact 高 / Effort L）— report.md:738-744（票 11 做了前两样：常驻工人、每拍一轮、逐字节相同；**顶点流写入仍串行**，且本机量不到比串行快，见 ADR 0037）
 - [ ] J3 后台/异步加载与预解码（Impact 中 / Effort M）— report.md:746-752
 
 ## K. 契约、读数与测试配套
 
-- [ ] K1 test_177 的整条流期望改成逐实例（Impact 中 / Effort S）— report.md:758-764
+- [x] K1 test_177 的整条流期望改成逐实例（Impact 中 / Effort S）— report.md:758-764（票 05：改成“没变的不重传、变了必须传”，反例臂一字未动）
 - [ ] K2 摘要值契约：只记忆化，不改算法（Impact 中 / Effort S）— report.md:766-772
 - [ ] K3 导出预览逐位可复现的证明（Impact 中 / Effort M）— report.md:774-780
-- [ ] K4 批次身份文本与解析点同步（Impact 中 / Effort S）— report.md:782-788
-- [ ] K5 缓存键与命中/失效计数（Impact 中 / Effort S）— report.md:790-796
+- [x] K4 批次身份文本与解析点同步（Impact 中 / Effort S）— report.md:782-788（票 05 加第九格 `/poses:` 并同步七处 `$` 锚定正则；`tools/window_batch.py` 那一份漏到收尾才补）
+- [x] K5 缓存键与命中/失效计数（Impact 中 / Effort S）— report.md:790-796（票 01/06/07：`cache_hits`/`cache_misses`、`asset_parse_hits`、快照的 `world_snapshots`/`world_restores`、帧缓存的 `world_stands_on_the_frame`）
 
