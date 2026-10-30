@@ -205,3 +205,32 @@ RED-B（产品级注入 `$MMDM_STATE_VERSION_STUCK_ON_WRITES=1`：账行数与�
 原第 1 条写“从 2 降到 1”。那个 2 只数了 `finish()` 里那两次计时，没算 `state()` 自己那一处计时（它原来每被调一次就记一格）：
 一条 `edit_pose` 的起点实测是 10（八次 `state()` + `finish` 两格），改后 1。判据按实测判，票面按实测改：
 其余三条与 What to build 的意图不变。
+
+### 六、随整档抓到的回退（已在同一分支修好）
+
+主控在主检出跑整档快档（`20261030T141046Z-fast-j14`）时，这一票的判据抓到一个真回退：`test_264` 的
+`test_a_write_that_bypasses_the_seam_is_named` 红在 `KEYS after` 读到 `[[]]`、期望 `[[0]]`。
+这正是上面第五节点名的那个风险第一次发生：**有一条门只改数据、不走推进点**。
+
+根因（与票 18 的行模型记忆化一起暴露）：`src/session/edit_seam.cpp` 里"绕开写回缝"那四条路
+（骨写 / 形态写 / 骨 restore / 形态 restore）把数据直接写进 Motion，然后 `outcome.ok = false`（这是那一条
+判据要的：答案必须点名 bypassed），而调用方看到"被拒"就照旧不去 `refresh_after_edit` —— 于是那一笔
+**改了编辑数据，编辑数据版本却没动**。改前每次现算读数看不出来；按版本命中的读者（这一票的会话状态、
+票 18 的行模型）就交出了写之前的那一份。
+
+修法：`edit_seam.cpp` 里加一个帮手 `the_bypassed_write_moves_the_edit_version(TimelineSession &, model)`，
+它只调 `note_edit_data_may_have_changed(model)`（编辑数据版本那唯一一处推进点），在四条绕过路径的
+`if (outcome.bypassed)` 里各叫一次。不动的东西：答案仍是 `ok=0` 且点名 bypassed；撤销栈一格不涨
+（这一支本来就不建 `EditGesture`、不碰 journal）；不给 `note_the_edit` 写那一条 touch —— 那一格是
+"这一次 refresh 该问物理哪一根骨"，而绕过的这一笔后面没有 refresh，留在那儿会被下一次 refresh 误认领。
+
+- 没有改任何既有判据（`test_264` 一个字都没动），也没有新立判据：`test_264` / `test_257` / `test_33` 本来就在判这件事。
+- 原始红（改前的产品，本工作树复现，`git stash` 之后重建）：`AssertionError: Lists differ: [[]] != [[0]]`
+  （`tests/test_264_...py`, line 678，与整档同一处）。
+- 转绿：`--pattern 'test_264*|test_330*|test_331*|test_332*|test_355*|test_356*|test_102*|test_109*|test_121*|test_122*|test_119*'`
+  -> `cases=54 passed=54 failed=0 errored=0 skipped=0 unknown=0 => green`
+  （`build/test-results/20261030T142433Z-pattern-j3.txt`，exe-sha256=e42b9ae0...f902）。
+- 一处副产物：在 gizmo 那条路上，一次绕过写会让版本号走两格（这一处加完，`fill_range_after_edit` 那一处
+  refresh 还会再走一格）。版本号只被按"变没变 / 单调"读，没有判据钉它的确切步数。
+- 仍未做的（与第五节点名的旧账同一条）：绕过那一支只推进版本，不重算 live range、不把世界标成陈旧 ——
+  这些派生量仍只由真正的 refresh 推。这一支是反证门，不是真编辑路；若哪天它被扶成真路，那些也必须跟着做。
