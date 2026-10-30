@@ -201,6 +201,8 @@ struct ViewportScene {
     std::size_t bone_matrix_bytes = 0;
     std::size_t bone_matrix_rows = 0;
     std::size_t morph_weight_bytes = 0;
+    //   这一拍算版本读了多少行骨矩阵：逐实例的版本只读姿态动过的那几份，其余沿用上一批那一个串。
+    std::size_t version_bone_matrix_rows = 0;
     std::string bone_matrix_sha256;
     std::vector<std::string> log;
     //   这一批蒙了几次（装配那一半数出来的那一格）：姿态没变时它是 0。合计是逐模型那几格的和。
@@ -278,6 +280,8 @@ struct ViewportAssembly {
     //   上面那条记录的读数（只在装配那一处填）。
     std::size_t skin_count = 0;
     std::vector<std::size_t> skin_by_model;
+    //   上一拍算版本读了多少行骨矩阵（一拍一个数，装配那一处写）：上传账读它。
+    std::size_t version_bone_matrix_rows = 0;
 
     //   换一份会话：上一批那一份姿态不再属于谁，交出去的那几份实例、姿态身份与顶点流池一起作废 ——
     //   模型的号是一份工程自己的，另一份工程里的 #1 不是这里的 #1。资产几何留着：它按资产说话，不按会话。
@@ -292,9 +296,6 @@ struct ViewportAssembly {
 
 class TimelineSession;
 
-//   这一拍的骨矩阵流的版本：求值发布出去的那一份姿态的号（号动 = 那一份骨矩阵流真的变了，逐位）。
-//   相机不在里面：转视角不改姿态，那一格不动，装配就知道不必再交一份、设备上那一份还是这一份。
-std::string viewport_bone_stream_version(const TimelineSession &session);
 //   反证那一个开关：$MMDM_VIEWPORT_POSE_IDENTITY=<任何非空> 把这一拍的姿态身份冻住，装配于是认为
 //   "还是那一份"，画面必须停住。
 bool viewport_pose_identity_is_frozen();
@@ -307,6 +308,9 @@ std::string viewport_skin_cells(std::size_t skin_count, const std::vector<std::s
 
 //   逐实例那两格（写了没有、凭什么）与逐模型那一句在同一个地方印：账与外观读数读这一处。
 std::string viewport_stream_cells(const std::vector<InstanceStreamStanding> &rows);
+
+//   这一拍算版本读了多少行骨矩阵（一格）：外观读数与上传账都印这一处。
+std::string viewport_version_cells(std::size_t version_bone_matrix_rows);
 
 //   装配到一份常驻的输出里：顶点流原地覆写，资产几何按共享所有权带过去。
 ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, TimelineSession &session,

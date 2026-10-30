@@ -360,8 +360,8 @@ InstancePoseIdentity the_pose_identity_of(const ModelInstance &instance, const M
 }
 
 //   这一条实例的顶点流凭什么这么判：上一批什么都没拿着，就说没拿着；拿着的时候，说清还成立的与已经动过的
-//   那些条件（姿态身份、字节版本、资产身份各一个）。
-std::string the_stream_standing_why(bool held, bool pose, bool bytes, bool asset, bool written) {
+//   那些条件（姿态身份、这一份自己的版本、资产身份各一个）。
+std::string the_stream_standing_why(bool held, bool pose, bool version, bool asset, bool written) {
     if (!held)
         return "nothing_held";
     std::string why;
@@ -369,16 +369,16 @@ std::string the_stream_standing_why(bool held, bool pose, bool bytes, bool asset
     if (written) {
         if (!pose)
             add("pose_moved");
-        if (!bytes)
-            add("bytes_moved");
+        if (!version)
+            add("version_moved");
         if (!asset)
             add("asset_moved");
         return why.empty() ? std::string("another_batch") : why;
     }
     if (pose)
         add("pose_held");
-    if (bytes)
-        add("bytes_held");
+    if (version)
+        add("version_held");
     return why.empty() ? std::string("asset_moved") : why;
 }
 
@@ -396,9 +396,10 @@ const ViewportInstanceData *the_bytes_the_batch_holds(const std::vector<Viewport
 namespace {
 
 //   这一半的版本由它的**内容**说了算：同样的骨矩阵与形态权重得到同一个号，于是"号没变"就是"这些字节没变"，
-//   而重算一遍同样的姿态（拖动的候选、写回一个键）不会被当成另一批字节。
+//   而重算一遍同样的姿态（拖动的候选、写回一个键）不会被当成另一批字节。这一串盖住整批模型：
+//   反证注入要的就是这个形状（每拍把所有模型的骨矩阵读一遍）。
 std::string the_bone_stream_version(const std::vector<ModelInstance> &models,
-                                    const std::vector<ModelEvaluation> &results) {
+                                    const std::vector<ModelEvaluation> &results, std::size_t *rows_read) {
     DigestBuilder digest;
     digest.text("mmdm.bone-matrix-stream/1");
     std::vector<Mat4> rows;
@@ -406,21 +407,54 @@ std::string the_bone_stream_version(const std::vector<ModelInstance> &models,
         if (i >= results.size())
             break;
         bone_matrix_stream(models[i], results[i].bones, &rows);
+        if (rows_read != nullptr)
+            *rows_read += rows.size();
         digest.floats(reinterpret_cast<const float *>(rows.data()), rows.size() * sizeof(Mat4) / sizeof(float));
         digest.floats(results[i].morph_weights.data(), results[i].morph_weights.size());
     }
     return "bones:" + digest.hex();
 }
 
+//   一份实例自己那一串：同一个前缀、同一个摘要算法，只读这一份模型的骨矩阵与形态权重。场景里只有一份
+//   模型时它与上面那一串逐字相同，于是逐实例切分不会让那一份工程的字节变成另一份。
+std::string the_bone_stream_version_of_one(const ModelInstance &model, const ModelEvaluation &result,
+                                           std::size_t *rows_read) {
+    DigestBuilder digest;
+    digest.text("mmdm.bone-matrix-stream/1");
+    std::vector<Mat4> rows;
+    bone_matrix_stream(model, result.bones, &rows);
+    if (rows_read != nullptr)
+        *rows_read += rows.size();
+    digest.floats(reinterpret_cast<const float *>(rows.data()), rows.size() * sizeof(Mat4) / sizeof(float));
+    digest.floats(result.morph_weights.data(), result.morph_weights.size());
+    return "bones:" + digest.hex();
 }
 
-std::string viewport_bone_stream_version(const TimelineSession &session) {
-    //   这一条注入只为反证：把这一半的版本号冻成一个常量，装配就一直认为"还是那一份"，于是摘要停住、
-    //   上传账那一格归零（默认空 = 不注入，报的是这一批字节自己的号）。
+//   反证那一个开关：把逐实例版本退回成整批一个摘要 —— 每拍把所有模型的骨矩阵读一遍。
+constexpr const char *kVersionFromTheBatchEnv = "MMDM_BONE_STREAM_VERSION_FROM_THE_BATCH";
+
+bool the_version_comes_from_the_batch() {
+    const char *injected = mmdm::environment(kVersionFromTheBatchEnv);
+    return injected != nullptr && *injected != '\0';
+}
+
+//   注入的那一声警告：装配的 log 不落到答案上，所以它走 stderr；一份进程只印一次。
+void warn_about_the_injection(const char *name, const char *what) {
+    static std::string already_warned;
+    if (already_warned == name)
+        return;
+    already_warned = name;
+    std::fprintf(stderr, "[WARN] viewport: $%s=%s is injected: %s This is a TEST INJECTION, not a normal path.\n", name,
+                 mmdm::environment(name), what);
+    std::fflush(stderr);
+}
+
+//   另一个反证开关（冻住这一半的版本号）：装配一直认为"还是那一份"，于是摘要停住、上传账归零。
+const char *the_frozen_bone_stream_version() {
     const char *injected = mmdm::environment(kPoseIdentityEnv);
-    if (injected != nullptr && *injected != '\0')
-        return injected;
-    return the_bone_stream_version(session.scene().models, session.evaluator().results());
+    return injected != nullptr && *injected != '\0' ? injected : nullptr;
+}
+
 }
 
 std::string InstancePoseIdentity::text() const { return std::to_string(model) + "=" + std::to_string(pose); }
@@ -511,6 +545,10 @@ std::string viewport_stream_cells(const std::vector<InstanceStreamStanding> &row
     }
     return "instance_streams=" + (states.empty() ? std::string("-") : states) +
            " instance_stream_whys=" + (whys.empty() ? std::string("-") : whys);
+}
+
+std::string viewport_version_cells(std::size_t version_bone_matrix_rows) {
+    return "version_read_bone_matrix_rows=" + std::to_string(version_bone_matrix_rows);
 }
 
 std::size_t ViewportAssembly::vertex_buffer_writes() const {
@@ -690,7 +728,7 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
     AssetGeometryCache assets;
     std::vector<VertexStreamPool> vertex_pools;
     const std::vector<ModelEvaluation> &after = evaluator.results();
-    const std::string version = the_bone_stream_version(world.models, after);
+    const std::string version = the_bone_stream_version(world.models, after, nullptr);
     for (std::size_t i = 0; i < kInstanceCount; i++) {
         const ModelInstance &instance = world.models[i];
 
@@ -965,6 +1003,7 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
     assembly->stream_writes.clear();
     assembly->skin_count = 0;
     assembly->skin_by_model.clear();
+    assembly->version_bone_matrix_rows = 0;
     scene.frame = request.frame;
     scene.start_frame = session.meta().start_frame;
     scene.aspect = (request.width > 0 && request.height > 0)
@@ -1006,17 +1045,35 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
     }
 
     //   这一拍新写出去的那一半的版本：它由内容算，于是"号没变"就是"这些字节没变"（设备上那一份仍是这一份）。
-    //   相机不在里面：转视角不改姿态。沿用上一批那一份字节的实例带着它自己那一个号，号不动就一个字节也不传。
+    //   相机不在里面：转视角不改姿态。这一份实例姿态没动就沿用上一批那一个号（不重算、也不读它那一份骨矩阵）。
     const std::vector<ModelEvaluation> &evaluations = session.evaluator().results();
-    const std::string version = viewport_bone_stream_version(session);
     const long long the_batch_number = session.evaluator().pose_serial();
     const bool the_identities_are_frozen = viewport_pose_identity_is_frozen();
+    const char *the_frozen_version = the_frozen_bone_stream_version();
+    const bool the_identities_come_from_the_batch = the_pose_identity_comes_from_the_batch();
+    if (the_identities_come_from_the_batch) {
+        warn_about_the_injection(kPoseIdentityFromTheBatchEnv,
+                                 "every instance's pose identity is the batch's, and that one number alone decides"
+                                 " the hit - this instance's own version does not answer for it (counter-proof:"
+                                 " back to one identity per batch, one model moving must write every instance).");
+    }
     if (the_identities_are_frozen) {
         scene.log.push_back(
             std::string("[WARN] viewport: $") + kPoseIdentityEnv +
             " is injected: every instance keeps the pose identity it already had, so the assembly believes the"
             " bytes it holds are still this beat's. This is a TEST INJECTION (counter-proof: a frozen pose"
             " identity must freeze the picture), not a normal path.");
+    }
+    //   反证：整批一个摘要，于是每一拍都把两份模型的骨矩阵读一遍。
+    std::size_t version_rows = 0;
+    std::string the_batch_version;
+    const bool the_versions_come_from_the_batch = the_version_comes_from_the_batch();
+    if (the_versions_come_from_the_batch) {
+        the_batch_version = the_bone_stream_version(world.models, evaluations, &version_rows);
+        warn_about_the_injection(kVersionFromTheBatchEnv,
+                                 "one summary covers every model, so the version is computed from every model's"
+                                 " bone matrices on every beat (counter-proof: the per-instance version must go"
+                                 " red and that count must jump back to every model's rows).");
     }
 
     for (std::size_t i = 0; i < instance_count; i++) {
@@ -1025,12 +1082,25 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
         const ViewportInstanceData *held = the_bytes_the_batch_holds(assembly->resident_instances, pose.model);
         const bool the_pose_is_the_ones_the_batch_holds =
             held != nullptr && (the_identities_are_frozen || held->pose.same_as(pose));
-        //   第二条路答的是同一件事的另一半：重发一份一模一样的姿态不该被当成另一批字节。
-        const bool the_bytes_are_the_ones_the_batch_holds = held != nullptr && held->beat.version == version;
+        //   这一份实例这一拍的版本：冻住那一支是那个常量；反证那一支是整批一个摘要；姿态没动就是上一批
+        //   那一个号；姿态动过才现算这一份自己的内容摘要（这一笔是这一格唯一读骨矩阵的地方）。
+        std::string version;
+        if (the_frozen_version != nullptr)
+            version = the_frozen_version;
+        else if (the_versions_come_from_the_batch)
+            version = the_batch_version;
+        else if (the_pose_is_the_ones_the_batch_holds)
+            version = held->beat.version;
+        else
+            version = the_bone_stream_version_of_one(instance, evaluations[i], &version_rows);
+        //   第二条路答的是同一件事的另一半：重发一份一模一样的姿态不该被当成另一批字节。逐实例版本是另一条
+        //   同样成立的判据，所以"退回整批身份"那一臂要它闭嘴，否则那一臂会被它挡回来而红不了。
+        const bool the_version_is_the_ones_the_batch_holds =
+            !the_identities_come_from_the_batch && held != nullptr && held->beat.version == version;
         const bool the_asset_is_the_one_the_batch_holds = held != nullptr && held->still.geometry != nullptr &&
                                                           held->still.geometry->id == geometries[i]->id &&
                                                           held->vertex_count == geometries[i]->still.vertex_count;
-        const bool the_beat_holds = (the_pose_is_the_ones_the_batch_holds || the_bytes_are_the_ones_the_batch_holds) &&
+        const bool the_beat_holds = (the_pose_is_the_ones_the_batch_holds || the_version_is_the_ones_the_batch_holds) &&
                                     the_asset_is_the_one_the_batch_holds;
         ViewportInstanceData data;
         if (the_beat_holds) {
@@ -1055,7 +1125,7 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
             standing.model = pose.model;
             standing.written = !the_beat_holds;
             standing.why = the_stream_standing_why(held != nullptr, the_pose_is_the_ones_the_batch_holds,
-                                                   the_bytes_are_the_ones_the_batch_holds,
+                                                   the_version_is_the_ones_the_batch_holds,
                                                    the_asset_is_the_one_the_batch_holds, standing.written);
             scene.stream_standings.push_back(standing);
         }
@@ -1072,6 +1142,9 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
         scene.morph_weight_bytes += morph_weight_row_bytes(data.beat.morph_weights.size());
         scene.instances.push_back(std::move(data));
     }
+    //   这一拍算版本读了多少行骨矩阵：这一批的读数与装配留给上传账的那一条记录读同一处。
+    scene.version_bone_matrix_rows = version_rows;
+    assembly->version_bone_matrix_rows = version_rows;
     scene.bone_matrix_sha256 = sha256_of_the_bone_stream(scene);
     //   那条记录的三个读者：合计、按场景次序的那几行，以及"这拍写了几个实例的顶点流"那一格。
     assembly->skin_count = assembly->stream_writes.size();

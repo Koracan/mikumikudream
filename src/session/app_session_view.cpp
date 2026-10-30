@@ -185,6 +185,7 @@ AppAppearance AppSession::appearance() {
     reading.bone_matrix_bytes = assembly.scene.bone_matrix_bytes;
     reading.bone_matrix_rows = assembly.scene.bone_matrix_rows;
     reading.morph_weight_bytes = assembly.scene.morph_weight_bytes;
+    reading.version_bone_matrix_rows = assembly.scene.version_bone_matrix_rows;
     reading.bone_matrix_sha256 = assembly.scene.bone_matrix_sha256;
     reading.digest_version = kViewportSceneDigestVersion;
     for (const ViewportInstanceData &instance : assembly.scene.instances) {
@@ -244,7 +245,12 @@ AppOutcome AppSession::appearance_command(AppAppearance *reading, const std::str
     outcome.message += "; " + viewport_stream_cells(found.stream_standings) +
                        " (one row per instance in scene order: whether this beat wrote that instance's vertex"
                        " stream or the bytes the batch holds are still the device's, and which condition decided"
-                       " it - the pose identity, the byte version and the asset identity each answer half)";
+                       " it - the pose identity, this instance's own version and the asset identity each answer"
+                       " half)";
+    outcome.message += "; " + viewport_version_cells(found.version_bone_matrix_rows) +
+                       " (how many bone matrix rows this beat's versions were computed from: only the instances"
+                       " whose pose moved are hashed again, the ones the batch already holds keep the version they"
+                       " were written with)";
     outcome.message += "; " + vertex_buffer_cells(*this);
     return finish_a_reading(std::move(outcome));
 }
@@ -349,6 +355,9 @@ AppOutcome AppSession::note_viewport_ledger(std::size_t uploads, const std::stri
         " (how many times the assembly wrote a vertex stream for each model of the batch it last assembled for the"
         " window, the batch total, and how many instances' vertex streams that beat wrote: the assembly's own"
         " record)";
+    outcome.message += "; " + viewport_version_cells(resident_assembly_.version_bone_matrix_rows) +
+                       " (how many bone matrix rows the assembly computed this beat's versions from: the ones"
+                       " whose pose moved, not every instance's)";
     outcome.message += "; this batch identity=" + last_identity +
                        " created_vertex_buffers=" + std::to_string(facts.created_vertex_buffers) +
                        " created_skin_attribute_buffers=" + std::to_string(facts.created_skin_attribute_buffers) +

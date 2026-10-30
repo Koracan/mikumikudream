@@ -840,6 +840,11 @@ WINDOW_COLD_START_BUDGETS = {
         " switch is read when the process starts. ONE offscreen window carries the refusal (gpu is named, no"
         " picture is written, and the host's own release line reports zero devices). The CPU-only arm is a"
         " background host (mmdm.exe, which links no Qt) and costs this row no window"),
+    "test_329_the_transfer_grows_only_for_the_moved_one": (1, "the per-beat half's transfer: ONE real-display window"
+        " runs one script (the product's own two-model project opened, a frame change that moves both instances, the"
+        " same frame again, one edit that names only model 1) and every cell it judges is that window's own upload"
+        " ledger, which is refused by name where no RHI ever receives a batch - a host with no window has no such"
+        " cell. The two-model project itself is written by the command line program, which starts no window at all"),
 }
 
 WINDOWLESS_HOST_MODULES = {
@@ -1180,6 +1185,12 @@ WINDOW_HOST_REASONS = {
         " beat only runs in a window that is on screen, and a physics-driven bone's pose comes from a world that"
         " a window's session has to run. A host with no window has no ledger to read, no beat to count and no"
         " picture that follows a pointer",
+    "test_329_the_transfer_grows_only_for_the_moved_one": "[window-run] what it judges is the upload ledger of a"
+        " window that really drew: how many bone matrix rows and how many morph weight bytes this beat transferred"
+        " to the device. Those cells exist only where a graphics device came up (the ledger is refused by name on a"
+        " host with no window), and 'the instance that did not move was not transferred again' is exactly one of"
+        " them. The two-model project it opens is written by the command line program, which costs this row no"
+        " window",
     "test_213_the_structure_view_shows_the_whole_selection": "[window-run] what it judges is a live widget's"
         " own drawing state: how many rows the structure tree marks as selected and which they are, which single"
         " row carries the main selection's own mark (the widget's font on that row), and how many pixels one level"
