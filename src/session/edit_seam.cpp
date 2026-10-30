@@ -228,6 +228,12 @@ void bypass_direct_restore(Scene &scene, const BoneKeyRestore &restore) {
     track->keyframes.push_back(restore.record);
 }
 
+//   绕开写回缝的那一笔也改了编辑数据：版本号在这里走一格。这条路上没有任何一处 refresh 会替它推进
+//   （调用方看到的是被拒，于是都不去刷新），而按版本命中的读者会因此交出陈旧的读数。
+void the_bypassed_write_moves_the_edit_version(TimelineSession &session, std::size_t model) {
+    session.note_edit_data_may_have_changed(model);
+}
+
 }
 
 std::string carrier_not_reproducible_text(const CarrierVerdict &verdict) {
@@ -436,6 +442,7 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
     }
 
     if (outcome.bypassed) {
+        the_bypassed_write_moves_the_edit_version(session, request.model);
         outcome.problem =
             "the edit data CHANGED after the write-back, and someone bypassed the only"
             " write-back seam to do it ($MMDM_EDIT_BYPASS=direct-write): expected the operator '" +
@@ -515,6 +522,7 @@ EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore
     }
 
     if (outcome.bypassed) {
+        the_bypassed_write_moves_the_edit_version(session, restore.model);
         outcome.problem =
             "the edit data CHANGED after the restore, and someone bypassed the only"
             " write-back seam to do it ($MMDM_RESTORE_BYPASS=direct-write): expected the"
@@ -587,6 +595,7 @@ EditOutcome apply_morph_edit_request(TimelineSession &session, const MorphEditRe
         session.note_the_edit(touch);
     }
     if (outcome.bypassed) {
+        the_bypassed_write_moves_the_edit_version(session, request.model);
         outcome.problem =
             "the edit data CHANGED after the write-back, and someone bypassed the only write-back seam to"
             " do it ($MMDM_EDIT_BYPASS=direct-write): expected the operator '" +
@@ -655,6 +664,7 @@ EditOutcome apply_morph_restore_request(TimelineSession &session, const MorphKey
         session.note_the_edit(touch);
     }
     if (outcome.bypassed) {
+        the_bypassed_write_moves_the_edit_version(session, restore.model);
         outcome.problem =
             "the edit data CHANGED after the restore, and someone bypassed the only write-back seam to"
             " do it ($MMDM_RESTORE_BYPASS=direct-write): expected the operator '" +
