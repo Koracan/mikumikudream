@@ -1163,8 +1163,8 @@ Operator make_physics_probe_operator() {
                 " joints=" + std::to_string(final_builds.joints) + " bones=" + std::to_string(final_builds.bones) +
                 " | rigid bodies (counted from the assets, no report built for it)=" +
                 std::to_string(physics_body_count(scene)) +
-                " | the bodies and the joints are built with the world, the bones only when somebody asks for them,"
-                " so this line says which of the three was asked for"));
+                " | every one of the three families is built when somebody asks for the report, never with the"
+                " world, so this line says which of them this run asked for"));
         const PhysicsWorldReadings box_builds = stepper.readings();
         log.push_back(log_line(
             LogLevel::Info,

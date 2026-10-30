@@ -236,6 +236,7 @@ TimelineRun run_timeline(const TimelineRequest &request, const SessionFiles &fil
     //   The number of rigid bodies is answered from the assets and the report families from the stepper's own
     //   counters: neither builds a report, so a session whose report nobody asked for answers 0 builds.
     run.physics_bodies = physics_body_count(session.scene());
+    run.world_builds = session.world_readings().world_builds;
     run.report_builds = session.physics_report_builds();
     run.world_edits_touched = session.world_edits_touched();
     run.world_edits_untouched = session.world_edits_untouched();
@@ -440,6 +441,7 @@ std::string timeline_run_json(const TimelineRun &run) {
     out += "  \"fps\": " + json::integer(run.fps) + ",\n";
     out += "  \"instances\": " + json::integer(static_cast<long long>(run.instances)) + ",\n";
     out += "  \"physics_bodies\": " + json::integer(static_cast<long long>(run.physics_bodies)) + ",\n";
+    out += "  \"world_builds\": " + json::integer(run.world_builds) + ",\n";
     out += "  \"report_builds\": {\"bodies\": " + json::integer(run.report_builds.bodies) +
            ", \"joints\": " + json::integer(run.report_builds.joints) +
            ", \"bones\": " + json::integer(run.report_builds.bones) + "},\n";

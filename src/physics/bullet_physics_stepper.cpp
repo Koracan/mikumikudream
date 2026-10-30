@@ -217,6 +217,7 @@ PhysicsWorldReadings BulletPhysicsStepper::readings() const {
     if (impl_ == nullptr)
         return out;
     out.has_world = impl_->built;
+    out.world_builds = impl_->world_builds;
     out.world_frame = impl_->has_last_frame ? impl_->last_frame : -1;
     out.steps = impl_->steps;
     out.steps_at_frame_begin = impl_->steps_at_begin_frame;
@@ -379,6 +380,13 @@ void BulletPhysicsStepper::end_frame(Scene &scene, FrameIndex frame) {
 }
 
 const PhysicsRunReport &BulletPhysicsStepper::report() const {
+    // This is the entry point that builds the report; the count-only readings never come through here.
+    if (impl_ != nullptr) {
+        if (impl_->body_rows_dirty)
+            impl_->build_body_rows(report_);
+        if (impl_->joint_rows_dirty)
+            impl_->build_joint_rows(report_);
+    }
     // The report may only be rebuilt while the bone state is still the one the frame ended with: the next
     // begin_frame() replaces it with the animated pose, and a report built from that pose would not be the report
     // of the frame that ended.

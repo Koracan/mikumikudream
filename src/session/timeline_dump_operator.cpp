@@ -517,6 +517,7 @@ Operator make_timeline_dump_operator() {
             " world_edits_touched=" + std::to_string(run.world_edits_touched) +
             " world_edits_untouched=" + std::to_string(run.world_edits_untouched) +
             " edit_key=" + (run.edit_key.empty() ? std::string("-") : run.edit_key) +
+            " world_builds=" + std::to_string(run.world_builds) +
             " report_builds_bodies=" + std::to_string(run.report_builds.bodies) +
             " report_builds_joints=" + std::to_string(run.report_builds.joints) +
             " report_builds_bones=" + std::to_string(run.report_builds.bones) +
