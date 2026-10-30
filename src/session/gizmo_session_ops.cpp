@@ -147,29 +147,6 @@ bool GizmoSession::begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOp
                 quat_normalize(quat_from_mat4(eval.bones[static_cast<std::size_t>(selected_bone.parent)].world));
         }
     }
-    std::string injected_seams;
-    if (const char *flip = mmdm::environment("MMDM_GIZMO_FLIP_AXIS")) {
-        drag_request_.flip_axis = flip;
-        const std::string seam = "$MMDM_GIZMO_FLIP_AXIS=" + std::string(flip);
-        injected_seams += seam;
-        note(
-            "[WARN] gizmo: " + seam +
-            " is injected: the axis of that handle is negated (counter-proof: a swapped axis must go red). This is a TEST INJECTION, not a normal path.");
-    }
-    bool ignore = false;
-    env_bool("MMDM_GIZMO_IGNORE_CONSTRAINT", &ignore);
-    drag_request_.ignore_constraint = ignore;
-    if (ignore) {
-        const std::string seam = "$MMDM_GIZMO_IGNORE_CONSTRAINT=1";
-        if (!injected_seams.empty())
-            injected_seams += " and ";
-        injected_seams += seam;
-        note(
-            "[WARN] gizmo: " + seam +
-            " is injected: the constraint mode is ignored (always Axis)"
-            " (counter-proof: ignoring the constraint mode must go red). This is a TEST INJECTION, not a normal path.");
-    }
-    drag_request_.injected_seams = injected_seams;
     if (the_gesture_rotates) {
         bool named = false;
         gizmo_rotation_axis(drag_request_, &named);
@@ -233,7 +210,6 @@ bool GizmoSession::begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOp
     drag_controller_ = DragController{};
     capture_upload_before(*result);
     dragging_ = true;
-    drag_violated_ = false;
     result->pivot = drag_request_.pivot;
     result->basis = drag_request_.basis;
     result->view_forward = drag_request_.view_forward;
@@ -368,9 +344,6 @@ GizmoHandleHit GizmoSession::hit_test(float px, float py, GizmoHandleMode mode, 
         hit.error = why;
         return fail(hit);
     }
-    std::string injection_warning;
-    if (gizmo_hit_injection_active(&injection_warning))
-        note(injection_warning);
     const GizmoHandleHit hit = gizmo_hit_handle(request, px, py);
     if (!hit.ok)
         return fail(hit);
@@ -393,8 +366,6 @@ GizmoHandleHit GizmoSession::hit_test(float px, float py, GizmoHandleMode mode, 
                      ")")) +
          "; candidates " + std::to_string(hit.candidates.size()) + " bones (" + std::to_string(hit.degenerate_count) +
          " degenerate retirements)");
-    if (!hit.violation.empty())
-        note(hit.violation);
     return hit;
 }
 
@@ -522,7 +493,6 @@ GizmoOpResult GizmoSession::cancel_drag() {
         return result;
     }
     dragging_ = false;
-    drag_violated_ = false;
     transform_ = drag_start_;
     drag_bones_.clear();
     drags_a_controller_ = false;
@@ -611,12 +581,6 @@ GizmoOpResult GizmoSession::move(float px, float py) {
     result.moved_bones = gesture_group_.size();
     result.group = gesture_group_;
     result.constraint = gizmo_constraint_name(outcome.used_constraint);
-    if (!outcome.violation.empty()) {
-        drag_violated_ = true;
-        result.ok = false;
-        result.error = outcome.violation;
-        return result;
-    }
     //   一次移动 = 一个显示帧 = 一拍：候选姿态进求值，再算这一帧。不写键、不落撤销项、不算摘要、不重放。
     if (!hold_the_candidate_pose(result))
         return result;
@@ -1047,7 +1011,7 @@ GizmoOpResult GizmoSession::run_edit_op(const GizmoOp &op, int index) {
     }
     fill_range_after_edit(result);
 
-    result.ok = result.edit.ok && !result.edit.bypassed && (result.takeover_attempted ? result.takeover.ok : true);
+    result.ok = result.edit.ok && (result.takeover_attempted ? result.takeover.ok : true);
     if (result.ok) {
         result.error.clear();
     } else if (result.takeover_attempted && !result.takeover.ok) {
@@ -1141,7 +1105,6 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
     }
     //   落笔那一下也结束手上那一条拖拽：候选姿态里装的就是它摆到的那一份数。
     dragging_ = false;
-    drag_violated_ = false;
 
     result.bone = static_cast<int>(selection_.main());
     if (!targets.empty())
@@ -1242,7 +1205,6 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
         combined.ok = combined.ok && outcome.ok;
         combined.wrote_edit = combined.wrote_edit || outcome.wrote_edit;
         combined.changed = combined.changed || outcome.changed;
-        combined.bypassed = combined.bypassed || outcome.bypassed;
         combined.carrier_checked = combined.carrier_checked || outcome.carrier_checked;
         if (combined.problem.empty())
             combined.problem = outcome.problem;
@@ -1289,7 +1251,7 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
         candidate_seed_bone_world_.clear();
     }
 
-    result.ok = result.edit.ok && !result.edit.bypassed && (result.takeover_attempted ? result.takeover.ok : true);
+    result.ok = result.edit.ok && (result.takeover_attempted ? result.takeover.ok : true);
     if (result.ok) {
         result.error.clear();
     } else if (result.takeover_attempted && !result.takeover.ok) {

@@ -336,74 +336,9 @@ class TheVersionReadsOnlyTheMovedInstanceTest(unittest.TestCase):
               " whole batch would be %d)" % (wide, narrow, run["third"]["rows"], wide + 1 + narrow + 1))
 
 
-class TheSingleModelProjectKeepsItsBytesTest(unittest.TestCase):
-    """四：单模型工程的每一拍与"整批一个摘要"那一臂逐字相同（逐实例切分不换来另一份字节）。"""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.control = the_one_model_run()
-        cls.injected = the_one_model_run(injection=True)
-
-    def test_every_beat_is_bit_identical_to_the_batch_summary_shape(self):
-        problems = premise_problems(self.control, "the one-model run", 1, None)
-        expected = bones_of(PENDULUM) + 1
-        problems += edit_beat_rows(self.control, expected, "the one-model run")
-        problems += quiet_beat_rows(self.control, 0, "the one-model run")
-        sparse = bones_of(PENDULUM) + 1
-        for beat in ("first", "second", "third", "fourth"):
-            left = self.control[beat]
-            right = self.injected[beat]
-            if left["batch"] != right["batch"]:
-                problems.append("the %s beat of the one-model project assembled two different batches (%s and %s):"
-                                " with one model the per-instance summary and the batch summary are the same digest,"
-                                " so this split may not change one byte" % (beat, left["batch"], right["batch"]))
-        #   两臂在"要算版本"的那两拍上读的行数相同；在什么都不动的两拍上，注入那一臂照旧每拍把所有模型读一遍
-        #   （它换的正是这笔代价），而这一臂读 0。
-        for beat in ("first", "third"):
-            if self.control[beat]["rows"] != self.injected[beat]["rows"]:
-                problems.append("the %s beat reads version_read_bone_matrix_rows=%d here and %d when one summary"
-                                " covers the batch: with one model those are the same work"
-                                % (beat, self.control[beat]["rows"], self.injected[beat]["rows"]))
-        for beat in ("second", "fourth"):
-            if self.control[beat]["rows"] != 0 or self.injected[beat]["rows"] != sparse:
-                problems.append("the %s beat reads version_read_bone_matrix_rows=%d here and %d when one summary"
-                                " covers the batch, expected 0 and %d: with nothing moved this arm carries the"
-                                " version it holds, and the batch shape still reads every model"
-                                % (beat, self.control[beat]["rows"], self.injected[beat]["rows"], sparse))
-        self.assertEqual(problems, [], "\n".join(problems))
-        print("[T327] C: one model, batch %s at all four beats; rows %r (one summary: %r)"
-              % (self.control["first"]["batch"][:16],
-                 [self.control[beat]["rows"] for beat in ("first", "second", "third", "fourth")],
-                 [self.injected[beat]["rows"] for beat in ("first", "second", "third", "fourth")]))
-
 
 class TheBatchVersionGoesRedTest(unittest.TestCase):
     """反证：整批一个摘要那一臂的第一条必红；改一份读数的第一条也红。"""
-
-    def test_the_batch_version_injection_is_red(self):
-        control = the_wide_run()
-        injected = a_run("wide-injected", the_wide_second_model_project(), SECOND_IDENTITY, injection=True)
-        narrow = bones_of(PENDULUM)
-        wide = bones_of(WIDE)
-        self.assertEqual(edit_beat_rows(control, narrow + 1, "the good run"), [],
-                         "the control arm is not green: the counter-proof would spin on nothing")
-        red = edit_beat_rows(injected, narrow + 1, "the injected run")
-        red += quiet_beat_rows(injected, 0, "the injected run")
-        self.assertTrue(red, "one summary covers every model again and the cell does not say so")
-        joined = " ".join(red)
-        self.assertIn(str(wide + 1 + narrow + 1), joined,
-                      "the red does not name the whole batch's rows: %s" % joined[:400])
-        #   两臂交出去的是同一批字节，只是版本号不同：批身份那一串（帧 / 逐实例姿态 / 实例数 / 顶点 / 索引）
-        #   与每拍写了几份实例都不动，动的是那一串版本号（它在批次摘要里面，所以摘要会换）。只有一份模型的项目
-        #   上两者本来就是同一个摘要，那一臂判的就是"逐字相同"。
-        for beat in ("first", "second", "third", "fourth"):
-            if control[beat]["identity"] != injected[beat]["identity"]:
-                problems = ["the %s beat's batch identity reads %r on the control arm and %r on the injected one: the"
-                            " injection is only allowed to change which version is computed, not which bytes this"
-                            " beat hands over" % (beat, control[beat]["identity"], injected[beat]["identity"])]
-                self.assertEqual(problems, [], "\n".join(problems))
-        print("[T327] D: injected rows first=%d quiet=%d edit=%d -> %s"
-              % (injected["first"]["rows"], injected["second"]["rows"], injected["third"]["rows"], red[0][:220]))
 
     def test_a_doctored_cell_is_red(self):
         good = the_wide_run()

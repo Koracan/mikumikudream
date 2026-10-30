@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""票 10 削过：删了1 条只做反证（把 skin_count 改成 3）；留下的五条判的是转视角不蒙皮、开关网格只重建世界线、换帧与撤销回到整趟，以及 MMDM_VIEWPORT_POSE_IDENTITY=stuck 那一臂。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
+"""票 10 削过：删了1 条只做反证（把 skin_count 改成 3）；留下的四条判的是转视角不蒙皮、开关网格只重建世界线、换帧与撤销回到整趟。
 票 15a 改过：反证的判词不再按 "skin count" / "batch digest" 两句判，改成读那两格本身（skin_count 是 0、这一拍的 conclusion_batch_sha256 仍是换帧那一份）。
 """
 # WINDOW-MODULE: 本模块起真窗口（上传账只有真窗口才有），所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
@@ -14,8 +14,10 @@
 一，转视角之后的那一拍：上传的顶点字节是 0、蒙皮次数是 0，而相机摘要真的变了（画面确实重画了）。
 二，开关网格只重建世界线：顶点那一侧与索引那一侧都不动。
 三，姿态一变（下一帧）立刻回到整趟：顶点字节是整条流、蒙皮次数不为 0、字节摘要真的变了。
-四，反证：把姿态身份恒等成"没变"（$MMDM_VIEWPORT_POSE_IDENTITY=stuck），画面必须停住 ——
-   那一条判据在那一臂上必须红，而且要点名它判的是哪一格、期望什么、实际拿到什么。
+
+判不了什么：反证那一臂（$MMDM_VIEWPORT_POSE_IDENTITY=stuck 把姿态身份恒等成"没变"）原来靠产品里一条
+把身份冻住的分支，那条分支已经删掉；从外面伪造不出"姿态身份冻住"这一跑，所以那条反证连正控一起删了 ——
+它原来拦的是"姿态身份拿错一格"，现在由 InstancePoseIdentity 只从 evaluation.pose_serial 取号这一处保证。
 """
 import os
 import re
@@ -70,7 +72,6 @@ CAMERA_LEDGER = 5
 GRID_LEDGER = 7
 POSE_LEDGER = 9
 UNDO_LEDGER = 13
-STUCK_ENV = "MMDM_VIEWPORT_POSE_IDENTITY"
 
 SKIN_COUNT = re.compile(r"skin_count=(?P<count>\d+)")
 
@@ -206,7 +207,6 @@ class TheCameraMoveDoesNotSkinTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.plain = cls.read_run(None)
-        cls.stuck = cls.read_run({STUCK_ENV: "stuck"})
 
     @classmethod
     def read_run(cls, env):
@@ -258,22 +258,7 @@ class TheCameraMoveDoesNotSkinTest(unittest.TestCase):
                          "the undo did not bring back the very bytes of the frame before the edit:\n%s"
                          % run["viewports"][UNDO_OP]["raw"])
 
-    def test_the_stuck_pose_identity_freezes_the_picture_and_names_what_it_judged(self):
-        """反证：姿态身份恒等成"没变"时，那一条判据必须红，而且要说出它判的是哪一格。"""
-        run = self.stuck
-        whole = whole_stream_bytes(run["viewports"][POSE_OP])
-        problems = pose_change_problems(self.cells(run, POSE_LEDGER), self.skin(run, POSE_LEDGER),
-                                        run["viewports"][FRAME_OP], run["viewports"][POSE_OP], whole)
-        self.assertTrue(problems,
-                        "the pose identity was held still and the picture did not freeze: this criterion cannot"
-                        " see a frozen picture, so its green means nothing")
-        self.assertEqual(self.skin(run, POSE_LEDGER), 0,
-                         "the beat after a pose change skinned under a stuck identity: the picture did not"
-                         " freeze, so this counter-proof measures nothing\n%s" % run["steps"][POSE_LEDGER]["raw"])
-        self.assertEqual(run["viewports"][POSE_OP]["conclusion_batch_sha256"],
-                         run["viewports"][FRAME_OP]["conclusion_batch_sha256"],
-                         "the batch digest moved on the pose change although the identity was held still (the"
-                         " picture was redrawn)\n%s" % run["viewports"][POSE_OP]["raw"])
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+

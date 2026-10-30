@@ -4,8 +4,11 @@
 
 快照让"往回退"不再重建世界，所以重建这一半只剩两条真路：世界输入变了（profile / 起始帧 / 模型或刚体都算它），
 以及这张后退够不着任何快照（最早那份快照之前没有世界，所以退到起始帧永远属于这一条）。两条都判三件事：读数
-点名了哪一条、它只发生一次、这一趟的字节仍然等于"从起始帧连续跑"。反证把这一条判断削弱（
-$MMDM_TIMELINE_WEAKEN_REBUILD_JUDGMENT），世界不重建，同一帧的字节当场不同。
+点名了哪一条、它只发生一次、这一趟的字节仍然等于"从起始帧连续跑"。
+
+判不了什么：把这一条判断削弱（$MMDM_TIMELINE_WEAKEN_REBUILD_JUDGMENT）那道反证随产品里那条分支一起删了
+（票 04）——从外面伪造不出"削弱后的判断"，原来它拦的是"重建的理由被吞掉"，现在由
+ExportWorldPolicy::rebuild_reason 只有那三条答案保证。
 
 判不了什么：不判换 profile / 换模型那两条会话命令本身（它们起窗口进程，判在 test_115 与 test_111 上），
 这里判的是它们共用的那一条规则：世界输入的水位变了就必须重建。
@@ -34,11 +37,10 @@ SEED_FRAME = 0
 PLAY = "0-20"
 INJECT_FRAME = 8
 
-WEAKEN_ENV = "MMDM_TIMELINE_WEAKEN_REBUILD_JUDGMENT"
 INJECT_ENV = "MMDM_TIMELINE_INJECT_WORLD_INPUT"
 INJECT_FRAME_ENV = "MMDM_TIMELINE_INJECT_WORLD_INPUT_FRAME"
 INJECTIONS = ("MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_TIME_BASE", "MMDM_TIMELINE_WRITE_EDIT",
-              "MMDM_TIMELINE_SHRINK_LAST_FRAME", WEAKEN_ENV, INJECT_ENV, INJECT_FRAME_ENV,
+              INJECT_ENV, INJECT_FRAME_ENV,
               "MMDM_PHYSICS_NO_INERTIA_UPDATE", "MMDM_PHYSICS_SNAPSHOT_NUDGE")
 
 
@@ -105,23 +107,13 @@ class TheWorldIsRebuiltOnlyWhenItMustBeTest(unittest.TestCase):
                                                 "--digest", str(SEED_FRAME))
         cls.proc_direct, cls.direct = timeline_dump("the-start-frame-alone", "--scrub", str(SEED_FRAME),
                                                     "--digest", str(SEED_FRAME))
-        cls.proc_weak, cls.weak = timeline_dump("rewind-to-the-start-frame-weakened", "--no-frame-cache",
-                                                "--scrub", "%d,%d" % (TAIL_FROM, SEED_FRAME),
-                                                "--digest", str(SEED_FRAME),
-                                                env={WEAKEN_ENV: "no-snapshot"})
         inject = {INJECT_ENV: "profile-identity", INJECT_FRAME_ENV: str(INJECT_FRAME)}
         cls.proc_control, cls.control = timeline_dump("inputs-control", "--play", PLAY)
         cls.proc_injected, cls.injected = timeline_dump("inputs-changed", "--play", PLAY, env=inject)
-        cls.proc_injected_weak, cls.injected_weak = timeline_dump(
-            "inputs-changed-weakened", "--play", PLAY,
-            env=dict(inject, **{WEAKEN_ENV: "world-inputs-changed"}))
         for label, proc, data in (("the rewind to the start frame", cls.proc_seed, cls.seed),
                                   ("the start frame alone", cls.proc_direct, cls.direct),
-                                  ("the weakened rewind", cls.proc_weak, cls.weak),
                                   ("the control run", cls.proc_control, cls.control),
-                                  ("the changed-world-inputs run", cls.proc_injected, cls.injected),
-                                  ("the weakened world-inputs run", cls.proc_injected_weak,
-                                   cls.injected_weak)):
+                                  ("the changed-world-inputs run", cls.proc_injected, cls.injected)):
             if proc.returncode != 0 or data is None or not data.get("ok"):
                 raise AssertionError("%s did not conclude: rc=%r\n%s\n%s"
                                      % (label, proc.returncode, proc.stdout, proc.stderr))
@@ -129,10 +121,8 @@ class TheWorldIsRebuiltOnlyWhenItMustBeTest(unittest.TestCase):
               % ([s.get("world_rebuild_reason") for s in cls.seed["requests"]], cls.seed["rewinds"],
                  cls.seed["evaluations"], str(digest_of(cls.seed, SEED_FRAME))[:16],
                  str(digest_of(cls.direct, SEED_FRAME))[:16]))
-        print("[T292] changed world inputs: reasons=%s rewinds=%d | weakened reasons=%s rewinds=%d"
-              % ([s.get("world_rebuild_reason") for s in cls.injected["requests"]], cls.injected["rewinds"],
-                 [s.get("world_rebuild_reason") for s in cls.injected_weak["requests"]],
-                 cls.injected_weak["rewinds"]))
+        print("[T292] changed world inputs: reasons=%s rewinds=%d"
+              % ([s.get("world_rebuild_reason") for s in cls.injected["requests"]], cls.injected["rewinds"]))
 
     def test_a_rewind_that_reaches_no_snapshot_rebuilds_the_world_once_and_says_so(self):
         last = self.seed["requests"][-1]
@@ -152,15 +142,6 @@ class TheWorldIsRebuiltOnlyWhenItMustBeTest(unittest.TestCase):
                              "%s reads %r after the rebuild while the start frame alone reads %r"
                              % (cell, landed.get(cell), alone.get(cell)))
 
-    def test_weakening_that_judgment_leaves_the_world_on_its_old_history_and_goes_red(self):
-        last = self.weak["requests"][-1]
-        self.assertEqual(last["world_rebuild_reason"], "none",
-                         "weakening the no-snapshot judgment still rebuilt the world: %r" % (last,))
-        self.assertEqual(self.weak["rewinds"], 0, self.weak.get("log"))
-        self.assertNotEqual(digest_of(self.weak, SEED_FRAME), digest_of(self.direct, SEED_FRAME),
-                            "weakening the no-snapshot judgment still reproduced the start frame: the world was"
-                            " rebuilt after all, so the criterion cannot see the weakening")
-
     def test_a_changed_world_input_rebuilds_the_world_once_and_the_readings_name_it(self):
         reasons = [sample.get("world_rebuild_reason") for sample in self.injected["requests"]]
         self.assertEqual(reasons[INJECT_FRAME], "world-inputs-changed", reasons)
@@ -172,15 +153,6 @@ class TheWorldIsRebuiltOnlyWhenItMustBeTest(unittest.TestCase):
         self.assertEqual(poses(self.injected)[:INJECT_FRAME], poses(self.control)[:INJECT_FRAME],
                          "the frames before the changed input already differ: the injection is not the only thing"
                          " that moved")
-
-    def test_weakening_the_world_inputs_judgment_is_red(self):
-        reasons = [sample.get("world_rebuild_reason") for sample in self.injected_weak["requests"]]
-        self.assertEqual(reasons, ["none"] * len(reasons),
-                         "weakening the world-input judgment still rebuilt the world: %r" % (reasons,))
-        self.assertEqual(self.injected_weak["rewinds"], 0, self.injected_weak.get("log"))
-        self.assertEqual(poses(self.injected_weak), poses(self.control),
-                         "weakening the world-input judgment changed the bytes: the world was rebuilt after all, so"
-                         " the criterion cannot see the weakening")
 
     def test_no_restore_happens_without_a_rewind(self):
         for label, data in (("the control run", self.control), ("the start frame alone", self.direct),

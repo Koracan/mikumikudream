@@ -1036,10 +1036,9 @@ MainWindow::ViewportLedger MainWindow::viewport_ledger() const {
     ledger.last_bone_matrix_rows = records.back().facts.uploaded_bone_matrix_rows;
     ledger.last_bone_matrix_bytes = records.back().facts.uploaded_bone_matrix_bytes;
     ledger.last_morph_weight_bytes = records.back().facts.uploaded_morph_weight_bytes;
-    //   叠加层那三格不属于上传记录：它们在每一次绘制里数，所以从那一层自己手上取（与记录无关）。
+    //   叠加层那两格不属于上传记录：它们在每一次绘制里数，所以从那一层自己手上取（与记录无关）。
     const BoneOverlayReading &overlay = viewport_->overlay_reading();
     ledger.overlay_rebuilds = overlay.rebuilds;
-    ledger.overlay_expanded_vertices = overlay.expanded_vertices;
     ledger.overlay_capacity_bytes = overlay.capacity_bytes;
     return ledger;
 }

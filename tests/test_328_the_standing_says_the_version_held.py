@@ -274,16 +274,6 @@ class TheStandingSaysTheVersionHeldTest(unittest.TestCase):
 class TheBatchVersionGoesRedTest(unittest.TestCase):
     """反证：整批一个摘要那一臂的第四条的命中那一句必红；对调一句话的那一份读数也红。"""
 
-    def test_the_batch_version_injection_is_red(self):
-        control = a_run()
-        injected = a_run(injection=True)
-        self.assertEqual(one_moved_problems(control, "the good run"), [],
-                         "the control arm is not green: the counter-proof would spin on nothing")
-        red = quiet_beat_problems(injected, "the injected run") + one_moved_problems(injected, "the injected run")
-        self.assertTrue(red, "one summary covers every model again and the per-instance row still says its own"
-                             " version held")
-        print("[T328] B: injected whys %r -> %s" % (injected["third"]["whys"], red[0][:260]))
-
     def test_a_doctored_pair_of_rows_is_red(self):
         good = a_run()
         doctored = dict(good)

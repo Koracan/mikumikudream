@@ -133,13 +133,6 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request, const SessionFile
         if (result.upload_before.attempted && !result.upload_before.ok && run.violation.empty()) {
             run.violation = "before the edit the bytes-to-upload cannot be assembled:" + result.upload_before.error;
         }
-        if (result.edit.bypassed && run.violation.empty())
-            run.violation = result.edit.problem;
-        if (result.takeover.bypassed && run.violation.empty())
-            run.violation = result.takeover.problem;
-        if (!result.handle_hit.violation.empty() && run.violation.empty()) {
-            run.violation = result.handle_hit.violation;
-        }
         if (!result.stale_max_frame_after.empty() && run.violation.empty()) {
             run.violation = "after the edit max_frame is still stale (the session did not recompute it correctly):" +
                             result.stale_max_frame_after;

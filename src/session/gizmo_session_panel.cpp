@@ -101,7 +101,7 @@ GizmoOpResult GizmoSession::edit_pose_component(const GizmoPoseEditRequest &requ
     const mmdm::BoneSelection view = selection_view();
     result.edit = apply_edit_request(timeline(), edit, &view, &timeline().carrier());
     fill_range_after_edit(result);
-    result.ok = result.edit.ok && !result.edit.bypassed;
+    result.ok = result.edit.ok;
     result.error = result.ok ? std::string() : result.edit.problem;
     note("[INFO] gizmo: panel number change bone #" + std::to_string(result.bone) + " '" + result.bone_name +
          "' frame=" + std::to_string(request.frame) + " component " + request.component + " = " +

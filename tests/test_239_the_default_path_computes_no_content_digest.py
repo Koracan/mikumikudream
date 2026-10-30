@@ -51,7 +51,7 @@ COUNT_CELL = "digests_computed"
 DIGEST_CELL = "digest_value"
 SCOPE_EDIT = "edit_data"
 SCOPE_FRAME = "frame"
-INJECTIONS = ("MMDM_TIMELINE_WRITE_EDIT", "MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_TIME_BASE")
+INJECTIONS = ("MMDM_TIMELINE_TIME_BASE",)
 
 
 def fold(text, limit=1200):
@@ -236,8 +236,6 @@ class TheCacheAnswersWithTheIdentityTest(unittest.TestCase):
     def setUpClass(cls):
         cls.cached, cls.cached_data = timeline_dump("cache-on", "--scrub", "5,3,5")
         cls.fresh, cls.fresh_data = timeline_dump("cache-off", "--scrub", "5,3,5", "--no-frame-cache")
-        cls.corrupt, cls.corrupt_data = timeline_dump("cache-corrupt", "--play", "0-8",
-                                                      env={"MMDM_TIMELINE_CACHE_CORRUPT": "off-by-one"})
         for label, proc, data in (("the cached run", cls.cached, cls.cached_data),
                                   ("the uncached run", cls.fresh, cls.fresh_data)):
             if proc.returncode != 0 or data is None:
@@ -268,24 +266,6 @@ class TheCacheAnswersWithTheIdentityTest(unittest.TestCase):
         self.assertLess(self.cached_data["evaluations"], self.fresh_data["evaluations"],
                         "the cache saved no evaluation at all (%r vs %r): it is not an accelerator"
                         % (self.cached_data["evaluations"], self.fresh_data["evaluations"]))
-
-    def test_a_cache_that_answers_with_another_frame_is_caught_by_that_frame_cell(self):
-        self.assertEqual(self.corrupt.returncode, 1,
-                         "handing back the previous frame from the cache did not go red: %s"
-                         % fold(self.corrupt.stdout + self.corrupt.stderr))
-        mismatched = [request for request in self.corrupt_data["requests"] if request["cache_mismatch"]]
-        self.assertTrue(mismatched, "no request reports cache_mismatch although the injection answered with"
-                                   " another frame: %s" % fold(json.dumps(self.corrupt_data["requests"]))[:600])
-        hit = mismatched[0]
-        recorded = samples_of(self.corrupt_data, hit["cached_frame"])[0]
-        self.assertNotEqual(hit["frame"], hit["cached_frame"],
-                            "the 'wrong frame' hit records its own frame, so the injection measured nothing")
-        self.assertEqual(hit["cached_identity"], recorded["frame_identity"],
-                         "the hit did not hand over the identity of the frame it records (%r vs %r)"
-                         % (hit["cached_identity"], recorded["frame_identity"]))
-        self.assertEqual(hit["pose_sha256"], recorded["pose_sha256"],
-                         "the hit's pose watermark is not the recorded frame's watermark, so the two frames"
-                         " cannot be told apart by the cells this run reports")
 
 
 class TheDigestCountCellTest(unittest.TestCase):

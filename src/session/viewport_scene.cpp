@@ -21,9 +21,6 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-constexpr const char *kCorruptEnv = "MMDM_VIEWPORT_CORRUPT_VERTEX";
-constexpr const char *kPoseIdentityEnv = "MMDM_VIEWPORT_POSE_IDENTITY";
-
 std::string jvec3(const Vec3 &value) {
     return "[" + json::number(value.x) + "," + json::number(value.y) + "," + json::number(value.z) + "]";
 }
@@ -67,87 +64,6 @@ Mat4 instance_matrix(const InstanceTransform &transform) {
     matrix.m[7] = basis.translation.y;
     matrix.m[11] = basis.translation.z;
     return matrix;
-}
-
-struct CorruptSpec {
-    bool ok = true;
-    bool present = false;
-    std::size_t instance = 0;
-    std::size_t vertex = 0;
-    Vec3 delta;
-    std::string error;
-};
-
-bool parse_size(const std::string &text, std::size_t *out) {
-    if (text.empty())
-        return false;
-    char *end = nullptr;
-    const unsigned long long value = std::strtoull(text.c_str(), &end, 10);
-    if (end == nullptr || *end != '\0')
-        return false;
-    *out = static_cast<std::size_t>(value);
-    return true;
-}
-
-bool parse_float(const std::string &text, float *out) {
-    if (text.empty())
-        return false;
-    char *end = nullptr;
-    const float value = std::strtof(text.c_str(), &end);
-    if (end == nullptr || *end != '\0')
-        return false;
-    *out = value;
-    return true;
-}
-
-CorruptSpec parse_corrupt_vertex(const std::string &text) {
-    CorruptSpec spec;
-    if (text.empty())
-        return spec;
-    spec.present = true;
-    const std::string syntax = "syntax <instance>:<vertex>:<dx>,<dy>,<dz> (for example 0:17:100,0,0)";
-    const std::size_t first = text.find(':');
-    const std::size_t second = first == std::string::npos ? std::string::npos : text.find(':', first + 1);
-    if (first == std::string::npos || second == std::string::npos) {
-        spec.ok = false;
-        spec.error =
-            std::string("[FAIL] viewport: $") + kCorruptEnv + "='" + text + "' does not contain two ':' - " + syntax;
-        return spec;
-    }
-    const std::string head = text.substr(0, first);
-    const std::string index = text.substr(first + 1, second - first - 1);
-    const std::string tail = text.substr(second + 1);
-    if (!parse_size(head, &spec.instance) || !parse_size(index, &spec.vertex)) {
-        spec.ok = false;
-        spec.error = std::string("[FAIL] viewport: $") + kCorruptEnv + "='" + text +
-                     "' has a non-decimal instance/vertex number - " + syntax;
-        return spec;
-    }
-    const std::size_t c1 = tail.find(',');
-    const std::size_t c2 = c1 == std::string::npos ? std::string::npos : tail.find(',', c1 + 1);
-    if (c1 == std::string::npos || c2 == std::string::npos) {
-        spec.ok = false;
-        spec.error = std::string("[FAIL] viewport: $") + kCorruptEnv + "='" + text +
-                     "' has a delta that is not three comma-separated floating point numbers - " + syntax;
-        return spec;
-    }
-    if (!parse_float(tail.substr(0, c1), &spec.delta.x) ||
-        !parse_float(tail.substr(c1 + 1, c2 - c1 - 1), &spec.delta.y) ||
-        !parse_float(tail.substr(c2 + 1), &spec.delta.z)) {
-        spec.ok = false;
-        spec.error = std::string("[FAIL] viewport: $") + kCorruptEnv + "='" + text +
-                     "' has a component of the delta that is not a number - " + syntax;
-        return spec;
-    }
-    for (const float component : {spec.delta.x, spec.delta.y, spec.delta.z}) {
-        if (!(component == component)) {
-            spec.ok = false;
-            spec.error =
-                std::string("[FAIL] viewport: $") + kCorruptEnv + "='" + text + "' has a NaN in the delta - " + syntax;
-            return spec;
-        }
-    }
-    return spec;
 }
 
 std::string sha256_of_instance_vertices(const ViewportScene &scene) {
@@ -223,8 +139,7 @@ void build_material_segments(const ModelInstance &instance, std::vector<cpu_rend
     }
 }
 
-void write_vertex_stream(VertexStreamPool &pool, std::shared_ptr<std::vector<float>> &buffer, const SkinMesh &still,
-                         const CorruptSpec &corrupt, std::size_t index) {
+void write_vertex_stream(VertexStreamPool &pool, std::shared_ptr<std::vector<float>> &buffer, const SkinMesh &still) {
     ++pool.writes;
     //   不变量：会话不许写一块别人还拿着的那一块（视口手里那份就是"已经交出去的"）。这一格量它。
     if (buffer.use_count() > 1)
@@ -233,13 +148,6 @@ void write_vertex_stream(VertexStreamPool &pool, std::shared_ptr<std::vector<flo
     buffer->resize(still.rest.size());
     if (!still.rest.empty())
         std::copy(still.rest.begin(), still.rest.end(), buffer->begin());
-    //   注入：把一条实例的那一个顶点挪一格（判据用；静置网格是这一批里唯一逐顶点的字节）。
-    if (corrupt.present && corrupt.instance == index && corrupt.vertex < still.vertex_count) {
-        float *vertex = buffer->data() + corrupt.vertex * cpu_render::kViewportVertexFloats;
-        vertex[0] += corrupt.delta.x;
-        vertex[1] += corrupt.delta.y;
-        vertex[2] += corrupt.delta.z;
-    }
 }
 
 bool fill_instance_data(std::size_t index, const ModelInstance &instance, const AssetGeometryRef &geometry,
@@ -337,20 +245,11 @@ ViewportBatchIdentity identity_of(const ViewportScene &scene, const std::string 
     return identity;
 }
 
-constexpr const char *kPoseIdentityFromTheBatchEnv = "MMDM_VIEWPORT_POSE_IDENTITY_FROM_THE_BATCH";
-
-bool the_pose_identity_comes_from_the_batch() {
-    const char *injected = mmdm::environment(kPoseIdentityFromTheBatchEnv);
-    return injected != nullptr && *injected != '\0';
-}
-
 //   一份实例这一拍的姿态身份：模型的号来自场景，姿态号来自求值器给那一份模型的那一格 —— 不自己凑。
-//   注入那一支把姿态号换成整批那个合并号：改一份模型于是让每一份的身份一起变，而装配看不出来。
-InstancePoseIdentity the_pose_identity_of(const ModelInstance &instance, const ModelEvaluation &evaluation,
-                                          long long the_batch_number) {
+InstancePoseIdentity the_pose_identity_of(const ModelInstance &instance, const ModelEvaluation &evaluation) {
     InstancePoseIdentity identity;
     identity.model = instance.identity;
-    identity.pose = the_pose_identity_comes_from_the_batch() ? the_batch_number : evaluation.pose_serial;
+    identity.pose = evaluation.pose_serial;
     return identity;
 }
 
@@ -425,39 +324,9 @@ std::string the_bone_stream_version_of_one(const ModelInstance &model, const Mod
     return "bones:" + digest.hex();
 }
 
-//   反证那一个开关：把逐实例版本退回成整批一个摘要 —— 每拍把所有模型的骨矩阵读一遍。
-constexpr const char *kVersionFromTheBatchEnv = "MMDM_BONE_STREAM_VERSION_FROM_THE_BATCH";
-
-bool the_version_comes_from_the_batch() {
-    const char *injected = mmdm::environment(kVersionFromTheBatchEnv);
-    return injected != nullptr && *injected != '\0';
-}
-
-//   注入的那一声警告：装配的 log 不落到答案上，所以它走 stderr；一份进程只印一次。
-void warn_about_the_injection(const char *name, const char *what) {
-    static std::string already_warned;
-    if (already_warned == name)
-        return;
-    already_warned = name;
-    std::fprintf(stderr, "[WARN] viewport: $%s=%s is injected: %s This is a TEST INJECTION, not a normal path.\n", name,
-                 mmdm::environment(name), what);
-    std::fflush(stderr);
-}
-
-//   另一个反证开关（冻住这一半的版本号）：装配一直认为"还是那一份"，于是摘要停住、上传账归零。
-const char *the_frozen_bone_stream_version() {
-    const char *injected = mmdm::environment(kPoseIdentityEnv);
-    return injected != nullptr && *injected != '\0' ? injected : nullptr;
-}
-
 }
 
 std::string InstancePoseIdentity::text() const { return std::to_string(model) + "=" + std::to_string(pose); }
-
-bool viewport_pose_identity_is_frozen() {
-    const char *injected = mmdm::environment(kPoseIdentityEnv);
-    return injected != nullptr && *injected != '\0';
-}
 
 std::shared_ptr<std::vector<float>> &VertexStreamPool::take() {
     for (std::shared_ptr<std::vector<float>> &buffer : buffers_) {
@@ -691,20 +560,6 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
                             instance_transform_text(transforms[i]));
     }
 
-    const CorruptSpec corrupt = parse_corrupt_vertex(request.corrupt_vertex);
-    if (!corrupt.ok) {
-        scene.error = corrupt.error;
-        return scene;
-    }
-    if (corrupt.present) {
-        scene.log.push_back(
-            std::string("[WARN] viewport: $") + kCorruptEnv + "='" + request.corrupt_vertex +
-            "' is injected: instance " + std::to_string(corrupt.instance) + ", the " + std::to_string(corrupt.vertex) +
-            "-th skinned vertex += (" + std::to_string(corrupt.delta.x) + ", " + std::to_string(corrupt.delta.y) +
-            ", " + std::to_string(corrupt.delta.z) +
-            "). This is a TEST INJECTION (counter-proof: perturbing one skinned vertex must go red), not a normal path.");
-    }
-
     SkeletonEvaluator evaluator(nullptr, 1, std::string());
     for (long long frame = request.start_frame; frame <= request.frame; frame++) {
         evaluator.evaluate(world, static_cast<FrameIndex>(frame));
@@ -729,19 +584,12 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
 
         ViewportInstanceData data;
 
-        if (corrupt.present && corrupt.instance == i && corrupt.vertex >= instance.vertices().size()) {
-            scene.error = "[FAIL] viewport: $" + std::string(kCorruptEnv) + " names the vertex number " +
-                          std::to_string(corrupt.vertex) + " which is out of range (instance " + std::to_string(i) +
-                          " has only " + std::to_string(instance.vertices().size()) + " vertices)";
-            return scene;
-        }
-
         bool geometry_reused = false;
         const AssetGeometryRef geometry = assets.geometry_for(instance, &geometry_reused);
         if (vertex_pools.size() <= i)
             vertex_pools.resize(i + 1);
         std::shared_ptr<std::vector<float>> &buffer = vertex_pools[i].take();
-        write_vertex_stream(vertex_pools[i], buffer, geometry->still, corrupt, i);
+        write_vertex_stream(vertex_pools[i], buffer, geometry->still);
 
         std::string fill_error;
         if (!fill_instance_data(i, instance, geometry, VertexStream(buffer), &data, &fill_error)) {
@@ -749,7 +597,7 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
             return scene;
         }
         fill_the_beat_half(instance, after[i], version, &data);
-        data.pose = the_pose_identity_of(instance, after[i], evaluator.pose_serial());
+        data.pose = the_pose_identity_of(instance, after[i]);
         scene.written_instances.push_back(data.pose.model);
         data.asset_geometry_reused = geometry_reused;
         if (geometry_reused)
@@ -1042,56 +890,22 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
     //   这一拍新写出去的那一半的版本：它由内容算，于是"号没变"就是"这些字节没变"（设备上那一份仍是这一份）。
     //   相机不在里面：转视角不改姿态。这一份实例姿态没动就沿用上一批那一个号（不重算、也不读它那一份骨矩阵）。
     const std::vector<ModelEvaluation> &evaluations = session.evaluator().results();
-    const long long the_batch_number = session.evaluator().pose_serial();
-    const bool the_identities_are_frozen = viewport_pose_identity_is_frozen();
-    const char *the_frozen_version = the_frozen_bone_stream_version();
-    const bool the_identities_come_from_the_batch = the_pose_identity_comes_from_the_batch();
-    if (the_identities_come_from_the_batch) {
-        warn_about_the_injection(kPoseIdentityFromTheBatchEnv,
-                                 "every instance's pose identity is the batch's, and that one number alone decides"
-                                 " the hit - this instance's own version does not answer for it (counter-proof:"
-                                 " back to one identity per batch, one model moving must write every instance).");
-    }
-    if (the_identities_are_frozen) {
-        scene.log.push_back(
-            std::string("[WARN] viewport: $") + kPoseIdentityEnv +
-            " is injected: every instance keeps the pose identity it already had, so the assembly believes the"
-            " bytes it holds are still this beat's. This is a TEST INJECTION (counter-proof: a frozen pose"
-            " identity must freeze the picture), not a normal path.");
-    }
-    //   反证：整批一个摘要，于是每一拍都把两份模型的骨矩阵读一遍。
     std::size_t version_rows = 0;
-    std::string the_batch_version;
-    const bool the_versions_come_from_the_batch = the_version_comes_from_the_batch();
-    if (the_versions_come_from_the_batch) {
-        the_batch_version = the_bone_stream_version(world.models, evaluations, &version_rows);
-        warn_about_the_injection(kVersionFromTheBatchEnv,
-                                 "one summary covers every model, so the version is computed from every model's"
-                                 " bone matrices on every beat (counter-proof: the per-instance version must go"
-                                 " red and that count must jump back to every model's rows).");
-    }
 
     for (std::size_t i = 0; i < instance_count; i++) {
         const ModelInstance &instance = world.models[i];
-        const InstancePoseIdentity pose = the_pose_identity_of(instance, evaluations[i], the_batch_number);
+        const InstancePoseIdentity pose = the_pose_identity_of(instance, evaluations[i]);
         const ViewportInstanceData *held = the_bytes_the_batch_holds(assembly->resident_instances, pose.model);
-        const bool the_pose_is_the_ones_the_batch_holds =
-            held != nullptr && (the_identities_are_frozen || held->pose.same_as(pose));
-        //   这一份实例这一拍的版本：冻住那一支是那个常量；反证那一支是整批一个摘要；姿态没动就是上一批
-        //   那一个号；姿态动过才现算这一份自己的内容摘要（这一笔是这一格唯一读骨矩阵的地方）。
+        const bool the_pose_is_the_ones_the_batch_holds = held != nullptr && held->pose.same_as(pose);
+        //   这一份实例这一拍的版本：姿态没动就是上一批那一个号；姿态动过才现算这一份自己的内容摘要
+        //   （这一笔是这一格唯一读骨矩阵的地方）。
         std::string version;
-        if (the_frozen_version != nullptr)
-            version = the_frozen_version;
-        else if (the_versions_come_from_the_batch)
-            version = the_batch_version;
-        else if (the_pose_is_the_ones_the_batch_holds)
+        if (the_pose_is_the_ones_the_batch_holds)
             version = held->beat.version;
         else
             version = the_bone_stream_version_of_one(instance, evaluations[i], &version_rows);
-        //   第二条路答的是同一件事的另一半：重发一份一模一样的姿态不该被当成另一批字节。逐实例版本是另一条
-        //   同样成立的判据，所以"退回整批身份"那一臂要它闭嘴，否则那一臂会被它挡回来而红不了。
-        const bool the_version_is_the_ones_the_batch_holds =
-            !the_identities_come_from_the_batch && held != nullptr && held->beat.version == version;
+        //   第二条路答的是同一件事的另一半：重发一份一模一样的姿态不该被当成另一批字节。
+        const bool the_version_is_the_ones_the_batch_holds = held != nullptr && held->beat.version == version;
         const bool the_asset_is_the_one_the_batch_holds = held != nullptr && held->still.geometry != nullptr &&
                                                           held->still.geometry->id == geometries[i]->id &&
                                                           held->vertex_count == geometries[i]->still.vertex_count;
@@ -1103,7 +917,7 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
         } else {
             VertexStreamPool &pool = assembly->vertex_pools[pose.model];
             std::shared_ptr<std::vector<float>> &buffer = pool.take();
-            write_vertex_stream(pool, buffer, geometries[i]->still, CorruptSpec{}, i);
+            write_vertex_stream(pool, buffer, geometries[i]->still);
             std::string fill_error;
             if (!fill_instance_data(i, instance, geometries[i], VertexStream(buffer), &data, &fill_error)) {
                 scene.error = fill_error;

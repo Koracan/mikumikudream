@@ -12,8 +12,7 @@ real-time 这些拼法，判那台公共机器里不出现任何一条预览 mod
 evaluations 各自是什么），--preview 那一格流到世界里去的起点由 test_113 判。
 第二族读 src/session/timeline_world.cpp 里导出策略那一段正文：它要求那段文字读着世界输入的水位、有严格
 向后的比较、还看得见「这一帧的世界已经走过」。判不了：那是源码文本的形状。今天由 timeline_dump 自报的
-world_rebuild_reason / rewinds / evaluations / digest 那几格判，反证是 $MMDM_TIMELINE_WEAKEN_REBUILD_JUDGMENT
-那三条注入（no-snapshot / world-inputs-changed / same-frame-rerun）。
+world_rebuild_reason / rewinds / evaluations / digest 那几格判。
 
 票 09：往回溯不再丢世界，所以那条"frame-rewound"的理由换成 no-snapshot（够不着快照时才重建），本模块那一段从
 判"后退重建"换成判"后退恢复快照并只重放尾段"，同时用 --world-snapshots=off 那一臂把旧行为原样放回来作对照。
@@ -24,9 +23,11 @@ test_the_two_previews_are_two_worlds_from_the_first_frame 判）。continue_prob
 这份文件里（tests/test_141_a_run_keeps_no_window.py 从这里导入它），所以它没有跟着搬走。
 
 票 21：同帧重跑那条判断只属于导出预览，于是 TheSameFrameRerunJudgmentTest 的两条改形/删掉——原来判
-"实时预览在同帧编辑之后按该帧重新播种"（等号）改成判它的反面（不等号，字节那一半），而那条削弱臂
-（$MMDM_TIMELINE_WEAKEN_REBUILD_JUDGMENT=same-frame-rerun）在实时预览上已经没有东西可拿，反证搬到
-test_352（产品级注入 $MMDM_TIMELINE_RERUN_THE_SAME_FRAME_EVERYWHERE=1）。理由写在那两处的注释里。
+"实时预览在同帧编辑之后按该帧重新播种"（等号）改成判它的反面（不等号，字节那一半）。
+
+票 04：削弱判断那三臂（$MMDM_TIMELINE_WEAKEN_REBUILD_JUDGMENT 的三个值）与同帧重跑那条产品级注入
+（$MMDM_TIMELINE_RERUN_THE_SAME_FRAME_EVERYWHERE，判据是 tests/test_352）一起从产品里删掉了，指着它们变红的
+臂也随之删掉：从外面伪造不出"削弱后的判断"，所以那几臂连正控一起没有。
 """
 import json
 import os
@@ -50,19 +51,15 @@ import tmp_root  # noqa: E402
 TMP = tmp_root.tmp_dir("t111-one-world-machinery")
 CLI = os.path.join(ROOT, "build", "mmdm.exe")
 
-WEAKEN_ENV = "MMDM_TIMELINE_WEAKEN_REBUILD_JUDGMENT"
 #   后退只有两条路，两条都点名：留在快照上（none）与重建（no-snapshot / snapshot-mismatch）。
 TWO_PATHS = ("none", "no-snapshot", "snapshot-mismatch")
-WEAKEN_VALUES = ("no-snapshot", "world-inputs-changed", "same-frame-rerun")
 
 INJECT_ENV = "MMDM_TIMELINE_INJECT_WORLD_INPUT"
 INJECT_FRAME_ENV = "MMDM_TIMELINE_INJECT_WORLD_INPUT_FRAME"
 
 CONTINUE_RESET_ENV = "MMDM_PHYSICS_CONTINUE_RESETS"
 
-INJECT_ENV_ALL = ("MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_TIME_BASE",
-                  "MMDM_TIMELINE_WRITE_EDIT", "MMDM_TIMELINE_SHRINK_LAST_FRAME",
-                  WEAKEN_ENV, INJECT_ENV, INJECT_FRAME_ENV, CONTINUE_RESET_ENV)
+INJECT_ENV_ALL = ("MMDM_TIMELINE_TIME_BASE", INJECT_ENV, INJECT_FRAME_ENV, CONTINUE_RESET_ENV)
 
 BACKWARDS_FROM = 40
 BACKWARDS_TO = 3
@@ -244,13 +241,9 @@ class TheWorldInputsChangedJudgmentTest(unittest.TestCase):
                                                env={INJECT_ENV: "none",
                                                     INJECT_FRAME_ENV: str(INJECT_AT_FRAME)})
         assert cls.none_proc.returncode == 0 and cls.none is not None, text_of(cls.none_proc)
-        cls.weak_proc, cls.weak = timeline_dump("input-weakened", "--play", SEAM_FRAMES,
-                                                env=dict(inject, **{WEAKEN_ENV: "world-inputs-changed"}))
-        assert cls.weak_proc.returncode == 0 and cls.weak is not None, text_of(cls.weak_proc)
-        print("[T111] world-inputs-changed: at frame %d control=%s injected=%s weakened=%s; frames from it on"
+        print("[T111] world-inputs-changed: at frame %d control=%s injected=%s; frames from it on"
               " that differ from the control: %s"
-              % (INJECT_AT_FRAME, reasons(cls.control)[INJECT_AT_FRAME],
-                 reasons(cls.data)[INJECT_AT_FRAME], reasons(cls.weak)[INJECT_AT_FRAME],
+              % (INJECT_AT_FRAME, reasons(cls.control)[INJECT_AT_FRAME], reasons(cls.data)[INJECT_AT_FRAME],
                  [i for i in range(INJECT_AT_FRAME, len(poses(cls.data)))
                   if poses(cls.data)[i] != poses(cls.control)[i]]))
 
@@ -277,12 +270,6 @@ class TheWorldInputsChangedJudgmentTest(unittest.TestCase):
         self.assertEqual(reasons(self.none), ["none"] * len(self.none["requests"]), reasons(self.none))
         self.assertEqual(self.none["rewinds"], 0, self.none.get("log"))
 
-    def test_weakening_this_one_judgment_is_red_and_names_what_it_judged(self):
-        self.assertEqual(reasons(self.weak)[INJECT_AT_FRAME], "none",
-                         "weakening the world-input judgment still rebuilt the world: %r" % reasons(self.weak))
-        self.assertEqual(poses(self.weak), poses(self.control),
-                         "weakening the world-input judgment changed the bytes: the world was rebuilt after "
-                         "all, so the criterion cannot see the weakening")
 
 
 EDIT_SCRIPT = "\n".join([
@@ -306,7 +293,6 @@ EDIT_SCRIPT = "\n".join([
     "session_call('dump_bones', output=os.path.join(out, tag + '-after.jsonl'))",
     "print('[t111] ' + tag)",
 ]).replace("FRAME_VALUE", str(EDIT_FRAME))
-
 
 def sha256_file(path):
     # 盘上那些字节的 sha256 只算字节，不做行尾归一化
@@ -374,9 +360,9 @@ class TheSameFrameRerunJudgmentTest(unittest.TestCase):
     #   "$MMDM_TIMELINE_WEAKEN_REBUILD_JUDGMENT=same-frame-rerun 把那次重新播种拿掉"（削弱那一臂的字节
     #   与"从该帧起跑的会话"不同）。同帧重跑只属于导出预览之后，这条削弱在实时预览上没有东西可拿：
     #   削弱臂与不削弱臂的字节逐位相同，那条判据于是答不出"产品换一种同样正确的写法它还绿吗"。原来的覆盖
-    #   换成两条：读数那一半由 test_351（理由 none、rewinds 0）与 test_352（产品级注入
-    #   $MMDM_TIMELINE_RERUN_THE_SAME_FRAME_EVERYWHERE=1 把那次重跑放回来，351 必红）判；字节那一半由上面
-    #   那条 test_the_realtime_world_keeps_the_state_it_carries_after_the_edit 判。重新立的条件：
+    #   换成两条：读数那一半由 test_351（理由 none、rewinds 0）判（票 04 起把那次重跑放回来的那条产品级
+    #   注入也删了，test_352 随之删掉）；字节那一半由上面那条
+    #   test_the_realtime_world_keeps_the_state_it_carries_after_the_edit 判。重新立的条件：
     #   same-frame-rerun 这条理由重新在两条预览之一上由产品自己驱动得到（导出预览里 follow_the_current_model
     #   那一支，今天没有判据走它）。
 

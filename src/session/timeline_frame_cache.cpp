@@ -9,49 +9,7 @@
 
 namespace mmdm {
 namespace gui {
-namespace {
-
-constexpr const char *kCacheCountsFromTheBatchEnv = "MMDM_CACHE_COUNTS_FROM_THE_BATCH";
-constexpr const char *kCacheForgetsTheWholeEntryEnv = "MMDM_FRAME_CACHE_FORGETS_THE_WHOLE_ENTRY";
-
-bool the_cache_counts_come_from_the_batch() {
-    const char *text = mmdm::environment(kCacheCountsFromTheBatchEnv);
-    return text != nullptr && std::strcmp(text, "1") == 0;
-}
-
-void note_the_injected_counts(std::vector<std::string> *log) {
-    if (log == nullptr)
-        return;
-    log->push_back(std::string("[WARN] timeline: $") + kCacheCountsFromTheBatchEnv +
-                   "=1 is injected: the two cache accounts answer with ONE row for the whole batch instead of one"
-                   " per model, so they cannot say which model the cache answered or dropped. This is a TEST"
-                   " INJECTION (counter-proof: one number for the whole batch must not pass as one per model),"
-                   " not a normal path.");
-}
-
-}
-
-//   反证各自的坏法只有这一处：它们把"命中"要过的那几关里的一关拿掉，别的字节不动。
-bool TimelineSession::the_cache_is_injected(const char *mode) const { return request_.cache_corrupt == mode; }
-
-//   The counter-proof of "one model's edit does not forget another model's answer": a refresh that reaches no
-//   physics drops the whole entry anyway, which is what every edit did before the per-model keys decided it.
-bool TimelineSession::the_frame_cache_forgets_the_whole_entry() {
-    const char *text = mmdm::environment(kCacheForgetsTheWholeEntryEnv);
-    if (text == nullptr || std::strcmp(text, "1") != 0)
-        return false;
-    if (!the_whole_entry_switch_is_named_) {
-        the_whole_entry_switch_is_named_ = true;
-        const std::string line =
-            std::string("[WARN] timeline: $") + kCacheForgetsTheWholeEntryEnv +
-            "=1 is injected: an edit that reaches no physics takes the WHOLE entry of a frame away again, so one"
-            " model's edit also forgets the other models' answers. This is a TEST INJECTION (counter-proof: the"
-            " per-model invalidation above has to go red on it), not a normal path.";
-        log_.push_back(line);
-        meta_.log.push_back(line);
-    }
-    return true;
-}
+namespace {}
 
 FrameCacheBeatKey TimelineSession::the_frame_cache_beat_key(FrameIndex frame) const {
     FrameCacheBeatKey beat;
@@ -65,7 +23,7 @@ FrameCacheBeatKey TimelineSession::the_frame_cache_beat_key(FrameIndex frame) co
 }
 
 bool TimelineSession::the_frame_is_cached(FrameIndex frame) const {
-    const FrameCacheEntry *entry = cache_.find(static_cast<FrameIndex>(cache_lookup_key(frame)));
+    const FrameCacheEntry *entry = cache_.find(static_cast<FrameIndex>(frame));
     if (entry == nullptr)
         return false;
     if (evaluator_ == nullptr || entry->evaluation.size() != scene_.models.size())
@@ -122,7 +80,7 @@ std::vector<FrameCacheModelKey> TimelineSession::the_model_keys_of_this_beat() c
 }
 
 void TimelineSession::count_the_models_the_cache_invalidated(FrameIndex frame, const FrameCacheBeatKey &beat) {
-    const FrameCacheEntry *entry = cache_.find(static_cast<FrameIndex>(cache_lookup_key(frame)));
+    const FrameCacheEntry *entry = cache_.find(static_cast<FrameIndex>(frame));
     if (entry == nullptr)
         return;
     //   这一条还在，只是不再整条作答：键还是条目里那一个的模型仍然命中，其余的各算一次失效。
@@ -131,27 +89,16 @@ void TimelineSession::count_the_models_the_cache_invalidated(FrameIndex frame, c
 }
 
 std::vector<long long> TimelineSession::cache_hits_by_model(std::vector<std::string> *log) const {
+    (void)log;
     std::vector<long long> rows;
-    if (the_cache_counts_come_from_the_batch()) {
-        note_the_injected_counts(log);
-        rows.push_back(cache_hits_);
-        return rows;
-    }
     for (const ModelInstance &model : scene_.models)
         rows.push_back(cache_.hits_of(model.identity));
     return rows;
 }
 
 std::vector<long long> TimelineSession::cache_invalidations_by_model(std::vector<std::string> *log) const {
+    (void)log;
     std::vector<long long> rows;
-    if (the_cache_counts_come_from_the_batch()) {
-        note_the_injected_counts(log);
-        long long dropped = 0;
-        for (const ModelInstance &model : scene_.models)
-            dropped += cache_.invalidations_of(model.identity);
-        rows.push_back(dropped);
-        return rows;
-    }
     for (const ModelInstance &model : scene_.models)
         rows.push_back(cache_.invalidations_of(model.identity));
     return rows;

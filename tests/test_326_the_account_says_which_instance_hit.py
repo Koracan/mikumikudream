@@ -246,22 +246,6 @@ class TheInstanceStreamStandingTest(unittest.TestCase):
 class TheWholeBatchIdentityGoesRedTest(unittest.TestCase):
     """四：反证两臂。"""
 
-    def test_the_batch_identity_injection_is_red(self):
-        control = a_run()
-        injected = a_run(injection=True)
-        self.assertEqual(one_moved_problems(control, "the good run"), [],
-                         "the control arm is not green: the counter-proof would spin on nothing")
-        red = one_moved_problems(injected, "the injected run")
-        self.assertTrue(red, "one model's pose moving still writes every instance's stream and the per-instance"
-                             " cell does not say so")
-        #   注入换的是"凭什么判"那一半，不是第一批交出去的字节：第一拍两臂都不可能从上一批拿，
-        #   所以那一批的 sha256 逐字相同（从第三拍起，被打回的那一臂把一份本来可以沿用上一批的实例重写了一遍，
-        #   那一份带的版本号因此是这一拍的 —— 那是"退回整批身份"这件事本身，不是另一份字节）。
-        self.assertEqual(control["first"]["batch"], injected["first"]["batch"],
-                         "the injection assembled another first batch of bytes: it is only allowed to change which"
-                         " arm decided the stream")
-        print("[T326] C: injected %r -> %s" % (injected["third"]["states"], red[0][:220]))
-
     def test_a_doctored_row_is_red(self):
         good = a_run()
         doctored = json.loads(json.dumps(good))

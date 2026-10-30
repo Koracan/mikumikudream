@@ -11,9 +11,10 @@
    与"把这同一个键从一开始就写进动作、从起始帧连续跑到那一帧"逐位相同。
 二、编辑宿主骨（支点：刚体挂在它身上）：世界仍完整重建（rewinds 是 1、刚体建了两遍、步数在那一拍跳掉
    一整段预滚），而画面与摘要与它的连续臂逐位相同。
-三、反证：把闭包退成"永远触到"（$MMDM_TIMELINE_ALWAYS_TOUCHES_THE_WORLD=1，产品自己打 TEST INJECTION），
-   第一条必红并点名判什么/期望什么/实际拿到什么；而且这一臂每一帧的姿态水印与第一条那一臂逐位相同
-   —— 省下的代价不是拿字节换的。
+不判什么（反证那一半）：把闭包退成"永远触到"曾经有一条产品级开关撑着的红臂（判什么/期望什么/实际拿到
+什么，并要求那一臂的字节与第一条逐位相同）。那条开关是产品里的一条错误判定，已经删掉；从外面伪造不出
+"永远触到"这一跑，所以那两臂连正控一起删了 —— 原来它拦的是"编辑闭包被换成永远触到"，现在由
+the_edit_at_hand_reaches_the_world 只有 stepper 那条答案这一处保证。
 
 期望值从哪来：世界有几条刚体由产品自己那一条读数（physics_bodies）回答，"世界建起来几次"是刚体构建
 条数与它的比，"一拍"是产品自报的 world_substeps，字节那一半的对照臂是产品自己的 motion_set_key 写出来
@@ -54,10 +55,8 @@ HOST_SHIFT = (0.0, 0.0, 0.2)
 FRAMES = "0,1,2,3,4,5"
 READ_FRAME = 5
 SUBSTEPS_CELL = "world_substeps"
-INJECTION = "MMDM_TIMELINE_ALWAYS_TOUCHES_THE_WORLD"
-INJECTIONS = ("MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_TIME_BASE", "MMDM_TIMELINE_WRITE_EDIT",
-              "MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WEAKEN_REBUILD_JUDGMENT",
-              "MMDM_TIMELINE_INJECT_WORLD_INPUT", "MMDM_TIMELINE_INJECT_WORLD_INPUT_FRAME", INJECTION)
+INJECTIONS = ("MMDM_TIMELINE_TIME_BASE", "MMDM_TIMELINE_INJECT_WORLD_INPUT",
+              "MMDM_TIMELINE_INJECT_WORLD_INPUT_FRAME")
 
 
 def work(name, suffix):
@@ -232,64 +231,7 @@ class TheKeptWorld(unittest.TestCase):
                                         str(digest(data, READ_FRAME))[:16]))
 
 
-class TheAlwaysTouchesInjectionIsRed(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        cls.clean = dump("injection-clean", MOTION, "--edit-key",
-                         "%d:%d:%s:%s" % (EDIT_AT, KEY_FRAME, NON_HOST_BONE, shift_text(NON_HOST_SHIFT)))
-        cls.injected = dump("injection-injected", MOTION, "--edit-key",
-                            "%d:%d:%s:%s" % (EDIT_AT, KEY_FRAME, NON_HOST_BONE, shift_text(NON_HOST_SHIFT)),
-                            env={INJECTION: "1"})
-        print("[T344] E: injected -> touched=%d untouched=%d rewinds=%d world_builds=%d (clean: %d/%d/%d/%d)"
-              % (cell(cls.injected, "world_edits_touched"), cell(cls.injected, "world_edits_untouched"),
-                 cell(cls.injected, "rewinds"), world_builds(cls.injected),
-                 cell(cls.clean, "world_edits_touched"), cell(cls.clean, "world_edits_untouched"),
-                 cell(cls.clean, "rewinds"), world_builds(cls.clean)))
-
-    def the_red_names(self, data):
-        """第一条在注入臂上的判定：它必须红，并且点名判什么/期望什么/实际拿到什么。"""
-        problems = []
-        if cell(data, "world_edits_untouched") != 1 or cell(data, "world_edits_touched") != 0:
-            problems.append("the injected arm: the two edit cells read touched=%d untouched=%d, expected 0 and 1 (the"
-                            " edit names a bone no rigid body hangs on, so it reaches no physics)"
-                            % (cell(data, "world_edits_touched"), cell(data, "world_edits_untouched")))
-        if cell(data, "rewinds") != 0:
-            problems.append("the injected arm: rewinds reads %d, expected 0" % cell(data, "rewinds"))
-        if world_builds(data) != 1:
-            problems.append("the injected arm: the world was built %d time(s), expected 1" % world_builds(data))
-        return problems
-
-    def test_the_injected_arm_turns_the_first_item_red(self):
-        clean = self.the_red_names(self.clean)
-        self.assertEqual(clean, [], "the arm without the injection is already red, so it cannot be the control:\n" +
-                         "\n".join(clean))
-        problems = self.the_red_names(self.injected)
-        self.assertTrue(problems, "with the judgment weakened to 'every edit reaches the world' the first item is"
-                                  " still green: nothing was judged")
-        joined = " ".join(problems)
-        for needle in ("untouched=", "rewinds", "world was built"):
-            self.assertIn(needle, joined, "the red does not name what it is about (%r): %r" % (needle, problems))
-        print("[T344] F: the red names: %s" % problems[0][:220])
-
-    def test_the_injected_arm_moves_no_byte(self):
-        self.assertEqual(poses(self.injected, (0, 1, 2, 3, 4, 5)), poses(self.clean, (0, 1, 2, 3, 4, 5)),
-                         "the two arms do not hand out the same pose watermarks frame by frame: the cheaper path"
-                         " changed the bytes it exists to leave alone")
-        self.assertEqual(digest(self.injected, READ_FRAME), digest(self.clean, READ_FRAME),
-                         "the two arms do not hand out the same content digest at frame %d" % READ_FRAME)
-        print("[T344] G: 6 frame(s) and frame %d's digest are byte for byte the same in the two arms (%s)"
-              % (READ_FRAME, str(digest(self.clean, READ_FRAME))[:16]))
-
-    def test_the_injection_says_out_loud_that_it_is_one(self):
-        lines = [line for line in self.injected.get("log") or [] if INJECTION in line]
-        self.assertTrue(any("TEST INJECTION" in line for line in lines),
-                        "the arm that was injected carries no line naming %s as a TEST INJECTION: %r"
-                        % (INJECTION, lines))
-        self.assertFalse(any(INJECTION in line for line in self.clean.get("log") or []),
-                         "the arm without the injection names it anyway")
-        print("[T344] H: the injected arm names %s as a TEST INJECTION; the clean arm names neither" % INJECTION)
-
-
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+

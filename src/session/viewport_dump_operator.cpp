@@ -143,10 +143,6 @@ std::string request_from_params(const Params &params, ViewportSceneRequest &requ
     request.instances_spec = kDefaultInstancesSpec;
     if (!value_of(params, "instances").empty())
         request.instances_spec = value_of(params, "instances");
-    if (const char *corrupt = mmdm::environment("MMDM_VIEWPORT_CORRUPT_VERTEX")) {
-        request.corrupt_vertex = corrupt;
-    }
-
     if (request.model_path.empty()) {
         return "viewport_dump requires --model <file.pmx>: the geometry it reports is the evaluator's own"
                " skinning result, and with no model there is nothing to assemble; nothing was done";

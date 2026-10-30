@@ -202,14 +202,6 @@ bool timeline_args_from_entry(const std::string &entry, const EntryArgs &parsed,
         args->shot_path = QString::fromStdString(parsed.value("shot"));
     }
 
-    if (const char *corrupt = mmdm::environment("MMDM_TIMELINE_CACHE_CORRUPT");
-        corrupt != nullptr && *corrupt != '\0') {
-        request.cache_corrupt = corrupt;
-        if (request.cache_corrupt != "off-by-one") {
-            return refuse(message, "[FAIL] entry '" + entry + "' cannot read $MMDM_TIMELINE_CACHE_CORRUPT='" +
-                                       request.cache_corrupt + "': only 'off-by-one' is known; nothing was done");
-        }
-    }
     if (const char *base = mmdm::environment("MMDM_TIMELINE_TIME_BASE"); base != nullptr && *base != '\0') {
         request.time_base = base;
         if (request.time_base != kTimeBaseInteger && request.time_base != kTimeBaseFloat) {
@@ -218,17 +210,6 @@ bool timeline_args_from_entry(const std::string &entry, const EntryArgs &parsed,
                                        "' are known; nothing was done");
         }
     }
-    if (const char *write = mmdm::environment("MMDM_TIMELINE_WRITE_EDIT"); write != nullptr && *write != '\0') {
-        long long frame = 0;
-        if (!parse_int_arg(write, &frame) || frame < 0) {
-            return refuse(message, std::string("[FAIL] entry '") + entry + "' cannot read $MMDM_TIMELINE_WRITE_EDIT='" +
-                                       write +
-                                       "': it is the frame at which one key gets written, a non-negative "
-                                       "integer; nothing was done");
-        }
-        request.write_edit_frame = static_cast<int>(frame);
-    }
-
     if (!request.project_load_path.empty()) {
         const char *conflict = nullptr;
         if (!args->files.model.empty())

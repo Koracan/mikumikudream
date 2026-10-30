@@ -231,23 +231,6 @@ class IkGrabChannelGuiTest(unittest.TestCase):
               % (amount, along, abs(along - amount), result["graph_sha_before"][:12],
                  os.path.getsize(cli_motion) if os.path.isfile(cli_motion) else -1))
 
-    def test_J1_failure_path_flip_axis_makes_the_gesture_fail(self):
-        (px, py), _ = find_handle_pixel("leg", "translate", "translate_x")
-        ops = ["select:%d" % IK_BONE_INDEX,
-               "grab:translate:world:axis:0:%.1f,%.1f:%.1f,%.1f" % (px, py, px + 20, py)]
-        proc, dump = gizmo_dump("flip.json", ops, env={"MMDM_GIZMO_FLIP_AXIS": "x"})
-        text = digest_text(proc)
-        self.assertEqual(proc.returncode, 1, text)
-        self.assertIn("MMDM_GIZMO_FLIP_AXIS", text)
-        self.assertIn("REQUESTED mathematics", text)
-        result = dump["results"][1]
-        self.assertFalse(result["ok"])
-        self.assertFalse(result["takeover_considered"], "a drag that could not land was taken for a takeover")
-        self.assertTrue(dump["edit_unchanged"], "the rejected injection wrote something anyway")
-        self.assertEqual(result["graph_sha_before"], result["graph_sha_after"])
-        print("[t40-gui] J1 counter-proof ($MMDM_GIZMO_FLIP_AXIS=x): rc=%d | %s"
-              % (proc.returncode, (result.get("error") or "")[:130]))
-
     def test_J2_ik_off_frame_is_named_and_nothing_is_written(self):
         out_graph = os.path.join(TMP, "off12.ikgraph")
         proc, dump = gizmo_dump("off12.json", ["setkey:%s:%d:0.05,0,0:0,0,0,1" % (IK_BONE, OFF_FRAME)],

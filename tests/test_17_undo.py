@@ -423,18 +423,6 @@ class ScrubDoesNotTouchTheStackTest(UndoCase):
               "the %d bytes on the top of the stack are the same word for word in all four legs; "
               "the undo still works after the four legs" % len(top_after_edit))
 
-    def test_6_the_write_edit_injection_is_still_caught_and_does_not_enter_the_stack(self):
-        proc, data = timeline_dump("c6-write-edit-injection", self.model, self.source,
-                                   "--profile", "none", "--scrub", "2",
-                                   env={"MMDM_TIMELINE_WRITE_EDIT": "2"})
-        self.assertEqual(proc.returncode, 1, "the criterion did not go red after the injection: %s" % text_of(proc))
-        self.assertFalse(data["edit_unchanged"], "the injection wrote a key, yet the digest did not change")
-        self.assertEqual(data["undo_depth"], 0, "the direct-write path went onto the undo stack")
-        self.assertEqual(data["undo_record_calls"], 0, "the direct-write path called record()")
-        print("[t17] criterion 6, inject MMDM_TIMELINE_WRITE_EDIT=2: rc=1 (digest %s -> %s), and the stack "
-              "is still 0/0"
-              % (data["edit_before_sha256"][:16], data["edit_after_sha256"][:16]))
-
 
 class TransactionBoundaryTest(UndoCase):
     @classmethod
@@ -541,16 +529,7 @@ class AppendixTest(UndoCase):
         self.assertEqual(first["undo_depth"], 0, "the stack of the new session is not empty (does the history cross sessions?)")
         self.assertEqual(first["undo_cursor"], 0)
         self.assertEqual(first["undo_top"], "")
-        proc3, data3 = timeline_dump("a2-shrink-load-time", self.model, self.source,
-                                     "--profile", "none", "--scrub", "0",
-                                     env={"MMDM_TIMELINE_SHRINK_LAST_FRAME": "1"})
-        self.assertEqual(proc3.returncode, 0, text_of(proc3))
-        self.assertGreaterEqual(data3["undo_depth"], 1,
-                                "the edit during the load did not get onto the stack => the depth=0 above does not show a new "
-                                "session")
-        print("[t17] appendix 2, the undo in a fresh process: depth 0 + it names it; an edit during the load "
-              "(the shrink injection) depth=%d"
-              % data3["undo_depth"])
+        print("[t17] appendix 2, the undo in a fresh process: depth 0 + it names it")
 
 
 class EditDigestCoverageTest(unittest.TestCase):

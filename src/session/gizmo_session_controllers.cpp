@@ -62,12 +62,6 @@ bool GizmoSession::the_controller_drag_moved(const GizmoDragOutcome &outcome, Gi
     move_snapped_ = outcome.snapped;
     move_axis_name_ = outcome.axis_name;
     move_axis_vector_ = outcome.axis;
-    if (!outcome.violation.empty()) {
-        drag_violated_ = true;
-        result.ok = false;
-        result.error = outcome.violation;
-        return false;
-    }
     if (!hold_the_candidate_pose(result))
         return false;
     std::string beat_problem;
@@ -161,22 +155,8 @@ bool GizmoSession::begin_controller_drag(const GizmoDragSpec &spec, const Ray &r
     drag_request_.view_forward = camera_forward(camera_view().camera, viewport_aspect());
     if (spec.space == GizmoSpace::Local)
         drag_request_.basis = drag_controller_.parent_world;
-    std::string injected_seams;
-    if (const char *flip = mmdm::environment("MMDM_GIZMO_FLIP_AXIS")) {
-        drag_request_.flip_axis = flip;
-        injected_seams = "$MMDM_GIZMO_FLIP_AXIS=" + std::string(flip);
-        note("[WARN] gizmo: " + injected_seams +
-             " is injected: the axis of that handle is negated (counter-proof: a swapped axis must go red). This is a"
-             " TEST INJECTION, not a normal path.");
-    }
-    bool ignore = false;
-    env_bool("MMDM_GIZMO_IGNORE_CONSTRAINT", &ignore);
-    drag_request_.ignore_constraint = ignore;
-    drag_request_.injected_seams = injected_seams;
-
     capture_upload_before(*result);
     dragging_ = true;
-    drag_violated_ = false;
     result->pivot = pivot;
     result->basis = drag_request_.basis;
     result->view_forward = drag_request_.view_forward;

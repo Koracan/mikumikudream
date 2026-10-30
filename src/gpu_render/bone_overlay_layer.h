@@ -14,18 +14,16 @@
 namespace mmdm {
 namespace gui {
 
-//   这一层每拍自己数的账：画了几次、把这一拍展开了几次、展开时 CPU 写了几个顶点、它手上那两块动态
-//   顶点缓冲各有多大（字节）。读者是上传账那三格与 render_frame 那一行的四格。
+//   这一层每拍自己数的账：画了几次、把这一拍重建了几次、它手上那两块动态顶点缓冲各有多大（字节）。
+//   读者是上传账那三格与 render_frame 那一行的三格。
 struct BoneOverlayReading {
     std::size_t beats = 0;
     std::size_t rebuilds = 0;
-    std::size_t expanded_vertices = 0;
     std::size_t capacity_bytes = 0;
 };
 
 //   骨骼叠加层：一块模板（圆环 / 方块 / 菱形 / 叉 / 一段线角）加每骨一份记录，绘制时由 GPU 把模板贴到
-//   每份记录上。输入没变就一次也不重建；注入 $MMDM_OVERLAY_EXPAND_EVERY_DRAW 时退回每拍在 CPU 上把
-//   模板展开成整条顶点流（同一条算术，所以两臂的画面逐字节相同）。
+//   每份记录上。输入没变就一次也不重建。
 class BoneOverlayLayer {
   public:
     BoneOverlayLayer() = default;

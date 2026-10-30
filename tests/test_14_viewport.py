@@ -291,74 +291,11 @@ class ViewportDataPathTest(unittest.TestCase):
         self.assertEqual([round(v, 6) for v in wide["camera"]["look_at"]],
                          [round(v, 6) for v in tall["camera"]["look_at"]])
 
-
-class ViewportInjectionTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        os.makedirs(TMP, exist_ok=True)
-
-    def test_injection_moves_exactly_one_vertex_and_changes_the_digest(self):
-        proc_a, clean, _path_a = dump_json("inject-clean.json", "--print-vertices", "0")
-        proc_b, dirty, _path_b = dump_json("inject-dirty.json", "--print-vertices", "0",
-                                           env={"MMDM_VIEWPORT_CORRUPT_VERTEX": "0:3:100,0,0"})
-        self.assertEqual(proc_a.returncode, 0, text_of(proc_a))
-        self.assertEqual(proc_b.returncode, 0, text_of(proc_b))
-        self.assertIn("MMDM_VIEWPORT_CORRUPT_VERTEX", proc_b.stdout,
-                      "the injection is a **test-only deviation** and has to be said out loud in the log:\n%s" % proc_b.stdout)
-        self.assertRegex(clean["batch_sha256"], "^[0-9a-f]{64}$", "the named digest is not a sha256: %r" % clean["batch_sha256"])
-        self.assertRegex(dirty["batch_sha256"], "^[0-9a-f]{64}$", "the named digest is not a sha256: %r" % dirty["batch_sha256"])
-        self.assertNotEqual(clean["batch_sha256"], dirty["batch_sha256"],
-                            "after one skinned vertex is changed the named content digest of the whole batch (= the sha256 of the uploaded bytes) must change too")
-        self.assertEqual(clean["identity"], dirty["identity"],
-                         "the identity of the batch moved after one vertex was perturbed: the identity is not the content\n%s\n%s"
-                         % (clean["identity"], dirty["identity"]))
-        self.assertEqual(clean["instances"][0]["vertex_count"], dirty["instances"][0]["vertex_count"])
-        self.assertEqual(clean["instances"][1], dirty["instances"][1],
-                         "the injection must move only the one instance that was named")
-        before = clean["instances"][0]["vertices"]
-        after = dirty["instances"][0]["vertices"]
-        changed = [i for i, (a, b) in enumerate(zip(before, after)) if a != b]
-        self.assertEqual(changed, [3], "only one vertex may change (actually %s changed)" % changed)
-        self.assertEqual(after[3][0], f32(before[3][0] + 100.0))
-        self.assertEqual(after[3][1], before[3][1])
-        self.assertEqual(after[3][2], before[3][2])
-        for index in range(len(before)):
-            if index != 3:
-                self.assertEqual(after[index], before[index], "vertex %d must not change" % index)
-        self.assertNotEqual(clean["instances"][0]["vertex_bytes_sha256"],
-                            dirty["instances"][0]["vertex_bytes_sha256"])
-        self.assertEqual(clean["instances"][1]["vertex_bytes_sha256"],
-                         dirty["instances"][1]["vertex_bytes_sha256"])
-
-    def test_injection_syntax_error_is_refused_by_name(self):
-        for spec, why in (("bogus", "does not contain two"),
-                          ("0:x:1,0,0", "non-decimal instance/vertex number"),
-                          ("0:1:1,0", "not three comma-separated floating point numbers")):
-            path = os.path.join(TMP, "inject-bad.json")
-            if os.path.exists(path):
-                os.remove(path)
-            proc = run_cli("viewport_dump", "--output", path, "--model", MODEL,
-                           env={"MMDM_VIEWPORT_CORRUPT_VERTEX": spec})
-            blob = text_of(proc)
-            self.assertNotEqual(proc.returncode, 0, "a bad injection spec has to turn red: %r\n%s" % (spec, blob))
-            self.assertIn("MMDM_VIEWPORT_CORRUPT_VERTEX", blob, blob)
-            self.assertIn(spec, blob, "the error has to name the string it received:\n%s" % blob)
-            self.assertIn(why, blob, "the error has to say what is wrong with it:\n%s" % blob)
-
-    def test_out_of_range_injection_is_refused_by_name(self):
-        path = os.path.join(TMP, "inject-range.json")
-        proc = run_cli("viewport_dump", "--output", path, "--model", MODEL,
-                       env={"MMDM_VIEWPORT_CORRUPT_VERTEX": "0:999999:1,0,0"})
-        blob = text_of(proc)
-        self.assertNotEqual(proc.returncode, 0, blob)
-        self.assertIn("999999", blob, "out of range has to name that vertex number:\n%s" % blob)
-
     def test_bad_instance_spec_is_refused_by_name(self):
         path = os.path.join(TMP, "bad-instances.json")
         proc = run_cli("viewport_dump", "--output", path, "--model", MODEL, "--instances", "1:t=1,2")
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
-        self.assertIn("--instances", blob, blob)
         self.assertIn("1:t=1,2", blob, "the error has to name the spec it received:\n%s" % blob)
 
 

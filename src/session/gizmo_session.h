@@ -441,7 +441,7 @@ class GizmoSession {
     bool hit_request(GizmoHandleMode mode, GizmoHitRequest *out, std::string *error);
     //   画出来的手柄读的也是这一份：与 hit_test() 同一个请求、同一个枚举函数，所以画与点不可能漂。
     GizmoHandleGeometry handle_geometry(GizmoHandleMode mode, std::string *error);
-    GizmoHandleFamilyReading the_families_to_draw(bool forced) const;
+    GizmoHandleFamilyReading the_families_to_draw() const;
     GizmoOpResult run_op_inner(const GizmoOp &op, int index);
     GizmoOpResult run_undo_op(const GizmoOp &op, int index);
     void fill_stack_fields(GizmoOpResult &result) const;
@@ -529,7 +529,6 @@ class GizmoSession {
     GizmoHandleMode grab_mode_ = GizmoHandleMode::Translate;
     bool grab_armed_ = false;
     bool dragging_ = false;
-    bool drag_violated_ = false;
     float move_amount_ = 0.0f;
     bool move_snapped_ = false;
     std::string move_axis_name_;
@@ -540,7 +539,6 @@ class GizmoSession {
     std::string candidate_seed_pose_sha256_;
     std::string candidate_seed_bone_world_;
     //   注入那一句 WARN 每一次会话只说一次（画那一处每一帧都会问一次）。
-    bool handles_injection_noted_ = false;
     //   上传证据那一份装配的常驻输出：同一个对象每一拍原地覆写，不每次新建第二份。
     ViewportAssembly gesture_assembly_;
 };

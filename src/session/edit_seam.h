@@ -64,7 +64,6 @@ struct EditOutcome {
     std::string after_sha256;
     bool wrote_edit = false;
     bool changed = false;
-    bool bypassed = false;
     std::size_t product_bytes = 0;
     std::string product_sha256;
     std::string product_error;

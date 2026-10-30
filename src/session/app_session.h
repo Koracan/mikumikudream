@@ -381,7 +381,6 @@ struct AppOutcome {
     bool edit_attempted = false;
     bool edit_ok = false;
     bool edit_wrote = false;
-    bool edit_bypassed = false;
     std::string edit_bone;
     int edit_bone_index = -1;
     int edit_frame = 0;
@@ -468,7 +467,6 @@ struct AppWriteBack {
     std::size_t generation = 0;
     bool attempted = false;
     bool wrote = false;
-    bool bypassed = false;
     std::string operator_name;
     bool has_translation = false;
     bool has_rotation = false;
@@ -538,9 +536,6 @@ class AppSession : public mmdm::SessionMarker {
     //   一条借了会话写回编辑数据的算子（motion_set_key / motion_delete_key / motion_restore_record /
     //   ik_takeover / set_language）没有别的地方落账：会话自己记下这一行，判词才有东西可数。
     void note_what_this_call_did(const std::string &command, const mmdm::OperatorResult &answer) override;
-    //  反证那一格（$MMDM_OPERATOR_NO_ACCOUNTING）按"这一次调用"说：组合型的算子没有自己的命令名
-    //  （它那一行是内层落的），所以整段调用一起不落账，而不是按命令名去对。
-    void let_this_call_lose_its_line(const std::string &the_operator_name);
     AppOutcome note_bone_pixel(int bone, const std::string &action = std::string());
     AppOutcome note_help_usage(const std::string &action = std::string());
     AppOutcome note_help_about(const std::string &action = std::string());

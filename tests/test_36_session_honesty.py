@@ -57,7 +57,6 @@ INJECTIONS = ("MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WRITE_EDIT", "MM
               "MMDM_PICK_NEAREST_BONE")
 CAM_BONE = "センター"
 CAM_EDIT = "setkey:%s:0:1,2,3:0,0,0,1" % CAM_BONE
-SHRINK = "MMDM_TIMELINE_SHRINK_LAST_FRAME"
 
 
 def run_gui(*argv, **kwargs):
@@ -217,64 +216,7 @@ class CarrierSelfCheckTest(unittest.TestCase):
                       "the write-back does not carry the name: %r" % (edit["carrier_problem"],))
 
 
-class LiveEndBoundaryTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.model = require_miku()
-        cls.tail = TAIL_MOTION
-
-    def test_play_refused_only_outside_the_live_end(self):
-        proc_clean, data_clean = timeline_dump("live-clean-play", self.model, self.tail,
-                                               "--play", "614-616")
-        self.assertEqual(proc_clean.returncode, 0,
-                         "without an edit the live range == the load record, so this playback segment should have been green: %s" % text_of(proc_clean))
-        self.assertEqual(data_clean["end_frame"], data_clean["live_end_frame"],
-                         "without an edit the two end frames have to be equal: end=%r live=%r"
-                         % (data_clean["end_frame"], data_clean["live_end_frame"]))
-        proc, data = timeline_dump("live-shrunk-play", self.model, self.tail,
-                                   "--play", "614-616", env={SHRINK: "1"})
-        self.assertEqual(proc.returncode, 1,
-                         "the injection shrinks the live range to 615 and the playback still has to name the refusal of frame 616: %s" % text_of(proc))
-        self.assertIsNotNone(data, "on red the JSON has to stay (it is the written evidence of where the red is)")
-        self.assertEqual(data["end_frame"], 620, "the load record must not be changed by the injection: %r" % (data["end_frame"],))
-        self.assertEqual(data["live_end_frame"], 615, "the live range should be 615: %r" % (data["live_end_frame"],))
-        self.assertEqual(data["edit_records_after"], 2,
-                         "the injection has to go through the **one and only write-back seam** (the edit records of the session +2), not straight into the data: %r"
-                         % (data["edit_records_after"],))
-        self.assertTrue(any("MMDM_TIMELINE_SHRINK_LAST_FRAME" in line and "TEST INJECTION" in line
-                            for line in log_lines(data)),
-                        "when the injection takes effect not one line names \"this is a test injection\" (it has to be loud): %r" % (log_lines(data),))
-
-    def test_probe_play_stops_at_the_live_end(self):
-        proc, data = timeline_dump("live-dump", self.model, self.tail, "--scrub", "0",
-                                   env={SHRINK: "1"})
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertEqual(data["live_end_frame"], 615, "%r" % (data["live_end_frame"],))
-        self.assertEqual(data["edit_records_after"], 2, "the injection has to go through the one and only write-back seam: %r"
-                         % (data["edit_records_after"],))
-        probe = run_gui("timeline_probe", "--model", self.model, "--motion", self.tail,
-                        "--scrub", "614", env={SHRINK: "1"})
-        self.assertEqual(probe.returncode, 0, text_of(probe))
-        states = panel_states(text_of(probe))
-        self.assertGreaterEqual(len(states), 6, "every step of the probe has to produce one report line: %r" % (text_of(probe),))
-        for state in states:
-            self.assertEqual(state["end"], "615",
-                             "the end frame of the panel is not the **live** range (is it the load record again?): %r" % (state,))
-            self.assertEqual(state["load_end"], "620",
-                             "the load record has to stay visible (diagnostic): %r" % (state,))
-            self.assertLessEqual(int(state["frame"]), 615,
-                                 "the playback went past the live range (onto a frame that has no keys): %r" % (state,))
-        frames = [int(state["frame"]) for state in states]
-        playing = [state["playing"] for state in states]
-        self.assertIn(615, frames, "the playback never reached the end of the live range: %r" % (frames,))
-        self.assertEqual(max(frames), 615, "the playback went past the live range: %r" % (frames,))
-        arrived = frames.index(615)
-        self.assertEqual(playing[arrived], "1",
-                         "it should still be playing before the end frame is reached: %r / %r" % (frames, playing))
-        self.assertEqual(playing[arrived + 1], "0",
-                         "it has to pause at the end of the live range: %r / %r" % (frames, playing))
-        self.assertTrue(all(state == "0" for state in playing[arrived + 1:]),
-                        "after the pause it must not advance any more (and must not wrap around either): %r / %r" % (frames, playing))
-
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+

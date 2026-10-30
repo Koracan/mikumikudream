@@ -24,8 +24,6 @@ std::string answer_data(const render::FrameImageOutcome &outcome) {
            json::integer(static_cast<long long>(outcome.facts.static_geometry_uploads)) +
            ",\"bone_overlay_beats\":" + json::integer(static_cast<long long>(outcome.facts.bone_overlay_beats)) +
            ",\"bone_overlay_rebuilds\":" + json::integer(static_cast<long long>(outcome.facts.bone_overlay_rebuilds)) +
-           ",\"bone_overlay_expanded_vertices\":" +
-           json::integer(static_cast<long long>(outcome.facts.bone_overlay_expanded_vertices)) +
            ",\"bone_overlay_capacity_bytes\":" +
            json::integer(static_cast<long long>(outcome.facts.bone_overlay_capacity_bytes)) + "}";
 }

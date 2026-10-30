@@ -23,9 +23,6 @@ class ParsedAssetCache {
     //   The key each asset was recognised by, by the number the cache handed that asset: what was compared,
     //   not what the file happens to be now.
     std::string key_of(std::size_t asset_id) const;
-    //   The injection that makes the key the path alone: the arm "the file on disk changed" has to go red on it.
-    static const char *path_only_injection() { return "MMDM_ASSET_KEY_FROM_PATH_ONLY"; }
-    static bool key_is_the_path_alone();
 
   private:
     struct Slot {

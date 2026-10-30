@@ -41,11 +41,11 @@ from test_82_i18n_catalog import (
 
 #   TheRebuildRuleIsWrittenOnTheWorldInputsTest 已删（票 12）：它读 src/session/timeline_world.cpp 的文本，
 #   判重建规则写在「世界输入」上而不是帧号上。判不了：源码文本的形状。现在由谁拦：test_111 的 timeline_dump
-#   读数 —— 三条重建理由（no-snapshot / world-inputs-changed / same-frame-rerun）各由一条用例按行为判，
-#   并且带 MMDM_TIMELINE_WEAKEN_REBUILD_JUDGMENT 那条注入缝做反证。同帧重跑那一条（票 21）此后只属于导出
-#   预览：实时预览的同帧编辑不再重建世界，因此它既不在这里判，那条削弱值也不再有东西可削弱——这一条理由
-#   今天由 test_351 的器械读数判 none 与 rewinds 0，反证是 test_352 的产品级注入
-#   $MMDM_TIMELINE_RERUN_THE_SAME_FRAME_EVERYWHERE=1。
+#   读数 —— 三条重建理由（no-snapshot / world-inputs-changed / same-frame-rerun）各由一条用例按行为判。
+#   同帧重跑那一条（票 21）此后只属于导出预览：实时预览的同帧编辑不再重建世界，因此它既不在这里判——
+#   这一条理由今天由 test_351 的器械读数判 none 与 rewinds 0。票 04 起那条削弱判断的缝
+#   （MMDM_TIMELINE_WEAKEN_REBUILD_JUDGMENT）与把同帧重跑放回来的产品级注入
+#   （$MMDM_TIMELINE_RERUN_THE_SAME_FRAME_EVERYWHERE）都从产品里删掉了，指着它们变红的臂随之删掉。
 
 #   TheEditReadsOnePosePassTest 已删（票 12）：它读 src/session/gizmo_session*.cpp 与 src/eval 的两份文本，
 #   数那一处编辑读数出现在几个函数里。判不了：源码文本。现在由谁拦：test_116 按产品读数判（两个预览下的
