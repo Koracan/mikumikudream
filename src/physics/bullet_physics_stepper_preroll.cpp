@@ -38,9 +38,7 @@ void BulletPhysicsStepper::Impl::preroll(Scene &scene, const PhysicsProfile &pro
         }
         ++report.settling.dynamic_bodies;
     }
-    report.preroll_end.frame = static_cast<long long>(seed_frame);
-    report.preroll_end.boxes = current_box_snapshot(scene);
-    report.has_preroll_end = true;
+    reach_the_preroll_end(scene);
 }
 
 void BulletPhysicsStepper::preroll(Scene &scene) { impl_->preroll(scene, seeded_profile(), report_); }
@@ -150,31 +148,85 @@ void BulletPhysicsStepper::Impl::run_preroll(Scene &scene, const PhysicsProfile 
     }
     settling.steps = static_cast<long long>(blend_steps) + static_cast<long long>(hold_steps);
     report.settling = settling;
-    report.preroll_end.frame = static_cast<long long>(seed_frame);
-    report.preroll_end.boxes = current_box_snapshot(scene);
-    report.has_preroll_end = true;
+    reach_the_preroll_end(scene);
 }
 
-JointBoxSnapshot BulletPhysicsStepper::Impl::current_box_snapshot(Scene &scene) {
-    ++box_snapshots;
-    box_bodies.assign(scene.models.size(), {});
+void BulletPhysicsStepper::Impl::capture_box_poses(const Scene &scene, JointBoxBodies &out) const {
+    out.assign(scene.models.size(), {});
     for (std::size_t model = 0; model < scene.models.size(); ++model) {
-        box_bodies[model].assign(scene.models[model].rigid_bodies().size(), JointBoxBody{});
+        out[model].assign(scene.models[model].rigid_bodies().size(), JointBoxBody{});
     }
     for (const auto &binding : bindings) {
-        if (binding->model >= box_bodies.size())
+        if (binding->model >= out.size())
             continue;
         if (binding->rigid_body_index < 0 ||
-            static_cast<std::size_t>(binding->rigid_body_index) >= box_bodies[binding->model].size()) {
+            static_cast<std::size_t>(binding->rigid_body_index) >= out[binding->model].size()) {
             continue;
         }
         const btTransform &world = binding->body->getWorldTransform();
-        JointBoxBody &entry = box_bodies[binding->model][static_cast<std::size_t>(binding->rigid_body_index)];
+        JointBoxBody &entry = out[binding->model][static_cast<std::size_t>(binding->rigid_body_index)];
         entry.present = true;
         entry.position = bullet_stepper_detail::to_vec3(world.getOrigin());
         entry.rotation = bullet_stepper_detail::to_vec4(world.getRotation());
     }
-    return joint_box_snapshot(scene, box_bodies);
+}
+
+void BulletPhysicsStepper::Impl::reach_the_preroll_end(Scene &scene) {
+    capture_box_poses(scene, preroll_end_poses);
+    preroll_end_reached = true;
+    preroll_end_boxes = JointBoxSnapshot{};
+    preroll_end_boxes_built = false;
+    if (bullet_stepper_detail::eager_box_snapshot_red_arm())
+        (void)built_boxes(PhysicsBoxPoint::PrerollEnd);
+}
+
+void BulletPhysicsStepper::Impl::reach_the_start_frame(Scene &scene) {
+    capture_box_poses(scene, start_frame_poses);
+    start_frame_reached = true;
+    start_frame_boxes = JointBoxSnapshot{};
+    start_frame_boxes_built = false;
+    if (bullet_stepper_detail::eager_box_snapshot_red_arm())
+        (void)built_boxes(PhysicsBoxPoint::StartFrame);
+}
+
+const JointBoxStatic &BulletPhysicsStepper::Impl::the_joint_geometry() {
+    static const JointBoxStatic none;
+    if (built_on == nullptr)
+        return none;
+    const std::uint64_t assets = joint_box_assets_digest(*built_on);
+    if (joint_geometry_holds && assets == joint_assets) {
+        ++joint_geometry_reuses;
+        return joint_geometry;
+    }
+    joint_geometry = joint_box_static_geometry(*built_on);
+    joint_assets = assets;
+    joint_geometry_holds = true;
+    ++joint_geometry_builds;
+    return joint_geometry;
+}
+
+const JointBoxSnapshot &BulletPhysicsStepper::Impl::built_boxes(PhysicsBoxPoint point) {
+    const bool start = point == PhysicsBoxPoint::StartFrame;
+    const JointBoxBodies &poses = start ? start_frame_poses : preroll_end_poses;
+    JointBoxSnapshot &boxes = start ? start_frame_boxes : preroll_end_boxes;
+    bool &built = start ? start_frame_boxes_built : preroll_end_boxes_built;
+    if (!built) {
+        boxes = joint_box_snapshot(the_joint_geometry(), poses);
+        built = true;
+        ++box_snapshots;
+    }
+    return boxes;
+}
+
+PhysicsFeasibilitySnapshot BulletPhysicsStepper::Impl::feasibility(PhysicsBoxPoint point) {
+    PhysicsFeasibilitySnapshot out;
+    const bool reached = point == PhysicsBoxPoint::StartFrame ? start_frame_reached : preroll_end_reached;
+    if (!reached)
+        return out;
+    out.recorded = true;
+    out.frame = static_cast<long long>(seed_frame);
+    out.boxes = built_boxes(point);
+    return out;
 }
 
 btTransform BulletPhysicsStepper::Impl::pose_a_refresh_would_write(const Scene &scene, std::size_t model,

@@ -253,9 +253,7 @@ struct EvalOutput {
     std::vector<std::string> stepper_warnings;
     long long physics_steps = 0;
     PhysicsSettlingReport settling;
-    bool has_preroll_end = false;
     PhysicsFeasibilitySnapshot preroll_end;
-    bool has_start_frame = false;
     PhysicsFeasibilitySnapshot start_frame;
     std::vector<std::string> non_finite;
     long long non_finite_values = 0;
@@ -358,10 +356,8 @@ EvalOutput evaluate_range(Scene &scene, std::size_t model, PhysicsStepper *stepp
         note_settling("max_angular_velocity", out.settling.max_angular_velocity);
         note_settling("max_step_displacement", out.settling.max_step_displacement);
     }
-    out.has_preroll_end = report.has_preroll_end;
-    out.preroll_end = report.preroll_end;
-    out.has_start_frame = report.has_start_frame;
-    out.start_frame = report.start_frame;
+    out.preroll_end = physics.feasibility(PhysicsBoxPoint::PrerollEnd);
+    out.start_frame = physics.feasibility(PhysicsBoxPoint::StartFrame);
     return out;
 }
 
@@ -823,10 +819,10 @@ Operator make_bake_operator() {
                                          family_text("angular", snapshot.boxes.angular, true);
                 }
             };
-            if (ground_truth.has_preroll_end) {
+            if (ground_truth.preroll_end.recorded) {
                 snapshot_report("pre-roll end frame", ground_truth.preroll_end);
             }
-            if (ground_truth.has_start_frame) {
+            if (ground_truth.start_frame.recorded) {
                 snapshot_report("visible start frame", ground_truth.start_frame);
             }
             if (!feasibility_worst.empty()) {
@@ -1243,7 +1239,8 @@ Operator make_bake_operator() {
         manifest.settling.max_linear_velocity = static_cast<double>(ground_truth.settling.max_linear_velocity);
         manifest.settling.max_angular_velocity = static_cast<double>(ground_truth.settling.max_angular_velocity);
         manifest.settling.max_step_displacement = static_cast<double>(ground_truth.settling.max_step_displacement);
-        manifest.feasibility.recorded = physics_on && ground_truth.has_preroll_end && ground_truth.has_start_frame;
+        manifest.feasibility.recorded =
+            physics_on && ground_truth.preroll_end.recorded && ground_truth.start_frame.recorded;
         if (manifest.feasibility.recorded) {
             manifest.feasibility.preroll_end = to_manifest_snapshot(ground_truth.preroll_end);
             manifest.feasibility.start_frame = to_manifest_snapshot(ground_truth.start_frame);

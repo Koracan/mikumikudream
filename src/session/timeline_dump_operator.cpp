@@ -520,6 +520,9 @@ Operator make_timeline_dump_operator() {
             " report_builds_bodies=" + std::to_string(run.report_builds.bodies) +
             " report_builds_joints=" + std::to_string(run.report_builds.joints) +
             " report_builds_bones=" + std::to_string(run.report_builds.bones) +
+            " box_snapshots=" + std::to_string(run.box_snapshots) +
+            " joint_geometry_builds=" + std::to_string(run.joint_geometry_builds) +
+            " joint_geometry_reuses=" + std::to_string(run.joint_geometry_reuses) +
             (run.world_snapshot_measured ? " world_snapshot_bytes=" + std::to_string(run.world_snapshot_bytes.total()) +
                                                " world_snapshot_retained=" + std::to_string(run.world_snapshot_retained)
                                          : std::string()) +

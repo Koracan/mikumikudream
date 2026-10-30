@@ -2,6 +2,7 @@
 
 #include "core/physics_stepper.h"
 #include "operators/registry.h"
+#include "physics/physics_feasibility.h"
 #include "physics/physics_inputs.h"
 #include "physics/physics_profile.h"
 #include "physics/physics_stepper_impl.h"
@@ -179,6 +180,14 @@ inline bool all_bones_red_arm() {
     return set;
 }
 
+inline bool eager_box_snapshot_red_arm() {
+    static const bool set = [] {
+        const char *text = mmdm::environment("MMDM_PHYSICS_EAGER_BOX_SNAPSHOT");
+        return text != nullptr && std::strcmp(text, "1") == 0;
+    }();
+    return set;
+}
+
 inline bool stuck_bone_access_red_arm() {
     static const bool set = [] {
         const char *text = mmdm::environment("MMDM_PHYSICS_STUCK_BONE_ACCESS");
@@ -269,7 +278,25 @@ struct BulletPhysicsStepper::Impl {
 
     std::vector<std::vector<btTransform>> rest_pose;
     std::vector<std::vector<btTransform>> blend_target;
-    std::vector<std::vector<JointBoxBody>> box_bodies;
+
+    // What a named box snapshot is made of. The poses are everything every body's world transform was at the moment
+    // the point was reached (cheap, and it cannot be recovered later: the world moves on). The joint geometry behind
+    // them depends on the scene's assets and on nothing this world moves, so it is computed by the first snapshot
+    // that needs it and reused by every later one -- including the snapshots of a world rebuilt on the same assets.
+    JointBoxBodies preroll_end_poses;
+    JointBoxBodies start_frame_poses;
+    bool preroll_end_reached = false;
+    bool start_frame_reached = false;
+    JointBoxSnapshot preroll_end_boxes;
+    JointBoxSnapshot start_frame_boxes;
+    bool preroll_end_boxes_built = false;
+    bool start_frame_boxes_built = false;
+    std::uint64_t joint_assets = 0;
+    JointBoxStatic joint_geometry;
+    bool joint_geometry_holds = false;
+    long long joint_geometry_builds = 0;
+    long long joint_geometry_reuses = 0;
+
     FrameIndex seed_frame = 0;
     bool want_start_snapshot = false;
 
@@ -342,7 +369,14 @@ struct BulletPhysicsStepper::Impl {
         built_on = nullptr;
         rest_pose.clear();
         blend_target.clear();
-        box_bodies.clear();
+        preroll_end_poses.clear();
+        start_frame_poses.clear();
+        preroll_end_reached = false;
+        start_frame_reached = false;
+        preroll_end_boxes = JointBoxSnapshot{};
+        start_frame_boxes = JointBoxSnapshot{};
+        preroll_end_boxes_built = false;
+        start_frame_boxes_built = false;
         snapshots.clear();
         built = false;
     }
@@ -370,7 +404,12 @@ struct BulletPhysicsStepper::Impl {
     void apply_blend_pose(double progress);
     void run_preroll(Scene &scene, const PhysicsProfile &profile, PhysicsRunReport &report);
     void preroll(Scene &scene, const PhysicsProfile &profile, PhysicsRunReport &report);
-    JointBoxSnapshot current_box_snapshot(Scene &scene);
+    void capture_box_poses(const Scene &scene, JointBoxBodies &out) const;
+    void reach_the_preroll_end(Scene &scene);
+    void reach_the_start_frame(Scene &scene);
+    const JointBoxStatic &the_joint_geometry();
+    const JointBoxSnapshot &built_boxes(PhysicsBoxPoint point);
+    PhysicsFeasibilitySnapshot feasibility(PhysicsBoxPoint point);
     void build_body(Scene &scene, const PhysicsProfile &profile, std::size_t model_index, int rigid_body_index,
                     PhysicsRunReport &report);
     void build_joint(Scene &scene, const PhysicsProfile &profile, std::size_t model_index, int joint_index,

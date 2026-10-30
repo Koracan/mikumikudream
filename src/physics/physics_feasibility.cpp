@@ -1,5 +1,7 @@
 #include "physics/physics_feasibility.h"
 
+#include "physics/physics_inputs.h"
+
 #include <cmath>
 #include <cstddef>
 #include <limits>
@@ -102,6 +104,20 @@ void matrix_to_euler_xyz(const double m[9], double out[3]) {
 
 bool follows_a_bone(RigidBodyMode mode) { return mode == RigidBodyMode::FollowBone || mode == RigidBodyMode::Physics; }
 
+void to_frame(const Rigid &rigid, JointBoxFrame &out) {
+    for (int i = 0; i < 9; ++i)
+        out.rotation[i] = rigid.r[i];
+    for (int i = 0; i < 3; ++i)
+        out.translation[i] = rigid.t[i];
+}
+
+void to_rigid(const JointBoxFrame &frame, Rigid &out) {
+    for (int i = 0; i < 9; ++i)
+        out.r[i] = frame.rotation[i];
+    for (int i = 0; i < 3; ++i)
+        out.t[i] = frame.translation[i];
+}
+
 void accumulate(JointBoxFamily &family, const std::string &name, const double value[3], const Vec3 &lower,
                 const Vec3 &upper) {
     const double lo[3] = {lower.x, lower.y, lower.z};
@@ -148,11 +164,38 @@ void mmd_rotation_matrix(const Vec3 &euler_rad, double out[9]) {
     mat_mul(tmp, rz, out);
 }
 
-JointBoxSnapshot joint_box_snapshot(const Scene &scene, const JointBoxBodies &bodies) {
-    JointBoxSnapshot snapshot;
-    for (std::size_t model_index = 0; model_index < scene.models.size() && model_index < bodies.size(); ++model_index) {
+std::uint64_t joint_box_assets_digest(const Scene &scene) {
+    std::uint64_t hash = kPhysicsDigestSeed;
+    hash = digest_mix_text(hash, "joint-box-assets");
+    hash = digest_mix_u64(hash, static_cast<std::uint64_t>(scene.models.size()));
+    for (const ModelInstance &model : scene.models) {
+        hash = digest_mix_u64(hash, static_cast<std::uint64_t>(model.joints().size()));
+        hash = digest_mix_u64(hash, static_cast<std::uint64_t>(model.rigid_bodies().size()));
+        for (const Joint &joint : model.joints()) {
+            hash = digest_mix_u64(hash, static_cast<std::uint64_t>(joint.rigid_body_a));
+            hash = digest_mix_u64(hash, static_cast<std::uint64_t>(joint.rigid_body_b));
+            hash = digest_mix_vec3(hash, joint.origin);
+            hash = digest_mix_vec3(hash, joint.orientation);
+            hash = digest_mix_vec3(hash, joint.linear_lower_limit);
+            hash = digest_mix_vec3(hash, joint.linear_upper_limit);
+            hash = digest_mix_vec3(hash, joint.angular_lower_limit);
+            hash = digest_mix_vec3(hash, joint.angular_upper_limit);
+            hash = digest_mix_text(hash, joint.name);
+            hash = digest_mix_text(hash, joint.name_en);
+        }
+        for (const RigidBody &body : model.rigid_bodies()) {
+            hash = digest_mix_vec3(hash, body.origin);
+            hash = digest_mix_vec3(hash, body.orientation);
+            hash = digest_mix_u64(hash, static_cast<std::uint64_t>(static_cast<int>(body.mode)));
+        }
+    }
+    return hash;
+}
+
+JointBoxStatic joint_box_static_geometry(const Scene &scene) {
+    JointBoxStatic geometry;
+    for (std::size_t model_index = 0; model_index < scene.models.size(); ++model_index) {
         const ModelInstance &model = scene.models[model_index];
-        const std::vector<JointBoxBody> &model_bodies = bodies[model_index];
         for (const Joint &joint : model.joints()) {
             const int index_a = joint.rigid_body_a;
             const int index_b = joint.rigid_body_b;
@@ -162,14 +205,6 @@ JointBoxSnapshot joint_box_snapshot(const Scene &scene, const JointBoxBodies &bo
                 static_cast<std::size_t>(index_b) >= model.rigid_bodies().size()) {
                 continue;
             }
-            if (static_cast<std::size_t>(index_a) >= model_bodies.size() ||
-                static_cast<std::size_t>(index_b) >= model_bodies.size()) {
-                continue;
-            }
-            const JointBoxBody &world_a = model_bodies[static_cast<std::size_t>(index_a)];
-            const JointBoxBody &world_b = model_bodies[static_cast<std::size_t>(index_b)];
-            if (!world_a.present || !world_b.present)
-                continue;
             const RigidBody &body_a = model.rigid_bodies()[static_cast<std::size_t>(index_a)];
             const RigidBody &body_b = model.rigid_bodies()[static_cast<std::size_t>(index_b)];
             const bool angular_family =
@@ -202,37 +237,71 @@ JointBoxSnapshot joint_box_snapshot(const Scene &scene, const JointBoxBodies &bo
             compose(inverse_a, joint_rest, frame_a);
             compose(inverse_b, joint_rest, frame_b);
 
-            Rigid pose_a;
-            quat_to_matrix(world_a.rotation, pose_a.r);
-            pose_a.t[0] = world_a.position.x;
-            pose_a.t[1] = world_a.position.y;
-            pose_a.t[2] = world_a.position.z;
-            Rigid pose_b;
-            quat_to_matrix(world_b.rotation, pose_b.r);
-            pose_b.t[0] = world_b.position.x;
-            pose_b.t[1] = world_b.position.y;
-            pose_b.t[2] = world_b.position.z;
-            Rigid a;
-            Rigid b;
-            compose(pose_a, frame_a, a);
-            compose(pose_b, frame_b, b);
+            JointBoxStaticJoint entry;
+            entry.model = model_index;
+            entry.body_a = static_cast<std::size_t>(index_a);
+            entry.body_b = static_cast<std::size_t>(index_b);
+            entry.translation = translation_family;
+            entry.angular = angular_family;
+            entry.linear_lower = joint.linear_lower_limit;
+            entry.linear_upper = joint.linear_upper_limit;
+            entry.angular_lower = joint.angular_lower_limit;
+            entry.angular_upper = joint.angular_upper_limit;
+            entry.name = joint.name.empty() ? joint.name_en : joint.name;
+            to_frame(frame_a, entry.frame_a);
+            to_frame(frame_b, entry.frame_b);
+            geometry.joints.push_back(std::move(entry));
+        }
+    }
+    return geometry;
+}
 
-            double inverse_basis[9];
-            mat_transpose(a.r, inverse_basis);
-            const std::string name = joint.name.empty() ? joint.name_en : joint.name;
-            if (translation_family) {
-                const double difference[3] = {b.t[0] - a.t[0], b.t[1] - a.t[1], b.t[2] - a.t[2]};
-                double linear[3];
-                mat_apply(inverse_basis, difference, linear);
-                accumulate(snapshot.translation, name, linear, joint.linear_lower_limit, joint.linear_upper_limit);
-            }
-            if (angular_family) {
-                double relative[9];
-                mat_mul(inverse_basis, b.r, relative);
-                double angles[3];
-                matrix_to_euler_xyz(relative, angles);
-                accumulate(snapshot.angular, name, angles, joint.angular_lower_limit, joint.angular_upper_limit);
-            }
+JointBoxSnapshot joint_box_snapshot(const JointBoxStatic &geometry, const JointBoxBodies &bodies) {
+    JointBoxSnapshot snapshot;
+    for (const JointBoxStaticJoint &joint : geometry.joints) {
+        if (joint.model >= bodies.size())
+            continue;
+        const std::vector<JointBoxBody> &model_bodies = bodies[joint.model];
+        if (joint.body_a >= model_bodies.size() || joint.body_b >= model_bodies.size())
+            continue;
+        const JointBoxBody &world_a = model_bodies[joint.body_a];
+        const JointBoxBody &world_b = model_bodies[joint.body_b];
+        if (!world_a.present || !world_b.present)
+            continue;
+
+        Rigid pose_a;
+        quat_to_matrix(world_a.rotation, pose_a.r);
+        pose_a.t[0] = world_a.position.x;
+        pose_a.t[1] = world_a.position.y;
+        pose_a.t[2] = world_a.position.z;
+        Rigid pose_b;
+        quat_to_matrix(world_b.rotation, pose_b.r);
+        pose_b.t[0] = world_b.position.x;
+        pose_b.t[1] = world_b.position.y;
+        pose_b.t[2] = world_b.position.z;
+        Rigid frame_a;
+        Rigid frame_b;
+        to_rigid(joint.frame_a, frame_a);
+        to_rigid(joint.frame_b, frame_b);
+        Rigid a;
+        Rigid b;
+        compose(pose_a, frame_a, a);
+        compose(pose_b, frame_b, b);
+
+        double inverse_basis[9];
+        mat_transpose(a.r, inverse_basis);
+        if (joint.translation) {
+            const double difference[3] = {b.t[0] - a.t[0], b.t[1] - a.t[1], b.t[2] - a.t[2]};
+            double linear[3];
+            mat_apply(inverse_basis, difference, linear);
+            accumulate(snapshot.translation, joint.name, linear, joint.linear_lower, joint.linear_upper);
+        }
+        if (joint.angular) {
+            double relative[9];
+            mat_mul(inverse_basis, b.r, relative);
+            double angles[3];
+            matrix_to_euler_xyz(relative, angles);
+            accumulate(snapshot.angular, joint.name, angles, joint.angular_lower, joint.angular_upper);
         }
     }
     return snapshot;

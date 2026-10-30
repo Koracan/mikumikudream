@@ -109,6 +109,14 @@ void BulletPhysicsStepper::Impl::build(Scene &scene, const PhysicsProfile &profi
                   " INJECTION that gives 'physics touches only its host bones' and 'the pre-roll walks the host bones'"
                   " their red arms; no production entry point sets it.");
     }
+    if (bullet_stepper_detail::eager_box_snapshot_red_arm()) {
+        warn_once("eager-box-snapshot",
+                  "$MMDM_PHYSICS_EAGER_BOX_SNAPSHOT=1: the joint box snapshot is built at every point this world "
+                  "reaches -- the end of the pre-roll and the end of the first visible frame -- instead of only when "
+                  "the named reading or a bake asks for it. This is a TEST INJECTION that gives 'the box snapshot is "
+                  "built when somebody asks' a red arm whose two arms read the same bytes; no production entry point "
+                  "sets it.");
+    }
     if (bullet_stepper_detail::stuck_bone_access_red_arm()) {
         warn_once("stuck-bone-access",
                   "$MMDM_PHYSICS_STUCK_BONE_ACCESS=1: the bone rows this world touches are frozen at 0 and every "

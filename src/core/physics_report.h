@@ -97,7 +97,10 @@ struct JointBoxSnapshot {
     JointBoxFamily angular;
 };
 
+// A named feasibility reading: the frame the point names, and the joint box families of the poses the world was
+// holding when it got there. recorded is false until the run has reached that point.
 struct PhysicsFeasibilitySnapshot {
+    bool recorded = false;
     long long frame = 0;
     JointBoxSnapshot boxes;
 };
@@ -125,10 +128,6 @@ struct PhysicsRunReport {
     std::vector<std::string> warnings;
     PhysicsSettlingReport settling;
     ImplicitGroundReport implicit_ground;
-    bool has_preroll_end = false;
-    PhysicsFeasibilitySnapshot preroll_end;
-    bool has_start_frame = false;
-    PhysicsFeasibilitySnapshot start_frame;
 
     bool world_rewound = false;
 };
