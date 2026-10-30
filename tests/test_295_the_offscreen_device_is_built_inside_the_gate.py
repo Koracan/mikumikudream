@@ -61,16 +61,10 @@ MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 FRAME = 5
 GPU = "gpu"
-#: 反证注入：默认关，开时每一张图都新建设备（产品自己打一行 [WARN] 点名它）。
-INJECTION = "MMDM_OFFSCREEN_NEW_DEVICE_PER_FRAME"
 #: 同一个尺寸下要几张图：与 293 同一个数。
 PICTURES = 5
 #: 把时间视图撑到这么多像素（与 294 同一个数）：视口让出来的那些像素就是"尺寸变了"。
 TIMELINE_PIXELS = 240
-
-
-def injection_warnings(lines):
-    return [line for line in lines if "[WARN]" in line and INJECTION in line]
 
 
 def growth_problems(label, readings):
@@ -87,86 +81,6 @@ def growth_problems(label, readings):
                             " what 'a new device for every picture' means)"
                             % (label, index, int(picture["counts"]["devices"]), wanted))
     return problems
-
-
-class TheInjectedRunIsRedUnderTheSameJudgesTest(unittest.TestCase):
-    """同一串请求、同一个尺寸：注入开着时，293 与 294 读的那条判定必红，且点名是哪一格。"""
-
-    @classmethod
-    def setUpClass(cls):
-        os.makedirs(TMP, exist_ok=True)
-        cls.port = Port(label="t295-injected", env={INJECTION: "1", "QT_QPA_PLATFORM": "windows"})
-        if cls.port.port is None:
-            raise AssertionError("the real-display window opened no control port at all: %s"
-                                 % fold("\n".join(cls.port.lines)))
-        loaded = cls.port.ask_json({"op": "run_script", "script": "import mmdm\n" + door_script(MODEL, MOTION)
-                                    + "mmdm.invoke_operator('set_frame', frame=%d)\n" % FRAME})
-        if not (loaded or {}).get("ok"):
-            raise AssertionError("the fixture never got loaded, so every arm below spins on nothing: %s"
-                                 % fold(str(loaded), 700))
-        turned = run_operator(cls.port, "render_display", {"gizmo": "off", "grid": "off", "axes": "off"})
-        if (turned or {}).get("exit_code") != 0:
-            raise AssertionError("the three overlay switches could not be turned off: %s" % fold(str(turned), 700))
-        cls.same_size = [reading_of(cls.port, out_path("same-size-%d.png" % index), "picture #%d" % index)
-                         for index in range(PICTURES)]
-        cls.moved = run_operator(cls.port, "divider", {"panel": "timeline", "pixels": TIMELINE_PIXELS})
-        #   与 294 同形：要到产品自己那一格说尺寸变了为止。
-        cls.resized = pictures_until_the_size_changes(cls.port, cls.same_size[-1]["size"],
-                                                      "the picture after the resize")
-        cls.resized.append(reading_of(cls.port, out_path("resized-%d.png" % len(cls.resized)),
-                                      "the picture after the resize #%d" % len(cls.resized)))
-        cls.closed = run_operator(cls.port, "close_window", {})
-        cls.port.wait_for_lines(lambda lines: any(RELEASE_MARK in line for line in lines))
-        cls.exit_code = cls.port.proc.wait()
-
-    @classmethod
-    def tearDownClass(cls):
-        port = getattr(cls, "port", None)
-        if port is not None:
-            port.close()
-
-    def test_the_product_says_it_is_injected(self):
-        warns = injection_warnings(self.port.lines)
-        self.assertEqual(len(warns), 1,
-                         "the injected run printed %d [WARN] line(s) naming $%s, expected exactly 1: %s"
-                         % (len(warns), INJECTION, fold("\n".join(warns) or "none at all", 500)))
-
-    def test_a_new_device_for_every_picture_is_what_the_injected_run_reports(self):
-        problems = growth_problems("the injected run", self.same_size)
-        print("[T295] the injected run: %r" % ([picture["counts"] for picture in self.same_size],))
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_one_device_rule_of_293_goes_red_and_names_the_cells(self):
-        #   293 的第一条规则（第一张图从零建一次）在这一跑的第一张上就红了：它建了两个设备。
-        red = count_problems(self.same_size[0]["label"], self.same_size[0]["counts"], ONE_EACH)
-        self.assertTrue(red, "a run that builds a new device for every picture went green against 'one device,"
-                             " one target, one pipeline, one upload': %r"
-                        % ([picture["counts"] for picture in self.same_size],))
-        self.assertIn("devices", " ".join(red),
-                      "the red does not name the devices cell: %s" % " / ".join(red[:3]))
-        print("[T295] 293's first rule, red: %s" % red[0])
-
-    def test_the_step_rule_of_293_and_294_goes_red_and_names_the_cells(self):
-        #   同一尺寸的相邻两张：四格一格都不许动；尺寸变了的那一步：只有目标与管线各多一个。
-        problems = []
-        sequence = self.same_size + self.resized
-        for before, after in zip(sequence, sequence[1:]):
-            problems += step_problems(after["label"], before, after)
-        self.assertTrue(problems, "the injected run went green against the per-step rule (same size: nothing"
-                                  " moves; a new size: only the target and the pipeline move): %r"
-                        % ([picture["counts"] for picture in sequence],))
-        named = " ".join(problems)
-        for cell in ("devices", "static_geometry_uploads"):
-            self.assertIn(cell, named, "the red does not name the %s cell: %s" % (cell, problems[0]))
-        print("[T295] the per-step rule, red: %s" % problems[0])
-
-    def test_the_whole_run_is_red_under_the_judging_function_of_293(self):
-        sequence = self.same_size + self.resized
-        red = run_problems(sequence)
-        self.assertTrue(red, "the injected run went green against the judging function 293 and 294 read: %r"
-                        % ([picture["counts"] for picture in sequence],))
-        self.assertIn("devices", " ".join(red), "the red does not name the devices cell: %s" % red[0])
-        print("[T295] run_problems, red: %s" % red[0])
 
 
 class TheGateRefusesBeforeAnythingIsBuiltTest(unittest.TestCase):

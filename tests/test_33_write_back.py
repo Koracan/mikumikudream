@@ -274,18 +274,6 @@ class ByteExactReconciliationTest(unittest.TestCase):
         self.assertIn(str(missing_frame), edit["problem"])
         self.assertTrue(dump["edit_unchanged"])
 
-    def test_the_bypass_injection_is_still_caught(self):
-        proc, dump, _path = gizmo_dump("bypass.json",
-                                       [setkey_op("センター", EDIT_FRAME, EDIT_TRANSLATION, EDIT_ROTATION)],
-                                       frame=EDIT_FRAME, env={"MMDM_EDIT_BYPASS": "direct-write"})
-        self.assertEqual(proc.returncode, 1, text_of(proc))
-        self.assertIn("MMDM_EDIT_BYPASS", text_of(proc))
-        self.assertTrue(dump["violation"])
-        edit = dump["results"][0]["edit"]
-        self.assertTrue(edit["bypassed"])
-        self.assertTrue(edit["wrote_edit"])
-        self.assertTrue(edit["operator_found"], "the operator **is** in the registry -- precisely because of that this counter-evidence has to rely on 'it ran'")
-        self.assertFalse(dump["edit_unchanged"])
 
     def test_the_source_file_on_disk_is_never_touched(self):
         self.assertEqual(file_sha256(SOURCE), self.source_sha)

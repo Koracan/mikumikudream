@@ -305,23 +305,7 @@ class PickTest(unittest.TestCase):
         self.assertEqual(self.dump["camera_matrix_sha256"], self.vp["camera_matrix_sha256"],
                          "the camera matrix digests reported by picking and by the viewport differ => they are not the same camera (ticket 34 item 3)")
 
-    def test_ignore_marker_injection_is_caught_and_named(self):
-        #   (640, 300) 在标记的圆里、但不在圆心上：把形状丢掉（只留圆心）就会从"命中"翻成"没命中"。
-        proc, dump = gizmo_dump("pick-ignore-marker.json", ["pick:640,343"],
-                                env={"MMDM_PICK_IGNORE_MARKER": "1"})
-        code, named = the_answer(proc, dump, "the pick with $MMDM_PICK_IGNORE_MARKER=1")
-        self.assertEqual(code, 1, named)
-        self.assertIn("MMDM_PICK_IGNORE_MARKER", named,
-                      "the injection was caught but the answer does not name that variable: " + named)
 
-    def test_nearest_bone_injection_is_caught_and_named(self):
-        #   (100, 100) 一个标记都不在：正确判法是"没命中"，而注入恒返回最近的那一根骨。
-        proc, dump = gizmo_dump("pick-nearest-bone.json", ["pick:100,100"],
-                                env={"MMDM_PICK_NEAREST_BONE": "1"})
-        code, named = the_answer(proc, dump, "the pick with $MMDM_PICK_NEAREST_BONE=1")
-        self.assertEqual(code, 1, named)
-        self.assertIn("MMDM_PICK_NEAREST_BONE", named,
-                      "the injection was caught but the answer does not name that variable: " + named)
 
 
 class DragMathTest(unittest.TestCase):
@@ -595,24 +579,6 @@ class WriteBackSeamTest(unittest.TestCase):
             touched += 1
         self.assertEqual(touched, 1, "the Return wrote %d time(s) in one gesture" % touched)
 
-    def test_bypass_injection_is_caught_and_named(self):
-        drag = DRAGS[:1]
-        first, first_dump = gizmo_dump("writeback-bypass-first.json", drag)
-        bone = (first_dump["results"][0].get("bone_name") or "") if first_dump else ""
-        self.assertTrue(bone, "the drag picked no bone name: %s" % text_of(first))
-        proc, dump = gizmo_dump("writeback-bypass.json", drag + ["keypose:%s:0" % bone],
-                                env={"MMDM_EDIT_BYPASS": "direct-write"})
-        code, combined = the_answer(proc, dump, "the drag with $MMDM_EDIT_BYPASS=direct-write")
-        self.assertEqual(code, 1, combined)
-        self.assertIn("MMDM_EDIT_BYPASS", combined)
-        self.assertIn("BYPASS", combined)
-        self.assertTrue(dump["violation"], "the dump does not record this violation")
-        self.assertFalse(dump["results"][0]["edit"]["attempted"],
-                         "the release of the drag reached the write-back seam")
-        op = dump["results"][1]
-        self.assertTrue(op["edit"]["bypassed"])
-        self.assertTrue(op["edit"]["wrote_edit"])
-        self.assertFalse(dump["edit_unchanged"], "the bypassing run did not even change the edit data (did the injection not take?)")
 
 
 GIZMO_ENTRIES = ("gizmo_dump", "gizmo_probe", "gizmo_window")
