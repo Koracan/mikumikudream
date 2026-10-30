@@ -158,6 +158,21 @@ RED-A test_357 (baseline product: the whole entry goes on every edit)
   （那一路本来就是 08 的 republish 按逐模型那张表重算姿态）。帧缓存不把某一半姿态塞回求值器 —— 条目里的骨是从
   求值器的私有状态导出的（物理写回、追随骨、IK 的中间量都不在条目里），塞回去等于用半份状态冒充整份。
 
+### 写下的注释与理由（每一条都在答"代码看不出来的那一件事"）
+
+- `frame_cache.h` 的 `FrameCacheBeatKey`：合并的编辑版本与逐模型那几个之间的那次对账是这一票唯一的非显然算式；
+  不看这一句，读的人只会看到"相减再比相等"，猜不出它在说什么。
+- `frame_cache.h` / `frame_cache.cpp` 的 `the_models_the_entry_lost`：为什么整批那半不是这一拍时"每一份都答不出来"
+  （问的已经是另一份会话、另一条时间轴或另一个世界的答案了），以及那一格 1 是什么意思。
+- `frame_cache.h` 的 `note_the_models_it_answered` / `note_the_models_it_lost`：这两格记的是"被点名的那一次"，
+  不是"编辑的那一次"（与丢条目那一路不同）；两个写点在代码里看不出区别。
+- `timeline_frame_cache.cpp` 的 `the_frame_cache_forgets_the_whole_entry`：它只是反证缝、正常路径上恒假；没有这句，
+  后来的人会把它当成一条真开关。
+- `timeline_edit.cpp` 的"碰得到物理就整条丢"：条目与世界的关系（物理世界是全局的、帧的字节是整个世界跑出来的）
+  看不出来，只看代码会以为清整条是懒。
+- `timeline_edit.cpp` 的"这个数在判定之前读"：`cache_entries_dropped` 现在只有整条丢掉时才是条目数，读的先后决定它读什么。
+- `timeline.h` 的两处声明（beat key 与注入缝）：与同文件里既有声明同一形状，一句话说它是什么。
+
 ### 风险
 
 - 一份模型的编辑之后，条目里属于它的那一半一直"答不出来"，直到某一帧被重新点名、世界也真的算过它（那一次会把
