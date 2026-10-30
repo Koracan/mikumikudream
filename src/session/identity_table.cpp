@@ -69,11 +69,10 @@ const char *const kFrameCacheModelKeyAdvance[] = {"TimelineSession::remember_the
 const char *const kFrameCacheModelKeyReaders[] = {
     "the_entry_answers_this_model() (which model's result the entry still holds this beat)",
     "the cache_hits_by_model / cache_invalidations_by_model cells of timeline_dump", nullptr};
-const char *const kSkinSerialAdvance[] = {"SkeletonEvaluator::skin()",
-                                          "SkeletonEvaluator::note_the_summary_skinned_the_model()", nullptr};
+const char *const kSkinSerialAdvance[] = {"SkeletonEvaluator::skin()", nullptr};
 const char *const kSkinSerialReaders[] = {
     "the per-model skins cell of the model_usage rows", "the skins / skins_per_model columns of timeline_dump",
-    "the assembly's per-model skin rows (one write per skin of that model)", nullptr};
+    "SkeletonEvaluator::the_skin_of() (a reader of a skin names the pose the model was last skinned for)", nullptr};
 
 const std::vector<IdentityDecl> &table() {
     static const std::vector<IdentityDecl> rows = {
@@ -188,14 +187,14 @@ const std::vector<IdentityDecl> &table() {
          "test_every_model_answers_with_its_own_cell",
          true},
         {IdentityRow::SkinSerial, "skin_serial",
-         "how many times one model has been skinned (the n-th skin of that model is the result a reader of that"
-         " number would share)",
+         "which skin of one model a reader is naming (the n-th skin of that model: the assembly's door and the"
+         " summary share that one result)",
          kSkinSerialAdvance, kSkinSerialReaders,
-         "it never goes stale: a skin that would be made from another pose or other morph weights is another"
-         " number",
+         "another pose, other morph weights or another instance: the skin made for those is another number, and a"
+         " skin the model already has is not made again",
          true,
-         "tests/test_325_the_summary_skin_is_counted.py::TheSummarySkinIsCountedTest::"
-         "test_the_summary_skin_shows_up_in_the_per_model_rows",
+         "tests/test_361_the_skins_are_shared.py::TheSkinsAreSharedTest::"
+         "test_the_second_reader_of_the_same_frame_pays_nothing",
          true},
     };
     return rows;

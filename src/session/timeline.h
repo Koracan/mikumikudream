@@ -835,8 +835,6 @@ class TimelineSession {
     //   false = 这一帧与记录不符（记录不被覆盖，第一次那一份才是判据）。
     bool note_the_replayed_frame(FrameIndex frame, FrameIndex *mismatch);
     TimelineFrameDigests digest_frame();
-    //   摘要自己蒙的那一遍：逐模型各一次，进求值器自己那一份蒙皮计数。
-    void count_the_summary_skins(const std::vector<std::size_t> &skinned_vertices);
     //   廉价的姿态水印（每根骨 7 个 float + 两个标志，不蒙皮）：这一帧的姿态变了没有。
     std::string pose_watermark() const;
     //   这一份摘要的键：那个唯一的编辑版本，加上逐模型的号（两者出自同一个写点）。场景里任何一处被摘要的

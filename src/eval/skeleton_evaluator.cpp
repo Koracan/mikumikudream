@@ -44,6 +44,28 @@ bool the_per_model_fk_is_frozen() {
     return injected;
 }
 
+bool the_skin_serial_is_frozen() {
+    static const bool injected = [] {
+        const char *text = mmdm::environment("MMDM_SKIN_SERIAL_FROZEN");
+        const bool on = text != nullptr && std::strcmp(text, "1") == 0;
+        if (on) {
+            std::fprintf(stderr, "[WARN] $MMDM_SKIN_SERIAL_FROZEN=1 is injected: no skin result can be named by the"
+                                 " pose, the morph weights and the instance it was made from, so every reader of a"
+                                 " model's vertices pays a skin of its own. This is a TEST INJECTION (counter-proof:"
+                                 " the second reader of the same skin must pay nothing), not a normal path.\n");
+            std::fflush(stderr);
+        }
+        return on;
+    }();
+    return injected;
+}
+
+bool the_same_instance(const InstanceTransform &a, const InstanceTransform &b) {
+    return a.translation.x == b.translation.x && a.translation.y == b.translation.y &&
+           a.translation.z == b.translation.z && a.rotation.x == b.rotation.x && a.rotation.y == b.rotation.y &&
+           a.rotation.z == b.rotation.z && a.rotation.w == b.rotation.w;
+}
+
 bool the_whole_tree_is_written() {
     static const bool injected = [] {
         const char *text = mmdm::environment("MMDM_AFTER_PHYSICS_WHOLE_TREE");
@@ -717,8 +739,13 @@ void collect_one(std::size_t index, Slot &slot, ModelEvaluation *out, bool compa
         out->morph_weights = runtime.morph_weights;
         this_model_moved = true;
     }
-    out->skinned_positions.clear();
-    out->skinned_normals.clear();
+    //   This model's skin belongs to the pose it was made from: a pose that moved (or a row that is being built
+    //   from scratch) drops the bytes, a row that hands out the same pose again keeps them, because they are the
+    //   skin a second reader of that pose gets back.
+    if (this_model_moved || !compare) {
+        out->skinned_positions.clear();
+        out->skinned_normals.clear();
+    }
     if (!compare)
         return;
     //   This model's own pose number: it moves when this model's pose moved, and only then.
@@ -936,6 +963,8 @@ void SkeletonEvaluator::reserve_the_per_model_rows(std::size_t models) {
         samplers_.resize(models);
     if (skin_scratch_.size() < models)
         skin_scratch_.resize(models);
+    if (kept_skin_.size() < models)
+        kept_skin_.resize(models);
     if (model_usage_.size() < models)
         model_usage_.resize(models);
 }
@@ -1196,7 +1225,19 @@ bool SkeletonEvaluator::hold_the_frame(Scene &scene, const std::vector<ModelEval
             moved = true;
         }
         const long long previous = now.pose_serial;
+        //   The skin this row carries belongs to the pose it was made from, and the entry carries none: putting the
+        //   same pose back keeps that model's skin, putting another pose back drops it.
+        std::vector<Vec3> kept_positions;
+        std::vector<Vec3> kept_normals;
+        if (!moved) {
+            kept_positions = std::move(now.skinned_positions);
+            kept_normals = std::move(now.skinned_normals);
+        }
         now = held;
+        if (!moved) {
+            now.skinned_positions = std::move(kept_positions);
+            now.skinned_normals = std::move(kept_normals);
+        }
         //   The pose this model had is not the pose it hands out now, so its number moves: a held frame gets
         //   THIS model's next number, never the number it carried when it was first computed.
         now.pose_serial = previous + (moved || previous == 0 ? 1 : 0);
@@ -1226,10 +1267,14 @@ void bone_matrix_stream(const ModelInstance &model, const std::vector<BonePose> 
     (*out)[bones.size()] = Mat4();
 }
 
-void SkeletonEvaluator::skin(const Scene &scene, std::size_t model_index) {
-    if (model_index >= scene.models.size() || model_index >= results_.size())
-        return;
-    const ModelInstance &model = scene.models[model_index];
+SkeletonEvaluator::KeptSkin &SkeletonEvaluator::kept_skin_of(std::size_t model_index) {
+    if (model_index >= kept_skin_.size())
+        kept_skin_.resize(model_index + 1);
+    return kept_skin_[model_index];
+}
+
+SkeletonEvaluator::SkinnedModel SkeletonEvaluator::the_skin_of(std::size_t model_index, const ModelEvaluation &row,
+                                                               const ModelInstance &model) {
     ModelEvaluation &out = results_[model_index];
     const DeformSkeleton &skeleton = model.skeleton();
     const bool have_bind =
@@ -1252,23 +1297,47 @@ void SkeletonEvaluator::skin(const Scene &scene, std::size_t model_index) {
         skin_scratch_.resize(model_index + 1);
     SkinScratch &scratch = skin_scratch_[model_index];
     scratch.grown = 0;
-    grow_to(scratch.worlds, out.bones.size(), &scratch.grown);
-    for (std::size_t i = 0; i < out.bones.size(); i++) {
-        scratch.worlds[i] = mat4_mul(out.bones[i].world, mat4_inverse_rigid((*bind_worlds)[i]));
+    //   最后那一行是单位矩阵：蒙皮公式对越界的骨下标读的是骨数之后的那一行。
+    const std::size_t rows = row.bones.size() + 1;
+    grow_to(scratch.worlds, rows, &scratch.grown);
+    scratch.worlds.resize(rows);
+    for (std::size_t i = 0; i < row.bones.size(); i++) {
+        scratch.worlds[i] = i < bind_worlds->size()
+                                ? mat4_mul(row.bones[i].world, mat4_inverse_rigid((*bind_worlds)[i]))
+                                : row.bones[i].world;
     }
-    skin_vertices(model, scratch.worlds, out.morph_weights, out.skinned_positions, &out.skinned_normals, &scratch);
+    scratch.worlds[row.bones.size()] = Mat4();
+    KeptSkin &kept = kept_skin_of(model_index);
+    const bool the_kept_one_is_this_pose =
+        kept.held && !the_skin_serial_is_frozen() && kept.asset == model.asset.get() &&
+        kept.asset_vertices == model.vertices().size() && kept.asset_morphs == model.morphs().size() &&
+        kept.vertices == out.skinned_positions.size() && kept.vertices == out.skinned_normals.size() &&
+        the_same_instance(kept.transform, model.transform) && kept.morph_weights == row.morph_weights &&
+        kept.bones.size() == scratch.worlds.size() &&
+        std::memcmp(kept.bones.data(), scratch.worlds.data(), scratch.worlds.size() * sizeof(Mat4)) == 0;
+    if (the_kept_one_is_this_pose)
+        return SkinnedModel{&out.skinned_positions, &out.skinned_normals};
+    kept.bones.swap(scratch.worlds);
+    kept.morph_weights = row.morph_weights;
+    kept.transform = model.transform;
+    kept.asset = model.asset.get();
+    kept.asset_vertices = model.vertices().size();
+    kept.asset_morphs = model.morphs().size();
+    skin_vertices(model, kept.bones, kept.morph_weights, out.skinned_positions, &out.skinned_normals, &scratch);
     ModelUsage &usage = usage_of(model_index);
     usage.skins++;
     usage.skinned_vertices += static_cast<long long>(model.vertices().size());
     usage.skin_containers += scratch.grown;
+    kept.serial = usage.skins;
+    kept.vertices = model.vertices().size();
+    kept.held = true;
+    return SkinnedModel{&out.skinned_positions, &out.skinned_normals};
 }
 
-void SkeletonEvaluator::note_the_summary_skinned_the_model(std::size_t model_index, std::size_t vertices) {
-    if (model_index >= results_.size())
+void SkeletonEvaluator::skin(const Scene &scene, std::size_t model_index) {
+    if (model_index >= scene.models.size() || model_index >= results_.size())
         return;
-    ModelUsage &usage = usage_of(model_index);
-    usage.skins++;
-    usage.skinned_vertices += static_cast<long long>(vertices);
+    the_skin_of(model_index, results_[model_index], scene.models[model_index]);
 }
 
 }
