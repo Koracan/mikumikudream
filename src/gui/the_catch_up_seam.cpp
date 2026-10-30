@@ -90,8 +90,6 @@ void MainWindow::show_the_session_now(ViewportScene &&next) {
 }
 
 bool MainWindow::hand_over_the_beat() {
-    //   交出一拍就是这扇窗口有画面了：从这一拍起被驱动那一侧才有"手里那一批"的下一拍可交。
-    the_appearance_was_named_ = true;
     sync_viewport_size();
     if (viewport_ == nullptr)
         return false;
@@ -101,14 +99,19 @@ bool MainWindow::hand_over_the_beat() {
     viewport_->arm_beat_present();
     PhaseTimer timer(Phase::ViewportBeatHandOver);
     hand_over_session_scene(std::move(assembly.scene));
+    //   交出了一批，这扇窗口手里就有画面了：从这一拍起被驱动那一侧才有"手里那一批"的下一拍可交。
+    the_appearance_was_named_ = true;
     return true;
 }
 
 void MainWindow::resident_world_beat() {
-    //   还没人点名外观时这扇窗口手里一批都没有：这一拍既不推世界也不装配（被驱动的是"手里那一批"的下一拍）。
-    if (!the_appearance_was_named_)
-        return;
+    //   世界那一拍照推：实时预览就是"看着它动"的那一种，它不等有人先点名外观 —— 实时与导出的分别
+    //   住在本会话里（resident_world_beat 只推实时那一种），窗口这一层不再写第二份预览门。
     if (!session_.resident_world_beat())
+        return;
+    //   交出去的是"手里那一批"的下一拍：手里一批都没有时没有下一拍可交，第一笔画由点名外观、
+    //   拖动游标或一次命令自己装上，不靠被驱动这一侧替它先画。
+    if (!the_appearance_was_named_)
         return;
     hand_over_the_beat();
 }

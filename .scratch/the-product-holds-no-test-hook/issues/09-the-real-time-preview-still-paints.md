@@ -26,3 +26,111 @@
 ## 判不了什么
 
 写清实时预览与导出预览在“画不画”上的分层现在靠什么保证；\`test_110\`与\`test_122\` 各自拦什么、合起来又没拦什么。
+
+## Report
+
+状态：完成 —— 但票面第 1 条与第 2 条都只落了一半，两半都量过：见第二、三节。分支 `hook-realtime`，基于 `cb160ace`
+（开工时 main 的最新提交），**没有 merge**。产品里动了两处：`src/gui/the_catch_up_seam.cpp`（那一拍的两半）与
+`src/gui/shell.h`（那一格的注释）；`src/gui/shell.cpp` 最后一行没改，理由在第三节。
+`test_110` / `test_366` / `test_367` / `test_122` 一个字没改。
+
+### 一、改了什么
+
+`MainWindow::resident_world_beat()`（`src/gui/the_catch_up_seam.cpp`）
+
+前：
+
+```cpp
+if (!the_appearance_was_named_)      // 窗口这一层自己写的第一份门
+    return;
+if (!session_.resident_world_beat()) // 会话那一层已经写着 preview_ != kPreviewRealTime -> false
+    return;
+hand_over_the_beat();
+```
+
+后：
+
+```cpp
+if (!session_.resident_world_beat())  // 世界那一拍照推：实时预览不等有人先点名（预览的分层只剩会话那一处）
+    return;
+if (!the_appearance_was_named_)       // 手里一批都没有 = 没有“手里那一批”的下一拍可交
+    return;
+hand_over_the_beat();
+```
+
+`MainWindow::hand_over_the_beat()`：`the_appearance_was_named_ = true` 那一行从函数开头挪到 `hand_over_session_scene(...)`
+之后 —— 那一格的意思是“这扇窗口手里有画面”，只有真交出去一批了才为真（没有视口 / 装配失败那两支不再把它置真）。
+
+`src/gui/shell.h`：那一格上面两行注释跟着改（它说的是“手里有没有画面”，不再是“有没有被点名过”）。
+
+### 二、第 1 条按字面（整道门删掉）量到的东西
+
+常驻拍那两半都放开之后，开夹具的那条脚本里窗口还在它自己的缺省（实时）预览上，被驱动那一侧就照实画：
+
+| 模块 | 读数 | 判 |
+| --- | --- | --- |
+| `test_366` | 点名之前 `handovers=86`（要的是 0） | 红 |
+| `test_367` | 点名之前 `handovers=80` | 红 |
+| `test_110` | 第一次按压之前那份读数 `identity="frame:0/start:0/preview:start-frame/pose:0/edit:1/instances:0/..."`（要的是空串） | 红 |
+| 三个模块 | `passed 12 / failed 3` | 红 |
+
+所以“整道门整条删掉”与“366/367/110 一个字不许改”不能同时成立。留下的写法把那一拍分成两半：
+**世界那一拍照推**（这一半不再问窗口有没有点名，实时预览的常驻拍因此真的在走，`real_time_world_advance` 从 0 涨起来），
+**交接那一半仍要有“手里那一批”**（没有那一批就没有“下一拍”可交；第一笔画由点名外观 / 拖动游标 / 一次点名过的命令装上）。
+
+### 三、第 2 条没做：量了，它让 366/367 红
+
+按票面把开机那一拍的门改成只对导出预览生效（`waits_for_the_naming = !the_appearance_was_named_ && preview_cell() != kPreviewRealTime`），
+同一台机器上跑 `test_110*|test_366*|test_367*`：`passed 10, failed 2`
+
+- `test_366`：点名之前 `handovers=128`（要的是 0）→ 红；
+- `test_367`：`handovers=131` → 红；
+- `test_110` 那一刻反而是绿的：它那扇窗口开机时视口还没有像素，装配失败、交出去的是空批（`identity=""`），判据看不出那一交。
+  同一份改动在两扇窗口上一红一绿，差的只是开机那一刻视口有没有像素 —— 那正是 366/367 要挡掉的那场竞速。
+  开机那一拍画一次会把那一格置真，于是整个开夹具的脚本期间常驻拍都在交画面（86/80 那次是 128/131 的原因）。
+
+所以这一条没落，`src/gui/shell.cpp` 一个字没改。实时预览“照旧画”落在第二节那两半上：它不等点名就推世界，
+手里有了一幅画之后每一拍自己交一次。
+
+### 四、读数
+
+`test_122`（`test_122_the_beat_clock_keeps_its_schedule`：一台**真显示**窗口，两个档次共用同一只钟）
+
+- 改之前（基线 `cb160ace`，只跑这一条）：`counts: cases=5 passed=0 failed=0 errored=0 skipped=0 unknown=5`，
+  整块被停滞检测收走（`elapsed=360.2s`，no new block has started for 360.2s），`real_time_world_advance.calls` 一直是 0。
+- 改之后：`cases=5 passed=5 => green`，`elapsed=52.0s`（同一份改动在整档那一跑里这 5 条也全绿）。两个档次都判得住
+  （基线 ≥ 10 beat/s），没有一档被 `the_premise_problems` 丢掉：
+  - 3 s 档：脚本自报 3000 ms、请求本身 3030.0 ms；基线 4.1 s 走 122 拍 = 30.0/s；释放后世界落后 3027.3 ms →
+    窗口末端 3057.4 ms（12.06 s，97 个样本）；最挤的那一格 8 拍 / 33.0 beat/s（上限 40），`schedule_lag_ms` 最大 3 ms（一格 33.3 ms）；
+  - 6 s 档：脚本自报 6000 ms、请求本身 6033.0 ms；基线 4.0 s 走 120 拍 = 29.9/s；6022.0 ms → 5997.2 ms；
+    最挤的一格 32.2 beat/s，`schedule_lag_ms` 最大 11 ms。
+
+`test_110`（导出预览）与 `test_366` / `test_367` / `test_379`：`passed 15`（同一跑，0 unknown）。
+第一次按压之前那份读数：`handovers=0`、`geometry_handovers=0`、`viewport.identity=""`、`instances=0`、`beat_count=0`；
+`test_366` 那条分开的两步：点名之前 `handovers=0`、`identity=""`，点名那一次请求 `handovers=0 -> 1`、`instances=1`。
+
+### 五、整档与另外两件
+
+- `mise run build` 绿（`build/mmdm.exe` 与 `build/mmdm_gui.exe` 两份产物都在盘上、都比源码新）。
+- `mise run test --tier fast --no-build -j 4`（684.8 s）：
+
+  ```
+  counts: cases=2462 passed=2462 failed=0 errored=0 skipped=0 unknown=0 => green
+  ```
+
+- `mise run lint` 绿（rc=0）。产品里没有新增任何 `$MMDM_*` 开关或 `TEST INJECTION` 字面量（`test_379` 在上面那一跑里绿）。
+
+### 六、判不了什么
+
+- 分层现在只靠两处：一、“这是哪一种预览”只有 `AppSession` 读 `preview_`（`resident_world_beat()` /
+  `resident_loop_wanted()`），窗口这一层不再问预览是哪一种；二、“这扇窗口手里有没有画面”只有 `the_appearance_was_named_`
+  一格，读它的只有两处（开机那一拍、常驻拍的交接那一半）。“实时预览在推、导出预览不推”不是一条判据直接判的：
+  `test_122` 从实时那一侧读 `real_time_world_advance.calls > 0`，“导出预览不推”由 `test_114` 的
+  `test_the_export_preview_keeps_the_world_still` 从相位与交接两只账上拦。
+- `test_110` 拦“一次按压写的字节就是会话此刻那一份，而且按压之前窗口手里什么都没有”（导出预览）；
+  `test_122` 拦“常驻拍真的在推世界，整只钟被占住之后照原速率接着走、不补时”（实时预览）。
+  合起来**没拦实时预览从无到有的第一笔画**：今天它仍要一份点名过的命令（或拖动游标、或点名外观）来装上，常驻拍只交
+  “手里那一批”的下一拍。将来若有人把那条缝整条删掉，`test_122` 依旧绿（它一次交接都不读），`test_110` 也依旧绿
+  （它的窗口在导出预览，实时那一半也先点名了）。
+- 还有一处判不了：`the_appearance_was_named_` 让“世界在推、画面不在动”成为一个合法的中间态（脚本打开夹具、没人点名时正是
+  这样：世界每拍推进、一次也不交）。判据里没有一条读“没人点名时世界也不许推”，所以这个状态既没被判绿也没被判红。
