@@ -511,6 +511,10 @@ class TimelineSession {
     //   and only the first of them computes: the value is a function of the two version numbers the single
     //   advancing point moves, so nothing else can make it stale.
     std::string edit_digest_now() const;
+    //   The product evidence of one model. Two namings of one version hand over the same byte count and the
+    //   same sha256 and only the first of them encodes: the value is a function of the edit data that model
+    //   carries, and the key it is remembered by is the edit digest's key plus which model.
+    EditProductEvidence product_evidence_now(std::size_t model) const;
     std::string frame_identity(FrameIndex frame) const;
     long long session_sequence() const { return session_sequence_; }
 
@@ -814,6 +818,7 @@ class TimelineSession {
     //   这一份摘要的键：那个唯一的编辑版本，加上逐模型的号（两者出自同一个写点）。场景里任何一处被摘要的
     //   字节动了，这两个号里至少有一个跟着动，所以键变了就是值可能变了。
     std::string edit_digest_key() const;
+    std::string product_evidence_key(std::size_t model) const;
     TimelineFrameIdentity frame_identity_cells(FrameIndex frame) const;
     int cache_lookup_key(FrameIndex frame) const;
     //   The cache answers this frame: the pose this session hands out becomes the entry's one (its bones, its
@@ -911,6 +916,14 @@ class TimelineSession {
     mutable std::string edit_digest_held_;
     mutable bool edit_digest_holds_ = false;
     mutable bool edit_digest_said_it_forgets_ = false;
+    //   每一份模型的产物证据与它是对哪个版本算出来的（一格一对）：同一个键再被点名时交它，不重编码一遍。
+    struct ProductEvidenceHeld {
+        std::string key;
+        EditProductEvidence evidence;
+        bool holds = false;
+    };
+    mutable std::vector<ProductEvidenceHeld> product_evidence_held_;
+    mutable bool product_evidence_said_it_forgets_ = false;
     mutable std::string camera_digest_value_;
     std::string inject_world_input_mode_ = "none";
     FrameIndex inject_world_input_frame_ = -1;

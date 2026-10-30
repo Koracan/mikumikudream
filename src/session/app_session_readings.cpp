@@ -78,7 +78,7 @@ AppEvidence AppSession::evidence(std::size_t model) const {
     evidence.model = model;
     evidence.model_identity = session_->model_identity_cell(model);
     evidence.bones = instance.skeleton().bones.size();
-    const EditProductEvidence product = product_evidence(*session_, model);
+    const EditProductEvidence product = session_->product_evidence_now(model);
     evidence.product_ok = product.ok;
     evidence.product_bytes = product.bytes;
     evidence.product_sha256 = product.sha256;
@@ -267,8 +267,9 @@ AppOutcome AppSession::evidence_command(AppEvidence *reading, const ModelAddress
                       std::to_string(found.product_bytes) + " bytes, sha256=" + found.product_sha256 + " (" +
                       std::to_string(found.bones) + " bones, " + std::to_string(found.bone_keys) + " bone key(s), " +
                       std::to_string(found.morph_keys) + " morph key(s), " + std::to_string(found.camera_keys) +
-                      " camera key(s); produced because this request named it, and a model's product carries no"
-                      " camera track - the scene's track has its own door)";
+                      " camera key(s); named by this request (a model's product carries no camera track - the"
+                      " scene's track has its own door), and one version of that motion is encoded once: a version"
+                      " this session has already handed over answers this request without encoding it again)";
     return finish_a_reading(std::move(outcome));
 }
 

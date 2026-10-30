@@ -12,6 +12,7 @@
 #include "report/digest.h"
 
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
@@ -70,7 +71,8 @@ std::string joined_log(const std::vector<std::string> &lines) {
 }
 
 //   一份模型的产物只有那一份的骨与形态：镜头轨是场景的事实，它在 write_camera_bytes 那一半。
-bool encode_product(const Scene &scene, std::size_t model, EditProductEvidence *evidence, std::string *error) {
+bool encode_product(const Scene &scene, std::size_t model, std::vector<std::uint8_t> *encoded,
+                    EditProductEvidence *evidence, std::string *error) {
     if (model >= scene.models.size()) {
         *error = "this scene holds " + std::to_string(scene.models.size()) +
                  " model instance(s) and the one whose product was asked for is not one of them";
@@ -80,7 +82,7 @@ bool encode_product(const Scene &scene, std::size_t model, EditProductEvidence *
     const io::VmdFile file = draft.to_vmd_file();
     std::string write_error;
     std::vector<std::string> write_warnings;
-    if (!io::write_vmd_bytes(file, evidence->encoded, &write_error, &write_warnings)) {
+    if (!io::write_vmd_bytes(file, *encoded, &write_error, &write_warnings)) {
         *error = write_error;
         return false;
     }
@@ -269,22 +271,57 @@ const char *edit_operator_name(EditKind kind) {
     return kind == EditKind::Set ? kEditOperatorSetName : kEditOperatorDeleteName;
 }
 
-EditProductEvidence product_evidence(const TimelineSession &session, std::size_t model) {
+namespace {
+
+constexpr const char *kProductEvidenceForgottenEnv = "MMDM_PRODUCT_EVIDENCE_FORGOTTEN";
+
+bool the_product_evidence_is_forgotten() {
+    const char *text = mmdm::environment(kProductEvidenceForgottenEnv);
+    return text != nullptr && std::strcmp(text, "1") == 0;
+}
+
+}
+
+std::string TimelineSession::product_evidence_key(std::size_t model) const {
+    return edit_digest_key() + "/" + std::to_string(model);
+}
+
+EditProductEvidence TimelineSession::product_evidence_now(std::size_t model) const {
+    const bool forgotten = the_product_evidence_is_forgotten();
+    if (forgotten && !product_evidence_said_it_forgets_) {
+        product_evidence_said_it_forgets_ = true;
+        std::fprintf(stderr,
+                     "[WARN] edit seam: $%s=1 is injected: every naming of a model's product evidence encodes that"
+                     " motion again, so the second naming of one version costs what the first one did. This is a"
+                     " TEST INJECTION (the counter-proof of 'one version is encoded once'), not a normal path.\n",
+                     kProductEvidenceForgottenEnv);
+        std::fflush(stderr);
+    }
+    if (product_evidence_held_.size() <= model)
+        product_evidence_held_.resize(model + 1);
+    ProductEvidenceHeld &held = product_evidence_held_[model];
+    const std::string key = product_evidence_key(model);
+    if (!forgotten && held.holds && held.key == key)
+        return held.evidence;
     PhaseTimer timer(Phase::MotionEncode);
     EditProductEvidence evidence;
+    std::vector<std::uint8_t> encoded;
     std::string error;
-    if (!encode_product(session.scene(), model, &evidence, &error)) {
+    if (!encode_product(scene(), model, &encoded, &evidence, &error)) {
         evidence.problem = "this model's motion cannot be encoded into VMD bytes (" + error + ")";
-        return evidence;
+    } else {
+        evidence.ok = true;
+        evidence.bytes = encoded.size();
+        evidence.sha256 = sha256_of_bytes(encoded);
     }
-    evidence.ok = true;
-    evidence.bytes = evidence.encoded.size();
-    evidence.sha256 = sha256_of_bytes(evidence.encoded);
+    held.evidence = evidence;
+    held.key = key;
+    held.holds = true;
     return evidence;
 }
 
 void fill_product_evidence(EditOutcome &outcome, const TimelineSession &session, std::size_t model) {
-    const EditProductEvidence evidence = product_evidence(session, model);
+    const EditProductEvidence evidence = session.product_evidence_now(model);
     if (!evidence.ok) {
         outcome.product_error = evidence.problem;
         return;

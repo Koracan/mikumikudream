@@ -60,11 +60,12 @@ const std::vector<SessionDecl> &session_decls() {
          gui::kLogRow},
         {"evidence",
          {{"model", the_model_named, "", "", false, kWayInvoke, ParamType::Text}},
-         "the product the motion of the model this call names encodes to right now, produced because this request"
-         " names it: which model it is (index, identity, name, bones), its byte count, the sha256 of those bytes,"
-         " and how many bone / morph / camera keys are in them (a model's product carries no camera key: the scene's"
-         " track is the scene's). Left out (or None) means the current model (the edit data's own content digest is"
-         " a separate named request: digest)",
+         "the product the motion of the model this call names encodes to right now, named by this request: which"
+         " model it is (index, identity, name, bones), its byte count, the sha256 of those bytes, and how many bone"
+         " / morph / camera keys are in them (a model's product carries no camera key: the scene's track is the"
+         " scene's). One version of that motion is encoded once: a version this session has already handed over is"
+         " answered without encoding it again. Left out (or None) means the current model (the edit data's own"
+         " content digest is a separate named request: digest)",
          SessionDeclKind::NamedReading,
          SessionDeclContext::Session,
          false,
