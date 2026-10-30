@@ -32,10 +32,12 @@ struct IkApplyEntry {
 struct IkApplyReadings {
     bool ran = false;
     //   What this half paid for to say anything at all: the whole poses it copied, the samplers it built to read a
-    //   controller, and what the internal solver cost on the way (the hierarchies it built, the whole poses it
-    //   copied). The solver's two cells belong to the constraints this half solved, not to the process.
+    //   controller, the controller values it sampled, and what the internal solver cost on the way (the hierarchies
+    //   it built, the whole poses it copied). The solver's two cells belong to the constraints this half solved, not
+    //   to the process.
     std::size_t pose_copies = 0;
     std::size_t sampler_builds = 0;
+    std::size_t controller_samples = 0;
     std::size_t hierarchy_builds = 0;
     std::size_t internal_pose_copies = 0;
     std::size_t constraints = 0;
@@ -60,7 +62,10 @@ bool controller_world_position(std::size_t model_index, const ModelInstance &mod
 
 //  求值之后、蒙皮之前的那一半：解 source=kController 且这一帧目标有值的那几条约束，
 //  把解出来的链上骨旋转写进这一帧的姿态（写的是世界变换，蒙皮读的就是它）。
+//   The sampler is the evaluator's own (the one the beat already samples this model with); nullptr means this
+//   frame has none to borrow, and the half then builds one and says so in its sampler_builds cell.
 IkApplyReadings apply_controller_ik(const IkConstraintGraph &graph, std::size_t model_index, const ModelInstance &model,
-                                    FrameIndex frame, const GestureOverride &candidate, ModelEvaluation &evaluation);
+                                    FrameIndex frame, const GestureOverride &candidate, ModelEvaluation &evaluation,
+                                    const MotionSampler *sampler);
 
 }

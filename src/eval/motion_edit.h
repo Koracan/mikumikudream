@@ -12,6 +12,7 @@
 namespace mmdm {
 
 struct SampledMotion;
+class MotionSampler;
 struct MorphKeyEdit;
 struct MorphKeyRestore;
 
@@ -90,11 +91,10 @@ struct ControllerReading {
     Vec3 rest;
 };
 
-ControllerReading read_controller_value(const ModelInstance &model, const std::string &name, FrameIndex frame);
-
-//   How many samplers this process has built to read a controller's own value: a bone-type controller is read by
-//   sampling the whole motion once per reading. A caller reports the difference it caused.
-long long controller_value_samplers();
+//   A caller that already samples this model hands that sampler over instead of paying for a second one; the
+//   sample is the same bytes either way.
+ControllerReading read_controller_value(const ModelInstance &model, const std::string &name, FrameIndex frame,
+                                        const MotionSampler *sampler = nullptr);
 
 struct ControllerEditOutcome {
     bool ok = false;

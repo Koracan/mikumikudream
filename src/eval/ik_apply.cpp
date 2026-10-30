@@ -1,5 +1,6 @@
 #include "eval/ik_apply.h"
 
+#include "core/env.h"
 #include "eval/internal_ik.h"
 #include "eval/motion_edit.h"
 #include "eval/motion_sampler.h"
@@ -7,7 +8,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <memory>
+#include <utility>
 
 namespace mmdm {
 namespace {
@@ -16,6 +19,24 @@ std::string number_text(float value) {
     char buffer[40];
     std::snprintf(buffer, sizeof(buffer), "%.9g", static_cast<double>(value));
     return std::string(buffer);
+}
+
+//  反证：先复制整份姿态再数约束，就是"先数约束再动手"之前的样子。
+bool the_half_copies_before_it_counts() {
+    static const bool injected = [] {
+        const char *text = environment("MMDM_IK_HALF_ALWAYS_COPIES");
+        const bool on = text != nullptr && std::strcmp(text, "1") == 0;
+        if (on) {
+            std::fprintf(stderr,
+                         "[WARN] $MMDM_IK_HALF_ALWAYS_COPIES=1 is injected: the IK half copies the whole pose"
+                         " before it has counted a controller-sourced constraint, so a graph whose constraints all"
+                         " come from the model pays a copy it never needed. This is a TEST INJECTION (the"
+                         " counter-proof of the early return), not a normal path.\n");
+            std::fflush(stderr);
+        }
+        return on;
+    }();
+    return injected;
 }
 
 //  求解器读的初值与它交回来的姿态都是"每根骨一个世界变换"：与 collapse 那条折叠读的是同一份。
@@ -49,6 +70,70 @@ const GestureOverrideController *held_candidate(const GestureOverride &candidate
     return (entry != nullptr && entry->holds() && candidate.belongs_to(model_index)) ? entry : nullptr;
 }
 
+//  这一帧这一份模型读过的控制器值：一个名字只采一次样，写进这一帧的多条约束（目标与极向量）共用那一份。
+class TheFrameControllers {
+  public:
+    TheFrameControllers(const ModelInstance &model, FrameIndex frame, const MotionSampler &sampler)
+        : model_(model), frame_(frame), sampler_(sampler) {}
+
+    ControllerReading of(const std::string &name) {
+        for (const Row &row : rows_) {
+            if (row.name == name)
+                return row.reading;
+        }
+        rows_.push_back(Row{name, read_controller_value(model_, name, frame_, &sampler_)});
+        return rows_.back().reading;
+    }
+
+    std::size_t samples() const { return rows_.size(); }
+
+  private:
+    struct Row {
+        std::string name;
+        ControllerReading reading;
+    };
+
+    const ModelInstance &model_;
+    FrameIndex frame_;
+    const MotionSampler &sampler_;
+    std::vector<Row> rows_;
+};
+
+//  一份已经采到的读数落在世界哪一点：骨型是那根骨的头，非骨控制器按 parent_bone 的空间把值搬过去。
+bool world_position_of_reading(std::size_t model_index, const ModelInstance &model, const ModelEvaluation &evaluation,
+                               const ControllerReading &reading, const GestureOverride &candidate,
+                               const std::string &name, Vec3 *out) {
+    if (reading.place.kind == ControllerKind::Missing)
+        return false;
+    if (reading.place.kind == ControllerKind::Bone) {
+        const BoneIndex bone = reading.place.bone;
+        if (bone < 0 || static_cast<std::size_t>(bone) >= evaluation.bones.size())
+            return false;
+        if (out != nullptr) {
+            const Mat4 &world = evaluation.bones[static_cast<std::size_t>(bone)].world;
+            *out = Vec3{world.m[3], world.m[7], world.m[11]};
+        }
+        return true;
+    }
+    const ControllerTrack *track = find_controller_track(model.motion, name);
+    if (track == nullptr)
+        return false;
+    SampledController value;
+    value.offset = reading.value;
+    value.rotation = reading.rotation;
+    if (const GestureOverrideController *held = held_candidate(candidate, model_index, name)) {
+        if (held->has_position)
+            value.offset = held->position;
+        if (held->has_rotation)
+            value.rotation = Vec4{held->rotation.x, held->rotation.y, held->rotation.z, held->rotation.w};
+    }
+    const ControllerWorld world =
+        controller_in_world(*track, value, parent_world_of_controller(model, evaluation, name));
+    if (out != nullptr)
+        *out = world.position;
+    return true;
+}
+
 }
 
 std::string ik_apply_text(const IkApplyReadings &readings) {
@@ -69,49 +154,40 @@ bool controller_world_position(std::size_t model_index, const ModelInstance &mod
     if (name.empty())
         return false;
     const ControllerReading reading = read_controller_value(model, name, frame);
-    if (reading.place.kind == ControllerKind::Missing)
-        return false;
-    if (reading.place.kind == ControllerKind::Bone) {
-        const BoneIndex bone = reading.place.bone;
-        if (bone < 0 || static_cast<std::size_t>(bone) >= evaluation.bones.size())
-            return false;
-        if (out != nullptr) {
-            const Mat4 &world = evaluation.bones[static_cast<std::size_t>(bone)].world;
-            *out = Vec3{world.m[3], world.m[7], world.m[11]};
-        }
-        return true;
-    }
-    const ControllerTrack *track = find_controller_track(model.motion, name);
-    if (track == nullptr)
-        return false;
-    SampledController value;
-    sample_controller_track(model.motion, name, frame, &value);
-    if (const GestureOverrideController *held = held_candidate(candidate, model_index, name)) {
-        if (held->has_position)
-            value.offset = held->position;
-        if (held->has_rotation)
-            value.rotation = Vec4{held->rotation.x, held->rotation.y, held->rotation.z, held->rotation.w};
-    }
-    const ControllerWorld world =
-        controller_in_world(*track, value, parent_world_of_controller(model, evaluation, name));
-    if (out != nullptr)
-        *out = world.position;
-    return true;
+    return world_position_of_reading(model_index, model, evaluation, reading, candidate, name, out);
 }
 
 IkApplyReadings apply_controller_ik(const IkConstraintGraph &graph, std::size_t model_index, const ModelInstance &model,
-                                    FrameIndex frame, const GestureOverride &candidate, ModelEvaluation &evaluation) {
+                                    FrameIndex frame, const GestureOverride &candidate, ModelEvaluation &evaluation,
+                                    const MotionSampler *sampler) {
     IkApplyReadings out;
     const DeformSkeleton &skeleton = model.skeleton();
     if (evaluation.bones.size() != skeleton.bones.size())
         return out;
     out.ran = true;
     out.constraints = graph.constraints.size();
-    const long long samplers_before = controller_value_samplers();
+    for (const IkConstraint &constraint : graph.constraints) {
+        if (constraint.source == IkConstraintSource::kController)
+            ++out.controller_sourced;
+    }
+    //  一张只带 model 约束的图在这一半上一分钱都不该付：上面那两个数就是全部答案，姿态不复制、控制器不读。
+    std::vector<IkBoneTransform> pose;
+    if (out.controller_sourced != 0 || the_half_copies_before_it_counts()) {
+        pose = world_pose_of(evaluation);
+        out.pose_copies++;
+    }
+    if (out.controller_sourced == 0)
+        return out;
+    //   借求值器这一拍自己那一份采样器；借不到（这一帧没有求值器采过这份模型）就为这一帧建一份，读数会说出来。
+    std::unique_ptr<MotionSampler> own_sampler;
+    const MotionSampler *reader = sampler;
+    if (reader == nullptr) {
+        own_sampler = std::make_unique<MotionSampler>(model);
+        reader = own_sampler.get();
+        out.sampler_builds++;
+    }
     const IkSolveAccount solver_before = internal_ik_account();
 
-    std::vector<IkBoneTransform> pose = world_pose_of(evaluation);
-    out.pose_copies++;
     std::vector<BoneIndex> written;
     const auto remember = [&written](BoneIndex bone) {
         if (std::find(written.begin(), written.end(), bone) == written.end())
@@ -130,17 +206,13 @@ IkApplyReadings apply_controller_ik(const IkConstraintGraph &graph, std::size_t 
             a_switch_can_be_off = true;
     }
     SampledMotion sampled;
-    std::unique_ptr<MotionSampler> sampler;
-    if (a_switch_can_be_off) {
-        sampler = std::make_unique<MotionSampler>(model);
-        sampler->sample(frame, sampled);
-        out.sampler_builds++;
-    }
+    if (a_switch_can_be_off)
+        reader->sample(frame, sampled);
 
+    TheFrameControllers controllers(model, frame, *reader);
     for (const IkConstraint &base : graph.constraints) {
         if (base.source != IkConstraintSource::kController)
             continue;
-        ++out.controller_sourced;
         IkApplyEntry entry;
         entry.constraint = base.name;
         entry.controller = base.goal_controller;
@@ -148,18 +220,19 @@ IkApplyReadings apply_controller_ik(const IkConstraintGraph &graph, std::size_t 
         IkPole pole;
         if (base.has_pole()) {
             Vec3 position;
-            if (controller_world_position(model_index, model, evaluation, frame, candidate, base.pole_controller,
-                                          &position)) {
+            if (world_position_of_reading(model_index, model, evaluation, controllers.of(base.pole_controller),
+                                          candidate, base.pole_controller, &position)) {
                 pole.has = true;
                 pole.position = position;
             }
         }
 
-        const bool has_a_key = read_controller_value(model, base.goal_controller, frame).has_key;
+        const ControllerReading goal_reading = controllers.of(base.goal_controller);
         const bool held = held_candidate(candidate, model_index, base.goal_controller) != nullptr;
         Vec3 goal;
-        if (!controller_world_position(model_index, model, evaluation, frame, candidate, base.goal_controller, &goal) ||
-            (!has_a_key && !held)) {
+        if (!world_position_of_reading(model_index, model, evaluation, goal_reading, candidate, base.goal_controller,
+                                       &goal) ||
+            (!goal_reading.has_key && !held)) {
             entry.has_value = false;
             ++out.without_a_value;
             out.entries.push_back(std::move(entry));
@@ -207,7 +280,7 @@ IkApplyReadings apply_controller_ik(const IkConstraintGraph &graph, std::size_t 
         out.entries.push_back(std::move(entry));
     }
 
-    out.sampler_builds += static_cast<std::size_t>(controller_value_samplers() - samplers_before);
+    out.controller_samples = controllers.samples();
     {
         const IkSolveAccount solver_after = internal_ik_account();
         out.hierarchy_builds +=

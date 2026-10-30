@@ -11,23 +11,25 @@
    两个合计格各自等于逐模型之和；两模型那一趟里不可能每一行都等于合计（那是把整批抄了 N 遍的写法）。一个没有
    刚体的模型（physics_bodies=0，物理世界在走）在一次 after-physics 趟里写 0 个世界矩阵：那一趟没有一根骨是
    脏的（它写的是脏子树；"把整棵树退回来"那一臂会让这一条红，见 test_323）。
-二、IK 半边：复制整份姿态的次数、新建采样器的次数。只带 model 约束的图：整份姿态每求值一次复制一份，
-   采样器一格是 0（这一条路不为控制器读一次值）；带 controller 约束的图：两格都非 0。
+二、IK 半边：复制整份姿态的次数、新建采样器的次数。只带 model 约束的图：两格都是 0（先数 controller 来源的
+   约束，一条都没有就直接返回；采样器那一格改前就已经是 0：这条路不为控制器读一次值）；带 controller 约束的图：
+   整份姿态每求值一次复制一份（解算器要它），采样器一格是 0（这一半借求值器自己那一份，不为同一帧建第二份）。
 三、内部 IK：构建层级次数、复制姿态次数。只带 model 约束的图上两格都是 0（这一半跳过它），带 controller
    约束的图上有解：今天每解一次建一次层级、整份复制姿态两次。
 四、摘要行：这六格在 timeline dump 那一行里各印一次，数与报告里的数同数。
 
 每一族都配一条"改答案里的值"的反证：把那一格改成另一个数，判词必须红并点名判什么 / 期望什么 / 实际拿到什么。
 
-为什么它仍然绿（产品换一种同样正确的写法）：判的只有次数与它们之间的关系（逐模型之和等于合计、整份姿态
-复制数等于求值次数、层级数与复制数成 2 倍），不判这些次数用什么结构得到；换一份缓存、换一份容器、把两次
-复制并成一次，只要次数与关系还是这些，它就绿。
+为什么它仍然绿（产品换一种同样正确的写法）：判的只有次数与它们之间的关系（逐模型之和等于合计、带 controller
+约束的图上整份姿态复制数等于求值次数、层级数与复制数成 2 倍），不判这些次数用什么结构得到；换一份缓存、换一份
+容器，只要次数与关系还是这些，它就绿。
 
 判不了什么
 
 - 只到"次数"：不区分骨数规模，也不回答这些次数该不该有（那是 12/15/16 各自的判据）。
 - "世界矩阵更新次数"只判次数：它读不出那几根骨是哪几根（脏子树的大小由 test_321 判）。
-- 采样器那一格是"这一半自己新建了几个"，不是"采了几次样"：同一个采样器采样两次只算一格。
+- 采样器那一格是"这一半自己新建了几个"，不是"采了几次样"：同一个采样器采样两次只算一格。采了几次样是另一格
+  （ik_half_controller_samples，读者是 test_347）。
 - 进程级的计数（内部 IK 那两格）在一趟 dump 里只属于这一趟；同一个进程里跑第二个入口时它们会接着涨，
   这一票没有把"逐趟归零"做出来。
 - 图文本由判据按那份键表写出来（与 test_237 同一份），不由产品派生：这一票不判"派生出来的图长什么样"。
@@ -230,15 +232,15 @@ def ik_problems(document, where, expect_controllers):
     if evaluations < 1:
         problems.append("%s: this run evaluated %d frame(s): \"the IK half copied the whole pose once per"
                         " evaluation\" is judged over nothing" % (where, evaluations))
-    if pose_copies != evaluations:
-        problems.append("%s: the IK half copied the whole pose %d time(s) and this run evaluated %d frame(s),"
-                        " expected one copy per evaluation: the half copies the pose before it looks at a single"
-                        " constraint" % (where, pose_copies, evaluations))
     if expect_controllers:
-        if samplers <= 0:
-            problems.append("%s: a graph with a controller-sourced constraint reports ik_half_sampler_builds=0,"
-                            " expected more than 0: reading a controller's own value samples the motion, and this"
-                            " half builds those samplers itself" % where)
+        if pose_copies != evaluations:
+            problems.append("%s: the IK half copied the whole pose %d time(s) and this run evaluated %d frame(s),"
+                            " expected one copy per evaluation: a graph with a controller-sourced constraint hands"
+                            " that pose to the solver" % (where, pose_copies, evaluations))
+        if samplers != 0:
+            problems.append("%s: a graph with a controller-sourced constraint reports ik_half_sampler_builds=%d,"
+                            " expected 0: this half samples the model through the sampler the evaluator already"
+                            " samples it with" % (where, samplers))
         if hierarchies <= 0:
             problems.append("%s: a graph with a controller-sourced constraint reports"
                             " internal_ik_hierarchy_builds=0, expected more than 0: this frame's controller had a"
@@ -248,6 +250,10 @@ def ik_problems(document, where, expect_controllers):
                             " expected two copies per solve: today it hands the initial pose to the result twice"
                             % (where, hierarchies, internal_copies))
     else:
+        if pose_copies != 0:
+            problems.append("%s: the IK half copied the whole pose %d time(s) on a graph whose constraints all come"
+                            " from the model, expected 0: it counts the controller-sourced constraints before it"
+                            " copies anything" % (where, pose_copies))
         if samplers != 0:
             problems.append("%s: a graph whose constraints all come from the model reports"
                             " ik_half_sampler_builds=%d, expected 0: no controller is read on this path, so no"

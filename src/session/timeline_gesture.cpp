@@ -16,11 +16,15 @@ void TimelineSession::run_the_ik_half(FrameIndex frame) {
         const IkConstraintGraph *graph = ik_graph_of(i);
         if (graph == nullptr)
             continue;
-        const IkApplyReadings one = apply_controller_ik(*graph, i, scene_.models[i], frame, gesture_, poses[i]);
+        //   这一拍求值器采这份模型用的就是它自己那一份采样器：这一半借它，不再为同一帧建第二份。
+        const MotionSampler *sampler = evaluator_->the_sampler_of_the_beat(i);
+        const IkApplyReadings one =
+            apply_controller_ik(*graph, i, scene_.models[i], frame, gesture_, poses[i], sampler);
         if (!one.ran)
             continue;
         ik_half_totals_.pose_copies += static_cast<long long>(one.pose_copies);
         ik_half_totals_.sampler_builds += static_cast<long long>(one.sampler_builds);
+        ik_half_totals_.controller_samples += static_cast<long long>(one.controller_samples);
         ik_half_totals_.hierarchy_builds += static_cast<long long>(one.hierarchy_builds);
         ik_half_totals_.internal_pose_copies += static_cast<long long>(one.internal_pose_copies);
         if (!ik_half_.ran) {
