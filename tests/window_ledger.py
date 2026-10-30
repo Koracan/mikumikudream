@@ -290,6 +290,21 @@ WINDOW_COLD_START_BUDGETS = {
         " on ONE session, and the second press of a frame can only be the same bytes as the first if nobody handed the window the session in between."
         " A second launch would only buy the same reading twice. It has to be a real display: offscreen is a shell with no pixels, so that command"
         " refuses by name there and there is no picture to compare (that half is judged elsewhere)"),
+    "test_366_the_window_paints_nothing_until_the_appearance_is_named": (2, "the batch a window holds before it is"
+        " named: TWO **real-display** windows, and they cannot share one - ONE opens the fixture and only then names"
+        " the appearance (the reading before the naming is the subject: that window holds nothing), and ONE names"
+        " the appearance in the same request as the opening (the batch it holds is the reference the other arm's"
+        " batch is compared against, byte for byte). Two processes is the point: 'the same bytes whether or not"
+        " the window sat empty first' is a fact about two windows of the same session state, so a second request"
+        " on one window would only be the same window twice"),
+    "test_367_the_answer_that_says_it_painted": (2, "the counter-proof of the window that paints before the"
+        " appearance is named: TWO **real-display** windows, and they cannot share one - ONE opens the fixture and"
+        " only then names the appearance (its two readings bracket the naming: the pre-naming one is the control"
+        " the doctored one is built from, the post-naming one is what a batch of this session is), and ONE names"
+        " the appearance in the same request as the opening (the picture it draws is what the other arm's picture"
+        " is compared against). Two processes is the point of the second arm, exactly as in test_366: 'the"
+        " counter-proof changes when the picture is drawn, not what the picture is' is a fact about two windows of"
+        " the same session state"),
     "test_113_the_viewport_entries_take_the_preview": (3, "the viewport (gizmo) entries take the same preview"
         " parameter as the timeline family: THREE --help renders -- one per entry whose parameter table is compared"
         " word for word (the timeline family's reference entry and the two viewport entries left in that program),"
@@ -1039,6 +1054,17 @@ WINDOW_HOST_REASONS = {
     "test_107_nothing_replays_unless_someone_names_it": "[window-run] the phase brackets are taken around run_script commands **and one arm is a window probe launch** on the window path (one --script: set_frame 5 and two select_bone calls compared op by op): the probe is that program's own process, and the frame and world readings it prints are the other side of that comparison. The command line bake that judges the delivery path is a plain process, not a window",
     "test_108_the_packaged_texts_say_what_an_ordinary_answer_carries": "[packaged-artifact] the three texts it judges are the ones the packager renders from the **window program's** machine-readable exit (tools/pack_portable.py's packaged_api_exit), and the readings are those rendered bytes against that exit -- so the launch behind them is the program whose exit ships with the package. The behaviour half (the examples, the named-request readings) runs on a background host (mmdm.exe) and costs this row no window",
     "test_110_first_press_shows_the_session": "[window-run] the reading is four shutter presses on ONE session plus the PNGs they wrote: it has to be a real display (an offscreen shell refuses by name and there is no picture to compare)",
+    "test_366_the_window_paints_nothing_until_the_appearance_is_named": "[window-run] what it judges is whether a"
+        " window holds a batch of the session before anybody named the appearance, and which bytes it holds after -"
+        " both are the viewport's own reading in a process that built the widget tree (a host with no window has no"
+        " viewport to hold anything). It has to be a real display: the batch the window holds is the one a real"
+        " widget draws, and the arm that sits empty first is only interesting there",
+    "test_367_the_answer_that_says_it_painted": "[window-run] what it judges is whether the naming criterion"
+        " goes red on a reading that says the window painted before the appearance was named, and whether the two"
+        " arms draw the same bytes - both are facts about a window that holds a batch of the session, and only a"
+        " real display draws a picture to compare. The doctored reading is built in memory from that window's own"
+        " two answers (the pre-naming one and the post-naming one), so the counter-proof needs no product switch;"
+        " the premise that goes red is judged by test_366's own helper, so the two modules cannot drift apart",
     "test_111_one_world_machinery_two_policies": "[window-run] four of its arms are the window program's script entry (real-time / export / export-started-at-that-frame / the weakened counter-proof), one launch each because each injection is read from the environment once per process: the object under test is that entry's own process. The eight timeline reading arms of the same family are an operator of the command line program and cost this row no window",
     "test_112_the_mode_is_a_session_cell": "[window-run] five launches: a real-display port (a real window defaults to the real-time preview), a python-entry run that clicks the menu action and reads the status bar, two script-entry runs for the entry parameter, and one offscreen port",
     "test_113_the_viewport_entries_take_the_preview": "[window-run] the three launches are --help renders of the window program's entries (the timeline family's reference entry and the two viewport entries left in that program): the criterion reads what each of those entries really prints about the parameters it takes. The two gizmo reading runs of the same viewport script and the refused --preview name are an operator of the command line program, which costs this row no window",

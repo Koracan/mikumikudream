@@ -255,6 +255,8 @@ class MainWindow : public QMainWindow {
     AppOutcome last_outcome_;
     bool the_inner_command_landed_ = false;
     GizmoSession::BonePixelProjection the_bone_pixel_;
+    //  这一扇窗口有没有被点名过外观：没有之前它一批都不装配、一批都不交（"打开夹具"不是点名）。
+    bool the_appearance_was_named_ = false;
     std::size_t scene_handovers_ = 0;
     std::size_t geometry_handovers_ = 0;
     bool resident_beat_installed_ = false;

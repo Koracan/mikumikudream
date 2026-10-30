@@ -73,6 +73,8 @@ void MainWindow::sync_viewport_to_session() {
     sync_viewport_size();
     if (viewport_ == nullptr)
         return;
+    //   把游标拖到某一帧是手给的"要这一帧的画面"：与点名外观同一类，装配并交画面在这一处。
+    the_appearance_was_named_ = true;
     AppSession::AppViewport assembly = session_.assemble_viewport();
     if (session_.has_session())
         write_the_session_status_line();
@@ -89,6 +91,8 @@ void MainWindow::show_the_session_now() {
 }
 
 void MainWindow::show_the_session_now(ViewportScene &&next) {
+    //   点名外观就是这一处：从这一拍起，这扇窗口才有一份要拿住的画面。
+    the_appearance_was_named_ = true;
     if (time_view_ != nullptr) {
         if (TimelineSession *live = session_.timeline_session()) {
             const AppState state = session_.state();
@@ -109,6 +113,8 @@ void MainWindow::show_the_session_now(ViewportScene &&next) {
 }
 
 bool MainWindow::hand_over_the_beat() {
+    //   交出一拍就是这扇窗口有画面了：从这一拍起被驱动那一侧才有"手里那一批"的下一拍可交。
+    the_appearance_was_named_ = true;
     sync_viewport_size();
     if (viewport_ == nullptr)
         return false;
@@ -122,6 +128,9 @@ bool MainWindow::hand_over_the_beat() {
 }
 
 void MainWindow::resident_world_beat() {
+    //   还没人点名外观时这扇窗口手里一批都没有：这一拍既不推世界也不装配（被驱动的是"手里那一批"的下一拍）。
+    if (!the_appearance_was_named_)
+        return;
     if (!session_.resident_world_beat())
         return;
     hand_over_the_beat();
