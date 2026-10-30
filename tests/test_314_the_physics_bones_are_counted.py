@@ -10,7 +10,8 @@
    这几条读数换了定义也仍然成立（谁算"碰到"由同批的另一条判据钉住），这一条钉的是这一格的形状：
    只有带刚体的模型进它，且它不随骨行数走。
 二、预滚插值的骨访问次数与盒快照构建次数各是一格：没有预滚时前者是 0，有预滚时大于 0，且同一个预滚在
-   3 帧与 6 帧两趟里读同一个数 —— 所以它不是每帧一次的账；盒快照同理（两趟帧数不同、读数相同）。
+   3 帧与 6 帧两趟里读同一个数 —— 所以它不是每帧一次的账。盒快照那一格（票 10 改形）：帧里每一帧都读 0
+   （帧内没有人点名），探针收尾打印命名读数时才建，改由 box_builds.snapshots 读，两趟帧数不同而它相同。
 三、反证（产品级注入 $MMDM_PHYSICS_STUCK_BONE_ACCESS=1，产品自己打一行 TEST INJECTION）：骨访问那一格
    冻成 0，第一条必红并点名那一格、期望值与实际值；同一趟里其余三格与两臂的帧字节（刚体与骨行）逐位相同。
 
@@ -130,6 +131,18 @@ def frame_bytes(two, where):
             for frame in frames_of(two, where)]
 
 
+def asked_snapshots(data, where):
+    """收尾那次点名之后产品自己报的盒快照份数（帧里那一格到那时已经读过了）。"""
+    builds = (data or {}).get("box_builds")
+    if not isinstance(builds, dict) or "snapshots" not in builds:
+        raise AssertionError("%s: the probe's reading carries no box_builds section (it reads %r): the count after the"
+                             " report asked for the named reading is what this item is about" % (where, builds))
+    value = builds["snapshots"]
+    if not isinstance(value, int) or isinstance(value, bool):
+        raise AssertionError("%s: box_builds.snapshots is not a whole number (it reads %r)" % (where, value))
+    return value
+
+
 def premise(proc, data, where):
     if proc.returncode != 0 or "[FAIL]" in (proc.stdout or ""):
         raise AssertionError("%s: physics_probe failed (rc=%d):\n%s\n%s"
@@ -191,21 +204,23 @@ class ThePhysicsBonesAreCountedPerFrame(unittest.TestCase):
         for name, data in (("the run without a pre-roll", self.two), ("the longer run", self.longer),
                            ("the run with a pre-roll", self.preroll)):
             snapshots = [cell(frame, "box_snapshots", name, at) for at, frame in enumerate(frames_of(data, name))]
-            if not snapshots or min(snapshots) <= 0:
-                problems.append("%s reads box_snapshots=%r, expected more than 0: the world builds one box snapshot"
-                                " for its own reports, so a zero here would be a counter that never moves"
+            if max(snapshots) != 0:
+                problems.append("%s reads box_snapshots=%r, expected 0 on every frame: a frame end asks for no named"
+                                " reading, so no box snapshot is built inside the driven frames"
                                 % (name, snapshots))
-        short = [cell(frame, "box_snapshots", "the short run", at)
-                 for at, frame in enumerate(frames_of(self.two, "short"))]
-        long_run = [cell(frame, "box_snapshots", "the long run", at)
-                    for at, frame in enumerate(frames_of(self.longer, "long"))]
-        if short and long_run and short[-1] != long_run[-1]:
-            problems.append("the box snapshot count reads %r over %d frame(s) and %r over %d: it is paid when the"
-                            " world is built, not once per frame" % (short[-1], FRAMES, long_run[-1], LONGER))
+        short = asked_snapshots(self.two, "the short run")
+        long_run = asked_snapshots(self.longer, "the long run")
+        if short <= 0:
+            problems.append("the short run reads box_builds.snapshots=%r after the probe asked, expected more than 0:"
+                            " the probe prints the two named feasibility lines, so a zero here would be a counter that"
+                            " never moves" % (short,))
+        if short != long_run:
+            problems.append("the box snapshot count reads %r over %d frame(s) and %r over %d: it is paid when somebody"
+                            " asks for the reading, not once per frame" % (short, FRAMES, long_run, LONGER))
         self.assertEqual(problems, [], "\n".join(problems))
-        print("[T314] B: preroll_bone_reads %r without a pre-roll, %r with %s; box_snapshots %r over %d frame(s)"
-              " and %r over %d" % (frames_of(self.two, "B")[0].get("preroll_bone_reads"), prerolled[-1], PREROLL,
-                                   short[-1], FRAMES, long_run[-1], LONGER))
+        print("[T314] B: preroll_bone_reads %r without a pre-roll, %r with %s; box_snapshots 0 on every driven frame"
+              " and %r built when asked, over %d and %d frame(s)"
+              % (frames_of(self.two, "B")[0].get("preroll_bone_reads"), prerolled[-1], PREROLL, short, FRAMES, LONGER))
 
 
 class TheFrozenBoneAccessCellIsRed(unittest.TestCase):

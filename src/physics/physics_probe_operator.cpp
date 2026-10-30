@@ -785,20 +785,21 @@ Operator make_physics_probe_operator() {
             }
             return text;
         };
-        if (report.has_preroll_end) {
+        const PhysicsFeasibilitySnapshot preroll_end = stepper.feasibility(PhysicsBoxPoint::PrerollEnd);
+        if (preroll_end.recorded) {
             header = format_text(
                 "start pose feasibility (zero tolerance, the boxes come from the asset), pre-roll end frame "
                 "%lld: %s | %s",
-                report.preroll_end.frame,
-                family_text("translation", report.preroll_end.boxes.translation, false).c_str(),
-                family_text("angular", report.preroll_end.boxes.angular, true).c_str());
+                preroll_end.frame, family_text("translation", preroll_end.boxes.translation, false).c_str(),
+                family_text("angular", preroll_end.boxes.angular, true).c_str());
             log.push_back(log_line(LogLevel::Info, header));
         }
-        if (report.has_start_frame) {
-            header = format_text("start pose feasibility (zero tolerance), visible start frame %lld: %s | %s",
-                                 report.start_frame.frame,
-                                 family_text("translation", report.start_frame.boxes.translation, false).c_str(),
-                                 family_text("angular", report.start_frame.boxes.angular, true).c_str());
+        const PhysicsFeasibilitySnapshot start_frame = stepper.feasibility(PhysicsBoxPoint::StartFrame);
+        if (start_frame.recorded) {
+            header =
+                format_text("start pose feasibility (zero tolerance), visible start frame %lld: %s | %s",
+                            start_frame.frame, family_text("translation", start_frame.boxes.translation, false).c_str(),
+                            family_text("angular", start_frame.boxes.angular, true).c_str());
             log.push_back(log_line(LogLevel::Info, header));
         }
 
@@ -1019,6 +1020,10 @@ Operator make_physics_probe_operator() {
             json += ",\"report_builds\":{\"bodies\":" + jint(builds.bodies) + ",\"joints\":" + jint(builds.joints) +
                     ",\"bones\":" + jint(builds.bones) + "}";
             json += ",\"rigid_body_count\":" + jint(static_cast<long long>(physics_body_count(scene)));
+            const PhysicsWorldReadings boxes = stepper.readings();
+            json += ",\"box_builds\":{\"snapshots\":" + jint(boxes.box_snapshots) +
+                    ",\"joint_geometry\":" + jint(boxes.joint_geometry_builds) +
+                    ",\"joint_geometry_reuses\":" + jint(boxes.joint_geometry_reuses) + "}";
             json +=
                 ",\"solver\":{\"iterations\":" + jint(profile.solver.iterations) +
                 ",\"split_impulse\":" + jbool(profile.solver.split_impulse) +
@@ -1160,6 +1165,14 @@ Operator make_physics_probe_operator() {
                 std::to_string(physics_body_count(scene)) +
                 " | the bodies and the joints are built with the world, the bones only when somebody asks for them,"
                 " so this line says which of the three was asked for"));
+        const PhysicsWorldReadings box_builds = stepper.readings();
+        log.push_back(log_line(
+            LogLevel::Info,
+            "box snapshots: built=" + std::to_string(box_builds.box_snapshots) +
+                " | joint geometry: built=" + std::to_string(box_builds.joint_geometry_builds) +
+                " reused=" + std::to_string(box_builds.joint_geometry_reuses) +
+                " (a snapshot is built when the named reading or a bake asks for it, and the joint geometry it is "
+                "made of belongs to the scene's assets, so every later snapshot of the same assets reuses it)"));
         const bool rest_ok = rest_snapshot_diff.changed == 0 && rest_file_diff.changed == 0;
         const std::string summary_text =
             "physics_probe: profile=" + profile.name + " frames=" + std::to_string(run.frames) +

@@ -228,7 +228,15 @@ PhysicsWorldReadings BulletPhysicsStepper::readings() const {
     out.models_skipped = impl_->models_skipped;
     out.preroll_bone_reads = impl_->preroll_bone_reads;
     out.box_snapshots = impl_->box_snapshots;
+    out.joint_geometry_builds = impl_->joint_geometry_builds;
+    out.joint_geometry_reuses = impl_->joint_geometry_reuses;
     return out;
+}
+
+PhysicsFeasibilitySnapshot BulletPhysicsStepper::feasibility(PhysicsBoxPoint point) const {
+    if (impl_ == nullptr)
+        return PhysicsFeasibilitySnapshot{};
+    return impl_->feasibility(point);
 }
 
 bool BulletPhysicsStepper::does_this_edit_reach_the_world(const Scene &scene, const PhysicsEditTouch &touch,
@@ -352,9 +360,7 @@ void BulletPhysicsStepper::end_frame(Scene &scene, FrameIndex frame) {
     }
     if (impl_->want_start_snapshot) {
         impl_->want_start_snapshot = false;
-        report_.start_frame.frame = static_cast<long long>(impl_->seed_frame);
-        report_.start_frame.boxes = impl_->current_box_snapshot(scene);
-        report_.has_start_frame = true;
+        impl_->reach_the_start_frame(scene);
     }
     if (impl_->snapshots_on && impl_->snapshot_interval > 0 && frame % impl_->snapshot_interval == 0) {
         PhysicsWorldSnapshot snapshot;

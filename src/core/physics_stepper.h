@@ -29,6 +29,10 @@ struct PhysicsWorldInputSwap {
     std::string profile_identity;
 };
 
+// The two points of a run a joint box snapshot is named after: the end of the pre-roll and the end of the first
+// visible frame.
+enum class PhysicsBoxPoint { PrerollEnd, StartFrame };
+
 struct PhysicsWorldReadings {
     bool has_world = false;
     FrameIndex world_frame = -1;
@@ -43,9 +47,12 @@ struct PhysicsWorldReadings {
     long long bones_touched = 0;
     long long models_skipped = 0;
     // What this world has paid so far: the host bone rows its pre-roll interpolation has read (a model it holds no
-    // body for has none), and the box snapshots it has built. Both count the world's whole life.
+    // body for has none), the box snapshots it has built, and -- behind those -- the joint geometry they are made of.
+    // All three count the world's whole life, and the last two stay 0 while nobody asks for a named reading.
     long long preroll_bone_reads = 0;
     long long box_snapshots = 0;
+    long long joint_geometry_builds = 0;
+    long long joint_geometry_reuses = 0;
 };
 
 // How many times each family of the run report was built: the bodies and the joints are built with the world, the
@@ -103,6 +110,13 @@ class PhysicsStepper {
     virtual const PhysicsRunReport &report() const = 0;
     virtual PhysicsWorldReadings readings() const = 0;
     virtual PhysicsReportBuilds report_builds() const { return PhysicsReportBuilds{}; }
+
+    //   The named feasibility reading of a point this run has reached: the poses the world was holding there, run
+    //   through the joint geometry of the scene's assets. Asking is what builds it, and asking twice builds once.
+    virtual PhysicsFeasibilitySnapshot feasibility(PhysicsBoxPoint point) const {
+        (void)point;
+        return PhysicsFeasibilitySnapshot{};
+    }
 
     //   Whether an edit can have moved what this world has already computed: the bones it drives and the ones above
     //   them (a driven bone inherits its ancestors' transforms), the morphs that drive one of those, and -- for a key

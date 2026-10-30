@@ -257,6 +257,9 @@ TimelineRun run_timeline(const TimelineRequest &request, const SessionFiles &fil
         const PhysicsSnapshotReadings snapshots = session.snapshot_readings();
         run.world_inputs_digest = world.built_inputs_digest;
         run.world_substeps = world.substeps;
+        run.box_snapshots = world.box_snapshots;
+        run.joint_geometry_builds = world.joint_geometry_builds;
+        run.joint_geometry_reuses = world.joint_geometry_reuses;
         run.world_snapshots = snapshots.count;
         run.world_snapshot_interval = snapshots.interval;
         run.world_restores = snapshots.restores;
@@ -440,6 +443,9 @@ std::string timeline_run_json(const TimelineRun &run) {
     out += "  \"report_builds\": {\"bodies\": " + json::integer(run.report_builds.bodies) +
            ", \"joints\": " + json::integer(run.report_builds.joints) +
            ", \"bones\": " + json::integer(run.report_builds.bones) + "},\n";
+    out += "  \"box_snapshots\": " + json::integer(run.box_snapshots) +
+           ", \"joint_geometry_builds\": " + json::integer(run.joint_geometry_builds) +
+           ", \"joint_geometry_reuses\": " + json::integer(run.joint_geometry_reuses) + ",\n";
     out += "  \"frame_cache\": " + std::string(run.frame_cache ? "true" : "false") + ",\n";
     out += "  \"cache_corrupt\": " + json::quote(run.cache_corrupt) + ",\n";
     out += "  \"preview\": " + json::quote(run.preview) + ",\n";

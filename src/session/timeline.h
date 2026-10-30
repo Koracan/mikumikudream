@@ -394,6 +394,11 @@ struct TimelineRun {
     //   How many times each family of the physics run report was built, and how many of the edits this session made
     //   were judged as reaching the world against those judged as not reaching it.
     PhysicsReportBuilds report_builds;
+    //   The joint box snapshots this run's world built, and the joint geometry they are made of: a preview never asks
+    //   for a named reading, so it builds no snapshot and no geometry.
+    long long box_snapshots = 0;
+    long long joint_geometry_builds = 0;
+    long long joint_geometry_reuses = 0;
     long long world_edits_touched = 0;
     long long world_edits_untouched = 0;
     //   The edit this run was asked for (the text the request named, empty when it was asked for none): the edit data
