@@ -4,17 +4,18 @@
 
 这一条判什么：
 
-一、两模型、只有一份带刚体的工程上，探针每一帧的读数里"这一帧碰到的骨数"等于那份带刚体模型的骨数，
-   "跳过的无刚体模型数"是 1。同一份帧里骨行却有两份模型的骨数那么多 —— 那 5 根骨真的不在这一格里，
-   所以这一格不是"把骨行数抄一遍"。期望值来自产品自己的另一条读数：同一份带刚体的模型单独跑一遍，
-   它那一帧的骨行数就是它的骨数；"哪一份模型没有刚体"也来自产品（instances 那一格的 rigid_body_count）。
+一、两模型、只有一份带刚体的工程上，探针每一帧的读数里"这一帧碰到的骨数"只算那份带刚体模型的骨：
+   它大于 0，又严格小于那份模型自己的骨数（同一份模型单独跑一遍的骨行数），而同一帧的骨行里两份模型的骨
+   都在 —— 所以这一格既不是空的，也不是"把骨行数抄一遍"。"跳过的无刚体模型数"是 1。
+   这几条读数换了定义也仍然成立（谁算"碰到"由同批的另一条判据钉住），这一条钉的是这一格的形状：
+   只有带刚体的模型进它，且它不随骨行数走。
 二、预滚插值的骨访问次数与盒快照构建次数各是一格：没有预滚时前者是 0，有预滚时大于 0，且同一个预滚在
    3 帧与 6 帧两趟里读同一个数 —— 所以它不是每帧一次的账；盒快照同理（两趟帧数不同、读数相同）。
 三、反证（产品级注入 $MMDM_PHYSICS_STUCK_BONE_ACCESS=1，产品自己打一行 TEST INJECTION）：骨访问那一格
    冻成 0，第一条必红并点名那一格、期望值与实际值；同一趟里其余三格与两臂的帧字节（刚体与骨行）逐位相同。
 
-不判什么：这些格只说明遍历规模，不说明耗时（这一条不取钟、不 sleep）；它也不证明"被跳过的模型真的没有
-刚体"（那是票 06 的判据）；不判这两格在未来的票之后取什么值（07/09 会让它们动）。
+不判什么：这些格只说明遍历规模，不说明耗时（这一条不取钟、不 sleep）；不判"碰到"的准确数目（宿主骨那一份在
+同批 06 的 test_317 里，这一条只要它不是全部骨）；不判这两格在未来的票之后取什么值（07/09 会让它们动）。
 """
 import json
 import os
@@ -95,20 +96,21 @@ def bone_count_of_the_model(one, where):
 
 
 def bone_problems(two, one, where):
-    """一、这一帧碰到的骨数就是那份带刚体模型的骨数，跳过的是 1 份。"""
+    """一、这一帧碰到的骨数只算带刚体的那份模型，且不是它的骨行数；跳过的是 1 份。"""
     problems = []
-    expected = bone_count_of_the_model(one, where + " single-model arm")
+    bones = bone_count_of_the_model(one, where + " single-model arm")
     frames = frames_of(two, where)
     total_rows = len(frames[0].get("bones") or [])
-    if total_rows <= expected:
+    if total_rows <= bones:
         problems.append("%s: the two-model run reads %d bone row(s) and the single-model run %d: the model with no"
                         " rigid body carries no bones of its own, so 'its bones are kept out of the count' cannot be"
-                        " judged on this document" % (where, total_rows, expected))
+                        " judged on this document" % (where, total_rows, bones))
     for at, frame in enumerate(frames):
         touched = cell(frame, "bones_touched", where, at)
-        if touched != expected:
-            problems.append("%s: frame %d reads bones_touched=%r, expected %d (the bone count of the one model that"
-                            " holds the rigid bodies): got %r" % (where, at, touched, expected, touched))
+        if not isinstance(touched, int) or isinstance(touched, bool) or not 0 < touched < bones:
+            problems.append("%s: frame %d reads bones_touched=%r, expected a whole number from 1 to %d (more than"
+                            " none, and fewer than the %d bone(s) the one model that holds the rigid bodies carries):"
+                            " got %r" % (where, at, touched, bones - 1, bones, touched))
         skipped = cell(frame, "models_skipped", where, at)
         if skipped != 1:
             problems.append("%s: frame %d reads models_skipped=%r, expected 1 (the project holds two models and one"
@@ -159,10 +161,12 @@ class ThePhysicsBonesAreCountedPerFrame(unittest.TestCase):
             problems.append("the two-model run says its second model declares %r rigid bod(y/ies), expected 0: its"
                             " 'models_skipped' arm would be reading about a model that does hold bodies" % (bodies,))
         self.assertEqual(problems, [], "\n".join(problems))
-        print("[T314] A: bones_touched=%r models_skipped=%r against %d bone row(s) over both models"
+        print("[T314] A: bones_touched=%r models_skipped=%r against %d bone row(s) over both models and %d bone(s)"
+              " in the one model that holds the rigid bodies"
               % (frames_of(self.two, "A")[0].get("bones_touched"),
                  frames_of(self.two, "A")[0].get("models_skipped"),
-                 len(frames_of(self.two, "A")[0].get("bones") or [])))
+                 len(frames_of(self.two, "A")[0].get("bones") or []),
+                 bone_count_of_the_model(self.one, "A")))
 
     def test_the_preroll_and_the_box_snapshots_are_not_paid_per_frame(self):
         problems = []

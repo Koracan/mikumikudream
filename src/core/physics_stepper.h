@@ -38,7 +38,7 @@ struct PhysicsWorldReadings {
     int substeps = 0;
     double step_seconds = 0.0;
     bool advanced_this_frame = false;
-    // The bone rows of the models this world holds rigid bodies for (a model it holds none for is not physics's
+    // The bones that carry at least one of this world's rigid bodies (a model it holds none for is not physics's
     // business, so neither its bones nor itself are counted here), and how many models it holds none for.
     long long bones_touched = 0;
     long long models_skipped = 0;
