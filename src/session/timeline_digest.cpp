@@ -696,7 +696,8 @@ TimelineFrameDigests TimelineSession::digest_frame() {
     if (request_.frame_cache && display_frame_ >= 0 && !the_cache_is_injected("stale-pose")) {
         const FrameIndex frame = static_cast<FrameIndex>(display_frame_);
         const FrameCacheEntry *entry = cache_.find(static_cast<FrameIndex>(cache_lookup_key(frame)));
-        if (entry != nullptr && the_entry_still_answers(*entry, frame_identity(frame), world_results_stale_)) {
+        if (entry != nullptr &&
+            the_entry_still_answers(*entry, the_frame_cache_beat_key(frame), world_results_stale_)) {
             content_digests_computed_++;
             TimelineFrameDigests digests =
                 digest_of_the_results(entry->evaluation, scene_.models, entry->state.pose_sha256, &skinned_vertices);

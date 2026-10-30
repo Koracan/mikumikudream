@@ -13,10 +13,13 @@ timeline_dump：
 四条判据：
 
 一、那两格在，而且一条模型一格：cache_hits_by_model 与 cache_invalidations_by_model 的长度都等于这一份工程
-   的模型数，每一格都是整数；命中格的和等于整批那两格（cache_hits）乘以模型数。
-二、今天的样子（票面点名的那两格）：静的那一趟命中 1,1、失效 0,0（命中只在没有编辑时非 0）；编辑的那一趟
-   失效 1,1 —— 一次编辑把整条条目作废，于是这一帧的每一份模型都失去了它的答案。今天它们一样，就是今天的
-   失效面的样子；票 09 会让编辑的那一趟变成 1,0（只有被编辑的那一份失效）。
+   的模型数，每一格都是整数；命中格的和不少于整批命中（cache_hits）乘以模型数 —— 整批的每一次命中都是"整条
+   条目作答"，它给每一份模型各算一次，只有"这一条只答得出一部分模型"的那几次会让和更大（那一趟必须没有编辑，
+   所以它的和恰好等于积）。
+二、那两格各自答什么：静的那一趟命中 1,1、失效 0,0；编辑的那一趟命中 1,2、失效 1,0。那一趟在第 5 帧写下的
+   键点的是模型 0 的名字，于是条目里模型 0 那一半不再是这一拍的、模型 1 那一半还是 —— 编辑之后回到第 0 帧
+   那一次，模型 1 命中、模型 0 失效。两次命中里的一次来自编辑之前那一次整条作答，模型 1 多出的那一次来自
+   编辑之后那一次；失效那一次只点名被编辑的那一份模型。
 三、反证两臂：
    a) 产品级注入 $MMDM_CACHE_COUNTS_FROM_THE_BATCH=1（两格改报整批的一个数）：第一条必红并点名那一格；同一份
       判据在不注入时是绿的；注入只改这两格，同一趟的每一帧姿态水印与摘要逐字相同（值一个字节都没动）。
@@ -29,8 +32,8 @@ timeline_dump：
 
 判不了什么
 
-- 不判这一条条目该不该整条作废：那是票 09。这一票只让"哪一份模型的答案没了"读得出来，今天的读数因此是两份
-  都被点名 —— 那不是缺陷，是今天失效面的样子。
+- 不判"条目该不该整条作废"：那是这一条两格之外的判定。这两格只让"哪一份模型的答案没了"读得出来，于是它们
+   读的是逐模型的判定本身，不是某一次编辑的代价。
 - 不判编辑之后世界重放了多少帧：世界那一路的读数不是这一票的格子。
 - 不判墙钟、不判内存：一条也没有。
 """
@@ -167,8 +170,8 @@ def models_of(document, where):
     return count
 
 
-def shape_problems(run, where):
-    """一：那两格在，一条模型一格；命中格的和 = 整批命中 x 模型数。"""
+def shape_problems(run, where, answered_in_full=None):
+    """一：那两格在，一条模型一格；命中格的和不少于整批命中 x 模型数。"""
     problems = []
     document = run["document"]
     models = models_of(document, where)
@@ -182,10 +185,14 @@ def shape_problems(run, where):
         raise AssertionError("%s: the report carries no whole number in 'cache_hits' (it reads %r)"
                              % (where, batch_hits))
     hits = rows_of(document, HITS_CELL, where)
-    if sum(hits) != batch_hits * models:
+    if sum(hits) < batch_hits * models:
         problems.append("%s: the per-model hits sum to %d and the batch cell says %d hit(s) over %d model(s): one"
                         " answered frame is one hit for every model its entry carries, so the two readers of that"
-                        " one record cannot disagree" % (where, sum(hits), batch_hits, models))
+                        " one record cannot disagree below that" % (where, sum(hits), batch_hits, models))
+    if answered_in_full and sum(hits) != batch_hits * models:
+        problems.append("%s: the per-model hits sum to %d and the batch cell says %d hit(s) over %d model(s): this"
+                        " run edits nothing after its entries were made, so every answer it got was a whole entry"
+                        " and the sum is exactly the product" % (where, sum(hits), batch_hits, models))
     return problems
 
 
@@ -209,19 +216,23 @@ def quiet_problems(run, where):
 
 
 def edited_problems(run, where):
-    """二（下半）、四：编辑的那一趟 —— 失效 1,1，而红在写键那道门上。"""
+    """二（下半）、四：编辑的那一趟 —— 失效 1,0，而红在写键那道门上。"""
     problems = []
     document = run["document"]
     models = models_of(document, where)
     lost = rows_of(document, LOST_CELL, where)
     hits = rows_of(document, HITS_CELL, where)
-    if len(lost) == models and lost != [1] * models:
-        problems.append("%s: the per-model invalidations read %r, expected %r: the edit that took the entry away"
-                        " took it away for every model of that frame, so every model is named once"
-                        % (where, lost, [1] * models))
-    if len(hits) == models and hits != [1] * models:
-        problems.append("%s: the per-model hits read %r, expected %r: the one answer before the edit still"
-                        " counts, one per model" % (where, hits, [1] * models))
+    #   那个键写在第 5 帧、点的是模型 0 的名字：条目里模型 0 那一半不是这一拍的了，模型 1 那一半还是。
+    expected_lost = [1] + [0] * (models - 1)
+    expected_hits = [1, 2] + [1] * (models - 2)
+    if len(lost) == models and lost != expected_lost:
+        problems.append("%s: the per-model invalidations read %r, expected %r: the key that was written names model 0,"
+                        " so model 0's half of the entry the edit moved under is gone and the other models' halves"
+                        " still answer" % (where, lost, expected_lost))
+    if len(hits) == models and hits != expected_hits:
+        problems.append("%s: the per-model hits read %r, expected %r: the one whole answer before the edit counts"
+                        " once per model, and the model the edit did not name answers again when the walk comes back"
+                        " to the frame" % (where, hits, expected_hits))
     error = document.get("error") or ""
     if EDIT_DOOR_TEXT not in error:
         problems.append("%s: this run writes a key at frame %s and its verdict is %r: the redness it ends with has"
@@ -240,7 +251,8 @@ class TheCacheAccountsOneModelAtATimeTest(unittest.TestCase):
 
     def test_every_model_answers_with_its_own_cell(self):
         """一：一格一模型，而且命中格与整批那一格对得上。"""
-        problems = shape_problems(self.quiet, "the quiet run") + shape_problems(self.edited, "the edited run")
+        problems = shape_problems(self.quiet, "the quiet run", answered_in_full=True)
+        problems += shape_problems(self.edited, "the edited run")
         self.assertEqual(problems, [], "\n".join(problems) + "\n" + summary_line(self.edited["stdout"]))
         print("[T324] A: hits %r / %r, lost %r / %r, batch hits %r / %r"
               % (rows_of(self.quiet["document"], HITS_CELL, "quiet"),
@@ -258,8 +270,8 @@ class TheCacheAccountsOneModelAtATimeTest(unittest.TestCase):
                  rows_of(self.quiet["document"], LOST_CELL, "quiet"),
                  self.quiet["document"].get("cache_hits"), self.quiet["document"].get("cache_misses")))
 
-    def test_one_edit_loses_the_entry_for_every_model_of_the_frame(self):
-        """二（下半）、四：编辑的那一趟两份都失效，而红在那道写键的门上。"""
+    def test_one_edit_loses_the_entry_for_the_model_it_names(self):
+        """二（下半）、四：编辑的那一趟只有被点名的那一份失效，而红在那道写键的门上。"""
         problems = edited_problems(self.edited, "the edited run")
         self.assertEqual(problems, [], "\n".join(problems) + "\n" + fold(self.edited["document"].get("error")))
         print("[T324] C: edited hits %r, invalidations %r, cache_hits=%r cache_misses=%r, verdict: %s"

@@ -1117,7 +1117,8 @@ TimelineFrameState TimelineSession::frame_state(FrameIndex frame) const {
     state.frame = frame;
     if (request_.frame_cache) {
         const FrameCacheEntry *cached = cache_.find(static_cast<FrameIndex>(cache_lookup_key(frame)));
-        if (cached != nullptr && the_entry_still_answers(*cached, frame_identity(frame), world_results_stale_))
+        if (cached != nullptr &&
+            the_entry_still_answers(*cached, the_frame_cache_beat_key(frame), world_results_stale_))
             return cached->state;
     }
     const auto seen = frames_.find(frame);
@@ -1189,6 +1190,7 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame, CursorMove w
     stand_on(frame, why);
 
     const std::string edit_identity = frame_identity(frame);
+    const FrameCacheBeatKey beat = the_frame_cache_beat_key(frame);
     const bool starts_over = world_starts_over();
     //   手势覆盖期间这一帧的字节不是帧号的函数（候选姿态只活在这一条手势里）：缓存不许替它作答。
     const bool cache_in_play = request_.frame_cache && starts_over && !gesture_.holds();
@@ -1203,7 +1205,7 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame, CursorMove w
         //   作答：前者由 cache_mismatch 当场点名，后者由那一帧的姿态与摘要那几格点名（它们与重算的那一份不同）。
         const bool answers =
             found != nullptr && (the_cache_is_injected("off-by-one") || the_cache_is_injected("stale-entry") ||
-                                 the_entry_still_answers(*found, edit_identity, world_results_stale_));
+                                 the_entry_still_answers(*found, beat, world_results_stale_));
         if (answers && (put_the_pose_back ? hold_the_cached_frame(*found) : true)) {
             sample.cache = kCacheHit;
             sample.frames.pose_sha256 = found->state.pose_sha256;
@@ -1215,7 +1217,7 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame, CursorMove w
             sample.world_frame_after = static_cast<FrameIndex>(world_frame_);
             name_the_world_account(sample);
             cache_hits_++;
-            cache_.note_the_models_it_answered(*found, the_model_keys_of_this_beat());
+            cache_.note_the_models_it_answered(*found, beat);
             if (named_frame_checks_ && found->state.frame != frame) {
                 sample.cache_mismatch = true;
                 const std::string text =
@@ -1251,7 +1253,7 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame, CursorMove w
     sample.cache = cache_in_play ? kCacheMiss : kCacheOff;
     if (cache_in_play) {
         cache_misses_++;
-        count_the_models_the_cache_invalidated(frame);
+        count_the_models_the_cache_invalidated(frame, beat);
     }
     const long long evaluations_before_the_seek = evaluations_;
     if (!seek_world(frame, &sample)) {

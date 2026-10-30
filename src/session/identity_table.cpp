@@ -153,10 +153,11 @@ const std::vector<IdentityDecl> &table() {
          "test_the_reading_answers_with_the_current_models_own_graph",
          true},
         {IdentityRow::FrameCacheEntry, "frame_cache_entry",
-         "whether the bytes of this frame can be answered from the cache", kFrameCacheEntryAdvance,
+         "whether the bytes of this frame can be answered from the cache as a whole", kFrameCacheEntryAdvance,
          kFrameCacheEntryReaders,
-         "the identity it was made under moving (the edit version, the session, the start frame or the preview),"
-         " the world's results going stale, the preview changing, or the edit data being edited at all",
+         "the half every model shares moving (the session, the start frame, the preview, or an edit that named no"
+         " model at all), the world's results going stale, the preview changing; an edit that names one model takes"
+         " only that model's half of it (see frame_cache_model_key)",
          false,
          "tests/test_297_the_frame_cache_keeps_the_frame.py::TheCachedFrameIsTheFrameTest::"
          "test_the_hit_is_really_a_hit_and_the_last_request_of_the_walk",
