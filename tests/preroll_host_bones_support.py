@@ -9,7 +9,8 @@
     free  5 根骨，一份刚体都没有
 
 判词只有两件：这一格（preroll_bone_reads）跟着宿主骨数走，以及零刚体的模型一次都不被它访问。
-333 与 334 两个模块共用这里的判词函数：一个在干净臂上要求它是绿的，一个在注入臂上要求它必红。
+333 与 334 两个模块共用这里的判词函数：333 在干净臂上要求它是绿的，334 把同一份读数里的那一格在内存里改坏，
+要求它必红（改坏是判据这一侧的事，产品里没有为它留开关）。
 """
 import json
 import os
@@ -38,13 +39,11 @@ def use(namespace):
     _MODELS.clear()
 
 
-#: 这一族的产品级注入：本模块的判据要能说出"注入不在这里"，所以先把自己环境里的清掉。
-INJECTIONS = ("MMDM_PHYSICS_ALL_BONES", "MMDM_PHYSICS_STUCK_BONE_ACCESS", "MMDM_PHYSICS_NO_POSE_SEED",
-              "MMDM_PHYSICS_NO_GROUND", "MMDM_PHYSICS_NO_WRITEBACK_GATE", "MMDM_PHYSICS_EAGER_BONE_REPORT",
+#: 这一族剩下的注入：本模块的判据要能说出"注入不在这里"，所以先把自己环境里的清掉。
+INJECTIONS = ("MMDM_PHYSICS_NO_WRITEBACK_GATE",
               "MMDM_PHYSICS_CONTINUE_RESETS", "MMDM_PHYSICS_SNAPSHOT_NUDGE", "MMDM_PHYSICS_NO_INERTIA_UPDATE",
               "MMDM_PHYSICS_SNAPSHOT_INTERVAL", "MMDM_PHYSICS_SNAPSHOT_CAPACITY", "MMDM_PHYSICS_SNAPSHOT_SKIP",
               "MMDM_PHYSICS_SNAPSHOT_LIFECYCLE")
-ALL_BONES_ENV = "MMDM_PHYSICS_ALL_BONES"
 
 FRAMES = 3
 SUBSTEPS = 2
