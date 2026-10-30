@@ -1071,6 +1071,22 @@ bool TimelineSession::ensure_evaluation_at(FrameIndex frame, std::string *proble
     return true;
 }
 
+//   手势覆盖期间这一帧的字节不是帧号的函数（候选姿态只活在那一拍里）：缓存不替它作答，这一份
+//   "这一帧的记号"的记事本也一样 —— 否则一次播放中的拖动会把候选姿态的姿态水印记成那一帧的。两个
+//   写点（换到这一帧、把这一帧重新发布一遍）共用这一处。
+void TimelineSession::note_the_frame_as_reached(FrameIndex frame, const TimelineFrameIdentity &identity,
+                                                const std::string &pose_sha256, bool physics_advanced) {
+    if (gesture_.holds())
+        return;
+    TimelineFrameState state;
+    state.present = true;
+    state.frame = frame;
+    state.identity = identity;
+    state.pose_sha256 = pose_sha256;
+    state.physics_advanced = physics_advanced;
+    frames_[frame] = state;
+}
+
 void TimelineSession::write_edit_record(FrameIndex frame) {
     ModelInstance &model = scene_.models[0];
     BoneTrack *track = nullptr;
@@ -1266,17 +1282,7 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame, CursorMove w
                          " any-frame-equals-running-from-the-start-frame rule is violated on the spot)";
             log_.push_back(violation_);
         }
-        //   手势覆盖期间这一帧的字节不是帧号的函数（候选姿态只活在那一拍里）：缓存不替它作答，这一份
-        //   "这一帧的记号"的记事本也一样 —— 否则一次播放中的拖动会把候选姿态的姿态水印记成那一帧的。
-        if (!gesture_.holds()) {
-            TimelineFrameState state;
-            state.present = true;
-            state.frame = frame;
-            state.identity = sample.identity;
-            state.pose_sha256 = sample.frames.pose_sha256;
-            state.physics_advanced = sample.frames.physics_advanced;
-            frames_[frame] = state;
-        }
+        note_the_frame_as_reached(frame, sample.identity, sample.frames.pose_sha256, sample.frames.physics_advanced);
     }
 
     if (request_.write_edit_frame == frame && !write_edit_done_) {

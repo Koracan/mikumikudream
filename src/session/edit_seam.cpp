@@ -390,6 +390,13 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
     }
     outcome.changed = outcome.wrote_edit;
     outcome.bypassed = bypass;
+    if (outcome.wrote_edit && outcome.ok) {
+        PhysicsEditTouch touch;
+        touch.model = request.model;
+        touch.bone = request.bone_name;
+        touch.key_frame = static_cast<FrameIndex>(request.frame);
+        session.note_the_edit(touch);
+    }
 
     if (outcome.bypassed) {
         outcome.problem =
@@ -462,6 +469,13 @@ EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore
 
     outcome.changed = outcome.wrote_edit;
     outcome.bypassed = bypass;
+    if (outcome.wrote_edit && outcome.ok) {
+        PhysicsEditTouch touch;
+        touch.model = restore.model;
+        touch.bone = restore.bone;
+        touch.key_frame = static_cast<FrameIndex>(restore.frame);
+        session.note_the_edit(touch);
+    }
 
     if (outcome.bypassed) {
         outcome.problem =
@@ -528,6 +542,13 @@ EditOutcome apply_morph_edit_request(TimelineSession &session, const MorphEditRe
     }
     outcome.changed = outcome.wrote_edit;
     outcome.bypassed = bypass;
+    if (outcome.wrote_edit && outcome.ok) {
+        PhysicsEditTouch touch;
+        touch.model = request.model;
+        touch.morph = request.morph;
+        touch.key_frame = static_cast<FrameIndex>(request.frame);
+        session.note_the_edit(touch);
+    }
     if (outcome.bypassed) {
         outcome.problem =
             "the edit data CHANGED after the write-back, and someone bypassed the only write-back seam to"
@@ -589,6 +610,13 @@ EditOutcome apply_morph_restore_request(TimelineSession &session, const MorphKey
     }
     outcome.changed = outcome.wrote_edit;
     outcome.bypassed = bypass;
+    if (outcome.wrote_edit && outcome.ok) {
+        PhysicsEditTouch touch;
+        touch.model = restore.model;
+        touch.morph = restore.morph;
+        touch.key_frame = static_cast<FrameIndex>(restore.frame);
+        session.note_the_edit(touch);
+    }
     if (outcome.bypassed) {
         outcome.problem =
             "the edit data CHANGED after the restore, and someone bypassed the only write-back seam to"

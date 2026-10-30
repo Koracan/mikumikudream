@@ -614,6 +614,49 @@ MotionRange TimelineSession::refresh_after_edit(std::size_t model, bool the_edit
     return recompute_the_range(model, "after the edit", the_edit_data_changed);
 }
 
+bool TimelineSession::write_the_asked_edit(const TimelineEditKey &key, std::string *problem) {
+    std::size_t model = scene_.models.size();
+    for (std::size_t index = 0; index < scene_.models.size() && model == scene_.models.size(); ++index) {
+        if (scene_.models[index].skeleton().find(key.bone) >= 0)
+            model = index;
+    }
+    if (model == scene_.models.size()) {
+        if (problem != nullptr) {
+            *problem = "the bone '" + key.bone + "' this run was asked to write a key on is in none of the " +
+                       std::to_string(scene_.models.size()) +
+                       " model(s) of this session, so there is no model to write it into; nothing was done";
+        }
+        return false;
+    }
+    EditRequest edit;
+    edit.model = model;
+    edit.kind = EditKind::Set;
+    edit.frame = static_cast<int>(key.frame);
+    edit.bone_name = key.bone;
+    edit.transform.translate = key.translation;
+    edit.has_translation = true;
+    const EditOutcome outcome = apply_edit_request(*this, edit, nullptr, &carrier_);
+    if (!outcome.ok) {
+        if (problem != nullptr) {
+            *problem = "the key this run was asked to write (bone '" + key.bone + "', frame " +
+                       std::to_string(key.frame) + ") was refused by the write-back seam (operator '" +
+                       outcome.operator_name + "' status=" + outcome.status +
+                       "): " + (outcome.problem.empty() ? std::string("no reason was given") : outcome.problem) +
+                       "; nothing was done";
+        }
+        return false;
+    }
+    edit_records_written_++;
+    refresh_after_edit(model);
+    const std::string line = "[INFO] timeline: this run was asked for one key and wrote it through the write-back"
+                             " seam (bone '" +
+                             key.bone + "', frame " + std::to_string(key.frame) + ", model " + std::to_string(model) +
+                             "); the world was judged on that edit and this frame was published again";
+    log_.push_back(line);
+    meta_.log.push_back(line);
+    return true;
+}
+
 void TimelineSession::follow_the_current_model(std::size_t model) {
     const MotionRange range = recompute_the_numbers(model);
     //   换模型不是一次编辑：动作数据一个字节没变，所以帧缓存不丢、编辑版本不动（同一帧的姿态还是那一份，
@@ -633,10 +676,23 @@ MotionRange TimelineSession::recompute_the_range(std::size_t model, const std::s
     cache_.clear();
     frames_.clear();
     replay_watermarks_.clear();
-    if (world_starts_over()) {
-        world_frame_ = -1;
-    } else {
-        world_results_stale_ = true;
+    //   An edit is judged only while a world stands to be kept or discarded: before the first world exists there is
+    //   nothing for it to reach, so neither cell moves and the session behaves the way it always did.
+    const bool a_world_stands = owned_stepper_ != nullptr && world_readings().has_world;
+    const bool it_reaches = the_edit_at_hand_reaches_the_world();
+    if (a_world_stands) {
+        if (it_reaches)
+            ++world_edits_touched_;
+        else
+            ++world_edits_untouched_;
+    }
+    const bool reaches = !a_world_stands || it_reaches;
+    if (reaches) {
+        if (world_starts_over()) {
+            world_frame_ = -1;
+        } else {
+            world_results_stale_ = true;
+        }
     }
     if (the_edit_data_changed)
         note_edit_data_may_have_changed(model);
@@ -647,7 +703,19 @@ MotionRange TimelineSession::recompute_the_range(std::size_t model, const std::s
                    "; frame cache invalidated " + std::to_string(range.cache_entries_dropped) +
                    " entries"
                    " (max_frame is a derived quantity: this function recomputes it and stores no second true value)" +
+                   "; this edit " +
+                   (reaches ? "reaches the physics world, so the world is discarded and runs again from the start frame"
+                            : "reaches no physics, so the world is KEPT where it stands and this frame is recomputed"
+                              " and republished from it") +
                    (range.stale_before.empty() ? "" : "; the naming before the recompute: " + range.stale_before));
+    //   The world still stands where it stood: what it wrote back into this frame is unchanged, so the frame is
+    //   computed again on that write-back instead of on a world that ran again.
+    if (!reaches && display_frame_ >= 0 && world_frame_ == display_frame_ && !world_results_stale_ &&
+        republish_the_frame(static_cast<FrameIndex>(display_frame_))) {
+        const FrameIndex frame = static_cast<FrameIndex>(display_frame_);
+        note_the_frame_as_reached(frame, frame_identity_cells(frame), pose_watermark(),
+                                  owned_stepper_ != nullptr && owned_stepper_->last_frame_advanced());
+    }
     return range;
 }
 
@@ -944,6 +1012,8 @@ MotionRange TimelineSession::shrink_last_frame_keys(std::size_t model, std::vect
                 *problem = outcome.problem;
         }
     }
+    //   This one edit names as many bones as the frame held: no single note speaks for it.
+    the_edit_being_refreshed_ = PhysicsEditTouch{};
     const MotionRange range = refresh_after_edit(model);
     const std::string shrink_log = shrink_line(last, removed, refused, range);
     log_.push_back(shrink_log);

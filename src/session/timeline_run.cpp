@@ -85,6 +85,17 @@ TimelineRun run_timeline(const TimelineRequest &request, const SessionFiles &fil
         if (sample != nullptr)
             sample->frames = cells;
     };
+    //   The edit this run was asked for is written when the run first stands on the frame it names: the world is
+    //   standing there, so the judgment "does this edit reach it" is answered on the state the edit is about.
+    bool the_edit_is_written = !request.edit_key.present;
+    const auto write_the_asked_edit = [&](FrameIndex frame) {
+        if (the_edit_is_written || frame != request.edit_key.at)
+            return;
+        the_edit_is_written = true;
+        std::string problem;
+        if (!session.write_the_asked_edit(request.edit_key, &problem))
+            run.error = "[FAIL] timeline: " + problem;
+    };
     int index = 0;
     const auto push = [&](const TimelineFrameSample &sample, const std::string &kind) -> TimelineFrameSample & {
         run.samples.push_back(sample);
@@ -102,6 +113,11 @@ TimelineRun run_timeline(const TimelineRequest &request, const SessionFiles &fil
                         run.error = session.last_error();
                     if (!run.error.empty())
                         break;
+                    //   The edit is written before anything is read off this frame: the frame it lands on is what
+                    //   the session hands out from now on, so the reading named for this frame is that one.
+                    write_the_asked_edit(frame);
+                    if (!run.error.empty())
+                        break;
                     name_the_digest_of(frame, &sample);
                     if (!run.error.empty())
                         break;
@@ -111,13 +127,19 @@ TimelineRun run_timeline(const TimelineRequest &request, const SessionFiles &fil
                 if (!session.last_error().empty())
                     run.error = session.last_error();
                 if (run.error.empty())
+                    write_the_asked_edit(step.first);
+                if (run.error.empty())
                     name_the_digest_of(step.first, &first_sample);
                 while (run.error.empty() && session.display_frame() < static_cast<int>(step.last)) {
                     TimelineFrameSample &sample = push(session.advance(), "play");
                     if (!session.last_error().empty())
                         run.error = session.last_error();
-                    if (run.error.empty())
-                        name_the_digest_of(static_cast<FrameIndex>(session.display_frame()), &sample);
+                    if (!run.error.empty())
+                        break;
+                    write_the_asked_edit(static_cast<FrameIndex>(session.display_frame()));
+                    if (!run.error.empty())
+                        break;
+                    name_the_digest_of(static_cast<FrameIndex>(session.display_frame()), &sample);
                 }
             }
         }
@@ -184,6 +206,12 @@ TimelineRun run_timeline(const TimelineRequest &request, const SessionFiles &fil
                     " names a frame this run never stood on: a content digest is always the digest of the frame"
                     " the session is on, so a frame the scrub / play steps never reached has nothing to digest";
     }
+    if (!the_edit_is_written && run.error.empty()) {
+        run.error = "[FAIL] timeline: --edit-key names frame " + std::to_string(request.edit_key.at) +
+                    " as the frame this run writes its key on, and this run never stood on it: an edit is written"
+                    " while the session is on the frame it is about, so a frame the steps never reached writes"
+                    " nothing";
+    }
     run.model_usage = model_usage_rows(session.evaluator(), session.model_edit_versions(), &run.log);
     run.usage_totals = model_usage_totals(session.evaluator());
     {
@@ -211,6 +239,9 @@ TimelineRun run_timeline(const TimelineRequest &request, const SessionFiles &fil
     run.report_builds = session.physics_report_builds();
     run.world_edits_touched = session.world_edits_touched();
     run.world_edits_untouched = session.world_edits_untouched();
+    run.edit_key = request.edit_key.present ? request.edit_key.bone + "@" + std::to_string(request.edit_key.frame) +
+                                                  " at " + std::to_string(request.edit_key.at)
+                                            : std::string();
     {
         const SeedPreroll seed = session.seed_preroll();
         run.seed_preroll_blend_steps = seed.blend_steps;
@@ -293,6 +324,12 @@ TimelineRun run_timeline(const TimelineRequest &request, const SessionFiles &fil
             std::to_string(run.edit_records_after - run.edit_records_before) +
             " entries - under the injection those were written AT LOAD TIME ($MMDM_TIMELINE_SHRINK_LAST_"
             "FRAME), not by the scrub)");
+    } else if (!run.edit_key.empty()) {
+        run.log.push_back(
+            "[INFO] timeline: the edit data moved because THIS RUN WAS ASKED FOR ONE KEY (--edit-key " + run.edit_key +
+            ", through the write-back seam): the scrub itself wrote nothing, and the digest this dump named before"
+            " and after the requests moved by exactly that key (edit records +" +
+            std::to_string(run.edit_records_after - run.edit_records_before) + ")");
     } else {
         run.ok = false;
         run.error =
@@ -449,6 +486,7 @@ std::string timeline_run_json(const TimelineRun &run) {
     out += "  \"rewinds\": " + json::integer(run.rewinds) + ",\n";
     out += "  \"world_edits_touched\": " + json::integer(run.world_edits_touched) + ",\n";
     out += "  \"world_edits_untouched\": " + json::integer(run.world_edits_untouched) + ",\n";
+    out += "  \"edit_key\": " + json::quote(run.edit_key) + ",\n";
     out += "  \"world_inputs_digest\": " + json::quote(digest_text(run.world_inputs_digest)) + ",\n";
     out += "  \"world_substeps\": " + json::integer(run.world_substeps) + ",\n";
     out += "  \"world_snapshots\": " + json::integer(run.world_snapshots) + ",\n";

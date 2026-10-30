@@ -217,6 +217,50 @@ std::string request_from_params(const Params &params, TimelineRequest &request, 
         step.last = static_cast<FrameIndex>(last);
         request.steps.push_back(step);
     }
+    if (names(params, "edit-key")) {
+        const std::string text = value_of(params, "edit-key");
+        const std::string expectation =
+            "timeline_dump needs --edit-key as <the frame this run stands on>:<the frame the key names>:<the bone>:"
+            "<x,y,z>, for example 3:3:bone.arm:0,1,0, got '" +
+            text + "'; nothing was done";
+        const std::size_t first = text.find(':');
+        const std::size_t second = first == std::string::npos ? std::string::npos : text.find(':', first + 1);
+        const std::size_t third = second == std::string::npos ? std::string::npos : text.find(':', second + 1);
+        if (third == std::string::npos)
+            return expectation;
+        long long at = 0;
+        long long key_frame = 0;
+        if (!parse_int(text.substr(0, first), at) || at < 0)
+            return expectation;
+        if (!parse_int(text.substr(first + 1, second - first - 1), key_frame) || key_frame < 0)
+            return expectation;
+        const std::string bone = text.substr(second + 1, third - second - 1);
+        if (bone.empty())
+            return expectation;
+        Vec3 translation;
+        const std::string value = text.substr(third + 1);
+        std::size_t begin = 0;
+        float read[3] = {0.0f, 0.0f, 0.0f};
+        for (int axis = 0; axis < 3; axis++) {
+            const std::size_t comma = value.find(',', begin);
+            const bool last = axis == 2;
+            if (last != (comma == std::string::npos))
+                return expectation;
+            const std::string piece =
+                value.substr(begin, comma == std::string::npos ? std::string::npos : comma - begin);
+            if (!parse_float(piece, read[axis]))
+                return expectation;
+            if (comma == std::string::npos)
+                break;
+            begin = comma + 1;
+        }
+        translation = Vec3{read[0], read[1], read[2]};
+        request.edit_key.present = true;
+        request.edit_key.at = static_cast<FrameIndex>(at);
+        request.edit_key.frame = static_cast<FrameIndex>(key_frame);
+        request.edit_key.bone = bone;
+        request.edit_key.translation = translation;
+    }
     if (names(params, "digest")) {
         const std::string text = value_of(params, "digest");
         std::size_t begin = 0;
@@ -377,6 +421,13 @@ Operator make_timeline_dump_operator() {
          " A content digest is computed only when a request names it: without this parameter the run computes"
          " none, and a named frame the run never stands on is refused by name",
          "", ParamType::Text},
+        {"edit-key", false,
+         "the one key this run writes, as <the frame it stands on>:<the frame the key names>:<the bone>:<x,y,z>"
+         " (for example 3:3:bone.arm:0,1,0): it goes through the same write-back seam the window writes through, on"
+         " the first model whose skeleton has that bone, and the frames after it are computed from that edit. The"
+         " edit data of a run that was asked for a key moves by exactly that key, which the report names; without"
+         " this parameter the run writes nothing at all",
+         "", ParamType::Text},
         {"scrub", false, "frames to scrub to, in the order given, comma separated (for example 0,1,2,30)", "",
          ParamType::Text},
         {"play", false, "first-last frames to play through, one frame at a time (for example 0-40)", "",
@@ -465,6 +516,7 @@ Operator make_timeline_dump_operator() {
             " world_replayed=" + std::to_string(run.world_replayed_frames) +
             " world_edits_touched=" + std::to_string(run.world_edits_touched) +
             " world_edits_untouched=" + std::to_string(run.world_edits_untouched) +
+            " edit_key=" + (run.edit_key.empty() ? std::string("-") : run.edit_key) +
             " report_builds_bodies=" + std::to_string(run.report_builds.bodies) +
             " report_builds_joints=" + std::to_string(run.report_builds.joints) +
             " report_builds_bones=" + std::to_string(run.report_builds.bones) +

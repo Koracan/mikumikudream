@@ -25,6 +25,8 @@ class BulletPhysicsStepper final : public PhysicsStepper {
     const PhysicsRunReport &report() const override;
     PhysicsWorldReadings readings() const override;
     PhysicsReportBuilds report_builds() const override;
+    bool does_this_edit_reach_the_world(const Scene &scene, const PhysicsEditTouch &touch,
+                                        FrameIndex world_frame) const override;
 
     void set_substeps(int substeps) override;
     void set_seed_preroll(int blend_steps, int hold_steps) override;

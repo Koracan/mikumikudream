@@ -208,6 +208,105 @@ bool BulletPhysicsStepper::Impl::is_a_host_bone(std::size_t model, std::size_t b
     return std::binary_search(bones.begin(), bones.end(), static_cast<BoneIndex>(bone));
 }
 
+namespace {
+
+//   The bones one morph can move: the bone offsets it carries itself and the bones of the morphs its groups pull in
+//   (a group is a reference to another morph, so the walk keeps the ones it has already read).
+void the_bones_a_morph_moves(const ModelInstance &model, int morph, std::vector<BoneIndex> *out, std::set<int> *seen) {
+    if (morph < 0 || !seen->insert(morph).second || static_cast<std::size_t>(morph) >= model.morphs().size())
+        return;
+    const Morph &one = model.morphs()[static_cast<std::size_t>(morph)];
+    for (const MorphBoneOffset &offset : one.bones) {
+        if (offset.bone >= 0)
+            out->push_back(offset.bone);
+    }
+    for (const MorphGroupOffset &group : one.groups)
+        the_bones_a_morph_moves(model, group.morph, out, seen);
+}
+
+//   The frame of the key this bone already had strictly before this one (-1: this key is its first, so the bone's
+//   whole past is sampled from it).
+FrameIndex the_key_before(const ModelInstance &model, const std::string &bone, FrameIndex frame) {
+    FrameIndex before = -1;
+    for (const BoneTrack &track : model.motion.bone_tracks) {
+        if (track.bone_name != bone)
+            continue;
+        for (const BoneKeyframe &key : track.keyframes) {
+            if (key.frame < frame && key.frame > before)
+                before = key.frame;
+        }
+        break;
+    }
+    return before;
+}
+
+}
+
+bool BulletPhysicsStepper::Impl::the_edit_reaches_the_world(const Scene &scene, const PhysicsEditTouch &touch,
+                                                            FrameIndex world_frame) const {
+    //   说不出自己点了什么的那一次编辑（装一份动作、换 profile、增删一份模型）按碰得到算。
+    if (touch.bone.empty() && touch.morph.empty())
+        return true;
+    if (touch.model >= host_bones.size() || touch.model >= scene.models.size() || !model_holds_bodies[touch.model])
+        return false;
+    const ModelInstance &model = scene.models[touch.model];
+    const DeformSkeleton &skeleton = model.skeleton();
+    std::vector<BoneIndex> named;
+    if (!touch.bone.empty()) {
+        const BoneIndex bone = skeleton.find(touch.bone);
+        if (bone < 0)
+            return false;
+        named.push_back(bone);
+    } else if (!touch.morph.empty()) {
+        int wanted = -1;
+        for (std::size_t index = 0; index < model.morphs().size() && wanted < 0; ++index) {
+            if (model.morphs()[index].name == touch.morph)
+                wanted = static_cast<int>(index);
+        }
+        if (wanted < 0)
+            return false;
+        std::set<int> seen;
+        the_bones_a_morph_moves(model, wanted, &named, &seen);
+        if (named.empty())
+            return false;
+    } else {
+        return true;
+    }
+
+    //   A bone this edit moves reaches the world when it IS one of the bones a body is attached to, or sits above
+    //   one: a driven bone inherits its ancestors' transforms, never its descendants'.
+    bool drives_a_host_bone = false;
+    const std::vector<BoneIndex> &hosts = host_bones[touch.model];
+    for (std::size_t index = 0; index < named.size() && !drives_a_host_bone; ++index) {
+        for (std::size_t host = 0; host < hosts.size() && !drives_a_host_bone; ++host) {
+            for (BoneIndex walk = hosts[host]; walk >= 0;) {
+                if (walk == named[index]) {
+                    drives_a_host_bone = true;
+                    break;
+                }
+                const Bone *at = skeleton.at(walk);
+                walk = at != nullptr ? at->parent : -1;
+            }
+        }
+    }
+    if (!drives_a_host_bone)
+        return false;
+    //   A key that lies after the frame the world has walked is still to come; it reaches the world only when the
+    //   sampler can still move a frame the world has used, which needs this bone to have had a key before it.
+    if (!touch.bone.empty() && touch.key_frame >= 0 && world_frame >= 0 && touch.key_frame > world_frame) {
+        for (BoneIndex bone : named) {
+            const Bone *at = skeleton.at(bone);
+            if (at == nullptr)
+                continue;
+            const FrameIndex before = the_key_before(model, at->name, touch.key_frame);
+            if (before >= 0 && before < world_frame)
+                return true;
+        }
+        return false;
+    }
+    return true;
+}
+
 void BulletPhysicsStepper::Impl::build_body(Scene &scene, const PhysicsProfile &profile, std::size_t model_index,
                                             int rigid_body_index, PhysicsRunReport &report) {
     const ModelInstance &model = scene.models[model_index];

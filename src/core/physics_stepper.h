@@ -70,6 +70,16 @@ struct PhysicsWorldRebuildNote {
     std::uint64_t wanted_inputs_digest = 0;
 };
 
+//   What one edit names: the model it writes in, the bone or the morph it names, and the frame its key lands on
+//   (key_frame < 0: the edit names no key). An edit that names neither a bone nor a morph can have changed anything
+//   in that model, so the world answers about it the conservative way.
+struct PhysicsEditTouch {
+    std::size_t model = 0;
+    std::string bone;
+    std::string morph;
+    FrameIndex key_frame = -1;
+};
+
 class PhysicsStepper {
   public:
     virtual ~PhysicsStepper() = default;
@@ -93,6 +103,17 @@ class PhysicsStepper {
     virtual const PhysicsRunReport &report() const = 0;
     virtual PhysicsWorldReadings readings() const = 0;
     virtual PhysicsReportBuilds report_builds() const { return PhysicsReportBuilds{}; }
+
+    //   Whether an edit can have moved what this world has already computed: the bones it drives and the ones above
+    //   them (a driven bone inherits its ancestors' transforms), the morphs that drive one of those, and -- for a key
+    //   that lies after the frame the world has walked -- whether that key can still move a frame the world has used.
+    virtual bool does_this_edit_reach_the_world(const Scene &scene, const PhysicsEditTouch &touch,
+                                                FrameIndex world_frame) const {
+        (void)scene;
+        (void)touch;
+        (void)world_frame;
+        return false;
+    }
 
     virtual void set_substeps(int substeps) { (void)substeps; }
 
