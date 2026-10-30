@@ -4,7 +4,7 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] 没有刚体的模型在一次 after-physics 趟里世界矩阵更新次数为 0（02 那一格）。
 - [ ] 有写回的模型只从脏根走子树：更新次数与脏子树的骨数成正比；把与写回无关的那部分骨数翻倍时，这一格不涨。
