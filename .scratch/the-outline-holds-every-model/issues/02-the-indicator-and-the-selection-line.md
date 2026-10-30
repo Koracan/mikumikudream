@@ -25,7 +25,7 @@
 ## 判据（号 370、371）
 
 - 370：真实窗口里，读四个矩形——`indicator_rect` 与 `text_rect` 不相交、`selection_rect` 与 `text_rect` 不相交、`selection_rect` 与 `indicator_rect` 不相交；然后**光标不动连点符号三次**，`indicator_presses == 3` 且 `indicator_toggles == 3`（展开、收起、再展开）。今天连点会掉——先红后绿。
-- 371：反证——产品级 `$MMDM_*` 注入把"点完就整棵树重建"装回来，370 的连点那一臂必红并点名（`presses 3, toggles 1` 这一类原始数字）；两臂的像素字节相同。
+- 371：反证在外面伪造——把那四个矩形与两个计数器在判据这一侧改坏（比如把 `indicator_toggles` 写成 1），370 必红并点名。若从外面伪造不出来，整条连正控一起删。
 
 ## 验收
 
