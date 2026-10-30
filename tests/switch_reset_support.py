@@ -155,6 +155,7 @@ def run_port_script(port, code):
 _DUMP_ARMS = {}
 _RESET_AT_THE_CURSOR = {}
 _SEEDED_AT_START = {}
+_RESET_FROM_THE_OPEN = {}
 
 
 CLI = os.path.join(ROOT, "build", "mmdm.exe")
@@ -244,6 +245,42 @@ def reset_at_the_cursor_arm():
             "world_sha256": sha256_file(world_path) if os.path.isfile(world_path) else "",
         }
     return _RESET_AT_THE_CURSOR["arm"]
+
+
+RESET_FROM_THE_OPEN_LINES = [
+    "import mmdm",
+    "import os",
+    "out = os.environ['T115_OUT']",
+    "tag = os.environ['T115_TAG']",
+    "reset = mmdm.invoke_operator('reset_physics')",
+    "print('LOG ' + reset['log'][-1])",
+    "mmdm.invoke_operator('dump_bones', output=os.path.join(out, tag + '-reset-frame.jsonl'))['data']",
+]
+
+
+#   同一个 reset 的第二段历史：这一次的会话就开在游标站着的那一帧上（世界的开场不同，reset 的那一帧相同）。
+def the_reset_from_the_open_arm():
+    if "arm" not in _RESET_FROM_THE_OPEN:
+        os.makedirs(TMP, exist_ok=True)
+        tag = "reset-from-the-open"
+        script = os.path.join(TMP, "arm-%s.py" % tag)
+        with open(script, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("\n".join(RESET_FROM_THE_OPEN_LINES) + "\n")
+        proc = run_script_entry(["python", "--script", script, "--model", MODEL, "--motion", MOTION,
+                                 "--preview", REAL_TIME, "--start", str(NAMED_START)],
+                                env={"T115_OUT": TMP, "T115_TAG": tag})
+        blob = (proc.stdout or "") + (proc.stderr or "")
+        if proc.returncode != 0:
+            raise AssertionError("the reset-from-the-open arm did not run (rc=%d): %s"
+                                 % (proc.returncode, fold(blob)))
+        reset_path = os.path.join(TMP, tag + "-reset-frame.jsonl")
+        _RESET_FROM_THE_OPEN["arm"] = {
+            "proc": proc, "blob": blob,
+            "log": printed_log_line(blob),
+            "reset_path": reset_path,
+            "reset_sha256": sha256_file(reset_path) if os.path.isfile(reset_path) else "",
+        }
+    return _RESET_FROM_THE_OPEN["arm"]
 
 
 def the_real_time_world_seeded_at_start_arm():

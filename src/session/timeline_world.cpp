@@ -80,6 +80,28 @@ WorldRebuildReason weakened_rebuild_judgment() {
     return WorldRebuildReason::None;
 }
 
+//   The same-frame rerun belongs to the export preview: only a preview that rebuilds the world from the start
+//   frame has to discard a frame it already ran, while the real-time preview carries its world forward.
+bool the_same_frame_rerun_is_the_export_previews(WorldStartPoint start) {
+    const char *text = mmdm::environment("MMDM_TIMELINE_RERUN_THE_SAME_FRAME_EVERYWHERE");
+    return (text != nullptr && std::strcmp(text, "1") == 0) || start == WorldStartPoint::StartFrame;
+}
+
+void note_the_same_frame_rerun_injection(std::vector<std::string> *log) {
+    const char *text = mmdm::environment("MMDM_TIMELINE_RERUN_THE_SAME_FRAME_EVERYWHERE");
+    if (text == nullptr || std::strcmp(text, "1") != 0)
+        return;
+    static bool noted = false;
+    if (noted)
+        return;
+    noted = true;
+    log->push_back(
+        "[WARN] timeline: $MMDM_TIMELINE_RERUN_THE_SAME_FRAME_EVERYWHERE=1 is injected: the same-frame rerun is"
+        " judged in the real-time preview too, so a read of the frame the world stands on discards and reseeds the"
+        " world there instead of letting it carry on. This is a TEST INJECTION (counter-proof of 'the same-frame"
+        " rerun belongs to the export preview'), not a normal path.");
+}
+
 }
 
 ExportWorldPolicy::ExportWorldPolicy(WorldStartPoint start) : start_(start), weakened_(weakened_rebuild_judgment()) {}
@@ -98,7 +120,8 @@ WorldRebuildReason ExportWorldPolicy::rebuild_reason(const PhysicsStepper &stepp
         reason = WorldRebuildReason::InputsChanged;
     } else if (starts_over() && target < readings.world_frame) {
         reason = stepper.can_rewind_to(target) ? WorldRebuildReason::None : WorldRebuildReason::NoSnapshot;
-    } else if (target == readings.world_frame && readings.steps != readings.steps_at_frame_begin) {
+    } else if (the_same_frame_rerun_is_the_export_previews(start_) && target == readings.world_frame &&
+               readings.steps != readings.steps_at_frame_begin) {
         reason = WorldRebuildReason::SameFrameRerun;
     }
     if (reason != WorldRebuildReason::None && reason == weakened_)
@@ -200,6 +223,7 @@ WorldRebuildReason TimelineSession::advance_world_policy(FrameIndex seed_frame) 
     //   Nothing answers "does this edit reach the world's inputs" yet, so every frame the world is asked is a frame
     //   judged as touching it; the other cell stays where it is until that judgment exists.
     ++world_edits_touched_;
+    note_the_same_frame_rerun_injection(&log_);
     apply_world_input_injection(seed_frame);
     apply_seed_preroll();
     const WorldRebuildReason reason =

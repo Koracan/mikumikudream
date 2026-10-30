@@ -29,6 +29,12 @@ add_executable(beat_keeps_its_state_test "${CMAKE_SOURCE_DIR}/tests/test_265_the
 mmdm_apply_common_settings(beat_keeps_its_state_test)
 target_link_libraries(beat_keeps_its_state_test PRIVATE mmdm_session)
 
+#  器械：两条预览各走一遍"同一帧上编辑一根宿主骨"，把这一次世界重建的理由与 rewinds 自报成机读行
+#  （判据是 tests/test_351_the_same_frame_rerun_belongs_to_export.py）。它不进包，也不进任何一档的产品面。
+add_executable(same_frame_rerun_test "${CMAKE_SOURCE_DIR}/tests/test_351_the_same_frame_rerun_belongs_to_export.cpp")
+mmdm_apply_common_settings(same_frame_rerun_test)
+target_link_libraries(same_frame_rerun_test PRIVATE mmdm_session)
+
 #  器械：把产品的求值器按帧走一遍（两个模型、每帧每模型都 FK 与蒙皮），把交出去的字节写成盘上的产物，
 #  并自报这一趟的线程、轮次、逐模型计数与警告序列（判据是 tests/test_311..313）。它不进包。
 add_executable(model_arms_test "${CMAKE_SOURCE_DIR}/tests/test_311_the_model_arms_hand_over_the_same_bytes.cpp")

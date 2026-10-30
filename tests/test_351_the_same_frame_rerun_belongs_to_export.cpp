@@ -1,0 +1,165 @@
+// 机读行：每一段一行，每行一件事实。判据只读这些行，不读 src/ 下的文本，也不读墙钟。
+//
+// 这一支器械驱动产品自己的会话（窗口驱动的那一个 class）：以某一条预览开会话、读一帧、走一拍让世界站在
+// 游标上，然后在同一帧上编辑一根宿主骨，再读一次这一帧，报出这一次世界重建的理由与 rewinds 涨了几格。
+// 对照段是同一份脚本去掉那一笔编辑。
+#include "eval/motion_edit.h"
+#include "operators/interaction_context.h"
+#include "session/session_state.h"
+#include "session/timeline.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+namespace {
+
+struct ArmReading {
+    std::string name;
+    std::string reason;
+    long long rewinds = 0;
+    long long beats = 0;
+    long long world_frame = -1;
+    long long host_bodies = 0;
+};
+
+//   第一根载着刚体的骨，以及载在这根骨上的刚体数：宿主骨这个说法在读数里自己站得住。
+int the_host_bone_of(const mmdm::ModelInstance &model, long long *bodies) {
+    int host = -1;
+    *bodies = 0;
+    for (const mmdm::RigidBody &body : model.rigid_bodies()) {
+        if (body.bone < 0 || static_cast<std::size_t>(body.bone) >= model.skeleton().bones.size())
+            continue;
+        if (host < 0)
+            host = body.bone;
+        if (body.bone == host)
+            ++(*bodies);
+    }
+    return host;
+}
+
+bool open_session(mmdm::gui::TimelineSession &session, const std::string &preview, const std::string &model,
+                  const std::string &motion, std::string *error) {
+    mmdm::gui::TimelineRequest request;
+    request.preview = preview;
+    request.profile = "stable";
+    request.start_frame = 0;
+    mmdm::gui::SessionFiles files;
+    files.model = model;
+    files.motion = motion;
+    return mmdm::gui::open_and_load(session, request, files, error);
+}
+
+ArmReading run_arm(const std::string &name, const std::string &preview, const std::string &model,
+                   const std::string &motion, mmdm::FrameIndex frame, bool edit) {
+    ArmReading reading;
+    reading.name = name;
+    mmdm::gui::TimelineSession session;
+    std::string error;
+    if (!open_session(session, preview, model, motion, &error)) {
+        std::fprintf(stderr, "[FAIL] the session does not come up: %s\n", error.c_str());
+        std::exit(2);
+    }
+    session.go_to(frame);
+    if (!session.last_error().empty()) {
+        std::fprintf(stderr, "[FAIL] the session cannot stand on frame %lld: %s\n", static_cast<long long>(frame),
+                     session.last_error().c_str());
+        std::exit(2);
+    }
+    if (!session.continue_the_world_one_beat()) {
+        std::fprintf(stderr, "[FAIL] %s: one beat did not advance the world at frame %lld\n", name.c_str(),
+                     static_cast<long long>(frame));
+        std::exit(2);
+    }
+    reading.beats = 1;
+    const long long rewinds_before = session.rewinds();
+    if (edit) {
+        long long host_bodies = 0;
+        const int host = the_host_bone_of(session.scene().models[0], &host_bodies);
+        reading.host_bodies = host_bodies;
+        if (host < 0) {
+            std::fprintf(stderr, "[FAIL] %s: this model has no bone with a rigid body on it, so there is no host"
+                                 " bone to edit\n", name.c_str());
+            std::exit(2);
+        }
+        const mmdm::Quat turn = mmdm::quat_from_axis_angle(mmdm::Vec3{0.0f, 0.0f, 1.0f}, 0.35f);
+        mmdm::InteractionContext ctx;
+        ctx.scene = &session.scene_for_write_back();
+        ctx.active_model = 0;
+        ctx.frame = frame;
+        ctx.journal = &session.undo_stack();
+        mmdm::BoneKeyEdit key;
+        key.model = 0;
+        key.bone = session.scene().models[0].skeleton().bones[static_cast<std::size_t>(host)].name;
+        key.frame = frame;
+        key.has_rotation = true;
+        key.rotation = mmdm::Vec4{turn.x, turn.y, turn.z, turn.w};
+        const mmdm::EditOutcome written = mmdm::apply_bone_key_edit(ctx, mmdm::BoneKeyEditKind::Set, key);
+        if (!written.ok || !written.changed) {
+            std::fprintf(stderr, "[FAIL] %s: the bone key was not written (%s)\n", name.c_str(),
+                         written.message.c_str());
+            std::exit(2);
+        }
+        session.refresh_after_edit(0);
+    }
+    const mmdm::gui::TimelineFrameSample &sample = session.go_to(frame);
+    if (!session.last_error().empty()) {
+        std::fprintf(stderr, "[FAIL] %s: the frame was not read again: %s\n", name.c_str(),
+                     session.last_error().c_str());
+        std::exit(2);
+    }
+    reading.reason = sample.world_rebuild_reason;
+    reading.rewinds = session.rewinds() - rewinds_before;
+    reading.world_frame = session.world_frame();
+    //   产品自己那一行警告（注入时才有）照原样转给读者：这一支器械没有别的自报信道。
+    for (const std::string &line : session.log()) {
+        if (line.find("TEST INJECTION") != std::string::npos)
+            std::fprintf(stderr, "%s\n", line.c_str());
+    }
+    return reading;
+}
+
+}
+
+int main(int argc, char **argv) {
+    std::string model;
+    std::string motion;
+    long long frame = 0;
+    for (int i = 1; i < argc; i++) {
+        const std::string argument = argv[i];
+        if (argument == "--model" && i + 1 < argc) {
+            model = argv[++i];
+        } else if (argument == "--motion" && i + 1 < argc) {
+            motion = argv[++i];
+        } else if (argument == "--frame" && i + 1 < argc) {
+            frame = std::strtol(argv[++i], nullptr, 10);
+        } else {
+            std::fprintf(stderr, "[FAIL] unknown argument '%s'\n", argument.c_str());
+            return 2;
+        }
+    }
+    if (model.empty() || motion.empty()) {
+        std::fprintf(stderr, "[FAIL] --model and --motion are required\n");
+        return 2;
+    }
+    if (frame < 0) {
+        std::fprintf(stderr, "[FAIL] --frame must not be negative\n");
+        return 2;
+    }
+
+    const mmdm::FrameIndex at = static_cast<mmdm::FrameIndex>(frame);
+    std::vector<ArmReading> readings;
+    readings.push_back(run_arm("real-time/no-edit", mmdm::kPreviewRealTime, model, motion, at, false));
+    readings.push_back(run_arm("real-time/same-frame-edit", mmdm::kPreviewRealTime, model, motion, at, true));
+    readings.push_back(run_arm("export/no-edit", mmdm::kPreviewExport, model, motion, at, false));
+    readings.push_back(run_arm("export/same-frame-edit", mmdm::kPreviewExport, model, motion, at, true));
+
+    std::printf("INSTRUMENT version=1 lines=%zu cells=2\n", readings.size());
+    for (const ArmReading &reading : readings) {
+        std::printf("RERUN name=%s reason=%s rewinds=%lld beats=%lld world_frame=%lld host_bodies=%lld cells=6\n",
+                    reading.name.c_str(), reading.reason.c_str(), reading.rewinds, reading.beats,
+                    reading.world_frame, reading.host_bodies);
+    }
+    return 0;
+}
