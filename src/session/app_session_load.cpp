@@ -799,9 +799,9 @@ void hold_here_until_the_criterion_says_go(const std::string &dir, bool *held,
         std::ofstream marker(root / "held", std::ios::binary | std::ios::trunc);
     }
     std::fprintf(stderr,
-                 "[WARN] $MMDM_EXPORT_HOLD=%s is injected: this export parks at its first frame progress"
-                 " boundary until %s appears (a TEST INJECTION, not a normal path; it opens a window and"
-                 " changes no answer, no product byte and no exit code).\n",
+                 "[WARN] $MMDM_EXPORT_HOLD=%s is set: this export parks at its first frame progress"
+                 " boundary until %s appears (a simulation of an outside world holding the flight where it is,"
+                 " not a normal path; it changes no answer, no product byte and no exit code).\n",
                  dir.c_str(), go_path.c_str());
     std::fflush(stderr);
     for (;;) {

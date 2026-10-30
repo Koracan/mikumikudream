@@ -131,11 +131,11 @@ void TimelineSession::apply_world_input_injection(FrameIndex frame) {
         return;
     }
     owned_stepper_->inject_world_inputs(swap);
-    log_.push_back("[WARN] timeline: $MMDM_TIMELINE_INJECT_WORLD_INPUT=" + inject_world_input_mode_ +
-                   " is injected at frame " + std::to_string(frame) +
-                   ": ONE world input of this session is deliberately changed, so the export policy must see a"
-                   " different world-input watermark and rebuild the world. This is a TEST INJECTION"
-                   " (counter-proof of the world-input rebuild judgment), not a normal path.");
+    log_.push_back("[WARN] timeline: $MMDM_TIMELINE_WORLD_INPUT_FROM_ENV=" + inject_world_input_mode_ +
+                   " is set at frame " + std::to_string(frame) +
+                   ": the world input of this session comes from the environment, so ONE world input is changed"
+                   " on purpose and the export policy must see a different world-input watermark and rebuild the"
+                   " world (a simulation of an outside world, not a normal path).");
 }
 
 SeedPreroll seed_preroll_for(WorldStartPoint start, const PhysicsProfile &profile) {
