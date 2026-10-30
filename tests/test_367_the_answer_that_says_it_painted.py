@@ -15,11 +15,18 @@
   二、反证没有换掉画的是什么：两条臂点名之后手里那批的 identity 与 batch_sha256 相同，各自那张
      render_frame 图的字节也相同（答案里报的 sha256 与盘上那份逐位一致）。改的只是"什么时候画"。
 
+那两张图固定在产品自己的 cpu 渲染器上（--device cpu）：两个独立进程的 gpu 光栅化在三角形边缘一个
+像素的覆盖判定上不保证相同（D3D11 上量到过 702x529 里一点之差，而 identity 与 batch_sha256 一直相同），
+所以跨进程的 gpu 像素逐字节相同不是这一版的事实，是各机器驱动的多边形规则；cpu 那一份同一份输入逐
+字节相同（test_152 已判同一份命令两趟）。这条不判、也不许用像素容差去判跨进程的 gpu 像素：一个像素的
+容差会把真差异一起吃掉。
+
 反证的坏法是内存里的一次替换（不碰产品、不碰盘上的源码）：产品里没有开关能把那条旧路放回来，也不许有。
 不取钟、不 sleep、不轮询。
 """
 import json
 import os
+import re
 import sys
 import unittest
 
@@ -45,6 +52,9 @@ EXPORT = "export"
 SCREENSHOT = "screenshot"
 RENDER = "render_frame"
 SHOT_MARKER = "SHOT"
+#: 那两张要比字节的图钉在这个渲染器上：跨进程逐字节相同只有 cpu 光栅化承诺得了（见模块头）。
+PINNED_DEVICE = "cpu"
+RENDERER_FIELD = re.compile(r'renderer="([^"]*)"')
 SHOT_SCRIPT = ("import json\n"
                "import mmdm\n"
                "print('%s', json.dumps(mmdm.invoke_operator('%s', path=%%r)['data'], sort_keys=True))\n"
@@ -57,6 +67,16 @@ MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 def fold(text, limit=1200):
     joined = " / ".join(line.strip() for line in (text or "").split("\n") if line.strip())
     return joined[:limit]
+
+
+def renderer_of(answer):
+    """那一条 [OK] render_frame 行点名的渲染器（没有那一行 = 空串）。"""
+    for line in str((answer or {}).get("text") or "").splitlines():
+        body = line.strip()
+        if body.startswith("[OK] render_frame:"):
+            found = RENDERER_FIELD.search(body)
+            return found.group(1) if found else ""
+    return ""
 
 
 def opening_the_fixture_in_the_export_preview():
@@ -117,16 +137,18 @@ class TheAnswerThatSaysItPaintedTest(unittest.TestCase):
         if os.path.isfile(path):
             os.remove(path)
         answer = port.ask_json({"op": "run_operator", "operator": RENDER, "context": "invoke",
-                                "params": {"output": path}})
+                                "params": {"output": path, "device": PINNED_DEVICE}})
         #   图那一份自报在答案的 outputs 那一格里（role=png 的那一条）：路径、字节数、sha256 都是产品自己说的。
         outputs = answer.get("outputs") if isinstance(answer.get("outputs"), list) else []
         first = outputs[0] if outputs and isinstance(outputs[0], dict) else {}
         record = {"path": path, "reported": str(first.get("sha256") or ""), "reported_bytes": first.get("bytes"),
+                  "renderer": renderer_of(answer),
                   "on_disk": hashing.sha256_file(path) if os.path.isfile(path) else "",
                   "size": os.path.getsize(path) if os.path.isfile(path) else -1}
-        print("[T367] render_frame on %s: reported sha256=%s bytes=%s; on disk sha256=%s (%s bytes)"
-              % (os.path.basename(path), record["reported"], record["reported_bytes"], record["on_disk"],
-                 record["size"]))
+        print("[T367] render_frame on %s (asked for --device %s): renderer=%r reported sha256=%s bytes=%s;"
+              " on disk sha256=%s (%s bytes)"
+              % (os.path.basename(path), PINNED_DEVICE, record["renderer"], record["reported"],
+                 record["reported_bytes"], record["on_disk"], record["size"]))
         return record
 
     @classmethod
@@ -171,6 +193,13 @@ class TheAnswerThatSaysItPaintedTest(unittest.TestCase):
         for label, picture in (("the arm that sat empty first", self.split_picture),
                                ("the arm that named the appearance in the same request", self.one_step_picture)):
             self.assertTrue(picture["on_disk"], "%s wrote no picture at all (%s)" % (label, picture["path"]))
+            #   前提：这两个字节只有 cpu 光栅化承诺得了。落回 gpu 时这一条先红，而不是等下面那条
+            #   在三角形边缘上偶发地红（一次白的绿会让人以为跨进程的 gpu 像素是保证得了的）。
+            self.assertEqual(picture["renderer"], PINNED_DEVICE,
+                             "%s' answer names the renderer %r and this arm asks for %r: the byte comparison"
+                             " below is only a promise on cpu rasterisation (two independent processes' gpu"
+                             " edge coverage is the driver's polygon rule, not this version's fact)"
+                             % (label, picture["renderer"], PINNED_DEVICE))
             self.assertEqual(picture["reported"], picture["on_disk"],
                              "%s' answer reports %r while the bytes on disk are %r"
                              % (label, picture["reported"], picture["on_disk"]))
