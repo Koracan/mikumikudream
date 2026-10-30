@@ -290,16 +290,6 @@ class TheBatchIdentityCarriesThePerInstancePosesTest(unittest.TestCase):
 class TheWholeBatchNumberGoesRedTest(unittest.TestCase):
     """五：反证两臂。"""
 
-    def test_the_batch_identity_injection_is_red(self):
-        control = a_run()
-        injected = a_run(injection=True)
-        red = the_edit_problems(injected, "the injected run")
-        self.assertTrue(red, "every instance's number moves with the batch and no judgement says so: the column"
-                             " does not answer \"which instance's pose\"")
-        self.assertEqual(the_edit_problems(control, "the good run"), [],
-                         "the control arm is not green: the counter-proof would spin on nothing")
-        print("[T310] D: injected %r -> %s" % (injected["third"]["identity"], red[0][:220]))
-
     def test_a_doctored_column_is_red(self):
         good = a_run()
         doctored = dict(good)

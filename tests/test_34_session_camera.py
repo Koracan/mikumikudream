@@ -473,18 +473,6 @@ class NoSecondCameraCopyTest(CameraComparison):
                              "frame %d: cache on and cache off give different cameras" % left["frame"])
             self.assertEqual(left["camera"]["matrix_sha256"], right["camera"]["matrix_sha256"])
 
-    def test_the_camera_does_not_come_from_the_cache(self):
-        proc, data = timeline_dump("cache-corrupt.json", "--scrub", self.sequence,
-                                   "--camera-aspect", ASPECT_TEXT,
-                                   env={"MMDM_TIMELINE_CACHE_CORRUPT": "off-by-one"})
-        self.assertEqual(proc.returncode, 1, "the cache guard of ticket 15 must still be red: %s" % text_of(proc))
-        self.assertTrue(any(s["cache_mismatch"] for s in data["requests"]),
-                        "the injection did not take effect (not one cache_mismatch) => this control is vacuous")
-        for sample in data["requests"]:
-            self.assert_same_camera(sample["camera"], self.rows[sample["frame"]],
-                                    "frame %d (the session camera when the cache was injected with the previous frame)" % sample["frame"])
-            self.assertIn("$MMDM_TIMELINE_CACHE_CORRUPT=off-by-one", text_of(proc))
-
     def test_asking_the_same_frame_twice_gives_the_same_camera(self):
         first, second = self.on["requests"][1], self.on["requests"][3]
         self.assertEqual(first["frame"], second["frame"])

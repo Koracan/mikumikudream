@@ -421,16 +421,6 @@ class DragMathTest(unittest.TestCase):
         world = rotate(drag["basis"], delta)
         self.assertLess(abs(abs(world[0]) % 10.0), 1e-3, "the displacement after the snap %.6g is not a whole multiple of 10" % world[0])
 
-    def test_flip_axis_injection_is_caught_and_named(self):
-        proc, dump = gizmo_dump("drag-flip.json", ["drag:translate_x:world:axis:0:640,343:700,300"],
-                                env={"MMDM_GIZMO_FLIP_AXIS": "x"})
-        code, combined = the_answer(proc, dump, "the drag with $MMDM_GIZMO_FLIP_AXIS=x")
-        self.assertEqual(code, 1, combined)
-        self.assertIn("MMDM_GIZMO_FLIP_AXIS", combined,
-                      "the reversed axis was caught but the answer does not name the seam it was opened by: "
-                      + combined)
-        self.assertIn("expected", combined, "the reversed axis was caught but it did not write out actual vs expected")
-
 
 def closest_axis_param(origin, direction, pivot, axis):
     w0 = sub(pivot, origin)
@@ -684,3 +674,7 @@ class GizmoEntryRefusalTest(unittest.TestCase):
 
     def test_bad_arguments_are_named_with_a_nonzero_code(self):
         self.bad_arguments_are_named_with_a_nonzero_code()
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

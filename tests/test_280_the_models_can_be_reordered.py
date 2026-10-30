@@ -68,13 +68,12 @@ CHAIN_MOTION = "chain-hang.vmd"
 SECOND_OFFSET = -0.85
 THIRD_OFFSET = -1.7
 #   注入：读数按位置报号那种写法（反证那一臂用它把产品换一种同样"说得过去"的写法）。
-POSITION_INJECTION = "MMDM_MODEL_IDENTITY_FROM_POSITION"
 
 #   调用者环境里带着的注入会让被测的那条路变成另一条；本模块判的是普通路径。
 INJECTIONS = ("MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS",
               "MMDM_RESTORE_BYPASS", "MMDM_TAKEOVER_BYPASS", "MMDM_TIMELINE_CACHE_CORRUPT",
               "MMDM_TIMELINE_TIME_BASE", "MMDM_GIZMO_FLIP_AXIS", "MMDM_GIZMO_IGNORE_CONSTRAINT",
-              "MMDM_PROJECT_PAD_AN_EMPTY_SCENE", POSITION_INJECTION)
+              "MMDM_PROJECT_PAD_AN_EMPTY_SCENE")
 
 #   算子答案里那几格：挪的是哪一份、从哪儿到哪儿、前一天与后一天的顺序（身份，位置序）。
 MOVED = re.compile(r"move_model: identity (?P<identity>#\d+) moved from (?P<from>\d+) to (?P<to>\d+)")
@@ -631,51 +630,7 @@ class TheAssemblyAndThePhysicsFollowTheOrderTest(AHostOnAProject):
                          % (document.get("physics_bodies"), self.bodies[PAIR], self.bodies[CHAIN]))
 
 
-class AnIdentityComputedFromAPositionIsCaughtTest(AHostOnAProject):
-    """反证：把"身份按位置算"那种写法留下，第六条与第七条那两条判据必红。"""
-
-    @classmethod
-    def setUpClass(cls):
-        os.makedirs(TMP, exist_ok=True)
-        cls.project = three_model_project()
-
-    def the_current_model_criterion(self, reading, expected):
-        index, identity, name = reading
-        self.assertEqual(identity, expected["identity"],
-                         "after the move the current model reads %r and it was %r" % (identity, expected["identity"]))
-        self.assertEqual(index, expected["index"],
-                         "the current model reads index %r and that instance stands at position %r"
-                         % (index, expected["index"]))
-        self.assertEqual(name, expected["name"], "the current model changed its name across the move")
-
-    def the_order_criterion(self, before, after):
-        self.assertNotEqual(after, before,
-                            "the order cell names the same order before and after a move: the reading does not name"
-                            " the order")
-
-    def test_a_position_derived_identity_makes_the_last_two_criteria_red(self):
-        port = self.a_session(self.project)
-        self.select(port, "#1")
-        before_reading = self.standing(port)
-        before_order = self.order(port)
-        self.move(port, "#1", 2)
-        self.the_current_model_criterion(self.standing(port), {"identity": "#1", "index": 2,
-                                                               "name": before_reading[2]})
-        self.the_order_criterion(before_order, self.order(port))
-
-        lying = self.a_session(self.project, env={POSITION_INJECTION: "1"})
-        self.select(lying, "#1")
-        doctored_reading = self.standing(lying)
-        doctored_order = self.order(lying)
-        self.assertEqual(self.move(lying, "#1", 2)["ok"], True,
-                         "with the identity read from the position the move itself stops working: the counter-arm"
-                         " would judge the operator instead of the reading")
-        with self.assertRaises(AssertionError):
-            self.the_current_model_criterion(self.standing(lying), {"identity": "#1", "index": 2,
-                                                                    "name": doctored_reading[2]})
-        with self.assertRaises(AssertionError):
-            self.the_order_criterion(doctored_order, self.order(lying))
-
-
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+

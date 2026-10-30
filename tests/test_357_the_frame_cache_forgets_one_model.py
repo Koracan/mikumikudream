@@ -70,13 +70,8 @@ WALK = "0,0,%d,%d" % (EDIT_AT, EDIT_AT)
 
 HITS_CELL = "cache_hits_by_model"
 LOST_CELL = "cache_invalidations_by_model"
-INJECTION = "MMDM_FRAME_CACHE_FORGETS_THE_WHOLE_ENTRY"
-INJECTIONS = ("MMDM_TIMELINE_WRITE_EDIT", "MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_TIME_BASE",
-              "MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_ALWAYS_TOUCHES_THE_WORLD",
-              "MMDM_TIMELINE_WEAKEN_REBUILD_JUDGMENT", "MMDM_TIMELINE_INJECT_WORLD_INPUT",
-              "MMDM_TIMELINE_INJECT_WORLD_INPUT_FRAME", "MMDM_CACHE_COUNTS_FROM_THE_BATCH",
-              "MMDM_MODEL_IDENTITY_FROM_POSITION",
-              "MMDM_MODEL_COUNTS_FROM_THE_BATCH", INJECTION)
+INJECTIONS = ("MMDM_TIMELINE_TIME_BASE", "MMDM_TIMELINE_INJECT_WORLD_INPUT",
+              "MMDM_TIMELINE_INJECT_WORLD_INPUT_FRAME")
 
 
 def fold(text, limit=900):
@@ -144,12 +139,11 @@ def project():
     return _PROJECT["path"]
 
 
-def a_run(label, bone, shift, injection=False):
+def a_run(label, bone, shift):
     report = work(label + ".json")
-    env = {INJECTION: "1"} if injection else {}
     proc = run_cli("timeline_dump", "--project-load", project(), "--scrub", WALK,
                    "--edit-key", "%d:%d:%s:%s" % (EDIT_AT, EDIT_AT, bone, shift),
-                   "--digest", str(READ_FRAME), "--output", report, env=env)
+                   "--digest", str(READ_FRAME), "--output", report)
     if not os.path.isfile(report):
         raise AssertionError("the dump %s wrote no report at all (rc=%d):\n%s\n%s"
                              % (label, proc.returncode, proc.stdout, proc.stderr))
@@ -163,10 +157,10 @@ def a_run(label, bone, shift, injection=False):
 _RUNS = {}
 
 
-def named_run(label, bone, shift, injection=False):
-    key = (label, injection)
+def named_run(label, bone, shift):
+    key = (label, bone, shift)
     if key not in _RUNS:
-        _RUNS[key] = a_run(label, bone, shift, injection)
+        _RUNS[key] = a_run(label, bone, shift)
     return _RUNS[key]
 
 
@@ -301,51 +295,7 @@ class TheEditThatReachesPhysicsTakesTheWholeEntryTest(unittest.TestCase):
                  rows_of(self.reading["document"], HITS_CELL, "C"), self.reading["document"].get("rewinds")))
 
 
-class TheWholeEntryInjectionIsRedTest(unittest.TestCase):
-    """三：把失效退回"整条清空"，第一条必红；两臂字节与摘要逐位相同。"""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.clean = named_run("non-host", NON_HOST_BONE, NON_HOST_SHIFT)
-        cls.injected = named_run("non-host-injected", NON_HOST_BONE, NON_HOST_SHIFT, injection=True)
-        print("[T357] D: injected -> hits %r, invalidations %r (clean: %r / %r)"
-              % (rows_of(cls.injected["document"], HITS_CELL, "D"),
-                 rows_of(cls.injected["document"], LOST_CELL, "D"),
-                 rows_of(cls.clean["document"], HITS_CELL, "D"),
-                 rows_of(cls.clean["document"], LOST_CELL, "D")))
-
-    def test_the_control_arm_is_green(self):
-        problems = one_model_lost_nothing(self.clean, "the arm without the injection")
-        self.assertEqual(problems, [], "the arm without the injection is already red, so it cannot be the"
-                                       " control:\n" + "\n".join(problems))
-
-    def test_the_injected_arm_turns_the_first_item_red(self):
-        problems = one_model_lost_nothing(self.injected, "the injected arm")
-        self.assertTrue(problems, "with the invalidation put back to 'the whole entry goes' the first item is still"
-                                  " green: nothing was judged")
-        joined = " ".join(problems)
-        for needle in ("lost its answer", "answered"):
-            self.assertIn(needle, joined, "the red does not name what it is about (%r): %r" % (needle, problems))
-        print("[T357] E: the red names: %s" % problems[0][:220])
-
-    def test_the_two_arms_hand_out_the_same_bytes(self):
-        self.assertEqual(frames_of(self.injected["document"]), frames_of(self.clean["document"]),
-                         "the two arms do not hand out the same pose watermark frame by frame: what the per-model"
-                         " invalidation keeps is not allowed to change a byte")
-        self.assertEqual(self.injected["document"].get("named_digests"),
-                         self.clean["document"].get("named_digests"),
-                         "the two arms do not hand out the same named content digest(s)")
-        print("[T357] F: %d frame(s) and %d named digest(s) are byte for byte the same in the two arms"
-              % (len(frames_of(self.clean["document"])), len(self.clean["document"].get("named_digests") or {})))
-
-    def test_the_injection_says_out_loud_that_it_is_one(self):
-        lines = [line for line in self.injected["document"].get("log") or [] if INJECTION in line]
-        self.assertTrue(any("TEST INJECTION" in line for line in lines),
-                        "the arm that was injected carries no line naming %s as a TEST INJECTION: %r"
-                        % (INJECTION, lines))
-        self.assertFalse(any(INJECTION in line for line in self.clean["document"].get("log") or []),
-                         "the arm without the injection names it anyway")
-
-
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+

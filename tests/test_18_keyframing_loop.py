@@ -282,16 +282,6 @@ class HandleHitTest(unittest.TestCase):
                                         reported["screen_b"][1] - reported["screen_a"][1])
             self.assertAlmostEqual(recomputed["length"], reported_length, delta=0.05)
 
-    def test_injection_that_always_returns_the_nearest_is_caught_and_named(self):
-        pivot = self.translate_hit["pivot_screen"]
-        miss = (int(round(pivot[0] + 45)), int(round(pivot[1] - 45)))
-        proc, dump = gizmo_dump("hit-inject.json", ["select:2", "hit:translate:%d,%d" % miss],
-                                env={"MMDM_GIZMO_HIT_NEAREST": "1"}, frame=0, motion=False, model=MODEL)
-        text = dump_text(proc)
-        self.assertEqual(proc.returncode, 1, text)
-        self.assertIn("MMDM_GIZMO_HIT_NEAREST", text)
-        self.assertNotEqual(dump["violation"], "")
-
 
 
 class KeyingTest(unittest.TestCase):

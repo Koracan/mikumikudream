@@ -186,50 +186,7 @@ class TheWritesAreInTheKeyTest(unittest.TestCase):
                  arm["edit2"].get("dirty"), arm["save3"].get("dirty"), arm["read3"].get("dirty"), PROJECT))
 
 
-class TheStuckVersionIsRedTest(unittest.TestCase):
-    """三、四：注入之后同一条判据必红，而其余每一格逐字相同。"""
-
-    def test_the_injection_leaves_the_two_writes_out_of_the_version(self):
-        control = the_control_arm()
-        injected = the_injected_arm()
-        self.assertEqual(account_problems(control["save1"], control["save2"], "the control arm"), [],
-                         "the control arm is not green: the counter-proof would spin on nothing")
-        self.assertEqual(save_point_problems(control["edit2"], control["save3"], "the control arm"), [],
-                         "the control arm is not green: the counter-proof would spin on nothing")
-        account_red = account_problems(injected["save1"], injected["save2"], "the injected run")
-        save_red = save_point_problems(injected["edit2"], injected["save3"], "the injected run")
-        self.assertTrue(account_red, "an accounting line that does not move the version is still judged as one more"
-                                     " accounting line")
-        self.assertTrue(save_red, "a save point that does not move the version is still judged as a saved session")
-        self.assertIn("account_lines", " ".join(account_red))
-        self.assertIn("dirty", " ".join(save_red))
-        print("[T331] C: injected account_lines %r -> %r -> %s"
-              % (injected["save1"].get("account_lines"), injected["save2"].get("account_lines"), account_red[0][:200]))
-        print("[T331] D: injected dirty edit %r -> save %r -> %s"
-              % (injected["edit2"].get("dirty"), injected["save3"].get("dirty"), save_red[0][:200]))
-
-    def test_the_injection_changes_nothing_but_those_two_cells(self):
-        control = the_control_arm()
-        injected = the_injected_arm()
-        problems = []
-        for key in STEPS:
-            problems += the_same_cells_problems(control[key], injected[key], key)
-        self.assertEqual(problems, [], "\n".join(problems))
-        print("[T331] E: %d point(s) identical in both arms once %s are left out"
-              % (len(STEPS), " and ".join(FROZEN)))
-
-    def test_the_product_says_the_injection_is_on(self):
-        injected = the_injected_arm()
-        control = the_control_arm()
-        text = "\n".join(injected["lines"])
-        self.assertIn(INJECTION, text, "the injected arm's own report names %s nowhere: %r"
-                      % (INJECTION, fold(text[-800:])))
-        self.assertIn("[WARN]", text)
-        self.assertIn("TEST INJECTION", text)
-        self.assertNotIn(INJECTION, "\n".join(control["lines"]),
-                         "the control arm names the injection too, so the two arms are not one difference")
-        print("[T331] F: %s" % [line for line in injected["lines"] if "TEST INJECTION" in line][0][:260])
-
-
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+

@@ -76,7 +76,6 @@ GROUP = (BOTH, TURNS, STILL)
 POINTER = (420.0, 300.0)
 
 #   反证缝：让两族永远都画。
-INJECTION = "MMDM_GIZMO_DRAW_ALL_HANDLES"
 
 #   读数里那八格（dump 的 handles 那一段与探针 [GIZMO] 行上的同一组名字，探针那一侧带 handles_ 前缀）。
 CELLS = ("selected", "can_translate", "can_rotate", "families_drawn", "translate_drawn", "rotate_drawn",
@@ -123,7 +122,6 @@ def expectation(slots):
 def environment():
     env = dict(os.environ)
     env["PATH"] = gui_environment().qt_bin + os.pathsep + env.get("PATH", "")
-    env.pop(INJECTION, None)
     for name in ("MMDM_GIZMO_FLIP_AXIS", "MMDM_GIZMO_IGNORE_CONSTRAINT", "MMDM_GIZMO_HIT_NEAREST",
                  "MMDM_EDIT_BYPASS", "MMDM_PICK_NEAREST_BONE"):
         env.pop(name, None)
@@ -132,7 +130,7 @@ def environment():
 
 # --- 无窗口那一半：gizmo_dump 的 handles 那一段 -----------------------------------------------------
 
-def dump(name, slots, injected=False):
+def dump(name, slots):
     path = os.path.join(TMP, name + ".json")
     if os.path.exists(path):
         os.remove(path)
@@ -140,8 +138,6 @@ def dump(name, slots, injected=False):
     for slot in slots:
         argv += ["--op", "select:%d" % slot]
     env = environment()
-    if injected:
-        env[INJECTION] = "1"
     proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
                           cwd=ROOT, env=env)
     if not os.path.isfile(path):
@@ -237,7 +233,6 @@ def run_window(name, source):
         os.remove(target)
     env = control_port_support.window_environment()
     env["PATH"] = gui_environment().qt_bin + os.pathsep + env.get("PATH", "")
-    env.pop(INJECTION, None)
     env["QT_QPA_PLATFORM"] = "windows"
     argv = [GUI, "python", "--script", script_file(name, source), "--shot", target]
     proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -411,13 +406,9 @@ class TheHandleFamiliesComeFromTheSelectionTest(unittest.TestCase):
     def setUpClass(cls):
         the_model()
         cls.arms = {}
-        for name, slots, injected in (("both", (BOTH,), False),
-                                      ("turns", (TURNS,), False),
-                                      ("moves", (MOVES,), False),
-                                      ("still", (STILL,), False),
-                                      ("nothing", (STILL,), True)):
-            proc, cells = dump(name, slots, injected)
-            cls.arms[name] = {"proc": proc, "cells": cells, "slots": slots, "injected": injected}
+        for name, slots in (("both", (BOTH,)), ("turns", (TURNS,)), ("moves", (MOVES,)), ("still", (STILL,))):
+            proc, cells = dump(name, slots)
+            cls.arms[name] = {"proc": proc, "cells": cells, "slots": slots}
 
     def cells(self, name):
         arm = self.arms[name]
@@ -447,16 +438,6 @@ class TheHandleFamiliesComeFromTheSelectionTest(unittest.TestCase):
         problems += drawn_problems("the 'moves' bone (translate only)", moves, expectation((MOVES,)))
         problems += count_problems("the 'moves' bone", moves)
         self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_counter_arm_that_always_draws_both_turns_the_first_criterion_red(self):
-        injected = self.cells("nothing")
-        print("[T274-counter] %s" % (injected,))
-        problems = drawn_problems("the injected arm ($%s=1)" % INJECTION, injected, expectation((STILL,)))
-        self.assertNotEqual(problems, [],
-                            "the injection that draws both families for a selection that can do nothing left the"
-                            " first criterion green: $%s=1 is not judged" % INJECTION)
-        self.assertTrue(any("families_drawn" in problem for problem in problems),
-                        "the red does not name the cell it is about: %s" % problems)
 
 
 class TheWindowArmsReadTheSameDecisionAndTheirPixelsTest(unittest.TestCase):

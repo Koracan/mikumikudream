@@ -33,11 +33,7 @@ LEG_PMX = os.path.join(FIXTURES, "single-leg-ik.pmx")
 LEG_VMD = os.path.join(FIXTURES, "single-leg-ik.vmd")
 OTHER_PMX = os.path.join(FIXTURES, "append-chain.pmx")
 SHIPPED_SOURCE = os.path.join(FIXTURES, "shrinkable-tail.vmd")
-INJECTIONS = ("MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS",
-              "MMDM_RESTORE_BYPASS", "MMDM_TAKEOVER_BYPASS", "MMDM_TIMELINE_CACHE_CORRUPT",
-              "MMDM_TIMELINE_TIME_BASE", "MMDM_GIZMO_FLIP_AXIS", "MMDM_GIZMO_IGNORE_CONSTRAINT")
-SHRINK = {"MMDM_TIMELINE_SHRINK_LAST_FRAME": "1"}
-SHRINK_DELETED = 2
+INJECTIONS = ("MMDM_TIMELINE_TIME_BASE",)
 
 
 BONE_STRIDE = 111
@@ -211,14 +207,6 @@ class ProjectFixture(unittest.TestCase):
         if proc.returncode != 0 or data is None:
             raise AssertionError("cannot build an unedited project file: \n %s" % text_of(proc))
         cls.basic_dump = data
-        cls.edited = os.path.join(TMP, "edited.project.json")
-        cls.edited_product = os.path.join(TMP, "edited-product.vmd")
-        proc, data, _ = gui_dump("edited", "--model", cls.model, "--motion", cls.source, "--profile", "none",
-                                 "--scrub", "0", "--project-save", cls.edited,
-                                 "--project-write-motion", cls.edited_product, env=SHRINK)
-        if proc.returncode != 0 or data is None:
-            raise AssertionError("cannot build an edited project file: \n %s" % text_of(proc))
-        cls.edited_dump = data
 
 
 class ProjectRoundTripTest(ProjectFixture):

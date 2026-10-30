@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """第四刀（票 07）：删掉的十二条是"同一帧换一条路算出来还是同样的字节"这一件坏事的四个路径变体（留三路一致与 cache hit 两条）、一条 edit 数据的重演、三条 CLI 旧旗标与形状判据（旧物已删）、两条把探针十步逐行钉住的控件序列，以及窗口 PNG 与 smoke 契约两条（截图与控件各有自己的模块）。重新立控件序列的条件：它变成控件自报的读数格。
-票 15a 削过：删了 4 句判词（"edit data"、回到第 2 帧两次数值不同那句、缓存交了别的帧那句、"is not in [start, end]"）；退出码、wrote_edit 的帧、cache_mismatch 与两份摘要仍在判。重新立的条件：这些各给出具名的格。
+票 15a 削过：删了 4 句判词（"edit data"、回到第 2 帧两次数值不同那句、缓存交了别的帧那句、"is not in [start, end]"）；退出码、cache_mismatch 与两份摘要仍在判。重新立的条件：这些各给出具名的格。票 04 起：写键与污染缓存那两条产品级注入已经删掉，指着它们变红的四条臂（$MMDM_TIMELINE_WRITE_EDIT=2 与 $MMDM_TIMELINE_CACHE_CORRUPT=off-by-one 各两条）随它们一起删了。
 票 10 改过：帧的全模型内容摘要退出默认路径（只在 --digest 点名时才算），所以这一趟的每一格不再有 frames；
 "同一帧的三条路交同一份答案"改判身份 / 姿态水印 / 时间 / 相机那几格，缓存交回别的帧那条反证改判
 cached_frame / cached_identity / 姿态水印（都是产品自报的格）。frame_mismatch 那一格留着，但它现在比的是
@@ -39,7 +39,7 @@ FETCH_QT = 'mise run fetch_qt'
 BUILD = 'set MMDM_QT_ROOT=<Qt install root> && mise run build'
 
 SCHEMA = "mmdm_gui.timeline.dump/1"
-INJECT_ENV = ("MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_TIME_BASE", "MMDM_TIMELINE_WRITE_EDIT")
+INJECT_ENV = ("MMDM_TIMELINE_TIME_BASE",)
 TIME_BASE_INTEGER = "integer-frame-over-integer-fps"
 TIME_BASE_FLOAT = "float-fps"
 FPS = 30
@@ -420,7 +420,6 @@ class EditDataTest(unittest.TestCase):
         self.assertEqual(data["edit_before_sha256"], data["edit_after_sha256"])
         self.assertEqual(data["edit_records_before"], 0)
         self.assertEqual(data["edit_records_after"], 0)
-        self.assertFalse(any(s["wrote_edit"] for s in data["requests"]))
         versions = set()
         for sample in data["requests"]:
             identity = sample["edit_identity"]
@@ -434,90 +433,13 @@ class EditDataTest(unittest.TestCase):
                          "the identity changed over a scrub that wrote nothing (edit versions %r): the"
                          " edit data moved" % sorted(versions))
 
-    def test_write_edit_injection_is_caught(self):
-        proc, data = timeline_dump("edit-inject", "--scrub", "0,1,2,3,2", "--no-frame-cache",
-                                   env={"MMDM_TIMELINE_WRITE_EDIT": "2"})
-        self.assertEqual(proc.returncode, 1, "the scrub wrote edit data and did not go red: %s" % text_of(proc))
-        self.assertIsNotNone(data, "when it goes red the JSON has to be there (it is the evidence of where it went red)")
-        self.assertTrue(any("$MMDM_TIMELINE_WRITE_EDIT=2" in line and "TEST INJECTION" in line
-                            for line in data["log"]),
-                        "no line named that this is a test injection with a [WARN] while the injection was in effect "
-                        "(verdict one: it has to be loud): %r"
-                        % (data["log"],))
-        self.assertFalse(data["edit_unchanged"])
-        self.assertNotEqual(data["edit_before_sha256"], data["edit_after_sha256"],
-                            "the injection wrote a key, yet the two digests this dump named are equal")
-        self.assertEqual(data["edit_records_after"], 1)
-        wrote = [s for s in data["requests"] if s["wrote_edit"]]
-        self.assertEqual([s["frame"] for s in wrote], [2])
-        #   "那一帧变没变"由身份回答：注入写下的那个键让编辑版本动了，所以第二次走到第 2 帧时的身份
-        #   带着另一个编辑版本（同一个帧号、另一份编辑数据）。
-        versions = []
-        for request in data["requests"]:
-            version = edit_version_of(request["frame_identity"])
-            self.assertIsNotNone(version, "a request carries no edit version in its identity: %r"
-                                 % (request["frame_identity"],))
-            versions.append((request["frame"], version))
-        revisits = [version for frame, version in versions if frame == 2]
-        self.assertGreaterEqual(len(revisits), 2, "frame 2 was not visited twice: %r" % (versions,))
-        self.assertGreater(revisits[-1], revisits[0],
-                           "frame 2 came out of a scrub that WROTE a key, yet its identity's edit version did"
-                           " not move (%r -> %r): the frame that changed is not named as another one"
-                           % (revisits[0], revisits[-1]))
-        self.assertTrue(any(s["frame_mismatch"] for s in data["requests"]),
-                        "not one request reports frame_mismatch although frame 2 came out with another pose"
-                        " watermark the second time it was reached: %s" % text_of(proc))
-        rewritten = [s for s in data["requests"] if s["frame_mismatch"]]
-        self.assertEqual([s["frame"] for s in rewritten], [2],
-                         "the guard blamed another frame than the one the injection wrote at: %r"
-                         % ([s["frame"] for s in rewritten],))
-        self.assertIn("pose watermark differs", "\n".join(data["log"]),
-                      "the violation line does not say which watermark moved: %r" % (data["log"][-3:],))
-        self.assertFalse(any(s["cache_mismatch"] for s in data["requests"]),
-                         "the cache was blamed for handing back another frame while this run only wrote: %s"
-                         % text_of(proc))
-
 
 class CacheCorruptionProofTest(unittest.TestCase):
-    def test_corrupted_cache_returns_the_previous_frame_and_is_caught(self):
-        proc, data = timeline_dump("cache-corrupt", "--play", "0-8",
-                                   env={"MMDM_TIMELINE_CACHE_CORRUPT": "off-by-one"})
-        self.assertEqual(proc.returncode, 1, "handing back the previous frame from the cache did not go red: %s" % text_of(proc))
-        self.assertIsNotNone(data)
-        self.assertTrue(any("$MMDM_TIMELINE_CACHE_CORRUPT=off-by-one" in line and "TEST INJECTION" in line
-                            for line in data["log"]),
-                        "no line named that this is a test injection with a [WARN] while the injection was in effect "
-                        "(verdict one: it has to be loud): %r"
-                        % (data["log"],))
-        self.assertTrue(any(s["cache_mismatch"] for s in data["requests"]))
-        #   缓存交回的那一份是谁：命中那一格自己记着它交的是哪一帧（cached_identity），所以"第 1 帧拿到了
-        #   第 0 帧的数据"这件事由产品自报的两格判，不比字节。
-        self.assertEqual(sample_of(data, 1)["cached_identity"], sample_of(data, 0)["frame_identity"],
-                         "frame 1 did not become the data of frame 0 after the off-by-one injection -- that "
-                         "counter-evidence measured nothing (it handed back %r, frame 0 is %r)"
-                         % (sample_of(data, 1)["cached_identity"], sample_of(data, 0)["frame_identity"]))
-        self.assertNotEqual(sample_of(data, 1)["cached_identity"], sample_of(data, 1)["frame_identity"],
-                            "the wrong-frame hit handed back the identity of the frame it was asked for, so"
-                            " nothing was handed back wrongly")
-        handed = sample_of(data, 1)
-        self.assertEqual(handed["cached_frame"], 0,
-                         "the wrong-frame hit does not name the frame whose data it handed back: %r"
-                         % (handed["cached_frame"],))
-        self.assertEqual(handed["pose_sha256"], sample_of(data, 0)["pose_sha256"],
-                         "the wrong-frame hit handed back an identity of frame %r but another frame's pose"
-                         " watermark (%r vs %r)"
-                         % (handed["cached_frame"], handed["pose_sha256"], sample_of(data, 0)["pose_sha256"]))
-        proc_direct, direct = timeline_dump("cache-corrupt-direct", "--scrub", "1")
-        self.assertEqual(proc_direct.returncode, 0, text_of(proc_direct))
-        self.assertNotEqual(sample_of(data, 1)["cached_identity"], sample_of(direct, 1)["frame_identity"])
-
     def test_without_injection_variables_the_output_is_the_clean_one(self):
         proc, data = timeline_dump("cache-clean", "--play", "0-8")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertFalse(any(s["cache_mismatch"] for s in data["requests"]))
-        self.assertEqual(data["cache_corrupt"], "none")
         self.assertEqual(data["time_base"], TIME_BASE_INTEGER)
-        self.assertEqual(data["write_edit"], "none")
         self.assertEqual(data["edit_records_after"], 0)
         self.assertFalse(any("TEST INJECTION" in line for line in data["log"]),
                          "no injection variable was set, yet the this-is-a-test-injection WARN appeared: %r" % (data["log"],))

@@ -666,26 +666,6 @@ class ScrubbingTest(ProbeCase):
         self.assertEqual(time["frame"], str(FIXTURE_END), time["raw"])
         self.assertEqual(time["playing"], "0", time["raw"])
 
-    def test_the_live_end_follows_the_edit(self):
-        model = os.path.relpath(gt.require_miku(), ROOT)
-        tail = "assets/fixtures/shrinkable-tail.vmd"
-        opened = [call(name, **params) for name, params in door(model, tail)]
-        clean = run_probe(*(opened + [call("set_frame", frame=0)]))
-        self.assertEqual(clean.returncode, 0, text_of(clean))
-        shrunk = run_probe(*(opened + [call("set_frame", frame=0)]),
-                           env={"MMDM_TIMELINE_SHRINK_LAST_FRAME": "1"})
-        self.assertEqual(shrunk.returncode, 0, text_of(shrunk))
-        before = timelines(clean)[3]
-        after = timelines(shrunk)[3]
-        self.assertEqual(before["end"], before["load_end"],
-                         "with no edit the two last frames must be identical (the old semantics did not change on the 'no edit' side): %s" % before["raw"])
-        self.assertEqual(before["end"], "620", before["raw"])
-        self.assertEqual(after["end"], "615",
-                         "after the edit deletes the last frame's keys, the widget's visible range must follow the **live** range (615): %s" % after["raw"])
-        self.assertEqual(after["load_end"], "615", after["raw"])
-        self.assertLess(int(after["end"]), int(before["end"]),
-                        "after the edit deletes the last frame's keys the range did not change at all: %s" % after["raw"])
-
     def test_a_real_character_and_a_real_motion_follow_the_scrub(self):
         model = os.path.relpath(gt.require_miku(), ROOT)
         motion = os.path.relpath(gt.require_lamb(), ROOT)

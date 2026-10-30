@@ -50,11 +50,10 @@ TMP = tmp_root.tmp_dir("t277-an-empty-scene")
 CLI = os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
-PAD_SWITCH = "MMDM_PROJECT_PAD_AN_EMPTY_SCENE"
 #   调用者环境里带着的注入会让被测的那条路变成另一条；本模块判的是普通路径。
 INJECTIONS = ("MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS",
               "MMDM_RESTORE_BYPASS", "MMDM_TAKEOVER_BYPASS", "MMDM_TIMELINE_CACHE_CORRUPT",
-              "MMDM_TIMELINE_TIME_BASE", "MMDM_GIZMO_FLIP_AXIS", "MMDM_GIZMO_IGNORE_CONSTRAINT", PAD_SWITCH,
+              "MMDM_TIMELINE_TIME_BASE", "MMDM_GIZMO_FLIP_AXIS", "MMDM_GIZMO_IGNORE_CONSTRAINT",
               "MMDM_WINDOW_NO_FRAME_CACHE")
 CURRENT_MODEL_CELLS = ("model_index", "model_identity")
 
@@ -383,35 +382,7 @@ class AnEmptySceneIsAProject(unittest.TestCase):
                              "%s carries the constraint-graph cells %r in a session that holds no model: the cell"
                              " has to be ABSENT: %s" % (where, found, json.dumps(answer, sort_keys=True)[:1200]))
 
-    def test_8_putting_the_pad_back_makes_the_round_trip_red(self):
-        #   这一跑把"空就补一份"塞回存盘：产品里那一句就是今天的那句（$MMDM_PROJECT_PAD_AN_EMPTY_SCENE=1）。
-        padded = Port(label="t277-padded", env={PAD_SWITCH: "1"})
-        try:
-            made = padded.ask_json({"op": "run_operator", "operator": "new_project", "context": "invoke"})
-            self.assertTrue(made.get("ok"), "new project was refused in the padded run: %s"
-                            % json.dumps(made, sort_keys=True)[:800])
-            path, answer = self.save_the_empty_project("padded", padded)
-        finally:
-            try:
-                padded.close()
-            except Exception:
-                pass
-        self.assertTrue(os.path.isfile(path), "the padded run wrote no project file at %s" % path)
-        models = model_segments(path)
-        self.assertEqual(len(models), 1,
-                         "with the pad put back the file should hold the invented model, and it holds %d:"
-                         " the counter-arm cannot tell the two apart" % len(models))
-        self.ask("new_project")
-        honest, answer = self.save_the_empty_project("counter-arm-honest", self.port)
-        self.assertTrue(answer.get("ok"), "the honest save of the empty project was refused: %s"
-                        % json.dumps(answer, sort_keys=True)[:800])
-        problems = round_trip_problems("the counter-arm", honest, path, True, True)
-        self.assertTrue(problems, "the pad produces a different file and the round-trip criterion is still green:"
-                                  " it spins on nothing")
-        joined = "\n".join(problems)
-        self.assertIn("model object", joined,
-                      "the round-trip criterion went red without naming the invented model: %r" % (problems,))
-
 
 if __name__ == "__main__":
     unittest.main()
+

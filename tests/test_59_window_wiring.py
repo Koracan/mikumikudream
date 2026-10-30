@@ -436,8 +436,7 @@ def the_trigger_all_run():
     answers = ";".join([FIXTURE_MODEL, FIXTURE_MOTION, project,
                         os.path.join(TMP, "trigger-all-baked.vmd")])
     proc = run_script_probe(*calls,
-                            env={"MMDM_TIMELINE_SHRINK_LAST_FRAME": "1",
-                                 "MMDM_FILE_DIALOG_ANSWERS": answers})
+                            env={"MMDM_FILE_DIALOG_ANSWERS": answers})
     _TRIGGER_ALL_RUN.update({"proc": proc, "blob": text_of(proc), "calls": calls, "triggers": triggers,
                              "project": project,
                              "saved": os.path.join(TMP, "trigger-all-saved.project.json"),

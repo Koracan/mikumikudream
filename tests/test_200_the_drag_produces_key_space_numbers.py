@@ -295,29 +295,6 @@ class TheDragProducesKeySpaceNumbers(unittest.TestCase):
                   "the key's quaternion is not the world axis taken back into the parent's frame")
         print("[t200] F: world x at %r -> key %r (expected %r)" % (angle, got, expected))
 
-    def test_G_the_arm_that_flips_the_axis_does_not_answer_like_the_correct_one(self):
-        text, correct = drag("drag-half-control.json", HALF_TURN,
-                             "drag:translate_x:world:axis:0:%r,%r:%r,%r")
-        self.assertTrue(correct["ok"], text)
-        start = correct["drag"]["start"]["translate"]
-        self.assertLess(correct["transform"]["translate"][0] - start[0], 0.0, text)
-        flipped_text, flipped = drag("drag-half-flipped.json", HALF_TURN,
-                                    "drag:translate_x:world:axis:0:%r,%r:%r,%r",
-                                    env_overrides={"MMDM_GIZMO_FLIP_AXIS": "x"})
-        answered_the_same = flipped["ok"] and (flipped["transform"]["translate"][0] - start[0]) < 0.0
-        self.assertFalse(answered_the_same,
-                         "the arm whose handle axis was flipped answered the same numbers as the correct arm:"
-                         " this criterion cannot tell the two apart | %s" % flipped_text)
-        print("[t200] G: flipped arm ok=%r (the correct arm's key x is negative)" % flipped["ok"])
-
-
-GAUGE = re.compile(r"^\[GIZMO\] window op (?P<index>\d+) gizmo_digest=(?P<digest>\S+) ")
-PIXEL_OF = re.compile(r"^\[PIXEL-OF\] window op (?P<index>\d+) ok=(?P<ok>[01]) bone=(?P<bone>-?\d+) .*?"
-                      r"world=\((?P<x>[-0-9.eE+]+), (?P<y>[-0-9.eE+]+), (?P<z>[-0-9.eE+]+)\) .*?"
-                      r"pixel=\((?P<px>[-0-9.]+),(?P<py>[-0-9.]+)\)")
-
-LAUNCHES = {}
-
 
 def call(the_operator, **params):
     return ", ".join(["%r" % the_operator] + ["%s=%r" % (key, value) for key, value in sorted(params.items())])

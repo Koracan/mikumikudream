@@ -289,18 +289,6 @@ class TheAssemblyWritesOneInstanceTest(unittest.TestCase):
 class TheWholeBatchIdentityGoesRedTest(unittest.TestCase):
     """四、五：反证两臂 —— 逐实例身份退回整批号（产品级注入），与改过一份读数。"""
 
-    def test_the_injection_that_uses_the_batch_number_is_red(self):
-        control = a_run(with_edit=True)
-        injected = a_run(with_edit=True, injection=True)
-        red = one_instance_problems(injected, "the injected run")
-        self.assertTrue(red, "one model's pose moving still writes every instance's vertex stream and no judgement"
-                             " says so: the per-instance identity is judged by nothing")
-        self.assertIn("model", " ".join(red))
-        self.assertEqual(one_instance_problems(control, "the good run"), [],
-                         "the control arm is not green: the counter-proof would spin on nothing")
-        print("[T307] C: injected rows=%r skins=%r -> %s"
-              % (injected["third"]["rows"], injected["third"]["skins"], red[0][:200]))
-
     def test_a_doctored_reading_of_model_0_is_red(self):
         good = a_run(with_edit=True)
         doctored = dict(good)

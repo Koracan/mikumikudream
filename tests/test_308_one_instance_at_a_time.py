@@ -301,19 +301,6 @@ class OneInstanceAtATimeTest(unittest.TestCase):
                  self.measured["second"]["allocations"], self.measured["third"]["allocations"],
                  self.measured["third"]["rows"]))
 
-    def test_the_batch_identity_injection_is_red(self):
-        control = the_edit_run()
-        injected = the_edit_run(injection=True)
-        red = one_write_problems(injected, "the injected run")
-        self.assertTrue(red, "one model's pose moving still writes every instance's vertex stream and no judgement"
-                             " says so")
-        self.assertIn("model 0", " ".join(red))
-        self.assertEqual(one_write_problems(control, "the good run"), [],
-                         "the control arm is not green: the counter-proof would spin on nothing")
-        print("[T308] B: injected writes %r -> %r, allocations %r -> %r -> %s"
-              % (injected["second"]["writes"], injected["third"]["writes"], injected["second"]["allocations"],
-                 injected["third"]["allocations"], red[0][:200]))
-
     def test_a_doctored_pool_reading_is_red(self):
         good = the_edit_run()
         doctored = dict(good)

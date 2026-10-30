@@ -214,17 +214,6 @@ class TheBeatSaysHowManyVertexStreamsItWroteTest(unittest.TestCase):
 class TheWholeBatchIdentityGoesRedTest(unittest.TestCase):
     """三、四：反证两臂。"""
 
-    def test_the_batch_identity_injection_is_red(self):
-        control = a_run()
-        injected = a_run(injection=True)
-        red = the_beat_problems(injected, "the injected run", 1)
-        self.assertTrue(red, "one model's pose moving still writes every instance's stream and this cell does not"
-                             " say so")
-        self.assertEqual(the_beat_problems(control, "the good run", 1), [],
-                         "the control arm is not green: the counter-proof would spin on nothing")
-        print("[T309] C: injected written=%r (rows %r) -> %s"
-              % (injected["third"]["written"], injected["third"]["rows"], red[0][:200]))
-
     def test_a_doctored_cell_is_red(self):
         good = a_run()
         doctored = dict(good)
