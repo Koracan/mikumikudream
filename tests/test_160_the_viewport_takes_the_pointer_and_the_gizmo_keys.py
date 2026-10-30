@@ -58,7 +58,7 @@ INJECTIONS = ("MMDM_GIZMO_HIT_NEAREST", "MMDM_GIZMO_FLIP_AXIS", "MMDM_GIZMO_IGNO
 STEP = re.compile(r"^\[STEP\] window op (?P<index>\d+) (?P<op>.+?) ok=(?P<ok>[01]) status=(?P<status>\S+) "
                   r"action=(?P<action>\S+) command=(?P<command>\S+)")
 GIZMO = re.compile(r"^\[GIZMO\] window op (?P<index>\d+) gizmo_digest=(?P<digest>\S+) .*?"
-                   r"edit_attempted=(?P<attempted>[01]) edit_wrote=(?P<wrote>[01]) edit_bypassed=(?P<bypassed>[01]) "
+                   r"edit_attempted=(?P<attempted>[01]) edit_wrote=(?P<wrote>[01]) "
                    r"edit_operator=(?P<operator>\S+) edit_translation=(?P<translation>[01]) "
                    r"edit_rotation=(?P<rotation>[01])")
 PIXEL_OF = re.compile(r"^\[PIXEL-OF\] window op (?P<index>\d+) ok=(?P<ok>[01]) bone=(?P<bone>-?\d+) "

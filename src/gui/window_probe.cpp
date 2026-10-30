@@ -378,7 +378,7 @@ void print_gizmo_evidence(mmdm::gui::MainWindow &window, std::size_t index, cons
     std::printf(
         "[GIZMO] window op %zu gizmo_digest=%s conclusion_digest=%s digest_same=%d "
         "gizmo_upload=%s conclusion_upload=%s upload_same=%d edit_attempted=%d edit_wrote=%d "
-        "edit_bypassed=%d edit_operator=%s edit_translation=%d edit_rotation=%d "
+        "edit_operator=%s edit_translation=%d edit_rotation=%d "
         "handles_selected=%d handles_can_translate=%d handles_can_rotate=%d handles_families_drawn=%d "
         "handles_translate_drawn=%d handles_rotate_drawn=%d handles_translate_count=%d"
         " handles_rotate_count=%d edit_projection=%d edit_fixed_axis=%s edit_kept_degrees=%s"
@@ -386,7 +386,7 @@ void print_gizmo_evidence(mmdm::gui::MainWindow &window, std::size_t index, cons
         index, gizmo_digest.empty() ? "-" : gizmo_digest.c_str(), named_digest.empty() ? "-" : named_digest.c_str(),
         digest_same ? 1 : 0, gizmo_upload.empty() ? "-" : gizmo_upload.c_str(),
         outcome.upload_identity.empty() ? "-" : outcome.upload_identity.c_str(), upload_same ? 1 : 0,
-        outcome.edit_attempted ? 1 : 0, outcome.edit_wrote ? 1 : 0, outcome.edit_bypassed ? 1 : 0,
+        outcome.edit_attempted ? 1 : 0, outcome.edit_wrote ? 1 : 0,
         outcome.edit_operator.empty() ? "-" : outcome.edit_operator.c_str(), outcome.edit_has_translation ? 1 : 0,
         outcome.edit_has_rotation ? 1 : 0, handles.reading.selected, handles.reading.can_translate,
         handles.reading.can_rotate, handles.reading.families_drawn, handles.reading.translate_drawn ? 1 : 0,
@@ -830,7 +830,6 @@ void copy_the_records_the_call_left(mmdm::gui::AppSession &session, const mmdm::
     if (write_back.generation != call.write_back_generation_before) {
         outcome->edit_attempted = write_back.attempted;
         outcome->edit_wrote = write_back.wrote;
-        outcome->edit_bypassed = write_back.bypassed;
         outcome->edit_operator = write_back.operator_name;
         outcome->edit_has_translation = write_back.has_translation;
         outcome->edit_has_rotation = write_back.has_rotation;

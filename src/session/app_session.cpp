@@ -778,8 +778,6 @@ bool the_session_is_the_one_it_acts_on(const AppOutcome &outcome) {
 
 namespace {}
 
-void AppSession::let_this_call_lose_its_line(const std::string &the_operator_name) { (void)the_operator_name; }
-
 AppOutcome AppSession::finish(AppOutcome outcome, TheCallWrites it_writes) {
     const auto compose = [&outcome]() {
         return std::string(outcome.ok ? "[OK]" : "[FAIL]") + " " + outcome.command + ": " + outcome.message + " | " +

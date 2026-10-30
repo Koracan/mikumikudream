@@ -243,7 +243,6 @@ cpu_render::RenderImage OffscreenFrame::draw(const RhiRequest &backend, const cp
     image.rgba8.assign(readback.data.begin(), readback.data.end());
     facts_.bone_overlay_beats = core_.bone_overlay_reading().beats;
     facts_.bone_overlay_rebuilds = core_.bone_overlay_reading().rebuilds;
-    facts_.bone_overlay_expanded_vertices = core_.bone_overlay_reading().expanded_vertices;
     facts_.bone_overlay_capacity_bytes = core_.bone_overlay_reading().capacity_bytes;
     image.facts = facts_;
     //   这一帧是哪块设备画的，由画它的那个设备说：表里那两格说的是"这一版有它"，不是"这一台是它"。

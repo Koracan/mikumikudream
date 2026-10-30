@@ -131,7 +131,7 @@ GIZMO = re.compile(
     r"conclusion_digest=(?P<conclusion_digest>\S+) digest_same=(?P<digest_same>[01]) "
     r"gizmo_upload=(?P<gizmo_upload>\S+) conclusion_upload=(?P<conclusion_upload>\S+) "
     r"upload_same=(?P<upload_same>[01]) edit_attempted=(?P<edit_attempted>[01]) "
-    r"edit_wrote=(?P<edit_wrote>[01]) edit_bypassed=(?P<edit_bypassed>[01]) "
+    r"edit_wrote=(?P<edit_wrote>[01]) "
     r"edit_operator=(?P<edit_operator>\S+) edit_translation=(?P<edit_translation>[01]) "
     r"edit_rotation=(?P<edit_rotation>[01])(?: .*)?$")
 STATE_FIELD = re.compile(r"(?P<key>[a-z_]+)=(?P<value>'[^']*'|\S+)")

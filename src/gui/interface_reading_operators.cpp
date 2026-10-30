@@ -153,7 +153,7 @@ OperatorResult the_upload_ledger(const Params &params, InteractionContext &ctx) 
     //   这一拍写了几份实例的顶点流：装配那条记录的长度（与 skin_count 同一处记录，不是第二个计数器）。
     const std::size_t written_streams = viewport != nullptr ? viewport->scene().written_instances.size() : 0;
     const std::size_t asset_geometry_hits = viewport != nullptr ? viewport->scene().asset_geometry_hits : 0;
-    //   骨骼叠加层那四格：它们数在每一次绘制里，不住在上传记录里，所以从那一层自己手上取。
+    //   骨骼叠加层那三格：它们数在每一次绘制里，不住在上传记录里，所以从那一层自己手上取。
     const BoneOverlayReading overlay = viewport != nullptr ? viewport->overlay_reading() : BoneOverlayReading();
     const long long asset_parses = mmdm::model_parses();
     //   这一拍那几格（新建了几个缓冲、传了多少字节、凭什么跳过）跟着最后那一条记录走。
@@ -198,7 +198,6 @@ OperatorResult the_upload_ledger(const Params &params, InteractionContext &ctx) 
         ",\"uploaded_morph_weight_bytes\":" + json::integer(static_cast<long long>(facts.uploaded_morph_weight_bytes)) +
         ",\"bone_overlay_beats\":" + json::integer(static_cast<long long>(overlay.beats)) +
         ",\"bone_overlay_rebuilds\":" + json::integer(static_cast<long long>(overlay.rebuilds)) +
-        ",\"bone_overlay_expanded_vertices\":" + json::integer(static_cast<long long>(overlay.expanded_vertices)) +
         ",\"bone_overlay_capacity_bytes\":" + json::integer(static_cast<long long>(overlay.capacity_bytes)) +
         ",\"skipped\":" + json::quote(facts.skipped) + "}";
     const std::string the_uploads_sentence =
@@ -239,11 +238,10 @@ OperatorResult the_upload_ledger(const Params &params, InteractionContext &ctx) 
                    " uploaded_morph_weight_bytes=" + std::to_string(facts.uploaded_morph_weight_bytes) +
                    " bone_overlay_beats=" + std::to_string(overlay.beats) +
                    " bone_overlay_rebuilds=" + std::to_string(overlay.rebuilds) +
-                   " bone_overlay_expanded_vertices=" + std::to_string(overlay.expanded_vertices) +
                    " bone_overlay_capacity_bytes=" + std::to_string(overlay.capacity_bytes) +
-                   " (the bone overlay's own count: how many beats it drew, how many times the CPU expanded its"
-                   " stream, how many vertices that expansion wrote, and how many bytes its two dynamic vertex"
-                   " buffers hold - a beat whose inputs did not change rebuilds nothing)"
+                   " (the bone overlay's own count: how many beats it drew, how many times it rebuilt its"
+                   " stream, and how many bytes its two dynamic vertex buffers hold - a beat whose inputs did not"
+                   " change rebuilds nothing)"
                    " skipped=" +
                    facts.skipped));
 

@@ -89,10 +89,9 @@ struct RenderFacts {
     std::size_t pipelines = 0;
     //   资产几何（索引流）真的传上设备的那几张：同一台设备同一份资产只该有这么一张。
     std::size_t static_geometry_uploads = 0;
-    //   骨骼叠加层那一拍自己的四格：画了几次、重建了几次、展开时 CPU 写了几个顶点、两块动态缓冲多大。
+    //   骨骼叠加层那一拍自己的三格：画了几次、重建了几次、两块动态缓冲多大。
     std::size_t bone_overlay_beats = 0;
     std::size_t bone_overlay_rebuilds = 0;
-    std::size_t bone_overlay_expanded_vertices = 0;
     std::size_t bone_overlay_capacity_bytes = 0;
 };
 

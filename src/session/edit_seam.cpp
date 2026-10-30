@@ -427,7 +427,6 @@ std::string edit_outcome_json(const EditOutcome &outcome) {
            ",\"carrier_problem\":" + json::quote(outcome.carrier_problem) +
            ",\"wrote_edit\":" + std::string(outcome.wrote_edit ? "true" : "false") +
            ",\"changed\":" + std::string(outcome.changed ? "true" : "false") +
-           ",\"bypassed\":" + std::string(outcome.bypassed ? "true" : "false") +
            ",\"product_bytes\":" + json::integer(static_cast<long long>(outcome.product_bytes)) +
            ",\"product_sha256\":" + json::quote(outcome.product_sha256) +
            ",\"product_error\":" + json::quote(outcome.product_error) + ",\"log\":" + json::quote(outcome.log) + "}";

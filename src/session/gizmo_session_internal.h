@@ -26,7 +26,6 @@ namespace gizmo_session_detail {
 
 Vec3 camera_forward(const CameraParameters &camera, float aspect);
 const std::vector<ModelEvaluation> &edit_pose_pass(TimelineSession &session);
-bool env_bool(const char *name, bool *out);
 std::string float_text(float value);
 std::string gesture_scope_note_text(bool the_gesture_rotates, std::size_t skipped, const std::string &why,
                                     std::size_t applied);

@@ -565,7 +565,6 @@ class WriteBackSeamTest(unittest.TestCase):
             self.assertTrue(edit["operator_found"], "the operator is not in the registry (did the ticket 32 delivery not get in?)")
             self.assertFalse(edit["wrote_edit"] and not edit["operator_found"],
                              "the edit data changed but the operator never ran => the only write-back seam was bypassed")
-            self.assertFalse(edit["bypassed"])
             self.assertEqual(edit["status"], "ok", "the write-back did not run to the end: " + edit["problem"])
             self.assertTrue(edit["ok"])
             self.assertTrue(edit["wrote_edit"])

@@ -469,7 +469,6 @@ AppOutcome run_the_operator_call(AppSession &session, WindowSessionAccess &bindi
     if (write_back.generation != write_back_before) {
         outcome.edit_attempted = write_back.attempted;
         outcome.edit_wrote = write_back.wrote;
-        outcome.edit_bypassed = write_back.bypassed;
         outcome.edit_operator = write_back.operator_name;
         outcome.edit_has_translation = write_back.has_translation;
         outcome.edit_has_rotation = write_back.has_rotation;
@@ -672,7 +671,6 @@ mmdm::CallStatus WindowSessionAccess::run_the_operator(const std::string &operat
         window_->set_the_call_depth(depth_before + 1);
     the_answer_was_the_verdict_ = false;
     if (the_outermost_call && session_ != nullptr) {
-        session_->let_this_call_lose_its_line(operator_name);
         if (window_ != nullptr)
             window_->forget_the_lines_its_inner_calls_landed();
         lines_landed_by_the_calls_it_made_ = 0;

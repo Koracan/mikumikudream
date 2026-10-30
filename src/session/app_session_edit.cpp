@@ -1051,7 +1051,6 @@ void AppSession::fill_edit(AppOutcome *outcome, const GizmoOpResult &result) {
     outcome->edit_attempted = result.edit.attempted;
     outcome->edit_ok = result.edit.ok;
     outcome->edit_wrote = result.edit.wrote_edit;
-    outcome->edit_bypassed = result.edit.bypassed || result.takeover.bypassed;
     outcome->edit_bone = result.bone_name;
     outcome->edit_bone_index = result.bone;
     outcome->edit_frame = result.frame;
@@ -1067,7 +1066,6 @@ void AppSession::fill_edit(AppOutcome *outcome, const GizmoOpResult &result) {
         write_back_.generation += 1;
         write_back_.attempted = outcome->edit_attempted;
         write_back_.wrote = outcome->edit_wrote;
-        write_back_.bypassed = outcome->edit_bypassed;
         write_back_.operator_name = outcome->edit_operator;
         write_back_.has_translation = outcome->edit_has_translation;
         write_back_.has_rotation = outcome->edit_has_rotation;

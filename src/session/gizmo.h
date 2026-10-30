@@ -55,10 +55,6 @@ struct GizmoDragRequest {
     GizmoTransform start;
     Ray start_ray;
     float snap = 0.0f;
-
-    std::string flip_axis;
-    bool ignore_constraint = false;
-    std::string injected_seams;
     //  绕这一根世界轴转：只有骨自己写下了固定轴、而这一次手势没点名轴时才有人填（零向量 = 手柄说）。
     Vec3 turn_around;
 };
@@ -66,7 +62,6 @@ struct GizmoDragRequest {
 struct GizmoDragOutcome {
     bool ok = false;
     std::string error;
-    std::string violation;
     //   收尾产出的是世界空间的那一个增量：平移是位移向量，旋转是绕世界轴 axis 转 angle。
     bool rotates = false;
     Vec3 world_translate;
@@ -173,14 +168,10 @@ struct GizmoHandleDrawing {
     GizmoHandleGeometry rotate;
 };
 
-//  反证缝：让两族永远都画（选择里一根都做不到也一样），第一条判据必须红。
-bool gizmo_draw_all_handles_injection_active(std::string *warn_line);
-
 struct GizmoHandleHit {
     bool attempted = false;
     bool ok = false;
     std::string error;
-    std::string violation;
     float px = 0.0f, py = 0.0f;
     GizmoHandleMode mode = GizmoHandleMode::Translate;
     std::string mode_name;
@@ -197,14 +188,11 @@ struct GizmoHandleHit {
     float distance = -1.0f;
     int winner_index = -1;
     int degenerate_count = 0;
-    bool injected = false;
     std::vector<GizmoHitCandidate> candidates;
 };
 
 GizmoHandleHit decide_handle_hit_core(const GizmoHitRequest &request, const std::vector<GizmoHitCandidate> &candidates,
                                       bool ignore_tolerance);
-
-bool gizmo_hit_injection_active(std::string *warn_line);
 
 GizmoHandleHit gizmo_hit_handle(const GizmoHitRequest &request, float px, float py);
 

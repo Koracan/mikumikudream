@@ -216,21 +216,6 @@ bool parse_quat_text(const std::string &text, Quat *out, std::string *error) {
     return true;
 }
 
-bool env_bool(const char *name, bool *out) {
-    const char *text = mmdm::environment(name);
-    if (text == nullptr || *text == '\0')
-        return false;
-    if (std::strcmp(text, "1") == 0 || std::strcmp(text, "true") == 0) {
-        *out = true;
-        return true;
-    }
-    if (std::strcmp(text, "0") == 0 || std::strcmp(text, "false") == 0) {
-        *out = false;
-        return true;
-    }
-    return false;
-}
-
 std::string vec3_values_to_text(const Vec3 &value) {
     return float_text(value.x) + ", " + float_text(value.y) + ", " + float_text(value.z);
 }
@@ -1017,7 +1002,7 @@ void GizmoSession::capture_upload_before(GizmoOpResult &result) {
 
 //  这一族画不画：选择里至少一根骨能做到它才画。控制器不是骨（它自己不带这两个位，两个手势对它都成立），
 //  所以选中控制器时两族都画——与上一批一样点得中。读的是与手势判定同一处的那两个位。
-GizmoHandleFamilyReading GizmoSession::the_families_to_draw(bool forced) const {
+GizmoHandleFamilyReading GizmoSession::the_families_to_draw() const {
     GizmoHandleFamilyReading reading;
     const ModelInstance *model = the_model();
     if (model != nullptr) {
@@ -1032,21 +1017,15 @@ GizmoHandleFamilyReading GizmoSession::the_families_to_draw(bool forced) const {
         }
     }
     const bool the_controller_carries_no_bit = selection_.bones.empty() && !selection_.controller.empty();
-    reading.translate_drawn = forced || the_controller_carries_no_bit || reading.can_translate > 0;
-    reading.rotate_drawn = forced || the_controller_carries_no_bit || reading.can_rotate > 0;
+    reading.translate_drawn = the_controller_carries_no_bit || reading.can_translate > 0;
+    reading.rotate_drawn = the_controller_carries_no_bit || reading.can_rotate > 0;
     reading.families_drawn = (reading.translate_drawn ? 1 : 0) + (reading.rotate_drawn ? 1 : 0);
     return reading;
 }
 
 GizmoHandleDrawing GizmoSession::drawn_handles() {
-    std::string injection_note;
-    const bool forced = gizmo_draw_all_handles_injection_active(&injection_note);
-    if (forced && !handles_injection_noted_) {
-        note(injection_note);
-        handles_injection_noted_ = true;
-    }
     GizmoHandleDrawing out;
-    out.reading = the_families_to_draw(forced);
+    out.reading = the_families_to_draw();
     std::string why;
     if (out.reading.translate_drawn) {
         out.translate = handle_geometry(GizmoHandleMode::Translate, &why);

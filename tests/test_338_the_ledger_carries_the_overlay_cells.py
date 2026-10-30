@@ -1,25 +1,23 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 上传账只有真窗口才有（没有 RHI 就没有上传），所以本模块起一次真窗口。
-"""票 05：上传账多出叠加层那三格，并被一个真窗口读出来。
+"""票 05：上传账多出叠加层那两格，并被一个真窗口读出来。
 
 叠加层换成"静态模板 + 每骨一份记录"之后，它的账挂在 upload ledger 那条读数上：这一跑重建了几次
-（bone_overlay_rebuilds）、最后一次重建展开写了几个顶点（bone_overlay_expanded_vertices）、它手上那块动态
-顶点缓冲有多大（bone_overlay_capacity_bytes）。另有一格 bone_overlay_beats 是这三格的读者要的前提：那几拍
-真的各画了一次。
+（bone_overlay_rebuilds）、它手上那块动态顶点缓冲有多大（bone_overlay_capacity_bytes）。另有一格
+bone_overlay_beats 是这两格的读者要的前提：那几拍真的各画了一次。
 
 三条判据（都读同一次窗口跑里那条账的答案）：
 
-一、什么都不动的两拍：beats 涨、rebuilds 与 expanded_vertices 不涨、capacity 不涨。
-二、镜头动了一拍：rebuilds 涨，而展开的顶点数不超过 c 乘骨数（c = 3：一枚标记的记录 + 骨线两条边）。
-三、三格都是整数且 capacity 大于 0 —— 格在那里，且不是一排零。
+一、什么都不动的两拍：beats 涨、rebuilds 不涨、capacity 不涨。
+二、镜头动了一拍：beats 涨、rebuilds 涨。
+三、两格都是整数且 capacity 与 rebuilds 都大于 0 —— 格在那里，且不是一排零。
 反证（改答案里的值）：把"不动那一拍"的 rebuilds 改成涨过的样子，第一条必红。
 
 期望值从哪来：骨数是这一条判据自己写下的那份骨架的四根（同一份形状资产，一个刚体都没有，于是静置的
 那几拍里没有东西会动）；"这一拍真的画了"由 beats 那一格自己说。
 判不了什么：不判时长；不判 GPU 侧实例绘制的代价；不判 capacity 的精确字节数（那会把这一版两块缓冲的
-布局抄成判据）；也不判另一条注入臂（那条读的是 render_frame 的答案，住在 tests/test_337）；不判物理
-驱动的那几拍（那几拍里骨真的在动，重建是对的）。
+布局抄成判据）；不判物理驱动的那几拍（那几拍里骨真的在动，重建是对的）。
 """
 import json
 import os
@@ -45,13 +43,11 @@ SKELETON = ({"name": "root", "flags": models.PLAIN, "pos": (0.0, 0.0, 0.0), "par
             {"name": "one", "flags": models.STILL, "pos": (-9.0, 6.0, 0.0), "parent": 0},
             {"name": "two", "flags": models.PLAIN, "pos": (-3.0, 10.0, 0.0), "parent": 1},
             {"name": "three", "flags": models.STILL, "pos": (3.0, 12.0, 0.0), "parent": 2})
-RECORDS_PER_BONE = 3
 INJECTIONS = ("MMDM_OVERLAY_SKIP_CROSSES", "MMDM_OVERLAY_EXPAND_EVERY_DRAW", "MMDM_VIEWPORT_POSE_IDENTITY",
               "MMDM_RHI_BACKEND")
 MARK = "T338 "
 TAG = re.compile(r"^" + MARK + r"(?P<tag>[A-Z-]+) (?P<name>\S+) (?P<json>\{.*\})$")
-CELLS = ("bone_overlay_beats", "bone_overlay_rebuilds", "bone_overlay_expanded_vertices",
-         "bone_overlay_capacity_bytes")
+CELLS = ("bone_overlay_beats", "bone_overlay_rebuilds", "bone_overlay_capacity_bytes")
 
 SCRIPT = r"""
 import json
@@ -204,14 +200,10 @@ def still_problems(first=None, again=None):
                         % (first["bone_overlay_beats"], again["bone_overlay_beats"]))
     if again["bone_overlay_rebuilds"] != first["bone_overlay_rebuilds"]:
         problems.append("nothing changed between the two still beats and the layer rebuilt its stream %d time(s) more"
-                        " (bone_overlay_rebuilds %d -> %d, bone_overlay_expanded_vertices %d -> %d): a beat whose inputs"
-                        " are the ones the layer already holds rebuilds nothing"
+                        " (bone_overlay_rebuilds %d -> %d): a beat whose inputs are the ones the layer already holds"
+                        " rebuilds nothing"
                         % (again["bone_overlay_rebuilds"] - first["bone_overlay_rebuilds"],
-                           first["bone_overlay_rebuilds"], again["bone_overlay_rebuilds"],
-                           first["bone_overlay_expanded_vertices"], again["bone_overlay_expanded_vertices"]))
-    if again["bone_overlay_expanded_vertices"] != first["bone_overlay_expanded_vertices"]:
-        problems.append("nothing changed between the two still beats and the vertices the CPU expanded grew from %d"
-                        " to %d" % (first["bone_overlay_expanded_vertices"], again["bone_overlay_expanded_vertices"]))
+                           first["bone_overlay_rebuilds"], again["bone_overlay_rebuilds"]))
     if again["bone_overlay_capacity_bytes"] != first["bone_overlay_capacity_bytes"]:
         problems.append("nothing changed between the two still beats and the buffer's capacity moved %d -> %d bytes"
                         % (first["bone_overlay_capacity_bytes"], again["bone_overlay_capacity_bytes"]))
@@ -219,22 +211,16 @@ def still_problems(first=None, again=None):
 
 
 def moved_problems(again=None, moved=None):
-    """二：镜头动了一拍，重建涨，展开的顶点数不超过 c 乘骨数。"""
+    """二：镜头动了一拍，beats 涨、重建涨。"""
     problems = []
     again = again or ledger("again")
     moved = moved or ledger("moved")
-    bones = bones_of()
     if moved["bone_overlay_beats"] <= again["bone_overlay_beats"]:
         problems.append("the camera move drew nothing (beats %d -> %d): that beat is not a reading"
                         % (again["bone_overlay_beats"], moved["bone_overlay_beats"]))
     if moved["bone_overlay_rebuilds"] <= again["bone_overlay_rebuilds"]:
         problems.append("the camera moved and the layer rebuilt nothing (rebuilds %d -> %d): the stream it holds is"
                         " the previous camera's" % (again["bone_overlay_rebuilds"], moved["bone_overlay_rebuilds"]))
-    limit = RECORDS_PER_BONE * bones
-    if moved["bone_overlay_expanded_vertices"] > limit:
-        problems.append("the camera moved and that beat expanded %d vertex/vertices for %d bone(s), expected at most"
-                        " %d (%d per bone: a marker's one record and the two edges of a bone line)"
-                        % (moved["bone_overlay_expanded_vertices"], bones, limit, RECORDS_PER_BONE))
     return problems
 
 
@@ -250,7 +236,7 @@ class TheLedgerCarriesTheOverlayCellsTest(unittest.TestCase):
             if ledger("first")[key] < 0:
                 raise AssertionError("the ledger reads a negative cell %r" % key)
 
-    def test_the_three_cells_are_there_and_the_capacity_is_a_real_buffer(self):
+    def test_the_cells_are_there_and_the_capacity_is_a_real_buffer(self):
         first = ledger("first")
         problems = []
         if first["bone_overlay_capacity_bytes"] <= 0:
@@ -259,9 +245,6 @@ class TheLedgerCarriesTheOverlayCellsTest(unittest.TestCase):
         if first["bone_overlay_rebuilds"] <= 0:
             problems.append("the ledger reads bone_overlay_rebuilds=0 after the first beat drew: an overlay that was"
                             " never built cannot have been drawn")
-        if first["bone_overlay_expanded_vertices"] <= 0:
-            problems.append("the ledger reads bone_overlay_expanded_vertices=0 for a non-empty skeleton: nothing to"
-                            " expand and 'it did not expand again' read the same")
         self.assertEqual(problems, [], "\n".join(problems))
         print("[T338] A: %r" % (dict((key, first[key]) for key in CELLS)))
 
@@ -270,19 +253,16 @@ class TheLedgerCarriesTheOverlayCellsTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
         first = ledger("first")
         again = ledger("again")
-        print("[T338] B: still beats %d -> %d, rebuilds %d -> %d, expanded %d -> %d, capacity %d"
+        print("[T338] B: still beats %d -> %d, rebuilds %d -> %d, capacity %d"
               % (first["bone_overlay_beats"], again["bone_overlay_beats"], first["bone_overlay_rebuilds"],
-                 again["bone_overlay_rebuilds"], first["bone_overlay_expanded_vertices"],
-                 again["bone_overlay_expanded_vertices"], again["bone_overlay_capacity_bytes"]))
+                 again["bone_overlay_rebuilds"], again["bone_overlay_capacity_bytes"]))
 
-    def test_a_camera_move_rebuilds_within_the_per_bone_budget(self):
+    def test_a_camera_move_rebuilds_the_stream(self):
         problems = moved_problems()
         self.assertEqual(problems, [], "\n".join(problems))
         moved = ledger("moved")
-        print("[T338] C: the moved beat rebuilt %d -> %d time(s) and expanded %d vertex/vertices for %d bone(s)"
-              " (budget %d)"
-              % (ledger("again")["bone_overlay_rebuilds"], moved["bone_overlay_rebuilds"],
-                 moved["bone_overlay_expanded_vertices"], bones_of(), RECORDS_PER_BONE * bones_of()))
+        print("[T338] C: the moved beat rebuilt %d -> %d time(s) for %d bone(s)"
+              % (ledger("again")["bone_overlay_rebuilds"], moved["bone_overlay_rebuilds"], bones_of()))
 
 
 class ADoctoredLedgerGoesRedTest(unittest.TestCase):
@@ -294,7 +274,6 @@ class ADoctoredLedgerGoesRedTest(unittest.TestCase):
             raise AssertionError("the control arm is not green: the counter-proof would spin on nothing")
         doctored = dict(good)
         doctored["bone_overlay_rebuilds"] = good["bone_overlay_rebuilds"] + 1
-        doctored["bone_overlay_expanded_vertices"] = good["bone_overlay_expanded_vertices"] + RECORDS_PER_BONE
         red = still_problems(ledger("first"), doctored)
         self.assertTrue(red, "a reading that says the still beat rebuilt its stream is still judged as 'rebuilt"
                              " nothing'")

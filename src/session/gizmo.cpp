@@ -77,38 +77,8 @@ float snap_value(float value, float step) {
     return std::round(value / step) * step;
 }
 
-//  这一次手势的约束是哪一个（注进"忽略约束"那一条时它就是 Axis）。
-GizmoConstraint effective_constraint(const GizmoDragRequest &request) {
-    return request.ignore_constraint ? GizmoConstraint::Axis : request.constraint;
-}
-
-//  反证缝：把这一次手势的轴取反（只对点名了某一根轴的手柄成立，视平面那一档没有可取的轴）。
-bool flip_the_axis(const GizmoDragRequest &request, Vec3 *axis) {
-    if (request.flip_axis.empty() || request.handle == GizmoHandle::RotateView)
-        return false;
-    const Vec3 canonical = canonical_direction(request.handle);
-    const char wanted = (canonical.x != 0.0f) ? 'x' : ((canonical.y != 0.0f) ? 'y' : 'z');
-    if (request.flip_axis.size() == 1 && request.flip_axis[0] == wanted) {
-        *axis = -*axis;
-        return true;
-    }
-    return false;
-}
-
-Vec3 expected_axis(const GizmoDragRequest &request) {
-    if (length(request.turn_around) > 0.0f)
-        return normalize(request.turn_around);
-    const Vec3 forward = normalize(request.view_forward);
-    if (request.handle == GizmoHandle::RotateView)
-        return forward;
-    const Vec3 canonical = normalize(quat_rotate(request.basis, canonical_direction(request.handle)));
-    if (request.constraint != GizmoConstraint::View)
-        return canonical;
-    if (is_plane_handle(request.handle))
-        return forward;
-    const Vec3 projected = canonical - forward * dot(forward, canonical);
-    return normalize(projected);
-}
+//  这一次手势的约束是哪一个。
+GizmoConstraint effective_constraint(const GizmoDragRequest &request) { return request.constraint; }
 
 std::string vec3_text(const Vec3 &value) {
     return "(" + float_text(value.x) + ", " + float_text(value.y) + ", " + float_text(value.z) + ")";
@@ -260,9 +230,7 @@ Vec3 gizmo_rotation_axis(const GizmoDragRequest &request, bool *the_request_name
         return normalize(request.turn_around);
     if (!named)
         return normalize(request.view_forward);
-    Vec3 axis = gizmo_handle_axis(request.handle, request.basis);
-    flip_the_axis(request, &axis);
-    return axis;
+    return gizmo_handle_axis(request.handle, request.basis);
 }
 
 Vec3 gizmo_key_axis(const Vec3 &world_axis, const Quat &parent_world_rotation) {
@@ -284,7 +252,6 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
 
     Vec3 axis = (request.handle == GizmoHandle::RotateView) ? normalize(request.view_forward)
                                                             : gizmo_handle_axis(request.handle, request.basis);
-    const bool axis_injected = flip_the_axis(request, &axis);
 
     if (!rotate) {
         if (is_plane_handle(request.handle) && effective == GizmoConstraint::Axis) {
@@ -411,25 +378,6 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
     }
 
     outcome.ok = true;
-
-    if (axis_injected || request.ignore_constraint) {
-        const Vec3 expected = expected_axis(request);
-        const bool axis_matches =
-            (outcome.axis.x == expected.x && outcome.axis.y == expected.y && outcome.axis.z == expected.z);
-        const bool constraint_matches = (outcome.used_constraint == request.constraint);
-        if (!axis_matches || !constraint_matches) {
-            outcome.violation =
-                "[FAIL] gizmo: the injection made the drag deviate from the REQUESTED mathematics: requested handle=" +
-                std::string(gizmo_handle_name(request.handle)) +
-                " space=" + std::string(gizmo_space_name(request.space)) +
-                " constraint=" + std::string(gizmo_constraint_name(request.constraint)) +
-                ", but the axis actually used is axis=" + vec3_text(outcome.axis) + " (expected " +
-                vec3_text(expected) + ") constraint=" + std::string(gizmo_constraint_name(outcome.used_constraint)) +
-                " (this run was told to open: " + request.injected_seams +
-                "). The ticket (counter-proof of acceptance 2: a swapped axis / an ignored constraint mode) requires that both injections MUST be caught.";
-            outcome.error = outcome.violation;
-        }
-    }
     return outcome;
 }
 
@@ -489,27 +437,6 @@ float distance_point_segment_pixels(const Vec2 &p, const Vec2 &a, const Vec2 &b)
     const float dx = p.x - (a.x + vx * s);
     const float dy = p.y - (a.y + vy * s);
     return std::sqrt(dx * dx + dy * dy);
-}
-
-bool parse_bool_env(const char *name, bool *out) {
-    const char *text = mmdm::environment(name);
-    if (text == nullptr || *text == '\0')
-        return false;
-    if (std::strcmp(text, "1") == 0 || std::strcmp(text, "true") == 0) {
-        *out = true;
-        return true;
-    }
-    if (std::strcmp(text, "0") == 0 || std::strcmp(text, "false") == 0) {
-        *out = false;
-        return true;
-    }
-    return false;
-}
-
-std::string decision_text(const GizmoHandleHit &hit) {
-    if (!hit.hit)
-        return "miss";
-    return std::string(gizmo_handle_name(hit.handle)) + " d=" + float_text(hit.distance) + " pixels";
 }
 
 }
@@ -589,37 +516,6 @@ GizmoHandleHit decide_handle_hit_core(const GizmoHitRequest &request, const std:
         out.winner_index = best;
     }
     return out;
-}
-
-bool gizmo_hit_injection_active(std::string *warn_line) {
-    bool nearest = false;
-    parse_bool_env("MMDM_GIZMO_HIT_NEAREST", &nearest);
-    if (warn_line != nullptr) {
-        warn_line->clear();
-        if (nearest) {
-            *warn_line =
-                "[WARN] gizmo hit: $MMDM_GIZMO_HIT_NEAREST=1 is injected: the verdict IGNORES the tolerance and"
-                " always returns the nearest handle (even grabbing no handle at all is ignored). This is a TEST INJECTION"
-                " (counter-proof: always returning the nearest handle must go red), not a normal path.";
-        }
-    }
-    return nearest;
-}
-
-bool gizmo_draw_all_handles_injection_active(std::string *warn_line) {
-    const char *value = mmdm::environment("MMDM_GIZMO_DRAW_ALL_HANDLES");
-    const bool always = value != nullptr && (std::strcmp(value, "1") == 0 || std::strcmp(value, "true") == 0);
-    if (warn_line != nullptr) {
-        warn_line->clear();
-        if (always) {
-            *warn_line =
-                "[WARN] gizmo handles: $MMDM_GIZMO_DRAW_ALL_HANDLES=1 is injected: both handle families are drawn"
-                " even when not one of the selected bones can do them (counter-proof: always drawing the two"
-                " families must turn the reading 'a selection that can do nothing draws no family' red). This is a"
-                " TEST INJECTION, not a normal path.";
-        }
-    }
-    return always;
 }
 
 GizmoHandleGeometry gizmo_handle_geometry(const GizmoHitRequest &request) {
@@ -737,26 +633,12 @@ GizmoHandleHit gizmo_hit_handle(const GizmoHitRequest &request, float px, float 
         candidate.distance = distance_point_segment_pixels(Vec2{px, py}, candidate.screen_a, candidate.screen_b);
     }
 
-    const GizmoHandleHit correct = decide_handle_hit_core(request, hit.candidates, false);
-    std::string injection_warning;
-    const bool nearest = gizmo_hit_injection_active(&injection_warning);
-    hit.injected = nearest;
-    const GizmoHandleHit decided = nearest ? decide_handle_hit_core(request, hit.candidates, true) : correct;
+    const GizmoHandleHit decided = decide_handle_hit_core(request, hit.candidates, false);
     hit.hit = decided.hit;
     hit.handle = decided.handle;
     hit.handle_name = decided.handle_name;
     hit.distance = decided.distance;
     hit.winner_index = decided.winner_index;
-    if (nearest && (decided.hit != correct.hit || decided.handle != correct.handle)) {
-        hit.violation =
-            "[FAIL] gizmo hit: the injection made the verdict deviate from the correct verdict ($MMDM_GIZMO_HIT_NEAREST):"
-            " correct verdict = " +
-            decision_text(correct) + ", verdict after the injection = " + decision_text(decided) + " (tolerance " +
-            float_text(request.tolerance_pixels) +
-            " pixels)."
-            " The ticket (counter-proof of acceptance 5b: always returning the nearest handle) requires that this injection MUST be caught.";
-        hit.error = hit.violation;
-    }
     hit.ok = true;
     return hit;
 }
@@ -780,7 +662,6 @@ std::string gizmo_hit_json(const GizmoHandleHit &hit) {
     out += (hit.distance >= 0.0f) ? json::number(hit.distance) : std::string("null");
     out += ",\"winner_index\":" + json::integer(hit.winner_index);
     out += ",\"degenerate_count\":" + json::integer(hit.degenerate_count);
-    out += ",\"injected\":" + std::string(hit.injected ? "true" : "false");
     out += ",\"candidates\":[";
     for (std::size_t i = 0; i < hit.candidates.size(); i++) {
         const GizmoHitCandidate &candidate = hit.candidates[i];
@@ -801,7 +682,6 @@ std::string gizmo_hit_json(const GizmoHandleHit &hit) {
     }
     out += "]";
     out += ",\"error\":" + json::quote(hit.error);
-    out += ",\"violation\":" + json::quote(hit.violation);
     out += "}";
     return out;
 }

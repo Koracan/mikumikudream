@@ -72,7 +72,6 @@ std::string render_frame_answer_line(const FrameImageOutcome &outcome) {
            " static_geometry_uploads=" + std::to_string(outcome.facts.static_geometry_uploads) +
            " bone_overlay_beats=" + std::to_string(outcome.facts.bone_overlay_beats) +
            " bone_overlay_rebuilds=" + std::to_string(outcome.facts.bone_overlay_rebuilds) +
-           " bone_overlay_expanded_vertices=" + std::to_string(outcome.facts.bone_overlay_expanded_vertices) +
            " bone_overlay_capacity_bytes=" + std::to_string(outcome.facts.bone_overlay_capacity_bytes);
 }
 
