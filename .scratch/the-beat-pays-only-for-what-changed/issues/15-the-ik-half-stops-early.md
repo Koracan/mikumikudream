@@ -4,7 +4,7 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 只带 model 约束的图：复制整份姿态次数为 0、新建采样器次数为 0（02 那两格）。
 - [ ] 带 controller 约束的图：每个控制器每帧采样恰好 1 次（今天 goal 被读两遍）。
