@@ -15,8 +15,8 @@
 五、0 份时求值不拒绝：一拍跑完（逐拍的 evaluations 在长），该拍的求值结果集为空（results = 0）。
    同一条的视口那一半：0 份时视口照出一帧——判的是产品自报的读数（appearance：upload_frame 有值、
    upload_batch_sha256 有值，而顶点与索引都是 0），不判像素（见"判不了什么"）。
-六、0 份时时间轴末尾为 0；行模型与结构视图是同一份表：工程那一行是根（project:0），场景自己的镜头那一行
-   （camera:0）挂在它下面，has_model 是假。
+六、0 份时时间轴末尾为 0；行模型与结构视图是同一份表：场景自己的镜头那一行（camera:0）是唯一的顶级行，
+   它自己也是唯一那一行，has_model 是假。
 七、0 份时不再有"哪个模型的约束图"那种假绿：ik_graph 这一格是具名拒绝，不是 ok 加一个空身份。
 
 反证：把"空就补一份"塞回存盘（$MMDM_PROJECT_PAD_AN_EMPTY_SCENE=1，产品里那一句就是今天那句），
@@ -337,30 +337,34 @@ class AnEmptySceneIsAProject(unittest.TestCase):
                          "the empty frame's batch has no content digest (%r), so 'a frame was produced' is not"
                          " said by the product: %r" % (cells.get("upload_batch_sha256"), cells))
 
-    def test_6_the_timeline_ends_at_zero_and_the_structure_view_holds_the_project_row(self):
+    def test_6_the_timeline_ends_at_zero_and_the_structure_view_holds_the_camera_row(self):
         self.ask("new_project")
         cells = self.state_now()
         self.assertEqual(cells.get("end_frame"), 0,
                          "the timeline end of an empty scene is %r, not 0: %r" % (cells.get("end_frame"), cells))
         rows = self.cells(self.ask("row_model"))
-        self.assertEqual(rows.get("rows_total"), 2,
-                         "the row model of an empty scene holds %r row(s): the project root and the scene's camera"
-                         " lane are the two a model does not own: %r" % (rows.get("rows_total"), rows))
+        self.assertEqual(rows.get("rows_total"), 1,
+                         "the row model of an empty scene holds %r row(s): the scene's camera lane is the one row"
+                         " a model does not own, and there is no other: %r" % (rows.get("rows_total"), rows))
         self.assertFalse(rows.get("has_model"), "the row model says it has a model (%r): %r"
                          % (rows.get("has_model"), rows))
-        project_rows = [row for row in rows.get("rows") or [] if row.get("kind") == "project"]
-        self.assertEqual(len(project_rows), 1,
-                         "the row model's root is not the project row: %r" % (rows.get("rows"),))
+        self.assertEqual(rows.get("roots"), ["camera:0"],
+                         "the row model of an empty scene has the top-level rows %r, not the camera lane alone: %r"
+                         % (rows.get("roots"), rows))
         self.assertEqual([row.get("identity") for row in rows.get("rows") or ()],
-                         ["project:0", "camera:0"],
-                         "the row model of an empty scene is %r, not the project root plus the camera lane: %r"
+                         ["camera:0"],
+                         "the row model of an empty scene is %r, not the camera lane alone: %r"
                          % ([row.get("identity") for row in rows.get("rows") or ()], rows))
+        camera = (rows.get("rows") or [{}])[0]
+        self.assertEqual((camera.get("level"), camera.get("parent")), (0, ""),
+                         "the camera row of an empty scene is level=%r parent=%r, and it is a top-level row: %r"
+                         % (camera.get("level"), camera.get("parent"), camera))
         view = self.cells(self.ask("structure_view"))
-        self.assertEqual(view.get("rows"), 2,
-                         "the structure view holds %r row(s) for an empty scene: the project root and the camera"
-                         " lane: %r" % (view.get("rows"), view))
-        self.assertEqual(view.get("identities"), ["project:0", "camera:0"],
-                         "the structure view's rows are %r, not the project root plus the camera lane: %r"
+        self.assertEqual(view.get("rows"), 1,
+                         "the structure view holds %r row(s) for an empty scene: the camera lane alone: %r"
+                         % (view.get("rows"), view))
+        self.assertEqual(view.get("identities"), ["camera:0"],
+                         "the structure view's rows are %r, not the camera lane alone: %r"
                          % (view.get("identities"), view))
         self.assertTrue(view.get("identities_match_the_row_model"),
                         "the widget and the row model disagree about the empty scene's rows: %r" % (view,))

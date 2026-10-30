@@ -7,8 +7,8 @@
 自己解析），不是被测实现自报的东西。
 
 判四件事：
-一、行序逐项：模型一行、PMX 表示枠顺序（组行在其内部骨序之前，内部骨序照文件里的顺序，不是骨序号顺序）、
-    未分组（不在任何表示枠里的骨一个不丢）、形态四个类别、相机一行、每根带 IK 的骨一行。
+一、行序逐项：镜头一行在最前（场景自己的轨，顶级）、模型一行、PMX 表示枠顺序（组行在其内部骨序之前，内部骨序
+    照文件里的顺序，不是骨序号顺序）、未分组（不在任何表示枠里的骨一个不丢）、形态四个类别、每根带 IK 的骨一行。
 二、每一行有键的帧：骨键 / 形态键 / IK 键 / 相机键，逐行对照 VMD 的字节。
 三、同一份动作读两次，答案的数据那一半逐字节相同；读一次一行账都不写。
 四、形态行今天存在、内容为空，而且读数自己说得出这一层没有求值支持。
@@ -74,7 +74,9 @@ def expected_rows(pmx, vmd):
     bones = pmx["bones"]
     bone_frames = frame_map(vmd["bone_keys"], "name")
     morph_frames = frame_map(vmd["morph_keys"], "name")
-    rows = [{"identity": "model:0", "kind": "model", "level": 0, "parent": ""}]
+    rows = [{"identity": "camera:0", "kind": "camera", "level": 0, "parent": "",
+             "key_frames": sorted(vmd["camera_keys"])},
+            {"identity": "model:0", "kind": "model", "level": 0, "parent": ""}]
     claimed = set()
     for frame_index, frame in enumerate(pmx["frames"]):
         children = []
@@ -121,8 +123,6 @@ def expected_rows(pmx, vmd):
         rows.append({"identity": "group:morph." + category, "kind": "group", "level": 1, "parent": "model:0",
                      "special": False, "key_frames": sorted(group_frames), "name": category})
         rows.extend(children)
-    rows.append({"identity": "camera:0", "kind": "camera", "level": 1, "parent": "model:0",
-                 "key_frames": sorted(vmd["camera_keys"])})
     ik_by_name = ik_frames(vmd)
     for slot, bone in enumerate(bones):
         if not (bone["flags"] & fb.PMX_BONE_FLAG_IK):
@@ -130,9 +130,9 @@ def expected_rows(pmx, vmd):
         rows.append({"identity": "ik:%d" % slot, "kind": "ik", "level": 1, "parent": "model:0",
                      "key_frames": sorted_frames(ik_by_name.get(bone["name"]))})
     everything = set()
-    for row in rows:
+    for row in rows[1:]:
         everything.update(row.get("key_frames") or ())
-    rows[0]["key_frames"] = sorted(everything)
+    rows[1]["key_frames"] = sorted(everything)
     return rows
 
 

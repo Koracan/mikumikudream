@@ -12,8 +12,7 @@ namespace gui {
 extern const char *const kRowModelSchema;
 
 //  Controller = 一个非骨控制器自己那一行（骨型控制器不进这一档：它仍然只是一行骨）。
-//   Project = 工程自己那一行：0 份模型的场景里结构视图只剩它（有会话、没有模型，工程仍在）。
-enum class RowKind { Model, Group, Bone, Morph, Camera, Ik, Controller, Project };
+enum class RowKind { Model, Group, Bone, Morph, Camera, Ik, Controller };
 
 const char *row_kind_name(RowKind kind);
 bool row_kind_named(const std::string &name, RowKind *out);
@@ -53,11 +52,8 @@ struct Row {
 
 struct RowModel {
     bool has_model = false;
-    //  这一份行模型渲染的是第几号模型（行身份里的那个号）。
-    int model = 0;
-    std::string model_name;
-    //  它那一份实例的身份（#3 这种形式）：模型行显示的是身份加名字，与它是两件事。
-    std::string model_identity;
+    //  顶级行（level 0、parent 为空）的身份，按行序：镜头那一行在最前，随后每一份模型一行。
+    std::vector<std::string> roots;
     std::vector<Row> rows;
     std::size_t groups = 0;
     std::size_t bone_rows = 0;
@@ -71,10 +67,9 @@ struct RowModel {
     std::size_t morph_items_under_display_frames = 0;
 };
 
-//  只渲染第 model 号模型的那些行：号不在现场时是一份空行模型（has_model=false），读者自己点名拒绝。
-//  场景里有 0 份模型时它的根是工程那一行，镜头那一行挂在它下面（与带模型时同一份表，少掉模型自己的行）；
-//  project_name 是那一行显示的名字。
-RowModel build_row_model(const Scene &scene, int model, const std::string &project_name = std::string());
+//  这一份会话的全部行：镜头那一行在最前（level 0、parent 为空），随后每一份模型一棵树（模型行 level 0、
+//  parent 为空，它自己的行从 level 1 起，与只有一份模型时同一套）。0 份模型时只剩镜头那一行。
+RowModel build_row_model(const Scene &scene);
 //   这几行连同从模型行到它们的那条祖先链（模型 -> 组 -> 骨）：下标按行模型里的顺序给出，不重复。
 //   "祖先"只读 Row::parent，行身份与行序都不参与；读的就是那一串行，所以读者给行序或给整份行模型都行。
 std::vector<int> row_indices_with_ancestors(const std::vector<Row> &rows, const std::vector<std::string> &identities);

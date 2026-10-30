@@ -4,50 +4,45 @@
 #include "session/timeline.h"
 
 #include <string>
+#include <utility>
 
 namespace mmdm {
 namespace gui {
 
-const AppSession::RowModelSlot *AppSession::the_row_model_slot(int model) const {
+const AppSession::RowModelSlot *AppSession::the_row_model_slot() const {
     if (session_ == nullptr)
         return nullptr;
     const Scene &scene = session_->scene();
-    const std::size_t count = scene.models.size();
-    if (count != 0 && (model < 0 || static_cast<std::size_t>(model) >= count))
-        return nullptr;
-    //  一份模型也没有时场景里只剩工程那一行与镜头那一行：那一份也有它自己的一格。
-    const std::size_t slot_index = count == 0 ? 0 : static_cast<std::size_t>(model);
-    if (row_model_slots_.size() <= slot_index)
-        row_model_slots_.resize(slot_index + 1);
-    RowModelSlot &slot = row_model_slots_[slot_index];
-    const long long edit_version = count == 0 ? 0 : session_->edit_version_of(slot_index);
-    const int identity = count == 0 ? -1 : scene.models[slot_index].identity;
-    const std::string project_name = suggested_project_name();
-    const bool holds = slot.holds && slot.session_generation == session_generation_ && slot.model == slot_index &&
-                       slot.models == count && slot.model_identity == identity &&
-                       slot.model_edit_version == edit_version && slot.project_name == project_name;
+    std::vector<int> identities;
+    std::vector<long long> edit_versions;
+    identities.reserve(scene.models.size());
+    edit_versions.reserve(scene.models.size());
+    for (std::size_t index = 0; index < scene.models.size(); ++index) {
+        identities.push_back(scene.models[index].identity);
+        edit_versions.push_back(session_->edit_version_of(index));
+    }
+    RowModelSlot &slot = row_model_slot_;
+    const bool holds = slot.holds && slot.session_generation == session_generation_ &&
+                       slot.model_identities == identities && slot.model_edit_versions == edit_versions;
     if (holds)
         return &slot;
-    slot.rows = build_row_model(scene, count == 0 ? 0 : model, project_name);
+    slot.rows = build_row_model(scene);
     slot.holds = true;
     slot.version = ++row_model_version_cursor_;
     slot.session_generation = session_generation_;
-    slot.model = slot_index;
-    slot.models = count;
-    slot.model_identity = identity;
-    slot.model_edit_version = edit_version;
-    slot.project_name = project_name;
+    slot.model_identities = std::move(identities);
+    slot.model_edit_versions = std::move(edit_versions);
     return &slot;
 }
 
-const RowModel &AppSession::the_row_model(int model) const {
+const RowModel &AppSession::the_row_model() const {
     static const RowModel kNoRows;
-    const RowModelSlot *slot = the_row_model_slot(model);
+    const RowModelSlot *slot = the_row_model_slot();
     return slot == nullptr ? kNoRows : slot->rows;
 }
 
-long long AppSession::the_row_model_version(int model) const {
-    const RowModelSlot *slot = the_row_model_slot(model);
+long long AppSession::the_row_model_version() const {
+    const RowModelSlot *slot = the_row_model_slot();
     return slot == nullptr ? -1 : slot->version;
 }
 
@@ -65,18 +60,28 @@ AppOutcome AppSession::select_row(const std::string &row, SelectMode mode, const
                             " Import PMX . VMD / Open Project), so there is no row '" +
                                 asked + "'; nothing was done");
     }
-    const RowModel &model = the_row_model(static_cast<int>(current_model().index));
+    const RowModel &model = the_row_model();
     const Row *found = find_row(model, identity);
     if (found == nullptr) {
         return note_refusal("select_row", action,
                             "select_row: refusing: there is no row '" + asked +
                                 "' in this session's row model (it has " + std::to_string(model.rows.size()) +
-                                " row(s): a root row (the model's, or the project's when the scene holds no model),"
-                                " one row per display-frame group, one ungrouped group, the morph categories, one"
-                                " camera row and one row per ik bone, plus the bones and morphs under those groups);"
+                                " row(s): the camera lane's row, one root row per model, one row per display-frame"
+                                " group, one ungrouped group, the morph categories, one row per ik bone, plus the"
+                                " bones and morphs under those groups); nothing was done");
+    }
+    const RowKind kind = found->identity.kind;
+    const CurrentModel standing = current_model();
+    if (standing.present && found->identity.model != static_cast<int>(standing.index) &&
+        (kind == RowKind::Bone || kind == RowKind::Ik || kind == RowKind::Morph || kind == RowKind::Controller)) {
+        return note_refusal("select_row", action,
+                            "select_row: refusing: the row '" + asked + "' belongs to model " +
+                                std::to_string(found->identity.model) + " and the selection stands on model " +
+                                std::to_string(standing.index) +
+                                " (the row model lists every model's rows; the selection is one model's);"
                                 " nothing was done");
     }
-    switch (found->identity.kind) {
+    switch (kind) {
     case RowKind::Model:
         return select_model(action);
     case RowKind::Bone:
@@ -114,11 +119,6 @@ AppOutcome AppSession::select_row(const std::string &row, SelectMode mode, const
     }
     case RowKind::Camera:
         break;
-    case RowKind::Project:
-        return note_refusal("select_row", action,
-                            "select_row: the row '" + asked +
-                                "' is the project itself (the root row of a scene that holds no model): the selection"
-                                " holds bones and a model, and it has neither here; nothing was done");
     }
     return note_refusal("select_row", action,
                         "select_row: the row '" + asked +

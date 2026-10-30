@@ -18,8 +18,8 @@
    自报不求值的两种（翻转、脉冲：pmx21.flip_morph / pmx21.impulse_morph）正是这一格说"不改变"的其中两种。
 三、这一格不影响编辑：那些说"不改变画面"的形态仍然有行、仍然带着盘上动作里属于它的键帧，工程存得进
    也读得回，导出的 VMD 里形态键逐条还在（名字、帧、权重与源动作相同）。
-四、反证（产品级）：$MMDM_ROW_MODEL_MORPH_PICTURE_ALL_FALSE=1 把这一格钉回全局 false，第一条必须红。
-五、坏读数：把某一行的这一格翻过来、或整份改成 false，判据函数必须点名那一行。
+四、坏读数（反证从判据这一侧伪造）：把某一行的这一格翻过来、或整份改成 false、或丢掉一行，判据函数
+   必须点名那一行。产品里没有为了让判据变红的开关。
 
 判不了什么：
 - 材质、UV、翻转、脉冲这四类的求值不在这一批（spec 点名了）：本模块判的是"读数怎么答"，不是"画面真的没动"。
@@ -54,10 +54,9 @@ CLI = os.path.join(ROOT, "build", "mmdm.exe")
 MODEL = os.path.join(TMP, "morph-facts.pmx")
 MOTION = os.path.join(TMP, "morph-facts.vmd")
 MODEL_NAME = "morph-facts"
-ALL_FALSE = "MMDM_ROW_MODEL_MORPH_PICTURE_ALL_FALSE"
 
 INJECTIONS = ("MMDM_EDIT_BYPASS", "MMDM_RESTORE_BYPASS", "MMDM_TIMELINE_WRITE_EDIT",
-              "MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_SHRINK_LAST_FRAME", ALL_FALSE)
+              "MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_SHRINK_LAST_FRAME")
 
 #   本批的规范：这一种形态被权重驱动之后会不会改变画面。键是 PMX 的类型字节（fixture_bytes 里的常数）。
 CHANGES = {0: True, 1: True, 2: True, 3: False, 4: False, 5: False, 6: False, 7: False, 8: False, 9: False,
@@ -415,27 +414,6 @@ class TheRowModelSaysWhetherThePictureChangesTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
 
     # ---- 三、反证 ---------------------------------------------------------------------------
-
-    def test_the_product_pinned_to_the_global_answer_turns_the_first_judgement_red(self):
-        port = PortOnAHostWithNoWindow("t255-morph-picture-all-false", env={ALL_FALSE: "1"})
-        port.__enter__()
-        self.addCleanup(port.close)
-        for operator, params in door(self.model, self.motion):
-            answer = port.ask_json({"op": "run_operator", "operator": operator, "context": "invoke",
-                                    "params": params})
-            self.assertTrue(answer.get("ok"),
-                            "%s was refused under the injection: %r" % (operator, answer.get("text")))
-        data = port.ask_json({"op": "run_operator", "operator": "row_model", "context": "invoke"})["data"]
-        rows = data.get("rows") or []
-        answered = dict((row["name"], row.get("changes_the_picture")) for row in rows if row.get("kind") == "morph")
-        self.assertEqual(set(answered.values()), {False},
-                         "the injected reading is not the global false: %r" % (answered,))
-        problems = judge(rows, self.morphs, "the injected reading")
-        self.assertTrue(problems, "the product answered the global false for every morph and the judgement stayed"
-                                  " green")
-        self.assertIn(self.types[1], " ".join(problems),
-                      "the red does not name the vertex morph whose weight really deforms the vertices: %r"
-                      % (problems,))
 
     def test_the_judgements_turn_red_on_bad_readings(self):
         rows = self.first.get("rows") or []

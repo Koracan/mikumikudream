@@ -4,18 +4,17 @@
 """票 18 的窗口那一半：真拖一次而两块视图都开着，两块视图的行模型构建次数各加 0。
 
 今天结构视图每一次刷新都现拼一份行模型（一次拖拽 = 几个指针事件 = 几份），时间视图按会话的合并编辑版本
-记自己那一份。这一票之后两块视图问的是会话手里同一格：一次版本拼一份，拖拽里没有新键，所以一次拖拽
-两份都不拼。读数只有一格：两块视图各自的读数都报会话那一格一共拼了几份（row_model 相位那一格的 calls）。
+记自己那一份。这一票之后两块视图问的是会话手里同一格：一版拼一份，拖拽里没有新键，所以一次拖拽两份都
+不拼。读数只有一格：两块视图各自的读数都报会话那一格一共拼了几份（row_model 相位那一格的 calls）。
 
-三趟窗口（每趟一个进程，两条注入各读一次环境，所以两臂不能同乘一趟）：
+这一趟窗口判三件事：
 
-一、控制臂：真拖一次（指针 press / 两次 move / release），两块视图各自那一格都长 0；同一趟里
-   "改模型 1 不动模型 0 的行模型"那一臂也长 0。前提：那一下真的拖起来了（候选姿态握着那一根骨）、
-   拖拽里没有新键（撤销深度不动）、行模型的那些行没变。
-二、$MMDM_ROW_MODEL_EVERY_ASK_BUILDS=1（谁问谁拼，这一票之前的形状）：拖拽那一臂必红——两块视图那一格
-   都长了，而且两块视图报的数字不再相同；产品自己那一行 [WARN] ... TEST INJECTION ... 在这趟的 stderr 上。
-三、$MMDM_ROW_MODEL_KEY_IS_THE_MERGED_VERSION=1（键退回合并号）：改模型 1 之后回来看模型 0 那一臂必红；
-   两趟交出的行模型文档逐字相同（注入只该多花一次拼装，不许改值）。
+一、真拖一次（指针 press / 两次 move / release），两块视图各自那一格都长 0。前提：那一下真的拖起来了
+   （候选姿态握着那一根骨）、拖拽里没有新键（撤销深度不动）、行模型的那些行没变。
+二、这一版是会话的"这几份模型"：换当前模型一份都不拼，交回的文档逐字相同；任意一份模型自己写了键之后
+   再问，拼一份，文档变了（第二份的正控）；改完之后回到第一份再问，一份都不拼，交回的还是改过的那一份。
+三、反证从判据这一侧伪造：把两块视图交出的拼装次数改坏（拖拽里长了一份），判定函数必红并点名期望 0、
+   实际拿到多少。产品里没有为了让判据变红的开关。
 
 判不了什么：
 - 不判一拍的墙钟（时长只进 bench）；不判像素。
@@ -54,14 +53,8 @@ DRAG_BONE = 1
 DRAG_STEPS = (("press", 0.0), ("move", 20.0), ("move", 40.0), ("release", 40.0))
 EDIT_COMPONENT = "py"
 EDIT_VALUE = 1.25
-#: 两条反证：一条把"谁问谁拼"放回去，一条把键退回合并号。
-PER_ASK = "MMDM_ROW_MODEL_EVERY_ASK_BUILDS"
-MERGED_KEY = "MMDM_ROW_MODEL_KEY_IS_THE_MERGED_VERSION"
-ARMS = (("plain", None), ("per-ask", PER_ASK), ("merged-key", MERGED_KEY))
-INJECTIONS = (PER_ASK, MERGED_KEY)
-TEST_INJECTION = "TEST INJECTION"
-BUILD_MEANING = ("one version of one model is assembled once: a bracket that asks for the row model of a model"
-                 " whose own edit version did not move assembles nothing")
+BUILD_MEANING = ("one version of the session's models is assembled once: a bracket that asks for the row"
+                 " model while no model's own edit version moved assembles nothing")
 
 SCRIPT = """
 import json
@@ -152,11 +145,8 @@ def work(name):
 def run_cli(*argv):
     if not os.path.isfile(CLI):
         raise unittest.SkipTest("the command line program %s is missing; add it with: mise run build" % CLI)
-    env = dict(os.environ)
-    for name in INJECTIONS:
-        env.pop(name, None)
     return subprocess.run([CLI, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", cwd=ROOT, env=env)
+                          errors="replace", cwd=ROOT, env=dict(os.environ))
 
 
 def a_two_model_project():
@@ -181,17 +171,15 @@ def script_text(project):
             .replace("@EDIT_VALUE@", repr(EDIT_VALUE)))
 
 
-def run_arm(label, injection, project):
+def run_arm(label, project):
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
     #   手柄像素与指针事件只有真窗口才有：离屏的空壳没有像素
     env["QT_QPA_PLATFORM"] = "windows"
-    for name in INJECTIONS + ("MMDM_WINDOW_SYNC_HALF", "MMDM_OPERATOR_NO_ACCOUNTING",
-                              "MMDM_OPERATOR_READING_ARM", "MMDM_RHI_BACKEND", "QT_WIDGETS_RHI_BACKEND"):
+    for name in ("MMDM_WINDOW_SYNC_HALF", "MMDM_OPERATOR_NO_ACCOUNTING",
+                 "MMDM_OPERATOR_READING_ARM", "MMDM_RHI_BACKEND", "QT_WIDGETS_RHI_BACKEND"):
         env.pop(name, None)
-    if injection is not None:
-        env[injection] = "1"
     os.makedirs(TMP, exist_ok=True)
     path = os.path.join(TMP, "the-two-views-%s.py" % label)
     with open(path, "w", encoding="utf-8", newline="\n") as handle:
@@ -206,9 +194,8 @@ _RUNS = {}
 def the_run(label):
     if label not in _RUNS:
         project = a_two_model_project()
-        injection = dict(ARMS)[label]
-        proc = run_arm(label, injection, project)
-        _RUNS[label] = {"label": label, "injection": injection, "proc": proc, "readings": readings(proc)}
+        proc = run_arm(label, project)
+        _RUNS[label] = {"label": label, "proc": proc, "readings": readings(proc)}
     return _RUNS[label]
 
 
@@ -297,90 +284,57 @@ class TheTwoViewsShareOneRowModel(unittest.TestCase):
                          "the two views started this bracket on two different numbers (%r): they were not reading"
                          " the same one row model" % (drag.get("builds_before"),))
 
-    def test_an_edit_that_names_model_one_leaves_model_zero_s_assembly_alone(self):
+    def test_a_model_switch_assembles_nothing_and_moves_no_row(self):
         models = payload(the_run("plain"), "models")
         self.assertIs(models.get("opened"), True, "the two-model project did not open: %s" % the_text(the_run("plain")))
+        builds = models.get("builds") or {}
+        print("[T356] B: settled after a first ask %r, on model 1 %r; the document is the same one %s"
+              % (builds.get("settled"), builds.get("second"),
+                 models.get("first_document") == models.get("second_document")))
+        self.assertGreater(int(models.get("first_rows") or 0), 1,
+                           "the row model carries %r row(s): %s"
+                           % (models.get("first_rows"), the_text(the_run("plain"))))
+        self.assertEqual(build_delta_problems("moving the current model", builds.get("settled"), builds.get("second"),
+                                              0, "a current-model switch"), [])
+        self.assertEqual(models.get("first_document"), models.get("second_document"),
+                         "the row model changed when the current model moved: it is the session's table of every"
+                         " model, so the model the selection stands on is not its key")
+
+    def test_an_edit_on_either_model_moves_the_session_s_version(self):
+        models = payload(the_run("plain"), "models")
         self.assertIs(models.get("edit"), True, "writing one key on model 1 did not run: %s"
                                                 % the_text(the_run("plain")))
         builds = models.get("builds") or {}
-        print("[T356] B: standing %r, settled after a first ask %r, on model 1 %r, after the edit %r, back on model 0"
-              " %r; model 0's document is the same one %s; model 1's moved %s"
-              % (builds.get("standing"), builds.get("settled"), builds.get("second"),
-                 builds.get("second_after_the_edit"), builds.get("back"),
-                 models.get("first_document") == models.get("first_document_again"),
-                 models.get("second_document") != models.get("second_document_after_the_edit")))
-        self.assertGreater(int(models.get("first_rows") or 0), 1,
-                           "model 0's row model carries %r row(s): %s"
-                           % (models.get("first_rows"), the_text(the_run("plain"))))
-        self.assertEqual(build_delta_problems("the ask that finds model 0 still there", builds.get("second_after_the_edit"),
-                                              builds.get("back"), 0, "an edit that named model 1"), [])
-        self.assertEqual(models.get("first_document"), models.get("first_document_again"),
-                         "model 0's row model came back as a different document after an edit that named model 1")
+        print("[T356] C: after the edit %r, back on model 0 %r; the document moved %s, and the hit is the edited one"
+              " %s" % (builds.get("second_after_the_edit"), builds.get("back"),
+                       models.get("second_document") != models.get("second_document_after_the_edit"),
+                       models.get("first_document_again") == models.get("second_document_after_the_edit")))
+        self.assertEqual(build_delta_problems("the edit on model 1", builds.get("second"),
+                                              builds.get("second_after_the_edit"), 1,
+                                              "an edit on one of the models"), [])
         self.assertNotEqual(models.get("second_document"), models.get("second_document_after_the_edit"),
-                            "the edit that named model 1 left its row model byte for byte what it was: then the"
-                            " bracket above reads a value that never moves")
+                            "the edit on model 1 left the row model byte for byte what it was: then the bracket"
+                            " above reads a value that never moves")
+        self.assertEqual(build_delta_problems("the same version asked again on model 0",
+                                              builds.get("second_after_the_edit"), builds.get("back"), 0,
+                                              "one version after an edit"), [])
+        self.assertEqual(models.get("first_document_again"), models.get("second_document_after_the_edit"),
+                         "the row model this version already assembled came back as a different document when it was"
+                         " asked again on another model: the hit has to be the same bytes")
 
 
-class TheInjectionsAreRed(unittest.TestCase):
+class AForgedBuildReadingIsRed(unittest.TestCase):
+    """反证从判据这一侧伪造：把两块视图交出的拼装次数改坏，拖拽那条判定函数必红并点名期望 0。"""
 
-    def test_every_ask_builds_makes_the_drag_bracket_red(self):
-        run = the_run("per-ask")
-        self.assertEqual(run["proc"].returncode, 0, "the injected window run ended rc=%d: %s"
-                                                   % (run["proc"].returncode, the_text(run)))
-        drag = payload(run, "drag")
-        problems = build_delta_problems("the injected drag", drag.get("builds_before"), drag.get("builds_after"), 0,
-                                        "one drag with both views open")
-        print("[T356] C: injected per-ask: the two views assembled %r -> %r (%r); the red this arm is: %r"
-              % (drag.get("builds_before"), drag.get("builds_after"),
-                 [b - a for a, b in zip(both_numbers(drag.get("builds_before")),
-                                        both_numbers(drag.get("builds_after")))], problems))
-        self.assertTrue(problems, "with every ask building its own row model the drag bracket is still green: this"
-                                  " criterion cannot tell one shared row model from a copy per view")
-        self.assertIn("expected 0, got", problems[0], problems[0])
-
-    def test_the_merged_key_makes_the_model_bracket_red(self):
-        run = the_run("merged-key")
-        self.assertEqual(run["proc"].returncode, 0, "the injected window run ended rc=%d: %s"
-                                                   % (run["proc"].returncode, the_text(run)))
-        models = payload(run, "models") or {}
-        builds = models.get("builds") or {}
-        problems = build_delta_problems("the injected come-back", builds.get("second_after_the_edit"),
-                                        builds.get("back"), 0, "an edit that named model 1")
-        print("[T356] D: injected merged key: the two views assembled back %r after the edit that named model 1"
-              " (%r -> %r); the red this arm is: %r"
-              % (builds.get("back"), builds.get("second_after_the_edit"), builds.get("back"), problems))
-        self.assertTrue(problems, "with the merged edit version as the key, an edit that names model 1 still leaves"
-                                  " model 0's row model alone: this criterion cannot tell the two keys apart")
-        self.assertIn("expected 0, got", problems[0], problems[0])
-
-    def test_the_product_says_both_injections_are_on(self):
-        for label, variable in (("per-ask", PER_ASK), ("merged-key", MERGED_KEY)):
-            run = the_run(label)
-            lines = [line for line in (run["proc"].stderr or "").splitlines()
-                     if "[WARN]" in line and TEST_INJECTION in line]
-            print("[T356] E: %s: %r" % (label, lines[:1]))
-            self.assertEqual(len(lines), 1, "the injected run printed %d '[WARN] ... TEST INJECTION ...' line(s): %s"
-                                            % (len(lines), the_text(run)))
-            self.assertIn(variable, lines[0], lines[0])
-
-    def test_the_two_arms_hand_over_the_same_documents(self):
-        plain = payload(the_run("plain"), "models") or {}
-        self.assertTrue((plain.get("first_document") or {}).get("rows"),
-                        "the control arm handed over no row at all for model 0: two absent documents are equal, so"
-                        " this comparison would be about nothing")
-        self.assertTrue((plain.get("second_document") or {}).get("rows"),
-                        "the control arm handed over no row at all for model 1")
-        for label in ("merged-key", "per-ask"):
-            injected = payload(the_run(label), "models") or {}
-            print("[T356] F: %s: model 0's document is the control arm's one %s; model 1's %s"
-                  % (label, injected.get("first_document") == plain.get("first_document"),
-                     injected.get("second_document") == plain.get("second_document")))
-            self.assertEqual(injected.get("first_document"), plain.get("first_document"),
-                             "%s: the injected run handed over another document for model 0 than the control arm:"
-                             " the injection may cost one more assembly, it may not change the value" % label)
-            self.assertEqual(injected.get("second_document"), plain.get("second_document"),
-                             "%s: the injected run handed over another document for model 1 than the control arm"
-                             % label)
+    def test_a_drag_that_grew_a_build_reading_is_red(self):
+        self.assertEqual(build_delta_problems("the control", [3, 3], [3, 3], 0, "one drag"), [],
+                         "the control reading is judged red")
+        problems = build_delta_problems("a forged drag", [3, 3], [4, 3], 0, "one drag with both views open")
+        self.assertTrue(problems, "a reading that says the structure view assembled one row model across a drag is"
+                                  " judged green: this criterion cannot tell a hit from an assembly")
+        self.assertIn("the structure view", problems[0], problems[0])
+        self.assertIn("expected 0, got 1", problems[0], problems[0])
+        print("[T356] D: %s" % problems[0][:240])
 
 
 if __name__ == "__main__":

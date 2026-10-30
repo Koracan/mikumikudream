@@ -542,12 +542,12 @@ class AppSession : public mmdm::SessionMarker {
     AppOutcome note_quit(bool closes, const std::string &note, const std::string &action = std::string());
 
     AppState state() const;
-    //   这一份会话手里那几份行模型：一份模型一格，两块视图读的是同一格。键是"哪一份会话、哪一份模型、
-    //   那一份模型自己的编辑版本"，外加几样只由装载推进的东西（装载代数、模型数、型号、工程名）——
-    //   那张表读的正是它们，所以键里没有合并号那一个数：一份模型动一下不该把另一份的那一格作废。
-    const RowModel &the_row_model(int model) const;
+    //   这一份会话手里那一份行模型：全部模型与镜头都在里面，两块视图读的是同一格。键是"哪一份会话、这几份
+    //   模型"（每一份的号与身份、每一份自己的编辑版本、模型数、装载代数）——那张表读的正是它们，所以一份模型
+    //   动一下，这一整版就作废；一次装配仍然只拼一次。
+    const RowModel &the_row_model() const;
     //   那一份行模型是第几次拼出来的（命中不换号，真拼一次才换）：读者靠它认出手里那一份是不是还站着。
-    long long the_row_model_version(int model) const;
+    long long the_row_model_version() const;
     //   当前模型就是选择里那一格；没有会话、或者会话里一份模型也没有时 present=false（0 不冒充"没有"）。
     CurrentModel current_model() const;
     //   当前模型那一份 reference（工程里写下的那一段，或者读进来的那个文件）。
@@ -865,21 +865,19 @@ class AppSession : public mmdm::SessionMarker {
     mutable AppState held_state_;
     mutable AppStateStamp held_state_stamp_;
     mutable bool held_state_holds_ = false;
-    //   一份模型一格：那一格装着拼好的表与拼它时的那一脚键。命中判定逐格比键，所以一份模型的编辑碰不到另一格。
+    //   一版一格：那一格装着拼好的表与拼它时的那一脚键。键是"这几份模型"——每一份的号与身份、每一份自己的
+    //   编辑版本、模型数（两列的长度）与装载代数；哪一份动一下，这一版的那一格就作废。
     struct RowModelSlot {
         RowModel rows;
         bool holds = false;
         long long version = 0;
         long long session_generation = -1;
-        long long model_edit_version = -1;
-        std::size_t model = 0;
-        std::size_t models = 0;
-        int model_identity = -1;
-        std::string project_name;
+        std::vector<int> model_identities;
+        std::vector<long long> model_edit_versions;
     };
     //   那一格是不是还站着、站着时把哪一份交出去：两处读者（表与它的版号）都走这一处，所以键只比一遍。
-    const RowModelSlot *the_row_model_slot(int model) const;
-    mutable std::vector<RowModelSlot> row_model_slots_;
+    const RowModelSlot *the_row_model_slot() const;
+    mutable RowModelSlot row_model_slot_;
     mutable long long row_model_version_cursor_ = 0;
     AppOutcome select_row(const std::string &row, SelectMode mode = SelectMode::Replace,
                           const std::string &action = std::string());

@@ -16,7 +16,7 @@
 namespace mmdm {
 namespace gui {
 
-const char *const kRowModelSchema = "mmdm_gui.row_model/4";
+const char *const kRowModelSchema = "mmdm_gui.row_model/5";
 
 namespace {
 
@@ -103,14 +103,14 @@ std::vector<FrameIndex> frames_named(const std::map<std::string, std::vector<Fra
     return found == tracks.end() ? std::vector<FrameIndex>() : found->second;
 }
 
-void append_group(RowModel &model, Row group, std::vector<Row> children) {
+void append_group(std::vector<Row> &tree, RowModel &counts, Row group, std::vector<Row> children) {
     const std::string identity = group.identity.text();
     group.key_frames = union_frames(children);
-    model.rows.push_back(std::move(group));
-    ++model.groups;
+    tree.push_back(std::move(group));
+    ++counts.groups;
     for (Row &child : children) {
         child.parent = identity;
-        model.rows.push_back(std::move(child));
+        tree.push_back(std::move(child));
     }
 }
 
@@ -136,14 +136,13 @@ bool whole_number(const std::string &text, int *out) {
     return true;
 }
 
-//  镜头那一行是场景的轨：带模型时它挂在模型行下，0 份模型时挂在工程行下，两种表里都是同一行。
-Row the_camera_row(const Scene &scene, int model, const std::string &parent) {
+//  镜头那一行是场景自己的轨：它是顶级行，与每一份模型的模型行平级，不属于池里的任何一份。
+Row the_camera_row(const Scene &scene) {
     Row camera;
-    camera.identity = RowIdentity{RowKind::Camera, 0, std::string(), model};
+    camera.identity = RowIdentity{RowKind::Camera, 0, std::string(), 0};
     camera.name = "camera";
     camera.kind_text = "camera";
-    camera.level = 1;
-    camera.parent = parent;
+    camera.level = 0;
     std::vector<FrameIndex> frames;
     frames.reserve(scene.camera_keyframes.size());
     for (const CameraKeyframe &key : scene.camera_keyframes)
@@ -181,15 +180,13 @@ const char *row_kind_name(RowKind kind) {
         return "ik";
     case RowKind::Controller:
         return "controller";
-    case RowKind::Project:
-        return "project";
     }
     return "model";
 }
 
 bool row_kind_named(const std::string &name, RowKind *out) {
     for (const RowKind kind : {RowKind::Model, RowKind::Group, RowKind::Bone, RowKind::Morph, RowKind::Camera,
-                               RowKind::Ik, RowKind::Controller, RowKind::Project}) {
+                               RowKind::Ik, RowKind::Controller}) {
         if (name == row_kind_name(kind)) {
             *out = kind;
             return true;
@@ -213,8 +210,8 @@ std::string RowIdentity::text() const { return row_identity_text(kind, index, ta
 std::string row_identity_syntax_text() {
     return "a row is addressed as model:0, bone:<index>, ik:<index>, group:<display frame index>,"
            " group:ungrouped, group:morph.<category>, morph:<index>, controller:<index>, camera:0 (the scene's own"
-           " camera lane) or project:0 (the root row of a scene that holds no model), and a row of a later model"
-           " carries that model's prefix (model:1/bone:3; model:1 is that model's own row)";
+           " camera lane: a top-level row beside the models), and a row of a later model carries that model's"
+           " prefix (model:1/bone:3; model:1 is that model's own row)";
 }
 
 bool parse_row_identity(const std::string &text, RowIdentity *out) {
@@ -267,34 +264,14 @@ bool parse_row_identity(const std::string &text, RowIdentity *out) {
     return true;
 }
 
-RowModel build_row_model(const Scene &scene, int asked, const std::string &project_name) {
-    //  拼一份行模型只在这一处：相位账里那一格量的就是它，读者因此数得出"这一版一共拼了几份"。
-    PhaseTimer timer(Phase::RowModel);
-    RowModel model;
-    if (scene.models.empty()) {
-        //   0 份模型的表与带模型时同形：工程那一行是根，镜头那一行（场景的轨）挂在它下面。
-        Row project;
-        project.identity = RowIdentity{RowKind::Project, 0, std::string(), 0};
-        project.name = project_name;
-        project.kind_text = "project";
-        project.level = 0;
-        Row camera = the_camera_row(scene, 0, project.identity.text());
-        project.key_frames = camera.key_frames;
-        model.rows.push_back(std::move(project));
-        model.rows.push_back(std::move(camera));
-        ++model.camera_rows;
-        return model;
-    }
-    const int which = asked;
-    if (which < 0 || static_cast<std::size_t>(which) >= scene.models.size())
-        return model;
+namespace {
+
+//  一份模型自己那一棵树：模型行在最前，它自己的行从 level 1 起；那几格计数落进 counts。
+std::vector<Row> a_model_tree(const Scene &scene, int which, RowModel &counts) {
+    std::vector<Row> tree;
     const ModelInstance &instance = scene.models[static_cast<std::size_t>(which)];
     const DeformSkeleton &skeleton = instance.skeleton();
     const Motion &motion = instance.motion;
-    model.has_model = true;
-    model.model = which;
-    model.model_name = instance.name;
-    model.model_identity = model_identity_text(instance.identity);
 
     const std::map<std::string, std::vector<FrameIndex>> bone_keys = bone_track_frames(motion);
     const std::map<std::string, std::vector<FrameIndex>> morph_keys = morph_track_frames(motion);
@@ -318,7 +295,7 @@ RowModel build_row_model(const Scene &scene, int asked, const std::string &proje
         std::vector<Row> children;
         for (const DisplayFrameItem &item : frame.items) {
             if (item.type == DisplayFrameItemType::Morph) {
-                ++model.morph_items_under_display_frames;
+                ++counts.morph_items_under_display_frames;
                 continue;
             }
             if (item.type != DisplayFrameItemType::Bone || item.bone < 0 ||
@@ -327,7 +304,7 @@ RowModel build_row_model(const Scene &scene, int asked, const std::string &proje
             const std::size_t slot = static_cast<std::size_t>(item.bone);
             in_a_frame[slot] = true;
             if (already_row[slot]) {
-                ++model.duplicate_bone_items;
+                ++counts.duplicate_bone_items;
                 continue;
             }
             already_row[slot] = true;
@@ -340,7 +317,7 @@ RowModel build_row_model(const Scene &scene, int asked, const std::string &proje
             child.key_frames = frames_named(bone_keys, bone.name);
             children.push_back(std::move(child));
         }
-        append_group(model, std::move(group), std::move(children));
+        append_group(tree, counts, std::move(group), std::move(children));
     }
 
     std::vector<Row> ungrouped;
@@ -357,7 +334,7 @@ RowModel build_row_model(const Scene &scene, int asked, const std::string &proje
         child.key_frames = frames_named(bone_keys, bone.name);
         ungrouped.push_back(std::move(child));
     }
-    model.ungrouped_bones = ungrouped.size();
+    counts.ungrouped_bones = ungrouped.size();
     if (!ungrouped.empty()) {
         Row group;
         group.identity = RowIdentity{RowKind::Group, 0, std::string(kUngroupedTag), which};
@@ -365,7 +342,7 @@ RowModel build_row_model(const Scene &scene, int asked, const std::string &proje
         group.kind_text = "ungrouped bones";
         group.level = 1;
         group.parent = model_text;
-        append_group(model, std::move(group), std::move(ungrouped));
+        append_group(tree, counts, std::move(group), std::move(ungrouped));
     }
 
     std::vector<MorphCategory> categories = {MorphCategory::System, MorphCategory::Eyebrow, MorphCategory::Eye,
@@ -392,7 +369,7 @@ RowModel build_row_model(const Scene &scene, int asked, const std::string &proje
                 morph_type_changes_the_picture(morph.type) ? MorphPicture::Changes : MorphPicture::DoesNotChange;
             child.key_frames = frames_named(morph_keys, morph.name);
             children.push_back(std::move(child));
-            ++model.morph_rows;
+            ++counts.morph_rows;
         }
         Row group;
         group.identity = RowIdentity{RowKind::Group, 0, morph_group_tag(category), which};
@@ -400,11 +377,8 @@ RowModel build_row_model(const Scene &scene, int asked, const std::string &proje
         group.kind_text = "morph category";
         group.level = 1;
         group.parent = model_text;
-        append_group(model, std::move(group), std::move(children));
+        append_group(tree, counts, std::move(group), std::move(children));
     }
-
-    model.rows.push_back(the_camera_row(scene, which, model_text));
-    ++model.camera_rows;
 
     {
         //   控制器的身份是它的名字（0029），值住在它自己那一份里；名字同时是一根骨的那几条不进这一组，
@@ -429,7 +403,7 @@ RowModel build_row_model(const Scene &scene, int asked, const std::string &proje
             child.level = 2;
             child.key_frames = frames_named(controller_keys, track.name);
             children.push_back(std::move(child));
-            ++model.controller_rows;
+            ++counts.controller_rows;
         }
         if (!children.empty()) {
             Row group;
@@ -438,7 +412,7 @@ RowModel build_row_model(const Scene &scene, int asked, const std::string &proje
             group.kind_text = "controllers";
             group.level = 1;
             group.parent = model_text;
-            append_group(model, std::move(group), std::move(children));
+            append_group(tree, counts, std::move(group), std::move(children));
         }
     }
 
@@ -454,14 +428,13 @@ RowModel build_row_model(const Scene &scene, int asked, const std::string &proje
         row.level = 1;
         row.parent = model_text;
         row.key_frames = frames_named(ik_keys, bone.name);
-        model.rows.push_back(std::move(row));
-        ++model.ik_rows;
+        tree.push_back(std::move(row));
+        ++counts.ik_rows;
     }
 
-    model.bone_rows = 0;
-    for (const Row &row : model.rows) {
+    for (const Row &row : tree) {
         if (row.identity.kind == RowKind::Bone)
-            ++model.bone_rows;
+            ++counts.bone_rows;
     }
 
     Row model_row;
@@ -470,8 +443,29 @@ RowModel build_row_model(const Scene &scene, int asked, const std::string &proje
     model_row.name = model_label_text(instance.identity, instance.name);
     model_row.kind_text = "model";
     model_row.level = 0;
-    model_row.key_frames = union_frames(model.rows);
-    model.rows.insert(model.rows.begin(), std::move(model_row));
+    model_row.key_frames = union_frames(tree);
+    tree.insert(tree.begin(), std::move(model_row));
+    return tree;
+}
+
+}
+
+RowModel build_row_model(const Scene &scene) {
+    //  拼一份行模型只在这一处：相位账里那一格量的就是它，读者因此数得出"这一版一共拼了几份"。
+    PhaseTimer timer(Phase::RowModel);
+    RowModel model;
+    model.has_model = !scene.models.empty();
+    //  镜头那一行是场景自己的轨：它站在顶级，与每一份模型的模型行平级。
+    Row camera = the_camera_row(scene);
+    model.roots.push_back(camera.identity.text());
+    model.rows.push_back(std::move(camera));
+    ++model.camera_rows;
+    for (std::size_t which = 0; which < scene.models.size(); ++which) {
+        std::vector<Row> tree = a_model_tree(scene, static_cast<int>(which), model);
+        model.roots.push_back(tree.front().identity.text());
+        for (Row &row : tree)
+            model.rows.push_back(std::move(row));
+    }
     return model;
 }
 
@@ -545,6 +539,17 @@ std::string picture_json(MorphPicture picture) {
     return "null";
 }
 
+std::string strings_json(const std::vector<std::string> &values) {
+    std::string out = "[";
+    for (std::size_t index = 0; index < values.size(); ++index) {
+        if (index != 0)
+            out += ",";
+        out += json::quote(values[index]);
+    }
+    out += "]";
+    return out;
+}
+
 std::string row_json(const Row &row) {
     return std::string("{") + json::quote("identity") + ":" + json::quote(row.identity.text()) + "," +
            json::quote("kind") + ":" + json::quote(row_kind_name(row.identity.kind)) + "," + json::quote("name") + ":" +
@@ -567,19 +572,18 @@ std::string row_model_json(const RowModel &model) {
     rows += "]";
     std::string out =
         std::string("{") + json::quote("schema") + ":" + json::quote(kRowModelSchema) + "," + json::quote("has_model") +
-        ":" + (model.has_model ? "true" : "false") + "," + json::quote("model") + ":" + json::integer(model.model) +
-        "," + json::quote("model_name") + ":" + json::quote(model.model_name) + "," + json::quote("model_identity") +
-        ":" + json::quote(model.model_identity) + "," + json::quote("rows") + ":" + rows + "," +
-        json::quote("rows_total") + ":" + json::integer(static_cast<long long>(model.rows.size())) + "," +
-        json::quote("groups") + ":" + json::integer(static_cast<long long>(model.groups)) + "," +
-        json::quote("bone_rows") + ":" + json::integer(static_cast<long long>(model.bone_rows)) + "," +
-        json::quote("morph_rows") + ":" + json::integer(static_cast<long long>(model.morph_rows)) + "," +
-        json::quote("camera_rows") + ":" + json::integer(static_cast<long long>(model.camera_rows)) + "," +
-        json::quote("ik_rows") + ":" + json::integer(static_cast<long long>(model.ik_rows)) + "," +
-        json::quote("controller_rows") + ":" + json::integer(static_cast<long long>(model.controller_rows)) + "," +
-        json::quote("ungrouped_bones") + ":" + json::integer(static_cast<long long>(model.ungrouped_bones)) + "," +
-        json::quote("duplicate_bone_items") + ":" + json::integer(static_cast<long long>(model.duplicate_bone_items)) +
-        "," + json::quote("morph_items_under_display_frames") + ":" +
+        ":" + (model.has_model ? "true" : "false") + "," + json::quote("roots") + ":" + strings_json(model.roots) +
+        "," + json::quote("rows") + ":" + rows + "," + json::quote("rows_total") + ":" +
+        json::integer(static_cast<long long>(model.rows.size())) + "," + json::quote("groups") + ":" +
+        json::integer(static_cast<long long>(model.groups)) + "," + json::quote("bone_rows") + ":" +
+        json::integer(static_cast<long long>(model.bone_rows)) + "," + json::quote("morph_rows") + ":" +
+        json::integer(static_cast<long long>(model.morph_rows)) + "," + json::quote("camera_rows") + ":" +
+        json::integer(static_cast<long long>(model.camera_rows)) + "," + json::quote("ik_rows") + ":" +
+        json::integer(static_cast<long long>(model.ik_rows)) + "," + json::quote("controller_rows") + ":" +
+        json::integer(static_cast<long long>(model.controller_rows)) + "," + json::quote("ungrouped_bones") + ":" +
+        json::integer(static_cast<long long>(model.ungrouped_bones)) + "," + json::quote("duplicate_bone_items") + ":" +
+        json::integer(static_cast<long long>(model.duplicate_bone_items)) + "," +
+        json::quote("morph_items_under_display_frames") + ":" +
         json::integer(static_cast<long long>(model.morph_items_under_display_frames)) + "}";
     return out;
 }

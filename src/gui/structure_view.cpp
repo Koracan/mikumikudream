@@ -56,8 +56,6 @@ QString kind_label(const Row &row) {
         return i18n::tr("structure.kind.camera");
     case RowKind::Ik:
         return i18n::tr("structure.kind.ik");
-    case RowKind::Project:
-        return i18n::tr("structure.kind.project");
     }
     return QString();
 }
@@ -147,9 +145,8 @@ QTreeWidgetItem *StructureView::item_of(const std::string &identity) const {
 void StructureView::refresh(AppSession &session) {
     if (tree_ == nullptr)
         return;
-    const int the_model = static_cast<int>(session.state().current_model.index);
     //  这一份与时间视图那一份是同一个键下的同一格：两块视图谁先问谁问，拼的还是那一份。
-    const RowModel &model = session.the_row_model(the_model);
+    const RowModel &model = session.the_row_model();
     std::vector<QTreeWidgetItem *> items = all_items();
     bool same = items.size() == model.rows.size();
     for (std::size_t index = 0; same && index < items.size(); ++index)
@@ -271,8 +268,8 @@ StructureView::Activation StructureView::activate(const std::string &identity, S
 
 void StructureView::notify_a_click(QTreeWidgetItem *current, QTreeWidgetItem *previous) {
     const std::string kind = current->data(0, kKindRole).toString().toStdString();
-    //   工程那一行不是可加的骨：点它不改选中（与组行同一支）。
-    if (kind == row_kind_name(RowKind::Group) || kind == row_kind_name(RowKind::Project))
+    //   组行不是可加的骨：点它不改选中。
+    if (kind == row_kind_name(RowKind::Group))
         return;
     //   模型行选的是模型本身：它不是一个可以加进去的骨。
     if (kind == row_kind_name(RowKind::Model)) {
@@ -387,7 +384,7 @@ StructureView::LiveReading StructureView::live_reading(AppSession &session) {
             out.session_selected_identity = row_identity_text(RowKind::Model, 0, std::string(), the_model);
     }
     out.selection_matches_the_session = out.has_selection && out.selected_identity == out.session_selected_identity;
-    const RowModel &model = session.the_row_model(static_cast<int>(state.current_model.index));
+    const RowModel &model = session.the_row_model();
     out.row_model_rows = model.rows.size();
     out.row_model_builds = phase_totals().phase[static_cast<int>(Phase::RowModel)].calls;
     out.identities_match_the_row_model = model.rows.size() == out.identities.size();
