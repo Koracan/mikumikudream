@@ -359,6 +359,29 @@ InstancePoseIdentity the_pose_identity_of(const ModelInstance &instance, const M
     return identity;
 }
 
+//   这一条实例的顶点流凭什么这么判：上一批什么都没拿着，就说没拿着；拿着的时候，说清还成立的与已经动过的
+//   那些条件（姿态身份、字节版本、资产身份各一个）。
+std::string the_stream_standing_why(bool held, bool pose, bool bytes, bool asset, bool written) {
+    if (!held)
+        return "nothing_held";
+    std::string why;
+    const auto add = [&why](const std::string &name) { why += (why.empty() ? "" : "_and_") + name; };
+    if (written) {
+        if (!pose)
+            add("pose_moved");
+        if (!bytes)
+            add("bytes_moved");
+        if (!asset)
+            add("asset_moved");
+        return why.empty() ? std::string("another_batch") : why;
+    }
+    if (pose)
+        add("pose_held");
+    if (bytes)
+        add("bytes_held");
+    return why.empty() ? std::string("asset_moved") : why;
+}
+
 //   上一批那一份字节里，这一份模型交出去的是哪一份：按模型的号找，不按位置（move_model 会换位置）。
 const ViewportInstanceData *the_bytes_the_batch_holds(const std::vector<ViewportInstanceData> &resident, int model) {
     for (const ViewportInstanceData &held : resident) {
@@ -476,6 +499,18 @@ std::string viewport_skin_cells(std::size_t skin_count, const std::vector<std::s
     return "skin_count=" + std::to_string(skin_count) +
            " skin_count_by_model=" + (rows.empty() ? std::string("-") : rows) +
            " vertex_stream_writes=" + std::to_string(vertex_stream_writes);
+}
+
+std::string viewport_stream_cells(const std::vector<InstanceStreamStanding> &rows) {
+    std::string states;
+    std::string whys;
+    for (std::size_t at = 0; at < rows.size(); at++) {
+        const std::string separator = at == 0 ? std::string() : ",";
+        states += separator + (rows[at].written ? "written" : "hit");
+        whys += separator + rows[at].why;
+    }
+    return "instance_streams=" + (states.empty() ? std::string("-") : states) +
+           " instance_stream_whys=" + (whys.empty() ? std::string("-") : whys);
 }
 
 std::size_t ViewportAssembly::vertex_buffer_writes() const {
@@ -992,9 +1027,11 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
             held != nullptr && (the_identities_are_frozen || held->pose.same_as(pose));
         //   第二条路答的是同一件事的另一半：重发一份一模一样的姿态不该被当成另一批字节。
         const bool the_bytes_are_the_ones_the_batch_holds = held != nullptr && held->beat.version == version;
+        const bool the_asset_is_the_one_the_batch_holds = held != nullptr && held->still.geometry != nullptr &&
+                                                          held->still.geometry->id == geometries[i]->id &&
+                                                          held->vertex_count == geometries[i]->still.vertex_count;
         const bool the_beat_holds = (the_pose_is_the_ones_the_batch_holds || the_bytes_are_the_ones_the_batch_holds) &&
-                                    held->still.geometry != nullptr && held->still.geometry->id == geometries[i]->id &&
-                                    held->vertex_count == geometries[i]->still.vertex_count;
+                                    the_asset_is_the_one_the_batch_holds;
         ViewportInstanceData data;
         if (the_beat_holds) {
             data = *held;
@@ -1012,6 +1049,15 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
             data.pose = pose;
             //   这一处是那条记录唯一的一次写入：下面那三格都是它的读者。
             assembly->stream_writes.push_back(pose.model);
+        }
+        {
+            InstanceStreamStanding standing;
+            standing.model = pose.model;
+            standing.written = !the_beat_holds;
+            standing.why = the_stream_standing_why(held != nullptr, the_pose_is_the_ones_the_batch_holds,
+                                                   the_bytes_are_the_ones_the_batch_holds,
+                                                   the_asset_is_the_one_the_batch_holds, standing.written);
+            scene.stream_standings.push_back(standing);
         }
         //   位置会换（move_model 换的是位置），号不会：这一份此刻在第几条是这一拍的事。
         data.index = i;

@@ -1112,4 +1112,12 @@ void SkeletonEvaluator::skin(const Scene &scene, std::size_t model_index) {
     usage.skin_containers += scratch.grown;
 }
 
+void SkeletonEvaluator::note_the_summary_skinned_the_model(std::size_t model_index, std::size_t vertices) {
+    if (model_index >= results_.size())
+        return;
+    ModelUsage &usage = usage_of(model_index);
+    usage.skins++;
+    usage.skinned_vertices += static_cast<long long>(vertices);
+}
+
 }

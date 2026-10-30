@@ -1196,6 +1196,7 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame, CursorMove w
             sample.world_frame_after = static_cast<FrameIndex>(world_frame_);
             name_the_world_account(sample);
             cache_hits_++;
+            cache_.note_the_models_it_answered(*found, the_model_keys_of_this_beat());
             if (named_frame_checks_ && found->state.frame != frame) {
                 sample.cache_mismatch = true;
                 const std::string text =
@@ -1229,8 +1230,10 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame, CursorMove w
     }
 
     sample.cache = cache_in_play ? kCacheMiss : kCacheOff;
-    if (cache_in_play)
+    if (cache_in_play) {
         cache_misses_++;
+        count_the_models_the_cache_invalidated(frame);
+    }
     const long long evaluations_before_the_seek = evaluations_;
     if (!seek_world(frame, &sample)) {
         sample.evaluations = evaluations_;

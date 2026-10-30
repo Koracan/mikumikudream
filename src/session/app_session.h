@@ -325,6 +325,8 @@ struct AppAppearance {
     std::vector<std::size_t> skins_by_model;
     //   这一拍写了几份实例的顶点流（装配那条记录的长度，与 skins 同一个来源）。
     std::size_t written_streams = 0;
+    //   同一件事的逐实例说明，按场景次序（每一份写了没有、凭什么）。
+    std::vector<InstanceStreamStanding> stream_standings;
     //   这一拍交出去的那一半：骨矩阵流（每实例骨数 + 1 行）与形态权重，以及它们的摘要与摘要的版本。
     std::size_t bone_matrix_rows = 0;
     std::size_t bone_matrix_bytes = 0;

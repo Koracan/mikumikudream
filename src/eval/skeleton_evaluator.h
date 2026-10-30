@@ -148,6 +148,9 @@ class SkeletonEvaluator {
     long long skins() const;
 
     void skin(const Scene &scene, std::size_t model_index);
+    //   The summary's own trip over one model: the leg that computed those vertices for a content digest moves the
+    //   same per-model counter the skin path moves, because it is the same act on the same model.
+    void note_the_summary_skinned_the_model(std::size_t model_index, std::size_t vertices);
 
     //   The per-model work's threads: how many this evaluator may run on (the caller included), how many of
     //   them are threads of their own, and the rounds and per-model jobs that work has paid for so far.

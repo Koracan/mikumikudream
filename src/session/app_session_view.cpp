@@ -181,6 +181,7 @@ AppAppearance AppSession::appearance() {
     reading.skins = assembly.scene.skin_count;
     reading.skins_by_model = assembly.scene.skin_by_model;
     reading.written_streams = assembly.scene.written_instances.size();
+    reading.stream_standings = assembly.scene.stream_standings;
     reading.bone_matrix_bytes = assembly.scene.bone_matrix_bytes;
     reading.bone_matrix_rows = assembly.scene.bone_matrix_rows;
     reading.morph_weight_bytes = assembly.scene.morph_weight_bytes;
@@ -240,6 +241,10 @@ AppOutcome AppSession::appearance_command(AppAppearance *reading, const std::str
                        " (how many times this assembly wrote a vertex stream for each model, the batch total, and"
                        " how many instances' vertex streams this beat wrote: one record, three readers; a beat"
                        " whose pose and asset did not change writes none)";
+    outcome.message += "; " + viewport_stream_cells(found.stream_standings) +
+                       " (one row per instance in scene order: whether this beat wrote that instance's vertex"
+                       " stream or the bytes the batch holds are still the device's, and which condition decided"
+                       " it - the pose identity, the byte version and the asset identity each answer half)";
     outcome.message += "; " + vertex_buffer_cells(*this);
     return finish_a_reading(std::move(outcome));
 }
