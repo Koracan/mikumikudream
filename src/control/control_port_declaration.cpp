@@ -240,7 +240,9 @@ const std::vector<ControlPortField> &control_port_phase_fields() {
         {"motion_encode", true,
          "the write-back seam's whole-motion encode into VMD bytes together with "
          "the sha256 of those bytes (both halves are one charge, computed only "
-         "when a request names the product)"},
+         "when a request names the product, and only once per version of the edit "
+         "data that model carries: a version this session has already handed over "
+         "charges this cell nothing)"},
         {"viewport_assembly", true,
          "the full-vertex assembly and the IDENTITY of the batch it produces, "
          "including the replay it triggers when the session is not standing on "
