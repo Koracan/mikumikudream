@@ -409,7 +409,6 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
             }
             solves++;
             worst_residual = std::fmax(worst_residual, solved.residual);
-            pose = solved.bones;
 
             for (std::size_t bone : bones_to_fold(skeleton, constraint)) {
                 if (bone >= pose.size() || bone >= source.size())

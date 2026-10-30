@@ -467,6 +467,7 @@ Operator make_internal_ik_operator() {
         }
 
         IkSolveResult solved;
+        const std::vector<IkBoneTransform> before_the_solve = initial;
         const bool ran = solve_internal_ik(skeleton, constraint, initial, pole, solved);
 
         {
@@ -529,9 +530,9 @@ Operator make_internal_ik_operator() {
             for (const IkSolveWarning &warning : solved.warnings) {
                 result.log.push_back(log_line(LogLevel::Warn, warning.code + ": " + warning.message));
             }
-            for (std::size_t i = 0; i < solved.bones.size(); i++) {
-                const IkBoneTransform &before = initial[i];
-                const IkBoneTransform &after = solved.bones[i];
+            for (std::size_t i = 0; i < initial.size(); i++) {
+                const IkBoneTransform &before = before_the_solve[i];
+                const IkBoneTransform &after = initial[i];
                 const bool identical = before.position.x == after.position.x && before.position.y == after.position.y &&
                                        before.position.z == after.position.z && before.rotation.x == after.rotation.x &&
                                        before.rotation.y == after.rotation.y && before.rotation.z == after.rotation.z &&
@@ -643,11 +644,11 @@ Operator make_internal_ik_operator() {
             }
             json += "]";
             json += ",\"bones\":[";
-            for (std::size_t i = 0; i < solved.bones.size(); i++) {
+            for (std::size_t i = 0; i < initial.size(); i++) {
                 if (i != 0)
                     json += ",";
-                const IkBoneTransform &before = initial[i];
-                const IkBoneTransform &after = solved.bones[i];
+                const IkBoneTransform &before = before_the_solve[i];
+                const IkBoneTransform &after = initial[i];
                 const bool identical = before.position.x == after.position.x && before.position.y == after.position.y &&
                                        before.position.z == after.position.z && before.rotation.x == after.rotation.x &&
                                        before.rotation.y == after.rotation.y && before.rotation.z == after.rotation.z &&

@@ -15,13 +15,14 @@
    约束，一条都没有就直接返回；采样器那一格改前就已经是 0：这条路不为控制器读一次值）；带 controller 约束的图：
    整份姿态每求值一次复制一份（解算器要它），采样器一格是 0（这一半借求值器自己那一份，不为同一帧建第二份）。
 三、内部 IK：构建层级次数、复制姿态次数。只带 model 约束的图上两格都是 0（这一半跳过它），带 controller
-   约束的图上有解：今天每解一次建一次层级、整份复制姿态两次。
+   约束的图上有解：层级按骨表建（这一条臂上只解一次，所以是 1），整份复制姿态 0 次（求解在一份草稿姿态上原位
+   做，只为链上那几棵子树留一份初值与一份最好值）。这一族的读者是 test_353 与 test_354。
 四、摘要行：这六格在 timeline dump 那一行里各印一次，数与报告里的数同数。
 
 每一族都配一条"改答案里的值"的反证：把那一格改成另一个数，判词必须红并点名判什么 / 期望什么 / 实际拿到什么。
 
 为什么它仍然绿（产品换一种同样正确的写法）：判的只有次数与它们之间的关系（逐模型之和等于合计、带 controller
-约束的图上整份姿态复制数等于求值次数、层级数与复制数成 2 倍），不判这些次数用什么结构得到；换一份缓存、换一份
+约束的图上整份姿态复制数等于求值次数、整份复制一次都不发生），不判这些次数用什么结构得到；换一份缓存、换一份
 容器，只要次数与关系还是这些，它就绿。
 
 判不了什么
@@ -245,10 +246,10 @@ def ik_problems(document, where, expect_controllers):
             problems.append("%s: a graph with a controller-sourced constraint reports"
                             " internal_ik_hierarchy_builds=0, expected more than 0: this frame's controller had a"
                             " value, so the solver ran" % where)
-        if internal_copies != 2 * hierarchies:
+        if internal_copies != 0:
             problems.append("%s: the solver built %d hierarchy/hierarchies and copied the whole pose %d time(s),"
-                            " expected two copies per solve: today it hands the initial pose to the result twice"
-                            % (where, hierarchies, internal_copies))
+                            " expected 0: it solves on the draft pose it is handed and keeps only the chain's own"
+                            " bones" % (where, hierarchies, internal_copies))
     else:
         if pose_copies != 0:
             problems.append("%s: the IK half copied the whole pose %d time(s) on a graph whose constraints all come"
@@ -451,10 +452,10 @@ class TheReadingsCanGoRedTest(unittest.TestCase):
 
     def test_a_reading_whose_ik_cells_do_not_agree_are_red(self):
         document = json.loads(json.dumps(a_run("controller-graph")["document"]))
-        document["internal_ik_pose_copies"] = document["internal_ik_hierarchy_builds"]
+        document["internal_ik_pose_copies"] = 2 * document["internal_ik_hierarchy_builds"]
         red = ik_problems(document, "a doctored reading", expect_controllers=True)
-        self.assertTrue(red, "a reading whose solver copied the pose once per solve is still judged as fine")
-        self.assertIn("expected two copies per solve", " ".join(red))
+        self.assertTrue(red, "a reading whose solver copies the whole pose twice per solve is still judged as fine")
+        self.assertIn("expected 0", " ".join(red))
         print("[T319] H: %s" % red[0][:180])
 
     def test_a_summary_line_that_disagrees_with_the_report_is_red(self):

@@ -1,15 +1,24 @@
 #include "eval/internal_ik.h"
 
+#include "core/env.h"
+
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
+#include <cstring>
+#include <memory>
+#include <mutex>
 
 namespace mmdm {
 namespace {
 
 std::atomic<long long> the_hierarchy_builds{0};
 std::atomic<long long> the_pose_copies{0};
+
+constexpr const char *kFrozenHierarchyEnv = "MMDM_INTERNAL_IK_HIERARCHY_FROZEN";
+constexpr std::size_t kHierarchyEntries = 8;
 
 constexpr float kDirectionEpsilon = 1.0e-7f;
 constexpr float kAngleEpsilon = 1.0e-6f;
@@ -136,6 +145,75 @@ void build_hierarchy(const SkeletonLike &skeleton, std::vector<BoneIndex> &paren
         if (parent[i] >= 0)
             children[static_cast<std::size_t>(parent[i])].push_back(static_cast<BoneIndex>(i));
     }
+}
+
+//  骨表只由每根骨的父下标与骨数决定：指纹与那两样一一对应，于是命中就是同一棵层级树。
+struct Hierarchy {
+    std::size_t bone_count = 0;
+    std::uint64_t fingerprint = 0;
+    std::vector<BoneIndex> parent;
+    std::vector<std::vector<BoneIndex>> children;
+};
+
+std::uint64_t fingerprint_of(const SkeletonLike &skeleton) {
+    std::uint64_t hash = 1469598103934665603ull;
+    const auto mix = [&hash](std::uint64_t value) {
+        hash ^= value;
+        hash *= 1099511628211ull;
+    };
+    mix(skeleton.bones.size());
+    for (const Bone &bone : skeleton.bones)
+        mix(static_cast<std::uint64_t>(static_cast<std::uint32_t>(bone.parent)));
+    return hash;
+}
+
+bool the_hierarchy_is_frozen() {
+    static const bool injected = [] {
+        const char *text = environment(kFrozenHierarchyEnv);
+        const bool on = text != nullptr && std::strcmp(text, "1") == 0;
+        if (on) {
+            std::fprintf(stderr,
+                         "[WARN] $%s=1 is injected: the skeleton hierarchy the solver built first is served to every"
+                         " bone table afterwards, so a model whose bone table differs from it reuses a hierarchy that"
+                         " is not its own. This is a TEST INJECTION (the counter-proof of 'a bone table change builds"
+                         " the hierarchy again'), not a normal path.\n",
+                         kFrozenHierarchyEnv);
+            std::fflush(stderr);
+        }
+        return on;
+    }();
+    return injected;
+}
+
+std::shared_ptr<const Hierarchy> hierarchy_of(const SkeletonLike &skeleton) {
+    static std::mutex lock;
+    static std::vector<std::shared_ptr<Hierarchy>> cache;
+    const std::uint64_t fingerprint = fingerprint_of(skeleton);
+    const std::size_t count = skeleton.bones.size();
+    std::lock_guard<std::mutex> guard(lock);
+    if (the_hierarchy_is_frozen() && !cache.empty())
+        return cache.front();
+    const auto found =
+        std::find_if(cache.begin(), cache.end(), [count, fingerprint](const std::shared_ptr<Hierarchy> &one) {
+            return one->bone_count == count && one->fingerprint == fingerprint;
+        });
+    if (found != cache.end()) {
+        //  指纹只把候选收到一格；命中之后仍逐格对骨表，答案由骨表自己说。
+        bool same = true;
+        for (std::size_t i = 0; i < count && same; i++)
+            same = (*found)->parent[i] == skeleton.bones[i].parent;
+        if (same)
+            return *found;
+        cache.erase(found);
+    }
+    std::shared_ptr<Hierarchy> built = std::make_shared<Hierarchy>();
+    built->bone_count = count;
+    built->fingerprint = fingerprint;
+    build_hierarchy(skeleton, built->parent, built->children);
+    if (cache.size() >= kHierarchyEntries)
+        cache.erase(cache.begin());
+    cache.push_back(built);
+    return built;
 }
 
 bool is_descendant(const std::vector<BoneIndex> &parent, BoneIndex bone, BoneIndex ancestor) {
@@ -323,11 +401,9 @@ const char *ik_solve_outcome_name(IkSolveOutcome outcome) {
 }
 
 bool solve_internal_ik(const SkeletonLike &skeleton, const IkConstraint &constraint,
-                       const std::vector<IkBoneTransform> &initial, const IkPole &pole, IkSolveResult &result) {
+                       std::vector<IkBoneTransform> &draft, const IkPole &pole, IkSolveResult &result) {
     result = IkSolveResult{};
     result.zero_displacement = true;
-    result.bones = initial;
-    the_pose_copies++;
     result.links.resize(constraint.links.size());
     for (std::size_t k = 0; k < constraint.links.size(); k++)
         result.links[k].bone = constraint.links[k].bone;
@@ -340,8 +416,8 @@ bool solve_internal_ik(const SkeletonLike &skeleton, const IkConstraint &constra
         return false;
     };
 
-    if (initial.size() != bone_count) {
-        return invalid("the initial pose has " + std::to_string(initial.size()) + " bones but the skeleton has " +
+    if (draft.size() != bone_count) {
+        return invalid("the initial pose has " + std::to_string(draft.size()) + " bones but the skeleton has " +
                        std::to_string(bone_count) +
                        ": the initial value must be one world transform per bone, in skeleton index order");
     }
@@ -369,9 +445,9 @@ bool solve_internal_ik(const SkeletonLike &skeleton, const IkConstraint &constra
         }
     }
 
-    std::vector<BoneIndex> parent;
-    std::vector<std::vector<BoneIndex>> children;
-    build_hierarchy(skeleton, parent, children);
+    const std::shared_ptr<const Hierarchy> hierarchy = hierarchy_of(skeleton);
+    const std::vector<BoneIndex> &parent = hierarchy->parent;
+    const std::vector<std::vector<BoneIndex>> &children = hierarchy->children;
 
     for (std::size_t k = 1; k < constraint.links.size(); k++) {
         if (!is_descendant(parent, constraint.links[k].bone, constraint.links[k - 1].bone)) {
@@ -387,13 +463,11 @@ bool solve_internal_ik(const SkeletonLike &skeleton, const IkConstraint &constra
                        "the end at all");
     }
 
-    result.bones = initial;
-    the_pose_copies++;
-    std::vector<IkBoneTransform> &world = result.bones;
+    std::vector<IkBoneTransform> &world = draft;
 
     const std::size_t end_index = static_cast<std::size_t>(constraint.end_bone);
     if (constraint.has_goal_bone()) {
-        result.goal = initial[static_cast<std::size_t>(constraint.goal_bone)].position;
+        result.goal = world[static_cast<std::size_t>(constraint.goal_bone)].position;
     } else {
         result.goal = constraint.goal_position;
     }
@@ -425,6 +499,14 @@ bool solve_internal_ik(const SkeletonLike &skeleton, const IkConstraint &constra
             constraint.links[k].limit.enabled && !inside_box(states[k].euler, constraint.links[k].limit);
         outside_any = outside_any || solution.initial_outside_limit;
     }
+
+    //  一次求解只会动链上那几棵子树里的骨：初值与最好的一份都只留在这一块里，整份姿态不必复制。
+    std::vector<BoneIndex> footprint;
+    for (const LinkState &state : states)
+        footprint.insert(footprint.end(), state.subtree.begin(), state.subtree.end());
+    std::vector<IkBoneTransform> initial_footprint(footprint.size());
+    for (std::size_t i = 0; i < footprint.size(); i++)
+        initial_footprint[i] = world[static_cast<std::size_t>(footprint[i])];
 
     result.end_position = world[end_index].position;
     const float initial_distance = distance_between(result.end_position, result.goal);
@@ -458,7 +540,9 @@ bool solve_internal_ik(const SkeletonLike &skeleton, const IkConstraint &constra
     result.analytic = answer != TwoBoneAnswer::kNotApplicable;
     result.iterations_used = 0;
 
-    std::vector<IkBoneTransform> best = world;
+    std::vector<IkBoneTransform> best(footprint.size());
+    for (std::size_t i = 0; i < footprint.size(); i++)
+        best[i] = world[static_cast<std::size_t>(footprint[i])];
     float best_distance = initial_distance;
     int iterations_used = 0;
     for (int iteration = 0; !result.analytic && iteration < constraint.iteration_count; iteration++) {
@@ -507,21 +591,25 @@ bool solve_internal_ik(const SkeletonLike &skeleton, const IkConstraint &constra
         const float distance = distance_between(world[end_index].position, result.goal);
         if (distance < best_distance) {
             best_distance = distance;
-            best = world;
+            for (std::size_t i = 0; i < footprint.size(); i++)
+                best[i] = world[static_cast<std::size_t>(footprint[i])];
         }
         if (best_distance <= kConvergedDistance)
             break;
         if (!any_rotation)
             break;
     }
-    world = best;
+    for (std::size_t i = 0; i < footprint.size(); i++)
+        world[static_cast<std::size_t>(footprint[i])] = best[i];
 
     result.iterations_used = iterations_used;
     result.end_position = world[end_index].position;
     result.residual = distance_between(result.end_position, result.goal);
 
-    for (std::size_t i = 0; i < bone_count; i++) {
-        if (!same_bits(world[i].position, initial[i].position) || !same_bits(world[i].rotation, initial[i].rotation)) {
+    for (std::size_t i = 0; i < footprint.size(); i++) {
+        const IkBoneTransform &now = world[static_cast<std::size_t>(footprint[i])];
+        if (!same_bits(now.position, initial_footprint[i].position) ||
+            !same_bits(now.rotation, initial_footprint[i].rotation)) {
             result.moved = true;
             break;
         }
