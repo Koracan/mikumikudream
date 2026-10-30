@@ -4,7 +4,7 @@
 
 **Blocked by:** 无（可以立刻开工）
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 一条 doing 命令（控制端口 `edit_pose`）的 `state_and_log.calls` 从 2 降到 1。
 - [ ] 答案里那几格与改前逐字相同：选中骨与选中形态、脏位、账行数、帧、预览档、undo 深度与游标、当前模型。
