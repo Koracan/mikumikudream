@@ -846,6 +846,18 @@ WINDOW_COLD_START_BUDGETS = {
         " switch is read when the process starts. ONE offscreen window carries the refusal (gpu is named, no"
         " picture is written, and the host's own release line reports zero devices). The CPU-only arm is a"
         " background host (mmdm.exe, which links no Qt) and costs this row no window"),
+    "test_337_the_overlay_is_a_template_and_an_instance": (2, "the bone overlay's own cells and the pictures it"
+        " draws: TWO launches of the window program, one per arm - the template-plus-instance one, and the injected one"
+        " where every draw expands the template on the CPU. The injection is read from the environment once when the"
+        " process starts, so the two arms cannot share a launch. Both are that program's offscreen picture path"
+        " (render_frame with device=gpu): gpu exists only in the program that links the interface layer, and only a"
+        " real display gives it an RHI. Every reading is that run's own answer and every counter-proof is arithmetic"
+        " over those readings"),
+    "test_338_the_ledger_carries_the_overlay_cells": (1, "the bone overlay's three cells on the upload ledger: ONE"
+        " real-display window runs one script (the model opened, the overlay switched on, two still beats, one camera"
+        " move) and every cell it judges is that window's own upload ledger - which is refused by name where no RHI ever"
+        " receives a batch, so a host with no window has no such cell. The window's own draw count is the same answer's"
+        " premise, and the counter-proof is arithmetic over that one run's readings"),
     "test_329_the_transfer_grows_only_for_the_moved_one": (1, "the per-beat half's transfer: ONE real-display window"
         " runs one script (the product's own two-model project opened, a frame change that moves both instances, the"
         " same frame again, one edit that names only model 1) and every cell it judges is that window's own upload"
@@ -1191,6 +1203,15 @@ WINDOW_HOST_REASONS = {
         " beat only runs in a window that is on screen, and a physics-driven bone's pose comes from a world that"
         " a window's session has to run. A host with no window has no ledger to read, no beat to count and no"
         " picture that follows a pointer",
+    "test_337_the_overlay_is_a_template_and_an_instance": "[window-run] what it judges is the gpu renderer's own beat:"
+        " the layer's cells (how many times it drew, how many times it expanded its stream, how many vertices that cost"
+        " and how big its dynamic vertex buffer is) and the pictures it wrote. gpu exists only in the program that links"
+        " the interface layer, and only a real display gives it an RHI, so a host with no window has neither those cells"
+        " nor that picture. TWO launches, because the injection is read once when that process starts",
+    "test_338_the_ledger_carries_the_overlay_cells": "[window-run] what it judges is a window that really drew: the"
+        " upload ledger's own answer carries the overlay's three cells, and the ledger is refused by name where no RHI"
+        " ever receives a batch. The beats that separate 'it rebuilt nothing' from 'it drew nothing' are that same"
+        " window's own draw count in the same answer",
     "test_329_the_transfer_grows_only_for_the_moved_one": "[window-run] what it judges is the upload ledger of a"
         " window that really drew: how many bone matrix rows and how many morph weight bytes this beat transferred"
         " to the device. Those cells exist only where a graphics device came up (the ledger is refused by name on a"

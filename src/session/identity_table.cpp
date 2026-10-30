@@ -40,7 +40,9 @@ const char *const kBatchIdentityReaders[] = {"the window's upload ledger (first 
 const char *const kOffscreenDeviceAdvance[] = {"OffscreenFrame::the_device_and_the_target_for()", nullptr};
 const char *const kOffscreenDeviceReaders[] = {
     "the offscreen render path (which device and which target the pictures are drawn with)",
-    "the render_frame answer line's four counts (devices / targets / pipelines / static_geometry_uploads)", nullptr};
+    "the render_frame answer line's device counts (devices / targets / pipelines / static_geometry_uploads) and the"
+    " bone overlay layer's own four (beats / rebuilds / expanded vertices / capacity)",
+    nullptr};
 const char *const kModelIdentityAdvance[] = {"TimelineSession::raise_the_identity_cursor()", nullptr};
 const char *const kModelIdentityReaders[] = {"TimelineSession::model_order()", "every operator that names a model (#3)",
                                              "the project file's identity field", "the undo records", nullptr};

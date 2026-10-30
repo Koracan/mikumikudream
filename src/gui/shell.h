@@ -97,6 +97,10 @@ class MainWindow : public QMainWindow {
         std::size_t last_bone_matrix_rows = 0;
         std::size_t last_bone_matrix_bytes = 0;
         std::size_t last_morph_weight_bytes = 0;
+        //   骨骼叠加层那三格（它自己数的）：这一跑重建了几次、最后一次展开写了几个顶点、两块缓冲多大。
+        std::size_t overlay_rebuilds = 0;
+        std::size_t overlay_expanded_vertices = 0;
+        std::size_t overlay_capacity_bytes = 0;
     };
     ViewportLedger viewport_ledger() const;
 

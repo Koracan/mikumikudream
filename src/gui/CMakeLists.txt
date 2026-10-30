@@ -13,6 +13,7 @@ set(MMDM_GPU_RENDER_SOURCES
   "${CMAKE_SOURCE_DIR}/src/gpu_render/skin_arms.cpp"
   "${CMAKE_SOURCE_DIR}/src/gpu_render/texture_table.cpp"
   "${CMAKE_SOURCE_DIR}/src/gpu_render/viewport_rhi.cpp"
+  "${CMAKE_SOURCE_DIR}/src/gpu_render/bone_overlay_layer.cpp"
   "${CMAKE_SOURCE_DIR}/src/gpu_render/interface_layer_renderers.cpp")
 
 add_executable(mmdm_gui ${MMDM_GUI_SOURCES} ${MMDM_GPU_RENDER_SOURCES}

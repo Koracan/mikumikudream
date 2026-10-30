@@ -69,7 +69,11 @@ std::string render_frame_answer_line(const FrameImageOutcome &outcome) {
            outcome.backend + "\" adapter=\"" + outcome.adapter + "\"" +
            " devices=" + std::to_string(outcome.facts.devices) + " targets=" + std::to_string(outcome.facts.targets) +
            " pipelines=" + std::to_string(outcome.facts.pipelines) +
-           " static_geometry_uploads=" + std::to_string(outcome.facts.static_geometry_uploads);
+           " static_geometry_uploads=" + std::to_string(outcome.facts.static_geometry_uploads) +
+           " bone_overlay_beats=" + std::to_string(outcome.facts.bone_overlay_beats) +
+           " bone_overlay_rebuilds=" + std::to_string(outcome.facts.bone_overlay_rebuilds) +
+           " bone_overlay_expanded_vertices=" + std::to_string(outcome.facts.bone_overlay_expanded_vertices) +
+           " bone_overlay_capacity_bytes=" + std::to_string(outcome.facts.bone_overlay_capacity_bytes);
 }
 
 namespace {

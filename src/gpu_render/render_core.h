@@ -3,6 +3,7 @@
 #include "cpu_render/material_segment.h"
 #include "cpu_render/vertex_format.h"
 #include "eval/math.h"
+#include "gpu_render/bone_overlay_layer.h"
 #include "gpu_render/texture_table.h"
 #include "session/app_session.h"
 #include "session/bone_overlay.h"
@@ -146,6 +147,8 @@ class RenderCore {
     void release();
 
     bool ready() const { return ready_; }
+    //   骨骼叠加层每拍自己数的账（它画了几次、重建了几次、展开了几个顶点、两块动态缓冲有多大）。
+    const BoneOverlayReading &bone_overlay_reading() const { return bone_overlay_.reading(); }
     //   The device-level resources (pipelines, samplers, the texture table) belong to one device and one
     //   render target: they stay valid until either of those changes, and a new batch of geometry does not
     //   touch them.
@@ -157,8 +160,6 @@ class RenderCore {
 
   private:
     void drop_geometry();
-    //   叠加层的顶点缓冲按这一帧真的有几个顶点长：没有顶点预算，容量只跟着实际需要变。
-    bool ensure_screen_triangles(std::size_t vertices);
 
     QRhi *graphics_ = nullptr;
     QRhiRenderTarget *target_ = nullptr; // 借来的，不释放
@@ -192,10 +193,8 @@ class RenderCore {
     QRhiBuffer *world_wire_buffer_ = nullptr;
     std::uint32_t world_wire_vertices_ = 0;
     QRhiBuffer *screen_wire_buffer_ = nullptr;
-    //   骨骼叠加层的三角形：同一份像素 uniform 与同一族着色器，换成 Triangles。容量按这一帧真的有几种骨长。
-    QRhiGraphicsPipeline *screen_triangle_pipeline_ = nullptr;
-    QRhiBuffer *screen_triangle_buffer_ = nullptr;
-    std::size_t screen_triangle_capacity_ = 0;
+    //   骨骼叠加层：模板 + 每骨一份实例，它自己的管线、uniform 与两块动态顶点缓冲。
+    BoneOverlayLayer bone_overlay_;
     //   一份实例在设备上的那几族缓冲：不变的那一半按资产几何的身份命中，每拍变的那一半按版本号命中。
     struct InstanceBuffers {
         QRhiBuffer *vertices = nullptr;
