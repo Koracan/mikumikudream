@@ -42,22 +42,6 @@ namespace app_session_detail {
 
 std::string yes_no(bool value) { return value ? "1" : "0"; }
 
-std::string the_injected_save_point() {
-    const char *value = mmdm::environment("MMDM_SESSION_DIRTY");
-    if (value == nullptr || *value == '\0')
-        return std::string();
-    static bool warned = false;
-    if (!warned) {
-        warned = true;
-        std::fprintf(stderr,
-                     "[WARN] $MMDM_SESSION_DIRTY=%s is injected: the save point cell of this run is pinned to"
-                     " that value (a TEST INJECTION, not a normal path).\n",
-                     value);
-        std::fflush(stderr);
-    }
-    return std::string(value);
-}
-
 std::string quote(const std::string &text) { return std::string("'") + text + "'"; }
 
 std::string describe_state(const AppState &state) {
@@ -182,19 +166,6 @@ bool parse_float_text(const std::string &text, float *out) {
         return false;
     *out = static_cast<float>(value);
     return true;
-}
-
-bool window_no_frame_cache() {
-    const char *text = mmdm::environment("MMDM_WINDOW_NO_FRAME_CACHE");
-    return text != nullptr && *text != '\0' && std::string(text) != "0";
-}
-
-bool the_model_pin_is_live() {
-    static const bool live = [] {
-        const char *text = mmdm::environment("MMDM_SESSION_MODEL_NAIL");
-        return text == nullptr || std::string(text) != "off";
-    }();
-    return live;
 }
 
 bool write_binary_bytes(const std::string &path, const void *data, std::size_t size, std::string *error) {
@@ -614,28 +585,7 @@ std::string AppSession::source_of_the_current_model() const {
     return session_->scene().models[standing.index].source_path;
 }
 
-namespace {
-
-//   反证用的一格：账行数与保存点这两个写点不再动版本号，于是它们之后那一次取状态拿到的还是它们之前那一份。
-//   它只冻这一件事，其余每一格仍是这一份产品本来会给的那一个值。
-bool the_version_is_stuck_on_the_writes() {
-    static const bool stuck = [] {
-        const char *text = mmdm::environment("MMDM_STATE_VERSION_STUCK_ON_WRITES");
-        if (text == nullptr || std::string(text) != "1")
-            return false;
-        std::fprintf(stderr,
-                     "[WARN] $MMDM_STATE_VERSION_STUCK_ON_WRITES=1 is injected: this is a TEST INJECTION (the"
-                     " counter-proof of 'an accounting line and the save point are part of what the state is made"
-                     " from'), not a normal path - those two writes leave the version where it was, so every read"
-                     " after them answers with the snapshot from before them.\n");
-        std::fflush(stderr);
-        return true;
-    }();
-    return stuck;
-}
-
-}
-
+namespace {}
 AppSession::AppStateStamp AppSession::the_state_stamp() const {
     AppStateStamp stamp;
     stamp.has_session = session_ != nullptr;
@@ -666,8 +616,7 @@ AppSession::AppStateStamp AppSession::the_state_stamp() const {
 
 bool AppSession::the_held_state_still_answers() const {
     const AppStateStamp &held = held_state_stamp_;
-    if (!the_version_is_stuck_on_the_writes() &&
-        (held.account_lines != account_.size() || held.save_point != save_point_edit_version_))
+    if (held.account_lines != account_.size() || held.save_point != save_point_edit_version_)
         return false;
     if (held.session_generation != session_generation_ || held.preview != preview_ ||
         held.render_device != render_device_ || held.project_path != project_path_ ||
@@ -693,7 +642,7 @@ void AppSession::hold_the_state(AppState snapshot) const {
 }
 
 void AppSession::note_the_account_line_this_call_wrote() const {
-    if (!held_state_holds_ || the_version_is_stuck_on_the_writes())
+    if (!held_state_holds_)
         return;
     held_state_stamp_.account_lines = account_.size();
     held_state_.account_lines = account_.size();
@@ -766,11 +715,6 @@ AppState AppSession::make_the_state() const {
     state.step_seconds = meta.step_seconds;
     state.physics = meta.physics_advanced;
     state.dirty = session_->edit_version() != save_point_edit_version_;
-    const std::string injected_dirty = the_injected_save_point();
-    if (injected_dirty == "off")
-        state.dirty = false;
-    else if (injected_dirty == "on")
-        state.dirty = true;
     return state;
 }
 
@@ -832,32 +776,9 @@ bool the_session_is_the_one_it_acts_on(const AppOutcome &outcome) {
 
 }
 
-namespace {
+namespace {}
 
-//   反证用的一格：让一条算子这一次一行账都不落。它是"违规是拒绝"那条判据唯一能造出的坏法，
-//   所以它自己那一声警告要说清这一句。
-const std::string &the_operator_that_loses_its_line() {
-    static const std::string name = [] {
-        const char *text = mmdm::environment("MMDM_OPERATOR_NO_ACCOUNTING");
-        if (text == nullptr || *text == '\0')
-            return std::string();
-        std::fprintf(stderr,
-                     "[WARN] $MMDM_OPERATOR_NO_ACCOUNTING=%s is injected: this is a TEST INJECTION (the"
-                     " counter-proof of 'one call is one accounting line'), not a normal path - it deliberately"
-                     " makes one operator write no accounting line at all.\n",
-                     text);
-        std::fflush(stderr);
-        return std::string(text);
-    }();
-    return name;
-}
-
-}
-
-void AppSession::let_this_call_lose_its_line(const std::string &the_operator_name) {
-    const std::string &injected = the_operator_that_loses_its_line();
-    this_call_loses_its_line_ = !injected.empty() && injected == the_operator_name;
-}
+void AppSession::let_this_call_lose_its_line(const std::string &the_operator_name) { (void)the_operator_name; }
 
 AppOutcome AppSession::finish(AppOutcome outcome, TheCallWrites it_writes) {
     const auto compose = [&outcome]() {
@@ -866,8 +787,7 @@ AppOutcome AppSession::finish(AppOutcome outcome, TheCallWrites it_writes) {
     };
     outcome.state = state();
     outcome.log_line = compose();
-    if (it_writes == TheCallWrites::OneLine && !this_call_loses_its_line_ &&
-        outcome.command != the_operator_that_loses_its_line())
+    if (it_writes == TheCallWrites::OneLine)
         (the_session_is_the_one_it_acts_on(outcome) ? account_ : record_).push_back(outcome.log_line);
     note_the_account_line_this_call_wrote();
     carried_.generation += 1;

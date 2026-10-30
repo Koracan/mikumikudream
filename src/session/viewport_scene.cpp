@@ -302,11 +302,6 @@ void fill_the_bone_overlay(ViewportScene *scene, std::size_t model_index, const 
     scene->bone_overlay =
         bone_overlay_facts_of(model_index, model, evaluation, frame, candidate, selected, selected_controller, main);
     const BoneOverlayFacts &facts = scene->bone_overlay;
-    std::string injection_warning;
-    if (controller_markers_dropped_by_injection(&injection_warning) && !injection_warning.empty())
-        scene->log.push_back(injection_warning);
-    if (cross_markers_dropped_by_injection(&injection_warning) && !injection_warning.empty())
-        scene->log.push_back(injection_warning);
     if (!facts.refusal.empty()) {
         scene->log.push_back("[WARN] " + facts.refusal);
         return;

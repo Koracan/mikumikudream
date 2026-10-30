@@ -93,147 +93,6 @@ bool encode_product(const Scene &scene, std::size_t model, std::vector<std::uint
     return true;
 }
 
-void bypass_direct_write(Scene &scene, const EditRequest &request) {
-    if (request.model >= scene.models.size())
-        return;
-    Motion &motion = scene.models[request.model].motion;
-    BoneTrack *track = nullptr;
-    for (BoneTrack &candidate : motion.bone_tracks) {
-        if (!request.bone_name.empty() && candidate.bone_name == request.bone_name) {
-            track = &candidate;
-            break;
-        }
-    }
-    if (request.kind == EditKind::Delete) {
-        if (track == nullptr)
-            return;
-        for (std::size_t i = 0; i < track->keyframes.size(); i++) {
-            if (track->keyframes[i].frame == static_cast<FrameIndex>(request.frame)) {
-                track->keyframes.erase(track->keyframes.begin() + static_cast<std::ptrdiff_t>(i));
-                return;
-            }
-        }
-        return;
-    }
-    if (track == nullptr) {
-        BoneTrack fresh;
-        fresh.bone_name = request.bone_name;
-        motion.bone_tracks.push_back(fresh);
-        track = &motion.bone_tracks.back();
-    }
-    BoneKeyframe key;
-    key.frame = static_cast<FrameIndex>(request.frame);
-    key.translation = request.transform.translate;
-    key.rotation = Vec4{request.transform.rotate.x, request.transform.rotate.y, request.transform.rotate.z,
-                        request.transform.rotate.w};
-    track->keyframes.push_back(key);
-}
-
-void bypass_direct_morph_write(Scene &scene, const MorphEditRequest &request) {
-    if (request.model >= scene.models.size())
-        return;
-    Motion &motion = scene.models[request.model].motion;
-    MorphTrack *track = nullptr;
-    for (MorphTrack &candidate : motion.morph_tracks) {
-        if (candidate.morph_name == request.morph) {
-            track = &candidate;
-            break;
-        }
-    }
-    if (track != nullptr) {
-        for (MorphKeyframe &key : track->keyframes) {
-            if (key.frame == static_cast<FrameIndex>(request.frame)) {
-                key.weight = request.weight;
-                return;
-            }
-        }
-    } else {
-        motion.morph_tracks.push_back(MorphTrack{});
-        motion.morph_tracks.back().morph_name = request.morph;
-        track = &motion.morph_tracks.back();
-    }
-    track->keyframes.push_back(MorphKeyframe{static_cast<FrameIndex>(request.frame), request.weight, -1, {}});
-}
-
-void bypass_direct_morph_restore(Scene &scene, const MorphKeyRestore &restore) {
-    if (restore.model >= scene.models.size())
-        return;
-    Motion &motion = scene.models[restore.model].motion;
-    MorphTrack *track = nullptr;
-    for (MorphTrack &candidate : motion.morph_tracks) {
-        if (candidate.morph_name == restore.morph) {
-            track = &candidate;
-            break;
-        }
-    }
-    if (!restore.record_present) {
-        if (track == nullptr)
-            return;
-        for (std::size_t i = 0; i < track->keyframes.size(); i++) {
-            if (track->keyframes[i].frame == restore.frame) {
-                track->keyframes.erase(track->keyframes.begin() + static_cast<std::ptrdiff_t>(i));
-                return;
-            }
-        }
-        return;
-    }
-    if (track == nullptr) {
-        motion.morph_tracks.push_back(MorphTrack{});
-        motion.morph_tracks.back().morph_name = restore.morph;
-        track = &motion.morph_tracks.back();
-    }
-    for (MorphKeyframe &key : track->keyframes) {
-        if (key.frame == restore.frame) {
-            key = restore.record;
-            return;
-        }
-    }
-    track->keyframes.push_back(restore.record);
-}
-
-void bypass_direct_restore(Scene &scene, const BoneKeyRestore &restore) {
-    if (scene.models.empty() || restore.model >= scene.models.size())
-        return;
-    Motion &motion = scene.models[restore.model].motion;
-    BoneTrack *track = nullptr;
-    for (BoneTrack &candidate : motion.bone_tracks) {
-        if (candidate.bone_name == restore.bone) {
-            track = &candidate;
-            break;
-        }
-    }
-    if (!restore.record_present) {
-        if (track == nullptr)
-            return;
-        for (std::size_t i = 0; i < track->keyframes.size(); i++) {
-            if (track->keyframes[i].frame == restore.frame) {
-                track->keyframes.erase(track->keyframes.begin() + static_cast<std::ptrdiff_t>(i));
-                return;
-            }
-        }
-        return;
-    }
-    if (track == nullptr) {
-        BoneTrack fresh;
-        fresh.bone_name = restore.bone;
-        motion.bone_tracks.push_back(fresh);
-        track = &motion.bone_tracks.back();
-    }
-    for (BoneKeyframe &key : track->keyframes) {
-        if (key.frame == restore.frame) {
-            key = restore.record;
-            return;
-        }
-    }
-    track->keyframes.push_back(restore.record);
-}
-
-//   绕开写回缝的那一笔也改了编辑数据：版本号在这里走一格。这条路上没有任何一处 refresh 会替它推进
-//   （调用方看到的是被拒，于是都不去刷新），而按版本命中的读者会因此交出陈旧的读数。
-void the_bypassed_write_moves_the_edit_version(TimelineSession &session, std::size_t model) {
-    session.note_edit_data_may_have_changed(model);
-}
-
 }
 
 std::string carrier_not_reproducible_text(const CarrierVerdict &verdict) {
@@ -277,37 +136,18 @@ const char *edit_operator_name(EditKind kind) {
     return kind == EditKind::Set ? kEditOperatorSetName : kEditOperatorDeleteName;
 }
 
-namespace {
-
-constexpr const char *kProductEvidenceForgottenEnv = "MMDM_PRODUCT_EVIDENCE_FORGOTTEN";
-
-bool the_product_evidence_is_forgotten() {
-    const char *text = mmdm::environment(kProductEvidenceForgottenEnv);
-    return text != nullptr && std::strcmp(text, "1") == 0;
-}
-
-}
+namespace {}
 
 std::string TimelineSession::product_evidence_key(std::size_t model) const {
     return edit_digest_key() + "/" + std::to_string(model);
 }
 
 EditProductEvidence TimelineSession::product_evidence_now(std::size_t model) const {
-    const bool forgotten = the_product_evidence_is_forgotten();
-    if (forgotten && !product_evidence_said_it_forgets_) {
-        product_evidence_said_it_forgets_ = true;
-        std::fprintf(stderr,
-                     "[WARN] edit seam: $%s=1 is injected: every naming of a model's product evidence encodes that"
-                     " motion again, so the second naming of one version costs what the first one did. This is a"
-                     " TEST INJECTION (the counter-proof of 'one version is encoded once'), not a normal path.\n",
-                     kProductEvidenceForgottenEnv);
-        std::fflush(stderr);
-    }
     if (product_evidence_held_.size() <= model)
         product_evidence_held_.resize(model + 1);
     ProductEvidenceHeld &held = product_evidence_held_[model];
     const std::string key = product_evidence_key(model);
-    if (!forgotten && held.holds && held.key == key)
+    if (held.holds && held.key == key)
         return held.evidence;
     PhaseTimer timer(Phase::MotionEncode);
     EditProductEvidence evidence;
@@ -336,44 +176,6 @@ void fill_product_evidence(EditOutcome &outcome, const TimelineSession &session,
     outcome.product_sha256 = evidence.sha256;
 }
 
-bool restore_bypass_from_environment(std::string *warn_line) {
-    const char *text = mmdm::environment("MMDM_RESTORE_BYPASS");
-    const bool bypass = (text != nullptr && std::strcmp(text, "direct-write") == 0);
-    if (warn_line != nullptr) {
-        warn_line->clear();
-        if (bypass) {
-            *warn_line =
-                "[WARN] edit seam: $MMDM_RESTORE_BYPASS=direct-write is injected: the motion is modified DIRECTLY, BYPASSING the operator"
-                " (the restore path of undo was written directly). This is a TEST INJECTION (counter-proof: bypassing the operator to modify data must go"
-                " red - the same guard as $MMDM_EDIT_BYPASS), not a normal path.";
-        } else if (text != nullptr && *text != '\0') {
-            *warn_line =
-                std::string("[WARN] edit seam: $MMDM_RESTORE_BYPASS='") + text +
-                "' is not recognised (only 'direct-write' is); treated as NOT injected - a mistyped injection must never take effect silently.";
-        }
-    }
-    return bypass;
-}
-
-bool edit_bypass_from_environment(std::string *warn_line) {
-    const char *text = mmdm::environment("MMDM_EDIT_BYPASS");
-    const bool bypass = (text != nullptr && std::strcmp(text, "direct-write") == 0);
-    if (warn_line != nullptr) {
-        warn_line->clear();
-        if (bypass) {
-            *warn_line =
-                "[WARN] edit seam: $MMDM_EDIT_BYPASS=direct-write is injected: a key is put into the motion DIRECTLY, BYPASSING the seam"
-                " (the path the ticket forbids in item 4). This is a TEST INJECTION (counter-proof:"
-                " bypassing the operator to modify data must go red), not a normal path.";
-        } else if (text != nullptr && *text != '\0') {
-            *warn_line =
-                std::string("[WARN] edit seam: $MMDM_EDIT_BYPASS='") + text +
-                "' is not recognised (only 'direct-write' is); treated as NOT injected - a mistyped injection must never take effect silently.";
-        }
-    }
-    return bypass;
-}
-
 EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &request,
                                const mmdm::BoneSelection *selection, const CarrierVerdict *carrier) {
     Scene &scene = session.scene_for_write_back();
@@ -388,12 +190,6 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
             log_line(outcome.carrier_not_reproducible ? LogLevel::Warn : LogLevel::Info, outcome.carrier_problem);
     }
     outcome.operator_name = edit_operator_name(request.kind);
-
-    std::string bypass_warning;
-    const bool bypass = edit_bypass_from_environment(&bypass_warning);
-    if (!bypass_warning.empty()) {
-        outcome.log += (outcome.log.empty() ? "" : "\n") + bypass_warning;
-    }
 
     Params params;
     params["bone"] = request.bone_name;
@@ -414,45 +210,22 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
 
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
 
-    bool ran_operator = false;
-    if (bypass) {
-        bypass_direct_write(scene, request);
-        outcome.status = "bypassed";
-        outcome.ok = false;
-        outcome.wrote_edit = true;
-    } else {
-        OperatorResult result;
-        std::string problem;
-        const CallStatus status = call_operator(outcome.operator_name, params, result, Way::Invoke, &ctx, &problem);
-        outcome.status = status_text(status, result.ok);
-        outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
-        outcome.log = joined_log(result.log);
-        outcome.ok = (status == CallStatus::Ran && result.ok);
-        ran_operator = (status == CallStatus::Ran && result.ok);
-        outcome.wrote_edit = ran_operator && result.changed_edit_data;
-    }
+    OperatorResult result;
+    std::string problem;
+    const CallStatus status = call_operator(outcome.operator_name, params, result, Way::Invoke, &ctx, &problem);
+    outcome.status = status_text(status, result.ok);
+    outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
+    outcome.log = joined_log(result.log);
+    outcome.ok = (status == CallStatus::Ran && result.ok);
+    const bool ran_operator = (status == CallStatus::Ran && result.ok);
+    outcome.wrote_edit = ran_operator && result.changed_edit_data;
     outcome.changed = outcome.wrote_edit;
-    outcome.bypassed = bypass;
     if (outcome.wrote_edit && outcome.ok) {
         PhysicsEditTouch touch;
         touch.model = request.model;
         touch.bone = request.bone_name;
         touch.key_frame = static_cast<FrameIndex>(request.frame);
         session.note_the_edit(touch);
-    }
-
-    if (outcome.bypassed) {
-        the_bypassed_write_moves_the_edit_version(session, request.model);
-        outcome.problem =
-            "the edit data CHANGED after the write-back, and someone bypassed the only"
-            " write-back seam to do it ($MMDM_EDIT_BYPASS=direct-write): expected the operator '" +
-            outcome.operator_name + "' to be the one that writes (it is " +
-            (outcome.operator_found ? "in the registry, but this run never reached it" : "not in the registry") +
-            "), actual = the Motion/Scene was written directly without it. The ticket forbids"
-            " this in item 4 (the GUI layer holds no business logic, only operators"
-            " may change data).";
-        outcome.log += (outcome.log.empty() ? "" : "\n") + log_line(LogLevel::Fail, outcome.problem);
-        return outcome;
     }
 
     return outcome;
@@ -473,12 +246,6 @@ EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore
             log_line(outcome.carrier_not_reproducible ? LogLevel::Warn : LogLevel::Info, outcome.carrier_problem);
     }
 
-    std::string bypass_warning;
-    const bool bypass = restore_bypass_from_environment(&bypass_warning);
-    if (!bypass_warning.empty()) {
-        outcome.log += (outcome.log.empty() ? "" : "\n") + bypass_warning;
-    }
-
     Params params;
     params["bone"] = restore.bone;
     params["frame"] = std::to_string(restore.frame);
@@ -493,46 +260,22 @@ EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore
 
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
 
-    bool ran_operator = false;
-    if (bypass) {
-        bypass_direct_restore(scene, restore);
-        outcome.status = "bypassed";
-        outcome.ok = false;
-        outcome.wrote_edit = true;
-    } else {
-        OperatorResult result;
-        std::string problem;
-        const CallStatus status = call_operator(outcome.operator_name, params, result, Way::Invoke, &ctx, &problem);
-        outcome.status = status_text(status, result.ok);
-        outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
-        outcome.log = joined_log(result.log);
-        outcome.ok = (status == CallStatus::Ran && result.ok);
-        ran_operator = outcome.ok;
-        outcome.wrote_edit = ran_operator && result.changed_edit_data;
-    }
-
+    OperatorResult result;
+    std::string problem;
+    const CallStatus status = call_operator(outcome.operator_name, params, result, Way::Invoke, &ctx, &problem);
+    outcome.status = status_text(status, result.ok);
+    outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
+    outcome.log = joined_log(result.log);
+    outcome.ok = (status == CallStatus::Ran && result.ok);
+    const bool ran_operator = outcome.ok;
+    outcome.wrote_edit = ran_operator && result.changed_edit_data;
     outcome.changed = outcome.wrote_edit;
-    outcome.bypassed = bypass;
     if (outcome.wrote_edit && outcome.ok) {
         PhysicsEditTouch touch;
         touch.model = restore.model;
         touch.bone = restore.bone;
         touch.key_frame = static_cast<FrameIndex>(restore.frame);
         session.note_the_edit(touch);
-    }
-
-    if (outcome.bypassed) {
-        the_bypassed_write_moves_the_edit_version(session, restore.model);
-        outcome.problem =
-            "the edit data CHANGED after the restore, and someone bypassed the only"
-            " write-back seam to do it ($MMDM_RESTORE_BYPASS=direct-write): expected the"
-            " operator '" +
-            outcome.operator_name + "' to be the one that writes (it is " +
-            (outcome.operator_found ? "in the registry, but this run never reached it" : "not in the registry") +
-            "), actual = the Motion/Scene was written directly without it. Undo and edit share"
-            " the SAME seam and the same guard.";
-        outcome.log += (outcome.log.empty() ? "" : "\n") + log_line(LogLevel::Fail, outcome.problem);
-        return outcome;
     }
 
     return outcome;
@@ -553,11 +296,6 @@ EditOutcome apply_morph_edit_request(TimelineSession &session, const MorphEditRe
             log_line(outcome.carrier_not_reproducible ? LogLevel::Warn : LogLevel::Info, outcome.carrier_problem);
     }
 
-    std::string bypass_warning;
-    const bool bypass = edit_bypass_from_environment(&bypass_warning);
-    if (!bypass_warning.empty())
-        outcome.log += (outcome.log.empty() ? "" : "\n") + bypass_warning;
-
     Params params;
     params["morph"] = request.morph;
     params["frame"] = std::to_string(request.frame);
@@ -570,39 +308,21 @@ EditOutcome apply_morph_edit_request(TimelineSession &session, const MorphEditRe
     ctx.journal = &session.undo_stack();
 
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
-    if (bypass) {
-        bypass_direct_morph_write(scene, request);
-        outcome.status = "bypassed";
-        outcome.ok = false;
-        outcome.wrote_edit = true;
-    } else {
-        OperatorResult result;
-        std::string problem;
-        const CallStatus status = call_operator(outcome.operator_name, params, result, Way::Invoke, &ctx, &problem);
-        outcome.status = status_text(status, result.ok);
-        outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
-        outcome.log = joined_log(result.log);
-        outcome.ok = (status == CallStatus::Ran && result.ok);
-        outcome.wrote_edit = outcome.ok && result.changed_edit_data;
-    }
+    OperatorResult result;
+    std::string problem;
+    const CallStatus status = call_operator(outcome.operator_name, params, result, Way::Invoke, &ctx, &problem);
+    outcome.status = status_text(status, result.ok);
+    outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
+    outcome.log = joined_log(result.log);
+    outcome.ok = (status == CallStatus::Ran && result.ok);
+    outcome.wrote_edit = outcome.ok && result.changed_edit_data;
     outcome.changed = outcome.wrote_edit;
-    outcome.bypassed = bypass;
     if (outcome.wrote_edit && outcome.ok) {
         PhysicsEditTouch touch;
         touch.model = request.model;
         touch.morph = request.morph;
         touch.key_frame = static_cast<FrameIndex>(request.frame);
         session.note_the_edit(touch);
-    }
-    if (outcome.bypassed) {
-        the_bypassed_write_moves_the_edit_version(session, request.model);
-        outcome.problem =
-            "the edit data CHANGED after the write-back, and someone bypassed the only write-back seam to"
-            " do it ($MMDM_EDIT_BYPASS=direct-write): expected the operator '" +
-            outcome.operator_name + "' to be the one that writes (it is " +
-            (outcome.operator_found ? "in the registry, but this run never reached it" : "not in the registry") +
-            "), actual = the Motion was written directly without it.";
-        outcome.log += (outcome.log.empty() ? "" : "\n") + log_line(LogLevel::Fail, outcome.problem);
     }
     return outcome;
 }
@@ -622,11 +342,6 @@ EditOutcome apply_morph_restore_request(TimelineSession &session, const MorphKey
             log_line(outcome.carrier_not_reproducible ? LogLevel::Warn : LogLevel::Info, outcome.carrier_problem);
     }
 
-    std::string bypass_warning;
-    const bool bypass = restore_bypass_from_environment(&bypass_warning);
-    if (!bypass_warning.empty())
-        outcome.log += (outcome.log.empty() ? "" : "\n") + bypass_warning;
-
     Params params;
     params["morph"] = restore.morph;
     params["frame"] = std::to_string(restore.frame);
@@ -639,40 +354,21 @@ EditOutcome apply_morph_restore_request(TimelineSession &session, const MorphKey
     ctx.morph_restore = &restore;
 
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
-    if (bypass) {
-        bypass_direct_morph_restore(scene, restore);
-        outcome.status = "bypassed";
-        outcome.ok = false;
-        outcome.wrote_edit = true;
-    } else {
-        OperatorResult result;
-        std::string problem;
-        const CallStatus status = call_operator(outcome.operator_name, params, result, Way::Invoke, &ctx, &problem);
-        outcome.status = status_text(status, result.ok);
-        outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
-        outcome.log = joined_log(result.log);
-        outcome.ok = (status == CallStatus::Ran && result.ok);
-        outcome.wrote_edit = outcome.ok && result.changed_edit_data;
-    }
+    OperatorResult result;
+    std::string problem;
+    const CallStatus status = call_operator(outcome.operator_name, params, result, Way::Invoke, &ctx, &problem);
+    outcome.status = status_text(status, result.ok);
+    outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
+    outcome.log = joined_log(result.log);
+    outcome.ok = (status == CallStatus::Ran && result.ok);
+    outcome.wrote_edit = outcome.ok && result.changed_edit_data;
     outcome.changed = outcome.wrote_edit;
-    outcome.bypassed = bypass;
     if (outcome.wrote_edit && outcome.ok) {
         PhysicsEditTouch touch;
         touch.model = restore.model;
         touch.morph = restore.morph;
         touch.key_frame = static_cast<FrameIndex>(restore.frame);
         session.note_the_edit(touch);
-    }
-    if (outcome.bypassed) {
-        the_bypassed_write_moves_the_edit_version(session, restore.model);
-        outcome.problem =
-            "the edit data CHANGED after the restore, and someone bypassed the only write-back seam to"
-            " do it ($MMDM_RESTORE_BYPASS=direct-write): expected the operator '" +
-            outcome.operator_name + "' to be the one that writes (it is " +
-            (outcome.operator_found ? "in the registry, but this run never reached it" : "not in the registry") +
-            "), actual = the Motion was written directly without it. Undo and edit share the SAME"
-            " seam and the same guard.";
-        outcome.log += (outcome.log.empty() ? "" : "\n") + log_line(LogLevel::Fail, outcome.problem);
     }
     return outcome;
 }

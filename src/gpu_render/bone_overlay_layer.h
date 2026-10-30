@@ -75,12 +75,11 @@ class BoneOverlayLayer {
         std::vector<float> vertices;
         std::vector<float> records;
         std::vector<OverlayDraw> draws;
-        std::size_t expanded = 0;
     };
 
     bool build_the_template(float scale);
     void build_the_stream(const BoneOverlayFacts &facts, const QSize &pixels, float scale, const Mat4 &view_projection,
-                          bool expand, Stream *stream) const;
+                          Stream *stream) const;
     std::uint64_t the_identity_of(const BoneOverlayFacts &facts, const QSize &pixels, float scale,
                                   const Mat4 &view_projection) const;
     bool ensure_the_vertex_buffer(std::size_t floats);
@@ -103,7 +102,6 @@ class BoneOverlayLayer {
     //   这一拍真的拿在手上的那一份，以及它是按哪一份输入展开的。
     std::uint64_t identity_ = 0;
     bool holds_a_stream_ = false;
-    bool holds_an_expanded_stream_ = false;
     std::vector<OverlayDraw> draws_;
     BoneOverlayReading reading_;
 };

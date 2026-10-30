@@ -122,10 +122,6 @@ struct EditProductEvidence {
 
 void fill_product_evidence(EditOutcome &outcome, const TimelineSession &session, std::size_t model);
 
-bool restore_bypass_from_environment(std::string *warn_line);
-
-bool edit_bypass_from_environment(std::string *warn_line);
-
 std::string edit_request_json(const EditRequest &request);
 std::string edit_outcome_json(const EditOutcome &outcome);
 

@@ -161,7 +161,7 @@ std::string AppSession::suggested_project_name() const {
 //   一份空工程：有会话、有工程、没有模型。它不是"没有会话"——启动窗口之后读数立刻就是它。
 bool AppSession::open_an_empty_project(std::string *error) {
     TimelineRequest shape;
-    shape.frame_cache = !window_no_frame_cache();
+    shape.frame_cache = true;
     shape.camera_aspect = kAppSessionAspect;
     return open_an_empty_project(shape, error);
 }
@@ -170,7 +170,7 @@ bool AppSession::open_an_empty_project(const TimelineRequest &shape, std::string
     TimelineRequest request = shape;
     request.project_load_path.clear();
     request.empty_project = true;
-    request.frame_cache = shape.frame_cache && !window_no_frame_cache();
+    request.frame_cache = shape.frame_cache;
     request.profile = profile_choice_;
     request.preview = preview_;
     auto fresh = std::make_unique<TimelineSession>();

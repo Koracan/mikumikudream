@@ -105,12 +105,4 @@ struct BoneOverlayFacts {
 void hand_the_bone_overlay_facts(const BoneOverlayFacts &facts);
 const BoneOverlayFacts &the_handed_bone_overlay_facts();
 
-//   反证缝：把"带固定轴的骨"那一档的叉丢掉，画与读数一起退回一块实心（拾取不受影响，它只读外半径）。
-//   默认不在；注入时自己报一行，值只认 "1"。
-bool cross_markers_dropped_by_injection(std::string *warn_line);
-
-//   反证缝：把"模板加实例"退回成每 draw 在 CPU 上现展开。画出来的三角形逐字相同，换的只是这一拍
-//   由谁来展开。默认不在；注入时自己报一行，值只认 "1"。
-bool expand_every_draw_by_injection(std::string *warn_line);
-
 } // namespace mmdm

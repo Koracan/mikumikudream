@@ -136,54 +136,6 @@ bool whole_number(const std::string &text, int *out) {
     return true;
 }
 
-//  反证缝：把逐形态的那一格钉回"整层不改变画面"（这一批之前那句过期断言）。默认不在，注入时自己报一行。
-bool the_picture_cell(bool changes) {
-    const char *text = mmdm::environment("MMDM_ROW_MODEL_MORPH_PICTURE_ALL_FALSE");
-    if (text == nullptr || std::strcmp(text, "1") != 0)
-        return changes;
-    static bool warned = false;
-    if (!warned) {
-        warned = true;
-        std::fprintf(stderr, "[WARN] $MMDM_ROW_MODEL_MORPH_PICTURE_ALL_FALSE=1 is injected: every morph row says its"
-                             " weight does not change the picture, whatever kind it is (counter-proof: a per morph"
-                             " answer must go red). This is a TEST INJECTION, not a normal path.\n");
-        std::fflush(stderr);
-    }
-    return false;
-}
-
-//  反证缝：把"只渲染当前模型"钉回"永远渲染第 0 号模型"。默认不在，注入时自己报一行。
-int the_model_this_row_model_renders(int asked) {
-    const char *text = mmdm::environment("MMDM_ROW_MODEL_STAY_ON_MODEL_0");
-    if (text == nullptr || std::strcmp(text, "1") != 0)
-        return asked;
-    static bool warned = false;
-    if (!warned) {
-        warned = true;
-        std::fprintf(stderr, "[WARN] $MMDM_ROW_MODEL_STAY_ON_MODEL_0=1 is injected: this row model renders model 0"
-                             " whatever model the selection stands on (counter-proof: a row model that follows the"
-                             " current model must go red). This is a TEST INJECTION, not a normal path.\n");
-        std::fflush(stderr);
-    }
-    return 0;
-}
-
-//  反证缝：把"0 份模型的表与带模型时同形"钉回"0 份模型的表只剩工程那一行"。默认不在，注入时自己报一行。
-bool the_empty_scene_keeps_only_the_project_row() {
-    const char *text = mmdm::environment("MMDM_ROW_MODEL_ZERO_MODEL_IS_A_PROJECT_ONLY");
-    if (text == nullptr || std::strcmp(text, "1") != 0)
-        return false;
-    static bool warned = false;
-    if (!warned) {
-        warned = true;
-        std::fprintf(stderr, "[WARN] $MMDM_ROW_MODEL_ZERO_MODEL_IS_A_PROJECT_ONLY=1 is injected: a scene with 0 model"
-                             " instances gets the project row alone (counter-proof: a row model that keeps the"
-                             " camera row must go red). This is a TEST INJECTION, not a normal path.\n");
-        std::fflush(stderr);
-    }
-    return true;
-}
-
 //  镜头那一行是场景的轨：带模型时它挂在模型行下，0 份模型时挂在工程行下，两种表里都是同一行。
 Row the_camera_row(const Scene &scene, int model, const std::string &parent) {
     Row camera;
@@ -326,10 +278,6 @@ RowModel build_row_model(const Scene &scene, int asked, const std::string &proje
         project.name = project_name;
         project.kind_text = "project";
         project.level = 0;
-        if (the_empty_scene_keeps_only_the_project_row()) {
-            model.rows.push_back(std::move(project));
-            return model;
-        }
         Row camera = the_camera_row(scene, 0, project.identity.text());
         project.key_frames = camera.key_frames;
         model.rows.push_back(std::move(project));
@@ -337,7 +285,7 @@ RowModel build_row_model(const Scene &scene, int asked, const std::string &proje
         ++model.camera_rows;
         return model;
     }
-    const int which = the_model_this_row_model_renders(asked);
+    const int which = asked;
     if (which < 0 || static_cast<std::size_t>(which) >= scene.models.size())
         return model;
     const ModelInstance &instance = scene.models[static_cast<std::size_t>(which)];
@@ -440,8 +388,8 @@ RowModel build_row_model(const Scene &scene, int asked, const std::string &proje
             child.name = morph.name;
             child.kind_text = "morph";
             child.level = 2;
-            child.picture = the_picture_cell(morph_type_changes_the_picture(morph.type)) ? MorphPicture::Changes
-                                                                                         : MorphPicture::DoesNotChange;
+            child.picture =
+                morph_type_changes_the_picture(morph.type) ? MorphPicture::Changes : MorphPicture::DoesNotChange;
             child.key_frames = frames_named(morph_keys, morph.name);
             children.push_back(std::move(child));
             ++model.morph_rows;
