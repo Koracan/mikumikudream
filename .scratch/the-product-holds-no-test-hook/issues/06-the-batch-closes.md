@@ -381,3 +381,77 @@ value: different (2370 case(s) identical and folded; 163 case(s) only in a; 90 o
 ### 七、`mise run lint`
 
 `mise run lint`（`python scripts/lint/source_hygiene.py --all`）退出码 0，无输出。
+
+## 主控补记：09/11/12 之后的最终形状
+
+这一节由收尾票 13 追加在末尾：上面 383 行连同 `Status:` 一个字没改（本页 Status 仍是 claimed）。基点 `718254f5`（`main` 与 `hook-close2` 同一提交，`b8ceca94` 是它的祖先），开工后没有 merge。三趟整跑由主控在这台机器上独占跑（`-j 14`）；票 13 的边界是"不改产品、不改判据"，所以这一节只有读数与归属。
+
+### 一、三趟整跑（`-j 14`，独占机器）
+
+| 趟 | counts（原样） | 结果文件 |
+| --- | --- | --- |
+| 快档 | `counts: cases=2458 passed=2458 failed=0 errored=0 skipped=0 unknown=0 => green` | `build/test-results/20261030T232342Z-fast-j14.txt` |
+| 自检档 | `counts: cases=401 passed=401 failed=0 errored=0 skipped=0 unknown=0 => green` | `build/test-results/20261030T232552Z-self-test-j14.txt` |
+| 全量档 | `counts: cases=2633 passed=2633 failed=0 errored=0 skipped=0 unknown=0 => green` | `build/test-results/20261030T233826Z-full-j14.txt` |
+
+- 三趟 `unknown` 全是 0，三份日志里都没有 "the sources changed while the run was going"；没有一趟重跑。
+- 每趟 header 都是 `@718254f5 … dirty=no … exe-sha256=2e07835b6198926c377ba1cfe8fb33286e177504a2f68f23ad489ee583af7c9e`（`stale_binary=no`）。
+- 与上面那三趟（2460 / 401 / 2635）相比：快档 -2、自检档持平、全量档 -2。两个 -2 是同一件事：11 删 6 条臂、补 4 条（第三节逐条给了名字）。
+- 09 的 Report 里那条"整档快档 2462"与本表不能相减：它那一趟的基点是 `cb160ace`，与 06 那趟的 `b8ceca94` 不成祖先关系（两条线各带各的改动）。可比的是 `b8ceca94`（2460）与 `718254f5`（2458）。
+- 12 第五节记的那条 `test_155` 的 `--session start` 偶发 rc=1，这一趟全量档没有再出现（`errored=0`）。
+
+### 二、两份交付产物里还留着几个开关名（`bytes.count`，主控自己复核）
+
+| 产物 | 字节 | 06 §3.3 那 12 个名字里还剩几个 | 处数 | 另外两个是 07/08 判过的 | `TEST INJECTION` |
+| --- | --- | --- | --- | --- | --- |
+| `build/mmdm.exe` | 10809856 | **4**：`SNAPSHOT_INTERVAL` ×2、`SNAPSHOT_CAPACITY` ×2、`SESSION_HOST_CLAIM_HOLD` ×1、`SESSION_HOST_PUBLISH` ×1 | **6** | 0 | 0 |
+| `build/mmdm_gui.exe` | 13295616 | 3：`SNAPSHOT_INTERVAL` ×2、`SNAPSHOT_CAPACITY` ×2、`UI_LANG_CLICKS` ×2 | **6** | 2：`GIZMO_WIDGET_CORRUPT` ×1、`SKIN_ARMS_CORRUPT` ×1 | 0 |
+
+- 11 记的 `mmdm_gui.exe` "5 个名字 / 8 处"就是上表那一行的 3 + 2，**那 5 个里有两个不在 12 个里**（它们是 07/08 已经判过的器械自检 / 外部模拟）。按 12 个那把尺子数，gui 是 3 个 / 6 处。两个数都对，只是分子不同。
+- 11 判成"删"的那 7 个名字（`NO_WRITEBACK_GATE`、`CONTINUE_RESETS`、`SNAPSHOT_NUDGE`、`NO_INERTIA_UPDATE`、`SNAPSHOT_SKIP`、`SNAPSHOT_LIFECYCLE`、`BAKE_NO_NONFINITE_GATE`）在两份产物里都是 **0 处**——那正是 `test_379` 的 A2 臂判的东西。
+- 留在字节里的每一个名字都落在 06 §3.2 那"合法三类"里：2 条是快照环的配置面（`SNAPSHOT_INTERVAL` / `SNAPSHOT_CAPACITY`），3 条是外部模拟（`SESSION_HOST_CLAIM_HOLD` / `SESSION_HOST_PUBLISH` / `UI_LANG_CLICKS`），2 条是器械自检（`GIZMO_WIDGET_CORRUPT` / `SKIN_ARMS_CORRUPT`）。两份合起来是 **7 个不同的名字 / 14 处**（4 + 5 = 9 会把同一批名字数两遍）。
+- 把 §3.2 那 13 条也算进来，两份产物的全貌是：`mmdm.exe` **13 个名字 / 26 处**、`mmdm_gui.exe` **17 个 / 43 处**（`FILE_DIALOG_ANSWERS` 9 处、`TIMELINE_WORLD_INPUT_FROM_ENV` 7 处……），没有一条是判成"删"的。
+- 两份产物的字节数（10809856 / 13295616）与 11 量到的"改之后"逐字节相同：12 只动判据，产品面一个字节没动，这一条从字节数上对得上。
+- 全量档还会建第三份产物 `build/portable-build/mmdm.exe`（10810368 B）：它是 `mise run pack` 的输入，不在 `test_379` 眼里的"那一对"里；我顺手数了它，同样是 4 个名字 / 6 处、`TEST INJECTION` 0。
+
+### 三、06 那两张清单：只有这十条归属变了
+
+复算（同一条命令、同一份起点读数）：
+
+```
+$ mise run readings -- compare <bp-close>…20261030T145918Z-fast-j14.txt build/test-results/20261030T232342Z-fast-j14.txt
+counts: a[passed=2533 failed=0 errored=0 skipped=0 unknown=0] -> b[passed=2458 failed=0 errored=0 skipped=0 unknown=0]
+value: different (2364 case(s) identical and folded; 169 case(s) only in a; 94 only in b)
+```
+
+- 原表的 163 / 90 与今天的 169 / 94 做集合差：**163 里没有一条离开，90 里也没有一条离开**；两张表各只是多了几条。所以原表的每一行归属都还成立，替它说话的是下面这十条。
+- 表 A（163 → 169）多出来的 6 条，全部是 11 判成"删"的臂，归属从此是"11 删掉"：`test_290` 的 `test_a_restore_that_skips_the_inertia_recompute_is_caught_and_named` 与 `test_a_snapshot_whose_fastest_body_was_moved_by_1e_3_is_caught_and_named`、`test_303` 的 `test_leaving_one_part_of_the_contact_state_out_is_caught_and_named` 与 `test_the_switch_off_is_the_world_of_before_this_state_set`、`test_304` 的 `test_the_switch_off_reads_like_the_world_of_before_this_state_set`、`test_77_non_finite_readings` 的 `test_without_the_gate_the_non_finite_lands_in_the_channel`。06 那两趟里它们"两边都在"，所以两张表都不列它们。
+- 表 B（90 → 94）多出来的 4 条，全部是 11 补的臂与尺子：`test_379` 的 `test_neither_delivered_artifact_carries_a_judged_switch_name`（A2）、`test_every_judged_switch_name_spliced_in_turns_the_rule_red_and_names_it`（B2）、`test_the_same_offset_carrying_a_kept_switch_name_stays_green`（C2），以及 `test_77_non_finite_readings` 的 `test_the_gate_names_the_refusal`（从外面伪造带 NaN 的资产，产品必须拒绝写回并点名）。
+- 12 一个用例名都没动：它重写的是表 B 里"别批-110 | `test_367_the_answer_that_says_it_painted`"那两行之一的 `test_the_two_arms_draw_the_same_bytes`。名字与归属不变，内容钉到 `--device cpu` 并加了一条"这一臂真的跑在 cpu 上"的前提；模块的转录变了、行数仍是 13。06 §五第 1 条那个"1 个像素的抖"因此关掉——那条断言不再要求跨进程 GPU 像素逐字节相同。
+- 09 与 10 也没有改用例名：06 那趟到今天这趟的差异就是"6 去 4 来"，没有改名。
+
+### 四、09/11/12 各自新增的「没人拦」与「从今天起不担保」
+
+11 的三条（都随开关一起消失）：
+
+- **一份放回去的快照坏了一格时，产品自己的兜底会不会叫**：原来由 `test_290` 两条 + `test_303` 一条拦（`SNAPSHOT_NUDGE` 把最快刚体的速度挪 1e-3、`NO_INERTIA_UPDATE` 不重算逆惯量张量、`SNAPSHOT_SKIP` 少放回接触状态的一部分），随三个开关整条删。今天产品里只剩"永远放回完整接触状态、永远重算逆惯量张量、不挪任何速度"这一条路——那是结构保证，不是判据；要重新立它，得有一条能让世界从外面坏掉的门，今天没有。
+- **关掉整套接触状态之后的世界**（环 64、间隔 10、没有字节格）：那个世界在产品里已经不可达（`SNAPSHOT_LIFECYCLE` 删了），原来由 `test_303` / `test_304` 各一条判它的读数。判不了，也不需要判。
+- **拿掉写回闸门之后 NaN 会落进姿态通道**：不可达（`NO_WRITEBACK_GATE` 删了）；今天判的是反面——带 NaN 的资产会被拒绝写回并且点名（`test_77_non_finite_readings` 的 `test_the_gate_names_the_refusal`）。
+- 顺带一条：烘焙那条非有限门**从来没有判据拦过**（`BAKE_NO_NONFINITE_GATE` 那条红臂是空跑的，没人读它的读数），随开关一起删没丢覆盖；今天由"拒绝烘焙并点名"与"被拒的那一趟不落产物"两条正控判。
+
+12 的一条：
+
+- **两次独立进程的 GPU 像素逐字节相同**从今天起没有人担保，而且不是"暂时没人判"：产品交给驱动的只有几何、相机与三个显示开关，覆盖判定的浮点结果属于驱动的多边形规则（06 §五第 1 条量到的就是同一张卡同一个驱动、`702×529` 里 `(336,473)` 一个像素之差）。cpu 光栅化担保得了（`test_152` 判同一份命令两趟），所以那一臂钉在 `--device cpu` 上；钉不到的地方，那条断言就删掉，而不是放松成容差。`test_155` 仍判"一扇 GPU 窗口上的 `render_frame` 图"（renderer / backend / adapter、四角是背景、画面里不止背景、cpu 与 gpu 落在同一处），但跨进程逐字节相同今天没有、也不该有。
+
+09 的两条：
+
+- **实时预览从无到有的第一笔画**：今天仍要一份点名过的命令（或拖游标、或点名外观）把它装上；常驻拍只交"手里那一批"的下一拍。将来有人把那条缝整条删掉，`test_122` 依旧绿（它一次交接都不读），`test_110` 也依旧绿（它的窗口在导出预览、实时那一半也先点名了）。
+- **"世界在推、画面不在动"是一个合法中间态**：脚本打开夹具、没人点名时正是这样——世界每拍推进、一次也不交。判据里没有一条读它，所以这个状态既没被判绿也没被判红。
+
+### 五、这一趟里量到的别的事
+
+1. 06 §4.4 仍成立：`src/eval/motion_edit.cpp` 仍是 1505 行（越过 1500 的硬线 5 行）。
+2. `src` 里 `TEST INJECTION` 仍是 0 行；`MMDM_` 名字从 80 减到 **73**——少的 7 个就是 11 删的那 7 个。
+3. 11 §七第 6 条仍成立：`src/core/physics_snapshot.h:189` 那三行注释还写着"只在 contact-lifecycle 那套状态开着时才量"，而那套状态今天永远开着，这句话是空话（`src/core` 不在任何一张票的可动边界里）。
+4. 11 删掉的 7 个名字仍出现在 `tests/` 的 9 个 `.py` 里（`preroll_host_bones_support.py`、`test_111`、`test_290`、`test_291`、`test_292`、`test_303`、`test_304`、`test_379`、`test_77_non_finite_readings`；这些 `.py` 里共 27 处）。清一个不存在的环境变量是无操作。
+5. 09 的 2462、11 的 2458、12 的 2458 不是同一条线上的快档：三趟的基点分别是 `cb160ace` / `3d4fd02b` / `74b9c4b2`。今天这趟（`718254f5`，2458）与 06 那趟（`b8ceca94`，2460）才是一对可减的读数。
