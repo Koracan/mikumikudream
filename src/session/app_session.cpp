@@ -614,17 +614,111 @@ std::string AppSession::source_of_the_current_model() const {
     return session_->scene().models[standing.index].source_path;
 }
 
+namespace {
+
+//   反证用的一格：账行数与保存点这两个写点不再动版本号，于是它们之后那一次取状态拿到的还是它们之前那一份。
+//   它只冻这一件事，其余每一格仍是这一份产品本来会给的那一个值。
+bool the_version_is_stuck_on_the_writes() {
+    static const bool stuck = [] {
+        const char *text = mmdm::environment("MMDM_STATE_VERSION_STUCK_ON_WRITES");
+        if (text == nullptr || std::string(text) != "1")
+            return false;
+        std::fprintf(stderr,
+                     "[WARN] $MMDM_STATE_VERSION_STUCK_ON_WRITES=1 is injected: this is a TEST INJECTION (the"
+                     " counter-proof of 'an accounting line and the save point are part of what the state is made"
+                     " from'), not a normal path - those two writes leave the version where it was, so every read"
+                     " after them answers with the snapshot from before them.\n");
+        std::fflush(stderr);
+        return true;
+    }();
+    return stuck;
+}
+
+}
+
+AppSession::AppStateStamp AppSession::the_state_stamp() const {
+    AppStateStamp stamp;
+    stamp.has_session = session_ != nullptr;
+    stamp.session_generation = session_generation_;
+    stamp.save_point = save_point_edit_version_;
+    stamp.account_lines = account_.size();
+    if (session_ != nullptr) {
+        const TimelineSession &live = *session_;
+        stamp.models = live.scene().models.size();
+        stamp.edit_version = live.edit_version();
+        stamp.session_sequence = live.session_sequence();
+        stamp.gesture_version = live.gesture_version();
+        stamp.display_frame = live.display_frame();
+        stamp.world_frame = live.world_frame();
+        stamp.world_results_stale = live.world_results_are_stale();
+        stamp.undo_depth = live.undo_depth();
+        stamp.undo_cursor = live.undo_cursor();
+    }
+    stamp.gizmo_has_session = gizmo_.has_session();
+    stamp.gizmo_model = gizmo_.model_index();
+    stamp.selected_bones = gizmo_.selected_bones();
+    stamp.selected_morphs = gizmo_.selection().morphs;
+    stamp.preview = preview_;
+    stamp.render_device = render_device_;
+    stamp.project_path = project_path_;
+    return stamp;
+}
+
+bool AppSession::the_held_state_still_answers() const {
+    const AppStateStamp &held = held_state_stamp_;
+    if (!the_version_is_stuck_on_the_writes() &&
+        (held.account_lines != account_.size() || held.save_point != save_point_edit_version_))
+        return false;
+    if (held.session_generation != session_generation_ || held.preview != preview_ ||
+        held.render_device != render_device_ || held.project_path != project_path_ ||
+        held.has_session != (session_ != nullptr))
+        return false;
+    if (session_ != nullptr) {
+        const TimelineSession &live = *session_;
+        if (held.models != live.scene().models.size() || held.edit_version != live.edit_version() ||
+            held.session_sequence != live.session_sequence() || held.gesture_version != live.gesture_version() ||
+            held.display_frame != live.display_frame() || held.world_frame != live.world_frame() ||
+            held.world_results_stale != live.world_results_are_stale() || held.undo_depth != live.undo_depth() ||
+            held.undo_cursor != live.undo_cursor())
+            return false;
+    }
+    return held.gizmo_has_session == gizmo_.has_session() && held.gizmo_model == gizmo_.model_index() &&
+           held.selected_bones == gizmo_.selected_bones() && held.selected_morphs == gizmo_.selection().morphs;
+}
+
+void AppSession::hold_the_state(AppState snapshot) const {
+    held_state_stamp_ = the_state_stamp();
+    held_state_ = std::move(snapshot);
+    held_state_holds_ = true;
+}
+
+void AppSession::note_the_account_line_this_call_wrote() const {
+    if (!held_state_holds_ || the_version_is_stuck_on_the_writes())
+        return;
+    held_state_stamp_.account_lines = account_.size();
+    held_state_.account_lines = account_.size();
+}
+
 AppState AppSession::state() const {
-    PhaseTimer timer(Phase::StateAndLog);
+    if (held_state_holds_ && the_held_state_still_answers())
+        return held_state_;
+    {
+        PhaseTimer timer(Phase::StateAndLog);
+        hold_the_state(make_the_state());
+    }
+    return held_state_;
+}
+
+AppState AppSession::make_the_state() const {
     AppState state;
     state.account_lines = account_.size();
     state.selected_bone = selected_bone_index();
     state.selected_bone_name = selected_bone_name();
     state.selected_bones = selected_bone_names();
     state.selected_bone_indices = selected_bone_indices();
-    state.selected_morphs = selected_morph_names();
-    state.selected_morph = state.selected_morphs.empty() ? std::string() : state.selected_morphs.back();
     state.selected_morph_indices = selected_morph_indices();
+    state.selected_morphs = the_morph_names_of(state.selected_morph_indices);
+    state.selected_morph = state.selected_morphs.empty() ? std::string() : state.selected_morphs.back();
     state.preview = preview_;
     state.current_model = current_model();
     //   它与"装载过什么"无关，所以在没有会话对象的那次早退之前。
@@ -771,25 +865,22 @@ AppOutcome AppSession::finish(AppOutcome outcome, TheCallWrites it_writes) {
                describe_state(outcome.state);
     };
     outcome.state = state();
-    {
-        PhaseTimer timer(Phase::StateAndLog);
-        outcome.state = state();
-        outcome.log_line = compose();
-        if (it_writes == TheCallWrites::OneLine && !this_call_loses_its_line_ &&
-            outcome.command != the_operator_that_loses_its_line())
-            (the_session_is_the_one_it_acts_on(outcome) ? account_ : record_).push_back(outcome.log_line);
-        carried_.generation += 1;
-        carried_.notes = outcome.notes;
-        carried_.product_summary = outcome.product_summary;
-        carried_.export_progress = outcome.export_progress;
-        carried_.file_path = outcome.file_path;
-        carried_.file_source = outcome.file_source;
-        carried_.file_from_queue = outcome.file_from_queue;
-        carried_.log_line = outcome.log_line;
-        carried_.status = outcome.status;
-        carried_.view_nav = outcome.view_nav;
-        carried_.cursor_only = outcome.cursor_only;
-    }
+    outcome.log_line = compose();
+    if (it_writes == TheCallWrites::OneLine && !this_call_loses_its_line_ &&
+        outcome.command != the_operator_that_loses_its_line())
+        (the_session_is_the_one_it_acts_on(outcome) ? account_ : record_).push_back(outcome.log_line);
+    note_the_account_line_this_call_wrote();
+    carried_.generation += 1;
+    carried_.notes = outcome.notes;
+    carried_.product_summary = outcome.product_summary;
+    carried_.export_progress = outcome.export_progress;
+    carried_.file_path = outcome.file_path;
+    carried_.file_source = outcome.file_source;
+    carried_.file_from_queue = outcome.file_from_queue;
+    carried_.log_line = outcome.log_line;
+    carried_.status = outcome.status;
+    carried_.view_nav = outcome.view_nav;
+    carried_.cursor_only = outcome.cursor_only;
     outcome.views = views_;
     return outcome;
 }

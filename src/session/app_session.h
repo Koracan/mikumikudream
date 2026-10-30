@@ -782,6 +782,38 @@ class AppSession : public mmdm::SessionMarker {
     //   选中的那一组形态（名字，按点击顺序）与它们的下标：不在当前模型里的那几条不算选中，与骨那一对同形。
     std::vector<std::string> selected_morph_names() const;
     std::vector<int> selected_morph_indices() const;
+    std::vector<std::string> the_morph_names_of(const std::vector<int> &indices) const;
+
+    //   这份状态快照由哪几个号做出来：每一格都是它那个主人已有的版本号（谁推进、谁读都写在那个人身上），
+    //   所以这里不另立第二个计数器。保存点与账行数是会话自己那两格，它们一改，下一次状态就是新的一份。
+    struct AppStateStamp {
+        bool has_session = false;
+        long long session_generation = 0;
+        long long save_point = 0;
+        std::size_t account_lines = 0;
+        std::size_t models = 0;
+        long long edit_version = 0;
+        long long session_sequence = 0;
+        long long gesture_version = 0;
+        int display_frame = -1;
+        int world_frame = -1;
+        bool world_results_stale = false;
+        std::size_t undo_depth = 0;
+        std::size_t undo_cursor = 0;
+        bool gizmo_has_session = false;
+        std::size_t gizmo_model = 0;
+        std::vector<BoneIndex> selected_bones;
+        std::vector<std::string> selected_morphs;
+        std::string preview;
+        std::string render_device;
+        std::string project_path;
+    };
+    AppStateStamp the_state_stamp() const;
+    bool the_held_state_still_answers() const;
+    AppState make_the_state() const;
+    void hold_the_state(AppState snapshot) const;
+    //   这一次调用刚写下的一行账就是它自己那一格：快照上那一格跟着长一格，下一次读者读到的是新值。
+    void note_the_account_line_this_call_wrote() const;
 
     const std::string &the_sessions_default_preview() const { return default_preview_; }
 
@@ -829,6 +861,9 @@ class AppSession : public mmdm::SessionMarker {
     FileDialogAnswers dialogs_;
     std::vector<std::string> account_;
     std::vector<std::string> record_;
+    mutable AppState held_state_;
+    mutable AppStateStamp held_state_stamp_;
+    mutable bool held_state_holds_ = false;
     AppOutcome select_row(const std::string &row, SelectMode mode = SelectMode::Replace,
                           const std::string &action = std::string());
     AppSelectedKey selected_key_;

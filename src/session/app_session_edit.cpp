@@ -1225,15 +1225,19 @@ std::vector<int> AppSession::selected_morph_indices() const {
 }
 
 std::vector<std::string> AppSession::selected_morph_names() const {
+    return the_morph_names_of(selected_morph_indices());
+}
+
+std::vector<std::string> AppSession::the_morph_names_of(const std::vector<int> &indices) const {
     std::vector<std::string> names;
-    if (session_ == nullptr)
+    if (session_ == nullptr || indices.empty())
         return names;
     const Scene &scene = session_->scene();
     const CurrentModel standing = current_model();
     if (!standing.present)
         return names;
     const ModelInstance &model = scene.models[standing.index];
-    for (const int index : selected_morph_indices())
+    for (const int index : indices)
         names.push_back(model.morphs()[static_cast<std::size_t>(index)].name);
     return names;
 }

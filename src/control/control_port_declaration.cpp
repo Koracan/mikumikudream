@@ -252,7 +252,9 @@ const std::vector<ControlPortField> &control_port_phase_fields() {
         {"state_and_log", true,
          "the session state snapshot and the accounting line a command composes"
          " (the session's own account when the action really acted, the front-end"
-         " record otherwise)"},
+         " record otherwise). One snapshot is made per version of what the state is"
+         " made from, so a command that finds it already made for the version it is"
+         " in charges this cell nothing: a reading costs no snapshot at all"},
         {"outline_and_live_range", true, "the live-range recompute"},
         {"real_time_world_advance", true,
          "one beat of the resident advancement of the real-time preview: "

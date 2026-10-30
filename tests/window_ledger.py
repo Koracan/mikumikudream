@@ -834,6 +834,12 @@ WINDOW_COLD_START_BUDGETS = {
         " process, whose release line is the reading 'the device was given back by name'. Every cell compared"
         " here is that one host's own counters, and a window started afterwards would be a different host with"
         " its own account"),
+    "test_331_the_writes_are_in_the_key": (2, "the injection: TWO launches, and neither can share the"
+        " other's window. ONE window carries the run under $MMDM_STATE_VERSION_STUCK_ON_WRITES=1 - that switch is"
+        " read when the process starts - and its [WARN] line about the injection is only readable on that"
+        " program's own stderr (a host with no window runs the session in a detached process whose stderr nobody"
+        " reads). ONE window carries the same string of commands without it: the control arm every red in the"
+        " injected arm is measured against"),
     "test_295_the_offscreen_device_is_built_inside_the_gate": (2, "the gate: TWO launches, and neither can share"
         " the other. ONE real-display window carries the injected run (a new device for every picture, and the"
         " same two judging functions of 293 / 294 - imported, not copied - go red on its readings), because that"
@@ -1463,6 +1469,11 @@ WINDOW_HOST_REASONS = {
         " own act: the viewport's height comes from the window's splitter, and 'the size changed' is read off the"
         " pictures that same window then draws - a host with no window has neither a layout to resize nor a"
         " device to draw with. The release line it reads is that process's own ending",
+    "test_331_the_writes_are_in_the_key": "[window-run] its counter-proof is a product-level injection read"
+        " from the environment once per process, so the arm that runs under it has to be a window process of its"
+        " own - and the line that says the injection is on is that process's own stderr, which a host with no"
+        " window does not hand to anybody (the session runs in a detached process there). The second launch is"
+        " the same string of commands without the injection: the control arm the reds are measured against",
     "test_295_the_offscreen_device_is_built_inside_the_gate": "[window-run] two of its arms are window"
         " processes: one real display draws the injected run (the four counts of a device that is rebuilt for"
         " every picture) and one offscreen window is the host whose gate refuses gpu, whose own release line then"
