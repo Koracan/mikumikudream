@@ -1,6 +1,5 @@
 #include "gui/properties_panel.h"
 
-#include "core/env.h"
 #include "eval/pose_components.h"
 #include "session/app_session.h"
 #include "gui/i18n.h"
@@ -22,7 +21,6 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 
 namespace mmdm {
 namespace gui {
@@ -30,23 +28,6 @@ namespace gui {
 namespace {
 
 constexpr double kFieldLimit = 1.0e6;
-
-//  反证缝：把"没有模型时那一格说没有模型"钉回"空名字"。默认不在，注入时自己报一行。
-bool the_missing_model_is_an_empty_name() {
-    const char *text = mmdm::environment("MMDM_PROPERTIES_STATE_ZERO_MODEL_IS_AN_EMPTY_NAME");
-    if (text == nullptr || std::strcmp(text, "1") != 0)
-        return false;
-    static bool warned = false;
-    if (!warned) {
-        warned = true;
-        std::fprintf(stderr,
-                     "[WARN] $MMDM_PROPERTIES_STATE_ZERO_MODEL_IS_AN_EMPTY_NAME=1 is injected: the properties panel"
-                     " names the model this scene does not hold as an empty name (counter-proof: a cell that says"
-                     " there is no model must go red). This is a TEST INJECTION, not a normal path.\n");
-        std::fflush(stderr);
-    }
-    return true;
-}
 
 std::string number_text(double value) {
     char buffer[64];
@@ -460,7 +441,7 @@ void PropertiesPanel::refresh(AppSession &session) {
             QString model_cell = QString::fromStdString(state.model_name);
             QString bones_cell = QString::number(static_cast<qulonglong>(state.bones));
             if (!state.has_model) {
-                model_cell = the_missing_model_is_an_empty_name() ? QString() : i18n::tr("prop.none");
+                model_cell = i18n::tr("prop.none");
                 bones_cell = i18n::tr("prop.none");
             }
             text = i18n::tr("prop.state.model").arg(model_cell) + QChar('\n') +

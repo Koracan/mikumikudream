@@ -21,9 +21,7 @@ export_baked_vmd 写出来的 VMD 字节（每根骨在那一帧的键空间数�
 七、IK 链头被旋转手势写键时整条拒绝、点名是它、一条键都不写；把链头从组里拿掉之后写得下去。
 八、状态行只说机器可读的那几格，其中 candidate_poses 说此刻有几根骨握着候选姿态：没拖之前是 0，拖一根还
    没回车是 1，Esc 放下之后回到 0，拖三根是 3，回车把键写下去之后是 0。this drag moved N bones 与候选那一句
-   散文都不许出现在任何一条状态行里。这一条单独起一个窗口并关掉 MMDM_WINDOW_SYNC_HALF：脚本入口在每一条
-   "做一次"的调用之后会把状态行按会话状态重写一遍，真实鼠标那条路上没有这第二写。注入只关掉这第二个写者，
-   判据读的仍是产品自己写出的那一行。
+   散文都不许出现在任何一条状态行里。这一条单独起一个窗口，判据读的仍是产品自己写出的那一行。
 
 判不了的：模型实例被转过 180° 时的那一臂（这条路上没有产品面能摆出非恒等的实例变换，那条换算由
 test_200 用父骨旋转判）；"每根绕自己的关节"在子骨上的世界轨迹（FK 下父骨一转，子骨当然绕着父骨走，
@@ -102,7 +100,7 @@ STATUS_ESCAPE = 7
 STATUS_THREE_RELEASE = 13
 STATUS_AFTER_RETURN = 14
 EPSILON = 2.0e-4
-INJECTIONS = ("MMDM_WINDOW_SYNC_HALF", "MMDM_GIZMO_HIT_NEAREST", "MMDM_GIZMO_FLIP_AXIS",
+INJECTIONS = ("MMDM_GIZMO_HIT_NEAREST", "MMDM_GIZMO_FLIP_AXIS",
               "MMDM_GIZMO_IGNORE_CONSTRAINT", "MMDM_PICK_IGNORE_MARKER", "MMDM_PICK_NEAREST_BONE",
               "MMDM_EDIT_BYPASS", "MMDM_TAKEOVER_BYPASS", "MMDM_TIMELINE_CACHE_CORRUPT",
               "MMDM_VIEWPORT_CORRUPT_VERTEX", "MMDM_RHI_BACKEND")
@@ -711,8 +709,7 @@ class ADragMovesTheSelectedGroup(unittest.TestCase):
         missing = [tag for tag in wanted if tag not in cls.cells]
         if missing:
             raise AssertionError("the script printed no %r line(s):\n%s" % (missing, cls.blob[-5000:]))
-        cls.status_proc = run_the_window("the-status-line.py", filled(STATUS_SCRIPT, SCRIPT_VALUES), "none",
-                                         {"MMDM_WINDOW_SYNC_HALF": "off"})
+        cls.status_proc = run_the_window("the-status-line.py", filled(STATUS_SCRIPT, SCRIPT_VALUES), "none")
         cls.status_blob = text_of(cls.status_proc)
         cls.status = status_lines(cls.status_blob)
         if cls.status_proc.returncode != 0:

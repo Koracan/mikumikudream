@@ -13,8 +13,8 @@
 三、结构视图：两边树里的行数与行模型的行数相同、身份逐行对得上，并且 0 份模型时那一棵树不是空的；
 四、姿势那一格：0 份模型时它说的是"没有模型"，不是"没有选中骨" —— 同一个场景里缺的东西不同，两句话就不能
    是同一句（这一条判的是两句读数不同这件事，不是它的措辞）；
-五、反证：把"空名字"塞回属性面板（$MMDM_PROPERTIES_STATE_ZERO_MODEL_IS_AN_EMPTY_NAME=1），第一条必红并
-   点名那一格把取值留空了。
+五、反证：把 0 份模型那一支里某一格的取值抽掉（那一行还是目录自己的句子，只是 %1 没有了），第一条必红
+   并点名那一格把取值留空了。坏法由这一跑自己的两份真读数拼出来，产品里没有把空名字塞回去的那条分支。
 
 判不了什么：话怎么说（"没有模型 / 没有 / —"）不是产品面，判据不读它，所以"yet 那口气"这一半没有任何一格
 看着它；骨数那一格在 0 份模型时说"没有"还是"0"同理判不了 —— 两种写法的取值都不是空的。英文那一列的两行
@@ -40,9 +40,6 @@ import tmp_root
 CATALOG = os.path.join(ROOT, "i18n", "catalog.tsv")
 MODEL = os.path.join("assets", "fixtures", "single-joint-pendulum.pmx")
 LANGUAGE = "zh"
-
-#: 把"没有模型时那一格印空名字"塞回属性面板的反证开关。
-EMPTY_NAME_INJECTION = "MMDM_PROPERTIES_STATE_ZERO_MODEL_IS_AN_EMPTY_NAME"
 
 #: 那三个调用：同一条命令、同一个帧，只隔一次装模型。
 SET_FRAME = 'mmdm.invoke_operator("set_frame", frame=0)'
@@ -107,6 +104,43 @@ def state_lines(text):
     return lines
 
 
+def cell_problems(worlds, rows):
+    """两条世界各自的状态格对着 prop.state.* 那几行 -> [点名的行]（空 = 判得住）。"""
+    problems = []
+    listed = [(label, state_lines(text)) for label, text in worlds]
+    if len(listed[0][1]) != len(listed[1][1]):
+        problems.append("the %s panel holds %d cell(s) %r and the %s panel holds %d %r: the cells say something"
+                        " about this session, so neither may have a cell the other lacks"
+                        % (listed[0][0], len(listed[0][1]), listed[0][1], listed[1][0], len(listed[1][1]),
+                           listed[1][1]))
+    for label, lines in listed:
+        for index, line in enumerate(lines):
+            matched = sorted(key for key, row in rows.items() if row_pattern(row).match(line))
+            if not matched:
+                problems.append("the %s properties cell #%d reads %r and no prop.state.* row of the %s catalog"
+                                " renders that (rows: %r): a cell whose key has no row shows a dot-path instead"
+                                " of a sentence" % (label, index, line, LANGUAGE, sorted(rows.values())))
+                continue
+            blank = [key for key in matched if line == emptied(rows[key])]
+            if blank:
+                problems.append("the %s properties cell #%d reads %r, which is the row %r with its value left"
+                                " empty: that cell says nothing about the thing it names (with a model it has to"
+                                " name the model, without one it has to say there is none)"
+                                % (label, index, line, blank[0]))
+    return problems
+
+
+def emptied_the_first_value(lines, rows):
+    """把其中一格的取值抽掉：目录那一行自己的句子少掉 %1，就是它"什么都没说"时的样子。"""
+    for index, line in enumerate(lines):
+        for key in sorted(rows):
+            if "%" in rows[key] and row_pattern(rows[key]).match(line):
+                doctored = list(lines)
+                doctored[index] = emptied(rows[key])
+                return doctored, key
+    return None, ""
+
+
 def write_script():
     os.makedirs(TMP, exist_ok=True)
     path = os.path.join(TMP, "t286-probe.py")
@@ -115,15 +149,14 @@ def write_script():
     return path
 
 
-def run_probe(env=None):
+def run_probe():
     environment = gui_environment()
     variables = dict(os.environ)
     variables["PATH"] = environment.qt_bin + os.pathsep + variables.get("PATH", "")
     variables["QT_QPA_PLATFORM"] = "offscreen"
     variables["MMDM_UI_LANG"] = LANGUAGE
-    for name in ("MMDM_I18N_CATALOG", "MMDM_UI_LANG_CLICKS", EMPTY_NAME_INJECTION):
+    for name in ("MMDM_I18N_CATALOG", "MMDM_UI_LANG_CLICKS"):
         variables.pop(name, None)
-    variables.update(env or {})
     argv = [environment.exe, "python", "--profile", "none", "--script", write_script()]
     return subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
                           env=variables, cwd=ROOT)
@@ -194,30 +227,12 @@ class ASessionWithNoModelReadsTheSame(unittest.TestCase):
                          "the two readings are not the same frame (%r / %r): the two calls have to be the same"
                          " command" % (first.get("frame"), last.get("frame")))
 
+    def the_two_worlds(self):
+        return [("0-model", self.block("window i18n").get("properties_state")),
+                ("with a model", self.block("window i18n after-ops").get("properties_state"))]
+
     def test_2_the_properties_panel_has_the_same_cells_in_both_worlds(self):
-        empty = state_lines(self.block("window i18n").get("properties_state"))
-        one = state_lines(self.block("window i18n after-ops").get("properties_state"))
-        problems = []
-        if len(empty) != len(one):
-            problems.append("the 0-model panel holds %d cell(s) %r and the panel with a model holds %d %r: the"
-                            " cells say something about this session, so neither may have a cell the other lacks"
-                            % (len(empty), empty, len(one), one))
-        rows = state_rows(self.table)
-        for label, lines in (("0-model", empty), ("with a model", one)):
-            for index, line in enumerate(lines):
-                matched = sorted(key for key, row in rows.items() if row_pattern(row).match(line))
-                if not matched:
-                    problems.append("the %s properties cell #%d reads %r and no prop.state.* row of the %s"
-                                    " catalog renders that (rows: %r): a cell whose key has no row shows a"
-                                    " dot-path instead of a sentence" % (label, index, line, LANGUAGE,
-                                                                         sorted(rows.values())))
-                    continue
-                blank = [key for key in matched if line == emptied(rows[key])]
-                if blank:
-                    problems.append("the %s properties cell #%d reads %r, which is the row %r with its value"
-                                    " left empty: that cell says nothing about the thing it names (with a model"
-                                    " it has to name the model, without one it has to say there is none)"
-                                    % (label, index, line, blank[0]))
+        problems = cell_problems(self.the_two_worlds(), state_rows(self.table))
         self.assertEqual([], problems, "\n".join(problems))
 
     def test_3_the_time_view_is_attached_with_a_frame_and_a_range(self):
@@ -275,29 +290,20 @@ class ASessionWithNoModelReadsTheSame(unittest.TestCase):
                             " selection is empty are missing two different things, so the same sentence cannot"
                             " be the answer to both" % (empty,))
 
-    def test_6_putting_the_empty_name_back_makes_it_red(self):
-        injected = run_probe({EMPTY_NAME_INJECTION: "1"})
-        self.assertEqual(injected.returncode, 0,
-                         "the injected run has to stay green (the injection is a product switch, not a"
-                         " crash): rc=%d\n%s" % (injected.returncode,
-                                                 ((injected.stdout or "") + (injected.stderr or ""))[-3000:]))
-        blocks = blocks_of(injected)
-        if "window i18n" not in blocks:
-            self.fail("the injected run printed no [I18N] block for the world without a model: %s"
-                      % ((injected.stdout or "")[-3000:],))
-        empty = state_lines(blocks["window i18n"].get("properties_state"))
-        one = state_lines(self.block("window i18n after-ops").get("properties_state"))
+    def test_6_emptying_the_value_of_one_cell_makes_it_red(self):
+        #   反证：把 0-model 那一支里某一格的取值抽掉（那一行还是目录自己的句子），于是"把真的写成空的"
+        #   这件事由那一份真读数改一个值拼出来，产品里不再有把空名字塞回去的那条分支。
         rows = state_rows(self.table)
-        problems = []
-        for index, line in enumerate(empty):
-            matched = sorted(key for key, row in rows.items() if row_pattern(row).match(line))
-            blank = [key for key in matched if line == emptied(rows[key])]
-            if blank:
-                problems.append("the 0-model properties cell #%d reads %r, which is the row %r with its value"
-                                " left empty" % (index, line, blank[0]))
-        self.assertTrue(problems,
-                        "the empty name is back in the 0-model properties panel %r and the cell criterion is still"
-                        " green: it spins on nothing (with a model it reads %r)" % (empty, one))
+        worlds = self.the_two_worlds()
+        control = cell_problems(worlds, rows)
+        self.assertEqual(control, [], "the arm this counter-proof doctors is red to begin with: %s"
+                         % "\n".join(control))
+        doctored, key = emptied_the_first_value(state_lines(worlds[0][1]), rows)
+        self.assertIsNotNone(doctored, "not one cell of the 0-model panel carries a value this counter-proof can"
+                                       " empty: %r" % (state_lines(worlds[0][1]),))
+        problems = cell_problems([(worlds[0][0], "|".join(doctored)), worlds[1]], rows)
+        self.assertTrue(problems, "the value of %r is gone from the 0-model properties panel and the cell"
+                                  " criterion is still green: %r" % (key, doctored))
         self.assertIn("left empty", "\n".join(problems),
                       "the criterion went red without naming the cell it read as empty: %r" % (problems,))
 

@@ -45,7 +45,7 @@ INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_TIMELINE_SHRINK_LAST_FRAME",
               "MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_TIME_BASE",
               "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS", "MMDM_RESTORE_BYPASS",
               "MMDM_TAKEOVER_BYPASS", "MMDM_VIEWPORT_CORRUPT_VERTEX", "MMDM_RHI_BACKEND",
-              "MMDM_WINDOW_NO_FRAME_CACHE", "MMDM_WINDOW_ZERO_VIEWPORT")
+              "MMDM_WINDOW_NO_FRAME_CACHE")
 
 # [STEP] 里那一格是"这一次输入怎么写的"：--op 那条路交一个动词串，脚本那条路交算子名加参数（可能带空格）。
 STEP = re.compile(
@@ -806,15 +806,14 @@ class NavigationIsNotAnEditTest(ProbeCase):
 
 
 class FailurePathTest(ProbeCase):
-    #   空工程里相机那两条边：它转得动（第一条），而它转不动的时候按名拒绝（第二条，0x0 视口）。
+    #   空工程里相机那一条边：它转得动。
     EMPTY_BEFORE, EMPTY_AFTER = "empty-project-before.project.json", "empty-project-after.project.json"
 
     def test_a_camera_gesture_on_an_empty_project_is_a_real_command(self):
         """本意（旧次序）：没有会话时一条相机手势要按名拒绝，而不是悄悄当没发生 —— 相机是会话上的一条算子。
         今天空工程里相机转得动（相机属于会话，不属于某一份模型），于是同一件坏事的另一半：
         这一下必须是一条真命令 —— 编辑器相机真的转了，会话相机与它编出来的相机键一个字节没动，
-        它不是一次编辑（撤销栈、脏标记、编辑摘要都不动）；它仍然转不动的那一半由
-        test_a_zero_viewport_is_refused_by_name 判。
+        它不是一次编辑（撤销栈、脏标记、编辑摘要都不动）。
 
         票 13 改形：原来这里读的是 cameras_matched=0（空工程没有拾取会话，装配与拾取两格都是空的）。
         0 份模型的会话也有拾取会话之后，空工程里的装配与拾取同样出自那一对像素与那个相机，所以
@@ -883,25 +882,6 @@ class FailurePathTest(ProbeCase):
         self.assertEqual(written_before, written_after,
                          "four camera gestures changed the project file (%d bytes vs %d): a gesture is not"
                          " part of the data" % (len(written_before), len(written_after)))
-
-    def test_a_zero_viewport_is_refused_by_name(self):
-        """票 13 改形：原来这一格判的是"装一份模型要视口像素，所以 0x0 时装的那一步按名拒绝"。
-        0 份模型的会话也有拾取会话之后那条前提不成立（装模型不是像素操作），所以这一格改判同一条边界
-        真正落在哪一步：装的那一步照装，而转相机的那一步按名拒绝并点名 0x0（它要改装配用的宽高比）。
-        重立的条件：产品又给出一条不带像素就能转相机的路。
-        """
-        proc = run_probe(call("add_model", path=PICK_MODEL),
-                         call("move_camera", gesture="orbit", dx=10.0, dy=0.0),
-                         env={"MMDM_WINDOW_ZERO_VIEWPORT": "1"})
-        blob = text_of(proc)
-        self.assertNotEqual(proc.returncode, 0, blob)
-        self.assertIn("[WARN] $MMDM_WINDOW_ZERO_VIEWPORT=1 is injected", blob, blob)
-        landed = steps(proc)[0]
-        self.assertEqual((landed["ok"], landed["command"]), ("1", "add_model"), landed["raw"])
-        step, nav = self.assert_view_navigation_invariant(
-            proc, 1, ok=False, status="refused", cameras_matched=False)
-        self.assertEqual(step["command"], "move_camera", step["raw"])
-        self.assertIn("0x0", step["message"], step["raw"])
 
     def test_a_drag_without_a_press_is_refused_by_name(self):
         proc = run_probe(*(FIXTURE + [call("view_mouse", phase="move", x=400, y=300)]))

@@ -1,5 +1,4 @@
 #include "gui/shell.h"
-#include "core/env.h"
 
 #include "gui/session_executor.h"
 #include "gui/time_view.h"
@@ -9,8 +8,6 @@
 
 #include <QtCore/QString>
 
-#include <cstdio>
-#include <cstdlib>
 #include <QtWidgets/QStatusBar>
 
 namespace mmdm::gui {
@@ -37,27 +34,7 @@ void MainWindow::attach_the_time_view(bool seek) {
     }
 }
 
-namespace {
-//   反证注入：MMDM_WINDOW_SYNC_HALF=off 把整条缝关掉（没有缝，控件那一侧与状态那一侧就分家）。
-bool the_sync_half_is_wanted() {
-    const char *env = mmdm::environment("MMDM_WINDOW_SYNC_HALF");
-    if (env == nullptr || std::string(env) != "off")
-        return true;
-    static bool warned = false;
-    if (!warned) {
-        warned = true;
-        std::fprintf(
-            stderr,
-            "[WARN] $MMDM_WINDOW_SYNC_HALF=off is injected: the catch-up seam is taken away (this is a TEST INJECTION, not a normal path)\n");
-        std::fflush(stderr);
-    }
-    return false;
-}
-}
-
 void MainWindow::sync_the_widgets_now() {
-    if (!the_sync_half_is_wanted())
-        return;
     //   同步那一半只有控件格子：选中行、属性字段、时间轴游标、状态栏那一格、菜单勾选。装配与交画面不
     //   在这里 —— 画面那一半是 GPU 真收下那一批，由 flush 与被驱动的那一侧决定。
     sync_viewport_size();

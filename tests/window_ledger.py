@@ -185,13 +185,13 @@ WINDOW_COLD_START_BUDGETS = {
         " has to hold the window open. ONE more is the question that CANNOT BE ASKED (nothing unsaved -> no:"
         " unsaved changes plus an unarmed answer queue under the offscreen shell): that run is a NAMED refusal"
         " AND it has to finish at all (a modal exec() under a headless platform never returns, so 'this run"
-        " ended' is the reading for 'not one modal was built offscreen'). The last THREE are the counter-proofs,"
-        " one launch each, because every injection ($MMDM_QUIT_PROMPT / $MMDM_SESSION_DIRTY) is read from the"
-        " environment once when the process starts: drop the question, fold the save point to always-clean, fold"
-        " it to always-dirty. (There were four: the one that sent the save branch round the script is gone with"
+        " ended' is the reading for 'not one modal was built offscreen'). The last THREE used to be the"
+        " counter-proofs, one launch each (the question dropped, the save point folded to always-clean, folded to"
+        " always-dirty); those runs are gone with the switches that carried them, so every counter-proof of this"
+        " module today is the same judging functions fed doctored readings and starts no window at all. (There"
+        " were four: the one that sent the save branch round the script is gone with"
         " ticket 07 -- an interface-layer call of the session's own save does not compile any more.)"
-        " Every other counter-proof of this module is the same judging functions fed doctored readings and"
-        " starts no window at all. The reachability reading of the modal branch -- which read the guard and the"
+        " The reachability reading of the modal branch -- which read the guard and the"
         " one source of truth in the sources, with four counter-proof arms patching a copy and starting no"
         " window at all -- has moved to tests/test_141_the_sources_say_it.py"),
     "test_128_two_python_exports": (5, "the two Python exits are read off five mmdm_gui.exe launches: (1) the machine-readable exit (mmdm_gui --api-json), (2) the script entry (mmdm_gui python --script -- that one process imports both modules, asks one question with a closed set of answers, asks for one path and takes the three refusal arms; the answer queue is read once per process, so every arm has to run in that one process), (3) the same exit again in an EMPTY working directory (what it leaves on disk is only readable there) and, for the pure-read reading to have a control group, (4) the same exit again under a platform name Qt cannot initialise (it has to stay green and byte-identical) plus (5) the entry that really does build a window under that same name (it has to fail -- otherwise \"no window was built\" cannot be told from \"the platform happened to work\"). Five is the minimum: the exit starts no interpreter at all, so the module surface can never be read from it, and none of launches 1-3 can carry a different working directory or platform name. The command line side (its own --api-json, and the import probe that has to fail by name) is plain processes"),
@@ -305,6 +305,13 @@ WINDOW_COLD_START_BUDGETS = {
         " is compared against). Two processes is the point of the second arm, exactly as in test_366: 'the"
         " counter-proof changes when the picture is drawn, not what the picture is' is a fact about two windows of"
         " the same session state"),
+    "test_377_the_deleted_names_move_no_answer": (1, "the five switches this program no longer reads: ONE"
+        " offscreen window of that program (its python entry) carries the whole script - five calls, and the"
+        " readings after every one of them are that window's own (the properties state cell, the time view cursor,"
+        " the pose fields and the pixel pair the assembly was built for). It is one launch because the five names"
+        " are set in that one process's environment: the subject is 'the answers do not move when those names are"
+        " there', and every counter-proof is that run's own readings doctored in memory, so none of them starts a"
+        " window"),
     "test_113_the_viewport_entries_take_the_preview": (3, "the viewport (gizmo) entries take the same preview"
         " parameter as the timeline family: THREE --help renders -- one per entry whose parameter table is compared"
         " word for word (the timeline family's reference entry and the two viewport entries left in that program),"
@@ -528,8 +535,8 @@ WINDOW_COLD_START_BUDGETS = {
         " their own window because the state after them is what is judged (three). The before/after comparison against"
         " a frozen build used to cost four more: it is a one-off acceptance, read once and recorded in the ticket and"
         " the ADR, not a test - a test may not hold this tree to a shape it no longer has"),
-    "test_185_the_window_readings_and_the_catch_up_seam": (4, "the four readings and the catch-up"
-        " seam: FOUR launches of that exe, and no two of the windows can share one. ONE is the"
+    "test_185_the_window_readings_and_the_catch_up_seam": (3, "the four readings and the catch-up"
+        " seam: THREE launches of that exe, and no two of the windows can share one. ONE is the"
         " machine-readable exit (the four declarations are a link-time fact, so they are only readable inside"
         " the program that has the interface layer), and it builds no window. ONE offscreen window with its"
         " control port carries the 'a reading writes not one accounting line' arm (the four readings called"
@@ -538,11 +545,9 @@ WINDOW_COLD_START_BUDGETS = {
         " requests' own field / block / limit sets - all of it one session, one window. ONE **real-display**"
         " window with its control port carries the comparison of the two answers (the widget side and the"
         " state side after every step of one string of actions) together with the flush arm against the real"
-        " upload ledger. The last one is that same string on a window started with $MMDM_WINDOW_SYNC_HALF=off"
-        " and cannot ride along with it: that cell is read from the environment once when the process"
-        " starts, and 'take the catch-up seam away and the two sides part' needs a window where it really"
-        " was taken away. FOUR is what the worker's own counter reads: every other counter-proof of this"
-        " module is arithmetic over readings the criterion builds itself"),
+        " upload ledger. THREE is what the worker's own counter reads: every counter-proof of this module is"
+        " arithmetic over readings the criterion builds itself (the widget side left on the step before, a"
+        " stale flush, a lying ledger), so none of them starts a window"),
     "test_191_the_structure_view_selects_only": (1, "the structure view only selects: ONE offscreen window"
         " carries the whole string (open the model and the motion, click a bone row by identity, fold a group,"
         " click a bone inside the folded group, click the model row, type the delete key at the widget, and ask"
@@ -746,10 +751,9 @@ WINDOW_COLD_START_BUDGETS = {
         " then replaced by the IK model for the IK-head refusal), so every arm needs the history the steps"
         " before it left. ONE is the physics arm: the profile is chosen when the session is created, so the"
         " arm that refuses a group with a physics-driven bone and its positive control (the same group with that"
-        " bone removed) cannot ride in the process that runs with physics off. ONE is the status-line arm: it"
-        " turns MMDM_WINDOW_SYNC_HALF off because the script entry writes the state-only line again after every"
-        " doing call, which would hide the product summary the release itself wrote (the real mouse path has no"
-        " second writer); a fourth launch would be a second session with a different pointer history. 3 is what"
+        " bone removed) cannot ride in the process that runs with physics off. ONE is the status-line arm (a"
+        " separate window because its pointer history is its own: the cells it reads are the lines that window's"
+        " own session wrote); a fourth launch would be a second session with a different pointer history. 3 is what"
         " the worker's own counter reads; every key number is read from the VMD bytes the window writes, which"
         " cost no window"),
     "test_194_the_time_view": (1, "the time view is judged as one window's own panel: ONE offscreen"
@@ -1065,6 +1069,11 @@ WINDOW_HOST_REASONS = {
         " real display draws a picture to compare. The doctored reading is built in memory from that window's own"
         " two answers (the pre-naming one and the post-naming one), so the counter-proof needs no product switch;"
         " the premise that goes red is judged by test_366's own helper, so the two modules cannot drift apart",
+    "test_377_the_deleted_names_move_no_answer": "[window-run] what it judges is a window's own readings against"
+        " the session behind it: the properties panel's state cell, the time view's cursor, the pose fields and the"
+        " pixel pair the assembly and the picking were built for - none of those exists in a host with no widget."
+        " Offscreen is enough (no pixel is compared here), and the five switches are set in that one process's"
+        " environment, so one launch carries the whole subject",
     "test_111_one_world_machinery_two_policies": "[window-run] four of its arms are the window program's script entry (real-time / export / export-started-at-that-frame / the weakened counter-proof), one launch each because each injection is read from the environment once per process: the object under test is that entry's own process. The eight timeline reading arms of the same family are an operator of the command line program and cost this row no window",
     "test_112_the_mode_is_a_session_cell": "[window-run] five launches: a real-display port (a real window defaults to the real-time preview), a python-entry run that clicks the menu action and reads the status bar, two script-entry runs for the entry parameter, and one offscreen port",
     "test_113_the_viewport_entries_take_the_preview": "[window-run] the three launches are --help renders of the window program's entries (the timeline family's reference entry and the two viewport entries left in that program): the criterion reads what each of those entries really prints about the parameters it takes. The two gizmo reading runs of the same viewport script and the refused --preview name are an operator of the command line program, which costs this row no window",

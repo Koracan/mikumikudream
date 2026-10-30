@@ -54,7 +54,7 @@ INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_TIMELINE_SHRINK_LAST_FRAME",
               "MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_TIME_BASE",
               "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS", "MMDM_RESTORE_BYPASS",
               "MMDM_TAKEOVER_BYPASS", "MMDM_VIEWPORT_CORRUPT_VERTEX", "MMDM_RHI_BACKEND",
-              "MMDM_WINDOW_NO_FRAME_CACHE", "MMDM_WINDOW_ZERO_VIEWPORT")
+              "MMDM_WINDOW_NO_FRAME_CACHE")
 
 # [STEP] 里那一格是"这一次输入怎么写的"：--op 那条路交一个动词串，脚本那条路交算子名加参数（可能带空格）。
 STEP = re.compile(
@@ -625,25 +625,6 @@ class FailurePathTest(ProbeCase):
         state = step["state"]
         self.assertIn("has_model=0", state, state)
         self.assertIn("instances=0", state, state)
-
-    def test_a_zero_viewport_size_is_refused_by_name_and_never_silently_greened(self):
-        """票 13 改形：原来这一格判的是"把一份模型装进 0 份模型的工程要视口像素，所以 0x0 时那一步按名拒绝"。
-        那条前提已经不成立：0 份模型的会话也有拾取会话，它只是拾取不到任何东西，装一份模型因此不再是像素操作。
-        留下的两半是同一件坏事：装的那一步照装（像素缺席不许把它变成假失败），而要像素的那一步（装配那一读）
-        按名拒绝并点名 0x0，这一跑因此不是绿的。重立的条件：产品又有一步不带像素就能装配。
-        """
-        proc = run_probe(call("add_model", path=PICK_MODEL), call("appearance"),
-                         env={"MMDM_WINDOW_ZERO_VIEWPORT": "1"})
-        blob = text_of(proc)
-        self.assertNotEqual(proc.returncode, 0, blob)
-        self.assertIn("[WARN] $MMDM_WINDOW_ZERO_VIEWPORT=1 is injected", blob, blob)
-        step, px, _ = self.assert_window_input_invariant(
-            proc, 0, ok=True, status="ok", pixels_matched=False)
-        self.assertEqual(step["command"], "add_model", step["raw"])
-        self.assertEqual((px["picking_w"], px["picking_h"]), ("0", "0"), px["raw"])
-        refused = steps(proc)[1]
-        self.assertEqual((refused["ok"], refused["status"]), ("0", "refused"), refused["raw"])
-        self.assertIn("0x0", refused["message"], refused["raw"])
 
     def test_the_shot_without_a_script_is_refused_by_name(self):
         alone = tmp_path("alone.png")

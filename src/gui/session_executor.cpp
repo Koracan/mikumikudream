@@ -1,5 +1,4 @@
 #include "gui/session_executor.h"
-#include "core/env.h"
 
 #include "gui/file_dialogs.h"
 #include "gui/i18n.h"
@@ -17,8 +16,6 @@
 #include <QtWidgets/QMainWindow>
 #include <QtWidgets/QWidget>
 
-#include <cstdio>
-#include <cstdlib>
 #include <memory>
 #include <string>
 #include <vector>
@@ -255,30 +252,6 @@ AppOutcome run_the_script_row(AppSession &session, WindowSessionAccess &binding,
     return outcome;
 }
 
-const char *const kQuitPromptEnv = "MMDM_QUIT_PROMPT";
-
-std::string injected_quit_switch(const char *name) {
-    const char *value = mmdm::environment(name);
-    if (value == nullptr || *value == '\0')
-        return std::string();
-    static std::vector<std::string> warned;
-    bool seen = false;
-    for (const std::string &line : warned) {
-        if (line == name)
-            seen = true;
-    }
-    if (!seen) {
-        warned.push_back(name);
-        std::fprintf(stderr,
-                     "[WARN] $%s=%s is injected: this is a TEST INJECTION (the counter-proof of the quit flow),"
-                     " not a normal path - it deliberately breaks 'there are unsaved changes => ask once' or"
-                     " 'the save branch runs that one built-in script'.\n",
-                     name, value);
-        std::fflush(stderr);
-    }
-    return std::string(value);
-}
-
 const std::vector<std::string> &quit_answers() {
     static const std::vector<std::string> answers = {"save", "discard", "cancel"};
     return answers;
@@ -305,10 +278,6 @@ struct QuitStep {
         if (branch == "discard") {
             return "the person chose 'discard': the unsaved changes were left behind on purpose and the window closed";
         }
-        if (branch == "-") {
-            return "there are unsaved changes and they were NOT asked about ($MMDM_QUIT_PROMPT=off is injected, a"
-                   " TEST INJECTION): the window closed anyway";
-        }
         return "there is nothing unsaved in this session (dirty=0), so the window closed without asking";
     }
 };
@@ -318,9 +287,7 @@ AppOutcome quit_the_window(AppSession &session, WindowSessionAccess &binding, co
     QuitStep step;
     step.dirty = state.dirty;
     std::vector<std::string> notes;
-    if (step.dirty && injected_quit_switch(kQuitPromptEnv) == "off") {
-        step.branch = "-";
-    } else if (step.dirty) {
+    if (step.dirty) {
         const ChoiceAnswer answer = ask_a_question(kQuitQuestion, quit_answers(), &session.dialogs());
         notes = answer.report;
         if (!answer.answered) {
@@ -589,23 +556,6 @@ bool WindowSessionAccess::take_the_naming() {
 
 namespace {
 
-//   反证用的那一格：把"让控件跟上"那根线从窗口那一处调用点上摘掉，控件就停在旧批次上。它是"写算子收尾
-//   必须让控件跟上"那条判据唯一能造出的坏法，所以它自己那一声警告要说清这一句。
-bool the_sync_half_is_wanted() {
-    static const bool wanted = [] {
-        const char *text = mmdm::environment("MMDM_WINDOW_SYNC_HALF");
-        if (text == nullptr || std::string(text) != "off")
-            return true;
-        std::fprintf(stderr,
-                     "[WARN] $MMDM_WINDOW_SYNC_HALF=off is injected: this is a TEST INJECTION (the counter-proof of"
-                     " 'a doing operator leaves the widgets on the session') - the window's one operator call point"
-                     " deliberately does not bring the widgets up to date.\n");
-        std::fflush(stderr);
-        return false;
-    }();
-    return wanted;
-}
-
 //   一次调用一行账的唯一判词：做一次恰好一行，读一次一行都不写。三条路（菜单行 / 内置脚本行 / 探针）
 //   都走这一处，所以它只写一次；违规是拒绝，不是打一行 [FAIL] 再往下跑。
 //   "恰好一行"有两个家，两个都算数：一、这一行是这一次调用自己落的（控制台那一行是前台账本，它跑的代码
@@ -716,7 +666,7 @@ mmdm::CallStatus WindowSessionAccess::run_the_operator(const std::string &operat
         if (window_ != nullptr) {
             //   让控件跟上只有这一处、而且是最外层判词之后：做一次的那个算子跑完，同步那一半由这里调，
             //   所以"谁没调"不是每条算子自己的事；读数一个格子都不动。
-            if (status == mmdm::CallStatus::Ran && !op->declaration.a_reading && the_sync_half_is_wanted())
+            if (status == mmdm::CallStatus::Ran && !op->declaration.a_reading)
                 window_->sync_the_widgets_now();
         }
         if (!why.empty()) {
