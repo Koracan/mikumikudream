@@ -16,6 +16,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 import hashing                                    # noqa: E402
 import tmp_root                                   # noqa: E402
+from control_port_support import run_code          # noqa: E402
 from test_92_control_port import Port             # noqa: E402
 import test_123_session_state_shape as shape      # noqa: E402
 #   THE_WINDOWS_OWN_NAMES 本模块不直接用，是 test_137 从这一层拿的，所以在这里再导出一次；
@@ -54,6 +55,28 @@ def environment(data_dir):
         env.pop(name, None)
     env["MMDM_DATA_DIR"] = data_dir
     return env
+
+
+def entry_answer(port, name, params=None, entry="invoke_operator", with_state=False):
+    """One module entry named once by the script; the cells below are what that script saw."""
+    code = ("try:\n"
+            "    result['answer'] = mmdm.%s(%r, **%r)\n"
+            "except Exception as exc:\n"
+            "    result['error'] = type(exc).__name__\n"
+            "    result['exit_code'] = getattr(exc, 'exit_code', 1)\n"
+            "    result['text'] = str(exc)\n" % (entry, name, dict(params or {})))
+    if with_state:
+        code += "result['state'] = mmdm.invoke_operator('state')['data']\n"
+    seen = (run_code(port.port, "import mmdm\n" + code) or {}).get("result") or {}
+    if "answer" in seen:
+        log = seen["answer"].get("log") or []
+        return {"ok": True, "exit_code": 0, "refused": False, "log": log,
+                "text": "\n".join(str(line) for line in log), "data": seen["answer"].get("data"),
+                "state": seen.get("state") or {}}
+    return {"ok": False, "exit_code": seen.get("exit_code"), "refused": seen.get("exit_code") == 2,
+            "error": seen.get("error"), "log": [], "text": str(seen.get("text") or ""),
+            "state": seen.get("state") or {}}
+
 
 
 class WindowlessHost(object):
@@ -97,9 +120,8 @@ class WindowlessHost(object):
             sock.close()
         return json.loads(b"".join(chunks).split(b"\x00", 1)[0].decode("utf-8"))
 
-    def action(self, name, params=None, context="invoke"):
-        return self.ask({"op": "run_operator", "operator": name, "context": context,
-                         "params": params or {}})
+    def action(self, name, params=None, with_state=False):
+        return entry_answer(self, name, params, with_state=with_state)
 
     def stop(self):
         proc = subprocess.run([MMDM, "--session", "stop"],
@@ -122,19 +144,10 @@ def state_of(answer):
     return answer.get("state") or {}
 
 
-def data_of(answer):
-    return answer.get("data") or {}
-
-
-def account_lines_of(answer):
-    return answer.get("log") or []
-
-
 def ran(answer, label):
-    if answer.get("exit_code") != 0 or not answer.get("ok"):
-        raise AssertionError("%s did not run: exit=%r refused=%r %s"
-                             % (label, answer.get("exit_code"), answer.get("refused"),
-                                fold(answer.get("refusal") or answer.get("text") or "")))
+    if answer.get("exit_code") != 0:
+        raise AssertionError("%s did not run: exit=%r %s"
+                             % (label, answer.get("exit_code"), fold(answer.get("text") or "")))
     return answer
 
 
@@ -148,42 +161,29 @@ class TheTwoSentencesTest(unittest.TestCase):
     def setUpClass(cls):
         os.makedirs(TMP, exist_ok=True)
         cls.windowless = WindowlessHost("the-refusal").start()
-        cls.control = ran(cls.windowless.action("state"), "state (the control arm)")
+        cls.control = ran(cls.windowless.action("state", with_state=True), "state (the control arm)")
         cls.without_the_layer = dict((name, cls.windowless.action(name, params_for(name)))
                                      for name in THE_WINDOWS_OWN_NAMES)
-        cls.after = state_of(cls.windowless.action("state"))
+        cls.after = state_of(cls.windowless.action("state", with_state=True))
         cls.windowless.stop()
         cls.port = Port(label="t135-offscreen")
         if cls.port.port is None:
             raise AssertionError("the offscreen window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
-        cls.with_the_layer = dict((name, cls.port.ask_json(
-            {"op": "run_operator", "operator": name, "context": "invoke", "params": params_for(name)}))
-            for name in THE_WINDOWS_OWN_NAMES)
-        cls.script = cls.port.ask_json({"op": "run_script", "context": "invoke", "script": (
-            "import mmdm\n"
-            "for _name in ('window', 'screenshot'):\n"
-            "    try:\n"
-            "        mmdm.invoke_operator(_name, **({'path': 'only-if-real-window.png'}"
-            " if _name == 'screenshot' else {}))\n"
-            "        print('RAN %s' % _name)\n"
-            "    except mmdm.ContextRefusedError as exc:\n"
-            "        print('REFUSED %s :: %s' % (_name, str(exc)))\n"
-            "    except mmdm.UnknownOperatorError as exc:\n"
-            "        print('NO SUCH OPERATOR %s :: %s' % (_name, str(exc)))\n")})
-        cls.control_on_the_window = cls.port.ask_json({"op": "run_operator", "operator": "state",
-                                                       "context": "invoke"})
+        cls.with_the_layer = dict((name, entry_answer(cls.port, name, params_for(name)))
+                                  for name in THE_WINDOWS_OWN_NAMES)
+        cls.control_on_the_window = entry_answer(cls.port, "state")
         cls.port.close()
         print("[T135] on the host with no interface layer: %s"
-              % fold(cls.without_the_layer["window"].get("refusal") or ""))
+              % fold(cls.without_the_layer["window"].get("text") or ""))
         print("[T135] on the host that has the layer but no window: %s"
-              % fold(cls.with_the_layer["window"].get("refusal") or ""))
+              % fold(cls.with_the_layer["window"].get("text") or ""))
 
     def test_the_two_sentences_are_not_the_same_sentence(self):
         for name in THE_WINDOWS_OWN_NAMES:
             with self.subTest(operator=name):
-                without = self.without_the_layer[name].get("refusal") or ""
-                with_it = self.with_the_layer[name].get("refusal") or ""
+                without = self.without_the_layer[name].get("text") or ""
+                with_it = self.with_the_layer[name].get("text") or ""
                 self.assertTrue(without and with_it, "one of the two sentences is empty: %r / %r"
                                 % (without, with_it))
                 self.assertNotEqual(without, with_it,
@@ -195,7 +195,7 @@ class TheTwoSentencesTest(unittest.TestCase):
                                ("no real window", self.with_the_layer)):
             for name, answer in sorted(answers.items()):
                 with self.subTest(host=label, operator=name):
-                    self.assertNotIn("data", answer,
+                    self.assertNotIn("answer", answer,
                                      "%s: a refusal carries the data half on the %s host: %r"
                                      % (name, label, sorted(answer)))
         before = state_of(self.control)

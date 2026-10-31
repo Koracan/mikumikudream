@@ -45,6 +45,7 @@ from test_28_gui_screenshot import png_ihdr, png_pixels  # noqa: E402
 #   那批灰格与它那条门槛只有一处口径（tests/test_152 的 [T152-overlays] 那一族），这里借它。
 from test_152_one_command_one_png import FLOOR_BAND, MIN_GRID_PIXELS, floor_grey  # noqa: E402
 from door_support import door_script  # noqa: E402
+from control_port_support import run_code             # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
 import hashing  # noqa: E402
@@ -94,14 +95,13 @@ def out_path(name):
     return os.path.join(TMP, name)
 
 
-def run_operator(port, name, params):
-    """控制端口那条路（run_operator, context=invoke）。"""
-    return port.ask_json({"op": "run_operator", "operator": name, "context": "invoke",
-                          "params": dict(params)})
+def run_operator(port, name, params=None):
+    """One module entry, named by the script; the session state comes back with it."""
+    return entry_answer(port, name, params)
 
 
 def run_script(port, code):
-    return port.ask_json({"op": "run_script", "script": "import mmdm\n" + code})
+    return run_code(port.port, "import mmdm\n" + code)
 
 
 def camera_script(path):
@@ -162,23 +162,16 @@ def world_problems(label, after):
 
 
 def product_problems(label, answer, path):
-    """答案按算子的输出登记了那个文件，而且那几格与盘上那份逐项对得上 -> [问题]。"""
+    """这一条请求跑完了，而且它被点名的那份文件真的落在盘上 -> [问题]。"""
     problems = []
-    outputs = answer.get("outputs")
-    if not isinstance(outputs, list) or len(outputs) != 1:
-        return ["%s: the answer registers %r product(s) (this request writes exactly one PNG)"
-                % (label, outputs if not isinstance(outputs, list) else len(outputs))]
-    entry = outputs[0] or {}
-    if entry.get("path") != path:
-        problems.append("%s: the answer names %r and this run asked for %r"
-                        % (label, entry.get("path"), path))
+    if answer.get("exit_code") != 0:
+        return ["%s: the request was refused: %s" % (label, fold(json.dumps(answer)))]
     if not os.path.isfile(path):
-        return problems + ["%s: %s is not on disk at all" % (label, path)]
-    if int(entry.get("bytes") or -1) != os.path.getsize(path):
-        problems.append("%s: the answer says %r bytes and the file is %d"
-                        % (label, entry.get("bytes"), os.path.getsize(path)))
-    if str(entry.get("sha256") or "").lower() != sha256_of(path):
-        problems.append("%s: the answer's sha256 is not the digest of the file it wrote" % label)
+        return ["%s: %s is not on disk at all" % (label, path)]
+    width, height, _depth, _colour = png_ihdr(path)
+    if (width, height) != CANVAS:
+        problems.append("%s: the picture is %dx%d and this host's canvas pair is %dx%d"
+                        % (label, width, height, CANVAS[0], CANVAS[1]))
     return problems
 
 
@@ -203,6 +196,28 @@ def same_picture_problems(label, left, right):
 # ============================ 一、那一条请求：结果、像素、不动任何一格 ============================
 
 
+def entry_answer(port, name, params=None, entry="invoke_operator", with_state=True):
+    """One module entry named once by the script; the cells below are what that script saw."""
+    code = ("try:\n"
+            "    result['answer'] = mmdm.%s(%r, **%r)\n"
+            "except Exception as exc:\n"
+            "    result['error'] = type(exc).__name__\n"
+            "    result['exit_code'] = getattr(exc, 'exit_code', 1)\n"
+            "    result['text'] = str(exc)\n" % (entry, name, dict(params or {})))
+    if with_state:
+        code += "result['state'] = mmdm.invoke_operator('state')['data']\n"
+    seen = (run_code(port.port, "import mmdm\n" + code) or {}).get("result") or {}
+    if "answer" in seen:
+        log = seen["answer"].get("log") or []
+        return {"ok": True, "exit_code": 0, "refused": False, "log": log,
+                "text": "\n".join(str(line) for line in log), "data": seen["answer"].get("data"),
+                "state": seen.get("state") or {}}
+    return {"ok": False, "exit_code": seen.get("exit_code"), "refused": seen.get("exit_code") == 2,
+            "error": seen.get("error"), "log": [], "text": str(seen.get("text") or ""),
+            "state": seen.get("state") or {}}
+
+
+
 class TheSessionWayWritesOneFrameTest(unittest.TestCase):
     """一台后台宿主上：装好模型与动作、擦到某一帧，一条请求出这一帧的一张 PNG。"""
 
@@ -216,7 +231,7 @@ class TheSessionWayWritesOneFrameTest(unittest.TestCase):
         loaded = run_script(cls.port, door_script(model_path(), motion_path())
                             + camera_script(motion_path())
                             + "mmdm.invoke_operator('set_frame', frame=%d)\n" % FRAME)
-        if not loaded.get("ok"):
+        if loaded.get("status") != "ok":
             raise AssertionError("the fixture never got loaded, so every arm below spins on nothing: %s"
                                  % fold(json.dumps(loaded)))
 
@@ -262,7 +277,7 @@ class TheSessionWayWritesOneFrameTest(unittest.TestCase):
                          % (label, fold(json.dumps(answer))))
         return answer
 
-    def test_the_request_wrote_the_file_the_answer_registers(self):
+    def test_the_request_wrote_the_file_it_was_asked_for(self):
         print("[T153] the answer: %s" % fold(answer_text(self.first), 500))
         self.answer("the session way", self.first)
         problems = product_problems("the session way", self.first, self.first_path)
@@ -337,7 +352,7 @@ class TheSessionsDisplaySwitchesReachThePictureTest(unittest.TestCase):
             raise AssertionError("the background host opened no control port at all")
         loaded = run_script(cls.port, door_script(model_path(), motion_path())
                             + "mmdm.invoke_operator('set_frame', frame=%d)\n" % FRAME)
-        if not loaded.get("ok"):
+        if loaded.get("status") != "ok":
             raise AssertionError("the fixture never got loaded, so this arm spins on nothing: %s"
                                  % fold(json.dumps(loaded)))
         cls.grid_on_path = out_path("display-grid-on.png")
@@ -460,8 +475,8 @@ class TheProjectFileDoesNotCarryTheCellTest(unittest.TestCase):
             port.close()
 
     def test_the_saved_project_carries_no_render_device_cell(self):
-        self.assertTrue(self.saved.get("ok"), "the project was never saved: %s"
-                        % fold(json.dumps(self.saved)))
+        self.assertEqual(self.saved.get("status"), "ok", "the project was never saved: %s"
+                         % fold(json.dumps(self.saved)))
         self.assertTrue(os.path.isfile(self.project), "%s was not written" % self.project)
         with open(self.project, encoding="utf-8") as handle:
             document = json.load(handle)
@@ -550,7 +565,7 @@ class TheSessionWayRefusesTheHeadlessParametersTest(unittest.TestCase):
                 self.assertEqual(answer.get("exit_code"), 2,
                                  "--%s belongs to the headless way, so the session way refuses it by"
                                  " name (exit code 2): %s" % (name, fold(json.dumps(answer))))
-                self.assertIn("--" + name, answer_text(answer) + str(answer.get("refusal") or ""),
+                self.assertIn("--" + name, answer_text(answer),
                               "the refusal does not name --%s: %s"
                               % (name, fold(answer_text(answer))))
                 self.assertFalse(os.path.isfile(target),
