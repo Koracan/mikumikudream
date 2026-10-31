@@ -28,7 +28,6 @@ PACKAGE = os.path.join(TMP, "package")
 from test_111_one_world_machinery_two_policies import (
     CONTINUE_FRAMES,
     CONTINUE_K,
-    CONTINUE_RESET_ENV,
     CONTINUE_SUBSTEPS,
     continue_probe,
 )
@@ -106,14 +105,10 @@ class TheContinueOnTheSameFrameEntryTest(unittest.TestCase):
     def setUpClass(cls):
         cls.proc, cls.data = continue_probe()
         assert cls.proc.returncode == 0 and cls.data is not None, text_of(cls.proc)
-        cls.reset_proc, cls.reset = continue_probe({CONTINUE_RESET_ENV: "1"})
-        assert cls.reset_proc.returncode == 0 and cls.reset is not None, text_of(cls.reset_proc)
         run = cls.data["run"]
         print("[T111] continue on the same frame: k=%s world_frame=%s steps_delta=%s stepper_steps=%s"
               % (run["continue_substeps"], run["continue_world_frame"], run["continue_steps_delta"],
                  run["stepper_steps"]))
-        print("[T111] the reset counter-proof: world_frame=%s steps_delta=%s"
-              % (cls.reset["run"]["continue_world_frame"], cls.reset["run"]["continue_steps_delta"]))
 
     def test_the_same_frame_continues_without_moving_the_world_frame(self):
         run = self.data["run"]

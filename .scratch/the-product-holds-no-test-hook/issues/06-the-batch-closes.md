@@ -455,3 +455,32 @@ value: different (2364 case(s) identical and folded; 169 case(s) only in a; 94 o
 3. 11 §七第 6 条仍成立：`src/core/physics_snapshot.h:189` 那三行注释还写着"只在 contact-lifecycle 那套状态开着时才量"，而那套状态今天永远开着，这句话是空话（`src/core` 不在任何一张票的可动边界里）。
 4. 11 删掉的 7 个名字仍出现在 `tests/` 的 9 个 `.py` 里（`preroll_host_bones_support.py`、`test_111`、`test_290`、`test_291`、`test_292`、`test_303`、`test_304`、`test_379`、`test_77_non_finite_readings`；这些 `.py` 里共 27 处）。清一个不存在的环境变量是无操作。
 5. 09 的 2462、11 的 2458、12 的 2458 不是同一条线上的快档：三趟的基点分别是 `cb160ace` / `3d4fd02b` / `74b9c4b2`。今天这趟（`718254f5`，2458）与 06 那趟（`b8ceca94`，2460）才是一对可减的读数。
+
+## 主控补记二：14/15 之后
+
+这一节由收尾票 15 追加在末尾：上面 457 行连同 `Status:` 一个字没改。基点 `880ed58e`（票 14 的提交是 `bc45f7cf` / `996a001b`，票 15 的删除在其上）。三趟由这一棵树独占跑（`-j 14`、`--no-build`），构建先做过：`mise run build` 出 `build/mmdm.exe` 与 `build/mmdm_gui.exe`，`mise run portable-build` 出 `build/portable-build/mmdm.exe`。
+
+### 一、三趟整跑（`-j 14`，独占机器）
+
+| 趟 | counts（原样） | 结果文件 |
+| --- | --- | --- |
+| 快档 | `counts: cases=2458 passed=2458 failed=0 errored=0 skipped=0 unknown=0 => green` | `build/test-results/20261031T003305Z-fast-j14.txt` |
+| 自检档 | `counts: cases=401 passed=401 failed=0 errored=0 skipped=0 unknown=0 => green` | `build/test-results/20261031T003514Z-self-test-j14.txt` |
+| 全量档 | `counts: cases=2633 passed=2633 failed=0 errored=0 skipped=0 unknown=0 => green` | `build/test-results/20261031T004433Z-full-j14.txt` |
+
+- 三趟 `unknown` 全是 0；三份 header 都是 `@880ed58e … dirty=yes … exe-sha256=ce29d7229296c38853989e2e5caf90c9b67f7ce32aae531330f2c56ccfd47eea`（`stale=no`），dirty 就是这页与 `tests/test_141*`、`tests/test_111*` 上还没提交的删除。
+- 三个数与 13 那趟（2458 / 401 / 2633）逐格持平：15 只删了一条判不到东西的探针，没有动任何读数。
+- 这一棵树新开时 `build/` 不存在：便携产物建起来之前先跑过一趟快档，读数 `counts: cases=2458 passed=2452 failed=0 errored=0 skipped=6 unknown=0 => green`（`build/test-results/20261031T002338Z-fast-j14.txt`），6 条 skip 全是 `test_379` 整个模块（下一节那条路）；上表取的是便携产物在场的那一趟。
+
+### 二、第三份产物那一臂（票 14）
+
+- `test_379_the_artifact_claims_no_test_injection.py` 的 A/A2/B/B2/C/C2 现在都遍历三份：`build/mmdm.exe`、`build/mmdm_gui.exe`、`build/portable-build/mmdm.exe`（取 `$MMDM_PACK_EXE_DIR`；`$MMDM_EXE` 已经指着便携那份时不重复判）。
+- 这一趟盘上的三份是 10809856 B / 13295616 B / 10810368 B；`[T379] the artifact under judgement:` 与三条 A2 都点名三份路径，第三份与另两份一样：判成"删"的那 7 个名字 0 处（A2）、`TEST INJECTION` 0 处，B/B2 在偏移 5405184 塞进去后必红、C/C2 在同一偏移仍绿。
+- 不存在时的口径：`artifact_bytes()` 在 `setUpClass` 里抛 `SkipTest`，整个模块 6 条一起 skip（不是只把第三臂标灰），理由行带三样东西——缺的是 `build/portable-build/mmdm.exe`；三份候选按顺序标 present/present/missing；取回命令 `mise run portable-build`（另附 `$MMDM_EXE` 与 `$MMDM_PACK_EXE_DIR` 的实际取值）。上面那趟便携缺席的快档就是它：skip 计数与理由行都在，不是静默绿，但 `build/` 那一对也不以绿记账。
+
+### 三、最后一条空探针的删除（票 15）
+
+- `tests/test_141_a_run_keeps_no_window.py` 的 `TheContinueOnTheSameFrameEntryTest.setUpClass` 原来在正常 `continue_probe()` 之后又跑一趟 `continue_probe({CONTINUE_RESET_ENV: "1"})`，只断言 rc=0 与 JSON 非空，再打一行 `[T111] the reset counter-proof: …`。`$MMDM_PHYSICS_CONTINUE_RESETS` 在票 11 已随开关删掉，设一个不存在的变量是无操作：那一趟与第一趟走同一条路，rc 与非空在第一趟里已经断言过 —— 它什么都没判。
+- 删掉的是那条 `continue_probe(...)` 与它的两行断言、那行 print、import 里的 `CONTINUE_RESET_ENV`；`test_111` 里 `CONTINUE_RESET_ENV = "MMDM_PHYSICS_CONTINUE_RESETS"` 最后一个用它的人就在上面，常量一并删。没有改读数、没有改别的断言、没有加任何 `$MMDM_*` 开关。
+- 删完之后同一件事由谁保证：continue 那一半仍由 `test_141` 的 `test_the_same_frame_continues_without_moving_the_world_frame` / `test_the_world_takes_exactly_k_more_substeps_and_reports_no_rewind` 判（`world_frame`、`steps`、`continue_steps_delta`、`stepper_steps`）；"这个开关名不在交付产物里"由 `test_379` 的 A2 臂判（那 7 个名字里有 `CONTINUE_RESETS`，三份产物都是 0 处）。没有别的空白：那个开关今天没有产品面可判。
+
