@@ -1,14 +1,6 @@
 #include "control/control_port.h"
 
-#include "cli/embedded_python.h"
 #include "control/control_port_declaration.h"
-#include "session/app_session.h"
-#include "session/session_borrow.h"
-#include "session/session_state_json.h"
-#include "session/timeline.h"
-#include "session/undo.h"
-#include "io/json_writer.h"
-#include "operators/registry.h"
 
 #include <atomic>
 #include <chrono>
@@ -173,14 +165,9 @@ bool ControlPort::Impl::nothing_is_going_out() const {
 }
 
 void ControlPort::Impl::wire_tick() {
-    {
-        std::lock_guard<std::mutex> lock(mutex);
-        ++counters.polls_wire;
-    }
     accept_new();
     read_clients();
     hand_requests_over();
-    notice_abandoned_requests();
     timeout_clients();
     collect_answers();
     write_clients();
@@ -203,27 +190,15 @@ void ControlPort::Impl::accept_new() {
         client.last_progress_ms = now_ms();
         const bool too_many = clients.size() >= control_port_max_clients();
         clients.push_back(client);
-        if (too_many) {
-            clients.back().ready = true;
-            clients.back().answer_pending = true;
-            clients.back().refused_unfinished = true;
-        }
-        PendingRequest item;
-        item.sequence = client.sequence;
-        item.read_ms = now_ms();
-        item.modal_when_read = modal.load();
-        if (too_many) {
-            item.refusal = "control_port: refusing: " + std::to_string(control_port_max_clients()) +
-                           " connections are already open on this port; this one was not run; "
-                           "nothing was done";
-        }
-        std::lock_guard<std::mutex> lock(mutex);
-        item.read_polls = counters.polls_wire;
-        ++counters.accepted;
-        if (too_many) {
-            ++counters.dropped;
-            refusals.push_back(item);
-        }
+        if (!too_many)
+            continue;
+        clients.back().ready = true;
+        clients.back().answer_pending = true;
+        clients.back().refused_unfinished = true;
+        answer_a_new_request_error(client.sequence,
+                                   "control_port: refusing: " + std::to_string(control_port_max_clients()) +
+                                       " connections are already open on this port; this one was not run; "
+                                       "nothing was done");
     }
 }
 
@@ -264,7 +239,7 @@ void ControlPort::Impl::read_client(Client &client) {
                         client.head.append(buffer, take);
                 }
                 client.incoming.clear();
-                //  新形状的超限请求当场认下来：它已经跑不成，而客户端手里那一段只能等答案出去之后再丢。
+                //  超限的请求当场认下来：它已经跑不成，而客户端手里那一段只能等答案出去之后再丢。
                 if (a_new_shape_request_in_a_head(client.head))
                     client.ready = true;
                 continue;
@@ -340,83 +315,16 @@ void ControlPort::Impl::hand_requests_over() {
         if (client.dead || !client.ready || client.answer_pending)
             continue;
         const std::string text = client.request;
-        const std::string head = client.head;
-        const bool new_shape = client.overflow ? a_new_shape_request_in_a_head(head) : a_new_shape_request(text);
         PendingRequest item;
         item.sequence = client.sequence;
         item.peer = client.peer;
         item.read_ms = client.ready_ms;
-        item.modal_when_read = modal.load();
-        if (new_shape) {
-            {
-                std::lock_guard<std::mutex> lock(mutex);
-                item.read_polls = counters.polls_wire;
-                ++counters.received;
-            }
-            client.request.clear();
-            client.head.clear();
-            client.answer_pending = true;
-            client.refused_unfinished = client.overflow;
-            hand_a_new_request_over(text, client.overflow, item);
-            continue;
-        }
-        const RequestName name = name_of(text);
-        std::string control_op;
-        const bool control = !client.overflow && is_control_request(name, &control_op);
-        item.op = control ? control_op : name.op;
-        item.summary = name.summary;
-        {
-            std::lock_guard<std::mutex> lock(mutex);
-            item.read_polls = counters.polls_wire;
-            ++counters.received;
-            if (client.overflow) {
-                item.refusal = "control_port: refusing: the request is larger than " + control_port_limits_text() +
-                               "; it was not run and nothing was done";
-                ++counters.dropped;
-                refusals.push_back(item);
-            } else if (!control) {
-                item.text = text;
-                ++counters.queued;
-                queue.push_back(item);
-            }
-        }
         client.request.clear();
         client.head.clear();
         client.answer_pending = true;
-        if (control)
-            answer_control_request(text, item);
+        client.refused_unfinished = client.overflow;
+        hand_a_new_request_over(text, client.overflow, item);
     }
-}
-
-void ControlPort::Impl::notice_abandoned_requests() {
-    for (Client &client : clients) {
-        if (client.dead || client.draining || client.abandoned)
-            continue;
-        if (!client.answer_pending || client.answered)
-            continue;
-        char peeked = 0;
-        if (::recv(client.socket, &peeked, 1, MSG_PEEK) != 0)
-            continue;
-        client.abandoned = true;
-        mark_abandoned(client.sequence);
-    }
-}
-
-void ControlPort::Impl::mark_abandoned(unsigned long long sequence) {
-    std::lock_guard<std::mutex> lock(mutex);
-    bool counted = false;
-    if (running.active && running.sequence == sequence && !running.abandoned) {
-        running.abandoned = true;
-        counted = true;
-    }
-    for (PendingRequest &waiting : queue) {
-        if (waiting.sequence != sequence || waiting.abandoned)
-            continue;
-        waiting.abandoned = true;
-        counted = true;
-    }
-    if (counted)
-        ++counters.abandoned;
 }
 
 void ControlPort::Impl::timeout_clients() {
@@ -434,22 +342,14 @@ void ControlPort::Impl::timeout_clients() {
             continue;
         if (clock - client.last_progress_ms <= control_port_client_timeout_ms())
             continue;
-        PendingRequest item;
-        item.sequence = client.sequence;
-        item.read_ms = clock;
-        item.modal_when_read = modal.load();
-        item.refusal = "control_port: refusing: the client had not delivered a whole request within " +
-                       std::to_string(control_port_client_timeout_ms()) + " ms (" + control_port_limits_text() +
-                       "); that limit is about delivering the request, not about how long the answer may "
-                       "run; the connection was dropped and nothing was done";
-        {
-            std::lock_guard<std::mutex> lock(mutex);
-            item.read_polls = counters.polls_wire;
-            ++counters.dropped;
-            refusals.push_back(item);
-        }
         client.answer_pending = true;
         client.refused_unfinished = true;
+        answer_a_new_request_error(
+            client.sequence, "control_port: refusing: the client had not delivered a whole request within " +
+                                 std::to_string(control_port_client_timeout_ms()) + " ms (" +
+                                 control_port_limits_text() +
+                                 "); that limit is about delivering the request, not about how long the answer may "
+                                 "run; the connection was dropped and nothing was done");
     }
 }
 
@@ -467,17 +367,12 @@ void ControlPort::Impl::collect_answers() {
                 break;
             }
         }
-        if (client == nullptr) {
-            std::lock_guard<std::mutex> lock(mutex);
-            ++counters.undelivered;
+        if (client == nullptr)
             continue;
-        }
         client->outgoing = answer.body;
         client->sent = 0;
         client->queued_ms = now_ms();
         client->answered = true;
-        std::lock_guard<std::mutex> lock(mutex);
-        ++counters.delivered;
     }
 }
 
@@ -514,11 +409,6 @@ void ControlPort::Impl::write_clients() {
                 const int failure = WSAGetLastError();
                 if (failure == WSAEWOULDBLOCK)
                     break;
-                {
-                    std::lock_guard<std::mutex> lock(mutex);
-                    ++counters.dropped;
-                    ++counters.send_errors;
-                }
                 std::fprintf(stderr,
                              "[WARN] control_port: a response could not be written (%lld of %lld bytes "
                              "were on the wire, Win32 error %d); the connection was dropped\n",
@@ -527,11 +417,6 @@ void ControlPort::Impl::write_clients() {
                 std::fflush(stderr);
                 client.dead = true;
                 break;
-            }
-            {
-                std::lock_guard<std::mutex> lock(mutex);
-                ++counters.dropped;
-                ++counters.send_zero;
             }
             std::fprintf(stderr,
                          "[WARN] control_port: a response stopped at a zero-byte send (%lld of %lld "
@@ -542,7 +427,6 @@ void ControlPort::Impl::write_clients() {
             break;
         }
         if (!client.dead && !client.draining && !client.outgoing.empty() && client.sent >= client.outgoing.size()) {
-            mark_the_quit_answer_as_out(client.sequence);
             if (client.refused_unfinished) {
                 if (::shutdown(client.socket, SD_SEND) != 0) {
                     client.dead = true;
@@ -564,10 +448,6 @@ void ControlPort::Impl::apply_send_timeout() {
             continue;
         if (clock - client.queued_ms <= control_port_send_timeout_ms())
             continue;
-        {
-            std::lock_guard<std::mutex> lock(mutex);
-            ++counters.dropped;
-        }
         std::fprintf(stderr,
                      "[WARN] control_port: a response was still unsent %lld ms after it was "
                      "queued (%s); the connection was dropped\n",
@@ -588,13 +468,6 @@ void ControlPort::Impl::reap_dead() {
         ++i;
     }
 }
-void ControlPort::Impl::mark_the_quit_answer_as_out(unsigned long long sequence) {
-    std::lock_guard<std::mutex> lock(mutex);
-    if (quit_sequence == 0 || quit_sequence != sequence)
-        return;
-    quit_answered = true;
-    quit_cv.notify_all();
-}
 
 void ControlPort::Impl::deliver_on_wire(unsigned long long sequence, const std::string &body) {
     Client *client = nullptr;
@@ -604,20 +477,12 @@ void ControlPort::Impl::deliver_on_wire(unsigned long long sequence, const std::
             break;
         }
     }
-    if (client == nullptr) {
-        {
-            std::lock_guard<std::mutex> lock(mutex);
-            ++counters.undelivered;
-        }
-        mark_the_quit_answer_as_out(sequence);
+    if (client == nullptr)
         return;
-    }
     client->outgoing = body;
     client->sent = 0;
     client->queued_ms = now_ms();
     client->answered = true;
-    std::lock_guard<std::mutex> lock(mutex);
-    ++counters.delivered;
 }
 
 }

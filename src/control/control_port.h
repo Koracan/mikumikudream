@@ -34,18 +34,12 @@ class ControlPort final : public QueueDrainer {
 
     void drain_once() override;
 
-    bool wait_for_a_named_quit(int wait_ms);
-
     void refresh_modal();
 
     bool listening() const;
     int port() const;
     std::string address() const;
-    long long polls() const;
-    long long served() const;
-    long long dropped() const;
     bool modal_up() const;
-    long long wire_polls() const;
 
   private:
     struct Impl;

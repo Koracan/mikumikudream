@@ -7,9 +7,6 @@
 #include "control/control_port_declaration.h"
 #include "session/app_session.h"
 #include "session/session_borrow.h"
-#include "session/session_state_json.h"
-#include "session/timeline.h"
-#include "session/undo.h"
 #include "io/json_writer.h"
 #include "operators/registry.h"
 
@@ -327,27 +324,6 @@ class JsonReader {
     std::string problem_;
 };
 
-struct RequestName {
-    std::string op;
-    std::string summary;
-};
-
-struct PortOutcome {
-    bool refused = false;
-    int exit_code = 0;
-    std::string op;
-    std::string on_demand_block;
-    std::string block_json;
-    std::string serves;
-    std::string data;
-    std::string context = "execute";
-    std::string text;
-    std::string traceback;
-    std::vector<std::string> log;
-    std::vector<mmdm::OperatorOutput> outputs;
-    std::string refusal;
-};
-
 struct ScriptAnswer {
     bool ok = true;
     std::string result_json = "{}";
@@ -356,51 +332,15 @@ struct ScriptAnswer {
     std::string message;
 };
 
-struct PortQueue {
-    long long polls = 0;
-    long long accepted = 0;
-    long long received = 0;
-    long long queued = 0;
-    long long started = 0;
-    long long answers = 0;
-    long long control_answers = 0;
-    long long cleared = 0;
-    long long delivered = 0;
-    long long undelivered = 0;
-    long long send_errors = 0;
-    long long send_zero = 0;
-    long long abandoned = 0;
-    long long depth = 0;
-    long long waited_ms = 0;
-    long long waited_polls = 0;
-    bool modal_when_read = false;
-};
-
 struct RunningRequest {
     bool active = false;
     unsigned long long sequence = 0;
-    std::string op;
     std::string summary;
     std::string peer;
     long long started_ms = 0;
-    bool abandoned = false;
 };
 
-struct ControlFacts {
-    bool killed = false;
-    std::string killed_op;
-    unsigned long long killed_connection = 0;
-    std::string killed_peer;
-    long long killed_running_ms = 0;
-    long long cleared = 0;
-    RunningRequest running;
-    long long running_ms = 0;
-    long long abandoned = 0;
-};
-
-//  这一格只由清队那条路写：当前这一跑是被谁打断的（kill / 宿主被叫停）。答案组装读它，不另猜。
-
-enum class ScriptKiller { Nobody, Kill, Quit };
+enum class ScriptKiller { Nobody, Kill };
 
 struct ClearedWork {
     RunningRequest victim;
@@ -418,7 +358,6 @@ struct Client {
     std::string head;
     bool overflow = false;
     bool saw_eof = false;
-    bool abandoned = false;
     bool ready = false;
     long long ready_ms = 0;
     bool answer_pending = false;
@@ -436,16 +375,8 @@ struct PendingRequest {
     unsigned long long sequence = 0;
     std::string peer;
     std::string text;
-    bool code_request = false;
-    std::string refusal;
-    std::string op;
     std::string summary;
     long long read_ms = 0;
-    long long read_polls = 0;
-    long long started_ms = 0;
-    long long started_polls = 0;
-    bool abandoned = false;
-    bool modal_when_read = false;
 };
 
 struct FinishedAnswer {
@@ -453,51 +384,16 @@ struct FinishedAnswer {
     std::string body;
 };
 
-struct PortCounters {
-    long long polls = 0;
-    long long served = 0;
-    long long dropped = 0;
-    long long send_errors = 0;
-    long long send_zero = 0;
-    long long accepted = 0;
-    long long received = 0;
-    long long queued = 0;
-    long long polls_wire = 0;
-    long long started = 0;
-    long long answers = 0;
-    long long control_answers = 0;
-    long long cleared = 0;
-    long long delivered = 0;
-    long long undelivered = 0;
-    long long abandoned = 0;
-};
-
-PortOutcome refusal_outcome(const std::string &op, const std::string &context, const std::string &line);
-RequestName name_of(const std::string &text);
-bool a_new_shape_request(const std::string &text);
-bool a_new_shape_request_in_a_head(const std::string &head);
 ScriptAnswer script_answer_of(const mmdm::ScriptReport &report);
 std::string script_answer_json(const ScriptAnswer &answer);
 std::string the_interrupted_line(ScriptKiller killer);
 std::string the_dropped_from_the_queue_line(ScriptKiller killer);
-bool control_request_takes(const std::string &op, const std::string &field);
-bool declares_data_answer(const std::string &name);
-bool declares_edit_writes(const std::string &name);
-bool is_control_request(const RequestName &name, std::string *op);
-bool is_one_json_object(const std::string &text);
-const ControlPortOpBlock *declared_block_reader(const std::string &block);
-const ControlPortOpDecl *declared_on_demand_op(const std::string &op);
+bool a_new_shape_request_in_a_head(const std::string &head);
 const JsonValue *member_of(const JsonValue &object, const std::string &name);
 long long now_ms();
-std::string control_request_takes_text(const std::string &op);
-std::string control_response_json(const PortOutcome &outcome, long long duration_ms, const PortQueue &queue,
-                                  const ControlFacts &facts, int port);
-std::string declared_op_names_text();
 std::string peer_name(const sockaddr_in &peer);
-std::string response_json(HostView *view, const mmdm::gui::AppSession *session, const PortOutcome &outcome,
-                          long long duration_ms, int port, const PortQueue &queue);
-std::string served_ops_json();
-std::string undeclared_field_refusal(const JsonValue &root);
+std::string trim(const std::string &text);
+std::string first_line_of(const std::string &text, std::size_t limit);
 
 struct BusyFlag {
     bool *flag;
@@ -519,7 +415,6 @@ struct ControlPort::Impl {
     HostView *window = nullptr;
     mmdm::gui::AppSession *session = nullptr;
     mmdm::SessionAccess *session_access = nullptr;
-    std::unique_ptr<mmdm::ScriptInterpreter> interpreter;
     std::unique_ptr<mmdm::ScriptInterpreter> code_interpreter;
     bool busy = false;
     std::atomic<bool> modal{false};
@@ -536,15 +431,9 @@ struct ControlPort::Impl {
     bool startup_ready = false;
     std::string startup_problem;
     std::deque<PendingRequest> queue;
-    std::deque<PendingRequest> refusals;
     std::deque<FinishedAnswer> finished;
     RunningRequest running;
     ScriptKiller killed_by = ScriptKiller::Nobody;
-    std::atomic<bool> quit_requested{false};
-    bool quit_answered = false;
-    unsigned long long quit_sequence = 0;
-    std::condition_variable quit_cv;
-    PortCounters counters;
     unsigned long long next_sequence = 1;
 
     SOCKET listener = INVALID_SOCKET;
@@ -559,11 +448,12 @@ struct ControlPort::Impl {
 
     void set_non_blocking(SOCKET socket);
     void stop_thread();
-    PortQueue readings_of(const PendingRequest &item) const;
-    PortQueue wire_readings() const;
-    PortQueue killed_wait_readings(const PendingRequest &queued) const;
-    void finish(const PendingRequest &item, const PortOutcome &outcome, long long duration_ms);
-    void answer_wire_refusals();
+    void finish_a_code_request(const PendingRequest &item, const std::string &body);
+    void run_the_code_request(const PendingRequest &item);
+    void answer_a_new_request_error(unsigned long long sequence, const std::string &message);
+    void answer_a_kill(const PendingRequest &item);
+    void hand_a_new_request_over(const std::string &text, bool overflow, const PendingRequest &item);
+    ClearedWork clear_the_running_one_and_the_queue(ScriptKiller killer);
     void answer_one_request();
     void drain_once();
     std::string cannot_listen_message(int port_number, const std::string &why) const;
@@ -577,8 +467,6 @@ struct ControlPort::Impl {
     void read_client(Client &client);
     void drain_client(Client &client);
     void hand_requests_over();
-    void notice_abandoned_requests();
-    void mark_abandoned(unsigned long long sequence);
     void timeout_clients();
     void collect_answers();
     bool take_injected_send(int *result);
@@ -586,22 +474,7 @@ struct ControlPort::Impl {
     void apply_send_timeout();
     void reap_dead();
     bool nothing_is_going_out() const;
-    void mark_the_quit_answer_as_out(unsigned long long sequence);
     void deliver_on_wire(unsigned long long sequence, const std::string &body);
-    PortOutcome do_status(const PendingRequest &item);
-    ClearedWork clear_the_running_one_and_the_queue(const std::string &why, ScriptKiller killer, ControlFacts *facts);
-    PortOutcome do_quit(const PendingRequest &item, ControlFacts *facts);
-    PortOutcome do_kill(const PendingRequest &item, ControlFacts *facts);
-    void answer_control_request(const std::string &text, const PendingRequest &item);
-    void hand_a_new_request_over(const std::string &text, bool overflow, const PendingRequest &item);
-    void answer_a_new_request_error(unsigned long long sequence, const std::string &message);
-    void answer_a_kill(const PendingRequest &item);
-    void run_the_code_request(const PendingRequest &item);
-    void finish_a_code_request(const PendingRequest &item, const std::string &body);
-    PortOutcome run_request(const std::string &text);
-    bool context_of(const JsonValue &root, std::string *context, std::string *problem);
-    PortOutcome run_operator(const JsonValue &root);
-    PortOutcome run_script(const JsonValue &root);
 };
 
 }

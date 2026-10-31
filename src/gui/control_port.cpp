@@ -247,23 +247,6 @@ bool live_modal_up() {
     return QApplication::activeModalWidget() != nullptr || QApplication::activePopupWidget() != nullptr;
 }
 
-std::string window_readings_json(const MainWindow &window, long long polls, long long served, long long dropped,
-                                 bool modal) {
-    //   那两格几何的来源是 window 算子的答案（the_window_answer），端口自己不另量一遍。
-    const TheWindowAnswer geometry = the_window_answer(window, std::string(kControlPortSurface));
-    std::string out = "{";
-    out += json::quote("width") + ":" + json::integer(geometry.width);
-    out += "," + json::quote("height") + ":" + json::integer(geometry.height);
-    out += "," + json::quote("event_polls") + ":" + json::integer(polls);
-    out += "," + json::quote("served") + ":" + json::integer(served);
-    out += "," + json::quote("dropped") + ":" + json::integer(dropped);
-    out += "," + json::quote("modal") + ":" + std::string(modal ? "true" : "false");
-    out += "," + json::quote("statusbar") + ":" + json::quote(window.statusbar_message().toStdString());
-    out += "," + json::quote("statusbar_port") + ":" + json::quote(window.control_port_text().toStdString());
-    out += "}";
-    return out;
-}
-
 std::string report_line(bool listening, const std::string &address, int port, const std::string &source,
                         const std::string &reason, const std::string &file, const std::string &warning) {
     char pid[32];
@@ -291,24 +274,7 @@ class WindowPortView final : public mmdm::HostView {
         : window_(window), binding_(new WindowSessionAccess(&window.session(), &window, has_a_real_window(),
                                                             std::string(kControlPortSurface))) {}
 
-    std::string session_state_json() override {
-        return mmdm::gui::session_state_json(window_.session(), std::string(kControlPortSurface), nullptr, nullptr,
-                                             nullptr);
-    }
-
-    std::string window_readings_json(long long polls, long long served, long long dropped, bool modal) override {
-        return mmdm::gui::window_readings_json(window_, polls, served, dropped, modal);
-    }
-
     bool modal_is_up() override { return mmdm::gui::live_modal_up(); }
-
-    //   这一块由 widgets 算子背书：同一个 binding、同一个答案，端口不另有一份活控件读数。
-    std::string live_widgets_json() override {
-        mmdm::OperatorResult answer;
-        std::string problem;
-        binding_->run_the_operator(kWidgetsOperatorName, mmdm::Params(), answer, &problem);
-        return answer.data_json;
-    }
 
     void show_the_session_now() override { window_.show_the_session_now(); }
 
@@ -390,26 +356,6 @@ std::string ControlPort::address() const {
 }
 std::string ControlPort::file() const { return impl_ != nullptr ? impl_->file : std::string(); }
 std::string ControlPort::source() const { return impl_ != nullptr ? impl_->source : std::string(); }
-long long ControlPort::polls() const {
-    if (impl_ == nullptr || impl_->host == nullptr)
-        return 0;
-    return impl_->host->port().polls();
-}
-long long ControlPort::served() const {
-    if (impl_ == nullptr || impl_->host == nullptr)
-        return 0;
-    return impl_->host->port().served();
-}
-long long ControlPort::dropped() const {
-    if (impl_ == nullptr || impl_->host == nullptr)
-        return 0;
-    return impl_->host->port().dropped();
-}
-long long ControlPort::wire_polls() const {
-    if (impl_ == nullptr || impl_->host == nullptr)
-        return 0;
-    return impl_->host->port().wire_polls();
-}
 bool ControlPort::modal_up() const {
     if (impl_ == nullptr || impl_->host == nullptr)
         return false;

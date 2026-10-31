@@ -74,11 +74,7 @@ class ControlPort {
     std::string address() const;
     std::string file() const;
     std::string source() const;
-    long long polls() const;
-    long long served() const;
-    long long dropped() const;
     bool modal_up() const;
-    long long wire_polls() const;
 
   private:
     struct Impl;
