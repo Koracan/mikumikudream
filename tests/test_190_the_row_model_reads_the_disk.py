@@ -30,6 +30,7 @@ for _extra in (HERE, os.path.join(ROOT, "tools")):
 
 import fixture_bytes as fb  # noqa: E402
 from door_support import door  # noqa: E402
+from control_port_support import a_run_request, run_code  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
@@ -166,7 +167,8 @@ def row_problems(expected, got):
 
 
 def row_model_request():
-    return json.dumps({"op": "run_operator", "operator": "row_model", "context": "invoke"}).encode("utf-8")
+    return json.dumps(a_run_request("import mmdm\n"
+                                    "result['data'] = mmdm.invoke_operator('row_model')['data']\n")).encode("utf-8")
 
 
 def raw_data_text(payload):
@@ -201,6 +203,28 @@ def raw_data_text(payload):
     return None
 
 
+def entry_answer(port, name, params=None, entry="invoke_operator", with_state=False):
+    """One module entry named once by the script; the cells below are what that script saw."""
+    code = ("try:\n"
+            "    result['answer'] = mmdm.%s(%r, **%r)\n"
+            "except Exception as exc:\n"
+            "    result['error'] = type(exc).__name__\n"
+            "    result['exit_code'] = getattr(exc, 'exit_code', 1)\n"
+            "    result['text'] = str(exc)\n" % (entry, name, dict(params or {})))
+    if with_state:
+        code += "result['state'] = mmdm.invoke_operator('state')['data']\n"
+    seen = (run_code(port.port, "import mmdm\n" + code) or {}).get("result") or {}
+    if "answer" in seen:
+        log = seen["answer"].get("log") or []
+        return {"ok": True, "exit_code": 0, "refused": False, "log": log,
+                "text": "\n".join(str(line) for line in log), "data": seen["answer"].get("data"),
+                "state": seen.get("state") or {}}
+    return {"ok": False, "exit_code": seen.get("exit_code"), "refused": seen.get("exit_code") == 2,
+            "error": seen.get("error"), "log": [], "text": str(seen.get("text") or ""),
+            "state": seen.get("state") or {}}
+
+
+
 class TheRowModelReadsTheDiskTest(unittest.TestCase):
 
     @classmethod
@@ -211,14 +235,12 @@ class TheRowModelReadsTheDiskTest(unittest.TestCase):
         cls.port = PortOnAHostWithNoWindow(label="t190-row-model")
         if cls.port.port is None:
             raise AssertionError("the host with no window opened no control port at all")
-        cls.opened = [cls.port.ask_json({"op": "run_operator", "operator": name, "context": "invoke",
-                                        "params": params})
-                      for name, params in door(MODEL, MOTION)]
-        cls.account_before = cls.port.ask_json({"op": "run_operator", "operator": "state", "context": "invoke"})
+        cls.opened = [entry_answer(cls.port, name, params) for name, params in door(MODEL, MOTION)]
+        cls.account_before = entry_answer(cls.port, "state")
         cls.raw_first = cls.port.ask_raw(row_model_request())
         cls.raw_second = cls.port.ask_raw(row_model_request())
-        cls.answer_first = json.loads(cls.raw_first.split(b"\x00", 1)[0].decode("utf-8"))
-        cls.account_after = cls.port.ask_json({"op": "run_operator", "operator": "state", "context": "invoke"})
+        cls.answer_first = json.loads(cls.raw_first.split(b"\x00", 1)[0].decode("utf-8")).get("result") or {}
+        cls.account_after = entry_answer(cls.port, "state")
 
     @classmethod
     def tearDownClass(cls):
@@ -278,30 +300,28 @@ class TheRowModelReadsTheDiskTest(unittest.TestCase):
         self.assertGreater(len(first), 100, "the data block is too short to be the row model: %r" % first[:120])
 
     def test_a_read_writes_not_one_accounting_line(self):
-        before = (self.account_before.get("state") or {}).get("account_lines")
-        after = (self.account_after.get("state") or {}).get("account_lines")
+        before = (self.account_before.get("data") or {}).get("account_lines")
+        after = (self.account_after.get("data") or {}).get("account_lines")
         self.assertIsNotNone(before)
         self.assertEqual(before, after,
                          "the three reads wrote accounting lines: account_lines went %r -> %r"
                          % (before, after))
 
     def test_a_row_identity_selects_that_row_with_no_window_at_all(self):
-        selected = self.port.ask_json({"op": "run_operator", "operator": "select_row", "context": "invoke",
-                                       "params": {"row": "bone:2"}})
+        selected = entry_answer(self.port, "select_row", {"row": "bone:2"})
         self.assertEqual(selected.get("exit_code"), 0,
                          "select_row(bone:2) was refused on the host with no window: %r"
-                         % (selected.get("refusal"),))
-        state = self.port.ask_json({"op": "run_operator", "operator": "state", "context": "invoke"})
-        self.assertEqual((state.get("state") or {}).get("selected_bone"), 2,
+                         % (selected.get("text"),))
+        state = entry_answer(self.port, "state")
+        self.assertEqual((state.get("data") or {}).get("selected_bone"), 2,
                          "a click by identity did not select bone 2 with no window at all: %r"
-                         % (state.get("state"),))
-        group = self.port.ask_json({"op": "run_operator", "operator": "select_row", "context": "invoke",
-                                    "params": {"row": "group:1"}})
+                         % (state.get("data"),))
+        group = entry_answer(self.port, "select_row", {"row": "group:1"})
         self.assertIs(group.get("refused"), True,
                       "a group row changed the selection (a group row only folds in the view): %r" % (group,))
-        self.assertIn("group:1", str(group.get("refusal") or ""))
-        after = self.port.ask_json({"op": "run_operator", "operator": "state", "context": "invoke"})
-        self.assertEqual((after.get("state") or {}).get("selected_bone"), 2,
+        self.assertIn("group:1", str(group.get("text") or ""))
+        after = entry_answer(self.port, "state")
+        self.assertEqual((after.get("data") or {}).get("selected_bone"), 2,
                          "clicking a group row changed the session's selection")
 
 
@@ -317,9 +337,8 @@ class TheCameraRowFollowsTheCameraTrackTest(unittest.TestCase):
                 raise AssertionError("the host with no window opened no control port at all")
             #   镜头轨走它自己那道门：这一份 VMD 只有镜头键，动作门进来一条键也装不上。
             for name, params in door(MODEL) + [("open_camera", {"path": CAMERA_MOTION})]:
-                port.ask_json({"op": "run_operator", "operator": name, "context": "invoke",
-                               "params": params})
-            answer = port.ask_json({"op": "run_operator", "operator": "row_model", "context": "invoke"})
+                entry_answer(port, name, params)
+            answer = entry_answer(port, "row_model")
         finally:
             port.close()
         rows = (answer.get("data") or {}).get("rows") or []

@@ -46,6 +46,7 @@ from test_248_a_multi_model_project_survives_the_round_trip import (  # noqa: E4
     model_segments, with_another_identity)
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
+from control_port_support import run_code  # noqa: E402
 import tmp_root  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t254-row-identity-knows-its-model")
@@ -339,6 +340,28 @@ def view_row_problems(reading, rows, where, shows_every_row=True):
 
 # ---- 无窗口那一半：行模型与按身份寻址 --------------------------------------------------------
 
+def entry_answer(port, name, params=None, entry="invoke_operator", with_state=False):
+    """One module entry named once by the script; the cells below are what that script saw."""
+    code = ("try:\n"
+            "    result['answer'] = mmdm.%s(%r, **%r)\n"
+            "except Exception as exc:\n"
+            "    result['error'] = type(exc).__name__\n"
+            "    result['exit_code'] = getattr(exc, 'exit_code', 1)\n"
+            "    result['text'] = str(exc)\n" % (entry, name, dict(params or {})))
+    if with_state:
+        code += "result['state'] = mmdm.invoke_operator('state')['data']\n"
+    seen = (run_code(port.port, "import mmdm\n" + code) or {}).get("result") or {}
+    if "answer" in seen:
+        log = seen["answer"].get("log") or []
+        return {"ok": True, "exit_code": 0, "refused": False, "log": log,
+                "text": "\n".join(str(line) for line in log), "data": seen["answer"].get("data"),
+                "state": seen.get("state") or {}}
+    return {"ok": False, "exit_code": seen.get("exit_code"), "refused": seen.get("exit_code") == 2,
+            "error": seen.get("error"), "log": [], "text": str(seen.get("text") or ""),
+            "state": seen.get("state") or {}}
+
+
+
 class TheRowIdentityKnowsItsModelTest(unittest.TestCase):
 
     @classmethod
@@ -374,8 +397,7 @@ class TheRowIdentityKnowsItsModelTest(unittest.TestCase):
         return port
 
     def ask(self, port, operator, **params):
-        return port.ask_json({"op": "run_operator", "operator": operator, "context": "invoke",
-                              "params": dict((name, str(value)) for name, value in params.items())})
+        return entry_answer(port, operator, dict((name, str(value)) for name, value in params.items()))
 
     def rows_of(self, port):
         answer = self.ask(port, "row_model")

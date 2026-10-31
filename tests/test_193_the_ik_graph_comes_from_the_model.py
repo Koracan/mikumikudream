@@ -48,6 +48,7 @@ from test_13_gui_shell import gui_environment  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 from door_support import door  # noqa: E402
 
+from control_port_support import run_code  # noqa: E402
 import tmp_root  # noqa: E402
 
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
@@ -296,20 +297,40 @@ def headless_reading():
         os.makedirs(HEADLESS_DIR, exist_ok=True)
         with PortOnAHostWithNoWindow("t193-ik-graph") as port:
             for operator, params in door(MODEL, MOTION):
-                answer = port.ask_json({"op": "run_operator", "operator": operator, "params": params,
-                                        "context": "invoke"})
+                answer = entry_answer(port, operator, params)
                 if answer.get("exit_code") != 0:
                     raise AssertionError("%s on the host with no window answered rc=%s: %s"
-                                         % (operator, answer.get("exit_code"),
-                                            fold(answer.get("text") or answer.get("refusal"), 800)))
-            answer = port.ask_json({"op": "run_script", "script": shared_script(HEADLESS_DIR, "headless")})
-        _HEADLESS["rc"] = answer.get("exit_code")
-        _HEADLESS["blob"] = (answer.get("text") or "") + "\n" + (answer.get("refusal") or "")
-        _HEADLESS["reading"] = parse_steps(answer.get("text"))
-        if answer.get("exit_code") != 0:
-            raise AssertionError("the run on the host with no window is not green (rc=%s): %s"
-                                 % (answer.get("exit_code"), fold(_HEADLESS["blob"], 2000)))
+                                         % (operator, answer.get("exit_code"), fold(answer.get("text"), 800)))
+            answer = run_code(port.port, shared_script(HEADLESS_DIR, "headless"))
+        _HEADLESS["rc"] = 0 if answer.get("status") == "ok" else 2
+        _HEADLESS["blob"] = str(answer.get("stdout") or "") + "\n" + str(answer.get("stderr") or "")
+        _HEADLESS["reading"] = parse_steps(answer.get("stdout"))
+        if answer.get("status") != "ok":
+            raise AssertionError("the run on the host with no window is not green (status=%s): %s"
+                                 % (answer.get("status"), fold(_HEADLESS["blob"], 2000)))
     return _HEADLESS
+
+
+def entry_answer(port, name, params=None, entry="invoke_operator", with_state=False):
+    """One module entry named once by the script; the cells below are what that script saw."""
+    code = ("try:\n"
+            "    result['answer'] = mmdm.%s(%r, **%r)\n"
+            "except Exception as exc:\n"
+            "    result['error'] = type(exc).__name__\n"
+            "    result['exit_code'] = getattr(exc, 'exit_code', 1)\n"
+            "    result['text'] = str(exc)\n" % (entry, name, dict(params or {})))
+    if with_state:
+        code += "result['state'] = mmdm.invoke_operator('state')['data']\n"
+    seen = (run_code(port.port, "import mmdm\n" + code) or {}).get("result") or {}
+    if "answer" in seen:
+        log = seen["answer"].get("log") or []
+        return {"ok": True, "exit_code": 0, "refused": False, "log": log,
+                "text": "\n".join(str(line) for line in log), "data": seen["answer"].get("data"),
+                "state": seen.get("state") or {}}
+    return {"ok": False, "exit_code": seen.get("exit_code"), "refused": seen.get("exit_code") == 2,
+            "error": seen.get("error"), "log": [], "text": str(seen.get("text") or ""),
+            "state": seen.get("state") or {}}
+
 
 
 class TheReadingSaysWhereTheGraphComesFromTest(unittest.TestCase):

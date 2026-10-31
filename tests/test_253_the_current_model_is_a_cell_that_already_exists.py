@@ -40,6 +40,7 @@ from test_248_a_multi_model_project_survives_the_round_trip import (  # noqa: E4
     model_segments, with_another_identity)
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
+from control_port_support import run_code  # noqa: E402
 import tmp_root  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t253-current-model")
@@ -126,12 +127,34 @@ def with_second_model(source, target):
 
 def identity_at(port, position):
     """点名用的是身份，不是位置：位置 -> 此刻读数报出的那个身份（越界由它自己说，这里不猜）。"""
-    answer = port.ask_json({"op": "run_operator", "operator": "state", "context": "invoke", "params": {}})
+    answer = entry_answer(port, "state")
     order = (answer.get("data") or {}).get("model_order") or []
     if position >= len(order):
         raise AssertionError("the scene's order cell holds %d identities %r, and this call names position %d"
                              % (len(order), order, position))
     return order[position]
+
+
+def entry_answer(port, name, params=None, entry="invoke_operator", with_state=False):
+    """One module entry named once by the script; the cells below are what that script saw."""
+    code = ("try:\n"
+            "    result['answer'] = mmdm.%s(%r, **%r)\n"
+            "except Exception as exc:\n"
+            "    result['error'] = type(exc).__name__\n"
+            "    result['exit_code'] = getattr(exc, 'exit_code', 1)\n"
+            "    result['text'] = str(exc)\n" % (entry, name, dict(params or {})))
+    if with_state:
+        code += "result['state'] = mmdm.invoke_operator('state')['data']\n"
+    seen = (run_code(port.port, "import mmdm\n" + code) or {}).get("result") or {}
+    if "answer" in seen:
+        log = seen["answer"].get("log") or []
+        return {"ok": True, "exit_code": 0, "refused": False, "log": log,
+                "text": "\n".join(str(line) for line in log), "data": seen["answer"].get("data"),
+                "state": seen.get("state") or {}}
+    return {"ok": False, "exit_code": seen.get("exit_code"), "refused": seen.get("exit_code") == 2,
+            "error": seen.get("error"), "log": [], "text": str(seen.get("text") or ""),
+            "state": seen.get("state") or {}}
+
 
 
 class TheCurrentModelIsACell(unittest.TestCase):
@@ -160,8 +183,7 @@ class TheCurrentModelIsACell(unittest.TestCase):
         return port
 
     def ask(self, port, operator, **params):
-        return port.ask_json({"op": "run_operator", "operator": operator, "context": "invoke",
-                              "params": dict((name, str(value)) for name, value in params.items())})
+        return entry_answer(port, operator, dict((name, str(value)) for name, value in params.items()))
 
     def state(self, port):
         answer = self.ask(port, "state")
