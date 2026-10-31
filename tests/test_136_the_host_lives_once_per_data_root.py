@@ -1,13 +1,6 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是1 条英文句子断言（例如「nothing was done」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
-行数与键集合这一族（票 05 补判）：数出来的东西留在原样 —— 这里的「恰好 N 行」判的是「读数少了一条」这件坏法，行数多了不是合法改动会做的事；把字面量换成地板的做法试过，是放宽，已退回。
-票 09 削过：删了5 条只做反证；留下的十二条判的是一个数据根一台宿主、残留与陈旧文件、退出与 kill 清队列。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
-
-票 14（文本 / i18n）：删了判词 needle（2 of the two starts）；两条并发的 start 只留一条 start 行、
-problems 非空仍在判。重新立的条件：判词变成一格读数。
-票 03 削过：stop 那条不再判排队请求各拿一句具名拒绝（stop 不再往线上发请求，排队那两条的连接随进程
-一起断掉）；留下的是「宿主线程被一条被按住的导出占住时，stop 仍按端口文件里的进程号把它收掉」。
-"""
+"""一个数据根一台宿主：第二次 start 被具名拒绝、陈旧端口文件被点名处置、起收一轮不留东西；
+被一条长活占住的宿主由它的进程号收掉，而 kill 清掉排在后面的那几条，宿主自己留下来。"""
 # -*- coding: utf-8 -*-
 import contextlib
 import json
@@ -16,7 +9,7 @@ import shutil
 import socket
 import subprocess
 import sys
-import time
+import threading
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -25,16 +18,16 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from door_support import door  # noqa: E402
+from door_support import door, door_script  # noqa: E402
 from run_all import block  # noqa: E402
 import tmp_root  # noqa: E402
 import process_identity  # noqa: E402
 from test_133_the_first_windowless_host import (  # noqa: E402
-    await_gone, exchange, fold, port_answers, process_image_name, session_lines)
+    await_gone, fold, port_answers, process_image_name, session_lines)
 from windowless_host_support import a_dead_number   # noqa: E402
 from control_port_support import (  # noqa: E402
-    EXPORT_HOLD_HELD, EXPORT_HOLD_INJECTION, PREMISE_NOT_MET, a_hold_dir, hold_marked, queue_facts,
-    wait_for_a_reading)
+    EXPORT_HOLD_HELD, EXPORT_HOLD_INJECTION, PREMISE_NOT_MET, SCRIPT_ANSWER_FIELDS, a_hold_dir,
+    a_run_request, kill_the_wire, run_code)
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
@@ -120,11 +113,13 @@ class Host(object):
         self.identity = process_identity.of(
             pid, witness="the host reported this pid itself on its own pipe (the start line)")
 
-    def ask(self, request):
-        return exchange(self.port, json.dumps(request).encode("utf-8"))
-
     def alive(self):
         return process_image_name(self.pid) != ""
+
+
+def the_host_runs_a_request(host):
+    answer = run_code(host.port, "result['up'] = True\n")
+    return answer.get("status") == "ok" and (answer.get("result") or {}).get("up") is True
 
 
 class Talker(object):
@@ -185,67 +180,76 @@ def a_host(data, env=None):
             await_gone(host.pid)
 
 
-def export_request(product):
-    return {"op": "run_operator", "operator": "export_baked_vmd", "context": "invoke",
-            "params": {"path": product}}
+EXPORT_STEPS = ("import mmdm\n" + door_script(MODEL, MOTION)
+               + "mmdm.invoke_operator('export_baked_vmd', path=%r)['data']\n")
+
+NEVER_RUNS = ("open(%r, 'w').close()\n"
+              "raise AssertionError('this code must never run')\n")
 
 
 def the_long_request(data):
-    return export_request(os.path.join(data, "long-one-baked.vmd"))
+    return a_run_request(EXPORT_STEPS % os.path.join(data, "long-one-baked.vmd"))
 
 
-def load_the_fixture(host):
+def a_waiter_request(data, label):
+    return a_run_request(NEVER_RUNS % os.path.join(data, label))
+
+
+def entry_answer(port, name, params=None):
+    code = ("import mmdm\n"
+            "try:\n"
+            "    result['answer'] = mmdm.invoke_operator(%r, **%r)\n"
+            "except Exception as exc:\n"
+            "    result['error'] = type(exc).__name__\n"
+            "    result['message'] = str(exc)\n" % (name, dict(params or {})))
+    seen = run_code(port, code)
+    if seen.get("status") != "ok":
+        return {"ok": False, "message": str(seen.get("message") or ""), "log": []}
+    payload = seen.get("result") or {}
+    if "answer" not in payload:
+        return {"ok": False, "message": str(payload.get("message") or ""), "log": []}
+    answer = payload["answer"] or {}
+    log = answer.get("log") or []
+    return {"ok": True, "log": log, "text": "\n".join(str(line) for line in log),
+            "data": answer.get("data")}
+
+
+def load_the_fixture(port):
     for operator, params in door(MODEL, MOTION):
-        answer = host.ask({"op": "run_operator", "operator": operator, "context": "invoke",
-                           "params": params})
-        if answer.get("exit_code") != 0:
+        answer = entry_answer(port, operator, params)
+        if not answer["ok"]:
             raise AssertionError("%s did not run on that host (%r): %s"
-                                 % (operator, params, fold(answer.get("refusal") or answer.get("text") or "")))
-    answer = host.ask({"op": "run_operator", "operator": "state", "context": "invoke"})
-    if not answer.get("state"):
-        raise AssertionError("asking that host for its session state got no state block back: %s"
-                             % fold(json.dumps(sorted(answer))))
-    return answer["state"]
+                                 % (operator, params, fold(answer.get("message") or answer.get("text"))))
+    answer = entry_answer(port, "state")
+    if not answer.get("data"):
+        raise AssertionError("asking that host for its session state got nothing back: %s"
+                             % fold(json.dumps(answer)))
+    return answer["data"]
 
 
-def the_flight_is_parked_problems(parked, want_waiting):
+def the_flight_is_parked_problems(parked):
     problems = []
     if not parked.get("held"):
         problems.append("%s: no %s appeared while that export was in flight, so %s opened no window at "
                         "all (nothing was ever in flight for this criterion to judge)"
                         % (PREMISE_NOT_MET, parked.get("held_path"), EXPORT_HOLD_INJECTION))
-    if parked.get("running_op") != "run_operator":
-        problems.append("%s: the port does not name that long request as the one running (%r), so 'this "
-                        "export is really in flight right now' is not what was observed"
-                        % (PREMISE_NOT_MET, parked.get("running_op")))
-    if int(parked.get("queue_depth", 0)) < want_waiting:
-        problems.append("%s: the queue holds %r request(s) while that export is parked (%d were sent "
-                        "behind it), so 'the exit clears the queue' would be judging a queue that never "
-                        "filled up" % (PREMISE_NOT_MET, parked.get("queue_depth"), want_waiting))
+        return problems
+    if parked.get("answered_while_held"):
+        problems.append("%s: the export answered before %s appeared (%s opened nothing: the flight was "
+                        "already over)" % (PREMISE_NOT_MET, parked.get("held_path"),
+                                           EXPORT_HOLD_INJECTION))
     return problems
 
 
-def wait_until_the_long_one_is_parked_with_two_waiting(host, root):
-    queued = []
-    try:
-        wait_for_a_reading(lambda: host.ask({"op": "status"}),
-                           lambda got: hold_marked(root, HELD) and queue_facts(got)[0] == "run_operator")
-        for _ in range(2):
-            talker = Talker(host.port)
-            talker.send({"op": "run_operator", "operator": "version" if not queued else "state"})
-            queued.append(talker)
-        reading = wait_for_a_reading(
-            lambda: host.ask({"op": "status"}),
-            lambda got: (hold_marked(root, HELD) and queue_facts(got)[0] == "run_operator"
-                         and queue_facts(got)[1] >= len(queued)))
-    except BaseException:
-        for talker in queued:
-            talker.close()
-        raise
-    op, depth, polls, running_ms = queue_facts(reading)
-    return queued, {"held": hold_marked(root, HELD), "running_op": op, "queue_depth": depth,
-                    "polls": polls, "running_ms": running_ms,
-                    "held_path": os.path.join(root, HELD)}
+def wait_until_the_long_one_is_parked(host, root, long_answer, attempts=2000000):
+    path = os.path.join(root, HELD)
+    for _ in range(attempts):
+        if os.path.exists(path):
+            return {"held": True, "answered_while_held": "answer" in long_answer, "held_path": path}
+        if "answer" in long_answer:
+            break
+    return {"held": os.path.exists(path), "answered_while_held": "answer" in long_answer,
+            "held_path": path}
 
 
 
@@ -283,21 +287,94 @@ def leftovers_problems(before, after, root_while_up, root_after):
     return problems
 
 
-def cleared_refusal_problems(answer, victim_op):
-    if answer is None:
-        return ["that queued request got no answer at all"]
+def the_shape(answer, what):
     problems = []
-    if answer.get("refused") is not True:
-        problems.append("the queued request was not refused: refused=%r exit_code=%r"
-                        % (answer.get("refused"), answer.get("exit_code")))
-    if answer.get("exit_code") != 2:
-        problems.append("a refusal is 2, got exit_code=%r" % answer.get("exit_code"))
-    line = answer.get("refusal") or ""
-    if "nothing was done" not in line:
-        problems.append("the refusal does not say that nothing was done: %r" % line)
-    if victim_op not in line:
-        problems.append("the refusal does not name what it was waiting behind (%r): %r"
-                        % (victim_op, line))
+    if not isinstance(answer, dict):
+        return ["%s: the answer is not one JSON object: %r" % (what, answer)]
+    missing = [name for name in SCRIPT_ANSWER_FIELDS if name not in answer]
+    if missing:
+        problems.append("%s: the five cells are not all there (missing %s): %r"
+                        % (what, missing, sorted(answer)))
+    extra = sorted(name for name in answer if name not in SCRIPT_ANSWER_FIELDS)
+    if extra:
+        problems.append("%s: it carries cells this shape does not have: %s" % (what, extra))
+    return problems
+
+
+def the_five_cells(answer, what):
+    problems = the_shape(answer, what)
+    if problems and not isinstance(answer, dict):
+        return problems
+    if answer.get("result") != {}:
+        problems.append("%s: nothing ran, so result has to be the empty object: %r"
+                        % (what, answer.get("result")))
+    if answer.get("stdout") != "" or answer.get("stderr") != "":
+        problems.append("%s: nothing ran, so both streams have to be empty: stdout=%r stderr=%r"
+                        % (what, answer.get("stdout"), answer.get("stderr")))
+    message = answer.get("message")
+    if not isinstance(message, str) or not message.strip():
+        problems.append("%s: no message says what happened: %r" % (what, message))
+    elif "\n" in message:
+        problems.append("%s: the message is not one line: %r" % (what, message))
+    return problems
+
+
+def dropped_problems(answer, what):
+    if answer is None:
+        return ["%s: that queued request got no answer at all" % what]
+    problems = the_five_cells(answer, what)
+    if answer.get("status") != "error":
+        problems.append("%s: a request dropped out of the queue is not reported as error: status=%r"
+                        % (what, answer.get("status")))
+    message = str(answer.get("message") or "").lower()
+    if "kill" not in message:
+        problems.append("%s: the message does not name the kill that dropped it: %r"
+                        % (what, answer.get("message")))
+    if "queue" not in message:
+        problems.append("%s: the message does not say it was cleared out of the queue: %r"
+                        % (what, answer.get("message")))
+    if "AssertionError".lower() in message:
+        problems.append("%s: the message blames the script, whose code never ran: %r"
+                        % (what, answer.get("message")))
+    return problems
+
+
+def interrupted_problems(answer, what):
+    if answer is None:
+        return ["%s: the request that was interrupted got no answer at all" % what]
+    problems = the_shape(answer, what)
+    if answer.get("result") != {}:
+        problems.append("%s: the killed run put nothing in result, so it has to be {}: %r"
+                        % (what, answer.get("result")))
+    if answer.get("stdout") != "":
+        problems.append("%s: the killed run printed nothing on stdout: %r"
+                        % (what, answer.get("stdout")))
+    if answer.get("status") != "error":
+        problems.append("%s: the run a kill stopped is not reported as error: status=%r"
+                        % (what, answer.get("status")))
+    message = str(answer.get("message") or "").lower()
+    if "kill" not in message or "interrupt" not in message:
+        problems.append("%s: the message does not say this run was interrupted by a kill: %r"
+                        % (what, answer.get("message")))
+    if "Traceback (most recent call last)" not in str(answer.get("stderr") or ""):
+        problems.append("%s: the killed run's stderr carries no traceback of the interrupt: %r"
+                        % (what, answer.get("stderr")))
+    return problems
+
+
+def kill_problems(answer, want_dropped):
+    problems = the_five_cells(answer, "a kill that stopped something")
+    if answer.get("status") != "ok":
+        problems.append("a kill that stopped the running request is not ok: status=%r message=%r"
+                        % (answer.get("status"), answer.get("message")))
+    message = str(answer.get("message") or "").lower()
+    if "kill" not in message:
+        problems.append("the kill's message does not name what stopped the run: %r"
+                        % (answer.get("message"),))
+    if str(want_dropped) not in str(answer.get("message") or ""):
+        problems.append("the kill's message does not say how many requests it dropped out of the queue "
+                        "(%d were waiting behind the running one): %r"
+                        % (want_dropped, answer.get("message")))
     return problems
 
 
@@ -377,8 +454,8 @@ class TheSecondStartTest(unittest.TestCase):
             self.assertTrue(port_answers(host.port),
                             "127.0.0.1:%d stopped answering although the second start was refused"
                             % host.port)
-            self.assertEqual(int(host.ask({"op": "status"}).get("port", 0)), host.port,
-                             "the host that is still up does not answer its own status")
+            self.assertTrue(the_host_runs_a_request(host),
+                            "the host that is still up does not run a request")
         finally:
             stop_the_host(data)
             if host.alive():
@@ -408,11 +485,11 @@ class TheSecondStartTest(unittest.TestCase):
             body = read_file(published_file(data)) if os.path.isfile(published_file(data)) else None
             problems = one_host_problems(results, port, pid, body)
             self.assertEqual(problems, [], "\n".join(problems))
-            answer = exchange(port, json.dumps({"op": "status"}).encode("utf-8"))
-            self.assertEqual(int(answer.get("port", 0)), port,
+            answer = run_code(port, "import os\nresult['pid'] = os.getpid()\n")
+            self.assertEqual(answer.get("status"), "ok",
                              "the host that reported port=%d does not answer on it: %r"
                              % (port, fold(json.dumps(answer))))
-            self.assertEqual(int(answer.get("pid", 0)), pid,
+            self.assertEqual(int((answer.get("result") or {}).get("pid", 0)), pid,
                              "the host that reported pid=%d is not the one answering: %r"
                              % (pid, fold(json.dumps(answer))))
             stopped = stop_the_host(data)
@@ -471,17 +548,35 @@ class TheSecondStartTest(unittest.TestCase):
     def test_the_same_root_takes_a_host_again_once_that_one_is_gone(self):
         data = a_data_root("again-after-a-stop")
         with a_host(data) as first:
+            self.assertTrue(the_host_runs_a_request(first),
+                            "the first host does not run a request: this round did not use it")
             stopped = stop_the_host(data)
             self.assertEqual(stopped.returncode, 0,
                              "--session stop is not green: rc=%d stdout=%r stderr=%r"
                              % (stopped.returncode, fold(stopped.stdout), fold(stopped.stderr)))
             self.assertTrue(await_gone(first.pid),
                             "pid %d is still in the process list after --session stop" % first.pid)
+            self.assertFalse(os.path.exists(published_file(data)),
+                             "the first stop left %s behind" % published_file(data))
             second = start_a_host(data)
             self.assertNotEqual(second.port, first.port,
                                 "the second host came back on the very same port %d: this reading "
                                 "cannot tell it from the first one" % second.port)
             self.assertTrue(second.alive(), "the host started after a stop is not running")
+            self.assertTrue(the_host_runs_a_request(second),
+                            "the host started after a stop does not run a request")
+            self.assertIn('"port":%d' % second.port, read_file(published_file(data)),
+                          "the restarted host did not publish its own port file")
+            stopped_again = stop_the_host(data)
+            self.assertEqual(stopped_again.returncode, 0,
+                             "the second --session stop is not green: rc=%d stdout=%r stderr=%r"
+                             % (stopped_again.returncode, fold(stopped_again.stdout),
+                                fold(stopped_again.stderr)))
+            self.assertTrue(await_gone(second.pid),
+                            "pid %d is still in the process list after the second --session stop"
+                            % second.pid)
+            self.assertFalse(os.path.exists(published_file(data)),
+                             "the second stop left %s behind" % published_file(data))
 
 class TheLeftoversTest(unittest.TestCase):
 
@@ -578,69 +673,19 @@ class TheStaleFileTest(unittest.TestCase):
 
 class TheExitAndTheBusyHostTest(unittest.TestCase):
 
-    def test_the_exit_refuses_every_queued_request_by_name(self):
-        data = a_data_root("exit-clears-the-queue")
-        hold = a_hold_dir(data, "hold")
-        host = start_a_host(data, env=environment(MMDM_DATA_DIR=data, MMDM_EXPORT_HOLD=hold))
-        long_one = Talker(host.port)
-        queued = []
-        try:
-            the_state = load_the_fixture(host)
-            long_one.send(the_long_request(data))
-            queued, parked = wait_until_the_long_one_is_parked_with_two_waiting(host, hold)
-            problems = the_flight_is_parked_problems(parked, len(queued))
-            self.assertEqual(problems, [], "\n".join(problems))
-            self.assertTrue(the_state.get("has_motion"),
-                            "this host holds no motion, so that export had nothing to bake and would not "
-                            "have parked at all: %s" % fold(json.dumps(the_state)))
-            quit_answer = exchange(host.port, b'{"op":"quit"}')
-            self.assertEqual(quit_answer.get("exit_code"), 0,
-                             "the quit answer says exit_code=%r: %s"
-                             % (quit_answer.get("exit_code"), fold(quit_answer.get("text") or "")))
-            control = quit_answer.get("control") or {}
-            self.assertEqual(control.get("cleared"), len(queued),
-                             "the quit answer reports cleared=%r while %d request(s) were waiting: %s"
-                             % (control.get("cleared"), len(queued),
-                                fold(quit_answer.get("text") or "")))
-            self.assertEqual((control.get("killed") or {}).get("op"), "run_operator",
-                             "the quit answer does not name the request it interrupted: %s"
-                             % fold(json.dumps(control)))
-            self.assertNotIn("state", quit_answer,
-                             "the quit answer carries a state block: it is a control-class answer")
-            for index, talker in enumerate(queued):
-                problems = cleared_refusal_problems(talker.read(), "run_operator")
-                self.assertEqual(problems, [], "queued request %d:\n%s" % (index, "\n".join(problems)))
-            interrupted = long_one.read()
-            self.assertIsNotNone(interrupted,
-                                 "the request that was interrupted got no answer at all: its own "
-                                 "request/answer contract did not survive this exit")
-            self.assertEqual(interrupted.get("op"), "run_operator",
-                             "that answer belongs to another request: %r" % interrupted.get("op"))
-            self.assertTrue(await_gone(host.pid),
-                            "pid %d is still in the process list after that quit" % host.pid)
-            self.assertFalse(port_answers(host.port),
-                             "127.0.0.1:%d still answers after that quit" % host.port)
-            self.assertFalse(os.path.exists(published_file(data)),
-                             "the host went down and left %s behind" % published_file(data))
-        finally:
-            long_one.close()
-            for talker in queued:
-                talker.close()
-            if host.alive():
-                process_identity.collect(host.identity)
-                await_gone(host.pid)
-
     def test_stop_takes_that_busy_host_down_by_its_process(self):
         data = a_data_root("stop-a-busy-host")
         hold = a_hold_dir(data, "hold")
         host = start_a_host(data, env=environment(MMDM_DATA_DIR=data, MMDM_EXPORT_HOLD=hold))
         long_one = Talker(host.port)
-        queued = []
+        long_answer = {}
         try:
-            the_state = load_the_fixture(host)
+            the_state = load_the_fixture(host.port)
             long_one.send(the_long_request(data))
-            queued, parked = wait_until_the_long_one_is_parked_with_two_waiting(host, hold)
-            problems = the_flight_is_parked_problems(parked, len(queued))
+            threading.Thread(target=lambda: long_answer.setdefault("answer", long_one.read()),
+                             daemon=True).start()
+            parked = wait_until_the_long_one_is_parked(host, hold, long_answer)
+            problems = the_flight_is_parked_problems(parked)
             self.assertEqual(problems, [], "\n".join(problems))
             self.assertTrue(the_state.get("has_motion"),
                             "this host holds no motion, so that export had nothing to bake and would not "
@@ -667,8 +712,6 @@ class TheExitAndTheBusyHostTest(unittest.TestCase):
                              "the host went down and left %s behind" % published_file(data))
         finally:
             long_one.close()
-            for talker in queued:
-                talker.close()
             if host.alive():
                 process_identity.collect(host.identity)
                 await_gone(host.pid)
@@ -676,53 +719,61 @@ class TheExitAndTheBusyHostTest(unittest.TestCase):
     def test_two_requests_get_their_own_answers_when_nobody_is_leaving(self):
         data = a_data_root("nobody-is-leaving")
         with a_host(data) as host:
-            first = host.ask({"op": "run_operator", "operator": "version"})
-            second = host.ask({"op": "phases"})
-            for label, answer in (("run_operator version", first), ("phases", second)):
-                self.assertEqual(answer.get("exit_code"), 0,
-                                 "the %s request did not run on a host nobody is leaving: %s"
-                                 % (label, fold(answer.get("refusal") or answer.get("text") or "")))
-                self.assertIs(answer.get("refused"), False,
-                              "the %s request was refused on a host nobody is leaving" % label)
+            first = run_code(host.port, "result['which'] = 'first'\n")
+            second = run_code(host.port, "result['which'] = 'second'\n")
+            for label, answer, which in (("the first", first, "first"), ("the second", second, "second")):
+                self.assertEqual(answer.get("status"), "ok",
+                                 "%s request did not run on a host nobody is leaving: %s"
+                                 % (label, fold(answer.get("message"))))
+                self.assertEqual((answer.get("result") or {}).get("which"), which,
+                                 "%s request answered with another request's result: %r"
+                                 % (label, answer.get("result")))
+                self.assertEqual(answer.get("message"), "",
+                                 "%s request carries a message although nothing went wrong: %r"
+                                 % (label, answer.get("message")))
 
 class TheKillStillClearsItTest(unittest.TestCase):
 
-    def test_kill_clears_the_queue_the_same_way_and_the_host_stays(self):
+    def test_kill_clears_the_queue_and_the_host_stays(self):
         data = a_data_root("kill-still-clears")
         hold = a_hold_dir(data, "hold")
         host = start_a_host(data, env=environment(MMDM_DATA_DIR=data, MMDM_EXPORT_HOLD=hold))
         long_one = Talker(host.port)
+        long_answer = {}
         queued = []
         try:
-            the_state = load_the_fixture(host)
+            the_state = load_the_fixture(host.port)
             long_one.send(the_long_request(data))
-            queued, parked = wait_until_the_long_one_is_parked_with_two_waiting(host, hold)
-            problems = the_flight_is_parked_problems(parked, len(queued))
+            reader = threading.Thread(target=lambda: long_answer.setdefault("answer", long_one.read()),
+                                      daemon=True)
+            reader.start()
+            parked = wait_until_the_long_one_is_parked(host, hold, long_answer)
+            problems = the_flight_is_parked_problems(parked)
             self.assertEqual(problems, [], "\n".join(problems))
             self.assertTrue(the_state.get("has_motion"),
                             "this host holds no motion, so that export had nothing to bake and would not "
                             "have parked at all: %s" % fold(json.dumps(the_state)))
-            kill_answer = exchange(host.port, b'{"op":"kill"}')
-            self.assertEqual(kill_answer.get("exit_code"), 0,
-                             "kill reported exit_code=%r while a request was running: %s"
-                             % (kill_answer.get("exit_code"),
-                                fold(kill_answer.get("refusal") or kill_answer.get("text") or "")))
-            control = kill_answer.get("control") or {}
-            self.assertEqual(control.get("cleared"), len(queued),
-                             "kill reports cleared=%r while %d request(s) were waiting"
-                             % (control.get("cleared"), len(queued)))
-            self.assertEqual((control.get("killed") or {}).get("op"), "run_operator",
-                             "kill does not name the request it killed: %s" % fold(json.dumps(control)))
+            for index in range(2):
+                talker = Talker(host.port)
+                talker.send(a_waiter_request(data, "waiter-%d" % index))
+                queued.append(talker)
+            kill_answer = kill_the_wire(host.port)
+            problems = kill_problems(kill_answer, len(queued))
+            self.assertEqual(problems, [], "\n".join(problems))
             for index, talker in enumerate(queued):
-                problems = cleared_refusal_problems(talker.read(), "run_operator")
-                self.assertEqual(problems, [], "queued request %d:\n%s" % (index, "\n".join(problems)))
+                problems = dropped_problems(talker.read(), "queued request %d" % index)
+                self.assertEqual(problems, [], "\n".join(problems))
+                self.assertFalse(os.path.exists(os.path.join(data, "waiter-%d" % index)),
+                                 "queued request %d ran although a kill cleared it out of the queue"
+                                 % index)
+            reader.join()
+            problems = interrupted_problems(long_answer.get("answer"), "the run a kill stopped")
+            self.assertEqual(problems, [], "\n".join(problems))
             self.assertTrue(host.alive(), "the host is gone after a kill: kill is not the exit")
-            self.assertTrue(port_answers(host.port),
-                            "127.0.0.1:%d stopped answering after a kill" % host.port)
+            self.assertTrue(the_host_runs_a_request(host),
+                            "the host that survived a kill does not run a request")
             self.assertTrue(os.path.exists(published_file(data)),
                             "a kill removed the port file of a host that is still up")
-            self.assertEqual(int(host.ask({"op": "status"}).get("port", 0)), host.port,
-                             "the host that survived a kill does not answer its own status")
         finally:
             long_one.close()
             for talker in queued:
@@ -761,20 +812,18 @@ def block_partition():
               TheStaleFileTest.test_a_hand_written_file_with_spaces_is_still_read,
               TheStaleFileTest.test_a_file_that_is_not_a_port_file_is_refused_by_name_and_left_alone),
 
-        block("exit-clears-the-queue",
-              "退出时清队列：两条真的排在那条长活后面的请求各拿一句具名拒绝，那条长活自己的答案照样"
-              "送到，而宿主真的走了。那条长活是一次**被按住的导出**（$MMDM_EXPORT_HOLD）—— 这一块"
-              "自己一份数据根与那一台宿主，与另外四块不相交。按进程号收掉的那一条不再往线上发请求，"
-              "所以排队那两条不拿答案：它判的是宿主真的不在、端口不再答、文件不在。",
-              TheExitAndTheBusyHostTest.test_the_exit_refuses_every_queued_request_by_name,
+        block("stop-a-busy-host",
+              "宿主线程被一条**被按住的导出**（$MMDM_EXPORT_HOLD）占住时，--session stop 按端口文件里"
+              "的进程号把它收掉：进程不见了、端口不再答、文件不在；另外两条请求在没人离开的宿主上各拿"
+              "自己的答案。它自己一份数据根与那一台宿主，与另外四块不相交。",
               TheExitAndTheBusyHostTest.test_stop_takes_that_busy_host_down_by_its_process,
               TheExitAndTheBusyHostTest.test_two_requests_get_their_own_answers_when_nobody_is_leaving,
 ),
 
         block("kill-still-clears-it",
-              "kill 那一条语义的对照臂：同一条长活、同样两条排队的请求，kill 清队列时那句话同形，而"
-              "宿主留下来。它自己那一份数据根，与另外四块不相交。",
-              TheKillStillClearsItTest.test_kill_clears_the_queue_the_same_way_and_the_host_stays),
+              "kill 那一条语义的对照臂：同一条长活、同样两条排队的请求，kill 清掉队列里那两条并点名叫出"
+              "它停掉的那一条，而宿主留下来。它自己那一份数据根，与另外四块不相交。",
+              TheKillStillClearsItTest.test_kill_clears_the_queue_and_the_host_stays),
     )
 
 

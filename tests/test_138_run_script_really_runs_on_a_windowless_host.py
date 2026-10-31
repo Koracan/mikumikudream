@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""票 09 削过：删了9 条只做反证；留下的十四条判的是脚本在这个宿主上真跑、两台宿主同一份答案、一条能力按名拒绝、kill 收掉脚本。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
-"""
+"""一段代码在一台没有窗口的宿主上真跑：它读并推动那台宿主自己的会话，同一段代码在两台宿主上给出
+同一个结论，一条能力按名被拒绝，而一段跑不完的代码被 kill 收掉、kill 的那次往返穿得过被占住的线程。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
@@ -16,14 +16,10 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import tmp_root                                   # noqa: E402
-from control_port_support import (                # noqa: E402
-    queue_facts, wait_for_a_reading,
-)
-from test_92_control_port import (                # noqa: E402
-    Port, bypass_problems, control_class_problems,
-)
+from control_port_support import SCRIPT_ANSWER_FIELDS, kill_the_wire, run_code   # noqa: E402
+from test_92_control_port import Port             # noqa: E402
 import test_135_the_windowless_host_edits as windowless   # noqa: E402
-from door_support import door_script                      # noqa: E402
+from door_support import door_script              # noqa: E402
 
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
@@ -40,9 +36,6 @@ MISSING_WINDOW_MARK = windowless.MISSING_WINDOW_MARK
 FAIL_MARK = "[FAIL] "
 UI_MODULE = "mmdm_gui"
 CAPABILITY_ACTION = "window"
-
-# pid / port / duration_ms / queue 跨进程跨连接本来就会变，别的格子一个字节都不许差
-PER_PROCESS_CELLS = ("pid", "port", "duration_ms", "queue")
 
 OPEN_STEPS = ("import mmdm\n" + door_script(MODEL, MOTION)
               + "mmdm.invoke_operator('set_preview', name=%r)['data']\n" % PREVIEW)
@@ -61,6 +54,9 @@ FULL_SCRIPT = OPEN_STEPS + READ_STEPS
 PRELUDE = OPEN_STEPS
 PRIMARY_SCRIPT = "import mmdm\n" + READ_STEPS
 
+STATE_SCRIPT = ("import mmdm\n"
+                "result['state'] = mmdm.invoke_operator('state')['data']\n")
+
 CAPABILITY_SCRIPT = ("import mmdm\n"
                      "print('START')\n"
                      "try:\n"
@@ -76,11 +72,12 @@ CAPABILITY_SCRIPT = ("import mmdm\n"
                      "print('END')\n"
                      % (UI_MODULE, UI_MODULE, CAPABILITY_ACTION, CAPABILITY_ACTION))
 
+# 打进死循环之前先落一个盘上的标记：标记出现 = 这一跑真的进了循环，之后才轮得到 kill
 SPIN_SCRIPT = ("import pathlib\n"
                "pathlib.Path(%r).write_text('spinning')\n"
                "while True:\n"
                "    pass\n")
-RUNNING_FLOOR_MS = 1000
+WAIT_FOR_THE_LOOP = 2000000
 
 
 def fold(text, limit=600):
@@ -108,23 +105,28 @@ def printed_cells(text):
     return found
 
 
+def state_of(port):
+    answer = run_code(port, STATE_SCRIPT)
+    if answer.get("status") != "ok":
+        raise AssertionError("the host could not read its own session state: %s"
+                             % fold(answer.get("message")))
+    return (answer.get("result") or {}).get("state") or {}
 
 
 def live_session_problems(script_answer, port_state, empty_state):
     problems = []
-    if script_answer.get("refused") or as_int(script_answer.get("exit_code")) != 0:
-        problems.append("the script on a host with no window did not run (exit_code=%r refused=%r): %s"
-                        % (script_answer.get("exit_code"), script_answer.get("refused"),
-                           fold(script_answer.get("refusal") or script_answer.get("text") or "")))
+    if script_answer.get("status") != "ok":
+        problems.append("the script on a host with no window did not run (status=%r): %s"
+                        % (script_answer.get("status"), fold(script_answer.get("message"))))
         return problems
-    cells = printed_cells(script_answer.get("text"))
+    cells = printed_cells(script_answer.get("stdout"))
     wanted = (("BONES", "bones"), ("FRAME", "frame"), ("END", "end_frame"),
               ("PREVIEW", "preview"), ("MODEL", "model_path"), ("ACCOUNT", "account_lines"))
     for name, cell in wanted:
         if name not in cells:
             problems.append("the script printed no %s line (so 'the script read the session' cannot be"
                             " told apart from 'the script did not run'): %s"
-                            % (name, fold(script_answer.get("text"))))
+                            % (name, fold(script_answer.get("stdout"))))
             continue
         if cells[name] != str(port_state.get(cell)):
             problems.append("the script reads %s=%s while the same host answers %s=%r over its port:"
@@ -138,49 +140,23 @@ def live_session_problems(script_answer, port_state, empty_state):
     return problems
 
 
-
-
-def answer_problems(left, right, label, drop=PER_PROCESS_CELLS):
+def answer_problems(left, right, label):
     problems = []
-    for cell in drop:
-        for side, answer in (("the host with no window", left), ("the host with a window", right)):
-            if cell not in answer:
-                problems.append("%s: %s carries no %r cell at all, so 'it was compared away' rests on"
-                                " nothing: %s" % (label, side, cell, fold(json.dumps(sorted(answer)))))
     for cell in sorted(set(left) | set(right)):
-        if cell in drop:
-            continue
         if left.get(cell) != right.get(cell):
             problems.append("%s: the cell %r is not the same on the two hosts: %r vs %r"
                             % (label, cell, left.get(cell), right.get(cell)))
-    if not problems:
-        masked_left = json.dumps(masked(left, drop), sort_keys=True, ensure_ascii=False)
-        masked_right = json.dumps(masked(right, drop), sort_keys=True, ensure_ascii=False)
-        if masked_left != masked_right:
-            problems.append("%s: with %r masked away the two answers are still not the same byte for"
-                            " byte: %s vs %s" % (label, sorted(drop), fold(masked_left, 300),
-                                                 fold(masked_right, 300)))
     return problems
-
-
-def masked(answer, drop):
-    out = {}
-    for cell, value in (answer or {}).items():
-        out[cell] = "<this cell differs between two processes>" if cell in drop else value
-    return out
-
-
 
 
 def capability_problems(answer):
     problems = []
-    if answer.get("refused") or as_int(answer.get("exit_code")) != 0:
-        problems.append("the request itself was refused on a host that has no interface layer"
-                        " (exit_code=%r refused=%r): the refusal has to land on **that one capability**,"
-                        " not on the whole request: %s"
-                        % (answer.get("exit_code"), answer.get("refused"),
-                           fold(answer.get("refusal") or answer.get("text") or "")))
-    text = answer.get("text") or ""
+    if answer.get("status") != "ok":
+        problems.append("the request itself was an error on a host that has no interface layer"
+                        " (status=%r): the refusal has to land on **that one capability**, not on the"
+                        " whole request: %s"
+                        % (answer.get("status"), fold(answer.get("message"))))
+    text = answer.get("stdout") or ""
     cells = [line.strip() for line in text.splitlines() if line.strip()]
     for name in ("START", "END", "IMPORT_REFUSED", "ACTION_ABSENT"):
         if not any(line == name or line.startswith(name + " ") for line in cells):
@@ -227,38 +203,72 @@ def nothing_done_problems(before, after):
     return problems
 
 
-
-
-def kill_problems(kill, spun):
-    problems = list(control_class_problems(kill)) + list(bypass_problems(kill))
-    if kill.get("refused"):
-        problems.append("the kill itself was refused: %s" % fold(kill.get("refusal")))
-    if as_int(kill.get("exit_code")) != 0:
-        problems.append("the kill's exit code is %r (killed = 0): %s"
-                        % (kill.get("exit_code"), fold(kill.get("text"))))
-    killed = (kill.get("control") or {}).get("killed")
-    if not isinstance(killed, dict):
-        problems.append("the kill named nothing it killed: %r" % (kill.get("control"),))
-    else:
-        if killed.get("op") != "run_script":
-            problems.append("the kill names the wrong request: %r" % (killed,))
-        if as_int(killed.get("running_ms")) < RUNNING_FLOOR_MS:
-            problems.append("the kill says it had been running for %r ms, less than the %d ms the port"
-                            " itself had reported before this criterion sent the kill"
-                            % (killed.get("running_ms"), RUNNING_FLOOR_MS))
-    if spun is None:
-        problems.append("the run-away script never came back at all")
-    else:
-        if as_int(spun.get("exit_code")) != 1:
-            problems.append("a script that was interrupted is 'ran, judged no' (exit 1), not %r: %s"
-                            % (spun.get("exit_code"), fold(spun.get("refusal") or spun.get("text"))))
-        if spun.get("refused"):
-            problems.append("the interrupt came back as a refusal: %s" % fold(spun.get("refusal")))
-        if "KeyboardInterrupt" not in (spun.get("traceback") or ""):
-            problems.append("the killed script did not end in a traceback: %s" % fold(spun.get("text")))
+def five_cells_problems(answer, what):
+    problems = []
+    if not isinstance(answer, dict):
+        return ["%s: the answer is not one JSON object: %r" % (what, answer)]
+    missing = [name for name in SCRIPT_ANSWER_FIELDS if name not in answer]
+    if missing:
+        problems.append("%s: the five cells are not all there (missing %s): %r"
+                        % (what, missing, sorted(answer)))
+    extra = sorted(name for name in answer if name not in SCRIPT_ANSWER_FIELDS)
+    if extra:
+        problems.append("%s: it carries cells this shape does not have: %s" % (what, extra))
     return problems
 
 
+def kill_problems(kill, spun):
+    problems = five_cells_problems(kill, "a kill that stopped something")
+    if kill.get("status") != "ok":
+        problems.append("the kill that stopped the request the host was busy with is not ok:"
+                        " status=%r message=%r" % (kill.get("status"), kill.get("message")))
+    if kill.get("result") != {} or kill.get("stdout") != "" or kill.get("stderr") != "":
+        problems.append("a kill ran no code, so result is {} and both streams are empty: %r"
+                        % (kill,))
+    message = str(kill.get("message") or "")
+    if not message.strip() or "\n" in message:
+        problems.append("the kill's message is not one line: %r" % (message,))
+    if "kill" not in message.lower():
+        problems.append("the kill's message does not name what stopped the run: %r" % (message,))
+    if spun is None:
+        problems.append("the run-away script never came back at all")
+        return problems
+    problems += five_cells_problems(spun, "the run a kill stopped")
+    if spun.get("status") != "error":
+        problems.append("the run a kill stopped is not reported as error: status=%r message=%r"
+                        % (spun.get("status"), spun.get("message")))
+    sentence = str(spun.get("message") or "").lower()
+    if "kill" not in sentence or "interrupt" not in sentence:
+        problems.append("the killed run's message does not say a kill interrupted it: %r"
+                        % spun.get("message"))
+    if "KeyboardInterrupt" not in str(spun.get("stderr") or ""):
+        problems.append("the killed run's stderr carries no KeyboardInterrupt traceback: %r"
+                        % spun.get("stderr"))
+    return problems
+
+
+def nothing_to_kill_problems(answer):
+    problems = five_cells_problems(answer, "a kill with nothing running")
+    if answer.get("status") != "error":
+        problems.append("a kill with nothing to stop is not reported as error: status=%r message=%r"
+                        % (answer.get("status"), answer.get("message")))
+    if answer.get("result") != {} or answer.get("stdout") != "" or answer.get("stderr") != "":
+        problems.append("a kill ran no code, so result is {} and both streams are empty: %r"
+                        % (answer,))
+    sentence = str(answer.get("message") or "").lower()
+    if "nothing" not in sentence:
+        problems.append("the message does not say there was nothing to kill: %r"
+                        % (answer.get("message"),))
+    return problems
+
+
+def wait_for_the_loop(marker, answers):
+    for _ in range(WAIT_FOR_THE_LOOP):
+        if os.path.exists(marker):
+            return True
+        if "spin" in answers:
+            return False
+    return os.path.exists(marker)
 
 
 class TheScriptRunsAndDrivesThisHostsSessionTest(unittest.TestCase):
@@ -268,16 +278,18 @@ class TheScriptRunsAndDrivesThisHostsSessionTest(unittest.TestCase):
         os.makedirs(TMP, exist_ok=True)
         cls.host = windowless.WindowlessHost("the-script").start()
         cls.addClassCleanup(cls.host.stop)
-        cls.empty = windowless.state_of(cls.host.action("state"))
-        cls.script = cls.host.ask({"op": "run_script", "script": FULL_SCRIPT})
-        cls.after = windowless.state_of(cls.host.action("state"))
-        print("[T138] a script on a host with no window: exit=%s refused=%s; it printed %s"
-              % (cls.script.get("exit_code"), cls.script.get("refused"),
-                 fold(cls.script.get("text"))))
+        cls.empty = state_of(cls.host.port)
+        cls.script = run_code(cls.host.port, FULL_SCRIPT)
+        cls.after = state_of(cls.host.port)
+        print("[T138] a script on a host with no window: status=%s; it printed %s"
+              % (cls.script.get("status"), fold(cls.script.get("stdout"))))
 
     def test_the_script_really_ran_and_read_this_hosts_own_session(self):
         problems = live_session_problems(self.script, self.after, self.empty)
         self.assertEqual(problems, [], "\n".join(problems))
+        self.assertEqual(self.script.get("message"), "",
+                         "a script with nothing wrong carries a message: %r"
+                         % (self.script.get("message"),))
 
     def test_the_loading_really_moved_that_session(self):
         self.assertTrue(self.after.get("has_model"), "the script loaded no model: %s"
@@ -304,6 +316,7 @@ class TheScriptRunsAndDrivesThisHostsSessionTest(unittest.TestCase):
                          "a host that has just started has to be born on an empty project (0 model instances): %s"
                          % json.dumps(self.empty, sort_keys=True))
 
+
 class TheSameScriptOnBothHostsTest(unittest.TestCase):
 
     @classmethod
@@ -316,53 +329,56 @@ class TheSameScriptOnBothHostsTest(unittest.TestCase):
         if cls.port.port is None:
             raise AssertionError("the window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
-        cls.windowless_prelude = cls.windowless.ask({"op": "run_script", "script": PRELUDE})
-        cls.window_prelude = cls.port.ask_json({"op": "run_script", "script": PRELUDE})
-        cls.windowless_answer = cls.windowless.ask({"op": "run_script", "script": PRIMARY_SCRIPT})
-        cls.window_answer = cls.port.ask_json({"op": "run_script", "script": PRIMARY_SCRIPT})
+        cls.windowless_prelude = run_code(cls.windowless.port, PRELUDE)
+        cls.window_prelude = run_code(cls.port.port, PRELUDE)
+        cls.windowless_answer = run_code(cls.windowless.port, PRIMARY_SCRIPT)
+        cls.window_answer = run_code(cls.port.port, PRIMARY_SCRIPT)
+        cls.windowless_state = state_of(cls.windowless.port)
+        cls.window_state = state_of(cls.port.port)
         print("[T138] one script, two hosts: the host with no window printed %s | the host with a window"
-              " printed %s" % (fold(cls.windowless_answer.get("text")),
-                               fold(cls.window_answer.get("text"))))
+              " printed %s" % (fold(cls.windowless_answer.get("stdout")),
+                               fold(cls.window_answer.get("stdout"))))
 
     def test_the_script_ran_on_both_hosts(self):
         for label, answer in (("the host with no window", self.windowless_answer),
                               ("the host with a window", self.window_answer)):
             with self.subTest(host=label):
-                self.assertFalse(answer.get("refused"), "%s refused the script: %s"
-                                 % (label, fold(answer.get("refusal") or answer.get("text"))))
-                self.assertEqual(as_int(answer.get("exit_code")), 0, "%s did not run the script: %s"
-                                 % (label, fold(answer.get("text"))))
+                self.assertEqual(answer.get("status"), "ok", "%s did not run the script: %s"
+                                 % (label, fold(answer.get("message"))))
+                self.assertEqual(answer.get("message"), "",
+                                 "%s carries a message although the script ran: %r"
+                                 % (label, answer.get("message")))
         for label, answer in (("the host with no window", self.windowless_prelude),
                               ("the host with a window", self.window_prelude)):
             with self.subTest(host=label):
-                self.assertEqual(as_int(answer.get("exit_code")), 0,
-                                 "%s did not run the prelude: %s"
-                                 % (label, fold(answer.get("refusal") or answer.get("text"))))
+                self.assertEqual(answer.get("status"), "ok", "%s did not run the prelude: %s"
+                                 % (label, fold(answer.get("message"))))
 
     def test_the_two_hosts_really_stood_in_the_same_place(self):
         for label, answer in (("the host with no window", self.windowless_answer),
                               ("the host with a window", self.window_answer)):
             with self.subTest(host=label):
-                self.assertEqual(printed_cells(answer.get("text")).get("PREVIEW"), PREVIEW,
+                self.assertEqual(printed_cells(answer.get("stdout")).get("PREVIEW"), PREVIEW,
                                  "%s is not standing in the preview this criterion set: %s"
-                                 % (label, fold(answer.get("text"))))
+                                 % (label, fold(answer.get("stdout"))))
 
-    def test_the_two_answers_are_the_same_outside_the_process_cells(self):
+    def test_the_two_answers_are_the_same(self):
         problems = answer_problems(self.windowless_answer, self.window_answer,
                                    "one script, two hosts")
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_both_hosts_stand_on_the_same_loaded_session(self):
-        for label, answer in (("the host with no window", self.windowless_answer),
-                              ("the host with a window", self.window_answer)):
+        for label, state, answer in (
+                ("the host with no window", self.windowless_state, self.windowless_answer),
+                ("the host with a window", self.window_state, self.window_answer)):
             with self.subTest(host=label):
-                state = answer.get("state") or {}
                 self.assertTrue(state.get("has_model"), "%s has no model in that session: %s"
                                 % (label, json.dumps(state, sort_keys=True)))
                 self.assertTrue(state.get("has_motion"), "%s has no motion in that session: %s"
                                 % (label, json.dumps(state, sort_keys=True)))
-                self.assertTrue(answer.get("log"), "%s answered no account slice although that script"
-                                " acted on the session: %s" % (label, fold(json.dumps(answer))[:200]))
+                self.assertTrue(answer.get("stdout"), "%s printed nothing although that script"
+                                " read the session: %s" % (label, fold(json.dumps(answer))[:200]))
+
 
 class TheOneCapabilityIsRefusedByNameTest(unittest.TestCase):
 
@@ -371,21 +387,17 @@ class TheOneCapabilityIsRefusedByNameTest(unittest.TestCase):
         os.makedirs(TMP, exist_ok=True)
         cls.host = windowless.WindowlessHost("one-capability").start()
         cls.addClassCleanup(cls.host.stop)
-        cls.before = windowless.state_of(cls.host.action("state"))
-        cls.script = cls.host.ask({"op": "run_script", "script": CAPABILITY_SCRIPT})
-        cls.after = windowless.state_of(cls.host.action("state"))
-        print("[T138] a script that names the interface layer on a host with none: exit=%s refused=%s;"
-              " it printed %s" % (cls.script.get("exit_code"), cls.script.get("refused"),
-                                  fold(cls.script.get("text"))))
+        cls.before = state_of(cls.host.port)
+        cls.script = run_code(cls.host.port, CAPABILITY_SCRIPT)
+        cls.after = state_of(cls.host.port)
+        print("[T138] a script that names the interface layer on a host with none: status=%s; it printed %s"
+              % (cls.script.get("status"), fold(cls.script.get("stdout"))))
 
     def test_the_request_itself_succeeded(self):
-        self.assertFalse(self.script.get("refused"),
-                         "the request was refused as a whole: the refusal has to land on that one"
-                         " capability (exit=%r): %s"
-                         % (self.script.get("exit_code"),
-                            fold(self.script.get("refusal") or self.script.get("text"))))
-        self.assertEqual(as_int(self.script.get("exit_code")), 0,
-                         "the script did not run: %s" % fold(self.script.get("text")))
+        self.assertEqual(self.script.get("status"), "ok",
+                         "the request itself was an error: the refusal has to land on that one"
+                         " capability (status=%r): %s"
+                         % (self.script.get("status"), fold(self.script.get("message"))))
 
     def test_each_capability_is_refused_by_name_and_the_script_went_on(self):
         problems = capability_problems(self.script)
@@ -394,6 +406,7 @@ class TheOneCapabilityIsRefusedByNameTest(unittest.TestCase):
     def test_that_refusal_did_nothing(self):
         problems = nothing_done_problems(self.before, self.after)
         self.assertEqual(problems, [], "\n".join(problems))
+
 
 class TheKillTakesDownARunAwayScriptTest(unittest.TestCase):
 
@@ -405,72 +418,49 @@ class TheKillTakesDownARunAwayScriptTest(unittest.TestCase):
         cls.marker = os.path.join(TMP, "spinning.marker")
         if os.path.exists(cls.marker):
             os.remove(cls.marker)
-        answers = {}
-        cls.spun = None
-
-        def spin_it():
-            answers["spin"] = cls.host.ask({"op": "run_script", "script": SPIN_SCRIPT % cls.marker})
-
-        cls.spin_thread = threading.Thread(target=spin_it, daemon=True)
+        cls.answers = {}
+        cls.spin_thread = threading.Thread(
+            target=lambda: cls.answers.__setitem__(
+                "spin", run_code(cls.host.port, SPIN_SCRIPT % cls.marker)),
+            daemon=True)
         cls.addClassCleanup(cls.spin_thread.join, 60)
         cls.spin_thread.start()
-        while not os.path.exists(cls.marker):
-            pass
-        cls.marker_appeared = True
-        cls.spin_running = wait_for_a_reading(
-            lambda: cls.host.ask({"op": "status"}),
-            lambda reading: (queue_facts(reading)[0] == "run_script"
-                             and queue_facts(reading)[3] >= RUNNING_FLOOR_MS))
-        cls.wedged = cls.spin_thread.is_alive()
-        cls.wedged_status = cls.host.ask({"op": "status"})
-        cls.still_wedged_after_the_status = cls.spin_thread.is_alive()
-        cls.kill = cls.host.ask({"op": "kill"})
+        cls.marker_appeared = wait_for_the_loop(cls.marker, cls.answers)
+        cls.answered_before_the_kill = "spin" in cls.answers
+        cls.wedged = cls.marker_appeared and cls.spin_thread.is_alive() and not cls.answered_before_the_kill
+        cls.kill = kill_the_wire(cls.host.port)
         cls.spin_thread.join()
-        cls.spun = answers.get("spin")
-        cls.nothing = cls.host.ask({"op": "kill"})
-        cls.after = cls.host.ask({"op": "run_script", "script": "1 + 1"})
-        print("[T138] kill on a host with no window: killed %s; the run-away script ended with"
-              " %s" % ((cls.kill.get("control") or {}).get("killed"),
-                       fold((cls.spun or {}).get("traceback"), 200)))
+        cls.spun = cls.answers.get("spin")
+        cls.nothing = kill_the_wire(cls.host.port)
+        cls.after = run_code(cls.host.port, "result['again'] = True\nprint('again')\n")
+        print("[T138] kill on a host with no window: status=%s; the run-away script ended with %s"
+              % ((cls.kill or {}).get("status"),
+                 fold((cls.spun or {}).get("stderr"), 200)))
 
     def test_the_hosts_thread_really_was_wedged(self):
         self.assertTrue(self.marker_appeared,
                         "the run-away script never reached its first line (%s did not appear), so"
                         " nothing was wedged and this class judges nothing" % self.marker)
+        self.assertFalse(self.answered_before_the_kill,
+                         "the run-away script had already been answered before the kill went out (this"
+                         " class judges nothing)")
         self.assertTrue(self.wedged,
-                        "the run-away script had already been answered before the kill went out (this"
+                        "the run-away script did not hold the host's thread when the kill went out (this"
                         " class judges nothing)")
 
-    def test_the_port_answers_while_that_thread_is_wedged(self):
-        self.assertTrue(self.still_wedged_after_the_status,
-                        "the run-away script had already been answered before the status went out, so this"
-                        " reading judges nothing")
-        self.assertEqual(as_int(self.wedged_status.get("exit_code")), 0,
-                         "the status did not come back while the host's thread was stuck: %s"
-                         % fold(self.wedged_status.get("refusal") or ""))
-        running = (self.wedged_status.get("control") or {}).get("running")
-        self.assertIsInstance(running, dict,
-                              "the status named nothing that was running: %r"
-                              % (self.wedged_status.get("control"),))
-        self.assertEqual(running.get("op"), "run_script", "the status names the wrong request: %r" % (running,))
-        self.assertEqual(int((self.kill.get("control") or {}).get("killed", {}).get("connection", -1)),
-                         int(running.get("connection", -2)),
-                         "the status and the kill name two different requests for one and the same running"
-                         " one (%r vs %r)" % (running, (self.kill.get("control") or {}).get("killed")))
-
-    def test_the_kill_contract_and_its_exit_codes_are_unchanged(self):
+    def test_the_kill_round_trip_answers_while_that_thread_is_wedged(self):
         problems = kill_problems(self.kill, self.spun)
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_host_answers_again_afterwards(self):
-        self.assertEqual(as_int(self.after.get("exit_code")), 0,
+        self.assertEqual(self.after.get("status"), "ok",
                          "the host is not answering again after the kill: %s"
-                         % fold(self.after.get("refusal") or self.after.get("text")))
-        self.assertEqual(as_int(self.nothing.get("exit_code")), 1,
-                         "a kill with nothing running is 'ran, judged no' (exit 1), not %r: %s"
-                         % (self.nothing.get("exit_code"), fold(self.nothing.get("text"))))
-        self.assertFalse(self.nothing.get("refused"),
-                         "a kill with nothing running was refused: %s" % fold(self.nothing.get("refusal")))
+                         % fold(self.after.get("message")))
+        self.assertEqual((self.after.get("result") or {}).get("again"), True,
+                         "the request after the kill did not run on that host: %r" % (self.after,))
+        problems = nothing_to_kill_problems(self.nothing)
+        self.assertEqual(problems, [], "\n".join(problems))
+
 
 if __name__ == "__main__":
     unittest.main()
