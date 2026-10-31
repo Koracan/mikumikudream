@@ -54,7 +54,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from control_port_support import Port, fold, setUpModule  # noqa: E402,F401  那一份 tmp 根
+from control_port_support import Port, fold, setUpModule, run_code  # noqa: E402,F401  那一份 tmp 根
 from door_support import door_script  # noqa: E402
 from test_28_gui_screenshot import png_pixels  # noqa: E402
 from test_162_the_material_segments_of_an_instance import (  # noqa: E402
@@ -804,6 +804,28 @@ def read_the_camera(size):
             "sha": document.get("camera_matrix_sha256") or "", "blob": blob}
 
 
+def entry_answer(port, name, params=None, entry="invoke_operator", with_state=False):
+    """One module entry named once by the script; the cells below are what that script saw."""
+    code = ("try:\n"
+            "    result['answer'] = mmdm.%s(%r, **%r)\n"
+            "except Exception as exc:\n"
+            "    result['error'] = type(exc).__name__\n"
+            "    result['exit_code'] = getattr(exc, 'exit_code', 1)\n"
+            "    result['text'] = str(exc)\n" % (entry, name, dict(params or {})))
+    if with_state:
+        code += "result['state'] = mmdm.invoke_operator('state')['data']\n"
+    seen = (run_code(port.port, "import mmdm\n" + code) or {}).get("result") or {}
+    if "answer" in seen:
+        log = seen["answer"].get("log") or []
+        return {"ok": True, "exit_code": 0, "refused": False, "log": log,
+                "text": "\n".join(str(line) for line in log), "data": seen["answer"].get("data"),
+                "state": seen.get("state") or {}}
+    return {"ok": False, "exit_code": seen.get("exit_code"), "refused": seen.get("exit_code") == 2,
+            "error": seen.get("error"), "log": [], "text": str(seen.get("text") or ""),
+            "state": seen.get("state") or {}}
+
+
+
 class TheTexturesAndTheAlphaTestTest(unittest.TestCase):
     """一个窗口、一个会话：同一份样机的九份拷贝，九张贴图字节，九张图。"""
 
@@ -837,12 +859,11 @@ class TheTexturesAndTheAlphaTestTest(unittest.TestCase):
 
     @classmethod
     def script(cls, code):
-        return cls.port.ask_json({"op": "run_script", "script": "import mmdm\n" + code})
+        return run_code(cls.port.port, "import mmdm\n" + code)
 
     @classmethod
-    def op(cls, name, params):
-        return cls.port.ask_json({"op": "run_operator", "operator": name, "context": "invoke",
-                                  "params": dict(params)})
+    def op(cls, name, params, with_state=False):
+        return entry_answer(cls.port, name, params, with_state=with_state)
 
     @classmethod
     def the_sample(cls):
@@ -875,7 +896,7 @@ class TheTexturesAndTheAlphaTestTest(unittest.TestCase):
             if data is not None:
                 write_the_texture(name, data)
             loaded = cls.script(door_script(model, fixture(MOTION, ".vmd")))
-            if not (loaded or {}).get("ok"):
+            if (loaded or {}).get("status") != "ok":
                 raise AssertionError("the sample %r never got loaded, so its arm spins on nothing: %s"
                                      % (name, fold(json.dumps(loaded))))
             if not cls.cases:
@@ -1079,9 +1100,9 @@ class TheHostThatCannotDrawWithTheGpuTest(unittest.TestCase):
                                  % fold("\n".join(cls.port.lines)))
         model = copy_the_model("offscreen")
         path = os.path.join(case_dir("offscreen"), "the-frame.png")
-        cls.loaded = cls.port.ask_json({"op": "run_script", "script": "import mmdm\n"
-                                        + door_script(model, fixture(MOTION, ".vmd"))})
-        cls.state = (cls.op("state", {}) or {}).get("state") or {}
+        cls.loaded = run_code(cls.port.port, "import mmdm\n"
+                             + door_script(model, fixture(MOTION, ".vmd")))
+        cls.state = (cls.op("state", {}, with_state=True) or {}).get("state") or {}
         if os.path.isfile(path):
             os.remove(path)
         cls.target = path
@@ -1094,9 +1115,8 @@ class TheHostThatCannotDrawWithTheGpuTest(unittest.TestCase):
             port.close()
 
     @classmethod
-    def op(cls, name, params):
-        return cls.port.ask_json({"op": "run_operator", "operator": name, "context": "invoke",
-                                  "params": dict(params)})
+    def op(cls, name, params, with_state=False):
+        return entry_answer(cls.port, name, params, with_state=with_state)
 
     def test_01_this_host_stayed_on_the_cpu(self):
         print("[T166-gate-offscreen] the cell render_device: %r" % (self.state.get("render_device"),))
@@ -1108,7 +1128,7 @@ class TheHostThatCannotDrawWithTheGpuTest(unittest.TestCase):
 
     def test_02_choosing_the_gpu_is_refused_by_name_and_leaves_no_file(self):
         answer = self.refusal
-        said = str((answer or {}).get("refusal") or "") + " " + str((answer or {}).get("text") or "")
+        said = str((answer or {}).get("text") or "")
         print("[T166-gate-refusal] rc=%r refused=%r: %s"
               % ((answer or {}).get("exit_code"), (answer or {}).get("refused"), fold(said, 400)))
         problems = []

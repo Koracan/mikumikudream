@@ -36,7 +36,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from control_port_support import Port, fold, setUpModule  # noqa: E402,F401  那一份 tmp 根
+from control_port_support import Port, fold, setUpModule, run_code  # noqa: E402,F401  那一份 tmp 根
 from door_support import door_script  # noqa: E402
 from test_28_gui_screenshot import png_pixels  # noqa: E402
 from test_166_the_textures_alpha_test_and_the_cannot_draw_gate import (  # noqa: E402
@@ -183,6 +183,28 @@ def toon_slot_problems(label, material):
     return problems
 
 
+def entry_answer(port, name, params=None, entry="invoke_operator", with_state=False):
+    """One module entry named once by the script; the cells below are what that script saw."""
+    code = ("try:\n"
+            "    result['answer'] = mmdm.%s(%r, **%r)\n"
+            "except Exception as exc:\n"
+            "    result['error'] = type(exc).__name__\n"
+            "    result['exit_code'] = getattr(exc, 'exit_code', 1)\n"
+            "    result['text'] = str(exc)\n" % (entry, name, dict(params or {})))
+    if with_state:
+        code += "result['state'] = mmdm.invoke_operator('state')['data']\n"
+    seen = (run_code(port.port, "import mmdm\n" + code) or {}).get("result") or {}
+    if "answer" in seen:
+        log = seen["answer"].get("log") or []
+        return {"ok": True, "exit_code": 0, "refused": False, "log": log,
+                "text": "\n".join(str(line) for line in log), "data": seen["answer"].get("data"),
+                "state": seen.get("state") or {}}
+    return {"ok": False, "exit_code": seen.get("exit_code"), "refused": seen.get("exit_code") == 2,
+            "error": seen.get("error"), "log": [], "text": str(seen.get("text") or ""),
+            "state": seen.get("state") or {}}
+
+
+
 class TheAmbientAndTheSubstituteRampTest(unittest.TestCase):
     """一个窗口、一个会话、一张 gpu 图，两块各判一件事。"""
 
@@ -196,21 +218,20 @@ class TheAmbientAndTheSubstituteRampTest(unittest.TestCase):
                                  % fold("\n".join(cls.port.lines)))
         cls.model = copy_the_sample("as-authored")
         write_the_textures("as-authored")
-        loaded = cls.port.ask_json({"op": "run_script", "script": "import mmdm\n"
-                                    + door_script(cls.model, fixture(MOTION, ".vmd"))})
-        if not (loaded or {}).get("ok"):
+        loaded = run_code(cls.port.port, "import mmdm\n"
+                          + door_script(cls.model, fixture(MOTION, ".vmd")))
+        if (loaded or {}).get("status") != "ok":
             raise AssertionError("the sample never got loaded, so this module spins on nothing: %s"
                                  % fold(json.dumps(loaded)))
-        turned = cls.port.ask_json({"op": "run_operator", "operator": "render_display", "context": "invoke",
-                                    "params": {"gizmo": "off", "grid": "off", "axes": "off"}})
+        turned = entry_answer(cls.port, "render_display",
+                             {"gizmo": "off", "grid": "off", "axes": "off"})
         if (turned or {}).get("exit_code") != 0:
             raise AssertionError("the three overlay switches could not be turned off, so the blocks below would"
                                  " carry the grid: %s" % fold(json.dumps(turned), 700))
         cls.path = os.path.join(case_dir("as-authored"), "the-frame.png")
         if os.path.isfile(cls.path):
             os.remove(cls.path)
-        cls.answer = cls.port.ask_json({"op": "run_operator", "operator": "render_frame", "context": "invoke",
-                                        "params": {"output": cls.path, "device": GPU}})
+        cls.answer = entry_answer(cls.port, "render_frame", {"output": cls.path, "device": GPU})
         cls.size = picture_size_of(cls.answer)
         if cls.size is None:
             raise AssertionError("the answer names no picture size: %s" % fold(json.dumps(cls.answer), 600))

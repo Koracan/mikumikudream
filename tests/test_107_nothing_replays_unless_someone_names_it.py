@@ -25,6 +25,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 import ground_truth                                   # noqa: E402
 from door_support import door_script                  # noqa: E402
 from test_13_gui_shell import gui_environment         # noqa: E402
+from control_port_support import run_code             # noqa: E402
 from test_92_control_port import Port                 # noqa: E402
 import hashing                                       # noqa: E402
 
@@ -274,7 +275,7 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
             raise AssertionError("the window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
         answer = cls.run_script(door_script(cls.model, cls.motion))
-        if not answer.get("ok"):
+        if answer.get("status") != "ok":
             raise AssertionError("the door did not run: %s" % fold(json.dumps(answer)))
         cls.run_script("mmdm.invoke_operator('select_bone', index=0)['data']")
 
@@ -321,9 +322,11 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
         command_arm["after_digest"] = cls.named_digest("DIGEST")
         operator_arm = cls.readings[READ_ARMS[1]] = {}
         operator_arm["before_identity"] = cls.identity_text()
-        operator_arm["answer"] = cls.ask({"op": "run_operator", "context": "invoke",
-                                          "operator": "content_digest",
-                                          "params": {"scope": "edit_data"}})
+        operator_arm["answer"] = cls.run_script(
+            "try:\n"
+            "    result['answer'] = mmdm.invoke_operator('content_digest', scope='edit_data')\n"
+            "except Exception as exc:\n"
+            "    result['error'] = type(exc).__name__\n")
         operator_arm["after_identity"] = cls.identity_text()
         edit_arm = cls.readings[EDIT_ARM] = {}
         edit_arm["before_identity"] = cls.identity_text()
@@ -342,45 +345,48 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
 
 
     @classmethod
-    def ask(cls, request):
-        return cls.port.ask_json(request)
-
-    @classmethod
     def run_script(cls, code):
-        return cls.ask({"op": "run_script", "script": "import mmdm\n" + code})
+        return run_code(cls.port.port, "import mmdm\n" + code)
 
     @classmethod
     def phases(cls):
-        block = cls.ask({"op": PHASES_OP}).get(PHASES_OP)
+        answer = cls.run_script("result['phases'] = mmdm.execute_operator('phases')['data']")
+        block = (answer.get("result") or {}).get(PHASES_OP)
         return block if isinstance(block, dict) else {}
 
     @classmethod
     def snapshot(cls):
-        answer = cls.run_script("mmdm.invoke_operator('state')['data']")
-        state = answer.get("state") or {}
+        answer = cls.run_script("result['state'] = mmdm.invoke_operator('state')['data']")
+        state = (answer.get("result") or {}).get("state") or {}
         return {"state": state, CURSOR_CELL: state.get(CURSOR_CELL),
                 WORLD_CELL: state.get(WORLD_CELL)}
 
     @classmethod
     def bracket(cls, code):
         before = cls.phases()
-        answer = cls.run_script(code)
+        answer = cls.run_script("try:\n"
+                                "    result['answer'] = %s\n"
+                                "except Exception as exc:\n"
+                                "    result['error'] = type(exc).__name__\n"
+                                "    result['text'] = str(exc)\n"
+                                "result['state'] = mmdm.invoke_operator('state')['data']\n" % code)
         after = cls.phases()
-        state = answer.get("state") or {}
+        seen = answer.get("result") or {}
+        state = seen.get("state") or {}
         delta = delta_of(before, after)
         record = {"code": code, "answer": answer, "delta": delta, "state": state,
+                  "error": seen.get("error"), "text": seen.get("text") or "",
                   CURSOR_CELL: state.get(CURSOR_CELL), WORLD_CELL: state.get(WORLD_CELL),
                   "cursor": state.get(CURSOR_CELL), "world": state.get(WORLD_CELL),
-                  "replay": replay_of(delta), "upload_frame": None,
-                  "duration_ms": answer.get("duration_ms")}
-        print("[T107] bracket %-34s ok=%-5s cursor=%-5s world=%-5s duration_ms=%-6s replay=%-4s %s"
-              % (code, answer.get("ok"), record["cursor"], record["world"],
-                 record["duration_ms"], record["replay"], json.dumps(delta)))
+                  "replay": replay_of(delta), "upload_frame": None}
+        print("[T107] bracket %-34s error=%-22s cursor=%-5s world=%-5s replay=%-4s %s"
+              % (code, record["error"], record["cursor"], record["world"],
+                 record["replay"], json.dumps(delta)))
         return record
 
     @classmethod
     def printed(cls, answer, marker):
-        for line in (answer.get("text") or "").splitlines():
+        for line in (answer.get("stdout") or "").splitlines():
             if line.startswith(marker + " "):
                 return json.loads(line[len(marker) + 1:])
         raise AssertionError("the script printed no %s line: %s" % (marker, fold(json.dumps(answer))))
@@ -402,7 +408,7 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
     def named_cells(cls):
         answer = cls.run_script("import json\nprint('NAMED', json.dumps(mmdm.invoke_operator('%s')['data'],"
                                 " sort_keys=True))" % APPEARANCE_COMMAND)
-        for line in (answer.get("text") or "").splitlines():
+        for line in (answer.get("stdout") or "").splitlines():
             if line.startswith("NAMED "):
                 cells = json.loads(line[6:])
                 return {name: cells.get(name) for name in APPEARANCE_CELLS}
@@ -499,14 +505,14 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
                          "reading a digest changed the digest of the same bytes: the two named requests"
                          " answered %r and %r" % (arm["before_digest"], arm["after_digest"]))
         answer = self.readings[READ_ARMS[1]]["answer"]
-        self.assertTrue(answer.get("ok"),
-                        "the operator entry did not run: %s" % fold(json.dumps(answer)))
+        self.assertIn("answer", answer.get("result") or {},
+                      "the operator entry did not run: %s" % fold(json.dumps(answer)))
 
     def test_a_real_edit_moves_the_identity_cell(self):
         arm = self.readings[EDIT_ARM]
         print("[T107] the edit: named digest %s -> %s" % (arm["before_digest"], arm["after_digest"]))
-        self.assertTrue((arm["edit"] or {}).get("ok"),
-                        "the edit did not run: %s" % fold(json.dumps(arm["edit"])))
+        self.assertEqual((arm["edit"] or {}).get("status"), "ok",
+                         "the edit did not run: %s" % fold(json.dumps(arm["edit"])))
         problems = edit_moved_problems("a real edit", arm["before_identity"], arm["after_identity"])
         self.assertEqual(problems, [], "\n".join(problems))
         self.assertNotEqual(arm["before_digest"], arm["after_digest"],
@@ -565,14 +571,14 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
                       "the walk was supposed to come back to frame %d: %r" % (CURSOR_WALK[3], list(seen)))
 
     def test_a_cursor_move_out_of_range_is_still_refused(self):
-        answer = self.out_of_range["answer"]
-        print("[T107] set_frame(%d): ok=%r refused=%r cursor=%r world=%r"
-              % (OUT_OF_RANGE_FRAME, answer.get("ok"), answer.get("refused"),
+        record = self.out_of_range
+        print("[T107] set_frame(%d): error=%r cursor=%r world=%r"
+              % (OUT_OF_RANGE_FRAME, record["error"],
                  (self.out_of_range_after.get("state") or {}).get(CURSOR_CELL),
                  (self.out_of_range_after.get("state") or {}).get(WORLD_CELL)))
-        self.assertFalse(answer.get("ok"), "an out-of-range cursor move was not refused: %s"
-                         % fold(json.dumps(answer)))
-        said = str(answer.get("text") or "") + str(answer.get("traceback") or "")
+        self.assertIsNotNone(record["error"], "an out-of-range cursor move was not refused: %s"
+                             % fold(json.dumps(record["answer"])))
+        said = record["text"]
         named = LIVE_RANGE.search(said)
         self.assertIsNotNone(named, "the refusal does not name the two ends of the range it judged: %s"
                              % fold(json.dumps(answer)))
@@ -586,8 +592,9 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
         self.assertGreater(OUT_OF_RANGE_FRAME, high,
                            "the refusal names a range holding the frame it refused (%d): %s"
                            % (OUT_OF_RANGE_FRAME, fold(said)))
-        self.assertTrue(answer.get("refused"), "the refusal is not marked as a refusal: %s"
-                        % fold(json.dumps(answer)))
+        self.assertEqual(record["error"], "ContextRefusedError",
+                         "the refusal does not come as the refusal class: %s"
+                         % fold(json.dumps(record["answer"])))
         before = self.out_of_range_before.get("state") or {}
         after = self.out_of_range_after.get("state") or {}
         self.assertEqual(after.get(CURSOR_CELL), before.get(CURSOR_CELL),

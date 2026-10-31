@@ -43,7 +43,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from control_port_support import Port, fold, setUpModule  # noqa: E402,F401  setUpModule: 那一份 tmp 根
+from control_port_support import Port, fold, setUpModule, run_code  # noqa: E402,F401  setUpModule: 那一份 tmp 根
 from test_28_gui_screenshot import png_pixels  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 from door_support import door_script  # noqa: E402
@@ -119,7 +119,7 @@ def renderer_problems(label, answer, expected, device_facts=False):
     if (answer or {}).get("exit_code") != 0:
         return ["%s: the request did not run (rc=%r), so which renderer drew the frame cannot be read: %s"
                 % (label, (answer or {}).get("exit_code"),
-                   fold(json.dumps({key: (answer or {}).get(key) for key in ("refusal", "text")})))]
+                   fold(json.dumps({key: (answer or {}).get(key) for key in ("error", "text")})))]
     fields = answer_fields(answer)
     if not fields:
         return ["%s: the answer prints no [OK] render_frame line at all: %s"
@@ -209,7 +209,7 @@ def refusal_problems(label, answer, target):
     if (answer or {}).get("refused") is not True:
         problems.append("%s: the answer does not report itself as a refusal: %s"
                         % (label, fold(json.dumps(answer), 500)))
-    said = str((answer or {}).get("refusal") or "") + " " + str((answer or {}).get("text") or "")
+    said = str((answer or {}).get("text") or "")
     if GPU not in said:
         problems.append("%s: the refusal does not name the renderer it was given: %s" % (label, fold(said, 500)))
     if os.path.isfile(target):
@@ -219,9 +219,31 @@ def refusal_problems(label, answer, target):
 
 
 def loaded_or_stop(answer):
-    if not (answer or {}).get("ok"):
+    if (answer or {}).get("status") != "ok":
         raise AssertionError("the fixture never got loaded, so every arm of this case spins on nothing: %s"
                              % fold(json.dumps(answer)))
+
+
+def entry_answer(port, name, params=None, entry="invoke_operator", with_state=False):
+    """One module entry named once by the script; the cells below are what that script saw."""
+    code = ("try:\n"
+            "    result['answer'] = mmdm.%s(%r, **%r)\n"
+            "except Exception as exc:\n"
+            "    result['error'] = type(exc).__name__\n"
+            "    result['exit_code'] = getattr(exc, 'exit_code', 1)\n"
+            "    result['text'] = str(exc)\n" % (entry, name, dict(params or {})))
+    if with_state:
+        code += "result['state'] = mmdm.invoke_operator('state')['data']\n"
+    seen = (run_code(port.port, "import mmdm\n" + code) or {}).get("result") or {}
+    if "answer" in seen:
+        log = seen["answer"].get("log") or []
+        return {"ok": True, "exit_code": 0, "refused": False, "log": log,
+                "text": "\n".join(str(line) for line in log), "data": seen["answer"].get("data"),
+                "state": seen.get("state") or {}}
+    return {"ok": False, "exit_code": seen.get("exit_code"), "refused": seen.get("exit_code") == 2,
+            "error": seen.get("error"), "log": [], "text": str(seen.get("text") or ""),
+            "state": seen.get("state") or {}}
+
 
 
 class TheWindowRunDrawsWithTheGpuTest(unittest.TestCase):
@@ -236,7 +258,7 @@ class TheWindowRunDrawsWithTheGpuTest(unittest.TestCase):
                                  % fold("\n".join(cls.port.lines)))
         loaded_or_stop(cls.script(
             door_script(MODEL, MOTION) + "mmdm.invoke_operator('set_frame', frame=%d)\n" % FRAME))
-        cls.before = state_of(cls.op("state", {}))
+        cls.before = state_of(cls.op("state", {}, with_state=True))
         #   缺省那一臂（不带 --device）与点名那一臂（--device gpu）都要落到 gpu 上。
         cls.default_path = out_path("the-frame-this-window-draws-by-default.png")
         cls.default_answer = cls.op("render_frame", {"output": cls.default_path})
@@ -248,7 +270,7 @@ class TheWindowRunDrawsWithTheGpuTest(unittest.TestCase):
         cls.gpu_only = cls.op("render_frame", {"output": cls.gpu_only_path})
         cls.cpu_only_path = out_path("the-same-frame-on-the-cpu.png")
         cls.cpu_only = cls.op("render_frame", {"output": cls.cpu_only_path, "device": CPU})
-        cls.after = state_of(cls.op("state", {}))
+        cls.after = state_of(cls.op("state", {}, with_state=True))
 
     @classmethod
     def tearDownClass(cls):
@@ -258,12 +280,11 @@ class TheWindowRunDrawsWithTheGpuTest(unittest.TestCase):
 
     @classmethod
     def script(cls, code):
-        return cls.port.ask_json({"op": "run_script", "script": "import mmdm\n" + code})
+        return run_code(cls.port.port, "import mmdm\n" + code)
 
     @classmethod
-    def op(cls, name, params):
-        return cls.port.ask_json({"op": "run_operator", "operator": name, "context": "invoke",
-                                  "params": dict(params)})
+    def op(cls, name, params, with_state=False):
+        return entry_answer(cls.port, name, params, with_state=with_state)
 
     def picture(self, path):
         self.assertTrue(os.path.isfile(path), "%s is not on disk: %s"
@@ -312,15 +333,14 @@ class TheHostWithoutAGraphicsBackendRefusesTheGpuTest(unittest.TestCase):
         if cls.port.port is None:
             raise AssertionError("the offscreen window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
-        loaded_or_stop(cls.port.ask_json({"op": "run_script", "script": "import mmdm\n"
-                                          + door_script(MODEL, MOTION)
-                                          + "mmdm.invoke_operator('set_frame', frame=%d)\n" % FRAME}))
-        cls.before = state_of(cls.op("state", {}))
+        loaded_or_stop(cls.script(door_script(MODEL, MOTION)
+                                  + "mmdm.invoke_operator('set_frame', frame=%d)\n" % FRAME))
+        cls.before = state_of(cls.op("state", {}, with_state=True))
         cls.target = out_path("must-not-be-written-gpu.png")
         if os.path.isfile(cls.target):
             os.remove(cls.target)
         cls.refusal = cls.op("render_frame", {"output": cls.target, "device": GPU})
-        cls.after = state_of(cls.op("state", {}))
+        cls.after = state_of(cls.op("state", {}, with_state=True))
         cls.cpu_path = out_path("the-same-request-without-the-device.png")
         cls.cpu_answer = cls.op("render_frame", {"output": cls.cpu_path})
 
@@ -331,9 +351,8 @@ class TheHostWithoutAGraphicsBackendRefusesTheGpuTest(unittest.TestCase):
             port.close()
 
     @classmethod
-    def op(cls, name, params):
-        return cls.port.ask_json({"op": "run_operator", "operator": name, "context": "invoke",
-                                  "params": dict(params)})
+    def op(cls, name, params, with_state=False):
+        return entry_answer(cls.port, name, params, with_state=with_state)
 
     def test_this_arm_really_is_a_host_that_cannot_draw_with_the_gpu(self):
         print("[T155] the offscreen window's render device: %r" % (self.before.get("render_device"),))
@@ -344,7 +363,7 @@ class TheHostWithoutAGraphicsBackendRefusesTheGpuTest(unittest.TestCase):
                             " draws with" % (self.before.get("render_device"),))
 
     def test_choosing_the_gpu_is_a_named_refusal_and_leaves_no_picture(self):
-        print("[T155] the refusal: %s" % fold(json.dumps(self.refusal.get("refusal")), 500))
+        print("[T155] the refusal: %s" % fold(json.dumps(self.refusal.get("text")), 500))
         problems = refusal_problems("the offscreen window", self.refusal, self.target)
         self.assertEqual(problems, [], "\n".join(problems))
 
@@ -377,8 +396,7 @@ class TheCommandLineHostStillDrawsWithTheCpuTest(unittest.TestCase):
         cls.host = PortOnAHostWithNoWindow(label="t155-command-line")
         if cls.host.port is None:
             raise AssertionError("the background host opened no control port at all")
-        cls.answer = cls.host.ask_json({"op": "run_operator", "operator": "state",
-                                        "context": "invoke", "params": {}})
+        cls.answer = entry_answer(cls.host, "state", {}, with_state=True)
 
     @classmethod
     def tearDownClass(cls):

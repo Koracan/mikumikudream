@@ -27,6 +27,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 from test_59_window_wiring import gui_environment   # noqa: E402
+from control_port_support import run_code           # noqa: E402
 from test_92_control_port import Port               # noqa: E402
 import hashing                                      # noqa: E402
 import tmp_root                                     # noqa: E402
@@ -65,7 +66,7 @@ def refused_product_markers():
 STATE_CELLS = ("frame", "account_lines", "bones")
 DATA = "data"
 EXIT_CODE = "exit_code"
-REFUSAL = "refusal"
+ERROR = "error"
 TEXT = "text"
 SCRIPT_ENTRY = "python"
 # 拒绝的码是 2，表里定死的，不是从被测代码读出来的
@@ -141,14 +142,6 @@ def one_refusal(fields, key):
         raise AssertionError("the reading %s is not <class> <code> <sentence>: %r" % (key, values[0]))
     sentence = ast.literal_eval(" ".join(parts[2:]))
     return parts[0], int(parts[1]), sentence
-
-
-def strip_label(sentence):
-    text = sentence
-    if text.startswith("[FAIL] "):
-        text = text[len("[FAIL] "):]
-    head, sep, rest = text.partition(": ")
-    return rest if sep and head.endswith(NAME) else text
 
 
 def api_json():
@@ -522,121 +515,66 @@ class TheConsoleHandsOutTheSameShapeTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(self.product), "the console path wrote nothing")
 
 
-SCRIPT_FACE_PROBE = """
-import json
-
-import mmdm
-
-
-def show(tag, call):
-    try:
-        answer = call()
-        data = answer.get("data") if isinstance(answer, dict) else None
-        print("READING_%s %s" % (tag, json.dumps(data, sort_keys=True)))
-    except BaseException as exc:
-        print("FACE_%s %s %s %r" % (tag, type(exc).__name__, getattr(exc, "exit_code", "<none>"),
-                                    str(exc)))
-
-
-show("BYTES", lambda: mmdm.invoke_operator("dump_bones", output=PRODUCT_PATH))
-show("SWITCH_MOTION", lambda: mmdm.invoke_operator("dump_bones", output=SWITCH_PATH, motion="1"))
-show("PIN_WRONG", lambda: mmdm.invoke_operator("dump_bones", output=PIN_PATH, model=OTHER_MODEL_PATH))
-"""
-
-
-def script_face_probe(product, switch_path, pin_path):
-    return (SCRIPT_FACE_PROBE.replace("PRODUCT_PATH", "%r" % product)
-            .replace("SWITCH_PATH", "%r" % switch_path)
-            .replace("PIN_PATH", "%r" % pin_path)
-            .replace("OTHER_MODEL_PATH", "%r" % OTHER_MODEL))
-
-
-class TheControlPortAnswersWithBothHalvesTest(unittest.TestCase):
+class TheNameAnswersThroughTheSessionTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
         cls.port = Port(label="t129-two-paths")
         cls.invoke_product = os_path("port", "invoke.jsonl")
-        cls.execute_product = os_path("port", "execute.jsonl")
-        for path in (cls.invoke_product, cls.execute_product):
-            rm(path)
-        cls.opened = cls.port.ask_json({"op": "run_script",
-                                        "script": "import mmdm\n" + door_script(SESSION_MODEL, SESSION_MOTION)
-                                                  + "mmdm.invoke_operator('set_frame', frame=3)['data']\n"})
-        cls.invoke = cls.port.ask_json({"op": "run_operator", "operator": NAME,
-                                        "params": {OUTPUT: cls.invoke_product},
-                                        "context": "invoke"})
-        cls.execute = cls.port.ask_json({"op": "run_operator", "operator": NAME,
-                                         "params": {"model": SESSION_MODEL, "motion": SESSION_MOTION,
-                                                    "start": "0", "end": "2", OUTPUT: cls.execute_product},
-                                         "context": "execute"})
-        cls.script_product = os_path("port", "script.jsonl")
-        cls.edited_product = os_path("port", "invoke-edited.jsonl")
-        cls.script_edited_product = os_path("port", "script-edited.jsonl")
+        rm(cls.invoke_product)
+        run_code(cls.port.port, "import mmdm\n" + door_script(SESSION_MODEL, SESSION_MOTION)
+                 + "mmdm.invoke_operator('set_frame', frame=3)['data']\n")
+        cls.invoke = cls.asked("result['answer'] = mmdm.invoke_operator(%r, %s=%r)"
+                               % (NAME, OUTPUT, cls.invoke_product))
         cls.switch_product = os_path("port", "switch-motion.jsonl")
         cls.pin_product = os_path("port", "wrong.jsonl")
-        for path in (cls.script_product, cls.edited_product, cls.script_edited_product):
-            rm(path)
-        cls.script_answer = cls.port.ask_json(
-            {"op": "run_script",
-             "script": script_face_probe(cls.script_product, cls.switch_product, cls.pin_product)})
-        cls.script_faces = fields_of(cls.script_answer.get(TEXT) or "")
-        cls.switch_refusal = cls.port.ask_json({"op": "run_operator", "operator": NAME,
-                                                "params": {OUTPUT: cls.switch_product, "motion": "1"},
-                                                "context": "invoke"})
-        cls.pin_refusal = cls.port.ask_json({"op": "run_operator", "operator": NAME,
-                                             "params": {OUTPUT: cls.pin_product, "model": OTHER_MODEL},
-                                             "context": "invoke"})
-        cls.port.ask_json({"op": "run_script",
-                           "script": "import mmdm\n"
-                                     "mmdm.invoke_operator('select_bone', index=0)['data']\n"
-                                     "mmdm.invoke_operator('edit_pose', component=%r, value=%r)['data']\n"
-                                     "mmdm.invoke_operator('keypose', bone=None, frame=3)['data']"
-                                     % (EDIT_COMPONENT, EDIT_VALUE)})
-        cls.invoke_edited = cls.port.ask_json({"op": "run_operator", "operator": NAME,
-                                               "params": {OUTPUT: cls.edited_product},
-                                               "context": "invoke"})
-        cls.script_edited = cls.port.ask_json(
-            {"op": "run_script",
-             "script": "import mmdm\nmmdm.invoke_operator('dump_bones', output=%r)['data']"
-                       % cls.script_edited_product})
+        cls.switch_refusal = cls.asked(cls.catching("mmdm.invoke_operator(%r, %s=%r, motion='1')"
+                                                   % (NAME, OUTPUT, cls.switch_product)))
+        cls.pin_refusal = cls.asked(cls.catching("mmdm.invoke_operator(%r, %s=%r, %s=%r)"
+                                                % (NAME, OUTPUT, cls.pin_product, PIN, OTHER_MODEL)))
 
     @classmethod
     def tearDownClass(cls):
         cls.port.close()
 
+    @classmethod
+    def asked(cls, code):
+        return run_code(cls.port.port, "import mmdm\n" + code).get("result") or {}
+
+    @staticmethod
+    def catching(call):
+        return ("try:\n"
+                "    result['answer'] = %s\n"
+                "except Exception as exc:\n"
+                "    result['error'] = type(exc).__name__\n"
+                "    result['exit_code'] = getattr(exc, 'exit_code', 1)\n"
+                "    result['text'] = str(exc)\n" % call)
+
     def test_the_invoke_answer_carries_a_data_object(self):
-        self.assertEqual(self.invoke.get(EXIT_CODE), 0,
-                         "the port's invoke answer is not green: %s" % fold(json.dumps(self.invoke)))
-        data = self.invoke.get(DATA)
+        self.assertIn("answer", self.invoke,
+                      "the port's invoke call did not run: %s" % fold(json.dumps(self.invoke)))
+        data = self.invoke["answer"].get(DATA)
         self.assertIsInstance(data, dict, "the port's invoke answer has no data object: %s"
                               % fold(json.dumps(self.invoke)))
         self.assertEqual(data.get("frame"), 3, "the port's answer is not about this session's frame: %r" % data)
         self.assertTrue(os.path.isfile(self.invoke_product), "the port's invoke path wrote nothing")
 
-    def test_the_same_command_on_the_two_faces_wrote_the_same_bytes(self):
-        for face, path in (("the port face", self.invoke_product), ("the script face", self.script_product)):
-            self.assertTrue(os.path.isfile(path), "%s wrote nothing" % face)
-        self.assertEqual(hashing.sha256_file(self.script_product), hashing.sha256_file(self.invoke_product),
-                         "one name, two faces, one implementation: the two faces wrote different bytes")
-
-    def test_the_same_refusal_says_the_same_thing_on_the_two_faces(self):
-        for label, tag, answer, product in (
-                ("a switch of the headless path", "SWITCH_MOTION", self.switch_refusal, self.switch_product),
-                ("the model nail", "PIN_WRONG", self.pin_refusal, self.pin_product)):
+    def test_each_refusal_names_the_switch_or_the_nail_and_writes_nothing(self):
+        for label, seen, needle, product in (
+                ("a switch of the headless path", self.switch_refusal, "--motion", self.switch_product),
+                ("the model nail", self.pin_refusal, "--" + PIN, self.pin_product)):
             with self.subTest(case=label):
-                _name, code, sentence = one_refusal(self.script_faces, "FACE_" + tag)
-                port_code = answer.get(EXIT_CODE)
-                self.assertEqual(code, REFUSED_CODE, "%s: the script face answered %s: %s"
-                                 % (label, code, sentence))
-                self.assertEqual(port_code, REFUSED_CODE, "%s: the port face answered %r: %s"
-                                 % (label, port_code, fold(json.dumps(answer))))
-                self.assertEqual(code, port_code, "%s: the two faces report different codes for one and the"
-                                 " same refusal (%s vs %r)" % (label, code, port_code))
-                self.assertEqual(
-                    strip_label(sentence), strip_label(str(answer.get(REFUSAL) or "")),
-                    "%s: the two faces do not say the same sentence (apart from each face's own name):"
-                    " %r vs %r" % (label, sentence, answer.get(REFUSAL)))
+                self.assertEqual(seen.get(EXIT_CODE), REFUSED_CODE,
+                                 "%s: this call answered %r: %s"
+                                 % (label, seen.get(EXIT_CODE), fold(json.dumps(seen))))
+                self.assertIn(seen.get(ERROR), refusal_classes(),
+                              "%s: refused as %s, which is not one of the refusal classes the exit reports"
+                              " (%s)" % (label, seen.get(ERROR), sorted(refusal_classes())))
+                sentence = str(seen.get(TEXT) or "")
+                self.assertIn(needle, sentence, "%s: the refusal does not name what it judged: %r"
+                              % (label, sentence))
+                self.assertIn(NOTHING_DONE, sentence,
+                              "%s: the refusal does not say that nothing was done: %r" % (label, sentence))
                 self.assertFalse(os.path.isfile(product),
                                  "%s: a refused call left a product behind (%s)" % (label, product))
 
