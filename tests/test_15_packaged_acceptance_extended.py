@@ -336,7 +336,9 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
                          "the exit declares %r takes %d value(s) (%s); this criterion handed %d"
                          % (name, len(declared), ", ".join(declared) or "none", len(values)))
         named = "".join(", %s=%r" % (param, value) for param, value in zip(declared, values))
-        code = "import mmdm\nmmdm.invoke_operator(%r%s)['data']\n" % (name, named)
+        # 那一段脚本的全局 result 才是答案带回来的那一格：光算一下 ['data'] 什么都不留下，
+        # 于是每一次读数都读成 {}（"真窗口答得出"就永远为假，而不是被它自己判出来）。
+        code = "import mmdm\nresult = mmdm.invoke_operator(%r%s)['data']\n" % (name, named)
         # 带 Windows 路径的代码走 stdin 不走命令行：msys 会把成对反斜杠并成一个。
         return self.call_ok(["run", "--"], stdin=code.encode("utf-8"))
 
@@ -358,14 +360,23 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
 
 
     def test_the_shim_reaches_that_window(self):
-        # 会话状态里没有「有没有窗口」那一格：要问宿主，真窗口答得出、离屏空壳按缺窗口具名拒绝。
+        # 会话状态里没有「有没有窗口」那一格：要问宿主。这一份包装里那台上映的是真窗口（QPA=windows），
+        # 所以读窗口那条算子答得出它自己那几格；离屏空壳走的是**另一条路**——同一个名字按「要有窗口」
+        # 具名拒绝、rc 非零（不是"答一个空的 data"）。于是这里判那几格，不用「非空」把两种结局混成一句。
         _state_proc, state = self.call_operator("state")
         self.assertNotIn("has_window", state,
                          "the session state document still carries the window cell: %r" % state)
         _window_proc, window = self.call_operator("window")
-        self.assertTrue(window,
-                        "the window this criterion drives is not a real window (offscreen answers nothing): %r"
-                        % (window,))
+        self.assertIsInstance(window, dict, "the window reading is not one block: %r" % (window,))
+        self.assertIs(window.get("has_window"), True,
+                      "the window reading did not say this host has a real window: %r (an offscreen shell"
+                      " refuses this name instead of answering, so a missing cell here is neither)"
+                      % (window,))
+        for cell in ("width", "height", "viewport_height", "time_view_height"):
+            self.assertGreater(int(window.get(cell) or 0), 0,
+                               "the window reading's %s is %r: a real window has pixels, and this criterion"
+                               " drives one (offscreen answers no such reading at all)"
+                               % (cell, window.get(cell)))
         proc, result = self.call_ok(["run", "import mmdm\nresult = mmdm.invoke_operator('state')['data']['frame']\n"])
         self.assertFalse(proc.stderr.decode("utf-8", "replace").strip(),
                          "the shim reached no window (it said: %s)"
@@ -410,9 +421,27 @@ class TheAgentFrontEndIsNotOptionalTest(unittest.TestCase):
             run_bash_shim(tree, ["status"], self.work)
         self.assertIn("%s/%s" % (common.MCP_DIR, MCP_SHIM), str(caught.exception),
                       "the failure has to name the shim it looked for: %s" % caught.exception)
-        proc = run_bash_shim(self.stage, ["list"], self.work)
-        self.assertEqual(proc.returncode, 0, "after restoring it has to turn green: %s"
-                         % proc.stderr.decode("utf-8", "replace")[-300:])
+        # 「放回去就绿」：用仍然存在的那个动词证明这扇前门真的驱动得动一台宿主 —— 一台后台宿主
+        # （数据根在包外）、run 一小段代码（rc=0 且那句 result 就在 stdout 上）、再按那条手势收掉它。
+        # 只要退出码的 --help 证明不了这件事。
+        data = os.path.join(self.tmp, "host")
+        os.makedirs(data, exist_ok=True)
+        cli = os.path.join(self.stage, common.CLI_PACKAGE_NAME)
+        env = shim_env({"MMDM_DATA_DIR": data})
+        start_rc, start_out, start_err = check_portable.run_the_packaged_cli(cli, ["--session", "start"],
+                                                                           self.work, env=env)
+        try:
+            self.assertEqual(start_rc, 0, "the packaged command line program did not hold a session (%s):"
+                             " without one there is nothing for the shim to drive"
+                             % (start_err or start_out)[-300:])
+            proc = run_bash_shim(self.stage, ["run", "--"], self.work, data_dir=data,
+                                 stdin=b"result = {'restored': True}\n")
+            self.assertEqual(proc.returncode, 0, "after restoring it has to turn green: %s"
+                             % proc.stderr.decode("utf-8", "replace")[-300:])
+            self.assertEqual(json.loads(proc.stdout.decode("utf-8")), {"restored": True},
+                             "the restored shim ran but handed no result back: %r" % proc.stdout[-200:])
+        finally:
+            check_portable.run_the_packaged_cli(cli, ["--session", "stop"], self.work, env=env)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
