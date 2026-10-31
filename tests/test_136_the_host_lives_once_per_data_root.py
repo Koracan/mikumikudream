@@ -5,6 +5,8 @@
 
 票 14（文本 / i18n）：删了判词 needle（2 of the two starts）；两条并发的 start 只留一条 start 行、
 problems 非空仍在判。重新立的条件：判词变成一格读数。
+票 03 削过：stop 那条不再判排队请求各拿一句具名拒绝（stop 不再往线上发请求，排队那两条的连接随进程
+一起断掉）；留下的是「宿主线程被一条被按住的导出占住时，stop 仍按端口文件里的进程号把它收掉」。
 """
 # -*- coding: utf-8 -*-
 import contextlib
@@ -574,7 +576,7 @@ class TheStaleFileTest(unittest.TestCase):
 
 
 
-class TheExitClearsTheQueueTest(unittest.TestCase):
+class TheExitAndTheBusyHostTest(unittest.TestCase):
 
     def test_the_exit_refuses_every_queued_request_by_name(self):
         data = a_data_root("exit-clears-the-queue")
@@ -628,8 +630,8 @@ class TheExitClearsTheQueueTest(unittest.TestCase):
                 process_identity.collect(host.identity)
                 await_gone(host.pid)
 
-    def test_stop_takes_that_host_down_with_two_requests_waiting(self):
-        data = a_data_root("stop-clears-the-queue")
+    def test_stop_takes_that_busy_host_down_by_its_process(self):
+        data = a_data_root("stop-a-busy-host")
         hold = a_hold_dir(data, "hold")
         host = start_a_host(data, env=environment(MMDM_DATA_DIR=data, MMDM_EXPORT_HOLD=hold))
         long_one = Talker(host.port)
@@ -645,14 +647,22 @@ class TheExitClearsTheQueueTest(unittest.TestCase):
                             "have parked at all: %s" % fold(json.dumps(the_state)))
             stopped = stop_the_host(data)
             self.assertEqual(stopped.returncode, 0,
-                             "--session stop reported rc=%d while it cleared the queue: stdout=%r "
+                             "--session stop reported rc=%d while the host's thread was busy: stdout=%r "
                              "stderr=%r" % (stopped.returncode, fold(stopped.stdout),
                                             fold(stopped.stderr)))
-            for index, talker in enumerate(queued):
-                problems = cleared_refusal_problems(talker.read(), "run_operator")
-                self.assertEqual(problems, [], "queued request %d:\n%s" % (index, "\n".join(problems)))
+            lines = [line for line in session_lines(stopped.stdout) if line["verb"] == "stop"]
+            self.assertEqual(len(lines), 1, "stop printed %d stop lines: %r"
+                             % (len(lines), fold(stopped.stdout)))
+            self.assertEqual(lines[0]["fields"].get("exit_code"), "0",
+                             "the stop line says exit_code=%r: the judgement was that the host went down"
+                             % lines[0]["fields"].get("exit_code"))
+            self.assertEqual(int(lines[0]["fields"].get("port", 0)), host.port,
+                             "the stop line names port %r while start printed %r"
+                             % (lines[0]["fields"].get("port"), host.port))
             self.assertTrue(await_gone(host.pid),
                             "pid %d is still in the process list after --session stop" % host.pid)
+            self.assertFalse(port_answers(host.port),
+                             "127.0.0.1:%d still answers after --session stop" % host.port)
             self.assertFalse(os.path.exists(published_file(data)),
                              "the host went down and left %s behind" % published_file(data))
         finally:
@@ -754,11 +764,11 @@ def block_partition():
         block("exit-clears-the-queue",
               "退出时清队列：两条真的排在那条长活后面的请求各拿一句具名拒绝，那条长活自己的答案照样"
               "送到，而宿主真的走了。那条长活是一次**被按住的导出**（$MMDM_EXPORT_HOLD）—— 这一块"
-              "自己一份数据根与那一台宿主，与另外四块不相交（--session stop 那一条是同一个形状的"
-              "第二次，等的是同一个可判事件）。",
-              TheExitClearsTheQueueTest.test_the_exit_refuses_every_queued_request_by_name,
-              TheExitClearsTheQueueTest.test_stop_takes_that_host_down_with_two_requests_waiting,
-              TheExitClearsTheQueueTest.test_two_requests_get_their_own_answers_when_nobody_is_leaving,
+              "自己一份数据根与那一台宿主，与另外四块不相交。按进程号收掉的那一条不再往线上发请求，"
+              "所以排队那两条不拿答案：它判的是宿主真的不在、端口不再答、文件不在。",
+              TheExitAndTheBusyHostTest.test_the_exit_refuses_every_queued_request_by_name,
+              TheExitAndTheBusyHostTest.test_stop_takes_that_busy_host_down_by_its_process,
+              TheExitAndTheBusyHostTest.test_two_requests_get_their_own_answers_when_nobody_is_leaving,
 ),
 
         block("kill-still-clears-it",

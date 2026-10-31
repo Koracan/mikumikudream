@@ -84,7 +84,7 @@ void print_usage(std::ostream &os) {
           "  mmdm --api-json                      the registry as machine-readable JSON (reads it, runs nothing)\n"
           "  mmdm --data-dir                       where portable data goes (creates it), and why\n"
           "  mmdm --session start [--port <n>]    start a background host; it prints the port and the pid\n"
-          "  mmdm --session stop                  ask the host this data root published to go down\n"
+          "  mmdm --session stop                  end the background host this data root published, and its file\n"
           "\n"
           "(--help only reads the operator registry; it never executes an operator)\n"
           "\n";
