@@ -398,6 +398,10 @@ struct ControlFacts {
     long long abandoned = 0;
 };
 
+//  这一格只由清队那条路写：当前这一跑是被谁打断的（kill / 宿主被叫停）。答案组装读它，不另猜。
+
+enum class ScriptKiller { Nobody, Kill, Quit };
+
 struct ClearedWork {
     RunningRequest victim;
     long long cleared = 0;
@@ -474,6 +478,8 @@ bool a_new_shape_request(const std::string &text);
 bool a_new_shape_request_in_a_head(const std::string &head);
 ScriptAnswer script_answer_of(const mmdm::ScriptReport &report);
 std::string script_answer_json(const ScriptAnswer &answer);
+std::string the_interrupted_line(ScriptKiller killer);
+std::string the_dropped_from_the_queue_line(ScriptKiller killer);
 bool control_request_takes(const std::string &op, const std::string &field);
 bool declares_data_answer(const std::string &name);
 bool declares_edit_writes(const std::string &name);
@@ -533,6 +539,7 @@ struct ControlPort::Impl {
     std::deque<PendingRequest> refusals;
     std::deque<FinishedAnswer> finished;
     RunningRequest running;
+    ScriptKiller killed_by = ScriptKiller::Nobody;
     std::atomic<bool> quit_requested{false};
     bool quit_answered = false;
     unsigned long long quit_sequence = 0;
@@ -582,12 +589,13 @@ struct ControlPort::Impl {
     void mark_the_quit_answer_as_out(unsigned long long sequence);
     void deliver_on_wire(unsigned long long sequence, const std::string &body);
     PortOutcome do_status(const PendingRequest &item);
-    ClearedWork clear_the_running_one_and_the_queue(const std::string &why, ControlFacts *facts);
+    ClearedWork clear_the_running_one_and_the_queue(const std::string &why, ScriptKiller killer, ControlFacts *facts);
     PortOutcome do_quit(const PendingRequest &item, ControlFacts *facts);
     PortOutcome do_kill(const PendingRequest &item, ControlFacts *facts);
     void answer_control_request(const std::string &text, const PendingRequest &item);
     void hand_a_new_request_over(const std::string &text, bool overflow, const PendingRequest &item);
     void answer_a_new_request_error(unsigned long long sequence, const std::string &message);
+    void answer_a_kill(const PendingRequest &item);
     void run_the_code_request(const PendingRequest &item);
     void finish_a_code_request(const PendingRequest &item, const std::string &body);
     PortOutcome run_request(const std::string &text);

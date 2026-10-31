@@ -912,6 +912,12 @@ WINDOW_COLD_START_BUDGETS = {
         " host is a background host (mmdm.exe --session start), which costs this row no window at all. The"
         " second family starts no window: the help, the machine-readable exit and the two documents it"
         " renders are all the command line program's"),
+    "test_383_the_kill_reaches_a_stuck_host": (1, "the modal gate is the ONE launch here: the dialog the"
+        " product puts up itself exists only in the window program, and what is read is that a request sent"
+        " while it is up waits in the queue and runs once it closes. Everything else this module judges (the"
+        " kill answering through an endless loop, the requests it drops out of the queue, the answer when"
+        " nothing is running) is one background host's own session (mmdm.exe --session start), which costs"
+        " this row no window at all"),
 }
 
 WINDOWLESS_HOST_MODULES = {
@@ -1594,6 +1600,12 @@ WINDOW_HOST_REASONS = {
         " the painted rows and the counters test_370 reads), because a forged control would prove nothing about"
         " what test_370 measures: the one launch is that reading, and every doctored arm is arithmetic over a copy"
         " of it",
+    "test_383_the_kill_reaches_a_stuck_host": "[window-run] the modal gate is this module's window arm:"
+        " a dialog in front of the session exists only in the window program, so the reading that a request"
+        " sent while it is up waits in the queue (and runs after it closes) can be taken nowhere else. The"
+        " other arms are one background host's session: an endless loop on its thread, the kill that answers"
+        " through it, the requests it drops out of the queue and the answer when nothing is running - that"
+        " host has no window at all",
     "test_382_the_phase_table_is_a_reading_operator": "[window-run] what one arm judges is that the module"
         " entry and the port's own phases request answer one ledger, and that bracket is one process's own"
         " readings (the port's request, a script's call of the operator, the port's request again), so the"

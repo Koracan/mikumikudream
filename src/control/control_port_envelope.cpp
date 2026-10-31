@@ -551,6 +551,27 @@ ScriptAnswer script_answer_of(const mmdm::ScriptReport &report) {
     return answer;
 }
 
+//  一行点名是谁打断的：与脚本自己抛异常时那一行（异常类型 + 抛出位置）分开，两种答案读起来不一样。
+
+std::string the_interrupted_line(ScriptKiller killer) {
+    const std::string by = killer == ScriptKiller::Kill
+                               ? std::string("a kill")
+                               : (killer == ScriptKiller::Quit ? std::string("the host being asked to go down")
+                                                               : std::string("an interpreter interrupt"));
+    return "this run was interrupted by " + by +
+           ": an interpreter interrupt was raised while it was running and the run stopped on that, so this "
+           "is not a failure of the script's own (the traceback in stderr ends where the interrupt stopped it)";
+}
+
+std::string the_dropped_from_the_queue_line(ScriptKiller killer) {
+    const std::string by = killer == ScriptKiller::Kill
+                               ? std::string("a kill")
+                               : (killer == ScriptKiller::Quit ? std::string("the host being asked to go down")
+                                                               : std::string("an interrupt"));
+    return "this request was dropped from the queue by " + by +
+           " before it could run; its code never ran, so this error is not the script's own fault";
+}
+
 std::string script_answer_json(const ScriptAnswer &answer) {
     std::string out = "{";
     out += json::quote("status") + ":" + json::quote(answer.ok ? "ok" : "error");
