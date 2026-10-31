@@ -257,6 +257,9 @@ void ControlPort::Impl::run_the_code_request(const PendingRequest &item) {
         report = code_interpreter->run_fresh(item.text);
     }
     clear_session_access();
+    //  脚本可能改过编辑数据：旧的 run_operator 门跑完会替它刷一次，这一段自己补上同一次刷新。
+    if (session != nullptr && report.wrote_edits)
+        session->refresh_after_edit();
     if (session != nullptr) {
         const mmdm::ScriptRecordLine line = mmdm::script_record_line(item.text, report);
         session->note_console(line.code, line.verdict, line.judged_yes);

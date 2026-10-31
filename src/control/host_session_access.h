@@ -20,6 +20,8 @@ class HostSessionAccess final : public mmdm::SessionAccess {
     void borrow_interaction_context(const std::string &operator_name, mmdm::InteractionContext *context) override;
     mmdm::CallStatus run_the_operator(const std::string &operator_name, const mmdm::Params &params,
                                       mmdm::OperatorResult &out, std::string *problem) override;
+    void begin_an_edit_gesture(const std::string &operator_name) override;
+    void end_an_edit_gesture() override;
 
     mmdm::UiAskAnswer ask_choice(const std::string &question, const std::vector<std::string> &options) override;
     mmdm::UiAskAnswer ask_path(const std::string &kind) override;
@@ -27,6 +29,7 @@ class HostSessionAccess final : public mmdm::SessionAccess {
   private:
     mmdm::gui::AppSession &session_;
     HostView *view_ = nullptr;
+    std::unique_ptr<mmdm::gui::EditGesture> gesture_;
 };
 
 }

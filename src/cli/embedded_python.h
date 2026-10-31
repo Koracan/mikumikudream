@@ -89,6 +89,10 @@ class SessionAccess {
     virtual mmdm::CallStatus run_the_operator(const std::string &operator_name, const mmdm::Params &params,
                                               mmdm::OperatorResult &out, std::string *problem);
 
+    //  一条声明写回编辑数据的算子，一次调用就是一次撤销：借出会话的一方在这里开一层 gesture，模块入口只管调。
+    virtual void begin_an_edit_gesture(const std::string &) {}
+    virtual void end_an_edit_gesture() {}
+
     virtual UiAskAnswer ask_choice(const std::string &question, const std::vector<std::string> &options) = 0;
     virtual UiAskAnswer ask_path(const std::string &kind) = 0;
 };
@@ -98,6 +102,9 @@ mmdm::CallStatus run_the_operator_here(SessionAccess *access, const std::string 
 
 void set_session_access(SessionAccess *access);
 void clear_session_access();
+
+//  记下"这一跑有一条声明写回编辑数据的算子跑过"：落点只有模块入口那一处，读的人是这一次执行收尾。
+void note_a_script_wrote_edits();
 
 SessionAccess *bound_session_access();
 
@@ -124,6 +131,10 @@ struct ScriptReport {
 
     //  这一条是打断结束的：宿主在它跑着的时候收到过一次打断，而它最后停在未捕获的异常上。
     bool interrupted = false;
+
+    //  这一跑里至少有一条声明写回编辑数据的算子真的跑过（模块入口那一处落，判据是那条声明与 Ran）：
+    //  脚本自己改过会话，跑完之后会话必须重算一次派生格。
+    bool wrote_edits = false;
 
     std::size_t account_before = 0;
     std::size_t account_after = 0;

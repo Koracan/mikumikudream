@@ -19,6 +19,25 @@ PyObject *g_invalid_params_error = nullptr;
 PyObject *g_unknown_operator_error = nullptr;
 PyObject *g_context_refused_error = nullptr;
 
+//  一次调用一层撤销：借出会话的一方决定这一层怎么开，这里只保证算子抛异常时也收得掉。
+
+class TheEditGesture {
+  public:
+    TheEditGesture(SessionAccess *access, const std::string &operator_name) : access_(access) {
+        if (access_ != nullptr)
+            access_->begin_an_edit_gesture(operator_name);
+    }
+    ~TheEditGesture() {
+        if (access_ != nullptr)
+            access_->end_an_edit_gesture();
+    }
+    TheEditGesture(const TheEditGesture &) = delete;
+    TheEditGesture &operator=(const TheEditGesture &) = delete;
+
+  private:
+    SessionAccess *access_ = nullptr;
+};
+
 }
 
 PyObject *g_refusal_types = nullptr;
@@ -397,6 +416,9 @@ PyObject *run_operator_from_python(PyObject *args, PyObject *kwargs) {
     case CallStatus::Ran:
         break;
     }
+    const Operator *the_operator = Registry::instance().find(name);
+    if (the_operator != nullptr && the_operator->declaration.writes_edit_data)
+        note_a_script_wrote_edits();
     if (result.refused) {
         raise_refusal(g_context_refused_error, name, result);
         return nullptr;
@@ -430,9 +452,14 @@ PyObject *py_invoke_operator(PyObject *, PyObject *args, PyObject *kwargs) {
 
     OperatorResult result;
     std::string problem;
-    const CallStatus status = g_session_access != nullptr
-                                  ? g_session_access->run_the_operator(name, params, result, &problem)
-                                  : run_the_operator_here(nullptr, name, params, result, &problem);
+    const Operator *the_operator = Registry::instance().find(name);
+    const bool writes_edits = the_operator != nullptr && the_operator->declaration.writes_edit_data;
+    CallStatus status = CallStatus::Ran;
+    {
+        const TheEditGesture gesture(writes_edits ? g_session_access : nullptr, name);
+        status = g_session_access != nullptr ? g_session_access->run_the_operator(name, params, result, &problem)
+                                             : run_the_operator_here(nullptr, name, params, result, &problem);
+    }
     switch (status) {
     case CallStatus::UnknownOperator:
         raise_refusal(g_unknown_operator_error, name, result);
@@ -456,6 +483,8 @@ PyObject *py_invoke_operator(PyObject *, PyObject *args, PyObject *kwargs) {
     case CallStatus::Ran:
         break;
     }
+    if (writes_edits)
+        note_a_script_wrote_edits();
     if (result.refused) {
         raise_refusal(g_context_refused_error, name, result);
         return nullptr;
