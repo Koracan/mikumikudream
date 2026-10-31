@@ -35,8 +35,6 @@ constexpr int kStartWaitMs = 5000;
 
 constexpr int kStopWaitMs = 10000;
 
-constexpr int kPollMs = 50;
-
 constexpr int kClaimAttempts = 20;
 constexpr int kClaimWaitMs = 1000;
 constexpr int kClaimPollMs = 50;
@@ -178,20 +176,6 @@ PortExchange exchange_with_the_host(int port, const std::string &request) {
 
 // 判活只认连一次问答、收到本方协议号；读不回来就判否，不猜活着。
 
-bool it_has_gone_away(int port) {
-    SOCKET probe = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (probe == INVALID_SOCKET)
-        return false;
-    sockaddr_in target{};
-    target.sin_family = AF_INET;
-    target.sin_port = htons(static_cast<u_short>(port));
-    ::inet_pton(AF_INET, control_port_loopback_address(), &target.sin_addr);
-    const int connected = ::connect(probe, reinterpret_cast<sockaddr *>(&target), sizeof(target));
-    const int failure = connected == 0 ? 0 : ::WSAGetLastError();
-    ::closesocket(probe);
-    return failure == WSAECONNREFUSED;
-}
-
 std::string join_path(const std::string &dir, const std::string &name) {
     if (dir.empty())
         return std::string();
@@ -317,6 +301,18 @@ std::wstring wide_path(const std::string &utf8) {
         return std::wstring();
     std::wstring out(static_cast<std::size_t>(size), L'\0');
     ::MultiByteToWideChar(CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), out.data(), size);
+    return out;
+}
+
+std::string narrow_text(const std::wstring &utf16) {
+    if (utf16.empty())
+        return std::string();
+    const int size =
+        ::WideCharToMultiByte(CP_UTF8, 0, utf16.data(), static_cast<int>(utf16.size()), nullptr, 0, nullptr, nullptr);
+    if (size <= 0)
+        return std::string();
+    std::string out(static_cast<std::size_t>(size), '\0');
+    ::WideCharToMultiByte(CP_UTF8, 0, utf16.data(), static_cast<int>(utf16.size()), out.data(), size, nullptr, nullptr);
     return out;
 }
 
@@ -850,87 +846,148 @@ int start_the_host(const SessionGesture &gesture) {
     return mmdm::exit_code_refused();
 }
 
-int stop_the_host() {
-    const SocketWorld sockets;
-    if (!sockets.ready) {
-        refuse("--session stop: the socket library did not start (WSAStartup failed); nothing was done");
-        return mmdm::exit_code_refused();
-    }
+enum class ProcessHere { Gone, Ours, AnotherProgram, Unreadable };
 
-    const HostLook here = look_for_the_host();
-    if (here.state == HostHere::NoRoot || here.state == HostHere::Unreadable) {
-        refuse(std::string("--session stop: ") + here.why + "; nothing was done");
-        return mmdm::exit_code_refused();
-    }
-    if (here.state == HostHere::NoFile) {
-        refuse("--session stop: no host is serving this data root (there is no " + here.path +
-               "), so there was nothing to ask; nothing was done");
-        return mmdm::exit_code_refused();
-    }
-    if (here.state == HostHere::Stale) {
-        refuse("--session stop: " + stale_file_text(here) + "; no host was asked to do anything; nothing was done");
-        return mmdm::exit_code_refused();
-    }
-    const int port = here.port;
+struct ProcessLook {
+    ProcessHere state = ProcessHere::Gone;
+    HANDLE handle = nullptr;
+    std::string image;
+    unsigned long why = 0;
+};
 
-    const PortExchange exchange = exchange_with_the_host(port, "{\"op\":\"quit\"}");
-    if (!exchange.connected) {
-        refuse("--session stop: " + exchange.problem + " (no host was asked to do anything; nothing was done)");
-        return mmdm::exit_code_refused();
-    }
-    if (!exchange.answered) {
-        refuse("--session stop: " + exchange.problem +
-               " (the quit request was not answered, so nothing can be said about that host; nothing "
-               "was done)");
-        return mmdm::exit_code_refused();
-    }
+bool same_path(const std::wstring &one, const std::wstring &other) {
+    if (one.empty() || other.empty())
+        return false;
+    return ::CompareStringOrdinal(one.c_str(), -1, other.c_str(), -1, TRUE) == CSTR_EQUAL;
+}
 
-    std::string answer_code_text;
-    const long long answer_code = json_field_of(exchange.body, "exit_code", &answer_code_text)
-                                      ? std::strtoll(answer_code_text.c_str(), nullptr, 10)
-                                      : -1;
-    if (answer_code == mmdm::exit_code_refused()) {
-        std::string said;
-        json_field_of(exchange.body, "refusal", &said);
-        std::string line =
-            "--session stop: the host at " + std::string(control_port_loopback_address()) + ":" + std::to_string(port) +
-            " did not take itself down: " + (said.empty() ? std::string("it refused this request") : said);
-        if (said.find("nothing was done") == std::string::npos)
-            line += "; nothing was done";
-        refuse(line);
-        return mmdm::exit_code_refused();
+ProcessLook look_for_the_published_process(long long pid) {
+    ProcessLook look;
+    if (pid <= 0 || pid > 0xFFFFFFFFll) {
+        look.state = ProcessHere::Gone;
+        return look;
     }
-
-    const long long deadline = now_ms() + kStopWaitMs;
-    bool gone = false;
-    for (;;) {
-        if (it_has_gone_away(port)) {
-            gone = true;
-            break;
-        }
-        if (now_ms() >= deadline)
-            break;
-        std::this_thread::sleep_for(std::chrono::milliseconds(kPollMs));
+    look.handle = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | SYNCHRONIZE, FALSE,
+                                static_cast<DWORD>(pid));
+    if (look.handle == nullptr) {
+        look.why = ::GetLastError();
+        look.state = look.why == ERROR_INVALID_PARAMETER ? ProcessHere::Gone : ProcessHere::Unreadable;
+        return look;
     }
+    std::vector<wchar_t> buffer(1024);
+    DWORD size = static_cast<DWORD>(buffer.size());
+    if (!::QueryFullProcessImageNameW(look.handle, 0, buffer.data(), &size)) {
+        look.why = ::GetLastError();
+        look.state = ProcessHere::Unreadable;
+        ::CloseHandle(look.handle);
+        look.handle = nullptr;
+        return look;
+    }
+    const std::wstring image(buffer.data(), size);
+    look.image = narrow_text(image);
+    if (same_path(image, this_executable())) {
+        look.state = ProcessHere::Ours;
+        return look;
+    }
+    look.state = ProcessHere::AnotherProgram;
+    ::CloseHandle(look.handle);
+    look.handle = nullptr;
+    return look;
+}
 
-    bool file_removed = false;
-    if (gone)
-        file_removed = remove_the_port_file(here.path, here.port, here.pid);
+std::string stale_process_text(const PortFile &file, bool removed) {
+    return "the port file " + file.path + " named " + std::string(control_port_loopback_address()) + ":" +
+           std::to_string(file.port) + " (pid " + std::to_string(file.pid) + "), and pid " + std::to_string(file.pid) +
+           " is not in the process list; that stale file was " +
+           (removed ? std::string("removed") : std::string("not removed (deleting it failed)")) +
+           " instead of being trusted";
+}
 
+std::string stop_line(const std::string &address, int port, long long pid, bool gone) {
     std::string line = kStopLineTag;
-    line += "address=" + std::string(control_port_loopback_address());
+    line += "address=" + address;
     line += " port=" + std::to_string(port);
     line += " protocol=" + std::string(control_port_protocol());
+    line += " pid=" + std::to_string(pid);
     line += " authentication=none";
     line += " exit_code=" + std::to_string(gone ? 0 : 1);
     line += " reason=";
     line += '"';
-    line += gone ? "the host this data root published was asked by name to exit (op=quit) and the "
-                   "port stopped answering"
-                 : "the host answered the quit request but the port did not stop answering within " +
+    line += gone ? "the process this data root published was ended by pid and is no longer in the process list"
+                 : "the process this data root published was asked to end and was still in the process list "
+                   "within " +
                        std::to_string(kStopWaitMs) + " ms";
     line += '"';
-    say(line);
+    return line;
+}
+
+int stop_the_host() {
+    const PortFile file = read_the_port_file();
+    if (file.path.empty()) {
+        refuse("--session stop: " +
+               (file.problem.empty() ? std::string("this program reports no portable data root, so there is "
+                                                   "nowhere a host could have published itself")
+                                     : file.problem) +
+               "; nothing was done");
+        return mmdm::exit_code_refused();
+    }
+    if (!file.exists) {
+        refuse("--session stop: no host is serving this data root (there is no " + file.path +
+               "), so there was nothing to end; nothing was done");
+        return mmdm::exit_code_refused();
+    }
+    if (!file.readable) {
+        refuse("--session stop: " + file.problem + "; nothing was done");
+        return mmdm::exit_code_refused();
+    }
+    const int port = file.port;
+    const long long pid = file.pid;
+    if (pid <= 0) {
+        refuse("--session stop: the port file " + file.path + " names " + std::string(control_port_loopback_address()) +
+               ":" + std::to_string(port) +
+               " but no pid, so there is no process this gesture could end; nothing was done");
+        return mmdm::exit_code_refused();
+    }
+
+    ProcessLook there = look_for_the_published_process(pid);
+    if (there.state == ProcessHere::Gone) {
+        const bool removed = std::remove(file.path.c_str()) == 0;
+        refuse("--session stop: " + stale_process_text(file, removed) + "; nothing was done");
+        return mmdm::exit_code_refused();
+    }
+    if (there.state == ProcessHere::Unreadable) {
+        refuse("--session stop: the port file " + file.path + " names pid " + std::to_string(pid) +
+               ", which cannot be read as a running process (Win32 error " + std::to_string(there.why) +
+               "); nothing was done");
+        return mmdm::exit_code_refused();
+    }
+    if (there.state == ProcessHere::AnotherProgram) {
+        const std::string image = there.image;
+        refuse("--session stop: the port file " + file.path + " named " + std::string(control_port_loopback_address()) +
+               ":" + std::to_string(port) + " (pid " + std::to_string(pid) + "), and that pid is " + image +
+               ", which is not this program; this gesture ends only the background host this program starts, "
+               "and a host with a window lives until that window closes; nothing was done");
+        return mmdm::exit_code_refused();
+    }
+
+    const bool ended = ::TerminateProcess(there.handle, 1) != 0;
+    const unsigned long end_problem = ended ? 0 : ::GetLastError();
+    bool gone = ended && ::WaitForSingleObject(there.handle, static_cast<DWORD>(kStopWaitMs)) == WAIT_OBJECT_0;
+    const bool already_gone = !ended && ::WaitForSingleObject(there.handle, 0) == WAIT_OBJECT_0;
+    ::CloseHandle(there.handle);
+    there.handle = nullptr;
+    if (!ended && !already_gone) {
+        refuse("--session stop: the process this data root published (pid " + std::to_string(pid) +
+               ") could not be ended (Win32 error " + std::to_string(end_problem) + "); nothing was done");
+        return mmdm::exit_code_refused();
+    }
+    gone = gone || already_gone;
+
+    bool file_removed = false;
+    if (gone)
+        file_removed = remove_the_port_file(file.path, port, pid);
+
+    say(stop_line(control_port_loopback_address(), port, pid, gone));
     if (gone && !file_removed) {
         const PortFile still_there = read_the_port_file();
         if (still_there.exists) {

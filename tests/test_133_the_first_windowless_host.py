@@ -3,6 +3,8 @@
 行数与键集合这一族（票 05 补判）：数出来的东西留在原样 —— 这里的「恰好 N 行」判的是「读数少了一条」这件坏法，行数多了不是合法改动会做的事；把字面量换成地板的做法试过，是放宽，已退回。
 票 09 削过：删了4 条只做反证；留下的二十七条判的是无窗口宿主起停、端口声明、闸与号。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
 票 15a 削过：共享的 refusal helper 不再要求 stderr 里有 "nothing was done"；rc=2 与 stdout 空仍在判。
+票 03 削过：删了「只答不退的 quit 让 --session stop 等满 10 s 报判定为否」那一条 —— stop 不再发请求，
+那条读数判的是线上的一条答复，不是停宿主这件事；留下的「stop 之后 pid 不在、端口不再答」仍在判。
 """
 import contextlib
 import json
@@ -541,38 +543,6 @@ class TheBoundedWaitTest(unittest.TestCase):
 
 
 
-class TheQuitReallyGoesTest(unittest.TestCase):
-
-    def test_an_answer_only_quit_reads_as_ran_but_judged_no(self):
-        data = a_data_root("quit-really-goes")
-        env = environment(MMDM_CONTROL_PORT_QUIT_FAULT="answer-only", MMDM_DATA_DIR=data)
-        with a_running_host(env=env) as host:
-            proc = host.stop(env=env)
-            self.assertEqual(proc.returncode, 1,
-                             "with an answer-only quit, --session stop reported rc=%d (it ran and the "
-                             "judgement is no = 1): stdout=%r stderr=%r"
-                             % (proc.returncode, fold(proc.stdout), fold(proc.stderr)))
-            lines = [line for line in session_lines(proc.stdout) if line["verb"] == "stop"]
-            self.assertEqual(len(lines), 1, "stop printed %d stop lines: %r"
-                             % (len(lines), fold(proc.stdout)))
-            self.assertEqual(lines[0]["fields"].get("exit_code"), "1",
-                             "the stop line says exit_code=%r while the process code is 1"
-                             % lines[0]["fields"].get("exit_code"))
-            self.assertTrue(port_answers(host.port),
-                            "127.0.0.1:%d stopped answering although the quit was only answered"
-                            % host.port)
-            self.assertTrue(process_image_name(host.pid),
-                            "pid %d is gone although the quit was only answered" % host.pid)
-            self.assertTrue(os.path.isfile(published_file(data)),
-                            "the port file of a host that is still up was removed: %s"
-                            % published_file(data))
-            outcome, why = process_identity.collect(host.identity)
-            self.assertEqual(outcome, process_identity.COLLECTED,
-                             "the host was not collected by identity after the answer-only arm (%s): %s"
-                             % (outcome, why))
-            self.assertTrue(await_gone(host.pid),
-                            "pid %d could not be collected after the answer-only arm" % host.pid)
-
 
 
 
@@ -978,11 +948,6 @@ def block_partition():
               " 5 s 的界到点，然后读它收掉的那个 pid 与那个端口。它与另外三块不相交（自己的进程、"
               "自己的端口），而且是这一族里唯一的**地板**（等一个界，与负载无关）。",
               TheBoundedWaitTest.test_the_timeout_says_nothing_happened_and_collects_the_child),
-
-        block("quit-really-goes",
-              "让它退那一臂（反证）：它自己要起一台**只答不退**的宿主，等 stop 那个 10 s 的地板到点，"
-              "再自己把它收掉。它与另外三块不相交（自己的进程、自己的端口）。",
-              TheQuitReallyGoesTest.test_an_answer_only_quit_reads_as_ran_but_judged_no),
 
         block("the-rest",
               "其余 22 条：--session host 原地阻塞那一条、那个号的契约那两条（握着 / 放掉了不许交出去）、"
