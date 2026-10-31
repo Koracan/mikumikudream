@@ -93,6 +93,8 @@ class WindowSessionAccess final : public mmdm::SessionAccess, public mmdm::HostM
     void restore_the_borrowed_surface() override;
     mmdm::CallStatus run_the_operator(const std::string &operator_name, const mmdm::Params &params,
                                       mmdm::OperatorResult &out, std::string *problem) override;
+    void begin_an_edit_gesture(const std::string &operator_name) override;
+    void end_an_edit_gesture() override;
 
     mmdm::UiAskAnswer ask_choice(const std::string &question, const std::vector<std::string> &options) override;
     mmdm::UiAskAnswer ask_path(const std::string &kind) override;
@@ -134,6 +136,7 @@ class WindowSessionAccess final : public mmdm::SessionAccess, public mmdm::HostM
     WindowCallObserver call_observer_;
     WindowCallPrepare call_prepare_;
     std::unique_ptr<mmdm::ScriptInterpreter> scripts_;
+    std::unique_ptr<mmdm::gui::EditGesture> gesture_;
 };
 
 bool has_a_real_window();

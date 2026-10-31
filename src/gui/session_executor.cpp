@@ -606,6 +606,17 @@ void tell_the_call_observer(const WindowCallObserver &observer, const std::strin
 
 }
 
+void WindowSessionAccess::begin_an_edit_gesture(const std::string &operator_name) {
+    if (session_ == nullptr)
+        return;
+    mmdm::gui::TimelineSession *timeline = session_->timeline_session();
+    if (timeline == nullptr)
+        return;
+    gesture_.reset(new mmdm::gui::EditGesture(timeline->undo_stack(), "python: " + operator_name));
+}
+
+void WindowSessionAccess::end_an_edit_gesture() { gesture_.reset(); }
+
 mmdm::CallStatus WindowSessionAccess::run_the_operator(const std::string &operator_name, const mmdm::Params &params,
                                                        mmdm::OperatorResult &out, std::string *problem) {
     if (names_the_appearance(operator_name) && window_ != nullptr)

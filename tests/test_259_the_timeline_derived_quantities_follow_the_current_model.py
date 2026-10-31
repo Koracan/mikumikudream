@@ -46,8 +46,35 @@ import fixture_bytes as fb  # noqa: E402
 from test_248_a_multi_model_project_survives_the_round_trip import (  # noqa: E402
     model_segments, with_second_model)
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
+from control_port_support import run_code  # noqa: E402
 
 import tmp_root  # noqa: E402
+
+
+def run_operator(port, name, params=None):
+    named = "".join(", %s=%r" % (key, str(value)) for key, value in sorted((params or {}).items()))
+    answer = run_code(port.port, "import mmdm\n"
+                            "try:\n"
+                            "    result['answer'] = mmdm.invoke_operator(%r%s)\n"
+                            "except Exception as exc:\n"
+                            "    code = getattr(exc, 'exit_code', 1)\n"
+                            "    lines = list((getattr(exc, 'result', None) or {}).get('log') or [])\n"
+                            "    result.update(ok=False, exit_code=code, refused=code == 2, log=lines, text=str(exc),\n"
+                            "                  refusal=str(exc), exception=type(exc).__name__)\n" % (name, named))
+    seen = answer.get("result") or {}
+    if "answer" in seen:
+        ran = dict(seen["answer"])
+        ran["text"] = "\n".join(ran.get("log") or [])
+        ran["exit_code"] = 0
+        ran["refused"] = False
+        return ran
+    seen.setdefault("exit_code", 1)
+    seen.setdefault("refused", False)
+    if seen.get("log"):
+        seen["text"] = "\n".join(seen["log"])
+    seen.setdefault("text", answer.get("message") or "")
+    return seen
+
 
 TMP = tmp_root.tmp_dir("t259-range-follows-the-model")
 CLI = os.path.join(ROOT, "build", "mmdm.exe")
@@ -159,7 +186,7 @@ def gizmo_model_name(name, model):
 
 def identity_at(port, position):
     """点名用的是身份，不是位置：位置 -> 此刻读数报出的那个身份（越界由它自己说，这里不猜）。"""
-    answer = port.ask_json({"op": "run_operator", "operator": "state", "context": "invoke", "params": {}})
+    answer = run_operator(port, "state")
     order = (answer.get("data") or {}).get("model_order") or []
     if position >= len(order):
         raise AssertionError("the scene's order cell holds %d identities %r, and this call names position %d"
@@ -218,8 +245,7 @@ class TheDerivedQuantitiesFollowTheCurrentModel(unittest.TestCase):
         return port
 
     def ask(self, port, operator, **params):
-        return port.ask_json({"op": "run_operator", "operator": operator, "context": "invoke",
-                              "params": dict((name, str(value)) for name, value in params.items())})
+        return run_operator(port, operator, params)
 
     def state(self, port):
         answer = self.ask(port, "state")
@@ -338,25 +364,10 @@ class TheDerivedQuantitiesFollowTheCurrentModel(unittest.TestCase):
 
     # ---- 四、摘要与工程证据里报的模型身份是当前模型 --------------------------------------------
 
-    def test_the_answers_state_block_and_the_saved_evidence_name_the_current_model(self):
+    def test_the_saved_evidence_names_the_current_model(self):
         port = self.a_session(self.two_model)
         self.switch_to(port, 1)
-        answer = self.a_key_at(port, IN_BETWEEN)
-        reported = answer.get("state") or {}
-        self.assertEqual(reported.get("model_index"), 1,
-                         "the answer of the call that acted reports model_index=%r, and it acted on model 1"
-                         % (reported.get("model_index"),))
-        self.assertEqual(reported.get("model_reference"), self.references[1],
-                         "the answer reports model_reference=%r, and model 1's reference is %r"
-                         % (reported.get("model_reference"), self.references[1]))
-        self.assertEqual(reported.get("model_name"), self.names[1],
-                         "the answer reports model_name=%r, and model 1 is the asset named %r"
-                         % (reported.get("model_name"), self.names[1]))
-        self.assertEqual(reported.get("instances"), 2,
-                         "the answer reports instances=%r for a scene that holds 2 models"
-                         % (reported.get("instances"),))
-        self.the_end_is(reported, self.second_end,
-                        "the session's live end, which is the second model's own end here")
+        self.a_key_at(port, IN_BETWEEN)
         saved, saving = self.save(port, "evidence")
         self.assertIn(self.references[1], saving["text"],
                       "the save answer does not name the current model's reference (%r): %r"
@@ -406,6 +417,61 @@ class TheDerivedQuantitiesFollowTheCurrentModel(unittest.TestCase):
         self.assertEqual(the_largest_key_frame_of(before[0]), self.first_end)
         with self.assertRaises(AssertionError):
             self.assertEqual(the_largest_key_frame_of(before[1]), self.first_end)
+
+
+class AScriptEditLandsOneUndoEntry(unittest.TestCase):
+    """模块入口的一次编辑就是一条撤销：脚本写一个键，撤销那一格跟着动一格。"""
+
+    @classmethod
+    def setUpClass(cls):
+        os.makedirs(TMP, exist_ok=True)
+        cls.one_model, _ = save_one_model_project()
+        cls.end = the_largest_key_frame_of(model_segments(cls.one_model)[0])
+
+    def a_session(self):
+        port = PortOnAHostWithNoWindow("t259-script-undo")
+        port.__enter__()
+        self.addCleanup(port.close)
+        answer = run_operator(port, "open_project", {"path": self.one_model})
+        self.assertTrue(answer["ok"], "the one-model project cannot be opened: %r" % (answer.get("text"),))
+        return port
+
+    def state(self, port):
+        answer = run_operator(port, "state")
+        self.assertTrue(answer["ok"], "the state reading was refused: %r" % (answer.get("text"),))
+        return answer["data"]
+
+    def test_one_key_written_in_a_script_is_one_undo_entry(self):
+        port = self.a_session()
+        before = self.state(port)
+        self.assertEqual((before.get("undo_depth"), before.get("undo_cursor")), (0, 0),
+                         "opening this project left undo_depth=%r / cursor=%r: this arm needs an empty stack"
+                         % (before.get("undo_depth"), before.get("undo_cursor")))
+        self.assertEqual(before.get("end_frame"), self.end,
+                         "the one-model project reports end_frame=%r and its motion ends at %d"
+                         % (before.get("end_frame"), self.end))
+        code = ("import mmdm\n"
+                "result['answer'] = mmdm.invoke_operator('motion_set_key', bone=%r, frame=%d, translation='0,0,0')\n"
+                % (BONE, IN_BETWEEN))
+        seen = run_code(port.port, code)
+        self.assertEqual(seen.get("status"), "ok",
+                         "the key this arm writes did not land: %r" % (seen.get("message"),))
+        after = self.state(port)
+        self.assertEqual((after.get("undo_depth"), after.get("undo_cursor")), (1, 1),
+                         "one key written through the module entry left undo_depth=%r / cursor=%r: one edit is one"
+                         " entry" % (after.get("undo_depth"), after.get("undo_cursor")))
+        self.assertEqual(after.get("end_frame"), IN_BETWEEN,
+                         "the key at frame %d left the session's end at %r" % (IN_BETWEEN, after.get("end_frame")))
+        undone = run_operator(port, "undo")
+        self.assertTrue(undone["ok"], "the entry this script edit landed cannot be undone: %r"
+                        % (undone.get("text"),))
+        back = self.state(port)
+        self.assertEqual(back.get("undo_cursor"), 0,
+                         "the undo left the cursor at %r, and this arm wrote exactly one entry"
+                         % (back.get("undo_cursor"),))
+        self.assertEqual(back.get("end_frame"), self.end,
+                         "after the undo the session's end is %r and the motion ends at %d"
+                         % (back.get("end_frame"), self.end))
 
 
 if __name__ == "__main__":

@@ -34,8 +34,35 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 from door_support import door  # noqa: E402
 from test_253_the_current_model_is_a_cell_that_already_exists import with_second_model  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
+from control_port_support import run_code  # noqa: E402
 
 import tmp_root  # noqa: E402
+
+
+def run_operator(port, name, params=None):
+    named = "".join(", %s=%r" % (key, str(value)) for key, value in sorted((params or {}).items()))
+    answer = run_code(port.port, "import mmdm\n"
+                            "try:\n"
+                            "    result['answer'] = mmdm.invoke_operator(%r%s)\n"
+                            "except Exception as exc:\n"
+                            "    code = getattr(exc, 'exit_code', 1)\n"
+                            "    lines = list((getattr(exc, 'result', None) or {}).get('log') or [])\n"
+                            "    result.update(ok=False, exit_code=code, refused=code == 2, log=lines, text=str(exc),\n"
+                            "                  refusal=str(exc), exception=type(exc).__name__)\n" % (name, named))
+    seen = answer.get("result") or {}
+    if "answer" in seen:
+        ran = dict(seen["answer"])
+        ran["text"] = "\n".join(ran.get("log") or [])
+        ran["exit_code"] = 0
+        ran["refused"] = False
+        return ran
+    seen.setdefault("exit_code", 1)
+    seen.setdefault("refused", False)
+    if seen.get("log"):
+        seen["text"] = "\n".join(seen["log"])
+    seen.setdefault("text", answer.get("message") or "")
+    return seen
+
 
 TMP = tmp_root.tmp_dir("t355-one-row-model")
 CLI = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
@@ -89,12 +116,13 @@ def a_two_model_project():
 
 
 def ask(port, operator, **params):
-    return port.ask_json({"op": "run_operator", "operator": operator, "context": "invoke", "params": params})
+    return run_operator(port, operator, params)
 
 
 def builds(port):
     """相位账里"一共拼了几份行模型"：读一次相位，取那一格。"""
-    block = port.ask_json({"op": "phases"}).get("phases") or {}
+    answer = run_code(port.port, "import mmdm\nresult['answer'] = mmdm.execute_operator('phases')\n")
+    block = ((answer.get("result") or {}).get("answer") or {}).get("data") or {}
     cell = block.get(PHASE) if isinstance(block, dict) else None
     if not isinstance(cell, dict) or not isinstance(cell.get(CALLS), int):
         raise AssertionError("the phase account carries no %r cell (%r): this criterion reads how many row models"
