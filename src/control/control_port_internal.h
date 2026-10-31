@@ -348,6 +348,14 @@ struct PortOutcome {
     std::string refusal;
 };
 
+struct ScriptAnswer {
+    bool ok = true;
+    std::string result_json = "{}";
+    std::string standard_output;
+    std::string standard_error;
+    std::string message;
+};
+
 struct PortQueue {
     long long polls = 0;
     long long accepted = 0;
@@ -403,6 +411,7 @@ struct Client {
     std::string peer;
     std::string incoming;
     std::string request;
+    std::string head;
     bool overflow = false;
     bool saw_eof = false;
     bool abandoned = false;
@@ -423,6 +432,7 @@ struct PendingRequest {
     unsigned long long sequence = 0;
     std::string peer;
     std::string text;
+    bool code_request = false;
     std::string refusal;
     std::string op;
     std::string summary;
@@ -460,6 +470,10 @@ struct PortCounters {
 
 PortOutcome refusal_outcome(const std::string &op, const std::string &context, const std::string &line);
 RequestName name_of(const std::string &text);
+bool a_new_shape_request(const std::string &text);
+bool a_new_shape_request_in_a_head(const std::string &head);
+ScriptAnswer script_answer_of(const mmdm::ScriptReport &report);
+std::string script_answer_json(const ScriptAnswer &answer);
 bool control_request_takes(const std::string &op, const std::string &field);
 bool declares_data_answer(const std::string &name);
 bool declares_edit_writes(const std::string &name);
@@ -500,6 +514,7 @@ struct ControlPort::Impl {
     mmdm::gui::AppSession *session = nullptr;
     mmdm::SessionAccess *session_access = nullptr;
     std::unique_ptr<mmdm::ScriptInterpreter> interpreter;
+    std::unique_ptr<mmdm::ScriptInterpreter> code_interpreter;
     bool busy = false;
     std::atomic<bool> modal{false};
     std::atomic<bool> script_running{false};
@@ -571,6 +586,10 @@ struct ControlPort::Impl {
     PortOutcome do_quit(const PendingRequest &item, ControlFacts *facts);
     PortOutcome do_kill(const PendingRequest &item, ControlFacts *facts);
     void answer_control_request(const std::string &text, const PendingRequest &item);
+    void hand_a_new_request_over(const std::string &text, bool overflow, const PendingRequest &item);
+    void answer_a_new_request_error(unsigned long long sequence, const std::string &message);
+    void run_the_code_request(const PendingRequest &item);
+    void finish_a_code_request(const PendingRequest &item, const std::string &body);
     PortOutcome run_request(const std::string &text);
     bool context_of(const JsonValue &root, std::string *context, std::string *problem);
     PortOutcome run_operator(const JsonValue &root);

@@ -185,6 +185,144 @@ RequestName name_of(const std::string &text) {
     return name;
 }
 
+//  过渡期按顶层字段名分流：有 type 的是新形状。不是 JSON 对象的不可能是旧请求（旧请求是带 op 的对象），
+//  于是它也落在这条新形状的错误通道上。
+
+bool a_new_shape_request(const std::string &text) {
+    JsonValue root;
+    std::string problem;
+    JsonReader reader(text);
+    if (!reader.parse(&root, &problem))
+        return true;
+    if (root.kind != JsonValue::Kind::Object)
+        return true;
+    return member_of(root, "type") != nullptr;
+}
+
+namespace {
+
+void skip_json_space(const std::string &text, std::size_t *at) {
+    while (*at < text.size() && (text[*at] == ' ' || text[*at] == '\t' || text[*at] == '\n' || text[*at] == '\r'))
+        ++*at;
+}
+
+bool read_a_json_string(const std::string &text, std::size_t *at, std::string *out) {
+    if (*at >= text.size() || text[*at] != '"')
+        return false;
+    ++*at;
+    out->clear();
+    while (*at < text.size()) {
+        const char c = text[(*at)++];
+        if (c == '"')
+            return true;
+        if (c != '\\') {
+            out->push_back(c);
+            continue;
+        }
+        if (*at >= text.size())
+            return false;
+        const char escape = text[(*at)++];
+        if (escape == 'n')
+            out->push_back('\n');
+        else if (escape == 't')
+            out->push_back('\t');
+        else if (escape == 'r')
+            out->push_back('\r');
+        else if (escape == 'u')
+            *at += 4;
+        else
+            out->push_back(escape);
+    }
+    return false;
+}
+
+//  一个值从哪里结束：截断的那一段可能停在任意一层里，跳不过去就说明后面的键名已经读不到了。
+
+void skip_a_json_value(const std::string &text, std::size_t *at) {
+    int depth = 0;
+    bool in_string = false;
+    bool escaped = false;
+    for (; *at < text.size(); ++*at) {
+        const char c = text[*at];
+        if (in_string) {
+            if (escaped) {
+                escaped = false;
+            } else if (c == '\\') {
+                escaped = true;
+            } else if (c == '"') {
+                in_string = false;
+                if (depth == 0) {
+                    ++*at;
+                    return;
+                }
+            }
+            continue;
+        }
+        if (c == '"') {
+            in_string = true;
+        } else if (c == '{' || c == '[') {
+            ++depth;
+        } else if (c == '}' || c == ']') {
+            if (depth == 0)
+                return;
+            --depth;
+            if (depth == 0) {
+                ++*at;
+                return;
+            }
+        } else if (depth == 0 && (c == ',' || c == '}')) {
+            return;
+        }
+    }
+}
+
+std::vector<std::string> top_level_keys_of(const std::string &text) {
+    std::vector<std::string> keys;
+    std::size_t at = 0;
+    skip_json_space(text, &at);
+    if (at >= text.size() || text[at] != '{')
+        return keys;
+    ++at;
+    for (;;) {
+        skip_json_space(text, &at);
+        std::string key;
+        if (!read_a_json_string(text, &at, &key))
+            return keys;
+        keys.push_back(key);
+        skip_json_space(text, &at);
+        if (at >= text.size() || text[at] != ':')
+            return keys;
+        ++at;
+        skip_json_space(text, &at);
+        skip_a_json_value(text, &at);
+        skip_json_space(text, &at);
+        if (at >= text.size() || text[at] != ',')
+            return keys;
+        ++at;
+    }
+}
+
+}
+
+//  超过限额的请求只留下开头那一小段，形状只能按这一段读得到的顶层键名认：type 只属于新请求，
+//  code 也是，而 op 只属于旧请求（type 排在前面时按它）。
+
+bool a_new_shape_request_in_a_head(const std::string &head) {
+    bool named_type = false;
+    bool named_op = false;
+    bool named_code = false;
+    for (const std::string &key : top_level_keys_of(head)) {
+        named_type = named_type || key == "type";
+        named_op = named_op || key == "op";
+        named_code = named_code || key == "code";
+    }
+    if (named_type)
+        return true;
+    if (named_op)
+        return false;
+    return named_code;
+}
+
 bool is_control_request(const RequestName &name, std::string *op) {
     if (name.op.empty())
         return false;
@@ -339,6 +477,87 @@ std::string response_json(HostView *view, const mmdm::gui::AppSession *session, 
     out += "," + json::quote("pid") + ":" + json::integer(process_id());
     out += "," + json::quote("address") + ":" + json::quote(control_port_loopback_address());
     out += "," + json::quote("authentication") + ":" + json::quote("none");
+    out += "}";
+    return out;
+}
+
+namespace {
+
+//  一行里点名两件事实：最后抛出来的那个异常，与抛出它的那一帧。异常那一行在最后一帧之后，
+//  消息自己带换行时它只是那一段的第一行。
+
+std::string the_raised_line(const std::string &traceback) {
+    std::string position;
+    std::string after_position;
+    std::string last_line;
+    bool behind_a_frame = false;
+    std::size_t begin = 0;
+    while (begin < traceback.size()) {
+        const std::size_t end = traceback.find('\n', begin);
+        const std::string line =
+            trim(traceback.substr(begin, end == std::string::npos ? std::string::npos : end - begin));
+        begin = end == std::string::npos ? traceback.size() : end + 1;
+        if (line.empty())
+            continue;
+        last_line = line;
+        if (line.compare(0, 5, "File ") == 0) {
+            position = line;
+            after_position.clear();
+            behind_a_frame = true;
+            continue;
+        }
+        if (behind_a_frame && after_position.empty())
+            after_position = line;
+    }
+    std::string raised = last_line;
+    if (!after_position.empty() && after_position.find(": ") != std::string::npos)
+        raised = after_position;
+    if (position.empty())
+        return raised;
+    return raised + " at " + position;
+}
+
+}
+
+ScriptAnswer script_answer_of(const mmdm::ScriptReport &report) {
+    ScriptAnswer answer;
+    if (!report.result_problem.empty()) {
+        answer.ok = false;
+        answer.result_json = "{}";
+        answer.message = report.result_problem;
+        answer.standard_output = report.text;
+        answer.standard_error = report.stderr_text;
+        return answer;
+    }
+    if (!report.traceback.empty()) {
+        answer.ok = false;
+        answer.result_json = report.result_json.empty() ? std::string("{}") : report.result_json;
+        answer.message = the_raised_line(report.traceback);
+        answer.standard_output = report.text;
+        answer.standard_error = report.stderr_text;
+        return answer;
+    }
+    if (!report.ran) {
+        answer.ok = false;
+        answer.result_json = "{}";
+        answer.message = !report.refusal.empty() ? report.refusal : report.problem;
+        if (answer.message.empty())
+            answer.message = "the script did not run";
+        return answer;
+    }
+    answer.result_json = report.result_json.empty() ? std::string("{}") : report.result_json;
+    answer.standard_output = report.text;
+    answer.standard_error = report.stderr_text;
+    return answer;
+}
+
+std::string script_answer_json(const ScriptAnswer &answer) {
+    std::string out = "{";
+    out += json::quote("status") + ":" + json::quote(answer.ok ? "ok" : "error");
+    out += "," + json::quote("result") + ":" + (answer.result_json.empty() ? std::string("{}") : answer.result_json);
+    out += "," + json::quote("stdout") + ":" + json::quote(answer.standard_output);
+    out += "," + json::quote("stderr") + ":" + json::quote(answer.standard_error);
+    out += "," + json::quote("message") + ":" + json::quote(answer.message);
     out += "}";
     return out;
 }

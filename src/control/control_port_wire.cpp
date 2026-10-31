@@ -41,6 +41,10 @@ using namespace mmdm::control_port_detail;
 
 constexpr int kShutdownFlushTicks = 20;
 
+//  超过限额的请求留不下全文，只留开头：形状按这一段读得到的顶层键名认。
+
+constexpr std::size_t kOverflowHeadBytes = 4096;
+
 void ControlPort::Impl::set_non_blocking(SOCKET socket) {
     u_long mode = 1;
     ::ioctlsocket(socket, FIONBIO, &mode);
@@ -250,7 +254,19 @@ void ControlPort::Impl::read_client(Client &client) {
             }
             if (client.incoming.size() + static_cast<std::size_t>(got) > control_port_max_request_bytes()) {
                 client.overflow = true;
+                if (client.head.size() < kOverflowHeadBytes) {
+                    const std::size_t room = kOverflowHeadBytes - client.head.size();
+                    client.head += client.incoming.substr(0, room);
+                    const std::size_t left = kOverflowHeadBytes - client.head.size();
+                    const std::size_t take =
+                        left < static_cast<std::size_t>(got) ? left : static_cast<std::size_t>(got);
+                    if (take > 0)
+                        client.head.append(buffer, take);
+                }
                 client.incoming.clear();
+                //  新形状的超限请求当场认下来：它已经跑不成，而客户端手里那一段只能等答案出去之后再丢。
+                if (a_new_shape_request_in_a_head(client.head))
+                    client.ready = true;
                 continue;
             }
             client.incoming.append(buffer, static_cast<std::size_t>(got));
@@ -324,14 +340,29 @@ void ControlPort::Impl::hand_requests_over() {
         if (client.dead || !client.ready || client.answer_pending)
             continue;
         const std::string text = client.request;
-        const RequestName name = name_of(text);
-        std::string control_op;
-        const bool control = !client.overflow && is_control_request(name, &control_op);
+        const std::string head = client.head;
+        const bool new_shape = client.overflow ? a_new_shape_request_in_a_head(head) : a_new_shape_request(text);
         PendingRequest item;
         item.sequence = client.sequence;
         item.peer = client.peer;
         item.read_ms = client.ready_ms;
         item.modal_when_read = modal.load();
+        if (new_shape) {
+            {
+                std::lock_guard<std::mutex> lock(mutex);
+                item.read_polls = counters.polls_wire;
+                ++counters.received;
+            }
+            client.request.clear();
+            client.head.clear();
+            client.answer_pending = true;
+            client.refused_unfinished = client.overflow;
+            hand_a_new_request_over(text, client.overflow, item);
+            continue;
+        }
+        const RequestName name = name_of(text);
+        std::string control_op;
+        const bool control = !client.overflow && is_control_request(name, &control_op);
         item.op = control ? control_op : name.op;
         item.summary = name.summary;
         {
@@ -350,6 +381,7 @@ void ControlPort::Impl::hand_requests_over() {
             }
         }
         client.request.clear();
+        client.head.clear();
         client.answer_pending = true;
         if (control)
             answer_control_request(text, item);

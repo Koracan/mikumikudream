@@ -171,13 +171,17 @@ void ControlPort::Impl::answer_one_request() {
         running.started_ms = item.started_ms;
         running.abandoned = item.abandoned;
     }
-    const long long began = now_ms();
-    PortOutcome outcome;
-    {
-        BusyFlag busy_here(&busy);
-        outcome = run_request(item.text);
+    if (item.code_request) {
+        run_the_code_request(item);
+    } else {
+        const long long began = now_ms();
+        PortOutcome outcome;
+        {
+            BusyFlag busy_here(&busy);
+            outcome = run_request(item.text);
+        }
+        finish(item, outcome, now_ms() - began);
     }
-    finish(item, outcome, now_ms() - began);
     {
         std::lock_guard<std::mutex> lock(mutex);
         if (running.active && running.sequence == item.sequence)
@@ -319,6 +323,7 @@ void ControlPort::stop() {
     impl.stop_thread();
     impl.session_for_cancel.store(nullptr);
     impl.interpreter.reset();
+    impl.code_interpreter.reset();
     impl.window = nullptr;
 }
 

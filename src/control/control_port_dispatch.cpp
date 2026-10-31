@@ -236,6 +236,85 @@ void ControlPort::Impl::answer_control_request(const std::string &text, const Pe
     deliver_on_wire(item.sequence, body);
 }
 
+void ControlPort::Impl::finish_a_code_request(const PendingRequest &item, const std::string &body) {
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        ++counters.answers;
+        ++counters.served;
+        finished.push_back(FinishedAnswer{item.sequence, body});
+    }
+    wakeup.notify_all();
+}
+
+void ControlPort::Impl::run_the_code_request(const PendingRequest &item) {
+    if (code_interpreter == nullptr)
+        code_interpreter.reset(new mmdm::ScriptInterpreter());
+    set_session_access(session_access);
+    mmdm::ScriptReport report;
+    {
+        const BusyFlag busy_here(&busy);
+        const ScriptRunningFlag script_running_here(&script_running);
+        report = code_interpreter->run_fresh(item.text);
+    }
+    clear_session_access();
+    if (session != nullptr) {
+        const mmdm::ScriptRecordLine line = mmdm::script_record_line(item.text, report);
+        session->note_console(line.code, line.verdict, line.judged_yes);
+    }
+    if (window != nullptr) {
+        const bool named = window->take_the_naming();
+        if (report.ran && named)
+            window->show_the_session_now();
+    }
+    finish_a_code_request(item, script_answer_json(script_answer_of(report)) + std::string(1, '\0'));
+}
+
+void ControlPort::Impl::answer_a_new_request_error(unsigned long long sequence, const std::string &message) {
+    ScriptAnswer answer;
+    answer.ok = false;
+    answer.message = message;
+    deliver_on_wire(sequence, script_answer_json(answer) + std::string(1, '\0'));
+}
+
+void ControlPort::Impl::hand_a_new_request_over(const std::string &text, bool overflow, const PendingRequest &item) {
+    if (overflow) {
+        answer_a_new_request_error(item.sequence,
+                                   "the request is larger than " + control_port_limits_text() + "; it was not run");
+        return;
+    }
+    JsonValue root;
+    std::string problem;
+    JsonReader reader(text);
+    if (!reader.parse(&root, &problem) || root.kind != JsonValue::Kind::Object) {
+        answer_a_new_request_error(item.sequence, "the request is not one JSON object" +
+                                                      (problem.empty() ? std::string() : " (" + problem + ")"));
+        return;
+    }
+    const JsonValue *type = member_of(root, "type");
+    if (type == nullptr || type->kind != JsonValue::Kind::String || type->text != "run_script") {
+        std::string named = "(nothing)";
+        if (type != nullptr)
+            named = type->kind == JsonValue::Kind::String ? type->text : std::string("(not a string)");
+        answer_a_new_request_error(item.sequence,
+                                   "no request type named '" + named + "' (this port serves: run_script)");
+        return;
+    }
+    const JsonValue *code = member_of(root, "code");
+    if (code == nullptr || code->kind != JsonValue::Kind::String) {
+        answer_a_new_request_error(item.sequence, "'code' is not a string of Python code; nothing was run");
+        return;
+    }
+    PendingRequest queued = item;
+    queued.code_request = true;
+    queued.text = code->text;
+    queued.op = "run_script";
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        ++counters.queued;
+        queue.push_back(queued);
+    }
+}
+
 PortOutcome ControlPort::Impl::run_request(const std::string &text) {
     PortOutcome outcome;
     outcome.op = "status";
