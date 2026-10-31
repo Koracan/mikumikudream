@@ -88,13 +88,14 @@ def stage_package():
     return PACKAGE
 
 
-def py_run(code, data_dir):
+def wrapper_run(code, data_dir):
+    """那段示例经包装程序跑一次：--json 拿整封答案（五格），印出来的字就是它的 stdout 格。"""
     env = dict(os.environ)
     for name in list(env):
         if name.startswith("MMDM_") and name != "MMDM_DATA_DIR":
             env.pop(name, None)
     env["MMDM_DATA_DIR"] = data_dir
-    return subprocess.run([sys.executable, os.path.join(PACKAGE, "mcp", "mmdm-mcp.py"), "py", code],
+    return subprocess.run([sys.executable, os.path.join(PACKAGE, "mcp", "mmdm-mcp.py"), "run", "--json", code],
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, cwd=TMP)
 
 
@@ -124,27 +125,23 @@ def example_problems(label, proc):
     response = response_of(proc)
     problems = []
     if proc.returncode != 0:
-        problems.append("%s: the documented example did not run under py (rc=%s): %s"
+        problems.append("%s: the documented example did not run under run (rc=%s): %s"
                         % (label, proc.returncode, blob))
     if response is None:
-        problems.append("%s: py answered no JSON object at all: %s" % (label, blob))
+        problems.append("%s: run answered no JSON object at all: %s" % (label, blob))
         return problems
-    if response.get("exit_code") != 0:
-        problems.append("%s: the documented example is not a judged-yes run (exit_code=%r): %s"
-                        % (label, response.get("exit_code"), blob))
-    if response.get("refused"):
-        problems.append("%s: the documented example was refused: %s" % (label, blob))
-    if str(response.get("traceback") or "").strip():
+    if response.get("status") != "ok":
+        problems.append("%s: the documented example is not a successful run (status=%r, message=%r): %s"
+                        % (label, response.get("status"), response.get("message"), blob))
+    if str(response.get("message") or "").strip():
+        problems.append("%s: the documented example came back with a message: %s" % (label, blob))
+    if str(response.get("stderr") or "").strip():
         problems.append("%s: the documented example came back with a traceback: %s" % (label, blob))
-    state = response.get("state") or {}
-    if state.get("has_session") is not True:
-        problems.append("%s: the documented example did not run in a session (has_session=%r): %s"
-                        % (label, state.get("has_session"), blob))
     return problems
 
 
 def printed_lines(response):
-    return [line.strip() for line in str(response.get("text") or "").splitlines() if line.strip()]
+    return [line.strip() for line in str(response.get("stdout") or "").splitlines() if line.strip()]
 
 
 def named_switches(example):
@@ -198,7 +195,7 @@ class TheDocumentedPreviewExampleRunsOnTheLiveSessionTest(unittest.TestCase):
         if not switched.get("ok"):
             raise AssertionError("the port could not switch the session: %s" % fold(json.dumps(switched)))
         cls.before = cls.cell_of(cls.run_script("mmdm.invoke_operator('state')['data']"))
-        proc = py_run(cls.verbatim(cls.example), cls.port.data)
+        proc = wrapper_run(cls.verbatim(cls.example), cls.port.data)
         cls.example_problems = example_problems(PREVIEW_SCRIPT_LABEL, proc)
         cls.response = response_of(proc)
         cls.printed = printed_lines(cls.response)

@@ -73,20 +73,18 @@ from test_92_control_port import (
     recording_the_clients_socket,
 )
 from test_99_mcp_kill import (
-    NUL,
-    Said,
     StubPort,
-    VICTIM,
-    as_text,
-    fixed_answer,
     parse_json,
-    request_bytes,
-    transparency_problems,
-    victim_problems,
     write_port_file,
 )
 from test_99_mcp_kill import stage_package as _stage_package_in
 from test_99_mcp_kill import wrapper_call as _wrapper_call_in
+
+
+def setUpModule():
+    shutil.rmtree(TMP, ignore_errors=True)
+    os.makedirs(TMP)
+    stage_package()
 
 
 def stage_package():
@@ -551,87 +549,96 @@ class TheClientKeepsTheConnectionOpenUntilTheAnswerTest(unittest.TestCase):
                          "the client sent bytes after the NUL that ends its request: %r" % server.after_nul)
 
 
-class TheKillVerbIsOneCommandOnTheWireTest(unittest.TestCase):
+class TheShotChecksItsOwnProductTest(unittest.TestCase):
+    """shot 自己验一次 PNG 头：宿主说 ok 而没有图、或者那个路径上不是一张图，都必须响亮失败。
+
+    正控在这一侧伪造不出来（一张真的图只能由一个真窗口写出来，那一条在真窗口上判），所以这里那个
+    正控臂让假端口在收到请求时把图写出来 —— 与真宿主做的同一件事。
+    """
+
+    PNG_HEAD = bytes([137]) + b"PNG" + bytes([13, 10, 26, 10]) + (13).to_bytes(4, "big") + b"IHDR"
 
     def setUp(self):
-        self.data = os.path.join(TMP, "stub", self._testMethodName)
-        if os.path.isdir(self.data):
-            shutil.rmtree(self.data)
+        self.work = os.path.join(TMP, "shot", self._testMethodName)
+        shutil.rmtree(self.work, ignore_errors=True)
+        os.makedirs(self.work)
+        self.data = os.path.join(TMP, "shot-data", self._testMethodName)
+        shutil.rmtree(self.data, ignore_errors=True)
         os.makedirs(self.data)
 
-    def test_it_is_one_command_that_puts_exactly_one_field_on_the_wire(self):
-        answer = fixed_answer(0, killed=VICTIM)
-        expected = request_bytes({"op": "kill"})
-        with StubPort(answer=answer) as stub:
-            write_port_file(self.data, stub.port)
-            proc = wrapper_call(["kill"], self.data)
-        self.assertEqual(stub.requests, [expected + NUL],
-                         "mmdm-mcp kill did not put exactly one {\"op\":\"kill\"} request on the wire:\n"
-                         "  got      %r\n  expected %r" % (stub.requests, expected + NUL))
-        self.assertEqual(sorted(parse_json(stub.requests[0][:-1]).keys()), ["op"],
-                         "the kill request carries more than the op cell: %r" % stub.requests[0])
-        self.assertEqual(proc.returncode, 0, "the killed-one verdict did not come back as 0: %s"
-                         % fold(as_text(proc.stderr)))
-        self.assertEqual(proc.stdout, answer[:-1], "the kill answer was not passed through byte for byte")
+    def published(self, status="ok", result=None, stdout="", stderr="", message=""):
+        document = {"status": status, "result": {} if result is None else result,
+                    "stdout": stdout, "stderr": stderr, "message": message}
+        return json.dumps(document, separators=(",", ":"), ensure_ascii=False).encode("utf-8") + bytes([0])
 
-    def test_the_two_verdicts_come_back_byte_for_byte_with_their_own_exit_code(self):
-        for exit_code, killed, note in ((0, VICTIM, "it killed the one that was running"),
-                                        (1, None, "nothing was running")):
-            with self.subTest(verdict=note):
-                answer = fixed_answer(exit_code, killed=killed)
-                with StubPort(answer=answer) as stub:
-                    write_port_file(self.data, stub.port)
-                    proc = wrapper_call(["kill"], self.data)
-                self.assertEqual(proc.stdout, answer[:-1],
-                                 "%s: the answer was not passed through byte for byte:\n  got      %r\n"
-                                 "  expected %r" % (note, proc.stdout, answer[:-1]))
-                self.assertEqual(proc.returncode, exit_code,
-                                 "%s: the exit code is %r instead of the response's exit_code %r: %s"
-                                 % (note, proc.returncode, exit_code, fold(as_text(proc.stderr))))
-                self.assertEqual(parse_json(proc.stdout)["exit_code"], proc.returncode,
-                                 "the exit code and the answer disagree about the verdict")
-
-    def test_killing_nothing_is_not_a_silent_success(self):
-        answer = fixed_answer(1, killed=None)
-        with StubPort(answer=answer) as stub:
+    def call(self, argv, published, on_request=None):
+        with StubPort([published], on_request=on_request) as stub:
             write_port_file(self.data, stub.port)
-            proc = wrapper_call(["kill"], self.data)
-        self.assertTrue(proc.stdout.strip(), "a silent success: this kill wrote nothing to stdout")
+            return wrapper_call(argv, self.data), list(stub.requests)
+
+    def test_a_host_that_says_ok_without_writing_a_picture_is_a_loud_failure(self):
+        asked = os.path.join(self.work, "asked.png")
+        proc, requests = self.call(["shot", asked], self.published(result={}))
+        self.assertTrue(requests, "the shot request never reached the port")
+        self.assertNotEqual(proc.returncode, 0, "a host that answered ok and wrote nothing was a success: %r"
+                            % proc.stdout)
+        self.assertEqual(proc.stdout, b"", "a failed shot printed a path: %r" % proc.stdout)
+        self.assertTrue(proc.stderr.strip(), "a failed shot said nothing on stderr")
+        self.assertFalse(os.path.isfile(asked), "a failed shot left a file behind: %s" % asked)
+
+    def test_a_host_that_names_something_that_is_not_a_picture_fails_loudly(self):
+        junk = os.path.join(self.work, "junk.png")
+        with open(junk, "wb") as handle:
+            handle.write(b"this is not a picture at all")
+        asked = os.path.join(self.work, "asked.png")
+        proc, _requests = self.call(["shot", asked], self.published(result={"path": junk}))
+        self.assertEqual(proc.returncode, 1, "a file that is not a PNG is a failed shot (rc=%r): %s"
+                         % (proc.returncode, proc.stderr.decode("utf-8", "replace")))
+        self.assertEqual(proc.stdout, b"", "a failed shot printed a path: %r" % proc.stdout)
+        self.assertIn("junk.png", proc.stderr.decode("utf-8", "replace"),
+                      "the failure does not name the file it checked: %s"
+                      % proc.stderr.decode("utf-8", "replace"))
+
+    def test_an_older_picture_at_the_asked_path_is_gone_before_the_shot(self):
+        asked = os.path.join(self.work, "asked.png")
+        with open(asked, "wb") as handle:
+            handle.write(self.PNG_HEAD + bytes(8))
+        proc, _requests = self.call(["shot", asked], self.published(result={"path": asked}))
         self.assertEqual(proc.returncode, 1,
-                         "a kill with nothing running is 'ran, verdict no' => 1 (got %r)" % proc.returncode)
-        self.assertNotEqual(proc.returncode, 0, "a kill with nothing running came back as a success")
-        response = parse_json(proc.stdout)
-        self.assertIsNone(response["control"]["killed"],
-                          "a kill with nothing running names a victim: %r" % response["control"])
-        self.assertTrue(str(response["text"]).strip(),
-                        "the answer says nothing about what happened: %r" % response)
+                         "the stale picture was taken for this shot's product (rc=%r): %r"
+                         % (proc.returncode, proc.stdout))
+        self.assertFalse(os.path.isfile(asked),
+                         "the older picture at that path is still there: this shot could have printed it")
 
-    def test_a_kill_with_an_argument_is_refused_here_and_sends_nothing(self):
-        with StubPort(answer=fixed_answer(0, killed=VICTIM)) as stub:
-            write_port_file(self.data, stub.port)
-            for argv in (["kill", "now"], ["kill", "--all"], ["kill", "{}"]):
-                with self.subTest(argv=argv):
-                    proc = wrapper_call(argv, self.data)
-                    self.assertEqual(proc.returncode, 2, "%s is not a refusal (rc=%r): %s"
-                                     % (argv, proc.returncode, fold(as_text(proc.stderr))))
-                    self.assertEqual(proc.stdout, b"", "%s wrote to stdout while refusing" % argv)
-                    text = as_text(proc.stderr)
-                    self.assertIn("[FAIL]", text, fold(text))
-                    self.assertIn(argv[0], text,
-                                  "%r is refused without naming the verb it refused: %s" % (argv, fold(text)))
-            self.assertEqual(stub.requests, [], "a refused kill still went on the wire: %r" % stub.requests)
+    def test_the_default_name_is_what_it_asks_for_and_prints(self):
+        default = os.path.join(TMP, "mmdm-shot.png")
+        if os.path.isfile(default):
+            os.remove(default)
 
-    def test_a_kill_request_with_an_extra_field_is_the_ports_business(self):
-        request = request_bytes({"op": "kill", "script": "1 + 1"})
-        answer = fixed_answer(2)
-        with StubPort(answer=answer) as stub:
-            write_port_file(self.data, stub.port)
-            proc = wrapper_call(["request", "--"], self.data, stdin=request)
-        self.assertEqual(stub.requests, [request + NUL],
-                         "the raw pipe rewrote the request: %r" % stub.requests)
-        self.assertEqual(proc.stdout, answer[:-1], "that answer was not passed through byte for byte")
-        self.assertEqual(proc.returncode, 2, "the port's refusal did not come back as 2: %s"
-                         % fold(as_text(proc.stderr)))
+        def write_it(_request):
+            with open(default, "wb") as handle:
+                handle.write(self.PNG_HEAD + bytes(8))
+
+        proc, requests = self.call(["shot"], self.published(result={"path": default}), on_request=write_it)
+        self.assertEqual(proc.returncode, 0, "a picture that is really there was a failure (rc=%r): %s"
+                         % (proc.returncode, proc.stderr.decode("utf-8", "replace")))
+        self.assertIn("mmdm-shot.png", requests[0].decode("utf-8"),
+                      "the shot with no path does not ask for the default name: %r" % requests[0])
+        self.assertEqual(proc.stdout.decode("utf-8"), default + chr(10),
+                         "a successful shot does not print the path it wrote: %r" % proc.stdout)
+
+    def test_a_picture_that_is_really_there_is_what_gets_printed(self):
+        asked = os.path.join(self.work, "real.png")
+
+        def write_it(_request):
+            with open(asked, "wb") as handle:
+                handle.write(self.PNG_HEAD + bytes(8))
+
+        proc, _requests = self.call(["shot", asked], self.published(result={"path": asked}), on_request=write_it)
+        self.assertEqual(proc.returncode, 0, "a real PNG at the path the host named was a failure: %s"
+                         % proc.stderr.decode("utf-8", "replace"))
+        self.assertEqual(proc.stdout.decode("utf-8"), asked + chr(10),
+                         "the printed path is not the one the host wrote: %r" % proc.stdout)
 
 
 if __name__ == "__main__":

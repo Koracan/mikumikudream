@@ -72,13 +72,14 @@ def stage_package():
     return PACKAGE
 
 
-def py_run(code, data_dir):
+def wrapper_run(code, data_dir):
+    """那段示例经包装程序跑一次：--json 拿整封答案（五格），于是这里的读数就是答案自己的那几格。"""
     env = dict(os.environ)
     for name in list(env):
         if name.startswith("MMDM_") and name != "MMDM_DATA_DIR":
             env.pop(name, None)
     env["MMDM_DATA_DIR"] = data_dir
-    return subprocess.run([sys.executable, os.path.join(PACKAGE, "mcp", "mmdm-mcp.py"), "py", code],
+    return subprocess.run([sys.executable, os.path.join(PACKAGE, "mcp", "mmdm-mcp.py"), "run", "--json", code],
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, cwd=TMP)
 
 
@@ -94,22 +95,18 @@ def example_problems(label, proc):
     response = response_of(proc)
     problems = []
     if proc.returncode != 0:
-        problems.append("%s: the documented example did not run under py (rc=%s): %s"
+        problems.append("%s: the documented example did not run under run (rc=%s): %s"
                         % (label, proc.returncode, blob))
     if response is None:
-        problems.append("%s: py answered no JSON object at all: %s" % (label, blob))
+        problems.append("%s: run answered no JSON object at all: %s" % (label, blob))
         return problems
-    if response.get("exit_code") != 0:
-        problems.append("%s: the documented example is not a judged-yes run (exit_code=%r): %s"
-                        % (label, response.get("exit_code"), blob))
-    if response.get("refused"):
-        problems.append("%s: the documented example was refused: %s" % (label, blob))
-    if str(response.get("traceback") or "").strip():
+    if response.get("status") != "ok":
+        problems.append("%s: the documented example is not a successful run (status=%r, message=%r): %s"
+                        % (label, response.get("status"), response.get("message"), blob))
+    if str(response.get("message") or "").strip():
+        problems.append("%s: the documented example came back with a message: %s" % (label, blob))
+    if str(response.get("stderr") or "").strip():
         problems.append("%s: the documented example came back with a traceback: %s" % (label, blob))
-    state = response.get("state") or {}
-    if state.get("has_session") is not True:
-        problems.append("%s: the documented example did not run in a session (has_session=%r): %s"
-                        % (label, state.get("has_session"), blob))
     return problems
 
 
@@ -186,12 +183,12 @@ class TheDocumentedExamplesRunOnTheLiveSessionTest(unittest.TestCase):
             self.assertIsNotNone(self.module_example,
                                  "the document shows no fenced example under %r"
                                  % api_doc.API_DOC_ENTRIES_HEADING)
-            proc = py_run(self.verbatim(self.module_example), self.port.data)
+            proc = wrapper_run(self.verbatim(self.module_example), self.port.data)
             blob = fold(proc.stdout.decode("utf-8", "replace") + " / "
                         + proc.stderr.decode("utf-8", "replace"))
             problems = example_problems(api_doc.API_DOC_ENTRIES_HEADING, proc)
             self.assertEqual(problems, [], "\n".join(problems))
-            self.assertIn(str(distinctive), str(response_of(proc).get("text") or ""),
+            self.assertIn(str(distinctive), str(response_of(proc).get("stdout") or ""),
                           "the example printed something else than the frame this session stands on (%r): %s"
                           % (distinctive, blob))
         finally:

@@ -1,17 +1,11 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是2 条英文句子断言（例如「no live host」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
-削过（票 12）：删掉的是「包里没有唤醒窗口的程序」这类已删形状、另一条 shim 上的同一件事、标点级的 where 句子、socket 超时这条内部形状、以及三处反证/前提。重新立：那条事实只在那条入口上存在。
-削过（票 15c）：删了没有端口文件时那句 no live host is publishing a control port；退出码 2、stdout 空与它点名找过的端口文件留下。
-票 21c：把「拒绝那一行逐字含 [FAIL] mmdm-mcp: refusing:」收敛成 [FAIL] 这个标记（docs/build 的格式）；这一臂的拒绝点名的是缺的那一件
-（mmdm.exe 与它试过的位置，同一条里已经判），不点名动词，所以没有第二个值可留。重新立的条件：shim 把拒绝的种类报成一格。
+"""mcp 骨架：这一份只判包装程序怎么找到它要的东西、以及它自己拒绝时留下什么。
+
+它不再读机器可读出口，所以"找不到"只有三个位置：包根（由 shim 自己所在的位置定）、数据根（问包内那个
+非 Qt 的 exe）、端口文件（数据根的 config 目录）。找不到就是它自己的那一类拒绝：点名、列出试过的位置、
+stdout 一个字节都不写、退出码 2，宿主一个也不启动。
 """
 # -*- coding: utf-8 -*-
-"""mcp 骨架。
-
-原来 state help 那条还判 kind 列表里没有旧 session 家族，是旧物已删；
-今天只判 help 答复的 kind 与 --api-json 声明的 kind 逐格相等。旧动词 session 仍按 rc=3 被拒，
-那是“陌生名字被拒绝”的产品行为。重新立旧 kind 缺席的判据：产品把 kind 闭集报成格。
-"""
 import ast
 import json
 import os
@@ -29,8 +23,6 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from test_133_the_first_windowless_host import (        # noqa: E402
-    a_running_host, environment as host_environment)
 import portable_common as common                       # noqa: E402
 import python_embed                                    # noqa: E402
 
@@ -45,11 +37,12 @@ BASH = shutil.which("bash")
 POWERSHELL = shutil.which("powershell")
 SHIM_FILES = ("mmdm-mcp", "mmdm-mcp.ps1", "mmdm-mcp.py")
 PORT_FILE_NAME = "control-port.json"
-# 判据自己造的端口文件里，协议版本故意不是产品那个字符串：包装程序不认版本，只把响应送出去。
-DECOY_PROTOCOL = "mmdm.control/999"
-LOSING_PORT = 1
 NUL = bytes([0])
 WRAPPER = os.path.join(ROOT, "mcp", "mmdm-mcp.py")
+#: 判据自己伪造的那个 exe 里，导出那一格被改掉的名字：同一个长度，于是可执行文件照跑。
+EXPORT_FLAG = b"--api-json"
+EXPORT_FLAG_BROKEN = b"--api-jsOn"
+VERBS = ("run", "shot", "kill")
 
 _ARCHIVE = None
 
@@ -77,6 +70,19 @@ def build_package(where, with_exe=True, with_python=True):
     return where
 
 
+def break_the_export(where):
+    """把那份副本里导出那个开关的名字改掉：这一份包于是有一个数据根回答、没有机读出口。"""
+    path = os.path.join(where, "mmdm.exe")
+    with open(path, "rb") as handle:
+        body = handle.read()
+    if EXPORT_FLAG not in body:
+        raise AssertionError("%s carries no %r, so 'this package cannot report the export' cannot be built"
+                             % (path, EXPORT_FLAG))
+    with open(path, "wb") as handle:
+        handle.write(body.replace(EXPORT_FLAG, EXPORT_FLAG_BROKEN))
+    return path
+
+
 def fold(text, limit=1200):
     joined = " / ".join(line.strip() for line in (text or "").split("\n") if line.strip())
     return joined[:limit]
@@ -99,8 +105,6 @@ def normalized_path(text):
     return os.path.normcase(shown).rstrip("/")
 
 
-
-
 def shim_env(package, data_dir=None, extra_path=()):
     env = common.purified_env()
     env["PATH"] = os.pathsep.join([os.path.join(package, "mcp")] + list(extra_path) + [SYSTEM_PATH])
@@ -110,7 +114,7 @@ def shim_env(package, data_dir=None, extra_path=()):
 
 
 def ps_command_env(package, data_dir=None):
-    """Windows PowerShell 5.1 的 -Command 在剥得只剩几个变量的环境里起不来（error 8009001d），-File 起得来。"""
+    """Windows PowerShell 5.1 的 -Command 在剥得只剩几个变量的环境里起不来，-File 起得来。"""
     env = dict((name, value) for name, value in os.environ.items() if not name.startswith("MMDM_"))
     env["PATH"] = os.pathsep.join([os.path.join(package, "mcp"), PS_HOME, SYSTEM_PATH])
     if data_dir:
@@ -135,7 +139,6 @@ def run_bash_shim(package, argv, data_dir=None, stdin=None, by_name=False):
 
 
 def run_ps_shim(package, argv, data_dir=None, stdin=None, by_name=False):
-    """PowerShell 的 -Command 拿到的是它自己的 0/1，只有 -File 才把脚本里 exit N 的那个 N 原样传出来（实测）。"""
     if POWERSHELL is None:
         raise AssertionError("there is no powershell on this machine, so the ps1 shim of this package cannot "
                              "be judged at all (a shim that cannot be run is not a green)")
@@ -151,21 +154,19 @@ def run_ps_shim(package, argv, data_dir=None, stdin=None, by_name=False):
                           env=env, cwd=TMP)
 
 
+def request_bytes(document):
+    return json.dumps(document, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
 
 
-def raw_request(port, payload):
-    sock = socket.create_connection(("127.0.0.1", port))
-    try:
-        sock.sendall(payload + b"\x00")
-        chunks = []
-        while True:
-            chunk = sock.recv(65536)
-            if not chunk:
-                break
-            chunks.append(chunk)
-    finally:
-        sock.close()
-    return b"".join(chunks)
+def run_request(code):
+    return request_bytes({"type": "run_script", "code": code})
+
+
+def answer(body=None, status="ok", result=None, stdout="", stderr="", message=""):
+    """那五格的一份答案（判据这一侧伪造的；产品自己那一份由真宿主给出）。"""
+    document = body if body is not None else {"status": status, "result": {} if result is None else result,
+                                              "stdout": stdout, "stderr": stderr, "message": message}
+    return json.dumps(document, separators=(",", ":"), ensure_ascii=False).encode("utf-8") + NUL
 
 
 def read_request(conn):
@@ -180,9 +181,8 @@ def read_request(conn):
 
 class StubPort(object):
 
-    def __init__(self, answer=None, relay_to=None, hold=False):
+    def __init__(self, answer=None, hold=False):
         self.answer = answer
-        self.relay_to = relay_to
         self.hold = hold
         self.received = threading.Event()
         self._release = threading.Event()
@@ -237,53 +237,26 @@ class StubPort(object):
             self.received.set()
             if self.hold:
                 self._release.wait()
-            if self.relay_to is not None:
-                response = relay_once(self.relay_to, request)
-            else:
-                response = self.answer
             with self._lock:
                 self.requests.append(request)
-                self.responses.append(response)
-            conn.sendall(response)
+                self.responses.append(self.answer)
+            conn.sendall(self.answer)
         except OSError:
             pass
         finally:
             conn.close()
 
 
-def relay_once(target, request):
-    sock = socket.create_connection(target)
-    try:
-        sock.sendall(request)
-        chunks = []
-        while True:
-            chunk = sock.recv(65536)
-            if not chunk:
-                break
-            chunks.append(chunk)
-    finally:
-        sock.close()
-    return b"".join(chunks)
-
-
-def write_port_file(data_dir, port, pid="1", address="127.0.0.1", protocol=DECOY_PROTOCOL):
+def write_port_file(data_dir, port, pid="1", address="127.0.0.1"):
     config = os.path.join(data_dir, "config")
     os.makedirs(config, exist_ok=True)
-    body = {"address": address, "port": port, "protocol": protocol, "pid": str(pid),
+    body = {"address": address, "port": port, "protocol": "mmdm.control/999", "pid": str(pid),
             "authentication": "none",
             "limits": {"max_request_bytes": 1048576, "client_timeout_ms": 1000, "send_timeout_ms": 10000}}
     path = os.path.join(config, PORT_FILE_NAME)
     with open(path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(json.dumps(body) + "\n")
     return path
-
-
-def fixed_answer(exit_code, protocol=DECOY_PROTOCOL):
-    text = "line - one\r\nline two\ttab é 棒 \"quoted\" {braces} back\\slash"
-    escaped = json.dumps(text, ensure_ascii=False)[1:-1]
-    body = ('{"protocol":"%s","op":"status","ok":true,"exit_code":%d,"text":"%s"}'
-            % (protocol, exit_code, escaped))
-    return body.encode("utf-8") + b"\x00"
 
 
 def tried_locations(text):
@@ -297,29 +270,21 @@ def tried_locations(text):
     return [item.strip() for item in text[start + len(marker):end].split(",")]
 
 
+def a_clean_data_dir(name):
+    path = os.path.join(TMP, "data", name)
+    if os.path.isdir(path):
+        shutil.rmtree(path)
+    os.makedirs(path)
+    return path
 
 
 class TheWrapperFindsItsOwnWayTest(unittest.TestCase):
 
-    @classmethod
-    def setUpClass(cls):
-        cls.package = STAGE
-
-    def test_the_package_root_is_the_shims_parent_and_the_export_says_so(self):
-        proc = run_bash_shim(self.package, ["list"])
-        self.assertEqual(proc.returncode, 0, "the wrapper refused to list: %s" % fold(as_text(proc.stderr)))
-        document = parse_json(proc.stdout)
-        self.assertEqual(document.get("source"), os.path.join(self.package, "mmdm.exe") + " --api-json",
-                         "the export the wrapper read is not the one inside this package: %r"
-                         % document.get("source"))
-        self.assertTrue(document.get("operators"),
-                        "the operator list came back empty: %s" % fold(as_text(proc.stdout)))
-
     def test_the_data_root_is_asked_of_the_non_qt_exe_not_invented(self):
-        proc = run_bash_shim(self.package, ["status"], data_dir=None)
-        self.assertEqual(proc.returncode, 2, "without a live window status has to be a refusal (rc=2): %s"
+        proc = run_bash_shim(STAGE, ["run", "1 + 1"])
+        self.assertEqual(proc.returncode, 2, "without a port file a run has to be a refusal (rc=2): %s"
                          % fold(as_text(proc.stderr)))
-        asked = subprocess.run([os.path.join(self.package, "mmdm.exe"), "--data-dir"],
+        asked = subprocess.run([os.path.join(STAGE, "mmdm.exe"), "--data-dir"],
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         self.assertEqual(asked.returncode, 0, "the packaged exe cannot report its data dirs: %s"
                          % fold(as_text(asked.stdout)))
@@ -337,65 +302,80 @@ class TheWrapperFindsItsOwnWayTest(unittest.TestCase):
     def test_a_missing_piece_is_a_named_refusal_listing_every_location_it_tried(self):
         bare = build_package(os.path.join(TMP, "package-without-the-exe"), with_exe=False)
         expected = os.path.join(bare, "mmdm.exe")
-        for argv in (["status"], ["list"], ["help", "bake"]):
-            proc = run_bash_shim(bare, argv)
-            self.assertEqual(proc.returncode, 2, "%s without the exe is not a refusal (rc=%s): %s"
-                             % (argv, proc.returncode, fold(as_text(proc.stderr))))
-            self.assertEqual(proc.stdout, b"", "a refusal wrote to stdout: %r" % proc.stdout)
-            text = as_text(proc.stderr)
-            self.assertIn("[FAIL]", text,
-                          "%s: the refusal does not announce itself: %s" % (argv, fold(text)))
-            self.assertIn("mmdm.exe", text, "%s: the refusal does not name what is missing: %s"
-                          % (argv, fold(text)))
-            self.assertEqual(tried_locations(text), [expected],
-                             "%s: the refusal has to list every location it tried and nothing else; got %r"
-                             % (argv, tried_locations(text)))
+        for argv in (["run", "1 + 1"], ["shot"], ["kill"]):
+            with self.subTest(argv=argv):
+                proc = run_bash_shim(bare, argv)
+                self.assertEqual(proc.returncode, 2, "%s without the exe is not a refusal (rc=%s): %s"
+                                 % (argv, proc.returncode, fold(as_text(proc.stderr))))
+                self.assertEqual(proc.stdout, b"", "a refusal wrote to stdout: %r" % proc.stdout)
+                text = as_text(proc.stderr)
+                self.assertIn("[FAIL]", text, "%s: the refusal does not announce itself: %s" % (argv, fold(text)))
+                self.assertIn("mmdm.exe", text, "%s: the refusal does not name what is missing: %s"
+                              % (argv, fold(text)))
+                self.assertEqual(tried_locations(text), [expected],
+                                 "%s: the refusal has to list every location it tried and nothing else; got %r"
+                                 % (argv, tried_locations(text)))
 
-
+    def test_the_usage_names_the_three_verbs_and_only_those(self):
+        for package, argv in ((STAGE, ["--help"]), (STAGE, [])):
+            with self.subTest(argv=argv):
+                proc = run_bash_shim(package, argv)
+                self.assertEqual(proc.returncode, 0, "the usage is not a successful read: %s"
+                                 % fold(as_text(proc.stderr)))
+                text = as_text(proc.stdout)
+                for verb in VERBS:
+                    self.assertIn("mmdm-mcp " + verb, text,
+                                  "the usage does not name the verb %r: %s" % (verb, fold(text)))
 
 
 class BothShimsWorkOnPathAloneTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.package = STAGE
+        cls.data = a_clean_data_dir("shims-on-path")
+        cls.answer = answer(result=2)
+        cls.stub = StubPort(answer=cls.answer)
+        write_port_file(cls.data, cls.stub.port)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.stub.close()
 
     def test_the_bash_shim_answers_with_only_its_folder_on_path(self):
-        listed = run_bash_shim(self.package, ["list"], by_name=True)
-        self.assertEqual(listed.returncode, 0, "the bash shim found no command to run: %s"
-                         % fold(as_text(listed.stderr)))
-        self.assertTrue(parse_json(listed.stdout).get("operators"),
-                        "no operators: %s" % fold(as_text(listed.stdout)))
-        helped = run_bash_shim(self.package, ["help", "bake"], by_name=True)
-        self.assertEqual(helped.returncode, 0, "help through the bash shim: %s" % fold(as_text(helped.stderr)))
-        self.assertEqual(parse_json(helped.stdout).get("name"), "bake",
-                         "help did not answer for bake: %s" % fold(as_text(helped.stdout)))
+        proc = run_bash_shim(STAGE, ["run", "result = 1 + 1"], data_dir=self.data, by_name=True)
+        self.assertEqual(proc.returncode, 0, "the bash shim found no command to run: %s"
+                         % fold(as_text(proc.stderr)))
+        self.assertEqual(parse_json(proc.stdout), 2, "the bash shim did not bring the result back: %r"
+                         % proc.stdout)
+
+    def test_the_powershell_shim_answers_with_only_its_folder_on_path(self):
+        proc = run_ps_shim(STAGE, ["run", "result = 1 + 1"], data_dir=self.data, by_name=True)
+        self.assertEqual(proc.returncode, 0, "the PowerShell shim found no command to run: %s"
+                         % fold(as_text(proc.stderr)))
+        self.assertEqual(parse_json(proc.stdout), 2, "the PowerShell shim did not bring the result back: %r"
+                         % proc.stdout)
 
 
+class NoLiveHostTest(unittest.TestCase):
 
-
-class NoLiveWindowTest(unittest.TestCase):
-
-    def setUp(self):
-        self.data = os.path.join(TMP, "no-window", self._testMethodName)
-        if os.path.isdir(self.data):
-            shutil.rmtree(self.data)
-        os.makedirs(self.data)
-
-    def test_without_a_port_file_it_refuses_by_name_and_never_looks_like_a_reading(self):
-        proc = run_bash_shim(STAGE, ["status"], data_dir=self.data)
-        self.assertEqual(proc.returncode, 2, fold(as_text(proc.stderr)))
-        self.assertEqual(proc.stdout, b"", "a refusal wrote a reading to stdout: %r" % proc.stdout)
-        text = as_text(proc.stderr)
-        self.assertIn(normalized_path(os.path.join(self.data, "config", PORT_FILE_NAME)),
-                      normalized_path(text),
-                      "the refusal has to name the port file it looked for: %s" % fold(text))
-        self.assertFalse(os.path.isfile(os.path.join(self.data, "config", PORT_FILE_NAME)),
-                         "a port file appeared while refusing => something started a headless session: %s"
-                         % sorted(os.listdir(os.path.join(self.data, "config"))))
+    def test_without_a_port_file_every_verb_refuses_by_name_and_starts_nothing(self):
+        data = a_clean_data_dir("no-port-file")
+        for argv in (["run", "1 + 1"], ["shot"], ["kill"]):
+            with self.subTest(argv=argv):
+                proc = run_bash_shim(STAGE, argv, data_dir=data)
+                self.assertEqual(proc.returncode, 2, "%s without a port file is not a refusal: %s"
+                                 % (argv, fold(as_text(proc.stderr))))
+                self.assertEqual(proc.stdout, b"", "a refusal wrote a reading to stdout: %r" % proc.stdout)
+                text = as_text(proc.stderr)
+                self.assertIn(normalized_path(os.path.join(data, "config", PORT_FILE_NAME)),
+                              normalized_path(text),
+                              "the refusal has to name the port file it looked for: %s" % fold(text))
+        self.assertFalse(os.path.isfile(os.path.join(data, "config", PORT_FILE_NAME)),
+                         "a port file appeared while refusing => something started a host: %s"
+                         % sorted(os.listdir(os.path.join(data, "config"))))
 
     def test_one_call_connects_once_and_never_retries(self):
-        with open(os.path.join(ROOT, "mcp", "mmdm-mcp.py"), encoding="utf-8") as handle:
+        with open(WRAPPER, encoding="utf-8") as handle:
             tree = ast.parse(handle.read())
         connects, inside_loops = [], set()
         for node in ast.walk(tree):
@@ -408,216 +388,122 @@ class NoLiveWindowTest(unittest.TestCase):
                          " readable from the source" % len(connects))
         self.assertNotIn(ast.dump(connects[0]), inside_loops,
                          "the single connect sits inside a loop => that is a retry")
-        with StubPort(answer=fixed_answer(0)) as stub:
-            write_port_file(self.data, stub.port)
-            proc = run_bash_shim(STAGE, ["status"], data_dir=self.data)
+        data = a_clean_data_dir("one-connection")
+        with StubPort(answer=answer(result=1)) as stub:
+            write_port_file(data, stub.port)
+            proc = run_bash_shim(STAGE, ["run", "result = 1"], data_dir=data)
             connections = len(stub.requests)
-        self.assertEqual(proc.returncode, 0,
-                         "the stub port did not answer that one call: %s" % fold(as_text(proc.stderr)))
+        self.assertEqual(proc.returncode, 0, "the stub port did not answer that one call: %s"
+                         % fold(as_text(proc.stderr)))
         self.assertEqual(connections, 1,
                          "one call made %d connections to the port => something retries" % connections)
 
-    def test_list_and_help_work_without_a_live_window_and_send_not_a_single_request(self):
-        with StubPort(answer=fixed_answer(0)) as stub:
-            write_port_file(self.data, stub.port)
-            listed = run_bash_shim(STAGE, ["list"], data_dir=self.data)
-            helped = run_bash_shim(STAGE, ["help", "bake"], data_dir=self.data)
-            state_help = run_bash_shim(STAGE, ["help", "state"], data_dir=self.data)
-            self.assertEqual([listed.returncode, helped.returncode, state_help.returncode], [0, 0, 0],
-                             "list / help refused without a live window: %s / %s / %s"
-                             % (fold(as_text(listed.stderr)), fold(as_text(helped.stderr)),
-                                fold(as_text(state_help.stderr))))
-            self.assertEqual(stub.requests, [],
-                             "list / help sent a request (no window is alive, and they must not need one): %r"
-                             % stub.requests)
-        self.assertTrue(parse_json(listed.stdout).get("operators"))
-        self.assertEqual(parse_json(helped.stdout).get("name"), "bake")
-        api = parse_json(subprocess.run([os.path.join(STAGE, "mmdm.exe"), "--api-json"],
-                                        stdout=subprocess.PIPE).stdout)
-        declared = {"operator": [entry for entry in api["operators"] if entry.get("name") == "state"]}
-        answered = parse_json(state_help.stdout)["help"]
-        self.assertEqual(sorted(entry.get("kind") for entry in answered),
-                         sorted(kind for kind, entries in declared.items() if entries),
-                         "help did not answer for every kind this name really has in --api-json: %s"
-                         % fold(as_text(state_help.stdout)))
-        gone = run_bash_shim(STAGE, ["session", "state"], data_dir=self.data)
-        self.assertEqual(gone.returncode, 3, "the deleted verb session is still answered: %s"
-                         % fold(as_text(gone.stderr)))
-        for kind, entries in sorted(declared.items()):
-            if not entries:
-                continue
-            entry = [item for item in answered if item.get("kind") == kind][0]
-            with self.subTest(kind=kind):
-                self.assertEqual(entry.get("name"), "state")
-                self.assertEqual(entry.get("summary"), entries[0].get("summary"),
-                                 "the " + kind + " help does not carry the summary of that entry in the"
-                                 " export")
-                self.assertEqual(entry.get("params"), entries[0].get("params"),
-                                 "the " + kind + " help does not carry the parameter table of that entry in"
-                                 " the export")
+    def test_every_refusal_is_the_programs_own_exit_code(self):
+        """未知动词、参数不成立、答案读不出来：同一类（2）；今天那个第四类不再出现。"""
+        data = a_clean_data_dir("refusals")
+        missing = os.path.join(data, "no-such-script.py")
+        with StubPort(answer=answer(result=0)) as stub:
+            write_port_file(data, stub.port)
+            refusals = [["definitely-not-a-verb"], ["py", "1 + 1"], ["list"], ["request", "{}"],
+                        ["run"], ["run", "1 + 1", "2 + 2"], ["run", "--script"],
+                        ["run", "--script", missing],
+                        ["kill", "now"], ["shot", "a.png", "b.png"]]
+            for argv in refusals:
+                with self.subTest(argv=argv):
+                    proc = run_bash_shim(STAGE, argv, data_dir=data)
+                    self.assertEqual(proc.returncode, 2, "%s is not this program's own refusal (rc=%r): %s"
+                                     % (argv, proc.returncode, fold(as_text(proc.stderr))))
+                    self.assertEqual(proc.stdout, b"", "%s wrote to stdout while refusing: %r"
+                                     % (argv, proc.stdout))
+                    self.assertIn("[FAIL]", as_text(proc.stderr), fold(as_text(proc.stderr)))
+            self.assertEqual(stub.requests, [], "a refusal sent a request: %r" % (stub.requests,))
+            for raw in (b"not json at all", b"[1, 2, 3]", b'{"status":"maybe","result":{},"stdout":"",'
+                                                         b'"stderr":"","message":""}'):
+                with self.subTest(answer=raw):
+                    stub.answer = raw + NUL
+                    proc = run_bash_shim(STAGE, ["run", "1 + 1"], data_dir=data)
+                    self.assertEqual(proc.returncode, 2,
+                                     "an answer this program cannot read is its own refusal (rc=%r): %s"
+                                     % (proc.returncode, fold(as_text(proc.stderr))))
+                    self.assertEqual(proc.stdout, b"", "an unreadable answer wrote to stdout: %r" % proc.stdout)
 
-    def test_the_operator_list_defaults_to_the_visible_ones(self):
-        api = parse_json(subprocess.run([os.path.join(STAGE, "mmdm.exe"), "--api-json"],
-                                        stdout=subprocess.PIPE).stdout)
-        declared = [entry["name"] for entry in api["operators"]]
-        visible = [entry["name"] for entry in api["operators"] if entry.get("visible")]
-        hidden = sorted(set(declared) - set(visible))
-        self.assertTrue(hidden, "not a single operator is hidden, so 'the visible ones by default' cannot be "
-                                "told apart from 'all of them'")
-        defaults = parse_json(run_bash_shim(STAGE, ["list"], data_dir=self.data).stdout)
-        everything = parse_json(run_bash_shim(STAGE, ["list", "--all"], data_dir=self.data).stdout)
-        self.assertEqual(sorted(entry["name"] for entry in everything["operators"]), sorted(declared),
-                         "--all does not report exactly the names the machine-readable export declares")
-        self.assertEqual(sorted(entry["name"] for entry in defaults["operators"]), sorted(visible),
-                         "the default list is not exactly the visible ones")
+    def test_a_missing_cell_makes_the_answer_unreadable(self):
+        data = a_clean_data_dir("missing-cell")
+        with StubPort(answer=answer(body={"status": "ok", "result": {}, "stdout": "", "stderr": ""})) as stub:
+            write_port_file(data, stub.port)
+            proc = run_bash_shim(STAGE, ["run", "1 + 1"], data_dir=data)
+        self.assertEqual(proc.returncode, 2, "an answer without its message cell is not a refusal: %s"
+                         % fold(as_text(proc.stderr)))
+        self.assertEqual(proc.stdout, b"", "a partially readable answer was written to stdout: %r" % proc.stdout)
+        self.assertIn("message", as_text(proc.stderr), fold(as_text(proc.stderr)))
 
 
-
-
-class TheResponseComesBackByteForByteTest(unittest.TestCase):
-
-    def setUp(self):
-        self.data = os.path.join(TMP, "transparent", self._testMethodName)
-        if os.path.isdir(self.data):
-            shutil.rmtree(self.data)
-        os.makedirs(self.data)
-
-    def test_the_four_exit_codes_come_back_as_the_judgement_and_the_bytes_are_untouched(self):
-        # JSON 里那串双引号不能走命令行（实测 msys 把它吃成空串，-File 剥掉引号），所以从 stdin 进那一串字节。
-        request = b'{"op":"status"}'
-        for exit_code in (0, 1, 2, 3):
-            answer = fixed_answer(exit_code)
-            with StubPort(answer=answer) as stub:
-                write_port_file(self.data, stub.port)
-                wrapper = run_bash_shim(STAGE, ["request", "--"], data_dir=self.data, stdin=request)
-                raw = raw_request(stub.port, request)
-            self.assertEqual(raw, answer, "control group: the raw socket client did not get the fixed answer")
-            self.assertEqual(wrapper.stdout, answer[:-1],
-                             "exit_code=%d: the response was not passed through byte for byte:\n"
-                             "  got      %r\n  expected %r" % (exit_code, wrapper.stdout, answer[:-1]))
-            self.assertEqual(wrapper.returncode, exit_code,
-                             "exit_code=%d came back as %s (stderr: %s)"
-                             % (exit_code, wrapper.returncode, fold(as_text(wrapper.stderr))))
-            self.assertEqual(stub.requests, [request + b"\x00", request + b"\x00"],
-                             "the two clients did not put the same bytes on the wire: %r" % stub.requests)
-
-    def test_the_protocol_version_is_not_the_wrappers_business(self):
-        answer = fixed_answer(0, protocol=DECOY_PROTOCOL)
-        with StubPort(answer=answer) as stub:
-            write_port_file(self.data, stub.port)
-            proc = run_bash_shim(STAGE, ["request", "--"], data_dir=self.data, stdin=b'{"op":"status"}')
-        self.assertEqual(proc.stdout, answer[:-1], "the version string was rewritten: %r" % proc.stdout)
-        self.assertIn(DECOY_PROTOCOL, as_text(proc.stdout))
-
-
-
-
-class HostWithNoWindow(object):
-
-    def __init__(self, label):
-        self.data = os.path.join(TMP, label, "data")
-        if os.path.isdir(self.data):
-            shutil.rmtree(self.data)
-        os.makedirs(self.data)
-        self._context = a_running_host(env=host_environment(MMDM_DATA_DIR=self.data))
-        self.host = self._context.__enter__()
-        self.port = self.host.port
-        self.proc = self.host
-        self.lines = []
-
-    @property
-    def port_file(self):
-        path = os.path.join(self.data, "config", PORT_FILE_NAME)
-        if not os.path.isfile(path):
-            return None
-        with open(path, encoding="utf-8") as handle:
-            return json.load(handle)
-
-    def ask_raw(self, payload):
-        return raw_request(self.port, payload)
-
-    def close(self):
-        self._context.__exit__(None, None, None)
-
-
-class TheHostItDrivesTest(unittest.TestCase):
+class ItNeverReadsTheMachineReadableExportTest(unittest.TestCase):
+    """一个只有数据根回答、没有机读出口的包：三个动词照样工作 => 这条出口一个字节都没被问过。"""
 
     @classmethod
     def setUpClass(cls):
-        cls.port = HostWithNoWindow("mcp-t97")
-        if cls.port.port is None:
-            raise AssertionError("the host did not report a control port: %s"
-                                 % fold("\n".join(cls.port.lines)))
-        cls.data = os.path.join(TMP, "real-host", "data")
-        published = cls.port.port_file
-        if published is None:
-            raise AssertionError("the host published no %s in %s" % (PORT_FILE_NAME, cls.port.data))
-        cls.relay = StubPort(relay_to=("127.0.0.1", cls.port.port))
-        write_port_file(cls.data, cls.relay.port, pid=published.get("pid", ""),
-                        address=published.get("address", "127.0.0.1"), protocol=published.get("protocol", ""))
+        cls.package = build_package(os.path.join(TMP, "package-without-the-export"))
+        cls.exe = break_the_export(cls.package)
+        cls.data = a_clean_data_dir("no-export")
+        cls.picture = os.path.join(TMP, "no-export-picture.png")
+        with open(cls.picture, "wb") as handle:
+            handle.write(b"\x89PNG\r\n\x1a\n" + (13).to_bytes(4, "big") + b"IHDR" + bytes(4))
 
-    @classmethod
-    def tearDownClass(cls):
-        cls.relay.close()
-        cls.port.close()
+    def test_that_package_really_cannot_report_the_export(self):
+        broken = subprocess.run([self.exe, "--api-json"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.assertNotEqual(broken.returncode, 0,
+                            "the fabricated package still answers --api-json, so this criterion would judge"
+                            " nothing: %s" % fold(as_text(broken.stdout)))
+        asked = subprocess.run([self.exe, "--data-dir"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.assertEqual(asked.returncode, 0, "the fabricated package cannot report its data root either: %s"
+                         % fold(as_text(asked.stderr)))
 
-    def test_status_stdout_is_exactly_what_the_real_port_published(self):
-        before = len(self.relay.responses)
-        proc = run_bash_shim(STAGE, ["status"], data_dir=self.data)
-        self.assertEqual(proc.returncode, 0, "the host refused the status request: %s"
-                         % fold(as_text(proc.stderr)))
-        self.assertGreater(len(self.relay.responses), before,
-                           "the wrapper never reached the port: %s" % fold(as_text(proc.stderr)))
-        published = self.relay.responses[before]
-        self.assertEqual(published[-1:], b"\x00", "the port's response does not end with the NUL separator")
-        self.assertEqual(proc.stdout, published[:-1],
-                         "the wrapper's stdout is not the port's response, byte for byte:\n  got      %r\n"
-                         "  expected %r" % (proc.stdout, published[:-1]))
-        self.assertEqual(self.relay.requests[before], b'{"op":"status"}\x00',
-                         "the request that went on the wire is not the one this program says it sends: %r"
-                         % self.relay.requests[before])
-        self.assertEqual(parse_json(proc.stdout).get("exit_code"), 0, "a status request must not be refused")
+    def test_the_one_child_it_starts_is_the_data_root_question(self):
+        with open(WRAPPER, encoding="utf-8") as handle:
+            source = handle.read()
+        self.assertNotIn("--api-json", source,
+                         "the wrapper's own source still names the machine-readable export")
+        calls = [node for node in ast.walk(ast.parse(source))
+                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                 and getattr(node.func.value, "id", None) == "subprocess"]
+        self.assertEqual(len(calls), 1,
+                         "the wrapper starts %d kinds of child process (%r): the only child it may start is the"
+                         " data-root question" % (len(calls), [node.func.attr for node in calls]))
+        literals = " ".join(ast.dump(argument) for argument in calls[0].args)
+        self.assertIn("--data-dir", literals,
+                      "the one child it starts is not asked for the data root: %s" % literals[:300])
 
-    def test_a_refusal_from_the_real_port_keeps_its_own_exit_code_and_bytes(self):
-        request = b'{"op":"run_operator","operator":"no_such_operator_at_all"}'
-        before = len(self.relay.responses)
-        proc = run_bash_shim(STAGE, ["request", "--"], data_dir=self.data, stdin=request)
-        self.assertEqual(proc.returncode, 2, "the port refused this call, so the exit code is 2: %s"
-                         % fold(as_text(proc.stderr)))
-        self.assertGreater(len(self.relay.responses), before, "the wrapper never reached the port")
-        self.assertEqual(self.relay.requests[before], request + b"\x00",
-                         "the request that went on the wire is not the one that was handed in: %r"
-                         % self.relay.requests[before])
-        published = self.relay.responses[before]
-        self.assertEqual(proc.stdout, published[:-1],
-                         "the refusal did not come back byte for byte:\n  got      %r\n  expected %r"
-                         % (proc.stdout, published[:-1]))
-        document = parse_json(proc.stdout)
-        self.assertTrue(document.get("refused"), "a refusal has to say so: %s" % fold(as_text(proc.stdout)))
-        self.assertEqual(document.get("exit_code"), 2)
-        self.assertIn("no_such_operator_at_all", document.get("refusal", ""),
-                      "the port's own sentence has to come through: %s" % fold(as_text(proc.stdout)))
-
-
+    def test_all_three_verbs_work_where_there_is_no_export(self):
+        run_answer = answer(result={"hello": "world"}, stdout="printed\n")
+        shot_answer = answer(result={"path": self.picture})
+        kill_answer = answer(result={})
+        for argv, published, want in ((["run", "result = {'hello': 'world'}"], run_answer, "printed\n{\"hello\":\"world\"}\n"),
+                                      (["shot", os.path.join(TMP, "asked.png")], shot_answer, self.picture + "\n"),
+                                      (["kill"], kill_answer, "{}\n")):
+            with self.subTest(argv=argv):
+                with StubPort(answer=published) as stub:
+                    write_port_file(self.data, stub.port)
+                    proc = run_bash_shim(self.package, argv, data_dir=self.data)
+                    requests = list(stub.requests)
+                self.assertEqual(proc.returncode, 0, "%s does not work without the export (rc=%r): %s"
+                                 % (argv, proc.returncode, fold(as_text(proc.stderr))))
+                self.assertEqual(as_text(proc.stdout), want,
+                                 "%s did not leave what it is supposed to leave: %r" % (argv, proc.stdout))
+                self.assertTrue(requests, "%s never reached the port" % (argv,))
 
 
 class NoArtificialReadTimeoutTest(unittest.TestCase):
 
-    def setUp(self):
-        self.data = os.path.join(TMP, "no-timeout", self._testMethodName)
-        if os.path.isdir(self.data):
-            shutil.rmtree(self.data)
-        os.makedirs(self.data)
-
     def test_the_wrapper_waits_for_an_answer_that_is_not_there_yet(self):
-        answer = fixed_answer(0)
-        with StubPort(answer=answer, hold=True) as stub:
-            write_port_file(self.data, stub.port)
+        data = a_clean_data_dir("no-timeout")
+        published = answer(result=1)
+        with StubPort(answer=published, hold=True) as stub:
+            write_port_file(data, stub.port)
             result = {}
 
             def call_it():
-                result["proc"] = run_bash_shim(STAGE, ["request", "--"], data_dir=self.data,
-                                               stdin=b'{"op":"status"}')
+                result["proc"] = run_bash_shim(STAGE, ["run", "result = 1"], data_dir=data)
 
             caller = threading.Thread(target=call_it, daemon=True)
             caller.start()
@@ -630,10 +516,7 @@ class NoArtificialReadTimeoutTest(unittest.TestCase):
             proc = result["proc"]
         self.assertEqual(proc.returncode, 0, "the wrapper gave up on a slow answer: %s"
                          % fold(as_text(proc.stderr)))
-        self.assertEqual(proc.stdout, answer[:-1], "the slow answer did not come back untouched: %r"
-                         % proc.stdout)
-
-
+        self.assertEqual(parse_json(proc.stdout), 1, "the slow answer did not come back intact: %r" % proc.stdout)
 
 
 def half_close_calls(source):
@@ -703,29 +586,6 @@ class LateAnsweringPort(object):
 
 class TheRequestEndsAtTheNulByteTest(unittest.TestCase):
 
-    @classmethod
-    def setUpClass(cls):
-        cls.request = b'{"op":"status"}'
-        cls.answer = fixed_answer(0)
-        cls.data = os.path.join(TMP, "ends-at-the-nul")
-        if os.path.isdir(cls.data):
-            shutil.rmtree(cls.data)
-        os.makedirs(cls.data)
-        cls.stub = LateAnsweringPort(answer=cls.answer)
-        try:
-            write_port_file(cls.data, cls.stub.port)
-            cls.proc = run_bash_shim(STAGE, ["request", "--"], data_dir=cls.data, stdin=cls.request)
-            cls.stub.peer_closed.wait()
-        finally:
-            cls.stub.close()
-
-    def reading(self, table, what):
-        self.assertEqual(len(table), 1,
-                         "the fake server did not see exactly one connection, so %s cannot be read: %r "
-                         "(the wrapper exited %r and said: %s)"
-                         % (what, table, self.proc.returncode, fold(as_text(self.proc.stderr))))
-        return table[0]
-
     def test_the_wrapper_does_not_half_close_its_connection(self):
         with open(WRAPPER, encoding="utf-8") as handle:
             source = handle.read()
@@ -733,8 +593,25 @@ class TheRequestEndsAtTheNulByteTest(unittest.TestCase):
         self.assertEqual(found, [], "the wrapper shuts its own writing half down (shutdown at line(s) %r): "
                                     "one request ends at the NUL byte, not at a half close. A half-closed "
                                     "connection sits there idle and is torn down at 120.0 s, so the answer "
-                                    "of every request that has to wait two minutes is lost in flight "
-                                    ")" % (found,))
+                                    "of every request that has to wait two minutes is lost in flight"
+                                    % (found,))
+
+    def test_the_request_reaches_the_port_with_its_nul_and_nothing_after_it(self):
+        data = a_clean_data_dir("ends-at-the-nul")
+        published = answer(result=1)
+        stub = LateAnsweringPort(answer=published)
+        try:
+            write_port_file(data, stub.port)
+            proc = run_bash_shim(STAGE, ["run", "result = 1"], data_dir=data)
+            stub.peer_closed.wait()
+        finally:
+            stub.close()
+        self.assertEqual(stub.requests, [run_request("result = 1") + NUL],
+                         "the request that went on the wire is not the one this program says it sends: %r"
+                         % (stub.requests,))
+        self.assertEqual(stub.after_nul, [], "the wrapper sent bytes after the NUL that ends its request: %r"
+                         % (stub.after_nul,))
+        self.assertEqual(parse_json(proc.stdout), 1, "the answer did not come back: %r" % proc.stdout)
 
 
 if __name__ == "__main__":

@@ -1,41 +1,24 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""mmdm-mcp：给外部 agent 的那一面）。它是**控制端口的客户**，不是 MCP 实现。
+"""mmdm-mcp: the three verbs an outside agent drives this host with.
 
-四条纪律，这一份里读得出来：
+It is a client of the control port: not an MCP client and not an MCP server.
+The port speaks one request per connection, JSON with a NUL at its end, and
+every answer carries the same five cells: status, result, stdout, stderr and
+message.  status is "ok" or "error"; result is what the script put in the
+global of that name; stdout and stderr are what that run wrote to those two
+streams; message is one human line, empty when the status is ok.
 
-  * **自包含**：跑在包内那份钉死的 CPython 上），只用标准库；不进 `mmdm.exe`，也不依赖
-    PATH 上的任何东西。两个 shim（bash 与 ps1）只负责找到那个解释器与这份文件。
-  * **自己找路**：包根 = 本文件上一级的上一级（shim 知道自己在哪）；数据根则**问非 Qt 那个 exe**
-    （`mmdm.exe --data-dir`，它会真的把目录建出来），**绝不惊动窗口程序**。
-    `$MMDM_DATA_DIR` 由那个 exe 自己认，所以这一份白拿那条覆盖。**没有路径候选表**：每一样只有
-    一个位置；找不到就**点名拒绝**，并把它试过的**每一个**位置列出来。
-  * **透明**：走端口的那几条，stdout 就是那条响应（除结尾那个 NUL 外逐字节不改），退出码就是
-    响应里的 `exit_code`。不发请求的那几条（list / help）读机器可读出口（`mmdm.exe --api-json`）。
-  * **阻塞**：一次调用等到答案为止。**不设人为读超时** —— 真正的出口是 `kill`，不是超时。
+Three verbs, each of them one request on that wire:
 
-端口那一侧一律当作**不透明**的值：这一份不猜协议版本、不断言字段集合、不改写、不重排、不美化。
+    run   Python: inline code, code on stdin, or code from a file
+    shot  the window written into a PNG, checked here before the path is printed
+    kill  whatever is running on the host's thread right now; takes no argument
 
-退出码（唯一一份在 src/operators/registry.h）：0 判定是 / 1 判定否 / 2 拒绝 / 3 没有这一条。
-
-命令面（这张表就是全部：每一条动词一行）：
-
-    mmdm-mcp status         发一条 {"op":"status"}：**端口自己**当场答的那一份账（协议、三条限额、
-                            端口号、pid、地址、端口线程自己那组计数，外加"这台宿主服务哪些请求"、"此
-                            刻在跑的是哪条、跑了多久"、有没有没人要的活）—— **不含任何会话读数**；
-                            会话上的读数点名要：
-                            mmdm-mcp op state --invoke（一条普通的、排队的请求）
-    mmdm-mcp list [--all]   算子清单，读 --api-json，**不发请求**（默认只列可见的）
-    mmdm-mcp help <名字>    一个算子，读 --api-json，**不发请求**
-    mmdm-mcp request <json>|-|-- 把这条请求原样发出去（- 或 -- = 从 stdin 读；后面那几条动词共用的那根管子）
-    mmdm-mcp op <算子> [--key value ...] [--invoke|--execute]
-                            发一条 run_operator；执行上下文**按算子自己的声明**选（两个覆盖能强制一头）；
-                            声明表里没有的名字先按默认那一头发，宿主答 rc=3 时换另一头再发一次
-    mmdm-mcp py <代码> | - | -- [--script <文件>]
-                            发一条 run_script（内联代码，或一个文件）：每个脚本以 import mmdm 开头
-                            （模块嵌在那个 exe 里，不用装），会话上的事全都在算子面那一边
-    mmdm-mcp kill           发一条 {"op":"kill"}：杀掉宿主那条线程上正在跑的那一条活（恐慌出口）—— 那条
-                            线程被卡住时它是唯一还答得出来的那条控制类请求，不带参数
+Nothing has to be configured: this program finds the package it lives in and
+asks the packaged mmdm.exe where the portable data goes (that exe honours
+$MMDM_DATA_DIR).  It never starts a host and never reads the machine-readable
+export: the one subprocess it runs is that data-root question.
 """
 import json
 import os
@@ -44,54 +27,65 @@ import socket
 import subprocess
 import sys
 
-# ============================ 退出码（与 src/operators/registry.h 同一组数） ============================
+# ============================ 退出码：只有三个 ============================
 
-EXIT_JUDGED_YES = 0
-EXIT_JUDGED_NO = 1
+EXIT_OK = 0
+EXIT_FAILED = 1
 EXIT_REFUSED = 2
-EXIT_NO_ENTRY = 3
 
-# ============================ 包内布局（/ 每一样只有一个位置） ============================
+# ============================ 包内布局 ============================
 
 PROGRAM = "mmdm-mcp"
-#: 报数据根的那个 exe：**非 Qt** 的那一个（绝不为了找路去惊动窗口程序）。
+#: 报数据根的那个 exe：非 Qt 的那一个（绝不为了找路去惊动窗口程序）。
 CLI_EXE_NAME = "mmdm.exe"
-#: 窗口程序的名字只出现在这句注释里：这一份**没有任何**指向它的路径（找不到东西时列出的位置里
-#: 也不会有它）—— 「不惊动窗口程序」因此是结构上成立的，不是靠纪律。
 PORT_FILE_NAME = "control-port.json"
 LOOPBACK = "127.0.0.1"
-#: 数据根那一行（`mmdm --data-dir` 自己印的六行人话里的 config 那一行）。
+#: 数据根那一行（mmdm --data-dir 自己印的六行人话里的 config 那一行）。
 CONFIG_DIR_LINE = re.compile(r"^\[INFO\]\s+config dir:\s*(?P<path>\S.*?)\s*$")
-#: 一次 recv 的大小：响应可能被分成很多块，一次读干（请求那一侧的上限由端口自己判）。
+#: 一次 recv 的大小：响应可能被分成很多块，一次读干。
 READ_CHUNK = 65536
 
-SCHEMA_LIST = "mmdm.mcp.list/1"
-SCHEMA_HELP = "mmdm.mcp.help/1"
+#: 线上的两条请求（请求名就在这两处）。
+REQUEST_RUN_SCRIPT = "run_script"
+REQUEST_KILL = "kill"
+#: 答案恒定的五格。
+ANSWER_CELLS = ("status", "result", "stdout", "stderr", "message")
+STATUS_OK = "ok"
+STATUS_ERROR = "error"
+
+#: 命令面上那个把整封答案打到 stdout 的开关。
+JSON_FLAG = "--json"
+#: shot 的默认产物名（相对当前目录）。
+DEFAULT_SHOT_PATH = "mmdm-shot.png"
+#: 一张 PNG 的开头：八字节签名，然后是第一块的长度与 IHDR。
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+PNG_IHDR = b"IHDR"
 
 
 def package_root():
-    """包根 = 本文件上一级的上一级：`<包根>/mcp/mmdm-mcp.py`。shim 就是这么被放进去的。"""
+    """包根 = 本文件上一级的上一级：<包根>/mcp/mmdm-mcp.py。shim 就是这么被放进去的。"""
     return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def cli_exe(root):
-    """那一个非 Qt 的 exe 的位置（**唯一**一个候选）。"""
+    """那一个非 Qt 的 exe 的位置（唯一一个候选）。"""
     return os.path.join(root, CLI_EXE_NAME)
 
 
 # ============================ 说人话的两个出口：拒绝与用法 ============================
 
+def write_bytes(stream, body):
+    stream.write(body)
+    stream.flush()
+
+
 def write_error(text):
     """人读的那一面走 stderr（stdout 只放机器读的字节）。写 UTF-8 字节，不看控制台代码页。"""
-    sys.stderr.buffer.write((text + "\n").encode("utf-8"))
-    sys.stderr.buffer.flush()
+    write_bytes(sys.stderr.buffer, (text + "\n").encode("utf-8"))
 
 
-def refuse(problem, tried=(), notes=(), code=EXIT_REFUSED):
-    """**点名拒绝**：说清是哪一样、把试过的每一个位置列出来，然后按那个退出码出去。
-
-    拒绝绝不长得像一个成功的读数：stdout 上一个字节都不写。
-    """
+def refuse(problem, tried=(), notes=()):
+    """点名拒绝：说清是哪一样、把试过的每一个位置列出来，然后按第三个退出码出去。"""
     text = "[FAIL] %s: refusing: %s" % (PROGRAM, problem)
     if tried:
         text += " (tried: %s)" % ", ".join(str(item) for item in tried)
@@ -99,13 +93,7 @@ def refuse(problem, tried=(), notes=(), code=EXIT_REFUSED):
     write_error(text)
     for note in notes:
         write_error("        " + str(note))
-    return code
-
-
-def no_entry(line):
-    """「没有这一条」：3 而不是 2 —— 名字/子命令不存在与「拒绝做」不是一回事）。"""
-    write_error("[FAIL] %s: no such entry: %s; nothing was done" % (PROGRAM, line))
-    return EXIT_NO_ENTRY
+    return EXIT_REFUSED
 
 
 def usage_text():
@@ -113,53 +101,44 @@ def usage_text():
     return (
         "mmdm-mcp: drive the session that is open right now.\n"
         "\n"
-        "It is a client of the control port; it is not an MCP client and not an MCP server).\n"
+        "It is a client of the control port; it is not an MCP client and not an MCP server.\n"
         "\n"
         "usage:\n"
-        "  mmdm-mcp status            the port's own account, answered by the port itself even while the\n"
-        "                             host is busy: the protocol, the port number, the pid, the address, its\n"
-        "                             three limits, its own counters, the requests this host serves, and what\n"
-        "                             is running right now - never a session reading. Ask the session itself\n"
-        "                             with 'op state --invoke' (an ordinary request, and it queues like\n"
-        "                             every other one)\n"
-        "  mmdm-mcp list [--all]      what can be called: the operator list (only the visible ones by default)\n"
-        "  mmdm-mcp help <name>       one operator\n"
-        "  mmdm-mcp request <json>|-|--  send one request verbatim ('-' or '--' reads it from stdin)\n"
-        "  mmdm-mcp op <operator> [--key value ...] [--invoke|--execute]\n"
-        "                             run one operator; the execution context is picked from the operator's\n"
-        "                             own declaration, and --invoke / --execute force one of the two\n"
-        "  mmdm-mcp py <code>|-|-- | --script <file>\n"
-        "                             run Python on the live session: inline code, code on stdin, or a file.\n"
-        "                             Every script starts with import mmdm: the module is embedded in\n"
-        "                             the mmdm.exe in this package, so there is nothing to install\n"
-        "  mmdm-mcp kill              kill the request the host is stuck on and clear the queue waiting\n"
-        "                             behind it; the port answers this one even while the host's thread\n"
-        "                             is stuck (0 killed one, 1 nothing was running, 2 refused)\n"
+        "  mmdm-mcp run <code> | - | -- [--json]\n"
+        "                             run Python on the live session: inline code, code on stdin\n"
+        "                             ('-' or '--'), or a file with --script <file>. stdout is what\n"
+        "                             the run printed and then its result as one JSON line; stderr is\n"
+        "                             what the run wrote to stderr. A failed run leaves that one\n"
+        "                             message line on stderr and exits 1\n"
+        "  mmdm-mcp shot [path] [--json]\n"
+        "                             write the window into a PNG (default mmdm-shot.png, an older\n"
+        "                             file there is deleted first), check the first bytes of the\n"
+        "                             picture yourself, and print the path the host wrote\n"
+        "  mmdm-mcp kill [--json]     kill the request that is running on the host's thread now and\n"
+        "                             clear the queue behind it; takes no argument\n"
         "\n"
-        "Nothing has to be configured: this program finds the package it lives in, and asks the packaged\n"
-        "mmdm.exe where the portable data goes ($MMDM_DATA_DIR is honoured by that exe).\n"
+        "With --json the whole answer is written to stdout instead (status, result, stdout, stderr,\n"
+        "message), so a caller can read status itself instead of the exit code.\n"
         "\n"
-        "stdout of a request is the port's own response, byte for byte (apart from the trailing NUL), and the\n"
-        "exit code is the response's exit_code: 0 judged yes, 1 judged no, 2 refused, 3 no such entry.\n"
+        "Nothing has to be configured: this program finds the package it lives in, and asks the\n"
+        "packaged mmdm.exe where the portable data goes ($MMDM_DATA_DIR is honoured by that exe).\n"
+        "\n"
+        "Exit codes: 0 the answer was ok / 1 the answer was an error, or the shot did not land /\n"
+        "2 this program refused to send anything (no port file, an argument it cannot take, an\n"
+        "answer it cannot read, a verb it does not have).\n"
         "The verbs are: %s.\n" % verbs
     )
 
 
-def print_usage(stream=None):
-    body = usage_text().encode("utf-8")
-    out = stream if stream is not None else sys.stdout.buffer
-    out.write(body)
-    out.flush()
-    return EXIT_JUDGED_YES
+def print_usage():
+    write_bytes(sys.stdout.buffer, usage_text().encode("utf-8"))
+    return EXIT_OK
 
 
 # ============================ 找路：数据根问那个 exe，端口文件在 config 目录里 ============================
 
 def config_dir(root):
-    """问 `<包根>/mmdm.exe --data-dir` 要 config 目录（它自己认 $MMDM_DATA_DIR / $MMDM_DATA_MODE）。
-
-    只跑**非 Qt** 那一个 exe：窗口程序从来不在这一条路上（这一份里根本没有它的位置）。
-    """
+    """问 <包根>/mmdm.exe --data-dir 要 config 目录（它自己认 $MMDM_DATA_DIR / $MMDM_DATA_MODE）。"""
     exe = cli_exe(root)
     if not os.path.isfile(exe):
         return None, refuse("the program that reports where this package keeps its portable data is not "
@@ -175,10 +154,8 @@ def config_dir(root):
         match = CONFIG_DIR_LINE.match(line.strip())
         if match is not None:
             return match.group("path"), None
-    #   这一格**永远**要说清"它给了什么"：答案一个字都没到时（实测过：负载下子进程判 0、
-    #   零字节），"没有那一行"与"格式变了"、"送到了半行"从这一句里分不出来 —— 点名收到几个字节
-    #   与子进程自己那几行，下一次现场才是自解释的。产品那一侧的同一条纪律见
-    #   src/cli/main.cpp 的 run_data_dir_command（答案送不出去 ⇒ 它自己具名拒绝，不再判 0）。
+    #   这一格永远要说清"它给了什么"：答案一个字都没到时（负载下子进程判 0、零字节），"没有那一行"
+    #   与"格式变了"、"送到了半行"从这一句里分不出来 —— 点名收到几个字节与子进程自己那几行。
     notes = ["the answer arrived as %d bytes on stdout and %d bytes on stderr"
              % (len(proc.stdout or b""), len(proc.stderr or b""))]
     notes.extend(lines[:20])
@@ -191,11 +168,7 @@ def port_file_path(config):
 
 
 def read_port_file(path):
-    """-> (那一格的值, 拒绝码)；值一律当作**不透明**的一份 JSON（只取 address / port / pid）。
-
-    没有这个文件 = **没有人正在发这个端口**（持有会话的那一台可能是窗口，也可能根本没有窗口）：
-    这条路必须点名拒绝，绝不悄悄退到一个无头会话（那会给出一个看起来成功的读数）。
-    """
+    """-> (那一格的值, 拒绝码)；值一律当作不透明的一份 JSON（只取 address / port / pid）。"""
     if not os.path.isfile(path):
         return None, refuse("no live host is publishing a control port", tried=[path])
     try:
@@ -216,63 +189,30 @@ def port_number(entry, path):
     return number, None
 
 
-def report_pid(entry, path):
-    """`status` 把**持有这个端口的那个进程的 pid** 报给人：同一份数据根上有东西在听时，那是用户
-    唯一的凭据（持有可能是一个窗口，也可能是一台没有窗口的后台宿主）。
-
-    它走 stderr：stdout 是端口那条响应，一个字节都不许动（透明）。pid 只住在端口文件里
-    （响应的字段集合里没有它，而字段集合不是这一份该断言的东西）。
-    """
-    pid = entry.get("pid")
-    address = entry.get("address")
-    if not isinstance(address, str) or not address:
-        address = LOOPBACK
-    shown = "unknown" if pid is None or str(pid) == "" else str(pid)
-    write_error("[MCP] host pid=%s address=%s port=%s (read from %s)"
-                % (shown, address, entry.get("port"), path))
-
-
 # ============================ 那根线：一次调用 = 一条连接 = 一条请求 = 一条响应 ============================
 
 def json_request(document):
-    """一份请求 -> 要发的字节（**唯一**一处拼请求；票 08/09 那几条动词只调它）。
-
-    紧凑 JSON、UTF-8、不带结尾 NUL（NUL 由 exchange 那一处加）—— 于是「请求的形状」与
-    裸 socket 客户端发出去的**逐字节相同**。
-    """
+    """一份请求 -> 要发的字节（唯一一处拼请求）。紧凑 JSON、UTF-8，NUL 由 exchange 加。"""
     return json.dumps(document, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
 
 
 def exchange(address, port, payload, path, notes=()):
-    """发一条请求，收回**全部**字节。**不设人为读超时**：真正的出口是 `kill`，不是超时。
+    """发一条请求，收回全部字节。不设人为读超时：真正的出口是 kill，不是超时。
 
-    形状：连上、发 payload + NUL、**不半关**、读到 EOF。请求的结束靠**那个 NUL 字节**，不靠
-    `shutdown(SHUT_WR)`：半关之后的空闲连接会被这台机器/这套环境在 **120.0 s** 拆掉，于是任何一条
-    要等两分钟以上的请求都会丢答案（而端口照跑到底、把答案写进一条没人读的连接）。
-
-    这条**客户端形状**只有一个住处：包内那份控制端口文档的客户端形状那一节（`docs/CONTROL-PORT.md`，
-    打包时渲染自 tools/control_port_prose.md，见它 "One conversation" / "Writing a request" 两节），
-    以及  "请求以 NUL 结尾就够：客户端不半关"（那条实测与三条替代方案的裁决都住在那两份里）。
-    这一份只照那个形状发请求，不在这里另写一份全文。
+    请求的结束靠结尾那个 NUL 字节，不靠 shutdown(SHUT_WR)：半关之后的空闲连接会被环境拆掉，于是要等
+    很久的答案就丢在传输里了。一次调用只连一次，没有重试。
     """
     try:
         sock = socket.create_connection((address, int(port)))
     except OSError as exc:
-        #   连不上有两种成因，这一句**两种都说**，不把"没人发着那个端口"与"端口这一刻收不下"吞成同一
-        #   句 —— 判据按这两个标记判（no live host / cannot take this connection），并且仍然报出地址:
-        #   端口、端口文件那条路（tried）与那个 pid（notes）。
-        #   一次调用只连一次：**没有重试**（重试会把"那台宿主不在了"拖成一段沉默，而沉默不是判定）。
         return None, refuse("the control port at %s:%s did not take this connection (%s): either no live"
                             " host is publishing it (that file may be left over from a host that is"
                             " gone), or the port cannot take this connection right now (its listen"
                             " queue is full, or it refused this connection)"
                             % (address, port, exc), tried=[path], notes=notes)
     try:
-        # 没有上限 一次调用等到答案为止；kill 才是出口（参照物那个 600s 默认值我们不抄）。
         sock.settimeout(None)
         sock.sendall(payload + b"\x00")
-        #   **不半关**：请求的结束靠上面那个 NUL 字节）。半关之后这条连接处在"半关 +
-        #   空闲"状态，环境会在 120.0 s 把它拆掉，于是等两分钟以上的答案就丢在传输里了。
         chunks = []
         while True:
             chunk = sock.recv(READ_CHUNK)
@@ -290,56 +230,45 @@ def exchange(address, port, payload, path, notes=()):
     return b"".join(chunks), None
 
 
-def exit_code_of(response):
-    """响应里的 `exit_code`（**不回显**任何字节）—— "这一条被宿主判成什么"的唯一读法。
+def read_answer(response):
+    """-> (那份答案, 它的字节, 拒绝码)。答案就是那五格，别的一概不算。
 
-    读不出来时给 None（"这不是一份能读的响应"）；`emit_response` 把 None 变成那句具名拒绝。
+    "答案读不出来"是这一份自己的拒绝（第三个退出码）：不是 JSON、不是一份对象、status 不是 ok/error、
+    少一格，或者 stdout / stderr / message 不是字符串。
     """
     body = response[:-1] if response.endswith(b"\x00") else response
     try:
         document = json.loads(body.decode("utf-8"))
-        code = document["exit_code"]
-    except (ValueError, KeyError, TypeError, UnicodeDecodeError):
-        return None
-    if isinstance(code, bool) or not isinstance(code, int):
-        return None
-    return code
+    except (ValueError, UnicodeDecodeError) as exc:
+        return None, None, refuse("that answer is not one JSON object this program can read (%s)" % exc)
+    if not isinstance(document, dict):
+        return None, None, refuse("that answer is not one JSON object")
+    missing = [name for name in ANSWER_CELLS if name not in document]
+    if missing:
+        return None, None, refuse("that answer carries no %s (the five cells are %s)"
+                                  % (", ".join(missing), ", ".join(ANSWER_CELLS)))
+    status = document.get("status")
+    if status not in (STATUS_OK, STATUS_ERROR):
+        return None, None, refuse("that answer's status is %r, which is neither %r nor %r"
+                                  % (status, STATUS_OK, STATUS_ERROR))
+    for name in ("stdout", "stderr", "message"):
+        if not isinstance(document.get(name), str):
+            return None, None, refuse("that answer's %s is not a string" % name)
+    return document, body, None
 
 
-def emit_response(response):
-    """把响应原样写到 stdout，退出码取响应里的 `exit_code`（**透明**：不改写、不美化）。
-
-    结尾那个 NUL 是分隔符，不算响应本体（协议：一连接一请求、响应以 NUL 结尾）。
-    """
-    code = exit_code_of(response)
-    body = response[:-1] if response.endswith(b"\x00") else response
-    sys.stdout.buffer.write(body)
-    sys.stdout.buffer.flush()
-    if code is None:
-        return refuse("that response is not one JSON object this program can read the judgement out of "
-                      "(its exit_code is not an integer)")
-    return code
-
-
-def send_to_port(root, payload, announce_pid=False):
-    """-> (那条响应 | None, 拒绝码)。走端口的那几条共用的那根管子：找 config -> 读端口文件 -> 发。
-
-    这一层**不回显**：`op` 要在"宿主说这条路上没有这条入口"时换一头再发一次（见 cmd_op），所以
-    决定"这条答案要不要送出去"的那一处必须能先读到它的退出码。形状只有一种：**(响应, 码)** ——
-    拒绝那几支也走这个形状（响应是 None），于是调用方只有一个读法。
-    """
+def send_to_port(root, payload):
+    """走端口的那几条共用的那根管子：找 config -> 读端口文件 -> 发。-> (答案, 字节, 码)。"""
     config, code = config_dir(root)
     if config is None:
-        return None, code
+        return None, None, code
     path = port_file_path(config)
     entry, code = read_port_file(path)
     if entry is None:
-        return None, code
+        return None, None, code
     number, code = port_number(entry, path)
     if number is None:
-        return None, code
-    if announce_pid:
-        report_pid(entry, path)
+        return None, None, code
     #   连不上时也要说得出「原来是谁在发那个端口」：端口文件里那一格 pid 是拒绝之后唯一还留着的凭据。
     notes = []
     if entry.get("pid"):
@@ -347,311 +276,201 @@ def send_to_port(root, payload, announce_pid=False):
     address = entry.get("address")
     if not isinstance(address, str) or not address:
         address = LOOPBACK
-    return exchange(address, number, payload, path, notes=notes)
-
-
-def call_port(root, payload, announce_pid=False):
-    """发一条、把它原样送出去（一条请求一条答案：这一份不重发、不改写）。"""
-    response, code = send_to_port(root, payload, announce_pid=announce_pid)
+    response, code = exchange(address, number, payload, path, notes=notes)
     if response is None:
-        return code
-    return emit_response(response)
+        return None, None, code
+    return read_answer(response)
 
 
-# ============================ 机器可读出口（不发请求的那两条读它） ============================
+# ============================ 一份答案在终端上留下什么 ============================
 
-def read_api_json(root):
-    """-> (`mmdm.exe --api-json` 那一份, 拒绝码)。它是注册表唯一的出口）。"""
-    exe = cli_exe(root)
-    if not os.path.isfile(exe):
-        return None, refuse("the program that reports what this package can call is not there", tried=[exe])
+def forward_the_streams(answer):
+    """答案那两个流 -> 真的那两个流（一个字节都不改）。"""
+    if answer["stdout"]:
+        write_bytes(sys.stdout.buffer, answer["stdout"].encode("utf-8"))
+    if answer["stderr"]:
+        write_bytes(sys.stderr.buffer, answer["stderr"].encode("utf-8"))
+
+
+def result_line(answer):
+    return json.dumps(answer["result"], separators=(",", ":"), ensure_ascii=False).encode("utf-8") + b"\n"
+
+
+def say_a_run(answer, body, whole):
+    """把一份 run_script / kill 的答案放到终端上；返回退出码（0 ok / 1 error）。"""
+    ok = answer["status"] == STATUS_OK
+    if whole:
+        write_bytes(sys.stdout.buffer, body + b"\n")
+        return EXIT_OK if ok else EXIT_FAILED
+    forward_the_streams(answer)
+    if ok:
+        write_bytes(sys.stdout.buffer, result_line(answer))
+        return EXIT_OK
+    write_error(answer["message"].strip() or "the host answered error without a message")
+    return EXIT_FAILED
+
+
+# ============================ 动词：run ============================
+
+def read_text(path):
+    """一个文件 -> 它的文字；读不出来 -> (None, 拒绝码)。"""
     try:
-        proc = subprocess.run([exe, "--api-json"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        with open(path, "rb") as handle:
+            body = handle.read()
     except OSError as exc:
-        return None, refuse("the program that reports what this package can call cannot be run (%s)" % exc,
-                            tried=[exe])
-    if proc.returncode != 0:
-        lines = (proc.stdout or b"").decode("utf-8", "replace").splitlines()
-        lines += (proc.stderr or b"").decode("utf-8", "replace").splitlines()
-        return None, refuse("that program's --api-json answered rc=%d" % proc.returncode, tried=[exe],
-                            notes=[line for line in lines if line.strip()][:20])
+        return None, refuse("that file cannot be read (%s)" % exc, tried=[path])
     try:
-        return json.loads((proc.stdout or b"").decode("utf-8")), None
-    except ValueError as exc:
-        return None, refuse("that program's --api-json is not one JSON object (%s)" % exc, tried=[exe])
+        return body.decode("utf-8"), None
+    except UnicodeDecodeError as exc:
+        return None, refuse("that file is not UTF-8 text (%s)" % exc, tried=[path])
 
 
-def write_document(document):
-    """这一份自己那两条命令的答案（list / help）：一行 JSON —— 机器读的那个形状。"""
-    body = json.dumps(document, separators=(",", ":")).encode("utf-8") + b"\n"
-    sys.stdout.buffer.write(body)
-    sys.stdout.buffer.flush()
-    return EXIT_JUDGED_YES
+def cmd_run(root, rest, whole):
+    """一段 Python：run <代码> / run - 或 run --（从 stdin 读）/ run --script <文件>。
 
-
-def api_entries(document, key):
-    value = document.get(key)
-    return value if isinstance(value, list) else []
-
-
-# ============================ 命令面：票 07 的四条 ============================
-
-def cmd_status(root, rest):
-    """「现在是什么」：端口 + 窗口 + 会话状态（端口那条响应），外加窗口的 pid。"""
-    if rest:
-        return refuse("status takes no argument (got %s)" % ", ".join(repr(item) for item in rest))
-    return call_port(root, json_request({"op": "status"}), announce_pid=True)
-
-
-def cmd_list(root, rest):
-    """「我能调什么」：算子清单，读机器可读出口，**不发请求**（没有活窗口时照样工作）。"""
-    show_all = False
-    for item in rest:
-        if item == "--all":
-            show_all = True
-        else:
-            return refuse("list takes no argument named %r (it takes --all)" % item)
-    document, code = read_api_json(root)
-    if document is None:
-        return code
-    picked = []
-    for entry in api_entries(document, "operators"):
-        if not isinstance(entry, dict):
-            continue
-        visible = bool(entry.get("visible"))
-        if show_all or visible:
-            picked.append({"name": entry.get("name"), "visible": visible, "summary": entry.get("summary")})
-    return write_document({"schema": SCHEMA_LIST, "source": cli_exe(root) + " --api-json",
-                          "visible_only": not show_all, "operators": picked})
-
-
-def cmd_help(root, rest):
-    """逐条帮助：一个算子，读机器可读出口，**不发请求**。"""
-    if len(rest) != 1:
-        return refuse("help takes exactly one operator name; got %d arguments" % len(rest))
-    name = rest[0]
-    document, code = read_api_json(root)
-    if document is None:
-        return code
-    found = []
-    for entry in api_entries(document, "operators"):
-        if isinstance(entry, dict) and entry.get("name") == name:
-            found.append({"kind": "operator", "name": name, "visible": bool(entry.get("visible")),
-                          "requires_context": bool(entry.get("requires_context")),
-                          "context_requirements": entry.get("context_requirements"),
-                          "writes_edit_data": bool(entry.get("writes_edit_data")),
-                          "summary": entry.get("summary"),
-                          "params": entry.get("params") if isinstance(entry.get("params"), list) else []})
-    if not found:
-        return no_entry("%r is not an operator in %s --api-json" % (name, cli_exe(root)))
-    return write_document({"schema": SCHEMA_HELP, "name": name, "source": cli_exe(root) + " --api-json",
-                           "help": found})
-
-
-def cmd_request(root, rest):
-    """那根管子：把这条请求**原样**发出去（票 08/09 的那几条动词都走这里）。"""
-    if len(rest) != 1:
-        return refuse("request takes exactly one JSON request (or '-' / '--'); got %d arguments" % len(rest))
-    #   '-' 是惯例，'--' 是因为 PowerShell 的 -File 传不进来一个光秃秃的 '-'（它报 "name is not valid"）。
-    if rest[0] in ("-", "--"):
-        payload = sys.stdin.buffer.read()
-    else:
-        payload = rest[0].encode("utf-8")
-    return call_port(root, payload)
-
-
-# ============================ 命令面：能动的那几条（算子 / 脚本 / 杀） ============================
-#
-#   这几条动词共用一根管子（call_port + json_request），一条都不新开执行路径：算子那条发 run_operator，
-#   脚本那条发 run_script。参数写法一律是**命令行那一套**（agent 学一次就够）：
-#     算子：op <算子> --key value ...（与命令行上那条逐条相同），执行上下文按算子**自己**的声明选
-#       （--api-json 的 requires_context / context_requirements），两个显式覆盖能强制一头。
-#     脚本：py 送的就是调用方自己写的那一段代码（一段代码 = 一条 run_script 请求，所以两条路得到
-#       逐字节相同的回应）。
-
-
-def api_table(document, key):
-    """那一张算子表 -> {名字: 那一条}；没有名字的条目跳过（字段集合不是这一份该断言的东西）。"""
-    found = {}
-    for entry in api_entries(document, key):
-        if isinstance(entry, dict) and isinstance(entry.get("name"), str):
-            found[entry["name"]] = entry
-    return found
-
-
-def declared_context(entry):
-    """算子**自己**声明的那两位（--api-json 的 requires_context / context_requirements）。
-
-    两处说的是同一件事（注册表里只有一个写法会同时填它们），所以哪一位在都行；两位都不在时当作
-    「不需要交互上下文」—— 于是这一条选择不可能凭空猜出一个 invoke。
-    """
-    flag = entry.get("requires_context")
-    if isinstance(flag, bool):
-        return "invoke" if flag else "execute"
-    names = entry.get("context_requirements")
-    return "invoke" if isinstance(names, list) and names else "execute"
-
-
-#: 两个**显式覆盖**（各强制一头）。命令行上算子只有 execute 那一条路，所以这两个词是新的拼法 ——
-#: 它们指的就是协议里 context 那一格的两个取值。
-EXECUTE_FLAG = "--execute"
-INVOKE_FLAG = "--invoke"
-
-
-def operator_arguments(tokens):
-    """`--key value` 那一串 -> (参数表, 上下文覆盖, 拒绝码)。
-
-    写法与命令行**同一种**：`--key value` 或 `--key=value`；值不许以 `--` 开头（那按漏了值算；
-    这种值写 `--key=--that`）；同一个键给两次是拒绝；不成对的裸词也是拒绝。
-    """
-    params = {}
-    override = None
-    index = 0
-    while index < len(tokens):
-        token = tokens[index]
-        index += 1
-        if token in (EXECUTE_FLAG, INVOKE_FLAG):
-            wanted = "execute" if token == EXECUTE_FLAG else "invoke"
-            if override is not None and override != wanted:
-                return None, None, refuse("%s and %s contradict each other: only one execution context can "
-                                          "be forced" % (EXECUTE_FLAG, INVOKE_FLAG))
-            override = wanted
-            continue
-        if not token.startswith("--"):
-            return None, None, refuse("op takes --key value pairs after the operator name; got %r" % token)
-        key = token[2:]
-        value = None
-        if "=" in key:
-            key, value = key.split("=", 1)
-        else:
-            following = tokens[index] if index < len(tokens) else None
-            if following is None or following.startswith("--"):
-                return None, None, refuse("missing value for --%s (write --key=value when the value itself "
-                                          "starts with --)" % key)
-            value = following
-            index += 1
-        if not key:
-            return None, None, refuse("empty parameter name")
-        if key in params:
-            return None, None, refuse("duplicate parameter --%s" % key)
-        params[key] = value
-    return params, override, None
-
-
-def cmd_op(root, rest):
-    """一个算子：`op <算子> --key value ...`；执行上下文按算子自己的声明选，两个覆盖能强制一头。
-
-    声明表里没有这个名字时**照发**：那件拒绝要的是**那一份实现**的话（同一句在命令行上也是它），
-    这一份不自己写第二句。
-
-    而"这条路对不对"这一格**问宿主**，不在这里猜：这一份读的那份出口是非 Qt 那个 exe 的
-    （这一份没有指向窗口程序的任何一条路），而界面层自己注册的那几条算子只在那一种前端的
-    出口里 —— 于是"文档不认识这个名字"不等于"这个前端没有它"。两头发出去的第一步是文档的默认那一头；
-    宿主答「这条路上没有这条入口」（rc=3；那个判定在跑之前，**一次都没跑**）时才换另一头再发一次。
-    两头都答 rc=3 时送出去的是后一条 —— 那也是宿主的答案，不是这一份编的。
+    三条路最后都是同一条请求的一个 code 格：读文件是这一份的事，线上只有代码。
     """
     if not rest:
-        return refuse("op takes an operator name and its parameters (op <operator> [--key value ...])")
-    name, tokens = rest[0], list(rest[1:])
-    params, override, code = operator_arguments(tokens)
-    if code is not None:
-        return code
-    document, code = read_api_json(root)
-    if document is None:
-        return code
-    entry = api_table(document, "operators").get(name)
-    if override is not None:
-        ways = (override,)
-    elif entry is not None:
-        ways = (declared_context(entry),)
-    else:
-        #   文档不认识这个名字：两头都试，先试文档的默认那一头（见上面那段 docstring）。
-        ways = ("execute", "invoke")
-    answer = None
-    for way in ways:
-        answer, code = send_to_port(root, json_request({"op": "run_operator", "operator": name,
-                                                       "params": params, "context": way}))
-        if answer is None:
-            return code
-        if exit_code_of(answer) != EXIT_NO_ENTRY:
-            break
-    return emit_response(answer)
-
-
-def cmd_py(root, rest):
-    """一段 Python：`py <代码>` / `py -`（或 `--`，从 stdin 读）/ `py --script <文件>`。
-
-    这一段代码与手写的那段是同一条请求（script 那一格），所以两条路是同一个形状。
-    """
-    if not rest:
-        return refuse("py takes inline code, '-' / '--' to read the code from stdin, or --script <file>")
+        return refuse("run takes inline code, '-' or '--' to read the code from stdin, or --script <file>")
     first = rest[0]
     if first in ("-", "--"):
         if len(rest) != 1:
-            return refuse("py reads the code from stdin; nothing may follow %r" % first)
+            return refuse("run reads the code from stdin; nothing may follow %r" % first)
         payload = sys.stdin.buffer.read()
         try:
             code = payload.decode("utf-8")
         except UnicodeDecodeError as exc:
             return refuse("the code on stdin is not UTF-8 text (%s)" % exc)
-        return call_port(root, json_request({"op": "run_script", "script": code}))
-    if first == "--script":
+    elif first == "--script":
         if len(rest) != 2:
-            return refuse("py --script takes exactly one file path; got %d arguments" % (len(rest) - 1))
-        return call_port(root, json_request({"op": "run_script", "script_path": rest[1]}))
-    if len(rest) != 1:
-        return refuse("py takes one piece of inline code, or --script <file>; got %d arguments" % len(rest))
-    return call_port(root, json_request({"op": "run_script", "script": first}))
+            return refuse("run --script takes exactly one file path; got %d arguments" % (len(rest) - 1))
+        code, problem = read_text(rest[1])
+        if code is None:
+            return problem
+    else:
+        if len(rest) != 1:
+            return refuse("run takes one piece of inline code, or --script <file>; got %d arguments"
+                          % len(rest))
+        code = first
+    answer, body, code_or_refusal = send_to_port(root, json_request({"type": REQUEST_RUN_SCRIPT, "code": code}))
+    if answer is None:
+        return code_or_refusal
+    return say_a_run(answer, body, whole)
 
 
-# ============================ 命令面：kill（控制类请求：窗口线程被卡住时唯一的出口） ============================
-#
-#   它属于**答案不依赖窗口线程**的那一类（控制类请求，kill 是第一条）：由端口线程当场答，绕过队列。
-#   包装程序在这一条上**什么都不多做** —— 请求固定是 {"op":"kill"} 一格（它不带参数），答案是端口那
-#   一串字节，退出码就是响应里的 exit_code（杀掉了 0 / 什么都没在跑 1 / 被拒 2）。
+# ============================ 动词：shot ============================
+
+def shot_code(path):
+    """那段固定代码：调那一条截图算子，把窗口写进这个路径，并把它的读数留给 result。"""
+    return ("import mmdm\n"
+            "result = mmdm.invoke_operator('screenshot', path=%s)['data']\n"
+            % json.dumps(path, ensure_ascii=False))
 
 
-def cmd_kill(root, rest):
-    """杀掉此刻正在跑的那一条活（恐慌出口）：`mmdm-mcp kill`，一条不带参数的 {"op":"kill"}。
+def clear_the_older_file(path):
+    """旧文件删不掉就不能发那条请求：一份陈旧的图会冒充这一次的产物。-> 拒绝码或 None。"""
+    if not os.path.lexists(path):
+        return None
+    try:
+        os.remove(path)
+    except OSError as exc:
+        return refuse("that path cannot be cleared before the shot (%s)" % exc, tried=[path])
+    return None
 
-    调用方**不需要先知道**是哪一条在跑：串行队列至多一条在跑，所以「杀掉正在跑的那条」就是完整的
-    语义，而回答里那一格（control.killed）会点名它杀掉了哪条请求、谁的、跑了多久。点名那件事**不由
-    这一份写**（它一个字节都不改写端口的话）；这一份只保证这一条**送得到**：窗口线程被一段不合作的
-    脚本卡住时，普通请求只能在队伍里等，而这一条由端口线程当场答。
-    """
+
+def png_problem(path):
+    """-> 一句话说清它为什么不是一张 PNG（是一张就 None）。只看开头那一段。"""
+    try:
+        with open(path, "rb") as handle:
+            head = handle.read(16)
+    except OSError as exc:
+        return "it cannot be read (%s)" % exc
+    if len(head) < 16:
+        return "it is only %d byte(s) long, so it has no PNG header" % len(head)
+    if head[:8] != PNG_SIGNATURE:
+        return "its first 8 bytes are not the PNG signature"
+    if head[12:16] != PNG_IHDR:
+        return "its first chunk is not IHDR"
+    return None
+
+
+def the_picture_the_host_named(answer, asked):
+    """-> (path, 失败的一句话)。宿主说 ok 时，result 里那个路径就是它写出的图。"""
+    result = answer["result"]
+    reported = result.get("path") if isinstance(result, dict) else None
+    if not isinstance(reported, str) or not reported:
+        return None, ("the host answered ok but its result names no image path, so the picture this"
+                      " program asked for (%s) cannot be checked" % asked)
+    problem = png_problem(reported)
+    if problem is not None:
+        return None, "the host answered ok but %s is not a PNG this program can read: %s" % (reported, problem)
+    return reported, None
+
+
+def cmd_shot(root, rest, whole):
+    """把窗口写成一张 PNG：路径可选、有默认名，旧文件先删，自己验一次 PNG 头，成功打印那个路径。"""
+    if len(rest) > 1:
+        return refuse("shot takes at most one path (default %s); got %d arguments"
+                      % (DEFAULT_SHOT_PATH, len(rest)))
+    path = os.path.abspath(rest[0] if rest else DEFAULT_SHOT_PATH)
+    code_or_refusal = clear_the_older_file(path)
+    if code_or_refusal is not None:
+        return code_or_refusal
+    answer, body, code_or_refusal = send_to_port(root, json_request({"type": REQUEST_RUN_SCRIPT,
+                                                                    "code": shot_code(path)}))
+    if answer is None:
+        return code_or_refusal
+    if whole:
+        write_bytes(sys.stdout.buffer, body + b"\n")
+        return EXIT_OK if answer["status"] == STATUS_OK else EXIT_FAILED
+    forward_the_streams(answer)
+    if answer["status"] != STATUS_OK:
+        write_error(answer["message"].strip() or "the host answered error without a message")
+        return EXIT_FAILED
+    reported, problem = the_picture_the_host_named(answer, path)
+    if problem is not None:
+        write_error("[FAIL] %s: %s" % (PROGRAM, problem))
+        return EXIT_FAILED
+    write_bytes(sys.stdout.buffer, (reported + "\n").encode("utf-8"))
+    return EXIT_OK
+
+
+# ============================ 动词：kill ============================
+
+def cmd_kill(root, rest, whole):
+    """杀掉此刻正在跑的那一条活：一条不带参数的 kill 请求（宿主线程被卡住时它照答）。"""
     if rest:
         return refuse("kill takes no argument (got %s): it is one command that kills whatever request is "
                       "running now" % ", ".join(repr(item) for item in rest))
-    return call_port(root, json_request({"op": "kill"}))
+    answer, body, code_or_refusal = send_to_port(root, json_request({"type": REQUEST_KILL}))
+    if answer is None:
+        return code_or_refusal
+    return say_a_run(answer, body, whole)
 
 
 #: 命令面：词 -> 那一条（这张表就是全部）。
 COMMANDS = {
-    "status": cmd_status,
-    "list": cmd_list,
-    "help": cmd_help,
-    "request": cmd_request,
-    "op": cmd_op,
-    "py": cmd_py,
+    "run": cmd_run,
+    "shot": cmd_shot,
     "kill": cmd_kill,
 }
 
 
 def main(argv):
-    if not argv:
+    whole = JSON_FLAG in argv
+    words = [item for item in argv if item != JSON_FLAG]
+    if not words:
         return print_usage()
-    verb, rest = argv[0], list(argv[1:])
+    verb, rest = words[0], list(words[1:])
     if verb in ("--help", "-h"):
-        return print_usage()
-    if verb == "help" and not rest:
         return print_usage()
     handler = COMMANDS.get(verb)
     if handler is None:
-        return no_entry("there is no subcommand named %r (it declares: %s)"
-                        % (verb, ", ".join(sorted(COMMANDS))))
+        return refuse("there is no verb named %r (this program has: %s)"
+                      % (verb, ", ".join(sorted(COMMANDS))))
     root = package_root()
     try:
-        return handler(root, rest)
+        return handler(root, rest, whole)
     except BrokenPipeError:
         return EXIT_REFUSED
 
