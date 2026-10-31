@@ -690,7 +690,7 @@ class TheCloseOutCostsHappenOnceTest(unittest.TestCase):
 
     @classmethod
     def script(cls, code):
-        return cls.port.ask_json({"op": "run_script", "script": "import mmdm\n" + code})
+        return run_code(cls.port.port, "import mmdm\n" + code)
 
     @classmethod
     def phases(cls):
@@ -702,11 +702,11 @@ class TheCloseOutCostsHappenOnceTest(unittest.TestCase):
     @classmethod
     def bracket(cls, label, code):
         before = cls.phases()
-        answer = cls.script(code + "\nprint('bracket done')")
+        answer = cls.script(code)
         after = cls.phases()
         record = {"label": label, "answer": answer, "delta": phase_delta(before, after)}
-        print("[t192] bracket %-8s ok=%r replay=%r assembly=%r resident=%r"
-              % (label, answer.get("ok"), record["delta"].get(REPLAY_PHASE),
+        print("[t192] bracket %-8s status=%r replay=%r assembly=%r resident=%r"
+              % (label, answer.get("status"), record["delta"].get(REPLAY_PHASE),
                  record["delta"].get(ASSEMBLY_PHASE), record["delta"].get(RESIDENT_PHASE)))
         return record
 
@@ -719,8 +719,8 @@ class TheCloseOutCostsHappenOnceTest(unittest.TestCase):
         """四：拖动帧与松手那一拍的 phases 里重放是 0；回车那一拍涨（整模型摘要就在那一格里算）。"""
         for label in ("press", "frame-1", "frame-2", "release"):
             record = self.brackets()[label]
-            self.assertTrue(record["answer"].get("ok"), "the %s bracket did not run: %r"
-                            % (label, record["answer"].get("text")))
+            self.assertEqual(record["answer"].get("status"), "ok", "the %s bracket did not run: %r"
+                             % (label, str(record["answer"].get("message"))[:400]))
             self.assertEqual(record["delta"].get(REPLAY_PHASE, 0), 0,
                              "the %s bracket replayed the world (evaluation_replay=%r): a dragged frame and a release"
                              " must not replay anything" % (label, record["delta"].get(REPLAY_PHASE)))
@@ -741,7 +741,7 @@ class TheCloseOutCostsHappenOnceTest(unittest.TestCase):
                     "mmdm.invoke_operator('set_frame', frame=%d)['data']\n"
                     "mmdm.invoke_operator('select_bone', index=%d)['data']" % (DRAG_FRAME, BONE))
         started = self.script("mmdm.invoke_operator('viewport_key', key='g')['ok']")
-        self.assertTrue(started.get("ok"), started.get("text"))
+        self.assertEqual(started.get("status"), "ok", str(started.get("message"))[:400])
         standing = self.phases()
         beats = 0
         #   等一个可判事件：常驻拍那一格涨了（没有秒数，没有 sleep）。

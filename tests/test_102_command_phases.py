@@ -138,7 +138,7 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
 
         cls.before_any_session = cls.phases()
         answer = cls.run_command(door_script(cls.model, cls.motion))
-        if not answer.get("ok"):
+        if answer.get("status") != "ok":
             raise AssertionError("the door did not run: %s" % fold(json.dumps(answer)))
         cls.reads.append(("after the session was opened", cls.phases()))
         cls.phase_block = cls.phases()
@@ -154,12 +154,8 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
 
 
     @classmethod
-    def ask(cls, request):
-        return cls.port.ask_json(request)
-
-    @classmethod
     def run_command(cls, code):
-        return cls.ask({"op": "run_script", "script": "import mmdm\n" + code})
+        return run_code(cls.port.port, "import mmdm\n" + code)
 
     @classmethod
     def phases(cls):
@@ -178,14 +174,12 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
         cls.reads.append(("%s: after" % label, after))
         delta = delta_of(before, after)
         print("[T102] bracket %s: %s" % (label, code))
-        print("[T102]   duration_ms=%r ok=%r refused=%r"
-              % (answer.get("duration_ms"), answer.get("ok"), answer.get("refused")))
+        print("[T102]   status=%r message=%r" % (answer.get("status"), fold(answer.get("message"), 200)))
         for name in PHASE_NAMES:
             reading = delta.get(name) or {}
             print("[T102]   %-24s calls=%-4s ms=%s"
                   % (name, reading.get(CALLS_KEY), reading.get(MS_KEY)))
-        return {"label": label, "code": code, "answer": answer, "delta": delta,
-                "duration_ms": answer.get("duration_ms")}
+        return {"label": label, "code": code, "answer": answer, "delta": delta}
 
     def test_every_phase_of_a_command_is_readable_by_its_own_name(self):
         problems = reading_problems(self.phase_block, "the phase table")

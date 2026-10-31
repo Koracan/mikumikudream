@@ -57,18 +57,17 @@ INDEX_STRIDE = 4
 READ_WIDGETS = "import mmdm\nresult = mmdm.invoke_operator('widgets')['data']\n"
 
 READ_APPEARANCE = """
-import json
 import mmdm
 answer = mmdm.invoke_operator('appearance')
 data = answer.get('data') or {}
 state = mmdm.invoke_operator('state')['data'] or {}
-print('APPEARANCE ' + json.dumps({'log': answer.get('log') or [],
-                                  'identity': data.get('upload_identity'),
-                                  'vertices': data.get('upload_vertices'),
-                                  'indices': data.get('upload_indices'),
-                                  'batch_sha256': data.get('upload_batch_sha256'),
-                                  'model_index': state.get('model_index'),
-                                  'instances': state.get('instances')}, sort_keys=True))
+result = {'log': answer.get('log') or [],
+          'identity': data.get('upload_identity'),
+          'vertices': data.get('upload_vertices'),
+          'indices': data.get('upload_indices'),
+          'batch_sha256': data.get('upload_batch_sha256'),
+          'model_index': state.get('model_index'),
+          'instances': state.get('instances')}
 """
 
 
@@ -117,22 +116,19 @@ class TheBatchSharesTheAssetGeometryTest(unittest.TestCase):
 
     @classmethod
     def run_op(cls, label, code):
-        answer = cls.port.ask_json({"op": "run_script", "script": "import mmdm\n" + code})
-        if not answer.get("ok"):
+        answer = run_code(cls.port.port, "import mmdm\n" + code)
+        if answer.get("status") != "ok":
             raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
         return answer
 
     @classmethod
     def appearance(cls):
-        answer = cls.port.ask_json({"op": "run_script", "script": "import mmdm\n" + READ_APPEARANCE})
-        if not answer.get("ok"):
+        answer = run_code(cls.port.port, READ_APPEARANCE)
+        if answer.get("status") != "ok":
             raise AssertionError("the appearance reading did not run: %s" % fold(json.dumps(answer)))
-        printed = None
-        for line in (answer.get("text") or "").splitlines():
-            if line.startswith("APPEARANCE "):
-                printed = json.loads(line[len("APPEARANCE "):])
-        if printed is None:
-            raise AssertionError("the script printed no APPEARANCE line: %s" % fold(json.dumps(answer)))
+        printed = answer.get("result")
+        if not isinstance(printed, dict):
+            raise AssertionError("the appearance reading carries no cells: %s" % fold(json.dumps(answer)))
         log = " ".join(printed.get("log") or [])
         found = list(APPEARANCE_CELLS.finditer(log))
         if not found:

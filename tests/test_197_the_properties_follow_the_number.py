@@ -556,7 +556,7 @@ class TheTypingCostsNoReplayTest(unittest.TestCase):
 
     @classmethod
     def script(cls, code):
-        return cls.port.ask_json({"op": "run_script", "script": "import mmdm\n" + code})
+        return run_code(cls.port.port, "import mmdm\n" + code)
 
     @classmethod
     def phases(cls):
@@ -568,11 +568,11 @@ class TheTypingCostsNoReplayTest(unittest.TestCase):
     @classmethod
     def bracket(cls, label, code):
         before = cls.phases()
-        answer = cls.script(code + "\nprint('bracket done')")
+        answer = cls.script(code)
         after = cls.phases()
         record = {"label": label, "answer": answer, "delta": phase_delta(before, after)}
-        print("[t197] bracket %-9s ok=%r replay=%r assembly=%r"
-              % (label, answer.get("ok"), record["delta"].get(REPLAY_PHASE),
+        print("[t197] bracket %-9s status=%r replay=%r assembly=%r"
+              % (label, answer.get("status"), record["delta"].get(REPLAY_PHASE),
                  record["delta"].get(ASSEMBLY_PHASE)))
         return record
 
@@ -583,8 +583,9 @@ class TheTypingCostsNoReplayTest(unittest.TestCase):
 
     def test_typing_never_replays_and_the_transaction_does(self):
         for record in (self.first, self.second):
-            self.assertTrue(record["answer"].get("ok"),
-                            "the %s bracket did not run: %r" % (record["label"], record["answer"].get("text")))
+            self.assertEqual(record["answer"].get("status"), "ok",
+                             "the %s bracket did not run: %r"
+                             % (record["label"], str(record["answer"].get("message"))[:400]))
             self.assertEqual(record["delta"].get(REPLAY_PHASE, 0), 0,
                              "typing replayed the world (evaluation_replay=%r): a candidate pose must not replay"
                              " anything" % record["delta"].get(REPLAY_PHASE))

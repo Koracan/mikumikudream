@@ -71,6 +71,7 @@ HIDDEN_ENV = "MMDM_WINDOW_HIDDEN_MS"
 
 READ_PHASES = "import mmdm\nresult = mmdm.execute_operator('phases')['data']\n"
 READ_WIDGETS = "import mmdm\nresult = mmdm.invoke_operator('widgets')['data']\n"
+READ_STATE = "import mmdm\nresult = mmdm.invoke_operator('state')['data']\n"
 
 # 探针那一行里 op 文本原样印出（可以带空格），所以读到 " ok=" 为止
 STEP_LINE = re.compile(r"^\[STEP\] window op (\d+) (?P<op>.*?) ok=[01] status=\S+ "
@@ -323,7 +324,7 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
         cls.poll_ms = int(json.loads(run_cli("--api-json").stdout)["control_port"]["poll_interval_ms"])
         cls.answers = 0
         answer = cls.run_script(door_script(PENDULUM_MODEL, PENDULUM_MOTION))
-        if not answer.get("ok"):
+        if answer.get("status") != "ok":
             raise AssertionError("the door did not run: %s" % fold(json.dumps(answer)))
         cls.opened = cls.state()
         cls.hidden_beats_before = resident_calls(cls.phases())
@@ -371,11 +372,11 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
         cls.state_after_scrub = cls.state()
         cls.select_answer = cls.run_script("mmdm.invoke_operator('select_bone', index=0)['data']")
         cls.edit_answer = cls.run_script("mmdm.invoke_operator('edit_pose', component='py', value=1.0)['data']")
-        cls.state_after_edit = cls.edit_answer.get("state") or {}
+        cls.state_after_edit = cls.state()
         cls.undo_answer = cls.run_script("mmdm.invoke_operator('undo')['data']")
-        cls.state_after_undo = cls.undo_answer.get("state") or {}
+        cls.state_after_undo = cls.state()
         cls.redo_answer = cls.run_script("mmdm.invoke_operator('redo')['data']")
-        cls.state_after_redo = cls.redo_answer.get("state") or {}
+        cls.state_after_redo = cls.state()
         cls.after_edit_named = cls.run_script("mmdm.invoke_operator('appearance')['data']")
         cls.after_edit_phases_before = cls.phases()
         cls.after_edit_before = cls.widgets()
@@ -442,11 +443,6 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
             cls.port.close()
 
     @classmethod
-    def ask(cls, request):
-        cls.answers += 1
-        return cls.port.ask_json(request)
-
-    @classmethod
     def reading(cls, code, what):
         cls.answers += 1
         answer = run_code(cls.port.port, code)
@@ -457,7 +453,8 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
 
     @classmethod
     def run_script(cls, code):
-        return cls.ask({"op": "run_script", "script": "import mmdm\n" + code})
+        cls.answers += 1
+        return run_code(cls.port.port, "import mmdm\n" + code)
 
     @classmethod
     def widgets(cls):
@@ -469,7 +466,7 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
 
     @classmethod
     def state(cls):
-        return cls.run_script("mmdm.invoke_operator('state')['data']").get("state") or {}
+        return cls.reading(READ_STATE, "the state reading")
 
     @classmethod
     def answers_for(cls, span):
@@ -499,8 +496,8 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
 
 
     def test_the_export_preview_keeps_the_world_still(self):
-        self.assertTrue(self.to_export.get("ok"), "set_preview(%r) did not run: %s"
-                        % (EXPORT, fold(json.dumps(self.to_export))))
+        self.assertEqual(self.to_export.get("status"), "ok", "set_preview(%r) did not run: %s"
+                         % (EXPORT, fold(json.dumps(self.to_export))))
         problems = stopped_problems("the same window in the export preview", self.export_before, self.export_after,
                                     self.export_delta)
         self.assertEqual(problems, [], "\n".join(problems))
