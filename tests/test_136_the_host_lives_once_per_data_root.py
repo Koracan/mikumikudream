@@ -33,11 +33,8 @@ from test_133_the_first_windowless_host import (  # noqa: E402
     await_gone, exchange, fold, port_answers, process_image_name, session_lines)
 from windowless_host_support import a_dead_number   # noqa: E402
 from control_port_support import (  # noqa: E402
-    EXPORT_HOLD_HELD, EXPORT_HOLD_INJECTION, PREMISE_NOT_MET, SCRIPT_ANSWER_FIELDS, a_hold_dir, a_run_request,
-    hold_marked, queue_facts, run_code, wait_for_a_reading)
-
-#   端口把一条"跑脚本"的请求叫做这个名字：这台宿主上现在只有这一条请求会跑东西。
-RUN_SCRIPT_OP = "run_script"
+    EXPORT_HOLD_HELD, EXPORT_HOLD_INJECTION, PREMISE_NOT_MET, a_hold_dir, hold_marked, queue_facts,
+    wait_for_a_reading)
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
@@ -112,28 +109,6 @@ def a_port_file(data, port, pid, spaced=False):
         handle.write(json.dumps(body, ensure_ascii=False,
                                 separators=None if spaced else (",", ":")))
     return path
-
-
-def entry_answer(port, name, params=None, entry="invoke_operator", with_state=False):
-    """One module entry named once by the script; the cells below are what that script saw."""
-    code = ("try:\n"
-            "    result['answer'] = mmdm.%s(%r, **%r)\n"
-            "except Exception as exc:\n"
-            "    result['error'] = type(exc).__name__\n"
-            "    result['exit_code'] = getattr(exc, 'exit_code', 1)\n"
-            "    result['text'] = str(exc)\n" % (entry, name, dict(params or {})))
-    if with_state:
-        code += "result['state'] = mmdm.invoke_operator('state')['data']\n"
-    seen = (run_code(port.port, "import mmdm\n" + code) or {}).get("result") or {}
-    if "answer" in seen:
-        log = seen["answer"].get("log") or []
-        return {"ok": True, "exit_code": 0, "refused": False, "log": log,
-                "text": "\n".join(str(line) for line in log), "data": seen["answer"].get("data"),
-                "state": seen.get("state") or {}}
-    return {"ok": False, "exit_code": seen.get("exit_code"), "refused": seen.get("exit_code") == 2,
-            "error": seen.get("error"), "log": [], "text": str(seen.get("text") or ""),
-            "state": seen.get("state") or {}}
-
 
 
 class Host(object):
@@ -211,7 +186,8 @@ def a_host(data, env=None):
 
 
 def export_request(product):
-    return a_run_request("import mmdm\nmmdm.invoke_operator('export_baked_vmd', path=%r)\n" % product)
+    return {"op": "run_operator", "operator": "export_baked_vmd", "context": "invoke",
+            "params": {"path": product}}
 
 
 def the_long_request(data):
@@ -220,15 +196,16 @@ def the_long_request(data):
 
 def load_the_fixture(host):
     for operator, params in door(MODEL, MOTION):
-        answer = entry_answer(host, operator, params)
+        answer = host.ask({"op": "run_operator", "operator": operator, "context": "invoke",
+                           "params": params})
         if answer.get("exit_code") != 0:
             raise AssertionError("%s did not run on that host (%r): %s"
-                                 % (operator, params, fold(answer.get("text") or "")))
-    answer = entry_answer(host, "state")
-    if not answer.get("data"):
-        raise AssertionError("asking that host for its session state got no state document back: %s"
+                                 % (operator, params, fold(answer.get("refusal") or answer.get("text") or "")))
+    answer = host.ask({"op": "run_operator", "operator": "state", "context": "invoke"})
+    if not answer.get("state"):
+        raise AssertionError("asking that host for its session state got no state block back: %s"
                              % fold(json.dumps(sorted(answer))))
-    return answer["data"]
+    return answer["state"]
 
 
 def the_flight_is_parked_problems(parked, want_waiting):
@@ -237,7 +214,7 @@ def the_flight_is_parked_problems(parked, want_waiting):
         problems.append("%s: no %s appeared while that export was in flight, so %s opened no window at "
                         "all (nothing was ever in flight for this criterion to judge)"
                         % (PREMISE_NOT_MET, parked.get("held_path"), EXPORT_HOLD_INJECTION))
-    if parked.get("running_op") != RUN_SCRIPT_OP:
+    if parked.get("running_op") != "run_operator":
         problems.append("%s: the port does not name that long request as the one running (%r), so 'this "
                         "export is really in flight right now' is not what was observed"
                         % (PREMISE_NOT_MET, parked.get("running_op")))
@@ -252,14 +229,14 @@ def wait_until_the_long_one_is_parked_with_two_waiting(host, root):
     queued = []
     try:
         wait_for_a_reading(lambda: host.ask({"op": "status"}),
-                           lambda got: hold_marked(root, HELD) and queue_facts(got)[0] == RUN_SCRIPT_OP)
-        for index in range(2):
+                           lambda got: hold_marked(root, HELD) and queue_facts(got)[0] == "run_operator")
+        for _ in range(2):
             talker = Talker(host.port)
-            talker.send(a_run_request("import mmdm\nresult['n'] = %d\n" % index))
+            talker.send({"op": "run_operator", "operator": "version" if not queued else "state"})
             queued.append(talker)
         reading = wait_for_a_reading(
             lambda: host.ask({"op": "status"}),
-            lambda got: (hold_marked(root, HELD) and queue_facts(got)[0] == RUN_SCRIPT_OP
+            lambda got: (hold_marked(root, HELD) and queue_facts(got)[0] == "run_operator"
                          and queue_facts(got)[1] >= len(queued)))
     except BaseException:
         for talker in queued:
@@ -625,21 +602,20 @@ class TheExitAndTheBusyHostTest(unittest.TestCase):
                              "the quit answer reports cleared=%r while %d request(s) were waiting: %s"
                              % (control.get("cleared"), len(queued),
                                 fold(quit_answer.get("text") or "")))
-            self.assertEqual((control.get("killed") or {}).get("op"), RUN_SCRIPT_OP,
+            self.assertEqual((control.get("killed") or {}).get("op"), "run_operator",
                              "the quit answer does not name the request it interrupted: %s"
                              % fold(json.dumps(control)))
             self.assertNotIn("state", quit_answer,
                              "the quit answer carries a state block: it is a control-class answer")
             for index, talker in enumerate(queued):
-                problems = cleared_refusal_problems(talker.read(), RUN_SCRIPT_OP)
+                problems = cleared_refusal_problems(talker.read(), "run_operator")
                 self.assertEqual(problems, [], "queued request %d:\n%s" % (index, "\n".join(problems)))
             interrupted = long_one.read()
             self.assertIsNotNone(interrupted,
                                  "the request that was interrupted got no answer at all: its own "
                                  "request/answer contract did not survive this exit")
-            self.assertEqual(sorted(interrupted), sorted(SCRIPT_ANSWER_FIELDS),
-                             "the answer on that connection is not the code answer of the request that was"
-                             " interrupted: %r" % sorted(interrupted))
+            self.assertEqual(interrupted.get("op"), "run_operator",
+                             "that answer belongs to another request: %r" % interrupted.get("op"))
             self.assertTrue(await_gone(host.pid),
                             "pid %d is still in the process list after that quit" % host.pid)
             self.assertFalse(port_answers(host.port),
@@ -700,12 +676,12 @@ class TheExitAndTheBusyHostTest(unittest.TestCase):
     def test_two_requests_get_their_own_answers_when_nobody_is_leaving(self):
         data = a_data_root("nobody-is-leaving")
         with a_host(data) as host:
-            first = entry_answer(host, "version", entry="execute_operator")
-            second = entry_answer(host, "phases", entry="execute_operator")
-            for label, answer in (("version", first), ("phases", second)):
+            first = host.ask({"op": "run_operator", "operator": "version"})
+            second = host.ask({"op": "phases"})
+            for label, answer in (("run_operator version", first), ("phases", second)):
                 self.assertEqual(answer.get("exit_code"), 0,
                                  "the %s request did not run on a host nobody is leaving: %s"
-                                 % (label, fold(answer.get("text") or "")))
+                                 % (label, fold(answer.get("refusal") or answer.get("text") or "")))
                 self.assertIs(answer.get("refused"), False,
                               "the %s request was refused on a host nobody is leaving" % label)
 
@@ -735,10 +711,10 @@ class TheKillStillClearsItTest(unittest.TestCase):
             self.assertEqual(control.get("cleared"), len(queued),
                              "kill reports cleared=%r while %d request(s) were waiting"
                              % (control.get("cleared"), len(queued)))
-            self.assertEqual((control.get("killed") or {}).get("op"), RUN_SCRIPT_OP,
+            self.assertEqual((control.get("killed") or {}).get("op"), "run_operator",
                              "kill does not name the request it killed: %s" % fold(json.dumps(control)))
             for index, talker in enumerate(queued):
-                problems = cleared_refusal_problems(talker.read(), RUN_SCRIPT_OP)
+                problems = cleared_refusal_problems(talker.read(), "run_operator")
                 self.assertEqual(problems, [], "queued request %d:\n%s" % (index, "\n".join(problems)))
             self.assertTrue(host.alive(), "the host is gone after a kill: kill is not the exit")
             self.assertTrue(port_answers(host.port),
