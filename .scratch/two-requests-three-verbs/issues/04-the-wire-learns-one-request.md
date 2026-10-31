@@ -4,10 +4,14 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] 一个新形状的客户端发代码、收到五格答案：`result` 等于脚本放进去的东西，`stdout` 与 `stderr` 等于脚本写到两个流上的文字，`message` 是空串
 - [ ] 脚本抛异常时 `status` 是 error，`message` 那一行点名异常与位置，`result` 仍然交出抛之前放进去的东西，`stderr` 带整条 traceback
 - [ ] 请求本身不对的四种情形各答一封 error 加点名的 message，没有一条落到「拒绝」那种旧形状上
 - [ ] 旧请求与旧答案逐字节不变（这一票只加不改）
 - [ ] 测试侧只有一个客户端薄壳在说这条线，新的判据落在它上面
+
+## Comments
+
+- 实现并合入 main（merge commit 5da26f73）。

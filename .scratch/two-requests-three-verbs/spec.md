@@ -1,6 +1,6 @@
 # 一批：线上只有两条请求，包装程序只有三条动词
 
-**Status:** ready-for-agent
+**Status:** done (merged in one batch: 01-12 landed on main)
 
 ## 问题
 

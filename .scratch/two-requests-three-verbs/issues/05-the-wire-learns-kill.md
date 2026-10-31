@@ -4,10 +4,14 @@
 
 **Blocked by:** 04
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] 一段死循环在跑时 `kill` 立刻答得出来，随后同样的调用不再被它挡住
 - [ ] 被杀的那条脚本自己的调用收到 error，message 说得清是被 kill 打断的，与一次普通的脚本崩溃分得开
 - [ ] 队里排着的那几条各收到一封点名 kill 的 error，没有一条静悄悄地没了
 - [ ] 什么都没在跑时 `kill` 答 error 并说清没有东西可杀
 - [ ] 模态对话框起来时一段脚本不会跑起来（请求在队里等着，模态收起后照跑）
+
+## Comments
+
+- 实现并合入 main（merge commit 986ca3c7）。

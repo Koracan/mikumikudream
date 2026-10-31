@@ -4,9 +4,13 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] `--session stop` 之后那台宿主不再在跑，端口文件也不在了，命令自己的输出仍然说清它停的是哪一个地址与端口
 - [ ] 一份指向已经不在的进程的端口文件不会冒充一台活宿主：下一次 `--session start` 能起来
 - [ ] 线上那条叫停宿主的请求这之后没有任何发送者（可以在这一票里留着不删，收尾票删）
 - [ ] 报告里写清：今天「陈旧端口文件」靠哪一条判断分辨，这一票是复用了它还是补了它
+
+## Comments
+
+- 实现并合入 main（merge commit 22558c77）。

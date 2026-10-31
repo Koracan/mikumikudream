@@ -4,9 +4,13 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] 有窗口的宿主与无窗口宿主上，模块入口调这条算子都拿得到同一张相位表，逐相位名与数值都对得上今天端口那条请求的答案
 - [ ] 端口那条只读请求此刻仍然可用，且与算子给出的是同一份数（一个实现，不是两份对齐）
 - [ ] 这条算子进内部那份清单，不进 `--help`，不进对外那份 Python API 文档
 - [ ] 报告里写清：这条算子在两台宿主上是同一个注册处，还是各自注册（决定它住在哪一层）
+
+## Comments
+
+- 实现并合入 main（merge commit baf8d819）。
