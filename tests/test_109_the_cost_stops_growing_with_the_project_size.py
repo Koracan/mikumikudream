@@ -20,6 +20,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import ground_truth                                   # noqa: E402
+from control_port_support import run_code             # noqa: E402
 from door_support import door_script                  # noqa: E402
 import tmp_root                                       # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow   # noqa: E402
@@ -42,6 +43,8 @@ EDIT_COMPONENT = "py"
 READ_REPEATS = 3
 EDIT_REPEATS = 2
 EDIT_VALUE_STEP = 0.0001
+READ_PHASES = "import mmdm\nresult = mmdm.execute_operator('phases')['data']\n"
+READ_STATE = "import mmdm\nresult = mmdm.invoke_operator('state')['data']\n"
 
 
 def edit_value(repeat):
@@ -118,37 +121,42 @@ class TheCostStopsGrowingWithTheProjectSizeTest(unittest.TestCase):
                 "bones": len(entry["bones"]), "vertices": entry["counts"]["vertices"]}
 
     @classmethod
-    def ask(cls, request):
-        return cls.port.ask_json(request)
+    def run_command(cls, code):
+        return run_code(cls.port.port, "import mmdm\n" + code)
 
     @classmethod
-    def run_command(cls, code):
-        return cls.ask({"op": "run_script", "script": "import mmdm\n" + code})
+    def state(cls):
+        answer = run_code(cls.port.port, READ_STATE)
+        if answer.get("status") != "ok":
+            raise AssertionError("the state reading did not run: %s" % fold(answer.get("message")))
+        block = answer.get("result")
+        return block if isinstance(block, dict) else {}
 
     @classmethod
     def phases(cls):
-        block = cls.ask({"op": "phases"}).get("phases")
+        answer = run_code(cls.port.port, READ_PHASES)
+        if answer.get("status") != "ok":
+            raise AssertionError("the phase table did not run: %s" % fold(answer.get("message")))
+        block = answer.get("result")
         return block if isinstance(block, dict) else {}
 
     @classmethod
     def bracket(cls, label, code):
         before = cls.phases()
         answer = cls.run_command(code)
+        state = cls.state()
         after = cls.phases()
         delta = delta_of(before, after)
-        record = {"label": label, "code": code, "duration_ms": answer.get("duration_ms"),
-                  "waited_ms": (answer.get("queue") or {}).get("waited_ms"),
-                  "ok": answer.get("ok"),
-                  "undo_depth": (answer.get("state") or {}).get("undo_depth"),
-                  "frame": (answer.get("state") or {}).get("frame"),
-                  "world_frame": (answer.get("state") or {}).get("world_frame"),
+        record = {"label": label, "code": code, "status": answer.get("status"),
+                  "undo_depth": state.get("undo_depth"),
+                  "frame": state.get("frame"),
+                  "world_frame": state.get("world_frame"),
                   "delta": delta,
                   "digest_ms": float((delta.get("edit_digest") or {}).get(MS_KEY) or 0.0),
                   "replay_ms": float((delta.get("evaluation_replay") or {}).get(MS_KEY) or 0.0)}
         print("[T109] bracket %s: %s" % (label, code.replace("\n", " | ")))
-        print("[T109]   duration_ms=%r queue.waited_ms=%r ok=%r undo_depth=%r frame=%r world_frame=%r"
-              % (record["duration_ms"], record["waited_ms"], record["ok"], record["undo_depth"],
-                 record["frame"], record["world_frame"]))
+        print("[T109]   status=%r undo_depth=%r frame=%r world_frame=%r"
+              % (record["status"], record["undo_depth"], record["frame"], record["world_frame"]))
         for phase in PHASE_NAMES:
             reading = delta.get(phase) or {}
             print("[T109]   %-24s calls=%-4s ms=%s"
@@ -159,7 +167,7 @@ class TheCostStopsGrowingWithTheProjectSizeTest(unittest.TestCase):
     def measure_one_scale(cls, record):
         label = record["label"]
         answer = cls.run_command(door_script(cls.model, record["path"]))
-        if not answer.get("ok"):
+        if answer.get("status") != "ok":
             raise AssertionError("the door did not run: %s" % fold(json.dumps(answer)))
         print("[T109] scale %s: keys=%d tracks=%d keys/track=%d bytes=%d span=%d"
               % (label, record["keys"], record["tracks"], record["keys_per_track"], record["bytes"],
@@ -201,7 +209,7 @@ class TheCostStopsGrowingWithTheProjectSizeTest(unittest.TestCase):
         for scale in self.scales:
             depth = 0
             for bracket in scale["edits"]:
-                self.assertTrue(bracket["ok"], "an edit in %s did not run: %s"
+                self.assertEqual(bracket["status"], "ok", "an edit in %s did not run: %s"
                                 % (scale["label"], fold(json.dumps(bracket))))
                 self.assertGreater(int(bracket["undo_depth"] or 0), depth,
                                    "an edit in %s produced no undo step (depth %r -> %r): the value it"

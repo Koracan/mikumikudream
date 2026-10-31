@@ -9,7 +9,10 @@
 票 10（读着机器负载的那条臂）：票 07 还立过一条 hidden_start_problems，判「世界在窗口回来之后才开始走」，
 判法是「世界开始走的那一格不早于这一跑名义隐藏跨度的 0.4」——那个格数就是这台机器的负载，不是产品，删了
 （连同它的两条臂与那次折算）。留下的一条判的是一个精确的 0，与机器忙闲无关。判不了什么：世界在窗口回来之后
-什么时候开始走，以及藏起来的时长本身——产品不自报那一格。"""
+什么时候开始走，以及藏起来的时长本身——产品不自报那一格。
+
+一段跨度从此由"宿主答了几次"来量：端口自己的那本账（在跑哪条、队里几条、它自己的心跳）没有读者了，而一条
+往返就是"它还答得出来"这件事本身。SPAN_S 仍是这一段的名义秒数，换算成次数用的是端口自报的轮询间隔。"""
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 
@@ -30,7 +33,7 @@ if os.path.join(ROOT, "tools") not in sys.path:
 
 from test_13_gui_shell import gui_environment   # noqa: E402
 from test_92_control_port import Port           # noqa: E402
-from control_port_support import WINDOW_OP, run_cli   # noqa: E402
+from control_port_support import run_cli, run_code   # noqa: E402
 from door_support import door_script             # noqa: E402
 
 import hashing                                  # noqa: E402
@@ -65,6 +68,10 @@ SPAN_S = {
 # 器械先隐藏、后显示回来；n 要盖住下面那几次读取，落在窗外即红
 HIDDEN_MS = 15000
 HIDDEN_ENV = "MMDM_WINDOW_HIDDEN_MS"
+
+READ_PHASES = "import mmdm\nresult = mmdm.execute_operator('phases')['data']\n"
+READ_WIDGETS = "import mmdm\nresult = mmdm.invoke_operator('widgets')['data']\n"
+READ_STATE = "import mmdm\nresult = mmdm.invoke_operator('state')['data']\n"
 
 # 探针那一行里 op 文本原样印出（可以带空格），所以读到 " ok=" 为止
 STEP_LINE = re.compile(r"^\[STEP\] window op (\d+) (?P<op>.*?) ok=[01] status=\S+ "
@@ -315,14 +322,15 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
         if cls.port.port is None:
             raise AssertionError("the window opened no control port at all: %s" % fold("\n".join(cls.port.lines)))
         cls.poll_ms = int(json.loads(run_cli("--api-json").stdout)["control_port"]["poll_interval_ms"])
+        cls.answers = 0
         answer = cls.run_script(door_script(PENDULUM_MODEL, PENDULUM_MOTION))
-        if not answer.get("ok"):
+        if answer.get("status") != "ok":
             raise AssertionError("the door did not run: %s" % fold(json.dumps(answer)))
         cls.opened = cls.state()
         cls.hidden_beats_before = resident_calls(cls.phases())
 
         cls.hidden_before = cls.widgets()
-        cls.hidden_span = cls.wait_for_polls("hidden")
+        cls.hidden_span = cls.wait_for_answers("hidden")
         cls.hidden_after = cls.widgets()
         cls.hidden_phases_after = cls.phases()
 
@@ -333,33 +341,27 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
         cls.bracket_phases_after = cls.phases()
         cls.bracket_delta = phase_delta(cls.bracket_phases_before, cls.bracket_phases_after)
         cls.grow_commands_before = cls.state().get("account_lines")
-        cls.grow_polls_before = cls.the_windows_own_polls()
         cls.grow_phases_before = cls.phases()
-        cls.grow_widgets_before_polls = cls.the_windows_own_polls()
         cls.grow_before = cls.widgets()
-        cls.grow_span = cls.wait_for_polls("grow", cls.grow_polls_before)
+        cls.grow_span = cls.wait_for_answers("grow")
         cls.grow_after = cls.widgets()
-        cls.grow_widgets_after_polls = cls.the_windows_own_polls()
         cls.grow_phases_after = cls.phases()
-        cls.grow_polls_after = cls.the_windows_own_polls()
-        cls.grow_gap_polls = ((cls.grow_widgets_before_polls - cls.grow_polls_before) +
-                              (cls.grow_polls_after - cls.grow_widgets_after_polls))
         cls.grow_delta = phase_delta(cls.grow_phases_before, cls.grow_phases_after)
         cls.grow_commands_after = cls.state().get("account_lines")
 
         cls.to_export = cls.run_script("mmdm.invoke_operator('set_preview', name=%r)['data']" % EXPORT)
         cls.export_phases_before = cls.phases()
         cls.export_before = cls.widgets()
-        cls.export_span = cls.wait_for_polls("export")
+        cls.export_span = cls.wait_for_answers("export")
         cls.export_after = cls.widgets()
         cls.export_phases_after = cls.phases()
         cls.export_delta = phase_delta(cls.export_phases_before, cls.export_phases_after)
-        cls.export_stopped_beats = cls.beats_in_polls(cls.export_span[1] - cls.export_span[0])
+        cls.export_stopped_beats = cls.beats_in_answers(cls.export_span[1] - cls.export_span[0])
 
         cls.to_real_time = cls.run_script("mmdm.invoke_operator('set_preview', name=%r)['data']" % REAL_TIME)
         cls.resume_phases_before = cls.phases()
         cls.resume_before = cls.widgets()
-        cls.resume_span = cls.wait_for_polls("resume")
+        cls.resume_span = cls.wait_for_answers("resume")
         cls.resume_after = cls.widgets()
         cls.resume_phases_after = cls.phases()
         cls.resume_delta = phase_delta(cls.resume_phases_before, cls.resume_phases_after)
@@ -370,15 +372,15 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
         cls.state_after_scrub = cls.state()
         cls.select_answer = cls.run_script("mmdm.invoke_operator('select_bone', index=0)['data']")
         cls.edit_answer = cls.run_script("mmdm.invoke_operator('edit_pose', component='py', value=1.0)['data']")
-        cls.state_after_edit = cls.edit_answer.get("state") or {}
+        cls.state_after_edit = cls.state()
         cls.undo_answer = cls.run_script("mmdm.invoke_operator('undo')['data']")
-        cls.state_after_undo = cls.undo_answer.get("state") or {}
+        cls.state_after_undo = cls.state()
         cls.redo_answer = cls.run_script("mmdm.invoke_operator('redo')['data']")
-        cls.state_after_redo = cls.redo_answer.get("state") or {}
+        cls.state_after_redo = cls.state()
         cls.after_edit_named = cls.run_script("mmdm.invoke_operator('appearance')['data']")
         cls.after_edit_phases_before = cls.phases()
         cls.after_edit_before = cls.widgets()
-        cls.after_edit_span = cls.wait_for_polls("after_edit")
+        cls.after_edit_span = cls.wait_for_answers("after_edit")
         cls.after_edit_after = cls.widgets()
         cls.after_edit_phases_after = cls.phases()
         cls.after_edit_delta = phase_delta(cls.after_edit_phases_before, cls.after_edit_phases_after)
@@ -387,7 +389,7 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
         cls.state_after_new_project = cls.state()
         cls.empty_phases_before = cls.phases()
         cls.empty_before = cls.widgets()
-        cls.empty_span = cls.wait_for_polls("empty")
+        cls.empty_span = cls.wait_for_answers("empty")
         cls.empty_after = cls.widgets()
         cls.empty_phases_after = cls.phases()
         cls.empty_delta = phase_delta(cls.empty_phases_before, cls.empty_phases_after)
@@ -395,12 +397,12 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
                         cls.run_script("mmdm.invoke_operator('open_motion', path=%r)['data']" % PENDULUM_MOTION)]
         cls.reload_phases_before = cls.phases()
         cls.reload_before = cls.widgets()
-        cls.reload_span = cls.wait_for_polls("reload")
+        cls.reload_span = cls.wait_for_answers("reload")
         cls.reload_after = cls.widgets()
         cls.reload_phases_after = cls.phases()
         cls.reload_delta = phase_delta(cls.reload_phases_before, cls.reload_phases_after)
 
-        print("[T114] hidden: %d of the window's own poll ticks (the window is told to hide itself for the first"
+        print("[T114] hidden: %d answer(s) from the host (the window is told to hide itself for the first"
               " %d ms), handovers %s -> %s, identity %s -> %s; resident beats %d while out of sight (%d at the"
               " opening)"
               % (cls.hidden_span[1] - cls.hidden_span[0], HIDDEN_MS,
@@ -413,14 +415,14 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
               % (cell(cls.bracket_delta, REPLAY_PHASE)["calls"], beats_of(cls.bracket_delta),
                  cls.bracket_before_state.get("frame"), cls.bracket_after_state.get("frame"),
                  cls.bracket_after_state.get("world_frame")))
-        print("[T114] visible: %d of the window's own poll ticks, handovers %s -> %s (resident calls %d,"
+        print("[T114] visible: %d answer(s) from the host, handovers %s -> %s (resident calls %d,"
               " resident ms %s, replay calls %d, assembly calls %r)"
               % (cls.grow_span[1] - cls.grow_span[0], handovers_of(cls.grow_before), handovers_of(cls.grow_after),
                  beats_of(cls.grow_delta), cell(cls.grow_delta, RESIDENT_PHASE)["ms"],
                  cell(cls.grow_delta, REPLAY_PHASE)["calls"],
                  cell(cls.grow_delta, ASSEMBLY_PHASE)["calls"]))
-        print("[T114] export: %d of the window's own poll ticks (~%d beat(s) of real time), handovers %s -> %s;"
-              " back to the real-time preview: %d of the window's own poll ticks, handovers %s -> %s (%d beats,"
+        print("[T114] export: %d answer(s) from the host (~%d beat(s) of real time), handovers %s -> %s;"
+              " back to the real-time preview: %d answer(s) from the host, handovers %s -> %s (%d beats,"
               " the clock itself walked %d)"
               % (cls.export_span[1] - cls.export_span[0], int(cls.export_stopped_beats),
                  handovers_of(cls.export_before), handovers_of(cls.export_after),
@@ -441,53 +443,47 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
             cls.port.close()
 
     @classmethod
-    def ask(cls, request):
-        return cls.port.ask_json(request)
+    def reading(cls, code, what):
+        cls.answers += 1
+        answer = run_code(cls.port.port, code)
+        if answer.get("status") != "ok":
+            raise AssertionError("%s did not run: %s" % (what, fold(answer.get("message"))))
+        block = answer.get("result")
+        return block if isinstance(block, dict) else {}
 
     @classmethod
     def run_script(cls, code):
-        return cls.ask({"op": "run_script", "script": "import mmdm\n" + code})
+        cls.answers += 1
+        return run_code(cls.port.port, "import mmdm\n" + code)
 
     @classmethod
     def widgets(cls):
-        block = cls.ask({"op": "widgets"}).get("widgets")
-        return block if isinstance(block, dict) else {}
+        return cls.reading(READ_WIDGETS, "the live widget reading")
 
     @classmethod
     def phases(cls):
-        block = cls.ask({"op": "phases"}).get("phases")
-        return block if isinstance(block, dict) else {}
+        return cls.reading(READ_PHASES, "the phase table")
 
     @classmethod
     def state(cls):
-        return cls.run_script("mmdm.invoke_operator('state')['data']").get("state") or {}
-
-
-    @classmethod
-    def the_windows_own_polls(cls):
-        block = cls.ask({"op": WINDOW_OP}).get("window")
-        value = (block or {}).get("event_polls") if isinstance(block, dict) else None
-        return int(value) if isinstance(value, int) and not isinstance(value, bool) else -1
+        return cls.reading(READ_STATE, "the state reading")
 
     @classmethod
-    def polls_for(cls, span):
+    def answers_for(cls, span):
         return int(math.ceil(SPAN_S[span] * 1000.0 / float(cls.poll_ms)))
 
     @classmethod
-    def wait_for_polls(cls, span, start=None):
+    def wait_for_answers(cls, span, start=None):
         if start is None:
-            start = cls.the_windows_own_polls()
-        if start < 0:
-            raise AssertionError("the window block carries no event_polls cell at all, so no span here can be"
-                                 " measured: %s" % fold("\n".join(cls.port.lines[-4:])))
-        wanted = cls.polls_for(span)
-        while cls.the_windows_own_polls() - start < wanted:
-            pass
-        return start, cls.the_windows_own_polls()
+            start = cls.answers
+        wanted = cls.answers_for(span)
+        while cls.answers - start < wanted:
+            cls.phases()
+        return start, cls.answers
 
     @classmethod
-    def beats_in_polls(cls, polls):
-        return NOMINAL_BEATS_PER_S * (polls * float(cls.poll_ms) / 1000.0)
+    def beats_in_answers(cls, answers):
+        return NOMINAL_BEATS_PER_S * (answers * float(cls.poll_ms) / 1000.0)
 
     @classmethod
     def hidden_beats_held(cls):
@@ -500,8 +496,8 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
 
 
     def test_the_export_preview_keeps_the_world_still(self):
-        self.assertTrue(self.to_export.get("ok"), "set_preview(%r) did not run: %s"
-                        % (EXPORT, fold(json.dumps(self.to_export))))
+        self.assertEqual(self.to_export.get("status"), "ok", "set_preview(%r) did not run: %s"
+                         % (EXPORT, fold(json.dumps(self.to_export))))
         problems = stopped_problems("the same window in the export preview", self.export_before, self.export_after,
                                     self.export_delta)
         self.assertEqual(problems, [], "\n".join(problems))

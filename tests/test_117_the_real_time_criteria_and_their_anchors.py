@@ -34,6 +34,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 from door_support import door_script                    # noqa: E402
 from ground_truth import require_lamb, require_miku      # noqa: E402
+from control_port_support import run_code                # noqa: E402
 from test_13_gui_shell import gui_environment, text_of   # noqa: E402
 from test_92_control_port import Port                    # noqa: E402
 
@@ -59,8 +60,11 @@ HEX64 = re.compile(r"^[0-9a-f]{64}$")
 EVIDENCE_CELLS = ("edit_digest", "product_bytes", "product_sha256")
 EXPORT_STATE_CELLS = EVIDENCE_CELLS + ("appearance_in_the_export_state", "appearance_frame_in_the_export_state")
 
+READ_PHASES = "import mmdm\nresult = mmdm.execute_operator('phases')['data']\n"
+READ_WIDGETS = "import mmdm\nresult = mmdm.invoke_operator('widgets')['data']\n"
+READ_STATE = "import mmdm\nresult = mmdm.invoke_operator('state')['data']\n"
+
 ARM_MARK = "T117-ARM "
-NAMED_MARK = "T117-NAMED "
 
 ARM_SCRIPT = "\n".join([
     "import json",
@@ -282,7 +286,10 @@ class TheRealWindowInTheRealTimePreviewTest(unittest.TestCase):
             door_script(PENDULUM_MODEL, PENDULUM_MOTION)
             + "mmdm.invoke_operator('set_preview', name=%r)['data']\nmmdm.invoke_operator('set_frame', frame=%d)['data']\nmmdm.invoke_operator('appearance')['data']"
             % (REAL_TIME, STAND_FRAME))
-        cls.opened = cls.opened_request.get("state") or {}
+        if cls.opened_request.get("status") != "ok":
+            raise AssertionError("the window did not open on the fixtures: %s"
+                                 % fold(json.dumps(cls.opened_request)))
+        cls.opened = cls.state()
 
         cls.before = cls.reading()
         standing_since = cls.phases()
@@ -306,8 +313,8 @@ class TheRealWindowInTheRealTimePreviewTest(unittest.TestCase):
                                          cls.before.get("handovers"), cls.after.get("handovers"),
                                          str(cls.before.get("viewport_identity"))[:12],
                                          str(cls.after.get("viewport_identity"))[:12]))
-        print("[T117] switched to %r (ok=%r) and moved the cursor to frame %s: %s"
-              % (EXPORT, (cls.to_export.get("ok")), STAND_FRAME + CURSOR_MOVE, describe(cls.after_move)))
+        print("[T117] switched to %r (status=%r) and moved the cursor to frame %s: %s"
+              % (EXPORT, (cls.to_export.get("status")), STAND_FRAME + CURSOR_MOVE, describe(cls.after_move)))
 
     @classmethod
     def tearDownClass(cls):
@@ -315,34 +322,32 @@ class TheRealWindowInTheRealTimePreviewTest(unittest.TestCase):
             cls.port.close()
 
     @classmethod
-    def ask(cls, request):
-        return cls.port.ask_json(request)
-
-    @classmethod
     def run_script(cls, code):
-        return cls.ask({"op": "run_script", "script": "import mmdm\n" + code})
+        return run_code(cls.port.port, "import mmdm\n" + code)
 
     @classmethod
     def state(cls):
-        return cls.run_script("mmdm.invoke_operator('state')['data']").get("state") or {}
+        return cls.reading_of_the_window(READ_STATE, "the state reading")
 
     @classmethod
     def named(cls, code):
-        answer = cls.run_script("import json\nprint(%r + json.dumps(%s, sort_keys=True))" % (NAMED_MARK, code))
-        for line in (answer.get("text") or "").splitlines():
-            if line.startswith(NAMED_MARK):
-                return json.loads(line[len(NAMED_MARK):])
-        raise AssertionError("the named request printed no answer: %s" % fold(json.dumps(answer)))
+        return cls.reading_of_the_window("import mmdm\nresult = %s\n" % code, "the named reading")
+
+    @classmethod
+    def reading_of_the_window(cls, code, what):
+        answer = run_code(cls.port.port, code)
+        if answer.get("status") != "ok":
+            raise AssertionError("%s did not run: %s" % (what, fold(answer.get("message"))))
+        block = answer.get("result")
+        return block if isinstance(block, dict) else {}
 
     @classmethod
     def widgets(cls):
-        block = cls.ask({"op": "widgets"}).get("widgets")
-        return block if isinstance(block, dict) else {}
+        return cls.reading_of_the_window(READ_WIDGETS, "the live widget reading")
 
     @classmethod
     def phases(cls):
-        block = cls.ask({"op": "phases"}).get("phases")
-        return block if isinstance(block, dict) else {}
+        return cls.reading_of_the_window(READ_PHASES, "the phase table")
 
     @classmethod
     def appearance(cls):

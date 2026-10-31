@@ -15,6 +15,7 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+from control_port_support import ask_the_wire, run_code       # noqa: E402
 from door_support import door_script            # noqa: E402
 from test_92_control_port import Port           # noqa: E402
 
@@ -40,10 +41,22 @@ FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 PENDULUM_MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 PENDULUM_MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 
-# 占住时长读脚本自报的那一行，不从请求时长里推
-HELD_MARK = "T122-HELD"
+# 占住时长读脚本自己放进 result 的那一格，不从往返时长里推
 
 STAND_FRAME = 0
+#   读数取样的时刻由宿主自己那一侧记下：这条判据量的是相隔两拍的时间差，而一条往返里有半拍是端口的轮询，
+#   拿客户端发出那一刻当读数时刻会让每一段跨度都少算一次轮询。
+PHASES_AT_ITS_OWN_INSTANT = ("import time\n"
+                             "import mmdm\n"
+                             "taken = time.perf_counter()\n"
+                             "result = {'taken': taken, 'table': mmdm.execute_operator('phases')['data']}\n")
+WIDGETS_AT_ITS_OWN_INSTANT = ("import time\n"
+                              "import mmdm\n"
+                              "taken = time.perf_counter()\n"
+                              "result = {'taken': taken, 'table': mmdm.invoke_operator('widgets')['data']}\n")
+READ_PHASES = PHASES_AT_ITS_OWN_INSTANT
+READ_STATE = "import mmdm\nresult = mmdm.invoke_operator('state')['data']\n"
+READ_WIDGETS = WIDGETS_AT_ITS_OWN_INSTANT
 
 def the_premise_problems(reading):
     rate = reading["baseline_beats_per_s"]
@@ -75,41 +88,49 @@ def fold(text, limit=1200):
 
 
 
-def asked(port, payload):
+def asked(port, code, what):
     sent = time.perf_counter()
-    answer = port.ask_json(payload)
+    answer = run_code(port, code)
     received = time.perf_counter()
-    duration_ms = float(answer.get("duration_ms") or 0.0)
-    return {"answer": answer, "duration_ms": duration_ms, "sent": sent, "received": received,
-            "round_trip_ms": (received - sent) * 1000.0,
-            "at": received - duration_ms / 1000.0}
+    if answer.get("status") != "ok":
+        raise AssertionError("%s did not run: %s" % (what, fold(answer.get("message"))))
+    return {"answer": answer, "round_trip_ms": (received - sent) * 1000.0}
+
+
+def taken_of(answer):
+    value = (answer.get("result") or {}).get("taken")
+    return float(value) if isinstance(value, float) or isinstance(value, int) else -1.0
 
 
 def beats_of(answer):
-    block = answer.get("phases")
-    cell = (block or {}).get(RESIDENT_PHASE)
+    block = (answer.get("result") or {}).get("table")
+    cell = (block or {}).get(RESIDENT_PHASE) if isinstance(block, dict) else None
     calls = (cell or {}).get("calls")
     return int(calls) if isinstance(calls, int) and not isinstance(calls, bool) else -1
 
 
 def timeline_of(answer):
-    block = answer.get("widgets")
-    cell = (block or {}).get("time_view")
+    block = (answer.get("result") or {}).get("table")
+    cell = (block or {}).get("time_view") if isinstance(block, dict) else None
     return cell if isinstance(cell, dict) else {}
 
 
 def one_reading(port):
-    phases = asked(port, {"op": "phases"})
-    widgets = asked(port, {"op": "widgets"})
+    phases = asked(port.port, READ_PHASES, "the phase table")
+    widgets = asked(port.port, READ_WIDGETS, "the live widget reading")
     block = timeline_of(widgets["answer"])
     clock = block.get("beat_count")
     lag = block.get("schedule_lag_ms")
+    resident_at = taken_of(phases["answer"])
+    clock_at = taken_of(widgets["answer"])
+    if resident_at < 0.0 or clock_at < 0.0:
+        raise AssertionError("a reading came back without the instant it was taken at: %r / %r"
+                             % (phases["answer"].get("result"), widgets["answer"].get("result")))
     return {"resident": beats_of(phases["answer"]),
-            "resident_at": phases["at"],
+            "resident_at": resident_at,
             "clock": int(clock) if isinstance(clock, int) and not isinstance(clock, bool) else -1,
-            "clock_at": widgets["at"],
+            "clock_at": clock_at,
             "schedule_lag_ms": int(lag) if isinstance(lag, int) and not isinstance(lag, bool) else -1,
-            "served_ms": phases["duration_ms"] + widgets["duration_ms"],
             "round_trip_ms": phases["round_trip_ms"] + widgets["round_trip_ms"]}
 
 
@@ -134,23 +155,19 @@ def holding_request(hold_ms):
     script = ("import time\n"
               "held = time.perf_counter()\n"
               "time.sleep(%.3f)\n"
-              "print(%r + str(int((time.perf_counter() - held) * 1000.0)))\n"
-              % (float(hold_ms) / 1000.0, HELD_MARK + " "))
-    return {"op": "run_script", "script": "import mmdm\n" + script}
+              "result['held_ms'] = int((time.perf_counter() - held) * 1000.0)\n"
+              % (float(hold_ms) / 1000.0,))
+    return {"type": "run_script", "code": "import mmdm\n" + script}
 
 
 def hold_the_window_thread(port, hold_ms):
-    answer = port.ask_json(holding_request(hold_ms))
-    reported = None
-    for line in (answer.get("text") or "").splitlines():
-        stripped = line.strip()
-        if stripped.startswith(HELD_MARK):
-            try:
-                reported = int(stripped[len(HELD_MARK):].strip())
-            except ValueError:
-                reported = None
-    return {"answer": answer, "duration_ms": float(answer.get("duration_ms") or 0.0),
-            "reported_ms": reported}
+    #   占住的那一段由客户端这一侧的往返量：新形状的答案里没有"这条请求跑了多久"这一格。
+    sent = time.perf_counter()
+    answer = ask_the_wire(port.port, holding_request(hold_ms))
+    round_trip_ms = (time.perf_counter() - sent) * 1000.0
+    reported = (answer.get("result") or {}).get("held_ms")
+    return {"answer": answer, "window_ms": round_trip_ms,
+            "reported_ms": int(reported) if isinstance(reported, int) else None}
 
 
 
@@ -212,7 +229,7 @@ def judged_reading(label, hold_ms, before, release, samples, held, baseline=None
         "label": label,
         "hold_ms": float(hold_ms),
         "held_ms": {"script": held["reported_ms"] if held["reported_ms"] is not None else -1,
-                    "window": held["duration_ms"]},
+                    "window": held["window_ms"]},
         "buckets": {"resident": buckets_of(series, "resident", "resident_at"),
                     "clock": buckets_of(series, "clock", "clock_at")},
         "largest_slot_jump": {"resident": largest_slot_jump(series, "resident"),
@@ -252,11 +269,11 @@ def the_hold_problems(reading):
         problems.append("%s: the holding script was asked for %.0f ms and reports %d ms: the window thread was"
                         " not held for the bracket it claims" % (reading["label"], hold, script))
     if window < hold:
-        problems.append("%s: the request that held the window thread took %.0f ms as the port measured it,"
-                        " while it was asked for %.0f ms" % (reading["label"], window, hold))
+        problems.append("%s: the round trip that held the window thread took %.0f ms as this reading"
+                        " measured it, while it was asked for %.0f ms" % (reading["label"], window, hold))
     if script >= 0 and window < script:
-        problems.append("%s: the port measured the holding request at %.0f ms while the script inside it"
-                        " measured %d ms: the answer cannot be shorter than the sleep it contains"
+        problems.append("%s: the round trip around the holding request took %.0f ms while the script inside"
+                        " it measured %d ms: the answer cannot be shorter than the sleep it contains"
                         % (reading["label"], window, script))
     return problems
 
@@ -348,7 +365,7 @@ class TheBeatClockKeepsItsScheduleTest(unittest.TestCase):
         for label, code in (("the door", door_script(PENDULUM_MODEL, PENDULUM_MOTION)),
                             ("stand", "mmdm.invoke_operator('set_frame', frame=%d)['data']" % STAND_FRAME)):
             answer = cls.run_script(code)
-            if not answer.get("ok"):
+            if answer.get("status") != "ok":
                 raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
         cls.opened = cls.state()
         first = one_reading(cls.port)
@@ -370,11 +387,15 @@ class TheBeatClockKeepsItsScheduleTest(unittest.TestCase):
 
     @classmethod
     def run_script(cls, code):
-        return cls.port.ask_json({"op": "run_script", "script": "import mmdm\n" + code})
+        return run_code(cls.port.port, "import mmdm\n" + code)
 
     @classmethod
     def state(cls):
-        return cls.run_script("mmdm.invoke_operator('state')['data']").get("state") or {}
+        answer = run_code(cls.port.port, READ_STATE)
+        if answer.get("status") != "ok":
+            raise AssertionError("the state reading did not run: %s" % fold(answer.get("message")))
+        block = answer.get("result")
+        return block if isinstance(block, dict) else {}
 
     @classmethod
     def sample_for(cls, seconds, start=None):
@@ -425,7 +446,7 @@ class TheBeatClockKeepsItsScheduleTest(unittest.TestCase):
                                 held, baseline)
         reading["machine_before"] = machine_before
         reading["machine_after"] = machine_after
-        reading["hold_text"] = fold(held["answer"].get("text"), 200)
+        reading["hold_text"] = fold(held["answer"].get("stdout"), 200)
         return reading
 
 
@@ -514,7 +535,7 @@ class TheBeatClockKeepsItsScheduleTest(unittest.TestCase):
 
 
 def print_reading(reading):
-    print("[T122] %s: the holding script reports %s ms, the request itself took %s ms (the port's own measure);"
+    print("[T122] %s: the holding script reports %s ms, the round trip around it took %s ms;"
           " %d sample(s) over %.2fs"
           % (reading["label"], reading["held_ms"]["script"], round(reading["held_ms"]["window"], 1),
              reading["samples"], reading["covered_s"]))

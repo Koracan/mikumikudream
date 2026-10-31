@@ -33,6 +33,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 import ground_truth                                       # noqa: E402
 import tmp_root                                           # noqa: E402
+from control_port_support import run_code                  # noqa: E402
 from door_support import door_script                      # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow   # noqa: E402
 
@@ -47,6 +48,8 @@ EDIT_COMPONENT = "py"
 EDIT_VALUE = 1.5
 PREVIEW_REAL_TIME = "real-time"
 PREVIEW_EXPORT = "export"
+READ_PHASES = "import mmdm\nresult = mmdm.execute_operator('phases')['data']\n"
+STATE_TAIL = "\nresult['state'] = mmdm.invoke_operator('state')['data']\n"
 #: 这一条自己那两条读数臂要读的格：改前与改后逐字相同就是这几格。
 CELLS = ("has_session", "has_model", "has_motion", "model_name", "model_index", "instances", "frame",
          "preview", "dirty", "account_lines", "undo_depth", "undo_cursor", "selected_bone",
@@ -139,29 +142,38 @@ class TheOneStatePerDoingCommandTest(unittest.TestCase):
             cls.port.close()
 
     @classmethod
-    def ask(cls, request):
-        return cls.port.ask_json(request)
-
-    @classmethod
     def run_script(cls, code, label):
-        answer = cls.ask({"op": "run_script", "script": "import mmdm\n" + code})
-        if not answer.get("ok"):
+        answer = run_code(cls.port.port, "import mmdm\n" + code + STATE_TAIL)
+        if answer.get("status") != "ok":
             raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
         return answer
 
     @classmethod
+    def state_of(cls, answer):
+        block = (answer.get("result") or {}).get("state")
+        return block if isinstance(block, dict) else {}
+
+    @classmethod
     def step(cls, label, code):
         answer = cls.run_script(code, label)
-        cls.steps.append({"label": label, "answer": answer, "state": answer.get("state") or {}, "calls": None})
+        cls.steps.append({"label": label, "answer": answer, "state": cls.state_of(answer), "calls": None})
         return cls.steps[-1]
 
     @classmethod
+    def phases(cls):
+        answer = run_code(cls.port.port, READ_PHASES)
+        if answer.get("status") != "ok":
+            raise AssertionError("the phase table did not run: %s" % fold(answer.get("message")))
+        block = answer.get("result")
+        return block if isinstance(block, dict) else {}
+
+    @classmethod
     def bracket(cls, label, code):
-        before = calls_of(cls.ask({"op": "phases"}).get("phases") or {})
+        before = calls_of(cls.phases())
         answer = cls.run_script(code, label)
-        after = calls_of(cls.ask({"op": "phases"}).get("phases") or {})
+        after = calls_of(cls.phases())
         delta = {name: after[name] - before[name] for name in before}
-        cls.steps.append({"label": label, "answer": answer, "state": answer.get("state") or {},
+        cls.steps.append({"label": label, "answer": answer, "state": cls.state_of(answer),
                           "calls": delta.get(PHASE), "delta": delta})
         return cls.steps[-1]
 

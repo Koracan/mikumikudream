@@ -32,6 +32,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 from test_13_gui_shell import gui_environment   # noqa: E402
 from test_62_viewport_timeline_binding import call, run_probe, steps, text_of  # noqa: E402
 from test_92_control_port import Port           # noqa: E402
+from control_port_support import run_code       # noqa: E402
 from door_support import door                   # noqa: E402
 
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
@@ -53,19 +54,20 @@ HEX64 = re.compile(r"^[0-9a-f]{64}$")
 VERTEX_STRIDE = 32
 INDEX_STRIDE = 4
 
+READ_WIDGETS = "import mmdm\nresult = mmdm.invoke_operator('widgets')['data']\n"
+
 READ_APPEARANCE = """
-import json
 import mmdm
 answer = mmdm.invoke_operator('appearance')
 data = answer.get('data') or {}
 state = mmdm.invoke_operator('state')['data'] or {}
-print('APPEARANCE ' + json.dumps({'log': answer.get('log') or [],
-                                  'identity': data.get('upload_identity'),
-                                  'vertices': data.get('upload_vertices'),
-                                  'indices': data.get('upload_indices'),
-                                  'batch_sha256': data.get('upload_batch_sha256'),
-                                  'model_index': state.get('model_index'),
-                                  'instances': state.get('instances')}, sort_keys=True))
+result = {'log': answer.get('log') or [],
+          'identity': data.get('upload_identity'),
+          'vertices': data.get('upload_vertices'),
+          'indices': data.get('upload_indices'),
+          'batch_sha256': data.get('upload_batch_sha256'),
+          'model_index': state.get('model_index'),
+          'instances': state.get('instances')}
 """
 
 
@@ -114,22 +116,19 @@ class TheBatchSharesTheAssetGeometryTest(unittest.TestCase):
 
     @classmethod
     def run_op(cls, label, code):
-        answer = cls.port.ask_json({"op": "run_script", "script": "import mmdm\n" + code})
-        if not answer.get("ok"):
+        answer = run_code(cls.port.port, "import mmdm\n" + code)
+        if answer.get("status") != "ok":
             raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
         return answer
 
     @classmethod
     def appearance(cls):
-        answer = cls.port.ask_json({"op": "run_script", "script": "import mmdm\n" + READ_APPEARANCE})
-        if not answer.get("ok"):
+        answer = run_code(cls.port.port, READ_APPEARANCE)
+        if answer.get("status") != "ok":
             raise AssertionError("the appearance reading did not run: %s" % fold(json.dumps(answer)))
-        printed = None
-        for line in (answer.get("text") or "").splitlines():
-            if line.startswith("APPEARANCE "):
-                printed = json.loads(line[len("APPEARANCE "):])
-        if printed is None:
-            raise AssertionError("the script printed no APPEARANCE line: %s" % fold(json.dumps(answer)))
+        printed = answer.get("result")
+        if not isinstance(printed, dict):
+            raise AssertionError("the appearance reading carries no cells: %s" % fold(json.dumps(answer)))
         log = " ".join(printed.get("log") or [])
         found = list(APPEARANCE_CELLS.finditer(log))
         if not found:
@@ -142,8 +141,10 @@ class TheBatchSharesTheAssetGeometryTest(unittest.TestCase):
 
     @classmethod
     def handovers(cls):
-        answer = cls.port.ask_json({"op": "widgets"})
-        widgets = answer.get("widgets") or {}
+        answer = run_code(cls.port.port, READ_WIDGETS)
+        if answer.get("status") != "ok":
+            raise AssertionError("the widget reading did not run: %s" % fold(answer.get("message")))
+        widgets = answer.get("result") or {}
         value = widgets.get("handovers")
         if not isinstance(value, int):
             raise AssertionError("the widget reading carries no handover count: %s" % fold(json.dumps(answer)))

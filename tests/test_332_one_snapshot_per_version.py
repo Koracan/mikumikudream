@@ -33,6 +33,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 import ground_truth                                       # noqa: E402
 import tmp_root                                           # noqa: E402
+from control_port_support import run_code                  # noqa: E402
 from door_support import door_script                      # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow   # noqa: E402
 
@@ -44,6 +45,8 @@ FRAME = 11
 BONE = 2
 MORPH_ROW = 0
 PREVIEW_REAL_TIME = "real-time"
+READ_PHASES = "import mmdm\nresult = mmdm.execute_operator('phases')['data']\n"
+STATE_TAIL = "\nresult['state'] = mmdm.invoke_operator('state')['data']\n"
 
 
 def fold(text, limit=900):
@@ -125,18 +128,24 @@ class TheOneSnapshotPerVersionTest(unittest.TestCase):
             cls.port.close()
 
     @classmethod
-    def ask(cls, request):
-        return cls.port.ask_json(request)
+    def phases(cls):
+        answer = run_code(cls.port.port, READ_PHASES)
+        if answer.get("status") != "ok":
+            raise AssertionError("the phase table did not run: %s" % fold(answer.get("message")))
+        block = answer.get("result")
+        return block if isinstance(block, dict) else {}
 
     @classmethod
     def bracket(cls, label, code):
-        before = calls_of(cls.ask({"op": "phases"}).get("phases") or {})
-        answer = cls.ask({"op": "run_script", "script": "import mmdm\n" + code})
-        after = calls_of(cls.ask({"op": "phases"}).get("phases") or {})
-        if not answer.get("ok"):
+        before = calls_of(cls.phases())
+        answer = run_code(cls.port.port, "import mmdm\n" + code + STATE_TAIL)
+        after = calls_of(cls.phases())
+        if answer.get("status") != "ok":
             raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
+        state = (answer.get("result") or {}).get("state")
         delta = {name: after[name] - before[name] for name in before}
-        cls.steps.append({"label": label, "state": answer.get("state") or {}, "calls": delta.get(PHASE)})
+        cls.steps.append({"label": label, "state": state if isinstance(state, dict) else {},
+                          "calls": delta.get(PHASE)})
         return cls.steps[-1]
 
     def step_named(self, label):
