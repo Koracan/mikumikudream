@@ -121,11 +121,7 @@ class WindowlessHost(object):
         return json.loads(b"".join(chunks).split(b"\x00", 1)[0].decode("utf-8"))
 
     def action(self, name, params=None, with_state=True):
-        answer = entry_answer(self, name, params, with_state=with_state)
-        #   同族的三个模块还按旧名字读那一行拒绝（不带标记的那一句）：这里是它们进来的那一道门。
-        if answer.get("error"):
-            answer["refusal"] = str(answer.get("text") or "").replace("[FAIL] ", "", 1)
-        return answer
+        return entry_answer(self, name, params, with_state=with_state)
 
     def stop(self):
         proc = subprocess.run([MMDM, "--session", "stop"],

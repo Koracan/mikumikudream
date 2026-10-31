@@ -25,9 +25,9 @@ from door_support import door                      # noqa: E402
 from test_13_gui_shell import gui_environment      # noqa: E402
 from test_28_gui_screenshot import png_ihdr        # noqa: E402
 from test_92_control_port import Port              # noqa: E402
-from control_port_support import (
-    queue_facts,
-    the_ports_own_status,
+from control_port_support import (                  # noqa: E402
+    ask_the_wire,
+    run_code,
     wait_for_a_reading,
 )
 import hashing                                     # noqa: E402
@@ -49,7 +49,13 @@ EDIT_COMPONENT = "pz"
 EDIT_VALUE = "3.5"
 NUL = bytes([0])
 DEFAULT_SHOT_NAME = "mmdm-shot.png"
-RUNNING_FLOOR_MS = 2000
+# 探活的那一条：什么也不跑，由端口线程当场答出来（它不是 kill，所以不动任何东西）
+PROBE = {"type": "no_such_request_type"}
+
+
+def the_host_answers(port):
+    answer = ask_the_wire(port.port, PROBE)
+    return PROBE["type"] in str(answer.get("message"))
 
 
 def _write_text(path, body):
@@ -315,11 +321,12 @@ def the_empty_projects_missing_model():
 def the_ports_sentence_for_the_same_act():
     """同一个动作在控制端口上的那一句：端口那一扇窗口的会话同样是空工程。
 
-    这一条读的是这一版线上仍然服务的那条旧请求（它的答案里有一格 log）：旧形状的收尾不归这一份。
+    走的是这条线今天唯一的那条请求：一段脚本在端口的会话上问同一个算子，把它的那一句打出来。
     """
-    answer = _OFFSCREEN.ask_json({"op": "run_operator", "operator": "open_motion",
-                                  "params": {"path": MOTION}, "context": "invoke"})
-    lines = [line for line in (answer.get("log") or []) if line.startswith("[FAIL] ")]
+    answer = run_code(_OFFSCREEN.port,
+                      "import mmdm\ntry:\n    mmdm.invoke_operator('open_motion', path=%r)\n"
+                      "except Exception as exc:\n    print(str(exc))\n" % MOTION)
+    lines = [line for line in (answer.get("stdout") or "").splitlines() if line.startswith("[FAIL] ")]
     if not lines:
         raise AssertionError("the control port answered no refusal line for a motion on a session with no model:"
                              " %s" % fold(json.dumps(answer)))
@@ -699,14 +706,12 @@ class TheWrapperWaitsForALongAnswerTest(unittest.TestCase):
 
         caller = threading.Thread(target=call_it, daemon=True)
         caller.start()
-        running = wait_for_a_reading(
-            the_ports_own_status(_OFFSCREEN),
-            lambda reading: (queue_facts(reading)[0] == "run_script"
-                             and queue_facts(reading)[3] >= RUNNING_FLOOR_MS))
+        # 前提：这一跑还压在路上，而宿主照旧答得出东西 —— 所以下面等到的答案是一条真的等回来的答案。
+        wait_for_a_reading(lambda: the_host_answers(_OFFSCREEN), lambda answering: answering,
+                           what="the host to answer the wire while that run is still in flight")
         self.assertTrue(caller.is_alive(),
-                        "the answer was already back after the port had reported only %d ms of running "
-                        "(the floor is %d ms): this case judges nothing about a long one"
-                        % (int(queue_facts(running)[3]), RUNNING_FLOOR_MS))
+                        "the answer was already back before the host had answered a single probe: this case "
+                        "judges nothing about a long one")
         caller.join()
         proc = result["proc"]
         self.assertEqual(proc.returncode, 0, "a sleeping script on the live session was cut off: %s"

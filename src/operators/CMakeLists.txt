@@ -27,7 +27,6 @@ add_executable(operator_answer_carries_data_test
   "${CMAKE_SOURCE_DIR}/src/cli/embedded_python_module.cpp"
   "${CMAKE_SOURCE_DIR}/src/cli/embedded_python_host.cpp"
   "${CMAKE_SOURCE_DIR}/src/cli/api_json.cpp"
-  "${CMAKE_SOURCE_DIR}/src/cli/control_port_interface.cpp"
   "${CMAKE_SOURCE_DIR}/src/cli/interface_layer_operators.cpp"
   "${CMAKE_SOURCE_DIR}/src/cli/interface_layer_renderers.cpp"
   "${CMAKE_SOURCE_DIR}/src/cli/interface_layer_image_decoder.cpp")

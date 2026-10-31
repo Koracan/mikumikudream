@@ -11,7 +11,7 @@ for _path in (HERE, TOOLS):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from test_92_control_port import NOTICE_IDS, set_problems  # noqa: E402
+from control_port_support import NOTICE_IDS, set_problems  # noqa: E402
 import portable_common as common         # noqa: E402
 import portable_support as support       # noqa: E402
 

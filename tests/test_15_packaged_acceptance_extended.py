@@ -39,6 +39,7 @@ import deploy_qt                     # noqa: E402
 import portable_common as common     # noqa: E402
 import portable_support as support   # noqa: E402
 from door_support import door        # noqa: E402
+from control_port_support import a_run_request, ask_the_wire   # noqa: E402
 
 
 def package_parts(testcase):
@@ -116,7 +117,7 @@ class TheControlPortIsUsableInTheCleanRoomTest(unittest.TestCase):
     def setUpClass(cls):
         _zip, cls.stage, _blob = package_parts(cls)
 
-    def test_the_three_reporting_places_name_the_same_port(self):
+    def test_the_reported_port_is_the_one_the_wire_really_answers_on(self):
         root = os.path.abspath(self.stage)
         work, tried = common.work_dir_outside(common.REPO_ROOT, root)
         self.assertIsNotNone(work, "cannot build a working directory outside the package: %s" % "; ".join(tried))
@@ -124,19 +125,17 @@ class TheControlPortIsUsableInTheCleanRoomTest(unittest.TestCase):
             copy = check_portable.copy_package_outside(root, work)
             with check_portable.PackagedPort(copy, work) as session:
                 line = session.stdout_line or {}
-                published = session.port_file
-                response = session.ask_json({"op": "status"})
-                window = session.ask_json({"op": "window"})
+                published = session.port_file or {}
+                answer = ask_the_wire(session.port, a_run_request("result['in_the_package'] = True\n"))
         finally:
             shutil.rmtree(work, ignore_errors=True)
         wanted = str(line.get("port"))
-        self.assertEqual(str((published or {}).get("port")), wanted,
+        self.assertEqual(str(published.get("port")), wanted,
                          "the number in the port file is not the same as the one on that line")
-        self.assertEqual(str(response.get("port")), wanted,
-                         "the number in the response is not the same as the one on that line")
-        self.assertIn(wanted, str(window.get("window", {}).get("statusbar_port")),
-                      "the port number cannot be read in the status-bar cell %r"
-                      % (window.get("window") or {}))
+        self.assertEqual(answer.get("status"), "ok",
+                         "the port that line reports does not answer a run: %r" % (answer,))
+        self.assertEqual(answer.get("result"), {"in_the_package": True},
+                         "the answer came back from a session this criterion did not drive: %r" % (answer,))
 
 
 class TheCounterProofSetTest(unittest.TestCase):
@@ -339,7 +338,7 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
         named = "".join(", %s=%r" % (param, value) for param, value in zip(declared, values))
         code = "import mmdm\nmmdm.invoke_operator(%r%s)['data']\n" % (name, named)
         # 带 Windows 路径的代码走 stdin 不走命令行：msys 会把成对反斜杠并成一个。
-        return self.call_ok(["py", "--"], stdin=code.encode("utf-8"))
+        return self.call_ok(["run", "--"], stdin=code.encode("utf-8"))
 
     def drive(self):
         steps = []
@@ -358,26 +357,22 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
         return type(self).driven
 
 
-    def test_the_shim_reaches_that_window_and_names_its_pid(self):
-        proc, response = self.call_ok(["status"])
-        self.assertFalse(response.get("refused"), "a status request was refused: %r" % response.get("refusal"))
-        self.assertEqual(response.get("exit_code"), 0)
-        # 会话状态里没有「有没有窗口」那一格：要问宿主，真窗口 rc=0、离屏空壳 rc=2。
-        _state_proc, state_response = self.call_operator("state")
-        state = state_response.get("state") or {}
+    def test_the_shim_reaches_that_window(self):
+        # 会话状态里没有「有没有窗口」那一格：要问宿主，真窗口答得出、离屏空壳按缺窗口具名拒绝。
+        _state_proc, state = self.call_operator("state")
         self.assertNotIn("has_window", state,
                          "the session state document still carries the window cell: %r" % state)
-        _window_proc, window_response = self.call_operator("window")
-        self.assertEqual(window_response.get("exit_code"), 0,
-                         "the window this criterion drives is not a real window (offscreen is a shell): %r"
-                         % (window_response.get("refusal") or window_response.get("text")))
-        self.assertIn("pid=%d" % self.port.proc.pid, proc.stderr.decode("utf-8", "replace"),
-                      "the shim did not report the pid of the window it talked to (that window is %d): %s"
-                      % (self.port.proc.pid, proc.stderr.decode("utf-8", "replace")[-300:]))
+        _window_proc, window = self.call_operator("window")
+        self.assertTrue(window,
+                        "the window this criterion drives is not a real window (offscreen answers nothing): %r"
+                        % (window,))
+        proc, result = self.call_ok(["run", "import mmdm\nresult = mmdm.invoke_operator('state')['data']['frame']\n"])
+        self.assertFalse(proc.stderr.decode("utf-8", "replace").strip(),
+                         "the shim reached no window (it said: %s)"
+                         % proc.stderr.decode("utf-8", "replace")[-300:])
+        self.assertIsInstance(result, int, "the run through the shim brought no frame back: %r" % (result,))
         self.assertEqual(str((self.port.port_file or {}).get("pid")), str(self.port.proc.pid),
                          "the port file in the package copy does not belong to that window")
-        self.assertEqual(int(response.get("port", 0)), self.port.port,
-                         "the port in the response is not the one the product reported: %r" % response.get("port"))
 
 
 class TheAgentFrontEndIsNotOptionalTest(unittest.TestCase):

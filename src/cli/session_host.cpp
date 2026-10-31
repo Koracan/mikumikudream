@@ -19,6 +19,7 @@
 #include "session/app_session.h"
 #include "session/offscreen_session.h"
 
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -375,29 +376,32 @@ struct Liveness {
     bool connected = false;
     bool answered = false;
     bool ours = false;
-    std::string protocol_seen;
     std::string problem;
 };
 
+//  一条会立刻被拒的请求就是这台宿主的探针：谁在这个号上答得出五格，谁就是这一版的控制端口
+//  （旧形状答的是另一种信封，所以形状本身就分得出对面是不是这一版）。
+
 Liveness ask_the_host(int port) {
     Liveness out;
-    const PortExchange exchange = exchange_with_the_host(port, "{\"op\":\"status\"}");
+    const PortExchange exchange = exchange_with_the_host(port, "{\"type\":\"no_such_request_type\"}");
     out.connected = exchange.connected;
     out.answered = exchange.answered;
     out.problem = exchange.problem;
     if (!exchange.answered)
         return out;
-    std::string protocol;
-    if (!json_field_of(exchange.body, "protocol", &protocol)) {
-        out.problem = "what answered there is not one port status (it has no protocol field)";
+    std::string status;
+    if (!json_field_of(exchange.body, "status", &status) || status != "error") {
+        out.problem = "what answered there is not one control port answer of this version (no error status for a"
+                      " request it does not serve)";
         return out;
     }
-    out.protocol_seen = protocol;
-    out.ours = protocol == std::string(control_port_protocol());
-    if (!out.ours) {
-        out.problem =
-            "what answered there reports protocol=" + protocol + ", not " + std::string(control_port_protocol());
+    std::string message;
+    if (!json_field_of(exchange.body, "message", &message)) {
+        out.problem = "what answered there carries no message cell";
+        return out;
     }
+    out.ours = true;
     return out;
 }
 
@@ -436,9 +440,13 @@ HostLook look_for_the_host() {
     look.pid = file.pid;
     look.protocol = file.protocol;
     look.liveness = ask_the_host(file.port);
-    if (look.liveness.ours) {
+    if (look.liveness.ours && (file.protocol.empty() || file.protocol == std::string(control_port_protocol()))) {
         look.state = HostHere::Alive;
         return look;
+    }
+    if (look.liveness.ours) {
+        look.liveness.problem =
+            "that port file says protocol=" + file.protocol + ", not " + std::string(control_port_protocol());
     }
     look.state = HostHere::Stale;
     look.cleared = std::remove(file.path.c_str()) == 0;
@@ -558,23 +566,36 @@ bool parse_session_gesture(const std::vector<std::string> &args, SessionGesture 
     return true;
 }
 
+//  这一台宿主没有窗口，所以没有一扇窗可以关：它的收尾只有两条路 —— 信号（Ctrl+C / Ctrl+Break /
+//  控制台被关掉）与按进程号（--session stop 结束那个号）。主循环只认前者。
+
+std::atomic<bool> stop_when_signalled{false};
+
+BOOL WINAPI leave_the_loop_on_a_signal(DWORD signal) {
+    if (signal == CTRL_C_EVENT || signal == CTRL_BREAK_EVENT || signal == CTRL_CLOSE_EVENT) {
+        stop_when_signalled.store(true);
+        return TRUE;
+    }
+    return FALSE;
+}
+
 class CliHostDrain final : public mmdm::HostDrain {
   public:
-    explicit CliHostDrain(mmdm::ControlPort &port) : port_(port) {}
-
     void begin(mmdm::QueueDrainer &queue) override {
         queue_ = &queue;
-        for (;;) {
+        ::SetConsoleCtrlHandler(leave_the_loop_on_a_signal, TRUE);
+        while (!stop_when_signalled.load()) {
             queue_->drain_once();
-            if (port_.wait_for_a_named_quit(control_port_poll_interval_ms()))
-                return;
+            std::this_thread::sleep_for(std::chrono::milliseconds(control_port_poll_interval_ms()));
         }
     }
 
-    void end() override { queue_ = nullptr; }
+    void end() override {
+        ::SetConsoleCtrlHandler(leave_the_loop_on_a_signal, FALSE);
+        queue_ = nullptr;
+    }
 
   private:
-    mmdm::ControlPort &port_;
     mmdm::QueueDrainer *queue_ = nullptr;
 };
 
@@ -639,7 +660,7 @@ int run_the_host(const SessionGesture &gesture) {
         say(port_line(kHostLineTag, wire.address, wire.port, current_process_id()));
     }
 
-    CliHostDrain drain(port);
+    CliHostDrain drain;
     drain.begin(port);
     drain.end();
 

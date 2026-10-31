@@ -20,15 +20,9 @@ class HostView {
   public:
     virtual ~HostView() = default;
 
-    virtual std::string session_state_json() = 0;
-
-    virtual std::string window_readings_json(long long polls, long long served, long long dropped, bool modal) = 0;
-
     // 有没有模态挡着从活控件树现算，不能只问 activeModalWidget()（offscreen 下它答错）。
 
     virtual bool modal_is_up() = 0;
-
-    virtual std::string live_widgets_json() = 0;
 
     virtual void show_the_session_now() = 0;
 

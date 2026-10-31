@@ -50,7 +50,7 @@
 散文（模块那一节、每条 entry 各自的用法介绍与它那段示例、常规答案里有什么、两种预览）。内部算子清单是那份
 文档的另一半：同一个渲染函数、只把过滤器换成内部那一半，散文源 `tools/api_doc_internal_prose.md` 只装骨架与
 头一段三句（它是什么、它不是承诺、什么时候该读它）。控制端口那一份多一个并排的散文源
-`tools/control_port_prose.md`：它给出十节结构与出口给不出的那几句话，名字与数字整段由出口注入，散文里没有
+`tools/control_port_prose.md`：它给出四节结构与出口给不出的那几句话，名字与数字整段由出口注入，散文里没有
 一行表、一个数字。
 
 - 每一份都是"渲染与判据共用一份形状"：那份 Python API 文档是 `tools/api_doc.py` 的 `api_doc_text(payload)` /
@@ -158,7 +158,8 @@ sha256），打包时调用它。`platforms/qoffscreen.dll` 必须在白名单�
 - 逃生口：`$MMDM_DATA_DIR`（直接指定数据根）与 `$MMDM_DATA_MODE=portable|user`（强制某一条路）。
 - `config/` 里还住着控制端口那两份：`control-port`（偏好开关，一行 `on` / `off`，不在 = 默认开）与
   `control-port.json`（GUI 起来时写的：端口号、绑定地址、pid、三条限额；窗口正常关掉时删掉，
-  崩了会留下，它里面记着 pid）。读法：端口号在状态栏、启动那一行 stdout 与这个文件三处，三处是同一个数字。判据：`tests/test_92_control_port.py`。
+  崩了会留下，它里面记着 pid）。读法：端口号在启动那一行 stdout 与这个文件两处，两处是同一个数字；前一行也带着协议号，
+  与出口里那一格是同一个串。判据：`tests/test_381_the_wire_runs_one_request.py`。
 
 ## 净化环境验收（本地就能跑，不需要第二台干净机器）
 
@@ -181,7 +182,7 @@ sha256），打包时调用它。`platforms/qoffscreen.dll` 必须在白名单�
   哪一格）；
 - 控制端口在净化环境里真的连得上（`check_control_port_in_purified_env`）：不带任何 flag 起包里那个 GUI
   （"新装"就是没有偏好文件，默认开），读 stdout 那一行 `[PORT]`，用只用标准库 socket 的客户端连上去、
-  发一条 `{"op":"status"}`、收一条 JSON 响应。端口号永远是产品报的那个，判据从不假定某个固定端口是空的。
+  发一条 `{"type":"run_script","code":"result['up'] = True"}`、收一条 JSON 响应。端口号永远是产品报的那个，判据从不假定某个固定端口是空的。
   偏好开关那一档（`check_control_port_preference_off`）先原样开一次，证明那个号上确实有人在听；再把
   `config/control-port` 写成 `off` 重开一次，断言那一行明说 `listening=0`、点名是那份偏好文件决定的，且
   连那个号真的被拒绝（看得见的失败）。两族都跑包的一份副本：净化环境里没有 `MMDM_DATA_DIR`，数据根跟着

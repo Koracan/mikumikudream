@@ -31,15 +31,7 @@ from test_111_one_world_machinery_two_policies import (
     CONTINUE_SUBSTEPS,
     continue_probe,
 )
-from test_134_the_port_declares_what_this_host_serves import (
-    INTERFACE_BLOCKS,
-    SERVES_CELL,
-    SHARED_OPS,
-    a_running_host,
-    ordinary_leaves_the_blocks_out_problems,
-    run_mmdm,
-    served_problems,
-)
+from test_133_the_first_windowless_host import a_running_host, run_mmdm
 from test_135_the_windowless_host_edits import (
     EXPORT,
     MODEL,
@@ -65,13 +57,7 @@ from test_77_world_advance import (
     probe_run,
     seam_probe,
 )
-from test_92_control_port import (
-    LateAnsweringPort,
-    Port,
-    client_shape_problems,
-    exchange,
-    recording_the_clients_socket,
-)
+from test_92_control_port import Port
 from test_99_mcp_kill import (
     StubPort,
     parse_json,
@@ -126,77 +112,6 @@ class TheContinueOnTheSameFrameEntryTest(unittest.TestCase):
         self.assertFalse(any("world_rewound" in line and "=1" in line
                              for line in self.proc.stdout.splitlines()),
                          "the continue entry reported a rewind: %s" % self.proc.stdout)
-
-class TheWindowlessHostServesTheSharedHalfOnlyTest(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        proc = run_mmdm("--api-json")
-        if proc.returncode != 0:
-            raise AssertionError("mmdm --api-json is not green (rc=%d): %s"
-                                 % (proc.returncode, fold(proc.stderr)))
-        cls.cli_payload = json.loads(proc.stdout)
-        with a_running_host() as host:
-            cls.status = host.ask({"op": "status"})
-            cls.ordinary = host.ask({"op": "run_operator", "operator": "version"})
-            cls.refusals = dict((op, host.ask({"op": op})) for op, _block in INTERFACE_BLOCKS)
-            cls.phases = host.ask({"op": "phases"})
-            cls.script = host.ask({"op": "run_script", "script": "print(1)"})
-
-    def test_the_one_on_demand_request_of_the_shared_half_really_answers_here(self):
-        self.assertIs(self.phases.get("refused"), False,
-                      "phases was refused on a host without an interface layer, although it reads the"
-                      " session's own account and needs no view: %s"
-                      % fold(self.phases.get("refusal") or self.phases.get("text") or ""))
-        self.assertEqual(self.phases.get("exit_code"), 0,
-                         "the phases answer is not green on this host: %r" % self.phases.get("exit_code"))
-        block = self.phases.get("phases")
-        self.assertIsInstance(block, dict, "the phases answer carries no block of that name: %s"
-                              % fold(json.dumps(sorted(self.phases), ensure_ascii=False)))
-        self.assertTrue(block, "that block is empty: %r" % (block,))
-
-    def test_it_names_the_operator_half_and_not_the_interface_one(self):
-        served = self.status.get(SERVES_CELL) or []
-        for name in SHARED_OPS:
-            with self.subTest(op=name):
-                self.assertIn(name, served, "this host does not say it serves %r: %r" % (name, served))
-        for name, _block in INTERFACE_BLOCKS:
-            with self.subTest(op=name):
-                self.assertNotIn(name, served,
-                                 "this host says it serves %r although it has no interface layer: %r"
-                                 % (name, served))
-
-    def test_each_of_them_is_a_named_refusal_instead_of_an_empty_value(self):
-        for op, answer in sorted(self.refusals.items()):
-            with self.subTest(op=op):
-                self.assertIs(answer.get("refused"), True,
-                              "%s was not refused on this host: exit_code=%r text=%s"
-                              % (op, answer.get("exit_code"), fold(answer.get("text") or "")))
-                self.assertEqual(answer.get("exit_code"), 2,
-                                 "%s was refused with exit_code=%r (a refusal is 2)"
-                                 % (op, answer.get("exit_code")))
-                sentence = answer.get("refusal") or ""
-                self.assertIn(op, sentence, "the refusal line does not name %r: %s" % (op, fold(sentence)))
-
-    def test_the_refusal_reports_the_same_list_the_status_reports(self):
-        served = self.status.get(SERVES_CELL) or []
-        for op, answer in sorted(self.refusals.items()):
-            with self.subTest(op=op):
-                sentence = answer.get("refusal") or ""
-                for name in served:
-                    self.assertIn(name, sentence,
-                                  "the refusal for %s does not report %r among the requests this host"
-                                  " serves: %s" % (op, name, fold(sentence)))
-
-    def test_an_ordinary_answer_on_this_host_carries_none_of_the_three_blocks(self):
-        self.assertTrue(self.ordinary.get("ok"), "run_operator version is not ok here: %s"
-                        % fold(self.ordinary.get("refusal") or ""))
-        problems = ordinary_leaves_the_blocks_out_problems(self.ordinary, "an ordinary answer")
-        self.assertEqual(problems, [], "%s" % problems)
-        self.assertIsInstance(self.ordinary.get("state"), dict,
-                              "that ordinary answer carries no state block at all: %s"
-                              % fold(json.dumps(sorted(self.ordinary))))
-
 
 class TheWholeChainTest(unittest.TestCase):
 
@@ -506,47 +421,6 @@ class TheWorldProvesHowFarTheFrameAdvancedTest(unittest.TestCase):
                          "the dt=0 substep moved the world not at all, yet the report counts it as having moved"
                          "(the ledger has to be what the world says, not what ++ produced): %r vs %r"
                          % (zero_walked, walked))
-
-
-class TheClientKeepsTheConnectionOpenUntilTheAnswerTest(unittest.TestCase):
-    # 一次请求 = 连上、发请求 + NUL、不半关、读到 EOF
-
-    def observe(self, ask):
-        with LateAnsweringPort() as server:
-            got = {}
-            recorder = recording_the_clients_socket()
-
-            def body():
-                with recorder:
-                    got["body"] = ask(server.port)
-
-            thread = threading.Thread(target=body, daemon=True)
-            thread.start()
-            thread.join()
-            server.peer_closed.wait()
-            self.assertTrue(server.request_complete.is_set(),
-                            "the fake server never read a whole request (that request did not end at its "
-                            "NUL byte): it received %r" % (server.received,))
-            return recorder.calls, server, got.get("body")
-
-    @staticmethod
-    def ask_the_way_this_family_does(port):
-        probe = Port.__new__(Port)
-        probe.port = port
-        return probe.ask_raw(b'{"op": "status"}')
-
-    def test_the_shared_client_shape_does_not_half_close(self):
-        calls, server, body = self.observe(self.ask_the_way_this_family_does)
-        self.assertIsNotNone(body, "the client never got an answer back from the fake server")
-        problems = client_shape_problems(calls, len(body))
-        self.assertEqual(problems, [], "\n".join(problems))
-        self.assertTrue(server.received.endswith(b"\x00"),
-                        "the request the fake server received does not end at its NUL byte: %r"
-                        % server.received[-40:])
-        self.assertEqual(json.loads(server.received.rstrip(b"\x00").decode("utf-8"))["op"], "status",
-                         "what arrived is not the request: %r" % server.received[-120:])
-        self.assertEqual(server.after_nul, b"",
-                         "the client sent bytes after the NUL that ends its request: %r" % server.after_nul)
 
 
 class TheShotChecksItsOwnProductTest(unittest.TestCase):

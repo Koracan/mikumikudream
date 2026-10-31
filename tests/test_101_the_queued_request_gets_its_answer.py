@@ -22,7 +22,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 from windowless_host_support import PortOnAHostWithNoWindow   # noqa: E402
 from control_port_support import (  # noqa: E402
-    queue_facts,
+    ask_the_wire,
     wait_for_a_reading,
 )
 
@@ -50,6 +50,23 @@ def as_text(value):
 def parse_json(body):
     raw = body if isinstance(body, bytes) else as_text(body).encode("utf-8")
     return json.loads(raw.rstrip(NUL).decode("utf-8"))
+
+
+# 探活的那一条：什么也不跑，由端口线程当场答出来（它不是 kill，所以不动任何东西）
+PROBE = {"type": "no_such_request_type"}
+
+
+def the_host_answers(port):
+    answer = ask_the_wire(port.port, PROBE)
+    return PROBE["type"] in str(answer.get("message"))
+
+
+def wait_for_the_marker(path, what, attempts=2000000):
+    for _ in range(attempts):
+        if os.path.exists(path):
+            return
+    raise AssertionError("%s: the premise was not met (%s never appeared, so the long request never started)"
+                         % (what, path))
 
 
 def spin_code(marker, seconds):
@@ -119,9 +136,12 @@ class TheQueuedRequestGetsItsAnswerTest(unittest.TestCase):
 
         cls.long_thread = threading.Thread(target=run_long, daemon=True)
         cls.long_thread.start()
-        cls.long_running = wait_for_a_reading(
-            lambda: cls.port.ask_json({"op": "status"}),
-            lambda reading: queue_facts(reading)[0] == "run_script")
+        # 前提：那一段活真的进了循环（它自己落的盘上标记），而宿主照旧答得出东西 —— 所以插在它后面的
+        # 那一条是真的排在一条正在跑的活后面，不是排在一条已经答完的活后面。
+        wait_for_the_marker(MARKER, "the long request")
+        cls.long_answered = wait_for_a_reading(
+            lambda: the_host_answers(cls.port), lambda answering: answering,
+            what="the host to answer the wire while the long request is running")
 
         cls.queued_proc = wrapper_call(["run", "--json", "result = 1 + 1\n"], cls.data)
 
@@ -142,8 +162,8 @@ class TheQueuedRequestGetsItsAnswerTest(unittest.TestCase):
 
     @classmethod
     def reading_text(cls):
-        parts = ["the port named the long one as running when the second request went out: %r"
-                 % (queue_facts(cls.long_running)[0],)]
+        parts = ["the host answered the wire while the long one was still running: %r"
+                 % (cls.long_answered,)]
         for label, proc, seconds in (("the long request", cls.long_proc, None),
                                      ("the request queued behind it", cls.queued_proc, None)):
             if proc is None or not as_text(proc.stdout).strip():

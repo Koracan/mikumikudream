@@ -12,74 +12,18 @@ struct ControlPortField {
     const char *meaning;
 };
 
-class HostView;
-
-struct ControlPortHostReadings {
-    long long polls = 0;
-    long long served = 0;
-    long long dropped = 0;
-    bool modal = false;
-};
-
-typedef std::string (*ControlPortBlockReader)(HostView *view, const ControlPortHostReadings &readings);
-
-struct ControlPortBlockDecl {
-    const char *block;
-    const char *fields_key;
-    const std::vector<ControlPortField> *fields;
-};
-
-struct ControlPortOpBlock {
-    const ControlPortBlockDecl *declared;
-    ControlPortBlockReader read;
-};
-
-struct ControlPortOpDecl {
-    const char *op;
+struct ControlPortRequestDecl {
+    const char *type;
     const char *summary;
-    const char *takes;
-    bool control;
-    const char *why;
-    const ControlPortOpBlock *block;
-};
-
-const std::vector<ControlPortOpDecl> &control_port_ops();
-
-const std::vector<ControlPortOpDecl> &control_port_shared_ops();
-
-struct ControlPortControlRequest {
-    const char *op;
-    const char *takes;
-    const char *summary;
+    const char *required;
+    const char *optional;
+    bool skips_the_queue;
     const char *why;
 };
-const std::vector<ControlPortControlRequest> &control_port_control_requests();
 
-const std::vector<ControlPortField> &control_port_request_fields();
+const std::vector<ControlPortRequestDecl> &control_port_requests();
 
 const std::vector<ControlPortField> &control_port_response_fields();
-
-const std::vector<ControlPortField> &control_port_widget_fields();
-
-const std::vector<ControlPortField> &control_port_phase_fields();
-
-const std::vector<ControlPortField> &control_port_window_fields();
-
-const std::vector<ControlPortBlockDecl> &control_port_blocks();
-
-const ControlPortBlockDecl &control_port_widgets_block();
-const ControlPortBlockDecl &control_port_phases_block();
-const ControlPortBlockDecl &control_port_window_block();
-
-const std::vector<ControlPortField> &control_port_status_fields();
-
-const std::vector<ControlPortField> &control_port_limit_fields();
-
-const std::vector<ControlPortField> &control_port_control_absent_fields();
-
-const std::vector<ControlPortField> &control_port_control_block_fields();
-
-const char *control_port_life_refusal();
 
 const char *control_port_protocol();
 constexpr const char *kControlPortSurface = "control_port";

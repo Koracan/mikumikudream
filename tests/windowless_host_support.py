@@ -95,6 +95,13 @@ class PortOnAHostWithNoWindow(object):
         self.proc = host
         self.lines = []
         self.report = None
+        # 那一行是 --session start 这个前台进程印的（不是宿主自己），所以它从 start 那一行取：
+        # 与窗口那一台宿主的 stdout_line 是同一组格子。
+        self.fields = dict(host.fields)
+
+    @property
+    def stdout_line(self):
+        return self.fields
 
     @property
     def port_file(self):
@@ -113,6 +120,21 @@ class PortOnAHostWithNoWindow(object):
     def ask_json(self, request):
         body = self.ask_raw(json.dumps(request).encode("utf-8"))
         return json.loads(body.rstrip(b"\x00").decode("utf-8"))
+
+    def silent_client(self, payload=b""):
+        sock = socket.create_connection((LOOPBACK, self.port))
+        try:
+            if payload:
+                sock.sendall(payload)
+            chunks = []
+            while True:
+                chunk = sock.recv(65536)
+                if not chunk:
+                    break
+                chunks.append(chunk)
+        finally:
+            sock.close()
+        return b"".join(chunks)
 
     def close(self):
         self._context.__exit__(None, None, None)

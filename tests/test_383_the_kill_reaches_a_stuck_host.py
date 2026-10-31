@@ -63,6 +63,9 @@ CRASH_LINE = 1
 
 WAITERS = 3
 
+# 探活的那一条：什么也不跑，由端口线程当场答出来（它不是 kill，所以不动任何东西）
+PROBE = {"type": "no_such_request_type"}
+
 
 def damaged(answer, **cells):
     doctored = dict(answer)
@@ -229,28 +232,33 @@ def ran_problems(answer):
 
 
 def gate_problems(seen, answer):
-    """seen: one entry per reading, taken in order, each with what was known when it was asked."""
+    """seen: one entry per reading, taken in order, each with what was known when it was asked.
+
+    The gate is read off two facts that one round trip each proves: the request had not answered yet,
+    and the host answered that round trip anyway (a probe the wire thread answers itself). A port that
+    took the request while a dialog was up would answer it before the second such reading.
+    """
     problems = []
     if not seen:
         return ["not one reading was taken while the request was in flight"]
     waiting = [reading for reading in seen
-               if reading.get("modal") and not reading.get("answered_before") and int(reading.get("depth", 0)) >= 1]
-    if not waiting:
-        problems.append("the premise was not met: no reading showed this request still unanswered with a dialog up "
-                        "and the request sitting in the queue (the %d readings taken were %r)"
-                        % (len(seen), seen[:4]))
-    while_up = [reading for reading in seen if reading.get("answered_before") and reading.get("modal")]
-    if while_up:
-        problems.append("this request answered while a dialog was still up: %r (the gate let it run behind the "
-                        "dialog instead of keeping it in the queue)" % (while_up[0],))
+               if reading.get("it_had_not_answered") and reading.get("the_host_answered")]
+    if len(waiting) < WAITING_READINGS:
+        problems.append("the premise was not met: %d reading(s) showed this request still unanswered while the "
+                        "host answered the wire, and a dialog that holds a request has to keep it unanswered "
+                        "across more than one round trip (the %d readings taken were %r)"
+                        % (len(waiting), len(seen), seen[:4]))
     problems += ran_problems(answer)
     return problems
 
 
+WAITING_READINGS = 2
+
+
 def a_good_gate_reading():
-    return [{"answered_before": False, "modal": True, "depth": 1},
-            {"answered_before": False, "modal": True, "depth": 1},
-            {"answered_before": False, "modal": False, "depth": 1}]
+    return [{"it_had_not_answered": True, "the_host_answered": True},
+            {"it_had_not_answered": True, "the_host_answered": True},
+            {"it_had_not_answered": True, "the_host_answered": True}]
 
 
 def a_good_ran_answer():
@@ -265,17 +273,17 @@ def wait_for_the_file(path, what, attempts=2000000):
                          "place this criterion needs it in)" % (what, path))
 
 
-def wait_for_an_answer(host, answers, label, what, attempts=100):
-    # 等一条答案到达：每问一次 status 就是一次往返，答案由那一条线程在下一个往返里送出来（不是睡，也不是取钟）。
-    wait_for_a_reading(lambda: host.ask_json({"op": "status"}), lambda reading: label in answers,
+def the_host_is_answering(host):
+    """One round trip the wire thread answers itself: it proves the port is alive while the run is not."""
+    answer = ask_the_wire(host.port, PROBE)
+    return PROBE["type"] in str(answer.get("message"))
+
+
+def wait_for_an_answer(host, answers, label, what, attempts=400):
+    # 等一条答案到达：每问一次就是一次往返，答案由那一条线程在下一个往返里送出来（不是睡，也不是取钟）。
+    wait_for_a_reading(lambda: the_host_is_answering(host), lambda answering: label in answers,
                        attempts=attempts, what="%s to be answered" % what)
     return answers[label]
-
-
-def an_idle_reading(reading):
-    control = reading.get("control") or {}
-    queue = reading.get("queue") or {}
-    return control.get("running") is None and int(queue.get("depth", 0)) == 0
 
 
 class TheKillReachesAStuckHostTest(unittest.TestCase):
@@ -302,6 +310,9 @@ class TheKillReachesAStuckHostTest(unittest.TestCase):
         answers = {}
         stuck = self.send_in_the_background(answers, "stuck", STUCK % marker)
         wait_for_the_file(marker, "the endless loop")
+        self.assertTrue(the_host_is_answering(self.host),
+                        "the port stopped answering while the session's thread was stuck, so the kill below would "
+                        "not be a reading about a stuck host at all")
 
         # 这一条能从死循环里答出来就是判定：占着宿主线程的那一跑只能被 interrupt 收尾，而 kill 的答案到了。
         kill = kill_the_wire(self.host.port)
@@ -334,9 +345,10 @@ class TheKillReachesAStuckHostTest(unittest.TestCase):
             label = "waiter-%d" % index
             path = os.path.join(work, label)
             threads.append(self.send_in_the_background(answers, label, NEVER_RUNS % path))
-        wait_for_a_reading(lambda: self.host.ask_json({"op": "status"}),
-                           lambda reading: int((reading.get("queue") or {}).get("depth", 0)) == WAITERS,
-                           what="the %d requests to be waiting in the queue" % WAITERS)
+        # 前提：那三条还没答，而宿主照旧答得出东西 —— 占着线程的那一跑因此真的挡在它们前面。
+        wait_for_a_reading(lambda: the_host_is_answering(self.host),
+                           lambda answering: all("waiter-%d" % index not in answers for index in range(WAITERS)),
+                           what="the %d requests to be waiting behind the one that is running" % WAITERS)
 
         kill = kill_the_wire(self.host.port)
         stuck_answer = wait_for_an_answer(self.host, answers, "stuck", "the run a kill stopped")
@@ -364,8 +376,10 @@ class TheKillReachesAStuckHostTest(unittest.TestCase):
                             json.dumps(dropped_answers, sort_keys=True)))
 
     def test_a_kill_with_nothing_running_answers_error(self):
-        wait_for_a_reading(lambda: self.host.ask_json({"op": "status"}), an_idle_reading,
-                           what="the host to have nothing running and nothing waiting")
+        # 前提：前一条请求真的跑完了（它自己的答案就是这件事的读数），所以这一刻谁也没在跑。
+        ran = run_code(self.host.port, "result['done'] = True\n")
+        self.assertEqual(ran.get("status"), "ok",
+                         "the premise was not met: the run in front of this kill did not finish: %r" % (ran,))
         problems = []
         first = kill_the_wire(self.host.port)
         problems += nothing_to_kill_problems(first)
@@ -378,7 +392,9 @@ class TheKillReachesAStuckHostTest(unittest.TestCase):
 
     def test_the_criteria_go_red_when_the_answers_are_corrupted(self):
         stopped = {"status": "ok", "result": {}, "stdout": "", "stderr": "",
-                   "message": "a kill stopped the request that was running; nothing was waiting behind it"}
+                   "message": "a kill stopped the request from connection 4 (127.0.0.1:1), which had been running "
+                              "for 3 ms on result['started'] = True, raising one interpreter interrupt for it; "
+                              "nothing was waiting behind it"}
         self.assertEqual(stopped_problems(stopped), [])
         for what, doctored in (
             ("the status says error", damaged(stopped, status="error")),
@@ -386,7 +402,7 @@ class TheKillReachesAStuckHostTest(unittest.TestCase):
             ("a stdout cell", damaged(stopped, stdout="text")),
             ("no message", damaged(stopped, message="")),
             ("a message that names nothing", damaged(stopped, message="done")),
-            ("an extra cell", damaged(stopped, protocol="mmdm.control/7")),
+            ("an extra cell", damaged(stopped, protocol="mmdm.control/8")),
             ("a cell taken away", damaged(stopped, message=None)),
         ):
             self.assertTrue(stopped_problems(doctored),
@@ -449,15 +465,15 @@ class TheKillReachesAStuckHostTest(unittest.TestCase):
 
         self.assertEqual(gate_problems(a_good_gate_reading(), a_good_ran_answer()), [])
         for what, readings, answer in (
-            ("the answer arrived while the dialog was still up",
-             [{"answered_before": False, "modal": True, "depth": 1},
-              {"answered_before": True, "modal": True, "depth": 1}], a_good_ran_answer()),
-            ("no reading saw a dialog up while it waited",
-             [{"answered_before": False, "modal": False, "depth": 1},
-              {"answered_before": False, "modal": False, "depth": 1}], a_good_ran_answer()),
-            ("the request never sat in the queue",
-             [{"answered_before": False, "modal": True, "depth": 0},
-              {"answered_before": False, "modal": True, "depth": 0}], a_good_ran_answer()),
+            ("it answered on the first round trip",
+             [{"it_had_not_answered": True, "the_host_answered": True},
+              {"it_had_not_answered": False, "the_host_answered": True}], a_good_ran_answer()),
+            ("the host never answered while it waited",
+             [{"it_had_not_answered": True, "the_host_answered": False},
+              {"it_had_not_answered": True, "the_host_answered": False}], a_good_ran_answer()),
+            ("the request was already answered",
+             [{"it_had_not_answered": False, "the_host_answered": True},
+              {"it_had_not_answered": False, "the_host_answered": True}], a_good_ran_answer()),
             ("the run did not really run", a_good_gate_reading(), damaged(a_good_ran_answer(), result={})),
             ("the run came back as an error", a_good_gate_reading(),
              damaged(a_good_ran_answer(), status="error", message="nothing was done")),
@@ -469,11 +485,11 @@ class TheKillReachesAStuckHostTest(unittest.TestCase):
 
 class TheModalGateStillHoldsTheQueueTest(unittest.TestCase):
 
-    MODAL_MS = 1500
+    MODAL_MS = 3000
     RUN = ("result['ran'] = True\n"
            "print('ran')\n")
     # 对话框在那头自己关；这一侧只等一条答案到达，等的次数有上限（不是时长）
-    READINGS = 600
+    READINGS = 4000
 
     @classmethod
     def setUpClass(cls):
@@ -494,11 +510,9 @@ class TheModalGateStillHoldsTheQueueTest(unittest.TestCase):
         seen = []
         for _ in range(self.READINGS):
             answered_before = "ran" in answers
-            reading = self.port.ask_json({"op": "status"})
-            queue = reading.get("queue") or {}
-            seen.append({"answered_before": answered_before,
-                         "modal": queue.get("modal_when_read"),
-                         "depth": int(queue.get("depth", 0))})
+            answered_here = ask_the_wire(self.port.port, PROBE)
+            seen.append({"it_had_not_answered": not answered_before,
+                         "the_host_answered": PROBE["type"] in str(answered_here.get("message"))})
             if "ran" in answers:
                 break
         if "ran" in answers:
@@ -510,10 +524,6 @@ class TheModalGateStillHoldsTheQueueTest(unittest.TestCase):
                             % (self.READINGS, seen[:4]))
         else:
             problems += gate_problems(seen, answers["ran"])
-            after = self.port.ask_json({"op": "status"})
-            if (after.get("queue") or {}).get("modal_when_read"):
-                problems.append("a dialog was still up after the run answered, so 'it waited for the dialog to go' "
-                                "is not what was observed")
         self.assertEqual(problems, [], "\n".join(problems) + "\nthe readings were %r\nthe run answered %s"
                          % (seen[:8], json.dumps(answers.get("ran"), sort_keys=True)))
 
