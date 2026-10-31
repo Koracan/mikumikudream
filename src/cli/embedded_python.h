@@ -113,6 +113,18 @@ struct ScriptReport {
     std::string text;
     std::string traceback;
     std::string refusal;
+
+    //  text 是这一次写往 stdout 的文字；这里这三格是同一个命名空间里的另外三件事实：
+    //  stderr 上写下的全部文字（未捕获异常的 traceback 接在后面，report.traceback 那一格照旧）,
+    //  命名空间里那个 result 写成 JSON 的样子（初值 {}，写不成时是空串）,
+    //  以及写不成时点名的那个键与那里的类型。
+    std::string stderr_text;
+    std::string result_json = "{}";
+    std::string result_problem;
+
+    //  这一条是打断结束的：宿主在它跑着的时候收到过一次打断，而它最后停在未捕获的异常上。
+    bool interrupted = false;
+
     std::size_t account_before = 0;
     std::size_t account_after = 0;
     std::vector<std::string> account_lines;
@@ -135,6 +147,8 @@ class ScriptInterpreter {
     bool ready() const;
     const std::string &problem() const;
     ScriptReport run(const std::string &code);
+    //  一条请求一份新的命名空间：上一次的名字一个都不留（run 会攒着它们，那是旧答案要用的一格）。
+    ScriptReport run_fresh(const std::string &code);
     long long executions() const { return executions_; }
 
   private:

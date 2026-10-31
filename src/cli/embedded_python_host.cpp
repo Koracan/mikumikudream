@@ -335,6 +335,11 @@ PyObject *PythonHost::fresh_globals() const {
         Py_DECREF(dict);
         return nullptr;
     }
+    if (!preset_result_global(dict)) {
+        PyErr_Clear();
+        Py_DECREF(dict);
+        return nullptr;
+    }
     return dict;
 }
 
