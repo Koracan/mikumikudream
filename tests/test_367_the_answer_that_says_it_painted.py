@@ -36,7 +36,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from control_port_support import Port                  # noqa: E402
+from control_port_support import Port, run_code        # noqa: E402
 from door_support import door_script                   # noqa: E402
 from test_366_the_window_paints_nothing_until_the_appearance_is_named import (  # noqa: E402
     HANDOVERS_CELL, NAME_THE_APPEARANCE, VIEWPORT_CELL, nothing_moved_before_the_naming_problems,
@@ -44,6 +44,32 @@ from test_366_the_window_paints_nothing_until_the_appearance_is_named import (  
 
 import hashing                                         # noqa: E402
 import tmp_root                                        # noqa: E402
+
+
+def run_operator(port, name, params=None):
+    named = "".join(", %s=%r" % (key, str(value)) for key, value in sorted((params or {}).items()))
+    answer = run_code(port.port, "import mmdm\n"
+                            "try:\n"
+                            "    result['answer'] = mmdm.invoke_operator(%r%s)\n"
+                            "except Exception as exc:\n"
+                            "    code = getattr(exc, 'exit_code', 1)\n"
+                            "    lines = list((getattr(exc, 'result', None) or {}).get('log') or [])\n"
+                            "    result.update(ok=False, exit_code=code, refused=code == 2, log=lines, text=str(exc),\n"
+                            "                  refusal=str(exc), exception=type(exc).__name__)\n" % (name, named))
+    seen = answer.get("result") or {}
+    if "answer" in seen:
+        ran = dict(seen["answer"])
+        ran["text"] = "\n".join(ran.get("log") or [])
+        ran["exit_code"] = 0
+        ran["refused"] = False
+        return ran
+    seen.setdefault("exit_code", 1)
+    seen.setdefault("refused", False)
+    if seen.get("log"):
+        seen["text"] = "\n".join(seen["log"])
+    seen.setdefault("text", answer.get("message") or "")
+    return seen
+
 
 TMP = tmp_root.tmp_dir("t367-the-answer-that-says-it-painted")
 
@@ -56,6 +82,7 @@ SHOT_MARKER = "SHOT"
 #: 那两张要比字节的图钉在这个渲染器上：跨进程逐字节相同只有 cpu 光栅化承诺得了（见模块头）。
 PINNED_DEVICE = "cpu"
 RENDERER_FIELD = re.compile(r'renderer="([^"]*)"')
+RENDER_FACTS = re.compile(r'path="(?P<path>[^"]*)" bytes=(?P<bytes>\d+) sha256=(?P<sha256>[0-9a-f]+)')
 SHOT_SCRIPT = ("import json\n"
                "import mmdm\n"
                "print('%s', json.dumps(mmdm.invoke_operator('%s', path=%%r)['data'], sort_keys=True))\n"
@@ -137,11 +164,11 @@ class TheAnswerThatSaysItPaintedTest(unittest.TestCase):
     def picture(cls, port, path):
         if os.path.isfile(path):
             os.remove(path)
-        answer = port.ask_json({"op": "run_operator", "operator": RENDER, "context": "invoke",
-                                "params": {"output": path, "device": PINNED_DEVICE}})
-        #   图那一份自报在答案的 outputs 那一格里（role=png 的那一条）：路径、字节数、sha256 都是产品自己说的。
-        outputs = answer.get("outputs") if isinstance(answer.get("outputs"), list) else []
-        first = outputs[0] if outputs and isinstance(outputs[0], dict) else {}
+        answer = run_operator(port, RENDER, {"output": path, "device": PINNED_DEVICE})
+        #   图那一份自报在答案自己那一行里：路径、字节数、sha256 都是产品自己说的。
+        found = RENDER_FACTS.search(answer.get("text") or "")
+        first = {"path": found.group("path"), "bytes": int(found.group("bytes")),
+                 "sha256": found.group("sha256")} if found is not None else {}
         record = {"path": path, "reported": str(first.get("sha256") or ""), "reported_bytes": first.get("bytes"),
                   "renderer": renderer_of(answer),
                   "on_disk": hashing.sha256_file(path) if os.path.isfile(path) else "",

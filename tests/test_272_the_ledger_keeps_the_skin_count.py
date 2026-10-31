@@ -60,9 +60,35 @@ from door_support import door, door_script  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
 from test_248_a_multi_model_project_survives_the_round_trip import (  # noqa: E402
     model_segments, with_another_identity)
-from control_port_support import Port  # noqa: E402
+from control_port_support import Port, run_code  # noqa: E402
 
 import tmp_root  # noqa: E402
+
+
+def run_operator(port, name, params=None):
+    named = "".join(", %s=%r" % (key, str(value)) for key, value in sorted((params or {}).items()))
+    answer = run_code(port.port, "import mmdm\n"
+                            "try:\n"
+                            "    result['answer'] = mmdm.invoke_operator(%r%s)\n"
+                            "except Exception as exc:\n"
+                            "    code = getattr(exc, 'exit_code', 1)\n"
+                            "    lines = list((getattr(exc, 'result', None) or {}).get('log') or [])\n"
+                            "    result.update(ok=False, exit_code=code, refused=code == 2, log=lines, text=str(exc),\n"
+                            "                  refusal=str(exc), exception=type(exc).__name__)\n" % (name, named))
+    seen = answer.get("result") or {}
+    if "answer" in seen:
+        ran = dict(seen["answer"])
+        ran["text"] = "\n".join(ran.get("log") or [])
+        ran["exit_code"] = 0
+        ran["refused"] = False
+        return ran
+    seen.setdefault("exit_code", 1)
+    seen.setdefault("refused", False)
+    if seen.get("log"):
+        seen["text"] = "\n".join(seen["log"])
+    seen.setdefault("text", answer.get("message") or "")
+    return seen
+
 
 TMP = tmp_root.tmp_dir("t272-ledger-skin-count")
 CLI = os.path.join(ROOT, "build", "mmdm.exe")
@@ -227,8 +253,7 @@ def run_the_window(project):
 
 
 def ask(port, operator, **params):
-    return port.ask_json({"op": "run_operator", "operator": operator, "context": "invoke",
-                          "params": dict((name, str(value)) for name, value in params.items())})
+    return run_operator(port, operator, params)
 
 
 def run_the_no_upload_window():

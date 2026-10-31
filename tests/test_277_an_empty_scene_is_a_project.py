@@ -43,8 +43,34 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 import tmp_root  # noqa: E402
 from door_support import door  # noqa: E402
-from control_port_support import Port  # noqa: E402
+from control_port_support import Port, run_code  # noqa: E402
 from test_13_gui_shell import text_of  # noqa: E402
+
+
+def run_operator(port, name, params=None):
+    named = "".join(", %s=%r" % (key, str(value)) for key, value in sorted((params or {}).items()))
+    answer = run_code(port.port, "import mmdm\n"
+                            "try:\n"
+                            "    result['answer'] = mmdm.invoke_operator(%r%s)\n"
+                            "except Exception as exc:\n"
+                            "    code = getattr(exc, 'exit_code', 1)\n"
+                            "    lines = list((getattr(exc, 'result', None) or {}).get('log') or [])\n"
+                            "    result.update(ok=False, exit_code=code, refused=code == 2, log=lines, text=str(exc),\n"
+                            "                  refusal=str(exc), exception=type(exc).__name__)\n" % (name, named))
+    seen = answer.get("result") or {}
+    if "answer" in seen:
+        ran = dict(seen["answer"])
+        ran["text"] = "\n".join(ran.get("log") or [])
+        ran["exit_code"] = 0
+        ran["refused"] = False
+        return ran
+    seen.setdefault("exit_code", 1)
+    seen.setdefault("refused", False)
+    if seen.get("log"):
+        seen["text"] = "\n".join(seen["log"])
+    seen.setdefault("text", answer.get("message") or "")
+    return seen
+
 
 TMP = tmp_root.tmp_dir("t277-an-empty-scene")
 CLI = os.path.join(ROOT, "build", "mmdm.exe")
@@ -172,10 +198,7 @@ class AnEmptySceneIsAProject(unittest.TestCase):
             pass
 
     def ask(self, operator, params=None):
-        request = {"op": "run_operator", "operator": operator, "context": "invoke"}
-        if params is not None:
-            request["params"] = params
-        answer = self.port.ask_json(request)
+        answer = run_operator(self.port, operator, params)
         print("[T277] %-18s ok=%s refused=%s data=%s"
               % (operator, answer.get("ok"), answer.get("refused"),
                  json.dumps(answer.get("data") or {}, sort_keys=True)[:600]))
@@ -211,8 +234,7 @@ class AnEmptySceneIsAProject(unittest.TestCase):
 
     def save_the_empty_project(self, label, port):
         path = work(label + ".project.json")
-        answer = port.ask_json({"op": "run_operator", "operator": "save_project", "context": "invoke",
-                                "params": {"path": path}})
+        answer = run_operator(port, "save_project", {"path": path})
         print("[T277] save_project %-22s ok=%s refused=%s path=%s"
               % (label, answer.get("ok"), answer.get("refused"), path))
         return path, answer
