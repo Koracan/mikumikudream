@@ -149,10 +149,10 @@ def measure():
         reading = {"state": ask(host, "state").get("data") or {}}
         reading["first"] = appearance(host, label + " (the first beat)")
         reading["second"] = appearance(host, label + " (the second beat)")
-        beat = host.ask_json({"op": "run_script", "script": "import mmdm\n" + edit_line(SECOND_IDENTITY)})
-        if beat.get("refused") or not beat.get("ok"):
+        beat = run_code(host.port, "import mmdm\n" + edit_line(SECOND_IDENTITY))
+        if beat.get("status") != "ok":
             raise AssertionError("%s: the edit this arm writes was refused: %s"
-                                 % (label, fold(beat.get("refusal") or json.dumps(beat))))
+                                 % (label, fold(beat.get("message") or json.dumps(beat))))
         reading["third"] = appearance(host, label + " (the beat after the edit)")
         return reading
     finally:

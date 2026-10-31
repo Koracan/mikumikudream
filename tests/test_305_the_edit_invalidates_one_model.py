@@ -173,10 +173,10 @@ def measure(with_edit):
         before = ask(host, "model_usage")
         beat = None
         if with_edit:
-            beat = host.ask_json({"op": "run_script", "script": "import mmdm\n" + edit_line(SECOND_IDENTITY)})
-            if beat.get("refused") or not beat.get("ok"):
+            beat = run_code(host.port, "import mmdm\n" + edit_line(SECOND_IDENTITY))
+            if beat.get("status") != "ok":
                 raise AssertionError("%s: the edit this arm writes was refused: %s"
-                                     % (label, fold(beat.get("refusal") or json.dumps(beat))))
+                                     % (label, fold(beat.get("message") or json.dumps(beat))))
         after = ask(host, "model_usage")
         #   求值器自己的警告（注入那一行就在里面）从这个出口读：appearance 把它印在它自己的 log 里。
         appearance = ask(host, "appearance")

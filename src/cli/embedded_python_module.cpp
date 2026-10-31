@@ -416,9 +416,6 @@ PyObject *run_operator_from_python(PyObject *args, PyObject *kwargs) {
     case CallStatus::Ran:
         break;
     }
-    const Operator *the_operator = Registry::instance().find(name);
-    if (the_operator != nullptr && the_operator->declaration.writes_edit_data)
-        note_a_script_wrote_edits();
     if (result.refused) {
         raise_refusal(g_context_refused_error, name, result);
         return nullptr;
@@ -483,7 +480,7 @@ PyObject *py_invoke_operator(PyObject *, PyObject *args, PyObject *kwargs) {
     case CallStatus::Ran:
         break;
     }
-    if (writes_edits)
+    if (writes_edits && result.changed_edit_data)
         note_a_script_wrote_edits();
     if (result.refused) {
         raise_refusal(g_context_refused_error, name, result);

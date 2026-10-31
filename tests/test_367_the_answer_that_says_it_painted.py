@@ -150,14 +150,15 @@ class TheAnswerThatSaysItPaintedTest(unittest.TestCase):
 
     @classmethod
     def run_script(cls, port, code):
-        answer = port.ask_json({"op": "run_script", "script": "import mmdm\n" + code})
-        if not answer.get("ok"):
+        answer = run_code(port.port, "import mmdm\n" + code)
+        if answer.get("status") != "ok":
             raise AssertionError("a script did not run on this window: %s" % fold(json.dumps(answer)))
         return answer
 
     @classmethod
     def widgets(cls, port):
-        block = port.ask_json({"op": WIDGETS_OP}).get(WIDGETS_OP)
+        answer = run_code(port.port, "import mmdm\nresult['answer'] = mmdm.invoke_operator(%r)\n" % WIDGETS_OP)
+        block = ((answer.get("result") or {}).get("answer") or {}).get("data")
         return block if isinstance(block, dict) else {}
 
     @classmethod
@@ -183,9 +184,9 @@ class TheAnswerThatSaysItPaintedTest(unittest.TestCase):
     def press(cls, port, path):
         if os.path.isfile(path):
             os.remove(path)
-        answer = port.ask_json({"op": "run_script", "script": "import mmdm\n" + SHOT_SCRIPT % path})
+        answer = run_code(port.port, "import mmdm\n" + SHOT_SCRIPT % path)
         reported = {}
-        for line in (answer.get("text") or "").splitlines():
+        for line in (answer.get("stdout") or "").splitlines():
             if line.startswith(SHOT_MARKER + " "):
                 reported = json.loads(line[len(SHOT_MARKER) + 1:])
         record = {"path": path, "reported": reported}
