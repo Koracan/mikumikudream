@@ -288,13 +288,18 @@ WINDOW_COLD_START_BUDGETS = {
         " on ONE session, and the second press of a frame can only be the same bytes as the first if nobody handed the window the session in between."
         " A second launch would only buy the same reading twice. It has to be a real display: offscreen is a shell with no pixels, so that command"
         " refuses by name there and there is no picture to compare (that half is judged elsewhere)"),
-    "test_366_the_window_paints_nothing_until_the_appearance_is_named": (2, "the batch a window holds before it is"
-        " named: TWO **real-display** windows, and they cannot share one - ONE opens the fixture and only then names"
-        " the appearance (the reading before the naming is the subject: that window holds nothing), and ONE names"
-        " the appearance in the same request as the opening (the batch it holds is the reference the other arm's"
-        " batch is compared against, byte for byte). Two processes is the point: 'the same bytes whether or not"
-        " the window sat empty first' is a fact about two windows of the same session state, so a second request"
-        " on one window would only be the same window twice"),
+    "test_366_the_window_paints_nothing_until_the_appearance_is_named": (3, "the batch a window holds before it is"
+        " named, and the batch a real-time window draws with nobody naming it: THREE **real-display** windows, and"
+        " they cannot share one - ONE opens the fixture in the export preview and only then names the appearance"
+        " (the reading before the naming is the subject: that window holds no instance of the fixture, and nothing"
+        " moves over 400 readings while nobody names it), ONE names the appearance in the same request as the"
+        " opening (the batch it holds is the reference the other arm's batch is compared against, byte for byte),"
+        " and ONE stays in the real-time preview it started in, opens the fixture and reads what the resident beat"
+        " painted by itself, then moves a frame through its own frame box and reads again (no appearance request,"
+        " no click). Three processes is the point: 'the same bytes whether or not the window sat empty first' is a"
+        " fact about two windows of the same session state, and 'the real-time preview paints itself' is a fact"
+        " that only holds in a process that runs the resident beat - a second request on one window would only be"
+        " the same window twice"),
     "test_367_the_answer_that_says_it_painted": (2, "the counter-proof of the window that paints before the"
         " appearance is named: TWO **real-display** windows, and they cannot share one - ONE opens the fixture and"
         " only then names the appearance (its two readings bracket the naming: the pre-naming one is the control"
@@ -1066,10 +1071,12 @@ WINDOW_HOST_REASONS = {
     "test_108_the_packaged_texts_say_what_an_ordinary_answer_carries": "[packaged-artifact] the three texts it judges are the ones the packager renders from the **window program's** machine-readable exit (tools/pack_portable.py's packaged_api_exit), and the readings are those rendered bytes against that exit -- so the launch behind them is the program whose exit ships with the package. The behaviour half (the examples, the named-request readings) runs on a background host (mmdm.exe) and costs this row no window",
     "test_110_first_press_shows_the_session": "[window-run] the reading is four shutter presses on ONE session plus the PNGs they wrote: it has to be a real display (an offscreen shell refuses by name and there is no picture to compare)",
     "test_366_the_window_paints_nothing_until_the_appearance_is_named": "[window-run] what it judges is whether a"
-        " window holds a batch of the session before anybody named the appearance, and which bytes it holds after -"
-        " both are the viewport's own reading in a process that built the widget tree (a host with no window has no"
-        " viewport to hold anything). It has to be a real display: the batch the window holds is the one a real"
-        " widget draws, and the arm that sits empty first is only interesting there",
+        " window holds a batch of the session before anybody named the appearance, which bytes it holds after, and"
+        " whether a real-time window paints itself with nobody naming anything - all three are the viewport's own"
+        " reading (and the window's own beat counter) in a process that built the widget tree and runs its timer (a"
+        " host with no window has neither). It has to be a real display: the batch the window holds is the one a"
+        " real widget draws, the export arm's silence is only meaningful where the resident beat could have run,"
+        " and the real-time arm reads the beat that a real display installs",
     "test_367_the_answer_that_says_it_painted": "[window-run] what it judges is whether the naming criterion"
         " goes red on a reading that says the window painted before the appearance was named, and whether the two"
         " arms draw the same bytes - both are facts about a window that holds a batch of the session, and only a"

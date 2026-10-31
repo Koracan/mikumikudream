@@ -51,7 +51,6 @@ void MainWindow::sync_viewport_to_session() {
     if (viewport_ == nullptr)
         return;
     //   把游标拖到某一帧是手给的"要这一帧的画面"：与点名外观同一类，装配并交画面在这一处。
-    the_appearance_was_named_ = true;
     AppSession::AppViewport assembly = session_.assemble_viewport();
     if (session_.has_session())
         write_the_session_status_line();
@@ -68,8 +67,6 @@ void MainWindow::show_the_session_now() {
 }
 
 void MainWindow::show_the_session_now(ViewportScene &&next) {
-    //   点名外观就是这一处：从这一拍起，这扇窗口才有一份要拿住的画面。
-    the_appearance_was_named_ = true;
     if (time_view_ != nullptr) {
         if (TimelineSession *live = session_.timeline_session()) {
             const AppState state = session_.state();
@@ -99,19 +96,13 @@ bool MainWindow::hand_over_the_beat() {
     viewport_->arm_beat_present();
     PhaseTimer timer(Phase::ViewportBeatHandOver);
     hand_over_session_scene(std::move(assembly.scene));
-    //   交出了一批，这扇窗口手里就有画面了：从这一拍起被驱动那一侧才有"手里那一批"的下一拍可交。
-    the_appearance_was_named_ = true;
     return true;
 }
 
 void MainWindow::resident_world_beat() {
-    //   世界那一拍照推：实时预览就是"看着它动"的那一种，它不等有人先点名外观 —— 实时与导出的分别
-    //   住在本会话里（resident_world_beat 只推实时那一种），窗口这一层不再写第二份预览门。
+    //   世界那一拍照推：实时预览就是"看着它动"的那一种，第一笔画也由这一拍自己交出去 —— 实时与导出的
+    //   分别住在本会话里（resident_world_beat 只推实时那一种），窗口这一层不再写第二份预览门。
     if (!session_.resident_world_beat())
-        return;
-    //   交出去的是"手里那一批"的下一拍：手里一批都没有时没有下一拍可交，第一笔画由点名外观、
-    //   拖动游标或一次命令自己装上，不靠被驱动这一侧替它先画。
-    if (!the_appearance_was_named_)
         return;
     hand_over_the_beat();
 }
