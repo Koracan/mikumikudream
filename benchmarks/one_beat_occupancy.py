@@ -17,7 +17,7 @@
 等 BEATS 拍过去 -> 再读相位账 -> 读上传账与时间视图。热身那一段不属于稳态：第一拍带着管线
 建立与第一份顶点流上传，它与键数无关，留在窗口里会把两臂的差搅浑。
 
-相位账走控制端口（op=phases），上传账与时间视图走窗口算子（run_operator，同一台窗口、同一次
+相位账走 phases 算子（模块入口），上传账与时间视图走同一台窗口上的 invoke_operator（同一次
 会话）。两臂的身份因此逐格写在读数里：动作路径、键总数、预览、世界起始帧、逐字命令行。
 
 目标（常驻那一拍 <= 25 ms）只写在声明的理由里：这里没有门槛，也没有与存盘基线的比较。
@@ -38,7 +38,11 @@ import ground_truth                                    # noqa: E402 —— 真�
 import tmp_root                                        # noqa: E402 —— 临时文件的唯一落点
 from test_13_gui_shell import gui_environment          # noqa: E402 —— 哪一份窗口二进制只有那一份
 from test_62_viewport_timeline_binding import call     # noqa: E402 —— 一条算子调用的实参怎么拼只有那一份
-from test_92_control_port import Port                  # noqa: E402 —— 起窗口 / 发请求只有那一份
+from control_port_support import (  # noqa: E402 —— 起窗口 / 发一条请求只有那一份
+    Port,
+    ask_the_wire,
+    run_code,
+)
 from cost_vs_project_size import inspect_bones         # noqa: E402 —— 真模型的骨名（轨道就是它们）只有那一份
 from mmd_harness import scale_motion                   # noqa: E402 —— 动作样本的唯一生成器
 
@@ -49,7 +53,9 @@ from registry import bench_item                        # noqa: E402 —— 待�
 MODULE = os.path.splitext(os.path.basename(__file__))[0]
 
 #: 这一条待测项逐字发出去的那一条只读请求（它同时是声明里那一格 command）。
-COMMAND = '{"op": "phases"}'
+PHASES_CODE = "import mmdm\nresult = mmdm.execute_operator('phases')['data']"
+COMMAND = ('{"type": "run_script", "code": "import mmdm\\n'
+           'result = mmdm.execute_operator(\'phases\')[\'data\']"}')
 
 #: 常驻那一拍在相位账里的名字（产品那边同一组名字；读数按名字取）。
 RESIDENT_PHASE = "real_time_world_advance"
@@ -123,30 +129,30 @@ def load_script(model_path, motion_path):
     """把一台空窗口装到"这一臂 + 实时预览"的那几行（逐字，读数里逐格点名）。"""
     return "\n".join(["import mmdm"]
                      + [code for _name, code in door_codes(model_path, motion_path)]
-                     + ["mmdm.invoke_operator(%s)['data']" % call("set_preview", name="real-time")])
+                     + ["result = mmdm.invoke_operator(%s)['data']" % call("set_preview", name="real-time")])
 
 
 def run_script(port, code, what):
-    answer = port.ask_json({"op": "run_script", "script": code})
-    if answer.get("ok") is not True:
-        raise AssertionError("%s: %s" % (what, fold(answer.get("refusal") or answer.get("traceback")
+    answer = run_code(port.port, code)
+    if answer.get("status") != "ok":
+        raise AssertionError("%s: %s" % (what, fold(answer.get("message") or answer.get("stderr")
                                                     or json.dumps(answer, ensure_ascii=False))))
     return answer
 
 
 def run_operator(port, name):
     """窗口算子的一条只读答案（上传账 / 时间视图都是同一条路）。"""
-    answer = port.ask_json({"op": "run_operator", "operator": name, "context": "invoke"})
-    data = answer.get("data")
+    answer = run_code(port.port, "import mmdm\nresult = mmdm.invoke_operator(%r)['data']" % name)
+    data = answer.get("result")
     if not isinstance(data, dict):
         raise AssertionError("the window answered no data half for %s: %s"
-                             % (name, fold(answer.get("refusal") or json.dumps(answer, ensure_ascii=False))))
+                             % (name, fold(answer.get("message") or json.dumps(answer, ensure_ascii=False))))
     return data
 
 
 def phase_block(port):
     """相位账那一块（按名字取的那几格）。"""
-    block = port.ask_json(json.loads(COMMAND)).get("phases")
+    block = ask_the_wire(port.port, json.loads(COMMAND)).get("result")
     return block if isinstance(block, dict) else {}
 
 
@@ -217,7 +223,7 @@ def measure_pass(port, model_path, sample, arm, number):
     """一遍：装 -> 热身 -> 量 BEATS 拍 -> 读上传账与时间视图。-> 读数的几格"""
     script = load_script(model_path, sample["path"])
     loaded = run_script(port, script, "the %s arm (pass %d) did not load" % (arm, number))
-    state = loaded.get("state") or {}
+    state = loaded.get("result") if isinstance(loaded.get("result"), dict) else {}
     if state.get("preview") != "real-time":
         raise AssertionError("pass %d of the %s arm reports the preview %r: this reading is about the"
                              " resident beat of the real-time preview" % (number, arm, state.get("preview")))
@@ -243,7 +249,7 @@ def measure_pass(port, model_path, sample, arm, number):
     cells = per_beat_cells(delta, beats)
     ledger = run_operator(port, "viewport_ledger")
     timeline = run_operator(port, "time_view")
-    note("pass %d %-5s beats=%d tries=%d keys=%d duration_ms=%s"
+    note("pass %d %-5s beats=%d tries=%d keys=%d beat_ms=%s"
          % (number, arm, beats, attempt, sample["keys"], occupancy_ms(cells)))
     for name in sorted(cells):
         note("  %-28s calls=%s calls/beat=%s ms/beat=%s"
@@ -317,8 +323,8 @@ def one_beat_occupancy():
                 "beats": passes["dense"][0]["beats"],
                 "warmup_beats": WARMUP_BEATS,
                 "passes_per_arm": PASSES,
-                "phases.source": ("the control port of one real-display window, the phase account (op=phases)"
-                                  " read twice around a run of resident beats, once per arm and pass"),
+                "phases.source": ("one real-display window, the phase table of the phases operator read twice"
+                                  " around a run of resident beats, once per arm and pass"),
                 "upload_ledger.source": ("the viewport_ledger window operator of that same window and session,"
                                          " read after each pass's beat run"),
                 "timeline.source": ("the time_view window operator of that same window and session, read after"
@@ -402,13 +408,14 @@ BENCH_ITEMS = (
                " are the same model (206 bones), the same frame domain (0..7191) and the same window, loaded"
                " with a motion generated at 73 keys per track (15038 keys) and one at 7192 keys per track"
                " (1481552 keys, one key per frame); each arm is loaded and measured twice so the key total and"
-               " every phase's calls per beat can be read twice. The phase account (op=phases) is read twice"
+               " every phase's calls per beat can be read twice. The phase table is read twice"
                " around a run of resident beats after a warm-up, the upload ledger and the time view come from"
                " the window operators of that same session, and the readings name each arm's motion path, key"
                " total, preview, world frames and verbatim load command. Nothing is judged here: the target of"
                " one beat <= 25 ms is the reader's to apply, this item only records the numbers and their"
                " two-arm difference",
-               '{"op": "phases"}',
+               '{"type": "run_script", "code": "import mmdm\\n'
+               'result = mmdm.execute_operator(\'phases\')[\'data\']"}',
                one_beat_occupancy),
 )
 

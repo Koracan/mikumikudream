@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """票 04：那四条比例搬进 bench —— 一条编辑的「重放到你站的那一帧」那笔账，在两个预览里。
 
-**为什么它住在 bench**：这四条判据的结论全建在产品自己量的墙钟上（op=phases 报出来的
+**为什么它住在 bench**：这四条判据的结论全建在产品自己量的墙钟上（phases 算子报出来的
 evaluation_replay 那一相的毫秒）。 把「结论依赖墙钟」的那一族从 test 搬进自己的入口
 （mise run bench），于是它们的**控制臂与反证臂**跟着一起搬过来：控制臂是同一次跑里两条臂自己的
 读数（实时那条路不付那一笔、导出那条路如实付），反证臂是把两条臂喂成同一份读数（见本文件末尾那个
@@ -11,7 +11,7 @@ evaluation_replay 那一相的毫秒）。 把「结论依赖墙钟」的那一�
 **harness 不新造第二份**：起窗口、逐条请求、读相位、真资产定位、临时根、那份小脚本本身，全部从它们
 今天住的地方 import —— 那条测量形状的主人是
 tests/test_119_nothing_replays_unless_named_in_real_time.py（它留下的行为那一半继续用同一份实现），
-起窗口那一层仍是 test_92_control_port.Port。
+起窗口那一层是 tests/control_port_support.py 的 Port，两条臂各发一条请求也走那里的 run_code。
 
 **一条待测项 = 一次跑里的两条臂**（一台离屏窗口各一条）：四条比例里有两条的分子分母分属两条臂
 （「两臂相差」与「实时那条路的增长份额」），所以它们**必须**在同一条待测项里量 —— 拆成两条待测项
@@ -106,17 +106,17 @@ GROWTH_SHARE = 0.25
 #: 这一格必须是**字面量**（registry 不 import 模块就读声明），两处漂了由 runner 自己的身份判据当场点名。
 ITEM_NAME = "the_replay_account_in_the_two_previews"
 ITEM_COMMAND = (
-"{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.invoke_operator('edit_pose', component='py', value=5.0)['data']\"} | "
-                "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.invoke_operator('appearance')['data'], sort_keys=True))\"} | "
-                "{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.invoke_operator('set_frame', frame=300)['data']\"} | "
-                "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.invoke_operator('appearance')['data'], sort_keys=True))\"} | "
-                "{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.invoke_operator('edit_pose', component='py', value=7.0)['data']\"} | "
-                "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.invoke_operator('appearance')['data'], sort_keys=True))\"} | "
-                "{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.invoke_operator('set_frame', frame=600)['data']\"} | "
-                "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.invoke_operator('appearance')['data'], sort_keys=True))\"} | "
-                "{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.invoke_operator('edit_pose', component='py', value=9.0)['data']\"} | "
-                "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.invoke_operator('appearance')['data'], sort_keys=True))\"} | "
-                "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-EVIDENCE ' + json.dumps(mmdm.invoke_operator('evidence')['data'], sort_keys=True))\"}"
+    "mmdm.invoke_operator('edit_pose', component='py', value=5.0)['data']"
+    " | mmdm.invoke_operator('appearance')['data']"
+    " | mmdm.invoke_operator('set_frame', frame=300)['data']"
+    " | mmdm.invoke_operator('appearance')['data']"
+    " | mmdm.invoke_operator('edit_pose', component='py', value=7.0)['data']"
+    " | mmdm.invoke_operator('appearance')['data']"
+    " | mmdm.invoke_operator('set_frame', frame=600)['data']"
+    " | mmdm.invoke_operator('appearance')['data']"
+    " | mmdm.invoke_operator('edit_pose', component='py', value=9.0)['data']"
+    " | mmdm.invoke_operator('appearance')['data']"
+    " | mmdm.invoke_operator('evidence')['data']"
 )
 
 #: 这一条读数**必须**声明的那三格（spec 第二章：待测项的身份是软的，缺了标 invalid，
@@ -356,17 +356,6 @@ def arm_readings(identity, report):
     return rows
 
 
-def waited_ms(arms):
-    """两条臂跑完，调用方在产品那几条请求上等了多少：逐条答案自己报的 duration_ms 之和。"""
-    total = 0.0
-    for report in arms:
-        for row in report.get("rows") or []:
-            value = row.get("duration_ms")
-            if isinstance(value, (int, float)) and not isinstance(value, bool):
-                total += float(value)
-    return total
-
-
 def run_the_two_arms():
     """两条臂各起一台离屏窗口，跑同一份小脚本（只差 set_preview 那一个字）。-> ([报告], 墙钟 ms)"""
     started = time.perf_counter()
@@ -400,8 +389,8 @@ def the_replay_account_in_the_two_previews():
     arms, wall_ms = run_the_two_arms()
     identities = [arm_identity(report) for report in arms]
     flat, paying = arms[0], arms[1]
-    readings = {"duration_ms": round(waited_ms(arms), 3),
-                "arms_wall_ms": round(wall_ms, 3)}
+    #   这一条读数的墙钟：两条臂跑完，调用方这一侧等了多少（答案里没有"这条请求跑了多久"那一格）。
+    readings = {"duration_ms": round(wall_ms, 3)}
     for identity, report in zip(identities, arms):
         readings.update(arm_readings(identity, report))
     flat_ms = [step_ms(step) for step in flat.get("steps") or []]
@@ -692,17 +681,17 @@ BENCH_ITEMS = (
                " the replay-to-your-frame account) and in its export reference (which must), plus the four"
                " ratios between them and the identity of both arms (which copy, which frame the world"
                " starts from)",
-"{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.invoke_operator('edit_pose', component='py', value=5.0)['data']\"} | "
-               "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.invoke_operator('appearance')['data'], sort_keys=True))\"} | "
-               "{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.invoke_operator('set_frame', frame=300)['data']\"} | "
-               "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.invoke_operator('appearance')['data'], sort_keys=True))\"} | "
-               "{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.invoke_operator('edit_pose', component='py', value=7.0)['data']\"} | "
-               "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.invoke_operator('appearance')['data'], sort_keys=True))\"} | "
-               "{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.invoke_operator('set_frame', frame=600)['data']\"} | "
-               "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.invoke_operator('appearance')['data'], sort_keys=True))\"} | "
-               "{\"op\": \"run_script\", \"script\": \"import mmdm\\nmmdm.invoke_operator('edit_pose', component='py', value=9.0)['data']\"} | "
-               "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-APPEARANCE ' + json.dumps(mmdm.invoke_operator('appearance')['data'], sort_keys=True))\"} | "
-               "{\"op\": \"run_script\", \"script\": \"import json\\nprint('T119-EVIDENCE ' + json.dumps(mmdm.invoke_operator('evidence')['data'], sort_keys=True))\"}",
+               "mmdm.invoke_operator('edit_pose', component='py', value=5.0)['data']"
+               " | mmdm.invoke_operator('appearance')['data']"
+               " | mmdm.invoke_operator('set_frame', frame=300)['data']"
+               " | mmdm.invoke_operator('appearance')['data']"
+               " | mmdm.invoke_operator('edit_pose', component='py', value=7.0)['data']"
+               " | mmdm.invoke_operator('appearance')['data']"
+               " | mmdm.invoke_operator('set_frame', frame=600)['data']"
+               " | mmdm.invoke_operator('appearance')['data']"
+               " | mmdm.invoke_operator('edit_pose', component='py', value=9.0)['data']"
+               " | mmdm.invoke_operator('appearance')['data']"
+               " | mmdm.invoke_operator('evidence')['data']",
                the_replay_account_in_the_two_previews),
 )
 

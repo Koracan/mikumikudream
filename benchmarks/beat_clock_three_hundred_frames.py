@@ -19,7 +19,7 @@
   ⇒ 300 拍就是那条"300 帧的墙钟"，量它的尺子是钟自己的计数。
 
 **只记不判**（决定 6）：绝对墙钟随机器变，所以这里不设判决、不设门槛，只把数留在
-build/bench-results/ 里，连同它自己的孔径（每条读数的往返毫秒、跨过去那一刻内插的余量）。
+build/bench-results/ 里，连同它自己的孔径（每一拍的往返毫秒、跨过去那一刻内插的余量）。
 """
 import json
 import os
@@ -34,7 +34,11 @@ for _path in (HERE, ROOT, os.path.join(ROOT, "tests"), os.path.join(ROOT, "tools
 
 from test_59_window_wiring import FIXTURE_MODEL, FIXTURE_MOTION  # noqa: E402 —— 夹具的位置只有那一份
 from test_13_gui_shell import gui_environment                     # noqa: E402 —— 哪一份窗口二进制只有那一份
-from test_92_control_port import Port                             # noqa: E402 —— 起窗口 / 发请求只有那一份
+from control_port_support import (  # noqa: E402 —— 起窗口 / 发一条请求只有那一份
+    Port,
+    ask_the_wire,
+    run_code,
+)
 
 from door import door_script      # noqa: E402 —— 开场那两次调用只有一份实现
 from registry import bench_item  # noqa: E402 —— 待测项的声明只有那一份
@@ -52,21 +56,22 @@ WALKS = 3
 WALK_TIMEOUT_MS = 20000.0
 
 #: 这条读数逐字发的那一条**只读请求**（它同时是声明里那一格 command）：只读相位那一笔的计数。
-COMMAND = '{"op": "phases"}'
+PHASES_CODE = "import mmdm\nresult = mmdm.execute_operator('phases')['data']"
+COMMAND = ('{"type": "run_script", "code": "import mmdm\\n'
+           'result = mmdm.execute_operator(\'phases\')[\'data\']"}')
 
 #: 装载那对夹具（每条读数都从同一个装载好的会话上取）：这里是逐字交给执行器的那串代码。
-LOAD_COMMAND = "import mmdm\n" + door_script(FIXTURE_MODEL, FIXTURE_MOTION)
+LOAD_COMMAND = ("import mmdm\n" + door_script(FIXTURE_MODEL, FIXTURE_MOTION)
+                + "result = mmdm.invoke_operator('state')['data']")
 
 
 def _phases(port):
-    """一条只读读数：相位那一笔的计数 + 它自己的时刻（由端口报的服务时长反推）。"""
+    """一条只读读数：相位那一笔的计数 + 它到达的时刻（一次往返的答案里只有这五格）。"""
     sent = time.perf_counter()
-    answer = port.ask_json(json.loads(COMMAND))
+    answer = ask_the_wire(port.port, json.loads(COMMAND))
     received = time.perf_counter()
-    duration_ms = float(answer.get("duration_ms") or 0.0)
-    calls = ((answer.get("phases") or {}).get(RESIDENT_PHASE) or {}).get("calls")
-    return {"at": received - duration_ms / 1000.0, "round_trip_ms": (received - sent) * 1000.0,
-            "duration_ms": duration_ms,
+    calls = ((answer.get("result") or {}).get(RESIDENT_PHASE) or {}).get("calls")
+    return {"at": received, "round_trip_ms": (received - sent) * 1000.0,
             "calls": int(calls) if isinstance(calls, int) and not isinstance(calls, bool) else -1}
 
 
@@ -106,11 +111,11 @@ def walk_three_hundred_frames():
         if port.port is None:
             raise AssertionError("the window opened no control port at all: %s"
                                  % " | ".join(port.lines[-6:]))
-        loaded = port.ask_json({"op": "run_script", "script": LOAD_COMMAND})
-        if not loaded.get("ok"):
+        loaded = run_code(port.port, LOAD_COMMAND)
+        if loaded.get("status") != "ok":
             raise AssertionError("the fixture session did not open: %s"
                                  % json.dumps(loaded, ensure_ascii=False)[:400])
-        state = loaded.get("state") or {}
+        state = loaded.get("result") if isinstance(loaded.get("result"), dict) else {}
         walks = [_one_walk(port) for _ in range(WALKS)]
         crossed = [one for one in walks if one["crossed"]]
         wall = sorted(one["wall_clock_ms"] for one in crossed)
@@ -154,7 +159,8 @@ BENCH_ITEMS = (
                " clock out of the criteria, and the machine premises are the result file's header",
                #   声明里这一格必须是**字面量**（收集器不 import 本模块，只读源码），所以它与
                #   COMMAND 是同一个串的两处写法；两者不一致时 runner 会把这条读数标 invalid（exit 12）。
-               '{"op": "phases"}',
+               '{"type": "run_script", "code": "import mmdm\\n'
+               'result = mmdm.execute_operator(\'phases\')[\'data\']"}',
                walk_three_hundred_frames),
 )
 

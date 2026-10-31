@@ -19,10 +19,10 @@
   动手之前的同一份；
 * `columns`：产品自己印的那一句（`models=` / 两个合计 / 两个 `*_per_model=`），逐字抄下来 —— 合计在这一句里，
   逐模型那几行在上面那一格；
-* `assembly.viewport_assembly.calls` / `.ms`：装配那一格相位（`op=phases` 的差），`assembly_duration_ms` 是那条
-  `appearance` 自己的 duration_ms；
+* `assembly.viewport_assembly.calls` / `.ms`：装配那一格相位（phases 算子的差），`assembly_duration_ms` 是那条
+  `appearance` 请求在我这一侧的整次往返；
 * `assembly.skin_count` / `skin_count_by_model`：这一批字节蒙了几次、逐模型各几次（appearance 那句话里的两格）；
-* `beat_duration_ms`：这一臂动手那一条 run_script 自己的 duration_ms；`beat_phase.<名字>.calls|ms` 是同一个括号里
+* `beat_duration_ms`：这一臂动手那一条请求在我这一侧的整次往返；`beat_phase.<名字>.calls|ms` 是同一个括号里
   九格相位的差；
 * `single_model.*`：同一台宿主换开那份**一模型**工程，把同一条拍的第一次编辑再走一遍的同一组读数
   （`beat_duration_ms` / `assembly_duration_ms` / 那两格 skin）：它量的是"这一臂的 FK 与蒙皮在一份模型上
@@ -45,6 +45,7 @@ import json
 import os
 import re
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -58,6 +59,7 @@ from two_model_project_support import (  # noqa: E402 —— 两模型工程那�
     save_one_model_project, two_instance_project)
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402 —— 无窗口宿主的唯一 harness
 import test_133_the_first_windowless_host as windowless  # noqa: E402 —— 宿主是哪一份二进制：只有一份实现
+from control_port_support import run_code  # noqa: E402 —— 发一条请求只有一份实现
 
 from registry import bench_item                          # noqa: E402 —— 待测项的声明：只有一份实现
 
@@ -153,14 +155,43 @@ def note(line):
     print("[BENCH] " + line, flush=True)
 
 
+def timed_ask(port, operator, **params):
+    """一条算子调用（数据那一半与这个算子自己那几行账一起回来）与它在我这一侧的整次往返。"""
+    spelled = "".join(", %s=%r" % (name, value) for name, value in sorted(params.items()))
+    return timed(port, "answer = mmdm.invoke_operator(%r%s)\n"
+                       "result = {'data': answer['data'], 'log': answer['log']}"
+                 % (operator, spelled))
+
+
 def ask(port, operator, **params):
-    return port.ask_json({"op": "run_operator", "operator": operator, "context": "invoke",
-                          "params": dict((name, str(value)) for name, value in params.items())})
+    """一条算子调用：交回那五格（数据与那几行账在 result 里）。"""
+    answer, _round_trip_ms = timed_ask(port, operator, **params)
+    if answer.get("status") != "ok":
+        raise AssertionError("%s did not run: %s"
+                             % (operator, fold(answer.get("message") or json.dumps(answer, ensure_ascii=False))))
+    return answer
+
+
+def data_of(answer):
+    """一条算子答案里的数据那一半（那个算子自己交出来的那一份）。"""
+    return (answer.get("result") or {}).get("data") or {}
+
+
+def log_of(answer):
+    """一条算子答案里那几行账（产品自己写的那一句就在里面）。"""
+    return (answer.get("result") or {}).get("log") or []
 
 
 def phases(port):
-    block = port.ask_json({"op": "phases"}).get("phases")
+    block = run_code(port.port, "import mmdm\nresult = mmdm.execute_operator('phases')['data']").get("result")
     return block if isinstance(block, dict) else {}
+
+
+def timed(port, code):
+    """一次往返：那条请求交回来的五格，与调用方这一侧量的那一段。-> (答案, 毫秒)"""
+    began = time.perf_counter()
+    answer = run_code(port.port, "import mmdm\n" + code)
+    return answer, (time.perf_counter() - began) * 1000.0
 
 
 def delta_of(before, after):
@@ -181,7 +212,7 @@ def cells_of(text):
 
 def columns_of(answer):
     """`model_usage` 那条读数自己的第二格：产品自己印的那一句（三个合计与三个逐模型列都在里面）。"""
-    cell = (answer.get("data") or {}).get("model_usage_columns")
+    cell = data_of(answer).get("model_usage_columns")
     if not isinstance(cell, str) or not cell.strip():
         raise AssertionError("the model_usage reading carries no 'model_usage_columns' cell (it reads %r): the"
                              " batch totals beside the per-model rows cannot be read at all" % (cell,))
@@ -190,7 +221,7 @@ def columns_of(answer):
 
 def rows_of(answer):
     """`model_usage` 那条读数自己的第一格：逐模型那几行（产品给的 JSON，本模块一个字不改）。"""
-    cell = (answer.get("data") or {}).get("model_usage_rows")
+    cell = data_of(answer).get("model_usage_rows")
     try:
         rows = json.loads(cell or "null")
     except ValueError:
@@ -198,7 +229,7 @@ def rows_of(answer):
     if not isinstance(rows, list) or not rows:
         raise AssertionError("the model_usage reading carries no 'model_usage_rows' cells (it reads %r, the log"
                              " says %s): this arm's per-model counts cannot be read at all"
-                             % (cell, fold(answer.get("text") or "")))
+                             % (cell, fold(" ".join(log_of(answer)))))
     return rows
 
 
@@ -211,10 +242,10 @@ def measure_arm(label, identities, project, single):
     port = PortOnAHostWithNoWindow(label)
     try:
         opened = ask(port, "open_project", path=project)
-        if not opened.get("ok"):
+        if not opened.get("result"):
             raise AssertionError("%s: the two-model project did not open: %s"
-                                 % (label, fold(opened.get("text") or json.dumps(opened))))
-        state = ask(port, "state").get("data") or {}
+                                 % (label, fold(opened.get("message") or json.dumps(opened))))
+        state = data_of(ask(port, "state"))
         order = state.get("model_order") or []
         premise = []
         if state.get("instances") != 2:
@@ -227,18 +258,18 @@ def measure_arm(label, identities, project, single):
             raise AssertionError("this arm's own premise is not met: %s" % " | ".join(premise))
         before = ask(port, "model_usage")
         beat_before = phases(port)
-        beat = port.ask_json({"op": "run_script", "script": "import mmdm\n" + arm_script(identities)})
+        beat, beat_ms = timed(port, arm_script(identities))
         beat_after = phases(port)
-        if beat.get("refused") or not beat.get("ok"):
-            raise AssertionError("%s: this arm's beat was refused: %s"
-                                 % (label, fold(beat.get("refusal") or json.dumps(beat))))
+        if beat.get("status") != "ok":
+            raise AssertionError("%s: this arm's beat did not run: %s"
+                                 % (label, fold(beat.get("message") or json.dumps(beat))))
         after = ask(port, "model_usage")
         assembly_before = phases(port)
-        appearance = ask(port, "appearance")
+        appearance, assembly_ms = timed_ask(port, "appearance")
         assembly_after = phases(port)
-        if appearance.get("refused") or not appearance.get("ok"):
-            raise AssertionError("%s: this arm's appearance reading was refused: %s"
-                                 % (label, fold(appearance.get("refusal") or json.dumps(appearance))))
+        if appearance.get("status") != "ok":
+            raise AssertionError("%s: this arm's appearance reading did not run: %s"
+                                 % (label, fold(appearance.get("message") or json.dumps(appearance))))
         assembly = delta_of(assembly_before, assembly_after)
         readings = {
             label + ".instances": state.get("instances"),
@@ -248,14 +279,14 @@ def measure_arm(label, identities, project, single):
             label + ".model_usage_before": json.dumps(rows_of(before), sort_keys=True),
             label + ".model_usage": json.dumps(rows_of(after), sort_keys=True),
             label + ".columns": columns_of(after),
-            label + ".assembly.skin_count": cells_of(" ".join(appearance.get("log") or [])).get("skin_count"),
+            label + ".assembly.skin_count": cells_of(" ".join(log_of(appearance))).get("skin_count"),
             label + ".assembly.skin_count_by_model":
-                cells_of(" ".join(appearance.get("log") or [])).get("skin_count_by_model"),
+                cells_of(" ".join(log_of(appearance))).get("skin_count_by_model"),
             label + ".assembly_present": bool(assembly.get(ASSEMBLY_PHASE)),
             label + "." + ASSEMBLY_PHASE + ".calls": (assembly.get(ASSEMBLY_PHASE) or {}).get(CALLS_KEY),
             label + "." + ASSEMBLY_PHASE + ".ms": (assembly.get(ASSEMBLY_PHASE) or {}).get(MS_KEY),
-            label + ".beat_duration_ms": beat.get("duration_ms"),
-            label + ".assembly_duration_ms": appearance.get("duration_ms"),
+            label + ".beat_duration_ms": round(beat_ms, 3),
+            label + ".assembly_duration_ms": round(assembly_ms, 3),
         }
         beat_phases = delta_of(beat_before, beat_after)
         for name in PHASE_NAMES:
@@ -264,7 +295,7 @@ def measure_arm(label, identities, project, single):
         #   同一台宿主、同一段代码、同一条拍的第一次编辑，只是场景里只有一份模型：两臂各记一格。
         single_readings, single_state = measure_one_model(port, label, single)
         readings.update(single_readings)
-        state_after = appearance.get("state") or {}
+        state_after = data_of(ask(port, "state"))
         note("%s: %d edit(s) -> model_usage=%s columns=%s"
              % (label, len(identities), readings[label + ".model_usage"],
                 cells_of(readings[label + ".columns"])))
@@ -285,33 +316,33 @@ def measure_arm(label, identities, project, single):
 def measure_one_model(port, label, single):
     """同一个宿主换开那份一模型工程，把同一条拍的第一次编辑走一遍：只记这一臂的两个时长与两格 skin。"""
     opened = ask(port, "open_project", path=single)
-    if not opened.get("ok"):
+    if not opened.get("result"):
         raise AssertionError("%s: the one-model project did not open: %s"
-                             % (label, fold(opened.get("text") or json.dumps(opened))))
+                             % (label, fold(opened.get("message") or json.dumps(opened))))
     before = phases(port)
-    beat = port.ask_json({"op": "run_script", "script": "import mmdm\n" + edit_line(FIRST_IDENTITY)})
+    beat, beat_ms = timed(port, edit_line(FIRST_IDENTITY))
     after = phases(port)
-    if beat.get("refused") or not beat.get("ok"):
-        raise AssertionError("%s: the one-model beat was refused: %s"
-                             % (label, fold(beat.get("refusal") or json.dumps(beat))))
+    if beat.get("status") != "ok":
+        raise AssertionError("%s: the one-model beat did not run: %s"
+                             % (label, fold(beat.get("message") or json.dumps(beat))))
     assembly_before = phases(port)
-    appearance = ask(port, "appearance")
+    appearance, assembly_ms = timed_ask(port, "appearance")
     assembly_after = phases(port)
-    if appearance.get("refused") or not appearance.get("ok"):
-        raise AssertionError("%s: the one-model appearance reading was refused: %s"
-                             % (label, fold(appearance.get("refusal") or json.dumps(appearance))))
+    if appearance.get("status") != "ok":
+        raise AssertionError("%s: the one-model appearance reading did not run: %s"
+                             % (label, fold(appearance.get("message") or json.dumps(beat))))
     assembly = delta_of(assembly_before, assembly_after)
-    state = appearance.get("state") or {}
+    state = data_of(ask(port, "state"))
     readings = {
         label + ".single_model.edits": 1,
         label + ".single_model.instances": state.get("instances"),
-        label + ".single_model.beat_duration_ms": beat.get("duration_ms"),
-        label + ".single_model.assembly_duration_ms": appearance.get("duration_ms"),
+        label + ".single_model.beat_duration_ms": round(beat_ms, 3),
+        label + ".single_model.assembly_duration_ms": round(assembly_ms, 3),
         label + ".single_model." + ASSEMBLY_PHASE + ".calls": (assembly.get(ASSEMBLY_PHASE) or {}).get(CALLS_KEY),
         label + ".single_model." + ASSEMBLY_PHASE + ".ms": (assembly.get(ASSEMBLY_PHASE) or {}).get(MS_KEY),
-        label + ".single_model.assembly.skin_count": cells_of(" ".join(appearance.get("log") or [])).get("skin_count"),
+        label + ".single_model.assembly.skin_count": cells_of(" ".join(log_of(appearance))).get("skin_count"),
         label + ".single_model.assembly.skin_count_by_model":
-            cells_of(" ".join(appearance.get("log") or [])).get("skin_count_by_model"),
+            cells_of(" ".join(log_of(appearance))).get("skin_count_by_model"),
     }
     return readings, state
 
@@ -338,7 +369,7 @@ def run_item():
     readings = {}
     readings.update(one["readings"])
     readings.update(two["readings"])
-    readings["duration_ms"] = two["readings"][TWO_MODELS + ".beat_duration_ms"]
+    readings["duration_ms"] = int(round(two["readings"][TWO_MODELS + ".beat_duration_ms"]))
     readings["duration_ms_one_model"] = one["readings"][ONE_MODEL + ".beat_duration_ms"]
     readings["duration_ms_two_models"] = two["readings"][TWO_MODELS + ".beat_duration_ms"]
     readings["item_argv"] = self_command()
@@ -365,7 +396,7 @@ BENCH_ITEMS = (
                " a track, so that model's sampler is rebound), arm B writes one key on each model. Each arm runs on"
                " its own windowless host and records the per-model runtime/sampler/skin rows (the model_usage"
                " reading), the sentence the product prints beside them (the batch totals), the viewport assembly"
-               " phase it pays to assemble the batch, that arm's own duration_ms, the two skin cells of that"
+               " phase it pays to assemble the batch, that arm's own round trip, the two skin cells of that"
                " assembly, and the same beat's first edit on a one-model project (the other half of \"two models"
                " cost one model's FK and skin\", read on the same host). RECORDED AND NEVER JUDGED: no threshold,"
                " no two-arm ratio, no assertion - the arms differ"

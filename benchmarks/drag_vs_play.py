@@ -2,15 +2,15 @@
 # -*- coding: utf-8 -*-
 """拖动 vs 播放：同一次跑、同一份会话的两臂，一臂是一个播放拍，一臂是一个拖动帧（只记不判）。
 
-两臂量的都是产品自己报的相位账（op=phases 的调用数与毫秒数），按名字取：
+两臂量的都是产品自己报的相位账（phases 算子的调用数与毫秒数），按名字取：
 
 * 播放（实时预览）：等 N 个常驻拍过去，一次拍的价钱是那四格之和 —— 世界推进、装配、交接、上传+画。
 * 拖动（导出预览）：一次模态拖拽里跟 M 个显示帧，每个显示帧的价钱是它在账上有的那三格（装配、交接、
-  上传+画）。它不含求值：拖动那一帧的求值没有自己的相位格（相位表是控制端口的线上形状，加一格要升
-  协议号），所以那一半由同一跑里一次空请求的耗时对照着看：每个拖动帧的整趟耗时也记在读数里。
+  上传+画）。它不含求值：拖动那一帧的求值没有自己的相位格（相位表是算子层的读数，加一格要升协议号），
+  所以那一半由同一跑里一次空请求的往返对照着看：每个拖动帧的整趟往返也记在读数里。
 
 两臂在同一份会话上、隔着一次 set_preview：播放那一臂要常驻拍真的在走，拖动那一臂要那些拍不掺进来。
-绝对读数只记不判（/）：这里没有门槛，也没有与存盘基线的比较。
+绝对读数只记不判：这里没有门槛，也没有与存盘基线的比较。
 """
 import json
 import os
@@ -24,12 +24,19 @@ for _path in (HERE, ROOT, os.path.join(ROOT, 'tests'), os.path.join(ROOT, 'tools
         sys.path.insert(0, _path)
 
 import test_192_a_drag_is_a_beat_per_displayed_frame as scene  # noqa: E402 - 夹具、像素与那条指针路只有那一份
-from test_92_control_port import Port                          # noqa: E402 - 起窗口 / 发请求只有那一份
+from control_port_support import (  # noqa: E402 - 起窗口 / 发一条请求只有那一份
+    Port,
+    ask_the_wire,
+    run_code,
+)
 
 from door import door_script                                   # noqa: E402 - 开场那两次调用只有一份实现
 from registry import bench_item                                # noqa: E402 - 待测项的声明只有那一份
 
-COMMAND = '{"op": "phases"}'
+#: 逐字那条只读请求（声明里那一格 command 与它逐字相同）：只读相位那一笔。
+PHASES_CODE = "import mmdm\nresult = mmdm.execute_operator('phases')['data']"
+COMMAND = ('{"type": "run_script", "code": "import mmdm\\n'
+           'result = mmdm.execute_operator(\'phases\')[\'data\']"}')
 
 RESIDENT_PHASE = 'real_time_world_advance'
 BEAT_PHASES = ('real_time_world_advance', 'viewport_assembly',
@@ -88,11 +95,11 @@ def per(items, cells, count):
 
 
 def run(port, code):
-    return port.ask_json({'op': 'run_script', 'script': 'import mmdm\n' + code})
+    return run_code(port.port, 'import mmdm\n' + code)
 
 
 def phases(port):
-    block = port.ask_json(json.loads(COMMAND)).get('phases')
+    block = ask_the_wire(port.port, json.loads(COMMAND)).get('result')
     return block if isinstance(block, dict) else {}
 
 
@@ -114,7 +121,7 @@ def drag_vs_play():
             raise AssertionError('the window opened no control port at all: %r' % (port.lines[-20:],))
         run(port, LOAD)
 
-        #   空请求的耗时：拖动那一臂的整趟耗时里减掉它，才是这一帧自己那一半（同一跑、同一条缝）。
+        #   空请求的往返：拖动那一臂的整趟往返里减掉它，才是这一帧自己那一半（同一跑、同一条缝）。
         empty = []
         for _ in range(5):
             began = time.perf_counter()
@@ -145,8 +152,8 @@ def drag_vs_play():
         #   臂二：拖动。导出预览下世界不动，于是那些拍不会掺进这一臂的账里。
         run(port, "mmdm.invoke_operator('set_preview', name='export')\nprint('x')")
         pixel = run(port, "p = mmdm.invoke_operator('pixel_of', bone=%d)['data']\n"
-                         "print('PIXEL', p['pixel_x'], p['pixel_y'])" % scene.BONE)
-        text = pixel.get('text') or ''
+                          "print('PIXEL', p['pixel_x'], p['pixel_y'])" % scene.BONE)
+        text = pixel.get('stdout') or ''
         if 'PIXEL' not in text:
             raise AssertionError('the session never reported the pixel of the handle: %r' % (pixel,))
         px, py = [float(value) for value in text.split('PIXEL', 1)[1].split()[:2]]
@@ -168,10 +175,11 @@ def drag_vs_play():
         readings['drag']['harness.request_ms_per_frame_less_empty'] = round(
             readings['drag']['harness.request_ms_per_frame'] - empty_ms, 6)
         readings['drag']['resident_beats_during_the_arm'] = drag_cells.get(RESIDENT_PHASE, {}).get('calls')
-        closed = run(port, "mmdm.invoke_operator('viewport_key', key='escape')\nprint('x')")
+        run(port, "mmdm.invoke_operator('viewport_key', key='escape')\nprint('x')")
+        closed = run(port, "result = mmdm.invoke_operator('state')['data']")
         print('[BENCH] the drag arm drove %d frames: %s' % (FRAMES, json.dumps(readings['drag'], sort_keys=True)),
               flush=True)
-    state = closed.get('state') if isinstance(closed, dict) else {}
+    state = closed.get('result') if isinstance(closed.get('result'), dict) else {}
 
     #   两臂之差：同名的格子各减一遍（只记，不判）。
     difference = {}
@@ -182,21 +190,21 @@ def drag_vs_play():
     readings['drag_minus_play_ms_per_item'] = difference
     readings['note.evaluation'] = ('the two arms are compared on the cells they share; a dragged frame pays one'
                                    ' more cost that has no cell of its own - the evaluation with the candidate pose'
-                                   ' (the phase table is the control port wire shape, one more cell would bump the'
+                                   ' (the phase table is the operator layer reading, one more cell would bump the'
                                    ' protocol number), so the drag arm reads low by that much. The harness.* cells'
-                                   ' are the time of a whole control-port request around one dragged frame: each'
+                                   ' are the caller side round trip of one request around one dragged frame: each'
                                    ' such request carries one turn of the embedded interpreter, so those are the'
                                    ' harness, not the drag path')
     #   这一条读数的"耗时"那一格：一次播放拍自己的花费（拖动那一臂的同族数在 drag 那几格里）。
     readings['duration_ms'] = readings['play']['ms_per_beat_total']
     readings['duration_ms.source'] = 'one beat of the resident real-time preview, the four beat phases summed'
-    readings['arms'] = ('one control-port window on the real display, one session: arm play waits %d resident'
+    readings['arms'] = ('one window on the real display, one session: arm play waits %d resident'
                         ' beats in the real-time preview; arm drag drives %d dragged frames of one modal drag'
                         ' in the export preview, so no beat joins that arm' % (BEATS, FRAMES))
     for arm in ('play', 'drag'):
         print('[BENCH] %s: %s' % (arm, json.dumps(readings[arm], sort_keys=True)))
     print('[BENCH] drag minus play (ms per item, the cells the two arms share): %s' % (difference,))
-    print('[BENCH] one control-port request around a dragged frame: %s ms, an empty one %s ms, per frame %s ms'
+    print('[BENCH] one request around a dragged frame: %s ms, an empty one %s ms, per frame %s ms'
           ' (the harness, not the drag path)'
           % (readings['drag']['harness.request_ms_per_frame'], readings['drag']['harness.request_ms_empty'],
              readings['drag']['harness.request_ms_per_frame_less_empty']))
@@ -211,15 +219,17 @@ def drag_vs_play():
 # BENCH-ITEM: drag_vs_play -- one played beat against one dragged frame, the same session in one run, both arms read off the phase account the product keeps itself
 BENCH_ITEMS = (
     bench_item('drag_vs_play',
-               'ONE control-port window on the real display with the fixture session, and the two arms are one'
+               'ONE window on the real display with the fixture session, and the two arms are one'
                ' process apart: the play arm waits a run of resident beats in the real-time preview (the beats'
                ' the product counts itself) and the drag arm drives a run of dragged frames of one modal drag in'
-               ' the export preview, where no beat joins it. Both arms read the same phase account (op=phases),'
-               ' so the difference of the two is a same-run comparison; a drag frame own evaluation has no phase'
-               ' cell (one more cell would bump the control port protocol number), so the time of a whole drag'
-               ' request - and of an empty request beside it - is recorded as well. Nothing is judged here: an'
+               ' the export preview, where no beat joins it. Both arms read the same phase account (the phases'
+               ' operator, through one request per reading), so the difference of the two is a same-run'
+               ' comparison; a drag frame own evaluation has no phase cell (one more cell would bump the'
+               ' control port protocol number), so the caller side round trip of a whole drag request - and of'
+               ' an empty request beside it - is recorded as well. Nothing is judged here: an'
                ' absolute reading is the reader to place, and the machine mood is in the numbers',
-               '{"op": "phases"}',
+               '{"type": "run_script", "code": "import mmdm\\n'
+               'result = mmdm.execute_operator(\'phases\')[\'data\']"}',
                drag_vs_play),
 )
 

@@ -33,9 +33,10 @@
 它比的两个数。臂判空 ⇒ 这一条待测项作废并点名。**再量一档**（前提不满足时）也住这里：判据里不许重试，
 bench 是测量，量几遍由它自己的估计量说了算（票 load/10 的 E1）。
 
-harness 不新造第二份：一台真显示窗口、那对夹具、"一次读数"、"占住窗口线程"、"一档占住"的读数形状、
-以及那条**前提**（这一档的墙钟到底是不是钟在走）全部从 `tests/test_122` import —— 那一半留在套件里判
-绝对的边，测量形状两处共用一份实现。
+harness 不新造第二份：一台真显示窗口、那对夹具、"一次读数"、"一档占住"的读数形状、以及那条**前提**
+（这一档的墙钟到底是不是钟在走）从 `tests/test_122` import —— 那一半留在套件里判绝对的边，测量形状两处
+共用一份实现。**那两条请求是本模块自己的**：占住窗口线程的那段脚本逐字写在这里（两档各一条，占住了多久
+由脚本自己放进 result），不再借测试模块的私有 helper 拼请求 —— 一条请求的形状是这条线的契约。
 """
 import json
 import os
@@ -53,7 +54,12 @@ for _path in (HERE, ROOT, os.path.join(ROOT, "tests"), os.path.join(ROOT, "tools
 
 import test_122_the_beat_clock_keeps_its_schedule as moved  # noqa: E402 —— 测量形状与前提只有那一份
 from test_13_gui_shell import gui_environment               # noqa: E402 —— 窗口二进制在哪：只有一份实现
-from test_92_control_port import Port                       # noqa: E402 —— 起窗口 / 发请求：只有一份实现
+from control_port_support import (  # noqa: E402 —— 起窗口 / 发一条请求：只有一份实现
+    Port,
+    a_run_request,
+    ask_the_wire,
+    run_code,
+)
 
 from door import door_codes                                # noqa: E402 —— 开场那两次调用只有一份实现
 from registry import bench_item                             # noqa: E402 —— 待测项的声明只有那一份实现
@@ -73,9 +79,10 @@ ITEM_NAME = "the_world_lag_equals_the_occupied_time"
 #: 它改的是这一跑量出来的读数、不是产品 —— 所以它证明的是"这条判据真的在判那两个数"。
 FAULT_ENV = "MMDM_BENCH_READING_FAULT"
 
-#: 这一条读数所量的那两条产品命令（逐字、一行）：两档各自那条**占住窗口线程**的请求。
-#: 它照旧只有一处实现 —— 声明里那一格是**字面量**（收集器读 AST、不 import 本模块），真的发出去的那
-#: 两条由 moved.holding_request() 拼出来，identity_problems() 把两处当场对账。
+#: 这一条读数所量的那两条请求（逐字、一行）：两档各自那条**占住窗口线程**的请求。
+#: 声明里那一格是**字面量**（收集器读 AST、不 import 本模块），真的发出去的那两条由 holding_request()
+#: 拼出来，identity_problems() 把两处当场对账。
+#: 那一段脚本自己量占住了多久，并把毫秒放进 result —— 答案里没有"这条请求跑了多久"这一格。
 
 
 def fold(text, limit=1200):
@@ -87,9 +94,34 @@ def note(line):
     print("[BENCH] " + line, flush=True)
 
 
+def hold_script(hold_ms):
+    """占住窗口线程的那一段脚本（逐字）：睡满这一档，把自己真的占住了多少毫秒放进 result。"""
+    return ("import mmdm\n"
+            "import time\n"
+            "held = time.perf_counter()\n"
+            "time.sleep(%.3f)\n"
+            "result['held_ms'] = int((time.perf_counter() - held) * 1000.0)\n"
+            % (float(hold_ms) / 1000.0))
+
+
+def holding_request(hold_ms):
+    """那一档的请求：线上只有一种请求，它带的是这段代码。"""
+    return a_run_request(hold_script(hold_ms))
+
+
+def hold_the_window_thread(port, hold_ms):
+    """占住窗口线程一次：窗口侧被占住了多久由这段脚本自己报，调用方这一侧量的是整次往返。"""
+    sent = time.perf_counter()
+    answer = ask_the_wire(port.port, holding_request(hold_ms))
+    round_trip_ms = (time.perf_counter() - sent) * 1000.0
+    reported = (answer.get("result") or {}).get("held_ms")
+    return {"answer": answer, "window_ms": round_trip_ms,
+            "reported_ms": int(reported) if isinstance(reported, int) else None}
+
+
 def holding_command_line():
-    """这一条待测项真的发出去的那两条产品命令（逐字、一行）：两档各一条**占住窗口线程**的请求。"""
-    return " | ".join(json.dumps(moved.holding_request(tier)) for tier in moved.HOLD_TIERS_MS)
+    """这一条待测项真的发出去的那两条请求（逐字、一行）：两档各一条**占住窗口线程**的请求。"""
+    return " | ".join(json.dumps(holding_request(tier)) for tier in moved.HOLD_TIERS_MS)
 
 
 # ============================================================ 那条带宽（从 tests/test_122 逐字搬来）
@@ -177,7 +209,7 @@ def one_attempt(port, hold_ms):
                 "beats": baseline_beats,
                 "beats_per_s": (baseline_beats / baseline_span) if baseline_span > 0 else 0.0}
     before = moved.one_reading(port)
-    held = moved.hold_the_window_thread(port, hold_ms)
+    held = hold_the_window_thread(port, hold_ms)
     release = moved.one_reading(port)
     samples = sample_for(port, moved.OBSERVATION_S, release)[1:]
     machine_after = moved.machine_state()
@@ -186,15 +218,14 @@ def one_attempt(port, hold_ms):
     #   这一段里机器上还跑着什么（与 tests/test_122 同一格：读数的前提，不是判据）。
     reading["machine_before"] = machine_before
     reading["machine_after"] = machine_after
-    reading["hold_text"] = fold(held["answer"].get("text"), 200)
+    reading["hold_text"] = fold(held["answer"].get("stdout"), 200)
     return reading
 
 
 def revive_the_resident_beat(port):
     """让窗口自己重判一次"常驻那一拍该不该装"（搬来的那一格：一次会话上的动作就会走到那一处）。"""
-    return port.ask_json({"op": "run_script",
-                          "script": "import mmdm\nmmdm.invoke_operator('set_frame', frame=%d)['data']"
-                                    % moved.STAND_FRAME})
+    return run_code(port.port, "import mmdm\nmmdm.invoke_operator('set_frame', frame=%d)['data']"
+                               % moved.STAND_FRAME)
 
 
 def one_bracket(port, hold_ms):
@@ -314,12 +345,11 @@ def the_world_lag_equals_the_occupied_time():
         loading.append(("stand", "mmdm.invoke_operator('set_frame', frame=%d)['data']"
                                  % moved.STAND_FRAME))
         for label, code in loading:
-            answer = port.ask_json({"op": "run_script", "script": "import mmdm\n" + code})
-            if not answer.get("ok"):
+            answer = run_code(port.port, "import mmdm\n" + code)
+            if answer.get("status") != "ok":
                 raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
-        opened = port.ask_json({"op": "run_script",
-                                "script": "import mmdm\nmmdm.invoke_operator('state')['data']"})
-        state = opened.get("state") or {}
+        opened = run_code(port.port, "import mmdm\nresult = mmdm.invoke_operator('state')['data']")
+        state = opened.get("result") if isinstance(opened.get("result"), dict) else {}
         #   常驻那一拍装机之后钟才开始走：先等它真的走起来（与 tests/test_122 同一形状；这一段的读数
         #   不参与判据）。
         warm = moved.one_reading(port)
@@ -374,7 +404,6 @@ def the_world_lag_equals_the_occupied_time():
         band = band_of(reading)
         readings["attempts.%s" % label] = trials.get(label)
         readings["hold_ms.%s" % label] = reading["held_ms"]["script"]
-        readings["held_window_ms.%s" % label] = reading["held_ms"]["window"]
         readings["band_ms.%s" % label] = round(band["band_ms"], 3)
         readings["scaled_jitter_ms.%s" % label] = round(band["scaled_jitter_ms"], 3)
         readings["overhead_ms.%s" % label] = round(band["overhead_ms"], 3)
@@ -413,10 +442,10 @@ BENCH_ITEMS = (
                " criterion is that gap against that band, with HOLD_BAND_MS = 300 ms (moved verbatim from"
                " tests/test_122) as the band's absolute half; the absolute numbers are recorded. Two tiers"
                " (3 s and 6 s), two attempts at most per tier (the retry moved here with this half)",
-               "{\"op\": \"run_script\", \"script\": \"import mmdm\\nimport time\\nheld = time.perf_counter()\\n"
-               "time.sleep(3.000)\\nprint('T122-HELD ' + str(int((time.perf_counter() - held) * 1000.0)))\\n\"}"
-               " | {\"op\": \"run_script\", \"script\": \"import mmdm\\nimport time\\nheld = time.perf_counter()\\n"
-               "time.sleep(6.000)\\nprint('T122-HELD ' + str(int((time.perf_counter() - held) * 1000.0)))\\n\"}",
+               '{"type": "run_script", "code": "import mmdm\\nimport time\\nheld = time.perf_counter()\\n'
+               'time.sleep(3.000)\\nresult[\'held_ms\'] = int((time.perf_counter() - held) * 1000.0)\\n"}'
+               ' | {"type": "run_script", "code": "import mmdm\\nimport time\\nheld = time.perf_counter()\\n'
+               'time.sleep(6.000)\\nresult[\'held_ms\'] = int((time.perf_counter() - held) * 1000.0)\\n"}',
                the_world_lag_equals_the_occupied_time),
 )
 
