@@ -68,15 +68,25 @@ FIXTURE_NAMES = (STILL, MOVING, FEW, MANY)
 #   画面也钉在这里。
 APPEND = "append-translate"
 
-#   每个测点的名字：三趟脚本各一套前缀。
+#   每个测点的名字：四趟脚本各一套前缀。
 BEATS = "beats"
 WALK = "walk"
 DRAG = "drag"
+#   一显示帧一拍的真实拖动（拖动那一帧重新发布 + 这一拍），推几拍之后松手再推一拍。
+DRAGWORLD = "dragworld"
+#   拍与拍之间：同一帧上连喂三条拖动帧、中间不推拍（鼠标比节拍快，真实拖动就是这样）。
+MIDFRAME = "midframe"
 POINTS = {
     BEATS: ["opened"] + ["beat-%d" % beat for beat in range(1, STEPS + 1)],
     WALK: ["opened"] + ["frame-%d" % frame for frame in range(1, STEPS + 1)],
     DRAG: ["opened", "dragged", "dropped"],
+    DRAGWORLD: ["opened"] + ["beat-%d" % beat for beat in range(1, STEPS + 1)] + ["dropped", "released"],
+    MIDFRAME: ["base"] + ["after-%d" % step for step in range(1, STEPS + 1)],
 }
+
+#   拖动那一条臂**喂**给候选姿态的量：每拍 +0.5，落在被看的那根骨最上面的祖先上。判据用它当尺子，
+#   不用它当期望值（期望值是下面那几格钉住的字节）。
+DRAG_STEP = 0.5
 
 #   画面：这一批的摘要（静置网格 + 这一拍的骨矩阵流），逐条是这一版产品写出来的字节。
 #   票 10 重录过一次：原来钉的是"蒙好的顶点流"的摘要，那一份字节已经不进批次了（蒙皮归两个渲染器），
@@ -99,6 +109,23 @@ PICTURE = {
 }
 PICTURE_FIXTURES = ("deform-after-physics", APPEND)
 
+#   世界读的那一份（姿态通道）与画面读的那一份（求值结果）在被看的两根骨上的读数，逐条是这一版产品写出来的数。
+#   被看的那根骨是这份模型上最深的那一根挂着物理驱动刚体的骨，`drag_root_channel_x` 是它最上面的祖先在通道里的
+#   世界 x（拖动落的那一根），`watch_channel_x` 是它自己在通道里的世界 x，`watch_is_the_picture` 是它自己的
+#   通道位置与画面位置逐位相同，`watch_from_root` 是它在画面里到那根祖先的距离。
+DRAGWORLD_CELLS = ("drag_root_channel_x", "watch_channel_x", "watch_is_the_picture", "watch_from_root")
+DRAGWORLD_PINS = {
+    (MOVING, "dragworld/opened"): ("0", "0.263307571", 1, "0.71306324"),
+    (MOVING, "dragworld/beat-1"): ("0.5", "0.706318021", 1, "0.368633538"),
+    (MOVING, "dragworld/beat-2"): ("1", "1.20067263", 1, "0.291863978"),
+    (MOVING, "dragworld/beat-3"): ("1.5", "1.62745595", 1, "0.210790753"),
+    #   松手那一帧：它不发布通道（通道只在拍上往前走），所以通道里那根拖动骨仍是上一拍世界读过的那一份（1.5），
+    #   而画面这一趟按 0040 的刚性增量退回作者那一份（所以它是 0）。
+    (MOVING, "dragworld/dropped"): ("1.5", "1.62745595", 0, "0.210790753"),
+    #   松手之后的那一拍：通道在这一拍摆锚之前退到作者那一份（0），画面就是世界算出来的那一份（1）。
+    (MOVING, "dragworld/released"): ("0", "1.56233788", 1, "1.59195793"),
+}
+
 
 def names_of(fixture, scenario):
     return ["%s/%s" % (scenario, point) for point in POINTS[scenario]]
@@ -120,7 +147,8 @@ def read_a_fixture(fixture):
 def missing_rows(rows):
     """这一份样机欠了哪几个测点：三趟脚本的起点与后两趟的每一点都在，换帧那几帧按动作长度给。"""
     by_name = rows_by_name(rows)
-    wanted = names_of(BEATS, BEATS) + names_of(DRAG, DRAG) + ["%s/opened" % WALK]
+    wanted = (names_of(BEATS, BEATS) + names_of(DRAG, DRAG) + names_of(DRAGWORLD, DRAGWORLD)
+              + names_of(MIDFRAME, MIDFRAME) + ["%s/opened" % WALK])
     return [name for name in wanted if name not in by_name]
 
 
@@ -264,6 +292,110 @@ def picture_problems(runs):
     return problems
 
 
+def held_problems(runs):
+    """六：候选姿态把世界推着走的那条路 —— 通道跟着拖动、画面就是世界那一份、松手之后通道退回作者那一份。
+
+    两半。一半钉字节：`DRAGWORLD_PINS` 那几格是这一版产品写出来的数。一半钉三件事，每件自己说清拦的是什么：
+    一、喂给候选姿态的那一段真的落进了姿态通道（拖动落的那根骨的通道 x 就是 DRAG_STEP 的整数倍）；
+    二、世界不是"把写回那一份刚性搬过去"：物理骨自己的通道 x 跟着走（走了至少一半），而且它的通道位置与
+       画面位置逐位相同；
+    三、松手之后通道退回作者写的那一份，而不是停在拖动的位置。
+    """
+    problems = []
+    for (fixture, name), wanted in sorted(DRAGWORLD_PINS.items()):
+        rows = runs.get(fixture)
+        if rows is None:
+            problems.append("no reading for %r: the world's half of the drag cannot be compared" % (fixture,))
+            continue
+        row = rows_by_name(rows).get(name)
+        if row is None:
+            problems.append("%r printed no %r point: the drag's four cells are not in this reading" % (fixture, name))
+            continue
+        for cell, expect in zip(DRAGWORLD_CELLS, wanted):
+            if row[cell] != expect:
+                problems.append("%s at %r: %s reads %r and this version writes %r (the drag's world half moved)"
+                                % (fixture, name, cell, row[cell], expect))
+    by_name = rows_by_name(runs.get(MOVING) or [])
+    opened = by_name.get("%s/opened" % DRAGWORLD)
+    if opened is None:
+        return problems
+    beats = [(beat, by_name.get("%s/beat-%d" % (DRAGWORLD, beat))) for beat in range(1, STEPS + 1)]
+    for beat, row in beats:
+        if row is None:
+            problems.append("%r printed no %r point" % (MOVING, "%s/beat-%d" % (DRAGWORLD, beat)))
+            continue
+        fed = DRAG_STEP * beat
+        if row["drag_root_channel_x"] != "%g" % fed:
+            problems.append("%s at %r: the pose channel holds the bone the drag lands on at x=%s while the candidate"
+                            " pose asked for %g: the candidate never reached the pose channel, so the world is still"
+                            " reading the pose from before the drag"
+                            % (MOVING, row["name"], row["drag_root_channel_x"], fed))
+        if row["watch_is_the_picture"] != 1:
+            problems.append("%s at %r: the physics driven bone's channel position %s is not the picture's position"
+                            " (watch_is_the_picture=%d): the picture is the write-back carried along by the drag"
+                            " instead of the answer the world produced"
+                            % (MOVING, row["name"], row["watch_channel_x"], row["watch_is_the_picture"]))
+    last = beats[-1][1]
+    if last is not None:
+        moved = abs(float(last["watch_channel_x"]) - float(opened["watch_channel_x"]))
+        if moved < 0.5 * DRAG_STEP * STEPS:
+            problems.append("%s at %r: the physics driven bone's channel x moved from %s to %s while the drag moved"
+                            " %.2f: the world's answer barely moved with the drag, so the anchors were never placed"
+                            " from the pose the drag published"
+                            % (MOVING, last["name"], opened["watch_channel_x"], last["watch_channel_x"],
+                               DRAG_STEP * STEPS))
+    #   松手之后的那一拍：通道只在拍上往前走，所以问的必须是那一拍而不是松手那一帧 —— 松手那一帧本来就不发布，
+    #   它读到的仍是上一拍世界读过的那一份（DRAGWORLD_PINS 里那一格是 1.5）。
+    released = by_name.get("%s/released" % DRAGWORLD)
+    if released is None:
+        problems.append("%r printed no %r point: whether the channel hands the pose back is not in this reading"
+                        % (MOVING, "%s/released" % DRAGWORLD))
+    elif released["drag_root_channel_x"] != opened["drag_root_channel_x"]:
+        problems.append("%s at %r: the beat after the candidate pose was dropped leaves the pose channel holding the"
+                        " dragged bone at x=%s while the session stands on the author's pose (x=%s): that beat's"
+                        " anchors stay where the drag left them and the physics is pulled towards a pose that is not"
+                        " on screen"
+                        % (MOVING, released["name"], released["drag_root_channel_x"],
+                           opened["drag_root_channel_x"]))
+    return problems
+
+
+def midframe_problems(runs):
+    """七：拍与拍之间那几条拖动帧 —— 增量一条都不许丢。
+
+    世界只在拍上读通道，所以拍与拍之间通道不动是对的；画面靠 0040 的刚性增量跟着候选走，每一条拖动帧都要把
+    它自己那一段增量加进去。若通道在每一条拖动帧上都往前走一次，写回那一份"属于哪份姿态"就被一帧一帧推前，
+    画面只剩最后一条增量（改前就是这一副样子：三条都是 Q+0.25）。这里钉的就是这个形态。
+    """
+    problems = []
+    rows = runs.get(MOVING)
+    if rows is None:
+        return ["no reading for %r: the frames between beats cannot be compared" % (MOVING,)]
+    by_name = rows_by_name(rows)
+    base = by_name.get("%s/base" % MIDFRAME)
+    if base is None:
+        return ["%r printed no %r point" % (MOVING, "%s/base" % MIDFRAME)]
+    start = float(base["watch_picture_x"])
+    for step in range(1, STEPS + 1):
+        row = by_name.get("%s/after-%d" % (MIDFRAME, step))
+        if row is None:
+            problems.append("%r printed no %r point" % (MOVING, "%s/after-%d" % (MIDFRAME, step)))
+            continue
+        fed = DRAG_STEP * step
+        moved = float(row["watch_picture_x"]) - start
+        if abs(moved - fed) > 1e-3:
+            problems.append("%s at %r: the physics driven bone's picture moved %.5f from where it was and the"
+                            " candidate pose moved %.2f: the increments of the frames between beats are being eaten"
+                            " (the channel advanced on every drag frame instead of once per beat)"
+                            % (MOVING, row["name"], moved, fed))
+        if row["watch_is_the_picture"] != 0:
+            problems.append("%s at %r: the channel position reads the same as the picture (watch_is_the_picture=%d)"
+                            " between two beats: the channel moved without the world being placed, so the write-back"
+                            " bookkeeping advanced where nothing read it"
+                            % (MOVING, row["name"], row["watch_is_the_picture"]))
+    return problems
+
+
 def doctor(rows, name, cell, value):
     """把读数里的一格改掉：改了那一格，判决必须红（这一条判据不是空的）。"""
     out = []
@@ -330,6 +462,80 @@ class TheBeatStopsRebuildingWhatItCouldKeepTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
         print("[t265] E: %r" % (sorted((name, rows_by_name(self.runs[fixture])[name]["batch"])
                                        for (fixture, name) in PICTURE),))
+
+    #   六：候选姿态把世界推着走的那条路。正控：钉住的那几格；反证：把那一格改成"没走到世界"的那一份，判决就得红。
+
+    def test_the_drag_reaches_the_world_and_the_release_hands_the_pose_back(self):
+        problems = held_problems(self.runs)
+        self.assertEqual(problems, [], "\n".join(problems))
+        rows = rows_by_name(self.runs[MOVING])
+        print("[t265] F: %r drag: channel of the dragged bone %r, of the driven bone %r, from the dragged bone %r;"
+              " after the release %r / %r / %r"
+              % (MOVING, [rows["dragworld/beat-%d" % beat]["drag_root_channel_x"] for beat in range(1, STEPS + 1)],
+                 [rows["dragworld/beat-%d" % beat]["watch_channel_x"] for beat in range(1, STEPS + 1)],
+                 [rows["dragworld/beat-%d" % beat]["watch_from_root"] for beat in range(1, STEPS + 1)],
+                 rows["dragworld/dropped"]["drag_root_channel_x"], rows["dragworld/dropped"]["watch_channel_x"],
+                 rows["dragworld/released"]["watch_from_root"]))
+
+    def test_a_reading_whose_anchors_were_never_placed_is_red(self):
+        #   世界没看见拖动：通道里那根物理骨停在 opened 的那一份上（它自己的写回一动没动）。
+        rows = doctor(self.runs[MOVING], "dragworld/beat-3", "watch_channel_x", "0.263307571")
+        problems = held_problems({MOVING: rows})
+        self.assertTrue(problems, "a reading whose physics driven bone never moved with the drag is still judged as"
+                                  " fine => this criterion spins on nothing")
+        self.assertIn("the world's answer barely moved with the drag", " ".join(problems))
+
+    def test_a_reading_that_carried_the_write_back_along_is_red(self):
+        #   画面是"写回那一份被刚性搬过去"：通道位置与画面位置不再逐位相同。
+        rows = doctor(self.runs[MOVING], "dragworld/beat-2", "watch_is_the_picture", 0)
+        problems = held_problems({MOVING: rows})
+        self.assertTrue(problems, "a reading whose picture is the write-back carried along by the drag is still"
+                                  " judged as fine")
+        self.assertIn("instead of the answer the world produced", " ".join(problems))
+
+    def test_a_reading_that_kept_the_dragged_pose_after_the_release_is_red(self):
+        #   松手之后那一拍的通道停在拖动的位置（门在求值器里那一版就是这样：拖动骨的通道 x 留在 1.5）。
+        rows = doctor(self.runs[MOVING], "dragworld/released", "drag_root_channel_x", "1.5")
+        problems = held_problems({MOVING: rows})
+        self.assertTrue(problems, "a reading that keeps the dragged pose in the pose channel after the candidate"
+                                  " pose was dropped is still judged as fine")
+        self.assertIn("pulled towards a pose that is not on screen", " ".join(problems))
+
+    def test_a_reading_that_publishes_after_the_release_frame_is_red(self):
+        #   松手那一帧就发布通道（上一版的写法）：那一格会从 1.5 变成 0，钉住的字节必须红。
+        rows = doctor(self.runs[MOVING], "dragworld/dropped", "drag_root_channel_x", "0")
+        problems = held_problems({MOVING: rows})
+        self.assertTrue(problems, "a reading whose release frame already published the channel is still judged as"
+                                  " fine: the channel must advance only where the world is placed")
+        self.assertIn("the drag's world half moved", " ".join(problems))
+
+    def test_the_frames_between_two_beats_keep_their_own_increment(self):
+        problems = midframe_problems(self.runs)
+        self.assertEqual(problems, [], "\n".join(problems))
+        rows = rows_by_name(self.runs[MOVING])
+        print("[t265] G: %r between beats: picture x %r, channel x %r, root channel x %r"
+              % (MOVING, [rows["midframe/%s" % point]["watch_picture_x"]
+                          for point in POINTS[MIDFRAME]],
+                 [rows["midframe/%s" % point]["watch_channel_x"] for point in POINTS[MIDFRAME]],
+                 [rows["midframe/%s" % point]["drag_root_channel_x"] for point in POINTS[MIDFRAME]]))
+
+    def test_a_reading_whose_mid_frame_increments_are_eaten_is_red(self):
+        #   改前的样子：三条拖动帧之后画面都停在 Q+0.25（第二条起增量被吃掉）。
+        rows = self.runs[MOVING]
+        by_name = rows_by_name(rows)
+        stuck = by_name["midframe/after-1"]["watch_picture_x"]
+        rows = doctor(rows, "midframe/after-2", "watch_picture_x", stuck)
+        rows = doctor(rows, "midframe/after-3", "watch_picture_x", stuck)
+        problems = midframe_problems({MOVING: rows})
+        self.assertTrue(problems, "a reading whose second and third drag frames keep the first frame's picture is"
+                                  " still judged as fine")
+        self.assertIn("increments of the frames between beats are being eaten", " ".join(problems))
+
+    def test_a_reading_whose_channel_moved_between_beats_is_red(self):
+        rows = doctor(self.runs[MOVING], "midframe/after-2", "watch_is_the_picture", 1)
+        problems = midframe_problems({MOVING: rows})
+        self.assertTrue(problems, "a reading whose channel caught up between two beats is still judged as fine")
+        self.assertIn("without the world being placed", " ".join(problems))
 
     #   反证：每一格读数都是"把那一格改坏，判决就得红"。
 

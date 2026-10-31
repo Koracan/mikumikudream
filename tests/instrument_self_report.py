@@ -63,7 +63,8 @@ COUNT_CELLS = ("version", "lines", "declarations", "context", "params", "impl", 
                "bone_matrix_rows", "bone_matrix_bytes", "morph_weight_bytes",
                "rewinds", "world_frame", "host_bodies")
 FLAG_CELLS = ("writes_edit_data", "answer_carries_data", "required", "ok", "creates",
-              "takes_value", "repeatable", "advanced", "same_frame", "edit_unchanged", "on_cursor")
+              "takes_value", "repeatable", "advanced", "same_frame", "edit_unchanged", "on_cursor",
+              "watch_is_the_picture")
 WAYS_CELLS = ("ways",)
 ONE_OF_CELLS = {"visibility": VISIBILITY_TOKENS, "when": WHEN_TOKENS, "kind": KIND_TOKENS}
 #  context 这一格在 OPERATOR 行上是数、在 SESSIONDECL 行上是闭集里的一个词：按行分开读
@@ -83,7 +84,9 @@ ROW_CELLS = {
               "edit_unchanged", "on_cursor", "pose"),
     TAG_KEEP: ("name", "frames", "beats", "runtime_builds", "sampler_builds", "fk", "fk_per_model", "write_backs",
                "after_physics", "pose_serial", "skin_count", "skinned_vertices", "skin_containers",
-               "bone_matrix_rows", "bone_matrix_bytes", "morph_weight_bytes", "streams", "batch"),
+               "bone_matrix_rows", "bone_matrix_bytes", "morph_weight_bytes", "streams", "batch",
+               "drag_root_channel_x", "watch_channel_x", "watch_picture_x", "watch_is_the_picture",
+               "watch_from_root"),
     TAG_RERUN: ("name", "reason", "rewinds", "beats", "world_frame", "host_bodies"),
     TAG_ENTRY: ("name", "visibility", "params"),
     TAG_ENTRY_PARAM: ("name", "entry", "required", "takes_value", "repeatable"),

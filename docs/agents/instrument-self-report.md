@@ -23,12 +23,16 @@ BEAT name=<这一段的名字> advanced=<0|1> fk=<n> write_backs=<n> after_physi
      edit_unchanged=<0|1> on_cursor=<0|1> pose=<摘要> cells=9
 KEEP name=<测点> frames=<n> beats=<n> runtime_builds=<n> sampler_builds=<n> fk=<n> fk_per_model=<逐模型逗号表>
      write_backs=<n> after_physics=<n> pose_serial=<n> skin_count=<n> skinned_vertices=<n> skin_containers=<n>
-     bone_matrix_rows=<n> bone_matrix_bytes=<n> morph_weight_bytes=<n> streams=<n> batch=<摘要> cells=18
+     bone_matrix_rows=<n> bone_matrix_bytes=<n> morph_weight_bytes=<n> streams=<n> batch=<摘要>
+     drag_root_channel_x=<浮点> watch_channel_x=<浮点> watch_picture_x=<浮点> watch_is_the_picture=<0|1>
+     watch_from_root=<浮点> cells=23
 ```
 
 `SESSIONDECL` 那一行的 `impl` 是实现函数的编号：两行用上同一份实现就拿到同一个号，所以「一行一个实现」在读数里读得出来。`face` 是这一行装出来的算子名，`-` 表示这一行没有算子面（那样它必须写一句为什么）。
 
 `KEEP` 那一行是「这一拍重建了什么、蒙了什么、交出去的是哪一批」：求值运行态与采样器各建了几次、FK 那一趟／物理写回／写回之后那一趟各跑了几次、FK 那一趟按模型各跑了几次（`fk_per_model`，逗号分隔，和就是 `fk`）、发布出去的那一份姿态是第几份不同的姿态、装配蒙了几次、蒙皮路径写了几个顶点并为它们新建了几个容器、这一批的身份换过几次、以及那一批顶点的摘要。`frames` 与 `beats` 是跑到这个测点时走过几帧／几拍。
+
+末尾那五格是「世界读的那一份」（姿态通道）与「画面读的那一份」（求值结果）各自在被看的两根骨上在哪儿：被看的那根骨是这一份模型上最深的那一根挂着物理驱动刚体的骨，`drag_root_channel_x` 是它最上面的祖先（拖动落的那一根）在通道里的世界 x，`watch_channel_x` 与 `watch_picture_x` 是它自己在通道里与画面里的世界 x，`watch_is_the_picture` 是它自己的通道位置与画面位置逐位相同（物理那一路的旋转要过一次归一化，所以不比旋转），`watch_from_root` 是它在画面里到那根祖先的距离。浮点那几格写的是 `%.9g`，读回来就是同一个 float。
 
 `BEAT` 那一行是「产品自己的一拍到底跑了什么」：三个计数（整趟求值的 FK 那一趟、物理写回、物理写回之后那一趟）、三条快路条件与那一拍之后画面那一批姿态的摘要。计数那一族是产品自报的读数，不是时长。
 
