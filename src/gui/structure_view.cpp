@@ -12,7 +12,6 @@
 #include <QtCore/QHash>
 #include <QtCore/QItemSelectionModel>
 #include <QtCore/QString>
-#include <QtGui/QColor>
 #include <QtGui/QFont>
 #include <QtGui/QFontMetrics>
 #include <QtGui/QGuiApplication>
@@ -41,12 +40,6 @@ namespace {
 constexpr int kIdentityRole = Qt::UserRole;
 constexpr int kKindRole = Qt::UserRole + 1;
 
-//   选中只有两档底色，取的是 Blender 默认深色主题那两档蓝：成员用主题里那一档经典选中蓝
-//   （wcol_regular.inner_sel），当家的那一行再亮一档；两档都压白字。
-QColor the_member_blue() { return QColor(0x47, 0x72, 0xB3); }
-
-QColor the_main_blue() { return QColor(0x5A, 0x90, 0xD6); }
-
 std::string identity_of_index(const QModelIndex &index) {
     return index.isValid() ? index.data(kIdentityRole).toString().toStdString() : std::string();
 }
@@ -70,7 +63,7 @@ std::string identity_of(const QTreeWidgetItem *item) {
 //   这一行量它自己的字时用哪一格：与画家交给基类的那一格同源，当家的那一行才是加粗的。
 QFont the_font_of(const StructureTree *tree, const QTreeWidgetItem *item) {
     QFont font = item == nullptr ? QFont() : item->font(0).resolve(tree->font());
-    font.setBold(tree->paint_of(identity_of(item)) == RowPaint::Main);
+    font.setBold(selection_style(tree->paint_of(identity_of(item))).bold);
     return font;
 }
 
@@ -222,10 +215,10 @@ void StructureTree::drawRow(QPainter *painter, const QStyleOptionViewItem &optio
     row.state &= ~QStyle::State_Selected;
     const RowPaint paint = paint_of(identity_of_index(index));
     if (paint != RowPaint::None) {
-        painter->fillRect(row.rect, paint == RowPaint::Main ? the_main_blue() : the_member_blue());
-        row.palette.setColor(QPalette::Text, QColor(Qt::white));
-        if (paint == RowPaint::Main)
-            row.font.setBold(true);
+        const SelectionStyle style = selection_style(paint);
+        painter->fillRect(row.rect, style.fill);
+        row.palette.setColor(QPalette::Text, style.text);
+        row.font.setBold(style.bold);
     }
     QTreeView::drawRow(painter, row, index);
 }
@@ -503,7 +496,7 @@ StructureView::LiveReading StructureView::live_reading(AppSession &session) {
         //   这一行被画成什么、字重是不是加粗：两格都问控件那一句判定（画家问的也是它）。
         const std::string identity = identity_of(item);
         const RowPaint paint = tree_->paint_of(identity);
-        const bool bold = paint == RowPaint::Main;
+        const bool bold = selection_style(paint).bold;
         out.row_paints.push_back(PaintedRow{identity, paint, bold});
         if (paint != RowPaint::None) {
             ++out.selected_rows;

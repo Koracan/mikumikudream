@@ -1,5 +1,6 @@
 #pragma once
 
+#include "gui/selection_paint.h"
 #include "session/row_model.h"
 #include "session/timeline.h"
 
@@ -53,7 +54,8 @@ class TimeGrid : public QWidget {
     };
 
     //   一行画成什么样：不在选中的那一组里、是那一组的一员、或者就是那一组的当家那一行。
-    enum class RowMark { None, Selected, Main };
+    //   谁是主选中、谁是成员仍由上面那一格选定给；三档与颜色只在 gui/selection_paint.h 一处。
+    using RowMark = SelectionPaint;
 
     //   revision 是"这份行与可见行的那一版"：与上一次建格子时是同一版就一份行也不复制、一个格子也不重建。
     void set_rows(const std::vector<Row> &rows, const std::vector<int> &visible, long long revision);
