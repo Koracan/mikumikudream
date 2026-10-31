@@ -17,7 +17,7 @@
     名字"判红并点名，数那一类渲染那一步就抛（见下）。
 
 "名字"那条边界写在 export_names 上面。判据认的是**一个反引号块里的那一个 token 整串相等**，所以
-命令与路径那样的一串（`mmdm-mcp op state`、`./PYTHON-API.md`）不会被拆开去撞一个个名字。
+命令与路径那样的一串（`mmdm-mcp run -`、`./PYTHON-API.md`）不会被拆开去撞一个个名字。
 
 **围栏代码块是唯一例外**（fenced_lines）：围栏块里的数字与代码里的名字不判 —— 那段示例的价值就是它
 真的跑得通，判它的是**执行**（判据把围栏块那几行原样喂给程序），往里塞注入会改掉被判据真跑的那串
@@ -226,7 +226,7 @@ def export_names(payload):
     **不进**这个集合的：程序名（`mmdm.exe` / `MikuMikuDream.exe`）、包装程序的名字（`mmdm-mcp`）、
     路径（`./PYTHON-API.md`）、环境变量名（`PATH`）、标志拼法（`--help` / `--api-json`）—— 它们
     不是出口声明的名字，散文里写它们不该红。判据认的是"一个反引号块里的那一个 token 整串相等"，
-    所以 `mmdm-mcp op state` 那样的一串命令也不会被拆开去撞 `state`。
+    所以 `mmdm-mcp run -` 那样的一串命令也不会被拆开去撞 `run`。
     """
     payload = payload if isinstance(payload, dict) else {}
     names = set()

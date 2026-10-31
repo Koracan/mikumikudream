@@ -424,7 +424,7 @@ def check_control_port_preference_off(root, work_root=None, timeout=PORT_TIMEOUT
 #   * 期望值来自资产清单（assets/fixtures/manifest.json 的 counts.bones 与 sha256），不在这里手抄；
 #   * 起不来 / 连不上 / 装载不了 / 收不掉 ⇒ **红**（不是 skip）：这条判据的整个意义就是"它真的能用"。
 #
-# 判的是**会话读数与端口状态**（不看像素、不截图，一个 mmdm_gui.exe 都不起）。
+# 判的是**会话读数与端口文件**（不看像素、不截图，一个 mmdm_gui.exe 都不起）。
 
 #: stdout 那一行 [SESSION] 的形状（产品自己印的 key=value；start / host / stop 三行同一个形状）。
 SESSION_LINE_RE = re.compile(r"^\[SESSION\] (?P<verb>[a-z]+) (?P<fields>.*)$")
@@ -699,7 +699,7 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
                                % (start_fields.get("protocol"), start_fields.get("address"),
                                   common.PORT_PROTOCOL, common.LOOPBACK_ADDRESS))
 
-        #  ③ 端口状态：那份文件与那一行说的是同一件事（"这个数据根上有没有宿主"读的就是它）。
+        #  ③ 端口文件：那份文件与那一行说的是同一件事（"这个数据根上有没有宿主"读的就是它）。
         published = None
         if os.path.isfile(port_file):
             try:

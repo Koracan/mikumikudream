@@ -222,7 +222,7 @@ README 那一族 key 与动作清单 / 端口那份契约的双向对死在 `tes
    `i18n/catalog.tsv` 的文本（不是 key）（`check_catalog_rendering()`）；
 5. 控制端口：净化环境里默认开、连得上、跑得通一条请求（`check_control_port_in_purified_env()`）；偏好开关
    off 之后连不上是看得见的失败（`check_control_port_preference_off()`）；
-6. 命令行那台宿主：净化环境里 `mmdm.exe --session start` 起一台后台宿主、经控制端口读一次会话（含把包外
+6. 命令行那台宿主：净化环境里 `mmdm.exe --session start` 起一台后台宿主、经控制端口跑一段读 `state` 算子的脚本（含把包外
    带进来的一个测试样机装进去：装载前后那块会话读数的差）、`--session stop`（不带端口号）把它收掉，端口
    不再答应、那份端口文件不在了（`check_the_windowless_host_in_a_purified_env()`）。没有窗口也要一个会话
    这条路在包里同样成立，与上面那条窗口路径判的是两台不同的宿主。
