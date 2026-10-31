@@ -186,8 +186,6 @@ struct PhysicsSnapshotReadings {
     long long captures = 0;
     long long restores = 0;
     FrameIndex last_restored_frame = -1;
-    // The size and the wall clock are only measured while the contact-lifecycle state set is on: a snapshot without
-    // it holds another state, so its size would answer another question.
     bool measured = false;
     PhysicsSnapshotBytes bytes_last;
     long long bytes_retained = 0;
