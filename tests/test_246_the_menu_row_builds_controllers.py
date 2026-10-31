@@ -43,6 +43,7 @@ import api_doc  # noqa: E402
 import api_doc_internal  # noqa: E402
 import instrument_self_report as instrument  # noqa: E402
 import test_82_i18n_catalog as i18n_catalog  # noqa: E402
+from control_port_support import run_code  # noqa: E402
 import tmp_root  # noqa: E402
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
@@ -238,16 +239,12 @@ def port_reading():
         return _WORLD["port"]
     with PortOnAHostWithNoWindow("t246-menu-row") as port:
         for operator, params in door(MODEL, MOTION):
-            answer = port.ask_json({"op": "run_operator", "operator": operator,
-                                    "params": params, "context": "invoke"})
+            answer = entry_answer(port, operator, params)
             if answer.get("exit_code") != 0:
                 raise AssertionError("%s on the host with no window answered rc=%s: %s"
-                                     % (operator, answer.get("exit_code"),
-                                        fold(answer.get("text") or answer.get("refusal"))))
-        ran = port.ask_json({"op": "run_operator", "operator": OLD_OPERATOR, "params": {},
-                             "context": "invoke"})
-        graph = port.ask_json({"op": "run_operator", "operator": "ik_graph", "params": {},
-                               "context": "invoke"})
+                                     % (operator, answer.get("exit_code"), fold(answer.get("text"))))
+        ran = entry_answer(port, OLD_OPERATOR, {})
+        graph = entry_answer(port, "ik_graph", {})
     _WORLD["port"] = {"ran": ran, "graph": graph}
     return _WORLD["port"]
 
@@ -266,6 +263,28 @@ def graph_file(name, *argv):
     reported = CONSTRAINT_COUNT.search(blob)
     return {"path": path, "bytes": text, "indices": indices, "blob": blob,
             "reported": None if reported is None else int(reported.group("constraints"))}
+
+
+def entry_answer(port, name, params=None, entry="invoke_operator", with_state=False):
+    """One module entry named once by the script; the cells below are what that script saw."""
+    code = ("try:\n"
+            "    result['answer'] = mmdm.%s(%r, **%r)\n"
+            "except Exception as exc:\n"
+            "    result['error'] = type(exc).__name__\n"
+            "    result['exit_code'] = getattr(exc, 'exit_code', 1)\n"
+            "    result['text'] = str(exc)\n" % (entry, name, dict(params or {})))
+    if with_state:
+        code += "result['state'] = mmdm.invoke_operator('state')['data']\n"
+    seen = (run_code(port.port, "import mmdm\n" + code) or {}).get("result") or {}
+    if "answer" in seen:
+        log = seen["answer"].get("log") or []
+        return {"ok": True, "exit_code": 0, "refused": False, "log": log,
+                "text": "\n".join(str(line) for line in log), "data": seen["answer"].get("data"),
+                "state": seen.get("state") or {}}
+    return {"ok": False, "exit_code": seen.get("exit_code"), "refused": seen.get("exit_code") == 2,
+            "error": seen.get("error"), "log": [], "text": str(seen.get("text") or ""),
+            "state": seen.get("state") or {}}
+
 
 
 class TheMenuRowBuildsControllersTest(unittest.TestCase):
@@ -380,7 +399,7 @@ class TheTwoDerivationFacesAreSplitTest(unittest.TestCase):
         ran = reading["ran"]
         self.assertEqual(ran.get("exit_code"), 0,
                          "a script that names %s is still refused (internal is not deleted): %s"
-                         % (OLD_OPERATOR, fold(ran.get("text") or ran.get("refusal"))))
+                         % (OLD_OPERATOR, fold(ran.get("text"))))
         graph = reading["graph"].get("data") or {}
         self.assertEqual(graph.get("ik_graph_source"), "model",
                          "naming %s did not fill the session with a graph derived from the model: %r"

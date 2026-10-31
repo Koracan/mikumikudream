@@ -26,6 +26,7 @@ for _path in (HERE, TOOLS):
 
 from run_all import block  # noqa: E402
 import process_identity  # noqa: E402
+from control_port_support import run_code             # noqa: E402
 import tmp_root  # noqa: E402
 from api_json_support import operator_listing_text  # noqa: E402
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
@@ -166,6 +167,28 @@ def await_gone(pid):
     return True
 
 
+def entry_answer(port, name, params=None, entry="invoke_operator", with_state=False):
+    """One module entry named once by the script; the cells below are what that script saw."""
+    code = ("try:\n"
+            "    result['answer'] = mmdm.%s(%r, **%r)\n"
+            "except Exception as exc:\n"
+            "    result['error'] = type(exc).__name__\n"
+            "    result['exit_code'] = getattr(exc, 'exit_code', 1)\n"
+            "    result['text'] = str(exc)\n" % (entry, name, dict(params or {})))
+    if with_state:
+        code += "result['state'] = mmdm.invoke_operator('state')['data']\n"
+    seen = (run_code(port.port, "import mmdm\n" + code) or {}).get("result") or {}
+    if "answer" in seen:
+        log = seen["answer"].get("log") or []
+        return {"ok": True, "exit_code": 0, "refused": False, "log": log,
+                "text": "\n".join(str(line) for line in log), "data": seen["answer"].get("data"),
+                "state": seen.get("state") or {}}
+    return {"ok": False, "exit_code": seen.get("exit_code"), "refused": seen.get("exit_code") == 2,
+            "error": seen.get("error"), "log": [], "text": str(seen.get("text") or ""),
+            "state": seen.get("state") or {}}
+
+
+
 class StartedHost(object):
 
     def __init__(self, line, env=None):
@@ -270,17 +293,13 @@ def window_launch_problems(launches, least_cli_launches=5):
     return problems
 
 
-def declared_protocol():
-    proc = run_mmdm("--api-json")
-    if proc.returncode != 0:
-        raise AssertionError("mmdm --api-json is not green (rc=%d): %s"
-                             % (proc.returncode, fold(proc.stderr)))
-    payload = json.loads(proc.stdout)
-    return payload["control_port"]["protocol"]
 
 
 #   只有窗口那一线程会走的两格（一拍到窗口：交接、上传+画）：无窗口的宿主上它们必须是零。
 WINDOW_ONLY_PHASES = ("viewport_beat_hand_over", "viewport_beat_upload_and_draw")
+
+#   只住在界面层那一半的名字：没有窗口的这台宿主上没有它们，按名问就是按名拒绝。
+THE_WINDOW_OWN_OPERATORS = ("widgets", "window")
 
 
 def declared_phase_names():
@@ -313,13 +332,9 @@ class TheWholePathTest(unittest.TestCase):
         cls.host_modules = process_modules(cls.host.pid)
         cls.my_image = process_image_name(os.getpid())
         cls.my_modules = process_modules(os.getpid())
-        cls.status = cls.host.ask({"op": "status"})
-        cls.ordinary = cls.host.ask({"op": "run_operator", "operator": "version"})
-        cls.refusals = {op: cls.host.ask(request) for op, request in
-                        (("widgets", {"op": "widgets"}),
-                         ("window", {"op": "window"}))}
-        cls.script = cls.host.ask({"op": "run_script", "script": "print(1)"})
-        cls.phases = cls.host.ask({"op": "phases"})
+        cls.ordinary = entry_answer(cls.host, "version", entry="execute_operator", with_state=True)
+        cls.refusals = dict((op, entry_answer(cls.host, op)) for op in THE_WINDOW_OWN_OPERATORS)
+        cls.phases = entry_answer(cls.host, "phases", entry="execute_operator")
         cls.stop_proc = cls.host.stop()
         cls.stop_lines = session_lines(cls.stop_proc.stdout)
         cls.pid_was = cls.host.pid
@@ -347,31 +362,12 @@ class TheWholePathTest(unittest.TestCase):
                          "the process --session start printed (pid %d) is %r, not mmdm.exe: the host has "
                          "to be this program" % (self.host.pid, self.host_image))
 
-    def test_the_port_status_agrees_with_what_start_printed(self):
-        self.assertEqual(self.status.get("op"), "status")
-        self.assertEqual(self.status.get("protocol"), declared_protocol(),
-                         "status reports protocol %r while the machine-readable exit declares %r"
-                         % (self.status.get("protocol"), declared_protocol()))
-        self.assertEqual(int(self.status.get("port", 0)), self.host.port,
-                         "status reports port %r while start printed %r"
-                         % (self.status.get("port"), self.host.port))
-        self.assertEqual(int(self.status.get("pid", 0)), self.host.pid,
-                         "status reports pid %r while start printed %r"
-                         % (self.status.get("pid"), self.host.pid))
-        self.assertNotIn("state", self.status,
-                         "the status answer carries a state block: it is a control-class answer and reads "
-                         "no session (%s)" % fold(json.dumps(sorted(self.status), ensure_ascii=False)))
-        self.assertIn("control", self.status,
-                      "the status answer carries no control block: that is where the port's own account "
-                      "lives (%s)" % fold(json.dumps(sorted(self.status), ensure_ascii=False)))
-
-    def test_the_ordinary_answer_carries_the_shared_session_state_block(self):
-        self.assertTrue(self.ordinary.get("ok"),
-                        "run_operator version is not ok on this host: refused=%r exit_code=%r refusal=%r"
-                        % (self.ordinary.get("refused"), self.ordinary.get("exit_code"),
-                           fold(self.ordinary.get("refusal") or "")))
+    def test_a_script_on_this_host_reads_the_shared_session_state_block(self):
+        self.assertEqual(self.ordinary.get("exit_code"), 0,
+                         "naming version is not ok on this host: refused=%r text=%r"
+                         % (self.ordinary.get("refused"), fold(self.ordinary.get("text") or "")))
         state = self.ordinary.get("state")
-        self.assertIsInstance(state, dict, "the ordinary answer carries no state block: %s"
+        self.assertIsInstance(state, dict, "the script reads no state document: %s"
                               % fold(json.dumps(sorted(self.ordinary), ensure_ascii=False)))
         self.assertEqual(state.get("surface"), "control_port",
                          "the state block says surface=%r; the windowless host's surface is still the "
@@ -398,13 +394,12 @@ class TheWholePathTest(unittest.TestCase):
         self.assertIs(self.phases.get("refused"), False,
                       "phases was refused on a host with no window (%r): it reads the session's own"
                       " account and needs no view: %s"
-                      % (self.phases.get("refusal") and "refused" or self.phases.get("exit_code"),
-                         fold(self.phases.get("refusal") or self.phases.get("text") or "")))
+                      % (self.phases.get("refused"), fold(self.phases.get("text") or "")))
         self.assertEqual(self.phases.get("exit_code"), 0,
-                         "the phases answer is not green on this host: %r" % self.phases.get("exit_code"))
-        block = self.phases.get("phases")
-        self.assertIsInstance(block, dict, "the phases answer carries no %r block: %s"
-                              % ("phases", fold(json.dumps(sorted(self.phases), ensure_ascii=False))))
+                         "naming phases is not green on this host: %r" % self.phases.get("exit_code"))
+        block = self.phases.get("data")
+        self.assertIsInstance(block, dict, "the phases reading answered no data: %s"
+                              % fold(json.dumps(sorted(self.phases), ensure_ascii=False)))
         self.assertEqual(sorted(block), sorted(declared_phase_names()),
                          "the phases answer and the declaration do not name the same phases: %s"
                          % fold(json.dumps(sorted(block), ensure_ascii=False)))
@@ -420,7 +415,7 @@ class TheWholePathTest(unittest.TestCase):
                                         "%s.calls is negative: %r" % (name, cell.get("calls")))
 
     def test_the_phases_that_only_the_window_thread_advances_read_zero_here(self):
-        block = self.phases.get("phases") or {}
+        block = self.phases.get("data") or {}
         for name in WINDOW_ONLY_PHASES:
             self.assertIn(name, block,
                           "the phases block has no %r cell: %s" % (name,
@@ -440,14 +435,14 @@ class TheWholePathTest(unittest.TestCase):
         for op, answer in sorted(self.refusals.items()):
             with self.subTest(op=op):
                 self.assertIs(answer.get("refused"), True,
-                              "%s was not refused on this host: exit_code=%r refusal=%r"
-                              % (op, answer.get("exit_code"), fold(answer.get("refusal") or "")))
+                              "%s was not refused on this host: exit_code=%r text=%r"
+                              % (op, answer.get("exit_code"), fold(answer.get("text") or "")))
                 self.assertEqual(answer.get("exit_code"), 2,
                                  "%s was refused with exit_code=%r (a refusal is 2)"
                                  % (op, answer.get("exit_code")))
-                self.assertIn(op, answer.get("refusal") or "",
+                self.assertIn(op, answer.get("text") or "",
                               "the refusal line does not name %r: %s"
-                              % (op, fold(answer.get("refusal") or "")))
+                              % (op, fold(answer.get("text") or "")))
 
     def test_stop_lets_the_host_go_and_it_is_really_gone(self):
         self.assertEqual(self.stop_proc.returncode, 0,
@@ -930,13 +925,12 @@ class TheNumberIsHeldUntilThisArmIsDoneTest(unittest.TestCase):
 def block_partition():
     return (
         block("whole-path",
-              "一次真的**起-问-收**：这一块里的 9 条读数都取自同一台宿主（同一个端口、同一条连接"
+              "一次真的**起-问-收**：这一块里的 8 条读数都取自同一台宿主（同一个端口、同一条连接"
               "形状、同一次 stop），所以它们必须同块 —— 分相累计那两条判的就是那台宿主自己那份累计账"
-              "（那条 run_operator version 推过的那几相），而「在表里的那条请求真的跑」这一条拿的是"
-              "同一条端口上那条脚本的答案。它与另外三块的进程、端口、宿主都不相交（本模块不写任何产物）。",
+              "（那一次 version 推过的那几相），而「读数真的读得出来」这一点拿的是同一条端口上那条"
+              "脚本的答案。它与另外三块的进程、端口、宿主都不相交（本模块不写任何产物）。",
               TheWholePathTest.test_the_start_line_carries_the_port_and_the_pid,
-              TheWholePathTest.test_the_port_status_agrees_with_what_start_printed,
-              TheWholePathTest.test_the_ordinary_answer_carries_the_shared_session_state_block,
+              TheWholePathTest.test_a_script_on_this_host_reads_the_shared_session_state_block,
               TheWholePathTest.test_the_host_process_is_the_non_qt_program,
               TheWholePathTest.test_the_phases_answer_is_read_on_a_host_with_no_window,
               TheWholePathTest.test_the_phases_that_only_the_window_thread_advances_read_zero_here,

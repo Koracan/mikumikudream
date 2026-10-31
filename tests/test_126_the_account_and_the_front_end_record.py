@@ -17,6 +17,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 from test_59_window_wiring import run_raw, text_of  # noqa: E402
+from control_port_support import run_code  # noqa: E402
 from test_92_control_port import Port  # noqa: E402
 from test_123_session_state_shape import (  # noqa: E402
     read_declaration_rows as parse_rows, read_declared_cells,
@@ -135,9 +136,8 @@ def state_cells_of_document(document):
     return sorted(str(key) for key in (document or {}))
 
 
-def slice_problems(answer, before_count, after_count):
+def slice_problems(lines, before_count, after_count):
     problems = []
-    lines = answer.get("log")
     if not isinstance(lines, list):
         problems.append("the answer carries no list in its log cell: %r" % (lines,))
         return problems
@@ -188,24 +188,31 @@ class TheTwoAccountsTest(unittest.TestCase):
 class TheAccountThroughTheControlPortTest(unittest.TestCase):
 
     READER_SCRIPT = ("import mmdm\n"
-                     "print('CELL', mmdm.invoke_operator('state')['data']['%s'])\n"
-                     "mmdm.invoke_operator('set_frame', frame=3)['data']\n"
-                     "print('CELL_AFTER', mmdm.invoke_operator('state')['data']['%s'])\n"
+                     "result['cell'] = mmdm.invoke_operator('state')['data']['%s']\n"
+                     "result['log'] = mmdm.invoke_operator('set_frame', frame=3)['log']\n"
+                     "result['cell_after'] = mmdm.invoke_operator('state')['data']['%s']\n"
                      % (COUNT_CELL, COUNT_CELL))
+    ACTING_SCRIPT = "import mmdm\nresult['log'] = mmdm.invoke_operator('set_frame', frame=5)['log']\n"
+    REFUSING_SCRIPT = ("import mmdm\n"
+                       "try:\n"
+                       "    result['log'] = mmdm.invoke_operator('set_frame', frame=-7)['log']\n"
+                       "except Exception as exc:\n"
+                       "    result['error'] = type(exc).__name__\n"
+                       "    result['exit_code'] = getattr(exc, 'exit_code', 1)\n"
+                       "    result['text'] = str(exc)\n")
+    COUNT_SCRIPT = "import mmdm\nresult['count'] = mmdm.invoke_operator('state')['data']['%s']\n" % COUNT_CELL
 
     @classmethod
     def setUpClass(cls):
         cls.port = Port(label="t126-account")
-        cls.open_report = cls.ask({"op": "run_script",
-                                   "script": "import mmdm\n" + door_script(MODEL, MOTION)})
-        cls.reader = cls.ask({"op": "run_script", "script": cls.READER_SCRIPT})
+        cls.open_report = run_code(cls.port.port, "import mmdm\n" + door_script(MODEL, MOTION))
+        cls.reader = run_code(cls.port.port, cls.READER_SCRIPT)
         cls.before = cls.count()
-        cls.acting = cls.ask({"op": "run_script", "script": "import mmdm\nmmdm.invoke_operator('set_frame', frame=5)['data']\n"})
+        cls.acting = run_code(cls.port.port, cls.ACTING_SCRIPT)
         cls.after = cls.count()
-        cls.idle = cls.ask({"op": "run_script", "script": "import mmdm\nnothing = 1 + 1\n"})
+        cls.idle = run_code(cls.port.port, "import mmdm\nnothing = 1 + 1\n")
         cls.after_idle = cls.count()
-        cls.refusing = cls.ask({"op": "run_script", "script": "import mmdm\n"
-                                                            "mmdm.invoke_operator('set_frame', frame=-7)['data']\n"})
+        cls.refusing = run_code(cls.port.port, cls.REFUSING_SCRIPT)
         cls.after_refusing = cls.count()
 
     @classmethod
@@ -213,53 +220,47 @@ class TheAccountThroughTheControlPortTest(unittest.TestCase):
         cls.port.close()
 
     @classmethod
-    def ask(cls, request):
-        return cls.port.ask_json(request)
-
-    @classmethod
     def count(cls):
-        answer = cls.ask({"op": "run_operator", "operator": "state", "context": "invoke"})
-        data = answer.get("data")
-        if not isinstance(data, dict):
-            raise AssertionError("the state operator answered no data: %s" % fold(json.dumps(answer)))
-        return data[COUNT_CELL]
+        answer = run_code(cls.port.port, cls.COUNT_SCRIPT)
+        seen = answer.get("result") or {}
+        if answer.get("status") != "ok" or "count" not in seen:
+            raise AssertionError("the state operator answered no count: %s" % fold(json.dumps(answer)))
+        return seen["count"]
 
     def test_a_script_reads_that_one_count_cell_and_this_runs_own_line(self):
-        fields = {}
-        for line in (self.reader.get("text") or "").splitlines():
-            key, _, value = line.partition(" ")
-            if key.isupper():
-                fields.setdefault(key, []).append(value.strip())
-        cell = fields.get("CELL")
-        after = fields.get("CELL_AFTER")
-        self.assertTrue(cell and after, "the script read no count cell at all: %s"
+        seen = self.reader.get("result") or {}
+        cell = seen.get("cell")
+        after = seen.get("cell_after")
+        self.assertTrue(cell is not None and after is not None, "the script read no count cell at all: %s"
                         % fold(json.dumps(self.reader)))
-        self.assertTrue(int(cell[0]) > 0,
+        self.assertTrue(int(cell) > 0,
                         "the account is empty although several session actions ran - the count cell would"
                         " then count nothing")
-        self.assertEqual(int(after[0]), int(cell[0]) + 1,
-                         "one action that acted moved the count cell from %s to %s" % (cell[0], after[0]))
-        lines = self.reader.get("log") or []
+        self.assertEqual(int(after), int(cell) + 1,
+                         "one action that acted moved the count cell from %s to %s" % (cell, after))
+        lines = seen.get("log") or []
         self.assertEqual(len(lines), 1,
                          "the answer carries %d line(s) for a run that ran exactly one session action: %r"
                          % (len(lines), lines))
 
     def test_the_answer_carries_that_one_line_and_not_the_whole_account(self):
         self.assertTrue(int(self.before) > 1, "the account held %s lines before this run" % self.before)
-        problems = slice_problems(self.acting, self.before, self.after)
+        seen = self.acting.get("result") or {}
+        problems = slice_problems(seen.get("log"), self.before, self.after)
         self.assertEqual(problems, [], "\n".join(problems))
-        self.assertEqual(len(self.acting.get("log") or []), 1, fold(json.dumps(self.acting))[:600])
+        self.assertEqual(len(seen.get("log") or []), 1, fold(json.dumps(self.acting))[:600])
 
     def test_a_refusal_grows_the_account_by_zero_and_carries_no_line(self):
         answer = self.refusing
-        self.assertTrue(answer.get("refused"), fold(json.dumps(answer))[:600])
-        self.assertEqual(answer.get("exit_code"), 2, fold(json.dumps(answer))[:600])
+        seen = answer.get("result") or {}
+        self.assertTrue(seen.get("error"), fold(json.dumps(answer))[:600])
+        self.assertEqual(seen.get("exit_code"), 2, fold(json.dumps(answer))[:600])
         self.assertEqual(int(self.after_refusing), int(self.after_idle),
                          "a refused action grew the session account: %s -> %s"
                          % (self.after_idle, self.after_refusing))
-        self.assertEqual(answer.get("log"), [],
+        self.assertNotIn("log", seen,
                          "a refused action answered with a session-account line: %r"
-                         % (answer.get("log"),))
+                         % (seen.get("log"),))
 
 
 #: 这一族每一行脚本各一个名字：判据点名某一行时点的是它（标签那一格写的是"怎么写的"，不是

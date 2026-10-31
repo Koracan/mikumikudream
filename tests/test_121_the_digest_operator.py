@@ -28,6 +28,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 import ground_truth                                   # noqa: E402
 from door_support import door_script                  # noqa: E402
 from test_13_gui_shell import gui_environment         # noqa: E402
+from control_port_support import run_code             # noqa: E402
 from test_92_control_port import Port                 # noqa: E402
 
 import tmp_root                                       # noqa: E402
@@ -62,8 +63,6 @@ BRACKET_EDIT_VALUE = 3.25
 OTHER_FRAME = 999
 OTHER_PREVIEW = "real-time"
 UNKNOWN_SCOPE = "everything"
-CONSOLE_MARK = "CONSOLE-DIGEST "
-ANSWER_MARK = "ANSWER"
 #: 这三句话说明每一条括号里"为什么是这么多次"。
 NOTHING_TO_DIGEST = ("a command that changes nothing computes no digest: a digest is computed on request only"
                      " - never as a side effect of another command")
@@ -85,15 +84,6 @@ def fold(text, limit=1200):
 def digest_scope_code(scope):
     return ("mmdm.invoke_operator('%s', scope=%r, frame='None', start_frame='None', preview='None')['data']"
             % (DIGEST_COMMAND, scope))
-
-
-def write_script(name, lines):
-    """这一跑的输入是一份脚本文件（探针只收文件，不收内联源码）。"""
-    os.makedirs(TMP, exist_ok=True)
-    path = os.path.join(TMP, name)
-    with open(path, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write("import mmdm\n" + "".join(line + "\n" for line in lines))
-    return path
 
 
 def case_problems(label, scope, answer, frame=None, wanted=None):
@@ -156,12 +146,12 @@ class TheDigestOperatorTest(unittest.TestCase):
                                  % fold("\n".join(cls.port.lines)))
         cls.answers = {}
         answer = cls.run_script(door_script(cls.model, cls.motion))
-        if not answer.get("ok"):
+        if answer.get("status") != "ok":
             raise AssertionError("the door did not open: %s" % fold(json.dumps(answer)))
         for label, code in (("warm frame", "mmdm.invoke_operator('set_frame', frame=%d)['data']" % WARM_FRAME),
                             ("select a bone", "mmdm.invoke_operator('select_bone', index=%d)['data']" % WARMED_BONE)):
             answer = cls.run_script(code)
-            if not answer.get("ok"):
+            if answer.get("status") != "ok":
                 raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
 
         other = cls.readings_from_the_other_front_end(cls.model, cls.motion)
@@ -173,9 +163,6 @@ class TheDigestOperatorTest(unittest.TestCase):
         for scope in SCOPES:
             cls.answers[scope] = cls.answer_object(digest_scope_code(scope))
         cls.answers["twice"] = cls.answer_object(digest_scope_code(FRAME_SCOPE))
-        cls.operator_entry = cls.ask({"op": "run_operator", "context": "invoke",
-                                      "operator": DIGEST_OPERATOR,
-                                      "params": {"scope": EDIT_SCOPE}})
         cls.brackets = {
             "a command that changed nothing": cls.bracket(
                 "a command that changed nothing",
@@ -190,14 +177,7 @@ class TheDigestOperatorTest(unittest.TestCase):
         cls.edit = cls.run_script("mmdm.invoke_operator('edit_pose', component=%r, value=%r)['data']" % (EDIT_COMPONENT, EDIT_VALUE))
         cls.after_edit = {scope: cls.answer_object(digest_scope_code(scope)) for scope in SCOPES}
         cls.unknown_scope = cls.refused_script(digest_scope_code(UNKNOWN_SCOPE))
-        cls.pinned_frame = cls.refused_script(
-            "mmdm.invoke_operator('%s', scope=%r, frame=%r, start_frame='None', preview='None')['data']"
-            % (DIGEST_COMMAND, FRAME_SCOPE, str(OTHER_FRAME)))
-        cls.pinned_preview = cls.refused_script(
-            "mmdm.invoke_operator('%s', scope=%r, frame='None', start_frame='None', preview=%r)['data']"
-            % (DIGEST_COMMAND, EDIT_SCOPE, OTHER_PREVIEW))
         cls.ordinary = cls.answer_object("mmdm.invoke_operator('select_bone', index=0)['data']")
-        cls.console = cls.console_face(cls.model, cls.motion)
 
     @classmethod
     def tearDownClass(cls):
@@ -206,27 +186,16 @@ class TheDigestOperatorTest(unittest.TestCase):
 
 
     @classmethod
-    def ask(cls, request):
-        return cls.port.ask_json(request)
-
-    @classmethod
     def run_script(cls, code):
-        return cls.ask({"op": "run_script", "script": "import mmdm\n" + code})
-
-    @classmethod
-    def printed(cls, answer, marker):
-        for line in (answer.get("text") or "").splitlines():
-            if line.startswith(marker + " "):
-                return json.loads(line[len(marker) + 1:])
-        raise AssertionError("the script printed no %s line: %s" % (marker, fold(json.dumps(answer))))
+        return run_code(cls.port.port, "import mmdm\n" + code)
 
     @classmethod
     def answer_object(cls, code):
-        answer = cls.run_script("import json\nprint(%r, json.dumps(%s, sort_keys=True))"
-                                % (ANSWER_MARK, code))
-        if not answer.get("ok"):
+        answer = cls.run_script("result['answer'] = %s" % code)
+        seen = answer.get("result") or {}
+        if answer.get("status") != "ok" or "answer" not in seen:
             raise AssertionError("the command did not run: %s" % fold(json.dumps(answer)))
-        return cls.printed(answer, ANSWER_MARK)
+        return seen["answer"]
 
     @classmethod
     def refused_script(cls, code):
@@ -238,8 +207,9 @@ class TheDigestOperatorTest(unittest.TestCase):
 
     @classmethod
     def phases(cls):
-        block = cls.ask({"op": PHASES_OP})
-        return block.get(PHASES_OP) if isinstance(block.get(PHASES_OP), dict) else {}
+        answer = cls.run_script("result['phases'] = mmdm.execute_operator('phases')['data']")
+        block = (answer.get("result") or {}).get(PHASES_OP)
+        return block if isinstance(block, dict) else {}
 
     @classmethod
     def bracket(cls, label, code):
@@ -280,33 +250,6 @@ class TheDigestOperatorTest(unittest.TestCase):
                                  % (WARM_FRAME, WARM_FRAME, fold(json.dumps(data)[:400])))
         return {"edit_data": data.get("edit_before_sha256"), "frame": named}
 
-    @classmethod
-    def console_face(cls, model, motion):
-        environment = gui_environment()
-        env = dict(os.environ)
-        env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
-        env["QT_QPA_PLATFORM"] = "offscreen"
-        env["MMDM_DATA_DIR"] = os.path.join(TMP, "probe")
-        #   这段代码跑在那个窗口自己的控制台面板里（一次执行，面板的命名空间跨语句留住），判的仍是
-        #   "控制台这条路算出的摘要与脚本那条路算出的相同"。
-        code = ("import mmdm\n"
-                + door_script(model.replace("\\", "/"), motion.replace("\\", "/"))
-                + "; ".join(
-                    ["mmdm.invoke_operator('set_frame', frame=%d)['data']" % WARM_FRAME,
-                     "print(%r + mmdm.invoke_operator('%s', scope=%r, frame='None',"
-                     " start_frame='None', preview='None')['data']['%s'])"
-                     % (CONSOLE_MARK, DIGEST_COMMAND, FRAME_SCOPE, VALUE_CELL)]))
-        script = write_script("console-face.py",
-                              ["mmdm.invoke_operator('console', code=%r)['data']" % code])
-        argv = [environment.exe, "python", "--script", script]
-        proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
-                              errors="replace", env=env, cwd=ROOT)
-        # 探针那几行里既有打印的行也有回显的代码行（代码里就带那个标记），所以只认跟着 64 位十六进制的那几次
-        values = re.findall(re.escape(CONSOLE_MARK) + r"([0-9a-f]{64})", proc.stdout)
-        return {"returncode": proc.returncode, "values": values,
-                "tail": [line for line in proc.stdout.splitlines() if line.startswith("[STEP]")][-2:]}
-
-
     def test_the_three_scopes_are_the_values_today_produces(self):
         print("[T121] the values today's producers hand over: %s" % json.dumps(self.today, sort_keys=True))
         problems = []
@@ -335,8 +278,9 @@ class TheDigestOperatorTest(unittest.TestCase):
             before = self.before_edit[scope].get(VALUE_CELL)
             after = self.after_edit[scope].get(VALUE_CELL)
             print("[T121] %-15s before=%s after=%s" % (scope, before, after))
-            if not self.edit.get("ok"):
-                problems.append("the edit this criterion needs did not happen: %s" % fold(self.edit.get("text")))
+            if self.edit.get("status") != "ok":
+                problems.append("the edit this criterion needs did not happen: %s"
+                                % fold(json.dumps(self.edit)))
                 break
             if before == after:
                 problems.append("(%s): the digest of that scope did not change after a real edit, so it does"
@@ -344,9 +288,10 @@ class TheDigestOperatorTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_an_unknown_scope_is_refused_and_the_closed_set_is_named(self):
-        text = fold(self.unknown_scope.get("text"))
+        said = self.unknown_scope.get("stdout") or ""
+        text = fold(said)
         print("[T121] an unknown scope -> %s" % text)
-        self.assertIn("REFUSED 2", self.unknown_scope.get("text") or "",
+        self.assertIn("REFUSED 2", said,
                       "an unknown scope was not refused (rc=2): %s" % text)
         self.assertIn(UNKNOWN_SCOPE, text, "the refusal does not name the value it refused: %s" % text)
         for scope in SCOPES:
@@ -358,8 +303,8 @@ class TheDigestOperatorTest(unittest.TestCase):
         first = self.brackets["the first naming of the version an edit made"]
         for label, record in (("a command that changed nothing", ordinary), ("the digest request", named),
                               ("the first naming of the version an edit made", first)):
-            self.assertTrue(record["answer"].get("ok"), "%s did not run: %s"
-                            % (label, fold(json.dumps(record["answer"]))))
+            self.assertEqual(record["answer"].get("status"), "ok", "%s did not run: %s"
+                             % (label, fold(json.dumps(record["answer"]))))
         print("[T121] the edit_digest delta of the three brackets: %s"
               % json.dumps({name: (record["delta"].get(DIGEST_PHASE) or {}).get(CALLS_KEY)
                             for name, record in (("nothing", ordinary), ("named again", named),

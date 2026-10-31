@@ -23,6 +23,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 import ground_truth                                   # noqa: E402
 from door_support import door_script                  # noqa: E402
+from control_port_support import run_code             # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow   # noqa: E402
 from api_json_support import operator_face  # noqa: E402
 from test_123_session_state_shape import (             # noqa: E402
@@ -46,7 +47,6 @@ ACTIONS = (("select_bone", {"index": "2"}), ("set_frame", {"frame": "5"}))
 WARM_BONE = 0
 WARM_FRAME = 5
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
-ANSWER_MARK = "ANSWER"
 
 
 def read(path):
@@ -152,16 +152,6 @@ def quiet_phases(working=None, exact=None):
     return wanted
 
 
-def same_cells_problems(label, one, other, names, left, right):
-    problems = []
-    for name in names:
-        if one.get(name) != other.get(name):
-            problems.append("%s: the %s answer says %s=%r and the %s answer says %r - the two faces run the"
-                            " same one implementation, so the cells this request named cannot be two"
-                            " different readings" % (label, left, name, one.get(name), right, other.get(name)))
-    return problems
-
-
 class TheReadingDeclarationIsOneTableTest(unittest.TestCase):
 
     @classmethod
@@ -224,26 +214,18 @@ class TheReadingsAnswerThroughTheOperatorFaceTest(unittest.TestCase):
         if cls.port.port is None:
             raise AssertionError("the host opened no control port at all: %s"
                                  % fold(" | ".join(cls.port.lines)))
-        cls.empty = {"operator": cls.operator_answer("state"),
-                     "script": cls.script_face_answer(cls.script_face_call("state"))}
+        cls.empty_state = cls.operator_answer("state")
         cls.load(cls.model, cls.motion)
         cls.run_script("mmdm.invoke_operator('select_bone', index=%d)['data']\nmmdm.invoke_operator('set_frame', frame=%d)['data']"
                        % (WARM_BONE, WARM_FRAME))
-        cls.script_face = {}
         cls.readings = {}
         for reading in cls.names:
             params = cls.params_of(reading)
             about_a_frame = params.get(DIGEST_SCOPE_PARAM) == ABOUT_A_FRAME_SCOPE
             cls.readings[reading] = cls.bracket(reading, reading, params, about_a_frame)
-            if reading == STATE_READING:
-                cls.script_face[reading] = cls.script_face_answer(cls.script_face_call(reading))
         cls.about_a_frame = cls.bracket("digest (about a frame)", "digest",
                                         cls.params_of("digest", ABOUT_A_FRAME_SCOPE), True)
         cls.actions = dict((name, cls.bracket(name, name, params, False)) for name, params in ACTIONS)
-        for reading in cls.names:
-            if reading in cls.script_face:
-                continue
-            cls.script_face[reading] = cls.script_face_answer(cls.script_face_call(reading))
 
     @classmethod
     def tearDownClass(cls):
@@ -252,17 +234,13 @@ class TheReadingsAnswerThroughTheOperatorFaceTest(unittest.TestCase):
 
 
     @classmethod
-    def ask(cls, request):
-        return cls.port.ask_json(request)
-
-    @classmethod
     def run_script(cls, code):
-        return cls.ask({"op": "run_script", "script": "import mmdm\n" + code})
+        return run_code(cls.port.port, "import mmdm\n" + code)
 
     @classmethod
     def load(cls, model, motion):
         answer = cls.run_script(door_script(model, motion))
-        if answer.get("exit_code") != 0:
+        if answer.get("status") != "ok":
             raise AssertionError("the fixtures did not load: %s" % fold(json.dumps(answer)))
 
     @classmethod
@@ -272,39 +250,23 @@ class TheReadingsAnswerThroughTheOperatorFaceTest(unittest.TestCase):
         return dict((name, scope if name == DIGEST_SCOPE_PARAM else "None") for name in names)
 
     @classmethod
-    def printed(cls, answer, marker):
-        for line in (answer.get("text") or "").splitlines():
-            if line.startswith(marker + " "):
-                return json.loads(line[len(marker) + 1:])
-        raise AssertionError("the script printed no %s line: %s" % (marker, fold(json.dumps(answer))))
-
-    @classmethod
-    def script_face_call(cls, reading):
-        params = cls.params_of(reading)
-        rendered = "".join(", %s=%r" % (name, params[name]) for name in sorted(params))
-        return "mmdm.invoke_operator(%r%s)['data']" % (reading, rendered)
-
-    @classmethod
-    def script_face_answer(cls, call):
-        answer = cls.run_script("import json\nprint(%r, json.dumps(%s, sort_keys=True))"
-                                % (ANSWER_MARK, call))
-        return cls.printed(answer, ANSWER_MARK)
-
-    @classmethod
     def operator_answer(cls, reading, params=None):
-        answer = cls.ask({"op": "run_operator", "operator": reading, "params": params or {},
-                          "context": "invoke"})
-        if answer.get("exit_code") != 0:
+        answer = cls.run_script("result['answer'] = mmdm.invoke_operator(%r, **%r)\n"
+                                "result['state'] = mmdm.invoke_operator('state')['data']\n"
+                                % (reading, params or {}))
+        seen = answer.get("result") or {}
+        if answer.get("status") != "ok" or "answer" not in seen:
             raise AssertionError("the operator %s did not run: %s" % (reading, fold(json.dumps(answer))))
-        data = answer.get("data")
+        data = (seen.get("answer") or {}).get("data")
         if not isinstance(data, dict):
             raise AssertionError("the operator %s answered no data cell at all: %s"
                                  % (reading, fold(json.dumps(answer))))
-        return {"answer": answer, "cells": sorted(data), "data": data}
+        return {"answer": seen, "cells": sorted(data), "data": data, "state": seen.get("state") or {}}
 
     @classmethod
     def calls(cls):
-        block = cls.ask({"op": PHASES_OP}).get(PHASES_OP) or {}
+        answer = cls.run_script("result['phases'] = mmdm.execute_operator('phases')['data']")
+        block = (answer.get("result") or {}).get(PHASES_OP) or {}
         return dict((name, (reading or {}).get(CALLS_KEY)) for name, reading in block.items())
 
     @classmethod
@@ -317,8 +279,8 @@ class TheReadingsAnswerThroughTheOperatorFaceTest(unittest.TestCase):
         record = {"label": label, "reading": reading, "params": params, "about_a_frame": about_a_frame,
                   "operator": found, "delta": delta}
         print("[T125] bracket %s: %s" % (label, json.dumps(params, sort_keys=True)))
-        print("[T125]   exit_code=%r cells=%s"
-              % (found["answer"].get("exit_code"), json.dumps(found["cells"])))
+        print("[T125]   ran=%r cells=%s"
+              % ("answer" in found["answer"], json.dumps(found["cells"])))
         print("[T125]   %s" % json.dumps(dict((name, reading[CALLS_KEY])
                                               for name, reading in sorted(delta.items())
                                               if reading[CALLS_KEY])))
@@ -332,13 +294,9 @@ class TheReadingsAnswerThroughTheOperatorFaceTest(unittest.TestCase):
 
 
     def test_the_state_reading_answers_on_a_session_with_nothing_loaded(self):
-        operator = self.empty["operator"]
-        script_face = self.empty["script"]
-        print("[T125] an empty session: the operator says has_session=%r and the script face says %r"
-              % (operator["data"].get("has_session"), script_face.get("has_session")))
-        self.assertEqual(operator["cells"], sorted(script_face),
-                         "the state reading answers a different document on a session with nothing loaded than"
-                         " the script face does: %r vs %r" % (operator["cells"], sorted(script_face)))
+        operator = self.empty_state
+        print("[T125] an empty session: the operator says has_session=%r"
+              % (operator["data"].get("has_session"),))
         #   票 04：程序一起来就有一份空工程，所以"什么都没装载"今天是"有会话、0 份模型、没有当前模型"，
         #   不再是"没有会话"（那件事只留给命令行不带会话的场合）。
         self.assertIs(operator["data"].get("has_session"), True,
@@ -449,30 +407,16 @@ class TheReadingsAnswerThroughTheOperatorFaceTest(unittest.TestCase):
                          "the digest answered another scope than the one this request named: %s"
                          % json.dumps(about["operator"]["data"])[:400])
 
-    def test_the_script_face_and_the_operator_face_answer_the_same_cells(self):
+    def test_the_state_document_never_carries_a_named_family(self):
         problems = []
         for reading in self.names:
-            record = self.readings[reading]
-            names = family_cells(self.owners, self.table, reading, record["about_a_frame"])
-            self.assertTrue(names, "this criterion has nothing to compare for %s" % reading)
-            here = record["operator"]["data"]
-            other = self.script_face[reading]
-            print("[T125] %s: the operator face %s | the script face %s"
-                  % (reading, json.dumps(dict((name, here.get(name)) for name in names)),
-                     json.dumps(dict((name, other.get(name)) for name in names))))
-            problems += same_cells_problems(reading, here, other, names, "operator", "script")
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_envelope_state_never_carries_a_named_family(self):
-        problems = []
-        for reading in self.names:
-            envelope = self.readings[reading]["operator"]["answer"].get("state") or {}
-            problems += reading_answer_problems("the envelope state of the %s request" % reading,
-                                                sorted(envelope), self.base, self.owners, self.table)
+            state = self.readings[reading]["operator"]["state"]
+            problems += reading_answer_problems("the state document after the %s request" % reading,
+                                                sorted(state), self.base, self.owners, self.table)
         for name, record in sorted(self.actions.items()):
-            envelope = record["operator"]["answer"].get("state") or {}
-            problems += reading_answer_problems("the envelope state of the %s request" % name,
-                                                sorted(envelope), self.base, self.owners, self.table)
+            state = record["operator"]["state"]
+            problems += reading_answer_problems("the state document after the %s request" % name,
+                                                sorted(state), self.base, self.owners, self.table)
         self.assertEqual(problems, [], "\n".join(problems))
 
 

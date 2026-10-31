@@ -45,6 +45,7 @@ from test_28_gui_screenshot import png_ihdr, png_pixels  # noqa: E402
 #   那批灰格与它那条门槛只有一处口径（tests/test_152 的 [T152-overlays] 那一族），这里借它。
 from test_152_one_command_one_png import FLOOR_BAND, MIN_GRID_PIXELS, floor_grey  # noqa: E402
 from door_support import door_script  # noqa: E402
+from control_port_support import run_code             # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
 import hashing  # noqa: E402
@@ -94,14 +95,13 @@ def out_path(name):
     return os.path.join(TMP, name)
 
 
-def run_operator(port, name, params):
-    """控制端口那条路（run_operator, context=invoke）。"""
-    return port.ask_json({"op": "run_operator", "operator": name, "context": "invoke",
-                          "params": dict(params)})
+def the_entry(port, name, params=None):
+    """One module entry, named by the script; the session state comes back with it."""
+    return entry_answer(port, name, params)
 
 
 def run_script(port, code):
-    return port.ask_json({"op": "run_script", "script": "import mmdm\n" + code})
+    return run_code(port.port, "import mmdm\n" + code)
 
 
 def camera_script(path):
@@ -162,23 +162,16 @@ def world_problems(label, after):
 
 
 def product_problems(label, answer, path):
-    """答案按算子的输出登记了那个文件，而且那几格与盘上那份逐项对得上 -> [问题]。"""
+    """这一条请求跑完了，而且它被点名的那份文件真的落在盘上 -> [问题]。"""
     problems = []
-    outputs = answer.get("outputs")
-    if not isinstance(outputs, list) or len(outputs) != 1:
-        return ["%s: the answer registers %r product(s) (this request writes exactly one PNG)"
-                % (label, outputs if not isinstance(outputs, list) else len(outputs))]
-    entry = outputs[0] or {}
-    if entry.get("path") != path:
-        problems.append("%s: the answer names %r and this run asked for %r"
-                        % (label, entry.get("path"), path))
+    if answer.get("exit_code") != 0:
+        return ["%s: the request was refused: %s" % (label, fold(json.dumps(answer)))]
     if not os.path.isfile(path):
-        return problems + ["%s: %s is not on disk at all" % (label, path)]
-    if int(entry.get("bytes") or -1) != os.path.getsize(path):
-        problems.append("%s: the answer says %r bytes and the file is %d"
-                        % (label, entry.get("bytes"), os.path.getsize(path)))
-    if str(entry.get("sha256") or "").lower() != sha256_of(path):
-        problems.append("%s: the answer's sha256 is not the digest of the file it wrote" % label)
+        return ["%s: %s is not on disk at all" % (label, path)]
+    width, height, _depth, _colour = png_ihdr(path)
+    if (width, height) != CANVAS:
+        problems.append("%s: the picture is %dx%d and this host's canvas pair is %dx%d"
+                        % (label, width, height, CANVAS[0], CANVAS[1]))
     return problems
 
 
@@ -203,6 +196,28 @@ def same_picture_problems(label, left, right):
 # ============================ 一、那一条请求：结果、像素、不动任何一格 ============================
 
 
+def entry_answer(port, name, params=None, entry="invoke_operator", with_state=True):
+    """One module entry named once by the script; the cells below are what that script saw."""
+    code = ("try:\n"
+            "    result['answer'] = mmdm.%s(%r, **%r)\n"
+            "except Exception as exc:\n"
+            "    result['error'] = type(exc).__name__\n"
+            "    result['exit_code'] = getattr(exc, 'exit_code', 1)\n"
+            "    result['text'] = str(exc)\n" % (entry, name, dict(params or {})))
+    if with_state:
+        code += "result['state'] = mmdm.invoke_operator('state')['data']\n"
+    seen = (run_code(port.port, "import mmdm\n" + code) or {}).get("result") or {}
+    if "answer" in seen:
+        log = seen["answer"].get("log") or []
+        return {"ok": True, "exit_code": 0, "refused": False, "log": log,
+                "text": "\n".join(str(line) for line in log), "data": seen["answer"].get("data"),
+                "state": seen.get("state") or {}}
+    return {"ok": False, "exit_code": seen.get("exit_code"), "refused": seen.get("exit_code") == 2,
+            "error": seen.get("error"), "log": [], "text": str(seen.get("text") or ""),
+            "state": seen.get("state") or {}}
+
+
+
 class TheSessionWayWritesOneFrameTest(unittest.TestCase):
     """一台后台宿主上：装好模型与动作、擦到某一帧，一条请求出这一帧的一张 PNG。"""
 
@@ -216,39 +231,39 @@ class TheSessionWayWritesOneFrameTest(unittest.TestCase):
         loaded = run_script(cls.port, door_script(model_path(), motion_path())
                             + camera_script(motion_path())
                             + "mmdm.invoke_operator('set_frame', frame=%d)\n" % FRAME)
-        if not loaded.get("ok"):
+        if loaded.get("status") != "ok":
             raise AssertionError("the fixture never got loaded, so every arm below spins on nothing: %s"
                                  % fold(json.dumps(loaded)))
 
         #   这一条请求**前后**各读一次（夹得越紧，"它没动谁"这话越说得清）：状态那个括号与身份
         #   那个括号各是一个，中间不许有别的事。
-        cls.state_before = state_of(run_operator(cls.port, "state", {}))
+        cls.state_before = state_of(the_entry(cls.port, "state", {}))
         cls.first_path = out_path("the-current-frame.png")
-        cls.first = run_operator(cls.port, "render_frame", {"output": cls.first_path})
-        cls.state_after = state_of(run_operator(cls.port, "state", {}))
-        cls.appearance_before = state_of(run_operator(cls.port, "appearance", {}))
+        cls.first = the_entry(cls.port, "render_frame", {"output": cls.first_path})
+        cls.state_after = state_of(the_entry(cls.port, "state", {}))
+        cls.appearance_before = state_of(the_entry(cls.port, "appearance", {}))
         cls.repeated_path = out_path("the-same-request-again.png")
-        cls.repeated = run_operator(cls.port, "render_frame", {"output": cls.repeated_path})
-        cls.appearance_after = state_of(run_operator(cls.port, "appearance", {}))
+        cls.repeated = the_entry(cls.port, "render_frame", {"output": cls.repeated_path})
+        cls.appearance_after = state_of(the_entry(cls.port, "appearance", {}))
 
         #   两臂之差：另一帧、另一支带相机的动作、以及**编辑器相机**转过之后的那一臂（它排在最后：
         #   导航过之后会话的视图相机就是编辑器那一台，动作里那台不再赢）。
-        run_operator(cls.port, "set_frame", {"frame": OTHER_FRAME})
+        the_entry(cls.port, "set_frame", {"frame": OTHER_FRAME})
         cls.other_frame_path = out_path("the-other-frame.png")
-        cls.other_frame = run_operator(cls.port, "render_frame", {"output": cls.other_frame_path})
-        run_operator(cls.port, "set_frame", {"frame": FRAME})
-        run_operator(cls.port, "open_camera", {"path": os.path.join(FIXTURES, OTHER_MOTION + ".vmd")})
-        run_operator(cls.port, "set_frame", {"frame": FRAME})
+        cls.other_frame = the_entry(cls.port, "render_frame", {"output": cls.other_frame_path})
+        the_entry(cls.port, "set_frame", {"frame": FRAME})
+        the_entry(cls.port, "open_camera", {"path": os.path.join(FIXTURES, OTHER_MOTION + ".vmd")})
+        the_entry(cls.port, "set_frame", {"frame": FRAME})
         cls.other_camera_path = out_path("another-camera.png")
-        cls.other_camera = run_operator(cls.port, "render_frame", {"output": cls.other_camera_path})
-        run_operator(cls.port, "open_camera", {"path": os.path.join(FIXTURES, MOTION + ".vmd")})
-        run_operator(cls.port, "set_frame", {"frame": FRAME})
+        cls.other_camera = the_entry(cls.port, "render_frame", {"output": cls.other_camera_path})
+        the_entry(cls.port, "open_camera", {"path": os.path.join(FIXTURES, MOTION + ".vmd")})
+        the_entry(cls.port, "set_frame", {"frame": FRAME})
         cls.before_the_navigation_path = out_path("before-the-navigation.png")
-        cls.before_the_navigation = run_operator(cls.port, "render_frame",
+        cls.before_the_navigation = the_entry(cls.port, "render_frame",
                                                  {"output": cls.before_the_navigation_path})
-        run_operator(cls.port, "move_camera", {"gesture": "orbit", "dx": "40", "dy": "-20"})
+        the_entry(cls.port, "move_camera", {"gesture": "orbit", "dx": "40", "dy": "-20"})
         cls.editor_camera_path = out_path("editor-camera-moved.png")
-        cls.editor_camera = run_operator(cls.port, "render_frame", {"output": cls.editor_camera_path})
+        cls.editor_camera = the_entry(cls.port, "render_frame", {"output": cls.editor_camera_path})
 
     @classmethod
     def tearDownClass(cls):
@@ -262,7 +277,7 @@ class TheSessionWayWritesOneFrameTest(unittest.TestCase):
                          % (label, fold(json.dumps(answer))))
         return answer
 
-    def test_the_request_wrote_the_file_the_answer_registers(self):
+    def test_the_request_wrote_the_file_it_was_asked_for(self):
         print("[T153] the answer: %s" % fold(answer_text(self.first), 500))
         self.answer("the session way", self.first)
         problems = product_problems("the session way", self.first, self.first_path)
@@ -337,14 +352,14 @@ class TheSessionsDisplaySwitchesReachThePictureTest(unittest.TestCase):
             raise AssertionError("the background host opened no control port at all")
         loaded = run_script(cls.port, door_script(model_path(), motion_path())
                             + "mmdm.invoke_operator('set_frame', frame=%d)\n" % FRAME)
-        if not loaded.get("ok"):
+        if loaded.get("status") != "ok":
             raise AssertionError("the fixture never got loaded, so this arm spins on nothing: %s"
                                  % fold(json.dumps(loaded)))
         cls.grid_on_path = out_path("display-grid-on.png")
-        cls.grid_on = run_operator(cls.port, "render_frame", {"output": cls.grid_on_path})
-        cls.switched = run_operator(cls.port, "render_display", {"grid": "off"})
+        cls.grid_on = the_entry(cls.port, "render_frame", {"output": cls.grid_on_path})
+        cls.switched = the_entry(cls.port, "render_display", {"grid": "off"})
         cls.grid_off_path = out_path("display-grid-off.png")
-        cls.grid_off = run_operator(cls.port, "render_frame", {"output": cls.grid_off_path})
+        cls.grid_off = the_entry(cls.port, "render_frame", {"output": cls.grid_off_path})
 
     @classmethod
     def tearDownClass(cls):
@@ -396,13 +411,13 @@ class TheRenderDeviceCellTest(unittest.TestCase):
         if cls.port.port is None:
             raise AssertionError("the background host opened no control port at all")
         run_script(cls.port, door_script(model_path()))
-        cls.before = state_of(run_operator(cls.port, "state", {}))
-        cls.on_the_cpu = run_operator(cls.port, "set_render_device", {"device": "cpu"})
-        cls.after_cpu = state_of(run_operator(cls.port, "state", {}))
-        cls.the_gpu = run_operator(cls.port, "set_render_device", {"device": "gpu"})
-        cls.after_gpu = state_of(run_operator(cls.port, "state", {}))
-        cls.a_name_nobody_knows = run_operator(cls.port, "set_render_device", {"device": "metal"})
-        cls.after_unknown = state_of(run_operator(cls.port, "state", {}))
+        cls.before = state_of(the_entry(cls.port, "state", {}))
+        cls.on_the_cpu = the_entry(cls.port, "set_render_device", {"device": "cpu"})
+        cls.after_cpu = state_of(the_entry(cls.port, "state", {}))
+        cls.the_gpu = the_entry(cls.port, "set_render_device", {"device": "gpu"})
+        cls.after_gpu = state_of(the_entry(cls.port, "state", {}))
+        cls.a_name_nobody_knows = the_entry(cls.port, "set_render_device", {"device": "metal"})
+        cls.after_unknown = state_of(the_entry(cls.port, "state", {}))
 
     @classmethod
     def tearDownClass(cls):
@@ -451,7 +466,7 @@ class TheProjectFileDoesNotCarryTheCellTest(unittest.TestCase):
                                + "mmdm.invoke_operator('save_project', path=%r)\n" % cls.project)
         cls.reopened = run_script(cls.port, "mmdm.invoke_operator('open_project', path=%r)\n"
                                             % cls.project)
-        cls.after = state_of(run_operator(cls.port, "state", {}))
+        cls.after = state_of(the_entry(cls.port, "state", {}))
 
     @classmethod
     def tearDownClass(cls):
@@ -460,8 +475,8 @@ class TheProjectFileDoesNotCarryTheCellTest(unittest.TestCase):
             port.close()
 
     def test_the_saved_project_carries_no_render_device_cell(self):
-        self.assertTrue(self.saved.get("ok"), "the project was never saved: %s"
-                        % fold(json.dumps(self.saved)))
+        self.assertEqual(self.saved.get("status"), "ok", "the project was never saved: %s"
+                         % fold(json.dumps(self.saved)))
         self.assertTrue(os.path.isfile(self.project), "%s was not written" % self.project)
         with open(self.project, encoding="utf-8") as handle:
             document = json.load(handle)
@@ -534,7 +549,7 @@ class TheSessionWayRefusesTheHeadlessParametersTest(unittest.TestCase):
             target = out_path("must-not-be-written-%s.png" % name)
             if os.path.isfile(target):
                 os.remove(target)
-            cls.arms[name] = (run_operator(cls.port, "render_frame",
+            cls.arms[name] = (the_entry(cls.port, "render_frame",
                                            {"output": target, name: value}), target)
 
     @classmethod
@@ -550,7 +565,7 @@ class TheSessionWayRefusesTheHeadlessParametersTest(unittest.TestCase):
                 self.assertEqual(answer.get("exit_code"), 2,
                                  "--%s belongs to the headless way, so the session way refuses it by"
                                  " name (exit code 2): %s" % (name, fold(json.dumps(answer))))
-                self.assertIn("--" + name, answer_text(answer) + str(answer.get("refusal") or ""),
+                self.assertIn("--" + name, answer_text(answer),
                               "the refusal does not name --%s: %s"
                               % (name, fold(answer_text(answer))))
                 self.assertFalse(os.path.isfile(target),
@@ -600,10 +615,10 @@ class TheCriterionCanGoRedTest(unittest.TestCase):
             raise AssertionError("the background host opened no control port at all")
         run_script(cls.port, door_script(model_path()))
         run_script(cls.port, "mmdm.invoke_operator('set_frame', frame=%d)\n" % FRAME)
-        cls.state = state_of(run_operator(cls.port, "state", {}))
-        cls.appearance = state_of(run_operator(cls.port, "appearance", {}))
+        cls.state = state_of(the_entry(cls.port, "state", {}))
+        cls.appearance = state_of(the_entry(cls.port, "appearance", {}))
         cls.target = out_path("the-counter-proof-frame.png")
-        cls.answer = run_operator(cls.port, "render_frame", {"output": cls.target})
+        cls.answer = the_entry(cls.port, "render_frame", {"output": cls.target})
 
     @classmethod
     def tearDownClass(cls):

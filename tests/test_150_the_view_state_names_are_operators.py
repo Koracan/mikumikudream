@@ -11,10 +11,8 @@
     闭集那几格 / 哪条路履行它，以及这一条自己的路与它要的那几位上下文。期望值是这一票的口径（人写
     在这份文件里），不是被测实现自己报的 —— 出口里少一格、多一格、闭集里少一个名字都红并点名那一格。
 
-二、同一个请求两条路同码同句：一台离屏窗口上，同一条请求经控制端口（run_operator 那一面）
-    与经同一个进程里的 Python 出口（mmdm.invoke_operator）各问一次 —— 退出码相同、那一句话
-    逐字相同。给不出来的那八种各问一遍（什么都没给 / 缺数值参数 / 缺手势 / 闭集外 / 手势与参数不搭 /
-    滚 0 格），于是"同一件拒绝在两个前端上是一句话"是可读的。
+二、给不出来的那八种各问一遍（什么都没给 / 缺数值参数 / 缺手势 / 闭集外 / 手势与参数不搭 /
+    滚 0 格）：每一条都是一次具名拒绝，退出码 2，而且拒绝那一句话不是空的。
 
 三、真的做出来了：经端口做完之后这一跑自己的读数跟着动。语言那一条读答案数据那一半里的
     language / before（连问两次，第二次的 before 就是第一次的结果）；面板那一条连问两次
@@ -40,7 +38,7 @@ test_126 的逐 op 读数判，而"这几条路落在算子上、并且那件事
 
 # WINDOW-MODULE: 本模块起一次窗口进程（一台离屏窗口的控制端口）：三条算子里有一条只住在界面层那一半
 #   （set_language），而"这一版有没有这条算子"是链接期的事实 —— 那一条只在链接了那一层的程序里问得到。
-#   同一个进程还给出"端口那条路"与"Python 出口那条路"两份答复（同码同句那一半）。
+#   三条算子都经同一条模块入口问（脚本自己点名那一条）。
 票 18 削过：三条把摘掉一个参数、换一个类型、改一个闭集取值、换码、换一句话的合成读数喂回判定函数的反证，靠弄坏内部写法才红（裁定 A），坏法记成票面一次注入。重新立的条件：出口里出现一格「这张参数表是哪一版声明的」。
 """
 import json
@@ -56,6 +54,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 import hashing                                    # noqa: E402 —— sha256 那一份实现（全仓只有这一份）
 import tmp_root                                   # noqa: E402
+from control_port_support import run_code          # noqa: E402
 from test_92_control_port import Port             # noqa: E402 —— 控制端口那条缝的客户端只有这一份
 from door_support import door                     # noqa: E402 —— 开场那几次调用的顺序只有那一处
 from api_json_support import operator_face        # noqa: E402 —— 机读出口那个取数口只有那一处
@@ -165,27 +164,6 @@ def table_problems(faces, expected=None):
     return problems
 
 
-def same_answer_problems(port_answer, script_answer, label):
-    """同一个请求两条路的答复：退出码相同、那一句话逐字相同 -> [点名的行]（空 = 一致）。"""
-    problems = []
-    if not isinstance(port_answer, dict) or not isinstance(script_answer, dict):
-        return ["%s: one of the two paths answered nothing at all (%r / %r)"
-                % (label, type(port_answer).__name__, type(script_answer).__name__)]
-    port_code = port_answer.get("exit_code")
-    script_code = script_answer.get("exit_code")
-    if port_code != script_code:
-        problems.append("%s: the port answers exit code %r and the python export %r (the same request has to"
-                        " land on the same code)" % (label, port_code, script_code))
-    port_sentence = sentence_of(port_answer.get("refusal") or port_answer.get("text"))
-    script_sentence = sentence_of(script_answer.get("refusal") or script_answer.get("text"))
-    if not port_sentence or not script_sentence:
-        problems.append("%s: one path says nothing (%r / %r)" % (label, port_sentence, script_sentence))
-    elif port_sentence != script_sentence:
-        problems.append("%s: the two paths say different things (%r vs %r)"
-                        % (label, port_sentence, script_sentence))
-    return problems
-
-
 #: 同一个请求两条路各问一遍的那几条：至少一条"什么都没给"、一条缺数值参数、一条闭集外、
 #: 一条手势与参数不搭、一条滚 0 格。三条算子各有分量。
 SAME_ANSWER_ARMS = (
@@ -199,6 +177,28 @@ SAME_ANSWER_ARMS = (
     ("set_language (nothing given)", "set_language", {}),
     ("set_language (a language this build does not have)", "set_language", {"language": "fr"}),
 )
+
+
+def entry_answer(port, name, params=None, entry="invoke_operator", with_state=False):
+    """One module entry named once by the script; the cells below are what that script saw."""
+    code = ("try:\n"
+            "    result['answer'] = mmdm.%s(%r, **%r)\n"
+            "except Exception as exc:\n"
+            "    result['error'] = type(exc).__name__\n"
+            "    result['exit_code'] = getattr(exc, 'exit_code', 1)\n"
+            "    result['text'] = str(exc)\n" % (entry, name, dict(params or {})))
+    if with_state:
+        code += "result['state'] = mmdm.invoke_operator('state')['data']\n"
+    seen = (run_code(port.port, "import mmdm\n" + code) or {}).get("result") or {}
+    if "answer" in seen:
+        log = seen["answer"].get("log") or []
+        return {"ok": True, "exit_code": 0, "refused": False, "log": log,
+                "text": "\n".join(str(line) for line in log), "data": seen["answer"].get("data"),
+                "state": seen.get("state") or {}}
+    return {"ok": False, "exit_code": seen.get("exit_code"), "refused": seen.get("exit_code") == 2,
+            "error": seen.get("error"), "log": [], "text": str(seen.get("text") or ""),
+            "state": seen.get("state") or {}}
+
 
 
 class TheViewStateOperatorFaceTest(unittest.TestCase):
@@ -226,50 +226,16 @@ class TheViewStateOperatorFaceTest(unittest.TestCase):
 
 
 def ask_the_port(port, name, params):
-    """控制端口那条路（run_operator, context=invoke）。"""
-    return port.ask_json({"op": "run_operator", "operator": name, "context": "invoke",
-                          "params": dict(params)})
+    """One module entry, named by the script that runs on this window's session."""
+    return entry_answer(port, name, params)
 
 
-def ask_the_script(port, arms):
-    """同一个进程里的 Python 出口那条路：**一条** run_script 把每一条都问一遍 -> {标签: 答复}。
-
-    答复的**形状**与端口那条路对齐（exit_code / refused / text / refusal）：两种前端读的是同一份答案，
-    所以"两条路同码同句"能按同一组格子比。
-    """
-    table = [[label, name, dict(params)] for label, name, params in arms]
-    script = (
-        "import json, mmdm\n"
-        "ARMS = json.loads(%r)\n"
-        "for label, name, params in ARMS:\n"
-        "    try:\n"
-        "        answer = mmdm.invoke_operator(name, **params)\n"
-        "        print('ARM ' + label + ' :: 0 :: ' + json.dumps({'exit_code': 0, 'ok': True,"
-        " 'text': (answer.get('log') or [''])[0]}))\n"
-        "    except BaseException as exc:\n"
-        "        code = getattr(exc, 'exit_code', None)\n"
-        "        print('ARM ' + label + ' :: ' + json.dumps(code) + ' :: ' + json.dumps({'exit_code': code,"
-        " 'refused': True, 'refusal': str(exc)}))\n"
-        % json.dumps(table))
-    answer = port.ask_json({"op": "run_script", "context": "invoke", "script": script})
-    out = {}
-    for line in (answer.get("text") or "").splitlines():
-        if not line.startswith("ARM "):
-            continue
-        body = line[len("ARM "):]
-        try:
-            label, _code, payload = body.split(" :: ", 2)
-        except ValueError:
-            continue
-        try:
-            out[label] = json.loads(payload)
-        except ValueError:
-            out[label] = {"exit_code": None, "text": payload}
-    return out
+def ask_each(port, arms):
+    return dict((label, ask_the_port(port, name, params)) for label, name, params in arms)
 
 
-class TheSameRequestOnTwoPathsTest(unittest.TestCase):
-    """二、同一个请求经控制端口与经同一个进程里的 Python 出口：退出码相同、那一句话逐字相同。"""
+class TheRefusalsAreAllNamedTest(unittest.TestCase):
+    """二、给不出来的那几种：每一条都是一次具名拒绝（rc=2），而不是一次静默的半成功。"""
 
     @classmethod
     def setUpClass(cls):
@@ -280,43 +246,35 @@ class TheSameRequestOnTwoPathsTest(unittest.TestCase):
                                  % fold("\n".join(cls.port.lines)))
         #   先装上一个模型：没有会话时那五条相机臂都会在框架那一条上被拦下（"要一个现成会话"），
         #   于是它们说的是同一件事 —— 那样这一族就判不出"参数缺失 / 闭集外 / 手势与参数不搭"各是什么。
-        cls.loaded = ask_the_script(cls.port, tuple((name, name, dict(params)) for name, params in door(MODEL)))
-        cls.from_the_port = dict((label, ask_the_port(cls.port, name, params))
-                                 for label, name, params in SAME_ANSWER_ARMS)
-        cls.from_the_script = ask_the_script(cls.port, SAME_ANSWER_ARMS)
+        cls.loaded = [ask_the_port(cls.port, name, params) for name, params in door(MODEL)]
+        cls.answers = ask_each(cls.port, SAME_ANSWER_ARMS)
+        cls.state = ask_the_port(cls.port, "state", {})
         cls.port.close()
-        for label, answer in sorted(cls.from_the_port.items()):
+        for label, answer in sorted(cls.answers.items()):
             print("[T150] %s -> rc=%r %s" % (label, answer.get("exit_code"),
-                                             fold(answer.get("refusal") or answer.get("text"), 160)))
+                                             fold(answer.get("text"), 160)))
 
     def test_the_session_was_really_there(self):
-        state = (self.from_the_port.get(SAME_ANSWER_ARMS[0][0]) or {}).get("state") or {}
+        state = self.state.get("data") or {}
         self.assertIs(state.get("has_model"), True,
                       "the fixture model never got loaded, so the refusals below would all be the same"
                       " 'there is no session' one: %s" % fold(json.dumps(self.loaded)))
 
-    def test_every_arm_answered_on_both_paths(self):
-        self.assertEqual(sorted(self.from_the_port), sorted(label for label, _n, _p in SAME_ANSWER_ARMS))
-        self.assertEqual(sorted(self.from_the_script), sorted(label for label, _n, _p in SAME_ANSWER_ARMS),
-                         "the python export path answered %d of the %d arms"
-                         % (len(self.from_the_script), len(SAME_ANSWER_ARMS)))
-
-    def test_the_two_paths_land_on_the_same_code_and_the_same_sentence(self):
-        for label, _name, _params in SAME_ANSWER_ARMS:
-            with self.subTest(arm=label):
-                problems = same_answer_problems(self.from_the_port.get(label),
-                                                self.from_the_script.get(label), label)
-                self.assertEqual(problems, [], "\n".join(problems))
+    def test_every_arm_answered(self):
+        self.assertEqual(sorted(self.answers), sorted(label for label, _n, _p in SAME_ANSWER_ARMS))
 
     def test_every_one_of_them_is_a_named_refusal_and_nothing_was_done(self):
-        """这几条都是给不出来的那几种：两条路都必须是拒绝（rc=2），而不是一次静默的半成功。"""
         for label, _name, _params in SAME_ANSWER_ARMS:
             with self.subTest(arm=label):
-                answer = self.from_the_port.get(label) or {}
+                answer = self.answers.get(label) or {}
                 self.assertEqual(answer.get("exit_code"), 2,
                                  "%s answered rc=%r (a refusal is exit code 2): %s"
                                  % (label, answer.get("exit_code"), fold(json.dumps(answer))))
                 self.assertIs(answer.get("refused"), True, fold(json.dumps(answer)))
+                self.assertTrue(str(answer.get("text") or "").strip(),
+                                "%s: the refusal says nothing at all" % label)
+                self.assertNotIn("answer", answer,
+                                 "%s: a refusal handed a data half over: %r" % (label, sorted(answer)))
 
 
 class TheThreeThingsReallyHappenTest(unittest.TestCase):
@@ -335,8 +293,8 @@ class TheThreeThingsReallyHappenTest(unittest.TestCase):
             raise AssertionError("the offscreen window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
         #   装上一个模型、存一次工程：从这里开始"存盘点"与"工程文件"都是可读的事实。
-        cls.loaded = ask_the_script(cls.port, tuple((name, name, dict(params)) for name, params in door(MODEL))
-                                    + (("save before", "save_project", {"path": cls.before_file}),))
+        cls.loaded = [ask_the_port(cls.port, name, params) for name, params in door(MODEL)]
+        cls.loaded.append(ask_the_port(cls.port, "save_project", {"path": cls.before_file}))
         cls.state_before = ask_the_port(cls.port, "state", {})
         #   三件事经控制端口各做一遍（面板那一条连问两次：一次收起、一次放出）。
         cls.camera = ask_the_port(cls.port, "move_camera", {"gesture": "orbit", "dx": "40", "dy": "-20"})
@@ -347,7 +305,7 @@ class TheThreeThingsReallyHappenTest(unittest.TestCase):
         cls.language_en = ask_the_port(cls.port, "set_language", {"language": "en"})
         cls.language_zh = ask_the_port(cls.port, "set_language", {"language": "zh"})
         cls.state_after = ask_the_port(cls.port, "state", {})
-        cls.saved = ask_the_script(cls.port, (("save after", "save_project", {"path": cls.after_file}),))
+        cls.saved = ask_the_port(cls.port, "save_project", {"path": cls.after_file})
         cls.port.close()
         print("[T150] the three answers: camera=%r panels=%r/%r language=%r"
               % (cls.camera.get("exit_code"), cls.panels_hide.get("exit_code"),
@@ -357,7 +315,7 @@ class TheThreeThingsReallyHappenTest(unittest.TestCase):
 
     def test_the_session_was_really_there(self):
         #   空转的防线：没有会话时三条算子都会按名拒绝，那时"它们没改会话"什么都判不出来。
-        before = self.state_before.get("state") or {}
+        before = self.state_before.get("data") or {}
         self.assertIs(before.get("has_model"), True,
                       "the fixture model never got loaded, so every arm below spins on nothing: %s"
                       % fold(json.dumps(before)))
@@ -396,8 +354,8 @@ class TheThreeThingsReallyHappenTest(unittest.TestCase):
     # ---- 四、不是编辑：撤销栈 / 存盘点 / 工程文件 ----
 
     def test_the_undo_stack_and_the_save_point_did_not_move(self):
-        before = self.state_before.get("state") or {}
-        after = self.state_after.get("state") or {}
+        before = self.state_before.get("data") or {}
+        after = self.state_after.get("data") or {}
         for cell in ("undo_depth", "undo_cursor", "dirty", "project_path", "has_model", "frame"):
             with self.subTest(cell=cell):
                 self.assertEqual(after.get(cell), before.get(cell),

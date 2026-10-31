@@ -19,6 +19,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 from test_59_window_wiring import gui_environment   # noqa: E402
 from test_92_control_port import Port               # noqa: E402
 import hashing                                      # noqa: E402
+from control_port_support import run_code  # noqa: E402
 import tmp_root                                     # noqa: E402
 
 from api_json_support import FedReading             # noqa: E402
@@ -238,33 +239,30 @@ def python_refusal_reading(code, root=TMP):
     raise AssertionError("the probe printed no RESULT line: %s" % fold(proc.stdout + proc.stderr))
 
 
-def port_reading(port, context):
-    answer = port.ask_json({"op": "run_operator", "operator": CASE_OPERATOR,
-                            "params": dict(CASE_PARAMS), "context": context})
-    return int(answer.get("exit_code", -1)), bare(str(answer.get("refusal") or "")), answer
+def port_reading(port, entry):
+    """The one conclusion this front end gives: the refusal line when it refused, nothing when it ran."""
+    answer = entry_answer(port, CASE_OPERATOR, CASE_PARAMS, entry=entry)
+    sentence = str(answer.get("text") or "") if answer.get("error") else ""
+    return int(answer.get("exit_code", -1)), bare(sentence), answer
 
 
 def run_script_in(port, code):
-    return port.ask_json({"op": "run_script", "script": "import mmdm\n" + code})
+    return run_code(port.port, "import mmdm\n" + code)
 
 
 def session_state(port):
-    answer = port.ask_json({"op": "run_operator", "operator": "state", "params": {},
-                            "context": "invoke"})
-    data = answer.get("data")
+    data = entry_answer(port, "state").get("data")
     if not isinstance(data, dict):
-        raise AssertionError("the state operator answered no data cell: %s" % fold(json.dumps(answer)))
+        raise AssertionError("the state operator answered no data cell: %s" % fold(json.dumps(data)))
     return data
 
 
 def edit_digest(port):
-    answer = port.ask_json({"op": "run_operator", "operator": "digest", "context": "invoke",
-                            "params": {"scope": "edit_data", "frame": "None", "start_frame": "None",
-                                       "preview": "None"}})
-    data = answer.get("data")
+    data = entry_answer(port, "digest", {"scope": "edit_data", "frame": "None", "start_frame": "None",
+                                         "preview": "None"}).get("data")
     value = data.get("digest_value") if isinstance(data, dict) else None
     if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value):
-        raise AssertionError("the edit-data digest was not computed: %s" % fold(json.dumps(answer)))
+        raise AssertionError("the edit-data digest was not computed: %s" % fold(json.dumps(data)))
     return value
 
 
@@ -275,7 +273,7 @@ def run_in_script(port, code):
                                  "except BaseException as exc:\n"
                                  "    print('RESULT', type(exc).__name__, getattr(exc, 'exit_code',"
                                  " '<none>'), '<<<', str(exc), '>>>')\n" % code)
-    for line in (answer.get("text") or "").splitlines():
+    for line in (answer.get("stdout") or "").splitlines():
         if not line.startswith("RESULT "):
             continue
         head, _, tail = line.partition("<<<")
@@ -554,9 +552,10 @@ def python_export_switch_front_readings():
 def port_switch_front_readings(port):
     readings = {}
     for text in SWITCH_FRONT_TEXTS:
-        answer = port.ask_json({"op": "run_operator", "operator": SWITCH_FRONT_OPERATOR,
-                                "params": switch_front_params("port-" + text, text), "context": "execute"})
-        readings[text] = (int(answer.get("exit_code", -1)), bare(str(answer.get("refusal") or "")))
+        answer = entry_answer(port, SWITCH_FRONT_OPERATOR, switch_front_params("port-" + text, text),
+                              entry="execute_operator")
+        sentence = str(answer.get("text") or "") if answer.get("error") else ""
+        readings[text] = (int(answer.get("exit_code", -1)), bare(sentence))
     return readings
 
 
@@ -640,6 +639,28 @@ def switch_gate_problems(readings, type_name):
     return problems
 
 
+def entry_answer(port, name, params=None, entry="invoke_operator", with_state=False):
+    """One module entry named once by the script; the cells below are what that script saw."""
+    code = ("try:\n"
+            "    result['answer'] = mmdm.%s(%r, **%r)\n"
+            "except Exception as exc:\n"
+            "    result['error'] = type(exc).__name__\n"
+            "    result['exit_code'] = getattr(exc, 'exit_code', 1)\n"
+            "    result['text'] = str(exc)\n" % (entry, name, dict(params or {})))
+    if with_state:
+        code += "result['state'] = mmdm.invoke_operator('state')['data']\n"
+    seen = (run_code(port.port, "import mmdm\n" + code) or {}).get("result") or {}
+    if "answer" in seen:
+        log = seen["answer"].get("log") or []
+        return {"ok": True, "exit_code": 0, "refused": False, "log": log,
+                "text": "\n".join(str(line) for line in log), "data": seen["answer"].get("data"),
+                "state": seen.get("state") or {}}
+    return {"ok": False, "exit_code": seen.get("exit_code"), "refused": seen.get("exit_code") == 2,
+            "error": seen.get("error"), "log": [], "text": str(seen.get("text") or ""),
+            "state": seen.get("state") or {}}
+
+
+
 class TheFourFrontEndsAgreeOnOneIllShapedValueTest(unittest.TestCase):
 
     @classmethod
@@ -657,10 +678,10 @@ class TheFourFrontEndsAgreeOnOneIllShapedValueTest(unittest.TestCase):
         opened = run_script_in(cls.port,
                                door_script(os.path.join(FIXTURES, "chain-pinned.pmx"),
                                            os.path.join(FIXTURES, "chain-pinned.vmd")))
-        cls.session_opened = opened.get("exit_code") == 0
+        cls.session_opened = opened.get("status") == "ok"
         cls.before = {"state": session_state(cls.port), "digest": edit_digest(cls.port)}
-        cls.port_execute = port_reading(cls.port, "execute")
-        cls.port_invoke = port_reading(cls.port, "invoke")
+        cls.port_execute = port_reading(cls.port, "execute_operator")
+        cls.port_invoke = port_reading(cls.port, "invoke_operator")
         cls.window_invoke = run_in_script(
             cls.port, "mmdm.invoke_operator(%r%s)"
             % (CASE_OPERATOR, "".join(", %s=%r" % (key, value)
@@ -690,7 +711,9 @@ class TheFourFrontEndsAgreeOnOneIllShapedValueTest(unittest.TestCase):
         self.assertEqual(self.cli[0], REFUSED_CODE, fold(str(self.cli), 300))
         self.assertEqual(self.window_script[0], REFUSED_CODE, fold(str(self.window_script), 300))
         self.assertEqual(self.python_export[0], REFUSED_CODE, fold(str(self.python_export), 300))
-        self.assertTrue(self.port_execute[2], "the port gave no answer envelope")
+        self.assertEqual(self.port_execute[2].get("error"), INVALID_PARAMS_CLASS,
+                         "the port's own reading did not come back as the refusal class: %r"
+                         % (self.port_execute[2],))
         self.assertTrue(self.session_opened,
                         "'nothing was done' has to be read on a session that is really there")
 

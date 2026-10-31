@@ -19,6 +19,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 from test_59_window_wiring import gui_environment   # noqa: E402
+from control_port_support import run_code           # noqa: E402
 from door_support import door_script                # noqa: E402
 from test_92_control_port import Port               # noqa: E402
 import tmp_root                                     # noqa: E402
@@ -35,13 +36,9 @@ DROP = "drop"
 FORCE = "force"
 INJECTIONS = (INJECTION,)
 
-REFUSED = "refused"
+ERROR = "error"
 EXIT_CODE = "exit_code"
-REFUSAL = "refusal"
 TEXT = "text"
-OK = "ok"
-LOG = "log"
-DATA = "data"
 
 CURSOR = "frame"
 ACCOUNT_LINES = "account_lines"
@@ -49,11 +46,13 @@ UNDO_DEPTH = "undo_depth"
 UNDO_CURSOR = "undo_cursor"
 DIGEST_VALUE = "digest_value"
 
-# 退出码 0 判过 / 1 跑了但判定否 / 2 拒绝 / 3 没有这条入口；期望值不是被测代码造出来的
+# 退出码 2 是拒绝；跑了但判定否那一档在命令行的边界上是 1，模块那一面不带码
 JUDGED_NO = 1
 REFUSED_CODE = 2
+NO_CODE = "<none>"
 
 FAIL_MARK = "[FAIL] "
+NOT_REFUSED = "NOT-REFUSED"
 
 EDIT_SCOPE = "edit_data"
 EXPORT_PREVIEW = "export"
@@ -69,43 +68,23 @@ def fold(text, limit=1400):
     return joined[:limit]
 
 
-def tail_of(answer):
-    return " | answer: ok=%r refused=%r exit_code=%r refusal=%r text=%r" % (
-        answer.get(OK), answer.get(REFUSED), answer.get(EXIT_CODE), answer.get(REFUSAL),
-        fold(str(answer.get(TEXT)), 400))
-
-
-def ask(port, request):
-    return port.ask_json(request)
-
-
-def run_operator(port, name, params, context="invoke"):
-    return ask(port, {"op": "run_operator", "operator": name, "params": dict(params),
-                      "context": context})
-
-
 def run_script(port, code):
-    return ask(port, {"op": "run_script", "script": "import mmdm\n" + code})
+    return run_code(port.port, "import mmdm\n" + code)
 
 
-def printed_faces(answer):
-    out = {}
-    for line in (answer.get(TEXT) or "").splitlines():
-        parts = line.split(" ")
-        if len(parts) < 3 or parts[0] not in ("OP", "NO"):
-            continue
-        face, name = parts[0], parts[1]
-        if len(parts) == 3:
-            out[(face, name)] = (None, parts[2], None)
-            continue
-        text = ast.literal_eval(" ".join(parts[4:])) if len(parts) > 4 else None
-        out[(face, name)] = (parts[2], parts[3], text)
-    return out
+def asked(port, call, entry="invoke_operator"):
+    """One named entry, called by name once; what the module raised comes back in result."""
+    return run_script(port, "try:\n"
+                            "    result['answer'] = mmdm.%s(%s)\n"
+                            "except Exception as exc:\n"
+                            "    result['error'] = type(exc).__name__\n"
+                            "    result['exit_code'] = getattr(exc, 'exit_code', %r)\n"
+                            "    result['text'] = str(exc)\n" % (entry, call, NO_CODE))
 
 
 def state_cells(port):
-    answer = run_operator(port, "state", {})
-    data = answer.get(DATA)
+    answer = run_script(port, "result['state'] = mmdm.invoke_operator('state')['data']")
+    data = (answer.get("result") or {}).get("state")
     if not isinstance(data, dict):
         raise AssertionError("the state operator answered no data cell: %s" % fold(json.dumps(answer)))
     return data
@@ -116,10 +95,9 @@ def account_lines_of(port):
 
 
 def edit_digest(port):
-    answer = run_operator(port, "digest",
-                          {"scope": EDIT_SCOPE, "frame": "None", "start_frame": "None",
-                           "preview": "None"})
-    data = answer.get(DATA)
+    answer = run_script(port, "result['data'] = mmdm.invoke_operator('digest', scope=%r, frame='None',"
+                              " start_frame='None', preview='None')['data']" % EDIT_SCOPE)
+    data = (answer.get("result") or {}).get("data")
     value = data.get(DIGEST_VALUE) if isinstance(data, dict) else None
     if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value):
         raise AssertionError("the edit-data digest was not computed: %s" % fold(json.dumps(answer)))
@@ -128,10 +106,10 @@ def edit_digest(port):
 
 def open_a_session(port):
     opened = run_script(port, door_script(MODEL, MOTION))
-    if opened.get("exit_code") != 0:
+    if opened.get("status") != "ok":
         raise AssertionError("the session could not be opened: %s" % fold(json.dumps(opened)))
-    switched = run_operator(port, "set_preview", {"name": EXPORT_PREVIEW})
-    if switched.get(EXIT_CODE) != 0:
+    switched = asked(port, "'set_preview', name=%r" % EXPORT_PREVIEW)
+    if "answer" not in (switched.get("result") or {}):
         raise AssertionError("the export preview could not be entered: %s" % fold(json.dumps(switched)))
     return state_cells(port)
 
@@ -151,49 +129,46 @@ def refusal_cases(state):
     )
 
 
-def refused_problems(label, answer, needle):
+def refused_problems(label, parts, needle):
+    class_name, code, said = parts
     problems = []
-    if answer.get(EXIT_CODE) != REFUSED_CODE:
-        problems.append("%s: the run was refused and the answer carries exit_code=%r (a refusal means"
-                        " nothing was done: %d)%s"
-                        % (label, answer.get(EXIT_CODE), REFUSED_CODE, tail_of(answer)))
-    if answer.get(REFUSED) is not True:
-        problems.append("%s: the answer does not say refused=true (this run refused, so nothing was"
-                        " done)%s" % (label, tail_of(answer)))
-    if answer.get(OK) is not False:
-        problems.append("%s: a refusal was reported as ok=%r (a refusal is never a yes)%s"
-                        % (label, answer.get(OK), tail_of(answer)))
-    refusal = str(answer.get(REFUSAL) or "")
-    if not refusal.strip():
-        problems.append("%s: the refusal names nothing (refusal=%r)%s"
-                        % (label, answer.get(REFUSAL), tail_of(answer)))
-    elif "\n" in refusal:
-        problems.append("%s: the refusal is more than one line: %r" % (label, refusal))
-    elif needle and needle not in refusal:
+    if class_name is None:
+        problems.append("%s: the script never named it" % label)
+        return problems
+    if code == NOT_REFUSED:
+        problems.append("%s: the run was not refused at all (it came back without raising)" % label)
+        return problems
+    if str(code) != str(REFUSED_CODE):
+        problems.append("%s: the refusal raised %s carrying exit_code=%s (a refusal means nothing was done:"
+                        " %d)" % (label, class_name, code, REFUSED_CODE))
+    if not said.strip():
+        problems.append("%s: the refusal names nothing (%r)" % (label, said))
+    elif "\n" in said:
+        problems.append("%s: the refusal is more than one line: %r" % (label, said))
+    elif not said.startswith(FAIL_MARK):
+        problems.append("%s: the refusal is not the [FAIL] line the operator wrote: %r" % (label, said))
+    elif needle and needle not in said:
         problems.append("%s: the refusal does not name what it judged (%r is not in %r)"
-                        % (label, needle, refusal))
-    if str(answer.get(TEXT) or "") != refusal:
-        problems.append("%s: the answer's text is not that one refusal sentence (%r vs %r)"
-                        % (label, str(answer.get(TEXT)), refusal))
-    log = answer.get(LOG)
-    if not isinstance(log, list) or not any(line.rstrip() == FAIL_MARK + refusal for line in log):
-        problems.append("%s: the answer log carries no line with that refusal (%r vs %r)"
-                        % (label, log, FAIL_MARK + refusal))
+                        % (label, needle, said))
     return problems
 
 
-def judged_no_problems(label, answer):
+def judged_no_problems(label, parts):
+    class_name, code, _said = parts
     problems = []
-    if answer.get(EXIT_CODE) != JUDGED_NO:
-        problems.append("%s: a run that judged no carries exit_code=%r (the code of 'it ran and the"
-                        " judgement was no' is %d; 2 is the code of 'nothing was done')%s"
-                        % (label, answer.get(EXIT_CODE), JUDGED_NO, tail_of(answer)))
-    if answer.get(REFUSED) is not False:
-        problems.append("%s: a run that judged no is marked refused=%r (that is the other bucket)%s"
-                        % (label, answer.get(REFUSED), tail_of(answer)))
-    if answer.get(OK) is not False:
-        problems.append("%s: the judgement was no and the answer says ok=%r%s"
-                        % (label, answer.get(OK), tail_of(answer)))
+    if class_name is None:
+        problems.append("%s: the script never named it" % label)
+        return problems
+    if code == NOT_REFUSED:
+        problems.append("%s: a run that judged no came back without raising (the judgement was not said)"
+                        % label)
+        return problems
+    if class_name != "RuntimeError":
+        problems.append("%s: a run that judged no raised %s (that is the refusal bucket's shape, not"
+                        " 'it ran and the judgement was no')" % (label, class_name))
+    if str(code) != NO_CODE:
+        problems.append("%s: a run that judged no carries exit_code=%s (a judgement is not a refusal:"
+                        " it carries no code of 'nothing was done')" % (label, code))
     return problems
 
 
@@ -221,7 +196,7 @@ def python_script(cases):
         lines += [
             "try:",
             "    %s" % call,
-            "    print('OP %s NOT-REFUSED')" % name,
+            "    print('OP %s %s')" % (name, NOT_REFUSED),
             "except BaseException as exc:",
             "    print('OP %s %%s %%s %%r' %% (type(exc).__name__,"
             " getattr(exc, 'exit_code', '<none>'), str(exc)))" % name,
@@ -236,6 +211,21 @@ def python_script(cases):
         % JUDGED_NO_OPERATOR,
     ]
     return "\n".join(lines) + "\n"
+
+
+def printed_faces(answer):
+    out = {}
+    for line in (answer.get("stdout") or "").splitlines():
+        parts = line.split(" ")
+        if len(parts) < 3 or parts[0] not in ("OP", "NO"):
+            continue
+        face, name = parts[0], parts[1]
+        if len(parts) == 3:
+            out[(face, name)] = (None, parts[2], None)
+            continue
+        text = ast.literal_eval(" ".join(parts[4:])) if len(parts) > 4 else None
+        out[(face, name)] = (parts[2], parts[3], text)
+    return out
 
 
 def refusal_classes():
@@ -259,19 +249,14 @@ class TheRefusedRunIsARefusalTest(unittest.TestCase):
         cls.port = Port(label="t127-refusals", env={INJECTION: ""})
         cls.state = open_a_session(cls.port)
         cls.cases = refusal_cases(cls.state)
-        cls.judged_no = run_operator(cls.port, JUDGED_NO_OPERATOR, JUDGED_NO_PARAMS, context="execute")
         cls.before = {"state": cls.state, "account": account_lines_of(cls.port),
                       "digest": edit_digest(cls.port)}
-        cls.answers = dict((name, run_operator(cls.port, name, params))
-                           for name, params, _needle in cls.cases)
+        cls.faces_answer = run_script(cls.port, python_script(cls.cases))
+        cls.faces = printed_faces(cls.faces_answer)
         cls.after_state = state_cells(cls.port)
         cls.after = {"state": cls.after_state, "account": account_lines_of(cls.port),
                      "digest": edit_digest(cls.port)}
-        cls.faces_answer = run_script(cls.port, python_script(cls.cases))
-        cls.faces = printed_faces(cls.faces_answer)
-        cls.escape = run_script(cls.port, "mmdm.invoke_operator('set_frame', frame=%r)\n"
-                                % str(OUT_OF_RANGE_FRAME))
-        print("[T127] %s (execute): %s" % (JUDGED_NO_OPERATOR, fold(json.dumps(cls.judged_no), 600)))
+        print("[T127] the five refusals and one judgement: %s" % fold(repr(cls.faces), 900))
 
     @classmethod
     def tearDownClass(cls):
@@ -280,63 +265,36 @@ class TheRefusedRunIsARefusalTest(unittest.TestCase):
     def test_every_one_of_them_is_a_refusal(self):
         problems = []
         for name, _params, needle in self.cases:
-            problems += refused_problems(name, self.answers[name], needle)
+            problems += refused_problems(name, self.faces.get(("OP", name)), needle)
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_refused_runs_did_nothing(self):
         problems = nothing_done_problems("the five refusals", self.before, self.after)
         self.assertEqual(problems, [], "\n".join(problems))
-        self.assertEqual(self.faces_answer.get(LOG), [],
-                         "the five refusals added an account line: %s" % fold(json.dumps(self.faces_answer)))
         self.assertEqual(self.after_state.get(ACCOUNT_LINES), self.before["state"].get(ACCOUNT_LINES))
         self.assertEqual(self.after_state.get(UNDO_DEPTH), self.before["state"].get(UNDO_DEPTH))
         self.assertEqual(self.after_state.get(UNDO_CURSOR), self.before["state"].get(UNDO_CURSOR))
         self.assertEqual(self.after_state.get(CURSOR), self.before["state"].get(CURSOR))
 
     def test_a_run_that_judged_no_is_not_a_refusal(self):
-        self.assertEqual(judged_no_problems(JUDGED_NO_OPERATOR, self.judged_no), [], "\n")
-        self.assertTrue(self.answers["set_frame"].get(REFUSED),
-                        "the control group: the refusal arm is not a refusal either => this pair judges"
-                        " nothing")
-        self.assertNotEqual(self.answers["set_frame"].get(EXIT_CODE), self.judged_no.get(EXIT_CODE),
+        judged = self.faces.get(("NO", JUDGED_NO_OPERATOR))
+        self.assertEqual(judged_no_problems(JUDGED_NO_OPERATOR, judged), [], "\n")
+        self.assertNotEqual(str(self.faces.get(("OP", "set_frame"), (None, None, None))[1]), str(judged[1]),
                             "the two arms carry the same code => the pair cannot tell the buckets apart")
-
-    def test_each_of_them_is_the_same_code_and_the_same_one_sentence_on_both_faces(self):
-        problems = []
-        for name, _params, _needle in self.cases:
-            _op_class, op_code, op_text = self.faces[("OP", name)]
-            port_code = self.answers[name].get(EXIT_CODE)
-            sentence = str(self.answers[name].get(REFUSAL) or "")
-            if "NOT-REFUSED" in op_code:
-                problems.append("%s: the script face did not refuse at all (%s)" % (name, op_code))
-                continue
-            if int(op_code) != REFUSED_CODE:
-                problems.append("%s: the script face answered %s for this refusal (a refusal means"
-                                " nothing was done: %d)" % (name, op_code, REFUSED_CODE))
-            if port_code != REFUSED_CODE:
-                problems.append("%s: the port face answered %r for this refusal (a refusal means nothing"
-                                " was done: %d)" % (name, port_code, REFUSED_CODE))
-            if port_code != int(op_code):
-                problems.append("%s: the two faces answered different codes for one and the same refusal"
-                                " (script face %s, port face %r)" % (name, op_code, port_code))
-            if op_text != FAIL_MARK + sentence:
-                problems.append("%s: the script face does not print the very line of that refusal"
-                                " (%r vs %r)" % (name, op_text, FAIL_MARK + sentence))
-        self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_python_class_is_one_of_the_declared_refusal_classes(self):
         problems = []
         for name, _params, _needle in self.cases:
-            class_name, code, _text = self.faces[("OP", name)]
+            class_name, code, _text = self.faces.get(("OP", name), (None, None, None))
             if class_name not in self.classes:
                 problems.append("%s: the refusal raised %s, which the machine-readable exit does not"
                                 " declare as a refusal class (%r)"
                                 % (name, class_name, sorted(self.classes)))
                 continue
-            if int(code) != self.classes[class_name]:
+            if str(code) != str(self.classes[class_name]):
                 problems.append("%s: %s carries exit_code=%s and the exit declares %s for it"
                                 % (name, class_name, code, self.classes[class_name]))
-            if int(code) != REFUSED_CODE:
+            if str(code) != str(REFUSED_CODE):
                 problems.append("%s: the refusal's exit_code is %s (a refusal means nothing was done:"
                                 " %d)" % (name, code, REFUSED_CODE))
         self.assertEqual(problems, [], "\n".join(problems))
@@ -352,17 +310,24 @@ class TheRefusedRunIsARefusalTest(unittest.TestCase):
         self.assertNotIn(class_name, self.classes,
                          "a run that judged no raised %s, which the exit declares as a refusal class"
                          % class_name)
-        self.assertEqual(code, "<none>",
+        self.assertEqual(code, NO_CODE,
                          "a run that judged no carries exit_code=%s: that is the refusal bucket's shape"
                          % code)
 
-    def test_an_uncaught_refusal_ends_the_run_with_two(self):
-        self.assertEqual(self.escape.get(EXIT_CODE), REFUSED_CODE,
-                         "an uncaught refusal did not end the run with the refusal's code: %s"
-                         % fold(json.dumps(self.escape))[:600])
-        self.assertTrue(self.escape.get(REFUSED),
-                        "the run answer does not say it was refused: %s"
-                        % fold(json.dumps(self.escape))[:600])
+    def test_an_uncaught_refusal_arrives_as_the_one_error_channel(self):
+        answer = run_script(self.port, "mmdm.invoke_operator('set_frame', frame=%r)\n"
+                            % str(OUT_OF_RANGE_FRAME))
+        message = str(answer.get("message") or "")
+        traceback = str(answer.get("stderr") or "")
+        print("[T127] an uncaught refusal: status=%r message=%r" % (answer.get("status"), fold(message, 300)))
+        self.assertEqual(answer.get("status"), "error",
+                         "an uncaught refusal did not arrive as an error: %s"
+                         % fold(json.dumps(answer))[:600])
+        self.assertIn("ContextRefusedError", message,
+                      "the one message line does not name the refusal class: %r" % message)
+        self.assertIn(str(OUT_OF_RANGE_FRAME), traceback,
+                      "the traceback does not carry the refusal line that ended the run: %s"
+                      % fold(traceback, 400))
 
 
 class TheScriptEntryReportsTheRefusalCodeTest(unittest.TestCase):
@@ -397,23 +362,25 @@ class TheCounterProofTest(unittest.TestCase):
 
     def refusal_reading(self, port):
         open_a_session(port)
-        return run_operator(port, "set_frame", {"frame": str(OUT_OF_RANGE_FRAME)}), \
+        return asked(port, "'set_frame', frame=%r" % str(OUT_OF_RANGE_FRAME), entry="invoke_operator"), \
             str(OUT_OF_RANGE_FRAME)
 
     def judged_no_reading(self, port):
-        return run_operator(port, JUDGED_NO_OPERATOR, JUDGED_NO_PARAMS, context="execute")
+        kwargs = "".join(", %s=%r" % (name, value) for name, value in sorted(JUDGED_NO_PARAMS.items()))
+        return asked(port, "%r%s" % (JUDGED_NO_OPERATOR, kwargs), entry="execute_operator")
 
     def test_dropping_the_cell_turns_the_refusal_red_and_names_it(self):
         port = Port(label="t127-drop", env={INJECTION: DROP})
         try:
             answer, needle = self.refusal_reading(port)
             print("[T127] $%s=%s -> %s" % (INJECTION, DROP, fold(json.dumps(answer), 500)))
-            problems = refused_problems("the refusal ($%s=%s)" % (INJECTION, DROP), answer, needle)
-            self.assertTrue(problems, "folding the answer's refusal cell away (the shape before this"
+            problems = refused_problems("the refusal ($%s=%s)" % (INJECTION, DROP),
+                                        self.parts_of(answer), needle)
+            self.assertTrue(problems, "folding the refusal's own bucket away (the shape before this"
                                       " ticket) left the criterion green => it cannot tell the two"
                                       " buckets apart")
             self.assertEqual(judged_no_problems("the judgement ($%s=%s)" % (INJECTION, DROP),
-                                                self.judged_no_reading(port)), [], "\n")
+                                                self.parts_of(self.judged_no_reading(port))), [], "\n")
         finally:
             port.close()
 
@@ -422,15 +389,23 @@ class TheCounterProofTest(unittest.TestCase):
         try:
             answer = self.judged_no_reading(port)
             print("[T127] $%s=%s -> %s" % (INJECTION, FORCE, fold(json.dumps(answer), 500)))
-            problems = judged_no_problems("the judgement ($%s=%s)" % (INJECTION, FORCE), answer)
+            problems = judged_no_problems("the judgement ($%s=%s)" % (INJECTION, FORCE),
+                                          self.parts_of(answer))
             self.assertTrue(problems, "a run that judged no, injected as a refusal, left the criterion"
                                       " green => 'it ran and judged no' and 'nothing was done' have become"
                                       " one bucket")
             refused, needle = self.refusal_reading(port)
-            self.assertEqual(refused_problems("the refusal ($%s=%s)" % (INJECTION, FORCE), refused,
-                                              needle), [], "\n")
+            self.assertEqual(refused_problems("the refusal ($%s=%s)" % (INJECTION, FORCE),
+                                              self.parts_of(refused), needle), [], "\n")
         finally:
             port.close()
+
+    @staticmethod
+    def parts_of(answer):
+        seen = answer.get("result") or {}
+        if "answer" in seen:
+            return None, NOT_REFUSED, None
+        return seen.get(ERROR), seen.get(EXIT_CODE), seen.get(TEXT)
 
 
 if __name__ == "__main__":

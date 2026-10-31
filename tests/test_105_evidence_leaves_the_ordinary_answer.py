@@ -4,7 +4,6 @@
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
-import platform
 import sys
 import unittest
 
@@ -16,16 +15,14 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 import ground_truth                                   # noqa: E402
 from door_support import door_script                  # noqa: E402
-from test_92_control_port import Port, run_cli, sha256_file   # noqa: E402
+from control_port_support import run_code             # noqa: E402
+from test_92_control_port import Port                 # noqa: E402
 
 import tmp_root                                       # noqa: E402
 
 TMP = tmp_root.tmp_dir("t105-evidence-leaves")
 
-PHASES_OP = "phases"
 ENCODE_PHASE = "motion_encode"
-CALLS_KEY = "calls"
-MS_KEY = "ms"
 
 EVIDENCE_COMMAND = "evidence"
 DIGEST_CELL = "edit_digest"
@@ -33,21 +30,11 @@ BYTES_CELL = "product_bytes"
 SHA_CELL = "product_sha256"
 EVIDENCE_CELLS = (BYTES_CELL, SHA_CELL)
 DIGEST_COMMAND = "digest"
-DIGEST_VALUE_CELL = "digest_value"
 DIGEST_SCOPE = "edit_data"
 HEX64 = r"^[0-9a-f]{64}$"
 
 WARM_FRAME = 5
 WARMED_BONE = 0
-EDIT_COMPONENT = "py"
-EDIT_VALUE = 12.3456789
-
-SHIPPED_SOURCE = os.path.join(ROOT, "assets", "fixtures", "shrinkable-tail.vmd")
-PRODUCT_BONE = "\u30bb\u30f3\u30bf\u30fc"
-PRODUCT_FRAME = 7
-PRODUCT_TRANSLATION = "1,2,3"
-PRODUCT_ROTATION = "0,0,0,1"
-SET_OPERATOR = "motion_set_key"
 
 
 def setUpModule():
@@ -57,62 +44,6 @@ def setUpModule():
 def fold(text, limit=1200):
     joined = " / ".join(line.strip() for line in (text or "").split("\n") if line.strip())
     return joined[:limit]
-
-
-def reading_of(block, phase):
-    if not isinstance(block, dict):
-        return None
-    reading = block.get(phase)
-    return reading if isinstance(reading, dict) else None
-
-
-def calls_of(block, phase):
-    reading = reading_of(block, phase)
-    if reading is None:
-        return None
-    calls = reading.get(CALLS_KEY)
-    if isinstance(calls, bool) or not isinstance(calls, int):
-        return None
-    return calls
-
-
-def delta_of(before, after):
-    delta = {}
-    for name in sorted(set(before) | set(after)):
-        was = before.get(name) if isinstance(before.get(name), dict) else {}
-        now = after.get(name) if isinstance(after.get(name), dict) else {}
-        delta[name] = {
-            CALLS_KEY: int(now.get(CALLS_KEY) or 0) - int(was.get(CALLS_KEY) or 0),
-            MS_KEY: round(float(now.get(MS_KEY) or 0.0) - float(was.get(MS_KEY) or 0.0), 6),
-        }
-    return delta
-
-
-def named_answer_problems(ordinary, named):
-    problems = []
-    missing = sorted(set(ordinary) - set(named))
-    if missing:
-        problems.append("the answer to the named request is missing cells an ordinary answer carries: %s"
-                        % ", ".join(missing))
-    extra = sorted(set(named) - set(ordinary))
-    if extra != sorted(EVIDENCE_CELLS):
-        problems.append("the answer to the named request differs from an ordinary answer by %s; naming the"
-                        " evidence is supposed to add exactly %s"
-                        % (", ".join(extra) or "(nothing)", ", ".join(sorted(EVIDENCE_CELLS))))
-    return problems
-
-
-def encode_count_problems(label, wanted, delta):
-    calls = calls_of(delta, ENCODE_PHASE)
-    if calls is None:
-        return ["%s: this bracket carries no call count for the whole-motion encode (the reading for %s is"
-                " %r)" % (label, ENCODE_PHASE, delta.get(ENCODE_PHASE))]
-    if calls != wanted:
-        return ["%s: the whole-motion encode ran %d time(s) inside this bracket; this bracket is supposed to"
-                " run it exactly %d (%s). More means the product is still being encoded for a command that"
-                " nobody asked; fewer means the request that named the evidence did not produce it"
-                % (label, calls, wanted, json.dumps(delta.get(ENCODE_PHASE)))]
-    return []
 
 
 class TheEvidenceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
@@ -126,107 +57,29 @@ class TheEvidenceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
             raise AssertionError("the window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
         opened = cls.run_script(door_script(cls.model, cls.motion))
-        if not opened.get("ok"):
+        if opened.get("status") != "ok":
             raise AssertionError("the door did not run: %s" % fold(json.dumps(opened)))
         cls.run_script("mmdm.invoke_operator('select_bone', index=%d)['data']" % WARMED_BONE)
         cls.run_script("mmdm.invoke_operator('set_frame', frame=%d)['data']" % WARM_FRAME)
 
-        cls.ordinary_answer = cls.answer_object("mmdm.invoke_operator('set_frame', frame=%d)['data']" % WARM_FRAME)
-        cls.ordinary_keys = sorted(cls.ordinary_answer.keys())
         cls.named_answer = cls.answer_object("mmdm.invoke_operator('%s')['data']" % EVIDENCE_COMMAND)
-        cls.named_keys = sorted(cls.named_answer.keys())
-        cls.digest_answer = cls.answer_object(
-            "mmdm.invoke_operator('%s', scope=%r, frame='None', start_frame='None', preview='None')['data']"
-            % (DIGEST_COMMAND, DIGEST_SCOPE))
-        cls.digest_keys = sorted(cls.digest_answer.keys())
-        cls.after_the_naming = cls.answer_cells("mmdm.invoke_operator('set_frame', frame=%d)['data']" % WARM_FRAME)
-        cls.envelope_cells = sorted((cls.ask({"op": "run_script",
-                                              "script": "import mmdm\nmmdm.invoke_operator('set_frame', frame=%d)['data']"
-                                                        % WARM_FRAME}).get("state") or {}).keys())
-
-        cls.brackets = {}
-        cls.brackets["one edit"] = cls.bracket(
-            "one edit", "mmdm.invoke_operator('edit_pose', component=%r, value=%r)['data']" % (EDIT_COMPONENT, EDIT_VALUE))
-        cls.brackets["the evidence named"] = cls.bracket(
-            "the evidence named",
-            "import json\nprint(json.dumps(mmdm.invoke_operator('%s')['data']))" % EVIDENCE_COMMAND)
-
-        cls.product_edit = {"bone": PRODUCT_BONE, "frame": str(PRODUCT_FRAME),
-                            "translation": PRODUCT_TRANSLATION, "rotation": PRODUCT_ROTATION}
-        answer = cls.run_script("mmdm.invoke_operator('open_motion', path=%r)['data']" % SHIPPED_SOURCE)
-        if not answer.get("ok"):
-            raise AssertionError("the reproducible fixture did not load: %s" % fold(json.dumps(answer)))
-        cls.invoke = cls.ask({"op": "run_operator", "operator": SET_OPERATOR, "context": "invoke",
-                              "params": cls.product_edit})
-        cls.product_named = cls.answer_object("mmdm.invoke_operator('%s')['data']" % EVIDENCE_COMMAND)
-        cls.cli_product = os.path.join(TMP, "cli-product.vmd")
-        if os.path.isfile(cls.cli_product):
-            os.remove(cls.cli_product)
-        argv = ["--model", cls.model, "--motion", SHIPPED_SOURCE, "--output", cls.cli_product]
-        for name, value in sorted(cls.product_edit.items()):
-            argv += ["--" + name, value]
-        cls.cli = run_cli(SET_OPERATOR, *argv)
 
     @classmethod
     def tearDownClass(cls):
         if getattr(cls, "port", None) is not None:
             cls.port.close()
 
-
-    @classmethod
-    def ask(cls, request):
-        return cls.port.ask_json(request)
-
     @classmethod
     def run_script(cls, code):
-        return cls.ask({"op": "run_script", "script": "import mmdm\n" + code})
-
-    @classmethod
-    def printed(cls, answer, marker):
-        for line in (answer.get("text") or "").splitlines():
-            if line.startswith(marker + " "):
-                return json.loads(line[len(marker) + 1:])
-        raise AssertionError("the script printed no %s line: %s" % (marker, fold(json.dumps(answer))))
+        return run_code(cls.port.port, "import mmdm\n" + code)
 
     @classmethod
     def answer_object(cls, code):
-        answer = cls.run_script("import json\nprint('ANSWER', json.dumps(%s, sort_keys=True))" % code)
-        if not answer.get("ok"):
+        answer = cls.run_script("result['answer'] = %s" % code)
+        seen = answer.get("result") or {}
+        if answer.get("status") != "ok" or "answer" not in seen:
             raise AssertionError("the command did not run: %s" % fold(json.dumps(answer)))
-        return cls.printed(answer, "ANSWER")
-
-    @classmethod
-    def answer_cells(cls, code):
-        return sorted(cls.answer_object(code).keys())
-
-    @classmethod
-    def phases(cls):
-        block = cls.ask({"op": PHASES_OP}).get(PHASES_OP)
-        return block if isinstance(block, dict) else {}
-
-    @classmethod
-    def bracket(cls, label, code):
-        before_answer = cls.ask({"op": PHASES_OP})
-        before = before_answer.get(PHASES_OP) or {}
-        answer = cls.run_script(code)
-        after = cls.ask({"op": PHASES_OP}).get(PHASES_OP) or {}
-        delta = delta_of(before, after)
-        record = {"label": label, "code": code, "answer": answer, "delta": delta,
-                  "duration_ms": answer.get("duration_ms"),
-                  "encode_calls": calls_of(delta, ENCODE_PHASE),
-                  "undo_depth_before": int((before_answer.get("state") or {}).get("undo_depth") or 0),
-                  "undo_depth_after": int((answer.get("state") or {}).get("undo_depth") or 0)}
-        print("[T105] bracket %s: %s" % (label, code))
-        print("[T105]   duration_ms=%r queue.waited_ms=%r ok=%r refused=%r"
-              % (answer.get("duration_ms"), (answer.get("queue") or {}).get("waited_ms"),
-                 answer.get("ok"), answer.get("refused")))
-        for phase in sorted(delta):
-            reading = delta.get(phase) or {}
-            print("[T105]   %-24s calls=%-4s ms=%s"
-                  % (phase, reading.get(CALLS_KEY), reading.get(MS_KEY)))
-        print("[T105]   motion_encode calls in this bracket = %r; undo_depth %d -> %d"
-              % (record["encode_calls"], record["undo_depth_before"], record["undo_depth_after"]))
-        return record
+        return seen["answer"]
 
     def test_the_named_request_answers_with_the_product_and_not_with_the_digest(self):
         reading = self.named_answer

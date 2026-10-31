@@ -42,6 +42,7 @@ import fixture_bytes as fb  # noqa: E402
 from test_13_gui_shell import text_of  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
+from control_port_support import run_code  # noqa: E402
 import tmp_root  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t248-multi-model-project")
@@ -217,6 +218,28 @@ def last_key_frame(path):
 
 def rigid_body_count(path):
     return fb.pmx(read_bytes(path))["counts"]["rigid_bodies"]
+
+
+def entry_answer(port, name, params=None, entry="invoke_operator", with_state=False):
+    """One module entry named once by the script; the cells below are what that script saw."""
+    code = ("try:\n"
+            "    result['answer'] = mmdm.%s(%r, **%r)\n"
+            "except Exception as exc:\n"
+            "    result['error'] = type(exc).__name__\n"
+            "    result['exit_code'] = getattr(exc, 'exit_code', 1)\n"
+            "    result['text'] = str(exc)\n" % (entry, name, dict(params or {})))
+    if with_state:
+        code += "result['state'] = mmdm.invoke_operator('state')['data']\n"
+    seen = (run_code(port.port, "import mmdm\n" + code) or {}).get("result") or {}
+    if "answer" in seen:
+        log = seen["answer"].get("log") or []
+        return {"ok": True, "exit_code": 0, "refused": False, "log": log,
+                "text": "\n".join(str(line) for line in log), "data": seen["answer"].get("data"),
+                "state": seen.get("state") or {}}
+    return {"ok": False, "exit_code": seen.get("exit_code"), "refused": seen.get("exit_code") == 2,
+            "error": seen.get("error"), "log": [], "text": str(seen.get("text") or ""),
+            "state": seen.get("state") or {}}
+
 
 
 class TwoModelProject(unittest.TestCase):
@@ -397,24 +420,19 @@ class TheEditLandsOnTheCurrentModelOnlyTest(TwoModelProject):
                          "the project the edit starts from already lost a model")
         edited = work("edit-second.project.json")
         with PortOnAHostWithNoWindow("t248-edit") as port:
-            self.assertTrue(port.ask_json({"op": "run_operator", "operator": "open_project", "context": "invoke",
-                                           "params": {"path": first}})["ok"],
+            self.assertTrue(entry_answer(port, "open_project", {"path": first})["ok"],
                             "the host with no window cannot open the two-model project")
-            before = port.ask_json({"op": "run_operator", "operator": "state", "context": "invoke"})["data"]
+            before = entry_answer(port, "state")["data"]
             self.assertTrue(before["from_project"], "%r" % (before,))
-            self.assertEqual(port.ask_json({"op": "run_operator", "operator": "set_frame", "context": "invoke",
-                                            "params": {"frame": str(EDIT_FRAME)}})["ok"], True)
-            self.assertTrue(port.ask_json({"op": "run_operator", "operator": "select_bone", "context": "invoke",
-                                           "params": {"index": str(EDIT_BONE)}})["ok"],
+            self.assertEqual(entry_answer(port, "set_frame", {"frame": str(EDIT_FRAME)})["ok"], True)
+            self.assertTrue(entry_answer(port, "select_bone", {"index": str(EDIT_BONE)})["ok"],
                             "bone %d cannot be selected" % EDIT_BONE)
-            edit = port.ask_json({"op": "run_operator", "operator": "edit_pose", "context": "invoke",
-                                  "params": {"component": EDIT_COMPONENT, "value": str(EDIT_VALUE)}})
+            edit = entry_answer(port, "edit_pose", {"component": EDIT_COMPONENT, "value": str(EDIT_VALUE)})
             self.assertTrue(edit["ok"], "the edit was refused: %r" % (edit,))
-            after = port.ask_json({"op": "run_operator", "operator": "state", "context": "invoke"})["data"]
+            after = entry_answer(port, "state")["data"]
             self.assertEqual(after["undo_depth"], before["undo_depth"] + 1,
                              "one edit has to land exactly one undo entry: %r -> %r" % (before, after))
-            saved = port.ask_json({"op": "run_operator", "operator": "save_project", "context": "invoke",
-                                   "params": {"path": edited}})
+            saved = entry_answer(port, "save_project", {"path": edited})
             self.assertTrue(saved["ok"], "the session cannot be saved: %r" % (saved,))
         source = model_segments(first)
         written = model_segments(edited)

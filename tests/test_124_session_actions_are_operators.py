@@ -15,8 +15,7 @@
 票 21c：删了两条判拒绝那句话的措辞——「拒绝里含 window 这个词」（缺什么不判措辞；「一个点名的动作要真窗口」由算子表的
 context_requirements 那一族判）与「拒绝以 <动作名>: 开头」（前缀是拼法）。「拒绝点名了它拒的是哪个动作」改成两臂之差：
 被拒的两个动作给的是同形拒绝、只有动作名不同，所以「两句一模一样」就说明谁都没被点名。产品今天没有一格专门放被拒的
-动作名（答案里的 op 是请求名 run_operator），所以没有具名格可判。重新立的条件：答案里出现 refusal_operator 那样一格，
-那时判它等于被请求的动作名。
+动作名，所以没有具名格可判。重新立的条件：答案里出现 refusal_operator 那样一格，那时判它等于被请求的动作名。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
@@ -32,6 +31,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 from test_59_window_wiring import gui_environment  # noqa: E402
+from control_port_support import run_code          # noqa: E402
 from test_92_control_port import Port              # noqa: E402
 from api_json_support import api_json_payload      # noqa: E402
 from door_support import door_script               # noqa: E402
@@ -126,73 +126,96 @@ class TheScriptDrivesTheSessionThroughTheOperatorTest(unittest.TestCase):
                          % fold(self.proc.stdout + self.proc.stderr))
 
 
+THE_FRAME = 7
+REFUSED_ACTIONS = (("window", "mmdm.invoke_operator('window')"),
+                   ("screenshot", "mmdm.invoke_operator('screenshot', path='only-if-real-window.png')"))
+
+
 class TheControlPortAnswersWithBothHalvesTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
         cls.port = Port(label="t124-port")
-        cls.script_report = cls.ask({"op": "run_script", "script": "import mmdm\n" + door_script(MODEL, MOTION)})
-        cls.answer = cls.ask({"op": "run_operator", "operator": "set_frame",
-                              "params": {"frame": "7"}, "context": "invoke"})
-        cls.refusals = dict((name, cls.ask({"op": "run_operator", "operator": name, "params": params,
-                                            "context": "invoke"}))
-                            for name, params in (("window", {}),
-                                                 ("screenshot", {"path": "only-if-real-window.png"})))
-        cls.execute_path = cls.ask({"op": "run_operator", "operator": "set_frame",
-                                    "params": {"frame": "7"}, "context": "execute"})
+        run_code(cls.port.port, "import mmdm\n" + door_script(MODEL, MOTION))
+        cls.answer = cls.asked(
+            "try:\n"
+            "    result['answer'] = mmdm.invoke_operator('set_frame', frame='%d')\n"
+            "except Exception as exc:\n"
+            "    result['error'] = type(exc).__name__\n"
+            "    result['text'] = str(exc)\n" % THE_FRAME)
+        cls.refusals = dict((name, cls.asked(cls.refusal_code(call))) for name, call in REFUSED_ACTIONS)
+        cls.execute_path = cls.asked(
+            "try:\n"
+            "    result['answer'] = mmdm.execute_operator('set_frame', frame='%d')\n"
+            "except Exception as exc:\n"
+            "    result['error'] = type(exc).__name__\n"
+            "    result['text'] = str(exc)\n" % THE_FRAME)
 
     @classmethod
     def tearDownClass(cls):
         cls.port.close()
 
     @classmethod
-    def ask(cls, request):
-        return cls.port.ask_json(request)
+    def asked(cls, code):
+        return run_code(cls.port.port, "import mmdm\n" + code).get("result") or {}
+
+    @staticmethod
+    def refusal_code(call):
+        return ("result['before'] = mmdm.invoke_operator('state')['data']\n"
+                "try:\n"
+                "    result['answer'] = %s\n"
+                "except Exception as exc:\n"
+                "    result['error'] = type(exc).__name__\n"
+                "    result['exit_code'] = getattr(exc, 'exit_code', 1)\n"
+                "    result['text'] = str(exc)\n"
+                "result['after'] = mmdm.invoke_operator('state')['data']\n" % call)
 
     def test_the_answer_carries_the_conclusion_and_the_data(self):
-        answer = self.answer
-        self.assertEqual(answer.get("exit_code"), 0, fold(json.dumps(answer))[:900])
-        self.assertTrue(answer.get("text", "").strip(), "the answer carries no text conclusion")
-        self.assertIn("set_frame", answer.get("text", ""),
-                      "the text conclusion does not name the action that ran: %r" % answer.get("text"))
-        data = answer.get("data")
+        seen = self.answer
+        self.assertIn("answer", seen,
+                      "the action did not run on this front end: %s" % fold(json.dumps(seen))[:900])
+        log = seen["answer"].get("log") or []
+        self.assertTrue(log, "the answer carries no text conclusion")
+        self.assertIn("set_frame", "\n".join(str(line) for line in log),
+                      "the text conclusion does not name the action that ran: %r" % (log,))
+        data = seen["answer"].get("data")
         self.assertIsInstance(data, dict,
                               "the answer carries no data cell (it has to be one JSON object): %r"
                               % (data,))
-        self.assertEqual(data.get("frame"), 7, "the data cell does not report the frame just scrubbed to")
+        self.assertEqual(data.get("frame"), THE_FRAME,
+                         "the data cell does not report the frame just scrubbed to")
         self.assertEqual(data.get("surface"), "control_port",
                          "the data cell does not say which front end it came out of")
-        self.assertEqual(answer.get("state"), data,
-                         "the envelope's own state readings and the data cell disagree about the session")
 
     def test_the_two_window_actions_are_refused_by_name_and_do_nothing(self):
-        before = self.answer.get("state") or {}
+        before = (self.refusals.get("window") or {}).get("before") or {}
         self.assertTrue(before, "the control group has no state readings => this criterion spins on nothing")
-        for name, answer in sorted(self.refusals.items()):
+        for name, seen in sorted(self.refusals.items()):
             with self.subTest(operator=name):
-                self.assertEqual(answer.get("exit_code"), 2,
-                                 "a refusal has to be exit code 2 (nothing was done): %s"
-                                 % fold(json.dumps(answer))[:900])
-                self.assertIs(answer.get("refused"), True, fold(json.dumps(answer))[:900])
-                self.assertTrue(answer.get("refusal", "").strip(),
-                                "the refusal carries no line at all: %r" % answer.get("refusal"))
-                self.assertNotIn("data", answer,
-                                 "a refused answer carries the data half: %r" % sorted(answer))
-                state = answer.get("state") or {}
-                self.assertEqual(state.get("account_lines"), before.get("account_lines"),
+                self.assertEqual(seen.get("exit_code"), 2,
+                                 "a refusal has to carry exit code 2 (nothing was done): %s"
+                                 % fold(json.dumps(seen))[:900])
+                self.assertTrue(str(seen.get("text") or "").strip(),
+                                "the refusal carries no line at all: %r" % (seen.get("text"),))
+                self.assertNotIn("answer", seen,
+                                 "a refused call hands the data half over: %r" % sorted(seen))
+                after = seen.get("after") or {}
+                self.assertEqual(after.get("account_lines"), before.get("account_lines"),
                                  "the refusal touched the session account: %s"
-                                 % fold(json.dumps(answer))[:600])
-                self.assertEqual(state.get("frame"), 7, "the refusal moved the session")
-        refusals = dict((name, str(answer.get("refusal") or "")) for name, answer in self.refusals.items())
+                                 % fold(json.dumps(seen))[:600])
+                self.assertEqual(after.get("frame"), THE_FRAME, "the refusal moved the session")
+        refusals = dict((name, str(seen.get("text") or "")) for name, seen in self.refusals.items())
         self.assertNotEqual(refusals.get("window"), refusals.get("screenshot"),
                             "the two refusals are the same sentence word for word, so neither of them names"
                             " the action it refused: %r" % (refusals,))
 
     def test_the_execute_path_is_no_such_entry_not_a_judgement(self):
-        answer = self.execute_path
-        self.assertEqual(answer.get("exit_code"), 3,
-                         "the execute path has to be 'this front end has no such entry' (3), not a"
-                         " judgement: %s" % fold(json.dumps(answer))[:900])
+        seen = self.execute_path
+        self.assertNotIn("answer", seen,
+                         "the execute path answered: %s" % fold(json.dumps(seen))[:900])
+        self.assertIn("no headless execute", str(seen.get("text") or ""),
+                      "the execute path has to be 'this operator has no such entry', not a judgement: %s"
+                      % fold(json.dumps(seen))[:900])
 
 
 def gui_operators():

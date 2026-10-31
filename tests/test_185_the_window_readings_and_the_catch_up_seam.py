@@ -21,15 +21,12 @@
     一致（真上传账从 viewport_ledger 那条读数来，不从 flush 自己那几句话来）。反证：把 flush 的
     identity 换成这一拍之前那一批（"报成已跟上而画的是旧帧"）喂进同一个判定函数，红并点名 identity。
 五、assemble 不再是一个名字：拿它当算子名调用得到"没有这条算子"那一档；同一批装配只剩 appearance。
-六、控制端口那条只读请求收的字段 / 块名 / 限额一格不变（用既有那套 set_problems 与字段表判），
-    mmdm.control 仍是 /7；多出来的格是加法（六族都在，原来那四格一个不少）。
-
 票 09 削过（控件那一半）与票 10 削过（让画面跟上那条缝那一半）：原来控件这一半判十四条，其中
 「四条读数的声明」与「声明被改坏时要红」合成一条（反证带在同一条里），「读数不写账」与「它不是被那条
 一行账判词拒的」合成一条（后者是这条判据自己的材料），"assemble 不再是算子名"是旧物已删的一次性验收，
 删了；「端口字段表」与「协议号没换号」合成一条，「七族齐全」与它的反证合成一条。今天控件这一半留八条。
 
-三个窗口进程：一份机读出口、一台离屏窗口的控制端口、一台真显示窗口。
+两个窗口进程：一台离屏窗口、一台真显示窗口；两份读数都经同一条模块入口问。
 """
 import json
 import os
@@ -44,13 +41,13 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+from control_port_support import run_code    # noqa: E402
 from door_support import door_script  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
 
 import tmp_root  # noqa: E402
 from control_port_support import (  # noqa: E402
-    BATCH_IDENTITY, HEX64, MODEL, MOTION, PROTOCOL, RESPONSE_FIELDS, WIDGET_FIELDS, WINDOW_FIELDS, Port,
-    fold, set_problems)
+    BATCH_IDENTITY, HEX64, MODEL, MOTION, Port, fold)
 
 TMP = tmp_root.tmp_dir("t185-window-readings-and-the-catch-up-seam")
 
@@ -181,32 +178,29 @@ def parameter_problems(name, got, wanted):
 
 
 def asked(port, operator, **params):
-    request = {"op": "run_operator", "operator": operator, "context": "invoke"}
-    if params:
-        request["params"] = dict((key, str(value)) for key, value in params.items())
-    return port.ask_json(request)
+    return entry_answer(port, operator, dict((key, str(value)) for key, value in params.items()))
 
 
 def data_of(answer):
     document = answer.get("data")
     if not isinstance(document, dict):
         raise AssertionError("that call answered no data half: %s"
-                             % fold(answer.get("refusal") or json.dumps(answer))[:900])
+                             % fold(answer.get("text") or json.dumps(answer))[:900])
     return document
 
 
 def ran(answer, what):
-    if answer.get("exit_code") != 0 or answer.get("refused"):
+    if answer.get("exit_code") != 0:
         raise AssertionError("%s did not run on this window: %s"
-                             % (what, fold(answer.get("refusal") or answer.get("text") or ""))[:900])
+                             % (what, fold(answer.get("text") or ""))[:900])
     return answer
 
 
 def open_the_session(port):
-    answer = port.ask_json({"op": "run_script", "script": OPEN_THE_FIXTURE})
-    if answer.get("exit_code") != 0:
+    answer = run_code(port.port, OPEN_THE_FIXTURE)
+    if answer.get("status") != "ok":
         raise AssertionError("the fixture did not load on this window: %s"
-                             % fold(answer.get("refusal") or answer.get("text") or "")[:900])
+                             % fold(answer.get("stderr") or answer.get("message") or "")[:900])
     return answer
 
 
@@ -351,9 +345,9 @@ def ledger_problems(ledger, real_uploads, label):
 
 
 def named_refusal_problems(answer, name, needles):
-    text = str(answer.get("refusal") or answer.get("text") or "")
+    text = str(answer.get("text") or "")
     if answer.get("refused") is not True:
-        return ["%s: it was not refused by name (exit_code=%r, refusal=%r)"
+        return ["%s: it was not refused by name (exit_code=%r, text=%r)"
                 % (name, answer.get("exit_code"), text)]
     problems = []
     for needle in needles:
@@ -363,6 +357,28 @@ def named_refusal_problems(answer, name, needles):
         problems.append("%s: it was refused by the one-line judgment instead of answering as a"
                         " reading: %s" % (name, fold(text)))
     return problems
+
+
+def entry_answer(port, name, params=None, entry="invoke_operator", with_state=True):
+    """One module entry named once by the script; the cells below are what that script saw."""
+    code = ("try:\n"
+            "    result['answer'] = mmdm.%s(%r, **%r)\n"
+            "except Exception as exc:\n"
+            "    result['error'] = type(exc).__name__\n"
+            "    result['exit_code'] = getattr(exc, 'exit_code', 1)\n"
+            "    result['text'] = str(exc)\n" % (entry, name, dict(params or {})))
+    if with_state:
+        code += "result['state'] = mmdm.invoke_operator('state')['data']\n"
+    seen = (run_code(port.port, "import mmdm\n" + code) or {}).get("result") or {}
+    if "answer" in seen:
+        log = seen["answer"].get("log") or []
+        return {"ok": True, "exit_code": 0, "refused": False, "log": log,
+                "text": "\n".join(str(line) for line in log), "data": seen["answer"].get("data"),
+                "state": seen.get("state") or {}}
+    return {"ok": False, "exit_code": seen.get("exit_code"), "refused": seen.get("exit_code") == 2,
+            "error": seen.get("error"), "log": [], "text": str(seen.get("text") or ""),
+            "state": seen.get("state") or {}}
+
 
 
 class TheFourReadingsHaveNamesTest(unittest.TestCase):
@@ -394,7 +410,7 @@ class NoLineForAReadingTest(unittest.TestCase):
         #   它也不是被那条"一次调用一行账"判词拒掉的（那样这条判据就是靠拒绝躲过去的）。
         for name in READINGS:
             answer = self.answers[name]
-            text = str(answer.get("refusal") or answer.get("text") or "")
+            text = str(answer.get("text") or "")
             self.assertNotIn(ONE_LINE_VERDICT, text,
                              "%s was refused by the one-line judgment: %s" % (name, fold(text)))
         for name in ("widgets", "flush", "pixel_of"):
@@ -408,29 +424,7 @@ class NoLineForAReadingTest(unittest.TestCase):
                                           ("REAL WINDOW", "NOT green", "offscreen"))
         self.assertEqual(problems, [], "\n".join(problems))
         print("[T185] viewport_ledger on an offscreen shell: %s"
-              % fold(answer.get("refusal"))[:600])
-
-
-class ThePortStillLooksTheSameTest(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        cls.port = the_offscreen_port()
-
-    def test_the_protocol_and_the_read_only_answer_keep_their_shape(self):
-        status = self.port.ask_json({"op": "status"})
-        self.assertEqual(status.get("protocol"), PROTOCOL,
-                         "the port reports %r; the live widget readings are an addition, not a new"
-                         " protocol" % (status.get("protocol"),))
-        widgets_answer = self.port.ask_json({"op": "widgets"})
-        window_answer = self.port.ask_json({"op": "window"})
-        problems = set_problems(sorted(set(RESPONSE_FIELDS) | {"widgets"}), sorted(widgets_answer.keys()),
-                                "a field of an ordinary answer (widgets)")
-        problems += set_problems(sorted(set(RESPONSE_FIELDS) | {"window"}), sorted(window_answer.keys()),
-                                 "a field of an ordinary answer (window)")
-        problems += set_problems(WINDOW_FIELDS, sorted((window_answer.get("window") or {}).keys()),
-                                 "a field of the window block")
-        self.assertEqual(problems, [], "\n".join(problems))
+              % fold(answer.get("text"))[:600])
 
 
 _WALKS = {}
