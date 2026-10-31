@@ -1,5 +1,6 @@
 #pragma once
 
+#include "gui/selection_paint.h"
 #include "session/gizmo.h"
 
 #include <QtCore/QElapsedTimer>
@@ -27,9 +28,9 @@ namespace gui {
 
 class AppSession;
 
-//   一行被画成什么：集合里当家的那一行 / 集合里的其余行 / 不在这份集合里。
-//   画底色、定字重与读数问的都是这一格，判定没有第二份。
-enum class RowPaint { None, Member, Main };
+//   这一格是本视图对这一行的那一句判定（三档与颜色只在 gui/selection_paint.h 一处）：
+//   画底色、定字重与读数问的都是它，判定没有第二份。
+using RowPaint = SelectionPaint;
 
 class StructureTree : public QTreeWidget {
   public:

@@ -184,7 +184,7 @@ void TimeGrid::set_selection(const std::vector<std::string> &selected, const std
 TimeGrid::RowMark TimeGrid::row_mark(const std::string &identity) const {
     if (identity.empty() || std::find(selection_.begin(), selection_.end(), identity) == selection_.end())
         return RowMark::None;
-    return identity == main_selection_ ? RowMark::Main : RowMark::Selected;
+    return identity == main_selection_ ? RowMark::Main : RowMark::Member;
 }
 
 void TimeGrid::rebuild_cells() {
@@ -299,12 +299,13 @@ void TimeGrid::paintEvent(QPaintEvent *event) {
         if (slot % 2 == 1)
             painter.fillRect(QRect(0, y, width(), kRowHeight), palette().alternateBase().color().lighter(103));
         const RowMark mark = row_mark(rows_[static_cast<std::size_t>(index)].identity.text());
+        const SelectionStyle style = selection_style(mark);
         if (mark != RowMark::None)
-            painter.fillRect(QRect(0, y, kLabelWidth, kRowHeight), palette().color(QPalette::Highlight));
+            painter.fillRect(QRect(0, y, kLabelWidth, kRowHeight), style.fill);
         QFont name_font = font();
-        name_font.setBold(mark == RowMark::Main);
+        name_font.setBold(style.bold);
         painter.setFont(name_font);
-        painter.setPen(palette().color(mark == RowMark::None ? QPalette::WindowText : QPalette::HighlightedText));
+        painter.setPen(mark == RowMark::None ? palette().color(QPalette::WindowText) : style.text);
         const QString name = QFontMetrics(name_font).elidedText(
             QString::fromStdString(rows_[static_cast<std::size_t>(index)].name), Qt::ElideRight, kLabelWidth - 10);
         painter.drawText(QRect(4, y, kLabelWidth - 8, kRowHeight), Qt::AlignLeft | Qt::AlignVCenter, name);
