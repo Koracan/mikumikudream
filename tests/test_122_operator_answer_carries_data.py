@@ -146,6 +146,8 @@ NO_FACE = "-"
 EXTRA_DECLARERS = (
     ("beat_schedule", False,
      "内部器械：答案是它这一次跑出来的排拍读数（不进算子清单，照样叫得到）"),
+    ("phases", False,
+     "内部器械：答案是这一台宿主的相位账（端口那一格是它的第二个入口，读的是同一次读数）"),
     ("physics_fast_path_probe", False,
      "内部器械：答案是同一次状态上两臂走出来的两格 digest 与相等与否（不进算子清单，照样叫得到）"),
     ("render_frame", True,

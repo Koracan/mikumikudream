@@ -904,6 +904,14 @@ WINDOW_COLD_START_BUDGETS = {
         " because the clean reading it doctors is a real window's (a forged control would prove nothing about"
         " what 370 reads). Every arm after the control is arithmetic over a copy of that reading and starts no"
         " window at all"),
+    "test_382_the_phase_table_is_a_reading_operator": (1, "the phase table as a reading operator: ONE"
+        " launch, because the second host of 'the same table through the module entry' is that window"
+        " program with its control port, and the two entries are then read in one process (the port's own"
+        " phases request, the module entry inside a script, the port's request again): the bracket those"
+        " three readings make is one process's own ledger and cannot be assembled out of two. The other"
+        " host is a background host (mmdm.exe --session start), which costs this row no window at all. The"
+        " second family starts no window: the help, the machine-readable exit and the two documents it"
+        " renders are all the command line program's"),
 }
 
 WINDOWLESS_HOST_MODULES = {
@@ -1586,6 +1594,13 @@ WINDOW_HOST_REASONS = {
         " the painted rows and the counters test_370 reads), because a forged control would prove nothing about"
         " what test_370 measures: the one launch is that reading, and every doctored arm is arithmetic over a copy"
         " of it",
+    "test_382_the_phase_table_is_a_reading_operator": "[window-run] what one arm judges is that the module"
+        " entry and the port's own phases request answer one ledger, and that bracket is one process's own"
+        " readings (the port's request, a script's call of the operator, the port's request again), so the"
+        " window program is one of the two hosts it has to be read on and the only place that host's ledger"
+        " exists. The other host is a background host. The second family (the help, the machine-readable"
+        " exit, the internal list and the public document rendered from it) is the command line program's own"
+        " and starts no window",
 }
 
 # 数窗口冷启的钩子按可执行文件名认，不依赖 PATH 与环境变量，任何机器上数的是同一件事
