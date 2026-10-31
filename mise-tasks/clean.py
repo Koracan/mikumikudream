@@ -15,7 +15,7 @@
 * `build/` 的规则分三类：CMake/ninja 自己的名字（删了 = 从零 configure + 全量重编译）、构建产物
   （陈旧守卫判的就是 `build/*.exe` 旧没旧）、以及技术栈产物（`dist` 便携包、`portable-build` 那一份
   便携构建树、`screenshots`、`test-results`、`bench-results`、`config`/`projects`/`cache` 三个
-  开发版自己的数据根
+  开发版自己的数据根、`.cache` LSP缓存
   —— 其中 `build/projects/` 里是**手工存过的工程文件**，删了不可再生）。
 
 ## 两条安全闸
@@ -197,6 +197,8 @@ BUILD_KEEP_DIRS = {
         " deliberate act (`--purge build/bench-results`)",
     "dist":
         "the portable package's product directory (the zip + the staging tree; `mise run pack`)",
+    ".cache":
+        "clangd LSP cache",
 }
 
 #: CMake / ninja 写的**文件**名（任何一层）-> 理由。整份保留。
