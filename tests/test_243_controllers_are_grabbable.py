@@ -38,6 +38,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+from control_port_support import run_code  # noqa: E402
 import tmp_root  # noqa: E402
 from door_support import door  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
@@ -100,9 +101,7 @@ def gizmo(name, ops, frame=FRAME):
 
 
 def ask(port, operator, **params):
-    return port.ask_json({"op": "run_operator", "operator": operator,
-                          "params": dict((name, value) for name, value in params.items()),
-                          "context": "invoke"})
+    return entry_answer(port, operator, params)
 
 
 def ran(answer, what):
@@ -351,6 +350,28 @@ def with_a_controller_track(project, name, track_name, rest):
     tracks = motion.setdefault("controller_tracks", [])
     tracks.append({"name": track_name, "parent_bone": "", "rest": list(rest), "keys": []})
     return write_project(document, name)
+
+
+def entry_answer(port, name, params=None, entry="invoke_operator", with_state=False):
+    """One module entry named once by the script; the cells below are what that script saw."""
+    code = ("try:\n"
+            "    result['answer'] = mmdm.%s(%r, **%r)\n"
+            "except Exception as exc:\n"
+            "    result['error'] = type(exc).__name__\n"
+            "    result['exit_code'] = getattr(exc, 'exit_code', 1)\n"
+            "    result['text'] = str(exc)\n" % (entry, name, dict(params or {})))
+    if with_state:
+        code += "result['state'] = mmdm.invoke_operator('state')['data']\n"
+    seen = (run_code(port.port, "import mmdm\n" + code) or {}).get("result") or {}
+    if "answer" in seen:
+        log = seen["answer"].get("log") or []
+        return {"ok": True, "exit_code": 0, "refused": False, "log": log,
+                "text": "\n".join(str(line) for line in log), "data": seen["answer"].get("data"),
+                "state": seen.get("state") or {}}
+    return {"ok": False, "exit_code": seen.get("exit_code"), "refused": seen.get("exit_code") == 2,
+            "error": seen.get("error"), "log": [], "text": str(seen.get("text") or ""),
+            "state": seen.get("state") or {}}
+
 
 
 class TheRowsSayWhichControllersThereAreTest(unittest.TestCase):

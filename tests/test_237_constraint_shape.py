@@ -28,6 +28,7 @@ import hashing  # noqa: E402
 from door_support import door  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
+from control_port_support import run_code  # noqa: E402
 import tmp_root  # noqa: E402
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
@@ -151,6 +152,28 @@ def parse_dump(path):
         return json.load(handle)
 
 
+def entry_answer(port, name, params=None, entry="invoke_operator", with_state=False):
+    """One module entry named once by the script; the cells below are what that script saw."""
+    code = ("try:\n"
+            "    result['answer'] = mmdm.%s(%r, **%r)\n"
+            "except Exception as exc:\n"
+            "    result['error'] = type(exc).__name__\n"
+            "    result['exit_code'] = getattr(exc, 'exit_code', 1)\n"
+            "    result['text'] = str(exc)\n" % (entry, name, dict(params or {})))
+    if with_state:
+        code += "result['state'] = mmdm.invoke_operator('state')['data']\n"
+    seen = (run_code(port.port, "import mmdm\n" + code) or {}).get("result") or {}
+    if "answer" in seen:
+        log = seen["answer"].get("log") or []
+        return {"ok": True, "exit_code": 0, "refused": False, "log": log,
+                "text": "\n".join(str(line) for line in log), "data": seen["answer"].get("data"),
+                "state": seen.get("state") or {}}
+    return {"ok": False, "exit_code": seen.get("exit_code"), "refused": seen.get("exit_code") == 2,
+            "error": seen.get("error"), "log": [], "text": str(seen.get("text") or ""),
+            "state": seen.get("state") or {}}
+
+
+
 class AWellFormedGraphTest(unittest.TestCase):
     """一、正控：骨目标 + 控制器目标 + 极向量，写得出去、读得回来、逐字节稳定。"""
 
@@ -182,15 +205,12 @@ class TheReadingCountsBothSourcesTest(unittest.TestCase):
         project = os.path.join(WORK, "sources.project.json")
         with PortOnAHostWithNoWindow("t237-shape") as port:
             for operator, params in door(LEG_MODEL, LEG_MOTION):
-                answer = port.ask_json({"op": "run_operator", "operator": operator, "params": params,
-                                        "context": "invoke"})
+                answer = entry_answer(port, operator, params)
                 self.assertEqual(answer.get("exit_code"), 0, "%s answered %r" % (operator, answer))
             #   先让会话手上有一份图（派生），工程才带 blob 那一格；随后把 blob 换成我按票面键表手写的那一份。
-            built = port.ask_json({"op": "run_operator", "operator": "build_ik_graph", "params": {},
-                                   "context": "invoke"})
+            built = entry_answer(port, "build_ik_graph", {})
             self.assertEqual(built.get("exit_code"), 0, "build_ik_graph answered %r" % (built,))
-            saved = port.ask_json({"op": "run_operator", "operator": "save_project",
-                                   "params": {"path": project}, "context": "invoke"})
+            saved = entry_answer(port, "save_project", {"path": project})
             self.assertEqual(saved.get("exit_code"), 0, "save_project answered %r" % (saved,))
         with open(project, encoding="utf-8") as handle:
             document = json.load(handle)
@@ -209,12 +229,10 @@ class TheReadingCountsBothSourcesTest(unittest.TestCase):
         with open(project, "w", encoding="utf-8", newline="\n") as handle:
             json.dump(document, handle)
         with PortOnAHostWithNoWindow("t237-shape-reading") as port:
-            opened = port.ask_json({"op": "run_operator", "operator": "open_project",
-                                    "params": {"path": project}, "context": "invoke"})
+            opened = entry_answer(port, "open_project", {"path": project})
             self.assertEqual(opened.get("exit_code"), 0,
                              "the session could not open the project carrying the hand written graph: %r" % (opened,))
-            answer = port.ask_json({"op": "run_operator", "operator": "ik_graph", "params": {},
-                                    "context": "invoke"})
+            answer = entry_answer(port, "ik_graph", {})
             self.assertEqual(answer.get("exit_code"), 0, "the ik_graph reading answered %r" % (answer,))
         data = answer.get("data") or {}
         for cell in ("ik_graph_constraints", "ik_graph_derived", "ik_graph_generated", "ik_graph_source"):
