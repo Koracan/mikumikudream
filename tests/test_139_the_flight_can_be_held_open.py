@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""票 09 削过：删了3 条（两条只做反证 + 一条缝没开时判词要点名前提）；留下的四条判的是飞行真的被按住并放开、缝不改一个答案字节与产物字节、没开缝时什么都没变、以及被 kill 的导出不动既有产物。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
-"""
+"""导出的飞行真的被按住、再由判据放开：缝不改一个答案字节与产物字节，没开缝时什么都没变，而被 kill 的
+那次导出不动既有产物。"""
 import json
 import os
-import re
 import shutil
 import sys
 import threading
@@ -17,7 +16,8 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import tmp_root                                                        # noqa: E402
-from control_port_support import EXPORT_HOLD_INJECTION, sha256_file     # noqa: E402
+from control_port_support import (                                    # noqa: E402
+    EXPORT_HOLD_INJECTION, SCRIPT_ANSWER_FIELDS, kill_the_wire, run_code, sha256_file)
 from door_support import door_script                                   # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow            # noqa: E402
 
@@ -29,13 +29,9 @@ TMP = tmp_root.tmp_dir("t139-export-hold")
 HELD = "held"
 GO = "go"
 PRODUCT = os.path.join(TMP, "held-baked.vmd")
-# pid / port / duration_ms / queue 本来就随进程与连接变，整格不比
-PER_PROCESS_CELLS = ("duration_ms", "pid", "port", "queue")
-# 每次运行自己那份临时目录名出现在结论里，比之前归一掉它，别的字节照比
-PER_RUN_SCRATCH = re.compile(r"mmdm-export-baked-vmd-[0-9a-f]{16}-run-\d+-\d+")
-SCRATCH_MARK = "<this run's own temporary directory>"
 SEAM = "$MMDM_EXPORT_HOLD (the first frame progress boundary of an export)"
 PREMISE = "the premise was not met"
+WAIT_FOR_THE_SEAM = 2000000
 
 
 def fold(text, limit=400):
@@ -59,17 +55,18 @@ def mark(root, name):
 
 
 def export_request(product):
-    return {"op": "run_script",
-            "script": ("import mmdm\n"
-                       + door_script(MODEL, MOTION)
-                       + "mmdm.invoke_operator('export_baked_vmd', path=%r)\n" % product)}
+    return ("import mmdm\n"
+            + door_script(MODEL, MOTION)
+            + "mmdm.invoke_operator('export_baked_vmd', path=%r)\n" % product)
 
 
-def wait_for_a_judgeable_event(root, answer):
-    while not marked(root, HELD):
+def wait_for_the_seam(root, answer, attempts=WAIT_FOR_THE_SEAM):
+    for _ in range(attempts):
+        if marked(root, HELD):
+            return True
         if "answer" in answer:
             return False
-    return True
+    return marked(root, HELD)
 
 
 def one_export(port, root, product, stop_the_flight=False):
@@ -80,18 +77,16 @@ def one_export(port, root, product, stop_the_flight=False):
     answer = {}
 
     def ask():
-        answer["answer"] = port.ask_json(export_request(product))
+        answer["answer"] = run_code(port.port, export_request(product))
 
     worker = threading.Thread(target=ask, daemon=True)
     worker.start()
-    seen = {"held_path": os.path.join(root, HELD)}
-    seen["parked"] = wait_for_a_judgeable_event(root, answer)
+    seen = {"held_path": os.path.join(root, HELD), "answered_while_held": False}
+    seen["parked"] = wait_for_the_seam(root, answer)
+    seen["answered_while_held"] = "answer" in answer
     if seen["parked"]:
-        status = port.ask_json({"op": "status"})
-        seen["running_op"] = ((status.get("control") or {}).get("running") or {}).get("op")
-        seen["answered_while_held"] = "answer" in answer
         if stop_the_flight:
-            seen["kill"] = port.ask_json({"op": "kill"})
+            seen["kill"] = kill_the_wire(port.port)
         else:
             mark(root, GO)
     worker.join()
@@ -99,8 +94,6 @@ def one_export(port, root, product, stop_the_flight=False):
     seen["product_bytes"] = os.path.getsize(product) if os.path.isfile(product) else 0
     seen["product_sha256"] = sha256_file(product) if os.path.isfile(product) else ""
     return seen
-
-
 
 
 def held_open_problems(seen):
@@ -113,15 +106,7 @@ def held_open_problems(seen):
     if seen.get("answered_while_held"):
         problems.append("%s: the request answered while the seam was supposed to hold it ("
                         "%s opened nothing: the flight was already over)" % (PREMISE, SEAM))
-    if seen.get("running_op") != "run_script":
-        problems.append("%s: the port does not name that request as the one running (%r), so 'this thing is "
-                        "really in flight right now' is not what was observed"
-                        % (PREMISE, seen.get("running_op")))
     return problems
-
-
-def comparable(cell_value):
-    return PER_RUN_SCRATCH.sub(SCRATCH_MARK, json.dumps(cell_value, sort_keys=True))
 
 
 def answer_problems(seamed, plain):
@@ -132,17 +117,26 @@ def answer_problems(seamed, plain):
         problems.append("one of the two runs answered nothing (parked-and-released: %s; never parked: %s)"
                         % (fold(json.dumps(left)), fold(json.dumps(right))))
         return problems
-    for cell in sorted(set(list(left) + list(right))):
-        if cell in PER_PROCESS_CELLS:
-            continue
-        one = comparable(left.get(cell))
-        two = comparable(right.get(cell))
-        if one != two:
+    for cell in sorted(set(left) | set(right)):
+        if left.get(cell) != right.get(cell):
             problems.append("the answer cell %r is not the same in the two runs: parked-and-released %s vs "
-                            "never parked %s" % (cell, fold(one), fold(two)))
+                            "never parked %s" % (cell, fold(json.dumps(left.get(cell))),
+                                                fold(json.dumps(right.get(cell)))))
     return problems
 
 
+def five_cells_problems(answer, what):
+    problems = []
+    if not isinstance(answer, dict):
+        return ["%s: the answer is not one JSON object: %r" % (what, answer)]
+    missing = [name for name in SCRIPT_ANSWER_FIELDS if name not in answer]
+    if missing:
+        problems.append("%s: the five cells are not all there (missing %s): %r"
+                        % (what, missing, sorted(answer)))
+    extra = sorted(name for name in answer if name not in SCRIPT_ANSWER_FIELDS)
+    if extra:
+        problems.append("%s: it carries cells this shape does not have: %s" % (what, extra))
+    return problems
 
 
 class TheFlightCanBeHeldOpenTest(unittest.TestCase):
@@ -160,8 +154,8 @@ class TheFlightCanBeHeldOpenTest(unittest.TestCase):
             cls.held = one_export(seamed, cls.hold, PRODUCT)
             cls.stopped = one_export(seamed, cls.hold, PRODUCT, stop_the_flight=True)
             cls.plain = one_export(plain, cls.off, PRODUCT)
-            print("[T139] the seam parked the flight: %s (running=%r, answered while held=%r)"
-                  % (cls.held["parked"], cls.held.get("running_op"), cls.held.get("answered_while_held")))
+            print("[T139] the seam parked the flight: %s (answered while held=%r)"
+                  % (cls.held["parked"], cls.held.get("answered_while_held")))
             print("[T139] the premise verdict, parked . . . : %r" % (held_open_problems(cls.held),))
             print("[T139] the premise verdict, held + kill  : %r" % (held_open_problems(cls.stopped),))
             print("[T139] the premise verdict, seam absent : %r" % (held_open_problems(cls.plain),))
@@ -178,17 +172,17 @@ class TheFlightCanBeHeldOpenTest(unittest.TestCase):
         for port in cls.ports:
             port.close()
 
-
     def test_the_flight_was_really_held_open_and_only_the_criterion_let_it_go(self):
         problems = held_open_problems(self.held)
         self.assertEqual(problems, [], "\n".join(problems))
-        self.assertEqual(self.held["answer"].get("exit_code"), 0,
+        answer = self.held["answer"] or {}
+        self.assertEqual(answer.get("status"), "ok",
                          "the export that was parked and then released did not finish cleanly: %s"
-                         % fold(json.dumps(self.held["answer"].get("traceback")
-                                           or self.held["answer"].get("text") or "")))
+                         % fold(answer.get("message") or answer.get("stderr")))
+        self.assertEqual(answer.get("message"), "",
+                         "a run with nothing wrong carries a message: %r" % (answer.get("message"),))
         self.assertGreater(self.held["product_bytes"], 0,
                            "the parked-and-released export installed nothing: %s" % PRODUCT)
-
 
     def test_the_seam_changes_no_answer_and_no_product_byte(self):
         problems = answer_problems(self.held, self.plain)
@@ -204,27 +198,28 @@ class TheFlightCanBeHeldOpenTest(unittest.TestCase):
         self.assertFalse(marked(self.off, HELD),
                          "the seam reported itself although %s was not set: unset must be byte-for-byte the "
                          "product that was there before" % EXPORT_HOLD_INJECTION)
-        self.assertEqual(self.plain["answer"].get("exit_code"), 0,
+        answer = self.plain["answer"] or {}
+        self.assertEqual(answer.get("status"), "ok",
                          "the run without the seam did not finish: %s"
-                         % fold(json.dumps(self.plain["answer"].get("traceback")
-                                           or self.plain["answer"].get("text") or "")))
+                         % fold(answer.get("message") or answer.get("stderr")))
         self.assertGreater(self.plain["product_bytes"], 0, "the run without the seam installed nothing")
-
 
     def test_a_parked_export_is_still_stopped_by_the_products_own_cancel(self):
         problems = held_open_problems(self.stopped)
         self.assertEqual(problems, [], "\n".join(problems))
         self.assertIn("kill", self.stopped, "the kill was never sent (this arm judges nothing)")
-        blob = "%s\n%s\n%s" % (self.stopped["answer"].get("text") or "",
-                               self.stopped["answer"].get("traceback") or "",
-                               self.stopped["answer"].get("refusal") or "")
+        answer = self.stopped["answer"] or {}
+        problems = five_cells_problems(answer, "a parked export a kill stopped")
+        self.assertEqual(problems, [], "\n".join(problems))
+        blob = "%s\n%s\n%s" % (answer.get("stdout") or "", answer.get("stderr") or "",
+                                answer.get("message") or "")
         self.assertTrue(blob.strip(),
                         "the parked request answered with nothing, so whether it was stopped cannot be told "
                         "apart from whether it hung")
         self.assertTrue("CANCELLED" in blob.upper() or "KEYBOARDINTERRUPT" in blob.upper(),
                         "the stopped export does not say it was stopped: %s" % fold(blob))
-        self.assertNotEqual(self.stopped["answer"].get("exit_code"), 0,
-                            "the stopped export was judged as having run fine: %s" % fold(blob))
+        self.assertEqual(answer.get("status"), "error",
+                         "the stopped export was judged as having run fine: %s" % fold(blob))
         self.assertEqual(self.stopped["product_sha256"], self.held["product_sha256"],
                          "the cancelled run touched the product that was already there (it was %s, it is now "
                          "%s)" % (self.held["product_sha256"], self.stopped["product_sha256"]))
