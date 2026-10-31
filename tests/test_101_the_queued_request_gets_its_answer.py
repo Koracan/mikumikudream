@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""削过（票 12）：删掉的是只判「长任务真的跑过并占住窗口」那一条前提（另外两条各判它自己那格读数）。重新立：那件前提不再由读数的两格给出。"""
+"""削过（票 12）：删掉的是只判「长任务真的跑过并占住窗口」那一条前提（另外两条各判它自己那格读数）。重新立：那件前提不再由读数的两格给出。
+
+削过（这一批）：包装程序那一侧的动词换成 run、读数改成五格；端口那一份答案里再没有队列计数那一块，
+所以「它自己报出 waited_ms 大于那条两分钟常数」这一格读数没有了。同一件事仍然由行为判：那条请求插在
+一段跑得比那条常数更久的活后面，它自己的答案照样回到终端上 —— 半关的客户端会在这条线上把答案丢在
+传输里。"""
 import json
 import os
 import shutil
@@ -85,9 +90,9 @@ def setUpModule():
 
 class TheQueuedRequestGetsItsAnswerTest(unittest.TestCase):
 
+    # 这一段活要比环境拆掉半关空闲连接的那个常数（两分钟）更久：插在它后面的那条请求于是真的跨过了
+    # 那条线，而它自己的答案照样回到终端上。
     SPIN_SECONDS = 220.0
-    # 端口自报的 queue.waited_ms 必须大于这个下界：120000 ms 就是环境拆掉半关空闲连接的那个常数
-    WAITING_FLOOR_MS = 120000
 
     @classmethod
     def setUpClass(cls):
@@ -107,7 +112,8 @@ class TheQueuedRequestGetsItsAnswerTest(unittest.TestCase):
 
         def run_long():
             try:
-                cls.long_result["proc"] = wrapper_call(["py", "-"], cls.data, stdin=code.encode("utf-8"))
+                cls.long_result["proc"] = wrapper_call(["run", "--json", "-"], cls.data,
+                                                       stdin=code.encode("utf-8"))
             except Exception as exc:      # noqa: BLE001
                 cls.long_result["error"] = "%r" % (exc,)
 
@@ -117,10 +123,16 @@ class TheQueuedRequestGetsItsAnswerTest(unittest.TestCase):
             lambda: cls.port.ask_json({"op": "status"}),
             lambda reading: queue_facts(reading)[0] == "run_script")
 
-        cls.queued_proc = wrapper_call(["py", "1 + 1\n"], cls.data)
+        cls.queued_proc = wrapper_call(["run", "--json", "result = 1 + 1\n"], cls.data)
 
         cls.long_thread.join()
         cls.long_proc = cls.long_result.get("proc")
+        if cls.long_proc is None or cls.long_proc.returncode != 0:
+            raise AssertionError("the long request ahead of the queued one never came back with its own"
+                                 " answer (rc=%r): %s"
+                                 % (None if cls.long_proc is None else cls.long_proc.returncode,
+                                    cls.long_result.get("error") or
+                                    ("" if cls.long_proc is None else fold(as_text(cls.long_proc.stderr)))))
         print("[t101][READING] %s" % cls.reading_text())
 
     @classmethod
@@ -144,9 +156,8 @@ class TheQueuedRequestGetsItsAnswerTest(unittest.TestCase):
             except ValueError as exc:
                 parts.append("%s: that answer is not one JSON object (%s)" % (label, exc))
                 continue
-            queue = answer.get("queue") if isinstance(answer.get("queue"), dict) else {}
-            parts.append("%s: exit_code=%r waited_ms=%r"
-                         % (label, answer.get("exit_code"), queue.get("waited_ms")))
+            parts.append("%s: status=%r result=%r message=%r"
+                         % (label, answer.get("status"), answer.get("result"), answer.get("message")))
         return "; ".join(parts)
 
 
@@ -164,35 +175,17 @@ class TheQueuedRequestGetsItsAnswerTest(unittest.TestCase):
         self.assertEqual(self.queued_proc.returncode, 0,
                          "the queued request did not come back with its own judgement (rc=%r): %s"
                          % (self.queued_proc.returncode, fold(as_text(self.queued_proc.stderr))))
-        self.assertEqual(answer.get("exit_code"), 0,
-                         "the queued request was not judged yes: %s" % fold(answer.get("text")))
-        self.assertFalse(answer.get("refused"),
-                         "the queued request was refused: %s" % answer.get("refusal"))
-        self.assertEqual(answer.get("op"), "run_script",
-                         "that answer belongs to another request: %r" % answer.get("op"))
-
-
-    def test_its_answer_reports_waiting_longer_than_the_two_minute_constant(self):
-        queued = self.answer_of("request that queued behind the long one", self.queued_proc)
-        queue = queued.get("queue")
-        self.assertIsInstance(queue, dict,
-                              "that answer carries no queue block to read the waiting out of: %r"
-                              % (queue,))
-        waited = queue.get("waited_ms")
-        self.assertIsInstance(waited, int, "queue.waited_ms is not a number: %r" % (waited,))
-        self.assertGreater(waited, self.WAITING_FLOOR_MS,
-                           "the request that queued behind the long one reports waited_ms=%r; it has to be "
-                           "greater than %d. A client that half-closes is torn down at 120.0 s and loses "
-                           "the answer, while the port runs to the end and writes it into a connection "
-                           "nobody reads); the wrapper exited %r and said: %s"
-                           % (waited, self.WAITING_FLOOR_MS, self.queued_proc.returncode,
-                              fold(as_text(self.queued_proc.stderr))))
-        first = self.answer_of("long request", self.long_proc).get("queue")
-        self.assertIsInstance(first, dict, "the long answer carries no queue block: %r" % (first,))
-        self.assertEqual(int(queued["queue"]["started"]) - int(first["started"]), 1,
-                         "the request that reports that wait is not the one that started right after "
-                         "the long one (started %r vs %r), so this criterion cannot tell it from another"
-                         % (queued["queue"].get("started"), first.get("started")))
+        self.assertEqual(answer.get("status"), "ok",
+                         "the queued request did not come back as its own successful run (status=%r,"
+                         " message=%r): %s"
+                         % (answer.get("status"), answer.get("message"),
+                            fold(as_text(self.queued_proc.stdout))))
+        self.assertEqual(answer.get("message"), "",
+                         "a successful run carries a message: %r" % answer.get("message"))
+        self.assertEqual(answer.get("result"), 2,
+                         "that answer does not carry the result of the request that went out while the"
+                         " long one was running (result=%r): %s"
+                         % (answer.get("result"), fold(as_text(self.queued_proc.stdout))))
 
 
 if __name__ == "__main__":
