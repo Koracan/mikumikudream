@@ -12,8 +12,8 @@
     # BENCH-ITEM: read_only_widgets -- the live widget readings of the real window
     BENCH_ITEMS = (
         bench_item("read_only_widgets",
-                   "one read-only named reading on the real window, read through the control port",
-                   '{"op": "widgets"}',
+                   "one read-only named reading on the real window, read through one request",
+                   '{"type": "run_script", "code": "import mmdm\\nresult = mmdm.invoke_operator(\'widgets\')[...]"}',
                    read_only_widgets),
     )
 

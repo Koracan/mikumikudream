@@ -7,12 +7,11 @@
 
     「进程内」: python 入口（无头、跑完即退）里那段脚本用 time.perf_counter() 逐条量出来的毫秒
                 —— 这是 tests/test_106 当初那一笔账（那里它被判「< 10 ms」，见 SINGLE_DIGIT_MS）。
-    「端口」:   同一条命令走控制端口（run_script）的那一次请求，两格并排记下来：
-                * duration_ms —— 窗口侧那一条请求自己花的时间（端口答案里那一格）；
-                * wall_ms —— 调用方等的那一段（本条目自己掐的 perf_counter：发请求到读完答案）。
-                  同一跑里这两格是同一次请求的两端，差出来的是 Python 层 + socket + 收尾。
-    「地板」:   同一个窗口、同一跑里的一条空 run_script 请求（import mmdm 之后什么都不做），
-                同样两格。它把「一条请求自己有多贵」放在读的人手边，不必由人声明。
+    「端口」:   同一条命令走控制端口的那一条请求，记下来的是 wall_ms —— 调用方等的那一段（本条目
+                自己掐的 perf_counter：发请求到读完答案）。窗口侧自己那一格（duration_ms）随旧答案
+                一起没了：五格里没有"这条请求跑了多久"这一格。
+    「地板」:   同一个窗口、同一跑里的一条空请求（import mmdm 之后什么都不做），同样那一格。
+                它把「一条请求自己有多贵」放在读的人手边，不必由人声明。
 
 ## 它今天判不了什么，以及为什么还留着
 
@@ -21,7 +20,7 @@
 * 进程内那一笔账是入口每次算子调用的固定开销，不是命令自己的活。一跑里三条命令的进程内毫秒彼此挤在
   一个窄带里（in_process_spread_ms / in_process_spread_over_min 就是那条带有多窄），换一条命令几乎
   不动它 —— 一头近似常数的账，差不出「这条命令贵不贵」。
-* 端口那一笔 duration_ms 是窗口侧的时间，不是调用方等的：同一跑里 port_wall_ms.* 是它的两倍到三倍。
+* 端口那一笔 wall_ms 是调用方等的一整次往返：那条请求的解释器那一转、socket 与收尾都在里面。
   旧形状 in_process_ms + SINGLE_DIGIT_MS <= port_ms 的前提（「端口带着每次调用的地板：Python 层 +
   socket + 收尾」）从来不是这一格的意思 —— 它把两条不共用同一个缝的账减了一遍，于是天天红，而红的内容
   是两个宿主之间的常数差，不是产品。
@@ -41,8 +40,8 @@
 fault_shot()）。命令慢了不会红 —— 慢是读数的含义，不是判决；这一条今天没有判据可红。
 
 harness 不新造：真资产定位 = tests/ground_truth.py（缺 ⇒ 红，不 skip）；窗口二进制在哪 =
-tests/test_13_gui_shell.py 的 gui_environment()；起窗口 / 发请求 = tests/test_92_control_port.py 的
-Port；临时根 = tests/tmp_root.py 那一个。
+tests/test_13_gui_shell.py 的 gui_environment()；起窗口 / 发一条请求 = tests/control_port_support.py 的
+Port 与 run_code；临时根 = tests/tmp_root.py 那一个。
 """
 import json
 import os
@@ -61,7 +60,7 @@ for _path in (HERE, ROOT, os.path.join(ROOT, "tests"), os.path.join(ROOT, "tools
 
 import ground_truth                                   # noqa: E402 —— 真资产的定位与红契约
 import tmp_root                                       # noqa: E402 —— 临时文件的唯一落点
-from test_92_control_port import Port                 # noqa: E402 —— 起窗口 / 发请求：只有一份实现
+from control_port_support import Port, run_code       # noqa: E402 —— 起窗口 / 发一条请求：只有一份实现
 from test_13_gui_shell import gui_environment         # noqa: E402 —— 窗口二进制在哪：只有一份实现
 
 from door import door_codes                           # noqa: E402 —— 开场那两次调用只有一份实现
@@ -139,9 +138,10 @@ COMMANDS = ((ORDINARY_LABEL, "mmdm.invoke_operator('select_bone', index=%d)['dat
 IN_PROCESS_ROAD = "in-process"
 PORT_ROAD = "port"
 
-#: 一次请求两端那两格的名字（同一次请求的两个读数，按名字取）。
-HANDLER_CELL = "duration_ms"
+#: 一次请求那一格的名字：调用方这一侧量的往返。窗口侧自己那一格随旧答案一起没了。
 WALL_CELL = "wall_ms"
+#: 会话状态那一条只读读数（读数的身份那三格从它取）。
+STATE_CODE = "import mmdm\nresult = mmdm.invoke_operator('state')['data']"
 
 
 def fold(text, limit=1200):
@@ -159,23 +159,23 @@ def note(line):
 def two_roads_problems(pairs):
     """这一条读数的前提：两条路各自都量到了每一项命令。空 = 两笔账成对。
 
-    pairs = {label: (in_process_ms, port_handler_ms)}（量不到的那一格是 None）。判词逐条点名缺的是哪条路、
+    pairs = {label: (in_process_ms, port_wall_ms)}（量不到的那一格是 None）。判词逐条点名缺的是哪条路、
     哪条命令 —— 它判的是「读数缺了一半」，不是「命令慢了」：后者是判据，而这一条今天没有判据（见模块
     说明）。
     """
     problems = []
     for label in sorted(pairs):
-        in_process_ms, port_handler_ms = pairs[label]
+        in_process_ms, port_wall_ms = pairs[label]
         if in_process_ms is None:
             problems.append("%s: the %s road handed back no milliseconds for this command in this run, so"
                             " this item has no pair of accounts to hand back (a pair is what this item"
                             " checks: a reading that carries one road is not a reading of two)"
                             % (label, IN_PROCESS_ROAD))
-        if port_handler_ms is None:
+        if port_wall_ms is None:
             problems.append("%s: the %s road handed back no %s for this command in this run, so this item"
                             " has no pair of accounts to hand back (a pair is what this item checks: a"
                             " reading that carries one road is not a reading of two)"
-                            % (label, PORT_ROAD, HANDLER_CELL))
+                            % (label, PORT_ROAD, WALL_CELL))
     return problems
 
 
@@ -211,8 +211,8 @@ def fault_shot(value):
 def drop_one_account(pairs, road, label):
     """把点名的那一份账抽掉（其余原样）：反证臂与那一枪都喂它。"""
     doctored = dict(pairs)
-    in_process_ms, port_handler_ms = doctored.get(label, (None, None))
-    doctored[label] = ((None, port_handler_ms) if road == IN_PROCESS_ROAD
+    in_process_ms, port_wall_ms = doctored.get(label, (None, None))
+    doctored[label] = ((None, port_wall_ms) if road == IN_PROCESS_ROAD
                        else (in_process_ms, None))
     return doctored
 
@@ -227,9 +227,8 @@ def least(values):
 
 
 def least_of_each(samples):
-    """{label: {格: [几次读数]}} -> {label: {格: 最小值}}。"""
-    return {label: {cell: least(readings[cell]) for cell in (HANDLER_CELL, WALL_CELL)}
-            for label, readings in samples.items()}
+    """{label: [几次往返]} -> {label: 最小那一次}。"""
+    return {label: least(walls) for label, walls in samples.items()}
 
 
 def in_process_reading(model, motion, scratch):
@@ -274,13 +273,13 @@ def in_process_reading(model, motion, scratch):
 
 
 def port_reading(model, motion):
-    """端口那一跑：一台窗口、同一个资产、同一条命令走 run_script。
+    """端口那一跑：一台窗口、同一个资产、同一条命令走那一条请求。
 
-    每条命令量 PORT_REPEATS 次、取最小的那一次；每一次都同时记两格（窗口侧的 duration_ms 与调用方等的
-    wall_ms），两格各取各的最小值。每一轮先起一条空请求当地板（同样的两格）—— 地板与命令交替量，于是
-    两组读数落在同一段负载里。
+    每条命令量 PORT_REPEATS 次、取最小的那一次；量的是**调用方这一侧**的往返 —— 窗口侧自己那一格
+    （duration_ms）随旧答案一起没了，而一次往返就是这条线上一次请求的全部。每一轮先发一条空请求当
+    地板 —— 地板与命令交替量，于是两组读数落在同一段负载里。
 
-    -> ({label: {duration_ms, wall_ms}}, {duration_ms, wall_ms}, 会话自己交出来的 state)
+    -> ({label: 最小往返}, 地板的最小往返, 会话自己交出来的 state)
     """
     port = Port(label="bench-in-process-cost")
     try:
@@ -288,37 +287,28 @@ def port_reading(model, motion):
             raise AssertionError("the window opened no control port at all: %s"
                                  % fold(" | ".join(port.lines[-6:])))
         for label, code in door_codes(model, motion):
-            answer = port.ask_json({"op": "run_script", "script": "import mmdm\n" + code})
-            if not answer.get("ok"):
+            answer = run_code(port.port, "import mmdm\n" + code)
+            if answer.get("status") != "ok":
                 raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
 
         def one_request(script):
-            """一次请求的两端：窗口侧自己报的那一格，与调用方等的那一段。"""
+            """一次请求：调用方这一侧的往返。"""
             began = time.perf_counter()
-            answer = port.ask_json({"op": "run_script", "script": script})
+            answer = run_code(port.port, script)
             wall_ms = (time.perf_counter() - began) * 1000.0
-            if answer.get("refused") or not answer.get("ok"):
-                raise AssertionError("the request %r was refused through the port: %s"
+            if answer.get("status") != "ok":
+                raise AssertionError("the request %r did not run through the port: %s"
                                      % (script, fold(json.dumps(answer))))
-            value = answer.get(HANDLER_CELL)
-            handler = (float(value) if isinstance(value, (int, float)) and not isinstance(value, bool)
-                       else None)
-            return {HANDLER_CELL: handler, WALL_CELL: wall_ms, "state": answer.get("state") or {}}
+            return wall_ms
 
-        samples, floor_samples, state = {}, {HANDLER_CELL: [], WALL_CELL: []}, {}
+        samples, floor_samples = {}, []
         for _repeat in range(PORT_REPEATS):
-            floor = one_request(FLOOR_SCRIPT)
-            floor_samples[HANDLER_CELL].append(floor[HANDLER_CELL])
-            floor_samples[WALL_CELL].append(floor[WALL_CELL])
+            floor_samples.append(one_request(FLOOR_SCRIPT))
             for label, code in COMMANDS:
-                reading = one_request("import mmdm\n" + code)
-                cell = samples.setdefault(label, {HANDLER_CELL: [], WALL_CELL: []})
-                cell[HANDLER_CELL].append(reading[HANDLER_CELL])
-                cell[WALL_CELL].append(reading[WALL_CELL])
-                state = reading["state"] or state
-        floor = {HANDLER_CELL: least(floor_samples[HANDLER_CELL]),
-                 WALL_CELL: least(floor_samples[WALL_CELL])}
-        return least_of_each(samples), floor, state
+                samples.setdefault(label, []).append(one_request("import mmdm\n" + code))
+        state_answer = run_code(port.port, STATE_CODE)
+        state = state_answer.get("result") if isinstance(state_answer.get("result"), dict) else {}
+        return least_of_each(samples), least(floor_samples), state
     finally:
         port.close()
 
@@ -353,19 +343,17 @@ def identity_problems():
             " the two may not drift)" % (measured, declared)]
 
 
-def cannot_judge_note(spread_ms, spread_over_min, wall_ms, handler_ms):
+def cannot_judge_note(spread_ms, spread_over_min, wall_ms):
     """cannot_judge 那一格：这一跑自己的数指着「为什么这两笔账减不出任何一条命令」。"""
     return ("nothing about how expensive an ordinary command is: the in-process account is the python"
             " entry's own per-call cost, not the command's work (this run's three commands sit %.3f ms"
             " apart, %.1f%% of the smallest, so swapping the command hardly moves the number), and the"
-            " port's %s is the window's own side of the request, not what the caller paid (this run"
-            " waited %.3f ms at the port for %r against %.3f ms inside the window). Two accounts that do"
-            " not share a seam cannot be subtracted, so the old shape (in-process + SINGLE_DIGIT_MS <="
-            " port) was a difference of two host constants; the numbers below are recorded so a later"
-            " criterion can be founded on them (absolute milliseconds are recorded, never judged -"
-            ")"
-            % (spread_ms, (spread_over_min or 0.0) * 100.0, HANDLER_CELL, wall_ms,
-               ORDINARY_LABEL, handler_ms or 0.0))
+            " port's %s is what the caller waited for one whole round trip, harness included (this run"
+            " waited %.3f ms at the port for %r). Two accounts that do not share a seam cannot be"
+            " subtracted, so the old shape (in-process + SINGLE_DIGIT_MS <= port) was a difference of"
+            " two host constants; the numbers below are recorded so a later criterion can be founded on"
+            " them (absolute milliseconds are recorded, never judged)"
+            % (spread_ms, (spread_over_min or 0.0) * 100.0, WALL_CELL, wall_ms, ORDINARY_LABEL))
 
 
 def ordinary_command_in_process_cost():
@@ -384,21 +372,15 @@ def ordinary_command_in_process_cost():
          % (IN_PROCESS_PROFILE, in_process["premise"], in_process["session"] or "-"))
     port_ms, floor, state = port_reading(model, motion)
     for label, _code in COMMANDS:
-        note("%-22s in-process %s ms  port %s %s ms / caller wait %s ms"
+        note("%-22s in-process %s ms  port caller wait %s ms"
              % (label, ["%.3f" % value for value in in_process["samples"].get(label, [])],
-                HANDLER_CELL,
-                "%.3f" % port_ms[label][HANDLER_CELL]
-                if port_ms[label][HANDLER_CELL] is not None else "-",
-                "%.3f" % port_ms[label][WALL_CELL]
-                if port_ms[label][WALL_CELL] is not None else "-"))
-    note("the port's own floor in this run (an empty run_script request): %s %s ms / caller wait %.3f ms"
-         % (HANDLER_CELL,
-            "%.3f" % floor[HANDLER_CELL] if floor[HANDLER_CELL] is not None else "-",
-            floor[WALL_CELL] or 0.0))
+                "%.3f" % port_ms[label] if port_ms[label] is not None else "-"))
+    note("the port's own floor in this run (an empty request): caller wait %.3f ms"
+         % (floor or 0.0))
 
     pairs = {}
     for label, _code in COMMANDS:
-        pairs[label] = (in_process["ms"].get(label), port_ms[label][HANDLER_CELL])
+        pairs[label] = (in_process["ms"].get(label), port_ms[label])
 
     #   这一跑交回的前提：两条路各自都量到了每一项命令。
     premise = two_roads_problems(pairs)
@@ -451,7 +433,7 @@ def ordinary_command_in_process_cost():
                                   " counter_proof_arm"),
                 "premise_arm": ("green (this run measured both roads for every declared command: %s)"
                                 % " | ".join("%s in-process %.3f ms / port %s %.3f ms"
-                                             % (label, pairs[label][0], HANDLER_CELL,
+                                             % (label, pairs[label][0], WALL_CELL,
                                                 pairs[label][1])
                                              for label in sorted(pairs))),
                 "counter_proof_arm": ("red as it must be -- %s"
@@ -459,34 +441,28 @@ def ordinary_command_in_process_cost():
                 "fault_shot": ("none (this run fed the accounts it measured)" if shot is None
                                else "loaded: %s:%s" % (shot[0], shot[1])),
                 "cannot_judge": cannot_judge_note(spread_ms or 0.0, spread_over_min,
-                                                  port_ms[ORDINARY_LABEL][WALL_CELL],
-                                                  pairs[ORDINARY_LABEL][1]),
+                                                  port_ms[ORDINARY_LABEL]),
                 "in_process_spread_ms": round(spread_ms, 3) if spread_ms is not None else None,
                 "in_process_spread_over_min": (round(spread_over_min, 4)
                                                if spread_over_min is not None else None),
-                "port_floor.%s" % HANDLER_CELL: floor[HANDLER_CELL],
-                "port_floor.%s" % WALL_CELL: round(floor[WALL_CELL], 3),
+                "port_floor.%s" % WALL_CELL: round(floor, 3),
                 "port_floor.script": FLOOR_SCRIPT.replace("\n", "; "),
                 "port_floor.source": ("the same window and the same request shape as the commands"
-                                      " below, an empty run_script body: one request's own two ends"
+                                      " below, an empty body: one request's own caller side round trip"
                                       " (the least of %d)" % PORT_REPEATS),
                 "in_process_source": ("the python entry of the same window binary, headless, %s profile:"
                                       " time.perf_counter() around each call, the least of %d"
                                       % (IN_PROCESS_PROFILE, REPEATS)),
-                "port_source": ("the control port of one window, run_script: the request's own %s cell"
-                                " and the caller's own wait, each the least of %d"
-                                % (HANDLER_CELL, PORT_REPEATS))}
+                "port_source": ("the control port of one window, one request: the caller's own round"
+                                " trip, the least of %d" % PORT_REPEATS)}
     for label, _code in COMMANDS:
-        in_ms, handler_ms = pairs[label]
+        in_ms, wall_ms = pairs[label]
         readings["in_process_ms.%s" % label] = round(in_ms, 3)
         readings["in_process_samples_ms.%s" % label] = " / ".join(
             "%.3f" % value for value in in_process["samples"].get(label, []))
-        readings["port_handler_ms.%s" % label] = round(handler_ms, 3)
-        readings["port_wall_ms.%s" % label] = round(port_ms[label][WALL_CELL], 3)
-        readings["port_handler_minus_floor_ms.%s" % label] = (
-            round(handler_ms - floor[HANDLER_CELL], 3) if floor[HANDLER_CELL] is not None else None)
-        readings["port_wall_minus_handler_ms.%s" % label] = round(
-            port_ms[label][WALL_CELL] - handler_ms, 3)
+        readings["port_wall_ms.%s" % label] = round(wall_ms, 3)
+        readings["port_wall_minus_floor_ms.%s" % label] = (
+            round(wall_ms - floor, 3) if floor is not None else None)
         readings["absolute_budget_held.%s" % label] = absolute_budget_held(in_ms)
     world = state or {}
     return {"command": declared_command(),
@@ -502,10 +478,10 @@ BENCH_ITEMS = (
     bench_item("ordinary_command_in_process_cost",
                "the two accounts of the SAME three commands measured in one run: inside the python"
                " entry's own process (perf_counter, the least of 5) and through the control port (the"
-               " request's own duration_ms and the caller's own wait, each the least of 3), plus the"
-               " port's own floor (an empty run_script request of the same window) and the samples"
+               " caller's own round trip of one request, the least of 3), plus the"
+               " port's own floor (an empty request on the same window) and the samples"
                " behind every number. Nothing is judged: the two accounts do not share a seam (one is"
-               " the entry's fixed per-call cost, the other the window's side of a request), so the"
+               " the entry's fixed per-call cost, the other one whole round trip of a request), so the"
                " reading says so in its judged / cannot_judge cells, and the only red this item has is"
                " its own premise (a road that measured no account for a declared command, proven in"
                " this run by its counter-proof arm)",

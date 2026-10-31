@@ -11,7 +11,8 @@ tests/test_109_the_cost_stops_growing_with_the_project_size.py 的**快档**里 
 ## 两条待测项：一条只记、一条判
 
 * read_only_command_slope：同一段只读脚本（选一根骨 + 擦到它已经站着的帧）在 1x / 2x / 4x 动作规模上
-  的 duration_ms，逐对算微秒 / 键的斜率 —— **只转录，不判**（票 01）。三档各自的毫秒与键数、相邻两档的
+  的那一次往返（duration_ms，调用方这一侧量的），逐对算微秒 / 键的斜率 —— **只转录，不判**。三档各自的
+  毫秒与键数、相邻两档的
   斜率都进读数，而这条读数里没有一个数会变成判词：它不抛、不让那条读数是 void、也不让整趟跑退出码 11。
   它什么时候该重新立，写在读数里那一格 restand_on_reading：产品能为一条只读遍历自报「这一趟访问了几个
   键」时，判据按那个计数重立；绝对毫秒继续只记不判。
@@ -37,7 +38,8 @@ tests/test_109_the_cost_stops_growing_with_the_project_size.py 的**快档**里 
 
 ## 复用，不新造第二份
 
-起窗口 / 发请求 / 收答案 = tests/test_92_control_port.py 的 Port；真资产定位 = tests/ground_truth.py
+起窗口 / 发一条请求 / 收那一封五格的答案 = tests/control_port_support.py 的 Port 与 run_code；
+真资产定位 = tests/ground_truth.py
 （缺 ⇒ **红**，不 skip）；倍数样本 = tools/mmd_harness/scale_motion.py；临时根 = tests/tmp_root.py
 那**一个**（样本落在这个条目自己的临时目录下面）—— 搬了家也不多出第二个落点。bracket()（读一次相位账
 → 跑那段脚本 → 再读一次）就是**量的那一下**，与留在 test 里的那一半同形，两边的原始读数因此可以直接
@@ -55,7 +57,7 @@ run() 交回 {"command": ..., "preview": ..., "world_frame": ..., "start_frame":
   多行脚本按 \\n 拼成一行（这套命令的线上形态是一段脚本，读的人要能一眼看完）。
 * 本条待测项**自己的**命令行不占这一格（那一格是给读结果文件的人回到产品用的）：它在读数里，
   key = item_argv。
-* readings["duration_ms"] 是**最大那一档**上那条命令的墙钟读数；三档各自那一条、样本的键数、相邻两档
+* readings["duration_ms"] 是**最大那一档**上那条命令在调用方这一侧的往返；三档各自那一条、样本的键数、相邻两档
   的斜率与「什么时候重新立」那一格各自成格，读的人不必猜。编辑那一条 min-of-N 的**胜者**也在读数里逐字点名
   （reported_edit_call / reported_edit_repeat），因为胜者的实参随机器变、装不进源码里的字面量。
 """
@@ -64,6 +66,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -73,7 +76,7 @@ for _path in (HERE, ROOT, os.path.join(ROOT, "tests"), os.path.join(ROOT, "tools
 
 import ground_truth                                   # noqa: E402 —— 真资产的定位与红契约
 import tmp_root                                       # noqa: E402 —— 临时文件的唯一落点
-from test_92_control_port import Port                 # noqa: E402 —— 既有那个起真窗口的 harness
+from control_port_support import Port, run_code       # noqa: E402 —— 既有那个起真窗口的 harness，与那一条请求
 from test_13_gui_shell import gui_environment         # noqa: E402 —— 窗口二进制在哪：只有一份实现
 from mmd_harness import scale_motion                  # noqa: E402 —— 动作侧倍数样本的唯一生成器
 
@@ -118,7 +121,7 @@ def edit_script(repeat):
 #: 它在带载时因此更靠近安静值 —— 票 06 的回报里摆的就是这个数（同一次带载读数里 min-of-2 与 min-of-3/4
 #: 各是多少、判据因此从红到绿）。代价是 N 倍括号，这一票把秒数也贴在回报里。
 #:
-#: 取的是**整个括号**里的最小值，不是逐格各取最小值：一个括号的 duration_ms 与它自己那两格分相读数必须
+#: 取的是**整个括号**里的最小值，不是逐格各取最小值：一个括号的 round_trip_ms 与它自己那两格分相读数必须
 #: 来自同一次运行（摘要那两遍就在那条命令里），混着取最小的会把两笔账配错，excess 就成了两个括号相减
 #: 出来的数。cheapest() 是这一件事的唯一实现。
 #: 今天这两个数（票 06 加厚：只读 3 -> 4、编辑 2 -> 4）：
@@ -132,6 +135,9 @@ EDIT_VALUE_STEP = 0.0001
 #: 相位账里那两格的名字（读数按**名字**取，不按顺序）。
 CALLS_KEY = "calls"
 MS_KEY = "ms"
+#: 两条只读读数各自的代码：相位账走算子层那条读数算子，会话状态走那条只读算子。
+PHASES_CODE = "import mmdm\nresult = mmdm.execute_operator('phases')['data']"
+STATE_CODE = "import mmdm\nresult = mmdm.invoke_operator('state')['data']"
 
 
 def edit_value(repeat):
@@ -149,7 +155,7 @@ RESTAND_ON_READING = "read_only_traversal_keys_touched"
 #: （摘要那两遍由括号自己点名求：一条常规编辑命令自己一遍都不算。）
 EDIT_EXCESS_FRACTION = 0.25
 
-#: 反证臂喂进去的"编辑里多一笔产物编码"：一个编辑括号的 duration_ms / edit_digest.ms
+#: 反证臂喂进去的"编辑里多一笔产物编码"：一个编辑括号的往返 / edit_digest.ms
 #: （改动前那个形状：产物编码真的在普通编辑里跑过，而它随键数长 —— 那笔账见票 04 §3 的 30.845 ms / 15k 键）。
 BEFORE_EDIT_POINTS = (("scale-1x", 15038, 200.0, 180.0), ("scale-4x", 60152, 700.0, 360.0))
 
@@ -221,7 +227,7 @@ def delta_of(before, after):
 def cheapest(brackets, key):
     """一组重复读数里最小的那一个（干扰最少的那一份）：交回**那一个括号**。
 
-    为什么不是每一格各取最小：一个括号的 duration_ms 与它自己那两格分相读数必须来自同一次运行
+    为什么不是每一格各取最小：一个括号的 round_trip_ms 与它自己那两格分相读数必须来自同一次运行
     （摘要那两遍就在那条命令里），混着取最小的会把两笔账配错，excess 就成了两个括号相减出来的数。
     为什么是**最小值**（而不是平均 / 中位数 / 最大值）、以及加厚为什么帮得上忙：见上面 READ_REPEATS /
     EDIT_REPEATS 那段注释。
@@ -230,13 +236,13 @@ def cheapest(brackets, key):
 
 
 def read_only_points(scales):
-    """三档规模 -> [(档名, 键数, duration_ms)]：每档取 min-of-N 的**那一个括号**。
+    """三档规模 -> [(档名, 键数, round_trip_ms)]：每档取 min-of-N 的**那一个括号**。
 
     取的是**整个括号**里最小的那一个（不是逐格各取最小）：那一档的毫秒与它自己的那两格分相读数必须来自
     同一次运行。为什么是 min-of-N 见上面 READ_REPEATS 那段注释。
     """
     return [(scale["label"], scale["record"]["keys"],
-             cheapest(scale["reads"], "duration_ms")["duration_ms"]) for scale in scales]
+             cheapest(scale["reads"], "round_trip_ms")["round_trip_ms"]) for scale in scales]
 
 
 def read_only_readings(points, repeats, tracks, span=None):
@@ -285,7 +291,7 @@ def inspect_bones(model):
 class Session(object):
     """一台离屏窗口 + 一个装载好的会话：bracket() 就是量的那一下（与留在 test 里的那一半同形）。
 
-    起窗口 / 发请求 / 收答案都是 tests/test_92_control_port.py 那个 Port（同一形状，一台窗口跑完整串
+    起窗口 / 发一条请求 / 收那一封五格的答案都是 tests/control_port_support.py 的 Port 与 run_code（同一形状，一台窗口跑完整串
     请求）；这一层只把"一个括号"与"相位账"这两件小事写一次，不新造第二份 harness。
     """
 
@@ -296,35 +302,41 @@ class Session(object):
     def close(self):
         self.port.close()
 
-    def ask(self, request):
-        return self.port.ask_json(request)
-
-    def run_command(self, code):
-        return self.ask({"op": "run_script", "script": "import mmdm\n" + code})
+    def ask(self, code):
+        return run_code(self.port.port, "import mmdm\n" + code)
 
     def phases(self):
         """此刻的相位账（按名字取那几格）。"""
-        block = self.ask({"op": "phases"}).get("phases")
+        block = run_code(self.port.port, PHASES_CODE).get("result")
+        return block if isinstance(block, dict) else {}
+
+    def state(self):
+        """此刻的会话状态（同一台窗口上那条只读算子）。"""
+        block = run_code(self.port.port, STATE_CODE).get("result")
         return block if isinstance(block, dict) else {}
 
     def bracket(self, label, code, wrote=None, repeat=None):
-        """一个括号：读一次相位账、跑那段脚本、再读一次。原始读数在这里就打出来。"""
+        """一个括号：读一次相位账、跑那段脚本、再读一次。原始读数在这里就打出来。
+
+        那个括号的墙钟是**调用方这一侧**量的那一次往返：答案里没有"这条请求跑了多久"这一格了。
+        """
         before = self.phases()
-        answer = self.run_command(code)
+        began = time.perf_counter()
+        answer = self.ask(code)
+        round_trip_ms = (time.perf_counter() - began) * 1000.0
         after = self.phases()
+        state = self.state()
         delta = delta_of(before, after)
-        state = answer.get("state") or {}
         digest = delta.get("edit_digest") or {}
         record = {"label": label, "code": code, "wrote": wrote, "repeat": repeat,
-                  "duration_ms": answer.get("duration_ms"),
-                  "waited_ms": (answer.get("queue") or {}).get("waited_ms"),
-                  "ok": answer.get("ok"),
+                  "round_trip_ms": round(round_trip_ms, 3),
+                  "ok": answer.get("status"),
                   "undo_depth": state.get("undo_depth"), "frame": state.get("frame"),
                   "world_frame": state.get("world_frame"), "start_frame": state.get("start_frame"),
                   "preview": state.get("preview"),
                   "delta": delta, "digest_ms": float(digest.get(MS_KEY) or 0.0)}
-        note("bracket %-14s duration_ms=%-6r edit_digest.calls=%-4s edit_digest.ms=%-9s undo_depth=%r"
-             % (label, record["duration_ms"], digest.get(CALLS_KEY), digest.get(MS_KEY),
+        note("bracket %-14s round_trip_ms=%-7r edit_digest.calls=%-4s edit_digest.ms=%-9s undo_depth=%r"
+             % (label, record["round_trip_ms"], digest.get(CALLS_KEY), digest.get(MS_KEY),
                 record["undo_depth"]))
         return record
 
@@ -333,15 +345,15 @@ def measure_one_scale(session, model, record):
     """一档规模：把会话换成这一份样本，再各取若干次只读括号与编辑括号的读数。"""
     label = record["label"]
     for code in door_script(model, record["path"]).splitlines():
-        answer = session.run_command(code)
-        if not answer.get("ok"):
+        answer = session.ask(code)
+        if answer.get("status") != "ok":
             raise AssertionError("%s did not run: %s" % (code, fold(json.dumps(answer))))
     note("scale %s: keys=%d tracks=%d keys/track=%d bytes=%d span=%d"
          % (label, record["keys"], record["tracks"], record["keys_per_track"], record["bytes"],
             record["span"]))
     #   括号之外的两步：选一根骨、擦到它已经站着的帧（世界留在起始帧上不动）。
-    session.run_command("mmdm.invoke_operator('select_bone', index=0)['data']")
-    session.run_command("mmdm.invoke_operator('set_frame', frame=0)['data']")
+    session.ask("mmdm.invoke_operator('select_bone', index=0)['data']")
+    session.ask("mmdm.invoke_operator('set_frame', frame=0)['data']")
     reads = [session.bracket("%s read[%d]" % (label, i), READ_SCRIPT) for i in range(READ_REPEATS)]
     #   每一次编辑写的是**另一个**值：写回缝在值没变时会短路，那一段测的就不是编辑了。
     edits = [session.bracket("%s edit[%d]" % (label, i), edit_script(i),
@@ -457,7 +469,7 @@ def read_only_command_slope():
         raise AssertionError("this item's identity is broken: %s" % " | ".join(identity))
     points = read_only_points(family["scales"])
     ordered = sorted(points, key=lambda point: point[1])
-    arm = cheapest(biggest_scale(family["scales"])["reads"], "duration_ms")
+    arm = cheapest(biggest_scale(family["scales"])["reads"], "round_trip_ms")
     readings = read_only_readings(points, READ_REPEATS, family["scales"][0]["record"]["tracks"],
                                   family["scales"][0]["record"]["span"])
     note("the read-only command, one point per scale (the least of %d repeats each): %s"
@@ -486,12 +498,12 @@ def edit_excess_over_digest_growth():
         raise AssertionError("this item's identity is broken: %s" % " | ".join(identity))
     points = []
     for scale in family["scales"]:
-        bracket = cheapest(scale["edits"], "duration_ms")
-        points.append((scale["label"], scale["record"]["keys"], bracket["duration_ms"],
+        bracket = cheapest(scale["edits"], "round_trip_ms")
+        points.append((scale["label"], scale["record"]["keys"], bracket["round_trip_ms"],
                        bracket["digest_ms"]))
     ordered = sorted(points, key=lambda point: point[1])
     reported = biggest_scale(family["scales"])          # 交回的那条读数来自哪一档
-    arm = cheapest(reported["edits"], "duration_ms")     # 以及那一档上 min-of-N 的胜者
+    arm = cheapest(reported["edits"], "round_trip_ms")  # 以及那一档上 min-of-N 的胜者
     premise = key_axis_problems(points)
     control = edit_excess_problems("the edit command", points, EDIT_EXCESS_FRACTION)
     red = edit_excess_problems("an edit from before the change", BEFORE_EDIT_POINTS,
@@ -517,7 +529,7 @@ def edit_excess_over_digest_growth():
         raise AssertionError("an edit that also re-encodes the whole motion on every edit is still judged"
                              " fine, so this criterion cannot see a second size term: its red arm is fed"
                              " %r and came back with no problem at all" % (BEFORE_EDIT_POINTS,))
-    readings = {"duration_ms": arm["duration_ms"],
+    readings = {"duration_ms": arm["round_trip_ms"],
                 "edit_excess_fraction": EDIT_EXCESS_FRACTION,
                 "edits_per_scale": EDIT_REPEATS,
                 "edit_value": arm.get("wrote"),

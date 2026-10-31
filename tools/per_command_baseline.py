@@ -7,14 +7,14 @@
 1. 把那份脚本写到 --out（--script-name 决定文件名，--script-path 指向一份已经在那儿的），
    --script-only 只做这一步就退：不起窗口、不出读数 —— 验收就是这样把新 API 那一份留在真资产旁边、
    与那次试用那份并存的；
-2. **一条算子一条控制端口请求**地跑完，每条算子前后各读一次那条按需的相位读数（op=phases），
-   记下 duration_ms / queue.waited_ms 与两次读的差；
+2. **一条算子一条控制端口请求**地跑完，每条算子前后各读一次相位表（phases 算子），
+   记下这一次往返的墙钟与两次读的差；
 3. 把全部读数写成一份 JSON，并按 kind 打一张汇总表（条数 / 和 / 均值 / 最大，以及每一相的毫秒和）；
-4. --once：整个脚本作为**一条** run_script 请求跑一遍（那次试用与验收的那个形状），量它的总墙钟，
-   请求前后各读一次相位累计，答案里那一份 state 说明这 268 条真的跑完了。
+4. --once：整个脚本作为**一条**请求跑一遍（那次试用与验收的那个形状），量它的总墙钟，
+   请求前后各读一次相位累计，再读一次会话状态说明这 268 条真的跑完了。
 
-为什么读数只取自这条缝：duration_ms 是**产品自己**在窗口线程上记的那一段，queue.waited_ms 是端口
-线程记的等的那一段，而相位累计是产品在旁边自己数的 —— 三者都出自**一次真跑**，这里一个都不自己算。
+为什么读数只取自这条缝：往返的墙钟是**调用方这一侧**量的（答案那五格里没有"这条请求跑了多久"这一格），
+相位累计是产品在旁边自己数的 —— 两者都出自**一次真跑**，这里一个都不自己算。
 
 相位读数的口径是**两次读的差**（本仓既有的成对读数形状）：读数只按**名字**取，不按位置；所以这里
 不假设那八个相位的顺序，也不假设一共只有八个键 —— 它按名字相减，名字不认识的照原样报出来。
@@ -270,12 +270,18 @@ class Port(object):
         return document
 
     def run(self, code):
-        return self.ask({"op": "run_script", "script": "import mmdm\n" + code})
+        return self.ask({"type": "run_script", "code": "import mmdm\n" + code})
 
     def phases(self):
-        """那一条按需的只读请求：八相各被跑过几次、一共多少毫秒（累计值）。"""
-        answer = self.ask({"op": "phases"})
-        block = answer.get("phases")
+        """相位表：每一相各被跑过几次、一共多少毫秒（累计值）。"""
+        answer = self.run("result = mmdm.execute_operator('phases')['data']")
+        block = answer.get("result")
+        return block if isinstance(block, dict) else {}
+
+    def state(self):
+        """此刻的会话状态（同一台窗口上那条只读算子）。"""
+        answer = self.run("result = mmdm.invoke_operator('state')['data']")
+        block = answer.get("result")
         return block if isinstance(block, dict) else {}
 
     def close(self):
@@ -319,13 +325,12 @@ def by_kind(rows):
         groups.setdefault(row["kind"], []).append(row)
     summary = {}
     for kind, group in sorted(groups.items()):
-        durations = [int(row.get("duration_ms") or 0) for row in group]
+        walls = [round(float(row.get("wall_ms") or 0.0), 3) for row in group]
         summary[kind] = {
             "count": len(group),
-            "sum_duration_ms": sum(durations),
-            "mean_duration_ms": round(sum(durations) / float(len(durations)), 3),
-            "max_duration_ms": max(durations),
-            "sum_waited_ms": sum(int(row.get("waited_ms") or 0) for row in group),
+            "sum_wall_ms": round(sum(walls), 3),
+            "mean_wall_ms": round(sum(walls) / float(len(walls)), 3),
+            "max_wall_ms": max(walls),
             "phase_sums_ms": phase_sums(group),
         }
     return summary
@@ -333,15 +338,15 @@ def by_kind(rows):
 
 def print_summary(rows, summary, phase_totals):
     print("[BASELINE] %d commands" % len(rows))
-    header = "%-12s %5s %11s %10s %9s %11s" % ("kind", "count", "sum_ms", "mean_ms", "max_ms", "waited_ms")
+    header = "%-12s %5s %11s %10s %9s" % ("kind", "count", "sum_ms", "mean_ms", "max_ms")
     print(header)
     print("-" * len(header))
     for kind, entry in summary.items():
-        print("%-12s %5d %11d %10.2f %9d %11d"
-              % (kind, entry["count"], entry["sum_duration_ms"], entry["mean_duration_ms"],
-                 entry["max_duration_ms"], entry["sum_waited_ms"]))
+        print("%-12s %5d %11.3f %10.3f %9.3f"
+              % (kind, entry["count"], entry["sum_wall_ms"], entry["mean_wall_ms"],
+                 entry["max_wall_ms"]))
     print("-" * len(header))
-    print("%-12s %5d %11d" % ("ALL", len(rows), sum(int(r.get("duration_ms") or 0) for r in rows)))
+    print("%-12s %5d %11.3f" % ("ALL", len(rows), sum(float(r.get("wall_ms") or 0.0) for r in rows)))
     print("[BASELINE] phase sums over those commands (ms):")
     for name, value in sorted(phase_totals.items()):
         print("    %-24s %12.3f" % (name, value))
@@ -367,8 +372,8 @@ def script_facts(path):
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(
         description="write the 268-command script and run it against the real fixtures: one control-port"
-                    " request per operator (each operator's duration_ms and phase delta), or the whole"
-                    " script as ONE run_script request (--once), or just the script file (--script-only)")
+                    " request per operator (each request's round trip and phase delta), or the whole"
+                    " script as ONE request (--once), or just the script file (--script-only)")
     parser.add_argument("--gui", default=os.path.join(REPO_ROOT, "build", "mmdm_gui.exe"),
                         help="the window binary to drive (default: build/mmdm_gui.exe)")
     parser.add_argument("--model", default=None,
@@ -398,13 +403,11 @@ def parse_args(argv=None):
 
 
 def run_once(args, cmds, script_path, script_sha256, script_lines, model, motion):
-    """整个脚本作为**一条** run_script 请求跑一遍（那次试用与验收的形状），量它的总墙钟。
+    """整个脚本作为**一条**请求跑一遍（那次试用与验收的形状），量它的总墙钟。
 
-    读数只有四个来源，一个都不自己造：这一次请求的墙钟（这里量的）、答案自己的 duration_ms /
-    queue.waited_ms、答案里那一份 state（commands / undo_depth 说明这 268 条真的跑完了）、以及那条按需的
-    phases 读数（请求前后各读一次，差就是这一跑的分相分布）。
-
-    老二进制上没有 phases 那条 op：它的拒绝照原样记进 JSON（读不到就说读不到，不拿 0 冒充）。
+    读数只有三个来源，一个都不自己造：这一次请求的墙钟（这里量的）、答案那五格（结果 / 两个流 /
+    一行人话）、会话状态那一条只读读数（commands / undo_depth 说明这 268 条真的跑完了）、以及相位表
+    （请求前后各读一次，差就是这一跑的分相分布）。
     """
     out = os.path.abspath(args.out)
     started = time.time()
@@ -424,7 +427,6 @@ def run_once(args, cmds, script_path, script_sha256, script_lines, model, motion
         "phases_before": {},
         "phases_after": {},
         "phases_delta": {},
-        "phases_before_answer": {},
         "answer": {},
     }
     port = None
@@ -434,42 +436,33 @@ def run_once(args, cmds, script_path, script_sha256, script_lines, model, motion
         for kind, code in door_codes(model, motion):
             answer = port.run(code)
             document["setup"].append({"kind": kind, "code": code,
-                                      "duration_ms": answer.get("duration_ms"),
-                                      "waited_ms": (answer.get("queue") or {}).get("waited_ms"),
-                                      "ok": answer.get("ok"), "refused": answer.get("refused"),
-                                      "text": (answer.get("text") or "")[:400]})
-            if not answer.get("ok"):
+                                      "status": answer.get("status"),
+                                      "message": (answer.get("message") or "")[:400],
+                                      "text": (answer.get("stdout") or "")[:400]})
+            if answer.get("status") != "ok":
                 raise SystemExit("%s failed: %s" % (kind, json.dumps(answer)[:1200]))
 
-        before_answer = port.ask({"op": "phases"})
-        before = before_answer.get("phases")
-        before = before if isinstance(before, dict) else {}
+        before = port.phases()
         document["phases_before"] = before
-        document["phases_before_answer"] = {
-            "ok": before_answer.get("ok"),
-            "refused": before_answer.get("refused"),
-            "refusal": before_answer.get("refusal") or before_answer.get("problem") or "",
-        }
 
+        with open(script_path, encoding="utf-8") as handle:
+            script = handle.read()
         began = time.time()
-        answer = port.ask({"op": "run_script", "script_path": script_path})
+        answer = port.ask({"type": "run_script", "code": script})
         wall_s = time.time() - began
         after = port.phases()
         document["phases_after"] = after
         document["phases_delta"] = phase_delta(before, after)
         document["answer"] = {
-            "ok": answer.get("ok"),
-            "refused": answer.get("refused"),
-            "exit_code": answer.get("exit_code"),
-            "duration_ms": answer.get("duration_ms"),
-            "waited_ms": (answer.get("queue") or {}).get("waited_ms"),
+            "status": answer.get("status"),
             "wall_s": round(wall_s, 3),
-            "state": answer.get("state"),
-            "text": answer.get("text") or "",
-            "traceback": answer.get("traceback") or "",
-            "refusal": answer.get("refusal") or "",
+            "state": port.state(),
+            "result": answer.get("result"),
+            "stdout": answer.get("stdout") or "",
+            "stderr": answer.get("stderr") or "",
+            "message": answer.get("message") or "",
         }
-        if not answer.get("ok"):
+        if answer.get("status") != "ok":
             document["answer"]["problem"] = json.dumps(answer)[:2000]
     finally:
         if port is not None:
@@ -485,22 +478,20 @@ def run_once(args, cmds, script_path, script_sha256, script_lines, model, motion
     state = answer.get("state") if isinstance(answer.get("state"), dict) else {}
     #   原始秒数先打，别的话都在它后面。
     print("[BASELINE] one request: wall_s %.3f" % (answer.get("wall_s") or 0.0))
-    print("[BASELINE] duration_ms %s  queue.waited_ms %s  ok %s  exit_code %s"
-          % (answer.get("duration_ms"), answer.get("waited_ms"), answer.get("ok"), answer.get("exit_code")))
+    print("[BASELINE] status %s  message %s" % (answer.get("status"), answer.get("message") or "-"))
     print("[BASELINE] state.commands %s  state.undo_depth %s"
           % (state.get("commands"), state.get("undo_depth")))
     print("[BASELINE] phases before the request: %s"
-          % ("read" if document["phases_before"] else
-             "the op answered with no block (%s)" % (document["phases_before_answer"].get("refusal") or "no refusal")))
+          % ("read" if document["phases_before"] else "the operator answered no table"))
     for name, reading in sorted(document["phases_delta"].items()):
         print("[BASELINE]   %-24s calls=%-6d ms=%.3f" % (name, reading[CALLS_KEY], reading[MS_KEY]))
-    if answer.get("traceback"):
-        print("[BASELINE] traceback %s" % answer["traceback"].strip().replace("\n", " | ")[:400])
+    if answer.get("stderr"):
+        print("[BASELINE] stderr %s" % answer["stderr"].strip().replace("\n", " | ")[:400])
     print("[BASELINE] script      %s" % script_path)
     print("[BASELINE] readings    %s" % readings_path)
     print("[BASELINE] premise     %s" % document["premise"])
     print("[BASELINE] elapsed_s   %.1f" % document["elapsed_s"])
-    return 0 if answer.get("ok") else 1
+    return 0 if answer.get("status") == "ok" else 1
 
 
 def main(argv=None):
@@ -575,11 +566,10 @@ def main(argv=None):
         for kind, code in door_codes(model, motion):
             answer = port.run(code)
             document["setup"].append({"kind": kind, "code": code,
-                                      "duration_ms": answer.get("duration_ms"),
-                                      "waited_ms": (answer.get("queue") or {}).get("waited_ms"),
-                                      "ok": answer.get("ok"), "refused": answer.get("refused"),
-                                      "text": (answer.get("text") or "")[:400]})
-            if not answer.get("ok"):
+                                      "status": answer.get("status"),
+                                      "message": (answer.get("message") or "")[:400],
+                                      "text": (answer.get("stdout") or "")[:400]})
+            if answer.get("status") != "ok":
                 raise SystemExit("%s failed: %s" % (kind, json.dumps(answer)[:1200]))
 
         for index in range(first, last):
@@ -592,19 +582,17 @@ def main(argv=None):
                 "kind": item["kind"],
                 "frame": item["frame"],
                 "code": item["code"],
-                "duration_ms": answer.get("duration_ms"),
-                "waited_ms": (answer.get("queue") or {}).get("waited_ms"),
                 "wall_ms": answer.get("_wall_ms"),
-                "ok": answer.get("ok"),
-                "refused": answer.get("refused"),
+                "status": answer.get("status"),
+                "message": answer.get("message") or "",
                 "phases": phase_delta(before, after),
             }
             document["commands"].append(row)
-            if not answer.get("ok") or answer.get("parse_error"):
+            if answer.get("status") != "ok" or answer.get("parse_error"):
                 row["problem"] = json.dumps(answer)[:800]
             if (index - first) % 20 == 0:
-                print("[BASELINE] %d/%d %s duration_ms=%s" % (index, last, item["kind"],
-                                                              row["duration_ms"]), file=sys.stderr)
+                print("[BASELINE] %d/%d %s wall_ms=%s" % (index, last, item["kind"],
+                                                          row["wall_ms"]), file=sys.stderr)
     finally:
         if port is not None:
             document["window_lines_at_end"] = port.close()[-5:]
@@ -613,11 +601,10 @@ def main(argv=None):
     summary = by_kind(rows)
     totals = phase_sums(rows)
     document["elapsed_s"] = round(time.time() - started, 1)
-    document["sum_duration_ms"] = sum(int(row.get("duration_ms") or 0) for row in rows)
-    document["sum_waited_ms"] = sum(int(row.get("waited_ms") or 0) for row in rows)
+    document["sum_wall_ms"] = round(sum(float(row.get("wall_ms") or 0.0) for row in rows), 3)
     document["phase_sums_ms"] = totals
     document["by_kind"] = summary
-    document["failed_commands"] = [row["index"] for row in rows if not row.get("ok")]
+    document["failed_commands"] = [row["index"] for row in rows if row.get("status") != "ok"]
     with open(readings_path, "w", encoding="utf-8", newline="\n") as handle:
         json.dump(document, handle, indent=1)
         handle.write("\n")

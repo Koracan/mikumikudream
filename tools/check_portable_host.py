@@ -85,6 +85,21 @@ def copy_package_outside(root, work_root):
     return copy
 
 
+def run_script_at(port, code, read_timeout=PORT_TIMEOUT):
+    """这条线上唯一那条请求：把这段代码交给宿主跑，读回那五格（status / result / stdout / stderr / message）。"""
+    return ask_json_at(port, {"type": "run_script", "code": code}, read_timeout=read_timeout)
+
+
+def operator_code(name, params):
+    """一条算子调用的代码：名字 + 逐字实参，数据那一半放进 result。"""
+    spelled = "".join(", %s=%r" % (key, value) for key, value in sorted((params or {}).items()))
+    return "import mmdm\nresult = mmdm.invoke_operator(%r%s)['data']" % (name, spelled)
+
+
+#: 会话状态那一条只读读数：判据要的那几格（有没有模型、几根骨、站在哪一帧、哪一份资产）。
+STATE_CODE = "import mmdm\nresult = mmdm.invoke_operator('state')['data']"
+
+
 def ask_json_at(port, request, read_timeout=PORT_TIMEOUT):
     """一条请求一封答案：连上、发"紧凑 JSON + NUL"、**不半关**、读到 EOF（票 01 /）。
 
@@ -283,26 +298,26 @@ def check_control_port_in_purified_env(root, work_root=None, timeout=PORT_TIMEOU
                        "the port number is the one the product reported: %s" % port,
                        "that line did not report a connectable port number: %r" % reported.get("port"))
             published = session.port_file
-            ok &= note(published is not None and int(published.get("port", 0)) == port,
-                       "the %s in the portable data directory reports the same number: %s" % (PORT_PUBLISHED_FILE, port),
-                       "the portable data directory has no %s (or the number does not match): %r" % (PORT_PUBLISHED_FILE, published))
+            ok &= note(published is not None and int(published.get("port", 0)) == port
+                       and published.get("protocol") == common.PORT_PROTOCOL,
+                       "the %s in the portable data directory reports the same number and the protocol this wire"
+                       " speaks (%s): %s" % (PORT_PUBLISHED_FILE, common.PORT_PROTOCOL, port),
+                       "the portable data directory has no %s (or the number / the protocol does not match): %r"
+                       % (PORT_PUBLISHED_FILE, published))
             if isinstance(port, int) and port > 1:
-                response = session.ask_json({"op": "status"})
-                ok &= note(response.get("ok") is True and response.get("protocol") == common.PORT_PROTOCOL,
-                           "one status request went through: protocol=%s ok=%s exit_code=%s"
-                           % (response.get("protocol"), response.get("ok"), response.get("exit_code")),
-                           "one status request did not go through: %s"
+                response = run_script_at(port, "result = {'one': 1}")
+                ok &= note(response.get("status") == "ok",
+                           "one request went through and answered its five cells: status=%s result=%r message=%r"
+                           % (response.get("status"), response.get("result"), response.get("message")),
+                           "one request did not go through: %s"
                            % json.dumps(response, ensure_ascii=False)[:220])
-                ok &= note(int(response.get("port", 0)) == port,
-                           "the port number in the response is the same as that line: %s" % port,
-                           "the port number %r in the response and the %s on that line are not the same"
-                           % (response.get("port"), port))
-                refused = session.ask_json({"op": "run_operator",
-                                            "operator": "no_such_operator_in_the_package_acceptance"})
-                ok &= note(refused.get("refused") is True and refused.get("exit_code") == 2,
-                           "an unknown operator is refused by name and the exit code is 2: %s"
-                           % str(refused.get("refusal"))[:140],
-                           "the unknown operator was not refused: %s" % json.dumps(refused, ensure_ascii=False)[:220])
+                unknown = "no_such_operator_in_the_package_acceptance"
+                refused = run_script_at(port, "import mmdm\nmmdm.invoke_operator(%r)['data']" % unknown)
+                ok &= note(refused.get("status") == "error" and unknown in str(refused.get("message") or ""),
+                           "an unknown operator is one named error on that same wire: %s"
+                           % str(refused.get("message"))[:140],
+                           "the unknown operator was not an error: %s"
+                           % json.dumps(refused, ensure_ascii=False)[:220])
     finally:
         if made:
             shutil.rmtree(work_root, ignore_errors=True)
@@ -428,12 +443,12 @@ def packaged_script_problems(script, before_state, model, motion, brought, broug
     对账（模型 / 动作 / 擦洗前后那一格）说。
     """
     problems = []
-    if script.get("refused") is not False or as_count(script.get("exit_code")) != 0:
-        problems.append("a run_script request did not run on the packaged host (exit_code=%r refused=%r): %s"
-                        % (script.get("exit_code"), script.get("refused"),
+    if script.get("status") != "ok":
+        problems.append("a request did not run on the packaged host (status=%r message=%r): %s"
+                        % (script.get("status"), script.get("message"),
                            one_line(json.dumps(script, ensure_ascii=False), 300)))
         return problems
-    printed = printed_lines(script.get("text"))
+    printed = printed_lines(script.get("stdout"))
     if as_count(printed.get("BONES")) != model["bones"]:
         problems.append("the script printed bones=%r while the asset manifest says %s: that script is not"
                         " reading this host's session" % (printed.get("BONES"), model["bones"]))
@@ -455,9 +470,6 @@ def packaged_script_problems(script, before_state, model, motion, brought, broug
         problems.append("the reading taken over the port before that script ran already stood on frame %r, the"
                         " very frame the script scrubbed to: 'the script moved the cursor' would judge nothing"
                         % (before_state.get("frame"),))
-    if not any("set_frame" in line for line in script.get("log") or []):
-        problems.append("the run's own account slice does not name the action it ran (log=%r): nothing was"
-                        " recorded about what that script did" % (script.get("log"),))
     return problems
 
 
@@ -710,54 +722,43 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
             lines.append("[FAIL] the windowless host: no host came up, so no reading could be taken over its port"
                          " (the raw run: %s)" % one_line(" / ".join(raw), 500))
         else:
-            #  ④ 端口状态那条请求：**控制类**回答 —— 它自己那本账在 control 那一块，答案里没有会话读数。
-            status = ask_json_at(host_port, {"op": "status"}, read_timeout=timeout)
-            raw.append(json.dumps(status, ensure_ascii=False))
-            note(status.get("ok") is True and status.get("protocol") == common.PORT_PROTOCOL,
-                 "one status request went through: protocol=%s ok=%s exit_code=%s"
-                 % (status.get("protocol"), status.get("ok"), status.get("exit_code")),
-                 "one status request did not go through: %s"
-                 % one_line(json.dumps(status, ensure_ascii=False), 220))
-            note(as_count(status.get("port")) == host_port and as_count(status.get("pid")) == host_pid,
-                 "the port status reports the same port %s and pid %s the start line printed" % (host_port, host_pid),
-                 "the port status reports port=%r pid=%r while the start line printed %s / %s"
-                 % (status.get("port"), status.get("pid"), host_port, host_pid))
-            note("state" not in status and isinstance(status.get("control"), dict),
-                 "the status answer is a control-class answer: it carries the port's own account and no session readings",
-                 "the status answer carries something else (%s): a control-class answer reads no session"
-                 % one_line(json.dumps(sorted(status), ensure_ascii=False), 200))
+            #  ④ 这条线上那一条请求：它答得出，那五格就在。
+            answer = run_script_at(host_port, "result = {'one': 1}", read_timeout=timeout)
+            raw.append(json.dumps(answer, ensure_ascii=False))
+            note(answer.get("status") == "ok" and answer.get("result") == {"one": 1},
+                 "one request went through that host and answered its five cells: result=%r"
+                 % (answer.get("result"),),
+                 "one request did not go through: %s"
+                 % one_line(json.dumps(answer, ensure_ascii=False), 220))
 
             #  ⑤ 会话读数：装载那个测试样机**之前**这一格是空的，装载**之后**它按资产清单说的那个数
             #     非空 —— 差分就是"真的把它装进会话了"，不是"那条请求答应了"。
-            before = ask_json_at(host_port, {"op": "run_operator", "operator": "state",
-                                             "context": "invoke"}, read_timeout=timeout)
+            before = run_script_at(host_port, STATE_CODE, read_timeout=timeout)
             raw.append(json.dumps(before, ensure_ascii=False))
-            before_state = before.get("state") if isinstance(before.get("state"), dict) else {}
-            note(before.get("ok") is True and bool(before_state),
+            before_state = before.get("result") if isinstance(before.get("result"), dict) else {}
+            note(before.get("status") == "ok" and bool(before_state),
                  "the session can be read over the port before anything is loaded: has_session=%s has_model=%s bones=%s"
                  % (before_state.get("has_session"), before_state.get("has_model"), before_state.get("bones")),
-                 "the session readings cannot be read over the port (ok=%r state=%r): %s"
-                 % (before.get("ok"), before.get("state"), one_line(json.dumps(before, ensure_ascii=False), 220)))
+                 "the session readings cannot be read over the port (status=%r result=%r): %s"
+                 % (before.get("status"), before.get("result"),
+                    one_line(json.dumps(before, ensure_ascii=False), 220)))
             note(before_state.get("has_model") is False and as_count(before_state.get("bones")) == 0,
                  "nothing is loaded in that reading yet (has_model=false, bones=0): the loading reading below has a baseline",
                  "the reading taken **before** the model was carried in already says has_model=%r bones=%r: the loading reading below would judge nothing"
                  % (before_state.get("has_model"), before_state.get("bones")))
 
             for name, params in door(brought):
-                step = ask_json_at(host_port, {"op": "run_operator", "operator": name,
-                                               "params": params, "context": "invoke"},
-                                   read_timeout=timeout)
+                step = run_script_at(host_port, operator_code(name, params), read_timeout=timeout)
                 raw.append(json.dumps(step, ensure_ascii=False))
-                note(step.get("ok") is True and step.get("exit_code") == 0,
-                     "the packaged host ran %s: %s" % (name, one_line(step.get("text", ""), 200)),
-                     "%s was not green on the packaged host (ok=%r exit_code=%r refused=%r): %s"
-                     % (name, step.get("ok"), step.get("exit_code"), step.get("refused"),
+                note(step.get("status") == "ok",
+                     "the packaged host ran %s: %s" % (name, one_line(step.get("stdout", ""), 200)),
+                     "%s was not green on the packaged host (status=%r message=%r): %s"
+                     % (name, step.get("status"), step.get("message"),
                         one_line(json.dumps(step, ensure_ascii=False), 300)))
 
-            after = ask_json_at(host_port, {"op": "run_operator", "operator": "state",
-                                            "context": "invoke"}, read_timeout=timeout)
+            after = run_script_at(host_port, STATE_CODE, read_timeout=timeout)
             raw.append(json.dumps(after, ensure_ascii=False))
-            after_state = after.get("state") if isinstance(after.get("state"), dict) else {}
+            after_state = after.get("result") if isinstance(after.get("result"), dict) else {}
             note(after_state.get("has_model") is True and as_count(after_state.get("bones")) == model["bones"],
                  "reading the session over the port now says the model is in it: has_model=true, bones=%s"
                  " (the count the asset manifest gives)" % model["bones"],
@@ -773,17 +774,14 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
             #     它看见的是**这一台自己那份会话**。读数取自它自己印出来的那几行，再拿**同一条端口**先
             #     后读回来的会话状态对一遍：装载那两格（骨数 / 末帧）有资产清单当出处，擦洗落在末帧算
             #     出来的那一帧上、而脚本跑之前端口读到的是**另一格**（所以"游标真的动了"不是空话）。
-            before_script = ask_json_at(host_port, {"op": "run_operator", "operator": "state",
-                                                    "context": "invoke"}, read_timeout=timeout)
+            before_script = run_script_at(host_port, STATE_CODE, read_timeout=timeout)
             raw.append(json.dumps(before_script, ensure_ascii=False))
-            before_script_state = (before_script.get("state")
-                                   if isinstance(before_script.get("state"), dict) else {})
-            script = ask_json_at(host_port,
-                                 {"op": "run_script",
-                                  "script": the_packaged_script(brought, brought_motion, scrub)},
-                                 read_timeout=timeout)
+            before_script_state = (before_script.get("result")
+                                   if isinstance(before_script.get("result"), dict) else {})
+            script = run_script_at(host_port, the_packaged_script(brought, brought_motion, scrub),
+                                   read_timeout=timeout)
             raw.append(json.dumps(script, ensure_ascii=False))
-            printed = printed_lines(script.get("text"))
+            printed = printed_lines(script.get("stdout"))
             lines.append("[INFO] the script this host ran (load model + motion => scrub to frame %d => read the"
                          " session): its own reading says BONES=%s FRAME=%s END=%s"
                          % (scrub, printed.get("BONES"), printed.get("FRAME"), printed.get("END")))

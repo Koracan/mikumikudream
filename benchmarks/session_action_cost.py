@@ -13,14 +13,14 @@
 
 **这两条各量产品的哪一格**（读数行里点得出来）：
 
-* `segment_ratio_of_the_catch_up`：那条点名请求（`appearance`）**自己的 `duration_ms`**（控制端口
-  答案里那一格，语义 = "调用方等的那一段"）。同一个目标帧（900）两笔账 —— 从起始帧走过去那一笔，与
+* `segment_ratio_of_the_catch_up`：那条点名请求（`appearance`）**自己那一次往返**（调用方这一侧量的：
+  新形状的答案里没有"这条请求跑了多久"那一格）。同一个目标帧（900）两笔账 —— 从起始帧走过去那一笔，与
   只补 800→900 那一段那一笔 —— 的比就是这一条；那两笔各自的求值重放**调用数**与世界的帧号一并记下。
-* `command_phase_magnitude`：一条会话上的动作自己的 `duration_ms`，与 `op=phases` 那块读数在同一个
+* `command_phase_magnitude`：一条会话上的动作自己那一次往返，与 phases 算子那块读数在同一个
   括号里的**差之和**（九个相位各自的 `ms` 与 `calls` 逐个进读数行 —— 哪一个相位是这一条量到的东西，
   在读数行里看得见）。
 
-harness 不新造：起窗口 / 发请求是 `tests/test_92_control_port.py` 的 `Port`，真资产由
+harness 不新造：起窗口 / 发一条请求是 `tests/control_port_support.py` 的 `Port` 与 `run_code`，真资产由
 `tests/ground_truth.py` 定位（缺 ⇒ 红，不 skip），临时根仍是 `tests/tmp_root.py` 那一个。
 
 反证那一枪走环境变量（`$MMDM_BENCH_READING_FAULT` = 待测项名）：它把一个**弄坏的数**喂给控制臂，
@@ -30,6 +30,7 @@ harness 不新造：起窗口 / 发请求是 `tests/test_92_control_port.py` 的
 import json
 import os
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -38,7 +39,11 @@ for _path in (HERE, ROOT, os.path.join(ROOT, "tests"), os.path.join(ROOT, "tools
         sys.path.insert(0, _path)
 
 import ground_truth                                   # noqa: E402 —— 真资产的定位与红契约
-from test_92_control_port import Port                 # noqa: E402 —— 起窗口 / 发请求：只有一份实现
+from control_port_support import (                    # noqa: E402 —— 起窗口 / 发一条请求：只有一份实现
+    Port,
+    ask_the_wire,
+    run_code,
+)
 from test_13_gui_shell import gui_environment         # noqa: E402 —— 窗口二进制在哪：只有一份实现
 from door import door_codes                           # noqa: E402 —— 开场那两次调用只有一份实现
 from registry import bench_item                       # noqa: E402 —— 待测项的声明：只有一份实现
@@ -48,8 +53,7 @@ from registry import bench_item                       # noqa: E402 —— 待测
 PREVIEW_EXPORT = "export"
 #: 会话状态里"世界真的停在哪一帧"那一格（与游标那格分开报）。
 WORLD_CELL = "world_frame"
-#: 那条按需的相位读数（分相累计）与它的两格。
-PHASES_OP = "phases"
+#: 相位读数里那两格（分相累计）。
 CALLS_KEY = "calls"
 MS_KEY = "ms"
 #: 那九个相位的稳定名（产品那边同一组名字；判据按名字取值，不按位置）。
@@ -91,9 +95,15 @@ MAGNITUDE_SLACK_MS = 50.0
 
 #: 两条待测项逐字发出去的那一行请求（声明里那一格 command 与它逐字相同；runner 的身份检查
 #: —— 跑的那一行与声明里那一行对不上 ⇒ 那条读数标 invalid —— 就是这两份文本不许漂的那道闸）。
-SEGMENT_COMMAND = '{"op": "run_script", "script": "import mmdm\\nmmdm.invoke_operator(\'appearance\')[\'data\']"}'
-MAGNITUDE_COMMAND = ('{"op": "run_script", "script": "import mmdm\\nmmdm.invoke_operator(\'set_frame\', frame=500)[\'data\']'
-                     '\\nmmdm.invoke_operator(\'appearance\')[\'data\']"}')
+#: 那一段代码跑完把会话状态放进 result：这条读数的身份那几格从同一封答案里取。
+SEGMENT_CODE = "import mmdm\nresult = mmdm.invoke_operator('appearance')['data']"
+MAGNITUDE_CODE = ("import mmdm\n"
+                  "mmdm.invoke_operator('set_frame', frame=500)['data']\n"
+                  "result = mmdm.invoke_operator('appearance')['data']")
+SEGMENT_COMMAND = ('{"type": "run_script", "code": "import mmdm\\n'
+                   'result = mmdm.invoke_operator(\'appearance\')[\'data\']"}')
+MAGNITUDE_COMMAND = ('{"type": "run_script", "code": "import mmdm\\nmmdm.invoke_operator(\'set_frame\', frame=500)[\'data\']\\n'
+                     'result = mmdm.invoke_operator(\'appearance\')[\'data\']"}')
 
 #: 反证那一枪：把一个**弄坏的读数**喂给控制臂（判据必须红并点名那两个数）。取值 = 待测项名。
 #: 它改的是这一跑量出来的读数、不是产品，所以它证明的是"判据真的在判那两个数"。
@@ -109,16 +119,27 @@ def fold(text, limit=1200):
 
 def ask(port, code):
     """跑一条会话脚本（分相累计那条按需读数也走它）—— 与那两个模块同一形状。"""
-    return port.ask_json({"op": "run_script", "script": "import mmdm\n" + code})
+    return run_code(port.port, "import mmdm\n" + code)
 
 
 def send(port, command):
-    """把一条**声明过的**逐字命令行原样发出去。-> 那一封答案。"""
-    return port.ask_json(json.loads(command))
+    """把一条**声明过的**逐字命令行原样发出去。-> (那一封答案, 调用方这一侧的往返毫秒)。
+
+    新形状的答案里没有"这条请求跑了多久"那一格：这一段由调用方自己量，量的是同一次往返。
+    """
+    began = time.perf_counter()
+    answer = ask_the_wire(port.port, json.loads(command))
+    return answer, (time.perf_counter() - began) * 1000.0
+
+
+def phase_of(answer):
+    """一条答案里的会话状态（这一次调用落在哪一帧、世界在哪一帧、哪一份预览）。"""
+    block = answer.get("result")
+    return block if isinstance(block, dict) else {}
 
 
 def phase_block(port):
-    block = port.ask_json({"op": PHASES_OP}).get(PHASES_OP)
+    block = run_code(port.port, "import mmdm\nresult = mmdm.execute_operator('phases')['data']").get("result")
     return block if isinstance(block, dict) else {}
 
 
@@ -199,7 +220,7 @@ def open_the_session(port):
     motion = ground_truth.require_lamb()
     for label, code in door_codes(model, motion):
         answer = ask(port, code)
-        if not answer.get("ok"):
+        if answer.get("status") != "ok":
             raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
     ask(port, "mmdm.invoke_operator('select_bone', index=0)['data']")
     return model, motion
@@ -256,9 +277,9 @@ def segment_ratio_of_the_catch_up():
     fault = os.environ.get(FAULT_ENV) == SEGMENT_ITEM
     #   声明里那一行（runner 拿它当身份）与判据里那条命令**必须是同一条**：漂了就是这一条读数在量
     #   别的东西，当场说清，不静默。
-    spelled = json.loads(SEGMENT_COMMAND)["script"]
-    #   同一条命令，按**今天那条面**拼出来（票 08 之后它就是一次算子调用：名字 + 那一格数据）。
-    wanted = "import mmdm\nmmdm.invoke_operator('%s')['data']" % APPEARANCE_COMMAND
+    spelled = json.loads(SEGMENT_COMMAND)["code"]
+    #   同一条命令，按**今天那条面**拼出来（一次算子调用：名字 + 那一格数据；那格数据里就带着会话状态）。
+    wanted = "import mmdm\nresult = mmdm.invoke_operator('%s')['data']" % APPEARANCE_COMMAND
     if spelled != wanted:
         raise AssertionError("the command line this item declares is not the named read this criterion"
                              " documents: %r vs %r" % (spelled, wanted))
@@ -267,19 +288,19 @@ def segment_ratio_of_the_catch_up():
         open_the_session(port)
         visits = []
         for target in CURSOR_WALK:
-            cursor = ask(port, "mmdm.invoke_operator('set_frame', frame=%d)['data']" % target)
-            if not cursor.get("ok"):
+            cursor = ask(port, "result = mmdm.invoke_operator('set_frame', frame=%d)['data']" % target)
+            if cursor.get("status") != "ok":
                 raise AssertionError("the cursor did not move to frame %d: %s"
                                      % (target, fold(json.dumps(cursor))))
             before = phase_block(port)
-            answer = send(port, SEGMENT_COMMAND)
+            answer, duration_ms = send(port, SEGMENT_COMMAND)
             after = phase_block(port)
-            if answer.get("refused") or not answer.get("ok"):
-                raise AssertionError("the named read at frame %d was refused: %s"
+            if answer.get("status") != "ok":
+                raise AssertionError("the named read at frame %d did not run: %s"
                                      % (target, fold(json.dumps(answer))))
-            state = answer.get("state") or {}
-            visit = {"target": target, "world_before": (cursor.get("state") or {}).get(WORLD_CELL),
-                     "duration_ms": answer.get("duration_ms"), "state": state,
+            state = phase_of(answer)
+            visit = {"target": target, "world_before": phase_of(cursor).get(WORLD_CELL),
+                     "duration_ms": round(duration_ms, 3), "state": state,
                      "replay": replay_of(delta_of(before, after))}
             visits.append(visit)
             print("[BENCH] the read at frame %-5s while the world stood on %-5s cost %-7s ms"
@@ -341,8 +362,9 @@ def command_phase_magnitude():
     """一条会话上的动作自己的 duration_ms 与那九个相位在同一个括号里的差之和。"""
     fault = os.environ.get(FAULT_ENV) == MAGNITUDE_ITEM
     #   同一条红线：声明里那一行、发出去的那一行、判据里那个括号，是同一件事。
-    spelled = json.loads(MAGNITUDE_COMMAND)["script"]
-    wanted = "import mmdm\n" + READ_COMMAND
+    spelled = json.loads(MAGNITUDE_COMMAND)["code"]
+    wanted = ("import mmdm\nmmdm.invoke_operator('set_frame', frame=500)['data']\n"
+              "result = mmdm.invoke_operator('appearance')['data']")
     if spelled != wanted:
         raise AssertionError("the command line this item declares is not the bracket this criterion"
                              " documents: %r vs %r" % (spelled, wanted))
@@ -350,14 +372,14 @@ def command_phase_magnitude():
     try:
         open_the_session(port)
         before = phase_block(port)
-        answer = send(port, MAGNITUDE_COMMAND)
+        answer, duration_ms = send(port, MAGNITUDE_COMMAND)
         after = phase_block(port)
-        if answer.get("refused") or not answer.get("ok"):
-            raise AssertionError("the read bracket was refused: %s" % fold(json.dumps(answer)))
+        if answer.get("status") != "ok":
+            raise AssertionError("the read bracket did not run: %s" % fold(json.dumps(answer)))
         delta = delta_of(before, after)
         total = phase_sum_ms(delta)
-        duration = answer.get("duration_ms")
-        state = answer.get("state") or {}
+        duration = int(round(duration_ms))
+        state = phase_of(answer)
         print("[BENCH] the bracket %r: duration_ms=%r sum_ms=%.3f (sum over duration = %.3f)"
               % (READ_COMMAND, duration, total, total / float(duration or 1)))
         for name in PHASE_NAMES:
@@ -429,14 +451,15 @@ BENCH_ITEMS = (
                "the same target frame visited twice in one run: the duration_ms of the named read"
                " that only had to catch up over 800..900, against its first visit (from the start"
                " frame) — the world pays only the segment it walks",
-               '{"op": "run_script", "script": "import mmdm\\nmmdm.invoke_operator(\'appearance\')[\'data\']"}',
+               '{"type": "run_script", "code": "import mmdm\\n'
+               'result = mmdm.invoke_operator(\'appearance\')[\'data\']"}',
                segment_ratio_of_the_catch_up),
     bench_item("command_phase_magnitude",
                "one session action's own duration_ms (the control port's account of what the caller"
                " waited for) against the nine phase readings of op=phases over the same bracket"
                " (sum of their ms)",
-               '{"op": "run_script", "script": "import mmdm\\nmmdm.invoke_operator(\'set_frame\', frame=500)[\'data\']'
-               '\\nmmdm.invoke_operator(\'appearance\')[\'data\']"}',
+               '{"type": "run_script", "code": "import mmdm\\nmmdm.invoke_operator(\'set_frame\', frame=500)[\'data\']'
+               '\\nresult = mmdm.invoke_operator(\'appearance\')[\'data\']"}',
                command_phase_magnitude),
 )
 
