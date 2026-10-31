@@ -33,7 +33,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 import ground_truth                                       # noqa: E402
 import tmp_root                                           # noqa: E402
-from control_port_support import Port                     # noqa: E402
+from control_port_support import Port, run_code            # noqa: E402
 from door_support import door_script                      # noqa: E402
 
 TMP = tmp_root.tmp_dir("t331-the-writes-are-in-the-key")
@@ -44,13 +44,16 @@ STEPS = ("read0", "select", "read1", "edit1", "save1", "save2", "read2", "edit2"
 
 
 
+STATE_READ = "\nresult = mmdm.invoke_operator('state')['data']\n"
+
+
 def fold(text, limit=900):
     joined = " / ".join(line.strip() for line in (text or "").splitlines() if line.strip())
     return joined[:limit]
 
 
 def state_of(answer, label):
-    state = answer.get("state")
+    state = answer.get("result")
     if not isinstance(state, dict):
         raise AssertionError("%s: the answer carries no session state at all (%r)" % (label, state))
     return state
@@ -95,8 +98,8 @@ def an_arm(label):
         raise AssertionError("the window opened no control port at all: %s" % fold("\n".join(port.lines)))
 
     def run(code, what):
-        answer = port.ask_json({"op": "run_script", "script": "import mmdm\n" + code})
-        if not answer.get("ok"):
+        answer = run_code(port.port, "import mmdm\n" + code + STATE_READ)
+        if answer.get("status") != "ok":
             port.close()
             raise AssertionError("%s did not run: %s" % (what, fold(json.dumps(answer))))
         return state_of(answer, what)

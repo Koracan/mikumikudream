@@ -42,12 +42,13 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import ground_truth                                        # noqa: E402
+from control_port_support import run_code                  # noqa: E402
 from door_support import door_script                       # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
 CAMERA = os.path.join(ROOT, "assets", "fixtures", "camera-only.vmd")
 
-PHASES_OP = "phases"
+PHASES_CODE = "import mmdm\nresult = mmdm.execute_operator('phases')['data']\n"
 ENCODE_PHASE = "motion_encode"
 CALLS_KEY = "calls"
 EVIDENCE_COMMAND = "evidence"
@@ -159,17 +160,21 @@ def once_per_version_problems(records):
     return problems
 
 
+def ran(answer):
+    return answer.get("status") == "ok"
+
+
 def run(port, code):
-    return port.ask_json({"op": "run_script", "script": code})
+    return run_code(port.port, code)
 
 
 def phases(port):
-    block = port.ask_json({"op": PHASES_OP}).get(PHASES_OP)
+    block = run_code(port.port, PHASES_CODE).get("result")
     return block if isinstance(block, dict) else {}
 
 
 def printed(answer, mark):
-    for line in (answer.get("text") or "").splitlines():
+    for line in (answer.get("stdout") or "").splitlines():
         if line.startswith(mark):
             return json.loads(line[len(mark):])
     raise AssertionError("the script printed no %s line: %s" % (mark, fold(json.dumps(answer))))
@@ -179,7 +184,7 @@ def bracket(port, label, prefix, wanted):
     before = calls_of(phases(port))
     answer = run(port, naming_code(prefix))
     after = calls_of(phases(port))
-    if not answer.get("ok"):
+    if not ran(answer):
         raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
     delta = None if before is None or after is None else after - before
     record = {"label": label, "wanted": wanted, "calls": delta, "value": printed(answer, VALUE_MARK)}
@@ -199,13 +204,13 @@ def an_arm(label, env=None):
         raise AssertionError("the host opened no control port at all: %s" % fold(" | ".join(port.lines)))
     try:
         opened = run(port, "import mmdm\n" + door_script(ground_truth.require_miku(), ground_truth.require_lamb()))
-        if not opened.get("ok"):
+        if not ran(opened):
             raise AssertionError("the door did not open: %s" % fold(json.dumps(opened)))
         for what, code in (("the warm-up selection", "mmdm.invoke_operator('select_bone', index=%d)['data']"
                             % WARMED_BONE),
                            ("the warm-up scrub", "mmdm.invoke_operator('set_frame', frame=%d)['data']" % WARM_FRAME)):
             answer = run(port, "import mmdm\n" + code)
-            if not answer.get("ok"):
+            if not ran(answer):
                 raise AssertionError("%s did not run: %s" % (what, fold(json.dumps(answer))))
         records = []
         for label, prefix, wanted in ONCE:

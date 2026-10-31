@@ -36,7 +36,7 @@ for _path in (HERE, os.path.join(ROOT, "tools"), os.path.join(ROOT, "benchmarks"
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from control_port_support import Port   # noqa: E402
+from control_port_support import Port, run_code   # noqa: E402
 from door_support import door_script   # noqa: E402
 
 HAND_OVER_PHASE = "viewport_beat_hand_over"
@@ -48,8 +48,8 @@ FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 PENDULUM_MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 PENDULUM_MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 
-PHASES_OP = "phases"
-WIDGETS_OP = "widgets"
+PHASES_READ = "import mmdm\nresult = mmdm.execute_operator('phases')['data']\n"
+WIDGETS_READ = "import mmdm\nresult = mmdm.invoke_operator('widgets')['data']\n"
 CALLS_KEY = "calls"
 MS_KEY = "ms"
 
@@ -67,6 +67,10 @@ SET_REAL_TIME = "mmdm.invoke_operator('set_preview', name='real-time')['data']"
 NAME_THE_APPEARANCE = "mmdm.invoke_operator('appearance')['data']"
 
 PHASE_CELLS = (RESIDENT_PHASE, ASSEMBLY_PHASE, HAND_OVER_PHASE, UPLOAD_AND_DRAW_PHASE)
+
+
+def ran(answer):
+    return answer.get("status") == "ok"
 
 
 def calls_of(block, name):
@@ -148,22 +152,22 @@ class BeatWindow(object):
             raise AssertionError("the %s window opened no control port at all" % platform)
 
     def run(self, code):
-        return self.port.ask_json({"op": "run_script", "script": "import mmdm\n" + code})
+        return run_code(self.port.port, "import mmdm\n" + code)
 
     def open_the_session(self):
         for label, code in (("the door", DOOR), ("set_preview", SET_REAL_TIME),
                             ("the appearance", NAME_THE_APPEARANCE)):
             answer = self.run(code)
-            if not answer.get("ok"):
+            if not ran(answer):
                 raise AssertionError("%s did not run on the %s window: %s"
                                      % (label, self.platform, json.dumps(answer)))
 
     def phases(self):
-        block = self.port.ask_json({"op": PHASES_OP}).get(PHASES_OP)
+        block = run_code(self.port.port, PHASES_READ).get("result")
         return block if isinstance(block, dict) else {}
 
     def widgets(self):
-        block = self.port.ask_json({"op": WIDGETS_OP}).get(WIDGETS_OP)
+        block = run_code(self.port.port, WIDGETS_READ).get("result")
         return block if isinstance(block, dict) else {}
 
     def wait_for_beats(self, wanted, from_beats=0):

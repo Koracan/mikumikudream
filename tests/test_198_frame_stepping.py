@@ -24,6 +24,7 @@ for _extra in (HERE, os.path.join(ROOT, "tools")):
 
 from test_13_gui_shell import gui_environment  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
+from control_port_support import run_code  # noqa: E402
 from door_support import door_script  # noqa: E402
 
 import tmp_root  # noqa: E402
@@ -219,9 +220,13 @@ def reading(proc, tag):
     raise AssertionError("the window script printed no reading for %r: %s" % (tag, fold(text_of(proc))))
 
 
+def ran(answer):
+    return answer.get("status") == "ok"
+
+
 def host_cells(answer):
     out = {}
-    for line in (answer.get("text") or "").splitlines():
+    for line in (answer.get("stdout") or "").splitlines():
         match = HOST_CELL.match(line.strip())
         if match is not None:
             out[match.group("tag")] = json.loads(match.group("json"))
@@ -230,7 +235,7 @@ def host_cells(answer):
 
 def host_said(answer):
     out = {}
-    for line in (answer.get("text") or "").splitlines():
+    for line in (answer.get("stdout") or "").splitlines():
         match = HOST_SAID.match(line.strip())
         if match is not None:
             out[match.group("tag")] = json.loads(match.group("json"))
@@ -378,17 +383,17 @@ class TheScriptPathWalksTheSameOperatorTest(unittest.TestCase):
             script = write_script("host.py", HOST_SCRIPT)
             with open(script, encoding="utf-8") as handle:
                 body = handle.read()
-            cls.answer = cls.port.ask_json({"op": "run_script", "script": body})
+            cls.answer = run_code(cls.port.port, body)
             cls.cells = host_cells(cls.answer)
             cls.said = host_said(cls.answer)
         finally:
             cls.port.close()
 
     def test_the_host_ran_the_whole_script(self):
-        self.assertEqual(self.answer.get("exit_code"), 0,
-                         "the script on the host with no window did not run: %s"
-                         % fold(str(self.answer.get("text") or self.answer.get("refusal") or "")))
-        self.assertIn("opened", self.cells, fold(str(self.answer.get("text") or "")))
+        self.assertTrue(ran(self.answer),
+                        "the script on the host with no window did not run: %s"
+                        % fold(str(self.answer.get("message") or self.answer.get("stderr") or "")))
+        self.assertIn("opened", self.cells, fold(str(self.answer.get("stdout") or "")))
 
     def test_the_relative_counts_walk_and_the_world_does_not_move(self):
         steps = [

@@ -50,7 +50,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from control_port_support import Port                  # noqa: E402
+from control_port_support import Port, run_code         # noqa: E402
 from door_support import door_script                   # noqa: E402
 
 import tmp_root                                        # noqa: E402
@@ -60,7 +60,8 @@ TMP = tmp_root.tmp_dir("t366-nothing-before-the-naming")
 #   与 test_110 同一个平台：真显示上这扇窗口真的画，手里那一批才有它自己的那一对像素，
 #   交画面那一格的读数才是真窗口的事实（离屏那一壳读的是另一件事）。
 DISPLAY_PLATFORM = "windows"
-WIDGETS_OP = "widgets"
+WIDGETS_READ = "import mmdm\nresult = mmdm.invoke_operator('widgets')['data']\n"
+STATE_READ = "\nresult = mmdm.invoke_operator('state')['data']\n"
 VIEWPORT_CELL = "viewport"
 HANDOVERS_CELL = "handovers"
 GEOMETRY_CELL = "geometry_handovers"
@@ -81,6 +82,15 @@ BATCH_IDENTITY = re.compile(
     r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/pose:\d+/edit:\d+/instances:\d+"
     r"/vertices:\d+/indices:\d+/poses:(?:-|\d+=\d+(?:,\d+=\d+)*)$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
+
+
+def ran(answer):
+    return answer.get("status") == "ok"
+
+
+def state_of(answer):
+    block = answer.get("result")
+    return block if isinstance(block, dict) else {}
 
 
 def fold(text, limit=1200):
@@ -286,7 +296,7 @@ class TheWindowPaintsNothingBeforeTheNamingTest(unittest.TestCase):
                                  % fold("\n".join(cls.real_time_arm.lines)))
         cls.real_time_before = cls.widgets(cls.real_time_arm)
         cls.real_time_door = cls.script(cls.real_time_arm, door_script(MODEL, MOTION))
-        cls.real_time_state = cls.real_time_door.get("state") or {}
+        cls.real_time_state = state_of(cls.real_time_door)
         cls.real_time_painted = wait_for_the_next_hand_over(
             lambda: cls.widgets(cls.real_time_arm), cls.real_time_before,
             settled=lambda widgets: instances_of(widgets) >= 1)
@@ -320,14 +330,14 @@ class TheWindowPaintsNothingBeforeTheNamingTest(unittest.TestCase):
 
     @classmethod
     def script(cls, port, code):
-        answer = port.ask_json({"op": "run_script", "script": "import mmdm\n" + code})
-        if not answer.get("ok"):
+        answer = run_code(port.port, "import mmdm\n" + code + STATE_READ)
+        if not ran(answer):
             raise AssertionError("a script did not run on this window: %s" % fold(json.dumps(answer)))
         return answer
 
     @classmethod
     def widgets(cls, port):
-        block = port.ask_json({"op": WIDGETS_OP}).get(WIDGETS_OP)
+        block = run_code(port.port, WIDGETS_READ).get("result")
         return block if isinstance(block, dict) else {}
 
     @classmethod
@@ -423,7 +433,7 @@ class TheWindowPaintsNothingBeforeTheNamingTest(unittest.TestCase):
         self.assertIn("beat count", "\n".join(frozen))
 
     def test_the_real_time_preview_keeps_painting_after_the_frame_box_moves(self):
-        self.assertTrue(self.real_time_move.get("ok"),
+        self.assertTrue(ran(self.real_time_move),
                         "the frame box did not take frame %s, so the frame never moved: %s"
                         % (self.real_time_wanted, fold(json.dumps(self.real_time_move))))
         after_the_move = self.real_time_after_the_move.get(VIEWPORT_CELL) or {}

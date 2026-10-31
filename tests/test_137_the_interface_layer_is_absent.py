@@ -15,6 +15,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import build_link_set                                # noqa: E402
+from control_port_support import run_code              # noqa: E402
 import portable_common as portable                    # noqa: E402
 import tmp_root                                        # noqa: E402
 import test_128_two_python_exports as two_exports      # noqa: E402
@@ -36,9 +37,31 @@ THE_WINDOWS_OWN_NAMES = windowless.THE_WINDOWS_OWN_NAMES
 UNKNOWN_OPERATOR_MARK = windowless.UNKNOWN_OPERATOR_MARK
 REFUSED_CODE = 2
 FAIL_MARK = "[FAIL] "
-HOST_IMPORT_PROBE = ("print('BEFORE')\n"
-                     "import mmdm_gui\n"
-                     "print('AFTER')\n")
+#   一条具名调用在新形状里是脚本自己的事：跑成了交回算子那一份 data，拒绝了交回脚本接住的异常。
+NAMED_CALL = (
+    "import mmdm\n"
+    "try:\n"
+    "    found = mmdm.invoke_operator(%(name)s, **%(params)s)\n"
+    "except BaseException as exc:\n"
+    "    result = {'refused': {'kind': type(exc).__name__, 'exit_code': getattr(exc, 'exit_code', None),\n"
+    "                          'text': str(exc)}}\n"
+    "else:\n"
+    "    result = {'refused': None, 'data': found['data']}\n"
+)
+
+
+def named(host, name, params=None):
+    return run_code(host.port, NAMED_CALL % {"name": repr(name), "params": repr(dict(params or {}))})
+
+
+def named_outcome(answer):
+    """一条具名调用在判据这一侧的那一份：跑成了（ok 与它交出的 data），或者拒绝了（码与那一句）。"""
+    block = answer.get("result") if isinstance(answer.get("result"), dict) else {}
+    refused = block.get("refused")
+    if isinstance(refused, dict):
+        return {"ok": False, "exit_code": refused.get("exit_code"), "kind": str(refused.get("kind") or ""),
+                "text": bare(str(refused.get("text") or "")), "data": {}}
+    return {"ok": True, "exit_code": 0, "kind": "", "text": "", "data": block.get("data") or {}}
 
 
 def fold(text, limit=700):
@@ -132,7 +155,7 @@ def path_taking_problems(with_path, without_path, after, required_param):
     if as_int(with_path.get("exit_code"), -1) != 0 or not with_path.get("ok"):
         problems.append("the action that takes a path did not run with an explicit path (exit=%r ok=%r):"
                         " %s" % (with_path.get("exit_code"), with_path.get("ok"),
-                                 fold(with_path.get("refusal") or with_path.get("text") or "<nothing>")))
+                                 fold(with_path.get("text") or "<nothing>")))
     if as_int(after.get("bones"), 0) < 1:
         problems.append("after that action the session still holds no model (bones=%r): 'the action really"
                         " ran' judges nothing" % after.get("bones"))
@@ -141,8 +164,8 @@ def path_taking_problems(with_path, without_path, after, required_param):
         problems.append("the same action without a path answered exit_code=%r (a refusal means nothing was"
                         " done: %d): %s"
                         % (without_path.get("exit_code"), REFUSED_CODE,
-                           fold(without_path.get("refusal") or without_path.get("text") or "<nothing>")))
-    sentence = without_path.get("refusal") or without_path.get("text") or ""
+                           fold(without_path.get("text") or "<nothing>")))
+    sentence = without_path.get("text") or ""
     if required_param and required_param not in sentence:
         problems.append("that refusal does not name the parameter this row declares as required (%r): %s"
                         % (required_param, fold(sentence)))
@@ -207,15 +230,14 @@ class TheFrontEndWithNoInterfaceLayerReadings(object):
             cli_rows[name] = (0 if verdict == "RAN" else as_int(parts[1], -1), bare(parts[2]))
         host = windowless.WindowlessHost("t137-absent-interface-layer").start()
         try:
-            control = host.action("state")
-            before = windowless.state_of(control)
-            refused = dict((name, host.action(name, windowless.params_for(name))) for name in wants)
-            after = windowless.state_of(host.action("state"))
-            script = host.ask({"op": "run_script", "script": HOST_IMPORT_PROBE})
-            script_after = windowless.state_of(host.action("state"))
-            with_path = host.action("add_model", {"path": MODEL})
-            model_state = windowless.state_of(host.action("state"))
-            without_path = host.action("add_model", {})
+            control = named_outcome(named(host, "state"))
+            before = control["data"]
+            refused = dict((name, named_outcome(named(host, name, windowless.params_for(name))))
+                           for name in wants)
+            after = named_outcome(named(host, "state"))["data"]
+            with_path = named_outcome(named(host, "add_model", {"path": MODEL}))
+            model_state = named_outcome(named(host, "state"))["data"]
+            without_path = named_outcome(named(host, "add_model", {}))
         finally:
             host.stop()
         cls.cache = {
@@ -227,8 +249,6 @@ class TheFrontEndWithNoInterfaceLayerReadings(object):
             "before": before,
             "refused": refused,
             "after": after,
-            "run_script": script,
-            "script_after": script_after,
             "with_path": with_path,
             "model_state": model_state,
             "without_path": without_path,
@@ -354,7 +374,7 @@ class TheSameRequestOnEveryFrontEndTest(unittest.TestCase):
                 "command-line-script": cls.data["cli_rows"].get(row, (-1, "<not read>")),
                 "host-with-no-interface-layer": (
                     as_int(cls.data["refused"][row].get("exit_code"), -1),
-                    cls.data["refused"][row].get("refusal") or ""),
+                    cls.data["refused"][row].get("text") or ""),
             }
         print("[T137] %r at two front ends: %r"
               % (cls.rows, dict((row, dict((label, (code, fold(sentence, 120)))

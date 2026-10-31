@@ -42,6 +42,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import ground_truth                                        # noqa: E402
+from control_port_support import run_code                  # noqa: E402
 from door_support import door_script                       # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
@@ -49,7 +50,7 @@ FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 CAMERA = os.path.join(FIXTURES, "camera-only.vmd")
 SHORTER_MOTION = os.path.join(FIXTURES, "shrinkable-tail.vmd")
 
-PHASES_OP = "phases"
+PHASES_CODE = "import mmdm\nresult = mmdm.execute_operator('phases')['data']\n"
 DIGEST_PHASE = "edit_digest"
 CALLS_KEY = "calls"
 EDIT_SCOPE = "edit_data"
@@ -76,12 +77,16 @@ def fold(text, limit=1000):
     return joined[:limit]
 
 
+def ran(answer):
+    return answer.get("status") == "ok"
+
+
 def run(port, code):
-    return port.ask_json({"op": "run_script", "script": code})
+    return run_code(port.port, code)
 
 
 def phases(port):
-    block = port.ask_json({"op": PHASES_OP}).get(PHASES_OP)
+    block = run_code(port.port, PHASES_CODE).get("result")
     return block if isinstance(block, dict) else {}
 
 
@@ -99,11 +104,11 @@ def cells(port, where):
     """产品自己那几格前置：时间轴的末尾、undo 深度、逐模型那一格编辑版本。"""
     state = run(port, "import mmdm\nimport json\nprint('STATE ' + json.dumps("
                       "mmdm.invoke_operator('state')['data']))")
-    if not state.get("ok"):
+    if not ran(state):
         raise AssertionError("%s: the state reading did not run: %s" % (where, fold(json.dumps(state))))
     usage = run(port, "import mmdm\nimport json\nprint('ROWS ' + json.dumps("
                        "mmdm.invoke_operator('model_usage')['data']))")
-    if not usage.get("ok"):
+    if not ran(usage):
         raise AssertionError("%s: the model_usage reading did not run: %s" % (where, fold(json.dumps(usage))))
     rows = json.loads(printed(usage, "ROWS ")["model_usage_rows"])
     session = printed(state, "STATE ")
@@ -113,7 +118,7 @@ def cells(port, where):
 
 
 def printed(answer, mark):
-    for line in (answer.get("text") or "").splitlines():
+    for line in (answer.get("stdout") or "").splitlines():
         if line.startswith(mark):
             return json.loads(line[len(mark):])
     raise AssertionError("the script printed no %s line: %s" % (mark, fold(json.dumps(answer))))
@@ -130,7 +135,7 @@ def bracket(port, label, prefix):
     before = phases(port)
     answer = run(port, naming_code(prefix))
     after = phases(port)
-    if not answer.get("ok"):
+    if not ran(answer):
         raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
     was, now = calls_of(before), calls_of(after)
     delta = None if was is None or now is None else now - was
@@ -225,13 +230,13 @@ def an_arm():
         raise AssertionError("the host opened no control port at all: %s" % fold(" | ".join(port.lines)))
     try:
         opened = run(port, "import mmdm\n" + door_script(ground_truth.require_miku(), ground_truth.require_lamb()))
-        if not opened.get("ok"):
+        if not ran(opened):
             raise AssertionError("the door did not open: %s" % fold(json.dumps(opened)))
         for what, code in (("the warm-up selection", "mmdm.invoke_operator('select_bone', index=%d)['data']"
                             % WARMED_BONE),
                            ("the warm-up scrub", "mmdm.invoke_operator('set_frame', frame=%d)['data']" % WARM_FRAME)):
             answer = run(port, "import mmdm\n" + code)
-            if not answer.get("ok"):
+            if not ran(answer):
                 raise AssertionError("%s did not run: %s" % (what, fold(json.dumps(answer))))
         records = {}
         records["opening"] = bracket(port, "the first naming of the opening version", "")

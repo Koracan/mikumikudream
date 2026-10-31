@@ -25,6 +25,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+from control_port_support import run_code  # noqa: E402
 from door_support import door_script  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 import tmp_root                                              # noqa: E402
@@ -47,6 +48,7 @@ OTHER_FRAME_DIGEST = "5b7c6231d8c0177ceb1cfabce8b5102e6325ff16dfcff5bea30e1cac82
 NAMED_FRAME_POSE = "2a5981964d490ddca97746e9b73ef164fdf7f5b65f9accce901890f2d5bee98a"
 
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
+STATE_READ = "\nresult = mmdm.invoke_operator('state')['data']\n"
 COUNT_CELL = "digests_computed"
 DIGEST_CELL = "digest_value"
 SCOPE_EDIT = "edit_data"
@@ -57,6 +59,15 @@ INJECTIONS = ("MMDM_TIMELINE_TIME_BASE",)
 def fold(text, limit=1200):
     joined = " / ".join(line.strip() for line in (text or "").split("\n") if line.strip())
     return joined[:limit]
+
+
+def ran(answer):
+    return answer.get("status") == "ok"
+
+
+def state_of(answer):
+    block = answer.get("result")
+    return block if isinstance(block, dict) else {}
 
 
 def environment(**overrides):
@@ -278,7 +289,7 @@ class TheDigestCountCellTest(unittest.TestCase):
             raise AssertionError("the host opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
         opened = cls.run_script(door_script(MODEL, MOTION))
-        if not opened.get("ok"):
+        if not ran(opened):
             raise AssertionError("the door did not run: %s" % fold(json.dumps(opened)))
         cls.walked = [cls.run_script("mmdm.invoke_operator('set_frame', frame=%d)['data']" % frame)
                       for frame in (0, 3, NAMED_FRAME)]
@@ -292,24 +303,20 @@ class TheDigestCountCellTest(unittest.TestCase):
             cls.port.close()
 
     @classmethod
-    def ask(cls, request):
-        return cls.port.ask_json(request)
-
-    @classmethod
     def run_script(cls, code):
-        return cls.ask({"op": "run_script", "script": "import mmdm\n" + code})
+        return run_code(cls.port.port, "import mmdm\n" + code + STATE_READ)
 
     @classmethod
     def answer(cls, code, mark):
         answer = cls.run_script("import json\nprint(%r, json.dumps(%s, sort_keys=True))" % (mark, code))
-        for line in (answer.get("text") or "").splitlines():
+        for line in (answer.get("stdout") or "").splitlines():
             if line.startswith(mark + " "):
                 return json.loads(line[len(mark) + 1:])
         raise AssertionError("the named request printed no answer at all: %s" % fold(json.dumps(answer)))
 
     def test_an_ordinary_answer_carries_no_digest_count(self):
         walk = self.run_script("mmdm.invoke_operator('set_frame', frame=%d)['data']" % OTHER_FRAME)
-        cells = (walk.get("state") or {})
+        cells = state_of(walk)
         self.assertTrue(cells, "the session answer carries no cells at all: %s" % fold(json.dumps(walk)))
         self.assertNotIn(COUNT_CELL, cells,
                          "an ordinary answer (a frame move) carries %r, so the count leaks out of the request"
@@ -318,7 +325,7 @@ class TheDigestCountCellTest(unittest.TestCase):
 
     def test_a_walk_that_names_nothing_leaves_the_count_at_zero(self):
         for answer in self.walked:
-            self.assertTrue(answer.get("ok"), "moving the frame did not run: %s" % fold(json.dumps(answer)))
+            self.assertTrue(ran(answer), "moving the frame did not run: %s" % fold(json.dumps(answer)))
         self.assertTrue(HEX64.match(self.ordinary.get(DIGEST_CELL) or ""),
                         "the named edit-data request answered no digest: %s"
                         % fold(json.dumps(self.ordinary)))

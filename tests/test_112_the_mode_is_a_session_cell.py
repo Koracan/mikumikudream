@@ -17,6 +17,7 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+from control_port_support import run_code             # noqa: E402
 from door_support import door_script  # noqa: E402
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 from test_92_control_port import Port                 # noqa: E402
@@ -33,6 +34,7 @@ FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 
+REFUSAL_CODE = 2
 MENU_EXPORT = "mmdm_action_view_preview_export"
 MENU_REAL_TIME = "mmdm_action_view_preview_real_time"
 SESSION_COMMAND = "set_preview"
@@ -49,13 +51,25 @@ def fold(text, limit=1200):
     return joined[:limit]
 
 
+STATE_READ = "\nresult = mmdm.invoke_operator('state')['data']\n"
+
+
+def ran(answer):
+    return answer.get("status") == "ok"
+
+
 def state_of(answer):
-    block = answer.get("state")
+    block = answer.get("result")
     return block if isinstance(block, dict) else {}
 
 
 def cell_of(answer):
     return str(state_of(answer).get("preview") or "")
+
+
+def cell_in_json(state):
+    block = state if isinstance(state, dict) else {}
+    return str(block.get("preview") or "")
 
 
 
@@ -78,9 +92,9 @@ def default_cell_problems(label, reading, wanted):
 
 def switch_problems(label, answer, wanted):
     problems = []
-    if not answer.get("ok"):
+    if not ran(answer):
         problems.append("%s: the switch was refused although %r is a legal name: %s"
-                        % (label, wanted, fold(str(answer.get("refusal") or answer.get("text") or ""))))
+                        % (label, wanted, fold(str(answer.get("message") or answer.get("stderr") or ""))))
     got = cell_of(answer)
     if got != wanted:
         problems.append("%s: after set_preview(%r) the cell is %r (a switch that lands nowhere is a toggle that lied)"
@@ -88,14 +102,15 @@ def switch_problems(label, answer, wanted):
     return problems
 
 
-def refusal_problems(label, answer, bad_name, before_cell):
+def refusal_problems(label, refused, cell, bad_name, before_cell):
     problems = []
-    if answer.get("ok"):
+    if not refused:
         problems.append("%s: an unknown preview name (%r) was accepted" % (label, bad_name))
-    if int(answer.get("exit_code") or 0) != 2:
-        problems.append("%s: the refusal carries exit_code=%r (a refusal means nothing was done: 2)"
-                        % (label, answer.get("exit_code")))
-    text = " ".join(str(answer.get(key) or "") for key in ("refusal", "text", "traceback"))
+        return problems
+    if int(refused.get("exit_code") or 0) != REFUSAL_CODE:
+        problems.append("%s: the refusal the script caught carries exit_code=%r (a refusal means nothing was"
+                        " done: %d)" % (label, refused.get("exit_code"), REFUSAL_CODE))
+    text = str(refused.get("text") or "")
     if bad_name not in text:
         problems.append("%s: the refusal does not name the value it got (%r): %s"
                         % (label, bad_name, fold(text)))
@@ -103,10 +118,9 @@ def refusal_problems(label, answer, bad_name, before_cell):
         if name not in text:
             problems.append("%s: the refusal does not name the legal value %r: %s"
                             % (label, name, fold(text)))
-    got = cell_of(answer)
-    if got != before_cell:
+    if cell != before_cell:
         problems.append("%s: the cell moved to %r after a refused name (an unknown name must not fall back to the"
-                        " default, and it must not change anything): it was %r" % (label, got, before_cell))
+                        " default, and it must not change anything): it was %r" % (label, cell, before_cell))
     return problems
 
 
@@ -233,7 +247,20 @@ SCRIPT_PRINTS_THE_CELL = (
     "import mmdm\n"
     "state = mmdm.invoke_operator('state')['data']\n"
     "print('CELL %s' % (state['preview'],))\n"
-    "mmdm.invoke_operator('set_preview', name=state['preview'])['data']\n"
+    "named = mmdm.invoke_operator('set_preview', name=state['preview'])\n"
+    "result = {'account': named['log'], 'state': mmdm.invoke_operator('state')['data']}\n"
+)
+
+#   拒绝是脚本自己的事（新形状里它是 ok）：脚本把它接住，交出异常的类型、产品自己的拒绝码与那一句。
+BAD_PREVIEW_CALL = (
+    "try:\n"
+    "    mmdm.invoke_operator('set_preview', name='nonsense')['data']\n"
+    "except BaseException as exc:\n"
+    "    refused = {'kind': type(exc).__name__, 'exit_code': getattr(exc, 'exit_code', None),\n"
+    "               'text': str(exc)}\n"
+    "else:\n"
+    "    refused = {}\n"
+    "result = {'refused': refused, 'state': mmdm.invoke_operator('state')['data']}\n"
 )
 
 
@@ -246,18 +273,18 @@ class TheHeadlessSessionTest(unittest.TestCase):
         if cls.port.port is None:
             raise AssertionError("the window opened no control port at all: %s" % fold("\n".join(cls.port.lines)))
         answer = cls.run_script(door_script(MODEL, MOTION))
-        if not answer.get("ok"):
+        if not ran(answer):
             raise AssertionError("the door did not run on the offscreen session: %s" % fold(json.dumps(answer)))
         cls.opened = state_of(answer)
         cls.before = state_of(cls.run_script("mmdm.invoke_operator('state')['data']"))
         cls.switched = cls.run_script("mmdm.invoke_operator('set_preview', name=%r)['data']" % REAL_TIME)
-        cls.refused = cls.run_script("mmdm.invoke_operator('set_preview', name='nonsense')['data']")
+        cls.refused = cls.run_script(BAD_PREVIEW_CALL, state=False)
         cls.after = state_of(cls.run_script("mmdm.invoke_operator('state')['data']"))
         cls.project = os.path.join(TMP, "cell-not-in-file.project.json")
         if os.path.isfile(cls.project):
             os.remove(cls.project)
         saved = cls.run_script("mmdm.invoke_operator('save_project', path=%r)['data']" % cls.project)
-        if not saved.get("ok"):
+        if not ran(saved):
             raise AssertionError("save_project did not run: %s" % fold(json.dumps(saved)))
         print("[T112] headless: after open=%s after switch=%s after refusal=%s"
               % (cls.opened.get("preview"), cell_of(cls.switched), cell_of(cls.refused)))
@@ -268,16 +295,12 @@ class TheHeadlessSessionTest(unittest.TestCase):
             cls.port.close()
 
     @classmethod
-    def ask(cls, request):
-        return cls.port.ask_json(request)
-
-    @classmethod
-    def run_script(cls, code):
-        return cls.ask({"op": "run_script", "script": "import mmdm\n" + code})
+    def run_script(cls, code, state=True):
+        return run_code(cls.port.port, "import mmdm\n" + code + (STATE_READ if state else ""))
 
     @classmethod
     def printed(cls, answer, marker):
-        for line in (answer.get("text") or "").splitlines():
+        for line in (answer.get("stdout") or "").splitlines():
             if line.startswith(marker + " "):
                 return line[len(marker) + 1:]
         raise AssertionError("the script printed no %s line: %s" % (marker, fold(json.dumps(answer))))
@@ -294,9 +317,11 @@ class TheHeadlessSessionTest(unittest.TestCase):
 
 
     def test_an_unknown_name_is_refused_by_name_and_changes_nothing(self):
-        problems = refusal_problems("the refused name", self.refused, "nonsense", REAL_TIME)
+        answer = self.refused.get("result") or {}
+        problems = refusal_problems("the refused name", answer.get("refused"), cell_in_json(answer.get("state")),
+                                    "nonsense", REAL_TIME)
         self.assertEqual(problems, [], "\n".join(problems))
-        self.assertEqual(cell_of(self.refused), REAL_TIME, "the refused name moved the cell")
+        self.assertEqual(cell_in_json(answer.get("state")), REAL_TIME, "the refused name moved the cell")
 
 
     def test_the_switch_is_not_an_edit(self):
@@ -315,7 +340,7 @@ class TheHeadlessSessionTest(unittest.TestCase):
 
     def test_reopening_the_project_returns_to_the_default(self):
         answer = self.run_script("mmdm.invoke_operator('open_project', path=%r)['data']" % self.project)
-        self.assertTrue(answer.get("ok"), "open_project did not run: %s" % fold(json.dumps(answer)))
+        self.assertTrue(ran(answer), "open_project did not run: %s" % fold(json.dumps(answer)))
         reading = state_of(answer)
         problems = default_cell_problems("the reopened project", reading, EXPORT)
         self.assertEqual(problems, [], "\n".join(problems))
@@ -323,25 +348,27 @@ class TheHeadlessSessionTest(unittest.TestCase):
               % (reading.get("preview"), REAL_TIME))
 
 
-    def test_the_port_the_script_and_the_account_line_read_the_same_cell(self):
+    def test_the_answer_and_the_script_read_the_same_cell(self):
         switched = self.run_script("mmdm.invoke_operator('set_preview', name=%r)['data']" % REAL_TIME)
         problems = switch_problems("the switch inside this criterion", switched, REAL_TIME)
         self.assertEqual(problems, [], "\n".join(problems))
-        answer = self.run_script(SCRIPT_PRINTS_THE_CELL)
-        if not answer.get("ok"):
+        answer = self.run_script(SCRIPT_PRINTS_THE_CELL, state=False)
+        if not ran(answer):
             raise AssertionError("the script did not run: %s" % fold(json.dumps(answer)))
         by_script = self.printed(answer, "CELL").strip()
-        lines = answer.get("log") or []
+        answer_result = answer.get("result") or {}
+        lines = answer_result.get("account") or []
         self.assertEqual(len(lines), 1,
-                         "the answer carries %d session-account line(s) for a run that ran exactly one"
+                         "the action carries %d session-account line(s) for a run that ran exactly one"
                          " session action: %r" % (len(lines), lines))
-        readings = (("the port answer", cell_of(answer)),
-                    ("the script's own state()", by_script),
-                    ("the session's own account line", cell_in(lines[0])))
+        readings = (("the state this answer carries", cell_in_json(answer_result.get("state"))),
+                    ("the script's own state()", by_script))
         print("[T112] the same cell read by: %s" % (readings,))
-        problems = same_cell_problems("the three faces", readings)
+        problems = same_cell_problems("the two faces", readings)
         self.assertEqual(problems, [], "\n".join(problems))
         self.assertEqual(by_script, REAL_TIME, "the script did not read back the switched cell")
+        self.assertEqual(cell_in_json(answer_result.get("state")), REAL_TIME,
+                         "the state this answer carries did not read back the switched cell")
 
 
 class TheRealWindowTest(unittest.TestCase):
@@ -354,7 +381,7 @@ class TheRealWindowTest(unittest.TestCase):
             raise AssertionError("the real-display window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
         answer = cls.run_script(door_script(MODEL, MOTION))
-        if not answer.get("ok"):
+        if not ran(answer):
             raise AssertionError("the door did not run on the real window: %s" % fold(json.dumps(answer)))
         cls.opened = state_of(answer)
         cls.script_face = cls.run_script(SCRIPT_PRINTS_THE_CELL)
@@ -367,12 +394,12 @@ class TheRealWindowTest(unittest.TestCase):
             cls.port.close()
 
     @classmethod
-    def run_script(cls, code):
-        return cls.port.ask_json({"op": "run_script", "script": "import mmdm\n" + code})
+    def run_script(cls, code, state=True):
+        return run_code(cls.port.port, "import mmdm\n" + code + (STATE_READ if state else ""))
 
     @classmethod
     def printed(cls, answer, marker):
-        for line in (answer.get("text") or "").splitlines():
+        for line in (answer.get("stdout") or "").splitlines():
             if line.startswith(marker + " "):
                 return line[len(marker) + 1:]
         raise AssertionError("the script printed no %s line: %s" % (marker, fold(json.dumps(answer))))
