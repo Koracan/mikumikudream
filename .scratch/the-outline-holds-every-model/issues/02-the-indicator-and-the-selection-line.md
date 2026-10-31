@@ -140,3 +140,10 @@
 - `structure_row` 点组行现在真的走一次按下：以后若有人把符号那一格的语义改成"按下也改选中"，这一路会立刻带着新
   语义走（今天不碰选中与当前行，test_191 与 test_213 盯着）。
 - 那层样式代理是"控件不接管生命周期"的那种写法（Qt 的 `setStyle` 本来就不接管）：一个窗口一份，跟着进程走到最后。
+
+### 收尾票 03 的补记（上面一个字没改）
+
+- 上面"验收读数"里 `skipped=6` 是那一棵树缺 `build/portable-build/mmdm.exe` 时的样子（`test_379` 判交付产物的那几条按名 skip）；
+  这一棵树上先 `mise run portable-build`，收尾快档 `20261031T025802Z-fast-j14.txt` 是
+  `counts: cases=2466 passed=2466 failed=0 errored=0 skipped=0 unknown=0 => green`，那几条真的跑了。
+- 本页 `Status` 仍是 `ready-for-agent`，而这一票已经合入 main（03 只读别人的票，没有动它）。
