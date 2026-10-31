@@ -34,6 +34,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 from door_support import door_script                    # noqa: E402
 from ground_truth import require_lamb, require_miku      # noqa: E402
+from control_port_support import run_code                # noqa: E402
 from test_13_gui_shell import gui_environment, text_of   # noqa: E402
 from test_92_control_port import Port                    # noqa: E402
 
@@ -58,6 +59,9 @@ IDLE_BEATS = 27
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 EVIDENCE_CELLS = ("edit_digest", "product_bytes", "product_sha256")
 EXPORT_STATE_CELLS = EVIDENCE_CELLS + ("appearance_in_the_export_state", "appearance_frame_in_the_export_state")
+
+READ_PHASES = "import mmdm\nresult = mmdm.execute_operator('phases')['data']\n"
+READ_WIDGETS = "import mmdm\nresult = mmdm.invoke_operator('widgets')['data']\n"
 
 ARM_MARK = "T117-ARM "
 NAMED_MARK = "T117-NAMED "
@@ -335,14 +339,20 @@ class TheRealWindowInTheRealTimePreviewTest(unittest.TestCase):
         raise AssertionError("the named request printed no answer: %s" % fold(json.dumps(answer)))
 
     @classmethod
-    def widgets(cls):
-        block = cls.ask({"op": "widgets"}).get("widgets")
+    def reading_of_the_window(cls, code, what):
+        answer = run_code(cls.port.port, code)
+        if answer.get("status") != "ok":
+            raise AssertionError("%s did not run: %s" % (what, fold(answer.get("message"))))
+        block = answer.get("result")
         return block if isinstance(block, dict) else {}
 
     @classmethod
+    def widgets(cls):
+        return cls.reading_of_the_window(READ_WIDGETS, "the live widget reading")
+
+    @classmethod
     def phases(cls):
-        block = cls.ask({"op": "phases"}).get("phases")
-        return block if isinstance(block, dict) else {}
+        return cls.reading_of_the_window(READ_PHASES, "the phase table")
 
     @classmethod
     def appearance(cls):

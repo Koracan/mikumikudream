@@ -32,6 +32,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 from test_13_gui_shell import gui_environment   # noqa: E402
 from test_62_viewport_timeline_binding import call, run_probe, steps, text_of  # noqa: E402
 from test_92_control_port import Port           # noqa: E402
+from control_port_support import run_code       # noqa: E402
 from door_support import door                   # noqa: E402
 
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
@@ -52,6 +53,8 @@ BATCH_IDENTITY = re.compile(
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 VERTEX_STRIDE = 32
 INDEX_STRIDE = 4
+
+READ_WIDGETS = "import mmdm\nresult = mmdm.invoke_operator('widgets')['data']\n"
 
 READ_APPEARANCE = """
 import json
@@ -142,8 +145,10 @@ class TheBatchSharesTheAssetGeometryTest(unittest.TestCase):
 
     @classmethod
     def handovers(cls):
-        answer = cls.port.ask_json({"op": "widgets"})
-        widgets = answer.get("widgets") or {}
+        answer = run_code(cls.port.port, READ_WIDGETS)
+        if answer.get("status") != "ok":
+            raise AssertionError("the widget reading did not run: %s" % fold(answer.get("message")))
+        widgets = answer.get("result") or {}
         value = widgets.get("handovers")
         if not isinstance(value, int):
             raise AssertionError("the widget reading carries no handover count: %s" % fold(json.dumps(answer)))

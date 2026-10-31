@@ -15,6 +15,7 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+from control_port_support import run_code       # noqa: E402
 from door_support import door_script            # noqa: E402
 from test_92_control_port import Port           # noqa: E402
 
@@ -44,6 +45,8 @@ PENDULUM_MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 HELD_MARK = "T122-HELD"
 
 STAND_FRAME = 0
+READ_PHASES = "import mmdm\nresult = mmdm.execute_operator('phases')['data']\n"
+READ_WIDGETS = "import mmdm\nresult = mmdm.invoke_operator('widgets')['data']\n"
 
 def the_premise_problems(reading):
     rate = reading["baseline_beats_per_s"]
@@ -75,32 +78,34 @@ def fold(text, limit=1200):
 
 
 
-def asked(port, payload):
+def asked(port, code, what):
+    #   读数那一头是客户端这一侧的时刻：新形状的答案里没有"这条请求跑了多久"这一格，也不需要它——
+    #   取样的先后关系由发出那一刻排。
     sent = time.perf_counter()
-    answer = port.ask_json(payload)
+    answer = run_code(port, code)
     received = time.perf_counter()
-    duration_ms = float(answer.get("duration_ms") or 0.0)
-    return {"answer": answer, "duration_ms": duration_ms, "sent": sent, "received": received,
-            "round_trip_ms": (received - sent) * 1000.0,
-            "at": received - duration_ms / 1000.0}
+    if answer.get("status") != "ok":
+        raise AssertionError("%s did not run: %s" % (what, fold(answer.get("message"))))
+    return {"answer": answer, "sent": sent, "received": received,
+            "round_trip_ms": (received - sent) * 1000.0, "at": sent}
 
 
 def beats_of(answer):
-    block = answer.get("phases")
-    cell = (block or {}).get(RESIDENT_PHASE)
+    block = answer.get("result")
+    cell = (block or {}).get(RESIDENT_PHASE) if isinstance(block, dict) else None
     calls = (cell or {}).get("calls")
     return int(calls) if isinstance(calls, int) and not isinstance(calls, bool) else -1
 
 
 def timeline_of(answer):
-    block = answer.get("widgets")
-    cell = (block or {}).get("time_view")
+    block = answer.get("result")
+    cell = (block or {}).get("time_view") if isinstance(block, dict) else None
     return cell if isinstance(cell, dict) else {}
 
 
 def one_reading(port):
-    phases = asked(port, {"op": "phases"})
-    widgets = asked(port, {"op": "widgets"})
+    phases = asked(port.port, READ_PHASES, "the phase table")
+    widgets = asked(port.port, READ_WIDGETS, "the live widget reading")
     block = timeline_of(widgets["answer"])
     clock = block.get("beat_count")
     lag = block.get("schedule_lag_ms")
@@ -109,7 +114,6 @@ def one_reading(port):
             "clock": int(clock) if isinstance(clock, int) and not isinstance(clock, bool) else -1,
             "clock_at": widgets["at"],
             "schedule_lag_ms": int(lag) if isinstance(lag, int) and not isinstance(lag, bool) else -1,
-            "served_ms": phases["duration_ms"] + widgets["duration_ms"],
             "round_trip_ms": phases["round_trip_ms"] + widgets["round_trip_ms"]}
 
 

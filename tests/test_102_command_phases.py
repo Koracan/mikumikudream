@@ -1,20 +1,16 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""削过（票 12）：删掉的是「两次读只增不减」与「一次括号至少动了其中一次」这两条反证式读法。重新立：相位那几格没有别的红路。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-"""削过（票 09）：原来五条判三件事，其中两件各被两条用例各判一遍——「九个相位按名字读得出来」与
-「声明里那九个名字与这里一致」（同一份表的两处来源，合成一条，反证：声明里少一个名字要红并点名）；
-「两次读数只增不减」与「一次括号真的推动了至少一个计数」（前者是后者的前提，合成一条：先判累积再判它
-真的在动）。删掉的还有一格"会话状态里不该再有 has_window"——那是旧物已删的一次性验收。
-要重新立那一格：产品把窗口那半的两格拆出来单独报（不再借累积表），那时"没有真窗口时它为零"才有读数可判。
-票 21c：删了口径里的三处「恰好」——「相位答案只许多这一格」（改成 PHASES_OP 在它多出来的格子里；普通答案仍不许带
-相位块，由同一条的 status / widgets 两臂判）、「声明里那九个名字与答案恰好一致」两向对账（改成声明与答案之间的包含：
-声明过的每一个名字答案都得有读数、答案里每一格都得在声明里；PHASE_NAMES 只判「有哪些」）。产品合法地加第十个相位
-不再红。重新立的条件：答案与声明之间出现第三种来源（那时要判的是三处一致）。
+"""相位表是一条读数算子：九个相位按名字各有一格，每一格是一个调用数与一段毫秒。
+
+读数来自 mmdm.execute_operator('phases')，端口不再有这一格。跟端口那一格一起删掉的还有两条断言：
+「普通答案不许多出一格相位块」（新形状里没有逐 op 的答案，这一条没有对象了）与「声明里的九个名字与答案
+逐向对账」（相位表只剩算子这一处来源，对账的第二个来源不存在了）。
+
+判不了：某一拍的钱被记进了哪一格（同一份账可以按别的相位切分，那要一次注入才看得见）。
 """
 import json
 import os
-import subprocess
 import sys
 import unittest
 
@@ -25,6 +21,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import ground_truth                                   # noqa: E402
+from control_port_support import run_code              # noqa: E402
 from door_support import door_script                   # noqa: E402
 from test_92_control_port import Port                  # noqa: E402
 
@@ -38,8 +35,7 @@ WINDOW_HALF_PHASES = (HAND_OVER_PHASE, UPLOAD_AND_DRAW_PHASE)
 PHASES_OP = "phases"
 CALLS_KEY = "calls"
 MS_KEY = "ms"
-CLI = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
-DECLARED_PHASE_TABLE = "phase_fields"
+READ_PHASES = "import mmdm\nresult = mmdm.execute_operator(%r)['data']\n" % PHASES_OP
 READ_COMMAND = "mmdm.invoke_operator('set_frame', frame=500)['data']\nmmdm.invoke_operator('appearance')['data']"
 EDIT_COMMAND = "mmdm.invoke_operator('edit_pose', component='py', value=1.5)['data']"
 SELECT_BONE = "mmdm.invoke_operator('select_bone', index=0)['data']"
@@ -85,32 +81,6 @@ def delta_of(before, after):
             MS_KEY: round(float(now.get(MS_KEY) or 0.0) - float(was.get(MS_KEY) or 0.0), 6),
         }
     return delta
-
-
-def declared_phase_names_problems(label, declared, carried):
-    problems = []
-    unread = sorted(set(declared) - set(carried))
-    if unread:
-        problems.append("%s: it declares %s and the answer carries no reading for them (it carries %s)"
-                        % (label, unread, sorted(carried)))
-    undeclared = sorted(set(carried) - set(declared))
-    if undeclared:
-        problems.append("%s: the answer carries %s and the declaration has no name for them (it declares %s)"
-                        % (label, undeclared, sorted(declared)))
-    return problems
-
-
-def read_declared_phase_names():
-    proc = subprocess.run([CLI, "--api-json"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                          encoding="utf-8", errors="replace")
-    if proc.returncode != 0:
-        raise AssertionError("--api-json answered rc=%s: %s" % (proc.returncode, fold(proc.stderr)))
-    payload = json.loads(proc.stdout)
-    table = ((payload.get("control_port") or {}).get(DECLARED_PHASE_TABLE)) or []
-    if not isinstance(table, list):
-        raise AssertionError("the control port's %s is not a table of field declarations (%r)"
-                             % (DECLARED_PHASE_TABLE, table))
-    return [str(row.get("name") or "") for row in table if isinstance(row, dict)]
 
 
 def named_ms(delta):
@@ -164,27 +134,18 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
             raise AssertionError("the window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
         cls.reads = []
-        cls.answers = {}
         cls.brackets = {}
 
-        before_any_session = cls.ask({"op": PHASES_OP})
-        cls.answers[PHASES_OP] = set(before_any_session.keys())
-        cls.before_any_session = before_any_session.get(PHASES_OP)
+        cls.before_any_session = cls.phases()
         answer = cls.run_command(door_script(cls.model, cls.motion))
         if not answer.get("ok"):
             raise AssertionError("the door did not run: %s" % fold(json.dumps(answer)))
         cls.reads.append(("after the session was opened", cls.phases()))
-        with_a_session = cls.ask({"op": PHASES_OP})
-        cls.answers[PHASES_OP] = set(with_a_session.keys())
-        cls.phase_block = with_a_session.get(PHASES_OP)
-        cls.window_state = with_a_session.get("state") or {}
+        cls.phase_block = cls.phases()
 
         cls.run_command(SELECT_BONE)
         cls.brackets["read"] = cls.bracket("set_frame+appearance", READ_COMMAND)
         cls.brackets["edit"] = cls.bracket("edit_pose", EDIT_COMMAND)
-        cls.answers["run_script"] = set(cls.run_command("mmdm.invoke_operator('state')['data']").keys())
-        cls.answers["widgets"] = set(cls.ask({"op": "widgets"}).keys())
-        cls.answers["status"] = set(cls.ask({"op": "status"}).keys())
 
     @classmethod
     def tearDownClass(cls):
@@ -202,7 +163,10 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
 
     @classmethod
     def phases(cls):
-        block = cls.ask({"op": PHASES_OP}).get(PHASES_OP)
+        answer = run_code(cls.port.port, READ_PHASES)
+        if answer.get("status") != "ok":
+            raise AssertionError("the phase table did not run: %s" % fold(answer.get("message")))
+        block = answer.get("result")
         return block if isinstance(block, dict) else {}
 
     @classmethod
@@ -214,9 +178,8 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
         cls.reads.append(("%s: after" % label, after))
         delta = delta_of(before, after)
         print("[T102] bracket %s: %s" % (label, code))
-        print("[T102]   duration_ms=%r queue.waited_ms=%r ok=%r refused=%r"
-              % (answer.get("duration_ms"), (answer.get("queue") or {}).get("waited_ms"),
-                 answer.get("ok"), answer.get("refused")))
+        print("[T102]   duration_ms=%r ok=%r refused=%r"
+              % (answer.get("duration_ms"), answer.get("ok"), answer.get("refused")))
         for name in PHASE_NAMES:
             reading = delta.get(name) or {}
             print("[T102]   %-24s calls=%-4s ms=%s"
@@ -224,47 +187,29 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
         return {"label": label, "code": code, "answer": answer, "delta": delta,
                 "duration_ms": answer.get("duration_ms")}
 
-    def test_an_ordinary_answer_carries_no_phase_block(self):
-        ordinary = self.answers.get("run_script")
-        with_the_block = self.answers.get(PHASES_OP)
-        self.assertTrue(ordinary, "no run_script answer was recorded")
-        self.assertTrue(with_the_block, "no phases answer was recorded")
-        extra = sorted(with_the_block - ordinary)
-        missing = sorted(ordinary - with_the_block)
-        self.assertEqual(missing, [],
-                         "the phases answer is missing fields the ordinary answer carries: %s" % missing)
-        self.assertIn(PHASES_OP, extra,
-                      "a phases answer differs from an ordinary answer by %s, and %r is not one of the"
-                      " cells it adds (an ordinary answer carrying a phase block would make every answer a"
-                      " reading)" % (extra, PHASES_OP))
-        for op in ("status", "widgets"):
-            keys = self.answers.get(op) or set()
-            self.assertNotIn(PHASES_OP, keys,
-                             "a %s answer carries a phase block too (%s): the reading is supposed to"
-                             " appear only in the answer to the request that asks for it"
-                             % (op, sorted(keys)))
-
-    def test_the_names_are_the_ones_the_declaration_declares(self):
-        declared = read_declared_phase_names()
-        print("[T102] the declaration declares these phase names: %s" % json.dumps(sorted(declared)))
-        for name in sorted(PHASE_NAMES):
-            self.assertIn(name, declared,
-                          "the port declaration (mmdm --api-json) names no phase %r: %s"
-                          % (name, json.dumps(sorted(declared))))
-        problems = declared_phase_names_problems("the port declaration (mmdm --api-json) and the answer"
-                                                " to the phases request", declared, self.phase_block)
+    def test_every_phase_of_a_command_is_readable_by_its_own_name(self):
+        problems = reading_problems(self.phase_block, "the phase table")
         self.assertEqual(problems, [], "\n".join(problems))
         for name in WINDOW_HALF_PHASES:
             self.assertIn(name, self.phase_block,
                           "the half of one beat that %s is read out of the accumulations by name too: %s"
                           % (name, json.dumps(self.phase_block)))
-        counter = declared_phase_names_problems(
-            "a declaration that has no name for the two halves of the beat",
-            [name for name in declared if name not in WINDOW_HALF_PHASES], self.phase_block)
-        self.assertTrue(counter, "a declaration without %s is judged as fine => this criterion spins on"
-                                 " nothing" % " and ".join(WINDOW_HALF_PHASES))
-        self.assertIn(HAND_OVER_PHASE, "\n".join(counter),
-                      "when it goes red it has to name the phase that is missing: %s" % counter)
+        print("[T102] the reading names %s" % json.dumps(sorted(self.phase_block)))
+
+    def test_a_table_that_lost_a_name_or_a_cell_is_red(self):
+        without = {name: value for name, value in self.phase_block.items() if name != HAND_OVER_PHASE}
+        problems = reading_problems(without, "a table with no reading for one half of the beat")
+        self.assertTrue(problems, "a table without %s is judged as fine => this criterion spins on nothing"
+                                  % HAND_OVER_PHASE)
+        self.assertIn(HAND_OVER_PHASE, "\n".join(problems),
+                      "when it goes red it has to name the phase that is missing: %s" % problems)
+        blanked = json.loads(json.dumps(self.phase_block))
+        blanked[UPLOAD_AND_DRAW_PHASE][MS_KEY] = -1
+        problems = reading_problems(blanked, "a table whose milliseconds are no total")
+        self.assertTrue(problems, "a table carrying %r milliseconds is judged as fine => this criterion"
+                                  " spins on nothing" % blanked[UPLOAD_AND_DRAW_PHASE][MS_KEY])
+        self.assertIn(UPLOAD_AND_DRAW_PHASE, "\n".join(problems),
+                      "when it goes red it has to name the phase whose cell is bad: %s" % problems)
 
 
 if __name__ == "__main__":
