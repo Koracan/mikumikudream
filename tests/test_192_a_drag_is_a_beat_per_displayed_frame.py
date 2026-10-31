@@ -51,6 +51,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 from test_92_control_port import Port  # noqa: E402
+from control_port_support import run_code  # noqa: E402
 from door_support import door, door_script  # noqa: E402
 
 import tmp_root  # noqa: E402
@@ -640,6 +641,9 @@ class TheDragFollowsEveryDisplayedFrameTest(unittest.TestCase):
                  release_frame, held.get("keys"), after.get("keys")))
 
 
+READ_PHASES = "import mmdm\nresult = mmdm.execute_operator('phases')['data']\n"
+
+
 def phase_calls(block):
     calls = {}
     for name, reading in (block or {}).items():
@@ -656,7 +660,7 @@ def phase_delta(before, after):
 
 
 class TheCloseOutCostsHappenOnceTest(unittest.TestCase):
-    """控制端口那条 phases 读数：一次手势里重放只在回车那一下涨，拖动帧与松手一格都不涨；装配一帧一次。"""
+    """相位表那条读数：一次手势里重放只在回车那一下涨，拖动帧与松手一格都不涨；装配一帧一次。"""
 
     @classmethod
     def setUpClass(cls):
@@ -690,7 +694,10 @@ class TheCloseOutCostsHappenOnceTest(unittest.TestCase):
 
     @classmethod
     def phases(cls):
-        return phase_calls(cls.port.ask_json({"op": "phases"}).get("phases"))
+        answer = run_code(cls.port.port, READ_PHASES)
+        if answer.get("status") != "ok":
+            raise AssertionError("the phase table did not run: %s" % answer.get("message"))
+        return phase_calls(answer.get("result"))
 
     @classmethod
     def bracket(cls, label, code):

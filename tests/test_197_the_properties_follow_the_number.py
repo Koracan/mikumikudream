@@ -48,6 +48,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 from test_92_control_port import Port  # noqa: E402
+from control_port_support import run_code  # noqa: E402
 from door_support import door, door_script  # noqa: E402
 
 import tmp_root  # noqa: E402
@@ -510,6 +511,9 @@ class TheNumberFollowsThePanelTest(unittest.TestCase):
                  cells["commit-step"]["undo_depth"], stepped["digest"][:8], cells["commit-step"]["digest"][:8]))
 
 
+READ_PHASES = "import mmdm\nresult = mmdm.execute_operator('phases')['data']\n"
+
+
 def phase_calls(block):
     calls = {}
     for name, reading in (block or {}).items():
@@ -526,7 +530,7 @@ def phase_delta(before, after):
 
 
 class TheTypingCostsNoReplayTest(unittest.TestCase):
-    """六：控制端口那条 phases 读数：打字那几拍不重放，落笔那一拍才重放（整模型摘要就在那一格里算）。"""
+    """六：相位表那条读数：打字那几拍不重放，落笔那一拍才重放（整模型摘要就在那一格里算）。"""
 
     @classmethod
     def setUpClass(cls):
@@ -556,7 +560,10 @@ class TheTypingCostsNoReplayTest(unittest.TestCase):
 
     @classmethod
     def phases(cls):
-        return phase_calls(cls.port.ask_json({"op": "phases"}).get("phases"))
+        answer = run_code(cls.port.port, READ_PHASES)
+        if answer.get("status") != "ok":
+            raise AssertionError("the phase table did not run: %s" % answer.get("message"))
+        return phase_calls(answer.get("result"))
 
     @classmethod
     def bracket(cls, label, code):

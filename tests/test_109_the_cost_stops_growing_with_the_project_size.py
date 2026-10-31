@@ -20,6 +20,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import ground_truth                                   # noqa: E402
+from control_port_support import run_code             # noqa: E402
 from door_support import door_script                  # noqa: E402
 import tmp_root                                       # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow   # noqa: E402
@@ -42,6 +43,7 @@ EDIT_COMPONENT = "py"
 READ_REPEATS = 3
 EDIT_REPEATS = 2
 EDIT_VALUE_STEP = 0.0001
+READ_PHASES = "import mmdm\nresult = mmdm.execute_operator('phases')['data']\n"
 
 
 def edit_value(repeat):
@@ -127,7 +129,10 @@ class TheCostStopsGrowingWithTheProjectSizeTest(unittest.TestCase):
 
     @classmethod
     def phases(cls):
-        block = cls.ask({"op": "phases"}).get("phases")
+        answer = run_code(cls.port.port, READ_PHASES)
+        if answer.get("status") != "ok":
+            raise AssertionError("the phase table did not run: %s" % fold(answer.get("message")))
+        block = answer.get("result")
         return block if isinstance(block, dict) else {}
 
     @classmethod
@@ -137,7 +142,6 @@ class TheCostStopsGrowingWithTheProjectSizeTest(unittest.TestCase):
         after = cls.phases()
         delta = delta_of(before, after)
         record = {"label": label, "code": code, "duration_ms": answer.get("duration_ms"),
-                  "waited_ms": (answer.get("queue") or {}).get("waited_ms"),
                   "ok": answer.get("ok"),
                   "undo_depth": (answer.get("state") or {}).get("undo_depth"),
                   "frame": (answer.get("state") or {}).get("frame"),
@@ -146,8 +150,8 @@ class TheCostStopsGrowingWithTheProjectSizeTest(unittest.TestCase):
                   "digest_ms": float((delta.get("edit_digest") or {}).get(MS_KEY) or 0.0),
                   "replay_ms": float((delta.get("evaluation_replay") or {}).get(MS_KEY) or 0.0)}
         print("[T109] bracket %s: %s" % (label, code.replace("\n", " | ")))
-        print("[T109]   duration_ms=%r queue.waited_ms=%r ok=%r undo_depth=%r frame=%r world_frame=%r"
-              % (record["duration_ms"], record["waited_ms"], record["ok"], record["undo_depth"],
+        print("[T109]   duration_ms=%r ok=%r undo_depth=%r frame=%r world_frame=%r"
+              % (record["duration_ms"], record["ok"], record["undo_depth"],
                  record["frame"], record["world_frame"]))
         for phase in PHASE_NAMES:
             reading = delta.get(phase) or {}

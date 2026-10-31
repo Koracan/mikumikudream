@@ -32,6 +32,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+from control_port_support import run_code                     # noqa: E402
 from door_support import door_script                         # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow   # noqa: E402
 
@@ -43,6 +44,8 @@ CALLS_KEY = "calls"
 CURSOR_CELL = "frame"
 WORLD_CELL = "world_frame"
 STALE_CELL = "world_results_stale"
+
+READ_PHASES = "import mmdm" + chr(10) + "result = mmdm.execute_operator('phases')['data']" + chr(10)
 
 FRAME = 5
 FAR_FRAME = 20
@@ -88,7 +91,10 @@ class Host(object):
         self.script("mmdm.invoke_operator('set_preview', name='export')['data']")
 
     def phases(self):
-        block = self.port.ask_json({"op": "phases"}).get("phases")
+        answer = run_code(self.port.port, READ_PHASES)
+        if answer.get("status") != "ok":
+            raise AssertionError("the phase table did not run: %s" % fold(answer.get("message")))
+        block = answer.get("result")
         return block if isinstance(block, dict) else {}
 
     def replay_since(self, before):
