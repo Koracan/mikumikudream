@@ -258,6 +258,8 @@ def export_names(payload):
             add(row, "exception")
     block = payload.get("control_port")
     if isinstance(block, dict):
+        for row in block.get("requests") or []:
+            add(row, "type")
         for row in block.get("ops") or []:
             add(row, "op")
         for row in block.get("blocks") or []:
@@ -385,6 +387,9 @@ def _inline_op(payload, key):
     请求的名字，而"这一台宿主收不收它"是另一件事（那一件报在 `ops` 里）。
     """
     block = _control_port_block(payload)
+    for row in _rows(block.get("requests")):
+        if str(row.get("type", "")) == key:
+            return str(row.get("type", ""))
     for row in _rows(block.get("ops")):
         if str(row.get("op", "")) == key:
             return str(row.get("op", ""))
