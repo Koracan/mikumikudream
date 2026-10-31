@@ -245,6 +245,30 @@ def exchange(port, payload, half_close=False):
     return b"".join(chunks)
 
 
+# 新形状的五格：一条请求一条答案，格子恒定（没有东西时 result 是 {}，其余三格是空串）
+SCRIPT_ANSWER_FIELDS = ("status", "result", "stdout", "stderr", "message")
+RUN_SCRIPT = "run_script"
+
+
+def ask_the_wire(port, request):
+    """One connection, one request, one answer, read the way this wire frames it."""
+    payload = request if isinstance(request, bytes) else json.dumps(request).encode("utf-8")
+    body = exchange(port, payload)
+    if not body:
+        raise AssertionError("the port at 127.0.0.1:%s closed without answering" % port)
+    return json.loads(body.rstrip(b"\x00").decode("utf-8"))
+
+
+def a_run_request(code):
+    """The body of the one request this layer speaks: the code to run."""
+    return {"type": RUN_SCRIPT, "code": code}
+
+
+def run_code(port, code):
+    """The one verb this layer speaks: run this code on the session, hand back the five cells."""
+    return ask_the_wire(port, a_run_request(code))
+
+
 def send_and_stay_silent(port, body):
     sock = socket.create_connection(("127.0.0.1", port))
     try:
