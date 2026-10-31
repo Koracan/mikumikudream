@@ -7,7 +7,6 @@ import json
 import os
 import subprocess
 import sys
-import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -41,7 +40,7 @@ FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 PENDULUM_MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 PENDULUM_MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 
-# 占住时长读脚本自己放进 result 的那一格，不从往返时长里推
+# 占住时长由脚本自己量、自己放进 result：那是唯一一处真的量到这段占用的读数
 
 STAND_FRAME = 0
 #   读数取样的时刻由宿主自己那一侧记下：这条判据量的是相隔两拍的时间差，而一条往返里有半拍是端口的轮询，
@@ -89,12 +88,10 @@ def fold(text, limit=1200):
 
 
 def asked(port, code, what):
-    sent = time.perf_counter()
     answer = run_code(port, code)
-    received = time.perf_counter()
     if answer.get("status") != "ok":
         raise AssertionError("%s did not run: %s" % (what, fold(answer.get("message"))))
-    return {"answer": answer, "round_trip_ms": (received - sent) * 1000.0}
+    return {"answer": answer}
 
 
 def taken_of(answer):
@@ -130,8 +127,7 @@ def one_reading(port):
             "resident_at": resident_at,
             "clock": int(clock) if isinstance(clock, int) and not isinstance(clock, bool) else -1,
             "clock_at": clock_at,
-            "schedule_lag_ms": int(lag) if isinstance(lag, int) and not isinstance(lag, bool) else -1,
-            "round_trip_ms": phases["round_trip_ms"] + widgets["round_trip_ms"]}
+            "schedule_lag_ms": int(lag) if isinstance(lag, int) and not isinstance(lag, bool) else -1}
 
 
 def machine_state():
@@ -161,13 +157,9 @@ def holding_request(hold_ms):
 
 
 def hold_the_window_thread(port, hold_ms):
-    #   占住的那一段由客户端这一侧的往返量：新形状的答案里没有"这条请求跑了多久"这一格。
-    sent = time.perf_counter()
     answer = ask_the_wire(port.port, holding_request(hold_ms))
-    round_trip_ms = (time.perf_counter() - sent) * 1000.0
     reported = (answer.get("result") or {}).get("held_ms")
-    return {"answer": answer, "window_ms": round_trip_ms,
-            "reported_ms": int(reported) if isinstance(reported, int) else None}
+    return {"answer": answer, "reported_ms": int(reported) if isinstance(reported, int) else None}
 
 
 
@@ -228,8 +220,7 @@ def judged_reading(label, hold_ms, before, release, samples, held, baseline=None
     return {
         "label": label,
         "hold_ms": float(hold_ms),
-        "held_ms": {"script": held["reported_ms"] if held["reported_ms"] is not None else -1,
-                    "window": held["window_ms"]},
+        "held_ms": {"script": held["reported_ms"] if held["reported_ms"] is not None else -1},
         "buckets": {"resident": buckets_of(series, "resident", "resident_at"),
                     "clock": buckets_of(series, "clock", "clock_at")},
         "largest_slot_jump": {"resident": largest_slot_jump(series, "resident"),
@@ -246,7 +237,6 @@ def judged_reading(label, hold_ms, before, release, samples, held, baseline=None
         "reading_release": {"resident": release["resident"], "clock": release["clock"]},
         "reading_end": {"resident": series[-1]["resident"], "clock": series[-1]["clock"]},
         "stretch_s": release["resident_at"] - before["resident_at"],
-        "overhead_ms": before["round_trip_ms"] + release["round_trip_ms"],
         "growth_ms": {account: at_the_end[account] - at_the_release[account] for account in at_the_end},
         "growth_per_s": {account: (at_the_end[account] - at_the_release[account]) /
                                   max(series[-1]["resident_at"] - release["resident_at"], 1e-6)
@@ -261,20 +251,12 @@ def the_hold_problems(reading):
     problems = []
     hold = reading["hold_ms"]
     script = reading["held_ms"]["script"]
-    window = reading["held_ms"]["window"]
     if script < 0:
         problems.append("%s: the holding script never reported its own milliseconds, so the occupancy of this"
                         " bracket is a guess" % reading["label"])
     elif script < hold:
         problems.append("%s: the holding script was asked for %.0f ms and reports %d ms: the window thread was"
                         " not held for the bracket it claims" % (reading["label"], hold, script))
-    if window < hold:
-        problems.append("%s: the round trip that held the window thread took %.0f ms as this reading"
-                        " measured it, while it was asked for %.0f ms" % (reading["label"], window, hold))
-    if script >= 0 and window < script:
-        problems.append("%s: the round trip around the holding request took %.0f ms while the script inside"
-                        " it measured %d ms: the answer cannot be shorter than the sleep it contains"
-                        % (reading["label"], window, script))
     return problems
 
 
@@ -330,7 +312,7 @@ def the_catch_up_reading():
         "label": "the catch-up version (120~148 beat/s right after the release, a run of 47 intervals"
                  " <= 2 ms)",
         "hold_ms": hold_ms,
-        "held_ms": {"script": 3000, "window": 3222},
+        "held_ms": {"script": 3000},
         "buckets": {"resident": [dict(one) for one in buckets], "clock": [dict(one) for one in buckets]},
         "largest_slot_jump": {"resident": 18, "clock": 18},
         "schedule_lag_max_ms": 0,
@@ -346,7 +328,6 @@ def the_catch_up_reading():
         "growth_ms": {"resident": -2991.8, "clock": -2991.8},
         "growth_per_s": {"resident": -249.3, "clock": -249.3},
         "stretch_s": 3.05,
-        "overhead_ms": 210.0,
         "covered_s": 12.0,
         "samples": 121,
     }
@@ -526,7 +507,7 @@ class TheBeatClockKeepsItsScheduleTest(unittest.TestCase):
         self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
         never = json.loads(json.dumps({key: value for key, value in reading.items()
                                        if key not in ("machine_before", "machine_after")}))
-        never["held_ms"] = {"script": 40, "window": 41}
+        never["held_ms"] = {"script": 40}
         problems = the_hold_problems(never)
         self.assertTrue(problems, "a bracket whose script slept 40 ms while the tier is %.0f ms is still judged"
                                   " as a hold" % reading["hold_ms"])
@@ -535,10 +516,8 @@ class TheBeatClockKeepsItsScheduleTest(unittest.TestCase):
 
 
 def print_reading(reading):
-    print("[T122] %s: the holding script reports %s ms, the round trip around it took %s ms;"
-          " %d sample(s) over %.2fs"
-          % (reading["label"], reading["held_ms"]["script"], round(reading["held_ms"]["window"], 1),
-             reading["samples"], reading["covered_s"]))
+    print("[T122] %s: the holding script reports %s ms; %d sample(s) over %.2fs"
+          % (reading["label"], reading["held_ms"]["script"], reading["samples"], reading["covered_s"]))
     for account in ("resident", "clock"):
         buckets = reading["buckets"][account]
         worst = max(buckets, key=lambda one: (one["rate"] or 0.0)) if buckets else None

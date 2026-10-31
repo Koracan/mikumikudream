@@ -347,13 +347,6 @@ PAYLOAD_TREES = {
 }
 
 EXEMPT_SITES = {
-    ("tests/test_122_the_beat_clock_keeps_its_schedule.py", "CLOCK", "sent = time.perf_counter()"):
-        (1, "判据自己的**采样时刻**（票 06 Class 5 第 1 条）：产品今天没有绝对时间线可读，判决读的是它"
-            "自报的 beat_count / schedule_lag_ms，采样刻度 = 收到的墙钟 - 产品自报的 duration_ms。机器越"
-            "忙 ⇒ 采样间隔越长 ⇒ 算出的拍/秒更小（只可能漏一次连发、不可能造一个）。要退休它需产品侧报出"
-            "一条时间线（另一票）。"),
-    ("tests/test_122_the_beat_clock_keeps_its_schedule.py", "CLOCK", "received = time.perf_counter()"):
-        (1, "同上一处：这一对 perf_counter 是同一条采样刻度（发出与收到两个时刻相减），理由逐字同上。"),
     ("tests/test_78_physics_fences.py", "CEILING",
      'self.assertLess(relative_gap(report["run"]["step_seconds"]), 1e-8,'):
         (1, "仿真时间，不是墙钟（票 06 Class 5 第 5 条 / census 的「不是墙钟、长得像墙钟」那一节）："
@@ -366,6 +359,9 @@ EXEMPT_SITES = {
 }
 
 TEXT_TRAPS = (
+    #   那一条判据的时刻改由宿主那一侧记下（脚本里读、连同读数一起交回 result）：扫描按调用判，看不到字符串里的钟，
+    #   所以这一处与那一段 sleep 一样，作为已知的文本钉在这里——它挪走了，这条前提就要跟着挪。
+    ("tests/test_122_the_beat_clock_keeps_its_schedule.py", "taken = time.perf_counter()"),
     ("tests/test_122_the_beat_clock_keeps_its_schedule.py", "time.sleep(%.3f)"),
     ("tests/test_98_mcp_can_act.py", "__import__('time').sleep(%r)"),
     ("tests/test_101_the_queued_request_gets_its_answer.py", "t = time.time()"),
@@ -853,7 +849,8 @@ class DoctoredCopyTest(unittest.TestCase):
 
     def test_an_exemption_whose_site_moved_away_is_red(self):
         victim = self.VICTIMS[0]
-        self._patch(victim, self.text_of(victim).replace("sent = time.perf_counter()", "sent = 0.0"))
+        self._patch(victim, self.text_of(victim).replace('reading["schedule_lag_max_ms"] > ONE_GRID_MS',
+                                                         'reading["schedule_lag_max_ms"] < ONE_GRID_MS'))
         found, problems = self._violations()
         self.assertEqual([], [item for item in found if victim in item],
                          "with the site gone there is no violation to name:\n%s" % bounded(found))
