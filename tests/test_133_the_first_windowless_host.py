@@ -302,15 +302,6 @@ WINDOW_ONLY_PHASES = ("viewport_beat_hand_over", "viewport_beat_upload_and_draw"
 THE_WINDOW_OWN_OPERATORS = ("widgets", "window")
 
 
-def declared_phase_names():
-    proc = run_mmdm("--api-json")
-    if proc.returncode != 0:
-        raise AssertionError("mmdm --api-json is not green (rc=%d): %s"
-                             % (proc.returncode, fold(proc.stderr)))
-    payload = json.loads(proc.stdout)
-    return [str(row.get("name", "")) for row in payload["control_port"]["phase_fields"]]
-
-
 def operator_names():
     proc = run_mmdm("--api-json")
     if proc.returncode != 0:
@@ -400,9 +391,6 @@ class TheWholePathTest(unittest.TestCase):
         block = self.phases.get("data")
         self.assertIsInstance(block, dict, "the phases reading answered no data: %s"
                               % fold(json.dumps(sorted(self.phases), ensure_ascii=False)))
-        self.assertEqual(sorted(block), sorted(declared_phase_names()),
-                         "the phases answer and the declaration do not name the same phases: %s"
-                         % fold(json.dumps(sorted(block), ensure_ascii=False)))
         for name, cell in sorted(block.items()):
             with self.subTest(phase=name):
                 self.assertIsInstance(cell, dict, "%s is not one reading: %r" % (name, cell))
@@ -470,7 +458,7 @@ class TheWholePathTest(unittest.TestCase):
 
 class TheHostGestureTest(unittest.TestCase):
 
-    def test_the_host_blocks_and_a_named_quit_ends_it(self):
+    def test_the_host_blocks_until_it_is_ended_by_its_process_id(self):
         with a_number_for_a_child("the mmdm --session host this arm starts") as held:
             port = held.hand_over("the mmdm --session host this arm starts")
             proc = subprocess.Popen([MMDM, "--session", "host", "--port", str(port)],
@@ -484,15 +472,16 @@ class TheHostGestureTest(unittest.TestCase):
                                 "the port %d never started answering while mmdm --session host was running"
                                 % port)
                 self.assertIsNone(proc.poll(), "the host answered and then exited on its own")
-                # 一条控制类请求结束它：答案是一整封（NUL 结尾、读得回来），然后它退出 rc=0
-                answer = exchange(port, b"{\"op\":\"quit\"}")
-                self.assertEqual(answer.get("op"), "quit")
-                self.assertEqual(answer.get("exit_code"), 0, "the quit answer says exit_code=%r"
-                                 % answer.get("exit_code"))
-                self.assertNotIn("state", answer,
-                                 "the quit answer carries a state block: it is a control-class answer")
-                self.assertEqual(proc.wait(), 0,
-                                 "mmdm --session host exited with %r after a named quit" % proc.returncode)
+                # 这一版没有一条请求能结束宿主：它答得出线上那两条（问一条不服务的请求也是答案），
+                # 收尾只有那两条路 —— 信号，或者按这个进程号。
+                answer = exchange(port, b"{\"type\":\"no_such_request_type\"}")
+                self.assertEqual(answer.get("status"), "error",
+                                 "the host did not answer the wire while it was blocking: %r" % (answer,))
+                proc.terminate()
+                proc.wait()
+                self.assertFalse(port_answers(port),
+                                 "127.0.0.1:%d still answers after the process was ended by its own handle"
+                                 % port)
             finally:
                 if proc.poll() is None:
                     # 收它走它自己那份句柄（Popen 记着的那个），不按那个号去找：号可能已经被回收给别人
@@ -610,13 +599,10 @@ class TheCollectionIsBoundToTheProcessTest(unittest.TestCase):
                                 "127.0.0.1:%d never answered after the collection was pointed at that"
                                 " number (the process holding it is not the one the record is about): %s"
                                 % (port, why))
-                answer = exchange(port, b"{\"op\":\"quit\"}")
-                self.assertEqual(answer.get("exit_code"), 0,
-                                 "the process that got that number did not answer a named quit (%r): it"
-                                 " was taken by the collection (%s)" % (answer, why))
-                self.assertEqual(other.wait(), 0,
-                                 "the process that got that number exited with %r instead of answering"
-                                 % other.returncode)
+                answer = exchange(port, b"{\"type\":\"no_such_request_type\"}")
+                self.assertEqual(answer.get("status"), "error",
+                                 "the process that got that number did not answer the wire (%r): it was"
+                                 " taken by the collection (%s)" % (answer, why))
             finally:
                 if other.poll() is None:
                     other.kill()
@@ -878,11 +864,11 @@ class TheNumberIsHeldUntilThisArmIsDoneTest(unittest.TestCase):
                 self.assertTrue(port_answers(number),
                                 "127.0.0.1:%d never answered although that host was handed the number"
                                 % number)
-                answer = exchange(number, b"{\"op\":\"quit\"}")
-                self.assertEqual(answer.get("exit_code"), 0,
-                                 "the host that got the number did not answer a named quit: %r" % answer)
-                self.assertEqual(proc.wait(), 0,
-                                 "the host that got the number exited with %r" % proc.returncode)
+                answer = exchange(number, b"{\"type\":\"no_such_request_type\"}")
+                self.assertEqual(answer.get("status"), "error",
+                                 "the host that got the number did not answer the wire: %r" % (answer,))
+                proc.terminate()
+                proc.wait()
             finally:
                 if proc.poll() is None:
                     proc.kill()
@@ -948,7 +934,7 @@ def block_partition():
               "整条路不起窗口进程那三条、库图那三条、起会话不作算子那三条、拒绝那六条，加上收尾按身份那四条"
               "（正控 + 两种「什么都不做」+ 那个判定函数喂四格的对照）。每一条都是自己的进程（有几条连进程都不起，"
               "只读 build.ninja 与 compile_commands.json），彼此独立，与上面三块也不相交。",
-              TheHostGestureTest.test_the_host_blocks_and_a_named_quit_ends_it,
+              TheHostGestureTest.test_the_host_blocks_until_it_is_ended_by_its_process_id,
 
               TheNumberIsHeldUntilThisArmIsDoneTest.test_the_number_is_still_held_when_it_is_handed_over,
               TheNumberIsHeldUntilThisArmIsDoneTest.test_a_number_that_was_let_go_cannot_be_handed_over,

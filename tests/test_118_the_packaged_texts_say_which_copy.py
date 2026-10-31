@@ -23,6 +23,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 from windowless_host_support import PortOnAHostWithNoWindow   # noqa: E402
+from control_port_support import run_code   # noqa: E402
 from test_13_gui_shell import run_gui   # noqa: E402
 from door_support import door_script   # noqa: E402
 import tmp_root            # noqa: E402
@@ -189,17 +190,17 @@ class TheDocumentedPreviewExampleRunsOnTheLiveSessionTest(unittest.TestCase):
             raise AssertionError("that host opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
         opened = cls.run_script(door_script(FIXTURE_MODEL, FIXTURE_MOTION))
-        if not opened.get("ok"):
+        if opened.get("status") != "ok":
             raise AssertionError("the door did not run: %s" % fold(json.dumps(opened)))
         switched = cls.run_script("mmdm.invoke_operator('set_preview', name=%r)['data']" % cls.declared[-1])
-        if not switched.get("ok"):
+        if switched.get("status") != "ok":
             raise AssertionError("the port could not switch the session: %s" % fold(json.dumps(switched)))
-        cls.before = cls.cell_of(cls.run_script("mmdm.invoke_operator('state')['data']"))
+        cls.before = cls.the_preview_cell()
         proc = wrapper_run(cls.verbatim(cls.example), cls.port.data)
         cls.example_problems = example_problems(PREVIEW_SCRIPT_LABEL, proc)
         cls.response = response_of(proc)
         cls.printed = printed_lines(cls.response)
-        cls.after = cls.cell_of(cls.run_script("mmdm.invoke_operator('state')['data']"))
+        cls.after = cls.the_preview_cell()
         print("[T118] --api-json declares one switch: %s -> %r" % (cls.command, cls.declared))
         print("[T118] the example the document shows : %r" % (cls.example,))
         print("[T118] this session answers %r before the example and %r after it"
@@ -213,12 +214,16 @@ class TheDocumentedPreviewExampleRunsOnTheLiveSessionTest(unittest.TestCase):
 
     @classmethod
     def run_script(cls, code):
-        return cls.port.ask_json({"op": "run_script", "script": "import mmdm\n" + code})
+        return run_code(cls.port.port, "import mmdm\n" + code)
 
     @classmethod
-    def cell_of(cls, answer):
-        state = answer.get("state") or {}
-        return str(state.get("preview") or "")
+    def the_preview_cell(cls):
+        answer = cls.run_script("import json\nprint('PREVIEW ' + json.dumps("
+                                "mmdm.invoke_operator('state')['data']['preview']))")
+        for line in str(answer.get("stdout") or "").splitlines():
+            if line.startswith("PREVIEW "):
+                return str(json.loads(line[len("PREVIEW "):]) or "")
+        raise AssertionError("the port answered no preview cell at all: %s" % fold(json.dumps(answer)))
 
     @classmethod
     def verbatim(cls, lines):

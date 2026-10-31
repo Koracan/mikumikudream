@@ -26,6 +26,7 @@ import api_doc            # noqa: E402
 import control_port_doc    # noqa: E402
 import skill_doc           # noqa: E402
 from door_support import door_script   # noqa: E402
+from control_port_support import run_code   # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow   # noqa: E402
 from test_13_gui_shell import run_gui   # noqa: E402
 import tmp_root            # noqa: E402
@@ -128,7 +129,7 @@ class TheDocumentedExamplesRunOnTheLiveSessionTest(unittest.TestCase):
             raise AssertionError("that host opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
         answer = cls.run_script(door_script(FIXTURE_MODEL, FIXTURE_MOTION))
-        if not answer.get("ok"):
+        if answer.get("status") != "ok":
             raise AssertionError("the door did not open: %s" % fold(json.dumps(answer)))
         cls.cells = {"ordinary": cls.cells_of("mmdm.invoke_operator('state')['data']"),
                      "evidence": cls.cells_of("mmdm.invoke_operator('evidence')['data']"),
@@ -146,16 +147,25 @@ class TheDocumentedExamplesRunOnTheLiveSessionTest(unittest.TestCase):
 
     @classmethod
     def run_script(cls, code):
-        return cls.port.ask_json({"op": "run_script", "script": "import mmdm\n" + code})
+        return run_code(cls.port.port, "import mmdm\n" + code)
 
     @classmethod
     def cells_of(cls, expression):
         answer = cls.run_script("import json\nprint(%r + json.dumps(sorted(%s)))"
                                 % (CELLS_PREFIX, expression))
-        for line in str(answer.get("text") or "").splitlines():
+        for line in str(answer.get("stdout") or "").splitlines():
             if line.startswith(CELLS_PREFIX):
                 return sorted(str(item) for item in json.loads(line[len(CELLS_PREFIX):]))
         raise AssertionError("the named request printed no cells: %s" % fold(json.dumps(answer)))
+
+    @classmethod
+    def frame_of_the_session(cls):
+        answer = cls.run_script("import json\nprint('FRAME ' + json.dumps("
+                                "mmdm.invoke_operator('state')['data']['frame']))")
+        for line in str(answer.get("stdout") or "").splitlines():
+            if line.startswith("FRAME "):
+                return json.loads(line[len("FRAME "):])
+        raise AssertionError("this session answered no frame at all: %s" % fold(json.dumps(answer)))
 
     @classmethod
     def verbatim(cls, lines):
@@ -174,9 +184,8 @@ class TheDocumentedExamplesRunOnTheLiveSessionTest(unittest.TestCase):
                                  % (key, self.cells[key], sorted(set(ordinary) | set(adds))))
 
     def test_the_shortest_example_runs_and_prints_this_session_s_own_frame(self):
-        before = self.run_script("mmdm.invoke_operator('state')['data']").get("state") or {}
-        frame = before.get("frame")
-        self.assertIsInstance(frame, int, "this session answers no frame at all: %r" % fold(str(before)))
+        frame = self.frame_of_the_session()
+        self.assertIsInstance(frame, int, "this session answers no frame at all: %r" % (frame,))
         distinctive = 7 if frame != 7 else 9
         self.run_script("mmdm.invoke_operator('set_frame', frame=%d)['data']" % distinctive)
         try:

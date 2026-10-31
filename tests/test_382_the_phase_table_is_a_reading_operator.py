@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""The phase table is a reading operator: the module entry and the port's own request answer one ledger.
+"""The phase table is a reading operator: the module entry answers it on both hosts.
 
-On both hosts (the window program through its control port, and the background host through its own) the
-table is read through mmdm.execute_operator('phases'), bracketed by the port's own phases request. The
-second family judges what the same exit and the same help say about that entry.
+On both hosts (the window program and the background host through its own port) the table is read through
+mmdm.execute_operator('phases'), and the two readings have to name the same phases with the same two cells:
+one ledger, two hosts. The second family judges what the same exit and the same help say about that entry.
+The port's own phases request is gone with the rest of the old shape, so this criterion no longer brackets
+the module entry with it.
 """
 # WINDOW-MODULE: this module starts the window program, so it has a budget in tests/window_ledger.py.
 
@@ -22,7 +24,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 import api_doc                                         # noqa: E402
 import api_doc_internal                                # noqa: E402
 import tmp_root                                        # noqa: E402
-from control_port_support import run_cli               # noqa: E402
+from control_port_support import run_cli, run_code     # noqa: E402
 from test_92_control_port import Port                  # noqa: E402
 import test_135_the_windowless_host_edits as windowless  # noqa: E402
 
@@ -67,90 +69,38 @@ def table_problems(block, label):
     return problems
 
 
-def same_names_problems(before, entry, after, label):
+def same_names_problems(tables):
+    """Every host answers the one ledger: the same phases, and the same two cells for each."""
     problems = []
-    for side, block in (("the port's request, read before", before),
-                        ("the module entry", entry),
-                        ("the port's request, read after", after)):
-        if not isinstance(block, dict) or not block:
-            problems.append("%s: %s carries no table (%r)" % (label, side, block))
-    if problems:
-        return problems
-    for name in sorted(set(before) ^ set(entry)):
-        problems.append("%s: %s names %s and the module entry does not (the two entries answer %s vs %s)"
-                        % (label, "the port's request" if name in before else "the module entry", name,
-                           sorted(before), sorted(entry)))
-    for name in sorted(set(entry) ^ set(after)):
-        problems.append("%s: the module entry and the port's request read after it name different phases"
-                        " (%s vs %s)" % (label, sorted(entry), sorted(after)))
-    for name in sorted(set(before) & set(entry)):
-        cells_before = sorted(before[name]) if isinstance(before[name], dict) else before[name]
-        cells_entry = sorted(entry[name]) if isinstance(entry[name], dict) else entry[name]
-        if cells_before != cells_entry:
-            problems.append("%s: %s carries %r through the port's request and %r through the module entry"
-                            % (label, name, cells_before, cells_entry))
+    labels = sorted(tables)
+    first = labels[0]
+    for label in labels[1:]:
+        for name in sorted(set(tables[first]) ^ set(tables[label])):
+            problems.append("%s names %s and %s does not: the two hosts are reading two different ledgers (%s vs %s)"
+                            % (label, name, first, sorted(tables[label]), sorted(tables[first])))
+        for name in sorted(set(tables[first]) & set(tables[label])):
+            one = sorted(tables[first][name]) if isinstance(tables[first][name], dict) else tables[first][name]
+            other = sorted(tables[label][name]) if isinstance(tables[label][name], dict) else tables[label][name]
+            if one != other:
+                problems.append("%s carries %r through %s and %r through %s" % (name, one, first, other, label))
     return problems
-
-
-def one_ledger_problems(before, entry, after, label):
-    """The middle reading has to be a reading of the ledger the two port readings bracket.
-
-    Where the port's own two readings agree, the ledger stood still around the module entry, so the
-    module entry has to carry that very number; where they moved, it has to fall between them.
-    """
-    problems = same_names_problems(before, entry, after, label)
-    if problems:
-        return problems
-    for name in sorted(before):
-        for cell in (CALLS, MS):
-            was = before[name].get(cell)
-            now = entry[name].get(cell)
-            later = after[name].get(cell)
-            if not (is_count(was) or is_a_total(was)) or not (is_count(now) or is_a_total(now)) \
-                    or not (is_count(later) or is_a_total(later)):
-                continue
-            if was == later:
-                if now != was:
-                    problems.append("%s: the port's own two readings of %s.%s both say %r and the module"
-                                    " entry reads %r: the two entries are not reading one ledger"
-                                    % (label, name, cell, was, now))
-                continue
-            if not (was <= now <= later):
-                problems.append("%s: the port read %s.%s as %r before and %r after, and the module entry"
-                                " reads %r in between: that reading is not off the ledger the port reads"
-                                % (label, name, cell, was, later, now))
-    return problems
-
-
-def read_the_table_three_times(ask):
-    before = ask({"op": OP_NAME})
-    answered = ask({"op": "run_script", "script": READ_IT})
-    after = ask({"op": OP_NAME})
-    return {"before": before, "entry_answer": answered, "after": after}
-
-
-def port_table(answer, label):
-    return answer.get(OP_NAME)
 
 
 def entry_table(answer, label):
-    for line in (answer.get("text") or "").splitlines():
+    for line in (answer.get("stdout") or "").splitlines():
         if line.startswith(PRINTED):
             return json.loads(line[len(PRINTED):])
     raise AssertionError("%s: the script printed no %r line, so 'the module entry answered' cannot be"
-                         " told apart from 'the script did not run': exit_code=%r refused=%r %s"
-                         % (label, PRINTED, answer.get("exit_code"), answer.get("refused"),
-                            fold(answer.get("refusal") or answer.get("text"))))
+                         " told apart from 'the script did not run': status=%r message=%r %s"
+                         % (label, PRINTED, answer.get("status"), answer.get("message"),
+                            fold(answer.get("message") or answer.get("stdout"))))
 
 
 def answered_problems(answer, label):
     problems = []
-    if answer.get("refused"):
-        problems.append("%s: the request itself was refused: %s"
-                        % (label, fold(answer.get("refusal") or answer.get("text"))))
-    if answer.get("exit_code") != 0:
-        problems.append("%s: it did not run (exit_code=%r): %s"
-                        % (label, answer.get("exit_code"), fold(answer.get("refusal") or answer.get("text"))))
+    if answer.get("status") != "ok":
+        problems.append("%s: the request itself did not run: status=%r %s"
+                        % (label, answer.get("status"), fold(answer.get("message") or answer.get("stdout"))))
     return problems
 
 
@@ -204,61 +154,43 @@ class TheTableIsOneReadingOnBothHostsTest(unittest.TestCase):
             raise AssertionError("the window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
         cls.readings = {
-            WINDLESS: read_the_table_three_times(cls.windowless.ask),
-            WINDOWED: read_the_table_three_times(cls.port.ask_json),
+            WINDLESS: run_code(cls.windowless.port, READ_IT),
+            WINDOWED: run_code(cls.port.port, READ_IT),
         }
         for label in sorted(cls.readings):
-            reading = cls.readings[label]
-            print("[T382] %s: the port reads %s, the module entry reads %s, the port reads again %s"
-                  % (label, fold(json.dumps(port_table(reading["before"], label), sort_keys=True), 400),
-                     fold(reading["entry_answer"].get("text"), 400),
-                     fold(json.dumps(port_table(reading["after"], label), sort_keys=True), 400)))
+            print("[T382] %s prints %s" % (label, fold(cls.readings[label].get("stdout"), 400)))
 
     def test_the_module_entry_answers_on_both_hosts(self):
         problems = []
         for label in sorted(self.readings):
-            reading = self.readings[label]
-            for side, answer in (("the port's request, read before", reading["before"]),
-                                 ("the port's request, read after", reading["after"]),
-                                 ("the module entry", reading["entry_answer"])):
-                problems.extend("%s: %s" % (label, problem)
-                                for problem in answered_problems(answer, side))
-            for side, block in (("the port's request, read before", port_table(reading["before"], label)),
-                                ("the module entry", entry_table(reading["entry_answer"], label)),
-                                ("the port's request, read after", port_table(reading["after"], label))):
-                problems.extend("%s: %s" % (label, problem) for problem in table_problems(block, side))
+            answer = self.readings[label]
+            problems.extend("%s: %s" % (label, problem) for problem in answered_problems(answer, label))
+            problems.extend("%s: %s" % (label, problem) for problem in table_problems(entry_table(answer, label),
+                                                                                     label))
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_the_two_entries_name_the_same_phases_and_cells(self):
-        problems = []
-        for label in sorted(self.readings):
-            reading = self.readings[label]
-            problems.extend(one_ledger_problems(port_table(reading["before"], label),
-                                                entry_table(reading["entry_answer"], label),
-                                                port_table(reading["after"], label), label))
+    def test_the_two_hosts_read_one_and_the_same_ledger(self):
+        tables = dict((label, entry_table(self.readings[label], label)) for label in sorted(self.readings))
+        problems = same_names_problems(tables)
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_that_judgement_goes_red_on_a_doctored_reading(self):
-        for label in sorted(self.readings):
-            with self.subTest(host=label):
-                reading = self.readings[label]
-                before = port_table(reading["before"], label)
-                entry = entry_table(reading["entry_answer"], label)
-                after = port_table(reading["after"], label)
-                name = sorted(entry)[0]
-                moved = json.loads(json.dumps(entry))
-                moved[name][CALLS] = int(before[name][CALLS]) + int(after[name][CALLS]) + 1000
-                problems = one_ledger_problems(before, moved, after, label)
-                self.assertTrue(problems, "a reading %r above both port readings is judged as fine => this"
-                                          " criterion spins on nothing" % moved[name])
-                self.assertIn(name, "\n".join(problems),
-                              "when it goes red it has to name the phase that moved: %s" % problems)
-                dropped = dict((phase, value) for phase, value in entry.items() if phase != name)
-                problems = one_ledger_problems(before, dropped, after, label)
-                self.assertTrue(problems, "a table without %r is judged as fine => this criterion spins on"
-                                          " nothing" % name)
-                self.assertIn(name, "\n".join(problems),
-                              "when it goes red it has to name the phase that is missing: %s" % problems)
+        entry = entry_table(self.readings[WINDOWED], WINDOWED)
+        name = sorted(entry)[0]
+        moved = json.loads(json.dumps(entry))
+        moved[name][CALLS] = "many"
+        problems = table_problems(moved, WINDOWED)
+        self.assertTrue(problems, "a reading that is not a count is judged as fine => this criterion spins on"
+                                  " nothing")
+        self.assertIn(name, "\n".join(problems),
+                      "when it goes red it has to name the phase that moved: %s" % problems)
+        other = dict((label, entry_table(self.readings[label], label)) for label in sorted(self.readings))
+        other[WINDOWED] = dict((phase, value) for phase, value in other[WINDOWED].items() if phase != name)
+        problems = same_names_problems(other)
+        self.assertTrue(problems, "a table without %r is judged as fine => this criterion spins on"
+                                  " nothing" % name)
+        self.assertIn(name, "\n".join(problems),
+                      "when it goes red it has to name the phase that is missing: %s" % problems)
 
 
 class TheTableStaysOffThePublicFaceTest(unittest.TestCase):

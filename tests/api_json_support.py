@@ -38,7 +38,7 @@ BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(BUILD, "mmdm.exe")
 TMP = tmp_root.tmp_dir("t84-api-json")
 
-API_SCHEMA = "mmdm.api/19"
+API_SCHEMA = "mmdm.api/20"
 #: 退出码那四个名字与四个数。判据自己写这一份期望：数来自那张表，名字来自这一版给它们起
 #: 的那一组身份 —— 两样都不是被测代码造出来的。
 EXIT_CODE_IDENTITIES = (("judged_yes", 0), ("judged_no", 1), ("refused", 2), ("no_entry", 3))
@@ -271,11 +271,21 @@ def exit_code_agreement_problems(reported, helped):
                             % (name, got_meaning, wanted_meaning))
     return problems
 
-CONTROL_PORT_OP_KEYS = ("op", "summary", "takes", "control", "why")
+CONTROL_PORT_KEYS = ("protocol", "requests", "response_fields", "limits", "max_clients",
+                     "poll_interval_ms")
+CONTROL_PORT_REQUEST_KEYS = ("type", "summary", "required", "optional", "skips_the_queue", "why")
 CONTROL_PORT_FIELD_KEYS = ("name", "required", "meaning")
 CONTROL_PORT_LIMIT_KEYS = ("max_request_bytes", "client_timeout_ms", "send_timeout_ms")
-CONTROL_PORT_TABLES = ("widget_fields", "phase_fields", "status_fields", "limit_fields",
-                       "control_absent_fields", "control_block_fields")
+#: 那两条请求：一条跑代码，一条杀掉正在跑的那条（后者不进队列）。
+CONTROL_PORT_REQUESTS = ("run_script", "kill")
+#: 出口里还报得出来的那几张表（今天只有答案的五格）。
+CONTROL_PORT_TABLES = ("response_fields",)
+#: 旧形状报过、今天一条都不许再出现的那几张表：逐 op 表、六张读数块、控制类缺格表。
+CONTROL_PORT_RETIRED = ("ops", "blocks", "request_fields", "widget_fields", "phase_fields",
+                        "status_fields", "limit_fields", "control_absent_fields",
+                        "control_block_fields")
+#: 控制端口那一块的答案格：一条请求一条答案，格子恒定。
+CONTROL_PORT_ANSWER_CELLS = ("status", "result", "stdout", "stderr", "message")
 
 
 def field_table_problems(label, table):
@@ -307,63 +317,77 @@ def field_table_problems(label, table):
     return problems
 
 
-def ops_table_problems(block):
+def _name_list_problems(label, cell):
     problems = []
-    ops = block.get("ops")
-    if not isinstance(ops, list) or not ops:
-        return ["control-port-ops: the per-op table is not a non-empty list of rows: %r" % (ops,)]
-    declared = block.get("request_fields")
-    known = ({str(row.get("name", "")) for row in declared if isinstance(row, dict)}
-             if isinstance(declared, list) else set())
+    if not isinstance(cell, list):
+        return ["%s: it is not a list of field names: %r" % (label, cell)]
+    for item in cell:
+        if not isinstance(item, str) or not item.strip():
+            problems.append("%s: it carries %r, which is not a field name" % (label, item))
+    if len(cell) != len(set(cell)):
+        problems.append("%s: the same field name shows up twice: %r" % (label, cell))
+    return problems
+
+
+def request_table_problems(block):
+    """那两条请求：名字、一句话、必填与可选字段、是不是不进队列的那条。"""
+    problems = []
+    rows = block.get("requests")
+    if not isinstance(rows, list) or not rows:
+        return ["control-port-requests: the export declares no request at all: %r" % (rows,)]
     seen = set()
-    controls = []
-    for row in ops:
+    skips = []
+    for row in rows:
         if not isinstance(row, dict):
-            problems.append("control-port-ops: a row is not an object: %r" % (row,))
+            problems.append("control-port-requests: a row is not an object: %r" % (row,))
             continue
-        if set(row) != set(CONTROL_PORT_OP_KEYS):
-            problems.append("control-port-ops: a row carries the keys %r, every op carries %r"
-                            % (sorted(row), list(CONTROL_PORT_OP_KEYS)))
-        name = row.get("op")
+        if set(row) != set(CONTROL_PORT_REQUEST_KEYS):
+            problems.append("control-port-requests: a row carries the keys %r, every request carries %r"
+                            % (sorted(row), list(CONTROL_PORT_REQUEST_KEYS)))
+        name = row.get("type")
         if not (isinstance(name, str) and name.strip()):
-            problems.append("control-port-ops: a row carries no op name: %r" % (row,))
+            problems.append("control-port-requests: a row carries no request name: %r" % (row,))
         elif name in seen:
-            problems.append("control-port-ops: the op %s shows up twice" % name)
+            problems.append("control-port-requests: the request %s shows up twice" % name)
         else:
             seen.add(name)
         summary = row.get("summary")
         if not (isinstance(summary, str) and summary.strip()) or "\n" in str(summary):
-            problems.append("control-port-ops: %s carries no one-sentence interface text: %r"
-                            % (name, summary))
-        takes = row.get("takes")
-        if not isinstance(takes, list) or not all(isinstance(item, str) and item.strip()
-                                                  for item in takes):
-            problems.append("control-port-ops: %s does not carry the request fields it takes as a list"
-                            " of names: %r" % (name, takes))
-        else:
-            for item in takes:
-                if known and item not in known:
-                    problems.append("control-port-ops: %s takes the field %s, which the request field"
-                                    " table does not declare" % (name, item))
-        control = row.get("control")
-        if not isinstance(control, bool):
-            problems.append("control-port-ops: the control cell of %s is not a boolean: %r"
-                            % (name, control))
-        elif control:
-            controls.append(name)
+            problems.append("control-port-requests: %s carries no one-sentence text: %r" % (name, summary))
+        problems += _name_list_problems("control-port-requests: the required fields of %s" % name,
+                                        row.get("required"))
+        problems += _name_list_problems("control-port-requests: the optional fields of %s" % name,
+                                        row.get("optional"))
+        skips_the_queue = row.get("skips_the_queue")
+        if not isinstance(skips_the_queue, bool):
+            problems.append("control-port-requests: the skips_the_queue cell of %s is not a boolean: %r"
+                            % (name, skips_the_queue))
+        elif skips_the_queue:
+            skips.append(name)
         why = row.get("why")
         if not isinstance(why, str):
-            problems.append("control-port-ops: the why cell of %s is not a string: %r" % (name, why))
-        elif control is True and not why.strip():
-            problems.append("control-port-ops: %s is a control-class request and its why is empty -- a"
-                            " control-class row has to say why it cannot wait for the window's thread"
-                            % name)
-        elif control is False and why.strip():
-            problems.append("control-port-ops: %s is not a control-class request and it still carries the"
-                            " why %r -- only the control-class rows say why" % (name, why))
-    if not controls:
-        problems.append("control-port-ops: not one op is control-class (nothing answers while the"
-                        " window's thread is stuck)")
+            problems.append("control-port-requests: the why cell of %s is not a string: %r" % (name, why))
+        elif skips_the_queue is True and not why.strip():
+            problems.append("control-port-requests: %s is the request that does not queue, and its why is"
+                            " empty -- it has to say why it cannot wait for the host's thread" % name)
+        elif skips_the_queue is False and why.strip():
+            problems.append("control-port-requests: %s queues behind the host's thread and it still carries"
+                            " the why %r -- only the one that skips the queue says why" % (name, why))
+    if sorted(seen) != sorted(CONTROL_PORT_REQUESTS):
+        problems.append("control-port-requests: the export declares %r, and this port serves %r"
+                        % (sorted(seen), list(CONTROL_PORT_REQUESTS)))
+    if skips != ["kill"]:
+        problems.append("control-port-requests: the requests that skip the queue are %r, expected exactly"
+                        " ['kill']: it is the one that answers while the host's thread is stuck" % (skips,))
+    return problems
+
+
+def answer_cell_problems(block):
+    problems = field_table_problems("control-port-answer-cells", block.get("response_fields"))
+    got = [str(row.get("name")) for row in block.get("response_fields") or [] if isinstance(row, dict)]
+    if got and got != list(CONTROL_PORT_ANSWER_CELLS):
+        problems.append("control-port-answer-cells: the export declares the cells %r, and a real answer"
+                        " carries %r in that order" % (got, list(CONTROL_PORT_ANSWER_CELLS)))
     return problems
 
 
@@ -396,18 +420,25 @@ def control_port_problems(payload):
         if key not in block:
             problems.append("control-port-block: the block carries no %r (the shape pins these keys: %s)"
                             % (key, ", ".join(CONTROL_PORT_KEYS)))
+    for key in sorted(set(block) - set(CONTROL_PORT_KEYS)):
+        problems.append("control-port-block: the block carries %r, which is no longer declared: a reader of"
+                        " the old shape would take it for a table this port still serves" % (key,))
+    for key in CONTROL_PORT_RETIRED:
+        if key in block:
+            problems.append("control-port-block: %r is one of the tables of the old shape and it is still"
+                            " declared" % (key,))
+    if "control_port_interface" in payload:
+        problems.append("control-port-block: the exit still reports a second half for the hosts that carry"
+                        " an interface layer: two requests are served by every host, so there is one"
+                        " declaration")
     protocol = block.get("protocol")
     if not (isinstance(protocol, str) and re.fullmatch(r"mmdm\.control/[0-9]+", protocol)):
         problems.append("control-port-block: the protocol it reports is not a name of that shape: %r"
                         % (protocol,))
-    problems += field_table_problems("control-port-request-fields", block.get("request_fields"))
-    problems += field_table_problems("control-port-response-fields", block.get("response_fields"))
-    for key in CONTROL_PORT_TABLES:
-        problems += field_table_problems("control-port-" + key.replace("_", "-"), block.get(key))
-    problems += ops_table_problems(block)
+    problems += request_table_problems(block)
+    problems += answer_cell_problems(block)
     problems += control_port_number_problems(block)
     return problems
-
 
 
 # 这一族今天判的是「不在」：顶层键与那份文档里都不许有它
