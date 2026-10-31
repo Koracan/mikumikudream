@@ -95,7 +95,7 @@ def out_path(name):
     return os.path.join(TMP, name)
 
 
-def run_operator(port, name, params=None):
+def the_entry(port, name, params=None):
     """One module entry, named by the script; the session state comes back with it."""
     return entry_answer(port, name, params)
 
@@ -237,33 +237,33 @@ class TheSessionWayWritesOneFrameTest(unittest.TestCase):
 
         #   这一条请求**前后**各读一次（夹得越紧，"它没动谁"这话越说得清）：状态那个括号与身份
         #   那个括号各是一个，中间不许有别的事。
-        cls.state_before = state_of(run_operator(cls.port, "state", {}))
+        cls.state_before = state_of(the_entry(cls.port, "state", {}))
         cls.first_path = out_path("the-current-frame.png")
-        cls.first = run_operator(cls.port, "render_frame", {"output": cls.first_path})
-        cls.state_after = state_of(run_operator(cls.port, "state", {}))
-        cls.appearance_before = state_of(run_operator(cls.port, "appearance", {}))
+        cls.first = the_entry(cls.port, "render_frame", {"output": cls.first_path})
+        cls.state_after = state_of(the_entry(cls.port, "state", {}))
+        cls.appearance_before = state_of(the_entry(cls.port, "appearance", {}))
         cls.repeated_path = out_path("the-same-request-again.png")
-        cls.repeated = run_operator(cls.port, "render_frame", {"output": cls.repeated_path})
-        cls.appearance_after = state_of(run_operator(cls.port, "appearance", {}))
+        cls.repeated = the_entry(cls.port, "render_frame", {"output": cls.repeated_path})
+        cls.appearance_after = state_of(the_entry(cls.port, "appearance", {}))
 
         #   两臂之差：另一帧、另一支带相机的动作、以及**编辑器相机**转过之后的那一臂（它排在最后：
         #   导航过之后会话的视图相机就是编辑器那一台，动作里那台不再赢）。
-        run_operator(cls.port, "set_frame", {"frame": OTHER_FRAME})
+        the_entry(cls.port, "set_frame", {"frame": OTHER_FRAME})
         cls.other_frame_path = out_path("the-other-frame.png")
-        cls.other_frame = run_operator(cls.port, "render_frame", {"output": cls.other_frame_path})
-        run_operator(cls.port, "set_frame", {"frame": FRAME})
-        run_operator(cls.port, "open_camera", {"path": os.path.join(FIXTURES, OTHER_MOTION + ".vmd")})
-        run_operator(cls.port, "set_frame", {"frame": FRAME})
+        cls.other_frame = the_entry(cls.port, "render_frame", {"output": cls.other_frame_path})
+        the_entry(cls.port, "set_frame", {"frame": FRAME})
+        the_entry(cls.port, "open_camera", {"path": os.path.join(FIXTURES, OTHER_MOTION + ".vmd")})
+        the_entry(cls.port, "set_frame", {"frame": FRAME})
         cls.other_camera_path = out_path("another-camera.png")
-        cls.other_camera = run_operator(cls.port, "render_frame", {"output": cls.other_camera_path})
-        run_operator(cls.port, "open_camera", {"path": os.path.join(FIXTURES, MOTION + ".vmd")})
-        run_operator(cls.port, "set_frame", {"frame": FRAME})
+        cls.other_camera = the_entry(cls.port, "render_frame", {"output": cls.other_camera_path})
+        the_entry(cls.port, "open_camera", {"path": os.path.join(FIXTURES, MOTION + ".vmd")})
+        the_entry(cls.port, "set_frame", {"frame": FRAME})
         cls.before_the_navigation_path = out_path("before-the-navigation.png")
-        cls.before_the_navigation = run_operator(cls.port, "render_frame",
+        cls.before_the_navigation = the_entry(cls.port, "render_frame",
                                                  {"output": cls.before_the_navigation_path})
-        run_operator(cls.port, "move_camera", {"gesture": "orbit", "dx": "40", "dy": "-20"})
+        the_entry(cls.port, "move_camera", {"gesture": "orbit", "dx": "40", "dy": "-20"})
         cls.editor_camera_path = out_path("editor-camera-moved.png")
-        cls.editor_camera = run_operator(cls.port, "render_frame", {"output": cls.editor_camera_path})
+        cls.editor_camera = the_entry(cls.port, "render_frame", {"output": cls.editor_camera_path})
 
     @classmethod
     def tearDownClass(cls):
@@ -356,10 +356,10 @@ class TheSessionsDisplaySwitchesReachThePictureTest(unittest.TestCase):
             raise AssertionError("the fixture never got loaded, so this arm spins on nothing: %s"
                                  % fold(json.dumps(loaded)))
         cls.grid_on_path = out_path("display-grid-on.png")
-        cls.grid_on = run_operator(cls.port, "render_frame", {"output": cls.grid_on_path})
-        cls.switched = run_operator(cls.port, "render_display", {"grid": "off"})
+        cls.grid_on = the_entry(cls.port, "render_frame", {"output": cls.grid_on_path})
+        cls.switched = the_entry(cls.port, "render_display", {"grid": "off"})
         cls.grid_off_path = out_path("display-grid-off.png")
-        cls.grid_off = run_operator(cls.port, "render_frame", {"output": cls.grid_off_path})
+        cls.grid_off = the_entry(cls.port, "render_frame", {"output": cls.grid_off_path})
 
     @classmethod
     def tearDownClass(cls):
@@ -411,13 +411,13 @@ class TheRenderDeviceCellTest(unittest.TestCase):
         if cls.port.port is None:
             raise AssertionError("the background host opened no control port at all")
         run_script(cls.port, door_script(model_path()))
-        cls.before = state_of(run_operator(cls.port, "state", {}))
-        cls.on_the_cpu = run_operator(cls.port, "set_render_device", {"device": "cpu"})
-        cls.after_cpu = state_of(run_operator(cls.port, "state", {}))
-        cls.the_gpu = run_operator(cls.port, "set_render_device", {"device": "gpu"})
-        cls.after_gpu = state_of(run_operator(cls.port, "state", {}))
-        cls.a_name_nobody_knows = run_operator(cls.port, "set_render_device", {"device": "metal"})
-        cls.after_unknown = state_of(run_operator(cls.port, "state", {}))
+        cls.before = state_of(the_entry(cls.port, "state", {}))
+        cls.on_the_cpu = the_entry(cls.port, "set_render_device", {"device": "cpu"})
+        cls.after_cpu = state_of(the_entry(cls.port, "state", {}))
+        cls.the_gpu = the_entry(cls.port, "set_render_device", {"device": "gpu"})
+        cls.after_gpu = state_of(the_entry(cls.port, "state", {}))
+        cls.a_name_nobody_knows = the_entry(cls.port, "set_render_device", {"device": "metal"})
+        cls.after_unknown = state_of(the_entry(cls.port, "state", {}))
 
     @classmethod
     def tearDownClass(cls):
@@ -466,7 +466,7 @@ class TheProjectFileDoesNotCarryTheCellTest(unittest.TestCase):
                                + "mmdm.invoke_operator('save_project', path=%r)\n" % cls.project)
         cls.reopened = run_script(cls.port, "mmdm.invoke_operator('open_project', path=%r)\n"
                                             % cls.project)
-        cls.after = state_of(run_operator(cls.port, "state", {}))
+        cls.after = state_of(the_entry(cls.port, "state", {}))
 
     @classmethod
     def tearDownClass(cls):
@@ -549,7 +549,7 @@ class TheSessionWayRefusesTheHeadlessParametersTest(unittest.TestCase):
             target = out_path("must-not-be-written-%s.png" % name)
             if os.path.isfile(target):
                 os.remove(target)
-            cls.arms[name] = (run_operator(cls.port, "render_frame",
+            cls.arms[name] = (the_entry(cls.port, "render_frame",
                                            {"output": target, name: value}), target)
 
     @classmethod
@@ -615,10 +615,10 @@ class TheCriterionCanGoRedTest(unittest.TestCase):
             raise AssertionError("the background host opened no control port at all")
         run_script(cls.port, door_script(model_path()))
         run_script(cls.port, "mmdm.invoke_operator('set_frame', frame=%d)\n" % FRAME)
-        cls.state = state_of(run_operator(cls.port, "state", {}))
-        cls.appearance = state_of(run_operator(cls.port, "appearance", {}))
+        cls.state = state_of(the_entry(cls.port, "state", {}))
+        cls.appearance = state_of(the_entry(cls.port, "appearance", {}))
         cls.target = out_path("the-counter-proof-frame.png")
-        cls.answer = run_operator(cls.port, "render_frame", {"output": cls.target})
+        cls.answer = the_entry(cls.port, "render_frame", {"output": cls.target})
 
     @classmethod
     def tearDownClass(cls):

@@ -581,7 +581,7 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
         said = record["text"]
         named = LIVE_RANGE.search(said)
         self.assertIsNotNone(named, "the refusal does not name the two ends of the range it judged: %s"
-                             % fold(json.dumps(answer)))
+                             % fold(json.dumps(record["answer"])))
         low, high = int(named.group("low")), int(named.group("high"))
         self.assertLessEqual(low, min(CURSOR_WALK),
                              "the refusal names a live range that starts after %d, a frame this walk landed on"

@@ -269,7 +269,7 @@ class TheWindowRunDrawsWithTheGpuTest(unittest.TestCase):
         cls.gpu_only_path = out_path("this-frame-on-the-gpu-alone.png")
         cls.gpu_only = cls.op("render_frame", {"output": cls.gpu_only_path})
         cls.cpu_only_path = out_path("the-same-frame-on-the-cpu.png")
-        cls.cpu_only = cls.op("render_frame", {"output": cls.cpu_only_path, "device": CPU})
+        cls.cpu_only = cls.op("render_frame", {"output": cls.cpu_only_path, "device": CPU}, with_state=True)
         cls.after = state_of(cls.op("state", {}, with_state=True))
 
     @classmethod
@@ -349,6 +349,10 @@ class TheHostWithoutAGraphicsBackendRefusesTheGpuTest(unittest.TestCase):
         port = getattr(cls, "port", None)
         if port is not None:
             port.close()
+
+    @classmethod
+    def script(cls, code):
+        return run_code(cls.port.port, "import mmdm\n" + code)
 
     @classmethod
     def op(cls, name, params, with_state=False):

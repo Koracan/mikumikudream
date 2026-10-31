@@ -560,9 +560,10 @@ class TheNameAnswersThroughTheSessionTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(self.invoke_product), "the port's invoke path wrote nothing")
 
     def test_each_refusal_names_the_switch_or_the_nail_and_writes_nothing(self):
-        for label, seen, needle, product in (
-                ("a switch of the headless path", self.switch_refusal, "--motion", self.switch_product),
-                ("the model nail", self.pin_refusal, "--" + PIN, self.pin_product)):
+        for label, seen, needle, said_nothing_was_done, product in (
+                ("a switch of the headless path", self.switch_refusal, "--motion", NOTHING_DONE,
+                 self.switch_product),
+                ("the model nail", self.pin_refusal, "--" + PIN, NOT_ONE_BYTE, self.pin_product)):
             with self.subTest(case=label):
                 self.assertEqual(seen.get(EXIT_CODE), REFUSED_CODE,
                                  "%s: this call answered %r: %s"
@@ -570,11 +571,12 @@ class TheNameAnswersThroughTheSessionTest(unittest.TestCase):
                 self.assertIn(seen.get(ERROR), refusal_classes(),
                               "%s: refused as %s, which is not one of the refusal classes the exit reports"
                               " (%s)" % (label, seen.get(ERROR), sorted(refusal_classes())))
-                sentence = str(seen.get(TEXT) or "")
+                said = str(seen.get(TEXT) or "")
+                sentence = said.lower()
                 self.assertIn(needle, sentence, "%s: the refusal does not name what it judged: %r"
-                              % (label, sentence))
-                self.assertIn(NOTHING_DONE, sentence,
-                              "%s: the refusal does not say that nothing was done: %r" % (label, sentence))
+                              % (label, said))
+                self.assertIn(said_nothing_was_done, sentence,
+                              "%s: the refusal does not say that nothing was done: %r" % (label, said))
                 self.assertFalse(os.path.isfile(product),
                                  "%s: a refused call left a product behind (%s)" % (label, product))
 

@@ -120,8 +120,12 @@ class WindowlessHost(object):
             sock.close()
         return json.loads(b"".join(chunks).split(b"\x00", 1)[0].decode("utf-8"))
 
-    def action(self, name, params=None, with_state=False):
-        return entry_answer(self, name, params, with_state=with_state)
+    def action(self, name, params=None, with_state=True):
+        answer = entry_answer(self, name, params, with_state=with_state)
+        #   同族的三个模块还按旧名字读那一行拒绝（不带标记的那一句）：这里是它们进来的那一道门。
+        if answer.get("error"):
+            answer["refusal"] = str(answer.get("text") or "").replace("[FAIL] ", "", 1)
+        return answer
 
     def stop(self):
         proc = subprocess.run([MMDM, "--session", "stop"],
@@ -140,8 +144,23 @@ def as_int(value, default=-1):
         return default
 
 
+def as_int(value, default=-1):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
 def state_of(answer):
     return answer.get("state") or {}
+
+
+def data_of(answer):
+    return answer.get("data") or {}
+
+
+def account_lines_of(answer):
+    return answer.get("log") or []
 
 
 def ran(answer, label):

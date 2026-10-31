@@ -15,8 +15,7 @@
 票 21c：删了两条判拒绝那句话的措辞——「拒绝里含 window 这个词」（缺什么不判措辞；「一个点名的动作要真窗口」由算子表的
 context_requirements 那一族判）与「拒绝以 <动作名>: 开头」（前缀是拼法）。「拒绝点名了它拒的是哪个动作」改成两臂之差：
 被拒的两个动作给的是同形拒绝、只有动作名不同，所以「两句一模一样」就说明谁都没被点名。产品今天没有一格专门放被拒的
-动作名（答案里的 op 是请求名 run_operator），所以没有具名格可判。重新立的条件：答案里出现 refusal_operator 那样一格，
-那时判它等于被请求的动作名。
+动作名，所以没有具名格可判。重新立的条件：答案里出现 refusal_operator 那样一格，那时判它等于被请求的动作名。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
@@ -127,7 +126,7 @@ class TheScriptDrivesTheSessionThroughTheOperatorTest(unittest.TestCase):
                          % fold(self.proc.stdout + self.proc.stderr))
 
 
-SCRATCHED_FRAME = 7
+THE_FRAME = 7
 REFUSED_ACTIONS = (("window", "mmdm.invoke_operator('window')"),
                    ("screenshot", "mmdm.invoke_operator('screenshot', path='only-if-real-window.png')"))
 
@@ -143,14 +142,14 @@ class TheControlPortAnswersWithBothHalvesTest(unittest.TestCase):
             "    result['answer'] = mmdm.invoke_operator('set_frame', frame='%d')\n"
             "except Exception as exc:\n"
             "    result['error'] = type(exc).__name__\n"
-            "    result['text'] = str(exc)\n" % SCRATCHED_FRAME)
+            "    result['text'] = str(exc)\n" % THE_FRAME)
         cls.refusals = dict((name, cls.asked(cls.refusal_code(call))) for name, call in REFUSED_ACTIONS)
         cls.execute_path = cls.asked(
             "try:\n"
             "    result['answer'] = mmdm.execute_operator('set_frame', frame='%d')\n"
             "except Exception as exc:\n"
             "    result['error'] = type(exc).__name__\n"
-            "    result['text'] = str(exc)\n" % SCRATCHED_FRAME)
+            "    result['text'] = str(exc)\n" % THE_FRAME)
 
     @classmethod
     def tearDownClass(cls):
@@ -183,7 +182,7 @@ class TheControlPortAnswersWithBothHalvesTest(unittest.TestCase):
         self.assertIsInstance(data, dict,
                               "the answer carries no data cell (it has to be one JSON object): %r"
                               % (data,))
-        self.assertEqual(data.get("frame"), SCRATCHED_FRAME,
+        self.assertEqual(data.get("frame"), THE_FRAME,
                          "the data cell does not report the frame just scrubbed to")
         self.assertEqual(data.get("surface"), "control_port",
                          "the data cell does not say which front end it came out of")
@@ -204,7 +203,7 @@ class TheControlPortAnswersWithBothHalvesTest(unittest.TestCase):
                 self.assertEqual(after.get("account_lines"), before.get("account_lines"),
                                  "the refusal touched the session account: %s"
                                  % fold(json.dumps(seen))[:600])
-                self.assertEqual(after.get("frame"), SCRATCHED_FRAME, "the refusal moved the session")
+                self.assertEqual(after.get("frame"), THE_FRAME, "the refusal moved the session")
         refusals = dict((name, str(seen.get("text") or "")) for name, seen in self.refusals.items())
         self.assertNotEqual(refusals.get("window"), refusals.get("screenshot"),
                             "the two refusals are the same sentence word for word, so neither of them names"

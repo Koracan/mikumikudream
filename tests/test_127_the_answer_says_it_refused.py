@@ -46,7 +46,8 @@ UNDO_DEPTH = "undo_depth"
 UNDO_CURSOR = "undo_cursor"
 DIGEST_VALUE = "digest_value"
 
-# 远离码 2 是拒绝；跑了但判定否那一档在模块那一面不带码（它在命令行的边界上是 1）
+# 退出码 2 是拒绝；跑了但判定否那一档在命令行的边界上是 1，模块那一面不带码
+JUDGED_NO = 1
 REFUSED_CODE = 2
 NO_CODE = "<none>"
 
