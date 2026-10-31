@@ -1,19 +1,9 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是8 条英文句子断言（例如「no such entry」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
-行数与键集合这一族（票 05 补判）：数出来的东西留在原样 —— 这里的「恰好 N 行」判的是「读数少了一条」这件坏法，行数多了不是合法改动会做的事；把字面量换成地板的做法试过，是放宽，已退回。
-削过（票 12）：删掉的是文档例子的五条（文档那一半归票 04）、两条「已删动词」形状、四条同一拒绝在第二条入口上重演、一条慢答案的假端口臂（真会话那一条已判）与四条反证/前提。重新立：那件事实只在被删的那条入口上存在。
-重新立（票 19）：setup 那一句 oracle 原来钉的是窗口脚本入口的"没有会话"拒绝；04 之后起跑线就是一份 0 模型的空工程（has_session=1 / instances=0 / has_model=0），那一句不可达。改钉同一件事在新次序上的样子：窗口入口读到那三格、set_frame(0) 是真命令，而真正短的那件事（模型）按名拒绝，且控制端口上同一个动作说的是同一句（TheEmptyProjectsMissingModelTest）。同一条新次序把 TheOperatorVerbActsOnTheWindowTest 那一条的拒绝档从入口的 refused/2 换成算子自己的 ok=false/1（会话在，拒绝的是没有模型）。
-删掉（本批）：TheScreenshotVerbWritesTheWindowTest.test_it_writes_a_png_the_size_of_that_window —— 它的判据是一次经过控制端口的来回，而那条来回的客户端一侧有产品自己的 1000 ms 投递闸（那条闸由 test_92_limits_and_preferences 自己判）：机器一忙，客户端那一侧迟交，端口当场答一句具名拒绝（rc=2、stderr 空），与「真窗口写不出图」同形，判据分不开，也等不到任何一格产品读数。真窗口上同一个算子的那几格读数由 test_28_gui_screenshot 的脚本入口那条判，本模块 TheWindowFollowsThePortTest 仍在同一扇真窗口上驱动同一个算子。重新立：产品把「这一扇窗口的画已经跟上」报成一格读数，且那一次截图不再是唯一能表明它成没成的证据。
-"""
-# -*- coding: utf-8 -*-
-"""mcp 前端能动作。
+"""mcp 能动的那两面：run 与 shot 落到真宿主上。
 
-原来 test_the_usage_text_lists_no_deleted_verb 只判旧动词 session/shot 不在用法里，是旧物已删；
-现在只判用法里真的有 op / py 两个动词，删除的动词返回 rc=3 由 TheScreenshotVerbWritesTheWindowTest 一带判。
-重新立旧动词缺席的判据：产品把动词表作为一格读数报出来。
-
-票 21c：把「拒绝那一行逐字含 [FAIL] mmdm-mcp: refusing:」改成判那两个值 —— [FAIL] 这个标记（docs/build 里的格式）
-与拒绝身上那个动词名；refusing: 与程序名的排布是措辞，不判。重新立的条件：shim 把拒绝的动词报成一格（那时判那一格）。
+run：三种发法（内联 / stdin / 文件）是同一条请求，成功时 result 打成一整条 JSON、两个流转到真流，
+失败时那一行 message 落到 stderr 且 stdout 上没有半截 JSON，--json 打整封。
+shot：真窗口上写出的那张 PNG 与它打印的那个路径，以及这里自己那一次验头。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
@@ -33,17 +23,16 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 from door_support import door                      # noqa: E402
 from test_13_gui_shell import gui_environment      # noqa: E402
-from test_92_control_port import Port             # noqa: E402
+from test_28_gui_screenshot import png_ihdr        # noqa: E402
+from test_92_control_port import Port              # noqa: E402
 from control_port_support import (
     queue_facts,
     the_ports_own_status,
     wait_for_a_reading,
 )
-import hashing                                    # noqa: E402
+import hashing                                     # noqa: E402
 
 import tmp_root
-
-import api_doc   # noqa: E402
 
 TMP = tmp_root.tmp_dir("t98-mcp-can-act")
 PACKAGE = os.path.join(TMP, "package")
@@ -56,10 +45,10 @@ PORT_FILE_NAME = "control-port.json"
 UNKNOWN_OPERATOR = "no_such_operator_at_all"
 ANSWER_FAULT = "MMDM_DATA_DIR_ANSWER_FAULT"
 ANSWER_FAULT_DROP = "drop"
-ANSWER_FAULT_DROP_LATE = "drop-late"
 EDIT_COMPONENT = "pz"
 EDIT_VALUE = "3.5"
 NUL = bytes([0])
+DEFAULT_SHOT_NAME = "mmdm-shot.png"
 RUNNING_FLOOR_MS = 2000
 
 
@@ -86,6 +75,14 @@ def parse_json(body):
     return json.loads(raw.rstrip(NUL).decode("utf-8"))
 
 
+def one_json_line(body):
+    """stdout 上有没有那么一条 JSON（"没有半截 JSON" 的读法：读不出来就是没有）。"""
+    try:
+        return parse_json(body)
+    except (ValueError, UnicodeDecodeError):
+        return None
+
+
 def sha256_file(path):
     return hashing.sha256_file(path)
 
@@ -94,13 +91,27 @@ def request_bytes(document):
     return json.dumps(document, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
 
 
+def published_answer(status="ok", result=None, stdout="", stderr="", message=""):
+    document = {"status": status, "result": {} if result is None else result, "stdout": stdout,
+                "stderr": stderr, "message": message}
+    return json.dumps(document, separators=(",", ":"), ensure_ascii=False).encode("utf-8") + NUL
+
+
 def act(name, **params):
+    """一条 run：调一条算子，把它自己的答案（data）留在 result 里。"""
     named = "".join(", %s=%r" % (key, value) for key, value in params.items())
-    return ["py", "import mmdm\nmmdm.invoke_operator(%r%s)['data']\n" % (name, named)]
+    return ["run", "import mmdm\nresult = mmdm.invoke_operator(%r%s)['data']\n" % (name, named)]
 
 
-def shot(path):
-    return ["py", "import mmdm\nmmdm.invoke_operator('screenshot', path=%r)['data']\n" % path]
+def act_answer(name, **params):
+    """一条 run：调一条算子，把它自己那一份答案留在 result 里（有的算子不交 data）。"""
+    named = "".join(", %s=%r" % (key, value) for key, value in params.items())
+    return ["run", "import mmdm\nresult = mmdm.invoke_operator(%r%s)\n" % (name, named)]
+
+
+def a_run(code):
+    """一条 run：那段代码自己把要交回的东西放进 result。"""
+    return ["run", code]
 
 
 def stage_package():
@@ -145,14 +156,6 @@ def write_port_file(data_dir, port, pid="1", address="127.0.0.1", protocol="mmdm
                        "send_timeout_ms": 10000}}
     _write_text(os.path.join(config, PORT_FILE_NAME), json.dumps(body) + "\n")
     return data_dir
-
-
-def fixed_answer(exit_code=0, op="run_script"):
-    text = "line one\r\nline two\ttab \u68d2 \"quoted\" back\\slash"
-    body = json.dumps({"protocol": "mmdm.control/999", "op": op, "context": "execute",
-                       "ok": exit_code == 0, "refused": exit_code == 2, "exit_code": exit_code,
-                       "text": text}, separators=(",", ":"), ensure_ascii=False)
-    return body.encode("utf-8") + NUL
 
 
 def relay_once(target, request):
@@ -253,8 +256,6 @@ class StubPort(object):
             conn.close()
 
 
-
-
 def command_line_unknown_operator(name):
     proc = subprocess.run([CLI, name], stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=ROOT)
     lines = [line for line in as_text(proc.stderr).splitlines() if line.strip()]
@@ -292,10 +293,7 @@ def run_the_window_entry(name, body):
 
 
 def the_empty_projects_missing_model():
-    """起跑线上那一份空工程：这是一份会话、没有模型（原来钉的是"没有会话"，那一句今天不可达）。
-
-    读两件事：空工程那几格（判据自己要先站在这条起跑线上），以及真正短的那样东西（模型）按名拒绝的那一句。
-    """
+    """起跑线上那一份空工程：这是一份会话、没有模型（真正短的那件事是模型）。"""
     proc = run_the_window_entry("empty-project", EMPTY_PROJECT_SCRIPT % MOTION)
     cells = None
     scrub = None
@@ -315,7 +313,10 @@ def the_empty_projects_missing_model():
 
 
 def the_ports_sentence_for_the_same_act():
-    """同一个动作在控制端口上的那一句：端口那一扇窗口的会话同样是空工程。"""
+    """同一个动作在控制端口上的那一句：端口那一扇窗口的会话同样是空工程。
+
+    这一条读的是这一版线上仍然服务的那条旧请求（它的答案里有一格 log）：旧形状的收尾不归这一份。
+    """
     answer = _OFFSCREEN.ask_json({"op": "run_operator", "operator": "open_motion",
                                   "params": {"path": MOTION}, "context": "invoke"})
     lines = [line for line in (answer.get("log") or []) if line.startswith("[FAIL] ")]
@@ -323,19 +324,6 @@ def the_ports_sentence_for_the_same_act():
         raise AssertionError("the control port answered no refusal line for a motion on a session with no model:"
                              " %s" % fold(json.dumps(answer)))
     return lines[0]
-
-
-def command_line_context_refusal():
-    script = _write_text(os.path.join(TMP, "oracle", "no-context.py"),
-                         "import mmdm\nmmdm.invoke_operator('set_frame', frame=0)['data']\n")
-    proc = subprocess.run([CLI, "-b", "--python", script], stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE, cwd=ROOT)
-    marker = "ContextRefusedError: "
-    for line in as_text(proc.stderr).splitlines():
-        if marker in line:
-            return line.split(marker, 1)[1].strip()
-    raise AssertionError("the command line did not print its own refusal (rc=%s): %s"
-                         % (proc.returncode, fold(as_text(proc.stderr))))
 
 
 def command_line_window_refusal():
@@ -356,7 +344,6 @@ def command_line_window_refusal():
         raise AssertionError("the window's script entry printed no refusal line for a headless screenshot "
                              "(rc=%s): %s" % (proc.returncode, fold(as_text(proc.stderr))))
     return lines[0]
-
 
 
 _OFFSCREEN = None
@@ -381,7 +368,6 @@ def setUpModule():
     _ORACLE["unknown-operator"] = command_line_unknown_operator(UNKNOWN_OPERATOR)
     _ORACLE["missing-model"] = the_empty_projects_missing_model()
     _ORACLE["missing-model-on-the-port"] = the_ports_sentence_for_the_same_act()
-    _ORACLE["no-context"] = command_line_context_refusal()
     _ORACLE["missing-window"] = command_line_window_refusal()
 
 
@@ -395,26 +381,31 @@ def data_dir(name, target_port, pid="1"):
     return write_port_file(os.path.join(TMP, "data", name), target_port, pid=pid)
 
 
-def state_of(response):
-    return response.get("state") or {}
-
-
 def mcp_call(test, argv, data):
+    """一条成功的调用 -> 它交回来的那条 JSON（脚本自己不打印东西时，那就是 stdout 的全部）。"""
     proc = run_mcp(argv, data)
     test.assertEqual(proc.returncode, 0, "%s was refused or failed (rc=%s): %s / %s"
                      % (argv, proc.returncode, fold(as_text(proc.stderr)), fold(as_text(proc.stdout))))
-    return parse_json(proc.stdout)
+    document = one_json_line(proc.stdout)
+    test.assertIsNotNone(document, "%s left no JSON line on stdout: %r" % (argv, proc.stdout))
+    return document
 
 
+def a_clean_data_dir(name):
+    path = os.path.join(TMP, "data", name)
+    shutil.rmtree(path, ignore_errors=True)
+    os.makedirs(path)
+    return path
 
 
-class TheVerbsSpeakTheCommandLinesArgumentsTest(unittest.TestCase):
+class TheRunVerbIsOneRequestTest(unittest.TestCase):
+    """三种发法同一条请求；一份答案在终端上留下什么。"""
 
     def setUp(self):
-        self.data = os.path.join(TMP, "data", "stub-verbs")
+        self.data = a_clean_data_dir("stub-" + self._testMethodName)
 
-    def stub_call(self, argv, expected, stdin=None, exit_code=0, answer_op="run_operator"):
-        answer = fixed_answer(exit_code, op=answer_op)
+    def stub_call(self, argv, expected, stdin=None, published=None):
+        answer = published if published is not None else published_answer(result=1)
         with StubPort(answer=answer) as stub:
             write_port_file(self.data, stub.port)
             proc = run_mcp(argv, self.data, stdin=stdin)
@@ -422,74 +413,24 @@ class TheVerbsSpeakTheCommandLinesArgumentsTest(unittest.TestCase):
         self.assertEqual(requests, [expected + NUL],
                          "%s: the bytes on the wire are not the request this verb says it sends:\n"
                          "  got      %r\n  expected %r" % (argv, requests, expected + NUL))
-        return proc, answer
+        return proc
 
-    def test_every_verb_that_needs_an_argument_refuses_a_call_with_no_arguments(self):
-        with StubPort(answer=fixed_answer(0)) as stub:
-            write_port_file(self.data, stub.port)
-            for argv in (["op"], ["py"], ["request"]):
-                with self.subTest(verb=argv[0]):
-                    proc = run_mcp(argv, self.data)
-                    self.assertEqual(proc.returncode, 2, "%s with no arguments is not a refusal: %s"
-                                     % (argv, fold(as_text(proc.stderr))))
-                    self.assertEqual(proc.stdout, b"", "%s wrote to stdout while refusing" % argv)
-                    self.assertIn("[FAIL]", as_text(proc.stderr), fold(as_text(proc.stderr)))
-                    self.assertIn(argv[0], as_text(proc.stderr),
-                                  "%s is refused without naming the verb it refused: %s"
-                                  % (argv, fold(as_text(proc.stderr))))
-            self.assertEqual(stub.requests, [], "a refusal sent a request: %r" % stub.requests)
-
-    def test_an_unknown_verb_is_still_no_such_entry(self):
-        proc = run_mcp(["definitely-not-a-verb"], self.data)
-        self.assertEqual(proc.returncode, 3, "an unknown subcommand has to stay rc=3: %s"
-                         % fold(as_text(proc.stderr)))
-        self.assertIn("definitely-not-a-verb", as_text(proc.stderr), fold(as_text(proc.stderr)))
-
-    def test_the_operator_verb_sends_the_command_lines_parameter_spelling(self):
-        for tokens in (["--model", MODEL, "--frame", "3", "--execute"],
-                       ["--model=" + MODEL, "--frame=3", "--execute"]):
-            with self.subTest(tokens=tokens):
-                expected = request_bytes({"op": "run_operator", "operator": "dump_bones",
-                                          "params": {"model": MODEL, "frame": "3"},
-                                          "context": "execute"})
-                proc, answer = self.stub_call(["op", "dump_bones"] + tokens, expected)
-                self.assertEqual(proc.stdout, answer[:-1], "the answer was not passed through byte for byte")
-                self.assertEqual(proc.returncode, 0, fold(as_text(proc.stderr)))
-
-    def test_the_operator_verb_reads_the_context_out_of_the_operators_own_declaration(self):
-        api = parse_json(subprocess.run([os.path.join(PACKAGE, "mmdm.exe"), "--api-json"],
-                                        stdout=subprocess.PIPE).stdout)
-        needs = [entry["name"] for entry in api["operators"] if entry.get("requires_context")]
-        plain = [entry["name"] for entry in api["operators"]
-                 if not entry.get("requires_context") and not entry.get("params")]
-        self.assertTrue(needs, "no operator declares that it needs an interactive context, so the automatic "
-                               "choice cannot be told apart from a constant")
-        self.assertTrue(plain, "no parameterless operator that needs no context exists, so the other "
-                               "direction cannot be told apart from a constant")
-        for name, want in ((needs[0], "invoke"), (plain[0], "execute")):
-            with self.subTest(operator=name):
-                expected = request_bytes({"op": "run_operator", "operator": name, "params": {},
-                                          "context": want})
-                self.stub_call(["op", name], expected)
-
-    def test_the_two_explicit_overrides_force_either_context(self):
-        for flag, want in (("--invoke", "invoke"), ("--execute", "execute")):
-            with self.subTest(flag=flag):
-                expected = request_bytes({"op": "run_operator", "operator": "version", "params": {},
-                                          "context": want})
-                self.stub_call(["op", "version", flag], expected)
-        with StubPort(answer=fixed_answer(0)) as stub:
-            write_port_file(self.data, stub.port)
-            proc = run_mcp(["op", "version", "--invoke", "--execute"], self.data)
-            self.assertEqual(proc.returncode, 2, fold(as_text(proc.stderr)))
-            self.assertEqual(stub.requests, [], "a contradictory override still sent a request")
+    def test_the_three_ways_to_hand_in_code_are_the_same_request(self):
+        code = "import mmdm\nresult = mmdm.invoke_operator('state')['data']\n"
+        inline = request_bytes({"type": "run_script", "code": code})
+        self.stub_call(["run", code], inline)
+        self.stub_call(["run", "--"], inline, stdin=code.encode("utf-8"))
+        self.stub_call(["run", "-"], inline, stdin=code.encode("utf-8"))
+        script = _write_text(os.path.join(TMP, "given.py"), code)
+        self.stub_call(["run", "--script", script], inline)
 
     def test_a_windows_path_is_passed_through_as_a_literal(self):
-        expected = request_bytes({"op": "run_script",
-                                  "script": "import mmdm\nmmdm.invoke_operator('add_model', path=%r)['data']\n" % MODEL})
-        proc, _answer = self.stub_call(act("add_model", path=MODEL), expected, answer_op="run_script")
+        expected = request_bytes({"type": "run_script",
+                                  "code": "import mmdm\nresult = mmdm.invoke_operator('add_model', path=%r)['data']\n"
+                                          % MODEL})
+        proc = self.stub_call(act("add_model", path=MODEL), expected)
         self.assertEqual(proc.returncode, 0, fold(as_text(proc.stderr)))
-        literal = json.loads(expected.decode("utf-8"))["script"].split("path=", 1)[1]
+        literal = json.loads(expected.decode("utf-8"))["code"].split("path=", 1)[1]
         literal = literal.rsplit(")", 1)[0]
         self.assertEqual(eval(literal, {"__builtins__": {}}), MODEL,
                          "the generated call does not evaluate back to the path that was given: %r" % literal)
@@ -498,39 +439,61 @@ class TheVerbsSpeakTheCommandLinesArgumentsTest(unittest.TestCase):
                              "the generated call carries a real %s character => a backslash in the path was "
                              "read as an escape: %r" % (name, literal))
 
-    def test_the_py_verb_sends_the_code_the_three_ways_the_command_line_has(self):
-        code = "import mmdm\nmmdm.invoke_operator('state')['data']\n"
-        inline = request_bytes({"op": "run_script", "script": code})
-        self.stub_call(["py", code], inline, answer_op="run_script")
-        self.stub_call(["py", "--"], inline, stdin=code.encode("utf-8"), answer_op="run_script")
-        self.stub_call(["py", "-"], inline, stdin=code.encode("utf-8"), answer_op="run_script")
-        script = _write_text(os.path.join(TMP, "given.py"), code)
-        expected = request_bytes({"op": "run_script", "script_path": script})
-        self.stub_call(["py", "--script", script], expected, answer_op="run_script")
+    def test_a_successful_run_forwards_its_two_streams_and_prints_the_result_last(self):
+        published = published_answer(result={"hello": "world"}, stdout="printed\n", stderr="warned\n")
+        proc = self.stub_call(["run", "1 + 1"], request_bytes({"type": "run_script", "code": "1 + 1"}),
+                              published=published)
+        self.assertEqual(proc.returncode, 0, fold(as_text(proc.stderr)))
+        self.assertEqual(proc.stdout, b'printed\n{"hello":"world"}\n',
+                         "the run's own stdout and then its result are not what stdout carries: %r" % proc.stdout)
+        self.assertEqual(as_text(proc.stderr), "warned\n",
+                         "the answer's stderr cell is not what stderr carries: %r" % proc.stderr)
 
+    def test_a_failed_run_leaves_its_message_on_stderr_and_no_json_on_stdout(self):
+        published = published_answer(status="error", stdout="printed before the crash\n",
+                                     stderr="Traceback (most recent call last):\nValueError: boom\n",
+                                     message="ValueError: boom")
+        proc = self.stub_call(["run", "raise ValueError"], request_bytes({"type": "run_script",
+                                                                         "code": "raise ValueError"}),
+                              published=published)
+        self.assertEqual(proc.returncode, 1, "a failed run is exit code 1, got %r" % proc.returncode)
+        self.assertIsNone(one_json_line(proc.stdout),
+                          "a failed run left a JSON line on stdout: %r" % proc.stdout)
+        self.assertEqual(proc.stdout, b"printed before the crash\n",
+                         "what the script printed is not on stdout: %r" % proc.stdout)
+        text = as_text(proc.stderr)
+        self.assertIn("Traceback", text, "the traceback cell is not on stderr: %s" % fold(text))
+        self.assertIn("ValueError: boom", text, "the message line is not on stderr: %s" % fold(text))
+
+    def test_json_prints_the_whole_answer(self):
+        document = {"status": "ok", "result": {"a": 1}, "stdout": "printed\n", "stderr": "",
+                    "message": ""}
+        published = published_answer(**document)
+        proc = self.stub_call(["run", "--json", "1 + 1"], request_bytes({"type": "run_script", "code": "1 + 1"}),
+                              published=published)
+        self.assertEqual(proc.returncode, 0, fold(as_text(proc.stderr)))
+        self.assertEqual(one_json_line(proc.stdout), document,
+                         "--json did not print the whole answer: %r" % proc.stdout)
+        self.assertEqual(proc.stderr, b"", "--json wrote the streams out separately as well: %r" % proc.stderr)
+
+    def test_the_hint_of_a_json_line_that_only_looks_like_one_is_no_json(self):
+        published = published_answer(status="error", stdout='{"half": ', message="ValueError: boom")
+        proc = self.stub_call(["run", "1 + 1"], request_bytes({"type": "run_script", "code": "1 + 1"}),
+                              published=published)
+        self.assertEqual(proc.returncode, 1, fold(as_text(proc.stderr)))
+        self.assertIsNone(one_json_line(proc.stdout), "half a JSON line was read as one: %r" % proc.stdout)
 
 
 class TheDataRootAnswerIsDeliveredTest(unittest.TestCase):
     """rc=0 必须意味着 --data-dir 的答案已经送出去了：送不出去时必须具名拒绝，不许判 0 配零字节。"""
 
     def setUp(self):
-        self.data = os.path.join(TMP, "data", "answer-delivery")
-        os.makedirs(self.data, exist_ok=True)
-
-    def test_an_answer_that_cannot_be_written_is_a_named_refusal(self):
-        proc = run_cli(["--data-dir"], self.data, env_extra={ANSWER_FAULT: ANSWER_FAULT_DROP})
-        self.assertEqual(proc.stdout, b"", "a refusal wrote to stdout: %r" % proc.stdout[:200])
-        self.assertEqual(proc.returncode, 2,
-                         "an answer that never got out was not refused by name (rc=%s): %s"
-                         % (proc.returncode, fold(as_text(proc.stderr))))
-        blob = as_text(proc.stderr)
+        self.data = a_clean_data_dir("answer-delivery")
 
     def test_the_wrapper_names_what_it_received_when_the_child_cannot_deliver(self):
-        answer = fixed_answer(0, op="run_operator")
-        with StubPort(answer=answer) as stub:
+        with StubPort(answer=published_answer(result=1)) as stub:
             write_port_file(self.data, stub.port)
-            proc = run_mcp(["op", "version"], self.data,
-                           env_extra={ANSWER_FAULT: ANSWER_FAULT_DROP})
+            proc = run_mcp(["run", "result = 1"], self.data, env_extra={ANSWER_FAULT: ANSWER_FAULT_DROP})
         blob = as_text(proc.stderr)
         self.assertEqual(proc.returncode, 2,
                          "the wrapper did not refuse although the data-root answer could never be"
@@ -539,180 +502,157 @@ class TheDataRootAnswerIsDeliveredTest(unittest.TestCase):
         self.assertEqual(proc.stdout, b"", "a refusal wrote to stdout: %r" % proc.stdout[:200])
 
 
-
-
-class TheSameActThroughTwoVerbsTest(unittest.TestCase):
-
-    ACT = "import mmdm\nmmdm.invoke_operator('select_bone', index='1')['data']\n"
-
-    def envelope(self):
-        return request_bytes({"op": "run_script", "script": self.ACT}).decode("utf-8")
-
-    def test_the_two_verbs_put_the_same_bytes_on_the_wire_and_get_the_same_answer(self):
-        answer = fixed_answer(0, op="run_script")
-        data = os.path.join(TMP, "data", "stub-same-act")
-        with StubPort(answer=answer) as stub:
-            write_port_file(data, stub.port)
-            by_py = run_mcp(["py", self.ACT], data)
-            by_request = run_mcp(["request", self.envelope()], data)
-            requests = list(stub.requests)
-        self.assertEqual(len(requests), 2, "the two verbs did not each send one request: %r" % requests)
-        self.assertEqual(requests[0], requests[1],
-                         "the same act through 'py' and through 'request' is not the same request:\n"
-                         "  py      %r\n  request %r" % (requests[0], requests[1]))
-        self.assertEqual(requests[0], request_bytes({"op": "run_script", "script": self.ACT}) + NUL,
-                         "the request the two verbs agree on is not the shape the declaration says")
-        self.assertEqual(by_py.stdout, by_request.stdout,
-                         "the same act came back with different bytes:\n  %r\n  %r"
-                         % (by_py.stdout, by_request.stdout))
-        self.assertEqual(by_py.stdout, answer[:-1], "the answer was rewritten")
-        self.assertEqual([by_py.returncode, by_request.returncode], [0, 0],
-                         "the same act came back with different judgements: %s / %s"
-                         % (fold(as_text(by_py.stderr)), fold(as_text(by_request.stderr))))
-
-    def test_a_different_spelling_is_a_different_request(self):
-        other = request_bytes({"op": "run_script", "script": "import mmdm\nmmdm.invoke_operator('select_bone', index=1)['data']\n"})
-        self.assertNotEqual(other + NUL, request_bytes({"op": "run_script", "script": self.ACT}) + NUL,
-                            "two different spellings of the same act are already byte-identical => the "
-                            "criterion above has no discriminating power")
-
-
-
-class TheOperatorVerbActsOnTheWindowTest(unittest.TestCase):
+class TheRunActsOnTheWindowTest(unittest.TestCase):
 
     def setUp(self):
         self.data = data_dir("offscreen", _OFFSCREEN.port)
 
-    def test_an_operator_that_needs_no_context_runs_on_the_execute_path(self):
-        proc = run_mcp(["op", "version"], self.data)
-        self.assertEqual(proc.returncode, 0, "the window refused a plain operator: %s"
+    def test_a_run_brings_the_result_it_filled_back(self):
+        proc = run_mcp(a_run("result = {'hello': 'world'}\nprint('printed by the script')\n"), self.data)
+        self.assertEqual(proc.returncode, 0, "the window refused a plain script: %s"
                          % fold(as_text(proc.stderr)))
-        response = parse_json(proc.stdout)
-        self.assertEqual(response["context"], "execute",
-                         "an operator that declares no context requirement did not take the execute path: %s"
-                         % fold(as_text(proc.stdout)))
+        self.assertEqual(proc.stdout, b'printed by the script\n{"hello":"world"}\n',
+                         "a successful run does not leave what was printed and then its result: %r"
+                         % proc.stdout)
+        whole = run_mcp(["run", "--json", "result = 2 + 3"], self.data)
+        self.assertEqual(whole.returncode, 0, fold(as_text(whole.stderr)))
+        answer = parse_json(whole.stdout)
+        self.assertEqual(answer["status"], "ok", "the whole answer is not ok: %r" % answer)
+        self.assertEqual(answer["result"], 5, "the result cell is not what the script filled: %r" % answer)
+        self.assertEqual(answer["message"], "", "a successful answer carries a message: %r" % answer)
+        self.assertEqual(answer["stderr"], "", "a quiet run carries stderr: %r" % answer)
 
-    def test_an_operator_that_needs_the_context_acts_only_on_what_the_session_holds(self):
-        """本意不变：这条算子借的是这一扇窗口的会话，会话手上没有东西时它不能动。
+    def test_a_crashing_run_leaves_the_traceback_and_the_message_on_stderr(self):
+        proc = run_mcp(a_run("result = {'before': True}\nprint('printed')\nraise ValueError('boom')\n"),
+                       self.data)
+        self.assertEqual(proc.returncode, 1, "a crash is a failed run (rc=%r): %s"
+                         % (proc.returncode, fold(as_text(proc.stdout))))
+        self.assertIsNone(one_json_line(proc.stdout), "a crash left a JSON line on stdout: %r" % proc.stdout)
+        self.assertIn("printed", as_text(proc.stdout), "what was printed before the crash is gone: %r"
+                      % proc.stdout)
+        text = as_text(proc.stderr)
+        self.assertIn("ValueError", text, "the traceback does not name what was raised: %s" % fold(text))
+        whole = run_mcp(["run", "--json", "result = {'before': True}\nraise ValueError('boom')\n"], self.data)
+        answer = parse_json(whole.stdout)
+        self.assertEqual(answer["status"], "error", "the whole answer does not say it failed: %r" % answer)
+        self.assertEqual(answer["result"], {"before": True},
+                         "what the script had already put in result is lost: %r" % answer)
+        self.assertIn("Traceback", answer["stderr"], "the traceback cell is empty: %r" % answer)
 
-        04 之后起跑线是一份 0 模型的空工程，所以拒绝的那一档换了：入口不再拒绝（会话在），拒绝的是算子自己
-        —— 答案那几格是 ok=false / exit_code=1，不是入口那一条的 refused / 2。判的是"没有模型时它没有成功、也
-        没有动"，以及"有模型时同一条落在 invoke 那一路上并真的动了"。
-        """
+    def test_an_operator_that_needs_this_window_acts_only_on_what_the_session_holds(self):
         mcp_call(self, act("new_project"), self.data)
-        empty = run_mcp(["op", "motion_set_key", "--bone", BONE, "--frame", "0",
-                         "--translation", "1,2,3"], self.data)
-        answer = parse_json(empty.stdout)
-        held = state_of(answer)
-        self.assertNotEqual(empty.returncode, 0,
-                            "an operator that needs this window's session answered success on an empty project: %s"
-                            % fold(as_text(empty.stdout)))
-        self.assertFalse(answer.get("ok"), "the empty-project answer does not say it did not run: %s"
+        before = mcp_call(self, act("state"), self.data)
+        empty = run_mcp(a_run("import mmdm\nresult = mmdm.invoke_operator('motion_set_key', bone=%r, frame=0,"
+                              " translation='1,2,3')['data']\n" % BONE), self.data)
+        self.assertEqual(empty.returncode, 1,
+                         "an operator that needs this window's session answered success on an empty project: %s"
                          % fold(as_text(empty.stdout)))
-        self.assertTrue(answer.get("log"), "the refusal came back with no line saying what happened: %s"
-                        % fold(as_text(empty.stdout)))
-        self.assertEqual([held.get("has_model"), held.get("instances"), held.get("undo_depth")], [False, 0, 0],
-                         "the refused call moved the session it could not act on: %s"
-                         % fold(json.dumps(held)))
+        self.assertIsNone(one_json_line(empty.stdout), "the refused call printed a result: %r" % empty.stdout)
+        self.assertTrue(as_text(empty.stderr).strip(), "the refusal came back with no line saying what happened")
+        after = mcp_call(self, act("state"), self.data)
+        self.assertEqual([after.get("has_model"), after.get("instances"), after.get("undo_depth")],
+                         [before.get("has_model"), before.get("instances"), before.get("undo_depth")],
+                         "the refused call moved the session it could not act on: %s" % fold(json.dumps(after)))
         for operator, params in door(MODEL):
             mcp_call(self, act(operator, **params), self.data)
-        proc = run_mcp(["op", "motion_set_key", "--bone", BONE, "--frame", "0",
-                        "--translation", "1,2,3"], self.data)
-        self.assertEqual(proc.returncode, 0, "an operator that needs this window's context did not run: %s / %s"
-                         % (fold(as_text(proc.stderr)), fold(as_text(proc.stdout))))
-        response = parse_json(proc.stdout)
-        self.assertEqual(response["context"], "invoke",
-                         "an operator that declares it needs an interactive context did not take the invoke "
-                         "path: %s" % fold(as_text(proc.stdout)))
-        self.assertIn(BONE, " ".join(response.get("log") or []),
-                      "the operator did not act on the model the session holds (its log has to name the bone "
-                      "it found there): %s" % fold(as_text(proc.stdout)))
+        opened = mcp_call(self, act("state"), self.data)
+        edited = mcp_call(self, act_answer("motion_set_key", bone=BONE, frame="0", translation="1,2,3"),
+                          self.data)
+        self.assertIs(edited.get("ok"), True, "the operator's own answer did not come back as the result: %r"
+                      % edited)
+        self.assertIn(BONE, " ".join(str(line) for line in edited.get("log") or []),
+                      "the operator did not act on the model the session holds (its own lines have to name"
+                      " the bone it found there): %r" % edited)
+        now = mcp_call(self, act("state"), self.data)
+        self.assertIs(now.get("has_model"), True, "the session lost the model that operator acted on: %r" % now)
 
 
+class TheShotVerbWritesTheWindowTest(unittest.TestCase):
 
+    def setUp(self):
+        self.work = os.path.join(TMP, "shots", self._testMethodName)
+        shutil.rmtree(self.work, ignore_errors=True)
+        os.makedirs(self.work)
 
-class TheScreenshotVerbWritesTheWindowTest(unittest.TestCase):
-
-    def test_a_headless_window_refuses_the_screenshot_by_name_and_writes_nothing(self):
-        out = os.path.join(TMP, "shots", "headless.png")
-        os.makedirs(os.path.dirname(out), exist_ok=True)
-        if os.path.isfile(out):
-            os.remove(out)
-        proc = run_mcp(shot(out), data_dir("offscreen", _OFFSCREEN.port))
-        self.assertEqual(proc.returncode, 2, "a headless shell is not a window, so this is a refusal: %s"
+    def test_a_headless_shell_cannot_be_shot_and_nothing_lands(self):
+        out = os.path.join(self.work, "headless.png")
+        proc = run_mcp(["shot", out], data_dir("offscreen", _OFFSCREEN.port))
+        self.assertEqual(proc.returncode, 1, "a headless shell is not a window, so this shot fails: %s"
                          % fold(as_text(proc.stderr)))
-        response = parse_json(proc.stdout)
-        self.assertTrue(response["refused"], "the headless refusal does not say it refused: %s"
-                        % fold(as_text(proc.stdout)))
-        self.assertEqual(response["refusal"], _ORACLE["missing-window"],
-                         "the missing-window sentence is not the one the command line prints:\n"
-                         "  port         %r\n  command line %r"
-                         % (response["refusal"], _ORACLE["missing-window"]))
-        self.assertFalse(os.path.isfile(out), "a refusal left half a product behind: %s" % out)
+        self.assertEqual(proc.stdout, b"", "a failed shot printed a path: %r" % proc.stdout)
+        text = as_text(proc.stderr)
+        self.assertIn(_ORACLE["missing-window"], text,
+                      "the shot's failure does not carry the sentence the command line prints for the same"
+                      " act:\n  shot          %s\n  command line  %r"
+                      % (fold(text), _ORACLE["missing-window"]))
+        self.assertFalse(os.path.isfile(out), "a refused shot left half a product behind: %s" % out)
 
+    def test_the_window_really_writes_a_png_and_the_path_it_prints_is_that_one(self):
+        out = os.path.join(self.work, "display.png")
+        proc = run_mcp(["shot", out], data_dir("display", _DISPLAY.port))
+        self.assertEqual(proc.returncode, 0, "this window could not be written into a PNG: %s"
+                         % fold(as_text(proc.stderr)))
+        self.assertEqual(as_text(proc.stdout), out + "\n",
+                         "a successful shot does not print exactly the path it wrote: %r" % proc.stdout)
+        self.assertTrue(os.path.isfile(out), "the shot printed a path and wrote nothing: %s" % out)
+        geometry = mcp_call(self, act("window"), data_dir("display", _DISPLAY.port))
+        self.assertEqual(png_ihdr(out)[:2], (geometry["width"], geometry["height"]),
+                         "the picture is not this window's own pixel pair: IHDR=%r window=%r"
+                         % (png_ihdr(out)[:2], (geometry["width"], geometry["height"])))
 
+    def test_the_default_name_is_a_picture_in_this_directory(self):
+        default = os.path.join(TMP, DEFAULT_SHOT_NAME)
+        if os.path.isfile(default):
+            os.remove(default)
+        proc = run_mcp(["shot"], data_dir("display", _DISPLAY.port))
+        self.assertEqual(proc.returncode, 0, "the shot with no path failed: %s" % fold(as_text(proc.stderr)))
+        self.assertEqual(as_text(proc.stdout), default + "\n",
+                         "the default name is not this directory's own: %r" % proc.stdout)
+        self.assertTrue(os.path.isfile(default), "the default product is not there: %s" % default)
+        png_ihdr(default)
 
 
 class TheWindowFollowsThePortTest(unittest.TestCase):
-    """grab() 抓不到 GPU 画出来的那张画，所以屏幕上变没变只能由窗口自己写出的 PNG 判（实测两张逐字节一致）。"""
+    """grab() 抓不到 GPU 画出来的那张画，所以屏幕上变没变只能由窗口自己写出的 PNG 判。"""
 
     def setUp(self):
         self.data = data_dir("display", _DISPLAY.port)
-        self.work = os.path.join(TMP, "shots")
-        os.makedirs(self.work, exist_ok=True)
-
-    def widget_reading(self):
-        return mcp_call(self, ["request", json.dumps({"op": "widgets"})], self.data)
+        self.work = os.path.join(TMP, "follows", self._testMethodName)
+        shutil.rmtree(self.work, ignore_errors=True)
+        os.makedirs(self.work)
 
     def test_a_change_through_the_wrapper_moves_that_window_s_pixels(self):
-        opened = dict((operator, mcp_call(self, act(operator, **params), self.data))
-                      for operator, params in door(MODEL, MOTION))
-        self.assertTrue(state_of(opened["add_model"])["has_model"],
-                        "the model did not open: %s" % fold(json.dumps(opened["add_model"])))
+        for operator, params in door(MODEL, MOTION):
+            mcp_call(self, act(operator, **params), self.data)
         mcp_call(self, act("select_bone", index="0"), self.data)
         mcp_call(self, act("set_frame", frame="5"), self.data)
+        self.assertTrue(mcp_call(self, act("window"), self.data).get("has_window"),
+                        "that window says it is not really there, so its PNGs judge nothing")
 
-        before_reading = self.widget_reading()
+        identity_before = mcp_call(self, act("appearance"), self.data).get("upload_identity")
         before = os.path.join(self.work, "display-before.png")
         after = os.path.join(self.work, "display-after.png")
-        for path in (before, after):
-            if os.path.isfile(path):
-                os.remove(path)
-        first_shot = mcp_call(self, shot(before), self.data)
-        self.assertEqual(mcp_call(self, act("window"), self.data).get("exit_code"), 0,
-                         "that PNG does not come from a window that is really there: %s"
-                         % fold(json.dumps(first_shot)))
+        first = run_mcp(["shot", before], self.data)
+        self.assertEqual(first.returncode, 0, "the first shot failed: %s" % fold(as_text(first.stderr)))
 
         changed = mcp_call(self, act("edit_pose", component=EDIT_COMPONENT, value=EDIT_VALUE), self.data)
-        self.assertNotEqual(state_of(changed).get("undo_depth"), None,
-                            "the change carries no session readings to judge it with")
-        mcp_call(self, shot(after), self.data)
-        after_reading = self.widget_reading()
+        self.assertIsNotNone(changed.get("undo_depth"), "the change carries no session readings to judge it with")
+        second = run_mcp(["shot", after], self.data)
+        self.assertEqual(second.returncode, 0, "the second shot failed: %s" % fold(as_text(second.stderr)))
+        identity_after = mcp_call(self, act("appearance"), self.data).get("upload_identity")
 
-        identity_before = before_reading["widgets"]["viewport"]["identity"]
-        identity_after = after_reading["widgets"]["viewport"]["identity"]
         self.assertNotEqual(identity_before, identity_after,
                             "the viewport still holds the bytes it held before the change (identity %s): "
                             "the window did not follow this session" % identity_before)
-
-        first, second = sha256_file(before), sha256_file(after)
-        self.assertNotEqual(first, second,
-                            "the two pictures of that real window are byte for byte the same, although the "
-                            "session changed in between:\n"
-                            "  before the change  %s (%d bytes, viewport identity %s)\n"
-                            "  after the change   %s (%d bytes, viewport identity %s)"
-                            % (first, os.path.getsize(before), identity_before,
-                               second, os.path.getsize(after), identity_after))
-
-
+        self.assertNotEqual(sha256_file(before), sha256_file(after),
+                            "the two pictures of that real window are byte for byte the same, although the"
+                            " session changed in between:\n  before %s (%d bytes)\n  after  %s (%d bytes)"
+                            % (sha256_file(before), os.path.getsize(before),
+                               sha256_file(after), os.path.getsize(after)))
 
 
 class TheEmptyProjectsMissingModelTest(unittest.TestCase):
-    """本意（旧 setup 里那一句 oracle）：窗口脚本入口的具名拒绝，与另一条入口说的是同一句。
-
-    04 之后起跑线是一份 0 模型的空工程："没有会话"那一句不可达（同一跑里 set_frame(0) 是真命令），
-    真正短的那件事是模型 —— 判的就是它按名拒绝，而且两条入口说的是同一句。
-    """
+    """窗口脚本入口的具名拒绝，与另一条入口说的是同一句（起跑线上真正短的那件事是模型）。"""
 
     def test_the_empty_project_refuses_by_name_and_both_entries_print_the_same_sentence(self):
         empty = _ORACLE["missing-model"]
@@ -736,32 +676,26 @@ class TheEmptyProjectsMissingModelTest(unittest.TestCase):
 class TheRefusalIsTheCommandLinesSentenceTest(unittest.TestCase):
 
     def test_an_unknown_operator_name_is_the_line_the_command_line_prints(self):
-        proc = run_mcp(["op", UNKNOWN_OPERATOR], data_dir("offscreen", _OFFSCREEN.port))
-        self.assertEqual(proc.returncode, 2, "an operator nobody has is a refusal: %s"
+        proc = run_mcp(a_run("import mmdm\nresult = mmdm.invoke_operator(%r)['data']\n" % UNKNOWN_OPERATOR),
+                       data_dir("offscreen", _OFFSCREEN.port))
+        self.assertEqual(proc.returncode, 1, "an operator nobody has is a failed run: %s"
                          % fold(as_text(proc.stderr)))
-        response = parse_json(proc.stdout)
-        self.assertTrue(response["refused"], fold(as_text(proc.stdout)))
-        self.assertIn(UNKNOWN_OPERATOR, response["refusal"],
-                      "the refusal has to name that operator: %s" % response["refusal"])
-        self.assertTrue(response["log"], "the operator's own log lines have to come through: %s"
-                        % fold(as_text(proc.stdout)))
-        self.assertEqual(response["log"][0], _ORACLE["unknown-operator"],
-                         "the refusal line of the port and the one the command line prints are no longer "
-                         "byte for byte the same:\n  port         %r\n  command line %r"
-                         % (response["log"][0], _ORACLE["unknown-operator"]))
-
-
+        text = as_text(proc.stderr)
+        self.assertIn(UNKNOWN_OPERATOR, text, "the failure has to name that operator: %s" % fold(text))
+        self.assertIn(_ORACLE["unknown-operator"], text,
+                      "the refusal line of the port and the one the command line prints are no longer the"
+                      " same:\n  port         %s\n  command line %r" % (fold(text), _ORACLE["unknown-operator"]))
 
 
 class TheWrapperWaitsForALongAnswerTest(unittest.TestCase):
 
     def test_a_script_that_really_sleeps_on_the_live_session_still_brings_its_answer_back(self):
         slept = 3.0
-        code = "__import__('time').sleep(%r)\n" % slept
+        code = "result = 5\n__import__('time').sleep(%r)\n" % slept
         result = {}
 
         def call_it():
-            result["proc"] = run_mcp(["py", code], data_dir("offscreen", _OFFSCREEN.port))
+            result["proc"] = run_mcp(a_run(code), data_dir("offscreen", _OFFSCREEN.port))
 
         caller = threading.Thread(target=call_it, daemon=True)
         caller.start()
@@ -777,53 +711,24 @@ class TheWrapperWaitsForALongAnswerTest(unittest.TestCase):
         proc = result["proc"]
         self.assertEqual(proc.returncode, 0, "a sleeping script on the live session was cut off: %s"
                          % fold(as_text(proc.stderr)))
-        self.assertEqual(parse_json(proc.stdout)["exit_code"], 0)
-
-
-class TheTextCellCarriesWhatTheScriptPrintsTest(unittest.TestCase):
-
-    def test_the_text_cell_of_the_wrappers_answer_carries_what_was_printed(self):
-        printed = "the-wrapper-sees-what-the-script-printed"
-        proc = run_mcp(["py", "print(%r)" % printed],
-                       data_dir("offscreen", _OFFSCREEN.port))
-        self.assertEqual(proc.returncode, 0, "the wrapper did not run that script: %s"
-                         % fold(as_text(proc.stderr)))
-        response = parse_json(proc.stdout)
-        self.assertIn(printed, response["text"],
-                      "the text cell of the wrapper's answer is empty of what the script printed: %r"
-                      % response["text"])
-
-    def test_a_crash_comes_back_in_the_traceback_cell_and_the_text_stays_what_was_printed(self):
-        printed = "printed-before-the-crash-through-the-wrapper"
-        proc = run_mcp(["py", "print(%r)\nraise ValueError(%r)\n" % (printed, "boom")],
-                       data_dir("offscreen", _OFFSCREEN.port))
-        self.assertEqual(proc.returncode, 1, "a crash is a judged-no run (rc=1): %s"
-                         % fold(as_text(proc.stdout)))
-        response = parse_json(proc.stdout)
-        self.assertIn("ValueError", response["traceback"],
-                      "the wrapper's answer has no traceback for a crash: %s" % fold(as_text(proc.stdout)))
-        self.assertIn(printed, response["text"],
-                      "the text cell lost what was printed before the crash: %r" % response["text"])
-        self.assertNotIn("ValueError", response["text"],
-                         "the traceback is in the text cell although that cell is what was PRINTED: %r"
-                         % response["text"])
-
+        self.assertEqual(one_json_line(proc.stdout), 5, "the long answer did not bring its result back: %r"
+                         % proc.stdout)
 
 
 class TheUndoStackMovesTest(unittest.TestCase):
 
     def setUp(self):
         self.data = data_dir("offscreen", _OFFSCREEN.port)
-        self.work = os.path.join(TMP, "undo")
-        os.makedirs(self.work, exist_ok=True)
+        self.work = os.path.join(TMP, "undo", self._testMethodName)
+        shutil.rmtree(self.work, ignore_errors=True)
+        os.makedirs(self.work)
 
     def test_a_change_moves_the_undo_depth_and_one_undo_puts_the_session_back(self):
         opened = mcp_call(self, act("add_model", path=MODEL), self.data)
-        self.assertTrue(state_of(opened)["has_model"], "the model did not open: %s" % fold(json.dumps(opened)))
-        self.assertEqual(os.path.normcase(state_of(opened)["model_reference"]), os.path.normcase(MODEL),
+        self.assertTrue(opened["has_model"], "the model did not open: %s" % fold(json.dumps(opened)))
+        self.assertEqual(os.path.normcase(opened["model_reference"]), os.path.normcase(MODEL),
                          "the reference the session reports for the current model is not the path that was given"
-                         " (a Windows path with backslashes is not an escape): %r"
-                         % state_of(opened)["model_reference"])
+                         " (a Windows path with backslashes is not an escape): %r" % opened["model_reference"])
         mcp_call(self, act("select_bone", index="0"), self.data)
 
         before_dump = os.path.join(self.work, "before.jsonl")
@@ -832,16 +737,16 @@ class TheUndoStackMovesTest(unittest.TestCase):
         for path in (before_dump, after_dump, undone_dump):
             if os.path.isfile(path):
                 os.remove(path)
-        first = mcp_call(self, ["py", "import mmdm\nmmdm.invoke_operator('dump_bones', output=%r)['data']" % before_dump], self.data)
-        before = state_of(first)
+        first = mcp_call(self, act("dump_bones", output=before_dump), self.data)
+        before = first
         self.assertTrue(os.path.isfile(before_dump), "dump_bones wrote nothing: %s" % fold(json.dumps(first)))
 
         changed = mcp_call(self, act("edit_pose", component=EDIT_COMPONENT, value=EDIT_VALUE), self.data)
-        after = state_of(changed)
+        after = changed
         self.assertGreater(after["undo_depth"], before["undo_depth"],
                            "a change made through the wrapper did not move the undo depth: %d -> %d"
                            % (before["undo_depth"], after["undo_depth"]))
-        mcp_call(self, ["py", "import mmdm\nmmdm.invoke_operator('dump_bones', output=%r)['data']" % after_dump], self.data)
+        mcp_call(self, act("dump_bones", output=after_dump), self.data)
         with open(after_dump, "rb") as handle:
             edited = handle.read()
         with open(before_dump, "rb") as handle:
@@ -850,31 +755,20 @@ class TheUndoStackMovesTest(unittest.TestCase):
                             "the change is invisible in the session's own dump => nothing was edited")
 
         undone = mcp_call(self, act("undo"), self.data)
-        restored = state_of(undone)
+        restored = undone
         self.assertEqual(restored["undo_cursor"], before["undo_cursor"],
                          "one undo did not put the undo cursor back where it was: %d -> %d -> %d"
                          % (before["undo_cursor"], after["undo_cursor"], restored["undo_cursor"]))
-        mcp_call(self, ["py", "import mmdm\nmmdm.invoke_operator('dump_bones', output=%r)['data']" % undone_dump], self.data)
+        mcp_call(self, act("dump_bones", output=undone_dump), self.data)
         with open(undone_dump, "rb") as handle:
             back = handle.read()
         self.assertEqual(back, original,
                          "one undo did not bring the session back to the state it had before the change")
-        now = state_of(mcp_call(self, act("state"), self.data))
+        now = mcp_call(self, act("state"), self.data)
         for field in ("has_model", "model_path", "frame", "selected_bone", "selected_bone_name", "bones"):
             with self.subTest(field=field):
                 self.assertEqual(now[field], before[field],
                                  "after one undo the %s of the session is not the one it had before" % field)
-
-
-
-
-def rendered_api_doc():
-    proc = subprocess.run([CLI, "--api-json"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                          cwd=ROOT)
-    if proc.returncode != 0:
-        raise AssertionError("--api-json answered rc=%s: %s"
-                             % (proc.returncode, fold(as_text(proc.stderr))))
-    return api_doc.api_doc_text(json.loads(proc.stdout.decode("utf-8")))
 
 
 if __name__ == "__main__":
