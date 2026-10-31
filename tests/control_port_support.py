@@ -248,6 +248,7 @@ def exchange(port, payload, half_close=False):
 # 新形状的五格：一条请求一条答案，格子恒定（没有东西时 result 是 {}，其余三格是空串）
 SCRIPT_ANSWER_FIELDS = ("status", "result", "stdout", "stderr", "message")
 RUN_SCRIPT = "run_script"
+KILL = "kill"
 
 
 def ask_the_wire(port, request):
@@ -267,6 +268,16 @@ def a_run_request(code):
 def run_code(port, code):
     """The one verb this layer speaks: run this code on the session, hand back the five cells."""
     return ask_the_wire(port, a_run_request(code))
+
+
+def a_kill_request():
+    """The other request this layer speaks: it carries nothing at all."""
+    return {"type": KILL}
+
+
+def kill_the_wire(port):
+    """Stop what is running and hand back the same five cells (the kill round trip)."""
+    return ask_the_wire(port, a_kill_request())
 
 
 def send_and_stay_silent(port, body):

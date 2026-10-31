@@ -82,7 +82,7 @@ PortOutcome ControlPort::Impl::do_quit(const PendingRequest &item, ControlFacts 
     }
     quit_requested.store(true);
     const ClearedWork work = clear_the_running_one_and_the_queue(
-        "the host was asked by name to exit and cleared the queue before this request ran", facts);
+        "the host was asked by name to exit and cleared the queue before this request ran", ScriptKiller::Quit, facts);
     outcome.text =
         "control_port: quit ran: this host was asked by name to go down, so this answer goes out and "
         "then the host exits" +
@@ -92,7 +92,8 @@ PortOutcome ControlPort::Impl::do_quit(const PendingRequest &item, ControlFacts 
     return outcome;
 }
 
-ClearedWork ControlPort::Impl::clear_the_running_one_and_the_queue(const std::string &why, ControlFacts *facts) {
+ClearedWork ControlPort::Impl::clear_the_running_one_and_the_queue(const std::string &why, ScriptKiller killer,
+                                                                   ControlFacts *facts) {
     ClearedWork work;
     std::deque<PendingRequest> cleared;
     {
@@ -119,11 +120,23 @@ ClearedWork ControlPort::Impl::clear_the_running_one_and_the_queue(const std::st
         mmdm::gui::AppSession *session = session_for_cancel.load();
         if (session != nullptr)
             session->request_export_cancel();
-        if (work.interrupted)
+        if (work.interrupted) {
+            {
+                std::lock_guard<std::mutex> lock(mutex);
+                killed_by = killer;
+            }
             mmdm::interrupt_running_script();
+        }
     }
 
     for (const PendingRequest &queued : cleared) {
+        if (queued.code_request) {
+            ScriptAnswer dropped;
+            dropped.ok = false;
+            dropped.message = the_dropped_from_the_queue_line(killer);
+            deliver_on_wire(queued.sequence, script_answer_json(dropped) + std::string(1, '\0'));
+            continue;
+        }
         PortOutcome refused;
         refused.op = queued.op;
         refused.context = "execute";
@@ -143,8 +156,8 @@ ClearedWork ControlPort::Impl::clear_the_running_one_and_the_queue(const std::st
 }
 
 PortOutcome ControlPort::Impl::do_kill(const PendingRequest &item, ControlFacts *facts) {
-    const ClearedWork work =
-        clear_the_running_one_and_the_queue("a kill cleared the queue before this request ran", facts);
+    const ClearedWork work = clear_the_running_one_and_the_queue("a kill cleared the queue before this request ran",
+                                                                 ScriptKiller::Kill, facts);
     PortOutcome outcome;
     outcome.op = item.op;
     outcome.context = "execute";
@@ -250,6 +263,10 @@ void ControlPort::Impl::run_the_code_request(const PendingRequest &item) {
     if (code_interpreter == nullptr)
         code_interpreter.reset(new mmdm::ScriptInterpreter());
     set_session_access(session_access);
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        killed_by = ScriptKiller::Nobody;
+    }
     mmdm::ScriptReport report;
     {
         const BusyFlag busy_here(&busy);
@@ -266,7 +283,13 @@ void ControlPort::Impl::run_the_code_request(const PendingRequest &item) {
         if (report.ran && named)
             window->show_the_session_now();
     }
-    finish_a_code_request(item, script_answer_json(script_answer_of(report)) + std::string(1, '\0'));
+    ScriptAnswer answer = script_answer_of(report);
+    if (report.interrupted) {
+        std::lock_guard<std::mutex> lock(mutex);
+        answer.ok = false;
+        answer.message = the_interrupted_line(killed_by);
+    }
+    finish_a_code_request(item, script_answer_json(answer) + std::string(1, '\0'));
 }
 
 void ControlPort::Impl::answer_a_new_request_error(unsigned long long sequence, const std::string &message) {
@@ -274,6 +297,35 @@ void ControlPort::Impl::answer_a_new_request_error(unsigned long long sequence, 
     answer.ok = false;
     answer.message = message;
     deliver_on_wire(sequence, script_answer_json(answer) + std::string(1, '\0'));
+}
+
+void ControlPort::Impl::answer_a_kill(const PendingRequest &item) {
+    ControlFacts facts;
+    const ClearedWork work =
+        clear_the_running_one_and_the_queue("a kill cleared the queue", ScriptKiller::Kill, &facts);
+    ScriptAnswer answer;
+    answer.ok = work.victim.active;
+    if (work.victim.active) {
+        answer.message =
+            "a kill stopped the request that was running" +
+            (work.interrupted ? std::string(", raising one interpreter interrupt for it")
+                              : std::string("; it was not running Python, so no interpreter interrupt was raised "
+                                            "and a cancellable long task was asked to cancel itself")) +
+            (work.cleared == 0
+                 ? std::string("; nothing was waiting behind it")
+                 : ("; " + std::to_string(work.cleared) +
+                    " request(s) waiting behind it were dropped from the queue and answered by name (nothing was "
+                    "run for them)"));
+    } else {
+        answer.message =
+            "nothing was running to kill" +
+            (work.cleared == 0
+                 ? std::string(", and nothing was waiting in the queue")
+                 : ("; the " + std::to_string(work.cleared) +
+                    " request(s) waiting in the queue were dropped from it and answered by name (nothing was run "
+                    "for them)"));
+    }
+    deliver_on_wire(item.sequence, script_answer_json(answer) + std::string(1, '\0'));
 }
 
 void ControlPort::Impl::hand_a_new_request_over(const std::string &text, bool overflow, const PendingRequest &item) {
@@ -291,12 +343,21 @@ void ControlPort::Impl::hand_a_new_request_over(const std::string &text, bool ov
         return;
     }
     const JsonValue *type = member_of(root, "type");
-    if (type == nullptr || type->kind != JsonValue::Kind::String || type->text != "run_script") {
+    if (type == nullptr || type->kind != JsonValue::Kind::String) {
         std::string named = "(nothing)";
         if (type != nullptr)
             named = type->kind == JsonValue::Kind::String ? type->text : std::string("(not a string)");
         answer_a_new_request_error(item.sequence,
-                                   "no request type named '" + named + "' (this port serves: run_script)");
+                                   "no request type named '" + named + "' (this port serves: run_script / kill)");
+        return;
+    }
+    if (type->text == "kill") {
+        answer_a_kill(item);
+        return;
+    }
+    if (type->text != "run_script") {
+        answer_a_new_request_error(item.sequence,
+                                   "no request type named '" + type->text + "' (this port serves: run_script / kill)");
         return;
     }
     const JsonValue *code = member_of(root, "code");
