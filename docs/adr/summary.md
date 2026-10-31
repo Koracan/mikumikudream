@@ -42,3 +42,4 @@
 - [0038](0038-an-edit-that-misses-physics-keeps-the-world.md)：没碰到物理的编辑留住世界，判定由物理层的闭包回答
 - [0039](0039-the-frame-cache-forgets-one-model.md)：帧缓存仍是一帧一条，失效逐模型；碰到物理时整条作废，命中不当世界
 - [0040](0040-a-write-back-carries-with-its-own-pose.md)：写回行记着它算出来的那份姿态，换了一份姿态就按刚性增量搬过去
+- [0041](0041-a-drag-pushes-the-world.md)：拖动推着世界走，姿态通道只在世界被摆一遍的那一刻前进
