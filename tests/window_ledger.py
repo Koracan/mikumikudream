@@ -887,6 +887,17 @@ WINDOW_COLD_START_BUDGETS = {
         " ($MMDM_ROW_MODEL_EVERY_ASK_BUILDS / $MMDM_ROW_MODEL_KEY_IS_THE_MERGED_VERSION); both are gone from the"
         " product (ticket 02), so their launches went with them. The two-model project is written by the command"
         " line program, which costs this row no window"),
+    "test_370_the_line_and_the_indicator": (1, "the three boxes of the row the selection stands on: ONE launch,"
+        " and it is the whole module. One real-display window opens the fixtures, clicks the root row so the"
+        " selection stands on it, reads the expander's cell / the name / the selection's line out of that live"
+        " widget, then presses the same row's expander cell three times and reads the two counters after each -"
+        " the geometry a style lays out and a control paints exists nowhere on a host with no window, and a"
+        " press on a cell is that widget's own hit path. Every expected value is a cell the product reports, so"
+        " this row pays for one window and nothing else"),
+    "test_371_the_forged_boxes_go_red": (1, "the counter-proof of the two judgements of test_370: ONE launch,"
+        " because the clean reading it doctors is a real window's (a forged control would prove nothing about"
+        " what 370 reads). Every arm after the control is arithmetic over a copy of that reading and starts no"
+        " window at all"),
 }
 
 WINDOWLESS_HOST_MODULES = {
@@ -1558,6 +1569,13 @@ WINDOW_HOST_REASONS = {
         " every picture) and one offscreen window is the host whose gate refuses gpu, whose own release line then"
         " says nothing was ever built. The third arm is a background host (mmdm.exe), which costs this row no"
         " window",
+    "test_370_the_line_and_the_indicator": "[window-run] what it judges is a live widget's own geometry: where the"
+        " style puts the expander's cell, where the name starts and where the selection's line is drawn, plus a"
+        " press on that cell going through the control's own hit path. A host with no window has no style, no"
+        " layout and no press, so none of those four boxes nor either counter exists there",
+    "test_371_the_forged_boxes_go_red": "[window-run] its control arm is a real window's own reading (the boxes and"
+        " the counters test_370 reads), because a forged control would prove nothing about what test_370 measures:"
+        " the one launch is that reading, and every doctored arm is arithmetic over a copy of it",
 }
 
 # 数窗口冷启的钩子按可执行文件名认，不依赖 PATH 与环境变量，任何机器上数的是同一件事
