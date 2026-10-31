@@ -189,10 +189,10 @@ def measure():
         reading["digest_before"] = frame_digest(host, label + " before the edit")
         reading["bytes_before"] = upload_bytes(host, label + " before the edit")
         reading["before_again"] = ask(host, "model_usage")
-        beat = host.ask_json({"op": "run_script", "script": "import mmdm\n" + edit_line(SECOND_IDENTITY)})
-        if beat.get("refused") or not beat.get("ok"):
+        beat = run_code(host.port, "import mmdm\n" + edit_line(SECOND_IDENTITY))
+        if beat.get("status") != "ok":
             raise AssertionError("%s: the edit this run writes was refused: %s"
-                                 % (label, fold(beat.get("refusal") or json.dumps(beat))))
+                                 % (label, fold(beat.get("message") or json.dumps(beat))))
         reading["after_edit"] = ask(host, "model_usage")
         reading["digest_after_edit"] = frame_digest(host, label + " after the edit")
         step = ask(host, "undo")

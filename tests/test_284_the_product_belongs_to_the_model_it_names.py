@@ -31,7 +31,6 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 import fixture_bytes as fb  # noqa: E402
 import hashing  # noqa: E402
 from door_support import door  # noqa: E402
-from test_253_the_current_model_is_a_cell_that_already_exists import identity_at  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 from control_port_support import run_code  # noqa: E402
 
@@ -94,6 +93,15 @@ def model_name_of(data):
 
 def ask(port, operator, **params):
     return run_operator(port, operator, params)
+
+
+def identity_at(port, position):
+    answer = run_operator(port, "state")
+    order = (answer.get("data") or {}).get("model_order") or []
+    if position >= len(order):
+        raise AssertionError("the scene's order cell holds %d identities %r, and this call names position %d"
+                             % (len(order), order, position))
+    return order[position]
 
 
 def text_of(answer):
