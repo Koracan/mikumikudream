@@ -43,7 +43,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from control_port_support import Port, fold  # noqa: E402
+from control_port_support import Port, fold, run_code  # noqa: E402
 from door_support import door_script  # noqa: E402
 from test_293_the_offscreen_pictures_keep_their_device import (  # noqa: E402
     CELL,
@@ -53,6 +53,7 @@ from test_293_the_offscreen_pictures_keep_their_device import (  # noqa: E402
     one_more_of,
     out_path,
     pictures_until_the_size_changes,
+    ran,
     reading_of,
     run_operator,
     run_problems,
@@ -96,13 +97,13 @@ class ANewSizeRebuildsTheTargetAndKeepsTheGeometryTest(unittest.TestCase):
         if cls.port.port is None:
             raise AssertionError("the real-display window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
-        loaded = cls.port.ask_json({"op": "run_script", "script": "import mmdm\n" + door_script(MODEL, MOTION)
-                                    + "mmdm.invoke_operator('set_frame', frame=%d)\n" % FRAME})
-        if not (loaded or {}).get("ok"):
+        loaded = run_code(cls.port.port, "import mmdm\n" + door_script(MODEL, MOTION)
+                          + "mmdm.invoke_operator('set_frame', frame=%d)\n" % FRAME)
+        if not ran(loaded):
             raise AssertionError("the fixture never got loaded, so every arm below spins on nothing: %s"
                                  % fold(str(loaded), 700))
         turned = run_operator(cls.port, "render_display", {"gizmo": "off", "grid": "off", "axes": "off"})
-        if (turned or {}).get("exit_code") != 0:
+        if not ran(turned):
             raise AssertionError("the three overlay switches could not be turned off, so each picture would"
                                  " carry the grid and the axes: %s" % fold(str(turned), 700))
         cls.before = [reading_of(cls.port, out_path("before-the-resize-%d.png" % index),
@@ -137,9 +138,9 @@ class ANewSizeRebuildsTheTargetAndKeepsTheGeometryTest(unittest.TestCase):
                              % ([picture["size"] for picture in sequence],))
 
     def test_the_resize_really_changed_the_size(self):
-        self.assertEqual((self.moved or {}).get("exit_code"), 0,
-                         "the divider call was refused, so nothing was resized: %s"
-                         % fold(str(self.moved), 700))
+        self.assertTrue(ran(self.moved),
+                        "the divider call was refused, so nothing was resized: %s"
+                        % fold(str(self.moved), 700))
         before, after = self.the_step_that_changed_the_size()
         print("[T294] the picture size went %r -> %r (%d picture(s) were taken after the divider)"
               % (before["size"], after["size"], len(self.after)))

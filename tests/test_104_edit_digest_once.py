@@ -14,10 +14,12 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import ground_truth                                   # noqa: E402
+from control_port_support import run_code             # noqa: E402
 from door_support import door_script                  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow   # noqa: E402
 
-PHASES_OP = "phases"
+STATE_READ = "\nresult = mmdm.invoke_operator('state')['data']\n"
+PHASES_READ = "import mmdm\nresult = mmdm.execute_operator('phases')['data']\n"
 DIGEST_PHASE = "edit_digest"
 ENCODE_PHASE = "motion_encode"
 REPLAY_PHASE = "evaluation_replay"
@@ -45,6 +47,15 @@ READ_BRACKET_BONE = 1
 EDIT_COMPONENT = "py"
 EDIT_VALUE = 12.3456789
 EDIT_VALUE_AGAIN = 12.3457789
+
+
+def ran(answer):
+    return answer.get("status") == "ok"
+
+
+def state_of(answer):
+    block = answer.get("result")
+    return block if isinstance(block, dict) else {}
 
 
 def fold(text, limit=1200):
@@ -110,13 +121,13 @@ class OneEditDigestsTheSameDataOnceTest(unittest.TestCase):
         cls.witness_brackets = {}
 
         answer = cls.run_command(door_script(cls.model, cls.motion))
-        if not answer.get("ok"):
+        if not ran(answer):
             raise AssertionError("the door did not open: %s" % fold(json.dumps(answer)))
         cls.run_command("mmdm.invoke_operator('select_bone', index=%d)['data']" % WARMED_BONE)
         answer = cls.run_command("mmdm.invoke_operator('set_frame', frame=%d)['data']" % WARM_FRAME)
-        if not answer.get("ok"):
+        if not ran(answer):
             raise AssertionError("the warm-up scrub did not run: %s" % fold(json.dumps(answer)))
-        cls.undo_depth_before_any_edit = int((answer.get("state") or {}).get("undo_depth") or 0)
+        cls.undo_depth_before_any_edit = int(state_of(answer).get("undo_depth") or 0)
 
         cls.brackets["no change"] = cls.bracket(
             "no change",
@@ -140,26 +151,24 @@ class OneEditDigestsTheSameDataOnceTest(unittest.TestCase):
 
 
     @classmethod
-    def ask(cls, request):
-        return cls.port.ask_json(request)
+    def run_command(cls, code):
+        return run_code(cls.port.port, "import mmdm\n" + code + STATE_READ)
 
     @classmethod
-    def run_command(cls, code):
-        return cls.ask({"op": "run_script", "script": "import mmdm\n" + code})
+    def state(cls):
+        return state_of(run_code(cls.port.port, "import mmdm\n" + STATE_READ))
 
     @classmethod
     def phases(cls):
-        block = cls.ask({"op": PHASES_OP})
-        answer = block.get(PHASES_OP)
-        return answer if isinstance(answer, dict) else {}
+        block = run_code(cls.port.port, PHASES_READ).get("result")
+        return block if isinstance(block, dict) else {}
 
     @classmethod
     def bracket(cls, label, code, wanted):
-        before_answer = cls.ask({"op": PHASES_OP})
-        before = before_answer.get(PHASES_OP) or {}
+        before_state = cls.state()
+        before = cls.phases()
         answer = cls.run_command(code)
-        after_answer = cls.ask({"op": PHASES_OP})
-        after = after_answer.get(PHASES_OP) or {}
+        after = cls.phases()
         delta = delta_of(before, after)
         record = {
             "label": label,
@@ -167,22 +176,19 @@ class OneEditDigestsTheSameDataOnceTest(unittest.TestCase):
             "answer": answer,
             "delta": delta,
             "wanted": wanted,
-            "duration_ms": answer.get("duration_ms"),
             "digest_calls": calls_of(delta, DIGEST_PHASE),
-            "undo_depth_before": int((before_answer.get("state") or {}).get("undo_depth") or 0),
-            "undo_depth_after": int((answer.get("state") or {}).get("undo_depth") or 0),
+            "undo_depth_before": int(before_state.get("undo_depth") or 0),
+            "undo_depth_after": int(state_of(answer).get("undo_depth") or 0),
         }
         print("[T104] bracket %s: %s" % (label, code.replace("\n", " | ")))
-        print("[T104]   duration_ms=%r queue.waited_ms=%r ok=%r refused=%r"
-              % (answer.get("duration_ms"), (answer.get("queue") or {}).get("waited_ms"),
-                 answer.get("ok"), answer.get("refused")))
+        print("[T104]   status=%r message=%r" % (answer.get("status"), answer.get("message")))
         for phase in (DIGEST_PHASE, ENCODE_PHASE, REPLAY_PHASE):
             reading = delta.get(phase) or {}
             print("[T104]   %-24s calls=%-4s ms=%s"
                   % (phase, reading.get(CALLS_KEY), reading.get(MS_KEY)))
         print("[T104]   undo_depth %d -> %d state.frame=%r"
               % (record["undo_depth_before"], record["undo_depth_after"],
-                 (answer.get("state") or {}).get("frame")))
+                 state_of(answer).get("frame")))
         return record
 
     @classmethod
@@ -200,7 +206,7 @@ class OneEditDigestsTheSameDataOnceTest(unittest.TestCase):
 
     @classmethod
     def printed(cls, answer, marker):
-        for line in (answer.get("text") or "").splitlines():
+        for line in (answer.get("stdout") or "").splitlines():
             if line.startswith(marker):
                 return json.loads(line[len(marker):])
         raise AssertionError("the script printed no %s line: %s" % (marker, fold(json.dumps(answer))))

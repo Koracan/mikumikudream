@@ -15,8 +15,8 @@ for _extra in (HERE, TOOLS):
         sys.path.insert(0, _extra)
 
 import hashing  # noqa: E402
+from control_port_support import run_code       # noqa: E402
 from test_13_gui_shell import gui_environment   # noqa: E402
-from test_92_control_port import Port           # noqa: E402
 
 import tmp_root                                 # noqa: E402
 
@@ -97,8 +97,27 @@ def step_pair(text, key):
         return (None, None)
 
 
+def result_of(answer):
+    block = answer.get("result") if isinstance(answer, dict) else None
+    return block if isinstance(block, dict) else {}
+
+
+def ran(answer):
+    return answer.get("status") == "ok"
+
+
+def state_of(answer):
+    state = result_of(answer).get("state")
+    return state if isinstance(state, dict) else {}
+
+
+def refused_of(answer):
+    refused = result_of(answer).get("refused")
+    return refused if isinstance(refused, dict) else {}
+
+
 def log_line(answer):
-    lines = answer.get("log")
+    lines = result_of(answer).get("account")
     if not isinstance(lines, list) or not lines:
         return ""
     return str(lines[-1])
@@ -144,11 +163,31 @@ def reset_lands_on_that_frame_problems(label, reset_sha, twin_sha):
 
 
 PORT_SCRIPT_HEAD = "import mmdm\nimport os\n"
+#   跑完之后的那一份会话状态由这次请求自己读进 result：不是另一条请求转手来的读数。
+STATE_READ = "\nresult = {'state': mmdm.invoke_operator('state')['data']}\n"
+#   一条动作在这里交回三样：它自己打的账行、它跑完之后的会话状态、以及它接住的拒绝（没有就是 None）。
+ACTION_CALL = (
+    "try:\n"
+    "    found = mmdm.invoke_operator(%(name)s, **%(params)s)\n"
+    "except BaseException as exc:\n"
+    "    refused = {'kind': type(exc).__name__, 'exit_code': getattr(exc, 'exit_code', None),\n"
+    "               'text': str(exc)}\n"
+    "    account = []\n"
+    "else:\n"
+    "    refused = None\n"
+    "    account = found['log']\n"
+    "result = {'refused': refused, 'account': account,\n"
+    "          'state': mmdm.invoke_operator('state')['data']}\n"
+)
 
 
 def run_port_script(port, code):
-    body = PORT_SCRIPT_HEAD + code + "\n"
-    return port.ask_json({"op": "run_script", "script": body})
+    return run_code(port.port, PORT_SCRIPT_HEAD + code + STATE_READ)
+
+
+def run_an_action(port, name, params=None):
+    return run_code(port.port, PORT_SCRIPT_HEAD + ACTION_CALL % {"name": repr(name),
+                                                                "params": repr(dict(params or {}))})
 
 
 

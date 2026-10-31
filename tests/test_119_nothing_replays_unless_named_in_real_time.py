@@ -27,6 +27,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+from control_port_support import run_code               # noqa: E402
 from door_support import door_script                     # noqa: E402
 from ground_truth import require_lamb, require_miku      # noqa: E402
 import hashing                                          # noqa: E402
@@ -46,7 +47,8 @@ DIGESTS_PER_NAMING_PAIR = 2
 DIGESTS_PER_NEW_VERSION = 1
 CALLS_KEY = "calls"
 MS_KEY = "ms"
-PHASES_OP = "phases"
+PHASES_READ = "import mmdm\nresult = mmdm.execute_operator('phases')['data']\n"
+STATE_READ = "\nresult = mmdm.invoke_operator('state')['data']\n"
 
 DEPTHS = (6, 300, 600)
 BONE = 0
@@ -62,6 +64,15 @@ EVIDENCE_MARK = "T119-EVIDENCE "
 EDIT_WITNESS_MARK = "T119-EDIT-WITNESS "
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 PRODUCT_CELLS = ("product_sha256", "product_bytes")
+
+
+def ran(answer):
+    return answer.get("status") == "ok"
+
+
+def state_of(answer):
+    block = answer.get("result")
+    return block if isinstance(block, dict) else {}
 
 
 def fold(text, limit=1200):
@@ -325,26 +336,22 @@ class Arm(object):
                                  % (preview, fold("\n".join(self.port.lines))))
         self.rows = []
 
-    def ask(self, request):
-        return self.port.ask_json(request)
-
     def run(self, lines):
         before = self.phases()
-        answer = self.ask({"op": "run_script", "script": "import mmdm\n" + "\n".join(lines)})
+        answer = run_code(self.port.port, "import mmdm\n" + "\n".join(lines) + "\n" + STATE_READ)
         after = self.phases()
-        row = {"kind": None, "frame": None, "lines": list(lines), "ok": answer.get("ok"),
-               "duration_ms": answer.get("duration_ms"), "state": answer.get("state") or {},
-               "text": answer.get("text") or "",
+        row = {"kind": None, "frame": None, "lines": list(lines), "ok": ran(answer),
+               "state": state_of(answer), "text": answer.get("stdout") or "",
                "replay": phase_delta(before, after, REPLAY_PHASE),
                "digest": phase_delta(before, after, DIGEST_PHASE)}
-        if not answer.get("ok"):
-            row["problem"] = fold(json.dumps({name: answer.get(name)
-                                              for name in ("refused", "refusal", "text", "traceback")}))
+        if not row["ok"]:
+            row["problem"] = fold(json.dumps({"message": answer.get("message"),
+                                              "stderr": answer.get("stderr")}))
         self.rows.append(row)
         return row
 
     def phases(self):
-        block = self.ask({"op": PHASES_OP}).get(PHASES_OP)
+        block = run_code(self.port.port, PHASES_READ).get("result")
         return block if isinstance(block, dict) else {}
 
     def close(self):
@@ -419,8 +426,8 @@ class TheSmallScriptInTheTwoPreviewsTest(unittest.TestCase):
                      arm["has_model"], (arm["opened"] or {}).get("frame"),
                      (arm["opened"] or {}).get("world_frame"), arm["end_frame"]))
             for row in arm["rows"]:
-                print("[T119]   %-8s frame %-5s ok=%-5s %-6s ms  %s"
-                      % (row["kind"], row["frame"], row["ok"], row["duration_ms"],
+                print("[T119]   %-8s frame %-5s ok=%-5s %s"
+                      % (row["kind"], row["frame"], row["ok"],
                          two_readings_text(REPLAY_PHASE, row["replay"],
                                            "the %s request" % row["kind"])))
             for step in arm["steps"]:

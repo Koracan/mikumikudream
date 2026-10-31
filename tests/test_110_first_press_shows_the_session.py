@@ -28,6 +28,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 from test_92_control_port import Port                 # noqa: E402
+from control_port_support import run_code             # noqa: E402
 from door_support import door_script                  # noqa: E402
 
 import hashing                                        # noqa: E402
@@ -37,7 +38,8 @@ TMP = tmp_root.tmp_dir("t110-first-press")
 
 # 截图的像素只有真窗口才有：offscreen 的空壳没有像素，那条命令按缺窗口具名拒绝
 DISPLAY_PLATFORM = "windows"
-WIDGETS_OP = "widgets"
+WIDGETS_READ = "import mmdm\nresult = mmdm.invoke_operator('widgets')['data']\n"
+STATE_READ = "\nresult = mmdm.invoke_operator('state')['data']\n"
 VIEWPORT_CELL = "viewport"
 HANDOVERS_CELL = "handovers"
 # 装载的同一条请求里把这一格声明成导出预览：实时预览下世界每按一次节拍就交给窗口一次，判据的前提就没了
@@ -69,6 +71,15 @@ BATCH_IDENTITY = re.compile(
 PNG_MAGIC = bytes([137, 80, 78, 71, 13, 10, 26, 10])
 
 
+def ran(answer):
+    return answer.get("status") == "ok"
+
+
+def state_of(answer):
+    block = answer.get("result")
+    return block if isinstance(block, dict) else {}
+
+
 def fold(text, limit=1200):
     joined = " / ".join(line.strip() for line in (text or "").split("\n") if line.strip())
     return joined[:limit]
@@ -94,8 +105,8 @@ def press_problems(label, press):
                 % (label, fold(json.dumps(press.get("answer") or {})))]
     path = press["path"]
     if not os.path.isfile(path):
-        return ["%s: the press answered rc=%r and wrote nothing to %s (%s)"
-                % (label, (press.get("answer") or {}).get("exit_code"), path,
+        return ["%s: the press answered %r and wrote nothing to %s (%s)"
+                % (label, (press.get("answer") or {}).get("status"), path,
                    fold(json.dumps(reported, sort_keys=True)))]
     on_disk = press.get("on_disk") or hashing.sha256_file(path)
     if reported.get("sha256") != on_disk:
@@ -196,7 +207,7 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
         # 这一声明必须跟在最后一次装载后面：每次装载都把这一格翻回缺省，而真窗口上缺省就是实时预览
         cls.opening = cls.run_script(door_script(MODEL, MOTION)
                                      + "mmdm.invoke_operator('set_preview', name=%r)['data']" % EXPORT)
-        if not cls.opening.get("ok"):
+        if not ran(cls.opening):
             raise AssertionError("opening the fixture in the export preview did not run: %s"
                                  % fold(json.dumps(cls.opening)))
         cls.before_anything = cls.widgets()
@@ -212,16 +223,12 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
 
 
     @classmethod
-    def ask(cls, request):
-        return cls.port.ask_json(request)
-
-    @classmethod
     def run_script(cls, code):
-        return cls.ask({"op": "run_script", "script": "import mmdm\n" + code})
+        return run_code(cls.port.port, "import mmdm\n" + code + STATE_READ)
 
     @classmethod
     def widgets(cls):
-        block = cls.ask({"op": WIDGETS_OP}).get(WIDGETS_OP)
+        block = run_code(cls.port.port, WIDGETS_READ).get("result")
         return block if isinstance(block, dict) else {}
 
     @classmethod
@@ -247,7 +254,7 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
 
     @classmethod
     def printed(cls, answer, marker):
-        for line in (answer.get("text") or "").splitlines():
+        for line in (answer.get("stdout") or "").splitlines():
             if line.startswith(marker + " "):
                 return json.loads(line[len(marker) + 1:])
         raise AssertionError("the script printed no %s line: %s"
@@ -257,10 +264,10 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
     def press(cls, path):
         if os.path.isfile(path):
             os.remove(path)
-        answer = cls.ask({"op": "run_script", "script": PRESS_SCRIPT % path})
+        answer = cls.run_script(PRESS_SCRIPT % path)
         reported = cls.printed(answer, PRESS_MARKER)
         record = {"path": path, "answer": answer, "reported": reported,
-                  "state": answer.get("state") or {}}
+                  "state": state_of(answer)}
         record["on_disk"] = hashing.sha256_file(path) if os.path.isfile(path) else ""
         print("[T110] press %-16s reported sha256=%s bytes=%-7s %sx%s; on disk sha256=%s (%s bytes)"
               % (os.path.basename(path), reported.get("sha256"), reported.get("bytes"),
@@ -271,7 +278,7 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
     @classmethod
     def press_of(cls, label, frame, stem):
         moved = cls.run_script("mmdm.invoke_operator('set_frame', frame=%d)['data']" % frame)
-        if not moved.get("ok"):
+        if not ran(moved):
             raise AssertionError("the cursor move to frame %d did not run: %s"
                                  % (frame, fold(json.dumps(moved))))
         before = cls.widgets()
@@ -279,7 +286,7 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
         after_the_first = cls.standing_after_the_press()
         second = cls.press(os.path.join(TMP, stem + "-second.png"))
         after_the_second = cls.widgets()
-        record = {"label": label, "frame": frame, "moved": moved.get("state") or {},
+        record = {"label": label, "frame": frame, "moved": state_of(moved),
                   "before": before, "first": first, "after_the_first": after_the_first,
                   "second": second, "after_the_second": after_the_second}
         print("[T110] cursor -> frame %-3s session says frame=%s end_frame=%s; handovers %s -> %s -> %s"
@@ -295,14 +302,13 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
 
     def test_the_resident_beat_keeps_handing_over_new_bytes(self):
         switched = self.run_script("mmdm.invoke_operator('set_preview', name=%r)['data']" % REAL_TIME)
-        self.assertTrue(switched.get("ok"), "switching this window to the real-time preview did not"
+        self.assertTrue(ran(switched), "switching this window to the real-time preview did not"
                                             " run: %s" % fold(json.dumps(switched)))
         # 点名取外观会顺手把世界带到游标那一帧上
         handover = self.run_script("mmdm.invoke_operator('appearance')['data']")
-        self.assertTrue(handover.get("ok"), "naming the appearance did not run: %s"
-                                            % fold(json.dumps(handover)))
-        state = handover.get("state") or {}
-        state = switched.get("state") or {}
+        self.assertTrue(ran(handover), "naming the appearance did not run: %s"
+                                       % fold(json.dumps(handover)))
+        state = state_of(switched)
         self.assertEqual(state.get("preview"), REAL_TIME,
                          "this window did not end up in the real-time preview, so the resident beat is"
                          " not the thing being read here: %s" % fold(json.dumps(state, sort_keys=True)))
