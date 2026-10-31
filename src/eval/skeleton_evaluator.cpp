@@ -1109,6 +1109,54 @@ void SkeletonEvaluator::republish_after_physics(Scene &scene, FrameIndex frame, 
     resident_frame_ = frame;
 }
 
+//   同一帧的姿态又算了一遍，而世界读的是姿态通道：把这一趟显示的那一份写回去。刚体写回的那几行不改位置与
+//   旋转（那是物理自己的答案），只把"属于哪一份姿态"换成这一趟 FK 的那一份 —— 下一趟的刚性增量才是"从世界被
+//   摆过的那份姿态到现在"这一小段，而不是整段拖动。其余的行走这一趟显示的那一份（控制器那一半解完之后的）。
+void SkeletonEvaluator::publish_the_pose_the_world_reads(Scene &scene) {
+    const auto the_same_position = [](const Vec3 &one, const Vec3 &other) {
+        return one.x == other.x && one.y == other.y && one.z == other.z;
+    };
+    const auto the_same_rotation = [](const Vec4 &one, const Vec4 &other) {
+        return one.x == other.x && one.y == other.y && one.z == other.z && one.w == other.w;
+    };
+    const std::size_t models = results_.size() < scene.models.size() ? results_.size() : scene.models.size();
+    for (std::size_t index = 0; index < models; index++) {
+        ModelInstance &instance = scene.models[index];
+        PoseChannel &channel = instance.pose;
+        const std::size_t bones = instance.skeleton().bones.size();
+        if (!channel.aligned(bones) || results_[index].bones.size() != bones)
+            continue;
+        const std::vector<Runtime::ChannelPose> *belongs_to = nullptr;
+        if (index < resident_->slots.size() && resident_->slots[index].runtime != nullptr &&
+            resident_->slots[index].runtime->the_fk_pose_of_this_pass.size() == bones)
+            belongs_to = &resident_->slots[index].runtime->the_fk_pose_of_this_pass;
+        const bool identity = instance_transform_is_identity(instance.transform);
+        const Mat4 to_the_model =
+            identity ? Mat4{} : mat4_inverse_rigid(mat4_from_instance_transform(instance.transform));
+        for (std::size_t bone = 0; bone < bones; bone++) {
+            BonePoseSample &row = channel.bones[bone];
+            if (belongs_to != nullptr) {
+                const Runtime::ChannelPose &held = (*belongs_to)[bone];
+                if (!the_same_position(row.belongs_to_position, held.position) ||
+                    !the_same_rotation(row.belongs_to_rotation, held.rotation)) {
+                    row.belongs_to_position = held.position;
+                    row.belongs_to_rotation = held.rotation;
+                }
+            }
+            if (row.physics_driven)
+                continue;
+            const Mat4 shown = identity ? results_[index].bones[bone].world
+                                        : mat4_mul(to_the_model, results_[index].bones[bone].world);
+            const Vec3 position = world_position(shown);
+            const Vec4 rotation = vec4_from_quat(quat_from_mat4(shown));
+            if (the_same_position(row.position, position) && the_same_rotation(row.rotation, rotation))
+                continue;
+            row.position = position;
+            row.rotation = rotation;
+        }
+    }
+}
+
 bool SkeletonEvaluator::republish_the_physics_pass(Scene &scene) {
     if (!resident_->all_hold(scene)) {
         add_warning("eval.physics_pass_without_state",

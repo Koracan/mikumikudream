@@ -77,8 +77,14 @@ bool TimelineSession::republish_the_frame(FrameIndex frame) {
     if (world_frame_ != static_cast<int>(frame) || world_results_stale_)
         return false;
     //   只把这一帧再算一遍：不推世界（实时预览的物理由节拍推进）、不重放历史（导出预览的世界本来就不动）。
+    //   候选姿态变过的那一趟（含被丢掉的那一次）只记下"画面换过、通道还没跟上"：通道在下一拍摆锚之前才前进。
+    //   世界只在拍上读通道，若每一帧都把它推前，写回那一份"属于哪份姿态"就一帧一帧跟着走，拍与拍之间那几条
+    //   拖动帧的增量会被吃掉（只剩最后一条）。版本号要在盖章之前取，盖完这两格就相等了。
+    const bool the_candidate_moved = gesture_version_ != resident_gesture_version_;
     evaluator_->republish_after_physics(scene_, frame, the_models_whose_pose_moved(frame));
     run_the_ik_half(frame);
+    if (the_candidate_moved)
+        the_channel_is_behind_the_picture_ = true;
     the_resident_state_holds_this_edit_version();
     return true;
 }

@@ -42,7 +42,10 @@ TimelineSession::FrameStanding TimelineSession::standing_of(FrameIndex frame) co
 bool TimelineSession::hold_the_cached_frame(const FrameCacheEntry &entry) {
     if (evaluator_ == nullptr)
         return false;
-    return evaluator_->hold_the_frame(scene_, entry.evaluation, entry.poses, entry.state.frame);
+    if (!evaluator_->hold_the_frame(scene_, entry.evaluation, entry.poses, entry.state.frame))
+        return false;
+    the_channel_is_behind_the_picture_ = false;
+    return true;
 }
 
 void TimelineSession::remember_the_frame_in_the_cache(FrameIndex frame, const TimelineFrameIdentity &identity,

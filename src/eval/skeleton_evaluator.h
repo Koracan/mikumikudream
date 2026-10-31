@@ -93,6 +93,11 @@ class SkeletonEvaluator {
     //   to run it on (nothing was republished).
     bool republish_the_physics_pass(Scene &scene);
 
+    //   世界读的是姿态通道，而"同一帧的姿态又算了一遍"（拖动、数值输入，含控制器那一半解完之后）这一趟不经过
+    //   换帧，于是通道得由会话点名写一次：刚体写回的那几行只换"属于哪一份姿态"，其余行连位置一起换成这一趟
+    //   显示的那一份。逐位已经相同的那一行一个字节也不写。
+    void publish_the_pose_the_world_reads(Scene &scene);
+
     //   The frame the resident state belongs to (-1 when there is no resident state): the trip
     //   after the physics write-back runs on that state, so it is legal only for that frame.
     FrameIndex resident_frame() const { return resident_frame_; }

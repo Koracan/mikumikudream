@@ -156,6 +156,12 @@ void BulletPhysicsStepper::begin_frame(Scene &scene, FrameIndex frame) {
     bone_state_at_frame_end_ = false;
 }
 
+void BulletPhysicsStepper::place_the_anchors(const Scene &scene) {
+    if (rebuild_pending_ || !impl_->built)
+        return;
+    impl_->place_the_anchors(scene);
+}
+
 void BulletPhysicsStepper::continue_substeps(Scene &scene, int count, double step_seconds) {
     if (count <= 0)
         return;

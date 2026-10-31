@@ -22,6 +22,7 @@ class BulletPhysicsStepper final : public PhysicsStepper {
     void substep(Scene &scene, const PhysicsStepContext &context) override;
     void end_frame(Scene &scene, FrameIndex frame) override;
     void continue_substeps(Scene &scene, int count, double step_seconds) override;
+    void place_the_anchors(const Scene &scene) override;
     const PhysicsRunReport &report() const override;
     PhysicsWorldReadings readings() const override;
     PhysicsReportBuilds report_builds() const override;

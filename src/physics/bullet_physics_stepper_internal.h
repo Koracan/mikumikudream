@@ -381,6 +381,7 @@ struct BulletPhysicsStepper::Impl {
     void refresh_bone_poses(Scene &scene);
     void walk_bone_poses(Scene &scene, bool the_whole_storage);
     void place_kinematic_bodies();
+    void place_the_anchors(const Scene &scene);
     void capture_blend_target(Scene &scene);
     void apply_blend_pose(double progress);
     void run_preroll(Scene &scene, const PhysicsProfile &profile, PhysicsRunReport &report);

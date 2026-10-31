@@ -53,6 +53,26 @@ void BulletPhysicsStepper::Impl::place_kinematic_bodies() {
     }
 }
 
+//   跟随骨的锚只由姿态通道决定：通道此刻那一份逐位没动，锚就一次也不摆（body 自己记着上次摆的那一份）。
+void BulletPhysicsStepper::Impl::place_the_anchors(const Scene &scene) {
+    if (!built)
+        return;
+    for (const bullet_stepper_detail::BodyBinding *binding : kinematic_bindings) {
+        if (binding->bone < 0 || binding->model >= scene.models.size())
+            continue;
+        const ModelInstance &instance = scene.models[binding->model];
+        const std::size_t bone = static_cast<std::size_t>(binding->bone);
+        if (!instance.pose.aligned(instance.skeleton().bones.size()) || bone >= instance.pose.bones.size())
+            continue;
+        const btTransform wanted = bullet_stepper_detail::channel_bone_world(instance, bone) * binding->offset;
+        btTransform held;
+        binding->kinematic_state->getWorldTransform(held);
+        if (held.getOrigin() == wanted.getOrigin() && held.getRotation() == wanted.getRotation())
+            continue;
+        binding->kinematic_state->set_world(wanted);
+    }
+}
+
 void BulletPhysicsStepper::Impl::capture_blend_target(Scene &scene) {
     blend_target = rest_pose;
     for (std::size_t model = 0; model < scene.models.size() && model < rest_pose.size(); ++model) {

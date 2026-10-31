@@ -316,6 +316,7 @@ PhysicsResetReadings TimelineSession::reset_physics() {
         run_the_ik_half(frame);
         evaluations_++;
         the_resident_state_holds_this_edit_version();
+        the_channel_is_behind_the_picture_ = false;
     }
     world_frame_ = static_cast<int>(frame);
     world_results_stale_ = false;
@@ -382,6 +383,13 @@ bool TimelineSession::continue_the_world_one_beat() {
     bool advanced = false;
     {
         PhaseTimer timer(Phase::RealTimeWorldAdvance);
+        //   拍与拍之间那几条拖动帧只走到这里：世界这一拍才读通道，于是通道也在这一拍才往前走到画面那一份上。
+        if (the_channel_is_behind_the_picture_) {
+            evaluator_->publish_the_pose_the_world_reads(scene_);
+            the_channel_is_behind_the_picture_ = false;
+        }
+        //   帧号没动、姿态动过的那一拍（拖动、数值输入）：世界按姿态通道里此刻的那一份摆锚，再推这一拍的子步。
+        owned_stepper_->place_the_anchors(scene_);
         owned_stepper_->continue_substeps(scene_, meta_.substeps, meta_.step_seconds);
         advanced = owned_stepper_->last_frame_advanced();
         if (advanced) {
@@ -442,6 +450,7 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
                 run_the_ik_half(frame);
                 evaluations_++;
                 the_resident_state_holds_this_edit_version();
+                the_channel_is_behind_the_picture_ = false;
                 note_the_replayed_frame(frame, &mismatch);
             }
         }

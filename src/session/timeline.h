@@ -921,6 +921,9 @@ class TimelineSession {
     int display_frame_ = -1;
     int world_frame_ = -1;
     bool world_results_stale_ = false;
+    //   画面已经换过、世界还没读过它：下一次推拍时先把它写回姿态通道，再按通道摆锚。世界只在拍上读通道，
+    //   所以通道也只在拍上往前走，拍与拍之间它停在上一拍世界读过的那一份上。
+    bool the_channel_is_behind_the_picture_ = false;
     bool named_frame_checks_ = false;
     mutable bool camera_digest_valid_ = false;
     mutable float camera_digest_aspect_ = 0.0f;
