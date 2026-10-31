@@ -1594,12 +1594,10 @@ WINDOW_HOST_REASONS = {
         " through it, the requests it drops out of the queue and the answer when nothing is running - that"
         " host has no window at all",
     "test_382_the_phase_table_is_a_reading_operator": "[window-run] what one arm judges is that the module"
-        " entry and the port's own phases request answer one ledger, and that bracket is one process's own"
-        " readings (the port's request, a script's call of the operator, the port's request again), so the"
-        " window program is one of the two hosts it has to be read on and the only place that host's ledger"
-        " exists. The other host is a background host. The second family (the help, the machine-readable"
-        " exit, the internal list and the public document rendered from it) is the command line program's own"
-        " and starts no window",
+        " entry answers one and the same ledger on both hosts, so the window program is one of those two and"
+        " the only place that host's ledger exists. The other host is a background host. The second family"
+        " (the help, the machine-readable exit, the internal list and the public document rendered from it)"
+        " is the command line program's own and starts no window",
     "test_381_the_wire_runs_one_request": "[window-run] one arm reads the two requests on the window"
         " program's own control port (both hosts serve the same two, and only one of them is a window);"
         " the background host of the other arm costs this row no window",
