@@ -2,7 +2,9 @@
 
 #include "session/gizmo.h"
 
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QObject>
+#include <QtCore/QRect>
 #include <QtWidgets/QTreeWidget>
 
 #include <cstddef>
@@ -11,7 +13,11 @@
 #include <utility>
 #include <vector>
 
+class QFont;
 class QKeyEvent;
+class QMouseEvent;
+class QPainter;
+class QStyleOptionViewItem;
 class QTreeWidgetItem;
 
 namespace mmdm {
@@ -24,15 +30,38 @@ class StructureTree : public QTreeWidget {
     explicit StructureTree(QWidget *parent = nullptr);
 
     long long delete_keys_ignored() const { return delete_keys_ignored_; }
+    //   展开符号那一格被按了几次，其中几次真的换了展开状态。
+    long long indicator_presses() const { return indicator_presses_; }
+    long long indicator_toggles() const { return indicator_toggles_; }
 
     //   表头的宽度是这条横向滚动条的唯一来源：改完宽度让它自己重算那几格，读数才不会落后一拍。
     void sync_the_scroll_ranges() { updateGeometries(); }
 
+    //   展开符号那一格：这一行自己的内容左沿往左一格（没有子项的行走不画符号，也就没有这一格）。
+    QRect indicator_cell(const QModelIndex &index) const;
+    //   这一行文字的左沿与宽：左沿是样式给文字的那一格的左沿，宽是这一行自己的字量出来的宽。
+    QRect text_rect(const QModelIndex &index, const QFont &font) const;
+    //   选中那条线：画在这一行内容的左沿，符号那一格整格都在它左边，两者落不到同一像素上。
+    static QRect the_selection_line(const QRect &row_content);
+    //   把一次点按交给控件自己（算子的"点一下组行"用的就是这个）：同一个格子上紧跟着的上一次点按
+    //   按平台的做法翻成双击，与真的连点是同一条路。
+    void click_the_indicator(const QModelIndex &index);
+
   protected:
     void keyPressEvent(QKeyEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseDoubleClickEvent(QMouseEvent *event) override;
+    void drawRow(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override;
 
   private:
+    //   按到符号那一格上就只切换展开：返回真表示这一下被这一格吃掉了。
+    bool press_the_indicator(const QPoint &position);
+
     long long delete_keys_ignored_ = 0;
+    long long indicator_presses_ = 0;
+    long long indicator_toggles_ = 0;
+    QElapsedTimer since_the_last_press_;
+    QPoint the_last_press_at_;
 };
 
 class StructureView : public QObject {
@@ -113,6 +142,14 @@ class StructureView : public QObject {
         //   这一份行模型是哪一版：会话手里那一格被拼了几次（两块视图读同一格，所以两边报的是同一个数）。
         long long row_model_builds = 0;
         long long delete_keys_ignored = 0;
+        //   选中标记画在哪一行、它占的那几个像素，以及它旁边那两格：读的是控件自己量出来的矩形，
+        //   不是把缩进与列宽再算一遍。
+        int indent_px = -1;
+        QRect indicator_rect;
+        QRect text_rect;
+        QRect selection_rect;
+        long long indicator_presses = 0;
+        long long indicator_toggles = 0;
         Columns columns;
         int columns_total = 0;
         int panel_width = 0;
