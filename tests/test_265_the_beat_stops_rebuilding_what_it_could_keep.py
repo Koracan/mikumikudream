@@ -93,6 +93,9 @@ PICTURE = {
     (APPEND, "walk/frame-2"): "9c9981cb40298df00eb453a2e047b73a02ebe2fd0910581ad39e3fdbdae1aee8",
     (APPEND, "walk/frame-3"): "c7c3d9f6a8da817cf168daff468fbc068bc8c73f6a5f709c51c51f3a6cc1d46b",
     (APPEND, "drag/dragged"): "bc7c878849a7c4522ed13e2d63d303d150a11a3fc6d1b7299887744c065f512a",
+    #   候选姿态点在物理骨的父骨上（'支点' 是 '棒' 的父骨）：被物理驱动的骨跟着它走过来，不留在写回那一刻的世界
+    #   位置。旧产品在这一格上是 141190b5...，也就是"留在原地"的那一份。
+    (MOVING, "drag/dragged"): "a1aa8c239eb7e8d604622f178cb84db785fe145d5a91fd395559736c64676c61",
 }
 PICTURE_FIXTURES = ("deform-after-physics", APPEND)
 

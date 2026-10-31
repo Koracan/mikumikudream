@@ -21,6 +21,13 @@ namespace {
 constexpr float kAngleEpsilon = 1.0e-6f;
 constexpr float kAxisEpsilon = 1.0e-12f;
 
+//   两份姿态在姿态通道装它们的那个形状上（位置与四元数）是不是同一批数：写回样本记着它照着的那一份，逐位比。
+bool the_same_pose(const Vec3 &position, const Vec4 &rotation, const Vec3 &other_position, const Vec4 &other_rotation) {
+    return position.x == other_position.x && position.y == other_position.y && position.z == other_position.z &&
+           rotation.x == other_rotation.x && rotation.y == other_rotation.y && rotation.z == other_rotation.z &&
+           rotation.w == other_rotation.w;
+}
+
 bool the_same_instance(const InstanceTransform &a, const InstanceTransform &b) {
     return a.translation.x == b.translation.x && a.translation.y == b.translation.y &&
            a.translation.z == b.translation.z && a.rotation.x == b.rotation.x && a.rotation.y == b.rotation.y &&
@@ -108,6 +115,13 @@ struct Runtime {
     std::vector<bool> after_physics;
     std::vector<IkChain> ik_chains;
     std::vector<BoneState> state;
+    //   这一趟 FK 算出来的那一份姿态，按姿态通道装它的那种形状（位置与四元数）留着：通道里的写回样本记着它
+    //   是照着哪一份姿态算出来的，两者逐位相同就是"样本还是这一份姿态的"，否则物理骨按两者的刚性增量搬过来。
+    struct ChannelPose {
+        Vec3 position;
+        Vec4 rotation;
+    };
+    std::vector<ChannelPose> the_fk_pose_of_this_pass;
     //   How many world matrices the pass that is running has written: a pass resets it when it starts, so the
     //   count belongs to that pass and the caller adds it to this model's row.
     long long world_writes = 0;
@@ -307,16 +321,45 @@ struct Runtime {
         st.local = mat4_from_trs(st.translate, st.rotate);
     }
 
+    //   这一趟 FK 跑完了：它算出来的那一份姿态就是这一份的，与发布给姿态通道的是同一批数。
+    void the_fk_pass_ended() {
+        the_fk_pose_of_this_pass.resize(bone_count);
+        for (std::size_t i = 0; i < bone_count; i++) {
+            the_fk_pose_of_this_pass[i].position = world_position(state[i].world);
+            the_fk_pose_of_this_pass[i].rotation = vec4_from_quat(quat_from_mat4(state[i].world));
+        }
+    }
+
+    //   这一根骨的写回样本是不是照着这一份姿态算出来的：逐位相同就不搬——骨一步没动的那一格因此不换一次舍入。
+    //   姿态真的变过时搬的是刚性增量，即样本的世界乘上"这一份姿态相对它那一份"的那一段。
+    bool the_pose_travelled(std::size_t i, const BonePoseSample &sample, Mat4 *travel) const {
+        if (i >= the_fk_pose_of_this_pass.size())
+            return false;
+        const ChannelPose &now = the_fk_pose_of_this_pass[i];
+        if (the_same_pose(sample.belongs_to_position, sample.belongs_to_rotation, now.position, now.rotation))
+            return false;
+        const Mat4 was = mat4_from_trs(sample.belongs_to_position, quat_from_vec4(sample.belongs_to_rotation));
+        const Mat4 is = mat4_from_trs(now.position, quat_from_vec4(now.rotation));
+        *travel = mat4_mul(is, mat4_inverse_rigid(was));
+        return true;
+    }
+
     void write_world(std::size_t i) {
         const BoneIndex p = parent[i];
         const Mat4 parent_world = p >= 0 ? state[static_cast<std::size_t>(p)].world : Mat4{};
         BoneState &st = state[i];
         if (!st.has_physics_world) {
             st.world = mat4_mul(parent_world, st.local);
-        } else if (st.physics_position) {
-            st.world = st.physics_world;
         } else {
-            st.world = mat4_from_trs(world_position(mat4_mul(parent_world, st.physics_local)), st.physics_rotate);
+            Mat4 travel;
+            const bool travelled = the_pose_travelled(i, model.pose.bones[i], &travel);
+            if (st.physics_position) {
+                st.world = travelled ? mat4_mul(travel, st.physics_world) : st.physics_world;
+            } else {
+                const Quat rotation =
+                    travelled ? quat_normalize(quat_mul(quat_from_mat4(travel), st.physics_rotate)) : st.physics_rotate;
+                st.world = mat4_from_trs(world_position(mat4_mul(parent_world, st.physics_local)), rotation);
+            }
         }
         world_writes++;
     }
@@ -540,6 +583,10 @@ struct Runtime {
             BonePoseSample &sample = channel.bones[i];
             sample.position = world_position(state[i].world);
             sample.rotation = vec4_from_quat(quat_from_mat4(state[i].world));
+            //   刚体是按发布出去的这一份姿态摆上去的：物理随后写回的那一行属于它，而同一帧的姿态可以再算一遍
+            //   （拖动与数值输入），那时这一行就不再是这一份姿态的答案了（见 write_world）。
+            sample.belongs_to_position = sample.position;
+            sample.belongs_to_rotation = sample.rotation;
             sample.physics_driven = false; // 物理没跑时，上一帧的写回绝不延续到本帧。
         }
         channel.frame = frame;
@@ -685,6 +732,7 @@ void fk_pass_of(Slot &slot, std::size_t index, FrameIndex frame, const GestureOv
     slot.runtime->prepare_frame(frame, gesture);
     usage.world_matrix_updates += slot.runtime->evaluate_pass(false);
     usage.fk_passes++;
+    slot.runtime->the_fk_pass_ended();
     slot.runtime->the_fk_pass_built_this_state = true;
     slot.runtime->the_gesture_is_in_this_state = the_gesture_reaches_the_fk_pass(gesture, index);
     collect_one(index, slot, out, false, false, nullptr);

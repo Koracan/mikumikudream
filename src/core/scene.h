@@ -416,6 +416,11 @@ struct BonePoseSample {
     Vec4 rotation{0.0f, 0.0f, 0.0f, 1.0f};
     bool physics_driven = false;
     bool physics_position = true;
+    //   这一行的写回属于哪一份姿态：发布它的那一趟写下自己发布的那一份，刚体就是按它摆上去的。世界停在原地、
+    //   而同一帧的姿态又算了一遍时（拖动与数值输入那两条路），被物理驱动的骨按这一格到此刻那份姿态的刚性增量
+    //   跟着走过来，而不是留在算出来时的世界位置上。
+    Vec3 belongs_to_position;
+    Vec4 belongs_to_rotation{0.0f, 0.0f, 0.0f, 1.0f};
 };
 
 struct PoseChannel {

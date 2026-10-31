@@ -41,3 +41,4 @@
 - [0037](0037-parallel-is-an-opt-in.md)：逐模型并行默认关闭，逐字节相同是它进门的前提，"更快"不进判据
 - [0038](0038-an-edit-that-misses-physics-keeps-the-world.md)：没碰到物理的编辑留住世界，判定由物理层的闭包回答
 - [0039](0039-the-frame-cache-forgets-one-model.md)：帧缓存仍是一帧一条，失效逐模型；碰到物理时整条作废，命中不当世界
+- [0040](0040-a-write-back-carries-with-its-own-pose.md)：写回行记着它算出来的那份姿态，换了一份姿态就按刚性增量搬过去
