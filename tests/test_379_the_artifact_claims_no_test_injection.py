@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""票 05 的产物级守门判据：交付的两份产物（build/mmdm.exe 与 build/mmdm_gui.exe）的字节里都不许出现
-"TEST INJECTION" 这句自称（14 个字节）。
+"""票 05 的产物级守门判据：交付的三份产物（build/mmdm.exe、build/mmdm_gui.exe 与 build/portable-build/mmdm.exe）
+的字节里都不许出现 "TEST INJECTION" 这句自称（14 个字节）。
 
 拦的是哪件真事：产品在自己身上留下"这一跑是测试注入"这句话。判据靠它反认出一条反证臂，交付出去
 就成了产品对自己的假陈述 —— 用户手里那份 exe 说自己的运行是测试。喊得出这句话的只能是产品的字节，
@@ -12,13 +12,13 @@
 不判哪一行、不判措辞长什么样。改名、改写、换一处措辞，只要不再自称测试注入就绿（C 臂就是这句话）。
 
 反证只能从外面伪造，产品里没有为它留任何开关：把这句话塞进一份副本 exe（盘上的字节），同一把尺子
-必红并点名文件与偏移量；B 臂塞进去，C 臂在同一个偏移塞一段同样合法的措辞，仍绿。两份产物各判一次，
-因为它们是两条编译路径（mmdm.exe 不链接 Qt，窗口那一份把界面层与它自己的自检一起链进去），一处干净
-不证明另一处干净。
+必红并点名文件与偏移量；B 臂塞进去，C 臂在同一个偏移塞一段同样合法的措辞，仍绿。三份产物各判一次：
+build/ 里那一对是两条编译路径（mmdm.exe 不链接 Qt，窗口那一份把界面层与它自己的自检一起链进去），
+build/portable-build/ 那一份是便携构建（MMDM_PORTABLE_BUILD=ON）产出，一处干净不证明另一处干净。
 
 票 11 把"注入名"那一半也接上了：名单是票 11 逐条判过、判成"为了让判据变红而留在产品里的错误逻辑分支"的那七个
 名字（$MMDM_PHYSICS_NO_WRITEBACK_GATE、_CONTINUE_RESETS、_SNAPSHOT_NUDGE、_NO_INERTIA_UPDATE、_SNAPSHOT_SKIP、
-_SNAPSHOT_LIFECYCLE、$MMDM_BAKE_NO_NONFINITE_GATE），两份产物的字节里一个都不许出现。判的是名字的字节，不是
+_SNAPSHOT_LIFECYCLE、$MMDM_BAKE_NO_NONFINITE_GATE），三份产物的字节里一个都不许出现。判的是名字的字节，不是
 "产品里没有那条分支"：留下的旋钮（配置 / 外部模拟 / 只为取读数那三类）照样住在产物里，所以 C 臂拿一个留下的名字
 （$MMDM_PHYSICS_SNAPSHOT_INTERVAL）塞进同一个偏移，尺子必须不叫 —— 它只认判过的名单，不认所有 $MMDM_*。
 
@@ -38,7 +38,7 @@ TMP = tmp_root.tmp_dir("t379-the-artifact-claim")
 CLAIM = b"TEST INJECTION"
 ALLOWED = b"this export reads its own progress (a simulation of an outside world, not a normal path)"
 
-#   票 11 判成"错误逻辑分支"、连代码带臂一起删掉的那七个名字。这份名单是两份产物字节的判据，也是这一批
+#   票 11 判成"错误逻辑分支"、连代码带臂一起删掉的那七个名字。这份名单是三份产物字节的判据，也是这一批
 #   "交付产物里不许出现任何一个注入名"那半句的守门人。
 INJECTION_NAMES = (b"MMDM_PHYSICS_NO_WRITEBACK_GATE",
                    b"MMDM_PHYSICS_CONTINUE_RESETS",
@@ -53,11 +53,41 @@ KEPT_SWITCH = b"MMDM_PHYSICS_SNAPSHOT_INTERVAL"
 WINDOW = 64
 
 
-def artifact_paths():
-    """交付的那一对产物住在同一个构建目录里：$MMDM_EXE 指到哪里，另一份就是它的兄弟。"""
+#   便携构建那一份住在自己的构建目录里；$MMDM_PACK_EXE_DIR 是 mise 与打包工具共用的那一个。
+PORTABLE_DIR_ENV = "MMDM_PACK_EXE_DIR"
+DEFAULT_PORTABLE_DIR = os.path.join("build", "portable-build")
+PAIR_FETCH = "mise run build"
+PORTABLE_FETCH = "mise run portable-build"
+
+
+def pair_paths():
+    """build/ 里那一对：$MMDM_EXE 指到哪里，另一份就是它的兄弟。"""
     explicit = os.environ.get("MMDM_EXE")
     base = os.path.dirname(os.path.abspath(explicit)) if explicit else os.path.join(ROOT, "build")
     return [os.path.join(base, "mmdm.exe"), os.path.join(base, "mmdm_gui.exe")]
+
+
+def portable_path():
+    """便携构建那一份：$MMDM_PACK_EXE_DIR 指到哪里（默认 build/portable-build）。"""
+    explicit = os.environ.get(PORTABLE_DIR_ENV)
+    if explicit:
+        base = os.path.abspath(os.path.join(ROOT, explicit))
+    else:
+        base = os.path.join(ROOT, DEFAULT_PORTABLE_DIR)
+    return os.path.join(base, "mmdm.exe")
+
+
+def artifact_entries():
+    """三份产物 -> [(路径, 取回命令)]；$MMDM_EXE 已经指着便携那一份时不重复判。"""
+    portable = portable_path()
+    entries = [(path, PORTABLE_FETCH if path == portable else PAIR_FETCH) for path in pair_paths()]
+    if portable not in [path for path, _fetch in entries]:
+        entries.append((portable, PORTABLE_FETCH))
+    return entries
+
+
+def artifact_paths():
+    return [path for path, _fetch in artifact_entries()]
 
 
 def offsets_of(data, claim=CLAIM):
@@ -99,11 +129,16 @@ def name_problems(data, label):
 
 def missing_reason(path):
     explicit = os.environ.get("MMDM_EXE")
+    pack = os.environ.get(PORTABLE_DIR_ENV)
     lines = ["%s is not there: this criterion judges the bytes of the delivered artifact and no other evidence"
              % path,
-             "the pair under judgement is: %s" % ", ".join(artifact_paths()),
-             "  $MMDM_EXE = %s" % (explicit if explicit else "<unset>: the tree's own build/ is used"),
-             "build it with: mise run build"]
+             "candidates searched (in order):"]
+    for number, (candidate, fetch) in enumerate(artifact_entries(), 1):
+        state = "present" if os.path.isfile(candidate) else "missing; fetch back with: %s" % fetch
+        lines.append("  %d) %s (%s)" % (number, candidate, state))
+    lines += ["  $MMDM_EXE = %s" % (explicit if explicit else "<unset>: the tree's own build/ is used"),
+              "  $%s = %s" % (PORTABLE_DIR_ENV,
+                              pack if pack else "<unset>: its default %s is used" % DEFAULT_PORTABLE_DIR)]
     return "\n".join(lines)
 
 
