@@ -522,8 +522,10 @@ class TheCriteriaHalfTest(unittest.TestCase):
     COUNT_SHAPED = (
         ("tests/test_114_the_world_keeps_running.py", "if beats > expected * 2.5 + 5:"),
         ("tests/test_114_the_world_keeps_running.py", "if beats >= elapsed * 0.6:"),
-        ("tests/control_port_support.py",
-         'enough = seen["held"] and seen["running_ms"] >= int(want_running_ms)'),
+        #  一张图里画出来的像素数对着一份声明的像素数：两端都是计数，且这个界被挂进一个条件表达式里，
+        #  在到达判决之前就是一个布尔 —— 正是这条用例要钉住的那条已知边界（判据模板里那几条里的一条）。
+        ("tests/test_167_the_blend_and_the_draw_order.py",
+         "problems += [] if drawn >= 2 * MIN_DRAWN_PIXELS else ["),
     )
 
     @classmethod
