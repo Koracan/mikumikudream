@@ -3,6 +3,7 @@
 #include "session/gizmo.h"
 
 #include <QtCore/QElapsedTimer>
+#include <QtCore/QItemSelectionModel>
 #include <QtCore/QObject>
 #include <QtCore/QRect>
 #include <QtWidgets/QTreeWidget>
@@ -13,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+class QEvent;
 class QFont;
 class QKeyEvent;
 class QMouseEvent;
@@ -24,6 +26,10 @@ namespace mmdm {
 namespace gui {
 
 class AppSession;
+
+//   一行被画成什么：集合里当家的那一行 / 集合里的其余行 / 不在这份集合里。
+//   画底色、定字重与读数问的都是这一格，判定没有第二份。
+enum class RowPaint { None, Member, Main };
 
 class StructureTree : public QTreeWidget {
   public:
@@ -41,8 +47,10 @@ class StructureTree : public QTreeWidget {
     QRect indicator_cell(const QModelIndex &index) const;
     //   这一行文字的左沿与宽：左沿是样式给文字的那一格的左沿，宽是这一行自己的字量出来的宽。
     QRect text_rect(const QModelIndex &index, const QFont &font) const;
-    //   选中那条线：画在这一行内容的左沿，符号那一格整格都在它左边，两者落不到同一像素上。
-    static QRect the_selection_line(const QRect &row_content);
+    //   这一行被画成什么：整棵树只有一个判定（见 RowPaint），底色的画家与读数都问这一句。
+    RowPaint paint_of(const std::string &identity) const;
+    //   整组选中与当家的那一行：一次刷新交进来一份，画与读数都从这一份读。
+    void set_the_selection(std::vector<std::string> members, std::string main);
     //   把一次点按交给控件自己（算子的"点一下组行"用的就是这个）：同一个格子上紧跟着的上一次点按
     //   按平台的做法翻成双击，与真的连点是同一条路。
     void click_the_indicator(const QModelIndex &index);
@@ -51,12 +59,17 @@ class StructureTree : public QTreeWidget {
     void keyPressEvent(QKeyEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
     void mouseDoubleClickEvent(QMouseEvent *event) override;
+    //   控件自己不留选中态：这一格对每一次点击与每一次落当前行都说"不动选中表"，画选中的只有那一处。
+    QItemSelectionModel::SelectionFlags selectionCommand(const QModelIndex &index,
+                                                         const QEvent *event = nullptr) const override;
     void drawRow(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override;
 
   private:
     //   按到符号那一格上就只切换展开：返回真表示这一下被这一格吃掉了。
     bool press_the_indicator(const QPoint &position);
 
+    std::vector<std::string> the_members_;
+    std::string the_main_;
     long long delete_keys_ignored_ = 0;
     long long indicator_presses_ = 0;
     long long indicator_toggles_ = 0;
@@ -102,6 +115,13 @@ class StructureView : public QObject {
         int indent = 0;
     };
 
+    //   一行被画成什么，以及这一行的字是不是加粗：两格都从控件那一句判定来，不是另写一份规则。
+    struct PaintedRow {
+        std::string identity;
+        RowPaint paint = RowPaint::None;
+        bool bold = false;
+    };
+
     explicit StructureView(StructureTree *tree);
 
     static const char *tree_object_name() { return "mmdm_structure_tree"; }
@@ -127,12 +147,13 @@ class StructureView : public QObject {
         std::string selected_identity;
         //   整组选中的行（主线在最后）：会话那一格身份数组的读者，不是第二处住址。
         std::vector<std::string> selected_identities;
-        //   控件自己画成选中的那几行：这一格量的是画出来的东西，与会话那一格成对读。
+        //   有底色（主选中与成员）的那几行，以及当家的那一行：两格都读控件那一句判定。
         std::size_t selected_rows = 0;
         std::vector<std::string> selected_row_identities;
-        //   主选中那一行另带的那一格（字重），以及它落在哪一行。
         std::size_t main_mark_rows = 0;
         std::string main_mark_identity;
+        //   每一行被画成什么、字是不是加粗：与画家同一句判定，一行一格。
+        std::vector<PaintedRow> row_paints;
         int indentation = 0;
         std::vector<RowIndent> row_indents;
         std::string session_selected_identity;
@@ -142,12 +163,11 @@ class StructureView : public QObject {
         //   这一份行模型是哪一版：会话手里那一格被拼了几次（两块视图读同一格，所以两边报的是同一个数）。
         long long row_model_builds = 0;
         long long delete_keys_ignored = 0;
-        //   选中标记画在哪一行、它占的那几个像素，以及它旁边那两格：读的是控件自己量出来的矩形，
-        //   不是把缩进与列宽再算一遍。
+        //   当前行退到哪一格，以及它左边那两格（展开符号那一格、文字的左沿与宽）：读的是控件自己
+        //   量出来的矩形，不是把缩进与列宽再算一遍。
         int indent_px = -1;
         QRect indicator_rect;
         QRect text_rect;
-        QRect selection_rect;
         long long indicator_presses = 0;
         long long indicator_toggles = 0;
         Columns columns;

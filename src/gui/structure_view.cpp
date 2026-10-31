@@ -10,18 +10,19 @@
 #include <QtCore/QCoreApplication>
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QHash>
+#include <QtCore/QItemSelectionModel>
 #include <QtCore/QString>
-#include <QtGui/QBrush>
+#include <QtGui/QColor>
 #include <QtGui/QFont>
 #include <QtGui/QFontMetrics>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QKeyEvent>
 #include <QtGui/QMouseEvent>
 #include <QtGui/QPainter>
+#include <QtGui/QPalette>
 #include <QtGui/QStyleHints>
 #include <QtWidgets/QAbstractItemView>
 #include <QtWidgets/QHeaderView>
-#include <QtWidgets/QProxyStyle>
 #include <QtWidgets/QScrollBar>
 #include <QtWidgets/QStyle>
 #include <QtWidgets/QStyleOptionViewItem>
@@ -40,40 +41,37 @@ namespace {
 constexpr int kIdentityRole = Qt::UserRole;
 constexpr int kKindRole = Qt::UserRole + 1;
 
-//   选中那条线的宽度，与时间视图那条游标线同一个数；它上下各让开一点，一行里不顶到上下边。
-constexpr int kSelectionLineWidth = 2;
-constexpr int kSelectionLineMargin = 2;
-//   选中那一行的底色：调色板里的选中色只掺这么多，剩下的仍是这一行的底色。不透明，
-//   所以整行铺一遍与逐格再铺一遍是同一个颜色，中间不会露出一条缝。
-constexpr int kSelectionFillPercent = 22;
+//   选中只有两档底色，取的是 Blender 默认深色主题那两档蓝：成员用主题里那一档经典选中蓝
+//   （wcol_regular.inner_sel），当家的那一行再亮一档；两档都压白字。
+QColor the_member_blue() { return QColor(0x47, 0x72, 0xB3); }
 
-QColor the_selected_row_fill(const QPalette &palette) {
-    const QColor base = palette.color(QPalette::Base);
-    const QColor accent = palette.color(QPalette::Highlight);
-    return QColor(base.red() + (accent.red() - base.red()) * kSelectionFillPercent / 100,
-                  base.green() + (accent.green() - base.green()) * kSelectionFillPercent / 100,
-                  base.blue() + (accent.blue() - base.blue()) * kSelectionFillPercent / 100);
+QColor the_main_blue() { return QColor(0x5A, 0x90, 0xD6); }
+
+std::string identity_of_index(const QModelIndex &index) {
+    return index.isValid() ? index.data(kIdentityRole).toString().toStdString() : std::string();
 }
 
-//   样式给"选中这一行"的那一笔（底色连同最左那条线）画在展开符号那一格上：这一笔由结构视图自己上，
-//   所以这里只把那一路丢掉，别的一条也不改。
-class TheStructureRowsStyle : public QProxyStyle {
-  public:
-    explicit TheStructureRowsStyle(QStyle *base) : QProxyStyle(base) {}
-
-    void drawPrimitive(PrimitiveElement element, const QStyleOption *option, QPainter *painter,
-                       const QWidget *widget) const override {
-        if (element == QStyle::PE_PanelItemViewRow) {
-            const QStyleOptionViewItem *row = qstyleoption_cast<const QStyleOptionViewItem *>(option);
-            if (row != nullptr && (row->state & QStyle::State_Selected) != 0)
-                return;
-        }
-        QProxyStyle::drawPrimitive(element, option, painter, widget);
+const char *the_paint_name(RowPaint paint) {
+    switch (paint) {
+    case RowPaint::Main:
+        return "main";
+    case RowPaint::Member:
+        return "member";
+    case RowPaint::None:
+        break;
     }
-};
+    return "none";
+}
 
 std::string identity_of(const QTreeWidgetItem *item) {
     return item == nullptr ? std::string() : item->data(0, kIdentityRole).toString().toStdString();
+}
+
+//   这一行量它自己的字时用哪一格：与画家交给基类的那一格同源，当家的那一行才是加粗的。
+QFont the_font_of(const StructureTree *tree, const QTreeWidgetItem *item) {
+    QFont font = item == nullptr ? QFont() : item->font(0).resolve(tree->font());
+    font.setBold(tree->paint_of(identity_of(item)) == RowPaint::Main);
+    return font;
 }
 
 QString kind_label(const Row &row) {
@@ -102,10 +100,20 @@ QString kind_label(const Row &row) {
 
 }
 
-StructureTree::StructureTree(QWidget *parent) : QTreeWidget(parent) {
-    //   这一格样式只属于这棵树：底色与那条线由它自己画（见 drawRow）。控件不接管样式的生命周期，
-    //   这棵树与它的窗口同生共死，所以这一笔跟着窗口一起走到最后。
-    setStyle(new TheStructureRowsStyle(style()));
+StructureTree::StructureTree(QWidget *parent) : QTreeWidget(parent) {}
+
+RowPaint StructureTree::paint_of(const std::string &identity) const {
+    if (identity.empty() || std::find(the_members_.begin(), the_members_.end(), identity) == the_members_.end())
+        return RowPaint::None;
+    return identity == the_main_ ? RowPaint::Main : RowPaint::Member;
+}
+
+void StructureTree::set_the_selection(std::vector<std::string> members, std::string main) {
+    if (the_members_ == members && the_main_ == main)
+        return;
+    the_members_ = std::move(members);
+    the_main_ = std::move(main);
+    viewport()->update();
 }
 
 void StructureTree::keyPressEvent(QKeyEvent *event) {
@@ -116,13 +124,6 @@ void StructureTree::keyPressEvent(QKeyEvent *event) {
         return;
     }
     QTreeWidget::keyPressEvent(event);
-}
-
-QRect StructureTree::the_selection_line(const QRect &row_content) {
-    if (!row_content.isValid() || row_content.height() <= 2 * kSelectionLineMargin)
-        return QRect();
-    return QRect(row_content.x(), row_content.y() + kSelectionLineMargin, kSelectionLineWidth,
-                 row_content.height() - 2 * kSelectionLineMargin);
 }
 
 QRect StructureTree::indicator_cell(const QModelIndex &index) const {
@@ -203,25 +204,36 @@ void StructureTree::mouseDoubleClickEvent(QMouseEvent *event) {
     QTreeWidget::mouseDoubleClickEvent(event);
 }
 
+QItemSelectionModel::SelectionFlags StructureTree::selectionCommand(const QModelIndex &index,
+                                                                    const QEvent *event) const {
+    (void)index;
+    (void)event;
+    //   控件自己不留选中态：整组选中只有会话那一份，选中表里一格都没有，样式也就没有第二笔可画。
+    return QItemSelectionModel::NoUpdate;
+}
+
 void StructureTree::drawRow(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const {
-    if (painter == nullptr || !index.isValid() || selectionModel() == nullptr) {
+    if (painter == nullptr) {
         QTreeView::drawRow(painter, option, index);
         return;
     }
-    //   选中那一行的底色先铺满整行（样式那一路已经不再画它），这一行的字随后由控件自己画在上面。
-    if (selectionModel()->isSelected(index))
-        painter->fillRect(option.rect, the_selected_row_fill(palette()));
-    QTreeView::drawRow(painter, option, index);
-    if (index != currentIndex())
-        return;
-    //   选中那条线画在这一行内容的左沿：展开符号那一格整格都在它左边，两个矩形落不到同一像素上。
-    painter->fillRect(the_selection_line(visualRect(index)), palette().color(QPalette::Accent));
+    //   一行只由这一处上色：底色是这样，白的字与加粗的字重也是这样交给基类的那一格。
+    QStyleOptionViewItem row = option;
+    row.state &= ~QStyle::State_Selected;
+    const RowPaint paint = paint_of(identity_of_index(index));
+    if (paint != RowPaint::None) {
+        painter->fillRect(row.rect, paint == RowPaint::Main ? the_main_blue() : the_member_blue());
+        row.palette.setColor(QPalette::Text, QColor(Qt::white));
+        if (paint == RowPaint::Main)
+            row.font.setBold(true);
+    }
+    QTreeView::drawRow(painter, row, index);
 }
 
 StructureView::StructureView(StructureTree *tree) : QObject(nullptr), tree_(tree) {
     if (tree_ == nullptr)
         return;
-    //   一行可以被标成选中，也可以只是当前行：整组选中靠控件自己的 selection，当前行另带那一格字重。
+    //   一行可以被标成选中：整组选中只住在会话那一份里，画它的是 drawRow 那一处，控件自己的选中表留空。
     tree_->setSelectionMode(QAbstractItemView::ExtendedSelection);
     tree_->setIndentation(kIndentation);
     if (QHeaderView *header = tree_->header()) {
@@ -369,25 +381,13 @@ void StructureView::sync_selection(AppSession &session) {
     QTreeWidgetItem *main_item = wanted.empty() ? nullptr : item_of(wanted);
     const bool previous = updating_;
     updating_ = true;
-    //   当前行要先落：控件落当前行时会清掉别的选中，整组得在它之后才画得上去。
+    //   整组与当家的那一行只记在控件那一份里：底色、字重与读数都问它那一句判定，条目自己不再带字重与底色。
+    tree_->set_the_selection(selected, wanted);
+    //   当前行要先落：控件落当前行时会清掉别的选中，整组得在它之后才落得上去。
     //   折叠是窗口私有的状态：刷新不替人展开一个组（选中项落在折起来的组里时它就那么待着）。
     tree_->setCurrentItem(main_item);
-    const QBrush filled(the_selected_row_fill(tree_->palette()));
-    for (QTreeWidgetItem *item : all_items()) {
-        const bool in_the_set = std::find(selected.begin(), selected.end(), identity_of(item)) != selected.end();
-        //   选中那一行的底色也要写进行本身：逐格画字的那一路会把它自己那一格再铺一遍，两处同色才不会留缝。
-        for (int column = 0; column < 3; ++column)
-            item->setBackground(column, in_the_set ? filled : QBrush());
-        item->setSelected(in_the_set);
-        //   那一格字重说的是"整组里当家的那一行"：集合空的时候没有当家的，也就没有这一格。
-        const bool marked = in_the_set && item == main_item;
-        if (item->font(0).bold() != marked) {
-            QFont font = item->font(0);
-            font.setBold(marked);
-            for (int column = 0; column < 3; ++column)
-                item->setFont(column, font);
-        }
-    }
+    //   控件自己的选中表一直是空的（见 selectionCommand）：画选中的只有 drawRow 那一处。
+    tree_->clearSelection();
     updating_ = previous;
 }
 
@@ -500,14 +500,19 @@ StructureView::LiveReading StructureView::live_reading(AppSession &session) {
         //   这一行退了多少像素：折起来的组里那些行控件没有摆出来，量不到就报 -1。
         const QRect placed = tree_->visualRect(tree_->indexFromItem(item));
         out.row_indents.push_back(RowIndent{identity_of(item), placed.isValid() ? placed.x() : -1});
-        if (item->isSelected()) {
+        //   这一行被画成什么、字重是不是加粗：两格都问控件那一句判定（画家问的也是它）。
+        const std::string identity = identity_of(item);
+        const RowPaint paint = tree_->paint_of(identity);
+        const bool bold = paint == RowPaint::Main;
+        out.row_paints.push_back(PaintedRow{identity, paint, bold});
+        if (paint != RowPaint::None) {
             ++out.selected_rows;
-            out.selected_row_identities.push_back(identity_of(item));
+            out.selected_row_identities.push_back(identity);
         }
-        if (item->font(0).bold()) {
+        if (bold) {
             ++out.main_mark_rows;
             if (out.main_mark_identity.empty())
-                out.main_mark_identity = identity_of(item);
+                out.main_mark_identity = identity;
         }
     }
     out.indentation = tree_->indentation();
@@ -544,14 +549,14 @@ StructureView::LiveReading StructureView::live_reading(AppSession &session) {
     out.delete_keys_ignored = tree_->delete_keys_ignored();
     out.indicator_presses = tree_->indicator_presses();
     out.indicator_toggles = tree_->indicator_toggles();
-    //   选中标记、它旁边那两格，以及这一行退了多少像素：都量的是控件画出来的那几格，取当前行（选中落在的那一行）。
+    //   展开符号那一格、文字的左沿与宽，以及这一行退了多少像素：都量的是控件画出来的那几格，
+    //   取当前行（选中落在的那一行）。量文字用这一行真的用的那一格字（当家的那一行加粗）。
     if (QTreeWidgetItem *standing = tree_->currentItem()) {
         const QModelIndex standing_index = tree_->indexFromItem(standing);
         const QRect content = tree_->visualRect(standing_index);
         out.indent_px = content.isValid() ? content.x() : -1;
-        out.selection_rect = StructureTree::the_selection_line(content);
         out.indicator_rect = tree_->indicator_cell(standing_index);
-        out.text_rect = tree_->text_rect(standing_index, standing->font(0));
+        out.text_rect = tree_->text_rect(standing_index, the_font_of(tree_, standing));
     }
     out.columns = columns();
     out.columns_total = out.columns.object + out.columns.kind + out.columns.keys;
@@ -567,7 +572,7 @@ StructureView::LiveReading StructureView::live_reading(AppSession &session) {
     //   量的是这一行自己的字（主选中那一行重一格，换用树自己的字量会把它的宽度算小）。
     for (QTreeWidgetItem *item : items) {
         const QString name = item->text(0);
-        const QFontMetrics metrics(item->font(0).resolve(tree_->font()));
+        const QFontMetrics metrics(the_font_of(tree_, item));
         if (metrics.horizontalAdvance(name) > out.columns.object)
             out.elided_names.push_back(
                 ElidedName{identity_of(item), name.toStdString(), item->toolTip(0).toStdString()});
@@ -599,6 +604,19 @@ std::string indent_list(const StructureView::LiveReading &reading) {
     return out + "]";
 }
 
+std::string paint_list(const StructureView::LiveReading &reading) {
+    std::string out = "[";
+    for (std::size_t index = 0; index < reading.row_paints.size(); ++index) {
+        if (index != 0)
+            out += ",";
+        const StructureView::PaintedRow &painted = reading.row_paints[index];
+        out += "{" + json::quote("identity") + ":" + json::quote(painted.identity) + "," + json::quote("paint") + ":" +
+               json::quote(the_paint_name(painted.paint)) + "," + json::quote("bold") + ":" +
+               (painted.bold ? "true" : "false") + "}";
+    }
+    return out + "]";
+}
+
 std::string rect_json(const QRect &rect) {
     return std::string("{") + json::quote("x") + ":" + json::integer(rect.x()) + "," + json::quote("y") + ":" +
            json::integer(rect.y()) + "," + json::quote("width") + ":" + json::integer(rect.width()) + "," +
@@ -623,8 +641,7 @@ std::string structure_reading_json(const std::string &surface, const StructureVi
            ":true," + json::quote("rows") + ":" + json::integer(static_cast<long long>(reading.rows)) + "," +
            json::quote("indent_px") + ":" + json::integer(reading.indent_px) + "," + json::quote("indicator_rect") +
            ":" + rect_json(reading.indicator_rect) + "," + json::quote("text_rect") + ":" +
-           rect_json(reading.text_rect) + "," + json::quote("selection_rect") + ":" +
-           rect_json(reading.selection_rect) + "," + json::quote("indicator_presses") + ":" +
+           rect_json(reading.text_rect) + "," + json::quote("indicator_presses") + ":" +
            json::integer(reading.indicator_presses) + "," + json::quote("indicator_toggles") + ":" +
            json::integer(reading.indicator_toggles) + "," + json::quote("visible_rows") + ":" +
            json::integer(static_cast<long long>(reading.visible_rows)) + "," + json::quote("identities") + ":" +
@@ -637,8 +654,9 @@ std::string structure_reading_json(const std::string &surface, const StructureVi
            json::quote("main_mark_rows") + ":" + json::integer(static_cast<long long>(reading.main_mark_rows)) + "," +
            json::quote("main_mark_identity") + ":" + json::quote(reading.main_mark_identity) + "," +
            json::quote("indentation") + ":" + json::integer(reading.indentation) + "," + json::quote("row_indents") +
-           ":" + indent_list(reading) + "," + json::quote("session_selected_identity") + ":" +
-           json::quote(reading.session_selected_identity) + "," + json::quote("selection_matches_the_session") + ":" +
+           ":" + indent_list(reading) + "," + json::quote("row_paints") + ":" + paint_list(reading) + "," +
+           json::quote("session_selected_identity") + ":" + json::quote(reading.session_selected_identity) + "," +
+           json::quote("selection_matches_the_session") + ":" +
            (reading.selection_matches_the_session ? "true" : "false") + "," + json::quote("row_model_rows") + ":" +
            json::integer(static_cast<long long>(reading.row_model_rows)) + "," + json::quote("row_model_builds") + ":" +
            json::integer(reading.row_model_builds) + "," + json::quote("identities_match_the_row_model") + ":" +
