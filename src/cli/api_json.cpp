@@ -5,7 +5,6 @@
 
 #include "cli/embedded_python.h"
 #include "control/control_port_declaration.h"
-#include "control/control_port_interface.h"
 #include "io/json_writer.h"
 #include "operators/registry.h"
 
@@ -51,7 +50,10 @@ namespace {
 //   model gains its first one through add_model and that model is the current one; the window's File row
 //   composes 'open a session when there is none' plus that append in one built-in script. A reader of /18
 //   calls an operator that is no longer there.
-const char kApiJsonSchema[] = "mmdm.api/19";
+//   /19 -> /20: the control port speaks two requests and answers five cells. Its block used to publish a per-op
+//   table, six tables of reading blocks, the three limits with their own field table and a second half a host
+//   with a window carried; a reader of /19 looks for those keys and for op names this version does not serve.
+const char kApiJsonSchema[] = "mmdm.api/20";
 
 std::string quoted(const std::string &value) { return json::quote(value); }
 
@@ -203,12 +205,13 @@ void append_python_module(std::string &out, const std::string &name, const std::
     out += "  }";
 }
 
-std::string op_object(const ControlPortOpDecl &op) {
-    std::string out = "{\"op\": " + quoted(op.op);
-    out += ", \"summary\": " + quoted(op.summary);
-    out += ", \"takes\": " + string_array(split_csv(op.takes));
-    out += ", \"control\": " + boolean(op.control);
-    out += ", \"why\": " + quoted(op.why) + "}";
+std::string request_object(const ControlPortRequestDecl &request) {
+    std::string out = "{\"type\": " + quoted(request.type);
+    out += ", \"summary\": " + quoted(request.summary);
+    out += ", \"required\": " + string_array(split_csv(request.required));
+    out += ", \"optional\": " + string_array(split_csv(request.optional));
+    out += ", \"skips_the_queue\": " + boolean(request.skips_the_queue);
+    out += ", \"why\": " + quoted(request.why) + "}";
     return out;
 }
 
@@ -241,74 +244,22 @@ void append_field_table(std::string &out, const std::vector<ControlPortField> &f
     append_rows(out, rows, 6);
 }
 
-std::string block_object(const ControlPortBlockDecl &block) {
-    return "{\"name\": " + quoted(block.block) + ", \"fields\": " + quoted(block.fields_key) + "}";
-}
-
 void append_control_port(std::string &out) {
     out += "{\n";
     out += "    \"protocol\": " + quoted(control_port_protocol()) + ",\n";
-    out += "    \"ops\": ";
-    std::vector<std::string> ops;
-    for (const ControlPortOpDecl &op : control_port_shared_ops())
-        ops.push_back(op_object(op));
-    append_rows(out, ops, 6);
-    out += ",\n";
-    out += "    \"blocks\": ";
-    std::vector<std::string> blocks;
-    for (const ControlPortBlockDecl &block : control_port_blocks()) {
-        blocks.push_back(block_object(block));
-    }
-    append_rows(out, blocks, 6);
-    out += ",\n";
-    out += "    \"request_fields\": ";
-    append_field_table(out, control_port_request_fields());
+    out += "    \"requests\": ";
+    std::vector<std::string> requests;
+    for (const ControlPortRequestDecl &request : control_port_requests())
+        requests.push_back(request_object(request));
+    append_rows(out, requests, 6);
     out += ",\n";
     out += "    \"response_fields\": ";
     append_field_table(out, control_port_response_fields());
-    out += ",\n";
-    for (const ControlPortBlockDecl &block : control_port_blocks()) {
-        out += "    \"" + std::string(block.fields_key) + "\": ";
-        append_field_table(out, *block.fields);
-        out += ",\n";
-    }
-    out += "    \"status_fields\": ";
-    append_field_table(out, control_port_status_fields());
-    out += ",\n";
-    out += "    \"limit_fields\": ";
-    append_field_table(out, control_port_limit_fields());
-    out += ",\n";
-    out += "    \"control_absent_fields\": ";
-    append_field_table(out, control_port_control_absent_fields());
-    out += ",\n";
-    out += "    \"control_block_fields\": ";
-    append_field_table(out, control_port_control_block_fields());
     out += ",\n";
     out += "    \"limits\": " + control_port_limits_json() + ",\n";
     out += "    \"max_clients\": " + integer(static_cast<int>(control_port_max_clients())) + ",\n";
     out += "    \"poll_interval_ms\": " + integer(control_port_poll_interval_ms()) + "\n";
     out += "  }";
-}
-
-std::string interface_op_object(const ControlPortInterfaceOpDecl &op) {
-    std::string out = "{\"op\": " + quoted(op.op);
-    out += ", \"summary\": " + quoted(op.summary);
-    out += ", \"takes\": " + string_array(split_csv(op.takes));
-    const char *block = op.block != nullptr && op.block->declared != nullptr ? op.block->declared->block : "";
-    out += ", \"block\": " + quoted(block) + "}";
-    return out;
-}
-
-void append_control_port_interface(std::string &out, const ControlPortInterfaceHalf &half) {
-    out += "{\n";
-    out += "    \"ops\": ";
-    std::vector<std::string> ops;
-    if (half.ops != nullptr) {
-        for (const ControlPortInterfaceOpDecl &op : *half.ops)
-            ops.push_back(interface_op_object(op));
-    }
-    append_rows(out, ops, 6);
-    out += "\n  }";
 }
 
 }
@@ -335,10 +286,6 @@ std::string api_json_text() {
     out += ",\n";
     out += "  \"control_port\": ";
     append_control_port(out);
-    if (const ControlPortInterfaceHalf *half = control_port_interface_half()) {
-        out += ",\n  \"control_port_interface\": ";
-        append_control_port_interface(out, *half);
-    }
     out += "\n}\n";
     return out;
 }
