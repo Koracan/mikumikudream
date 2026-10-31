@@ -30,7 +30,12 @@ ACCESS_FACT = "private"
 PRIVATE_CODE = "c2248"
 NO_SUCH_MEMBER_CODE = "c2039"
 LEAST_FAMILY = 18
+#  编译器自己报的那几格是这一次编译的读数：它点没点这份见证、它一共打出几行、退出码。前提是它们证明这次
+#  编译真的跑到了那份见证上；一格都不成立时，红只许说「编译整只没起来」，不许逐名读成「它没提这个名字」。
+NEVER_RAN = "the compiler never got up"
 TMP = tmp_root.tmp_dir("t148-session-actions-are-private")
+#  反证喂给同一个判定函数的那份见证的落点：与 family_witness_unit 写的同名，编译器点的就是这一格。
+FAKE_UNIT = os.path.join(TMP, "units", "unit_outside_reaches_every_action.cpp")
 
 ALLOWED_FACE = (
     ("construction", (
@@ -144,7 +149,34 @@ def host_face_unit(directory):
     return path
 
 
-def family_problems(result, family):
+def compiler_report(result, unit):
+    """这一跑自己的读数里编译器报出来的那几格（判据不另猜）：它一共打出几行、其中几条是点着这份见证的
+    错误、它有没有在读数里写下这份翻译单元、退出码。"""
+    lines = [line for line in ((result.stdout or "") + (result.stderr or "")).splitlines() if line.strip()]
+    unit_name = os.path.basename(unit).lower()
+    pointing = [line for line in lines if unit_name in line.lower()]
+    errors = [line for line in pointing if "error" in line.lower()]
+    return {"unit": os.path.basename(unit), "named": bool(pointing), "errors": len(errors),
+            "lines": len(lines), "returncode": result.returncode, "text": fold("\n".join(lines))}
+
+
+def never_ran_problem(result, unit):
+    """前提：这一跑自己的读数要证明编译器真的跑到了那份见证上（点着这份翻译单元的错误条目数大于 0，也就是
+    它自报的计数与那一格都在场）。前提不成立时，这一次编译对哪个名字都还没有话说。"""
+    report = compiler_report(result, unit)
+    if report["errors"] > 0:
+        return ""
+    if report["named"]:
+        said = "none of its %d line(s) is an error about the witness unit %s" % (report["lines"], report["unit"])
+    else:
+        said = "it never writes the witness unit %s down at all" % report["unit"]
+    return ("%s: this run's own reading carries %d line(s) (rc=%d) and %s, so not one name was ever put in"
+            " front of the compiler: this red is 'the compile did not happen', not 'a name was not mentioned'"
+            " (what the compiler did report: %s)"
+            % (NEVER_RAN, report["lines"], report["returncode"], said, report["text"] or "<nothing at all>"))
+
+
+def family_problems(result, family, unit):
     """一次编译的读数：这一族里每一个名字都必须被判成「够不到」，而「没有这个成员」是另一件事。"""
     if not family:
         return ["the family read out of the declaration table is empty: 'not one session action is reachable"
@@ -153,6 +185,9 @@ def family_problems(result, family):
         return ["the witness compiles in a translation unit outside the session library: not one session"
                 " action of %d is closed to outside code (%s)"
                 % (len(family), ", ".join(family))]
+    never_ran = never_ran_problem(result, unit)
+    if never_ran:
+        return [never_ran]
     text = ((result.stdout or "") + (result.stderr or "")).lower()
     lines = text.splitlines()
     problems = []
@@ -241,7 +276,7 @@ class TheCompilerTestifiesTest(unittest.TestCase):
 
     def test_01_not_one_session_action_is_reachable_from_outside(self):
         result = self.compile.run(self.family_unit, "outside-every-action", macro=False)
-        problems = family_problems(result, self.family)
+        problems = family_problems(result, self.family, self.family_unit)
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_02_the_host_face_compiles_for_an_outside_translation_unit(self):
@@ -258,15 +293,50 @@ class TheCompilerTestifiesTest(unittest.TestCase):
 
 
 class TheReadingCanGoRedTest(unittest.TestCase):
-    """判据自己那一半：不是编译器坏了，是这份读数读得出「门开着」。"""
+    """判据自己那一半：不是编译器坏了，是这份读数读得出「门开着」，以及读得出「编译整只没起来」。"""
 
     @classmethod
     def setUpClass(cls):
         cls.family = read_family()
 
     def closed(self, names):
-        return CompletedReading(2, "", "\n".join("unit(%d): error C2248: '%s': cannot access private member"
-                                                 % (number, name) for number, name in enumerate(names, 1)))
+        """一份「编译器跑到了这份见证上」的读数：每条诊断都点着它手里的那份翻译单元。"""
+        unit = os.path.basename(FAKE_UNIT)
+        return CompletedReading(2, "", "\n".join("%s(%d,1): error C2248: '%s': cannot access private member"
+                                                 % (unit, number, name) for number, name in enumerate(names, 1)))
+
+    def test_01_a_compile_that_never_got_up_is_not_read_as_names_nobody_mentioned(self):
+        """前提那一半的防伪：从判据这一侧把「编译器跑过」那一格改坏，红要整只点名编译没起来。"""
+        names = list(self.family)
+        self.assertTrue(names, "the declaration table read on this machine is empty: this arm would judge"
+                               " nothing at all")
+        readings = (
+            ("it printed nothing at all", CompletedReading(2, "", "")),
+            ("it refused the command line before it ever reached the unit",
+             CompletedReading(2, "", "clang-cl: error: invalid argument '/w1' not allowed with 'compile'")),
+        )
+        for what, reading in readings:
+            with self.subTest(what=what):
+                problems = family_problems(reading, names, FAKE_UNIT)
+                self.assertEqual(len(problems), 1,
+                                 "a compile that never got up is one fact, not %d name(s):\n%s"
+                                 % (len(problems), "\n".join(problems)))
+                self.assertIn(NEVER_RAN, problems[0])
+                self.assertNotIn("does not name it at all", problems[0])
+                self.assertIn("rc=%d" % reading.returncode, problems[0])
+        self.assertIn("invalid argument", family_problems(readings[1][1], names, FAKE_UNIT)[0],
+                      "the red has to carry the cells that run did report")
+
+    def test_02_a_name_the_running_compile_never_mentioned_is_still_red(self):
+        """原本那一半没被前提吞掉：编译器跑到了见证上，只是最后一个名字它一个字也没提。"""
+        names = list(self.family)
+        self.assertEqual(family_problems(self.closed(names), names, FAKE_UNIT), [],
+                         "the whole family closed by a compile that ran must be green, or this arm reads"
+                         " nothing about the premise")
+        problems = family_problems(self.closed(names[:-1]), names, FAKE_UNIT)
+        self.assertEqual(len(problems), 1, "\n".join(problems))
+        self.assertIn(names[-1], problems[0])
+        self.assertIn("does not name it at all", problems[0])
 
 #  这一格判不了的事（2026-10，判据不读源码之后）：这里原来还读 src/session/app_session.h 的文本，
 #  判两件事 ——「这一族一个也不在 public 段里」（今天由上面那次编译守着，并且守的是全部 22 行而不是
