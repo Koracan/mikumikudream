@@ -40,7 +40,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from control_port_support import Port, fold  # noqa: E402
+from control_port_support import Port, fold, run_code  # noqa: E402
 from door_support import door_script  # noqa: E402
 from test_28_gui_screenshot import png_ihdr  # noqa: E402
 
@@ -66,14 +66,24 @@ ONE_EACH = {"devices": 1, "targets": 1, "pipelines": 1, "static_geometry_uploads
 MOVES_ON_A_NEW_SIZE = ("targets", "pipelines")
 
 
+def ran(answer):
+    return answer.get("status") == "ok"
+
+
+def said_of(answer):
+    """这一条答案里产品自己说的那几句：那一行 message 与那个流的全部文字。"""
+    return " ".join(str(part or "") for part in ((answer or {}).get("message"),
+                                                 (answer or {}).get("stderr")))
+
+
 def render_line_of(answer, label):
     """这一条答案里那行 render_frame 的读数（没有它 = 被判的东西不在答案里）。"""
-    for line in str((answer or {}).get("text") or "").splitlines():
+    for line in str((answer or {}).get("stdout") or "").splitlines():
         body = line.strip()
         if body.startswith("[OK] render_frame:"):
             return body
     raise AssertionError("%s: the answer carries no render_frame line at all, so the four counts below are"
-                         " not there to read: %s" % (label, fold(str((answer or {}).get("text")), 700)))
+                         " not there to read: %s" % (label, fold(str((answer or {}).get("stdout")), 700)))
 
 
 def counts_of(answer, label):
@@ -157,8 +167,12 @@ def out_path(name):
 
 
 def run_operator(port, name, params):
-    return port.ask_json({"op": "run_operator", "operator": name, "context": "invoke",
-                          "params": dict(params)})
+    """一条算子调用：它的账行进 stdout（产品自己印的那几行），它交出的 data 进 result。"""
+    code = ("import mmdm\n"
+            "found = mmdm.invoke_operator(%s, **%s)\n"
+            "print('\\n'.join(found['log']))\n"
+            "result = found['data']\n" % (repr(name), repr(dict(params))))
+    return run_code(port.port, code)
 
 
 def reading_of(port, path, label):
@@ -166,7 +180,7 @@ def reading_of(port, path, label):
     if os.path.isfile(path):
         os.remove(path)
     answer = run_operator(port, "render_frame", {"output": path, "device": GPU})
-    if answer.get("exit_code") != 0:
+    if not ran(answer):
         raise AssertionError("%s was not drawn at all: %s" % (label, fold(str(answer), 700)))
     if not os.path.isfile(path):
         raise AssertionError("%s is not on disk: %s" % (label, path))
@@ -201,13 +215,13 @@ class TheFivePicturesOfOneSizeBuildTheDeviceOnceTest(unittest.TestCase):
         if cls.port.port is None:
             raise AssertionError("the real-display window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
-        loaded = cls.port.ask_json({"op": "run_script", "script": "import mmdm\n" + door_script(MODEL, MOTION)
-                                    + "mmdm.invoke_operator('set_frame', frame=%d)\n" % FRAME})
-        if not (loaded or {}).get("ok"):
+        loaded = run_code(cls.port.port, "import mmdm\n" + door_script(MODEL, MOTION)
+                          + "mmdm.invoke_operator('set_frame', frame=%d)\n" % FRAME)
+        if not ran(loaded):
             raise AssertionError("the fixture never got loaded, so every arm below spins on nothing: %s"
                                  % fold(str(loaded), 700))
         turned = run_operator(cls.port, "render_display", {"gizmo": "off", "grid": "off", "axes": "off"})
-        if (turned or {}).get("exit_code") != 0:
+        if not ran(turned):
             raise AssertionError("the three overlay switches could not be turned off, so each picture would"
                                  " carry the grid and the axes: %s" % fold(str(turned), 700))
         cls.pictures = [reading_of(cls.port, out_path("the-same-size-%d.png" % index),

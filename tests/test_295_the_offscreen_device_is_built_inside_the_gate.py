@@ -34,7 +34,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from control_port_support import Port, fold  # noqa: E402
+from control_port_support import Port, fold, run_code  # noqa: E402
 from door_support import door_script  # noqa: E402
 from test_293_the_offscreen_pictures_keep_their_device import (  # noqa: E402
     ONE_EACH,
@@ -42,9 +42,11 @@ from test_293_the_offscreen_pictures_keep_their_device import (  # noqa: E402
     counts_of,
     out_path,
     pictures_until_the_size_changes,
+    ran,
     reading_of,
     run_operator,
     run_problems,
+    said_of,
     step_problems,
 )
 from test_294_a_new_size_rebuilds_the_target_and_keeps_the_geometry import (  # noqa: E402
@@ -93,8 +95,8 @@ class TheGateRefusesBeforeAnythingIsBuiltTest(unittest.TestCase):
         if cls.port.port is None:
             raise AssertionError("the offscreen window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
-        loaded = cls.port.ask_json({"op": "run_script", "script": "import mmdm\n" + door_script(MODEL, MOTION)})
-        if not (loaded or {}).get("ok"):
+        loaded = run_code(cls.port.port, "import mmdm\n" + door_script(MODEL, MOTION))
+        if not ran(loaded):
             raise AssertionError("the fixture never got loaded: %s" % fold(str(loaded), 700))
         cls.target = out_path("must-not-be-written-gpu.png")
         if os.path.isfile(cls.target):
@@ -111,12 +113,11 @@ class TheGateRefusesBeforeAnythingIsBuiltTest(unittest.TestCase):
             port.close()
 
     def test_gpu_is_refused_by_name_and_writes_nothing(self):
-        text = str((self.answer or {}).get("text") or "")
-        self.assertEqual(self.answer.get("exit_code"), 2,
-                         "this host has no graphics backend, so asking for gpu is a refusal (exit code 2): %s"
+        text = said_of(self.answer)
+        self.assertFalse(ran(self.answer),
+                         "this build carries no renderer named gpu, so asking for it is a refusal: %s"
                          % fold(str(self.answer), 700))
-        self.assertIn(GPU, text + str(self.answer.get("refusal") or ""),
-                      "the refusal does not name the renderer it was given: %s" % fold(text, 500))
+        self.assertIn(GPU, text, "the refusal does not name the renderer it was given: %s" % fold(text, 500))
         self.assertFalse(os.path.isfile(self.target),
                          "a refused request wrote %s: not even half a file is allowed" % self.target)
 
@@ -139,8 +140,8 @@ class TheCpuOnlyBuildStillRefusesThatPathTest(unittest.TestCase):
         cls.port = PortOnAHostWithNoWindow(label="t295-cpu-only")
         if cls.port.port is None:
             raise AssertionError("the background host opened no control port at all")
-        loaded = cls.port.ask_json({"op": "run_script", "script": "import mmdm\n" + door_script(MODEL, MOTION)})
-        if not (loaded or {}).get("ok"):
+        loaded = run_code(cls.port.port, "import mmdm\n" + door_script(MODEL, MOTION))
+        if not ran(loaded):
             raise AssertionError("the fixture never got loaded: %s" % fold(str(loaded), 700))
         cls.target = out_path("must-not-be-written-cpu-only.png")
         if os.path.isfile(cls.target):
@@ -154,12 +155,11 @@ class TheCpuOnlyBuildStillRefusesThatPathTest(unittest.TestCase):
             port.close()
 
     def test_the_renderer_is_not_in_this_build_and_the_request_is_refused_by_name(self):
-        text = str((self.answer or {}).get("text") or "")
-        self.assertEqual(self.answer.get("exit_code"), 2,
-                         "this build carries cpu and no gpu, so choosing gpu is a refusal (exit code 2): %s"
+        text = said_of(self.answer)
+        self.assertFalse(ran(self.answer),
+                         "this build carries cpu and no gpu, so choosing gpu is a refusal: %s"
                          % fold(str(self.answer), 700))
-        self.assertIn(GPU, text + str(self.answer.get("refusal") or ""),
-                      "the refusal does not name the renderer it was given: %s" % fold(text, 500))
+        self.assertIn(GPU, text, "the refusal does not name the renderer it was given: %s" % fold(text, 500))
         self.assertFalse(os.path.isfile(self.target),
                          "a refused request wrote %s: not even half a file is allowed" % self.target)
 
