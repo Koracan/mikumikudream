@@ -176,6 +176,8 @@ PROBE_DIR_KEYS = ("pre_graph", "invoke_motion", "execute_motion")
 
 
 def internal_invocation(name, out):
+    if name == "phases":
+        return []
     if name == "ik_takeover_probe":
         return ["--model", PROBE_MODEL, "--motion", PROBE_MOTION, "--chain", PROBE_CHAIN,
                 "--frame", PROBE_ON_FRAME, "--off_frame", PROBE_OFF_FRAME,
@@ -240,6 +242,12 @@ def declared_ways():
             for entry in registry_exit()["operators"]}
 
 
+
+
+def declared_parameter_names():
+    """每条入口的参数名，来自机读出口那一份（帮助页渲染的是不是同一份，由它来对账）。"""
+    return {str(entry["name"]): set(str(param.get("name")) for param in entry.get("params") or [])
+            for entry in registry_exit()["operators"]}
 
 
 def global_help_operators(text):
@@ -357,8 +365,9 @@ class HelpSurfaceTest(unittest.TestCase):
                 self.assertTrue(helped.stdout.startswith(name + ":"),
                                  "--help <internal> still has to give the full parameter table (it only stays out of "
                                  "the listing, it is not cancelled): %s" % helped.stdout)
-                self.assertTrue(help_param_table(helped.stdout),
-                                 "the parameter table of the internal entry %s is empty" % name)
+                self.assertEqual(set(help_param_table(helped.stdout)), declared_parameter_names()[name],
+                                 "the parameter table of the internal entry %s is not the one the registry"
+                                 " declares for it" % name)
                 if "execute" not in ways[name]:
                     #   只活在交互那一面的内部入口（票 08 起的那一条派生动作）在命令行上没有 execute 路：
                     #   "它还按名存在"在这一面能读到的最强事实是「这一条没有 headless 入口」（rc=3、点名它），

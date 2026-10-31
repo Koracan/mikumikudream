@@ -2,6 +2,7 @@
 
 #include "control/control_port_interface.h"
 #include "io/json_writer.h"
+#include "operators/registry.h"
 #include "session/phase_ledger.h"
 
 #include <string>
@@ -22,10 +23,15 @@ std::string op_names_joined(const char *separator) {
 
 }
 
+//  这一格是那条读数算子的第二个入口：两处答的必须是同一次读数，所以这里只问算子，不自己拼一份。
 std::string read_the_phases(HostView *view, const ControlPortHostReadings &readings) {
     (void)view;
     (void)readings;
-    return gui::phase_totals_json();
+    OperatorResult answer;
+    if (call_operator(kPhasesOperatorName, Params(), answer, Way::Execute) != CallStatus::Ran || answer.refused ||
+        !answer.ok)
+        return std::string();
+    return answer.data_json;
 }
 
 const ControlPortOpBlock kPhasesOnDemand = {&control_port_phases_block(), &read_the_phases};
