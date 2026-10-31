@@ -39,7 +39,8 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 from control_port_support import Port                  # noqa: E402
 from door_support import door_script                   # noqa: E402
 from test_366_the_window_paints_nothing_until_the_appearance_is_named import (  # noqa: E402
-    HANDOVERS_CELL, NAME_THE_APPEARANCE, VIEWPORT_CELL, window_holds_nothing_problems)
+    HANDOVERS_CELL, NAME_THE_APPEARANCE, VIEWPORT_CELL, nothing_moved_before_the_naming_problems,
+    the_fixture_is_not_in_the_viewport_problems)
 
 import hashing                                         # noqa: E402
 import tmp_root                                        # noqa: E402
@@ -87,7 +88,7 @@ def said_it_painted_before_the_naming(before, after):
     """那一份读数被改成"打开就交过一批"：点在名之前那一格里放点名之后那一份真读数。"""
     doctored = dict(before)
     doctored[VIEWPORT_CELL] = dict(after.get(VIEWPORT_CELL) or {})
-    doctored[HANDOVERS_CELL] = int(after.get(HANDOVERS_CELL) or 0) + 1
+    doctored[HANDOVERS_CELL] = int(after.get(HANDOVERS_CELL) or 0)
     return doctored
 
 
@@ -167,18 +168,27 @@ class TheAnswerThatSaysItPaintedTest(unittest.TestCase):
         return record
 
     def test_a_reading_that_painted_before_the_naming_turns_the_naming_criterion_red(self):
-        control = window_holds_nothing_problems("the window the fixture was opened on", self.before_anything)
+        control = the_fixture_is_not_in_the_viewport_problems("the window the fixture was opened on",
+                                                              self.before_anything)
+        control += nothing_moved_before_the_naming_problems("the control arm", self.before_anything,
+                                                            self.before_anything)
         self.assertEqual(control, [], "the control arm is red to begin with: %s" % "\n".join(control))
         doctored = said_it_painted_before_the_naming(self.before_anything, self.after_the_naming)
-        problems = window_holds_nothing_problems("the window whose pre-naming reading says it painted",
-                                                 doctored)
-        self.assertTrue(problems, "a reading that says the window already held a batch before the appearance was"
-                                  " named is still judged as fine: %s" % json.dumps(doctored, sort_keys=True))
+        problems = the_fixture_is_not_in_the_viewport_problems("the window whose pre-naming reading says it"
+                                                               " painted", doctored)
+        self.assertTrue(problems, "a reading that says the window already held the fixture's batch before the"
+                                  " appearance was named is still judged as fine: %s"
+                                  % json.dumps(doctored, sort_keys=True))
         named = str((doctored.get(VIEWPORT_CELL) or {}).get("identity") or "")
         self.assertTrue(named, "the doctored reading carries no batch identity to name: %s"
                                % json.dumps(doctored.get(VIEWPORT_CELL) or {}, sort_keys=True))
         self.assertIn(named, "\n".join(problems),
                       "the counter-proof went red but did not name the batch it found: %s" % "\n".join(problems))
+        moved = nothing_moved_before_the_naming_problems("the window whose pre-naming reading says it painted",
+                                                         doctored, self.before_anything)
+        self.assertTrue(moved, "two readings that name two different batches are still judged as 'nothing moved'"
+                               " => this criterion spins on nothing")
+        self.assertIn(named, "\n".join(moved))
         print("[T367] counter-proof arm: red as it must be -- %s" % "\n".join(problems))
 
     def test_the_two_arms_draw_the_same_bytes(self):

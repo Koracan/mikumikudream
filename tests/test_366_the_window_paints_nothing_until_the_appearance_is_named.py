@@ -1,24 +1,41 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-"""打开夹具不是点名外观：这一扇窗口在有人点名外观之前，一批都不装配、一批都不交。
+"""导出预览在有人点名外观之前不装配、不交；实时预览不等点名，第一笔画由常驻拍自己交出。
 
-两条臂，各是自己的一条窗口进程（同一份夹具、同一个导出预览）：
+三条臂，各是自己的一条窗口进程（同一份夹具）：
 
-  * 分开的两步：打开夹具（一次脚本请求）→ 读控件（"还什么都没有"在这里判）→ 点名外观（另一次请求）→
-    读控件（那一批的字节在这里读）。
-  * 同一步：打开夹具与点名外观写在同一次脚本请求里 → 读控件。
+  * 分开的两步（导出预览）：打开夹具（一次脚本请求）→ 读控件 → 隔 400 次读数再读一次控件（"没人点名，
+    那几格一格都不动"在这里判）→ 点名外观（另一次请求）→ 读控件（那一批的字节在这里读）。
+  * 同一步（导出预览）：打开夹具与点名外观写在同一次脚本请求里 → 读控件。
+  * 实时预览：不切预览（真窗口的缺省就是实时预览）→ 打开夹具 → 读控件（这一批是常驻拍自己画出来的，
+    没有人点名、没有人点视口）→ 用窗口自己的帧号框移动一帧（一条 scrub）→ 读控件 → 再读控件
+    （移动之后一拍都不点，画面必须继续刷新）。
 
-两条臂各自点名之后，窗口手里那批的 identity 与 batch_sha256 必须相同：这说明"先空着"这一步没有换掉被
-点名时画出来的那批字节，只把"什么时候画"从一场与机器忙不忙有关的竞速改成了产品保证（人不点名，它不画）。
+导出预览那两条臂点名之后 identity 与 batch_sha256 必须相同：这说明"先空着"这一步没有换掉被点名时画出来
+的那批字节。导出预览里没有常驻拍（resident_world_beat 与 resident_loop_wanted 都写着"只推实时那一种"），
+所以"没人点名就不装配、不交"在导出预览上是结构事实，不看机器忙闲；实时预览那条臂判的是相反的一件事：
+世界推了就得交，第一笔画也由这一拍自己给出。
 
-判的都不是钟：没有 sleep、没有轮询，也没有把时长交给任何超时参数 —— 读的是两次请求之间那几个格的变化。
-  一、分开的两步那条臂上，点名之前 viewport.identity 是空串、instances 是 0，而且交画面那一格（handovers）
-     没动过。尺寸同步那一格（geometry_handovers）可以动：控件改尺寸时要重交的是手里那一批，不是新装配。
-  二、点名那一次请求把它交了一次（handovers 恰好 +1），于是那批的 identity 是这一份会话的身份、
+一扇真窗口开在实时预览上，切到导出预览之前常驻拍已经把它手里那份空工程（0 个实例）自己画过几拍：于是
+点名之前 viewport.identity 不是空串、交画面计数也不是 0。那不是这一份夹具的字节 —— 打开夹具之前那个
+session 一个模型都没有 —— 判据把这一点落在 instances 上（0 = 夹具的一位字节都还没装配），并把"没人点名
+那几格一格都不动"落在这一条臂自己的两次读数上。
+
+判的都不是钟：没有 sleep、没有把时长交给任何超时参数 —— 读的是请求之间那几个格的变化，等的是窗口自己
+那两格（交画面计数 handovers 与它自己的节拍计数 time_view.beat_count）往前走，等不到就把最后一次读数
+交出去让判据自己说。
+  一、导出预览分开的两步那条臂上，点名之前 viewport.instances 是 0，而且隔着 400 次读数那几格逐位相同：
+     handovers、viewport.identity、viewport.batch_sha256、time_view.beat_count（常驻拍在导出预览里没装，
+     它自己那一格不往前走）。尺寸同步那一格（geometry_handovers）可以动：控件改尺寸时要重交的是手里
+     那一批，不是新装配。
+  二、导出预览点名那一次请求把它交了一次（handovers 恰好 +1），于是那批的 identity 是这一份会话的身份、
      instances 至少一份。
-  三、两条臂点名之后 identity 与 batch_sha256 逐位相同 —— 被点名时画出来的那批字节不因"先空着"而变。
-反证（算术那一半）：把第一条的读数换成"已经拿着一批"的那一份，它必须红并点名那个 identity；
+  三、两条导出臂点名之后 identity 与 batch_sha256 逐位相同 —— 被点名时画出来的那批字节不因"先空着"而变。
+  四、实时那条臂：窗口开在一份空工程上（instances 0），打开夹具之后没人点名，handovers 自己涨起来，手里
+     那一批是这一份会话的身份、一个实例、会话站的那一帧；然后用帧号框移动一帧，再读一次，计数继续涨。
+反证（算术那一半）：把导出那条点名之后的那份读数换进"点名之前"那一格，它必须红并点名那个 identity；
+把实时那条"还没画"的读数换进"画了"那一格，它必须红；把移动之后那一份读数当成"又交了一批"，它必须红。
 产品级反证（注入把那条旧路放回来）在 test_367。
 """
 import json
@@ -47,7 +64,14 @@ WIDGETS_OP = "widgets"
 VIEWPORT_CELL = "viewport"
 HANDOVERS_CELL = "handovers"
 GEOMETRY_CELL = "geometry_handovers"
+TIME_VIEW_CELL = "time_view"
+BEAT_CELL = "beat_count"
 EXPORT = "export"
+REAL_TIME = "real-time"
+#   导出预览那一条：没人点名的这一截要读到多少次才算数（不读钟、也不睡；那几格在结构上不会动）
+EXPORT_READINGS = 400
+#   实时预览那一条等的是窗口自己的计数往前走，等不到就停在这个读数次上（不读钟、也不睡）
+REAL_TIME_READINGS = 4000
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
@@ -73,27 +97,120 @@ def opening_the_fixture_in_the_export_preview():
     return door_script(MODEL, MOTION) + "mmdm.invoke_operator('set_preview', name=%r)['data']\n" % EXPORT
 
 
-def window_holds_nothing_problems(label, widgets):
-    """点名外观之前那一份读数：还想不出"这一扇窗口手里有什么"的时候它是空的。"""
+def handovers_of(widgets):
+    return as_int(widgets.get(HANDOVERS_CELL), -1)
+
+
+def instances_of(widgets):
+    viewport = widgets.get(VIEWPORT_CELL)
+    return as_int(viewport.get("instances"), -1) if isinstance(viewport, dict) else -1
+
+
+def beat_count_of(widgets):
+    clock = widgets.get(TIME_VIEW_CELL)
+    return as_int(clock.get(BEAT_CELL), -1) if isinstance(clock, dict) else -1
+
+
+def wait_for_the_next_hand_over(read, previous, settled=None, attempts=REAL_TIME_READINGS):
+    """读到交画面那一格真的动了一格为止：读几次为界（不读钟、不睡），等不到就把最后一次读数交出去。"""
+    reading = read()
+    for _ in range(attempts):
+        if handovers_of(reading) > handovers_of(previous) and (settled is None or settled(reading)):
+            return reading
+        reading = read()
+    return reading
+
+
+def the_batch_it_holds_problems(label, widgets, frame):
     problems = []
     viewport = widgets.get(VIEWPORT_CELL)
     if not isinstance(viewport, dict):
         return ["%s: the on-demand reading carries no viewport at all: %s"
                 % (label, json.dumps(widgets, sort_keys=True))]
     identity = str(viewport.get("identity") or "")
-    if identity != "":
-        problems.append("%s: the viewport already holds a batch of bytes before any request named the"
-                        " appearance (identity=%r): opening the fixture painted a frame" % (label, identity))
+    if not BATCH_IDENTITY.match(identity):
+        problems.append("%s: the viewport holds no batch of its own (identity=%r)" % (label, identity))
+    elif not HEX64.match(str(viewport.get("batch_sha256") or "")):
+        problems.append("%s: the viewport reading carries no content digest for the batch it holds (%r)"
+                        % (label, viewport.get("batch_sha256")))
+    if as_int(viewport.get("instances"), 0) < 1:
+        problems.append("%s: the batch the window holds carries no instance: %s"
+                        % (label, json.dumps(viewport, sort_keys=True)))
+    if frame is not None and as_int(viewport.get("frame"), -1) != frame:
+        problems.append("%s: the viewport's own scene is frame %s while the session stands at %s"
+                        % (label, viewport.get("frame"), frame))
+    return problems
+
+
+def self_painted_problems(label, before, after, frame, readings):
+    """没人点名的那两份读数：交画面那一格要自己涨起来，手里那一批要是这份会话的。"""
+    problems = []
+    if handovers_of(before) < 0 or handovers_of(after) < 0:
+        return ["%s: one of the two readings carries no hand-over count at all (%r vs %r)"
+                % (label, before.get(HANDOVERS_CELL), after.get(HANDOVERS_CELL))]
+    if instances_of(before) != 0:
+        problems.append("%s: the window held %d instance(s) before the fixture was opened, so the picture the"
+                        " beat drew cannot be told from one something else drew: %s"
+                        % (label, instances_of(before),
+                           json.dumps(before.get(VIEWPORT_CELL) or {}, sort_keys=True)))
+    if handovers_of(after) <= handovers_of(before):
+        problems.append("%s: the hand-over count did not move over %d reading(s) with nobody naming the"
+                        " appearance (%s -> %s, the window's own beat count %s -> %s): the real-time preview"
+                        " drew nothing of its own - the picture only appears once something names it or the"
+                        " viewport is clicked"
+                        % (label, readings, handovers_of(before), handovers_of(after),
+                           beat_count_of(before), beat_count_of(after)))
+    return problems + the_batch_it_holds_problems(label, after, frame)
+
+
+def kept_painting_problems(label, after_the_move, later, frame, readings):
+    """帧号框移动一帧之后：不点任何东西，交画面那一格还要继续涨，手里那一批要换成移动之后那一帧的。"""
+    problems = []
+    if handovers_of(after_the_move) < 0 or handovers_of(later) < 0:
+        return ["%s: one of the two readings carries no hand-over count at all (%r vs %r)"
+                % (label, after_the_move.get(HANDOVERS_CELL), later.get(HANDOVERS_CELL))]
+    if handovers_of(later) <= handovers_of(after_the_move):
+        problems.append("%s: the hand-over count did not move over %d reading(s) after the frame box moved the"
+                        " cursor (%s -> %s, the window's own beat count %s -> %s): the picture stopped until"
+                        " something else was clicked"
+                        % (label, readings, handovers_of(after_the_move), handovers_of(later),
+                           beat_count_of(after_the_move), beat_count_of(later)))
+    return problems + the_batch_it_holds_problems(label, later, frame)
+
+
+def the_fixture_is_not_in_the_viewport_problems(label, widgets):
+    """点名外观之前：开着夹具，但它的一位字节都还没装配（那一批里的实例数是 0）。"""
+    problems = []
+    viewport = widgets.get(VIEWPORT_CELL)
+    if not isinstance(viewport, dict):
+        return ["%s: the on-demand reading carries no viewport at all: %s"
+                % (label, json.dumps(widgets, sort_keys=True))]
     instances = as_int(viewport.get("instances"), -1)
     if instances != 0:
-        problems.append("%s: the viewport holds %d instance(s) before any request named the appearance:"
-                        " opening the fixture assembled a batch" % (label, instances))
-    handovers = as_int(widgets.get(HANDOVERS_CELL), -1)
-    if handovers != 0:
-        problems.append("%s: the window was handed the session %s time(s) before any request named the"
-                        " appearance (only the size-sync cell %r may move, it reads %s): opening the fixture"
-                        " handed a batch over"
-                        % (label, widgets.get(HANDOVERS_CELL), GEOMETRY_CELL, widgets.get(GEOMETRY_CELL)))
+        problems.append("%s: the viewport holds %d instance(s) before any request named the appearance"
+                        " (identity=%r): opening the fixture assembled a batch of this session"
+                        % (label, instances, viewport.get("identity")))
+    return problems
+
+
+def nothing_moved_before_the_naming_problems(label, before, after):
+    """点名之前的两份读数之间没人点名：交画面、那一批的身份与字节、窗口自己的节拍，一格都不许动。"""
+    problems = []
+    if handovers_of(before) < 0 or handovers_of(after) < 0 or beat_count_of(before) < 0 or beat_count_of(after) < 0:
+        return ["%s: one of the two readings carries none of the three cells this criterion reads"
+                " (handovers %r / %r, beat_count %r / %r)"
+                % (label, before.get(HANDOVERS_CELL), after.get(HANDOVERS_CELL),
+                   beat_count_of(before), beat_count_of(after))]
+    left = before.get(VIEWPORT_CELL) or {}
+    right = after.get(VIEWPORT_CELL) or {}
+    for name, was, now in (("the hand-over count", handovers_of(before), handovers_of(after)),
+                           ("the batch the viewport holds", left.get("identity"), right.get("identity")),
+                           ("the bytes of that batch", left.get("batch_sha256"), right.get("batch_sha256")),
+                           ("the window's own beat count", beat_count_of(before), beat_count_of(after))):
+        if was != now:
+            problems.append("%s: %s moved from %r to %r over %d reading(s) in which nobody named the appearance:"
+                            " the export preview assembled or handed a batch over with nobody asking"
+                            % (label, name, was, now, EXPORT_READINGS))
     return problems
 
 
@@ -146,20 +263,58 @@ class TheWindowPaintsNothingBeforeTheNamingTest(unittest.TestCase):
                 raise AssertionError("%s opened no control port at all: %s" % (name, fold("\n".join(port.lines))))
         cls.script(cls.split_arm, opening_the_fixture_in_the_export_preview())
         cls.before_anything = cls.widgets(cls.split_arm)
+        #   没人点名的那一截：读 EXPORT_READINGS 次，那几格一格都不该动（导出预览里没有常驻拍）
+        cls.still_nothing = cls.read_it_out(cls.split_arm)
         cls.script(cls.split_arm, NAME_THE_APPEARANCE + "\n")
         cls.after_the_naming = cls.widgets(cls.split_arm)
         cls.script(cls.one_step_arm, opening_the_fixture_in_the_export_preview() + NAME_THE_APPEARANCE + "\n")
         cls.one_step_after = cls.widgets(cls.one_step_arm)
         for label, widgets in (("the split arm, before the naming", cls.before_anything),
+                               ("the split arm, %d readings later" % EXPORT_READINGS, cls.still_nothing),
                                ("the split arm, after the naming", cls.after_the_naming),
                                ("the one-request arm", cls.one_step_after)):
-            print("[T366] %s: viewport=%s handovers=%s geometry_handovers=%s"
+            print("[T366] %s: viewport=%s handovers=%s geometry_handovers=%s beats=%s"
                   % (label, json.dumps(widgets.get(VIEWPORT_CELL) or {}, sort_keys=True),
-                     widgets.get(HANDOVERS_CELL), widgets.get(GEOMETRY_CELL)))
+                     widgets.get(HANDOVERS_CELL), widgets.get(GEOMETRY_CELL), beat_count_of(widgets)))
+
+        #   第三条臂不问预览：真窗口的缺省就是实时预览，而"没人点名它自己画"只在实时预览上成立。
+        #   这一条窗口跑过的脚本只有开场那一次装载与下面的帧号框：没有 appearance、没有 screenshot、
+        #   没有一次点视口。
+        cls.real_time_arm = Port(label="t366-real-time", env={"QT_QPA_PLATFORM": DISPLAY_PLATFORM})
+        if cls.real_time_arm.port is None:
+            raise AssertionError("the real-time arm opened no control port at all: %s"
+                                 % fold("\n".join(cls.real_time_arm.lines)))
+        cls.real_time_before = cls.widgets(cls.real_time_arm)
+        cls.real_time_door = cls.script(cls.real_time_arm, door_script(MODEL, MOTION))
+        cls.real_time_state = cls.real_time_door.get("state") or {}
+        cls.real_time_painted = wait_for_the_next_hand_over(
+            lambda: cls.widgets(cls.real_time_arm), cls.real_time_before,
+            settled=lambda widgets: instances_of(widgets) >= 1)
+        start = as_int(cls.real_time_state.get("start_frame"), -1)
+        end = as_int(cls.real_time_state.get("end_frame"), -2)
+        standing = as_int(cls.real_time_state.get("frame"), -3)
+        cls.real_time_wanted = end if end != standing else start
+        if cls.real_time_wanted == standing or cls.real_time_wanted < 0:
+            raise AssertionError("the fixture has no second frame to move to (start=%r end=%r standing=%r)"
+                                 % (start, end, standing))
+        cls.real_time_move = cls.script(
+            cls.real_time_arm, "mmdm.invoke_operator('time_frame', text=%r)['data']" % str(cls.real_time_wanted))
+        cls.real_time_after_the_move = cls.widgets(cls.real_time_arm)
+        cls.real_time_kept_painting = wait_for_the_next_hand_over(
+            lambda: cls.widgets(cls.real_time_arm), cls.real_time_after_the_move)
+        for label, widgets in (("the real-time arm, before anything", cls.real_time_before),
+                               ("the real-time arm, painted with nobody naming", cls.real_time_painted),
+                               ("the real-time arm, right after the frame box moved it to %s"
+                                % cls.real_time_wanted, cls.real_time_after_the_move),
+                               ("the real-time arm, one reading later", cls.real_time_kept_painting)):
+            print("[T366] %s: viewport=%s handovers=%s beats=%s"
+                  % (label, json.dumps(widgets.get(VIEWPORT_CELL) or {}, sort_keys=True),
+                     handovers_of(widgets), beat_count_of(widgets)))
 
     @classmethod
     def tearDownClass(cls):
-        for port in (getattr(cls, "split_arm", None), getattr(cls, "one_step_arm", None)):
+        for port in (getattr(cls, "split_arm", None), getattr(cls, "one_step_arm", None),
+                     getattr(cls, "real_time_arm", None)):
             if port is not None:
                 port.close()
 
@@ -175,24 +330,46 @@ class TheWindowPaintsNothingBeforeTheNamingTest(unittest.TestCase):
         block = port.ask_json({"op": WIDGETS_OP}).get(WIDGETS_OP)
         return block if isinstance(block, dict) else {}
 
+    @classmethod
+    def read_it_out(cls, port):
+        reading = cls.widgets(port)
+        for _ in range(EXPORT_READINGS):
+            reading = cls.widgets(port)
+        return reading
+
     def test_the_window_holds_nothing_until_a_request_names_the_appearance(self):
-        print("[T366] the window before any request named the appearance: %s"
-              % json.dumps(self.before_anything.get(VIEWPORT_CELL) or {}, sort_keys=True))
-        problems = window_holds_nothing_problems("the window the fixture was opened on", self.before_anything)
+        print("[T366] the window before any request named the appearance: viewport=%s handovers=%s beats=%s"
+              % (json.dumps(self.before_anything.get(VIEWPORT_CELL) or {}, sort_keys=True),
+                 handovers_of(self.before_anything), beat_count_of(self.before_anything)))
+        problems = the_fixture_is_not_in_the_viewport_problems("the window the fixture was opened on",
+                                                               self.before_anything)
+        problems += the_fixture_is_not_in_the_viewport_problems(
+            "the same window %d readings later" % EXPORT_READINGS, self.still_nothing)
+        problems += nothing_moved_before_the_naming_problems("the export preview before the naming",
+                                                             self.before_anything, self.still_nothing)
         self.assertEqual(problems, [], "\n".join(problems))
-        #   反证（算术那一半）：同一份读数被换成"已经拿着一批"的那一份，这条判定必须红并点名那个身份。
-        control = window_holds_nothing_problems("the control arm", self.before_anything)
+        #   反证（算术那一半）：把"已经拿着这一份会话那一批"的读数换进"点名之前"那一格，这条判定必须红并
+        #   点名那个身份；坏法由产品自己的两份真读数拼出来（点名之前那一份 + 点名之后那一份）。
+        control = nothing_moved_before_the_naming_problems("the control arm", self.before_anything,
+                                                           self.still_nothing)
         self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        painted = dict(self.before_anything)
+        painted = dict(self.still_nothing)
         painted[VIEWPORT_CELL] = dict(self.after_the_naming.get(VIEWPORT_CELL) or {})
-        problems = window_holds_nothing_problems("a window nobody had named the appearance to", painted)
-        self.assertTrue(problems, "a window that already holds a batch before the appearance was named is"
-                                  " still judged as fine => this criterion spins on nothing")
+        painted[HANDOVERS_CELL] = handovers_of(self.after_the_naming)
+        problems = the_fixture_is_not_in_the_viewport_problems("a window nobody had named the appearance to",
+                                                               painted)
+        self.assertTrue(problems, "a window that already holds the fixture's batch before the appearance was"
+                                  " named is still judged as fine => this criterion spins on nothing")
         self.assertIn(str((self.after_the_naming.get(VIEWPORT_CELL) or {}).get("identity")), "\n".join(problems))
+        moved = nothing_moved_before_the_naming_problems("a window that painted while nobody named it",
+                                                         painted, self.still_nothing)
+        self.assertTrue(moved, "two readings that name two different batches are still judged as 'nothing moved'"
+                               " => this criterion spins on nothing")
+        self.assertIn(str((self.after_the_naming.get(VIEWPORT_CELL) or {}).get("identity")), "\n".join(moved))
 
     def test_the_naming_hands_the_sessions_own_batch_over_once(self):
-        before = as_int(self.before_anything.get(HANDOVERS_CELL), -1)
-        after = as_int(self.after_the_naming.get(HANDOVERS_CELL), -1)
+        before = handovers_of(self.still_nothing)
+        after = handovers_of(self.after_the_naming)
         self.assertEqual(after - before, 1,
                          "the request that named the appearance moved the hand-over count by %d (it was %s, it"
                          " is %s): one naming request is one hand-over, and the window keeps the batch of the"
@@ -216,6 +393,66 @@ class TheWindowPaintsNothingBeforeTheNamingTest(unittest.TestCase):
         self.assertTrue(problems, "two arms holding different bytes are still judged as fine => this criterion"
                                   " spins on nothing")
         self.assertIn("0" * 64, "\n".join(problems))
+
+    def test_the_real_time_preview_paints_itself_with_nobody_naming_it(self):
+        print("[T366] the real-time arm: the window before anything %s handovers=%s; after the fixture was"
+              " opened with nobody naming it %s handovers=%s (its own beat count %s -> %s)"
+              % (json.dumps(self.real_time_before.get(VIEWPORT_CELL) or {}, sort_keys=True),
+                 handovers_of(self.real_time_before),
+                 json.dumps(self.real_time_painted.get(VIEWPORT_CELL) or {}, sort_keys=True),
+                 handovers_of(self.real_time_painted),
+                 beat_count_of(self.real_time_before), beat_count_of(self.real_time_painted)))
+        self.assertEqual(str(self.real_time_state.get("preview")), REAL_TIME,
+                         "this arm is not reading the real-time preview, so the resident beat is not the thing"
+                         " that draws here: %s" % fold(json.dumps(self.real_time_state, sort_keys=True)))
+        painted = self.real_time_painted.get(VIEWPORT_CELL) or {}
+        problems = self_painted_problems("the real-time preview nobody named", self.real_time_before,
+                                         self.real_time_painted, as_int(painted.get("frame"), -1),
+                                         REAL_TIME_READINGS)
+        self.assertEqual(problems, [], "\n".join(problems))
+        #   反证（算术那一半）：把"还什么都没画"的那一份读数换进"画了"那一格，这条判定必须红并点名两个数。
+        control = self_painted_problems("the control arm", self.real_time_before, self.real_time_painted,
+                                        as_int(painted.get("frame"), -1), REAL_TIME_READINGS)
+        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
+        frozen = self_painted_problems("a preview that drew nothing of its own", self.real_time_before,
+                                       self.real_time_before, as_int(painted.get("frame"), -1),
+                                       REAL_TIME_READINGS)
+        self.assertTrue(frozen, "a window that handed nothing over while nobody named it is still judged as"
+                                " fine => this criterion spins on nothing")
+        self.assertIn(str(handovers_of(self.real_time_before)), "\n".join(frozen))
+        self.assertIn("beat count", "\n".join(frozen))
+
+    def test_the_real_time_preview_keeps_painting_after_the_frame_box_moves(self):
+        self.assertTrue(self.real_time_move.get("ok"),
+                        "the frame box did not take frame %s, so the frame never moved: %s"
+                        % (self.real_time_wanted, fold(json.dumps(self.real_time_move))))
+        after_the_move = self.real_time_after_the_move.get(VIEWPORT_CELL) or {}
+        print("[T366] the frame box moved the cursor to %s: viewport=%s handovers=%s, one reading later"
+              " viewport=%s handovers=%s"
+              % (self.real_time_wanted, json.dumps(after_the_move, sort_keys=True),
+                 handovers_of(self.real_time_after_the_move),
+                 json.dumps(self.real_time_kept_painting.get(VIEWPORT_CELL) or {}, sort_keys=True),
+                 handovers_of(self.real_time_kept_painting)))
+        #   这一帧的画面是那一次 scrub 交出来的：帧号框给了这一帧，手里那一批就得是这一帧的。
+        problems = the_batch_it_holds_problems("the picture the frame box handed over",
+                                               self.real_time_after_the_move, self.real_time_wanted)
+        self.assertEqual(problems, [], "\n".join(problems))
+        #   然后一拍都不点：世界推了就得交，交画面那一格继续涨。
+        problems = kept_painting_problems("the real-time preview after the frame box moved",
+                                          self.real_time_after_the_move, self.real_time_kept_painting,
+                                          self.real_time_wanted, REAL_TIME_READINGS)
+        self.assertEqual(problems, [], "\n".join(problems))
+        #   反证（算术那一半）：把移动之后那一份读数当成"又交了一批"，这条判定必须红并点名那个数。
+        control = kept_painting_problems("the control arm", self.real_time_after_the_move,
+                                         self.real_time_kept_painting, self.real_time_wanted,
+                                         REAL_TIME_READINGS)
+        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
+        stopped = kept_painting_problems("a preview that stopped with the frame box", self.real_time_after_the_move,
+                                         self.real_time_after_the_move, self.real_time_wanted,
+                                         REAL_TIME_READINGS)
+        self.assertTrue(stopped, "a window that stopped handing over after the cursor moved is still judged as"
+                                 " fine => this criterion spins on nothing")
+        self.assertIn(str(handovers_of(self.real_time_after_the_move)), "\n".join(stopped))
 
 
 if __name__ == "__main__":

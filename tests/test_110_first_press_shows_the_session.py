@@ -1,6 +1,14 @@
 #!/usr/bin/env python3
 """票 09 削过：原来九条，其中两条只做反证（"拍到一扇没人交接过的窗口"、"被交接两次 + 两帧同一张图"）。
 正控与它的反证是同一个单位，所以把它们并进各自的正控里；今天七条各判一件产品事实。
+
+票 19：那一条"没人点名之前窗口一位字节都没有"的前提改在**导出预览**上读。这一扇窗口开在真显示上，
+真显示的缺省是实时预览，而实时预览的常驻拍不等点名就画（它自己占一条窗口进程，判据在 test_366）——
+所以切到导出预览之前它已经把手里的空工程自己画过几拍：点名之前 identity 不是空串、交画面计数也不是 0。
+导出预览里没有常驻拍，"没人点名就不装配、不交"在那里是结构事实：这一条现在判的是 instances 是 0
+（夹具的一位字节都还没装配），并且隔着 400 次读数那几格逐位相同（handovers / identity / batch_sha256 /
+节拍计数）。原来判"窗口一位字节都没有"，现在判"这一份夹具的一位字节都没有、而且没人点名就一格都不动"——
+不是弱化：前者要求的是旗子撑着的一段静默，后者要求的是产品自己的计数器与那一批的身份在没人点名时不动。
 """
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
@@ -36,6 +44,10 @@ HANDOVERS_CELL = "handovers"
 EXPORT = "export"
 REAL_TIME = "real-time"
 BEAT_SAMPLES = 5
+# 那一截"没人点名"读多少次（不读钟、不睡：导出预览里没有常驻拍，那几格在结构上不会动）
+EXPORT_READINGS = 400
+TIME_VIEW_CELL = "time_view"
+BEAT_CELL = "beat_count"
 # 等的是窗口自报的移交计数真的动了，不睡固定秒数
 
 
@@ -188,6 +200,8 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
             raise AssertionError("opening the fixture in the export preview did not run: %s"
                                  % fold(json.dumps(cls.opening)))
         cls.before_anything = cls.widgets()
+        # 没人点名的那一截：读 EXPORT_READINGS 次，那几格一格都不该动（导出预览里没有常驻拍）
+        cls.still_nothing = cls.read_it_out()
         cls.presses = [cls.press_of("frame 40", STAND_FRAME, "at-40"),
                        cls.press_of("frame 0", OTHER_FRAME, "at-0")]
 
@@ -209,6 +223,13 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
     def widgets(cls):
         block = cls.ask({"op": WIDGETS_OP}).get(WIDGETS_OP)
         return block if isinstance(block, dict) else {}
+
+    @classmethod
+    def read_it_out(cls):
+        reading = cls.widgets()
+        for _ in range(EXPORT_READINGS):
+            reading = cls.widgets()
+        return reading
 
     @classmethod
     def standing_after_the_press(cls, attempts=40):
@@ -320,15 +341,30 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
                          " itself over between the two presses: %s"
                          % json.dumps(self.presses[0]["first"]["state"], sort_keys=True))
         start = self.before_anything
+        later = self.still_nothing
         print("[T110] the on-demand reading before any press: %s" % json.dumps(start, sort_keys=True))
-        viewport = start.get(VIEWPORT_CELL) or {}
-        self.assertEqual(str(viewport.get("identity") or ""), "",
-                         "the viewport already holds a batch of bytes before any request named the"
-                         " appearance => this criterion cannot tell the first press from the second: %s"
-                         % json.dumps(start, sort_keys=True))
-        self.assertEqual(int(viewport.get("instances") or 0), 0,
-                         "the viewport holds an instance before any request named the appearance: %s"
-                         % json.dumps(start, sort_keys=True))
+        print("[T110] %d readings later, still nobody naming it: %s" % (EXPORT_READINGS,
+                                                                        json.dumps(later, sort_keys=True)))
+        for label, reading in (("before any press", start),
+                               ("%d readings later" % EXPORT_READINGS, later)):
+            viewport = reading.get(VIEWPORT_CELL) or {}
+            self.assertEqual(int(viewport.get("instances") or 0), 0,
+                             "%s: the viewport holds an instance of the fixture before any request named the"
+                             " appearance (identity=%r): opening the fixture assembled a batch"
+                             % (label, viewport.get("identity")))
+        #   没人点名的那一截里那几格一格都不许动：导出预览没有常驻拍。
+        for name, was, now in (("handovers", start.get(HANDOVERS_CELL), later.get(HANDOVERS_CELL)),
+                               ("identity", (start.get(VIEWPORT_CELL) or {}).get("identity"),
+                                (later.get(VIEWPORT_CELL) or {}).get("identity")),
+                               ("batch_sha256", (start.get(VIEWPORT_CELL) or {}).get("batch_sha256"),
+                                (later.get(VIEWPORT_CELL) or {}).get("batch_sha256")),
+                               ("the window's own beat count",
+                                (start.get(TIME_VIEW_CELL) or {}).get(BEAT_CELL),
+                                (later.get(TIME_VIEW_CELL) or {}).get(BEAT_CELL))):
+            self.assertEqual(was, now,
+                             "%s moved from %r to %r over %d readings in which nobody named the appearance:"
+                             " the export preview assembled or handed a batch over with nobody asking"
+                             % (name, was, now, EXPORT_READINGS))
         problems = window_standing_problems("the first press on frame 40",
                                             self.presses[0]["after_the_first"],
                                             self.presses[0]["first"]["state"])
