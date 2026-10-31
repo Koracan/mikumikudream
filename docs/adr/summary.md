@@ -19,7 +19,7 @@
 - [0015](0015-test-tiers-and-blocks.md)：默认快档，调度单位是块
 - [0016](0016-exit-codes.md)：拒绝只有一个退出码
 - [0017](0017-agent-first.md)：agent 可以打断用户，出口是 kill
-- [0018](0018-control-port.md)：端口自有线程，忙是排队
+- [0018](0018-control-port.md)：端口自有线程，忙是排队，答案只有一格脚本答案
 - [0019](0019-previews-and-the-beat.md)：两份预览，节拍走绝对日程
 - [0020](0020-judgement-discipline.md)：判据不随机器忙闲，只判事实
 - [0021](0021-digests-on-demand.md)：摘要只在被点名时算
