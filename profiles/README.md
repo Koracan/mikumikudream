@@ -1,4 +1,4 @@
-# 物理 profile（票 05 拥有）
+# 物理 profile
 
 物理 profile 是**具名文件**：步长/子步数/求解器迭代/睡眠阈值/附加阻尼/预滚全部从这里读，不吃 Bullet 的引擎默认值
 （plan §10.1 的清单）。`profiles/stable.json` 是随仓库发布的具名 profile，也是 `--profile` 的默认值。
@@ -66,7 +66,7 @@ profile 文件是**严格**的：`schema` 必须是 `mmdm.physics.profile/3`，�
   一旦有人把 `disable_deactivation` 改成 false，阈值立刻决定结果。
 - **solver = (10 迭代, split_impulse=false, 阈值 -0.02, erp 0.2, erp2 0.1)**：全部是 Bullet 2.76 的引擎默认值，
   但都**显式写出来**。为什么不用 split_impulse=true：本票实测 true/false 在现有样机上**没有可测差异**
-  （单刚体下落的落点/末速、链条的落点都相同到打印精度）——没有证据就不偏离引擎默认，等票 09 的 oracle 到位再定。
+  （单刚体下落的落点/末速、链条的落点都相同到打印精度）——没有证据就不偏离引擎默认。
   `erp2` 只有 split_impulse 打开时才被用。
 - **joints.disable_collisions_between_linked_bodies = true**：`chain-hang` 的锚点球与第一节胶囊在初始姿态
   就已经互相穿透，若让被关节连起来的两个刚体继续互相碰撞，BTH 会把它们互相推开（实测链条抖动、位置不收敛）。
