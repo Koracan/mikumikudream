@@ -39,7 +39,7 @@ MMDM = os.environ.get("MMDM_EXE") or os.path.join(BUILD, "mmdm.exe")
 INSTRUMENT = os.path.join(BUILD, "model_arms_test.exe")
 INSTRUMENT_HINT = ("build first (or set MMDM_BUILD): the target is model_arms_test, declared in"
                    " src/session/CMakeLists.txt")
-TMP = tmp_root.tmp_dir("t311-parallel-arms")
+TMP = tmp_root.tmp_dir("t311-parallel-arms-311")
 
 #: 三种顶点规模：每份模型几个四边形（一个四边形 4 个顶点）。小 / 中 / 大。
 SCALES = (("small", 1), ("medium", 64), ("large", 4096))
@@ -66,8 +66,8 @@ def fold(text, limit=1200):
     return " / ".join(line.strip() for line in (text or "").splitlines() if line.strip())[:limit]
 
 
-def work(directory, name):
-    path = os.path.join(TMP, directory)
+def work(temp, directory, name):
+    path = os.path.join(temp, directory)
     os.makedirs(path, exist_ok=True)
     return os.path.join(path, name)
 
@@ -112,15 +112,16 @@ def run_cli(*argv):
 _PAIRS = {}
 
 
-def fixtures():
+def fixtures(temp):
     """三种规模、每种两份模型：产品自己从 spec 写出来（唯一来源是产品的 generate_fixtures）。"""
-    if _PAIRS:
-        return _PAIRS
+    made = _PAIRS.setdefault(temp, {})
+    if made:
+        return made
     if not os.path.isfile(MMDM):
         raise unittest.SkipTest("the command line program %s is missing; add it with: mise run build" % MMDM)
     for scale, quads in SCALES:
-        spec_dir = os.path.join(TMP, "specs-" + scale)
-        out_dir = os.path.join(TMP, "models-" + scale)
+        spec_dir = os.path.join(temp, "specs-" + scale)
+        out_dir = os.path.join(temp, "models-" + scale)
         os.makedirs(spec_dir, exist_ok=True)
         os.makedirs(out_dir, exist_ok=True)
         for at, guest in enumerate(GUEST_BONES):
@@ -137,8 +138,8 @@ def fixtures():
             fixture = "t311-%s-%s" % (scale, "ab"[at])
             pair.append({"model": os.path.join(out_dir, fixture + ".pmx"),
                          "motion": os.path.join(out_dir, fixture + ".vmd")})
-        _PAIRS[scale] = pair
-    return _PAIRS
+        made[scale] = pair
+    return made
 
 
 def bones_of(model_path):
@@ -188,12 +189,12 @@ def whole(fields, key, where):
     return values[0]
 
 
-def run_arm(scale, label, env, extra=()):
-    """一条臂：器械把这一趟的字节写到 <dir>/<label>.*.bin，把读数印出来。"""
+def run_arm(temp, scale, label, env, extra=()):
+    """一条臂：器械把这一趟的字节写到 <temp>/<label>.*.bin，把读数印出来。"""
     if not os.path.isfile(INSTRUMENT):
         raise unittest.SkipTest("the instrument %s is missing; %s" % (INSTRUMENT, INSTRUMENT_HINT))
-    pair = fixtures()[scale]
-    directory = os.path.join(TMP, label)
+    pair = fixtures(temp)[scale]
+    directory = os.path.join(temp, label)
     os.makedirs(directory, exist_ok=True)
     argv = [INSTRUMENT]
     for one in pair:
@@ -278,15 +279,15 @@ def difference_text(found, names):
 _RUNS = {}
 
 
-def a_run(scale, label, env, extra=()):
-    key = (scale, label)
+def a_run(temp, scale, label, env, extra=()):
+    key = (temp, scale, label)
     if key not in _RUNS:
-        _RUNS[key] = run_arm(scale, label, env, extra)
+        _RUNS[key] = run_arm(temp, scale, label, env, extra)
     return _RUNS[key]
 
 
-def names_of(scale):
-    return [bones_of(one["model"]) for one in fixtures()[scale]]
+def names_of(temp, scale):
+    return [bones_of(one["model"]) for one in fixtures(temp)[scale]]
 
 
 class TheTwoArmsHandOverTheSameBytesTest(unittest.TestCase):
@@ -294,9 +295,9 @@ class TheTwoArmsHandOverTheSameBytesTest(unittest.TestCase):
     def test_the_bytes_are_the_same_at_every_vertex_scale(self):
         problems = []
         for scale, quads in SCALES:
-            serial = a_run(scale, "t311-%s-serial" % scale, SERIAL_ENV)
-            parallel = a_run(scale, "t311-%s-parallel" % scale, PARALLEL_ENV)
-            names = names_of(scale)
+            serial = a_run(TMP, scale, "t311-%s-serial" % scale, SERIAL_ENV)
+            parallel = a_run(TMP, scale, "t311-%s-parallel" % scale, PARALLEL_ENV)
+            names = names_of(TMP, scale)
             for kind, where in (("bones", "the bone world matrices"), ("skinned", "the skinned positions and normals")):
                 found = first_difference(serial[kind], parallel[kind], serial["shape"])
                 if found is not None:
@@ -318,10 +319,10 @@ class TheTwoArmsHandOverTheSameBytesTest(unittest.TestCase):
     def test_the_parallel_arm_really_ran_on_more_than_one_thread(self):
         problems = []
         for scale, _quads in SCALES:
-            serial = a_run(scale, "t311-%s-serial" % scale, SERIAL_ENV)
-            parallel = a_run(scale, "t311-%s-parallel" % scale, PARALLEL_ENV)
+            serial = a_run(TMP, scale, "t311-%s-serial" % scale, SERIAL_ENV)
+            parallel = a_run(TMP, scale, "t311-%s-parallel" % scale, PARALLEL_ENV)
             where = "the %s arm" % scale
-            models = len(names_of(scale))
+            models = len(names_of(TMP, scale))
             if whole(serial["arm"], "threads", where) != 1 or whole(serial["arm"], "resident", where) != 0:
                 problems.append("%s: the arm without the switch reports %r thread(s) and %r of its own (%r): the"
                                 " default arm has to be the caller alone"
@@ -357,10 +358,10 @@ class TheTwoArmsHandOverTheSameBytesTest(unittest.TestCase):
 
     def test_a_doctored_reading_of_one_component_is_named(self):
         scale = "small"
-        names = names_of(scale)
-        serial = a_run(scale, "t311-%s-serial" % scale, SERIAL_ENV)
-        parallel = dict(a_run(scale, "t311-%s-parallel" % scale, PARALLEL_ENV))
-        parallel["bones"] = work("t311-doctored", "doctored.bones.bin")
+        names = names_of(TMP, scale)
+        serial = a_run(TMP, scale, "t311-%s-serial" % scale, SERIAL_ENV)
+        parallel = dict(a_run(TMP, scale, "t311-%s-parallel" % scale, PARALLEL_ENV))
+        parallel["bones"] = work(TMP, "t311-doctored", "doctored.bones.bin")
         with open(serial["bones"], "rb") as handle:
             raw = bytearray(handle.read())
         #   把并行臂那一份字节里模型 0 的第 1 根骨的第 4 个分量（m[3]，平移 x）挪半格。

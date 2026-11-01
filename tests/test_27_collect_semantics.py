@@ -42,7 +42,7 @@ if FAKE_DIR not in sys.path:
 import fake_mmd_scene as fake_scene  # noqa: E402
 
 import tmp_root
-TMP = tmp_root.tmp_dir("t27")
+TMP = tmp_root.tmp_dir("t27-collect-semantics")
 
 SWITCH_KEYS = ("physics_enabled", "morph_weights", "ik_tracks")
 
