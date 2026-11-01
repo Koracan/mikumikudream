@@ -9,7 +9,6 @@ import json
 import os
 import platform
 import shutil
-import subprocess
 import sys
 import unittest
 
@@ -26,7 +25,6 @@ import tmp_root                                       # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow   # noqa: E402
 from mmd_harness import scale_motion                   # noqa: E402
 
-MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 
 PHASE_NAMES = ("edit_digest", "motion_encode", "viewport_assembly", "evaluation_replay",
                "state_and_log", "outline_and_live_range", "real_time_world_advance",
@@ -88,17 +86,17 @@ class TheCostStopsGrowingWithTheProjectSizeTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.model = ground_truth.require_miku()
-        cls.probe = cls.inspect_bones(cls.model)
-        cls.sample_dir = os.path.join(
-            tmp_root.tmp_dir("test_109_the_cost_stops_growing_with_the_project_size"), "samples")
-        if os.path.isdir(cls.sample_dir):
-            shutil.rmtree(cls.sample_dir)
-        cls.family = scale_motion.build_scales(cls.sample_dir, cls.probe["names"],
-                                               model_name=cls.probe["model_name"])
         cls.port = PortOnAHostWithNoWindow(label="t109-cost-stops-growing")
         if cls.port.port is None:
             raise AssertionError("the host opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
+        cls.bones = cls.load_the_model()
+        cls.sample_dir = os.path.join(
+            tmp_root.tmp_dir("test_109_the_cost_stops_growing_with_the_project_size"), "samples")
+        if os.path.isdir(cls.sample_dir):
+            shutil.rmtree(cls.sample_dir)
+        cls.family = scale_motion.build_scales(
+            cls.sample_dir, ["bone.%04d" % index for index in range(cls.bones)])
         cls.scales = []
         for record in cls.family:
             cls.scales.append(cls.measure_one_scale(record))
@@ -110,15 +108,16 @@ class TheCostStopsGrowingWithTheProjectSizeTest(unittest.TestCase):
 
 
     @classmethod
-    def inspect_bones(cls, model):
-        proc = subprocess.run([MMDM, "inspect", "--model", model, "--format", "json"],
-                              capture_output=True, text=True, encoding="utf-8", errors="replace")
-        if proc.returncode != 0:
-            raise AssertionError("inspecting the real model failed (%d): %s"
-                                 % (proc.returncode, fold(proc.stderr or proc.stdout)))
-        entry = json.loads(proc.stdout)["models"][0]
-        return {"model_name": entry["name"], "names": [bone["name"] for bone in entry["bones"]],
-                "bones": len(entry["bones"]), "vertices": entry["counts"]["vertices"]}
+    def load_the_model(cls):
+        """这一份模型有几根骨：会话自己的状态读数（样机每根骨一条轨，轨数因此不必知道骨名）。"""
+        answer = run_code(cls.port.port, 'import mmdm' + chr(10) + door_script(cls.model)
+                          + "result = mmdm.invoke_operator('state')['data']")
+        block = answer.get("result") if isinstance(answer.get("result"), dict) else {}
+        bones = block.get("bones")
+        if answer.get("status") != "ok" or not isinstance(bones, int) or bones <= 0:
+            raise AssertionError("the model this run needs could not be loaded: %s"
+                                 % fold(answer.get("message") or json.dumps(answer, ensure_ascii=False)))
+        return bones
 
     @classmethod
     def run_command(cls, code):
@@ -184,8 +183,7 @@ class TheCostStopsGrowingWithTheProjectSizeTest(unittest.TestCase):
     def test_the_readings_come_from_one_real_run_on_the_real_fixtures(self):
         print("[T109] the premise: %s, %s cpu(s), a host with no window, an awake machine"
               % (platform.platform(), os.cpu_count()))
-        print("[T109] the fixed point on the geometry axis: %s (%d bones, %d vertices)"
-              % (self.model, self.probe["bones"], self.probe["vertices"]))
+        print("[T109] the fixed point on the geometry axis: %s (%d bones)" % (self.model, self.bones))
         for scale in self.scales:
             record = scale["record"]
             print("[T109] sample %s: keys=%d tracks=%d keys/track=%d bytes=%d path=%s"

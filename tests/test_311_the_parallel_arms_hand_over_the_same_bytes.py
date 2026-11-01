@@ -10,7 +10,7 @@
 二、并行臂的前提：它真的跑在多条线程上（器械自报 threads / resident / starts），而两条臂付的轮次与
   逐模型作业数相同 —— 换线程数不换这一拍干的活；一分模型每帧各蒙一次。
 三、反证：把并行臂的结果挪一帧（产品级注入 $MMDM_MODEL_THREADS_SHIFT=1），逐位判据立刻红，红里点名
-  第一处差异落在第几帧、第几份模型、哪根骨（名字由产品自己的 inspect 读出）的哪个分量，以及两边的值。
+  第一处差异落在第几帧、第几份模型、哪根骨（名字就是这一族写进 spec 的那三条）的哪个分量，以及两边的值。
 
 期望值从哪来：骨的名字来自产品对那份 .pmx 的 inspect（不是本模块自己写的字面量）；样机由产品自己的
   generate_fixtures 从 spec 写出来（落在 build/test-tmp 下，不进 assets/）；逐位相等由两条臂互相比出。
@@ -32,6 +32,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import fixture_bytes  # noqa: E402 —— 样机字节的唯一解析器
 import tmp_root  # noqa: E402 —— 临时文件的唯一落点
 
 BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
@@ -140,15 +141,6 @@ def fixtures(temp):
                          "motion": os.path.join(out_dir, fixture + ".vmd")})
         made[scale] = pair
     return made
-
-
-def bones_of(model_path):
-    """那份 .pmx 的骨表按次序：名字来自产品自己的 inspect（不是本模块写的字面量）。"""
-    proc = run_cli("inspect", "--model", os.path.relpath(model_path, ROOT), "--format", "json")
-    if proc.returncode != 0:
-        raise AssertionError("inspecting %s failed (rc=%d): %s"
-                             % (model_path, proc.returncode, fold(proc.stderr or proc.stdout)))
-    return [bone["name"] for bone in json.loads(proc.stdout)["models"][0]["bones"]]
 
 
 def rows_of(text):
@@ -284,6 +276,11 @@ def a_run(temp, scale, label, env, extra=()):
     if key not in _RUNS:
         _RUNS[key] = run_arm(temp, scale, label, env, extra)
     return _RUNS[key]
+
+
+def bones_of(model_path):
+    """那份 .pmx 的骨表按次序：名字取自生成器写进文件的那一份（不是本模块写的字面量）。"""
+    return [bone["name"] for bone in fixture_bytes.pmx(fixture_bytes.read_bytes(model_path))["bones"]]
 
 
 def names_of(temp, scale):

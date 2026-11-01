@@ -174,7 +174,7 @@ BUILD_KEEP_DIRS = {
     "src":
         "the per-target directories: CMakeFiles/ + cmake_install.cmake + that target's .lib",
     "third_party":
-        "the built third-party dependencies (alembic / bullet / imath libs and their cmake configs)",
+        "the built third-party dependencies (bullet / nanoem libs and their cmake configs)",
     "_deps":
         "where FetchContent lands (this configuration has none; kept so a future one is not deleted)",
     "i18n":

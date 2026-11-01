@@ -1,4 +1,4 @@
-# 与 third_party/{bullet-2.76,nanoem,alembic,imath}/.gitattributes 同一条理由：
+# 与 third_party/{bullet-2.76,nanoem}/.gitattributes 同一条理由：
 # THIRD_PARTY_NOTICES 与 licenses/README.md 里记的 sha256 是「检出里的字节」，
 # 读者会直接 `sha256sum <path>` 复算 ⇒ 检出字节必须**跨机器确定**。
 #

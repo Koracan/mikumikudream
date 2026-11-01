@@ -471,12 +471,6 @@ WINDOW_COLD_START_BUDGETS = {
         " one; the entry help is one; and the arm that names the refused operator is the same run as that refusal. The"
         " two-arm comparison against the frozen build used to cost two more: it is a one-off acceptance, read once and"
         " recorded in the ticket and the ADR, not a test"),
-    "test_193_the_ik_graph_comes_from_the_model": (1, "ONE launch of the window program, and it cannot be"
-        " shared with anything: the whole window route is one offscreen python entry that presses the menu row,"
-        " grabs an IK handle on the viewport's own pixels and saves project files between the steps, so every"
-        " reading of that route comes off one session's own script. 1 is what the worker's own counter reads:"
-        " the other route of that module is the host with no window (one mmdm.exe, which links no Qt), and every"
-        " counter-proof is arithmetic over those two runs' own readings"),
     "test_195_the_keymap_and_the_window_key": (1, "the keymap and the window's key entry: ONE offscreen"
         " window carries the whole string (open the fixtures, press the keys on an empty stack, make one edit,"
         " Ctrl+Z, Ctrl+Shift+Z, type into the console's input line, close it again, play / pause, and read the"
@@ -537,18 +531,6 @@ WINDOW_COLD_START_BUDGETS = {
         " (play_pause is the time view's own switch, so a host with no time view cannot start the beat, and the"
         " refusal is one session's own cell). Every other arm of that module is one windowless host's run_operator"
         " answers and the VMD / project bytes those runs leave behind, which cost no window at all"),
-    "test_263_the_time_view_stops_rebuilding_its_cells_every_beat": (1, "the cells: ONE window carries the whole"
-        " string (the paused beat wait, the row filter switch, the three pixel round trips, the two key-count arms"
-        " and the current model switch), because every reading is that one widget's own two counters, the beat"
-        " count of its own clock and the pixels of that one window. The sample motions and the two-model project"
-        " come from the command line program, which costs no window at all"),
-    "test_266_the_counts_take_over_from_the_stopwatch": (1, "the counts: ONE real-display window carries the"
-        " whole string (ten paused beats read one by one, one row filter switch, then two key-count arms with"
-        " three beats each), because the two cells they judge are that one widget's own rebuild counter and that"
-        " one session's own upload ledger - a host with no window has neither a time view nor an RHI to upload"
-        " through. The third count (the per-beat skin count) and its control arm are read from"
-        " beat_keeps_its_state_test.exe, which drives the product's own session and costs no window at all;"
-        " the sample motions and the bone names come from the command line program"),
     "test_272_the_ledger_keeps_the_skin_count": (2, "the ledger's skin count: TWO real-display windows, and"
         " neither can share the other's. ONE is a python script on the window program: it walks one model's beats,"
         " then opens a two-instance project and walks that project's beats, and every cell it reads is that"
@@ -585,10 +567,6 @@ WINDOW_COLD_START_BUDGETS = {
     "test_247_the_keymap_owns_g_and_r": (1, "the key: ONE offscreen window carries the whole string (the table"
         " reading and every press after it); what it judges is one live widget's key route, and a host without"
         " a window has no key route at all"),
-    "test_246_the_menu_row_builds_controllers": (1, "ONE launch of the window program for the whole module: the"
-        " menu block is printed before the ops and after them once per process, and the row that is pressed"
-        " lives in that process's own menu. A second launch would be a second menu, so the row's landing and"
-        " the hint line it carries are read in the same one"),
     "test_231_the_marker_wears_the_colours_of_its_bone": (1, "ONE launch of the window program, and it is the"
         " whole module: five arms (three selections of one skeleton, the IK constraint moved to another bone,"
         " and two IK hosts) each render this session's frame through the gpu renderer into a file. Every"
@@ -965,12 +943,6 @@ WINDOW_HOST_REASONS = {
         " windows and read the widgets' own geometry - a host with no interface layer has neither that reading nor"
         " those widgets; the seventh arm reads that program's own machine-readable exit",
     "test_91_console_and_executor": "[window-run] the console front end lives in the window (its text is what that window captured), and the ConsoleDrivesTheSessionInFrontOfTheUserTest family is read through python-entry rows: what is left here is that live front end",
-    "test_193_the_ik_graph_comes_from_the_model": "[window-run] one half of that module is the window's own:"
-        " it presses the menu row (the action list and the window tree are that program's), and it grabs an IK"
-        " bone by driving the viewport widget's own pointer path at real pixels (pixel_of projects the bone, then"
-        " press / move / release at that pixel) - a host with no widget has no pixel to project and no pointer to"
-        " drive. The other half is that same sequence on the host with no window, which is the point: the two"
-        " routes have to save the same bytes",
     "test_98_mcp_can_act": "[window-run] the wrapper's acting verbs put run_script on the wire (op=py is the surviving verb), and what keeps this module on the window host is its **real-display** arm: the two screenshots the wrapper takes of that window have to differ in their pixels after a change made through the wrapper - a host with no window has no picture to write. The other three launches are that same program as well (one offscreen window serves the operator / script / undo / refusal families, two are its script entry)",
     "test_99_mcp_kill": "[window-run] two of the things it judges are the **window's own**, and neither exists on a host with no window: tests/test_99_mcp_kill.py:113 sends op=window (WINDOW_REQUEST) and :633 window_reading() reads that answer, because the event_polls / statusbar_port cells only come back in the on-demand window block (:634); and the class ties the kill to that one live counter - tests/test_99_mcp_kill.py:742-747 asserts after_polls > before_polls, i.e. the window's own poll counter really moved across the wedging. The point of the whole family is the other one: tests/test_99_mcp_kill.py:771 test_the_kill_was_answered_while_the_window_thread_was_stuck() - the command still gets through and answers within 5 s **while** that window's thread really is wedged in an endless loop (:777-779). A host with no window has neither that block nor that thread",
     "test_102_command_phases": "[window-run] what it judges is the shape of the answer itself: a command here **is** one script request (a read command is several ops in one request), so the request boundary the phase account is read over is the script's own - and that answer is only obtainable in the window run, where the same session also answers the **widgets** block",
@@ -1279,18 +1251,6 @@ WINDOW_HOST_REASONS = {
         " the module reads is a windowless host's run_operator answers (the state cells, the row model's key"
         " frames, the content digest's vertex stream) or the bytes of the products those runs write (the project"
         " file and the exported VMD), which start no window",
-    "test_263_the_time_view_stops_rebuilding_its_cells_every_beat": "[window-run] what it judges is one live"
-        " widget's own accounting and one window's own pixels: how many times that grid rebuilt its cells over a"
-        " paused beat, a row filter switch, a current model switch and two key-count arms, plus the grid block cut"
-        " out of a real screenshot before and after an edit. A host with no window has no widget, no beat clock and"
-        " no pixels to grab, so every one of those readings is missing there",
-    "test_266_the_counts_take_over_from_the_stopwatch": "[window-run] what it judges on its window is two live"
-        " facts that exist nowhere else: how many times the time view rebuilt its cell list over ten paused beats"
-        " on one frame (and that the same counter still moves on a row filter switch), and how many vertex bytes"
-        " the render core really took on one beat of two arms whose key totals differ by a factor of two - the"
-        " ledger is refused by name on the offscreen platform, because there no RHI ever receives a batch. The"
-        " per-beat skin count and its control arm are read from beat_keeps_its_state_test.exe, a console"
-        " instrument that drives the product's own session and starts no window",
     "test_272_the_ledger_keeps_the_skin_count": "[window-run] what it judges is the window's own upload ledger:"
         " how many times the assembly skinned the batch the window holds, read off the ledger's own answer after"
         " one model's beats and after a two-instance project's beats, together with that window's record count"
@@ -1313,10 +1273,6 @@ WINDOW_HOST_REASONS = {
         " whether a pressed key reaches the window's own key table or is swallowed by the focused view."
         " A host with no window has no focus widget and no key route. ONE launch carries the table reading"
         " and every press",
-    "test_246_the_menu_row_builds_controllers": "[window-run] what it judges is the window's own menu: the"
-        " row named for the controllers, the hint line it carries, and what pressing it once lands on. The"
-        " menu exists only where the shell built one; the command line program has no menu. ONE launch carries"
-        " the press and both readings",
     "test_188_the_probe_is_the_python_entry": "[window-run] the object under test is that program's one"
         " window-driving entry and the name that is no longer an entry: the four process-level readings it prints"
         " (key widgets, the menu state, i18n, the i18n tips) are that window's own cells, the 'no such entry' arm"

@@ -6,8 +6,6 @@
 
 namespace mmdm {
 
-std::string report_flag_scope_error(const Params &params, Way way);
-
 std::string physics_probe_flag_scope_error(const Params &params, Way way);
 
 std::string physics_selftest_profile_warning(const Params &params);

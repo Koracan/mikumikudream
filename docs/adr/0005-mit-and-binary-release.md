@@ -4,7 +4,7 @@
 
 因为分发二进制，Qt 6 必须动态链接：LGPLv3 要求终端用户能替换 Qt 库。任何静态链接 Qt 的做法（包括打成单文件）都是发布阻断项；只允许引入 LGPLv3 兼容的 Qt 模块，GPL-only 的附加模块不得进入依赖。
 
-第三方声明的必备清单以仓库根的 `THIRD_PARTY_NOTICES` 为唯一出处，本 ADR 不再维护副本。那份文件按「名称 + 版本或 commit pin、SPDX、许可证正文的仓库内路径与真算出来的 sha256、额外条款」逐条列，并自带全部正文，所以发行包只附它一份就够。今天随二进制分发的是 Bullet 2.76（zlib；其中 GIMPACT 是三方许可，我们选 zlib/libpng）、nanoem（MIT，只取上游 `nanoem/`）、Alembic 1.8.12 与 Imath 3.2.1（都是 BSD-3-Clause；两者的第 3 条都适用，文件里写明不得用其名号暗示背书），GUI 里程碑起再加 Qt 6（LGPLv3）。
+第三方声明的必备清单以仓库根的 `THIRD_PARTY_NOTICES` 为唯一出处，本 ADR 不再维护副本。那份文件按「名称 + 版本或 commit pin、SPDX、许可证正文的仓库内路径与真算出来的 sha256、额外条款」逐条列，并自带全部正文，所以发行包只附它一份就够。今天随二进制分发的是 Bullet 2.76（zlib；其中 GIMPACT 是三方许可，我们选 zlib/libpng）、nanoem（MIT，只取上游 `nanoem/`）与 Qt 6（LGPLv3，动态链接）。
 
 saba（MIT）在源码层面单列：求值器以它为语义来源（未 vendor、未链接、未分发），所以 MIT 的「保留版权行与许可声明」义务落在源码归属上，不产生任何新的分发动作。那一节同时写明：不做「未复制代码文本」这种断言，因为从来没有做过 saba ↔ `src/eval` 的逐行比对——这条作为未收口项登记在那里。
 

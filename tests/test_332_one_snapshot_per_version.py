@@ -21,7 +21,6 @@
 """
 import json
 import os
-import subprocess
 import sys
 import unittest
 
@@ -37,7 +36,6 @@ from control_port_support import run_code                  # noqa: E402
 from door_support import door_script                      # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow   # noqa: E402
 
-CLI = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 TMP = tmp_root.tmp_dir("t332-one-snapshot-per-version")
 PHASE = "state_and_log"
 CALLS = "calls"
@@ -54,14 +52,25 @@ def fold(text, limit=900):
     return joined[:limit]
 
 
-def the_asset(path):
-    proc = subprocess.run([CLI, "inspect", "--model", path, "--format", "json"], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", cwd=ROOT)
-    if proc.returncode != 0:
-        raise AssertionError("inspecting %s failed (%d): %s" % (path, proc.returncode, fold(proc.stderr or proc.stdout)))
-    entry = json.loads(proc.stdout)["models"][0]
-    return {"name": entry["name"], "bones": [bone["name"] for bone in entry["bones"]],
-            "morphs": [morph["name"] for morph in entry["morphs"]]}
+ROW_MODEL = "".join(line + chr(10) for line in [
+    "import mmdm",
+    "result['row_model'] = mmdm.invoke_operator('row_model')['data']",
+    "result['state'] = mmdm.invoke_operator('state')['data']",
+])
+
+
+def names_of(rows, kind):
+    picked = [row for row in rows if row.get("kind") == kind]
+    picked.sort(key=lambda row: int(str(row.get("identity", ":0")).rsplit(":", 1)[1]))
+    return [row.get("name") for row in picked]
+
+
+def the_asset(port):
+    """这份资产自己声明的名字：会话自己的读数（骨行、形态行与状态里的模型名）。"""
+    seen = run_code(port.port, ROW_MODEL).get("result") or {}
+    rows = (seen.get("row_model") or {}).get("rows") or []
+    return {"name": (seen.get("state") or {}).get("model_name"),
+            "bones": names_of(rows, "bone"), "morphs": names_of(rows, "morph")}
 
 
 def calls_of(block):
@@ -103,7 +112,6 @@ class TheOneSnapshotPerVersionTest(unittest.TestCase):
     def setUpClass(cls):
         cls.model = ground_truth.require_miku()
         cls.motion = ground_truth.require_lamb()
-        cls.asset = the_asset(cls.model)
         cls.project = os.path.join(TMP, "session.mmmproject")
         os.makedirs(TMP, exist_ok=True)
         cls.port = PortOnAHostWithNoWindow(label="t332-one-snapshot")
@@ -111,6 +119,7 @@ class TheOneSnapshotPerVersionTest(unittest.TestCase):
             raise AssertionError("the host opened no control port at all")
         cls.steps = []
         cls.bracket("the door", door_script(cls.model, cls.motion))
+        cls.asset = the_asset(cls.port)
         cls.bracket("a state read after the door", "mmdm.invoke_operator('state')['data']")
         cls.bracket("a second state read", "mmdm.invoke_operator('state')['data']")
         cls.bracket("a set_frame command", "mmdm.invoke_operator('set_frame', frame=%d)['data']" % FRAME)

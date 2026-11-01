@@ -73,7 +73,7 @@ Operator make_physics_selftest_operator() {
     op.summary = "self-check: one body drops and comes to rest under MMD gravity";
     op.params = {
         {"profile", false,
-         "accepted but ignored: this self check always runs its built-in recipe and never reads a profile file, whatever value is given. Use bake, export_abc, dump_bones or physics_probe when a named profile has to be resolved",
+         "accepted but ignored: this self check always runs its built-in recipe and never reads a profile file, whatever value is given. Use bake, dump_bones or physics_probe when a named profile has to be resolved",
          "", ParamType::Text},
         {"substeps", false, "substeps per 30fps frame (1..64, default 2): dt = 1/(30*N)", "", ParamType::Integer},
     };
@@ -94,7 +94,7 @@ Operator make_physics_selftest_operator() {
             LogLevel::Info,
             "world: physics_selftest is its own independent world -- a compiled-in recipe (frame_rate=30, "
             "gravity=(0, -98, 0), default N=2, its own 50x1x50 ground box and two unit boxes at y=10) that reads "
-            "NO profile file. It is not the world bake / dump_bones / export_abc / physics_probe drive; use those "
+            "NO profile file. It is not the world bake / dump_bones / physics_probe drive; use those "
             "when a named profile has to be resolved."));
 
         std::string profile_name = "builtin-mmd";
@@ -131,7 +131,7 @@ Operator make_physics_selftest_operator() {
                             message += "; ";
                         message += conflicts[i];
                     }
-                    message += ". Use bake / dump_bones / export_abc / physics_probe when a named profile has to be "
+                    message += ". Use bake / dump_bones / physics_probe when a named profile has to be "
                                "resolved -- or drop --profile to run this self check as it is";
                     c.lines.push_back(log_line(LogLevel::Fail, message));
                     return {false, c.lines};

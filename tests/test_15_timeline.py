@@ -67,11 +67,6 @@ PANEL_LINE = re.compile(
 
 
 # 名义节拍周期是定义：1000/30 毫秒，整数纳秒取 1e9/30（丢掉的那 1/3 纳秒是取整），不从被测代码现读
-NOMINAL_NS = 10 ** 9 // FPS
-NOMINAL_MS_TEXT = "%.4f" % (1000.0 / FPS)
-
-BEAT_ORDINALS = 30
-BEAT_ANCHOR_NS = 0
 
 
 def cli_exe_candidates():
@@ -207,75 +202,6 @@ def panel_states(text):
         if match:
             states.append(match.groupdict())
     return states
-
-BEAT_SCRIPT = """
-import json
-import mmdm
-
-answer = mmdm.execute_operator("beat_schedule", anchor_ns=%(anchor)d, ordinals=%(ordinals)d)
-print("BEAT " + json.dumps(answer["data"], sort_keys=True))
-"""
-
-
-def parse_beat_schedule(anchor_ns=BEAT_ANCHOR_NS, ordinals=BEAT_ORDINALS):
-    os.makedirs(TMP, exist_ok=True)
-    script = os.path.join(TMP, "beat-schedule-%d-%d.py" % (anchor_ns, ordinals))
-    with open(script, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(BEAT_SCRIPT % {"anchor": anchor_ns, "ordinals": ordinals})
-    proc = run_cli("-b", "--python", script)
-    head, dues, problems = None, None, []
-    if proc.returncode != 0:
-        problems.append("the beat-schedule reading did not run (rc=%d; beat_schedule --anchor_ns %d --ordinals %d):"
-                        " %s" % (proc.returncode, anchor_ns, ordinals, text_of(proc)[-800:]))
-        return head, dues, problems
-    for line in (proc.stdout or "").splitlines():
-        if not line.startswith("BEAT "):
-            continue
-        data = json.loads(line[len("BEAT "):])
-        head = {"nominal_ns": str(data["nominal_period_ns"]),
-                "interval_ms": data["interval_ms"],
-                "ordinals": str(data["ordinals"]),
-                "anchor_ns": str(data["anchor_ns"])}
-        dues = [int(piece) for piece in data["due_ns"]]
-    if head is None:
-        problems.append("the answer of beat_schedule carries no data half: the beat schedule's arithmetic is not"
-                        " reachable without a window")
-    elif dues is None:
-        problems.append("the answer of beat_schedule carries no due sequence: there is no schedule to judge")
-    return head, dues, problems
-
-
-def accumulated_and_rounded_schedule(nominal_ns, ordinals, anchor_ns=0):
-    step = nominal_ns
-    millisecond = 10 ** 6
-    dues = []
-    accumulated = anchor_ns
-    for index in range(ordinals + 1):
-        if index:
-            accumulated += step
-        dues.append(int(round(accumulated / millisecond)) * millisecond)
-    return dues
-
-
-def beat_schedule_problems(nominal_ns, anchor_ns, ordinals, dues):
-    problems = []
-    if len(dues) != ordinals + 1:
-        problems.append("the schedule carries %d due(s) for the ordinals 0..%d" % (len(dues), ordinals))
-        return problems
-    if dues[0] != anchor_ns:
-        problems.append("the first due is %d ns while the same line names the anchor %d ns" % (dues[0], anchor_ns))
-    intervals = [later - earlier for earlier, later in zip(dues, dues[1:])]
-    off = [(index, value) for index, value in enumerate(intervals) if value != nominal_ns]
-    if off:
-        problems.append("the interval from beat %d to beat %d is %d ns while one nominal beat is %d ns (%d of the"
-                        " %d intervals are off)" % (off[0][0], off[0][0] + 1, off[0][1], nominal_ns, len(off),
-                                                    len(intervals)))
-    total = sum(intervals)
-    if total != len(intervals) * nominal_ns:
-        problems.append("the first %d intervals add up to %d ns while %d nominal beats are %d ns"
-                        % (len(intervals), total, len(intervals), len(intervals) * nominal_ns))
-    return problems
-
 
 class TimelineDumpTest(unittest.TestCase):
 
@@ -484,33 +410,6 @@ class TimelineWidgetProbeTest(unittest.TestCase):
         self.assertEqual(states[2]["playing"], "1")
         self.assertEqual((states[3]["frame"], states[3]["playing"]), ("40", "0"))
         self.assertEqual(states[4]["frame"], "40")
-
-    def test_the_beat_schedule_is_read_without_a_window(self):
-        head, dues, problems = parse_beat_schedule()
-        self.assertEqual(problems, [], "\n".join(problems))
-        self.assertEqual(int(head["nominal_ns"]), NOMINAL_NS,
-                         "the schedule names a nominal beat of %s ns while 1e9/%d is %d ns"
-                         % (head["nominal_ns"], FPS, NOMINAL_NS))
-        self.assertEqual(head["interval_ms"], NOMINAL_MS_TEXT,
-                         "the schedule line reports interval_ms=%s while one nominal beat is %s ms"
-                         % (head["interval_ms"], NOMINAL_MS_TEXT))
-        nominal_ns = int(head["nominal_ns"])
-        problems = beat_schedule_problems(nominal_ns, int(head["anchor_ns"]), int(head["ordinals"]), dues)
-        self.assertEqual(problems, [], "\n".join(problems))
-        accumulated = accumulated_and_rounded_schedule(nominal_ns, int(head["ordinals"]))
-        broken = beat_schedule_problems(nominal_ns, 0, int(head["ordinals"]), accumulated)
-        self.assertTrue(broken, "a schedule built by accumulating whole milliseconds is still judged as fine")
-        joined = "\n".join(broken)
-        self.assertIn("33000000 ns", joined, joined)
-        self.assertIn("%d ns" % nominal_ns, joined, joined)
-        self.assertIn("%d ns" % sum(accumulated[index + 1] - accumulated[index]
-                                    for index in range(len(accumulated) - 1)), joined, joined)
-        self.assertIn("%d ns" % ((len(accumulated) - 1) * nominal_ns), joined, joined)
-        print("[BEAT] the schedule the clock runs on: %d due(s) from the anchor %s ns, every interval %s ns"
-              % (len(dues), head["anchor_ns"], head["nominal_ns"]))
-        print("[BEAT] the counter-proof (accumulate floor(1e9/30) per beat and round every due to whole"
-              " milliseconds) is red on %d count(s):\n%s" % (len(broken), joined))
-
 
 if __name__ == "__main__":
     unittest.main()

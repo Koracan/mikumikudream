@@ -47,11 +47,11 @@ def read_bytes(path):
 
 
 
-# 没有 --profile 时各入口语义就不同（dump_bones/export_abc/GUI 是空步进器）
+# 没有 --profile 时各入口语义就不同（dump_bones/GUI 是空步进器）
 ILLEGAL_SUBSTEPS = ("3", "1024")
 ALLOWED_SUBSTEPS = ("2", "4")
 NOT_A_COUNT = ("0", "abc")
-REFUSAL_ENTRIES = ("dump_bones", "export_abc", "physics_probe", "eval_probe")
+REFUSAL_ENTRIES = ("dump_bones", "physics_probe", "eval_probe")
 
 def matrix_physics_probe(substeps):
     out = out_path("matrix-probe-%s.json" % substeps)
@@ -69,16 +69,6 @@ def matrix_eval_probe(substeps):
                     "--profile", "stable", "--substeps", substeps, "--output", out), out
 
 
-def matrix_export_abc(substeps):
-    manifest = out_path("matrix-abc-%s.manifest.json" % substeps)
-    if os.path.exists(manifest):
-        os.remove(manifest)
-    proc = run_mmdm("export_abc", "--model", PENDULUM, "--motion", PENDULUM_MOTION, "--start", "0", "--end", "3",
-                    "--profile", "stable", "--substeps", substeps,
-                    "--output", out_path("matrix-abc-%s.abc" % substeps), "--manifest", manifest)
-    return proc, manifest
-
-
 def matrix_timeline_dump(substeps):
     path = out_path("matrix-timeline-%s.json" % substeps)
     if os.path.isfile(path):
@@ -94,7 +84,6 @@ MATRIX_ENTRIES = {
                                       "--start", "0", "--end", "3", "--profile", "stable", "--substeps", s,
                                       "--output", out_path("matrix-dump-%s.jsonl" % s)),
                              out_path("matrix-dump-%s.jsonl" % s)),
-    "export_abc": matrix_export_abc,
     "physics_probe": matrix_physics_probe,
     "eval_probe": matrix_eval_probe,
     "timeline_dump": matrix_timeline_dump,
@@ -111,11 +100,6 @@ def recorded_substeps(entry, substeps, proc, artifact):
             return None
         with open(artifact, encoding="utf-8") as handle:
             return json.load(handle).get("substeps")
-    if entry == "export_abc":
-        if not os.path.isfile(artifact):
-            return None
-        with open(artifact, encoding="utf-8") as handle:
-            return json.load(handle)["physics"]["substeps"]
     if os.path.isfile(artifact):
         with open(artifact, encoding="utf-8") as handle:
             return json.load(handle)["run"]["substeps"]

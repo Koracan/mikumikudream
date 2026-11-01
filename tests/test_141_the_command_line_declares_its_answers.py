@@ -281,7 +281,13 @@ class TheHelpRendersTheTypeTheExitDeclaresTest(unittest.TestCase):
         require_well_formed(self.readings)
 
     def cut_at_a_line_boundary(self):
-        return "".join(self.pages[self.cut_name].splitlines(True)[:-1])
+        """切在最后那一行参数行之前：这一页因此真的丢了它最后一条参数行（页尾的注不跟着算）。"""
+        lines = self.pages[self.cut_name].splitlines(True)
+        last = "--" + self.cut_names[-1]
+        for index, line in enumerate(lines):
+            if line.split()[:1] == [last]:
+                return "".join(lines[:index])
+        raise AssertionError("the page of %s renders no row for its last parameter %s" % (self.cut_name, last))
 
     def cut_in_the_middle_of_a_line(self):
         return self.pages[self.cut_name].rstrip("\r\n")[:-4]

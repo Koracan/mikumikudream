@@ -8,7 +8,6 @@
 
 namespace mmdm {
 
-Operator make_beat_schedule_operator();
 Operator make_phases_operator();
 Operator make_gizmo_dump_operator();
 Operator make_timeline_dump_operator();
@@ -78,7 +77,6 @@ std::vector<Operator> session_operators() {
             continue;
         out.push_back(make_the_row_operator(row));
     }
-    out.push_back(make_beat_schedule_operator());
     out.push_back(make_phases_operator());
     out.push_back(make_gizmo_dump_operator());
     out.push_back(make_timeline_dump_operator());

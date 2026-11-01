@@ -30,7 +30,6 @@ PY = sys.executable
 TMP = tmp_root.tmp_dir("vendor-verify")
 NANOEM = "verify_nanoem_vendor.py"
 BULLET = "verify_bullet_vendor.py"
-ALEMBIC = "verify_alembic_vendor.py"
 SABA = "verify_saba_harness.py"
 
 
@@ -152,7 +151,7 @@ class VendorLocatorSkipContractTest(unittest.TestCase):
     def test_no_reference_anywhere_skips_with_every_candidate_and_the_fetch_command(self):
         with tempfile.TemporaryDirectory() as lonely:
             with env(vendor_refs.VENDOR_DIR_ENV, None):
-                for ref in ("nanoem", "bullet", "alembic", "imath"):
+                for ref in ("nanoem", "bullet"):
                     with self.assertRaises(vendor_refs.VendorRefUnavailable) as caught:
                         vendor_refs.require(ref, anchor=lonely)
                     text = str(caught.exception)
@@ -172,13 +171,13 @@ class VendorLocatorSkipContractTest(unittest.TestCase):
     def test_pointing_at_the_real_vendor_root_is_green(self):
         resolved = vendor_refs.vendor_site()
         if not resolved.found:
-            self.skipTest("none of the vendor reference sources are on this machine (the four it needs: "
-                          "nanoem / bullet / alembic / imath). Fetch-back command: %s; saba-harness is fetched "
+            self.skipTest("none of the vendor reference sources are on this machine (the two it needs: "
+                          "nanoem / bullet). Fetch-back command: %s; saba-harness is fetched "
                           "separately: %s. %s"
                           % (vendor_refs.FETCH_COMMAND, vendor_refs.FETCH_COMMANDS["saba-harness"],
                              resolved.describe()))
         with env(vendor_refs.VENDOR_DIR_ENV, resolved.root):
-            for ref in ("nanoem", "bullet", "alembic", "imath"):
+            for ref in ("nanoem", "bullet"):
                 if vendor_refs.require(ref):
                     pass
             self.assertTrue(vendor_refs.require("nanoem"))

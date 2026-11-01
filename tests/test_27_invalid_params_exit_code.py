@@ -184,8 +184,6 @@ def internal_invocation(name, out):
                 "--pre_graph", os.path.join(out, "pre.ikgraph"),
                 "--invoke_motion", os.path.join(out, "invoke.vmd"),
                 "--execute_motion", os.path.join(out, "execute.vmd")]
-    if name == "beat_schedule":
-        return ["--anchor_ns", "0", "--ordinals", "30"]
     if name == "timeline_dump":
         return ["--output", os.path.join(out, "timeline-dump.json"), "--model", PROBE_MODEL,
                 "--motion", PROBE_MOTION, "--scrub", "0"]
@@ -204,9 +202,6 @@ def internal_invocation(name, out):
                 "--output", os.path.join(out, "physics-probe.jsonl")]
     if name == "physics_selftest":
         return ["--substeps", "1"]
-    if name == "abc_selftest":
-        return ["--output", os.path.join(out, "abc-selftest.abc"),
-                "--expected-file", os.path.join(out, "abc-selftest.json")]
     if name == "generate_fixtures":
         return ["--output-dir", os.path.join(out, "generated"), "--spec-dir", SPECS]
     if name == "dump_bones":
@@ -423,7 +418,7 @@ class HelpSurfaceTest(unittest.TestCase):
 
     def test_the_three_writings_of_one_operator_help_are_the_same_bytes(self):
         work = self.empty_help_cwd()
-        for name in ("phases", "version", "report"):
+        for name in ("phases", "version"):
             with self.subTest(operator=name):
                 texts = [run_mmdm(*argv, cwd=work).stdout
                          for argv in (("--help", name), (name, "--help"), ("help", name))]

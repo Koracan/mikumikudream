@@ -10,13 +10,10 @@
 #include "cpu_render/interface_layer_renderers.h"
 #include "cpu_render/renderer_registry.h"
 #include "eval/operator_list.h"
-#include "export/operator_list.h"
 #include "fixtures/operator_list.h"
-#include "io/operator_list.h"
 #include "operators/interface_layer_operators.h"
 #include "physics/operator_list.h"
 #include "render/operator_list.h"
-#include "report/operator_list.h"
 #include "runtime/operator_list.h"
 #include "session/operator_list.h"
 
@@ -200,13 +197,10 @@ std::vector<std::string> install_the_lists_once() {
 const std::vector<OperatorModule> &operator_modules() {
     static const std::vector<OperatorModule> table = {
         {"eval", eval_operators},
-        {"export", export_operators},
         {"fixtures", fixtures_operators},
         {"interface", interface_layer_operators},
-        {"io", io_operators},
         {"physics", physics_operators},
         {"render", render_operators},
-        {"report", report_operators},
         {"runtime", runtime_operators},
         {"session", session_operators},
     };

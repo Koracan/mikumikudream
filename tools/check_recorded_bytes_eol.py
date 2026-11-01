@@ -58,7 +58,7 @@ RECORDED = [
     dict(pattern="licenses/**", expect="lf",
          why="THIRD_PARTY_NOTICES and licenses/README.md record the checked-out bytes; readers run sha256sum on them directly"),
     dict(pattern="profiles/stable.json", expect="lf",
-         why="its sha256 goes into manifest.json as physics.profile_sha256 (tests/test_07_export_abc.py uses the real one), "
+         why="its sha256 goes into manifest.json as physics.profile_sha256 (the bake path uses the real one), "
              "so the same bake has to read the same bytes on every machine: text eol=lf pins both the blob and the checkout"),
     dict(pattern="scripts/mmd_oracle_collect.py", expect="crlf",
          why="the bytes are the collector **version identity** (the collector_sha256 in the stored provenance records the copy it ran from; "
