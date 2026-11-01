@@ -183,7 +183,7 @@ def log_of(answer):
 
 
 def phases(port):
-    block = run_code(port.port, "import mmdm\nresult = mmdm.execute_operator('phases')['data']").get("result")
+    block = run_code(port.port, "import mmdm\nresult = mmdm.invoke_operator('phases')['data']").get("result")
     return block if isinstance(block, dict) else {}
 
 

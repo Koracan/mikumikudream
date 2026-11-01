@@ -168,7 +168,6 @@ sha256），打包时调用它。`platforms/qoffscreen.dll` 必须在白名单�
 那批用例自己会：把 zip 解到仓库外、剥掉 PATH 上的 Qt/Python、清空所有 `MMDM_*` 变量、cwd 定在干净区，然后跑：
 
 - CLI：`--version` / `--python-info`（必须说 `python home source: portable`）/ `--data-dir`（数据根 = 解压位置）；
-- 一次完整烘焙：把 `assets/fixtures/single-body-drop.{pmx,vmd}` 拷到仓库外再喂给包里的 `mmdm.exe bake ...`，产物落仓库外，并核对它的 manifest 里没有仓库路径；
 - GUI：`--smoke-test`（整棵控件树）+ `--screenshot 640x480`（真的出图：PNG 的 IHDR 宽高等于请求的尺寸、颜色数 > 8、报告里 `nonblank=true`）；
 - 窗口路径：解压出来的 `MikuMikuDream.exe` 跑 `python --script <一份脚本>`。入口名就是它，旧的
   `--window-probe` 形态那个二进制已经点名拒绝了。它真的 `QAction::trigger()` 那几个菜单项：导入 PMX → 导入 VMD → 擦洗 →

@@ -201,8 +201,9 @@ std::string ik_solved_refusal_text(const DeformSkeleton &skeleton, const std::st
     text += " WHAT TO DO: (1) grab the IK bone's OWN translate handle and key " + ik_label +
             " instead -- the IK goal IS the world position of that bone (skeleton_evaluator.cpp:393), so that key "
             "carries the pose and every consumer re-solves it natively (native MMD semantics); (2) or fold this "
-            "segment into PURE FK and key the links THEN: fk_to_ik --chain <root>,... --end <target> + ik_takeover "
-            "--frames <range> + collapse (or bake) switch the model's own IK OFF over the folded range and write "
+            "segment into PURE FK and key the links THEN: build_ik_graph + ik_takeover --frames <range> + "
+            "collapse_controllers (in a script: mmdm python) switch the model's own IK OFF over the folded range"
+            " and write "
             "the folded ANIM rotation into DENSE link keys, so a consumer that only plays FK reproduces the pose "
             "(ticket 19 measured this fixture's collapsed fold at <= 2.3e-07).";
     if (kind == BoneKeyEditKind::Set) {
@@ -235,7 +236,8 @@ std::string ik_translation_only_note(const DeformSkeleton &skeleton, const std::
            std::string(inserted ? " (taken from the sample, because this insert gave no --rotation)"
                                 : " (a replace leaves the untouched component alone)") +
            ". If you meant to change the ROTATION instead: key " + ik_bone_label(skeleton, owner.ik_bone) +
-           "'s OWN translate handle, or fold this segment into pure FK (fk_to_ik + ik_takeover + collapse/bake)";
+           "'s OWN translate handle, or fold this segment into pure FK (build_ik_graph + ik_takeover +"
+           " collapse_controllers)";
 }
 
 IkKeyVerdict judge_ik_solved_key(const DeformSkeleton &skeleton, const SampledMotion &sampled, BoneKeyEditKind kind,

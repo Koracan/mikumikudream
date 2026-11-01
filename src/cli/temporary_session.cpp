@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "cli/embedded_python.h"
+#include "cli/session_host.h"
 #include "control/host_session_access.h"
 #include "operators/registry.h"
 #include "session/app_session.h"
@@ -40,6 +41,7 @@ int run_a_script_in_a_temporary_session(const std::vector<std::string> &args) {
     gui::AppSession session;
     session.use_the_surface(std::string(kTemporarySessionSurface));
     HostSessionAccess access(session);
+    access.the_canvas_is(kCanvasWidth, kCanvasHeight);
     set_session_access(&access);
     const int code = run_python_script(script, script_args);
     clear_session_access();

@@ -470,9 +470,9 @@ PhysicsProfileLoad resolve_physics_profile_from(const std::string &name_or_path,
     if (name_or_path == "none") {
         result.errors.push_back(
             "'none' is not a physics profile: it is the spelling for **no physics** in the session "
-            "(mmdm_gui --profile none) and in dump_bones. This entry has its own switch for that (bake: "
-            "--physics off); drop --profile to use the repository's named profile instead. There is no "
-            "none.json to look for.");
+            "(mmdm_gui --profile none) and in dump_bones. To run this session without physics, turn it off in"
+            " the session itself (the toggle_physics entry); drop --profile to use the repository's named"
+            " profile instead. There is no none.json to look for.");
         return result;
     }
     result.errors.push_back(

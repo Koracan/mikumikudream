@@ -135,7 +135,7 @@ EDIT_VALUE_STEP = 0.0001
 CALLS_KEY = "calls"
 MS_KEY = "ms"
 #: 两条只读读数各自的代码：相位账走算子层那条读数算子，会话状态走那条只读算子。
-PHASES_CODE = "import mmdm\nresult = mmdm.execute_operator('phases')['data']"
+PHASES_CODE = "import mmdm\nresult = mmdm.invoke_operator('phases')['data']"
 STATE_CODE = "import mmdm\nresult = mmdm.invoke_operator('state')['data']"
 
 

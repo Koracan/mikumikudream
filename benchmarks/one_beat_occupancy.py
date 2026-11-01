@@ -52,9 +52,9 @@ from registry import bench_item                        # noqa: E402 —— 待�
 MODULE = os.path.splitext(os.path.basename(__file__))[0]
 
 #: 这一条待测项逐字发出去的那一条只读请求（它同时是声明里那一格 command）。
-PHASES_CODE = "import mmdm\nresult = mmdm.execute_operator('phases')['data']"
+PHASES_CODE = "import mmdm\nresult = mmdm.invoke_operator('phases')['data']"
 COMMAND = ('{"type": "run_script", "code": "import mmdm\\n'
-           'result = mmdm.execute_operator(\'phases\')[\'data\']"}')
+           'result = mmdm.invoke_operator(\'phases\')[\'data\']"}')
 
 #: 常驻那一拍在相位账里的名字（产品那边同一组名字；读数按名字取）。
 RESIDENT_PHASE = "real_time_world_advance"
@@ -425,7 +425,7 @@ BENCH_ITEMS = (
                " one beat <= 25 ms is the reader's to apply, this item only records the numbers and their"
                " two-arm difference",
                '{"type": "run_script", "code": "import mmdm\\n'
-               'result = mmdm.execute_operator(\'phases\')[\'data\']"}',
+               'result = mmdm.invoke_operator(\'phases\')[\'data\']"}',
                one_beat_occupancy),
 )
 

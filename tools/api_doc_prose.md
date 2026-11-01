@@ -11,9 +11,9 @@ edit it - the next build overwrites it.
 ## The module
 
 The module is named mmdm and is embedded in both programs this package
-ships, so a script runs with mmdm.exe -b --python script.py. Both entries take the
-operator name as the only positional argument, the parameters as keyword arguments, and
-both return the result dict with the operator name, ok and log.
+ships, so a script runs with mmdm.exe python script.py. It takes the operator name as the
+only positional argument, the parameters as keyword arguments, and returns the result dict
+with the operator name, ok and log.
 
 Every script starts with import mmdm: the module is embedded in the program, so there is
 nothing to install. The two-line script below is the shortest one that really runs:
@@ -25,50 +25,26 @@ print(mmdm.invoke_operator("state")["data"]["frame"])
 
 {{module_entries}}
 
-### execute_operator
-<!-- skill/execute_operator: how a call is written: the operator's name first, then its parameters as keyword arguments -->
-
-execute_operator(name, **params) runs one operator with pure parameters: the path the command
-line takes, and it needs no execution context, so it works in either program this package
-ships. The operator's name is the only positional argument and every parameter is a keyword
-argument, spelled exactly as that operator's own section below spells it (the parameter table
-there, without the two leading dashes). A name that carries a dash therefore goes through a
-dictionary: a parameter declared as --output-dir is passed as
-**{"output-dir": "build/fixtures"}**. Each value is taken as the type that declaration
-names: a str is that type's own spelling, and a native value of a kind the type takes is written
-out for it (a bool for a switch is on/off, a list of numbers for a comma separated one), while a
-value of any other kind is refused by name (InvalidParamsError) instead of being str()ed into
-the parameter.
-
-The answer is the result dict with the operator name, ok and log, plus data when the operator's
-own declaration says its answer carries data. A refusal (nothing was done) raises one of the
-exception types above; a run that happened but whose own judgement was no raises a RuntimeError
-carrying that same dict in .result.
-
-```python
-import mmdm
-
-# the name is the only positional argument, and this path needs no session at all
-print(mmdm.execute_operator("version")["ok"])
-```
-
 ### invoke_operator
 <!-- skill/invoke_operator: the same call through this front end's own session, and what an operator that cannot run here says -->
 
-invoke_operator(name, **params) runs the same operator through this front end's own session
-instead of the way that reads files: the way is a parameter of the call, and which parameters it
-honours together with whether the context is enough are both settled before anything runs. It is
-what a session is driven with - the
-window's console, the script entry and the control port all end up here - so the operators that
-only exist on a session (the session's own actions, and the readings that name it) answer
-through it, and the headless entry has no such entry for those names. The name and the
-parameters are passed exactly as above.
+invoke_operator(name, **params) runs one operator through this front end's own session: which
+parameters it honours together with whether the session is enough are both settled before
+anything runs. It is what a session is driven with - the window's console, the script entry and
+the control port all end up here. The operator's name is the only positional argument and every
+parameter is a keyword argument, spelled exactly as that operator's own section below spells it
+(the parameter table there, without the two leading dashes). A name that carries a dash
+therefore goes through a dictionary: a parameter declared as --output-dir is passed as
+**{"output-dir": "build/fixtures"}**. Each value is taken as the type that declaration names: a
+str is that type's own spelling, and a native value of a kind the type takes is written out for
+it (a bool for a switch is on/off, a list of numbers for a comma separated one), while a value of
+any other kind is refused by name (InvalidParamsError) instead of being str()ed into the
+parameter. The answer is the result dict with the operator name, ok and log, plus data when the
+operator's own declaration says its answer carries data.
 
-It needs an execution context. A front end with no window, or one whose session cannot run that
-operator, is refused by name (ContextRefusedError) with the operator's own one sentence about
-what is missing, and nothing is executed. An operator that has no interactive entry at all
-raises a RuntimeError saying so instead: this front end offers execute only for it, and that is
-not a refusal of the call.
+A front end with no window, or one whose session cannot run that operator, is refused by name
+(ContextRefusedError) with the operator's own one sentence about what is missing, and nothing is
+executed.
 
 ```python
 import mmdm
