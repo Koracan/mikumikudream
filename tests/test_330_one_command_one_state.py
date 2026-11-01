@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """票 17：一条 doing 命令只算一次会话状态，答案里那几格还是原来那几个值。
 
-一条命令的收尾（AppSession::finish）今天把会话状态要了不止一次：相位记账那一格 state_and_log 因此
+一条命令的收尾（AppSession::finish）今天把会话状态要了不止一次：相位记账那一格 state 因此
 一条命令长好几格。这一条判的是"一条命令只算一次"，以及"算出来的那一份与改前逐字相同"。
 
 一、一条 doing 命令（控制端口 edit_pose）两侧的读数差恰好 1：一条命令算一份快照，账行与答案读的是同一份。
@@ -39,7 +39,7 @@ from windowless_host_support import PortOnAHostWithNoWindow   # noqa: E402
 
 CLI = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 TMP = tmp_root.tmp_dir("t330-one-state")
-PHASE = "state_and_log"
+PHASE = "state"
 CALLS = "calls"
 BONE = 0
 MORPH_ROW = 0

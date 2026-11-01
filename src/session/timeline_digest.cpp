@@ -646,11 +646,11 @@ TimelineFrameDigests TimelineSession::digest_frame() {
         const FrameCacheEntry *entry = frame_cache_.find(static_cast<FrameIndex>(frame));
         if (entry != nullptr &&
             the_entry_still_answers(*entry, the_frame_cache_beat_key(frame), world_results_stale_)) {
-            content_digests_computed_++;
+            note_a_content_digest_was_computed();
             return digest_of_the_results(entry->evaluation, scene_.models, entry->state.pose_sha256, *evaluator_);
         }
     }
-    content_digests_computed_++;
+    note_a_content_digest_was_computed();
     return digest_of_the_results(evaluator_->results(), scene_.models, pose_watermark(), *evaluator_);
 }
 

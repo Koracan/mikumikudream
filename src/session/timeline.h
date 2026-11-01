@@ -551,9 +551,6 @@ class TimelineSession {
     }
     //   One number per model, in scene order (the per-model rows of a reading).
     const std::vector<long long> &model_edit_versions() const { return model_edit_versions_; }
-    //   这一趟算了几份内容摘要（一帧的全模型摘要算一份）。默认路径（播放、切帧、一次手势）上它是 0：
-    //   只有点名要它的请求才会让它长。
-    long long content_digests_computed() const { return content_digests_computed_; }
     std::string preview_text() const { return world_start_point_text(world_policy_.start()); }
 
     //   图与它自己的两个来源格：会话按模型各留一格（"哪一份模型的图"由下标说，"这张图是不是它的"
@@ -958,7 +955,6 @@ class TimelineSession {
     long long gesture_version_ = 0;
     long long resident_gesture_version_ = 0;
     long long session_sequence_ = 0;
-    long long content_digests_computed_ = 0;
     TimelineFrameSample scratch_;
 };
 

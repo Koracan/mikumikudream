@@ -456,7 +456,6 @@ class AppSession : public mmdm::SessionMarker {
     void set_event_loop_pump(std::function<void()> pump);
     bool export_in_progress() const { return export_in_progress_; }
     void request_export_cancel();
-    void carry_session_log(AppOutcome &outcome);
     AppOutcome mouse_op(const GizmoOp &op, const std::string &action = std::string());
     //   视口那条指针 / 键盘输入路：一次点击、一次移动、一次松开各是一条（不攒成一个 GizmoOp）。
     AppOutcome note_gizmo_outcome(const GizmoOpResult &result, const std::string &command,

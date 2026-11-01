@@ -651,7 +651,6 @@ bool TimelineSession::write_the_asked_edit(const TimelineEditKey &key, std::stri
                              key.bone + "', frame " + std::to_string(key.frame) + ", model " + std::to_string(model) +
                              "); the world was judged on that edit and this frame was published again";
     log_.push_back(line);
-    meta_.log.push_back(line);
     return true;
 }
 

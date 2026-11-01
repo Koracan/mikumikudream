@@ -29,7 +29,7 @@ from mmd_harness import scale_motion                   # noqa: E402
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 
 PHASE_NAMES = ("edit_digest", "motion_encode", "viewport_assembly", "evaluation_replay",
-               "state_and_log", "outline_and_live_range", "real_time_world_advance",
+               "state", "outline_and_live_range", "real_time_world_advance",
                "viewport_beat_hand_over", "viewport_beat_upload_and_draw")
 SIZE_PHASES = ("edit_digest", "motion_encode", "viewport_assembly", "outline_and_live_range")
 CALLS_KEY = "calls"

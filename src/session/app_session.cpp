@@ -643,7 +643,7 @@ AppState AppSession::state() const {
     if (cache_.the_state_still_answers(now))
         return cache_.the_held_state();
     {
-        PhaseTimer timer(Phase::StateAndLog);
+        PhaseTimer timer(Phase::State);
         cache_.hold_the_state(now, make_the_state());
     }
     return cache_.the_held_state();

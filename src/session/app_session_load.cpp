@@ -63,7 +63,6 @@ AppOutcome AppSession::open_request(const TimelineRequest &request, const std::s
         last_error_ = error;
         return finish(std::move(outcome));
     }
-    carry_session_log(outcome);
     const AppState now = state();
     outcome.ok = true;
     outcome.status = "ok";
@@ -210,7 +209,6 @@ AppOutcome AppSession::new_project(const std::string &action) {
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    carry_session_log(outcome);
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message =
@@ -564,13 +562,6 @@ FileDialogResult AppSession::ask_for_a_path(const FileDialogRequest &request) {
     return result;
 }
 
-void AppSession::carry_session_log(AppOutcome &outcome) {
-    if (!session_)
-        return;
-    for (const std::string &line : session_->meta().log)
-        outcome.notes.push_back(line);
-}
-
 AppOutcome AppSession::open_project(const std::string &path, const std::string &action) {
     std::string resolved = path;
     std::vector<std::string> notes;
@@ -599,7 +590,6 @@ AppOutcome AppSession::open_project(const std::string &path, const std::string &
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    carry_session_log(outcome);
     const AppState now = state();
     outcome.ok = true;
     outcome.status = "ok";

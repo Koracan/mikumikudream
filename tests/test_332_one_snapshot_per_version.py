@@ -8,7 +8,7 @@
 不是按"产品今天把哪几个字段写进了键"来判。
 
 一、读一条状态不付钱：两次读之间什么都没有动，那一格长 0，而那几格与上一份逐字相同。
-二、每个写点推进一次：七种写法各一条命令，每条命令的 state_and_log 恰好长 1（这一份版本只算一次），
+二、每个写点推进一次：七种写法各一条命令，每条命令的 state 恰好长 1（这一份版本只算一次），
    而它答案里那一格是新值（帧 / 选中骨 / 选中形态 / 撤销游标 / 脏位两向 / 预览档）。
 三、反证（改答案里的值）：把某一条的读数换成 0 或 2、或把那一格换成上一份的值，第二条必红并点名
    判什么 / 期望什么 / 实际拿到什么。
@@ -39,7 +39,7 @@ from windowless_host_support import PortOnAHostWithNoWindow   # noqa: E402
 
 CLI = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 TMP = tmp_root.tmp_dir("t332-one-snapshot-per-version")
-PHASE = "state_and_log"
+PHASE = "state"
 CALLS = "calls"
 FRAME = 11
 BONE = 2
