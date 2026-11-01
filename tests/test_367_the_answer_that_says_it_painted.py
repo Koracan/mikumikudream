@@ -39,8 +39,8 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 from control_port_support import Port, run_code        # noqa: E402
 from door_support import door_script                   # noqa: E402
 from test_366_the_window_paints_nothing_until_the_appearance_is_named import (  # noqa: E402
-    HANDOVERS_CELL, NAME_THE_APPEARANCE, VIEWPORT_CELL, nothing_moved_before_the_naming_problems,
-    the_fixture_is_not_in_the_viewport_problems)
+    BEAT_HANDOVERS_CELL, DRIVEN_HANDOVERS_CELL, NAME_THE_APPEARANCE, VIEWPORT_CELL,
+    nothing_moved_before_the_naming_problems, the_fixture_is_not_in_the_viewport_problems)
 
 import hashing                                         # noqa: E402
 import tmp_root                                        # noqa: E402
@@ -115,7 +115,8 @@ def said_it_painted_before_the_naming(before, after):
     """那一份读数被改成"打开就交过一批"：点在名之前那一格里放点名之后那一份真读数。"""
     doctored = dict(before)
     doctored[VIEWPORT_CELL] = dict(after.get(VIEWPORT_CELL) or {})
-    doctored[HANDOVERS_CELL] = int(after.get(HANDOVERS_CELL) or 0)
+    doctored[DRIVEN_HANDOVERS_CELL] = int(after.get(DRIVEN_HANDOVERS_CELL) or 0)
+    doctored[BEAT_HANDOVERS_CELL] = int(after.get(BEAT_HANDOVERS_CELL) or 0)
     return doctored
 
 

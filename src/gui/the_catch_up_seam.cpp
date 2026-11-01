@@ -54,7 +54,7 @@ void MainWindow::sync_viewport_to_session() {
     AppSession::AppViewport assembly = session_.assemble_viewport();
     if (session_.has_session())
         write_the_session_status_line();
-    hand_over_session_scene(assembly.ok ? std::move(assembly.scene) : ViewportScene{});
+    hand_over_session_scene(assembly.ok ? std::move(assembly.scene) : ViewportScene{}, HandOverBy::Driven);
     refresh_panels();
 }
 
@@ -81,7 +81,7 @@ void MainWindow::show_the_session_now(ViewportScene &&next) {
             time_view_->detach_session();
         }
     }
-    hand_over_session_scene(std::move(next));
+    hand_over_session_scene(std::move(next), HandOverBy::Driven);
     refresh_panels();
     sync_resident_beat();
 }
@@ -95,7 +95,7 @@ bool MainWindow::hand_over_the_beat() {
         return false;
     viewport_->arm_beat_present();
     PhaseTimer timer(Phase::ViewportBeatHandOver);
-    hand_over_session_scene(std::move(assembly.scene));
+    hand_over_session_scene(std::move(assembly.scene), HandOverBy::Beat);
     return true;
 }
 

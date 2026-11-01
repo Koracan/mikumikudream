@@ -465,8 +465,8 @@ WINDOW_COLD_START_BUDGETS = {
         " counter-proof is arithmetic over readings the criterion builds itself"),
     "test_175_the_batch_shares_the_asset_geometry": (2, "TWO offscreen windows carry the whole module,"
         " and neither of them can share the other's: ONE with its control port carries the session that holds a"
-        " loaded model (the appearance reading's own asset geometry cells, the batch identity, the handover"
-        " count all come off that one session), and ONE window probe carries the string of ops that really hands"
+        " loaded model (the appearance reading's own asset geometry cells, the batch identity, the driven"
+        " hand-over count all come off that one session), and ONE window probe carries the string of ops that really hands"
         " the scene over (the vertex buffer pool's own readings - how many blocks it ever had to ask for, and"
         " how many times it wrote into a block somebody else was holding - can only be read where the viewport"
         " really holds a block, and the probe is the one path that hands the scene over). 2 is what the worker's"

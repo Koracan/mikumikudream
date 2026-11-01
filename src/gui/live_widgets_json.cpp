@@ -11,7 +11,8 @@ namespace mmdm::gui {
 
 std::string MainWindow::live_widgets_json() const {
     std::string out = "{";
-    out += json::quote("handovers") + ":" + json::integer(static_cast<long long>(scene_handovers_)) + "," +
+    out += json::quote("driven_handovers") + ":" + json::integer(static_cast<long long>(driven_handovers_)) + "," +
+           json::quote("beat_handovers") + ":" + json::integer(static_cast<long long>(beat_handovers_)) + "," +
            json::quote("geometry_handovers") + ":" + json::integer(static_cast<long long>(geometry_handovers_));
     out += "," + json::quote("viewport") + ":";
     if (viewport_ == nullptr) {

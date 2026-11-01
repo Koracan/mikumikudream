@@ -99,8 +99,8 @@ def viewport_frame_of(widgets):
     return viewport_of(widgets).get("frame")
 
 
-def handovers_of(widgets):
-    value = widgets.get("handovers")
+def beat_handovers_of(widgets):
+    value = widgets.get("beat_handovers")
     return int(value) if isinstance(value, int) and not isinstance(value, bool) else -1
 
 
@@ -156,10 +156,10 @@ def number_of(state, key, missing):
 
 def stopped_problems(label, before, after, delta):
     problems = []
-    moved = handovers_of(after) - handovers_of(before)
+    moved = beat_handovers_of(after) - beat_handovers_of(before)
     if moved != 0:
         problems.append("%s: the hand-over count moved by %d while nothing should be running (%s -> %s)"
-                        % (label, moved, handovers_of(before), handovers_of(after)))
+                        % (label, moved, beat_handovers_of(before), beat_handovers_of(after)))
     if identity_of(before) != identity_of(after):
         problems.append("%s: the batch of bytes the viewport holds changed (%s -> %s) although nothing should"
                         " be running: the world kept going"
@@ -403,10 +403,10 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
         cls.reload_delta = phase_delta(cls.reload_phases_before, cls.reload_phases_after)
 
         print("[T114] hidden: %d answer(s) from the host (the window is told to hide itself for the first"
-              " %d ms), handovers %s -> %s, identity %s -> %s; resident beats %d while out of sight (%d at the"
+              " %d ms), beat handovers %s -> %s, identity %s -> %s; resident beats %d while out of sight (%d at the"
               " opening)"
               % (cls.hidden_span[1] - cls.hidden_span[0], HIDDEN_MS,
-                 handovers_of(cls.hidden_before), handovers_of(cls.hidden_after),
+                 beat_handovers_of(cls.hidden_before), beat_handovers_of(cls.hidden_after),
                  identity_of(cls.hidden_before)[:12] or "(none)",
                  identity_of(cls.hidden_after)[:12] or "(none)", cls.hidden_beats_held(),
                  cls.hidden_beats_before))
@@ -415,27 +415,27 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
               % (cell(cls.bracket_delta, REPLAY_PHASE)["calls"], beats_of(cls.bracket_delta),
                  cls.bracket_before_state.get("frame"), cls.bracket_after_state.get("frame"),
                  cls.bracket_after_state.get("world_frame")))
-        print("[T114] visible: %d answer(s) from the host, handovers %s -> %s (resident calls %d,"
+        print("[T114] visible: %d answer(s) from the host, beat handovers %s -> %s (resident calls %d,"
               " resident ms %s, replay calls %d, assembly calls %r)"
-              % (cls.grow_span[1] - cls.grow_span[0], handovers_of(cls.grow_before), handovers_of(cls.grow_after),
+              % (cls.grow_span[1] - cls.grow_span[0], beat_handovers_of(cls.grow_before), beat_handovers_of(cls.grow_after),
                  beats_of(cls.grow_delta), cell(cls.grow_delta, RESIDENT_PHASE)["ms"],
                  cell(cls.grow_delta, REPLAY_PHASE)["calls"],
                  cell(cls.grow_delta, ASSEMBLY_PHASE)["calls"]))
-        print("[T114] export: %d answer(s) from the host (~%d beat(s) of real time), handovers %s -> %s;"
-              " back to the real-time preview: %d answer(s) from the host, handovers %s -> %s (%d beats,"
+        print("[T114] export: %d answer(s) from the host (~%d beat(s) of real time), beat handovers %s -> %s;"
+              " back to the real-time preview: %d answer(s) from the host, beat handovers %s -> %s (%d beats,"
               " the clock itself walked %d)"
               % (cls.export_span[1] - cls.export_span[0], int(cls.export_stopped_beats),
-                 handovers_of(cls.export_before), handovers_of(cls.export_after),
-                 cls.resume_span[1] - cls.resume_span[0], handovers_of(cls.resume_before),
-                 handovers_of(cls.resume_after), beats_of(cls.resume_delta), cls.resume_walked))
+                 beat_handovers_of(cls.export_before), beat_handovers_of(cls.export_after),
+                 cls.resume_span[1] - cls.resume_span[0], beat_handovers_of(cls.resume_before),
+                 beat_handovers_of(cls.resume_after), beats_of(cls.resume_delta), cls.resume_walked))
         print("[T114] the world frame after the scrub / the edit / the undo / the redo: %s / %s / %s / %s"
               " (the cursor stands at %s)"
               % (cls.state_after_scrub.get("world_frame"), cls.state_after_edit.get("world_frame"),
                  cls.state_after_undo.get("world_frame"), cls.state_after_redo.get("world_frame"),
                  cls.state_after_redo.get("frame")))
-        print("[T114] no session: handovers %s -> %s; after reloading the fixture: %s -> %s (%d beats)"
-              % (handovers_of(cls.empty_before), handovers_of(cls.empty_after),
-                 handovers_of(cls.reload_before), handovers_of(cls.reload_after), beats_of(cls.reload_delta)))
+        print("[T114] no session: beat handovers %s -> %s; after reloading the fixture: %s -> %s (%d beats)"
+              % (beat_handovers_of(cls.empty_before), beat_handovers_of(cls.empty_after),
+                 beat_handovers_of(cls.reload_before), beat_handovers_of(cls.reload_after), beats_of(cls.reload_delta)))
 
     @classmethod
     def tearDownClass(cls):

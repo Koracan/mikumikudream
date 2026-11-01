@@ -237,7 +237,8 @@ class MainWindow : public QMainWindow {
     QString the_window_title() const;
     void the_title_follows_the_save_point();
     void show_the_session_now(ViewportScene &&next);
-    void hand_over_session_scene(ViewportScene &&next);
+    enum class HandOverBy { Driven, Beat, PixelsMoved };
+    void hand_over_session_scene(ViewportScene &&next, HandOverBy by);
     void show_help_payload(const AppOutcome &outcome);
     void on_export_progress(const AppExportProgress &event);
     void resident_world_beat();
@@ -254,7 +255,8 @@ class MainWindow : public QMainWindow {
     AppOutcome last_outcome_;
     bool the_inner_command_landed_ = false;
     GizmoSession::BonePixelProjection the_bone_pixel_;
-    std::size_t scene_handovers_ = 0;
+    std::size_t driven_handovers_ = 0;
+    std::size_t beat_handovers_ = 0;
     std::size_t geometry_handovers_ = 0;
     bool resident_beat_installed_ = false;
     int hidden_for_ms_ = 0;

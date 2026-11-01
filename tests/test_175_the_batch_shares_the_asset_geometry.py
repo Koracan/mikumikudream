@@ -6,7 +6,7 @@
 射程：产品自报的那几格（外观读数与装配读数那句话里的 asset_geometry_id、asset_geometry_reused、
 vertex_buffer_writes、vertex_buffer_allocations、vertex_buffer_writes_on_a_held_buffer）、
 批次身份文本、视口 dump 的记账格（顶点与索引仍是整条流、材质段仍是一资产一段首尾相接）、
-以及窗口那一层的交画面计数。不读源码，不读墙钟。
+以及窗口那一层的被驱动的交画面计数。不读源码，不读墙钟。
 
 装配那一侧现在多了一个对象（资产几何：索引流与材质段，不可变，共享所有权），批次只是指向它。
 这一批判的就是那个指向：换一份资产就是另一份，同一份资产（哪怕重新读进来一遍）是同一份，
@@ -140,14 +140,14 @@ class TheBatchSharesTheAssetGeometryTest(unittest.TestCase):
         return printed
 
     @classmethod
-    def handovers(cls):
+    def driven_handovers(cls):
         answer = run_code(cls.port.port, READ_WIDGETS)
         if answer.get("status") != "ok":
             raise AssertionError("the widget reading did not run: %s" % fold(answer.get("message")))
         widgets = answer.get("result") or {}
-        value = widgets.get("handovers")
+        value = widgets.get("driven_handovers")
         if not isinstance(value, int):
-            raise AssertionError("the widget reading carries no handover count: %s" % fold(json.dumps(answer)))
+            raise AssertionError("the widget reading carries no driven hand-over count: %s" % fold(json.dumps(answer)))
         return value
 
     @classmethod
@@ -219,9 +219,9 @@ class TheBatchSharesTheAssetGeometryTest(unittest.TestCase):
                          "after another model the asset geometry claims to be reused: %s" % after["log_text"])
 
     def test_one_named_request_hands_the_scene_over_exactly_once(self):
-        before = self.handovers()
+        before = self.driven_handovers()
         self.appearance()
-        after = self.handovers()
+        after = self.driven_handovers()
         self.assertEqual(after - before, 1,
                          "one named request handed the scene over %d time(s) (the counter went from %d to %d):"
                          " it must be exactly one, and the de-duplication must not swallow it"
