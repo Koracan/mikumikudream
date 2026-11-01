@@ -14,6 +14,11 @@ class HostSessionAccess final : public mmdm::SessionAccess {
     explicit HostSessionAccess(mmdm::gui::AppSession &session) : session_(session) {}
 
     void attach_the_view(HostView *view) { view_ = view; }
+    //  这一台宿主装配的那块画布：没有窗口时，借条上那一对像素就是它（有窗口时由窗口自己回答）。
+    void the_canvas_is(int width, int height) {
+        canvas_.width = width > 0 ? width : 0;
+        canvas_.height = height > 0 ? height : 0;
+    }
 
     mmdm::InteractionContext &borrow_interaction_context(const std::string &operator_name) override;
     mmdm::CallStatus run_the_operator(const std::string &operator_name, const mmdm::Params &params,
@@ -29,6 +34,7 @@ class HostSessionAccess final : public mmdm::SessionAccess {
   private:
     mmdm::gui::AppSession &session_;
     HostView *view_ = nullptr;
+    mmdm::ViewportSite canvas_;
     bool gesture_open_ = false;
 };
 

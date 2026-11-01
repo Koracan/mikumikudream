@@ -44,15 +44,13 @@ void fill_probe_product_evidence(GizmoOpResult &result, const TimelineSession &s
 }
 }
 
-GizmoRun run_gizmo_session(const GizmoSessionRequest &request, const SessionFiles &files) {
+GizmoRun run_gizmo_session(const GizmoSessionRequest &request, ViewportSite site, const SessionFiles &files) {
     GizmoRun run;
     run.frame = request.frame;
     run.start_frame = request.start_frame;
-    run.width = request.width;
-    run.height = request.height;
-    run.aspect = (request.width > 0 && request.height > 0)
-                     ? static_cast<float>(request.width) / static_cast<float>(request.height)
-                     : 1.6f;
+    run.width = site.width;
+    run.height = site.height;
+    run.aspect = site.known() ? site.aspect() : 1.6f;
     run.profile = request.profile;
 
     TimelineSession timeline;
@@ -88,7 +86,7 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request, const SessionFile
         naming_error =
             "the edit-data digest this probe names before its first op cannot be computed: " + named_digest_problem;
     }
-    run.upload_before = session.upload_evidence(request.frame, request.width, request.height);
+    run.upload_before = session.upload_evidence(request.frame, site.width, site.height);
     if (run.upload_before.attempted && !run.upload_before.ok && run.violation.empty()) {
         run.violation =
             "cannot assemble the bytes-to-upload (the closed loop is built on it):" + run.upload_before.error;
@@ -122,7 +120,7 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request, const SessionFile
         named_value = now;
     };
     for (std::size_t i = 0; i < request.ops.size(); i++) {
-        GizmoOpResult result = session.run_op(request.ops[i], static_cast<int>(i));
+        GizmoOpResult result = session.run_op(request.ops[i], static_cast<int>(i), site);
         name_the_digest_after(result);
         fill_probe_product_evidence(result, timeline, session.model_index());
         if (!result.ok && first_error.empty())
@@ -146,13 +144,13 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request, const SessionFile
     run.max_frame = session.motion_end();
     run.timeline_end = static_cast<int>(session.timeline_end());
     {
-        const GizmoHandleDrawing drawing = session.drawn_handles();
+        const GizmoHandleDrawing drawing = session.drawn_handles(site);
         run.handles = drawing.reading;
         run.handles_translate = drawn_handle_count(drawing.translate);
         run.handles_rotate = drawn_handle_count(drawing.rotate);
     }
     const int last_frame = session.display_frame() >= 0 ? session.display_frame() : request.frame;
-    run.upload_after = session.upload_evidence(last_frame, request.width, request.height);
+    run.upload_after = session.upload_evidence(last_frame, site.width, site.height);
     run.upload_changed = (run.upload_before.ok && run.upload_after.ok && !run.upload_before.digest.empty() &&
                           run.upload_before.digest != run.upload_after.digest);
     if (run.upload_after.attempted && !run.upload_after.ok && run.violation.empty()) {

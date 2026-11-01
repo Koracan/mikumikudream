@@ -496,20 +496,11 @@ bool GizmoSession::validate_request(const GizmoSessionRequest &request, bool req
             *error = message;
         return false;
     };
-    if (request.width <= 0 || request.height <= 0) {
-        return fail("both width and height of --viewport-size must be > 0 (got " + std::to_string(request.width) + "x" +
-                    std::to_string(request.height) + ")");
-    }
     if (require_ops && request.ops.empty()) {
         return fail(
             "not a single --gizmo-op was given: what picking/dragging should run has to be named (the syntax is in --help)");
     }
     return true;
-}
-
-void GizmoSession::set_viewport_size(int width, int height) {
-    request_.width = width > 0 ? width : 0;
-    request_.height = height > 0 ? height : 0;
 }
 
 void GizmoSession::adopt(TimelineSession &session, const GizmoSessionRequest &request) {
@@ -536,17 +527,15 @@ void GizmoSession::adopt(TimelineSession &session, const GizmoSessionRequest &re
         " the sampling is one single sample_camera() from eval/motion_sampler.h)" +
         " look_at=" + vec3_values_to_text(first_frame.camera.look_at) +
         " distance=" + float_text(first_frame.camera.distance) + " fov=" + float_text(first_frame.camera.fov_degrees) +
-        " eye=" + vec3_values_to_text(first_frame.camera.eye) +
-        " forward=" + vec3_values_to_text(camera_forward(first_frame.camera, viewport_aspect())));
+        " eye=" + vec3_values_to_text(first_frame.camera.eye));
     if (!first_frame.from_track) {
         note(
             "[WARN] gizmo: the motion has NOT ONE camera key => the pick uses the VMD camera KEY DEFAULTS"
             " (viewport_default_camera: look_at=(0,10,0) distance=-45 fov=30). This is not a default camera that was read,"
             " it is no camera that was read - the source and this line both say so (the same accounting as in the viewport work).");
     }
-    note("[INFO] gizmo: viewport " + std::to_string(request_.width) + "x" + std::to_string(request_.height) +
-         " aspect=" + float_text(viewport_aspect()) +
-         " (the dump and the pick use the same camera and the same viewport pixels)");
+    note("[INFO] gizmo: the pixels the pick reads are handed in with each gesture (they are not a cell of this"
+         " session): the dump and the pick use the same camera and the pair the call brought");
     if (timeline().has_ik_graph(model_index())) {
         note(
             "[INFO] gizmo: this session holds a CONSTRAINT GRAPH for model " + std::to_string(model_index()) + ":" +
@@ -644,7 +633,8 @@ CameraParameters GizmoSession::camera() const { return camera_view().camera; }
 std::string GizmoSession::camera_source() const { return camera_view().source; }
 bool GizmoSession::camera_from_track() const { return camera_view().from_track; }
 
-GizmoSession::BonePixelProjection GizmoSession::project_bone_pixel(int bone) {
+GizmoSession::BonePixelProjection GizmoSession::project_bone_pixel(int bone, ViewportSite site) {
+    site_ = site;
     BonePixelProjection out;
     out.bone = bone;
     if (timeline_ == nullptr) {
@@ -657,9 +647,9 @@ GizmoSession::BonePixelProjection GizmoSession::project_bone_pixel(int bone) {
         out.error = "[FAIL] bone pixel: this frame cannot be evaluated:" + error;
         return out;
     }
-    if (request_.width <= 0 || request_.height <= 0) {
-        out.error = "[FAIL] bone pixel: the pixels used for picking / projection are " +
-                    std::to_string(request_.width) + "x" + std::to_string(request_.height) +
+    if (site_.width <= 0 || site_.height <= 0) {
+        out.error = "[FAIL] bone pixel: the pixels used for picking / projection are " + std::to_string(site_.width) +
+                    "x" + std::to_string(site_.height) +
                     " (both width and height must be > 0) - without pixels there is no projection"
                     " (the only source on the window path is the viewport widget's own width()/height())";
         return out;
@@ -681,8 +671,8 @@ GizmoSession::BonePixelProjection GizmoSession::project_bone_pixel(int bone) {
     const SessionCamera view = camera_view();
     out.frame = request_.frame;
     out.bone_name = skeleton.bones[static_cast<std::size_t>(bone)].name;
-    out.width = request_.width;
-    out.height = request_.height;
+    out.width = site_.width;
+    out.height = site_.height;
     out.camera_source = view.source;
     out.matrices = camera_view_projection(view.camera, viewport_aspect());
     out.camera_matrix_sha256 = session_camera_matrix_sha256(view.camera, viewport_aspect());
@@ -703,21 +693,19 @@ GizmoSession::BonePixelProjection GizmoSession::project_bone_pixel(int bone) {
 }
 
 bool GizmoSession::pixel_ray(float px, float py, Ray *out, std::string *error) const {
-    if (request_.width <= 0 || request_.height <= 0) {
+    if (site_.width <= 0 || site_.height <= 0) {
         if (error != nullptr) {
-            *error =
-                "[FAIL] gizmo: the pixels used for picking are " + std::to_string(request_.width) + "x" +
-                std::to_string(request_.height) +
-                " (both width and height must be > 0) - without pixels there is no ray."
-                " the only source on the window path is the VIEWPORT WIDGET'S OWN width()/height()"
-                " (MainWindow::sync_viewport_size() hands them over before every command; assembly and picking use the same pair;"
-                " the 1280x800 placeholder was removed).";
+            *error = "[FAIL] gizmo: the pixels used for picking are " + std::to_string(site_.width) + "x" +
+                     std::to_string(site_.height) +
+                     " (both width and height must be > 0) - without pixels there is no ray."
+                     " the only source on the window path is the VIEWPORT WIDGET'S OWN width()/height(), handed in with"
+                     " each gesture (the placeholder that stood here is gone).";
         }
         return false;
     }
     const float aspect = viewport_aspect();
     const CameraParameters camera = camera_view().camera;
-    if (!viewport_pixel_ray(camera, aspect, request_.width, request_.height, px, py, out, error)) {
+    if (!viewport_pixel_ray(camera, aspect, site_.width, site_.height, px, py, out, error)) {
         if (error != nullptr)
             *error = "[FAIL] gizmo: no ray for pixel (" + float_text(px) + ", " + float_text(py) + "): " + *error;
         return false;
@@ -919,7 +907,7 @@ void GizmoSession::fill_range_after_edit(GizmoOpResult &result) {
     const auto finish_upload = [&]() {
         if (!request_.upload_evidence)
             return;
-        result.upload_after = upload_evidence(result.frame, request_.width, request_.height);
+        result.upload_after = upload_evidence(result.frame, site_.width, site_.height);
         result.upload_changed =
             (result.upload_before.ok && result.upload_after.ok && !result.upload_before.digest.empty() &&
              result.upload_before.digest != result.upload_after.digest);
@@ -994,7 +982,7 @@ GizmoUploadEvidence GizmoSession::upload_evidence(int frame, int width, int heig
 void GizmoSession::capture_upload_before(GizmoOpResult &result) {
     if (!request_.upload_evidence)
         return;
-    result.upload_before = upload_evidence(result.frame, request_.width, request_.height);
+    result.upload_before = upload_evidence(result.frame, site_.width, site_.height);
 }
 
 //  这一族画不画：选择里至少一根骨能做到它才画。控制器不是骨（它自己不带这两个位，两个手势对它都成立），
@@ -1020,7 +1008,8 @@ GizmoHandleFamilyReading GizmoSession::the_families_to_draw() const {
     return reading;
 }
 
-GizmoHandleDrawing GizmoSession::drawn_handles() {
+GizmoHandleDrawing GizmoSession::drawn_handles(ViewportSite site) {
+    site_ = site;
     GizmoHandleDrawing out;
     out.reading = the_families_to_draw();
     std::string why;

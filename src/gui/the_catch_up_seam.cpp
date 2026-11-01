@@ -43,7 +43,6 @@ void MainWindow::catch_up_to_the_session() {
         return;
     //   跟上自己在跑：这一格里跑出来的内层调用不再开第二次跟上 —— 第二次会把这次要交的那一幅顶掉（一次调用恰好一幅）。
     the_catch_up_is_running_ = true;
-    sync_viewport_size();
     attach_the_time_view(false);
     the_title_follows_the_save_point();
     write_the_session_status_line();
@@ -54,7 +53,7 @@ void MainWindow::catch_up_to_the_session() {
     if (progress_cancel_ != nullptr && !session_.export_in_progress())
         progress_cancel_->setVisible(false);
     if (viewport_ != nullptr) {
-        const AppViewport &view = session_.assemble_the_view();
+        const AppViewport &view = session_.assemble_the_view(the_viewport_site());
         hand_over_session_scene(view.ok ? ViewportScene(view.scene) : ViewportScene{}, HandOverBy::Driven);
     }
     //   面板读的是会话算过的那一份：装配把这一帧推到位之后才刷，否则这一格拿到的是上一拍的数。
@@ -67,7 +66,7 @@ void MainWindow::hand_over_the_picture_now() {
     if (viewport_ == nullptr)
         return;
     //   读画面的人要的是“现在这一张”：交的是这一次调用的那一张（一次调用至多装配一次），而不是窗口手里那一张旧的。
-    const AppViewport &view = session_.the_view_of_this_call();
+    const AppViewport &view = session_.the_view_of_this_call(the_viewport_site());
     hand_over_session_scene(view.ok ? ViewportScene(view.scene) : ViewportScene{}, HandOverBy::Driven);
 }
 
@@ -82,11 +81,10 @@ bool MainWindow::flush_the_picture_now() {
 }
 
 bool MainWindow::hand_over_the_beat() {
-    sync_viewport_size();
     if (viewport_ == nullptr)
         return false;
     //   常驻拍那一拍是"时间往前走了一拍"，不是一次会话调用：它要的是现在这一张画面，与上一次调用无关。
-    const AppViewport &view = session_.assemble_the_view();
+    const AppViewport &view = session_.assemble_the_view(the_viewport_site());
     if (!view.ok)
         return false;
     viewport_->arm_beat_present();

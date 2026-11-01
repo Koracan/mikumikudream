@@ -93,21 +93,16 @@ std::string MainWindow::live_widgets_json() const {
     }
     out += "," + json::quote("pixels") + ":";
     {
+        //  控件自己那一对，与装配自己记下它按哪一对算出来的：拾取没有第二份可对 —— 它按次拿控件那一对。
         const int widget_width = viewport_ != nullptr ? viewport_->width() : 0;
         const int widget_height = viewport_ != nullptr ? viewport_->height() : 0;
-        const int assembly_width = session_.viewport_width();
-        const int assembly_height = session_.viewport_height();
-        const int picking_width = session_.gizmo().viewport_width();
-        const int picking_height = session_.gizmo().viewport_height();
-        const bool matched = widget_width > 0 && widget_height > 0 && assembly_width == widget_width &&
-                             assembly_height == widget_height && picking_width == widget_width &&
-                             picking_height == widget_height;
+        const AppViewport &held = session_.the_view();
+        const bool matched =
+            widget_width > 0 && widget_height > 0 && held.width == widget_width && held.height == widget_height;
         out += "{" + json::quote("widget_width") + ":" + json::integer(widget_width) + "," +
                json::quote("widget_height") + ":" + json::integer(widget_height) + "," + json::quote("assembly_width") +
-               ":" + json::integer(assembly_width) + "," + json::quote("assembly_height") + ":" +
-               json::integer(assembly_height) + "," + json::quote("picking_width") + ":" +
-               json::integer(picking_width) + "," + json::quote("picking_height") + ":" +
-               json::integer(picking_height) + "," + json::quote("matched") + ":" + (matched ? "true" : "false") + "}";
+               ":" + json::integer(held.width) + "," + json::quote("assembly_height") + ":" +
+               json::integer(held.height) + "," + json::quote("matched") + ":" + (matched ? "true" : "false") + "}";
     }
     out += "}";
     return out;

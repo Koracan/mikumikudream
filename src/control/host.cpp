@@ -46,6 +46,8 @@ void SessionHost::attach_the_view(HostView &view) {
     port_->attach_the_view(view);
 }
 
+void SessionHost::the_canvas_is(int width, int height) { session_access_->the_canvas_is(width, height); }
+
 mmdm::OffscreenSession *the_offscreen_session() { return SessionHost::the_one(mmdm::gui::HostFacts()).offscreen(); }
 
 std::string let_go_of_the_offscreen_session() {

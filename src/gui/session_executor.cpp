@@ -675,7 +675,9 @@ mmdm::CallStatus WindowSessionAccess::run_the_operator(const std::string &operat
 }
 
 mmdm::InteractionContext &WindowSessionAccess::borrow_interaction_context(const std::string &operator_name) {
-    return borrow_.borrow(operator_name);
+    //  这一次调用的现场就是这扇窗口此刻画视口的那一对像素：借条构造那一处是它唯一的读者，
+    //  于是没有谁再"调用前先同步一次尺寸"。
+    return borrow_.borrow(operator_name, window_ != nullptr ? window_->the_viewport_site() : ViewportSite());
 }
 
 void WindowSessionAccess::set_the_borrowed_surface(const std::string &surface) { borrow_.set_surface(surface); }

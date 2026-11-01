@@ -25,7 +25,8 @@ namespace gui {
 
 using namespace mmdm::gui::gizmo_session_detail;
 
-GizmoOpResult GizmoSession::press(float px, float py, SelectMode mode) {
+GizmoOpResult GizmoSession::press(float px, float py, ViewportSite site, SelectMode mode) {
+    site_ = site;
     GizmoOpResult result = prepare_result(drag_armed_ ? "press" : "pick", -1);
     result.px = px;
     result.py = py;
@@ -48,7 +49,7 @@ GizmoOpResult GizmoSession::press(float px, float py, SelectMode mode) {
         return result;
     }
     const CameraParameters camera = camera_view().camera;
-    const PickResult pick = pick_bone(model_index(), *model, *eval, camera, request_.width, request_.height, px, py,
+    const PickResult pick = pick_bone(model_index(), *model, *eval, camera, site_.width, site_.height, px, py,
                                       static_cast<FrameIndex>(request_.frame), timeline().gesture_override());
     result.candidates = pick.pickable_count;
     result.hits = pick.hit_count;
@@ -262,11 +263,12 @@ Quat GizmoSession::parent_world_rotation(int bone) {
 }
 
 bool GizmoSession::hit_request(GizmoHandleMode mode, GizmoHitRequest *out, std::string *error) {
-    if (request_.width <= 0 || request_.height <= 0) {
-        *error = "[FAIL] gizmo: the pixels used for handle hitting are " + std::to_string(request_.width) + "x" +
-                 std::to_string(request_.height) +
+    if (site_.width <= 0 || site_.height <= 0) {
+        *error = "[FAIL] gizmo: the pixels used for handle hitting are " + std::to_string(site_.width) + "x" +
+                 std::to_string(site_.height) +
                  " (both width and height must be > 0) - without pixels there is no screen geometry;"
-                 " the only source on the window path is the viewport widget's own width()/height().";
+                 " the only source on the window path is the viewport widget's own width()/height(), handed in"
+                 " with each gesture.";
         return false;
     }
     if (timeline_ == nullptr) {
@@ -278,8 +280,8 @@ bool GizmoSession::hit_request(GizmoHandleMode mode, GizmoHitRequest *out, std::
     const CameraViewProjection matrices = camera_view_projection(camera_view().camera, viewport_aspect());
     request.view = matrices.view;
     request.projection = matrices.projection;
-    request.width = request_.width;
-    request.height = request_.height;
+    request.width = site_.width;
+    request.height = site_.height;
     request.mode = mode;
     if (selection_.empty()) {
         *error =
@@ -343,7 +345,8 @@ GizmoHandleGeometry GizmoSession::handle_geometry(GizmoHandleMode mode, std::str
     return geometry;
 }
 
-GizmoHandleHit GizmoSession::hit_test(float px, float py, GizmoHandleMode mode, std::string *error) {
+GizmoHandleHit GizmoSession::hit_test(float px, float py, GizmoHandleMode mode, ViewportSite site, std::string *error) {
+    site_ = site;
     GizmoHitRequest request;
     const auto fail = [error](GizmoHandleHit hit) {
         hit.ok = false;
@@ -382,7 +385,8 @@ GizmoHandleHit GizmoSession::hit_test(float px, float py, GizmoHandleMode mode, 
     return hit;
 }
 
-GizmoOpResult GizmoSession::press_grab(float px, float py) {
+GizmoOpResult GizmoSession::press_grab(float px, float py, ViewportSite site) {
+    site_ = site;
     land_on_the_displayed_frame();
     GizmoOpResult result = prepare_result("press", -1);
     result.px = px;
@@ -399,7 +403,7 @@ GizmoOpResult GizmoSession::press_grab(float px, float py) {
     }
     result.ray = ray;
     if (!selection_.empty()) {
-        const GizmoHandleHit hit = hit_test(px, py, grab_mode_, &error);
+        const GizmoHandleHit hit = hit_test(px, py, grab_mode_, site_, &error);
         result.handle_hit = hit;
         if (!hit.ok || !hit.error.empty()) {
             result.error = hit.ok ? hit.error : (hit.error.empty() ? error : hit.error);
@@ -427,35 +431,38 @@ GizmoOpResult GizmoSession::press_grab(float px, float py) {
         }
     }
     disarm_drag();
-    GizmoOpResult picked = press(px, py);
+    GizmoOpResult picked = press(px, py, site_);
     picked.kind = "press";
     picked.handle_hit = result.handle_hit;
     return picked;
 }
 
-GizmoOpResult GizmoSession::press_pointer(float px, float py, SelectMode mode) {
+GizmoOpResult GizmoSession::press_pointer(float px, float py, ViewportSite site, SelectMode mode) {
+    site_ = site;
     land_on_the_displayed_frame();
     if (drag_armed_) // 调用者已经点名了这次拖拽（探针的 drag op、脚本那一路）：照它说的拖
-        return press(px, py, mode);
+        return press(px, py, site_, mode);
     if (!selection_.empty()) {
         std::string why;
-        const GizmoHandleHit hit = hit_test(px, py, grab_mode_, &why);
+        const GizmoHandleHit hit = hit_test(px, py, grab_mode_, site_, &why);
         if (hit.ok && hit.hit) {
             GizmoDragSpec spec = grab_spec_;
             spec.handle = hit.handle;
             set_grab_spec(spec, grab_mode_);
-            GizmoOpResult grabbed = press_grab(px, py);
+            GizmoOpResult grabbed = press_grab(px, py, site_);
             disarm_grab();
             return grabbed;
         }
     }
     disarm_grab();
-    GizmoOpResult picked = press(px, py, mode);
+    GizmoOpResult picked = press(px, py, site_, mode);
     picked.kind = "press";
     return picked;
 }
 
-GizmoOpResult GizmoSession::begin_modal(GizmoHandleMode mode, const GizmoDragSpec &spec, float px, float py) {
+GizmoOpResult GizmoSession::begin_modal(GizmoHandleMode mode, const GizmoDragSpec &spec, float px, float py,
+                                        ViewportSite site) {
+    site_ = site;
     land_on_the_displayed_frame();
     GizmoOpResult result = prepare_result("grab", -1);
     result.px = px;
@@ -524,7 +531,8 @@ GizmoOpResult GizmoSession::cancel_drag() {
     return result;
 }
 
-GizmoOpResult GizmoSession::move(float px, float py) {
+GizmoOpResult GizmoSession::move(float px, float py, ViewportSite site) {
+    site_ = site;
     GizmoOpResult result = prepare_result("move", -1);
     result.px2 = px;
     result.py2 = py;
@@ -660,7 +668,8 @@ void GizmoSession::refuse_the_write(GizmoOpResult &result, const std::string &wh
     note("[WARN] gizmo: " + why);
 }
 
-GizmoOpResult GizmoSession::release() {
+GizmoOpResult GizmoSession::release(ViewportSite site) {
+    site_ = site;
     GizmoOpResult result = prepare_result("release", -1);
     if (!dragging_) {
         result.error = "[FAIL] gizmo: no drag is in progress - a press is required before a release";
@@ -704,7 +713,8 @@ GizmoOpResult GizmoSession::release() {
     return result;
 }
 
-GizmoOpResult GizmoSession::run_op(const GizmoOp &op, int index) {
+GizmoOpResult GizmoSession::run_op(const GizmoOp &op, int index, ViewportSite site) {
+    site_ = site;
     GizmoOpResult result = run_op_inner(op, index);
     fill_stack_fields(result);
     fill_ik_fields(result);
@@ -725,7 +735,7 @@ GizmoOpResult GizmoSession::run_op_inner(const GizmoOp &op, int index) {
         return run_undo_op(op, index);
     if (op.kind == GizmoOp::Kind::Pick) {
         disarm_drag();
-        GizmoOpResult result = press(op.px, op.py);
+        GizmoOpResult result = press(op.px, op.py, site_);
         result.index = index;
         result.kind = "pick";
         return result;
@@ -791,14 +801,14 @@ GizmoOpResult GizmoSession::run_op_inner(const GizmoOp &op, int index) {
     spec.constraint = op.constraint;
     spec.snap = op.snap;
     set_drag_spec(spec);
-    GizmoOpResult result = press(op.x0, op.y0);
+    GizmoOpResult result = press(op.x0, op.y0, site_);
     result.index = index;
     result.kind = "drag";
     if (!result.ok) {
         disarm_drag();
         return result;
     }
-    const GizmoOpResult moved = move(op.x1, op.y1);
+    const GizmoOpResult moved = move(op.x1, op.y1, site_);
     if (!moved.ok) {
         dragging_ = false;
         disarm_drag();
@@ -809,7 +819,7 @@ GizmoOpResult GizmoSession::run_op_inner(const GizmoOp &op, int index) {
         failed.py2 = op.y1;
         return failed;
     }
-    const GizmoOpResult released = release();
+    const GizmoOpResult released = release(site_);
     disarm_drag();
     GizmoOpResult combined = combine_drag_results(result, released, index);
     combined.px = op.x0;
@@ -945,7 +955,7 @@ GizmoOpResult GizmoSession::run_undo_op(const GizmoOp &op, int index) {
     const auto finish_upload = [&]() {
         if (!request_.upload_evidence)
             return;
-        result.upload_after = upload_evidence(target_frame, request_.width, request_.height);
+        result.upload_after = upload_evidence(target_frame, site_.width, site_.height);
         result.upload_changed =
             (result.upload_before.ok && result.upload_after.ok && !result.upload_before.digest.empty() &&
              result.upload_before.digest != result.upload_after.digest);
@@ -1374,7 +1384,7 @@ GizmoOpResult GizmoSession::run_hit_op(const GizmoOp &op, int index) {
         result.error = error;
         return result;
     }
-    const GizmoHandleHit hit = hit_test(op.px, op.py, op.mode, &error);
+    const GizmoHandleHit hit = hit_test(op.px, op.py, op.mode, site_, &error);
     result.handle_hit = hit;
     if (!hit.ok || !hit.error.empty()) {
         result.error = hit.ok ? hit.error : (hit.error.empty() ? error : hit.error);
@@ -1397,7 +1407,7 @@ GizmoOpResult GizmoSession::run_grab_op(const GizmoOp &op, int index) {
     spec.snap = op.snap;
     spec.handle = GizmoHandle::TranslateX;
     set_grab_spec(spec, op.mode);
-    GizmoOpResult result = press_grab(op.x0, op.y0);
+    GizmoOpResult result = press_grab(op.x0, op.y0, site_);
     result.index = index;
     result.kind = "grab";
     result.px = op.x0;
@@ -1433,10 +1443,10 @@ GizmoOpResult GizmoSession::run_grab_op(const GizmoOp &op, int index) {
                                 : std::string("- there was not a single candidate")) +
             ". What grab requires is that the mouse really grabbed that handle (the tolerance and the handle length are both printed in the dump).");
     }
-    const GizmoOpResult moved = move(op.x1, op.y1);
+    const GizmoOpResult moved = move(op.x1, op.y1, site_);
     if (!moved.ok)
         return fail(moved.error);
-    const GizmoOpResult released = release();
+    const GizmoOpResult released = release(site_);
     disarm_grab();
     GizmoOpResult combined = combine_drag_results(result, released, index);
     combined.kind = "grab";

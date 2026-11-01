@@ -248,27 +248,18 @@ void print_time_view_live_evidence(mmdm::gui::MainWindow &window, std::size_t in
 }
 
 void print_pixels_evidence(mmdm::gui::MainWindow &window, std::size_t index, const mmdm::gui::AppOutcome &outcome) {
+    (void)outcome;
     const mmdm::gui::Viewport *viewport = window.viewport();
     const int widget_width = viewport != nullptr ? viewport->width() : 0;
     const int widget_height = viewport != nullptr ? viewport->height() : 0;
-    const mmdm::gui::AppSession &session = window.session();
-    const mmdm::gui::AppViewport &held = session.the_view();
-    const int assembly_width = session.viewport_width();
-    const int assembly_height = session.viewport_height();
-    const int picking_width = session.gizmo().viewport_width();
-    const int picking_height = session.gizmo().viewport_height();
-    const bool matched = widget_width > 0 && widget_height > 0 && assembly_width == widget_width &&
-                         assembly_height == widget_height && picking_width == widget_width &&
-                         picking_height == widget_height;
+    //  装配自己记下它按哪一对算出来的；拾取没有第二份可对 —— 它按次拿控件自己那一对。
+    const mmdm::gui::AppViewport &held = window.session().the_view();
+    const bool matched =
+        widget_width > 0 && widget_height > 0 && held.width == widget_width && held.height == widget_height;
     const std::string assembly_aspect = held.scene.aspect > 0.0f ? number_text(held.scene.aspect) : std::string("-");
-    const std::string picking_aspect =
-        picking_width > 0 && picking_height > 0
-            ? number_text(static_cast<double>(picking_width) / static_cast<double>(picking_height))
-            : std::string("-");
-    std::printf("[PIXELS] window op %d widget=%dx%d assembly=%dx%d picking=%dx%d matched=%d "
-                "assembly_aspect=%s picking_aspect=%s\n",
-                static_cast<int>(index), widget_width, widget_height, assembly_width, assembly_height, picking_width,
-                picking_height, matched ? 1 : 0, assembly_aspect.c_str(), picking_aspect.c_str());
+    std::printf("[PIXELS] window op %d widget=%dx%d assembly=%dx%d matched=%d assembly_aspect=%s\n",
+                static_cast<int>(index), widget_width, widget_height, held.width, held.height, matched ? 1 : 0,
+                assembly_aspect.c_str());
 }
 
 std::string number_text(double value) {
@@ -350,8 +341,8 @@ void print_gizmo_evidence(mmdm::gui::MainWindow &window, std::size_t index, cons
     const int frame = session.state().frame >= 0 ? session.state().frame : 0;
     std::string gizmo_upload;
     if (gizmo.has_session() && session.state().has_model) {
-        const mmdm::gui::GizmoUploadEvidence evidence =
-            gizmo.upload_evidence(frame, gizmo.viewport_width(), gizmo.viewport_height());
+        const mmdm::ViewportSite site = window.the_viewport_site();
+        const mmdm::gui::GizmoUploadEvidence evidence = gizmo.upload_evidence(frame, site.width, site.height);
         if (evidence.ok)
             gizmo_upload = evidence.digest;
     }
@@ -365,7 +356,7 @@ void print_gizmo_evidence(mmdm::gui::MainWindow &window, std::size_t index, cons
         !gizmo_upload.empty() && !conclusion_upload_sha256.empty() && gizmo_upload == conclusion_upload_sha256;
     //  画出来的手柄跟着选择里真正做得到的事：这一格是那一处决定自己报的，与画那一处同一个来源。
     const mmdm::gui::GizmoHandleDrawing handles =
-        gizmo.has_session() ? gizmo.drawn_handles() : mmdm::gui::GizmoHandleDrawing{};
+        gizmo.has_session() ? gizmo.drawn_handles(window.the_viewport_site()) : mmdm::gui::GizmoHandleDrawing{};
     //  数值输入投影那几格读的是这次写回自己记下的那一份：没有写回的拍上（打字那一下）没有它，答案是那一拍
     //  自己的那句话。
     const mmdm::gui::FixedAxisProjection projection =
@@ -412,7 +403,7 @@ std::string vector3_text(const mmdm::Vec3 &value) {
 
 void print_navigation_evidence(mmdm::gui::MainWindow &window, std::size_t index, const mmdm::gui::AppOutcome &outcome,
                                const mmdm::gui::Viewport::ViewNavigationEvents &nav_before) {
-    const mmdm::gui::AppViewCamera view = window.session().view_camera();
+    const mmdm::gui::AppViewCamera view = window.session().view_camera(window.the_viewport_site());
     const mmdm::gui::AppViewport &held = window.session().the_view();
     const mmdm::gui::AppState state = window.session().state();
     std::string named_digest;
@@ -829,7 +820,6 @@ bool run_the_script_through_the_window(mmdm::gui::MainWindow &window, const Wind
     ScriptArmReport report;
     mmdm::gui::WindowSessionAccess binding(window.session(), &window, mmdm::gui::has_a_real_window(),
                                            std::string("script_entry"));
-    window.sync_viewport_size();
     std::printf("[INFO] gui window probe: the input of this run is one Python FILE (--script %s), run on this "
                 "window through the same python exit the window has; the probe observes every OUTERMOST operator"
                 " call it makes and prints the facts of that call (the probe only reports facts; the expected"
@@ -1191,8 +1181,9 @@ int runWindowScript(const WindowScriptRequest &args, int argc, char **argv) {
     std::fflush(stdout);
 
     if (args.shot_requested) {
-        const int shot_vw = window.session().viewport_width();
-        const int shot_vh = window.session().viewport_height();
+        const mmdm::ViewportSite shot_site = window.the_viewport_site();
+        const int shot_vw = shot_site.width;
+        const int shot_vh = shot_site.height;
         std::string refusal;
         if (headless) {
             refusal = "--shot needs a REAL WINDOW: this is HEADLESS (platform=" +
@@ -1205,8 +1196,7 @@ int runWindowScript(const WindowScriptRequest &args, int argc, char **argv) {
             refusal = "--shot: the real widget pixels of the viewport are " + std::to_string(shot_vw) + "x" +
                       std::to_string(shot_vh) +
                       " (size zero) - the widget has not been laid out yet => this picture means nothing."
-                      " (assembly and picking use the same pair; 0x0 is always a named refusal and a constant is never "
-                      "substituted.)";
+                      " (0x0 is always a named refusal and a constant is never substituted.)";
         }
         if (!refusal.empty()) {
             std::fprintf(stderr, "[FAIL] %s\n", refusal.c_str());

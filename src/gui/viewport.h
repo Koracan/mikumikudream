@@ -159,6 +159,8 @@ class Viewport : public QRhiWidget {
     void confirm_modal_gizmo();
     void cancel_modal_gizmo();
     void report_gizmo_outcome(const GizmoOpResult &result);
+    //  这一下指针落在这块控件自己的哪一对像素上：拾取与拖拽按次拿它，控件不把它交给任何人保管。
+    ViewportSite the_site() const;
 
     ViewportScene scene_;
     cpu_render::DisplayOptions display_;

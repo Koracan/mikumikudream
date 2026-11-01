@@ -220,8 +220,8 @@ bool gizmo_request_from(const Entry &entry, const EntryArgs &args, GizmoArgs *ou
             if (!parse_screenshot_size(QString::fromLocal8Bit(text.c_str()), &width, &height, &why)) {
                 return refuse("--viewport-size " + text + ": " + why.toStdString());
             }
-            out->session.width = width;
-            out->session.height = height;
+            out->site.width = width;
+            out->site.height = height;
             continue;
         }
         return refuse("has no implementation for its own parameter --" + name);
@@ -328,11 +328,9 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
     if (env_rhi != nullptr)
         rhi_request.explicit_request = true;
     viewport->set_rhi_policy(rhi_request, true);
-    viewport->setFixedSize(args.session.width, args.session.height);
+    viewport->setFixedSize(args.site.width, args.site.height);
 
     GizmoSessionRequest request = args.session;
-    request.width = args.session.width;
-    request.height = args.session.height;
     request.upload_evidence = true;
     TimelineSession timeline;
     GizmoSession session;
@@ -345,7 +343,7 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
     viewport->set_gizmo_mouse_delivery(Viewport::GizmoMouseDelivery::QtEvent);
 
     std::string scene_error;
-    ViewportScene scene = session.assemble_upload_scene(request.frame, request.width, request.height, &scene_error);
+    ViewportScene scene = session.assemble_upload_scene(request.frame, args.site.width, args.site.height, &scene_error);
     if (!scene.ok) {
         std::fprintf(stderr, "%s\n", scene_error.c_str());
         std::fprintf(stderr, "[FAIL] gizmo window: cannot assemble the batch of bytes to upload (rc=1)\n");
@@ -355,15 +353,15 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
 
     window.show();
     settle_layout(app, window);
-    if (viewport->width() != args.session.width || viewport->height() != args.session.height) {
+    if (viewport->width() != args.site.width || viewport->height() != args.site.height) {
         std::fprintf(
             stderr,
             "[FAIL] gizmo window: the geometry of the viewport widget cannot be pinned (required %dx%d, actual %dx%d):"
-            " the session, the data path and the visible picture must speak of one and the same set of pixels\n",
-            args.session.width, args.session.height, viewport->width(), viewport->height());
+            " the pick, the data path and the visible picture must speak of one and the same set of pixels\n",
+            args.site.width, args.site.height, viewport->width(), viewport->height());
         return 1;
     }
-    window.resize(args.session.width, args.session.height);
+    window.resize(args.site.width, args.site.height);
 
     const bool drew = rhi_can_arrive() && wait_for_frames(viewport, app, kWindowWaitMillis);
     if (!drew || !viewport->report().ok) {
@@ -392,7 +390,8 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
     std::printf(
         "[INFO] gizmo window: platform=%s window=%dx%d viewport=%dx%d (the widget's own pixels; the session,"
         " the data path and the picture all use these two numbers) delivery=QtEvent (QApplication::sendEvent)\n",
-        qPrintable(QGuiApplication::platformName()), window.width(), window.height(), request.width, request.height);
+        qPrintable(QGuiApplication::platformName()), window.width(), window.height(), args.site.width,
+        args.site.height);
     std::printf("[INFO] gizmo window: preview=%s world_start=%s (this run's own cell: what was asked for and"
                 " what the seam answered - read from the session's own readings, not worked out here)\n",
                 session.meta().preview.c_str(), session.meta().world_start.c_str());
@@ -429,7 +428,7 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
         }
         std::string next_error;
         const ViewportScene next =
-            session.assemble_upload_scene(request.frame, request.width, request.height, &next_error);
+            session.assemble_upload_scene(request.frame, args.site.width, args.site.height, &next_error);
         if (!next.ok) {
             std::fprintf(stderr, "%s\n", next_error.c_str());
             std::fprintf(stderr, "[FAIL] gizmo window: after op %zu the batch of bytes to upload cannot be assembled\n",
@@ -482,7 +481,7 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
     std::printf(
         "[OK] gui gizmo window: platform=%s viewport=%dx%d uploaded %zu times (identity %s; changed=%s)"
         " ops=%zu delivery failures=%d frames=%d submitted=%d\n",
-        qPrintable(QGuiApplication::platformName()), request.width, request.height, viewport->uploads().size(),
+        qPrintable(QGuiApplication::platformName()), args.site.width, args.site.height, viewport->uploads().size(),
         identities.c_str(),
         (viewport->uploads().size() >= 2 && viewport->uploads().front().identity != viewport->uploads().back().identity)
             ? "true"
@@ -519,20 +518,18 @@ int run_gizmo_mode(const GizmoArgs &args, int argc, char **argv) {
         return 1;
     }
 
-    viewport->setFixedSize(args.session.width, args.session.height);
+    viewport->setFixedSize(args.site.width, args.site.height);
     settle_layout(app, window);
-    if (viewport->width() != args.session.width || viewport->height() != args.session.height) {
+    if (viewport->width() != args.site.width || viewport->height() != args.site.height) {
         std::fprintf(
             stderr,
             "[FAIL] gizmo probe: the geometry of the viewport widget cannot be pinned (required %dx%d, actual %dx%d):"
             " the GUI path and the headless twin would be fed different pixels and this reconciliation would be meaningless\n",
-            args.session.width, args.session.height, viewport->width(), viewport->height());
+            args.site.width, args.site.height, viewport->width(), viewport->height());
         return 1;
     }
 
     GizmoSessionRequest request = args.session;
-    request.width = viewport->width();
-    request.height = viewport->height();
     request.upload_evidence = true;
     TimelineSession timeline;
     GizmoSession session;
@@ -580,7 +577,7 @@ int run_gizmo_mode(const GizmoArgs &args, int argc, char **argv) {
     }
     viewport->set_gizmo_session(nullptr);
 
-    const GizmoRun twin = run_gizmo_session(request, args.files);
+    const GizmoRun twin = run_gizmo_session(request, args.site, args.files);
     if (!twin.ok && twin.results.empty()) {
         std::fprintf(stderr, "[FAIL] gizmo probe: the headless twin does not run: %s\n", twin.error.c_str());
         return 1;
@@ -588,8 +585,8 @@ int run_gizmo_mode(const GizmoArgs &args, int argc, char **argv) {
 
     std::printf("[INFO] gizmo probe: platform=%s window=%dx%d viewport=%dx%d (the widget's own pixels;"
                 " the session and the twin both use these two numbers) the widget path was fed %d mouse events\n",
-                qPrintable(QGuiApplication::platformName()), window.width(), window.height(), request.width,
-                request.height, viewport->gizmo_events().events);
+                qPrintable(QGuiApplication::platformName()), window.width(), window.height(), args.site.width,
+                args.site.height, viewport->gizmo_events().events);
     const Viewport::GizmoEvents &events = viewport->gizmo_events();
     std::printf(
         "[INFO] gizmo probe: the event evidence left by the widget (three results of the most recent mouse event):"

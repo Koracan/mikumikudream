@@ -52,7 +52,6 @@ void MainWindow::build_the_properties_dock() {
     properties_.reset(new PropertiesPanel(body));
 
     const auto land_the_field = [this](const std::string &component, double value, bool preview, std::string *problem) {
-        sync_viewport_size();
         const bool a_morph = component == PropertiesPanel::morph_field_component();
         mmdm::Params params = the_field_params(session_.state(), component, value, preview);
         const AppOutcome &outcome =

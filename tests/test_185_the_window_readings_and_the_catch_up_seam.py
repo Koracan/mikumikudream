@@ -72,8 +72,7 @@ THE_SIX_FAMILIES = (
                   "pixel_width", "pixel_height", "batch_width", "batch_height")),
     ("time_view", ("has_session", "frame", "start_frame", "end_frame", "rows", "zoom", "scroll",
                     "filter_all", "line_x", "interval_ms", "beat_count", "schedule_lag_ms")),
-    ("pixels", ("widget_width", "widget_height", "assembly_width", "assembly_height",
-                "picking_width", "picking_height", "matched")),
+    ("pixels", ("widget_width", "widget_height", "assembly_width", "assembly_height", "matched")),
 )
 
 

@@ -25,8 +25,12 @@ class AppSessionDigests : public DigestSources {
 
     const std::string &last_value() const { return last_value_; }
 
+    //  这一次调用装配 look 的那一对像素：与这张借条上那一格同源，借出会话的那一方在构造借条时落下来。
+    void the_site_is(ViewportSite site) { site_ = site; }
+
   private:
     AppSession *session_ = nullptr;
+    ViewportSite site_;
     std::string last_value_;
 };
 

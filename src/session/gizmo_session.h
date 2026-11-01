@@ -245,8 +245,6 @@ struct GizmoSessionRequest {
     std::string preview = kPreviewExport;
     std::string ik_graph_path;
     int substeps = 0;
-    int width = 1280;
-    int height = 800;
     //   上传证据只在被点名时算：读那一对字节的入口（gizmo_window）把它打开，
     //   窗口里那条指针路不付这份钱。
     bool upload_evidence = false;
@@ -307,9 +305,6 @@ class GizmoSession {
     void adopt(TimelineSession &session, const GizmoSessionRequest &request);
     bool open(TimelineSession &session, const GizmoSessionRequest &request, std::string *error);
 
-    void set_viewport_size(int width, int height);
-    int viewport_width() const { return request_.width; }
-    int viewport_height() const { return request_.height; }
     static bool validate_request(const GizmoSessionRequest &request, bool require_ops, std::string *error);
     TimelineSession &timeline() { return *timeline_; }
     const TimelineSession &timeline() const { return *timeline_; }
@@ -360,14 +355,14 @@ class GizmoSession {
         std::string camera_matrix_sha256;
         std::string camera_source;
     };
-    BonePixelProjection project_bone_pixel(int bone);
+    BonePixelProjection project_bone_pixel(int bone, ViewportSite site);
 
     //   播放这一格住在会话里：一条手势要在播放中起的时候由这一格回答（会话把那一个读者交给它，它不另存一份）。
     void set_the_playback_runs(std::function<bool()> runs) { playback_runs_ = std::move(runs); }
 
-    GizmoOpResult press(float px, float py, SelectMode mode = SelectMode::Replace);
-    GizmoOpResult move(float px, float py);
-    GizmoOpResult release();
+    GizmoOpResult press(float px, float py, ViewportSite site, SelectMode mode = SelectMode::Replace);
+    GizmoOpResult move(float px, float py, ViewportSite site);
+    GizmoOpResult release(ViewportSite site);
 
     void set_drag_spec(const GizmoDragSpec &spec) {
         drag_spec_ = spec;
@@ -376,11 +371,11 @@ class GizmoSession {
     void disarm_drag() { drag_armed_ = false; }
     bool dragging() const { return dragging_; }
 
-    GizmoHandleHit hit_test(float px, float py, GizmoHandleMode mode, std::string *error);
+    GizmoHandleHit hit_test(float px, float py, GizmoHandleMode mode, ViewportSite site, std::string *error);
 
     //   画出来的那一份：每一族一份几何，加上"画了几族 / 选择里能做到它各几根"那一格读数。
     //   画与读数是同一处决定：选择里至少一根骨能做到这一族它才画，一根都不能就不画。
-    GizmoHandleDrawing drawn_handles();
+    GizmoHandleDrawing drawn_handles(ViewportSite site);
 
     void set_grab_spec(const GizmoDragSpec &spec, GizmoHandleMode mode) {
         grab_spec_ = spec;
@@ -391,12 +386,12 @@ class GizmoSession {
     bool grab_armed() const { return grab_armed_; }
     GizmoHandleMode grab_mode() const { return grab_mode_; }
     const GizmoDragSpec &grab_spec() const { return grab_spec_; }
-    GizmoOpResult press_grab(float px, float py);
+    GizmoOpResult press_grab(float px, float py, ViewportSite site);
 
     //   窗口里的一次点击：手柄优先（命中就拖），手柄之外才是拾取骨头。
-    GizmoOpResult press_pointer(float px, float py, SelectMode mode = SelectMode::Replace);
+    GizmoOpResult press_pointer(float px, float py, ViewportSite site, SelectMode mode = SelectMode::Replace);
     //   键盘那条模态拖拽（G / R）：不需要手柄，从指针当前那一像素起拖。
-    GizmoOpResult begin_modal(GizmoHandleMode mode, const GizmoDragSpec &spec, float px, float py);
+    GizmoOpResult begin_modal(GizmoHandleMode mode, const GizmoDragSpec &spec, float px, float py, ViewportSite site);
     //   取消这次拖拽：什么都不写，姿态停在拖拽之前。
     GizmoOpResult cancel_drag();
     //   手上有没有候选姿态：两条拖拽路上 Esc 都要能丢掉它，视口那条按键路与按键那条路读的是这一格。
@@ -423,7 +418,7 @@ class GizmoSession {
     int selected_bone() const { return selection_.main(); }
     const std::vector<BoneIndex> &selected_bones() const { return selection_.bones; }
 
-    GizmoOpResult run_op(const GizmoOp &op, int index);
+    GizmoOpResult run_op(const GizmoOp &op, int index, ViewportSite site);
     void drain_timeline_log();
 
   private:
@@ -508,11 +503,13 @@ class GizmoSession {
     void fill_range_after_edit(GizmoOpResult &result);
     bool pixel_ray(float px, float py, Ray *out, std::string *error) const;
     SessionCamera camera_view() const;
-    float viewport_aspect() const { return static_cast<float>(request_.width) / static_cast<float>(request_.height); }
+    float viewport_aspect() const { return site_.aspect(); }
     GizmoOpResult prepare_result(const char *kind, int index) const;
     void note(const std::string &line);
 
     GizmoSessionRequest request_;
+    //  这一次拾取 / 拖拽用的那一对像素：每一个公开的指针入口把它按次交进来，内部只读这一格。
+    ViewportSite site_;
     TimelineSession *timeline_ = nullptr;
     std::vector<std::string> log_;
     std::size_t timeline_log_seen_ = 0;
@@ -559,7 +556,7 @@ TimelineRequest timeline_request_of(const GizmoSessionRequest &request);
 bool open_own_gizmo_session(TimelineSession &timeline, GizmoSession &session, const GizmoSessionRequest &request,
                             const SessionFiles &files, std::string *error);
 
-GizmoRun run_gizmo_session(const GizmoSessionRequest &request, const SessionFiles &files);
+GizmoRun run_gizmo_session(const GizmoSessionRequest &request, ViewportSite site, const SessionFiles &files);
 
 std::string gizmo_run_json(const GizmoRun &run);
 std::string gizmo_run_summary(const GizmoRun &run);
