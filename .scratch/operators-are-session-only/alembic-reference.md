@@ -5,7 +5,7 @@ Alembic 导出按票 03 退场：出口不留，能力以后要以会话算子�
 - 最后一版含完整实现的提交：`997cd520`（本批改动的基线）。
 - 取回一份文件：`git show 997cd520:src/export/abc_file.cpp`
 - 取回整片：`git checkout 997cd520 -- src/export third_party/alembic third_party/imath`
-- 看这一轮删了什么：`git diff 997cd520 <退场提交> -- src/export third_party/alembic third_party/imath tests mise-tasks`（退场提交是票 03 在 `t03-capabilities-retire` 分支上删掉它们的那一条，合并后记在本文末尾）
+- 看这一轮删了什么：`git diff 997cd520 5f1ceff8 -- src/export third_party/alembic third_party/imath tests mise-tasks`（`5f1ceff8` 是退场那一条提交，合并进 main 的是 `81ce6a3d`）
 
 ## 当时它住在哪
 
