@@ -607,7 +607,9 @@ std::vector<Operator> interface_reading_operators() {
                          {}, &the_upload_ledger),
         make_the_reading(kWidgetsOperatorName,
                          "what the live widgets hold right now: the properties panel, the help panel,"
-                         " the console, the viewport batch, the timeline cursor and the pixel evidence",
+                         " the console, the viewport batch, the timeline cursor, the pixel evidence and the two"
+                         " hand-over counts (the pictures a request drove and the ones the resident beat drew"
+                         " itself)",
                          {}, &the_live_widgets),
         make_the_reading(kFlushOperatorName,
                          "pump one beat of the event loop and answer where the picture stopped: dirty / frames /"
