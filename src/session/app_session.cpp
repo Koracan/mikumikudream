@@ -532,6 +532,8 @@ void AppSession::set_profile(const std::string &name) {
 }
 
 AppOutcome AppSession::begin(const char *command, const std::string &action) const {
+    //   一次调用从这里开始：手上那一张画面属于上一次调用，这一次要重新装一张（否则"一次调用恰好一幅"要靠人记得）。
+    the_view_belongs_to_this_call_ = false;
     AppOutcome outcome;
     outcome.command = command;
     outcome.action = action.empty() ? std::string(command) : action;

@@ -51,14 +51,14 @@ bool AppSessionDigests::viewport_batch(std::string *hex, std::string *problem) {
         *problem = "there is no session yet, so there is nothing to assemble";
         return false;
     }
-    const AppSession::AppViewport assembly = session_->assemble_viewport();
-    if (!assembly.ok) {
-        *problem = assembly.problem.empty() ? std::string("the batch of bytes the viewport would upload cannot"
-                                                          " be assembled")
-                                            : assembly.problem;
+    const AppSession::AppViewport &view = session_->the_view_of_this_call();
+    if (!view.ok) {
+        *problem = view.problem.empty() ? std::string("the batch of bytes the viewport would upload cannot"
+                                                      " be assembled")
+                                        : view.problem;
         return false;
     }
-    last_value_ = viewport_scene_digest(assembly.scene);
+    last_value_ = viewport_scene_digest(view.scene);
     *hex = last_value_;
     return true;
 }
