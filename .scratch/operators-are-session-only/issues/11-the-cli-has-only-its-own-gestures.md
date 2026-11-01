@@ -119,3 +119,13 @@
 - 另外发现 `mise-tasks/blender_bake_check.py` 少了 `import subprocess`（一调用就 `NameError`，与退场入口无关）：顺手补上，它现在能走到 blender 那一步。
 - 判据面没动：`tests/test_179`、`test_267`、`test_296`、`test_scratch_files_have_one_root`、`test_run_all_bench_machine_face` 一起跑过 31 例全绿；`python benchmarks/run_bench.py --list` 收 11 条待测项、rc=0。
 
+
+补做（收尾整档的两条红，都在 `tests/test_65_physics_in_the_window.py`）：
+
+- `FaithfulnessTest.test_the_cli_dump_is_the_same_encoding_as_the_window_dump`：这一臂还在跑 `mmdm dump_bones --model … --motion … --output … --format json`——那是本票删掉的命令面，我迁移的 35 个模块里漏了这一处（`test_65` 是整档里的模块，快档跑不到它）。改法：命令行那一半换成一段 `mmdm python` 脚本（`new_project → add_model → open_motion(产品 VMD) → set_frame(第 20 帧) → dump_bones(output, format=json)`），被比的两份编码一字不变（同一份产品 VMD、同一帧、同样的 16 个数），只是入口换成命令行这一版唯一的那条路。
+- `TheBuiltinFallbackIsTheSameProfileTest.test_the_fallback_is_named_and_not_silent`：**不是产品的回归，这条臂的前提变了**。查证：① 产品仍然点名——`src/physics/physics_profile.cpp` 那段回落把 `[WARN] … using the built-in default, NOT a named profile …` 写进**会话装载记录**（`Timeline::log_`），而 `mmdm_gui timeline_window` 会把这份记录逐行印出来（隔离目录 + 空 `MMDM_PROFILES_DIR` 实测：`[WARN] MMDM_PROFILES_DIR is set to …`、`[INFO] physics profile 'stable': no profiles/stable.json …`、`[WARN] unknown physics profile 'stable': … using the built-in default …`）；② 会话状态仍然机读得出 `profile_origin=builtin-default`（这条臂的后半段一直在判、一直是绿的）。坏的是这一臂驱动的入口：它当初（票 09 的 `48b721b7`）跑的是 `mmdm_gui --window-probe --window-op …`，那条入口按 op 印会话记录；后来窗口探针换成 `python --script`，而**脚本入口一次调用只印那一次调用自己的事实行**（`[STEP]` / `[PHYSICS]` / `[STATE]`），它从来印不出会话装载记录（`AppSession::open_request` / `open_an_empty_project` 里没有任何一处把 `Timeline::log_` 抄进答案），于是那一行在这条路上静悄悄地没了。这个模块只在整档跑，所以一直没人发现。
+  改法：把"有没有被点名"这一格挪到**会印会话装载记录的那条入口**上读（`timeline_window --model … --motion … --shot …`，`--shot` 让它自己收尾、不必杀窗口），同一个隔离目录、同一个空 `MMDM_PROFILES_DIR`；断言仍是那四条（`[WARN]` 里有 built-in default / stable / profiles / MMDM_PROFILES_DIR），外加前提（隔离目录的上一层真的没有 `profiles/`、具名那一跑真的读的是文件）与后半段原有的 `state.profile_origin=builtin-default` 与状态栏 `physics=on`。没有放松任何一条。
+  反证也补上了：同一份二进制在仓库里跑同一条入口时那一行**不出现**（`test_the_named_run_says_nothing_about_a_built_in_default`），所以上面读到的是"退的那一下"，不是一条永远都在的告警。
+- 产品侧没改：`[WARN]` 的产生处、文本与回落的数值等价都没动；改的只有"在哪条入口上读它"。
+- 量到的：`cd tests && python -m unittest test_65_physics_in_the_window` → 15 例全绿（27.7 s）。
+
