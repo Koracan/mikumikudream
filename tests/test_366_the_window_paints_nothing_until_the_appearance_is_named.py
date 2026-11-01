@@ -211,7 +211,7 @@ def the_session_is_in_the_viewport_problems(label, widgets):
 
 
 def nothing_moved_before_the_naming_problems(label, before, after):
-    """点名之前的两份读数之间没人点名：两格交画面、那一批的身份与字节、窗口自己的节拍，一格都不许动。"""
+    """两份读数之间没人动过这扇窗口：两格交画面、那一批的身份与字节、窗口自己的节拍，一格都不许动。"""
     problems = []
     if (driven_handovers_of(before) < 0 or driven_handovers_of(after) < 0 or beat_handovers_of(before) < 0 or
             beat_handovers_of(after) < 0 or beat_count_of(before) < 0 or beat_count_of(after) < 0):
@@ -228,7 +228,7 @@ def nothing_moved_before_the_naming_problems(label, before, after):
                            ("the bytes of that batch", left.get("batch_sha256"), right.get("batch_sha256")),
                            ("the window's own beat count", beat_count_of(before), beat_count_of(after))):
         if was != now:
-            problems.append("%s: %s moved from %r to %r over %d reading(s) in which nobody named the appearance:"
+            problems.append("%s: %s moved from %r to %r over %d reading(s) in which nothing was touched:"
                             " the export preview assembled or handed a batch over with nobody asking"
                             % (label, name, was, now, EXPORT_READINGS))
     return problems
