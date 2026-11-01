@@ -18,11 +18,11 @@ const char *const kName = "render_frame";
 
 //   拒绝那一次也带着会话状态那一份（它说的是"这个会话现在长这样"，而这一次一个字节都没动）：
 //   与 session/session_rows.cpp 那一条收尾同一个口径。
-OperatorResult refuse_with_the_state(const gui::AppSession &session, const std::string &surface,
+OperatorResult refuse_with_the_state(const session::AppSession &session, const std::string &surface,
                                      const std::string &why) {
     OperatorResult result;
     result.refuse(one_line(why));
-    result.data_json = gui::session_state_json(session, surface);
+    result.data_json = session::session_state_json(session, surface);
     return result;
 }
 
@@ -34,7 +34,7 @@ Operator make_render_frame_session_operator() {
     op.summary = render::kRenderFrameSummary;
     op.params = render::render_frame_params();
     op.reads = [](const Params &params, ReadingContext &ctx) -> OperatorResult {
-        auto &session = static_cast<gui::AppSession &>(ctx.session);
+        auto &session = static_cast<session::AppSession &>(ctx.session);
         const std::string output = param_text(params, "output");
         if (output.empty()) {
             return refuse_with_the_state(session, ctx.surface,
@@ -43,7 +43,7 @@ Operator make_render_frame_session_operator() {
         }
         //   设备：点名了就只对这一跑生效（会话那一格不变），没点名就用会话那一格。
         const std::string named = param_text(params, "device");
-        const gui::AppViewport &assembly = session.the_view_of_this_call(ctx.viewport);
+        const session::AppViewport &assembly = session.the_view_of_this_call(ctx.viewport);
         if (!assembly.ok) {
             return refuse_with_the_state(session, ctx.surface,
                                          "render_frame: the frame this session stands on cannot be"
@@ -79,7 +79,7 @@ Operator make_render_frame_session_operator() {
         for (const std::string &line : outcome.log)
             result.log.push_back(line);
         result.log.push_back(log_line(LogLevel::Ok, render::render_frame_answer_line(outcome)));
-        result.data_json = gui::session_state_json(session, ctx.surface);
+        result.data_json = session::session_state_json(session, ctx.surface);
         result.ok = true;
         return result;
     };

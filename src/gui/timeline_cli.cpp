@@ -63,12 +63,13 @@ void settle(QApplication &app) {
 void print_beat_schedule() {
     constexpr int kOrdinals = 30;
     std::printf("[BEAT] nominal_period_ns=%lld interval_ms=%s ordinals=0..%d anchor_ns=0\n",
-                static_cast<long long>(kBeatPeriodNs), nominal_beat_period_ms_text().c_str(), kOrdinals);
+                static_cast<long long>(session::kBeatPeriodNs), session::nominal_beat_period_ms_text().c_str(),
+                kOrdinals);
     std::string dues;
     for (int ordinal = 0; ordinal <= kOrdinals; ordinal++) {
         if (ordinal != 0)
             dues += ",";
-        dues += std::to_string(beat_due_ns(0, ordinal));
+        dues += std::to_string(session::beat_due_ns(0, ordinal));
     }
     std::printf("[BEAT] due_ns=%s\n", dues.c_str());
 }
@@ -92,7 +93,7 @@ bool timeline_args_from_entry(const std::string &entry, const EntryArgs &parsed,
         return refuse(message, "[FAIL] '" + entry + "' is not one of the timeline entries; nothing was done");
     }
 
-    TimelineRequest &request = args->request;
+    session::TimelineRequest &request = args->request;
 
     if (parsed.has("model"))
         args->files.model = parsed.value("model");
@@ -108,11 +109,11 @@ bool timeline_args_from_entry(const std::string &entry, const EntryArgs &parsed,
         request.frame_cache = false;
     if (parsed.has("preview")) {
         const std::string text = parsed.value("preview");
-        WorldStartPoint point = WorldStartPoint::StartFrame;
+        session::WorldStartPoint point = session::WorldStartPoint::StartFrame;
         if (!world_start_point_for(text, &point)) {
-            return refuse(message, "[FAIL] entry '" + entry + "' needs --preview " + kPreviewExport + " or " +
-                                       kPreviewRealTime + " (the two starting points of the world), got '" + text +
-                                       "'; nothing was done");
+            return refuse(message, "[FAIL] entry '" + entry + "' needs --preview " + session::kPreviewExport + " or " +
+                                       session::kPreviewRealTime + " (the two starting points of the world), got '" +
+                                       text + "'; nothing was done");
         }
         request.preview = text;
     } else if (entry == "python") {
@@ -188,8 +189,8 @@ bool timeline_args_from_entry(const std::string &entry, const EntryArgs &parsed,
                                            "(for example 0,1,2,30); got '" +
                                            piece + "'; nothing was done");
             }
-            TimelineRequestStep step;
-            step.kind = TimelineStepKind::Scrub;
+            session::TimelineRequestStep step;
+            step.kind = session::TimelineStepKind::Scrub;
             step.first = static_cast<FrameIndex>(frame);
             step.last = step.first;
             request.steps.push_back(step);
@@ -204,10 +205,10 @@ bool timeline_args_from_entry(const std::string &entry, const EntryArgs &parsed,
 
     if (const char *base = mmdm::environment("MMDM_TIMELINE_TIME_BASE"); base != nullptr && *base != '\0') {
         request.time_base = base;
-        if (request.time_base != kTimeBaseInteger && request.time_base != kTimeBaseFloat) {
+        if (request.time_base != session::kTimeBaseInteger && request.time_base != session::kTimeBaseFloat) {
             return refuse(message, std::string("[FAIL] entry '") + entry + "' cannot read $MMDM_TIMELINE_TIME_BASE='" +
-                                       request.time_base + "': only '" + kTimeBaseInteger + "' and '" + kTimeBaseFloat +
-                                       "' are known; nothing was done");
+                                       request.time_base + "': only '" + session::kTimeBaseInteger + "' and '" +
+                                       session::kTimeBaseFloat + "' are known; nothing was done");
         }
     }
     if (!request.project_load_path.empty()) {
@@ -302,24 +303,24 @@ int run_probe(const TimelineArgs &args, int argc, char **argv) {
         return 1;
     }
 
-    std::unique_ptr<TimelineSession> session;
+    std::unique_ptr<session::TimelineSession> session;
     std::vector<FrameIndex> script;
-    for (const TimelineRequestStep &step : args.request.steps)
+    for (const session::TimelineRequestStep &step : args.request.steps)
         script.push_back(step.first);
     if (script.empty())
         script.push_back(static_cast<FrameIndex>(args.request.start_frame));
 
     if (!args.files.model.empty() || !args.request.project_load_path.empty()) {
         std::string error;
-        session = std::make_unique<TimelineSession>();
-        if (!open_and_load(*session, args.request, args.files, &error)) {
+        session = std::make_unique<session::TimelineSession>();
+        if (!session::open_and_load(*session, args.request, args.files, &error)) {
             std::fprintf(stderr, "%s\n", error.c_str());
             std::fprintf(stderr,
                          "[FAIL] gui timeline probe: the session does not come up (see the naming above, rc=1)\n");
             std::fflush(stderr);
             return 1;
         }
-        const TimelineRun &meta = session->meta();
+        const session::TimelineRun &meta = session->meta();
         //   探针把面板挂在自己的会话上，而窗口手里也有一份会话（程序一起来就有一份空工程）：
         //   把窗口那一刻的代数写进面板，窗口自己的 sync 就不会把面板抢回它的会话上。
         panel->attach_session(nullptr, session.get(), meta.start_frame, meta.end_frame,
@@ -413,11 +414,11 @@ int run_window_mode(const TimelineArgs &args, int argc, char **argv) {
                      "[FAIL] gui timeline window: no widget with objectName=mmdm_time_view in the main window\n");
         return 1;
     }
-    std::unique_ptr<TimelineSession> session;
+    std::unique_ptr<session::TimelineSession> session;
     if (!args.files.model.empty() || !args.request.project_load_path.empty()) {
         std::string error;
-        session = std::make_unique<TimelineSession>();
-        if (!open_and_load(*session, args.request, args.files, &error)) {
+        session = std::make_unique<session::TimelineSession>();
+        if (!session::open_and_load(*session, args.request, args.files, &error)) {
             std::fprintf(stderr, "%s\n", error.c_str());
             std::fprintf(stderr,
                          "[FAIL] gui timeline window: the session does not come up (see the naming above, rc=1)\n");
@@ -426,7 +427,7 @@ int run_window_mode(const TimelineArgs &args, int argc, char **argv) {
         }
         for (const std::string &line : session->log())
             std::printf("%s\n", line.c_str());
-        const TimelineRun &meta = session->meta();
+        const session::TimelineRun &meta = session->meta();
         const int initial = args.frame_given ? args.frame_hint : meta.start_frame;
         panel->attach_session(nullptr, session.get(), meta.start_frame, meta.end_frame, initial, true,
                               window.session().session_generation());

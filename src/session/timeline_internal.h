@@ -10,7 +10,7 @@
 #include <string>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 namespace timeline_detail {
 

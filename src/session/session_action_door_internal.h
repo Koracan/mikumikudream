@@ -10,7 +10,7 @@
 #include <string>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 struct SessionLibraryDoor {
     static AppOutcome new_project(AppSession &session) { return session.new_project(); }

@@ -148,7 +148,7 @@ QRhi::Implementation rhi_implementation(RhiBackend backend) {
 
 bool rhi_request_from_name(const std::string &name, const std::string &source, RhiRequest *out, std::string *error) {
     const std::string wanted = lower(name);
-    for (const std::string &accepted : rhi_names()) {
+    for (const std::string &accepted : session::rhi_names()) {
         if (wanted == accepted) {
             out->explicit_request = true;
             out->name = accepted;
@@ -158,7 +158,7 @@ bool rhi_request_from_name(const std::string &name, const std::string &source, R
         }
     }
     std::string list;
-    for (const std::string &accepted : rhi_names()) {
+    for (const std::string &accepted : session::rhi_names()) {
         if (!list.empty())
             list += " / ";
         list += accepted;

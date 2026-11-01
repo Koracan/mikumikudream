@@ -4,6 +4,7 @@
 #include <vector>
 
 namespace mmdm {
+namespace session {
 
 constexpr const char *kContentDigestOperatorName = "content_digest";
 
@@ -26,4 +27,5 @@ std::string digest_scope_names_text(const char *separator);
 
 std::string digest_scope_help_text();
 
+} // namespace session
 }

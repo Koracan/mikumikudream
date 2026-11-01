@@ -39,7 +39,7 @@ bool parse_int_arg(const std::string &text, long long *out) {
     return true;
 }
 
-std::string op_result_line(int index, const GizmoOpResult &result, const std::string &tag) {
+std::string op_result_line(int index, const session::GizmoOpResult &result, const std::string &tag) {
     if (!result.ok) {
         return tag + "op " + std::to_string(index) + " " + result.kind + ": " + result.error;
     }
@@ -65,7 +65,7 @@ struct Comparison {
     std::string difference;
 };
 
-Comparison compare_op_results(const GizmoOpResult &left, const GizmoOpResult &right) {
+Comparison compare_op_results(const session::GizmoOpResult &left, const session::GizmoOpResult &right) {
     Comparison comparison;
     const auto differ = [&](const std::string &field, const std::string &a, const std::string &b) {
         comparison.difference = field + ": widget=" + a + " headless=" + b;
@@ -127,9 +127,10 @@ bool gizmo_mode_for(const std::string &name, GizmoMode *mode) {
     return false;
 }
 
-bool is_data_path_op(const GizmoOp &op) {
-    return op.kind == GizmoOp::Kind::Scrub || op.kind == GizmoOp::Kind::SetKey || op.kind == GizmoOp::Kind::DeleteKey ||
-           op.kind == GizmoOp::Kind::KeyPose || op.kind == GizmoOp::Kind::Undo || op.kind == GizmoOp::Kind::Redo;
+bool is_data_path_op(const session::GizmoOp &op) {
+    return op.kind == session::GizmoOp::Kind::Scrub || op.kind == session::GizmoOp::Kind::SetKey ||
+           op.kind == session::GizmoOp::Kind::DeleteKey || op.kind == session::GizmoOp::Kind::KeyPose ||
+           op.kind == session::GizmoOp::Kind::Undo || op.kind == session::GizmoOp::Kind::Redo;
 }
 
 }
@@ -153,10 +154,10 @@ bool gizmo_request_from(const Entry &entry, const EntryArgs &args, GizmoArgs *ou
         const std::string &name = given.first;
         const std::string &text = given.second;
         if (name == "op") {
-            GizmoOp op;
+            session::GizmoOp op;
             std::string why;
             if (!parse_gizmo_op(text, &op, &why)) {
-                return refuse("--op " + text + ": " + why + " (syntax: " + gizmo_op_syntax_text() + ")");
+                return refuse("--op " + text + ": " + why + " (syntax: " + session::gizmo_op_syntax_text() + ")");
             }
             op_texts.push_back(text);
             out->session.ops.push_back(op);
@@ -187,11 +188,11 @@ bool gizmo_request_from(const Entry &entry, const EntryArgs &args, GizmoArgs *ou
             continue;
         }
         if (name == "preview") {
-            WorldStartPoint point = WorldStartPoint::StartFrame;
+            session::WorldStartPoint point = session::WorldStartPoint::StartFrame;
             if (!world_start_point_for(text, &point)) {
-                return refuse("needs --preview " + std::string(kPreviewExport) + " or " +
-                              std::string(kPreviewRealTime) + " (the two starting points of the world), got '" + text +
-                              "'");
+                return refuse("needs --preview " + std::string(session::kPreviewExport) + " or " +
+                              std::string(session::kPreviewRealTime) +
+                              " (the two starting points of the world), got '" + text + "'");
             }
             out->session.preview = text;
             continue;
@@ -241,15 +242,15 @@ bool gizmo_request_from(const Entry &entry, const EntryArgs &args, GizmoArgs *ou
                       "while the data-path operators (scrub / setkey / delkey / keypose / "
                       "undo / redo) are session-level and have no mouse path; the interactive gesture "
                       "here is: " +
-                      gizmo_op_syntax_text());
+                      session::gizmo_op_syntax_text());
     }
     return true;
 }
 
 namespace {
 
-void print_op_results(const std::string &tag, const std::vector<GizmoOpResult> &results) {
-    for (const GizmoOpResult &result : results) {
+void print_op_results(const std::string &tag, const std::vector<session::GizmoOpResult> &results) {
+    for (const session::GizmoOpResult &result : results) {
         std::printf("[OK] %s\n", op_result_line(result.index, result, tag).c_str());
     }
 }
@@ -287,7 +288,7 @@ bool wait_for_frames(Viewport *viewport, QApplication &app, int timeout_ms) {
     return false;
 }
 
-std::string window_op_line(const GizmoOpResult &result) {
+std::string window_op_line(const session::GizmoOpResult &result) {
     std::string line = op_result_line(result.index, result, "gizmo window | ");
     if (result.handle_hit.attempted) {
         line +=
@@ -330,10 +331,10 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
     viewport->set_rhi_policy(rhi_request, true);
     viewport->setFixedSize(args.site.width, args.site.height);
 
-    GizmoSessionRequest request = args.session;
+    session::GizmoSessionRequest request = args.session;
     request.upload_evidence = true;
-    TimelineSession timeline;
-    GizmoSession session;
+    session::TimelineSession timeline;
+    session::GizmoSession session;
     std::string error;
     if (!open_own_gizmo_session(timeline, session, request, args.files, &error)) {
         std::fprintf(stderr, "[FAIL] gizmo window: %s\n", error.c_str());
@@ -343,7 +344,8 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
     viewport->set_gizmo_mouse_delivery(Viewport::GizmoMouseDelivery::QtEvent);
 
     std::string scene_error;
-    ViewportScene scene = session.assemble_upload_scene(request.frame, args.site.width, args.site.height, &scene_error);
+    session::ViewportScene scene =
+        session.assemble_upload_scene(request.frame, args.site.width, args.site.height, &scene_error);
     if (!scene.ok) {
         std::fprintf(stderr, "%s\n", scene_error.c_str());
         std::fprintf(stderr, "[FAIL] gizmo window: cannot assemble the batch of bytes to upload (rc=1)\n");
@@ -416,10 +418,10 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
 
     bool failed = false;
     for (std::size_t i = 0; i < request.ops.size(); i++) {
-        const GizmoOp &op = request.ops[i];
+        const session::GizmoOp &op = request.ops[i];
         const std::size_t uploads_before = viewport->uploads().size();
-        const std::vector<GizmoOpResult> results = viewport->run_gizmo_ops(std::vector<GizmoOp>{op});
-        for (const GizmoOpResult &result : results) {
+        const std::vector<session::GizmoOpResult> results = viewport->run_gizmo_ops(std::vector<session::GizmoOp>{op});
+        for (const session::GizmoOpResult &result : results) {
             std::printf("[%s] %s\n", (result.ok ? "OK" : "FAIL"), window_op_line(result).c_str());
         }
         if (results.size() != 1 || !results.front().ok) {
@@ -427,7 +429,7 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
             continue;
         }
         std::string next_error;
-        const ViewportScene next =
+        const session::ViewportScene next =
             session.assemble_upload_scene(request.frame, args.site.width, args.site.height, &next_error);
         if (!next.ok) {
             std::fprintf(stderr, "%s\n", next_error.c_str());
@@ -529,20 +531,20 @@ int run_gizmo_mode(const GizmoArgs &args, int argc, char **argv) {
         return 1;
     }
 
-    GizmoSessionRequest request = args.session;
+    session::GizmoSessionRequest request = args.session;
     request.upload_evidence = true;
-    TimelineSession timeline;
-    GizmoSession session;
+    session::TimelineSession timeline;
+    session::GizmoSession session;
     std::string error;
     if (!open_own_gizmo_session(timeline, session, request, args.files, &error)) {
         std::fprintf(stderr, "[FAIL] gizmo probe: %s\n", error.c_str());
         return 1;
     }
     viewport->set_gizmo_session(&session);
-    std::vector<GizmoOpResult> widget_results;
+    std::vector<session::GizmoOpResult> widget_results;
     std::string widget_digest = std::string();
     std::string widget_digest_problem;
-    if (!named_edit_data_digest(timeline, &widget_digest, &widget_digest_problem)) {
+    if (!session::named_edit_data_digest(timeline, &widget_digest, &widget_digest_problem)) {
         std::fprintf(
             stderr,
             "[FAIL] gizmo probe: the edit-data digest this probe names before the widget ops cannot be computed: %s\n",
@@ -550,13 +552,13 @@ int run_gizmo_mode(const GizmoArgs &args, int argc, char **argv) {
         return 1;
     }
     for (std::size_t i = 0; i < request.ops.size(); i++) {
-        const GizmoOp &op = request.ops[i];
-        const std::vector<GizmoOpResult> one = viewport->run_gizmo_ops(std::vector<GizmoOp>{op});
-        for (GizmoOpResult result : one) {
+        const session::GizmoOp &op = request.ops[i];
+        const std::vector<session::GizmoOpResult> one = viewport->run_gizmo_ops(std::vector<session::GizmoOp>{op});
+        for (session::GizmoOpResult result : one) {
             result.index = static_cast<int>(i);
             std::string now;
             std::string why;
-            if (!named_edit_data_digest(timeline, &now, &why)) {
+            if (!session::named_edit_data_digest(timeline, &now, &why)) {
                 std::fprintf(
                     stderr,
                     "[FAIL] gizmo probe: the edit-data digest this probe names after op %d cannot be computed: %s\n",
@@ -577,7 +579,7 @@ int run_gizmo_mode(const GizmoArgs &args, int argc, char **argv) {
     }
     viewport->set_gizmo_session(nullptr);
 
-    const GizmoRun twin = run_gizmo_session(request, args.site, args.files);
+    const session::GizmoRun twin = run_gizmo_session(request, args.site, args.files);
     if (!twin.ok && twin.results.empty()) {
         std::fprintf(stderr, "[FAIL] gizmo probe: the headless twin does not run: %s\n", twin.error.c_str());
         return 1;
@@ -621,7 +623,7 @@ int run_gizmo_mode(const GizmoArgs &args, int argc, char **argv) {
             return 1;
         }
     }
-    for (const GizmoOpResult &result : widget_results) {
+    for (const session::GizmoOpResult &result : widget_results) {
         if (!result.ok) {
             std::fprintf(stderr, "[FAIL] gizmo probe: the %d-th op on the widget path failed on its own: %s\n",
                          result.index, result.error.c_str());

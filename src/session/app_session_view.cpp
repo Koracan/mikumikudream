@@ -6,7 +6,6 @@
 #include "session/edit_seam.h"
 #include "session/file_dialogs.h"
 #include "session/phase_ledger.h"
-#include "session/preview_modes.h"
 #include "session/session_borrow.h"
 #include "io/json_writer.h"
 #include "io/nanoem_support.h"
@@ -29,10 +28,10 @@
 
 #include "session/app_session_internal.h"
 
-using namespace mmdm::gui::app_session_detail;
+using namespace mmdm::session::app_session_detail;
 
 namespace mmdm {
-namespace gui {
+namespace session {
 namespace {
 
 //   顶点流缓冲那几格只有这一处说法：写了几次、新分配了几块、写进了别人还拿着的那一块的几次。

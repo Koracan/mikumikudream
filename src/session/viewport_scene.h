@@ -20,7 +20,7 @@
 #include <vector>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 constexpr const char *kDefaultInstancesSpec = "1:t=12,0,0";
 

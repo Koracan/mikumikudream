@@ -23,7 +23,7 @@ class ControlPort final : public QueueDrainer {
     ControlPort(const ControlPort &) = delete;
     ControlPort &operator=(const ControlPort &) = delete;
 
-    void use_the_session(mmdm::gui::AppSession &session);
+    void use_the_session(mmdm::session::AppSession &session);
 
     void use_the_session_access(mmdm::SessionAccess &access);
 

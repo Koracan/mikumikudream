@@ -72,15 +72,15 @@ std::string about_environment_lines() {
 
 }
 
-HostFacts session_host_facts() {
-    HostFacts facts;
+session::HostFacts session_host_facts() {
+    session::HostFacts facts;
     facts.usage_text = []() { return usage_text(); };
     facts.about_environment_lines = []() { return about_environment_lines(); };
     facts.ask_a_path = &ask_file;
     return facts;
 }
 
-std::string not_implemented_text(const AppAction &action) {
+std::string not_implemented_text(const session::AppAction &action) {
     std::string number = std::to_string(action.ticket);
     if (number.size() < 2)
         number = "0" + number;
@@ -100,8 +100,8 @@ struct AskedPath {
     bool from_queue = false;
 };
 
-AskedPath ask_for_a_path(AppSession &session, FileDialogKind kind) {
-    const FileDialogResult answer = session.ask_the_user_for_a_path(kind);
+AskedPath ask_for_a_path(session::AppSession &session, session::FileDialogKind kind) {
+    const session::FileDialogResult answer = session.ask_the_user_for_a_path(kind);
     AskedPath out;
     if (!answer.report.empty())
         out.notes.push_back(answer.report);
@@ -164,7 +164,7 @@ struct CollectedParams {
 };
 
 //   四个显示开关此刻各是开是关，只有一处知道：会话那一份。菜单那一行翻的是它，不是写死的值。
-std::string the_flipped_display_switch(const AppSession &session, const std::string &name) {
+std::string the_flipped_display_switch(const session::AppSession &session, const std::string &name) {
     const cpu_render::DisplayOptions &display = session.display_options();
     if (name == "gizmo")
         return display.gizmo ? "off" : "on";
@@ -177,24 +177,24 @@ std::string the_flipped_display_switch(const AppSession &session, const std::str
     return std::string();
 }
 
-CollectedParams params_of_the_row(AppSession &session, const AppAction &row) {
+CollectedParams params_of_the_row(session::AppSession &session, const session::AppAction &row) {
     CollectedParams out;
-    for (const AppActionArg &arg : row.args) {
+    for (const session::AppActionArg &arg : row.args) {
         std::string value;
-        if (arg.from == AppArgFrom::Literal) {
+        if (arg.from == session::AppArgFrom::Literal) {
             value = arg.value;
-        } else if (arg.from == AppArgFrom::Frame) {
+        } else if (arg.from == session::AppArgFrom::Frame) {
             value = std::to_string(session.state().frame);
-        } else if (arg.from == AppArgFrom::DisplaySwitch) {
+        } else if (arg.from == session::AppArgFrom::DisplaySwitch) {
             value = the_flipped_display_switch(session, arg.name);
         } else {
-            FileDialogKind kind = FileDialogKind::OpenModel;
+            session::FileDialogKind kind = session::FileDialogKind::OpenModel;
             if (std::string(row.command) == "open_motion")
-                kind = FileDialogKind::OpenMotion;
+                kind = session::FileDialogKind::OpenMotion;
             if (std::string(row.command) == "open_project")
-                kind = FileDialogKind::OpenProject;
+                kind = session::FileDialogKind::OpenProject;
             if (std::string(row.command) == "export_baked_vmd")
-                kind = FileDialogKind::ExportBakedVmd;
+                kind = session::FileDialogKind::ExportBakedVmd;
             const AskedPath asked = ask_for_a_path(session, kind);
             out.notes = asked.notes;
             out.source = asked.source;
@@ -211,15 +211,17 @@ CollectedParams params_of_the_row(AppSession &session, const AppAction &row) {
     return out;
 }
 
-AppOutcome refuse_the_click(AppSession &session, const AppAction &row, const std::string &reason) {
-    AppOutcome outcome = session.note_refusal(row.command, row.name, reason);
+session::AppOutcome refuse_the_click(session::AppSession &session, const session::AppAction &row,
+                                     const std::string &reason) {
+    session::AppOutcome outcome = session.note_refusal(row.command, row.name, reason);
     return outcome;
 }
 
-AppOutcome run_the_operator_row(AppSession &session, WindowSessionAccess &binding, const AppAction &row) {
+session::AppOutcome run_the_operator_row(session::AppSession &session, WindowSessionAccess &binding,
+                                         const session::AppAction &row) {
     const CollectedParams args = params_of_the_row(session, row);
     if (!args.ok) {
-        AppOutcome outcome = refuse_the_click(session, row, args.refusal);
+        session::AppOutcome outcome = refuse_the_click(session, row, args.refusal);
         outcome.notes = args.notes;
         outcome.file_source = args.source;
         outcome.file_from_queue = args.from_queue;
@@ -236,7 +238,7 @@ AppOutcome run_the_operator_row(AppSession &session, WindowSessionAccess &bindin
     return run_the_operator_call(session, binding, row.command, args.values, row.name, asked_a_path ? &asked : nullptr);
 }
 
-void fill_the_verdict_of_a_script(AppOutcome *outcome, const mmdm::ScriptReport &report) {
+void fill_the_verdict_of_a_script(session::AppOutcome *outcome, const mmdm::ScriptReport &report) {
     outcome->ok = report.ran && !report.refused && report.exit_code == mmdm::exit_code_judged(true);
     outcome->status = outcome->ok ? "ok" : "refused";
     outcome->message = !report.refusal.empty()
@@ -244,16 +246,17 @@ void fill_the_verdict_of_a_script(AppOutcome *outcome, const mmdm::ScriptReport 
                            : (report.problem.empty() ? mmdm::one_line(report.text) : report.problem);
 }
 
-AppOutcome run_the_script_row(AppSession &session, WindowSessionAccess &binding, const AppAction &row) {
+session::AppOutcome run_the_script_row(session::AppSession &session, WindowSessionAccess &binding,
+                                       const session::AppAction &row) {
     const long long carried_before = session.carried_evidence().generation;
     const mmdm::ScriptReport report = run_builtin_script(row.command, binding);
-    AppOutcome outcome;
+    session::AppOutcome outcome;
     outcome.command = row.command;
     outcome.action = row.name;
     fill_the_verdict_of_a_script(&outcome, report);
     //   这一步问过的路径与它来自哪一格由它内层那一次调用交出（与算子那一行走的是同一处取法）：
     //   窗口那一行"这个路径是谁给的"因此不因为它是一条脚本而缺席。
-    const AppCarriedEvidence &carried = session.carried_evidence();
+    const session::AppCarriedEvidence &carried = session.carried_evidence();
     if (carried.generation != carried_before) {
         outcome.file_path = carried.file_path;
         outcome.file_source = carried.file_source;
@@ -301,8 +304,9 @@ struct QuitStep {
     }
 };
 
-AppOutcome quit_the_window(AppSession &session, WindowSessionAccess &binding, const AppAction &row) {
-    const AppState state = session.state();
+session::AppOutcome quit_the_window(session::AppSession &session, WindowSessionAccess &binding,
+                                    const session::AppAction &row) {
+    const session::AppState state = session.state();
     QuitStep step;
     step.dirty = state.dirty;
     std::vector<std::string> notes;
@@ -311,7 +315,7 @@ AppOutcome quit_the_window(AppSession &session, WindowSessionAccess &binding, co
         notes = answer.report;
         if (!answer.answered) {
             step.branch = "-";
-            AppOutcome outcome = session.note_refusal("quit", row.name, without_the_fail_mark(answer.error));
+            session::AppOutcome outcome = session.note_refusal("quit", row.name, without_the_fail_mark(answer.error));
             outcome.notes = notes;
             outcome.notes.push_back(step.report_line());
             return outcome;
@@ -323,7 +327,7 @@ AppOutcome quit_the_window(AppSession &session, WindowSessionAccess &binding, co
     }
 
     if (step.branch == "save") {
-        AppOutcome outcome;
+        session::AppOutcome outcome;
         outcome.command = "quit";
         outcome.action = row.name;
         step.landed = "script:" + std::string(kSaveProjectScriptName);
@@ -343,7 +347,7 @@ AppOutcome quit_the_window(AppSession &session, WindowSessionAccess &binding, co
     }
 
     step.closes = step.branch != "cancel";
-    AppOutcome outcome = session.note_quit(step.closes, step.sentence(), row.name);
+    session::AppOutcome outcome = session.note_quit(step.closes, step.sentence(), row.name);
     outcome.notes = notes;
     outcome.notes.push_back(step.report_line());
     return outcome;
@@ -351,16 +355,17 @@ AppOutcome quit_the_window(AppSession &session, WindowSessionAccess &binding, co
 
 struct WindowOwnCommand {
     const char *name;
-    AppOutcome (*run)(AppSession &session, WindowSessionAccess &binding, const AppAction &row);
+    session::AppOutcome (*run)(session::AppSession &session, WindowSessionAccess &binding,
+                               const session::AppAction &row);
 };
 
-AppOutcome do_help_usage(AppSession &session, WindowSessionAccess &, const AppAction &row) {
+session::AppOutcome do_help_usage(session::AppSession &session, WindowSessionAccess &, const session::AppAction &row) {
     return session.note_help_usage(row.name);
 }
-AppOutcome do_help_about(AppSession &session, WindowSessionAccess &, const AppAction &row) {
+session::AppOutcome do_help_about(session::AppSession &session, WindowSessionAccess &, const session::AppAction &row) {
     return session.note_help_about(row.name);
 }
-AppOutcome do_quit(AppSession &session, WindowSessionAccess &binding, const AppAction &row) {
+session::AppOutcome do_quit(session::AppSession &session, WindowSessionAccess &binding, const session::AppAction &row) {
     return quit_the_window(session, binding, row);
 }
 
@@ -381,7 +386,8 @@ const WindowOwnCommand *find_window_own_command(const std::string &name) {
     return nullptr;
 }
 
-AppOutcome run_the_window_row(AppSession &session, WindowSessionAccess &binding, const AppAction &row) {
+session::AppOutcome run_the_window_row(session::AppSession &session, WindowSessionAccess &binding,
+                                       const session::AppAction &row) {
     const WindowOwnCommand *own = find_window_own_command(row.command);
     if (own != nullptr)
         return own->run(session, binding, row);
@@ -393,19 +399,20 @@ AppOutcome run_the_window_row(AppSession &session, WindowSessionAccess &binding,
 
 }
 
-AppOutcome fold_the_answer(AppSession &session, const std::string &command, const std::string &action,
-                           mmdm::CallStatus status, const mmdm::OperatorResult &result, const std::string &problem) {
+session::AppOutcome fold_the_answer(session::AppSession &session, const std::string &command, const std::string &action,
+                                    mmdm::CallStatus status, const mmdm::OperatorResult &result,
+                                    const std::string &problem) {
     if (status != mmdm::CallStatus::Ran) {
-        AppOutcome outcome =
-            session.note_refusal(command, action, problem.empty() ? one_line_verdict(result.log) : problem);
+        session::AppOutcome outcome =
+            session.note_refusal(command, action, problem.empty() ? session::one_line_verdict(result.log) : problem);
         return outcome;
     }
-    AppOutcome outcome;
+    session::AppOutcome outcome;
     outcome.command = command;
     outcome.action = action;
     outcome.ok = result.ok;
     outcome.status = result.ok ? "ok" : "refused";
-    outcome.message = one_line_verdict(result.log);
+    outcome.message = session::one_line_verdict(result.log);
     if (!result.ok && outcome.message.empty()) {
         outcome.message = command + ": the operator ran and judged it no; nothing was done";
     }
@@ -414,9 +421,10 @@ AppOutcome fold_the_answer(AppSession &session, const std::string &command, cons
     return outcome;
 }
 
-AppOutcome run_the_operator_call(AppSession &session, WindowSessionAccess &binding, const std::string &name,
-                                 const mmdm::Params &params, const std::string &action, const AskedFile *asked,
-                                 mmdm::CallStatus *status_out) {
+session::AppOutcome run_the_operator_call(session::AppSession &session, WindowSessionAccess &binding,
+                                          const std::string &name, const mmdm::Params &params,
+                                          const std::string &action, const AskedFile *asked,
+                                          mmdm::CallStatus *status_out) {
     const std::size_t write_back_before = session.last_write_back().generation;
     const long long carried_before = session.carried_evidence().generation;
     mmdm::OperatorResult result;
@@ -424,7 +432,7 @@ AppOutcome run_the_operator_call(AppSession &session, WindowSessionAccess &bindi
     const mmdm::CallStatus status = binding.run_the_operator(name, params, result, &problem);
     if (status_out != nullptr)
         *status_out = status;
-    AppOutcome outcome = fold_the_answer(session, name, action, status, result, problem);
+    session::AppOutcome outcome = fold_the_answer(session, name, action, status, result, problem);
     if (asked != nullptr) {
         outcome.notes = asked->notes;
         if (status == mmdm::CallStatus::Ran) {
@@ -435,7 +443,7 @@ AppOutcome run_the_operator_call(AppSession &session, WindowSessionAccess &bindi
     }
     if (status != mmdm::CallStatus::Ran)
         return outcome;
-    const AppCarriedEvidence &carried = session.carried_evidence();
+    const session::AppCarriedEvidence &carried = session.carried_evidence();
     if (carried.generation != carried_before) {
         //   算子回不了这一步的读数（答案只有文本与数据两半），所以它跟着世代号走这条既有的取法。
         outcome.view_nav = carried.view_nav;
@@ -450,7 +458,7 @@ AppOutcome run_the_operator_call(AppSession &session, WindowSessionAccess &bindi
         outcome.log_line = carried.log_line;
         outcome.status = carried.status;
     }
-    const AppWriteBack &write_back = session.last_write_back();
+    const session::AppWriteBack &write_back = session.last_write_back();
     if (write_back.generation != write_back_before) {
         outcome.edit_attempted = write_back.attempted;
         outcome.edit_wrote = write_back.wrote;
@@ -461,15 +469,15 @@ AppOutcome run_the_operator_call(AppSession &session, WindowSessionAccess &bindi
     return outcome;
 }
 
-bool the_row_is_checkable(const AppAction &row) {
+bool the_row_is_checkable(const session::AppAction &row) {
     return std::string(row.command) == "set_preview" || std::string(row.command) == "toggle_physics" ||
            std::string(row.command) == "render_display";
 }
 
-bool the_row_is_checked(AppSession &session, const AppAction &row) {
+bool the_row_is_checked(session::AppSession &session, const session::AppAction &row) {
     const std::string command = row.command;
     if (command == "set_preview") {
-        for (const AppActionArg &arg : row.args) {
+        for (const session::AppActionArg &arg : row.args) {
             if (std::string(arg.name) == "name")
                 return session.preview_cell() == arg.value;
         }
@@ -479,7 +487,7 @@ bool the_row_is_checked(AppSession &session, const AppAction &row) {
         return session.physics().stepper;
     if (command == "render_display") {
         const cpu_render::DisplayOptions &display = session.display_options();
-        for (const AppActionArg &arg : row.args) {
+        for (const session::AppActionArg &arg : row.args) {
             const std::string name = arg.name;
             if (name == "gizmo")
                 return display.gizmo;
@@ -495,13 +503,13 @@ bool the_row_is_checked(AppSession &session, const AppAction &row) {
     return false;
 }
 
-bool the_landing_is_there(const AppAction &row) {
+bool the_landing_is_there(const session::AppAction &row) {
     switch (row.landing) {
-    case AppActionLanding::Operator:
+    case session::AppActionLanding::Operator:
         return Registry::instance().find(row.command) != nullptr;
-    case AppActionLanding::Script:
+    case session::AppActionLanding::Script:
         return find_builtin_script(row.command) != nullptr;
-    case AppActionLanding::Window:
+    case session::AppActionLanding::Window:
         return find_window_own_command(row.command) != nullptr;
     }
     return false;
@@ -540,22 +548,24 @@ mmdm::ScriptReport run_builtin_script(const std::string &name, WindowSessionAcce
     return report;
 }
 
-AppOutcome run_menu_action(AppSession &session, WindowSessionAccess &binding, const AppAction &row) {
+session::AppOutcome run_menu_action(session::AppSession &session, WindowSessionAccess &binding,
+                                    const session::AppAction &row) {
     if (row.ticket != 0) {
-        return refuse_the_click(session, row, not_implemented_text(row));
+        return refuse_the_click(session, row, gui::not_implemented_text(row));
     }
     switch (row.landing) {
-    case AppActionLanding::Operator:
+    case session::AppActionLanding::Operator:
         return run_the_operator_row(session, binding, row);
-    case AppActionLanding::Script:
+    case session::AppActionLanding::Script:
         return run_the_script_row(session, binding, row);
-    case AppActionLanding::Window:
+    case session::AppActionLanding::Window:
         return run_the_window_row(session, binding, row);
     }
     return refuse_the_click(session, row, "the menu row " + std::string(row.name) + " declares no landing");
 }
 
-WindowSessionAccess::WindowSessionAccess(AppSession &session, MainWindow *window, bool real_window, std::string surface)
+WindowSessionAccess::WindowSessionAccess(session::AppSession &session, MainWindow *window, bool real_window,
+                                         std::string surface)
     : window_(window), real_window_(real_window), session_(session), surface_(std::move(surface)),
       borrow_(session, surface_) {}
 
@@ -587,7 +597,7 @@ void tell_the_call_observer(const WindowCallObserver &observer, const std::strin
 //  开一份空工程都是），那时候手里那份撤销栈已经不在，收的时候要问的是"现在这一份"。
 void WindowSessionAccess::begin_an_edit_gesture(const std::string &operator_name) {
     gesture_open_ = false;
-    mmdm::gui::TimelineSession *timeline = session_.timeline_session();
+    mmdm::session::TimelineSession *timeline = session_.timeline_session();
     if (timeline == nullptr)
         return;
     timeline->undo_stack().begin_gesture("python: " + operator_name);
@@ -598,7 +608,7 @@ void WindowSessionAccess::end_an_edit_gesture() {
     if (!gesture_open_)
         return;
     gesture_open_ = false;
-    mmdm::gui::TimelineSession *timeline = session_.timeline_session();
+    mmdm::session::TimelineSession *timeline = session_.timeline_session();
     if (timeline != nullptr)
         timeline->undo_stack().end_gesture();
 }
@@ -710,14 +720,14 @@ mmdm::UiAskAnswer WindowSessionAccess::ask_choice(const std::string &question,
 
 mmdm::UiAskAnswer WindowSessionAccess::ask_path(const std::string &kind) {
     mmdm::UiAskAnswer out;
-    FileDialogKind dialog_kind = FileDialogKind::OpenModel;
+    session::FileDialogKind dialog_kind = session::FileDialogKind::OpenModel;
     if (!find_file_dialog_kind(kind, &dialog_kind)) {
         out.refused = true;
         out.refusal = "mmdm_gui.ask_path: no file dialog kind is named '" + kind +
-                      "' (it declares: " + declared_file_dialog_kinds() + "); nothing was done";
+                      "' (it declares: " + session::declared_file_dialog_kinds() + "); nothing was done";
         return out;
     }
-    const FileDialogResult answer = session_.ask_the_user_for_a_path(dialog_kind);
+    const session::FileDialogResult answer = session_.ask_the_user_for_a_path(dialog_kind);
     out.report.push_back(answer.report);
     out.report.insert(out.report.end(), answer.notes.begin(), answer.notes.end());
     if (!answer.answered) {
@@ -729,7 +739,7 @@ mmdm::UiAskAnswer WindowSessionAccess::ask_path(const std::string &kind) {
     return out;
 }
 
-AppOutcome WindowSessionAccess::note(const std::string &code, const mmdm::ScriptReport &report) {
+session::AppOutcome WindowSessionAccess::note(const std::string &code, const mmdm::ScriptReport &report) {
     const mmdm::ScriptRecordLine line = mmdm::script_record_line(code, report);
     return session_.note_console(line.code, line.verdict, line.judged_yes);
 }

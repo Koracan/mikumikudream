@@ -76,7 +76,7 @@ int runWindow(int argc, char **argv, const mmdm::gui::ControlPortRequest &port_r
 
     const int code = app.exec();
     //   窗口这一侧的收尾：离屏设备在这里点名还回去——QApplication 还活着，而宿主比它走得晚。
-    if (const std::string released = mmdm::let_go_of_the_offscreen_session(); !released.empty()) {
+    if (const std::string released = mmdm::session::let_go_of_the_offscreen_session(); !released.empty()) {
         std::fprintf(stdout, "%s\n", mmdm::log_line(mmdm::LogLevel::Ok, released).c_str());
         std::fflush(stdout);
     }
@@ -102,7 +102,7 @@ bool screenshot_request_from(const mmdm::gui::EntryArgs &args, mmdm::gui::Screen
     std::snprintf(buffer, sizeof(buffer),
                   "[FAIL] entry 'screenshot': --size %s is not a size: write it as width x height, both "
                   "sides above zero and neither wider than %d (for example %dx%d); nothing was done",
-                  size.c_str(), mmdm::gui::kMaxScreenshotSide, mmdm::gui::kDefaultScreenshotWidth,
+                  size.c_str(), mmdm::session::kMaxScreenshotSide, mmdm::gui::kDefaultScreenshotWidth,
                   mmdm::gui::kDefaultScreenshotHeight);
     *message = buffer;
     return false;

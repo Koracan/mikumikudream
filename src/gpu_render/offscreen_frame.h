@@ -19,7 +19,7 @@ namespace gui {
 //   The offscreen pictures' device, the target it draws into and the core that draws them, kept between the
 //   requests of one host. The same device at the same size rebuilds nothing; another size rebuilds the target
 //   and the pipelines and keeps the asset's geometry and the texture table.
-class OffscreenFrame final : public mmdm::OffscreenSession {
+class OffscreenFrame final : public mmdm::session::OffscreenSession {
   public:
     ~OffscreenFrame() override;
     std::string release() override;
@@ -29,7 +29,7 @@ class OffscreenFrame final : public mmdm::OffscreenSession {
     std::string make_sure_the_device_stands(const RhiRequest &backend, std::string *failure);
     //   One offscreen picture.
     cpu_render::RenderImage draw(const RhiRequest &backend, const cpu_render::RenderRequest &request,
-                                 const BoneOverlayFacts &bones);
+                                 const session::BoneOverlayFacts &bones);
 
   private:
     struct Target;
@@ -51,7 +51,7 @@ class OffscreenFrame final : public mmdm::OffscreenSession {
 };
 
 //   The graphics layer's handle on the one the session host holds (nullptr = this host holds none).
-OffscreenFrame *offscreen_frame_of(mmdm::OffscreenSession *held);
+OffscreenFrame *offscreen_frame_of(mmdm::session::OffscreenSession *held);
 
 }
 }

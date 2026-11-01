@@ -11,7 +11,7 @@
 #include <vector>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 namespace {
 
 bool same_position(const Vec3 &a, const Vec3 &b) { return a.x == b.x && a.y == b.y && a.z == b.z; }

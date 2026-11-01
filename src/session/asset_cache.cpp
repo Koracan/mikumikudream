@@ -6,6 +6,7 @@
 #include <utility>
 
 namespace mmdm {
+namespace session {
 
 std::string ParsedAssetCache::key_of(std::size_t asset_id) const {
     for (const Slot &slot : slots_) {
@@ -143,4 +144,5 @@ std::vector<ModelAssetRow> model_asset_rows(const Scene &scene) {
     return rows;
 }
 
+} // namespace session
 }

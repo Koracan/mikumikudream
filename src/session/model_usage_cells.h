@@ -7,7 +7,7 @@
 #include <vector>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 //   What one model of a run cost -- the state it was built with, the sampler bound to its motion, and how many
 //   times the skin path ran for it -- together with the two numbers that are that model's own: which version its

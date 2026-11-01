@@ -18,7 +18,7 @@
 #include <exception>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 namespace {
 
 std::string jvec3(const Vec3 &value) {

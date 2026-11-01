@@ -39,23 +39,23 @@ int the_host_bone_of(const mmdm::ModelInstance &model, long long *bodies) {
     return host;
 }
 
-bool open_session(mmdm::gui::TimelineSession &session, const std::string &preview, const std::string &model,
+bool open_session(mmdm::session::TimelineSession &session, const std::string &preview, const std::string &model,
                   const std::string &motion, std::string *error) {
-    mmdm::gui::TimelineRequest request;
+    mmdm::session::TimelineRequest request;
     request.preview = preview;
     request.profile = "stable";
     request.start_frame = 0;
-    mmdm::gui::SessionFiles files;
+    mmdm::session::SessionFiles files;
     files.model = model;
     files.motion = motion;
-    return mmdm::gui::open_and_load(session, request, files, error);
+    return mmdm::session::open_and_load(session, request, files, error);
 }
 
 ArmReading run_arm(const std::string &name, const std::string &preview, const std::string &model,
                    const std::string &motion, mmdm::FrameIndex frame, bool edit) {
     ArmReading reading;
     reading.name = name;
-    mmdm::gui::TimelineSession session;
+    mmdm::session::TimelineSession session;
     std::string error;
     if (!open_session(session, preview, model, motion, &error)) {
         std::fprintf(stderr, "[FAIL] the session does not come up: %s\n", error.c_str());
@@ -103,7 +103,7 @@ ArmReading run_arm(const std::string &name, const std::string &preview, const st
         }
         session.refresh_after_edit(0);
     }
-    const mmdm::gui::TimelineFrameSample &sample = session.go_to(frame);
+    const mmdm::session::TimelineFrameSample &sample = session.go_to(frame);
     if (!session.last_error().empty()) {
         std::fprintf(stderr, "[FAIL] %s: the frame was not read again: %s\n", name.c_str(),
                      session.last_error().c_str());
@@ -145,10 +145,10 @@ int main(int argc, char **argv) {
 
     const mmdm::FrameIndex at = static_cast<mmdm::FrameIndex>(frame);
     std::vector<ArmReading> readings;
-    readings.push_back(run_arm("real-time/no-edit", mmdm::kPreviewRealTime, model, motion, at, false));
-    readings.push_back(run_arm("real-time/same-frame-edit", mmdm::kPreviewRealTime, model, motion, at, true));
-    readings.push_back(run_arm("export/no-edit", mmdm::kPreviewExport, model, motion, at, false));
-    readings.push_back(run_arm("export/same-frame-edit", mmdm::kPreviewExport, model, motion, at, true));
+    readings.push_back(run_arm("real-time/no-edit", mmdm::session::kPreviewRealTime, model, motion, at, false));
+    readings.push_back(run_arm("real-time/same-frame-edit", mmdm::session::kPreviewRealTime, model, motion, at, true));
+    readings.push_back(run_arm("export/no-edit", mmdm::session::kPreviewExport, model, motion, at, false));
+    readings.push_back(run_arm("export/same-frame-edit", mmdm::session::kPreviewExport, model, motion, at, true));
 
     std::printf("INSTRUMENT version=1 lines=%zu cells=2\n", readings.size());
     for (const ArmReading &reading : readings) {

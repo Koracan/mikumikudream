@@ -10,7 +10,7 @@
 #include <string>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 namespace {
 
 bool row_holds_a_key(const Row &row, int frame) {

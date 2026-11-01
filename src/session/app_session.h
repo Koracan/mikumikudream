@@ -20,7 +20,7 @@
 #include <vector>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 class SessionBorrow;
 struct SessionLibraryDoor;

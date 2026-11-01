@@ -3,7 +3,7 @@
 #include <vector>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 namespace {
 
 //   身份写下来的形状只有一种：一个 # 加一个正整数。位置不是身份，所以这里不当数字读它。

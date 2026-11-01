@@ -13,10 +13,10 @@
 
 #include "session/project_file_internal.h"
 
-using namespace mmdm::gui::project_file_detail;
+using namespace mmdm::session::project_file_detail;
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 std::string project_hex_encode(const std::string &bytes) {
     std::string out;

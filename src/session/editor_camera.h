@@ -7,7 +7,7 @@
 #include <string>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 constexpr float kEditorCameraOrbitRadiansPerPixel = 0.01f;
 constexpr float kEditorCameraPitchLimit = 1.5f;

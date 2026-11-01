@@ -8,7 +8,7 @@ namespace mmdm {
 //  这张表的读数有两个入口（算子那一条与端口那一格），名字只有这一处。
 constexpr const char *kPhasesOperatorName = "phases";
 
-namespace gui {
+namespace session {
 
 enum class Phase {
     EditDigest,

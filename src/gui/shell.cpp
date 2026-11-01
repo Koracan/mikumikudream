@@ -66,7 +66,7 @@ namespace {
 
 constexpr int kExportPumpMillis = 5;
 
-QString export_stage_label(const mmdm::gui::AppExportProgress &event) {
+QString export_stage_label(const mmdm::session::AppExportProgress &event) {
     QString label;
     if (event.stage == "finalize") {
         label = i18n::tr("export.stage.finalize");
@@ -130,7 +130,7 @@ bool the_focus_is_a_text_input(const QWidget *focus) {
 }
 
 //  菜单项此刻能不能按：撤销 / 重做读的是撤销栈自己的两格（游标与深度），其余读它的落点还在不在。
-bool the_row_can_act(const AppState &state, const AppAction &row) {
+bool the_row_can_act(const session::AppState &state, const session::AppAction &row) {
     const std::string command = row.command;
     if (command == "undo")
         return state.undo_cursor > 0;
@@ -275,7 +275,7 @@ MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent), host_(mmdm::SessionHost::the_one(mmdm::gui::session_host_facts())),
       session_(host_.session()) {
     if (has_a_real_window() && rhi_can_arrive()) {
-        session_.the_host_starts_the_session_in(kPreviewRealTime);
+        session_.the_host_starts_the_session_in(session::kPreviewRealTime);
     }
     //   窗口这一台缺省 gpu；兑现不了的名字什么都不改，所以那一格留在会话自己的初值（cpu）上。
     session_.the_host_draws_with(cpu_render::kGpuRendererName);
@@ -315,17 +315,17 @@ MainWindow::MainWindow(QWidget *parent)
     //   一拍走完（播放时游标刚走了一格）：交这一拍的画面 —— 常驻拍推世界那一下是另一件事。
     time_view->set_beat_handed_over([this]() { this->hand_over_the_beat(); });
     viewport->set_view_navigation_callback(
-        [this](const ViewNavigationEvent &event) { return this->navigate_view(event); });
+        [this](const session::ViewNavigationEvent &event) { return this->navigate_view(event); });
     viewport->set_handle_provider([this]() { return session_.gizmo().drawn_handles(the_viewport_site()); });
     viewport->set_gizmo_mouse_delivery(QGuiApplication::platformName() == QString::fromUtf8("offscreen")
                                            ? Viewport::GizmoMouseDelivery::Direct
                                            : Viewport::GizmoMouseDelivery::QtEvent);
     //   骨骼叠加层的事实由装配交出来、由这一格递给离屏那一帧的渲染器入口（窗口这一侧的视口读 scene_）。
-    set_the_bone_overlay_facts_provider([] { return the_handed_bone_overlay_facts(); });
+    set_the_bone_overlay_facts_provider([] { return session::the_handed_bone_overlay_facts(); });
     //   视口和会话是同一份：点骨头、拖手柄、按 G / R 都走这条指针路（探针那两个入口也走同一个控件）。
     viewport->set_gizmo_session(&session_.gizmo());
     viewport->set_gizmo_outcome_callback(
-        [this](const GizmoOpResult &result) { this->the_pointer_outcome_arrived(result); });
+        [this](const session::GizmoOpResult &result) { this->the_pointer_outcome_arrived(result); });
     //  回车确认那条动作：播放这一格住在会话里，落笔那一条算子自己读它，窗口不再替会话说一次。
     viewport->set_confirm_callback([this]() { run_named_action(QString::fromUtf8("mmdm_action_keypose")); });
     central->addWidget(time_view);
@@ -361,7 +361,7 @@ MainWindow::MainWindow(QWidget *parent)
     dock_structure_ = structure;
     structure_tree_ = structure_tree;
     structure_.reset(new StructureView(structure_tree));
-    structure_->set_row_clicked([this](const std::string &identity, SelectMode mode) {
+    structure_->set_row_clicked([this](const std::string &identity, session::SelectMode mode) {
         mmdm::Params params;
         params["row"] = identity;
         params["mode"] = select_mode_name(mode);
@@ -471,7 +471,7 @@ MainWindow::MainWindow(QWidget *parent)
         const char *env = mmdm::environment("MMDM_EXPORT_PROGRESS");
         export_progress_mode_ = (env == nullptr || *env == '\0') ? std::string("on") : std::string(env);
         session_.set_export_progress_callback(
-            [this](const AppExportProgress &event) { this->on_export_progress(event); });
+            [this](const session::AppExportProgress &event) { this->on_export_progress(event); });
         export_feedback_.wired = true;
         export_feedback_.mode = export_progress_mode_;
     }
@@ -483,7 +483,7 @@ MainWindow::MainWindow(QWidget *parent)
         loop.exec();
     });
 
-    AppOutcome opened_with_no_session;
+    session::AppOutcome opened_with_no_session;
     apply_outcome(opened_with_no_session);
     language_hook_ = i18n::on_language_changed([this] { this->retranslate_ui(); });
     retranslate_ui();
@@ -496,7 +496,7 @@ MainWindow::~MainWindow() {
     i18n::forget_language_hook(language_hook_);
     //   每一扇窗口各自造一个 QApplication，而宿主比它活得久：这一扇窗走了就把离屏设备点名还回去，
     //   于是"设备在 Qt 还在的时候就被放下"对每一条窗口入口都成立，不只对有名字的那一处收尾成立。
-    if (const std::string released = mmdm::let_go_of_the_offscreen_session(); !released.empty()) {
+    if (const std::string released = mmdm::session::let_go_of_the_offscreen_session(); !released.empty()) {
         std::fprintf(stdout, "%s\n", mmdm::log_line(mmdm::LogLevel::Ok, released).c_str());
         std::fflush(stdout);
     }
@@ -511,7 +511,7 @@ void MainWindow::retranslate_ui() {
             }
         }
     }
-    for (const AppAction &spec : app_actions()) {
+    for (const session::AppAction &spec : session::app_actions()) {
         if (QAction *action = findChild<QAction *>(QString::fromUtf8(spec.name))) {
             action->setText(i18n::action_label(spec.name));
             action->setStatusTip(i18n::action_tip(spec.name));
@@ -555,7 +555,7 @@ void MainWindow::build_menus() {
     menus.insert(QString::fromUtf8("mmdm_menu_view"), add_menu(bar, "mmdm_menu_view", menu_label("mmdm_menu_view")));
     menus.insert(QString::fromUtf8("mmdm_menu_help"), add_menu(bar, "mmdm_menu_help", menu_label("mmdm_menu_help")));
 
-    for (const AppAction &spec : app_actions()) {
+    for (const session::AppAction &spec : session::app_actions()) {
         QMenu *menu = menus.value(QString::fromUtf8(spec.menu), nullptr);
         if (menu == nullptr) {
             continue;
@@ -586,7 +586,7 @@ void MainWindow::build_menus() {
         //   会话记着这一格，窗口在 apply_view_flags 里照着它显隐；勾选态照旧从活控件读回来。
         QObject::connect(toggle, &QAction::triggered, this, [this](bool) {
             mmdm::Params params;
-            params["panel"] = app_panel_name(AppPanel::Console);
+            params["panel"] = app_panel_name(session::AppPanel::Console);
             this->run_the_session_operator("toggle_panel", params);
         });
         if (console_ != nullptr && console_->dock() != nullptr) {
@@ -599,8 +599,8 @@ void MainWindow::build_menus() {
 }
 
 void MainWindow::sync_menu_states() {
-    const AppState state = session_.state();
-    for (const AppAction &spec : app_actions()) {
+    const session::AppState state = session_.state();
+    for (const session::AppAction &spec : session::app_actions()) {
         QAction *action = findChild<QAction *>(QString::fromUtf8(spec.name));
         if (action == nullptr)
             continue;
@@ -614,9 +614,9 @@ void MainWindow::sync_menu_states() {
 }
 
 void MainWindow::run_named_action(const QString &name) {
-    const AppAction *spec = find_app_action(name.toStdString());
+    const session::AppAction *spec = session::find_app_action(name.toStdString());
     if (spec == nullptr) {
-        AppOutcome missing;
+        session::AppOutcome missing;
         missing.action = name.toStdString();
         missing.command = name.toStdString();
         missing.status = "refused";
@@ -632,27 +632,27 @@ void MainWindow::run_named_action(const QString &name) {
         qApp->quit();
 }
 
-const AppOutcome &MainWindow::run_the_session_operator(const char *name, const mmdm::Params &params,
-                                                       const std::string &action) {
+const session::AppOutcome &MainWindow::run_the_session_operator(const char *name, const mmdm::Params &params,
+                                                                const std::string &action) {
     last_outcome_ = mmdm::gui::run_the_operator_call(session_, *console_binding_, name, params,
                                                      action.empty() ? std::string(name) : action);
     apply_outcome(last_outcome_);
     return last_outcome_;
 }
 
-const AppOutcome &MainWindow::land_the_inner_answer(AppOutcome outcome) {
+const session::AppOutcome &MainWindow::land_the_inner_answer(session::AppOutcome outcome) {
     last_outcome_ = std::move(outcome);
     the_inner_command_landed_ = true;
     apply_outcome(last_outcome_);
     return last_outcome_;
 }
 
-const AppOutcome &MainWindow::the_inner_answer_landed() {
+const session::AppOutcome &MainWindow::the_inner_answer_landed() {
     the_inner_command_landed_ = true;
     return last_outcome_;
 }
 
-const AppOutcome &MainWindow::close_the_window_now() {
+const session::AppOutcome &MainWindow::close_the_window_now() {
     close();
     last_outcome_.notes.push_back(std::string("[CLOSE] window close-event outcome_closes=") +
                                   (last_outcome_.window_closes ? "1" : "0") +
@@ -661,7 +661,7 @@ const AppOutcome &MainWindow::close_the_window_now() {
     return last_outcome_;
 }
 
-bool MainWindow::navigate_view(const ViewNavigationEvent &event) {
+bool MainWindow::navigate_view(const session::ViewNavigationEvent &event) {
     last_outcome_ = session_.navigate_view(event, the_viewport_site(), std::string("mmdm_viewport"));
     if (!last_outcome_.view_nav.handled)
         return false; // 不是导航：这次的判词由指针那条路给（它自己记账、自己重画）
@@ -787,21 +787,21 @@ ViewportSite MainWindow::the_viewport_site() const {
     return site;
 }
 
-bool MainWindow::the_pane_is_shown(AppPanel panel) const {
+bool MainWindow::the_pane_is_shown(session::AppPanel panel) const {
     switch (panel) {
-    case AppPanel::Viewport:
+    case session::AppPanel::Viewport:
         return viewport_ != nullptr && viewport_->isVisible();
-    case AppPanel::Timeline:
+    case session::AppPanel::Timeline:
         return time_view_ != nullptr && time_view_->isVisible();
-    case AppPanel::Panels:
+    case session::AppPanel::Panels:
         return dock_structure_ != nullptr && dock_structure_->isVisible();
-    case AppPanel::Console:
+    case session::AppPanel::Console:
         return console_ != nullptr && console_->dock() != nullptr && console_->dock()->isVisible();
     }
     return false;
 }
 
-MainWindow::PaneExtent MainWindow::the_pane_extent(AppPanel panel) const {
+MainWindow::PaneExtent MainWindow::the_pane_extent(session::AppPanel panel) const {
     PaneExtent extent;
     //  共边的两块分同一段长度：被点名的那一块自己有一个下限，另一块也有一个，剩下的都在这一段里。
     const auto between = [](int total, int own_minimum, int other_minimum) {
@@ -813,22 +813,22 @@ MainWindow::PaneExtent MainWindow::the_pane_extent(AppPanel panel) const {
         return out;
     };
     switch (panel) {
-    case AppPanel::Viewport:
+    case session::AppPanel::Viewport:
         if (central_splitter_ == nullptr || viewport_ == nullptr || time_view_ == nullptr)
             return extent;
         return between(central_splitter_->height() - central_splitter_->handleWidth(), viewport_->minimumHeight(),
                        time_view_->minimumHeight());
-    case AppPanel::Timeline:
+    case session::AppPanel::Timeline:
         if (central_splitter_ == nullptr || viewport_ == nullptr || time_view_ == nullptr)
             return extent;
         return between(central_splitter_->height() - central_splitter_->handleWidth(), time_view_->minimumHeight(),
                        viewport_->minimumHeight());
-    case AppPanel::Panels:
+    case session::AppPanel::Panels:
         if (dock_structure_ == nullptr || centralWidget() == nullptr)
             return extent;
         return between(dock_structure_->width() + centralWidget()->width(), dock_structure_->minimumSizeHint().width(),
                        centralWidget()->minimumSizeHint().width());
-    case AppPanel::Console: {
+    case session::AppPanel::Console: {
         QDockWidget *dock = console_ != nullptr ? console_->dock() : nullptr;
         if (dock == nullptr || centralWidget() == nullptr)
             return extent;
@@ -839,40 +839,40 @@ MainWindow::PaneExtent MainWindow::the_pane_extent(AppPanel panel) const {
     return extent;
 }
 
-int MainWindow::the_pane_pixels(AppPanel panel) const {
+int MainWindow::the_pane_pixels(session::AppPanel panel) const {
     switch (panel) {
-    case AppPanel::Viewport:
+    case session::AppPanel::Viewport:
         return viewport_ != nullptr ? viewport_->height() : 0;
-    case AppPanel::Timeline:
+    case session::AppPanel::Timeline:
         return time_view_ != nullptr ? time_view_->height() : 0;
-    case AppPanel::Panels:
+    case session::AppPanel::Panels:
         return dock_structure_ != nullptr ? dock_structure_->width() : 0;
-    case AppPanel::Console:
+    case session::AppPanel::Console:
         return console_ != nullptr && console_->dock() != nullptr ? console_->dock()->height() : 0;
     }
     return 0;
 }
 
-bool MainWindow::put_the_pane_at(AppPanel panel, int pixels) {
+bool MainWindow::put_the_pane_at(session::AppPanel panel, int pixels) {
     const PaneExtent extent = the_pane_extent(panel);
     if (!the_pane_is_shown(panel) || pixels < extent.minimum || pixels > extent.maximum)
         return false;
     switch (panel) {
-    case AppPanel::Viewport:
-    case AppPanel::Timeline: {
+    case session::AppPanel::Viewport:
+    case session::AppPanel::Timeline: {
         if (central_splitter_ == nullptr)
             return false;
         const int total = central_splitter_->height() - central_splitter_->handleWidth();
-        const int viewport_pixels = panel == AppPanel::Viewport ? pixels : total - pixels;
+        const int viewport_pixels = panel == session::AppPanel::Viewport ? pixels : total - pixels;
         central_splitter_->setSizes({viewport_pixels, total - viewport_pixels});
         break;
     }
-    case AppPanel::Panels:
+    case session::AppPanel::Panels:
         if (dock_structure_ == nullptr)
             return false;
         resizeDocks({dock_structure_}, {pixels}, Qt::Horizontal);
         break;
-    case AppPanel::Console: {
+    case session::AppPanel::Console: {
         QDockWidget *dock = console_ != nullptr ? console_->dock() : nullptr;
         if (dock == nullptr)
             return false;
@@ -896,12 +896,12 @@ void MainWindow::the_viewport_pixels_moved() {
     resyncing_pixels_ = true;
     //   控件改了尺寸要重交的是**手里那一批**：装配这一帧是谁点名的谁负责（具名的 flush / 被驱动那一侧），
     //   不是"控件变宽了"。这里若重新装配，导出预览里一条只挪游标的命令就会把世界跑一遍。
-    hand_over_session_scene(ViewportScene(viewport_->scene()), HandOverBy::PixelsMoved);
+    hand_over_session_scene(session::ViewportScene(viewport_->scene()), HandOverBy::PixelsMoved);
     refresh_panels();
     resyncing_pixels_ = false;
 }
 
-void MainWindow::the_pointer_outcome_arrived(const GizmoOpResult &result) {
+void MainWindow::the_pointer_outcome_arrived(const session::GizmoOpResult &result) {
     const std::string command = "pointer_" + (result.kind.empty() ? std::string("event") : result.kind);
     last_outcome_ = session_.note_gizmo_outcome(result, command, "mmdm_viewport");
     if (result.kind == "move") {
@@ -940,7 +940,7 @@ void MainWindow::changeEvent(QEvent *event) {
         sync_resident_beat();
 }
 
-bool MainWindow::the_window_already_holds(const ViewportScene &next) const {
+bool MainWindow::the_window_already_holds(const session::ViewportScene &next) const {
     if (viewport_ == nullptr)
         return false;
     return viewport_->scene().frame == next.frame && viewport_->scene().instances.size() == next.instances.size() &&
@@ -949,7 +949,7 @@ bool MainWindow::the_window_already_holds(const ViewportScene &next) const {
            the_same_bone_overlay(viewport_->scene().bone_overlay, next.bone_overlay);
 }
 
-void MainWindow::hand_over_session_scene(ViewportScene &&next, HandOverBy by) {
+void MainWindow::hand_over_session_scene(session::ViewportScene &&next, HandOverBy by) {
     //   被驱动的那一条数的是"换了一批字节"，不是"又喊了一声"：窗口手里已经是这一批，就不再交第二遍、也不数。
     //   一次调用里读画面的人先交过一次，收尾的跟上走的就是这一条，于是同一批字节不会交两次。
     const bool the_window_holds_it = the_window_already_holds(next);
@@ -1097,7 +1097,7 @@ std::string the_cells_the_status_line_says(const std::string &state_text) {
 
 std::string MainWindow::the_status_cells_text() const { return the_cells_the_status_line_says(session_.state_text()); }
 
-std::string MainWindow::the_help_status_suffix(const AppOutcome &outcome) const {
+std::string MainWindow::the_help_status_suffix(const session::AppOutcome &outcome) const {
     if (outcome.help_payload.empty())
         return std::string();
     return "; Help -> " + (outcome.help_kind == "about" ? std::string("about") : std::string("usage")) + ":" +
@@ -1109,7 +1109,7 @@ void MainWindow::write_the_session_status_line() {
         return;
     //  这一格的两句话：这一条判词落了没有 — 落了失败的就是"failed: 那句话"，否则说的是"会话现在是什么样"
     //  （只挑那五格，末尾挂着帮助那一份载荷）。两句话都取会话携带的证据，不从这一条调用的答案拿。
-    const AppCarriedEvidence &carried = session_.carried_evidence();
+    const session::AppCarriedEvidence &carried = session_.carried_evidence();
     //  还没有任何一条判词（这一扇窗口刚起来）时说的是"会话现在是什么样"，与失败无关。
     const bool it_failed = carried.status == "refused" || carried.status == "cancelled";
     const std::string text =
@@ -1132,7 +1132,7 @@ void MainWindow::the_title_follows_the_save_point() {
     setWindowTitle(title);
 }
 
-void MainWindow::apply_outcome(AppOutcome &outcome) {
+void MainWindow::apply_outcome(session::AppOutcome &outcome) {
     //   调用路径上只剩说话：失败判词到 stderr、帮助正文到面板。窗口对会话状态的全部响应在跟上那一处；
     //   这里不碰任何格子，也就不存在"判为假绿的调用先画了一笔"。
     if (!outcome.ok && !outcome.command.empty()) {
@@ -1147,7 +1147,7 @@ void MainWindow::apply_outcome(AppOutcome &outcome) {
         show_help_payload(outcome);
 }
 
-void MainWindow::show_help_payload(const AppOutcome &outcome) {
+void MainWindow::show_help_payload(const session::AppOutcome &outcome) {
     if (outcome.help_payload.empty())
         return;
     if (help_text_ != nullptr) {
@@ -1187,7 +1187,7 @@ QString MainWindow::help_panel_text() const {
     return edit != nullptr ? edit->toPlainText() : QString();
 }
 
-void MainWindow::on_export_progress(const AppExportProgress &event) {
+void MainWindow::on_export_progress(const session::AppExportProgress &event) {
     ++export_feedback_.callbacks;
     if (export_progress_mode_ == "throw" && export_feedback_.callbacks == 5) {
         ++export_feedback_.thrown;
@@ -1241,7 +1241,7 @@ QString MainWindow::statusbar_message() const {
     return bar != nullptr ? bar->currentMessage() : QString();
 }
 
-void MainWindow::set_export_progress_observer(std::function<void(const AppExportProgress &)> observer) {
+void MainWindow::set_export_progress_observer(std::function<void(const session::AppExportProgress &)> observer) {
     export_progress_observer_ = std::move(observer);
 }
 
@@ -1257,7 +1257,7 @@ MainWindow::ExportProgressFeedback MainWindow::export_progress_feedback() const 
     return report;
 }
 
-void MainWindow::apply_view_flags(const AppViewFlags &flags) {
+void MainWindow::apply_view_flags(const session::AppViewFlags &flags) {
     if (viewport_ != nullptr)
         viewport_->setVisible(flags.viewport);
     if (time_view_ != nullptr)
@@ -1299,7 +1299,7 @@ QString i18n_tip_report(const QMainWindow &window, const QString &tag) {
         return QLatin1Char('"') + text + QLatin1Char('"');
     };
     QStringList lines;
-    for (const AppAction &spec : app_actions()) {
+    for (const session::AppAction &spec : session::app_actions()) {
         const QAction *action = window.findChild<QAction *>(QString::fromUtf8(spec.name));
         lines << QString::fromUtf8("[I18N] %1 tip %2=%3")
                      .arg(tag, QString::fromUtf8(spec.name),
@@ -1339,15 +1339,15 @@ QString menu_state_report(const QMainWindow &window, const QString &tag) {
     QStringList lines;
     QStringList summary;
     const QString lead = tag.isEmpty() ? QString() : tag + QString::fromUtf8(" ");
-    for (const AppAction &spec : app_actions()) {
+    for (const session::AppAction &spec : session::app_actions()) {
         const char *landing = "operator";
-        if (spec.landing == AppActionLanding::Script)
+        if (spec.landing == session::AppActionLanding::Script)
             landing = "script";
-        if (spec.landing == AppActionLanding::Window)
+        if (spec.landing == session::AppActionLanding::Window)
             landing = "window";
         summary << QString::fromUtf8(landing);
         QStringList args;
-        for (const AppActionArg &arg : spec.args)
+        for (const session::AppActionArg &arg : spec.args)
             args << QString::fromUtf8(arg.name);
         const QAction *action = window.findChild<QAction *>(QString::fromUtf8(spec.name));
         const bool checkable = action != nullptr && action->isCheckable();
@@ -1375,7 +1375,7 @@ QString menu_state_report(const QMainWindow &window, const QString &tag) {
 ActionReport action_report(const QMainWindow &window) {
     ActionReport report;
     QStringList lines;
-    for (const AppAction &spec : app_actions()) {
+    for (const session::AppAction &spec : session::app_actions()) {
         const QString name = QString::fromUtf8(spec.name);
         QStringList fields;
         fields << QString::fromUtf8("window action %1").arg(name);

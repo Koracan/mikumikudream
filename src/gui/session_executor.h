@@ -32,7 +32,8 @@ const BuiltinScriptDecl *find_builtin_script(const std::string &name);
 
 mmdm::ScriptReport run_builtin_script(const std::string &name, WindowSessionAccess &binding);
 
-AppOutcome run_menu_action(AppSession &session, WindowSessionAccess &binding, const AppAction &row);
+session::AppOutcome run_menu_action(session::AppSession &session, WindowSessionAccess &binding,
+                                    const session::AppAction &row);
 
 struct AskedFile {
     std::string path;
@@ -41,16 +42,18 @@ struct AskedFile {
     std::vector<std::string> notes;
 };
 
-AppOutcome run_the_operator_call(AppSession &session, WindowSessionAccess &binding, const std::string &name,
-                                 const mmdm::Params &params, const std::string &action,
-                                 const AskedFile *asked = nullptr, mmdm::CallStatus *status = nullptr);
+session::AppOutcome run_the_operator_call(session::AppSession &session, WindowSessionAccess &binding,
+                                          const std::string &name, const mmdm::Params &params,
+                                          const std::string &action, const AskedFile *asked = nullptr,
+                                          mmdm::CallStatus *status = nullptr);
 
-AppOutcome fold_the_answer(AppSession &session, const std::string &command, const std::string &action,
-                           mmdm::CallStatus status, const mmdm::OperatorResult &result, const std::string &problem);
+session::AppOutcome fold_the_answer(session::AppSession &session, const std::string &command, const std::string &action,
+                                    mmdm::CallStatus status, const mmdm::OperatorResult &result,
+                                    const std::string &problem);
 
-bool the_row_is_checkable(const AppAction &row);
-bool the_row_is_checked(AppSession &session, const AppAction &row);
-bool the_landing_is_there(const AppAction &row);
+bool the_row_is_checkable(const session::AppAction &row);
+bool the_row_is_checked(session::AppSession &session, const session::AppAction &row);
+bool the_landing_is_there(const session::AppAction &row);
 
 //  一次最外层调用的观测（探针是它唯一的读者）：这一格交出的是窗口那一处调用点自己量的东西 —— 算子名与参数
 //  （输入怎么写的，用来拼那一步的标签）、答案、耗时。
@@ -75,7 +78,7 @@ using WindowCallPrepare = std::function<void(const std::string &operator_name)>;
 
 class WindowSessionAccess final : public mmdm::SessionAccess {
   public:
-    WindowSessionAccess(AppSession &session, MainWindow *window, bool real_window, std::string surface);
+    WindowSessionAccess(session::AppSession &session, MainWindow *window, bool real_window, std::string surface);
 
     mmdm::InteractionContext &borrow_interaction_context(const std::string &operator_name) override;
     //  控制台借这一份 access 跑一段代码时，那段代码的前台名仍旧是"console"（跑的是控制台这个前台），
@@ -99,7 +102,7 @@ class WindowSessionAccess final : public mmdm::SessionAccess {
     //  跑控制台的，活控件读数读的也是这棵树而不是像素）。"有没有真的窗口"是另一个问题，文件对话框、
     //  RHI 与真上传账都问 has_a_real_window()。
     MainWindow *the_window_object() const { return window_; }
-    AppOutcome note(const std::string &code, const mmdm::ScriptReport &report);
+    session::AppOutcome note(const std::string &code, const mmdm::ScriptReport &report);
 
     mmdm::ScriptInterpreter &script_interpreter();
 
@@ -112,9 +115,9 @@ class WindowSessionAccess final : public mmdm::SessionAccess {
   private:
     MainWindow *window_ = nullptr;
     bool real_window_ = false;
-    AppSession &session_;
+    session::AppSession &session_;
     std::string surface_;
-    SessionBorrow borrow_;
+    session::SessionBorrow borrow_;
     unsigned calls_in_flight_ = 0;
     WindowCallObserver call_observer_;
     WindowCallPrepare call_prepare_;
@@ -128,9 +131,9 @@ bool has_a_real_window();
 //  只在一条调用跑着的时候成立（最外层进来的那一处放下，跑完收回）。
 MainWindow *the_window_of_this_call();
 
-HostFacts session_host_facts();
+session::HostFacts session_host_facts();
 
-std::string not_implemented_text(const AppAction &action);
+std::string not_implemented_text(const session::AppAction &action);
 
 }
 }

@@ -110,7 +110,7 @@ struct RenderCoreFrame {
     std::vector<RenderCoreWire> on_the_screen;
     //   骨骼叠加层的事实：为空 = 这一帧不画这一层。逻辑像素到设备像素的那一个比例也在这一格里
     //   （离屏那一帧是 1，窗口那一侧是渲染目标 / 控件那一对）。
-    BoneOverlayFacts bone_overlay;
+    session::BoneOverlayFacts bone_overlay;
     float bone_overlay_scale = 1.0f;
 };
 
@@ -131,7 +131,7 @@ class RenderCore {
         std::size_t bone_matrix_bytes = 0;
         std::size_t morph_weight_bytes = 0;
         //   这一拍新建了几个缓冲、传了多少字节、凭什么跳过。
-        UploadFacts facts;
+        session::UploadFacts facts;
     };
 
     RenderCore() = default;

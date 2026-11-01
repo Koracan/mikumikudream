@@ -3,13 +3,13 @@
 #include "session/session_state.h"
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 std::string session_state_json(const AppSession &session, const std::string &surface, const AppEvidence *evidence,
                                const AppAppearance *appearance, const AppDigest *digest, const AppIkGraph *ik_graph,
-                               const AppControllerValue *controller, const mmdm::SessionModelUsage *model_usage) {
+                               const AppControllerValue *controller, const SessionModelUsage *model_usage) {
     const AppState state = session.state();
-    mmdm::SessionStateCells cells;
+    SessionStateCells cells;
     cells.has_model = state.has_model;
     cells.has_motion = state.has_motion;
     cells.model_path = state.model_path;
@@ -49,11 +49,11 @@ std::string session_state_json(const AppSession &session, const std::string &sur
     cells.gesture_morphs = state.gesture_morphs;
     cells.candidate_morphs = state.candidate_morphs;
     cells.dirty = state.dirty;
-    mmdm::SessionState answer;
+    SessionState answer;
     answer.surface = surface;
     answer.has_session = state.has_session;
     answer.cells = &cells;
-    mmdm::SessionEvidence named_evidence;
+    SessionEvidence named_evidence;
     if (evidence != nullptr) {
         named_evidence.product_bytes = static_cast<long long>(evidence->product_bytes);
         named_evidence.product_sha256 = evidence->product_sha256;
@@ -65,7 +65,7 @@ std::string session_state_json(const AppSession &session, const std::string &sur
         named_evidence.camera_keys = static_cast<long long>(evidence->camera_keys);
         answer.evidence = &named_evidence;
     }
-    mmdm::SessionAppearance named_appearance;
+    SessionAppearance named_appearance;
     if (appearance != nullptr) {
         named_appearance.identity = appearance->identity;
         named_appearance.batch_sha256 = appearance->batch_sha256;
@@ -74,7 +74,7 @@ std::string session_state_json(const AppSession &session, const std::string &sur
         named_appearance.indices = static_cast<long long>(appearance->indices);
         answer.appearance = &named_appearance;
     }
-    mmdm::SessionDigest named_digest;
+    SessionDigest named_digest;
     if (digest != nullptr) {
         named_digest.scope = digest->scope;
         named_digest.value = digest->value;
@@ -82,7 +82,7 @@ std::string session_state_json(const AppSession &session, const std::string &sur
         named_digest.content_digests = digest->content_digests;
         answer.digest = &named_digest;
     }
-    mmdm::SessionIkGraph named_ik_graph;
+    SessionIkGraph named_ik_graph;
     if (ik_graph != nullptr) {
         named_ik_graph.constraints = static_cast<long long>(ik_graph->constraints);
         named_ik_graph.derived = static_cast<long long>(ik_graph->derived);
@@ -91,7 +91,7 @@ std::string session_state_json(const AppSession &session, const std::string &sur
         named_ik_graph.source = ik_graph->source;
         answer.ik_graph = &named_ik_graph;
     }
-    mmdm::SessionControllerValue named_controller;
+    SessionControllerValue named_controller;
     if (controller != nullptr) {
         named_controller.kind = controller->kind;
         named_controller.name = controller->name;
@@ -105,13 +105,13 @@ std::string session_state_json(const AppSession &session, const std::string &sur
         named_controller.motion_empty = controller->motion_empty;
         answer.controller = &named_controller;
     }
-    mmdm::SessionModelUsage named_model_usage;
+    SessionModelUsage named_model_usage;
     if (model_usage != nullptr) {
         named_model_usage.rows = model_usage->rows;
         named_model_usage.columns = model_usage->columns;
         answer.model_usage = &named_model_usage;
     }
-    return mmdm::session_state_text(answer);
+    return session_state_text(answer);
 }
 
 }

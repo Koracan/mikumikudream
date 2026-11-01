@@ -21,8 +21,8 @@ struct GizmoArgs {
     QString shot_path;
     QString shot_before_path;
     //   这一跑要装进来的那两份文件：模型进池，动作与它的镜头轨各走各的门（它们不是拾取会话的事实）。
-    SessionFiles files;
-    GizmoSessionRequest session;
+    session::SessionFiles files;
+    session::GizmoSessionRequest session;
     //  这一跑的那一对像素：拾取、拖拽与上传证据按次拿它（它不住在拾取会话上）。没有 --viewport-size 时
     //  就是这一条入口自己的那一对（它一直是 1280x800）。
     ViewportSite site = {1280, 800};

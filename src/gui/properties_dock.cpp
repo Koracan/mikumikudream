@@ -16,7 +16,8 @@ namespace {
 
 //   面板里一格数落笔 / 预览时交给哪条算子：形态那一格是它自己的算子（edit_morph，主语是选中的形态），
 //   骨那七格是 edit_pose。两条都由这一处派发，面板只报"哪一格、什么数"。
-mmdm::Params the_field_params(const AppState &state, const std::string &component, double value, bool preview) {
+mmdm::Params the_field_params(const session::AppState &state, const std::string &component, double value,
+                              bool preview) {
     mmdm::Params params;
     if (component == PropertiesPanel::morph_field_component()) {
         params["morph"] = state.selected_morph;
@@ -54,7 +55,7 @@ void MainWindow::build_the_properties_dock() {
     const auto land_the_field = [this](const std::string &component, double value, bool preview, std::string *problem) {
         const bool a_morph = component == PropertiesPanel::morph_field_component();
         mmdm::Params params = the_field_params(session_.state(), component, value, preview);
-        const AppOutcome &outcome =
+        const session::AppOutcome &outcome =
             run_the_session_operator(a_morph ? "edit_morph" : "edit_pose", params, std::string("mmdm_properties_body"));
         if (!outcome.ok) {
             if (problem != nullptr)

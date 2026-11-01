@@ -7,6 +7,7 @@
 #include <string>
 
 namespace mmdm {
+namespace session {
 namespace {
 
 const std::string *present(const Params &params, const char *key) {
@@ -173,4 +174,5 @@ Operator make_content_digest_operator() {
     return op;
 }
 
+} // namespace session
 }

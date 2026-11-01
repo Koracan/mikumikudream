@@ -7,7 +7,7 @@
 #include <vector>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 extern const char *const kRowModelSchema;
 

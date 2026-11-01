@@ -7,7 +7,7 @@
 #include <utility>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 const SessionCache::RowModelSlot *AppSession::the_row_model_slot() const {
     if (session_ == nullptr)

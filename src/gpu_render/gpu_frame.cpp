@@ -38,13 +38,13 @@ void set_the_bone_overlay_facts_provider(BoneOverlayFactsProvider provider) {
     g_bone_overlay_facts_provider = std::move(provider);
 }
 
-BoneOverlayFacts the_bone_overlay_facts() {
-    return g_bone_overlay_facts_provider ? g_bone_overlay_facts_provider() : BoneOverlayFacts();
+session::BoneOverlayFacts the_bone_overlay_facts() {
+    return g_bone_overlay_facts_provider ? g_bone_overlay_facts_provider() : session::BoneOverlayFacts();
 }
 
 std::string the_gpu_cannot_draw_now() {
     //   这一格先建起来：它没有设备也能存在，退出时那一行因此说得清"这一台一个设备都没建"。
-    OffscreenFrame *frame = offscreen_frame_of(mmdm::the_offscreen_session());
+    OffscreenFrame *frame = offscreen_frame_of(mmdm::session::the_offscreen_session());
     //   没有图形后端的平台（offscreen 那个插件就是）连一个设备都不该往上建：这一版不在那种宿主上假装出图。
     if (!rhi_can_arrive()) {
         return "the platform plugin '" + QGuiApplication::platformName().toStdString() +
@@ -63,14 +63,14 @@ std::string the_gpu_cannot_draw_now() {
 }
 
 cpu_render::RenderImage draw_the_frame_with_the_gpu(const cpu_render::RenderRequest &request,
-                                                    const BoneOverlayFacts &bones) {
+                                                    const session::BoneOverlayFacts &bones) {
     cpu_render::RenderImage image;
     if (request.width <= 0 || request.height <= 0) {
         image.problem = "a picture needs two positive sides, and this run asked for " + std::to_string(request.width) +
                         "x" + std::to_string(request.height);
         return image;
     }
-    OffscreenFrame *frame = offscreen_frame_of(mmdm::the_offscreen_session());
+    OffscreenFrame *frame = offscreen_frame_of(mmdm::session::the_offscreen_session());
     if (frame == nullptr) {
         image.problem = "this host holds no offscreen session, so there is no device to draw this frame with";
         return image;

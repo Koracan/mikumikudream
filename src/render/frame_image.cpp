@@ -44,7 +44,7 @@ FrameImageOutcome render_a_frame(const FrameImageRequest &request) {
     std::vector<std::vector<const char *>> texture_tables(request.scene->instances.size());
     frame.instances.reserve(request.scene->instances.size());
     for (std::size_t index = 0; index < request.scene->instances.size(); index++) {
-        const gui::ViewportInstanceData &instance = request.scene->instances[index];
+        const session::ViewportInstanceData &instance = request.scene->instances[index];
         cpu_render::RenderInstanceView view;
         //   不变的那一半：静置网格、每顶点的蒙皮属性与形态偏移表。
         view.vertex_count = instance.still.vertices.size() / cpu_render::kViewportVertexFloats;

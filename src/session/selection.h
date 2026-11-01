@@ -12,7 +12,7 @@
 #include <vector>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 struct Ray {
     Vec3 origin;

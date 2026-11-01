@@ -1,7 +1,7 @@
 #include "session/timeline.h"
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 //   求值之后、蒙皮之前：控制器那几条约束由 eval/ik_apply 解出来，链上骨的旋转写进这一帧的姿态。
 //   "这一帧那个控制器有没有值"由 read_controller_value(...).has_key 回答（0029：键就是那件事），

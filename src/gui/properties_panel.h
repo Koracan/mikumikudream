@@ -15,9 +15,12 @@ class QLabel;
 class QWidget;
 
 namespace mmdm {
-namespace gui {
 
+namespace session {
 class AppSession;
+}
+
+namespace gui {
 
 class PropertiesPanel : public QObject {
   public:
@@ -33,7 +36,7 @@ class PropertiesPanel : public QObject {
     static const char *morph_field_component() { return "morph"; }
     static std::string field_object_name(const std::string &component);
 
-    void refresh(AppSession &session);
+    void refresh(session::AppSession &session);
 
     bool commit_field(const std::string &component, double value);
 

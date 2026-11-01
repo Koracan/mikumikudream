@@ -7,7 +7,7 @@
 #include <utility>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 namespace {
 
 std::string number_text(float value) { return json::number(value); }

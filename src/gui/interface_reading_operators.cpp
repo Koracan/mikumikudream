@@ -43,7 +43,9 @@ namespace {
 
 MainWindow *the_shell_of(const ReadingContext &) { return the_window_of_this_call(); }
 
-AppSession &the_session_of(const ReadingContext &ctx) { return static_cast<AppSession &>(ctx.session); }
+session::AppSession &the_session_of(const ReadingContext &ctx) {
+    return static_cast<session::AppSession &>(ctx.session);
+}
 
 //   这一族每一条都答一份文档（答案的数据那一半就是它），被拒的时候那一份只带"这一跑没有读数"，
 //   不带上任何一格读数：空的那几格会被读成"读到了零"，而零格正是这几条读数最不能给的答案。
@@ -58,7 +60,7 @@ OperatorResult the_refusal(const std::string &surface, const std::string &why) {
 OperatorResult the_bone_pixel(const Params &params, ReadingContext &ctx) {
     OperatorResult out;
     MainWindow *window = the_shell_of(ctx);
-    AppSession &session = the_session_of(ctx);
+    session::AppSession &session = the_session_of(ctx);
     if (window == nullptr) {
         return the_refusal(ctx.surface, missing_window_reason(kPixelOfOperatorName));
     }
@@ -73,7 +75,8 @@ OperatorResult the_bone_pixel(const Params &params, ReadingContext &ctx) {
                                             " evaluated result there is no bone world position, so this"
                                             " reading has nothing to project; nothing was read");
     }
-    const GizmoSession::BonePixelProjection projection = session.gizmo().project_bone_pixel(bone, ctx.viewport);
+    const session::GizmoSession::BonePixelProjection projection =
+        session.gizmo().project_bone_pixel(bone, ctx.viewport);
     //  探针两条输入要印同一行 [PIXEL-OF]：那一行读的是"这一次算出来的那份投影"，两条路都从这一处取。
     window->remember_the_bone_pixel(projection);
     if (!projection.ok) {
@@ -152,7 +155,7 @@ OperatorResult the_upload_ledger(const Params &params, ReadingContext &ctx) {
     const BoneOverlayReading overlay = viewport != nullptr ? viewport->overlay_reading() : BoneOverlayReading();
     const long long asset_parses = mmdm::model_parses();
     //   这一拍那几格（新建了几个缓冲、传了多少字节、凭什么跳过）跟着最后那一条记录走。
-    UploadFacts facts;
+    session::UploadFacts facts;
     const bool a_record_exists = viewport != nullptr && !viewport->uploads().empty();
     if (a_record_exists)
         facts = viewport->uploads().back().facts;
@@ -211,7 +214,7 @@ OperatorResult the_upload_ledger(const Params &params, ReadingContext &ctx) {
                    ledger.first_identity + "; last identity " + ledger.last_identity + " (scene frame " +
                    std::to_string(ledger.last_scene_frame) + ", vertices " + std::to_string(ledger.last_vertex_bytes) +
                    " bytes); identities changed=" + (ledger.first_identity == ledger.last_identity ? "no" : "yes") +
-                   "; " + viewport_skin_cells(this_beat_skinned, skinned_per_model, written_streams) +
+                   "; " + session::viewport_skin_cells(this_beat_skinned, skinned_per_model, written_streams) +
                    " (how many times the assembly wrote a vertex stream for each model of the batch the window"
                    " holds, the batch total, and how many instances' vertex streams that beat wrote: the"
                    " assembly's own record, taken with the batch, not a second copy kept by an upload record);"
@@ -278,13 +281,13 @@ OperatorResult the_catch_up(const Params &params, ReadingContext &ctx) {
     //   具名 flush 是"会话现在这一批上了 GPU 没有"那一条：它先把这一次调用的那一张交下去，再让事件循环画一次，然后才读视口。
     //   产品里没有时长界 —— 没跟上就是 dirty 那一格的值，不是一个超时。
     window->flush_the_picture_now();
-    const ViewportScene &scene = viewport->scene();
+    const session::ViewportScene &scene = viewport->scene();
     out.ok = true;
     out.data_json = std::string("{\"surface\":") + json::quote(ctx.surface) +
                     ",\"has_window\":true,\"dirty\":" + (viewport->scene_dirty() ? "true" : "false") +
                     ",\"frames\":" + json::integer(viewport->report().frames) +
                     ",\"identity\":" + json::quote(scene.identity) +
-                    ",\"batch_sha256\":" + json::quote(viewport_scene_digest(scene)) +
+                    ",\"batch_sha256\":" + json::quote(session::viewport_scene_digest(scene)) +
                     ",\"uploads\":" + json::integer(static_cast<long long>(viewport->uploads().size())) + "}";
     out.log.assign(
         1, log_line(LogLevel::Ok, std::string(kFlushOperatorName) +
@@ -302,7 +305,7 @@ OperatorResult the_catch_up(const Params &params, ReadingContext &ctx) {
 OperatorResult the_structure_view(const Params &params, ReadingContext &ctx) {
     (void)params;
     MainWindow *window = the_shell_of(ctx);
-    AppSession &session = the_session_of(ctx);
+    session::AppSession &session = the_session_of(ctx);
     if (window == nullptr) {
         return the_refusal(ctx.surface, missing_window_reason(kStructureViewOperatorName));
     }
@@ -353,7 +356,7 @@ OperatorResult the_keymap(const Params &params, ReadingContext &ctx) {
         const QAction *action = window->findChild<QAction *>(QString::fromUtf8(row.action));
         const std::string carried =
             action != nullptr ? action->shortcut().toString(QKeySequence::PortableText).toStdString() : std::string();
-        const AppAction *menu_row = find_app_action(row.action);
+        const session::AppAction *menu_row = session::find_app_action(row.action);
         const bool same = !carried.empty() && carried == wanted;
         if (!table.empty() && table != "[")
             table += ",";
@@ -392,7 +395,7 @@ OperatorResult the_keymap(const Params &params, ReadingContext &ctx) {
 OperatorResult the_time_view(const Params &params, ReadingContext &ctx) {
     (void)params;
     MainWindow *window = the_shell_of(ctx);
-    AppSession &session = the_session_of(ctx);
+    session::AppSession &session = the_session_of(ctx);
     if (window == nullptr) {
         return the_refusal(ctx.surface, missing_window_reason(kTimeViewOperatorName));
     }
@@ -460,13 +463,13 @@ CapabilityCellFacts the_facts_of_one_cell(const CapabilityRow &cell, const MainW
     switch (cell.trigger) {
     case CapabilityTrigger::MenuRow: {
         const QString name = QString::fromUtf8(cell.trigger_name.c_str());
-        const AppAction *row = find_app_action(cell.trigger_name);
+        const session::AppAction *row = session::find_app_action(cell.trigger_name);
         if (row != nullptr) {
             facts.lands_on_known = true;
             facts.lands_on = row->command;
             if (facts.lands_on != cell.operator_name)
                 facts.missing.emplace_back("lands_elsewhere");
-        } else if (find_panel_toggle(cell.trigger_name) == nullptr) {
+        } else if (session::find_panel_toggle(cell.trigger_name) == nullptr) {
             facts.missing.emplace_back("menu_row");
         }
         facts.trigger_present = window.findChild<QAction *>(name) != nullptr;
@@ -567,8 +570,8 @@ TheWindowAnswer the_window_answer(const MainWindow &window, const std::string &s
     answer.height = window.height();
     const MainWindow::ViewportLedger ledger = window.viewport_ledger();
     //  上下分隔那两块的高度：这条读数与分隔算子的答案读的是同一处（the_pane_pixels），谁都不另量一遍。
-    const int viewport_height = window.the_pane_pixels(AppPanel::Viewport);
-    const int time_view_height = window.the_pane_pixels(AppPanel::Timeline);
+    const int viewport_height = window.the_pane_pixels(session::AppPanel::Viewport);
+    const int time_view_height = window.the_pane_pixels(session::AppPanel::Timeline);
     answer.json = std::string("{\"surface\":") + json::quote(surface) +
                   ",\"has_window\":true,\"width\":" + json::integer(answer.width) +
                   ",\"height\":" + json::integer(answer.height) +

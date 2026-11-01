@@ -59,7 +59,7 @@ QString i18n_report(const QMainWindow &window, const QString &tag) {
         return dock != nullptr ? dock->windowTitle() : QString::fromUtf8("-");
     };
     QStringList action_labels;
-    for (const AppAction &spec : app_actions()) {
+    for (const session::AppAction &spec : session::app_actions()) {
         const QAction *action = window.findChild<QAction *>(QString::fromUtf8(spec.name));
         action_labels << (action != nullptr ? action->text() : QString::fromUtf8("-"));
     }

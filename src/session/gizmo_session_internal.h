@@ -20,7 +20,7 @@
 #include <cstring>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 namespace gizmo_session_detail {
 

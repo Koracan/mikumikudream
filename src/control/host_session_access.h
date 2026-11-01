@@ -11,7 +11,7 @@ namespace mmdm {
 
 class HostSessionAccess final : public mmdm::SessionAccess {
   public:
-    explicit HostSessionAccess(mmdm::gui::AppSession &session) : session_(session) {}
+    explicit HostSessionAccess(mmdm::session::AppSession &session) : session_(session) {}
 
     void attach_the_view(HostView *view) { view_ = view; }
     //  这一台宿主装配的那块画布：没有窗口时，借条上那一对像素就是它（有窗口时由窗口自己回答）。
@@ -32,7 +32,7 @@ class HostSessionAccess final : public mmdm::SessionAccess {
     mmdm::UiAskAnswer ask_path(const std::string &kind) override;
 
   private:
-    mmdm::gui::AppSession &session_;
+    mmdm::session::AppSession &session_;
     HostView *view_ = nullptr;
     mmdm::ViewportSite canvas_;
     bool gesture_open_ = false;

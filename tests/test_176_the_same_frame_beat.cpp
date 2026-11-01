@@ -43,16 +43,16 @@ std::string pose_digest(const mmdm::SkeletonEvaluator &evaluator) {
     return digest.hex();
 }
 
-bool open_session(mmdm::gui::TimelineSession &session, const std::string &model, const std::string &motion,
+bool open_session(mmdm::session::TimelineSession &session, const std::string &model, const std::string &motion,
                   std::string *error) {
-    mmdm::gui::TimelineRequest request;
-    request.preview = mmdm::kPreviewRealTime;
+    mmdm::session::TimelineRequest request;
+    request.preview = mmdm::session::kPreviewRealTime;
     request.profile = "stable";
     request.start_frame = 0;
-    mmdm::gui::SessionFiles files;
+    mmdm::session::SessionFiles files;
     files.model = model;
     files.motion = motion;
-    return mmdm::gui::open_and_load(session, request, files, error);
+    return mmdm::session::open_and_load(session, request, files, error);
 }
 
 struct Scenario {
@@ -67,7 +67,7 @@ BeatReading run_scenario(const Scenario &scenario, const std::string &model, con
                          mmdm::FrameIndex frame) {
     BeatReading reading;
     reading.name = scenario.name;
-    mmdm::gui::TimelineSession session;
+    mmdm::session::TimelineSession session;
     std::string error;
     if (!open_session(session, model, motion, &error)) {
         std::fprintf(stderr, "[FAIL] the session does not come up: %s\n", error.c_str());
@@ -88,7 +88,7 @@ BeatReading run_scenario(const Scenario &scenario, const std::string &model, con
         session.note_edit_data_may_have_changed();
 
     const mmdm::FrameIndex asked = scenario.ask_about_another_frame ? frame + 1 : frame;
-    const mmdm::gui::TimelineSession::SameFrameConditions conditions = session.same_frame_conditions(asked);
+    const mmdm::session::TimelineSession::SameFrameConditions conditions = session.same_frame_conditions(asked);
     reading.same_frame = conditions.same_frame;
     reading.edit_unchanged = conditions.edit_version_unchanged;
     reading.on_cursor = conditions.on_the_cursor;

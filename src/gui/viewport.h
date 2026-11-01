@@ -28,8 +28,8 @@ class Viewport : public QRhiWidget {
     explicit Viewport(QWidget *parent = nullptr);
     ~Viewport() override;
 
-    void set_scene(ViewportScene scene);
-    const ViewportScene &scene() const { return scene_; }
+    void set_scene(session::ViewportScene scene);
+    const session::ViewportScene &scene() const { return scene_; }
 
     //   显示声明那一份：三个开关是会话的行，控件只读，不自己留一份偏好。
     void set_display_options(const cpu_render::DisplayOptions &options);
@@ -62,19 +62,21 @@ class Viewport : public QRhiWidget {
         std::size_t instances = 0;
         int frame = 0;
         //   这一拍新建了几个缓冲、传了多少字节、凭什么跳过。
-        UploadFacts facts;
+        session::UploadFacts facts;
     };
     const std::vector<UploadRecord> &uploads() const { return uploads_; }
     //   骨骼叠加层那一族自己的账：画了几次、重建了几次、展开了几个顶点、两块动态缓冲多大。
     const BoneOverlayReading &overlay_reading() const { return core_.bone_overlay_reading(); }
     bool scene_dirty() const { return resources_dirty_; }
 
-    void set_gizmo_session(GizmoSession *session);
+    void set_gizmo_session(session::GizmoSession *session);
 
     //   画出来的那两族手柄从会话来（选中骨头那条读数）：没有会话就一个手柄都不画，
     //   选择里做不到的那一族也不画。
-    void set_handle_provider(std::function<GizmoHandleDrawing()> provider) { handle_provider_ = std::move(provider); }
-    GizmoSession *gizmo_session() const { return gizmo_; }
+    void set_handle_provider(std::function<session::GizmoHandleDrawing()> provider) {
+        handle_provider_ = std::move(provider);
+    }
+    session::GizmoSession *gizmo_session() const { return gizmo_; }
 
     struct GizmoEvents {
         bool has_session = false;
@@ -82,9 +84,9 @@ class Viewport : public QRhiWidget {
         int width = 0;
         int height = 0;
         int delivery_failures = 0;
-        GizmoOpResult press;
-        GizmoOpResult move;
-        GizmoOpResult release;
+        session::GizmoOpResult press;
+        session::GizmoOpResult move;
+        session::GizmoOpResult release;
     };
     const GizmoEvents &gizmo_events() const { return gizmo_events_; }
 
@@ -97,11 +99,11 @@ class Viewport : public QRhiWidget {
 
     //   一条指针 / 键盘事件的结果交回窗口：状态栏、面板与重画都在窗口那一层（控件只跑状态机）。
     void set_confirm_callback(std::function<void()> callback) { confirm_ = std::move(callback); }
-    void set_gizmo_outcome_callback(std::function<void(const GizmoOpResult &)> callback) {
+    void set_gizmo_outcome_callback(std::function<void(const session::GizmoOpResult &)> callback) {
         gizmo_outcome_ = std::move(callback);
     }
 
-    void set_view_navigation_callback(std::function<bool(const ViewNavigationEvent &)> callback) {
+    void set_view_navigation_callback(std::function<bool(const session::ViewNavigationEvent &)> callback) {
         view_navigation_ = std::move(callback);
     }
     bool has_view_navigation() const { return static_cast<bool>(view_navigation_); }
@@ -119,9 +121,9 @@ class Viewport : public QRhiWidget {
     };
     const ViewNavigationEvents &view_navigation_events() const { return view_nav_events_; }
 
-    void deliver_view_mouse(const ViewNavigationEvent &input);
+    void deliver_view_mouse(const session::ViewNavigationEvent &input);
 
-    std::vector<GizmoOpResult> run_gizmo_ops(const std::vector<GizmoOp> &ops);
+    std::vector<session::GizmoOpResult> run_gizmo_ops(const std::vector<session::GizmoOp> &ops);
 
     //  手势入口只有这一处：键位表里手势那几行（g / r、回车、Esc、三个换轴键）都落到它，它自己问会话
     //  "当前的手势目标是谁"（视口里选中的骨或控制器）。答案只报控件自己的那两格。
@@ -153,16 +155,16 @@ class Viewport : public QRhiWidget {
     bool upload_the_scene(QRhiCommandBuffer *cb, std::string *failure);
     RenderCoreFrame render_core_frame();
     std::vector<RenderCoreWire> handle_wires(float to_device_pixels);
-    bool deliver_view_navigation(const ViewNavigationEvent &input);
+    bool deliver_view_navigation(const session::ViewNavigationEvent &input);
     void deliver_view_event(QEvent *event);
     void start_modal_gizmo(bool rotate);
     void confirm_modal_gizmo();
     void cancel_modal_gizmo();
-    void report_gizmo_outcome(const GizmoOpResult &result);
+    void report_gizmo_outcome(const session::GizmoOpResult &result);
     //  这一下指针落在这块控件自己的哪一对像素上：拾取与拖拽按次拿它，控件不把它交给任何人保管。
     ViewportSite the_site() const;
 
-    ViewportScene scene_;
+    session::ViewportScene scene_;
     cpu_render::DisplayOptions display_;
     RhiRequest request_;
     bool enforce_ = false;
@@ -174,12 +176,12 @@ class Viewport : public QRhiWidget {
     std::vector<UploadRecord> uploads_;
     RenderCore core_; // 画法与这一批几何的 buffer 都在它手里，控件不持有第二份
 
-    GizmoSession *gizmo_ = nullptr;
-    std::function<GizmoHandleDrawing()> handle_provider_;
+    session::GizmoSession *gizmo_ = nullptr;
+    std::function<session::GizmoHandleDrawing()> handle_provider_;
     GizmoEvents gizmo_events_;
     GizmoMouseDelivery gizmo_delivery_ = GizmoMouseDelivery::Direct;
     std::string delivery_failure_;
-    std::function<void(const GizmoOpResult &)> gizmo_outcome_;
+    std::function<void(const session::GizmoOpResult &)> gizmo_outcome_;
     //   回车确认：视口收下这个键（与 G / R / Esc 同一处），落笔那一条动作归窗口 —— 视口自己没有会话。
     std::function<void()> confirm_;
     bool modal_dragging_ = false;
@@ -189,10 +191,10 @@ class Viewport : public QRhiWidget {
     float last_py_ = 0.0f;
 
     std::function<void()> pixels_moved_;
-    std::function<bool(const ViewNavigationEvent &)> view_navigation_;
+    std::function<bool(const session::ViewNavigationEvent &)> view_navigation_;
     ViewNavigationEvents view_nav_events_;
     bool nav_dragging_ = false;
-    ViewPointerButton nav_button_ = ViewPointerButton::Other;
+    session::ViewPointerButton nav_button_ = session::ViewPointerButton::Other;
     bool nav_shift_ = false;
 };
 

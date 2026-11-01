@@ -18,7 +18,7 @@ mmdm::InteractionContext &HostSessionAccess::borrow_interaction_context(const st
 
 void HostSessionAccess::begin_an_edit_gesture(const std::string &operator_name) {
     gesture_open_ = false;
-    mmdm::gui::TimelineSession *timeline = session_.timeline_session();
+    mmdm::session::TimelineSession *timeline = session_.timeline_session();
     if (timeline == nullptr)
         return;
     timeline->undo_stack().begin_gesture("python: " + operator_name);
@@ -29,7 +29,7 @@ void HostSessionAccess::end_an_edit_gesture() {
     if (!gesture_open_)
         return;
     gesture_open_ = false;
-    mmdm::gui::TimelineSession *timeline = session_.timeline_session();
+    mmdm::session::TimelineSession *timeline = session_.timeline_session();
     if (timeline != nullptr)
         timeline->undo_stack().end_gesture();
 }

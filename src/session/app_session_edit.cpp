@@ -6,7 +6,6 @@
 #include "session/edit_seam.h"
 #include "session/file_dialogs.h"
 #include "session/phase_ledger.h"
-#include "session/preview_modes.h"
 #include "session/selection.h"
 #include "session/session_borrow.h"
 #include "io/json_writer.h"
@@ -32,10 +31,10 @@
 
 #include "session/app_session_internal.h"
 
-using namespace mmdm::gui::app_session_detail;
+using namespace mmdm::session::app_session_detail;
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 AppOutcome AppSession::set_frame(int frame, const std::string &action) {
     AppOutcome outcome = begin("set_frame", action);

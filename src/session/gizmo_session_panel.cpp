@@ -11,9 +11,9 @@
 #include "session/gizmo_session_internal.h"
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
-using namespace mmdm::gui::gizmo_session_detail;
+using namespace mmdm::session::gizmo_session_detail;
 
 //  属性面板的数值格：一个组件一次落笔。它是编辑面的一格，所以先问骨自己这一门手势成不成立
 //  （平移读"能平移"、旋转读"能旋转"）——与按 g / r 那条手势入口同一处判定。

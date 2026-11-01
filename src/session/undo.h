@@ -7,7 +7,7 @@
 #include <vector>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 std::string edit_delta_text(const EditDelta &delta);
 

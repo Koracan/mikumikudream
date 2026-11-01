@@ -14,7 +14,7 @@ extern const char *const kRenderDeviceNames;
 extern const char *const kDefaultRenderDevice;
 
 struct FrameImageRequest {
-    const gui::ViewportScene *scene = nullptr;
+    const session::ViewportScene *scene = nullptr;
     int width = 0;
     int height = 0;
     //   画什么：缺省是显示声明那一份（三项全 on）。两条路各自决定它：无头那一路读三个钉子，

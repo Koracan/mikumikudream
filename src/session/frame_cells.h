@@ -6,7 +6,7 @@
 #include <string>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 //   一帧的身份就是"同一份"的全部答案：帧号、起始帧、预览、内容序号、编辑版本、骨数/顶点数。
 struct TimelineFrameIdentity {

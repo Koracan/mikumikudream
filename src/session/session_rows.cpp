@@ -16,7 +16,7 @@
 #include <string>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 namespace {
 
 std::string no_session(const char *name) {
@@ -970,11 +970,11 @@ std::string refusal_select_row(const ReadingContext &ticket, const Params &param
     if (const std::string early = before_touching_the_session(ticket, "select_row"); !early.empty()) {
         return early;
     }
-    gui::RowIdentity identity;
+    session::RowIdentity identity;
     const std::string text = mmdm::param_text(params, "row");
-    if (!gui::parse_row_identity(text, &identity)) {
+    if (!session::parse_row_identity(text, &identity)) {
         return std::string("select_row: refusing: --row '") + text + "' is not a row identity (" +
-               gui::row_identity_syntax_text() + "); nothing was done";
+               session::row_identity_syntax_text() + "); nothing was done";
     }
     SelectMode mode = SelectMode::Replace;
     const std::string mode_text = mmdm::param_text(params, "mode");
@@ -1018,11 +1018,11 @@ std::string refusal_select_key(const ReadingContext &ticket, const Params &param
     if (const std::string early = before_touching_the_session(ticket, "select_key"); !early.empty()) {
         return early;
     }
-    gui::RowIdentity identity;
+    session::RowIdentity identity;
     const std::string text = mmdm::param_text(params, "row");
-    if (!gui::parse_row_identity(text, &identity)) {
+    if (!session::parse_row_identity(text, &identity)) {
         return std::string("select_key: refusing: --row '") + text + "' is not a row identity (" +
-               gui::row_identity_syntax_text() + "); nothing was done";
+               session::row_identity_syntax_text() + "); nothing was done";
     }
     int frame = 0;
     return mmdm::param_integer(params, "select_key", "frame", &frame);

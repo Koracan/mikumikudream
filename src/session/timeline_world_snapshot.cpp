@@ -5,7 +5,7 @@
 #include <string>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 //    A snapshot is taken at the end of a frame, so putting the world back on the one a frame was taken on leaves
 //    that frame's own pose channel behind: a rewind always puts the world back on the newest snapshot STRICTLY

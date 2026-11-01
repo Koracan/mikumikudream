@@ -8,7 +8,7 @@
 #include <vector>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 CameraParameters viewport_default_camera(FrameIndex frame);
 

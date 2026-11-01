@@ -48,7 +48,7 @@ OperatorResult run_the_console(MainWindow &window, const Params &values, const s
     OperatorResult out;
     ConsolePanel *panel = window.console();
     if (panel == nullptr) {
-        const AppOutcome refusal = window.session().note_refusal(
+        const session::AppOutcome refusal = window.session().note_refusal(
             "console", "mmdm_dock_console",
             "console: this window has no console panel (mmdm_dock_console is gone from the tree) - there is"
             " nowhere to run code");
@@ -62,7 +62,7 @@ OperatorResult run_the_console(MainWindow &window, const Params &values, const s
     }
     const std::string code = param_text(values, "code");
     const mmdm::ScriptReport report = panel->run(code);
-    AppOutcome outcome = binding->note(code, report);
+    session::AppOutcome outcome = binding->note(code, report);
     OperatorResult answer = the_answer_of_the_inner_command(window.land_the_inner_answer(std::move(outcome)), name);
     const mmdm::ScriptRecordLine line = mmdm::script_record_line(code, report);
     //  这一行是控制台自己的台帐（它在会话上落的那些行是它跑的代码自己的调用落的，见"一次调用一行账"那一条）。
@@ -75,7 +75,7 @@ OperatorResult run_the_console(MainWindow &window, const Params &values, const s
 }
 
 OperatorResult run_the_close_window(MainWindow &window, const std::string &name) {
-    const AppOutcome &outcome = window.close_the_window_now();
+    const session::AppOutcome &outcome = window.close_the_window_now();
     OperatorResult answer = the_answer_of_the_inner_command(outcome, name);
     answer.data_json = std::string("{\"surface\":\"mmdm_gui\",\"has_window\":true,\"landed\":") +
                        json::quote(outcome.command) + ",\"closed\":" + (outcome.window_closes ? "true" : "false") + "}";
@@ -91,7 +91,7 @@ OperatorResult run_the_play(MainWindow &window, const Params &values, const std:
     }
     TimeView *time_view = window.time_view();
     if (time_view == nullptr) {
-        const AppOutcome refusal = window.session().note_refusal(
+        const session::AppOutcome refusal = window.session().note_refusal(
             "playback_ticks", "mmdm_time_view",
             "play: this window has no time view widget (mmdm_time_view is gone from the skeleton) - there is"
             " nothing to advance");
@@ -102,7 +102,7 @@ OperatorResult run_the_play(MainWindow &window, const Params &values, const std:
     for (int tick = 0; tick < ticks; ++tick)
         time_view->tick();
     window.session().note_the_playback(false);
-    AppOutcome outcome =
+    session::AppOutcome outcome =
         window.session().note_playback(ticks, from, time_view->frame(), window.session().state().frame);
     const int session_frame = window.session().state().frame;
     const bool cursor_is_the_session_frame = outcome.playback_widget_matches_session;
@@ -119,8 +119,8 @@ OperatorResult run_the_play(MainWindow &window, const Params &values, const std:
 
 //   手还按着的时候开播：节拍第一拍就把游标走掉，候选姿态被收走，而指针还按着 —— 那条拖拽在指针底下消失。
 //   所以开播这一下在门口拒绝，判词点名挡在路上的那件事（手势握着哪几根骨）。
-std::string a_gesture_is_in_the_way(AppSession &session) {
-    const AppState state = session.state();
+std::string a_gesture_is_in_the_way(session::AppSession &session) {
+    const session::AppState state = session.state();
     std::string what;
     for (const std::string &bone : state.gesture_bones)
         what += (what.empty() ? "bone(s) '" : "', '") + bone;
@@ -143,7 +143,7 @@ OperatorResult run_the_play_pause(MainWindow &window, const std::string &name) {
     OperatorResult out;
     TimeView *time_view = window.time_view();
     if (time_view == nullptr) {
-        const AppOutcome refusal = window.session().note_refusal(
+        const session::AppOutcome refusal = window.session().note_refusal(
             "playback_pause", "mmdm_time_view",
             "play_pause: this window has no time view widget (mmdm_time_view is gone from the skeleton) - there is"
             " nothing to start or stop");
@@ -154,7 +154,7 @@ OperatorResult run_the_play_pause(MainWindow &window, const std::string &name) {
     if (!was) {
         const std::string in_the_way = a_gesture_is_in_the_way(window.session());
         if (!in_the_way.empty()) {
-            const AppOutcome refusal = window.session().note_refusal(
+            const session::AppOutcome refusal = window.session().note_refusal(
                 "playback_pause", "mmdm_time_view",
                 "play_pause: the playback cannot start: " + in_the_way +
                     " - a beat walks the cursor off the frame the gesture was started on, so the gesture would be"

@@ -67,11 +67,11 @@ QFont the_font_of(const StructureTree *tree, const QTreeWidgetItem *item) {
     return font;
 }
 
-QString kind_label(const Row &row) {
+QString kind_label(const session::Row &row) {
     switch (row.identity.kind) {
-    case RowKind::Model:
+    case session::RowKind::Model:
         return i18n::tr("structure.kind.model");
-    case RowKind::Group:
+    case session::RowKind::Group:
         if (row.special)
             return i18n::tr("structure.kind.special_frame");
         if (row.identity.tag == "ungrouped")
@@ -79,13 +79,13 @@ QString kind_label(const Row &row) {
         if (row.identity.tag.rfind("morph.", 0) == 0)
             return i18n::tr("structure.kind.morph_category");
         return i18n::tr("structure.kind.display_frame");
-    case RowKind::Bone:
+    case session::RowKind::Bone:
         return i18n::tr("structure.kind.bone");
-    case RowKind::Morph:
+    case session::RowKind::Morph:
         return i18n::tr("structure.kind.morph");
-    case RowKind::Camera:
+    case session::RowKind::Camera:
         return i18n::tr("structure.kind.camera");
-    case RowKind::Ik:
+    case session::RowKind::Ik:
         return i18n::tr("structure.kind.ik");
     }
     return QString();
@@ -291,11 +291,11 @@ QTreeWidgetItem *StructureView::item_of(const std::string &identity) const {
     return nullptr;
 }
 
-void StructureView::refresh(AppSession &session) {
+void StructureView::refresh(session::AppSession &session) {
     if (tree_ == nullptr)
         return;
     //  这一份与时间视图那一份是同一个键下的同一格：两块视图谁先问谁问，拼的还是那一份。
-    const RowModel &model = session.the_row_model();
+    const session::RowModel &model = session.the_row_model();
     std::vector<QTreeWidgetItem *> items = all_items();
     bool same = items.size() == model.rows.size();
     for (std::size_t index = 0; same && index < items.size(); ++index)
@@ -306,7 +306,7 @@ void StructureView::refresh(AppSession &session) {
         //   同一份行模型（身份与顺序都没变）就只是把这一刻的读数写回那几个格子：一次选择不该把树拆了重搭
         //   （那会把信号里还在用的那一项删掉）。
         for (std::size_t index = 0; index < items.size(); ++index) {
-            const Row &row = model.rows[index];
+            const session::Row &row = model.rows[index];
             const QString name = QString::fromStdString(row.name);
             items[index]->setText(0, name);
             items[index]->setToolTip(0, name);
@@ -324,7 +324,7 @@ void StructureView::refresh(AppSession &session) {
     }
     tree_->clear();
     QHash<QString, QTreeWidgetItem *> by_identity;
-    for (const Row &row : model.rows) {
+    for (const session::Row &row : model.rows) {
         const QString identity = QString::fromStdString(row.identity.text());
         QTreeWidgetItem *parent_item =
             row.parent.empty() ? nullptr : by_identity.value(QString::fromStdString(row.parent), nullptr);
@@ -348,28 +348,29 @@ void StructureView::refresh(AppSession &session) {
     updating_ = previous;
 }
 
-void StructureView::sync_selection(AppSession &session) {
+void StructureView::sync_selection(session::AppSession &session) {
     if (tree_ == nullptr)
         return;
-    const AppState state = session.state();
+    const session::AppState state = session.state();
     //   整组选中读的是会话那一格身份数组；主选中是它最后那一根，也就是控件的当前行。
     //   身份带模型：树里摆的是当前模型那一支行，选中项的名字也按它拼。
     const int the_model = static_cast<int>(state.current_model.index);
     std::vector<std::string> selected;
     if (state.has_model) {
         for (const int bone : state.selected_bone_indices)
-            selected.push_back(row_identity_text(RowKind::Bone, bone, std::string(), the_model));
+            selected.push_back(row_identity_text(session::RowKind::Bone, bone, std::string(), the_model));
         for (const int morph : state.selected_morph_indices)
-            selected.push_back(row_identity_text(RowKind::Morph, morph, std::string(), the_model));
+            selected.push_back(row_identity_text(session::RowKind::Morph, morph, std::string(), the_model));
     }
     std::string wanted;
     if (state.has_model) {
         if (state.selected_bone >= 0)
-            wanted = row_identity_text(RowKind::Bone, state.selected_bone, std::string(), the_model);
+            wanted = row_identity_text(session::RowKind::Bone, state.selected_bone, std::string(), the_model);
         else if (!state.selected_morph_indices.empty())
-            wanted = row_identity_text(RowKind::Morph, state.selected_morph_indices.back(), std::string(), the_model);
+            wanted = row_identity_text(session::RowKind::Morph, state.selected_morph_indices.back(), std::string(),
+                                       the_model);
         else
-            wanted = row_identity_text(RowKind::Model, 0, std::string(), the_model);
+            wanted = row_identity_text(session::RowKind::Model, 0, std::string(), the_model);
     }
     QTreeWidgetItem *main_item = wanted.empty() ? nullptr : item_of(wanted);
     const bool previous = updating_;
@@ -384,12 +385,12 @@ void StructureView::sync_selection(AppSession &session) {
     updating_ = previous;
 }
 
-StructureView::Activation StructureView::activate(const std::string &identity, SelectMode mode) {
+StructureView::Activation StructureView::activate(const std::string &identity, session::SelectMode mode) {
     QTreeWidgetItem *item = item_of(identity);
     if (item == nullptr)
         return Activation::Unknown;
     const std::string kind = item->data(0, kKindRole).toString().toStdString();
-    if (kind == row_kind_name(RowKind::Group)) {
+    if (kind == row_kind_name(session::RowKind::Group)) {
         //   点一个组行就是按它展开符号那一格：这一下走控件自己的命中那条路，与真的点一下是同一条。
         const QModelIndex index = tree_->indexFromItem(item);
         if (!tree_->indicator_cell(index).isValid())
@@ -411,11 +412,11 @@ StructureView::Activation StructureView::activate(const std::string &identity, S
 void StructureView::notify_a_click(QTreeWidgetItem *current, QTreeWidgetItem *previous) {
     const std::string kind = current->data(0, kKindRole).toString().toStdString();
     //   组行不是可加的骨：点它不改选中。
-    if (kind == row_kind_name(RowKind::Group))
+    if (kind == row_kind_name(session::RowKind::Group))
         return;
     //   模型行选的是模型本身：它不是一个可以加进去的骨。
-    if (kind == row_kind_name(RowKind::Model)) {
-        notify(identity_of(current), SelectMode::Replace);
+    if (kind == row_kind_name(session::RowKind::Model)) {
+        notify(identity_of(current), session::SelectMode::Replace);
         return;
     }
     const Qt::KeyboardModifiers modifiers = QGuiApplication::keyboardModifiers();
@@ -423,7 +424,8 @@ void StructureView::notify_a_click(QTreeWidgetItem *current, QTreeWidgetItem *pr
         notify_a_range(current, previous);
         return;
     }
-    notify(identity_of(current), (modifiers & Qt::ControlModifier) != 0 ? SelectMode::Add : SelectMode::Replace);
+    notify(identity_of(current),
+           (modifiers & Qt::ControlModifier) != 0 ? session::SelectMode::Add : session::SelectMode::Replace);
 }
 
 void StructureView::notify_a_range(QTreeWidgetItem *current, QTreeWidgetItem *previous) {
@@ -437,9 +439,9 @@ void StructureView::notify_a_range(QTreeWidgetItem *current, QTreeWidgetItem *pr
             target = static_cast<int>(index);
     }
     const std::string kind = current->data(0, kKindRole).toString().toStdString();
-    const bool a_bone = kind == row_kind_name(RowKind::Bone) || kind == row_kind_name(RowKind::Ik);
+    const bool a_bone = kind == row_kind_name(session::RowKind::Bone) || kind == row_kind_name(session::RowKind::Ik);
     if (anchor < 0 || target < 0 || !a_bone) {
-        notify(identity_of(current), SelectMode::Add);
+        notify(identity_of(current), session::SelectMode::Add);
         return;
     }
     const int from = anchor < target ? anchor : target;
@@ -449,12 +451,12 @@ void StructureView::notify_a_range(QTreeWidgetItem *current, QTreeWidgetItem *pr
             continue;
         const std::string row_kind =
             items[static_cast<std::size_t>(index)]->data(0, kKindRole).toString().toStdString();
-        if (row_kind != row_kind_name(RowKind::Bone) && row_kind != row_kind_name(RowKind::Ik))
+        if (row_kind != row_kind_name(session::RowKind::Bone) && row_kind != row_kind_name(session::RowKind::Ik))
             continue;
-        notify(identity_of(items[static_cast<std::size_t>(index)]), SelectMode::Add);
+        notify(identity_of(items[static_cast<std::size_t>(index)]), session::SelectMode::Add);
     }
     //   最后点的那一根决定主选中，所以它永远最后交出去。
-    notify(identity_of(current), SelectMode::Add);
+    notify(identity_of(current), session::SelectMode::Add);
 }
 
 bool StructureView::send_key(int key) {
@@ -466,12 +468,12 @@ bool StructureView::send_key(int key) {
     return tree_->delete_keys_ignored() != before;
 }
 
-void StructureView::notify(const std::string &identity, SelectMode mode) {
+void StructureView::notify(const std::string &identity, session::SelectMode mode) {
     if (callback_)
         callback_(identity, mode);
 }
 
-StructureView::LiveReading StructureView::live_reading(AppSession &session) {
+StructureView::LiveReading StructureView::live_reading(session::AppSession &session) {
     LiveReading out;
     if (tree_ == nullptr)
         return out;
@@ -514,26 +516,26 @@ StructureView::LiveReading StructureView::live_reading(AppSession &session) {
         out.has_selection = true;
         out.selected_identity = identity_of(current);
     }
-    const AppState state = session.state();
+    const session::AppState state = session.state();
     const int the_model = static_cast<int>(state.current_model.index);
     for (const int bone : state.selected_bone_indices)
-        out.selected_identities.push_back(row_identity_text(RowKind::Bone, bone, std::string(), the_model));
+        out.selected_identities.push_back(row_identity_text(session::RowKind::Bone, bone, std::string(), the_model));
     for (const int morph : state.selected_morph_indices)
-        out.selected_identities.push_back(row_identity_text(RowKind::Morph, morph, std::string(), the_model));
+        out.selected_identities.push_back(row_identity_text(session::RowKind::Morph, morph, std::string(), the_model));
     if (state.has_model) {
         if (state.selected_bone >= 0)
             out.session_selected_identity =
-                row_identity_text(RowKind::Bone, state.selected_bone, std::string(), the_model);
+                row_identity_text(session::RowKind::Bone, state.selected_bone, std::string(), the_model);
         else if (!state.selected_morph_indices.empty())
-            out.session_selected_identity =
-                row_identity_text(RowKind::Morph, state.selected_morph_indices.back(), std::string(), the_model);
+            out.session_selected_identity = row_identity_text(
+                session::RowKind::Morph, state.selected_morph_indices.back(), std::string(), the_model);
         else
-            out.session_selected_identity = row_identity_text(RowKind::Model, 0, std::string(), the_model);
+            out.session_selected_identity = row_identity_text(session::RowKind::Model, 0, std::string(), the_model);
     }
     out.selection_matches_the_session = out.has_selection && out.selected_identity == out.session_selected_identity;
-    const RowModel &model = session.the_row_model();
+    const session::RowModel &model = session.the_row_model();
     out.row_model_rows = model.rows.size();
-    out.row_model_builds = phase_totals().phase[static_cast<int>(Phase::RowModel)].calls;
+    out.row_model_builds = session::phase_totals().phase[static_cast<int>(session::Phase::RowModel)].calls;
     out.identities_match_the_row_model = model.rows.size() == out.identities.size();
     for (std::size_t index = 0; out.identities_match_the_row_model && index < model.rows.size(); ++index) {
         if (model.rows[index].identity.text() != out.identities[index])

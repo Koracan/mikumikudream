@@ -7,18 +7,19 @@
 #include <string>
 
 namespace mmdm {
+namespace session {
 namespace {
 
 const char *const kRowModelOperatorName = "row_model";
 
 OperatorResult run_the_row_model(const Params &params, ReadingContext &ctx) {
     (void)params;
-    const gui::AppSession &session = static_cast<const gui::AppSession &>(ctx.session);
+    const session::AppSession &session = static_cast<const session::AppSession &>(ctx.session);
     //  同一次会话里这一问与两块视图那一问是同一个键：第二次问命中会话手里那一份，不再拼一遍。
-    const gui::RowModel &model = ctx.scene_read != nullptr ? session.the_row_model() : gui::RowModel();
+    const session::RowModel &model = ctx.scene_read != nullptr ? session.the_row_model() : session::RowModel();
     OperatorResult out;
     out.ok = true;
-    out.data_json = gui::row_model_json(model);
+    out.data_json = session::row_model_json(model);
     out.log.assign(1, log_line(LogLevel::Ok,
                                std::string(kRowModelOperatorName) + ": " + std::to_string(model.rows.size()) +
                                    " row(s) over " + std::to_string(model.roots.size()) + " root row(s) (" +
@@ -48,4 +49,5 @@ Operator make_row_model_operator() {
     return op;
 }
 
+} // namespace session
 }

@@ -28,7 +28,7 @@
 #include "session/timeline_internal.h"
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 namespace {
 

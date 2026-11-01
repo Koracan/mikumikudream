@@ -19,8 +19,8 @@ namespace mmdm::gui {
 void MainWindow::attach_the_time_view(bool seek) {
     if (time_view_ == nullptr)
         return;
-    if (TimelineSession *live = session_.timeline_session()) {
-        const AppState state = session_.state();
+    if (session::TimelineSession *live = session_.timeline_session()) {
+        const session::AppState state = session_.state();
         const int initial = state.frame >= 0 ? state.frame : state.start_frame;
         const long long generation = session_.session_generation();
         //   面板手里已经是这一代会话、但不是这一份（探针把自己的会话挂上去了）时不抢：它不是这扇窗口的。
@@ -53,8 +53,9 @@ void MainWindow::catch_up_to_the_session() {
     if (progress_cancel_ != nullptr && !session_.export_in_progress())
         progress_cancel_->setVisible(false);
     if (viewport_ != nullptr) {
-        const AppViewport &view = session_.assemble_the_view(the_viewport_site());
-        hand_over_session_scene(view.ok ? ViewportScene(view.scene) : ViewportScene{}, HandOverBy::Driven);
+        const session::AppViewport &view = session_.assemble_the_view(the_viewport_site());
+        hand_over_session_scene(view.ok ? session::ViewportScene(view.scene) : session::ViewportScene{},
+                                HandOverBy::Driven);
     }
     //   面板读的是会话算过的那一份：装配把这一帧推到位之后才刷，否则这一格拿到的是上一拍的数。
     refresh_panels();
@@ -66,8 +67,9 @@ void MainWindow::hand_over_the_picture_now() {
     if (viewport_ == nullptr)
         return;
     //   读画面的人要的是“现在这一张”：交的是这一次调用的那一张（一次调用至多装配一次），而不是窗口手里那一张旧的。
-    const AppViewport &view = session_.the_view_of_this_call(the_viewport_site());
-    hand_over_session_scene(view.ok ? ViewportScene(view.scene) : ViewportScene{}, HandOverBy::Driven);
+    const session::AppViewport &view = session_.the_view_of_this_call(the_viewport_site());
+    hand_over_session_scene(view.ok ? session::ViewportScene(view.scene) : session::ViewportScene{},
+                            HandOverBy::Driven);
 }
 
 bool MainWindow::flush_the_picture_now() {
@@ -84,12 +86,12 @@ bool MainWindow::hand_over_the_beat() {
     if (viewport_ == nullptr)
         return false;
     //   常驻拍那一拍是"时间往前走了一拍"，不是一次会话调用：它要的是现在这一张画面，与上一次调用无关。
-    const AppViewport &view = session_.assemble_the_view(the_viewport_site());
+    const session::AppViewport &view = session_.assemble_the_view(the_viewport_site());
     if (!view.ok)
         return false;
     viewport_->arm_beat_present();
-    PhaseTimer timer(Phase::ViewportBeatHandOver);
-    hand_over_session_scene(ViewportScene(view.scene), HandOverBy::Beat);
+    session::PhaseTimer timer(session::Phase::ViewportBeatHandOver);
+    hand_over_session_scene(session::ViewportScene(view.scene), HandOverBy::Beat);
     return true;
 }
 

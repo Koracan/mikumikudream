@@ -8,7 +8,7 @@
 #include <vector>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 constexpr const char *kProjectFormatName = "mmdm.project";
 constexpr int kProjectFormatVersion = 3;

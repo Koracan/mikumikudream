@@ -3,7 +3,7 @@
 #include <utility>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 namespace {
 

@@ -3,7 +3,7 @@
 #include <cmath>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 namespace {
 
@@ -308,5 +308,5 @@ std::string editor_camera_gesture_names_text(const std::string &separator) {
     return text;
 }
 
-} // namespace gui
+} // namespace session
 } // namespace mmdm

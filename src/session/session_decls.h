@@ -11,6 +11,8 @@ namespace mmdm {
 struct Session;
 struct ReadingContext;
 
+namespace session {
+
 enum class SessionDeclKind { Action, NamedReading, Count };
 
 struct SessionDeclParam {
@@ -57,4 +59,5 @@ const std::vector<SessionDecl> &session_decls();
 
 const SessionDecl *find_session_decl(const std::string &name);
 
+} // namespace session
 }

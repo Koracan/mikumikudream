@@ -28,40 +28,40 @@ QColor viewport_clear_colour() {
     return QColor(cpu_render::kBackgroundRed, cpu_render::kBackgroundGreen, cpu_render::kBackgroundBlue);
 }
 
-const float *handle_colour(GizmoHandle handle) {
+const float *handle_colour(session::GizmoHandle handle) {
     switch (handle) {
-    case GizmoHandle::TranslateX:
-    case GizmoHandle::RotateX:
+    case session::GizmoHandle::TranslateX:
+    case session::GizmoHandle::RotateX:
         return cpu_render::kAxisXColour;
-    case GizmoHandle::TranslateY:
-    case GizmoHandle::RotateY:
+    case session::GizmoHandle::TranslateY:
+    case session::GizmoHandle::RotateY:
         return cpu_render::kAxisYColour;
-    case GizmoHandle::TranslateZ:
-    case GizmoHandle::RotateZ:
+    case session::GizmoHandle::TranslateZ:
+    case session::GizmoHandle::RotateZ:
         return cpu_render::kAxisZColour;
-    case GizmoHandle::TranslateYZ:
-    case GizmoHandle::TranslateZX:
-    case GizmoHandle::TranslateXY:
-    case GizmoHandle::RotateView:
+    case session::GizmoHandle::TranslateYZ:
+    case session::GizmoHandle::TranslateZX:
+    case session::GizmoHandle::TranslateXY:
+    case session::GizmoHandle::RotateView:
         break;
     }
     return cpu_render::kHandleViewColour;
 }
 
-GizmoHandle translate_handle_of(char axis) {
+session::GizmoHandle translate_handle_of(char axis) {
     if (axis == 'y')
-        return GizmoHandle::TranslateY;
+        return session::GizmoHandle::TranslateY;
     if (axis == 'z')
-        return GizmoHandle::TranslateZ;
-    return GizmoHandle::TranslateX;
+        return session::GizmoHandle::TranslateZ;
+    return session::GizmoHandle::TranslateX;
 }
 
-GizmoHandle rotate_handle_of(char axis) {
+session::GizmoHandle rotate_handle_of(char axis) {
     if (axis == 'y')
-        return GizmoHandle::RotateY;
+        return session::GizmoHandle::RotateY;
     if (axis == 'z')
-        return GizmoHandle::RotateZ;
-    return GizmoHandle::RotateX;
+        return session::GizmoHandle::RotateZ;
+    return session::GizmoHandle::RotateX;
 }
 
 //   世界线那一族的身份：网格与坐标轴只随显示声明那两个开关变，别的什么都不动这一族。
@@ -116,16 +116,16 @@ ViewportSite Viewport::the_site() const {
     return site;
 }
 
-void Viewport::set_gizmo_session(GizmoSession *session) {
+void Viewport::set_gizmo_session(session::GizmoSession *session) {
     gizmo_ = session;
     if (session == nullptr) {
-        handle_provider_ = std::function<GizmoHandleDrawing()>();
+        handle_provider_ = std::function<session::GizmoHandleDrawing()>();
         return;
     }
     handle_provider_ = [this, session]() { return session->drawn_handles(the_site()); };
 }
 
-void Viewport::set_scene(ViewportScene scene) {
+void Viewport::set_scene(session::ViewportScene scene) {
     scene_ = std::move(scene);
     resources_dirty_ = true;
     update();
@@ -149,7 +149,7 @@ void Viewport::set_rhi_policy(const RhiRequest &request, bool enforce) {
 
 void Viewport::arm_beat_present() {
     beat_present_pending_ = true;
-    beat_present_epoch_ = phase_epoch();
+    beat_present_epoch_ = session::phase_epoch();
 }
 
 void Viewport::reset_resources() {
@@ -166,11 +166,11 @@ std::vector<RenderCoreWire> Viewport::handle_wires(float to_device_pixels) {
     if (!display_.gizmo || !handle_provider_)
         return wires;
     //  会话说哪一族画、哪一族不画：选择里一根都做不到的那一族连一根线都不出。
-    const GizmoHandleDrawing drawing = handle_provider_();
-    for (const GizmoHandleGeometry *family : {&drawing.translate, &drawing.rotate}) {
+    const session::GizmoHandleDrawing drawing = handle_provider_();
+    for (const session::GizmoHandleGeometry *family : {&drawing.translate, &drawing.rotate}) {
         if (!family->ok)
             continue;
-        for (const GizmoHitCandidate &candidate : family->candidates) {
+        for (const session::GizmoHitCandidate &candidate : family->candidates) {
             if (candidate.degenerate)
                 continue;
             const float *colour = handle_colour(candidate.handle);
@@ -220,7 +220,7 @@ RenderCoreFrame Viewport::render_core_frame() {
     frame.instances.reserve(scene_.instances.size());
     frame.texture_tables.resize(scene_.instances.size());
     for (std::size_t at = 0; at < scene_.instances.size(); at++) {
-        const ViewportInstanceData &data = scene_.instances[at];
+        const session::ViewportInstanceData &data = scene_.instances[at];
         RenderCoreInstance instance;
         //   不变的那一半：静置顶点流、每顶点的蒙皮属性与形态偏移表（它们只在资产换的那一刻重传）。
         instance.vertices = data.still.vertices.data();
@@ -384,7 +384,7 @@ void Viewport::initialize(QRhiCommandBuffer *cb) {
     line += " instances=" + std::to_string(scene_.instances.size());
     std::size_t vertices = 0;
     std::size_t triangles = 0;
-    for (const ViewportInstanceData &data : scene_.instances) {
+    for (const session::ViewportInstanceData &data : scene_.instances) {
         vertices += data.vertex_count;
         triangles += data.triangle_count;
     }
@@ -396,15 +396,15 @@ void Viewport::initialize(QRhiCommandBuffer *cb) {
 void Viewport::render(QRhiCommandBuffer *cb) {
     //   常驻那一拍交下来的那一批：它被**画出去**是在这个回合里，不在那一拍自己那一次调用里
     //   （交下去只是排队重画）。所以"画出去"那一段记在这里，而不是拿一次空的 update() 冒充。
-    const bool presenting_the_beat = beat_present_pending_ && beat_present_epoch_ == phase_epoch();
+    const bool presenting_the_beat = beat_present_pending_ && beat_present_epoch_ == session::phase_epoch();
     beat_present_pending_ = false;
     //   什么都没画出去（RHI 没起来 / 资源没建起来）：这一拍那一半没有发生，也就不记它。
     if (!report_.ok || !resources_ready_)
         return;
 
-    std::optional<PhaseTimer> beat_present;
+    std::optional<session::PhaseTimer> beat_present;
     if (presenting_the_beat)
-        beat_present.emplace(Phase::ViewportBeatUploadAndDraw);
+        beat_present.emplace(session::Phase::ViewportBeatUploadAndDraw);
 
     QRhi *graphics = rhi();
     if (graphics == nullptr || renderTarget() == nullptr || core_.pipeline() == nullptr)
@@ -479,28 +479,28 @@ void Viewport::deliver_gizmo_mouse(QEvent::Type type, float x, float y, bool pre
 
 namespace {
 
-ViewPointerButton view_button_of(Qt::MouseButton button) {
+session::ViewPointerButton view_button_of(Qt::MouseButton button) {
     switch (button) {
     case Qt::LeftButton:
-        return ViewPointerButton::Left;
+        return session::ViewPointerButton::Left;
     case Qt::MiddleButton:
-        return ViewPointerButton::Middle;
+        return session::ViewPointerButton::Middle;
     case Qt::RightButton:
-        return ViewPointerButton::Right;
+        return session::ViewPointerButton::Right;
     default:
-        return ViewPointerButton::Other;
+        return session::ViewPointerButton::Other;
     }
 }
 
-Qt::MouseButton qt_button_of(ViewPointerButton button) {
+Qt::MouseButton qt_button_of(session::ViewPointerButton button) {
     switch (button) {
-    case ViewPointerButton::Left:
+    case session::ViewPointerButton::Left:
         return Qt::LeftButton;
-    case ViewPointerButton::Middle:
+    case session::ViewPointerButton::Middle:
         return Qt::MiddleButton;
-    case ViewPointerButton::Right:
+    case session::ViewPointerButton::Right:
         return Qt::RightButton;
-    case ViewPointerButton::Other:
+    case session::ViewPointerButton::Other:
         break;
     }
     return Qt::NoButton;
@@ -508,7 +508,7 @@ Qt::MouseButton qt_button_of(ViewPointerButton button) {
 
 } // namespace
 
-bool Viewport::deliver_view_navigation(const ViewNavigationEvent &input) {
+bool Viewport::deliver_view_navigation(const session::ViewNavigationEvent &input) {
     view_nav_events_.has_callback = static_cast<bool>(view_navigation_);
     view_nav_events_.attempted += 1;
     view_nav_events_.last_event = std::string(view_pointer_phase_name(input.phase)) + ":" +
@@ -529,23 +529,24 @@ bool Viewport::deliver_view_navigation(const ViewNavigationEvent &input) {
     return handled;
 }
 
-void Viewport::deliver_view_mouse(const ViewNavigationEvent &input) {
+void Viewport::deliver_view_mouse(const session::ViewNavigationEvent &input) {
     const QPointF local(static_cast<double>(input.x), static_cast<double>(input.y));
     const QPointF global(mapToGlobal(local.toPoint()));
     const Qt::KeyboardModifiers modifiers = input.shift ? Qt::ShiftModifier : Qt::NoModifier;
-    if (input.phase == ViewPointerPhase::Wheel) {
+    if (input.phase == session::ViewPointerPhase::Wheel) {
         QWheelEvent wheel(local, global, QPoint(0, 0), QPoint(0, 120 * input.steps), Qt::NoButton, modifiers,
                           Qt::NoScrollPhase, /*inverted=*/false);
         deliver_view_event(&wheel);
         return;
     }
     const QEvent::Type type =
-        input.phase == ViewPointerPhase::Press
+        input.phase == session::ViewPointerPhase::Press
             ? QEvent::MouseButtonPress
-            : (input.phase == ViewPointerPhase::Drag ? QEvent::MouseMove : QEvent::MouseButtonRelease);
-    const Qt::MouseButton button = input.phase == ViewPointerPhase::Drag ? Qt::NoButton : qt_button_of(input.button);
+            : (input.phase == session::ViewPointerPhase::Drag ? QEvent::MouseMove : QEvent::MouseButtonRelease);
+    const Qt::MouseButton button =
+        input.phase == session::ViewPointerPhase::Drag ? Qt::NoButton : qt_button_of(input.button);
     const Qt::MouseButtons buttons =
-        input.phase == ViewPointerPhase::Release ? Qt::NoButton : qt_button_of(input.button);
+        input.phase == session::ViewPointerPhase::Release ? Qt::NoButton : qt_button_of(input.button);
     QMouseEvent event(type, local, global, button, buttons, modifiers);
     deliver_view_event(&event);
 }
@@ -592,15 +593,15 @@ void Viewport::mousePressEvent(QMouseEvent *event) {
         return;
     }
     const QPointF position = event->position();
-    ViewNavigationEvent input;
-    input.phase = ViewPointerPhase::Press;
+    session::ViewNavigationEvent input;
+    input.phase = session::ViewPointerPhase::Press;
     input.button = view_button_of(event->button());
     input.shift = (event->modifiers() & Qt::ShiftModifier) != 0;
     input.x = static_cast<float>(position.x());
     input.y = static_cast<float>(position.y());
     if (deliver_view_navigation(input)) {
-        nav_dragging_ =
-            view_gesture_is_navigation(view_navigation_gesture(input.button, input.shift, ViewPointerPhase::Press));
+        nav_dragging_ = view_gesture_is_navigation(
+            view_navigation_gesture(input.button, input.shift, session::ViewPointerPhase::Press));
         nav_button_ = input.button;
         nav_shift_ = input.shift; // 拖拽期间的手势由**按下那一刻**决定（见 mouseMoveEvent 的注）
         event->accept();
@@ -623,8 +624,8 @@ void Viewport::mousePressEvent(QMouseEvent *event) {
     setFocus(Qt::MouseFocusReason);
     last_px_ = px;
     last_py_ = py;
-    const SelectMode select_mode =
-        (event->modifiers() & Qt::ControlModifier) != 0 ? SelectMode::Add : SelectMode::Replace;
+    const session::SelectMode select_mode =
+        (event->modifiers() & Qt::ControlModifier) != 0 ? session::SelectMode::Add : session::SelectMode::Replace;
     gizmo_events_.press = gizmo_->grab_armed() ? gizmo_->press_grab(px, py, the_site())
                                                : gizmo_->press_pointer(px, py, the_site(), select_mode);
     gizmo_events_.events += 1;
@@ -641,8 +642,8 @@ void Viewport::mouseMoveEvent(QMouseEvent *event) {
     }
     if (nav_dragging_) {
         const QPointF nav_position = event->position();
-        ViewNavigationEvent input;
-        input.phase = ViewPointerPhase::Drag;
+        session::ViewNavigationEvent input;
+        input.phase = session::ViewPointerPhase::Drag;
         input.button = nav_button_;
         input.shift = nav_shift_;
         input.x = static_cast<float>(nav_position.x());
@@ -669,8 +670,8 @@ void Viewport::mouseMoveEvent(QMouseEvent *event) {
 
 void Viewport::mouseReleaseEvent(QMouseEvent *event) {
     if (nav_dragging_ && view_button_of(event->button()) == nav_button_) {
-        ViewNavigationEvent input;
-        input.phase = ViewPointerPhase::Release;
+        session::ViewNavigationEvent input;
+        input.phase = session::ViewPointerPhase::Release;
         input.button = nav_button_;
         input.shift = nav_shift_; // 与 press / drag 同一个手势（见 mouseMoveEvent 的注）
         const QPointF nav_position = event->position();
@@ -703,9 +704,9 @@ void Viewport::wheelEvent(QWheelEvent *event) {
         return;
     }
     const QPointF nav_position = event->position();
-    ViewNavigationEvent input;
-    input.phase = ViewPointerPhase::Wheel;
-    input.button = ViewPointerButton::Other;
+    session::ViewNavigationEvent input;
+    input.phase = session::ViewPointerPhase::Wheel;
+    input.button = session::ViewPointerButton::Other;
     input.shift = (event->modifiers() & Qt::ShiftModifier) != 0;
     input.x = static_cast<float>(nav_position.x());
     input.y = static_cast<float>(nav_position.y());
@@ -717,27 +718,27 @@ void Viewport::wheelEvent(QWheelEvent *event) {
     QRhiWidget::wheelEvent(event);
 }
 
-std::vector<GizmoOpResult> Viewport::run_gizmo_ops(const std::vector<GizmoOp> &ops) {
-    std::vector<GizmoOpResult> out;
+std::vector<session::GizmoOpResult> Viewport::run_gizmo_ops(const std::vector<session::GizmoOp> &ops) {
+    std::vector<session::GizmoOpResult> out;
     if (gizmo_ == nullptr)
         return out;
     for (std::size_t i = 0; i < ops.size(); i++) {
-        const GizmoOp &op = ops[i];
+        const session::GizmoOp &op = ops[i];
         const int index = static_cast<int>(i);
-        if (op.kind == GizmoOp::Kind::SelectBone) {
+        if (op.kind == session::GizmoOp::Kind::SelectBone) {
             gizmo_->disarm_drag();
             out.push_back(gizmo_->run_op(op, index, ViewportSite()));
             continue;
         }
-        if (op.kind == GizmoOp::Kind::Pick || op.kind == GizmoOp::Kind::Hit) {
+        if (op.kind == session::GizmoOp::Kind::Pick || op.kind == session::GizmoOp::Kind::Hit) {
             gizmo_->disarm_drag();
             gizmo_->disarm_grab(); // 纯拾取/命中：不备手柄
-            if (op.kind == GizmoOp::Kind::Hit) {
+            if (op.kind == session::GizmoOp::Kind::Hit) {
                 out.push_back(gizmo_->run_op(op, index, the_site()));
                 continue;
             }
             deliver_gizmo_mouse(QEvent::MouseButtonPress, op.px, op.py, true);
-            GizmoOpResult result = gizmo_events_.press;
+            session::GizmoOpResult result = gizmo_events_.press;
             result.index = index;
             result.kind = "pick";
             result.px = op.px;
@@ -745,12 +746,12 @@ std::vector<GizmoOpResult> Viewport::run_gizmo_ops(const std::vector<GizmoOp> &o
             out.push_back(result);
             continue;
         }
-        GizmoDragSpec spec;
+        session::GizmoDragSpec spec;
         spec.handle = op.handle;
         spec.space = op.space;
         spec.constraint = op.constraint;
         spec.snap = op.snap;
-        const bool grab = (op.kind == GizmoOp::Kind::Grab);
+        const bool grab = (op.kind == session::GizmoOp::Kind::Grab);
         if (grab) {
             gizmo_->set_grab_spec(spec, op.mode);
         } else {
@@ -758,11 +759,11 @@ std::vector<GizmoOpResult> Viewport::run_gizmo_ops(const std::vector<GizmoOp> &o
             gizmo_->set_drag_spec(spec);
         }
         deliver_gizmo_mouse(QEvent::MouseButtonPress, op.x0, op.y0, true);
-        const GizmoOpResult press = gizmo_events_.press;
+        const session::GizmoOpResult press = gizmo_events_.press;
         if (!press.ok) {
             gizmo_->disarm_drag();
             gizmo_->disarm_grab();
-            GizmoOpResult failed = press;
+            session::GizmoOpResult failed = press;
             failed.index = index;
             failed.kind = grab ? "grab" : "drag";
             failed.px = op.x0;
@@ -771,11 +772,11 @@ std::vector<GizmoOpResult> Viewport::run_gizmo_ops(const std::vector<GizmoOp> &o
             continue;
         }
         deliver_gizmo_mouse(QEvent::MouseMove, op.x1, op.y1, true);
-        const GizmoOpResult moved = gizmo_events_.move;
+        const session::GizmoOpResult moved = gizmo_events_.move;
         if (!moved.ok) {
             gizmo_->disarm_drag();
             gizmo_->disarm_grab();
-            GizmoOpResult failed = press;
+            session::GizmoOpResult failed = press;
             failed.ok = false;
             failed.error = moved.error;
             failed.index = index;
@@ -786,7 +787,7 @@ std::vector<GizmoOpResult> Viewport::run_gizmo_ops(const std::vector<GizmoOp> &o
         deliver_gizmo_mouse(QEvent::MouseButtonRelease, op.x1, op.y1, false);
         gizmo_->disarm_drag();
         gizmo_->disarm_grab();
-        GizmoOpResult combined = combine_drag_results(press, gizmo_events_.release, index);
+        session::GizmoOpResult combined = combine_drag_results(press, gizmo_events_.release, index);
         combined.kind = grab ? "grab" : "drag";
         combined.px = op.x0;
         combined.py = op.y0;
@@ -853,18 +854,19 @@ void Viewport::start_the_gesture(bool rotate) {
 void Viewport::start_modal_gizmo(bool rotate) {
     if (gizmo_ == nullptr || !gizmo_->has_session())
         return;
-    GizmoDragSpec spec;
-    spec.space = GizmoSpace::World;
+    session::GizmoDragSpec spec;
+    spec.space = session::GizmoSpace::World;
     if (modal_axis_ == 0) {
-        spec.constraint = GizmoConstraint::View; // 没有说轴：在视平面上拖 / 绕视线转
-        spec.handle = rotate ? GizmoHandle::RotateView : GizmoHandle::TranslateXY;
+        spec.constraint = session::GizmoConstraint::View; // 没有说轴：在视平面上拖 / 绕视线转
+        spec.handle = rotate ? session::GizmoHandle::RotateView : session::GizmoHandle::TranslateXY;
     } else {
-        spec.constraint = GizmoConstraint::Axis;
+        spec.constraint = session::GizmoConstraint::Axis;
         spec.handle = rotate ? rotate_handle_of(modal_axis_) : translate_handle_of(modal_axis_);
     }
     modal_rotate_ = rotate;
-    const GizmoOpResult result = gizmo_->begin_modal(rotate ? GizmoHandleMode::Rotate : GizmoHandleMode::Translate,
-                                                     spec, last_px_, last_py_, the_site());
+    const session::GizmoOpResult result =
+        gizmo_->begin_modal(rotate ? session::GizmoHandleMode::Rotate : session::GizmoHandleMode::Translate, spec,
+                            last_px_, last_py_, the_site());
     modal_dragging_ = result.ok;
     gizmo_events_.press = result;
     gizmo_events_.events += 1;
@@ -874,7 +876,7 @@ void Viewport::start_modal_gizmo(bool rotate) {
 void Viewport::confirm_modal_gizmo() {
     if (gizmo_ == nullptr)
         return;
-    const GizmoOpResult result = gizmo_->dragging() ? gizmo_->release(the_site()) : GizmoOpResult{};
+    const session::GizmoOpResult result = gizmo_->dragging() ? gizmo_->release(the_site()) : session::GizmoOpResult{};
     modal_dragging_ = false;
     gizmo_events_.release = result;
     gizmo_events_.events += 1;
@@ -884,14 +886,14 @@ void Viewport::confirm_modal_gizmo() {
 void Viewport::cancel_modal_gizmo() {
     if (gizmo_ == nullptr)
         return;
-    const GizmoOpResult result = gizmo_->cancel_drag();
+    const session::GizmoOpResult result = gizmo_->cancel_drag();
     modal_dragging_ = false;
     gizmo_events_.release = result;
     gizmo_events_.events += 1;
     report_gizmo_outcome(result);
 }
 
-void Viewport::report_gizmo_outcome(const GizmoOpResult &result) {
+void Viewport::report_gizmo_outcome(const session::GizmoOpResult &result) {
     if (gizmo_outcome_)
         gizmo_outcome_(result);
 }

@@ -8,7 +8,7 @@
 #include <vector>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 enum class GizmoHandle {
     TranslateX,

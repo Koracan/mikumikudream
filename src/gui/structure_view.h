@@ -24,9 +24,12 @@ class QStyleOptionViewItem;
 class QTreeWidgetItem;
 
 namespace mmdm {
-namespace gui {
 
+namespace session {
 class AppSession;
+}
+
+namespace gui {
 
 //   这一格是本视图对这一行的那一句判定（三档与颜色只在 gui/selection_paint.h 一处）：
 //   画底色、定字重与读数问的都是它，判定没有第二份。
@@ -127,10 +130,10 @@ class StructureView : public QObject {
 
     static const char *tree_object_name() { return "mmdm_structure_tree"; }
 
-    void refresh(AppSession &session);
+    void refresh(session::AppSession &session);
 
     //   一次点击怎么改集合：普通点击替换，Ctrl 加选，Shift 从锚点连选（由控件自己的当前行算出那一段）。
-    Activation activate(const std::string &identity, SelectMode mode = SelectMode::Replace);
+    Activation activate(const std::string &identity, session::SelectMode mode = session::SelectMode::Replace);
 
     bool send_key(int key);
 
@@ -178,9 +181,9 @@ class StructureView : public QObject {
         Scrollbar hscroll;
         std::vector<ElidedName> elided_names;
     };
-    LiveReading live_reading(AppSession &session);
+    LiveReading live_reading(session::AppSession &session);
 
-    void set_row_clicked(std::function<void(const std::string &identity, SelectMode mode)> callback) {
+    void set_row_clicked(std::function<void(const std::string &identity, session::SelectMode mode)> callback) {
         callback_ = std::move(callback);
     }
     bool wired() const { return static_cast<bool>(callback_); }
@@ -188,14 +191,14 @@ class StructureView : public QObject {
   private:
     QTreeWidgetItem *item_of(const std::string &identity) const;
     std::vector<QTreeWidgetItem *> all_items() const;
-    void notify(const std::string &identity, SelectMode mode);
+    void notify(const std::string &identity, session::SelectMode mode);
     void notify_a_click(QTreeWidgetItem *current, QTreeWidgetItem *previous);
     void notify_a_range(QTreeWidgetItem *current, QTreeWidgetItem *previous);
-    void sync_selection(AppSession &session);
+    void sync_selection(session::AppSession &session);
 
     StructureTree *tree_ = nullptr;
     bool updating_ = false;
-    std::function<void(const std::string &, SelectMode)> callback_;
+    std::function<void(const std::string &, session::SelectMode)> callback_;
 };
 
 //   一条读数里那几格：活控件自己的行序 / 可见行 / 折叠了哪几组 / 当前行 / 与会话选中的那一行是不是同一行。

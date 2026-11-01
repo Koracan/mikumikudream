@@ -423,9 +423,9 @@ bool PropertiesPanel::commit_field(const std::string &component, double value) {
     return true;
 }
 
-void PropertiesPanel::refresh(AppSession &session) {
+void PropertiesPanel::refresh(session::AppSession &session) {
     refreshing_ = true;
-    const AppState state = session.state();
+    const session::AppState state = session.state();
     if (state_label_ != nullptr) {
         QString text;
         if (!state.has_session) {
@@ -456,7 +456,7 @@ void PropertiesPanel::refresh(AppSession &session) {
         state_label_->setText(text);
     }
     //   这里走"只读已经算好的姿势"：刷新控件不许把世界推一帧（缝里那一步就是它）。
-    const AppPose pose = session.pose_if_computed();
+    const session::AppPose pose = session.pose_if_computed();
     //   选中哪根骨不靠求值：会话自己那条读数就够，所以未算的那一帧里骨骼那几格照样跟上。
     const int next_frame = pose.frame >= 0 ? pose.frame : state.frame;
     if (state.selected_bone != shown_bone_ || next_frame != shown_frame_) {
@@ -469,7 +469,7 @@ void PropertiesPanel::refresh(AppSession &session) {
     shown_bone_name_ = state.selected_bone_name;
     shown_frame_ = next_frame;
     //   形态那一格：选中的是哪一条、它这一帧的权重是多少都由会话回答（与画面读的是同一份求值）。
-    const AppMorphWeight morph = session.morph_weight();
+    const session::AppMorphWeight morph = session.morph_weight();
     const std::string morph_component = morph_field_component();
     if (morph.morph != shown_morph_) {
         //   换形态：这一格不再拿着上一条形态的候选，光标里的字也不再算一次编辑。
