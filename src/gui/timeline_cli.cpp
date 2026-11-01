@@ -455,9 +455,8 @@ int run_window_mode(const TimelineArgs &args, int argc, char **argv) {
             return 1;
         }
         std::printf("%s\n", qPrintable(shot.line));
-        std::printf(
-            "[INFO] this is not acceptance (acceptance = the timeline_probe entry and the timeline_dump operator): this PNG is only for"
-            " checking that the timeline widget looks right.\n");
+        std::printf("[INFO] this is not acceptance (acceptance = the timeline_probe entry): this PNG is only for"
+                    " checking that the timeline widget looks right.\n");
         std::fflush(stdout);
         return 0;
     }

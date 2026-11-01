@@ -123,8 +123,8 @@ void print_backend_notes(const ViewportArgs &args) {
     const std::string env_error = rhi_environment_error(args.request.backend);
     if (!env_error.empty()) {
         std::printf("[WARN] %s\n", env_error.c_str());
-        std::printf("[WARN] (that one stops viewport_render / the bare window from starting; the data path"
-                    " itself is the viewport_dump operator on the command line, and it builds no RHI.)\n");
+        std::printf("[WARN] (that one stops viewport_render / the bare window from starting; it builds no"
+                    " RHI of its own.)\n");
     }
 }
 

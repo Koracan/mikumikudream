@@ -35,8 +35,7 @@ const char *const FRAME_HELP = "the frame to show (default 0)";
 const char *const PRINT_VERTICES_HELP =
     "how many vertices of each instance the JSON carries (default 8; 0 writes all of them)";
 const char *const SHOT_HELP = "where to save the framebuffer as a PNG, for looking at; it is not a check";
-const char *const OUTPUT_HELP =
-    "also write this run's data to that JSON file (the same report the viewport_dump operator writes)";
+const char *const OUTPUT_HELP = "also write this run's data to that JSON file";
 
 std::string backend_help() {
     std::string accepted;

@@ -84,7 +84,7 @@ def read_declared_cells(path=None):
     """会话状态那一格的声明表：器械自报的 SESSIONCELL 行，判据不打开 src/ 下的任何文件。
 
     形状与从前一样，(名字, 什么时候在, 那一行读数)，别的几族（test_125 / test_135 /
-    test_141_a_run_keeps_no_window）按这个形状读它。path 收下不看：这张表现在只有一个来源。"""
+    无窗口宿主那一侧按这个形状读它。path 收下不看：这张表现在只有一个来源。"""
     return [(row["name"], row["when"], row["line"]) for row in read_unit().session_cells()]
 
 

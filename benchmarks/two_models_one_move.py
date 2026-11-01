@@ -5,7 +5,7 @@
 这一条待测项的票面定的口径：
 
 * 场景是**产品自己的存盘**长出来的两模型工程：同一份资产两条实例，只换身份（tests/two_model_project_support.py，
-  它用的仍是 test_248 的 model_segments / with_another_identity 那唯一一份读者）。不新增样机字节，不动样机清单。
+  model_segments / with_another_identity 那唯一一份读者就在它里面）。不新增样机字节，不动样机清单。
 * 两臂只差"这一帧动了一个模型还是两个"。旋钮定死成"**新建一个键**"：给一根**没有轨**的骨写一个键
   （`set_controller_value`），那一份模型的采样器身份因此变化（MotionIdentity 只看容器地址与条数），而改已有键的
   值两份都不重绑 —— 所以臂的旋钮只能是这一种，改它就是改这一条待测项量的是什么。

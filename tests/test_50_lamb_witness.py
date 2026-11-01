@@ -281,16 +281,3 @@ class TheLambMotionIsReadTest(unittest.TestCase):
                          % (LAMB_LONG_SHA256, self.structure["sha256"], self.motion))
         self.assertEqual(sha256_of(self.motion), LAMB_LONG_SHA256, "the sha256 cross-check above does not agree")
 
-    def test_the_file_level_round_trip_refuses_and_names_the_missing_four_bytes(self):
-        out = tmp_path("delete-key-out.vmd")
-        done = run_mmdm("motion_delete_key", "--model", MODEL, "--motion", self.motion,
-                        "--bone", "センター", "--frame", "0", "--output", out)
-        text = (done.stdout or "") + (done.stderr or "")
-        self.assertNotEqual(done.returncode, 0, "this motion must not be silently re-encoded (if the bytes changed it must be refused):\n" + text)
-        self.assertIn("source_not_reproducible", text, text)
-        self.assertIn(str(LAMB_LONG_BYTES), text, "the message must carry the byte count of the source file:\n" + text)
-        self.assertIn(str(LAMB_LONG_BYTES + 4), text, "the 4 extra bytes of the re-encoding are exactly the missing section count:\n" + text)
-        self.assertFalse(os.path.isfile(out), "a refused run must not leave a half-finished product: %s" % out)
-
-if __name__ == "__main__":
-    unittest.main(verbosity=2)

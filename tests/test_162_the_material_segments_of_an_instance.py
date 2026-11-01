@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-import copy
-import json
+# -*- coding: utf-8 -*-
+"""样机自己写下的素材事实：贴图表与材质表直接读 PMX 的字节。
+
+判「装配出来的那一段与资产写下的这一段是否同一份」的模块读这里的三份字节读者；本文件自己不带用例。
+"""
 import os
 import struct
-import subprocess
 import sys
-import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -17,50 +18,6 @@ import tmp_root
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 FIXTURE = "material-facts"
 TMP = tmp_root.tmp_dir("t162-material-segments")
-
-CLI_ENV = "MMDM_CLI_EXE"
-
-DUMP_SCHEMA = "mmdm_gui.viewport.dump/2"
-VERTEX_FLOATS = 8
-VERTEX_STRIDE = VERTEX_FLOATS * 4
-
-
-def cli_exe():
-    explicit = os.environ.get(CLI_ENV)
-    if explicit:
-        if not os.path.isfile(explicit):
-            raise AssertionError("$%s was given explicitly but it is not a file: %s" % (CLI_ENV, explicit))
-        return explicit
-    path = os.path.join(ROOT, "build", "mmdm.exe")
-    if not os.path.isfile(path):
-        raise unittest.SkipTest("missing %s (the material segments are reported by the command line "
-                                "program's viewport_dump, which needs the product of mise run build)" % path)
-    return path
-
-
-def fixture(name, suffix=".pmx"):
-    return os.path.join(FIXTURES, name + suffix)
-
-
-def output_text(proc):
-    return (proc.stdout or "") + (proc.stderr or "")
-
-
-def dump_material_facts():
-    path = os.path.join(TMP, "material-facts.json")
-    if os.path.exists(path):
-        os.remove(path)
-    proc = subprocess.run([cli_exe(), "viewport_dump", "--output", path,
-                           "--model", fixture(FIXTURE), "--motion", fixture(FIXTURE, ".vmd"),
-                           "--print-vertices", "0"],
-                          capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=ROOT)
-    data = None
-    blob = output_text(proc)
-    if proc.returncode == 0 and os.path.isfile(path):
-        with open(path, "r", encoding="utf-8") as handle:
-            data = json.load(handle)
-    return proc, data, blob
-
 
 def f32(value):
     return struct.unpack("<f", struct.pack("<f", value))[0]
@@ -183,150 +140,3 @@ def read_pmx_material_facts(path):
     return {"textures": textures, "materials": materials, "index_count": index_count}
 
 
-def material_label(instance, slot, expected):
-    return "instance %d material %d %r" % (instance.get("index"), slot, expected["name"])
-
-
-def segment_range_problems(instance, asset):
-    """Every index is covered exactly once, by one segment per material of the asset."""
-    label = "instance %d" % instance.get("index")
-    segments = instance.get("materials")
-    if not isinstance(segments, list):
-        return ["%s: the reading carries no materials array (%r), so the asset's %d materials are nowhere"
-                % (label, segments, len(asset["materials"]))]
-    expected_materials = asset["materials"]
-    problems = []
-    if len(segments) != len(expected_materials):
-        problems.append("%s: the reading carries %d material segments, the asset has %d materials (%s)"
-                        % (label, len(segments), len(expected_materials),
-                           ", ".join(material["name"] for material in expected_materials)))
-    at = 0
-    for slot in range(min(len(segments), len(expected_materials))):
-        segment = segments[slot]
-        expected = expected_materials[slot]
-        where = material_label(instance, slot, expected)
-        offset = segment.get("index_offset")
-        count = segment.get("index_count")
-        if offset != at:
-            problems.append("%s: index_offset is %r, but the previous segment ends at %d (the ranges start "
-                            "at 0 and abut)" % (where, offset, at))
-        if count != expected["index_count"]:
-            problems.append("%s: index_count is %r, the asset says %d"
-                            % (where, count, expected["index_count"]))
-        if isinstance(offset, int) and isinstance(count, int):
-            at = offset + count
-    covered = instance.get("index_count")
-    if at != covered:
-        last = expected_materials[-1]["name"] if expected_materials else "(none)"
-        problems.append("%s: the segments end at index %d, the instance reports %r indices (the last segment "
-                        "is %r)" % (label, at, covered, last))
-    if at != asset["index_count"]:
-        problems.append("%s: the segments cover %d indices, the asset's index buffer has %d"
-                        % (label, at, asset["index_count"]))
-    return problems
-
-
-def vector_problems(where, field, reading, expected):
-    if not isinstance(reading, list) or len(reading) != len(expected):
-        return ["%s: %s is %r, expected %r" % (where, field, reading, expected)]
-    got = [f32(value) for value in reading]
-    if got != expected:
-        return ["%s: %s is %r, the asset says %r" % (where, field, got, expected)]
-    return []
-
-
-def scalar_problems(where, field, reading, expected):
-    if reading != expected:
-        return ["%s: %s is %r, the asset says %r" % (where, field, reading, expected)]
-    return []
-
-
-def instance_texture_problems(instance, asset, model_path):
-    label = "instance %d" % instance.get("index")
-    problems = []
-    if instance.get("model") != model_path:
-        problems.append("%s: model is %r, the instance was assembled from %r"
-                        % (label, instance.get("model"), model_path))
-    if instance.get("textures") != asset["textures"]:
-        problems.append("%s: textures are %r, the asset's texture table is %r"
-                        % (label, instance.get("textures"), asset["textures"]))
-    return problems
-
-
-def segment_fact_problems(instance, asset):
-    """Every segment carries the colours, the slots and the switches the asset writes on that material."""
-    segments = instance.get("materials")
-    if not isinstance(segments, list):
-        return []
-    problems = []
-    for slot in range(min(len(segments), len(asset["materials"]))):
-        segment = segments[slot]
-        expected = asset["materials"][slot]
-        where = material_label(instance, slot, expected)
-        if segment.get("name") != expected["name"]:
-            problems.append("%s: the reading names it %r" % (where, segment.get("name")))
-        problems += vector_problems(where, "diffuse", segment.get("diffuse"), expected["diffuse"])
-        problems += vector_problems(where, "ambient", segment.get("ambient"), expected["ambient"])
-        problems += vector_problems(where, "specular", segment.get("specular"), expected["specular"])
-        problems += scalar_problems(where, "specular_power", segment.get("specular_power"),
-                                    expected["specular_power"])
-        for field in ("diffuse_texture", "sphere_texture", "toon_texture", "sphere_mode"):
-            problems += scalar_problems(where, field, segment.get(field), expected[field])
-        for field in ("toon_is_shared", "culling_disabled"):
-            if segment.get(field) is not expected[field]:
-                problems.append("%s: %s is %r, the asset says %r"
-                                % (where, field, segment.get(field), expected[field]))
-        edge = segment.get("edge")
-        if not isinstance(edge, dict):
-            problems.append("%s: edge is %r, expected an object with enabled/size/colour" % (where, edge))
-            continue
-        if edge.get("enabled") is not expected["edge_enabled"]:
-            problems.append("%s: edge.enabled is %r, the asset says %r"
-                            % (where, edge.get("enabled"), expected["edge_enabled"]))
-        problems += scalar_problems(where, "edge.size", edge.get("size"), expected["edge_size"])
-        problems += vector_problems(where, "edge.colour", edge.get("colour"), expected["edge_colour"])
-    return problems
-
-
-class MaterialSegmentsOfAnInstanceTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        os.makedirs(TMP, exist_ok=True)
-        cls.asset = read_pmx_material_facts(fixture(FIXTURE))
-        cls.proc, cls.data, cls.blob = dump_material_facts()
-
-    def instances(self):
-        self.assertEqual(self.proc.returncode, 0,
-                         "the assembly's own reading has to be green:\n%s" % self.blob)
-        self.assertIsNotNone(self.data, "no JSON was parsed:\n%s" % self.blob)
-        return self.data["instances"]
-
-    def test_02_every_segment_carries_the_facts_the_asset_writes(self):
-        problems = []
-        for instance in self.instances():
-            problems += instance_texture_problems(instance, self.asset, fixture(FIXTURE))
-            problems += segment_fact_problems(instance, self.asset)
-        print("[T162-facts] %d instances: %s"
-              % (len(self.instances()), "no problem" if not problems else "%d problem(s)" % len(problems)))
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_04_one_segment_count_off_by_one_turns_the_range_criterion_red_and_names_the_material(self):
-        doctored = copy.deepcopy(self.data["instances"][0])
-        self.assertEqual(segment_range_problems(doctored, self.asset), [],
-                         "the control arm is red to begin with, so the counter-proof below proves nothing")
-        victim = doctored["materials"][2]
-        expected_name = self.asset["materials"][2]["name"]
-        self.assertEqual(victim["name"], expected_name, "the third segment is not the asset's third material")
-        victim["index_count"] = victim["index_count"] - 1
-        problems = segment_range_problems(doctored, self.asset)
-        self.assertTrue(problems, "a segment count one short stayed green: the range criterion spins on nothing")
-        joined = "\n".join(problems)
-        self.assertIn(expected_name, joined,
-                      "the red does not name the material whose count was broken:\n%s" % joined)
-        print("[T162-reverse] material %r: index_count %d -> %d => %s"
-              % (expected_name, victim["index_count"] + 1, victim["index_count"],
-                 problems[0].replace("\n", " ")))
-
-
-if __name__ == "__main__":
-    unittest.main(verbosity=2)

@@ -179,11 +179,7 @@ FULL_TIER_ONLY = {
     "test_03_qt_whitelist": "reconciles the Qt files in the package against the windeployqt candidates: the evidence is the packaged artifact, which only matters at release time",
     "test_04_crt_app_local": "the package may hold exactly one vcruntime: the evidence is the packaged artifact, same family as the one above",
     "test_06_portable_package": "whole-package acceptance: unpack, manifest, run the exe inside the package -- this one is part of the release action",
-    "test_69_strings_point_at_real_things": "the things the box names really are in the package: the evidence is the packaged artifact",
     "test_84b_packaged_api_doc": "the Python API document in the package and the whitelist of the text shipped with it: the evidence is the packaged artifact (and the exe inside it has to be run once)",
-    "test_60_file_actions": "file actions in a real window: import/export/save-load project, each one cold starts a window and then drives a string of ops",
-    "test_61_the_structure_view_and_properties": "the window path of the structure view and the properties panel: same, one window cold start per case",
-    "test_62_viewport_timeline_binding": "the window path of the viewport/timeline binding: same, one window cold start per case",
     "test_65_physics_in_the_window": "physics in a real window: one case has to drive a string of ops before it can judge anything, one of the most expensive window paths",
     "test_66_viewport_navigation": "the window path of viewport navigation: same, one window cold start per case",
     "test_101_the_queued_request_gets_its_answer": "a request that really runs 220 s while a second request queues behind it: it has"
@@ -386,7 +382,6 @@ PACKAGE_STAGE_CONSUMERS = {
         "**packaged artifact** (that section is rendered by the packaged binary's own --help)",
     "test_04_crt_app_local": "it judges that the package may hold exactly one vcruntime; the evidence is the packaged artifact",
     "test_06_portable_package": "it accepts the whole package: unpack, manifest, run the exe inside the package",
-    "test_69_strings_point_at_real_things": "it judges that the things the box names really are in the package",
     "test_84b_packaged_api_doc": "the Python API document inside the package: it judges \"document == the packaged window program's --api-json\""
         "plus the two-way whitelist of the text shipped with it; the evidence is the packaged artifact (and the packaged exe has to run once)",
     "test_15_packaged_acceptance_extended": "the faces of package acceptance: the window path of the new entry name, the rendering in a sanitized environment using the packaged "

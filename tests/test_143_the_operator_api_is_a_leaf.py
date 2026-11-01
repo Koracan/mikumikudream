@@ -138,7 +138,7 @@ def reader_table():
     return {
         "src\\io\\mmdm_io.lib": "PMX / VMD 的读与 log_line",
         "src\\eval\\mmdm_eval.lib": "十二条算子的声明与 log_line",
-        "src\\physics\\mmdm_physics.lib": "physics_probe / physics_selftest 的声明与 log_line",
+        "src\\physics\\mmdm_physics.lib": "log_line 与算子表共用的那几个类型（它自己一条算子也不声明）",
         "src\\report\\mmdm_report.lib": "manifest 的读写与 log_line",
         "src\\bake\\mmdm_bake.lib": "bake 那条算子的声明",
         "src\\fixtures\\mmdm_fixtures.lib":

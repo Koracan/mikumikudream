@@ -9,9 +9,6 @@
 namespace mmdm {
 
 Operator make_phases_operator();
-Operator make_gizmo_dump_operator();
-Operator make_timeline_dump_operator();
-Operator make_viewport_dump_operator();
 Operator make_content_digest_operator();
 Operator make_row_model_operator();
 
@@ -78,9 +75,6 @@ std::vector<Operator> session_operators() {
         out.push_back(make_the_row_operator(row));
     }
     out.push_back(make_phases_operator());
-    out.push_back(make_gizmo_dump_operator());
-    out.push_back(make_timeline_dump_operator());
-    out.push_back(make_viewport_dump_operator());
     out.push_back(make_content_digest_operator());
     out.push_back(make_row_model_operator());
     return out;

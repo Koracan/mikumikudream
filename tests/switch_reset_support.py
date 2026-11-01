@@ -191,54 +191,10 @@ def run_an_action(port, name, params=None):
 
 
 
-_DUMP_ARMS = {}
 _RESET_AT_THE_CURSOR = {}
 _SEEDED_AT_START = {}
 _RESET_FROM_THE_OPEN = {}
 
-
-CLI = os.path.join(ROOT, "build", "mmdm.exe")
-CLI_ENV = "MMDM_CLI_EXE"
-
-
-def timeline_dump_exe():
-    explicit = os.environ.get(CLI_ENV)
-    if explicit:
-        if os.path.isfile(explicit):
-            return explicit
-        raise AssertionError("$%s was given explicitly but it is not a file: %s (an explicit value that points at"
-                             " nothing is a red, not a skip)" % (CLI_ENV, explicit))
-    if os.path.isfile(CLI):
-        return CLI
-    raise unittest.SkipTest(
-        "%s is missing (the timeline reading is an operator of the command line program now: this module reads"
-        " its JSON report). how to get it: mise run build" % CLI)
-
-
-def run_timeline_dump(tag, preview, scrub):
-    os.makedirs(TMP, exist_ok=True)
-    path = os.path.join(TMP, tag + ".json")
-    if os.path.isfile(path):
-        os.remove(path)
-    proc = subprocess.run([timeline_dump_exe(), "timeline_dump", "--output", path, "--model", MODEL,
-                           "--motion", MOTION, "--preview", preview, "--scrub", scrub],
-                          capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          env=dict(os.environ), cwd=ROOT)
-    data = None
-    if os.path.isfile(path):
-        with open(path, encoding="utf-8") as handle:
-            data = json.load(handle)
-    return proc, data
-
-
-def timeline_dump_arm(preview):
-    if preview not in _DUMP_ARMS:
-        proc, data = run_timeline_dump("dump-" + preview, preview, str(LAG_FRAME))
-        if proc.returncode != 0 or data is None:
-            raise AssertionError("the %s timeline_dump arm did not run (rc=%d): %s"
-                                 % (preview, proc.returncode, fold((proc.stdout or "") + (proc.stderr or ""))))
-        _DUMP_ARMS[preview] = data
-    return _DUMP_ARMS[preview]
 
 
 RESET_AT_THE_CURSOR_LINES = [

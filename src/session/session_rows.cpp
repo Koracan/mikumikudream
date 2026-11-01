@@ -153,8 +153,7 @@ OperatorResult run_model_usage(SessionMarker &marker, const Params &params, cons
                           " (what the rebuild of each model of this scene cost so far: the state it was built with"
                           " and the sampler bound to its motion - one row per model in scene order, with the"
                           " two batch sums of those rows; the skin count is the assembly's own reading, not"
-                          " this one's; these are the rows timeline_dump writes into its report, read here on"
-                          " this live session; this is a reading: not one accounting line was written)"));
+                          " this one's; this is a reading: not one accounting line was written)"));
     result.log.insert(result.log.end(), notes.begin(), notes.end());
     return result;
 }

@@ -50,7 +50,7 @@ import fixture_bytes as fb  # noqa: E402
 import hashing  # noqa: E402
 from door_support import door  # noqa: E402
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
-from test_248_a_multi_model_project_survives_the_round_trip import model_segments  # noqa: E402
+from two_model_project_support import model_segments  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 from control_port_support import run_code  # noqa: E402
 

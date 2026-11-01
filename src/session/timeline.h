@@ -395,7 +395,7 @@ struct TimelineRun {
     long long world_edits_touched = 0;
     long long world_edits_untouched = 0;
     //   The edit this run was asked for (the text the request named, empty when it was asked for none): the edit data
-    //   of this run moved because of it, so the dump's own "the scrub wrote nothing" verdict accounts for it by name.
+    //   of this run moved because of it.
     std::string edit_key;
     std::size_t cache_size = 0;
     std::string edit_before_sha256;
@@ -972,12 +972,6 @@ bool open_and_load(TimelineSession &session, const TimelineRequest &request, con
 
 //   图要挂在某一份模型上：点了图却没点模型的那一条调用，它就没有地方可挂。说这一句的地方只此一处。
 std::string graph_has_no_model_to_hang_on(const TimelineRequest &request, const std::string &model_file);
-
-TimelineRun run_timeline(const TimelineRequest &request, const SessionFiles &files);
-
-std::string timeline_run_json(const TimelineRun &run);
-
-std::string timeline_run_summary(const TimelineRun &run);
 
 }
 }

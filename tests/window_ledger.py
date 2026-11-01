@@ -7,39 +7,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # 一次窗口调用 = 一次 mmdm_gui.exe 的进程启动，worker 在 spawn 那条缝上数真的 launch 次数，超预算即作废该模块结论
 WINDOW_COLD_START_BUDGETS = {
     "test_13_gui_shell": (7, "smoke plus five entry points, one each: version / smoke / screenshot / python script; byte-identical command lines share one launch"),
-    "test_14_viewport": (13, "the viewport family's **window** half: the pixel and RHI readings (viewport_render draws a frame and writes a PNG, rhi_probe asks this machine's backend, --screenshot, --smoke-test) and those two entries' own --help renders. 12 is what the worker's own counter reads: the data-path reading (viewport_dump) is an operator of the command line program, so it assembles the same bytes with no widget attached and costs no window at all (mmdm.exe does not link Qt)"),
-    "test_15_timeline": (14, "the timeline's **window** half: the panel probe rows and the real-window runs, and byte-identical commands share one window. 14 is what the worker's own counter reads: the timeline reading (timeline_dump) and its named refusals answer on the command line program as an operator there, so they cost no window at all"),
-    "test_16_selection": (32, "the selection / gizmo family: one window per family runs that family's whole string of ops, read back op by op; the gizmo export does not share. 32 is what the worker's own counter reads: what is left is the live-widget arms of the two mouse entries, those two entries' own --help renders, the duplicate-parameter family loop and the smoke arm; the gizmo reading itself (gizmo_dump: the pick family, the op grammar, the refusals) is an operator of the command line program and costs no window at all"),
-    "test_18_keyframing_loop": (7, "the keyframing loop: the same op string shares one window. 7 is what the worker's own counter reads: what is left really draws (the gizmo_window arms and their PNGs, the two refusals of the real-window entry and the smoke arm); the gizmo reading and the viewport bytes are read from the command line program's operators, which cost no window at all"),
     "test_28_gui_screenshot": (28, "the screenshot family: one window each for size / font catalogue / written product (each run needs a **new** image), plus the screenshot operator that writes the window: one real-window run (the window geometry and the pixels are read together) and one headless run (the refusal); the operator is called from that run's own script, and its answer's data half is what the script prints"),
-    "test_34_session_camera": (1, "session camera: one window reads a string of ops (the smoke arm). 1 is what the worker's own counter reads: the timeline, viewport and gizmo halves of this family are operators of the command line program, which cost no window at all"),
-    "test_36_session_honesty": (2, "session self-report: the probe arms with real fixtures get one each, and what is left is the live panel (the two timeline_probe runs). 2 is what the worker's own counter reads: the timeline and gizmo readings of this family are operators of the command line program, which cost no window at all"),
     "test_59_window_wiring": (26, "the window-wiring family: one window per family drives a string of ops and reads them op by op (the runs with real fixtures do not share); 'the row really lands on the operator' is read on a window with NO session (the operator's own refusal, versus the silent fall-through a direct session call would give). The project file the open-project action needs is built by the command line program's reading, which costs no window. 26 is what the worker's own counter reads after ticket 12: the same launches, plus ONE machine-readable exit of the window program (--api-json) that lists the operator face; whether a call is a reading or a doing is no longer judged here (ticket 07: the product's own verdict refuses a violation before it lands)"),
-    "test_64_window_input_parity": (18, "input parity: one window per family drives a string of ops (what a live window does with mouse and keyboard input). The pixel each family picks on comes from the command line program's gizmo reading (an operator there: the same hit geometry, no window). 18 is what the worker's own counter reads after ticket 10: the same launches, plus ONE machine-readable exit of the window program (--api-json) that says whether a call is a reading or a doing - how many accounting lines it owes is read off that declaration, not off a verb list"),
     "test_67_help_is_visible": (15, "help visibility: byte-identical commands share one window"),
-    "test_77_world_advance": (2, "the world-advance readings: two python-entry runs, one per profile (stable / none); the rest of that family is read off those two runs"),
     "test_82_i18n_catalog": (19, "the text catalog: one window per language reads a string of ops"),
-    "test_87_gui_entries": (107, "the entry face of that window program: its entry list, the parameter table each of"
-        " those 12 entries renders, the visibility partition, whether the internal entries stay callable, whether an"
-        " entry refuses a name it does not declare, and whether the names its help starts a line with are the ones"
-        " it declares -- every reading is one run of that program. 107 is what the worker's own counter reads for"
-        " the module's four declared blocks (block by block, with the launch counter on: refusals 24 +"
-        " declared-runs 10 + real-window-no-products 2 + everything-else 71). Ticket 02 changed the shape of the two"
-        " costliest families (a criterion change, not a refactor): the refusals family used to start one process per"
-        " (entry x name any entry declares) -- 433 launches, quadratic in the size of the product -- and is now two"
-        " probes per entry (one name another entry or one of the old spellings owns, one invented name), 12 x 2 = 24;"
-        " and the --help <entry> renders are memoised per stage inside the process: 13 renders (one first stage + one"
-        " per entry) instead of one process per call site. Ticket 07 merged the help-vs-binary module into this one"
-        " -- the two judged the same subject (what that program declares and what it prints) -- and in ONE"
-        " block the 13 stage renders the help half needs are the same command lines the entry half renders. What"
-        " ticket 07 changed in the criteria themselves: the help-vs-declaration difference is read off the names the"
-        " help starts a line with (both directions, extra and missing both named) with a constructed non-zero site as"
-        " its counter-proof; 'every declared name is really taken' is one probe per entry carrying every declared"
-        " name plus a control name; and 'does this parameter take a value' comes from the declaration's own"
-        " takes_value cell instead of a hand-copied list of flags. The three readings that left this program"
-        " (timeline_dump / viewport_dump / gizmo_dump) are operators of the command line program now: they cost this"
-        " row no window at all, and their own parameter tables are read there"),
-    "test_88_viewport_entries": (17, "the entry points of the viewport family: the pixel and RHI readings (viewport_render's PNG, rhi_probe's backend) and those two entries' own --help renders. 17 is what the worker's own counter reads: the data-path reading (viewport_dump) is an operator of the command line program, so its parameter table, its named refusals and the bytes it writes are all read there and cost no window"),
     "test_150_the_view_state_names_are_operators": (3, "the view state as operators: THREE launches of"
         " that program, and no two of them can share one - one machine-readable exit (the operator tables,"
         " which is the only place set_language can be read from) and TWO offscreen windows. ONE carries the"
@@ -49,14 +20,6 @@ WINDOW_COLD_START_BUDGETS = {
         " language switch) together with the undo stack / save point / project file readings around them:" 
         " that session has to be loaded and saved first, and the readings are that session's own cells"
         " before and after"),
-    "test_200_the_drag_produces_key_space_numbers": (2, "the key-space drag: TWO launches, and neither can share"
-        " the other's window. ONE reads the pixel the bone sits on (pixel_of): that pixel is the pivot a drag has to"
-        " start at, and a script cannot compute it, so the run that presses must be a run of its own. The other drives"
-        " press / move / pixel_of / release / pixel_of at that pixel and reads the bone's world position twice - after"
-        " the move and after the release - because 'the candidate pose the drag holds is the pose the key lands on' is"
-        " a fact about two evaluations inside one live process. Everything else that module judges (the key-space"
-        " numbers handed to the write-back, the world step, the rotation quaternion) is read from gizmo_dump, an"
-        " operator of the command line program, which costs no window at all"),
     "test_211_the_structure_columns_can_be_dragged": (3, "the structure view's own three column widths: THREE"
         " launches of the window program, and no two of them can share one. ONE window drives the whole string (the"
         " widths and the reading that follows them, the hover text of a name its column cannot show whole, the"
@@ -69,14 +32,6 @@ WINDOW_COLD_START_BUDGETS = {
         " program carries the whole string (no bone selected / one bone / three bones in two groups / the three"
         " row levels / one refused level / a click on a diamond and its delete / a new session). Every reading is"
         " that live panel's own row reading in a process that built the panel, and one script is one process"),
-    "test_254_the_row_identity_knows_its_model": (1, "the row identity's model dimension: ONE launch of the"
-        " window program carries the whole string on one session (a two-model project opened, a structure row"
-        " clicked by identity, the time view's three row levels read, the current model switched to the second"
-        " one, and both views read again after the switch). What is judged on that launch is two live widgets'"
-        " own row readings - which rows a tree holds and which rows a grid shows - so it cannot be read off a"
-        " host that has no widget: the row model half of this module (the identity spelling, the two models'"
-        " disjoint rows, the parent chain) is an operator of the command line program and costs this row no"
-        " window at all, and it is read on hosts with no window"),
     "test_199_the_capability_table_lands": (2, "the capability table: TWO launches of the window program,"
         " and neither can share the other. ONE is a real window whose script reads the table's own reading and"
         " then clicks every menu cell once: what a menu row really lands on and whether the input entries answer"
@@ -96,18 +51,15 @@ WINDOW_COLD_START_BUDGETS = {
         " refusal escaped (that entry is a process of its own and its code cannot be read off the port's"
         " window). Those four launches are the whole module now: the command-line readings of the same cell"
         " (rc=1 for a judgement, rc=2 for the injected refusal, and which stream the line goes to) start no"
-        " window at all -- mmdm.exe does not link Qt -- and they have moved to"
-        " tests/test_141_the_command_line_declares_its_answers.py"),
+        " window at all -- mmdm.exe does not link Qt --"
+        " the command-line half of the same cell, which starts no window at all"),
     "test_135_the_windowless_host_edits": (1, "the named refusal on a host that has no window is worded"
         " word for word the same on a host that has one: ONE offscreen window with its control port is the"
         " whole module now -- that one launch reads the same refusal on the port path and on the python"
-        " export path, and that the row which only needs the session still runs on both hosts. The arm that"
-        " ran the whole chain (load, scrub, edit, undo, export) on ONE background host is mmdm.exe, which"
-        " does not link Qt and cost no window cold start at all; it has moved to"
-        " tests/test_141_a_run_keeps_no_window.py, and what is read there is that the very same"
-        " refusal is worded word for word the same on the host that does have a window layer (through the"
-        " port path and through the python export path inside that one process), and that the row which"
-        " only needs the session still runs on both hosts"),
+        " export path, and that the row which only needs the session still runs on both hosts. What is"
+        " read there is that the very same refusal is worded word for word the same on the host that does"
+        " have a window layer (through the port path and through the python export path inside that one"
+        " process), and that the row which only needs the session still runs on both hosts"),
     "test_138_run_script_really_runs_on_a_windowless_host": (1, "one script, two hosts: the whole point is"
         " that the SAME script request answers on a host that has no window layer and on one that has it."
         " The first host is a background host (mmdm.exe --session start), which costs no window cold start"
@@ -117,15 +69,6 @@ WINDOW_COLD_START_BUDGETS = {
         " and it cannot share anything with the background host: 'the two answers are the same byte for"
         " byte outside the process cells' has to be read from two processes, so a second host is the"
         " minimum (a fresh launch would be yet another host, not the same one)"),
-    "test_132_typed_operator_parameters": (2, "the parameter type grid: ONE offscreen control port"
-        " (the same ill-shaped value answered on both execution paths, the same value through the window's"
-        " own script entry on that session, and the 'nothing was done' cells read before and after),"
-        " plus ONE script entry whose refusal escapes (that entry is a process of its own: the escaped"
-        " refusal's code is the process code and cannot be read off the port's window). Those two launches"
-        " are the whole module now. Everything else this module used to read (the machine-readable exit,"
-        " every operator's help, both command-line fronts, the Python face's own refusals and the one"
-        " product all three faces have to agree on) started no window at all -- mmdm.exe does not link Qt --"
-        " and has moved to tests/test_141_the_command_line_declares_its_answers.py"),
     "test_144_the_cursor_parks_on_the_old_frame_or_the_named_one": (1, "ONE window probe (one --script) drives the whole"
         " string on ONE session (the real fixtures opened, the cursor moved away from the frame the handle"
         " request was pinned to at load time, the read-only path taken, the cursor moved again, the read-only"
@@ -135,7 +78,6 @@ WINDOW_COLD_START_BUDGETS = {
         " one session's own history, and a second launch would be another session's cursor. Every"
         " counter-proof of this module is the same judging function fed doctored frame numbers (a third"
         " landing place, an unread cell, an empty set of readings) and starts no window at all"),
-    "test_89_session_source_group": (35, "the session source parameter group on the window side: byte-identical commands share one window; the probes with real fixtures get one each. The three readings' own parameter tables (and their no---model verdicts) are read on the command line program's operators, which cost no window"),
     "test_130_quit_with_save_prompt": (8, "the quit prompt and the one built-in script both entrances use:"
         " eight mmdm_gui.exe launches, and no two of them can share a window. ONE window probe drives the whole"
         " menu path -- a clean quit (asked about nothing, with an answer queue that cannot answer anything),"
@@ -165,41 +107,14 @@ WINDOW_COLD_START_BUDGETS = {
         " window at all -- has moved to tests/test_141_the_sources_say_it.py"),
     "test_128_two_python_exports": (5, "the two Python exits are read off five mmdm_gui.exe launches: (1) the machine-readable exit (mmdm_gui --api-json), (2) the script entry (mmdm_gui python --script -- that one process imports both modules, asks one question with a closed set of answers, asks for one path and takes the three refusal arms; the answer queue is read once per process, so every arm has to run in that one process), (3) the same exit again in an EMPTY working directory (what it leaves on disk is only readable there) and, for the pure-read reading to have a control group, (4) the same exit again under a platform name Qt cannot initialise (it has to stay green and byte-identical) plus (5) the entry that really does build a window under that same name (it has to fail -- otherwise \"no window was built\" cannot be told from \"the platform happened to work\"). Five is the minimum: the exit starts no interpreter at all, so the module surface can never be read from it, and none of launches 1-3 can carry a different working directory or platform name. The command line side (its own --api-json, and the import probe that has to fail by name) is plain processes"),
     "test_91_console_and_executor": (31, "the console: one window per family reads a string of ops; the console output is fed one line at a time. 31 is what the worker's own counter reads for this module after ticket 08 (the counter is the judge: one launch more and this module's verdict is void). The launches that cannot share a window with anything else: the interpreter captures what the script prints (one window drives the whole string of ops: print, echo, crash, no-stdout, restore) and the script entry prints into its own text (the entry is a process of its own: two launches, one that prints and one that prints then crashes). Ticket 02's two injected runs are gone with the acceptance switch ticket 08 removed (each one fed one broken text, and that switch was read from the environment once per launch, so the two texts could never share a window either)"),
-    "test_60_file_actions": (20, "the file-action family: ONE window per family drives that family's whole string"
-        " of calls (one script per family), and every criterion reads its own call's readings off it ([STEP] /"
-        " [STATUS] carry the call index; the [DIALOG] rows are read by call index through the module's dialogs_of,"
-        " which makes the caller name the calls that ask one, so a missing or an extra row is red). The families: the two import entries (one string -"
-        " the two 'wrong kind of file' refusals run on the same two entries, and the four triggers that read the"
-        " same answer queue), the four 'no session yet' refusals in one string, the two 'the project file is"
-        " broken / the motion is missing' refusals in one string, the two 'save into a directory that does not"
-        " exist' refusals in one string, the project-open string (three criteria read its op 0 / op 1), and the"
-        " two contract criteria that read the very same trigger command line. 20 is what the worker's own counter"
-        " reads for this module after that rewrite (it read 34 while every assertion started its own window, and"
-        " the budget then was 31 - the number was not the criterion, the shape was). The launches that cannot"
-        " share: the two runs that WRITE A NEW PRODUCT, one each (the built-in save script and the op that writes"
-        " the other copy of the same product - a byte-for-byte comparison needs two new products), the"
-        " save/load/save byte-identical run, the real-asset round trip (two: it saves once and then reads that"
-        " file back and saves again), the timeline_dump that is compared against a window load, the answer queue"
-        " that is EMPTY (a different injection), the three headless clicks with no injection at all, the one-off"
-        " probes (--smoke-test and the parse-time refusal), and the single open-model run whose status bar is read"
-        " while the process is still green (a family that carries a refusal cannot be that arm: its rc is not 0)"),
-    "test_61_the_structure_view_and_properties": (22, "the structure view and the properties panel: one window per family drives a string of ops and reads them op by op, plus one --smoke-test launch whose viewport size the pixel derivation needs. The gizmo reading the picked pixel comes from and the --api-json exit that names edit_pose's declared component values are the command line program's, which costs no window. 22 is the ceiling the worker's counter enforces on those launches; the render of that entry's own help is gone (ticket 13), so no help page is launched here any more"),
-    "test_62_viewport_timeline_binding": (25, "the viewport/timeline binding: one window per family drives a string of ops. 25 is what the worker's own counter reads: the two arms that reconcile a probe's pixels against the viewport bytes read that reading from the command line program's viewport_dump operator, which starts no window. Ticket 03 removed the --api-json launch, the accounting-line read and the help-versus-declaration render; the window families are what this count covers"),
+    "test_62_viewport_timeline_binding": (25, "the viewport/timeline binding: one window per family drives a string of ops. 25 is what the worker's own counter reads. Ticket 03 removed the --api-json launch, the accounting-line read and the help-versus-declaration render; the window families are what this count covers"),
     "test_63_export_baked_vmd": (21, "per-frame export of the bake: one window per frame (that is precisely what this family judges), the rest share; 21 is what the worker's own counter reads now that the materialise step runs the command line program (22 before that)"),
     "test_65_physics_in_the_window": (35, "physics in a real window: one window per family drives a string of ops and reads them op by op"),
     "test_66_viewport_navigation": (23, "viewport navigation: one window per family drives a string of calls (one script shares one launch), and the real-window arm adds one launch that draws that string and writes one PNG. The pixel an arm clicks comes from the command line program's gizmo reading, which costs no window. 23 is the ceiling the worker's counter enforces on those launches; no help page is launched here any more (ticket 13 removed the renders, and with them the help's parameter set read against the declaration)"),
     "test_68_export_progress": (6, "export progress: one window per family drives a string of calls (one script); the point-by-point progress sampling shares that one launch. 6 is what the worker's own counter reads for this module (ticket 08's full-tier reading: measured 6, the table said 7 - the number is the counter's, not a hand-copied constant; one launch more and this module's verdict is void)"),
-    "test_69_strings_point_at_real_things": (1, "the things the box names: 1 is what the worker's own counter reads -- the walkthrough rows are the command line program's timeline reading (an operator there: no window), and what is left of this program is one window run"),
     "test_70_atomic_bake_products": (6, "atomic write of bake products: every export this module drives is a session export, and a session export needs a window process of its own, so the count is the families: the report family twice (the seam on and off are two processes), the held-open target twice (one reference export, one export into the file somebody else holds open) and the two processes that race for one relative target. No launch is one per assertion: each one is a single script driving its calls"),
     "test_98_mcp_can_act": (4, "the mcp verbs that can act: one offscreen window serves the operator / script / undo / refusal families, one real-display window carries the two pictures the wrapper writes of that same window (their pixels have to differ after an edit made through the wrapper), and two headless script-entry runs print the two named refusal sentences the wrapper has to pass through (missing window and missing session - the non-Qt front end speaks a third one, because it holds no session at all, and that one is judged too, as a different sentence),"),
-    "test_99_mcp_kill": (1, "the wrapper's kill verb: one window process for the whole module - the run-away script that wedges its thread, the kill that is answered anyway, and the status readings before and after all happen on that one window; the wire shape and the byte-for-byte pass-through (no window at all: the criterion builds its own stub port) has moved to tests/test_141_a_run_keeps_no_window.py, so that one window is the whole module"),
-    "test_103_world_start_points": (3, "the world's two starting points: THREE launches, and they are the script entry's"
-        " three edit arms (real-time / export / real-time-with-start-at-that-frame, which are each other's control group)."
-        " Everything else this module judges is either a pair of timeline_dump arms -- which are an operator of the command"
-        " line program since ticket 04 and start no window at all (the two --preview arms, the deterministic rerun, the"
-        " default run, the refusal of a --preview name that is not one of the two, the project-file pair, and the two"
-        " 'walked forward to that frame' controls) -- or a text criterion that starts no process. 3 is what the worker's"
-        " own counter reads"),
+    "test_99_mcp_kill": (1, "the wrapper's kill verb: one window process for the whole module - the run-away script that wedges its thread, the kill that is answered anyway, and the status readings before and after all happen on that one window; the wire shape and the byte-for-byte pass-through (no window at all: the criterion builds its own stub port) has no window of its own any more, so that one window is the whole module"),
     "test_102_command_phases": (1, "the per-phase readings of a command: one offscreen window runs the whole string of ops -- it opens the real"
         " fixtures, then runs one bracket each for a read command and an edit command, taking the on-demand phase reading before and after each -- and"
         " every criterion reads that one window's own numbers (the block by name, the set of top-level keys of an ordinary answer, and the"
@@ -237,15 +152,6 @@ WINDOW_COLD_START_BUDGETS = {
         " three packaged texts from. 1 is what the worker's own counter reads: the three call sites are"
         " byte-identical command lines and share one launch. The examples and the control host of this module"
         " are mmdm.exe runs, which cost no window at all"),
-    "test_111_one_world_machinery_two_policies": (4, "one world-advancement machinery with two policies: FOUR launches -- the "
-        "4 script-entry arms (real-time / export / export-started-at-that-frame / the weakened counter-proof), one window "
-        "each because each injection is read from the environment once per process. The eight timeline_dump arms of the "
-        "same family (frame-rewound: export backwards / the direct scrub that is its control / real-time / the weakened "
-        "counter-proof; world-inputs: the control without a seam / injected / injected-none / the weakened counter-proof) "
-        "are an operator of the command line program since ticket 04: they read the same facts and start no window at all. "
-        "The continue-on-the-same-frame criterion and both text criteria (physics_probe is a plain process, "
-        "no window at all) have moved to tests/test_141_a_run_keeps_no_window.py and"
-        " tests/test_141_the_sources_say_it.py"),
     "test_112_the_mode_is_a_session_cell": (5, "the preview mode is a cell of session state: ONE offscreen control port runs the whole string of requests (the default cell, the set-value switch, the refused unknown name, the undo stack over a switch, the project file and the three faces that read the same cell), ONE **real-display** control port proves a real window defaults to the real-time preview, ONE offscreen python-entry run triggers the GUI menu action and prints the state line and the status bar, and TWO script-entry runs judge the entry parameter --preview (one that names the mode, one that names a bad one). Five launches is the minimum: each of them answers a question the other four cannot (the port surface, the real-window default, the menu and the status bar, the entry parameter's good arm, its refusal arm)"),
     "test_377_the_deleted_names_move_no_answer": (1, "the five switches this program no longer reads: ONE"
         " offscreen window of that program (its python entry) carries the whole script - five calls, and the"
@@ -254,25 +160,9 @@ WINDOW_COLD_START_BUDGETS = {
         " are set in that one process's environment: the subject is 'the answers do not move when those names are"
         " there', and every counter-proof is that run's own readings doctored in memory, so none of them starts a"
         " window"),
-    "test_113_the_viewport_entries_take_the_preview": (3, "the viewport (gizmo) entries take the same preview"
-        " parameter as the timeline family: THREE --help renders -- one per entry whose parameter table is compared"
-        " word for word (the timeline family's reference entry and the two viewport entries left in that program),"
-        " because that criterion reads what each entry really prints. 3 is what the worker's own counter reads. The"
-        " two gizmo_dump runs of one and the same viewport script (one per preview name) and the refused --preview"
-        " name are an operator of the command line program, which costs no window at all"),
-    "test_116_edits_read_the_pose_before_physics": (2, "the viewport's mouse edits read the pose from BEFORE physics"
-        " writes back: TWO launches, and they are the same panel edit through the script entry, one per preview name"
-        " (that entry is a process of its own and each arm's own readings are the comparison's two sides). 2 is what"
-        " the worker's own counter reads: the three geometry arms (two --profile stable, one per preview name, plus"
-        " the no-world reference) and the two gesture arms are gizmo_dump runs, an operator of the command line"
-        " program, which costs no window at all"),
     "test_115_menu_face": (1, "the menu face of those same two commands: ONE python-entry run clicks the menu item --"
         " it has to carry the same command name, really run it, and refuse by name outside the real-time preview --"
         " and that face is only readable through the probe"),
-    "test_115_seed_transient": (2, "the seed transient: TWO launches -- the two arms of that family which name a"
-        " frame: the real-time world seeded at the start frame, and the reset whose world lagged its cursor (it reads"
-        " the bytes of the frame the reset seeded). Both are script entries; the two timeline dumps of the same"
-        " family are an operator of the command line program and start no window at all"),
     "test_115_start_frame_hint": (3, "the start-frame hint: THREE script entries, each a different opening"
         " declaration and therefore a different session -- all-export (the reference), real-time + --start N (the"
         " arm whose answer has to carry the named hint, and the twin of a world seeded on that frame), export +"
@@ -291,17 +181,6 @@ WINDOW_COLD_START_BUDGETS = {
         " previews at once, and every reading this criterion compares is that run's own numbers (the per-command"
         " phase deltas, and the product the script names at the end of each arm). The minute-long 268-command arms"
         " are ticket 09's ticket readings, not a fast-tier case"),
-    "test_121_the_digest_operator": (2, "the digest operator (the one place that computes a content digest on"
-        " request): one offscreen window runs the whole string of requests -- the three scopes against the values"
-        " today's producers hand over (read from that same session), the two phase brackets (a command that"
-        " changed nothing, and the digest request), the two pin refusals, the unknown scope, and the before / after"
-        " of one real edit -- the 64 digits of that frame's digest are read from one timeline_dump run, which"
-        " is an operator of the command line program since ticket 04 (the port has no reading for it, and that"
-        " operator starts no window at all), and one"
-        " python-entry launch runs the third face (the console entry, i.e. the very same operator execution, on its"
-        " own session). Two launches is the minimum: the port's fixtures and the console's own session cannot be the"
-        " same process (the frame digest no longer needs a launch of its own), and every criterion reads those runs'"
-        " own numbers"),
     "test_122_the_beat_clock_keeps_its_schedule": (1, "the beat clock after the window thread was held: ONE"
         " **real-display** control port carries **both** tiers (3 s and 6 s) -- the thing that holds the window"
         " thread is a script run on that window's own thread (a run_script with a time.sleep in it, the same"
@@ -337,22 +216,6 @@ WINDOW_COLD_START_BUDGETS = {
         " 1 is what the worker's own counter reads. The expected colours are read out of the fixtures' PMX"
         " bytes by the criterion itself, and every counter-proof is arithmetic over readings it builds, so"
         " nothing else here starts a process"),
-    "test_165_the_gpu_culls_the_back_face": (1, "ONE real-display window with its control port carries the"
-        " whole module: the two fixtures' three blocks are opened on that one session, and the four pictures"
-        " (two views x the gpu arm / the cpu arm) are four render_frame requests on it - the second view is one"
-        " camera orbit of that same session, so a second launch would be a different camera and a different"
-        " session. 1 is what the worker's own counter reads. The expected colours and the normals that decide"
-        " which block belongs in a view are read out of the fixture's PMX bytes by the criterion itself, and the"
-        " camera's eye / look_at is the command line program's viewport reading (that program links no Qt, so it"
-        " starts no window at all); every counter-proof is arithmetic over readings it builds"),
-    "test_167_the_blend_and_the_draw_order": (1, "ONE real-display window with its control port carries"
-        " the whole module: the two samples are opened one after the other on that one session, and the four"
-        " pictures (two samples x the gpu arm / the cpu arm) are four render_frame requests on it - the two"
-        " samples have to be drawn by the same session's camera and their overlap colours are each other's"
-        " control arm, so a second launch would only buy another camera. 1 is what the worker's own counter"
-        " reads. The camera those readings are measured against is the command line program's viewport"
-        " reading (mmdm.exe links no Qt, so it starts no window at all), and every counter-proof is arithmetic"
-        " over readings the criterion builds itself"),
     "test_166_the_textures_alpha_test_and_the_cannot_draw_gate": (2, "two window launches, and neither can"
         " share the other's window: ONE real-display window with its control port carries the nine copies of"
         " the sample (nine new-project / import-model / open-motion triples on that one session, one"
@@ -363,37 +226,6 @@ WINDOW_COLD_START_BUDGETS = {
         " the camera the pictures are measured against is the command line program's viewport reading"
         " (mmdm.exe links no Qt, so it starts no window at all), and every counter-proof is arithmetic over"
         " readings the criterion builds itself"),
-    "test_168_the_toon_ramp_and_the_specular": (1, "ONE real-display window with its control port carries the"
-        " whole module: two copies of the sample are opened one after the other on that one session, and the two"
-        " pictures (the sample as authored / the same sample with one more built-in toon slot) are two"
-        " render_frame requests on it - the second copy's log count has to be read against the first one's on"
-        " the SAME session, so a second launch would only buy another camera. 1 is what the worker's own counter"
-        " reads. The camera the pictures are measured against is the command line program's viewport reading"
-        " (mmdm.exe links no Qt, so it starts no window at all), and every counter-proof is arithmetic over"
-        " readings the criterion builds itself"),
-    "test_171_the_ambient_and_the_substitute_ramp": (1, "ONE real-display window with its control port carries"
-        " the whole module: the sample is opened once on that one session and the single picture is one"
-        " render_frame request on it - both blocks (the one that declares an ambient colour and the one that"
-        " takes the substitute ramp) are read out of that one picture, so there is nothing to launch twice for."),
-    "test_169_the_sphere_maps": (1, "ONE real-display window with its control port carries the whole"
-        " module: the sample and one copy of it are opened on that one session and the three pictures (before"
-        " the camera orbits / the copy that declares one more subtexture / after the orbit) are three"
-        " render_frame requests on it - 'the same block samples somewhere else once the camera moved' and 'the"
-        " count in the line follows the frame' are one session's own history, so a second launch would be"
-        " another camera and another session."
-        " 1 is what the worker's own counter reads. The camera the pictures are measured against is the command"
-        " line program's viewport reading (mmdm.exe links no Qt, so it starts no window at all), and every"
-        " counter-proof is arithmetic over readings the criterion builds itself"),
-    "test_175_the_batch_shares_the_asset_geometry": (2, "TWO offscreen windows carry the whole module,"
-        " and neither of them can share the other's: ONE with its control port carries the session that holds a"
-        " loaded model (the appearance reading's own asset geometry cells, the batch identity, the driven"
-        " hand-over count all come off that one session), and ONE window probe carries the string of ops that really hands"
-        " the scene over (the vertex buffer pool's own readings - how many blocks it ever had to ask for, and"
-        " how many times it wrote into a block somebody else was holding - can only be read where the viewport"
-        " really holds a block, and the probe is the one path that hands the scene over). 2 is what the worker's"
-        " own counter reads: the accounting arm (the viewport dump and its whole-stream bytes) is an operator of"
-        " the command line program, which links no Qt and starts no window at all, and every counter-proof is"
-        " arithmetic over readings the criterion builds itself"),
     "test_170_the_standard_asset_through_both_renderers": (1, "ONE real-display window with its control port"
         " carries the whole module: the standard asset is opened on that one session, and every picture (the two"
         " draws of one configuration, the two arms, the material's far side and the same pair on the other side)"
@@ -519,51 +351,11 @@ WINDOW_COLD_START_BUDGETS = {
         " with the panel's own reading, the child bone's world position and the window's own ledger line after"
         " every typing and every Enter). Every step's premise is the selection the step before it left and the"
         " key that step wrote, so a second launch would be a second session"),
-    "test_262_the_fixed_axis_bone_only_turns_around_its_axis": (1, "the fixed axis: ONE offscreen window"
-        " carries the whole string, because the gesture under test is one session's steps one after another (press"
-        " r, move the pointer, press an axis key, re-select a row to read the other bone's panel, drop it, open the"
-        " next model). Every step's premise is the candidate the step before it holds, so a second launch would"
-        " be a second session. The rest of the module is gizmo_dump runs and one export pair -- operators of the"
-        " command line program, which cost no window at all -- and they are where the per-bone candidate"
-        " quaternions, the drag entry's own skipped list, the frame pose digests and the delivery bytes live"),
     "test_257_the_morph_weight_becomes_something_you_can_write": (1, "the morph weight's own slice: ONE offscreen"
         " window, and it carries only the arm that needs one - the Return refused while the resident beat runs"
         " (play_pause is the time view's own switch, so a host with no time view cannot start the beat, and the"
         " refusal is one session's own cell). Every other arm of that module is one windowless host's run_operator"
         " answers and the VMD / project bytes those runs leave behind, which cost no window at all"),
-    "test_272_the_ledger_keeps_the_skin_count": (2, "the ledger's skin count: TWO real-display windows, and"
-        " neither can share the other's. ONE is a python script on the window program: it walks one model's beats,"
-        " then opens a two-instance project and walks that project's beats, and every cell it reads is that"
-        " window's own upload ledger and state (how many times the assembly skinned the batch the window holds,"
-        " how many times it uploaded, how many instances the scene holds). ONE is a control-port window whose"
-        " composition backend is not the one the viewport declares, so the viewport refuses to pretend success"
-        " on another backend and the widget uploaded NOT ONCE - that is the state 'a beat with no upload record',"
-        " and it exists only where a real window came up and no RHI batch ever arrived. The two-instance project"
-        " is written by the command line program, which costs no window at all; 2 is what the worker's own"
-        " counter reads"),
-    "test_277_an_empty_scene_is_a_project": (2, "an empty scene is a project: TWO offscreen control-port"
-        " windows, and the second one cannot share the first: the pad arm puts \"if it is empty, add one\" back"
-        " into the save path, and that switch ($MMDM_PROJECT_PAD_AN_EMPTY_SCENE) is read when the process starts."
-        " The first window carries everything else (the state the startup window opens on, new project after a"
-        " model, the 0-model save and the reopen, the appearance of an empty frame, the timeline end, the structure"
-        " view's one row, the constraint-graph refusal) - every reading is that one session's own cells. The"
-        " round trip and the beat's empty result set are timeline_dump runs of the command line program, which"
-        " starts no window at all"),
-    "test_264_the_morph_rows_can_be_selected_and_their_keys_deleted": (2, "the morph rows and their keys: TWO"
-        " offscreen windows, and neither shares the other. ONE carries the whole string (a morph row clicked, the"
-        " properties panel's weight typed and then committed, the time view's diamond clicked and deleted, the"
-        " undo, and the bone key beside the morph key), because every step's premise is the selection and the"
-        " candidate the step before it left and a second launch would be a second session. ONE is the bypass"
-        " arm: the write-back seam is only bypassed by an environment variable read when that process starts,"
-        " so 'a write that bypassed the seam is named' cannot be judged in the window that runs without it"),
-    "test_249_the_bone_decides_whether_the_gesture_applies": (1, "the bone's own bits: ONE offscreen window"
-        " carries the whole string, because a key press, a pointer move, a Return, the properties panel's field"
-        " and the export are one session's steps one after another (the candidate a step holds is the next"
-        " step's premise, and a second launch would be a second session's candidate). Every one of them is that"
-        " window's own answer (the state block's candidate names and undo cells, the row model's key frames, the"
-        " panel's values, the VMD bytes it exports). The rest of the module is gizmo_dump runs -- an operator of"
-        " the command line program, which costs no window at all -- and they are where the pick reading's marker"
-        " shapes, the drag entry's own skipped list and the one-bit counter-proof live"),
     "test_247_the_keymap_owns_g_and_r": (1, "the key: ONE offscreen window carries the whole string (the table"
         " reading and every press after it); what it judges is one live widget's key route, and a host without"
         " a window has no key route at all"),
@@ -686,21 +478,6 @@ WINDOW_COLD_START_BUDGETS = {
         " are that one live panel's own cells, and the rest of the module (the four entry points, the two"
         " refusals, the saved document) runs on a host with no window, which costs this row no window at all."
         " 1 is what the worker's own counter reads"),
-    "test_274_the_handles_follow_the_selection": (2, "the handle families: TWO real-display windows, and"
-        " neither can share the other's picture. ONE is the three-bone group and the bone both bits allow (the"
-        " cells on that live run, the same-run pixels of a selection that can do both, the g key starting a drag);"
-        " the other is the bone whose own bits allow neither (the g and r refusals by name, and the same-run"
-        " pixels of a selection that draws no family at all). Two pictures of two different selections cannot be"
-        " one launch. 2 is what the worker's own counter reads: the eight cells of the whole reading are also"
-        " asked of gizmo_dump, an operator of the command line program, which costs this row no window at all"),
-    "test_281_the_import_appends_a_model": (3, "the File menu's import-PMX row: THREE launches of the"
-        " window program, and no two of them can share one - every reading is what pressing that live row did to"
-        " one session. ONE opens a model and a motion, presses the row, saves, undoes and saves again (the scene"
-        " that already held one model); ONE presses it on the empty project the program starts on (0 models, no"
-        " session to share with anything else); ONE presses it twice on the same PMX (the same asset twice is two"
-        " same-label calls, so they cannot ride on another launch's steps). The two names this module's setup"
-        " needs (the two assets' own model names) come from gizmo_dump, an operator of the command line program,"
-        " which costs this row no window at all. 3 is what the worker's own counter reads"),
     "test_283_the_camera_track_has_its_own_door": (1, "the last arm asks which camera the pick samples:"
         " that is the [NAV] line of the window program's own probe, and the pick's camera is a reading no host"
         " without a widget prints. ONE offscreen launch carries the whole string on one session (the empty"
@@ -752,19 +529,6 @@ WINDOW_COLD_START_BUDGETS = {
         " move) and every cell it judges is that window's own upload ledger - which is refused by name where no RHI ever"
         " receives a batch, so a host with no window has no such cell. The window's own draw count is the same answer's"
         " premise, and the counter-proof is arithmetic over that one run's readings"),
-    "test_329_the_transfer_grows_only_for_the_moved_one": (1, "the per-beat half's transfer: ONE real-display window"
-        " runs one script (the product's own two-model project opened, a frame change that moves both instances, the"
-        " same frame again, one edit that names only model 1) and every cell it judges is that window's own upload"
-        " ledger, which is refused by name where no RHI ever receives a batch - a host with no window has no such"
-        " cell. The two-model project itself is written by the command line program, which starts no window at all"),
-    "test_356_the_two_views_share_one_row_model": (1, "the two views' row model: ONE launch, and it is the whole"
-        " module. One real-display window drags a bone handle with real pointer events (the pixel comes from that"
-        " window's own pick) and reads both panels' own build cell before and after it - a drag and the two live"
-        " widgets it runs under exist nowhere on a host with no window. The other two launches this row used to"
-        " carry were the product's two row-model injections"
-        " ($MMDM_ROW_MODEL_EVERY_ASK_BUILDS / $MMDM_ROW_MODEL_KEY_IS_THE_MERGED_VERSION); both are gone from the"
-        " product (ticket 02), so their launches went with them. The two-model project is written by the command"
-        " line program, which costs this row no window"),
     "test_370_the_two_blues_and_the_indicator": (1, "the two boxes of the row the selection stands on and the"
         " colour every row is painted: ONE launch, and it is the whole module. One real-display window opens the"
         " fixtures, clicks the root row so the selection stands on it and reads the expander's cell / the name out"
@@ -801,16 +565,6 @@ WINDOW_COLD_START_BUDGETS = {
 }
 
 WINDOWLESS_HOST_MODULES = {
-    "test_355_one_row_model_per_version": "the operator half of the row model sharing: every reading is one"
-        " string of **run_operator** requests on ONE session of a host with no interface layer (open the"
-        " fixtures, ask the row model twice, open the product's own two-model project, stand on model 1, write"
-        " one key on it, stand back on model 0), and the two cells it brackets are the phase account's own"
-        " row_model calls (op=phases), read before and after each ask. A host with no window serves every one of"
-        " those requests and really runs them on its own session (the launch is one mmdm.exe, which does not link"
-        " Qt), and the row model is derived from the scene, not from any widget. One session is the point: two"
-        " asks of one version are two steps of the same session's history, and a second launch would be another"
-        " session. The two product-level injections of this family stay on the window module (test_356) because a"
-        " host with no window runs its session in a detached process whose stderr nobody reads",
     "test_285_a_session_with_no_model_is_a_session": "the whole family is four readings on hosts with no interface"
         " layer (run_operator, context=invoke): the two project files it judges are written by the product itself"
         " on one such host (the door, one camera track through its own door, two save_project calls), and each"
@@ -875,44 +629,6 @@ WINDOWLESS_HOST_MODULES = {
         " bytes one host over; one host is still the point - \"a request that queued for two minutes still gets"
         " its answer\" is one queue's own history (a second launch would be another queue), and that one launch"
         " starts no window at all",
-    "test_259_the_timeline_derived_quantities_follow_the_current_model": "the range: every reading is one string of"
-        " **run_operator** requests on ONE session of a host with no interface layer (open_project, select_bone,"
-        " state, set_controller_value, motion_delete_key, undo, save_project), and each criterion reads that session's"
-        " own cells (the timeline end, which model the answer acted on, the model count) plus the project bytes those"
-        " calls left on disk - the two-model document itself is built from the product's own one-model save plus the"
-        " embedded motion segment. A host with no window serves exactly those requests and really runs them on its own"
-        " session (the launch is one mmdm.exe, which does not link Qt); one session is the point - switching the"
-        " current model and editing that model is one history, and a second launch would be another document",
-    "test_258_one_more_model_can_be_added": "the append: every reading is one string of **run_operator** requests on"
-        " ONE session of a host with no interface layer (new_project, add_model, state, select_bone,"
-        " save_project, undo), and each criterion reads that session's own cells (the model count, which model is"
-        " current, the"
-        " reference it names) plus the project file those calls left on disk. The one arm that leaves that session is a"
-        " timeline_dump run of the command line program (open the saved document again, save it back, compare the"
-        " bytes), which starts no window at all. A host with no window serves exactly those requests and really runs"
-        " them on its own session (the launch is one mmdm.exe, which does not link Qt); one session is the point -"
-        " appending a model and undoing that append is one history, and a second launch would be another document",
-    "test_268_the_project_carries_model_identity": "the project format carries a model identity and one graph per"
-        " model: every reading but one is a timeline_dump run of the command line program (the model count, the"
-        " project's own bytes, the refusal of a version 2 file, the refusal of two models sharing an identity), which"
-        " starts no window at all. The one windowless host launch is the append arm: it opens the one-model project,"
-        " adds a second model and saves, and the project file it leaves behind is what says the appended model got an"
-        " identity of its own - that host is one mmdm.exe --session start (which does not link Qt), and a window"
-        " would only be a second session to reconcile",
-    "test_248_a_multi_model_project_survives_the_round_trip": "the multi-model project: every reading but one is a"
-        " timeline_dump run of the command line program (the model count, both references, the assembly's rigid body"
-        " count, the refused references and the project's own bytes), which starts no window at all. The one windowless"
-        " host launch is the edit arm: it opens the two-model project, writes one key on the current model and saves,"
-        " and the project file it leaves behind is what says the second model's motion did not move - that host is one"
-        " mmdm.exe --session start (which does not link Qt), and a window would only be a second session to reconcile",
-    "test_273_the_pool_hands_out_identities": "the pool's identity: every reading is a string of **run_operator**"
-        " requests on ONE session of a host with no interface layer (open_project, add_model, select_bone, state,"
-        " row_model, undo, redo, save_project), and each criterion reads that session's own cells (the current"
-        " model's identity and name, the row model's model row, the model count) plus the project bytes those calls"
-        " leave on disk; the one-model document every arm starts from is a timeline_dump run of the command line"
-        " program, which starts no window at all. A host with no window serves exactly those requests and really runs"
-        " them on its own session (the launch is one mmdm.exe, which does not link Qt); one session is the point -"
-        " appending, undoing and appending again is one history of numbers, and a second launch would be another",
 }
 
 WINDOW_HOST_CLASSES = {
@@ -922,21 +638,10 @@ WINDOW_HOST_CLASSES = {
 
 WINDOW_HOST_REASONS = {
     "test_13_gui_shell": "[window-run] the object under test is the window program itself: its --smoke-test report (platform name + the key widgets and their sizes), its version and screenshot entry points and its python script entry - none of those exists in a program that has no Qt",
-    "test_14_viewport": "[window-run] what still starts a window here is the **pixel and RHI** half: viewport_render really draws a frame and writes a PNG, rhi_probe asks this machine's backend, --screenshot writes the window, --smoke-test builds the widget tree, and the entries' own --help renders are that program's. 13 is what the worker's own counter reads. The data-path half is the command line program's operator (the assembly is a library function; no widget has to be attached), so it costs this row no window",
-    "test_15_timeline": "[window-run] what still starts a window here is the timeline_probe / timeline_window pair: the probe's live panel rows and the real-window run. What it judges is a live panel and a picture a real window has to draw - a host with no widget has no panel row to read and no picture to write. The timeline reading itself is an operator of the command line program and costs this row no window",
-    "test_16_selection": "[window-run] what still starts a window here is the live-widget half of the two mouse entries: gizmo_probe really drives the viewport's own controls and compares them with a headless twin, gizmo_window really draws, those two entries' own --help renders and the duplicate-parameter family loop are those entries' declaration face, and the smoke arm reads the window's key widgets. Those readings exist only where the widget is attached (the object under test is a live widget and, in the smoke arm, the window program itself). The gizmo reading (the pick family, the op grammar, the refusals) is an operator of the command line program and starts no window at all",
-    "test_18_keyframing_loop": "[window-run] what still starts a window here really draws: the gizmo_window arms write PNGs of that window and re-upload after every edit, two arms are refusals of that real-window entry, and one is the smoke arm - pixels and a live viewport exist nowhere else. The viewport bytes those arms are reconciled against, and the gizmo reading itself, are operators of the command line program: neither starts a window",
     "test_28_gui_screenshot": "[window-run] the readings are pixels and the window itself: the three screenshot products (size / font catalogue / written PNG), the geometry-and-pixels run and the headless refusal - a host with no window has no picture to write",
-    "test_34_session_camera": "[window-run] what still starts a window here is the smoke arm: it reads the window's key widgets and its camera menu rows, and a live widget is what the reading is about. 1 is what the worker's own counter reads. The timeline, viewport and gizmo halves of the same family are operators of the command line program and cost this row no window",
-    "test_36_session_honesty": "[window-run] the self-report is read off that program's probe with real fixtures: what the arm judges is the live panel the probe prints (the widgets, the model and the camera it reports). The timeline and gizmo readings of the same family are operators of the command line program and cost this row no window",
     "test_59_window_wiring": "[window-run] the object under test **is** the wiring between a session and its widgets: every reading is a live widget row or the probe's op-by-op lines, and the refusal arm needs a window with no session",
-    "test_64_window_input_parity": "[window-run] input parity: the readings are what a live window does with mouse and keyboard input, per family",
     "test_67_help_is_visible": "[window-run] the readings are the window program's help text and its menu rows (what a user can see and reach in that program)",
-    "test_77_world_advance": "[window-run] the two arms are two window probe runs, one per profile: the probe prints that program's op-by-op readings while a window really advances the world, and every other reading of this family comes off those two runs",
     "test_82_i18n_catalog": "[window-run] the text catalog is read as the **window program** renders it: one window per language plus the menu rows and a python-entry run",
-    "test_87_gui_entries": "[window-run] the object under test is the window program's own entry face: the parameter table each of those 12 entries renders, the visibility partition, whether the internal entries stay callable, whether an entry refuses a name it does not declare, and the names its help starts a line with against that program's declaration table - every reading is a run of that program (one render per entry, one probe per entry, two refusal probes per entry). The help half judges the same subject from the other side: the help that program prints and the parameter parser it really runs. Both halves are about that exe and about no host that has no window: there is no request on that host that answers either of them",
-    "test_88_viewport_entries": "[window-run] what still starts a window here is the pixel and RHI half (the entry that really draws a frame and writes a PNG, the one that asks this machine's backend) together with those two entries' own --help renders: pixels, RHI, and what that program prints about its own declarations and refuses by name. The data-path reading is an operator of the command line program - its parameter table, its named refusals and the bytes it writes are read there - so it costs this row no window",
-    "test_89_session_source_group": "[window-run] the session's source parameter group is judged on the window program's own entry face: what each of those entries renders and takes, read off byte-identical command lines that share one window, plus the probes with real fixtures. The three readings' own parameter tables (and their no---model verdicts) are read on the command line program's operators, which cost no window",
     "test_212_the_divider_between_the_viewport_and_the_time_view": "[window-run] the object under test is the"
         " live layout of the window: the two heights are read out of that program's own window reading, which is"
         " refused by name on the offscreen platform (no real window), so the two data arms start real-display"
@@ -946,7 +651,6 @@ WINDOW_HOST_REASONS = {
     "test_98_mcp_can_act": "[window-run] the wrapper's acting verbs put run_script on the wire (op=py is the surviving verb), and what keeps this module on the window host is its **real-display** arm: the two screenshots the wrapper takes of that window have to differ in their pixels after a change made through the wrapper - a host with no window has no picture to write. The other three launches are that same program as well (one offscreen window serves the operator / script / undo / refusal families, two are its script entry)",
     "test_99_mcp_kill": "[window-run] two of the things it judges are the **window's own**, and neither exists on a host with no window: tests/test_99_mcp_kill.py:113 sends op=window (WINDOW_REQUEST) and :633 window_reading() reads that answer, because the event_polls / statusbar_port cells only come back in the on-demand window block (:634); and the class ties the kill to that one live counter - tests/test_99_mcp_kill.py:742-747 asserts after_polls > before_polls, i.e. the window's own poll counter really moved across the wedging. The point of the whole family is the other one: tests/test_99_mcp_kill.py:771 test_the_kill_was_answered_while_the_window_thread_was_stuck() - the command still gets through and answers within 5 s **while** that window's thread really is wedged in an endless loop (:777-779). A host with no window has neither that block nor that thread",
     "test_102_command_phases": "[window-run] what it judges is the shape of the answer itself: a command here **is** one script request (a read command is several ops in one request), so the request boundary the phase account is read over is the script's own - and that answer is only obtainable in the window run, where the same session also answers the **widgets** block",
-    "test_103_world_start_points": "[window-run] what starts a window here is the window program's script entry: three edit arms (real-time / export / real-time-with-start-at-that-frame) that are each other's control group, and only that entry builds the session those arms are read on. 3 is what the worker's own counter reads; the timeline reading pairs that make up the rest of this module are an operator of the command line program and cost this row no window",
     "test_105_evidence_leaves_the_ordinary_answer": "[window-run] what it judges is the shape of the answer itself: the set of top-level keys of an ordinary answer against the answer to the named request - and that answer is only obtainable in the window run",
     "test_106_the_appearance_leaves_the_ordinary_answer": "[window-run] ONE offscreen window of that program runs the whole string of requests and every criterion reads that session's own answers: the key set of an ordinary answer against the answer to the named request, the **widgets** block (which a host with no window does not have at all), the phase bracket that shows who pays for the assembly, and the product the named request's cells point at. 1 is what the worker's own counter reads",
     "test_107_nothing_replays_unless_someone_names_it": "[window-run] the phase brackets are taken around run_script commands **and one arm is a window probe launch** on the window path (one --script: set_frame 5 and two select_bone calls compared op by op): the probe is that program's own process, and the frame and world readings it prints are the other side of that comparison. The command line bake that judges the delivery path is a plain process, not a window",
@@ -956,17 +660,12 @@ WINDOW_HOST_REASONS = {
         " pixel pair the assembly and the picking were built for - none of those exists in a host with no widget."
         " Offscreen is enough (no pixel is compared here), and the five switches are set in that one process's"
         " environment, so one launch carries the whole subject",
-    "test_111_one_world_machinery_two_policies": "[window-run] four of its arms are the window program's script entry (real-time / export / export-started-at-that-frame / the weakened counter-proof), one launch each because each injection is read from the environment once per process: the object under test is that entry's own process. The eight timeline reading arms of the same family are an operator of the command line program and cost this row no window",
     "test_112_the_mode_is_a_session_cell": "[window-run] five launches: a real-display port (a real window defaults to the real-time preview), a python-entry run that clicks the menu action and reads the status bar, two script-entry runs for the entry parameter, and one offscreen port",
-    "test_113_the_viewport_entries_take_the_preview": "[window-run] the three launches are --help renders of the window program's entries (the timeline family's reference entry and the two viewport entries left in that program): the criterion reads what each of those entries really prints about the parameters it takes. The two gizmo reading runs of the same viewport script and the refused --preview name are an operator of the command line program, which costs this row no window",
     "test_115_menu_face": "[window-run] the reading is a python-entry click on the menu item (that face is only readable through the probe)",
-    "test_115_seed_transient": "[window-run] the two arms are the window program's script entry (the real-time world seeded at the start frame, and the reset whose world lagged its cursor): that entry is the process under test, and each arm's cells are read off the session and the world it builds. The two timeline reading runs of the same family are an operator of the command line program and cost this row no window",
     "test_115_start_frame_hint": "[window-run] the three arms are the window program's script entry with three different opening declarations (all-export / real-time + --start N / export + --start N): each arm's answer is read off the process that entry starts, the named hint is what that run prints, and no two arms are the same session",
     "test_115_switching_and_resetting": "[window-run] the reading is the window program's own control port on its own window: what is judged is one window's session switching previews and resetting the world in place, and that port exists only in a host that has the window",
-    "test_116_edits_read_the_pose_before_physics": "[window-run] what starts a window here is the panel arm: the same panel edit through the window program's script entry, one per preview name (that entry is a process of its own, and each arm's readings are the comparison's two sides). 2 is what the worker's own counter reads; the three pose arms and the two gesture arms are the command line program's gizmo reading and cost this row no window",
     "test_118_the_packaged_texts_say_which_copy": "[packaged-artifact] the three texts it judges are the ones the packager renders from the **window program's** machine-readable exit (tools/pack_portable.py's packaged_api_exit); every reading is those rendered bytes against that exit and against the closed set it declares -- so the launch behind them is the program whose exit ships with the package. The examples and the control host of this module are mmdm.exe runs and cost this row no window",
     "test_119_nothing_replays_unless_named_in_real_time": "[window-run] what it judges is the shape of the answer itself: every command of the small script is one request and the phase bracket is taken around exactly that request (ONE REQUEST PER COMMAND) - and that answer is only obtainable in the window run",
-    "test_121_the_digest_operator": "[window-run] two launches: one offscreen window of that program whose whole string is run_script requests, and one window probe that runs the console face on its own session - the two faces cannot be one process, and each criterion reads its own launch's answers. The frame digest's own reading is an operator of the command line program and costs this row no window",
     "test_122_the_beat_clock_keeps_its_schedule": "[window-run] the whole reading is one **real-display** control port whose window thread is held by a run_script (two tiers on one and the same clock), and the widgets block carries the clock's own two numbers",
     "test_150_the_view_state_names_are_operators": "[window-run] what it judges is this program's own"
         " answers: an offscreen window answers the same request twice - once through its control port and"
@@ -978,13 +677,6 @@ WINDOW_HOST_REASONS = {
         " really shows and in what order: the row identities the panel reports after a selection, the level the"
         " panel says it is on, the diamonds that follow from it, and the project file's bytes around a level"
         " switch - a host with no window has no grid to lay rows out in and no selection to follow",
-    "test_254_the_row_identity_knows_its_model": "[window-run] what it judges on its one launch is which rows"
-        " two live widgets hold: the identities a structure tree lays out and the identities a time grid shows"
-        " under each of its three levels, read before and after the current model is switched - a host with no"
-        " widget has no tree to lay a row out in and no grid to filter, so the 'the views show only the current"
-        " model's rows' half has no reading there. The module's other half (the identity spelling, the two"
-        " models' disjoint rows, the parent chain, the refusals) is a named operator of the command line program"
-        " and is read on hosts with no window, which is where that half runs",
     "test_211_the_structure_columns_can_be_dragged": "[window-run] what it judges is a live widget's own state:"
         " the three column widths of the structure tree, which row names the object column cannot show whole and"
         " what hover text those rows carry, and the header's horizontal scrollbar - none of that exists where no"
@@ -1000,17 +692,13 @@ WINDOW_HOST_REASONS = {
     "test_128_two_python_exports": "[window-run] five mmdm_gui.exe launches (the machine-readable exit, the script entry in a working directory, the same exit again under a platform name Qt cannot initialise, and one that really does build a window): the object under test is the window program's python export",
     "test_130_quit_with_save_prompt": "[window-run] the quit prompt is a modal inside a real window and the menu row is what triggers the built-in script: each of the eight launches reads one step of that one session's own history",
     "test_144_the_cursor_parks_on_the_old_frame_or_the_named_one": "[window-run] the reading is the window program's own probe rows: the cursor after an op comes off the [STEP] line the probe prints once that op has returned, and the frame the answer named comes off the [PIXEL-OF] line printed right after it - the object under test is that string of ops as that program runs it (a host with no window answers an operator face, not this string), and every counter-proof of the module is arithmetic over those readings",
-    "test_132_typed_operator_parameters": "[window-run] two launches: one offscreen window of that program answers the ill-shaped value on both execution paths, and its script entry carries a refusal that escapes as the process code - that entry is a process of its own, and its code cannot be read off the port's window",
     "test_135_the_windowless_host_edits": "[window-run] one launch is an offscreen window with its control port: it is the reading that the very same refusal is worded word for word on the host that does have a window layer (through the port path and through the python export path inside that one process)",
     "test_138_run_script_really_runs_on_a_windowless_host": "[window-run] one launch is an offscreen window with its control port: it is the **second** host of 'the same script gives the same conclusion on both hosts' -- the host that has the interface layer. The other host, where this module's own readings come from (the script running, that one capability refusing by name, the kill), is a background host (mmdm.exe), which is not a window process at all. Nothing can be shared between the two: the comparison is between two processes, and the block of window readings is not read here at all",
-    "test_60_file_actions": "[window-run] the file-action family runs through the window's own menu rows and dialogs (the [DIALOG] rows are read by op index): menus and dialogs are widgets of a live window",
-    "test_61_the_structure_view_and_properties": "[window-run] the structure view and the properties panel are widgets: every reading is a live row of those panels plus a screenshot",
     "test_62_viewport_timeline_binding": "[window-run] the binding between the viewport and the timeline is a widget-level fact (cursor moves, timeline row, viewport repaint) plus a screenshot",
     "test_63_export_baked_vmd": "[window-run] the export is driven and read through the window's menu rows and probes, one window per frame of the bake: the per-frame-ness is what that family judges",
     "test_65_physics_in_the_window": "[window-run] physics in the window is read off the window's own rows and probes (every reading is what that live window shows after a string of ops)",
     "test_66_viewport_navigation": "[window-run] viewport navigation is mouse and keyboard input into a live viewport plus its screenshot",
     "test_68_export_progress": "[window-run] the progress the export reports is the window's own progress row sampled point by point while a live window really exports",
-    "test_69_strings_point_at_real_things": "[packaged-artifact] the readings are the strings a real window names and the package's contents: the box is the window program and its menus",
     "test_70_atomic_bake_products": "[window-run] the bake is driven through the window's entries and its status rows, plus the mid-way failure path of a real window run",
     "test_160_the_viewport_takes_the_pointer_and_the_gizmo_keys": "[window-run] the object under test is the"
         " viewport widget's own pointer and keyboard path: the probe hands a real mouse event / a real key event"
@@ -1032,21 +720,6 @@ WINDOW_HOST_REASONS = {
         " which is a link-time fact), and only a real-display window can build a graphics backend to draw"
         " with - an offscreen window refuses gpu by name and leaves no picture. ONE launch runs the whole"
         " module: one session, two fixtures opened one after the other, four render_frame requests",
-    "test_165_the_gpu_culls_the_back_face": "[window-run] what it judges is the pixels the gpu renderer"
-        " writes when a material segment's triangle faces away from the camera: gpu only exists in the program"
-        " that links the interface layer (mmdm.exe has none of it, which is a link-time fact), and only a"
-        " real-display window can build a graphics backend to draw with - an offscreen window refuses gpu by"
-        " name and leaves no picture. ONE launch runs the whole module: one session, two views of it (the"
-        " second one is a camera orbit), four render_frame requests",
-    "test_167_the_blend_and_the_draw_order": "[window-run] what it judges is the pixels the gpu renderer"
-        " writes where two blocks overlap in depth: one of them is translucent, and the drawing order is the"
-        " order the materials sit in the asset - gpu only exists in the program that links the interface"
-        " layer (mmdm.exe has none of it, which is a link-time fact), and only a real-display window can"
-        " build a graphics backend to draw with (an offscreen window refuses gpu by name and leaves no"
-        " picture). ONE launch runs the whole module: one session, two samples, four render_frame requests."
-        " 1 is what the worker's own counter reads: the camera the pictures are measured against is the"
-        " command line program's viewport reading, and every counter-proof is arithmetic over readings the"
-        " criterion builds",
     "test_166_the_textures_alpha_test_and_the_cannot_draw_gate": "[window-run] what it judges is the pixels"
         " the gpu renderer writes when a material carries a diffuse texture: the texture is sampled, the final"
         " alpha goes through the 0.5 test, and a texture that cannot be decoded is drawn as the 1x1 magenta"
@@ -1057,41 +730,6 @@ WINDOW_HOST_REASONS = {
         " so'. 2 is what the worker's own counter reads: the camera the nine pictures are measured against is"
         " the command line program's viewport reading, and every counter-proof is arithmetic over readings the"
         " criterion builds",
-    "test_168_the_toon_ramp_and_the_specular": "[window-run] what it judges is the pixels the gpu renderer"
-        " writes when a material carries a toon ramp and a highlight: the ramp is sampled at 0.5 - 0.5 N.L, a"
-        " built-in toon slot (a number, not a file) falls back to a generated ramp, and the highlight is the"
-        " Blinn-Phong term of the one world-space light - gpu only exists in the program that links the"
-        " interface layer (mmdm.exe has none of it, which is a link-time fact), and only a real-display window"
-        " can build a graphics backend to draw with (an offscreen window refuses gpu by name and leaves no"
-        " picture). ONE launch runs the whole module: one session, two copies, two render_frame requests."
-        " 1 is what the worker's own counter reads: the camera the pictures are measured against is the"
-        " command line program's viewport reading, and every counter-proof is arithmetic over readings the"
-        " criterion builds",
-    "test_171_the_ambient_and_the_substitute_ramp": "[window-run] what it judges is the pixels the gpu renderer"
-        " writes for a material that declares an ambient colour and for one that has no toon slot: whether the"
-        " ambient arrives as white on top of the texture, and whether the substitute ramp's dark end stays in the"
-        " band the standard asset's own ramps live in - gpu only exists in the program that links the interface"
-        " layer (mmdm.exe has none of it, which is a link-time fact), and only a real display gives it a backend.",
-    "test_169_the_sphere_maps": "[window-run] what it judges is the pixels the gpu renderer writes when a"
-        " material carries a sphere map: the map is sampled with the view-space normal's xy, the two modes act on"
-        " the base colour's RGB only, and the subtexture mode is drawn without a map - gpu only exists in the"
-        " program that links the interface layer (mmdm.exe has none of it, which is a link-time fact), and only a"
-        " real-display window can build a graphics backend to draw with (an offscreen window refuses gpu by name"
-        " and leaves no picture). ONE launch runs the whole module: one session, two render_frame requests around"
-        " one camera orbit. 1 is what the worker's own counter reads: the camera the pictures are measured"
-        " against is the command line program's viewport reading, and every counter-proof is arithmetic over"
-        " readings the criterion builds",
-    "test_175_the_batch_shares_the_asset_geometry": "[window-run] what it judges is which asset"
-        " geometry the assembled batch points at, and whether the session ever writes a vertex buffer that"
-        " somebody else is holding: those are facts about a session that holds a loaded model, and the session"
-        " operators (add_model, open_motion, edit_pose, undo, appearance) refuse by name on a host with no"
-        " interactive context, so only the host with a window can answer them. TWO launches run the whole module"
-        " and neither of them can share the other's: ONE control port carries the session (the model opened, a"
-        " motion opened, an edit, an undo, another motion, another model), and ONE window probe carries the"
-        " string of ops that really hands the scene over - the pool's own readings only mean something where the"
-        " viewport really holds a block. The accounting arm (the viewport dump: the whole-stream bytes, the"
-        " material segments, the identity text) is an operator of the command line program and costs this row"
-        " no window",
     "test_184_the_window_takes_input_and_acts": "[window-run] the object under test is the window's own"
         " input and its own actions: a row of the structure view is clicked, a pointer event is handed to the viewport, a key is"
         " typed at it, a menu item is triggered, code is run in that window's console, the timeline is ticked"
@@ -1138,12 +776,6 @@ WINDOW_HOST_REASONS = {
         " upload ledger's own answer carries the overlay's three cells, and the ledger is refused by name where no RHI"
         " ever receives a batch. The beats that separate 'it rebuilt nothing' from 'it drew nothing' are that same"
         " window's own draw count in the same answer",
-    "test_329_the_transfer_grows_only_for_the_moved_one": "[window-run] what it judges is the upload ledger of a"
-        " window that really drew: how many bone matrix rows and how many morph weight bytes this beat transferred"
-        " to the device. Those cells exist only where a graphics device came up (the ledger is refused by name on a"
-        " host with no window), and 'the instance that did not move was not transferred again' is exactly one of"
-        " them. The two-model project it opens is written by the command line program, which costs this row no"
-        " window",
     "test_213_the_structure_view_shows_the_whole_selection": "[window-run] what it judges is a live widget's"
         " own drawing state: how many rows the structure tree marks as selected and which they are, which single"
         " row carries the main selection's own mark (the widget's font on that row), and how many pixels one level"
@@ -1239,36 +871,12 @@ WINDOW_HOST_REASONS = {
         " tree), what a name it does not know or a widget that cannot take it answers, and what a window started"
         " afterwards reads. A host with no widget has no focus to hand anywhere and no input line to type into."
         " TWO launches: the string, and the fresh window",
-    "test_264_the_morph_rows_can_be_selected_and_their_keys_deleted": "[window-run] what it judges is two live"
-        " widgets' own answers: which row the structure view holds as the selection and as the main one, what the"
-        " properties panel's morph field holds and takes, and whether the time view draws a diamond where a morph"
-        " key is - then deletes exactly that key. The undo stack and the content digests are the session's cells"
-        " around those clicks, and the two exports are the products the same session writes. The second launch is"
-        " the bypass arm, whose environment variable is fixed when that process starts",
     "test_257_the_morph_weight_becomes_something_you_can_write": "[window-run] the one arm that needs the window"
         " is the playback refusal: the beat is started by the time view's own play switch (play_pause), so the"
         " session cell that refuses the Return while it runs exists only where that widget exists. Everything else"
         " the module reads is a windowless host's run_operator answers (the state cells, the row model's key"
         " frames, the content digest's vertex stream) or the bytes of the products those runs write (the project"
         " file and the exported VMD), which start no window",
-    "test_272_the_ledger_keeps_the_skin_count": "[window-run] what it judges is the window's own upload ledger:"
-        " how many times the assembly skinned the batch the window holds, read off the ledger's own answer after"
-        " one model's beats and after a two-instance project's beats, together with that window's record count"
-        " and the scene's instance count. The arm that matters most reads a real window that uploaded NOT ONCE"
-        " (the composition backend it was given is not the one the viewport declares, so the viewport refuses to"
-        " pretend success elsewhere): there is no RHI batch on such a host, and no ledger at all on the offscreen"
-        " platform, so neither reading exists without a real window",
-    "test_249_the_bone_decides_whether_the_gesture_applies": "[window-run] the half that needs the window is"
-        " the key route: G is a key event into mmdm_viewport and the pointer move that follows it is the same"
-        " widget's own event, so the modal gesture this module judges exists only where that widget is attached."
-        " Everything else it reads is that one run's session cells (the state block, the row model, the panel,"
-        " the VMD bytes it exported) or the command line program's gizmo reading, which starts no window",
-    "test_262_the_fixed_axis_bone_only_turns_around_its_axis": "[window-run] the half that needs the window is"
-        " the key route of the gesture: r is a key event into mmdm_viewport, and the two axis keys (x and z) are"
-        " the window's own table's rows landing on that same gesture entry, so 'which axis did this drag turn"
-        " around' and 'was this axis key refused' exist only where that widget is attached. Everything else it"
-        " reads is that one run's session cells (the state block, the panel, the row model, the VMD bytes it"
-        " exported) or the command line program's gizmo reading and export pair, which start no window",
     "test_247_the_keymap_owns_g_and_r": "[window-run] what it judges is the key route of one live widget:"
         " whether a pressed key reaches the window's own key table or is swallowed by the focused view."
         " A host with no window has no focus widget and no key route. ONE launch carries the table reading"
@@ -1317,13 +925,6 @@ WINDOW_HOST_REASONS = {
         " viewport really draw, so the upload-and-draw cell moves and the hand-over cell is still charged once per"
         " beat) - a host with no window serves neither. The phase names themselves are read from the machine-readable"
         " exit of the command line program, which costs this row no window",
-    "test_200_the_drag_produces_key_space_numbers": "[window-run] what starts this window is the picture a drag"
-        " really shows: the module hands press / move / release to the mmdm_viewport widget and reads one bone's"
-        " world position after the move and after the release, because 'the candidate pose the drag holds is the"
-        " pose the key lands on' is a fact about two evaluations inside one live process - a host with no widget"
-        " has no pointer to drive and no evaluated picture to read. The key-space numbers themselves (the"
-        " conversion, the two handles, the modal path, the rotation quaternion) are read from gizmo_dump, an"
-        " operator of the command line program, which costs this row no window",
     "test_198_frame_stepping": "[window-run] the keyboard half is this window's own key entry: which widget"
         " holds the keyboard, which menu item a combination lands on and whether the keymap was consulted, and"
         " the time view's own cursor / frame text after each press - none of that exists on a host with no"
@@ -1334,14 +935,6 @@ WINDOW_HOST_REASONS = {
         " title (QWidget::windowTitle, the only place the star can be). A host with no window has neither a"
         " status bar to print into nor a title to set, and the star's whole point is that a person looking at"
         " that window does not close an unsaved project",
-    "test_356_the_two_views_share_one_row_model": "[window-run] what it judges is one live drag and two live"
-        " panels: the pointer events land on a viewport widget and the pixel they start at is that widget's own"
-        " projection (a host with no window has no viewport to press and no pixel to project), and the two cells"
-        " it reads are the structure tree's and the time grid's own readings. THREE launches, because the two"
-        " injections are each read from the environment once when the process starts and the line that says which"
-        " one is on is that process's own stderr - a host with no window runs its session in a detached process"
-        " whose stderr nobody reads, which is why the operator half of this family (tests/test_355) carries no"
-        " injection arm at all",
     "test_276_a_curve_can_be_written": "[window-run] what stays on a window is ONE fact: the resident beat"
         " is running (the time view's own playing state), and the session only ever hears it at the Return on"
         " the viewport - there is no other hand-over in the product, and a host with no window has no beat to"
@@ -1353,28 +946,6 @@ WINDOW_HOST_REASONS = {
         " session's end and exists nowhere a widget is not attached. Everything else this module judges (the"
         " session's end_frame, the four entry points, the two refusals, the saved project's largest key frame)"
         " is read on a host with no interface layer, which costs this row no window",
-    "test_277_an_empty_scene_is_a_project": "[window-run] what it judges is the window's own readings of a"
-        " scene that holds no model: the session state the startup window opens on (has_session with instances 0"
-        " and the current-model cell absent), new project, the 0-model save, the appearance of an empty frame, the"
-        " structure view's one row and the constraint-graph refusal - every one of them is an operator of the"
-        " window program (kNeedsWindow), so a host with no widget has no reading to give. TWO launches: the pad arm"
-        " switches the save path back to \"if it is empty, add one\", and that variable is read when the process"
-        " starts, so it cannot ride along with the control arm's launch. The round trip and the beat's empty result"
-        " set are timeline_dump runs of the command line program, which costs this row no window",
-    "test_274_the_handles_follow_the_selection": "[window-run] what it judges is the picture a window draws: the"
-        " handles over the selected bone are pixels only a real display produces (the offscreen platform gets no"
-        " RHI, and the headless frame does not draw them at all), and the reading it compares them with is that"
-        " same run's own [GIZMO] cells. Two arms, because two different selections have to leave two different"
-        " pictures - one that draws both families and one that draws none - and one launch is one selection's"
-        " picture. The eight cells of the reading are also asked of gizmo_dump (an operator of the command line"
-        " program) on six arms, which costs this row no window",
-    "test_281_the_import_appends_a_model": "[window-run] what it judges is the File menu's import-PMX row:"
-        " the row is a live QAction the shell built, the press goes through that row (trigger_action), and the"
-        " path it imports comes out of the window's own file-dialog queue - a host with no window has no menu and"
-        " no dialog, so there is nothing there that could press it. Every arm reads that same launch's own"
-        " [STEP] cells (command / landed / the step's state) plus the project file the product wrote, so three"
-        " sessions mean three launches; the two asset names the setup needs come from gizmo_dump, an operator of"
-        " the command line program, which costs this row no window",
     "test_283_the_camera_track_has_its_own_door": "[window-run] the pick's own camera exists only in the"
         " window: the [NAV] line pairs the assembly's camera with the picking session's, and the picking session"
         " is the live widget's own (its pointer path, its viewport size, its projection). A host with no window"

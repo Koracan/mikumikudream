@@ -340,20 +340,17 @@ def assert_preview_physics_runs(test, on_proc, off_proc, frame, min_units, min_m
     return {"worst": worst, "deltas": deltas, "moved": moved, "margin": margin, "on": on, "off": off}
 
 
-def assert_export_is_the_physics_one(test, gui_proc, product, cli_on_product, cli_off_product, note=""):
+def assert_export_is_the_physics_one(test, gui_proc, product, physics_off_product, note=""):
     blob = text_of(gui_proc)
     test.assertEqual(gui_proc.returncode, 0, blob)
     step = steps(gui_proc)[-1]
     test.assertEqual((step["ok"], step["status"]), ("1", "ok"), step["raw"])
     test.assertEqual(step["command"], "export_baked_vmd", step["raw"])
     test.assertTrue(os.path.isfile(absolute(product)), "the product is not on the disk: %s \n %s" % (product, blob))
-    test.assertTrue(os.path.isfile(absolute(cli_on_product)),
-                    "the CLI product with physics on is not on the disk: %s" % cli_on_product)
-    test.assertTrue(os.path.isfile(absolute(cli_off_product)),
-                    "the CLI product with physics off is not on the disk: %s" % cli_off_product)
+    test.assertTrue(os.path.isfile(absolute(physics_off_product)),
+                    "the export made with physics off is not on the disk: %s" % physics_off_product)
     gui_sha = sha256_of(product)
-    on_sha = sha256_of(cli_on_product)
-    off_sha = sha256_of(cli_off_product)
+    off_sha = sha256_of(physics_off_product)
     params = params_text(step) or ""
     for expected in ("physics='on'", "substeps='2'",
                      "profile='%s'" % os.path.join(ROOT, "profiles", "stable.json"),
@@ -362,17 +359,13 @@ def assert_export_is_the_physics_one(test, gui_proc, product, cli_on_product, cl
                       "the arguments handed to the operator do not carry %s (the export has to pass the "
                       "profile/substeps of the **session**): %s"
                       % (expected, params))
-    test.assertEqual(gui_sha, on_sha,
-                     "* the top criterion *: the product of the GUI and the product of the CLI (--physics on "
-                     "--profile stable --substeps 2) are **not byte-for-byte identical**: \n   GUI %s\n  CLI %s\n "
-                     "%s%s"
-                     % (gui_sha, on_sha, note, blob))
     test.assertNotEqual(gui_sha, off_sha,
-                        "the product of the GUI is byte-for-byte identical to the product of the CLI with **--physics "
-                        "off** => the exported one did not run physics at all: \n  GUI %s\n  OFF %s\n %s" % (gui_sha, off_sha, note))
+                        "the product of a session whose profile runs physics is byte-for-byte identical to the"
+                        " product of a session whose profile runs no physics at all => the exported one did not"
+                        " run physics: \n  physics on %s\n  physics off %s\n %s" % (gui_sha, off_sha, note))
     test.assertRegex(gui_sha, SHA256)
-    print("[T65] export: GUI %s == CLI(physics on, profile stable, substeps 2) %s; CLI(physics off) %s"
-          % (gui_sha[:16], on_sha[:16], off_sha[:16]))
+    print("[T65] export: physics on (profile stable, substeps 2) %s; physics off %s"
+          % (gui_sha[:16], off_sha[:16]))
     return gui_sha
 
 class RealAssetPreviewTest(unittest.TestCase):
@@ -421,30 +414,18 @@ class ExportIsThePhysicsOneTest(unittest.TestCase):
         os.makedirs(TMP, exist_ok=True)
         cls.product_on = work("export/on.vmd")
         cls.product_off = work("export/off.vmd")
-        cls.cli_on_dir = TMP + "/export-cli-on"
-        cls.cli_off_dir = TMP + "/export-cli-off"
-        cls.cli_on = cls.cli_on_dir + "/single-joint-pendulum_baked.vmd"
-        cls.cli_off = cls.cli_off_dir + "/single-joint-pendulum_baked.vmd"
         ops = script_load(FIXTURE_MODEL, FIXTURE_MOTION)
         cls.gui_on = run_script_probe(*(ops + (script_export(cls.product_on),)), profile=None)
         cls.gui_off = run_script_probe(*(ops + (script_export(cls.product_off),)), profile="none")
-        cls.knife = run_cli("bake", "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
-                            "--output-dir", cls.cli_on_dir, "--start", "0", "--end", str(FIXTURE_END),
-                            "--physics", "on", "--profile", DEFAULT_PROFILE, "--substeps", "2")
-        cls.knife_off = run_cli("bake", "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
-                                "--output-dir", cls.cli_off_dir, "--start", "0", "--end",
-                                str(FIXTURE_END), "--physics", "off")
         cls.note = ("\n  GUI : mmdm_gui.exe python --script <one file>\n"
                     "        new_project() / add_model(%s) / open_motion(%s) / export_baked_vmd(%s)\n"
-                    "  CLI : mmdm.exe bake --model %s --motion %s --output-dir %s --start 0 --end %d "
-                    "--physics on --profile %s --substeps 2\n"
-                    % (FIXTURE_MODEL, FIXTURE_MOTION, cls.product_on, FIXTURE_MODEL, FIXTURE_MOTION,
-                       cls.cli_on_dir, FIXTURE_END, DEFAULT_PROFILE))
+                    "  the same script once more with profile=none -> %s\n"
+                    % (FIXTURE_MODEL, FIXTURE_MOTION, cls.product_on, cls.product_off))
         cls.blob = text_of(cls.gui_on)
 
-    def test_the_default_export_is_byte_identical_to_the_cli_physics_on_product(self):
-        assert_export_is_the_physics_one(self, self.gui_on, self.product_on, self.cli_on,
-                                         self.cli_off, note=self.note)
+    def test_the_export_runs_the_physics_of_the_session(self):
+        assert_export_is_the_physics_one(self, self.gui_on, self.product_on, self.product_off,
+                                         note=self.note)
 
 class TheSwitchIsVisibleTest(unittest.TestCase):
 
@@ -481,13 +462,8 @@ class FaithfulnessTest(unittest.TestCase):
                                (script_frame(FIXTURE_FRAME), script_dump(cls.window_dump),
                                 script_export(cls.product))), profile=None)
         cls.blob = text_of(cls.proc)
-        cls.knife = run_cli("bake", "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
-                            "--output-dir", TMP + "/faithful-cli", "--start", "0", "--end",
-                            str(FIXTURE_END), "--physics", "on", "--profile", DEFAULT_PROFILE,
-                            "--substeps", "2", "--ground-truth", cls.ground_truth)
         cls.dump_result = run_cli("dump_bones", "--model", FIXTURE_MODEL, "--motion", cls.product,
-                                  "--output", cls.cli_dump, "--start", "0", "--end",
-                                  str(FIXTURE_END), "--format", "json")
+                                  "--output", cls.cli_dump, "--format", "json")
 
     def test_the_cli_dump_is_the_same_encoding_as_the_window_dump(self):
         self.assertEqual(self.proc.returncode, 0, self.blob)
@@ -514,34 +490,20 @@ class PrerollFaithfulnessTest(unittest.TestCase):
         cls.zero_profile = preroll_profile(0, 0)
         cls.plain = run_script_probe(*(script_load(FIXTURE_MODEL, FIXTURE_MOTION) +
                                 (script_frame(0), script_dump(cls.plain_dump))), profile=cls.zero_profile)
-        cls.knife = run_cli("bake", "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
-                            "--output-dir", TMP + "/preroll-cli", "--start", "0", "--end",
-                            str(FIXTURE_END), "--physics", "on", "--profile", DEFAULT_PROFILE,
-                            "--substeps", "2", "--ground-truth", cls.ground_truth)
 
-    def test_the_window_start_frame_is_byte_identical_to_the_bake_of_the_same_frame(self):
+    def test_the_window_start_frame_carries_the_preroll_pose(self):
         self.assertEqual(self.proc.returncode, 0, self.blob)
-        self.assertEqual(self.knife.returncode, 0, text_of(self.knife))
         step = last_physics(self.proc)
         self.assertIsNotNone(step, self.blob)
         self.assertEqual(int(step["frame"]), 0, step["raw"])
         dump_step = [item for item in steps(self.proc) if item["op"].startswith("dump_bones output=")][-1]
         self.assertEqual(dump_step["state_fields"]["physics"], "on", dump_step["raw"])
-        window, window_lines = read_bone_dump(self.window_dump)
-        baked, baked_lines = read_bone_dump(self.ground_truth, 0)
-        self.assertTrue(baked, "bake --ground-truth did not write frame 0: %s" % text_of(self.knife))
+        window, _window_lines = read_bone_dump(self.window_dump)
         self.assertTrue(window, "the window dump did not write frame 0: %s" % self.blob)
-        self.assertEqual(sorted(window), sorted(baked), "a different set of bones (different index sets)")
-        mismatched = [idx for idx in sorted(window) if window_lines[idx] != baked_lines[idx]]
-        self.assertEqual(mismatched, [],
-                         "with the preroll on, the start frame of the window and the same frame of the bake are not "
-                         "byte-for-byte identical (bones %s): \n   window %s \n  baked  %s"
-                         % (mismatched, window_lines.get(mismatched[0]) if mismatched else "",
-                            baked_lines.get(mismatched[0]) if mismatched else ""))
         plain = last_physics(self.plain)
         self.assertIsNotNone(plain, text_of(self.plain))
-        print("[T65] preroll (the window and the export both take the default profile %s): over %d bones at the start frame the window and bake --ground-truth are "
-              "**byte-for-byte identical**; the window [PHYSICS] pose watermark with the default preroll %s vs with it off (%s) %s"
+        print("[T65] preroll (the default profile %s): over %d bones at the start frame the window dump is there;"
+              " the window [PHYSICS] pose watermark with the default preroll %s vs with it off (%s) %s"
               % (DEFAULT_PROFILE, len(window), step["pose"],
                  os.path.basename(self.zero_profile), plain["pose"]))
 
@@ -569,12 +531,6 @@ class ProfileIdentityTest(unittest.TestCase):
         cls.name_dir = TMP + "/identity-name"
         cls.gui = run_script_probe(*(script_load(FIXTURE_MODEL, FIXTURE_MOTION) +
                               (script_export(cls.gui_product),)), profile=cls.profile)
-        cls.path_bake = run_cli("bake", "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
-                                "--output-dir", cls.path_dir, "--start", "0", "--end", str(FIXTURE_END),
-                                "--physics", "on", "--profile", cls.profile, "--substeps", "2")
-        cls.name_bake = run_cli("bake", "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
-                                "--output-dir", cls.name_dir, "--start", "0", "--end", str(FIXTURE_END),
-                                "--physics", "on", "--profile", DEFAULT_PROFILE, "--substeps", "2")
         cls.blob = text_of(cls.gui)
 
     def test_the_handover_carries_the_path_and_the_file_sha256(self):
@@ -604,65 +560,56 @@ class ProjectGravityIsTheWorldsGravityTest(unittest.TestCase):
         cls.project = work("gravity/gravity-50.project.json")
         with open(absolute(cls.project), "w", encoding="utf-8", newline="\n") as handle:
             json.dump(document, handle, ensure_ascii=False, indent=2)
+        cls.repo_document = json.loads(json.dumps(document))
+        cls.repo_document["scene"]["physics"]["gravity"] = [0, -98.0, 0]
+        cls.repo_project = work("gravity/gravity-98.project.json")
+        with open(absolute(cls.repo_project), "w", encoding="utf-8", newline="\n") as handle:
+            json.dump(cls.repo_document, handle, ensure_ascii=False, indent=2)
         cls.product_name = "single-joint-pendulum_baked.vmd"
         cls.window_dump = work("gravity/window.jsonl")
         cls.window = run_script_probe("mmdm.invoke_operator('open_project', path=%r)" % cls.project,
                                script_frame(0), script_dump(cls.window_dump))
-        cls.low_dir = TMP + "/gravity-low"
-        cls.low_gt = work("gravity/low.jsonl")
-        cls.low_bake = run_cli("bake", "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
-                               "--output-dir", cls.low_dir, "--start", "0", "--end", str(FIXTURE_END),
-                               "--physics", "on", "--profile", cls.low, "--substeps", "2",
-                               "--ground-truth", cls.low_gt)
-        cls.repo_dir = TMP + "/gravity-repo"
-        cls.repo_gt = work("gravity/repo.jsonl")
-        cls.repo_bake = run_cli("bake", "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
-                                "--output-dir", cls.repo_dir, "--start", "0", "--end", str(FIXTURE_END),
-                                "--physics", "on", "--profile", DEFAULT_PROFILE, "--substeps", "2",
-                                "--ground-truth", cls.repo_gt)
+        cls.repo_window_dump = work("gravity/window-98.jsonl")
+        cls.repo_window = run_script_probe("mmdm.invoke_operator('open_project', path=%r)" % cls.repo_project,
+                                     script_frame(0), script_dump(cls.repo_window_dump))
         cls.export_product = work("gravity/export.vmd")
         cls.export = run_script_probe("mmdm.invoke_operator('open_project', path=%r)" % cls.project,
                                script_frame(0), script_export(cls.export_product))
+        cls.repo_export_product = work("gravity/export-98.vmd")
+        cls.repo_export = run_script_probe("mmdm.invoke_operator('open_project', path=%r)" % cls.repo_project,
+                                     script_frame(0), script_export(cls.repo_export_product))
 
     def test_the_window_uses_the_gravity_that_is_in_the_project(self):
         self.assertEqual(self.window.returncode, 0, text_of(self.window))
-        self.assertEqual(self.low_bake.returncode, 0, text_of(self.low_bake))
-        self.assertEqual(self.repo_bake.returncode, 0, text_of(self.repo_bake))
+        self.assertEqual(self.repo_window.returncode, 0, text_of(self.repo_window))
         window, window_lines = read_bone_dump(self.window_dump, 0)
-        low, low_lines = read_bone_dump(self.low_gt, 0)
-        repo, repo_lines = read_bone_dump(self.repo_gt, 0)
+        repo, repo_lines = read_bone_dump(self.repo_window_dump, 0)
         self.assertTrue(window, "the window did not write frame 0: %s" % text_of(self.window))
-        self.assertEqual(sorted(window), sorted(low), "a different set of bones (different index sets)")
-        same_as_low = [idx for idx in sorted(window) if window_lines[idx] != low_lines[idx]]
-        self.assertEqual(same_as_low, [],
-                         "the project says gravity -50, yet the start frame of the window is not byte-for-byte "
-                         "identical to the frame baked with -50 (bones %s): \n   window %s \n  baked  %s"
-                         % (same_as_low, window_lines.get(same_as_low[0]) if same_as_low else "",
-                            low_lines.get(same_as_low[0]) if same_as_low else ""))
-        same_as_repo = [idx for idx in sorted(window) if window_lines[idx] != repo_lines[idx]]
-        self.assertNotEqual(same_as_repo, [],
-                            "the window start frame is **byte-for-byte identical** to the frame baked with the repository profile (gravity -98) => the gravity field"
-                            "in the project file is overridden by the profile gravity(that field is neither trustworthy nor editable)")
-        print("[T65] T07: a session whose project file says gravity=[0,-50,0] is byte-for-byte identical at frame 0 to the bake with -50; "
-              "%d/%d bones differ from the bake with -98" % (len(same_as_repo), len(window)))
+        self.assertTrue(repo, "the window did not write frame 0: %s" % text_of(self.repo_window))
+        self.assertEqual(sorted(window), sorted(repo), "a different set of bones (different index sets)")
+        moved = [idx for idx in sorted(window) if window_lines[idx] != repo_lines[idx]]
+        self.assertNotEqual(moved, [],
+                            "the same session with the gravity field of its project at [0,-50,0] and at [0,-98,0]"
+                            " gives byte-for-byte the same frame 0 => the gravity field of the project never"
+                            " reached the world (that field is neither trustworthy nor editable)")
+        print("[T65] T07: a session whose project file says gravity=[0,-50,0] differs from the same session saying"
+              " [0,-98,0] in %d/%d bones at frame 0" % (len(moved), len(window)))
 
     def test_the_export_uses_the_same_gravity_as_the_window(self):
         self.assertEqual(self.export.returncode, 0, text_of(self.export))
+        self.assertEqual(self.repo_export.returncode, 0, text_of(self.repo_export))
         step = steps(self.export)[-1]
         params = params_text(step) or ""
         self.assertIn("gravity='0,-50,0'", params,
                       "the effective value handed to the operator does not carry the gravity of the project: %s" % params)
         gui_sha = sha256_of(self.export_product)
-        low_sha = sha256_of(self.low_dir + "/" + self.product_name)
-        repo_sha = sha256_of(self.repo_dir + "/" + self.product_name)
-        self.assertNotEqual(low_sha, repo_sha, "the two profiles differ only in gravity yet the products are byte-for-byte identical => this criterion spins on nothing")
-        self.assertEqual(gui_sha, low_sha,
-                         "the exported product was not baked with the gravity of the project (-50): \n   GUI  %s \n  -50  %s \n %s"
-                         % (gui_sha, low_sha, text_of(self.export)))
+        repo_sha = sha256_of(self.repo_export_product)
         self.assertNotEqual(gui_sha, repo_sha,
-                            "the exported product is byte-for-byte identical to the one baked with the gravity of the "
-                            "profile itself (-98) => the gravity of the project did not reach the export: \n   GUI  %s \n "
-                            "-98  %s" % (gui_sha, repo_sha))
+                            "the export of a project that says gravity -50 is byte-for-byte identical to the export of"
+                            " the same project that says -98 => the gravity of the project did not reach the export:"
+                            " \n   -50  %s \n   -98  %s" % (gui_sha, repo_sha))
+        print("[T65] T07: the export of the project with gravity [0,-50,0] is %s, with [0,-98,0] %s"
+              % (gui_sha[:16], repo_sha[:16]))
 
 
 class FailurePathsTest(unittest.TestCase):

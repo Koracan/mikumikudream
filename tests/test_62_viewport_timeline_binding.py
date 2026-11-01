@@ -96,8 +96,6 @@ PROBE_INFO = re.compile(
     r"viewport=(?P<width>\d+)x(?P<height>\d+) ")
 SMOKE_VIEWPORT = re.compile(
     r"^\[OK\]\s+mmdm_viewport \[[^\]]*\]: visible=1 size=(?P<width>\d+)x(?P<height>\d+)$")
-DUMP_CAMERA = re.compile(
-    r"aspect=(?P<aspect>\S+) camera_matrix_sha256=(?P<camera>[0-9a-f]{64})")
 #   上传账那条具名读数：从 "this batch " 之后取名字到值的映射。格与格之间是"一个空格 + 下一个格名"，
 #   最后一格 skipped 的值是一整句话（里面有空格），所以不按空白硬切；这一段里有几格不是判据的事实。
 LEDGER_MARKER = "this batch "
@@ -115,7 +113,7 @@ TIME_VIEW_SIG = re.compile(r"^\[TIME-VIEW\] ")
 
 # 会落产物的 op 不进账：第二次调用要的是新产物。
 PRODUCT_OPS = ("'save_project'", "'export_baked_vmd'", "'dump_bones'")
-# timeline_dump / viewport_dump / gizmo_dump 是命令行算子，不起窗口，走不到这本账。
+# 落产物的模式不进账：第二次调用要的是新产物。
 PRODUCT_MODES = ("--shot", "--screenshot", "--viewport-dump", "--project-save")
 LAUNCHES = {}
 SCRIPTS = {}
@@ -208,23 +206,6 @@ def run_gui(*argv, **kwargs):
         raise TypeError("run_gui got an unexpected keyword argument: %r" % (kwargs,))
     program, env = probe_env(platform, {})
     return launch(program, argv, (), env)
-
-
-def run_cli(*argv, **kwargs):
-    if kwargs:
-        raise TypeError("run_cli got an unexpected keyword argument: %r" % (kwargs,))
-    environment = gui_environment()
-    env = dict(os.environ)
-    env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
-    env["MMDM_UI_LANG"] = "zh"
-    for name in INJECTIONS:
-        env.pop(name, None)
-    program = os.path.join(ROOT, "build", "mmdm.exe")
-    if not os.path.isfile(program):
-        raise unittest.SkipTest("missing %s (the viewport reading is an operator of the command line program now);"
-                                " build it with: mise run build" % program)
-    return subprocess.run([program, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", env=env, cwd=ROOT)
 
 
 def text_of(proc):
@@ -426,18 +407,6 @@ def ledger_cell_problems(cells, expected):
     return problems
 
 
-def dump_camera(proc):
-    text = text_of(proc)
-    match = DUMP_CAMERA.search(text)
-    return (match.group("aspect"), match.group("camera")) if match else (None, None)
-
-
-def dump_path(name):
-    if not os.path.isdir(TMP):
-        os.makedirs(TMP)
-    return os.path.join(TMP, name)
-
-
 def state_cells(text):
     """会话状态那一串里的具名格：名字到值。引号里的空格不算分隔（模型名与工程路径里可以有空格）。"""
     cells = {}
@@ -582,28 +551,6 @@ class ViewportPixelTest(ProbeCase):
         self.assertNotEqual(size, (1280, 800),
                             "the viewport widget happens to be exactly 1280x800 in offscreen mode: the criterion of this case becomes vacuous (try another window size)")
 
-    def test_the_assembly_agrees_with_the_viewport_dump_on_the_same_pixels(self):
-        smoke = run_gui("--smoke-test")
-        size = smoke_viewport_size(smoke)
-        self.assertIsNotNone(size, text_of(smoke))
-        #   这一条比的是"两边装配出同一台相机"：命令行那条入口（viewport_dump --model --motion）把这份文件的两半都装上，
-        #   所以探针这边也要走镜头门装一次镜头轨 —— 一个场景的镜头轨只有 open_camera 写它，门自己不会顺手带。
-        proc = run_probe(*(FIXTURE + [call("open_camera", path=FIXTURE_MOTION), call("set_frame", frame=5)]))
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        line = viewports(proc)[FIRST_OP + 1]
-        dump = run_cli("viewport_dump", "--output", dump_path("dump-5.json"),
-                       "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
-                       "--frame", "5", "--viewport-size", "%dx%d" % size)
-        self.assertEqual(dump.returncode, 0, text_of(dump))
-        aspect, camera = dump_camera(dump)
-        self.assertEqual(line["aspect"], aspect,
-                         "the probe's aspect=%s disagrees with viewport_dump --viewport-size %dx%d, whose aspect is %s -- "
-                         "the assembly did not use the real widget pixels (is that constant from ticket 01 back?)\n%s"
-                         % (line["aspect"], size[0], size[1], aspect, line["raw"]))
-        self.assertEqual(line["camera"], camera,
-                         "the session camera matrix on the two sides is not the same one (%s vs %s)\n%s"
-                         % (line["camera"], camera, line["raw"]))
-        self.assertAlmostEqual(float(aspect), size[0] / float(size[1]), delta=1e-6, msg=line["raw"])
 
 
 class ScrubbingTest(ProbeCase):

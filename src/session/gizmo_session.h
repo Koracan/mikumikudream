@@ -247,7 +247,7 @@ struct GizmoSessionRequest {
     int substeps = 0;
     int width = 1280;
     int height = 800;
-    //   上传证据只在被点名时算：读那一对字节的入口（gizmo_dump / gizmo_window）把它打开，
+    //   上传证据只在被点名时算：读那一对字节的入口（gizmo_window）把它打开，
     //   窗口里那条指针路不付这份钱。
     bool upload_evidence = false;
     std::vector<GizmoOp> ops;

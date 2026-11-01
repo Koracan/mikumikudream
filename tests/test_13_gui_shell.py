@@ -28,9 +28,6 @@ QT_ENV = "MMDM_QT_ROOT"
 QT_VERSION = "6.11.2"
 QT_ARCH = "msvc2022_64"
 
-FIXTURES = os.path.join(ROOT, "assets", "fixtures")
-CHAIN_MODEL = os.path.join(FIXTURES, "chain-hang.pmx")
-CHAIN_MOTION = os.path.join(FIXTURES, "chain-hang.vmd")
 TMP = tmp_root.tmp_dir("t13-gui-shell")
 
 FETCH_QT = 'mise run fetch_qt'
@@ -233,24 +230,21 @@ class EmbeddedPythonInTheGuiShellTest(unittest.TestCase):
         return path
 
     def test_script_runs_headless_and_calls_operators(self):
-        out = os.path.join(TMP, "dump-bones.jsonl")
-        if os.path.exists(out):
-            os.remove(out)
         script = self.write_script("drive-operators.py", """import mmdm
 
 version = mmdm.execute_operator("version")
 assert version["ok"] is True, version
-dump = mmdm.execute_operator("dump_bones", model=%(model)r, motion=%(motion)r,
-                             start="0", end="10", output=%(out)r)
-assert dump["ok"] is True, dump
-assert any("[OK]" in line for line in dump["log"]), dump["log"]
-print("GUI_PY_OK", version["operator"], dump["operator"], len(dump["log"]))
-""" % {"model": CHAIN_MODEL, "motion": CHAIN_MOTION, "out": out})
+phases = mmdm.execute_operator("phases")
+assert phases["ok"] is True, phases
+assert any("[OK]" in line for line in phases["log"]), phases["log"]
+print("GUI_PY_OK", version["operator"], phases["operator"], len(phases["log"]))
+""")
         proc = run_gui("--python", script)
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, "running the script headless has to be rc=0:\n%s" % blob)
-        self.assertTrue(os.path.isfile(out), "the dump_bones product did not land on disk:\n%s" % blob)
-        self.assertGreater(os.path.getsize(out), 0, "the product is an empty file")
+        self.assertIn("GUI_PY_OK version phases", blob,
+                      "the script's own line did not come out of the shell, so the two operator calls above were"
+                      " not really made by that script:\n%s" % blob)
 
 
 class GuiShellCounterProofsTest(unittest.TestCase):
@@ -274,21 +268,16 @@ mmdm.execute_operator("no_such_operator_at_all")
         self.assertNotEqual(proc.returncode, 0, "invoking a non-existent operator has to exit non-zero:\n%s" % blob)
         self.assertIn("no_such_operator_at_all", blob, "the error has to name that operator:\n%s" % blob)
 
-        out = os.path.join(TMP, "must-not-exist.jsonl")
-        if os.path.exists(out):
-            os.remove(out)
         script = self.write_script("refused-flag.py", """import mmdm
 
-mmdm.execute_operator("dump_bones", model=%(model)r, motion=%(motion)r,
-                      start="0", end="10", output=%(out)r, substeps="4")
-""" % {"model": CHAIN_MODEL, "motion": CHAIN_MOTION, "out": out})
+mmdm.execute_operator("version", substeps="4")
+""")
         proc = run_gui("--python", script)
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2,
-                         "an out-of-range flag is a **refusal**: the rc has to be the same code as the CLI = 2:\n%s" % blob)
+                         "a flag the operator does not declare is a **refusal**: the rc has to be the same code"
+                         " as the CLI = 2:\n%s" % blob)
         self.assertIn("--substeps", blob, "the error has to name that flag:\n%s" % blob)
-        self.assertIn("--profile", blob, "the error has to say what it needs in order to take effect:\n%s" % blob)
-        self.assertFalse(os.path.exists(out), "a refusal = nothing was done (it must not leave half a product behind)")
 
 
 

@@ -28,7 +28,6 @@ MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 MODEL_SHA256 = "01ba8a3ce968fa14e9f9fa7958ca59264edf62bfc8d273e44166e44cdb685a47"
 
 PHYSICS_MODULES = {
-    "test_05_physics": "DeterminismTest.test_real_asset_repeat_runs_are_bit_identical",
     "test_65_physics_in_the_window": "RealAssetPreviewTest",
 }
 
@@ -37,13 +36,10 @@ LAMB_CONSUMERS = ("test_65_physics_in_the_window",)
 NOT_PHYSICS_JUDGEMENT = {
     "test_63_export_baked_vmd": "它判导出的 VMD 与打包，不判 stepper 的行为",
     "test_70_atomic_bake_products": "它判烘焙产物的原子写，不判 stepper 的行为",
-    "test_111_one_world_machinery_two_policies":
-        "它判的是导出预览那条路的世界推进读数（三条重建判定的理由、「在同一帧上续走」那一口），真资产那一臂走的是"
-        " timeline_dump；它也跑 physics_probe，但用的是**合成场景**（判的是公共结构那一口，不是 stepper 在真资产上的行为）",
 }
 
-CONTROL_MODULE = "test_05_physics"
-CONTROL_TARGET = "DeterminismTest"
+CONTROL_MODULE = "test_65_physics_in_the_window"
+CONTROL_TARGET = "RealAssetPreviewTest"
 
 MISSING_MIKU = os.path.join(tmp_root.tmp_dir("t80-policy"), "no-such-dir", "miku.pmx")
 MISSING_LAMB = os.path.join(tmp_root.tmp_dir("t80-policy"), "no-such-dir", "lamb-long.vmd")
