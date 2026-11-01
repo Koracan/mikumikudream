@@ -410,30 +410,19 @@ AppOutcome AppSession::toggle_physics(const std::string &action) {
 
 AppOutcome AppSession::set_preview(const std::string &name, const std::string &action) {
     AppOutcome outcome = begin("set_preview", action);
-    WorldStartPoint point = WorldStartPoint::StartFrame;
-    if (!world_start_point_for(name, &point)) {
+    const std::string from = preview_;
+    PreviewSwitchReadings moved;
+    std::string problem;
+    if (!the_preview_is_now(name, &moved, &problem)) {
         outcome.status = "refused";
-        outcome.message = "set_preview: '" + name + "' is not one of the two previews ('" + kPreviewExport + "' / '" +
-                          kPreviewRealTime + "') - nothing was done and the cell is STILL '" + preview_ +
-                          "' (an unknown name is refused by name; it never falls back to the default).";
+        outcome.message = "set_preview: " + problem + " - nothing was done and the cell is STILL '" + from +
+                          "' (the two must agree: a cell that says"
+                          " one thing while the world is the other is exactly what must not happen).";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    const std::string from = preview_;
-    PreviewSwitchReadings moved;
-    if (session_ != nullptr) {
-        moved = session_->switch_preview(point);
-        if (!moved.ok) {
-            outcome.status = "refused";
-            outcome.message = "set_preview: the session cannot move the world to the '" + name +
-                              "' preview:" + moved.problem + " - the cell is STILL '" + preview_ +
-                              "' (the two must agree: a cell that says"
-                              " one thing while the world is the other is exactly what must not happen).";
-            last_error_ = outcome.message;
-            return finish(std::move(outcome));
-        }
-    }
-    preview_ = name;
+    WorldStartPoint point = WorldStartPoint::StartFrame;
+    world_start_point_for(name, &point);
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message =

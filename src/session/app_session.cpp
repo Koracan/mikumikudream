@@ -506,10 +506,30 @@ AppSession::AppSession(HostFacts host)
 AppSession::~AppSession() = default;
 
 void AppSession::the_host_starts_the_session_in(const std::string &preview) {
-    if (preview != kPreviewExport && preview != kPreviewRealTime)
-        return;
-    default_preview_ = preview;
-    preview_ = preview;
+    if (the_preview_is_now(preview, nullptr, nullptr))
+        default_preview_ = preview;
+}
+
+bool AppSession::the_preview_is_now(const std::string &name, PreviewSwitchReadings *moved, std::string *problem) {
+    WorldStartPoint point = WorldStartPoint::StartFrame;
+    if (!world_start_point_for(name, &point)) {
+        if (problem != nullptr)
+            *problem = "'" + name + "' is not one of the two previews ('" + kPreviewExport + "' / '" +
+                       kPreviewRealTime + "') (an unknown name is refused by name; it never falls back to the default)";
+        return false;
+    }
+    if (session_ != nullptr) {
+        const PreviewSwitchReadings switched = session_->switch_preview(point);
+        if (moved != nullptr)
+            *moved = switched;
+        if (!switched.ok) {
+            if (problem != nullptr)
+                *problem = "the session cannot move the world to the '" + name + "' preview:" + switched.problem;
+            return false;
+        }
+    }
+    preview_ = name;
+    return true;
 }
 
 void AppSession::use_the_host(mmdm::HostMarker *host, std::string surface) {

@@ -819,6 +819,8 @@ class AppSession : public mmdm::SessionMarker {
     void note_the_account_line_this_call_wrote() const;
 
     const std::string &the_sessions_default_preview() const { return default_preview_; }
+    //   会话在哪一份预览里只有这一处写：格子与世界的起点一起落，世界由 switch_preview 告知（它唯一那扇门）。
+    bool the_preview_is_now(const std::string &name, PreviewSwitchReadings *moved, std::string *problem);
 
     HostFacts host_;
     std::string default_preview_;

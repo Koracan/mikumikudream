@@ -377,8 +377,13 @@ std::vector<char> TimelineSession::the_models_whose_pose_moved(FrameIndex frame)
 }
 
 bool TimelineSession::continue_the_world_one_beat() {
-    if (!world_stands_on_the_cursor())
-        return false;
+    if (!world_stands_on_the_cursor()) {
+        //   一拍是"在游标上走一拍"：世界不在游标上时先把它带到游标（走移动游标那一条唯一的路），再走这一拍；
+        //   否则钟照响、画面不动，而这一格没有判词说得出口。
+        go_to(static_cast<FrameIndex>(display_frame_));
+        if (!last_error_.empty() || !world_stands_on_the_cursor())
+            return false;
+    }
     const FrameIndex frame = static_cast<FrameIndex>(world_frame_);
     bool advanced = false;
     {
