@@ -48,7 +48,7 @@ add_subdirectory(third_party/bullet-2.76)
 #           可执行目标都链它，而命令行那个程序仍然不是 Qt 程序。
 # cpu_render = 渲染器那一侧的声明（不链 Qt、不依赖会话）：这一版只有交错顶点格式那一处声明，
 #           装配（src/session）与渲染那一侧读的因此是同一份。
-foreach(module core runtime io eval physics bake export report fixtures control cpu_render)
+foreach(module core runtime io eval physics bake report fixtures control cpu_render)
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/${module}/CMakeLists.txt")
     add_subdirectory("src/${module}")
   else()

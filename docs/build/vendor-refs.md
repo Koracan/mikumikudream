@@ -6,10 +6,9 @@
 |---|---|---|---|
 | `tools/verify_nanoem_vendor.py` | 上游 nanoem 的只读 clone | commit `30acffaa29f5d2eb9e997d69418f2e4b97b5894f` | `<vendor 根>/nanoem` |
 | `tools/verify_bullet_vendor.py` | 官方 Bullet 2.76 tarball（6193578 B） | sha256 `99276578f52b59a9f3873ac1f654668d81029443644796daaeecbae1618385a3` | `<vendor 根>/bullet/bullet-2.76.tgz` |
-| `tools/verify_alembic_vendor.py` | Alembic / Imath 的只读 clone | tag `1.8.12` → `6f59e4d0c9012c67e242da510b31d96504db8e01`；tag `v3.2.1` → `fbcfb9833fe78277299080e8700fcf749a468bb0` | `<vendor 根>/alembic`、`<vendor 根>/imath` |
 | `tools/verify_saba_harness.py` | 上游 saba 的只读 clone（见 §5） | `SABA_REV` = `29b8efa8b31c8e746f9a88020fb0ad9dcdcf3332` | `<vendor 根>/saba-upstream`（clone）、`<vendor 根>/saba`（子集）、`<vendor 根>/saba-harness`（配方副本 + `saba_dump.exe`） |
 
-pin 只写在校验脚本里（nanoem → `NANOEM_SHA`；bullet → `TGZ_SHA256`；alembic/imath → `VENDORS[*]["rev"]/["commit"]`；saba → `SABA_REV`）。`tools/vendor_refs.py` 只提供地址与机制。
+pin 只写在校验脚本里（nanoem → `NANOEM_SHA`；bullet → `TGZ_SHA256`；saba → `SABA_REV`）。`tools/vendor_refs.py` 只提供地址与机制。
 
 `<vendor 根>` 的解析只有一份实现（`tools/dsh_root.py`）：`$MMDM_VENDOR_DIR`（显式覆盖，最高）> `<主检出>/.dsh/vendor`（= `<git-common-dir>/..`，第一自动候选）> `<anchor>/.dsh/vendor` > 从 anchor 往上逐级找（上限 6）。参考源全机一份，不按工作树各存一份。`.dsh` 已 gitignore。
 
@@ -17,12 +16,11 @@ pin 只写在校验脚本里（nanoem → `NANOEM_SHA`；bullet → `TGZ_SHA256`
 
     mise run fetch_vendor_refs
 
-它按顺序跑三个脚本的 `--fetch`，取回时就把 pin 核过。任何一步 pin 不符就当场红（rc 2/3/4），不做「取回来再说」。
+它按顺序跑两个脚本的 `--fetch`，取回时就把 pin 核过。任何一步 pin 不符就当场红（rc 2/3），不做「取回来再说」。
 单独取一份也可以：
 
     <python> tools\verify_nanoem_vendor.py --fetch
     <python> tools\verify_bullet_vendor.py --fetch
-    <python> tools\verify_alembic_vendor.py --fetch
 
 `--fetch` 之外的调用方式逐字兼容：位置参数 `[src_repo] [vendor_dir]` / `[tarball] [vendor_dir]`。
 
@@ -32,13 +30,12 @@ pin 只写在校验脚本里（nanoem → `NANOEM_SHA`；bullet → `TGZ_SHA256`
 |---|---|---|
 | nanoem | clone 里必须有 pin 的 commit（`git cat-file -e` + `rev-parse`），顺带打印上游 HEAD | `git -c core.autocrlf=false archive <pin> nanoem LICENSE.MIT LICENSE.md` 与 `third_party/nanoem/**` 逐字节比 |
 | bullet | 下载完立刻算 sha256，不符就删掉半成品并红 | 再对 `third_party/bullet-2.76/src/**` 逐字节比（295 文件） |
-| alembic / imath | tag 必须解析到 pin 的 commit | `git archive <tag>` 与 `third_party/<lib>/**` 逐文件 sha256 比（275 / 56 文件） |
 
 上游 HEAD 漂了不算 pin 不符；`--fetch` 在 HEAD ≠ pin 时打一行 `[WARN]` 留痕，但不改判据。
 
 ## 4. 谁在跑
 
-- **测试**：`tests/test_02_vendor_verify.py` 在参考源盘上时真跑三个脚本，断言 rc=0 与摘要行；不在盘上时按 skip
+- **测试**：`tests/test_02_vendor_verify.py` 在参考源盘上时真跑两个脚本，断言 rc=0 与摘要行；不在盘上时按 skip
   契约 skip（理由带取回命令与全部候选路径，由 `[SKIP-CENSUS]` 打出来）。同文件另有几条不依赖网络的反证
   （都真跑）：坏 sha256 的 tarball、改 pin 一个字符（临时副本）、改一个 vendored 字节、显式指了一个根却没有
   这一份参考源，每条都必须红。

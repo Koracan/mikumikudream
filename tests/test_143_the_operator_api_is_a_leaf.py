@@ -27,7 +27,7 @@ LEAF_TARGET = "mmdm_operators"
 LEAF_OBJECT = "src\\operators\\cmakefiles\\mmdm_operators.dir\\registry.cpp.obj"
 LEAF_OBJECT_DIR = "\\cmakefiles\\mmdm_operators.dir\\"
 LEAF_ONLY_DEPENDENCY = "src\\core\\mmdm_core.lib"
-IMPLEMENTATION_DIRS = ("eval", "session", "bake", "export", "physics", "report", "fixtures")
+IMPLEMENTATION_DIRS = ("eval", "session", "bake", "physics", "report", "fixtures")
 
 
 def logical_lines(text):
@@ -136,12 +136,11 @@ def leaf_objects_problems(objects):
 
 def reader_table():
     return {
-        "src\\io\\mmdm_io.lib": "inspect 那条算子的声明与 log_line",
+        "src\\io\\mmdm_io.lib": "PMX / VMD 的读与 log_line",
         "src\\eval\\mmdm_eval.lib": "十二条算子的声明与 log_line",
         "src\\physics\\mmdm_physics.lib": "physics_probe / physics_selftest 的声明与 log_line",
-        "src\\report\\mmdm_report.lib": "report 那条算子的声明与 log_line",
+        "src\\report\\mmdm_report.lib": "manifest 的读写与 log_line",
         "src\\bake\\mmdm_bake.lib": "bake 那条算子的声明",
-        "src\\export\\mmdm_export.lib": "两条导出算子的声明",
         "src\\fixtures\\mmdm_fixtures.lib":
             "generate_fixtures 的声明（读一个规格目录，字节由 fixtures/dsl 与 io 写出）",
         "src\\runtime\\mmdm_runtime.lib": "version 那条算子的声明（它报的是这一份安装自己的事实）",

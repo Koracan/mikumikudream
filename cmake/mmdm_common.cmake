@@ -26,7 +26,7 @@ endfunction()
 #     无意义。实测（Ninja 生成器 + MSVC）：把 target_link_options 挂到静态库上，CMake **静默丢掉**
 #     它 —— 那条边的 LINK_FLAGS 仍然只有 /machine:x64，构建也不报错（只有一条 /Brepro 的命令行，
 #     没有一句警告）。写了等于没写、而且没人会发现 ⇒ 显式不加，并把为什么写在这里。
-#   * vendored（Bullet / Alembic / Imath / nanoem）：**不覆盖**。它们是上游的 CMakeLists，
+#   * vendored（Bullet / nanoem）：**不覆盖**。它们是上游的 CMakeLists，
 #     本来就没调 mmdm_apply_common_settings（third_party/bullet-2.76/CMakeLists.txt 只调
 #     mmdm_set_runtime_library），而且本仓库里它们全是静态库 ⇒ 一次 link.exe 都不产生。
 #     换句话说：我们自己 exe 的链接就是本构建里 100% 的 link.exe 调用，没有漏网的第三方链接步。

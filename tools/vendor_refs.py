@@ -4,15 +4,14 @@
 
 ## 这是什么
 
-三个 vendor 校验脚本（`tools/verify_nanoem_vendor.py` / `verify_bullet_vendor.py` /
-`verify_alembic_vendor.py`）都要拿「上游原始产物」当参考：nanoem 的 pin 死 commit、
-Bullet 2.76 的官方 tarball、Alembic 1.8.12 / Imath 3.2.1 的 pin 死 tag。
+两个 vendor 校验脚本（`tools/verify_nanoem_vendor.py` / `verify_bullet_vendor.py`）都要拿「上游原始产物」当参考：
+nanoem 的 pin 死 commit、Bullet 2.76 的官方 tarball。
 这些参考源**不进版本库**（第三方字节 + 体积），躺在仓库根的 `.dsh/vendor/` 下（`.dsh` 已 gitignore）。
 
-2026-09 的一次清理把旧的 `.dsh/vendor` 与 `.dsh/spike` 删掉之后，三个脚本全成了
+2026-09 的一次清理把旧的 `.dsh/vendor` 与 `.dsh/spike` 删掉之后，两个脚本全成了
 「参考源找不到就 FAIL」的死脚本 —— 本文件就是为了让它们的输入**可再生成**而加的：
 每个脚本都能 `--fetch` 自己取回来，并且**取回时就把 pin 核过**
-（nanoem 核 commit、alembic / imath 核 tag、bullet 核 tarball 的 sha256），pin 不符**当场红**。
+（nanoem 核 commit、bullet 核 tarball 的 sha256），pin 不符**当场红**。
 
 `saba-harness` 也走这里 —— 它不是「上游原封产物」，而是**测试用的独立 oracle 可执行**：
 配方进 git（`tools/saba_harness/**`：C++ 源码 + CMakeLists + 比较器 + README + 自测），
@@ -39,7 +38,7 @@ anchor 默认 = 本文件所在仓库的根。集成工作树在 `<repo>/.dsh/wt
 
 ## 跳过 vs 红（与 `tests/ground_truth.py` 同一份契约）
 
-这里的「现场」就是**那一份参考源**（nanoem / bullet / alembic / imath / **saba-harness** 各算一个）：
+这里的「现场」就是**那一份参考源**（nanoem / bullet / **saba-harness** 各算一个）：
 
   | 情形 | 行为 |
   |---|---|
@@ -48,10 +47,10 @@ anchor 默认 = 本文件所在仓库的根。集成工作树在 `<repo>/.dsh/wt
   | 没显式指定，而**这一份参考源不在盘上** | `VendorRefUnavailable`（SkipTest）⇒ **跳过**，理由里带**取回命令**与**找过的所有候选路径** |
   | 参考源在、但**类型不对**（该是目录却是个文件） | **红** |
 
-只取一部分参考源是**合法的工作状态**（三份由各自的脚本 `--fetch` 取回；本仓库还有并行 worktree），
+只取一部分参考源是**合法的工作状态**（每份由各自的脚本 `--fetch` 取回；本仓库还有并行 worktree），
 所以「这一份不在」是 skip —— 但它**不会静默溜走**：理由会进 `[SKIP-CENSUS]`。
 每一份参考源各自带取回命令（`FETCH_COMMANDS`，只有一份）：saba harness 是**编译**出来的，要跑它自己的脚本；
-`mise run fetch_vendor_refs` 一次把另外三份都取回，并且**取回时就逐份核 pin**。
+`mise run fetch_vendor_refs` 一次把另外两份都取回，并且**取回时就逐份核 pin**。
 
 「显式指定」永远优先于任何猜测：显式指定却不在 = 环境坏了，**不是**「没有参考源」。
 
@@ -93,12 +92,9 @@ FETCH_COMMANDS = {
 # 上游地址。**pin 不在这里** —— pin 留在各自的校验脚本里（那里是反证的靶子）：
 #   nanoem -> tools/verify_nanoem_vendor.py 的 NANOEM_SHA
 #   bullet -> tools/verify_bullet_vendor.py 的 TGZ_SHA256
-#   alembic / imath -> tools/verify_alembic_vendor.py 的 VENDORS[*]["rev"] / ["commit"]
 #   saba-harness -> tools/verify_saba_harness.py 的 SABA_REV（另有自己的取回命令，见 FETCH_COMMANDS）
 URLS = {
     "nanoem": "https://github.com/hkrn/nanoem.git",
-    "alembic": "https://github.com/alembic/alembic.git",
-    "imath": "https://github.com/AcademySoftwareFoundation/Imath.git",
     # Wayback Machine 的 `id_` 形态 = 取原始字节、不要 archive.org 的包装页；必须跟随 302。
     "bullet": ("https://web.archive.org/web/20160101164118id_/"
                "http://bullet.googlecode.com/files/bullet-2.76.tgz"),
@@ -107,8 +103,6 @@ URLS = {
 # 每个参考源在 vendor 根下的相对路径（`require()` 与 `--status` 都用它）。
 PATHS = {
     "nanoem": os.path.join("nanoem"),                      # 只读 clone
-    "alembic": os.path.join("alembic"),                    # 只读 clone（tag）
-    "imath": os.path.join("imath"),                        # 只读 clone（tag）
     "bullet": os.path.join("bullet", "bullet-2.76.tgz"),   # 官方 tarball
     # saba oracle harness 的**构建产物**（不是上游原封字节；配方在 tools/saba_harness/）。
     "saba-harness": os.path.join("saba-harness", "saba_dump.exe"),

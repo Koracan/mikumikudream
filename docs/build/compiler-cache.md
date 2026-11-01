@@ -39,9 +39,6 @@ CCACHE_BASEDIR=<这棵树的根>    树内的绝对路径在命令行里先抹�
 同一路径上的同一个构建目录仍然命中 —— `build/` 的第二次构建、`build/link-probe` 的第二次 test_86
 都不付编译钱。把同一棵树换一个位置放也命中。
 
-永远不命中的还有一份：`third_party/alembic/…/Foundation.cpp` —— ccache 在里面看到 `__TIME__`，
-按时间敏感处理，每个构建目录重编一次。
-
 两样都由 `tools/compiler_cache.py` 挂到 build 那一步的环境与启动器上（起 clang-cl 的是 ninja，
 挂在旁边没用）。
 

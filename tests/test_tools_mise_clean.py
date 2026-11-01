@@ -56,7 +56,7 @@ KEEP_FILES = (
     "build/.qt/QtDeploySupport.cmake",
     "build/src/core/cmake_install.cmake",
     "build/src/core/mmdm_core.lib",
-    "build/third_party/alembic/Alembic.lib",
+    "build/third_party/bullet-2.76/BulletDynamics.lib",
     "build/i18n/catalog.tsv",
     "build/config/control-port",
     "build/projects/saved-by-hand.mmdm",
