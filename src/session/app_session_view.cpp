@@ -66,9 +66,9 @@ bool AppSession::resident_world_beat() {
 }
 
 bool AppSession::resident_loop_wanted() const {
-    if (preview_ != kPreviewRealTime)
-        return false;
-    return session_ != nullptr && session_->world_stands_on_the_cursor();
+    //   这一格只说"现在这一份预览要不要一个常驻的钟"：世界能不能真的接一拍是它自己的答案
+    //   （continue_the_world_one_beat 在世界不站在游标上时自己拒），窗口不替它预判。
+    return preview_ == kPreviewRealTime && session_ != nullptr;
 }
 
 void AppSession::set_viewport_pixel_ratio(float ratio) { viewport_pixel_ratio_ = ratio > 0.0f ? ratio : 1.0f; }
