@@ -18,30 +18,15 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 import tmp_root                                   # noqa: E402
 from api_json_support import operator_face        # noqa: E402 —— 机读出口那个取数口只有那一处
 from door_support import door                     # noqa: E402 —— 开场那几次调用的顺序只有那一处
-# 那三格读数与那张 PNG 的解码器只有一份（tests/test_152），这一条读同一份。
-from test_152_one_command_one_png import (        # noqa: E402
-    FLOOR_BAND, MIN_AXIS_PIXELS, MIN_GRID_PIXELS, MODEL, MOTION, FRAME,
-    colours_of, fixture, floor_grey, hue_counts, png_pixels, run_cli,
-)
+from png_reading_support import MODEL, fixture     # noqa: E402
 import hashing                                    # noqa: E402 —— sha256 那一份实现（全仓只有这一份）
 import test_135_the_windowless_host_edits as windowless   # noqa: E402 —— 那台没有界面层的宿主只有一个客户端
 
 TMP = tmp_root.tmp_dir("t154-display-switches")
 
-OVERLAY_MODEL = "single-joint-pendulum"
-OVERLAY_MOTION = "single-joint-pendulum"
-
 SWITCHES = ("gizmo", "grid", "axes")
 
-DEFAULT_ARM = "default"
-GRID_OFF = "grid-off"
-AXES_OFF = "axes-off"
-BOTH_OFF = "both-off"
-GIZMO_OFF = "gizmo-off"
-NO_PIXEL_EXPECTATION = ""
-
 ON_THE_SESSION_WAY = ["invoke"]
-ON_THE_HEADLESS_WAY = ["execute"]
 
 
 def fold(text, limit=600):
@@ -74,14 +59,6 @@ EXPECTED_FACES = {
                    ("grid", "switch", False, ON_THE_SESSION_WAY),
                    ("axes", "switch", False, ON_THE_SESSION_WAY),
                    ("bones", "switch", False, ON_THE_SESSION_WAY)),
-    },
-    "render_frame": {
-        "ways": ["execute", "invoke"],
-        "exact_params": False,
-        "params": (("gizmo", "switch", False, ON_THE_HEADLESS_WAY),
-                   ("grid", "switch", False, ON_THE_HEADLESS_WAY),
-                   ("axes", "switch", False, ON_THE_HEADLESS_WAY),
-                   ("bones", "switch", False, ON_THE_HEADLESS_WAY)),
     },
 }
 
@@ -138,72 +115,6 @@ def face_problems(faces, family, expected=None):
                             " own spellings, not a closed set of names"
                             % (family, name, param.get("values")))
     return problems
-
-
-def overlay_readings(picture):
-    red, green, blue = hue_counts(colours_of(picture))
-    return {"red": red, "green": green, "blue": blue, "grey": floor_grey(picture)}
-
-
-# 0 是硬事实（只有网格画得出那片灰、只有三根轴画得出那三个色）；"还在"取地板不取相等：网格线与
-# 轴线互相遮挡，两臂差几个像素是几何的事实。
-def overlay_problems(readings, arm, limits=None):
-    limits = limits or {"grey": MIN_GRID_PIXELS, "hue": MIN_AXIS_PIXELS}
-    if readings is None:
-        return ["%s: this arm produced no picture to read at all" % arm]
-    problems = []
-    grey = readings.get("grey")
-    hues = {name: readings.get(name) for name in ("red", "green", "blue")}
-    for name, value in sorted(hues.items()):
-        if value is None:
-            problems.append("%s: the reading carries no %s cell" % (arm, name))
-    if grey is None:
-        problems.append("%s: the reading carries no grey cell" % arm)
-    if problems:
-        return problems
-    if arm == DEFAULT_ARM:
-        if grey < limits["grey"]:
-            problems.append("%s arm: the bottom %d rows hold %d grey pixel(s) - the grid is on by"
-                            " default and it is the only thing that paints grey there"
-                            % (DEFAULT_ARM, FLOOR_BAND, grey))
-        for name, value in sorted(hues.items()):
-            if value < limits["hue"]:
-                problems.append("%s arm: the %s axis reaches the picture with %d pixel(s) - all three"
-                                " axes are on by default" % (DEFAULT_ARM, name, value))
-    elif arm == GRID_OFF:
-        if grey != 0:
-            problems.append("%s arm: the bottom %d rows still hold %d grey pixel(s) with the grid"
-                            " switched off - the grey cell has to drop to 0" % (GRID_OFF, FLOOR_BAND, grey))
-        for name, value in sorted(hues.items()):
-            if value < limits["hue"]:
-                problems.append("%s arm: the %s axis reaches the picture with %d pixel(s) - switching"
-                                " the grid off may not take an axis with it" % (GRID_OFF, name, value))
-    elif arm == AXES_OFF:
-        for name, value in sorted(hues.items()):
-            if value != 0:
-                problems.append("%s arm: the %s cell still holds %d pixel(s) with the axes switched"
-                                " off - it has to drop to 0" % (AXES_OFF, name, value))
-        if grey < limits["grey"]:
-            problems.append("%s arm: the bottom %d rows hold %d grey pixel(s) - switching the axes off"
-                            " may not take the grid with it" % (AXES_OFF, FLOOR_BAND, grey))
-    elif arm == BOTH_OFF:
-        for name, value in sorted(list(hues.items()) + [("grey", grey)]):
-            if value != 0:
-                problems.append("%s arm: the %s cell still holds %d pixel(s) with both switches off"
-                                % (BOTH_OFF, name, value))
-    elif arm == NO_PIXEL_EXPECTATION:
-        problems.append("%s: this arm carries no pixel expectation, so nothing was judged here" % arm)
-    return problems
-
-
-def reading_line(arm, readings):
-    return ("[T154-display] %s: red-dominant=%d green-dominant=%d blue-dominant=%d"
-            % (arm, readings["red"], readings["green"], readings["blue"]))
-
-
-def grey_line(arm, readings):
-    return ("[T154-display] %s: grey pixel(s) in the bottom %d rows: %d"
-            % (arm, FLOOR_BAND, readings["grey"]))
 
 
 def switch_reading(answer):
@@ -267,18 +178,12 @@ class TheTwoParameterTablesTest(unittest.TestCase):
         cls.faces = operator_face()
         print("[T154-face] the exit reports %d operator(s)" % len(cls.faces))
 
-    def test_the_exit_reports_both_names(self):
-        for name in ("render_display", "render_frame"):
-            with self.subTest(operator=name):
-                self.assertIn(name, self.faces,
-                              "the machine-readable exit does not report %s at all" % name)
+    def test_the_exit_reports_the_session_name(self):
+        self.assertIn("render_display", self.faces,
+                      "the machine-readable exit does not report render_display at all")
 
     def test_the_display_table_is_the_one_this_ticket_promises(self):
         problems = face_problems(self.faces, "render_display")
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_headless_pins_are_the_same_three_names(self):
-        problems = face_problems(self.faces, "render_frame")
         self.assertEqual(problems, [], "\n".join(problems))
 
 
@@ -364,79 +269,3 @@ class TheSwitchesOnTheSessionTest(unittest.TestCase):
                          % (before, after, len(presses)))
 
 
-class TheTwoArmsOfOneHeadlessCommandTest(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        cls.arms = {
-            DEFAULT_ARM: {},
-            "explicit-on": {"gizmo": "on", "grid": "on", "axes": "on"},
-            GRID_OFF: {"grid": "off"},
-            AXES_OFF: {"axes": "off"},
-            BOTH_OFF: {"grid": "off", "axes": "off"},
-            GIZMO_OFF: {"gizmo": "off"},
-        }
-        cls.files = {}
-        cls.procs = {}
-        cls.readings = {}
-        for arm, pins in sorted(cls.arms.items()):
-            target = os.path.join(fresh_dir(arm), "frame.png")
-            argv = ["render_frame", "--model", fixture(OVERLAY_MODEL),
-                    "--motion", fixture(OVERLAY_MOTION, ".vmd"), "--frame", str(FRAME),
-                    "--output", target]
-            argv += ["--%s=%s" % (name, value) for name, value in sorted(pins.items())]
-            cls.files[arm] = target
-            cls.procs[arm] = run_cli(*argv)
-            cls.readings[arm] = None
-            if cls.procs[arm].returncode == 0 and os.path.isfile(target):
-                cls.readings[arm] = overlay_readings(png_pixels(target))
-                print(reading_line(arm, cls.readings[arm]))
-                print(grey_line(arm, cls.readings[arm]))
-
-    def test_every_arm_wrote_its_picture(self):
-        for arm in sorted(self.arms):
-            with self.subTest(arm=arm):
-                proc = self.procs[arm]
-                self.assertEqual(proc.returncode, 0,
-                                 "the %s arm did not run:\n%s%s"
-                                 % (arm, proc.stdout or "", proc.stderr or ""))
-                self.assertTrue(os.path.isfile(self.files[arm]),
-                                "the %s arm wrote no picture:\n%s%s"
-                                % (arm, self.files[arm], proc.stderr or ""))
-
-    def test_each_arm_reads_the_way_its_switches_say(self):
-        expected = {DEFAULT_ARM: DEFAULT_ARM,
-                    "explicit-on": DEFAULT_ARM,
-                    GRID_OFF: GRID_OFF,
-                    AXES_OFF: AXES_OFF,
-                    BOTH_OFF: BOTH_OFF}
-        for arm, judged in sorted(expected.items()):
-            with self.subTest(arm=arm):
-                problems = overlay_problems(self.readings.get(arm), judged)
-                self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_naming_nothing_and_naming_all_three_ons_write_the_same_bytes(self):
-        default = self.files[DEFAULT_ARM]
-        explicit = self.files["explicit-on"]
-        self.assertTrue(os.path.isfile(default) and os.path.isfile(explicit),
-                        "one of the two arms wrote nothing")
-        self.assertEqual(sha256_of(default), sha256_of(explicit),
-                         "an arm that names all three switches on and an arm that names none of them"
-                         " wrote two different files: not naming a switch does not mean the"
-                         " declaration's own default")
-        self.assertEqual(png_pixels(default), png_pixels(explicit),
-                         "the two arms decoded to different pixels, so byte equality would be buying"
-                         " determinism of nothing")
-
-    # 手柄的像素臂欠票 07（这一版 cpu 渲染器没有手柄几何）：这里只判面，不断言"关掉手柄图不变"
-    # —— 那条断言在票 07 加上手柄几何之后会假红。
-    def test_the_handle_switch_is_accepted_and_its_pixels_are_left_to_its_own_ticket(self):
-        self.assertEqual(self.procs[GIZMO_OFF].returncode, 0,
-                         "the gizmo pin was refused:\n%s%s"
-                         % (self.procs[GIZMO_OFF].stdout or "", self.procs[GIZMO_OFF].stderr or ""))
-        self.assertIsNotNone(self.readings[GIZMO_OFF],
-                             "the gizmo arm wrote no picture of its own")
-
-
-if __name__ == "__main__":
-    unittest.main(verbosity=2)

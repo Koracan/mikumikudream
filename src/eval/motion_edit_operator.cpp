@@ -1,17 +1,8 @@
 #include "eval/ik_cli_text.h"
 #include "eval/motion_edit.h"
-#include "eval/skeleton_evaluator.h"
-#include "eval/vmd_draft.h"
-#include "io/pmx_reader.h"
-#include "io/text_encoding.h"
-#include "io/vmd_file.h"
-#include "io/vmd_reader.h"
 #include "operators/registry.h"
 
-#include <cstdint>
 #include <cstdio>
-#include <filesystem>
-#include <fstream>
 #include <string>
 #include <vector>
 
@@ -25,32 +16,7 @@ OperatorResult fail(const std::string &message) {
     return result;
 }
 
-bool read_binary_file(const std::string &path, std::vector<std::uint8_t> &out, std::string &error) {
-    std::ifstream file(std::filesystem::path(io::utf8_to_wide(path)), std::ios::binary);
-    if (!file) {
-        error = "cannot open for reading: " + path;
-        return false;
-    }
-    file.seekg(0, std::ios::end);
-    const std::streamoff size = file.tellg();
-    file.seekg(0, std::ios::beg);
-    if (size < 0) {
-        error = "cannot measure the size of " + path;
-        return false;
-    }
-    out.resize(static_cast<std::size_t>(size));
-    if (size > 0)
-        file.read(reinterpret_cast<char *>(out.data()), size);
-    if (!file) {
-        error = "read failed: " + path;
-        return false;
-    }
-    return true;
-}
-
 struct EditRequest {
-    bool has_model = false, has_motion = false, has_output = false;
-    std::string model_path, motion_path, output_path;
     bool has_bone = false, has_frame = false;
     std::string bone;
     FrameIndex frame = 0;
@@ -69,18 +35,6 @@ const std::string *present(const Params &params, const char *key) {
 
 bool parse_edit_request(BoneKeyEditKind kind, const Params &params, EditRequest &out, std::string &error) {
     const std::string op = bone_key_edit_operator_name(kind);
-    if (const std::string *value = present(params, "model")) {
-        out.has_model = true;
-        out.model_path = *value;
-    }
-    if (const std::string *value = present(params, "motion")) {
-        out.has_motion = true;
-        out.motion_path = *value;
-    }
-    if (const std::string *value = present(params, "output")) {
-        out.has_output = true;
-        out.output_path = *value;
-    }
     if (const std::string *value = present(params, "bone")) {
         out.has_bone = true;
         out.bone = *value;
@@ -141,7 +95,7 @@ std::string not_accepted_by_the_interactive_entry(const std::string &op, const P
     return {};
 }
 
-std::string motion_set_key_flag_scope_error(const Params &params, const Way way) {
+std::string motion_set_key_flag_scope_error(const Params &params, const Way) {
     const bool has_translation = present(params, "translation") != nullptr;
     const bool has_rotation = present(params, "rotation") != nullptr;
     if (!has_translation && !has_rotation) {
@@ -150,15 +104,7 @@ std::string motion_set_key_flag_scope_error(const Params &params, const Way way)
                "the green exit code would then be read as an edit that never happened. Pass --translation x,y,z and/or "
                "--rotation x,y,z,w. The CLI exits 2: rc is the judgement, not 'the run finished'.";
     }
-    if (way != Way::Invoke)
-        return {};
-    return not_accepted_by_the_interactive_entry(bone_key_edit_operator_name(BoneKeyEditKind::Set), params);
-}
-
-std::string motion_delete_key_flag_scope_error(const Params &params, const Way way) {
-    if (way != Way::Invoke)
-        return {};
-    return not_accepted_by_the_interactive_entry(bone_key_edit_operator_name(BoneKeyEditKind::Delete), params);
+    return {};
 }
 
 std::string motion_restore_record_flag_scope_error(const Params &params, const Way way) {
@@ -167,36 +113,10 @@ std::string motion_restore_record_flag_scope_error(const Params &params, const W
     return not_accepted_by_the_interactive_entry(kMotionRestoreRecordOperatorName, params);
 }
 
-std::string text_vec4(const Vec4 &v) {
-    char buffer[160];
-    std::snprintf(buffer, sizeof(buffer), "%.9g,%.9g,%.9g,%.9g", static_cast<double>(v.x), static_cast<double>(v.y),
-                  static_cast<double>(v.z), static_cast<double>(v.w));
-    return buffer;
-}
-
-std::string text_vec3(const Vec3 &v) {
-    char buffer[128];
-    std::snprintf(buffer, sizeof(buffer), "%.9g,%.9g,%.9g", static_cast<double>(v.x), static_cast<double>(v.y),
-                  static_cast<double>(v.z));
-    return buffer;
-}
-
 std::string text_float(float value) {
     char buffer[40];
     std::snprintf(buffer, sizeof(buffer), "%.9g", static_cast<double>(value));
     return buffer;
-}
-
-std::string text_mat4(const Mat4 &m) {
-    std::string text;
-    char buffer[64];
-    for (int i = 0; i < 16; i++) {
-        if (i != 0)
-            text += ",";
-        std::snprintf(buffer, sizeof(buffer), "%.9g", static_cast<double>(m.m[i]));
-        text += buffer;
-    }
-    return text;
 }
 
 //   这一条借了会话写回编辑数据：它自己不落账，由会话记下这一次调用做了什么（一次调用一行账的唯一判词
@@ -261,173 +181,6 @@ OperatorResult run_motion_edit_invoke(BoneKeyEditKind kind, const Params &params
     return answer;
 }
 
-OperatorResult run_motion_edit_execute(BoneKeyEditKind kind, const Params &params) {
-    OperatorResult result;
-    const std::string op = bone_key_edit_operator_name(kind);
-    EditRequest request;
-    std::string error;
-    if (!parse_edit_request(kind, params, request, error))
-        return fail(error);
-
-    if (!request.has_model || !request.has_motion || !request.has_output) {
-        std::string missing;
-        if (!request.has_model)
-            missing += " --model <pmx>";
-        if (!request.has_motion)
-            missing += " --motion <vmd>";
-        if (!request.has_output)
-            missing += " --output <vmd>";
-        return fail(op + ": the headless entry needs" + missing +
-                    " (the interactive entry takes the model and the motion from the session and leaves saving to "
-                    "the host, which is why these three cannot be 'required' in the shared parameter table); "
-                    "nothing was written");
-    }
-
-    std::vector<std::uint8_t> source_bytes;
-    if (!read_binary_file(request.motion_path, source_bytes, error)) {
-        return fail(op + ": cannot read the source motion '" + request.motion_path + "': " + error);
-    }
-    ModelInstance model;
-    Motion camera_motion;
-    LoadStats load_stats;
-    MotionLoadStats motion_stats;
-    if (!load_model_file(request.model_path, model, error, &load_stats)) {
-        return fail(op + ": cannot read model '" + request.model_path + "': " + error);
-    }
-    if (!load_motion_file(request.motion_path, model, camera_motion, error, &motion_stats)) {
-        return fail(op + ": cannot read motion '" + request.motion_path + "': " + error);
-    }
-    for (const SceneWarning &warning : model.warnings) {
-        result.log.push_back(log_line(LogLevel::Warn, warning.code + ": " + warning.message));
-    }
-
-    const MotionReproduction carrier = reproduce_motion(model, camera_motion, source_bytes, UnkeyedPlacement::Anchored);
-    if (!carrier.ok)
-        return fail(op + ": cannot re-encode the source motion: " + carrier.error);
-    for (const std::string &text : carrier.warnings)
-        result.log.push_back(log_line(LogLevel::Warn, "vmd: " + text));
-    if (!carrier.matches_source) {
-        char buffer[1024];
-        std::snprintf(buffer, sizeof(buffer),
-                      "%s: motion_edit.source_not_reproducible: re-encoding the source motion WITHOUT any edit gives "
-                      "%zu bytes against the source file's %zu, and the first difference is at byte %zu. This operator "
-                      "promises that ONLY the record(s) you name change (the zero-overhead export surface and "
-                      "the byte for byte discipline), so it refuses instead of reordering keys, rewriting "
-                      "interpolation blocks or dropping a section behind your back. Typical causes: a light or self "
-                      "shadow section (the internal motion has no channel for them), an IK section whose 'visible' "
-                      "byte is not 0/1, or a file whose record order the internal representation cannot carry "
-                      "(vmd.file_order_unavailable). collapse refuses the same files with the same judgement",
-                      op.c_str(), carrier.bytes.size(), source_bytes.size(), carrier.first_difference);
-        return fail(buffer);
-    }
-    {
-        char buffer[512];
-        std::snprintf(buffer, sizeof(buffer),
-                      "motion_edit.carrier: re_encoded=%zu bytes source=%zu bytes identical=true (the untouched "
-                      "records are the source file's own bytes -- verified, not assumed)",
-                      carrier.bytes.size(), source_bytes.size());
-        result.log.push_back(log_line(LogLevel::Info, buffer));
-    }
-
-    Scene scene;
-    scene.timeline.start = 0;
-    scene.timeline.end = model.motion.max_frame;
-    scene.timeline.fps = kTimelineFPS;
-    scene.models.push_back(std::move(model));
-    InteractionContext ctx;
-    ctx.scene = &scene;
-    ctx.active_model = 0;
-    ctx.frame = request.frame;
-    ctx.journal = nullptr;
-
-    SkeletonEvaluator evaluator(nullptr, 1, std::string());
-    const BoneIndex bone = scene.models[0].skeleton().find(request.bone);
-    BonePose before_pose;
-    bool have_before = false;
-    if (bone >= 0) {
-        evaluator.evaluate(scene, request.frame);
-        for (const EvalWarning &warning : evaluator.warnings()) {
-            result.log.push_back(log_line(LogLevel::Warn, warning.code + ": " + warning.message));
-        }
-        before_pose = evaluator.results()[0].bones[static_cast<std::size_t>(bone)];
-        have_before = true;
-    }
-
-    BoneKeyEdit edit;
-    edit.model = 0;
-    edit.bone = request.bone;
-    edit.frame = request.frame;
-    edit.has_translation = request.has_translation;
-    edit.translation = request.translation;
-    edit.has_rotation = request.has_rotation;
-    edit.rotation = request.rotation;
-
-    const EditOutcome outcome = apply_bone_key_edit(ctx, kind, edit);
-    if (!outcome.ok)
-        return fail(outcome.message);
-    result.changed_edit_data = outcome.changed;
-
-    if (have_before && outcome.changed) {
-        evaluator.evaluate(scene, request.frame);
-        const BonePose after_pose = evaluator.results()[0].bones[static_cast<std::size_t>(bone)];
-        const bool pose_changed = text_mat4(before_pose.world) != text_mat4(after_pose.world);
-        result.log.push_back(log_line(
-            LogLevel::Info,
-            "motion_edit.eval: frame=" + std::to_string(request.frame) + " bone='" + request.bone +
-                "' idx=" + std::to_string(bone) + " kind=" +
-                (outcome.removed() ? "removed" : (outcome.inserted() ? "added" : "changed")) + " anim_rotate=(" +
-                text_vec4(Vec4{before_pose.anim_rotate.x, before_pose.anim_rotate.y, before_pose.anim_rotate.z,
-                               before_pose.anim_rotate.w}) +
-                ") -> (" +
-                text_vec4(Vec4{after_pose.anim_rotate.x, after_pose.anim_rotate.y, after_pose.anim_rotate.z,
-                               after_pose.anim_rotate.w}) +
-                ") anim_translate=(" + text_vec3(before_pose.anim_translate) + ") -> (" +
-                text_vec3(after_pose.anim_translate) + ") world=(" + text_mat4(before_pose.world) + ") -> (" +
-                text_mat4(after_pose.world) + ") pose_changed=" + (pose_changed ? "true" : "false")));
-    }
-    if (!outcome.changed) {
-        result.log.push_back(log_line(
-            LogLevel::Warn, op + ".unchanged: bone '" + request.bone + "' frame " + std::to_string(request.frame) +
-                                " already had exactly these values; the "
-                                "output is the source file's own bytes and no edit was recorded"));
-    } else {
-        result.log.push_back(log_line(
-            LogLevel::Info, op + ": bone='" + request.bone + "' frame=" + std::to_string(request.frame) + " kind=" +
-                                (outcome.removed() ? "removed" : (outcome.inserted() ? "added" : "changed"))));
-    }
-    if (request.has_rotation) {
-        const std::string warning = rotation_norm_warning(request.rotation);
-        if (!warning.empty())
-            result.log.push_back(log_line(LogLevel::Warn, warning));
-    }
-    if (!outcome.note.empty())
-        result.log.push_back(log_line(LogLevel::Info, outcome.note));
-
-    const std::string stale = stale_max_frame_warning(scene.models[0].motion, camera_motion);
-    if (!stale.empty())
-        result.log.push_back(log_line(LogLevel::Warn, stale));
-
-    const VmdDraft draft = draft_from_motion(scene.models[0], camera_motion, UnkeyedPlacement::Anchored);
-    std::string write_error;
-    std::vector<std::string> write_warnings;
-    if (!io::write_vmd(request.output_path, draft.to_vmd_file(), &write_error, &write_warnings)) {
-        return fail(op + ": cannot write '" + request.output_path + "': " + write_error);
-    }
-    for (const std::string &text : write_warnings)
-        result.log.push_back(log_line(LogLevel::Warn, "vmd: " + text));
-
-    const io::VmdFile written = draft.to_vmd_file();
-    char summary[512];
-    std::snprintf(summary, sizeof(summary),
-                  "%s: bone='%s' frame=%d kind=%s bone_keys=%zu morph_keys=%zu camera_keys=%zu ik_frames=%zu -> '%s'",
-                  op.c_str(), request.bone.c_str(), static_cast<int>(request.frame),
-                  outcome.removed() ? "removed" : (outcome.inserted() ? "added" : "changed"), written.bone_keys.size(),
-                  written.morph_keys.size(), written.camera_keys.size(), written.ik_keys.size(),
-                  request.output_path.c_str());
-    result.log.push_back(log_line(LogLevel::Ok, summary));
-    return result;
-}
-
 OperatorResult run_motion_restore_invoke_here(const Params &params, InteractionContext &ctx) {
     OperatorResult result;
     const std::string op = kMotionRestoreRecordOperatorName;
@@ -489,33 +242,23 @@ OperatorResult run_motion_restore_invoke(const Params &params, InteractionContex
 }
 
 Operator make_motion_set_key_operator() {
-    Operator op{"motion_set_key", {kWayExecute | kWayInvoke, true, false, OperatorVisibility::Visible, false}};
+    Operator op{"motion_set_key", {kWayInvoke, true, false, OperatorVisibility::Visible, false}};
     op.summary = "insert or replace one bone key at (--bone, --frame), leaving every other key untouched";
     op.params = {
-        {"model", false,
-         "PMX/PMD file to read: needed to name an unknown bone and to evaluate the pose. Required on the command line; the window takes the model from the session",
-         "", ParamType::Text, kWayExecute},
-        {"motion", false,
-         "the source VMD motion. Required on the command line; the window takes the motion from the session", "",
-         ParamType::Text, kWayExecute},
-        {"output", false,
-         "write the edited motion here. Required on the command line; the window leaves saving to the host", "",
-         ParamType::Text, kWayExecute},
-        {"bone", true, "the bone name, matched the way MMD matches it", "", ParamType::Text, kWayExecute | kWayInvoke},
+        {"bone", true, "the bone name, matched the way MMD matches it", "", ParamType::Text, kWayInvoke},
         {"frame", true,
          "the frame to key: any non-negative frame below the absurd bound. A frame past the motion's last key"
          " extends the motion there, and the session recomputes the motion's end after the write",
-         "", ParamType::Integer, kWayExecute | kWayInvoke},
+         "", ParamType::Integer, kWayInvoke},
         {"translation", false,
          "x,y,z in MMD units, written exactly as given. On an existing key only this part changes; on a new key the rotation is taken from the motion's value at that frame",
-         "", ParamType::Numbers, kWayExecute | kWayInvoke},
+         "", ParamType::Numbers, kWayInvoke},
         {"rotation", false,
          "x,y,z,w quaternion in VMD order, written exactly as given: a degenerate quaternion is refused and one that is not unit length is only warned about. On a new key the translation is taken from the motion's value at that frame. A bone whose rotation comes from the model's own IK at that frame is refused: key the IK bone's handle instead, or fold the segment into plain FK",
-         "", ParamType::Numbers, kWayExecute | kWayInvoke},
+         "", ParamType::Numbers, kWayInvoke},
     };
     op.rules_of_the_way = motion_set_key_flag_scope_error;
     op.context_requirements = kNeedsWindow | kNeedsSession;
-    op.execute = [](const Params &params) { return run_motion_edit_execute(BoneKeyEditKind::Set, params); };
     op.invoke = [](const Params &params, InteractionContext &ctx) {
         return run_motion_edit_invoke(BoneKeyEditKind::Set, params, ctx);
     };
@@ -523,27 +266,16 @@ Operator make_motion_set_key_operator() {
 }
 
 Operator make_motion_delete_key_operator() {
-    Operator op{"motion_delete_key", {kWayExecute | kWayInvoke, true, false, OperatorVisibility::Visible, false}};
+    Operator op{"motion_delete_key", {kWayInvoke, true, false, OperatorVisibility::Visible, false}};
     op.summary = "delete one bone key at (--bone, --frame), leaving every other key untouched";
     op.params = {
-        {"model", false,
-         "PMX/PMD file to read. Required on the command line; the window takes the model from the session", "",
-         ParamType::Text, kWayExecute},
-        {"motion", false,
-         "the source VMD motion. Required on the command line; the window takes the motion from the session", "",
-         ParamType::Text, kWayExecute},
-        {"output", false,
-         "write the edited motion here. Required on the command line; the window leaves saving to the host", "",
-         ParamType::Text, kWayExecute},
-        {"bone", true, "the bone name, matched the way MMD matches it", "", ParamType::Text, kWayExecute | kWayInvoke},
+        {"bone", true, "the bone name, matched the way MMD matches it", "", ParamType::Text, kWayInvoke},
         {"frame", true,
          "the frame whose key is deleted (a non-negative frame below the absurd bound; deleting the last key"
          " shrinks the motion's end, and the session recomputes it after the write)",
-         "", ParamType::Integer, kWayExecute | kWayInvoke},
+         "", ParamType::Integer, kWayInvoke},
     };
-    op.rules_of_the_way = motion_delete_key_flag_scope_error;
     op.context_requirements = kNeedsWindow | kNeedsSession;
-    op.execute = [](const Params &params) { return run_motion_edit_execute(BoneKeyEditKind::Delete, params); };
     op.invoke = [](const Params &params, InteractionContext &ctx) {
         return run_motion_edit_invoke(BoneKeyEditKind::Delete, params, ctx);
     };

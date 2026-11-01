@@ -12,13 +12,6 @@ add_executable(session_state_shape_test "${CMAKE_SOURCE_DIR}/tests/test_123_sess
 mmdm_apply_common_settings(session_state_shape_test)
 target_link_libraries(session_state_shape_test PRIVATE mmdm_session)
 
-add_executable(motion_edit_invoke_identity_test "${CMAKE_SOURCE_DIR}/tests/test_32_invoke_identity.cpp"
-  "${CMAKE_SOURCE_DIR}/src/cli/interface_layer_operators.cpp"
-  "${CMAKE_SOURCE_DIR}/src/cli/interface_layer_renderers.cpp"
-  "${CMAKE_SOURCE_DIR}/src/cli/interface_layer_image_decoder.cpp")
-mmdm_apply_common_settings(motion_edit_invoke_identity_test)
-target_link_libraries(motion_edit_invoke_identity_test PRIVATE mmdm_operators mmdm_eval mmdm_session)
-
 get_property(MMDM_MODULE_LIBS GLOBAL PROPERTY MMDM_MODULE_LIBS)
 set(MMDM_T122_LIBS mmdm_operators ${MMDM_MODULE_LIBS} mmdm_session)
 add_executable(operator_answer_carries_data_test

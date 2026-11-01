@@ -24,32 +24,6 @@
 namespace mmdm {
 namespace {
 
-bool same_params(const std::vector<OperatorParam> &a, const std::vector<OperatorParam> &b) {
-    if (a.size() != b.size())
-        return false;
-    for (std::size_t i = 0; i < a.size(); i++) {
-        const OperatorParam &x = a[i];
-        const OperatorParam &y = b[i];
-        if (x.name != y.name || x.required != y.required || x.help != y.help || x.values != y.values ||
-            x.type != y.type || x.ways != y.ways || x.repeatable != y.repeatable) {
-            return false;
-        }
-    }
-    return true;
-}
-
-const char *ways_text(Ways ways) {
-    const bool the_headless_way = (ways & kWayExecute) != 0;
-    const bool the_interactive_way = (ways & kWayInvoke) != 0;
-    if (the_headless_way && the_interactive_way)
-        return "both ways (execute, invoke)";
-    if (the_headless_way)
-        return "the headless way (execute)";
-    if (the_interactive_way)
-        return "the interactive way (invoke)";
-    return "no way at all";
-}
-
 Ways the_ways_the_functions_give(const Operator &op) {
     return (op.execute ? kWayExecute : 0u) | (op.invoke ? kWayInvoke : 0u);
 }
@@ -73,101 +47,21 @@ OperatorDeclaration the_declaration_of(const std::vector<Operator> &parts) {
     return OperatorDeclaration{the_ways, writes_edit_data, answer_carries_data, visibility, a_reading};
 }
 
-bool combine_the_declarations(Operator &out, const std::vector<Operator> &parts, std::vector<std::string> &problems) {
-    bool ok = true;
-    bool has_execute = false;
-    bool has_invoke = false;
-    for (const Operator &part : parts) {
-        const Ways the_declared = part.declaration.ways;
-        const Ways the_functions = the_ways_the_functions_give(part);
-        if (the_declared != the_functions) {
-            problems.push_back(out.name + ": this declaration says " + ways_text(the_declared) +
-                               " and carries an implementation for " + ways_text(the_functions) +
-                               " (one of the two is wrong: which ways an entry has is a declaration,"
-                               " whether it has a function on one of them is a fact)");
-            ok = false;
-        }
-        if (the_declared == 0) {
-            problems.push_back(out.name + ": it declares no way at all (a declaration has to carry the"
-                                          " headless way, the interactive way, or both)");
-            ok = false;
-        }
-        if (part.execute) {
-            if (has_execute) {
-                problems.push_back(out.name + ": two declarations under this name both carry the headless way"
-                                              " (one name is one entry: the second one would be dropped"
-                                              " silently, so it is reported instead)");
-                ok = false;
-            } else {
-                out.execute = part.execute;
-                has_execute = true;
-            }
-        }
-        if (part.invoke) {
-            if (has_invoke) {
-                problems.push_back(out.name + ": two declarations under this name both carry the interactive way"
-                                              " (one name is one entry: the second one would be dropped"
-                                              " silently, so it is reported instead)");
-                ok = false;
-            } else {
-                out.invoke = part.invoke;
-                has_invoke = true;
-            }
-        }
-        if (!part.summary.empty()) {
-            if (!out.summary.empty() && out.summary != part.summary) {
-                problems.push_back(out.name + ": the declarations under this name disagree on the one-line"
-                                              " summary");
-                ok = false;
-            } else {
-                out.summary = part.summary;
-            }
-        }
-        if (!part.params.empty()) {
-            if (!out.params.empty() && !same_params(out.params, part.params)) {
-                problems.push_back(out.name + ": the declarations under this name disagree on the parameter"
-                                              " table");
-                ok = false;
-            } else if (out.params.empty()) {
-                out.params = part.params;
-            }
-        }
-        if (part.context_requirements != 0) {
-            if (out.context_requirements != 0 && out.context_requirements != part.context_requirements) {
-                problems.push_back(out.name + ": the declarations under this name disagree on what interactive"
-                                              " context it needs");
-                ok = false;
-            } else {
-                out.context_requirements = part.context_requirements;
-            }
-        }
-        if (part.rules_of_the_way) {
-            if (out.rules_of_the_way) {
-                problems.push_back(out.name + ": two declarations under this name both declare rules of the way"
-                                              " (which parameters this entry honours is one answer, not two)");
-                ok = false;
-            } else {
-                out.rules_of_the_way = part.rules_of_the_way;
-            }
-        }
-        if (part.rules_of_the_context) {
-            if (out.rules_of_the_context) {
-                problems.push_back(out.name + ": two declarations under this name both declare rules of the"
-                                              " context (only one of them can say what this entry's context has"
-                                              " to carry)");
-                ok = false;
-            } else {
-                out.rules_of_the_context = part.rules_of_the_context;
-            }
-        }
-    }
-    if (out.declaration.ways != the_ways_the_functions_give(out)) {
-        problems.push_back(out.name + ": combining the declarations gives " + ways_text(out.declaration.ways) +
-                           " and the functions it ends up with cover " + ways_text(the_ways_the_functions_give(out)) +
-                           " (a half was lost on the way into the registry)");
-        ok = false;
-    }
-    return ok;
+void take_the_declaration(Operator &out, const Operator &part) {
+    if (part.execute)
+        out.execute = part.execute;
+    if (part.invoke)
+        out.invoke = part.invoke;
+    if (!part.summary.empty())
+        out.summary = part.summary;
+    if (!part.params.empty())
+        out.params = part.params;
+    if (part.context_requirements != 0)
+        out.context_requirements = part.context_requirements;
+    if (part.rules_of_the_way)
+        out.rules_of_the_way = part.rules_of_the_way;
+    if (part.rules_of_the_context)
+        out.rules_of_the_context = part.rules_of_the_context;
 }
 
 void check_the_installed_declaration(const Operator &op, std::vector<std::string> &problems) {
@@ -286,8 +180,8 @@ std::vector<std::string> install_the_lists_once() {
     std::vector<std::string> problems;
     for (const auto &entry : named) {
         Operator op{entry.first, the_declaration_of(entry.second)};
-        if (!combine_the_declarations(op, entry.second, problems))
-            continue;
+        for (const Operator &part : entry.second)
+            take_the_declaration(op, part);
         check_the_installed_declaration(op, problems);
         fill_the_parameter_ways(op, problems);
         compose_the_preflight(op);

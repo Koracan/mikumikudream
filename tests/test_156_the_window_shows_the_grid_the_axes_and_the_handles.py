@@ -40,8 +40,9 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 from control_port_support import window_environment  # noqa: E402
-from test_13_gui_shell import text_of  # noqa: E402
-from test_152_one_command_one_png import fixture, gui_environment, png_pixels, run_cli  # noqa: E402
+from test_13_gui_shell import gui_environment, text_of  # noqa: E402
+from test_28_gui_screenshot import png_pixels  # noqa: E402
+from png_reading_support import fixture  # noqa: E402
 
 from door_support import door  # noqa: E402
 from test_70_atomic_bake_products import one_call, script_path, script_source  # noqa: E402
@@ -71,7 +72,6 @@ HANDLE_REACH = HANDLE_LENGTH + HANDLE_TOLERANCE
 HANDLE_NEAR = HANDLE_TOLERANCE  # 手柄的起点就在骨骼像素上：这么近才算它
 MIN_HANDLE_REACH = 0.8 * HANDLE_LENGTH
 # 两臂的位置：相对各自画面的中心、除以各自画面的高，容差 2%（今天量到的差是 0.14%）。
-SAME_PLACE_TOLERANCE = 0.02
 
 
 def shot_path(name):
@@ -204,25 +204,6 @@ def handles_near(picture, viewport, pixel, reach=HANDLE_REACH):
     return near, far, count
 
 
-def drawing_box(picture, viewport):
-    """模型那一片（不是背景的像素）的外框；一片都没有时是 None。"""
-    span_w, span_h, _left, _top = viewport
-    left = right = top = bottom = None
-    for x, y, colour in pixels_in(picture, viewport):
-        if colour == BACKGROUND:
-            continue
-        left = x if left is None else min(left, x)
-        right = x if right is None else max(right, x)
-        top = y if top is None else min(top, y)
-        bottom = y if bottom is None else max(bottom, y)
-    if left is None:
-        return None
-    return {"left": (left - span_w / 2.0) / span_h,
-            "top": (top - span_h / 2.0) / span_h,
-            "bottom": (bottom - span_h / 2.0) / span_h,
-            "tall": (bottom - top + 1) / span_h}
-
-
 def grid_problems(label, with_grid, without_grid):
     """网格：开的那一臂有灰格，关的那一臂没有。"""
     if with_grid["grey"] < MIN_GRID_PIXELS:
@@ -289,23 +270,6 @@ def handle_problems(label, with_handle, without_handle):
                         " picture"
                         % (label, off_count, HANDLE_REACH, MAX_STRAY_HUES,
                            "nowhere" if off_far is None else "%.1f pixels" % off_far))
-    return problems
-
-
-def same_place_problems(label, window, headless, tolerance=SAME_PLACE_TOLERANCE):
-    """窗口那一份与无头那一份把同一帧画在同一块地方（位置，不判逐点相等）。"""
-    if window is None or headless is None:
-        return ["%s: one of the two arms drew nothing but the background (%s / %s), so where they drew"
-                " cannot be compared" % (label, "window: empty" if window is None else "window: drawn",
-                                         "headless: empty" if headless is None else "headless: drawn")]
-    problems = []
-    for edge in ("left", "top", "bottom", "tall"):
-        apart = abs(window[edge] - headless[edge])
-        if apart > tolerance:
-            problems.append("%s: the %s of what was drawn, in units of the frame height, is %.4f in the"
-                            " window and %.4f in the headless arm (%.4f apart, allowed %.2f): the same frame"
-                            " lands in a different place on the two paths"
-                            % (label, edge, window[edge], headless[edge], apart, tolerance))
     return problems
 
 
@@ -409,43 +373,6 @@ class TheHandleSitsOnTheSelectedBonesPixelTest(unittest.TestCase):
                                    self.readings["handles-off"])
         problems += handle_problems("the window run, rotate", self.readings["handles-rotate"],
                                     self.readings["handles-off"])
-        self.assertEqual(problems, [], "\n".join(problems))
-
-
-class TheWindowAndTheHeadlessArmDrawItInTheSamePlaceTest(unittest.TestCase):
-    """四、同一帧、三个叠加层开关都关掉：窗口那一份与一条命令那一份把模型画在同一处。"""
-
-    @classmethod
-    def setUpClass(cls):
-        proc, target = run_python_entry("same-place",
-                                        opened(BLOCK_MODEL, BLOCK_MODEL, 0,
-                                               (one_call("render_display", gizmo="off", grid="off", axes="off"),)))
-        cls.window = {"proc": proc, "target": target}
-        cls.headless_picture = os.path.join(TMP, "same-place-headless.png")
-        cls.headless_proc = run_cli("render_frame", "--model", fixture(BLOCK_MODEL), "--motion",
-                                    fixture(BLOCK_MODEL, ".vmd"), "--frame", "0", "--gizmo", "off",
-                                    "--grid", "off", "--axes", "off", "--output",
-                                    cls.headless_picture)
-
-    def read_arms(self):
-        window = self.window
-        self.assertEqual(window["proc"].returncode, 0,
-                         "the window arm has to be green before its picture is read:\n%s"
-                         % text_of(window["proc"]))
-        self.assertEqual(self.headless_proc.returncode, 0,
-                         "the one command has to be green before its picture is read:%s%s"
-                         % (self.headless_proc.stdout or "", self.headless_proc.stderr or ""))
-        viewport = viewport_of(text_of(window["proc"]))
-        window_box = drawing_box(png_pixels(window["target"]), viewport)
-        picture = png_pixels(self.headless_picture)
-        headless_box = drawing_box(picture, (picture[0], picture[1], 0, 0))
-        return window_box, headless_box
-
-    def test_the_same_frame_lands_in_the_same_place_on_both_paths(self):
-        window_box, headless_box = self.read_arms()
-        print("[T156-same-place] window %s" % (window_box,))
-        print("[T156-same-place] headless %s" % (headless_box,))
-        problems = same_place_problems("the window and the one command", window_box, headless_box)
         self.assertEqual(problems, [], "\n".join(problems))
 
 

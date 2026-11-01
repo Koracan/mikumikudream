@@ -15,12 +15,10 @@
 * 改一格：后台宿主报 cpu；set_render_device 选 cpu 跑得过、读回来还是它；选 gpu 是具名拒绝（这一版
   没有那个渲染器）、那一格留在原处；未知名字同样是拒绝；
 * 工程文件不带它：存下来的那份 JSON 里没有这一格，重开之后读回来的仍是宿主的缺省；
-* 命令行那一版：机读出口报得出完整的并集表与两条路（九个参数各写自己的适用域）；--device gpu 是具名
-  拒绝且不留文件；三个显示开关在无头那一路收得下；会话那一路按名字拒绝只属于无头那一跑的那七个参数。
 
 像素只判同一次跑内两臂之差与背景色）：没有一处与存盘基线比。
 
-本模块只起 mmdm.exe（后台宿主与命令行那两条路），一个 mmdm_gui.exe 都不起 —— 所以它不占
+本模块只起 mmdm.exe（后台宿主那一路），一个 mmdm_gui.exe 都不起 —— 所以它不占
 tests/window_ledger.py 那一张窗口冷启预算表。
 票 18 削过：整族 TheCriterionCanGoRed（五条喂合成读数）、另一支动作那一条（与编辑器相机那一条同一事实的第二个臂）、「这条请求没动那批字节」（与「没动会话那一格」同一件坏事）、未知渲染器名与命令行未知名字（与 gpu 那一条同一个闭集拒绝）、工程重开那一格（与「工程里没有这一格」同一件坏事）、并集表里那两条反证臂。重新立的条件：相机那一格进状态读数、或渲染器的闭集进机读出口。
 票 21c：删了两条「那句拒绝里含 renderer 这个词」（会话那一路与命令行那一路各一条）——措辞不判；请求里那个值
@@ -29,7 +27,6 @@ tests/window_ledger.py 那一张窗口冷启预算表。
 import json
 import os
 import re
-import subprocess
 import sys
 import unittest
 
@@ -40,10 +37,9 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import hashing  # noqa: E402
-from api_json_support import WAYS_KEY, operator_face  # noqa: E402
 from test_28_gui_screenshot import png_ihdr, png_pixels  # noqa: E402
 #   那批灰格与它那条门槛只有一处口径（tests/test_152 的 [T152-overlays] 那一族），这里借它。
-from test_152_one_command_one_png import FLOOR_BAND, MIN_GRID_PIXELS, floor_grey  # noqa: E402
+from png_reading_support import FLOOR_BAND, MIN_GRID_PIXELS, floor_grey  # noqa: E402
 from door_support import door_script  # noqa: E402
 from control_port_support import run_code             # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
@@ -484,122 +480,6 @@ class TheProjectFileDoesNotCarryTheCellTest(unittest.TestCase):
                          "the project file carries the renderer cell, and that is a fact of this host"
                          " (which renderers it can honour), not of the project: %s"
                          % fold(json.dumps(document), 400))
-
-
-# ============================ 四、命令行那一版：并集表与那些拒绝 ============================
-
-
-def run_cli(*argv):
-    if not os.path.isfile(CLI):
-        raise AssertionError("%s is not there: %s" % (CLI, CLI_HINT))
-    return subprocess.run([CLI, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", cwd=ROOT)
-
-
-#: 那十个参数各自的适用域（票面那一张并集表：前八个只属于无头那一跑，output 与 device 两条路都用）。
-PARAM_WAYS = {
-    "model": ["execute"], "motion": ["execute"], "start": ["execute"], "frame": ["execute"],
-    "gizmo": ["execute"], "grid": ["execute"], "axes": ["execute"], "bones": ["execute"],
-    "output": ["execute", "invoke"], "device": ["execute", "invoke"],
-}
-
-
-def union_table_problems(face, expected=PARAM_WAYS):
-    """机读出口那条 render_frame：两条路 + 那张并集表逐参数对得上 -> [问题]。"""
-    entry = (face or {}).get("render_frame")
-    if entry is None:
-        return ["the machine-readable exit reports no render_frame at all (%d operator(s))"
-                % len(face or {})]
-    problems = []
-    if list(entry.get(WAYS_KEY) or []) != ["execute", "invoke"]:
-        problems.append("render_frame reports the ways %r (a session frame and a headless file are two"
-                        " ways of one name)" % (entry.get(WAYS_KEY),))
-    got = dict((str(param.get("name")), list(param.get(WAYS_KEY) or []))
-               for param in entry.get("params") or [])
-    if sorted(got) != sorted(expected):
-        problems.append("render_frame's parameter table is %r and this criterion knows %r"
-                        % (sorted(got), sorted(expected)))
-    for name in sorted(expected):
-        if name in got and got[name] != expected[name]:
-            problems.append("the parameter --%s reports the ways %r and it is honoured on %r"
-                            % (name, got[name], expected[name]))
-    return problems
-
-
-class TheMachineReadableExitReportsTheUnionTableTest(unittest.TestCase):
-    def test_the_headless_program_reports_one_name_with_ten_parameters_and_two_ways(self):
-        face = operator_face()
-        problems = union_table_problems(face)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-
-class TheSessionWayRefusesTheHeadlessParametersTest(unittest.TestCase):
-    """只属于无头那一跑的那八个参数在会话那一路按名字拒绝（框架那一档），且一个文件都不留。"""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.port = PortOnAHostWithNoWindow(label="t153-params")
-        if cls.port.port is None:
-            raise AssertionError("the background host opened no control port at all")
-        run_script(cls.port, door_script(model_path()))
-        cls.arms = {}
-        for name, value in (("model", os.path.join(FIXTURES, MODEL + ".pmx")), ("motion", "x.vmd"),
-                            ("start", "0"), ("frame", str(FRAME)), ("gizmo", "off"), ("grid", "off"),
-                            ("axes", "off"), ("bones", "off")):
-            target = out_path("must-not-be-written-%s.png" % name)
-            if os.path.isfile(target):
-                os.remove(target)
-            cls.arms[name] = (the_entry(cls.port, "render_frame",
-                                           {"output": target, name: value}), target)
-
-    @classmethod
-    def tearDownClass(cls):
-        port = getattr(cls, "port", None)
-        if port is not None:
-            port.close()
-
-    def test_each_of_them_is_refused_by_name_and_writes_nothing(self):
-        for name in sorted(self.arms):
-            answer, target = self.arms[name]
-            with self.subTest(parameter=name):
-                self.assertEqual(answer.get("exit_code"), 2,
-                                 "--%s belongs to the headless way, so the session way refuses it by"
-                                 " name (exit code 2): %s" % (name, fold(json.dumps(answer))))
-                self.assertIn("--" + name, answer_text(answer),
-                              "the refusal does not name --%s: %s"
-                              % (name, fold(answer_text(answer))))
-                self.assertFalse(os.path.isfile(target),
-                                 "a refused request wrote %s: not even half a file is allowed" % target)
-
-
-class TheHeadlessWayOnTheCommandLineTest(unittest.TestCase):
-    """命令行那一版：cpu 在、gpu 不在；三个显示开关在无头那一路上收得下。"""
-
-    def test_gpu_is_a_named_refusal_and_leaves_no_file(self):
-        target = out_path("must-not-be-written-gpu.png")
-        if os.path.isfile(target):
-            os.remove(target)
-        proc = run_cli("render_frame", "--model", os.path.join(FIXTURES, MODEL + ".pmx"),
-                       "--motion", os.path.join(FIXTURES, MOTION + ".vmd"), "--frame", str(FRAME),
-                       "--device", "gpu", "--output", target)
-        text = (proc.stdout or "") + (proc.stderr or "")
-        self.assertEqual(proc.returncode, 2,
-                         "this build carries cpu and no gpu, so choosing gpu is a refusal:\n%s" % text)
-        self.assertIn("gpu", text, "the refusal does not name the renderer it was given:\n%s" % text)
-        self.assertFalse(os.path.isfile(target), "a refused run left %s behind" % target)
-
-    def test_the_headless_way_takes_the_three_display_switches(self):
-        target = out_path("the-headless-way-with-switches.png")
-        if os.path.isfile(target):
-            os.remove(target)
-        proc = run_cli("render_frame", "--model", os.path.join(FIXTURES, MODEL + ".pmx"),
-                       "--motion", os.path.join(FIXTURES, MOTION + ".vmd"), "--frame", str(FRAME),
-                       "--gizmo", "off", "--grid", "off", "--axes", "off", "--output", target)
-        self.assertEqual(proc.returncode, 0,
-                         "the headless way has to honour the three display switches (ticket 04 judges"
-                         " the two-arm difference they make):\n%s"
-                         % ((proc.stdout or "") + (proc.stderr or "")))
-        self.assertTrue(os.path.isfile(target), "%s was not written" % target)
 
 
 # ============================ 五、反证：那些判定函数真的判得动 ============================

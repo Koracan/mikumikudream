@@ -33,7 +33,6 @@ EXE_NAME = re.compile(r"[A-Za-z0-9_.+-]+\.exe", re.IGNORECASE)
 EXTRA_LINKED_EXES = {
     "mmdm_io_selftest.exe": "the selftest exe of src/io: it does not go into the package, but it is linked by the same link edge as the shipped products",
     "motion_sampler_key_order_test.exe": "the key-order selftest exe: a selftest inside src/eval, it does not go into the package",
-    "motion_edit_invoke_identity_test.exe": "the invoke-identity selftest exe: a selftest inside src/operators, it does not go into the package",
     "session_state_shape_test.exe": "ticket 02's instrument: it links the session library (which links no Qt, ticket 04 moved the shape there) and drives the one session-state serializer, so \"the shape lives in a unit a windowless host can link\" is a link-time fact. It does not go into the package",
     "operator_answer_carries_data_test.exe": "ticket 01's instrument: it owns the operators whose answer carries the data half and drives the registry, the --api-json rendering and the Python exit end to end (it links the two front-end source files and Python, exactly like mmdm.exe). It does not go into the package",
     "python_side_cells_test.exe": "ticket 02's instrument: it links the host's three embedded-CPython source files and Python (exactly like mmdm.exe) and runs real scripts, so tests/test_380_the_python_side_grows_three_cells.py can judge the result cell, the stderr text and the interrupt fact without reading the source. It runs in the test tier only, and it does not go into the package",

@@ -346,67 +346,23 @@ const std::vector<SessionDecl> &session_decls() {
         {"dump_bones",
          {
              {"model",
-              "PMX/PMD file to read. The headless entry needs it: it reads that file and walks it through the"
-              " motion. The interactive entry takes the model from the session and only accepts this parameter"
-              " as a pin: a value that is not the model this session stands on is refused by name",
-              "", "", false, kWayExecute | kAsAPinOnTheSessionWay, ParamType::Text},
-             {"motion",
-              "VMD motion file to read (optional; without it the model stays at its rest pose). The headless"
-              " entry only: the interactive entry writes the frame this session stands on, so it refuses"
-              " --motion by name instead of ignoring it",
-              "", "", false, kWayExecute, ParamType::Text},
-             {"start",
-              "first frame to simulate from (default 0): the physics world is seeded for this frame and this"
-              " frame then advances its substeps like every other visible frame, so it means start simulating"
-              " here, not clip out a range -- to clip, evaluate 0..end and cut afterwards. How it is seeded"
-              " depends on the pre-roll: with the pre-roll on, the world is seeded at the modeling rest pose,"
-              " eased to this frame's animated pose and held for the profile's hold steps; with it off (0,0),"
-              " the world is built straight from this frame's pose with zero velocities. The headless entry"
-              " only: the interactive entry writes the one frame this session stands on, so it refuses --start"
-              " by name instead of ignoring it",
-              "", "", false, kWayExecute, ParamType::Integer},
-             {"end",
-              "last frame to write (default: the motion's last key). The headless entry only: the interactive"
-              " entry writes the one frame this session stands on, so it refuses --end by name instead of"
-              " ignoring it",
-              "", "", false, kWayExecute, ParamType::Integer},
+              "the model this session stands on, as a pin: it only accepts a value that is that model, and a"
+              " value that is not is refused by name",
+              "", "", false, kAsAPinOnTheSessionWay, ParamType::Text},
              {"output",
-              "output file (JSONL for --format json, CSV for --format csv). Both entries write it: the headless"
-              " entry writes every frame of the run, the interactive entry writes the frame this session"
-              " stands on",
-              "", "", true, kWayInvoke | kWayExecute, ParamType::Text},
-             {"format",
-              "json (the shape the interactive entry writes) or csv (the command line's other shape; any other"
-              " value is refused by name on the interactive entry)",
-              "json,csv", "json", false, kWayInvoke | kWayExecute, ParamType::Text},
-             {"profile",
-              "physics profile name or path; with it the rigid bodies and joints are advanced and the physics"
-              " bones are written back, without it the model is evaluated with FK/IK only. The headless entry"
-              " only: the interactive entry advances the physics this session has, so it refuses --profile by"
-              " name instead of ignoring it",
-              "", "", false, kWayExecute, ParamType::Text},
-             {"substeps",
-              "physics substeps per frame (default: the profile's own default -- the substep count is the"
-              " physical discretisation, so every entry point has to take the same one from the same profile);"
-              " needs a physics profile, and the value must be one that profile allows. The headless entry"
-              " only: the interactive entry takes its discretisation from the session, so it refuses --substeps"
-              " by name instead of ignoring it",
-              "", "", false, kWayExecute, ParamType::Integer},
-             {"vertices",
-              "optional: also dump per-frame skinned vertices as JSONL ({\"frame\":N,\"count\":V,\"v\":[[x,y,z],...]})."
-              " The headless entry only: the interactive entry writes the bones of the one frame it stands on,"
-              " not a vertex stream, so it refuses --vertices by name instead of ignoring it",
-              "", "", false, kWayExecute, ParamType::Text},
+              "output file (JSONL): the bones of the frame this session stands on, written by this session's"
+              " own evaluator",
+              "", "", true, kWayInvoke, ParamType::Text},
+             {"format", "json, the one shape this entry writes; any other value is refused by name", "json", "json",
+              false, kWayInvoke, ParamType::Text},
          },
-         "walk one model file through a motion and write every bone's world matrix for every frame (the"
-         " headless entry), or write the bones of the frame this session stands on, computed by this session's"
-         " own evaluator (the interactive entry):"
-         " dump_bones(model, motion, start, end, output, format, profile, substeps, vertices)",
+         "write the bones of the frame this session stands on, computed by this session's own evaluator:"
+         " dump_bones(model, output, format)",
          SessionDeclKind::Action,
          SessionDeclContext::Session,
          false,
          "",
-         SessionDeclFaceKind::TwoWays,
+         SessionDeclFaceKind::Interactive,
          OperatorVisibility::Visible,
          gui::kDumpBonesRow},
         {"set_frame",

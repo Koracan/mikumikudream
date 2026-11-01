@@ -209,18 +209,6 @@ std::string bake_flag_scope_error(const Params &params, const Way) {
     return scope_refusal("bake", ignored, advice);
 }
 
-std::string dump_bones_flag_scope_error(const Params &params, const Way way) {
-    if (way != Way::Execute)
-        return {};
-    std::vector<std::string> ignored;
-    if (has_value(params, "substeps") && !has_value(params, "profile")) {
-        ignored.push_back("--substeps (it needs --profile <name|path>: without a profile dump_bones supplies no "
-                          "PhysicsStepper, so no substep is ever taken and the dumped samples are byte-identical "
-                          "to a run without --substeps)");
-    }
-    return scope_refusal("dump_bones", ignored, "Add --profile <name|path>, or drop --substeps.");
-}
-
 std::string physics_probe_flag_scope_error(const Params &params, const Way) {
     std::vector<std::string> ignored;
     if (has_value(params, "synthetic")) {

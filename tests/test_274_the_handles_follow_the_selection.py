@@ -48,7 +48,7 @@ for _extra in (HERE, os.path.join(ROOT, "tools")):
 
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 from door_support import door  # noqa: E402
-from test_152_one_command_one_png import png_pixels  # noqa: E402
+from test_28_gui_screenshot import png_pixels  # noqa: E402
 from test_156_the_window_shows_the_grid_the_axes_and_the_handles import (  # noqa: E402
     HANDLE_LENGTH, HANDLE_REACH, bone_pixel_of, handles_near, hues_of, pixels_in, viewport_of)
 
