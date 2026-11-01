@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 导出烤好的动作仍然产出与今天逐字节相同的 VMD 与 manifest（判据取已有的那一条，不新增）
 - [ ] 装填路径不再按名字调用一条无会话算子，直接调用库函数
