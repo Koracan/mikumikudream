@@ -350,7 +350,7 @@ bool AppSession::reload_with_profile(const std::string &profile, std::string *er
         return false;
     session_generation_++;
     phase_totals_reset();
-    resident_assembly_.forget_the_batch();
+    cache_.assembly.forget_the_batch();
     const int start = session_->meta().start_frame;
     const int end = static_cast<int>(session_->timeline_end());
     const int cursor = session_->display_frame();

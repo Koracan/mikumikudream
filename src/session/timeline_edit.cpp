@@ -231,7 +231,7 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model
             }
             move_the_model_slot(leaving, landing);
             note_edit_data_may_have_changed();
-            cache_.clear();
+            frame_cache_.clear();
             frames_.clear();
             replay_watermarks_.clear();
             //   撤销一次重排之后会话该按哪一份回答：调用者站着的那一份实例（它自己也可能被这一次挪动搬走了）。
@@ -495,7 +495,7 @@ bool TimelineSession::move_the_model(int identity, std::size_t to, std::string *
     note_edit_data_may_have_changed();
     //   顺序是世界输入（一份模型的刚体属于它站的那个位置），所以世界不能再按旧的位置把那几批刚体写回模型：
     //   清掉这一帧的驻留状态，让下一次要世界的读按新的顺序重建它。
-    cache_.clear();
+    frame_cache_.clear();
     frames_.clear();
     replay_watermarks_.clear();
     if (world_starts_over())
@@ -671,7 +671,7 @@ MotionRange TimelineSession::recompute_the_range(std::size_t model, const std::s
                                                  bool the_edit_data_changed) {
     MotionRange range = recompute_the_numbers(model);
     //   What this edit could take: read before the judgement, because the judgement decides whether it is taken.
-    const std::size_t the_entries_it_could_take = cache_.size();
+    const std::size_t the_entries_it_could_take = frame_cache_.size();
     frames_.clear();
     replay_watermarks_.clear();
     //   An edit is judged only while a world stands to be kept or discarded: before the first world exists there is
@@ -697,7 +697,7 @@ MotionRange TimelineSession::recompute_the_range(std::size_t model, const std::s
     //   of every entry away -- that is what the entries' own per-model keys already say, so they stay.
     const bool the_whole_entry_goes = reaches;
     if (the_whole_entry_goes)
-        cache_.clear();
+        frame_cache_.clear();
     range.cache_entries_dropped = the_whole_entry_goes ? the_entries_it_could_take : 0;
     if (the_edit_data_changed)
         note_edit_data_may_have_changed(model);

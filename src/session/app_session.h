@@ -2,10 +2,12 @@
 
 #include "cpu_render/display_options.h"
 #include "operators/interaction_context.h"
+#include "session/app_state.h"
 #include "session/file_dialogs.h"
 #include "session/gizmo_session.h"
 #include "session/model_address.h"
 #include "session/row_model.h"
+#include "session/session_cache.h"
 #include "session/session_state.h"
 #include "session/timeline.h"
 #include "session/viewport_scene.h"
@@ -72,64 +74,6 @@ enum class AppPanel { Viewport, Timeline, Panels, Console };
 const char *app_panel_name(AppPanel panel);
 bool app_panel_from_name(const std::string &name, AppPanel *out);
 std::string app_panel_names_text(const std::string &separator);
-
-struct AppState {
-    bool has_session = false;
-    bool has_model = false;
-    bool has_motion = false;
-    std::string model_path;
-    std::string motion_path;
-    std::string model_name;
-    //   当前模型就是选择里那一格：present=false 就是"没有"，这一格自己说，不留一个并行的 bool。
-    CurrentModel current_model;
-    //   它的身份（#3 那种形式，与下标是两件事）：窗口、结构视图与读数报的是同一串。
-    std::string model_identity;
-    std::string model_reference;
-    //   场景里有几份模型：装载与追加的读数与这一格读的是同一个数（Scene::models 的大小）。
-    std::size_t instances = 0;
-    //   场景的顺序（每一份的身份，位置序）：顺序是编辑数据，所以在读数里它自己是一格，不由下标反推。
-    std::vector<std::string> model_order;
-    int frame = -1;
-    int world_frame = -1;
-    //   世界自己那一份结果旧了没有：与 world_frame 是两件事（编辑之后世界还站在那一帧，结果已经旧了）。
-    bool world_results_stale = false;
-    int start_frame = 0;
-    int end_frame = 0;
-    int load_end_frame = 0;
-    std::size_t undo_depth = 0;
-    std::size_t undo_cursor = 0;
-    int selected_bone = -1;
-    std::string selected_bone_name;
-    //   整组选中的骨（身份 = 骨的名字，按点击顺序，最后一个就是主选中）：单值那一格是它的最后一个。
-    std::vector<std::string> selected_bones;
-    //   同一组的骨下标（窗口那一侧的读者用它把身份数组翻成行身份；不进机读状态）。
-    std::vector<int> selected_bone_indices;
-    //   整组选中的形态（身份 = 形态的名字，按点击顺序，最后一个就是主选中）：与骨那一对同形。
-    std::vector<std::string> selected_morphs;
-    std::string selected_morph;
-    //   同一组的形态下标（窗口那一侧的行身份读它；不进机读状态）。
-    std::vector<int> selected_morph_indices;
-    std::size_t bones = 0;
-    //   这一份状态是第几次算出来的：会话改一次长一格，读一次不动。手里那一份过没过期靠它判。
-    long long changes = 0;
-    bool from_project = false;
-    std::string project_path;
-    std::string profile;
-    std::string profile_origin;
-    int substeps = 0;
-    double step_seconds = 0.0;
-    bool physics = false;
-    std::string preview;
-    std::string render_device;
-    //   手势覆盖握着的那几根骨（身份 = 骨的名字；空 = 手上没有候选姿态），候选的帧不在这里。
-    std::vector<std::string> gesture_bones;
-    //   此刻有几根骨握着候选姿态（0 = 没有候选）：状态行那一格读它，身份数组由 gesture_bones 说。
-    int candidate_poses = 0;
-    //   候选姿态里形态权重那几格（身份 = 形态的名字），与骨头那一对同形：一个数组说身份，一格说个数。
-    std::vector<std::string> gesture_morphs;
-    int candidate_morphs = 0;
-    bool dirty = false;
-};
 
 //   形态的一个权重落在哪里：preview 只是候选姿态（求值与画面读它，一个字节都不写），commit 是这一帧
 //   的一个形态键（一次事务，一条撤销项）。
@@ -601,23 +545,13 @@ class AppSession : public mmdm::SessionMarker {
     int viewport_height() const { return viewport_height_; }
     bool viewport_size_known() const { return viewport_width_ > 0 && viewport_height_ > 0; }
 
-    //   会话手里那一批字节（一张画面）：装配那一处写它，交画面与它的读数都读它 —— 窗口与答案都不再各持一份。
-    struct AppViewport {
-        bool attempted = false;
-        bool ok = false;
-        bool nothing_to_draw = false;
-        std::string problem;
-        int frame = 0;
-        int width = 0, height = 0;
-        ViewportScene scene;
-    };
     //   现在这一张画面：装配一次并留在会话里。常驻拍那一拍与手给的"要这一帧的画面"走这一条 —— 它们不是一次
     //   会话调用，不该读到上一次调用留下的那一张。
     const AppViewport &assemble_the_view();
     //   这一次调用的那一张画面：一次调用只装一次，装过之后谁来问都是同一张，于是"一次调用恰好一幅"是结构。
     const AppViewport &the_view_of_this_call();
     //   会话此刻手里那一张画面（探针与答案的那几格读它，装不装由上面两条决定）。
-    const AppViewport &the_view() const { return the_view_; }
+    const AppViewport &the_view() const { return cache_.view; }
 
     //   外面装配好、交给会话的那一批（数据路径那一批）：会话自己没有会话时，交出去的就是它。
     //   交进来而不是直接塞给控件，是因为会话是唯一交画面的来源：窗口下一次重交画面时
@@ -625,12 +559,12 @@ class AppSession : public mmdm::SessionMarker {
     void hand_the_batch_in(ViewportScene batch);
 
     //   资产几何按资产身份各留一份：这一批指向的每一份都在批次自己的实例里（AppAppearance::geometries）。
-    std::size_t asset_geometry_slots() const { return resident_assembly_.assets.slot_count(); }
+    std::size_t asset_geometry_slots() const { return cache_.assembly.assets.slot_count(); }
     //   顶点流缓冲那几格：写了几次、新分配了几块、写进了别人还拿着的那一块的几次（不变量：永远是 0）。
-    std::size_t vertex_buffer_writes() const { return resident_assembly_.vertex_buffer_writes(); }
-    std::size_t vertex_buffer_allocations() const { return resident_assembly_.vertex_buffer_allocations(); }
+    std::size_t vertex_buffer_writes() const { return cache_.assembly.vertex_buffer_writes(); }
+    std::size_t vertex_buffer_allocations() const { return cache_.assembly.vertex_buffer_allocations(); }
     std::size_t vertex_buffer_writes_on_a_held_buffer() const {
-        return resident_assembly_.vertex_buffer_writes_on_a_held_buffer();
+        return cache_.assembly.vertex_buffer_writes_on_a_held_buffer();
     }
 
     AppOutcome note_playback(int ticks, int from_frame, int to_frame, int session_frame,
@@ -781,33 +715,8 @@ class AppSession : public mmdm::SessionMarker {
     std::vector<int> selected_morph_indices() const;
     std::vector<std::string> the_morph_names_of(const std::vector<int> &indices) const;
 
-    //   这份状态快照由哪几个号做出来：每一格都是它那个主人已有的版本号（谁推进、谁读都写在那个人身上），
-    //   所以这里不另立第二个计数器。保存点是会话自己那一格，它一改，下一次状态就是新的一份。
-    struct AppStateStamp {
-        bool has_session = false;
-        long long session_generation = 0;
-        long long save_point = 0;
-        std::size_t models = 0;
-        long long edit_version = 0;
-        long long session_sequence = 0;
-        long long gesture_version = 0;
-        int display_frame = -1;
-        int world_frame = -1;
-        bool world_results_stale = false;
-        std::size_t undo_depth = 0;
-        std::size_t undo_cursor = 0;
-        bool gizmo_has_session = false;
-        std::size_t gizmo_model = 0;
-        std::vector<BoneIndex> selected_bones;
-        std::vector<std::string> selected_morphs;
-        std::string preview;
-        std::string render_device;
-        std::string project_path;
-    };
     AppStateStamp the_state_stamp() const;
-    bool the_held_state_still_answers() const;
     AppState make_the_state() const;
-    void hold_the_state(AppState snapshot) const;
 
     const std::string &the_sessions_default_preview() const { return default_preview_; }
     //   会话在哪一份预览里只有这一处写：格子与世界的起点一起落，世界由 switch_preview 告知（它唯一那扇门）。
@@ -846,37 +755,16 @@ class AppSession : public mmdm::SessionMarker {
     bool export_in_progress_ = false;
     std::atomic<bool> export_cancel_requested_{false};
     AppViewFlags views_;
-    //   会话侧常驻的装配输出：顶点流的缓冲与资产几何都在这里，每一拍覆写，不每拍重新分配。
-    ViewportAssembly resident_assembly_;
-    //   装配的产物就住在这里：交画面与它的读数都读这一格，答案里不再夹带一份。
-    AppViewport the_view_;
-    //   手里那一张是不是这一次调用的：一次调用开始时清掉（begin），装配那一处写它。一次调用只装一次。
-    mutable bool the_view_belongs_to_this_call_ = false;
     ViewportScene handed_batch_;
     bool has_handed_batch_ = false;
     cpu_render::DisplayOptions display_;
     bool bones_ = false;
     std::string last_error_;
     FileDialogAnswers dialogs_;
-    //   这一份状态算过几次：只有真的重算一格才长，读一次不动，所以它是单调的改动计数。
-    mutable long long changes_ = 0;
-    mutable AppState held_state_;
-    mutable AppStateStamp held_state_stamp_;
-    mutable bool held_state_holds_ = false;
-    //   一版一格：那一格装着拼好的表与拼它时的那一脚键。键是"这几份模型"——每一份的号与身份、每一份自己的
-    //   编辑版本、模型数（两列的长度）与装载代数；哪一份动一下，这一版的那一格就作废。
-    struct RowModelSlot {
-        RowModel rows;
-        bool holds = false;
-        long long version = 0;
-        long long session_generation = -1;
-        std::vector<int> model_identities;
-        std::vector<long long> model_edit_versions;
-    };
+    //   缓存只有这一格：状态快照、行模型、装配出来的那一份、两份摘要与产物证据都在里面，键各自是状态版本。
+    mutable SessionCache cache_;
     //   那一格是不是还站着、站着时把哪一份交出去：两处读者（表与它的版号）都走这一处，所以键只比一遍。
-    const RowModelSlot *the_row_model_slot() const;
-    mutable RowModelSlot row_model_slot_;
-    mutable long long row_model_version_cursor_ = 0;
+    const SessionCache::RowModelSlot *the_row_model_slot() const;
     AppOutcome select_row(const std::string &row, SelectMode mode = SelectMode::Replace,
                           const std::string &action = std::string());
     AppSelectedKey selected_key_;

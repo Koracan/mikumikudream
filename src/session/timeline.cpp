@@ -155,6 +155,8 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     request_ = request;
     begin_a_new_session_generation();
     meta_ = TimelineRun{};
+    //   换一份会话，上一份的答案就都不再答：缓存只有这一格，清它也只有这一处。
+    cache_ = SessionCache{};
     //   一次会话只留自己解析过的那几份资产：换一份会话，上一份会话的缓存与它一起走。
     assets_ = ParsedAssetCache{};
     //   换一份会话 = 换模型：手势覆盖只属于一条手势，不跟到另一份会话里。
@@ -929,7 +931,7 @@ bool TimelineSession::switch_profile(const std::string &profile, std::string *er
     rebuild_requests_ = 0;
     edit_records_written_ = 0;
     content_digests_computed_ = 0;
-    cache_.clear();
+    frame_cache_.clear();
     frames_.clear();
     replay_watermarks_.clear();
     world_frame_ = -1;
@@ -953,15 +955,11 @@ SessionCamera TimelineSession::camera_at(FrameIndex frame) const {
 std::string TimelineSession::camera_matrix_sha256(FrameIndex frame, float aspect) const {
     const SessionCamera camera = camera_at(frame);
     const CameraViewProjection matrices = camera_view_projection(camera.camera, aspect);
-    if (camera_digest_valid_ && camera_digest_aspect_ == aspect &&
-        std::memcmp(&camera_digest_matrices_, &matrices, sizeof(matrices)) == 0) {
-        return camera_digest_value_;
-    }
-    camera_digest_valid_ = true;
-    camera_digest_aspect_ = aspect;
-    camera_digest_matrices_ = matrices;
-    camera_digest_value_ = session_camera_matrix_sha256(camera.camera, aspect);
-    return camera_digest_value_;
+    const std::string *held = cache_.the_camera_digest_for(aspect, matrices);
+    if (held != nullptr)
+        return *held;
+    cache_.note_the_camera_digest(aspect, matrices, session_camera_matrix_sha256(camera.camera, aspect));
+    return *cache_.the_camera_digest_for(aspect, matrices);
 }
 
 long long TimelineSession::world_steps() const {
@@ -988,7 +986,7 @@ TimelineFrameState TimelineSession::frame_state(FrameIndex frame) const {
     TimelineFrameState state;
     state.frame = frame;
     if (request_.frame_cache) {
-        const FrameCacheEntry *cached = cache_.find(static_cast<FrameIndex>(frame));
+        const FrameCacheEntry *cached = frame_cache_.find(static_cast<FrameIndex>(frame));
         if (cached != nullptr &&
             the_entry_still_answers(*cached, the_frame_cache_beat_key(frame), world_results_stale_))
             return cached->state;
@@ -1045,7 +1043,7 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
     if (cache_in_play) {
         const int key = static_cast<int>(frame);
         sample.cache_key_frame = static_cast<FrameIndex>(key);
-        const FrameCacheEntry *found = cache_.find(static_cast<FrameIndex>(key));
+        const FrameCacheEntry *found = frame_cache_.find(static_cast<FrameIndex>(key));
         //   一条缓存只在它还答得起这一帧时才算命中：身份（编辑版本、会话、起始帧）还是今天这一个、世界的
         //   结果不陈旧、并且它真的带着这一帧的姿态与蒙皮。陈旧的那一条不是命中，是"这一帧要重算"。
         const bool answers = found != nullptr && the_entry_still_answers(*found, beat, world_results_stale_);
@@ -1060,7 +1058,7 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
             sample.world_frame_after = static_cast<FrameIndex>(world_frame_);
             name_the_world_account(sample);
             cache_hits_++;
-            cache_.note_the_models_it_answered(*found, beat);
+            frame_cache_.note_the_models_it_answered(*found, beat);
             if (named_frame_checks_ && found->state.frame != frame) {
                 sample.cache_mismatch = true;
                 const std::string text =

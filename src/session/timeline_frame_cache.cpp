@@ -23,7 +23,7 @@ FrameCacheBeatKey TimelineSession::the_frame_cache_beat_key(FrameIndex frame) co
 }
 
 bool TimelineSession::the_frame_is_cached(FrameIndex frame) const {
-    const FrameCacheEntry *entry = cache_.find(static_cast<FrameIndex>(frame));
+    const FrameCacheEntry *entry = frame_cache_.find(static_cast<FrameIndex>(frame));
     if (entry == nullptr)
         return false;
     if (evaluator_ == nullptr || entry->evaluation.size() != scene_.models.size())
@@ -77,7 +77,7 @@ void TimelineSession::remember_the_frame_in_the_cache(FrameIndex frame, const Ti
     for (const ModelInstance &model : scene_.models)
         entry.poses.push_back(model.pose);
     entry.model_keys = the_model_keys_of_this_beat();
-    cache_.remember(std::move(entry));
+    frame_cache_.remember(std::move(entry));
 }
 
 std::vector<FrameCacheModelKey> TimelineSession::the_model_keys_of_this_beat() const {
@@ -93,19 +93,19 @@ std::vector<FrameCacheModelKey> TimelineSession::the_model_keys_of_this_beat() c
 }
 
 void TimelineSession::count_the_models_the_cache_invalidated(FrameIndex frame, const FrameCacheBeatKey &beat) {
-    const FrameCacheEntry *entry = cache_.find(static_cast<FrameIndex>(frame));
+    const FrameCacheEntry *entry = frame_cache_.find(static_cast<FrameIndex>(frame));
     if (entry == nullptr)
         return;
     //   这一条还在，只是不再整条作答：键还是条目里那一个的模型仍然命中，其余的各算一次失效。
-    cache_.note_the_models_it_answered(*entry, beat);
-    cache_.note_the_models_it_lost(*entry, beat, world_results_stale_);
+    frame_cache_.note_the_models_it_answered(*entry, beat);
+    frame_cache_.note_the_models_it_lost(*entry, beat, world_results_stale_);
 }
 
 std::vector<long long> TimelineSession::cache_hits_by_model(std::vector<std::string> *log) const {
     (void)log;
     std::vector<long long> rows;
     for (const ModelInstance &model : scene_.models)
-        rows.push_back(cache_.hits_of(model.identity));
+        rows.push_back(frame_cache_.hits_of(model.identity));
     return rows;
 }
 
@@ -113,7 +113,7 @@ std::vector<long long> TimelineSession::cache_invalidations_by_model(std::vector
     (void)log;
     std::vector<long long> rows;
     for (const ModelInstance &model : scene_.models)
-        rows.push_back(cache_.invalidations_of(model.identity));
+        rows.push_back(frame_cache_.invalidations_of(model.identity));
     return rows;
 }
 

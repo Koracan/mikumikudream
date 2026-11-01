@@ -519,17 +519,16 @@ std::string TimelineSession::edit_graph_slot() const {
 
 std::string TimelineSession::edit_digest_now() const {
     const std::string key = edit_digest_key();
-    if (edit_digest_holds_ && edit_digest_key_ == key)
-        return edit_digest_held_;
+    const std::string *held = cache_.the_edit_digest_for(key);
+    if (held != nullptr)
+        return *held;
     PhaseTimer timer(Phase::EditDigest);
     Digest digest;
     digest.text(kSessionEditDigestVersion);
     digest.text(scene_edit_digest(scene_));
     digest.text(edit_graph_slot());
-    edit_digest_held_ = digest.hex();
-    edit_digest_key_ = key;
-    edit_digest_holds_ = true;
-    return edit_digest_held_;
+    cache_.note_the_edit_digest(key, digest.hex());
+    return *cache_.the_edit_digest_for(key);
 }
 
 std::string TimelineSession::frame_identity(FrameIndex frame) const {
@@ -644,7 +643,7 @@ TimelineFrameDigests digest_of_the_results(const std::vector<ModelEvaluation> &r
 TimelineFrameDigests TimelineSession::digest_frame() {
     if (request_.frame_cache && display_frame_ >= 0) {
         const FrameIndex frame = static_cast<FrameIndex>(display_frame_);
-        const FrameCacheEntry *entry = cache_.find(static_cast<FrameIndex>(frame));
+        const FrameCacheEntry *entry = frame_cache_.find(static_cast<FrameIndex>(frame));
         if (entry != nullptr &&
             the_entry_still_answers(*entry, the_frame_cache_beat_key(frame), world_results_stale_)) {
             content_digests_computed_++;
