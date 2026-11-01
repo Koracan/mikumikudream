@@ -186,18 +186,19 @@ bool write_binary_bytes(const std::string &path, const void *data, std::size_t s
     return true;
 }
 
-std::string unnamed_operator_failure(const OperatorResult &result) {
+std::string unnamed_bake_failure(const std::string &problem, const std::vector<std::string> &log) {
+    if (!problem.empty())
+        return problem;
     std::string last_fail;
-    for (const std::string &line : result.log) {
+    for (const std::string &line : log) {
         if (line.compare(0, 6, "[FAIL]") == 0)
             last_fail = line;
     }
-    std::string text =
-        "the operator named no reason (problem is empty) = it broke the contract that a failure must name itself";
+    std::string text = "the bake named no reason = it broke the contract that a failure must name itself";
     if (!last_fail.empty()) {
-        text += "; the last failure line in the operator's own log is:" + last_fail;
+        text += "; the last failure line in the bake's own log is:" + last_fail;
     } else {
-        text += "; its log (" + std::to_string(result.log.size()) + " lines) does not contain a single [FAIL] line";
+        text += "; its log (" + std::to_string(log.size()) + " lines) does not contain a single [FAIL] line";
     }
     return text;
 }

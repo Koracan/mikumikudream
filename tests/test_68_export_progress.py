@@ -24,7 +24,7 @@ from test_70_atomic_bake_products import (  # noqa: E402
 )
 from test_82_i18n_catalog import read_catalog, i18n_blocks  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
-from test_63_export_baked_vmd import cli_bake, sha256_of, absolute, CLI_PRODUCT_NAME  # noqa: E402
+from test_63_export_baked_vmd import sha256_of, absolute  # noqa: E402
 from door_support import door  # noqa: E402
 import ground_truth as gt  # noqa: E402
 
@@ -136,16 +136,6 @@ def step_of(proc, index=None):
 
 def live_range(step):
     return int(step["state_fields"]["start"]), int(step["state_fields"]["end"])
-
-
-def fixture_cli_sha():
-    directory = TMP + "/cli-out"
-    proc = cli_bake(FIXTURE_MODEL, FIXTURE_MOTION, directory, 0, FIXTURE_END)
-    product = directory + "/" + CLI_PRODUCT_NAME
-    if proc.returncode != 0 or not os.path.isfile(absolute(product)):
-        raise AssertionError("that CLI command is not green by itself (without it there is no second thing to compare byte for byte):\n%s"
-                             % text_of(proc))
-    return sha256_of(product), product
 
 
 def assert_frame_progress(test, proc, note=""):
@@ -403,27 +393,24 @@ class ProgressIsRealTest(unittest.TestCase):
         cls.proc = run_probe(*the_fixtures_opened(), one_call("export_baked_vmd", path=cls.on))
         cls.proc_off = run_probe(*the_fixtures_opened(), one_call("export_baked_vmd", path=cls.off),
                                  env={"MMDM_EXPORT_PROGRESS": "off"})
-        cls.cli_sha, cls.cli_product = fixture_cli_sha()
-        cls.note = ("  GUI : mmdm_gui.exe python --profile none --script <a script of four calls>\n"
-                    "        new_project / add_model(path=%s) / open_motion(path=%s) / export_baked_vmd(path=%s)\n"
-                    "  CLI : mmdm.exe bake --model %s --motion %s --output-dir %s --start 0 --end %d "
-                    "--physics off" % (FIXTURE_MODEL, FIXTURE_MOTION, cls.on, FIXTURE_MODEL,
-                                       FIXTURE_MOTION, TMP + "/cli-out", FIXTURE_END))
+        cls.note = ("  the one window call: mmdm_gui.exe python --profile none --script"
+                    " new_project / add_model(path=%s) / open_motion(path=%s) / export_baked_vmd(path=%s)"
+                    % (FIXTURE_MODEL, FIXTURE_MOTION, cls.on))
 
     def test_the_probe_is_green(self):
         self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
         self.assertNotIn("[FAIL]", text_of(self.proc))
 
-    def test_the_product_is_byte_identical_to_the_cli_product(self):
+    def test_the_product_is_accounted_for_and_the_sources_are_untouched(self):
         from test_63_export_baked_vmd import assert_exported_product
         step = assert_exported_product(
-            self, self.proc, self.on, self.cli_sha,
+            self, self.proc, self.on,
             source_sha={FIXTURE_MODEL: sha256_of(FIXTURE_MODEL),
                         FIXTURE_MOTION: sha256_of(FIXTURE_MOTION)},
             note=self.note)
-        print("[T68] fixture: GUI %s bytes sha256=%s == CLI %s"
+        print("[T68] fixture: the product %s bytes sha256=%s"
               % (re.search(r"the product (\d+) bytes", step["message"]).group(1),
-                 sha256_of(self.on), self.cli_sha))
+                 sha256_of(self.on)))
 
     def test_the_progress_is_the_real_frame_sequence(self):
         prog = assert_frame_progress(self, self.proc, note=self.note)
@@ -469,6 +456,8 @@ class FailurePathsKeepTheProgressClosedTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.proc, cls.paths, _kept_sha = cancel_window_run()
+        cls.progress_on_product = work("cancel/progress-on.vmd")
+        run_probe(*the_fixtures_opened(), one_call("export_baked_vmd", path=cls.progress_on_product))
         cls.throwing_product = work("cancel/throwing-callback.vmd")
         cls.throwing = run_probe(*the_fixtures_opened(),
                                  one_call("export_baked_vmd", path=cls.throwing_product),
@@ -481,8 +470,7 @@ class FailurePathsKeepTheProgressClosedTest(unittest.TestCase):
                          "after the callback threw this export did not run through (is the window stuck?):\n%s" % blob[-4000:])
         step = step_of(proc)
         self.assertEqual(step["ok"], "1", step["raw"])
-        cli_sha, _ = fixture_cli_sha()
-        self.assertEqual(sha256_of(self.throwing_product), cli_sha,
+        self.assertEqual(sha256_of(self.throwing_product), sha256_of(self.progress_on_product),
                          "the callback throwing changed the product (so the exception went through the bake):\n%s" % step["raw"])
         prog = progress_of(proc)
         self.assertEqual(prog["feedback_thrown"], "1", "the injected exception was not really thrown: %s" % prog)
@@ -490,8 +478,9 @@ class FailurePathsKeepTheProgressClosedTest(unittest.TestCase):
                                 "the exception thrown by the callback was not caught and named: %s" % prog)
         self.assertIn("NAMED", step["message"], step["raw"])
         self.assertNotIn("[FAIL]", blob, blob[-4000:])
-        print("[T68] throwing callback: caught and named (%s), the export ran through anyway, product %s == CLI %s"
-              % (prog["session_callback_error"][:40], sha256_of(self.throwing_product)[:16], cli_sha[:16]))
+        print("[T68] throwing callback: caught and named (%s), the export ran through anyway, product %s == %s"
+              % (prog["session_callback_error"][:40], sha256_of(self.throwing_product)[:16],
+                 sha256_of(self.progress_on_product)[:16]))
 
 
 class CancelStopsTheExportTest(unittest.TestCase):
@@ -499,7 +488,8 @@ class CancelStopsTheExportTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.proc, cls.paths, cls.kept_sha = cancel_window_run()
-        cls.cli_sha, cls.cli_product = fixture_cli_sha()
+        cls.never_cancelled = work("cancel/never-cancelled.vmd")
+        run_probe(*the_fixtures_opened(), one_call("export_baked_vmd", path=cls.never_cancelled))
         cls.note = ("  the same one window call: mmdm_gui.exe python --profile none --script"
                     " export_baked_vmd(path=%s) ... export_baked_vmd(path=%s) (op %d, the target that was already"
                     " there) export_baked_vmd(path=%s)   (with $%s=%d)"
@@ -543,15 +533,17 @@ class CancelStopsTheExportTest(unittest.TestCase):
         self.assertEqual(step["ok"], "1", "the export after the cancel was not green: %s" % step["raw"])
         self.assertNotIn("ALREADY RUNNING", step["message"],
                          "the session was still blocked by the cancelled export: %s" % step["raw"])
-        self.assertEqual(sha256_of(self.paths["after"]), self.cli_sha,
-                         "the export after the cancel is not byte-for-byte the never-cancelled product "
-                         "(the CLI product of the same session):\n  GUI %s\n  CLI %s"
-                         % (sha256_of(self.paths["after"]), self.cli_sha))
+        never_cancelled_sha = sha256_of(self.never_cancelled)
+        self.assertEqual(sha256_of(self.paths["after"]), never_cancelled_sha,
+                         "the export after the cancel is not byte-for-byte the never-cancelled product"
+                         " (the same fixtures, exported without a cancel in between):\n  after %s\n  never %s"
+                         % (sha256_of(self.paths["after"]), never_cancelled_sha))
         prog = assert_frame_progress(self, self.proc, note=self.note)
         assert_cancel_is_written(self, step, prog, note=self.note)
-        print("[T68] after the cancel the same session exports again: %s bytes sha256=%s == CLI %s (the whole range "
+        print("[T68] after the cancel the same session exports again: %s bytes sha256=%s == %s (the whole range "
               "1..%s in %s progress events)" % (os.path.getsize(absolute(self.paths["after"])),
-                                                sha256_of(self.paths["after"])[:16], self.cli_sha[:16],
+                                                sha256_of(self.paths["after"])[:16],
+                                                sha256_of(self.never_cancelled)[:16],
                                                 prog["frame_last"], prog["frames"]))
 
 

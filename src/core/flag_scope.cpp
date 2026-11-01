@@ -175,40 +175,6 @@ std::string report_flag_scope_error(const Params &params, const Way) {
     return scope_refusal(mode_invocation(mode), ignored, "Pass the entry point that honors them, or drop the flag(s).");
 }
 
-std::string bake_flag_scope_error(const Params &params, const Way) {
-    std::vector<std::string> ignored;
-    std::string advice;
-    if (has_value(params, "output") && has_value(params, "output-dir")) {
-        ignored.push_back("--output and --output-dir were both given: bake takes exactly one output destination, "
-                          "and there is no defensible winner between two different ones (the old behaviour picked "
-                          "--output-dir and never created --output's directory)");
-        advice = "Give exactly one of --output / --output-dir.";
-    }
-    const bool physics_off = has_value(params, "physics") && is_explicitly_off(params.at("physics"));
-    if (has_value(params, "substeps") && physics_off) {
-        ignored.push_back("--substeps (it needs --physics on: with --physics off no stepper is supplied, so not a "
-                          "single substep is taken and the flag only changes the recorded counters)");
-        if (!advice.empty())
-            advice += " ";
-        advice += "Drop --substeps, or turn --physics on.";
-    }
-    if (has_value(params, "preroll") && physics_off) {
-        ignored.push_back("--preroll (it needs --physics on: with --physics off no stepper is supplied, so the "
-                          "pre-roll is never replayed and the flag only changes the recorded inputs)");
-        if (!advice.empty())
-            advice += " ";
-        advice += "Drop --preroll, or turn --physics on.";
-    }
-    if (has_value(params, "gravity") && physics_off) {
-        ignored.push_back("--gravity (it needs --physics on: with --physics off no stepper is supplied, so no "
-                          "world is built and the flag only changes the recorded inputs)");
-        if (!advice.empty())
-            advice += " ";
-        advice += "Drop --gravity, or turn --physics on.";
-    }
-    return scope_refusal("bake", ignored, advice);
-}
-
 std::string dump_bones_flag_scope_error(const Params &params, const Way way) {
     if (way != Way::Execute)
         return {};

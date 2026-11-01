@@ -52,7 +52,6 @@ FIXTURE_MODEL = "assets/fixtures/single-joint-pendulum.pmx"
 FIXTURE_MOTION = "assets/fixtures/single-joint-pendulum.vmd"
 FIXTURE_MODEL_NAME = "単関節振り子"
 FIXTURE_END = 40
-CLI_PRODUCT_NAME = "single-joint-pendulum_baked.vmd"
 
 PROBE_ENTRY = "python"
 
@@ -150,19 +149,6 @@ def run_cli(*argv, **kwargs):
                           errors="replace", env=env, cwd=ROOT)
 
 
-def cli_materialize_motion(model, motion, out):
-    dump = work("cli-motion/materialize.json")
-    os.makedirs(os.path.dirname(absolute(dump)), exist_ok=True)
-    return run_cli("timeline_dump", "--output", dump, "--model", model, "--motion", motion,
-                   "--profile", "none", "--scrub", "0", "--project-write-motion", out)
-
-
-def cli_bake(model, motion, out_dir, start, end):
-    shutil.rmtree(absolute(out_dir), ignore_errors=True)
-    return run_cli("bake", "--model", model, "--motion", motion, "--output-dir", out_dir,
-                   "--start", str(start), "--end", str(end), "--physics", "off")
-
-
 def export_step(proc, index=None):
     return one_step(proc, index) if index is not None else steps(proc)[-1]
 
@@ -182,14 +168,7 @@ def params_text(step):
     return None if match is None else match.group("params")
 
 
-def two_commands(model, motion, product, cli_dir, start, end):
-    return ("  GUI : mmdm_gui.exe python --profile none --script <a script of four calls>\n"
-            "        new_project() / add_model(path=%s) / open_motion(path=%s) / export_baked_vmd(path=%s)\n"
-            "  CLI : mmdm.exe bake --model %s --motion %s --output-dir %s --start %d --end %d --physics off"
-            % (model, motion, product, model, motion, cli_dir, start, end))
-
-
-def assert_exported_product(test, proc, product, expected_sha256, dir_before=None, source_sha=None,
+def assert_exported_product(test, proc, product, expected_sha256=None, dir_before=None, source_sha=None,
                             note=""):
     blob = text_of(proc)
     step = export_step(proc)
@@ -214,9 +193,10 @@ def assert_exported_product(test, proc, product, expected_sha256, dir_before=Non
                      "it reports %d bytes, on disk there are %d bytes: %s" % (reported_bytes, size, step["raw"]))
     test.assertEqual(actual_sha, reported_sha,
                      "the self-reported sha256 differs from the one on disk: %s" % step["raw"])
-    test.assertEqual(actual_sha, expected_sha256,
-                     "the product of the GUI and the one of that CLI command are **not byte for byte\n  identical**:\n  GUI %s\n  CLI %s\n%s\n%s"
-                     % (actual_sha, expected_sha256, note, step["raw"]))
+    if expected_sha256 is not None:
+        test.assertEqual(actual_sha, expected_sha256,
+                         "the two products are **not byte for byte identical**:\n  one %s\n  the other %s\n%s\n%s"
+                         % (actual_sha, expected_sha256, note, step["raw"]))
     if source_sha:
         for relative, digest in source_sha.items():
             test.assertEqual(sha256_of(relative), digest,
@@ -260,41 +240,26 @@ def assert_named_refusal(test, proc, words=(), path=None, product=None, source_s
             test.assertEqual(sha256_of(relative), digest, "the refused export touched the source file: %s" % relative)
     return step
 
-class ProductMatchesTheCliByteForByteTest(unittest.TestCase):
+class TheExportedProductTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.product = work("one/gui-product.vmd")
         os.makedirs(os.path.dirname(absolute(cls.product)), exist_ok=True)
-        cls.cli_dir = TMP + "/cli-out"
         cls.dir_before = listing(TMP + "/one")
         cls.source_sha = {FIXTURE_MODEL: sha256_of(FIXTURE_MODEL),
                           FIXTURE_MOTION: sha256_of(FIXTURE_MOTION)}
         cls.proc = run_probe(*the_fixtures_opened(), one_call("export_baked_vmd", path=cls.product))
         cls.blob = text_of(cls.proc)
-        cls.cli = cli_bake(FIXTURE_MODEL, FIXTURE_MOTION, cls.cli_dir, 0, FIXTURE_END)
-        cls.cli_product = cls.cli_dir + "/" + CLI_PRODUCT_NAME
-        cls.cli_size, cls.cli_sha = (size_and_sha256_of(cls.cli_product)
-                                     if os.path.isfile(absolute(cls.cli_product)) else (0, ""))
-        cls.note = two_commands(FIXTURE_MODEL, FIXTURE_MOTION, cls.product, cls.cli_dir, 0, FIXTURE_END)
 
     def test_the_probe_is_green(self):
         self.assertEqual(self.proc.returncode, 0, self.blob)
         self.assertNotIn("[FAIL]", self.blob)
 
-    def test_the_cli_bake_is_green_and_wrote_its_own_product(self):
-        self.assertEqual(self.cli.returncode, 0, text_of(self.cli))
-        self.assertTrue(os.path.isfile(absolute(self.cli_product)), text_of(self.cli))
-        self.assertRegex(self.cli_sha, SHA256, text_of(self.cli))
-
-    def test_the_gui_product_is_byte_identical_to_the_cli_product(self):
-        step = assert_exported_product(self, self.proc, self.product, self.cli_sha,
-                                       dir_before=self.dir_before, source_sha=self.source_sha,
-                                       note=self.note)
+    def test_the_product_is_accounted_for_and_lands_alone(self):
+        step = assert_exported_product(self, self.proc, self.product,
+                                       dir_before=self.dir_before, source_sha=self.source_sha)
         fields = product_fields(step)
-        print("[T63] GUI product %s %s bytes sha256=%s" % (self.product, fields["bytes"], fields["sha"]))
-        print("[T63] CLI product %s %s bytes sha256=%s"
-              % (self.cli_product, self.cli_size, self.cli_sha))
-        print("[T63] the same sha256=%s (the two commands:\n%s)" % (self.cli_sha, self.note))
+        print("[T63] the product %s %s bytes sha256=%s" % (self.product, fields["bytes"], fields["sha"]))
 
     def test_the_motion_handed_to_the_operator_is_the_model_half_byte_for_byte(self):
         """这一份模型的产物只带它的骨与形态：交给算子的动作正是源 VMD 去掉镜头那一段之后的字节。
@@ -323,28 +288,6 @@ class ProductMatchesTheCliByteForByteTest(unittest.TestCase):
         self.assertEqual(product["camera_keys"], [],
                          "the product carries the scene's camera keys %r: a camera track belongs to the scene and"
                          " has its own door" % (product["camera_keys"],))
-
-class ProjectSessionExportsTheSameBytesTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.project = work("session.project.json")
-        seed = run_probe(*the_fixtures_opened(), one_call("set_frame", frame=5),
-                         one_call("save_project", path=cls.project))
-        if seed.returncode != 0:
-            raise AssertionError("cannot produce the project file that 'open project' needs:\n%s" % text_of(seed))
-        cls.source_sha = {FIXTURE_MODEL: sha256_of(FIXTURE_MODEL),
-                          FIXTURE_MOTION: sha256_of(FIXTURE_MOTION)}
-        cls.from_project = work("from-project.vmd")
-        cls.direct = work("direct.vmd")
-        cls.proc_project = run_probe(one_call("open_project", path=cls.project),
-                                     one_call("export_baked_vmd", path=cls.from_project))
-        cls.proc_direct = run_probe(*the_fixtures_opened(), one_call("export_baked_vmd", path=cls.direct))
-        cls.cli_dir = TMP + "/cli-out-project"
-        cls.cli = cli_bake(FIXTURE_MODEL, FIXTURE_MOTION, cls.cli_dir, 0, FIXTURE_END)
-        cls.cli_product = cls.cli_dir + "/" + CLI_PRODUCT_NAME
-        cls.cli_sha = size_and_sha256_of(cls.cli_product)[1] if os.path.isfile(absolute(cls.cli_product)) else ""
-        cls.note = two_commands(FIXTURE_MODEL, FIXTURE_MOTION, cls.from_project, cls.cli_dir,
-                                0, FIXTURE_END)
 
 class FailurePathsTest(unittest.TestCase):
     def setUp(self):
@@ -471,14 +414,6 @@ class RealAssetsTest(unittest.TestCase):
         step = export_step(cls.proc)
         cls.end = int(step["state_fields"]["end"])
         cls.motion_fields = motion_fields(step) or {}
-        cls.materialized = TMP + "/real/session-motion.vmd"
-        os.makedirs(os.path.dirname(absolute(cls.materialized)), exist_ok=True)
-        cls.materialize = cli_materialize_motion(cls.model, cls.motion, cls.materialized)
-        cls.cli_dir = TMP + "/real-cli-out"
-        cls.cli = cli_bake(cls.model, cls.materialized, cls.cli_dir, 0, cls.end)
-        cls.cli_product = cls.cli_dir + "/miku_baked.vmd"
-        cls.cli_size, cls.cli_sha = (size_and_sha256_of(cls.cli_product)
-                                     if os.path.isfile(absolute(cls.cli_product)) else (0, ""))
 
 def repo_relative(path):
     try:

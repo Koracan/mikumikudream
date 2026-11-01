@@ -89,9 +89,6 @@ READ_FRAME = 5
 READ_ARMS = ("the script face", "the operator entry")
 EDIT_ARM = "a real edit"
 
-BAKE_FIXTURE_MODEL = "assets/fixtures/chain-hang.pmx"
-BAKE_FIXTURE_MOTION = "assets/fixtures/chain-hang.vmd"
-BAKE_PROFILE = "profiles/stable.json"
 
 
 def fold(text, limit=1200):
@@ -233,45 +230,6 @@ def named_run_problems(label, after):
     return problems
 
 
-def bake_problems(label, report):
-    problems = []
-    if report.get("returncode") != 0:
-        problems.append("%s: the command line bake did not conclude (rc=%r): %s"
-                        % (label, report.get("returncode"), fold(report.get("text"))))
-        return problems
-    timeline = report.get("timeline") or {}
-    physics = report.get("physics") or {}
-    start = timeline.get("start")
-    end = timeline.get("end")
-    frames = timeline.get("frames")
-    if not isinstance(start, int) or not isinstance(end, int) or not isinstance(frames, int):
-        problems.append("%s: the manifest carries no frame range (%r)"
-                        % (label, json.dumps(timeline)))
-    elif frames != end - start + 1:
-        problems.append("%s: the manifest says frames %s..%s (%r frame(s), the range is %r) - the bake"
-                        " is supposed to run every frame of the range it was asked for"
-                        % (label, start, end, frames, end - start + 1))
-    if not physics.get("profile_name") or not isinstance(physics.get("substeps"), int):
-        problems.append("%s: the manifest carries no physics block of its own (%r): the bake brings its"
-                        " own world, it does not borrow anybody's" % (label, json.dumps(physics)))
-    elif physics.get("start_frame") != start:
-        problems.append("%s: the world is seeded at frame %r while the bake starts at %r"
-                        % (label, physics.get("start_frame"), start))
-    outputs = report.get("outputs") or []
-    product = outputs[0] if outputs else {}
-    written = report.get("product_sha256")
-    if not product.get("sha256"):
-        problems.append("%s: the manifest names no product (%r)" % (label, json.dumps(outputs)))
-    elif written != product.get("sha256"):
-        problems.append("%s: the product on disk has sha256 %r while the manifest says %r"
-                        % (label, written, product.get("sha256")))
-    printed = report.get("printed_sha256")
-    if printed and printed != product.get("sha256"):
-        problems.append("%s: the run printed product sha256 %r while the manifest says %r"
-                        % (label, printed, product.get("sha256")))
-    return problems
-
-
 class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
 
     @classmethod
@@ -322,8 +280,6 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
         cls.settled = cls.bracket("mmdm.invoke_operator('%s')['data']" % APPEARANCE_COMMAND)
 
         cls.probe = cls.run_probe()
-
-        cls.bake = cls.run_bake()
 
         cls.readings = {}
         cls.run_script("mmdm.invoke_operator('select_bone', index=0)['data']")
@@ -461,45 +417,6 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
                   % json.dumps({name: (physics.get(index) or {}).get(name) for name in WORLD_CELLS}))
         return report
 
-    @classmethod
-    def run_bake(cls):
-        output = os.path.join(TMP, "bake")
-        os.makedirs(output, exist_ok=True)
-        argv = [os.path.join(ROOT, "build", "mmdm.exe"), "bake",
-                "--model", BAKE_FIXTURE_MODEL, "--motion", BAKE_FIXTURE_MOTION,
-                "--profile", BAKE_PROFILE, "--output-dir", output]
-        proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=ROOT)
-        report = {"argv": argv, "returncode": proc.returncode, "text": proc.stdout + proc.stderr}
-        printed = re.search(r"sha256 ([0-9a-f]{64})", proc.stdout or "")
-        if printed is not None:
-            report["printed_sha256"] = printed.group(1)
-        manifest_path = os.path.join(output, "manifest.json")
-        print("[T107] bake rc=%r output=%s" % (proc.returncode, output))
-        for line in (proc.stdout or "").splitlines():
-            if line.startswith("[OK] bake") or line.startswith("[FAIL] bake"):
-                print("[T107]   %s" % line.strip())
-        if not os.path.isfile(manifest_path):
-            report["timeline"], report["physics"], report["outputs"] = {}, {}, []
-            return report
-        with open(manifest_path, "r", encoding="utf-8") as handle:
-            manifest = json.load(handle)
-        report["timeline"] = manifest.get("timeline") or {}
-        report["physics"] = manifest.get("physics") or {}
-        report["outputs"] = manifest.get("outputs") or []
-        print("[T107]   manifest timeline=%s physics=%s"
-              % (json.dumps(report["timeline"]),
-                 json.dumps({name: report["physics"].get(name)
-                             for name in ("profile_name", "substeps", "start_frame")})))
-        for product in report["outputs"]:
-            written = os.path.join(output, os.path.basename(product.get("path") or ""))
-            if os.path.isfile(written):
-                report["product_sha256"] = hashing.sha256_file(written)
-            print("[T107]   product %s bytes=%r sha256=%s on-disk=%s"
-                  % (product.get("path"), product.get("bytes"), product.get("sha256"),
-                     report.get("product_sha256")))
-        return report
-
-
     def test_naming_a_digest_does_not_move_the_identity_cell(self):
         problems = []
         for label in READ_ARMS:
@@ -628,14 +545,6 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
                                 " export preview nothing replays unless a request names it"
                                 % (bracket["code"], bracket["replay"], json.dumps(bracket["delta"])))
         self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_delivery_path_still_bakes_the_whole_range_with_its_own_world(self):
-        problems = bake_problems("the command line bake", self.bake)
-        self.assertEqual(problems, [], "\n".join(problems))
-        for product in self.bake.get("outputs") or []:
-            self.assertTrue(product.get("bytes") or 0,
-                            "the bake wrote an empty product: %s" % json.dumps(product))
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

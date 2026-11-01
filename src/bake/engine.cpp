@@ -1,5 +1,6 @@
+#include "bake/engine.h"
+
 #include "core/file_ops.h"
-#include "core/flag_scope.h"
 #include "core/switch.h"
 #include "eval/append_source.h"
 #include "eval/key_space.h"
@@ -44,9 +45,10 @@
 namespace mmdm {
 namespace {
 
-OperatorResult fail(const std::string &message) {
-    OperatorResult result;
+BakedProduct fail(const std::string &message) {
+    BakedProduct result;
     result.ok = false;
+    result.problem = message;
     const std::string line = log_line(LogLevel::Fail, message);
     result.log.push_back(line);
     std::cerr << line << std::endl;
@@ -492,88 +494,22 @@ void fill_bone_key(io::VmdBoneKey &key, const std::string &name, const BakedKey 
 
 }
 
-Operator make_bake_operator() {
-    Operator op{"bake", {kWayExecute, false, false, OperatorVisibility::Visible, false}};
-    op.summary = "bake a model, a motion and physics into a plain FK motion (VMD) plus a manifest";
-    op.params = {
-        {"model", true, "PMX/PMD file to read (one model instance per run)", "", ParamType::Text},
-        {"motion", false, "VMD motion file to read (optional; without it the model stays at its rest pose)", "",
-         ParamType::Text},
-        {"output-dir", false,
-         "directory for the baked motion and its manifest (give exactly one of --output-dir and --output)", "",
-         ParamType::Text},
-        {"output", false, "alias of --output-dir (at most one of the two)", "", ParamType::Text},
-        {"profile", false,
-         "physics profile name or .json path (default: the built-in equivalent of profiles/stable.json, with a warning)",
-         "", ParamType::Text},
-        {"profile-sha256", false,
-         "the caller's expectation for the profile's digest (the sha256 of the file's bytes, or of the built-in "
-         "values' canonical text): it must equal the digest of the profile this run actually read, else the bake "
-         "refuses instead of baking with a profile nobody asked for. This is how a session hands its profile over "
-         "(path + digest + effective values), so a file that changed since the session resolved it is caught here",
-         "", ParamType::Text},
-        {"substeps", false, "physics substeps per frame (default: the profile's own default); needs --physics on", "",
-         ParamType::Integer},
-        {"start", false,
-         "first frame of the bake (default 0): the physics world is seeded for this frame and this frame then advances its "
-         "substeps like every other visible frame, so it means start simulating here, not clip out a range -- to clip, bake "
-         "0..end and cut afterwards. How it is seeded depends on the pre-roll: with the pre-roll on, the world is seeded at "
-         "the modeling rest pose, eased to this frame's animated pose and held for the profile's hold steps; with it off "
-         "(0,0), the world is built straight from this frame's pose with zero velocities. The start frame is recorded in the "
-         "manifest",
-         "", ParamType::Integer},
-        {"end", false, "last frame to bake (default: the motion's last key)", "", ParamType::Integer},
-        {"physics", false,
-         "on (default) = run the physics stepper, so the baked motion carries what the physics did; off = drop the stepper, so the baked motion carries the FK/IK pose only",
-         "", ParamType::Switch},
-        {"gravity", false,
-         "override the profile's gravity for this run: x,y,z in MMD units (default: the profile's own gravity). The "
-         "session hands its **effective** gravity over this way -- the project file's gravity is a real project input, "
-         "so the window and the export must eat the same one -- and the manifest then records the effective value plus "
-         "the fact that it came from outside the profile",
-         "", ParamType::Numbers},
-        {"preroll", false,
-         "override the profile's pre-roll lengths for this run: <blend_steps>,<hold_steps>, both counted in physics "
-         "steps and both >= 0 (0,0 = off). The override does not change the profile's name, and the manifest records "
-         "both the effective lengths and that they came from the command line; needs --physics on",
-         "", ParamType::Integers},
-        {"ground-truth", false,
-         "also write the evaluated bone world matrices per frame as JSONL (the same layout as dump_bones --format json): what the bake has to reproduce",
-         "", ParamType::Text},
-        {"stamp", false,
-         "off (default) = the manifest carries no timestamp; on = also record generated_at_utc in the manifest (for people, never part of the determinism check)",
-         "", ParamType::Switch},
-    };
-    op.rules_of_the_way = bake_flag_scope_error;
-    op.execute = [](const Params &params) -> OperatorResult {
-        OperatorResult result;
-        auto get = [&params](const char *key) -> std::string {
-            const auto it = params.find(key);
-            return it == params.end() ? std::string() : it->second;
-        };
+BakedProduct bake_the_model(const BakeRequest &request) {
+    BakedProduct result;
+    {
         auto info = [&result](const std::string &text) { result.log.push_back(log_line(LogLevel::Info, text)); };
         auto warn = [&result](const std::string &text) { result.log.push_back(log_line(LogLevel::Warn, text)); };
 
-        const std::string model_path = get("model");
+        const std::string model_path = request.model;
         if (model_path.empty())
             return fail("bake requires --model <pmx>");
-        std::string output_dir = get("output-dir");
-        if (output_dir.empty())
-            output_dir = get("output");
+        const std::string output_dir = request.output_dir;
         if (output_dir.empty())
             return fail("bake requires --output-dir <dir> (or --output <dir>)");
 
-        Switch physics_value = Switch::On;
-        if (!parse_switch_or_default(get("physics"), Switch::On, &physics_value)) {
-            return fail("--physics expects on/off (or 1/0), got '" + get("physics") + "'");
-        }
-        const bool physics_on = physics_value == Switch::On;
-        Switch stamp_value = Switch::Off;
-        if (!parse_switch_or_default(get("stamp"), Switch::Off, &stamp_value)) {
-            return fail("--stamp expects 0 or 1, got '" + get("stamp") + "'");
-        }
-        const bool stamp = stamp_value == Switch::On;
-        const std::string ground_truth_path = get("ground-truth");
+        const bool physics_on = request.physics == Switch::On;
+        const bool stamp = request.stamp;
+        const std::string ground_truth_path = request.ground_truth;
 
         ModelInstance model;
         std::string error;
@@ -581,7 +517,7 @@ Operator make_bake_operator() {
         if (!load_model_file(model_path, model, error, &load_stats)) {
             return fail("cannot read model '" + model_path + "': " + error);
         }
-        const std::string motion_path = get("motion");
+        const std::string motion_path = request.motion;
         Motion camera_motion;
         bool has_motion = false;
         std::size_t source_bone_keys = 0;
@@ -608,7 +544,7 @@ Operator make_bake_operator() {
         }
 
         PhysicsProfileLoad profile_load;
-        const std::string profile_param = get("profile");
+        const std::string profile_param = request.profile;
         if (profile_param.empty()) {
             profile_load.profile = builtin_physics_profile();
             warn("bake.physics_profile_builtin_default: no --profile was given, so the bake used the **built-in "
@@ -626,6 +562,8 @@ Operator make_bake_operator() {
                 result.log.push_back(log_line(LogLevel::Fail, line));
             for (const std::string &line : profile_load.errors)
                 std::cerr << "[FAIL] " << line << std::endl;
+            for (const std::string &line : profile_load.errors)
+                result.problem += (result.problem.empty() ? "" : "; ") + line;
             result.ok = false;
             return result;
         }
@@ -635,7 +573,7 @@ Operator make_bake_operator() {
                  "' could not be located as a file, so the built-in default was used instead (see the WARN above)");
         }
 
-        const std::string expected_profile_sha = get("profile-sha256");
+        const std::string expected_profile_sha = request.profile_sha256;
         if (!expected_profile_sha.empty()) {
             std::string digest_error;
             const std::string actual_profile_sha = profile_source_sha256(profile, &digest_error);
@@ -658,10 +596,10 @@ Operator make_bake_operator() {
         }
 
         int substeps = profile.substeps;
-        if (!get("substeps").empty()) {
+        if (!request.substeps.empty()) {
             long long value = 0;
-            if (!parse_int(get("substeps"), value) || value < 1 || value > 1024) {
-                return fail("--substeps must be an integer in [1, 1024], got '" + get("substeps") + "'");
+            if (!parse_int(request.substeps, value) || value < 1 || value > 1024) {
+                return fail("--substeps must be an integer in [1, 1024], got '" + request.substeps + "'");
             }
             substeps = static_cast<int>(value);
         }
@@ -673,11 +611,11 @@ Operator make_bake_operator() {
         }
 
         std::string preroll_source = "profile";
-        if (!get("preroll").empty()) {
+        if (!request.preroll.empty()) {
             int blend_steps = 0;
             int hold_steps = 0;
             std::string preroll_error;
-            if (!parse_preroll_override(get("preroll"), blend_steps, hold_steps, preroll_error)) {
+            if (!parse_preroll_override(request.preroll, blend_steps, hold_steps, preroll_error)) {
                 return fail(preroll_error);
             }
             profile.preroll.blend_steps = blend_steps;
@@ -685,23 +623,23 @@ Operator make_bake_operator() {
             preroll_source = "override";
         }
         std::string gravity_source = "profile";
-        if (!get("gravity").empty()) {
+        if (!request.gravity.empty()) {
             Vec3 gravity;
             std::string gravity_error;
-            if (!parse_gravity_text(get("gravity"), gravity, gravity_error))
+            if (!parse_gravity_text(request.gravity, gravity, gravity_error))
                 return fail(gravity_error);
             profile.gravity = gravity;
             gravity_source = "override";
         }
-        const std::string substeps_source = get("substeps").empty() ? std::string("profile") : std::string("override");
+        const std::string substeps_source = request.substeps.empty() ? std::string("profile") : std::string("override");
 
         long long start = 0;
         long long end = has_motion ? static_cast<long long>(model.motion.max_frame) : 0;
-        if (!get("start").empty() && !parse_int(get("start"), start)) {
-            return fail("--start must be an integer, got '" + get("start") + "'");
+        if (!request.start.empty() && !parse_int(request.start, start)) {
+            return fail("--start must be an integer, got '" + request.start + "'");
         }
-        if (!get("end").empty() && !parse_int(get("end"), end)) {
-            return fail("--end must be an integer, got '" + get("end") + "'");
+        if (!request.end.empty() && !parse_int(request.end, end)) {
+            return fail("--end must be an integer, got '" + request.end + "'");
         }
         if (start < 0 || end < 0)
             return fail("--start/--end must not be negative");
@@ -1114,12 +1052,9 @@ Operator make_bake_operator() {
                       ik_bone_names.size());
         info(buffer);
 
-        OperatorOutput baked_output;
-        baked_output.role = "baked_vmd";
-        baked_output.path = vmd_path;
-        baked_output.bytes = vmd_bytes;
-        baked_output.sha256 = vmd_sha;
-        result.outputs.push_back(baked_output);
+        result.vmd_path = vmd_path;
+        result.vmd_bytes = vmd_bytes;
+        result.vmd_sha256 = vmd_sha;
 
         if (!ground_truth_path.empty()) {
             if (ground_truth.worlds.empty()) {
@@ -1264,11 +1199,12 @@ Operator make_bake_operator() {
         bake_op.params["physics"] = physics_on ? "on" : "off";
         manifest.operators.push_back(bake_op);
 
-        const std::string manifest_path = join_path(output_dir, kManifestFileName);
+        result.manifest_path = join_path(output_dir, kManifestFileName);
         std::string manifest_error;
-        if (!write_manifest(manifest_path, manifest, stamp, &manifest_error)) {
-            return fail_bake("cannot write '" + manifest_path + "': " + manifest_error);
+        if (!write_manifest(result.manifest_path, manifest, stamp, &manifest_error)) {
+            return fail_bake("cannot write '" + result.manifest_path + "': " + manifest_error);
         }
+        const std::string &manifest_path = result.manifest_path;
         std::snprintf(buffer, sizeof(buffer), "bake: wrote %s (schema %s)", manifest_path.c_str(), kManifestSchema);
         info(buffer);
         std::snprintf(buffer, sizeof(buffer),
@@ -1278,8 +1214,7 @@ Operator make_bake_operator() {
         result.log.push_back(log_line(LogLevel::Ok, buffer));
         result.ok = true;
         return result;
-    };
-    return op;
+    }
 }
 
 }

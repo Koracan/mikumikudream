@@ -10,7 +10,7 @@ target_link_libraries(mmdm_operators PUBLIC mmdm_core)
 
 add_executable(session_state_shape_test "${CMAKE_SOURCE_DIR}/tests/test_123_session_state_shape.cpp")
 mmdm_apply_common_settings(session_state_shape_test)
-target_link_libraries(session_state_shape_test PRIVATE mmdm_session)
+target_link_libraries(session_state_shape_test PRIVATE mmdm_session mmdm_bake)
 
 add_executable(motion_edit_invoke_identity_test "${CMAKE_SOURCE_DIR}/tests/test_32_invoke_identity.cpp"
   "${CMAKE_SOURCE_DIR}/src/cli/interface_layer_operators.cpp"

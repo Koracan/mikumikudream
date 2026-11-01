@@ -337,7 +337,7 @@ class HelpSurfaceTest(unittest.TestCase):
 
     def test_help_never_executes_an_operator_and_leaves_no_file(self):
         work = self.empty_help_cwd()
-        for argv in (("--help",), ("--help", "bake"), ("bake", "--help"), ("help", "bake")):
+        for argv in (("--help",), ("--help", "phases"), ("phases", "--help"), ("help", "phases")):
             proc = run_mmdm(*argv, cwd=work)
             self.assertEqual(proc.returncode, 0, "%r -> %s%s" % (argv, proc.stdout, proc.stderr))
             self.assertEqual(os.listdir(work), [], "%r produced a file in an empty directory" % (argv,))
@@ -423,7 +423,7 @@ class HelpSurfaceTest(unittest.TestCase):
 
     def test_the_three_writings_of_one_operator_help_are_the_same_bytes(self):
         work = self.empty_help_cwd()
-        for name in ("bake", "version", "report"):
+        for name in ("phases", "version", "report"):
             with self.subTest(operator=name):
                 texts = [run_mmdm(*argv, cwd=work).stdout
                          for argv in (("--help", name), (name, "--help"), ("help", name))]

@@ -182,18 +182,6 @@ def products():
     return _CACHE
 
 
-def bake_product():
-    if "bake" not in _CACHE:
-        out = os.path.join(TMP, "bake")
-        run_cli("bake", "--model", MODEL, "--motion", SOURCE, "--output-dir", out,
-                "--physics", "off")
-        names = [n for n in os.listdir(out) if n.endswith(".vmd")]
-        if len(names) != 1:
-            raise AssertionError("bake should have written exactly one VMD, got %r" % names)
-        _CACHE["bake"] = os.path.join(out, names[0])
-    return _CACHE["bake"]
-
-
 class ByteLevelTest(unittest.TestCase):
 
     def test_the_link_tracks_are_dense_over_the_whole_motion(self):
@@ -208,9 +196,8 @@ class ByteLevelTest(unittest.TestCase):
                          % (source,))
         self.assertEqual(len(written), 3, "this motion's controller carries a key on 0, 22 and 30")
 
-    def test_collapse_carries_the_camera_section_but_bake_does_not(self):
+    def test_collapse_carries_the_camera_section_of_the_source(self):
         self.assertEqual(parse_vmd(products()["p1"]["product"])["camera_keys"], 3)
-        self.assertEqual(parse_vmd(bake_product())["camera_keys"], 0)
 
 
 class ReplayTest(unittest.TestCase):

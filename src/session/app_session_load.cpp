@@ -14,6 +14,7 @@
 #include "io/pmx_reader.h"
 #include "session/content_digest.h"
 #include "session/session_decls.h"
+#include "bake/engine.h"
 #include "operators/progress.h"
 #include "operators/registry.h"
 #include "report/digest.h"
@@ -680,9 +681,7 @@ struct ExportJob {
     std::deque<OperatorProgress> pending;
     bool finished = false;
     bool abandoned = false;
-    OperatorResult result;
-    std::string problem;
-    CallStatus status = CallStatus::Ran;
+    BakedProduct product;
     std::string worker_exception;
 };
 
@@ -888,7 +887,7 @@ AppOutcome AppSession::do_export_baked_vmd(std::size_t model, const std::string 
     if (fs_error) {
         return refuse(
             "export baked VMD: cannot get the system temporary directory (" + fs_error.message() +
-            ") - the operator needs an output directory and without it there is nothing to run (not one byte was written out).");
+            ") - the bake needs an output directory and without it there is nothing to run (not one byte was written out).");
     }
     std::error_code absolute_error;
     const std::filesystem::path absolute_target = std::filesystem::absolute(fs_target, absolute_error);
@@ -917,29 +916,40 @@ AppOutcome AppSession::do_export_baked_vmd(std::size_t model, const std::string 
     const TimelineRun &meta = session_->meta();
     const int start_frame = meta.start_frame;
     const int end_frame = static_cast<int>(session_->timeline_end());
-    mmdm::Params params;
-    params["model"] = export_model_path;
-    params["motion"] = model_motion.string();
-    params["output-dir"] = scratch.string();
-    params["start"] = std::to_string(start_frame);
-    params["end"] = std::to_string(end_frame);
+    mmdm::BakeRequest request;
+    request.model = export_model_path;
+    request.motion = model_motion.string();
+    request.output_dir = scratch.string();
+    request.start = std::to_string(start_frame);
+    request.end = std::to_string(end_frame);
     if (meta.profile == "none" || meta.profile.empty()) {
-        params["physics"] = "off";
+        request.physics = mmdm::Switch::Off;
     } else {
-        params["physics"] = "on";
-        params["profile"] = meta.profile_handover.empty() ? meta.profile : meta.profile_handover;
-        if (!meta.profile_sha256.empty())
-            params["profile-sha256"] = meta.profile_sha256;
-        params["gravity"] =
+        request.physics = mmdm::Switch::On;
+        request.profile = meta.profile_handover.empty() ? meta.profile : meta.profile_handover;
+        request.profile_sha256 = meta.profile_sha256;
+        request.gravity =
             number_text(meta.gravity.x) + "," + number_text(meta.gravity.y) + "," + number_text(meta.gravity.z);
-        params["substeps"] = std::to_string(meta.substeps);
+        request.substeps = std::to_string(meta.substeps);
     }
     std::string params_text;
-    for (const auto &entry : params) {
+    const auto note_param = [&params_text](const char *key, const std::string &value) {
+        if (value.empty())
+            return;
         if (!params_text.empty())
             params_text += " ";
-        params_text += entry.first + "=" + quote(entry.second);
-    }
+        params_text += std::string(key) + "=" + quote(value);
+    };
+    note_param("model", request.model);
+    note_param("motion", request.motion);
+    note_param("output-dir", request.output_dir);
+    note_param("start", request.start);
+    note_param("end", request.end);
+    note_param("physics", request.physics == mmdm::Switch::Off ? std::string("off") : std::string("on"));
+    note_param("profile", request.profile);
+    note_param("profile-sha256", request.profile_sha256);
+    note_param("gravity", request.gravity);
+    note_param("substeps", request.substeps);
     outcome.export_operator = "bake";
     outcome.export_params = params_text;
 
@@ -1013,13 +1023,13 @@ AppOutcome AppSession::do_export_baked_vmd(std::size_t model, const std::string 
 
     std::thread worker;
     try {
-        worker = std::thread([job, params, scratch]() {
+        worker = std::thread([job, request, scratch]() {
             try {
                 mmdm::set_operator_progress_sink([job](const OperatorProgress &event) {
                     std::lock_guard<std::mutex> lock(job->mutex);
                     job->pending.push_back(event);
                 });
-                job->status = call_operator("bake", params, job->result, Way::Execute, nullptr, &job->problem);
+                job->product = mmdm::bake_the_model(request);
                 mmdm::clear_operator_progress_sink();
             } catch (const std::exception &error) {
                 job->worker_exception = error.what();
@@ -1130,9 +1140,7 @@ AppOutcome AppSession::do_export_baked_vmd(std::size_t model, const std::string 
     export_in_progress_ = false;
 
     outcome.export_ran_operator = true;
-    OperatorResult result = std::move(job->result);
-    const std::string problem = job->problem;
-    const CallStatus status = job->status;
+    BakedProduct product_result = std::move(job->product);
     if (!job->worker_exception.empty()) {
         std::filesystem::remove_all(scratch, fs_error);
         return refuse("export baked VMD " + quote(resolved) +
@@ -1140,16 +1148,15 @@ AppOutcome AppSession::do_export_baked_vmd(std::size_t model, const std::string 
                       " (the bake did not finish - the temporary directory has been deleted;"
                       " NOT ONE BYTE WAS WRITTEN OUT)");
     }
-    outcome.export_operator_lines = result.log.size();
-    for (const std::string &line : result.log)
+    outcome.export_operator_lines = product_result.log.size();
+    for (const std::string &line : product_result.log)
         outcome.notes.push_back(line);
-    if (status != CallStatus::Ran || !result.ok) {
+    if (!product_result.ok) {
         std::filesystem::remove_all(scratch, fs_error);
-        const std::string why = problem.empty() ? unnamed_operator_failure(result) : problem;
-        return refuse("export baked VMD " + quote(resolved) + ": the bake operator did not run (" +
-                      (status == CallStatus::Ran ? std::string("the execute verdict is negative")
-                                                 : std::string("the operator entry refused")) +
-                      ": " + why + " (the temporary directory has been deleted; NOT ONE BYTE WAS WRITTEN OUT)");
+        return refuse(
+            "export baked VMD " + quote(resolved) + ": the bake did not run to a product (the verdict of" +
+            " the library call is negative: " + unnamed_bake_failure(product_result.problem, product_result.log) +
+            " (the temporary directory has been deleted; NOT ONE BYTE WAS WRITTEN OUT)");
     }
 
     const std::filesystem::path product_file = scratch / (file_stem(export_model_path) + "_baked.vmd");
@@ -1157,7 +1164,7 @@ AppOutcome AppSession::do_export_baked_vmd(std::size_t model, const std::string 
     std::string read_error;
     if (!nanoem_support::read_binary_file(product_file.string(), product, read_error)) {
         std::filesystem::remove_all(scratch, fs_error);
-        return refuse("export baked VMD " + quote(resolved) + ": the operator reports success, yet its product " +
+        return refuse("export baked VMD " + quote(resolved) + ": the bake reports success, yet its product " +
                       quote(product_file.string()) + " cannot be read back:" + read_error +
                       " (the temporary directory has been deleted; NOT ONE BYTE WAS WRITTEN OUT)");
     }
@@ -1165,40 +1172,33 @@ AppOutcome AppSession::do_export_baked_vmd(std::size_t model, const std::string 
         std::filesystem::remove_all(scratch, fs_error);
         return refuse(
             "export baked VMD " + quote(resolved) +
-            ": the product the operator wrote is an EMPTY file (0 bytes) - "
+            ": the product the bake wrote is an EMPTY file (0 bytes) - "
             "an empty product is not green (the temporary directory has been deleted; NOT ONE BYTE WAS WRITTEN OUT)");
     }
-    const OperatorOutput *declared = nullptr;
-    for (const OperatorOutput &output : result.outputs) {
-        if (output.role == "baked_vmd") {
-            declared = &output;
-            break;
-        }
-    }
-    if (declared == nullptr) {
+    if (product_result.vmd_path.empty()) {
         std::filesystem::remove_all(scratch, fs_error);
         return refuse(
             "export baked VMD " + quote(resolved) +
-            ": the operator reports success, yet it did NOT NAME which"
-            " product it wrote (role=baked_vmd) - without that ledger entry there is nothing to reconcile the one on disk against; it is not installed,"
+            ": the bake reports success, yet it did NOT NAME which"
+            " product it wrote - without that name there is nothing to reconcile the one on disk against; it is not installed,"
             " and success is not reported (the temporary directory has been deleted; NOT ONE BYTE WAS WRITTEN OUT)");
     }
-    const std::filesystem::path declared_path = std::filesystem::u8path(declared->path);
+    const std::filesystem::path declared_path = std::filesystem::u8path(product_result.vmd_path);
     if (declared_path.lexically_normal() != product_file.lexically_normal()) {
         std::filesystem::remove_all(scratch, fs_error);
         return refuse(
-            "export baked VMD " + quote(resolved) + ": the product path reported by the operator " +
-            quote(declared->path) + " is not the one it should have written " + quote(product_file.string()) +
+            "export baked VMD " + quote(resolved) + ": the product path reported by the bake " +
+            quote(product_result.vmd_path) + " is not the one it should have written " + quote(product_file.string()) +
             " (the ledger does not match so nothing is installed; the temporary directory has been deleted; NOT ONE BYTE WAS WRITTEN OUT)");
     }
     const std::string disk_sha = sha256_of_bytes(product);
-    if (declared->bytes != static_cast<long long>(product.size()) || declared->sha256 != disk_sha) {
+    if (product_result.vmd_bytes != static_cast<long long>(product.size()) || product_result.vmd_sha256 != disk_sha) {
         std::filesystem::remove_all(scratch, fs_error);
         return refuse(
-            "export baked VMD " + quote(resolved) + ": the product reported by the operator is " +
-            std::to_string(declared->bytes) + " bytes sha256=" + declared->sha256 + ", the one on disk is " +
-            std::to_string(product.size()) + " bytes sha256=" + disk_sha +
-            " - the two are not the same batch of bytes (what was read is not the one the operator just wrote); it is not installed and success is not reported"
+            "export baked VMD " + quote(resolved) + ": the product reported by the bake is " +
+            std::to_string(product_result.vmd_bytes) + " bytes sha256=" + product_result.vmd_sha256 +
+            ", the one on disk is " + std::to_string(product.size()) + " bytes sha256=" + disk_sha +
+            " - the two are not the same batch of bytes (what was read is not the one the bake just wrote); it is not installed and success is not reported"
             " (the temporary directory has been deleted; NOT ONE BYTE WAS WRITTEN OUT)");
     }
     const std::string part_path = resolved + "." + unique_suffix("part");
@@ -1236,16 +1236,15 @@ AppOutcome AppSession::do_export_baked_vmd(std::size_t model, const std::string 
     outcome.message =
         "export baked VMD " + quote(resolved) + ": the product " + std::to_string(outcome.export_product_bytes) +
         " bytes sha256=" + outcome.export_product_sha256 +
-        "; what run_operator(\"bake\") through the OPERATOR ENTRY runs is"
-        " is the SAME operator (arguments:" +
-        params_text + "); it baked " + model_cell(*session_, model) + ", whose source is " + quote(export_model_path) +
-        "; the motion handed to the operator is THAT MODEL'S OWN MOTION (materialised " +
+        "; the bake ran in the library this call went through (arguments: " + params_text + "); it baked " +
+        model_cell(*session_, model) + ", whose source is " + quote(export_model_path) +
+        "; the motion handed to the bake is THAT MODEL'S OWN MOTION (materialised " +
         std::to_string(outcome.export_motion_bytes) + " bytes sha256=" + outcome.export_motion_sha256 +
         ", the single encoder reproduce_motion) - its bone and morph keys and no camera key at all, because the"
         " scene's camera track is the scene's and has its own door (export_camera): " +
         std::to_string(session_->scene().camera_keyframes.size()) +
         " of them stayed out of this product; * the source PMX / source VMD "
-        "are not written by a single byte, and the product directory holds exactly one more file (the operator manifest is written into the temporary directory and"
+        "are not written by a single byte, and the product directory holds exactly one more file (the bake's manifest is written into the temporary directory and"
         " was deleted along with it) *" +
         export_progress_text(outcome.export_progress);
     return finish(std::move(outcome));

@@ -56,7 +56,7 @@ std::string number_text(double value);
 std::string vec3_text(const Vec3 &value);
 bool parse_float_text(const std::string &text, float *out);
 bool write_binary_bytes(const std::string &path, const void *data, std::size_t size, std::string *error);
-std::string unnamed_operator_failure(const OperatorResult &result);
+std::string unnamed_bake_failure(const std::string &problem, const std::vector<std::string> &log);
 std::string file_stem(const std::string &path);
 bool parse_double_text(const std::string &text, double *out);
 bool parse_int_text(const std::string &text, int *out);
