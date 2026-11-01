@@ -292,6 +292,8 @@ class WindowPortView final : public mmdm::HostView {
         return binding_->run_the_operator(operator_name, params, out, problem);
     }
 
+    mmdm::ViewportSite the_viewport_site() override { return window_.the_viewport_site(); }
+
     unsigned begin_a_scope(bool it_is_a_call) override { return binding_->begin_a_scope(it_is_a_call); }
     void end_a_scope(unsigned the_depth_it_took, bool it_did_something) override {
         binding_->end_a_scope(the_depth_it_took, it_did_something);

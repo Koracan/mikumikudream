@@ -178,6 +178,18 @@ struct DigestSources {
 
 struct OperatorResult;
 
+//  这一次调用的现场：画它的那块画布有多大、一个逻辑像素折成几个设备像素。它不是会话的一格 —— 同一份
+//  会话可以被两个不同尺寸问，两次调用各答各的。
+struct ViewportSite {
+    int width = 0;
+    int height = 0;
+    float pixel_ratio = 1.0f;
+
+    bool known() const { return width > 0 && height > 0; }
+    //  没有像素时它是 0（谁也没有交像素），不是一个默认比例：0 由读者点名拒绝。
+    float aspect() const { return known() ? static_cast<float>(width) / static_cast<float>(height) : 0.0f; }
+};
+
 //  会话在算子层的那一面：一次调用做了什么，由算子告诉会话。借条从会话借出来，于是它手上这一格一定在，
 //  谁也不必问"有没有会话"。
 struct Session {
@@ -204,6 +216,8 @@ struct ReadingContext {
     const MorphKeyRestore *morph_restore = nullptr;
     DigestSources *digest_sources = nullptr;
     std::string surface;
+    //  这一次调用的现场（装配、拾取相机、平移算术读它）：由借出会话的那一方在借条构造那一处落下来。
+    ViewportSite viewport;
 };
 
 //  会改会话的调用借到的那一份：借条上多出来的这一层。它只交给这一条算子的那一半实现，

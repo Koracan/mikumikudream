@@ -31,6 +31,9 @@ class HostView {
     virtual mmdm::CallStatus run_the_operator(const std::string &operator_name, const mmdm::Params &params,
                                               mmdm::OperatorResult &out, std::string *problem) = 0;
 
+    //  这一条请求要画的那一对像素：有窗口的宿主问窗口，没有窗口的宿主交给 HostSessionAccess 那块画布。
+    virtual mmdm::ViewportSite the_viewport_site() = 0;
+
     //  一段脚本是一个最外层作用域，与一条算子调用同一格：控制端口只报"这一段开始了 / 这一段结束了"，
     //  最外层怎么算、要不要让窗口跟上一次，由窗口那一侧那一处决定。
     virtual unsigned begin_a_scope(bool it_is_a_call) = 0;
@@ -58,6 +61,8 @@ class SessionHost {
     ControlPort &port();
     mmdm::SessionAccess &session_access();
     void attach_the_view(HostView &view);
+    //  这一台宿主的画布：它装配出来的那一张图就是这一对像素。
+    void the_canvas_is(int width, int height);
 
     //   离屏那几张图要的设备、目标与核心：这一台宿主持有它们（渲染器表是函数表，挂不住状态），
     //   第一次有人要时才建，之后按"设备 + 尺寸"判复用。

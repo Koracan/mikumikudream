@@ -13,13 +13,13 @@ Operator make_content_digest_operator();
 Operator make_row_model_operator();
 
 OperatorResult invoke_the_session_row(const SessionDecl &row, const Params &params, ReadingContext &ctx) {
-    return row.impl.run(ctx.session, params, ctx.surface);
+    return row.impl.run(ctx, params, ctx.surface);
 }
 
 std::function<std::string(const Params &, const InteractionContext &)>
 the_session_row_context_rule(const SessionDecl &row) {
     return [&row](const Params &params, const InteractionContext &context) -> std::string {
-        return row.impl.refusal(context.session, params, context.surface);
+        return row.impl.refusal(context, params, context.surface);
     };
 }
 

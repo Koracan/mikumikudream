@@ -456,17 +456,18 @@ class AppSession : public mmdm::Session {
     void set_event_loop_pump(std::function<void()> pump);
     bool export_in_progress() const { return export_in_progress_; }
     void request_export_cancel();
-    AppOutcome mouse_op(const GizmoOp &op, const std::string &action = std::string());
+    AppOutcome mouse_op(const GizmoOp &op, ViewportSite site, const std::string &action = std::string());
     //   视口那条指针 / 键盘输入路：一次点击、一次移动、一次松开各是一条（不攒成一个 GizmoOp）。
     AppOutcome note_gizmo_outcome(const GizmoOpResult &result, const std::string &command,
                                   const std::string &action = std::string());
     //   鼠标那条输入路：按下 / 拖动 / 滚轮是输入，不是能力，所以它留在公共面上；改相机与改面板
     //   那两条是会话操作（声明表里 move_camera / toggle_panel 两行的实现），已经搬到私有那一侧。
-    AppOutcome navigate_view(const ViewNavigationEvent &event, const std::string &action = std::string());
+    AppOutcome navigate_view(const ViewNavigationEvent &event, ViewportSite site,
+                             const std::string &action = std::string());
     AppOutcome note_refusal(const std::string &command, const std::string &action, const std::string &message);
     //   一条由界面层转手过来的算子走这一句收尾：它的答案说的是这一次调用做了什么。
     void note_what_this_call_did(const std::string &command, const mmdm::OperatorResult &answer) override;
-    AppOutcome note_bone_pixel(int bone, const std::string &action = std::string());
+    AppOutcome note_bone_pixel(int bone, ViewportSite site, const std::string &action = std::string());
     AppOutcome note_help_usage(const std::string &action = std::string());
     AppOutcome note_help_about(const std::string &action = std::string());
     AppOutcome note_quit(bool closes, const std::string &note, const std::string &action = std::string());
@@ -496,12 +497,12 @@ class AppSession : public mmdm::Session {
                                         const std::string &action = std::string());
     AppOutcome evidence_command(AppEvidence *reading, const ModelAddress &model = ModelAddress(),
                                 const std::string &action = std::string());
-    AppAppearance appearance();
-    AppOutcome appearance_command(AppAppearance *reading, const std::string &action = std::string());
+    AppAppearance appearance(ViewportSite site);
+    AppOutcome appearance_command(AppAppearance *reading, ViewportSite site, const std::string &action = std::string());
     AppOutcome digest_command(const std::string &scope, const std::string &frame, const std::string &start_frame,
-                              const std::string &preview, AppDigest *reading,
+                              const std::string &preview, ViewportSite site, AppDigest *reading,
                               const std::string &action = std::string());
-    AppViewCamera view_camera() const;
+    AppViewCamera view_camera(ViewportSite site) const;
     void set_profile(const std::string &name);
     const std::string &profile_choice() const { return profile_choice_; }
     const std::string &preview_cell() const { return preview_; }
@@ -510,7 +511,7 @@ class AppSession : public mmdm::Session {
     void the_host_draws_with(const std::string &render_device);
     //   前台名只说"这一跑是在哪个表面上问的"；窗口与它自己那一格不在这份会话上。
     void use_the_surface(std::string surface);
-    mmdm::InteractionContext &borrow_interaction_context(const std::string &operator_name);
+    mmdm::InteractionContext &borrow_interaction_context(const std::string &operator_name, ViewportSite site);
     bool resident_world_beat();
     bool resident_loop_wanted() const;
     //   播放这一格：开播 / 停播由播放那条算子写，走到末帧由走一拍的那一处写 —— 写它的只有这一个函数。
@@ -538,18 +539,11 @@ class AppSession : public mmdm::Session {
     AppPose pose_if_computed();
     //   选中的那一条形态在这一帧的权重（同一个形状：没算过就答 ok=false，不去推世界）。
     AppMorphWeight morph_weight() const;
-    void set_viewport_size(int width, int height);
-    //  窗口的缩放：标记的尺寸定义在逻辑像素里，设备像素那一份是它乘上这个数（读数报两份）。
-    void set_viewport_pixel_ratio(float ratio);
-    int viewport_width() const { return viewport_width_; }
-    int viewport_height() const { return viewport_height_; }
-    bool viewport_size_known() const { return viewport_width_ > 0 && viewport_height_ > 0; }
-
     //   现在这一张画面：装配一次并留在会话里。常驻拍那一拍与手给的"要这一帧的画面"走这一条 —— 它们不是一次
-    //   会话调用，不该读到上一次调用留下的那一张。
-    const AppViewport &assemble_the_view();
+    //   会话调用，不该读到上一次调用留下的那一张。像素那一对随调用来（它不住在会话上）。
+    const AppViewport &assemble_the_view(ViewportSite site);
     //   这一次调用的那一张画面：一次调用只装一次，装过之后谁来问都是同一张，于是"一次调用恰好一幅"是结构。
-    const AppViewport &the_view_of_this_call();
+    const AppViewport &the_view_of_this_call(ViewportSite site);
     //   会话此刻手里那一张画面（探针与答案的那几格读它，装不装由上面两条决定）。
     const AppViewport &the_view() const { return cache_.view; }
 
@@ -575,7 +569,7 @@ class AppSession : public mmdm::Session {
 
     AppOutcome note_viewport_ledger(std::size_t uploads, const std::string &first_identity,
                                     const std::string &last_identity, int last_scene_frame,
-                                    std::size_t last_vertex_bytes, const std::string &platform,
+                                    std::size_t last_vertex_bytes, const std::string &platform, ViewportSite site,
                                     const UploadFacts &facts = UploadFacts(),
                                     const std::string &action = std::string());
 
@@ -614,7 +608,7 @@ class AppSession : public mmdm::Session {
     //   没点名就落在当前模型那一格上；点了一个名字就落在它上面（认不出与越界按名拒绝，不读成 0）。
     AppOutcome select_bone(int index, SelectMode mode = SelectMode::Replace, const std::string &action = std::string(),
                            const ModelAddress &model = ModelAddress());
-    AppOutcome pick(float px, float py, const std::string &action = std::string());
+    AppOutcome pick(float px, float py, ViewportSite site, const std::string &action = std::string());
     AppOutcome select_model(const std::string &action = std::string());
     //   没点名（或 None）：落在当前模型那一格上；点了一个名字就落在它上面（认不出与越界按名拒绝，不读成末位）。
     AppOutcome delete_model(const ModelAddress &model, const std::string &action = std::string());
@@ -644,12 +638,12 @@ class AppSession : public mmdm::Session {
     AppOutcome reset_physics(const std::string &action = std::string());
     AppOutcome toggle_physics(const std::string &action = std::string());
     //   move_camera 是四条手势的一处分派，四个 *_view 是它自己的分支（只看的方式，不看编辑数据）。
-    AppOutcome move_camera(EditorCameraGesture gesture, float dx, float dy, int steps,
+    AppOutcome move_camera(EditorCameraGesture gesture, float dx, float dy, int steps, ViewportSite site,
                            const std::string &action = std::string());
-    AppOutcome orbit_view(float dx, float dy, const std::string &action = std::string());
-    AppOutcome pan_view(float dx, float dy, const std::string &action = std::string());
-    AppOutcome zoom_view(int steps, const std::string &action = std::string());
-    AppOutcome align_view(const std::string &action = std::string());
+    AppOutcome orbit_view(float dx, float dy, ViewportSite site, const std::string &action = std::string());
+    AppOutcome pan_view(float dx, float dy, ViewportSite site, const std::string &action = std::string());
+    AppOutcome zoom_view(int steps, ViewportSite site, const std::string &action = std::string());
+    AppOutcome align_view(ViewportSite site, const std::string &action = std::string());
     AppOutcome toggle_panel(AppPanel panel, const std::string &action = std::string());
     AppOutcome render_display(const cpu_render::DisplayOptions &wanted, bool bones,
                               const std::string &action = std::string());
@@ -694,11 +688,7 @@ class AppSession : public mmdm::Session {
     AppPose read_pose();
     std::string about_text();
     std::string physics_state_text();
-    float viewport_aspect() const {
-        return viewport_size_known() ? static_cast<float>(viewport_width_) / static_cast<float>(viewport_height_)
-                                     : 0.0f;
-    }
-    bool view_gesture_ready(AppOutcome *outcome, const std::string &what);
+    bool view_gesture_ready(AppOutcome *outcome, const std::string &what, ViewportSite site);
     EditorCamera editor_camera_seeded();
     AppOutcome apply_view_gesture(AppOutcome *outcome, const EditorCameraStep &step, const std::string &phase,
                                   const std::string &button);
@@ -746,9 +736,6 @@ class AppSession : public mmdm::Session {
         ViewPointerButton button = ViewPointerButton::Other;
         float x = 0.0f, y = 0.0f;
     } nav_drag_;
-    int viewport_width_ = 0;
-    int viewport_height_ = 0;
-    float viewport_pixel_ratio_ = 1.0f;
     ExportProgressCallback export_progress_callback_;
     std::function<void()> pump_;
     bool export_in_progress_ = false;

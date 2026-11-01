@@ -8,7 +8,7 @@
 着五条已经删掉的名字（同步那一半、0x0 视口、控件像素、没有模型时的空名字、关窗那一问）。判两件事：
 
 一、那几条名字在这一跑里什么都没动：每一步之后 [PROPS] / [TIME-VIEW] / [PIXELS] 那三格 matched 都是 1
-   （控件那一侧与状态那一侧是同一个答案、装配与拾取用的是控件自己的像素对），0 份模型那一块属性面板的
+   （控件那一侧与状态那一侧是同一个答案、装配是按控件自己那一对像素装出来的），0 份模型那一块属性面板的
    状态格里每一行都是本语言目录里 prop.state.* 的某一行填上取值 —— 没有一行把取值留空。产品也不为这些
    名字打一行字：那一跑的输出里不出现其中任何一个名字。
 二、反证：把同一条读数的某一格改坏（matched 由 1 改成 0；0 份模型那一格换成目录自己那一行少了 %1 的样子），
@@ -64,8 +64,7 @@ PROPS = re.compile(r"^\[PROPS\] window op (?P<index>\d+) bone=-?\d+ name='.*?' f
 TIME_VIEW = re.compile(r"^\[TIME-VIEW\] window op (?P<index>\d+) cursor=-?\d+ frame=-?\d+"
                        r" session_frame=-?\d+ matched=(?P<matched>[01]) ")
 PIXELS = re.compile(r"^\[PIXELS\] window op (?P<index>\d+) widget=(?P<w>\d+)x(?P<h>\d+)"
-                    r" assembly=(?P<aw>\d+)x(?P<ah>\d+) picking=(?P<pw>\d+)x(?P<ph>\d+)"
-                    r" matched=(?P<matched>[01]) ")
+                    r" assembly=(?P<aw>\d+)x(?P<ah>\d+) matched=(?P<matched>[01]) ")
 
 
 def write_script():

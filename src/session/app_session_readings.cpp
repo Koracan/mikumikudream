@@ -274,8 +274,8 @@ AppOutcome AppSession::evidence_command(AppEvidence *reading, const ModelAddress
 }
 
 AppOutcome AppSession::digest_command(const std::string &scope, const std::string &frame,
-                                      const std::string &start_frame, const std::string &preview, AppDigest *reading,
-                                      const std::string &action) {
+                                      const std::string &start_frame, const std::string &preview, ViewportSite site,
+                                      AppDigest *reading, const std::string &action) {
     AppOutcome outcome = begin("digest", action);
     AppDigest found;
     found.has_session = session_ != nullptr;
@@ -289,6 +289,7 @@ AppOutcome AppSession::digest_command(const std::string &scope, const std::strin
         return finish(std::move(outcome));
     }
     AppSessionDigests sources(this);
+    sources.the_site_is(site);
     const long long digests_before = content_digests_computed();
     Params params;
     params["scope"] = scope;
@@ -301,6 +302,7 @@ AppOutcome AppSession::digest_command(const std::string &scope, const std::strin
 
     InteractionContext ctx(*this);
     borrow_session_for_operator(kContentDigestOperatorName, *session_, ctx);
+    ctx.viewport = site;
     ctx.active_model = current_model().index;
     ctx.frame = static_cast<FrameIndex>(session_->display_frame());
     ctx.digest_sources = &sources;
