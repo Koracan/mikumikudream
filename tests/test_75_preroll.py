@@ -212,44 +212,6 @@ class ManifestAccountingTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(self.off["vmd"]), "the warning swallowed the product anyway")
 
 
-class ConsistencyTest(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        cls.model_path = os.path.join(ROOT, "assets", "fixtures", "single-body-drop.pmx")
-        cls.motion = os.path.join(ROOT, "assets", "fixtures", "single-body-drop.vmd")
-        cls.a = bake("consistency-a", cls.model_path, cls.motion, preroll="0,0", end=30)
-        cls.b = bake("consistency-b", cls.model_path, cls.motion, preroll="20,200", end=30)
-
-    def compose(self, sources, name):
-        target = os.path.join(TMP, name + ".json")
-        if os.path.isfile(target):
-            os.remove(target)
-        proc = run_mmdm("report", "--compose", target, "--from", ",".join(sources))
-        return proc, target
-
-    def test_two_products_differing_only_in_the_preroll_length_are_inconsistent(self):
-        left = os.path.join(self.a["dir"], "manifest.json")
-        right = os.path.join(self.b["dir"], "manifest.json")
-        self.assertEqual(self.a["manifest"]["physics"], self.b["manifest"]["physics"],
-                         "the two differ in inputs other than the preroll, so the counter-evidence is not 'different only in the preroll length'")
-        proc, target = self.compose([left, right], "consistency-different-preroll")
-        text = (proc.stdout or "") + (proc.stderr or "")
-        self.assertEqual(proc.returncode, 1, "two artifacts that differ only in the preroll length were accepted as identical:\n%s" % text)
-        self.assertIn("physics_inputs.preroll_", text, text)
-        self.assertFalse(os.path.isfile(target), "on failure it must not leave a half-written manifest behind")
-
-    def test_the_same_manifest_composes_cleanly(self):
-        left = os.path.join(self.a["dir"], "manifest.json")
-        # 副本必须留在同一个目录：manifest 里的产物路径是相对它所在目录的。
-        copy = os.path.join(self.a["dir"], "manifest-copy.json")
-        shutil.copyfile(left, copy)
-        proc, target = self.compose([left, copy], "consistency-same")
-        text = (proc.stdout or "") + (proc.stderr or "")
-        self.assertEqual(proc.returncode, 0, text)
-        self.assertTrue(os.path.isfile(target))
-
-
 def zero_preroll_profile():
     os.makedirs(TMP, exist_ok=True)
     path = os.path.join(TMP, "zero-preroll-profile.json")

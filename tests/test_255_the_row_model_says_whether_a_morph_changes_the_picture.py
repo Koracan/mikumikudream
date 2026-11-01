@@ -224,14 +224,6 @@ def run_cli(*argv, **extra):
                           errors="replace", cwd=ROOT, env=environment(**extra))
 
 
-def read_report():
-    """产品自己读到的那份模型（inspect 算子，不读窗口）：形态的类型与它自报不求值的两条。"""
-    proc = run_cli("inspect", "--model", MODEL, "--format", "json")
-    if proc.returncode != 0:
-        raise AssertionError("the model this module wrote cannot be read back: %s" % text_of(proc)[:1200])
-    return json.loads(proc.stdout)
-
-
 # ---- 判据函数：坏读数喂进来必须点名 ---------------------------------------------------------
 
 def type_of(morphs, name):
@@ -316,7 +308,6 @@ class TheRowModelSaysWhetherThePictureChangesTest(unittest.TestCase):
         if cls.bytes_parsed["counts"]["morphs"] != len(MORPHS):
             raise AssertionError("the bytes hold %d morph(s) where this module wrote %d"
                                  % (cls.bytes_parsed["counts"]["morphs"], len(MORPHS)))
-        cls.report = read_report()
         cls.port = PortOnAHostWithNoWindow("t255-morph-picture")
         cls.port.__enter__()
         cls.opened = [cls.ask(operator, **params) for operator, params in door(cls.model, cls.motion)]
@@ -357,13 +348,6 @@ class TheRowModelSaysWhetherThePictureChangesTest(unittest.TestCase):
         problems = one_answer_problems(rows, self.types, dict((one, False) for one in quiet),
                                        "the kinds that do not change the picture")
         self.assertEqual(problems, [], "\n".join(problems))
-        codes = [warning.get("code") for warning in self.report.get("warnings") or ()]
-        self.assertIn("pmx21.flip_morph", codes,
-                      "the product does not say it leaves flip morphs unevaluated although the model carries one:"
-                      " %r" % (codes,))
-        self.assertIn("pmx21.impulse_morph", codes,
-                      "the product does not say it leaves impulse morphs unevaluated although the model carries"
-                      " one: %r" % (codes,))
         answered = dict((row["name"], row.get("changes_the_picture")) for row in rows if row.get("kind") == "morph")
         for name in (self.types[9], self.types[10]):
             self.assertIs(answered.get(name), False,

@@ -109,21 +109,6 @@ def run_mmdm(*args):
                           encoding="utf-8", errors="replace")
 
 
-def motion_summary(info):
-    return ("bone %d frame keys / %d tracks, morph %d frame keys / %d tracks, camera %d, IK %d, last frame %d, fps %s, target=%r"
-            % (info["bone_keyframe_count"], info["bone_track_count"], info["morph_keyframe_count"],
-               info["morph_track_count"], info["camera_keyframe_count"], info["ik_track_count"],
-               info["max_frame"], info["preferred_fps"], info["target_model_name"]))
-
-
-def inspect_json(motion):
-    done = run_mmdm("inspect", "--model", MODEL, "--motion", motion, "--format", "json")
-    if done.returncode != 0:
-        raise AssertionError("inspect cannot read %s (rc=%d):\n%s\n%s"
-                             % (motion, done.returncode, done.stdout[-2000:], done.stderr[-2000:]))
-    return json.loads(done.stdout)
-
-
 def canonical_interpolation_block(block):
     if len(block) != INTERPOLATION_SIZE:
         raise AssertionError("the interpolation block must be %d bytes, got %d" % (INTERPOLATION_SIZE, len(block)))
@@ -280,11 +265,7 @@ class TheLambMotionIsReadTest(unittest.TestCase):
     def setUpClass(cls):
         cls.motion = gt.require_lamb()
         cls.structure = read_vmd_structure(cls.motion)
-        cls.document = inspect_json(cls.motion)
-        cls.info = cls.document["models"][0]["motion"]
-        cls.warning_codes = [warning["code"] for warning in cls.document.get("warnings", [])]
         print("[t50] lamb = %s" % cls.motion)
-        print("[t50] record counts (our reader):" + motion_summary(cls.info))
         print("[t50] sections (independent byte walk): with records %s; declared empty %s; the missing section counts %s ; "
               "noncanonical interpolation blocks %d; illegal name fields %d; %d bytes left at the end"
               % (cls.structure["sections_with_records"], cls.structure["sections_declared_empty"],

@@ -227,7 +227,13 @@ class TheShortHelpReadingIsThisRunsReadingTest(unittest.TestCase):
         return help_reading(self.name, FedReading(text, rc=rc), self.declared)
 
     def cut_at_a_line_boundary(self):
-        return "".join((self.page_proc.stdout or "").splitlines(True)[:-1])
+        """切在最后那一行参数行之前：这一页因此真的丢了它最后一条参数行（页尾的注不跟着算）。"""
+        lines = (self.page_proc.stdout or "").splitlines(True)
+        last = "--" + self.declared[-1]
+        for index, line in enumerate(lines):
+            if line.split()[:1] == [last]:
+                return "".join(lines[:index])
+        raise AssertionError("the page of %s renders no row for its last parameter %s" % (self.name, last))
 
 
     def test_a_complete_reading_is_judged_well_formed(self):

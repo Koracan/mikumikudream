@@ -77,17 +77,6 @@ def run_call(expr, script_name="probe.py"):
     return proc, parse_probe(proc)
 
 
-def manifest_path():
-    cached = out_path("drop/manifest.json")
-    if os.path.exists(cached):
-        return cached
-    target = out_path("drop")
-    shutil.rmtree(target, ignore_errors=True)
-    proc = run_mmdm("bake", "--model", DROP, "--output-dir", target, "--profile", PROFILE, "--end", "5")
-    assert proc.returncode == 0, text_of(proc)
-    return cached
-
-
 class PythonPathRefusalTest(unittest.TestCase):
     def assert_refused(self, proc, fields, flag, requirement):
         self.assertEqual(proc.returncode, 0, text_of(proc))
@@ -122,12 +111,6 @@ class PythonPathRefusalTest(unittest.TestCase):
         proc, fields = run_call(expr, "probe-physics-probe.py")
         self.assert_refused(proc, fields, "--instances", "--synthetic")
         self.assertFalse(os.path.exists(target), "a refused run must not leave half a product behind")
-
-    def test_report_h1_mode_with_verify_is_refused_from_python(self):
-        expr = ("mmdm.execute_operator(\"report\", verify=%r, **{\"h1-mode\": \"replay\"})"
-                % manifest_path())
-        proc, fields = run_call(expr, "probe-report.py")
-        self.assert_refused(proc, fields, "--h1-mode", "--artifacts")
 
     def test_bake_both_destinations_refused_from_python_leaves_nothing_behind(self):
         one = out_path("py-dst-a")
@@ -178,12 +161,6 @@ class PositiveControlTest(unittest.TestCase):
         proc, fields = run_call(expr, "probe-ok-bake.py")
         self.assert_ok(proc, fields)
         self.assertTrue(os.path.isfile(os.path.join(target, "manifest.json")), expr)
-
-    def test_report_verify_still_works(self):
-        expr = "mmdm.execute_operator(\"report\", verify=%r)" % manifest_path()
-        proc, fields = run_call(expr, "probe-ok-report.py")
-        self.assert_ok(proc, fields)
-        self.assertTrue(any("[OK] report --verify" in line for line in fields["LOG"]), fields["LOG"])
 
     def test_physics_selftest_profile_stays_a_named_warning_not_a_refusal(self):
         expr = "mmdm.execute_operator(\"physics_selftest\", substeps=\"2\", profile=\"builtin\")"

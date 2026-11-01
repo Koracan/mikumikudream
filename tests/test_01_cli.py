@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """削过（票 05）：原来这里钉的是16 条英文句子断言（例如「no parameter --bogus」），2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 票 19：删了 11 条（版本第二个入口、另两种未知参数、selftest 的默认臂与 builtin 臂、脚本传参臂、缺脚本与失败断言合进一条、silent 答案、半截答案、help 列表的拒写臂）；删的是同一件事的第二条正控与措辞锚（「usage」「unknown operator」「[WARN]」「MikuMikuDream」「[FAIL] unknown operator: …」这句整行）。留下的是退出码与答案里的格子。重新立的条件：产品把「没写出去」与「半截」分成两种 code，或 silent 答案那一格重新有出口。
-help 列表那条的第二个例子从 physics_selftest 换成 inspect：判据器械（*_probe / *_dump / *_selftest / generate_fixtures）退成内部算子后按定义不再进 --help，这条用例要判的是「一条被承诺的操作员在清单里」，不是那一个名字。
+help 列表那条的第二个例子从 physics_selftest 换成 content_digest：判据器械（*_probe / *_dump / *_selftest / generate_fixtures）退成内部算子后按定义不再进 --help，这条用例要判的是「一条被承诺的操作员在清单里」，不是那一个名字。
 """
 import os
 import subprocess
@@ -55,7 +55,7 @@ class HelpTest(unittest.TestCase):
         self.assertEqual(p.returncode, 0, "stderr=%r" % p.stderr)
         listing = operator_listing_text(p)
         self.assertIn("version", listing)
-        self.assertIn("inspect", listing)
+        self.assertIn("content_digest", listing)
 
 
 class ArgumentErrorTest(unittest.TestCase):

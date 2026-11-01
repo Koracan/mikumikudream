@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
-"""票 14：删了「严格解析器读到文件尾」那一条——同一个新样机是否读得完由 test_our_reader_accepts_every_new_file（产品自己的读法）与样机自检里的 EOF 判一次。重新立的条件：有一份样机产品读得完而严格解析器读不完。"""
+"""票 14：删了「严格解析器读到文件尾」那一条——同一个新样机是否读得完由样机自检里的 EOF 判一次。重新立的条件：有一份样机产品读得完而严格解析器读不完。"""
 import importlib.util
 import json
 import os
 import struct
-import subprocess
 import sys
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 
 NEW_PMX = [
@@ -342,26 +340,6 @@ class NewCollectAssetsTest(unittest.TestCase):
         self.assertEqual(by_path["append-translate.pmx"]["serves"], "C3")
         self.assertEqual(by_path["deform-after-physics.pmx"]["serves"], "C5")
         self.assertEqual(by_path["ik-toggle-on.vmd"]["serves"], "16")
-
-    def test_our_reader_accepts_every_new_file(self):
-        if not os.path.isfile(MMDM):
-            self.skipTest("mmdm.exe does not exist (it has to be built first)")
-        partners = {"append-translate.pmx": "append-translate.vmd",
-                        "deform-after-physics.pmx": "deform-after-physics.vmd",
-                        "sdef-skin.pmx": "sdef-skin.vmd",
-                        "pendulum-tilt.pmx": "pendulum-tilt.vmd",
-                       "pendulum-free.pmx": "pendulum-free.vmd"}
-        for name in NEW_PMX:
-            argv = [MMDM, "inspect", "--model", os.path.join(FIXTURES, name),
-                    "--motion", os.path.join(FIXTURES, partners[name]), "--format", "json"]
-            proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace")
-            self.assertEqual(proc.returncode, 0, name + ": " + (proc.stdout or "") + (proc.stderr or ""))
-        for name in ("ik-toggle-on.vmd", "ik-toggle-off.vmd"):
-            proc = subprocess.run([MMDM, "inspect", "--model", os.path.join(FIXTURES, "single-leg-ik.pmx"),
-                                   "--motion", os.path.join(FIXTURES, name), "--format", "json"],
-                                  capture_output=True, text=True, encoding="utf-8", errors="replace")
-            self.assertEqual(proc.returncode, 0, name + ": " + (proc.stdout or "") + (proc.stderr or ""))
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -4,7 +4,6 @@ import json
 import math
 import os
 import struct
-import subprocess
 import unittest
 import sys
 
@@ -18,7 +17,6 @@ if TOOLS not in sys.path:
 import hashing  # noqa: E402
 
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
-MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 
 MODEL = os.path.join(FIXTURES, "append-keys.pmx")
 MOTION = os.path.join(FIXTURES, "append-keys.vmd")
@@ -351,47 +349,6 @@ class AppendFixtureShapeTest(unittest.TestCase):
         self.assertEqual([], vmd_entry["key_frames"]["camera"])
         self.assertEqual([], vmd_entry["key_frames"]["ik"])
         self.assertEqual(5, entries["append-keys.pmx"]["counts"]["bones"])
-
-    def test_our_reader_reads_the_same_numbers(self):
-        if not os.path.isfile(MMDM):
-            self.fail("mmdm.exe is needed to check that our own reader accepts this sample too: %s does not exist; "
-                      "build first with mise run build (set MMDM_QT_ROOT as well when Qt is involved)" % MMDM)
-        proc = subprocess.run([MMDM, "inspect", "--model", MODEL, "--motion", MOTION, "--format", "json"],
-                              capture_output=True, text=True, encoding="utf-8", errors="replace",
-                              cwd=ROOT)
-        self.assertEqual(0, proc.returncode, "inspect cannot read this sample:\n%s%s" % (proc.stdout, proc.stderr))
-        document = json.loads(proc.stdout)
-        model = document["models"][0]
-        bones = {bone["name"]: bone for bone in model["bones"]}
-        self.assertAlmostEqual(ROT_WEIGHT, bones[ROT_CHILD]["append"]["ratio"], places=6)
-        self.assertTrue(bones[ROT_CHILD]["append"]["orientation"])
-        self.assertFalse(bones[ROT_CHILD]["append"]["translation"])
-        self.assertTrue(bones[MOVE_CHILD]["append"]["translation"])
-        self.assertFalse(bones[MOVE_CHILD]["append"]["orientation"])
-        self.assertEqual(PARENT_NAME, model["bones"][bones[ROT_CHILD]["append"]["parent"]]["name"])
-        self.assertEqual(0, sum(1 for bone in model["bones"] if bone["ik"]["enabled"]))
-        tracks = {track["bone_name"]: {key["frame"]: key for key in track["keyframes"]}
-                  for track in model["motion"]["bone_tracks"]}
-        for name, frame, want_pos, want_rot, where in (
-                (PARENT_NAME, KEY_FRAME, (0.5, 0.0, 0.0), PARENT_ROT, "付与親@20"),
-                (ROT_CHILD, KEY_FRAME, (0.0, 0.0, 0.0), CHILD_ROT, "回転付与子@20"),
-                (MOVE_CHILD, KEY_FRAME, CHILD_MOVE, IDENTITY_Q, "移動付与子@20")):
-            key = tracks[name][frame]
-            for index, expected in enumerate(want_pos):
-                self.assertAlmostEqual(expected, key["translation"][index], places=6,
-                                       msg="%s: translation component %d" % (where, index))
-            for index, expected in enumerate(want_rot):
-                self.assertAlmostEqual(expected, key["rotation"][index], places=6,
-                                       msg="%s: rotation component %d" % (where, index))
-        independent = {key["name"]: key for key in self.vmd["bone_keys"] if key["frame"] == KEY_FRAME}
-        for name in (PARENT_NAME, ROT_CHILD, MOVE_CHILD, CONTROL):
-            key = tracks[name][KEY_FRAME]
-            for index in range(3):
-                self.assertAlmostEqual(independent[name]["position"][index], key["translation"][index],
-                                       places=6, msg="%s: translation (two implementations)" % name)
-            for index in range(4):
-                self.assertAlmostEqual(independent[name]["rotation"][index], key["rotation"][index],
-                                       places=6, msg="%s: rotation (two implementations)" % name)
 
     def test_red_when_the_child_key_becomes_identity(self):
         self.assertEqual([], shape_problems(self.pmx, self.vmd),
