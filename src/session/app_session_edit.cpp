@@ -47,7 +47,8 @@ AppOutcome AppSession::set_frame(int frame, const std::string &action) {
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    if (!session_->move_cursor(static_cast<FrameIndex>(frame))) {
+    session_->go_to(static_cast<FrameIndex>(frame));
+    if (!session_->last_error().empty()) {
         outcome.status = "refused";
         outcome.message = "set_frame(" + std::to_string(frame) + ") was refused:" + session_->last_error();
         last_error_ = outcome.message;
@@ -55,18 +56,7 @@ AppOutcome AppSession::set_frame(int frame, const std::string &action) {
     }
     outcome.ok = true;
     outcome.status = "ok";
-    const int world = session_->world_frame();
-    const FrameIndex cursor = static_cast<FrameIndex>(session_->display_frame());
-    const TimelineSession::FrameStanding standing = session_->standing_of(cursor);
-    outcome.message =
-        "set_frame(" + std::to_string(frame) + "): the cursor stands at frame " + std::to_string(cursor) +
-        " and the world stands at frame " + std::to_string(world) +
-        (standing == TimelineSession::FrameStanding::TheWorldProducedIt
-             ? " (this frame's readings are the ones the world produced)"
-         : standing == TimelineSession::FrameStanding::TheCacheAnswersIt
-             ? " (this frame is already computed: the frame cache answers it, and the world stays where it"
-               " stands - it runs when a frame the cache cannot answer is named)"
-             : " (this frame has NOT been run yet: the world runs when a read that needs it is named)");
+    outcome.message = "set_frame(" + std::to_string(frame) + "): " + session_->the_world_and_the_cursor_text();
     return finish(std::move(outcome));
 }
 
@@ -91,7 +81,8 @@ AppOutcome AppSession::step_frame(int frames, const std::string &action) {
     if (target > end)
         target = end;
     const bool clamped = target != asked;
-    if (!session_->move_cursor(static_cast<FrameIndex>(target))) {
+    session_->go_to(static_cast<FrameIndex>(target));
+    if (!session_->last_error().empty()) {
         outcome.status = "refused";
         outcome.message = "step_frame(" + std::to_string(frames) + ") was refused:" + session_->last_error();
         last_error_ = outcome.message;
@@ -99,14 +90,12 @@ AppOutcome AppSession::step_frame(int frames, const std::string &action) {
     }
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.cursor_only = true;
-    outcome.message = "step_frame(" + std::to_string(frames) + "): the cursor moved from frame " +
-                      std::to_string(before) + " to " + std::to_string(target) +
-                      (clamped ? " (asked for frame " + std::to_string(asked) + ", clamped to the " +
-                                     (target == start ? std::string("first") : std::string("last")) + " frame)"
+    outcome.message = "step_frame(" + std::to_string(frames) + "): " + session_->the_world_and_the_cursor_text() +
+                      " (the step went from frame " + std::to_string(before) + " to frame " + std::to_string(target) +
+                      (clamped ? ", asked for frame " + std::to_string(asked) + " and clamped to the " +
+                                     (target == start ? std::string("first") : std::string("last")) + " frame"
                                : std::string()) +
-                      "; the world stands at frame " + std::to_string(session_->world_frame()) +
-                      " and was not run (a step moves the cursor only: it is not a play beat)";
+                      ")";
     return finish(std::move(outcome));
 }
 
@@ -689,9 +678,10 @@ AppOutcome AppSession::preview_pose_component(const std::string &component, doub
     }
     const FrameIndex frame = static_cast<FrameIndex>(session_->display_frame());
     std::string problem;
-    if (!session_->ensure_evaluation_at(frame, &problem)) {
+    session_->go_to(frame);
+    if (!session_->last_error().empty()) {
         outcome.status = "refused";
-        outcome.message = what + " was refused:" + problem;
+        outcome.message = what + " was refused:" + session_->last_error();
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }

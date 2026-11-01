@@ -817,7 +817,8 @@ const std::vector<SessionDecl> &session_decls() {
            " end is clamped to the first / last frame and says so, and zero is refused by name",
            "", "", true, kWayInvoke, ParamType::Integer}},
          "move the cursor by a relative number of frames: step_frame(frames). It clamps at the first and the last"
-         " frame; the world is not run, so the frame the world stands on does not move (a step is not a play beat)",
+         " frame and brings the world to the frame it lands on; a frame the cache answers leaves the world where"
+         " it stands, and the verdict says which of the two happened",
          SessionDeclKind::Action,
          SessionDeclContext::Session,
          false,

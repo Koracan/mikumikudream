@@ -571,11 +571,12 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
     int frame = session_->display_frame();
     if (frame < 0)
         frame = session_->meta().start_frame;
-    std::string problem;
-    if (!session_->ensure_evaluation_at(static_cast<FrameIndex>(frame), &problem)) {
+    session_->go_to(static_cast<FrameIndex>(frame));
+    if (!session_->last_error().empty()) {
         outcome.status = "refused";
         outcome.bones_dump_problem = "the bone exit " + quote(path) + ": the session cannot reach frame " +
-                                     std::to_string(frame) + ":" + problem + " (not one byte was written)";
+                                     std::to_string(frame) + ":" + session_->last_error() +
+                                     " (not one byte was written)";
         outcome.message = outcome.bones_dump_problem;
         last_error_ = outcome.message;
         return finish(std::move(outcome));

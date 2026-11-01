@@ -54,14 +54,13 @@ void TimelineSession::put_the_gesture(const GestureOverride &candidate) {
 
 void TimelineSession::set_gesture_override(const GestureOverride &candidate) { put_the_gesture(candidate); }
 
-//   游标的唯一落点，也是"这一次换帧对一条手势覆盖做了什么"的唯一判词。放在这里而不是两个调用点各自
-//   一份，是因为换帧的入口不止一个（用户那一路的 move_cursor，读与播放那一路的 go_to），而候选姿态的
-//   生命周期只有一条：用户点了另一帧，候选姿态就不再是那条手势（它说的是用户站着那一帧上的姿态）；节拍
-//   把游标走了一格则不是换手势，播放中拖着的那一条就走在每一拍上，画面每拍跟着它走。
-void TimelineSession::stand_on(FrameIndex frame, CursorMove why) {
+//   游标的唯一落点，也是"一次换帧对一条手势覆盖做了什么"的唯一判词。放在这里而不是各调用点一个，
+//   是因为换帧的入口不止一个（移动帧的算子、播放那一格、读与装配），而候选姿态的生命周期只有一条：
+//   游标一动，候选姿态就不再是那个位置的姿态。
+void TimelineSession::stand_on(FrameIndex frame) {
     const bool moved = display_frame_ != static_cast<int>(frame);
     display_frame_ = frame;
-    if (moved && why == CursorMove::TheUserNamedIt)
+    if (moved)
         drop_the_gesture();
 }
 
@@ -118,8 +117,9 @@ bool TimelineSession::beat_the_gesture(FrameIndex frame, std::string *problem) {
                     " - a candidate pose belongs to the frame the drag runs on");
     if (republish_the_frame(frame))
         return true;
-    if (!ensure_evaluation_at(frame, problem))
-        return false;
+    go_to(frame);
+    if (!last_error_.empty())
+        return fail(last_error_);
     resident_gesture_version_ = gesture_version_;
     return true;
 }

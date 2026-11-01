@@ -18,10 +18,9 @@
    关掉物理之后同一条手势写得下去 —— 拒绝来自物理，不是来自那根骨。
 七、两臂对照：导出预览下拖动帧不推世界、不重放（world_frame 停在那一帧、evaluation_replay 是 0）；实时预览
    下拖动开着的时候常驻拍照走（那一格在拖动期间还在涨），而拖动帧自己不推世界。这是两份预览各自的定义。
-八、一边播放一边拖（票 04 报上来的那一格）：实时预览下播放开着、拖动还握着走过三拍 —— 每一拍只推一格游标，
-   那一格推完、指针事件还没到时覆盖还握着（gesture_bones 里仍是那根骨）、撤销栈不涨、子骨的世界位置逐拍跟着
-   拖动走；回车恰一条撤销项，键落在回车时站的那一帧上（不是按下那一帧），回车后子骨的位置就是最后一拍
-   看见的那一份。
+八、一边播放一边拖（票 04 报上来的那一格，票 03 改过口径）：实时预览下拖动还握在手里时走过三拍 —— 每
+   一拍推一格游标，而游标一动就丢掉候选姿态（移动帧只有这一种），于是这一拍之后指针那几帧被点名拒绝
+   （没有候选姿态握着），撤销栈不涨；回车恰一条撤销项，键落在回车时站的那一帧上（不是按下那一帧）。
 
 判不了的：拖动跟随的帧率与落后（那些只进 mise run bench，绝对读数只记不判）；覆盖进不进工程文件、导出里看不
 看得见（那是导出那几条判据的射程）；候选姿态的清空口（切帧 / 切模型 / 撤销 / Esc）与状态行那一句话是
@@ -33,8 +32,8 @@ test_201 的射程。
   [0.3, 0.7, 0] -> [3.29856133, -7.39829159, -0.812540054]）。
 * 拖动帧绕开"世界就站在这一帧"的近路、每帧都去读 ⇒ "画面跟着拖动走"那一条红（子骨一动不动：候选姿态
   没进这一帧的求值）。
-* 把"这一格是节拍走的、不是用户点的另一帧"那一条判断去掉（换帧一律清空覆盖）⇒ 第八条红：第一拍之后
-  gesture_bones 变成空（覆盖被节拍收走），指针那一格被当作换了帧而作废。
+* 把 stand_on 那一句"游标动了就丢掉覆盖"去掉 ⇒ 第八条红：第一拍之后 gesture_bones 里还握着那根骨，而
+  产品这时该说的是它已经被收走了。
 """
 import json
 import os
@@ -192,8 +191,8 @@ named('gizmo_mouse', phase='move', x=MODAL_X + FIRST_PIXELS, y=MODAL_Y)
 line("physics-during", **state())
 line("physics-after", refused=not returned(), keys=keys(PHYSICS_INDEX), **state(), **ledger())
 
-#   一遍播放一遍拖（票 04 报上来的那一格）：播放开着的时候覆盖不被丢掉，画面每拍跟着拖动走，
-#   回车只写一次键、写在你回车时站的那一帧上。
+#   一遍播放一遍拖（票 04 报上来的那一格，票 03 改过口径）：播放的每一拍把游标推一格，推一格就丢掉
+#   候选姿态，于是这一拍之后那一条拖拽没有姿态可喂；回车只写一次键、写在你回车时站的那一帧上。
 #   这里用模态拖拽（G / 回车）：它按在游标那一帧上，于是这一格的读数不必先读像素（读像素会把会话落到
 #   gizmo 上一处按过的帧上，那是 test_144 自己的口径）；拖动本身是同一处 move / release / 覆盖。
 named('set_preview', name='real-time')
@@ -204,15 +203,11 @@ named('viewport_key', key='g')
 dragged = drag_frame(RIDE_X, RIDE_Y)
 line("ride-held", dragged=dragged, child=world(CHILD), keys=keys(BONE_INDEX), **state())
 for beat in RIDE_FRAMES:
-    #   一拍只推一格游标：这一拍里没有任何指针事件，所以"覆盖还在"只能是节拍没把它收走。
+    #   一拍只推一格游标，而这一拍里没有任何指针事件：覆盖走了只能是游标动了。
     answer = played(1)
     walked = state()
-    #   拖动还握着：这一格上的一条拖动帧（同一个像素，所以子骨的变化只能来自帧）。
-    dragged = drag_frame(RIDE_X, RIDE_Y)
-    line("ride-beat-%d" % beat, walked=walked, playing=answer, dragged=dragged, child=world(CHILD),
-         keys=keys(BONE_INDEX), **state())
+    line("ride-beat-%d" % beat, walked=walked, playing=answer, keys=keys(BONE_INDEX), **state())
 line("ride-after", return_ok=returned(), keys=keys(BONE_INDEX), **state())
-line("ride-after-child", child=world(CHILD), **state())
 '''
 
 WORLD_VALUES = (
@@ -346,7 +341,7 @@ class TheDragFollowsEveryDisplayedFrameTest(unittest.TestCase):
         cls.without_physics, cls.none_blob = run_the_window("none")
         cls.cells = cells_of(cls.none_blob)
         ride = ["ride-before", "ride-held"] + ["ride-beat-%d" % index for index in range(1, RIDE_BEATS + 1)] + \
-            ["ride-after", "ride-after-child"]
+            ["ride-after"]
         missing = [tag for tag in ("opened", "cancel-before", "cancel-during", "cancel-after", "drag-before",
                                    "drag-frame-1", "drag-frame-2", "drag-after-release", "drag-after-return",
                                    "drag-after", "drag-undone", "physics-before", "physics-during",
@@ -548,15 +543,14 @@ class TheDragFollowsEveryDisplayedFrameTest(unittest.TestCase):
               % (rest_before, physics["physics-after"]["undo_depth"],
                  plain_before, plain["physics-after"]["undo_depth"]))
 
-    def test_the_drag_rides_the_beat_and_the_key_lands_on_the_frame_it_stands_on(self):
-        """八（票 04 报上来的那一格）：播放开着时按住拖过三拍 —— 覆盖不被丢掉、画面每拍跟着拖动走、撤销栈不涨；
-        回车恰一条撤销项，键落在回车时站的那一帧上（不是按下那一帧）。"""
+    def test_the_beat_walks_the_cursor_and_takes_the_candidate_pose_with_it(self):
+        """八（票 04 报上来的那一格，票 03 改过口径）：按住拖过三拍 —— 每拍走一格游标，走一格就丢掉候选姿态，
+        指针那几帧于是被点名拒绝、撤销栈不涨；回车恰一条撤销项，键落在回车时站的那一帧上。"""
         cells = self.cells
         before = cells["ride-before"]
         held = cells["ride-held"]
         beats = [cells["ride-beat-%d" % index] for index in range(1, RIDE_BEATS + 1)]
         after = cells["ride-after"]
-        last_child = cells["ride-after-child"]["child"]
 
         self.assertEqual(number(held, "frame"), RIDE_FRAME, held)
         self.assertIs(held.get("dragged"), True,
@@ -568,25 +562,20 @@ class TheDragFollowsEveryDisplayedFrameTest(unittest.TestCase):
                          "a dragged frame put something on the undo stack (%r -> %r)"
                          % (before.get("undo_depth"), held.get("undo_depth")))
 
-        #   一、播放的每一拍推一格游标，而这一拍里没有任何指针事件：覆盖还活着只能说明节拍没把它收走。
+        #   一、播放的每一拍推一格游标；推一格就是移动帧，而移动帧丢掉候选姿态（移动帧只有这一种）。
         for index, beat in enumerate(beats, 1):
             frame = RIDE_FRAME + index
             self.assertEqual(number(beat["walked"], "frame"), frame,
                              "beat %d did not walk the cursor one frame (%r)" % (index, beat["walked"]))
-            self.assertEqual(holding(beat["walked"]), ["支点"],
-                             "beat %d dropped the gesture override before any pointer event reached the drag"
-                             " (gesture_bones %r): the drag would vanish silently while the beat plays"
-                             % (index, beat["walked"].get("gesture_bones")))
-            self.assertIs(beat.get("dragged"), True,
-                          "beat %d did not accept the pointer's own frame: the pointer is still down, so a"
-                          " dragged frame on the frame the beat walked to must be accepted (it was refused,"
-                          " which is the drag being cancelled under the pointer): %r" % (index, beat))
+            self.assertEqual(holding(beat["walked"]), [],
+                             "beat %d kept the candidate pose (gesture_bones %r): a beat walks the cursor, and a"
+                             " cursor move drops the candidate pose" % (index, beat["walked"].get("gesture_bones")))
             self.assertEqual(number(beat, "frame"), frame,
                              "beat %d left the cursor on frame %r instead of frame %d (%r): the read of that"
                              " beat's picture did not keep the cursor on the frame the beat walked to"
                              % (index, beat.get("frame"), frame, beat))
-            self.assertEqual(holding(beat), ["支点"],
-                             "beat %d left no candidate pose held (gesture_bones %r)"
+            self.assertEqual(holding(beat), [],
+                             "beat %d left a candidate pose held (gesture_bones %r)"
                              % (index, beat.get("gesture_bones")))
             self.assertEqual(number(beat, "undo_depth"), number(held, "undo_depth"),
                              "beat %d put the candidate pose on the undo stack (%r -> %r)"
@@ -597,14 +586,6 @@ class TheDragFollowsEveryDisplayedFrameTest(unittest.TestCase):
             self.assertEqual(beat["playing"]["session_frame"], frame,
                              "the widget's cursor and the session's frame parted during beat %d (%r)"
                              % (index, beat["playing"]))
-
-        #   一、画面每拍跟着拖动走：同一条手势、同一个像素，子骨的世界位置逐拍变化。
-        children = [held["child"]] + [beat["child"] for beat in beats]
-        for index in range(len(children) - 1):
-            self.assertTrue(moved(children[index], children[index + 1]),
-                            "the child bone did not move between the displayed frame %d and the next one"
-                            " (child %r -> %r): the picture stopped following the drag while the beat played"
-                            % (RIDE_FRAME + index, children[index], children[index + 1]))
 
         #   二、回车：恰一条撤销项，写在回车时站的那一帧上。
         release_frame = number(after, "frame")
@@ -626,17 +607,9 @@ class TheDragFollowsEveryDisplayedFrameTest(unittest.TestCase):
                          "the key did not land on the frame the drag stood on at the Return: the rows' key frames"
                          " went %r -> %r (gained %r, the standing frame is %d)"
                          % (held.get("keys"), after.get("keys"), gained, release_frame))
-        self.assertEqual(cells["ride-after-child"]["frame"], release_frame,
-                         "after the Return the child bone was read on frame %r while the drag stood on frame %r"
-                         " (%r)" % (cells["ride-after-child"].get("frame"), release_frame,
-                                    cells["ride-after-child"]))
-        self.assertTrue(same(beats[-1]["child"], last_child),
-                         "the pose after the Return is not the pose the last played beat showed (child %r -> %r):"
-                         " what was keyed is not what you saw on that frame"
-                         % (beats[-1]["child"], last_child))
-        print("[t192] B: %d beat(s) while the drag was held: frames %r, child %r, gesture %r, undo %r;"
+        print("[t192] B: %d beat(s) while the drag was held: frames %r, gesture %r, undo %r;"
               " the Return wrote frame %d and the row's keys went %r -> %r"
-              % (RIDE_BEATS, [beat.get("frame") for beat in beats], [beat.get("child") for beat in beats],
+              % (RIDE_BEATS, [beat.get("frame") for beat in beats],
                  [beat.get("gesture_bones") for beat in beats], [beat.get("undo_depth") for beat in beats],
                  release_frame, held.get("keys"), after.get("keys")))
 

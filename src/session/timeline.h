@@ -594,7 +594,6 @@ class TimelineSession {
     //   编辑数据的图那一格：每一份模型的图都算进去（摘要答的是"这份会话的编辑数据"）。
     std::string edit_graph_slot() const;
 
-    bool ensure_evaluation_at(FrameIndex frame, std::string *problem);
     //   求值之后、蒙皮之前那一半的读数（控制器那几条约束解到哪、残差多少）。默认路径每一帧都跑它，
     //   没有图时它报 ran=false。
     const IkApplyReadings &ik_half() const { return ik_half_; }
@@ -613,10 +612,9 @@ class TimelineSession {
     //   content_digest 算子（scope=frame）。默认路径从不走到这里。
     TimelineFrameDigests named_frame_digest();
 
-    //   用户点名的那一帧：读到它、游标站过去，而一条手势覆盖到这里就结束了（候选姿态说的是用户站着的
-    //   那一帧上的那一份姿态）。节拍走的那一格不走这里，见 advance()。
-    const TimelineFrameSample &go_to(FrameIndex frame) { return go_to(frame, CursorMove::TheUserNamedIt); }
-    bool move_cursor(FrameIndex frame);
+    //   把世界带到这一帧：游标站过去（一条手势覆盖到这里就结束），缓存答得了这一帧时世界不动，答不了时世界
+    //   跑到它上面。移动游标只有这一个入口，两条移动帧的算子、播放那一格、读与装配都走它；失败看 last_error()。
+    const TimelineFrameSample &go_to(FrameIndex frame);
     const TimelineFrameSample &advance();
     TimelineFrameState frame_state(FrameIndex frame) const;
     void set_named_frame_checks(bool on) { named_frame_checks_ = on; }
@@ -678,9 +676,11 @@ class TimelineSession {
     bool world_results_are_stale() const { return world_results_stale_; }
     //   这一帧此刻能不能由缓存作答（于是不必推世界）：身份还是今天这一个、世界结果不陈旧、它也对得上这份场景。
     bool the_frame_is_cached(FrameIndex frame) const;
-    //   这一帧与世界的三种关系：世界算的就是这一帧、缓存答得了这一帧、还没算过。说"世界在哪"的那两句读它。
+    //   这一帧与世界的三种关系：世界算的就是这一帧、缓存答得了这一帧、还没算过。说"世界与游标"的那一句读它。
     enum class FrameStanding { TheWorldProducedIt, TheCacheAnswersIt, NotRunYet };
     FrameStanding standing_of(FrameIndex frame) const;
+    //   世界与游标的关系只有一句话：移动帧的每一处判词都从这一处说，不各自写一份。
+    std::string the_world_and_the_cursor_text() const;
     bool cache_enabled() const { return request_.frame_cache; }
     std::size_t cache_size() const { return cache_.size(); }
     long long evaluations() const { return evaluations_; }
@@ -808,13 +808,8 @@ class TimelineSession {
     ProjectEvidence project_evidence(std::size_t model) const;
 
   private:
-    //   游标为什么动了：用户自己点了另一帧（步进 / 键入帧号 / 点菱形 / 切选择），还是节拍把它走了一格
-    //   （播放）。这两件事对一条手势覆盖不一样 —— 前者说的是"换了一帧，候选姿态不再是那条手势"，后者说的是
-    //   "这一条手势就走到了下一格"。判词只有 stand_on 那一处。
-    enum class CursorMove { TheUserNamedIt, TheBeatWalked };
-    //   游标的唯一落点：每一次换帧都从这里过，于是"这一次换帧对一条手势覆盖做了什么"只写着一份。
-    void stand_on(FrameIndex frame, CursorMove why);
-    const TimelineFrameSample &go_to(FrameIndex frame, CursorMove why);
+    //   游标的唯一落点：换帧都从这里过，于是"一次换帧对一条手势覆盖做了什么"只写着一份，游标一动就丢候选姿态。
+    void stand_on(FrameIndex frame);
     bool frame_in_live_range(FrameIndex frame) const;
     std::string out_of_range_text(FrameIndex frame) const;
     bool seek_world(FrameIndex target, TimelineFrameSample *sample);

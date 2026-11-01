@@ -59,7 +59,7 @@ struct Scenario {
     const char *name;
     int beats;
     bool bump_the_edit_version;
-    bool move_the_cursor;
+    bool leave_the_world_behind;
     bool ask_about_another_frame;
 };
 
@@ -79,15 +79,10 @@ BeatReading run_scenario(const Scenario &scenario, const std::string &model, con
     const long long write_backs_before = evaluator.write_backs();
     const long long after_physics_before = evaluator.after_physics_passes();
 
-    if (scenario.move_the_cursor) {
-        const mmdm::FrameIndex start = static_cast<mmdm::FrameIndex>(session.meta().start_frame);
-        const mmdm::FrameIndex end = session.timeline_end();
-        const mmdm::FrameIndex cursor = frame > start ? frame - 1 : frame + 1;
-        if (cursor > end || !session.move_cursor(cursor)) {
-            std::fprintf(stderr, "[FAIL] the cursor could not be moved off frame %lld\n",
-                         static_cast<long long>(frame));
-            std::exit(2);
-        }
+    if (scenario.leave_the_world_behind) {
+        //   一条够得着世界的编辑让世界那一份结果变旧：实时预览里世界因此不再站在游标上（移动帧现在把世界带过去，
+        //   缓存答得了的那一帧是另一条路，它属于导出预览）。
+        session.refresh_after_edit(0);
     }
     if (scenario.bump_the_edit_version)
         session.note_edit_data_may_have_changed();
@@ -141,7 +136,7 @@ int main(int argc, char **argv) {
     const Scenario scenarios[] = {
         {"same-frame", 1, false, false, false},
         {"edit-version-changed", 1, true, false, false},
-        {"cursor-moved", 1, false, true, false},
+        {"world-off-the-cursor", 1, false, true, false},
         {"another-frame", 0, false, false, true},
         {"three-beats-same-frame", 3, false, false, false},
         {"three-beats-whole-trip", 3, true, false, false},

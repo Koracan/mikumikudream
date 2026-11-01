@@ -39,6 +39,16 @@ TimelineSession::FrameStanding TimelineSession::standing_of(FrameIndex frame) co
     return FrameStanding::NotRunYet;
 }
 
+std::string TimelineSession::the_world_and_the_cursor_text() const {
+    const FrameStanding standing = standing_of(static_cast<FrameIndex>(display_frame_));
+    return "the cursor stands at frame " + std::to_string(display_frame_) + " and the world stands at frame " +
+           std::to_string(world_frame_) +
+           (standing == FrameStanding::TheWorldProducedIt ? " (this frame's readings are the ones the world produced)"
+            : standing == FrameStanding::TheCacheAnswersIt
+                ? " (this frame is already computed: the frame cache answers it, and the world stays where it stands)"
+                : " (the world is NOT on this frame)");
+}
+
 bool TimelineSession::hold_the_cached_frame(const FrameCacheEntry &entry) {
     if (evaluator_ == nullptr)
         return false;
