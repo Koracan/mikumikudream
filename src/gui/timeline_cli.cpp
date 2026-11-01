@@ -375,16 +375,16 @@ int run_probe(const TimelineArgs &args, int argc, char **argv) {
         panel->set_frame(static_cast<int>(script[i]));
         std::printf("%s\n", qPrintable(panel->report_line()));
     }
-    std::printf("[STEP] play()\n");
-    panel->play();
+    std::printf("[STEP] set_playing(1) (no AppSession here: the widget's own playback)\n");
+    panel->set_playing(true);
     std::printf("%s\n", qPrintable(panel->report_line()));
     for (int tick = 1; tick <= 2; tick++) {
         std::printf("[STEP] tick() #%d\n", tick);
         panel->tick();
         std::printf("%s\n", qPrintable(panel->report_line()));
     }
-    std::printf("[STEP] pause()\n");
-    panel->pause();
+    std::printf("[STEP] set_playing(0)\n");
+    panel->set_playing(false);
     std::printf("%s\n", qPrintable(panel->report_line()));
     std::printf("[STEP] tick() (after a pause it must NOT advance)\n");
     panel->tick();

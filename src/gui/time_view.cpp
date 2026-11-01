@@ -453,7 +453,10 @@ TimeView::TimeView(QWidget *parent) : QWidget(parent) {
         tick();
         advance_beat_schedule();
     });
-    QObject::connect(play_button_, &QToolButton::clicked, this, [this] { toggle_play(); });
+    QObject::connect(play_button_, &QToolButton::clicked, this, [this] {
+        if (play_pause_)
+            play_pause_();
+    });
     QObject::connect(frame_edit_, &QLineEdit::returnPressed, this, [this] { submit_frame_text(frame_edit_->text()); });
     QObject::connect(filter_group, &QButtonGroup::idClicked, this, [this](int id) { set_display(-1, -1, -1, id); });
     grid_->set_cell_clicked([this](const std::string &identity, int frame) {
@@ -495,7 +498,7 @@ TimeView::~TimeView() = default;
 
 void TimeView::retranslate() {
     if (play_button_ != nullptr) {
-        play_button_->setText(playing_ ? i18n::tr("time_view.pause") : i18n::tr("time_view.play"));
+        play_button_->setText(playing() ? i18n::tr("time_view.pause") : i18n::tr("time_view.play"));
         play_button_->setToolTip(i18n::tr("time_view.play_tooltip"));
     }
     if (frame_edit_ != nullptr)
@@ -513,6 +516,7 @@ void TimeView::retranslate() {
 void TimeView::attach_session(AppSession *owner, TimelineSession *session, int start_frame, int end_frame,
                               int initial_frame, bool seek, long long generation, int model) {
     const bool another_session = session_ != session || attached_generation_ != generation;
+    owner_ = owner;
     session_ = session;
     attached_generation_ = generation;
     load_end_frame_ = end_frame;
@@ -576,6 +580,8 @@ void TimeView::refresh(AppSession &session) {
     if (live != nullptr)
         rebuild_rows(&session, the_model, selected_rows_ != previous_rows);
     sync_view();
+    //  播放这一格在会话里：跟上它，钟与按钮的字都读那一格，控件不留第二份。
+    sync_timer();
     refresh_labels();
 }
 
@@ -604,6 +610,7 @@ void TimeView::sync_range_from_session() {
 }
 
 void TimeView::detach_session() {
+    owner_ = nullptr;
     session_ = nullptr;
     attached_generation_ = -1;
     frame_ = 0;
@@ -679,30 +686,18 @@ void TimeView::land_a_frame(int frame) {
 
 void TimeView::set_frame(int frame) { apply_frame(frame, true); }
 
-void TimeView::play() {
-    playing_ = true;
+bool TimeView::playing() const { return owner_ != nullptr ? owner_->playing() : playing_; }
+
+void TimeView::set_playing(bool playing) {
+    playing_ = playing;
     sync_timer();
     refresh_labels();
-}
-
-void TimeView::pause() {
-    playing_ = false;
-    sync_timer();
-    refresh_labels();
-}
-
-void TimeView::toggle_play() {
-    if (playing_) {
-        pause();
-    } else {
-        play();
-    }
 }
 
 void TimeView::sync_timer() {
     if (timer_ == nullptr)
         return;
-    const bool wanted = playing_ || resident_beat_ != nullptr;
+    const bool wanted = playing() || resident_beat_ != nullptr;
     if (wanted && !timer_->isActive()) {
         arm_beat_clock();
         timer_->start();
@@ -742,14 +737,27 @@ void TimeView::set_resident_beat(std::function<void()> beat) {
 }
 
 void TimeView::tick() {
-    if (!playing_) {
+    if (!playing()) {
         if (resident_beat_)
             resident_beat_();
         return;
     }
+    //  播放这一格住在会话里：走哪一拍、以及在末帧停下，都在那一处问，控件不自己算第二次。
+    if (owner_ != nullptr) {
+        const TimelineFrameSample *sample = owner_->the_playback_walks_a_beat();
+        if (sample == nullptr) {
+            sync_timer();
+            report_.error = session_ != nullptr ? session_->last_error() : std::string();
+            refresh_labels();
+            return;
+        }
+        land_the_beat(*sample);
+        return;
+    }
+    //  手里没有 AppSession（探针挂的是它自己那一份会话）：控件自己走一拍，末帧照旧停住。
     const int live_end = session_ != nullptr ? static_cast<int>(session_->timeline_end()) : end_;
     if (frame_ >= live_end) {
-        pause();
+        set_playing(false);
         return;
     }
     if (session_ == nullptr) {
@@ -759,9 +767,13 @@ void TimeView::tick() {
     const TimelineFrameSample &sample = session_->advance();
     if (!session_->last_error().empty()) {
         report_.error = session_->last_error();
-        pause();
+        set_playing(false);
         return;
     }
+    land_the_beat(sample);
+}
+
+void TimeView::land_the_beat(const TimelineFrameSample &sample) {
     frame_ = clamp_int(session_->display_frame(), start_, end_);
     follow_the_cursor();
     report_.cache = sample.cache;
@@ -1001,7 +1013,7 @@ void TimeView::refresh_labels() {
     report_.start_frame = start_;
     report_.end_frame = end_;
     report_.load_end_frame = load_end_frame_;
-    report_.playing = playing_;
+    report_.playing = playing();
     report_.interval_ms = nominal_beat_period_ms_text();
     report_.has_session = session_ != nullptr;
     report_.frame_text_error = frame_text_error_;
@@ -1017,7 +1029,7 @@ void TimeView::refresh_labels() {
         report_.cache = "none";
 
     if (play_button_ != nullptr)
-        play_button_->setText(playing_ ? i18n::tr("time_view.pause") : i18n::tr("time_view.play"));
+        play_button_->setText(playing() ? i18n::tr("time_view.pause") : i18n::tr("time_view.play"));
     if (session_ == nullptr) {
         if (range_label_ != nullptr)
             range_label_->setText(i18n::tr("time_view.no_session_short"));
@@ -1084,7 +1096,7 @@ TimeView::LiveReading TimeView::live_reading(AppSession &session) const {
     out.frame = frame_;
     out.start_frame = start_;
     out.end_frame = end_;
-    out.playing = playing_;
+    out.playing = playing();
     out.frame_text = plain(frame_text());
     out.frame_text_error = frame_text_error_;
     if (grid_ != nullptr) {

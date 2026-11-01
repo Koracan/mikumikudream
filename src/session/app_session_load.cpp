@@ -141,6 +141,7 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
     session_generation_++;
     phase_totals_reset();
     resident_assembly_.forget_the_batch();
+    note_the_playback(false);
     gizmo_.adopt(*session_, gizmo_request);
     //   键选择说的是上一份工程里的某一行：新打开的这一份没有它。
     selected_key_ = AppSelectedKey{};
@@ -186,6 +187,7 @@ bool AppSession::open_an_empty_project(const TimelineRequest &shape, std::string
     session_generation_++;
     phase_totals_reset();
     resident_assembly_.forget_the_batch();
+    note_the_playback(false);
     //   0 份模型的会话也有拾取会话：它这一刻拾取不到任何东西，而"当前模型"那一格仍按"没有"回答，
     //   因为下标 0 上没有模型（那一格只由下标上有没有模型决定）。
     gizmo_.adopt(*session_, gizmo_request_for_an_empty_scene(*session_, viewport_width_, viewport_height_));

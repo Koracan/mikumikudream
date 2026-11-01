@@ -178,13 +178,15 @@ class TimeView : public QWidget {
 
     void set_scrub_callback(std::function<void(int)> callback) { scrub_callback_ = std::move(callback); }
     void set_resident_beat(std::function<void()> beat);
+    //   播放键那一下交给窗口：开播与停播只有播放那条算子一处，按钮不自己改那一格。
+    void set_play_pause_callback(std::function<void()> callback) { play_pause_ = std::move(callback); }
 
     void set_frame(int frame);
     int frame() const { return frame_; }
-    void play();
-    void pause();
-    void toggle_play();
-    bool playing() const { return playing_; }
+    //   播放这一格住在会话里（挂着会话时读的是会话那一格）；手里没有 AppSession 的探针读控件自己那一格。
+    bool playing() const;
+    //   控件自己那一格，只给手里没有 AppSession 的那个宿主（探针）用。
+    void set_playing(bool playing);
     void tick();
 
     int schedule_lag_ms() const { return schedule_lag_ms_; }
@@ -333,6 +335,7 @@ class TimeView : public QWidget {
     void arm_beat_clock();
     void advance_beat_schedule();
     void land_a_frame(int frame);
+    void land_the_beat(const TimelineFrameSample &sample);
     int clamp_scroll_frame(int frame) const;
     int clamp_scroll_row(int row) const;
 
@@ -346,6 +349,7 @@ class TimeView : public QWidget {
     QScrollBar *hscroll_ = nullptr;
     QScrollBar *vscroll_ = nullptr;
     QTimer *timer_ = nullptr;
+    AppSession *owner_ = nullptr;
     TimelineSession *session_ = nullptr;
     std::vector<Row> rows_;
     std::vector<int> visible_;
@@ -379,6 +383,7 @@ class TimeView : public QWidget {
     bool syncing_scrollbars_ = false;
     std::string frame_text_error_;
     std::function<void()> resident_beat_;
+    std::function<void()> play_pause_;
     std::int64_t beat_anchor_ns_ = 0;
     int beat_count_ = 0;
     int schedule_lag_ms_ = 0;

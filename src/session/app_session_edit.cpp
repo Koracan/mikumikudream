@@ -867,11 +867,11 @@ AppOutcome AppSession::keypose(const std::string &bone_name, int frame, const st
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    if (beat_runs_) {
+    if (playing_) {
         outcome.status = "refused";
         outcome.message =
-            "key pose: the resident playback beat is RUNNING - the frame a key would land on is whichever frame the beat"
-            " has walked to by then, so it is not the frame you picked (stop the beat first); NOTHING was written and"
+            "key pose: the PLAYBACK is RUNNING - the frame a key would land on is whichever frame the playback has"
+            " walked to by then, so it is not the frame you picked (stop the playback first); NOTHING was written and"
             " the undo stack did not move";
         last_error_ = outcome.message;
         return finish(std::move(outcome));

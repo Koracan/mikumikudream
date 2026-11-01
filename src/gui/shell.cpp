@@ -319,17 +319,17 @@ MainWindow::MainWindow(QWidget *parent)
     viewport->set_gizmo_session(&session_.gizmo());
     viewport->set_gizmo_outcome_callback(
         [this](const GizmoOpResult &result) { this->the_pointer_outcome_arrived(result); });
-    //  回车确认那条动作：驻留节拍在不在跑是窗口这一侧的读数（播放中写在哪一帧不可预测），交键时说一次。
-    viewport->set_confirm_callback([this]() {
-        session_.note_the_beat_runs(time_view_ != nullptr && time_view_->playing());
-        run_named_action(QString::fromUtf8("mmdm_action_keypose"));
-    });
+    //  回车确认那条动作：播放这一格住在会话里，落笔那一条算子自己读它，窗口不再替会话说一次。
+    viewport->set_confirm_callback([this]() { run_named_action(QString::fromUtf8("mmdm_action_keypose")); });
     central->addWidget(time_view);
     central->setStretchFactor(0, kViewportStretch);
     central->setStretchFactor(1, kTimeViewStretch);
     central->setSizes({kViewportStretch, kTimeViewStretch});
     central_splitter_ = central;
     time_view_ = time_view;
+    //  播放键那一下与菜单那一行走同一个名字：开播与停播只有播放那条算子一处。
+    time_view->set_play_pause_callback(
+        [this]() { this->run_named_action(QString::fromUtf8("mmdm_action_play_pause")); });
     //   一格菱形与一次删除走的是会话自己那两条算子：控件只交出去"点到了哪一格"，改会话的只有算子。
     time_view->set_cell_clicked([this](const std::string &identity, int frame) {
         sync_viewport_size();
