@@ -118,8 +118,8 @@ def viewport_frame_of(widgets):
     return viewport_of(widgets).get("frame")
 
 
-def handovers_of(widgets):
-    value = widgets.get("handovers")
+def beat_handovers_of(widgets):
+    value = widgets.get("beat_handovers")
     return int(value) if isinstance(value, int) and not isinstance(value, bool) else -1
 
 
@@ -153,7 +153,7 @@ def reading_of(state, widgets, appearance, delta):
         "viewport_identity": identity_of(widgets),
         "appearance": str(appearance.get("upload_batch_sha256") or ""),
         "appearance_frame": appearance.get("upload_frame"),
-        "handovers": handovers_of(widgets),
+        "beat_handovers": beat_handovers_of(widgets),
         "beats": beats_of(delta),
         "beats_ms": cell(delta, RESIDENT_PHASE).get("ms"),
     }
@@ -161,7 +161,7 @@ def reading_of(state, widgets, appearance, delta):
 
 def describe(reading):
     return json.dumps({name: reading.get(name) for name in
-                       ("preview", "frame", "world_frame", "appearance", "handovers", "beats")}, sort_keys=True)
+                       ("preview", "frame", "world_frame", "appearance", "beat_handovers", "beats")}, sort_keys=True)
 
 
 
@@ -174,9 +174,9 @@ def running_problems(label, before, after):
         problems.append("%s: the batch of bytes the viewport would upload is the same one (%s) although the world"
                         " kept running: the named appearance did not move"
                         % (label, str(before.get("appearance"))[:12] or "(none)"))
-    if int(after.get("handovers") or 0) <= int(before.get("handovers") or 0):
+    if int(after.get("beat_handovers") or 0) <= int(before.get("beat_handovers") or 0):
         problems.append("%s: the hand-over count did not move (%s -> %s): the window was never handed the world"
-                        " this beat produced" % (label, before.get("handovers"), after.get("handovers")))
+                        " this beat produced" % (label, before.get("beat_handovers"), after.get("beat_handovers")))
     #   这一段只判两件事：节拍真的走了（上面那一格），以及两次读数里世界都站在游标站的那一帧上。
     #   「游标没变 / 视口那一帧没变 / 世界帧没变」是同一件事的另一种说法：它锚在「这中间没有人碰过这条窗口」，
     #   而这是一条真窗口，段内一次按键（step_frame）或一次播放就会把游标挪走，世界随后照着那个帧跑起来。
@@ -308,9 +308,9 @@ class TheRealWindowInTheRealTimePreviewTest(unittest.TestCase):
               % (cls.opened.get("preview"), cls.opened.get("frame"), cls.opened.get("world_frame")))
         print("[T117] standing for %d resident beat(s): %s -> %s"
               % (cls.idle_beats, describe(cls.before), describe(cls.after)))
-        print("[T117] the resident beat over that stretch: %s call(s) / %r ms, handovers %s -> %s, viewport"
+        print("[T117] the resident beat over that stretch: %s call(s) / %r ms, beat handovers %s -> %s, viewport"
               " identity %s -> %s" % (cls.after.get("beats"), cls.after.get("beats_ms"),
-                                         cls.before.get("handovers"), cls.after.get("handovers"),
+                                         cls.before.get("beat_handovers"), cls.after.get("beat_handovers"),
                                          str(cls.before.get("viewport_identity"))[:12],
                                          str(cls.after.get("viewport_identity"))[:12]))
         print("[T117] switched to %r (status=%r) and moved the cursor to frame %s: %s"

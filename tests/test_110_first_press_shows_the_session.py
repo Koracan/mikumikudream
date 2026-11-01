@@ -6,7 +6,7 @@
 真显示的缺省是实时预览，而实时预览的常驻拍不等点名就画（它自己占一条窗口进程，判据在 test_366）——
 所以切到导出预览之前它已经把手里的空工程自己画过几拍：点名之前 identity 不是空串、交画面计数也不是 0。
 导出预览里没有常驻拍，"没人点名就不装配、不交"在那里是结构事实：这一条现在判的是 instances 是 0
-（夹具的一位字节都还没装配），并且隔着 400 次读数那几格逐位相同（handovers / identity / batch_sha256 /
+（夹具的一位字节都还没装配），并且隔着 400 次读数那几格逐位相同（driven_handovers / beat_handovers / identity / batch_sha256 /
 节拍计数）。原来判"窗口一位字节都没有"，现在判"这一份夹具的一位字节都没有、而且没人点名就一格都不动"——
 不是弱化：前者要求的是旗子撑着的一段静默，后者要求的是产品自己的计数器与那一批的身份在没人点名时不动。
 """
@@ -41,7 +41,8 @@ DISPLAY_PLATFORM = "windows"
 WIDGETS_READ = "import mmdm\nresult = mmdm.invoke_operator('widgets')['data']\n"
 STATE_READ = "\nresult = mmdm.invoke_operator('state')['data']\n"
 VIEWPORT_CELL = "viewport"
-HANDOVERS_CELL = "handovers"
+DRIVEN_HANDOVERS_CELL = "driven_handovers"
+BEAT_HANDOVERS_CELL = "beat_handovers"
 # 装载的同一条请求里把这一格声明成导出预览：实时预览下世界每按一次节拍就交给窗口一次，判据的前提就没了
 EXPORT = "export"
 REAL_TIME = "real-time"
@@ -165,11 +166,12 @@ def frame_dependence_problems(label, first, other):
 
 
 def handover_problems(label, before, after, wanted):
-    moved = int(after.get(HANDOVERS_CELL) or 0) - int(before.get(HANDOVERS_CELL) or 0)
+    moved = int(after.get(DRIVEN_HANDOVERS_CELL) or 0) - int(before.get(DRIVEN_HANDOVERS_CELL) or 0)
     if moved == wanted:
         return []
-    return ["%s: the hand-over count moved by %d over %d naming request(s) (expected %d): %s -> %s"
-            % (label, moved, wanted, wanted, before.get(HANDOVERS_CELL), after.get(HANDOVERS_CELL))]
+    return ["%s: the driven hand-over count moved by %d over %d naming request(s) (expected %d): %s -> %s"
+            % (label, moved, wanted, wanted, before.get(DRIVEN_HANDOVERS_CELL),
+               after.get(DRIVEN_HANDOVERS_CELL))]
 
 
 def window_standing_problems(label, widgets, state):
@@ -289,10 +291,10 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
         record = {"label": label, "frame": frame, "moved": state_of(moved),
                   "before": before, "first": first, "after_the_first": after_the_first,
                   "second": second, "after_the_second": after_the_second}
-        print("[T110] cursor -> frame %-3s session says frame=%s end_frame=%s; handovers %s -> %s -> %s"
+        print("[T110] cursor -> frame %-3s session says frame=%s end_frame=%s; driven_handovers %s -> %s -> %s"
               % (frame, record["moved"].get("frame"), record["moved"].get("end_frame"),
-                 before.get(HANDOVERS_CELL), after_the_first.get(HANDOVERS_CELL),
-                 after_the_second.get(HANDOVERS_CELL)))
+                 before.get(DRIVEN_HANDOVERS_CELL), after_the_first.get(DRIVEN_HANDOVERS_CELL),
+                 after_the_second.get(DRIVEN_HANDOVERS_CELL)))
         print("[T110]   viewport before the first press: %s"
               % json.dumps((before.get(VIEWPORT_CELL) or {}), sort_keys=True))
         print("[T110]   viewport after the first press:  %s"
@@ -318,19 +320,19 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
             viewport = block.get(VIEWPORT_CELL) or {}
             problems = window_standing_problems("the resident beat, reading %d" % len(readings), block, state)
             self.assertEqual(problems, [], "\n".join(problems))
-            readings.append({"handovers": block.get(HANDOVERS_CELL),
+            readings.append({"beat_handovers": block.get(BEAT_HANDOVERS_CELL),
                              "frame": viewport.get("frame"),
                              "identity": viewport.get("identity"),
                              "batch_sha256": viewport.get("batch_sha256")})
             if len(readings) < BEAT_SAMPLES:
-                previous = int(readings[-1]["handovers"] or 0)
-                while int(self.widgets().get(HANDOVERS_CELL) or 0) <= previous:
+                previous = int(readings[-1]["beat_handovers"] or 0)
+                while int(self.widgets().get(BEAT_HANDOVERS_CELL) or 0) <= previous:
                     pass
         for reading in readings:
-            print("[T110] resident beat: handovers=%s frame=%s batch_sha256=%s"
-                  % (reading["handovers"], reading["frame"], reading["batch_sha256"]))
+            print("[T110] resident beat: beat_handovers=%s frame=%s batch_sha256=%s"
+                  % (reading["beat_handovers"], reading["frame"], reading["batch_sha256"]))
         digests = [str(reading["batch_sha256"]) for reading in readings]
-        handed = int(readings[-1]["handovers"] or 0) - int(readings[0]["handovers"] or 0)
+        handed = int(readings[-1]["beat_handovers"] or 0) - int(readings[0]["beat_handovers"] or 0)
         self.assertGreater(handed, 0, "the resident beat did not hand the session over once while this"
                                       " window sat in the real-time preview: %s" % json.dumps(readings))
         self.assertGreater(len(set(digests)), 1,
@@ -359,7 +361,9 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
                              " appearance (identity=%r): opening the fixture assembled a batch"
                              % (label, viewport.get("identity")))
         #   没人点名的那一截里那几格一格都不许动：导出预览没有常驻拍。
-        for name, was, now in (("handovers", start.get(HANDOVERS_CELL), later.get(HANDOVERS_CELL)),
+        for name, was, now in (("driven_handovers", start.get(DRIVEN_HANDOVERS_CELL),
+                                 later.get(DRIVEN_HANDOVERS_CELL)),
+                               ("beat_handovers", start.get(BEAT_HANDOVERS_CELL), later.get(BEAT_HANDOVERS_CELL)),
                                ("identity", (start.get(VIEWPORT_CELL) or {}).get("identity"),
                                 (later.get(VIEWPORT_CELL) or {}).get("identity")),
                                ("batch_sha256", (start.get(VIEWPORT_CELL) or {}).get("batch_sha256"),
@@ -461,11 +465,11 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
         control = handover_problems("the first press", record["before"], record["after_the_first"], 1)
         self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
         twice = dict(record["after_the_first"])
-        twice[HANDOVERS_CELL] = int(record["after_the_first"].get(HANDOVERS_CELL) or 0) + 2
+        twice[DRIVEN_HANDOVERS_CELL] = int(record["after_the_first"].get(DRIVEN_HANDOVERS_CELL) or 0) + 2
         problems = handover_problems("the first press", record["before"], twice, 1)
         self.assertTrue(problems, "a request that was handed the session twice is still judged as fine"
                                   " => that criterion spins on nothing")
-        self.assertIn(str(twice[HANDOVERS_CELL]), "\n".join(problems))
+        self.assertIn(str(twice[DRIVEN_HANDOVERS_CELL]), "\n".join(problems))
 
     def test_the_batch_the_viewport_holds_carries_its_own_pixels(self):
         problems = []

@@ -892,7 +892,7 @@ void MainWindow::the_viewport_pixels_moved() {
     //   控件改了尺寸要重交的是**手里那一批**：装配这一帧是谁点名的谁负责（具名的 flush / 被驱动那一侧），
     //   不是"控件变宽了"。这里若重新装配，导出预览里一条只挪游标的命令就会把世界跑一遍。
     sync_viewport_size();
-    hand_over_session_scene(ViewportScene(viewport_->scene()));
+    hand_over_session_scene(ViewportScene(viewport_->scene()), HandOverBy::PixelsMoved);
     refresh_panels();
     resyncing_pixels_ = false;
 }
@@ -936,11 +936,17 @@ void MainWindow::changeEvent(QEvent *event) {
         sync_resident_beat();
 }
 
-void MainWindow::hand_over_session_scene(ViewportScene &&next) {
-    if (resyncing_pixels_) {
+void MainWindow::hand_over_session_scene(ViewportScene &&next, HandOverBy by) {
+    switch (by) {
+    case HandOverBy::Driven:
+        ++driven_handovers_;
+        break;
+    case HandOverBy::Beat:
+        ++beat_handovers_;
+        break;
+    case HandOverBy::PixelsMoved:
         ++geometry_handovers_;
-    } else {
-        ++scene_handovers_;
+        break;
     }
     if (viewport_ != nullptr) {
         //   显示开关随每次交画面一起交下去：会话是唯一来源，控件不自己留一份。

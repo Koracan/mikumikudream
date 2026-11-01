@@ -76,9 +76,6 @@ THE_SIX_FAMILIES = (
                 "picking_width", "picking_height", "matched")),
 )
 
-#: 原来那四格：票 06 之后一个不少（多出来的格是加法）。
-WIDGETS_PARTS = ("handovers", "geometry_handovers", "viewport", "time_view")
-
 #: 那条"一次调用一行账"判词自己的尾句。读数的结论里也写着"not one accounting line"，所以判
 #: "这一条不是被那条判词拒的"要认这一句，不能认 accounting line 这个词。
 ONE_LINE_VERDICT = "does not say it ran"

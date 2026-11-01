@@ -83,8 +83,8 @@ def calls_of(block, name):
     return value
 
 
-def handovers_of(widgets):
-    value = widgets.get("handovers") if isinstance(widgets, dict) else None
+def beat_handovers_of(widgets):
+    value = widgets.get("beat_handovers") if isinstance(widgets, dict) else None
     if isinstance(value, bool) or not isinstance(value, int):
         return -1
     return value
@@ -222,8 +222,8 @@ class TheBeatHandsOverAndDrawsInTwoCellsTest(unittest.TestCase):
                 ("the offscreen window", self.offscreen_phases, self.offscreen_widgets,
                  self.offscreen_base_widgets)):
             beats = calls_of(block, RESIDENT_PHASE)
-            handed = handovers_of(widgets)
-            started = handovers_of(base_widgets)
+            handed = beat_handovers_of(widgets)
+            started = beat_handovers_of(base_widgets)
             handovers = (handed - started) if (handed >= 0 and started >= 0) else -1
             self.assertGreaterEqual(handovers, beats,
                                     "%s: the window was handed the world %d time(s) while the beat ran %d"
