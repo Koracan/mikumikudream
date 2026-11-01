@@ -18,13 +18,22 @@ void HostSessionAccess::borrow_interaction_context(const std::string &operator_n
 }
 
 void HostSessionAccess::begin_an_edit_gesture(const std::string &operator_name) {
+    gesture_open_ = false;
     mmdm::gui::TimelineSession *timeline = session_.timeline_session();
     if (timeline == nullptr)
         return;
-    gesture_.reset(new mmdm::gui::EditGesture(timeline->undo_stack(), "python: " + operator_name));
+    timeline->undo_stack().begin_gesture("python: " + operator_name);
+    gesture_open_ = true;
 }
 
-void HostSessionAccess::end_an_edit_gesture() { gesture_.reset(); }
+void HostSessionAccess::end_an_edit_gesture() {
+    if (!gesture_open_)
+        return;
+    gesture_open_ = false;
+    mmdm::gui::TimelineSession *timeline = session_.timeline_session();
+    if (timeline != nullptr)
+        timeline->undo_stack().end_gesture();
+}
 
 mmdm::CallStatus HostSessionAccess::run_the_operator(const std::string &operator_name, const mmdm::Params &params,
                                                      mmdm::OperatorResult &out, std::string *problem) {

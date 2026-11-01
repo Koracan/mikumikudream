@@ -1142,7 +1142,7 @@ std::vector<Operator> interface_input_operators() {
         [the_name = std::string(kStructureRowOperatorName)](const Params &values, InteractionContext &context) {
             return run_the_structure_row(*the_window_of(context), values, the_name, context.surface);
         }));
-    ops.push_back(make_a_window_operator(
+    ops.push_back(make_a_window_reading(
         kStructureKeyOperatorName,
         "type one key at the structure view: the structure view only selects, so the delete key is taken and"
         " not one key of the motion is deleted",
@@ -1151,10 +1151,10 @@ std::vector<Operator> interface_input_operators() {
         [the_name = std::string(kStructureKeyOperatorName)](const Params &values, const InteractionContext *context) {
             return the_input_refusal(the_name, values, context);
         },
-        [the_name = std::string(kStructureKeyOperatorName)](const Params &values, InteractionContext &context) {
+        [the_name = std::string(kStructureKeyOperatorName)](const Params &values, ReadingContext &context) {
             return run_the_structure_key(*the_window_of(context), values, the_name, context.surface);
         }));
-    ops.push_back(make_a_window_operator(
+    ops.push_back(make_a_window_reading(
         kStructureDisplayOperatorName,
         "set the structure view's own three column widths in pixels - the object column, the kind column and the"
         " keys column; the widths are this window's own: no undo entry, no byte of the project file, and a new"
@@ -1169,7 +1169,7 @@ std::vector<Operator> interface_input_operators() {
                                                                 const InteractionContext *context) {
             return the_input_refusal(the_name, values, context);
         },
-        [the_name = std::string(kStructureDisplayOperatorName)](const Params &values, InteractionContext &context) {
+        [the_name = std::string(kStructureDisplayOperatorName)](const Params &values, ReadingContext &context) {
             return run_the_structure_display(*the_window_of(context), values, the_name, context.surface);
         }));
     ops.push_back(make_a_window_operator(
@@ -1212,7 +1212,7 @@ std::vector<Operator> interface_input_operators() {
         [the_name = std::string(kWindowKeyOperatorName)](const Params &values, InteractionContext &context) {
             return run_the_window_key(*the_window_of(context), values, the_name);
         }));
-    ops.push_back(make_a_window_operator(
+    ops.push_back(make_a_window_reading(
         kWindowFocusOperatorName,
         "give the keyboard to one widget of this window, by its name, and read the focus back: the answer names the"
         " widget it reads the keyboard on after the hand-over. A name this window does not know is refused by name"
@@ -1225,7 +1225,7 @@ std::vector<Operator> interface_input_operators() {
         [the_name = std::string(kWindowFocusOperatorName)](const Params &values, const InteractionContext *context) {
             return the_input_refusal(the_name, values, context);
         },
-        [the_name = std::string(kWindowFocusOperatorName)](const Params &values, InteractionContext &context) {
+        [the_name = std::string(kWindowFocusOperatorName)](const Params &values, ReadingContext &context) {
             return run_the_window_focus(*the_window_of(context), values, the_name);
         }));
     ops.push_back(make_a_window_operator(
@@ -1272,7 +1272,7 @@ std::vector<Operator> interface_input_operators() {
         [the_name = std::string(kTimeFrameOperatorName)](const Params &values, InteractionContext &context) {
             return run_the_time_frame(*the_window_of(context), values, the_name, context.surface);
         }));
-    ops.push_back(make_a_window_operator(
+    ops.push_back(make_a_window_reading(
         kTimeDisplayOperatorName,
         "set the time view's own presentation cells - pixels per frame, the leftmost frame, the first visible"
         " row - and its row filter (selected = the rows the structure view has selected together with their"
@@ -1292,10 +1292,10 @@ std::vector<Operator> interface_input_operators() {
         [the_name = std::string(kTimeDisplayOperatorName)](const Params &values, const InteractionContext *context) {
             return the_input_refusal(the_name, values, context);
         },
-        [the_name = std::string(kTimeDisplayOperatorName)](const Params &values, InteractionContext &context) {
+        [the_name = std::string(kTimeDisplayOperatorName)](const Params &values, ReadingContext &context) {
             return run_the_time_display(*the_window_of(context), values, the_name, context.surface);
         }));
-    ops.push_back(make_a_window_operator(
+    ops.push_back(make_a_window_reading(
         kDividerOperatorName,
         "give one panel of this window that many pixels: viewport and timeline are the two halves of the vertical"
         " divider, panels is the structure dock's own width, console is the console dock's height. The pixels a panel"
@@ -1312,7 +1312,7 @@ std::vector<Operator> interface_input_operators() {
         [the_name = std::string(kDividerOperatorName)](const Params &values, const InteractionContext *context) {
             return the_input_refusal(the_name, values, context);
         },
-        [the_name = std::string(kDividerOperatorName)](const Params &values, InteractionContext &context) {
+        [the_name = std::string(kDividerOperatorName)](const Params &values, ReadingContext &context) {
             return run_the_divider(*the_window_of(context), values, the_name, context.surface);
         }));
     return ops;

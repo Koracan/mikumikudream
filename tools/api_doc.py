@@ -52,7 +52,7 @@
 
 逐算子那一节有一个渲染函数（_operator_section_lines）：可见的那一份文档与内部的那一份文档只差一个
 过滤器（keep = is_visible_operator / is_internal_operator），所以"两份文档的节形状"不会有第二份
-写法。那一节最后一行是"是读还是做"：值只来自出口每一条算子的 a_reading 格（reading_cell），
+写法。那一节最后一行是"只读"：值只来自出口每一条算子的 readonly 格（readonly_cell），
 散文源里没有第二份读/做表，出口不报那一格时渲染抛并点名它。
 
 用法：
@@ -117,14 +117,12 @@ API_DOC_GROUP_PREFIX = "## "
 API_DOC_SECTION_PREFIX = "### "
 API_DOC_VERSION_PREFIX = "- tool version: "
 API_DOC_CONTEXT_PREFIX = "execution context: "
-#: 「写不写编辑数据」那一行（值来自出口那条算子的 writes_edit_data 布尔格）。
-API_DOC_WRITES_PREFIX = "writes edit data: "
 #: 一条算子自己那几条路那一行的前缀（值来自出口那条算子的 ways 格，顺序 = 出口的顺序）。
 API_DOC_WAYS_PREFIX = "ways: "
-#: 「是读还是做」那一行：值只来自出口每一条算子的 a_reading 布尔格（那是声明的一格，不是一张名字
+#: 「只读」那一行：值只来自出口每一条算子的 readonly 布尔格（那是声明的一格，不是一张名字
 #: 名单）。出口不报它的时候渲染抛并点名那一格 —— 散文源里没有第二份读/做表可以回填。
-API_DOC_READING_PREFIX = "a reading: "
-API_DOC_READING_KEY = "a_reading"
+API_DOC_READONLY_PREFIX = "readonly: "
+API_DOC_READONLY_KEY = "readonly"
 #: 参数表那五格。**没有**「收不收值」那一列：这一版每一条参数都收一个值（开关型的值是 on / off），
 #: 它收什么由类型那一格（text / integer / number / switch / integers / numbers）答 —— 出口里也没有
 #: 那一格，恒真的东西不是信息。**取值那一栏紧挨类型那一栏**（两栏一起回答"这个参数
@@ -441,20 +439,20 @@ def _marker_lines(payload, name, prose=None, keep=None):
                      % (MARKER_PREFIX, name, MARKER_SUFFIX, ", ".join(MARKERS)))
 
 
-def reading_cell(entry):
-    """「是读还是做」那一格该写着什么（值只来自出口那条算子的 a_reading 布尔格）。
+def readonly_cell(entry):
+    """「只读」那一格该写着什么（值只来自出口那条算子的 readonly 布尔格）。
 
     出口不报这一格 -> 抛并点名那一条算子与那一格：散文源里没有第二份读/做表可以回填，按名字猜
     更是另一张名单，所以这一格没有第二个来源。
     """
     name = str((entry or {}).get("name", ""))
-    if API_DOC_READING_KEY not in (entry or {}):
+    if API_DOC_READONLY_KEY not in (entry or {}):
         raise ValueError("the machine-readable export reports no %s cell for the operator %s: the"
-                         " section says whether one call is a reading or acts, and that cell is the"
+                         " section says whether one call changes the session, and that cell is the"
                          " only source of it (the prose source carries no second table of which operator"
                          " reads and which one acts, and no name list may stand in for it)"
-                         % (API_DOC_READING_KEY, name))
-    return "yes" if entry.get(API_DOC_READING_KEY) else "no"
+                         % (API_DOC_READONLY_KEY, name))
+    return "yes" if entry.get(API_DOC_READONLY_KEY) else "no"
 
 
 def _operator_section_lines(payload, prose=None, keep=None):
@@ -462,7 +460,7 @@ def _operator_section_lines(payload, prose=None, keep=None):
 
     整段由出口渲染（顺序 = 出口报出来的算子顺序，keep 选那一半：可见的那一半或内部的那一半），
     那一节的标题也是出口里的名字。参数表那五格里有四格来自出口（values 那一格对没声明闭集的参数是
-    散文源里那一句，见 param_values_cell），最后那行读 a_reading 那一格（见 reading_cell）。
+    散文源里那一句，见 param_values_cell），最后那行读 readonly 那一格（见 readonly_cell）。
     """
     out = []
     for entry in operators_where(payload, keep or is_visible_operator):
@@ -474,8 +472,6 @@ def _operator_section_lines(payload, prose=None, keep=None):
         out.append(API_DOC_CONTEXT_PREFIX +
                    ("required: %s" % ", ".join(entry.get("context_requirements") or [])
                     if entry.get("requires_context") else "not required"))
-        out.append("")
-        out.append(API_DOC_WRITES_PREFIX + ("yes" if entry.get("writes_edit_data") else "no"))
         out.append("")
         out.append(API_DOC_WAYS_PREFIX + ways_cell(entry))
         out.append("")
@@ -495,7 +491,7 @@ def _operator_section_lines(payload, prose=None, keep=None):
         else:
             out.append(API_DOC_NO_PARAMETERS)
         out.append("")
-        out.append(API_DOC_READING_PREFIX + reading_cell(entry))
+        out.append(API_DOC_READONLY_PREFIX + readonly_cell(entry))
     return out
 
 
@@ -698,7 +694,7 @@ def api_doc_module_example(text):
 
 
 def api_doc_sections(text):
-    """文档解析回结构：{算子名: {"summary", "context", "writes", "ways", "reading", "params"}}。
+    """文档解析回结构：{算子名: {"summary", "context", "ways", "readonly", "params"}}。
 
     这是**判据那一侧**的读法，与 _operator_section_lines() 的写法共用上面那组常量。params 里每个
     参数是那四格（required / type / **取值那一栏的原文** / 路那一栏的原文）—— "这一格少了"与
@@ -712,16 +708,14 @@ def api_doc_sections(text):
         name = state["name"]
         if name is None:
             return
-        summary, context, writes, ways, reading, params = "", "", "", "", "", {}
+        summary, context, ways, readonly, params = "", "", "", "", {}
         for line in state["block"]:
             if line.startswith(API_DOC_CONTEXT_PREFIX):
                 context = line[len(API_DOC_CONTEXT_PREFIX):].strip()
-            elif line.startswith(API_DOC_WRITES_PREFIX):
-                writes = line[len(API_DOC_WRITES_PREFIX):].strip()
             elif line.startswith(API_DOC_WAYS_PREFIX):
                 ways = line[len(API_DOC_WAYS_PREFIX):].strip()
-            elif line.startswith(API_DOC_READING_PREFIX):
-                reading = line[len(API_DOC_READING_PREFIX):].strip()
+            elif line.startswith(API_DOC_READONLY_PREFIX):
+                readonly = line[len(API_DOC_READONLY_PREFIX):].strip()
             elif line.strip().startswith("|"):
                 continue
             elif line.strip() and not summary:
@@ -733,8 +727,8 @@ def api_doc_sections(text):
                 #   路那一栏同理（六格才是完整的一行）：它缺了就是空串，判据点名那一条参数。
                 params[cells[0][2:]] = (cells[1], cells[2], cells[3] if len(cells) >= 5 else "",
                                         cells[5] if len(cells) >= 6 else "")
-        sections[name] = {"summary": summary, "context": context, "writes": writes,
-                             "ways": ways, "reading": reading, "params": params}
+        sections[name] = {"summary": summary, "context": context,
+                             "ways": ways, "readonly": readonly, "params": params}
 
     in_operators = False
     for line in text.splitlines():
@@ -1073,15 +1067,15 @@ def operator_problems(payload, text, prose=None, keep=None, half=OPERATOR_HALF_V
             problems.append("ways-drift: %s is documented with the ways %r, expected %r (that line"
                              " holds the ways this exit declares for the operator)"
                              % (name, section["ways"], ways_cell(entry)))
-        #   是读还是做：出口那一格不在 -> 点名那一格（这一行没有别的来源）；在 -> 双向对账。
-        if API_DOC_READING_KEY not in entry:
-            problems.append("reading-cell-missing: the exit reports no %s cell for the operator %s"
+        #   只读那一格：出口那一格不在 -> 点名那一格（这一行没有别的来源）；在 -> 双向对账。
+        if API_DOC_READONLY_KEY not in entry:
+            problems.append("readonly-cell-missing: the exit reports no %s cell for the operator %s"
                              " (that line has no source without it)"
-                             % (API_DOC_READING_KEY, name))
-        elif section["reading"] != reading_cell(entry):
-            problems.append("reading-drift: %s is documented with the reading cell %r, expected %r"
+                             % (API_DOC_READONLY_KEY, name))
+        elif section["readonly"] != readonly_cell(entry):
+            problems.append("readonly-drift: %s is documented with the readonly cell %r, expected %r"
                              " (that line holds the cell this exit declares for the operator)"
-                             % (name, section["reading"], reading_cell(entry)))
+                             % (name, section["readonly"], readonly_cell(entry)))
         want_params = {}
         want_values = {}
         want_declared = {}

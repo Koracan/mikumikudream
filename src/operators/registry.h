@@ -86,6 +86,7 @@ struct OperatorResult {
     void refuse(const std::string &why);
 };
 
+struct ReadingContext;
 struct InteractionContext;
 struct BoneSelection;
 
@@ -119,17 +120,12 @@ enum class CallStatus {
 };
 
 struct OperatorDeclaration {
-    OperatorDeclaration(Ways the_ways, bool the_writes_edit_data, bool the_answer_carries_data,
-                        OperatorVisibility the_visibility, bool the_a_reading)
-        : ways(the_ways), writes_edit_data(the_writes_edit_data), answer_carries_data(the_answer_carries_data),
-          visibility(the_visibility), a_reading(the_a_reading) {}
+    OperatorDeclaration(Ways the_ways, bool the_answer_carries_data, OperatorVisibility the_visibility)
+        : ways(the_ways), answer_carries_data(the_answer_carries_data), visibility(the_visibility) {}
 
     Ways ways;
-    bool writes_edit_data;
     bool answer_carries_data;
     OperatorVisibility visibility;
-    //   没有缺省值：一次调用是"读"还是"做"是每一条算子自己的声明，猜一个默认值就是把没写当成写了。
-    bool a_reading;
 };
 
 struct WayRuleAnswer {
@@ -160,7 +156,15 @@ struct Operator {
     OperatorPreflight preflight;
 
     std::function<OperatorResult(const Params &)> execute;
-    std::function<OperatorResult(const Params &, InteractionContext &)> invoke;
+
+    //  一条算子的两半各收一份不同形状的借条：只读的那一半收得到只读视图，改会话的那一半才收得到
+    //  可写场景与撤销栈。两半的函数类型不同，所以"只读算子里写场景"在赋这一格的时候就编译不过。
+    //  这一格没有缺省值：一条算子带着哪一半，它就是哪一种。
+    std::function<OperatorResult(const Params &, ReadingContext &)> reads;
+    std::function<OperatorResult(const Params &, InteractionContext &)> does;
+
+    bool readonly() const { return !does; }
+    bool has_an_invoke_answer() const { return reads || does; }
 };
 
 class Registry {

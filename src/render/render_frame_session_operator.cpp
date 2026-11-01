@@ -30,14 +30,12 @@ OperatorResult refuse_with_the_state(const gui::AppSession &session, const std::
 
 Operator make_render_frame_session_operator() {
     //   不改编辑数据：它一个字节都不写回会话（借条因此只借只读视图），所以要 false。
-    Operator op{kName,
-                {kWayInvoke, /*writes_edit_data=*/false, /*answer_carries_data=*/true, OperatorVisibility::Visible,
-                 /*a_reading=*/true}};
+    Operator op{kName, {kWayInvoke, /*answer_carries_data=*/true, OperatorVisibility::Visible}};
     op.summary = render::kRenderFrameSummary;
     op.params = render::render_frame_params();
     //   kNeedsWindow 说的是"有一个交互上下文"，不是"眼前有一个真窗口"。
     op.context_requirements = kNeedsWindow | kNeedsSession;
-    op.invoke = [](const Params &params, InteractionContext &ctx) -> OperatorResult {
+    op.reads = [](const Params &params, ReadingContext &ctx) -> OperatorResult {
         if (ctx.session == nullptr) {
             OperatorResult result;
             result.refuse(missing_context_reason(kNeedsSession, kName));

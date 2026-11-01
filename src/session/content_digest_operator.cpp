@@ -62,7 +62,7 @@ std::string pin_problem(const std::string &what, const std::string &asked, const
            " set_preview); nothing was computed";
 }
 
-OperatorResult run_content_digest_invoke(const Params &params, InteractionContext &ctx) {
+OperatorResult run_content_digest_invoke(const Params &params, ReadingContext &ctx) {
     const std::string op = kContentDigestOperatorName;
     DigestSources *sources = ctx.digest_sources;
     if (sources == nullptr) {
@@ -147,7 +147,7 @@ OperatorResult run_content_digest_invoke(const Params &params, InteractionContex
 }
 
 Operator make_content_digest_operator() {
-    Operator op{kContentDigestOperatorName, {kWayInvoke, false, false, OperatorVisibility::Visible, true}};
+    Operator op{kContentDigestOperatorName, {kWayInvoke, false, OperatorVisibility::Visible}};
     op.summary = "compute the content digest (sha256, 64 hex digits) of the bytes of one scope of this session;"
                  " the only place in this repository that computes a content digest on request";
     op.params = {
@@ -170,7 +170,7 @@ Operator make_content_digest_operator() {
          "", ParamType::Text, kWayInvoke},
     };
     op.context_requirements = kNeedsSession;
-    op.invoke = [](const Params &params, InteractionContext &ctx) { return run_content_digest_invoke(params, ctx); };
+    op.reads = [](const Params &params, ReadingContext &ctx) { return run_content_digest_invoke(params, ctx); };
     return op;
 }
 

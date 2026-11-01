@@ -26,7 +26,7 @@ unsigned requirements_of(SessionDeclContext context) {
 
 }
 
-OperatorResult invoke_the_session_row(const SessionDecl &row, const Params &params, InteractionContext &ctx) {
+OperatorResult invoke_the_session_row(const SessionDecl &row, const Params &params, ReadingContext &ctx) {
     OperatorResult out;
     if (ctx.session == nullptr) {
         out.refuse(missing_context_reason(kNeedsSession, row.name));
@@ -49,9 +49,9 @@ the_session_row_context_rule(const SessionDecl &row) {
 namespace {
 
 Operator make_the_row_operator(const SessionDecl &row) {
-    //   读 / 做 由这一行的 kind 说：NamedReading 那几条一行账都不写，其余每一条恰好一行；露不露面由这一行的
-    //   visibility 说，这是这一格的唯一读者（内部动作仍可按名调用，只是不进清单）。
-    Operator op{row.name, {kWayInvoke, false, true, row.visibility, row.kind == SessionDeclKind::NamedReading}};
+    //   露不露面由这一行的 visibility 说，这是这一格的唯一读者（内部动作仍可按名调用，只是不进清单）。
+    //   一次调用改不改会话由这一行的 readonly 说：它决定这一条算子带着哪一半答案（见下面的两臂）。
+    Operator op{row.name, {kWayInvoke, true, row.visibility}};
     op.summary = row.doc;
     for (const SessionDeclParam &param : row.params) {
         op.params.push_back(
@@ -59,9 +59,15 @@ Operator make_the_row_operator(const SessionDecl &row) {
     }
     op.context_requirements = requirements_of(row.context);
     op.rules_of_the_context = the_session_row_context_rule(row);
-    op.invoke = [&row](const Params &params, InteractionContext &ctx) {
-        return invoke_the_session_row(row, params, ctx);
-    };
+    if (row.readonly) {
+        op.reads = [&row](const Params &params, ReadingContext &ctx) {
+            return invoke_the_session_row(row, params, ctx);
+        };
+    } else {
+        op.does = [&row](const Params &params, InteractionContext &ctx) {
+            return invoke_the_session_row(row, params, ctx);
+        };
+    }
     return op;
 }
 

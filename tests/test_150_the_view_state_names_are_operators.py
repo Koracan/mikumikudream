@@ -135,9 +135,6 @@ def table_problems(faces, expected=None):
         if list(context or []) != list(want["context"]):
             problems.append("%s: it reports the context requirements %r (expected %r)"
                             % (name, context, want["context"]))
-        if row.get("writes_edit_data") is not False:
-            problems.append("%s: it reports writes_edit_data=%r - a way of looking is not an edit"
-                            % (name, row.get("writes_edit_data")))
         got = {}
         for param in row.get("params") or []:
             got[str(param.get("name"))] = param

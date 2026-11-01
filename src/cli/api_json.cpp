@@ -156,9 +156,8 @@ void append_operators(std::string &out) {
         out += "      \"requires_context\": " + boolean(op->context_requirements != 0) + ",\n";
         out += "      \"context_requirements\": " + string_array(context_requirement_names(op->context_requirements)) +
                ",\n";
-        out += "      \"writes_edit_data\": " + boolean(op->declaration.writes_edit_data) + ",\n";
+        out += "      \"readonly\": " + boolean(op->readonly()) + ",\n";
         out += "      \"answer_carries_data\": " + boolean(op->declaration.answer_carries_data) + ",\n";
-        out += "      \"a_reading\": " + boolean(op->declaration.a_reading) + ",\n";
         out += "      \"params\": ";
         append_params(out, *op);
         out += "\n    }";

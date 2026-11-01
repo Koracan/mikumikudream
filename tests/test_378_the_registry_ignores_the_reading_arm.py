@@ -5,10 +5,10 @@
 mmdm.exe --api-json 只读注册表、不起窗口，所以这一条两跑都很便宜：一次不带任何东西，一次带着
 $MMDM_OPERATOR_READING_ARM=<某一条读数的名字>。判两件事：
 
-一、两次交出来的算子面是同一个：同一个名字集合，每条算子的 ways / a_reading / 参数表逐格相同，而且那一跑
-   里 a_reading 为真的算子不止一条（这一条不许空转）。产品也不为那条名字打一行字。
-二、反证：把那一份出口里某一条动作算子的 a_reading 翻成真（或把一条读数翻成假），同一个判读必须红并点名
-   那条算子。
+一、两次交出来的算子面是同一个：同一个名字集合，每条算子的 ways / readonly / 参数表逐格相同，而且那一跑
+   里 readonly 为真的算子不止一条（这一条不许空转）。产品也不为那条名字打一行字。
+二、反证：把那一份出口里某一条改会话的算子的 readonly 翻成真（或把一条只读的翻成假），同一个判读必须红并
+   点名那条算子。
 
 判的是产品自报的那份出口，不读 src/ 下的任何文本；不取钟、不 sleep。
 """
@@ -24,7 +24,7 @@ MMDM = os.path.join(ROOT, "build", "mmdm.exe")
 API_EXIT = "--api-json"
 OPERATORS_KEY = "operators"
 READING_ARM = "MMDM_OPERATOR_READING_ARM"
-NAME, WAYS, READING, PARAMS = "name", "ways", "a_reading", "params"
+NAME, WAYS, READONLY, PARAMS = "name", "ways", "readonly", "params"
 
 
 def the_face(arm=None):
@@ -48,13 +48,13 @@ def the_face(arm=None):
 
 
 def cells_of(entries):
-    """算子面 -> {名字: (ways, a_reading, 参数表)}；参数表按名字 / 类型 / 必填 / 取值比对。"""
+    """算子面 -> {名字: (ways, readonly, 参数表)}；参数表按名字 / 类型 / 必填 / 取值比对。"""
     cells = {}
     for entry in entries:
         params = tuple((str(param.get("name")), str(param.get("type")), param.get("required"),
                         tuple(str(value) for value in (param.get("values") or [])))
                        for param in (entry.get(PARAMS) or []))
-        cells[str(entry.get(NAME))] = (tuple(entry.get(WAYS) or []), entry.get(READING), params)
+        cells[str(entry.get(NAME))] = (tuple(entry.get(WAYS) or []), entry.get(READONLY), params)
     return cells
 
 
@@ -74,9 +74,9 @@ def face_problems(plain, changed):
     for name in sorted(set(plain) & set(changed)):
         here, there = plain[name], changed[name]
         if here[1] != there[1]:
-            problems.append("the operator %r reports %r in one run and %r in the other: whether a call is a"
-                            " reading is the operator's own declaration, and no name in the environment decides"
-                            " it" % (name, here[1], there[1]))
+            problems.append("the operator %r reports %r in one run and %r in the other: whether a call changes"
+                            " the session is the operator's own declaration, and no name in the environment"
+                            " decides it" % (name, here[1], there[1]))
         if here[0] != there[0]:
             problems.append("the operator %r reports the ways %r in one run and %r in the other"
                             % (name, list(here[0]), list(there[0])))
@@ -96,7 +96,7 @@ def named_problems(blob):
 
 
 def one_reading_flipped(cells):
-    """把一条动作算子的 a_reading 翻成真：那一格是"读 / 做"的分界，翻过来就该有人叫。"""
+    """把一条改会话的算子的 readonly 翻成真：那一格是"改不改会话"的分界，翻过来就该有人叫。"""
     readings = set(the_readings(cells))
     for name in sorted(cells):
         if name in readings:
@@ -136,8 +136,8 @@ class TheRegistryIgnoresTheReadingArmTest(unittest.TestCase):
         self.assertNotEqual(doctored, self.plain,
                             "the doctored face is the very same face: nothing was filled wrong")
         problems = face_problems(self.plain, doctored)
-        self.assertTrue(problems, "the operator %r was reported with the other a_reading and the comparison went"
-                                  " green" % name)
+        self.assertTrue(problems, "the operator %r was reported with the other readonly cell and the comparison"
+                                  " went green" % name)
         named = "\n".join(problems)
         self.assertIn(repr(name), named, "the red has to name the operator it found: %s" % named[:800])
         print("[T378] counter-proof arm (the reading cell of %r flipped): red as it must be -- %s"
