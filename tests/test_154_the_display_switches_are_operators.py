@@ -26,7 +26,6 @@ TMP = tmp_root.tmp_dir("t154-display-switches")
 
 SWITCHES = ("gizmo", "grid", "axes")
 
-ON_THE_SESSION_WAY = ["invoke"]
 
 
 def fold(text, limit=600):
@@ -52,12 +51,11 @@ SWITCH_READING = re.compile(r"(?:^|[\s(|])(gizmo|grid|axes)=(on|off)(?=$|[\s|,)]
 
 EXPECTED_FACES = {
     "render_display": {
-        "ways": ["invoke"],
         "exact_params": True,
-        "params": (("gizmo", "switch", False, ON_THE_SESSION_WAY),
-                   ("grid", "switch", False, ON_THE_SESSION_WAY),
-                   ("axes", "switch", False, ON_THE_SESSION_WAY),
-                   ("bones", "switch", False, ON_THE_SESSION_WAY)),
+        "params": (("gizmo", "switch", False),
+                   ("grid", "switch", False),
+                   ("axes", "switch", False),
+                   ("bones", "switch", False)),
     },
 }
 
@@ -78,9 +76,6 @@ def face_problems(faces, family, expected=None):
     if row is None:
         return ["%s: the machine-readable exit does not report that operator at all" % family]
     problems = []
-    if list(row.get("ways") or []) != list(want["ways"]):
-        problems.append("%s: it reports the ways %r (expected %r)"
-                        % (family, row.get("ways"), want["ways"]))
     got = params_by_name(row)
     wanted = [item[0] for item in want["params"]]
     if want.get("exact_params", True) and sorted(got) != sorted(wanted):
@@ -90,7 +85,7 @@ def face_problems(faces, family, expected=None):
         if name not in got:
             problems.append("%s: it reports no %s parameter at all (expected the three switches %r)"
                             % (family, name, wanted))
-    for name, kind, required, ways in want["params"]:
+    for name, kind, required in want["params"]:
         param = got.get(name)
         if param is None:
             continue
@@ -100,9 +95,6 @@ def face_problems(faces, family, expected=None):
         if bool(param.get("required")) != required:
             problems.append("%s.%s: it reports required=%r (expected %r)"
                             % (family, name, param.get("required"), required))
-        if list(param.get("ways") or []) != list(ways):
-            problems.append("%s.%s: it reports the ways %r (expected %r)"
-                            % (family, name, param.get("ways"), ways))
         if list(param.get("values") or []) != []:
             problems.append("%s.%s: it reports the closed set %r - a switch carries the type's"
                             " own spellings, not a closed set of names"

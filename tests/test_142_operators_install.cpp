@@ -8,13 +8,6 @@
 
 namespace {
 
-const char* ways_of(bool the_headless_way, bool the_interactive_way) {
-    if (the_headless_way && the_interactive_way) return "execute,invoke";
-    if (the_headless_way) return "execute";
-    if (the_interactive_way) return "invoke";
-    return "none";
-}
-
 std::string cell(const char* key, const std::string& value) { return std::string(key) + "=" + value; }
 
 //  没有这一条时 const char* 会走 bool 那条重载（指针转 bool 是标准转换，比 std::string 更近）：名字会打成 name=1
@@ -41,7 +34,6 @@ std::vector<std::string> operator_rows(const mmdm::Registry& registry) {
         if (op == nullptr) continue;
         std::vector<std::string> cells = {
             cell("name", name),
-            cell("ways", ways_of(op->execute != nullptr, op->has_an_invoke_answer())),
             cell("visibility", op->declaration.visibility == mmdm::OperatorVisibility::Internal ? "internal"
                                                                                                : "visible"),
             cell("readonly", op->readonly()),
@@ -65,8 +57,7 @@ std::vector<std::string> table_rows() {
         add_row(lines, "MODULE", {cell("name", module.module), cell("declarations", declaration_list.size())});
         for (const mmdm::Operator& declaration : declaration_list) {
             add_row(lines, "DECLARATION",
-                    {cell("name", declaration.name), cell("module", module.module),
-                     cell("ways", ways_of(declaration.execute != nullptr, declaration.has_an_invoke_answer()))});
+                    {cell("name", declaration.name), cell("module", module.module)});
         }
     }
     return lines;

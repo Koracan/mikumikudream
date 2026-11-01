@@ -45,25 +45,17 @@ bool param_named(const Params &params, const std::string &param_name);
 
 std::string one_line(const std::string &text);
 
-using Ways = unsigned;
-constexpr Ways kWayExecute = 1u << 0;
-constexpr Ways kWayInvoke = 1u << 1;
-constexpr Ways kAsAPinOnTheSessionWay = 1u << 2;
-constexpr Ways kWaysNowhere = 1u << 3;
-constexpr Ways kWaysNotWritten = 0;
-
 struct OperatorParam {
     OperatorParam(std::string param_name, bool param_required, std::string param_help, std::string param_values,
-                  ParamType param_type, Ways param_ways = kWaysNotWritten, bool param_repeatable = false)
+                  ParamType param_type, bool param_repeatable = false)
         : name(std::move(param_name)), required(param_required), help(std::move(param_help)),
-          values(std::move(param_values)), type(param_type), ways(param_ways), repeatable(param_repeatable) {}
+          values(std::move(param_values)), type(param_type), repeatable(param_repeatable) {}
 
     std::string name;
     bool required = false;
     std::string help;
     std::string values;
     ParamType type;
-    Ways ways = kWaysNotWritten;
     bool repeatable = false;
 };
 
@@ -92,8 +84,6 @@ struct BoneSelection;
 
 enum class OperatorVisibility { Visible, Internal };
 
-enum class Way { Execute, Invoke };
-
 //  不限定作用域：别的翻译单元把它存进 int 那一格（那一半今天没有类型），而这一条要的是反方向不成立
 //  —— int 变不回 ExitCode，于是前端的返回路径写不出一个手写的数字。
 enum ExitCode : int {
@@ -109,26 +99,14 @@ enum class CallStatus {
     InvalidParams,
     FlagScopeRefused,
     ContextRefused,
-    NoExecute,
-    NoInvoke,
 };
 
 struct OperatorDeclaration {
-    OperatorDeclaration(Ways the_ways, bool the_answer_carries_data, OperatorVisibility the_visibility)
-        : ways(the_ways), answer_carries_data(the_answer_carries_data), visibility(the_visibility) {}
+    OperatorDeclaration(bool the_answer_carries_data, OperatorVisibility the_visibility)
+        : answer_carries_data(the_answer_carries_data), visibility(the_visibility) {}
 
-    Ways ways;
     bool answer_carries_data;
     OperatorVisibility visibility;
-};
-
-struct WayRuleAnswer {
-    CallStatus status = CallStatus::Ran;
-    std::string why;
-};
-
-struct OperatorPreflight {
-    std::function<WayRuleAnswer(const Params &, Way)> rules_of_the_way;
 };
 
 struct Operator {
@@ -141,10 +119,8 @@ struct Operator {
 
     OperatorDeclaration declaration;
 
-    std::function<std::string(const Params &, Way)> rules_of_the_way;
+    std::function<std::string(const Params &)> rules_of_the_call;
     std::function<std::string(const Params &, const InteractionContext &)> rules_of_the_context;
-
-    OperatorPreflight preflight;
 
     std::function<OperatorResult(const Params &)> execute;
 
@@ -156,6 +132,7 @@ struct Operator {
 
     bool readonly() const { return !does; }
     bool has_an_invoke_answer() const { return reads || does; }
+    bool has_a_headless_answer() const { return static_cast<bool>(execute); }
 };
 
 class Registry {
@@ -174,7 +151,10 @@ bool add_operator(const Operator &op);
 
 std::string validate_params(const Operator &op, const Params &params);
 
-std::string param_way_problem(const std::string &operator_name, const OperatorParam &spec, Way way);
+//  一条名字在这一条调用面上有没有实现：参数不合格与这条调用自己的判词各自先有话说，所以这两个只在它们
+//  都说没有之后才为真 —— 那两种各有自己的状态，这一格只回答是「这一版在这里没有这一条」。
+bool there_is_no_headless_entry(const Operator &op, const Params &params);
+bool there_is_no_session_entry(const Operator &op, const Params &params);
 
 std::string missing_interface_layer_reason(const std::string &what);
 

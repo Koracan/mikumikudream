@@ -12,12 +12,11 @@ const char *const kRenderFrameSummary =
 
 std::vector<OperatorParam> render_frame_params() {
     return {
-        {"output", true, "where the PNG is written (an empty path writes nothing)", "", ParamType::Text, kWayInvoke},
+        {"output", true, "where the PNG is written (an empty path writes nothing)", "", ParamType::Text},
         {"device", false,
          "the renderer this run draws with, one of the values cell (cpu or gpu); without it this run draws with"
          " the renderer the session carries, and an override changes nothing outside this one run",
-         std::string(std::string(cpu_render::kCpuRendererName) + "," + cpu_render::kGpuRendererName), ParamType::Text,
-         kWayInvoke},
+         std::string(std::string(cpu_render::kCpuRendererName) + "," + cpu_render::kGpuRendererName), ParamType::Text},
     };
 }
 

@@ -40,10 +40,7 @@ std::string status_text(CallStatus status, bool ok) {
         return "invalid-params";
     case CallStatus::FlagScopeRefused:
         return "flag-scope-refused";
-    case CallStatus::NoInvoke:
-        return "no-invoke";
     case CallStatus::ContextRefused:
-    case CallStatus::NoExecute:
         return "operator-failed";
     }
     return "?";

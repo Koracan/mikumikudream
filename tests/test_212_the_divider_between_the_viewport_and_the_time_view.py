@@ -365,8 +365,6 @@ def face_problems(face, name=DIVIDER):
         return ["the machine-readable exit has no operator named %r: the window cannot be called by that name"
                 % name]
     problems = []
-    if entry.get("ways") != ["invoke"]:
-        problems.append("%s: it is callable on %r and this one is invoke only" % (name, entry.get("ways")))
     if entry.get("visible") is not False:
         problems.append("%s: it reports visible=%r and this one is Internal (the same family as structure_row /"
                         " time_display)" % (name, entry.get("visible")))
@@ -531,8 +529,8 @@ class TheDividerIsOnTheMachineReadableExitTest(unittest.TestCase):
         problems = face_problems(self.face)
         self.assertEqual(problems, [], "\n".join(problems))
         entry = self.face[DIVIDER]
-        print("[T212] face: %s ways=%r visible=%r readonly=%r params=%r"
-              % (DIVIDER, entry.get("ways"), entry.get("visible"), entry.get("readonly"),
+        print("[T212] face: %s visible=%r readonly=%r params=%r"
+              % (DIVIDER, entry.get("visible"), entry.get("readonly"),
                  [(row.get("name"), row.get("type"), row.get("required"), row.get("values"))
                   for row in entry.get("params") or []]))
 

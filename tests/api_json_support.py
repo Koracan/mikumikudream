@@ -89,53 +89,30 @@ def operator_face(*argv):
 CONTROL_PORT_KEYS = ("protocol", "ops", "request_fields", "response_fields", "widget_fields",
                      "phase_fields", "status_fields", "limit_fields", "control_absent_fields",
                      "control_block_fields", "limits", "max_clients", "poll_interval_ms")
-# 那两格「路」的顺序是定死的（execute 在前、invoke 在后）
-WAY_NAMES = ("execute", "invoke")
+#: 这一版不再报的那一栏的名字：判据读它，是为了判它不在
 WAYS_KEY = "ways"
 
 
-def _one_ways_cell_problems(label, cell, allow_empty=False):
-    problems = []
-    if not isinstance(cell, list) or (not cell and not allow_empty):
-        return ["ways-cells: %s reports the ways %r (expected a non-empty list of names: %s)"
-                % (label, cell, " / ".join(WAY_NAMES))]
-    for item in cell:
-        if not isinstance(item, str) or item not in WAY_NAMES:
-            problems.append("ways-cells: %s reports the way %r, which is not one of %s"
-                            % (label, item, " / ".join(WAY_NAMES)))
-    if len(cell) != len(set(cell)):
-        problems.append("ways-cells: %s reports the same way twice: %r" % (label, cell))
-    positions = [WAY_NAMES.index(item) for item in cell
-                 if isinstance(item, str) and item in WAY_NAMES]
-    if positions != sorted(positions):
-        problems.append("ways-cells: %s reports the ways in the order %r, the fixed order is %s"
-                        % (label, cell, " then ".join(WAY_NAMES)))
-    return problems
-
-
 def ways_cell_problems(payload):
+    """算子面与参数表里一栏都不许再有「路」：一条名字只有一种实现，没有第二半可报 -> [点名的行]。"""
     operators = payload.get("operators")
     if not isinstance(operators, list) or not operators:
         return ["ways-cells: the exit reports no operator at all (this criterion would spin on nothing)"]
     problems = []
     for entry in operators:
         name = str(entry.get("name", "?"))
-        if WAYS_KEY not in entry:
-            problems.append("ways-cells: the operator %s carries no %r cell (that cell says which front"
-                            " ends have an entry for it)" % (name, WAYS_KEY))
-        else:
-            problems += _one_ways_cell_problems("the operator %s" % name, entry[WAYS_KEY])
+        if WAYS_KEY in entry:
+            problems.append("ways-cells: the operator %s still carries the %r cell (%r): this version has one"
+                            " implementation per name and nothing to say about a way"
+                            % (name, WAYS_KEY, entry[WAYS_KEY]))
         params = entry.get("params")
         if not isinstance(params, list):
             problems.append("ways-cells: the operator %s reports no parameter list: %r" % (name, params))
             continue
         for param in params:
-            label = "the parameter %s of the operator %s" % (str(param.get("name", "?")), name)
-            if WAYS_KEY not in param:
-                problems.append("ways-cells: %s carries no %r cell (that cell says which ways honour it)"
-                                % (label, WAYS_KEY))
-            else:
-                problems += _one_ways_cell_problems(label, param[WAYS_KEY], allow_empty=True)
+            if WAYS_KEY in param:
+                problems.append("ways-cells: the parameter %s of the operator %s still carries the %r cell (%r)"
+                                % (str(param.get("name", "?")), name, WAYS_KEY, param[WAYS_KEY]))
     return problems
 
 
@@ -203,10 +180,6 @@ def exit_code_name_collision_problems(payload):
             claim(param.get("name", ""), "a parameter of the operator %s" % entry.get("name"))
             for value in param.get("values") or []:
                 claim(value, "a value the parameter %s declares" % param.get("name"))
-            for way in param.get("ways") or []:
-                claim(way, "a way of the parameter %s" % param.get("name"))
-        for way in entry.get("ways") or []:
-            claim(way, "a way of the operator %s" % entry.get("name"))
     problems = []
     for name in identities:
         for what in taken.get(name, []):

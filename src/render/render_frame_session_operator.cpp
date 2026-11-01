@@ -30,7 +30,7 @@ OperatorResult refuse_with_the_state(const gui::AppSession &session, const std::
 
 Operator make_render_frame_session_operator() {
     //   不改编辑数据：它一个字节都不写回会话（借条因此只借只读视图），所以要 false。
-    Operator op{kName, {kWayInvoke, /*answer_carries_data=*/true, OperatorVisibility::Visible}};
+    Operator op{kName, {/*answer_carries_data=*/true, OperatorVisibility::Visible}};
     op.summary = render::kRenderFrameSummary;
     op.params = render::render_frame_params();
     op.reads = [](const Params &params, ReadingContext &ctx) -> OperatorResult {

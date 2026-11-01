@@ -176,6 +176,15 @@ mmdm::ExitCode the_status_answered_elsewhere(int code) { return static_cast<mmdm
 const char *const kAnswerFaultEnv = "MMDM_OPERATOR_ANSWER_FAULT";
 
 mmdm::ExitCode run_operator_command(const std::string &name, const mmdm::Params &params) {
+    const mmdm::Operator *named = mmdm::Registry::instance().find(name);
+    if (named != nullptr && mmdm::there_is_no_headless_entry(*named, params)) {
+        std::cerr << mmdm::log_line(mmdm::LogLevel::Fail,
+                                    "operator '" + name +
+                                        "' has no entry on this front end: it runs through a session, and this"
+                                        " command line carries none")
+                  << "\n";
+        return mmdm::exit_code_no_entry();
+    }
     mmdm::OperatorResult result;
     const mmdm::CallStatus status = mmdm::call_the_headless_operator(name, params, result);
     switch (status) {
@@ -189,12 +198,6 @@ mmdm::ExitCode run_operator_command(const std::string &name, const mmdm::Params 
     case mmdm::CallStatus::ContextRefused:
         for (const auto &line : result.log)
             std::cerr << line << "\n";
-        break;
-    case mmdm::CallStatus::NoExecute:
-        std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "operator '" + name + "' has no headless execute()") << "\n";
-        break;
-    case mmdm::CallStatus::NoInvoke:
-        std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "operator '" + name + "' has no interactive entry") << "\n";
         break;
     case mmdm::CallStatus::Ran:
         if (result.refused) {

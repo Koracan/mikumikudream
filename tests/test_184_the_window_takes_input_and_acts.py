@@ -42,7 +42,6 @@ FIXTURE_MODEL = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.
 FIXTURE_MOTION = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.vmd")
 
 OPERATORS = "operators"
-WAYS = "ways"
 VISIBLE = "visible"
 CELL_READONLY = "readonly"
 CELL_PARAMS = "params"
@@ -158,8 +157,6 @@ def face_problems(document):
         if entry is None:
             problems.append("the exit has no operator named %r: the window cannot be called by that name" % name)
             continue
-        if (entry.get(WAYS) or []) != ["invoke"]:
-            problems.append("%s: it is callable on %r and this one is invoke only" % (name, entry.get(WAYS)))
         if entry.get(VISIBLE) is not False:
             problems.append("%s: it reports visible=%r and this one is Internal (it is in neither --help nor the"
                             " packaged PYTHON-API)" % (name, entry.get(VISIBLE)))

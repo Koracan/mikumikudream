@@ -61,15 +61,6 @@ std::string boolean(bool value) { return value ? "true" : "false"; }
 
 std::string integer(int value) { return json::integer(value); }
 
-std::vector<std::string> way_names(Ways ways) {
-    std::vector<std::string> names;
-    if ((ways & kWayExecute) != 0)
-        names.push_back("execute");
-    if ((ways & (kWayInvoke | kAsAPinOnTheSessionWay)) != 0)
-        names.push_back("invoke");
-    return names;
-}
-
 std::string string_array(const std::vector<std::string> &values) {
     std::string out = "[";
     for (std::size_t i = 0; i < values.size(); ++i) {
@@ -95,11 +86,10 @@ std::vector<std::string> split_csv(const char *declared) {
     return values;
 }
 
-std::string param_object(const std::string &name, bool required, const std::vector<std::string> &ways,
-                         const std::string &help, const std::vector<std::string> &values, ParamType type) {
+std::string param_object(const std::string &name, bool required, const std::string &help,
+                         const std::vector<std::string> &values, ParamType type) {
     std::string out = "{\"name\": " + quoted(name);
     out += ", \"required\": " + boolean(required);
-    out += ", \"ways\": " + string_array(ways);
     out += ", \"help\": " + quoted(help);
     out += ", \"values\": " + string_array(values);
     out += ", \"type\": " + quoted(param_type_name(type)) + "}";
@@ -123,8 +113,8 @@ void append_params(std::string &out, const Operator &op) {
     std::vector<std::string> rows;
     rows.reserve(op.params.size());
     for (const OperatorParam &param : op.params) {
-        rows.push_back(param_object(param.name, param.required, way_names(param.ways), param.help,
-                                    split_csv(param.values.c_str()), param.type));
+        rows.push_back(
+            param_object(param.name, param.required, param.help, split_csv(param.values.c_str()), param.type));
     }
     append_param_rows(out, rows);
 }
@@ -141,7 +131,6 @@ void append_operators(std::string &out) {
         out += "      \"name\": " + quoted(op->name) + ",\n";
         out += "      \"summary\": " + quoted(op->summary) + ",\n";
         out += "      \"visible\": " + boolean(op->declaration.visibility == OperatorVisibility::Visible) + ",\n";
-        out += "      \"ways\": " + string_array(way_names(op->declaration.ways)) + ",\n";
         out += "      \"readonly\": " + boolean(op->readonly()) + ",\n";
         out += "      \"answer_carries_data\": " + boolean(op->declaration.answer_carries_data) + ",\n";
         out += "      \"params\": ";

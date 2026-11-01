@@ -60,13 +60,13 @@ ENV_BUILD = "MMDM_BUILD"
 BUILD_DIR = "build"
 
 
-def parameter(name, required, kind, values, help_text, ways):
-    return {"name": name, "required": required, "ways": list(ways), "help": help_text,
+def parameter(name, required, kind, values, help_text):
+    return {"name": name, "required": required, "help": help_text,
             "values": list(values), "type": kind}
 
 
-def operator(name, summary, visible, ways, parameters, readonly):
-    return {"name": name, "summary": summary, "visible": visible, "ways": list(ways),
+def operator(name, summary, visible, parameters, readonly):
+    return {"name": name, "summary": summary, "visible": visible,
             "readonly": readonly, "answer_carries_data": False, "params": parameters}
 
 
@@ -83,7 +83,7 @@ def fixture_payload():
             {"name": "refused", "code": 2,
              "outcomes": "Ran (refused) | UnknownOperator | InvalidParams | FlagScopeRefused | ContextRefused",
              "meaning": "it was refused: nothing was done"},
-            {"name": "no_entry", "code": 3, "outcomes": "NoExecute | NoInvoke",
+            {"name": "no_entry", "code": 3, "outcomes": "the front end's own entry table",
              "meaning": "this front end has no such entry"},
         ],
         "python_module": {
@@ -97,25 +97,21 @@ def fixture_payload():
             "refusals": [],
         },
         "operators": [
-            operator("public_alpha", "the visible operator with no parameter at all", True,
-                     ["execute"], [], True),
+            operator("public_alpha", "the visible operator with no parameter at all", True, [], True),
             operator("public_beta", "the visible operator that needs the session and writes",
-                     True, ["invoke"],
+                     True,
                      [parameter("count", True, "integer", [],
-                                "how many steps this one takes", ["invoke"])],
+                                "how many steps this one takes")],
                      False),
             operator("internal_alpha", "the internal operator that only reads a number", False,
-                     ["execute"],
                      [parameter("row", True, "integer", [],
-                                "which row this reading is about", ["execute"])],
+                                "which row this reading is about")],
                      True),
             operator("internal_beta", "the internal operator that acts on the window", False,
-                     ["invoke"],
                      [parameter("mode", False, "text", ["fast", "slow"],
-                                "how the action is paced", ["invoke"])],
+                                "how the action is paced")],
                      False),
-            operator("internal_delta", "the internal operator that takes nothing at all", False,
-                     ["execute"], [], True),
+            operator("internal_delta", "the internal operator that takes nothing at all", False, [], True),
         ],
     }
 
@@ -357,8 +353,7 @@ class TheCommandWithoutAPackageTest(unittest.TestCase):
         require_the_command()
         payload = copy.deepcopy(self.payload)
         payload["operators"].append(
-            operator("internal_standin", "the operator only the stand-in program reports", False,
-                     ["execute"], [], True))
+            operator("internal_standin", "the operator only the stand-in program reports", False, [], True))
         directory, program = stand_in("stand-in-build", payload)
         env = task_environment()
         env[ENV_BUILD] = directory

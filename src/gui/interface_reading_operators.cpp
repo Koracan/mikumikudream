@@ -450,10 +450,10 @@ CapabilityCellFacts the_facts_of_one_cell(const CapabilityRow &cell, const MainW
     if (op == nullptr) {
         facts.missing.emplace_back("operator");
     } else {
-        facts.operator_implemented = op->has_an_invoke_answer() || static_cast<bool>(op->execute);
+        facts.operator_implemented = op->has_an_invoke_answer() || op->has_a_headless_answer();
         if (!facts.operator_implemented)
             facts.missing.emplace_back("implementation");
-        facts.operator_in_a_session = (op->declaration.ways & kWayInvoke) != 0;
+        facts.operator_in_a_session = op->has_an_invoke_answer();
         if (!facts.operator_in_a_session)
             facts.missing.emplace_back("session_way");
     }
@@ -553,7 +553,7 @@ OperatorResult the_capability_table(const Params &params, ReadingContext &ctx) {
 
 Operator make_the_reading(const char *name, const char *summary, std::vector<OperatorParam> params,
                           std::function<OperatorResult(const Params &, ReadingContext &)> answer) {
-    Operator op{name, {kWayInvoke, /*answer_carries_data=*/true, OperatorVisibility::Internal}};
+    Operator op{name, {/*answer_carries_data=*/true, OperatorVisibility::Internal}};
     op.summary = summary;
     op.params = std::move(params);
     op.reads = std::move(answer);
@@ -585,7 +585,7 @@ std::vector<Operator> interface_reading_operators() {
             kPixelOfOperatorName,
             "the pixel one bone lands on in the viewport in front of this session: pixel_of(bone)",
             {OperatorParam{"bone", /*required=*/true, "which bone, by the index the session's own bone list gives it",
-                           "", ParamType::Integer, kWayInvoke}},
+                           "", ParamType::Integer}},
             &the_bone_pixel),
         make_the_reading(kViewportLedgerOperatorName,
                          "the batches the GPU really took from this window's viewport, refused by name when this"

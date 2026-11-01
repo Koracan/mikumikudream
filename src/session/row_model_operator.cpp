@@ -34,7 +34,7 @@ OperatorResult run_the_row_model(const Params &params, ReadingContext &ctx) {
 }
 
 Operator make_row_model_operator() {
-    Operator op{kRowModelOperatorName, {kWayInvoke, true, OperatorVisibility::Visible}};
+    Operator op{kRowModelOperatorName, {true, OperatorVisibility::Visible}};
     op.summary = "the row model of this session, read now: one row per model / display-frame group / ungrouped"
                  " group / morph category / morph / camera / ik bone / controller (the controllers group holds the"
                  " controllers that are not bones, one row each; a controller that is also a bone is only its bone"

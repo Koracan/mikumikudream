@@ -68,7 +68,6 @@ TMP = tmp_root.tmp_dir("t150-view-state-operators")
 #: 每一行：(参数名, 类型, 必填, 闭集取值)。出口里少一个参数 / 多一个 / 类型不符 / 闭集不同都红。
 PARAMETER_TABLES = {
     "move_camera": {
-        "ways": ["invoke"],
         "params": (
             ("gesture", "text", True, ["orbit", "pan", "zoom", "align"]),
             ("dx", "number", False, []),
@@ -77,17 +76,12 @@ PARAMETER_TABLES = {
         ),
     },
     "toggle_panel": {
-        "ways": ["invoke"],
         "params": (("panel", "text", True, ["viewport", "timeline", "panels", "console"]),),
     },
     "set_language": {
-        "ways": ["invoke"],
         "params": (("language", "text", True, ["en", "zh"]),),
     },
 }
-
-#: 那条"哪条路履行这个参数"的格子：这一族四条参数都只在会话那条路上被履行。
-ON_THE_SESSION_WAY = ["invoke"]
 
 #: 窗口那一路必须先装上会话（相机那几格要有东西可看；工程文件那一半也要有一份会话）。
 FIXTURE = ("open-model:" + MODEL,)
@@ -125,9 +119,6 @@ def table_problems(faces, expected=None):
             problems.append("%s: the machine-readable exit does not report that operator at all (the rows"
                             " this criterion judges are %s)" % (name, ", ".join(sorted(expected))))
             continue
-        ways = row.get("ways")
-        if list(ways or []) != list(want["ways"]):
-            problems.append("%s: it reports the ways %r (expected %r)" % (name, ways, want["ways"]))
         got = {}
         for param in row.get("params") or []:
             got[str(param.get("name"))] = param
@@ -148,9 +139,6 @@ def table_problems(faces, expected=None):
             if list(param.get("values") or []) != list(values):
                 problems.append("%s.%s: it reports the closed set %r (expected %r)"
                                 % (name, param_name, param.get("values"), values))
-            if list(param.get("ways") or []) != ON_THE_SESSION_WAY:
-                problems.append("%s.%s: it reports the ways %r (expected %r)"
-                                % (name, param_name, param.get("ways"), ON_THE_SESSION_WAY))
     return problems
 
 

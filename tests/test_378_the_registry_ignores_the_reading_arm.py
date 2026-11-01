@@ -5,7 +5,7 @@
 mmdm.exe --api-json 只读注册表、不起窗口，所以这一条两跑都很便宜：一次不带任何东西，一次带着
 $MMDM_OPERATOR_READING_ARM=<某一条读数的名字>。判两件事：
 
-一、两次交出来的算子面是同一个：同一个名字集合，每条算子的 ways / readonly / 参数表逐格相同，而且那一跑
+一、两次交出来的算子面是同一个：同一个名字集合，每条算子的 readonly / 参数表逐格相同，而且那一跑
    里 readonly 为真的算子不止一条（这一条不许空转）。产品也不为那条名字打一行字。
 二、反证：把那一份出口里某一条改会话的算子的 readonly 翻成真（或把一条只读的翻成假），同一个判读必须红并
    点名那条算子。
@@ -24,7 +24,7 @@ MMDM = os.path.join(ROOT, "build", "mmdm.exe")
 API_EXIT = "--api-json"
 OPERATORS_KEY = "operators"
 READING_ARM = "MMDM_OPERATOR_READING_ARM"
-NAME, WAYS, READONLY, PARAMS = "name", "ways", "readonly", "params"
+NAME, READONLY, PARAMS = "name", "readonly", "params"
 
 
 def the_face(arm=None):
@@ -48,18 +48,18 @@ def the_face(arm=None):
 
 
 def cells_of(entries):
-    """算子面 -> {名字: (ways, readonly, 参数表)}；参数表按名字 / 类型 / 必填 / 取值比对。"""
+    """算子面 -> {名字: (readonly, 参数表)}；参数表按名字 / 类型 / 必填 / 取值比对。"""
     cells = {}
     for entry in entries:
         params = tuple((str(param.get("name")), str(param.get("type")), param.get("required"),
                         tuple(str(value) for value in (param.get("values") or [])))
                        for param in (entry.get(PARAMS) or []))
-        cells[str(entry.get(NAME))] = (tuple(entry.get(WAYS) or []), entry.get(READONLY), params)
+        cells[str(entry.get(NAME))] = (entry.get(READONLY), params)
     return cells
 
 
 def the_readings(cells):
-    return sorted(name for name, (_ways, reading, _params) in cells.items() if reading is True)
+    return sorted(name for name, (reading, _params) in cells.items() if reading is True)
 
 
 def face_problems(plain, changed):
@@ -73,16 +73,13 @@ def face_problems(plain, changed):
         problems.append("the second run has an operator %r the first one does not" % only_changed)
     for name in sorted(set(plain) & set(changed)):
         here, there = plain[name], changed[name]
-        if here[1] != there[1]:
+        if here[0] != there[0]:
             problems.append("the operator %r reports %r in one run and %r in the other: whether a call changes"
                             " the session is the operator's own declaration, and no name in the environment"
-                            " decides it" % (name, here[1], there[1]))
-        if here[0] != there[0]:
-            problems.append("the operator %r reports the ways %r in one run and %r in the other"
-                            % (name, list(here[0]), list(there[0])))
-        if here[2] != there[2]:
+                            " decides it" % (name, here[0], there[0]))
+        if here[1] != there[1]:
             problems.append("the operator %r reports another parameter table in the second run (%r vs %r)"
-                            % (name, list(here[2]), list(there[2])))
+                            % (name, list(here[1]), list(there[1])))
     if not the_readings(changed):
         problems.append("not one operator is declared a reading in the second run: this criterion would spin on"
                         " nothing")
@@ -101,9 +98,9 @@ def one_reading_flipped(cells):
     for name in sorted(cells):
         if name in readings:
             continue
-        ways, reading, params = cells[name]
+        reading, params = cells[name]
         doctored = dict(cells)
-        doctored[name] = (ways, not reading, params)
+        doctored[name] = (not reading, params)
         return doctored, name
     return dict(cells), ""
 
