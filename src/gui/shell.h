@@ -71,7 +71,6 @@ class MainWindow : public QMainWindow {
     ConsolePanel *console() const { return console_.get(); }
 
     void sync_viewport_size();
-    void sync_viewport_to_session();
     //  上下（视口 / 时间视图）与左右（结构视图 / 控制台）各一条可拖分隔：被点名的那一块拿走多少像素，
     //  与它共边的那一块就少多少；这个数只住在这扇窗口里（不进撤销栈、不进工程文件、换窗口回默认）。
     struct PaneExtent {

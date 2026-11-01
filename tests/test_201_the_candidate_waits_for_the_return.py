@@ -17,7 +17,8 @@ selected_bone）、行模型里的键帧、pixel_of 读的世界位置，以及�
 五、回车：恰好一条撤销项，画面停在用户摆出来的姿态上，候选姿态清空。
 六、Esc：候选丢弃，画面回到键上的姿态，撤销栈深度不动。
 七、切帧清空候选；撤销清空候选；切模型清空候选。
-八、播放（驻留节拍在跑）中回车被具名拒绝，撤销栈不动。
+八、一条握着的手势不许开播：具名拒绝（判词点名握着的那根骨），手势与撤销栈都不动；丢掉手势之后 Esc 走
+   它自己那一条路。（播放中回车被具名拒绝，判在 test_276。）
 
 判不了的：候选姿态进不进工程文件、导出里看不看得见（那是导出那几条判据的射程；这里判的是"它不是一次
 编辑"那三格：不脏、不涨撤销栈、清空口正确）。
@@ -153,15 +154,13 @@ named('undo')
 emit("undone", held=held, **st())
 
 drag(@NEXT@)
-mmdm.invoke_operator('play_pause')
-emit("playing", **st())
+held_before_play = st()
 try:
-    answer = mmdm.invoke_operator('window_key', key='return')
-    emit("playing-return", ok=bool(answer.get('ok')), said="")
+    answer = mmdm.invoke_operator('play_pause')
+    emit("play-held", ok=True, said="", **held_before_play)
 except BaseException as exc:
-    emit("playing-return", ok=False, said=str(exc).replace(chr(10), " "))
+    emit("play-held", ok=False, said=str(exc).replace(chr(10), " "), **held_before_play)
 emit("playing-after", **st())
-mmdm.invoke_operator('play_pause')
 named('viewport_key', key='escape')
 emit("playing-stopped", **st())
 
@@ -266,8 +265,7 @@ class TheCandidatePoseWaitsForTheReturn(unittest.TestCase):
         cls.cells = lines_of(cls.blob)
         cls.status = status_lines(cls.blob)
         wanted = ("opened", "held", "reselect", "clicked-empty", "continued", "written", "dropped",
-                  "frame-changed", "undone", "playing", "playing-return", "playing-after", "playing-stopped",
-                  "other-model")
+                  "frame-changed", "undone", "play-held", "playing-after", "playing-stopped", "other-model")
         missing = [tag for tag in wanted if tag not in cls.cells]
         if missing:
             raise AssertionError("the script printed no %r line(s):\n%s" % (missing, cls.blob[-4000:]))
@@ -298,12 +296,15 @@ class TheCandidatePoseWaitsForTheReturn(unittest.TestCase):
               % (held.get("gesture_bones"), held.get("undo_depth"), held.get("dirty"), held.get("keys")))
 
     # 二、状态行那一格说握着候选的骨数，不说散文
+    #   拒绝那一条带的是判词（"failed: …"，它要点名挡在路上的东西，票 06 开播那一条就是如此），不是状态格；
+    #   这一臂判的是状态格那一半：它只说数，不复述散文。
     def test_B_the_status_line_says_how_many_candidates_are_held_and_never_the_prose(self):
         with_candidate = [bar for bar in self.status if "candidate_poses=1" in bar]
         self.assertTrue(with_candidate,
                         "not one status line says candidate_poses=1 while the session holds a candidate pose:"
                         " %r" % (self.status[-3:],))
-        prose = [bar for bar in self.status
+        cells = [bar for bar in self.status if not bar.startswith("failed:")]
+        prose = [bar for bar in cells
                  if any(sentence in bar for sentence in
                         ("candidate pose", "Return writes it", "waits to be keyed", "this drag moved",
                          "this drag moves"))]
@@ -416,26 +417,26 @@ class TheCandidatePoseWaitsForTheReturn(unittest.TestCase):
                          % (other.get("gesture_bones"),))
         print("[t201] G: a frame change, an undo and another model all took the candidate away")
 
-    # 八、播放中回车具名拒绝
-    def test_H_the_return_is_refused_by_name_while_the_beat_runs(self):
-        playing = self.cells["playing"]
-        answer = self.cells["playing-return"]
+    # 八、握着的手势不许开播
+    def test_H_a_held_gesture_refuses_the_playback_by_name(self):
+        play = self.cells["play-held"]
         after = self.cells["playing-after"]
         stopped = self.cells["playing-stopped"]
-        self.assertEqual(holding(playing), ["支点"], "the drag before the playback held no candidate pose")
-        self.assertIs(answer.get("ok"), False, "the Return during playback was accepted: %r" % (answer,))
-        self.assertIn("RUNNING", str(answer.get("said") or ""),
-                      "the refusal does not name the reason (the beat is running): %r" % (answer.get("said"),))
-        self.assertEqual(number(after, "undo_depth"), number(playing, "undo_depth"),
-                         "the refused Return moved the undo stack (%r -> %r)"
-                         % (playing.get("undo_depth"), after.get("undo_depth")))
-        self.assertEqual(number(after, "undo_cursor"), number(playing, "undo_cursor"),
-                         "the refused Return moved the undo cursor")
+        self.assertEqual(holding(play), ["支点"], "the drag before the playback held no candidate pose")
+        self.assertIs(play.get("ok"), False, "the playback STARTED on top of a held gesture: %r" % (play,))
+        said = str(play.get("said") or "")
+        self.assertIn("the playback cannot start", said, "the refusal does not name what it refused: %r" % (said,))
+        self.assertIn("支点", said, "the refusal does not name the bone the gesture holds: %r" % (said,))
         self.assertEqual(holding(after), ["支点"],
-                         "the refused Return dropped the candidate pose: (%r)" % (after.get("gesture_bones"),))
+                         "the refused playback took the candidate pose away (%r)" % (after.get("gesture_bones"),))
+        self.assertEqual(number(after, "undo_depth"), number(play, "undo_depth"),
+                         "the refused playback moved the undo stack (%r -> %r)"
+                         % (play.get("undo_depth"), after.get("undo_depth")))
+        self.assertEqual(number(after, "undo_cursor"), number(play, "undo_cursor"),
+                         "the refused playback moved the undo cursor")
         self.assertEqual(holding(stopped), [],
-                         "Esc after stopping the beat left the candidate pose in the session")
-        print("[t201] H: the Return during playback said %r" % (str(answer.get("said"))[:160],))
+                         "the Esc after the refused playback left the candidate pose in the session")
+        print("[t201] H: the playback on a held gesture said %r" % (said[:160],))
 
 
 if __name__ == "__main__":
