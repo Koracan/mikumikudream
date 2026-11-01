@@ -63,6 +63,13 @@ void MainWindow::catch_up_to_the_session() {
     the_catch_up_is_running_ = false;
 }
 
+bool MainWindow::the_progress_cell_is_lit() const {
+    if (session_.export_in_progress())
+        return false;
+    return (progress_ != nullptr && progress_->isVisible()) ||
+           (progress_cancel_ != nullptr && progress_cancel_->isVisible());
+}
+
 void MainWindow::hand_over_the_picture_now() {
     if (viewport_ == nullptr)
         return;
