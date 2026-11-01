@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 机读出口里没有那四个只在命令行成立的名字；五个两半的名字仍在，且每个名字只有一条实现
 - [ ] 会话侧那五条算子的行为与今天逐字节相同（既有判据里判会话那一侧的那些）
