@@ -55,6 +55,7 @@ VERTEX_STRIDE = 32
 INDEX_STRIDE = 4
 
 READ_WIDGETS = "import mmdm\nresult = mmdm.invoke_operator('widgets')['data']\n"
+EXPORT = "export"
 
 READ_APPEARANCE = """
 import mmdm
@@ -74,6 +75,15 @@ result = {'log': answer.get('log') or [],
 def fold(text, limit=1200):
     joined = " / ".join(line.strip() for line in (text or "").splitlines() if line.strip())
     return joined[:limit]
+
+
+def hand_over_problems(label, before, after, wanted):
+    """一次调用交了几幅：被驱动那一格只由最外层调用收尾的跟上喂，所以一次调用恰好 +1，读数 +0。"""
+    moved = after - before
+    if moved == wanted:
+        return []
+    return ["%s: the driven hand-over count moved by %d over this call (expected %d): %d -> %d"
+            % (label, moved, wanted, before, after)]
 
 
 def run_cli(*argv):
@@ -227,23 +237,39 @@ class TheBatchSharesTheAssetGeometryTest(unittest.TestCase):
                         "after another model the first model's asset geometry was not reused: %s"
                         % after["log_text"])
 
-    def test_one_calling_operator_hands_the_scene_over_exactly_once(self):
-        #   票 05：交画面只剩一处（跟上），它只由最外层算子调用收尾开火；读数什么都不改，窗口不为它装配。
-        #   这一条在常驻拍关着的窗口上判（导出预览），所以那一格是被驱动的交画面自己的事实。
-        self.run_op("set_preview_export", "mmdm.invoke_operator('set_preview', name='export')['data']")
+    def test_one_call_hands_over_exactly_one_picture(self):
+        #   一段调用恰好一幅，靠的是结构：被驱动那一格只由最外层调用收尾的跟上喂，读数什么都不改，窗口不为它
+        #   装配。这一条只在常驻拍关着的窗口上判（导出预览）—— 常驻拍自己也交画面，它一开这一格就数起两件事。
+        answer = self.run_op("set_preview_export",
+                             "mmdm.invoke_operator('set_preview', name='export')['data']\n"
+                             "result = mmdm.invoke_operator('state')['data']\n")
+        preview = (answer.get("result") or {}).get("preview")
+        self.assertEqual(preview, EXPORT,
+                         "this window is not in the export preview (%r), so a resident beat is running and this"
+                         " cell counts two kinds of hand-over: %s" % (preview, json.dumps(answer.get("result"),
+                                                                                          sort_keys=True)))
         before = self.driven_handovers()
         self.run_op("a_doing_call", "mmdm.invoke_operator('set_frame', frame=3)['data']")
         after = self.driven_handovers()
-        self.assertEqual(after - before, 1,
-                         "one doing call handed the scene over %d time(s) (the counter went from %d to %d):"
-                         " it must be exactly one" % (after - before, before, after))
+        self.assertEqual(hand_over_problems("one call that changed the session", before, after, 1), [],
+                         "\n".join(hand_over_problems("one call that changed the session", before, after, 1)))
         before_a_reading = self.driven_handovers()
         self.appearance()
         after_a_reading = self.driven_handovers()
-        self.assertEqual(after_a_reading - before_a_reading, 0,
-                         "a reading handed the scene over %d time(s) (the counter went from %d to %d): a request"
-                         " that changed nothing asks the window for nothing"
-                         % (after_a_reading - before_a_reading, before_a_reading, after_a_reading))
+        self.assertEqual(hand_over_problems("one reading that changed nothing", before_a_reading,
+                                            after_a_reading, 0), [],
+                         "\n".join(hand_over_problems("one reading that changed nothing", before_a_reading,
+                                                      after_a_reading, 0)))
+        #   反证：把这两格写成"交了两幅"与"读数交了一幅"，同一条判定必须各红一次并点名那两个数。
+        problems = hand_over_problems("one call that changed the session", before, after + 1, 1)
+        self.assertTrue(problems, "a call that handed the picture over twice is still judged as exactly one =>"
+                                  " this criterion spins on nothing")
+        self.assertIn(str(after + 1), "\n".join(problems))
+        problems = hand_over_problems("one reading that changed nothing", before_a_reading,
+                                      after_a_reading + 1, 0)
+        self.assertTrue(problems, "a reading that handed the picture over is still judged as handing nothing"
+                                  " => this criterion spins on nothing")
+        self.assertIn(str(after_a_reading + 1), "\n".join(problems))
 
     def test_the_accounting_still_reads_the_whole_stream(self):
         appearance = self.readings["first"]

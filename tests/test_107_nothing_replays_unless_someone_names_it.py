@@ -9,7 +9,12 @@
 新增一条同形的：同一帧被点名两次，两次交出来的批次必须相同（这条走的就是缓存那一臂）。
 票 03 改过：移动帧就是"把世界带到那一帧"，于是移动本身也会推世界（算过的帧仍由缓存作答、世界不动）。这条判据
 里"移动帧不推世界"那两句改成"世界站在游标上，或者这一帧是这趟里早就算过的那一帧而重放次数是 0"，与点名那条
-同一个口径；"什么都没改的那条命令"那一跑改成把游标移到它已经站的那一帧上（那才是真的什么都没改）。"""
+同一个口径；"什么都没改的那条命令"那一跑改成把游标移到它已经站的那一帧上（那才是真的什么都没改）。
+
+票 08 删过两条臂：导出预览里"世界留在原处"那两处（移动帧那一条与点名那一条）。它们沿用的是"这一帧由缓存作答
+时世界一步没动"—— 一个不再是判据的状态（变化之后世界站在游标上；缓存答得了的那几帧不判世界站在哪里）。留下
+的是同一个方向的两件事：游标落在它点名的那一帧上，而这一帧之前没在这趟里落过时世界必须被带到那里；点名交出来
+的是游标那一帧的那一份字节，同一帧两趟逐位相同。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
@@ -168,10 +173,9 @@ def replay_of(delta):
 
 
 def cursor_problems(label, before, after):
-    """移动帧之后世界与游标的关系：世界跑到了那一帧上，或者这一帧由缓存作答、世界一步没动。
+    """移动帧之后游标落在它点名的那一帧上，而且世界被带到了那里。
 
-    票 03 之前这里判的是"移动帧不许碰世界"；移动帧现在就是"把世界带到那一帧"，留下的另一条路是缓存答得了
-    的那一帧（这一趟里早就算过），那条路上重放次数是 0。
+    这一帧之前没在这趟里落过，缓存答不了它，所以世界必须站在它上面。
     """
     problems = []
     cursor = after.get(CURSOR_CELL)
@@ -179,16 +183,11 @@ def cursor_problems(label, before, after):
         problems.append("%s: the cursor was supposed to stand on frame %r and the answer says %r"
                         % (label, after.get("target"), cursor))
     world = after.get(WORLD_CELL)
-    if world == cursor:
-        return problems
-    replay = after.get("replay")
-    if cursor in (after.get("earlier") or ()) and replay == 0:
-        return problems
-    problems.append("%s: the cursor stands on frame %r while the world stands on frame %r (it was on %r before"
-                    " the move) and %s replayed %r time(s): a move either carries the world to the frame it names"
-                    " or leaves it exactly where it stood because the cache answers that frame (%s)"
-                    % (label, cursor, world, before.get(WORLD_CELL), REPLAY_PHASE, replay,
-                       json.dumps(after.get("delta"))))
+    if cursor not in (after.get("earlier") or ()) and world != cursor:
+        problems.append("%s: the cursor stands on frame %r while the world stands on frame %r (it was on %r before"
+                        " the move): a move carries the world to the frame it names, and %s replayed %r time(s)"
+                        " (%s)" % (label, cursor, world, before.get(WORLD_CELL), REPLAY_PHASE,
+                                   after.get("replay"), json.dumps(after.get("delta"))))
     return problems
 
 
@@ -227,12 +226,7 @@ def named_run_problems(label, after):
                             % (label, cursor, after.get("world_before"),
                                "it" if already_there else "it should have", replay, REPLAY_PHASE,
                                json.dumps(after.get("state"))))
-    elif cursor in earlier:
-        if isinstance(replay, int) and replay != 0:
-            problems.append("%s: the frame %r was answered without the world (%s replayed %r time(s)): a frame"
-                            " the cache answers is not a frame the world runs to"
-                            % (label, cursor, REPLAY_PHASE, replay))
-    else:
+    elif cursor not in earlier:
         problems.append("%s: naming it answered frame %r while the world stands on frame %r, and this frame was"
                         " never computed in this walk: neither the world nor the cache produced it (state=%s)"
                         % (label, cursor, world, json.dumps(after.get("state"))))
@@ -556,13 +550,6 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
                          "the far cursor move left the world on frame %r while the cursor stands on frame %r:"
                          " a frame nothing had computed yet is a frame the move runs the world to"
                          % (far["world"], far["cursor"]))
-        stood_still = [step[0] for step in self.walk if step[0]["world"] != step[0]["cursor"]]
-        self.assertTrue(stood_still,
-                        "every move in this walk ran the world (%r): the other half - a frame the cache answers,"
-                        " where the world stays where it stood - was never judged" % (CURSOR_WALK,))
-        for record in stood_still:
-            print("[T107] the cache answered frame %r: world stayed on %r, replay=%r"
-                  % (record["cursor"], record["world"], record["replay"]))
 
     def test_naming_it_hands_over_the_frame_the_cursor_stands_on(self):
         problems = []

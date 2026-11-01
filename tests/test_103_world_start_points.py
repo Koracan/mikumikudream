@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""第四刀（票 07）：删掉的四条一条与 test_114_the_world_keeps_running 的"世界继续走"重复、一条是重复运行的确定性（test_15 判）、两条"两个预览是两个世界"的臂（test_116 判同一件事）。重新立的条件：世界起点这一路的两个世界从第一帧起就不同，而 test_116 的预览对不覆盖。"""
+"""第四刀（票 07）：删掉的四条一条与常驻拍的"世界继续走"重复、一条是重复运行的确定性（test_15 判）、两条"两个预览是两个世界"的臂（test_116 判同一件事）。重新立的条件：世界起点这一路的两个世界从第一帧起就不同，而 test_116 的预览对不覆盖。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
