@@ -648,7 +648,7 @@ void WindowSessionAccess::end_a_scope(unsigned the_depth_it_took, bool it_did_so
     //   会话，控件与画面在这一次收敛里一起到齐；读数什么都没改，窗口不为它做一次跟上。
     const bool something_was_done = it_did_something || window_->a_doing_call_ran_inside();
     window_->forget_a_doing_call_ran_inside();
-    if (something_was_done)
+    if (something_was_done || window_->the_progress_cell_is_lit())
         window_->catch_up_to_the_session();
 }
 
