@@ -187,11 +187,6 @@ void ControlPort::Impl::run_the_code_request(const PendingRequest &item) {
         const mmdm::ScriptRecordLine line = mmdm::script_record_line(item.text, report);
         session->note_console(line.code, line.verdict, line.judged_yes);
     }
-    if (window != nullptr) {
-        const bool named = window->take_the_naming();
-        if (report.ran && named)
-            window->show_the_session_now();
-    }
     ScriptAnswer answer = script_answer_of(report);
     if (report.interrupted) {
         std::lock_guard<std::mutex> lock(mutex);

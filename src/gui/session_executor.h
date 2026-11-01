@@ -52,8 +52,6 @@ bool the_row_is_checkable(const AppAction &row);
 bool the_row_is_checked(AppSession &session, const AppAction &row);
 bool the_landing_is_there(const AppAction &row);
 
-bool names_the_appearance(const std::string &name);
-
 //  一次最外层调用的观测（探针是它唯一的读者）：这一格交出的是窗口那一处调用点自己量的东西 —— 算子名与参数
 //  （输入怎么写的，用来拼那一步的标签）、判词之后的答案、这一次调用落的会话账 / 前台记录行数（以及调用之前的
 //  行数，好让读的人与"调用前后各数一次"用同一份算术）、耗时。
@@ -85,7 +83,6 @@ class WindowSessionAccess final : public mmdm::SessionAccess, public mmdm::HostM
     WindowSessionAccess(AppSession *session, MainWindow *window, bool real_window, std::string surface);
 
     std::vector<std::string> session_account() const override;
-    void the_script_named(const std::string &operator_name) override;
     void borrow_interaction_context(const std::string &operator_name, mmdm::InteractionContext *context) override;
     //  控制台借这一份 access 跑一段代码时，那段代码的前台名仍旧是"console"（跑的是控制台这个前台），
     //  跑完恢复成这一份本来的名字。
@@ -107,8 +104,6 @@ class WindowSessionAccess final : public mmdm::SessionAccess, public mmdm::HostM
     //  宿主标记说的是"哪一张前台在问"，不是"那张前台有没有真窗口"：于是 headless 那一次调用也带得动
     //  窗口自己的东西，"要真的窗口"由用到它那几位自己问 has_a_real_window()。
     mmdm::HostMarker *as_a_host_marker() { return static_cast<mmdm::HostMarker *>(this); }
-    void the_naming_is_paid() { named_the_appearance_ = false; }
-    bool take_the_naming();
     //  上一次 run_the_operator 的答案是不是"一次调用一行账"那条判词给的：界面层那八条算子要分清
     //  "内层那条命令自己拒了"（答案是内层那一份）与"这一整次调用违规被拒"（答案不是内层那一份）。
     bool the_answer_was_the_one_line_verdict() const { return the_answer_was_the_verdict_; }
@@ -129,7 +124,6 @@ class WindowSessionAccess final : public mmdm::SessionAccess, public mmdm::HostM
     AppSession *session_ = nullptr;
     std::string surface_;
     SessionBorrow borrow_;
-    bool named_the_appearance_ = false;
     unsigned calls_in_flight_ = 0;
     bool the_answer_was_the_verdict_ = false;
     long long lines_landed_by_the_calls_it_made_ = 0;

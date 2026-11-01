@@ -6,9 +6,13 @@
 
 #include "session/phase_ledger.h"
 
+#include <QtCore/QCoreApplication>
+#include <QtCore/QEventLoop>
 #include <QtCore/QString>
 
+#include <QtWidgets/QProgressBar>
 #include <QtWidgets/QStatusBar>
+#include <QtWidgets/QToolButton>
 
 namespace mmdm::gui {
 
@@ -34,16 +38,37 @@ void MainWindow::attach_the_time_view(bool seek) {
     }
 }
 
-void MainWindow::sync_the_widgets_now() {
-    //   同步那一半只有控件格子：选中行、属性字段、时间轴游标、状态栏那一格、菜单勾选。装配与交画面不
-    //   在这里 —— 画面那一半是 GPU 真收下那一批，由 flush 与被驱动的那一侧决定。
+void MainWindow::catch_up_to_the_session() {
+    if (the_catch_up_is_running_)
+        return;
+    //   跟上自己在跑：这一格里跑出来的内层调用不再开第二次跟上 —— 第二次会把这次要交的那一幅顶掉（一次调用恰好一幅）。
+    the_catch_up_is_running_ = true;
     sync_viewport_size();
     attach_the_time_view(false);
-    refresh_panels();
-    if (session_.has_session())
-        write_the_session_status_line();
+    the_title_follows_the_save_point();
+    write_the_session_status_line();
     sync_menu_states();
+    apply_view_flags(session_.views());
+    if (progress_ != nullptr && !session_.export_in_progress())
+        progress_->setVisible(false);
+    if (progress_cancel_ != nullptr && !session_.export_in_progress())
+        progress_cancel_->setVisible(false);
+    if (viewport_ != nullptr) {
+        const AppSession::AppViewport &view = session_.assemble_the_view();
+        hand_over_session_scene(view.ok ? ViewportScene(view.scene) : ViewportScene{}, HandOverBy::Driven);
+    }
+    //   面板读的是会话算过的那一份：装配把这一帧推到位之后才刷，否则这一格拿到的是上一拍的数。
+    refresh_panels();
     sync_resident_beat();
+    the_catch_up_is_running_ = false;
+}
+
+bool MainWindow::flush_the_picture_now() {
+    if (viewport_ == nullptr)
+        return false;
+    viewport_->update();
+    QCoreApplication::processEvents(QEventLoop::AllEvents);
+    return !viewport_->scene_dirty();
 }
 
 void MainWindow::sync_viewport_to_session() {
@@ -56,34 +81,6 @@ void MainWindow::sync_viewport_to_session() {
         write_the_session_status_line();
     hand_over_session_scene(view.ok ? ViewportScene(view.scene) : ViewportScene{}, HandOverBy::Driven);
     refresh_panels();
-}
-
-void MainWindow::show_the_session_now() {
-    sync_viewport_size();
-    if (viewport_ == nullptr)
-        return;
-    const AppSession::AppViewport &view = session_.the_view_of_this_call();
-    show_the_session_now(view.ok ? ViewportScene(view.scene) : ViewportScene{});
-}
-
-void MainWindow::show_the_session_now(ViewportScene &&next) {
-    if (time_view_ != nullptr) {
-        if (TimelineSession *live = session_.timeline_session()) {
-            const AppState state = session_.state();
-            const int initial = state.frame >= 0 ? state.frame : state.start_frame;
-            const long long generation = session_.session_generation();
-            //   面板手里已经是这一代会话、但挂的是另一份（探针自己的会话）时不动它。
-            if (!time_view_->holds_generation(generation) || time_view_->attached_to(live, generation)) {
-                time_view_->attach_session(&session_, live, state.start_frame, state.end_frame, initial, true,
-                                           generation, static_cast<int>(state.current_model.index));
-            }
-        } else {
-            time_view_->detach_session();
-        }
-    }
-    hand_over_session_scene(std::move(next), HandOverBy::Driven);
-    refresh_panels();
-    sync_resident_beat();
 }
 
 bool MainWindow::hand_over_the_beat() {

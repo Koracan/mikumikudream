@@ -2,13 +2,14 @@
 """票 09 削过：原来九条，其中两条只做反证（"拍到一扇没人交接过的窗口"、"被交接两次 + 两帧同一张图"）。
 正控与它的反证是同一个单位，所以把它们并进各自的正控里；今天七条各判一件产品事实。
 
-票 19：那一条"没人点名之前窗口一位字节都没有"的前提改在**导出预览**上读。这一扇窗口开在真显示上，
-真显示的缺省是实时预览，而实时预览的常驻拍不等点名就画（它自己占一条窗口进程，判据在 test_366）——
-所以切到导出预览之前它已经把手里的空工程自己画过几拍：点名之前 identity 不是空串、交画面计数也不是 0。
-导出预览里没有常驻拍，"没人点名就不装配、不交"在那里是结构事实：这一条现在判的是 instances 是 0
-（夹具的一位字节都还没装配），并且隔着 400 次读数那几格逐位相同（driven_handovers / beat_handovers / identity / batch_sha256 /
-节拍计数）。原来判"窗口一位字节都没有"，现在判"这一份夹具的一位字节都没有、而且没人点名就一格都不动"——
-不是弱化：前者要求的是旗子撑着的一段静默，后者要求的是产品自己的计数器与那一批的身份在没人点名时不动。
+票 05 改过两条臂的口径（它们原来判的是"没人点名就没有画面"这道门，而那道门随本票退休了）：
+
+  * "打开夹具之后窗口手里是这一份会话的那一批、而且没人动的时候那几格一格都不动"：导出预览里没有常驻拍，
+    交画面的只有会话调用收尾的那一处，所以隔着 400 次读数（那些都是读数，什么都不改）那几格逐位相同是结构
+    事实。原来判 instances 是 0（没人点名就一个字节都没装配），今天那两格是"这批字节属于这一份会话"
+    （instances 至少一份、批次身份合规、批次那一帧就是会话站的那一帧）。
+  * "一次换帧恰好交一次画面、一次按快门一次都不交"：快门是读数，窗口不为读数装配；而换帧那条算子收尾的
+    跟上是这一次调用唯一的交画面。原来那条判的是"一次点名恰好交一次"。
 """
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
@@ -279,6 +280,7 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
 
     @classmethod
     def press_of(cls, label, frame, stem):
+        before_the_move = cls.widgets()
         moved = cls.run_script("mmdm.invoke_operator('set_frame', frame=%d)['data']" % frame)
         if not ran(moved):
             raise AssertionError("the cursor move to frame %d did not run: %s"
@@ -288,7 +290,7 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
         after_the_first = cls.standing_after_the_press()
         second = cls.press(os.path.join(TMP, stem + "-second.png"))
         after_the_second = cls.widgets()
-        record = {"label": label, "frame": frame, "moved": state_of(moved),
+        record = {"label": label, "frame": frame, "moved": state_of(moved), "before_the_move": before_the_move,
                   "before": before, "first": first, "after_the_first": after_the_first,
                   "second": second, "after_the_second": after_the_second}
         print("[T110] cursor -> frame %-3s session says frame=%s end_frame=%s; driven_handovers %s -> %s -> %s"
@@ -341,7 +343,7 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
                            " moves (a constant identity would read exactly like this)"
                            % (handed, json.dumps(readings)))
 
-    def test_the_window_holds_nothing_until_a_request_names_the_appearance(self):
+    def test_the_window_holds_the_sessions_own_batch_and_nothing_moves_it(self):
         print("[T110] the premise: %s, %s cpu(s), a %s window, the pendulum fixture, the %s preview"
               % (platform.platform(), os.cpu_count(), DISPLAY_PLATFORM, EXPORT))
         self.assertEqual(self.presses[0]["first"]["state"].get("preview"), EXPORT,
@@ -350,17 +352,29 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
                          % json.dumps(self.presses[0]["first"]["state"], sort_keys=True))
         start = self.before_anything
         later = self.still_nothing
-        print("[T110] the on-demand reading before any press: %s" % json.dumps(start, sort_keys=True))
-        print("[T110] %d readings later, still nobody naming it: %s" % (EXPORT_READINGS,
-                                                                        json.dumps(later, sort_keys=True)))
-        for label, reading in (("before any press", start),
+        state = state_of(self.opening)
+        print("[T110] the on-demand reading after the fixture was opened: %s" % json.dumps(start, sort_keys=True))
+        print("[T110] %d readings later, with no call in between: %s" % (EXPORT_READINGS,
+                                                                         json.dumps(later, sort_keys=True)))
+        for label, reading in (("after the fixture was opened", start),
                                ("%d readings later" % EXPORT_READINGS, later)):
-            viewport = reading.get(VIEWPORT_CELL) or {}
-            self.assertEqual(int(viewport.get("instances") or 0), 0,
-                             "%s: the viewport holds an instance of the fixture before any request named the"
-                             " appearance (identity=%r): opening the fixture assembled a batch"
-                             % (label, viewport.get("identity")))
-        #   没人点名的那一截里那几格一格都不许动：导出预览没有常驻拍。
+            problems = window_standing_problems(label, reading, state)
+            self.assertEqual(problems, [], "\n".join(problems))
+        #   反证：同一张判定换成"没人把这一份夹具交给这扇窗口"（instances 0）与"另一帧的那一批"（帧对不
+        #   上会话），它必须各红一次并点名那一格。
+        empty = json.loads(json.dumps(start))
+        empty[VIEWPORT_CELL]["instances"] = 0
+        problems = window_standing_problems("a window the fixture was never handed to", empty, state)
+        self.assertTrue(problems, "a window holding no instance of the fixture is still judged as fine =>"
+                                  " this criterion spins on nothing")
+        self.assertIn("instances", " ".join(problems))
+        other_frame = json.loads(json.dumps(start))
+        other_frame[VIEWPORT_CELL]["frame"] = as_int(state.get("frame"), 0) + 1
+        problems = window_standing_problems("a batch of another frame", other_frame, state)
+        self.assertTrue(problems, "a batch whose frame is not the session's frame is still judged as fine"
+                                  " => this criterion spins on nothing")
+        self.assertIn(str(other_frame[VIEWPORT_CELL]["frame"]), " ".join(problems))
+        #   没人动它的时候那几格一格都不许动：导出预览没有常驻拍。
         for name, was, now in (("driven_handovers", start.get(DRIVEN_HANDOVERS_CELL),
                                  later.get(DRIVEN_HANDOVERS_CELL)),
                                ("beat_handovers", start.get(BEAT_HANDOVERS_CELL), later.get(BEAT_HANDOVERS_CELL)),
@@ -447,29 +461,40 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
                                     % (label, json.dumps(reported, sort_keys=True)))
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_the_window_is_handed_the_session_once_per_press(self):
+    def test_a_cursor_move_hands_the_session_over_once_and_a_press_never(self):
+        #   票 05：交画面只剩一处开火点（最外层算子调用收尾的跟上），读数不碰会话，所以窗口不为读数装配。
+        #   换帧那条算子改的是会话 —— 它交一次；快门那两次什么都没改 —— 它们一次都不交。
         problems = []
         for record in self.presses:
-            label = "the first press after the cursor moved to %s" % record["label"]
-            problems += handover_problems(label, record["before"], record["after_the_first"], 1)
+            label = "the cursor move to %s" % record["label"]
+            problems += handover_problems(label, record["before_the_move"], record["before"], 1)
+            problems += handover_problems("the first press after the cursor moved to %s" % record["label"],
+                                          record["before"], record["after_the_first"], 0)
             problems += handover_problems("the second press after the cursor moved to %s" % record["label"],
-                                          record["after_the_first"], record["after_the_second"], 1)
+                                          record["after_the_first"], record["after_the_second"], 0)
             problems += window_standing_problems(label, record["after_the_first"],
                                                  record["first"]["state"])
             problems += window_standing_problems("the second press after the cursor moved to %s"
                                                   % record["label"], record["after_the_second"],
                                                  record["second"]["state"])
         self.assertEqual(problems, [], "\n".join(problems))
-        #   反证：把第一次按那一份读数写成"被交接了两次"，这条判定必须红并点名那个数。
+        #   反证：把换帧那一份读数写成"被交接了两次"，这条判定必须红并点名那个数；再把一次快门那一份写
+        #   成"交过一次"，它也红。
         record = self.presses[0]
-        control = handover_problems("the first press", record["before"], record["after_the_first"], 1)
+        control = handover_problems("the cursor move", record["before_the_move"], record["before"], 1)
         self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        twice = dict(record["after_the_first"])
-        twice[DRIVEN_HANDOVERS_CELL] = int(record["after_the_first"].get(DRIVEN_HANDOVERS_CELL) or 0) + 2
-        problems = handover_problems("the first press", record["before"], twice, 1)
+        twice = dict(record["before"])
+        twice[DRIVEN_HANDOVERS_CELL] = int(record["before"].get(DRIVEN_HANDOVERS_CELL) or 0) + 1
+        problems = handover_problems("the cursor move", record["before_the_move"], twice, 1)
         self.assertTrue(problems, "a request that was handed the session twice is still judged as fine"
                                   " => that criterion spins on nothing")
         self.assertIn(str(twice[DRIVEN_HANDOVERS_CELL]), "\n".join(problems))
+        handed = dict(record["after_the_first"])
+        handed[DRIVEN_HANDOVERS_CELL] = int(record["before"].get(DRIVEN_HANDOVERS_CELL) or 0) + 1
+        problems = handover_problems("the first press", record["before"], handed, 0)
+        self.assertTrue(problems, "a press that handed the session over is still judged as fine => that"
+                                  " criterion spins on nothing")
+        self.assertIn(str(handed[DRIVEN_HANDOVERS_CELL]), "\n".join(problems))
 
     def test_the_batch_the_viewport_holds_carries_its_own_pixels(self):
         problems = []

@@ -215,17 +215,35 @@ class TheBatchSharesTheAssetGeometryTest(unittest.TestCase):
                             "after another model the batch still points at the same asset geometry (%s): the"
                             " index stream and the material segments of the new asset are the old ones"
                             % before["asset_geometry_id"])
-        self.assertFalse(current_reused,
-                         "after another model the asset geometry claims to be reused: %s" % after["log_text"])
+        #   票 05 改过这一格：第二份资产的那一份几何是不是"新造的"由谁在两次读数之间装配过它决定
+        #   （这次调用收尾的跟上会装配它一次），那是"装配了几次"的事实，不是"这份资产是谁的"。这一臂换成
+        #   同一件事的唯一来源：第一份模型那份几何还是原来那一个对象、而且命中。
+        first_id, first_reused = after["geometries"][0]
+        self.assertEqual(first_id, before["asset_geometry_id"],
+                         "after another model the first model's batch points at another asset geometry (%s"
+                         " instead of %s): the same asset was read again, so its index stream and material"
+                         " segments must hit" % (first_id, before["asset_geometry_id"]))
+        self.assertTrue(first_reused,
+                        "after another model the first model's asset geometry was not reused: %s"
+                        % after["log_text"])
 
-    def test_one_named_request_hands_the_scene_over_exactly_once(self):
+    def test_one_calling_operator_hands_the_scene_over_exactly_once(self):
+        #   票 05：交画面只剩一处（跟上），它只由最外层算子调用收尾开火；读数什么都不改，窗口不为它装配。
+        #   这一条在常驻拍关着的窗口上判（导出预览），所以那一格是被驱动的交画面自己的事实。
+        self.run_op("set_preview_export", "mmdm.invoke_operator('set_preview', name='export')['data']")
         before = self.driven_handovers()
-        self.appearance()
+        self.run_op("a_doing_call", "mmdm.invoke_operator('set_frame', frame=3)['data']")
         after = self.driven_handovers()
         self.assertEqual(after - before, 1,
-                         "one named request handed the scene over %d time(s) (the counter went from %d to %d):"
-                         " it must be exactly one, and the de-duplication must not swallow it"
-                         % (after - before, before, after))
+                         "one doing call handed the scene over %d time(s) (the counter went from %d to %d):"
+                         " it must be exactly one" % (after - before, before, after))
+        before_a_reading = self.driven_handovers()
+        self.appearance()
+        after_a_reading = self.driven_handovers()
+        self.assertEqual(after_a_reading - before_a_reading, 0,
+                         "a reading handed the scene over %d time(s) (the counter went from %d to %d): a request"
+                         " that changed nothing asks the window for nothing"
+                         % (after_a_reading - before_a_reading, before_a_reading, after_a_reading))
 
     def test_the_accounting_still_reads_the_whole_stream(self):
         appearance = self.readings["first"]

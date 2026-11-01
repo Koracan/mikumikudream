@@ -278,11 +278,9 @@ OperatorResult the_catch_up(const Params &params, InteractionContext &ctx) {
                                             " from the skeleton), so there is no batch to catch up with; nothing was"
                                             " pumped");
     }
-    //   具名 flush 是"要画面"的那一条：它把会话此刻那一份装配好交给视口，再把这一拍交给事件循环一次。
+    //   具名 flush 是"这一批字节上了 GPU 没有"那一条：它把窗口手里那一批交给事件循环一次，再读视口。
     //   产品里没有时长界 —— 没跟上就是 dirty 那一格的值，不是一个超时。
-    window->show_the_session_now();
-    viewport->update();
-    QCoreApplication::processEvents(QEventLoop::AllEvents);
+    window->flush_the_picture_now();
     const ViewportScene &scene = viewport->scene();
     out.ok = true;
     out.data_json = std::string("{\"surface\":") + json::quote(ctx.surface) +

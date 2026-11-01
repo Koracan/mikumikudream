@@ -77,8 +77,6 @@ class SessionAccess {
     virtual ~SessionAccess() = default;
     virtual std::vector<std::string> session_account() const = 0;
 
-    virtual void the_script_named(const std::string &operator_name) = 0;
-
     virtual void borrow_interaction_context(const std::string &operator_name, InteractionContext *context) = 0;
 
     //  借出去那一份 context 的前台名（"谁在问"那一格）。默认由借出的那一方自己定；控制台借外层

@@ -276,8 +276,6 @@ class WindowPortView final : public mmdm::HostView {
 
     bool modal_is_up() override { return mmdm::gui::live_modal_up(); }
 
-    void show_the_session_now() override { window_.show_the_session_now(); }
-
     void ask_choice(const std::string &question, const std::vector<std::string> &options,
                     mmdm::UiAskAnswer *answer) override {
         if (answer != nullptr)
@@ -288,10 +286,6 @@ class WindowPortView final : public mmdm::HostView {
         if (answer != nullptr)
             *answer = binding_->ask_path(kind);
     }
-
-    void the_script_named(const std::string &operator_name) override { binding_->the_script_named(operator_name); }
-
-    bool take_the_naming() override { return binding_->take_the_naming(); }
 
     mmdm::CallStatus run_the_operator(const std::string &operator_name, const mmdm::Params &params,
                                       mmdm::OperatorResult &out, std::string *problem) override {

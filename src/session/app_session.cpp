@@ -801,6 +801,7 @@ AppOutcome AppSession::finish(AppOutcome outcome, TheCallWrites it_writes) {
     carried_.file_from_queue = outcome.file_from_queue;
     carried_.log_line = outcome.log_line;
     carried_.status = outcome.status;
+    carried_.message = outcome.message;
     carried_.view_nav = outcome.view_nav;
     outcome.views = views_;
     return outcome;

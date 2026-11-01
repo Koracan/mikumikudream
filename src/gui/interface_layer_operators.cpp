@@ -9,7 +9,7 @@
 #include "gui/i18n.h"             // 语言目录与 set_language：换语言只有那一份实现
 #include "gui/screenshot.h"       // capture_screenshot：抓取只有那一份实现
 #include "gui/session_executor.h" // WindowSessionAccess：交互上下文里那一格宿主标记就是它
-#include "gui/shell.h"            // MainWindow：那个窗口（show_the_session_now / 几何 / 控件的像素）
+#include "gui/shell.h"            // MainWindow：那个窗口（这一批上 GPU / 几何 / 控件的像素）
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QEventLoop>
@@ -181,9 +181,7 @@ OperatorResult run_the_windows_own_action(const std::string &name, const Params 
         out.data_json = answer.json;
         return out;
     }
-    window.show_the_session_now();
-    QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
-    front->the_naming_is_paid();
+    window.flush_the_picture_now();
     return capture_the_window(window, mmdm::param_text(params, "path"), name, ctx.surface);
 }
 

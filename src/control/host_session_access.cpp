@@ -14,11 +14,6 @@ mmdm::UiAskAnswer no_view_layer(const char *entry) {
 
 std::vector<std::string> HostSessionAccess::session_account() const { return session_.session_account(); }
 
-void HostSessionAccess::the_script_named(const std::string &operator_name) {
-    if (view_ != nullptr)
-        view_->the_script_named(operator_name);
-}
-
 void HostSessionAccess::borrow_interaction_context(const std::string &operator_name,
                                                    mmdm::InteractionContext *context) {
     session_.borrow_interaction_context(operator_name, context);

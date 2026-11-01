@@ -66,10 +66,6 @@ std::string not_implemented_text(const AppAction &action) {
     return label.toStdString() + ": this is not implemented yet (ticket " + number + ") - " + what.toStdString();
 }
 
-bool names_the_appearance(const std::string &name) {
-    return name == "appearance" || name == kTheWindowReadingOperatorName || name == kTheScreenshotOperatorName;
-}
-
 namespace {
 
 struct AskedPath {
@@ -542,17 +538,6 @@ std::vector<std::string> WindowSessionAccess::session_account() const {
     return session_->session_account();
 }
 
-void WindowSessionAccess::the_script_named(const std::string &operator_name) {
-    if (names_the_appearance(operator_name))
-        named_the_appearance_ = true;
-}
-
-bool WindowSessionAccess::take_the_naming() {
-    const bool named = named_the_appearance_;
-    named_the_appearance_ = false;
-    return named;
-}
-
 namespace {
 
 //   一次调用一行账的唯一判词：做一次恰好一行，读一次一行都不写。三条路（菜单行 / 内置脚本行 / 探针）
@@ -618,8 +603,6 @@ void WindowSessionAccess::end_an_edit_gesture() { gesture_.reset(); }
 
 mmdm::CallStatus WindowSessionAccess::run_the_operator(const std::string &operator_name, const mmdm::Params &params,
                                                        mmdm::OperatorResult &out, std::string *problem) {
-    if (names_the_appearance(operator_name) && window_ != nullptr)
-        window_->sync_viewport_size();
     //   组合型调用不重复计数：内层落的那一行就是这一整个调用的那一行，所以只有最外层量一次。
     //   "最外层"按窗口算，不按实例算：一扇窗口里不止一个 WindowSessionAccess（窗口自己、控制台、控制端口、
     //   探针/脚本），按实例算会让一次用户级调用各自算一次最外层 —— 缝会跑多遍、判词也各量一遍。
@@ -673,12 +656,6 @@ mmdm::CallStatus WindowSessionAccess::run_the_operator(const std::string &operat
             window_ != nullptr ? window_->the_lines_its_inner_calls_landed() : lines_landed_by_the_calls_it_made_;
         const std::string why =
             the_one_line_verdict(*op, account_lines + record_lines - the_inner_lines, account_lines, record_lines);
-        if (window_ != nullptr) {
-            //   让控件跟上只有这一处、而且是最外层判词之后：做一次的那个算子跑完，同步那一半由这里调，
-            //   所以"谁没调"不是每条算子自己的事；读数一个格子都不动。
-            if (status == mmdm::CallStatus::Ran && !op->declaration.a_reading)
-                window_->sync_the_widgets_now();
-        }
         if (!why.empty()) {
             the_answer_was_the_verdict_ = true;
             out = mmdm::OperatorResult();
@@ -686,6 +663,10 @@ mmdm::CallStatus WindowSessionAccess::run_the_operator(const std::string &operat
             if (problem != nullptr)
                 *problem = why;
         }
+        //   跟上只有这一处开火：最外层调用跑完、判词也落定之后。做一次的算子改的是会话，控件与画面在这一次
+        //   收敛里一起到齐；读数什么都没改，窗口不为它做一次跟上。
+        if (window_ != nullptr && !op->declaration.a_reading)
+            window_->catch_up_to_the_session();
     }
     const bool the_inner_answer_landed =
         the_outermost_call && window_ != nullptr && window_->the_inner_command_landed();

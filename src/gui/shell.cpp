@@ -1086,28 +1086,17 @@ std::string MainWindow::the_help_status_suffix(const AppOutcome &outcome) const 
            one_line(outcome.help_payload);
 }
 
-std::string MainWindow::the_status_text_of(const AppOutcome &outcome) const {
-    //  状态栏那一格的两句话：成功了说的是"会话现在是什么样"（只挑那五格），失败了说的是"这一条判词"。
-    //  写在这里一处，因为除了应用那一步之外，这一格还要在算子返回之后补写一次。
-    if (outcome.ok)
-        return "session:" + the_status_cells_text() + the_help_status_suffix(outcome);
-    return outcome.command.empty() ? std::string() : "failed: " + outcome.message;
-}
-
-void MainWindow::write_the_status_line(const AppOutcome &outcome) {
-    //  末尾那一段跟着这一条判词走：下一个不帮助的判词把它清掉，于是它活得与它所在的那句话一样久。
-    status_help_suffix_ = the_help_status_suffix(outcome);
-    if (status_ == nullptr)
-        return;
-    const std::string text = the_status_text_of(outcome);
-    if (!text.empty())
-        status_->showMessage(QString::fromUtf8(text.c_str()));
-}
-
 void MainWindow::write_the_session_status_line() {
     if (status_ == nullptr)
         return;
-    status_->showMessage(QString::fromUtf8(("session:" + the_status_cells_text() + status_help_suffix_).c_str()));
+    //  这一格的两句话：这一条判词落了没有 — 落了失败的就是"failed: 那句话"，否则说的是"会话现在是什么样"
+    //  （只挑那五格，末尾挂着帮助那一份载荷）。两句话都取会话携带的证据，不从这一条调用的答案拿。
+    const AppCarriedEvidence &carried = session_.carried_evidence();
+    //  还没有任何一条判词（这一扇窗口刚起来）时说的是"会话现在是什么样"，与失败无关。
+    const bool it_failed = carried.status == "refused" || carried.status == "cancelled";
+    const std::string text =
+        it_failed ? "failed: " + carried.message : "session:" + the_status_cells_text() + status_help_suffix_;
+    status_->showMessage(QString::fromUtf8(text.c_str()));
 }
 
 QString MainWindow::the_window_title() const {
@@ -1126,35 +1115,18 @@ void MainWindow::the_title_follows_the_save_point() {
 }
 
 void MainWindow::apply_outcome(AppOutcome &outcome) {
-    the_title_follows_the_save_point();
-    if (status_ != nullptr) {
-        write_the_status_line(outcome);
-        if (!outcome.ok && !outcome.command.empty()) {
-            std::fprintf(stderr, "[FAIL] %s\n", outcome.message.c_str());
-            std::fflush(stderr);
-        }
+    //   调用路径上只剩说话：失败判词到 stderr、帮助正文到面板。窗口对会话状态的全部响应在跟上那一处；
+    //   这里不碰任何格子，也就不存在"判为假绿的调用先画了一笔"。
+    if (!outcome.ok && !outcome.command.empty()) {
+        std::fprintf(stderr, "[FAIL] %s\n", outcome.message.c_str());
+        std::fflush(stderr);
     }
-    //   窗口刚起来那一刻不是一次会话调用：它手里还没有一批，所以这一次只让控件跟上，不装配、不交画面。
-    //   脚本那一侧打开的夹具根本不经过这里，实时预览的第一笔画由常驻拍自己交出 —— 于是"没人点名就没有画面"
-    //   在导出预览上是结构保证，不是一场与机器忙不忙有关的竞速。
-    const bool the_window_just_came_up = outcome.command.empty();
-    if (the_window_just_came_up) {
-        outcome.pose = session_.pose_if_computed();
-        sync_the_widgets_now();
-    } else {
-        outcome.pose = session_.selected_pose();
-        //   这一次调用要交的那一张画面由会话拿：一次调用只装一次，交出去的是它的一份句柄拷贝（顶点流与资产几何
-        //   都是共享所有权，拷贝里没有那些字节），答案里一格都不夹带。
-        show_the_session_now();
-    }
-    apply_view_flags(outcome.views);
-    sync_menu_states();
-    if (progress_ != nullptr && !session_.export_in_progress())
-        progress_->setVisible(false);
-    if (progress_cancel_ != nullptr && !session_.export_in_progress())
-        progress_cancel_->setVisible(false);
-    show_help_payload(outcome);
-    sync_resident_beat();
+    outcome.pose = session_.selected_pose();
+    //   帮助那一份载荷挂在状态行末尾，它活得与它所在的那一句话一样久：下一个不帮助的判词把它清掉。
+    if (outcome.help_payload.empty())
+        status_help_suffix_.clear();
+    else
+        show_help_payload(outcome);
 }
 
 void MainWindow::show_help_payload(const AppOutcome &outcome) {
@@ -1180,6 +1152,8 @@ void MainWindow::show_help_payload(const AppOutcome &outcome) {
     help_display_.panel_found =
         help_text_ != nullptr && findChild<QPlainTextEdit *>(QString::fromUtf8("mmdm_help_text")) != nullptr;
     help_display_.panel_visible = dock_help_ != nullptr && dock_help_->isVisible();
+    status_help_suffix_ = the_help_status_suffix(outcome);
+    write_the_session_status_line();
 }
 
 MainWindow::HelpDisplayReport MainWindow::help_display_report() const {

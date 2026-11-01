@@ -83,7 +83,6 @@ class MainWindow : public QMainWindow {
     bool the_pane_is_shown(AppPanel panel) const;
     bool put_the_pane_at(AppPanel panel, int pixels);
     void the_pointer_outcome_arrived(const GizmoOpResult &result);
-    void show_the_session_now();
     void the_viewport_pixels_moved();
     bool flush_viewport_uploads(int timeout_ms);
     bool wait_for_viewport_frames(int timeout_ms);
@@ -124,7 +123,11 @@ class MainWindow : public QMainWindow {
 
     void sync_resident_beat();
     void attach_the_time_view(bool seek);
-    void sync_the_widgets_now();
+    //   跟上：窗口对"会话状态变了"的全部响应，收敛到会话此刻的样子。只有一处调度，开火点在最外层算子调用的
+    //   判词之后（见 WindowSessionAccess::run_the_operator），所以一扇窗口里只有一个地方写这些格子。
+    void catch_up_to_the_session();
+    //   这一批字节已经上了 GPU：flush 与截屏走同一条。
+    bool flush_the_picture_now();
     //   这一次用户级调用到第几层：按窗口算，不按 WindowSessionAccess 实例算（一扇窗口里不止一个
     //   实例：窗口自己、控制台、控制端口、探针/脚本）。
     int the_call_depth() const { return call_depth_; }
@@ -226,17 +229,14 @@ class MainWindow : public QMainWindow {
     void build_menus();
     void sync_menu_states();
     void apply_outcome(AppOutcome &outcome);
-    std::string the_status_text_of(const AppOutcome &outcome) const;
-    //  状态行那一格只有这一处写法：四格挑出来的会话状态，前面一个 session:。
+    //  状态行那一格只有这一处写法：四格挑出来的会话状态，前面一个 session:；判词取自会话携带的证据。
     std::string the_status_cells_text() const;
     //  帮助那一份载荷挂在状态行末尾的那一段（没有就是空的）：两个写手共用它，否则后写的那个会把它抹掉。
     std::string the_help_status_suffix(const AppOutcome &outcome) const;
-    void write_the_status_line(const AppOutcome &outcome);
     void write_the_session_status_line();
     //  标题栏那颗星读的是会话那一格"未存盘"；标题只在它变了的时候重设一次。
     QString the_window_title() const;
     void the_title_follows_the_save_point();
-    void show_the_session_now(ViewportScene &&next);
     enum class HandOverBy { Driven, Beat, PixelsMoved };
     void hand_over_session_scene(ViewportScene &&next, HandOverBy by);
     void show_help_payload(const AppOutcome &outcome);
@@ -259,6 +259,8 @@ class MainWindow : public QMainWindow {
     std::size_t beat_handovers_ = 0;
     std::size_t geometry_handovers_ = 0;
     bool resident_beat_installed_ = false;
+    //   跟上自己在跑：这一格里跑出来的内层调用不再开第二次跟上（一次调用恰好一幅画面）。
+    bool the_catch_up_is_running_ = false;
     int hidden_for_ms_ = 0;
     bool hidden_scheduled_ = false;
     Viewport *viewport_ = nullptr;

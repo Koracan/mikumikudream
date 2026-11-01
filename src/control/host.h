@@ -24,13 +24,9 @@ class HostView {
 
     virtual bool modal_is_up() = 0;
 
-    virtual void show_the_session_now() = 0;
-
     virtual void ask_choice(const std::string &question, const std::vector<std::string> &options,
                             mmdm::UiAskAnswer *answer) = 0;
     virtual void ask_path(const std::string &kind, mmdm::UiAskAnswer *answer) = 0;
-    virtual void the_script_named(const std::string &operator_name) = 0;
-    virtual bool take_the_naming() = 0;
 
     virtual mmdm::CallStatus run_the_operator(const std::string &operator_name, const mmdm::Params &params,
                                               mmdm::OperatorResult &out, std::string *problem) = 0;

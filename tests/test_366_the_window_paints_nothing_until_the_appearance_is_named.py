@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-"""导出预览在有人点名外观之前不装配、不交；实时预览不等点名，第一笔画由常驻拍自己交出。
+"""导出预览与实时预览各自把会话的那一批交出去：前者由调用收尾的跟上，后者由常驻拍自己交出。
+
+票 05 改过这个模块的口径（它原来判的是"没人点名外观之前不装配、不交"那道门，而那道门随本票退休了）：今天
+交画面只有一处，开火点在最外层算子调用的判词之后。
 
 三条臂，各是自己的一条窗口进程（同一份夹具）：
 
@@ -12,32 +15,28 @@
     没有人点名、没有人点视口）→ 用窗口自己的帧号框移动一帧（一条 scrub）→ 读控件 → 再读控件
     （移动之后一拍都不点，画面必须继续刷新）。
 
-导出预览那两条臂点名之后 identity 与 batch_sha256 必须相同：这说明"先空着"这一步没有换掉被点名时画出来
-的那批字节。导出预览里没有常驻拍（resident_world_beat 与 resident_loop_wanted 都写着"只推实时那一种"），
-所以"没人点名就不装配、不交"在导出预览上是结构事实，不看机器忙闲；实时预览那条臂判的是相反的一件事：
-世界推了就得交，第一笔画也由这一拍自己给出。
-
-一扇真窗口开在实时预览上，切到导出预览之前常驻拍已经把它手里那份空工程（0 个实例）自己画过几拍：于是
-点名之前 viewport.identity 不是空串、常驻拍那一格的交画面计数也不是 0。那不是这一份夹具的字节 —— 打开夹具之前那个
-session 一个模型都没有 —— 判据把这一点落在 instances 上（0 = 夹具的一位字节都还没装配），并把"没人点名
-那几格一格都不动"落在这一条臂自己的两次读数上。
+导出预览那两条臂读数之后 identity 与 batch_sha256 必须相同：这说明"先读一次还是先读两次"没有换掉窗口
+手里那批字节。导出预览里没有常驻拍（resident_world_beat 与 resident_loop_wanted 都写着"只推实时那一种"），
+所以"没人动它就一格都不动"在导出预览上是结构事实，不看机器忙闲；实时预览那条臂判的是另一件事：世界推了
+就得交，第一笔画也由这一拍自己给出。
 
 判的都不是钟：没有 sleep、没有把时长交给任何超时参数 —— 读的是请求之间那几个格的变化，等的是窗口自己
 那两格（常驻拍的交画面计数 beat_handovers 与它自己的节拍计数 time_view.beat_count）往前走，等不到就把最后一次读数
 交出去让判据自己说。
-  一、导出预览分开的两步那条臂上，点名之前 viewport.instances 是 0，而且隔着 400 次读数那几格逐位相同：
-     driven_handovers、beat_handovers、viewport.identity、viewport.batch_sha256、time_view.beat_count
-     （常驻拍在导出预览里没装，它自己那一格不往前走）。尺寸同步那一格（geometry_handovers）可以动：控件改尺寸时要重交的是手里
+  一、导出预览分开的两步那条臂上，开完夹具之后窗口手里就是这一份会话的那一批（instances 至少一份、身份
+     合规、批次那一帧就是会话站的那一帧），而且隔着 400 次读数那几格逐位相同：driven_handovers、
+     beat_handovers、viewport.identity、viewport.batch_sha256、time_view.beat_count（常驻拍在导出预览里
+     没装，它自己那一格不往前走）。尺寸同步那一格（geometry_handovers）可以动：控件改尺寸时要重交的是手里
      那一批，不是新装配。
-  二、导出预览点名那一次请求把它交了一次（driven_handovers 恰好 +1，beat_handovers 不动），于是那批的
-     identity 是这一份会话的身份、
-     instances 至少一份。
-  三、两条导出臂点名之后 identity 与 batch_sha256 逐位相同 —— 被点名时画出来的那批字节不因"先空着"而变。
+  二、导出预览里那一次读外观的请求一格都不交（driven_handovers 与 beat_handovers 都不动）：读数什么都不改，
+     窗口不为它装配；读完之后窗口手里那一批仍是这一份会话的身份、至少一份实例。
+  三、两条导出臂读完之后 identity 与 batch_sha256 逐位相同 —— 那批字节不因"先读了一次"而变。
   四、实时那条臂：窗口开在一份空工程上（instances 0），打开夹具之后没人点名，beat_handovers 自己涨起来，手里
      那一批是这一份会话的身份、一个实例、会话站的那一帧；然后用帧号框移动一帧，再读一次，计数继续涨。
-反证（算术那一半）：把导出那条点名之后的那份读数换进"点名之前"那一格，它必须红并点名那个 identity；
-把实时那条"还没画"的读数换进"画了"那一格，它必须红；把移动之后那一份读数当成"又交了一批"，它必须红。
-产品级反证（注入把那条旧路放回来）在 test_367。
+反证（算术那一半）：把同一扇窗口在另一帧上的那一份读数换进"没人动它"那一格，它必须红并点名那个
+identity；把"没拿到夹具"的读数（instances 0）交给同一条判定，它必须红；把实时那条"还没画"的读数换进
+"画了"那一格，它必须红；把移动之后那一份读数当成"又交了一批"，它必须红。产品级反证（注入把那条旧路放
+回来）在 test_367。
 """
 import json
 import os
@@ -73,6 +72,8 @@ EXPORT = "export"
 REAL_TIME = "real-time"
 #   导出预览那一条：没人点名的这一截要读到多少次才算数（不读钟、也不睡；那几格在结构上不会动）
 EXPORT_READINGS = 400
+#   反证那一份读数取自哪一帧（夹具是 0..40）：它只要不是开完夹具时那一帧就是一"另一批字节"。
+OTHER_FRAME = 5
 #   实时预览那一条等的是窗口自己的计数往前走，等不到就停在这个读数次上（不读钟、也不睡）
 REAL_TIME_READINGS = 4000
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
@@ -194,17 +195,17 @@ def kept_painting_problems(label, after_the_move, later, frame, readings):
     return problems + the_batch_it_holds_problems(label, later, frame)
 
 
-def the_fixture_is_not_in_the_viewport_problems(label, widgets):
-    """点名外观之前：开着夹具，但它的一位字节都还没装配（那一批里的实例数是 0）。"""
+def the_session_is_in_the_viewport_problems(label, widgets):
+    """票 05 改过这一格：开完夹具之后窗口手里那一批就是这一份会话的（不再是"一位字节都没装配"）。"""
     problems = []
     viewport = widgets.get(VIEWPORT_CELL)
     if not isinstance(viewport, dict):
         return ["%s: the on-demand reading carries no viewport at all: %s"
                 % (label, json.dumps(widgets, sort_keys=True))]
     instances = as_int(viewport.get("instances"), -1)
-    if instances != 0:
-        problems.append("%s: the viewport holds %d instance(s) before any request named the appearance"
-                        " (identity=%r): opening the fixture assembled a batch of this session"
+    if instances < 1:
+        problems.append("%s: the viewport holds %d instance(s) although the fixture was opened on this window"
+                        " (identity=%r): the picture the call handed over is not the session's"
                         % (label, instances, viewport.get("identity")))
     return problems
 
@@ -288,6 +289,10 @@ class TheWindowPaintsNothingBeforeTheNamingTest(unittest.TestCase):
         cls.after_the_naming = cls.widgets(cls.split_arm)
         cls.script(cls.one_step_arm, opening_the_fixture_in_the_export_preview() + NAME_THE_APPEARANCE + "\n")
         cls.one_step_after = cls.widgets(cls.one_step_arm)
+        #   同一扇窗口在另一帧上的那一份读数：反证用的坏法由产品自己的两份真读数拼出来（这一份 + 开完夹具的
+        #   那一份），不是本文件凭空造的字符串。
+        cls.script(cls.split_arm, "mmdm.invoke_operator('set_frame', frame=%d)['data']\n" % OTHER_FRAME)
+        cls.other_frame = cls.widgets(cls.split_arm)
         for label, widgets in (("the split arm, before the naming", cls.before_anything),
                                ("the split arm, %d readings later" % EXPORT_READINGS, cls.still_nothing),
                                ("the split arm, after the naming", cls.after_the_naming),
@@ -357,55 +362,65 @@ class TheWindowPaintsNothingBeforeTheNamingTest(unittest.TestCase):
             reading = cls.widgets(port)
         return reading
 
-    def test_the_window_holds_nothing_until_a_request_names_the_appearance(self):
-        print("[T366] the window before any request named the appearance: viewport=%s driven_handovers=%s"
+    def test_the_window_holds_the_sessions_own_batch_and_nothing_moves_it(self):
+        print("[T366] the window after the fixture was opened: viewport=%s driven_handovers=%s"
               " beat_handovers=%s beats=%s"
               % (json.dumps(self.before_anything.get(VIEWPORT_CELL) or {}, sort_keys=True),
                  driven_handovers_of(self.before_anything), beat_handovers_of(self.before_anything),
                  beat_count_of(self.before_anything)))
-        problems = the_fixture_is_not_in_the_viewport_problems("the window the fixture was opened on",
-                                                               self.before_anything)
-        problems += the_fixture_is_not_in_the_viewport_problems(
+        problems = the_session_is_in_the_viewport_problems("the window the fixture was opened on",
+                                                           self.before_anything)
+        problems += the_session_is_in_the_viewport_problems(
             "the same window %d readings later" % EXPORT_READINGS, self.still_nothing)
         problems += nothing_moved_before_the_naming_problems("the export preview before the naming",
                                                              self.before_anything, self.still_nothing)
         self.assertEqual(problems, [], "\n".join(problems))
-        #   反证（算术那一半）：把"已经拿着这一份会话那一批"的读数换进"点名之前"那一格，这条判定必须红并
-        #   点名那个身份；坏法由产品自己的两份真读数拼出来（点名之前那一份 + 点名之后那一份）。
+        #   反证（算术那一半）：把"下一帧的那一批"换进这一格，这条判定必须红并点名那个身份；坏法由产品自己
+        #   的两份真读数拼出来（同一扇窗口在另一帧上的那一份 + 开完夹具的那一份）。
         control = nothing_moved_before_the_naming_problems("the control arm", self.before_anything,
                                                            self.still_nothing)
         self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
         painted = dict(self.still_nothing)
-        painted[VIEWPORT_CELL] = dict(self.after_the_naming.get(VIEWPORT_CELL) or {})
-        painted[DRIVEN_HANDOVERS_CELL] = driven_handovers_of(self.after_the_naming)
-        painted[BEAT_HANDOVERS_CELL] = beat_handovers_of(self.after_the_naming)
-        problems = the_fixture_is_not_in_the_viewport_problems("a window nobody had named the appearance to",
-                                                               painted)
-        self.assertTrue(problems, "a window that already holds the fixture's batch before the appearance was"
-                                  " named is still judged as fine => this criterion spins on nothing")
-        self.assertIn(str((self.after_the_naming.get(VIEWPORT_CELL) or {}).get("identity")), "\n".join(problems))
-        moved = nothing_moved_before_the_naming_problems("a window that painted while nobody named it",
-                                                         painted, self.still_nothing)
-        self.assertTrue(moved, "two readings that name two different batches are still judged as 'nothing moved'"
-                               " => this criterion spins on nothing")
-        self.assertIn(str((self.after_the_naming.get(VIEWPORT_CELL) or {}).get("identity")), "\n".join(moved))
+        painted[VIEWPORT_CELL] = dict(self.other_frame.get(VIEWPORT_CELL) or {})
+        painted[DRIVEN_HANDOVERS_CELL] = driven_handovers_of(self.other_frame)
+        painted[BEAT_HANDOVERS_CELL] = beat_handovers_of(self.other_frame)
+        problems = nothing_moved_before_the_naming_problems("a window that painted while nobody asked it to",
+                                                            painted, self.still_nothing)
+        self.assertTrue(problems, "two readings that name two different batches are still judged as 'nothing"
+                                  " moved' => this criterion spins on nothing")
+        self.assertIn(str((self.other_frame.get(VIEWPORT_CELL) or {}).get("identity")), "\n".join(problems))
+        starved = dict(self.still_nothing)
+        starved[VIEWPORT_CELL] = dict(self.still_nothing.get(VIEWPORT_CELL) or {})
+        starved[VIEWPORT_CELL]["instances"] = 0
+        problems = the_session_is_in_the_viewport_problems("a window that never got the fixture", starved)
+        self.assertTrue(problems, "a window holding no instance is still judged as fine => this criterion"
+                                  " spins on nothing")
+        self.assertIn("instances", " ".join(problems))
 
-    def test_the_naming_hands_the_sessions_own_batch_over_once(self):
+    def test_a_reading_hands_nothing_over_and_names_the_batch_the_window_holds(self):
+        #   票 05：交画面只剩一处（最外层算子调用收尾的跟上），读数什么都不改 —— 窗口不为它装配、不为它交。
         before = driven_handovers_of(self.still_nothing)
         after = driven_handovers_of(self.after_the_naming)
-        self.assertEqual(after - before, 1,
-                         "the request that named the appearance moved the driven hand-over count by %d (it was"
-                         " %s, it is %s): one naming request is one hand-over, and the window keeps the batch of"
-                         " the session it was named: %s"
-                         % (after - before, before, after,
-                            json.dumps(self.after_the_naming.get(VIEWPORT_CELL) or {}, sort_keys=True)))
-        #   这一条臂没有常驻拍（导出预览），所以那一次点名一格都不该落到常驻拍那一格上。
+        self.assertEqual(after - before, 0,
+                         "the reading that asked for the appearance moved the driven hand-over count by %d (it"
+                         " was %s, it is %s): a request that changed nothing asks the window for nothing"
+                         % (after - before, before, after))
+        #   这一条臂没有常驻拍（导出预览），所以"一格都不动"对两格都成立。
         self.assertEqual(beat_handovers_of(self.still_nothing), beat_handovers_of(self.after_the_naming),
-                         "the request that named the appearance moved the beat's hand-over count (%s -> %s):"
-                         " a request drove that picture, so it is the driven cell's and only the driven cell's"
+                         "the reading that asked for the appearance moved the beat's hand-over count (%s -> %s)"
                          % (beat_handovers_of(self.still_nothing), beat_handovers_of(self.after_the_naming)))
-        problems = named_batch_problems("the window after the appearance was named", self.after_the_naming)
+        problems = named_batch_problems("the window after the appearance was read", self.after_the_naming)
         self.assertEqual(problems, [], "\n".join(problems))
+        #   反证（算术那一半）：把那一格写成"这个读数交过一次"，同一条判定必须红并点名那两个数。
+        handed = dict(self.after_the_naming)
+        handed[DRIVEN_HANDOVERS_CELL] = after + 1
+        problems = []
+        if driven_handovers_of(handed) - before != 0:
+            problems.append("the reading moved the driven hand-over count by %d (%s -> %s)"
+                            % (driven_handovers_of(handed) - before, before, driven_handovers_of(handed)))
+        self.assertTrue(problems, "a reading that handed the batch over is still judged as fine => this"
+                                  " criterion spins on nothing")
+        self.assertIn(str(after + 1), " ".join(problems))
 
     def test_the_named_batch_is_the_same_bytes_whether_the_window_sat_empty_or_not(self):
         problems = same_batch_problems("the two arms", self.after_the_naming, self.one_step_after)
