@@ -936,9 +936,23 @@ void MainWindow::changeEvent(QEvent *event) {
         sync_resident_beat();
 }
 
+bool MainWindow::the_window_already_holds(const ViewportScene &next) const {
+    if (viewport_ == nullptr)
+        return false;
+    return viewport_->scene().frame == next.frame && viewport_->scene().instances.size() == next.instances.size() &&
+           viewport_->scene().identity == next.identity &&
+           viewport_->scene().camera_matrix_sha256 == next.camera_matrix_sha256 &&
+           the_same_bone_overlay(viewport_->scene().bone_overlay, next.bone_overlay);
+}
+
 void MainWindow::hand_over_session_scene(ViewportScene &&next, HandOverBy by) {
+    //   被驱动的那一条数的是"换了一批字节"，不是"又喊了一声"：窗口手里已经是这一批，就不再交第二遍、也不数。
+    //   一次调用里读画面的人先交过一次，收尾的跟上走的就是这一条，于是同一批字节不会交两次。
+    const bool the_window_holds_it = the_window_already_holds(next);
     switch (by) {
     case HandOverBy::Driven:
+        if (the_window_holds_it)
+            return;
         ++driven_handovers_;
         break;
     case HandOverBy::Beat:
@@ -953,12 +967,7 @@ void MainWindow::hand_over_session_scene(ViewportScene &&next, HandOverBy by) {
         viewport_->set_display_options(session_.display_options());
         // set_scene 会标脏，下一次 render 按身份重建该重建的那几族缓冲（顶点流那一族看批次身份）。
 
-        const bool same = !viewport_->scene_dirty() && viewport_->scene().frame == next.frame &&
-                          viewport_->scene().instances.size() == next.instances.size() &&
-                          viewport_->scene().identity == next.identity &&
-                          viewport_->scene().camera_matrix_sha256 == next.camera_matrix_sha256 &&
-                          the_same_bone_overlay(viewport_->scene().bone_overlay, next.bone_overlay);
-        if (!same) {
+        if (!the_window_holds_it || viewport_->scene_dirty()) {
             viewport_->set_scene(std::move(next));
             batch_width_ = pixels_width_;
             batch_height_ = pixels_height_;

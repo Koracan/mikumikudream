@@ -126,6 +126,10 @@ class MainWindow : public QMainWindow {
     //   跟上：窗口对"会话状态变了"的全部响应，收敛到会话此刻的样子。只有一处调度，开火点在最外层作用域（一条
     //   算子调用、一段脚本）的判词之后（见 WindowSessionAccess::end_a_scope），所以一扇窗口里只有一个地方写这些格子。
     void catch_up_to_the_session();
+    //   交这一次调用的那一张（一次调用至多装配一次）：读画面的人（widgets）与要“现在这一张”的那两条（flush、截屏）走的是同一条；窗口手里已经是这一批就一笔不动。
+    void hand_over_the_picture_now();
+    //   窗口手里已经是这一批字节：交画面那一格数的是"换了一批"，所以这一问在交之前问一次。
+    bool the_window_already_holds(const ViewportScene &next) const;
     //   这一批字节已经上了 GPU：flush 与截屏走同一条。
     bool flush_the_picture_now();
     //   这一次用户级调用到第几层：按窗口算，不按 WindowSessionAccess 实例算（一扇窗口里不止一个

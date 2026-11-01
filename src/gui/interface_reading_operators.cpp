@@ -254,6 +254,8 @@ OperatorResult the_live_widgets(const Params &params, InteractionContext &ctx) {
     MainWindow *window = the_shell_of(ctx);
     if (window == nullptr)
         return the_refusal(ctx.surface, missing_context_reason(kNeedsWindow, kWidgetsOperatorName));
+    //   这一条读的就是窗口手里那一批：先把会话现在这一张交下去再读，否则它报的是一张会话已经不是的画面。
+    window->hand_over_the_picture_now();
     out.ok = true;
     out.data_json = window->live_widgets_json();
     out.log.assign(1, log_line(LogLevel::Ok, std::string(kWidgetsOperatorName) +
@@ -278,7 +280,7 @@ OperatorResult the_catch_up(const Params &params, InteractionContext &ctx) {
                                             " from the skeleton), so there is no batch to catch up with; nothing was"
                                             " pumped");
     }
-    //   具名 flush 是"这一批字节上了 GPU 没有"那一条：它把窗口手里那一批交给事件循环一次，再读视口。
+    //   具名 flush 是"会话现在这一批上了 GPU 没有"那一条：它先把这一次调用的那一张交下去，再让事件循环画一次，然后才读视口。
     //   产品里没有时长界 —— 没跟上就是 dirty 那一格的值，不是一个超时。
     window->flush_the_picture_now();
     const ViewportScene &scene = viewport->scene();

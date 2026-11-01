@@ -63,9 +63,19 @@ void MainWindow::catch_up_to_the_session() {
     the_catch_up_is_running_ = false;
 }
 
+void MainWindow::hand_over_the_picture_now() {
+    if (viewport_ == nullptr)
+        return;
+    //   读画面的人要的是“现在这一张”：交的是这一次调用的那一张（一次调用至多装配一次），而不是窗口手里那一张旧的。
+    const AppSession::AppViewport &view = session_.the_view_of_this_call();
+    hand_over_session_scene(view.ok ? ViewportScene(view.scene) : ViewportScene{}, HandOverBy::Driven);
+}
+
 bool MainWindow::flush_the_picture_now() {
     if (viewport_ == nullptr)
         return false;
+    //   “这一批字节上了 GPU 没有”只能问会话现在那一批：先把它交下去，再让事件循环画，最后才答脏不脏。
+    hand_over_the_picture_now();
     viewport_->update();
     QCoreApplication::processEvents(QEventLoop::AllEvents);
     return !viewport_->scene_dirty();
