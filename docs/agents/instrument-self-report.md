@@ -10,13 +10,13 @@
 INSTRUMENT version=1 lines=<这一次一共打了几行> cells=2
 PROBLEM <一句话>
 MODULE name=<模块> declarations=<这一份清单有几条声明> cells=2
-DECLARATION name=<算子> module=<模块> ways=<execute[,invoke]|none> cells=3
-OPERATOR name=<算子> ways=<...> context=<n> visibility=<visible|internal> writes_edit_data=<0|1> answer_carries_data=<0|1> params=<n> cells=7
+DECLARATION name=<算子> module=<模块> cells=2
+OPERATOR name=<算子> visibility=<visible|internal> readonly=<0|1> answer_carries_data=<0|1> params=<n> cells=5
 PARAM name=<参数> operator=<算子> required=<0|1> type=<参数类型> cells=4
 SESSIONCHECK name=<这一条自检> ok=<0|1> cells=2
 SESSIONCELL name=<会话状态那一格的格名> when=<Always|WithTheSession|...> cells=2
-SESSIONDECL name=<会话动作> kind=<Action|NamedReading|Count> context=<None|Session>
-            creates=<0|1> face=<算子名|-> params=<n> impl=<n> cells=7
+SESSIONDECL name=<会话动作> kind=<Action|NamedReading|Count> live_session=<0|1> creates=<0|1>
+            face=<算子名|-> visibility=<visible|internal> params=<n> impl=<n> cells=8
 ENTRY name=<入口> visibility=<visible|internal> params=<n> cells=3
 ENTRY_PARAM name=<参数> entry=<入口> required=<0|1> takes_value=<0|1> repeatable=<0|1> cells=5
 BEAT name=<这一段的名字> advanced=<0|1> fk=<n> write_backs=<n> after_physics=<n> same_frame=<0|1>

@@ -313,7 +313,7 @@ PACKAGE_TEXT_FILES = (
     dict(path=api_doc_internal.API_INTERNAL_DOC_PATH,
          origin="generated:" + api_doc_internal.GENERATED_API_JSON_INTERNAL_DOC,
          component="docs",
-         why="the list of the operators this build registers without listing them, in the same directory and the same shape as the Python API document: the heading, the sentence, the context line, the ways, the parameter table and one line that says whether a call is readonly, all rendered from the same machine-readable exit of the package's window program, in the same packaging pass as the three documents beside it. It is not a compatibility promise: those names may be renamed or removed without the export's schema number moving, so a script may not lean on it across a version -- a reader who needs a promise reads ./PYTHON-API.md, and a developer who wants this list without packaging it runs mise run api-internal."),
+         why="the list of the operators this build registers without listing them, in the same directory and the same shape as the Python API document: the heading, the sentence, the parameter table and one line that says whether a call is readonly, all rendered from the same machine-readable exit of the package's window program, in the same packaging pass as the three documents beside it. It is not a compatibility promise: those names may be renamed or removed without the export's schema number moving, so a script may not lean on it across a version -- a reader who needs a promise reads ./PYTHON-API.md, and a developer who wants this list without packaging it runs mise run api-internal."),
 ) + (
     # 票 10 SKILL：与上面那份文档**同一趟生成、同一个出口**渲染出来的第二份文档，写的是简介 +
     #   指向那份文档的**行号区间**（一行一节），自己不含表。它排在那份文档后面：place_text_files 在
