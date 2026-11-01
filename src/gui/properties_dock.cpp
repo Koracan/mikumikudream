@@ -72,13 +72,9 @@ void MainWindow::build_the_properties_dock() {
         [land_the_field](const std::string &component, double value, std::string *problem) {
             return land_the_field(component, value, false, problem);
         });
+    //  取消是一条算子调用（与拖动取消同一个形状）：会话丢掉候选姿态，面板与画面在这一次调用的收尾里跟上。
     properties_->set_cancel_callback([this]() {
-        if (TimelineSession *live = session_.timeline_session()) {
-            //  取消：覆盖交还给编辑数据，这一帧照着编辑数据再算一遍，再交一次画面（与拖动取消同一个形状）。
-            live->clear_gesture_override();
-            hand_over_the_beat();
-        }
-        refresh_panels();
+        run_the_session_operator("discard_candidate_pose", mmdm::Params{}, std::string("mmdm_properties_body"));
     });
 }
 

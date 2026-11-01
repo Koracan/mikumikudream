@@ -731,6 +731,28 @@ OperatorResult run_toggle_physics(SessionMarker &marker, const Params &params, c
     return the_answer(session, "toggle_physics", SessionLibraryDoor::toggle_physics(session), surface);
 }
 
+std::string refusal_cancel_export(const SessionMarker *session, const Params &, const std::string &) {
+    return before_touching_the_session(session, "cancel_export");
+}
+OperatorResult run_cancel_export(SessionMarker &marker, const Params &params, const std::string &surface) {
+    const std::string early = refusal_cancel_export(&marker, params, surface);
+    if (!early.empty())
+        return the_refusal(early);
+    AppSession &session = the_session(marker);
+    return the_answer(session, "cancel_export", SessionLibraryDoor::cancel_export(session), surface);
+}
+
+std::string refusal_discard_candidate_pose(const SessionMarker *session, const Params &, const std::string &) {
+    return before_touching_the_session(session, "discard_candidate_pose");
+}
+OperatorResult run_discard_candidate_pose(SessionMarker &marker, const Params &params, const std::string &surface) {
+    const std::string early = refusal_discard_candidate_pose(&marker, params, surface);
+    if (!early.empty())
+        return the_refusal(early);
+    AppSession &session = the_session(marker);
+    return the_answer(session, "discard_candidate_pose", SessionLibraryDoor::discard_candidate_pose(session), surface);
+}
+
 bool param_is_given(const Params &params, const char *name) { return params.find(name) != params.end(); }
 
 std::string refusal_move_camera(const SessionMarker *session, const Params &params, const std::string &) {
@@ -1098,6 +1120,8 @@ const SessionDeclImpl kCollapseControllersRow{run_collapse_controllers, refusal_
 const SessionDeclImpl kSelectKeyRow{run_select_key, refusal_select_key};
 const SessionDeclImpl kDeleteKeyRow{run_delete_key, refusal_delete_key};
 const SessionDeclImpl kStepFrameRow{run_step_frame, refusal_step_frame};
+const SessionDeclImpl kCancelExportRow{run_cancel_export, refusal_cancel_export};
+const SessionDeclImpl kDiscardCandidatePoseRow{run_discard_candidate_pose, refusal_discard_candidate_pose};
 
 }
 }

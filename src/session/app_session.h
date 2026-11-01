@@ -674,6 +674,8 @@ class AppSession : public mmdm::SessionMarker {
                                 const std::string &action = std::string());
     //   场景那一条镜头轨自己的出口：产物里只有镜头键，一份模型的键都不在里面。
     AppOutcome export_camera(const std::string &path, const std::string &action = std::string());
+    //   请求取消正在跑的那一次烘焙导出：它落在下一个帧边界上，不装任何产物（原本在那儿的文件一个字节都不动）。
+    AppOutcome cancel_export(const std::string &action = std::string());
     AppOutcome dump_bones(const std::string &path, const std::string &action = std::string(),
                           const std::string &model_pin = std::string());
     AppOutcome set_frame(int frame, const std::string &action = std::string());
@@ -691,6 +693,8 @@ class AppSession : public mmdm::SessionMarker {
     AppOutcome collapse_controllers(const ModelAddress &model = ModelAddress(),
                                     const std::string &action = std::string());
     AppOutcome edit_pose(const std::string &component, double value, const std::string &action = std::string());
+    //   丢掉候选姿态：这一帧回到编辑数据那一份，一个键都不写、撤销栈不动。
+    AppOutcome discard_candidate_pose(const std::string &action = std::string());
     AppOutcome keypose(const std::string &bone_name, int frame, const std::string &action = std::string());
     AppOutcome set_controller_value(const std::string &name, int frame, bool has_position, const Vec3 &position,
                                     bool has_rotation, const Vec4 &rotation, const ModelAddress &model = ModelAddress(),

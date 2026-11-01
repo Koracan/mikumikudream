@@ -49,6 +49,8 @@ extern const SessionDeclImpl kCollapseControllersRow;
 extern const SessionDeclImpl kSelectKeyRow;
 extern const SessionDeclImpl kDeleteKeyRow;
 extern const SessionDeclImpl kStepFrameRow;
+extern const SessionDeclImpl kCancelExportRow;
+extern const SessionDeclImpl kDiscardCandidatePoseRow;
 
 }
 }

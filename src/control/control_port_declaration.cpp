@@ -18,7 +18,10 @@ const std::vector<ControlPortRequestDecl> &control_port_requests() {
          "only when it really stopped something",
          "", "", true,
          "it has to answer while the host's thread is stuck inside the very request it is meant to stop, so"
-         " it is answered on the wire thread itself, without taking a place in the queue"},
+         " it is answered on the wire thread itself, without taking a place in the queue - and for the same reason"
+         " it is the one place outside the operator layer that reaches into the session: asking a cancellable long"
+         " task to cancel itself is a direct write, because an operator call would queue behind the very work the"
+         " kill exists to stop (every other session write is an operator)"},
     };
     return kRequests;
 }

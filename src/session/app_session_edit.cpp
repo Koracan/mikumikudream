@@ -625,6 +625,31 @@ AppOutcome AppSession::edit_pose(const std::string &component, double value, con
     return finish(std::move(outcome));
 }
 
+AppOutcome AppSession::discard_candidate_pose(const std::string &action) {
+    AppOutcome outcome = begin("discard_candidate_pose", action);
+    if (session_ == nullptr) {
+        outcome.status = "refused";
+        outcome.message =
+            "discard candidate pose: there is no session yet (first new project / import a model) - there is no"
+            " candidate pose to throw away; nothing was done";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const std::size_t bones = candidate_bone_names().size();
+    const std::size_t morphs = candidate_morph_names().size();
+    session_->clear_gesture_override();
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.message = bones + morphs == 0
+                          ? std::string("discard candidate pose: no candidate pose was held, so nothing changed - the"
+                                        " frame already shows the pose the keys put there")
+                          : ("discard candidate pose: the candidate pose of " + std::to_string(bones) +
+                             " bone(s) and " + std::to_string(morphs) +
+                             " morph weight(s) was thrown away - nothing was written, the undo"
+                             " stack did not move, and the picture is back on the pose the keys put there");
+    return finish(std::move(outcome));
+}
+
 AppOutcome AppSession::preview_pose_component(const std::string &component, double value, const std::string &action) {
     AppOutcome outcome = begin("edit_pose", action);
     outcome.edit_component = component;

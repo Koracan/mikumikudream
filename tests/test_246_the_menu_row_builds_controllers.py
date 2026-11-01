@@ -69,6 +69,9 @@ OLD_LABEL_EN = "Build IK Graph from Model"
 ACCOUNT_REASON = ("takeover account", "接管账")
 #   票 04/05/07 那四条新行：可见性那一格不许把它们顺手收进内部。
 STILL_VISIBLE = ("controller_value", "set_controller_value", "build_controllers", "collapse_controllers")
+#   声明成 internal 的三条：只填会话的那一半，以及窗口自己的控件按名跑的两条取消（取消导出、丢掉候选姿态）——
+#   这两条不占可见面，脚本仍可按名调用。
+INTERNAL = tuple(sorted((OLD_OPERATOR, "cancel_export", "discard_candidate_pose")))
 #   一份图要被叫"完整"，模型得声明不止一条自带 IK（否则两面无从区分）。
 LEAST_MODEL_IK = 2
 #   写整份图的那一面（可见，命令行）与快照那条每次只写一条的入口（票面点名的那两条路）。
@@ -589,9 +592,10 @@ class TheVisibilityCellHasOneReaderTest(unittest.TestCase):
                          % (OLD_OPERATOR, declared.get(OLD_OPERATOR)))
         self.assertFalse(bool(self.face[OLD_OPERATOR]["visible"]),
                          "the registry still reports %s as visible: %r" % (OLD_OPERATOR, self.face[OLD_OPERATOR]))
-        self.assertEqual(sorted(name for name, value in declared.items() if value == "internal"), [OLD_OPERATOR],
-                         "the declarations that say internal are %r (only the session-filling face is one)"
-                         % sorted(name for name, value in declared.items() if value == "internal"))
+        self.assertEqual(sorted(name for name, value in declared.items() if value == "internal"), list(INTERNAL),
+                         "the declarations that say internal are %r (expected %r: the session-filling face and the"
+                         " two cancels the window's own controls run)"
+                         % (sorted(name for name, value in declared.items() if value == "internal"), list(INTERNAL)))
         for name in STILL_VISIBLE:
             self.assertEqual(declared.get(name), "visible",
                              "%s is declared %r: the visibility cell must not sweep the rows tickets 04/05/07"

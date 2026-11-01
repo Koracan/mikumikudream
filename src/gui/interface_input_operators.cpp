@@ -1015,7 +1015,8 @@ OperatorResult run_the_properties_field(MainWindow &window, const Params &values
         ok = panel->blur(component, &problem);
     else
         ok = panel->cancel(component, &problem);
-    //  这一下若已经走了会话那一条路（预览 / 落笔），那一行账是它落的；这一次调用不再落第二行。
+    //  这一下若已经走了会话那一条路（预览 / 落笔），那一行账是它落的；除了下面那一条（会话照做而这一格自己
+    //  拒绝），这一次调用不再落第二行。
     const bool the_inner_call_landed = window.session().session_account().size() != account_before ||
                                        window.session().front_end_record().size() != record_before;
     const std::string text = panel->field_text(component);
@@ -1023,6 +1024,15 @@ OperatorResult run_the_properties_field(MainWindow &window, const Params &values
                              ",\"has_window\":true,\"component\":" + json::quote(component) +
                              ",\"phase\":" + json::quote(phase) + ",\"text\":" + json::quote(text) +
                              ",\"holding\":" + json::quote(panel->holding_component()) + "}";
+    if (the_inner_call_landed && !ok && window.the_answer_in_hand().ok) {
+        //  这一格自己没有做成（格子里那串字不是数），而会话照做了它被要求的那一件事（候选姿态丢掉了）：
+        //  判词说的是这一格的拒绝，会话那一行账仍归会话那一次调用。
+        const std::string why =
+            problem.empty() ? "the properties field '" + component + "' refused this " + phase + " and wrote nothing"
+                            : problem;
+        return the_refusal(window, window.session().note_refusal("properties_field", "mmdm_properties_body", why),
+                           name);
+    }
     if (the_inner_call_landed) {
         //  面板自己那一句拒绝或那一次落笔已经在会话那一侧成了账：答案搬它，别在这里另说一句；那一份答案也交给
         //  窗口（它带着这一拍要交的那一批），于是门外不会再装配一次、再交一次。
@@ -1227,8 +1237,9 @@ std::vector<Operator> interface_input_operators() {
     ops.push_back(make_a_window_operator(
         kTimeCellOperatorName,
         "click one cell of the time view by the row's identity and the frame, not by its pixel: the row selects"
-        " that one key and the cursor moves to that frame (an aggregate row - the model row and the display-frame"
-        " groups - only moves the cursor, because a diamond there means 'this frame has keys')",
+        " that one key and the cursor moves to that frame, and the world comes with it (an aggregate row - the"
+        " model row and the display-frame groups - selects no key: it moves the cursor and brings the world with it,"
+        " because a diamond there means 'this frame has keys')",
         {OperatorParam{"row", true,
                        "which row's key to click, by the identity the row model gives it (bone:<index>, ik:<index>,"
                        " morph:<index>, camera:0, model:0, group:<display frame index>, group:ungrouped,"

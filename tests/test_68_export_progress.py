@@ -301,6 +301,7 @@ def cancel_reading(proc, index, target, before_state):
         "message": step["message"],
         "accounting_lines": int(step["account_delta"]) + int(step["record_delta"]),
         "account_delta": int(step["account_delta"]),
+        "record_delta": int(step["record_delta"]),
         "state": step["state_fields"],
         "before": before_state,
         "progress": progress_of(proc, index),
@@ -378,15 +379,18 @@ def cancel_verdict(reading, target_sha_before, target_existed):
         problems.append("the undo stack moved (depth %s->%s cursor %s->%s): a cancelled export must not leave a half undo point"
                         % (reading["before"].get("undo_depth"), reading["state"].get("undo_depth"),
                            reading["before"].get("undo_cursor"), reading["state"].get("undo_cursor")))
-    if reading["accounting_lines"] != 1:
-        problems.append("this op wrote %d accounting line(s) altogether (expected exactly 1)"
-                        % reading["accounting_lines"])
-    else:
-        wanted_account = 1 if reading["ok"] == "1" else 0
-        if reading["account_delta"] != wanted_account:
-            problems.append("this export wrote %d session-account line(s) (expected %d: a written export is a"
-                            " session action, a cancelled one did nothing to the session)"
-                            % (reading["account_delta"], wanted_account))
+    #   这次导出自己那一行落在哪一册，由它做没做成说：写成了就是会话的一条动作（会话账本那一行），被取消则
+    #   对会话一件事都没做（前台账本那一行）。取消控件那一下是另一次调用，它按"一次动作一行"落在会话账本里，
+    #   所以被取消的那一跑的会话账本比导出自己那一行多这一行 —— 少的正是取消那一下没有名字、或者导出自己
+    #   多写一行。
+    wanted = {"account": 1, "record": 1} if reading["ok"] != "1" else {"account": 1, "record": 0}
+    if (reading["account_delta"], reading["record_delta"]) != (wanted["account"], wanted["record"]):
+        problems.append("this op left %d session-account line(s) and %d front-end line(s) (expected %d and %d: %s)"
+                        % (reading["account_delta"], reading["record_delta"], wanted["account"], wanted["record"],
+                           "this export wrote a product, so its one line is the session's own" if reading["ok"] == "1"
+                           else "a cancelled export did nothing to the session, so its one line is in the front end,"
+                                " and the cancel control that stopped it is its own call, which names itself in the"
+                                " session's account"))
     return {"ok": not problems, "why": "; ".join(problems)}
 
 
