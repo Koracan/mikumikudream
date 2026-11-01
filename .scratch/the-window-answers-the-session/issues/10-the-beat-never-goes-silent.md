@@ -218,5 +218,13 @@ BEAT name=world-off-the-cursor advanced=1 fk=1 write_backs=2 after_physics=2 sam
 counts: cases=2379 passed=2379 failed=0 errored=0 skipped=0 unknown=0 => green
 ```
 
-这一跑量的是 `build/mmdm.exe`（命令行那一支，窗口那一份代码不在它里面，所以它一格没动）；窗口那一路的读数是同一份工作树里的 `build/mmdm_gui.exe`（`84c918be…`）。带这份 Report 的那一笔只改票面，`git diff --stat 10824129 HEAD -- src/ tests/` 是空的，所以那一条绿仍是这份代码的绿。`dirty=no` 的那一跑补在下面。
+这一跑量的是 `build/mmdm.exe`（命令行那一支，窗口那一份代码不在它里面，所以它一格没动）；窗口那一路的读数是同一份工作树里的 `build/mmdm_gui.exe`（`84c918be…`）。带这份 Report 的那一笔只改票面，`git diff --stat 10824129 HEAD -- src/ tests/` 是空的，所以那一条绿仍是这份代码的绿。
+`dirty=no` 的那一跑（票面提交之后，同一份代码同一份 exe）：
+
+```
+#20261101T132821Z-fast-j10 fast D:\Koracan\source\cpp\mikumikudream\.dsh\wt\10-the-beat-never-silent@136c922d D:\Koracan\source\cpp\mikumikudream\.dsh\wt\10-the-beat-never-silent\build\mmdm.exe (dirty=no, branch=t10-beat, exe-sha256=fc05b261d1ce0510321a1dfdc58ebd275a65e21c2f50b825fd7ad409870c78a9, cpus=14, stale=no)
+counts: cases=2379 passed=2379 failed=0 errored=0 skipped=0 unknown=0 => green
+```
+
+两次的 `exe-sha256` 相同（`fc05b261…`），所以它们是同一份代码的两次读数。`mise run lint` 也跑过（rc=0）。
 
