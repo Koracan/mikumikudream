@@ -8,6 +8,7 @@
 #include "session/viewport_scene.h"
 
 #include <cstddef>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -361,6 +362,9 @@ class GizmoSession {
     };
     BonePixelProjection project_bone_pixel(int bone);
 
+    //   播放这一格住在会话里：一条手势要在播放中起的时候由这一格回答（会话把那一个读者交给它，它不另存一份）。
+    void set_the_playback_runs(std::function<bool()> runs) { playback_runs_ = std::move(runs); }
+
     GizmoOpResult press(float px, float py, SelectMode mode = SelectMode::Replace);
     GizmoOpResult move(float px, float py);
     GizmoOpResult release();
@@ -480,6 +484,8 @@ class GizmoSession {
     //   物理驱动的骨：这一帧的写回是物理做的，键写下去在物理下不会复现。
     bool the_pose_is_physics_driven(int bone) const;
     void refuse_the_write(GizmoOpResult &result, const std::string &why);
+    //   起手势这一道门：播放中在门口拒绝，一个字节都不动（判词点名正在播放）。
+    bool the_gesture_may_begin(GizmoOpResult &result);
     struct TakeoverSubject {
         bool is_ik_bone = false;
         BoneIndex ik_bone = -1;
@@ -510,6 +516,7 @@ class GizmoSession {
     TimelineSession *timeline_ = nullptr;
     std::vector<std::string> log_;
     std::size_t timeline_log_seen_ = 0;
+    std::function<bool()> playback_runs_;
     int evaluated_frame_ = -1;
     GizmoSelection selection_;
     GizmoTransform transform_;

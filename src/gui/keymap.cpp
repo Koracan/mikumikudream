@@ -100,8 +100,8 @@ const std::vector<KeyRow> &keymap() {
          "drop the candidate pose this drag holds: nothing is written, the undo stack does not move and the"
          " picture goes back on the pose the keys put there"},
         {"p", true, false, false, "mmdm_action_play_pause",
-         "start or stop the resident playback beat; the space bar stays the viewport's own key (a modal drag"
-         " confirms with it)"},
+         "start or stop the playback: the cursor walks one frame per beat, and while it runs a write into a key is"
+         " refused by name; the space bar stays the viewport's own key (a modal drag confirms with it)"},
         {"left", false, false, false, "mmdm_action_step_back_one",
          "move the cursor back one frame, clamped to the first frame; the world is not run"},
         {"right", false, false, false, "mmdm_action_step_forward_one",

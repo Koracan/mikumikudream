@@ -496,6 +496,8 @@ bool FileDialogAnswers::next_answer(const std::string &label, const std::string 
 AppSession::AppSession(HostFacts host)
     : host_(std::move(host)), profile_choice_(kAppSessionProfileDefault), physics_profile_(kAppSessionProfileDefault),
       preview_(kPreviewExport), render_device_(cpu_render::kCpuRendererName), default_preview_(kPreviewExport) {
+    //   播放这一格住在会话里，拾取会话只是它的读者：一条手势要在播放中起的时候，问的是这一格（唯一的来源）。
+    gizmo_.set_the_playback_runs([this] { return playing_; });
     //   程序一起来就有一份空工程：启动窗口之后的读数立刻是"有会话、模型数 0"，不是"还没有会话"。
     std::string why;
     if (!open_an_empty_project(&why))

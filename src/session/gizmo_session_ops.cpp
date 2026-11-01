@@ -100,8 +100,21 @@ GizmoOpResult GizmoSession::press(float px, float py, SelectMode mode) {
     return result;
 }
 
+bool GizmoSession::the_gesture_may_begin(GizmoOpResult &result) {
+    if (!playback_runs_ || !playback_runs_())
+        return true;
+    result.ok = false;
+    result.error =
+        "[FAIL] gizmo: the PLAYBACK is RUNNING - a gesture writes the pose of the frame it was started on, and the"
+        " playback has walked the frame away from under it, so it cannot start (stop the playback first); nothing was"
+        " grabbed and no candidate pose is held";
+    return false;
+}
+
 bool GizmoSession::begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOpResult *result) {
     if (result == nullptr)
+        return false;
+    if (!the_gesture_may_begin(*result))
         return false;
     if (selection_.bones.empty()) {
         result->error = "[FAIL] gizmo: no bone is selected at begin_drag (the state machine is out of step)";

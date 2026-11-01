@@ -583,8 +583,13 @@ class AppSession : public mmdm::SessionMarker {
     void borrow_interaction_context(const std::string &operator_name, mmdm::InteractionContext *context);
     bool resident_world_beat();
     bool resident_loop_wanted() const;
-    //   驻留节拍此刻在不在跑：这是窗口那一侧的读数，回车落笔要它，所以窗口每次把按键交进来时说一次。
-    void note_the_beat_runs(bool running) { beat_runs_ = running; }
+    //   播放这一格：开播 / 停播由播放那条算子写，走到末帧由走一拍的那一处写 —— 写它的只有这一个函数。
+    //   落笔与起手势都读它（播放中那两件事各有一条点名拒绝）。
+    bool playing() const { return playing_; }
+    void note_the_playback(bool playing) { playing_ = playing; }
+    //   播放走一拍：游标与世界往前一格，走到末帧就让播放这一格停下（不绕回、不越界），并且那一拍答 nullptr
+    //   —— 这一拍没有帧可交。钟在窗口手里，走哪一拍由它问，所以末帧这件事只有这一处算。
+    const TimelineFrameSample *the_playback_walks_a_beat();
     std::string state_text() const;
     const std::vector<std::string> &session_account() const { return account_; }
     const std::vector<std::string> &front_end_record() const { return record_; }
@@ -822,7 +827,7 @@ class AppSession : public mmdm::SessionMarker {
     HostFacts host_;
     std::string default_preview_;
     mmdm::HostMarker *host_marker_ = nullptr;
-    bool beat_runs_ = false;
+    bool playing_ = false;
     std::string surface_;
     std::unique_ptr<SessionBorrow> borrow_;
     std::unique_ptr<TimelineSession> session_;

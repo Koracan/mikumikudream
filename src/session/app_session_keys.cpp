@@ -151,10 +151,10 @@ AppOutcome AppSession::set_key_curve(const std::string &bone, int frame, const s
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     };
-    //   播放中整条拒绝：与骨、形态那两条手势读同一格（窗口在回车那一下把"驻留节拍在不在跑"交给会话）。
-    if (beat_runs_) {
-        return refuse(what + ": the resident playback beat is RUNNING - the frame a curve would land on is whichever"
-                             " frame the beat has walked to by then, so it is not the frame you picked (stop the beat"
+    //   播放中整条拒绝：读的是会话自己的播放那一格（与骨、形态那两条手势读同一格）。
+    if (playing_) {
+        return refuse(what + ": the PLAYBACK is RUNNING - the frame a curve would land on is whichever frame the"
+                             " playback has walked to by then, so it is not the frame you picked (stop the playback"
                              " first); NOTHING was written and the undo stack did not move");
     }
     if (session_ == nullptr || session_->scene().models.empty()) {

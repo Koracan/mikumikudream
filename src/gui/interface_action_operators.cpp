@@ -98,10 +98,10 @@ OperatorResult run_the_play(MainWindow &window, const Params &values, const std:
         return the_answer_of_the_inner_command(window.land_the_inner_answer(refusal), name);
     }
     const int from = time_view->frame();
-    time_view->play();
+    window.session().note_the_playback(true);
     for (int tick = 0; tick < ticks; ++tick)
         time_view->tick();
-    time_view->pause();
+    window.session().note_the_playback(false);
     AppOutcome outcome =
         window.session().note_playback(ticks, from, time_view->frame(), window.session().state().frame);
     const int session_frame = window.session().state().frame;
@@ -127,14 +127,14 @@ OperatorResult run_the_play_pause(MainWindow &window, const std::string &name) {
             " nothing to start or stop");
         return the_answer_of_the_inner_command(window.land_the_inner_answer(refusal), name);
     }
-    const bool was = time_view->playing();
-    time_view->toggle_play();
-    const bool now = time_view->playing();
+    //  播放这一格在会话里：算子写它，窗口在跟上那一处让钟与按钮读它。
+    const bool was = window.session().playing();
+    window.session().note_the_playback(!was);
+    const bool now = window.session().playing();
     out.ok = true;
-    out.log.assign(1, log_line(LogLevel::Ok, name + ": the resident playback beat " + (now ? "runs" : "is stopped") +
-                                                 " (it was " + (was ? "running" : "stopped") +
-                                                 "; the cursor stands on frame " + std::to_string(time_view->frame()) +
-                                                 ")"));
+    out.log.assign(1, log_line(LogLevel::Ok, name + ": the playback " + (now ? "runs" : "is stopped") + " (it was " +
+                                                 (was ? "running" : "stopped") + "; the cursor stands on frame " +
+                                                 std::to_string(time_view->frame()) + ")"));
     out.data_json = std::string("{\"surface\":\"mmdm_time_view\",\"has_window\":true,\"playing\":") +
                     (now ? "true" : "false") + ",\"was_playing\":" + (was ? "true" : "false") +
                     ",\"frame\":" + json::integer(time_view->frame()) + "}";
@@ -183,8 +183,8 @@ std::vector<Operator> interface_action_operators() {
         }));
     ops.push_back(make_a_window_operator(
         kPlayPauseOperatorName,
-        "start or stop the resident playback beat (the same thing the timeline's play button does; the beat's one"
-        " accounting line is the window's own)",
+        "start or stop the playback: one cell of the session, written here (the View menu row, the P key and the"
+        " timeline's play button all land on this one operator; the play switch writes no edit data)",
         {},
         [the_name = std::string(kPlayPauseOperatorName)](const Params &values, const InteractionContext *context) {
             return the_action_refusal(the_name, values, context);

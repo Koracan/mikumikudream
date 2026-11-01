@@ -92,6 +92,8 @@ bool GizmoSession::controller_position(const std::string &name, Vec3 *out) const
 bool GizmoSession::begin_controller_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOpResult *result) {
     if (result == nullptr)
         return false;
+    if (!the_gesture_may_begin(*result))
+        return false;
     const auto refuse = [result](const std::string &why) {
         result->error = why;
         result->ok = false;
