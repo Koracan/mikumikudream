@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 会话身上没有任何日志向量；收尾只有一条路径，读数与做不再是两条
 - [ ] 状态答案里没有账本行数这一格；同一份会话连问两次状态，答案逐字节相同
