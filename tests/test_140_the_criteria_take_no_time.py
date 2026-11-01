@@ -354,8 +354,7 @@ EXEMPT_SITES = {
     ("tests/test_122_the_beat_clock_keeps_its_schedule.py", "CEILING",
      'elif reading["schedule_lag_max_ms"] > ONE_GRID_MS:'):
         (1, "钟自己的**日程承诺**、定义型（票 06 Class 5 第 2 条的 ONE_GRID_MS 家族）：读的是产品自报的"
-            " schedule_lag_max_ms，比的是\"落后至多一格\"这条定义（超一格它按定义就该重锚到 now）。"
-            "负载相关的那条带宽上限已随票 10 搬去 benchmarks/beat_clock_hold_band.py。"),
+            " schedule_lag_max_ms，比的是\"落后至多一格\"这条定义（超一格它按定义就该重锚到 now）。"),
 }
 
 TEXT_TRAPS = (
