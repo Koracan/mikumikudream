@@ -39,7 +39,7 @@ import bone_overlay_pixels as overlay  # noqa: E402
 from door_support import door  # noqa: E402
 from control_port_support import window_environment  # noqa: E402
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
-from test_152_one_command_one_png import fixture  # noqa: E402
+from png_reading_support import fixture  # noqa: E402
 from test_161_the_menu_turns_the_display_switches import menu_rows, step_at  # noqa: E402
 from test_59_window_wiring import action_lines  # noqa: E402
 from test_70_atomic_bake_products import one_call, script_path, script_source  # noqa: E402

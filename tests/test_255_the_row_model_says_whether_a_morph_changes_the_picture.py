@@ -42,7 +42,6 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import fixture_bytes as fb  # noqa: E402
-from test_08b_fk_to_ik_snapshot import write_vmd  # noqa: E402
 from test_13_gui_shell import text_of  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 from door_support import door  # noqa: E402
@@ -188,6 +187,39 @@ def model_bytes():
     out += struct.pack("<f", 0.0) + struct.pack("<f", 0.5) + struct.pack("<B", 1)
     out += struct.pack("<i", 0)
     return bytes(out)
+
+
+def vmd_name(text):
+    return text.encode("cp932")[:15].ljust(15, b"\x00")
+
+
+def write_vmd(path, model_name, bone_keys=(), morph_keys=(), ik_keys=(), ik_visible=1):
+    out = bytearray()
+    out += b"Vocaloid Motion Data 0002".ljust(30, b"\x00")
+    out += model_name.encode("cp932")[:20].ljust(20, b"\x00")
+    out += struct.pack("<I", len(bone_keys))
+    for name, frame, position, quat in bone_keys:
+        out += vmd_name(name)
+        out += struct.pack("<I", frame)
+        out += struct.pack("<3f", *position)
+        out += struct.pack("<4f", *quat)
+        out += bytes(64)
+    out += struct.pack("<I", len(morph_keys))
+    for name, frame, weight in morph_keys:
+        out += vmd_name(name)
+        out += struct.pack("<I", frame)
+        out += struct.pack("<f", weight)
+    for _ in range(3):
+        out += struct.pack("<I", 0)
+    out += struct.pack("<I", len(ik_keys))
+    for frame, states in ik_keys:
+        out += struct.pack("<IBi", frame, ik_visible, len(states))
+        for name, enabled in states:
+            out += vmd_name(name).ljust(20, b"\x00")
+            out += struct.pack("<B", 1 if enabled else 0)
+    with open(path, "wb") as handle:
+        handle.write(bytes(out))
+    return path
 
 
 def write_model():

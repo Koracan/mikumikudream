@@ -345,9 +345,7 @@ std::string refusal_dump_bones(const SessionMarker *session, const Params &param
     const std::string format = mmdm::param_text(params, "format");
     if (!format.empty() && format != "json") {
         return std::string("dump_bones: refusing: --format '") + format +
-               "' is not one this entry writes (it writes json); '" + format +
-               "' is the headless entry's other shape, and this entry writes the shape json writes"
-               " - not one byte was written";
+               "' is not one this entry writes (it writes json) - not one byte was written";
     }
     return {};
 }

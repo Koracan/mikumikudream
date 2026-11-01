@@ -97,14 +97,6 @@ class MissingThingStillSkipsTest(unittest.TestCase):
             finally:
                 setattr(module, name, saved_call)
 
-    def test_the_binary_helpers_of_the_other_modules_accept_a_class_too(self):
-        import test_25_interleaved_tracks as t25      # noqa: E402
-        missing = os.path.join(tmp_root.tmp_dir("skip-path"), "no-such-exe.exe")
-        for helper in (t25.require_binaries,):
-            with self.assertRaises(unittest.SkipTest) as caught:
-                helper(FakeCaseForClassLevelCalls, missing)
-            self.assertIn(missing, str(caught.exception))
-
 
 class SkipCallSiteCensusTest(unittest.TestCase):
     def test_no_skip_call_site_targets_a_class_or_a_foreign_receiver(self):

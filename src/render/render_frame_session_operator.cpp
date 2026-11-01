@@ -1,4 +1,4 @@
-// render_frame 的会话那一路：会话此刻那一帧、会话的视图相机，盘上一张 PNG 出。
+// render_frame：会话此刻那一帧、会话的视图相机，盘上一张 PNG 出。
 //   它不推世界、不上传、不改那一批字节的身份，也不收帧号 / 起始帧 / 预览态 / 尺寸。
 #include "io/json_writer.h"
 #include "operators/interaction_context.h"
@@ -81,7 +81,7 @@ Operator make_render_frame_session_operator() {
         product.bytes = outcome.bytes;
         product.sha256 = outcome.sha256;
         result.outputs.push_back(product);
-        //   装配自己那几行读数原样带上（帧号 / 相机来源 / 矩阵摘要），与无头那一路同一个口径。
+        //   装配自己那几行读数原样带上（帧号 / 相机来源 / 矩阵摘要）。
         for (const std::string &line : assembly.scene.log)
             result.log.push_back(line);
         //   画这一帧时画不出来的那几张贴图（每材质一行，带材质名、路径与原因）原样进答案。

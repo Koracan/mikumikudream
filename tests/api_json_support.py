@@ -27,7 +27,6 @@ from test_27_invalid_params_exit_code import global_help_operators  # noqa: E402
 from test_27_invalid_params_exit_code import help_param_rows  # noqa: E402
 from test_27_invalid_params_exit_code import help_param_table  # noqa: E402
 from test_27_invalid_params_exit_code import usage_flags  # noqa: E402
-from test_83_operator_declarations import run_unit  # noqa: E402
 
 # 判据不从机器那半 import：NotJudged 从这里抛，机器那半自己 import 来接
 from not_judged import NotJudged  # noqa: E402

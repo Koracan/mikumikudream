@@ -36,7 +36,6 @@ import hashing       # noqa: E402
 
 from test_27_invalid_params_exit_code import global_help_operators  # noqa: E402
 from test_27_invalid_params_exit_code import help_param_table  # noqa: E402
-from test_83_operator_declarations import run_unit  # noqa: E402
 
 import tmp_root
 
