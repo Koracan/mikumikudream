@@ -33,9 +33,7 @@ MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 
 STEP = re.compile(
     r"^\[STEP\] window op (?P<index>\d+) (?P<rest>.*?) ok=(?P<ok>[01]) status=(?P<status>\S+) "
-    r"action=(?P<action>\S+) command=(?P<command>\S+) account_delta=(?P<account_delta>-?\d+) "
-    r"account_lines=(?P<account_lines>\d+) record_delta=(?P<record_delta>-?\d+) "
-    r"record_lines=(?P<record_lines>\d+) .*? state=(?P<state>.*?) upload_error=.*? message=(?P<message>.*)$")
+    r"action=(?P<action>\S+) command=(?P<command>\S+) .*? state=(?P<state>.*?) upload_error=.*? message=(?P<message>.*)$")
 CONSOLE_LINE = re.compile(
     r"^\[CONSOLE\] window op (?P<index>\d+) found=(?P<found>[01]) visible=(?P<visible>[01]) "
     r"executions=(?P<executions>-?\d+) text=(?P<text>.*)$")
@@ -529,9 +527,6 @@ class TheMissingWindowIsRefusedByNameTest(unittest.TestCase):
 
     def test_the_refusal_did_nothing(self):
         line = self.refused_row()
-        self.assertEqual(line["account_delta"], "0",
-                         "the missing-window refusal touched the session account: %s" % fold(line["message"]))
-        self.assertEqual(line["record_delta"], "1", fold(line["message"]))
         earlier = [row for row in step_rows(self.proc) if row["index"] < line["index"]]
         if not earlier:
             raise AssertionError("this run printed no step before the refused one, so 'the refusal changed"
@@ -556,8 +551,8 @@ class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
              "mmdm.invoke_operator('undo')['data']",
              "print(\"UNDO\", state()[\"undo_depth\"], state()[\"undo_cursor\"])",
              "print(\"DATA\", type(state()).__name__, mmdm.invoke_operator('set_frame', frame=3)['data'][\"frame\"])",
-             "print(\"ACCOUNT\", type(state()[\"account_lines\"]).__name__, "
-               "      state()[\"account_lines\"])", ""]
+             "print(\"CHANGES\", type(state()[\"changes\"]).__name__, "
+               "      state()[\"changes\"])", ""]
 
     @classmethod
     def setUpClass(cls):
@@ -565,16 +560,16 @@ class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
         cls.proc = run_gui(SCRIPT_ENTRY, "--script", cls.script,
                            "--model", MODEL, "--motion", MOTION)
 
-    def test_a_session_action_hands_data_back_and_the_account_count_is_a_number(self):
+    def test_a_session_action_hands_data_back_and_the_change_count_is_a_number(self):
         self.assertIn("DATA dict 3", self.proc.stdout,
                       "a session action did not hand data back (or the mutating action's own return"
                       " is not the state after it ran): %s" % text_of(self.proc))
-        found = re.search(r"^ACCOUNT int (\d+)$", self.proc.stdout, re.M)
-        self.assertIsNotNone(found, "the account count is not a whole number on the script-entry side: %s"
+        found = re.search(r"^CHANGES int (\d+)$", self.proc.stdout, re.M)
+        self.assertIsNotNone(found, "the change count is not a whole number on the script-entry side: %s"
                              % text_of(self.proc))
         self.assertGreater(int(found.group(1)), 0,
-                           "the account this script-entry run filled holds no line at all: %s"
-                           % text_of(self.proc))
+                           "this script-entry run moved the session not once, and every one of its commands"
+                           " moved it: %s" % text_of(self.proc))
 
     def test_the_session_source_group_really_had_an_effect(self):
         #   读的是探针最后那一格会话状态（产品自己的读数），不是那句散文：动作装进去了就是 load_end > 0。
@@ -621,17 +616,17 @@ class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
 
     def test_a_refusal_caught_inside_the_script_still_left_the_session_alone(self):
         lines = ["import mmdm", "def state():", "    return mmdm.invoke_operator('state')['data']",
-                 "before = state()['account_lines']", "try:",
+                 "before = state()['changes']", "try:",
                  "    mmdm.invoke_operator('window')['data']", "    print('WINDOW', 'no refusal')",
                  "except mmdm.ContextRefusedError as exc:", "    print('REFUSED', exc.exit_code)",
-                 "after = state()['account_lines']", "print('LOG_DELTA', after - before)", ""]
+                 "after = state()['changes']", "print('LOG_DELTA', after - before)", ""]
         script = script_path("ask-window-caught.py", "\n".join(lines))
         proc = run_gui(SCRIPT_ENTRY, "--script", script, "--model", MODEL, "--motion", MOTION)
         self.assertEqual(proc.returncode, 0, "the script caught the refusal itself => that run passes (rc=0): %s"
                          % text_of(proc))
         self.assertIn("REFUSED 2", proc.stdout, text_of(proc))
         self.assertIn("LOG_DELTA 0", proc.stdout,
-                      "the refusal grew the session account (a refusal = nothing was done): %s" % text_of(proc))
+                      "the refusal moved the session (a refusal = nothing was done): %s" % text_of(proc))
 
 
 

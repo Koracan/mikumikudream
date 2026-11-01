@@ -101,7 +101,7 @@ mmdm::SessionStateCells filled_cells() {
     cells.current_model.index = 3;
     cells.model_identity = "#4";
     cells.bones = 206;
-    cells.account_lines = 42;
+    cells.changes = 42;
     cells.from_project = true;
     cells.project_path = "assets/probe.mmdm.json";
     cells.profile = "builtin-mmd";

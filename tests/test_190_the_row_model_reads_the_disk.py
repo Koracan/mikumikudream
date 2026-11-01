@@ -299,13 +299,12 @@ class TheRowModelReadsTheDiskTest(unittest.TestCase):
                          " is a derived reading, so it has to be byte-identical")
         self.assertGreater(len(first), 100, "the data block is too short to be the row model: %r" % first[:120])
 
-    def test_a_read_writes_not_one_accounting_line(self):
-        before = (self.account_before.get("data") or {}).get("account_lines")
-        after = (self.account_after.get("data") or {}).get("account_lines")
+    def test_a_read_moves_the_session_not(self):
+        before = (self.account_before.get("data") or {}).get("changes")
+        after = (self.account_after.get("data") or {}).get("changes")
         self.assertIsNotNone(before)
         self.assertEqual(before, after,
-                         "the three reads wrote accounting lines: account_lines went %r -> %r"
-                         % (before, after))
+                         "the three reads moved the session: changes went %r -> %r" % (before, after))
 
     def test_a_row_identity_selects_that_row_with_no_window_at_all(self):
         selected = entry_answer(self.port, "select_row", {"row": "bone:2"})

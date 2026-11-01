@@ -74,7 +74,7 @@ CURRENT_MODEL_CELLS = ("model_index", "model_identity", "model_path", "motion_pa
 MODEL_FREE_CELLS = ("surface", "has_session", "frame", "world_frame", "start_frame", "end_frame", "load_end",
                     "undo_depth",
                     "undo_cursor", "from_project", "profile", "profile_origin", "substeps", "step_seconds",
-                    "physics", "preview", "dirty", "render_device", "account_lines", "selected_bone",
+                    "physics", "preview", "dirty", "render_device", "selected_bone",
                     "selected_bones", "selected_morphs", "selected_morph", "gesture_bones", "candidate_poses",
                     "gesture_morphs", "candidate_morphs")
 

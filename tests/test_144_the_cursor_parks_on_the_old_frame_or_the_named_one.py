@@ -32,9 +32,8 @@ TMP = tmp_root.tmp_dir("t144-the-cursor-parks")
 #   这一条不住在 test_66 里：那一份按单 token 标签读，而它的读者是那一族自己的方言串（改它不在本票里）。
 STEP = re.compile(
     r"^\[STEP\] window op (?P<index>[0-9]+) (?P<op>.*?) ok=(?P<ok>[01]) status=(?P<status>[^ ]+) "
-    r"action=(?P<action>[^ ]+) command=(?P<command>[^ ]+) account_delta=(?P<account_delta>-?[0-9]+) "
-    r"account_lines=(?P<account_lines>[0-9]+) record_delta=(?P<record_delta>-?[0-9]+) "
-    r"record_lines=(?P<record_lines>[0-9]+) upload=(?P<upload>[^ ]+) viewport=(?P<viewport>[^ ]+) "
+    r"action=(?P<action>[^ ]+) command=(?P<command>[^ ]+) upload=(?P<upload>[^ ]+) "
+    r"viewport=(?P<viewport>[^ ]+) "
     r"upload_vertices=(?P<upload_vertices>[0-9]+) upload_indices=(?P<upload_indices>[0-9]+) "
     r"upload_frame=(?P<upload_frame>-?[0-9]+) state=(?P<state>.*?) "
     r"upload_error=(?P<upload_error>.*?) message=(?P<message>.*)$")

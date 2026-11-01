@@ -290,8 +290,7 @@ class TheSceneTakesOneMoreModel(unittest.TestCase):
         self.assertFalse(os.path.isfile(missing), "the refused append wrote %r" % (missing,))
         after = self.state(port)
         # 一次被拒的调用照旧落一行账（每一条动作恰好一行），其余每一格都不许动。
-        self.assertEqual(dict((name, value) for name, value in after.items() if name != "account_lines"),
-                         dict((name, value) for name, value in before.items() if name != "account_lines"),
+        self.assertEqual(after, before,
                          "a refused append changed the session's own reading: %r -> %r" % (before, after))
         refused_after = self.save(port, "refused-after")
         self.assertEqual(read_bytes(refused_after), read_bytes(refused_path),

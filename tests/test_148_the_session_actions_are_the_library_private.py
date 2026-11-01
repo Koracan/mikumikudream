@@ -58,8 +58,6 @@ ALLOWED_FACE = (
         "session_.preview_cell();",
         "session_.profile_choice();",
         "session_.export_in_progress();",
-        "session_.session_account();",
-        "session_.front_end_record();",
         "session_.last_write_back();",
         "session_.carried_evidence();",
         "session_.project_path();",

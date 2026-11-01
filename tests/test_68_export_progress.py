@@ -289,9 +289,6 @@ def cancel_reading(proc, index, target, before_state):
         "ok": step["ok"],
         "status": step["status"],
         "message": step["message"],
-        "accounting_lines": int(step["account_delta"]) + int(step["record_delta"]),
-        "account_delta": int(step["account_delta"]),
-        "record_delta": int(step["record_delta"]),
         "state": step["state_fields"],
         "before": before_state,
         "progress": progress_of(proc, index),
@@ -369,18 +366,6 @@ def cancel_verdict(reading, target_sha_before, target_existed):
         problems.append("the undo stack moved (depth %s->%s cursor %s->%s): a cancelled export must not leave a half undo point"
                         % (reading["before"].get("undo_depth"), reading["state"].get("undo_depth"),
                            reading["before"].get("undo_cursor"), reading["state"].get("undo_cursor")))
-    #   这次导出自己那一行落在哪一册，由它做没做成说：写成了就是会话的一条动作（会话账本那一行），被取消则
-    #   对会话一件事都没做（前台账本那一行）。取消控件那一下是另一次调用，它按"一次动作一行"落在会话账本里，
-    #   所以被取消的那一跑的会话账本比导出自己那一行多这一行 —— 少的正是取消那一下没有名字、或者导出自己
-    #   多写一行。
-    wanted = {"account": 1, "record": 1} if reading["ok"] != "1" else {"account": 1, "record": 0}
-    if (reading["account_delta"], reading["record_delta"]) != (wanted["account"], wanted["record"]):
-        problems.append("this op left %d session-account line(s) and %d front-end line(s) (expected %d and %d: %s)"
-                        % (reading["account_delta"], reading["record_delta"], wanted["account"], wanted["record"],
-                           "this export wrote a product, so its one line is the session's own" if reading["ok"] == "1"
-                           else "a cancelled export did nothing to the session, so its one line is in the front end,"
-                                " and the cancel control that stopped it is its own call, which names itself in the"
-                                " session's account"))
     return {"ok": not problems, "why": "; ".join(problems)}
 
 
@@ -433,12 +418,6 @@ class ProgressIsRealTest(unittest.TestCase):
         print("[T68] cancel: the outcome says %r, the progress cell says %r, the control says %r"
               % (CANCEL_OUTCOME, catalog_text(CANCEL_KEY), catalog_text(CANCEL_BUTTON_KEY)))
 
-    def test_the_progress_is_not_a_command(self):
-        step = step_of(self.proc)
-        self.assertEqual(int(step["account_delta"]) + int(step["record_delta"]), 1,
-                         "the export wrote more than one accounting line (did the progress become a command?): %s" % step["raw"])
-        self.assertEqual(step["account_delta"], "1",
-                         "this export wrote no session-account line (an export is a session action): %s" % step["raw"])
 
 
 class LongRealBakeStaysResponsiveTest(unittest.TestCase):

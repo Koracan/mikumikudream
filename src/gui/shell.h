@@ -140,14 +140,7 @@ class MainWindow : public QMainWindow {
     bool a_doing_call_ran_inside() const { return a_doing_call_ran_inside_; }
     void note_a_doing_call_ran_inside() { a_doing_call_ran_inside_ = true; }
     void forget_a_doing_call_ran_inside() { a_doing_call_ran_inside_ = false; }
-    //   这一次最外层调用期间，它自己那些内层调用一共落了几行账：与上面那一格同住，因为两格说的是同一件事
-    //   （最外层是哪一个，以及它自己到底落了几行）。内层调用走的是这扇窗口的另一个账本，按实例记会把它的
-    //   那一行记到最外层头上。
-    long long the_lines_its_inner_calls_landed() const { return inner_call_lines_; }
-    void note_the_lines_an_inner_call_landed(long long lines) { inner_call_lines_ += lines; }
-    void forget_the_lines_its_inner_calls_landed() { inner_call_lines_ = 0; }
     int call_depth_ = 0;
-    long long inner_call_lines_ = 0;
 
     void set_control_port_text(const QString &text);
     QString control_port_text() const;

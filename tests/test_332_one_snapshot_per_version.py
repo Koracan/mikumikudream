@@ -160,7 +160,7 @@ class TheOneSnapshotPerVersionTest(unittest.TestCase):
         second = self.step_named("a second state read")
         problems = no_snapshot_problems(first["calls"], "a state read after the door")
         problems += no_snapshot_problems(second["calls"], "a second state read")
-        for cell in ("selected_bone", "selected_morph", "dirty", "account_lines", "frame", "preview",
+        for cell in ("selected_bone", "selected_morph", "dirty", "changes", "frame", "preview",
                      "undo_depth", "undo_cursor", "model_name"):
             if first["state"].get(cell) != second["state"].get(cell):
                 problems.append("the two reads of one version disagree on %r (%r / %r)"

@@ -57,9 +57,8 @@ INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_TIMELINE_TIME_BASE",
 # [STEP] 里那一格是"这一次输入怎么写的"：--op 那条路交一个动词串，脚本那条路交算子名加参数（可能带空格）。
 STEP = re.compile(
     r"^\[STEP\] window op (?P<index>[0-9]+) (?P<op>.+?) ok=(?P<ok>[01]) status=(?P<status>[^ ]+) "
-    r"action=(?P<action>[^ ]+) command=(?P<command>[^ ]+) account_delta=(?P<account_delta>-?[0-9]+) "
-    r"account_lines=(?P<account_lines>[0-9]+) record_delta=(?P<record_delta>-?[0-9]+) "
-    r"record_lines=(?P<record_lines>[0-9]+) upload=(?P<upload>[^ ]+) viewport=(?P<viewport>[^ ]+) "
+    r"action=(?P<action>[^ ]+) command=(?P<command>[^ ]+) upload=(?P<upload>[^ ]+) "
+    r"viewport=(?P<viewport>[^ ]+) "
     r"upload_vertices=(?P<upload_vertices>[0-9]+) upload_indices=(?P<upload_indices>[0-9]+) "
     r"upload_frame=(?P<upload_frame>-?[0-9]+) state=(?P<state>.*?) "
     r"upload_error=(?P<upload_error>.*?) message=(?P<message>.*)$")
@@ -380,10 +379,6 @@ class ProbeCase(unittest.TestCase):
         px = pixels_lines(proc).get(index)
         self.assertIsNotNone(px, "op #%d is missing its [PIXELS] line (one of the two newer evidence lines):\n%s"
                              % (index, blob))
-        self.assertEqual(int(step["account_delta"]) + int(step["record_delta"]), 1,
-                         "op '%s' wrote %s session-account line(s) and %s front-end-record line(s) (expected"
-                         " exactly ONE line altogether) - was this one not wired to the session?:\n%s"
-                         % (step["op"], step["account_delta"], step["record_delta"], step["raw"]))
         self.assertEqual(step["ok"], "1" if ok else "0", step["raw"])
         if status is not None:
             self.assertEqual(step["status"], status, step["raw"])

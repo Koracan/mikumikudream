@@ -75,7 +75,6 @@ struct UiAskAnswer {
 class SessionAccess {
   public:
     virtual ~SessionAccess() = default;
-    virtual std::vector<std::string> session_account() const = 0;
 
     virtual void borrow_interaction_context(const std::string &operator_name, InteractionContext *context) = 0;
 
@@ -139,10 +138,6 @@ struct ScriptReport {
     //  这一跑里至少有一条声明写回编辑数据的算子真的改了数据（模块入口那一处落，判据是那条声明与答案里的
     //  changed_edit_data）：脚本自己改过会话，跑完之后会话必须重算一次派生格；被拒绝的那一次什么都不算。
     bool wrote_edits = false;
-
-    std::size_t account_before = 0;
-    std::size_t account_after = 0;
-    std::vector<std::string> account_lines;
 };
 
 struct ScriptRecordLine {

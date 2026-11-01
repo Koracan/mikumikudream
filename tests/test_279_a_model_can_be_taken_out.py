@@ -556,8 +556,7 @@ class AModelCanBeTakenOut(unittest.TestCase):
         self.assertFalse(not_a_name["ok"], "a value that is not a model identity was accepted: %r"
                          % (not_a_name.get("text"),))
         after = self.state(port)
-        self.assertEqual(dict((name, value) for name, value in after.items() if name != "account_lines"),
-                         dict((name, value) for name, value in before.items() if name != "account_lines"),
+        self.assertEqual(after, before,
                          "a refused take-out changed the session's own reading: %r -> %r" % (before, after))
         self.assertEqual(read_bytes(self.save(port, "refused-after")), read_bytes(baseline),
                          "a refused take-out wrote something into the document")

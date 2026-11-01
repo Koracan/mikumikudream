@@ -58,7 +58,7 @@ std::string describe_state(const AppState &state) {
     text += " selected_bone=" + std::to_string(state.selected_bone);
     text += " selected_name=" + quote(state.selected_bone_name);
     text += " bones=" + std::to_string(state.bones);
-    text += " account_lines=" + std::to_string(state.account_lines);
+    text += " changes=" + std::to_string(state.changes);
     //   没有当前模型时这三格读 "-"：0 不冒充"没有"。
     text += " model=" + (state.current_model.present ? quote(state.model_name) : std::string("-"));
     text +=
@@ -616,7 +616,6 @@ AppSession::AppStateStamp AppSession::the_state_stamp() const {
     stamp.has_session = session_ != nullptr;
     stamp.session_generation = session_generation_;
     stamp.save_point = save_point_edit_version_;
-    stamp.account_lines = account_.size();
     if (session_ != nullptr) {
         const TimelineSession &live = *session_;
         stamp.models = live.scene().models.size();
@@ -641,7 +640,7 @@ AppSession::AppStateStamp AppSession::the_state_stamp() const {
 
 bool AppSession::the_held_state_still_answers() const {
     const AppStateStamp &held = held_state_stamp_;
-    if (held.account_lines != account_.size() || held.save_point != save_point_edit_version_)
+    if (held.save_point != save_point_edit_version_)
         return false;
     if (held.session_generation != session_generation_ || held.preview != preview_ ||
         held.render_device != render_device_ || held.project_path != project_path_ ||
@@ -662,15 +661,10 @@ bool AppSession::the_held_state_still_answers() const {
 
 void AppSession::hold_the_state(AppState snapshot) const {
     held_state_stamp_ = the_state_stamp();
+    ++changes_;
+    snapshot.changes = changes_;
     held_state_ = std::move(snapshot);
     held_state_holds_ = true;
-}
-
-void AppSession::note_the_account_line_this_call_wrote() const {
-    if (!held_state_holds_)
-        return;
-    held_state_stamp_.account_lines = account_.size();
-    held_state_.account_lines = account_.size();
 }
 
 AppState AppSession::state() const {
@@ -685,7 +679,6 @@ AppState AppSession::state() const {
 
 AppState AppSession::make_the_state() const {
     AppState state;
-    state.account_lines = account_.size();
     state.selected_bone = selected_bone_index();
     state.selected_bone_name = selected_bone_name();
     state.selected_bones = selected_bone_names();
@@ -782,37 +775,10 @@ std::vector<std::string> AppSession::candidate_morph_names() const {
 
 std::string AppSession::state_text() const { return describe_state(state()); }
 
-namespace {
-
-bool the_session_is_the_one_it_acts_on(const AppOutcome &outcome) {
-    if (!outcome.ok)
-        return false;
-    const mmdm::SessionDecl *row = mmdm::find_session_decl(outcome.command);
-    if (row != nullptr) {
-        return row->kind == mmdm::SessionDeclKind::Action;
-    }
-    static const char *const kAlsoOnTheSession[] = {"grab_viewport", "drag_viewport", "open_request"};
-    for (const char *command : kAlsoOnTheSession) {
-        if (outcome.command == command)
-            return true;
-    }
-    return false;
-}
-
-}
-
-namespace {}
-
-AppOutcome AppSession::finish(AppOutcome outcome, TheCallWrites it_writes) {
-    const auto compose = [&outcome]() {
-        return std::string(outcome.ok ? "[OK]" : "[FAIL]") + " " + outcome.command + ": " + outcome.message + " | " +
-               describe_state(outcome.state);
-    };
+AppOutcome AppSession::finish(AppOutcome outcome) {
     outcome.state = state();
-    outcome.log_line = compose();
-    if (it_writes == TheCallWrites::OneLine)
-        (the_session_is_the_one_it_acts_on(outcome) ? account_ : record_).push_back(outcome.log_line);
-    note_the_account_line_this_call_wrote();
+    outcome.log_line = std::string(outcome.ok ? "[OK]" : "[FAIL]") + " " + outcome.command + ": " + outcome.message +
+                       " | " + describe_state(outcome.state);
     carried_.generation += 1;
     carried_.notes = outcome.notes;
     carried_.product_summary = outcome.product_summary;

@@ -110,7 +110,8 @@ struct AppState {
     //   同一组的形态下标（窗口那一侧的行身份读它；不进机读状态）。
     std::vector<int> selected_morph_indices;
     std::size_t bones = 0;
-    std::size_t account_lines = 0;
+    //   这一份状态是第几次算出来的：会话改一次长一格，读一次不动。手里那一份过没过期靠它判。
+    long long changes = 0;
     bool from_project = false;
     std::string project_path;
     std::string profile;
@@ -520,8 +521,7 @@ class AppSession : public mmdm::SessionMarker {
     //   那两条是会话操作（声明表里 move_camera / toggle_panel 两行的实现），已经搬到私有那一侧。
     AppOutcome navigate_view(const ViewNavigationEvent &event, const std::string &action = std::string());
     AppOutcome note_refusal(const std::string &command, const std::string &action, const std::string &message);
-    //   一条借了会话写回编辑数据的算子（motion_set_key / motion_delete_key / motion_restore_record /
-    //   ik_takeover / set_language）没有别的地方落账：会话自己记下这一行，判词才有东西可数。
+    //   一条由界面层转手过来的算子走这一句收尾：它的答案说的是这一次调用做了什么。
     void note_what_this_call_did(const std::string &command, const mmdm::OperatorResult &answer) override;
     AppOutcome note_bone_pixel(int bone, const std::string &action = std::string());
     AppOutcome note_help_usage(const std::string &action = std::string());
@@ -577,8 +577,6 @@ class AppSession : public mmdm::SessionMarker {
     //   —— 这一拍没有帧可交。钟在窗口手里，走哪一拍由它问，所以末帧这件事只有这一处算。
     const TimelineFrameSample *the_playback_walks_a_beat();
     std::string state_text() const;
-    const std::vector<std::string> &session_account() const { return account_; }
-    const std::vector<std::string> &front_end_record() const { return record_; }
     AppViewFlags views() const { return views_; }
     //   三个显示开关的读法（不进状态那几格）。
     const cpu_render::DisplayOptions &display_options() const { return display_; }
@@ -723,12 +721,8 @@ class AppSession : public mmdm::SessionMarker {
                               const std::string &action = std::string());
 
     AppOutcome begin(const char *command, const std::string &action) const;
-    //   一次调用落几行账：做一次恰好一行，读一次一行都不写。判词在窗口那一处唯一的算子调用点上数它，
-    //   这里只是把那一格落下去；缺省是"落一行"，因为落账的是动作，漏写一格的动作会当场被那一处拒绝。
-    enum class TheCallWrites { OneLine, NoLine };
-    AppOutcome finish(AppOutcome outcome, TheCallWrites it_writes = TheCallWrites::OneLine);
-    //   读数那几条算子自己那一句：它把此刻的读数交出去，一行账都不写。
-    AppOutcome finish_a_reading(AppOutcome outcome) { return finish(std::move(outcome), TheCallWrites::NoLine); }
+    //   收尾只有一条路径：读数与做一样从这里出去，这一次调用说了什么写在答案里，会话不记。
+    AppOutcome finish(AppOutcome outcome);
     FileDialogResult ask_for_a_path(const FileDialogRequest &request);
     AppOutcome undo_or_redo(bool undo_direction, const std::string &action);
     bool reload_with_profile(const std::string &profile, std::string *error);
@@ -788,12 +782,11 @@ class AppSession : public mmdm::SessionMarker {
     std::vector<std::string> the_morph_names_of(const std::vector<int> &indices) const;
 
     //   这份状态快照由哪几个号做出来：每一格都是它那个主人已有的版本号（谁推进、谁读都写在那个人身上），
-    //   所以这里不另立第二个计数器。保存点与账行数是会话自己那两格，它们一改，下一次状态就是新的一份。
+    //   所以这里不另立第二个计数器。保存点是会话自己那一格，它一改，下一次状态就是新的一份。
     struct AppStateStamp {
         bool has_session = false;
         long long session_generation = 0;
         long long save_point = 0;
-        std::size_t account_lines = 0;
         std::size_t models = 0;
         long long edit_version = 0;
         long long session_sequence = 0;
@@ -815,8 +808,6 @@ class AppSession : public mmdm::SessionMarker {
     bool the_held_state_still_answers() const;
     AppState make_the_state() const;
     void hold_the_state(AppState snapshot) const;
-    //   这一次调用刚写下的一行账就是它自己那一格：快照上那一格跟着长一格，下一次读者读到的是新值。
-    void note_the_account_line_this_call_wrote() const;
 
     const std::string &the_sessions_default_preview() const { return default_preview_; }
     //   会话在哪一份预览里只有这一处写：格子与世界的起点一起落，世界由 switch_preview 告知（它唯一那扇门）。
@@ -867,8 +858,8 @@ class AppSession : public mmdm::SessionMarker {
     bool bones_ = false;
     std::string last_error_;
     FileDialogAnswers dialogs_;
-    std::vector<std::string> account_;
-    std::vector<std::string> record_;
+    //   这一份状态算过几次：只有真的重算一格才长，读一次不动，所以它是单调的改动计数。
+    mutable long long changes_ = 0;
     mutable AppState held_state_;
     mutable AppStateStamp held_state_stamp_;
     mutable bool held_state_holds_ = false;

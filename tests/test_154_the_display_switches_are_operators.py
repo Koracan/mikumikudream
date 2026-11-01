@@ -257,15 +257,4 @@ class TheSwitchesOnTheSessionTest(unittest.TestCase):
         #   一条也没往栈里加——由上面那一条格子对格子地判（before / after 两格必须相同）。重新立的条件：
         #   开场那几次调用重新变成不留撤销项的装载，或产品自报"这一次调用有没有动撤销栈"。
 
-    def test_the_session_account_gained_one_line_per_press(self):
-        presses = [answer for answer, _expected in self.presses.values() if answer.get("exit_code") == 0]
-        before = self.state_before.get("account_lines")
-        after = self.state_after.get("account_lines")
-        self.assertIsInstance(before, int, fold(json.dumps(self.state_before)))
-        self.assertIsInstance(after, int, fold(json.dumps(self.state_after)))
-        self.assertEqual(after - before, len(presses),
-                         "the session account went from %r to %r over %d press(es): every press writes"
-                         " exactly one line, and the two refusals write none"
-                         % (before, after, len(presses)))
-
 

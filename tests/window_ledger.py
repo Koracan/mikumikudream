@@ -85,15 +85,6 @@ WINDOW_COLD_START_BUDGETS = {
         " have to be read in their own processes, and the names that live in the interface layer (set_language,"
         " the input operators) are only in the table of the program that links that layer"),
     "test_124_session_actions_are_operators": (3, "the session actions as operators: one window for the script entry (the mmdm module builds the interaction context out of that session binding), one offscreen control port that answers run_operator for a session action, refuses the two window actions by name, and answers the execute path, and one machine-readable exit of that same window program: which operators that version has is a link-time fact, so the window version's own operator table is only readable inside it, and this criterion compares it with the command line one operator by operator (ticket 02 moved the window actions out of the session declaration table and into that layer's own list)"),
-    "test_126_the_account_and_the_front_end_record": (4, "the two accounts: three windows, no machine-readable exit (ticket 07 removed the --api-json launch: whether a call is a reading or a doing is the product's own verdict, not this module's). ONE window probe drives one script of"
-        " calls (the session-semantic triggers, the window's own ones, and one refused one) and reads each call's"
-        " account/record deltas, the summary counts and the status bar cell off that single run; ONE offscreen"
-        " control port answers run_script (the account's slice in the run answer, and the count cell read through"
-        " the state operator) and one run_operator for that count; and ONE window probe drives the host face's own"
-        " fifteen calls (the six view-state ones and the nine bookkeeping ones, ticket 06) - a different script"
-        " cannot share the first probe's window (that run has to stay the green string of triggers, and its"
-        " counter is one line per call), so it is one launch of its own. Every counter-proof of this module is"
-        " arithmetic over those readings and starts no window at all"),
     "test_127_the_answer_says_it_refused": (4, "the answer's refusal cell: four launches, and no two of them"
         " can share a window. ONE offscreen control port reads the whole string (a script opens the session,"
         " the same five refusals run on the operator face and on the old face, the port's run_operator"
@@ -480,14 +471,6 @@ WINDOW_COLD_START_BUDGETS = {
         " one; the entry help is one; and the arm that names the refused operator is the same run as that refusal. The"
         " two-arm comparison against the frozen build used to cost two more: it is a one-off acceptance, read once and"
         " recorded in the ticket and the ADR, not a test"),
-    "test_183_a_call_is_a_reading_or_a_doing": (2, "TWO launches of the window program, and they cannot share"
-        " another: ONE machine-readable exit (the per-operator reading cell is a link-time fact, so it is only"
-        " readable inside the program that has the interface layer's operators), and ONE offscreen python entry"
-        " that calls every parameterless invoke operator once and prints each call's own conclusion together with"
-        " the session account's own count before and after it. The third launch carried the two counter-proof"
-        " injections; both of those injections are gone from the product (ticket 02/03), so the launch went with"
-        " them. 2 is what the worker's own counter reads: every counter-proof of that module is arithmetic over"
-        " readings the worker builds itself"),
     "test_193_the_ik_graph_comes_from_the_model": (1, "ONE launch of the window program, and it cannot be"
         " shared with anything: the whole window route is one offscreen python entry that presses the menu row,"
         " grabs an IK handle on the viewport's own pixels and saves project files between the steps, so every"
@@ -526,10 +509,6 @@ WINDOW_COLD_START_BUDGETS = {
         " whole string (the table reading, the keyboard handed to the structure view once, and every press after"
         " it); what it judges is one live widget's key route and the one gesture entry those keys land on, and a"
         " host without a window has neither a focus nor a key route"),
-    "test_252_the_line_a_call_lands_is_its_own": (1, "the books: ONE offscreen window carries the whole string"
-        " (the two steps that settle a held number and the three plain steps after them); what it judges is which"
-        " accounting book grew when one call ran another one inside itself, and a host without a window has neither"
-        " a session account nor a front-end record"),
     "test_251_the_window_hands_the_keyboard_to_a_widget": (2, "the hand-over: TWO offscreen windows, and neither"
         " can share the other's. ONE carries the whole string (the keyboard handed to the structure view and to"
         " the viewport, the two names it cannot go to, the session state on both sides of them, and the two"
@@ -869,8 +848,8 @@ WINDOWLESS_HOST_MODULES = {
         " then the same reading twice, then one more read. Every cell it compares is that answer's own data"
         " block (row identities, order, levels, parents and keyed frames) against the bytes of"
         " assets/fixtures/structure-groups.pmx / .vmd, which the module parses itself with"
-        " tests/fixture_bytes.py; the 'a reading writes not one accounting line' arm reads the session's own"
-        " account_lines before and after those reads. A host with no window serves run_operator on its own"
+        " tests/fixture_bytes.py; the 'a read moves the session not' arm reads the session's own change count"
+        " before and after those reads. A host with no window serves run_operator on its own"
         " session (the launch is one mmdm.exe, which does not link Qt) and the row model is derived from the"
         " scene, not from any widget: the reading is the same bytes one host over, and the point that it needs"
         " no window is exactly what this module is here to judge",
@@ -1045,7 +1024,6 @@ WINDOW_HOST_REASONS = {
         " on is that window's own answer), and one machine-readable exit of the same program (the operator table"
         " is a link-time fact, so the interface layer's names are only readable inside the exe that links it)",
     "test_124_session_actions_are_operators": "[window-run] three launches: the window program's script entry (the mmdm module builds the interaction context out of that session binding), one offscreen window of that same program whose port refuses the two window actions by name, and its own machine-readable exit. What is judged is what that program's own operator face answers, not a host question; and the operator table itself exists only inside each front end (which of them has the window actions is a link-time fact), so the two exits have to be read in their own processes",
-    "test_126_the_account_and_the_front_end_record": "[window-run] three launches: one window probe drives the script and reads the live status-bar cell (the account and record deltas, the summary counts), one offscreen window of that same program whose port answers run_script (the account's slice in the run answer) and one run_operator for the count, and one more window probe drives the host face's own fifteen calls (the six view-state ones and the nine bookkeeping ones, ticket 06) - those columns are read off the probe's own call-by-call cells, which only that program prints, and that script cannot be folded into the first probe (it has to stay the green string whose counter is one line per call). Every counter-proof of this module is arithmetic over those readings and starts no window at all",
     "test_127_the_answer_says_it_refused": "[window-run] four launches and no two of them can share a window: one offscreen window of that program runs the whole string as scripts, two arms are the same program started with $MMDM_OPERATOR_ANSWER_REFUSAL (read once when the process starts, so each value needs a launch of its own), and the fourth is its script entry, whose refusal escapes as the process code - a process code is only readable from an entry of its own",
     "test_128_two_python_exports": "[window-run] five mmdm_gui.exe launches (the machine-readable exit, the script entry in a working directory, the same exit again under a platform name Qt cannot initialise, and one that really does build a window): the object under test is the window program's python export",
     "test_130_quit_with_save_prompt": "[window-run] the quit prompt is a modal inside a real window and the menu row is what triggers the built-in script: each of the eight launches reads one step of that one session's own history",
@@ -1284,10 +1262,6 @@ WINDOW_HOST_REASONS = {
         " axis keys reach the window's own key table and the one gesture entry they name, and what the session"
         " does with them. A host with no window has no focus widget and no key route at all. ONE launch carries"
         " the table reading and every press",
-    "test_252_the_line_a_call_lands_is_its_own": "[window-run] the object under test is the window's two books"
-        " (the session's account and the front-end record) and which of them a call's own line lands in: the"
-        " 'outermost call' and 'how many lines its inner calls landed' are cells of one live window. A host with no"
-        " window keeps no such books. ONE launch carries the two settling steps and the three plain ones",
     "test_251_the_window_hands_the_keyboard_to_a_widget": "[window-run] the object under test is the window's"
         " own focus cell: which widget really holds the keyboard after the hand-over (read back from the widget"
         " tree), what a name it does not know or a widget that cannot take it answers, and what a window started"
@@ -1350,12 +1324,6 @@ WINDOW_HOST_REASONS = {
         " with no window serves none of it: it has no entry table, no live widgets to read those four lines from"
         " and no python exit bound to a window. 5 launches: one by the removed entry name, one --help (the entry"
         " list), the two refusal arms, and the one run the four reading criteria read",
-    "test_183_a_call_is_a_reading_or_a_doing": "[window-run] the object under test is the window program's"
-        " one operator call point: a call is judged there (a reading writes not one accounting line, a doing"
-        " writes exactly one), and that point sits in the program that has the interface layer. The reading"
-        " cell itself is also that program's own: mmdm.exe cannot report the three interface-layer operators,"
-        " so its exit is not the superset being judged. A host with no window has no call point and no"
-        " interface layer, so it serves neither arm",
     "test_170_the_standard_asset_through_both_renderers": "[window-run] what it judges is the pixels the gpu"
         " renderer writes for the standard asset against the pixels the cpu renderer writes for the same frame:"
         " gpu only exists in the program that links the interface layer (mmdm.exe has none of it, which is a"

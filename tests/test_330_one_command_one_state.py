@@ -8,8 +8,8 @@
 一、一条 doing 命令（控制端口 edit_pose）两侧的读数差恰好 1：一条命令算一份快照，账行与答案读的是同一份。
 二、答案里那几格与别处对得上：选中骨与选中形态等于这份资产自己声明的名字（inspect 读的是同一份文件）；
    帧等于我们写下的那一帧；预览档等于我们点名的那一档；脏位在打开工程之后是 0、写下一笔编辑之后是 1、
-   存盘之后又是 0；undo 深度与游标每次编辑各长 1、撤销之后游标退一格；账行数每条 doing 命令长 1、
-   读一次命令一行都不长；当前模型是装进来的那一份。期望值来自资产自己、来自我们下的命令，不由被测实现自造。
+   存盘之后又是 0；undo 深度与游标每次编辑各长 1、撤销之后游标退一格；改动计数每条 doing 命令长 1、
+   读一次命令不动；当前模型是装进来的那一份。期望值来自资产自己、来自我们下的命令，不由被测实现自造。
 三、同一份版本里再读一次不付钱：写完之后立刻读一次状态，那一格长 0（这一读拿的就是上一份）。
 四、反证（改答案里的值）：把读数那一格换成 2 或 0，第一条必红并点名判什么 / 期望什么 / 实际拿到什么。
 
@@ -52,7 +52,7 @@ READ_PHASES = "import mmdm\nresult = mmdm.execute_operator('phases')['data']\n"
 STATE_TAIL = "\nresult['state'] = mmdm.invoke_operator('state')['data']\n"
 #: 这一条自己那两条读数臂要读的格：改前与改后逐字相同就是这几格。
 CELLS = ("has_session", "has_model", "has_motion", "model_name", "model_index", "instances", "frame",
-         "preview", "dirty", "account_lines", "undo_depth", "undo_cursor", "selected_bone",
+         "preview", "dirty", "changes", "undo_depth", "undo_cursor", "selected_bone",
          "selected_bone_name", "selected_bones", "selected_morphs", "selected_morph")
 
 
@@ -83,7 +83,7 @@ def one_command_problems(calls, label):
                 " criterion is about" % (label, PHASE, calls)]
     if calls != 1:
         return ["%s: %s ran %d time(s) inside one doing command; this command computes the session state once and"
-                " hands that one snapshot to its accounting line and to its answer (expected 1, got %d)"
+                " hands that one snapshot to its answer (expected 1, got %d)"
                 % (label, PHASE, calls, calls)]
     return []
 
@@ -224,9 +224,9 @@ class TheOneStatePerDoingCommandTest(unittest.TestCase):
                                          "selected_bone_name": self.asset["bones"][BONE],
                                          "undo_depth": opening["undo_depth"] + 1,
                                          "undo_cursor": opening["undo_cursor"] + 1,
-                                         "account_lines": opening["account_lines"] + 1}, "the edit's answer")
+                                         "changes": opening["changes"] + 1}, "the edit's answer")
         framed = self.step_named("a set_frame command")["state"]
-        problems += cell_problems(framed, {"frame": FRAME, "account_lines": edit["account_lines"] + 1},
+        problems += cell_problems(framed, {"frame": FRAME, "changes": edit["changes"] + 1},
                                   "the set_frame answer")
         real_time = self.step_named("a set_preview command (real-time)")["state"]
         problems += cell_problems(real_time, {"preview": PREVIEW_REAL_TIME, "frame": FRAME}, "the real-time answer")
@@ -238,19 +238,19 @@ class TheOneStatePerDoingCommandTest(unittest.TestCase):
         morph = self.step_named("a morph row")["state"]
         problems += cell_problems(morph, {"selected_morphs": [self.asset["morphs"][MORPH_ROW]],
                                           "selected_morph": self.asset["morphs"][MORPH_ROW],
-                                          "account_lines": undone["account_lines"] + 1}, "the morph row's answer")
+                                          "changes": undone["changes"] + 1}, "the morph row's answer")
         saved = self.step_named("a save_project command")["state"]
-        problems += cell_problems(saved, {"dirty": False, "account_lines": morph["account_lines"] + 1},
+        problems += cell_problems(saved, {"dirty": False, "changes": morph["changes"] + 1},
                                   "the save answer")
         read = self.step_named("a state read after the save")["state"]
-        problems += cell_problems(read, {"dirty": False, "account_lines": saved["account_lines"],
+        problems += cell_problems(read, {"dirty": False, "changes": saved["changes"],
                                          "selected_morph": self.asset["morphs"][MORPH_ROW]}, "the read after the save")
         self.assertEqual(problems, [], "\n".join(problems))
         print("[T330] C: bone %r / morph %r / frame %r / preview %r / dirty %r -> %r -> %r / undo %r -> %r /"
-              " account %r -> %r"
+              " changes %r -> %r"
               % (edit["selected_bone_name"], morph["selected_morph"], framed["frame"], real_time["preview"],
                  opening["dirty"], edit["dirty"], saved["dirty"], framed["undo_depth"], undone["undo_cursor"],
-                 opening["account_lines"], saved["account_lines"]))
+                 opening["changes"], saved["changes"]))
 
     def test_a_doctored_call_count_is_red(self):
         """四：把这一条读数换成别的数，第一条必红（判什么 / 期望什么 / 实际拿到什么）。"""

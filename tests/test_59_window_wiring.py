@@ -118,9 +118,8 @@ HEX64 = r"[0-9a-f]{64}"
 #   标签那一格（op 与 ok 之间）在脚本那条输入下是"算子名 + 参数"，可以带空格，所以读到 " ok=" 为止
 STEP = re.compile(
     r"^\[STEP\] window op (?P<index>\d+) (?P<op>.*?) ok=(?P<ok>[01]) status=(?P<status>\S+) "
-    r"action=(?P<action>\S+) command=(?P<command>\S+) account_delta=(?P<account_delta>-?\d+) "
-    r"account_lines=(?P<account_lines>\d+) record_delta=(?P<record_delta>-?\d+) "
-    r"record_lines=(?P<record_lines>\d+) upload=(?P<upload>\S+) viewport=(?P<viewport>\S+) "
+    r"action=(?P<action>\S+) command=(?P<command>\S+) upload=(?P<upload>\S+) "
+    r"viewport=(?P<viewport>\S+) "
     r"upload_vertices=(?P<upload_vertices>\d+) upload_indices=(?P<upload_indices>\d+) "
     r"upload_frame=(?P<upload_frame>\d+) state=(?P<state>.*?) "
     r"upload_error=(?P<upload_error>.*?) message=(?P<message>.*)$")
@@ -133,8 +132,7 @@ STATE_FIELD = re.compile(r"(?P<key>[a-z_]+)=(?P<value>'[^']*'|\S+)")
 VIEWPORT = re.compile(
     r"^\[VIEWPORT\] window op (?P<index>\d+) .*?conclusion_frame=(?P<conclusion_frame>-?\d+) "
     r"conclusion_upload=(?P<conclusion_upload>\S+) conclusion_batch_sha256=(?P<conclusion_batch_sha256>\S+) ")
-ACTION_COUNT = re.compile(r"^\[OK\] gui window probe: actions=(?P<actions>\d+) ops=(?P<ops>\d+) "
-                          r"account_lines=(?P<account_lines>\d+) record_lines=(?P<record_lines>\d+)",
+ACTION_COUNT = re.compile(r"^\[OK\] gui window probe: actions=(?P<actions>\d+) ops=(?P<ops>\d+)",
                           re.MULTILINE)
 
 
@@ -473,19 +471,10 @@ class EveryTriggerProducesExactlyOneLogLineTest(unittest.TestCase):
             self.assertEqual(step["action"], name,
                              "after the trigger the reported conclusion belongs to a different action"
                              " (this QAction is not wired up): %s" % step)
-            account = int(step["account_delta"])
-            record = int(step["record_delta"])
-            self.assertEqual(account + record, 1,
-                             "%s: this trigger wrote %d session-account line(s) and %d front-end-record line(s)"
-                             " (expected exactly ONE line altogether) -- this item is not wired to the session"
-                             " (the criterion and counter-evidence A/B share the same check_window_op()):\n%s"
-                             % (step["op"], account, record, step))
         match = ACTION_COUNT.search(self.proc.stdout)
         self.assertIsNotNone(match, self.blob)
         self.assertEqual(int(match.group("actions")), len(ACTIONS), self.blob)
         self.assertEqual(int(match.group("ops")), len(self.calls), self.blob)
-        self.assertEqual(int(match.group("account_lines")) + int(match.group("record_lines")),
-                         len(self.calls), self.blob)
 
     #   这两条判的是"撤销与重做各走一格游标"，不是游标从 0 到 1：开场那几格留下几条由产品自己说，
     #   这里读的是它自己那两格之差。
@@ -683,9 +672,6 @@ class FileDialogInjectionTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, blob)
         self.assertEqual(one_step(proc, 0)["state_fields"]["model"], FIXTURE_MODEL_NAME, blob)
         self.assertEqual(one_step(proc, 1)["state_fields"]["has_motion"], "1", blob)
-        for step in steps(proc):
-            self.assertEqual(step["account_delta"], "1", step["raw"])
-            self.assertEqual(step["record_delta"], "0", step["raw"])
 
         proc = run_script_probe("mmdm.invoke_operator('add_model', path='')",
                                 env={"MMDM_FILE_DIALOG_ANSWERS": ";"})

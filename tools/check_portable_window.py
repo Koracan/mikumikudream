@@ -55,9 +55,7 @@ DIALOG_ANSWERS_ENV = "MMDM_FILE_DIALOG_ANSWERS"
 #: 探针的三行 schema（票 01 固定下来的；谁改了字段名，这条判据先红）。
 STEP_RE = re.compile(
     r"^\[STEP\] window op (?P<index>\d+) (?P<op>.*?) ok=(?P<ok>[01]) status=(?P<status>\S*) "
-    r"action=(?P<action>\S*) command=(?P<command>\S*) account_delta=(?P<account_delta>-?\d+) "
-    r"account_lines=(?P<account_lines>\d+) record_delta=(?P<record_delta>-?\d+) "
-    r"record_lines=(?P<record_lines>\d+) upload=(?P<upload>\S+) viewport=(?P<viewport>\S+) "
+    r"action=(?P<action>\S*) command=(?P<command>\S*) upload=(?P<upload>\S+) viewport=(?P<viewport>\S+) "
     r"upload_vertices=(?P<upload_vertices>\d+) upload_indices=(?P<upload_indices>\d+) "
     r"upload_frame=(?P<upload_frame>-?\d+) state=(?P<state>.*?) "
     r"upload_error=(?P<upload_error>.*?) message=(?P<message>.*)$")
@@ -106,7 +104,7 @@ def parse_actions(blob):
 
 
 def probe_summary(blob):
-    """探针的汇总行 -> {字段: 值}（actions / ops / account_lines / record_lines / viewport / uploads / ledger）。"""
+    """探针的汇总行 -> {字段: 值}（actions / ops / viewport / uploads / ledger）。"""
     for line in blob.splitlines():
         match = SUMMARY_RE.match(line.strip())
         if match:
@@ -338,13 +336,10 @@ def check_window_path_entry_name(root, work_root=None, timeout=WINDOW_PATH_TIMEO
              "the new entry name %s works (rc=0; the packaged binary accepts this argv[1])" % WINDOW_PATH_ENTRY,
              "the new entry name %s does not work (rc=%s): %s" % (WINDOW_PATH_ENTRY, rc_new, blob.strip()[-300:]))
         summary = probe_summary(blob)
-        #   帮助是**窗口自己的事**：它恰好写一行账，而那一行进前端记录、不进会话账 ——
-        #   所以这一格现在同时报两列的行数，判据按两列判。
-        note(summary is not None and summary.get("account_lines") == "0"
-             and summary.get("record_lines") == "1",
+        note(summary is not None and summary.get("ops") == "1",
              "the probe reported that verdict line (%s)" % json.dumps(summary, ensure_ascii=False)[:180],
              "the new entry name ran but did not report that verdict line (the shape of the criterion changed:"
-             " a help trigger writes exactly one line, and it belongs to the front-end record): %r" % summary)
+             " one help trigger is one call): %r" % summary)
         #   判据的形状不变：check_window_path 判的是**会话状态**与**要上传那批字节的 sha256**，
         #   所以这一格探针输出里必须有那两样东西（字段名由同一个正则解析，判据不许换读法）。
         steps = parse_steps(blob)
@@ -555,11 +550,11 @@ def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_sourc
     # ---- ① 导入：菜单里那两项真的做事（不是死项）----
     step, state = fields(0)
     note(step["ok"] == "1" and step["action"] == "mmdm_action_import_pmx"
-         and step["command"] == "add_model" and step["account_delta"] == "1",
-         "(1) import the PMX (%s): ok=1 command=add_model account_delta=1" % step["op"],
-         "(1) importing the PMX: the verdict of %s is ok=%s action=%s command=%s account_delta=%s -- "
-         "clicking it and nothing happening is exactly what this one has to condemn (the session's own account does not grow by a single line => that entry is not wired to the session)"
-         % (step["op"], step["ok"], step["action"] or "-", step["command"] or "-", step["account_delta"]))
+         and step["command"] == "add_model",
+         "(1) import the PMX (%s): ok=1 command=add_model" % step["op"],
+         "(1) importing the PMX: the verdict of %s is ok=%s action=%s command=%s -- "
+         "clicking it and nothing happening is exactly what this one has to condemn (the entry is not wired to the session)"
+         % (step["op"], step["ok"], step["action"] or "-", step["command"] or "-"))
     note(state.get("has_session") == "1" and state.get("has_model") == "1"
          and state.get("has_motion") == "0" and (integer(state.get("bones")) or 0) > 0,
          "(1) the session has the model now: has_session=1 has_model=1 has_motion=0 bones=%s model=%s"
@@ -570,10 +565,10 @@ def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_sourc
 
     step, state = fields(1)
     note(step["ok"] == "1" and step["action"] == "mmdm_action_import_vmd"
-         and step["command"] == "open_motion" and step["account_delta"] == "1",
-         "① 导入 VMD（%s）：ok=1 command=open_motion account_delta=1" % step["op"],
-         "① 导入 VMD：%s 的结论是 ok=%s command=%s account_delta=%s"
-         % (step["op"], step["ok"], step["command"] or "-", step["account_delta"]))
+         and step["command"] == "open_motion",
+         "① 导入 VMD（%s）：ok=1 command=open_motion" % step["op"],
+         "① 导入 VMD：%s 的结论是 ok=%s command=%s"
+         % (step["op"], step["ok"], step["command"] or "-"))
     note(state.get("has_model") == "1" and state.get("has_motion") == "1",
          "① 会话里有了模型与动作：has_model=1 has_motion=1",
          "① 导入 VMD 之后会话状态不对：has_model=%s has_motion=%s"
@@ -656,24 +651,13 @@ def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_sourc
          % (step["ok"], step["command"] or "-", state.get("has_session"), state.get("has_model"),
             state.get("has_motion"), step["message"]))
 
-    # ---- ⑤ 每条 op 恰好一行账，而且这一串 op 每一条都是会话语义的动作（那一行都在会话账里）----
+    # ---- ⑤ 这一串 op 真的都跑了，而且每一次调用都报出它自己那一句 ----
     summary = probe_summary(blob)
-    account_lines = int(summary.get("account_lines") or -1) if summary else -1
-    record_lines = int(summary.get("record_lines") or -1) if summary else -1
-    note(summary is not None and account_lines + record_lines == len(ops),
-         "(5) exactly one accounting line per op: account_lines=%s + record_lines=%s (%d ops)"
-         % (summary.get("account_lines") if summary else "-",
-            summary.get("record_lines") if summary else "-", len(ops)),
-         "(5) this run wrote the wrong number of accounting lines: the summary line is %r (exactly one line per"
-         " op means %d lines over the two columns together)" % (summary, len(ops)))
-    #   这一串 op（导入两次 / 擦洗两次 / 存工程 / 开工程 / 新建工程）每一条都**真的动了会话** ⇒
-    #   每一行都在**会话账**里；前端记录那一列一行都没有。
-    note(summary is not None and account_lines == len(ops) and record_lines == 0,
-         "(5b) every op of this script acted on the session: account_lines=%s, record_lines=%s"
-         % (account_lines, record_lines),
-         "(5b) some op of this script (every one of them is a session action) did not write its line into the"
-         " session's own account: account_lines=%s record_lines=%s (expected %d and 0)"
-         % (account_lines, record_lines, len(ops)))
+    note(summary is not None and summary.get("ops") == str(len(ops)),
+         "(5) every op of this script ran: ops=%s (%d ops)"
+         % (summary.get("ops") if summary else "-", len(ops)),
+         "(5) this run ran the wrong number of ops: the summary line is %r (this script has %d ops)"
+         % (summary, len(ops)))
 
     # ---- ⑥ "没有从仓库里读"的字据：产品那一步只看得见工作目录里的路径 ----
     if fixtures_source:

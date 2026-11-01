@@ -41,7 +41,6 @@ EXIT_CODE = "exit_code"
 TEXT = "text"
 
 CURSOR = "frame"
-ACCOUNT_LINES = "account_lines"
 UNDO_DEPTH = "undo_depth"
 UNDO_CURSOR = "undo_cursor"
 DIGEST_VALUE = "digest_value"
@@ -88,10 +87,6 @@ def state_cells(port):
     if not isinstance(data, dict):
         raise AssertionError("the state operator answered no data cell: %s" % fold(json.dumps(answer)))
     return data
-
-
-def account_lines_of(port):
-    return state_cells(port).get(ACCOUNT_LINES)
 
 
 def edit_digest(port):
@@ -179,9 +174,6 @@ def nothing_done_problems(label, before, after):
                            if before["state"].get(key) != after["state"].get(key))
         problems.append("%s: the refused runs moved the session state (cells that differ: %r; before=%r"
                         " after=%r)" % (label, differing, before["state"], after["state"]))
-    if before["account"] != after["account"]:
-        problems.append("%s: the refused runs touched the session account (its line count went %r -> %r)"
-                        % (label, before["account"], after["account"]))
     if before["digest"] != after["digest"]:
         problems.append("%s: the refused runs moved one byte of the edit data (its content digest went"
                         " %s -> %s)" % (label, before["digest"], after["digest"]))
@@ -249,13 +241,11 @@ class TheRefusedRunIsARefusalTest(unittest.TestCase):
         cls.port = Port(label="t127-refusals", env={INJECTION: ""})
         cls.state = open_a_session(cls.port)
         cls.cases = refusal_cases(cls.state)
-        cls.before = {"state": cls.state, "account": account_lines_of(cls.port),
-                      "digest": edit_digest(cls.port)}
+        cls.before = {"state": cls.state, "digest": edit_digest(cls.port)}
         cls.faces_answer = run_script(cls.port, python_script(cls.cases))
         cls.faces = printed_faces(cls.faces_answer)
         cls.after_state = state_cells(cls.port)
-        cls.after = {"state": cls.after_state, "account": account_lines_of(cls.port),
-                     "digest": edit_digest(cls.port)}
+        cls.after = {"state": cls.after_state, "digest": edit_digest(cls.port)}
         print("[T127] the five refusals and one judgement: %s" % fold(repr(cls.faces), 900))
 
     @classmethod
@@ -271,7 +261,7 @@ class TheRefusedRunIsARefusalTest(unittest.TestCase):
     def test_the_refused_runs_did_nothing(self):
         problems = nothing_done_problems("the five refusals", self.before, self.after)
         self.assertEqual(problems, [], "\n".join(problems))
-        self.assertEqual(self.after_state.get(ACCOUNT_LINES), self.before["state"].get(ACCOUNT_LINES))
+        self.assertEqual(self.after_state.get("changes"), self.before["state"].get("changes"))
         self.assertEqual(self.after_state.get(UNDO_DEPTH), self.before["state"].get(UNDO_DEPTH))
         self.assertEqual(self.after_state.get(UNDO_CURSOR), self.before["state"].get(UNDO_CURSOR))
         self.assertEqual(self.after_state.get(CURSOR), self.before["state"].get(CURSOR))

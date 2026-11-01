@@ -37,7 +37,7 @@ from test_135_the_windowless_host_edits import (
     MODEL,
     MOTION,
     WindowlessHost,
-    account_lines_of,
+    answer_lines_of,
     as_int,
     data_of,
     fold,
@@ -181,7 +181,7 @@ class TheWholeChainTest(unittest.TestCase):
                          % fold(self.scrubbed.get("text") or ""))
 
     def test_the_edit_really_went_through_the_write_back_seam(self):
-        line = "\n".join(account_lines_of(self.edited))
+        line = "\n".join(answer_lines_of(self.edited))
         #   开场那几步留下的条数由产品自己报（self.empty 是它们之后那一刻的读数）：这里判的是这一次编辑涨了
         #   一条，不是栈里只有一条。
         opened = as_int(state_of(self.opened_motion).get("undo_depth"), 0)
@@ -192,11 +192,11 @@ class TheWholeChainTest(unittest.TestCase):
         self.assertIs(state_of(self.edited).get("dirty"), True,
                       "the edit did not move the save point: %s" % fold(self.edited.get("text") or ""))
         self.assertIn("motion_set_key", line,
-                      "the edit did not go through the write-back seam (the account line names it): %s"
+                      "the edit did not go through the write-back seam (the answer's own line names it): %s"
                       % fold(line))
-        self.assertEqual(len(account_lines_of(self.edited)), 1,
-                         "one action left %d line(s) on the session's own account: %r"
-                         % (len(account_lines_of(self.edited)), account_lines_of(self.edited)))
+        self.assertEqual(len(answer_lines_of(self.edited)), 1,
+                         "one action answered %d line(s) of its own: %r"
+                         % (len(answer_lines_of(self.edited)), answer_lines_of(self.edited)))
 
     def test_the_assembly_runs_on_the_canvas_this_host_handed_over(self):
         self.assertGreater(as_int(data_of(self.appearance).get("upload_vertices"), 0), 0,

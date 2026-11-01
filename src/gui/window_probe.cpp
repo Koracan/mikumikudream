@@ -700,23 +700,6 @@ mmdm::gui::Viewport::ViewNavigationEvents the_navigation_events(mmdm::gui::MainW
                                         : mmdm::gui::Viewport::ViewNavigationEvents{};
 }
 
-struct StepCounts {
-    long long account_delta = 0;
-    std::size_t account_lines = 0;
-    long long record_delta = 0;
-    std::size_t record_lines = 0;
-};
-
-StepCounts the_counts_of_one_call(std::size_t account_before, std::size_t account_after, std::size_t record_before,
-                                  std::size_t record_after) {
-    StepCounts counts;
-    counts.account_delta = static_cast<long long>(account_after) - static_cast<long long>(account_before);
-    counts.account_lines = account_after;
-    counts.record_delta = static_cast<long long>(record_after) - static_cast<long long>(record_before);
-    counts.record_lines = record_after;
-    return counts;
-}
-
 //  这一步的标签说的是"怎么写的"，不是"做了什么"：脚本里那一行写成算子名加参数。
 std::string the_label_of_a_call(const std::string &operator_name, const mmdm::Params &params) {
     std::string label = operator_name;
@@ -732,7 +715,7 @@ struct StepReport {
 
 //  一步的事实行只有这一份：脚本里每一条最外层调用都从这里印。
 StepReport print_the_facts_of_one_step(mmdm::gui::MainWindow &window, std::size_t index, const std::string &label,
-                                       const mmdm::gui::AppOutcome &outcome, const StepCounts &counts, long long op_ms,
+                                       const mmdm::gui::AppOutcome &outcome, long long op_ms,
                                        const ProgressInstrument &instrument,
                                        const mmdm::gui::Viewport::ViewNavigationEvents &nav_before, bool headless) {
     StepReport report;
@@ -743,13 +726,11 @@ StepReport print_the_facts_of_one_step(mmdm::gui::MainWindow &window, std::size_
     const std::string upload_error = picture.attempted && !picture.ok ? picture.problem : std::string();
     for (const std::string &note : outcome.notes)
         std::printf("%s\n", note.c_str());
-    std::printf("[STEP] window op %d %s ok=%d status=%s action=%s command=%s account_delta=%lld "
-                "account_lines=%zu record_delta=%lld record_lines=%zu upload=%s viewport=%s "
+    std::printf("[STEP] window op %d %s ok=%d status=%s action=%s command=%s upload=%s viewport=%s "
                 "upload_vertices=%zu upload_indices=%zu "
                 "upload_frame=%d state=%s upload_error=%s message=%s\n",
                 static_cast<int>(index), label.c_str(), outcome.ok ? 1 : 0, outcome.status.c_str(),
-                outcome.action.c_str(), outcome.command.c_str(), counts.account_delta, counts.account_lines,
-                counts.record_delta, counts.record_lines,
+                outcome.action.c_str(), outcome.command.c_str(),
                 picture.scene.identity.empty() ? "-" : picture.scene.identity.c_str(),
                 viewport_identity(window).empty() ? "-" : viewport_identity(window).c_str(), vertices, indices,
                 picture.frame, window.session().state_text().c_str(), upload_error.empty() ? "-" : upload_error.c_str(),
@@ -874,20 +855,16 @@ bool run_the_script_through_the_window(mmdm::gui::MainWindow &window, const Wind
         if (call.status == mmdm::CallStatus::Ran)
             copy_the_records_the_call_left(window.session(), call, &folded);
         //  组合型算子已经把内层那条命令的答案交出来了：读那一份。自己再 fold 一份把它盖掉，action= / command= 就与那条命令说的不同了。
-        const bool read_the_inner = call.status == mmdm::CallStatus::Ran && call.the_inner_answer_landed &&
-                                    !binding.the_answer_was_the_one_line_verdict();
+        const bool read_the_inner = call.status == mmdm::CallStatus::Ran && call.the_inner_answer_landed;
         mmdm::gui::AppOutcome folded_here = std::move(folded);
         //  pixel_of 那一行 [PIXEL-OF] 读的是算子刚刚算出来的那份投影：探针与算子从同一处取，谁都不重算。
         if (call.operator_name == mmdm::gui::kPixelOfOperatorName && call.status == mmdm::CallStatus::Ran)
             folded_here.bone_pixel = window.the_bone_pixel();
         const mmdm::gui::AppOutcome &outcome =
             read_the_inner ? window.the_answer_in_hand() : window.land_the_inner_answer(std::move(folded_here));
-        const StepCounts counts =
-            the_counts_of_one_call(call.account_before, window.session().session_account().size(), call.record_before,
-                                   window.session().front_end_record().size());
         const std::string label = the_label_of_a_call(call.operator_name, call.params);
-        const StepReport facts = print_the_facts_of_one_step(window, index, label, outcome, counts, call.op_ms,
-                                                             instrument, nav_before, headless);
+        const StepReport facts =
+            print_the_facts_of_one_step(window, index, label, outcome, call.op_ms, instrument, nav_before, headless);
         if (facts.failed)
             report.failed = true;
         if (call.status != mmdm::CallStatus::Ran || !outcome.ok) {
@@ -1197,9 +1174,9 @@ int runWindowScript(const WindowScriptRequest &args, int argc, char **argv) {
     if (args.script_given) {
         failed = run_the_script_through_the_window(window, args, headless, instrument, &script_calls, &arm) || failed;
         const mmdm::gui::AppState state = window.session().state();
-        std::printf("[INFO] entry 'python': the script ran on this session; session account lines=%zu "
+        std::printf("[INFO] entry 'python': the script ran on this session; changes=%lld "
                     "undo=%zu/%zu frame=%d\n",
-                    window.session().session_account().size(), state.undo_depth, state.undo_cursor, state.frame);
+                    state.changes, state.undo_depth, state.undo_cursor, state.frame);
         std::fflush(stdout);
     }
 
@@ -1270,12 +1247,9 @@ int runWindowScript(const WindowScriptRequest &args, int argc, char **argv) {
     }
     const mmdm::gui::MainWindow::ViewportLedger final_ledger = window.viewport_ledger();
     std::printf(
-        "[OK] gui window probe: actions=%zu ops=%zu account_lines=%zu record_lines=%zu viewport=%dx%d uploads=%zu "
-        "ledger=%s (exactly one line per trigger, in the session's own account when the action really acted and in the "
-        "front-end record otherwise; the session state, the sha256 of the bytes to upload and the real upload ledger "
-        "are above)\n",
-        mmdm::gui::app_actions().size(), script_calls, window.session().session_account().size(),
-        window.session().front_end_record().size(), window.viewport() != nullptr ? window.viewport()->width() : 0,
+        "[OK] gui window probe: actions=%zu ops=%zu viewport=%dx%d uploads=%zu "
+        "ledger=%s (the session state, the sha256 of the bytes to upload and the real upload ledger are above)\n",
+        mmdm::gui::app_actions().size(), script_calls, window.viewport() != nullptr ? window.viewport()->width() : 0,
         window.viewport() != nullptr ? window.viewport()->height() : 0, final_ledger.uploads,
         headless ? "unavailable(offscreen)" : "real");
     if (headless) {

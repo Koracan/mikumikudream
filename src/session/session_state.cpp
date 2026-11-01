@@ -118,8 +118,8 @@ std::string cell_value(const SessionCellDecl &decl, const SessionState &state, c
         return json::quote(cells.selected_morph);
     case SessionCell::Bones:
         return json::integer(cells.bones);
-    case SessionCell::AccountLines:
-        return json::integer(cells.account_lines);
+    case SessionCell::Changes:
+        return json::integer(cells.changes);
     case SessionCell::FromProject:
         return flag(cells.from_project);
     case SessionCell::ProjectPath:
@@ -264,7 +264,7 @@ const std::vector<SessionCellDecl> &session_state_cells() {
         {SessionCell::SelectedMorphs, "selected_morphs", SessionCellWhen::WithTheSession},
         {SessionCell::SelectedMorph, "selected_morph", SessionCellWhen::WithTheSession},
         {SessionCell::Bones, "bones", SessionCellWhen::WithTheSession},
-        {SessionCell::AccountLines, "account_lines", SessionCellWhen::WithTheSession},
+        {SessionCell::Changes, "changes", SessionCellWhen::WithTheSession},
         {SessionCell::FromProject, "from_project", SessionCellWhen::WithTheSession},
         {SessionCell::ProjectPath, "project_path", SessionCellWhen::WithTheSession},
         {SessionCell::Profile, "profile", SessionCellWhen::WithTheSession},

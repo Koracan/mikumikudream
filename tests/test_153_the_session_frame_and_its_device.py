@@ -68,7 +68,7 @@ BACKGROUND = (63, 63, 63)
 UNCHANGED_CELLS = (
     "has_model", "has_motion", "model_path", "motion_path", "model_name", "frame",
     "start_frame", "end_frame", "undo_depth", "undo_cursor", "selected_bone", "selected_bone_name",
-    "bones", "account_lines", "from_project", "project_path", "profile", "substeps", "step_seconds",
+    "bones", "from_project", "project_path", "profile", "substeps", "step_seconds",
     "physics", "preview", "dirty", "render_device",
 )
 #: 「那一批要上传的字节」的身份那几格（点名要 appearance 才给）。它变了 = 装配出来了另一批。
