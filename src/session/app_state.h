@@ -7,7 +7,7 @@
 #include <vector>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 struct AppState {
     bool has_session = false;

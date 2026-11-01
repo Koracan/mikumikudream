@@ -5,7 +5,7 @@
 #include "operators/registry.h"
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 //  借条上"只读的那一份"永远摆出来；多出来的那一层（可写场景、可写约束图、撤销栈）只摆给会改会话的调用。
 //  一条只读算子的实现连这一层的名字都够不到（它收的是 ReadingContext），所以这里是照声明摆、而不是判词。

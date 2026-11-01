@@ -38,7 +38,7 @@ int run_a_script_in_a_temporary_session(const std::vector<std::string> &args) {
     const std::vector<std::string> script_args(
         args.begin() + static_cast<std::vector<std::string>::difference_type>(from), args.end());
 
-    gui::AppSession session;
+    session::AppSession session;
     session.use_the_surface(std::string(kTemporarySessionSurface));
     HostSessionAccess access(session);
     access.the_canvas_is(kCanvasWidth, kCanvasHeight);

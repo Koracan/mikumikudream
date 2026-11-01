@@ -37,7 +37,7 @@ class BoneOverlayLayer {
     bool prepared_for(QRhi *graphics, QRhiRenderTarget *target) const;
 
     //   这一拍：像素矩阵先记下；输入变了才重建（注入时每拍重建）。更新都记进 batch。
-    void record_the_beat(QRhiResourceUpdateBatch *batch, const BoneOverlayFacts &facts, const QSize &pixels,
+    void record_the_beat(QRhiResourceUpdateBatch *batch, const session::BoneOverlayFacts &facts, const QSize &pixels,
                          float scale, const Mat4 &view_projection, const float *pixel_matrix);
     void draw(QRhiCommandBuffer *cb);
 
@@ -76,9 +76,9 @@ class BoneOverlayLayer {
     };
 
     bool build_the_template(float scale);
-    void build_the_stream(const BoneOverlayFacts &facts, const QSize &pixels, float scale, const Mat4 &view_projection,
-                          Stream *stream) const;
-    std::uint64_t the_identity_of(const BoneOverlayFacts &facts, const QSize &pixels, float scale,
+    void build_the_stream(const session::BoneOverlayFacts &facts, const QSize &pixels, float scale,
+                          const Mat4 &view_projection, Stream *stream) const;
+    std::uint64_t the_identity_of(const session::BoneOverlayFacts &facts, const QSize &pixels, float scale,
                                   const Mat4 &view_projection) const;
     bool ensure_the_vertex_buffer(std::size_t floats);
     bool ensure_the_record_buffer(std::size_t records);

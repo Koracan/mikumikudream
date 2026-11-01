@@ -14,7 +14,7 @@
 #include <vector>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 const char *const kRowModelSchema = "mmdm_gui.row_model/5";
 

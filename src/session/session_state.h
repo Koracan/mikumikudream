@@ -6,6 +6,7 @@
 #include <vector>
 
 namespace mmdm {
+namespace session {
 
 enum class SessionCellWhen {
     Always,
@@ -251,4 +252,5 @@ struct SessionState {
 
 std::string session_state_text(const SessionState &state);
 
+} // namespace session
 }

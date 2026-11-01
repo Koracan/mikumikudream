@@ -2,7 +2,7 @@
 
 namespace {
 
-const char *const kProfileDefault = mmdm::gui::kAppSessionProfileDefault;
+const char *const kProfileDefault = mmdm::session::kAppSessionProfileDefault;
 
 }
 

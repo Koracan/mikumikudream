@@ -68,13 +68,13 @@ bool write_text_file(const QString &path, const std::string &text, std::string *
     return true;
 }
 
-void print_scene_log(const ViewportScene &scene) {
+void print_scene_log(const session::ViewportScene &scene) {
     for (const std::string &line : scene.log) {
         std::printf("%s\n", line.c_str());
     }
 }
 
-bool prepare_scene(const ViewportArgs &args, ViewportScene *scene) {
+bool prepare_scene(const ViewportArgs &args, session::ViewportScene *scene) {
     *scene = build_viewport_scene(args.scene);
     print_scene_log(*scene);
     if (!scene->ok) {
@@ -100,7 +100,7 @@ bool backend_accepted(const std::string &name) {
     std::string wanted = name;
     for (char &c : wanted)
         c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    for (const std::string &accepted : rhi_names()) {
+    for (const std::string &accepted : session::rhi_names()) {
         if (wanted == accepted)
             return true;
     }
@@ -109,7 +109,7 @@ bool backend_accepted(const std::string &name) {
 
 std::string accepted_backends_text() {
     std::string text;
-    for (const std::string &accepted : rhi_names()) {
+    for (const std::string &accepted : session::rhi_names()) {
         if (!text.empty())
             text += " / ";
         text += accepted;
@@ -210,7 +210,7 @@ FramebufferShot save_framebuffer_png(const QImage &image, const QString &path, c
 ViewportArgs viewport_args_from_entry(const Entry &entry, const EntryArgs &parsed) {
     ViewportArgs args;
     args.entry = entry.name;
-    args.scene.instances_spec = kDefaultInstancesSpec;
+    args.scene.instances_spec = session::kDefaultInstancesSpec;
     args.scene.width = kDefaultScreenshotWidth;
     args.scene.height = kDefaultScreenshotHeight;
     args.dump_path = QString::fromStdString(parsed.value("output"));
@@ -329,7 +329,7 @@ int run_viewport_mode(const ViewportArgs &args, int argc, char **argv) {
     }
 
     QApplication app(argc, argv);
-    ViewportScene scene;
+    session::ViewportScene scene;
     if (!prepare_scene(args, &scene))
         return 1;
     print_backend_notes(args);

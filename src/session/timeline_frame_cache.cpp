@@ -8,7 +8,7 @@
 #include <cstring>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 namespace {}
 
 FrameCacheBeatKey TimelineSession::the_frame_cache_beat_key(FrameIndex frame) const {

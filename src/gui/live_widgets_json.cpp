@@ -18,7 +18,7 @@ std::string MainWindow::live_widgets_json() const {
     if (viewport_ == nullptr) {
         out += "null";
     } else {
-        const ViewportScene &scene = viewport_->scene();
+        const session::ViewportScene &scene = viewport_->scene();
         out += "{" + json::quote("frame") + ":" + json::integer(scene.frame) + "," + json::quote("identity") + ":" +
                json::quote(scene.identity) + "," + json::quote("instances") + ":" +
                json::integer(static_cast<long long>(scene.instances.size())) + "," +
@@ -27,7 +27,7 @@ std::string MainWindow::live_widgets_json() const {
                json::quote("pixel_height") + ":" + json::integer(static_cast<long long>(viewport_->height())) + "," +
                json::quote("batch_width") + ":" + json::integer(static_cast<long long>(batch_width_)) + "," +
                json::quote("batch_height") + ":" + json::integer(static_cast<long long>(batch_height_));
-        out += "," + json::quote("batch_sha256") + ":" + json::quote(viewport_scene_digest(scene)) + "}";
+        out += "," + json::quote("batch_sha256") + ":" + json::quote(session::viewport_scene_digest(scene)) + "}";
     }
     out += "," + json::quote("time_view") + ":";
     if (time_view_ == nullptr) {
@@ -42,7 +42,7 @@ std::string MainWindow::live_widgets_json() const {
                json::integer(report.scroll_frame) + "," + json::quote("filter_all") + ":" +
                (report.filter_all ? "true" : "false") + "," + json::quote("line_x") + ":" +
                json::integer(report.line_x) + "," + json::quote("interval_ms") + ":" +
-               json::quote(nominal_beat_period_ms_text()) + "," + json::quote("beat_count") + ":" +
+               json::quote(session::nominal_beat_period_ms_text()) + "," + json::quote("beat_count") + ":" +
                json::integer(time_view_->beat_count()) + "," + json::quote("schedule_lag_ms") + ":" +
                json::integer(time_view_->schedule_lag_ms()) + "}";
     }
@@ -96,7 +96,7 @@ std::string MainWindow::live_widgets_json() const {
         //  控件自己那一对，与装配自己记下它按哪一对算出来的：拾取没有第二份可对 —— 它按次拿控件那一对。
         const int widget_width = viewport_ != nullptr ? viewport_->width() : 0;
         const int widget_height = viewport_ != nullptr ? viewport_->height() : 0;
-        const AppViewport &held = session_.the_view();
+        const session::AppViewport &held = session_.the_view();
         const bool matched =
             widget_width > 0 && widget_height > 0 && held.width == widget_width && held.height == widget_height;
         out += "{" + json::quote("widget_width") + ":" + json::integer(widget_width) + "," +

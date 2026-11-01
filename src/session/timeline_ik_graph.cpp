@@ -7,7 +7,7 @@
 #include <vector>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 bool TimelineSession::build_ik_graph_from_model(std::size_t index, bool force, IkGraphBuildReport *report,
                                                 std::string *problem) {

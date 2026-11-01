@@ -14,7 +14,7 @@
 #include "session/project_file_internal.h"
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 namespace project_file_detail {
 

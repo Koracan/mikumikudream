@@ -78,8 +78,8 @@ std::vector<std::string> install_the_lists_once() {
 
 const std::vector<OperatorModule> &operator_modules() {
     static const std::vector<OperatorModule> table = {
-        {"eval", eval_operators},     {"fixtures", fixtures_operators}, {"interface", interface_layer_operators},
-        {"render", render_operators}, {"session", session_operators},
+        {"eval", eval_operators},     {"fixtures", fixtures_operators},        {"interface", interface_layer_operators},
+        {"render", render_operators}, {"session", session::session_operators},
     };
     return table;
 }

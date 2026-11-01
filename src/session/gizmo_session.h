@@ -13,7 +13,7 @@
 #include <vector>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 constexpr const char *kGizmoSchema = "mmdm_gui.gizmo.dump/2";
 

@@ -13,7 +13,7 @@
 #include <vector>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 //   会话手里那一批字节（一张画面）：装配那一处写它，交画面与它的读数都读它 —— 窗口与答案都不再各持一份。
 struct AppViewport {

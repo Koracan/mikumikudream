@@ -56,7 +56,7 @@ ClearedWork ControlPort::Impl::clear_the_running_one_and_the_queue(ScriptKiller 
 
     work.interrupted = work.victim.active && script_running.load();
     if (work.victim.active) {
-        mmdm::gui::AppSession *session = session_for_cancel.load();
+        mmdm::session::AppSession *session = session_for_cancel.load();
         if (session != nullptr)
             session->request_export_cancel();
         if (work.interrupted) {

@@ -597,7 +597,7 @@ class CliHostDrain final : public mmdm::HostDrain {
 };
 
 int run_the_host(const SessionGesture &gesture) {
-    mmdm::SessionHost &host = mmdm::SessionHost::the_one(mmdm::gui::HostFacts());
+    mmdm::SessionHost &host = mmdm::SessionHost::the_one(mmdm::session::HostFacts());
     host.session().use_the_surface(std::string(kControlPortSurface));
     //   这一台宿主没有窗口：它装配的那块画布就是它每一次调用交出去的那一对像素。
     host.the_canvas_is(kCanvasWidth, kCanvasHeight);
@@ -664,7 +664,7 @@ int run_the_host(const SessionGesture &gesture) {
 
     //   离屏那几张图的设备、目标与核心在这里点名还回去：这台宿主活得比它所在的栈还久，等到析构才放，
     //   放的就是一块已经不在的图形设备。
-    if (const std::string released = mmdm::let_go_of_the_offscreen_session(); !released.empty())
+    if (const std::string released = mmdm::session::let_go_of_the_offscreen_session(); !released.empty())
         say(mmdm::log_line(mmdm::LogLevel::Ok, released));
     port.stop();
     remove_the_port_file(file.path, wire.port, current_process_id());

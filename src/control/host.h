@@ -55,9 +55,9 @@ class HostDrain {
 
 class SessionHost {
   public:
-    static SessionHost &the_one(mmdm::gui::HostFacts session_facts);
+    static SessionHost &the_one(mmdm::session::HostFacts session_facts);
 
-    mmdm::gui::AppSession &session();
+    mmdm::session::AppSession &session();
     ControlPort &port();
     mmdm::SessionAccess &session_access();
     void attach_the_view(HostView &view);
@@ -66,23 +66,23 @@ class SessionHost {
 
     //   离屏那几张图要的设备、目标与核心：这一台宿主持有它们（渲染器表是函数表，挂不住状态），
     //   第一次有人要时才建，之后按"设备 + 尺寸"判复用。
-    mmdm::OffscreenSession *offscreen();
+    mmdm::session::OffscreenSession *offscreen();
     //   点名还给它们：这一台宿主比 QApplication 活得久，靠栈序释放就是在退出时用一块已经放下的设备。
     std::string let_go_of_the_offscreen_session();
 
     ~SessionHost();
 
   private:
-    explicit SessionHost(mmdm::gui::HostFacts session_facts);
+    explicit SessionHost(mmdm::session::HostFacts session_facts);
     SessionHost(const SessionHost &) = delete;
     SessionHost &operator=(const SessionHost &) = delete;
     SessionHost(SessionHost &&) = delete;
     SessionHost &operator=(SessionHost &&) = delete;
 
-    mmdm::gui::AppSession session_;
+    mmdm::session::AppSession session_;
     std::unique_ptr<HostSessionAccess> session_access_;
     std::unique_ptr<ControlPort> port_;
-    std::unique_ptr<mmdm::OffscreenSession> offscreen_;
+    std::unique_ptr<mmdm::session::OffscreenSession> offscreen_;
 };
 
 static_assert(!std::is_copy_constructible<SessionHost>::value,

@@ -11,7 +11,6 @@
 #include "session/session_camera.h"
 #include "eval/ik_constraint_graph.h"
 #include "session/undo.h"
-#include "session/preview_modes.h"
 #include "session/project_file.h"
 #include "session/model_usage_cells.h"
 #include "session/frame_cache.h"
@@ -29,7 +28,7 @@
 
 namespace mmdm {
 
-namespace gui {
+namespace session {
 
 constexpr const char *kTimelineSchema = "mmdm_gui.timeline.dump/1";
 

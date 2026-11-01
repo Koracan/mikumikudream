@@ -1,7 +1,7 @@
 #include "session/file_dialogs.h"
 
 namespace mmdm {
-namespace gui {
+namespace session {
 namespace {
 
 const FileDialogKind *all_file_dialog_kinds(std::size_t *count) {

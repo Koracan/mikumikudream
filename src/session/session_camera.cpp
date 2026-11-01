@@ -4,7 +4,7 @@
 #include "report/digest.h"
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 CameraParameters viewport_default_camera(FrameIndex frame) {
     CameraParameters camera;

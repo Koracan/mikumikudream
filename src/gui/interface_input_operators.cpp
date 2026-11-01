@@ -43,52 +43,52 @@ std::string joined_names(const std::vector<std::string> &names, const char *sepa
 }
 
 //  参数面上相位叫 move，控件自己的读数把那一相叫 drag：这是同一件事的两个名字（一给手，一看）。
-bool the_view_pointer_phase(const std::string &name, ViewPointerPhase *out) {
+bool the_view_pointer_phase(const std::string &name, session::ViewPointerPhase *out) {
     if (name == "press") {
-        *out = ViewPointerPhase::Press;
+        *out = session::ViewPointerPhase::Press;
         return true;
     }
     if (name == "move") {
-        *out = ViewPointerPhase::Drag;
+        *out = session::ViewPointerPhase::Drag;
         return true;
     }
     if (name == "release") {
-        *out = ViewPointerPhase::Release;
+        *out = session::ViewPointerPhase::Release;
         return true;
     }
     if (name == "wheel") {
-        *out = ViewPointerPhase::Wheel;
+        *out = session::ViewPointerPhase::Wheel;
         return true;
     }
     return false;
 }
 
-bool the_view_pointer_button(const std::string &name, ViewPointerButton *out) {
+bool the_view_pointer_button(const std::string &name, session::ViewPointerButton *out) {
     if (name.empty() || name == "middle") {
-        *out = ViewPointerButton::Middle;
+        *out = session::ViewPointerButton::Middle;
         return true;
     }
     if (name == "left") {
-        *out = ViewPointerButton::Left;
+        *out = session::ViewPointerButton::Left;
         return true;
     }
     if (name == "right") {
-        *out = ViewPointerButton::Right;
+        *out = session::ViewPointerButton::Right;
         return true;
     }
     return false;
 }
 
 //  一次指针事件的那几个参数读成控件要的那一件事。算子的上下文规则与它的实现读的是同一段。
-std::string the_view_mouse_event(const Params &values, const std::string &name, ViewNavigationEvent *event) {
+std::string the_view_mouse_event(const Params &values, const std::string &name, session::ViewNavigationEvent *event) {
     const std::string phase = param_text(values, "phase");
-    ViewPointerPhase parsed_phase = ViewPointerPhase::Press;
+    session::ViewPointerPhase parsed_phase = session::ViewPointerPhase::Press;
     if (!the_view_pointer_phase(phase, &parsed_phase))
         return name + ": refusing: --phase must be one of press / move / release / wheel (got '" + phase +
                "'); nothing was done";
     event->phase = parsed_phase;
     const std::string button = param_text(values, "button");
-    ViewPointerButton parsed_button = ViewPointerButton::Middle;
+    session::ViewPointerButton parsed_button = session::ViewPointerButton::Middle;
     if (!the_view_pointer_button(button, &parsed_button))
         return name + ": refusing: --button must be one of left / middle / right (got '" + button +
                "'); nothing was done";
@@ -103,11 +103,11 @@ std::string the_view_mouse_event(const Params &values, const std::string &name, 
     int steps = 0;
     if (const std::string bad = param_integer(values, name, "steps", &steps); !bad.empty())
         return bad;
-    if (parsed_phase == ViewPointerPhase::Wheel) {
+    if (parsed_phase == session::ViewPointerPhase::Wheel) {
         if (steps == 0)
             return name + ": refusing: --steps 0 scrolls nowhere (a wheel event of zero notches is not a"
                           " zoom); nothing was done";
-        event->button = ViewPointerButton::Other;
+        event->button = session::ViewPointerButton::Other;
         event->steps = steps;
     }
     Switch held = Switch::Off;
@@ -116,15 +116,15 @@ std::string the_view_mouse_event(const Params &values, const std::string &name, 
     return std::string();
 }
 
-std::string the_gizmo_mouse_event(const Params &values, const std::string &name, ViewNavigationEvent *event) {
+std::string the_gizmo_mouse_event(const Params &values, const std::string &name, session::ViewNavigationEvent *event) {
     const std::string phase = param_text(values, "phase");
     if (phase != "press" && phase != "move" && phase != "release")
         return name + ": refusing: --phase must be one of press / move / release (got '" + phase +
                "'); nothing was done";
-    event->phase = phase == "press"  ? ViewPointerPhase::Press
-                   : phase == "move" ? ViewPointerPhase::Drag
-                                     : ViewPointerPhase::Release;
-    event->button = ViewPointerButton::Left;
+    event->phase = phase == "press"  ? session::ViewPointerPhase::Press
+                   : phase == "move" ? session::ViewPointerPhase::Drag
+                                     : session::ViewPointerPhase::Release;
+    event->button = session::ViewPointerButton::Left;
     double number = 0.0;
     if (const std::string bad = param_number(values, name, "x", &number); !bad.empty())
         return bad;
@@ -138,15 +138,15 @@ std::string the_gizmo_mouse_event(const Params &values, const std::string &name,
     return std::string();
 }
 
-QEvent::Type pointer_type_of(ViewPointerPhase phase) {
+QEvent::Type pointer_type_of(session::ViewPointerPhase phase) {
     switch (phase) {
-    case ViewPointerPhase::Press:
+    case session::ViewPointerPhase::Press:
         return QEvent::MouseButtonPress;
-    case ViewPointerPhase::Drag:
+    case session::ViewPointerPhase::Drag:
         return QEvent::MouseMove;
-    case ViewPointerPhase::Release:
+    case session::ViewPointerPhase::Release:
         return QEvent::MouseButtonRelease;
-    case ViewPointerPhase::Wheel:
+    case session::ViewPointerPhase::Wheel:
         break;
     }
     return QEvent::MouseMove;
@@ -192,9 +192,9 @@ std::string the_key_names_text() { return joined_names({"g", "r", "x", "y", "z",
 
 std::string the_action_names_text() {
     std::vector<std::string> names;
-    for (const AppAction &row : app_actions())
+    for (const session::AppAction &row : session::app_actions())
         names.emplace_back(row.name);
-    for (const PanelToggle &toggle : panel_toggles())
+    for (const session::PanelToggle &toggle : session::panel_toggles())
         names.emplace_back(toggle.name);
     return joined_names(names, ", ");
 }
@@ -242,10 +242,10 @@ std::string the_window_key_refusal(const std::string &name, const Params &values
 }
 
 std::string the_time_cell_refusal(const std::string &name, const Params &values) {
-    RowIdentity identity;
+    session::RowIdentity identity;
     const std::string text = param_text(values, "row");
-    if (!parse_row_identity(text, &identity)) {
-        return name + ": refusing: --row '" + text + "' is not a row identity (" + row_identity_syntax_text() +
+    if (!session::parse_row_identity(text, &identity)) {
+        return name + ": refusing: --row '" + text + "' is not a row identity (" + session::row_identity_syntax_text() +
                "); nothing was done";
     }
     int frame = 0;
@@ -319,10 +319,10 @@ std::string the_structure_columns(const Params &values, const std::string &name,
 
 std::string the_divider_refusal(const std::string &name, const Params &values) {
     const std::string panel_name = param_text(values, "panel");
-    AppPanel panel = AppPanel::Viewport;
+    session::AppPanel panel = session::AppPanel::Viewport;
     if (!app_panel_from_name(panel_name, &panel))
         return name + ": refusing: --panel '" + panel_name + "' is not a panel of this window (it has " +
-               app_panel_names_text(" / ") + "); nothing was done";
+               session::app_panel_names_text(" / ") + "); nothing was done";
     int pixels = 0;
     if (const std::string bad = param_integer(values, name, "pixels", &pixels); !bad.empty())
         return bad;
@@ -347,11 +347,11 @@ std::string the_input_refusal(const std::string &name, const Params &values) {
     if (const std::string missing = the_window_is_missing(name); !missing.empty())
         return missing;
     if (name == kViewMouseOperatorName) {
-        ViewNavigationEvent event;
+        session::ViewNavigationEvent event;
         return the_view_mouse_event(values, name, &event);
     }
     if (name == kGizmoMouseOperatorName) {
-        ViewNavigationEvent event;
+        session::ViewNavigationEvent event;
         return the_gizmo_mouse_event(values, name, &event);
     }
     if (name == kViewportKeyOperatorName) {
@@ -364,7 +364,7 @@ std::string the_input_refusal(const std::string &name, const Params &values) {
     }
     if (name == kTriggerActionOperatorName) {
         const std::string action = param_text(values, "action");
-        if (find_app_action(action) == nullptr && find_panel_toggle(action) == nullptr)
+        if (session::find_app_action(action) == nullptr && session::find_panel_toggle(action) == nullptr)
             return name + ": refusing: there is no action named '" + action +
                    "' (the action list plus the panel switches are: " + the_action_names_text() + "); nothing was done";
         return std::string();
@@ -412,14 +412,15 @@ OperatorResult the_landed_answer(MainWindow &window, const std::string &name) {
     return the_answer_of_the_inner_command(window.the_inner_answer_landed(), name);
 }
 
-OperatorResult the_refusal(MainWindow &window, AppOutcome outcome, const std::string &name) {
+OperatorResult the_refusal(MainWindow &window, session::AppOutcome outcome, const std::string &name) {
     return the_answer_of_the_inner_command(window.land_the_inner_answer(std::move(outcome)), name);
 }
 
 //   手势是产品自己算出来的那一格（shift+middle 是 pan、plain middle 是 orbit）：把它连同这一相一起写进答案，
 //   判据因此读得到"这一次按下被当成哪一种手势"，不用去猜那句人话。
-OperatorResult the_view_mouse_answer(MainWindow &window, const std::string &name, const ViewNavigationEvent &event) {
-    const AppOutcome &outcome = window.the_inner_answer_landed();
+OperatorResult the_view_mouse_answer(MainWindow &window, const std::string &name,
+                                     const session::ViewNavigationEvent &event) {
+    const session::AppOutcome &outcome = window.the_inner_answer_landed();
     OperatorResult answer = the_answer_of_the_inner_command(outcome, name);
     answer.data_json =
         std::string("{\"surface\":") + json::quote(name) +
@@ -432,7 +433,7 @@ OperatorResult the_view_mouse_answer(MainWindow &window, const std::string &name
 }
 
 OperatorResult run_the_view_mouse(MainWindow &window, const Params &values, const std::string &name) {
-    ViewNavigationEvent event;
+    session::ViewNavigationEvent event;
     if (const std::string bad = the_view_mouse_event(values, name, &event); !bad.empty()) {
         OperatorResult out;
         out.refuse(bad);
@@ -463,7 +464,7 @@ OperatorResult run_the_view_mouse(MainWindow &window, const Params &values, cons
 }
 
 OperatorResult run_the_gizmo_mouse(MainWindow &window, const Params &values, const std::string &name) {
-    ViewNavigationEvent event;
+    session::ViewNavigationEvent event;
     if (const std::string bad = the_gizmo_mouse_event(values, name, &event); !bad.empty()) {
         OperatorResult out;
         out.refuse(bad);
@@ -479,7 +480,7 @@ OperatorResult run_the_gizmo_mouse(MainWindow &window, const Params &values, con
                            name);
     const int before = viewport->gizmo_events().events;
     viewport->deliver_gizmo_mouse(pointer_type_of(event.phase), event.x, event.y,
-                                  event.phase != ViewPointerPhase::Release, event.ctrl);
+                                  event.phase != session::ViewPointerPhase::Release, event.ctrl);
     if (viewport->gizmo_events().events == before) {
         //  判词只该说这一拍控件没接，而"没接"有两处不同原因：没有手柄会话，和"有会话、但这一相只在
         //  进行中的拖拽里计数"。点错那一个会把读的人引去查一件本来没问题的事。
@@ -530,12 +531,12 @@ OperatorResult run_the_viewport_key(MainWindow &window, const Params &values, co
 
 OperatorResult run_the_trigger_action(MainWindow &window, const Params &values, const std::string &name) {
     const std::string action = param_text(values, "action");
-    if (find_app_action(action) != nullptr) {
+    if (session::find_app_action(action) != nullptr) {
         window.run_named_action(QString::fromUtf8(action.c_str()));
         return the_landed_answer(window, name);
     }
     //  面板开关那一格是窗口自己的那个 QAction：按它，与手点走的是同一条路（它接的就是 toggle_panel）。
-    if (find_panel_toggle(action) != nullptr) {
+    if (session::find_panel_toggle(action) != nullptr) {
         if (QAction *toggle = window.findChild<QAction *>(QString::fromUtf8(action.c_str()))) {
             toggle->trigger();
             return the_landed_answer(window, name);
@@ -660,16 +661,16 @@ OperatorResult run_the_window_focus(MainWindow &window, const Params &values, co
 }
 
 std::string the_structure_row_refusal(const std::string &name, const Params &values) {
-    mmdm::gui::RowIdentity identity;
+    mmdm::session::RowIdentity identity;
     const std::string text = param_text(values, "row");
-    if (!mmdm::gui::parse_row_identity(text, &identity)) {
+    if (!mmdm::session::parse_row_identity(text, &identity)) {
         return name + ": refusing: --row '" + text + "' is not a row identity (" +
-               mmdm::gui::row_identity_syntax_text() + "); nothing was done";
+               mmdm::session::row_identity_syntax_text() + "); nothing was done";
     }
-    SelectMode mode = SelectMode::Replace;
+    session::SelectMode mode = session::SelectMode::Replace;
     const std::string mode_text = param_text(values, "mode");
     if (!mode_text.empty() && !parse_select_mode(mode_text, &mode)) {
-        return name + ": refusing: --mode must be one of " + select_mode_list() + " (got '" + mode_text +
+        return name + ": refusing: --mode must be one of " + session::select_mode_list() + " (got '" + mode_text +
                "'); nothing was done";
     }
     return std::string();
@@ -678,9 +679,9 @@ std::string the_structure_row_refusal(const std::string &name, const Params &val
 OperatorResult run_the_structure_row(MainWindow &window, const Params &values, const std::string &name,
                                      const std::string &surface) {
     OperatorResult out;
-    RowIdentity identity;
+    session::RowIdentity identity;
     const std::string text = param_text(values, "row");
-    if (!parse_row_identity(text, &identity)) {
+    if (!session::parse_row_identity(text, &identity)) {
         out.refuse(the_structure_row_refusal(name, values));
         return out;
     }
@@ -694,11 +695,11 @@ OperatorResult run_the_structure_row(MainWindow &window, const Params &values, c
                                                              " - there is nowhere to click"),
                            name);
     }
-    SelectMode mode = SelectMode::Replace;
+    session::SelectMode mode = session::SelectMode::Replace;
     const std::string mode_text = param_text(values, "mode");
     if (!mode_text.empty())
         (void)parse_select_mode(mode_text, &mode);
-    AppSession &session = window.session();
+    session::AppSession &session = window.session();
     switch (view->activate(text, mode)) {
     case StructureView::Activation::Unknown: {
         const StructureView::LiveReading reading = view->live_reading(session);
@@ -756,7 +757,7 @@ OperatorResult run_the_structure_key(MainWindow &window, const Params &values, c
                                                              " judge what a delete key would do"),
                            name);
     }
-    AppSession &session = window.session();
+    session::AppSession &session = window.session();
     OperatorResult out;
     out.ok = true;
     out.log.assign(1,
@@ -943,7 +944,7 @@ OperatorResult run_the_time_display(MainWindow &window, const Params &values, co
 OperatorResult run_the_divider(MainWindow &window, const Params &values, const std::string &name,
                                const std::string &surface) {
     const std::string panel_name = param_text(values, "panel");
-    AppPanel panel = AppPanel::Viewport;
+    session::AppPanel panel = session::AppPanel::Viewport;
     (void)app_panel_from_name(panel_name, &panel);
     int pixels = 0;
     (void)param_integer(values, name, "pixels", &pixels);
@@ -957,8 +958,8 @@ OperatorResult run_the_divider(MainWindow &window, const Params &values, const s
     }
     //  改的是版式：让布局真的走完一遍，再把控件自己那两个数读回来，答案不搬请求。
     QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
-    const int viewport_height = window.the_pane_pixels(AppPanel::Viewport);
-    const int time_view_height = window.the_pane_pixels(AppPanel::Timeline);
+    const int viewport_height = window.the_pane_pixels(session::AppPanel::Viewport);
+    const int time_view_height = window.the_pane_pixels(session::AppPanel::Timeline);
     const int pane_pixels = window.the_pane_pixels(panel);
     OperatorResult out;
     out.ok = true;
@@ -1300,7 +1301,7 @@ std::vector<Operator> interface_input_operators() {
         " name. These are this window's own cells: not one undo entry, not one byte of the project file, and every"
         " window starts at its own default",
         {OperatorParam{"panel", /*required=*/true, "which panel gets the pixels (the values cell lists the four)",
-                       app_panel_names_text(","), ParamType::Text},
+                       session::app_panel_names_text(","), ParamType::Text},
          OperatorParam{"pixels", /*required=*/true,
                        "how many pixels that panel gets: a whole number inside what it can take (the answer reports"
                        " the range it used)",

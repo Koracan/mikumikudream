@@ -4,7 +4,7 @@
 #include <vector>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 const std::vector<std::string> &rhi_names();
 

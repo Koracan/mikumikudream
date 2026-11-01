@@ -11,6 +11,7 @@
 #include "session/session_state.h"
 
 namespace mmdm {
+namespace session {
 namespace {
 
 const char *const kCountFaceNote =
@@ -24,7 +25,7 @@ const std::vector<SessionDecl> &session_decls() {
     static const std::string preview_names = std::string(kPreviewExport) + "," + kPreviewRealTime;
     static const std::string digest_scopes = digest_scope_names_text(",");
     static const std::string digest_preview_names = preview_names + ",None";
-    static const std::string gesture_names = gui::editor_camera_gesture_names_text(",");
+    static const std::string gesture_names = session::editor_camera_gesture_names_text(",");
     //   这一跑用哪个渲染器的闭集：两个名字的拼法住在渲染那一侧（cpu_render/renderer.h），这里只借它。
     static const std::string render_device_names = render_device_names_text(",");
     //   追加一份模型那两行（导入 / 追加）共用的参数表：一个文件路径，两条入口读同一份。
@@ -36,7 +37,7 @@ const std::vector<SessionDecl> &session_decls() {
         "which model this call is about, by the identity the readings report (#3); left out (or None) means the"
         " model this session is on. A position is not an identity, and a name no model of this scene carries is"
         " refused by name";
-    static const std::string panel_names = gui::app_panel_names_text(",");
+    static const std::string panel_names = session::app_panel_names_text(",");
     static const std::vector<SessionDecl> table = {
         {"state",
          {},
@@ -47,7 +48,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kStateRow},
+         session::kStateRow},
         {"log",
          {},
          "the session's own account so far, one line per action that really acted on it",
@@ -57,7 +58,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          kCountFaceNote,
          OperatorVisibility::Visible,
-         gui::kLogRow},
+         session::kLogRow},
         {"evidence",
          {{"model", the_model_named, "", false, ParamType::Text}},
          "the product the motion of the model this call names encodes to right now, named by this request: which"
@@ -72,7 +73,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kEvidenceRow},
+         session::kEvidenceRow},
         {"appearance",
          {},
          "the batch of bytes the viewport would upload right now, assembled because this request names"
@@ -83,7 +84,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kAppearanceRow},
+         session::kAppearanceRow},
         {"model_usage",
          {},
          "what rebuilding each model of this scene cost so far, read now: the state it was built with and the"
@@ -96,7 +97,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kModelUsageRow},
+         session::kModelUsageRow},
         {"digest",
          {
              {"scope",
@@ -125,7 +126,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kDigestRow},
+         session::kDigestRow},
         {"ik_graph",
          {{"model", the_model_named, "", false, ParamType::Text}},
          "the constraint graph this session holds right now, read now: how many constraints it has, how many of"
@@ -138,7 +139,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kIkGraphRow},
+         session::kIkGraphRow},
         {"controller_value",
          {
              {"name",
@@ -162,7 +163,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kControllerValueRow},
+         session::kControllerValueRow},
         {"new_project",
          {},
          "clear the session, the undo stack and the selection",
@@ -172,7 +173,7 @@ const std::vector<SessionDecl> &session_decls() {
          true,
          "",
          OperatorVisibility::Visible,
-         gui::kNewProjectRow},
+         session::kNewProjectRow},
         {"build_ik_graph",
          {{"force",
            "on = replace, as part of this action, a graph this session holds that is not the one this derivation"
@@ -192,7 +193,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Internal,
-         gui::kBuildIkGraphRow},
+         session::kBuildIkGraphRow},
         {"build_controllers",
          {{"force",
            "on = replace, as part of this action, a graph this session holds that is not the one this action"
@@ -214,7 +215,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kBuildControllersRow},
+         session::kBuildControllersRow},
         {"collapse_controllers",
          {{"model", the_model_named, "", false, ParamType::Text}},
          "collapse every controller this session's constraint graph drives into plain FK, in ONE transaction: at"
@@ -231,13 +232,14 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kCollapseControllersRow},
+         session::kCollapseControllersRow},
         {"add_model", the_model_file,
          "append one PMX to the scene and make it the current model: an empty project (0 model instances) gains"
          " its first model through this same door, and that one is the current model too - nothing is removed,"
          " reordered or swapped (models are only ever appended), and one undo step takes the added model back"
          " out: add_model(path)",
-         SessionDeclKind::Action, /*readonly=*/false, true, false, "", OperatorVisibility::Visible, gui::kAddModelRow},
+         SessionDeclKind::Action, /*readonly=*/false, true, false, "", OperatorVisibility::Visible,
+         session::kAddModelRow},
         {"move_model",
          {
              {"identity",
@@ -263,7 +265,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kMoveModelRow},
+         session::kMoveModelRow},
         {"open_motion",
          {{"path",
            "the VMD whose bone and morph keys land on the model this scene is on; the camera keys it carries are"
@@ -278,7 +280,7 @@ const std::vector<SessionDecl> &session_decls() {
          true,
          "",
          OperatorVisibility::Visible,
-         gui::kOpenMotionRow},
+         session::kOpenMotionRow},
         {"open_camera",
          {{"path",
            "the VMD whose camera track this scene takes; the file's bone and morph keys are left out, and the"
@@ -296,7 +298,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kOpenCameraRow},
+         session::kOpenCameraRow},
         {"open_project",
          {{"path", "the project file to open as the session", "", true, ParamType::Text}},
          "open a project file as the session: open_project(path)",
@@ -306,7 +308,7 @@ const std::vector<SessionDecl> &session_decls() {
          true,
          "",
          OperatorVisibility::Visible,
-         gui::kOpenProjectRow},
+         session::kOpenProjectRow},
         {"save_project",
          {{"path", "where to write the project file", "", true, ParamType::Text}},
          "write the session to a project file: save_project(path)",
@@ -316,7 +318,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kSaveProjectRow},
+         session::kSaveProjectRow},
         {"export_baked_vmd",
          {{"model", the_model_named, "", false, ParamType::Text},
           {"path", "where to write the baked VMD", "", true, ParamType::Text}},
@@ -329,7 +331,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kExportBakedVmdRow},
+         session::kExportBakedVmdRow},
         {"export_camera",
          {{"path", "where to write the scene's camera track as a VMD", "", true, ParamType::Text}},
          "export the scene's camera track as a VMD whose keys are camera keys only (0 bone keys, 0 morph keys): a"
@@ -341,7 +343,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kExportCameraRow},
+         session::kExportCameraRow},
         {"dump_bones",
          {
              {"model",
@@ -363,7 +365,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kDumpBonesRow},
+         session::kDumpBonesRow},
         {"set_frame",
          {{"frame", "the frame to scrub to, as a whole number", "", true, ParamType::Integer}},
          "scrub the session to a frame: set_frame(frame)",
@@ -373,7 +375,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kSetFrameRow},
+         session::kSetFrameRow},
         {"select_bone",
          {
              {"index", "the bone index to select, as a whole number (0 is the first bone in the model)", "", true,
@@ -387,7 +389,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kSelectBoneRow},
+         session::kSelectBoneRow},
         {"pick",
          {
              {"x",
@@ -407,7 +409,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kPickRow},
+         session::kPickRow},
         {"select_model",
          {},
          "select the model itself (no bone)",
@@ -417,7 +419,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kSelectModelRow},
+         session::kSelectModelRow},
         {"delete_model",
          {{"model", the_model_named, "", false, ParamType::Text}},
          "take exactly ONE model instance out of the scene, together with its motion, its morph weights, its own"
@@ -435,7 +437,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kDeleteModelRow},
+         session::kDeleteModelRow},
         {"edit_pose",
          {
              {"component", "which pose component of the selected bone to set", pose_components, true, ParamType::Text},
@@ -452,7 +454,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kEditPoseRow},
+         session::kEditPoseRow},
         {"edit_morph",
          {
              {"morph", "the morph whose weight is held, by the name this model wrote down", "", true, ParamType::Text},
@@ -473,7 +475,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kEditMorphRow},
+         session::kEditMorphRow},
         {"keypose",
          {
              {"bone", "the bone name to write the key on, or None for the bone selected in the session", "", true,
@@ -487,7 +489,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kKeyposeRow},
+         session::kKeyposeRow},
         {"set_controller_value",
          {
              {"name",
@@ -515,7 +517,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kSetControllerValueRow},
+         session::kSetControllerValueRow},
         {"set_key_curve",
          {
              {"bone",
@@ -547,7 +549,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kSetKeyCurveRow},
+         session::kSetKeyCurveRow},
         {"undo",
          {},
          "undo one step of the session undo stack",
@@ -557,7 +559,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kUndoRow},
+         session::kUndoRow},
         {"redo",
          {},
          "redo one step of the session undo stack",
@@ -567,7 +569,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kRedoRow},
+         session::kRedoRow},
         {"set_preview",
          {{"name",
            "which preview this session is in: export (bit-for-bit "
@@ -581,7 +583,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kSetPreviewRow},
+         session::kSetPreviewRow},
         //   这一跑用哪个渲染器：闭集两个名字，兑现不了的值当场具名拒绝。它改会话自己那一格，
         //   不是编辑数据（不进撤销栈、不动存盘点、不跟工程文件走）。
         {"set_render_device",
@@ -598,7 +600,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kSetRenderDeviceRow},
+         session::kSetRenderDeviceRow},
         {"reset_physics",
          {},
          "discard the physics world's history and reseed it on the frame the session stands on, then carry on:"
@@ -611,7 +613,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kResetPhysicsRow},
+         session::kResetPhysicsRow},
         {"toggle_physics",
          {},
          "switch the session's physics profile IN PLACE: on = the named profile (physics really steps), off ="
@@ -624,7 +626,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kTogglePhysicsRow},
+         session::kTogglePhysicsRow},
         {"move_camera",
          {
              {"gesture",
@@ -654,7 +656,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kMoveCameraRow},
+         session::kMoveCameraRow},
         {"toggle_panel",
          {
              {"panel", "which panel to show or hide (the values cell lists the four cells a panel can be)", panel_names,
@@ -668,7 +670,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kTogglePanelRow},
+         session::kTogglePanelRow},
         {"render_display",
          {
              {"gizmo",
@@ -703,7 +705,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kRenderDisplayRow},
+         session::kRenderDisplayRow},
         {"select_row",
          {
              {"row",
@@ -727,7 +729,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kSelectRowRow},
+         session::kSelectRowRow},
         {"select_key",
          {
              {"row",
@@ -748,7 +750,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kSelectKeyRow},
+         session::kSelectKeyRow},
         {"delete_key",
          {},
          "delete the one key this session has selected (through motion_delete_key, the only key writer this"
@@ -761,7 +763,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kDeleteKeyRow},
+         session::kDeleteKeyRow},
         {"step_frame",
          {{"frames",
            "how many frames to move the cursor by, as a whole number (negative moves back); a step past either"
@@ -776,7 +778,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         gui::kStepFrameRow},
+         session::kStepFrameRow},
         {"cancel_export",
          {},
          "ask the export that is running to stop: it stops at the next frame boundary, installs nothing (the file"
@@ -788,7 +790,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Internal,
-         gui::kCancelExportRow},
+         session::kCancelExportRow},
         {"discard_candidate_pose",
          {},
          "throw away the candidate pose a drag or a numeric field is holding: no key is written, the undo stack does"
@@ -800,7 +802,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Internal,
-         gui::kDiscardCandidatePoseRow},
+         session::kDiscardCandidatePoseRow},
     };
     return table;
 }
@@ -813,4 +815,5 @@ const SessionDecl *find_session_decl(const std::string &name) {
     return nullptr;
 }
 
+} // namespace session
 }

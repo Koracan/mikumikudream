@@ -12,7 +12,6 @@
 #include "session/edit_seam.h"
 #include "session/file_dialogs.h"
 #include "session/phase_ledger.h"
-#include "session/preview_modes.h"
 #include "session/session_borrow.h"
 #include "io/json_writer.h"
 #include "io/nanoem_support.h"
@@ -34,7 +33,7 @@
 #include <utility>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 namespace app_session_detail {
 

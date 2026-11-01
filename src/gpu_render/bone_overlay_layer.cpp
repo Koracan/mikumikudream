@@ -258,16 +258,16 @@ void push_bone_line(std::vector<float> &vertices) {
         push_corner(vertices, corner, 3.0f);
 }
 
-const float *stroke_colour_of(const BoneOverlayBoneFacts &bone, bool selected) {
+const float *stroke_colour_of(const session::BoneOverlayBoneFacts &bone, bool selected) {
     if (bone.ik_link && !bone.ik_bone)
-        return kIkColour;
-    return selected ? kSelectedColour : kPlainColour;
+        return session::kIkColour;
+    return selected ? session::kSelectedColour : session::kPlainColour;
 }
 
-const float *line_colour_of(const BoneOverlayBoneFacts &bone, bool selected) {
+const float *line_colour_of(const session::BoneOverlayBoneFacts &bone, bool selected) {
     if (selected)
-        return kSelectedLineColour;
-    return (bone.ik_link && !bone.ik_bone) ? kIkColour : kPlainColour;
+        return session::kSelectedLineColour;
+    return (bone.ik_link && !bone.ik_bone) ? session::kIkColour : session::kPlainColour;
 }
 
 std::size_t push_record(std::vector<float> &records, const ScreenPoint &origin, const ScreenPoint &end,
@@ -429,12 +429,13 @@ bool BoneOverlayLayer::ensure_the_record_buffer(std::size_t records) {
 bool BoneOverlayLayer::build_the_template(float scale) {
     template_vertices_.clear();
     template_scale_ = scale;
-    const float outer = kOuterRadiusLogicalPixels * scale;
-    const float stroke_inner = (kOuterRadiusLogicalPixels - kStrokeLogicalPixels) * scale;
-    const float gap_inner = (kOuterRadiusLogicalPixels - kStrokeLogicalPixels - kGapLogicalPixels) * scale;
-    const float solid_half = kSolidDiameterLogicalPixels * 0.5f * scale;
-    const float cross_half = kCrossStrokeLogicalPixels * 0.5f * scale;
-    const float cross_reach = kCrossReachLogicalPixels * scale;
+    const float outer = session::kOuterRadiusLogicalPixels * scale;
+    const float stroke_inner = (session::kOuterRadiusLogicalPixels - session::kStrokeLogicalPixels) * scale;
+    const float gap_inner =
+        (session::kOuterRadiusLogicalPixels - session::kStrokeLogicalPixels - session::kGapLogicalPixels) * scale;
+    const float solid_half = session::kSolidDiameterLogicalPixels * 0.5f * scale;
+    const float cross_half = session::kCrossStrokeLogicalPixels * 0.5f * scale;
+    const float cross_reach = session::kCrossReachLogicalPixels * scale;
     for (int piece = 0; piece < kPieceCount; piece++) {
         PieceRange &range = pieces_[piece];
         range.first = static_cast<std::int32_t>(template_vertices_.size() / kCornerFloats);
@@ -480,8 +481,8 @@ bool BoneOverlayLayer::build_the_template(float scale) {
     return !template_vertices_.empty();
 }
 
-std::uint64_t BoneOverlayLayer::the_identity_of(const BoneOverlayFacts &facts, const QSize &pixels, float scale,
-                                                const Mat4 &view_projection) const {
+std::uint64_t BoneOverlayLayer::the_identity_of(const session::BoneOverlayFacts &facts, const QSize &pixels,
+                                                float scale, const Mat4 &view_projection) const {
     std::uint64_t hash = 1469598103934665603ull;
     const int width = pixels.width();
     const int height = pixels.height();
@@ -492,7 +493,7 @@ std::uint64_t BoneOverlayLayer::the_identity_of(const BoneOverlayFacts &facts, c
     hash_bytes(&hash, facts.refusal.data(), facts.refusal.size());
     hash_one(&hash, facts.main);
     hash_one(&hash, facts.bones.size());
-    for (const BoneOverlayBoneFacts &bone : facts.bones) {
+    for (const session::BoneOverlayBoneFacts &bone : facts.bones) {
         hash_one(&hash, bone.bone);
         hash_point(&hash, bone.head);
         hash_point(&hash, bone.child_head);
@@ -508,14 +509,14 @@ std::uint64_t BoneOverlayLayer::the_identity_of(const BoneOverlayFacts &facts, c
         hash_one(&hash, chosen);
     hash_bytes(&hash, facts.selected_controller.data(), facts.selected_controller.size());
     hash_one(&hash, facts.controllers.size());
-    for (const BoneOverlayControllerFacts &controller : facts.controllers) {
+    for (const session::BoneOverlayControllerFacts &controller : facts.controllers) {
         hash_bytes(&hash, controller.name.data(), controller.name.size());
         hash_point(&hash, controller.position);
     }
     return hash;
 }
 
-void BoneOverlayLayer::build_the_stream(const BoneOverlayFacts &facts, const QSize &pixels, float scale,
+void BoneOverlayLayer::build_the_stream(const session::BoneOverlayFacts &facts, const QSize &pixels, float scale,
                                         const Mat4 &view_projection, Stream *stream) const {
     stream->vertices.clear();
     stream->records.clear();
@@ -529,9 +530,9 @@ void BoneOverlayLayer::build_the_stream(const BoneOverlayFacts &facts, const QSi
                 is_selected[at] = 1;
         }
     }
-    const float line_half = kBoneLineWidthLogicalPixels * 0.5f * scale;
-    const float mouth_half = kOuterRadiusLogicalPixels * scale;
-    const float tip_length = kConeTipLengthLogicalPixels * scale;
+    const float line_half = session::kBoneLineWidthLogicalPixels * 0.5f * scale;
+    const float mouth_half = session::kOuterRadiusLogicalPixels * scale;
+    const float tip_length = session::kConeTipLengthLogicalPixels * scale;
     const auto add_draw = [&](int piece, std::size_t record, const float *colour) {
         OverlayDraw draw;
         draw.count = pieces_[piece].count;
@@ -542,7 +543,7 @@ void BoneOverlayLayer::build_the_stream(const BoneOverlayFacts &facts, const QSi
 
     //   先锥（每根骨两条有宽度的线），后标记：没有深度测试，后面画的盖住前面画的。
     for (std::size_t at = 0; at < facts.bones.size(); at++) {
-        const BoneOverlayBoneFacts &bone = facts.bones[at];
+        const session::BoneOverlayBoneFacts &bone = facts.bones[at];
         ScreenPoint head;
         if (!project_to_screen(view_projection, pixels, bone.head, &head))
             continue;
@@ -584,33 +585,33 @@ void BoneOverlayLayer::build_the_stream(const BoneOverlayFacts &facts, const QSi
     }
 
     //   控制器自成那一档：菱形。形状由 session/bone_overlay.h 的 kControllerMarkerShape 说。
-    for (const BoneOverlayControllerFacts &controller : facts.controllers) {
+    for (const session::BoneOverlayControllerFacts &controller : facts.controllers) {
         ScreenPoint head;
         if (!project_to_screen(view_projection, pixels, controller.position, &head))
             continue;
         const bool selected = facts.selected_controller == controller.name;
-        const float *stroke = selected ? kSelectedColour : kPlainColour;
+        const float *stroke = selected ? session::kSelectedColour : session::kPlainColour;
         const std::size_t record = push_record(stream->records, head, ScreenPoint{0.0f, 0.0f}, ScreenPoint{0.0f, 0.0f},
-                                               stroke, kPlainColour, stroke);
+                                               stroke, session::kPlainColour, stroke);
         add_draw(kDiamondStroke, record, stroke);
-        add_draw(kDiamondFill, record, kPlainColour);
+        add_draw(kDiamondFill, record, session::kPlainColour);
         add_draw(kDiamondSolid, record, stroke);
     }
 
     for (std::size_t at = 0; at < facts.bones.size(); at++) {
-        const BoneOverlayBoneFacts &bone = facts.bones[at];
+        const session::BoneOverlayBoneFacts &bone = facts.bones[at];
         ScreenPoint head;
         if (!project_to_screen(view_projection, pixels, bone.head, &head))
             continue;
         const bool selected = is_selected[at] != 0;
         const float *stroke = stroke_colour_of(bone, selected);
-        const float *solid = selected ? kSelectedColour : kPlainColour;
+        const float *solid = selected ? session::kSelectedColour : session::kPlainColour;
         const std::size_t record = push_record(stream->records, head, ScreenPoint{0.0f, 0.0f}, ScreenPoint{0.0f, 0.0f},
-                                               stroke, kIkColour, solid);
-        const bool square = marker_shape_of(bone.movable) == BoneMarkerShape::Square;
+                                               stroke, session::kIkColour, solid);
+        const bool square = session::marker_shape_of(bone.movable) == session::BoneMarkerShape::Square;
         add_draw(square ? kSquareStroke : kCircleStroke, record, stroke);
         if (bone.ik_bone)
-            add_draw(square ? kSquareFill : kCircleFill, record, kIkColour);
+            add_draw(square ? kSquareFill : kCircleFill, record, session::kIkColour);
         if (bone.fixed_axis)
             add_draw(kCross, record, solid);
         else
@@ -618,7 +619,7 @@ void BoneOverlayLayer::build_the_stream(const BoneOverlayFacts &facts, const QSi
     }
 }
 
-void BoneOverlayLayer::record_the_beat(QRhiResourceUpdateBatch *batch, const BoneOverlayFacts &facts,
+void BoneOverlayLayer::record_the_beat(QRhiResourceUpdateBatch *batch, const session::BoneOverlayFacts &facts,
                                        const QSize &pixels, float scale, const Mat4 &view_projection,
                                        const float *pixel_matrix) {
     if (pipeline_ == nullptr || graphics_ == nullptr || batch == nullptr || pixel_matrix == nullptr)

@@ -1,6 +1,7 @@
 #include "session/content_digest.h"
 
 namespace mmdm {
+namespace session {
 
 const std::vector<DigestScopeDecl> &digest_scope_decls() {
     static const std::vector<DigestScopeDecl> table = {
@@ -59,4 +60,5 @@ std::string digest_scope_help_text() {
     return out;
 }
 
+} // namespace session
 }

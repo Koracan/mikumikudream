@@ -18,7 +18,7 @@
 #include <vector>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 bool project_hex_decode(const std::string &text, std::string *bytes, std::string *error);
 std::string project_hex_encode(const std::string &bytes);
@@ -29,12 +29,12 @@ bool project_write(const ProjectDocument &doc, std::string *out, std::string *er
 
 namespace project_file_detail {
 
-using mmdm::gui::project_hex_decode;
-using mmdm::gui::project_hex_encode;
-using mmdm::gui::project_read;
-using mmdm::gui::project_relative_reference;
-using mmdm::gui::project_resolve_reference;
-using mmdm::gui::project_write;
+using mmdm::session::project_hex_decode;
+using mmdm::session::project_hex_encode;
+using mmdm::session::project_read;
+using mmdm::session::project_relative_reference;
+using mmdm::session::project_resolve_reference;
+using mmdm::session::project_write;
 struct JsonNode;
 class JsonParser;
 struct ObjReader;

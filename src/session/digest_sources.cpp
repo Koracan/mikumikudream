@@ -10,7 +10,7 @@
 #include <vector>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 namespace {
 
 TimelineSession *timeline_of(AppSession *session) { return session == nullptr ? nullptr : session->timeline_session(); }

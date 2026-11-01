@@ -28,10 +28,10 @@
 
 #include "session/timeline_internal.h"
 
-using namespace mmdm::gui::timeline_detail;
+using namespace mmdm::session::timeline_detail;
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 UndoSubject undo_subject(const UndoEntry &entry) {
     UndoSubject subject;

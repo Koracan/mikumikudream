@@ -19,42 +19,42 @@ std::string quote(const std::string &text) { return std::string("'") + text + "'
 
 // 对话框的标题与过滤器是文案，键按 kind 派生，落在 i18n/catalog.tsv：会话层不链 Qt，
 // 也就拿不到语言目录。过滤器里的 glob 段留在这里，目录缺行时它仍然成立。
-std::string dialog_caption(FileDialogKind kind) {
+std::string dialog_caption(session::FileDialogKind kind) {
     switch (kind) {
-    case FileDialogKind::OpenModel:
+    case session::FileDialogKind::OpenModel:
         return i18n::tr("dialog.open-model.caption").toStdString();
-    case FileDialogKind::OpenMotion:
+    case session::FileDialogKind::OpenMotion:
         return i18n::tr("dialog.open-motion.caption").toStdString();
-    case FileDialogKind::OpenProject:
+    case session::FileDialogKind::OpenProject:
         return i18n::tr("dialog.open-project.caption").toStdString();
-    case FileDialogKind::SaveProject:
+    case session::FileDialogKind::SaveProject:
         return i18n::tr("dialog.save-project.caption").toStdString();
-    case FileDialogKind::ExportBakedVmd:
+    case session::FileDialogKind::ExportBakedVmd:
         return i18n::tr("dialog.export-baked-vmd.caption").toStdString();
     }
     return std::string();
 }
 
-std::string dialog_filter(FileDialogKind kind) {
+std::string dialog_filter(session::FileDialogKind kind) {
     const QString all = i18n::tr("dialog.filter.all") + QString::fromUtf8(" (*)");
     QString head;
     switch (kind) {
-    case FileDialogKind::OpenModel:
+    case session::FileDialogKind::OpenModel:
         head = i18n::tr("dialog.filter.model") + QString::fromUtf8(" (*.pmx)");
         break;
-    case FileDialogKind::OpenMotion:
-    case FileDialogKind::ExportBakedVmd:
+    case session::FileDialogKind::OpenMotion:
+    case session::FileDialogKind::ExportBakedVmd:
         head = i18n::tr("dialog.filter.motion") + QString::fromUtf8(" (*.vmd)");
         break;
-    case FileDialogKind::OpenProject:
-    case FileDialogKind::SaveProject:
+    case session::FileDialogKind::OpenProject:
+    case session::FileDialogKind::SaveProject:
         head = i18n::tr("dialog.filter.project") + QString::fromUtf8(" (*.project.json *.json)");
         break;
     }
     return (head + QString::fromUtf8(";;") + all).toStdString();
 }
 
-std::string report_line(const FileDialogRequest &request, const std::string &filter, const std::string &source,
+std::string report_line(const session::FileDialogRequest &request, const std::string &filter, const std::string &source,
                         const std::string &path) {
     return std::string("[DIALOG] kind=") + file_dialog_kind_name(request.kind) + " filter=" + quote(filter) +
            " source=" + source + " path=" + (path.empty() ? std::string("-") : quote(path));
@@ -80,11 +80,12 @@ bool is_one_of(const std::vector<std::string> &options, const std::string &answe
 
 }
 
-bool is_save_kind(FileDialogKind kind) {
-    return kind == FileDialogKind::SaveProject || kind == FileDialogKind::ExportBakedVmd;
+bool is_save_kind(session::FileDialogKind kind) {
+    return kind == session::FileDialogKind::SaveProject || kind == session::FileDialogKind::ExportBakedVmd;
 }
 
-bool file_dialog_answer_is_usable(const FileDialogRequest &request, const std::string &path, std::string *error) {
+bool file_dialog_answer_is_usable(const session::FileDialogRequest &request, const std::string &path,
+                                  std::string *error) {
     const QFileInfo info(QString::fromUtf8(path.c_str()));
     const auto fail = [&](const std::string &why) {
         if (error != nullptr)
@@ -121,7 +122,7 @@ bool file_dialog_answer_is_usable(const FileDialogRequest &request, const std::s
 }
 
 ChoiceAnswer ask_a_question(const std::string &question, const std::vector<std::string> &options,
-                            FileDialogAnswers *answers) {
+                            session::FileDialogAnswers *answers) {
     ChoiceAnswer result;
     const std::string who = "question (" + question + ")";
     std::string answer;
@@ -204,8 +205,8 @@ ChoiceAnswer ask_a_question(const std::string &question, const std::vector<std::
     return result;
 }
 
-FileDialogResult ask_file(const FileDialogRequest &request, FileDialogAnswers *answers) {
-    FileDialogResult result;
+session::FileDialogResult ask_file(const session::FileDialogRequest &request, session::FileDialogAnswers *answers) {
+    session::FileDialogResult result;
     const std::string filter = dialog_filter(request.kind);
     std::string path;
     if (answers != nullptr && answers->armed()) {

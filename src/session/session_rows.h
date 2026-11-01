@@ -3,7 +3,7 @@
 #include "session/session_decls.h"
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 extern const SessionDeclImpl kStateRow;
 extern const SessionDeclImpl kLogRow;

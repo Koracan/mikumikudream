@@ -4,6 +4,7 @@
 #include "io/json_writer.h"
 
 namespace mmdm {
+namespace session {
 namespace {
 
 std::string flag(bool value) { return value ? "true" : "false"; }
@@ -339,4 +340,5 @@ std::string session_state_text(const SessionState &state) {
     return out;
 }
 
+} // namespace session
 }

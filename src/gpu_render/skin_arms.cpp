@@ -79,14 +79,14 @@ Difference compare(const std::vector<std::uint8_t> &one, const std::vector<std::
 }
 
 int walk_the_two_arms(const SkinArmsRequest &request) {
-    ViewportSceneRequest scene_request;
+    session::ViewportSceneRequest scene_request;
     scene_request.model_path = request.model_path;
     scene_request.motion_path = request.motion_path;
     scene_request.frame = request.frame;
     scene_request.width = request.width;
     scene_request.height = request.height;
     scene_request.print_vertices = 0;
-    const ViewportScene scene = build_viewport_scene(scene_request);
+    const session::ViewportScene scene = build_viewport_scene(scene_request);
     for (const std::string &line : scene.log)
         std::printf("%s\n", line.c_str());
     if (!scene.ok) {
@@ -118,7 +118,7 @@ int walk_the_two_arms(const SkinArmsRequest &request) {
     std::vector<std::vector<float>> no_skin(scene.instances.size());
     const std::vector<Mat4> the_identity_row(1);
     for (std::size_t at = 0; at < scene.instances.size(); at++) {
-        const ViewportInstanceData &data = scene.instances[at];
+        const session::ViewportInstanceData &data = scene.instances[at];
         const SkinMesh *still = data.still.geometry != nullptr ? &data.still.geometry->still : nullptr;
         const float *rest = data.still.vertices.data();
         cpu_render::RenderInstanceView &shader_view = shader_arm.instances[at];
@@ -206,12 +206,12 @@ int walk_the_two_arms(const SkinArmsRequest &request) {
         cells[2] += corrupt_delta.z;
     }
 
-    const cpu_render::RenderImage first = draw_the_frame_with_the_gpu(shader_arm, BoneOverlayFacts{});
+    const cpu_render::RenderImage first = draw_the_frame_with_the_gpu(shader_arm, session::BoneOverlayFacts{});
     if (!first.ok) {
         say_failure("[FAIL] skin arms: the vertex-shader arm drew nothing: " + first.problem);
         return 2;
     }
-    const cpu_render::RenderImage second = draw_the_frame_with_the_gpu(cpu_arm, BoneOverlayFacts{});
+    const cpu_render::RenderImage second = draw_the_frame_with_the_gpu(cpu_arm, session::BoneOverlayFacts{});
     if (!second.ok) {
         say_failure("[FAIL] skin arms: the cpu arm drew nothing: " + second.problem);
         return 2;

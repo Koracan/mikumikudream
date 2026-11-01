@@ -7,7 +7,7 @@
 #include <string>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 class AppSession;
 class TimelineSession;

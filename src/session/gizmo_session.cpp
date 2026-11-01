@@ -20,7 +20,7 @@
 #include "session/gizmo_session_internal.h"
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 namespace gizmo_session_detail {
 
@@ -255,7 +255,7 @@ std::string upload_evidence_json(const GizmoUploadEvidence &evidence) {
 
 }
 
-using namespace mmdm::gui::gizmo_session_detail;
+using namespace mmdm::session::gizmo_session_detail;
 
 bool parse_gizmo_op(const std::string &text, GizmoOp *op, std::string *error) {
     const std::vector<std::string> parts = split(text, ':');

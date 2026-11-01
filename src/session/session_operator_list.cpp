@@ -7,6 +7,7 @@
 #include "session/session_decls.h"
 
 namespace mmdm {
+namespace session {
 
 Operator make_phases_operator();
 Operator make_content_digest_operator();
@@ -61,4 +62,5 @@ std::vector<Operator> session_operators() {
     return out;
 }
 
+} // namespace session
 }

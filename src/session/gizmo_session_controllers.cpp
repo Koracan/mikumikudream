@@ -21,9 +21,9 @@
 #include "session/gizmo_session_internal.h"
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
-using namespace mmdm::gui::gizmo_session_detail;
+using namespace mmdm::session::gizmo_session_detail;
 
 //  这一层只放"控制器"那一半：它在哪、一次拖拽怎么落到它自己的值上、回车怎么把它写成键、
 //  以及这一帧求值之后那一半（控制器那几条约束解到哪）。骨的拖拽与落笔在 gizmo_session_ops.cpp。

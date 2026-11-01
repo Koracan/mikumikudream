@@ -76,11 +76,11 @@ bool parse_screenshot_size(const QString &text, int *width, int *height, QString
         }
         return false;
     }
-    if (parsed_width > kMaxScreenshotSide || parsed_height > kMaxScreenshotSide) {
+    if (parsed_width > session::kMaxScreenshotSide || parsed_height > session::kMaxScreenshotSide) {
         if (failure != nullptr) {
             *failure = fail(QString::fromUtf8("bad size"),
                             QString::fromUtf8("%1: the upper bound is %2 (anything larger is usually a typo'd zero)")
-                                .arg(text, size_text(kMaxScreenshotSide, kMaxScreenshotSide)));
+                                .arg(text, size_text(session::kMaxScreenshotSide, session::kMaxScreenshotSide)));
         }
         return false;
     }

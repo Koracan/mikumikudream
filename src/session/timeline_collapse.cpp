@@ -18,7 +18,7 @@
 #include <vector>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 namespace {
 
 constexpr float kFoldReplayTolerance = 1.0e-4f;

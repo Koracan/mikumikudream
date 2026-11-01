@@ -10,7 +10,7 @@
 #include <vector>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 //   条目里属于一份模型的那一半：这一份模型的号，与算这一帧的时候它自己那份编辑数据是第几版。
 //   整批那一格在一份模型动过时也会动，所以它答不出"换掉的是哪一份模型"。

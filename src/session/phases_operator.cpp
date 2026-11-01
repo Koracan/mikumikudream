@@ -5,6 +5,7 @@
 #include <string>
 
 namespace mmdm {
+namespace session {
 
 Operator make_phases_operator() {
     Operator op{kPhasesOperatorName, {true, OperatorVisibility::Internal}};
@@ -12,13 +13,13 @@ Operator make_phases_operator() {
                  " keeps: a call count and a total in milliseconds per phase";
     op.reads = [](const Params &, ReadingContext &) -> OperatorResult {
         OperatorResult result;
-        result.data_json = gui::phase_totals_json();
-        const gui::PhaseTotals totals = gui::phase_totals();
+        result.data_json = session::phase_totals_json();
+        const session::PhaseTotals totals = session::phase_totals();
         long long calls = 0;
-        for (int i = 0; i < gui::kPhaseCount; i++)
+        for (int i = 0; i < session::kPhaseCount; i++)
             calls += totals.phase[i].calls;
         result.log.push_back(log_line(LogLevel::Ok, std::string(kPhasesOperatorName) + ": " +
-                                                        std::to_string(gui::kPhaseCount) + " phase(s), " +
+                                                        std::to_string(session::kPhaseCount) + " phase(s), " +
                                                         std::to_string(calls) +
                                                         " call(s) so far, each with a call count and a total in"
                                                         " milliseconds; this is a reading: not one accounting line was"
@@ -28,4 +29,5 @@ Operator make_phases_operator() {
     return op;
 }
 
+} // namespace session
 }

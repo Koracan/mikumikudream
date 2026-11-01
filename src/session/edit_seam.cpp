@@ -17,7 +17,7 @@
 #include <cstring>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 namespace {
 
 std::string float_text(float value) { return json::number(value); }

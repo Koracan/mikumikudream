@@ -61,8 +61,8 @@ class MainWindow : public QMainWindow {
 
     TimeView *time_view() const { return time_view_; }
 
-    AppSession &session() { return session_; }
-    const AppSession &session() const { return session_; }
+    session::AppSession &session() { return session_; }
+    const session::AppSession &session() const { return session_; }
 
     mmdm::SessionHost &host() { return host_; }
 
@@ -78,11 +78,11 @@ class MainWindow : public QMainWindow {
         int minimum = 0;
         int maximum = 0;
     };
-    PaneExtent the_pane_extent(AppPanel panel) const;
-    int the_pane_pixels(AppPanel panel) const;
-    bool the_pane_is_shown(AppPanel panel) const;
-    bool put_the_pane_at(AppPanel panel, int pixels);
-    void the_pointer_outcome_arrived(const GizmoOpResult &result);
+    PaneExtent the_pane_extent(session::AppPanel panel) const;
+    int the_pane_pixels(session::AppPanel panel) const;
+    bool the_pane_is_shown(session::AppPanel panel) const;
+    bool put_the_pane_at(session::AppPanel panel, int pixels);
+    void the_pointer_outcome_arrived(const session::GizmoOpResult &result);
     void the_viewport_pixels_moved();
     bool flush_viewport_uploads(int timeout_ms);
     bool wait_for_viewport_frames(int timeout_ms);
@@ -102,9 +102,9 @@ class MainWindow : public QMainWindow {
     };
     ViewportLedger viewport_ledger() const;
 
-    bool navigate_view(const ViewNavigationEvent &event);
+    bool navigate_view(const session::ViewNavigationEvent &event);
 
-    const AppOutcome &last_outcome() const { return last_outcome_; }
+    const session::AppOutcome &last_outcome() const { return last_outcome_; }
 
     struct HelpDisplayReport {
         bool attempted = false;
@@ -129,7 +129,7 @@ class MainWindow : public QMainWindow {
     //   交这一次调用的那一张（一次调用至多装配一次）：读画面的人（widgets）与要“现在这一张”的那两条（flush、截屏）走的是同一条；窗口手里已经是这一批就一笔不动。
     void hand_over_the_picture_now();
     //   窗口手里已经是这一批字节：交画面那一格数的是"换了一批"，所以这一问在交之前问一次。
-    bool the_window_already_holds(const ViewportScene &next) const;
+    bool the_window_already_holds(const session::ViewportScene &next) const;
     //   这一批字节已经上了 GPU：flush 与截屏走同一条。
     bool flush_the_picture_now();
     //   这一次用户级调用到第几层：按窗口算，不按 WindowSessionAccess 实例算（一扇窗口里不止一个
@@ -149,7 +149,7 @@ class MainWindow : public QMainWindow {
 
     std::string live_widgets_json() const;
 
-    void set_export_progress_observer(std::function<void(const AppExportProgress &)> observer);
+    void set_export_progress_observer(std::function<void(const session::AppExportProgress &)> observer);
 
     struct ExportProgressFeedback {
         bool wired = false;
@@ -166,24 +166,26 @@ class MainWindow : public QMainWindow {
     };
     ExportProgressFeedback export_progress_feedback() const;
 
-    const AppOutcome &run_the_session_operator(const char *name, const mmdm::Params &params,
-                                               const std::string &action = std::string());
+    const session::AppOutcome &run_the_session_operator(const char *name, const mmdm::Params &params,
+                                                        const std::string &action = std::string());
 
     //  界面层那八条算子的收尾就这两处：内层那条命令的答案交给控件（让它跟上）并记下这一次调用落到了
     //  内层；内层那条命令自己已经画过画面时只记后者。探针读的是内层那一份答案，算子不另造一份。
-    const AppOutcome &land_the_inner_answer(AppOutcome outcome);
-    const AppOutcome &the_inner_answer_landed();
+    const session::AppOutcome &land_the_inner_answer(session::AppOutcome outcome);
+    const session::AppOutcome &the_inner_answer_landed();
     //  组合型算子的收尾是“把内层那条命令的答案交出来”：这三格读的就是“这一次交没交、交的是哪一份”，供观察口同样的规矩读（不另造一份）。
     bool the_inner_command_landed() const { return the_inner_command_landed_; }
     //  pixel_of 这一条读数算出来的那份投影：探针两条输入都要印同一行 [PIXEL-OF]，而答案的那一半（data_json）
     //  已经在算子手里算过一次 —— 这里存的就是那一次的结果，读它不重算、也不推世界。
-    void remember_the_bone_pixel(const GizmoSession::BonePixelProjection &projection) { the_bone_pixel_ = projection; }
-    const GizmoSession::BonePixelProjection &the_bone_pixel() const { return the_bone_pixel_; }
+    void remember_the_bone_pixel(const session::GizmoSession::BonePixelProjection &projection) {
+        the_bone_pixel_ = projection;
+    }
+    const session::GizmoSession::BonePixelProjection &the_bone_pixel() const { return the_bone_pixel_; }
     //  一次最外层调用开始之前清掉：它说的是“这一次”，不是“上一次”。
     void forget_the_inner_answer() { the_inner_command_landed_ = false; }
-    const AppOutcome &the_answer_in_hand() const { return last_outcome_; }
+    const session::AppOutcome &the_answer_in_hand() const { return last_outcome_; }
     //  关窗走真的退出流程：关掉之后这一次调用仍答得出它关掉了。
-    const AppOutcome &close_the_window_now();
+    const session::AppOutcome &close_the_window_now();
     //  按一个菜单项（那个 QAction 自己的槽调的就是它）。
     void run_named_action(const QString &name);
     WindowSessionAccess *console_binding() { return console_binding_.get(); }
@@ -230,33 +232,33 @@ class MainWindow : public QMainWindow {
     void build_the_properties_dock();
     void build_menus();
     void sync_menu_states();
-    void apply_outcome(AppOutcome &outcome);
+    void apply_outcome(session::AppOutcome &outcome);
     //  状态行那一格只有这一处写法：四格挑出来的会话状态，前面一个 session:；判词取自会话携带的证据。
     std::string the_status_cells_text() const;
     //  帮助那一份载荷挂在状态行末尾的那一段（没有就是空的）：两个写手共用它，否则后写的那个会把它抹掉。
-    std::string the_help_status_suffix(const AppOutcome &outcome) const;
+    std::string the_help_status_suffix(const session::AppOutcome &outcome) const;
     void write_the_session_status_line();
     //  标题栏那颗星读的是会话那一格"未存盘"；标题只在它变了的时候重设一次。
     QString the_window_title() const;
     void the_title_follows_the_save_point();
     enum class HandOverBy { Driven, Beat, PixelsMoved };
-    void hand_over_session_scene(ViewportScene &&next, HandOverBy by);
-    void show_help_payload(const AppOutcome &outcome);
-    void on_export_progress(const AppExportProgress &event);
+    void hand_over_session_scene(session::ViewportScene &&next, HandOverBy by);
+    void show_help_payload(const session::AppOutcome &outcome);
+    void on_export_progress(const session::AppExportProgress &event);
     void resident_world_beat();
     bool resident_beat_wanted() const;
     //   一拍的两半：装配（常驻那一份，一次蒙皮）与交接。拖动的一个显示帧与实时预览的常驻拍走的是同一处。
     bool hand_over_the_beat();
-    void apply_view_flags(const AppViewFlags &flags);
+    void apply_view_flags(const session::AppViewFlags &flags);
     void refresh_panels();
     //  这一次按键进了窗口之后的那一段：按键位表分派（焦点在文本输入框时一个字都不问）。
     void the_key_arrived(QKeyEvent *event);
 
     mmdm::SessionHost &host_;
-    AppSession &session_;
-    AppOutcome last_outcome_;
+    session::AppSession &session_;
+    session::AppOutcome last_outcome_;
     bool the_inner_command_landed_ = false;
-    GizmoSession::BonePixelProjection the_bone_pixel_;
+    session::GizmoSession::BonePixelProjection the_bone_pixel_;
     std::size_t driven_handovers_ = 0;
     std::size_t beat_handovers_ = 0;
     std::size_t geometry_handovers_ = 0;
@@ -294,7 +296,7 @@ class MainWindow : public QMainWindow {
     QProgressBar *progress_ = nullptr;
     QToolButton *progress_cancel_ = nullptr;
     int cancel_after_events_ = 0;
-    std::function<void(const AppExportProgress &)> export_progress_observer_;
+    std::function<void(const session::AppExportProgress &)> export_progress_observer_;
     ExportProgressFeedback export_feedback_;
     std::string export_progress_mode_;
     std::unique_ptr<StructureView> structure_;

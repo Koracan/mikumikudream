@@ -26,7 +26,7 @@ std::string screenshot_size_help() {
 }
 
 std::string instances_help() {
-    return std::string("where the two instances are placed (default ") + kDefaultInstancesSpec +
+    return std::string("where the two instances are placed (default ") + session::kDefaultInstancesSpec +
            " = instance 1 along x +30)";
 }
 
@@ -39,7 +39,7 @@ const char *const OUTPUT_HELP = "also write this run's data to that JSON file";
 
 std::string backend_help() {
     std::string accepted;
-    for (const std::string &name : rhi_names()) {
+    for (const std::string &name : session::rhi_names()) {
         if (!accepted.empty())
             accepted += " / ";
         accepted += name;
@@ -124,7 +124,8 @@ const std::vector<Entry> &table() {
          entry_params(
              {
                  {"op", true, true,
-                  "only pick / select / hit / drag / grab run here; repeat this parameter; " + gizmo_op_syntax_text(),
+                  "only pick / select / hit / drag / grab run here; repeat this parameter; " +
+                      session::gizmo_op_syntax_text(),
                   true},
                  {"frame", false, true, "the frame this run evaluates (default: the start frame)"},
                  member_param("session_load_params", "preview"),
@@ -136,7 +137,8 @@ const std::vector<Entry> &table() {
          entry_params(
              {
                  {"op", true, true,
-                  "only pick / select / hit / drag / grab run here; repeat this parameter; " + gizmo_op_syntax_text(),
+                  "only pick / select / hit / drag / grab run here; repeat this parameter; " +
+                      session::gizmo_op_syntax_text(),
                   true},
                  {"frame", false, true, "the frame this run evaluates (default: the start frame)"},
                  {"shot", false, true, "save the frame buffer after the last operator (to look at, not to judge)"},

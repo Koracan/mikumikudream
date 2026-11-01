@@ -28,7 +28,7 @@
 #include "session/timeline_internal.h"
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 bool world_start_point_for(const std::string &preview, WorldStartPoint *out) {
     if (preview == kPreviewExport) {

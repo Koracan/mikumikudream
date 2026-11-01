@@ -16,24 +16,24 @@ namespace {
 std::string aspect_help() {
     char buffer[200];
     std::snprintf(buffer, sizeof(buffer), "the picture aspect the session camera matrix uses (default %g = 1280/800)",
-                  static_cast<double>(TimelineRequest().camera_aspect));
+                  static_cast<double>(session::TimelineRequest().camera_aspect));
     return std::string(buffer);
 }
 
 std::string start_help() {
     char buffer[160];
     std::snprintf(buffer, sizeof(buffer), "the first frame of the range this run evaluates (default %d)",
-                  TimelineRequest().start_frame);
+                  session::TimelineRequest().start_frame);
     return std::string(buffer);
 }
 
 // 有真窗口且画得出来则实时预览，否则导出预览：印一个字面量就会变成第二份真相。
 
 std::string preview_help() {
-    return std::string("which preview this session is in: '") + kPreviewExport +
+    return std::string("which preview this session is in: '") + session::kPreviewExport +
            "' runs the world continuously from the start frame to the frame asked for (bit-for-bit reproducible; "
            "what delivery and criteria read), '" +
-           kPreviewRealTime +
+           session::kPreviewRealTime +
            "' continues from the state it has and no scrub resets it, backwards included (the one you look at). "
            "Not given: a session with a real window that can really draw runs the real-time preview, any other "
            "session runs the export preview. The live cell is session state and set_preview changes it: it is not "

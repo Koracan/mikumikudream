@@ -23,7 +23,7 @@ namespace {
 
 std::string cell(const char *name, std::size_t value) { return std::string(" ") + name + "=" + std::to_string(value); }
 
-RenderCoreFrame the_frame_of(const cpu_render::RenderRequest &request, const BoneOverlayFacts &bones) {
+RenderCoreFrame the_frame_of(const cpu_render::RenderRequest &request, const session::BoneOverlayFacts &bones) {
     RenderCoreFrame frame;
     frame.pixels = QSize(request.width, request.height);
     frame.view_projection = mat4_mul(request.projection, request.view);
@@ -174,7 +174,7 @@ std::string OffscreenFrame::make_sure_the_device_stands(const RhiRequest &backen
 }
 
 cpu_render::RenderImage OffscreenFrame::draw(const RhiRequest &backend, const cpu_render::RenderRequest &request,
-                                             const BoneOverlayFacts &bones) {
+                                             const session::BoneOverlayFacts &bones) {
     cpu_render::RenderImage image;
     std::string failure;
     const QSize pixels(request.width, request.height);
@@ -251,15 +251,15 @@ cpu_render::RenderImage OffscreenFrame::draw(const RhiRequest &backend, const cp
     return image;
 }
 
-OffscreenFrame *offscreen_frame_of(mmdm::OffscreenSession *held) {
+OffscreenFrame *offscreen_frame_of(mmdm::session::OffscreenSession *held) {
     //   这一层是造它的那一层：主机手里那一格只可能是这里交出去的这一种。
     return dynamic_cast<OffscreenFrame *>(held);
 }
 
 } // namespace gui
 
-std::unique_ptr<OffscreenSession> make_the_offscreen_session() {
-    return std::unique_ptr<OffscreenSession>(new gui::OffscreenFrame());
+std::unique_ptr<session::OffscreenSession> session::make_the_offscreen_session() {
+    return std::unique_ptr<session::OffscreenSession>(new gui::OffscreenFrame());
 }
 
 } // namespace mmdm

@@ -3,7 +3,7 @@
 #include "io/json_writer.h"
 
 namespace mmdm {
-namespace gui {
+namespace session {
 namespace {
 
 struct Accumulator {

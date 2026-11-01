@@ -11,7 +11,7 @@
 #include <vector>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 namespace {
 
 constexpr float kEpsilon = 1e-6f;

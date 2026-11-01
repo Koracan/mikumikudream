@@ -9,6 +9,7 @@
 #include <vector>
 
 namespace mmdm {
+namespace session {
 
 //   One session's parsed assets. The key is the identity of the file on disk (path, bytes, when it was
 //   written): a second instance of a file this session already parsed takes the same object back, so nothing
@@ -69,4 +70,5 @@ struct ModelAssetRow {
 };
 std::vector<ModelAssetRow> model_asset_rows(const Scene &scene);
 
+} // namespace session
 }

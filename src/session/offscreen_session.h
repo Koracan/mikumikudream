@@ -4,6 +4,7 @@
 #include <string>
 
 namespace mmdm {
+namespace session {
 
 //   The offscreen pictures' device, the target it draws into and the core that draws: one per session host,
 //   kept across the requests that draw with them. The renderer table is a table of functions and has nowhere to
@@ -26,4 +27,5 @@ OffscreenSession *the_offscreen_session();
 //   Give it back by name; the line says what was held (empty = this host never held one).
 std::string let_go_of_the_offscreen_session();
 
+} // namespace session
 }

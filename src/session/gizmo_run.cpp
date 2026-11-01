@@ -16,9 +16,9 @@
 #include "session/gizmo_session_internal.h"
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
-using namespace mmdm::gui::gizmo_session_detail;
+using namespace mmdm::session::gizmo_session_detail;
 
 namespace {
 //  一族画出来的那几根：退化掉的那几根没有屏幕几何，画不出来。

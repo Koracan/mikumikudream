@@ -1,7 +1,7 @@
 #pragma once
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 constexpr int kMaxScreenshotSide = 16384;
 

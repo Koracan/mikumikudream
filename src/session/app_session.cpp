@@ -8,7 +8,6 @@
 #include "session/edit_seam.h"
 #include "session/file_dialogs.h"
 #include "session/phase_ledger.h"
-#include "session/preview_modes.h"
 #include "session/session_borrow.h"
 #include "io/json_writer.h"
 #include "io/nanoem_support.h"
@@ -31,10 +30,10 @@
 
 #include "session/app_session_internal.h"
 
-using namespace mmdm::gui::app_session_detail;
+using namespace mmdm::session::app_session_detail;
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 const char *const kAppSessionProfileDefault = "stable";
 
@@ -250,7 +249,7 @@ std::vector<std::string> split_text(const std::string &text, char separator) {
 
 }
 
-using namespace mmdm::gui::app_session_detail;
+using namespace mmdm::session::app_session_detail;
 
 std::string one_line_verdict(const std::vector<std::string> &lines) { return one_line_verdict_text(lines); }
 

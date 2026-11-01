@@ -9,9 +9,10 @@
 namespace mmdm {
 namespace gui {
 
-FileDialogResult ask_file(const FileDialogRequest &request, FileDialogAnswers *answers);
+session::FileDialogResult ask_file(const session::FileDialogRequest &request, session::FileDialogAnswers *answers);
 
-bool file_dialog_answer_is_usable(const FileDialogRequest &request, const std::string &path, std::string *error);
+bool file_dialog_answer_is_usable(const session::FileDialogRequest &request, const std::string &path,
+                                  std::string *error);
 
 struct ChoiceAnswer {
     bool answered = false;
@@ -22,7 +23,7 @@ struct ChoiceAnswer {
 };
 
 ChoiceAnswer ask_a_question(const std::string &question, const std::vector<std::string> &options,
-                            FileDialogAnswers *answers);
+                            session::FileDialogAnswers *answers);
 
 }
 }

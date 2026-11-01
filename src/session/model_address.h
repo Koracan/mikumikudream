@@ -6,7 +6,7 @@
 #include <string>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
 //   一次调用写下的那一份模型：写了这一格（哪怕写的是空串）就是点了名，没写这一格就是没点名。
 struct ModelAddress {

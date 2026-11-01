@@ -18,8 +18,8 @@ struct TimelineArgs {
     int frame_hint = 0;
     bool frame_given = false;
     //   这一条命令点名要装进来的那两份文件：会话的请求上没有它们的格子，来源写在实例上。
-    SessionFiles files;
-    TimelineRequest request;
+    session::SessionFiles files;
+    session::TimelineRequest request;
 };
 
 bool timeline_args_from_entry(const std::string &entry, const EntryArgs &parsed, TimelineArgs *args,

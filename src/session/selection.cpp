@@ -12,7 +12,7 @@
 #include <cstring>
 
 namespace mmdm {
-namespace gui {
+namespace session {
 namespace {
 
 constexpr float kEpsilon = 1e-12f;

@@ -242,7 +242,7 @@ Operator make_a_window_reading(const char *name, const char *summary, std::vecto
     return op;
 }
 
-OperatorResult the_answer_of_the_inner_command(const AppOutcome &outcome, const std::string &surface) {
+OperatorResult the_answer_of_the_inner_command(const session::AppOutcome &outcome, const std::string &surface) {
     OperatorResult answer;
     answer.ok = outcome.ok;
     if (!outcome.ok) {

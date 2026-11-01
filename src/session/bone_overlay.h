@@ -7,6 +7,7 @@
 #include <vector>
 
 namespace mmdm {
+namespace session {
 
 //   标记的尺寸是逻辑像素：它跟着窗口的缩放走，不跟着相机远近走。一根骨只有一个标记，三层同心——外描边、
 //   一圈空隙、中间那块实心。拾取量的是外半径，于是"画多大"与"点多大"是同一个数。
@@ -105,4 +106,5 @@ struct BoneOverlayFacts {
 void hand_the_bone_overlay_facts(const BoneOverlayFacts &facts);
 const BoneOverlayFacts &the_handed_bone_overlay_facts();
 
+} // namespace session
 } // namespace mmdm

@@ -19,7 +19,7 @@ struct ViewportArgs {
     std::string message;
     QString dump_path;
     QString shot_path;
-    ViewportSceneRequest scene;
+    session::ViewportSceneRequest scene;
     RhiRequest request;
 };
 

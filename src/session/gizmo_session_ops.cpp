@@ -21,9 +21,9 @@
 #include "session/gizmo_session_internal.h"
 
 namespace mmdm {
-namespace gui {
+namespace session {
 
-using namespace mmdm::gui::gizmo_session_detail;
+using namespace mmdm::session::gizmo_session_detail;
 
 GizmoOpResult GizmoSession::press(float px, float py, ViewportSite site, SelectMode mode) {
     site_ = site;

@@ -103,8 +103,8 @@ struct Point {
 };
 
 struct Walk {
-    mmdm::gui::TimelineSession session;
-    mmdm::gui::ViewportAssembly assembly;
+    mmdm::session::TimelineSession session;
+    mmdm::session::ViewportAssembly assembly;
     std::vector<Point> points;
     std::string last_identity;
     long long streams = 0;
@@ -115,10 +115,10 @@ struct Walk {
 };
 
 //   这一份姿态蒙出来的那一批顶点（整条流的字节）。同一个数 = 同一个画面。
-std::string batch_digest(const mmdm::gui::ViewportScene &scene) {
+std::string batch_digest(const mmdm::session::ViewportScene &scene) {
     if (!scene.ok)
         return "refused";
-    return mmdm::gui::viewport_scene_digest(scene);
+    return mmdm::session::viewport_scene_digest(scene);
 }
 
 //   这一拍的四格：世界（姿态通道）与画面（求值结果）在被看的那两根骨上各自在哪儿。四格都是产品的读数：
@@ -175,11 +175,11 @@ void measure(Walk &walk, const std::string &name) {
     point.write_backs = evaluator.write_backs();
     point.after_physics = evaluator.after_physics_passes();
     point.pose_serial = evaluator.pose_serial();
-    mmdm::gui::SessionSceneRequest request;
+    mmdm::session::SessionSceneRequest request;
     request.frame = walk.session.display_frame();
     request.width = 1280;
     request.height = 800;
-    const mmdm::gui::ViewportScene scene = mmdm::gui::assemble_viewport_scene(request, walk.session, &walk.assembly);
+    const mmdm::session::ViewportScene scene = mmdm::session::assemble_viewport_scene(request, walk.session, &walk.assembly);
     point.skin_count = static_cast<long long>(scene.skin_count);
     point.skinned_vertices = evaluator.skinned_vertices() - walk.skinned_vertices;
     point.skin_containers = evaluator.skin_containers() - walk.skin_containers;
@@ -200,16 +200,16 @@ void measure(Walk &walk, const std::string &name) {
 
 bool open_walk(Walk &walk, const std::string &project, const std::string &model, const std::string &motion,
                const std::string &preview, mmdm::FrameIndex frame) {
-    mmdm::gui::TimelineRequest request;
+    mmdm::session::TimelineRequest request;
     request.preview = preview;
     request.profile = "stable";
     request.start_frame = 0;
     request.project_load_path = project;
-    mmdm::gui::SessionFiles files;
+    mmdm::session::SessionFiles files;
     files.model = model;
     files.motion = motion;
     std::string error;
-    if (!mmdm::gui::open_and_load(walk.session, request, files, &error)) {
+    if (!mmdm::session::open_and_load(walk.session, request, files, &error)) {
         std::fprintf(stderr, "[FAIL] the session does not come up: %s\n", error.c_str());
         return false;
     }
@@ -225,7 +225,7 @@ bool open_walk(Walk &walk, const std::string &project, const std::string &model,
 //   同一帧连推几拍：世界每拍都真的往前走了，而这一份姿态可以一直不动（刚体不在骨上时就是这样）。
 void same_frame_beats(Walk &walk, const std::string &project, const std::string &model, const std::string &motion,
                       mmdm::FrameIndex frame, int beats) {
-    if (!open_walk(walk, project, model, motion, mmdm::kPreviewRealTime, frame))
+    if (!open_walk(walk, project, model, motion, mmdm::session::kPreviewRealTime, frame))
         std::exit(2);
     measure(walk, "beats/opened");
     for (int beat = 1; beat <= beats; beat++) {
@@ -241,7 +241,7 @@ void same_frame_beats(Walk &walk, const std::string &project, const std::string 
 //   换帧：每一帧都是新的一帧，求值要把这一帧算出来。
 void frame_walk(Walk &walk, const std::string &project, const std::string &model, const std::string &motion,
                 mmdm::FrameIndex frame, int frames) {
-    if (!open_walk(walk, project, model, motion, mmdm::kPreviewExport, frame))
+    if (!open_walk(walk, project, model, motion, mmdm::session::kPreviewExport, frame))
         std::exit(2);
     measure(walk, "walk/opened");
     for (int step = 1; step <= frames; step++) {
@@ -261,7 +261,7 @@ void frame_walk(Walk &walk, const std::string &project, const std::string &model
 //   一条候选姿态落在一根骨上：这是拖动喂给求值的那一格（不是编辑数据，没有落笔）。
 void dragged(Walk &walk, const std::string &project, const std::string &model, const std::string &motion,
              mmdm::FrameIndex frame) {
-    if (!open_walk(walk, project, model, motion, mmdm::kPreviewExport, frame))
+    if (!open_walk(walk, project, model, motion, mmdm::session::kPreviewExport, frame))
         std::exit(2);
     measure(walk, "drag/opened");
     const std::size_t bones = walk.session.scene().models[0].skeleton().bones.size();
@@ -287,7 +287,7 @@ void dragged(Walk &walk, const std::string &project, const std::string &model, c
 //   成立，每一拍走的都是"整趟求值"那一条路。
 void held_beats(Walk &walk, const std::string &project, const std::string &model, const std::string &motion,
                 mmdm::FrameIndex frame, int beats) {
-    if (!open_walk(walk, project, model, motion, mmdm::kPreviewRealTime, frame))
+    if (!open_walk(walk, project, model, motion, mmdm::session::kPreviewRealTime, frame))
         std::exit(2);
     measure(walk, "held/opened");
     const std::size_t bones = walk.session.scene().models[0].skeleton().bones.size();
@@ -336,7 +336,7 @@ bool the_same_channel(const std::vector<mmdm::BonePoseSample> &one, const std::v
 }
 
 void probe_two_models(Walk &walk, const std::string &project, mmdm::FrameIndex frame, int steps) {
-    if (!open_walk(walk, project, "", "", mmdm::kPreviewRealTime, frame))
+    if (!open_walk(walk, project, "", "", mmdm::session::kPreviewRealTime, frame))
         std::exit(2);
     if (walk.session.scene().models.size() < 2) {
         std::fprintf(stderr, "[PROBE] two models: this project holds %zu model(s), nothing to compare\n",
@@ -377,7 +377,7 @@ void probe_two_models(Walk &walk, const std::string &project, mmdm::FrameIndex f
 //   增量跟着候选走；这一条臂量的正是"增量有没有被吃掉"。
 void midframe_drags(Walk &walk, const std::string &project, const std::string &model, const std::string &motion,
                     mmdm::FrameIndex frame, const std::vector<float> &deltas) {
-    if (!open_walk(walk, project, model, motion, mmdm::kPreviewRealTime, frame))
+    if (!open_walk(walk, project, model, motion, mmdm::session::kPreviewRealTime, frame))
         std::exit(2);
     measure(walk, "midframe/base");
     const WatchedBones bones = watch_bones(walk.session.scene().models[0]);
@@ -416,7 +416,7 @@ void midframe_drags(Walk &walk, const std::string &project, const std::string &m
 //   重新发布 → 这一拍；推完几拍之后松手，再推一拍。测点前缀是 dragworld。
 void dragged_beats(Walk &walk, const std::string &project, const std::string &model, const std::string &motion,
                    mmdm::FrameIndex frame, int beats) {
-    if (!open_walk(walk, project, model, motion, mmdm::kPreviewRealTime, frame))
+    if (!open_walk(walk, project, model, motion, mmdm::session::kPreviewRealTime, frame))
         std::exit(2);
     measure(walk, "dragworld/opened");
     const WatchedBones bones = watch_bones(walk.session.scene().models[0]);
@@ -491,7 +491,7 @@ ProbeWhere read_where(const Walk &walk, const WatchedBones &bones) {
 }
 
 double beat_ms() {
-    return mmdm::gui::phase_totals().phase[static_cast<int>(mmdm::gui::Phase::RealTimeWorldAdvance)].ms;
+    return mmdm::session::phase_totals().phase[static_cast<int>(mmdm::session::Phase::RealTimeWorldAdvance)].ms;
 }
 
 //   控制器（IK）那一半也接上了：拖控制器不走骨的那条候选，它由求值之后、蒙皮之前那一半解出来写进求值结果，
@@ -509,7 +509,7 @@ void parse_deltas(const std::string &list, std::vector<float> &out) {
 
 void probe_the_controller(Walk &walk, const std::string &project, const std::string &model, const std::string &motion,
                           mmdm::FrameIndex frame, const std::vector<float> &deltas) {
-    if (!open_walk(walk, project, model, motion, mmdm::kPreviewRealTime, frame))
+    if (!open_walk(walk, project, model, motion, mmdm::session::kPreviewRealTime, frame))
         std::exit(2);
     const mmdm::ModelInstance &instance = walk.session.scene().models[0];
     const std::vector<mmdm::Bone> &bones = instance.skeleton().bones;
@@ -561,7 +561,7 @@ void probe_the_controller(Walk &walk, const std::string &project, const std::str
 
 void probe_the_drag(Walk &walk, const std::string &project, const std::string &model, const std::string &motion,
                     mmdm::FrameIndex frame, const std::vector<float> &deltas, int release_at) {
-    if (!open_walk(walk, project, model, motion, mmdm::kPreviewRealTime, frame))
+    if (!open_walk(walk, project, model, motion, mmdm::session::kPreviewRealTime, frame))
         std::exit(2);
     const mmdm::ModelInstance &instance = walk.session.scene().models[0];
     const WatchedBones bones = watch_bones(instance);

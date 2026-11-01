@@ -92,7 +92,7 @@ std::string ControlPort::address() const {
 }
 bool ControlPort::modal_up() const { return impl_ != nullptr && impl_->modal.load(); }
 
-void ControlPort::use_the_session(mmdm::gui::AppSession &session) { impl_->session = &session; }
+void ControlPort::use_the_session(mmdm::session::AppSession &session) { impl_->session = &session; }
 
 void ControlPort::use_the_session_access(mmdm::SessionAccess &access) { impl_->session_access = &access; }
 
