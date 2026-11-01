@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 常驻拍关着的窗口上，一次算子调用让"被驱动"那一格恰好加一，"常驻拍"那一格不动
 - [ ] 实时预览窗口上两格各自都在涨，互不代偿
