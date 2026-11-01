@@ -317,7 +317,7 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
             const IkSwitchConcession concession = ik_switch_concession(frame, here.enabled, after.enabled);
             if (!concession.writes)
                 continue;
-            InteractionContext ctx;
+            InteractionContext ctx(*this);
             ctx.scene = &scratch;
             ctx.active_model = index;
             ctx.frame = concession.off_frame;
@@ -433,7 +433,7 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
                 write.translation =
                     key_space_translate(now[bone].translate, now[bone].base_translate, now[bone].append_translate);
                 write.rotation = Vec4{anim_new.x, anim_new.y, anim_new.z, anim_new.w};
-                InteractionContext ctx;
+                InteractionContext ctx(*this);
                 ctx.scene = &scratch;
                 ctx.active_model = index;
                 ctx.frame = frame;
@@ -529,7 +529,7 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
     //   开关先落：骨键的写入者在同一帧问的是这份动作自己的 IK 状态，先关掉它才写得进去。
     std::size_t ik_switches = 0;
     for (const IntendedIkSwitch &write : switches) {
-        InteractionContext ctx;
+        InteractionContext ctx(*this);
         ctx.scene = &scene_for_write_back();
         ctx.active_model = index;
         ctx.frame = write.frame;

@@ -177,7 +177,7 @@ const char *const kAnswerFaultEnv = "MMDM_OPERATOR_ANSWER_FAULT";
 
 mmdm::ExitCode run_operator_command(const std::string &name, const mmdm::Params &params) {
     mmdm::OperatorResult result;
-    const mmdm::CallStatus status = mmdm::call_operator(name, params, result);
+    const mmdm::CallStatus status = mmdm::call_the_headless_operator(name, params, result);
     switch (status) {
     case mmdm::CallStatus::UnknownOperator:
         for (const auto &line : result.log)

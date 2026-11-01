@@ -15,7 +15,7 @@ class HostSessionAccess final : public mmdm::SessionAccess {
 
     void attach_the_view(HostView *view) { view_ = view; }
 
-    void borrow_interaction_context(const std::string &operator_name, mmdm::InteractionContext *context) override;
+    mmdm::InteractionContext &borrow_interaction_context(const std::string &operator_name) override;
     mmdm::CallStatus run_the_operator(const std::string &operator_name, const mmdm::Params &params,
                                       mmdm::OperatorResult &out, std::string *problem) override;
     unsigned begin_a_scope(bool it_is_a_call) override;

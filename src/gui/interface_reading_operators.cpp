@@ -41,12 +41,9 @@ const char *const kCapabilityTableOperatorName = "capability_table";
 
 namespace {
 
-MainWindow *the_shell_of(const InteractionContext &ctx) {
-    const WindowSessionAccess *front = static_cast<const WindowSessionAccess *>(ctx.host);
-    return front == nullptr ? nullptr : front->the_window_object();
-}
+MainWindow *the_shell_of(const InteractionContext &) { return the_window_of_this_call(); }
 
-AppSession *the_session_of(const InteractionContext &ctx) { return static_cast<AppSession *>(ctx.session); }
+AppSession &the_session_of(const InteractionContext &ctx) { return static_cast<AppSession &>(ctx.session); }
 
 //   这一族每一条都答一份文档（答案的数据那一半就是它），被拒的时候那一份只带"这一跑没有读数"，
 //   不带上任何一格读数：空的那几格会被读成"读到了零"，而零格正是这几条读数最不能给的答案。
@@ -61,23 +58,22 @@ OperatorResult the_refusal(const std::string &surface, const std::string &why) {
 OperatorResult the_bone_pixel(const Params &params, InteractionContext &ctx) {
     OperatorResult out;
     MainWindow *window = the_shell_of(ctx);
-    AppSession *session = the_session_of(ctx);
-    if (window == nullptr || session == nullptr) {
-        return the_refusal(ctx.surface, missing_context_reason(window == nullptr ? kNeedsWindow : kNeedsSession,
-                                                               kPixelOfOperatorName));
+    AppSession &session = the_session_of(ctx);
+    if (window == nullptr) {
+        return the_refusal(ctx.surface, missing_window_reason(kPixelOfOperatorName));
     }
     int bone = -1;
     const std::string problem = param_integer(params, kPixelOfOperatorName, "bone", &bone);
     if (!problem.empty())
         return the_refusal(ctx.surface, problem);
-    if (!session->state().has_session || !session->gizmo().has_session()) {
+    if (!session.state().has_session || !session.gizmo().has_session()) {
         return the_refusal(ctx.surface, std::string(kPixelOfOperatorName) +
                                             ": refusing: there is no session yet (first File -> New"
                                             " Project / Import PMX . VMD / Open Project) - without an"
                                             " evaluated result there is no bone world position, so this"
                                             " reading has nothing to project; nothing was read");
     }
-    const GizmoSession::BonePixelProjection projection = session->gizmo().project_bone_pixel(bone);
+    const GizmoSession::BonePixelProjection projection = session.gizmo().project_bone_pixel(bone);
     //  探针两条输入要印同一行 [PIXEL-OF]：那一行读的是"这一次算出来的那份投影"，两条路都从这一处取。
     window->remember_the_bone_pixel(projection);
     if (!projection.ok) {
@@ -134,10 +130,9 @@ std::string the_empty_ledger_is_not_green(const std::string &platform) {
 OperatorResult the_upload_ledger(const Params &params, InteractionContext &ctx) {
     (void)params; // 这条读数没有参数：它答的是这一扇窗口自己的那一份上传账。
     OperatorResult out;
-    const WindowSessionAccess *front = static_cast<const WindowSessionAccess *>(ctx.host);
-    MainWindow *window = front == nullptr ? nullptr : front->the_window_object();
+    MainWindow *window = the_window_of_this_call();
     if (window == nullptr) {
-        return the_refusal(ctx.surface, missing_context_reason(kNeedsWindow, kViewportLedgerOperatorName));
+        return the_refusal(ctx.surface, missing_window_reason(kViewportLedgerOperatorName));
     }
     const std::string platform = QGuiApplication::platformName().toStdString();
     if (!has_a_real_window()) {
@@ -253,7 +248,7 @@ OperatorResult the_live_widgets(const Params &params, InteractionContext &ctx) {
     OperatorResult out;
     MainWindow *window = the_shell_of(ctx);
     if (window == nullptr)
-        return the_refusal(ctx.surface, missing_context_reason(kNeedsWindow, kWidgetsOperatorName));
+        return the_refusal(ctx.surface, missing_window_reason(kWidgetsOperatorName));
     //   这一条读的就是窗口手里那一批：先把会话现在这一张交下去再读，否则它报的是一张会话已经不是的画面。
     window->hand_over_the_picture_now();
     out.ok = true;
@@ -272,7 +267,7 @@ OperatorResult the_catch_up(const Params &params, InteractionContext &ctx) {
     OperatorResult out;
     MainWindow *window = the_shell_of(ctx);
     if (window == nullptr)
-        return the_refusal(ctx.surface, missing_context_reason(kNeedsWindow, kFlushOperatorName));
+        return the_refusal(ctx.surface, missing_window_reason(kFlushOperatorName));
     Viewport *viewport = window->viewport();
     if (viewport == nullptr) {
         return the_refusal(ctx.surface, std::string(kFlushOperatorName) +
@@ -307,10 +302,9 @@ OperatorResult the_catch_up(const Params &params, InteractionContext &ctx) {
 OperatorResult the_structure_view(const Params &params, InteractionContext &ctx) {
     (void)params;
     MainWindow *window = the_shell_of(ctx);
-    AppSession *session = the_session_of(ctx);
-    if (window == nullptr || session == nullptr) {
-        return the_refusal(ctx.surface, missing_context_reason(window == nullptr ? kNeedsWindow : kNeedsSession,
-                                                               kStructureViewOperatorName));
+    AppSession &session = the_session_of(ctx);
+    if (window == nullptr) {
+        return the_refusal(ctx.surface, missing_window_reason(kStructureViewOperatorName));
     }
     StructureView *view = window->structure();
     if (view == nullptr) {
@@ -319,7 +313,7 @@ OperatorResult the_structure_view(const Params &params, InteractionContext &ctx)
                                             " (mmdm_structure_tree is gone from the skeleton), so there are no rows"
                                             " to read; nothing was read");
     }
-    const StructureView::LiveReading reading = view->live_reading(*session);
+    const StructureView::LiveReading reading = view->live_reading(session);
     OperatorResult out;
     out.ok = true;
     out.data_json = structure_reading_json(ctx.surface, reading);
@@ -348,7 +342,7 @@ OperatorResult the_keymap(const Params &params, InteractionContext &ctx) {
     (void)params;
     MainWindow *window = the_shell_of(ctx);
     if (window == nullptr)
-        return the_refusal(ctx.surface, missing_context_reason(kNeedsWindow, kKeymapOperatorName));
+        return the_refusal(ctx.surface, missing_window_reason(kKeymapOperatorName));
     std::string table = "[";
     long long rows = 0;
     long long wired = 0;
@@ -398,10 +392,9 @@ OperatorResult the_keymap(const Params &params, InteractionContext &ctx) {
 OperatorResult the_time_view(const Params &params, InteractionContext &ctx) {
     (void)params;
     MainWindow *window = the_shell_of(ctx);
-    AppSession *session = the_session_of(ctx);
-    if (window == nullptr || session == nullptr) {
-        return the_refusal(ctx.surface, missing_context_reason(window == nullptr ? kNeedsWindow : kNeedsSession,
-                                                               kTimeViewOperatorName));
+    AppSession &session = the_session_of(ctx);
+    if (window == nullptr) {
+        return the_refusal(ctx.surface, missing_window_reason(kTimeViewOperatorName));
     }
     TimeView *view = window->time_view();
     if (view == nullptr) {
@@ -410,7 +403,7 @@ OperatorResult the_time_view(const Params &params, InteractionContext &ctx) {
                                             " from the skeleton), so there are no rows, no diamonds and no cursor line"
                                             " to read; nothing was read");
     }
-    const TimeView::LiveReading reading = view->live_reading(*session);
+    const TimeView::LiveReading reading = view->live_reading(session);
     OperatorResult out;
     out.ok = true;
     out.data_json = time_view_reading_json(ctx.surface, reading);
@@ -502,7 +495,7 @@ OperatorResult the_capability_table(const Params &params, InteractionContext &ct
     (void)params; // 这条读数没有参数：它答的是这一份声明与这一扇窗口对得上多少。
     MainWindow *window = the_shell_of(ctx);
     if (window == nullptr)
-        return the_refusal(ctx.surface, missing_context_reason(kNeedsWindow, kCapabilityTableOperatorName));
+        return the_refusal(ctx.surface, missing_window_reason(kCapabilityTableOperatorName));
     std::string rows = "[";
     std::vector<std::string> not_landed;
     long long cells = 0;
@@ -565,7 +558,6 @@ Operator make_the_reading(const char *name, const char *summary, std::vector<Ope
                  /*a_reading=*/true}};
     op.summary = summary;
     op.params = std::move(params);
-    op.context_requirements = kNeedsWindow;
     op.invoke = std::move(answer);
     return op;
 }

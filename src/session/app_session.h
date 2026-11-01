@@ -444,7 +444,7 @@ struct HostFacts {
     AskAPerson ask_a_path;
 };
 
-class AppSession : public mmdm::SessionMarker {
+class AppSession : public mmdm::Session {
   public:
     explicit AppSession(HostFacts host = HostFacts());
     ~AppSession();
@@ -508,8 +508,9 @@ class AppSession : public mmdm::SessionMarker {
     const std::string &render_device_cell() const { return render_device_; }
     void the_host_starts_the_session_in(const std::string &preview);
     void the_host_draws_with(const std::string &render_device);
-    void use_the_host(mmdm::HostMarker *host, std::string surface);
-    void borrow_interaction_context(const std::string &operator_name, mmdm::InteractionContext *context);
+    //   前台名只说"这一跑是在哪个表面上问的"；窗口与它自己那一格不在这份会话上。
+    void use_the_surface(std::string surface);
+    mmdm::InteractionContext &borrow_interaction_context(const std::string &operator_name);
     bool resident_world_beat();
     bool resident_loop_wanted() const;
     //   播放这一格：开播 / 停播由播放那条算子写，走到末帧由走一拍的那一处写 —— 写它的只有这一个函数。
@@ -723,7 +724,6 @@ class AppSession : public mmdm::SessionMarker {
 
     HostFacts host_;
     std::string default_preview_;
-    mmdm::HostMarker *host_marker_ = nullptr;
     bool playing_ = false;
     std::string surface_;
     std::unique_ptr<SessionBorrow> borrow_;

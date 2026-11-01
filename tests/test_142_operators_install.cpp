@@ -42,7 +42,6 @@ std::vector<std::string> operator_rows(const mmdm::Registry& registry) {
         std::vector<std::string> cells = {
             cell("name", name),
             cell("ways", ways_of(op->execute != nullptr, op->invoke != nullptr)),
-            cell("context", static_cast<unsigned>(op->context_requirements)),
             cell("visibility", op->declaration.visibility == mmdm::OperatorVisibility::Internal ? "internal"
                                                                                                : "visible"),
             cell("writes_edit_data", op->declaration.writes_edit_data),

@@ -102,12 +102,6 @@ enum ExitCode : int {
     kExitNoEntry = 3,
 };
 
-enum ContextRequirement : unsigned {
-    kNeedsWindow = 1u << 0,
-    kNeedsSession = 1u << 1,
-    kNeedsIkConstraintGraph = 1u << 2,
-};
-
 enum class CallStatus {
     Ran,
     UnknownOperator,
@@ -139,7 +133,6 @@ struct WayRuleAnswer {
 
 struct OperatorPreflight {
     std::function<WayRuleAnswer(const Params &, Way)> rules_of_the_way;
-    std::function<std::string(const Params &, const InteractionContext *)> rules_of_the_context;
 };
 
 struct Operator {
@@ -152,10 +145,8 @@ struct Operator {
 
     OperatorDeclaration declaration;
 
-    unsigned context_requirements = 0;
-
     std::function<std::string(const Params &, Way)> rules_of_the_way;
-    std::function<std::string(const Params &, const InteractionContext *)> rules_of_the_context;
+    std::function<std::string(const Params &, const InteractionContext &)> rules_of_the_context;
 
     OperatorPreflight preflight;
 
@@ -181,17 +172,9 @@ std::string validate_params(const Operator &op, const Params &params);
 
 std::string param_way_problem(const std::string &operator_name, const OperatorParam &spec, Way way);
 
-std::function<std::string(const Params &, const InteractionContext *)> needs_context(unsigned requirements,
-                                                                                     const std::string &operator_name);
-
-std::string missing_context_reason(unsigned requirement, const std::string &operator_name);
-
 std::string missing_interface_layer_reason(const std::string &what);
 
 std::string not_one_json_object_refusal(const std::string &what);
-
-std::string poll_operator(const std::string &name, const Params &params, Way way = Way::Execute,
-                          const InteractionContext *context = nullptr);
 
 ExitCode exit_code_judged(bool judged_ok);
 ExitCode exit_code_refused();
@@ -218,8 +201,12 @@ struct RefusalDecl {
 };
 const std::vector<RefusalDecl> &refusal_decls();
 
-CallStatus call_operator(const std::string &name, const Params &params, OperatorResult &out, Way way = Way::Execute,
-                         InteractionContext *context = nullptr, std::string *problem = nullptr);
+//  一次调用只有两条路：借了会话的那一条（借条只能从会话借出来，于是它一定在）与不借会话的那一条（它没有借条）。
+CallStatus call_operator(const std::string &name, const Params &params, OperatorResult &out,
+                         InteractionContext &context, std::string *problem = nullptr);
+
+CallStatus call_the_headless_operator(const std::string &name, const Params &params, OperatorResult &out,
+                                      std::string *problem = nullptr);
 
 InteractionContext context_copy_at_frame(const InteractionContext &base, std::int32_t frame);
 InteractionContext context_copy_with_selection(const InteractionContext &base, const BoneSelection &selection);

@@ -76,7 +76,8 @@ class SessionAccess {
   public:
     virtual ~SessionAccess() = default;
 
-    virtual void borrow_interaction_context(const std::string &operator_name, InteractionContext *context) = 0;
+    //  借条只能从会话借出来：借出那一方手上才有构造它的那一格，于是这一条一定带着会话。
+    virtual InteractionContext &borrow_interaction_context(const std::string &operator_name) = 0;
 
     //  借出去那一份 context 的前台名（"谁在问"那一格）。默认由借出的那一方自己定；控制台借外层
     //  那一份跑一段代码时临时改成"console"，跑完恢复 —— 只有那一段代码用得上这两格。
@@ -99,7 +100,7 @@ class SessionAccess {
     virtual UiAskAnswer ask_path(const std::string &kind) = 0;
 };
 
-mmdm::CallStatus run_the_operator_here(SessionAccess *access, const std::string &operator_name,
+mmdm::CallStatus run_the_operator_here(SessionAccess &access, const std::string &operator_name,
                                        const mmdm::Params &params, mmdm::OperatorResult &out, std::string *problem);
 
 void set_session_access(SessionAccess *access);
@@ -111,7 +112,6 @@ void note_a_script_wrote_edits();
 
 SessionAccess *bound_session_access();
 
-std::string no_session_refusal(const std::string &what);
 std::string no_window_refusal(const std::string &what);
 
 struct ScriptReport {

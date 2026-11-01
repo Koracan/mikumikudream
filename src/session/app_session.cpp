@@ -533,18 +533,15 @@ bool AppSession::the_preview_is_now(const std::string &name, PreviewSwitchReadin
     return true;
 }
 
-void AppSession::use_the_host(mmdm::HostMarker *host, std::string surface) {
-    host_marker_ = host;
+void AppSession::use_the_surface(std::string surface) {
     surface_ = std::move(surface);
     borrow_.reset();
 }
 
-void AppSession::borrow_interaction_context(const std::string &operator_name, mmdm::InteractionContext *context) {
-    if (context == nullptr)
-        return;
+mmdm::InteractionContext &AppSession::borrow_interaction_context(const std::string &operator_name) {
     if (borrow_ == nullptr)
-        borrow_.reset(new SessionBorrow(this, host_marker_, surface_));
-    *context = borrow_->borrow(operator_name);
+        borrow_.reset(new SessionBorrow(*this, surface_));
+    return borrow_->borrow(operator_name);
 }
 
 void AppSession::set_profile(const std::string &name) {

@@ -55,18 +55,14 @@ const char* kind_name(mmdm::SessionDeclKind kind) {
     return "unknown";
 }
 
-const char* context_name(mmdm::SessionDeclContext context) {
-    return context == mmdm::SessionDeclContext::Session ? "Session" : "None";
-}
-
 //  声明自己那一格：Visible 进清单，Internal 只留给按名调用。判据拿它与注册表报的那一格对账。
 const char* visibility_name(mmdm::OperatorVisibility visibility) {
     return visibility == mmdm::OperatorVisibility::Internal ? "internal" : "visible";
 }
 
-typedef mmdm::OperatorResult (*RunPointer)(mmdm::SessionMarker&, const mmdm::Params&, const std::string&);
-typedef std::string (*RefusalPointer)(const mmdm::SessionMarker*, const mmdm::Params&,
-                                      const std::string&);
+typedef mmdm::OperatorResult (*RunPointer)(mmdm::Session&, const mmdm::Params&, const std::string&);
+typedef std::string (*RefusalPointer)(const mmdm::Session&, const mmdm::Params&,
+                                     const std::string&);
 
 //  实现是函数指针：两行用上同一份实现就拿到同一个号，判据据此判「一行一个实现」
 int implementation_id(std::vector<std::pair<RunPointer, RefusalPointer> >& seen,
@@ -207,7 +203,7 @@ int main(int argc, char** argv) {
         const std::string face = row.face_note.empty() ? row.name : std::string("-");
         add_row(lines, "SESSIONDECL",
                 {cell("name", row.name), cell("kind", kind_name(row.kind)),
-                 cell("context", context_name(row.context)), cell("creates", row.creates_the_session),
+                 cell("live_session", row.needs_a_live_session), cell("creates", row.creates_the_session),
                  cell("face", face), cell("visibility", visibility_name(row.visibility)),
                  cell("params", row.params.size()), cell("impl", implementation_id(seen, row))});
     }

@@ -52,17 +52,6 @@ def way_problems(operators, declarations):
     return problems
 
 
-def context_problems(operators):
-    problems = []
-    for row in operators:
-        if "invoke" not in row["ways"]:
-            continue
-        if row["context"] == 0:
-            problems.append("%s: it carries the interactive way and declares no context requirement at all"
-                            " (context_requirements = 0)" % row["name"])
-    return problems
-
-
 def wayless(operators):
     return sorted(row["name"] for row in operators if not row["ways"])
 
@@ -177,10 +166,6 @@ class TheWaysAreTheFunctionPointersTest(unittest.TestCase):
 
     def test_the_installed_ways_are_the_ways_the_declarations_give(self):
         problems = way_problems(self.operators, self.declarations)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_an_interactive_way_comes_with_a_context_declaration(self):
-        problems = context_problems(self.operators)
         self.assertEqual(problems, [], "\n".join(problems))
 
 

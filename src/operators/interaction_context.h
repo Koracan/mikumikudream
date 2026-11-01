@@ -178,27 +178,21 @@ struct DigestSources {
 
 struct OperatorResult;
 
-struct SessionMarker {
-  public:
-    //   一次调用做了什么，由算子告诉会话：借了会话写回编辑数据的算子（motion_set_key 那一族）没有别的
-    //   地方落账，而"一次调用一行账"的判词在窗口那一处唯一的调用点上数它。不借会话的调用什么都不做。
+//  会话在算子层的那一面：一次调用做了什么，由算子告诉会话。借条从会话借出来，于是它手上这一格一定在，
+//  谁也不必问"有没有会话"。
+struct Session {
+    virtual ~Session() = default;
     virtual void note_what_this_call_did(const std::string &command, const OperatorResult &answer) {
         (void)command;
         (void)answer;
     }
-
-  protected:
-    SessionMarker() = default;
-    ~SessionMarker() = default;
-};
-
-struct HostMarker {
-  protected:
-    HostMarker() = default;
-    ~HostMarker() = default;
 };
 
 struct InteractionContext {
+    explicit InteractionContext(Session &the_session) : session(the_session) {}
+
+    Session &session;
+
     Scene *scene = nullptr;
     const Scene *scene_read = nullptr;
     std::size_t active_model = 0;
@@ -213,8 +207,6 @@ struct InteractionContext {
 
     DigestSources *digest_sources = nullptr;
 
-    SessionMarker *session = nullptr;
-    HostMarker *host = nullptr;
     std::string surface;
 };
 

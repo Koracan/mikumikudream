@@ -8,8 +8,8 @@
 #   退役的五个名字（orbit_view / pan_view / zoom_view / align_view / toggle_view）不许回来，外加
 #   "窗口探针那套 op 语法只住在界面层"这一族源码形状判据。
 #   现在由谁拦：
-#     - "这些路现在落在算子上、而且那件事要一个窗口" -> 本模块（产品自报的算子表：context_requirements
-#       里必须有 window，writes_edit_data 必须是 false，手势与面板的名字集合两向对账）；
+#     - "这些路现在落在算子上、而且那件事不是一次编辑" -> 本模块（产品自报的算子表：名字、writes_edit_data
+#       必须是 false、手势与面板的名字集合两向对账）；
 #     - "每条真走起来的路口都报出它落的那个算子" -> test_59（窗口探针的 [MENU] / [STEP] 行，command= 与
 #       landing= 那两格）与 test_150（视口里那几下鼠标与三个面板开关自己那一族）；
 #     - 判不了的：界面层里"有没有新添一处直调会话"（那是一处源码调用点，产品的自报里没有这一格）；它
@@ -29,8 +29,6 @@ for _path in (HERE, TOOLS):
 
 #   产品自报的算子表只有一份读法：api_json_support 读 mmdm --api-json（不进窗口的进程）
 from api_json_support import operator_face  # noqa: E402
-
-WINDOW_CONTEXT = "window"
 
 #: 退役的那几处界面层直调会话，如今由这两个算子做。键是算子，值是它声明的那一个"选哪个手势 / 哪一块
 #: 面板"的参数与**契约里的值集合**（手写，不是实现自己报的：所以多一个值 / 少一个值都红）。
@@ -70,11 +68,6 @@ def path_problems(faces, paths=None, retired=None):
             problems.append("%s: the product's own operator table has no such name: the window path that used"
                             " to call the session directly has nowhere to land any more" % name)
             continue
-        contexts = list(entry.get("context_requirements") or ())
-        if WINDOW_CONTEXT not in contexts:
-            problems.append("%s: it declares the context requirements %r and not 'window': this path is the"
-                            " window's own business (it can only run where there is a window)"
-                            % (name, contexts))
         if entry.get("writes_edit_data") is not False:
             problems.append("%s: it writes edit data (%r): a way of looking must not - that is what makes"
                             " these paths the window's own" % (name, entry.get("writes_edit_data")))
@@ -107,7 +100,7 @@ def path_problems(faces, paths=None, retired=None):
     return problems
 
 
-class TheWindowPathsAreOperatorsThatNeedAWindowTest(unittest.TestCase):
+class TheWindowPathsAreOperatorsTest(unittest.TestCase):
 
     def test_the_reading_is_the_products_own_table(self):
         faces = table()
@@ -117,7 +110,7 @@ class TheWindowPathsAreOperatorsThatNeedAWindowTest(unittest.TestCase):
         for name in WINDOW_PATHS:
             self.assertIn(name, faces, "the product's own table does not name %r: no material here" % name)
 
-    def test_every_window_path_lands_on_an_operator_that_needs_a_window(self):
+    def test_every_window_path_lands_on_an_operator(self):
         problems = path_problems(table())
         self.assertEqual(problems, [], "\n".join(problems))
 

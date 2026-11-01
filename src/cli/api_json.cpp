@@ -61,17 +61,6 @@ std::string boolean(bool value) { return value ? "true" : "false"; }
 
 std::string integer(int value) { return json::integer(value); }
 
-std::vector<std::string> context_requirement_names(unsigned requirements) {
-    std::vector<std::string> names;
-    if ((requirements & kNeedsWindow) != 0)
-        names.push_back("window");
-    if ((requirements & kNeedsSession) != 0)
-        names.push_back("session");
-    if ((requirements & kNeedsIkConstraintGraph) != 0)
-        names.push_back("ik_constraint_graph");
-    return names;
-}
-
 std::vector<std::string> way_names(Ways ways) {
     std::vector<std::string> names;
     if ((ways & kWayExecute) != 0)
@@ -153,9 +142,6 @@ void append_operators(std::string &out) {
         out += "      \"summary\": " + quoted(op->summary) + ",\n";
         out += "      \"visible\": " + boolean(op->declaration.visibility == OperatorVisibility::Visible) + ",\n";
         out += "      \"ways\": " + string_array(way_names(op->declaration.ways)) + ",\n";
-        out += "      \"requires_context\": " + boolean(op->context_requirements != 0) + ",\n";
-        out += "      \"context_requirements\": " + string_array(context_requirement_names(op->context_requirements)) +
-               ",\n";
         out += "      \"writes_edit_data\": " + boolean(op->declaration.writes_edit_data) + ",\n";
         out += "      \"answer_carries_data\": " + boolean(op->declaration.answer_carries_data) + ",\n";
         out += "      \"a_reading\": " + boolean(op->declaration.a_reading) + ",\n";

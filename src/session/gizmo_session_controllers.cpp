@@ -266,7 +266,7 @@ GizmoOpResult GizmoSession::key_the_controller(const GizmoOp &op, GizmoOpResult 
     const Quat rotation = has_rotation
                               ? value.rotate
                               : Quat{reading.rotation.x, reading.rotation.y, reading.rotation.z, reading.rotation.w};
-    InteractionContext ctx;
+    InteractionContext ctx(timeline());
     ctx.scene = &timeline().scene_for_write_back();
     ctx.active_model = model_index();
     ctx.frame = frame;

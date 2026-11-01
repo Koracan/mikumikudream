@@ -3,6 +3,7 @@
 #include "session/digest_sources.h"
 #include "operators/interaction_context.h"
 
+#include <optional>
 #include <string>
 
 namespace mmdm {
@@ -11,11 +12,12 @@ namespace gui {
 class AppSession;
 class TimelineSession;
 
-void borrow_session_for_operator(const std::string &operator_name, TimelineSession *session, InteractionContext *ctx);
+void borrow_session_for_operator(const std::string &operator_name, TimelineSession &session, InteractionContext &ctx);
 
+//  借条的唯一起点：它属于会话，外面拿不到一个"先默认构造再填"的空壳。
 class SessionBorrow {
   public:
-    SessionBorrow(AppSession *session, mmdm::HostMarker *host, std::string surface);
+    SessionBorrow(AppSession &session, std::string surface);
 
     mmdm::InteractionContext &borrow(const std::string &operator_name);
 
@@ -24,12 +26,11 @@ class SessionBorrow {
     void set_surface(std::string surface) { surface_ = std::move(surface); }
 
   private:
-    AppSession *session_ = nullptr;
-    mmdm::HostMarker *host_ = nullptr;
+    AppSession &session_;
     std::string surface_;
     AppSessionDigests digests_;
     mmdm::BoneSelection selection_;
-    mmdm::InteractionContext ctx_;
+    std::optional<mmdm::InteractionContext> ticket_;
 };
 
 }

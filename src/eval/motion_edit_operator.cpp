@@ -122,8 +122,7 @@ std::string text_float(float value) {
 //   这一条借了会话写回编辑数据：它自己不落账，由会话记下这一次调用做了什么（一次调用一行账的唯一判词
 //   在窗口那一处调用点上数它）。
 void note_the_call(InteractionContext &ctx, const std::string &command, const OperatorResult &answer) {
-    if (ctx.session != nullptr)
-        ctx.session->note_what_this_call_did(command, answer);
+    ctx.session.note_what_this_call_did(command, answer);
 }
 
 OperatorResult run_motion_edit_invoke_here(BoneKeyEditKind kind, const Params &params, InteractionContext &ctx) {
@@ -258,7 +257,6 @@ Operator make_motion_set_key_operator() {
          "", ParamType::Numbers, kWayInvoke},
     };
     op.rules_of_the_way = motion_set_key_flag_scope_error;
-    op.context_requirements = kNeedsWindow | kNeedsSession;
     op.invoke = [](const Params &params, InteractionContext &ctx) {
         return run_motion_edit_invoke(BoneKeyEditKind::Set, params, ctx);
     };
@@ -275,7 +273,6 @@ Operator make_motion_delete_key_operator() {
          " shrinks the motion's end, and the session recomputes it after the write)",
          "", ParamType::Integer, kWayInvoke},
     };
-    op.context_requirements = kNeedsWindow | kNeedsSession;
     op.invoke = [](const Params &params, InteractionContext &ctx) {
         return run_motion_edit_invoke(BoneKeyEditKind::Delete, params, ctx);
     };
@@ -430,7 +427,6 @@ Operator make_motion_set_morph_key_operator() {
          kWaysNowhere},
     };
     op.rules_of_the_way = morph_set_flag_scope_error;
-    op.context_requirements = kNeedsWindow | kNeedsSession;
     op.invoke = [](const Params &params, InteractionContext &ctx) { return run_morph_set_invoke(params, ctx); };
     return op;
 }
@@ -453,7 +449,6 @@ Operator make_motion_restore_morph_record_operator() {
          kWaysNowhere},
     };
     op.rules_of_the_way = morph_restore_flag_scope_error;
-    op.context_requirements = kNeedsWindow | kNeedsSession;
     op.invoke = [](const Params &params, InteractionContext &ctx) { return run_morph_restore_invoke(params, ctx); };
     return op;
 }
@@ -475,7 +470,6 @@ Operator make_motion_restore_record_operator() {
          kWaysNowhere},
     };
     op.rules_of_the_way = motion_restore_record_flag_scope_error;
-    op.context_requirements = kNeedsWindow | kNeedsSession;
     op.invoke = [](const Params &params, InteractionContext &ctx) { return run_motion_restore_invoke(params, ctx); };
     return op;
 }

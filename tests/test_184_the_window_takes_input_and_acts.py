@@ -45,7 +45,6 @@ OPERATORS = "operators"
 WAYS = "ways"
 VISIBLE = "visible"
 CELL_READING = "a_reading"
-CELL_REQUIREMENTS = "context_requirements"
 CELL_PARAMS = "params"
 
 #: 票面那张表（十二个名字里属于本票的八条），逐格抄下来。
@@ -167,9 +166,6 @@ def face_problems(document):
         if entry.get(CELL_READING) is not False:
             problems.append("%s: it reports a_reading=%r and clicking / typing / closing / ticking all change"
                             " something, so this one is a doing" % (name, entry.get(CELL_READING)))
-        if (entry.get(CELL_REQUIREMENTS) or []) != ["window"]:
-            problems.append("%s: it reports context_requirements=%r and this one runs against a window"
-                            % (name, entry.get(CELL_REQUIREMENTS)))
         problems.extend(parameter_problems(name, params, entry.get(CELL_PARAMS) or []))
     return problems
 

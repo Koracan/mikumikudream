@@ -402,8 +402,6 @@ class TheOperatorFaceTest(unittest.TestCase):
         self.assertIs(entry.get("a_reading"), False,
                       "%r is declared as a reading, so calling it would write no accounting line"
                       % (COLUMNS_OPERATOR,))
-        self.assertIn("window", entry.get("context_requirements") or [],
-                      "%r does not declare that it needs a window" % (COLUMNS_OPERATOR,))
 
 
 if __name__ == "__main__":

@@ -35,15 +35,8 @@ Operator make_render_frame_session_operator() {
                  /*a_reading=*/true}};
     op.summary = render::kRenderFrameSummary;
     op.params = render::render_frame_params();
-    //   kNeedsWindow 说的是"有一个交互上下文"，不是"眼前有一个真窗口"。
-    op.context_requirements = kNeedsWindow | kNeedsSession;
     op.invoke = [](const Params &params, InteractionContext &ctx) -> OperatorResult {
-        if (ctx.session == nullptr) {
-            OperatorResult result;
-            result.refuse(missing_context_reason(kNeedsSession, kName));
-            return result;
-        }
-        auto &session = static_cast<gui::AppSession &>(*ctx.session);
+        auto &session = static_cast<gui::AppSession &>(ctx.session);
         const std::string output = param_text(params, "output");
         if (output.empty()) {
             return refuse_with_the_state(session, ctx.surface,

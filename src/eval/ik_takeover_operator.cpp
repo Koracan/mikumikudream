@@ -75,8 +75,7 @@ std::string ik_takeover_flag_scope_error(const Params &params, const Way way) {
 
 //   这一条借了会话写回一条控制器键：它自己不落账，由会话记下这一次调用做了什么。
 void note_the_call(InteractionContext &ctx, const std::string &command, const OperatorResult &answer) {
-    if (ctx.session != nullptr)
-        ctx.session->note_what_this_call_did(command, answer);
+    ctx.session.note_what_this_call_did(command, answer);
 }
 
 bool has_key_at(const Motion &motion, const std::string &bone, FrameIndex frame) {
@@ -161,7 +160,7 @@ OperatorResult run_ik_takeover_invoke_here(const Params &params, InteractionCont
 
     if (ctx.scene == nullptr) {
         return fail_quiet(
-            "ik_takeover: the interactive context carries no scene (ctx.scene == nullptr), so there is nothing "
+            "ik_takeover: this call carries no writable scene (ctx.scene == nullptr), so there is nothing "
             "to take over -- refusing instead of exiting 0 on a takeover that never happened");
     }
     if (ctx.active_model >= ctx.scene->models.size()) {
@@ -241,7 +240,6 @@ Operator make_ik_takeover_operator() {
          "", ParamType::Text, kWayInvoke},
     };
     op.rules_of_the_way = ik_takeover_flag_scope_error;
-    op.context_requirements = kNeedsWindow | kNeedsSession | kNeedsIkConstraintGraph;
     op.invoke = [](const Params &params, InteractionContext &ctx) { return run_ik_takeover_invoke(params, ctx); };
     return op;
 }
