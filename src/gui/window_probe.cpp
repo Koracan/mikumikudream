@@ -176,14 +176,14 @@ void print_viewport_evidence(mmdm::gui::MainWindow &window, std::size_t index, c
                              bool headless, bool flushed, const std::string &conclusion_batch_sha256) {
     mmdm::gui::Viewport *viewport = window.viewport();
     const mmdm::gui::MainWindow::ViewportLedger ledger = window.viewport_ledger();
+    const mmdm::gui::AppSession::AppViewport &held = window.session().the_view();
     const int width = viewport != nullptr ? viewport->width() : 0;
     const int height = viewport != nullptr ? viewport->height() : 0;
     const int scene_frame = viewport != nullptr ? viewport->scene().frame : -1;
     const std::string scene_upload =
         viewport != nullptr && !viewport->scene().identity.empty() ? viewport->scene().identity : std::string();
-    const std::string aspect =
-        outcome.upload_scene.aspect > 0.0f ? number_text(outcome.upload_scene.aspect) : std::string();
-    const std::string camera = outcome.upload_scene.camera_matrix_sha256;
+    const std::string aspect = held.scene.aspect > 0.0f ? number_text(held.scene.aspect) : std::string();
+    const std::string camera = held.scene.camera_matrix_sha256;
     //   视口在整窗那张图里的位置：整窗成图带面板，读视口那一片像素要先知道它落在哪。
     const QPoint in_the_window = viewport != nullptr ? viewport->mapTo(&window, QPoint(0, 0)) : QPoint(0, 0);
     std::printf(
@@ -192,8 +192,8 @@ void print_viewport_evidence(mmdm::gui::MainWindow &window, std::size_t index, c
         "upload_identity=%s upload_frame=%d upload_vertex_bytes=%zu upload_bone_matrix_bytes=%zu"
         " upload_bone_matrix_rows=%zu upload_morph_weight_bytes=%zu dirty=%d ledger=%s flushed=%d\n",
         static_cast<int>(index), width, height, in_the_window.x(), in_the_window.y(), window.session().state().frame,
-        scene_frame, scene_upload.empty() ? "-" : scene_upload.c_str(), outcome.upload_frame,
-        outcome.upload_identity.empty() ? "-" : outcome.upload_identity.c_str(),
+        scene_frame, scene_upload.empty() ? "-" : scene_upload.c_str(), held.frame,
+        held.scene.identity.empty() ? "-" : held.scene.identity.c_str(),
         conclusion_batch_sha256.empty() ? "-" : conclusion_batch_sha256.c_str(), aspect.empty() ? "-" : aspect.c_str(),
         camera.empty() ? "-" : camera.c_str(), ledger.uploads,
         ledger.last_identity.empty() ? "-" : ledger.last_identity.c_str(), ledger.last_scene_frame,
@@ -252,15 +252,15 @@ void print_pixels_evidence(mmdm::gui::MainWindow &window, std::size_t index, con
     const int widget_width = viewport != nullptr ? viewport->width() : 0;
     const int widget_height = viewport != nullptr ? viewport->height() : 0;
     const mmdm::gui::AppSession &session = window.session();
-    const int assembly_width = outcome.viewport_width;
-    const int assembly_height = outcome.viewport_height;
+    const mmdm::gui::AppSession::AppViewport &held = session.the_view();
+    const int assembly_width = session.viewport_width();
+    const int assembly_height = session.viewport_height();
     const int picking_width = session.gizmo().viewport_width();
     const int picking_height = session.gizmo().viewport_height();
     const bool matched = widget_width > 0 && widget_height > 0 && assembly_width == widget_width &&
                          assembly_height == widget_height && picking_width == widget_width &&
                          picking_height == widget_height;
-    const std::string assembly_aspect =
-        outcome.upload_scene.aspect > 0.0f ? number_text(outcome.upload_scene.aspect) : std::string("-");
+    const std::string assembly_aspect = held.scene.aspect > 0.0f ? number_text(held.scene.aspect) : std::string("-");
     const std::string picking_aspect =
         picking_width > 0 && picking_height > 0
             ? number_text(static_cast<double>(picking_width) / static_cast<double>(picking_height))
@@ -340,6 +340,7 @@ void print_structure_evidence(mmdm::gui::MainWindow &window, std::size_t index) 
 void print_gizmo_evidence(mmdm::gui::MainWindow &window, std::size_t index, const mmdm::gui::AppOutcome &outcome,
                           const std::string &conclusion_upload_sha256) {
     mmdm::gui::AppSession &session = window.session();
+    const mmdm::gui::AppSession::AppViewport &held = session.the_view();
     mmdm::gui::GizmoSession &gizmo = session.gizmo();
     std::string gizmo_digest;
     std::string gizmo_digest_problem;
@@ -385,7 +386,7 @@ void print_gizmo_evidence(mmdm::gui::MainWindow &window, std::size_t index, cons
         " edit_dropped_degrees=%s\n",
         index, gizmo_digest.empty() ? "-" : gizmo_digest.c_str(), named_digest.empty() ? "-" : named_digest.c_str(),
         digest_same ? 1 : 0, gizmo_upload.empty() ? "-" : gizmo_upload.c_str(),
-        outcome.upload_identity.empty() ? "-" : outcome.upload_identity.c_str(), upload_same ? 1 : 0,
+        held.scene.identity.empty() ? "-" : held.scene.identity.c_str(), upload_same ? 1 : 0,
         outcome.edit_attempted ? 1 : 0, outcome.edit_wrote ? 1 : 0,
         outcome.edit_operator.empty() ? "-" : outcome.edit_operator.c_str(), outcome.edit_has_translation ? 1 : 0,
         outcome.edit_has_rotation ? 1 : 0, handles.reading.selected, handles.reading.can_translate,
@@ -412,6 +413,7 @@ std::string vector3_text(const mmdm::Vec3 &value) {
 void print_navigation_evidence(mmdm::gui::MainWindow &window, std::size_t index, const mmdm::gui::AppOutcome &outcome,
                                const mmdm::gui::Viewport::ViewNavigationEvents &nav_before) {
     const mmdm::gui::AppViewCamera view = window.session().view_camera();
+    const mmdm::gui::AppSession::AppViewport &held = window.session().the_view();
     const mmdm::gui::AppState state = window.session().state();
     std::string named_digest;
     std::string named_problem;
@@ -425,28 +427,28 @@ void print_navigation_evidence(mmdm::gui::MainWindow &window, std::size_t index,
                                           ? viewport->scene().camera_matrix_sha256
                                           : std::string();
     const mmdm::gui::AppView &step = outcome.view_nav;
-    std::printf(
-        "[NAV] window op %zu has_session=%d active=%d source=%s session_source=%s frame=%d "
-        "pivot=(%s) yaw=%s pitch=%s distance=%s "
-        "gesture=%s phase=%s button=%s dx=%s dy=%s steps=%d clamped=%d clamp=%s "
-        "assembly=%s picking=%s session=%s cameras_matched=%d upload=%s widget_camera=%s "
-        "nav_events=%d handled=%d fell_through=%d delivery_failures=%d "
-        "undo_depth=%zu undo_cursor=%zu digest=%s\n",
-        index, view.has_session ? 1 : 0, view.editor_camera ? 1 : 0,
-        view.camera_source.empty() ? "-" : view.camera_source.c_str(),
-        view.session_camera_source.empty() ? "-" : view.session_camera_source.c_str(), view.frame,
-        vector3_text(view.pivot).c_str(), number_text(view.yaw).c_str(), number_text(view.pitch).c_str(),
-        number_text(view.distance).c_str(), step.gesture.empty() ? "-" : step.gesture.c_str(),
-        step.phase.empty() ? "-" : step.phase.c_str(), step.button.empty() ? "-" : step.button.c_str(),
-        number_text(step.dx).c_str(), number_text(step.dy).c_str(), step.steps, step.clamped ? 1 : 0,
-        step.clamp.empty() ? "-" : step.clamp.c_str(),
-        view.assembly_camera_sha256.empty() ? "-" : view.assembly_camera_sha256.c_str(),
-        view.picking_camera_sha256.empty() ? "-" : view.picking_camera_sha256.c_str(),
-        view.session_camera_sha256.empty() ? "-" : view.session_camera_sha256.c_str(), view.cameras_matched ? 1 : 0,
-        outcome.upload_scene.camera_matrix_sha256.empty() ? "-" : outcome.upload_scene.camera_matrix_sha256.c_str(),
-        widget_camera.empty() ? "-" : widget_camera.c_str(), nav.events - nav_before.events,
-        nav.handled - nav_before.handled, nav.fell_through - nav_before.fell_through, nav.delivery_failures,
-        state.undo_depth, state.undo_cursor, named_digest.empty() ? "-" : named_digest.c_str());
+    std::printf("[NAV] window op %zu has_session=%d active=%d source=%s session_source=%s frame=%d "
+                "pivot=(%s) yaw=%s pitch=%s distance=%s "
+                "gesture=%s phase=%s button=%s dx=%s dy=%s steps=%d clamped=%d clamp=%s "
+                "assembly=%s picking=%s session=%s cameras_matched=%d upload=%s widget_camera=%s "
+                "nav_events=%d handled=%d fell_through=%d delivery_failures=%d "
+                "undo_depth=%zu undo_cursor=%zu digest=%s\n",
+                index, view.has_session ? 1 : 0, view.editor_camera ? 1 : 0,
+                view.camera_source.empty() ? "-" : view.camera_source.c_str(),
+                view.session_camera_source.empty() ? "-" : view.session_camera_source.c_str(), view.frame,
+                vector3_text(view.pivot).c_str(), number_text(view.yaw).c_str(), number_text(view.pitch).c_str(),
+                number_text(view.distance).c_str(), step.gesture.empty() ? "-" : step.gesture.c_str(),
+                step.phase.empty() ? "-" : step.phase.c_str(), step.button.empty() ? "-" : step.button.c_str(),
+                number_text(step.dx).c_str(), number_text(step.dy).c_str(), step.steps, step.clamped ? 1 : 0,
+                step.clamp.empty() ? "-" : step.clamp.c_str(),
+                view.assembly_camera_sha256.empty() ? "-" : view.assembly_camera_sha256.c_str(),
+                view.picking_camera_sha256.empty() ? "-" : view.picking_camera_sha256.c_str(),
+                view.session_camera_sha256.empty() ? "-" : view.session_camera_sha256.c_str(),
+                view.cameras_matched ? 1 : 0,
+                held.scene.camera_matrix_sha256.empty() ? "-" : held.scene.camera_matrix_sha256.c_str(),
+                widget_camera.empty() ? "-" : widget_camera.c_str(), nav.events - nav_before.events,
+                nav.handled - nav_before.handled, nav.fell_through - nav_before.fell_through, nav.delivery_failures,
+                state.undo_depth, state.undo_cursor, named_digest.empty() ? "-" : named_digest.c_str());
 }
 
 void print_bone_pixel_evidence(mmdm::gui::MainWindow &window, std::size_t index, const mmdm::gui::AppOutcome &outcome) {
@@ -734,6 +736,11 @@ StepReport print_the_facts_of_one_step(mmdm::gui::MainWindow &window, std::size_
                                        const ProgressInstrument &instrument,
                                        const mmdm::gui::Viewport::ViewNavigationEvents &nav_before, bool headless) {
     StepReport report;
+    //  这一批的那几格读会话手里那一张画面（答案里不再夹带它）：探针与窗口交出去的是同一份。
+    const mmdm::gui::AppSession::AppViewport &picture = window.session().the_view();
+    const std::size_t vertices = picture.scene.instances.empty() ? 0 : picture.scene.instances[0].vertex_count;
+    const std::size_t indices = picture.scene.instances.empty() ? 0 : picture.scene.instances[0].still.indices.size();
+    const std::string upload_error = picture.attempted && !picture.ok ? picture.problem : std::string();
     for (const std::string &note : outcome.notes)
         std::printf("%s\n", note.c_str());
     std::printf("[STEP] window op %d %s ok=%d status=%s action=%s command=%s account_delta=%lld "
@@ -743,10 +750,10 @@ StepReport print_the_facts_of_one_step(mmdm::gui::MainWindow &window, std::size_
                 static_cast<int>(index), label.c_str(), outcome.ok ? 1 : 0, outcome.status.c_str(),
                 outcome.action.c_str(), outcome.command.c_str(), counts.account_delta, counts.account_lines,
                 counts.record_delta, counts.record_lines,
-                outcome.upload_identity.empty() ? "-" : outcome.upload_identity.c_str(),
-                viewport_identity(window).empty() ? "-" : viewport_identity(window).c_str(), outcome.upload_vertices,
-                outcome.upload_indices, outcome.upload_frame, window.session().state_text().c_str(),
-                outcome.upload_error.empty() ? "-" : outcome.upload_error.c_str(), outcome.message.c_str());
+                picture.scene.identity.empty() ? "-" : picture.scene.identity.c_str(),
+                viewport_identity(window).empty() ? "-" : viewport_identity(window).c_str(), vertices, indices,
+                picture.frame, window.session().state_text().c_str(), upload_error.empty() ? "-" : upload_error.c_str(),
+                outcome.message.c_str());
     print_progress_evidence(window, outcome, index, op_ms, instrument);
     {
         QStatusBar *bar = window.findChild<QStatusBar *>(QString::fromUtf8("mmdm_statusbar"));
@@ -767,8 +774,7 @@ StepReport print_the_facts_of_one_step(mmdm::gui::MainWindow &window, std::size_
     print_physics_evidence(window, index);
     print_panel_evidence(window, index, outcome);
     print_structure_evidence(window, index);
-    report.conclusion_upload_sha256 =
-        outcome.upload_scene.ok ? viewport_scene_digest(outcome.upload_scene) : std::string();
+    report.conclusion_upload_sha256 = picture.ok ? viewport_scene_digest(picture.scene) : std::string();
     print_gizmo_evidence(window, index, outcome, report.conclusion_upload_sha256);
     bool flushed = false;
     if (!headless && window.viewport() != nullptr && window.viewport()->scene_dirty()) {

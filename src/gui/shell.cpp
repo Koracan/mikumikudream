@@ -1134,20 +1134,18 @@ void MainWindow::apply_outcome(AppOutcome &outcome) {
             std::fflush(stderr);
         }
     }
-    //   窗口刚起来那一刻不是一条点了名的命令：它手里还没有一批，所以这一次只让控件跟上，不装配、不交画面。
+    //   窗口刚起来那一刻不是一次会话调用：它手里还没有一批，所以这一次只让控件跟上，不装配、不交画面。
     //   脚本那一侧打开的夹具根本不经过这里，实时预览的第一笔画由常驻拍自己交出 —— 于是"没人点名就没有画面"
     //   在导出预览上是结构保证，不是一场与机器忙不忙有关的竞速。
-    const bool the_window_just_came_up = outcome.command.empty() && !outcome.upload_attempted;
+    const bool the_window_just_came_up = outcome.command.empty();
     if (the_window_just_came_up) {
         outcome.pose = session_.pose_if_computed();
         sync_the_widgets_now();
     } else {
-        if (!outcome.upload_attempted)
-            session_.name_the_appearance(&outcome);
         outcome.pose = session_.selected_pose();
-        //   这一批从答案里拿：答案要留着它（读它的那几格在交画面之后才被读），所以交出去的是它的一份
-        //   句柄拷贝 —— 顶点流与资产几何都是共享所有权，拷贝里没有那些字节。
-        show_the_session_now(outcome.upload_ok ? ViewportScene(outcome.upload_scene) : ViewportScene{});
+        //   这一次调用要交的那一张画面由会话拿：一次调用只装一次，交出去的是它的一份句柄拷贝（顶点流与资产几何
+        //   都是共享所有权，拷贝里没有那些字节），答案里一格都不夹带。
+        show_the_session_now();
     }
     apply_view_flags(outcome.views);
     sync_menu_states();

@@ -84,41 +84,43 @@ void AppSession::hand_the_batch_in(ViewportScene batch) {
     has_handed_batch_ = true;
 }
 
-AppSession::AppViewport AppSession::assemble_viewport() {
-    AppViewport result;
-    result.width = viewport_width_;
-    result.height = viewport_height_;
+const AppSession::AppViewport &AppSession::assemble_the_view() {
+    AppViewport &held = the_view_;
+    held = AppViewport();
+    held.width = viewport_width_;
+    held.height = viewport_height_;
+    the_view_belongs_to_this_call_ = true;
     if (has_handed_batch_) {
         //   外面装配好的那一批已经在会话里了：交出去的就是它（会话是唯一交画面的来源）。这一条排在最前：
         //   会话现在总是有一份（空工程也是工程），重装配会把外面那一批悄悄换成会话自己那一份。
-        result.attempted = true;
-        result.ok = true;
-        result.frame = handed_batch_.frame;
-        result.scene = handed_batch_;
-        return result;
+        held.attempted = true;
+        held.ok = true;
+        held.frame = handed_batch_.frame;
+        held.scene = handed_batch_;
+        return the_view_;
     }
     if (session_ == nullptr) {
-        result.nothing_to_draw = true;
-        result.problem =
+        held.nothing_to_draw = true;
+        held.problem =
             "there is no session yet - nothing to draw (first File -> New Project / Import PMX . VMD / Open Project)";
-        return result;
+        return the_view_;
     }
     //   0 份模型仍然要出一帧：空场景画的是"什么都没有"，而这一帧是真的（帧号、相机、身份都在），
     //   所以这里不早退成"没有画面"。
-    result.attempted = true;
-    result.frame = session_->display_frame();
+    held.attempted = true;
+    held.frame = session_->display_frame();
     if (!viewport_size_known()) {
-        result.problem = "the real widget pixels of the viewport have not been handed to the session (now " +
-                         std::to_string(viewport_width_) + "x" + std::to_string(viewport_height_) +
-                         "): assembly wants a pair of pixels for the frame it builds - whoever draws hands"
-                         " the width()/height() of what it draws into in before every command (the window"
-                         " hands the real widget's own pair every command; a host with no widget of its own"
-                         " hands in the canvas it assembles for), and handing 0x0 in is how a caller says it"
-                         " has none.";
-        return result;
+        held.problem = "the real widget pixels of the viewport have not been handed to the session (now " +
+                       std::to_string(viewport_width_) + "x" + std::to_string(viewport_height_) +
+                       "): assembly wants a pair of pixels for the frame it builds - whoever draws hands"
+                       " the width()/height() of what it draws into in before every command (the window"
+                       " hands the real widget's own pair every command; a host with no widget of its own"
+                       " hands in the canvas it assembles for), and handing 0x0 in is how a caller says it"
+                       " has none.";
+        return the_view_;
     }
     SessionSceneRequest request;
-    request.frame = result.frame;
+    request.frame = held.frame;
     request.width = viewport_width_;
     request.height = viewport_height_;
     //   骨骼叠加层读会话自己那几格：开关是会话的，整组选中与主选中是拾取用的那一份（同一个骨架的号）。
@@ -126,42 +128,19 @@ AppSession::AppViewport AppSession::assemble_viewport() {
     request.selected_model = gizmo_.selection().model;
     request.selected_bones.assign(gizmo_.selected_bones().begin(), gizmo_.selected_bones().end());
     request.main_bone = gizmo_.selected_bone();
-    result.scene = assemble_viewport_scene(request, *session_, &resident_assembly_);
-    if (!result.scene.ok) {
-        result.problem = result.scene.error;
-        return result;
+    held.scene = assemble_viewport_scene(request, *session_, &resident_assembly_);
+    if (!held.scene.ok) {
+        held.problem = held.scene.error;
+        return the_view_;
     }
-    result.ok = true;
-    return result;
+    held.ok = true;
+    return the_view_;
 }
 
-void AppSession::fill_appearance_from(AppOutcome *outcome, const AppViewport &assembly) {
-    outcome->viewport_size_known = viewport_size_known();
-    outcome->viewport_width = viewport_width_;
-    outcome->viewport_height = viewport_height_;
-    if (!assembly.attempted)
-        return;
-    outcome->upload_attempted = true;
-    outcome->upload_frame = assembly.frame;
-    if (!assembly.ok) {
-        outcome->upload_error = assembly.problem;
-        return;
-    }
-    outcome->upload_ok = true;
-    outcome->upload_identity = assembly.scene.identity;
-    outcome->upload_frame = assembly.scene.frame;
-    if (!assembly.scene.instances.empty()) {
-        outcome->upload_vertices = assembly.scene.instances[0].vertex_count;
-        outcome->upload_indices = assembly.scene.instances[0].still.indices.size();
-    }
-    outcome->upload_scene = assembly.scene;
-}
-
-void AppSession::name_the_appearance(AppOutcome *outcome) {
-    if (outcome == nullptr)
-        return;
-    const AppViewport assembly = assemble_viewport();
-    fill_appearance_from(outcome, assembly);
+const AppSession::AppViewport &AppSession::the_view_of_this_call() {
+    if (the_view_belongs_to_this_call_)
+        return the_view_;
+    return assemble_the_view();
 }
 
 AppAppearance AppSession::appearance() {
@@ -169,7 +148,7 @@ AppAppearance AppSession::appearance() {
     if (session_ == nullptr)
         return reading;
     reading.has_session = true;
-    const AppViewport assembly = assemble_viewport();
+    const AppViewport &assembly = the_view_of_this_call();
     reading.attempted = assembly.attempted;
     reading.frame = assembly.frame;
     reading.ok = assembly.ok;

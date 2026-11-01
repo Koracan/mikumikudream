@@ -367,15 +367,6 @@ struct AppOutcome {
     AppState state;
     AppViewFlags views;
 
-    bool upload_attempted = false;
-    bool upload_ok = false;
-    std::string upload_error;
-    std::string upload_identity;
-    int upload_frame = 0;
-    std::size_t upload_vertices = 0;
-    std::size_t upload_indices = 0;
-    ViewportScene upload_scene;
-
     AppPose pose;
 
     bool edit_attempted = false;
@@ -401,9 +392,6 @@ struct AppOutcome {
     double pick_t = -1.0;
     std::size_t pick_candidates = 0, pick_hits = 0;
 
-    bool viewport_size_known = false;
-    int viewport_width = 0;
-    int viewport_height = 0;
     std::size_t upload_records = 0;
     std::string upload_first_identity;
     std::string upload_last_identity;
@@ -568,7 +556,6 @@ class AppSession : public mmdm::SessionMarker {
     AppOutcome digest_command(const std::string &scope, const std::string &frame, const std::string &start_frame,
                               const std::string &preview, AppDigest *reading,
                               const std::string &action = std::string());
-    void name_the_appearance(AppOutcome *outcome);
     AppViewCamera view_camera() const;
     void set_profile(const std::string &name);
     const std::string &profile_choice() const { return profile_choice_; }
@@ -614,6 +601,7 @@ class AppSession : public mmdm::SessionMarker {
     int viewport_height() const { return viewport_height_; }
     bool viewport_size_known() const { return viewport_width_ > 0 && viewport_height_ > 0; }
 
+    //   会话手里那一批字节（一张画面）：装配那一处写它，交画面与它的读数都读它 —— 窗口与答案都不再各持一份。
     struct AppViewport {
         bool attempted = false;
         bool ok = false;
@@ -623,7 +611,13 @@ class AppSession : public mmdm::SessionMarker {
         int width = 0, height = 0;
         ViewportScene scene;
     };
-    AppViewport assemble_viewport();
+    //   现在这一张画面：装配一次并留在会话里。常驻拍那一拍与手给的"要这一帧的画面"走这一条 —— 它们不是一次
+    //   会话调用，不该读到上一次调用留下的那一张。
+    const AppViewport &assemble_the_view();
+    //   这一次调用的那一张画面：一次调用只装一次，装过之后谁来问都是同一张，于是"一次调用恰好一幅"是结构。
+    const AppViewport &the_view_of_this_call();
+    //   会话此刻手里那一张画面（探针与答案的那几格读它，装不装由上面两条决定）。
+    const AppViewport &the_view() const { return the_view_; }
 
     //   外面装配好、交给会话的那一批（数据路径那一批）：会话自己没有会话时，交出去的就是它。
     //   交进来而不是直接塞给控件，是因为会话是唯一交画面的来源：窗口下一次重交画面时
@@ -747,7 +741,6 @@ class AppSession : public mmdm::SessionMarker {
     std::string suggested_export_name(std::size_t model) const;
     std::string reevaluate_at_the_live_frame();
     void reevaluate_after_edit(AppOutcome *outcome);
-    void fill_appearance_from(AppOutcome *outcome, const AppViewport &assembly);
     void fill_edit(AppOutcome *outcome, const GizmoOpResult &result);
     //   当前模型按身份认：场景重排之后它跟着自己那一份实例换位置，找不到那一份时落到 fallback 上。
     //   答它这一步落在哪一份上。
@@ -856,6 +849,10 @@ class AppSession : public mmdm::SessionMarker {
     AppViewFlags views_;
     //   会话侧常驻的装配输出：顶点流的缓冲与资产几何都在这里，每一拍覆写，不每拍重新分配。
     ViewportAssembly resident_assembly_;
+    //   装配的产物就住在这里：交画面与它的读数都读这一格，答案里不再夹带一份。
+    AppViewport the_view_;
+    //   手里那一张是不是这一次调用的：一次调用开始时清掉（begin），装配那一处写它。一次调用只装一次。
+    mutable bool the_view_belongs_to_this_call_ = false;
     ViewportScene handed_batch_;
     bool has_handed_batch_ = false;
     cpu_render::DisplayOptions display_;

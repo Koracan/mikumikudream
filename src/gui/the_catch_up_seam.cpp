@@ -50,11 +50,11 @@ void MainWindow::sync_viewport_to_session() {
     sync_viewport_size();
     if (viewport_ == nullptr)
         return;
-    //   把游标拖到某一帧是手给的"要这一帧的画面"：与点名外观同一类，装配并交画面在这一处。
-    AppSession::AppViewport assembly = session_.assemble_viewport();
+    //   把游标拖到某一帧是手给的"要这一帧的画面"：它要的是现在这一张，不是上一次调用留下的那一张。
+    const AppSession::AppViewport &view = session_.assemble_the_view();
     if (session_.has_session())
         write_the_session_status_line();
-    hand_over_session_scene(assembly.ok ? std::move(assembly.scene) : ViewportScene{}, HandOverBy::Driven);
+    hand_over_session_scene(view.ok ? ViewportScene(view.scene) : ViewportScene{}, HandOverBy::Driven);
     refresh_panels();
 }
 
@@ -62,8 +62,8 @@ void MainWindow::show_the_session_now() {
     sync_viewport_size();
     if (viewport_ == nullptr)
         return;
-    AppSession::AppViewport assembly = session_.assemble_viewport();
-    show_the_session_now(assembly.ok ? std::move(assembly.scene) : ViewportScene{});
+    const AppSession::AppViewport &view = session_.the_view_of_this_call();
+    show_the_session_now(view.ok ? ViewportScene(view.scene) : ViewportScene{});
 }
 
 void MainWindow::show_the_session_now(ViewportScene &&next) {
@@ -90,12 +90,13 @@ bool MainWindow::hand_over_the_beat() {
     sync_viewport_size();
     if (viewport_ == nullptr)
         return false;
-    AppSession::AppViewport assembly = session_.assemble_viewport();
-    if (!assembly.ok)
+    //   常驻拍那一拍是"时间往前走了一拍"，不是一次会话调用：它要的是现在这一张画面，与上一次调用无关。
+    const AppSession::AppViewport &view = session_.assemble_the_view();
+    if (!view.ok)
         return false;
     viewport_->arm_beat_present();
     PhaseTimer timer(Phase::ViewportBeatHandOver);
-    hand_over_session_scene(std::move(assembly.scene), HandOverBy::Beat);
+    hand_over_session_scene(ViewportScene(view.scene), HandOverBy::Beat);
     return true;
 }
 
