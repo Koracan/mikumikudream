@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""窗口程序自己那份算子声明面，与"这一族只动前台记录"的按族契约。"""
+"""窗口程序自己那份算子声明面。"""
 import os
 import sys
 
@@ -42,19 +42,3 @@ def the_operator_face():
                              " criterion spins on nothing" % type(operators).__name__)
     _FACE["face"] = dict((str(entry.get("name")), entry) for entry in operators)
     return _FACE["face"]
-
-
-def capped_of(step, limit=400):
-    raw = str(step.get("raw") or "")
-    return raw[:limit]
-
-
-def record_only_problems(step, family, face=None):
-    """这一族的调用只该动窗口自己那条记录：会话账一格都不许动 -> [点名那一格的行]。"""
-    account = int(step.get("account_delta") or 0)
-    if account == 0:
-        return []
-    return ["%s: this call is %s and it wrote %d line(s) to the SESSION ACCOUNT (the session account is what"
-            " the session records about itself; this family does not act on the session, so its line belongs"
-            " to the FRONT-END RECORD and the SESSION ACCOUNT stays at 0): %s"
-            % (str(step.get("op") or step.get("command") or "?"), family, account, capped_of(step))]

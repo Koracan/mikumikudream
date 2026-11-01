@@ -108,9 +108,8 @@ HEX64 = r"[0-9a-f]{64}"
 # [STEP] 里那一格是"这一次输入怎么写的"：--op 那条路交一个动词串，脚本那条路交算子名加参数（可能带空格）。
 STEP = re.compile(
     r"^\[STEP\] window op (?P<index>\d+) (?P<op>.+?) ok=(?P<ok>[01]) status=(?P<status>\S+) "
-    r"action=(?P<action>\S+) command=(?P<command>\S+) account_delta=(?P<account_delta>-?\d+) "
-    r"account_lines=(?P<account_lines>\d+) record_delta=(?P<record_delta>-?\d+) "
-    r"record_lines=(?P<record_lines>\d+) upload=(?P<upload>\S+) viewport=(?P<viewport>\S+) "
+    r"action=(?P<action>\S+) command=(?P<command>\S+) upload=(?P<upload>\S+) "
+    r"viewport=(?P<viewport>\S+) "
     r"upload_vertices=(?P<upload_vertices>\d+) upload_indices=(?P<upload_indices>\d+) "
     r"upload_frame=(?P<upload_frame>\d+) state=(?P<state>.*?) "
     r"upload_error=(?P<upload_error>.*?) message=(?P<message>.*)$")
@@ -385,10 +384,6 @@ class ProbeCase(unittest.TestCase):
         self.assertIsNotNone(panel, "the %d-th op is missing its [PROPS] line:\n%s" % (index, blob))
         self.assertIsNotNone(gizmo, "the %d-th op is missing its [GIZMO] line:\n%s" % (index, blob))
 
-        self.assertEqual(int(step["account_delta"]) + int(step["record_delta"]), 1,
-                         "op '%s' wrote %s session-account line(s) and %s front-end-record line(s) (expected"
-                         " exactly ONE line altogether) - was this one not wired to the session?:\n%s"
-                         % (step["op"], step["account_delta"], step["record_delta"], step["raw"]))
         self.assertEqual(step["ok"], "1" if ok else "0",
                          "the ok of op '%s' does not match the expectation: %s" % (step["op"], step["raw"]))
         if status is not None:

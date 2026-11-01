@@ -574,14 +574,11 @@ OperatorResult run_the_window_key(MainWindow &window, const Params &values, cons
         modifiers |= Qt::AltModifier;
     const std::string combination =
         key_combination_text(ctrl == Switch::On, shift == Switch::On, alt == Switch::On, key_name);
-    //  这一次调用落几行账：键位表那一行落的、与"焦点控件自己收下这个键"落的都是内层那一行，
-    //  这一条只在两者都没有落下时落它自己那一行。
-    const std::size_t lines_before =
-        window.session().session_account().size() + window.session().front_end_record().size();
+    //  这个键交给了谁：键位表那一行与"焦点控件自己收下这个键"都会在内层真的落到会话上一次，
+    //  两者都没有落下时这一条才说它自己那一句。携带证据的世代号随每一次收尾长一格，所以它是那一问。
+    const long long carried_before = window.session().carried_evidence().generation;
     const MainWindow::KeyDelivery delivery = window.deliver_the_key(key, modifiers);
-    const std::size_t lines_after =
-        window.session().session_account().size() + window.session().front_end_record().size();
-    const bool the_key_landed_a_line = lines_after == lines_before + 1;
+    const bool the_key_landed_on_the_session = window.session().carried_evidence().generation != carried_before;
     const std::string data =
         std::string("{\"surface\":") + json::quote(name) + ",\"has_window\":true,\"key\":" + json::quote(key_name) +
         ",\"command\":" + json::quote(combination) + ",\"action\":" + json::quote(delivery.action) +
@@ -604,9 +601,8 @@ OperatorResult run_the_window_key(MainWindow &window, const Params &values, cons
         answer.data_json = data;
         return answer;
     }
-    if (the_key_landed_a_line && delivery.taken_by_the_focus_widget) {
-        //  焦点控件自己收下了这个键，并且为它落了一行账（视口那条手势路就是这样）：这一条不再落自己的，
-        //  答案照旧是内层那一份。
+    if (the_key_landed_on_the_session && delivery.taken_by_the_focus_widget) {
+        //  焦点控件自己收下了这个键，并且交出了它那一次的答案（视口那条手势路就是这样）：答案照旧是内层那一份。
         OperatorResult answer = the_answer_of_the_inner_command(window.the_inner_answer_landed(), name);
         answer.data_json = data;
         return answer;
@@ -840,7 +836,7 @@ OperatorResult run_the_time_cell(MainWindow &window, const Params &values, const
             name);
     }
     if (click == TimeView::CellClick::Aggregate) {
-        //  合计行上的那一下是移动帧：账本上那一行是移动帧那条算子落的（珠子选中与否是行的身份决定的，不是这一下）。
+        //  合计行上的那一下是移动帧：答案由移动帧那条算子给出（珠子选中与否是行的身份决定的，不是这一下）。
         OperatorResult out = the_landed_answer(window, name);
         out.data_json = time_view_reading_json(surface, view->live_reading(window.session()));
         return out;
@@ -1000,8 +996,7 @@ OperatorResult run_the_properties_field(MainWindow &window, const Params &values
                                                              " - there is nowhere to type"),
                            name);
     }
-    const std::size_t account_before = window.session().session_account().size();
-    const std::size_t record_before = window.session().front_end_record().size();
+    const long long carried_before = window.session().carried_evidence().generation;
     std::string problem;
     bool ok = false;
     if (phase == "typing")
@@ -1015,10 +1010,9 @@ OperatorResult run_the_properties_field(MainWindow &window, const Params &values
         ok = panel->blur(component, &problem);
     else
         ok = panel->cancel(component, &problem);
-    //  这一下若已经走了会话那一条路（预览 / 落笔），那一行账是它落的；除了下面那一条（会话照做而这一格自己
-    //  拒绝），这一次调用不再落第二行。
-    const bool the_inner_call_landed = window.session().session_account().size() != account_before ||
-                                       window.session().front_end_record().size() != record_before;
+    //  这一下若已经走了会话那一条路（预览 / 落笔），答案就是它那一份；除了下面那一条（会话照做而这一格自己
+    //  拒绝），这一次调用不再另说一句。携带证据的世代号随每一次收尾长一格，所以它是那一问。
+    const bool the_inner_call_landed = window.session().carried_evidence().generation != carried_before;
     const std::string text = panel->field_text(component);
     const std::string data = std::string("{\"surface\":") + json::quote(name) +
                              ",\"has_window\":true,\"component\":" + json::quote(component) +
@@ -1026,7 +1020,7 @@ OperatorResult run_the_properties_field(MainWindow &window, const Params &values
                              ",\"holding\":" + json::quote(panel->holding_component()) + "}";
     if (the_inner_call_landed && !ok && window.the_answer_in_hand().ok) {
         //  这一格自己没有做成（格子里那串字不是数），而会话照做了它被要求的那一件事（候选姿态丢掉了）：
-        //  判词说的是这一格的拒绝，会话那一行账仍归会话那一次调用。
+        //  判词说的是这一格的拒绝，会话那一次调用照旧由它自己那句说。
         const std::string why =
             problem.empty() ? "the properties field '" + component + "' refused this " + phase + " and wrote nothing"
                             : problem;

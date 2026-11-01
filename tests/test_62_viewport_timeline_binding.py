@@ -75,9 +75,8 @@ def identity_problems(identity):
 #   一行读数里的具名格，按产品印出来的顺序写：读法只认名字，段里有几格不是判据的事实。
 #   state / upload_error / message / error 这几格的值里有空格，取到下一个认得的格名为止。
 SPACED_CELLS = frozenset(("state", "upload_error", "message", "error"))
-STEP_CELLS = ("ok", "status", "action", "command", "account_delta", "account_lines", "record_delta",
-              "record_lines", "upload", "viewport", "upload_vertices", "upload_indices", "upload_frame",
-              "state", "upload_error", "message")
+STEP_CELLS = ("ok", "status", "action", "command", "upload", "viewport", "upload_vertices", "upload_indices",
+              "upload_frame", "state", "upload_error", "message")
 VIEWPORT_CELLS = ("viewport", "viewport_at", "session_frame", "scene_frame", "scene_upload", "conclusion_frame",
                   "conclusion_upload", "conclusion_batch_sha256", "aspect", "camera", "uploads", "upload_identity",
                   "upload_frame", "upload_vertex_bytes", "upload_bone_matrix_bytes", "upload_bone_matrix_rows",

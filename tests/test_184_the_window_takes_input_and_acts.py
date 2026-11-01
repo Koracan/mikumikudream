@@ -352,25 +352,6 @@ def play_problems(answer, state, seated, ticks=3):
     return problems
 
 
-def console_ledger_problems(row):
-    """控制台自己那笔台帐恰好一行；它跑的代码落了几行由那段代码自己算。"""
-    if row is None:
-        return ["the probe printed no [STEP] line for that console call: there is nothing to read"]
-    own = row.get("record_delta", 0)
-    account = row.get("account_delta", 0)
-    problems = []
-    if own != 1:
-        problems.append("the console's own ledger line is %d line(s) of the front-end record and it is exactly"
-                        " one (the code it runs writes its own lines in the session's account)" % own)
-    if account < 3:
-        problems.append("the console's code drove the session three times and the session's account grew by %d"
-                        " line(s)" % account)
-    if account + own < 3:
-        problems.append("the whole call landed %d accounting line(s) and its code drove the session three times"
-                        % (account + own))
-    return problems
-
-
 def structure_problems(answer, state, wanted_identity):
     """按身份点一行要真的落到那一行上：bone:<index> 是那根骨，model:0 是模型本身（selected_bone=-1）。"""
     if not isinstance(answer, dict) or not answer.get("ok"):

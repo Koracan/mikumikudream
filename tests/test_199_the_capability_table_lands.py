@@ -87,7 +87,7 @@ for row in table.get("rows") or []:
 TAG = re.compile(r"^(?P<tag>[A-Z][A-Z ]*[A-Z]) (?P<json>\{.*\})$")
 STEP = re.compile(
     r"^\[STEP\] window op (?P<index>\d+) (?P<label>.*?) ok=(?P<ok>[01]) status=(?P<status>\S+) "
-    r"action=(?P<action>\S+) command=(?P<command>\S+) account_delta=(?P<account_delta>-?\d+) ")
+    r"action=(?P<action>\S+) command=(?P<command>\S+) ")
 
 
 def tagged(blob, tag):

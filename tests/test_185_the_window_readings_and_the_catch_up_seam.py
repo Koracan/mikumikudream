@@ -76,9 +76,6 @@ THE_SIX_FAMILIES = (
                 "picking_width", "picking_height", "matched")),
 )
 
-#: 那条"一次调用一行账"判词自己的尾句。读数的结论里也写着"not one accounting line"，所以判
-#: "这一条不是被那条判词拒的"要认这一句，不能认 accounting line 这个词。
-ONE_LINE_VERDICT = "does not say it ran"
 
 #: 一次 flush 只推一拍（产品里没有时长界），驱动那一侧循环；这个数是拍的次数，不是秒数。
 PUMPS = 600
@@ -204,20 +201,6 @@ def open_the_session(port):
 def the_export_preview(port):
     """导出预览：世界不自己走，于是画面只在有人点名时才动 —— flush 那一条这才判得住。"""
     return ran(asked(port, "set_preview", name="export"), "set_preview(export)")
-
-
-def account_lines_of(answer):
-    return (answer.get("state") or {}).get("account_lines")
-
-
-def accounting_problems(before, after, name):
-    if before is None or after is None:
-        return ["%s: the session account could not be read on both sides of that call (%r -> %r)"
-                % (name, before, after)]
-    if int(before) != int(after):
-        return ["%s: it is declared a reading and the session account grew from %d to %d line(s)"
-                " across that one call" % (name, int(before), int(after))]
-    return []
 
 
 def the_cells(widgets, state):
@@ -350,9 +333,6 @@ def named_refusal_problems(answer, name, needles):
     for needle in needles:
         if needle not in text:
             problems.append("%s: its refusal does not say %r: %s" % (name, needle, fold(text)))
-    if ONE_LINE_VERDICT in text:
-        problems.append("%s: it was refused by the one-line judgment instead of answering as a"
-                        " reading: %s" % (name, fold(text)))
     return problems
 
 
@@ -392,28 +372,14 @@ class NoLineForAReadingTest(unittest.TestCase):
     def setUpClass(cls):
         cls.port = the_offscreen_port()
         open_the_session(cls.port)
-        cls.answers, cls.account = {}, []
+        cls.answers = {}
         for name in READINGS:
-            before = account_lines_of(asked(cls.port, "state"))
             params = {"bone": 0} if name == "pixel_of" else {}
             cls.answers[name] = asked(cls.port, name, **params)
-            cls.account.append((name, before, account_lines_of(asked(cls.port, "state"))))
 
-    def test_a_reading_writes_not_one_accounting_line(self):
-        problems = []
-        for name, before, after in self.account:
-            problems += accounting_problems(before, after, name)
-        self.assertEqual(problems, [], "\n".join(problems))
-        #   它也不是被那条"一次调用一行账"判词拒掉的（那样这条判据就是靠拒绝躲过去的）。
-        for name in READINGS:
-            answer = self.answers[name]
-            text = str(answer.get("text") or "")
-            self.assertNotIn(ONE_LINE_VERDICT, text,
-                             "%s was refused by the one-line judgment: %s" % (name, fold(text)))
+    def test_a_reading_answers_a_data_half(self):
         for name in ("widgets", "flush", "pixel_of"):
             self.assertTrue(data_of(self.answers[name]), "%s answered an empty data half" % name)
-        print("[T185] the four readings, one call each: (name, account before, account after) = %s"
-              % json.dumps(self.account))
 
     def test_viewport_ledger_refuses_by_name_when_there_is_no_real_window(self):
         answer = self.answers["viewport_ledger"]

@@ -155,7 +155,7 @@ def data_of(answer):
     return answer.get("data") or {}
 
 
-def account_lines_of(answer):
+def answer_lines_of(answer):
     return answer.get("log") or []
 
 

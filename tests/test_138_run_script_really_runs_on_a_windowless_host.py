@@ -46,7 +46,7 @@ READ_STEPS = ("mmdm.invoke_operator('set_frame', frame=%d)['data']\n"
               "print('END', answer['end_frame'])\n"
               "print('PREVIEW', answer['preview'])\n"
               "print('MODEL', answer['model_path'])\n"
-              "print('ACCOUNT', answer['account_lines'])\n" % (SCRUB_TO,))
+              "print('CHANGES', answer['changes'])\n" % (SCRUB_TO,))
 
 FULL_SCRIPT = OPEN_STEPS + READ_STEPS
 
@@ -121,7 +121,7 @@ def live_session_problems(script_answer, port_state, empty_state):
         return problems
     cells = printed_cells(script_answer.get("stdout"))
     wanted = (("BONES", "bones"), ("FRAME", "frame"), ("END", "end_frame"),
-              ("PREVIEW", "preview"), ("MODEL", "model_path"), ("ACCOUNT", "account_lines"))
+              ("PREVIEW", "preview"), ("MODEL", "model_path"), ("CHANGES", "changes"))
     for name, cell in wanted:
         if name not in cells:
             problems.append("the script printed no %s line (so 'the script read the session' cannot be"
@@ -196,7 +196,7 @@ def capability_problems(answer):
 
 def nothing_done_problems(before, after):
     problems = []
-    for cell in ("has_session", "has_model", "bones", "account_lines", "frame"):
+    for cell in ("has_session", "has_model", "bones", "changes", "frame"):
         if before.get(cell) != after.get(cell):
             problems.append("the capability script moved the session's %r: %r -> %r"
                             % (cell, before.get(cell), after.get(cell)))

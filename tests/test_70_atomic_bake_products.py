@@ -44,9 +44,8 @@ THE_SCRIPTS = tmp_root.tmp_dir("the-window-probe-scripts")
 
 STEP_LINE = re.compile(
     r"^\[STEP\] window op (?P<index>\d+) (?P<op>.*?) ok=(?P<ok>[01]) status=(?P<status>\S+) "
-    r"action=(?P<action>\S+) command=(?P<command>\S+) account_delta=(?P<account_delta>-?\d+) "
-    r"account_lines=(?P<account_lines>\d+) record_delta=(?P<record_delta>-?\d+) "
-    r"record_lines=(?P<record_lines>\d+) upload=(?P<upload>\S+) viewport=(?P<viewport>\S+) "
+    r"action=(?P<action>\S+) command=(?P<command>\S+) upload=(?P<upload>\S+) "
+    r"viewport=(?P<viewport>\S+) "
     r"upload_vertices=(?P<upload_vertices>\d+) upload_indices=(?P<upload_indices>\d+) "
     r"upload_frame=(?P<upload_frame>\d+) state=(?P<state>.*?) "
     r"upload_error=(?P<upload_error>.*?) message=(?P<message>.*)$")

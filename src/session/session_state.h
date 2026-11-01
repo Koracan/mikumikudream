@@ -57,7 +57,7 @@ enum class SessionCell {
     SelectedMorphs,
     SelectedMorph,
     Bones,
-    AccountLines,
+    Changes,
     FromProject,
     ProjectPath,
     Profile,
@@ -155,7 +155,8 @@ struct SessionStateCells {
     std::vector<std::string> selected_morphs;
     std::string selected_morph;
     long long bones = 0;
-    long long account_lines = 0;
+    //   这一份状态算过几次：改一次长一格、读一次不动，读者靠它认出手里那一份过期了没有。
+    long long changes = 0;
     bool from_project = false;
     std::string project_path;
     std::string profile;

@@ -63,9 +63,8 @@ PROBE_ORDINARY_CALLS = (("select_bone index=3", "mmdm.invoke_operator('select_bo
 #   标签那一格（op 与 ok 之间）在脚本那条输入下是"算子名 + 参数"，可以带空格，所以读到 " ok=" 为止
 STEP = re.compile(
     r"^\[STEP\] window op (?P<index>[0-9]+) (?P<op>.*?) ok=(?P<ok>[01]) status=(?P<status>[^ ]+) "
-    r"action=(?P<action>[^ ]+) command=(?P<command>[^ ]+) account_delta=(?P<account_delta>-?[0-9]+) "
-    r"account_lines=(?P<account_lines>[0-9]+) record_delta=(?P<record_delta>-?[0-9]+) "
-    r"record_lines=(?P<record_lines>[0-9]+) upload=(?P<upload>[^ ]+) viewport=(?P<viewport>[^ ]+) "
+    r"action=(?P<action>[^ ]+) command=(?P<command>[^ ]+) upload=(?P<upload>[^ ]+) "
+    r"viewport=(?P<viewport>[^ ]+) "
     r"upload_vertices=(?P<upload_vertices>[0-9]+) upload_indices=(?P<upload_indices>[0-9]+) "
     r"upload_frame=(?P<upload_frame>-?[0-9]+) ")
 PHYSICS = re.compile(

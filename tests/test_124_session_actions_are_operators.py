@@ -57,7 +57,7 @@ print('DATA_FRAME', answer['data']['frame'])
 print('DATA_SURFACE', answer['data']['surface'])
 print('TEXT', answer['log'][0][:60])
 print('OLD_FACE_FRAME', mmdm.invoke_operator("state")["data"]['frame'])
-print('ACCOUNT_BEFORE', mmdm.invoke_operator("state")["data"]['account_lines'])
+print('CHANGES_BEFORE', mmdm.invoke_operator("state")["data"]['changes'])
 for name, params in (('window', {}), ('screenshot', {'path': 'only-if-real-window.png'})):
     try:
         mmdm.invoke_operator(name, **params)
@@ -66,7 +66,7 @@ for name, params in (('window', {}), ('screenshot', {'path': 'only-if-real-windo
         print('REFUSED', name, exc.exit_code)
     except BaseException as exc:
         print('OTHER', name, type(exc).__name__)
-print('ACCOUNT_AFTER', mmdm.invoke_operator("state")["data"]['account_lines'])
+print('CHANGES_AFTER', mmdm.invoke_operator("state")["data"]['changes'])
 print('FRAME_AFTER', mmdm.invoke_operator("state")["data"]['frame'])
 '''
 
@@ -200,9 +200,8 @@ class TheControlPortAnswersWithBothHalvesTest(unittest.TestCase):
                 self.assertNotIn("answer", seen,
                                  "a refused call hands the data half over: %r" % sorted(seen))
                 after = seen.get("after") or {}
-                self.assertEqual(after.get("account_lines"), before.get("account_lines"),
-                                 "the refusal touched the session account: %s"
-                                 % fold(json.dumps(seen))[:600])
+                self.assertEqual(after.get("changes"), before.get("changes"),
+                                 "the refusal moved the session: %s" % fold(json.dumps(seen))[:600])
                 self.assertEqual(after.get("frame"), THE_FRAME, "the refusal moved the session")
         refusals = dict((name, str(seen.get("text") or "")) for name, seen in self.refusals.items())
         self.assertNotEqual(refusals.get("window"), refusals.get("screenshot"),

@@ -1,22 +1,23 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""票 17：保存点与账行数进了键 —— 改了它们，下一次状态就是新值。
+"""票 17：写点进了键 —— 改了会话，下一次状态就是新值。
 
-会话状态那一份快照按版本命中。这一条判的是"哪些写点在版本里"：一条命令写下的那一行账、以及存盘点。
-反证在判据这一侧：把一份好读数里那一格写坏（账行数写成没动 / 存盘之后那一格写成脏的），同一条判据必红并点名
+会话状态那一份快照按版本命中。这一条判的是"哪些写点在版本里"：改会话的那几条命令，以及存盘点。
+改过之后那一份状态比手里那一份新，由改动计数那一格说；两次读之间什么都不动，那一格就不动。
+反证在判据这一侧：把一份好读数里那一格写坏（一条读说它动了会话 / 存盘之后那一格写成脏的），同一条判据必红并点名
 判什么 / 期望什么 / 实际拿到什么。
 
-一、账行数进键：连着两次存到同一个路径 —— 第二次除了那一行账之外没有任何一格移动，它自己那一份答案里的
-   account_lines 仍要比第一次多 1；紧随其后的那一次读停在这个新值上（读一行都不写，account_lines 不动）。
+一、写点在键里：选中、写一笔编辑、存盘各让它自己那一份答案里的改动计数比上一份多 1；两次读之间什么都不动，
+   改动计数不动，读之后的那一份停在它前面那条命令交出来的值上。
 二、保存点进键：写下一笔编辑之后脏位是 1，存盘之后是 0；再写一笔、再存到同一个路径（路径那一格不动），
    脏位还是 0。第二次存盘这一枪是这一条的要点：除存盘点之外没有任何一格移动。
-三、反证（改答案里的值）：把"第二次存盘"那一份读数里的账行数写成与第一次同数，第一条必红；把第一个存盘
-   交出来的那一格写成"还脏"，第二条必红。
+三、反证（改答案里的值）：把一次读的那一格改动计数写大 1，第一条必红；把第一个存盘交出来的那一格写成"还脏"，
+   第二条必红。
 
 判不了什么
 
-- 只判命令路径上的这两个写点：窗口里"面板各要一次"有没有消失要 GUI 侧计数，这一条判不了。
-- 不判别的写点（帧、选择、撤销、预览档）进没进键：那是每一条命令自己的答案与它后面的读数判的。
+- 只判命令路径上的这几个写点：窗口里"面板各要一次"有没有消失要 GUI 侧计数，这一条判不了。
+- 不判别的写点（帧、撤销、预览档）进没进键：那是每一条命令自己的答案与它后面的读数判的。
 - 不判墙钟。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
@@ -59,19 +60,32 @@ def state_of(answer, label):
     return state
 
 
-def account_problems(before, written, label):
-    """一：这一条命令写下的那一行进了它自己的答案。"""
+def changes_problems(before, written, label):
+    """一：这一条命令改的那一格进了它自己的答案（改动计数长一格）。"""
     problems = []
-    was = before.get("account_lines")
-    now = written.get("account_lines")
+    was = before.get("changes")
+    now = written.get("changes")
     for cell in (was, now):
         if isinstance(cell, bool) or not isinstance(cell, int):
-            return ["%s: account_lines is not a whole number (%r -> %r): the accounting line a command writes is"
-                    " what this criterion is about" % (label, was, now)]
+            return ["%s: changes is not a whole number (%r -> %r): the change counter is what this criterion is"
+                    " about" % (label, was, now)]
     if now != was + 1:
-        problems.append("%s: one doing command moved account_lines %r -> %r; it writes exactly one accounting line,"
-                        " and the state it hands to its own answer is the one that has it (expected %r, got %r)"
-                        % (label, was, now, was + 1, now))
+        problems.append("%s: one command that moved the session moved changes %r -> %r; the state it hands to its"
+                        " own answer is the one made after it (expected %r, got %r)" % (label, was, now, was + 1, now))
+    return problems
+
+
+def a_read_moves_nothing_problems(before, read, label):
+    """一次读不推进改动计数：它之前与之后那一格是同一个数。"""
+    problems = []
+    for cell in (before.get("changes"), read.get("changes")):
+        if isinstance(cell, bool) or not isinstance(cell, int):
+            return ["%s: changes is not a whole number (%r -> %r): the change counter is what this criterion is"
+                    " about" % (label, before.get("changes"), read.get("changes"))]
+    if read["changes"] != before["changes"]:
+        problems.append("%s: a read moved changes %r -> %r; a read changes nothing in the session, so the state it"
+                        " hands back is the one the command before it made"
+                        % (label, before["changes"], read["changes"]))
     return problems
 
 
@@ -138,19 +152,18 @@ def the_control_arm():
 class TheWritesAreInTheKeyTest(unittest.TestCase):
     """一、二：控制臂上这两件事都成立。"""
 
-    def test_the_accounting_line_moves_the_next_state(self):
+    def test_a_write_moves_the_next_state(self):
         arm = the_control_arm()
-        problems = account_problems(arm["save1"], arm["save2"], "the second save (nothing else moved)")
-        problems += account_problems(arm["read1"], arm["edit1"], "the first edit")
-        problems += account_problems(arm["edit1"], arm["save1"], "the first save")
+        problems = changes_problems(arm["read0"], arm["select"], "the select")
+        problems += changes_problems(arm["read1"], arm["edit1"], "the first edit")
+        problems += changes_problems(arm["edit1"], arm["save1"], "the first save")
         self.assertEqual(problems, [], "\n".join(problems))
-        self.assertEqual(arm["read1"].get("account_lines"), arm["select"].get("account_lines"),
-                         "a reading command moved account_lines: it writes no line at all")
-        self.assertEqual(arm["read2"].get("account_lines"), arm["save2"].get("account_lines"),
-                         "the read after the save did not stop on the value the save's answer carried")
-        print("[T331] A: account_lines read %r / select %r / read %r / edit %r / save %r / save again %r"
-              % (arm["read0"].get("account_lines"), arm["select"].get("account_lines"), arm["read1"].get("account_lines"),
-                 arm["edit1"].get("account_lines"), arm["save1"].get("account_lines"), arm["save2"].get("account_lines")))
+        problems = a_read_moves_nothing_problems(arm["select"], arm["read1"], "the read after the select")
+        problems += a_read_moves_nothing_problems(arm["save2"], arm["read2"], "the read after the second save")
+        self.assertEqual(problems, [], "\n".join(problems))
+        print("[T331] A: changes read %r / select %r / read %r / edit %r / save %r / save again %r"
+              % (arm["read0"].get("changes"), arm["select"].get("changes"), arm["read1"].get("changes"),
+                 arm["edit1"].get("changes"), arm["save1"].get("changes"), arm["save2"].get("changes")))
 
     def test_the_save_point_moves_the_next_state(self):
         arm = the_control_arm()
@@ -169,18 +182,18 @@ class TheWritesAreInTheKeyTest(unittest.TestCase):
 
 
 class TheDoctoredStateGoesRedTest(unittest.TestCase):
-    """三：反证（改答案里的值）—— 那一行账没动、存盘点没进版本，同一条判据必红。"""
+    """三：反证（改答案里的值）—— 一条读说它动了会话、存盘点没进版本，同一条判据必红。"""
 
-    def test_an_account_line_that_did_not_move_is_red(self):
+    def test_a_reading_that_moved_the_change_counter_is_red(self):
         arm = the_control_arm()
-        self.assertEqual(account_problems(arm["save1"], arm["save2"], "the second save (nothing else moved)"), [],
+        self.assertEqual(a_read_moves_nothing_problems(arm["select"], arm["read1"], "the read after the select"), [],
                          "the control arm is not green: the counter-proof would spin on nothing")
-        doctored = dict(arm["save2"])
-        doctored["account_lines"] = arm["save1"]["account_lines"]
-        red = account_problems(arm["save1"], doctored, "a doctored reading")
-        self.assertTrue(red, "a second save whose answer carries the same account_lines as the first is still judged"
-                             " as the new state")
-        self.assertIn("account_lines", " ".join(red))
+        doctored = dict(arm["read1"])
+        doctored["changes"] = arm["read1"]["changes"] + 1
+        red = a_read_moves_nothing_problems(arm["select"], doctored, "a doctored reading")
+        self.assertTrue(red, "a read whose answer reports one more change than there was is still judged as the"
+                             " new state")
+        self.assertIn("changes", " ".join(red))
         print("[T331] C: %s" % red[0][:200])
 
     def test_a_save_that_left_the_state_dirty_is_red(self):

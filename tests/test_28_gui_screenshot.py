@@ -257,9 +257,7 @@ SESSION_BONES = "4"
 SHOT_ANSWER = re.compile(r"^SHOT_ANSWER (?P<answer>\{.*\})$")
 PROBE_STEP = re.compile(
     r"^\[STEP\] window op (?P<index>\d+) (?P<op>.*?) ok=(?P<ok>[01]) status=(?P<status>\S+) "
-    r"action=(?P<action>\S+) command=(?P<command>\S+) account_delta=(?P<account_delta>-?\d+) "
-    r"account_lines=(?P<account_lines>\d+) record_delta=(?P<record_delta>-?\d+) "
-    r"record_lines=(?P<record_lines>\d+) .*? state=(?P<state>.*?) upload_error=.*? message=(?P<message>.*)$")
+    r"action=(?P<action>\S+) command=(?P<command>\S+) .*? state=(?P<state>.*?) upload_error=.*? message=(?P<message>.*)$")
 PROBE_INFO = re.compile(
     r"^\[INFO\] gui window probe: platform=(?P<platform>\S+) window=(?P<width>\d+)x(?P<height>\d+) ")
 STATE_FIELD = re.compile(r"(?P<key>[a-z_]+)=(?P<value>'[^']*'|\S+)")
@@ -545,9 +543,6 @@ class SessionScreenshotWithoutAWindowTest(unittest.TestCase):
 
     def test_nothing_was_done_and_no_half_file_is_left(self):
         self.assertIsNotNone(self.row, self.blob)
-        self.assertEqual(self.row["account_delta"], "0",
-                         "the refusal touched the session account: %s" % self.blob)
-        self.assertEqual(self.row["record_delta"], "1", self.blob)
         self.assertEqual(self.row["state_fields"].get("has_session"), "1", self.blob)
         before = [row for row in step_rows(self.proc) if int(row["index"]) < int(self.row["index"])]
         if not before:

@@ -190,7 +190,7 @@ AppOutcome AppSession::appearance_command(AppAppearance *reading, const std::str
         outcome.message = "appearance: there is no session yet (first File -> New Project / Import PMX . VMD)"
                           " - there is no geometry to assemble into the batch of bytes the viewport uploads";
         last_error_ = outcome.message;
-        return finish_a_reading(std::move(outcome));
+        return finish(std::move(outcome));
     }
     if (!found.ok) {
         outcome.status = "refused";
@@ -198,7 +198,7 @@ AppOutcome AppSession::appearance_command(AppAppearance *reading, const std::str
                           " assembled: " +
                           found.problem;
         last_error_ = outcome.message;
-        return finish_a_reading(std::move(outcome));
+        return finish(std::move(outcome));
     }
     outcome.ok = true;
     outcome.status = "ok";
@@ -231,7 +231,7 @@ AppOutcome AppSession::appearance_command(AppAppearance *reading, const std::str
                        " whose pose moved are hashed again, the ones the batch already holds keep the version they"
                        " were written with)";
     outcome.message += "; " + vertex_buffer_cells(*this);
-    return finish_a_reading(std::move(outcome));
+    return finish(std::move(outcome));
 }
 
 AppOutcome AppSession::note_playback(int ticks, int from_frame, int to_frame, int session_frame,

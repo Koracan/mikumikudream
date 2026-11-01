@@ -63,7 +63,7 @@ def refused_product_markers():
                   for name in REFUSED_PRODUCTS)
 
 
-STATE_CELLS = ("frame", "account_lines", "bones")
+STATE_CELLS = ("frame", "changes", "bones")
 DATA = "data"
 EXIT_CODE = "exit_code"
 ERROR = "error"
@@ -273,7 +273,7 @@ other = os.environ["T129_OTHER"]
 
 def state():
     now = mmdm.invoke_operator('state')['data']
-    return {key: now[key] for key in ("frame", "account_lines", "bones")}
+    return {key: now[key] for key in ("frame", "changes", "bones")}
 
 
 def show(tag, call):

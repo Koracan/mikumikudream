@@ -34,7 +34,7 @@ std::string session_state_json(const AppSession &session, const std::string &sur
     cells.selected_morphs = state.selected_morphs;
     cells.selected_morph = state.selected_morph;
     cells.bones = static_cast<long long>(state.bones);
-    cells.account_lines = static_cast<long long>(state.account_lines);
+    cells.changes = state.changes;
     cells.from_project = state.from_project;
     cells.project_path = state.project_path;
     cells.profile = state.profile;

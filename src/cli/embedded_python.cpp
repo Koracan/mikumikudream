@@ -604,10 +604,6 @@ ScriptReport ScriptInterpreter::run(const std::string &code) {
     g_script_wrote_edits = false;
     if (PyErr_CheckSignals() != 0)
         PyErr_Clear();
-    SessionAccess *access = g_session_access;
-    std::vector<std::string> before;
-    if (access != nullptr)
-        before = access->session_account();
     g_display_output.clear();
     g_display_errors.clear();
     g_script_stdout_forwarded = false;
@@ -686,14 +682,6 @@ ScriptReport ScriptInterpreter::run(const std::string &code) {
     report.wrote_edits = g_script_wrote_edits;
     fill_the_result_cells(globals_, &report);
     ++executions_;
-
-    if (access != nullptr) {
-        const std::vector<std::string> after = access->session_account();
-        report.account_before = before.size();
-        report.account_after = after.size();
-        for (std::size_t i = before.size(); i < after.size(); ++i)
-            report.account_lines.push_back(after[i]);
-    }
     return report;
 }
 

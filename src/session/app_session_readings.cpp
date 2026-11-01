@@ -128,13 +128,13 @@ AppOutcome AppSession::ik_graph_command(AppIkGraph *reading, const ModelAddress 
         last_error_ = outcome.message;
         if (reading != nullptr)
             *reading = AppIkGraph{};
-        return finish_a_reading(std::move(outcome));
+        return finish(std::move(outcome));
     }
     std::size_t target = 0;
     if (!the_model_this_call_names(model, "ik_graph", &outcome, &target)) {
         if (reading != nullptr)
             *reading = AppIkGraph{};
-        return finish_a_reading(std::move(outcome));
+        return finish(std::move(outcome));
     }
     const AppIkGraph found = ik_graph(target);
     if (reading != nullptr)
@@ -154,7 +154,7 @@ AppOutcome AppSession::ik_graph_command(AppIkGraph *reading, const ModelAddress 
                                        : std::string(" (this model holds no constraint graph at all: the"
                                                      " grab-an-IK-bone gesture has nothing to take a frame over on)")) +
                       " model_identity=" + session_->model_identity_cell(found.model);
-    return finish_a_reading(std::move(outcome));
+    return finish(std::move(outcome));
 }
 
 AppControllerValue AppSession::controller_value(const std::string &name, FrameIndex frame, std::size_t model) const {
@@ -193,11 +193,11 @@ AppOutcome AppSession::controller_value_command(AppControllerValue *reading, con
         outcome.message = "controller_value: there is no session yet (first File -> New Project / Import PMX . VMD)"
                           " - there is no motion and no skeleton, so no name can be answered; nothing was read";
         last_error_ = outcome.message;
-        return finish_a_reading(std::move(outcome));
+        return finish(std::move(outcome));
     }
     std::size_t target = 0;
     if (!the_model_this_call_names(model, "controller_value", &outcome, &target))
-        return finish_a_reading(std::move(outcome));
+        return finish(std::move(outcome));
     FrameIndex frame = static_cast<FrameIndex>(session_->display_frame());
     if (frame < 0)
         frame = static_cast<FrameIndex>(session_->meta().start_frame);
@@ -211,7 +211,7 @@ AppOutcome AppSession::controller_value_command(AppControllerValue *reading, con
                 "controller_value: the frame '" + frame_text +
                 "' is not a whole number (or None for the frame this session stands on); nothing was read";
             last_error_ = outcome.message;
-            return finish_a_reading(std::move(outcome));
+            return finish(std::move(outcome));
         }
         frame = static_cast<FrameIndex>(number);
     }
@@ -233,7 +233,7 @@ AppOutcome AppSession::controller_value_command(AppControllerValue *reading, con
                          "', rest=(" + vec3_text(found.rest) + "), shadowed=" + (found.shadowed ? "true" : "false") +
                          ", motion_empty=" + (found.motion_empty ? "true" : "false") + ")")) +
         "; it is about " + model_cell(*session_, target) + "; this is a reading: it wrote nothing and changed nothing";
-    return finish_a_reading(std::move(outcome));
+    return finish(std::move(outcome));
 }
 
 AppOutcome AppSession::evidence_command(AppEvidence *reading, const ModelAddress &model, const std::string &action) {
@@ -243,13 +243,13 @@ AppOutcome AppSession::evidence_command(AppEvidence *reading, const ModelAddress
         outcome.message = "evidence: there is no session yet (first File -> New Project / Import PMX . VMD)"
                           " - there is no motion to encode into a product";
         last_error_ = outcome.message;
-        return finish_a_reading(std::move(outcome));
+        return finish(std::move(outcome));
     }
     std::size_t target = 0;
     if (!the_model_this_call_names(model, "evidence", &outcome, &target)) {
         if (reading != nullptr)
             *reading = AppEvidence{};
-        return finish_a_reading(std::move(outcome));
+        return finish(std::move(outcome));
     }
     const AppEvidence found = evidence(target);
     if (reading != nullptr)
@@ -259,7 +259,7 @@ AppOutcome AppSession::evidence_command(AppEvidence *reading, const ModelAddress
         outcome.message = "evidence: the product the motion of " + model_cell(*session_, target) +
                           " encodes to right now cannot be produced (" + found.problem + "); nothing was done";
         last_error_ = outcome.message;
-        return finish_a_reading(std::move(outcome));
+        return finish(std::move(outcome));
     }
     outcome.ok = true;
     outcome.status = "ok";
@@ -270,7 +270,7 @@ AppOutcome AppSession::evidence_command(AppEvidence *reading, const ModelAddress
                       " camera key(s); named by this request (a model's product carries no camera track - the"
                       " scene's track has its own door), and one version of that motion is encoded once: a version"
                       " this session has already handed over answers this request without encoding it again)";
-    return finish_a_reading(std::move(outcome));
+    return finish(std::move(outcome));
 }
 
 AppOutcome AppSession::digest_command(const std::string &scope, const std::string &frame,
@@ -286,7 +286,7 @@ AppOutcome AppSession::digest_command(const std::string &scope, const std::strin
         last_error_ = outcome.message;
         if (reading != nullptr)
             *reading = found;
-        return finish_a_reading(std::move(outcome));
+        return finish(std::move(outcome));
     }
     AppSessionDigests sources(this);
     const long long digests_before = session_->content_digests_computed();
@@ -320,7 +320,7 @@ AppOutcome AppSession::digest_command(const std::string &scope, const std::strin
         last_error_ = outcome.message;
         if (reading != nullptr)
             *reading = found;
-        return finish_a_reading(std::move(outcome));
+        return finish(std::move(outcome));
     }
     found.scope = scope;
     found.value = sources.last_value();
@@ -335,7 +335,7 @@ AppOutcome AppSession::digest_command(const std::string &scope, const std::strin
     outcome.message = one_line_verdict_text(result.log);
     if (reading != nullptr)
         *reading = found;
-    return finish_a_reading(std::move(outcome));
+    return finish(std::move(outcome));
 }
 
 bool AppSession::reload_with_profile(const std::string &profile, std::string *error) {

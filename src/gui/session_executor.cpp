@@ -238,8 +238,8 @@ AppOutcome run_the_script_row(AppSession &session, WindowSessionAccess &binding,
     }
     outcome.state = session.state();
     outcome.views = session.views();
-    //   一次拒绝也是这一跑里前端做的事：与算子那一行的 fold_the_answer 同一条规则（拒绝落一行）。
-    //   它不判"落了没有"，判的是这一行自己的结论；成功那一行的一行账由它内层那条算子给出。
+    //   一次拒绝也是这一跑里前端做的事：与算子那一行的 fold_the_answer 同一条规则。它不判"落了没有"，
+    //   判的是这一行自己的结论；成功那一句由它内层那条算子给出。
     if (!outcome.ok) {
         outcome = refuse_the_click(session, row, outcome.message);
         outcome.state = session.state();
@@ -306,8 +306,8 @@ AppOutcome quit_the_window(AppSession &session, WindowSessionAccess &binding, co
         step.landed = "script:" + std::string(kSaveProjectScriptName);
         const mmdm::ScriptReport report = run_builtin_script(kSaveProjectScriptName, binding);
         fill_the_verdict_of_a_script(&outcome, report);
-        //  一次拒绝也是这一跑里前端做的事，与 run_the_script_row 同一条规则：成功那一行的一行账由它内层
-        //  那条算子给出，失败时没有这一行就等于这一次调用一行账都不落。
+        //  一次拒绝也是这一跑里前端做的事，与 run_the_script_row 同一条规则：成功那一句由它内层那条算子
+        //  给出，失败时这一跑自己没有结论。
         if (!outcome.ok)
             outcome = refuse_the_click(session, row, outcome.message);
         step.closes = outcome.ok;
@@ -536,43 +536,13 @@ WindowSessionAccess::WindowSessionAccess(AppSession *session, MainWindow *window
     : window_(window), real_window_(real_window), session_(session), surface_(std::move(surface)),
       borrow_(session, as_a_host_marker(), surface_) {}
 
-std::vector<std::string> WindowSessionAccess::session_account() const {
-    if (session_ == nullptr)
-        return std::vector<std::string>();
-    return session_->session_account();
-}
-
 namespace {
-
-//   一次调用一行账的唯一判词：做一次恰好一行，读一次一行都不写。三条路（菜单行 / 内置脚本行 / 探针）
-//   都走这一处，所以它只写一次；违规是拒绝，不是打一行 [FAIL] 再往下跑。
-//   "恰好一行"有两个家，两个都算数：一、这一行是这一次调用自己落的（控制台那一行是前台账本，它跑的代码
-//   再落到会话上的那些行是那段代码自己的调用落的）；二、这一次调用自己一行都不落，它那一行是内层落的
-//   （点一行、按一个菜单项）。两种之外都是违规 —— 自己落了还要再落、或者一共一行都没落。
-std::string the_one_line_verdict(const mmdm::Operator &op, long long own_lines, long long account_lines,
-                                 long long record_lines) {
-    const long long landed = account_lines + record_lines;
-    if (op.declaration.a_reading) {
-        if (landed == 0)
-            return std::string();
-    } else if (own_lines == 1 || (own_lines == 0 && landed == 1)) {
-        return std::string();
-    }
-    const std::string declared = op.declaration.a_reading
-                                     ? "a reading: it hands back what is there and writes not one accounting line"
-                                     : "a doing: it changes something and writes exactly one accounting line";
-    return "operator '" + op.name + "' is declared " + declared + ", and this call wrote " + std::to_string(landed) +
-           " accounting line(s) (" + std::to_string(account_lines) + " in the session's account, " +
-           std::to_string(record_lines) + " in the front-end record, " + std::to_string(own_lines) +
-           " of them this call's own), so it does not say it ran; nothing this call did is reported as done";
-}
 
 //  观察口只交出副本：读的人拿去拼它自己那一步，改不动这一次调用交出去的答案。
 void tell_the_call_observer(const WindowCallObserver &observer, const std::string &operator_name,
                             const mmdm::Params &params, mmdm::CallStatus status, const mmdm::OperatorResult &result,
-                            const std::string *problem, std::size_t account_before, std::size_t record_before,
-                            long long carried_before, std::size_t write_back_before, long long account_lines,
-                            long long record_lines, long long op_ms, bool the_inner_answer_landed) {
+                            const std::string *problem, long long carried_before, std::size_t write_back_before,
+                            long long op_ms, bool the_inner_answer_landed) {
     if (!observer)
         return;
     WindowCallObservation observation;
@@ -581,12 +551,8 @@ void tell_the_call_observer(const WindowCallObserver &observer, const std::strin
     observation.status = status;
     observation.result = result;
     observation.problem = problem != nullptr ? *problem : std::string();
-    observation.account_before = account_before;
-    observation.record_before = record_before;
     observation.carried_generation_before = carried_before;
     observation.write_back_generation_before = write_back_before;
-    observation.account_lines = account_lines;
-    observation.record_lines = record_lines;
     observation.op_ms = op_ms;
     observation.the_inner_answer_landed = the_inner_answer_landed;
     observer(observation);
@@ -606,7 +572,7 @@ void WindowSessionAccess::begin_an_edit_gesture(const std::string &operator_name
 void WindowSessionAccess::end_an_edit_gesture() { gesture_.reset(); }
 
 unsigned WindowSessionAccess::begin_a_scope(bool it_is_a_call) {
-    //   深度记在窗口上（一扇窗口里不止一个实例，内层那一次调用走的是另一个账本）；没有窗口的宿主退回自己的
+    //   深度记在窗口上（一扇窗口里不止一个实例，内层那一次调用走的是另一个实例）；没有窗口的宿主退回自己的
     //   计数器。一层算子调用就是一层；一段脚本只在它自己是最外层时借一层（跑在别人那一层里时它是透明的，
     //   里面的调用仍旧算那一次调用自己的）。
     if (window_ == nullptr) {
@@ -646,21 +612,10 @@ void WindowSessionAccess::end_a_scope(unsigned the_depth_it_took, bool it_did_so
 
 mmdm::CallStatus WindowSessionAccess::run_the_operator(const std::string &operator_name, const mmdm::Params &params,
                                                        mmdm::OperatorResult &out, std::string *problem) {
-    //   组合型调用不重复计数：内层落的那一行就是这一整个调用的那一行，所以只有最外层量一次。
     //   "最外层"按窗口算，不按实例算：一扇窗口里不止一个 WindowSessionAccess（窗口自己、控制台、控制端口、
-    //   探针/脚本），按实例算会让一次用户级调用各自算一次最外层 —— 缝会跑多遍、判词也各量一遍。
-    //   "最外层是哪一个"与"它自己落了几行"是同一件事的两个面，所以两格住在一起：有窗口时都在窗口上
-    //   （一扇窗口里不止一个实例，内层那一次调用走的是另一个账本）。没有窗口的宿主才各自退回自己的计数器。
+    //   探针/脚本），按实例算会让一次用户级调用各自算一次最外层 —— 缝会跑多遍。没有窗口的宿主退回自己的计数器。
     const unsigned depth_before = begin_a_scope(true);
     const bool the_outermost_call = depth_before == 0;
-    the_answer_was_the_verdict_ = false;
-    if (the_outermost_call && session_ != nullptr) {
-        if (window_ != nullptr)
-            window_->forget_the_lines_its_inner_calls_landed();
-        lines_landed_by_the_calls_it_made_ = 0;
-    }
-    const std::size_t account_before = session_ != nullptr ? session_->session_account().size() : 0;
-    const std::size_t record_before = session_ != nullptr ? session_->front_end_record().size() : 0;
     const long long carried_before = session_ != nullptr ? session_->carried_evidence().generation : 0;
     const std::size_t write_back_before = session_ != nullptr ? session_->last_write_back().generation : 0;
     const bool told = the_outermost_call && call_observer_ != nullptr;
@@ -675,41 +630,14 @@ mmdm::CallStatus WindowSessionAccess::run_the_operator(const std::string &operat
         call_clock.start();
     const mmdm::CallStatus status = mmdm::SessionAccess::run_the_operator(operator_name, params, out, problem);
     const mmdm::Operator *op = mmdm::Registry::instance().find(operator_name);
-    const long long account_lines =
-        static_cast<long long>(session_ != nullptr ? session_->session_account().size() : 0) -
-        static_cast<long long>(account_before);
-    const long long record_lines =
-        static_cast<long long>(session_ != nullptr ? session_->front_end_record().size() : 0) -
-        static_cast<long long>(record_before);
-    //  直接内层那一次调用落的行是它自己的（它那一份已经把更内层的算进去了），所以只数第二层。
-    if (depth_before == 1) {
-        if (window_ != nullptr)
-            window_->note_the_lines_an_inner_call_landed(account_lines + record_lines);
-        else
-            lines_landed_by_the_calls_it_made_ += account_lines + record_lines;
-    }
     if (window_ != nullptr)
         window_->set_the_call_depth(static_cast<int>(depth_before));
-    if (the_outermost_call && session_ != nullptr && status == mmdm::CallStatus::Ran && op != nullptr) {
-        const long long the_inner_lines =
-            window_ != nullptr ? window_->the_lines_its_inner_calls_landed() : lines_landed_by_the_calls_it_made_;
-        const std::string why =
-            the_one_line_verdict(*op, account_lines + record_lines - the_inner_lines, account_lines, record_lines);
-        if (!why.empty()) {
-            the_answer_was_the_verdict_ = true;
-            out = mmdm::OperatorResult();
-            out.refuse(why);
-            if (problem != nullptr)
-                *problem = why;
-        }
-    }
     end_a_scope(depth_before, status == mmdm::CallStatus::Ran && op != nullptr && !op->declaration.a_reading);
     const bool the_inner_answer_landed =
         the_outermost_call && window_ != nullptr && window_->the_inner_command_landed();
     if (told)
-        tell_the_call_observer(call_observer_, operator_name, params, status, out, problem, account_before,
-                               record_before, carried_before, write_back_before, account_lines, record_lines,
-                               call_clock.elapsed(), the_inner_answer_landed);
+        tell_the_call_observer(call_observer_, operator_name, params, status, out, problem, carried_before,
+                               write_back_before, call_clock.elapsed(), the_inner_answer_landed);
     return status;
 }
 
