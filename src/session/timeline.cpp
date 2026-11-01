@@ -968,31 +968,6 @@ long long TimelineSession::world_steps() const {
     return owned_stepper_ != nullptr ? owned_stepper_->readings().steps : 0;
 }
 
-bool TimelineSession::ensure_evaluation_at(FrameIndex frame, std::string *problem) {
-    const std::string cache_cell = go_to(frame).cache;
-    if (!last_error_.empty()) {
-        if (problem != nullptr)
-            *problem = last_error_;
-        return false;
-    }
-    //   缓存答得了这一帧：这一帧的字节已经在手里，世界不必站到它上面（推它是没人点名的活）。
-    if (cache_cell == kCacheHit)
-        return true;
-    if (world_frame_ == frame)
-        return true;
-    TimelineFrameSample rerun;
-    if (!seek_world(frame, &rerun)) {
-        if (problem != nullptr) {
-            *problem =
-                last_error_.empty()
-                    ? ("[FAIL] timeline: recomputing the evaluator to frame " + std::to_string(frame) + " failed")
-                    : last_error_;
-        }
-        return false;
-    }
-    return true;
-}
-
 //   手势覆盖期间这一帧的字节不是帧号的函数（候选姿态只活在那一拍里）：缓存不替它作答，这一份
 //   "这一帧的记号"的记事本也一样 —— 否则一次播放中的拖动会把候选姿态的姿态水印记成那一帧的。两个
 //   写点（换到这一帧、把这一帧重新发布一遍）共用这一处。
@@ -1036,31 +1011,7 @@ std::string TimelineSession::out_of_range_text(FrameIndex frame) const {
            std::to_string(meta_.end_frame) + ", and the two differ after an edit)";
 }
 
-bool TimelineSession::move_cursor(FrameIndex frame) {
-    last_error_.clear();
-    if (evaluator_ == nullptr) {
-        last_error_ = "[FAIL] timeline: a scrub happened before the session was opened";
-        return false;
-    }
-    if (!frame_in_live_range(frame)) {
-        last_error_ = out_of_range_text(frame);
-        log_.push_back(last_error_);
-        return false;
-    }
-    //   用户自己点的帧：换帧清空手势覆盖（判词在 stand_on 那一处，与节拍走的那一格共用同一份）。
-    stand_on(frame, CursorMove::TheUserNamedIt);
-    const FrameStanding standing = standing_of(frame);
-    log_.push_back("[INFO] timeline: frame=" + std::to_string(frame) +
-                   " cursor=only world=" + std::to_string(world_frame_) +
-                   (standing == FrameStanding::TheWorldProducedIt ? " (the world is already on this frame)"
-                    : standing == FrameStanding::TheCacheAnswersIt
-                        ? " (the frame cache answers this frame: the world stays where it stands)"
-                        : " (the world is NOT on this frame: it runs when a read that needs it is named)") +
-                   " evaluations=" + std::to_string(evaluations_));
-    return true;
-}
-
-const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame, CursorMove why) {
+const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
     scratch_ = TimelineFrameSample{};
     TimelineFrameSample &sample = scratch_;
     sample.frame = frame;
@@ -1084,7 +1035,7 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame, CursorMove w
         log_.push_back(last_error_);
         return sample;
     }
-    stand_on(frame, why);
+    stand_on(frame);
 
     const std::string edit_identity = frame_identity(frame);
     const FrameCacheBeatKey beat = the_frame_cache_beat_key(frame);
@@ -1188,10 +1139,10 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame, CursorMove w
 }
 
 const TimelineFrameSample &TimelineSession::advance() {
-    //   节拍走的那一格：播放推的是世界/拍，不是用户点了另一帧。这一格不动一条手势覆盖 —— 播放中拖着的
-    //   那一条手势就走在每一拍上，画面每拍跟着它走，松手才落在站的那一帧上。
+    //   节拍走的那一格：播放把游标往前推一格，与别的移动帧一样丢掉一条手势覆盖 —— 播放中起不了手势，所以那
+    //   条覆盖只属于开播之前的那一条拖动。
     if (display_frame_ < 0)
-        return go_to(static_cast<FrameIndex>(request_.start_frame), CursorMove::TheBeatWalked);
+        return go_to(static_cast<FrameIndex>(request_.start_frame));
     const FrameIndex next = static_cast<FrameIndex>(display_frame_ + 1);
     if (next > scene_.timeline.end) {
         scratch_ = TimelineFrameSample{};
@@ -1208,7 +1159,7 @@ const TimelineFrameSample &TimelineSession::advance() {
         log_.push_back(last_error_);
         return scratch_;
     }
-    go_to(next, CursorMove::TheBeatWalked);
+    go_to(next);
     scratch_.kind = "play";
     return scratch_;
 }

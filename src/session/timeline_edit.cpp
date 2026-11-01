@@ -664,7 +664,7 @@ void TimelineSession::follow_the_current_model(std::size_t model) {
         world_results_stale_ = true;
     const FrameIndex end = scene_.timeline.end;
     if (display_frame_ >= 0 && static_cast<FrameIndex>(display_frame_) > end)
-        stand_on(end, CursorMove::TheUserNamedIt);
+        stand_on(end);
 }
 
 MotionRange TimelineSession::recompute_the_range(std::size_t model, const std::string &why,

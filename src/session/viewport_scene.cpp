@@ -853,9 +853,9 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
                        ? static_cast<float>(request.width) / static_cast<float>(request.height)
                        : 1.6f;
 
-    std::string evaluation_problem;
-    if (!session.ensure_evaluation_at(static_cast<FrameIndex>(request.frame), &evaluation_problem)) {
-        scene.error = evaluation_problem;
+    session.go_to(static_cast<FrameIndex>(request.frame));
+    if (!session.last_error().empty()) {
+        scene.error = session.last_error();
         return scene;
     }
     if (session.display_frame() != request.frame) {

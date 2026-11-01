@@ -56,7 +56,8 @@ AppOutcome AppSession::select_key(const std::string &row, int frame, const std::
                                 std::to_string(frame) + " (its keys are on " +
                                 std::to_string(found->key_frames.size()) + " frame(s)); nothing was done");
     }
-    if (!session_->move_cursor(static_cast<FrameIndex>(frame))) {
+    session_->go_to(static_cast<FrameIndex>(frame));
+    if (!session_->last_error().empty()) {
         return note_refusal("select_key", action,
                             "select_key: refusing: the cursor could not move to frame " + std::to_string(frame) + ":" +
                                 session_->last_error() + "; nothing was done");

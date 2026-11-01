@@ -430,7 +430,6 @@ AppOutcome run_the_operator_call(AppSession &session, WindowSessionAccess &bindi
         outcome.export_progress = carried.export_progress;
         outcome.log_line = carried.log_line;
         outcome.status = carried.status;
-        outcome.cursor_only = carried.cursor_only;
     }
     const AppWriteBack &write_back = session.last_write_back();
     if (write_back.generation != write_back_before) {

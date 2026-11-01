@@ -800,7 +800,6 @@ AppOutcome AppSession::finish(AppOutcome outcome, TheCallWrites it_writes) {
     carried_.log_line = outcome.log_line;
     carried_.status = outcome.status;
     carried_.view_nav = outcome.view_nav;
-    carried_.cursor_only = outcome.cursor_only;
     outcome.views = views_;
     return outcome;
 }

@@ -23,6 +23,8 @@ static_geometry_uploads）与答案里那一对像素 —— 两者都在同一�
 
 - 判不了"变快了"：没有一处取钟，也没有一处把时长交给超时参数；这一票判的是计数。
 - 判不了两个渲染器之间的差异，也判不了窗口那条视口路径（它有自己的一整套资源）。
+票 03 改过一句前提：这几张图改在导出预览里要。常驻拍只在实时预览里跑，而移动帧现在把世界带到了游标上，
+于是实时预览里每一拍都推一次世界 —— 那几张图之间就有东西会动了。导出预览里变化之间谁也不走。
 - 判不了同进程两套设备并存的真实代价：那要靠跑，本批不跑。
 - 反证（把设备换回"每张新建"）不在这里：产品和它的注入开关住在 295，这里的判定函数在那边被喂成红色。
 """
@@ -215,8 +217,11 @@ class TheFivePicturesOfOneSizeBuildTheDeviceOnceTest(unittest.TestCase):
         if cls.port.port is None:
             raise AssertionError("the real-display window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
-        loaded = run_code(cls.port.port, "import mmdm\n" + door_script(MODEL, MOTION)
-                          + "mmdm.invoke_operator('set_frame', frame=%d)\n" % FRAME)
+        #   这几张图要在导出预览里要：常驻拍只在实时预览里跑，而它每一拍都推一次世界 —— 那几张图之间就有
+        #   东西会动了。导出预览里变化之间谁也不走，于是"同一个请求画出同一个文件"说的才是设备那件事。
+        stand = "mmdm.invoke_operator('set_preview', name='export')\n"
+        stand += "mmdm.invoke_operator('set_frame', frame=%d)\n" % FRAME
+        loaded = run_code(cls.port.port, "import mmdm\n" + door_script(MODEL, MOTION) + stand)
         if not ran(loaded):
             raise AssertionError("the fixture never got loaded, so every arm below spins on nothing: %s"
                                  % fold(str(loaded), 700))

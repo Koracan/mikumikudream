@@ -7,11 +7,11 @@ upload_frame 与 upload_batch_sha256，以及相位账里 evaluation_replay 那�
 
 三条判据：
 
-一、第一次读到那一帧：世界真的跑到了它上面（world_frame 是它，重放次数涨了），装配交出来的是那一帧，状态里
-   那一格 world_results_stale 说的是"世界那一份结果不旧"。
+一、第一次读到那一帧：世界真的跑到了它上面（world_frame 是它，移动帧那一趟的重放次数涨了），装配交出来的
+   是那一帧，状态里那一格 world_results_stale 说的是"世界那一份结果不旧"。
 二、退回到算过的帧：游标站在那一帧、装配交出来的是那一帧的字节（与第一次那一份一字不差），而世界停在它自己
    那一帧 —— 它没有为了这一帧再跑一遍，world_frame 那一格说的就是它站在哪儿（"世界已到位"没有说谎）。
-三、缓存答不了的下一帧（谁也没算过）：世界跑过去，重放次数涨，装配交出来的仍是那一帧。
+三、缓存答不了的下一帧（谁也没算过）：世界跑过去（重放次数在移动帧那一趟涨），装配交出来的仍是那一帧。
 
 判不了什么
 
@@ -156,7 +156,7 @@ class TheWorldStandsElsewhereTest(unittest.TestCase):
     def setUpClass(cls):
         cls.host = Host(label="t298-world-elsewhere")
         cls.host.door()
-        cls.host.move(FRAME)
+        cls.first_move = cls.host.move(FRAME)
         cls.first = cls.host.appearance()
         cls.host.move(FAR_FRAME)
         cls.far = cls.host.appearance()
@@ -178,8 +178,9 @@ class TheWorldStandsElsewhereTest(unittest.TestCase):
         self.assertEqual(world_of(self.first), FRAME,
                          "naming the appearance at frame %d left the world on %r: nothing ran it there"
                          % (FRAME, world_of(self.first)))
-        self.assertGreater(self.first.get("replay") or 0, 0,
-                           "the first read of frame %d replayed nothing: the world never ran" % FRAME)
+        self.assertGreater((self.first_move.get("replay") or 0) + (self.first.get("replay") or 0), 0,
+                           "neither the move to frame %d nor the appearance named after it replayed anything:"
+                           " the world never ran" % FRAME)
         self.assertEqual((self.first.get("cells") or {}).get("upload_frame"), FRAME, self.first.get("cells"))
         self.assertIs(stale_of(self.first), False,
                       "the state answer does not carry the world_results_stale cell saying the world's results"
@@ -214,8 +215,9 @@ class TheWorldStandsElsewhereTest(unittest.TestCase):
         self.assertEqual(world_of(self.next), NEXT_FRAME,
                          "frame %d was never computed, and naming it left the world on %r"
                          % (NEXT_FRAME, world_of(self.next)))
-        self.assertGreater(self.next.get("replay") or 0, 0,
-                           "naming a frame nobody computed replayed nothing: the world did not run")
+        self.assertGreater((self.on.get("replay") or 0) + (self.next.get("replay") or 0), 0,
+                           "moving to a frame nobody computed replayed nothing, and neither did the appearance"
+                           " named after it: the world did not run")
         self.assertEqual((self.next.get("cells") or {}).get("upload_frame"), NEXT_FRAME,
                          self.next.get("cells"))
 

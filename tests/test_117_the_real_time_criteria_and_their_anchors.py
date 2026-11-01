@@ -182,7 +182,7 @@ def running_problems(label, before, after):
     #   而这是一条真窗口，段内一次按键（step_frame）或一次播放就会把游标挪走，世界随后照着那个帧跑起来。
     for name, reading in (("the reading before the stretch", before), ("the reading after the stretch", after)):
         problems += whole_frame_problems(label + ", " + name, reading)
-        problems += relation_problems(label + ", " + name, reading, None, "on-the-cursor")
+        problems += relation_problems(label + ", " + name, reading, None)
     if after.get("beats_ms") is not None and float(after.get("beats_ms") or 0.0) <= 0.0:
         problems.append("%s: %s recorded %r milliseconds over %s beat(s): the milliseconds cell does not move"
                         % (label, RESIDENT_PHASE, after.get("beats_ms"), after.get("beats")))
@@ -199,27 +199,17 @@ def whole_frame_problems(label, reading):
     return problems
 
 
-def relation_problems(label, reading, wanted_frame, relation, wanted_world=None):
+def relation_problems(label, reading, wanted_frame):
     problems = []
     if wanted_frame is not None and reading.get("frame") != wanted_frame:
         problems.append("%s: the cursor should stand on frame %s and the state says %r"
                         % (label, wanted_frame, reading.get("frame")))
     world = reading.get("world_frame")
-    if relation == "on-the-cursor":
-        if world != reading.get("frame"):
-            problems.append("%s: the cursor stands on frame %r while the world stands on frame %r - in the"
-                            " real-time preview the world keeps going ON the frame the cursor stands on"
-                            % (label, reading.get("frame"), world))
-    elif relation == "may-differ":
-        if world == reading.get("frame"):
-            problems.append("%s: the world frame reads %r, the same number as the cursor (%r) - moving the cursor"
-                            " alone must not carry the world along, and the two cells are reported separately"
-                            % (label, world, reading.get("frame")))
-    else:
-        raise ValueError("unknown relation %r" % (relation,))
-    if wanted_world is not None and world != wanted_world:
-        problems.append("%s: the world frame reads %r while it stood on %r before the cursor moved: moving the"
-                        " cursor does not run the world" % (label, world, wanted_world))
+    if world != reading.get("frame"):
+        problems.append("%s: the cursor stands on frame %r while the world stands on frame %r - after a move the"
+                        " world stands on the frame the cursor stands on (the frame cache answering it is the one"
+                        " other case, and it says so)"
+                        % (label, reading.get("frame"), world))
     return problems
 
 
@@ -298,7 +288,6 @@ class TheRealWindowInTheRealTimePreviewTest(unittest.TestCase):
             cls.after = cls.reading()
         cls.idle_beats = beats_of(phase_delta(standing_since, cls.phases()))
 
-        cls.world_before_move = cls.after.get("world_frame")
         cls.to_export = cls.run_script("mmdm.invoke_operator('set_preview', name=%r)['data']" % EXPORT)
         cls.moved = cls.run_script("mmdm.invoke_operator('set_frame', frame=%d)['data']" % (STAND_FRAME + CURSOR_MOVE))
         cls.after_move_state = cls.state()
@@ -313,7 +302,7 @@ class TheRealWindowInTheRealTimePreviewTest(unittest.TestCase):
                                          cls.before.get("beat_handovers"), cls.after.get("beat_handovers"),
                                          str(cls.before.get("viewport_identity"))[:12],
                                          str(cls.after.get("viewport_identity"))[:12]))
-        print("[T117] switched to %r (status=%r) and moved the cursor to frame %s: %s"
+        print("[T117] switched to %r (status=%r) and moved the frame to frame %s: %s"
               % (EXPORT, (cls.to_export.get("status")), STAND_FRAME + CURSOR_MOVE, describe(cls.after_move)))
 
     @classmethod
@@ -389,18 +378,13 @@ class TheRealWindowInTheRealTimePreviewTest(unittest.TestCase):
         #   ——那是产品如实报出的输入，不是世界自己走开。数 6 锚在「这中间没有人碰过窗口」，那不是产品的一格。
         label = "the standing window in the real-time preview"
         problems = whole_frame_problems(label, self.after)
-        problems += relation_problems(label, self.after, None, "on-the-cursor")
+        problems += relation_problems(label, self.after, None)
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_in_the_export_preview_the_two_cells_may_differ_and_are_reported_as_they_are(self):
-        wanted_frame = STAND_FRAME + CURSOR_MOVE
-        problems = relation_problems("the same window in the export preview, after moving the cursor alone",
-                                     self.after_move, wanted_frame, "may-differ",
-                                     wanted_world=self.world_before_move)
+    def test_in_the_export_preview_the_world_stands_on_the_cursor_after_a_move(self):
+        problems = relation_problems("the same window in the export preview, after a move",
+                                     self.after_move, STAND_FRAME + CURSOR_MOVE)
         self.assertEqual(problems, [], "\n".join(problems))
-        self.assertNotEqual(self.after_move.get("world_frame"), self.after_move.get("frame"),
-                            "the two cells read the same number here, so this criterion did not judge the"
-                            " 'they may differ' half at all: %s" % describe(self.after_move))
 
 
 

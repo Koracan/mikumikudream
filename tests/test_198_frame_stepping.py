@@ -3,7 +3,7 @@
 # WINDOW-MODULE: 这一支判的是窗口那条按键入口把 ←/→/PgUp/PgDn 落成帧步进，以及时间视图的帧号跟着会话走；
 #   它起一扇离屏窗口，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 """票 06：一条步进算子（相对帧数、越界夹到首末帧），键位表里 ←/→ 走一帧、PgUp/PgDn 走十帧，键盘与脚本
-走同一条；步进只挪游标，不推进物理世界；每按一次恰走一步。
+走同一条；步进把世界带到游标那一帧（缓存答得了那一帧时世界不动）；每按一次恰走一步。
 
 两臂：一扇离屏窗口走完整串按键（读键位表、每次按键的答案、会话状态那一份 frame 与时间视图的 frame /
 frame_text），一台没有窗口的宿主（mmdm.exe）用同一批会话算子走脚本那条路（读 state 的 frame 与 world_frame
@@ -147,16 +147,19 @@ say("CELL forward_ten", cell())
 say("SAID back_ten", said("step_frame", frames=-10))
 say("CELL back_ten", cell())
 say("SAID set12", said("set_frame", frame=12))
+say("CELL set12", cell())
 say("SAID back_ten_from12", said("step_frame", frames=-10))
 say("CELL back_ten_from12", cell())
 say("SAID forward_ten_from2", said("step_frame", frames=10))
 say("CELL forward_ten_from2", cell())
 say("SAID setend", said("set_frame", frame=@END@))
+say("CELL setend", cell())
 say("SAID forward_at_end", said("step_frame", frames=1))
 say("CELL forward_at_end", cell())
 say("SAID forward_ten_at_end", said("step_frame", frames=10))
 say("CELL forward_ten_at_end", cell())
 say("SAID set0", said("set_frame", frame=@START@))
+say("CELL set0", cell())
 say("SAID back_at_start_again", said("step_frame", frames=-1))
 say("CELL back_at_start_again", cell())
 say("SAID back_ten_at_start", said("step_frame", frames=-10))
@@ -222,6 +225,29 @@ def reading(proc, tag):
 
 def ran(answer):
     return answer.get("status") == "ok"
+
+
+#: 那条脚本印出来的几格（每一条移动帧之后都有一格）：一次移动之前世界站在哪，看它前面那一条。
+MOVES = ("opened", "back_at_start", "forward_one", "forward_ten", "back_ten", "set12", "back_ten_from12",
+         "forward_ten_from2", "setend", "forward_at_end", "forward_ten_at_end", "set0", "back_at_start_again",
+         "back_ten_at_start", "three_0", "three_1", "three_2", "zero")
+
+
+def the_move_before(tag, cells):
+    index = MOVES.index(tag)
+    return cells.get(MOVES[index - 1]) if index else None
+
+
+def relation_problems(tag, cell, before):
+    """一次移动帧之后：世界站在游标那一帧上，或者它一步没动（那是缓存答得了这一帧）。"""
+    problems = []
+    world = cell.get("world_frame")
+    if world != cell.get("frame") and (before is None or world != before.get("world_frame")):
+        problems.append("%s: the cursor stands at %r while the world stands at %r, and it did not stand there"
+                        " before this move (%r) - a move either brings the world to the frame it names or leaves"
+                        " it exactly where it was"
+                        % (tag, cell.get("frame"), world, (before or {}).get("world_frame")))
+    return problems
 
 
 def host_cells(answer):
@@ -395,7 +421,7 @@ class TheScriptPathWalksTheSameOperatorTest(unittest.TestCase):
                         % fold(str(self.answer.get("message") or self.answer.get("stderr") or "")))
         self.assertIn("opened", self.cells, fold(str(self.answer.get("stdout") or "")))
 
-    def test_the_relative_counts_walk_and_the_world_does_not_move(self):
+    def test_the_relative_counts_walk_and_the_world_stands_on_the_cursor(self):
         steps = [
             ("forward_one", 1),
             ("forward_ten", 11),
@@ -411,10 +437,7 @@ class TheScriptPathWalksTheSameOperatorTest(unittest.TestCase):
                 continue
             if cell.get("frame") != wanted:
                 problems.append("%s: the cursor stands at %r, not at %r" % (tag, cell.get("frame"), wanted))
-            if cell.get("world_frame") != START:
-                problems.append("%s: the world stands at %r while the session opened at frame %r - a step"
-                                " must not run the world (frame=%r)"
-                                % (tag, cell.get("world_frame"), START, cell.get("frame")))
+            problems += relation_problems(tag, cell, the_move_before(tag, self.cells))
             answer = self.said.get(tag) or {}
             if answer.get("ok") is not True:
                 problems.append("%s: the step was refused: %r" % (tag, answer.get("said")))
@@ -441,16 +464,14 @@ class TheScriptPathWalksTheSameOperatorTest(unittest.TestCase):
             if cell.get("frame") != wanted:
                 problems.append("%s: the cursor stands at %r, and a clamped step has to leave it on %r"
                                 % (tag, cell.get("frame"), wanted))
-            if cell.get("world_frame") != START:
-                problems.append("%s: a step at the end ran the world (world_frame=%r)"
-                                % (tag, cell.get("world_frame")))
+            problems += relation_problems(tag, cell, the_move_before(tag, self.cells))
             answer = self.said.get(tag) or {}
             if answer.get("ok") is not True:
                 problems.append("%s: the step was refused instead of clamped: %r"
                                 % (tag, answer.get("said")))
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_three_presses_walk_three_frames_and_never_catch_the_world_up(self):
+    def test_three_presses_walk_three_frames_and_the_world_follows_each_one(self):
         wanted = {0: 1, 1: 2, 2: 3}
         problems = []
         for index, frame in sorted(wanted.items()):
@@ -461,9 +482,7 @@ class TheScriptPathWalksTheSameOperatorTest(unittest.TestCase):
             if cell.get("frame") != frame:
                 problems.append("press %d: the cursor stands at %r, not at %r (the presses were merged)"
                                 % (index + 1, cell.get("frame"), frame))
-            if cell.get("world_frame") != START:
-                problems.append("press %d: the world moved to %r - a press must not add a beat"
-                                % (index + 1, cell.get("world_frame")))
+            problems += relation_problems("three_%d" % index, cell, the_move_before("three_%d" % index, self.cells))
             answer = self.said.get("three_%d" % index) or {}
             if answer.get("ok") is not True:
                 problems.append("press %d: the step was refused: %r" % (index + 1, answer.get("said")))

@@ -459,8 +459,6 @@ struct AppOutcome {
     std::string undo_label;
     std::size_t undo_deltas = 0;
     std::string undo_problem;
-    //   这一次只挪了游标：窗口跟着游标走，但不去装配、不去求值（世界没有跑）。
-    bool cursor_only = false;
 };
 
 struct AppWriteBack {
@@ -486,7 +484,6 @@ struct AppCarriedEvidence {
     std::string status;
     //   这一步是哪条手势、挪了多少、有没有夹到界：算子面只有文本与数据两半，带不走它。
     AppView view_nav;
-    bool cursor_only = false;
 };
 
 class FileDialogAnswers {

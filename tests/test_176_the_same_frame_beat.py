@@ -50,11 +50,11 @@ STATES = (("deform-after-physics", "30"), ("chain-mode2-hang", "20"))
 #: 每一段的名字：器械自报的那四行。
 SAME_FRAME = "same-frame"
 EDITED = "edit-version-changed"
-CURSOR_MOVED = "cursor-moved"
+WORLD_OFF_THE_CURSOR = "world-off-the-cursor"
 ANOTHER_FRAME = "another-frame"
 THREE_FAST = "three-beats-same-frame"
 THREE_WHOLE = "three-beats-whole-trip"
-NAMES = (SAME_FRAME, EDITED, CURSOR_MOVED, ANOTHER_FRAME, THREE_FAST, THREE_WHOLE)
+NAMES = (SAME_FRAME, EDITED, WORLD_OFF_THE_CURSOR, ANOTHER_FRAME, THREE_FAST, THREE_WHOLE)
 
 #: 那一拍跑了几次：整趟求值的 FK 那一趟、物理写回、物理写回之后那一趟。
 COUNTERS = ("fk", "write_backs", "after_physics")
@@ -85,7 +85,7 @@ def judge(rows):
         return ["the reading names no %s row (the rows it has: %s)" % (", ".join(missing), sorted(by_name))]
     fast = by_name[SAME_FRAME]
     edited = by_name[EDITED]
-    moved = by_name[CURSOR_MOVED]
+    moved = by_name[WORLD_OFF_THE_CURSOR]
     other = by_name[ANOTHER_FRAME]
     three_fast = by_name[THREE_FAST]
     three_whole = by_name[THREE_WHOLE]
@@ -129,8 +129,8 @@ def judge(rows):
             problems.append("the refused beat ran %s %d time(s) (expected 0): the world does not stand on the"
                             " cursor, so nothing may be republished" % (counter, moved[counter]))
     if moved["on_cursor"]:
-        problems.append("the product answers that the world stands on the cursor although the cursor was moved"
-                        " off that frame")
+        problems.append("the product answers that the world stands on the cursor although an edit that reaches the"
+                        " world left its results stale, so what it holds is not that frame's answer")
     if moved["pose"] != other["pose"]:
         problems.append("the refused beat published another picture (the pose digest is %s, the untouched one is"
                         " %s): a beat that does not happen must leave the picture alone" % (moved["pose"],

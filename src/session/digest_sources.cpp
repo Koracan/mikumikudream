@@ -75,9 +75,9 @@ bool AppSessionDigests::one_frame(int frame, std::string *hex, std::string *prob
         return false;
     }
     const FrameIndex target = static_cast<FrameIndex>(frame);
-    std::string why;
-    if (!session->ensure_evaluation_at(target, &why)) {
-        *problem = why.empty() ? ("the session cannot reach frame " + std::to_string(frame)) : why;
+    session->go_to(target);
+    if (!session->last_error().empty()) {
+        *problem = session->last_error();
         return false;
     }
     if (session->display_frame() != frame) {
@@ -149,9 +149,9 @@ bool TimelineSessionDigests::one_frame(int frame, std::string *hex, std::string 
         return false;
     }
     const FrameIndex target = static_cast<FrameIndex>(frame);
-    std::string why;
-    if (!session_->ensure_evaluation_at(target, &why)) {
-        *problem = why.empty() ? ("the session cannot reach frame " + std::to_string(frame)) : why;
+    session_->go_to(target);
+    if (!session_->last_error().empty()) {
+        *problem = session_->last_error();
         return false;
     }
     if (session_->display_frame() != frame) {

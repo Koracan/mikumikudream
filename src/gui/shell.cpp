@@ -1134,12 +1134,6 @@ void MainWindow::apply_outcome(AppOutcome &outcome) {
             std::fflush(stderr);
         }
     }
-    if (outcome.cursor_only) {
-        //   这一步只挪了游标：世界没有跑，所以画面与姿态仍是世界那一帧，跟着游标的那几格自己跟上。
-        outcome.pose = session_.pose_if_computed();
-        sync_the_widgets_now();
-        return;
-    }
     //   窗口刚起来那一刻不是一条点了名的命令：它手里还没有一批，所以这一次只让控件跟上，不装配、不交画面。
     //   脚本那一侧打开的夹具根本不经过这里，实时预览的第一笔画由常驻拍自己交出 —— 于是"没人点名就没有画面"
     //   在导出预览上是结构保证，不是一场与机器忙不忙有关的竞速。
