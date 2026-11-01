@@ -81,18 +81,6 @@ bool MainWindow::flush_the_picture_now() {
     return !viewport_->scene_dirty();
 }
 
-void MainWindow::sync_viewport_to_session() {
-    sync_viewport_size();
-    if (viewport_ == nullptr)
-        return;
-    //   把游标拖到某一帧是手给的"要这一帧的画面"：它要的是现在这一张，不是上一次调用留下的那一张。
-    const AppSession::AppViewport &view = session_.assemble_the_view();
-    if (session_.has_session())
-        write_the_session_status_line();
-    hand_over_session_scene(view.ok ? ViewportScene(view.scene) : ViewportScene{}, HandOverBy::Driven);
-    refresh_panels();
-}
-
 bool MainWindow::hand_over_the_beat() {
     sync_viewport_size();
     if (viewport_ == nullptr)

@@ -102,11 +102,14 @@ class TimeGrid : public QWidget {
   protected:
     void paintEvent(QPaintEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
 
   private:
     void rebuild_cells();
+    void report_a_dragged_frame(int frame);
 
     std::vector<Row> rows_;
     std::vector<int> visible_;
@@ -125,6 +128,10 @@ class TimeGrid : public QWidget {
     int end_frame_ = 0;
     int line_x_ = 0;
     long long delete_presses_ = 0;
+    //   拖动的起点在帧那一带（按在一颗菱形上是选那一支键，不是拖游标）；每一步的帧落在 dragged_frame_ 上，
+    //   同一帧里挪来挪去不算一步。
+    bool scrubbing_ = false;
+    int dragged_frame_ = 0;
     std::function<void(const std::string &, int)> cell_clicked_;
     std::function<void(int)> frame_clicked_;
     std::function<void()> delete_pressed_;
@@ -176,8 +183,12 @@ class TimeView : public QWidget {
     int end_frame() const { return end_; }
     int load_end_frame() const { return load_end_frame_; }
 
-    void set_scrub_callback(std::function<void(int)> callback) { scrub_callback_ = std::move(callback); }
+    //   帧这一格的后端是移动帧那条算子：点、拖、帧号回车都从这里过，每一步一次调用（一次拖动就是 N 次移动帧）。
+    //   控件只交出去"要哪一帧"，改会话的只有算子 —— 它没有一条通往窗口的线。
+    void set_frame_move_callback(std::function<void(int frame)> callback) { frame_move_ = std::move(callback); }
     void set_resident_beat(std::function<void()> beat);
+    //   一拍走完了（播放时游标刚走了一格）：把这一拍的画面交出去。它与常驻拍推世界那一格不是同一件事。
+    void set_beat_handed_over(std::function<void()> hand_over) { beat_handed_over_ = std::move(hand_over); }
     //   播放键那一下交给窗口：开播与停播只有播放那条算子一处，按钮不自己改那一格。
     void set_play_pause_callback(std::function<void()> callback) { play_pause_ = std::move(callback); }
 
@@ -383,11 +394,12 @@ class TimeView : public QWidget {
     bool syncing_scrollbars_ = false;
     std::string frame_text_error_;
     std::function<void()> resident_beat_;
+    std::function<void()> beat_handed_over_;
+    std::function<void(int)> frame_move_;
     std::function<void()> play_pause_;
     std::int64_t beat_anchor_ns_ = 0;
     int beat_count_ = 0;
     int schedule_lag_ms_ = 0;
-    std::function<void(int)> scrub_callback_;
     std::function<void(const std::string &, int)> cell_clicked_;
     std::function<void()> delete_pressed_;
     Report report_;
