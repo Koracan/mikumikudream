@@ -35,6 +35,15 @@ mmdm::CallStatus HostSessionAccess::run_the_operator(const std::string &operator
     return mmdm::SessionAccess::run_the_operator(operator_name, params, out, problem);
 }
 
+unsigned HostSessionAccess::begin_a_scope(bool it_is_a_call) {
+    return view_ != nullptr ? view_->begin_a_scope(it_is_a_call) : 0;
+}
+
+void HostSessionAccess::end_a_scope(unsigned the_depth_it_took, bool it_did_something) {
+    if (view_ != nullptr)
+        view_->end_a_scope(the_depth_it_took, it_did_something);
+}
+
 mmdm::UiAskAnswer HostSessionAccess::ask_choice(const std::string &question, const std::vector<std::string> &options) {
     if (view_ == nullptr)
         return no_view_layer("mmdm_gui.ask_choice");

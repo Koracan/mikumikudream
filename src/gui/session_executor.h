@@ -90,6 +90,10 @@ class WindowSessionAccess final : public mmdm::SessionAccess, public mmdm::HostM
     void restore_the_borrowed_surface() override;
     mmdm::CallStatus run_the_operator(const std::string &operator_name, const mmdm::Params &params,
                                       mmdm::OperatorResult &out, std::string *problem) override;
+    //  一次最外层作用域（一条算子调用、一段脚本）的开始与结束。深度记账在 begin 里；"最外层"只在 end 那一处
+    //  判一次（深度回到零、而且这一次真的做了事 → 窗口跟上一次），所以一条算子与一段脚本走同一处决定。
+    unsigned begin_a_scope(bool it_is_a_call) override;
+    void end_a_scope(unsigned the_depth_it_took, bool it_did_something) override;
     void begin_an_edit_gesture(const std::string &operator_name) override;
     void end_an_edit_gesture() override;
 

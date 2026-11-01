@@ -87,6 +87,11 @@ class SessionAccess {
     virtual mmdm::CallStatus run_the_operator(const std::string &operator_name, const mmdm::Params &params,
                                               mmdm::OperatorResult &out, std::string *problem);
 
+    //  一段脚本跑在一个最外层作用域里，与一条算子调用同一格：跑它的人只报"这一段开始了 / 这一段结束了"，
+    //  最外层怎么算、要不要让窗口跟上一次，都由借出会话那一方那一处决定。没有窗口的宿主里两件事都不做。
+    virtual unsigned begin_a_scope(bool it_is_a_call) { return 0; }
+    virtual void end_a_scope(unsigned the_depth_it_took, bool it_did_something) {}
+
     //  一条声明写回编辑数据的算子，一次调用就是一次撤销：借出会话的一方在这里开一层 gesture，模块入口只管调。
     virtual void begin_an_edit_gesture(const std::string &) {}
     virtual void end_an_edit_gesture() {}

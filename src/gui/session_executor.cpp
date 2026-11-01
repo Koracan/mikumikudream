@@ -508,8 +508,12 @@ mmdm::ScriptReport run_builtin_script(const std::string &name, WindowSessionAcce
     //   还回去，否则外面接着调算子时"谁在问"就丢了，那些算子会当场说没有窗口。
     mmdm::SessionAccess *outer = mmdm::bound_session_access();
     mmdm::set_session_access(&binding);
+    //   一段脚本是一个最外层作用域：里面那几条算子都不自己开火，跑完这一段才收敛一次（自己不说它干了什么，
+    //   由跑在里面的调用说）。
+    const unsigned the_scope = binding.begin_a_scope(false);
     report = binding.script_interpreter().run(script->source);
     mmdm::set_session_access(outer);
+    binding.end_a_scope(the_scope, false);
     return report;
 }
 
@@ -601,6 +605,45 @@ void WindowSessionAccess::begin_an_edit_gesture(const std::string &operator_name
 
 void WindowSessionAccess::end_an_edit_gesture() { gesture_.reset(); }
 
+unsigned WindowSessionAccess::begin_a_scope(bool it_is_a_call) {
+    //   深度记在窗口上（一扇窗口里不止一个实例，内层那一次调用走的是另一个账本）；没有窗口的宿主退回自己的
+    //   计数器。一层算子调用就是一层；一段脚本只在它自己是最外层时借一层（跑在别人那一层里时它是透明的，
+    //   里面的调用仍旧算那一次调用自己的）。
+    if (window_ == nullptr) {
+        const unsigned depth = calls_in_flight_;
+        if (it_is_a_call || depth == 0)
+            ++calls_in_flight_;
+        return depth;
+    }
+    const unsigned depth = static_cast<unsigned>(window_->the_call_depth());
+    if (!it_is_a_call && depth != 0)
+        return depth;
+    window_->set_the_call_depth(static_cast<int>(depth) + 1);
+    if (depth == 0)
+        window_->forget_a_doing_call_ran_inside();
+    return depth;
+}
+
+void WindowSessionAccess::end_a_scope(unsigned the_depth_it_took, bool it_did_something) {
+    if (window_ == nullptr) {
+        calls_in_flight_ = the_depth_it_took;
+        return;
+    }
+    window_->set_the_call_depth(static_cast<int>(the_depth_it_took));
+    if (the_depth_it_took > 0) {
+        //   内层那一次只报"我做了事"，由外面那一段作用域收尾时一次性兑现。
+        if (it_did_something)
+            window_->note_a_doing_call_ran_inside();
+        return;
+    }
+    //   跟上只有这一处开火：最外层作用域（一条算子调用、一段脚本）跑完、判词也落定之后。做一次的那一次改的是
+    //   会话，控件与画面在这一次收敛里一起到齐；读数什么都没改，窗口不为它做一次跟上。
+    const bool something_was_done = it_did_something || window_->a_doing_call_ran_inside();
+    window_->forget_a_doing_call_ran_inside();
+    if (something_was_done)
+        window_->catch_up_to_the_session();
+}
+
 mmdm::CallStatus WindowSessionAccess::run_the_operator(const std::string &operator_name, const mmdm::Params &params,
                                                        mmdm::OperatorResult &out, std::string *problem) {
     //   组合型调用不重复计数：内层落的那一行就是这一整个调用的那一行，所以只有最外层量一次。
@@ -608,17 +651,14 @@ mmdm::CallStatus WindowSessionAccess::run_the_operator(const std::string &operat
     //   探针/脚本），按实例算会让一次用户级调用各自算一次最外层 —— 缝会跑多遍、判词也各量一遍。
     //   "最外层是哪一个"与"它自己落了几行"是同一件事的两个面，所以两格住在一起：有窗口时都在窗口上
     //   （一扇窗口里不止一个实例，内层那一次调用走的是另一个账本）。没有窗口的宿主才各自退回自己的计数器。
-    const int depth_before = window_ != nullptr ? window_->the_call_depth() : static_cast<int>(calls_in_flight_);
+    const unsigned depth_before = begin_a_scope(true);
     const bool the_outermost_call = depth_before == 0;
-    if (window_ != nullptr)
-        window_->set_the_call_depth(depth_before + 1);
     the_answer_was_the_verdict_ = false;
     if (the_outermost_call && session_ != nullptr) {
         if (window_ != nullptr)
             window_->forget_the_lines_its_inner_calls_landed();
         lines_landed_by_the_calls_it_made_ = 0;
     }
-    ++calls_in_flight_;
     const std::size_t account_before = session_ != nullptr ? session_->session_account().size() : 0;
     const std::size_t record_before = session_ != nullptr ? session_->front_end_record().size() : 0;
     const long long carried_before = session_ != nullptr ? session_->carried_evidence().generation : 0;
@@ -648,9 +688,8 @@ mmdm::CallStatus WindowSessionAccess::run_the_operator(const std::string &operat
         else
             lines_landed_by_the_calls_it_made_ += account_lines + record_lines;
     }
-    --calls_in_flight_;
     if (window_ != nullptr)
-        window_->set_the_call_depth(depth_before);
+        window_->set_the_call_depth(static_cast<int>(depth_before));
     if (the_outermost_call && session_ != nullptr && status == mmdm::CallStatus::Ran && op != nullptr) {
         const long long the_inner_lines =
             window_ != nullptr ? window_->the_lines_its_inner_calls_landed() : lines_landed_by_the_calls_it_made_;
@@ -663,11 +702,8 @@ mmdm::CallStatus WindowSessionAccess::run_the_operator(const std::string &operat
             if (problem != nullptr)
                 *problem = why;
         }
-        //   跟上只有这一处开火：最外层调用跑完、判词也落定之后。做一次的算子改的是会话，控件与画面在这一次
-        //   收敛里一起到齐；读数什么都没改，窗口不为它做一次跟上。
-        if (window_ != nullptr && !op->declaration.a_reading)
-            window_->catch_up_to_the_session();
     }
+    end_a_scope(depth_before, status == mmdm::CallStatus::Ran && op != nullptr && !op->declaration.a_reading);
     const bool the_inner_answer_landed =
         the_outermost_call && window_ != nullptr && window_->the_inner_command_landed();
     if (told)
