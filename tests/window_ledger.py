@@ -267,33 +267,6 @@ WINDOW_COLD_START_BUDGETS = {
         "no window at all) have moved to tests/test_141_a_run_keeps_no_window.py and"
         " tests/test_141_the_sources_say_it.py"),
     "test_112_the_mode_is_a_session_cell": (5, "the preview mode is a cell of session state: ONE offscreen control port runs the whole string of requests (the default cell, the set-value switch, the refused unknown name, the undo stack over a switch, the project file and the three faces that read the same cell), ONE **real-display** control port proves a real window defaults to the real-time preview, ONE offscreen python-entry run triggers the GUI menu action and prints the state line and the status bar, and TWO script-entry runs judge the entry parameter --preview (one that names the mode, one that names a bad one). Five launches is the minimum: each of them answers a question the other four cannot (the port surface, the real-window default, the menu and the status bar, the entry parameter's good arm, its refusal arm)"),
-    "test_110_first_press_shows_the_session": (1, "the first press of the shutter after a port-driven cursor move: ONE **real-display** window"
-        " runs the whole string of requests -- it opens the pendulum fixture, moves the cursor twice, and presses the shutter twice on each of those"
-        " two frames, reading the on-demand widget reading before and after every press -- and every criterion reads that one window's own answers"
-        " plus the PNGs it wrote. One window is the point: the reading is that all four presses (and the unhanded reading taken before them) happen"
-        " on ONE session, and the second press of a frame can only be the same bytes as the first if nobody handed the window the session in between."
-        " A second launch would only buy the same reading twice. It has to be a real display: offscreen is a shell with no pixels, so that command"
-        " refuses by name there and there is no picture to compare (that half is judged elsewhere)"),
-    "test_366_the_window_paints_nothing_until_the_appearance_is_named": (3, "the batch a window holds before it is"
-        " named, and the batch a real-time window draws with nobody naming it: THREE **real-display** windows, and"
-        " they cannot share one - ONE opens the fixture in the export preview and only then names the appearance"
-        " (the reading before the naming is the subject: that window holds no instance of the fixture, and nothing"
-        " moves over 400 readings while nobody names it), ONE names the appearance in the same request as the"
-        " opening (the batch it holds is the reference the other arm's batch is compared against, byte for byte),"
-        " and ONE stays in the real-time preview it started in, opens the fixture and reads what the resident beat"
-        " painted by itself, then moves a frame through its own frame box and reads again (no appearance request,"
-        " no click). Three processes is the point: 'the same bytes whether or not the window sat empty first' is a"
-        " fact about two windows of the same session state, and 'the real-time preview paints itself' is a fact"
-        " that only holds in a process that runs the resident beat - a second request on one window would only be"
-        " the same window twice"),
-    "test_367_the_answer_that_says_it_painted": (2, "the counter-proof of the window that paints before the"
-        " appearance is named: TWO **real-display** windows, and they cannot share one - ONE opens the fixture and"
-        " only then names the appearance (its two readings bracket the naming: the pre-naming one is the control"
-        " the doctored one is built from, the post-naming one is what a batch of this session is), and ONE names"
-        " the appearance in the same request as the opening (the picture it draws is what the other arm's picture"
-        " is compared against). Two processes is the point of the second arm, exactly as in test_366: 'the"
-        " counter-proof changes when the picture is drawn, not what the picture is' is a fact about two windows of"
-        " the same session state"),
     "test_377_the_deleted_names_move_no_answer": (1, "the five switches this program no longer reads: ONE"
         " offscreen window of that program (its python entry) carries the whole script - five calls, and the"
         " readings after every one of them are that window's own (the properties state cell, the time view cursor,"
@@ -313,33 +286,6 @@ WINDOW_COLD_START_BUDGETS = {
         " the worker's own counter reads: the three geometry arms (two --profile stable, one per preview name, plus"
         " the no-world reference) and the two gesture arms are gizmo_dump runs, an operator of the command line"
         " program, which costs no window at all"),
-    "test_114_the_world_keeps_running": (3, "in the real-time preview the world keeps running on its own beats: ONE"
-        " **real-display** control port carries the whole family of readings -- it is built hidden for the first seconds"
-        " (the named injection $MMDM_WINDOW_HIDDEN_MS), so 'it stops while the window is not visible' and 'it carries on"
-        " once it is visible again, without making up the time it was stopped' are read on the SAME window, together with"
-        " the standing window that keeps the world running while the cursor does not move, the export preview that keeps"
-        " it still, the scrub / edit / undo / redo that never reset the world, the session that is not there at all, and"
-        " the resident beat's own phase name -- every one of them from that one window's own answers -- plus ONE offscreen"
-        " python-entry run (one --script) that pushes frames with the play operator and prints, op by op, that the frame moved and that each frame"
-        " carried its own physics, plus a SECOND offscreen python-entry run (its own --script) that pushes the same frames one by one instead"
-        " of playing them. Three launches is the minimum: the phase block is only answered by the control port and"
-        " playback is only driven by the probe's play op, and the third one buys the reading that catches the resident"
-        " beat running inside the playing half -- the world the ticks walked to must be the world pushing the same"
-        " frames gives (world / bone / pose / vertex identity, all four equal); with that beat also running the clocked"
-        " arm carries one frame's physics too many and the two arms part"),
-    "test_117_the_real_time_criteria_and_their_anchors": (3, "the criteria of this family and their anchors: every"
-        " criterion reads on-demand READINGS (the viewport identity, the hand-over count, the phase names, the world"
-        " frame, the session state, and the two things a request can name -- appearance() and evidence()); not one of"
-        " them reads pixels, so the fast tier never has to wait for a window's pixels (the pixel one is in the full"
-        " tier, in the packaged acceptance, and pixels lag one event-loop round). Three launches is the minimum: ONE"
-        " **real-display** control port (the real-time preview's own beats: the named appearance and the hand-over"
-        " count move while the cursor, the viewport's frame and the world frame do not, the world frame stays ON the"
-        " cursor's frame, and after switching to the export preview a cursor move leaves the two cells apart -- all of"
-        " them from that one window's own on-demand readings) plus TWO script-entry arms of ONE and the same script"
-        " (--preview real-time, then switching to export halfway / --preview export all the way): each arm's own"
-        " evidence is that comparison's two sides, so no two of them can share a launch. Those three launches are"
-        " the whole module now: the two text criteria and the three counter-proofs of the product path started no"
-        " window at all and have moved to tests/test_141_the_sources_say_it.py"),
     "test_115_menu_face": (1, "the menu face of those same two commands: ONE python-entry run clicks the menu item --"
         " it has to carry the same command name, really run it, and refuse by name outside the real-time preview --"
         " and that face is only readable through the probe"),
@@ -1071,20 +1017,6 @@ WINDOW_HOST_REASONS = {
     "test_106_the_appearance_leaves_the_ordinary_answer": "[window-run] ONE offscreen window of that program runs the whole string of requests and every criterion reads that session's own answers: the key set of an ordinary answer against the answer to the named request, the **widgets** block (which a host with no window does not have at all), the phase bracket that shows who pays for the assembly, and the product the named request's cells point at. 1 is what the worker's own counter reads",
     "test_107_nothing_replays_unless_someone_names_it": "[window-run] the phase brackets are taken around run_script commands **and one arm is a window probe launch** on the window path (one --script: set_frame 5 and two select_bone calls compared op by op): the probe is that program's own process, and the frame and world readings it prints are the other side of that comparison. The command line bake that judges the delivery path is a plain process, not a window",
     "test_108_the_packaged_texts_say_what_an_ordinary_answer_carries": "[packaged-artifact] the three texts it judges are the ones the packager renders from the **window program's** machine-readable exit (tools/pack_portable.py's packaged_api_exit), and the readings are those rendered bytes against that exit -- so the launch behind them is the program whose exit ships with the package. The behaviour half (the examples, the named-request readings) runs on a background host (mmdm.exe) and costs this row no window",
-    "test_110_first_press_shows_the_session": "[window-run] the reading is four shutter presses on ONE session plus the PNGs they wrote: it has to be a real display (an offscreen shell refuses by name and there is no picture to compare)",
-    "test_366_the_window_paints_nothing_until_the_appearance_is_named": "[window-run] what it judges is whether a"
-        " window holds a batch of the session before anybody named the appearance, which bytes it holds after, and"
-        " whether a real-time window paints itself with nobody naming anything - all three are the viewport's own"
-        " reading (and the window's own beat counter) in a process that built the widget tree and runs its timer (a"
-        " host with no window has neither). It has to be a real display: the batch the window holds is the one a"
-        " real widget draws, the export arm's silence is only meaningful where the resident beat could have run,"
-        " and the real-time arm reads the beat that a real display installs",
-    "test_367_the_answer_that_says_it_painted": "[window-run] what it judges is whether the naming criterion"
-        " goes red on a reading that says the window painted before the appearance was named, and whether the two"
-        " arms draw the same bytes - both are facts about a window that holds a batch of the session, and only a"
-        " real display draws a picture to compare. The doctored reading is built in memory from that window's own"
-        " two answers (the pre-naming one and the post-naming one), so the counter-proof needs no product switch;"
-        " the premise that goes red is judged by test_366's own helper, so the two modules cannot drift apart",
     "test_377_the_deleted_names_move_no_answer": "[window-run] what it judges is a window's own readings against"
         " the session behind it: the properties panel's state cell, the time view's cursor, the pose fields and the"
         " pixel pair the assembly and the picking were built for - none of those exists in a host with no widget."
@@ -1093,13 +1025,11 @@ WINDOW_HOST_REASONS = {
     "test_111_one_world_machinery_two_policies": "[window-run] four of its arms are the window program's script entry (real-time / export / export-started-at-that-frame / the weakened counter-proof), one launch each because each injection is read from the environment once per process: the object under test is that entry's own process. The eight timeline reading arms of the same family are an operator of the command line program and cost this row no window",
     "test_112_the_mode_is_a_session_cell": "[window-run] five launches: a real-display port (a real window defaults to the real-time preview), a python-entry run that clicks the menu action and reads the status bar, two script-entry runs for the entry parameter, and one offscreen port",
     "test_113_the_viewport_entries_take_the_preview": "[window-run] the three launches are --help renders of the window program's entries (the timeline family's reference entry and the two viewport entries left in that program): the criterion reads what each of those entries really prints about the parameters it takes. The two gizmo reading runs of the same viewport script and the refused --preview name are an operator of the command line program, which costs this row no window",
-    "test_114_the_world_keeps_running": "[window-run] a **real-display** control port carries the family (the hidden-window injection and the resident beat) and two offscreen python-entry launches drive frames -- one plays them, one pushes the same frames one by one, and the two arms' world identities are the reading of 'one beat, two mutually exclusive branches': the widgets block and a real display are exactly what a host with no window does not have",
     "test_115_menu_face": "[window-run] the reading is a python-entry click on the menu item (that face is only readable through the probe)",
     "test_115_seed_transient": "[window-run] the two arms are the window program's script entry (the real-time world seeded at the start frame, and the reset whose world lagged its cursor): that entry is the process under test, and each arm's cells are read off the session and the world it builds. The two timeline reading runs of the same family are an operator of the command line program and cost this row no window",
     "test_115_start_frame_hint": "[window-run] the three arms are the window program's script entry with three different opening declarations (all-export / real-time + --start N / export + --start N): each arm's answer is read off the process that entry starts, the named hint is what that run prints, and no two arms are the same session",
     "test_115_switching_and_resetting": "[window-run] the reading is the window program's own control port on its own window: what is judged is one window's session switching previews and resetting the world in place, and that port exists only in a host that has the window",
     "test_116_edits_read_the_pose_before_physics": "[window-run] what starts a window here is the panel arm: the same panel edit through the window program's script entry, one per preview name (that entry is a process of its own, and each arm's readings are the comparison's two sides). 2 is what the worker's own counter reads; the three pose arms and the two gesture arms are the command line program's gizmo reading and cost this row no window",
-    "test_117_the_real_time_criteria_and_their_anchors": "[window-run] a real-display control port carries the real-time beats and two arms are script-entry runs of one and the same script: the on-demand readings include the widgets block",
     "test_118_the_packaged_texts_say_which_copy": "[packaged-artifact] the three texts it judges are the ones the packager renders from the **window program's** machine-readable exit (tools/pack_portable.py's packaged_api_exit); every reading is those rendered bytes against that exit and against the closed set it declares -- so the launch behind them is the program whose exit ships with the package. The examples and the control host of this module are mmdm.exe runs and cost this row no window",
     "test_119_nothing_replays_unless_named_in_real_time": "[window-run] what it judges is the shape of the answer itself: every command of the small script is one request and the phase bracket is taken around exactly that request (ONE REQUEST PER COMMAND) - and that answer is only obtainable in the window run",
     "test_121_the_digest_operator": "[window-run] two launches: one offscreen window of that program whose whole string is run_script requests, and one window probe that runs the console face on its own session - the two faces cannot be one process, and each criterion reads its own launch's answers. The frame digest's own reading is an operator of the command line program and costs this row no window",

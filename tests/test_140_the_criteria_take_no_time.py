@@ -519,8 +519,6 @@ def bounded(items, window=WINDOW, pointer=None):
 class TheCriteriaHalfTest(unittest.TestCase):
 
     COUNT_SHAPED = (
-        ("tests/test_114_the_world_keeps_running.py", "if beats > expected * 2.5 + 5:"),
-        ("tests/test_114_the_world_keeps_running.py", "if beats >= elapsed * 0.6:"),
         #  一张图里画出来的像素数对着一份声明的像素数：两端都是计数，且这个界被挂进一个条件表达式里，
         #  在到达判决之前就是一个布尔 —— 正是这条用例要钉住的那条已知边界（判据模板里那几条里的一条）。
         ("tests/test_167_the_blend_and_the_draw_order.py",
@@ -621,8 +619,7 @@ class TheCriteriaHalfTest(unittest.TestCase):
 class DoctoredCopyTest(unittest.TestCase):
 
     VICTIMS = ("tests/test_122_the_beat_clock_keeps_its_schedule.py",
-               "tests/test_78_physics_fences.py",
-               "tests/test_114_the_world_keeps_running.py")
+               "tests/test_78_physics_fences.py")
 
     DOCTORED_NAME = "tests/test_999_a_criterion_that_takes_time.py"
     DOCTORED = [
