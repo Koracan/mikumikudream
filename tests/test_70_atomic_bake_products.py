@@ -11,7 +11,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 import threading
 import types
 import unittest
@@ -35,7 +34,6 @@ import tmp_root
 FIXTURE_MODEL = "assets/fixtures/single-joint-pendulum.pmx"
 FIXTURE_MOTION = "assets/fixtures/single-joint-pendulum.vmd"
 FIXTURE_PRODUCT = "single-joint-pendulum_baked.vmd"
-REAL_PRODUCT = "miku_baked.vmd"
 
 TMP = tmp_root.tmp_dir("t70-atomic-bake")
 
@@ -243,10 +241,6 @@ def read_once(path, with_blob=False):
                          " verdict depend on how busy this machine is)" % (path, payload))
 
 
-def read_once_text(path):
-    return read_once(path, with_blob=True)[1][2].decode("utf-8")
-
-
 def digest_on_disk(path):
     return read_once(path)[1][1]
 
@@ -325,7 +319,8 @@ def cli_bake(model, motion, out_dir, env=None):
     shutil.rmtree(out_dir, ignore_errors=True)
     os.makedirs(out_dir, exist_ok=True)
     product = os.path.join(out_dir, FIXTURE_PRODUCT)
-    return run_probe(door(model, motion) + [one_call("export_baked_vmd", path=product)], env=env)
+    seam = {REPORT_SEAM: REPORT_MODE} if env is None else env
+    return run_probe(*(door(model, motion) + [one_call("export_baked_vmd", path=product)]), env=seam)
 
 
 def repo_relative(path):
@@ -610,19 +605,6 @@ class ProductLandsAtomicallyTest(unittest.TestCase):
         cls.reference_commit = commit_line(text_of(cls.cli), cls.reference_product)
         cls.reference_sha = cls.reference_commit["sha256"] if cls.reference_commit else ""
 
-    def test_the_manifest_carries_the_digest_of_the_product_that_is_on_disk(self):
-        document = read_once_text(os.path.join(self.reference_dir, "manifest.json"))
-        self.assertIn(self.reference_sha, document,
-                      "the manifest cell and the digest the export reported it wrote are not the same batch"
-                      " of bytes:\n%s" % document[:4000])
-        disk = read_once(self.reference_product)[1][:2]
-        self.assertEqual((disk[0], disk[1]),
-                         (int(self.reference_commit["bytes"]), self.reference_commit["sha256"]),
-                         "the export reported %s byte(s) sha256=%s for %s, the bytes on that path are"
-                         " %d byte(s) sha256=%s" % (self.reference_commit["bytes"],
-                                                    self.reference_commit["sha256"], self.reference_product,
-                                                    disk[0], disk[1]))
-
     def test_a_product_somebody_else_holds_open_is_never_read_back(self):
         out_dir = work_dir("held-open-out")
         product = os.path.join(out_dir, FIXTURE_PRODUCT)
@@ -640,8 +622,6 @@ class TwoProcessesOneRelativeTargetTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.temp_root = tempfile.gettempdir()
-        cls.scratch_before = scratch_names(cls.temp_root)
         cls.model = repo_relative(gt.require_miku())
         cls.motion = repo_relative(gt.require_lamb())
         cls.model_abs = absolute(cls.model)
@@ -650,16 +630,6 @@ class TwoProcessesOneRelativeTargetTest(unittest.TestCase):
         cls.roots = [work_dir("root-a"), work_dir("root-b")]
         cls.products = [os.path.join(root, "out.vmd") for root in cls.roots]
 
-        cls.cli_dir = absolute(TMP + "/real-cli-out")
-        shutil.rmtree(cls.cli_dir, ignore_errors=True)
-        os.makedirs(cls.cli_dir, exist_ok=True)
-        cls.cli_product = os.path.join(cls.cli_dir, REAL_PRODUCT)
-        cls.cli = start_gui_probe(absolute(TMP + "/real-cli-cwd"),
-                                  door(cls.model_abs, cls.motion_abs)
-                                  + [one_call("export_baked_vmd", path=cls.cli_product)])
-        cls.watcher = ProductWatcher(cls.cli.stdout, cls.cli_product, cls.temp_root,
-                                     os.path.join(TMP, "cli-report.log"))
-        cls.cli.reader = cls.watcher
         cls.probes = []
         for index, root in enumerate(cls.roots):
             proc = start_gui_probe(root, door(cls.model_abs, cls.motion_abs)
@@ -669,26 +639,24 @@ class TwoProcessesOneRelativeTargetTest(unittest.TestCase):
         cls.gui_watcher = ProductWatcher(cls.probes[0].stdout, cls.products[0], None,
                                          os.path.join(TMP, "probe-0.log"))
         cls.probes[0].reader = cls.gui_watcher
-        for thread in (cls.watcher, cls.probes[1].reader, cls.gui_watcher):
+        for thread in (cls.probes[1].reader, cls.gui_watcher):
             thread.start()
-        cls.cli.wait()
         for proc in cls.probes:
             proc.wait()
-        for thread in (cls.watcher, cls.probes[1].reader, cls.gui_watcher):
+        for thread in (cls.probes[1].reader, cls.gui_watcher):
             thread.join()
-        for reader in (cls.watcher, cls.probes[1].reader, cls.gui_watcher):
+        for reader in (cls.probes[1].reader, cls.gui_watcher):
             if reader.handle is not None:
                 reader.handle.close()
-        for proc in (cls.cli, *cls.probes):
+        for proc in cls.probes:
             if proc.stdout is not None:
                 proc.stdout.close()
-        cls.cli_report = commit_of(cls.watcher.commits, cls.cli_product)
-        cls.cli_sha = cls.cli_report["sha256"] if cls.cli_report else ""
-        cls.cli_size = int(cls.cli_report["bytes"]) if cls.cli_report else 0
+        cls.reference_report = commit_of(cls.gui_watcher.commits, cls.products[0])
+        cls.reference_sha = cls.reference_report["sha256"] if cls.reference_report else ""
 
     def test_both_processes_succeed_on_the_same_relative_target(self):
-        self.assertTrue(self.cli_sha,
-                        "the CLI command reported no digest at all, so 'the same bytes' judges nothing")
+        self.assertTrue(self.reference_sha,
+                        "the first process reported no digest at all, so 'the same bytes' judges nothing")
         for index, proc in enumerate(self.probes):
             blob = probe_text(proc)
             self.assertEqual(proc.returncode, 0, "the %d-th process did not run:\n%s" % (index, blob))
@@ -701,12 +669,12 @@ class TwoProcessesOneRelativeTargetTest(unittest.TestCase):
             self.assertIsNotNone(reported,
                                  "%s -- the %d-th process reported no commit event (the one rename) for %s:\n%s"
                                  % (COMMIT_MISSING, index, self.products[index], tail(blob)))
-            self.assertEqual(reported["sha256"], self.cli_sha,
-                             "the %d-th process reports a different batch of bytes than the CLI command"
+            self.assertEqual(reported["sha256"], self.reference_sha,
+                             "the %d-th process reports a different batch of bytes than the other process"
                              " (%s vs %s): each run reports the digest it installed"
-                             % (index, reported["sha256"], self.cli_sha))
-            self.assertEqual(digest_on_disk(self.products[index]), self.cli_sha,
-                             "the product of the %d-th process is not byte-for-byte the one of the CLI command" % index)
+                             % (index, reported["sha256"], self.reference_sha))
+            self.assertEqual(digest_on_disk(self.products[index]), self.reference_sha,
+                             "the product of the %d-th process is not byte-for-byte the one of the other process" % index)
 
 def hold_open(path):
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -726,7 +694,8 @@ def release(token):
 
 def locked_product_verdict(proc, blob, product, reference_sha):
     normalized = blob.replace(os.sep, "/")
-    if proc.returncode == 0:
+    step = steps(types.SimpleNamespace(stdout=blob))[-1]
+    if step["ok"] == "1":
         if not os.path.isfile(product):
             return {"ok": False, "why": "it reported green, but that product is not on disk: %r" % product}
         try:
@@ -737,18 +706,17 @@ def locked_product_verdict(proc, blob, product, reference_sha):
             return {"ok": True, "why": "it still succeeded, and the bytes are identical to the reference"}
         return {"ok": False, "why": "it reported green, but the copy on disk differs from the reference: %r" % product}
     reasons = []
-    if "for hashing" in blob:
-        reasons.append("the failure happened at the step 'reopening the product to compute its digest'")
-    if "re-read the baked" in blob:
-        reasons.append("the failure happened at the step 'reopening the product to read it' (the operator already holds those bytes)")
+    if step["status"] != "refused":
+        reasons.append("the export did not refuse the held-open target (status %r): %s" % (step["status"], step["raw"]))
     if product.replace(os.sep, "/") not in normalized:
         reasons.append("the naming text does not carry that file: %r" % product)
     if not SYSTEM_CODE.search(blob):
         reasons.append("no reason from the system layer was given (error code / errno)")
-    if "renaming" not in blob or "install the baked VMD" not in blob:
-        reasons.append("it did not name the step 'renaming the staged file into the product'")
+    if "renaming the temporary file into the product" not in blob:
+        reasons.append("it did not name the step 'renaming the temporary file into the product'")
+    if os.path.isfile(product) and os.path.getsize(product) != 0:
+        reasons.append("the file that was held open is no longer the one that was there: %r" % product)
     return {"ok": not reasons, "why": "; ".join(reasons) or "it named which step, which file, and why"}
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

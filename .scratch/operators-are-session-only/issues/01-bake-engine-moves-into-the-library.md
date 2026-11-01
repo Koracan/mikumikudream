@@ -119,3 +119,40 @@
 - `docs/adr/0001`、`docs/adr/0006`、`docs/adr/0040` 仍写着 `bake --start 10`、「导出侧把有效重力交给 `bake`」
   这类句子；`src/physics/physics_probe_operator.cpp` 的帮助文本点名 `bake --ground-truth`；
   `src/eval/motion_edit.cpp` 的一句拒绝里也提到 bake。这几处属 03/04/13 的文件，本票没动。
+
+### 第二轮（合进 main 之后跑得起来的补偿）
+
+三个满档模块在合进 main 之前没跑过；合进来之后按 `--pattern` 窄跑，`test_63` 与 `test_68` 本来就绿，
+`test_70_atomic_bake_products` 红了（3 passed / 4 errored）。这一轮改的就是它：
+
+1. `cli_bake` 里 `run_probe(door(...) + [one_call(...)])` 把整份调用表当成**一个**参数交给了
+   `run_probe(*calls)`，于是 `for name, params in calls` 去拆一个长度 4 的列表（三条 `setUpClass` 全踩）。
+   改成 `run_probe(*(...))`。同一处还补了缝：`start_gui_probe` 那一路本来由 `probe_env()` 打开
+   `$MMDM_EXPORT_PROGRESS`，而 `run_probe` 走的是另一份环境，于是产物旁边没有 [COMMIT] 行可读；
+   `cli_bake` 现在默认也带这条缝（显式给 `env` 的那两个臂照旧各给各的）。
+2. `test_the_manifest_carries_the_digest_of_the_product_that_is_on_disk` 整条删：它读产物旁边的
+   `manifest.json`，而会话导出不落清单（基线也不落，清单在临时目录里随它一起删），这条的前提不存在。
+   它后半句（盘上字节 == 自报的摘要）由 `test_63` 的产物记账那条判着，不另立。
+3. `TwoProcessesOneRelativeTargetTest`：原先两个命令行进程抢同一个相对目标，第三个命令行进程做字节参照。
+   命令行没有了，这一臂改成**两个探针进程**各在自己的根下导出同一个相对目标 `out.vmd`，第一个探针的
+   [COMMIT] 当字节参照（原来的第三种进程随之退场，`REAL_PRODUCT` 与那段 `timeline_dump` 备料一起删）。
+   这条判的事实仍然成立并且更容易红：scratch 的键是**绝对**目标，两个不同的根就是两份 scratch；
+   若键退回相对路径，两个进程会互相踩，产物或提交行只有一个能对上。
+   原来那处 `NotADirectoryError` 是我把探针的 cwd 指到一个没建的目录——现在没有了。
+
+顺带修掉两处只有跑起来才看得见的：
+
+- 独占打开目标那一臂的判词读的是**进程退出码**（`proc.returncode == 0` 就当绿）。探针把拒绝接住、照样
+  以 0 退出，所以这条必然误判。现在读调用自己那一格 `[STEP] ... ok=` 与它的 `status`：绿的时候要求
+  盘上字节等于参照，被拒的时候要求步骤具名、带系统错误码、点名 `renaming the temporary file into the
+  product`，并且那个被人按住的文件仍旧是空的——两支都还立得住。
+- 这个模块的窗口冷启预算 3 → **6**（`tests/window_ledger.py`）：它驱动的每一次导出现在都是会话导出，
+  一次会话导出一个窗口进程；数目是「族」而不是「一条判据一个窗口」——报告那一族两趟（缝开 / 缝关是两个
+  进程）、独占目标那一族两趟（参照一次 + 往被按住的文件里写一次）、两个进程抢一个相对目标那一族两趟。
+  实测就是 6，原来的理由行（「命令行烘焙那一段由 timeline_dump 备料，不起窗口」）随之改写。
+
+窄跑读数（都是 `--tier fast --no-build -j 4`，各自一趟）：
+
+- `--pattern 'test_63_export_baked_vmd*'` → `[RESULT] passed 8, failed 0, errored 0, skipped 0, unknown 0`
+- `--pattern 'test_68_export_progress*'` → `[RESULT] passed 11, failed 0, errored 0, skipped 0, unknown 0`
+- `--pattern 'test_70_atomic_bake_products*'` → `[RESULT] passed 6, failed 0, errored 0, skipped 0, unknown 0`
