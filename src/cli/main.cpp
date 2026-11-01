@@ -31,19 +31,40 @@ void print_exit_codes(std::ostream &os) {
     }
 }
 
+struct UsageRow {
+    const char *spelling;
+    const char *what;
+};
+
+const UsageRow *usage_rows(std::size_t *count) {
+    static const UsageRow kRows[] = {
+        {"--version", "print the tool version"},
+        {"--help", "this page: the command line's own gestures"},
+        {"python <script.py> [-- args...]", "run a script in a temporary session; its rc is this one"},
+        {"--python-info", "which CPython runtime this exe will use, and why"},
+        {"--api-json", "the registry as machine-readable JSON (reads it, runs nothing)"},
+        {"--data-dir", "where portable data goes (creates it), and why"},
+        {"--session start [--port <n>]", "start a background host; it prints the port and the pid"},
+        {"--session stop", "end the background host this data root published, and its file"},
+    };
+    *count = sizeof(kRows) / sizeof(kRows[0]);
+    return kRows;
+}
+
 void print_usage(std::ostream &os) {
+    std::size_t count = 0;
+    const UsageRow *rows = usage_rows(&count);
+    std::size_t width = 0;
+    for (std::size_t i = 0; i < count; ++i)
+        width = std::max(width, std::string(rows[i].spelling).size());
     os << "MikuMikuDream CLI\n"
           "\n"
-          "usage:\n"
-          "  mmdm --version                         print the tool version\n"
-          "  mmdm --help                            this page: the command line's own gestures\n"
-          "  mmdm python <script.py> [-- args...]   run a script in a temporary session; its rc is this one\n"
-          "  mmdm --python-info                     which CPython runtime this exe will use, and why\n"
-          "  mmdm --api-json                       the registry as machine-readable JSON (reads it, runs nothing)\n"
-          "  mmdm --data-dir                        where portable data goes (creates it), and why\n"
-          "  mmdm --session start [--port <n>]     start a background host; it prints the port and the pid\n"
-          "  mmdm --session stop                   end the background host this data root published, and its file\n"
-          "\n"
+          "usage:\n";
+    for (std::size_t i = 0; i < count; ++i) {
+        const std::string spelling = rows[i].spelling;
+        os << "  mmdm " << spelling << std::string(width - spelling.size() + 3, ' ') << rows[i].what << "\n";
+    }
+    os << "\n"
           "operators are not commands: a script is the way to one, and the module it imports has one entry,\n"
           "invoke_operator(name, **params).\n"
           "\n";
