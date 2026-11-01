@@ -305,16 +305,6 @@ std::string validate_params(const Operator &op, const Params &params) {
     return {};
 }
 
-bool there_is_no_headless_entry(const Operator &op, const Params &params) {
-    return !op.has_a_headless_answer() && validate_params(op, params).empty() &&
-           (!op.rules_of_the_call || op.rules_of_the_call(params).empty());
-}
-
-bool there_is_no_session_entry(const Operator &op, const Params &params) {
-    return !op.has_an_invoke_answer() && validate_params(op, params).empty() &&
-           (!op.rules_of_the_call || op.rules_of_the_call(params).empty());
-}
-
 namespace {
 
 std::string silent_answer_injection() {
@@ -544,28 +534,6 @@ CallStatus call_operator(const std::string &name, const Params &params, Operator
     }
     //  带着会改会话的那一半，就把借条上多出来的那一层交给它；只带只看的那一半，它连那一层的名字都没有。
     out = op->does ? op->does(params, context) : op->reads(params, context);
-    finish_the_answer(name, out);
-    return CallStatus::Ran;
-}
-
-CallStatus call_the_headless_operator(const std::string &name, const Params &params, OperatorResult &out,
-                                      std::string *problem) {
-    if (problem != nullptr)
-        problem->clear();
-    const Operator *op = nullptr;
-    std::string reason;
-    CallStatus status = the_gate(name, params, &op, &reason);
-    if (status == CallStatus::Ran && !op->has_a_headless_answer()) {
-        reason = no_implementation_here(name);
-        status = CallStatus::FlagScopeRefused;
-    }
-    if (status != CallStatus::Ran) {
-        out.refuse(reason);
-        if (problem != nullptr)
-            *problem = reason;
-        return status;
-    }
-    out = op->execute(params);
     finish_the_answer(name, out);
     return CallStatus::Ran;
 }

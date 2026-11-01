@@ -50,23 +50,23 @@ PythonModuleInit g_ui_module_init = nullptr;
 const std::vector<PythonEntryDecl> *g_ui_module_entries = nullptr;
 const std::vector<PythonRefusalDecl> *g_ui_module_refusals = nullptr;
 
-const char kModuleDoc[] = "mmdm: headless access to MikuMikuDream operators.\n"
+const char kModuleDoc[] = "mmdm: the session-side entry to MikuMikuDream operators.\n"
                           "\n"
-                          "execute_operator(name, **params) -> dict{'operator', 'ok', 'log'}\n"
-                          "  Runs an operator with pure parameters (the same code path the CLI uses).\n"
-                          "  A parameter's value is taken as the type its declaration names (the same\n"
-                          "  declaration the CLI reads; --api-json reports it per parameter: text /\n"
-                          "  integer / number / switch / integers / numbers). A str is the canonical\n"
-                          "  spelling of that type, and a native value of a kind that type takes is\n"
-                          "  written out for it (a bool for a switch is on/off, a list of numbers for a\n"
-                          "  comma separated one); a value of any other kind is REFUSED by name\n"
-                          "  (InvalidParamsError, rc=2) instead of being str()ed into the parameter.\n"
-                          "  Raises TypeError/KeyError for a bad call, RuntimeError when the operator\n"
-                          "  reports failure; the RuntimeError carries the result dict in .result.\n"
-                          "  REFUSALS (nothing was done) are subclasses carrying .exit_code == the\n"
-                          "  CLI's rc for that same refusal, with str(exc) being the very [FAIL] line\n"
-                          "  the CLI prints and .result the same ok=false dict; uncaught, they also\n"
-                          "  exit the batch process with that code:\n"
+                          "invoke_operator(name, **params) -> dict{'operator', 'ok', 'log'}\n"
+                          "  Runs one operator on the session this front end holds (a script run by\n"
+                          "  'mmdm python' gets a temporary session of its own). A parameter's value is\n"
+                          "  taken as the type its declaration names (--api-json reports it per parameter:\n"
+                          "  text / integer / number / switch / integers / numbers). A str is the\n"
+                          "  canonical spelling of that type, and a native value of a kind that type\n"
+                          "  takes is written out for it (a bool for a switch is on/off, a list of\n"
+                          "  numbers for a comma separated one); a value of any other kind is REFUSED by\n"
+                          "  name (InvalidParamsError, rc=2) instead of being str()ed into the\n"
+                          "  parameter. Raises TypeError/KeyError for a bad call, RuntimeError when the\n"
+                          "  operator reports failure; the RuntimeError carries the result dict in\n"
+                          "  .result. REFUSALS (nothing was done) are subclasses carrying .exit_code ==\n"
+                          "  the CLI's rc for that same refusal, with str(exc) being the very [FAIL] line\n"
+                          "  the front end writes and .result the same ok=false dict; uncaught, they\n"
+                          "  also exit the script with that code:\n"
                           "    FlagScopeError          (RuntimeError) the operator does NOT accept this\n"
                           "                            flag combination (rc=2; core/flag_scope.h)\n"
                           "    InvalidParamsError   (KeyError)     validate_params refused the call\n"
@@ -74,15 +74,7 @@ const char kModuleDoc[] = "mmdm: headless access to MikuMikuDream operators.\n"
                           "    UnknownOperatorError (KeyError)     no operator has that name (rc=2)\n"
                           "    ContextRefusedError  (RuntimeError) the operator's own rule refused this\n"
                           "                            call before anything ran (rc=2), or the run itself\n"
-                          "                            refused: it ran and its answer says nothing was done\n"
-                          "invoke_operator(name, **params) -> dict\n"
-                          "  Runs the INTERACTIVE entry of an operator on this front end's context:\n"
-                          "  the execution path is a parameter of the call (invoke here, execute\n"
-                          "  otherwise) and the operator's own rule is asked BEFORE anything runs. A\n"
-                          "  rule that says no comes back as ContextRefusedError (rc=2) with the\n"
-                          "  operator's one named reason, and nothing is executed. The same class and\n"
-                          "  the same code come back when the run itself refused: it ran, its own answer\n"
-                          "  says nothing was done, and str(exc) is that answer's one named line.\n";
+                          "                            refused: it ran and its answer says nothing was done\n";
 
 const char kRefusalTypes[] =
     "class FlagScopeError(RuntimeError):\n"
@@ -377,58 +369,6 @@ void raise_refusal(PyObject *type, const std::string &name, const OperatorResult
     Py_XDECREF(dict);
 }
 
-PyObject *run_operator_from_python(PyObject *args, PyObject *kwargs) {
-    if (PyTuple_Size(args) != 1 || !PyUnicode_Check(PyTuple_GetItem(args, 0))) {
-        PyErr_SetString(PyExc_TypeError, "execute_operator(name, **params): name must be the only positional str");
-        return nullptr;
-    }
-    const char *name = PyUnicode_AsUTF8(PyTuple_GetItem(args, 0));
-    if (name == nullptr)
-        return nullptr;
-
-    Params params;
-    if (!params_from_kwargs(name, kwargs, params))
-        return nullptr;
-
-    const Operator *the_operator = Registry::instance().find(name);
-    if (the_operator != nullptr && there_is_no_headless_entry(*the_operator, params)) {
-        PyErr_Format(PyExc_RuntimeError, "operator '%s' has no headless execute()", name);
-        return nullptr;
-    }
-
-    OperatorResult result;
-    std::string problem;
-    switch (const CallStatus status = call_the_headless_operator(name, params, result, &problem); status) {
-    case CallStatus::UnknownOperator:
-        raise_refusal(g_unknown_operator_error, name, result);
-        return nullptr;
-    case CallStatus::InvalidParams:
-        raise_refusal(g_invalid_params_error, name, result);
-        return nullptr;
-    case CallStatus::FlagScopeRefused:
-        raise_refusal(g_flag_scope_error, name, result);
-        return nullptr;
-    case CallStatus::ContextRefused:
-        raise_refusal(g_context_refused_error, name, result);
-        return nullptr;
-    case CallStatus::Ran:
-        break;
-    }
-    if (result.refused) {
-        raise_refusal(g_context_refused_error, name, result);
-        return nullptr;
-    }
-    if (!result.ok) {
-        raise_operator_failure(name, result);
-        return nullptr;
-    }
-    return make_result_dict(name, result, true);
-}
-
-PyObject *py_execute_operator(PyObject *, PyObject *args, PyObject *kwargs) {
-    return run_operator_from_python(args, kwargs);
-}
-
 PyObject *py_invoke_operator(PyObject *, PyObject *args, PyObject *kwargs) {
     if (PyTuple_Size(args) != 1 || !PyUnicode_Check(PyTuple_GetItem(args, 0))) {
         PyErr_SetString(PyExc_TypeError, "invoke_operator(name, **params): name must be the only positional str");
@@ -458,11 +398,6 @@ PyObject *py_invoke_operator(PyObject *, PyObject *args, PyObject *kwargs) {
                      "operator '%s': refusing: this front end holds no session at all, and an operator is a"
                      " session's operation; nothing was done",
                      name);
-        return nullptr;
-    }
-    if (the_operator != nullptr && there_is_no_session_entry(*the_operator, params)) {
-        PyErr_Format(PyExc_RuntimeError,
-                     "operator '%s' has no interactive entry: this front end offers execute only for it", name);
         return nullptr;
     }
     {
@@ -499,10 +434,8 @@ PyObject *py_invoke_operator(PyObject *, PyObject *args, PyObject *kwargs) {
 }
 
 PyMethodDef kMethods[] = {
-    {"execute_operator", reinterpret_cast<PyCFunction>(reinterpret_cast<void (*)()>(py_execute_operator)),
-     METH_VARARGS | METH_KEYWORDS, "execute_operator(name, **params) -> dict"},
     {"invoke_operator", reinterpret_cast<PyCFunction>(reinterpret_cast<void (*)()>(py_invoke_operator)),
-     METH_VARARGS | METH_KEYWORDS, "invoke_operator(name, **params) -> dict (interactive only)"},
+     METH_VARARGS | METH_KEYWORDS, "invoke_operator(name, **params) -> dict"},
     {nullptr, nullptr, 0, nullptr},
 };
 
@@ -578,10 +511,10 @@ const char *python_module_name() { return "mmdm"; }
 
 const std::vector<PythonEntryDecl> &python_module_entries() {
     static const std::vector<PythonEntryDecl> table = {
-        {"execute_operator", false, "run one operator with pure parameters (the same entry the command line uses)"},
         {"invoke_operator", true,
-         "run one operator's interactive entry on the host's session; which parameters this way honours"
-         " and whether the context is enough are both settled before anything runs"},
+         "run one operator on the session this front end holds (a script run by 'mmdm python' gets a temporary"
+         " session of its own); which parameters it honours and whether the session is enough are both settled"
+         " before anything runs"},
     };
     return table;
 }

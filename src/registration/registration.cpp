@@ -13,7 +13,6 @@
 #include "fixtures/operator_list.h"
 #include "operators/interface_layer_operators.h"
 #include "render/operator_list.h"
-#include "runtime/operator_list.h"
 #include "session/operator_list.h"
 
 namespace mmdm {
@@ -27,11 +26,11 @@ void check_the_installed_declaration(const Operator &op, std::vector<std::string
         problems.push_back(op.name + ": it carries both halves of an answer (one that reads the session and one that"
                                      " changes it), and one name is one operator with one of the two)");
     }
-    const int implementations = (op.execute ? 1 : 0) + (op.reads ? 1 : 0) + (op.does ? 1 : 0);
+    const int implementations = (op.reads ? 1 : 0) + (op.does ? 1 : 0);
     if (implementations != 1) {
         problems.push_back(op.name + ": it carries " + std::to_string(implementations) +
-                           " implementation(s), and one name carries exactly one (the headless one, the one that"
-                           " reads the session, or the one that changes it)");
+                           " implementation(s), and one name carries exactly one (the one that reads the session, or"
+                           " the one that changes it)");
     }
 }
 
@@ -80,7 +79,7 @@ std::vector<std::string> install_the_lists_once() {
 const std::vector<OperatorModule> &operator_modules() {
     static const std::vector<OperatorModule> table = {
         {"eval", eval_operators},     {"fixtures", fixtures_operators}, {"interface", interface_layer_operators},
-        {"render", render_operators}, {"runtime", runtime_operators},   {"session", session_operators},
+        {"render", render_operators}, {"session", session_operators},
     };
     return table;
 }

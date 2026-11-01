@@ -1,0 +1,49 @@
+#include "cli/temporary_session.h"
+
+#include <iostream>
+#include <string>
+#include <vector>
+
+#include "cli/embedded_python.h"
+#include "control/host_session_access.h"
+#include "operators/registry.h"
+#include "session/app_session.h"
+
+namespace mmdm {
+namespace {
+
+const char *const kTemporarySessionSurface = "script";
+
+}
+
+int run_a_script_in_a_temporary_session(const std::vector<std::string> &args) {
+    if (args.empty()) {
+        std::cerr << log_line(LogLevel::Fail, "mmdm python needs a script path: mmdm python <script.py> [-- args...]")
+                  << "\n";
+        return exit_code_refused();
+    }
+    const std::string script = args.front();
+    std::size_t from = 1;
+    if (from < args.size()) {
+        if (args[from] != "--") {
+            std::cerr << log_line(LogLevel::Fail,
+                                  "mmdm python: '" + args[from] +
+                                      "' is not an argument of this gesture; a script's own arguments go after '--'")
+                      << "\n";
+            return exit_code_refused();
+        }
+        ++from;
+    }
+    const std::vector<std::string> script_args(
+        args.begin() + static_cast<std::vector<std::string>::difference_type>(from), args.end());
+
+    gui::AppSession session;
+    session.use_the_surface(std::string(kTemporarySessionSurface));
+    HostSessionAccess access(session);
+    set_session_access(&access);
+    const int code = run_python_script(script, script_args);
+    clear_session_access();
+    return code;
+}
+
+}

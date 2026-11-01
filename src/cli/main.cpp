@@ -1,12 +1,13 @@
 #include "cli/api_json.h"
 #include "cli/embedded_python.h"
 #include "cli/session_host.h"
+#include "cli/temporary_session.h"
+#include "core/env.h"
 #include "core/file_ops.h"
-#include "core/switch.h"
 #include "operators/registry.h"
 #include "registration/registration.h"
 #include "runtime/data_dirs.h"
-#include "core/env.h"
+#include "runtime/version_text.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -17,46 +18,6 @@
 #include <vector>
 
 namespace {
-
-void print_param_list(std::ostream &os, const mmdm::Operator &op, const std::string &indent) {
-    std::vector<std::string> tokens;
-    tokens.reserve(op.params.size());
-    std::size_t width = 0;
-    std::size_t kind_width = 0;
-    for (const auto &p : op.params) {
-        std::string token = "--" + p.name + " <value>";
-        width = std::max(width, token.size());
-        kind_width = std::max(kind_width, std::string(mmdm::param_type_name(p.type)).size());
-        tokens.push_back(std::move(token));
-    }
-    for (std::size_t i = 0; i < op.params.size(); ++i) {
-        const mmdm::OperatorParam &p = op.params[i];
-        const std::string kind = mmdm::param_type_name(p.type);
-        os << indent << tokens[i] << std::string(width - tokens[i].size() + 2, ' ')
-           << (p.required ? "required" : "optional") << "  " << kind << std::string(kind_width - kind.size() + 2, ' ');
-        if (!p.help.empty())
-            os << p.help;
-        os << "\n";
-    }
-}
-
-void print_operator_help(std::ostream &os, const mmdm::Operator &op) {
-    os << op.name << ": " << op.summary << "\n";
-    os << "\nusage:\n  mmdm " << op.name;
-    for (const auto &p : op.params) {
-        if (p.required) {
-            os << " --" << p.name << " <value>";
-        } else {
-            os << " [--" << p.name << " <value>]";
-        }
-    }
-    os << "\n\nparams:\n";
-    if (op.params.empty()) {
-        os << "  (none)\n";
-        return;
-    }
-    print_param_list(os, op, "  ");
-}
 
 void print_exit_codes(std::ostream &os) {
     const std::vector<mmdm::ExitCodeDecl> &rows = mmdm::exit_code_decls();
@@ -74,88 +35,19 @@ void print_usage(std::ostream &os) {
     os << "MikuMikuDream CLI\n"
           "\n"
           "usage:\n"
-          "  mmdm --version                        print the tool version\n"
-          "  mmdm --help                           list the operators, one line each\n"
-          "  mmdm --help <operator>                one operator's parameters in full\n"
-          "  mmdm <operator> --help                same as 'mmdm --help <operator>'\n"
-          "  mmdm <operator> [--key value ...]     run an operator\n"
-          "  mmdm -b --python script.py [-- args]  batch mode: run a script with the embedded CPython\n"
-          "  mmdm --python-info                    which CPython runtime this exe will use, and why\n"
-          "  mmdm --api-json                      the registry as machine-readable JSON (reads it, runs nothing)\n"
-          "  mmdm --data-dir                       where portable data goes (creates it), and why\n"
-          "  mmdm --session start [--port <n>]    start a background host; it prints the port and the pid\n"
-          "  mmdm --session stop                  end the background host this data root published, and its file\n"
+          "  mmdm --version                         print the tool version\n"
+          "  mmdm --help                            this page: the command line's own gestures\n"
+          "  mmdm python <script.py> [-- args...]   run a script in a temporary session; its rc is this one\n"
+          "  mmdm --python-info                     which CPython runtime this exe will use, and why\n"
+          "  mmdm --api-json                       the registry as machine-readable JSON (reads it, runs nothing)\n"
+          "  mmdm --data-dir                        where portable data goes (creates it), and why\n"
+          "  mmdm --session start [--port <n>]     start a background host; it prints the port and the pid\n"
+          "  mmdm --session stop                   end the background host this data root published, and its file\n"
           "\n"
-          "(--help only reads the operator registry; it never executes an operator)\n"
+          "operators are not commands: a script is the way to one, and the module it imports has one entry,\n"
+          "invoke_operator(name, **params).\n"
           "\n";
     print_exit_codes(os);
-    os << "\n"
-          "operators:\n";
-    const auto &registry = mmdm::Registry::instance();
-    for (const auto &name : registry.names()) {
-        const mmdm::Operator *op = registry.find(name);
-        if (op->declaration.visibility != mmdm::OperatorVisibility::Visible)
-            continue;
-        os << "  " << name << "\n        " << op->summary << "\n";
-    }
-}
-
-bool parse_params(const std::vector<std::string> &args, std::size_t from, const mmdm::Operator *op, mmdm::Params &out,
-                  std::string &err) {
-    for (std::size_t i = from; i < args.size(); ++i) {
-        const std::string &token = args[i];
-        if (token.size() < 3 || token.compare(0, 2, "--") != 0) {
-            err = "expected --key value, got: " + token;
-            return false;
-        }
-        std::string key = token.substr(2);
-        std::string value;
-        bool value_in_token = false;
-        const std::size_t eq = key.find('=');
-        if (eq != std::string::npos) {
-            value = key.substr(eq + 1);
-            key = key.substr(0, eq);
-            value_in_token = true;
-        }
-        if (key.empty()) {
-            err = "empty parameter name";
-            return false;
-        }
-        bool a_switch = false;
-        bool repeatable = false;
-        if (op != nullptr) {
-            for (const mmdm::OperatorParam &param : op->params) {
-                if (param.name != key)
-                    continue;
-                a_switch = param.type == mmdm::ParamType::Switch;
-                repeatable = param.repeatable;
-            }
-        }
-        if (!value_in_token) {
-            const bool next_token_is_a_value = i + 1 < args.size() && args[i + 1].compare(0, 2, "--") != 0;
-            if (next_token_is_a_value) {
-                value = args[++i];
-            } else if (a_switch) {
-                value = mmdm::switch_canonical_text(mmdm::Switch::On);
-            } else {
-                err = "missing value for --" + key;
-                return false;
-            }
-        }
-        const auto previous = out.find(key);
-        if (previous != out.end()) {
-            if (!repeatable) {
-                err = "duplicate parameter --" + key;
-                return false;
-            }
-            if (!previous->second.empty())
-                previous->second += "\n";
-            previous->second += value;
-            continue;
-        }
-        out[key] = value;
-    }
-    return true;
 }
 
 bool the_answer_went_out(std::string *why) {
@@ -173,77 +65,10 @@ bool the_answer_went_out(std::string *why) {
 // 这一行是 int 变回退出状态的唯一一处：本文件其余的返回路径只有那四个值。
 mmdm::ExitCode the_status_answered_elsewhere(int code) { return static_cast<mmdm::ExitCode>(code); }
 
-const char *const kAnswerFaultEnv = "MMDM_OPERATOR_ANSWER_FAULT";
-
-mmdm::ExitCode run_operator_command(const std::string &name, const mmdm::Params &params) {
-    const mmdm::Operator *named = mmdm::Registry::instance().find(name);
-    if (named != nullptr && mmdm::there_is_no_headless_entry(*named, params)) {
-        std::cerr << mmdm::log_line(mmdm::LogLevel::Fail,
-                                    "operator '" + name +
-                                        "' has no entry on this front end: it runs through a session, and this"
-                                        " command line carries none")
-                  << "\n";
-        return mmdm::exit_code_no_entry();
-    }
-    mmdm::OperatorResult result;
-    const mmdm::CallStatus status = mmdm::call_the_headless_operator(name, params, result);
-    switch (status) {
-    case mmdm::CallStatus::UnknownOperator:
-        for (const auto &line : result.log)
-            std::cerr << line << "\n";
-        std::cerr << mmdm::log_line(mmdm::LogLevel::Info, "run 'mmdm --help' to list operators") << "\n";
-        break;
-    case mmdm::CallStatus::InvalidParams:
-    case mmdm::CallStatus::FlagScopeRefused:
-    case mmdm::CallStatus::ContextRefused:
-        for (const auto &line : result.log)
-            std::cerr << line << "\n";
-        break;
-    case mmdm::CallStatus::Ran:
-        if (result.refused) {
-            for (const auto &line : result.log)
-                std::cerr << line << "\n";
-        }
-        break;
-    }
-    if (status == mmdm::CallStatus::Ran && !result.refused) {
-        const char *fault = mmdm::environment(kAnswerFaultEnv);
-        const std::string fault_value = (fault != nullptr) ? std::string(fault) : std::string();
-        if (fault_value == "drop")
-            std::cout.setstate(std::ios_base::badbit);
-        const std::size_t last = result.log.empty() ? 0 : result.log.size() - 1;
-        for (std::size_t i = 0; i < last; i++)
-            std::cout << result.log[i] << "\n";
-        std::string why;
-        if (!the_answer_went_out(&why)) {
-            std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "operator '" + name +
-                                                                  "': the answer could not be written to stdout (" +
-                                                                  why + "); it ran, so nothing is undone")
-                      << "\n";
-            std::cerr.flush();
-            return mmdm::exit_code_refused();
-        }
-        if (fault_value == "drop-late")
-            std::cout.setstate(std::ios_base::badbit);
-        if (!result.log.empty())
-            std::cout << result.log[last] << "\n";
-        if (!the_answer_went_out(&why)) {
-            std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "operator '" + name +
-                                                                  "': the answer's last line could not be written to"
-                                                                  " stdout (" +
-                                                                  why + "); it ran, so nothing is undone")
-                      << "\n";
-            std::cerr.flush();
-            return mmdm::exit_code_refused();
-        }
-    }
-    return mmdm::exit_code_for(status, result);
-}
-
 // 帮助页与算子的答案同形：写完要确认它真的送出去了；送不出去就按拒绝收（rc=2）并点名，
 // 不交出「rc=0 + 空页」。那道窗（fault=drop）只开窗口：不改答案、产物字节与退出码。
 template <typename Render> mmdm::ExitCode answer_the_help_page(Render render) {
-    const char *fault = mmdm::environment(kAnswerFaultEnv);
+    const char *fault = mmdm::environment("MMDM_OPERATOR_ANSWER_FAULT");
     if (fault != nullptr && std::string(fault) == "drop")
         std::cout.setstate(std::ios_base::badbit);
     render();
@@ -256,37 +81,6 @@ template <typename Render> mmdm::ExitCode answer_the_help_page(Render render) {
         return mmdm::exit_code_refused();
     }
     return mmdm::exit_code_judged(true);
-}
-
-}
-
-mmdm::ExitCode run_batch(const std::vector<std::string> &args) {
-    std::string script;
-    std::vector<std::string> script_args;
-    std::size_t i = 1;
-    for (; i < args.size(); ++i) {
-        if (args[i] == "--") {
-            ++i;
-            break;
-        }
-        if (args[i] == "--python") {
-            if (i + 1 >= args.size()) {
-                std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "--python needs a script path") << "\n";
-                return mmdm::exit_code_refused();
-            }
-            script = args[++i];
-        } else {
-            std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "unknown option for -b: " + args[i]) << "\n";
-            return mmdm::exit_code_refused();
-        }
-    }
-    for (; i < args.size(); ++i)
-        script_args.push_back(args[i]);
-    if (script.empty()) {
-        std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "-b requires --python <script.py>") << "\n";
-        return mmdm::exit_code_refused();
-    }
-    return the_status_answered_elsewhere(mmdm::run_python_script(script, script_args));
 }
 
 mmdm::ExitCode run_data_dir_command() {
@@ -332,27 +126,50 @@ mmdm::ExitCode run_data_dir_command() {
     return mmdm::exit_code_judged(true);
 }
 
+// 旧拼法留在这一处只为说清"它没有了、换哪条路"：把它当拼错的参数，来的人会去查 --help 找一个仍然不存在的开关。
+mmdm::ExitCode the_old_script_spelling(const std::string &first) {
+    const std::string gone = first == "--python" ? std::string("'--python <script.py>'") : "'-b --python <script.py>'";
+    std::cerr << mmdm::log_line(mmdm::LogLevel::Fail,
+                                gone + " is gone: a script runs as 'mmdm python <script.py> [-- args...]'")
+              << "\n";
+    return mmdm::exit_code_refused();
+}
+
+mmdm::ExitCode no_such_command(const std::string &first) {
+    std::cerr << mmdm::log_line(mmdm::LogLevel::Fail,
+                                "there is no command named '" + first + "', and no operator with that name either")
+              << "\n";
+    std::cerr << mmdm::log_line(mmdm::LogLevel::Info, "run 'mmdm --help' to list this command line's own gestures")
+              << "\n";
+    return mmdm::exit_code_refused();
+}
+
+// no_entry 的含义是「这个名字是算子，不是命令行的命令」：脚本是够得到算子的那条路，所以这一句要说出它。
+mmdm::ExitCode an_operator_is_not_a_command(const std::string &name) {
+    std::cerr << mmdm::log_line(mmdm::LogLevel::Fail,
+                                "'" + name +
+                                    "' is an operator, not one of this command line's gestures: run it in a"
+                                    " script ('mmdm python <script.py>', where mmdm.invoke_operator reaches it)")
+              << "\n";
+    return mmdm::exit_code_no_entry();
+}
+
+}
+
 mmdm::ExitCode run_the_command_line(const std::vector<std::string> &args) {
     if (args.empty()) {
         return answer_the_help_page([]() { print_usage(std::cout); });
     }
     const std::string &first = args[0];
     if (first == "--help" || first == "-h" || first == "help") {
-        if (args.size() > 2) {
+        if (args.size() != 1) {
             std::cerr << mmdm::log_line(mmdm::LogLevel::Fail,
-                                        "unexpected argument after '" + first + " " + args[1] + "': " + args[2] +
-                                            " (--help takes at most one operator name; an extra argument would be "
-                                            "silently ignored, so it is rejected)")
+                                        "'" + first +
+                                            "' takes no arguments: this command line lists its own gestures,"
+                                            " and an operator's page is not one of them (its declaration is in"
+                                            " --api-json)")
                       << "\n";
             return mmdm::exit_code_refused();
-        }
-        if (args.size() >= 2) {
-            const mmdm::Operator *op = mmdm::Registry::instance().find(args[1]);
-            if (op == nullptr) {
-                std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "unknown operator: " + args[1]) << "\n";
-                return mmdm::exit_code_refused();
-            }
-            return answer_the_help_page([op]() { print_operator_help(std::cout, *op); });
         }
         return answer_the_help_page([]() { print_usage(std::cout); });
     }
@@ -361,7 +178,14 @@ mmdm::ExitCode run_the_command_line(const std::vector<std::string> &args) {
             std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "--version takes no arguments") << "\n";
             return mmdm::exit_code_refused();
         }
-        return run_operator_command("version", mmdm::Params{});
+        return answer_the_help_page([]() {
+            for (const std::string &line : mmdm::version_lines())
+                std::cout << line << "\n";
+        });
+    }
+    if (first == "python") {
+        return the_status_answered_elsewhere(
+            mmdm::run_a_script_in_a_temporary_session(std::vector<std::string>(args.begin() + 1, args.end())));
     }
     if (first == "--api-json") {
         if (args.size() != 1) {
@@ -390,25 +214,17 @@ mmdm::ExitCode run_the_command_line(const std::vector<std::string> &args) {
         return the_status_answered_elsewhere(
             mmdm::run_session_gesture(std::vector<std::string>(args.begin() + 1, args.end())));
     }
-    if (first == "-b" || first == "--batch") {
-        return run_batch(args);
+    if (first == "-b" || first == "--batch" || first == "--python") {
+        return the_old_script_spelling(first);
     }
     if (!first.empty() && first[0] == '-') {
         std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "unknown global option: " + first) << "\n";
         return mmdm::exit_code_refused();
     }
-    if (args.size() == 2 && (args[1] == "--help" || args[1] == "-h")) {
-        if (const mmdm::Operator *op = mmdm::Registry::instance().find(first); op != nullptr) {
-            return answer_the_help_page([op]() { print_operator_help(std::cout, *op); });
-        }
+    if (mmdm::Registry::instance().find(first) != nullptr) {
+        return an_operator_is_not_a_command(first);
     }
-    mmdm::Params params;
-    std::string err;
-    if (!parse_params(args, 1, mmdm::Registry::instance().find(first), params, err)) {
-        std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, err) << "\n";
-        return mmdm::exit_code_refused();
-    }
-    return run_operator_command(first, params);
+    return no_such_command(first);
 }
 
 int main(int argc, char **argv) {

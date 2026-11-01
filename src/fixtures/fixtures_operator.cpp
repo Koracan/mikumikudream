@@ -2,6 +2,7 @@
 
 #include "core/app_paths.h"
 #include "fixtures/dsl/spec_write.h"
+#include "operators/interaction_context.h"
 
 #include <string>
 
@@ -16,7 +17,7 @@ Operator make_generate_fixtures_operator() {
                  OperatorParam{"spec-dir", false,
                                "directory of .spec files (default: <exe dir>/fixtures/specs, next to the executable)",
                                "", ParamType::Text}};
-    op.execute = [](const Params &params) -> OperatorResult {
+    op.reads = [](const Params &params, ReadingContext &) -> OperatorResult {
         OperatorResult result;
         const std::string output_dir = params.at("output-dir");
         const auto named = params.find("spec-dir");
