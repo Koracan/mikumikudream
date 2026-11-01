@@ -949,6 +949,10 @@ void MainWindow::hand_over_session_scene(ViewportScene &&next, HandOverBy by) {
     //   被驱动的那一条数的是"换了一批字节"，不是"又喊了一声"：窗口手里已经是这一批，就不再交第二遍、也不数。
     //   一次调用里读画面的人先交过一次，收尾的跟上走的就是这一条，于是同一批字节不会交两次。
     const bool the_window_holds_it = the_window_already_holds(next);
+    //   display switches are not part of those bytes: they are handed over every time, even when the batch is the one
+    //   the window already holds.
+    if (viewport_ != nullptr)
+        viewport_->set_display_options(session_.display_options());
     switch (by) {
     case HandOverBy::Driven:
         if (the_window_holds_it)
@@ -963,8 +967,6 @@ void MainWindow::hand_over_session_scene(ViewportScene &&next, HandOverBy by) {
         break;
     }
     if (viewport_ != nullptr) {
-        //   显示开关随每次交画面一起交下去：会话是唯一来源，控件不自己留一份。
-        viewport_->set_display_options(session_.display_options());
         // set_scene 会标脏，下一次 render 按身份重建该重建的那几族缓冲（顶点流那一族看批次身份）。
 
         if (!the_window_holds_it || viewport_->scene_dirty()) {
