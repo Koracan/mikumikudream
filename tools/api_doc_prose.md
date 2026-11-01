@@ -33,8 +33,8 @@ line takes, and it needs no execution context, so it works in either program thi
 ships. The operator's name is the only positional argument and every parameter is a keyword
 argument, spelled exactly as that operator's own section below spells it (the parameter table
 there, without the two leading dashes). A name that carries a dash therefore goes through a
-dictionary: the parameter abc_selftest declares as --expected-file is passed as
-**{"expected-file": "expected.json"}**. Each value is taken as the type that declaration
+dictionary: a parameter declared as --output-dir is passed as
+**{"output-dir": "build/fixtures"}**. Each value is taken as the type that declaration
 names: a str is that type's own spelling, and a native value of a kind the type takes is written
 out for it (a bool for a switch is on/off, a list of numbers for a comma separated one), while a
 value of any other kind is refused by name (InvalidParamsError) instead of being str()ed into
@@ -48,9 +48,8 @@ carrying that same dict in .result.
 ```python
 import mmdm
 
-# the name is the only positional argument; substeps is one of the parameters
-# physics_selftest declares, and an integer there is passed as one
-print(mmdm.execute_operator("physics_selftest", substeps=1)["ok"])
+# the name is the only positional argument, and this path needs no session at all
+print(mmdm.execute_operator("version")["ok"])
 ```
 
 ### invoke_operator
