@@ -4,7 +4,6 @@
 # -*- coding: utf-8 -*-
 import json
 import os
-import subprocess
 import sys
 import unittest
 
@@ -68,12 +67,11 @@ def read_answers():
     """同一支器械用 --answers 只打那几份文档：判据读的是产品自己那几份 JSON。"""
     if not os.path.isfile(UNIT):
         raise AssertionError("%s was not built (%s)" % (UNIT, UNIT_HINT))
-    proc = subprocess.run([UNIT, "--" + ANSWERS], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", cwd=ROOT)
-    if proc.returncode != 0:
+    returncode, stdout, stderr = instrument.capture([UNIT, "--" + ANSWERS], cwd=ROOT)
+    if returncode != 0:
         raise AssertionError("the instrument printed no answers (rc=%d): %s"
-                             % (proc.returncode, fold(proc.stdout + proc.stderr)))
-    return printed_texts(proc.stdout)
+                             % (returncode, fold(stdout + stderr)))
+    return printed_texts(stdout)
 
 
 def declared_cells(reading):

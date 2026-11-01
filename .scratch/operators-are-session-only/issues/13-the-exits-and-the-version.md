@@ -90,3 +90,13 @@
 - 「模块入口表那一栏的表头」票面没点名，但它是唯一还把 "execution context" 写进随包文本的地方；改的只是措辞，判据与出口那一格都没动。
 - 与票 12 重叠、我改过的文件：`tools/api_doc.py`、`tools/api_doc_internal.py`、`tools/api_doc_prose.md`、`tools/api_doc_internal_prose.md`（只动文案与「四格」那一面；`tools/prose_forms.py` 我一个字节没动，限定名那一面留给票 12）。
 - 边界外、这一票没动但需要有人处置：`docs/adr/0001-physics-purpose-and-start.md` 第 9 行仍写 `bake --start 10`（那个入口 01 已退场）；`profiles/README.md` 第 1 行标题与正文里还有「票 05 拥有」「票 09 的 oracle」这类票号（不属于 `physics_selftest` 那一句）；`docs/build/portable.md` 两处 `--window-probe` 是判据面（写成「旧的形态被具名拒绝」），不是承诺，留着。
+
+### 收尾整档里浮出来的一行（`test_210` 把 `SESSIONDECL` 读成 `SESSIONDE`）
+
+- 整档那一趟（main `6e5e8b95`，`build/test-results/20261101T220619Z-full-j14.txt`）：`[RUN] tier=full jobs=14 elapsed=325.8s cases=1226 pass=1219 fail=3 error=4`，4 条 error 全出自 `test_210_the_status_line_and_the_star.TheStatusLineNamesItsCellsTest.setUpClass` 的 `read_declared_cells()` → `instrument.read(build/session_state_shape_test.exe)`，判词是 `this reader reads the tags … and this line starts with 'SESSIONDE': 'SESSIONDE'`。
+- 抓到的原始字节：本树里用 14 路并发循环跑同一条读法（约 1600 次里 1 次）复现到同一件事，并留下了那一份 stdout —— `rc=0`、8296 字节、末尾是半行 `SESSIONDE`；完整的一份是 11007 字节 / 125 行，而它自己的头一行写着 `INSTRUMENT version=1 lines=124`。也就是说器械以 0 退出、自报「这次 124 行」，判据只拿到 104 行多一点。
+- 三处都查过，没有一处按字节或按列宽截断：`tests/test_123_session_state_shape.cpp` 的 `add_row` 拼出整行、`std::printf("%s\n", …)` 一次写一整行；`tests/instrument_self_report.py` 的 `read` 只是 `subprocess.run(capture_output=True)`；`parse` 按 `splitlines()` 切。被切的恰好是标签，于是看起来像「格数不对」，实际是取读数的那条路丢了字节：机器忙的时候管道的一次写只落了一半，而进程照样 0 退出。这与产品无关，也与这一票改的 `SESSIONDECL` 格数无关（那一行只是恰好被切在标签中间）。
+- 改成什么（不是重试）：`tests/instrument_self_report.py` 加 `capture(argv, cwd, env)`，把器械的两路输出收进临时文件再读回来；`read()` 与 `tests/test_123_session_state_shape.py` 的 `read_answers()` 都走它 —— 管道不再是读数的现场，读到的就是它写下的那一份字节。另外 `parse()` 先把「头一行说有几行」与「到手几行」对上，再逐行认标签：少了一截的读数现在说 `came up short`（说 124 行、到了几行），不再被误报成「有一行标签不认识」。
+- 读数：`-j 14` 与 `-j 1` 各一趟 `--pattern 'test_210*'` 都是 `passed 7 / failed 0 / errored 0`（`20261101T222509Z-pattern-j14.txt` / `20261101T222529Z-pattern-j1.txt`）；14 路并发 60 秒约 3070 次读新读法，0 次短读数；读这支器械的那几族窄跑 `test_12*|14*|176*|210*|265*|320*|335*|351*` → `passed 128 / 0 / 0`；收尾快档 `20261101T223134Z-fast-j7` → `[RESULT] passed 1098, failed 0, errored 0, skipped 0, unknown 0`。
+- 边界外但同形：`tests/` 里还有一百多处 `capture_output=True` 的直读（同一条运输方式）。这一次只改了共享的器械读数与它的一个同源读者；别处若丢字节，表现会是「JSON 解析不了」而不是这里这种「标签被切」，要不要一起换形状是另一件事。
+
