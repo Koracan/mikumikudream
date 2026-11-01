@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** done
+**Status:** claimed
 
 - [x] 从菜单按播放之后，播放中落笔与播放中起手势都被拒绝，判词点名"正在播放"，不是悄悄不动
 - [x] 空格开播与菜单开播之后会话那一格读数相同（不再有一处只在空格键那条路上刷新）
