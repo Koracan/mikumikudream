@@ -21,7 +21,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 SPECS = os.path.join(ROOT, "fixtures", "specs")
-TMP = tmp_root.tmp_dir("t27")
+TMP = tmp_root.tmp_dir("t27-invalid-params")
 
 CHAIN = "hip,knee"
 END = "ankle"

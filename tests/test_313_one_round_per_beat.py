@@ -32,16 +32,19 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 from test_311_the_parallel_arms_hand_over_the_same_bytes import (  # noqa: E402 —— 两臂与样机的唯一一份实现
     FRAMES, PARALLEL_ENV, SERIAL_ENV, a_run, fold, whole)
 
+import tmp_root  # noqa: E402 —— 临时文件的唯一落点
+
+TMP = tmp_root.tmp_dir("t311-parallel-arms-313")
 SCALE = "small"
 MODELS = 2
 
 
 def with_skin():
-    return a_run(SCALE, "t311-small-parallel", PARALLEL_ENV)
+    return a_run(TMP, SCALE, "t311-small-parallel", PARALLEL_ENV)
 
 
 def without_skin():
-    return a_run(SCALE, "t311-small-no-skin", PARALLEL_ENV, ("--no-skin",))
+    return a_run(TMP, SCALE, "t311-small-no-skin", PARALLEL_ENV, ("--no-skin",))
 
 
 def round_problems(skin, no_skin, where):

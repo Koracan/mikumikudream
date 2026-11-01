@@ -31,16 +31,19 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 from test_311_the_parallel_arms_hand_over_the_same_bytes import (  # noqa: E402 —— 两臂与样机的唯一一份实现
     FRAMES, GUEST_INDEX, PARALLEL_ENV, SERIAL_ENV, a_run, fold, names_of)
 
+import tmp_root  # noqa: E402 —— 临时文件的唯一落点
+
+TMP = tmp_root.tmp_dir("t311-parallel-arms-312")
 SCALE = "small"
 
 
 def guest_names(scale=SCALE):
     """两份模型那根从外部付与的骨，各自的名字（产品自己 inspect 出来的那份骨表里的第几个）。"""
-    return [names[GUEST_INDEX] for names in names_of(scale)]
+    return [names[GUEST_INDEX] for names in names_of(TMP, scale)]
 
 
 def arm(label, env):
-    return a_run(SCALE, label, env)
+    return a_run(TMP, SCALE, label, env)
 
 
 def sequence(reading):
