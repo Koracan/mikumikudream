@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 机读出口里没有这四个名字，也没有它们的自检同伴（写网格自检那条）
 - [ ] 依赖表里不再有 Alembic 与 Imath；第三方校验脚本里对应的两条参考源与字节钉一并删除
