@@ -390,6 +390,12 @@ PyObject *run_operator_from_python(PyObject *args, PyObject *kwargs) {
     if (!params_from_kwargs(name, kwargs, params))
         return nullptr;
 
+    const Operator *the_operator = Registry::instance().find(name);
+    if (the_operator != nullptr && there_is_no_headless_entry(*the_operator, params)) {
+        PyErr_Format(PyExc_RuntimeError, "operator '%s' has no headless execute()", name);
+        return nullptr;
+    }
+
     OperatorResult result;
     std::string problem;
     switch (const CallStatus status = call_the_headless_operator(name, params, result, &problem); status) {
@@ -404,13 +410,6 @@ PyObject *run_operator_from_python(PyObject *args, PyObject *kwargs) {
         return nullptr;
     case CallStatus::ContextRefused:
         raise_refusal(g_context_refused_error, name, result);
-        return nullptr;
-    case CallStatus::NoExecute:
-        PyErr_Format(PyExc_RuntimeError, "operator '%s' has no headless execute()", name);
-        return nullptr;
-    case CallStatus::NoInvoke:
-        PyErr_Format(PyExc_RuntimeError,
-                     "operator '%s' has no interactive entry: this front end offers execute only for it", name);
         return nullptr;
     case CallStatus::Ran:
         break;
@@ -461,6 +460,11 @@ PyObject *py_invoke_operator(PyObject *, PyObject *args, PyObject *kwargs) {
                      name);
         return nullptr;
     }
+    if (the_operator != nullptr && there_is_no_session_entry(*the_operator, params)) {
+        PyErr_Format(PyExc_RuntimeError,
+                     "operator '%s' has no interactive entry: this front end offers execute only for it", name);
+        return nullptr;
+    }
     {
         const TheEditGesture gesture(writes_edits ? g_session_access : nullptr, name);
         status = g_session_access->run_the_operator(name, params, result, &problem);
@@ -477,13 +481,6 @@ PyObject *py_invoke_operator(PyObject *, PyObject *args, PyObject *kwargs) {
         return nullptr;
     case CallStatus::ContextRefused:
         raise_refusal(g_context_refused_error, name, result);
-        return nullptr;
-    case CallStatus::NoInvoke:
-        PyErr_Format(PyExc_RuntimeError,
-                     "operator '%s' has no interactive entry: this front end offers execute only for it", name);
-        return nullptr;
-    case CallStatus::NoExecute:
-        PyErr_Format(PyExc_RuntimeError, "operator '%s' has no headless execute()", name);
         return nullptr;
     case CallStatus::Ran:
         break;

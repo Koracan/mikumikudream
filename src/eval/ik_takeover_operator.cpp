@@ -39,36 +39,31 @@ const std::string *present(const Params &params, const char *key) {
     return &it->second;
 }
 
-std::string ik_takeover_flag_scope_error(const Params &params, const Way way) {
-    if (way == Way::Invoke) {
-        for (const char *key : {"model", "motion", "bindings", "output"}) {
-            if (present(params, key) != nullptr) {
-                return std::string("ik_takeover: --") + key +
-                       " is not accepted by the interactive entry: the model, "
-                       "the motion and the constraint graph come from the SESSION (the graph is the session's own "
-                       "object -- the session holds it, not the Scene and not the seam), "
-                       "and the product is the host's to save. The file you named would be silently ignored, so this "
-                       "refuses instead";
-            }
+std::string ik_takeover_flag_scope_error(const Params &params) {
+    for (const char *key : {"model", "motion", "bindings", "output"}) {
+        if (present(params, key) != nullptr) {
+            return std::string("ik_takeover: --") + key +
+                   " is not accepted by the interactive entry: the model, "
+                   "the motion and the constraint graph come from the SESSION (the graph is the session's own "
+                   "object -- the session holds it, not the Scene and not the seam), "
+                   "and the product is the host's to save. The file you named would be silently ignored, so this "
+                   "refuses instead";
         }
-        if (present(params, "frames") != nullptr) {
-            return "ik_takeover: --frames is not accepted by the interactive entry: one grab is ONE frame (the "
-                   "gesture's granularity is the frame the user is on). Range/whole-motion keying goes through the "
-                   "headless entry, which owns the file";
-        }
-        if (present(params, "goal") != nullptr) {
-            return "ik_takeover: --goal is not accepted by the interactive entry, and that is the point of the "
-                   "channel: the goal point IS the controller's own key (MMD's own semantics: the target is the "
-                   "world position of that bone), so a second copy in the request would be a second source of truth. "
-                   "The grab keys the controller itself; this entry only makes sure that key exists";
-        }
-        return {};
+    }
+    if (present(params, "frames") != nullptr) {
+        return "ik_takeover: --frames is not accepted by the interactive entry: one grab is ONE frame (the "
+               "gesture's granularity is the frame the user is on). Range/whole-motion keying belongs to the entry "
+               "that owns the file, and this is not it";
+    }
+    if (present(params, "goal") != nullptr) {
+        return "ik_takeover: --goal is not accepted by the interactive entry, and that is the point of the "
+               "channel: the goal point IS the controller's own key (MMD's own semantics: the target is the "
+               "world position of that bone), so a second copy in the request would be a second source of truth. "
+               "The grab keys the controller itself; this entry only makes sure that key exists";
     }
     if (present(params, "chain") != nullptr) {
-        return "ik_takeover: --chain belongs to the INTERACTIVE entry (one grabbed controller on one frame). The "
-               "headless entry keys every controller of the graph (which is what makes 'carry every intersecting "
-               "constraint' a construction property); naming one chain here would be silently ignored, so this "
-               "refuses instead";
+        return "ik_takeover: --chain belongs to the INTERACTIVE entry (one grabbed controller on one frame), and "
+               "this is it: naming one chain here would be silently ignored, so this refuses instead";
     }
     return {};
 }
@@ -230,16 +225,16 @@ OperatorResult run_ik_takeover_invoke(const Params &params, InteractionContext &
 }
 
 Operator make_ik_takeover_operator() {
-    Operator op{"ik_takeover", {kWayInvoke, false, OperatorVisibility::Visible}};
+    Operator op{"ik_takeover", {false, OperatorVisibility::Visible}};
     op.summary =
         "make sure the graph's controllers carry their own key on the frames you name (that key IS 'this frame is IK driven')";
     op.params = {
-        {"frame", false, "one frame to key, e.g. 12: a grab is one frame", "", ParamType::Integer, kWayInvoke},
+        {"frame", false, "one frame to key, e.g. 12: a grab is one frame", "", ParamType::Integer},
         {"chain", false,
          "which chain this takeover is about (the window's grab-the-controller handle gesture): the controller's own name, a constraint name, or a constraint index",
-         "", ParamType::Text, kWayInvoke},
+         "", ParamType::Text},
     };
-    op.rules_of_the_way = ik_takeover_flag_scope_error;
+    op.rules_of_the_call = ik_takeover_flag_scope_error;
     op.does = [](const Params &params, InteractionContext &ctx) { return run_ik_takeover_invoke(params, ctx); };
     return op;
 }

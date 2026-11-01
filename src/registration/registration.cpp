@@ -19,41 +19,6 @@
 namespace mmdm {
 namespace {
 
-Ways the_ways_the_functions_give(const Operator &op) {
-    return (op.execute ? kWayExecute : 0u) | (op.has_an_invoke_answer() ? kWayInvoke : 0u);
-}
-
-OperatorDeclaration the_declaration_of(const std::vector<Operator> &parts) {
-    Ways the_ways = 0;
-    bool answer_carries_data = false;
-    OperatorVisibility visibility = OperatorVisibility::Visible;
-    for (const Operator &part : parts) {
-        the_ways |= part.declaration.ways;
-        answer_carries_data = answer_carries_data || part.declaration.answer_carries_data;
-        if (part.declaration.visibility == OperatorVisibility::Internal) {
-            visibility = OperatorVisibility::Internal;
-        }
-    }
-    return OperatorDeclaration{the_ways, answer_carries_data, visibility};
-}
-
-void take_the_declaration(Operator &out, const Operator &part) {
-    if (part.execute)
-        out.execute = part.execute;
-    if (part.reads)
-        out.reads = part.reads;
-    if (part.does)
-        out.does = part.does;
-    if (!part.summary.empty())
-        out.summary = part.summary;
-    if (!part.params.empty())
-        out.params = part.params;
-    if (part.rules_of_the_way)
-        out.rules_of_the_way = part.rules_of_the_way;
-    if (part.rules_of_the_context)
-        out.rules_of_the_context = part.rules_of_the_context;
-}
-
 void check_the_installed_declaration(const Operator &op, std::vector<std::string> &problems) {
     if (op.name.empty()) {
         problems.push_back("a declaration carries no name at all (an entry nobody can call)");
@@ -62,55 +27,11 @@ void check_the_installed_declaration(const Operator &op, std::vector<std::string
         problems.push_back(op.name + ": it carries both halves of an answer (one that reads the session and one that"
                                      " changes it), and one name is one operator with one of the two)");
     }
-}
-
-void fill_the_parameter_ways(Operator &op, std::vector<std::string> &problems) {
-    const Ways the_ways_this_entry_has = op.declaration.ways;
-    for (OperatorParam &spec : op.params) {
-        if (spec.ways != kWaysNotWritten)
-            continue;
-        if ((the_ways_this_entry_has & kWayInvoke) == 0) {
-            spec.ways = the_ways_this_entry_has;
-            continue;
-        }
-        problems.push_back(op.name + ": the parameter --" + spec.name +
-                           " does not say the ways it applies to, and this entry carries the interactive"
-                           " way (an entry with that way has to name the ways of every parameter:"
-                           " 'not written' is not 'both ways')");
-    }
-}
-
-void compose_the_preflight(Operator &op) {
-    const std::string name = op.name;
-    const std::vector<OperatorParam> params = op.params;
-    const Ways the_ways_with_a_function = the_ways_the_functions_give(op);
-    const std::function<std::string(const Params &, Way)> the_operators_own = op.rules_of_the_way;
-    const bool the_way_has_something_to_say = the_operators_own || !params.empty();
-    if (the_way_has_something_to_say) {
-        op.preflight.rules_of_the_way = [name, params, the_ways_with_a_function, the_operators_own](const Params &given,
-                                                                                                    Way way) {
-            WayRuleAnswer answer;
-            if (the_operators_own) {
-                answer.why = the_operators_own(given, way);
-                if (!answer.why.empty()) {
-                    answer.status = CallStatus::FlagScopeRefused;
-                    return answer;
-                }
-            }
-            if ((the_ways_with_a_function & (way == Way::Invoke ? kWayInvoke : kWayExecute)) == 0) {
-                return answer;
-            }
-            for (const OperatorParam &spec : params) {
-                if (given.count(spec.name) == 0)
-                    continue;
-                answer.why = param_way_problem(name, spec, way);
-                if (!answer.why.empty()) {
-                    answer.status = CallStatus::InvalidParams;
-                    return answer;
-                }
-            }
-            return answer;
-        };
+    const int implementations = (op.execute ? 1 : 0) + (op.reads ? 1 : 0) + (op.does ? 1 : 0);
+    if (implementations != 1) {
+        problems.push_back(op.name + ": it carries " + std::to_string(implementations) +
+                           " implementation(s), and one name carries exactly one (the headless one, the one that"
+                           " reads the session, or the one that changes it)");
     }
 }
 
@@ -138,30 +59,14 @@ void install_the_renderers_once(std::vector<std::string> &problems) {
 }
 
 std::vector<std::string> install_the_lists_once() {
-    std::vector<std::pair<std::string, std::vector<Operator>>> named;
+    std::vector<std::string> problems;
     for (const OperatorModule &module : operator_modules()) {
         for (const Operator &op : module.operators()) {
-            auto at = named.begin();
-            while (at != named.end() && at->first != op.name)
-                ++at;
-            if (at == named.end()) {
-                named.emplace_back(op.name, std::vector<Operator>{op});
-            } else {
-                at->second.push_back(op);
-            }
-        }
-    }
-    std::vector<std::string> problems;
-    for (const auto &entry : named) {
-        Operator op{entry.first, the_declaration_of(entry.second)};
-        for (const Operator &part : entry.second)
-            take_the_declaration(op, part);
-        check_the_installed_declaration(op, problems);
-        fill_the_parameter_ways(op, problems);
-        compose_the_preflight(op);
-        if (!Registry::instance().add(op)) {
-            problems.push_back(entry.first + ": the registry did not take it (that name was already registered,"
+            check_the_installed_declaration(op, problems);
+            if (!Registry::instance().add(op)) {
+                problems.push_back(op.name + ": the registry did not take it (that name was already registered,"
                                              " and the first one is kept)");
+            }
         }
     }
     //   渲染器那张表在同一步装一次：这两张表说的是同一件事的两半 —— "这一版程序有什么"。

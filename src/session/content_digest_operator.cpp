@@ -147,27 +147,27 @@ OperatorResult run_content_digest_invoke(const Params &params, ReadingContext &c
 }
 
 Operator make_content_digest_operator() {
-    Operator op{kContentDigestOperatorName, {kWayInvoke, false, OperatorVisibility::Visible}};
+    Operator op{kContentDigestOperatorName, {false, OperatorVisibility::Visible}};
     op.summary = "compute the content digest (sha256, 64 hex digits) of the bytes of one scope of this session;"
                  " the only place in this repository that computes a content digest on request";
     op.params = {
-        {"scope", true, digest_scope_help_text(), "", ParamType::Text, kWayInvoke},
+        {"scope", true, digest_scope_help_text(), "", ParamType::Text},
         {"frame", false,
          "the frame this digest is about, as a whole number, or left out (or None) for the frame the session"
          " stands on. It is a pin: a frame this session does not stand on is refused by name (a digest is"
          " always the digest of the bytes the session is on)",
-         "", ParamType::Integer, kWayInvoke},
+         "", ParamType::Integer},
         {"start_frame", false,
          "the start frame this digest is about, as a whole number, or left out (or None) for this session's"
          " own start frame. It is a pin: a different one is refused by name (the world of a frame is replayed"
          " FROM the start frame, so the two are not the same bytes)",
-         "", ParamType::Integer, kWayInvoke},
+         "", ParamType::Integer},
         {"preview", false,
          "the preview this digest is about, spelled the way this session spells it (the two names the"
          " preview switch's declaration carries), or left out (or None) for the preview this session is in."
          " It is a pin: the other one is refused by name (the two advance the world differently, so the"
          " bytes behind this digest differ)",
-         "", ParamType::Text, kWayInvoke},
+         "", ParamType::Text},
     };
     op.reads = [](const Params &params, ReadingContext &ctx) { return run_content_digest_invoke(params, ctx); };
     return op;

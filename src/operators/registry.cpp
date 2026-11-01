@@ -129,10 +129,6 @@ bool is_number_list(const std::string &value, bool whole_only) {
     return false;
 }
 
-const char *the_way_in_words(Way way) {
-    return way == Way::Invoke ? "the interactive way (invoke)" : "the headless way (execute)";
-}
-
 std::string type_expectation(ParamType type) {
     switch (type) {
     case ParamType::Text:
@@ -309,6 +305,16 @@ std::string validate_params(const Operator &op, const Params &params) {
     return {};
 }
 
+bool there_is_no_headless_entry(const Operator &op, const Params &params) {
+    return !op.has_a_headless_answer() && validate_params(op, params).empty() &&
+           (!op.rules_of_the_call || op.rules_of_the_call(params).empty());
+}
+
+bool there_is_no_session_entry(const Operator &op, const Params &params) {
+    return !op.has_an_invoke_answer() && validate_params(op, params).empty() &&
+           (!op.rules_of_the_call || op.rules_of_the_call(params).empty());
+}
+
 namespace {
 
 std::string silent_answer_injection() {
@@ -365,24 +371,9 @@ void finish_the_answer(const std::string &name, OperatorResult &out) {
 
 }
 
-std::string param_way_problem(const std::string &operator_name, const OperatorParam &spec, Way way) {
-    Ways honoured = spec.ways;
-    if ((honoured & kAsAPinOnTheSessionWay) != 0)
-        honoured |= kWayInvoke;
-    if (honoured == kWaysNotWritten)
-        return {};
-    const Ways this_way = way == Way::Invoke ? kWayInvoke : kWayExecute;
-    if ((honoured & this_way) != 0)
-        return {};
-    return "operator '" + operator_name + "': refusing: --" + spec.name + " is a parameter of " +
-           the_way_in_words(way == Way::Invoke ? Way::Execute : Way::Invoke) + " and this call is on " +
-           the_way_in_words(way) + ", so it would be taken and silently ignored; nothing was done";
-}
-
 namespace {
 
-CallStatus gate(const std::string &name, const Params &params, Way way, const InteractionContext *ticket,
-                const Operator **op, std::string *reason) {
+CallStatus the_gate(const std::string &name, const Params &params, const Operator **op, std::string *reason) {
     *op = Registry::instance().find(name);
     if (*op == nullptr) {
         *reason = "unknown operator: " + name;
@@ -392,27 +383,19 @@ CallStatus gate(const std::string &name, const Params &params, Way way, const In
         *reason = why;
         return CallStatus::InvalidParams;
     }
-    if ((*op)->preflight.rules_of_the_way) {
-        const WayRuleAnswer answer = (*op)->preflight.rules_of_the_way(params, way);
-        if (!answer.why.empty()) {
-            *reason = answer.why;
-            return answer.status;
-        }
-    }
-    if (way == Way::Execute) {
-        if (!(*op)->execute)
-            return CallStatus::NoExecute;
-        return CallStatus::Ran;
-    }
-    if (!(*op)->has_an_invoke_answer())
-        return CallStatus::NoInvoke;
-    if ((*op)->rules_of_the_context) {
-        if (const std::string why = (*op)->rules_of_the_context(params, *ticket); !why.empty()) {
+    if ((*op)->rules_of_the_call) {
+        if (const std::string why = (*op)->rules_of_the_call(params); !why.empty()) {
             *reason = why;
-            return CallStatus::ContextRefused;
+            return CallStatus::FlagScopeRefused;
         }
     }
     return CallStatus::Ran;
+}
+
+std::string no_implementation_here(const std::string &name) {
+    return "operator '" + name +
+           "': refusing: this name carries one implementation and it is not the one this"
+           " call comes in on; nothing was done";
 }
 
 }
@@ -429,8 +412,6 @@ ExitCode exit_code_for(CallStatus status, const OperatorResult &answer) {
             return exit_code_refused();
         return exit_code_judged(answer.ok);
     }
-    if (status == CallStatus::NoExecute || status == CallStatus::NoInvoke)
-        return exit_code_no_entry();
     return exit_code_refused();
 }
 
@@ -441,8 +422,6 @@ const std::vector<CallStatus> &call_status_values() {
         CallStatus::InvalidParams,
         CallStatus::FlagScopeRefused,
         CallStatus::ContextRefused,
-        CallStatus::NoExecute,
-        CallStatus::NoInvoke,
     };
     return values;
 }
@@ -459,10 +438,6 @@ const char *call_status_name(CallStatus status) {
         return "FlagScopeRefused";
     case CallStatus::ContextRefused:
         return "ContextRefused";
-    case CallStatus::NoExecute:
-        return "NoExecute";
-    case CallStatus::NoInvoke:
-        return "NoInvoke";
     }
     return "Unknown";
 }
@@ -516,7 +491,7 @@ const std::vector<ExitCodeDecl> &exit_code_decls() {
         {"judged_no", kExitJudgedNo, outcome_names(kExitJudgedNo),
          "it ran, and the judgement was no (a script that crashed on its own is this one too)"},
         {"refused", kExitRefused, outcome_names(kExitRefused), "it was refused: nothing was done"},
-        {"no_entry", kExitNoEntry, outcome_names(kExitNoEntry), "this front end has no such entry"},
+        {"no_entry", kExitNoEntry, "the front end's own entry table", "this front end has no such entry"},
     };
     return table;
 }
@@ -550,7 +525,17 @@ CallStatus call_operator(const std::string &name, const Params &params, Operator
         problem->clear();
     const Operator *op = nullptr;
     std::string reason;
-    const CallStatus status = gate(name, params, Way::Invoke, &context, &op, &reason);
+    CallStatus status = the_gate(name, params, &op, &reason);
+    if (status == CallStatus::Ran && !op->has_an_invoke_answer()) {
+        reason = no_implementation_here(name);
+        status = CallStatus::FlagScopeRefused;
+    }
+    if (status == CallStatus::Ran && op->rules_of_the_context) {
+        if (const std::string why = op->rules_of_the_context(params, context); !why.empty()) {
+            reason = why;
+            status = CallStatus::ContextRefused;
+        }
+    }
     if (status != CallStatus::Ran) {
         out.refuse(reason);
         if (problem != nullptr)
@@ -569,7 +554,11 @@ CallStatus call_the_headless_operator(const std::string &name, const Params &par
         problem->clear();
     const Operator *op = nullptr;
     std::string reason;
-    const CallStatus status = gate(name, params, Way::Execute, nullptr, &op, &reason);
+    CallStatus status = the_gate(name, params, &op, &reason);
+    if (status == CallStatus::Ran && !op->has_a_headless_answer()) {
+        reason = no_implementation_here(name);
+        status = CallStatus::FlagScopeRefused;
+    }
     if (status != CallStatus::Ran) {
         out.refuse(reason);
         if (problem != nullptr)

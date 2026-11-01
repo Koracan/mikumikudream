@@ -95,7 +95,7 @@ std::string not_accepted_by_the_interactive_entry(const std::string &op, const P
     return {};
 }
 
-std::string motion_set_key_flag_scope_error(const Params &params, const Way) {
+std::string motion_set_key_flag_scope_error(const Params &params) {
     const bool has_translation = present(params, "translation") != nullptr;
     const bool has_rotation = present(params, "rotation") != nullptr;
     if (!has_translation && !has_rotation) {
@@ -107,9 +107,7 @@ std::string motion_set_key_flag_scope_error(const Params &params, const Way) {
     return {};
 }
 
-std::string motion_restore_record_flag_scope_error(const Params &params, const Way way) {
-    if (way != Way::Invoke)
-        return {};
+std::string motion_restore_record_flag_scope_error(const Params &params) {
     return not_accepted_by_the_interactive_entry(kMotionRestoreRecordOperatorName, params);
 }
 
@@ -241,22 +239,22 @@ OperatorResult run_motion_restore_invoke(const Params &params, InteractionContex
 }
 
 Operator make_motion_set_key_operator() {
-    Operator op{"motion_set_key", {kWayInvoke, false, OperatorVisibility::Visible}};
+    Operator op{"motion_set_key", {false, OperatorVisibility::Visible}};
     op.summary = "insert or replace one bone key at (--bone, --frame), leaving every other key untouched";
     op.params = {
-        {"bone", true, "the bone name, matched the way MMD matches it", "", ParamType::Text, kWayInvoke},
+        {"bone", true, "the bone name, matched the way MMD matches it", "", ParamType::Text},
         {"frame", true,
          "the frame to key: any non-negative frame below the absurd bound. A frame past the motion's last key"
          " extends the motion there, and the session recomputes the motion's end after the write",
-         "", ParamType::Integer, kWayInvoke},
+         "", ParamType::Integer},
         {"translation", false,
          "x,y,z in MMD units, written exactly as given. On an existing key only this part changes; on a new key the rotation is taken from the motion's value at that frame",
-         "", ParamType::Numbers, kWayInvoke},
+         "", ParamType::Numbers},
         {"rotation", false,
          "x,y,z,w quaternion in VMD order, written exactly as given: a degenerate quaternion is refused and one that is not unit length is only warned about. On a new key the translation is taken from the motion's value at that frame. A bone whose rotation comes from the model's own IK at that frame is refused: key the IK bone's handle instead, or fold the segment into plain FK",
-         "", ParamType::Numbers, kWayInvoke},
+         "", ParamType::Numbers},
     };
-    op.rules_of_the_way = motion_set_key_flag_scope_error;
+    op.rules_of_the_call = motion_set_key_flag_scope_error;
     op.does = [](const Params &params, InteractionContext &ctx) {
         return run_motion_edit_invoke(BoneKeyEditKind::Set, params, ctx);
     };
@@ -264,14 +262,14 @@ Operator make_motion_set_key_operator() {
 }
 
 Operator make_motion_delete_key_operator() {
-    Operator op{"motion_delete_key", {kWayInvoke, false, OperatorVisibility::Visible}};
+    Operator op{"motion_delete_key", {false, OperatorVisibility::Visible}};
     op.summary = "delete one bone key at (--bone, --frame), leaving every other key untouched";
     op.params = {
-        {"bone", true, "the bone name, matched the way MMD matches it", "", ParamType::Text, kWayInvoke},
+        {"bone", true, "the bone name, matched the way MMD matches it", "", ParamType::Text},
         {"frame", true,
          "the frame whose key is deleted (a non-negative frame below the absurd bound; deleting the last key"
          " shrinks the motion's end, and the session recomputes it after the write)",
-         "", ParamType::Integer, kWayInvoke},
+         "", ParamType::Integer},
     };
     op.does = [](const Params &params, InteractionContext &ctx) {
         return run_motion_edit_invoke(BoneKeyEditKind::Delete, params, ctx);
@@ -314,15 +312,11 @@ bool parse_morph_set_request(const Params &params, MorphKeyEdit *out, std::strin
     return true;
 }
 
-std::string morph_set_flag_scope_error(const Params &params, const Way way) {
-    if (way != Way::Invoke)
-        return {};
+std::string morph_set_flag_scope_error(const Params &params) {
     return not_accepted_by_the_interactive_entry(kMorphSetKeyOperatorName, params);
 }
 
-std::string morph_restore_flag_scope_error(const Params &params, const Way way) {
-    if (way != Way::Invoke)
-        return {};
+std::string morph_restore_flag_scope_error(const Params &params) {
     return not_accepted_by_the_interactive_entry(kMorphRestoreRecordOperatorName, params);
 }
 
@@ -407,69 +401,60 @@ OperatorResult run_morph_restore_invoke(const Params &params, InteractionContext
 }
 
 Operator make_motion_set_morph_key_operator() {
-    Operator op{kMorphSetKeyOperatorName, {kWayInvoke, false, OperatorVisibility::Visible}};
+    Operator op{kMorphSetKeyOperatorName, {false, OperatorVisibility::Visible}};
     op.summary = "insert or replace one morph key at (--morph, --frame), leaving every other key untouched";
     op.params = {
         {"morph", true,
          "the morph name, matched the way MMD matches it; a name this model does not carry is refused by name (a"
          " write never creates a morph)",
-         "", ParamType::Text, kWayInvoke},
+         "", ParamType::Text},
         {"frame", true,
          "the frame to key: any non-negative frame below the absurd bound. A frame past the motion's last key"
          " extends the motion there, and the session recomputes the motion's end after the write",
-         "", ParamType::Integer, kWayInvoke},
-        {"weight", true, "the weight, written exactly as given", "", ParamType::Number, kWayInvoke},
-        {"model", false, "not accepted by the window: it takes the model from the session", "", ParamType::Text,
-         kWaysNowhere},
-        {"motion", false, "not accepted by the window: it takes the motion from the session", "", ParamType::Text,
-         kWaysNowhere},
-        {"output", false, "not accepted by the window: it leaves saving to the host", "", ParamType::Text,
-         kWaysNowhere},
+         "", ParamType::Integer},
+        {"weight", true, "the weight, written exactly as given", "", ParamType::Number},
+        {"model", false, "not accepted by the window: it takes the model from the session", "", ParamType::Text},
+        {"motion", false, "not accepted by the window: it takes the motion from the session", "", ParamType::Text},
+        {"output", false, "not accepted by the window: it leaves saving to the host", "", ParamType::Text},
     };
-    op.rules_of_the_way = morph_set_flag_scope_error;
+    op.rules_of_the_call = morph_set_flag_scope_error;
     op.does = [](const Params &params, InteractionContext &ctx) { return run_morph_set_invoke(params, ctx); };
     return op;
 }
 
 Operator make_motion_restore_morph_record_operator() {
-    Operator op{kMorphRestoreRecordOperatorName, {kWayInvoke, false, OperatorVisibility::Visible}};
+    Operator op{kMorphRestoreRecordOperatorName, {false, OperatorVisibility::Visible}};
     op.summary = "put one recorded morph key back exactly as it was recorded";
     op.params = {
         {"morph", true, "the morph name; it must agree with the recorded key, otherwise the restore is refused", "",
-         ParamType::Text, kWayInvoke},
+         ParamType::Text},
         {"frame", true,
          "the frame being restored; it must agree with the recorded key. Unlike motion_set_morph_key there is no"
          " upper bound here, because undoing the deletion of a last key has to be able to grow the motion again",
-         "", ParamType::Integer, kWayInvoke},
-        {"model", false, "not accepted by the window: it takes the model from the session", "", ParamType::Text,
-         kWaysNowhere},
-        {"motion", false, "not accepted by the window: it takes the motion from the session", "", ParamType::Text,
-         kWaysNowhere},
-        {"output", false, "not accepted by the window: it leaves saving to the host", "", ParamType::Text,
-         kWaysNowhere},
+         "", ParamType::Integer},
+        {"model", false, "not accepted by the window: it takes the model from the session", "", ParamType::Text},
+        {"motion", false, "not accepted by the window: it takes the motion from the session", "", ParamType::Text},
+        {"output", false, "not accepted by the window: it leaves saving to the host", "", ParamType::Text},
     };
-    op.rules_of_the_way = morph_restore_flag_scope_error;
+    op.rules_of_the_call = morph_restore_flag_scope_error;
     op.does = [](const Params &params, InteractionContext &ctx) { return run_morph_restore_invoke(params, ctx); };
     return op;
 }
 
 Operator make_motion_restore_record_operator() {
-    Operator op{kMotionRestoreRecordOperatorName, {kWayInvoke, false, OperatorVisibility::Visible}};
+    Operator op{kMotionRestoreRecordOperatorName, {false, OperatorVisibility::Visible}};
     op.summary = "put one recorded bone key back exactly as it was recorded";
     op.params = {
         {"bone", true, "the bone name; it must agree with the recorded key, otherwise the restore is refused", "",
-         ParamType::Text, kWayInvoke},
+         ParamType::Text},
         {"frame", true,
          "the frame being restored; it must agree with the recorded key. Unlike motion_set_key there is no upper bound here, because undoing the deletion of a last key has to be able to grow the motion again",
-         "", ParamType::Integer, kWayInvoke},
-        {"model", false, "not accepted by the window: it takes the model from the session", "", ParamType::Text,
-         kWaysNowhere},
-        {"motion", false, "not accepted by the window: it takes the motion from the session", "", ParamType::Text,
-         kWaysNowhere},
-        {"output", false, "not accepted by the window: it leaves saving to the host", "", ParamType::Text,
-         kWaysNowhere},
+         "", ParamType::Integer},
+        {"model", false, "not accepted by the window: it takes the model from the session", "", ParamType::Text},
+        {"motion", false, "not accepted by the window: it takes the motion from the session", "", ParamType::Text},
+        {"output", false, "not accepted by the window: it leaves saving to the host", "", ParamType::Text},
     };
-    op.rules_of_the_way = motion_restore_record_flag_scope_error;
+    op.rules_of_the_call = motion_restore_record_flag_scope_error;
     op.does = [](const Params &params, InteractionContext &ctx) { return run_motion_restore_invoke(params, ctx); };
     return op;
 }
