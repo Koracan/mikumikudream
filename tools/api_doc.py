@@ -116,9 +116,6 @@ API_DOC_SECTIONS = (API_DOC_ENTRIES_HEADING, API_DOC_GUI_HEADING, API_DOC_READIN
 API_DOC_GROUP_PREFIX = "## "
 API_DOC_SECTION_PREFIX = "### "
 API_DOC_VERSION_PREFIX = "- tool version: "
-API_DOC_CONTEXT_PREFIX = "execution context: "
-#: 一条算子自己那几条路那一行的前缀（值来自出口那条算子的 ways 格，顺序 = 出口的顺序）。
-API_DOC_WAYS_PREFIX = "ways: "
 #: 「只读」那一行：值只来自出口每一条算子的 readonly 布尔格（那是声明的一格，不是一张名字
 #: 名单）。出口不报它的时候渲染抛并点名那一格 —— 散文源里没有第二份读/做表可以回填。
 API_DOC_READONLY_PREFIX = "readonly: "
@@ -128,18 +125,12 @@ API_DOC_READONLY_KEY = "readonly"
 #: 那一格，恒真的东西不是信息。**取值那一栏紧挨类型那一栏**（两栏一起回答"这个参数
 #: 收什么"）：出口声明了闭集就逐个列出（顺序 = 出口的顺序），没声明就写散文源里那一句。渲染器**不替
 #: 任何类型推断取值** —— 开关那一类值的拼法是类型那一票的事，不在这里重现。
-#: 路那一栏在最后：一条参数**在哪几条路上会被履行**（出口那一格的形状：execute / invoke，顺序固定）。
-#: 它单占一栏而不挤进取值那一栏 —— 那两格回答的是不同的问题（收什么值 / 在哪几条路上被履行），
-#: 而这一栏的期望值也只从出口来（渲染器不替任何参数推断它属于哪条路）。
-API_DOC_PARAM_HEADER = "| parameter | required | type | values | help | ways |"
-#: 路那一栏空的时候写什么（出口报的是一个空数组：这一条参数哪条路都不履行它）。它与"这一栏不在"必须
-#: 分得开 —— 后者由判据点名为 drift，而前者是一个结论。
-API_DOC_NO_WAYS = "[]"
-API_DOC_PARAM_RULE = "|---|---|---|---|---|---|"
+API_DOC_PARAM_HEADER = "| parameter | required | type | values | help |"
+API_DOC_PARAM_RULE = "|---|---|---|---|---|"
 #: 取值那一栏里名字之间的分隔符（渲染与判据读的是**同一个**常量：那两处各自写一个的话，
 #: "名字与顺序"这条对账就会变成"两处各自拼的一种写法"）。
 API_DOC_VALUES_SEPARATOR = ", "
-API_DOC_MODULE_HEADER = "| entry | needs an execution context | what it does |"
+API_DOC_MODULE_HEADER = "| entry | needs the session | what it does |"
 API_DOC_MODULE_RULE = "|---|---|---|"
 API_DOC_CODE_HEADER = "| code | name | outcome | meaning |"
 API_DOC_CODE_RULE = "|---|---|---|---|"
@@ -265,20 +256,6 @@ def declared_values(param):
     return [str(value) for value in ((param or {}).get("values") or [])]
 
 
-def ways_cell(item):
-    """「有哪几条路」那一格该写着什么（算子与参数两处同一个写法：出口那一格的数组按顺序用 ", " 连起来）。
-
-    渲染与判据读的是**这一个**函数：两处各拼一次的话，"那一栏写着的名字"就有两份写法了。
-
-    空那一格写成 "[]"（与出口报的那一个空数组同形）：一条参数可以**哪条路都不履行**（它在表里是
-    为了按名拒绝它），而那一格空着会被读成"这一栏没写" —— 两件事在文档里必须分得开。
-    """
-    ways = [str(way) for way in ((item or {}).get("ways") or [])]
-    if not ways:
-        return API_DOC_NO_WAYS
-    return API_DOC_VALUES_SEPARATOR.join(ways)
-
-
 def param_values_cell(param, prose=None):
     """参数表取值那一栏那一格该写着什么。
 
@@ -343,7 +320,7 @@ def _table(header, rule, rows):
 
 
 def _module_rows(block):
-    """一块出口（算子层那一块或界面层那一块）的入口表那几行：名字 / 要不要执行上下文 / 它做什么。"""
+    """一块出口（算子层那一块或界面层那一块）的入口表那几行：名字 / 要不要会话 / 它做什么。"""
     return [(entry.get("name", ""), "yes" if entry.get("needs_context") else "no",
              entry.get("summary", ""))
             for entry in (block.get("entries") or [])]
@@ -456,7 +433,7 @@ def readonly_cell(entry):
 
 
 def _operator_section_lines(payload, prose=None, keep=None):
-    """逐算子那几节：一节一个标题 + 出口那一句摘要 + 上下文与写入那两行 + 参数表 + 是读还是做。
+    """逐算子那几节：一节一个标题 + 出口那一句摘要 + 参数表 + 是读还是做。
 
     整段由出口渲染（顺序 = 出口报出来的算子顺序，keep 选那一半：可见的那一半或内部的那一半），
     那一节的标题也是出口里的名字。参数表那五格里有四格来自出口（values 那一格对没声明闭集的参数是
@@ -469,12 +446,6 @@ def _operator_section_lines(payload, prose=None, keep=None):
         out.append("")
         out.append(str(entry.get("summary", "")))
         out.append("")
-        out.append(API_DOC_CONTEXT_PREFIX +
-                   ("required: %s" % ", ".join(entry.get("context_requirements") or [])
-                    if entry.get("requires_context") else "not required"))
-        out.append("")
-        out.append(API_DOC_WAYS_PREFIX + ways_cell(entry))
-        out.append("")
         params = entry.get("params") or []
         if params:
             #   类型那一列照抄出口那一格（param_type_name() 的写法），渲染侧一个类型名字都不写：
@@ -485,8 +456,7 @@ def _operator_section_lines(payload, prose=None, keep=None):
                             "yes" if param.get("required") else "no",
                             str(param.get("type", "")),
                             param_values_cell(param, prose),
-                            param.get("help", ""),
-                            ways_cell(param))
+                            param.get("help", ""))
                            for param in params])
         else:
             out.append(API_DOC_NO_PARAMETERS)
@@ -694,12 +664,11 @@ def api_doc_module_example(text):
 
 
 def api_doc_sections(text):
-    """文档解析回结构：{算子名: {"summary", "context", "ways", "readonly", "params"}}。
+    """文档解析回结构：{算子名: {"summary", "readonly", "params"}}。
 
     这是**判据那一侧**的读法，与 _operator_section_lines() 的写法共用上面那组常量。params 里每个
-    参数是那四格（required / type / **取值那一栏的原文** / 路那一栏的原文）—— "这一格少了"与
-    "这一格写着别的名字"不是同一件事，所以那两栏整格留原文：判据按 param_values_cell 与 ways_cell
-    算出来的那两格与它们逐字比。ways 是这条算子自己那几条路那一行的原文（同一条口径）。
+    参数是那三格（required / type / **取值那一栏的原文**）—— "这一格少了"与"这一格写着别的名字"
+    不是同一件事，所以取值那一栏整格留原文：判据按 param_values_cell 算出来的那一格与它逐字比。
     """
     sections = {}
     state = {"name": None, "block": []}
@@ -708,13 +677,9 @@ def api_doc_sections(text):
         name = state["name"]
         if name is None:
             return
-        summary, context, ways, readonly, params = "", "", "", "", {}
+        summary, readonly, params = "", "", {}
         for line in state["block"]:
-            if line.startswith(API_DOC_CONTEXT_PREFIX):
-                context = line[len(API_DOC_CONTEXT_PREFIX):].strip()
-            elif line.startswith(API_DOC_WAYS_PREFIX):
-                ways = line[len(API_DOC_WAYS_PREFIX):].strip()
-            elif line.startswith(API_DOC_READONLY_PREFIX):
+            if line.startswith(API_DOC_READONLY_PREFIX):
                 readonly = line[len(API_DOC_READONLY_PREFIX):].strip()
             elif line.strip().startswith("|"):
                 continue
@@ -724,11 +689,8 @@ def api_doc_sections(text):
             if len(cells) >= 4 and cells[0].startswith("--"):
                 #   那一行少了取值那一栏（四格而不是五格）= 那一格读成空串，"这一栏不在"于是被
                 #   判成"它写着一格空的"，点名到算子与参数（反证：把那一栏从文档里删掉）。
-                #   路那一栏同理（六格才是完整的一行）：它缺了就是空串，判据点名那一条参数。
-                params[cells[0][2:]] = (cells[1], cells[2], cells[3] if len(cells) >= 5 else "",
-                                        cells[5] if len(cells) >= 6 else "")
-        sections[name] = {"summary": summary, "context": context,
-                             "ways": ways, "readonly": readonly, "params": params}
+                params[cells[0][2:]] = (cells[1], cells[2], cells[3] if len(cells) >= 5 else "")
+        sections[name] = {"summary": summary, "readonly": readonly, "params": params}
 
     in_operators = False
     for line in text.splitlines():
@@ -787,11 +749,11 @@ def _module_problems(payload, text):
                              " expected one row in %r" % (want, API_DOC_MODULE_HEADER))
             continue
         row = seen[0]
-        want_context = "yes" if entry.get("needs_context") else "no"
-        got_context = row[1] if len(row) > 1 else ""
-        if got_context != want_context:
-            problems.append("entry-context: %s is documented as needing an execution context %r,"
-                             " expected %r" % (want, got_context, want_context))
+        want_session = "yes" if entry.get("needs_context") else "no"
+        got_session = row[1] if len(row) > 1 else ""
+        if got_session != want_session:
+            problems.append("entry-session: %s is documented as needing the session %r,"
+                             " expected %r" % (want, got_session, want_session))
     rows = _table_after(text, API_DOC_REFUSALS_HEADING) or []
     for refusal in (module.get("refusals") or []):
         want = name + "." + str(refusal.get("exception", ""))
@@ -853,11 +815,11 @@ def _gui_module_problems(payload, text):
             problems.append("gui-entry-missing: the document does not document the module entry %s,"
                              " expected one row in %r" % (want, API_DOC_MODULE_HEADER))
             continue
-        want_context = "yes" if entry.get("needs_context") else "no"
-        got_context = seen[0][1] if len(seen[0]) > 1 else ""
-        if got_context != want_context:
-            problems.append("gui-entry-context: %s is documented as needing an execution context %r,"
-                             " expected %r" % (want, got_context, want_context))
+        want_session = "yes" if entry.get("needs_context") else "no"
+        got_session = seen[0][1] if len(seen[0]) > 1 else ""
+        if got_session != want_session:
+            problems.append("gui-entry-session: %s is documented as needing the session %r,"
+                             " expected %r" % (want, got_session, want_session))
     for refusal in (gui.get("refusals") or []):
         want = name + "." + str(refusal.get("exception", ""))
         seen = [row for row in rows if row and row[0] == want]
@@ -1057,16 +1019,6 @@ def operator_problems(payload, text, prose=None, keep=None, half=OPERATOR_HALF_V
         if section["summary"] != str(entry.get("summary", "")):
             problems.append("summary-drift: %s is documented with a different one-sentence summary"
                              " (%r)" % (name, section["summary"][:60]))
-        want_context = ("required: %s" % ", ".join(entry.get("context_requirements") or [])
-                        if entry.get("requires_context") else "not required")
-        if section["context"] != want_context:
-            problems.append("context-drift: %s is documented as needing %r, expected %r"
-                             % (name, section["context"], want_context))
-        #   这条算子自己那几条路：双向都判（少一格 / 写着出口没报的那一条），点名那一条算子。
-        if section["ways"] != ways_cell(entry):
-            problems.append("ways-drift: %s is documented with the ways %r, expected %r (that line"
-                             " holds the ways this exit declares for the operator)"
-                             % (name, section["ways"], ways_cell(entry)))
         #   只读那一格：出口那一格不在 -> 点名那一格（这一行没有别的来源）；在 -> 双向对账。
         if API_DOC_READONLY_KEY not in entry:
             problems.append("readonly-cell-missing: the exit reports no %s cell for the operator %s"
@@ -1079,13 +1031,11 @@ def operator_problems(payload, text, prose=None, keep=None, half=OPERATOR_HALF_V
         want_params = {}
         want_values = {}
         want_declared = {}
-        want_ways = {}
         for param in (entry.get("params") or []):
             key = str(param.get("name", ""))
             want_params[key] = ("yes" if param.get("required") else "no", str(param.get("type", "")))
             want_values[key] = param_values_cell(param, prose)
             want_declared[key] = declared_values(param)
-            want_ways[key] = param
         for param in sorted(set(want_params) - set(section["params"])):
             problems.append("param-missing: %s does not document the parameter --%s, expected it in"
                              " its parameter table" % (name, param))
@@ -1099,10 +1049,6 @@ def operator_problems(payload, text, prose=None, keep=None, half=OPERATOR_HALF_V
                                  " expected %r" % (name, param, got[:2], want_params[param]))
             problems += _param_values_problems(name, param, want_declared[param],
                                                want_values[param], got[2])
-            if got[3] != ways_cell(want_ways[param]):
-                problems.append("param-ways-drift: %s --%s is documented with the ways %r, expected %r"
-                                 " (that cell holds the ways this exit declares for the parameter)"
-                                 % (name, param, got[3], ways_cell(want_ways[param])))
     for name in sorted(set(sections) - set(wanted)):
         problems.append("operator-extra: the document has a section for %s, which the exit does not"
                          " report as a %s operator" % (name, half))

@@ -58,8 +58,7 @@ profile 文件是**严格**的：`schema` 必须是 `mmdm.physics.profile/3`，�
 
 ## 为什么 stable 这套参数
 
-- **gravity / frame_rate / substeps**：MMD 约定（-98 重力、30fps、N=2 即 dt=1/60，等于 MMD 自己的物理频率，
-  也等于票 01 的 physics_selftest 冒烟配方）。
+- **gravity / frame_rate / substeps**：MMD 约定（-98 重力、30fps、N=2 即 dt=1/60，等于 MMD 自己的物理频率）。
 - **additional_damping 打开、factor/阈值取引擎默认值**：MMD 的实现是「打开附加阻尼、数值吃引擎默认」；
   打开是必须的（引擎默认是关的），数值我们显式抄下来而不是藏在引擎里。
 - **sleeping = (0.01, 0.1°, 关掉休眠)**：与 saba/MMD 一致。关掉休眠后这两个阈值只在

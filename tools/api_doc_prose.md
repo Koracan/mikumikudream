@@ -184,6 +184,6 @@ and is refused by name elsewhere.
 ## Operators
 
 One section per visible entry. An internal entry (an acceptance instrument) is
-registered and callable, but it is not listed here and not in --help.
+registered and callable, but this document does not list it.
 <!-- values/open: (any value) -->
 {{operators}}
