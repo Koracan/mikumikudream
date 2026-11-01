@@ -8,7 +8,7 @@
 - [0004](0004-delivery-path.md)：只交未改的 PMX 与烘焙后的动作
 - [0005](0005-mit-and-binary-release.md)：MIT 发布，Qt 只能动态链接
 - [0006](0006-own-project-format.md)：自研文本 JSON，.pmm 永不写出
-- [0007](0007-operators-and-frontends.md)：算子是唯一执行单元，四个前端都薄
+- [0007](0007-operators-and-frontends.md)：算子只在会话上，命令行只剩入口；会话不持日志与缓存
 - [0008](0008-mmd-coordinates.md)：内部沿用 MMD 的坐标系与单位
 - [0009](0009-fk-ik-takeover.md)：FK→IK 只建约束，动过的帧才接管
 - [0010](0010-undo-and-transactions.md)：撤销按记录恢复，一次手势一个事务
