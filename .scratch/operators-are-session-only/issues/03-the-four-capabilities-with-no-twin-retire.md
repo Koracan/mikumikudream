@@ -17,6 +17,7 @@
 三条提交（外加认领与这一条）：
 
 - `export: the alembic export retires with its vendored trees`（`5f1ceff8`）：`src/export/` 整目录（含它自己的 CMakeLists）、`third_party/alembic`、`third_party/imath`、`tools/verify_alembic_vendor.py`、`mise-tasks/blender_abc_check.py`、`tests/blender/abc_check.py` 整份删除；依赖表与字节钉在 `tools/vendor_refs.py`、`mise-tasks/fetch_vendor_refs.py`（三步 → 两步，退出码 0/1/5/2/3）、`tests/test_02_vendor_verify.py`、`tests/test_tools_mise_clean.py`、`licenses/.gitattributes`、`cmake/mmdm_common.cmake`、`THIRD_PARTY_NOTICES`（两节整删、其后各节重编号）、`docs/adr/0005-mit-and-binary-release.md`、`docs/build/compiler-cache.md`、`mise-tasks/clean.py`、`docs/build/vendor-refs.md`。`docs/build/vendor-refs.md` 没动机制正文：pin 只写在校验脚本里那一段、`<vendor 根>` 的解析顺序、上游 HEAD 漂了不算 pin 不符，三处逐字未改；少的是 alembic/imath 那两条参考源行，加上同一句里数脚本个数的两处（三个→两个、rc 2/3/4→2/3）与取回清单里的一行。
+- `export: no user facing line names the retired export`（`7dd12a34`）：`physics_selftest` 的 `--profile` 那三句把 `export_abc` 当成"要真 profile 就去用它"的去处之一，退场后那句话会指向不存在的入口，删掉那一个名字（其余三个去处留给票 01/04 自己收）。
 - `operators: the model listing, the manifest tools and the beat readings retire`（`8ee9ba35`）：`src/io/inspect_operator.cpp`、`src/io/operator_list.*`、`src/report/{compose,h1,h2,paths,report_operator,operator_list}.*`、`src/session/beat_schedule_operator.cpp`、`tools/verify_manifest_e2e.py` 整份删除；`src/core/flag_scope.*` 里 report 那一条旗标作用域（枚举、表、find_flag、mode_invocation、modes_text、is_mode_selector）跟着没了；`src/report/CMakeLists.txt` 只剩 manifest / digest / json_reader 与 `mmdm_register_module(report)`。库里的 manifest 读写仍在被用（`src/bake/bake_operator.cpp`、`src/render/frame_image.cpp`、会话的时间线文件），退场的只是入口。
 - `benchmarks: the key-count items take the bone count from the session`（`861ff09d`）：两个基准脚本不再取骨名——骨数从会话自己的 `state` 读数来，轨道用合成的 `bone.NNNN`；尺子仍是"每根骨一条轨"，实测 206 轨，键数 15038 / 30076 / 60152 与原来逐字相同。`tests/test_109` 是它们的孪生判据，同一条路改。
 
@@ -82,7 +83,7 @@ Alembic 的检索点：本分支基线 `997cd520` 里 `third_party/alembic`、`t
     build\mmdm.exe --api-json                       -> rc=0, schema mmdm.api/20, 71 条算子, 五个名字 absent
     mise run test --tier fast -j 4                  -> cases=2077 passed=2071 failed=0 errored=0 skipped=6 unknown=0 => green
                                                        [RESULT] passed 2071, failed 0, errored 0, skipped 6, unknown 0
-                                                       (build/test-results/20261101T154024Z-fast-j4.txt, dirty=no; 与交付版只差这一份票面文字)
+                                                       (build/test-results/20261101T155006Z-fast-j4.txt, dirty=no: HEAD 7dd12a34 那一趟)
     py benchmarks/run_bench.py --_item cost_vs_project_size:read_only_command_slope
                                                     -> rc=0, "the fixed point on the geometry axis: ... (206 bones)",
                                                        三档 15038 / 30076 / 60152 键
