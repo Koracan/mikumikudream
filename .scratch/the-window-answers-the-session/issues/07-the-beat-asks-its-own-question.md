@@ -33,7 +33,7 @@
 
 世界能不能真的接一拍仍是会话自己的答案：`TimelineSession::continue_the_world_one_beat()` 在世界不站在游标上时自己拒（`world_stands_on_the_cursor()` 在那一处仍是门），窗口不再替它预判，也没有多出第二个同步点。`world_stands_on_the_cursor()` 仍然是两条读者：那一处门，与 `same_frame_conditions()` 的第三格（test_176 读它）。
 
-读数（一扇真窗口，`--profile none`：没有物理步进器 ⇒ 世界不站在游标上；实时预览；`widgets` / `state` / `phases` 都是产品自己的格子）：
+读数（一扇真窗口，`--profile none`：没有物理步进器 ⇒ 世界不站在游标上；实时预览；`widgets` / `state` / `phases` 都是产品自己的格子；合并票 06 之后重取过一遍，逐字相同）：
 
 | 那一段 | beat_count | beat_handovers | real_time_world_advance | viewport_assembly |
 | --- | --- | --- | --- | --- |
@@ -79,7 +79,7 @@
 - 先按名调一次 `cancel_export`（没有导出在跑）：`[STEP] ok=0 status=refused account_delta=0 record_delta=1`，判词 "the export is not under way in this session (no bake is running), so there is nothing to cancel"。
 - 再跑一次导出（取消键在第 5 个进度事件被按下）：`[STEP] export_baked_vmd ok=0 status=cancelled account_delta=1 record_delta=1`。会话账 `account_lines` 4 → 5（取消那一下自己那一行），台账 `record_lines` 0 → 1（被取消的导出自己那一行）；状态行随后是 `failed: export baked VMD …: CANCELLED at frame 5 of 41 (the cancel control in the window's progress cell was pressed) - NOTHING WAS INSTALLED …`；`driven_handovers` 3 → 4（这一次调用的收尾交过一次画面）；目标文件不存在。窗口自己跟上了：状态行、进度条显隐、画面都在那一次收尾里收敛。
 
-读数三（属性面板取消；一扇真窗口，导出预览，帧 10，骨 0）：
+读数三（属性面板取消；一扇真窗口，导出预览，帧 10，骨 0；合并之后重取，逐字相同）：
 
 | 那一步 | candidate_poses | 面板 py | 窗口手里那一批（sha256 前 8） | driven |
 | --- | --- | --- | --- | --- |
@@ -144,4 +144,11 @@
 
 第一跑整档（`dirty=yes`，改动还没提交）：`cases=2405 passed=2400 failed=5` —— 五条全是我这一票的：`test_197` 两条与 `test_275` 一条（坏字那一下被我搬成了"会话照做"那句，格子的拒绝就没人说了）、`test_246` 一条与 `test_83` 一条（internal 名单被钉着）。修完（产品一处 + 两处名单）单独重跑那十个模块：`cases=92 passed=92 failed=0 skipped=0 unknown=0`。
 
-交付那一跑见下（提交之后、`dirty=no`）。
+合并票 06 之前那一跑也是绿的（`084b3bcd`，`dirty=no`，2405/2405）；合进来之后这一跑才是交付的那一跑：
+
+```
+#20261101T105012Z-fast-j7 fast D:\Koracan\source\cpp\mikumikudream\.dsh\wt\07-the-beat@632571e7 D:\Koracan\source\cpp\mikumikudream\.dsh\wt\07-the-beat\build\mmdm.exe (dirty=no, branch=t07-the-beat, exe-sha256=646bf78587b928fe38e142f206662861e4d2487a25f7a10832870b4d110bd474, cpus=14, stale=no)
+counts: cases=2405 passed=2405 failed=0 errored=0 skipped=0 unknown=0 => green
+```
+
+这一跑量的 `build/mmdm.exe` 是命令行那一支（窗口那一份代码不在它里面，所以它的 sha256 从第一跑到交付那一跑一格没动）；窗口那一路的读数用的是同一份工作树里的 `build/mmdm_gui.exe`（`9c1341d3…bbeaa8d`），三份读数在合并前后逐字相同。`mise run portable-build` 在合并之后的树上重跑过（`build/portable-build/mmdm.exe` `edcf4b14…db5e0b`）。带这份 Report 的那一笔只改票面：`git diff --stat 632571e7 HEAD -- src/ tests/` 是空的，所以那一条绿仍是这份代码的绿。
