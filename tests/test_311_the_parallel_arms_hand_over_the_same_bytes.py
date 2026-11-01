@@ -33,6 +33,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import fixture_bytes  # noqa: E402 —— 样机字节的唯一解析器
+import operator_script_support  # noqa: E402
 import tmp_root  # noqa: E402 —— 临时文件的唯一落点
 
 BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
@@ -110,6 +111,13 @@ def run_cli(*argv):
                           cwd=ROOT, env=env)
 
 
+def run_an_operator(name, params):
+    env = dict(os.environ)
+    for injection in INJECTIONS:
+        env.pop(injection, None)
+    return operator_script_support.run(MMDM, name, params, cwd=ROOT, env=env)
+
+
 _PAIRS = {}
 
 
@@ -129,8 +137,8 @@ def fixtures(temp):
             fixture = "t311-%s-%s" % (scale, "ab"[at])
             with open(os.path.join(spec_dir, fixture + ".spec"), "w", encoding="utf-8", newline="\n") as handle:
                 handle.write(spec_text(fixture, guest, quads))
-        proc = run_cli("generate_fixtures", "--spec-dir", os.path.relpath(spec_dir, ROOT),
-                       "--output-dir", os.path.relpath(out_dir, ROOT))
+        proc = run_an_operator("generate_fixtures", {"spec-dir": os.path.relpath(spec_dir, ROOT),
+                                                    "output-dir": os.path.relpath(out_dir, ROOT)})
         if proc.returncode != 0 or "verification failed" in (proc.stdout or ""):
             raise AssertionError("the product would not write the fixtures this module judges (rc=%d): %s"
                                  % (proc.returncode, fold((proc.stdout or "") + (proc.stderr or ""))))

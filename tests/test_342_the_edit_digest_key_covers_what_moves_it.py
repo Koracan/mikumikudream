@@ -50,7 +50,7 @@ FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 CAMERA = os.path.join(FIXTURES, "camera-only.vmd")
 SHORTER_MOTION = os.path.join(FIXTURES, "shrinkable-tail.vmd")
 
-PHASES_CODE = "import mmdm\nresult = mmdm.execute_operator('phases')['data']\n"
+PHASES_CODE = "import mmdm\nresult = mmdm.invoke_operator('phases')['data']\n"
 DIGEST_PHASE = "edit_digest"
 CALLS_KEY = "calls"
 EDIT_SCOPE = "edit_data"

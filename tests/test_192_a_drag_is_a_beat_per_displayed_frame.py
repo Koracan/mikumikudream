@@ -627,7 +627,7 @@ class TheDragFollowsEveryDisplayedFrameTest(unittest.TestCase):
                  release_frame, held.get("keys"), after.get("keys")))
 
 
-READ_PHASES = "import mmdm\nresult = mmdm.execute_operator('phases')['data']\n"
+READ_PHASES = "import mmdm\nresult = mmdm.invoke_operator('phases')['data']\n"
 
 
 def phase_calls(block):

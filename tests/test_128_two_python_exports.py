@@ -136,14 +136,6 @@ def example_output(stdout, name):
             if not line.strip().startswith(PRODUCT_LINE_PREFIX)]
 
 
-def cli_example_source(examples):
-    for name, lines in examples:
-        if name == "execute_operator":
-            return (chr(10).join(["print(%r)" % (EXAMPLE_BEGIN + " " + name)] + list(lines)
-                                 + ["print(%r)" % (EXAMPLE_END + " " + name)]) + chr(10))
-    return None
-
-
 def run_window_in(directory, *argv, env=None):
     environment = gui_environment()
     child = dict(os.environ)
@@ -300,13 +292,11 @@ class TheTwoExportsReadings(object):
         examples = documented_examples(doc)
         probe = write_probe("ask_probe.py", probe_source(examples))
         import_probe = write_probe("import_probe.py", IMPORT_PROBE)
-        cli_example = write_probe("execute_example.py", cli_example_source(examples))
         asked = run_gui("python", "--script", probe, "--model", FIXTURE_MODEL,
                         "--motion", FIXTURE_MOTION, "--profile", "none",
                         env={"MMDM_FILE_DIALOG_ANSWERS":
                              "save;" + ASKED_PATH + ";save;" + ASKED_PATH + ";nonsense"})
-        cli_ran = run_mmdm("-b", "--python", cli_example)
-        refused = run_mmdm("-b", "--python", import_probe)
+        refused = run_mmdm("python", import_probe)
         empty = os.path.join(TMP, "empty-cwd")
         shutil.rmtree(empty, ignore_errors=True)
         os.makedirs(empty, exist_ok=True)
@@ -320,7 +310,6 @@ class TheTwoExportsReadings(object):
             "refused": refused,
             "doc": doc,
             "examples": examples,
-            "cli_ran": cli_ran,
             "empty_cwd": empty,
             "empty_exit": empty_exit,
             "blind_exit": blind_exit,

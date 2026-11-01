@@ -28,7 +28,7 @@ SESSION_UNIT_HINT = ("build first (or set MMDM_BUILD): the target is session_sta
                      " declared in the test tier of src/operators/CMakeLists.txt")
 TMP = tmp_root.tmp_dir("t122-answer-carries-data")
 
-INSTRUMENTS = ("answer_probe", "answer_probe_bad", "answer_probe_undeclared")
+INSTRUMENTS = ("answer_probe", "answer_probe_bad", "answer_probe_undeclared", "answer_probe_plain")
 DECLARING_INSTRUMENTS = ("answer_probe", "answer_probe_bad")
 CELL = "answer_carries_data"
 DECL_PREFIX = "decl: "
@@ -37,7 +37,7 @@ API_BEGIN = "----- api-json of this process -----"
 API_END = "----- end of api-json -----"
 
 EXPECTED_DECL_LINES = (
-    "this criterion's own three entries are in the registry now",
+    "this criterion's own entries are in the registry now",
     "the entry whose answer carries data declares it on the operator itself",
     "an entry that does not declare the data half never hands it out",
     "a call assigns the whole result (another entry leaves no stale data half behind)",

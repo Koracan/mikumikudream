@@ -48,7 +48,7 @@ STAND_FRAME = 0
 PHASES_AT_ITS_OWN_INSTANT = ("import time\n"
                              "import mmdm\n"
                              "taken = time.perf_counter()\n"
-                             "result = {'taken': taken, 'table': mmdm.execute_operator('phases')['data']}\n")
+                             "result = {'taken': taken, 'table': mmdm.invoke_operator('phases')['data']}\n")
 WIDGETS_AT_ITS_OWN_INSTANT = ("import time\n"
                               "import mmdm\n"
                               "taken = time.perf_counter()\n"

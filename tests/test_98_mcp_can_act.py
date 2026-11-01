@@ -262,15 +262,6 @@ class StubPort(object):
             conn.close()
 
 
-def command_line_unknown_operator(name):
-    proc = subprocess.run([CLI, name], stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=ROOT)
-    lines = [line for line in as_text(proc.stderr).splitlines() if line.strip()]
-    if proc.returncode != 2 or not lines:
-        raise AssertionError("the command line did not refuse %r the way it used to (rc=%s): %s"
-                             % (name, proc.returncode, fold(as_text(proc.stderr))))
-    return lines[0]
-
-
 EMPTY_PROJECT_SCRIPT = (
     "import json\n"
     "import mmdm\n"
@@ -372,7 +363,6 @@ def setUpModule():
     if _DISPLAY.port is None:
         raise AssertionError("the window on this display did not report a control port: %s"
                              % fold("\n".join(_DISPLAY.lines)))
-    _ORACLE["unknown-operator"] = command_line_unknown_operator(UNKNOWN_OPERATOR)
     _ORACLE["missing-model"] = the_empty_projects_missing_model()
     _ORACLE["missing-model-on-the-port"] = the_ports_sentence_for_the_same_act()
     _ORACLE["missing-window"] = command_line_window_refusal()
@@ -678,20 +668,6 @@ class TheEmptyProjectsMissingModelTest(unittest.TestCase):
                          "the two entries refuse the same act with two different sentences:\n"
                          "  window script %r\n  control port  %r"
                          % (empty["refusal"], _ORACLE["missing-model-on-the-port"]))
-
-
-class TheRefusalIsTheCommandLinesSentenceTest(unittest.TestCase):
-
-    def test_an_unknown_operator_name_is_the_line_the_command_line_prints(self):
-        proc = run_mcp(a_run("import mmdm\nresult = mmdm.invoke_operator(%r)['data']\n" % UNKNOWN_OPERATOR),
-                       data_dir("offscreen", _OFFSCREEN.port))
-        self.assertEqual(proc.returncode, 1, "an operator nobody has is a failed run: %s"
-                         % fold(as_text(proc.stderr)))
-        text = as_text(proc.stderr)
-        self.assertIn(UNKNOWN_OPERATOR, text, "the failure has to name that operator: %s" % fold(text))
-        self.assertIn(_ORACLE["unknown-operator"], text,
-                      "the refusal line of the port and the one the command line prints are no longer the"
-                      " same:\n  port         %s\n  command line %r" % (fold(text), _ORACLE["unknown-operator"]))
 
 
 class TheWrapperWaitsForALongAnswerTest(unittest.TestCase):

@@ -77,8 +77,6 @@ const char kPlain[] = "print('PLAIN')\n";
 }
 
 int main() {
-    static mmdm_test::NoSessionAccess access;
-    mmdm::set_session_access(&access);
     if (!mmdm::add_operator(the_interrupt_instrument())) {
         std::printf("[FAIL] this criterion's own operator is not in the registry\n");
         return 1;
@@ -113,6 +111,8 @@ int main() {
         say_the_report("fresh-second", interpreter.run_fresh(kFreshSecond));
     }
     {
+        static mmdm_test::NoSessionAccess access;
+        mmdm::set_session_access(&access);
         mmdm::ScriptInterpreter interpreter;
         say_the_report("interrupted-run", interpreter.run(kInterrupted));
     }
@@ -120,7 +120,6 @@ int main() {
         mmdm::ScriptInterpreter interpreter;
         say_the_report("plain-run", interpreter.run(kPlain));
     }
-    mmdm::clear_session_access();
     std::printf("CASES 10\n");
     std::fflush(stdout);
     return 0;

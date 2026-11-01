@@ -47,7 +47,7 @@ DIGESTS_PER_NAMING_PAIR = 2
 DIGESTS_PER_NEW_VERSION = 1
 CALLS_KEY = "calls"
 MS_KEY = "ms"
-PHASES_READ = "import mmdm\nresult = mmdm.execute_operator('phases')['data']\n"
+PHASES_READ = "import mmdm\nresult = mmdm.invoke_operator('phases')['data']\n"
 STATE_READ = "\nresult = mmdm.invoke_operator('state')['data']\n"
 
 DEPTHS = (6, 300, 600)

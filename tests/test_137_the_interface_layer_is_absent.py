@@ -214,13 +214,13 @@ class TheFrontEndWithNoInterfaceLayerReadings(object):
         if not wants:
             raise AssertionError("this criterion names no operator of the interface layer => it would"
                                  " spin on nothing")
-        imported = run_mmdm("-b", "--python", write_file("import_probe.py",
-                                                        "print('BEFORE')\n"
-                                                        "import mmdm_gui\n"
-                                                        "print('AFTER')\n"))
+        imported = run_mmdm("python", write_file("import_probe.py",
+                                                  "print('BEFORE')\n"
+                                                  "import mmdm_gui\n"
+                                                  "print('AFTER')\n"))
         probe = write_file("capability_probe.py",
                            CAPABILITY_PROBE % [[name, windowless.params_for(name)] for name in wants])
-        cli = run_mmdm("-b", "--python", probe)
+        cli = run_mmdm("python", probe)
         cli_rows = {}
         for line in (cli.stdout or "").splitlines():
             parts = line.split(" :: ", 2)

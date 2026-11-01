@@ -28,7 +28,6 @@ from run_all import block  # noqa: E402
 import process_identity  # noqa: E402
 from control_port_support import run_code             # noqa: E402
 import tmp_root  # noqa: E402
-from api_json_support import operator_listing_text  # noqa: E402
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 TMP = tmp_root.tmp_dir("t133-windowless-host")
 BUILD_DIR = os.path.dirname(MMDM)
@@ -323,9 +322,9 @@ class TheWholePathTest(unittest.TestCase):
         cls.host_modules = process_modules(cls.host.pid)
         cls.my_image = process_image_name(os.getpid())
         cls.my_modules = process_modules(os.getpid())
-        cls.ordinary = entry_answer(cls.host, "version", entry="execute_operator", with_state=True)
+        cls.ordinary = entry_answer(cls.host, "state", with_state=True)
         cls.refusals = dict((op, entry_answer(cls.host, op)) for op in THE_WINDOW_OWN_OPERATORS)
-        cls.phases = entry_answer(cls.host, "phases", entry="execute_operator")
+        cls.phases = entry_answer(cls.host, "phases")
         cls.stop_proc = cls.host.stop()
         cls.stop_lines = session_lines(cls.stop_proc.stdout)
         cls.pid_was = cls.host.pid
@@ -355,7 +354,7 @@ class TheWholePathTest(unittest.TestCase):
 
     def test_a_script_on_this_host_reads_the_shared_session_state_block(self):
         self.assertEqual(self.ordinary.get("exit_code"), 0,
-                         "naming version is not ok on this host: refused=%r text=%r"
+                         "naming state is not ok on this host: refused=%r text=%r"
                          % (self.ordinary.get("refused"), fold(self.ordinary.get("text") or "")))
         state = self.ordinary.get("state")
         self.assertIsInstance(state, dict, "the script reads no state document: %s"
@@ -758,14 +757,14 @@ class TheGestureIsNotAnOperatorTest(unittest.TestCase):
     def test_the_gesture_names_are_not_operators(self):
         self.assertEqual(gesture_as_operator_problems(self.names), [],
                          "the registry carries a gesture name: %s" % fold(", ".join(self.names)))
-        self.assertIn("version", self.names,
-                      "the registry does not carry 'version': this reading is not reading the registry")
+        self.assertIn("state", self.names,
+                      "the registry does not carry 'state': this reading is not reading the registry")
 
     def test_the_help_carries_the_gesture(self):
         self.assertEqual(self.help_proc.returncode, 0,
                          "mmdm --help is not green: rc=%d stderr=%r"
                          % (self.help_proc.returncode, fold(self.help_proc.stderr)))
-        listing = operator_listing_text(self.help_proc)
+        listing = self.help_proc.stdout or ""
         lines = [line for line in listing.splitlines()
                  if line.strip().startswith("mmdm --session")]
         self.assertGreaterEqual(len(lines), 2,

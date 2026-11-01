@@ -32,6 +32,7 @@ if TOOLS not in sys.path:
 
 import hashing  # noqa: E402
 
+import operator_script_support  # noqa: E402
 import tmp_root
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
@@ -63,11 +64,10 @@ MMD_LOADS_PMX = (
 
 
 def run_generate(out_dir, spec_dir=None):
-    argv = [MMDM, "generate_fixtures"]
+    params = {"output-dir": out_dir}
     if spec_dir is not None:
-        argv += ["--spec-dir", spec_dir]
-    argv += ["--output-dir", out_dir]
-    proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        params["spec-dir"] = spec_dir
+    proc = operator_script_support.run(MMDM, "generate_fixtures", params)
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
 

@@ -43,7 +43,7 @@ RETIRED_PHASE = "viewport_beat_present"
 
 #: 读那本相位账的那一段：模块入口就是算子层的出口，所以这是产品自己的读数，不是判据抄的一份。
 READ_THE_LEDGER = ("import json, mmdm\n"
-                   "print('LEDGER ' + json.dumps(sorted(mmdm.execute_operator('phases')['data'])))\n")
+                   "print('LEDGER ' + json.dumps(sorted(mmdm.invoke_operator('phases')['data'])))\n")
 LEDGER_PREFIX = "LEDGER "
 
 
@@ -61,7 +61,7 @@ def declared_phase_names():
     path = os.path.join(TMP, "read_the_ledger.py")
     with open(path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(READ_THE_LEDGER)
-    proc = run_cli("-b", "--python", path)
+    proc = run_cli("python", path)
     for line in (proc.stdout or "").splitlines():
         if line.startswith(LEDGER_PREFIX):
             return json.loads(line[len(LEDGER_PREFIX):])

@@ -46,7 +46,7 @@ EDIT_COMPONENT = "py"
 EDIT_VALUE = 1.5
 PREVIEW_REAL_TIME = "real-time"
 PREVIEW_EXPORT = "export"
-READ_PHASES = "import mmdm\nresult = mmdm.execute_operator('phases')['data']\n"
+READ_PHASES = "import mmdm\nresult = mmdm.invoke_operator('phases')['data']\n"
 STATE_TAIL = "\nresult['state'] = mmdm.invoke_operator('state')['data']\n"
 #: 这一条自己那两条读数臂要读的格：改前与改后逐字相同就是这几格。
 CELLS = ("has_session", "has_model", "has_motion", "model_name", "model_index", "instances", "frame",

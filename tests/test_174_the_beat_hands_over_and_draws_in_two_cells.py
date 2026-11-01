@@ -48,7 +48,7 @@ FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 PENDULUM_MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 PENDULUM_MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 
-PHASES_READ = "import mmdm\nresult = mmdm.execute_operator('phases')['data']\n"
+PHASES_READ = "import mmdm\nresult = mmdm.invoke_operator('phases')['data']\n"
 WIDGETS_READ = "import mmdm\nresult = mmdm.invoke_operator('widgets')['data']\n"
 CALLS_KEY = "calls"
 MS_KEY = "ms"

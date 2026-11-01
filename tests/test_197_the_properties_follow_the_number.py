@@ -511,7 +511,7 @@ class TheNumberFollowsThePanelTest(unittest.TestCase):
                  cells["commit-step"]["undo_depth"], stepped["digest"][:8], cells["commit-step"]["digest"][:8]))
 
 
-READ_PHASES = "import mmdm\nresult = mmdm.execute_operator('phases')['data']\n"
+READ_PHASES = "import mmdm\nresult = mmdm.invoke_operator('phases')['data']\n"
 
 
 def phase_calls(block):

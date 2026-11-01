@@ -3,7 +3,7 @@
 """The phase table is a reading operator: the module entry answers it on both hosts.
 
 On both hosts (the window program and the background host through its own port) the table is read through
-mmdm.execute_operator('phases'), and the two readings have to name the same phases with the same two cells:
+mmdm.invoke_operator('phases'), and the two readings have to name the same phases with the same two cells:
 one ledger, two hosts. The second family judges what the same exit and the same help say about that entry.
 The port's own phases request is gone with the rest of the old shape, so this criterion no longer brackets
 the module entry with it.
@@ -38,7 +38,7 @@ MS = "ms"
 PRINTED = "PHASES "
 SECTION = "### "
 READ_IT = ("import json, mmdm\n"
-           "print(%r + json.dumps(mmdm.execute_operator(%r)['data'], sort_keys=True))\n" % (PRINTED, OP_NAME))
+           "print(%r + json.dumps(mmdm.invoke_operator(%r)['data'], sort_keys=True))\n" % (PRINTED, OP_NAME))
 
 
 def fold(text, limit=800):
@@ -213,13 +213,16 @@ class TheTableStaysOffThePublicFaceTest(unittest.TestCase):
         problems = public_face_problems(self.payload, self.listed, self.internal_text, self.public_text)
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_the_help_reading_really_reads_the_list(self):
+    def test_the_help_lists_no_operator_at_all(self):
         self.assertEqual(self.help_proc.returncode, 0,
                          "mmdm --help is not green: rc=%d stderr=%r"
                          % (self.help_proc.returncode, fold(self.help_proc.stderr)))
-        self.assertIn("version", self.listed,
-                      "the help carries no operator named 'version', so this reading is not reading the"
-                      " listing: %s" % fold(self.help_proc.stdout))
+        names = set(str(row.get("name")) for row in self.payload.get("operators") or [])
+        self.assertTrue(names, "the exit reports no operator at all => this reading has no name to look for")
+        self.assertEqual(sorted(self.listed & names), [],
+                         "the command line's help lists these operators: %s -- this version's command line"
+                         " has no operator listing at all: %s"
+                         % (sorted(self.listed & names), fold(self.help_proc.stdout)))
 
     def test_that_judgement_goes_red_on_a_doctored_exit(self):
         problems = public_face_problems(self.payload, self.listed | {OP_NAME}, self.internal_text,

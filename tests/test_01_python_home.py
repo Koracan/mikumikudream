@@ -191,7 +191,7 @@ class PythonHomeIsRelativeToTheExeTest(unittest.TestCase):
                          "print(\"VER\", \"%d.%d.%d\" % sys.version_info[:3])\n"
                          "print(\"PREFIX\", sys.prefix)\n"
                          "print(\"JSON_OK\", json.dumps({\"k\": [1, 2, 3]}, sort_keys=True))\n")
-        proc = run([os.path.join(root, "mmdm.exe"), "-b", "--python", script],
+        proc = run([os.path.join(root, "mmdm.exe"), "python", script],
                    cwd=root, env=unset_mmdm_env())
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, blob)
@@ -225,7 +225,7 @@ class PythonHomeIsRelativeToTheExeTest(unittest.TestCase):
         script = os.path.join(root, "probe.py")
         with open(script, "w", encoding="utf-8", newline="\n") as handle:
             handle.write("print(\"SHOULD NOT RUN\")\n")
-        proc2 = run([os.path.join(root, "mmdm.exe"), "-b", "--python", script],
+        proc2 = run([os.path.join(root, "mmdm.exe"), "python", script],
                     cwd=root, env=unset_mmdm_env())
         blob2 = proc2.stdout + proc2.stderr
         self.assertNotEqual(proc2.returncode, 0, blob2)

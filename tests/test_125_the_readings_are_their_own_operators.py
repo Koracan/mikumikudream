@@ -265,7 +265,7 @@ class TheReadingsAnswerThroughTheOperatorFaceTest(unittest.TestCase):
 
     @classmethod
     def calls(cls):
-        answer = cls.run_script("result['phases'] = mmdm.execute_operator('phases')['data']")
+        answer = cls.run_script("result['phases'] = mmdm.invoke_operator('phases')['data']")
         block = (answer.get("result") or {}).get(PHASES_OP) or {}
         return dict((name, (reading or {}).get(CALLS_KEY)) for name, reading in block.items())
 

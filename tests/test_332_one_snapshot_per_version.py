@@ -43,7 +43,7 @@ FRAME = 11
 BONE = 2
 MORPH_ROW = 0
 PREVIEW_REAL_TIME = "real-time"
-READ_PHASES = "import mmdm\nresult = mmdm.execute_operator('phases')['data']\n"
+READ_PHASES = "import mmdm\nresult = mmdm.invoke_operator('phases')['data']\n"
 STATE_TAIL = "\nresult['state'] = mmdm.invoke_operator('state')['data']\n"
 
 

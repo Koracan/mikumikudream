@@ -19,7 +19,7 @@ from door_support import door_script                  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow   # noqa: E402
 
 STATE_READ = "\nresult = mmdm.invoke_operator('state')['data']\n"
-PHASES_READ = "import mmdm\nresult = mmdm.execute_operator('phases')['data']\n"
+PHASES_READ = "import mmdm\nresult = mmdm.invoke_operator('phases')['data']\n"
 DIGEST_PHASE = "edit_digest"
 ENCODE_PHASE = "motion_encode"
 REPLAY_PHASE = "evaluation_replay"

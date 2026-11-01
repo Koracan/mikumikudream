@@ -48,7 +48,7 @@ from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
 CAMERA = os.path.join(ROOT, "assets", "fixtures", "camera-only.vmd")
 
-PHASES_CODE = "import mmdm\nresult = mmdm.execute_operator('phases')['data']\n"
+PHASES_CODE = "import mmdm\nresult = mmdm.invoke_operator('phases')['data']\n"
 ENCODE_PHASE = "motion_encode"
 CALLS_KEY = "calls"
 EVIDENCE_COMMAND = "evidence"

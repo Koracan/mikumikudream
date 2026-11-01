@@ -25,6 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+import operator_script_support  # noqa: E402
 import tmp_root  # noqa: E402
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
@@ -91,12 +92,9 @@ BONE_KEYS = [
 
 
 def run_specs(spec_dir, out_dir):
-    proc = subprocess.run(
-        [MMDM, "generate_fixtures", "--spec-dir", spec_dir, "--output-dir", out_dir],
-        capture_output=True, text=True, encoding="utf-8", errors="replace",
-    )
+    proc = operator_script_support.run(MMDM, "generate_fixtures",
+                                       {"spec-dir": spec_dir, "output-dir": out_dir})
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
-
 
 def read_bytes(path):
     with open(path, "rb") as handle:

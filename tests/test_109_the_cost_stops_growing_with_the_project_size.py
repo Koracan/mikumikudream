@@ -41,7 +41,7 @@ EDIT_COMPONENT = "py"
 READ_REPEATS = 3
 EDIT_REPEATS = 2
 EDIT_VALUE_STEP = 0.0001
-READ_PHASES = "import mmdm\nresult = mmdm.execute_operator('phases')['data']\n"
+READ_PHASES = "import mmdm\nresult = mmdm.invoke_operator('phases')['data']\n"
 READ_STATE = "import mmdm\nresult = mmdm.invoke_operator('state')['data']\n"
 
 

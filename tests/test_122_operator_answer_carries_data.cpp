@@ -68,7 +68,7 @@ const char kScript[] =
     "print('DATA_PROBE', probe['data']['probe'])\n"
     "print('DATA_N', probe['data']['nested']['n'])\n"
     "print('DATA_FLAG', probe['data']['nested']['flag'])\n"
-    "print('PLAIN', sorted(mmdm.invoke_operator('answer_probe_undeclared')))\n"
+    "print('PLAIN', sorted(mmdm.invoke_operator('answer_probe_plain')))\n"
     "print('UNDECLARED', sorted(mmdm.invoke_operator('answer_probe_undeclared')))\n"
     "try:\n"
     "    mmdm.invoke_operator('answer_probe_bad')\n"
@@ -83,8 +83,9 @@ int main() {
     mmdm::install_the_operators_or_stop();
     check(mmdm::add_operator(make_instrument("answer_probe", true, kProbeData)) &&
               mmdm::add_operator(make_instrument("answer_probe_bad", true, "not one JSON object at all")) &&
-              mmdm::add_operator(make_instrument("answer_probe_undeclared", false, kProbeData)),
-          "decl: this criterion's own three entries are in the registry now");
+              mmdm::add_operator(make_instrument("answer_probe_undeclared", false, kProbeData)) &&
+              mmdm::add_operator(make_instrument("answer_probe_plain", false, "")),
+          "decl: this criterion's own entries are in the registry now");
     const mmdm::Operator* declaring = mmdm::Registry::instance().find("answer_probe");
     const mmdm::Operator* plain = mmdm::Registry::instance().find("answer_probe_undeclared");
     check(declaring != nullptr && declaring->declaration.answer_carries_data,
@@ -97,8 +98,8 @@ int main() {
     mmdm::OperatorResult carried;
     mmdm::call_operator("answer_probe", {}, carried, access.borrow_interaction_context("answer_probe"));
     const bool had_the_data = carried.data_json == kProbeData;
-    mmdm::call_operator("answer_probe_undeclared", {}, carried,
-                        access.borrow_interaction_context("answer_probe_undeclared"));
+    mmdm::call_operator("answer_probe_plain", {}, carried,
+                        access.borrow_interaction_context("answer_probe_plain"));
     check(had_the_data && carried.data_json.empty(),
           "decl: a call assigns the whole result (another entry leaves no stale data half behind)");
 
