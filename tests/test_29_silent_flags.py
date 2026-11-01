@@ -8,7 +8,6 @@
 import json
 import os
 import re
-import shutil
 import subprocess
 import unittest
 
@@ -48,11 +47,11 @@ def read_bytes(path):
 
 
 
-# 没有 --profile 时各入口语义就不同（bake 用内置默认 profile 推进物理，dump_bones/export_abc/GUI 是空步进器）
+# 没有 --profile 时各入口语义就不同（dump_bones/export_abc/GUI 是空步进器）
 ILLEGAL_SUBSTEPS = ("3", "1024")
 ALLOWED_SUBSTEPS = ("2", "4")
 NOT_A_COUNT = ("0", "abc")
-REFUSAL_ENTRIES = ("dump_bones", "bake", "export_abc", "physics_probe", "eval_probe")
+REFUSAL_ENTRIES = ("dump_bones", "export_abc", "physics_probe", "eval_probe")
 
 def matrix_physics_probe(substeps):
     out = out_path("matrix-probe-%s.json" % substeps)
@@ -68,14 +67,6 @@ def matrix_eval_probe(substeps):
         os.remove(out)
     return run_mmdm("eval_probe", "--model", PENDULUM, "--motion", PENDULUM_MOTION, "--frames", "3",
                     "--profile", "stable", "--substeps", substeps, "--output", out), out
-
-
-def matrix_bake(substeps):
-    target = out_path("matrix-bake-%s" % substeps)
-    shutil.rmtree(target, ignore_errors=True)
-    proc = run_mmdm("bake", "--model", PENDULUM, "--motion", PENDULUM_MOTION, "--output-dir", target,
-                    "--start", "0", "--end", "3", "--profile", "stable", "--substeps", substeps)
-    return proc, os.path.join(target, "manifest.json")
 
 
 def matrix_export_abc(substeps):
@@ -103,7 +94,6 @@ MATRIX_ENTRIES = {
                                       "--start", "0", "--end", "3", "--profile", "stable", "--substeps", s,
                                       "--output", out_path("matrix-dump-%s.jsonl" % s)),
                              out_path("matrix-dump-%s.jsonl" % s)),
-    "bake": matrix_bake,
     "export_abc": matrix_export_abc,
     "physics_probe": matrix_physics_probe,
     "eval_probe": matrix_eval_probe,
@@ -121,7 +111,7 @@ def recorded_substeps(entry, substeps, proc, artifact):
             return None
         with open(artifact, encoding="utf-8") as handle:
             return json.load(handle).get("substeps")
-    if entry in ("bake", "export_abc"):
+    if entry == "export_abc":
         if not os.path.isfile(artifact):
             return None
         with open(artifact, encoding="utf-8") as handle:

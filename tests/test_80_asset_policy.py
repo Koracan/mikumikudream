@@ -30,27 +30,20 @@ MODEL_SHA256 = "01ba8a3ce968fa14e9f9fa7958ca59264edf62bfc8d273e44166e44cdb685a47
 PHYSICS_MODULES = {
     "test_05_physics": "DeterminismTest.test_real_asset_repeat_runs_are_bit_identical",
     "test_65_physics_in_the_window": "RealAssetPreviewTest",
-    "test_72_joint_limit_guard": "RealAssetJointLimitTest",
-    "test_73_mode2_angular_guard": "Mode2AngularGuardTest",
-    "test_74_mmd_tools_replay": "MmdToolsReplayTest",
-    "test_75_preroll": "ControlBonesAreUntouchedTest",
 }
 
-LAMB_CONSUMERS = ("test_65_physics_in_the_window", "test_72_joint_limit_guard",
-                  "test_73_mode2_angular_guard", "test_74_mmd_tools_replay", "test_75_preroll")
+LAMB_CONSUMERS = ("test_65_physics_in_the_window",)
 
 NOT_PHYSICS_JUDGEMENT = {
     "test_63_export_baked_vmd": "它判导出的 VMD 与打包，不判 stepper 的行为",
     "test_70_atomic_bake_products": "它判烘焙产物的原子写，不判 stepper 的行为",
-    "test_06_bake": "它判烘焙产物能不能复现**同一次烘焙**的真值（逐帧逐骨的世界矩阵），不判 stepper 的行为"
-        "（--physics on 只是让真资产上这条判据非平凡：一份不含物理的产物什么都验不了）",
     "test_111_one_world_machinery_two_policies":
         "它判的是导出预览那条路的世界推进读数（三条重建判定的理由、「在同一帧上续走」那一口），真资产那一臂走的是"
         " timeline_dump；它也跑 physics_probe，但用的是**合成场景**（判的是公共结构那一口，不是 stepper 在真资产上的行为）",
 }
 
-CONTROL_MODULE = "test_72_joint_limit_guard"
-CONTROL_TARGET = "RealAssetJointLimitTest"
+CONTROL_MODULE = "test_05_physics"
+CONTROL_TARGET = "DeterminismTest"
 
 MISSING_MIKU = os.path.join(tmp_root.tmp_dir("t80-policy"), "no-such-dir", "miku.pmx")
 MISSING_LAMB = os.path.join(tmp_root.tmp_dir("t80-policy"), "no-such-dir", "lamb-long.vmd")

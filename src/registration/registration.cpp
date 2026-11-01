@@ -5,7 +5,6 @@
 #include <cstdlib>
 #include <utility>
 
-#include "bake/operator_list.h"
 #include "cpu_render/image_decode.h"
 #include "cpu_render/interface_layer_image_decoder.h"
 #include "cpu_render/interface_layer_renderers.h"
@@ -200,7 +199,6 @@ std::vector<std::string> install_the_lists_once() {
 
 const std::vector<OperatorModule> &operator_modules() {
     static const std::vector<OperatorModule> table = {
-        {"bake", bake_operators},
         {"eval", eval_operators},
         {"export", export_operators},
         {"fixtures", fixtures_operators},

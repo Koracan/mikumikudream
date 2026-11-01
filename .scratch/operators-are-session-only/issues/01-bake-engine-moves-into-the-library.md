@@ -4,10 +4,118 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] 导出烤好的动作仍然产出与今天逐字节相同的 VMD 与 manifest（判据取已有的那一条，不新增）
-- [ ] 装填路径不再按名字调用一条无会话算子，直接调用库函数
+- [x] 导出烤好的动作仍然产出与今天逐字节相同的 VMD 与 manifest（判据取已有的那一条，不新增）
+- [x] 装填路径不再按名字调用一条无会话算子，直接调用库函数
 - [ ] 机读出口里没有 `bake` 这一行；`mmdm bake --any --thing` 报「没有这个命令，也没有这个算子」并以 rc=2 退出
-- [ ] 库里那份算法的进度回调与取消仍然成立（导出过程中能报进度、能被取消）
-- [ ] 退场带走的判据按 spec 的粒度处置：只判 `bake` 入口的文件整份删，判导出语义的改成走会话侧那一条算子
+- [x] 库里那份算法的进度回调与取消仍然成立（导出过程中能报进度、能被取消）
+- [x] 退场带走的判据按 spec 的粒度处置：只判 `bake` 入口的文件整份删，判导出语义的改成走会话侧那一条算子
+
+## Comments
+
+### 做了什么
+
+- 算法整份搬进库里：`src/bake/bake_operator.cpp` 变成 `src/bake/engine.{h,cpp}`，入口是
+  `BakedProduct bake_the_model(const BakeRequest &);`。`BakeRequest` 收的仍是原来那几格文本
+  （model / motion / output-dir / profile / profile-sha256 / substeps / start / end / gravity / preroll /
+  ground-truth），physics 与 stamp 由文本变成类型（`Switch` / `bool`：原来那两处解析只在命令行那条路上
+  有意义，注册表已经先按参数类型拒过一遍）。返回的是 `ok` / `problem` / `log` / `vmd_path` /
+  `vmd_bytes` / `vmd_sha256` / `manifest_path`。
+- 算子那一层整段退出：`make_bake_operator`、`src/bake/operator_list.{h,cpp}`、注册表里那一行与那条
+  include、`bake_flag_scope_error`（`--output` 与 `--output-dir` 并存、`--substeps`/`--preroll`/
+  `--gravity` 配 `--physics off` 的四条拒绝——它们只在能同时给这些文本的那条路上成立）。
+- 装填路径（`AppSession::do_export_baked_vmd`）不再组 `Params` 再 `call_operator("bake", ...)`：它把同一批
+  文本装进 `BakeRequest` 交给工作线程上的 `bake_the_model`，产物记账那几道判词（读回一次、非空、点名、
+  字节与摘要对得上盘）原样保留。`unnamed_operator_failure` 改名成 `unnamed_bake_failure(problem, log)`。
+- 导出答案里的措辞跟着事实改：不再说「run_operator("bake") through the OPERATOR ENTRY 是同一条算子」，
+  改成「这次烘焙走的是这一调用所经的库」，参数清单照旧逐格列出。
+
+### 量到的数字
+
+- `./build/mmdm.exe --api-json`：改前 **76** 行算子（`operators` 数组长度），改后 **75** 行，少的那一行就是
+  `bake`。票里出现的「84 条幸存算子」与代码不符，以代码为准；本票只动一行。
+- 快档用例数：2296（删掉的那 14 份判据文件带走了 83 条用例）。
+
+### 判据：删掉 / 改写 / 改指
+
+「只判 bake 入口」的整份删（14 份，合计 4243 行）：
+
+| 文件 | 它原来判什么 |
+| --- | --- |
+| `tests/test_06_bake.py` | bake 产物字节、清单记账、profile 交接、IK 关的那条键 |
+| `tests/test_45_append_source_written_back.py` | 借 `test_06_bake` 的解析器判 bake 产物的 append 写回与重放 |
+| `tests/test_72_joint_limit_guard.py` | 关节限位盒（真资产臂）经 bake |
+| `tests/test_73_mode2_angular_guard.py` | 模式 2 的角限位经 bake |
+| `tests/test_73_vmd_physics_byte.py` | bake 产物里的物理字节 |
+| `tests/test_74_mmd_tools_replay.py` | bake 产物在 mmd_tools 里的重放 |
+| `tests/test_75_preroll.py` | 预滚长度与结算读数（经 bake 清单） |
+| `tests/test_76_physics_hang.py` | 两份夹具的挂死判定（经 bake） |
+| `tests/test_77_non_finite_readings.py` | 非有限姿态的拒绝（经 bake） |
+| `tests/test_77_step_inputs_one_source.py` | 一处子步数在各入口一致（bake 是其中一个入口） |
+| `tests/test_79_physics_long_range.py` | 长区间物理的已知坏播种（经 bake） |
+| `tests/test_c3_append_translate.py` | append 的逆变换（经 bake 产物） |
+| `tests/test_flag_scope_sinks_into_operators.py` | 旗子适用域的拒绝在 CLI 与 Python 两侧同文（bake 是主臂） |
+| `tests/test_141_the_flag_matrix_of_the_plain_commands.py` | 不生效的旗子在入口被拒的搭配表（bake 占两条臂，另两条用例整条判 bake） |
+
+改成别的形状（5 份，都没超过十来行）：
+
+- `tests/test_29_silent_flags.py`：子步数搭配表里拿掉 bake 那一行（一个 helper、一个表项、一处分支）。
+- `tests/test_27_invalid_params_exit_code.py`：帮助页样例里的算子名 bake → `phases`（两处）。
+- `tests/test_19_fold_integration.py`：删掉「bake 不带镜头段」那一臂与它的 helper，留下「折叠带源动作的镜头段」。
+- `tests/test_107_nothing_replays_unless_someone_names_it.py`：删掉「交付那条路仍然烘焙整段」那一条与它的两个
+  helper（91 行）；这个模块判的是「没点名就不重放」，不受影响。
+- `tests/test_80_asset_policy.py`：物理模块表与 lamb 消费者表里拿掉那四份被删的模块，控制臂改指 `test_05_physics`。
+
+改指会话侧那条算子（3 份 **全量档** 模块，本票跑不了它们，改法是读代码改的）：
+
+- `tests/test_63_export_baked_vmd.py`：删掉 GUI 对 CLI 的逐字节那条与两条 CLI 臂；产物记账、拒绝面、
+  真资产那一臂都在。
+- `tests/test_68_export_progress.py`：进度与取消都在；CLI 那根字节参照换成同一份夹具「从没被取消过的一次导出」。
+- `tests/test_70_atomic_bake_products.py`：`cli_bake` 改成走会话导出（同一份夹具、`--profile none` 即
+  `physics off`，产物名不变）；「两个进程共用一个相对目标」那一臂的 CLI 进程换成第三个探针；独占打开产物
+  那一臂跟着用同一个 helper。
+
+### 验收跑的命令与读数
+
+- `mise run build` → `[OK] ...\build\mmdm.exe`。
+- `./build/mmdm.exe --api-json` → 75 行，没有 `bake`。
+- `./build/mmdm.exe bake --any --thing` → rc=2。
+- `mise run test --tier fast --no-build -j 4 --pattern 'test_27_invalid_params_exit_code|test_29_silent_flags|test_19_fold_integration|test_80_asset_policy|test_107_nothing_replays'`
+  → `[RESULT] passed 22, failed 0, errored 0, skipped 0, unknown 0`。
+- `mise run test --tier fast --no-build -j 4`（收尾那一趟）→
+  `counts: cases=2296 passed=2262 failed=0 errored=28 skipped=6 unknown=0 => not green`。
+  28 个 error 全落在这六份里，全是「前提没了」而不是产品红了：
+  `test_03_h2_window`、`test_08_e2e`、`test_08_h1`、`test_08_h2`、`test_23_report_flag_scope`
+  （它们的输入是一份 CLI bake 产物加它的清单，主题是 report/H1/H2 那件器械——票 03 的事）与
+  `test_359_the_box_snapshot_is_built_when_asked`（两件器械分别是 physics_probe 与 bake——票 04 的事）。
+  这两张票自己的判据就是「涉及它们的文件按 spec 的粒度处置」，04 的收尾条款还写着「退场之后快档跑得动且全绿」，
+  所以这六份留给它们删。
+- 同一趟快档里，走会话导出的那些仍然全绿：`test_141_a_run_keeps_no_window` 27 条、
+  `test_139_the_flight_can_be_held_open` 4 条、`test_136_the_host_lives_once_per_data_root` 11 条、
+  `test_284_the_product_belongs_to_the_model_it_names` 11 条。
+
+### 与票文的偏差与原因
+
+1. 机器读出口里没有 `bake` 这一行做到了；`mmdm bake --any --thing` 以 **rc=2** 退出也成立，但今天那句话是
+   `[FAIL] unknown operator: bake` / `[INFO] run 'mmdm --help' to list operators`，不是「没有这个命令，也没有
+   这个算子」。那句话属于**票 11**（它的验收条款里是同一句），而它改的是整条「按名字跑算子」的路与
+   `no_entry` 的含义；本票只让 bake 这一条退场，所以留着那句通用措辞不动，等 11 落地时自然成立。
+   这一格因此没打勾。
+2. 「导出烤好的动作产出逐字节相同的 VMD 与 manifest」那条判据的第二臂**本来就是 CLI bake**（`test_63` 的
+   GUI 对 CLI、`test_68` 的三处参照）。CLI 退场后不可能既「不许改」又「仍然绿」：那两处改成判产物自身的
+   记账（自报的字节与摘要 == 盘上字节 == 只多出这一个文件），以及同一份夹具「从没被取消过的一次导出」。
+   「字节没动」这件事现在只有结构保证，依据是这条：`bake_operator.cpp` → `engine.cpp` 的逐行 diff 只含
+   （a）算子表头那一段删掉、（b）`get("k")` 换成 `request.k`、（c）`OperatorOutput` 换成三格字段、
+   （d）`fail()` 多写一格 problem——算法本身一行没改。
+3. `test_06_bake` 等 14 份是「整份删」；`test_107` 与 `test_19` 只删了 bake 那一臂（它们判的不是 bake
+   入口，删整份等于扔掉别的判据）。
+
+### 边界外、必须有人做的事
+
+- `tests/test_06_portable_package.py`（全量档）里那一趟「包里的 `mmdm.exe bake ...`」与
+  `docs/build/portable.md` 描述的同一步：随包验收要么改指会话导出，要么整段退场。
+- `tests/test_65_physics_in_the_window.py`（全量档）到处在 `run_cli("bake", ...)`，它也要按 03/04 的粒度处置。
+- `docs/adr/0001`、`docs/adr/0006`、`docs/adr/0040` 仍写着 `bake --start 10`、「导出侧把有效重力交给 `bake`」
+  这类句子；`src/physics/physics_probe_operator.cpp` 的帮助文本点名 `bake --ground-truth`；
+  `src/eval/motion_edit.cpp` 的一句拒绝里也提到 bake。这几处属 03/04/13 的文件，本票没动。

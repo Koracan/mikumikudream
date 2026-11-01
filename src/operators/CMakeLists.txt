@@ -10,7 +10,7 @@ target_link_libraries(mmdm_operators PUBLIC mmdm_core)
 
 add_executable(session_state_shape_test "${CMAKE_SOURCE_DIR}/tests/test_123_session_state_shape.cpp")
 mmdm_apply_common_settings(session_state_shape_test)
-target_link_libraries(session_state_shape_test PRIVATE mmdm_session)
+target_link_libraries(session_state_shape_test PRIVATE mmdm_session mmdm_bake)
 
 get_property(MMDM_MODULE_LIBS GLOBAL PROPERTY MMDM_MODULE_LIBS)
 set(MMDM_T122_LIBS mmdm_operators ${MMDM_MODULE_LIBS} mmdm_session)

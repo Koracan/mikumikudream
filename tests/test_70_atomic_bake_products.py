@@ -290,10 +290,6 @@ def work_dir(name):
     return path
 
 
-def cli_exe():
-    return os.path.join(os.path.dirname(gui_environment().exe), "mmdm.exe")
-
-
 def probe_env(extra=None):
     environment = gui_environment()
     env = dict(os.environ)
@@ -325,19 +321,11 @@ def probe_steps(proc):
     return steps(types.SimpleNamespace(stdout=probe_text(proc)))
 
 
-def run_cli(*argv, **kwargs):
-    extra = kwargs.pop("env", None)
-    if kwargs:
-        raise TypeError("run_cli got surplus keyword arguments: %r" % (kwargs,))
-    return subprocess.run([cli_exe(), *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", env=probe_env(extra), cwd=ROOT)
-
-
 def cli_bake(model, motion, out_dir, env=None):
     shutil.rmtree(out_dir, ignore_errors=True)
     os.makedirs(out_dir, exist_ok=True)
-    return run_cli("bake", "--model", model, "--motion", motion, "--output-dir", out_dir,
-                   "--physics", "off", env=env)
+    product = os.path.join(out_dir, FIXTURE_PRODUCT)
+    return run_probe(door(model, motion) + [one_call("export_baked_vmd", path=product)], env=env)
 
 
 def repo_relative(path):
@@ -640,8 +628,7 @@ class ProductLandsAtomicallyTest(unittest.TestCase):
         product = os.path.join(out_dir, FIXTURE_PRODUCT)
         token = hold_open(product)
         try:
-            proc = run_cli("bake", "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
-                           "--output-dir", out_dir, "--physics", "off")
+            proc = cli_bake(FIXTURE_MODEL, FIXTURE_MOTION, out_dir)
         finally:
             release(token)
         blob = text_of(proc)
@@ -660,17 +647,6 @@ class TwoProcessesOneRelativeTargetTest(unittest.TestCase):
         cls.model_abs = absolute(cls.model)
         cls.motion_abs = absolute(cls.motion)
 
-        cls.materialized = work("real/session-motion.vmd")
-        os.makedirs(os.path.dirname(absolute(cls.materialized)), exist_ok=True)
-        cls.materialize = subprocess.run(
-            [os.path.join(ROOT, "build", "mmdm.exe"), "timeline_dump", "--output", absolute(TMP + "/real/materialize.json"),
-             "--model", cls.model, "--motion", cls.motion, "--profile", "none", "--scrub", "0",
-             "--project-write-motion", cls.materialized],
-            capture_output=True, text=True, encoding="utf-8", errors="replace", env=probe_env(),
-            cwd=ROOT)
-        if cls.materialize.returncode != 0:
-            raise AssertionError("could not materialize the motion bytes the CLI command needs:\n%s" % text_of(cls.materialize))
-
         cls.roots = [work_dir("root-a"), work_dir("root-b")]
         cls.products = [os.path.join(root, "out.vmd") for root in cls.roots]
 
@@ -678,12 +654,9 @@ class TwoProcessesOneRelativeTargetTest(unittest.TestCase):
         shutil.rmtree(cls.cli_dir, ignore_errors=True)
         os.makedirs(cls.cli_dir, exist_ok=True)
         cls.cli_product = os.path.join(cls.cli_dir, REAL_PRODUCT)
-        # 算子那次写：字节先落暂存名、收尾那一次改名建正式名；GUI 那条路是 .part + 改名
-        cls.cli = subprocess.Popen(
-            [cli_exe(), "bake", "--model", cls.model, "--motion", cls.materialized,
-             "--output-dir", cls.cli_dir, "--physics", "off"],
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
-            errors="replace", env=probe_env(), cwd=ROOT)
+        cls.cli = start_gui_probe(absolute(TMP + "/real-cli-cwd"),
+                                  door(cls.model_abs, cls.motion_abs)
+                                  + [one_call("export_baked_vmd", path=cls.cli_product)])
         cls.watcher = ProductWatcher(cls.cli.stdout, cls.cli_product, cls.temp_root,
                                      os.path.join(TMP, "cli-report.log"))
         cls.cli.reader = cls.watcher
