@@ -42,18 +42,13 @@ AppOutcome AppSession::open_request(const TimelineRequest &request, const std::s
     if (!request.profile.empty())
         profile_choice_ = request.profile;
     TimelineRequest opening = request;
-    if (!opening.preview.empty()) {
-        WorldStartPoint point = WorldStartPoint::StartFrame;
-        if (!world_start_point_for(opening.preview, &point)) {
-            outcome.status = "refused";
-            outcome.message = "open session: --preview '" + opening.preview + "' is not one of the two previews ('" +
-                              kPreviewExport + "' / '" + kPreviewRealTime + "') - nothing was done.";
-            last_error_ = outcome.message;
-            return finish(std::move(outcome));
-        }
-        preview_ = opening.preview;
-    } else {
-        preview_ = the_sessions_default_preview();
+    std::string problem;
+    if (!the_preview_is_now(opening.preview.empty() ? the_sessions_default_preview() : opening.preview, nullptr,
+                            &problem)) {
+        outcome.status = "refused";
+        outcome.message = "open session: " + problem + " - nothing was loaded.";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
     }
     //   开一份会话只认会话自己的那一组参数：哪一份模型、哪一份动作各是一次调用，不在这条入口上
     //   （装载请求上已经没有它们的格子了）。

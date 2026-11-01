@@ -19,13 +19,14 @@ class），把实时预览的每一拍走一遍，每一段自报一行（行形
    （快路跑的就是它），三条条件全成立。
 二，编辑版本变了之后那一拍：FK 那一趟跑 1 次（整趟求值重跑了），条件里的「编辑版本未变」不成立。
 三，两条路给出同一幅画面：快路那一拍与整趟那一拍的姿态摘要逐字相同（同一个状态，两条路）。
-四，世界不站在游标上时那一拍根本没有发生：没有推进，什么也没有重发，画面还是原来那一幅。
+四，世界不站在游标上时那一拍先把它带到游标再走：那一趟走的是整趟求值（FK 那一趟 1 次），之后这一拍
+   照常推，而"拍开始前世界不在游标上"这件事仍由这一格自己说出来。
 五，快路只对世界所在的那一帧合法：产品自己对另一帧的回答是「不成立」。
 
 反证
 ----
-把读数改坏（整趟求值在同帧那一拍重跑了 / 物理写回之后那一趟没有跑 / 两条路的画面不同 / 那一拍在
-世界不站在游标上时推进了），本模块的判决必须红并点名它读到的那几个数。
+把读数改坏（整趟求值在同帧那一拍重跑了 / 物理写回之后那一趟没有跑 / 两条路的画面不同 / 那一拍在世界
+不站在游标上时没有先把它带过去），本模块的判决必须红并点名它读到的那几个数。
 第四刀（票 07）：删掉的四条是同一个判据对四种坏读数的红臂，留下"整趟求值重跑了"与"写回后那一趟没跑"两条最锋利的名字。重新立被删三条的条件：那三种坏法不再由这两条覆盖。"""
 import os
 import sys
@@ -56,8 +57,6 @@ THREE_FAST = "three-beats-same-frame"
 THREE_WHOLE = "three-beats-whole-trip"
 NAMES = (SAME_FRAME, EDITED, WORLD_OFF_THE_CURSOR, ANOTHER_FRAME, THREE_FAST, THREE_WHOLE)
 
-#: 那一拍跑了几次：整趟求值的 FK 那一趟、物理写回、物理写回之后那一趟。
-COUNTERS = ("fk", "write_backs", "after_physics")
 #: 快路的三条条件。
 CONDITIONS = ("same_frame", "edit_unchanged", "on_cursor")
 
@@ -121,20 +120,16 @@ def judge(rows):
                         " whole trip's is %s (the same state, two paths, one picture)" % (fast["pose"],
                                                                                         edited["pose"]))
 
-    if moved["advanced"]:
-        problems.append("the beat advanced the world although the world does not stand on the cursor"
-                        " (advanced=1): a beat is a same-frame continuation, so it must not happen there")
-    for counter in COUNTERS:
-        if moved[counter] != 0:
-            problems.append("the refused beat ran %s %d time(s) (expected 0): the world does not stand on the"
-                            " cursor, so nothing may be republished" % (counter, moved[counter]))
+    if not moved["advanced"]:
+        problems.append("the beat did not advance the world although its world stood off the cursor and could be"
+                        " brought onto it (advanced=0): a beat is 'one beat at the cursor', so it must not die there")
+    if moved["fk"] < 1:
+        problems.append("the beat that brought the world onto the cursor ran the whole evaluation's FK pass %d time(s)"
+                        " (expected at least 1: the frame it stands on has to be evaluated before the beat)"
+                        % moved["fk"])
     if moved["on_cursor"]:
         problems.append("the product answers that the world stands on the cursor although an edit that reaches the"
                         " world left its results stale, so what it holds is not that frame's answer")
-    if moved["pose"] != other["pose"]:
-        problems.append("the refused beat published another picture (the pose digest is %s, the untouched one is"
-                        " %s): a beat that does not happen must leave the picture alone" % (moved["pose"],
-                                                                                           other["pose"]))
 
     if other["same_frame"]:
         problems.append("the product answers that the fast path is legal for a frame the world is not on: the"
