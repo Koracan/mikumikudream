@@ -784,7 +784,6 @@ ViewportSite MainWindow::the_viewport_site() const {
         return site;
     site.width = viewport_->width();
     site.height = viewport_->height();
-    site.pixel_ratio = static_cast<float>(viewport_->devicePixelRatio());
     return site;
 }
 

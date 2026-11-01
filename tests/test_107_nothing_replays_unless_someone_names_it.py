@@ -318,7 +318,7 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
 
     @classmethod
     def phases(cls):
-        answer = cls.run_script("result['phases'] = mmdm.execute_operator('phases')['data']")
+        answer = cls.run_script("result['phases'] = mmdm.invoke_operator('phases')['data']")
         block = (answer.get("result") or {}).get(PHASES_OP)
         return block if isinstance(block, dict) else {}
 

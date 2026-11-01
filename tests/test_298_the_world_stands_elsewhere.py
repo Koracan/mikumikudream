@@ -45,7 +45,7 @@ CURSOR_CELL = "frame"
 WORLD_CELL = "world_frame"
 STALE_CELL = "world_results_stale"
 
-READ_PHASES = "import mmdm" + chr(10) + "result = mmdm.execute_operator('phases')['data']" + chr(10)
+READ_PHASES = "import mmdm" + chr(10) + "result = mmdm.invoke_operator('phases')['data']" + chr(10)
 READ_STATE = "import mmdm" + chr(10) + "result = mmdm.invoke_operator('state')['data']" + chr(10)
 READ_APPEARANCE = ("import mmdm" + chr(10)
                    + "result = mmdm.invoke_operator('appearance')['data']" + chr(10))

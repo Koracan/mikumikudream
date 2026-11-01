@@ -40,7 +40,7 @@ from control_port_support import run_code                  # noqa: E402
 from door_support import door_script                       # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
-PHASES_CODE = "import mmdm\nresult = mmdm.execute_operator('phases')['data']\n"
+PHASES_CODE = "import mmdm\nresult = mmdm.invoke_operator('phases')['data']\n"
 DIGEST_PHASE = "edit_digest"
 CALLS_KEY = "calls"
 EDIT_SCOPE = "edit_data"

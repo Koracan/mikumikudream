@@ -25,7 +25,7 @@ struct GizmoArgs {
     GizmoSessionRequest session;
     //  这一跑的那一对像素：拾取、拖拽与上传证据按次拿它（它不住在拾取会话上）。没有 --viewport-size 时
     //  就是这一条入口自己的那一对（它一直是 1280x800）。
-    ViewportSite site = {1280, 800, 1.0f};
+    ViewportSite site = {1280, 800};
 };
 
 bool gizmo_request_from(const Entry &entry, const EntryArgs &args, GizmoArgs *out, std::string *message);

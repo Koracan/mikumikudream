@@ -178,12 +178,11 @@ struct DigestSources {
 
 struct OperatorResult;
 
-//  这一次调用的现场：画它的那块画布有多大、一个逻辑像素折成几个设备像素。它不是会话的一格 —— 同一份
-//  会话可以被两个不同尺寸问，两次调用各答各的。
+//  这一次调用的现场：画它的那块画布有多大。它不是会话的一格 —— 同一份会话可以被两个不同尺寸问，
+//  两次调用各答各的。
 struct ViewportSite {
     int width = 0;
     int height = 0;
-    float pixel_ratio = 1.0f;
 
     bool known() const { return width > 0 && height > 0; }
     //  没有像素时它是 0（谁也没有交像素），不是一个默认比例：0 由读者点名拒绝。

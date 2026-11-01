@@ -205,8 +205,7 @@ bool ik_constraint_graph_from_text(const std::string &text, IkConstraintGraph &g
                 "constraint, and version 2 has no home for that account (a frame is driven by a controller when this "
                 "motion carries that controller's key, so the account is gone). Dropping an account on the way in "
                 "would silently change which frames the fold drives, so reading a version 1 graph is refused by name "
-                "-- re-derive it with ik_graph_from_model (or build_ik_graph in the session) and mark the frames "
-                "again";
+                "-- re-derive it with build_ik_graph and mark the frames again";
         return false;
     }
 
@@ -414,7 +413,7 @@ bool ik_constraint_graph_matches_model(const IkConstraintGraph &graph, const Mod
     }
     if (!graph.model_name.empty() && !model.name.empty() && graph.model_name != model.name) {
         error = "the constraint graph was built for model '" + graph.model_name + "' but this model is '" + model.name +
-                "': refusing to apply one model's constraint graph to another (re-run fk_to_ik to rebuild it)";
+                "': refusing to apply one model's constraint graph to another (re-derive it with build_ik_graph)";
         return false;
     }
     const auto check_bone = [&](BoneIndex bone, const std::string &name, const char *what) {

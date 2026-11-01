@@ -90,9 +90,6 @@ bool number_field_of(const std::string &line, const char *name, long long *value
     return true;
 }
 
-constexpr int kCanvasWidth = 1280;
-constexpr int kCanvasHeight = 800;
-
 struct PortExchange {
     bool connected = false;
     bool answered = false;

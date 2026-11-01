@@ -196,7 +196,7 @@ def python_script(cases):
     kwargs = "".join(", %s=%r" % (key, value) for key, value in sorted(JUDGED_NO_PARAMS.items()))
     lines += [
         "try:",
-        "    mmdm.execute_operator(%r%s)" % (JUDGED_NO_OPERATOR, kwargs),
+        "    mmdm.invoke_operator(%r%s)" % (JUDGED_NO_OPERATOR, kwargs),
         "    print('NO NOT-JUDGED-NO')",
         "except BaseException as exc:",
         "    print('NO %%s %%s %%s' %% (%r, type(exc).__name__, getattr(exc, 'exit_code', '<none>')))"
@@ -357,7 +357,7 @@ class TheCounterProofTest(unittest.TestCase):
 
     def judged_no_reading(self, port):
         kwargs = "".join(", %s=%r" % (name, value) for name, value in sorted(JUDGED_NO_PARAMS.items()))
-        return asked(port, "%r%s" % (JUDGED_NO_OPERATOR, kwargs), entry="execute_operator")
+        return asked(port, "%r%s" % (JUDGED_NO_OPERATOR, kwargs), entry="invoke_operator")
 
     def test_dropping_the_cell_turns_the_refusal_red_and_names_it(self):
         port = Port(label="t127-drop", env={INJECTION: DROP})

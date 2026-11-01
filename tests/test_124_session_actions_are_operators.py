@@ -144,12 +144,6 @@ class TheControlPortAnswersWithBothHalvesTest(unittest.TestCase):
             "    result['error'] = type(exc).__name__\n"
             "    result['text'] = str(exc)\n" % THE_FRAME)
         cls.refusals = dict((name, cls.asked(cls.refusal_code(call))) for name, call in REFUSED_ACTIONS)
-        cls.execute_path = cls.asked(
-            "try:\n"
-            "    result['answer'] = mmdm.execute_operator('set_frame', frame='%d')\n"
-            "except Exception as exc:\n"
-            "    result['error'] = type(exc).__name__\n"
-            "    result['text'] = str(exc)\n" % THE_FRAME)
 
     @classmethod
     def tearDownClass(cls):
@@ -207,15 +201,6 @@ class TheControlPortAnswersWithBothHalvesTest(unittest.TestCase):
         self.assertNotEqual(refusals.get("window"), refusals.get("screenshot"),
                             "the two refusals are the same sentence word for word, so neither of them names"
                             " the action it refused: %r" % (refusals,))
-
-    def test_the_execute_path_is_no_such_entry_not_a_judgement(self):
-        seen = self.execute_path
-        self.assertNotIn("answer", seen,
-                         "the execute path answered: %s" % fold(json.dumps(seen))[:900])
-        self.assertIn("no headless execute", str(seen.get("text") or ""),
-                      "the execute path has to be 'this operator has no such entry', not a judgement: %s"
-                      % fold(json.dumps(seen))[:900])
-
 
 def gui_operators():
     environment = gui_environment()

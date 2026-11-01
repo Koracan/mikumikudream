@@ -24,9 +24,6 @@ import prose_forms   # noqa: E402
 import skill_doc     # noqa: E402
 import hashing       # noqa: E402
 
-from test_27_invalid_params_exit_code import global_help_operators  # noqa: E402
-from test_27_invalid_params_exit_code import help_param_table  # noqa: E402
-
 import tmp_root
 
 from api_json_support import (CONTROL_PORT_TABLES,

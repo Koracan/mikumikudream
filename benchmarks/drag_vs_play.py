@@ -34,9 +34,9 @@ from door import door_script                                   # noqa: E402 - �
 from registry import bench_item                                # noqa: E402 - 待测项的声明只有那一份
 
 #: 逐字那条只读请求（声明里那一格 command 与它逐字相同）：只读相位那一笔。
-PHASES_CODE = "import mmdm\nresult = mmdm.execute_operator('phases')['data']"
+PHASES_CODE = "import mmdm\nresult = mmdm.invoke_operator('phases')['data']"
 COMMAND = ('{"type": "run_script", "code": "import mmdm\\n'
-           'result = mmdm.execute_operator(\'phases\')[\'data\']"}')
+           'result = mmdm.invoke_operator(\'phases\')[\'data\']"}')
 
 RESIDENT_PHASE = 'real_time_world_advance'
 BEAT_PHASES = ('real_time_world_advance', 'viewport_assembly',
@@ -229,7 +229,7 @@ BENCH_ITEMS = (
                ' an empty request beside it - is recorded as well. Nothing is judged here: an'
                ' absolute reading is the reader to place, and the machine mood is in the numbers',
                '{"type": "run_script", "code": "import mmdm\\n'
-               'result = mmdm.execute_operator(\'phases\')[\'data\']"}',
+               'result = mmdm.invoke_operator(\'phases\')[\'data\']"}',
                drag_vs_play),
 )
 

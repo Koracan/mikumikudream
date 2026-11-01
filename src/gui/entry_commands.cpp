@@ -159,7 +159,14 @@ int runPythonScript(const std::string &script, const std::vector<std::string> &s
         "[INFO] gui shell came up headless (%d key widgets all present by objectName); running the script now: %s\n",
         static_cast<int>(mmdm::gui::key_widgets().size()), script.c_str());
     std::fflush(stdout);
-    return mmdm::run_python_script(script, script_args);
+    mmdm::SessionAccess *binding = window.console_binding();
+    mmdm::set_session_access(binding);
+    const unsigned the_scope = binding != nullptr ? binding->begin_a_scope(false) : 0;
+    const int code = mmdm::run_python_script(script, script_args);
+    if (binding != nullptr)
+        binding->end_a_scope(the_scope, false);
+    mmdm::clear_session_access();
+    return code;
 }
 
 int settle_layout(QApplication &app, QWidget &window) {

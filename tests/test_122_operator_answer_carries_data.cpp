@@ -1,11 +1,14 @@
 // 故意不用 assert：Release 构建把它优化掉，判据里那句检查会静默消失
 #include "cli/api_json.h"
 #include "cli/embedded_python.h"
+#include "no_session_access.h"
+#include "operators/interaction_context.h"
 #include "operators/registry.h"
 #include "registration/registration.h"
 
 #include <cstdio>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -21,10 +24,9 @@ void check(bool ok, const std::string& what) {
 const char kProbeData[] = "{\"probe\": \"answer_probe\", \"nested\": {\"n\": 7, \"flag\": true}}";
 
 mmdm::Operator make_instrument(const char* name, bool declares, const std::string& data) {
-    //   判据自己造的那几条只测答案的数据那一半：它们没有会话，所以读不到也改不到一个会话。
     mmdm::Operator op{name, {declares, mmdm::OperatorVisibility::Visible}};
-    op.summary = "acceptance instrument (ticket 01): the answer's data half, driven by its own criterion";
-    op.execute = [name, data](const mmdm::Params&) -> mmdm::OperatorResult {
+    op.summary = "acceptance instrument: the answer's data half, driven by its own criterion";
+    op.reads = [name, data](const mmdm::Params&, mmdm::ReadingContext&) -> mmdm::OperatorResult {
         mmdm::OperatorResult result;
         result.log.push_back(mmdm::log_line(mmdm::LogLevel::Ok, std::string(name) + ": ran"));
         result.data_json = data;
@@ -60,16 +62,16 @@ bool has_line(const std::string& text, const std::string& wanted) {
 
 const char kScript[] =
     "import mmdm\n"
-    "probe = mmdm.execute_operator('answer_probe')\n"
+    "probe = mmdm.invoke_operator('answer_probe')\n"
     "print('KEYS', sorted(probe))\n"
     "print('DATA_TYPE', type(probe['data']).__name__)\n"
     "print('DATA_PROBE', probe['data']['probe'])\n"
     "print('DATA_N', probe['data']['nested']['n'])\n"
     "print('DATA_FLAG', probe['data']['nested']['flag'])\n"
-    "print('PLAIN', sorted(mmdm.execute_operator('version')))\n"
-    "print('UNDECLARED', sorted(mmdm.execute_operator('answer_probe_undeclared')))\n"
+    "print('PLAIN', sorted(mmdm.invoke_operator('answer_probe_plain')))\n"
+    "print('UNDECLARED', sorted(mmdm.invoke_operator('answer_probe_undeclared')))\n"
     "try:\n"
-    "    mmdm.execute_operator('answer_probe_bad')\n"
+    "    mmdm.invoke_operator('answer_probe_bad')\n"
     "    print('BAD', 'no refusal at all')\n"
     "except mmdm.ContextRefusedError as exc:\n"
     "    print('BAD', exc.exit_code)\n"
@@ -81,21 +83,23 @@ int main() {
     mmdm::install_the_operators_or_stop();
     check(mmdm::add_operator(make_instrument("answer_probe", true, kProbeData)) &&
               mmdm::add_operator(make_instrument("answer_probe_bad", true, "not one JSON object at all")) &&
-              mmdm::add_operator(make_instrument("answer_probe_undeclared", false, kProbeData)),
-          "decl: this criterion's own three entries are in the registry now");
+              mmdm::add_operator(make_instrument("answer_probe_undeclared", false, kProbeData)) &&
+              mmdm::add_operator(make_instrument("answer_probe_plain", false, "")),
+          "decl: this criterion's own entries are in the registry now");
     const mmdm::Operator* declaring = mmdm::Registry::instance().find("answer_probe");
-    const mmdm::Operator* plain = mmdm::Registry::instance().find("version");
-    const mmdm::Operator* filled_but_silent = mmdm::Registry::instance().find("answer_probe_undeclared");
+    const mmdm::Operator* plain = mmdm::Registry::instance().find("answer_probe_undeclared");
     check(declaring != nullptr && declaring->declaration.answer_carries_data,
           "decl: the entry whose answer carries data declares it on the operator itself");
-    check(plain != nullptr && !plain->declaration.answer_carries_data &&
-              filled_but_silent != nullptr && !filled_but_silent->declaration.answer_carries_data,
+    check(plain != nullptr && !plain->declaration.answer_carries_data,
           "decl: an entry that does not declare the data half never hands it out");
 
+    mmdm_test::NoSessionAccess access;
+    mmdm::set_session_access(&access);
     mmdm::OperatorResult carried;
-    mmdm::call_the_headless_operator("answer_probe", {}, carried);
+    mmdm::call_operator("answer_probe", {}, carried, access.borrow_interaction_context("answer_probe"));
     const bool had_the_data = carried.data_json == kProbeData;
-    mmdm::call_the_headless_operator("version", {}, carried);
+    mmdm::call_operator("answer_probe_plain", {}, carried,
+                        access.borrow_interaction_context("answer_probe_plain"));
     check(had_the_data && carried.data_json.empty(),
           "decl: a call assigns the whole result (another entry leaves no stale data half behind)");
 
@@ -126,6 +130,7 @@ int main() {
           "decl: a declared answer whose text is not one JSON object is the same named refusal"
           " (ContextRefusedError, exit_code 2), and it is that one sentence word for word");
     std::printf("SENTENCE %s\n", shared_sentence.c_str());
+    mmdm::clear_session_access();
 
     std::printf("%d/%d 检查通过\n", checks - failures, checks);
     return failures == 0 ? 0 : 1;

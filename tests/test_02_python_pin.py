@@ -203,7 +203,7 @@ class BakedPythonHomeTest(unittest.TestCase):
             handle.write("import sys\n"
                          "print('EMBEDDED_VERSION', '%d.%d.%d' % sys.version_info[:3])\n"
                          "print('EMBEDDED_PREFIX', sys.prefix)\n")
-        proc = run([MMDM, "-b", "--python", script])
+        proc = run([MMDM, "python", script])
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, blob)
         self.assertIn("EMBEDDED_PREFIX", blob)

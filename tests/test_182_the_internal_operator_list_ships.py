@@ -89,8 +89,6 @@ def fixture_payload():
         "python_module": {
             "name": "mmdm",
             "entries": [
-                {"name": "execute_operator", "needs_context": False,
-                 "summary": "run one operator with pure parameters"},
                 {"name": "invoke_operator", "needs_context": True,
                  "summary": "run one operator through this front end's own session"},
             ],

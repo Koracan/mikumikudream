@@ -25,6 +25,7 @@ if TOOLS not in sys.path:
 
 import hashing  # noqa: E402
 
+import operator_script_support  # noqa: E402
 import tmp_root
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
@@ -156,7 +157,7 @@ class CameraInterpByteOrderTest(unittest.TestCase):
         self.assertEqual(semantic_groups_of(keys[1]["interp"])[0], (0, 127, 127, 0))
 
 class OurCameraWriterTest(unittest.TestCase):
-    """B. 我们的写侧（走 generate_fixtures 这个 CLI 门，输入是 fixtures/specs 的那一份相机规格）。"""
+    """B. 我们的写侧（走 generate_fixtures 这一条算子，输入是 fixtures/specs 的那一份相机规格）。"""
 
     @classmethod
     def setUpClass(cls):
@@ -164,8 +165,8 @@ class OurCameraWriterTest(unittest.TestCase):
             raise unittest.SkipTest("there is no build/mmdm.exe (run mise run build first)")
         shutil.rmtree(WORK, ignore_errors=True)
         os.makedirs(WORK, exist_ok=True)
-        proc = subprocess.run([MMDM, "generate_fixtures", "--spec-dir", SPECS, "--output-dir", WORK],
-                              capture_output=True, text=True, encoding="utf-8", errors="replace")
+        proc = operator_script_support.run(MMDM, "generate_fixtures",
+                                          {"spec-dir": SPECS, "output-dir": WORK})
         if proc.returncode != 0:
             raise AssertionError("generate_fixtures --spec-dir failed: %s%s" % (proc.stdout, proc.stderr))
 

@@ -274,7 +274,7 @@ class Port(object):
 
     def phases(self):
         """相位表：每一相各被跑过几次、一共多少毫秒（累计值）。"""
-        answer = self.run("result = mmdm.execute_operator('phases')['data']")
+        answer = self.run("result = mmdm.invoke_operator('phases')['data']")
         block = answer.get("result")
         return block if isinstance(block, dict) else {}
 

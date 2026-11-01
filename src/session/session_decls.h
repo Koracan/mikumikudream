@@ -14,15 +14,14 @@ struct ReadingContext;
 enum class SessionDeclKind { Action, NamedReading, Count };
 
 struct SessionDeclParam {
-    SessionDeclParam(std::string param_name, std::string param_help, std::string param_values,
-                     std::string param_session_values, bool param_required, ParamType param_type)
+    SessionDeclParam(std::string param_name, std::string param_help, std::string param_values, bool param_required,
+                     ParamType param_type)
         : name(std::move(param_name)), help(std::move(param_help)), values(std::move(param_values)),
-          session_values(std::move(param_session_values)), required(param_required), type(param_type) {}
+          required(param_required), type(param_type) {}
 
     std::string name;
     std::string help;
     std::string values;
-    std::string session_values;
     bool required;
     ParamType type;
 };

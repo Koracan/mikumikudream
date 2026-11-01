@@ -450,7 +450,7 @@ CapabilityCellFacts the_facts_of_one_cell(const CapabilityRow &cell, const MainW
     if (op == nullptr) {
         facts.missing.emplace_back("operator");
     } else {
-        facts.operator_implemented = op->has_an_invoke_answer() || op->has_a_headless_answer();
+        facts.operator_implemented = op->has_an_invoke_answer();
         if (!facts.operator_implemented)
             facts.missing.emplace_back("implementation");
         facts.operator_in_a_session = op->has_an_invoke_answer();
@@ -476,8 +476,7 @@ CapabilityCellFacts the_facts_of_one_cell(const CapabilityRow &cell, const MainW
     }
     case CapabilityTrigger::InputOperator: {
         const Operator *trigger = Registry::instance().find(cell.trigger_name);
-        facts.trigger_present =
-            trigger != nullptr && (trigger->has_an_invoke_answer() || static_cast<bool>(trigger->execute));
+        facts.trigger_present = trigger != nullptr && trigger->has_an_invoke_answer();
         if (!facts.trigger_present)
             facts.missing.emplace_back("input_operator");
         break;

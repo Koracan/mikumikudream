@@ -56,9 +56,9 @@ WALKS = 3
 WALK_TIMEOUT_MS = 20000.0
 
 #: 这条读数逐字发的那一条**只读请求**（它同时是声明里那一格 command）：只读相位那一笔的计数。
-PHASES_CODE = "import mmdm\nresult = mmdm.execute_operator('phases')['data']"
+PHASES_CODE = "import mmdm\nresult = mmdm.invoke_operator('phases')['data']"
 COMMAND = ('{"type": "run_script", "code": "import mmdm\\n'
-           'result = mmdm.execute_operator(\'phases\')[\'data\']"}')
+           'result = mmdm.invoke_operator(\'phases\')[\'data\']"}')
 
 #: 装载那对夹具（每条读数都从同一个装载好的会话上取）：这里是逐字交给执行器的那串代码。
 LOAD_COMMAND = ("import mmdm\n" + door_script(FIXTURE_MODEL, FIXTURE_MOTION)
@@ -160,7 +160,7 @@ BENCH_ITEMS = (
                #   声明里这一格必须是**字面量**（收集器不 import 本模块，只读源码），所以它与
                #   COMMAND 是同一个串的两处写法；两者不一致时 runner 会把这条读数标 invalid（exit 12）。
                '{"type": "run_script", "code": "import mmdm\\n'
-               'result = mmdm.execute_operator(\'phases\')[\'data\']"}',
+               'result = mmdm.invoke_operator(\'phases\')[\'data\']"}',
                walk_three_hundred_frames),
 )
 

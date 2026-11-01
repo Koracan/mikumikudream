@@ -337,13 +337,6 @@ struct AppOutcome {
     double pick_t = -1.0;
     std::size_t pick_candidates = 0, pick_hits = 0;
 
-    std::size_t upload_records = 0;
-    std::string upload_first_identity;
-    std::string upload_last_identity;
-    int upload_last_scene_frame = 0;
-    std::size_t upload_last_vertex_bytes = 0;
-    std::string upload_platform;
-    UploadFacts upload_last_facts;
     int playback_ticks = 0;
     int playback_from_frame = 0;
     int playback_to_frame = 0;
@@ -566,12 +559,6 @@ class AppSession : public mmdm::Session {
 
     AppOutcome note_console(const std::string &code, const std::string &verdict, bool ok,
                             const std::string &action = std::string());
-
-    AppOutcome note_viewport_ledger(std::size_t uploads, const std::string &first_identity,
-                                    const std::string &last_identity, int last_scene_frame,
-                                    std::size_t last_vertex_bytes, const std::string &platform, ViewportSite site,
-                                    const UploadFacts &facts = UploadFacts(),
-                                    const std::string &action = std::string());
 
     const std::string &last_error() const { return last_error_; }
     FileDialogAnswers &dialogs() { return dialogs_; }

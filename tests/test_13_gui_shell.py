@@ -232,17 +232,17 @@ class EmbeddedPythonInTheGuiShellTest(unittest.TestCase):
     def test_script_runs_headless_and_calls_operators(self):
         script = self.write_script("drive-operators.py", """import mmdm
 
-version = mmdm.execute_operator("version")
-assert version["ok"] is True, version
-phases = mmdm.execute_operator("phases")
+state = mmdm.invoke_operator("state")
+assert state["ok"] is True, state
+phases = mmdm.invoke_operator("phases")
 assert phases["ok"] is True, phases
 assert any("[OK]" in line for line in phases["log"]), phases["log"]
-print("GUI_PY_OK", version["operator"], phases["operator"], len(phases["log"]))
+print("GUI_PY_OK", state["operator"], phases["operator"], len(phases["log"]))
 """)
         proc = run_gui("--python", script)
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, "running the script headless has to be rc=0:\n%s" % blob)
-        self.assertIn("GUI_PY_OK version phases", blob,
+        self.assertIn("GUI_PY_OK state phases", blob,
                       "the script's own line did not come out of the shell, so the two operator calls above were"
                       " not really made by that script:\n%s" % blob)
 
@@ -261,7 +261,7 @@ class GuiShellCounterProofsTest(unittest.TestCase):
     def test_the_two_refusals_of_the_script_entry_are_refusals(self):
         script = self.write_script("missing-operator.py", """import mmdm
 
-mmdm.execute_operator("no_such_operator_at_all")
+mmdm.invoke_operator("no_such_operator_at_all")
 """)
         proc = run_gui("--python", script)
         blob = text_of(proc)
@@ -270,7 +270,7 @@ mmdm.execute_operator("no_such_operator_at_all")
 
         script = self.write_script("refused-flag.py", """import mmdm
 
-mmdm.execute_operator("version", substeps="4")
+mmdm.invoke_operator("state", substeps="4")
 """)
         proc = run_gui("--python", script)
         blob = text_of(proc)

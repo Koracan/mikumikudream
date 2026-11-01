@@ -3,7 +3,7 @@
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 """相位表是一条读数算子：九个相位按名字各有一格，每一格是一个调用数与一段毫秒。
 
-读数来自 mmdm.execute_operator('phases')，端口不再有这一格。跟端口那一格一起删掉的还有两条断言：
+读数来自 mmdm.invoke_operator('phases')，端口不再有这一格。跟端口那一格一起删掉的还有两条断言：
 「普通答案不许多出一格相位块」（新形状里没有逐 op 的答案，这一条没有对象了）与「声明里的九个名字与答案
 逐向对账」（相位表只剩算子这一处来源，对账的第二个来源不存在了）。
 
@@ -35,7 +35,7 @@ WINDOW_HALF_PHASES = (HAND_OVER_PHASE, UPLOAD_AND_DRAW_PHASE)
 PHASES_OP = "phases"
 CALLS_KEY = "calls"
 MS_KEY = "ms"
-READ_PHASES = "import mmdm\nresult = mmdm.execute_operator(%r)['data']\n" % PHASES_OP
+READ_PHASES = "import mmdm\nresult = mmdm.invoke_operator(%r)['data']\n" % PHASES_OP
 READ_COMMAND = "mmdm.invoke_operator('set_frame', frame=500)['data']\nmmdm.invoke_operator('appearance')['data']"
 EDIT_COMMAND = "mmdm.invoke_operator('edit_pose', component='py', value=1.5)['data']"
 SELECT_BONE = "mmdm.invoke_operator('select_bone', index=0)['data']"

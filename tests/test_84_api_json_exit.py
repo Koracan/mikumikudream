@@ -1,24 +1,23 @@
 #!/usr/bin/env python3
-"""那个机读出口自己：版本、ways 格、可见性、退出码那张表的定义。
+"""那个机读出口自己：版本、ways 格那一栏的缺席、模块的入口清单，以及退出码那张表的定义。
 
 原来这里还判：文档里没有会话那一节、文档与出口仍然对账、以及"文档里又长出那一节就红"。
 那三条判的是那份副本怎么写（它已经有它自己的三件事实，见 test_84b_packaged_api_doc），
 删掉它们以后这一份只判出口自己。重新立的条件：有人发现文档与出口不再从同一处来。
 
 票 03：旧 schema 号 mmdm.api/10 不再出现在字节里那一条已删；现在只判本版 schema 是
-mmdm.api/17，以及每一格的两向对账。重新立旧号缺席的判据：产品把“支持的版本集合”报成读数。
+mmdm.api/20，以及每一格的两向对账。重新立旧号缺席的判据：产品把"支持的版本集合"报成读数。
 削过（票 12）：删掉的是 --version 与版本格的两源对账、六条短的帮助读法反证、可见性过滤反证、会话块「已删」那一族、四条出口码反证与帮助页渲染那张表（文档那一半归票 04），以及只判「它跑了」的前提。重新立：某件事实答不出「什么改动是对的而它仍然绿」。
 
 票 14（文本 / i18n）：删了四处报告措辞（三处 does not render、一处 stops in the middle of a pair）；
 报告仍按标记、算子名、字符数与缺的那一行判。重新立的条件：这份报告成为产品读数而不是器械自述。
+
+票 11：命令行不再列算子、也不再有一条算子的帮助页，所以「帮助页上的算子名单与参数表」那一族
+（含它那一套短读法的反证）整族退场：它判的是那两页，那两页不存在了。四个退出码仍然逐一取到，
+只是 0 那一格现在是 --version 而不是一条算子。
 """
-import ast
-import copy
 import json
 import os
-import re
-import shutil
-import subprocess
 import sys
 import unittest
 
@@ -29,86 +28,20 @@ for _path in (HERE, TOOLS):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-import control_port_doc   # noqa: E402
-import portable_common as common   # noqa: E402
-import prose_forms   # noqa: E402
 import hashing       # noqa: E402
 
-from test_27_invalid_params_exit_code import global_help_operators  # noqa: E402
-from test_27_invalid_params_exit_code import help_param_table  # noqa: E402
-
-import tmp_root
-
 from api_json_support import (API_SCHEMA,
-                          DELETED_EXIT_KEY,
                           EXIT_CODE_IDENTITIES,
                           EXIT_CODES_HEADING,
-                          SHORT_READING_MARK,
                           TMP,
-                          FedReading,
-                          ShortReading,
                           api_exit,
-                          empty_cwd,
                           exit_code_agreement_problems,
                           exit_code_identity_problems,
-                          exit_code_name_collision_problems,
                           help_exit_code_rows,
-                          help_reading,
-                          listing_reading,
-                          require_well_formed,
                           run_mmdm,
-                          short_reading_report,
                           text_of,
                           ways_cell_problems,
                           WAYS_KEY)
-
-
-
-def payload_operators(payload, visible=None):
-    operators = payload.get("operators") or []
-    if visible is None:
-        return operators
-    return [entry for entry in operators if bool(entry.get("visible")) is visible]
-
-
-def names_of(operators):
-    return sorted(entry["name"] for entry in operators)
-
-
-def set_problems(label, left, right, why):
-    problems = []
-    for item in sorted(set(left) - set(right)):
-        problems.append("%s: %s has %s, the other side does not (expected: one and the same set on both sides -- %s)"
-                        % (label, label, item, why))
-    for item in sorted(set(right) - set(left)):
-        problems.append("%s: the other side has %s, the %s side does not (expected: one and the same set on both sides -- %s)"
-                        % (label, item, label, why))
-    return problems
-
-
-EVIDENCE_LIMIT = 4000
-PARAMS_HEADING = "params:"
-
-
-def both_sides(entry, table, helped, problems):
-    declared = {param["name"]: bool(param["required"]) for param in entry["params"]}
-    helped_text = helped.stdout or ""
-    params_at = helped_text.find(PARAMS_HEADING)
-    table_section = (helped_text[params_at:params_at + EVIDENCE_LIMIT]
-                     if params_at >= 0 else "(no params: section)")
-    return "\n".join([
-        "verdict: %s" % ("; ".join(problems) if problems else "(empty)"),
-        "the table that was parsed (the product of help_param_table): %r" % (table,),
-        "--- the side the exit --api-json reports: the params of %s ---" % entry["name"],
-        json.dumps(declared, ensure_ascii=False, sort_keys=True),
-        "--- the side the help renders: mmdm --help %s (after params:) ---" % entry["name"],
-        table_section,
-        "--- the side the help renders: the whole thing (truncated to %d characters) ---" % EVIDENCE_LIMIT,
-        helped_text[:EVIDENCE_LIMIT],
-        "--- command and exit code ---",
-        "mmdm --help %s -> rc=%d (stdout %d characters in all; stderr: %s)"
-        % (entry["name"], helped.returncode, len(helped_text), (helped.stderr or "(empty)")[:400]),
-    ])
 
 
 class TheExitItselfTest(unittest.TestCase):
@@ -134,6 +67,7 @@ class TheExitItselfTest(unittest.TestCase):
         self.assertIn("takes no arguments", text_of(proc))
         self.assertEqual(proc.stdout, "", "a refusal = nothing was done: stdout must not hold half a JSON\n%s" % proc.stdout)
 
+
 class NoOperatorReportsAWayTest(unittest.TestCase):
     """这一版一条名字只有一种实现：出口里没有再报「它是哪一半」的那一栏，参数行里也没有。"""
 
@@ -155,34 +89,41 @@ class NoOperatorReportsAWayTest(unittest.TestCase):
                          " cell: %s" % (WAYS_KEY, json.dumps(entries)[:600]))
 
 
-class TheDeclaredSetsAreTwoWayTest(unittest.TestCase):
+class TheModuleHasOneSessionSideEntryTest(unittest.TestCase):
+    """脚本那一面只剩一条入口：那个模块里没有第二条「没有会话也能跑」的路。"""
 
     @classmethod
     def setUpClass(cls):
-        cls.proc, cls.payload = api_exit()
-        cls.help = run_mmdm("--help")
+        _proc, cls.payload = api_exit()
 
-    def test_the_help_lists_exactly_the_visible_operators(self):
-        require_well_formed([listing_reading(self.help)])
-        listed = global_help_operators(self.help.stdout)
-        visible = names_of(payload_operators(self.payload, visible=True))
-        problems = set_problems("global-listing", listed, visible,
-                                "the set of visible entries the help lists == the one the exit reports")
-        self.assertEqual(problems, [], "\n".join(problems))
+    def test_the_module_declares_exactly_the_one_entry(self):
+        block = self.payload.get("python_module") or {}
+        entries = [str(entry.get("name")) for entry in block.get("entries") or []]
+        self.assertEqual(entries, ["invoke_operator"],
+                         "the module declares %r: this version has one session-side entry and no second way"
+                         " that runs without a session" % (entries,))
+        self.assertTrue(all(entry.get("needs_context") for entry in block.get("entries") or []),
+                        "the one entry has to say it needs the session it runs on: %s"
+                        % json.dumps(block.get("entries"))[:600])
+
+
+class TheFourExitCodesAreReachableTest(unittest.TestCase):
 
     def test_all_four_exit_codes_are_reachable_on_this_front_end(self):
-        judged_yes = run_mmdm("version")
+        judged_yes = run_mmdm("--version")
         self.assertEqual(judged_yes.returncode, 0, text_of(judged_yes))
         refused = run_mmdm("no_such_operator_at_all")
         self.assertEqual(refused.returncode, 2, text_of(refused))
-        no_entry = run_mmdm("motion_restore_record", "--bone", "x", "--frame", "0")
+        no_entry = run_mmdm("select_model")
         self.assertEqual(no_entry.returncode, 3,
-                         "this front end has no such interactive entry => 3:\n%s" % text_of(no_entry))
+                         "naming an operator is 'this name is not a command' => 3:\n%s" % text_of(no_entry))
+        os.makedirs(TMP, exist_ok=True)
         script = os.path.join(TMP, "crash.py")
         with open(script, "w", encoding="utf-8", newline="\n") as handle:
             handle.write("raise ValueError(%r)\n" % "boom")
-        crashed = run_mmdm("-b", "--python", script)
+        crashed = run_mmdm("python", script)
         self.assertEqual(crashed.returncode, 1, "the script crashing on its own is 1:\n%s" % text_of(crashed))
+
 
 class TheExitCodesHaveOneDefinitionTest(unittest.TestCase):
 
@@ -217,108 +158,6 @@ class TheExitCodesHaveOneDefinitionTest(unittest.TestCase):
                              % (EXIT_CODES_HEADING, sorted(self.reported)))
         problems = exit_code_agreement_problems(self.reported, self.helped)
         self.assertEqual(problems, [], "\n".join(problems))
-
-
-class TheShortHelpReadingIsThisRunsReadingTest(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        _proc, cls.payload = api_exit()
-        entries = payload_operators(cls.payload)
-        _count, cls.name = max((len(entry.get("params") or []), str(entry.get("name")))
-                               for entry in entries)
-        cls.entry = [entry for entry in entries if str(entry.get("name")) == cls.name][0]
-        cls.declared = [str(param.get("name")) for param in cls.entry.get("params") or []]
-        cls.page_proc = run_mmdm("--help", cls.name)
-        cls.listing_proc = run_mmdm("--help")
-        print("[T84-reading] the counter-evidence reads --help %s (%d declared parameter(s)); the listing"
-              " is %d characters" % (cls.name, len(cls.declared), len(cls.listing_proc.stdout or "")))
-
-    def reading(self, text, rc=0):
-        return help_reading(self.name, FedReading(text, rc=rc), self.declared)
-
-    def cut_at_a_line_boundary(self):
-        """切在最后那一行参数行之前：这一页因此真的丢了它最后一条参数行（页尾的注不跟着算）。"""
-        lines = (self.page_proc.stdout or "").splitlines(True)
-        last = "--" + self.declared[-1]
-        for index, line in enumerate(lines):
-            if line.split()[:1] == [last]:
-                return "".join(lines[:index])
-        raise AssertionError("the page of %s renders no row for its last parameter %s" % (self.name, last))
-
-
-    def test_a_complete_reading_is_judged_well_formed(self):
-        for label, proc, problems in (self.reading(self.page_proc.stdout),
-                                      listing_reading(self.listing_proc)):
-            self.assertEqual(problems, [], "%s was judged short although it is the real reading" % label)
-
-
-    def test_a_reading_that_came_back_with_zero_characters_is_named_as_this_runs_reading(self):
-        reading = self.reading("")
-        self.assertTrue(reading[2], "a reading that came back with 0 characters was judged well formed")
-        report = short_reading_report(*reading)
-        print("[T84-reading] the same reading, 0 characters, rc=0:\n%s" % report)
-        self.assertIn(SHORT_READING_MARK, report)
-        self.assertIn(self.name, report)
-        self.assertIn("0 character", report)
-        self.assertIn(self.declared[0], report,
-                      "the report has to name which rows are missing: %s" % report)
-        with self.assertRaises(ShortReading):
-            require_well_formed([reading])
-
-    def test_a_page_that_lost_its_last_row_is_named_as_this_runs_reading(self):
-        page = self.cut_at_a_line_boundary()
-        reading = self.reading(page)
-        self.assertTrue(reading[2], "a page that lost its last parameter row was judged well formed")
-        report = short_reading_report(*reading)
-        print("[T84-reading] the same page, cut at a line boundary:\n%s" % report)
-        self.assertIn(SHORT_READING_MARK, report)
-        self.assertIn(self.name, report)
-        self.assertIn("%d character" % len(page), report,
-                      "the report has to say how many characters came back: %s" % report)
-        self.assertIn(self.declared[-1], report,
-                      "the report has to name which row is missing: %s" % report)
-
-    def test_a_listing_that_stops_inside_a_pair_is_named_as_this_runs_reading(self):
-        text = "".join((self.listing_proc.stdout or "").splitlines(True)[:-1])
-        reading = listing_reading(FedReading(text))
-        self.assertTrue(reading[2], "a listing that lost its last summary line was judged well formed")
-        report = short_reading_report(*reading)
-        print("[T84-reading] the same listing, cut inside a pair:\n%s" % report)
-        self.assertIn(SHORT_READING_MARK, report)
-
-    def test_a_complete_reading_that_disagrees_with_the_exit_still_reds(self):
-        page = run_mmdm("--help", self.name)
-        shape = help_reading(self.name, page, self.declared)
-        self.assertEqual(shape[2], [], "the real page of %s is not well formed: %r"
-                         % (self.name, shape[2]))
-        table = help_param_table(page.stdout)
-        declared = {str(param["name"]): bool(param["required"]) for param in self.entry["params"]}
-        declared.pop(self.declared[-1])
-        problems = set_problems("params(%s)" % self.name, set(table), set(declared),
-                                "the per-operator parameter sets (the table the help renders vs the"
-                                " one the exit reports)")
-        print("[T84-reading] a complete reading against a declaration that lost --%s: %s"
-              % (self.declared[-1], problems[0]))
-        self.assertTrue(problems, "a declaration that disagrees with a complete reading stayed green")
-        self.assertIn(self.declared[-1], problems[0])
-
-    def test_without_the_shape_check_the_same_reading_blames_the_product(self):
-        helped = FedReading("")
-        table = help_param_table(helped.stdout)
-        declared = {param["name"]: bool(param["required"]) for param in self.entry["params"]}
-        problems = set_problems("params(%s)" % self.name, set(table), set(declared),
-                                "the per-operator parameter sets (the table the help renders vs the"
-                                " one the exit reports)")
-        print("[T84-reading] the same reading without the shape check: %d problem(s), the first one:"
-              " %s" % (len(problems), problems[0]))
-        self.assertTrue(problems, "an empty reading has to come out as today's wording without the check")
-        self.assertIn("the params(%s) side does not" % self.name, " ".join(problems))
-        self.assertIn(self.declared[-1], " ".join(problems))
-        self.assertNotIn(SHORT_READING_MARK, " ".join(problems))
-        evidence = both_sides(self.entry, table, helped, problems)
-
-
 
 
 if __name__ == "__main__":

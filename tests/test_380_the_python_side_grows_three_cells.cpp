@@ -1,5 +1,7 @@
 #include "cli/embedded_python.h"
 #include "io/json_writer.h"
+#include "no_session_access.h"
+#include "operators/interaction_context.h"
 #include "operators/registry.h"
 
 #include <cstdio>
@@ -21,7 +23,7 @@ mmdm::OperatorResult this_run_was_asked_to_stop() {
 mmdm::Operator the_interrupt_instrument() {
     mmdm::Operator op{kInterruptOperator, {false, mmdm::OperatorVisibility::Internal}};
     op.summary = "acceptance instrument: asks the host to interrupt the run that calls it";
-    op.execute = [](const mmdm::Params &) -> mmdm::OperatorResult {
+    op.reads = [](const mmdm::Params &, mmdm::ReadingContext &) -> mmdm::OperatorResult {
         mmdm::interrupt_running_script();
         return this_run_was_asked_to_stop();
     };
@@ -68,7 +70,7 @@ const char kFreshFirst[] = "leaked = 5\nresult['a'] = 1\nprint('ONE')\n";
 const char kFreshSecond[] = "print('TWO', 'leaked' in globals(), result)\n";
 
 const char kInterrupted[] =
-    "import mmdm\nprint('BEFORE')\nmmdm.execute_operator('interrupt_this_run')\nprint('AFTER')\n";
+    "import mmdm\nprint('BEFORE')\nmmdm.invoke_operator('interrupt_this_run')\nprint('AFTER')\n";
 
 const char kPlain[] = "print('PLAIN')\n";
 
@@ -109,6 +111,8 @@ int main() {
         say_the_report("fresh-second", interpreter.run_fresh(kFreshSecond));
     }
     {
+        static mmdm_test::NoSessionAccess access;
+        mmdm::set_session_access(&access);
         mmdm::ScriptInterpreter interpreter;
         say_the_report("interrupted-run", interpreter.run(kInterrupted));
     }

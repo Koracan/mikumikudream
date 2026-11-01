@@ -122,8 +122,6 @@ struct Operator {
     std::function<std::string(const Params &)> rules_of_the_call;
     std::function<std::string(const Params &, const InteractionContext &)> rules_of_the_context;
 
-    std::function<OperatorResult(const Params &)> execute;
-
     //  一条算子的两半各收一份不同形状的借条：只读的那一半收得到只读视图，改会话的那一半才收得到
     //  可写场景与撤销栈。两半的函数类型不同，所以"只读算子里写场景"在赋这一格的时候就编译不过。
     //  这一格没有缺省值：一条算子带着哪一半，它就是哪一种。
@@ -132,7 +130,6 @@ struct Operator {
 
     bool readonly() const { return !does; }
     bool has_an_invoke_answer() const { return reads || does; }
-    bool has_a_headless_answer() const { return static_cast<bool>(execute); }
 };
 
 class Registry {
@@ -150,11 +147,6 @@ class Registry {
 bool add_operator(const Operator &op);
 
 std::string validate_params(const Operator &op, const Params &params);
-
-//  一条名字在这一条调用面上有没有实现：参数不合格与这条调用自己的判词各自先有话说，所以这两个只在它们
-//  都说没有之后才为真 —— 那两种各有自己的状态，这一格只回答是「这一版在这里没有这一条」。
-bool there_is_no_headless_entry(const Operator &op, const Params &params);
-bool there_is_no_session_entry(const Operator &op, const Params &params);
 
 std::string missing_interface_layer_reason(const std::string &what);
 
@@ -185,12 +177,9 @@ struct RefusalDecl {
 };
 const std::vector<RefusalDecl> &refusal_decls();
 
-//  一次调用只有两条路：借了会话的那一条（借条只能从会话借出来，于是它一定在）与不借会话的那一条（它没有借条）。
+//  一次调用只有一条路：借了会话的那一条（借条只能从会话借出来，于是它一定在）。
 CallStatus call_operator(const std::string &name, const Params &params, OperatorResult &out,
                          InteractionContext &context, std::string *problem = nullptr);
-
-CallStatus call_the_headless_operator(const std::string &name, const Params &params, OperatorResult &out,
-                                      std::string *problem = nullptr);
 
 InteractionContext context_copy_at_frame(const InteractionContext &base, std::int32_t frame);
 InteractionContext context_copy_with_selection(const InteractionContext &base, const BoneSelection &selection);

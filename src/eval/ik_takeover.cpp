@@ -86,8 +86,8 @@ bool ik_takeover_resolve_subject(const IkConstraintGraph &graph, const DeformSke
     if (controller.empty()) {
         error = "the constraint '" + constraint.name +
                 "' has an explicit goal POINT, so it is not "
-                "attached to any controller: grabbing a controller's handle cannot be about it (key the controller "
-                "and use the headless entry, or rebuild the graph with ik_graph_from_model)";
+                "attached to any controller: grabbing a controller's handle cannot be about it (key the controller, "
+                "or rebuild the graph with build_ik_graph)";
         return false;
     }
     const BoneIndex goal = skeleton.find(controller);

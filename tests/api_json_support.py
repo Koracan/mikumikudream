@@ -23,11 +23,6 @@ import prose_forms   # noqa: E402
 import skill_doc     # noqa: E402
 import hashing       # noqa: E402
 
-from test_27_invalid_params_exit_code import global_help_operators  # noqa: E402
-from test_27_invalid_params_exit_code import help_param_rows  # noqa: E402
-from test_27_invalid_params_exit_code import help_param_table  # noqa: E402
-from test_27_invalid_params_exit_code import usage_flags  # noqa: E402
-
 # 判据不从机器那半 import：NotJudged 从这里抛，机器那半自己 import 来接
 from not_judged import NotJudged  # noqa: E402
 
@@ -422,23 +417,52 @@ USAGE_HEADING = "usage:"
 PARAMS_HEADING = "params:"
 # 没有参数时 params: 段里也会渲染一行 (none)，两者都没有只可能是这一段被截掉了
 NO_PARAMS_NOTE = "(none)"
-OPERATORS_HEADING = "operators:"
 ENTRIES_HEADING = "entries:"
 ENTRIES_CLOSING_NOTE = "(--help reads the entry table and runs nothing"
-CLI_PROGRAM = "mmdm"
 ENTRY_PROGRAM = "mmdm_gui"
+HELP_ROW_CELLS = ("<value>", "(flag)")
+HELP_ROW_MODES = ("required", "optional")
+
+
+def help_param_rows(text):
+    """一条入口的 params: 段读成 {参数名: (必填, 取值格是不是 <value>)}，加上读不动的那几行。"""
+    table, unreadable, seen = {}, [], False
+    for line in text.splitlines():
+        if line.strip() == PARAMS_HEADING:
+            seen = True
+            continue
+        if not seen:
+            continue
+        if not line.lstrip().startswith("--"):
+            continue
+        parts = line.split()
+        if len(parts) >= 3 and parts[1] in HELP_ROW_CELLS and parts[2] in HELP_ROW_MODES:
+            table[parts[0][2:]] = (parts[2] == "required", parts[1] == "<value>")
+        else:
+            unreadable.append(line)
+    return table, unreadable
+
+
+def usage_flags(text, program="mmdm"):
+    """一条入口那一页的 usage 行上点名的那些参数名。"""
+    for line in text.splitlines():
+        if not line.strip().startswith(program + " "):
+            continue
+        out, index = set(), 0
+        while True:
+            index = line.find("--", index)
+            if index < 0:
+                return out
+            end = index + 2
+            while end < len(line) and (line[end].isalnum() or line[end] in "-_"):
+                end += 1
+            out.add(line[index + 2:end])
+            index = end
+    return set()
 
 
 class ShortReading(NotJudged):
     """这一趟读回来的 help 页短了一截：这一格没有结论（既不是判定为否也不是通过），整跑落没产出判定"""
-
-
-class FedReading(object):
-
-    def __init__(self, text, rc=0, stderr=""):
-        self.stdout = text
-        self.stderr = stderr
-        self.returncode = rc
 
 
 def _preview(text, chars=400):
@@ -526,16 +550,12 @@ def _page_reading(name, proc, declared, program, label):
     return label, proc, problems
 
 
-def help_reading(name, proc, declared=()):
-    return _page_reading(name, proc, declared, CLI_PROGRAM, "--help %s" % name)
-
-
 def entry_reading(name, proc, declared=()):
     return _page_reading(name, proc, declared, ENTRY_PROGRAM,
                          "%s --help %s" % (ENTRY_PROGRAM, name))
 
 
-def listing_reading(proc, heading=OPERATORS_HEADING, label="--help", closing_note=None):
+def listing_reading(proc, heading, label="--help", closing_note=None):
     text, problems = _base_reading_problems(label, proc)
     if not text:
         return label, proc, problems
@@ -604,16 +624,6 @@ def require_well_formed(readings):
     if short:
         raise ShortReading("\n".join(short_reading_report(label, proc, problems)
                                       for label, proc, problems in short))
-
-
-def operator_page_text(proc, name, declared=()):
-    require_well_formed([help_reading(name, proc, declared)])
-    return proc.stdout or ""
-
-
-def operator_listing_text(proc):
-    require_well_formed([listing_reading(proc)])
-    return proc.stdout or ""
 
 
 def entry_page_text(proc, name, declared=()):

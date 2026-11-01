@@ -1,3 +1,4 @@
+#include "operators/interaction_context.h"
 #include "operators/registry.h"
 #include "session/phase_ledger.h"
 
@@ -9,7 +10,7 @@ Operator make_phases_operator() {
     Operator op{kPhasesOperatorName, {true, OperatorVisibility::Internal}};
     op.summary = "how long each phase of this session's work has taken so far, read off the one ledger every host"
                  " keeps: a call count and a total in milliseconds per phase";
-    op.execute = [](const Params &) -> OperatorResult {
+    op.reads = [](const Params &, ReadingContext &) -> OperatorResult {
         OperatorResult result;
         result.data_json = gui::phase_totals_json();
         const gui::PhaseTotals totals = gui::phase_totals();
