@@ -34,6 +34,7 @@ if os.path.join(ROOT, "tools") not in sys.path:
 from test_13_gui_shell import gui_environment, launch_key, produces_product, SAME_COMMAND  # noqa: E402
 from account_declaration_support import the_operator_face  # noqa: E402
 from door_support import door_script  # noqa: E402
+from two_model_project_support import save_one_model_project  # noqa: E402 —— 存一份工程的那一条路
 import hashing  # noqa: E402
 import ground_truth as gt  # noqa: E402
 
@@ -425,11 +426,16 @@ def the_trigger_all_run():
         calls.append(trigger_call("mmdm_action_" + trigger))
     os.makedirs(TMP, exist_ok=True)
     project = os.path.join(TMP, "trigger-all.project.json")
-    seed = run_cli("timeline_dump", "--output", os.path.join(TMP, "trigger-all-seed.json"),
-                   "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION, "--profile", "none",
-                   "--scrub", "0", "--project-save", project)
-    if seed.returncode != 0:
-        raise AssertionError("could not build the project file that the open-project action needs:\n%s" % text_of(seed))
+    save_one_model_project(project, os.path.join(TMP, "trigger-all-seed.json"),
+                           os.path.join(ROOT, "build", "mmdm.exe"),
+                           os.path.join(ROOT, FIXTURE_MODEL), os.path.join(ROOT, FIXTURE_MOTION))
+    #   这一跑要的是"物理关着"的那份工程：开头几格在 profile none 上跑，View 菜单里的物理开关再把世界
+    #   打开，于是 reset_physics 有东西可以重置。
+    with open(project, encoding="utf-8") as handle:
+        document = json.load(handle)
+    document["session"]["profile"] = "none"
+    with open(project, "w", encoding="utf-8", newline="\n") as handle:
+        json.dump(document, handle, ensure_ascii=False, indent=2)
     answers = ";".join([FIXTURE_MODEL, FIXTURE_MOTION, project,
                         os.path.join(TMP, "trigger-all-baked.vmd")])
     proc = run_script_probe(*calls,

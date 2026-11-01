@@ -347,10 +347,6 @@ PAYLOAD_TREES = {
 }
 
 EXEMPT_SITES = {
-    ("tests/test_78_physics_fences.py", "CEILING",
-     'self.assertLess(relative_gap(report["run"]["step_seconds"]), 1e-8,'):
-        (1, "仿真时间，不是墙钟（票 06 Class 5 第 5 条 / census 的「不是墙钟、长得像墙钟」那一节）："
-            "step_seconds 是物理子步的**仿真**步长，这条断言比的是它算出来的相对误差（1e-8 的浮点尺子）。"),
     ("tests/test_122_the_beat_clock_keeps_its_schedule.py", "CEILING",
      'elif reading["schedule_lag_max_ms"] > ONE_GRID_MS:'):
         (1, "钟自己的**日程承诺**、定义型（票 06 Class 5 第 2 条的 ONE_GRID_MS 家族）：读的是产品自报的"
@@ -518,12 +514,7 @@ def bounded(items, window=WINDOW, pointer=None):
 
 class TheCriteriaHalfTest(unittest.TestCase):
 
-    COUNT_SHAPED = (
-        #  一张图里画出来的像素数对着一份声明的像素数：两端都是计数，且这个界被挂进一个条件表达式里，
-        #  在到达判决之前就是一个布尔 —— 正是这条用例要钉住的那条已知边界（判据模板里那几条里的一条）。
-        ("tests/test_167_the_blend_and_the_draw_order.py",
-         "problems += [] if drawn >= 2 * MIN_DRAWN_PIXELS else ["),
-    )
+    COUNT_SHAPED = ()
 
     @classmethod
     def setUpClass(cls):
@@ -618,8 +609,7 @@ class TheCriteriaHalfTest(unittest.TestCase):
 
 class DoctoredCopyTest(unittest.TestCase):
 
-    VICTIMS = ("tests/test_122_the_beat_clock_keeps_its_schedule.py",
-               "tests/test_78_physics_fences.py")
+    VICTIMS = ("tests/test_122_the_beat_clock_keeps_its_schedule.py",)
 
     DOCTORED_NAME = "tests/test_999_a_criterion_that_takes_time.py"
     DOCTORED = [
@@ -919,10 +909,12 @@ class DoctoredRegistryTest(unittest.TestCase):
                         "a criterion hiding outside tests/*.py has to be named:\n%s" % bounded(problems))
 
     def test_an_exemption_whose_reason_or_rule_is_wrong_is_red(self):
-        problems = self._problems(exemptions={("tests/test_78_physics_fences.py", "CEILING", "x"): (1, "")})
+        problems = self._problems(exemptions={("tests/test_122_the_beat_clock_keeps_its_schedule.py", "CEILING",
+                                              "x"): (1, "")})
         self.assertTrue(any("reason is empty" in problem for problem in problems),
                         "an empty reason has to be named:\n%s" % bounded(problems))
-        problems = self._problems(exemptions={("tests/test_78_physics_fences.py", "SLOW", "x"): (1, "why")})
+        problems = self._problems(exemptions={("tests/test_122_the_beat_clock_keeps_its_schedule.py", "SLOW",
+                                              "x"): (1, "why")})
         self.assertTrue(any("SLOW" in problem and "not one of this criterion's rules" in problem
                             for problem in problems),
                         "an unknown rule id has to be named:\n%s" % bounded(problems))

@@ -42,7 +42,6 @@ from control_port_support import Port, fold, run_code  # noqa: E402
 from door_support import door_script  # noqa: E402
 from test_28_gui_screenshot import png_pixels  # noqa: E402
 from test_162_the_material_segments_of_an_instance import read_pmx_material_facts  # noqa: E402
-from test_164_the_eight_cell_stream_and_the_grey_cpu import grey_problems  # noqa: E402
 
 import tmp_root  # noqa: E402
 
@@ -61,6 +60,30 @@ CHANNEL_NAMES = ("red", "green", "blue")
 
 #: 显示声明那一份背景色（以画面上量得到的为准）。
 BACKGROUND = (63, 63, 63)
+
+def grey_problems(label, picture, floor, background=None):
+    """每一个像素 R == G == B，且不是背景的像素够多 -> [问题]。"""
+    background = BACKGROUND if background is None else background
+    width, height, channels, data = picture
+    drawn = 0
+    hue = None
+    for at in range(0, width * height * channels, channels):
+        red, green, blue = data[at], data[at + 1], data[at + 2]
+        if (red, green, blue) != background:
+            drawn += 1
+        if not (red == green == blue) and hue is None:
+            slot = at // channels
+            hue = (slot % width, slot // width, (red, green, blue))
+    problems = []
+    if drawn < floor:
+        problems.append("%s: %d pixel(s) of this %dx%d frame are not the background %r and at least %d are"
+                        " needed: the model did not reach the picture"
+                        % (label, drawn, width, height, background, floor))
+    if hue is not None:
+        x, y, colour = hue
+        problems.append("%s: the pixel (%d, %d) is %r and its R, G and B have to be equal: the cpu arm"
+                        " paints a grey model, so any hue came in from somewhere else" % (label, x, y, colour))
+    return problems
 
 #: 一块材质在这个视口里是上万个像素，这条判的是"这一块的簇在不在"。
 MIN_GROUP_PIXELS = 500

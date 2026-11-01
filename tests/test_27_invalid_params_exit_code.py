@@ -23,9 +23,6 @@ FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 SPECS = os.path.join(ROOT, "fixtures", "specs")
 TMP = tmp_root.tmp_dir("t27-invalid-params")
 
-CHAIN = "hip,knee"
-END = "ankle"
-
 PY_PROBE = """import mmdm
 
 try:
@@ -100,17 +97,15 @@ def cli_fail_line(proc):
 def case_refusals():
     work = os.path.join(TMP, "cases")
     os.makedirs(work, exist_ok=True)
-    bindings_cli = os.path.join(work, "invalid_cli.ikgraph")
-    bindings_py = os.path.join(work, "invalid_py.ikgraph")
+    generated = os.path.join(work, "generated")
     return (
         dict(
-            name="fk_to_ik without --model",
-            argv=["fk_to_ik", "--chain", CHAIN, "--end", END, "--bindings", bindings_cli],
-            script="invalid_fk",
-            call="mmdm.execute_operator('fk_to_ik', chain=%r, end=%r, bindings=%r)"
-                 % (CHAIN, END, bindings_py),
+            name="generate_fixtures without --output-dir",
+            argv=["generate_fixtures", "--spec-dir", SPECS],
+            script="invalid_fixtures",
+            call="mmdm.execute_operator('generate_fixtures')",
             exception="InvalidParamsError",
-            products=[bindings_cli, bindings_py],
+            products=[generated],
         ),
         dict(
             name="version with one --bogus too many",
@@ -166,53 +161,11 @@ def every_operator_name():
     internal, visible = declared_visibility()
     return internal + visible
 
-PROBE_MODEL = os.path.join(FIXTURES, "single-leg-ik.pmx")
-PROBE_MOTION = os.path.join(FIXTURES, "single-leg-ik.vmd")
-PROBE_CHAIN = "左足ＩＫ"
-PROBE_ON_FRAME = "20"
-PROBE_OFF_FRAME = "12"
-
-PROBE_DIR_KEYS = ("pre_graph", "invoke_motion", "execute_motion")
-
-
 def internal_invocation(name, out):
     if name == "phases":
         return []
-    if name == "ik_takeover_probe":
-        return ["--model", PROBE_MODEL, "--motion", PROBE_MOTION, "--chain", PROBE_CHAIN,
-                "--frame", PROBE_ON_FRAME, "--off_frame", PROBE_OFF_FRAME,
-                "--pre_graph", os.path.join(out, "pre.ikgraph"),
-                "--invoke_motion", os.path.join(out, "invoke.vmd"),
-                "--execute_motion", os.path.join(out, "execute.vmd")]
-    if name == "timeline_dump":
-        return ["--output", os.path.join(out, "timeline-dump.json"), "--model", PROBE_MODEL,
-                "--motion", PROBE_MOTION, "--scrub", "0"]
-    if name == "viewport_dump":
-        return ["--output", os.path.join(out, "viewport-dump.json"), "--model", PROBE_MODEL,
-                "--print-vertices", "1"]
-    if name == "gizmo_dump":
-        return ["--output", os.path.join(out, "gizmo-dump.json"), "--model", PROBE_MODEL,
-                "--motion", PROBE_MOTION, "--op", "pick:640,300"]
-    if name == "physics_fast_path_probe":
-        return ["--model", PROBE_MODEL, "--motion", PROBE_MOTION, "--frame", PROBE_ON_FRAME]
-    if name == "eval_probe":
-        return ["--model", PROBE_MODEL, "--frames", "1", "--output", os.path.join(out, "eval-probe.json")]
-    if name == "physics_probe":
-        return ["--synthetic", "chain-clean", "--frames", "1",
-                "--output", os.path.join(out, "physics-probe.jsonl")]
-    if name == "physics_selftest":
-        return ["--substeps", "1"]
     if name == "generate_fixtures":
         return ["--output-dir", os.path.join(out, "generated"), "--spec-dir", SPECS]
-    if name == "dump_bones":
-        return ["--model", PROBE_MODEL, "--start", "0", "--end", "0",
-                "--output", os.path.join(out, "bones.json"), "--format", "json"]
-    if name == "camera_dump":
-        return ["--motion", os.path.join(FIXTURES, "camera-only.vmd"),
-                "--output", os.path.join(out, "camera.jsonl")]
-    if name == "internal_ik":
-        return ["--model", PROBE_MODEL, "--chain", CHAIN, "--end", END, "--goal", "0.8,0.45,0",
-                "--output", os.path.join(out, "internal-ik.json")]
     raise KeyError("the internal entry %r has no invocation registered here: an internal entry that is not "
                    "driven by this criterion is an internal entry nobody proved is still callable" % name)
 

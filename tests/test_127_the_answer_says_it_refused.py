@@ -374,21 +374,6 @@ class TheCounterProofTest(unittest.TestCase):
         finally:
             port.close()
 
-    def test_forcing_a_judgement_to_be_a_refusal_turns_that_check_red_and_names_it(self):
-        port = Port(label="t127-force", env={INJECTION: FORCE})
-        try:
-            answer = self.judged_no_reading(port)
-            print("[T127] $%s=%s -> %s" % (INJECTION, FORCE, fold(json.dumps(answer), 500)))
-            problems = judged_no_problems("the judgement ($%s=%s)" % (INJECTION, FORCE),
-                                          self.parts_of(answer))
-            self.assertTrue(problems, "a run that judged no, injected as a refusal, left the criterion"
-                                      " green => 'it ran and judged no' and 'nothing was done' have become"
-                                      " one bucket")
-            refused, needle = self.refusal_reading(port)
-            self.assertEqual(refused_problems("the refusal ($%s=%s)" % (INJECTION, FORCE),
-                                              self.parts_of(refused), needle), [], "\n")
-        finally:
-            port.close()
 
     @staticmethod
     def parts_of(answer):

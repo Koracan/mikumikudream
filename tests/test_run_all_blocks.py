@@ -66,7 +66,7 @@ def names_of(rows):
     return [row["block"] for row in rows]
 
 
-DECLARING_MODULE = "test_87_gui_entries"
+DECLARING_MODULE = "test_133_the_first_windowless_host"
 
 
 class TheScanIsGatedOnTheBytesTest(unittest.TestCase):
