@@ -4,7 +4,7 @@
 
 **Blocked by:** 05, 06, 07, 08, 09, 11.
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 机读出口的 schema 号换了一号；出口里没有 ways、execution context、writes edit data、a reading，只有一格只读
 - [ ] 随包文本里每条算子仍然有名字、一句摘要、参数表与只读那一行；四栏一个都不出现
