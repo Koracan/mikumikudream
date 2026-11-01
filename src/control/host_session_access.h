@@ -29,7 +29,7 @@ class HostSessionAccess final : public mmdm::SessionAccess {
   private:
     mmdm::gui::AppSession &session_;
     HostView *view_ = nullptr;
-    std::unique_ptr<mmdm::gui::EditGesture> gesture_;
+    bool gesture_open_ = false;
 };
 
 }

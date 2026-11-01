@@ -412,7 +412,7 @@ CallStatus gate(const std::string &name, const Params &params, Way way, const In
             return CallStatus::NoExecute;
         return CallStatus::Ran;
     }
-    if (!(*op)->invoke)
+    if (!(*op)->has_an_invoke_answer())
         return CallStatus::NoInvoke;
     if (context == nullptr) {
         *reason = missing_context_reason(kNeedsWindow, name);
@@ -570,7 +570,8 @@ CallStatus call_operator(const std::string &name, const Params &params, Operator
         return status;
     }
     if (way == Way::Invoke) {
-        out = op->invoke(params, *context);
+        //  带着会改会话的那一半，就把借条上多出来的那一层交给它；只带只看的那一半，它连那一层的名字都没有。
+        out = op->does ? op->does(params, *context) : op->reads(params, *context);
     } else {
         out = op->execute(params);
     }

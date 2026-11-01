@@ -38,7 +38,7 @@ std::string compiler_text() {
 }
 
 Operator make_version_operator() {
-    Operator op{"version", {kWayExecute, false, false, OperatorVisibility::Visible, true}};
+    Operator op{"version", {kWayExecute, false, OperatorVisibility::Visible}};
     op.summary = "print the tool version, the compiler it was built with, and the physics engine version";
     op.params = {};
     op.execute = [](const Params &) -> OperatorResult {

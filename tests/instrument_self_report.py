@@ -9,7 +9,7 @@
     MODULE name=<模块> declarations=<这一份清单有几条声明> cells=2
     DECLARATION name=<算子> module=<模块> ways=<execute[,invoke]|none> cells=3
     OPERATOR name=<算子> ways=<...> context=<n> visibility=<visible|internal>
-             writes_edit_data=<0|1> answer_carries_data=<0|1> params=<n> cells=7
+             readonly=<0|1> answer_carries_data=<0|1> params=<n> cells=7
     PARAM name=<参数> operator=<算子> required=<0|1> type=<参数类型> cells=4
     SESSIONCHECK name=<这一条自检> ok=<0|1> cells=2
     SESSIONCELL name=<会话状态那一格的格名> when=<Always|...> cells=2
@@ -62,7 +62,7 @@ COUNT_CELLS = ("version", "lines", "declarations", "context", "params", "impl", 
                "skin_count", "skinned_vertices", "skin_containers", "streams",
                "bone_matrix_rows", "bone_matrix_bytes", "morph_weight_bytes",
                "rewinds", "world_frame", "host_bodies")
-FLAG_CELLS = ("writes_edit_data", "answer_carries_data", "required", "ok", "creates",
+FLAG_CELLS = ("readonly", "answer_carries_data", "required", "ok", "creates",
               "takes_value", "repeatable", "advanced", "same_frame", "edit_unchanged", "on_cursor",
               "watch_is_the_picture")
 WAYS_CELLS = ("ways",)
@@ -74,7 +74,7 @@ ROW_CELLS = {
     TAG_INSTRUMENT: ("version", "lines"),
     TAG_MODULE: ("name", "declarations"),
     TAG_DECLARATION: ("name", "module", "ways"),
-    TAG_OPERATOR: ("name", "ways", "context", "visibility", "writes_edit_data",
+    TAG_OPERATOR: ("name", "ways", "context", "visibility", "readonly",
                    "answer_carries_data", "params"),
     TAG_PARAM: ("name", "operator", "required", "type"),
     TAG_SESSIONCHECK: ("name", "ok"),

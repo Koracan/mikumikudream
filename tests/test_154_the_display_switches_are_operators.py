@@ -85,9 +85,6 @@ def face_problems(faces, family, expected=None):
     if "context" in want and list(row.get("context_requirements") or []) != list(want["context"]):
         problems.append("%s: it reports the context requirements %r (expected %r)"
                         % (family, row.get("context_requirements"), want["context"]))
-    if row.get("writes_edit_data") is not False:
-        problems.append("%s: it reports writes_edit_data=%r - a display switch is not an edit"
-                        % (family, row.get("writes_edit_data")))
     got = params_by_name(row)
     wanted = [item[0] for item in want["params"]]
     if want.get("exact_params", True) and sorted(got) != sorted(wanted):

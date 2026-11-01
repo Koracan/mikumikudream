@@ -44,7 +44,7 @@ extern const char *const kPropertiesFieldOperatorName;
 extern const char *const kDividerOperatorName;
 
 //  交互上下文里那一格宿主标记就是那个窗口：界面层那几族算子都从这里拿它。
-MainWindow *the_window_of(const InteractionContext &ctx);
+MainWindow *the_window_of(const ReadingContext &ctx);
 
 //  没有窗口就没有可动的东西。框架那一位只看 ctx 在不在，所以"有交互上下文但里面没有窗口"由这里按名拒绝。
 std::string the_window_is_missing(const InteractionContext *ctx, const std::string &name);
@@ -54,6 +54,12 @@ std::string the_window_is_missing(const InteractionContext *ctx, const std::stri
 Operator make_a_window_operator(const char *name, const char *summary, std::vector<OperatorParam> params,
                                 std::function<std::string(const Params &, const InteractionContext *)> refusal,
                                 std::function<OperatorResult(const Params &, InteractionContext &)> invoke);
+
+//  窗口自己那几件事里只动窗口的那几条（三栏宽度 / 呈现那三格 / 分隔像素 / 键盘交给谁 / 被拿走的删除键）：
+//  它们收的是借条的只读视图，一条都改不到会话。
+Operator make_a_window_reading(const char *name, const char *summary, std::vector<OperatorParam> params,
+                               std::function<std::string(const Params &, const InteractionContext *)> refusal,
+                               std::function<OperatorResult(const Params &, ReadingContext &)> answer);
 
 //  它们的答案就是内层那条命令的答案：那一行账由内层落，所以答案也只搬它说的话与它落的那个命令名。
 OperatorResult the_answer_of_the_inner_command(const AppOutcome &outcome, const std::string &surface);

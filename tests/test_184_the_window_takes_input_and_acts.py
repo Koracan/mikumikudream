@@ -8,7 +8,7 @@
 
 五条，每条都带一条会红的形状：
 
-一、出口里那八个名字：可见性 Internal、只要 invoke 那条路、"要窗口"那一格、a_reading=false、参数面逐格对表
+一、出口里那八个名字：可见性 Internal、只要 invoke 那条路、"要窗口"那一格、readonly=false、参数面逐格对表
     （票面那张表，外加实测逼出来的 view_mouse 的 shift 那一格）。
 二、同一串操作在两个二进制上（本树那一份与 .dsh/tmp 下 01-02 的基线）逐行比对：本树那一份的输入是一份
     脚本、基线那一份是旧动词串（冻结的那一份只认它），事实行只许时长格与"这一步的标签怎么写"那两处不同，
@@ -44,7 +44,7 @@ FIXTURE_MOTION = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum
 OPERATORS = "operators"
 WAYS = "ways"
 VISIBLE = "visible"
-CELL_READING = "a_reading"
+CELL_READONLY = "readonly"
 CELL_REQUIREMENTS = "context_requirements"
 CELL_PARAMS = "params"
 
@@ -164,9 +164,9 @@ def face_problems(document):
         if entry.get(VISIBLE) is not False:
             problems.append("%s: it reports visible=%r and this one is Internal (it is in neither --help nor the"
                             " packaged PYTHON-API)" % (name, entry.get(VISIBLE)))
-        if entry.get(CELL_READING) is not False:
-            problems.append("%s: it reports a_reading=%r and clicking / typing / closing / ticking all change"
-                            " something, so this one is a doing" % (name, entry.get(CELL_READING)))
+        if entry.get(CELL_READONLY) is not False:
+            problems.append("%s: it reports readonly=%r and clicking / typing / closing / ticking all change"
+                            " something, so this one changes the session" % (name, entry.get(CELL_READONLY)))
         if (entry.get(CELL_REQUIREMENTS) or []) != ["window"]:
             problems.append("%s: it reports context_requirements=%r and this one runs against a window"
                             % (name, entry.get(CELL_REQUIREMENTS)))

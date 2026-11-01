@@ -560,16 +560,27 @@ void tell_the_call_observer(const WindowCallObserver &observer, const std::strin
 
 }
 
+//  一层手势只是开与收两个动作，握住的那一份不留在这一边：一次调用可以把整份会话换掉（打开一份工程、
+//  开一份空工程都是），那时候手里那份撤销栈已经不在，收的时候要问的是"现在这一份"。
 void WindowSessionAccess::begin_an_edit_gesture(const std::string &operator_name) {
+    gesture_open_ = false;
     if (session_ == nullptr)
         return;
     mmdm::gui::TimelineSession *timeline = session_->timeline_session();
     if (timeline == nullptr)
         return;
-    gesture_.reset(new mmdm::gui::EditGesture(timeline->undo_stack(), "python: " + operator_name));
+    timeline->undo_stack().begin_gesture("python: " + operator_name);
+    gesture_open_ = true;
 }
 
-void WindowSessionAccess::end_an_edit_gesture() { gesture_.reset(); }
+void WindowSessionAccess::end_an_edit_gesture() {
+    if (!gesture_open_)
+        return;
+    gesture_open_ = false;
+    mmdm::gui::TimelineSession *timeline = session_ == nullptr ? nullptr : session_->timeline_session();
+    if (timeline != nullptr)
+        timeline->undo_stack().end_gesture();
+}
 
 unsigned WindowSessionAccess::begin_a_scope(bool it_is_a_call) {
     //   深度记在窗口上（一扇窗口里不止一个实例，内层那一次调用走的是另一个实例）；没有窗口的宿主退回自己的
@@ -632,7 +643,7 @@ mmdm::CallStatus WindowSessionAccess::run_the_operator(const std::string &operat
     const mmdm::Operator *op = mmdm::Registry::instance().find(operator_name);
     if (window_ != nullptr)
         window_->set_the_call_depth(static_cast<int>(depth_before));
-    end_a_scope(depth_before, status == mmdm::CallStatus::Ran && op != nullptr && !op->declaration.a_reading);
+    end_a_scope(depth_before, status == mmdm::CallStatus::Ran && op != nullptr && !op->readonly());
     const bool the_inner_answer_landed =
         the_outermost_call && window_ != nullptr && window_->the_inner_command_landed();
     if (told)

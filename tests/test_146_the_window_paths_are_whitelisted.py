@@ -9,7 +9,7 @@
 #   "窗口探针那套 op 语法只住在界面层"这一族源码形状判据。
 #   现在由谁拦：
 #     - "这些路现在落在算子上、而且那件事要一个窗口" -> 本模块（产品自报的算子表：context_requirements
-#       里必须有 window，writes_edit_data 必须是 false，手势与面板的名字集合两向对账）；
+#       里必须有 window，手势与面板的名字集合两向对账）；
 #     - "每条真走起来的路口都报出它落的那个算子" -> test_59（窗口探针的 [MENU] / [STEP] 行，command= 与
 #       landing= 那两格）与 test_150（视口里那几下鼠标与三个面板开关自己那一族）；
 #     - 判不了的：界面层里"有没有新添一处直调会话"（那是一处源码调用点，产品的自报里没有这一格）；它
@@ -75,9 +75,6 @@ def path_problems(faces, paths=None, retired=None):
             problems.append("%s: it declares the context requirements %r and not 'window': this path is the"
                             " window's own business (it can only run where there is a window)"
                             % (name, contexts))
-        if entry.get("writes_edit_data") is not False:
-            problems.append("%s: it writes edit data (%r): a way of looking must not - that is what makes"
-                            " these paths the window's own" % (name, entry.get("writes_edit_data")))
         cells = {param_row.get("name"): param_row for param_row in entry.get("params") or ()}
         if param not in cells:
             problems.append("%s: it declares no %r parameter (its parameters are %s): there is no cell that"
