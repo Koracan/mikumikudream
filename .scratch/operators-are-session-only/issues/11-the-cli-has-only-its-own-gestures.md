@@ -4,7 +4,7 @@
 
 **Blocked by:** 04, 09.
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] `mmdm python script.py [-- args…]` 在临时会话里跑脚本并按脚本自己的结论退出；参数原样交给脚本
 - [ ] 脚本里 `open_project`、`edit_pose`、`digest`、`export_baked_vmd` 都跑得通（一条端到端判据）
