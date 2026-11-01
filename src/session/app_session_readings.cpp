@@ -289,7 +289,7 @@ AppOutcome AppSession::digest_command(const std::string &scope, const std::strin
         return finish(std::move(outcome));
     }
     AppSessionDigests sources(this);
-    const long long digests_before = session_->content_digests_computed();
+    const long long digests_before = content_digests_computed();
     Params params;
     params["scope"] = scope;
     if (!frame.empty() && frame != "None")
@@ -329,7 +329,7 @@ AppOutcome AppSession::digest_command(const std::string &scope, const std::strin
     }
     //   这一趟算了几份内容摘要：这一条请求自己算出来的那几份（默认路径上一份都不算，所以它是 0；
     //   点名一帧就是 1）。它不拿上一次的旧值，也不拿整个会话的累计数。
-    found.content_digests = session_->content_digests_computed() - digests_before;
+    found.content_digests = content_digests_computed() - digests_before;
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message = one_line_verdict_text(result.log);
@@ -350,7 +350,7 @@ bool AppSession::reload_with_profile(const std::string &profile, std::string *er
         return false;
     session_generation_++;
     phase_totals_reset();
-    resident_assembly_.forget_the_batch();
+    cache_.assembly.forget_the_batch();
     const int start = session_->meta().start_frame;
     const int end = static_cast<int>(session_->timeline_end());
     const int cursor = session_->display_frame();

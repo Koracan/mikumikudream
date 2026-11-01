@@ -143,12 +143,10 @@ std::string TimelineSession::product_evidence_key(std::size_t model) const {
 }
 
 EditProductEvidence TimelineSession::product_evidence_now(std::size_t model) const {
-    if (product_evidence_held_.size() <= model)
-        product_evidence_held_.resize(model + 1);
-    ProductEvidenceHeld &held = product_evidence_held_[model];
     const std::string key = product_evidence_key(model);
-    if (held.holds && held.key == key)
-        return held.evidence;
+    const EditProductEvidence *held = cache_.the_product_evidence_for(model, key);
+    if (held != nullptr)
+        return *held;
     PhaseTimer timer(Phase::MotionEncode);
     EditProductEvidence evidence;
     std::vector<std::uint8_t> encoded;
@@ -160,9 +158,7 @@ EditProductEvidence TimelineSession::product_evidence_now(std::size_t model) con
         evidence.bytes = encoded.size();
         evidence.sha256 = sha256_of_bytes(encoded);
     }
-    held.evidence = evidence;
-    held.key = key;
-    held.holds = true;
+    cache_.note_the_product_evidence(model, key, evidence);
     return evidence;
 }
 

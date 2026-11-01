@@ -9,7 +9,7 @@
 namespace mmdm {
 namespace gui {
 
-const AppSession::RowModelSlot *AppSession::the_row_model_slot() const {
+const SessionCache::RowModelSlot *AppSession::the_row_model_slot() const {
     if (session_ == nullptr)
         return nullptr;
     const Scene &scene = session_->scene();
@@ -21,14 +21,14 @@ const AppSession::RowModelSlot *AppSession::the_row_model_slot() const {
         identities.push_back(scene.models[index].identity);
         edit_versions.push_back(session_->edit_version_of(index));
     }
-    RowModelSlot &slot = row_model_slot_;
+    SessionCache::RowModelSlot &slot = cache_.row_model;
     const bool holds = slot.holds && slot.session_generation == session_generation_ &&
                        slot.model_identities == identities && slot.model_edit_versions == edit_versions;
     if (holds)
         return &slot;
     slot.rows = build_row_model(scene);
     slot.holds = true;
-    slot.version = ++row_model_version_cursor_;
+    slot.version = ++cache_.row_model_cursor;
     slot.session_generation = session_generation_;
     slot.model_identities = std::move(identities);
     slot.model_edit_versions = std::move(edit_versions);
@@ -37,12 +37,12 @@ const AppSession::RowModelSlot *AppSession::the_row_model_slot() const {
 
 const RowModel &AppSession::the_row_model() const {
     static const RowModel kNoRows;
-    const RowModelSlot *slot = the_row_model_slot();
+    const SessionCache::RowModelSlot *slot = the_row_model_slot();
     return slot == nullptr ? kNoRows : slot->rows;
 }
 
 long long AppSession::the_row_model_version() const {
-    const RowModelSlot *slot = the_row_model_slot();
+    const SessionCache::RowModelSlot *slot = the_row_model_slot();
     return slot == nullptr ? -1 : slot->version;
 }
 

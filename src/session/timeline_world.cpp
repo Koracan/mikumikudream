@@ -75,9 +75,9 @@ bool the_same_frame_rerun_is_the_export_previews(WorldStartPoint start) { return
 ExportWorldPolicy::ExportWorldPolicy(WorldStartPoint start) : start_(start) {}
 
 WorldRebuildReason ExportWorldPolicy::rebuild_reason(const PhysicsStepper &stepper, FrameIndex target,
-                                                     std::uint64_t wanted_inputs_digest) const {
-    if (tail_rejected_) {
-        tail_rejected_ = false;
+                                                     std::uint64_t wanted_inputs_digest, bool *tail_rejected) const {
+    if (tail_rejected != nullptr && *tail_rejected) {
+        *tail_rejected = false;
         return WorldRebuildReason::SnapshotMismatch;
     }
     const PhysicsWorldReadings readings = stepper.readings();
@@ -96,8 +96,8 @@ WorldRebuildReason ExportWorldPolicy::rebuild_reason(const PhysicsStepper &stepp
 }
 
 WorldRebuildReason ExportWorldPolicy::apply(PhysicsStepper &stepper, Scene &scene, FrameIndex target,
-                                            std::uint64_t wanted_inputs_digest) {
-    const WorldRebuildReason reason = rebuild_reason(stepper, target, wanted_inputs_digest);
+                                            std::uint64_t wanted_inputs_digest, bool *tail_rejected) {
+    const WorldRebuildReason reason = rebuild_reason(stepper, target, wanted_inputs_digest, tail_rejected);
     if (reason == WorldRebuildReason::None)
         return reason;
     const PhysicsWorldReadings before = stepper.readings();
@@ -196,8 +196,8 @@ WorldRebuildReason TimelineSession::advance_world_policy(FrameIndex seed_frame) 
         return WorldRebuildReason::None;
     apply_world_input_injection(seed_frame);
     apply_seed_preroll();
-    const WorldRebuildReason reason =
-        world_policy_.apply(*owned_stepper_, scene_, seed_frame, wanted_world_inputs_digest());
+    const WorldRebuildReason reason = world_policy_.apply(
+        *owned_stepper_, scene_, seed_frame, wanted_world_inputs_digest(), &cache_.the_world_tail_was_rejected);
     if (reason != WorldRebuildReason::None)
         rebuild_requests_++;
     return reason;
@@ -232,7 +232,7 @@ PreviewSwitchReadings TimelineSession::switch_preview(WorldStartPoint point) {
     replay_watermarks_.clear();
 
     if (point == WorldStartPoint::StartFrame) {
-        cache_.clear();
+        frame_cache_.clear();
         world_frame_ = -1;
         world_results_stale_ = false;
         const TimelineFrameSample &sample = go_to(frame);
@@ -471,7 +471,7 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
                        std::to_string(start) + "), once");
         if (sample != nullptr)
             sample->world_rebuild_reason = world_rebuild_reason_text(WorldRebuildReason::SnapshotMismatch);
-        world_policy_.reject_the_tail();
+        cache_.the_world_tail_was_rejected = true;
         restored = -1;
         replayed_from = start;
     }

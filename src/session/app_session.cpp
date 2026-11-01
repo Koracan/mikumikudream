@@ -554,7 +554,7 @@ void AppSession::set_profile(const std::string &name) {
 
 AppOutcome AppSession::begin(const char *command, const std::string &action) const {
     //   一次调用从这里开始：手上那一张画面属于上一次调用，这一次要重新装一张（否则"一次调用恰好一幅"要靠人记得）。
-    the_view_belongs_to_this_call_ = false;
+    cache_.the_view_belongs_to_this_call = false;
     AppOutcome outcome;
     outcome.command = command;
     outcome.action = action.empty() ? std::string(command) : action;
@@ -611,7 +611,7 @@ std::string AppSession::source_of_the_current_model() const {
 }
 
 namespace {}
-AppSession::AppStateStamp AppSession::the_state_stamp() const {
+AppStateStamp AppSession::the_state_stamp() const {
     AppStateStamp stamp;
     stamp.has_session = session_ != nullptr;
     stamp.session_generation = session_generation_;
@@ -638,43 +638,15 @@ AppSession::AppStateStamp AppSession::the_state_stamp() const {
     return stamp;
 }
 
-bool AppSession::the_held_state_still_answers() const {
-    const AppStateStamp &held = held_state_stamp_;
-    if (held.save_point != save_point_edit_version_)
-        return false;
-    if (held.session_generation != session_generation_ || held.preview != preview_ ||
-        held.render_device != render_device_ || held.project_path != project_path_ ||
-        held.has_session != (session_ != nullptr))
-        return false;
-    if (session_ != nullptr) {
-        const TimelineSession &live = *session_;
-        if (held.models != live.scene().models.size() || held.edit_version != live.edit_version() ||
-            held.session_sequence != live.session_sequence() || held.gesture_version != live.gesture_version() ||
-            held.display_frame != live.display_frame() || held.world_frame != live.world_frame() ||
-            held.world_results_stale != live.world_results_are_stale() || held.undo_depth != live.undo_depth() ||
-            held.undo_cursor != live.undo_cursor())
-            return false;
-    }
-    return held.gizmo_has_session == gizmo_.has_session() && held.gizmo_model == gizmo_.model_index() &&
-           held.selected_bones == gizmo_.selected_bones() && held.selected_morphs == gizmo_.selection().morphs;
-}
-
-void AppSession::hold_the_state(AppState snapshot) const {
-    held_state_stamp_ = the_state_stamp();
-    ++changes_;
-    snapshot.changes = changes_;
-    held_state_ = std::move(snapshot);
-    held_state_holds_ = true;
-}
-
 AppState AppSession::state() const {
-    if (held_state_holds_ && the_held_state_still_answers())
-        return held_state_;
+    const AppStateStamp now = the_state_stamp();
+    if (cache_.the_state_still_answers(now))
+        return cache_.the_held_state();
     {
-        PhaseTimer timer(Phase::StateAndLog);
-        hold_the_state(make_the_state());
+        PhaseTimer timer(Phase::State);
+        cache_.hold_the_state(now, make_the_state());
     }
-    return held_state_;
+    return cache_.the_held_state();
 }
 
 AppState AppSession::make_the_state() const {

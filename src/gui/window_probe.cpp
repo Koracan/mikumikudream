@@ -176,7 +176,7 @@ void print_viewport_evidence(mmdm::gui::MainWindow &window, std::size_t index, c
                              bool headless, bool flushed, const std::string &conclusion_batch_sha256) {
     mmdm::gui::Viewport *viewport = window.viewport();
     const mmdm::gui::MainWindow::ViewportLedger ledger = window.viewport_ledger();
-    const mmdm::gui::AppSession::AppViewport &held = window.session().the_view();
+    const mmdm::gui::AppViewport &held = window.session().the_view();
     const int width = viewport != nullptr ? viewport->width() : 0;
     const int height = viewport != nullptr ? viewport->height() : 0;
     const int scene_frame = viewport != nullptr ? viewport->scene().frame : -1;
@@ -252,7 +252,7 @@ void print_pixels_evidence(mmdm::gui::MainWindow &window, std::size_t index, con
     const int widget_width = viewport != nullptr ? viewport->width() : 0;
     const int widget_height = viewport != nullptr ? viewport->height() : 0;
     const mmdm::gui::AppSession &session = window.session();
-    const mmdm::gui::AppSession::AppViewport &held = session.the_view();
+    const mmdm::gui::AppViewport &held = session.the_view();
     const int assembly_width = session.viewport_width();
     const int assembly_height = session.viewport_height();
     const int picking_width = session.gizmo().viewport_width();
@@ -340,7 +340,7 @@ void print_structure_evidence(mmdm::gui::MainWindow &window, std::size_t index) 
 void print_gizmo_evidence(mmdm::gui::MainWindow &window, std::size_t index, const mmdm::gui::AppOutcome &outcome,
                           const std::string &conclusion_upload_sha256) {
     mmdm::gui::AppSession &session = window.session();
-    const mmdm::gui::AppSession::AppViewport &held = session.the_view();
+    const mmdm::gui::AppViewport &held = session.the_view();
     mmdm::gui::GizmoSession &gizmo = session.gizmo();
     std::string gizmo_digest;
     std::string gizmo_digest_problem;
@@ -413,7 +413,7 @@ std::string vector3_text(const mmdm::Vec3 &value) {
 void print_navigation_evidence(mmdm::gui::MainWindow &window, std::size_t index, const mmdm::gui::AppOutcome &outcome,
                                const mmdm::gui::Viewport::ViewNavigationEvents &nav_before) {
     const mmdm::gui::AppViewCamera view = window.session().view_camera();
-    const mmdm::gui::AppSession::AppViewport &held = window.session().the_view();
+    const mmdm::gui::AppViewport &held = window.session().the_view();
     const mmdm::gui::AppState state = window.session().state();
     std::string named_digest;
     std::string named_problem;
@@ -720,7 +720,7 @@ StepReport print_the_facts_of_one_step(mmdm::gui::MainWindow &window, std::size_
                                        const mmdm::gui::Viewport::ViewNavigationEvents &nav_before, bool headless) {
     StepReport report;
     //  这一批的那几格读会话手里那一张画面（答案里不再夹带它）：探针与窗口交出去的是同一份。
-    const mmdm::gui::AppSession::AppViewport &picture = window.session().the_view();
+    const mmdm::gui::AppViewport &picture = window.session().the_view();
     const std::size_t vertices = picture.scene.instances.empty() ? 0 : picture.scene.instances[0].vertex_count;
     const std::size_t indices = picture.scene.instances.empty() ? 0 : picture.scene.instances[0].still.indices.size();
     const std::string upload_error = picture.attempted && !picture.ok ? picture.problem : std::string();

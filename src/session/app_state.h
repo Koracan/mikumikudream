@@ -1,0 +1,108 @@
+#pragma once
+
+#include "session/session_state.h"
+
+#include <cstddef>
+#include <string>
+#include <vector>
+
+namespace mmdm {
+namespace gui {
+
+struct AppState {
+    bool has_session = false;
+    bool has_model = false;
+    bool has_motion = false;
+    std::string model_path;
+    std::string motion_path;
+    std::string model_name;
+    //   当前模型就是选择里那一格：present=false 就是"没有"，这一格自己说，不留一个并行的 bool。
+    CurrentModel current_model;
+    //   它的身份（#3 那种形式，与下标是两件事）：窗口、结构视图与读数报的是同一串。
+    std::string model_identity;
+    std::string model_reference;
+    //   场景里有几份模型：装载与追加的读数与这一格读的是同一个数（Scene::models 的大小）。
+    std::size_t instances = 0;
+    //   场景的顺序（每一份的身份，位置序）：顺序是编辑数据，所以在读数里它自己是一格，不由下标反推。
+    std::vector<std::string> model_order;
+    int frame = -1;
+    int world_frame = -1;
+    //   世界自己那一份结果旧了没有：与 world_frame 是两件事（编辑之后世界还站在那一帧，结果已经旧了）。
+    bool world_results_stale = false;
+    int start_frame = 0;
+    int end_frame = 0;
+    int load_end_frame = 0;
+    std::size_t undo_depth = 0;
+    std::size_t undo_cursor = 0;
+    int selected_bone = -1;
+    std::string selected_bone_name;
+    //   整组选中的骨（身份 = 骨的名字，按点击顺序，最后一个就是主选中）：单值那一格是它的最后一个。
+    std::vector<std::string> selected_bones;
+    //   同一组的骨下标（窗口那一侧的读者用它把身份数组翻成行身份；不进机读状态）。
+    std::vector<int> selected_bone_indices;
+    //   整组选中的形态（身份 = 形态的名字，按点击顺序，最后一个就是主选中）：与骨那一对同形。
+    std::vector<std::string> selected_morphs;
+    std::string selected_morph;
+    //   同一组的形态下标（窗口那一侧的行身份读它；不进机读状态）。
+    std::vector<int> selected_morph_indices;
+    std::size_t bones = 0;
+    //   这一份状态是第几次算出来的：会话改一次长一格，读一次不动。手里那一份过没过期靠它判。
+    long long changes = 0;
+    bool from_project = false;
+    std::string project_path;
+    std::string profile;
+    std::string profile_origin;
+    int substeps = 0;
+    double step_seconds = 0.0;
+    bool physics = false;
+    std::string preview;
+    std::string render_device;
+    //   手势覆盖握着的那几根骨（身份 = 骨的名字；空 = 手上没有候选姿态），候选的帧不在这里。
+    std::vector<std::string> gesture_bones;
+    //   此刻有几根骨握着候选姿态（0 = 没有候选）：状态行那一格读它，身份数组由 gesture_bones 说。
+    int candidate_poses = 0;
+    //   候选姿态里形态权重那几格（身份 = 形态的名字），与骨头那一对同形：一个数组说身份，一格说个数。
+    std::vector<std::string> gesture_morphs;
+    int candidate_morphs = 0;
+    bool dirty = false;
+};
+
+//   这份状态快照由哪几个号做出来：每一格都是它那个主人已有的版本号（谁推进、谁读都写在那个人身上），
+//   所以这里不另立第二个计数器。保存点是会话自己那一格，它一改，下一次状态就是新的一份。
+struct AppStateStamp {
+    bool has_session = false;
+    long long session_generation = 0;
+    long long save_point = 0;
+    std::size_t models = 0;
+    long long edit_version = 0;
+    long long session_sequence = 0;
+    long long gesture_version = 0;
+    int display_frame = -1;
+    int world_frame = -1;
+    bool world_results_stale = false;
+    std::size_t undo_depth = 0;
+    std::size_t undo_cursor = 0;
+    bool gizmo_has_session = false;
+    std::size_t gizmo_model = 0;
+    std::vector<BoneIndex> selected_bones;
+    std::vector<std::string> selected_morphs;
+    std::string preview;
+    std::string render_device;
+    std::string project_path;
+
+    //   两个戳说的是不是同一份状态：手里那一份还有效没有，问的就是这一句。
+    bool the_same_version(const AppStateStamp &other) const {
+        return has_session == other.has_session && session_generation == other.session_generation &&
+               save_point == other.save_point && models == other.models && edit_version == other.edit_version &&
+               session_sequence == other.session_sequence && gesture_version == other.gesture_version &&
+               display_frame == other.display_frame && world_frame == other.world_frame &&
+               world_results_stale == other.world_results_stale && undo_depth == other.undo_depth &&
+               undo_cursor == other.undo_cursor && gizmo_has_session == other.gizmo_has_session &&
+               gizmo_model == other.gizmo_model && selected_bones == other.selected_bones &&
+               selected_morphs == other.selected_morphs && preview == other.preview &&
+               render_device == other.render_device && project_path == other.project_path;
+    }
+};
+
+}
+}

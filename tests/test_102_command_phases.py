@@ -26,7 +26,7 @@ from door_support import door_script                   # noqa: E402
 from test_92_control_port import Port                  # noqa: E402
 
 PHASE_NAMES = ("edit_digest", "motion_encode", "viewport_assembly", "evaluation_replay",
-               "state_and_log", "outline_and_live_range", "real_time_world_advance",
+               "state", "outline_and_live_range", "real_time_world_advance",
                "viewport_beat_hand_over", "viewport_beat_upload_and_draw")
 HAND_OVER_PHASE = "viewport_beat_hand_over"
 UPLOAD_AND_DRAW_PHASE = "viewport_beat_upload_and_draw"

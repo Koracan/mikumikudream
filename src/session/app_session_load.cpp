@@ -63,7 +63,6 @@ AppOutcome AppSession::open_request(const TimelineRequest &request, const std::s
         last_error_ = error;
         return finish(std::move(outcome));
     }
-    carry_session_log(outcome);
     const AppState now = state();
     outcome.ok = true;
     outcome.status = "ok";
@@ -136,7 +135,7 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
     session_ = std::move(fresh);
     session_generation_++;
     phase_totals_reset();
-    resident_assembly_.forget_the_batch();
+    cache_.assembly.forget_the_batch();
     note_the_playback(false);
     gizmo_.adopt(*session_, gizmo_request);
     //   键选择说的是上一份工程里的某一行：新打开的这一份没有它。
@@ -182,7 +181,7 @@ bool AppSession::open_an_empty_project(const TimelineRequest &shape, std::string
     session_ = std::move(fresh);
     session_generation_++;
     phase_totals_reset();
-    resident_assembly_.forget_the_batch();
+    cache_.assembly.forget_the_batch();
     note_the_playback(false);
     //   0 份模型的会话也有拾取会话：它这一刻拾取不到任何东西，而"当前模型"那一格仍按"没有"回答，
     //   因为下标 0 上没有模型（那一格只由下标上有没有模型决定）。
@@ -210,7 +209,6 @@ AppOutcome AppSession::new_project(const std::string &action) {
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    carry_session_log(outcome);
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message =
@@ -564,13 +562,6 @@ FileDialogResult AppSession::ask_for_a_path(const FileDialogRequest &request) {
     return result;
 }
 
-void AppSession::carry_session_log(AppOutcome &outcome) {
-    if (!session_)
-        return;
-    for (const std::string &line : session_->meta().log)
-        outcome.notes.push_back(line);
-}
-
 AppOutcome AppSession::open_project(const std::string &path, const std::string &action) {
     std::string resolved = path;
     std::vector<std::string> notes;
@@ -599,7 +590,6 @@ AppOutcome AppSession::open_project(const std::string &path, const std::string &
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    carry_session_log(outcome);
     const AppState now = state();
     outcome.ok = true;
     outcome.status = "ok";

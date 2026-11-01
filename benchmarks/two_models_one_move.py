@@ -86,7 +86,7 @@ ONE_MODEL = "one_model"
 TWO_MODELS = "two_models"
 #: 九格相位的稳定名（产品那一侧同一组名字；读数按名字取，不按位置）。
 PHASE_NAMES = ("edit_digest", "motion_encode", "viewport_assembly", "evaluation_replay",
-               "state_and_log", "outline_and_live_range", "real_time_world_advance",
+               "state", "outline_and_live_range", "real_time_world_advance",
                "viewport_beat_hand_over", "viewport_beat_upload_and_draw")
 #: 装配那一格相位的名字（这一条收窄成的那一格）。
 ASSEMBLY_PHASE = "viewport_assembly"

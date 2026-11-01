@@ -52,7 +52,7 @@ CALLS_KEY = "calls"
 MS_KEY = "ms"
 #: 那九个相位的稳定名（产品那边同一组名字；判据按名字取值，不按位置）。
 PHASE_NAMES = ("edit_digest", "motion_encode", "viewport_assembly", "evaluation_replay",
-               "state_and_log", "outline_and_live_range", "real_time_world_advance",
+               "state", "outline_and_live_range", "real_time_world_advance",
                "viewport_beat_hand_over", "viewport_beat_upload_and_draw")
 
 # ---- 从 tests/test_102_command_phases.py 搬过来的（原样）----

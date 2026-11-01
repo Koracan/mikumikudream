@@ -16,6 +16,7 @@
 #include "session/model_usage_cells.h"
 #include "session/frame_cache.h"
 #include "session/frame_cells.h"
+#include "session/session_cache.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -164,19 +165,16 @@ class ExportWorldPolicy {
     WorldStartPoint start() const { return start_; }
     bool starts_over() const { return start_ == WorldStartPoint::StartFrame; }
 
+    //   The tail a snapshot replayed did not reproduce a frame this session had already computed: a raised flag
+    //   answers that reason once and is put back down.
     WorldRebuildReason rebuild_reason(const PhysicsStepper &stepper, FrameIndex target,
-                                      std::uint64_t wanted_inputs_digest) const;
+                                      std::uint64_t wanted_inputs_digest, bool *tail_rejected) const;
 
     WorldRebuildReason apply(PhysicsStepper &stepper, Scene &scene, FrameIndex target,
-                             std::uint64_t wanted_inputs_digest);
-
-    //   The tail a snapshot replayed did not reproduce a frame this session had already computed: the next frame
-    //   this policy is asked about answers that reason, once.
-    void reject_the_tail() const { tail_rejected_ = true; }
+                             std::uint64_t wanted_inputs_digest, bool *tail_rejected);
 
   private:
     WorldStartPoint start_;
-    mutable bool tail_rejected_ = false;
 };
 
 struct FrameTime {
@@ -553,9 +551,6 @@ class TimelineSession {
     }
     //   One number per model, in scene order (the per-model rows of a reading).
     const std::vector<long long> &model_edit_versions() const { return model_edit_versions_; }
-    //   这一趟算了几份内容摘要（一帧的全模型摘要算一份）。默认路径（播放、切帧、一次手势）上它是 0：
-    //   只有点名要它的请求才会让它长。
-    long long content_digests_computed() const { return content_digests_computed_; }
     std::string preview_text() const { return world_start_point_text(world_policy_.start()); }
 
     //   图与它自己的两个来源格：会话按模型各留一格（"哪一份模型的图"由下标说，"这张图是不是它的"
@@ -682,7 +677,7 @@ class TimelineSession {
     //   世界与游标的关系只有一句话：移动帧的每一处判词都从这一处说，不各自写一份。
     std::string the_world_and_the_cursor_text() const;
     bool cache_enabled() const { return request_.frame_cache; }
-    std::size_t cache_size() const { return cache_.size(); }
+    std::size_t cache_size() const { return frame_cache_.size(); }
     long long evaluations() const { return evaluations_; }
     long long world_steps() const;
     SeedPreroll seed_preroll() const { return seed_preroll_for(world_policy_.start(), world_profile_); }
@@ -910,7 +905,7 @@ class TimelineSession {
     std::unique_ptr<PhysicsStepper> owned_stepper_;
     PhysicsProfile world_profile_;
     std::unique_ptr<SkeletonEvaluator> evaluator_;
-    FrameCache cache_;
+    FrameCache frame_cache_;
     std::map<FrameIndex, TimelineFrameState> frames_;
     std::vector<std::string> log_;
     int display_frame_ = -1;
@@ -920,21 +915,8 @@ class TimelineSession {
     //   所以通道也只在拍上往前走，拍与拍之间它停在上一拍世界读过的那一份上。
     bool the_channel_is_behind_the_picture_ = false;
     bool named_frame_checks_ = false;
-    mutable bool camera_digest_valid_ = false;
-    mutable float camera_digest_aspect_ = 0.0f;
-    mutable CameraViewProjection camera_digest_matrices_;
-    //   上一份编辑数据摘要与它是对哪个版本算出来的：同一个键再被点名时交它，不重算。
-    mutable std::string edit_digest_key_;
-    mutable std::string edit_digest_held_;
-    mutable bool edit_digest_holds_ = false;
-    //   每一份模型的产物证据与它是对哪个版本算出来的（一格一对）：同一个键再被点名时交它，不重编码一遍。
-    struct ProductEvidenceHeld {
-        std::string key;
-        EditProductEvidence evidence;
-        bool holds = false;
-    };
-    mutable std::vector<ProductEvidenceHeld> product_evidence_held_;
-    mutable std::string camera_digest_value_;
+    //   缓存只有这一格：编辑数据摘要、产物证据与相机摘要都在里面，键各自是这一版的号。
+    mutable SessionCache cache_;
     std::string inject_world_input_mode_ = "none";
     FrameIndex inject_world_input_frame_ = -1;
     bool injected_world_input_ = false;
@@ -973,7 +955,6 @@ class TimelineSession {
     long long gesture_version_ = 0;
     long long resident_gesture_version_ = 0;
     long long session_sequence_ = 0;
-    long long content_digests_computed_ = 0;
     TimelineFrameSample scratch_;
 };
 

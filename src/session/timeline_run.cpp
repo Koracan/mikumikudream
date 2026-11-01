@@ -198,7 +198,7 @@ TimelineRun run_timeline(const TimelineRequest &request, const SessionFiles &fil
         run.log.push_back(line);
     if (run.error.empty() && !session.violation().empty())
         run.error = session.violation();
-    run.digests_computed = session.content_digests_computed();
+    run.digests_computed = content_digests_computed();
     for (const FrameIndex wanted : request.digest_frames) {
         if (run.named_digests.count(static_cast<int>(wanted)) != 0 || !run.error.empty())
             continue;

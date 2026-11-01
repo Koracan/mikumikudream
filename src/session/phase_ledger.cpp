@@ -8,6 +8,7 @@ namespace {
 
 struct Accumulator {
     PhaseReading phase[kPhaseCount];
+    long long content_digests = 0;
     long long epoch = 0;
 };
 
@@ -21,7 +22,7 @@ const char *const kPhaseNames[kPhaseCount] = {
     "motion_encode",
     "viewport_assembly",
     "evaluation_replay",
-    "state_and_log",
+    "state",
     "row_model",
     "outline_and_live_range",
     "real_time_world_advance",
@@ -50,8 +51,13 @@ void phase_totals_reset() {
     Accumulator &one = accumulator();
     for (int i = 0; i < kPhaseCount; i++)
         one.phase[i] = PhaseReading{};
+    one.content_digests = 0;
     one.epoch += 1;
 }
+
+long long content_digests_computed() { return accumulator().content_digests; }
+
+void note_a_content_digest_was_computed() { accumulator().content_digests += 1; }
 
 long long phase_epoch() { return accumulator().epoch; }
 
