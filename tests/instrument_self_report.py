@@ -31,6 +31,7 @@
 """
 import os
 import subprocess
+import tempfile
 
 LINE_VERSION = 1
 
@@ -160,10 +161,11 @@ def parse(text):
     if head["version"] != LINE_VERSION:
         raise AssertionError("this reader reads version %d of these lines and the instrument printed"
                              " version %r (%r)" % (LINE_VERSION, head["version"], lines[0]))
-    body = [row_of(line) for line in lines[1:]]
-    if len(body) != head["lines"]:
+    #   先数一数到了几行，再逐行认标签：少了一截的读数要说"它少了一截"，不许说成"有一行标签不认识"
+    if len(lines) - 1 != head["lines"]:
         raise AssertionError("this run's reading came up short: the %s line says lines=%d and %d line(s)"
-                             " followed it" % (TAG_INSTRUMENT, head["lines"], len(body)))
+                             " followed it" % (TAG_INSTRUMENT, head["lines"], len(lines) - 1))
+    body = [row_of(line) for line in lines[1:]]
     reading = Reading(text)
     reading.version = head["version"]
     reading.rows_all = body
@@ -232,6 +234,21 @@ class Reading(object):
         return [row for row in rows if row["operator"] == operator]
 
 
+def capture(argv, cwd=None, env=None):
+    """跑一次程序，把两路输出收进临时文件再读回来 -> (returncode, stdout, stderr)。
+
+    不接管道：机器忙的时候管道的一次写可能只落一半而进程照样以 0 退出，读回来的那份自报就少一截
+    （少到一个标签只剩前九个字符）。文件收得下整份，于是读到的就是它写下的那一份。
+    """
+    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+        proc = subprocess.run(argv, stdout=out, stderr=err, cwd=cwd, env=env)
+        out.seek(0)
+        err.seek(0)
+        return (proc.returncode,
+                out.read().decode("utf-8", "replace"),
+                err.read().decode("utf-8", "replace"))
+
+
 def read(exe, cwd=None, args=(), env=None, hint=""):
     """跑一次器械，把它的 stdout 解析成 Reading（器械没建出来就是红：没有读数可判）。
 
@@ -241,9 +258,8 @@ def read(exe, cwd=None, args=(), env=None, hint=""):
     if not os.path.isfile(exe):
         raise AssertionError("%s was not built: there is no instrument to read%s"
                              % (exe, (" (" + hint + ")") if hint else ""))
-    proc = subprocess.run([exe] + list(args), capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", cwd=cwd, env=env)
-    reading = parse(proc.stdout)
-    reading.returncode = proc.returncode
-    reading.stderr = proc.stderr or ""
+    returncode, stdout, stderr = capture([exe] + list(args), cwd=cwd, env=env)
+    reading = parse(stdout)
+    reading.returncode = returncode
+    reading.stderr = stderr
     return reading
