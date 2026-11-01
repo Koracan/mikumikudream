@@ -465,7 +465,7 @@ AppOutcome AppSession::select_index(int index, SelectMode mode, const char *comm
     op.model = static_cast<int>(target);
     op.bone = index;
     op.select_mode = mode;
-    const GizmoOpResult result = gizmo_.run_op(op, 0);
+    const GizmoOpResult result = gizmo_.run_op(op, 0, ViewportSite());
     if (!result.ok) {
         outcome.status = "refused";
         outcome.message = "selected bone #" + std::to_string(index) + ": the operator session refused:" + result.error;
@@ -509,7 +509,7 @@ AppOutcome AppSession::select_model(const std::string &action) {
     return finish(std::move(outcome));
 }
 
-AppOutcome AppSession::pick(float px, float py, const std::string &action) {
+AppOutcome AppSession::pick(float px, float py, ViewportSite site, const std::string &action) {
     AppOutcome outcome = begin("pick", action);
     if (session_ == nullptr || session_->scene().models.empty()) {
         outcome.status = "refused";
@@ -523,7 +523,7 @@ AppOutcome AppSession::pick(float px, float py, const std::string &action) {
     op.kind = GizmoOp::Kind::Pick;
     op.px = px;
     op.py = py;
-    const GizmoOpResult result = gizmo_.run_op(op, 0);
+    const GizmoOpResult result = gizmo_.run_op(op, 0, site);
     if (!result.ok) {
         outcome.status = "refused";
         outcome.message =
@@ -914,7 +914,7 @@ AppOutcome AppSession::keypose(const std::string &bone_name, int frame, const st
     op.kind = GizmoOp::Kind::KeyPose;
     op.edit_bone = name;
     op.edit_frame = target;
-    const GizmoOpResult result = gizmo_.run_op(op, 0);
+    const GizmoOpResult result = gizmo_.run_op(op, 0, ViewportSite());
     fill_edit(&outcome, result);
     const std::string what = name.empty() ? std::string("the selected group") : ("bone '" + name + "'");
     if (!result.ok) {
@@ -949,7 +949,7 @@ AppOutcome AppSession::keypose(const std::string &bone_name, int frame, const st
     return finish(std::move(outcome));
 }
 
-AppOutcome AppSession::mouse_op(const GizmoOp &op, const std::string &action) {
+AppOutcome AppSession::mouse_op(const GizmoOp &op, ViewportSite site, const std::string &action) {
     const char *command = op.kind == GizmoOp::Kind::Grab ? "grab_viewport" : "drag_viewport";
     AppOutcome outcome = begin(command, action);
     if (session_ == nullptr || session_->scene().models.empty()) {
@@ -960,7 +960,7 @@ AppOutcome AppSession::mouse_op(const GizmoOp &op, const std::string &action) {
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    const GizmoOpResult result = gizmo_.run_op(op, 0);
+    const GizmoOpResult result = gizmo_.run_op(op, 0, site);
     fill_edit(&outcome, result);
     if (!result.ok) {
         outcome.status = "refused";

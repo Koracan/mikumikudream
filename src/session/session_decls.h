@@ -9,6 +9,7 @@
 namespace mmdm {
 
 struct Session;
+struct ReadingContext;
 
 enum class SessionDeclKind { Action, NamedReading, Count };
 
@@ -31,12 +32,13 @@ struct SessionDeclParam {
 };
 
 struct SessionDeclImpl {
-    SessionDeclImpl(OperatorResult (*the_run)(Session &, const Params &, const std::string &),
-                    std::string (*the_refusal)(const Session &, const Params &, const std::string &))
+    SessionDeclImpl(OperatorResult (*the_run)(ReadingContext &, const Params &, const std::string &),
+                    std::string (*the_refusal)(const ReadingContext &, const Params &, const std::string &))
         : run(the_run), refusal(the_refusal) {}
 
-    OperatorResult (*run)(Session &, const Params &, const std::string &surface);
-    std::string (*refusal)(const Session &, const Params &, const std::string &surface);
+    //  这一行收的是借条：这一次调用的现场（画布那一对像素）与它动的那份会话都在上面。
+    OperatorResult (*run)(ReadingContext &, const Params &, const std::string &surface);
+    std::string (*refusal)(const ReadingContext &, const Params &, const std::string &surface);
 };
 
 struct SessionDecl {

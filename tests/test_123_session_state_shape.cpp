@@ -60,8 +60,8 @@ const char* visibility_name(mmdm::OperatorVisibility visibility) {
     return visibility == mmdm::OperatorVisibility::Internal ? "internal" : "visible";
 }
 
-typedef mmdm::OperatorResult (*RunPointer)(mmdm::Session&, const mmdm::Params&, const std::string&);
-typedef std::string (*RefusalPointer)(const mmdm::Session&, const mmdm::Params&,
+typedef mmdm::OperatorResult (*RunPointer)(mmdm::ReadingContext&, const mmdm::Params&, const std::string&);
+typedef std::string (*RefusalPointer)(const mmdm::ReadingContext&, const mmdm::Params&,
                                      const std::string&);
 
 //  实现是函数指针：两行用上同一份实现就拿到同一个号，判据据此判「一行一个实现」

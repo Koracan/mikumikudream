@@ -316,7 +316,7 @@ MainWindow::MainWindow(QWidget *parent)
     time_view->set_beat_handed_over([this]() { this->hand_over_the_beat(); });
     viewport->set_view_navigation_callback(
         [this](const ViewNavigationEvent &event) { return this->navigate_view(event); });
-    viewport->set_handle_provider([this]() { return session_.gizmo().drawn_handles(); });
+    viewport->set_handle_provider([this]() { return session_.gizmo().drawn_handles(the_viewport_site()); });
     viewport->set_gizmo_mouse_delivery(QGuiApplication::platformName() == QString::fromUtf8("offscreen")
                                            ? Viewport::GizmoMouseDelivery::Direct
                                            : Viewport::GizmoMouseDelivery::QtEvent);
@@ -339,16 +339,13 @@ MainWindow::MainWindow(QWidget *parent)
         [this]() { this->run_named_action(QString::fromUtf8("mmdm_action_play_pause")); });
     //   一格菱形与一次删除走的是会话自己那两条算子：控件只交出去"点到了哪一格"，改会话的只有算子。
     time_view->set_cell_clicked([this](const std::string &identity, int frame) {
-        sync_viewport_size();
         mmdm::Params params;
         params["row"] = identity;
         params["frame"] = std::to_string(frame);
         run_the_session_operator("select_key", params, std::string("mmdm_time_view"));
     });
-    time_view->set_delete_pressed([this] {
-        sync_viewport_size();
-        run_the_session_operator("delete_key", mmdm::Params{}, std::string("mmdm_time_view"));
-    });
+    time_view->set_delete_pressed(
+        [this] { run_the_session_operator("delete_key", mmdm::Params{}, std::string("mmdm_time_view")); });
     setCentralWidget(central);
 
     QDockWidget *structure = new QDockWidget(i18n::tr("dock.structure"), this);
@@ -365,7 +362,6 @@ MainWindow::MainWindow(QWidget *parent)
     structure_tree_ = structure_tree;
     structure_.reset(new StructureView(structure_tree));
     structure_->set_row_clicked([this](const std::string &identity, SelectMode mode) {
-        sync_viewport_size();
         mmdm::Params params;
         params["row"] = identity;
         params["mode"] = select_mode_name(mode);
@@ -618,7 +614,6 @@ void MainWindow::sync_menu_states() {
 }
 
 void MainWindow::run_named_action(const QString &name) {
-    sync_viewport_size();
     const AppAction *spec = find_app_action(name.toStdString());
     if (spec == nullptr) {
         AppOutcome missing;
@@ -667,8 +662,7 @@ const AppOutcome &MainWindow::close_the_window_now() {
 }
 
 bool MainWindow::navigate_view(const ViewNavigationEvent &event) {
-    sync_viewport_size();
-    last_outcome_ = session_.navigate_view(event, std::string("mmdm_viewport"));
+    last_outcome_ = session_.navigate_view(event, the_viewport_site(), std::string("mmdm_viewport"));
     if (!last_outcome_.view_nav.handled)
         return false; // 不是导航：这次的判词由指针那条路给（它自己记账、自己重画）
     apply_outcome(last_outcome_);
@@ -784,13 +778,14 @@ MainWindow::KeyDelivery MainWindow::deliver_the_key(int key, Qt::KeyboardModifie
     return delivery;
 }
 
-void MainWindow::sync_viewport_size() {
+ViewportSite MainWindow::the_viewport_site() const {
+    ViewportSite site;
     if (viewport_ == nullptr)
-        return;
-    session_.set_viewport_size(viewport_->width(), viewport_->height());
-    session_.set_viewport_pixel_ratio(static_cast<float>(viewport_->devicePixelRatio()));
-    pixels_width_ = viewport_->width();
-    pixels_height_ = viewport_->height();
+        return site;
+    site.width = viewport_->width();
+    site.height = viewport_->height();
+    site.pixel_ratio = static_cast<float>(viewport_->devicePixelRatio());
+    return site;
 }
 
 bool MainWindow::the_pane_is_shown(AppPanel panel) const {
@@ -892,16 +887,16 @@ bool MainWindow::put_the_pane_at(AppPanel panel, int pixels) {
 void MainWindow::the_viewport_pixels_moved() {
     if (viewport_ == nullptr || resyncing_pixels_)
         return;
-    const int width = viewport_->width();
-    const int height = viewport_->height();
-    if (width <= 0 || height <= 0)
+    const ViewportSite site = the_viewport_site();
+    if (!site.known())
         return;
-    if (width == pixels_width_ && height == pixels_height_)
+    if (site.width == pixels_width_ && site.height == pixels_height_)
         return;
+    pixels_width_ = site.width;
+    pixels_height_ = site.height;
     resyncing_pixels_ = true;
     //   控件改了尺寸要重交的是**手里那一批**：装配这一帧是谁点名的谁负责（具名的 flush / 被驱动那一侧），
     //   不是"控件变宽了"。这里若重新装配，导出预览里一条只挪游标的命令就会把世界跑一遍。
-    sync_viewport_size();
     hand_over_session_scene(ViewportScene(viewport_->scene()), HandOverBy::PixelsMoved);
     refresh_panels();
     resyncing_pixels_ = false;
@@ -981,8 +976,9 @@ void MainWindow::hand_over_session_scene(ViewportScene &&next, HandOverBy by) {
 
         if (!the_window_holds_it || viewport_->scene_dirty()) {
             viewport_->set_scene(std::move(next));
-            batch_width_ = pixels_width_;
-            batch_height_ = pixels_height_;
+            const ViewportSite site = the_viewport_site();
+            batch_width_ = site.width;
+            batch_height_ = site.height;
         }
     }
 }
@@ -1044,7 +1040,9 @@ MainWindow::ViewportLedger MainWindow::viewport_ledger() const {
 void MainWindow::resizeEvent(QResizeEvent *event) {
     QMainWindow::resizeEvent(event);
     place_the_default_divider();
-    sync_viewport_size();
+    const ViewportSite site = the_viewport_site();
+    pixels_width_ = site.width;
+    pixels_height_ = site.height;
 }
 
 void MainWindow::place_the_default_divider() {

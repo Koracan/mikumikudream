@@ -23,10 +23,13 @@ void borrow_session_for_operator(const std::string &operator_name, TimelineSessi
 SessionBorrow::SessionBorrow(AppSession &session, std::string surface)
     : session_(session), surface_(std::move(surface)), digests_(&session) {}
 
-mmdm::InteractionContext &SessionBorrow::borrow(const std::string &operator_name) {
+mmdm::InteractionContext &SessionBorrow::borrow(const std::string &operator_name, ViewportSite site) {
     ticket_.emplace(session_);
     mmdm::InteractionContext &ctx_ = *ticket_;
     ctx_.surface = surface_;
+    //  这一次调用的现场落在借条上，同一张借条也是那份摘要读数的现场（viewport 那一份摘要要装配一批字节）。
+    ctx_.viewport = site;
+    digests_.the_site_is(site);
     //   借图画在哪一份模型上先落地：借条里那一格是"这一条算子动的是哪一份"，读与写两侧都读它。
     const AppState state = session_.state();
     //   这一条算子动的是当前模型那一份：空调用的借用条也照它落（没有当前模型时是 0，读者自己拒绝）。

@@ -111,25 +111,8 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
     //   不读"文件里的第一条 reference"。
     const std::size_t standing_model = GizmoSelection{}.model;
     const std::string reference = standing_model < references.size() ? references[standing_model] : std::string();
-    //   一份工程里有 0 份模型也走这一条：拾取会话与 reference 注记与带模型时同一套。区别只有一处，而且是语义上的
-    //   —— 0 份模型没有可装配、可拾取的东西，那一对宽高对它是派生的（宿主还没交像素时按会话自己的相机宽高比算）；
-    //   带模型时那一对必须是真的，因为装配与拾取都拿它当相机矩阵的宽高比。
-    const bool holds_no_model = fresh->scene().models.empty();
-    if (!holds_no_model && !viewport_size_known()) {
-        if (error != nullptr) {
-            *error = "the real widget pixels of the viewport have not been handed to the session (now " +
-                     std::to_string(viewport_width_) + "x" + std::to_string(viewport_height_) +
-                     "): picking (pixel -> ray) and assembly (the aspect of the camera matrix) use the SAME pair - "
-                     "whoever draws hands the width()/height() of what it draws into in before every command"
-                     " (the window hands the real widget's own pair every command; a host with no widget of its"
-                     " own hands in the canvas it assembles for), and handing 0x0 in is how a caller says it has"
-                     " none.";
-        }
-        return false;
-    }
-    const GizmoSessionRequest gizmo_request =
-        holds_no_model ? gizmo_request_for_an_empty_scene(*fresh, viewport_width_, viewport_height_)
-                       : gizmo_request_for(*fresh, viewport_width_, viewport_height_);
+    //   装载这一条不问画布多大：像素随每一次调用进来，装配与拾取各自在自己那一次调用上拒绝 0x0。
+    const GizmoSessionRequest gizmo_request = gizmo_request_for(*fresh);
     if (!GizmoSession::validate_request(gizmo_request, false, error))
         return false;
     session_ = std::move(fresh);
@@ -185,7 +168,7 @@ bool AppSession::open_an_empty_project(const TimelineRequest &shape, std::string
     note_the_playback(false);
     //   0 份模型的会话也有拾取会话：它这一刻拾取不到任何东西，而"当前模型"那一格仍按"没有"回答，
     //   因为下标 0 上没有模型（那一格只由下标上有没有模型决定）。
-    gizmo_.adopt(*session_, gizmo_request_for_an_empty_scene(*session_, viewport_width_, viewport_height_));
+    gizmo_.adopt(*session_, gizmo_request_for(*session_));
     selected_key_ = AppSelectedKey{};
     project_path_.clear();
     project_format_note_.clear();

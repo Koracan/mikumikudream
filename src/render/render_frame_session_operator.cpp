@@ -43,7 +43,7 @@ Operator make_render_frame_session_operator() {
         }
         //   设备：点名了就只对这一跑生效（会话那一格不变），没点名就用会话那一格。
         const std::string named = param_text(params, "device");
-        const gui::AppViewport &assembly = session.the_view_of_this_call();
+        const gui::AppViewport &assembly = session.the_view_of_this_call(ctx.viewport);
         if (!assembly.ok) {
             return refuse_with_the_state(session, ctx.surface,
                                          "render_frame: the frame this session stands on cannot be"

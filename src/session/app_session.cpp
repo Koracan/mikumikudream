@@ -120,7 +120,7 @@ std::vector<std::string> dialog_notes(const FileDialogResult &answer) {
     return notes;
 }
 
-GizmoSessionRequest gizmo_request_for(const TimelineSession &session, int viewport_width, int viewport_height) {
+GizmoSessionRequest gizmo_request_for(const TimelineSession &session) {
     GizmoSessionRequest request;
     request.start_frame = session.meta().start_frame;
     request.end_frame = -1;
@@ -128,22 +128,6 @@ GizmoSessionRequest gizmo_request_for(const TimelineSession &session, int viewpo
     request.profile = session.meta().profile;
     request.preview = session.meta().preview;
     request.substeps = session.meta().substeps;
-    request.width = viewport_width;
-    request.height = viewport_height;
-    return request;
-}
-
-//   0 份模型的会话也有拾取会话，而宿主可能还没交像素：那一对宽高这时取自会话自己的相机宽高比，
-//   宿主之后交真实像素时从 set_viewport_size 进来。这一对不决定画面（空场景没有东西可画）。
-GizmoSessionRequest gizmo_request_for_an_empty_scene(const TimelineSession &session, int viewport_width,
-                                                     int viewport_height) {
-    GizmoSessionRequest request = gizmo_request_for(session, viewport_width, viewport_height);
-    if (request.width > 0 && request.height > 0)
-        return request;
-    const float aspect = session.camera_aspect() > 0.0f ? session.camera_aspect() : kAppSessionAspect;
-    request.width = kTheWidthWhenNoPixelsWereHandedIn;
-    const int height = static_cast<int>(static_cast<float>(request.width) / aspect + 0.5f);
-    request.height = height > 0 ? height : 1;
     return request;
 }
 
@@ -538,10 +522,10 @@ void AppSession::use_the_surface(std::string surface) {
     borrow_.reset();
 }
 
-mmdm::InteractionContext &AppSession::borrow_interaction_context(const std::string &operator_name) {
+mmdm::InteractionContext &AppSession::borrow_interaction_context(const std::string &operator_name, ViewportSite site) {
     if (borrow_ == nullptr)
         borrow_.reset(new SessionBorrow(*this, surface_));
-    return borrow_->borrow(operator_name);
+    return borrow_->borrow(operator_name, site);
 }
 
 void AppSession::set_profile(const std::string &name) {

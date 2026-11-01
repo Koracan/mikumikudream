@@ -39,7 +39,9 @@ struct SessionLibraryDoor {
     static AppOutcome select_bone(AppSession &session, int index, SelectMode mode) {
         return session.select_bone(index, mode);
     }
-    static AppOutcome pick(AppSession &session, float px, float py) { return session.pick(px, py); }
+    static AppOutcome pick(AppSession &session, float px, float py, ViewportSite site) {
+        return session.pick(px, py, site);
+    }
     static AppOutcome select_model(AppSession &session) { return session.select_model(); }
     static AppOutcome delete_model(AppSession &session, const ModelAddress &model) {
         return session.delete_model(model);
@@ -79,8 +81,9 @@ struct SessionLibraryDoor {
     static AppOutcome toggle_physics(AppSession &session) { return session.toggle_physics(); }
     //   看的方式那两条（编辑器相机 / 面板显隐）：它们不改编辑数据，是会话上的动作（声明表里
     //   move_camera 与 toggle_panel 那两行）—— 于是外面照样只能经算子够到它们。
-    static AppOutcome move_camera(AppSession &session, EditorCameraGesture gesture, float dx, float dy, int steps) {
-        return session.move_camera(gesture, dx, dy, steps);
+    static AppOutcome move_camera(AppSession &session, EditorCameraGesture gesture, float dx, float dy, int steps,
+                                  ViewportSite site) {
+        return session.move_camera(gesture, dx, dy, steps, site);
     }
     static AppOutcome toggle_panel(AppSession &session, AppPanel panel) { return session.toggle_panel(panel); }
     static AppOutcome render_display(AppSession &session, const cpu_render::DisplayOptions &wanted, bool bones) {

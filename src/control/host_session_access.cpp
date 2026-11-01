@@ -13,7 +13,7 @@ mmdm::UiAskAnswer no_view_layer(const char *entry) {
 }
 
 mmdm::InteractionContext &HostSessionAccess::borrow_interaction_context(const std::string &operator_name) {
-    return session_.borrow_interaction_context(operator_name);
+    return session_.borrow_interaction_context(operator_name, view_ != nullptr ? view_->the_viewport_site() : canvas_);
 }
 
 void HostSessionAccess::begin_an_edit_gesture(const std::string &operator_name) {

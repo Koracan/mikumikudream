@@ -21,6 +21,7 @@ divider 算子的答案（那一块面板得到的像素与它此刻能取的范
 判不了的：鼠标按住那条分隔线拖过去（那一下没有读数，也不许数像素）；判据读的是同一个分隔位置经算子驱动后
 那两块的高度，鼠标与算子改的是同一个 QSplitter。
 """
+import hashlib
 import json
 import os
 import re
@@ -35,6 +36,7 @@ for _extra in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _extra)
 
 from test_13_gui_shell import gui_environment  # noqa: E402
+from test_28_gui_screenshot import png_ihdr  # noqa: E402
 from door_support import door_script  # noqa: E402
 
 import tmp_root  # noqa: E402
@@ -70,6 +72,8 @@ def fold(proc, limit=2000):
 def arm_script_source():
     """一份脚本：装载 → 存盘 → 整串分隔调用 → 每一步读回窗口与状态那两份读数，最后印一行 JSON。"""
     project = os.path.join(TMP, "divider.project.json")
+    frame_small = os.path.join(TMP, "frame-before-the-divider.png")
+    frame_large = os.path.join(TMP, "frame-after-the-divider.png")
     return r'''
 import hashlib
 import json
@@ -102,8 +106,14 @@ OUT = {}
 OUT["saved"] = digest(@PROJECT@)
 OUT["default"] = window()
 OUT["before"] = state()
+OUT["pick_small"] = said("pixel_of", bone=1)
+OUT["frame_small"] = said("render_frame", output=@FRAME_SMALL@, device="cpu")
+OUT["state_small"] = state()
 OUT["taller"] = said("divider", panel="timeline", pixels=@TIMELINE@)
 OUT["after_taller"] = window()
+OUT["pick_large"] = said("pixel_of", bone=1)
+OUT["frame_large"] = said("render_frame", output=@FRAME_LARGE@, device="cpu")
+OUT["state_large"] = state()
 OUT["shorter"] = said("divider", panel="viewport", pixels=@VIEWPORT@)
 OUT["after_shorter"] = window()
 EXTENT = OUT["taller"].get("data") or {}
@@ -126,6 +136,7 @@ OUT["at_the_end"] = digest(@PROJECT@)
 print("ARM " + json.dumps(OUT, sort_keys=True))
 '''.replace("@DOOR@", door_script(FIXTURE_MODEL, FIXTURE_MOTION)) \
     .replace("@PROJECT@", repr(project)) \
+    .replace("@FRAME_SMALL@", repr(frame_small)).replace("@FRAME_LARGE@", repr(frame_large)) \
     .replace("@TIMELINE@", str(TIMELINE_PIXELS)).replace("@VIEWPORT@", str(VIEWPORT_PIXELS)) \
     .replace("@PANELS@", str(PANELS_PIXELS)).replace("@CONSOLE@", str(CONSOLE_PIXELS))
 
@@ -356,6 +367,71 @@ def private_problems(arm):
     return problems
 
 
+def the_pair_of(reading):
+    """一次拾取 / 装配自己报的那一对像素（读不到时是两个 None）。"""
+    data = (reading or {}).get("data") or {}
+    return data.get("width"), data.get("height")
+
+
+def picture_pair(path):
+    """盘上那张图自己的宽高（读不到就是 (None, None)）。"""
+    if not os.path.isfile(path):
+        return None, None
+    width, height, _depth, _colour = png_ihdr(path)
+    return width, height
+
+
+def two_sizes_problems(arm, small_path, large_path):
+    """同一份会话被两个尺寸问：装配与拾取各答各的，而会话其余答案逐字节不变。"""
+    problems = []
+    small_site = arm.get("after_taller") or {}
+    #   两个尺寸必须真的是两个：拿窗口自己报的那一份对，不拿本模块起的名字。
+    small_pane = (arm.get("default") or {}).get("viewport_height")
+    large_pane = (arm.get("after_taller") or {}).get("viewport_height")
+    if not isinstance(small_pane, int) or not isinstance(large_pane, int):
+        return ["the window reports no pane height at all (%r / %r): this arm would judge nothing"
+                % (small_pane, large_pane)]
+    if small_pane == large_pane:
+        return ["the divider moved and the viewport still reports %r px in both arms: the two sizes of this"
+                " arm are one size" % (small_pane,)]
+    small_pick = the_pair_of(arm.get("pick_small"))
+    large_pick = the_pair_of(arm.get("pick_large"))
+    if None in small_pick or None in large_pick:
+        return ["a pick answer carries no pixel pair at all (%r / %r): the picking half judged nothing"
+                % (small_pick, large_pick)]
+    if small_pick[1] != small_pane or large_pick[1] != large_pane:
+        problems.append("the pick answers %r and %r while the window says the viewport was %r px and then %r"
+                        " px tall: the pick did not use the pair of its own call"
+                        % (small_pick, large_pick, small_pane, large_pane))
+    if small_pick[0] != large_pick[0]:
+        problems.append("the two picks report different widths (%r / %r) and the divider only moves the"
+                        " viewport's height" % (small_pick[0], large_pick[0]))
+    if small_pick == large_pick:
+        problems.append("both picks answer with the same pair %r: the session kept one pair for both calls"
+                        % (small_pick,))
+    pixels = [((arm.get(key) or {}).get("data") or {}) for key in ("pick_small", "pick_large")]
+    if pixels[0].get("pixel_y") == pixels[1].get("pixel_y") or pixels[0].get("camera_matrix_sha256") == \
+            pixels[1].get("camera_matrix_sha256"):
+        problems.append("the projection did not move with the pair (pixel_y %r / %r, camera %r / %r): the pick"
+                        " answered as if the size had not changed"
+                        % (pixels[0].get("pixel_y"), pixels[1].get("pixel_y"),
+                           pixels[0].get("camera_matrix_sha256"), pixels[1].get("camera_matrix_sha256")))
+    drawn = (picture_pair(small_path), picture_pair(large_path))
+    if drawn[0] != small_pick or drawn[1] != large_pick:
+        problems.append("the two frames on disk are %r and %r while the pick of the same call answered %r and"
+                        " %r: the assembly did not build the frame for the pair of its own call"
+                        % (drawn[0], drawn[1], small_pick, large_pick))
+    if drawn[0] == drawn[1]:
+        problems.append("both frames have the same size %r: the assembly kept one pair for both calls"
+                        % (drawn[0],))
+    left = json.dumps(arm.get("state_small"), sort_keys=True)
+    right = json.dumps(arm.get("state_large"), sort_keys=True)
+    if left != right:
+        problems.append("the session's own state is not the same across the two calls (%d vs %d bytes): the"
+                        " pair is a cell of the session again" % (len(left), len(right)))
+    return problems
+
+
 FACE_PARAMS = (("panel", True, "text", tuple(PANELS)), ("pixels", True, "integer", ()))
 
 
@@ -519,6 +595,40 @@ class TheDividerWritesNothingIntoTheEditDataTest(unittest.TestCase):
         lied = json.loads(json.dumps(self.arm))
         lied["after"]["undo_depth"] = int(lied["before"]["undo_depth"]) + 1
         self.assertTrue(private_problems(lied), "a divider string that pushed one undo entry went green")
+
+
+class TheSameSessionAnswersTwoSizesTest(unittest.TestCase):
+    """同一份会话被两个尺寸问：装配与拾取各答各的，而会话其余答案逐字节不变。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.arm = the_arm()
+        cls.small = os.path.join(TMP, "frame-before-the-divider.png")
+        cls.large = os.path.join(TMP, "frame-after-the-divider.png")
+
+    def test_the_two_answers_follow_the_pair_of_that_call(self):
+        problems = two_sizes_problems(self.arm, self.small, self.large)
+        self.assertEqual(problems, [], "\n".join(problems))
+        left = json.dumps(self.arm.get("state_small"), sort_keys=True)
+        right = json.dumps(self.arm.get("state_large"), sort_keys=True)
+        print("[T212] sizes: pick %r -> %r, frames %r -> %r, state sha256 %s == %s"
+              % (the_pair_of(self.arm.get("pick_small")), the_pair_of(self.arm.get("pick_large")),
+                 picture_pair(self.small), picture_pair(self.large),
+                 hashlib.sha256(left.encode("utf-8")).hexdigest()[:16],
+                 hashlib.sha256(right.encode("utf-8")).hexdigest()[:16]))
+
+    def test_the_two_size_judge_goes_red_when_one_pair_serves_both_calls(self):
+        lied = json.loads(json.dumps(self.arm))
+        lied["pick_large"] = lied["pick_small"]
+        self.assertTrue(two_sizes_problems(lied, self.small, self.small),
+                        "a session that answered the same pair twice went green")
+
+    def test_the_two_size_judge_goes_red_when_the_state_moved_with_the_pair(self):
+        lied = json.loads(json.dumps(self.arm))
+        lied["state_large"] = dict(lied["state_small"])
+        lied["state_large"]["frame"] = int(lied["state_small"].get("frame", 0)) + 1
+        self.assertTrue(two_sizes_problems(lied, self.small, self.large),
+                        "a session whose own state moved with the pair went green")
 
 
 class TheDividerIsOnTheMachineReadableExitTest(unittest.TestCase):

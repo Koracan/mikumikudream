@@ -51,7 +51,7 @@ bool AppSessionDigests::viewport_batch(std::string *hex, std::string *problem) {
         *problem = "there is no session yet, so there is nothing to assemble";
         return false;
     }
-    const AppViewport &view = session_->the_view_of_this_call();
+    const AppViewport &view = session_->the_view_of_this_call(site_);
     if (!view.ok) {
         *problem = view.problem.empty() ? std::string("the batch of bytes the viewport would upload cannot"
                                                       " be assembled")

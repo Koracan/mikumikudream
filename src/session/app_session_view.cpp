@@ -71,24 +71,16 @@ bool AppSession::resident_loop_wanted() const {
     return preview_ == kPreviewRealTime && session_ != nullptr;
 }
 
-void AppSession::set_viewport_pixel_ratio(float ratio) { viewport_pixel_ratio_ = ratio > 0.0f ? ratio : 1.0f; }
-
-void AppSession::set_viewport_size(int width, int height) {
-    viewport_width_ = width > 0 ? width : 0;
-    viewport_height_ = height > 0 ? height : 0;
-    gizmo_.set_viewport_size(viewport_width_, viewport_height_);
-}
-
 void AppSession::hand_the_batch_in(ViewportScene batch) {
     handed_batch_ = std::move(batch);
     has_handed_batch_ = true;
 }
 
-const AppViewport &AppSession::assemble_the_view() {
+const AppViewport &AppSession::assemble_the_view(ViewportSite site) {
     AppViewport &held = cache_.view;
     held = AppViewport();
-    held.width = viewport_width_;
-    held.height = viewport_height_;
+    held.width = site.width;
+    held.height = site.height;
     cache_.the_view_belongs_to_this_call = true;
     if (has_handed_batch_) {
         //   外面装配好的那一批已经在会话里了：交出去的就是它（会话是唯一交画面的来源）。这一条排在最前：
@@ -109,20 +101,18 @@ const AppViewport &AppSession::assemble_the_view() {
     //   所以这里不早退成"没有画面"。
     held.attempted = true;
     held.frame = session_->display_frame();
-    if (!viewport_size_known()) {
-        held.problem = "the real widget pixels of the viewport have not been handed to the session (now " +
-                       std::to_string(viewport_width_) + "x" + std::to_string(viewport_height_) +
-                       "): assembly wants a pair of pixels for the frame it builds - whoever draws hands"
-                       " the width()/height() of what it draws into in before every command (the window"
-                       " hands the real widget's own pair every command; a host with no widget of its own"
-                       " hands in the canvas it assembles for), and handing 0x0 in is how a caller says it"
-                       " has none.";
+    if (!site.known()) {
+        held.problem = "the real widget pixels of the viewport did not come with this call (now " +
+                       std::to_string(site.width) + "x" + std::to_string(site.height) +
+                       "): assembly wants a pair of pixels for the frame it builds - the pair rides the ticket"
+                       " of the call (the window hands the widget's own pair; a host with no widget of its own"
+                       " hands in the canvas it assembles for), and 0x0 is how a caller says it has none.";
         return cache_.view;
     }
     SessionSceneRequest request;
     request.frame = held.frame;
-    request.width = viewport_width_;
-    request.height = viewport_height_;
+    request.width = site.width;
+    request.height = site.height;
     //   骨骼叠加层读会话自己那几格：开关是会话的，整组选中与主选中是拾取用的那一份（同一个骨架的号）。
     request.bones = bones_;
     request.selected_model = gizmo_.selection().model;
@@ -137,18 +127,18 @@ const AppViewport &AppSession::assemble_the_view() {
     return cache_.view;
 }
 
-const AppViewport &AppSession::the_view_of_this_call() {
+const AppViewport &AppSession::the_view_of_this_call(ViewportSite site) {
     if (cache_.the_view_belongs_to_this_call)
         return cache_.view;
-    return assemble_the_view();
+    return assemble_the_view(site);
 }
 
-AppAppearance AppSession::appearance() {
+AppAppearance AppSession::appearance(ViewportSite site) {
     AppAppearance reading;
     if (session_ == nullptr)
         return reading;
     reading.has_session = true;
-    const AppViewport &assembly = the_view_of_this_call();
+    const AppViewport &assembly = the_view_of_this_call(site);
     reading.attempted = assembly.attempted;
     reading.frame = assembly.frame;
     reading.ok = assembly.ok;
@@ -180,9 +170,9 @@ AppAppearance AppSession::appearance() {
     return reading;
 }
 
-AppOutcome AppSession::appearance_command(AppAppearance *reading, const std::string &action) {
+AppOutcome AppSession::appearance_command(AppAppearance *reading, ViewportSite site, const std::string &action) {
     AppOutcome outcome = begin("appearance", action);
-    const AppAppearance found = appearance();
+    const AppAppearance found = appearance(site);
     if (reading != nullptr)
         *reading = found;
     if (!found.has_session) {
@@ -289,7 +279,7 @@ AppOutcome AppSession::note_console(const std::string &code, const std::string &
 AppOutcome AppSession::note_viewport_ledger(std::size_t uploads, const std::string &first_identity,
                                             const std::string &last_identity, int last_scene_frame,
                                             std::size_t last_vertex_bytes, const std::string &platform,
-                                            const UploadFacts &facts, const std::string &action) {
+                                            ViewportSite site, const UploadFacts &facts, const std::string &action) {
     AppOutcome outcome = begin("upload_ledger", action);
     outcome.upload_platform = platform;
     if (platform.empty()) {
@@ -322,7 +312,7 @@ AppOutcome AppSession::note_viewport_ledger(std::size_t uploads, const std::stri
     //   凭什么跳过：这一拍连同装配那一半的理由一起答出来——索引流与材质段住在共享的那一份
     //   资产几何里，同一个对象就是它们命中（不必重建），新的一个就是它们重建过。
     UploadFacts answered = facts;
-    answered.skipped = facts.skipped + "; the assembly: " + asset_geometry_cells(appearance().geometries) +
+    answered.skipped = facts.skipped + "; the assembly: " + asset_geometry_cells(appearance(site).geometries) +
                        " (the same object as the previous batch means the index stream and the material segments hit,"
                        " they were not rebuilt; a new one means they were rebuilt)";
     outcome.upload_last_facts = answered;
@@ -366,7 +356,7 @@ AppOutcome AppSession::note_viewport_ledger(std::size_t uploads, const std::stri
     return finish(std::move(outcome));
 }
 
-bool AppSession::view_gesture_ready(AppOutcome *outcome, const std::string &what) {
+bool AppSession::view_gesture_ready(AppOutcome *outcome, const std::string &what, ViewportSite site) {
     //   相机属于会话，不属于某一份模型：0 份模型的会话里它照样转得动（没有可拾取的东西，那就没有拾取会话）。
     if (session_ == nullptr) {
         outcome->status = "refused";
@@ -376,11 +366,11 @@ bool AppSession::view_gesture_ready(AppOutcome *outcome, const std::string &what
         last_error_ = outcome->message;
         return false;
     }
-    if (!viewport_size_known()) {
+    if (!site.known()) {
         outcome->status = "refused";
         outcome->message =
-            what + ": the real widget pixels of the viewport are " + std::to_string(viewport_width_) + "x" +
-            std::to_string(viewport_height_) +
+            what + ": the real widget pixels this call was given are " + std::to_string(site.width) + "x" +
+            std::to_string(site.height) +
             " (size zero) - navigation changes the aspect "
             "of the camera matrix and reassembles; without pixels there is no such step (0x0 is always a named refusal,"
             " and a constant is never substituted)";
@@ -447,11 +437,11 @@ AppOutcome AppSession::apply_view_gesture(AppOutcome *outcome, const EditorCamer
     return finish(std::move(*outcome));
 }
 
-AppOutcome AppSession::orbit_view(float dx, float dy, const std::string &action) {
+AppOutcome AppSession::orbit_view(float dx, float dy, ViewportSite site, const std::string &action) {
     AppOutcome outcome = begin("orbit", action);
     outcome.view_nav.phase = "-";
     outcome.view_nav.button = "middle";
-    if (!view_gesture_ready(&outcome, "orbit"))
+    if (!view_gesture_ready(&outcome, "orbit", site))
         return finish(std::move(outcome));
     EditorCamera editor = editor_camera_seeded();
     const EditorCameraStep step = editor_camera_orbit(&editor, dx, dy);
@@ -459,23 +449,23 @@ AppOutcome AppSession::orbit_view(float dx, float dy, const std::string &action)
     return apply_view_gesture(&outcome, step, "-", "middle");
 }
 
-AppOutcome AppSession::pan_view(float dx, float dy, const std::string &action) {
+AppOutcome AppSession::pan_view(float dx, float dy, ViewportSite site, const std::string &action) {
     AppOutcome outcome = begin("pan", action);
     outcome.view_nav.phase = "-";
     outcome.view_nav.button = "middle";
-    if (!view_gesture_ready(&outcome, "pan"))
+    if (!view_gesture_ready(&outcome, "pan", site))
         return finish(std::move(outcome));
     EditorCamera editor = editor_camera_seeded();
-    const EditorCameraStep step = editor_camera_pan(&editor, dx, dy, viewport_height_);
+    const EditorCameraStep step = editor_camera_pan(&editor, dx, dy, site.height);
     session_->set_editor_camera(editor);
     return apply_view_gesture(&outcome, step, "-", "middle");
 }
 
-AppOutcome AppSession::zoom_view(int steps, const std::string &action) {
+AppOutcome AppSession::zoom_view(int steps, ViewportSite site, const std::string &action) {
     AppOutcome outcome = begin("zoom", action);
     outcome.view_nav.phase = "-";
     outcome.view_nav.button = "wheel";
-    if (!view_gesture_ready(&outcome, "dolly (zoom)"))
+    if (!view_gesture_ready(&outcome, "dolly (zoom)", site))
         return finish(std::move(outcome));
     EditorCamera editor = editor_camera_seeded();
     const EditorCameraStep step = editor_camera_zoom(&editor, steps);
@@ -483,19 +473,19 @@ AppOutcome AppSession::zoom_view(int steps, const std::string &action) {
     return apply_view_gesture(&outcome, step, "-", "wheel");
 }
 
-AppOutcome AppSession::align_view(const std::string &action) {
+AppOutcome AppSession::align_view(ViewportSite site, const std::string &action) {
     AppOutcome outcome = begin("align_camera", action);
     outcome.view_nav.attempted = true;
     outcome.view_nav.gesture = editor_camera_gesture_name(EditorCameraGesture::Align);
     outcome.view_nav.phase = "-";
     outcome.view_nav.button = "-";
-    if (!view_gesture_ready(&outcome, "align camera"))
+    if (!view_gesture_ready(&outcome, "align camera", site))
         return finish(std::move(outcome));
     const int frame = session_->display_frame() >= 0 ? session_->display_frame() : session_->meta().start_frame;
     const SessionCamera session_view = session_->session_camera_only(static_cast<FrameIndex>(frame));
     EditorCamera editor = editor_camera_from(session_view.camera);
     editor.active = false;
-    const float aspect = viewport_aspect();
+    const float aspect = site.aspect();
     const bool was_active = session_->editor_camera().active;
     session_->set_editor_camera(editor);
     outcome.view_nav.changed = was_active;
@@ -513,7 +503,7 @@ AppOutcome AppSession::align_view(const std::string &action) {
     return finish(std::move(outcome));
 }
 
-AppOutcome AppSession::navigate_view(const ViewNavigationEvent &event, const std::string &action) {
+AppOutcome AppSession::navigate_view(const ViewNavigationEvent &event, ViewportSite site, const std::string &action) {
     const ViewGesture gesture = view_navigation_gesture(event.button, event.shift, event.phase);
     const std::string phase = view_pointer_phase_name(event.phase);
     const std::string button = view_pointer_button_name(event.button);
@@ -544,7 +534,7 @@ AppOutcome AppSession::navigate_view(const ViewNavigationEvent &event, const std
             " is consumed by nobody (there is no context menu today) - the camera did not move and this does not go down the pick path either";
         return outcome;
     }
-    if (!view_gesture_ready(&outcome, "view navigation (" + phase + ":" + button + ")")) {
+    if (!view_gesture_ready(&outcome, "view navigation (" + phase + ":" + button + ")", site)) {
         return finish(std::move(outcome));
     }
     if (event.phase == ViewPointerPhase::Release) {
@@ -589,14 +579,14 @@ AppOutcome AppSession::navigate_view(const ViewNavigationEvent &event, const std
         }
         nav_drag_.x = event.x;
         nav_drag_.y = event.y;
-        step = gesture == ViewGesture::Pan ? editor_camera_pan(&editor, dx, dy, viewport_height_)
+        step = gesture == ViewGesture::Pan ? editor_camera_pan(&editor, dx, dy, site.height)
                                            : editor_camera_orbit(&editor, dx, dy);
     }
     session_->set_editor_camera(editor);
     return apply_view_gesture(&outcome, step, phase, button);
 }
 
-AppOutcome AppSession::note_bone_pixel(int bone, const std::string &action) {
+AppOutcome AppSession::note_bone_pixel(int bone, ViewportSite site, const std::string &action) {
     AppOutcome outcome = begin("pixel_of", action);
     outcome.view_nav.attempted = true;
     outcome.view_nav.gesture = "-";
@@ -611,7 +601,7 @@ AppOutcome AppSession::note_bone_pixel(int bone, const std::string &action) {
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    const GizmoSession::BonePixelProjection projection = gizmo_.project_bone_pixel(bone);
+    const GizmoSession::BonePixelProjection projection = gizmo_.project_bone_pixel(bone, site);
     outcome.bone_pixel = projection;
     if (!projection.ok) {
         outcome.status = "refused";
@@ -632,13 +622,13 @@ AppOutcome AppSession::note_bone_pixel(int bone, const std::string &action) {
     return finish(std::move(outcome));
 }
 
-AppViewCamera AppSession::view_camera() const {
+AppViewCamera AppSession::view_camera(ViewportSite site) const {
     AppViewCamera view;
     if (session_ == nullptr)
         return view;
     view.has_session = true;
-    view.width = viewport_width_;
-    view.height = viewport_height_;
+    view.width = site.width;
+    view.height = site.height;
     view.frame = session_->display_frame();
     const EditorCamera &editor = session_->editor_camera();
     view.editor_camera = editor.active;
@@ -651,8 +641,8 @@ AppViewCamera AppSession::view_camera() const {
     const SessionCamera only = session_->session_camera_only(frame);
     view.camera_source = current.source;
     view.session_camera_source = only.source;
-    if (viewport_size_known()) {
-        const float aspect = static_cast<float>(viewport_width_) / static_cast<float>(viewport_height_);
+    if (site.known()) {
+        const float aspect = site.aspect();
         view.assembly_camera_sha256 = session_camera_matrix_sha256(current.camera, aspect);
         //   拾取相机是拾取会话的那一架：会话在，这一格就在，与场景里有几份模型无关。
         view.picking_camera_sha256 =
@@ -719,19 +709,19 @@ std::string app_panel_names_text(const std::string &separator) {
     return text;
 }
 
-AppOutcome AppSession::move_camera(EditorCameraGesture gesture, float dx, float dy, int steps,
+AppOutcome AppSession::move_camera(EditorCameraGesture gesture, float dx, float dy, int steps, ViewportSite site,
                                    const std::string &action) {
     switch (gesture) {
     case EditorCameraGesture::Orbit:
-        return orbit_view(dx, dy, action);
+        return orbit_view(dx, dy, site, action);
     case EditorCameraGesture::Pan:
-        return pan_view(dx, dy, action);
+        return pan_view(dx, dy, site, action);
     case EditorCameraGesture::Zoom:
-        return zoom_view(steps, action);
+        return zoom_view(steps, site, action);
     case EditorCameraGesture::Align:
         break;
     }
-    return align_view(action);
+    return align_view(site, action);
 }
 
 AppOutcome AppSession::toggle_panel(AppPanel panel, const std::string &action) {

@@ -73,7 +73,7 @@ OperatorResult the_bone_pixel(const Params &params, ReadingContext &ctx) {
                                             " evaluated result there is no bone world position, so this"
                                             " reading has nothing to project; nothing was read");
     }
-    const GizmoSession::BonePixelProjection projection = session.gizmo().project_bone_pixel(bone);
+    const GizmoSession::BonePixelProjection projection = session.gizmo().project_bone_pixel(bone, ctx.viewport);
     //  探针两条输入要印同一行 [PIXEL-OF]：那一行读的是"这一次算出来的那份投影"，两条路都从这一处取。
     window->remember_the_bone_pixel(projection);
     if (!projection.ok) {

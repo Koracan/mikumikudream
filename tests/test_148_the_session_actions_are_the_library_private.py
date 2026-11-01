@@ -41,18 +41,20 @@ ALLOWED_FACE = (
     ("construction", (
         "mmdm::gui::AppSession made{mmdm::gui::HostFacts{}};",
         "session_.set_profile(\"witness\");",
-        "session_.set_viewport_size(1280, 800);",
         "session_.the_host_starts_the_session_in(\"export\");",
         "session_.use_the_surface(\"witness\");",
+        "mmdm::ViewportSite site;",
+        "site.width = 1280;",
+        "site.height = 800;",
     )),
     ("readings", (
         "session_.state();",
         "session_.state_text();",
         "session_.physics();",
         "session_.selected_pose();",
-        "session_.view_camera();",
+        "session_.view_camera(site);",
         "session_.evidence(0);",
-        "session_.appearance();",
+        "session_.appearance(site);",
         "session_.has_session();",
         "session_.views();",
         "session_.preview_cell();",
@@ -64,7 +66,7 @@ ALLOWED_FACE = (
         "session_.last_error();",
     )),
     ("borrow", (
-        "session_.borrow_interaction_context(\"witness\");",
+        "session_.borrow_interaction_context(\"witness\", site);",
     )),
     ("ask", (
         "session_.ask_the_user_for_a_path(mmdm::gui::FileDialogKind::OpenModel);",
@@ -72,8 +74,8 @@ ALLOWED_FACE = (
     ("bookkeeping", (
         "session_.note_refusal(\"witness\", \"witness\", \"witness\");",
         "session_.note_console(\"print(1)\", \"ok\", true);",
-        "session_.note_viewport_ledger(0, \"\", \"\", 0, 0, \"offscreen\");",
-        "session_.note_bone_pixel(0);",
+        "session_.note_viewport_ledger(0, \"\", \"\", 0, 0, \"offscreen\", mmdm::ViewportSite());",
+        "session_.note_bone_pixel(0, site);",
         "session_.note_help_usage();",
         "session_.note_help_about();",
         "session_.note_quit(true, \"witness\");",
@@ -84,11 +86,11 @@ ALLOWED_FACE = (
     #   能力，所以它仍然是宿主面的一条（它自己不改编辑数据，只把一条手势算进会话的相机里）。
     ("view-state", (
         "mmdm::gui::ViewNavigationEvent navigation;",
-        "session_.navigate_view(navigation);",
+        "session_.navigate_view(navigation, site);",
     )),
     ("gesture", (
         "mmdm::gui::GizmoOp op;",
-        "session_.mouse_op(op);",
+        "session_.mouse_op(op, site);",
     )),
     ("live objects", (
         "session_.timeline_session();",

@@ -109,13 +109,21 @@ Viewport::Viewport(QWidget *parent) : QRhiWidget(parent) {
 
 Viewport::~Viewport() {}
 
+ViewportSite Viewport::the_site() const {
+    ViewportSite site;
+    site.width = width();
+    site.height = height();
+    site.pixel_ratio = static_cast<float>(devicePixelRatio());
+    return site;
+}
+
 void Viewport::set_gizmo_session(GizmoSession *session) {
     gizmo_ = session;
     if (session == nullptr) {
         handle_provider_ = std::function<GizmoHandleDrawing()>();
         return;
     }
-    handle_provider_ = [session]() { return session->drawn_handles(); };
+    handle_provider_ = [this, session]() { return session->drawn_handles(the_site()); };
 }
 
 void Viewport::set_scene(ViewportScene scene) {
@@ -270,8 +278,8 @@ RenderCoreFrame Viewport::render_core_frame() {
     return frame;
 }
 
-//   像素变了就**说一声**：窗口那一层据此把会话那一对像素重交一遍、并按新的一对重新装配。控件自己
-//   不去重新装配（装配是会话的事），它只负责让"手上那一批是拿哪一对像素算出来的"这件事有地方问。
+//   像素变了就说一声：窗口那一层据此把它手上那一批按新的一对重交一遍。装配是会话的事，
+//   控件只负责说"我这一对变了"。
 void Viewport::resizeEvent(QResizeEvent *event) {
     QRhiWidget::resizeEvent(event);
     if (pixels_moved_)
@@ -613,15 +621,13 @@ void Viewport::mousePressEvent(QMouseEvent *event) {
     gizmo_events_.height = height();
     const float px = static_cast<float>(position.x()) + offset;
     const float py = static_cast<float>(position.y()) + offset;
-    if (pixels_moved_ != nullptr)
-        pixels_moved_(); // 会话读的像素就是控件自己的那两个数（手柄的定长与容差按它算）
     setFocus(Qt::MouseFocusReason);
     last_px_ = px;
     last_py_ = py;
     const SelectMode select_mode =
         (event->modifiers() & Qt::ControlModifier) != 0 ? SelectMode::Add : SelectMode::Replace;
-    gizmo_events_.press =
-        gizmo_->grab_armed() ? gizmo_->press_grab(px, py) : gizmo_->press_pointer(px, py, select_mode);
+    gizmo_events_.press = gizmo_->grab_armed() ? gizmo_->press_grab(px, py, the_site())
+                                               : gizmo_->press_pointer(px, py, the_site(), select_mode);
     gizmo_events_.events += 1;
     report_gizmo_outcome(gizmo_events_.press);
     event->accept();
@@ -655,7 +661,7 @@ void Viewport::mouseMoveEvent(QMouseEvent *event) {
         gizmo_events_.has_session = true;
         gizmo_events_.width = width();
         gizmo_events_.height = height();
-        gizmo_events_.move = gizmo_->move(last_px_, last_py_);
+        gizmo_events_.move = gizmo_->move(last_px_, last_py_, the_site());
         gizmo_events_.events += 1;
         report_gizmo_outcome(gizmo_events_.move);
     }
@@ -684,7 +690,7 @@ void Viewport::mouseReleaseEvent(QMouseEvent *event) {
         gizmo_events_.has_session = true;
         gizmo_events_.width = width();
         gizmo_events_.height = height();
-        gizmo_events_.release = gizmo_->release();
+        gizmo_events_.release = gizmo_->release(the_site());
         gizmo_events_.events += 1;
         report_gizmo_outcome(gizmo_events_.release);
     }
@@ -721,14 +727,14 @@ std::vector<GizmoOpResult> Viewport::run_gizmo_ops(const std::vector<GizmoOp> &o
         const int index = static_cast<int>(i);
         if (op.kind == GizmoOp::Kind::SelectBone) {
             gizmo_->disarm_drag();
-            out.push_back(gizmo_->run_op(op, index));
+            out.push_back(gizmo_->run_op(op, index, ViewportSite()));
             continue;
         }
         if (op.kind == GizmoOp::Kind::Pick || op.kind == GizmoOp::Kind::Hit) {
             gizmo_->disarm_drag();
             gizmo_->disarm_grab(); // 纯拾取/命中：不备手柄
             if (op.kind == GizmoOp::Kind::Hit) {
-                out.push_back(gizmo_->run_op(op, index));
+                out.push_back(gizmo_->run_op(op, index, the_site()));
                 continue;
             }
             deliver_gizmo_mouse(QEvent::MouseButtonPress, op.px, op.py, true);
@@ -812,7 +818,7 @@ Viewport::GestureKeyAnswer Viewport::the_gesture_key_arrived(GestureKey which, c
     if (which == GestureKey::Confirm) {
         //   回车：先结束这一条拖拽，再落键（落键的是窗口那一条动作，视口自己没有会话）。
         if (gizmo_->dragging()) {
-            gizmo_->release();
+            gizmo_->release(the_site());
             answer.drag_ended = true;
         }
         modal_dragging_ = false;
@@ -858,8 +864,8 @@ void Viewport::start_modal_gizmo(bool rotate) {
         spec.handle = rotate ? rotate_handle_of(modal_axis_) : translate_handle_of(modal_axis_);
     }
     modal_rotate_ = rotate;
-    const GizmoOpResult result =
-        gizmo_->begin_modal(rotate ? GizmoHandleMode::Rotate : GizmoHandleMode::Translate, spec, last_px_, last_py_);
+    const GizmoOpResult result = gizmo_->begin_modal(rotate ? GizmoHandleMode::Rotate : GizmoHandleMode::Translate,
+                                                     spec, last_px_, last_py_, the_site());
     modal_dragging_ = result.ok;
     gizmo_events_.press = result;
     gizmo_events_.events += 1;
@@ -869,7 +875,7 @@ void Viewport::start_modal_gizmo(bool rotate) {
 void Viewport::confirm_modal_gizmo() {
     if (gizmo_ == nullptr)
         return;
-    const GizmoOpResult result = gizmo_->dragging() ? gizmo_->release() : GizmoOpResult{};
+    const GizmoOpResult result = gizmo_->dragging() ? gizmo_->release(the_site()) : GizmoOpResult{};
     modal_dragging_ = false;
     gizmo_events_.release = result;
     gizmo_events_.events += 1;
@@ -900,7 +906,7 @@ void Viewport::keyPressEvent(QKeyEvent *event) {
     //  空格没搬：它在树与表格上是通用键，仍旧是这个控件自己的键 —— 一条模态拖拽用它确认。
     if (event->key() == Qt::Key_Space) {
         if (gizmo_->dragging())
-            gizmo_->release();
+            gizmo_->release(the_site());
         modal_dragging_ = false;
         gizmo_events_.events += 1;
         if (confirm_)
