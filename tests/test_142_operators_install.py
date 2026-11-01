@@ -12,7 +12,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import instrument_self_report as instrument  # noqa: E402
-from api_json_support import WAYS_KEY, api_json_payload  # noqa: E402
+from api_json_support import api_json_payload  # noqa: E402
 
 BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
 UNIT = os.path.join(BUILD, "operators_install_test.exe")
@@ -24,55 +24,6 @@ def read_unit():
     if not os.path.isfile(UNIT):
         raise AssertionError("%s was not built (%s)" % (UNIT, UNIT_HINT))
     return instrument.read(UNIT, cwd=ROOT)
-
-
-def ways_by_name(declarations):
-    union = {}
-    for row in declarations:
-        union[row["name"]] = union.get(row["name"], frozenset()) | row["ways"]
-    return union
-
-
-def installed_ways(operators):
-    return dict((row["name"], row["ways"]) for row in operators)
-
-
-def way_problems(operators, declarations):
-    problems = []
-    declared = ways_by_name(declarations)
-    installed = installed_ways(operators)
-    for name in sorted(set(declared) - set(installed)):
-        problems.append("%s: a declaration names it and the installed registry does not carry it" % name)
-    for name in sorted(set(installed) - set(declared)):
-        problems.append("%s: the installed registry carries it and no declaration names it" % name)
-    for name in sorted(set(declared) & set(installed)):
-        if declared[name] != installed[name]:
-            problems.append("%s: the declarations say it has the ways %s and the installed entry carries %s"
-                            % (name, sorted(declared[name]) or "none", sorted(installed[name]) or "none"))
-    return problems
-
-
-def wayless(operators):
-    return sorted(row["name"] for row in operators if not row["ways"])
-
-
-def exit_ways_problems(operators, payload):
-    """装出来的那一位（哪些前端叫得到它）与产品自己报的那一格逐条对账。"""
-    installed = installed_ways(operators)
-    reported = dict((str(entry.get("name", "")), set(str(way) for way in entry.get(WAYS_KEY) or []))
-                    for entry in payload.get("operators") or [])
-    if not reported:
-        return ["the shipped exit reports no operator at all => this pair judges nothing"]
-    problems = []
-    for name in sorted(set(installed) - set(reported)):
-        problems.append("the install carries %s and the shipped exit does not list it" % name)
-    for name in sorted(set(installed) & set(reported)):
-        if reported[name] != installed[name]:
-            problems.append("the shipped exit says %s is reachable over %s and the install put %s on it"
-                            " (the callable face moved between the two readings)"
-                            % (name, sorted(reported[name]) or "no way",
-                               sorted(installed[name]) or "no way"))
-    return problems
 
 
 def table_vs_exit_problems(declarations, payload):
@@ -151,24 +102,6 @@ class TheLinesHaveOneShapeTest(unittest.TestCase):
         self.assertEqual(again.version, instrument.LINE_VERSION)
 
 
-class TheWaysAreTheFunctionPointersTest(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        cls.reading = read_unit()
-        cls.declarations = cls.reading.declarations()
-        cls.operators = cls.reading.operators()
-
-    def test_every_operator_carries_at_least_one_way(self):
-        self.assertEqual(wayless(self.operators), [],
-                         "these entries have neither execute nor invoke: a name registered without a way is"
-                         " an entry nothing can call")
-
-    def test_the_installed_ways_are_the_ways_the_declarations_give(self):
-        problems = way_problems(self.operators, self.declarations)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-
 class TheModuleTableTest(unittest.TestCase):
     """这张表是这一次安装的起点：它报的那几行与产品自己那份机读出口是两个独立编出来的读数。"""
 
@@ -193,10 +126,6 @@ class TheShippedExitNamesTheSameOperatorsTest(unittest.TestCase):
         cls.operators = cls.reading.operators()
         cls.params = cls.reading.params()
         cls.payload = api_json_payload()
-
-    def test_the_exit_reports_the_ways_the_install_put_on_each_entry(self):
-        problems = exit_ways_problems(self.operators, self.payload)
-        self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_parameter_rows_are_the_parameters_the_operator_rows_count(self):
         problems = param_count_problems(self.operators, self.params)

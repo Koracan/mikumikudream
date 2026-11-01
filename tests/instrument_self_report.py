@@ -7,9 +7,9 @@
     INSTRUMENT version=<n> lines=<这一次一共打了几行> cells=2
     PROBLEM <一句话>
     MODULE name=<模块> declarations=<这一份清单有几条声明> cells=2
-    DECLARATION name=<算子> module=<模块> ways=<execute[,invoke]|none> cells=3
-    OPERATOR name=<算子> ways=<...> visibility=<visible|internal>
-             readonly=<0|1> answer_carries_data=<0|1> params=<n> cells=6
+    DECLARATION name=<算子> module=<模块> cells=2
+    OPERATOR name=<算子> visibility=<visible|internal>
+             readonly=<0|1> answer_carries_data=<0|1> params=<n> cells=5
     PARAM name=<参数> operator=<算子> required=<0|1> type=<参数类型> cells=4
     SESSIONCHECK name=<这一条自检> ok=<0|1> cells=2
     SESSIONCELL name=<会话状态那一格的格名> when=<Always|...> cells=2
@@ -49,7 +49,6 @@ TAG_RERUN = "RERUN"
 TAG_ENTRY = "ENTRY"
 TAG_ENTRY_PARAM = "ENTRY_PARAM"
 
-WAY_TOKENS = ("execute", "invoke")
 VISIBILITY_TOKENS = ("visible", "internal")
 WHEN_TOKENS = ("Always", "WithTheSession", "WhenEvidenceIsNamed", "WhenAppearanceIsNamed",
               "WhenDigestIsNamed", "WhenTheDigestIsAboutAFrame", "WhenTheIkGraphIsNamed",
@@ -64,14 +63,12 @@ COUNT_CELLS = ("version", "lines", "declarations", "params", "impl", "fk", "writ
 FLAG_CELLS = ("readonly", "answer_carries_data", "required", "ok", "creates", "live_session",
               "takes_value", "repeatable", "advanced", "same_frame", "edit_unchanged", "on_cursor",
               "watch_is_the_picture")
-WAYS_CELLS = ("ways",)
 ONE_OF_CELLS = {"visibility": VISIBILITY_TOKENS, "when": WHEN_TOKENS, "kind": KIND_TOKENS}
 ROW_CELLS = {
     TAG_INSTRUMENT: ("version", "lines"),
     TAG_MODULE: ("name", "declarations"),
-    TAG_DECLARATION: ("name", "module", "ways"),
-    TAG_OPERATOR: ("name", "ways", "visibility", "readonly",
-                   "answer_carries_data", "params"),
+    TAG_DECLARATION: ("name", "module"),
+    TAG_OPERATOR: ("name", "visibility", "readonly", "answer_carries_data", "params"),
     TAG_PARAM: ("name", "operator", "required", "type"),
     TAG_SESSIONCHECK: ("name", "ok"),
     TAG_SESSIONCELL: ("name", "when"),
@@ -102,27 +99,11 @@ def _flagged(line, tag, value):
     return int(value)
 
 
-def _ways(line, tag, value):
-    if value == "none":
-        return frozenset()
-    tokens = value.split(",")
-    for token in tokens:
-        if token not in WAY_TOKENS:
-            raise AssertionError("a %s line carries the way %r, this reader reads %s (or none): %r"
-                                 % (tag, token, "/".join(WAY_TOKENS), line))
-    if tokens != [token for token in WAY_TOKENS if token in tokens]:
-        raise AssertionError("a %s line carries the ways %r, the fixed order is %s: %r"
-                             % (tag, tokens, " then ".join(WAY_TOKENS), line))
-    return frozenset(tokens)
-
-
 def cell_value(line, key, tag, text):
     if key in COUNT_CELLS:
         return _counted(line, tag, text)
     if key in FLAG_CELLS:
         return _flagged(line, tag, text)
-    if key in WAYS_CELLS:
-        return _ways(line, tag, text)
     if key in ONE_OF_CELLS:
         if text not in ONE_OF_CELLS[key]:
             raise AssertionError("a %s line carries %r where this reader reads %s: %r"

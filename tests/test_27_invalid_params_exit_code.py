@@ -184,13 +184,6 @@ def declared_visibility():
     return internal, visible
 
 
-def declared_ways():
-    """每条入口自己声明的那几条路（机读出口的 ways 那一格）：命令行那一面有没有它，读这里。"""
-    return {str(entry["name"]): [str(way) for way in entry.get("ways") or []]
-            for entry in registry_exit()["operators"]}
-
-
-
 
 def declared_parameter_names():
     """每条入口的参数名，来自机读出口那一份（帮助页渲染的是不是同一份，由它来对账）。"""
@@ -302,7 +295,6 @@ class HelpSurfaceTest(unittest.TestCase):
         out = os.path.join(TMP, 'internal-probe')
         shutil.rmtree(out, ignore_errors=True)
         os.makedirs(out, exist_ok=True)
-        ways = declared_ways()
         for name in internal:
             with self.subTest(operator=name):
                 listing = run_mmdm("--help", cwd=work).stdout
@@ -316,10 +308,11 @@ class HelpSurfaceTest(unittest.TestCase):
                 self.assertEqual(set(help_param_table(helped.stdout)), declared_parameter_names()[name],
                                  "the parameter table of the internal entry %s is not the one the registry"
                                  " declares for it" % name)
-                if "execute" not in ways[name]:
-                    #   只活在交互那一面的内部入口（票 08 起的那一条派生动作）在命令行上没有 execute 路：
-                    #   "它还按名存在"在这一面能读到的最强事实是「这一条没有 headless 入口」（rc=3、点名它），
-                    #   而不是「没有这条算子」（那是 rc=2 的那一句，名字不在注册表里才会这么答）。
+                try:
+                    argv = internal_invocation(name, out)
+                except KeyError:
+                    #   这一条只在会话那一面有实现：命令行上「它还按名存在」能读到的最强事实是
+                    #   「这一条没有 headless 入口」（rc=3、点名它），而不是「没有这条算子」。
                     proc = run_mmdm(name)
                     said = text_of(proc)
                     self.assertEqual(proc.returncode, 3,
@@ -329,7 +322,7 @@ class HelpSurfaceTest(unittest.TestCase):
                     self.assertNotIn("unknown operator", said,
                                      "the entry %s is answered as a name nobody registered: %s" % (name, said))
                     continue
-                proc = run_mmdm(name, *internal_invocation(name, out))
+                proc = run_mmdm(name, *argv)
                 self.assertEqual(proc.returncode, 0,
                                  "the internal entry does not run (it still has to be callable): "
                                  + chr(10) + text_of(proc))

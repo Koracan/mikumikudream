@@ -22,7 +22,7 @@ const char kProbeData[] = "{\"probe\": \"answer_probe\", \"nested\": {\"n\": 7, 
 
 mmdm::Operator make_instrument(const char* name, bool declares, const std::string& data) {
     //   判据自己造的那几条只测答案的数据那一半：它们没有会话，所以读不到也改不到一个会话。
-    mmdm::Operator op{name, {mmdm::kWayExecute, declares, mmdm::OperatorVisibility::Visible}};
+    mmdm::Operator op{name, {declares, mmdm::OperatorVisibility::Visible}};
     op.summary = "acceptance instrument (ticket 01): the answer's data half, driven by its own criterion";
     op.execute = [name, data](const mmdm::Params&) -> mmdm::OperatorResult {
         mmdm::OperatorResult result;

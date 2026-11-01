@@ -60,7 +60,6 @@ from api_json_support import (API_SCHEMA,
                           short_reading_report,
                           text_of,
                           ways_cell_problems,
-                          WAY_NAMES,
                           WAYS_KEY)
 
 
@@ -135,12 +134,26 @@ class TheExitItselfTest(unittest.TestCase):
         self.assertIn("takes no arguments", text_of(proc))
         self.assertEqual(proc.stdout, "", "a refusal = nothing was done: stdout must not hold half a JSON\n%s" % proc.stdout)
 
-class TheWayCellsAndTheNewNumberArriveTogetherTest(unittest.TestCase):
+class NoOperatorReportsAWayTest(unittest.TestCase):
+    """这一版一条名字只有一种实现：出口里没有再报「它是哪一半」的那一栏，参数行里也没有。"""
 
     @classmethod
     def setUpClass(cls):
-        cls.proc = run_mmdm("--api-json")
-        cls.payload = json.loads(cls.proc.stdout) if cls.proc.returncode == 0 else {}
+        _proc, cls.payload = api_exit()
+
+    def test_no_operator_and_no_parameter_carries_a_ways_cell(self):
+        problems = ways_cell_problems(self.payload)
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_the_criterion_reads_every_entry_of_the_exit(self):
+        entries = self.payload.get("operators") or []
+        self.assertGreaterEqual(len(entries), 2,
+                                "the exit reports %d operator(s): a criterion about a cell that is absent from"
+                                " every row judges almost nothing" % len(entries))
+        self.assertNotIn('"%s"' % WAYS_KEY, json.dumps(entries),
+                         "the operator face still holds a %r key somewhere, although this version has no such"
+                         " cell: %s" % (WAYS_KEY, json.dumps(entries)[:600]))
+
 
 class TheDeclaredSetsAreTwoWayTest(unittest.TestCase):
 

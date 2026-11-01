@@ -150,9 +150,6 @@ def declaration_problems(face, expected=None):
         if entry.get("readonly") is not True:
             problems.append("%s: it reports readonly=%r, and this call hands back what is there and changes"
                             " nothing at all" % (name, entry.get("readonly")))
-        if entry.get("ways") != ["invoke"]:
-            problems.append("%s: it reports the ways %r, and a reading of the window is only ever"
-                            " called on the invoke way" % (name, entry.get("ways")))
         problems += parameter_problems(name, entry.get("params"), expected[name])
     return problems
 
