@@ -15,45 +15,15 @@
 namespace mmdm {
 namespace {
 
-//   /10 → /11：每个算子多一格 a_reading（这一次调用是"读"还是"做"）。少报一格就是另一种承诺：
-//   读 /10 的人会把"没写"读成"这条不是读数"，于是一条读数被要求落账、或者一条动作一行都不落却看不出。
-//   /11 → /12：界面的这一批同时加了名字与格 —— 6 条可见算子名（row_model / select_row / select_key /
-//   delete_key / step_frame / build_ik_graph）、edit_pose 多一格 phase、render_display 多一格取值 bones。
-//   名字与格都是这一版对外报出来的东西，读 /11 的人手里这三样一格都没有。
-//   /12 → /13：编辑手感这一批改了一格键名（gesture_bone → gesture_bones，候选从一根骨变成一组）、改了一格
-//   取值与它的缺省（time_display 的 filter：selected / with_keys / all，缺省从 with_keys 变成 selected），
-//   另加了几格读数与两条 Internal 名字。读 /12 的人会把"候选握着谁"读成整数、把 filter 的缺省读成"有键的"。
-//   /13 → /14：反馈这一批说"选中的是一组"这件事在三处视图里都读得到（结构视图与时间视图各多五格、上传账多
-//   两格），状态行多一格 candidate_poses（也就多一格会话读数），而拾取那条算子不再收 --radius（判的是画出来
-//   的那个标记的图形）。读 /13 的人少五格、也还以为拾取收一个半径参数。
-//   /14 → /15：骨骼叠加层改成一根骨一个标记（MMD 那套：圆 / 方 + 圈内实心 + 朝子骨的方向线），读数
-//   多报标记的半径、描边、内部实心、三族颜色、实心块数、方向线条数与弦高比例；拾取那一条不再投影世界
-//   轮廓，改判投影后的圆心加像素半径，它的 dump 升到 /3 且不再报 selected_bone 那一格。读 /14 的人少
-//   这几格、也还会按旧的两圈形状去读。
-//   /15 → /16：骨骼叠加层离开 cpu 渲染器、改由 GPU 单独一套画法（一根骨一个标记的三层、朝子骨的两条成锥的
-//   骨线、屏幕空间恒定大小、四族颜色）。于是上传账少了它那七格（重建几次、多少顶点、按哪个上限量、画了几根、
-//   滤掉几根、标成选中几根、主选中是哪一根），那几格改成装配那一行散文；render_display 与 render_frame 的
-//   bones 说明换成新的形状；--device cpu 的 --bones on 从此是一次具名拒绝。读 /15 的人少七格、也还会以为
-//   那七格随每条渲染帧都有。
-//   /16 → /17: the pool can hold several models. This batch adds four operators around the pool
-//   (delete_model / move_model / set_key_curve and an append that also opened a session) and the cells
-//   that name a model (model_identity / model_index / model_order, the two current-model cells absent
-//   when the scene holds none); the project file is written as version 3. A reader of /16 has none of
-//   those operators and cannot tell which model is the one being edited.
-//   /17 -> /18: the session holds no model. open_model is gone - a session is opened by its own entry and
-//   a model is appended by a call of its own, which no longer creates the session - two doors for the
-//   scene's camera track join (open_camera / export_camera), every operator that acts on one model names
-//   it by identity (#3, left out = the current model), and evidence's answer carries the six cells of the
-//   product it names. A reader of /17 calls an operator that is no longer there, and cannot name the model
-//   a call is about.
-//   /18 -> /19: one door for a model. The append that also opened a session is gone, so a project with no
-//   model gains its first one through add_model and that model is the current one; the window's File row
-//   composes 'open a session when there is none' plus that append in one built-in script. A reader of /18
-//   calls an operator that is no longer there.
-//   /19 -> /20: the control port speaks two requests and answers five cells. Its block used to publish a per-op
-//   table, six tables of reading blocks, the three limits with their own field table and a second half a host
-//   with a window carried; a reader of /19 looks for those keys and for op names this version does not serve.
-const char kApiJsonSchema[] = "mmdm.api/20";
+//   这个号认的是这一份出口的形状。一次导出由四块组成：exit_codes（四个身份名，各带一个号、它收哪些结局
+//   与一句人话）；python_module（模块名、入口表与拒绝表 —— 一条入口报它要不要会话与一句摘要，一条拒绝
+//   报它带哪个异常名、哪个状态与哪个号），界面层那一块 python_module_gui 只在链了界面的前端里出现（整
+//   块缺席 = 这一版没有这一层，不是一张空表）；operators（每条算子报名字、一句摘要、visible、readonly、
+//   answer_carries_data 与参数表，每条参数报名字、required、help、values 与 type）；control_port（协议号、
+//   两条请求、答案那五格与三条限额）。
+//   一条名字只有一种实现，所以这里没有「它属于哪一半」那一格；上下文无条件带着会话，也没有执行上下文那一
+//   格 —— 这一次调用改不改会话只由 readonly 一格说。
+const char kApiJsonSchema[] = "mmdm.api/21";
 
 std::string quoted(const std::string &value) { return json::quote(value); }
 
