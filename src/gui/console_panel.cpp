@@ -122,8 +122,13 @@ mmdm::ScriptReport ConsolePanel::run(const std::string &code) {
     const bool running_on_the_outer = outer != nullptr;
     if (running_on_the_outer)
         outer->set_the_borrowed_surface(kConsoleSurface);
-    set_session_access(running_on_the_outer ? outer : binding);
+    mmdm::SessionAccess *the_one_running = running_on_the_outer ? outer : binding;
+    set_session_access(the_one_running);
+    //   控制台这一行是一个最外层作用域：里面那几条算子都不自己开火，这一行跑完才收敛一次。
+    const unsigned the_scope = the_one_running != nullptr ? the_one_running->begin_a_scope(false) : 0;
     last_ = interpreter_.run(code);
+    if (the_one_running != nullptr)
+        the_one_running->end_a_scope(the_scope, false);
     set_session_access(outer);
     if (running_on_the_outer)
         outer->restore_the_borrowed_surface();

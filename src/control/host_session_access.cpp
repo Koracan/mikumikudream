@@ -14,11 +14,6 @@ mmdm::UiAskAnswer no_view_layer(const char *entry) {
 
 std::vector<std::string> HostSessionAccess::session_account() const { return session_.session_account(); }
 
-void HostSessionAccess::the_script_named(const std::string &operator_name) {
-    if (view_ != nullptr)
-        view_->the_script_named(operator_name);
-}
-
 void HostSessionAccess::borrow_interaction_context(const std::string &operator_name,
                                                    mmdm::InteractionContext *context) {
     session_.borrow_interaction_context(operator_name, context);
@@ -38,6 +33,15 @@ mmdm::CallStatus HostSessionAccess::run_the_operator(const std::string &operator
     if (view_ != nullptr)
         return view_->run_the_operator(operator_name, params, out, problem);
     return mmdm::SessionAccess::run_the_operator(operator_name, params, out, problem);
+}
+
+unsigned HostSessionAccess::begin_a_scope(bool it_is_a_call) {
+    return view_ != nullptr ? view_->begin_a_scope(it_is_a_call) : 0;
+}
+
+void HostSessionAccess::end_a_scope(unsigned the_depth_it_took, bool it_did_something) {
+    if (view_ != nullptr)
+        view_->end_a_scope(the_depth_it_took, it_did_something);
 }
 
 mmdm::UiAskAnswer HostSessionAccess::ask_choice(const std::string &question, const std::vector<std::string> &options) {

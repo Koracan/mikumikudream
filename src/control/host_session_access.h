@@ -16,10 +16,11 @@ class HostSessionAccess final : public mmdm::SessionAccess {
     void attach_the_view(HostView *view) { view_ = view; }
 
     std::vector<std::string> session_account() const override;
-    void the_script_named(const std::string &operator_name) override;
     void borrow_interaction_context(const std::string &operator_name, mmdm::InteractionContext *context) override;
     mmdm::CallStatus run_the_operator(const std::string &operator_name, const mmdm::Params &params,
                                       mmdm::OperatorResult &out, std::string *problem) override;
+    unsigned begin_a_scope(bool it_is_a_call) override;
+    void end_a_scope(unsigned the_depth_it_took, bool it_did_something) override;
     void begin_an_edit_gesture(const std::string &operator_name) override;
     void end_an_edit_gesture() override;
 

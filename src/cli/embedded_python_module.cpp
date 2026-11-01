@@ -444,9 +444,6 @@ PyObject *py_invoke_operator(PyObject *, PyObject *args, PyObject *kwargs) {
     if (!params_from_kwargs(name, kwargs, params))
         return nullptr;
 
-    if (g_session_access != nullptr)
-        g_session_access->the_script_named(name);
-
     OperatorResult result;
     std::string problem;
     const Operator *the_operator = Registry::instance().find(name);

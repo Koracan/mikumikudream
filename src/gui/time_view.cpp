@@ -545,7 +545,7 @@ void TimeView::attach_session(AppSession *owner, TimelineSession *session, int s
 void TimeView::refresh(AppSession &session) {
     TimelineSession *live = session.timeline_session();
     //   挂上来不等于推世界：refresh 只让控件跟上会话，把世界推到这一帧是装配的事（attach_the_time_view(false)）。
-    //   会话那一侧没有会话时不在这里摘掉面板：挂 / 摘各有它自己的那一处（show_the_session_now / attach_the_time_view）。
+    //   会话那一侧没有会话时不在这里摘掉面板：挂 / 摘各有它自己的那一处（跟上 / attach_the_time_view）。
     const AppState state = session.state();
     const int the_model = static_cast<int>(state.current_model.index);
     //   会话换了一份（装载 / 打开工程 / 新建工程）才重挂：同一份会话上这一步只是"跟上"。

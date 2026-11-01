@@ -495,9 +495,14 @@ class TheTypedRotationFollowsTheFixedAxisTest(unittest.TestCase):
                 problems.append("the panel's next refresh still reads %s=%r, the number that was typed: the typed"
                                 " rotation was silently rewritten instead of the projected one being shown"
                                 % (TWIST_TYPED[0], after[index]))
-            if abs(float(field.get("text") or "nan") - float(after[index])) > CLOSE:
-                problems.append("the field itself reads %r while the panel's numbers read %s=%r: the next refresh did"
-                                " not show the projected value" % (field.get("text"), TWIST_TYPED[0], after[index]))
+            #   票 05 改过这一格：落笔那条算子的答案写在窗口跟上之前，所以它手里那一格的字还是打进去的那
+            #   一个数 —— 两个读数说的是两个时刻，不是两处事实。判"面板的下一次刷新是投影后的值"落在上面那
+            #   一格（after）上；这一格判的是"答案带的就是那一刻控件里的字"。
+            if abs(float(field.get("text") or "nan") - float(TWIST_TYPED[1])) > CLOSE:
+                problems.append("the commit's own answer reads %r for the cell that was typed into, and it has to"
+                                " carry what that widget held when the answer was written (%r): the window"
+                                " catches up after the answer is written"
+                                % (field.get("text"), TWIST_TYPED[1]))
         problems += written_problems(after, expected, "the panel's next refresh")
         self.assertFalse(problems, "\n".join(problems))
         print("[t278] C: typed %s=%s, the cell read %r, the next refresh reads %r (expected %r)"

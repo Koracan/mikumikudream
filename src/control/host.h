@@ -24,16 +24,17 @@ class HostView {
 
     virtual bool modal_is_up() = 0;
 
-    virtual void show_the_session_now() = 0;
-
     virtual void ask_choice(const std::string &question, const std::vector<std::string> &options,
                             mmdm::UiAskAnswer *answer) = 0;
     virtual void ask_path(const std::string &kind, mmdm::UiAskAnswer *answer) = 0;
-    virtual void the_script_named(const std::string &operator_name) = 0;
-    virtual bool take_the_naming() = 0;
 
     virtual mmdm::CallStatus run_the_operator(const std::string &operator_name, const mmdm::Params &params,
                                               mmdm::OperatorResult &out, std::string *problem) = 0;
+
+    //  一段脚本是一个最外层作用域，与一条算子调用同一格：控制端口只报"这一段开始了 / 这一段结束了"，
+    //  最外层怎么算、要不要让窗口跟上一次，由窗口那一侧那一处决定。
+    virtual unsigned begin_a_scope(bool it_is_a_call) = 0;
+    virtual void end_a_scope(unsigned the_depth_it_took, bool it_did_something) = 0;
 };
 
 class QueueDrainer {

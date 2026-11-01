@@ -40,7 +40,7 @@ from control_port_support import Port, run_code        # noqa: E402
 from door_support import door_script                   # noqa: E402
 from test_366_the_window_paints_nothing_until_the_appearance_is_named import (  # noqa: E402
     BEAT_HANDOVERS_CELL, DRIVEN_HANDOVERS_CELL, NAME_THE_APPEARANCE, VIEWPORT_CELL,
-    nothing_moved_before_the_naming_problems, the_fixture_is_not_in_the_viewport_problems)
+    nothing_moved_before_the_naming_problems, the_session_is_in_the_viewport_problems)
 
 import hashing                                         # noqa: E402
 import tmp_root                                        # noqa: E402
@@ -90,6 +90,8 @@ SHOT_SCRIPT = ("import json\n"
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
+#   反证那一份读数取自哪一帧（夹具是 0..40）：只要不是开完夹具时那一帧，它手里就是另一批字节。
+OTHER_FRAME = 5
 
 
 def fold(text, limit=1200):
@@ -111,12 +113,12 @@ def opening_the_fixture_in_the_export_preview():
     return door_script(MODEL, MOTION) + "mmdm.invoke_operator('set_preview', name=%r)['data']\n" % EXPORT
 
 
-def said_it_painted_before_the_naming(before, after):
-    """那一份读数被改成"打开就交过一批"：点在名之前那一格里放点名之后那一份真读数。"""
+def said_it_painted_another_frame(before, other):
+    """那一份读数被改成"它手里是另一帧的那一批"：点在这一格里放同一扇窗口在另一帧上的真读数。"""
     doctored = dict(before)
-    doctored[VIEWPORT_CELL] = dict(after.get(VIEWPORT_CELL) or {})
-    doctored[DRIVEN_HANDOVERS_CELL] = int(after.get(DRIVEN_HANDOVERS_CELL) or 0)
-    doctored[BEAT_HANDOVERS_CELL] = int(after.get(BEAT_HANDOVERS_CELL) or 0)
+    doctored[VIEWPORT_CELL] = dict(other.get(VIEWPORT_CELL) or {})
+    doctored[DRIVEN_HANDOVERS_CELL] = int(other.get(DRIVEN_HANDOVERS_CELL) or 0)
+    doctored[BEAT_HANDOVERS_CELL] = int(other.get(BEAT_HANDOVERS_CELL) or 0)
     return doctored
 
 
@@ -142,6 +144,9 @@ class TheAnswerThatSaysItPaintedTest(unittest.TestCase):
         cls.one_step_picture = cls.picture(cls.one_step_arm, os.path.join(TMP, "one-step-frame.png"))
         cls.split_shot = cls.press(cls.split_arm, os.path.join(TMP, "split-window.png"))
         cls.one_step_shot = cls.press(cls.one_step_arm, os.path.join(TMP, "one-step-window.png"))
+        #   同一扇窗口在另一帧上的那一份真读数：反证就由它与开完夹具那一份拼出来（坏法不凭空造字符串）。
+        cls.run_script(cls.split_arm, "mmdm.invoke_operator('set_frame', frame=%d)['data']\n" % OTHER_FRAME)
+        cls.other_frame = cls.widgets(cls.split_arm)
 
     @classmethod
     def tearDownClass(cls):
@@ -196,28 +201,30 @@ class TheAnswerThatSaysItPaintedTest(unittest.TestCase):
               % (os.path.basename(path), reported.get("sha256"), record["on_disk"]))
         return record
 
-    def test_a_reading_that_painted_before_the_naming_turns_the_naming_criterion_red(self):
-        control = the_fixture_is_not_in_the_viewport_problems("the window the fixture was opened on",
-                                                              self.before_anything)
+    def test_a_reading_of_another_frame_turns_the_naming_criterion_red(self):
+        control = the_session_is_in_the_viewport_problems("the window the fixture was opened on",
+                                                          self.before_anything)
         control += nothing_moved_before_the_naming_problems("the control arm", self.before_anything,
                                                             self.before_anything)
         self.assertEqual(control, [], "the control arm is red to begin with: %s" % "\n".join(control))
-        doctored = said_it_painted_before_the_naming(self.before_anything, self.after_the_naming)
-        problems = the_fixture_is_not_in_the_viewport_problems("the window whose pre-naming reading says it"
-                                                               " painted", doctored)
-        self.assertTrue(problems, "a reading that says the window already held the fixture's batch before the"
-                                  " appearance was named is still judged as fine: %s"
-                                  % json.dumps(doctored, sort_keys=True))
+        doctored = said_it_painted_another_frame(self.before_anything, self.other_frame)
+        problems = nothing_moved_before_the_naming_problems("the window whose reading says it holds another"
+                                                            " frame's batch", doctored, self.before_anything)
+        self.assertTrue(problems, "two readings that name two different batches are still judged as 'nothing"
+                                  " moved' => this criterion spins on nothing")
         named = str((doctored.get(VIEWPORT_CELL) or {}).get("identity") or "")
         self.assertTrue(named, "the doctored reading carries no batch identity to name: %s"
                                % json.dumps(doctored.get(VIEWPORT_CELL) or {}, sort_keys=True))
         self.assertIn(named, "\n".join(problems),
                       "the counter-proof went red but did not name the batch it found: %s" % "\n".join(problems))
-        moved = nothing_moved_before_the_naming_problems("the window whose pre-naming reading says it painted",
-                                                         doctored, self.before_anything)
-        self.assertTrue(moved, "two readings that name two different batches are still judged as 'nothing moved'"
-                               " => this criterion spins on nothing")
-        self.assertIn(named, "\n".join(moved))
+        starved = dict(self.before_anything)
+        starved[VIEWPORT_CELL] = dict(self.before_anything.get(VIEWPORT_CELL) or {})
+        starved[VIEWPORT_CELL]["instances"] = 0
+        problems = the_session_is_in_the_viewport_problems("the window whose reading says it holds nothing",
+                                                           starved)
+        self.assertTrue(problems, "a reading that says the window holds no instance of the fixture is still"
+                                  " judged as fine: %s" % json.dumps(starved, sort_keys=True))
+        self.assertIn("instances", " ".join(problems))
         print("[T367] counter-proof arm: red as it must be -- %s" % "\n".join(problems))
 
     def test_the_two_arms_draw_the_same_bytes(self):

@@ -470,6 +470,8 @@ struct AppCarriedEvidence {
     bool file_from_queue = false;
     std::string log_line;
     std::string status;
+    //   这一条判词正文：状态行那一格从会话这一份证据里取它，不从答案取（一次调用只有一处写这一行）。
+    std::string message;
     //   这一步是哪条手势、挪了多少、有没有夹到界：算子面只有文本与数据两半，带不走它。
     AppView view_nav;
 };

@@ -396,18 +396,31 @@ class TheDragFollowsEveryDisplayedFrameTest(unittest.TestCase):
                  cells["drag-undone"]["child"]))
 
     def test_one_full_mesh_skin_per_beat_and_never_two(self):
-        """五：上传账读数里每一拍只蒙一次皮：一次编辑不再新建第二份装配。"""
+        """五：上传账读数里一拍至多蒙一次皮：一次编辑不再新建第二份装配。
+
+        票 05 改过口径：一次调用里有两处装配（拖动那一拍的常驻拍，以及这次调用收尾的跟上），蒙皮是按姿态
+        算的，第二处装的又是同一份姿态，所以它一格都没蒙。原来这里判"每个拖动帧恰好蒙一次"，那其实是"一拍
+        只装配一次"的另一种说法，而那句话今天不再真。改判同一件事留下的两格：至多一次（从来没有两次），
+        以及每个拖动帧在账本上恰好加一条上传记录、松手一条都不加 —— 画面在那一拍上确实换了。
+        """
         cells = self.cells
         counts = [number(cells[tag], "skin_count")
                   for tag in ("drag-frame-1", "drag-frame-2", "drag-after-release", "drag-after")]
-        #   一件事：一拍至多蒙一次皮（一次编辑不再新建第二份装配）。回车那一拍是零 —— 它写下的键复现的
-        #   就是你看过的那一份姿态（上面那一条判的正是这件事），所以设备上那一批顶点字节就是这一批的。
         self.assertEqual([count for count in counts if count > 1], [],
                          "a displayed frame skinned more than once (skin_count=%r): one beat assembles once"
                          % (counts,))
-        self.assertEqual(counts[:3], [1, 1, 1],
-                         "the upload ledger reports skin_count=%r for the two dragged frames and the release:"
-                         " their pictures move, so each of them has to be skinned once" % (counts,))
+        premove = number(cells["drag-before"], "uploads")
+        for tag in ("drag-frame-1", "drag-frame-2"):
+            self.assertEqual(number(cells[tag], "uploads"), premove + 1,
+                             "the dragged frame %r added %r upload record(s) (%r -> %r): the picture of a"
+                             " displayed frame is handed over once"
+                             % (tag, number(cells[tag], "uploads") - premove, premove,
+                                number(cells[tag], "uploads")))
+            premove = number(cells[tag], "uploads")
+        self.assertEqual(number(cells["drag-after-release"], "uploads"), premove,
+                         "the release added an upload record of its own (%r -> %r): it only ends the drag, and"
+                         " the pose it leaves is the one the last displayed frame handed over"
+                         % (premove, number(cells["drag-after-release"], "uploads")))
         self.assertEqual(counts[3], 0,
                          "the Return re-skinned the picture it had already drawn (skin_count=%r): the key it"
                          " writes reproduces the pose that was on the screen" % (counts,))
