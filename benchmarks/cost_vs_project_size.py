@@ -64,7 +64,6 @@ run() 交回 {"command": ..., "preview": ..., "world_frame": ..., "start_frame":
 import json
 import os
 import shutil
-import subprocess
 import sys
 import time
 
@@ -276,16 +275,16 @@ def read_only_readings(points, repeats, tracks, span=None):
     return readings
 
 
-def inspect_bones(model):
-    """真资产的骨名（按模型里的顺序）：样本的轨道就是它们 —— 几何那一轴因此是本跑的固定点。"""
-    proc = subprocess.run([MMDM, "inspect", "--model", model, "--format", "json"],
-                          capture_output=True, text=True, encoding="utf-8", errors="replace")
-    if proc.returncode != 0:
-        raise AssertionError("inspecting the real model failed (%d): %s"
-                             % (proc.returncode, fold(proc.stderr or proc.stdout)))
-    entry = json.loads(proc.stdout)["models"][0]
-    return {"model_name": entry["name"], "names": [bone["name"] for bone in entry["bones"]],
-            "bones": len(entry["bones"]), "vertices": entry["counts"]["vertices"]}
+def model_bones(session, model):
+    """这一份模型有几根骨：这台窗口自己的状态读数（样机每根骨一条轨，轨数因此不必知道骨名）。"""
+    for code in door_script(model).splitlines():
+        answer = session.ask(code)
+        if answer.get("status") != "ok":
+            raise AssertionError("%s did not run: %s" % (code, fold(json.dumps(answer))))
+    bones = session.state().get("bones")
+    if not isinstance(bones, int) or bones <= 0:
+        raise AssertionError("the model this item needs did not load: %r" % (session.state(),))
+    return bones
 
 
 class Session(object):
@@ -368,25 +367,25 @@ def measure_family(item_label):
 
     一台窗口量一档会让窗口自己的预热落进那一档的第一个括号里，两档就不可比 —— 所以三档共用这一台。
     样本落在**唯一**那个临时根下面；每一次重跑都从空目录开始（样本是生成的证据，不是随包的资产）。
-    -> {"model", "probe", "scales"}
+    -> {"model", "bones", "scales"}
     """
     model = ground_truth.require_miku()
-    probe = inspect_bones(model)
-    note("the fixed point on the geometry axis: %s (%d bones, %d vertices)"
-         % (model, probe["bones"], probe["vertices"]))
     sample_dir = os.path.join(tmp_root.tmp_dir(item_label), "samples")
     if os.path.isdir(sample_dir):
         shutil.rmtree(sample_dir)
-    family = scale_motion.build_scales(sample_dir, probe["names"], model_name=probe["model_name"])
     session = Session(label=item_label)
     try:
         if session.port.port is None:
             raise AssertionError("the window opened no control port at all: %s"
                                  % fold(" | ".join(session.port.lines)))
+        bones = model_bones(session, model)
+        note("the fixed point on the geometry axis: %s (%d bones)" % (model, bones))
+        family = scale_motion.build_scales(sample_dir,
+                                           ["bone.%04d" % index for index in range(bones)])
         scales = [measure_one_scale(session, model, record) for record in family]
     finally:
         session.close()
-    return {"model": model, "probe": probe, "scales": scales}
+    return {"model": model, "bones": bones, "scales": scales}
 
 
 def biggest_scale(scales):

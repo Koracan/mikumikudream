@@ -2,12 +2,12 @@
 # -*- coding: utf-8 -*-
 """一拍占用：同一台真窗口上两臂的常驻实时预览每一拍的相位账与上传账（只记不判）。
 
-两臂只有一个旋钮不同：每轨的键数。其余都是同一份固定点——同一份模型（真资产的 206 根骨）、
+两臂只有一个旋钮不同：每轨的键数。其余都是同一份固定点——同一份模型（骨数取自会话自己的状态读数，每根骨一条合成轨道）、
 同一条帧域（0..7191）、同一台窗口、同一份二进制。两份动作都由 tools/mmd_harness/scale_motion.py
 写出来（111 字节骨记录的唯一写侧，没有第二份布局）：
 
-    light   每轨 73 键 => 206 轨 x 73 = 15038 键，与真动作 lamb-long（15037 键）同量级
-    dense   每轨每帧一键（keys_per_track = span + 1）=> 206 x 7192 = 1481552 键
+    light   每轨 73 键 => 每条骨一轨 x 73 键，与真动作 lamb-long（15037 键）同量级
+    dense   每轨每帧一键（keys_per_track = span + 1）=> 骨数 x 7192 键
 
 每臂在同一台窗口上跑两遍（同一份字节再装一次）：键总数与"每一相每拍调用几次"逐格相同——这是
 样本可复现的那一半；相位自报的毫秒数是机器的事，只记不判。两臂之差由读数里的 diff.* 那几格
@@ -43,7 +43,6 @@ from control_port_support import (  # noqa: E402 —— 起窗口 / 发一条请
     ask_the_wire,
     run_code,
 )
-from cost_vs_project_size import inspect_bones         # noqa: E402 —— 真模型的骨名（轨道就是它们）只有那一份
 from mmd_harness import scale_motion                   # noqa: E402 —— 动作样本的唯一生成器
 
 from door import door_codes                            # noqa: E402 —— 开场那两次调用只有一份实现
@@ -113,8 +112,8 @@ def build_arm_samples(directory, model):
     samples = {}
     for label, keys_per_track in ARM_KEYS:
         path = os.path.join(directory, "%s.vmd" % label)
-        record = scale_motion.build_sample(path, model["names"], keys_per_track,
-                                           span=scale_motion.DEFAULT_SPAN,
+        record = scale_motion.build_sample(path, ["bone.%04d" % index for index in range(model["bones"])],
+                                           keys_per_track, span=scale_motion.DEFAULT_SPAN,
                                            model_name=model["model_name"])
         record["label"] = label
         record["sha256"] = sha256_of(path)
@@ -297,20 +296,31 @@ def none_difference(light, dense):
     return round(dense - light, 6)
 
 
+def model_facts(port, model_path):
+    """这一份模型的名字与骨数：这台窗口自己的状态读数（样机每根骨一条轨，轨数因此不必知道骨名）。"""
+    run_script(port, load_script(model_path, None), "the model probe")
+    answer = run_code(port.port, "import mmdm" + chr(10) + "result = mmdm.invoke_operator('state')['data']")
+    state = answer.get("result") if isinstance(answer.get("result"), dict) else {}
+    bones = state.get("bones")
+    if not isinstance(bones, int) or bones <= 0:
+        raise AssertionError("the model this item needs did not load: %r" % (state,))
+    return {"model_name": state.get("model_name"), "bones": bones}
+
+
 def one_beat_occupancy():
     """一台真窗口上的两臂：每一拍的相位账与上传账，加上两臂之差（同一次跑内，同一台窗口）。"""
     model_path = ground_truth.require_miku()
-    model = inspect_bones(model_path)
-    samples = build_arm_samples(os.path.join(tmp_root.tmp_dir("bench-one-beat"), "samples"), model)
-    if samples["light"]["tracks"] != model["bones"]:
-        raise AssertionError("the light sample has %d tracks while the model has %d bones: a repeated bone"
-                             " name was dropped, so the 1x shape (206 tracks x 73 keys) this item is about is"
-                             " not the shape it got" % (samples["light"]["tracks"], model["bones"]))
     passes = {}
     with Port(label="bench-one-beat", env=dict(REAL_DISPLAY)) as port:
         if port.port is None:
             raise AssertionError("the window opened no control port at all: %s"
                                  % " | ".join(port.lines[-6:]))
+        model = model_facts(port, model_path)
+        samples = build_arm_samples(os.path.join(tmp_root.tmp_dir("bench-one-beat"), "samples"), model)
+        if samples["light"]["tracks"] != model["bones"]:
+            raise AssertionError("the light sample has %d tracks while the model has %d bones: the 1x shape"
+                                 " (one track per bone x 73 keys) this item is about is not the shape it got"
+                                 % (samples["light"]["tracks"], model["bones"]))
         for arm, _keys in ARM_KEYS:
             passes[arm] = [measure_pass(port, model_path, samples[arm], arm, number)
                            for number in range(1, PASSES + 1)]
@@ -332,8 +342,7 @@ def one_beat_occupancy():
                 "item_argv": self_command("one_beat_occupancy"),
                 "model": model_path,
                 "model_name": model["model_name"],
-                "model_bones": model["bones"],
-                "model_vertices": model["vertices"]}
+                "model_bones": model["bones"]}
     for arm, _keys in ARM_KEYS:
         sample = samples[arm]
         first = passes[arm][0]
@@ -405,7 +414,8 @@ def one_beat_occupancy():
 BENCH_ITEMS = (
     bench_item("one_beat_occupancy",
                "the contract this reads: which per-beat work grows with the motion's key total. The two arms"
-               " are the same model (206 bones), the same frame domain (0..7191) and the same window, loaded"
+               " are the same model (one synthetic track per bone), the same frame domain (0..7191) and the same"
+               " window, loaded"
                " with a motion generated at 73 keys per track (15038 keys) and one at 7192 keys per track"
                " (1481552 keys, one key per frame); each arm is loaded and measured twice so the key total and"
                " every phase's calls per beat can be read twice. The phase table is read twice"
