@@ -23,7 +23,9 @@
 - `b1b9a639` `session: the two cancels the window wrote are internal operators`（产品 + 两处自报 + 判据口径）
 - 再一个：把这份 Report 与勾选写进票面。
 
-构建：`mise run build`、`mise run portable-build` 都做过（`build/mmdm.exe` sha256 `646bf785…bd474`，`build/mmdm_gui.exe` `8073ed26…a6316f8`，便携那一份 `edcf4b14…b5e0b`）。
+构建：`mise run build`、`mise run portable-build` 都做过。
+
+票 06 在我交出之前合进了 main（"the frame gestures run the frame-move operators"）；`git merge main` 一带就过（它改的 `src/gui/shell.cpp` 与 `src/gui/interface_input_operators.cpp` 与我那几处不在同一段），两边的话都留着：它拿走 `sync_viewport_to_session()`、把 `TimeView` 的手势收成移动帧那两条算子、让播放拒绝压住按住的手势；本票的常驻拍条件、两处取消、自报文本一字未改。合进来之后 `time_cell` 那一句也在同一趟里改掉（见第二节第五处），合完重编、重跑整档 —— 第十节那一行是合并之后的树上的读数。
 
 ### 一、常驻拍只问它自己那一格
 
@@ -54,7 +56,7 @@
 
 "世界没跑"那句话在 `src/` 里现在零命中（`grep 'world is not|not run|only moves'`：剩下的都是别的事 —— 物理步进器缺席、ABC 导出没有 --profile、identity 表自己那一句）。
 
-一处**没有动**、也不该由本票动的：`src/gui/interface_input_operators.cpp` 的 `time_cell` 那一行还写着 aggregate row "only moves the cursor" —— 那一条的落点是票 06 的事（它要把点时间轴收成移动帧那两条算子），措辞会跟着它的落点重写；本票只碰了同一文件里属性面板那一段。
+第五处（票 06 合进来之后）：`src/gui/interface_input_operators.cpp` 的 `time_cell` 那一行原来还写着 aggregate row "only moves the cursor"。它落在票 06 的文件里（点时间轴那一条要重写落点），所以先留着；06 落地没有改它，合进来之后这一句仍在"任何一处自报不许说这一步不跑世界"的射程里，于是同一次收尾里一并改掉：aggregate row "selects no key: it moves the cursor and brings the world with it"。`grep -rn 'only moves the cursor' src/` 现在零命中。
 
 重排：这个文件一动，clang-format 就把整张表重排（`git diff --numstat`：174 行，其中四句是本票的，其余是重排；重排后的文件是 fixpoint，再跑 `clang-format` 零改动）。重排与那四句在同一个提交里 —— 拆成第二个提交它就不是 fixpoint 了，而 `src/` 必须整棵是 formatted（test_159 判 HEAD 里每一个 `src/` 下的源文件）。
 
@@ -134,7 +136,7 @@
 - 真鼠标点那颗取消键：两处取消的读数都是把产品自己的入口按下去取的（`MMDM_EXPORT_CANCEL_AFTER` 按的就是那一颗键的 `clicked`；属性面板那条走的是 `properties_field`，它进的是面板同一个回调）。真鼠标按下去之后"窗口跟上"这一条没有单独量过 —— 与按下同一条信号，但没有判据驱动真鼠标。
 - 导出取消的"停在哪一格"仍由导出自己那条判词说（本票没动那段），我只证明了取消那一下现在是一次有名字、有一行账的调用。
 - 常驻拍钟在"世界不站在游标上"时照走这件事，除了读数一之外没有判据看着；它也不是新判据该管的事（这一批不加判据）。
-- `time_cell` 那一行"only moves the cursor"留给票 06（见第二节）。
+
 
 ### 十、机器状态与交付那一跑
 

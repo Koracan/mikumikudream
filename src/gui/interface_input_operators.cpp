@@ -1237,8 +1237,9 @@ std::vector<Operator> interface_input_operators() {
     ops.push_back(make_a_window_operator(
         kTimeCellOperatorName,
         "click one cell of the time view by the row's identity and the frame, not by its pixel: the row selects"
-        " that one key and the cursor moves to that frame (an aggregate row - the model row and the display-frame"
-        " groups - only moves the cursor, because a diamond there means 'this frame has keys')",
+        " that one key and the cursor moves to that frame, and the world comes with it (an aggregate row - the"
+        " model row and the display-frame groups - selects no key: it moves the cursor and brings the world with it,"
+        " because a diamond there means 'this frame has keys')",
         {OperatorParam{"row", true,
                        "which row's key to click, by the identity the row model gives it (bone:<index>, ik:<index>,"
                        " morph:<index>, camera:0, model:0, group:<display frame index>, group:ungrouped,"
