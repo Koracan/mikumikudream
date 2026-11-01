@@ -43,7 +43,9 @@ struct SessionDecl {
     std::string name;
     std::vector<SessionDeclParam> params;
     std::string doc;
+    //   这一行在算子声明上那一格：为真就是这一次调用不改会话（这一行自己说，没有缺省值）。
     SessionDeclKind kind = SessionDeclKind::Action;
+    bool readonly = false;
     //   这一行动的是"打开了工程才有的那个会话"：没有它时按名拒绝，而不是让实现去碰空指针。
     bool needs_a_live_session = false;
     bool creates_the_session = false;

@@ -20,33 +20,30 @@ namespace mmdm {
 namespace {
 
 Ways the_ways_the_functions_give(const Operator &op) {
-    return (op.execute ? kWayExecute : 0u) | (op.invoke ? kWayInvoke : 0u);
+    return (op.execute ? kWayExecute : 0u) | (op.has_an_invoke_answer() ? kWayInvoke : 0u);
 }
 
 OperatorDeclaration the_declaration_of(const std::vector<Operator> &parts) {
     Ways the_ways = 0;
-    bool writes_edit_data = false;
     bool answer_carries_data = false;
     OperatorVisibility visibility = OperatorVisibility::Visible;
-    //   一组里只要有一条不是读数，这一组就不是读数：一条名字下的两半是同一件事，一半会做，整条就会做。
-    bool a_reading = true;
     for (const Operator &part : parts) {
         the_ways |= part.declaration.ways;
-        writes_edit_data = writes_edit_data || part.declaration.writes_edit_data;
         answer_carries_data = answer_carries_data || part.declaration.answer_carries_data;
-        a_reading = a_reading && part.declaration.a_reading;
         if (part.declaration.visibility == OperatorVisibility::Internal) {
             visibility = OperatorVisibility::Internal;
         }
     }
-    return OperatorDeclaration{the_ways, writes_edit_data, answer_carries_data, visibility, a_reading};
+    return OperatorDeclaration{the_ways, answer_carries_data, visibility};
 }
 
 void take_the_declaration(Operator &out, const Operator &part) {
     if (part.execute)
         out.execute = part.execute;
-    if (part.invoke)
-        out.invoke = part.invoke;
+    if (part.reads)
+        out.reads = part.reads;
+    if (part.does)
+        out.does = part.does;
     if (!part.summary.empty())
         out.summary = part.summary;
     if (!part.params.empty())
@@ -60,6 +57,10 @@ void take_the_declaration(Operator &out, const Operator &part) {
 void check_the_installed_declaration(const Operator &op, std::vector<std::string> &problems) {
     if (op.name.empty()) {
         problems.push_back("a declaration carries no name at all (an entry nobody can call)");
+    }
+    if (op.reads && op.does) {
+        problems.push_back(op.name + ": it carries both halves of an answer (one that reads the session and one that"
+                                     " changes it), and one name is one operator with one of the two)");
     }
 }
 

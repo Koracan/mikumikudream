@@ -241,7 +241,7 @@ OperatorResult run_motion_restore_invoke(const Params &params, InteractionContex
 }
 
 Operator make_motion_set_key_operator() {
-    Operator op{"motion_set_key", {kWayInvoke, true, false, OperatorVisibility::Visible, false}};
+    Operator op{"motion_set_key", {kWayInvoke, false, OperatorVisibility::Visible}};
     op.summary = "insert or replace one bone key at (--bone, --frame), leaving every other key untouched";
     op.params = {
         {"bone", true, "the bone name, matched the way MMD matches it", "", ParamType::Text, kWayInvoke},
@@ -257,14 +257,14 @@ Operator make_motion_set_key_operator() {
          "", ParamType::Numbers, kWayInvoke},
     };
     op.rules_of_the_way = motion_set_key_flag_scope_error;
-    op.invoke = [](const Params &params, InteractionContext &ctx) {
+    op.does = [](const Params &params, InteractionContext &ctx) {
         return run_motion_edit_invoke(BoneKeyEditKind::Set, params, ctx);
     };
     return op;
 }
 
 Operator make_motion_delete_key_operator() {
-    Operator op{"motion_delete_key", {kWayInvoke, true, false, OperatorVisibility::Visible, false}};
+    Operator op{"motion_delete_key", {kWayInvoke, false, OperatorVisibility::Visible}};
     op.summary = "delete one bone key at (--bone, --frame), leaving every other key untouched";
     op.params = {
         {"bone", true, "the bone name, matched the way MMD matches it", "", ParamType::Text, kWayInvoke},
@@ -273,7 +273,7 @@ Operator make_motion_delete_key_operator() {
          " shrinks the motion's end, and the session recomputes it after the write)",
          "", ParamType::Integer, kWayInvoke},
     };
-    op.invoke = [](const Params &params, InteractionContext &ctx) {
+    op.does = [](const Params &params, InteractionContext &ctx) {
         return run_motion_edit_invoke(BoneKeyEditKind::Delete, params, ctx);
     };
     return op;
@@ -407,7 +407,7 @@ OperatorResult run_morph_restore_invoke(const Params &params, InteractionContext
 }
 
 Operator make_motion_set_morph_key_operator() {
-    Operator op{kMorphSetKeyOperatorName, {kWayInvoke, true, false, OperatorVisibility::Visible, false}};
+    Operator op{kMorphSetKeyOperatorName, {kWayInvoke, false, OperatorVisibility::Visible}};
     op.summary = "insert or replace one morph key at (--morph, --frame), leaving every other key untouched";
     op.params = {
         {"morph", true,
@@ -427,12 +427,12 @@ Operator make_motion_set_morph_key_operator() {
          kWaysNowhere},
     };
     op.rules_of_the_way = morph_set_flag_scope_error;
-    op.invoke = [](const Params &params, InteractionContext &ctx) { return run_morph_set_invoke(params, ctx); };
+    op.does = [](const Params &params, InteractionContext &ctx) { return run_morph_set_invoke(params, ctx); };
     return op;
 }
 
 Operator make_motion_restore_morph_record_operator() {
-    Operator op{kMorphRestoreRecordOperatorName, {kWayInvoke, true, false, OperatorVisibility::Visible, false}};
+    Operator op{kMorphRestoreRecordOperatorName, {kWayInvoke, false, OperatorVisibility::Visible}};
     op.summary = "put one recorded morph key back exactly as it was recorded";
     op.params = {
         {"morph", true, "the morph name; it must agree with the recorded key, otherwise the restore is refused", "",
@@ -449,12 +449,12 @@ Operator make_motion_restore_morph_record_operator() {
          kWaysNowhere},
     };
     op.rules_of_the_way = morph_restore_flag_scope_error;
-    op.invoke = [](const Params &params, InteractionContext &ctx) { return run_morph_restore_invoke(params, ctx); };
+    op.does = [](const Params &params, InteractionContext &ctx) { return run_morph_restore_invoke(params, ctx); };
     return op;
 }
 
 Operator make_motion_restore_record_operator() {
-    Operator op{kMotionRestoreRecordOperatorName, {kWayInvoke, true, false, OperatorVisibility::Visible, false}};
+    Operator op{kMotionRestoreRecordOperatorName, {kWayInvoke, false, OperatorVisibility::Visible}};
     op.summary = "put one recorded bone key back exactly as it was recorded";
     op.params = {
         {"bone", true, "the bone name; it must agree with the recorded key, otherwise the restore is refused", "",
@@ -470,7 +470,7 @@ Operator make_motion_restore_record_operator() {
          kWaysNowhere},
     };
     op.rules_of_the_way = motion_restore_record_flag_scope_error;
-    op.invoke = [](const Params &params, InteractionContext &ctx) { return run_motion_restore_invoke(params, ctx); };
+    op.does = [](const Params &params, InteractionContext &ctx) { return run_motion_restore_invoke(params, ctx); };
     return op;
 }
 

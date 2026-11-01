@@ -404,7 +404,7 @@ CallStatus gate(const std::string &name, const Params &params, Way way, const In
             return CallStatus::NoExecute;
         return CallStatus::Ran;
     }
-    if (!(*op)->invoke)
+    if (!(*op)->has_an_invoke_answer())
         return CallStatus::NoInvoke;
     if ((*op)->rules_of_the_context) {
         if (const std::string why = (*op)->rules_of_the_context(params, *ticket); !why.empty()) {
@@ -557,7 +557,8 @@ CallStatus call_operator(const std::string &name, const Params &params, Operator
             *problem = reason;
         return status;
     }
-    out = op->invoke(params, context);
+    //  带着会改会话的那一半，就把借条上多出来的那一层交给它；只带只看的那一半，它连那一层的名字都没有。
+    out = op->does ? op->does(params, context) : op->reads(params, context);
     finish_the_answer(name, out);
     return CallStatus::Ran;
 }

@@ -7,7 +7,7 @@
 判六件事，六件都读产品自报的读数（机读出口 / 算子答案 / 控制端口的答案），不读 src/ 下的任何文本、
 不取时间、也不看这台机器当时有多忙：
 
-一、四条读数在出口里：Internal（不是承诺）、只要 invoke 那条路、要一个窗口、a_reading=true，
+一、四条读数在出口里：Internal（不是承诺）、只要 invoke 那条路、要一个窗口、readonly=true，
     参数面与票面一致（pixel_of 一个必填整数，其余三条一个参数都没有）。期望值写在这份文件里，
     不是被测实现自己报的。
 二、"读数一行账都不写"：一台离屏窗口上，四条各调一次，会话账那一格不动，而且它们都不是被
@@ -147,9 +147,9 @@ def declaration_problems(face, expected=None):
             problems.append("%s: it reports visible=%r, and the four readings of this ticket are"
                             " Internal (a name with parameters and a sheet, but not a promise)"
                             % (name, entry.get("visible")))
-        if entry.get("a_reading") is not True:
-            problems.append("%s: it reports a_reading=%r, and this call hands back what is there and"
-                            " writes not one accounting line" % (name, entry.get("a_reading")))
+        if entry.get("readonly") is not True:
+            problems.append("%s: it reports readonly=%r, and this call hands back what is there and changes"
+                            " nothing at all" % (name, entry.get("readonly")))
         if entry.get("ways") != ["invoke"]:
             problems.append("%s: it reports the ways %r, and a reading of the window is only ever"
                             " called on the invoke way" % (name, entry.get("ways")))

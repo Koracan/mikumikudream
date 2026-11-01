@@ -6,7 +6,7 @@ Do not edit it - the next build overwrites it.
 
 This document is the other half of that one: the operators this build registers and does not
 list, each of them with the name it answers to, the parameters it takes, the ways it is
-honoured on, and the one cell that says whether a call is a reading or acts. Every
+honoured on, and the one cell that says whether a call is readonly. Every
 name and every value under it comes out of that machine-readable export, so a name written
 here is a name this build really has.
 
@@ -25,8 +25,7 @@ window can be driven without opening the source.
 ## Operators
 
 One section per internal entry, in the order the export reports them: the heading is the
-operator's name, then the sentence it carries, the context line, whether it writes edit data,
-the ways it is honoured on, its parameter table and the line that says whether a call is a
-reading.
+operator's name, then the sentence it carries, the context line, the ways it is honoured on,
+its parameter table and the line that says whether a call is readonly.
 <!-- values/open: (any value) -->
 {{operators}}

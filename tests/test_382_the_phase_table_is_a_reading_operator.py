@@ -126,9 +126,9 @@ def public_face_problems(payload, listed, internal_text, public_text):
         if not entry.get("answer_carries_data"):
             problems.append("the exit says %r answers without data: a script that calls it would get no"
                             " table back" % OP_NAME)
-        if not entry.get("a_reading"):
-            problems.append("the exit does not call %r a reading (a_reading=%r): it would be asked to write"
-                            " an accounting line for reading a ledger" % (OP_NAME, entry.get("a_reading")))
+        if not entry.get("readonly"):
+            problems.append("the exit does not call %r readonly (readonly=%r): reading a ledger changes"
+                            " nothing on the session" % (OP_NAME, entry.get("readonly")))
     if OP_NAME in listed:
         problems.append("mmdm --help lists %r: an internal entry is not a promise and does not belong in"
                         " the list a user reads" % OP_NAME)

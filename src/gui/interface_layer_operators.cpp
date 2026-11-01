@@ -131,7 +131,7 @@ std::string the_windows_own_refusal(const std::string &name, const Params &param
     return {};
 }
 
-OperatorResult run_the_windows_own_action(const std::string &name, const Params &params, InteractionContext &ctx) {
+OperatorResult run_the_windows_own_action(const std::string &name, const Params &params, ReadingContext &ctx) {
     OperatorResult out;
     const std::string early = the_windows_own_refusal(name, params);
     if (!early.empty()) {
@@ -181,15 +181,14 @@ OperatorResult run_the_windows_own_action(const std::string &name, const Params 
     return capture_the_window(window, mmdm::param_text(params, "path"), name, ctx.surface);
 }
 
-Operator make_the_windows_own_operator(const char *name, const char *summary, std::vector<OperatorParam> params,
-                                       bool a_reading) {
-    Operator op{name, {kWayInvoke, false, true, OperatorVisibility::Visible, a_reading}};
+Operator make_the_windows_own_operator(const char *name, const char *summary, std::vector<OperatorParam> params) {
+    Operator op{name, {kWayInvoke, true, OperatorVisibility::Visible}};
     op.summary = summary;
     op.params = std::move(params);
     op.rules_of_the_context = [the_name = std::string(name)](const Params &values, const InteractionContext &) {
         return the_windows_own_refusal(the_name, values);
     };
-    op.invoke = [the_name = std::string(name)](const Params &values, InteractionContext &context) {
+    op.reads = [the_name = std::string(name)](const Params &values, ReadingContext &context) {
         return run_the_windows_own_action(the_name, values, context);
     };
     return op;
@@ -212,19 +211,36 @@ std::string the_window_is_missing(const std::string &name) {
     return std::string();
 }
 
-Operator make_a_window_operator(const char *name, const char *summary, std::vector<OperatorParam> params,
-                                std::function<std::string(const Params &, const InteractionContext &)> refusal,
-                                std::function<OperatorResult(const Params &, InteractionContext &)> invoke) {
-    Operator op{name,
-                {kWayInvoke, /*writes_edit_data=*/false, /*answer_carries_data=*/true, OperatorVisibility::Internal,
-                 /*a_reading=*/false}};
+namespace {
+
+//  界面层那几条共用的那一份声明：只走交互那一条路、语义那几格由两条工厂各自决定。
+Operator the_window_operator(const char *name, const char *summary, std::vector<OperatorParam> params,
+                             std::function<std::string(const Params &, const InteractionContext &)> refusal) {
+    Operator op{name, {kWayInvoke, /*answer_carries_data=*/true, OperatorVisibility::Internal}};
     op.summary = summary;
     for (OperatorParam &spec : params) {
         spec.ways = kWayInvoke;
         op.params.push_back(std::move(spec));
     }
     op.rules_of_the_context = std::move(refusal);
-    op.invoke = std::move(invoke);
+    return op;
+}
+
+}
+
+Operator make_a_window_operator(const char *name, const char *summary, std::vector<OperatorParam> params,
+                                std::function<std::string(const Params &, const InteractionContext &)> refusal,
+                                std::function<OperatorResult(const Params &, InteractionContext &)> invoke) {
+    Operator op = the_window_operator(name, summary, std::move(params), std::move(refusal));
+    op.does = std::move(invoke);
+    return op;
+}
+
+Operator make_a_window_reading(const char *name, const char *summary, std::vector<OperatorParam> params,
+                               std::function<std::string(const Params &, const InteractionContext &)> refusal,
+                               std::function<OperatorResult(const Params &, ReadingContext &)> answer) {
+    Operator op = the_window_operator(name, summary, std::move(params), std::move(refusal));
+    op.reads = std::move(answer);
     return op;
 }
 
@@ -248,13 +264,11 @@ std::vector<Operator> interface_layer_operators() {
     std::vector<Operator> ops = {
         gui::make_the_windows_own_operator(
             gui::kTheWindowReadingOperatorName,
-            "what the window in front of this session shows; refused by name when there is none", {},
-            /*a_reading=*/true),
+            "what the window in front of this session shows; refused by name when there is none", {}),
         gui::make_the_windows_own_operator(gui::kTheScreenshotOperatorName,
                                            "write the whole window in front of this session as a PNG: screenshot(path)",
                                            {OperatorParam{"path", true, "where to write the PNG of the whole window",
-                                                          "", ParamType::Text, kWayInvoke}},
-                                           /*a_reading=*/true),
+                                                          "", ParamType::Text, kWayInvoke}}),
         gui::make_the_windows_own_operator(
             gui::kSetLanguageOperatorName,
             "put this window into one of the languages it has (the window's own titles, menus, panel"
@@ -262,8 +276,7 @@ std::vector<Operator> interface_layer_operators() {
             {OperatorParam{"language", /*required=*/true,
                            "which language to put this window into (the values cell lists the ones this"
                            " build has)",
-                           gui::i18n::language_codes_text(","), ParamType::Text, kWayInvoke}},
-            /*a_reading=*/false),
+                           gui::i18n::language_codes_text(","), ParamType::Text, kWayInvoke}}),
     };
     for (Operator &op : gui::interface_input_operators())
         ops.push_back(std::move(op));

@@ -42,6 +42,7 @@ const std::vector<SessionDecl> &session_decls() {
          {},
          "the live state of this session, read now (not a cached copy)",
          SessionDeclKind::NamedReading,
+         /*readonly=*/true,
          false,
          false,
          "",
@@ -52,6 +53,7 @@ const std::vector<SessionDecl> &session_decls() {
          {},
          "the session's own account so far, one line per action that really acted on it",
          SessionDeclKind::Count,
+         /*readonly=*/true,
          false,
          false,
          kCountFaceNote,
@@ -67,6 +69,7 @@ const std::vector<SessionDecl> &session_decls() {
          " answered without encoding it again. Left out (or None) means the current model (the edit data's own"
          " content digest is a separate named request: digest)",
          SessionDeclKind::NamedReading,
+         /*readonly=*/true,
          true,
          false,
          "",
@@ -78,6 +81,7 @@ const std::vector<SessionDecl> &session_decls() {
          "the batch of bytes the viewport would upload right now, assembled because this request names"
          " it: the assembly's identity, the frame it is for, and its vertex and index counts",
          SessionDeclKind::NamedReading,
+         /*readonly=*/true,
          true,
          false,
          "",
@@ -91,6 +95,7 @@ const std::vector<SessionDecl> &session_decls() {
          " rows are the evaluator's own account, the same ones the timeline report writes into its model_usage"
          " block; the skin path's count is the assembly's own reading (appearance), not this one's: model_usage()",
          SessionDeclKind::NamedReading,
+         /*readonly=*/true,
          true,
          false,
          "",
@@ -120,6 +125,7 @@ const std::vector<SessionDecl> &session_decls() {
          " content_digest operator because this request names it: digest(scope, frame, start_frame,"
          " preview)",
          SessionDeclKind::NamedReading,
+         /*readonly=*/true,
          true,
          false,
          "",
@@ -133,6 +139,7 @@ const std::vector<SessionDecl> &session_decls() {
          " motion drives through one of the graph's controllers, and where this session got the graph from"
          " (none / model / project / file / controller)",
          SessionDeclKind::NamedReading,
+         /*readonly=*/true,
          true,
          false,
          "",
@@ -157,6 +164,7 @@ const std::vector<SessionDecl> &session_decls() {
          " controller track (two sources - the bone key is the one read), and whether this motion has any key at"
          " all (a controller key counts): controller_value(name, frame, model)",
          SessionDeclKind::NamedReading,
+         /*readonly=*/true,
          true,
          false,
          "",
@@ -167,6 +175,7 @@ const std::vector<SessionDecl> &session_decls() {
          {},
          "clear the session, the undo stack and the selection",
          SessionDeclKind::Action,
+         /*readonly=*/false,
          false,
          true,
          "",
@@ -187,6 +196,7 @@ const std::vector<SessionDecl> &session_decls() {
          " session, the menu row that derives a graph is build_controllers, and the entry that writes a whole"
          " graph file is ik_graph_from_model",
          SessionDeclKind::Action,
+         /*readonly=*/false,
          true,
          false,
          "",
@@ -209,6 +219,7 @@ const std::vector<SessionDecl> &session_decls() {
          " by name, and a controller name that is also a bone's name is refused rather than renamed. One undo step"
          " puts back the graph and the controller tracks: build_controllers(force, model)",
          SessionDeclKind::Action,
+         /*readonly=*/false,
          true,
          false,
          "",
@@ -226,6 +237,7 @@ const std::vector<SessionDecl> &session_decls() {
          " Idempotent: collapsing twice is collapsing once, byte for byte. One undo step puts the bone keys and the"
          " controller keys back together: collapse_controllers(model)",
          SessionDeclKind::Action,
+         /*readonly=*/false,
          true,
          false,
          "",
@@ -237,8 +249,8 @@ const std::vector<SessionDecl> &session_decls() {
          " its first model through this same door, and that one is the current model too - nothing is removed,"
          " reordered or swapped (models are only ever appended), and one undo step takes the added model back"
          " out: add_model(path)",
-         SessionDeclKind::Action, true, false, "", SessionDeclFaceKind::Interactive, OperatorVisibility::Visible,
-         gui::kAddModelRow},
+         SessionDeclKind::Action, /*readonly=*/false, true, false, "", SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Visible, gui::kAddModelRow},
         {"move_model",
          {
              {"identity",
@@ -259,6 +271,7 @@ const std::vector<SessionDecl> &session_decls() {
          " assembly and the physics world are built in this order, so a new order is a new world:"
          " move_model(identity, to)",
          SessionDeclKind::Action,
+         /*readonly=*/false,
          true,
          false,
          "",
@@ -274,6 +287,7 @@ const std::vector<SessionDecl> &session_decls() {
          " and the camera keys the file carries are left out and counted (a camera track belongs to the scene and"
          " has its own door, open_camera): open_motion(path)",
          SessionDeclKind::Action,
+         /*readonly=*/false,
          false,
          true,
          "",
@@ -292,6 +306,7 @@ const std::vector<SessionDecl> &session_decls() {
          " answer names how many - the door for those is open_motion. One call is one load, not an edit: no undo"
          " entry is written: open_camera(path)",
          SessionDeclKind::Action,
+         /*readonly=*/false,
          true,
          false,
          "",
@@ -302,6 +317,7 @@ const std::vector<SessionDecl> &session_decls() {
          {{"path", "the project file to open as the session", "", "", true, kWayInvoke, ParamType::Text}},
          "open a project file as the session: open_project(path)",
          SessionDeclKind::Action,
+         /*readonly=*/false,
          false,
          true,
          "",
@@ -312,6 +328,7 @@ const std::vector<SessionDecl> &session_decls() {
          {{"path", "where to write the project file", "", "", true, kWayInvoke, ParamType::Text}},
          "write the session to a project file: save_project(path)",
          SessionDeclKind::Action,
+         /*readonly=*/false,
          true,
          false,
          "",
@@ -325,6 +342,7 @@ const std::vector<SessionDecl> &session_decls() {
          " and shapes and no camera key at all (the scene's camera track has its own door, export_camera). Left out"
          " (or None) means the current model: export_baked_vmd(model, path)",
          SessionDeclKind::Action,
+         /*readonly=*/true,
          true,
          false,
          "",
@@ -337,6 +355,7 @@ const std::vector<SessionDecl> &session_decls() {
          " camera track belongs to the SCENE and not to a model, so this names no model and works in a scene that"
          " holds none. A model's own product is export_baked_vmd's business: export_camera(path)",
          SessionDeclKind::Action,
+         /*readonly=*/true,
          true,
          false,
          "",
@@ -359,6 +378,7 @@ const std::vector<SessionDecl> &session_decls() {
          "write the bones of the frame this session stands on, computed by this session's own evaluator:"
          " dump_bones(model, output, format)",
          SessionDeclKind::Action,
+         /*readonly=*/true,
          true,
          false,
          "",
@@ -369,6 +389,7 @@ const std::vector<SessionDecl> &session_decls() {
          {{"frame", "the frame to scrub to, as a whole number", "", "", true, kWayInvoke, ParamType::Integer}},
          "scrub the session to a frame: set_frame(frame)",
          SessionDeclKind::Action,
+         /*readonly=*/false,
          true,
          false,
          "",
@@ -383,6 +404,7 @@ const std::vector<SessionDecl> &session_decls() {
          },
          "select a bone by index: select_bone(index, model)",
          SessionDeclKind::Action,
+         /*readonly=*/false,
          true,
          false,
          "",
@@ -403,6 +425,7 @@ const std::vector<SessionDecl> &session_decls() {
          "click one viewport pixel: the bone under it becomes the selection, and a click that hits no"
          " bone clears the selection: pick(x, y)",
          SessionDeclKind::Action,
+         /*readonly=*/false,
          true,
          false,
          "",
@@ -413,6 +436,7 @@ const std::vector<SessionDecl> &session_decls() {
          {},
          "select the model itself (no bone)",
          SessionDeclKind::Action,
+         /*readonly=*/false,
          true,
          false,
          "",
@@ -431,6 +455,7 @@ const std::vector<SessionDecl> &session_decls() {
          " answer names the identity that was taken out, how many models remain and which one is current now:"
          " delete_model(model)",
          SessionDeclKind::Action,
+         /*readonly=*/false,
          true,
          false,
          "",
@@ -450,6 +475,7 @@ const std::vector<SessionDecl> &session_decls() {
          },
          "set one pose component of the selected bone: edit_pose(component, value, phase)",
          SessionDeclKind::Action,
+         /*readonly=*/false,
          true,
          false,
          "",
@@ -472,6 +498,7 @@ const std::vector<SessionDecl> &session_decls() {
          " those keys make, and Return writes it into a morph key through motion_set_morph_key; with phase=commit"
          " the key is written by that same operator in one transaction",
          SessionDeclKind::Action,
+         /*readonly=*/false,
          true,
          false,
          "",
@@ -487,6 +514,7 @@ const std::vector<SessionDecl> &session_decls() {
          },
          "write the pose at a frame as a key: keypose(bone, frame)",
          SessionDeclKind::Action,
+         /*readonly=*/false,
          true,
          false,
          "",
@@ -515,6 +543,7 @@ const std::vector<SessionDecl> &session_decls() {
          " own key in its own track. A name that is neither is refused by name and nothing is written; the write"
          " point is not touched at all: set_controller_value(name, frame, position, rotation, model)",
          SessionDeclKind::Action,
+         /*readonly=*/false,
          true,
          false,
          "",
@@ -547,6 +576,7 @@ const std::vector<SessionDecl> &session_decls() {
          " byte); exactly one undo entry, and undo puts the whole recorded key back - its block included. While the"
          " resident playback beat runs the whole write is refused: set_key_curve(bone, frame, channel, curve, model)",
          SessionDeclKind::Action,
+         /*readonly=*/false,
          true,
          false,
          "",
@@ -557,6 +587,7 @@ const std::vector<SessionDecl> &session_decls() {
          {},
          "undo one step of the session undo stack",
          SessionDeclKind::Action,
+         /*readonly=*/false,
          true,
          false,
          "",
@@ -567,6 +598,7 @@ const std::vector<SessionDecl> &session_decls() {
          {},
          "redo one step of the session undo stack",
          SessionDeclKind::Action,
+         /*readonly=*/false,
          true,
          false,
          "",
@@ -581,6 +613,7 @@ const std::vector<SessionDecl> &session_decls() {
            preview_names, "", true, kWayInvoke, ParamType::Text}},
          "set which preview this session is in: set_preview(name)",
          SessionDeclKind::Action,
+         /*readonly=*/false,
          true,
          false,
          "",
@@ -598,6 +631,7 @@ const std::vector<SessionDecl> &session_decls() {
          "choose the renderer this session draws its frames with: set_render_device(device). It is not"
          " an edit (no undo-stack entry, no dirty flag) and it does not travel with the project file",
          SessionDeclKind::Action,
+         /*readonly=*/false,
          true,
          false,
          "",
@@ -611,6 +645,7 @@ const std::vector<SessionDecl> &session_decls() {
          " It only does anything in the real-time preview: the export preview replays from the start frame on"
          " every read, so it has no history to discard there (reset_physics)",
          SessionDeclKind::Action,
+         /*readonly=*/false,
          true,
          false,
          "",
@@ -624,6 +659,7 @@ const std::vector<SessionDecl> &session_decls() {
          " one. The cost stated plainly: nothing is rebuilt, so the models, their motions, their identities, the"
          " scene order, the undo stack, the selection and the cursor all stay exactly as they were",
          SessionDeclKind::Action,
+         /*readonly=*/false,
          true,
          false,
          "",
@@ -654,6 +690,7 @@ const std::vector<SessionDecl> &session_decls() {
          " steps). It changes a way of looking, not the edit data: not one entry of the undo stack, not"
          " one byte of the project file",
          SessionDeclKind::Action,
+         /*readonly=*/false,
          true,
          false,
          "",
@@ -668,6 +705,7 @@ const std::vector<SessionDecl> &session_decls() {
          "show that panel if it is hidden and hide it if it is shown: toggle_panel(panel). It changes a way"
          " of looking, not the edit data: not one entry of the undo stack, not one byte of the project file",
          SessionDeclKind::Action,
+         /*readonly=*/false,
          false,
          false,
          "",
@@ -703,6 +741,7 @@ const std::vector<SessionDecl> &session_decls() {
          " of them is refused. It changes a way of looking, not the edit data: not one entry of the undo"
          " stack, not one byte of the project file",
          SessionDeclKind::Action,
+         /*readonly=*/false,
          true,
          false,
          "",
@@ -727,6 +766,7 @@ const std::vector<SessionDecl> &session_decls() {
          " is drawn over and the properties panel shows). It is the session's own (no undo entry, not a byte of the"
          " project file); a row that stands for no selection is refused by name instead of clearing it",
          SessionDeclKind::Action,
+         /*readonly=*/false,
          true,
          false,
          "",
@@ -748,6 +788,7 @@ const std::vector<SessionDecl> &session_decls() {
          " The selected key is the session's own (no undo entry, not a byte of the project file), and it is what"
          " delete_key deletes - a click on a diamond in the time view is this same call",
          SessionDeclKind::Action,
+         /*readonly=*/false,
          true,
          false,
          "",
@@ -761,6 +802,7 @@ const std::vector<SessionDecl> &session_decls() {
          " With no key selected, or with a morph / camera / ik key selected (that writer deletes bone keys"
          " only), it is refused by name and nothing is written",
          SessionDeclKind::Action,
+         /*readonly=*/false,
          true,
          false,
          "",
@@ -776,6 +818,7 @@ const std::vector<SessionDecl> &session_decls() {
          " frame and brings the world to the frame it lands on; a frame the cache answers leaves the world where"
          " it stands, and the verdict says which of the two happened",
          SessionDeclKind::Action,
+         /*readonly=*/false,
          true,
          false,
          "",
@@ -788,6 +831,7 @@ const std::vector<SessionDecl> &session_decls() {
          " that was already there keeps its bytes) and the export's own verdict names where the cancel landed. With"
          " no export running there is nothing to cancel, and the call is refused by name",
          SessionDeclKind::Action,
+         /*readonly=*/false,
          true,
          false,
          "",
@@ -800,6 +844,7 @@ const std::vector<SessionDecl> &session_decls() {
          " not move, and the frame goes back to the pose the keys put there. With no candidate pose held it says so"
          " and changes nothing",
          SessionDeclKind::Action,
+         /*readonly=*/false,
          true,
          false,
          "",

@@ -188,26 +188,32 @@ struct Session {
     }
 };
 
-struct InteractionContext {
-    explicit InteractionContext(Session &the_session) : session(the_session) {}
+//  借条的只读视图：一条只读的算子收到的就是这一份。可写场景、可写约束图与撤销栈都不在这个类型上，
+//  所以"在一次只读调用里写场景"不是一句纪律，是写不出来的一句话。
+struct ReadingContext {
+    explicit ReadingContext(Session &the_session) : session(the_session) {}
 
     Session &session;
 
-    Scene *scene = nullptr;
     const Scene *scene_read = nullptr;
+    const IkConstraintGraph *ik_graph_read = nullptr;
     std::size_t active_model = 0;
     FrameIndex frame = 0;
-    EditJournal *journal = nullptr;
     const BoneSelection *selection = nullptr;
-    IkConstraintGraph *ik_graph = nullptr;
-    const IkConstraintGraph *ik_graph_read = nullptr;
-
     const BoneKeyRestore *restore = nullptr;
     const MorphKeyRestore *morph_restore = nullptr;
-
     DigestSources *digest_sources = nullptr;
-
     std::string surface;
+};
+
+//  会改会话的调用借到的那一份：借条上多出来的这一层。它只交给这一条算子的那一半实现，
+//  而这一层在会话上只在一次撤销手势里成立（空手势不压栈）。
+struct InteractionContext : ReadingContext {
+    explicit InteractionContext(Session &the_session) : ReadingContext(the_session) {}
+
+    Scene *scene = nullptr;
+    IkConstraintGraph *ik_graph = nullptr;
+    EditJournal *journal = nullptr;
 };
 
 }

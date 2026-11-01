@@ -16,7 +16,7 @@ divider 算子的答案（那一块面板得到的像素与它此刻能取的范
 四、左右那一条也归同一个算子：点名结构视图那块面板，它得到那么多像素；点名叫控制台，它得到那么多像素。
 五、拒绝点名：非法面板名 / 越界值 / 没给像素。
 六、窗口私有：这些调用一条撤销项都不落、存盘点不动、工程文件的字节一个都没变；换一扇窗口又回到 28%。
-七、算子表：divider 在机读出口里，参数面齐全，a_reading=false，Internal。
+七、算子表：divider 在机读出口里，参数面齐全，readonly=true，Internal。
 
 判不了的：鼠标按住那条分隔线拖过去（那一下没有读数，也不许数像素）；判据读的是同一个分隔位置经算子驱动后
 那两块的高度，鼠标与算子改的是同一个 QSplitter。
@@ -370,9 +370,9 @@ def face_problems(face, name=DIVIDER):
     if entry.get("visible") is not False:
         problems.append("%s: it reports visible=%r and this one is Internal (the same family as structure_row /"
                         " time_display)" % (name, entry.get("visible")))
-    if entry.get("a_reading") is not False:
-        problems.append("%s: it reports a_reading=%r and moving the divider changes what the window shows, so this"
-                        " one is a doing" % (name, entry.get("a_reading")))
+    if entry.get("readonly") is not True:
+        problems.append("%s: it reports readonly=%r and every divider cell is this window's own layout: moving one"
+                        " changes nothing on the session" % (name, entry.get("readonly")))
     declared = [(str(row.get("name")), bool(row.get("required")), str(row.get("type")),
                  tuple(row.get("values") or [])) for row in (entry.get("params") or [])]
     if len(declared) != len(FACE_PARAMS):
@@ -531,17 +531,17 @@ class TheDividerIsOnTheMachineReadableExitTest(unittest.TestCase):
         problems = face_problems(self.face)
         self.assertEqual(problems, [], "\n".join(problems))
         entry = self.face[DIVIDER]
-        print("[T212] face: %s ways=%r visible=%r a_reading=%r params=%r"
-              % (DIVIDER, entry.get("ways"), entry.get("visible"), entry.get("a_reading"),
+        print("[T212] face: %s ways=%r visible=%r readonly=%r params=%r"
+              % (DIVIDER, entry.get("ways"), entry.get("visible"), entry.get("readonly"),
                  [(row.get("name"), row.get("type"), row.get("required"), row.get("values"))
                   for row in entry.get("params") or []]))
 
     def test_the_face_judge_goes_red_when_the_name_is_not_there(self):
         self.assertTrue(face_problems(self.face, name="no_such_operator_at_all"))
         lied = json.loads(json.dumps(self.face[DIVIDER]))
-        lied["a_reading"] = True
+        lied["readonly"] = False
         self.assertTrue(face_problems(dict(self.face, **{DIVIDER: lied})),
-                        "an entry that calls itself a reading went green")
+                        "an entry that calls itself a change of the session went green")
 
 
 if __name__ == "__main__":

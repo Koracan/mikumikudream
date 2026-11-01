@@ -119,7 +119,7 @@ class WindowSessionAccess final : public mmdm::SessionAccess {
     WindowCallObserver call_observer_;
     WindowCallPrepare call_prepare_;
     std::unique_ptr<mmdm::ScriptInterpreter> scripts_;
-    std::unique_ptr<mmdm::gui::EditGesture> gesture_;
+    bool gesture_open_ = false;
 };
 
 bool has_a_real_window();

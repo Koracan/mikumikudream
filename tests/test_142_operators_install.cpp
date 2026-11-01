@@ -41,10 +41,10 @@ std::vector<std::string> operator_rows(const mmdm::Registry& registry) {
         if (op == nullptr) continue;
         std::vector<std::string> cells = {
             cell("name", name),
-            cell("ways", ways_of(op->execute != nullptr, op->invoke != nullptr)),
+            cell("ways", ways_of(op->execute != nullptr, op->has_an_invoke_answer())),
             cell("visibility", op->declaration.visibility == mmdm::OperatorVisibility::Internal ? "internal"
                                                                                                : "visible"),
-            cell("writes_edit_data", op->declaration.writes_edit_data),
+            cell("readonly", op->readonly()),
             cell("answer_carries_data", op->declaration.answer_carries_data),
             cell("params", op->params.size()),
         };
@@ -66,7 +66,7 @@ std::vector<std::string> table_rows() {
         for (const mmdm::Operator& declaration : declaration_list) {
             add_row(lines, "DECLARATION",
                     {cell("name", declaration.name), cell("module", module.module),
-                     cell("ways", ways_of(declaration.execute != nullptr, declaration.invoke != nullptr))});
+                     cell("ways", ways_of(declaration.execute != nullptr, declaration.has_an_invoke_answer()))});
         }
     }
     return lines;

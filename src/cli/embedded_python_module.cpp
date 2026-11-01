@@ -446,7 +446,8 @@ PyObject *py_invoke_operator(PyObject *, PyObject *args, PyObject *kwargs) {
     OperatorResult result;
     std::string problem;
     const Operator *the_operator = Registry::instance().find(name);
-    const bool writes_edits = the_operator != nullptr && the_operator->declaration.writes_edit_data;
+    //  一次调用改不改会话，由这一条算子的那一半说：不是只读的那一条，这一次调用要开一层撤销手势。
+    const bool writes_edits = the_operator != nullptr && !the_operator->readonly();
     CallStatus status = CallStatus::Ran;
     if (g_session_access == nullptr) {
         if (the_operator == nullptr) {

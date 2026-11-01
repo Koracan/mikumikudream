@@ -41,9 +41,9 @@ const char *const kCapabilityTableOperatorName = "capability_table";
 
 namespace {
 
-MainWindow *the_shell_of(const InteractionContext &) { return the_window_of_this_call(); }
+MainWindow *the_shell_of(const ReadingContext &) { return the_window_of_this_call(); }
 
-AppSession &the_session_of(const InteractionContext &ctx) { return static_cast<AppSession &>(ctx.session); }
+AppSession &the_session_of(const ReadingContext &ctx) { return static_cast<AppSession &>(ctx.session); }
 
 //   这一族每一条都答一份文档（答案的数据那一半就是它），被拒的时候那一份只带"这一跑没有读数"，
 //   不带上任何一格读数：空的那几格会被读成"读到了零"，而零格正是这几条读数最不能给的答案。
@@ -55,7 +55,7 @@ OperatorResult the_refusal(const std::string &surface, const std::string &why) {
     return out;
 }
 
-OperatorResult the_bone_pixel(const Params &params, InteractionContext &ctx) {
+OperatorResult the_bone_pixel(const Params &params, ReadingContext &ctx) {
     OperatorResult out;
     MainWindow *window = the_shell_of(ctx);
     AppSession &session = the_session_of(ctx);
@@ -127,7 +127,7 @@ std::string the_empty_ledger_is_not_green(const std::string &platform) {
            " real ledger on a real display; nothing was read";
 }
 
-OperatorResult the_upload_ledger(const Params &params, InteractionContext &ctx) {
+OperatorResult the_upload_ledger(const Params &params, ReadingContext &ctx) {
     (void)params; // 这条读数没有参数：它答的是这一扇窗口自己的那一份上传账。
     OperatorResult out;
     MainWindow *window = the_window_of_this_call();
@@ -243,7 +243,7 @@ OperatorResult the_upload_ledger(const Params &params, InteractionContext &ctx) 
     return out;
 }
 
-OperatorResult the_live_widgets(const Params &params, InteractionContext &ctx) {
+OperatorResult the_live_widgets(const Params &params, ReadingContext &ctx) {
     (void)params; // 这条读数没有参数：它答的是这一份控件树此刻的读数。
     OperatorResult out;
     MainWindow *window = the_shell_of(ctx);
@@ -262,7 +262,7 @@ OperatorResult the_live_widgets(const Params &params, InteractionContext &ctx) {
     return out;
 }
 
-OperatorResult the_catch_up(const Params &params, InteractionContext &ctx) {
+OperatorResult the_catch_up(const Params &params, ReadingContext &ctx) {
     (void)params; // 这条读数没有参数：它是一个值，不是一个时长。
     OperatorResult out;
     MainWindow *window = the_shell_of(ctx);
@@ -299,7 +299,7 @@ OperatorResult the_catch_up(const Params &params, InteractionContext &ctx) {
     return out;
 }
 
-OperatorResult the_structure_view(const Params &params, InteractionContext &ctx) {
+OperatorResult the_structure_view(const Params &params, ReadingContext &ctx) {
     (void)params;
     MainWindow *window = the_shell_of(ctx);
     AppSession &session = the_session_of(ctx);
@@ -338,7 +338,7 @@ OperatorResult the_structure_view(const Params &params, InteractionContext &ctx)
 
 //  键位表自己那条读数：表里每一行，与菜单项此刻真的带着的那个组合并排放出来。
 //  两处读同一份表，所以这一条同时说明"表说要按什么"与"菜单上写着什么"。
-OperatorResult the_keymap(const Params &params, InteractionContext &ctx) {
+OperatorResult the_keymap(const Params &params, ReadingContext &ctx) {
     (void)params;
     MainWindow *window = the_shell_of(ctx);
     if (window == nullptr)
@@ -389,7 +389,7 @@ OperatorResult the_keymap(const Params &params, InteractionContext &ctx) {
     return out;
 }
 
-OperatorResult the_time_view(const Params &params, InteractionContext &ctx) {
+OperatorResult the_time_view(const Params &params, ReadingContext &ctx) {
     (void)params;
     MainWindow *window = the_shell_of(ctx);
     AppSession &session = the_session_of(ctx);
@@ -450,7 +450,7 @@ CapabilityCellFacts the_facts_of_one_cell(const CapabilityRow &cell, const MainW
     if (op == nullptr) {
         facts.missing.emplace_back("operator");
     } else {
-        facts.operator_implemented = static_cast<bool>(op->invoke) || static_cast<bool>(op->execute);
+        facts.operator_implemented = op->has_an_invoke_answer() || static_cast<bool>(op->execute);
         if (!facts.operator_implemented)
             facts.missing.emplace_back("implementation");
         facts.operator_in_a_session = (op->declaration.ways & kWayInvoke) != 0;
@@ -477,7 +477,7 @@ CapabilityCellFacts the_facts_of_one_cell(const CapabilityRow &cell, const MainW
     case CapabilityTrigger::InputOperator: {
         const Operator *trigger = Registry::instance().find(cell.trigger_name);
         facts.trigger_present =
-            trigger != nullptr && (static_cast<bool>(trigger->invoke) || static_cast<bool>(trigger->execute));
+            trigger != nullptr && (trigger->has_an_invoke_answer() || static_cast<bool>(trigger->execute));
         if (!facts.trigger_present)
             facts.missing.emplace_back("input_operator");
         break;
@@ -491,7 +491,7 @@ CapabilityCellFacts the_facts_of_one_cell(const CapabilityRow &cell, const MainW
     return facts;
 }
 
-OperatorResult the_capability_table(const Params &params, InteractionContext &ctx) {
+OperatorResult the_capability_table(const Params &params, ReadingContext &ctx) {
     (void)params; // 这条读数没有参数：它答的是这一份声明与这一扇窗口对得上多少。
     MainWindow *window = the_shell_of(ctx);
     if (window == nullptr)
@@ -552,13 +552,11 @@ OperatorResult the_capability_table(const Params &params, InteractionContext &ct
 }
 
 Operator make_the_reading(const char *name, const char *summary, std::vector<OperatorParam> params,
-                          std::function<OperatorResult(const Params &, InteractionContext &)> answer) {
-    Operator op{name,
-                {kWayInvoke, /*writes_edit_data=*/false, /*answer_carries_data=*/true, OperatorVisibility::Internal,
-                 /*a_reading=*/true}};
+                          std::function<OperatorResult(const Params &, ReadingContext &)> answer) {
+    Operator op{name, {kWayInvoke, /*answer_carries_data=*/true, OperatorVisibility::Internal}};
     op.summary = summary;
     op.params = std::move(params);
-    op.invoke = std::move(answer);
+    op.reads = std::move(answer);
     return op;
 }
 

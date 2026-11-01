@@ -53,6 +53,12 @@ Operator make_a_window_operator(const char *name, const char *summary, std::vect
                                 std::function<std::string(const Params &, const InteractionContext &)> refusal,
                                 std::function<OperatorResult(const Params &, InteractionContext &)> invoke);
 
+//  窗口自己那几件事里只动窗口的那几条（三栏宽度 / 呈现那三格 / 分隔像素 / 键盘交给谁 / 被拿走的删除键）：
+//  它们收的是借条的只读视图，一条都改不到会话。
+Operator make_a_window_reading(const char *name, const char *summary, std::vector<OperatorParam> params,
+                               std::function<std::string(const Params &, const InteractionContext &)> refusal,
+                               std::function<OperatorResult(const Params &, ReadingContext &)> answer);
+
 //  它们的答案就是内层那条命令的答案：那一行账由内层落，所以答案也只搬它说的话与它落的那个命令名。
 OperatorResult the_answer_of_the_inner_command(const AppOutcome &outcome, const std::string &surface);
 //   读数那一族（Internal）：一根骨落在哪个像素、视口那批真上传账、活控件此刻的读数、单拍推进报停在哪一批。

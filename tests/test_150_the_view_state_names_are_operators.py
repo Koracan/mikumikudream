@@ -128,9 +128,6 @@ def table_problems(faces, expected=None):
         ways = row.get("ways")
         if list(ways or []) != list(want["ways"]):
             problems.append("%s: it reports the ways %r (expected %r)" % (name, ways, want["ways"]))
-        if row.get("writes_edit_data") is not False:
-            problems.append("%s: it reports writes_edit_data=%r - a way of looking is not an edit"
-                            % (name, row.get("writes_edit_data")))
         got = {}
         for param in row.get("params") or []:
             got[str(param.get("name"))] = param

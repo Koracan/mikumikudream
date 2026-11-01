@@ -65,10 +65,9 @@ def parameter(name, required, kind, values, help_text, ways):
             "values": list(values), "type": kind}
 
 
-def operator(name, summary, visible, ways, parameters, reading, writes_edit_data=False):
+def operator(name, summary, visible, ways, parameters, readonly):
     return {"name": name, "summary": summary, "visible": visible, "ways": list(ways),
-            "writes_edit_data": writes_edit_data, "answer_carries_data": False,
-            "a_reading": reading, "params": parameters}
+            "readonly": readonly, "answer_carries_data": False, "params": parameters}
 
 
 def fixture_payload():
@@ -99,12 +98,12 @@ def fixture_payload():
         },
         "operators": [
             operator("public_alpha", "the visible operator with no parameter at all", True,
-                     ["execute"], [], False),
+                     ["execute"], [], True),
             operator("public_beta", "the visible operator that needs the session and writes",
                      True, ["invoke"],
                      [parameter("count", True, "integer", [],
                                 "how many steps this one takes", ["invoke"])],
-                     True, writes_edit_data=True),
+                     False),
             operator("internal_alpha", "the internal operator that only reads a number", False,
                      ["execute"],
                      [parameter("row", True, "integer", [],
@@ -285,7 +284,7 @@ class TheInternalHalfIsTheExportTest(unittest.TestCase):
         self.assertEqual(api_doc.other_half_section_problems(self.payload, self.text,
                                                             api_doc.OPERATOR_HALF_INTERNAL), [])
 
-    def test_a_missing_reading_cell_is_named_and_no_document_is_rendered(self):
+    def test_a_missing_readonly_cell_is_named_and_no_document_is_rendered(self):
         halves = (("internal_alpha", api_doc_internal.api_doc_internal_text,
                    api_doc_internal.api_doc_internal_problems, self.text),
                   ("public_alpha", api_doc.api_doc_text, api_doc.api_doc_problems,
@@ -294,15 +293,15 @@ class TheInternalHalfIsTheExportTest(unittest.TestCase):
             payload = copy.deepcopy(self.payload)
             for entry in payload["operators"]:
                 if entry["name"] == name:
-                    entry.pop("a_reading")
+                    entry.pop("readonly")
             with self.assertRaises(ValueError) as raised:
                 render(payload)
             message = str(raised.exception)
-            self.assertIn(api_doc.API_DOC_READING_KEY, message,
+            self.assertIn(api_doc.API_DOC_READONLY_KEY, message,
                           "the refusal has to name the cell it is missing: %s" % message)
             self.assertIn(name, message, "the refusal has to name that operator: %s" % message)
             problems = judge(payload, text)
-            self.assertIn("reading-cell-missing", chr(10).join(problems),
+            self.assertIn("readonly-cell-missing", chr(10).join(problems),
                           "a payload without that cell reconciled silently: %r" % problems)
             self.assertIn(name, chr(10).join(problems),
                           "the missing cell has to be named with its operator: %r" % problems)

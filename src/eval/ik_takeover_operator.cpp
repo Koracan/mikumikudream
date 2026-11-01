@@ -230,7 +230,7 @@ OperatorResult run_ik_takeover_invoke(const Params &params, InteractionContext &
 }
 
 Operator make_ik_takeover_operator() {
-    Operator op{"ik_takeover", {kWayInvoke, true, false, OperatorVisibility::Visible, false}};
+    Operator op{"ik_takeover", {kWayInvoke, false, OperatorVisibility::Visible}};
     op.summary =
         "make sure the graph's controllers carry their own key on the frames you name (that key IS 'this frame is IK driven')";
     op.params = {
@@ -240,7 +240,7 @@ Operator make_ik_takeover_operator() {
          "", ParamType::Text, kWayInvoke},
     };
     op.rules_of_the_way = ik_takeover_flag_scope_error;
-    op.invoke = [](const Params &params, InteractionContext &ctx) { return run_ik_takeover_invoke(params, ctx); };
+    op.does = [](const Params &params, InteractionContext &ctx) { return run_ik_takeover_invoke(params, ctx); };
     return op;
 }
 
