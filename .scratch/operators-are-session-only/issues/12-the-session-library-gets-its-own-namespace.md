@@ -4,7 +4,7 @@
 
 **Blocked by:** 01–11（退场先做完，改名的量才最小）。
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 会话库里没有 `namespace gui`；界面层里没有会话类型的旧限定名
 - [ ] 限定名读得出层次：会话库的东西一律 `mmdm::session::`，界面层与渲染界面侧一律 `mmdm::gui::`
