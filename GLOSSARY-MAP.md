@@ -11,7 +11,7 @@ MikuMikuDream 在保留 PMX/VMD 资产兼容的前提下，把导入模型之后
 - [场景、资产与编辑](./docs/glossary/scene-editing.md)：场景里的实例、资产自带的骨骼与姿态，以及只用于编辑的那一层。
 - [求值、物理与时间](./docs/glossary/physics-time.md)：求值到烘焙那条链、两份预览、预滚，以及帧与节拍。
 - [渲染](./docs/glossary/rendering.md)：渲染器与显示声明、渲染帧、装配交给视口的那一批字节，以及两台相机。
-- [界面](./docs/glossary/interface.md)：窗口的版式、两块视图与它们共读的那份行模型、视口里的骨骼叠加层，以及按键落到哪里。
+- [界面](./docs/glossary/interface.md)：窗口的版式、两块视图与它们共读的那份行模型、视口里的骨骼叠加层、按键落到哪里，以及窗口对会话状态的那一处跟上。
 - [验证](./docs/glossary/verification.md)：读数与样机、被记账的字节，以及身份与内容摘要的分工。
 - [格式与分发](./docs/glossary/format-distribution.md)：与外部软件进出的边界、便携包与它的验收。
 - [构建与工具链](./docs/glossary/build-toolchain.md)：编译器与工具链从哪来、依赖行怎么进依赖表，以及启动器链与命中回放。
