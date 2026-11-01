@@ -346,7 +346,8 @@ int run_viewport_mode(const ViewportArgs &args, int argc, char **argv) {
     //   这一批交给会话，而不是直接塞给控件：会话是唯一交画面的来源，窗口下一次重交画面
     //   （像素变了就重交）交出来的还是这一批，不会被一份空装配盖掉。
     window.session().hand_the_batch_in(scene);
-    window.sync_viewport_to_session();
+    //   一批字节交进会话（会话变了）之后要那一张画面：窗口对会话状态的那一处响应就是跟上，这里不另开一条。
+    window.catch_up_to_the_session();
     window.resize(args.scene.width, args.scene.height);
     window.show();
 

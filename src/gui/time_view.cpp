@@ -357,10 +357,44 @@ void TimeGrid::mousePressEvent(QMouseEvent *event) {
     }
     if (static_cast<int>(event->position().x()) >= kLabelWidth && frame_clicked_) {
         event->accept();
+        scrubbing_ = true;
+        dragged_frame_ = frame;
         frame_clicked_(frame);
         return;
     }
     QWidget::mousePressEvent(event);
+}
+
+//   拖游标：一格一步，每一步都是一次移动帧的调用（画面与账本由那次调用自己走）。
+void TimeGrid::mouseMoveEvent(QMouseEvent *event) {
+    if (!scrubbing_ || event == nullptr || (event->buttons() & Qt::LeftButton) == 0) {
+        QWidget::mouseMoveEvent(event);
+        return;
+    }
+    event->accept();
+    report_a_dragged_frame(frame_of_x(static_cast<int>(event->position().x())));
+}
+
+//   松手停在松手那一帧（最后一格若与上一步不同，它自己是一次调用）。
+void TimeGrid::mouseReleaseEvent(QMouseEvent *event) {
+    if (!scrubbing_) {
+        QWidget::mouseReleaseEvent(event);
+        return;
+    }
+    scrubbing_ = false;
+    if (event == nullptr || event->button() != Qt::LeftButton)
+        return;
+    event->accept();
+    report_a_dragged_frame(frame_of_x(static_cast<int>(event->position().x())));
+}
+
+//   同一帧里挪来挪去不算一步：一步说的是帧真的换了。
+void TimeGrid::report_a_dragged_frame(int frame) {
+    if (frame == dragged_frame_)
+        return;
+    dragged_frame_ = frame;
+    if (frame_clicked_)
+        frame_clicked_(frame);
 }
 
 void TimeGrid::wheelEvent(QWheelEvent *event) {
@@ -679,9 +713,9 @@ void TimeView::apply_frame(int frame, bool sync_text) {
 }
 
 void TimeView::land_a_frame(int frame) {
-    apply_frame(frame, true);
-    if (scrub_callback_)
-        scrub_callback_(frame_);
+    //   这一步就是一个算子调用：改会话的只有移动帧那条算子，窗口在那一次调用的收尾里跟上。
+    if (frame_move_)
+        frame_move_(clamp_int(frame, start_, end_));
 }
 
 void TimeView::set_frame(int frame) { apply_frame(frame, true); }
@@ -782,8 +816,8 @@ void TimeView::land_the_beat(const TimelineFrameSample &sample) {
     report_.error = session_->last_error();
     sync_view();
     refresh_labels();
-    if (scrub_callback_)
-        scrub_callback_(frame_);
+    if (beat_handed_over_)
+        beat_handed_over_();
 }
 
 TimeView::Display TimeView::display() const {
@@ -889,7 +923,7 @@ TimeView::FrameSubmission TimeView::submit_frame_text(const QString &text) {
     frame_text_error_.clear();
     land_a_frame(value);
     out.ok = true;
-    out.frame = frame_;
+    out.frame = value;
     return out;
 }
 

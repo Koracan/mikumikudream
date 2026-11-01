@@ -306,7 +306,14 @@ MainWindow::MainWindow(QWidget *parent)
 
     TimeView *time_view = new TimeView(central);
     time_view->setObjectName(QString::fromUtf8("mmdm_time_view"));
-    time_view->set_scrub_callback([this](int) { sync_viewport_to_session(); });
+    //   移动帧那一条算子就是帧这一格的后端：点、拖、帧号回车都落到它上面，控件不再有一条通往窗口的线。
+    time_view->set_frame_move_callback([this](int frame) {
+        mmdm::Params params;
+        params["frame"] = std::to_string(frame);
+        run_the_session_operator("set_frame", params, std::string("mmdm_time_view"));
+    });
+    //   一拍走完（播放时游标刚走了一格）：交这一拍的画面 —— 常驻拍推世界那一下是另一件事。
+    time_view->set_beat_handed_over([this]() { this->hand_over_the_beat(); });
     viewport->set_view_navigation_callback(
         [this](const ViewNavigationEvent &event) { return this->navigate_view(event); });
     viewport->set_handle_provider([this]() { return session_.gizmo().drawn_handles(); });

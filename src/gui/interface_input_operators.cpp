@@ -840,17 +840,9 @@ OperatorResult run_the_time_cell(MainWindow &window, const Params &values, const
             name);
     }
     if (click == TimeView::CellClick::Aggregate) {
-        OperatorResult out;
-        out.ok = true;
-        out.log.assign(1,
-                       log_line(LogLevel::Ok, name + ": the row '" + row +
-                                                  "' is an aggregate row (the model row or a display-frame group):"
-                                                  " the diamond at frame " +
-                                                  std::to_string(frame) +
-                                                  " says this frame has keys, so the cursor moved there and NO key was"
-                                                  " selected"));
+        //  合计行上的那一下是移动帧：账本上那一行是移动帧那条算子落的（珠子选中与否是行的身份决定的，不是这一下）。
+        OperatorResult out = the_landed_answer(window, name);
         out.data_json = time_view_reading_json(surface, view->live_reading(window.session()));
-        window.session().note_what_this_call_did(name, out);
         return out;
     }
     return the_landed_answer(window, name);
@@ -904,14 +896,9 @@ OperatorResult run_the_time_frame(MainWindow &window, const Params &values, cons
         return the_refusal(window, window.session().note_refusal("time_frame", "mmdm_time_view", submission.problem),
                            name);
     }
-    OperatorResult out;
-    out.ok = true;
-    out.log.assign(1,
-                   log_line(LogLevel::Ok, name + ": the frame box took '" + text + "' and the cursor stands on frame " +
-                                              std::to_string(submission.frame) +
-                                              " (the frame number moved; the edit data was not touched)"));
+    //  帧号这一格跑的是移动帧那条算子：这一条答案就是它落的那一行，盒子只补上自己那一格读数。
+    OperatorResult out = the_landed_answer(window, name);
     out.data_json = time_view_reading_json(surface, view->live_reading(window.session()));
-    window.session().note_what_this_call_did(name, out);
     return out;
 }
 
