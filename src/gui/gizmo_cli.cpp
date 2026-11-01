@@ -239,9 +239,9 @@ bool gizmo_request_from(const Entry &entry, const EntryArgs &args, GizmoArgs *ou
         return refuse("refuses the data-path operator " + op_texts[i] +
                       ": this entry drives the gizmo with the mouse (press, move, release), "
                       "while the data-path operators (scrub / setkey / delkey / keypose / "
-                      "undo / redo) are session-level and have no mouse path; run that "
-                      "operator with 'gizmo_dump' (the command line's operator; syntax: " +
-                      gizmo_op_syntax_text() + ")");
+                      "undo / redo) are session-level and have no mouse path; the interactive gesture "
+                      "here is: " +
+                      gizmo_op_syntax_text());
     }
     return true;
 }
