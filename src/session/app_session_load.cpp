@@ -721,6 +721,26 @@ void AppSession::set_event_loop_pump(std::function<void()> pump) { pump_ = std::
 
 void AppSession::request_export_cancel() { export_cancel_requested_.store(true); }
 
+AppOutcome AppSession::cancel_export(const std::string &action) {
+    AppOutcome outcome = begin("cancel_export", action);
+    if (!export_in_progress_) {
+        outcome.status = "refused";
+        outcome.message =
+            "cancel export: the export is not under way in this session (no bake is running), so there is nothing"
+            " to cancel; nothing was done";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    request_export_cancel();
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.message =
+        "cancel export: the export that is running was asked to stop - it stops at the next frame boundary, installs"
+        " nothing (the file that was already there keeps its bytes, no .part file is left behind) and its own verdict"
+        " says where the cancel landed";
+    return finish(std::move(outcome));
+}
+
 AppOutcome AppSession::export_baked_vmd(const ModelAddress &model, const std::string &path, const std::string &action) {
     if (export_in_progress_) {
         AppOutcome outcome = begin("export_baked_vmd", action);

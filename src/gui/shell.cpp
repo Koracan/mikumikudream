@@ -426,7 +426,10 @@ MainWindow::MainWindow(QWidget *parent)
         cancel->setFocusPolicy(Qt::NoFocus);
         cancel->setFixedHeight(QFontMetrics(status->font()).height());
         cancel->setVisible(false);
-        QObject::connect(cancel, &QToolButton::clicked, this, [this]() { session_.request_export_cancel(); });
+        //  取消这一下也是一条算子调用：会话被请求停下那一次烘焙，窗口在那一次调用的收尾里跟上。
+        QObject::connect(cancel, &QToolButton::clicked, this, [this]() {
+            this->run_the_session_operator("cancel_export", mmdm::Params{}, std::string("mmdm_progress_cancel"));
+        });
         status->addPermanentWidget(cancel);
         progress_cancel_ = cancel;
     }

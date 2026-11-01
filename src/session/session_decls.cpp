@@ -826,6 +826,30 @@ const std::vector<SessionDecl> &session_decls() {
          SessionDeclFaceKind::Interactive,
          OperatorVisibility::Visible,
          gui::kStepFrameRow},
+        {"cancel_export",
+         {},
+         "ask the export that is running to stop: it stops at the next frame boundary, installs nothing (the file"
+         " that was already there keeps its bytes) and the export's own verdict names where the cancel landed. With"
+         " no export running there is nothing to cancel, and the call is refused by name",
+         SessionDeclKind::Action,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Internal,
+         gui::kCancelExportRow},
+        {"discard_candidate_pose",
+         {},
+         "throw away the candidate pose a drag or a numeric field is holding: no key is written, the undo stack does"
+         " not move, and the frame goes back to the pose the keys put there. With no candidate pose held it says so"
+         " and changes nothing",
+         SessionDeclKind::Action,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         OperatorVisibility::Internal,
+         gui::kDiscardCandidatePoseRow},
     };
     return table;
 }

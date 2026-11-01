@@ -100,6 +100,8 @@ struct SessionLibraryDoor {
     }
     static AppOutcome delete_key(AppSession &session) { return session.delete_key(); }
     static AppOutcome step_frame(AppSession &session, int frames) { return session.step_frame(frames); }
+    static AppOutcome cancel_export(AppSession &session) { return session.cancel_export(); }
+    static AppOutcome discard_candidate_pose(AppSession &session) { return session.discard_candidate_pose(); }
 };
 
 }

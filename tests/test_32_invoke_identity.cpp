@@ -196,13 +196,26 @@ void operator_declarations(const std::string& model_path, const std::string& mot
     const std::vector<std::string> want_editors = {"ik_takeover", "motion_delete_key",
                                                    "motion_restore_morph_record", "motion_restore_record",
                                                    "motion_set_key", "motion_set_morph_key"};
-    //   三族：验收器械，票 08 起那一条只活在会话里的派生动作（它不再占可见面，仍按名可调），
-    //   以及会话层自己的读数（相位账那一条：端口那一格读的也是它）。
-    const std::vector<std::string> want_internal = {"abc_selftest",  "beat_schedule",  "build_ik_graph",
-                                                   "camera_dump",   "dump_bones",     "eval_probe",
-                                                   "generate_fixtures", "gizmo_dump",  "ik_takeover_probe",
-                                                   "internal_ik",   "phases",         "physics_fast_path_probe",
-                                                   "physics_probe", "physics_selftest", "timeline_dump",
+    //   四族：验收器械，票 08 起那一条只活在会话里的派生动作（它不再占可见面，仍按名可调），
+    //   会话层自己的读数（相位账那一条：端口那一格读的也是它），以及窗口自己的控件按名跑的那两条取消
+    //   （它们在可见面上不露面，脚本仍可按名调用）。
+    const std::vector<std::string> want_internal = {"abc_selftest",
+                                                   "beat_schedule",
+                                                   "build_ik_graph",
+                                                   "camera_dump",
+                                                   "cancel_export",
+                                                   "discard_candidate_pose",
+                                                   "dump_bones",
+                                                   "eval_probe",
+                                                   "generate_fixtures",
+                                                   "gizmo_dump",
+                                                   "ik_takeover_probe",
+                                                   "internal_ik",
+                                                   "phases",
+                                                   "physics_fast_path_probe",
+                                                   "physics_probe",
+                                                   "physics_selftest",
+                                                   "timeline_dump",
                                                    "viewport_dump"};
     check(declared_context_rule == want_context_rule,
           "decl: exactly these entries answer whether the context is enough ("
