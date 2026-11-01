@@ -156,3 +156,32 @@
 - `--pattern 'test_63_export_baked_vmd*'` → `[RESULT] passed 8, failed 0, errored 0, skipped 0, unknown 0`
 - `--pattern 'test_68_export_progress*'` → `[RESULT] passed 11, failed 0, errored 0, skipped 0, unknown 0`
 - `--pattern 'test_70_atomic_bake_products*'` → `[RESULT] passed 6, failed 0, errored 0, skipped 0, unknown 0`
+
+### 第三轮（收尾整档里那条红：产品侧，不是判据）
+
+整档读数 `build/test-results/20261101T220619Z-full-j14.txt` 里的一条红落在本票改过的
+`test_68_export_progress` 里：`ProgressIsRealTest.test_the_cancel_decision_is_written_on_the_interface_and_in_the_outcome`
+在 `assert_the_cancel_control_is_the_catalog_row` 上 `progress_cancel_visible` 读到 `'1'`（导出结束之后取消控件
+还亮着）。查清之后它是**产品回归**，不是判据钉了实现细节：
+
+- 窗口把面板收回去的那一步只有一处开火：最外层作用域收尾（`WindowSessionAccess::end_a_scope`）里调
+  `catch_up_to_the_session()`，而它只在「这次调用改了会话」时才调。
+- `export_baked_vmd` 在票 07 之后是 `readonly = true`（它确实不改会话：它写的是盘上的文件），于是导出跑完
+  不再触发那次收敛，而进度格子是导出自己点亮的（`on_export_progress`）——没人关它。进度条与取消控件一起亮着，
+  取消控件此刻按下去只会拿到「没有导出在跑」。
+- 这件事只有跑得起来才看得见：本票分支当时停在 `11e8ad65`（`readonly` 还没进来），在那边这条判据是绿的。
+  合了 main 之后当场复现（`--pattern 'test_68*' -j 1`：10 条 9 绿 1 红，红原话 `+ 1`），与整档那条一致。
+
+修的是产品（`src/gui/` 三处，判据一个字没动）：
+
+- `MainWindow::the_progress_cell_is_lit()`：没有导出在跑、而进度格子还亮着——就是"导出结束了，灯没关"。
+  它与「改没改会话」是两个问题，所以分开问。
+- `end_a_scope` 的闸门：`something_was_done || window_->the_progress_cell_is_lit()`。改了会话的调用照旧收敛；
+  什么都没改、但把窗口自己的格子点亮过的调用（导出）也收敛一次，那一次收敛里 `catch_up_to_the_session` 顺手把
+  两盏灯关掉。
+- 取消那条路一起修好了：被取消的导出同样不改会话，之前也留下亮着的格子（这一处没有判据盯着，修一次覆盖）。
+
+验收（都在本票工作树里，HEAD 先合了 main 到 `6e5e8b95`，重建之后）：
+
+- `mise run test --tier fast --no-build -j 1 --pattern 'test_68*'`：修前 `[RESULT] passed 9, failed 1`（`+ 1`），
+  修后 `[RESULT] passed 10, failed 0, errored 0, skipped 0, unknown 0`。
