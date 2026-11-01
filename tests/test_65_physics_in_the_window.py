@@ -462,8 +462,15 @@ class FaithfulnessTest(unittest.TestCase):
                                (script_frame(FIXTURE_FRAME), script_dump(cls.window_dump),
                                 script_export(cls.product))), profile=None)
         cls.blob = text_of(cls.proc)
-        cls.dump_result = run_cli("dump_bones", "--model", FIXTURE_MODEL, "--motion", cls.product,
-                                  "--output", cls.cli_dump, "--format", "json")
+        #   命令行这一半：命令行不再按名字跑算子，所以它是一段 `mmdm python` 脚本。要比的仍然是
+        #   「命令行那一侧对同一份产品 VMD 的编码」——换的是入口，不是被比的两份编码（同一份文件、同一帧）。
+        cls.dump_result = run_cli("python", script_file((
+            "mmdm.invoke_operator('new_project')",
+            "mmdm.invoke_operator('add_model', path=%r)" % absolute(FIXTURE_MODEL),
+            "mmdm.invoke_operator('open_motion', path=%r)" % cls.product,
+            "mmdm.invoke_operator('set_frame', frame=%d)" % FIXTURE_FRAME,
+            "mmdm.invoke_operator('dump_bones', output=%r, format='json')" % cls.cli_dump,
+        )))
 
     def test_the_cli_dump_is_the_same_encoding_as_the_window_dump(self):
         self.assertEqual(self.proc.returncode, 0, self.blob)
@@ -638,6 +645,14 @@ class FailurePathsTest(unittest.TestCase):
 
 
 class TheBuiltinFallbackIsTheSameProfileTest(unittest.TestCase):
+    """找不到具名 profile 时退到内置那一份：数值等价（第一臂），而退的那一下被点名（第二臂）。
+
+    第二臂那条 [WARN] 是本仓装载器写进会话装载记录的那一行。窗口的脚本入口一次调用只印那一次调用
+    自己的事实行（[STEP] / [PHYSICS] / [STATE]），它印不出会话装载的记录 —— 所以"有没有被点名"这一格
+    要在会印会话装载记录的那条入口上读：timeline_window 把装载的每一行原样印出来，--shot 让它自己
+    收尾（不必去杀一个窗口）。两臂同一个隔离目录、同一个空的 MMDM_PROFILES_DIR。
+    """
+
     @classmethod
     def setUpClass(cls):
         cls.environment = gui_environment()
@@ -657,15 +672,33 @@ class TheBuiltinFallbackIsTheSameProfileTest(unittest.TestCase):
         cls.named = cls.probe(cls.environment.exe, ROOT, {})
         cls.builtin = cls.probe(os.path.join(cls.isolated, "mmdm_gui.exe"), cls.isolated,
                                 {"MMDM_PROFILES_DIR": cls.empty})
+        cls.log_probe = cls.probe_the_load_log("fallback-window.png",
+                                              os.path.join(cls.isolated, "mmdm_gui.exe"), cls.isolated,
+                                              {"MMDM_PROFILES_DIR": cls.empty})
+        #   反证那一臂：同一份二进制在仓库里读得到 profiles/stable.json，于是"退到内置"那一行不该出现。
+        cls.log_probe_named = cls.probe_the_load_log("named-window.png", cls.environment.exe, ROOT, {})
 
     @classmethod
-    def probe(cls, exe, cwd, extra):
+    def environment_for(cls, extra):
         env = dict(os.environ)
         env["PATH"] = cls.environment.qt_bin + os.pathsep + env.get("PATH", "")
         env["QT_QPA_PLATFORM"] = "offscreen"
         env.update(extra)
+        return env
+
+    @classmethod
+    def probe(cls, exe, cwd, extra):
         return subprocess.run([exe, "python", *cls.ops], capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", env=env, cwd=cwd)
+                              encoding="utf-8", errors="replace", env=cls.environment_for(extra), cwd=cwd)
+
+    @classmethod
+    def probe_the_load_log(cls, shot_name, exe, cwd, extra):
+        """那条会印出会话装载记录的入口（窗口的脚本入口不印它）：一次装载 + 一张截图，自己收尾。"""
+        shot = work("builtin/" + shot_name)
+        return subprocess.run([exe, "timeline_window", "--model", os.path.join(ROOT, FIXTURE_MODEL),
+                               "--motion", os.path.join(ROOT, FIXTURE_MOTION), "--shot", shot],
+                              capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              env=cls.environment_for(extra), cwd=cwd)
 
     def test_both_ways_are_the_same_profile_byte_for_byte(self):
         named = last_physics(self.named)
@@ -697,10 +730,18 @@ class TheBuiltinFallbackIsTheSameProfileTest(unittest.TestCase):
                  named_frame["digest_value"][:16]))
 
     def test_the_fallback_is_named_and_not_silent(self):
-        blob = text_of(self.builtin)
+        #   前提：这一次真的没有具名 profile 文件可读（exe 的上一层没有 profiles/，$MMDM_PROFILES_DIR 是空
+        #   目录），而同一个 exe 在仓库里读的确实是那份文件 —— 否则这一格量的不是"退到内置"那一件事。
+        self.assertFalse(os.path.isdir(os.path.join(os.path.dirname(self.isolated), "profiles")),
+                         "the isolated directory has a profiles/ next to it, so this run is not 'no named"
+                         " profile found' at all: %s" % self.isolated)
+        self.assertEqual(last_physics(self.named)["origin"], "exe-relative-profiles", text_of(self.named))
+        blob = text_of(self.log_probe)
+        self.assertEqual(self.log_probe.returncode, 0, blob)
         warnings = [line for line in blob.splitlines() if line.startswith("[WARN]")]
         named = [line for line in warnings if "built-in default" in line]
-        self.assertTrue(named, "falling back to the built-in default was not named with a [WARN] (it went quiet): \n %s" % blob)
+        self.assertTrue(named, "falling back to the built-in default was not named with a [WARN] (it went quiet):"
+                              " the entry that prints the session it loaded said: \n %s" % blob)
         self.assertIn("stable", named[0], named[0])
         self.assertIn("profiles", named[0], named[0])
         self.assertIn("MMDM_PROFILES_DIR", named[0], named[0])
@@ -710,6 +751,18 @@ class TheBuiltinFallbackIsTheSameProfileTest(unittest.TestCase):
                          % (state.get("profile_origin"), text_of(self.builtin)))
         status = status_lines(self.builtin)[-1]
         self.assertIn("physics=on", status["statusbar"], status["raw"])
+
+    def test_the_named_run_says_nothing_about_a_built_in_default(self):
+        """反证：同一份二进制读得到 profiles/stable.json 时那一行不出现 —— 上面读到的是"退的那一下"。"""
+        blob = text_of(self.log_probe_named)
+        self.assertEqual(self.log_probe_named.returncode, 0, blob)
+        said = [line for line in blob.splitlines() if line.startswith("[WARN]") and "built-in default" in line]
+        self.assertEqual(said, [], "the same binary was told there is no profiles/stable.json although this run"
+                                   " reads the one in this repository => this arm cannot tell 'it fell back' from"
+                                   " 'it always says so': \n %s" % blob)
+        self.assertTrue(any("profile=stable" in line for line in blob.splitlines()),
+                        "this run printed no profile reading at all, so 'the line is absent' judges nothing: \n %s"
+                        % blob)
 
 
 if __name__ == "__main__":
