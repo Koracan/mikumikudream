@@ -25,6 +25,25 @@ import pinned_python  # noqa: E402 —— 比对脚本要跑在 pin 认的那个
 import tmp_root  # noqa: E402 —— 测试临时目录的唯一实现（tests/tmp_root.py），落点不再写第二份
 
 DUMPER = os.path.join(ROOT, "tools", "blender_dump_bones.py")
+#: 本仓那一半的逐帧 dump（命令行不再按名字跑算子，所以它是一段 `mmdm python` 脚本：开工程 → 逐帧
+#: set_frame + dump_bones → 把那几份 JSONL 按帧序拼成一整份，与 blender 那半边逐帧对得上）。
+DUMP_SCRIPT = """import os, sys
+import mmdm
+
+model, motion, start, end, out = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5]
+here = os.path.dirname(os.path.abspath(__file__))
+mmdm.invoke_operator("new_project")
+mmdm.invoke_operator("add_model", path=model)
+mmdm.invoke_operator("open_motion", path=motion)
+with open(out, "w", encoding="utf-8", newline="\\n") as handle:
+    for frame in range(start, end + 1):
+        mmdm.invoke_operator("set_frame", frame=frame)
+        part = os.path.join(here, "dump-%d.jsonl" % frame)
+        mmdm.invoke_operator("dump_bones", output=part, format="json")
+        with open(part, encoding="utf-8") as source:
+            handle.write(source.read())
+        os.remove(part)
+"""
 COMPARE = os.path.join(ROOT, "tools", "compare_bake_blender.py")
 WORK = tmp_root.tmp_dir("blender-motion-check")
 ENV_BLENDER = "MMDM_BLENDER_EXE"
@@ -71,11 +90,12 @@ def main(argv):
     print("[INFO] ours: dump_bones rest (frame 0 of the same VMD) + pose")
     ours_rest = os.path.join(WORK, "ours-rest.jsonl")
     ours_pose = os.path.join(WORK, "ours-pose.jsonl")
-    if step([mmdm, "dump_bones", "--model", pmx, "--motion", vmd, "--start", "0", "--end", "0",
-             "--output", ours_rest, "--format", "json"]) != 0:
+    script = os.path.join(WORK, "dump-bones.py")
+    with open(script, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(DUMP_SCRIPT)
+    if step([mmdm, "python", script, "--", pmx, vmd, "0", "0", ours_rest]) != 0:
         return EXIT_STEP
-    if step([mmdm, "dump_bones", "--model", pmx, "--motion", vmd, "--start", start, "--end", end,
-             "--output", ours_pose, "--format", "json"]) != 0:
+    if step([mmdm, "python", script, "--", pmx, vmd, start, end, ours_pose]) != 0:
         return EXIT_STEP
 
     print("[INFO] blender + mmd_tools: dump_bone world matrices (rest + pose)")

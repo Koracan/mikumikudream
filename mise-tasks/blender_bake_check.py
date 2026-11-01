@@ -7,6 +7,7 @@
 退出码：0 绿 / 1 blender 不在 / 2 参数不齐（用法见判词）/ 别的 = Blender 自己的码，原样透出。
 """
 import os
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
