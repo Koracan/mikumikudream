@@ -463,6 +463,9 @@ say("SAID hold", trying("edit_morph", morph=MORPH, weight=1.0))
 say("CELL held", cells())
 say("KEYS held", keys())
 say("SAID focus", trying("window_focus", widget="mmdm_viewport"))
+#   票 06：握着的手势不许开播，所以先把它丢掉（Esc），节拍才起得来；这一臂判的是播放中那一下回车。
+say("SAID drop", trying("viewport_key", key="escape"))
+say("CELL dropped", cells())
 say("SAID play", trying("play_pause"))
 say("SAID return_while_playing", trying("window_key", key="return"))
 say("CELL after_return", cells())
@@ -490,8 +493,9 @@ say("CELL stopped", cells())
                 continue
             out[found.group("tag")] = json.loads(found.group("json"))
         for tag in ("SAID new_project", "SAID add_model", "SAID open_motion", "SAID set_frame", "SAID hold",
-                    "CELL held", "KEYS held", "SAID focus", "SAID play", "SAID return_while_playing",
-                    "CELL after_return", "KEYS after_return", "SAID stop", "CELL stopped"):
+                    "CELL held", "KEYS held", "SAID focus", "SAID drop", "CELL dropped", "SAID play",
+                    "SAID return_while_playing", "CELL after_return", "KEYS after_return", "SAID stop",
+                    "CELL stopped"):
             if tag not in out:
                 raise AssertionError("the playback arm printed no %r line: %s" % (tag, fold(blob)))
         return out
@@ -499,7 +503,7 @@ say("CELL stopped", cells())
     def test_the_return_is_refused_while_the_beat_runs(self):
         arm = self.playback
         for tag in ("SAID new_project", "SAID add_model", "SAID open_motion", "SAID set_frame", "SAID hold",
-                    "SAID focus", "SAID play", "SAID stop"):
+                    "SAID focus", "SAID drop", "SAID play", "SAID stop"):
             self.assertTrue(arm[tag]["ok"], "the setup step %r was refused: %r" % (tag, arm[tag].get("said")))
         self.assertEqual(arm["CELL held"].get("candidate_morphs"), 1,
                          "the window session holds no morph weight: %r" % (arm["CELL held"],))
