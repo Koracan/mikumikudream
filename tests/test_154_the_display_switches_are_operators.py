@@ -53,7 +53,6 @@ SWITCH_READING = re.compile(r"(?:^|[\s(|])(gizmo|grid|axes)=(on|off)(?=$|[\s|,)]
 EXPECTED_FACES = {
     "render_display": {
         "ways": ["invoke"],
-        "context": ["window", "session"],
         "exact_params": True,
         "params": (("gizmo", "switch", False, ON_THE_SESSION_WAY),
                    ("grid", "switch", False, ON_THE_SESSION_WAY),
@@ -82,9 +81,6 @@ def face_problems(faces, family, expected=None):
     if list(row.get("ways") or []) != list(want["ways"]):
         problems.append("%s: it reports the ways %r (expected %r)"
                         % (family, row.get("ways"), want["ways"]))
-    if "context" in want and list(row.get("context_requirements") or []) != list(want["context"]):
-        problems.append("%s: it reports the context requirements %r (expected %r)"
-                        % (family, row.get("context_requirements"), want["context"]))
     got = params_by_name(row)
     wanted = [item[0] for item in want["params"]]
     if want.get("exact_params", True) and sorted(got) != sorted(wanted):

@@ -73,11 +73,11 @@ using WindowCallObserver = std::function<void(const WindowCallObservation &)>;
 //  的事件时刻）得有一个与它同源的零点，而收尾那一拍已经晚了一步。
 using WindowCallPrepare = std::function<void(const std::string &operator_name)>;
 
-class WindowSessionAccess final : public mmdm::SessionAccess, public mmdm::HostMarker {
+class WindowSessionAccess final : public mmdm::SessionAccess {
   public:
-    WindowSessionAccess(AppSession *session, MainWindow *window, bool real_window, std::string surface);
+    WindowSessionAccess(AppSession &session, MainWindow *window, bool real_window, std::string surface);
 
-    void borrow_interaction_context(const std::string &operator_name, mmdm::InteractionContext *context) override;
+    mmdm::InteractionContext &borrow_interaction_context(const std::string &operator_name) override;
     //  控制台借这一份 access 跑一段代码时，那段代码的前台名仍旧是"console"（跑的是控制台这个前台），
     //  跑完恢复成这一份本来的名字。
     void set_the_borrowed_surface(const std::string &surface) override;
@@ -99,9 +99,6 @@ class WindowSessionAccess final : public mmdm::SessionAccess, public mmdm::HostM
     //  跑控制台的，活控件读数读的也是这棵树而不是像素）。"有没有真的窗口"是另一个问题，文件对话框、
     //  RHI 与真上传账都问 has_a_real_window()。
     MainWindow *the_window_object() const { return window_; }
-    //  宿主标记说的是"哪一张前台在问"，不是"那张前台有没有真窗口"：于是 headless 那一次调用也带得动
-    //  窗口自己的东西，"要真的窗口"由用到它那几位自己问 has_a_real_window()。
-    mmdm::HostMarker *as_a_host_marker() { return static_cast<mmdm::HostMarker *>(this); }
     AppOutcome note(const std::string &code, const mmdm::ScriptReport &report);
 
     mmdm::ScriptInterpreter &script_interpreter();
@@ -115,7 +112,7 @@ class WindowSessionAccess final : public mmdm::SessionAccess, public mmdm::HostM
   private:
     MainWindow *window_ = nullptr;
     bool real_window_ = false;
-    AppSession *session_ = nullptr;
+    AppSession &session_;
     std::string surface_;
     SessionBorrow borrow_;
     unsigned calls_in_flight_ = 0;
@@ -126,6 +123,10 @@ class WindowSessionAccess final : public mmdm::SessionAccess, public mmdm::HostM
 };
 
 bool has_a_real_window();
+
+//  这一次调用是哪一张前台在问：窗口自己的事不再随借条走，界面层从自己这一格认。
+//  只在一条调用跑着的时候成立（最外层进来的那一处放下，跑完收回）。
+MainWindow *the_window_of_this_call();
 
 HostFacts session_host_facts();
 

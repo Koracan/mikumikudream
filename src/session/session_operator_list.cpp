@@ -12,37 +12,14 @@ Operator make_phases_operator();
 Operator make_content_digest_operator();
 Operator make_row_model_operator();
 
-namespace {
-
-unsigned requirements_of(SessionDeclContext context) {
-    switch (context) {
-    case SessionDeclContext::Session:
-        return kNeedsWindow | kNeedsSession;
-    case SessionDeclContext::None:
-        break;
-    }
-    return kNeedsWindow;
-}
-
-}
-
 OperatorResult invoke_the_session_row(const SessionDecl &row, const Params &params, ReadingContext &ctx) {
-    OperatorResult out;
-    if (ctx.session == nullptr) {
-        out.refuse(missing_context_reason(kNeedsSession, row.name));
-        return out;
-    }
-    return row.impl.run(*ctx.session, params, ctx.surface);
+    return row.impl.run(ctx.session, params, ctx.surface);
 }
 
-std::function<std::string(const Params &, const InteractionContext *)>
+std::function<std::string(const Params &, const InteractionContext &)>
 the_session_row_context_rule(const SessionDecl &row) {
-    return [&row](const Params &params, const InteractionContext *context) -> std::string {
-        if (context == nullptr)
-            return std::string();
-        if (context->session == nullptr)
-            return missing_context_reason(kNeedsSession, row.name);
-        return row.impl.refusal(context->session, params, context->surface);
+    return [&row](const Params &params, const InteractionContext &context) -> std::string {
+        return row.impl.refusal(context.session, params, context.surface);
     };
 }
 
@@ -57,7 +34,6 @@ Operator make_the_row_operator(const SessionDecl &row) {
         op.params.push_back(
             OperatorParam{param.name, param.required, param.help, param.values, param.type, param.ways});
     }
-    op.context_requirements = requirements_of(row.context);
     op.rules_of_the_context = the_session_row_context_rule(row);
     if (row.readonly) {
         op.reads = [&row](const Params &params, ReadingContext &ctx) {

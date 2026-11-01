@@ -271,7 +271,7 @@ std::string report_line(bool listening, const std::string &address, int port, co
 class WindowPortView final : public mmdm::HostView {
   public:
     explicit WindowPortView(MainWindow &window)
-        : window_(window), binding_(new WindowSessionAccess(&window.session(), &window, has_a_real_window(),
+        : window_(window), binding_(new WindowSessionAccess(window.session(), &window, has_a_real_window(),
                                                             std::string(kControlPortSurface))) {}
 
     bool modal_is_up() override { return mmdm::gui::live_modal_up(); }
@@ -296,8 +296,6 @@ class WindowPortView final : public mmdm::HostView {
     void end_a_scope(unsigned the_depth_it_took, bool it_did_something) override {
         binding_->end_a_scope(the_depth_it_took, it_did_something);
     }
-
-    mmdm::HostMarker *host_marker() { return binding_->as_a_host_marker(); }
 
   private:
     MainWindow &window_;
@@ -386,7 +384,7 @@ ControlPortStart ControlPort::start(MainWindow &window, const ControlPortPlan &p
     }
 
     impl.view.reset(new WindowPortView(window));
-    impl.host->session().use_the_host(impl.view->host_marker(), std::string(kControlPortSurface));
+    impl.host->session().use_the_surface(std::string(kControlPortSurface));
     impl.host->attach_the_view(*impl.view);
 
     impl.drain.begin(impl.host->port());

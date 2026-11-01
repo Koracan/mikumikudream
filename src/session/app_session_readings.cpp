@@ -299,15 +299,15 @@ AppOutcome AppSession::digest_command(const std::string &scope, const std::strin
     if (!preview.empty() && preview != "None")
         params["preview"] = preview;
 
-    InteractionContext ctx;
-    borrow_session_for_operator(kContentDigestOperatorName, session_.get(), &ctx);
+    InteractionContext ctx(*this);
+    borrow_session_for_operator(kContentDigestOperatorName, *session_, ctx);
     ctx.active_model = current_model().index;
     ctx.frame = static_cast<FrameIndex>(session_->display_frame());
     ctx.digest_sources = &sources;
 
     OperatorResult result;
     std::string problem;
-    const CallStatus status = call_operator(kContentDigestOperatorName, params, result, Way::Invoke, &ctx, &problem);
+    const CallStatus status = call_operator(kContentDigestOperatorName, params, result, ctx, &problem);
     const bool refused = status != CallStatus::Ran || !result.ok;
     if (refused) {
         const std::string why = one_line_verdict_text(result.log);

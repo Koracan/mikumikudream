@@ -169,7 +169,6 @@ Operator make_content_digest_operator() {
          " bytes behind this digest differ)",
          "", ParamType::Text, kWayInvoke},
     };
-    op.context_requirements = kNeedsSession;
     op.reads = [](const Params &params, ReadingContext &ctx) { return run_content_digest_invoke(params, ctx); };
     return op;
 }

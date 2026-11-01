@@ -44,10 +44,6 @@ EXIT_CODE_IDENTITIES = (("judged_yes", 0), ("judged_no", 1), ("refused", 2), ("n
 EXIT_CODES = tuple(code for _name, code in EXIT_CODE_IDENTITIES)
 #: `--help` 那一页上退出码那一节的标题（渲染器与读数读的是同一个常量）。
 EXIT_CODES_HEADING = "exit codes:"
-UNIT_DECL_MARKERS = {
-    "context_rule": "exactly these entries answer whether the context is enough (",
-    "internal": "exactly the acceptance instruments and the internal session face are internal (",
-}
 
 def run_mmdm(*argv, cwd=None):
     os.makedirs(TMP, exist_ok=True)

@@ -8,13 +8,11 @@
 
 namespace mmdm {
 
-struct SessionMarker;
+struct Session;
 
 enum class SessionDeclKind { Action, NamedReading, Count };
 
 enum class SessionDeclFaceKind { Interactive, TwoWays };
-
-enum class SessionDeclContext { None, Session };
 
 struct SessionDeclParam {
     SessionDeclParam(std::string param_name, std::string param_help, std::string param_values,
@@ -33,12 +31,12 @@ struct SessionDeclParam {
 };
 
 struct SessionDeclImpl {
-    SessionDeclImpl(OperatorResult (*the_run)(SessionMarker &, const Params &, const std::string &),
-                    std::string (*the_refusal)(const SessionMarker *, const Params &, const std::string &))
+    SessionDeclImpl(OperatorResult (*the_run)(Session &, const Params &, const std::string &),
+                    std::string (*the_refusal)(const Session &, const Params &, const std::string &))
         : run(the_run), refusal(the_refusal) {}
 
-    OperatorResult (*run)(SessionMarker &, const Params &, const std::string &surface);
-    std::string (*refusal)(const SessionMarker *, const Params &, const std::string &surface);
+    OperatorResult (*run)(Session &, const Params &, const std::string &surface);
+    std::string (*refusal)(const Session &, const Params &, const std::string &surface);
 };
 
 struct SessionDecl {
@@ -48,7 +46,8 @@ struct SessionDecl {
     //   这一行在算子声明上那一格：为真就是这一次调用不改会话（这一行自己说，没有缺省值）。
     SessionDeclKind kind = SessionDeclKind::Action;
     bool readonly = false;
-    SessionDeclContext context = SessionDeclContext::None;
+    //   这一行动的是"打开了工程才有的那个会话"：没有它时按名拒绝，而不是让实现去碰空指针。
+    bool needs_a_live_session = false;
     bool creates_the_session = false;
     std::string face_note;
     SessionDeclFaceKind face_kind = SessionDeclFaceKind::Interactive;

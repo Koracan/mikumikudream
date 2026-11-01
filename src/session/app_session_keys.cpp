@@ -102,7 +102,7 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    InteractionContext ctx;
+    InteractionContext ctx(*this);
     ctx.scene = &session_->scene_for_write_back();
     ctx.active_model = target;
     ctx.frame = static_cast<FrameIndex>(frame);
@@ -171,7 +171,7 @@ AppOutcome AppSession::set_key_curve(const std::string &bone, int frame, const s
                       std::string(mmdm::kBoneCurveChannelNames) +
                       "), and a key has no fifth curve - nothing was written");
     }
-    InteractionContext ctx;
+    InteractionContext ctx(*this);
     ctx.scene = &session_->scene_for_write_back();
     ctx.active_model = target;
     ctx.frame = static_cast<FrameIndex>(frame);

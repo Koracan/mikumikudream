@@ -8,13 +8,13 @@
     PROBLEM <一句话>
     MODULE name=<模块> declarations=<这一份清单有几条声明> cells=2
     DECLARATION name=<算子> module=<模块> ways=<execute[,invoke]|none> cells=3
-    OPERATOR name=<算子> ways=<...> context=<n> visibility=<visible|internal>
-             readonly=<0|1> answer_carries_data=<0|1> params=<n> cells=7
+    OPERATOR name=<算子> ways=<...> visibility=<visible|internal>
+             readonly=<0|1> answer_carries_data=<0|1> params=<n> cells=6
     PARAM name=<参数> operator=<算子> required=<0|1> type=<参数类型> cells=4
     SESSIONCHECK name=<这一条自检> ok=<0|1> cells=2
     SESSIONCELL name=<会话状态那一格的格名> when=<Always|...> cells=2
     SESSIONDECL name=<会话动作> kind=<Action|NamedReading|Count>
-             context=<None|Session> creates=<0|1> face=<算子名|-> visibility=<visible|internal>
+             live_session=<0|1> creates=<0|1> face=<算子名|-> visibility=<visible|internal>
              params=<n> impl=<n> cells=8
     BEAT name=<这一段的名字> advanced=<0|1> fk=<n> write_backs=<n> after_physics=<n> same_frame=<0|1>
          edit_unchanged=<0|1> on_cursor=<0|1> pose=<摘要> cells=9
@@ -56,30 +56,26 @@ WHEN_TOKENS = ("Always", "WithTheSession", "WhenEvidenceIsNamed", "WhenAppearanc
               "WhenTheControllerValueIsNamed", "WhenTheCurrentModelIsNamed",
               "WhenModelUsageIsNamed")
 KIND_TOKENS = ("Action", "NamedReading", "Count")
-CONTEXT_TOKENS = ("None", "Session")
-COUNT_CELLS = ("version", "lines", "declarations", "context", "params", "impl", "fk", "write_backs",
+COUNT_CELLS = ("version", "lines", "declarations", "params", "impl", "fk", "write_backs",
                "after_physics", "frames", "beats", "runtime_builds", "sampler_builds", "pose_serial",
                "skin_count", "skinned_vertices", "skin_containers", "streams",
                "bone_matrix_rows", "bone_matrix_bytes", "morph_weight_bytes",
                "rewinds", "world_frame", "host_bodies")
-FLAG_CELLS = ("readonly", "answer_carries_data", "required", "ok", "creates",
+FLAG_CELLS = ("readonly", "answer_carries_data", "required", "ok", "creates", "live_session",
               "takes_value", "repeatable", "advanced", "same_frame", "edit_unchanged", "on_cursor",
               "watch_is_the_picture")
 WAYS_CELLS = ("ways",)
 ONE_OF_CELLS = {"visibility": VISIBILITY_TOKENS, "when": WHEN_TOKENS, "kind": KIND_TOKENS}
-#  context 这一格在 OPERATOR 行上是数、在 SESSIONDECL 行上是闭集里的一个词：按行分开读
-ONE_OF_BY_TAG = {(TAG_SESSIONDECL, "context"): CONTEXT_TOKENS}
-
 ROW_CELLS = {
     TAG_INSTRUMENT: ("version", "lines"),
     TAG_MODULE: ("name", "declarations"),
     TAG_DECLARATION: ("name", "module", "ways"),
-    TAG_OPERATOR: ("name", "ways", "context", "visibility", "readonly",
+    TAG_OPERATOR: ("name", "ways", "visibility", "readonly",
                    "answer_carries_data", "params"),
     TAG_PARAM: ("name", "operator", "required", "type"),
     TAG_SESSIONCHECK: ("name", "ok"),
     TAG_SESSIONCELL: ("name", "when"),
-    TAG_SESSIONDECL: ("name", "kind", "context", "creates", "face", "visibility", "params", "impl"),
+    TAG_SESSIONDECL: ("name", "kind", "live_session", "creates", "face", "visibility", "params", "impl"),
     TAG_BEAT: ("name", "advanced", "fk", "write_backs", "after_physics", "same_frame",
               "edit_unchanged", "on_cursor", "pose"),
     TAG_KEEP: ("name", "frames", "beats", "runtime_builds", "sampler_builds", "fk", "fk_per_model", "write_backs",
@@ -121,12 +117,6 @@ def _ways(line, tag, value):
 
 
 def cell_value(line, key, tag, text):
-    if (tag, key) in ONE_OF_BY_TAG:
-        allowed = ONE_OF_BY_TAG[(tag, key)]
-        if text not in allowed:
-            raise AssertionError("a %s line carries %r where this reader reads %s: %r"
-                                 % (tag, text, "/".join(allowed), line))
-        return text
     if key in COUNT_CELLS:
         return _counted(line, tag, text)
     if key in FLAG_CELLS:

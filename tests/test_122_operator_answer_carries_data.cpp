@@ -93,9 +93,9 @@ int main() {
           "decl: an entry that does not declare the data half never hands it out");
 
     mmdm::OperatorResult carried;
-    mmdm::call_operator("answer_probe", {}, carried);
+    mmdm::call_the_headless_operator("answer_probe", {}, carried);
     const bool had_the_data = carried.data_json == kProbeData;
-    mmdm::call_operator("version", {}, carried);
+    mmdm::call_the_headless_operator("version", {}, carried);
     check(had_the_data && carried.data_json.empty(),
           "decl: a call assigns the whole result (another entry leaves no stale data half behind)");
 

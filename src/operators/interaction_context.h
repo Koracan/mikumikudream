@@ -178,29 +178,23 @@ struct DigestSources {
 
 struct OperatorResult;
 
-struct SessionMarker {
-  public:
-    //   一次调用做了什么，由算子告诉会话：借了会话写回编辑数据的算子（motion_set_key 那一族）没有别的
-    //   地方落账，而"一次调用一行账"的判词在窗口那一处唯一的调用点上数它。不借会话的调用什么都不做。
+//  会话在算子层的那一面：一次调用做了什么，由算子告诉会话。借条从会话借出来，于是它手上这一格一定在，
+//  谁也不必问"有没有会话"。
+struct Session {
+    virtual ~Session() = default;
     virtual void note_what_this_call_did(const std::string &command, const OperatorResult &answer) {
         (void)command;
         (void)answer;
     }
-
-  protected:
-    SessionMarker() = default;
-    ~SessionMarker() = default;
-};
-
-struct HostMarker {
-  protected:
-    HostMarker() = default;
-    ~HostMarker() = default;
 };
 
 //  借条的只读视图：一条只读的算子收到的就是这一份。可写场景、可写约束图与撤销栈都不在这个类型上，
 //  所以"在一次只读调用里写场景"不是一句纪律，是写不出来的一句话。
 struct ReadingContext {
+    explicit ReadingContext(Session &the_session) : session(the_session) {}
+
+    Session &session;
+
     const Scene *scene_read = nullptr;
     const IkConstraintGraph *ik_graph_read = nullptr;
     std::size_t active_model = 0;
@@ -209,14 +203,14 @@ struct ReadingContext {
     const BoneKeyRestore *restore = nullptr;
     const MorphKeyRestore *morph_restore = nullptr;
     DigestSources *digest_sources = nullptr;
-    SessionMarker *session = nullptr;
-    HostMarker *host = nullptr;
     std::string surface;
 };
 
 //  会改会话的调用借到的那一份：借条上多出来的这一层。它只交给这一条算子的那一半实现，
 //  而这一层在会话上只在一次撤销手势里成立（空手势不压栈）。
 struct InteractionContext : ReadingContext {
+    explicit InteractionContext(Session &the_session) : ReadingContext(the_session) {}
+
     Scene *scene = nullptr;
     IkConstraintGraph *ik_graph = nullptr;
     EditJournal *journal = nullptr;

@@ -284,7 +284,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     console_.reset(new ConsolePanel(this));
     console_binding_ =
-        std::make_unique<WindowSessionAccess>(&session_, this, has_a_real_window(), std::string("console"));
+        std::make_unique<WindowSessionAccess>(session_, this, has_a_real_window(), std::string("console"));
     console_->set_target_provider([this]() -> mmdm::SessionAccess * { return console_binding_.get(); });
     addDockWidget(Qt::BottomDockWidgetArea, console_->dock());
     console_->dock()->hide();

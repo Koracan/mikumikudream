@@ -197,7 +197,7 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
             params["rotation"] = quat_text(request.transform.rotate);
     }
 
-    InteractionContext ctx;
+    InteractionContext ctx(session);
     ctx.scene = &scene;
     ctx.active_model = request.model;
     ctx.frame = static_cast<FrameIndex>(request.frame);
@@ -208,7 +208,7 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
 
     OperatorResult result;
     std::string problem;
-    const CallStatus status = call_operator(outcome.operator_name, params, result, Way::Invoke, &ctx, &problem);
+    const CallStatus status = call_operator(outcome.operator_name, params, result, ctx, &problem);
     outcome.status = status_text(status, result.ok);
     outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
     outcome.log = joined_log(result.log);
@@ -246,7 +246,7 @@ EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore
     params["bone"] = restore.bone;
     params["frame"] = std::to_string(restore.frame);
 
-    InteractionContext ctx;
+    InteractionContext ctx(session);
     ctx.scene = &scene;
     ctx.active_model = restore.model;
     ctx.frame = restore.frame;
@@ -258,7 +258,7 @@ EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore
 
     OperatorResult result;
     std::string problem;
-    const CallStatus status = call_operator(outcome.operator_name, params, result, Way::Invoke, &ctx, &problem);
+    const CallStatus status = call_operator(outcome.operator_name, params, result, ctx, &problem);
     outcome.status = status_text(status, result.ok);
     outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
     outcome.log = joined_log(result.log);
@@ -297,7 +297,7 @@ EditOutcome apply_morph_edit_request(TimelineSession &session, const MorphEditRe
     params["frame"] = std::to_string(request.frame);
     params["weight"] = float_text(request.weight);
 
-    InteractionContext ctx;
+    InteractionContext ctx(session);
     ctx.scene = &scene;
     ctx.active_model = request.model;
     ctx.frame = static_cast<FrameIndex>(request.frame);
@@ -306,7 +306,7 @@ EditOutcome apply_morph_edit_request(TimelineSession &session, const MorphEditRe
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
     OperatorResult result;
     std::string problem;
-    const CallStatus status = call_operator(outcome.operator_name, params, result, Way::Invoke, &ctx, &problem);
+    const CallStatus status = call_operator(outcome.operator_name, params, result, ctx, &problem);
     outcome.status = status_text(status, result.ok);
     outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
     outcome.log = joined_log(result.log);
@@ -342,7 +342,7 @@ EditOutcome apply_morph_restore_request(TimelineSession &session, const MorphKey
     params["morph"] = restore.morph;
     params["frame"] = std::to_string(restore.frame);
 
-    InteractionContext ctx;
+    InteractionContext ctx(session);
     ctx.scene = &scene;
     ctx.active_model = restore.model;
     ctx.frame = restore.frame;
@@ -352,7 +352,7 @@ EditOutcome apply_morph_restore_request(TimelineSession &session, const MorphKey
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
     OperatorResult result;
     std::string problem;
-    const CallStatus status = call_operator(outcome.operator_name, params, result, Way::Invoke, &ctx, &problem);
+    const CallStatus status = call_operator(outcome.operator_name, params, result, ctx, &problem);
     outcome.status = status_text(status, result.ok);
     outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
     outcome.log = joined_log(result.log);
@@ -374,7 +374,7 @@ EditOutcome apply_takeover_request(TimelineSession &session, const IkTakeoverReq
     EditOutcome outcome;
     outcome.attempted = true;
     outcome.operator_name = kTakeoverOperatorName;
-    InteractionContext ctx;
+    InteractionContext ctx(session);
     ctx.scene = &session.scene_for_write_back();
     ctx.active_model = request.model;
     ctx.frame = static_cast<FrameIndex>(request.frame);
@@ -388,7 +388,7 @@ EditOutcome apply_takeover_request(TimelineSession &session, const IkTakeoverReq
     params["frame"] = std::to_string(request.frame);
     OperatorResult result;
     std::string problem;
-    const CallStatus status = call_operator(outcome.operator_name, params, result, Way::Invoke, &ctx, &problem);
+    const CallStatus status = call_operator(outcome.operator_name, params, result, ctx, &problem);
     outcome.status = status_text(status, result.ok);
     outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
     outcome.log += joined_log(result.log);

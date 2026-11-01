@@ -84,7 +84,7 @@ ArmReading run_arm(const std::string &name, const std::string &preview, const st
             std::exit(2);
         }
         const mmdm::Quat turn = mmdm::quat_from_axis_angle(mmdm::Vec3{0.0f, 0.0f, 1.0f}, 0.35f);
-        mmdm::InteractionContext ctx;
+        mmdm::InteractionContext ctx(session);
         ctx.scene = &session.scene_for_write_back();
         ctx.active_model = 0;
         ctx.frame = frame;

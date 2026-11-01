@@ -827,7 +827,7 @@ void copy_the_records_the_call_left(mmdm::gui::AppSession &session, const mmdm::
 bool run_the_script_through_the_window(mmdm::gui::MainWindow &window, const WindowScriptRequest &args, bool headless,
                                        ProgressInstrument &instrument, std::size_t *calls_made, ScriptArmReport *arm) {
     ScriptArmReport report;
-    mmdm::gui::WindowSessionAccess binding(&window.session(), &window, mmdm::gui::has_a_real_window(),
+    mmdm::gui::WindowSessionAccess binding(window.session(), &window, mmdm::gui::has_a_real_window(),
                                            std::string("script_entry"));
     window.sync_viewport_size();
     std::printf("[INFO] gui window probe: the input of this run is one Python FILE (--script %s), run on this "
@@ -953,7 +953,7 @@ void say_one_call(const mmdm::gui::AppOutcome &outcome) {
 //  于是它由"装模型"那一次之后装，装的地方只有一处（会话里模型落进场景的那一处），这里既不装也不丢。
 int open_the_session_the_parameters_name(mmdm::gui::MainWindow &window, const WindowScriptRequest &args) {
     const mmdm::gui::TimelineRequest &request = args.session_request;
-    mmdm::gui::WindowSessionAccess binding(&window.session(), &window, mmdm::gui::has_a_real_window(),
+    mmdm::gui::WindowSessionAccess binding(window.session(), &window, mmdm::gui::has_a_real_window(),
                                            std::string("script_entry"));
     const std::string graph_with_no_model = mmdm::gui::graph_has_no_model_to_hang_on(request, args.files.model);
     if (!graph_with_no_model.empty()) {

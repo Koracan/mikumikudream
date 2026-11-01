@@ -153,9 +153,6 @@ def declaration_problems(face, expected=None):
         if entry.get("ways") != ["invoke"]:
             problems.append("%s: it reports the ways %r, and a reading of the window is only ever"
                             " called on the invoke way" % (name, entry.get("ways")))
-        if "window" not in (entry.get("context_requirements") or []):
-            problems.append("%s: it reports the context %r, and it reads the window in front of this"
-                            " session" % (name, entry.get("context_requirements")))
         problems += parameter_problems(name, entry.get("params"), expected[name])
     return problems
 

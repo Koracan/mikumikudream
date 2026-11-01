@@ -28,7 +28,7 @@
 它覆盖"这三条算子在这一版程序里存在、形状如这里写的、两条路给出同一个答复"，以及"做它们不动
 编辑数据与工程文件"。三次真的做出来的读数都取自这一跑自己的答案（data）与盘上的字节。窗口里那条路
 （菜单项 / 视口里那几下鼠标 / 窗口探针那条 op 串）真的走了算子，由 tests/test_59 / test_66 /
-test_126 的逐 op 读数判，而"这几条路落在算子上、并且那件事要一个窗口"由 tests/test_146 读产品
+test_126 的逐 op 读数判，"这几条路落在算子上"由 tests/test_146 读产品
 自报的那张算子表判，这几条判据不互相重复；窗口那条路上相机那几格
 （[NAV] 的 gesture / dx / steps / clamp）只在窗口探针里读得到（会话那一侧没有相机这一格），所以
 它们也留在那几族里。它不判措辞：第二条判的是两句话相等（不判那两句话是什么），第三条读的是格子。
@@ -69,7 +69,6 @@ TMP = tmp_root.tmp_dir("t150-view-state-operators")
 PARAMETER_TABLES = {
     "move_camera": {
         "ways": ["invoke"],
-        "context": ["window", "session"],
         "params": (
             ("gesture", "text", True, ["orbit", "pan", "zoom", "align"]),
             ("dx", "number", False, []),
@@ -79,12 +78,10 @@ PARAMETER_TABLES = {
     },
     "toggle_panel": {
         "ways": ["invoke"],
-        "context": ["window"],
         "params": (("panel", "text", True, ["viewport", "timeline", "panels", "console"]),),
     },
     "set_language": {
         "ways": ["invoke"],
-        "context": ["window"],
         "params": (("language", "text", True, ["en", "zh"]),),
     },
 }
@@ -131,10 +128,6 @@ def table_problems(faces, expected=None):
         ways = row.get("ways")
         if list(ways or []) != list(want["ways"]):
             problems.append("%s: it reports the ways %r (expected %r)" % (name, ways, want["ways"]))
-        context = row.get("context_requirements")
-        if list(context or []) != list(want["context"]):
-            problems.append("%s: it reports the context requirements %r (expected %r)"
-                            % (name, context, want["context"]))
         got = {}
         for param in row.get("params") or []:
             got[str(param.get("name"))] = param

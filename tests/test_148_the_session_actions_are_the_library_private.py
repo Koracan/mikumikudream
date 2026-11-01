@@ -43,7 +43,7 @@ ALLOWED_FACE = (
         "session_.set_profile(\"witness\");",
         "session_.set_viewport_size(1280, 800);",
         "session_.the_host_starts_the_session_in(\"export\");",
-        "session_.use_the_host(nullptr, \"witness\");",
+        "session_.use_the_surface(\"witness\");",
     )),
     ("readings", (
         "session_.state();",
@@ -64,7 +64,7 @@ ALLOWED_FACE = (
         "session_.last_error();",
     )),
     ("borrow", (
-        "session_.borrow_interaction_context(\"witness\", nullptr);",
+        "session_.borrow_interaction_context(\"witness\");",
     )),
     ("ask", (
         "session_.ask_the_user_for_a_path(mmdm::gui::FileDialogKind::OpenModel);",

@@ -8,7 +8,7 @@
 #include "gui/interface_input_operators.h"
 #include "gui/i18n.h"             // 语言目录与 set_language：换语言只有那一份实现
 #include "gui/screenshot.h"       // capture_screenshot：抓取只有那一份实现
-#include "gui/session_executor.h" // WindowSessionAccess：交互上下文里那一格宿主标记就是它
+#include "gui/session_executor.h" // WindowSessionAccess：这一次调用是哪一张前台在问
 #include "gui/shell.h"            // MainWindow：那个窗口（这一批上 GPU / 几何 / 控件的像素）
 
 #include <QtCore/QCoreApplication>
@@ -113,7 +113,7 @@ std::string the_language_is_not_one_this_window_has(const std::string &label, co
 //   换语言不要真窗口：语言目录住在这个程序里，不在那扇窗口里，所以离屏的那一次窗口探针照样换得动它。
 bool needs_the_window(const std::string &name) { return name != kSetLanguageOperatorName; }
 
-std::string the_windows_own_refusal(const ReadingContext *ctx, const std::string &name, const Params &params) {
+std::string the_windows_own_refusal(const std::string &name, const Params &params) {
     if (!needs_the_window(name)) {
         i18n::Language wanted = i18n::Language::English;
         const std::string code = param_text(params, "language");
@@ -122,11 +122,9 @@ std::string the_windows_own_refusal(const ReadingContext *ctx, const std::string
         }
         return {};
     }
-    if (ctx == nullptr)
-        return std::string(); // 框架那一位已经点过名了
     //  这一族要的是"真的窗口"（抓图 / 读窗口那几格要真像素），于是与"有没有窗口对象"分开问。
-    if (the_window_of(*ctx) == nullptr || !has_a_real_window())
-        return missing_context_reason(kNeedsWindow, name);
+    if (the_window_of_this_call() == nullptr || !has_a_real_window())
+        return missing_window_reason(name);
     if (name == kTheScreenshotOperatorName && param_text(params, "path").empty()) {
         return the_screenshot_needs_a_path(name);
     }
@@ -135,7 +133,7 @@ std::string the_windows_own_refusal(const ReadingContext *ctx, const std::string
 
 OperatorResult run_the_windows_own_action(const std::string &name, const Params &params, ReadingContext &ctx) {
     OperatorResult out;
-    const std::string early = the_windows_own_refusal(&ctx, name, params);
+    const std::string early = the_windows_own_refusal(name, params);
     if (!early.empty()) {
         out.refuse(early);
         return out;
@@ -166,12 +164,10 @@ OperatorResult run_the_windows_own_action(const std::string &name, const Params 
                         ",\"before\":" + json::quote(before) + ",\"changed\":" + (before == after ? "false" : "true") +
                         "}";
         //   换语言改的是这扇窗口，会话自己记下这一次调用（一次调用一行账的唯一判词在窗口那一处数它）。
-        if (ctx.session != nullptr)
-            ctx.session->note_what_this_call_did(kSetLanguageOperatorName, out);
+        ctx.session.note_what_this_call_did(kSetLanguageOperatorName, out);
         return out;
     }
-    WindowSessionAccess *front = static_cast<WindowSessionAccess *>(ctx.host);
-    MainWindow &window = *front->the_window_object();
+    MainWindow &window = *the_window_of_this_call();
     if (name == kTheWindowReadingOperatorName) {
         out.ok = true;
         out.log.assign(1, log_line(LogLevel::Ok, "the window in front of this session is real; ask the viewport for"
@@ -189,9 +185,8 @@ Operator make_the_windows_own_operator(const char *name, const char *summary, st
     Operator op{name, {kWayInvoke, true, OperatorVisibility::Visible}};
     op.summary = summary;
     op.params = std::move(params);
-    op.context_requirements = kNeedsWindow;
-    op.rules_of_the_context = [the_name = std::string(name)](const Params &values, const InteractionContext *context) {
-        return the_windows_own_refusal(context, the_name, values);
+    op.rules_of_the_context = [the_name = std::string(name)](const Params &values, const InteractionContext &) {
+        return the_windows_own_refusal(the_name, values);
     };
     op.reads = [the_name = std::string(name)](const Params &values, ReadingContext &context) {
         return run_the_windows_own_action(the_name, values, context);
@@ -204,31 +199,29 @@ Operator make_the_windows_own_operator(const char *name, const char *summary, st
 
 namespace gui {
 
-MainWindow *the_window_of(const ReadingContext &ctx) {
-    const WindowSessionAccess *front = static_cast<const WindowSessionAccess *>(ctx.host);
-    return front == nullptr ? nullptr : front->the_window_object();
+std::string missing_window_reason(const std::string &operator_name) {
+    return operator_name +
+           ": refusing: this entry needs a window to run in and this call is made by a front end with no window"
+           " layer at all, so nothing was done";
 }
 
-std::string the_window_is_missing(const InteractionContext *ctx, const std::string &name) {
-    if (ctx == nullptr)
-        return std::string(); // 框架那一位已经点过名了
-    if (the_window_of(*ctx) == nullptr)
-        return missing_context_reason(kNeedsWindow, name);
+std::string the_window_is_missing(const std::string &name) {
+    if (the_window_of_this_call() == nullptr)
+        return missing_window_reason(name);
     return std::string();
 }
 
 namespace {
 
-//  界面层那几条共用的那一份声明：要窗口、只走交互那一条路、语义那几格由两条工厂各自决定。
+//  界面层那几条共用的那一份声明：只走交互那一条路、语义那几格由两条工厂各自决定。
 Operator the_window_operator(const char *name, const char *summary, std::vector<OperatorParam> params,
-                             std::function<std::string(const Params &, const InteractionContext *)> refusal) {
+                             std::function<std::string(const Params &, const InteractionContext &)> refusal) {
     Operator op{name, {kWayInvoke, /*answer_carries_data=*/true, OperatorVisibility::Internal}};
     op.summary = summary;
     for (OperatorParam &spec : params) {
         spec.ways = kWayInvoke;
         op.params.push_back(std::move(spec));
     }
-    op.context_requirements = kNeedsWindow;
     op.rules_of_the_context = std::move(refusal);
     return op;
 }
@@ -236,7 +229,7 @@ Operator the_window_operator(const char *name, const char *summary, std::vector<
 }
 
 Operator make_a_window_operator(const char *name, const char *summary, std::vector<OperatorParam> params,
-                                std::function<std::string(const Params &, const InteractionContext *)> refusal,
+                                std::function<std::string(const Params &, const InteractionContext &)> refusal,
                                 std::function<OperatorResult(const Params &, InteractionContext &)> invoke) {
     Operator op = the_window_operator(name, summary, std::move(params), std::move(refusal));
     op.does = std::move(invoke);
@@ -244,7 +237,7 @@ Operator make_a_window_operator(const char *name, const char *summary, std::vect
 }
 
 Operator make_a_window_reading(const char *name, const char *summary, std::vector<OperatorParam> params,
-                               std::function<std::string(const Params &, const InteractionContext *)> refusal,
+                               std::function<std::string(const Params &, const InteractionContext &)> refusal,
                                std::function<OperatorResult(const Params &, ReadingContext &)> answer) {
     Operator op = the_window_operator(name, summary, std::move(params), std::move(refusal));
     op.reads = std::move(answer);

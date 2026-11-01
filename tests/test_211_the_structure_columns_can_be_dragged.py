@@ -402,8 +402,6 @@ class TheOperatorFaceTest(unittest.TestCase):
         self.assertIs(entry.get("readonly"), True,
                       "%r is declared as changing the session, and every one of its three cells is this"
                       " window's own layout" % (COLUMNS_OPERATOR,))
-        self.assertIn("window", entry.get("context_requirements") or [],
-                      "%r does not declare that it needs a window" % (COLUMNS_OPERATOR,))
 
 
 if __name__ == "__main__":

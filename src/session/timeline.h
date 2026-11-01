@@ -504,7 +504,8 @@ struct CameraTrackInstall {
     std::size_t morph_keys_left_out = 0;
 };
 
-class TimelineSession {
+//  时间线是一次会话的编辑状态那一半：它也是一份会话，于是库内那些要一张借条的地方就从它借。
+class TimelineSession : public mmdm::Session {
   public:
     TimelineSession();
     ~TimelineSession();

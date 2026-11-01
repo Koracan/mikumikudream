@@ -12,9 +12,8 @@ mmdm::UiAskAnswer no_view_layer(const char *entry) {
 
 }
 
-void HostSessionAccess::borrow_interaction_context(const std::string &operator_name,
-                                                   mmdm::InteractionContext *context) {
-    session_.borrow_interaction_context(operator_name, context);
+mmdm::InteractionContext &HostSessionAccess::borrow_interaction_context(const std::string &operator_name) {
+    return session_.borrow_interaction_context(operator_name);
 }
 
 void HostSessionAccess::begin_an_edit_gesture(const std::string &operator_name) {

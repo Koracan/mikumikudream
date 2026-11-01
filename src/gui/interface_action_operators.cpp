@@ -31,8 +31,8 @@ std::string the_play_ticks(const Params &values, const std::string &name, int *t
     return std::string();
 }
 
-std::string the_action_refusal(const std::string &name, const Params &values, const InteractionContext *ctx) {
-    if (const std::string missing = the_window_is_missing(ctx, name); !missing.empty())
+std::string the_action_refusal(const std::string &name, const Params &values) {
+    if (const std::string missing = the_window_is_missing(name); !missing.empty())
         return missing;
     if (name == kPlayOperatorName) {
         int ticks = 0;
@@ -184,22 +184,22 @@ std::vector<Operator> interface_action_operators() {
         " calls; the answer says how many bytes of code ran and what it concluded)",
         {OperatorParam{"code", true, "the Python to run, unchanged (the console panel keeps the namespace)", "",
                        ParamType::Text}},
-        [the_name = std::string(kConsoleOperatorName)](const Params &values, const InteractionContext *context) {
-            return the_action_refusal(the_name, values, context);
+        [the_name = std::string(kConsoleOperatorName)](const Params &values, const InteractionContext &) {
+            return the_action_refusal(the_name, values);
         },
         [the_name = std::string(kConsoleOperatorName)](const Params &values, InteractionContext &context) {
-            return run_the_console(*the_window_of(context), values, the_name);
+            return run_the_console(*the_window_of_this_call(), values, the_name);
         }));
     ops.push_back(make_a_window_operator(
         kCloseWindowOperatorName,
         "close this window through its own exit flow (unsaved changes are asked about; the answer says"
         " whether the window closed)",
         {},
-        [the_name = std::string(kCloseWindowOperatorName)](const Params &values, const InteractionContext *context) {
-            return the_action_refusal(the_name, values, context);
+        [the_name = std::string(kCloseWindowOperatorName)](const Params &values, const InteractionContext &) {
+            return the_action_refusal(the_name, values);
         },
         [the_name = std::string(kCloseWindowOperatorName)](const Params &, InteractionContext &context) {
-            return run_the_close_window(*the_window_of(context), the_name);
+            return run_the_close_window(*the_window_of_this_call(), the_name);
         }));
     ops.push_back(make_a_window_operator(
         kPlayOperatorName,
@@ -209,22 +209,22 @@ std::vector<Operator> interface_action_operators() {
                        "how many ticks to advance (a positive whole number: zero ticks"
                        " advance nothing and are refused)",
                        "", ParamType::Integer}},
-        [the_name = std::string(kPlayOperatorName)](const Params &values, const InteractionContext *context) {
-            return the_action_refusal(the_name, values, context);
+        [the_name = std::string(kPlayOperatorName)](const Params &values, const InteractionContext &) {
+            return the_action_refusal(the_name, values);
         },
         [the_name = std::string(kPlayOperatorName)](const Params &values, InteractionContext &context) {
-            return run_the_play(*the_window_of(context), values, the_name);
+            return run_the_play(*the_window_of_this_call(), values, the_name);
         }));
     ops.push_back(make_a_window_operator(
         kPlayPauseOperatorName,
         "start or stop the playback: one cell of the session, written here (the View menu row, the P key and the"
         " timeline's play button all land on this one operator; the play switch writes no edit data)",
         {},
-        [the_name = std::string(kPlayPauseOperatorName)](const Params &values, const InteractionContext *context) {
-            return the_action_refusal(the_name, values, context);
+        [the_name = std::string(kPlayPauseOperatorName)](const Params &values, const InteractionContext &) {
+            return the_action_refusal(the_name, values);
         },
         [the_name = std::string(kPlayPauseOperatorName)](const Params &, InteractionContext &context) {
-            return run_the_play_pause(*the_window_of(context), the_name);
+            return run_the_play_pause(*the_window_of_this_call(), the_name);
         }));
     return ops;
 }

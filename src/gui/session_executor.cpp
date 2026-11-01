@@ -41,6 +41,29 @@ bool has_a_real_window() { return QGuiApplication::platformName() != QString::fr
 
 namespace {
 
+//  这一次调用是哪一张前台在问：只在一条调用跑着的时候成立，没有窗口的前台留下的就是空。
+WindowSessionAccess *g_the_front_end = nullptr;
+
+class TheFrontEndOfThisCall {
+  public:
+    explicit TheFrontEndOfThisCall(WindowSessionAccess *front) : previous_(g_the_front_end) { g_the_front_end = front; }
+    ~TheFrontEndOfThisCall() { g_the_front_end = previous_; }
+    TheFrontEndOfThisCall(const TheFrontEndOfThisCall &) = delete;
+    TheFrontEndOfThisCall &operator=(const TheFrontEndOfThisCall &) = delete;
+
+  private:
+    WindowSessionAccess *previous_ = nullptr;
+};
+
+}
+
+MainWindow *the_window_of_this_call() {
+    WindowSessionAccess *front = g_the_front_end;
+    return front == nullptr ? nullptr : front->the_window_object();
+}
+
+namespace {
+
 std::string about_environment_lines() {
     return std::string("  Qt: build ") + QT_VERSION_STR + " / runtime " + qVersion() +
            " (dynamically linked: an end user can replace the Qt libraries)\n  platform: " +
@@ -532,9 +555,9 @@ AppOutcome run_menu_action(AppSession &session, WindowSessionAccess &binding, co
     return refuse_the_click(session, row, "the menu row " + std::string(row.name) + " declares no landing");
 }
 
-WindowSessionAccess::WindowSessionAccess(AppSession *session, MainWindow *window, bool real_window, std::string surface)
+WindowSessionAccess::WindowSessionAccess(AppSession &session, MainWindow *window, bool real_window, std::string surface)
     : window_(window), real_window_(real_window), session_(session), surface_(std::move(surface)),
-      borrow_(session, as_a_host_marker(), surface_) {}
+      borrow_(session, surface_) {}
 
 namespace {
 
@@ -564,9 +587,7 @@ void tell_the_call_observer(const WindowCallObserver &observer, const std::strin
 //  开一份空工程都是），那时候手里那份撤销栈已经不在，收的时候要问的是"现在这一份"。
 void WindowSessionAccess::begin_an_edit_gesture(const std::string &operator_name) {
     gesture_open_ = false;
-    if (session_ == nullptr)
-        return;
-    mmdm::gui::TimelineSession *timeline = session_->timeline_session();
+    mmdm::gui::TimelineSession *timeline = session_.timeline_session();
     if (timeline == nullptr)
         return;
     timeline->undo_stack().begin_gesture("python: " + operator_name);
@@ -577,7 +598,7 @@ void WindowSessionAccess::end_an_edit_gesture() {
     if (!gesture_open_)
         return;
     gesture_open_ = false;
-    mmdm::gui::TimelineSession *timeline = session_ == nullptr ? nullptr : session_->timeline_session();
+    mmdm::gui::TimelineSession *timeline = session_.timeline_session();
     if (timeline != nullptr)
         timeline->undo_stack().end_gesture();
 }
@@ -625,10 +646,11 @@ mmdm::CallStatus WindowSessionAccess::run_the_operator(const std::string &operat
                                                        mmdm::OperatorResult &out, std::string *problem) {
     //   "最外层"按窗口算，不按实例算：一扇窗口里不止一个 WindowSessionAccess（窗口自己、控制台、控制端口、
     //   探针/脚本），按实例算会让一次用户级调用各自算一次最外层 —— 缝会跑多遍。没有窗口的宿主退回自己的计数器。
+    const TheFrontEndOfThisCall the_caller(this);
     const unsigned depth_before = begin_a_scope(true);
     const bool the_outermost_call = depth_before == 0;
-    const long long carried_before = session_ != nullptr ? session_->carried_evidence().generation : 0;
-    const std::size_t write_back_before = session_ != nullptr ? session_->last_write_back().generation : 0;
+    const long long carried_before = session_.carried_evidence().generation;
+    const std::size_t write_back_before = session_.last_write_back().generation;
     const bool told = the_outermost_call && call_observer_ != nullptr;
     //  “这一次交了没交”要从零量：上一次的那一个不能算在这一次身上。
     if (the_outermost_call && window_ != nullptr)
@@ -652,11 +674,8 @@ mmdm::CallStatus WindowSessionAccess::run_the_operator(const std::string &operat
     return status;
 }
 
-void WindowSessionAccess::borrow_interaction_context(const std::string &operator_name,
-                                                     mmdm::InteractionContext *context) {
-    if (context == nullptr)
-        return;
-    *context = borrow_.borrow(operator_name);
+mmdm::InteractionContext &WindowSessionAccess::borrow_interaction_context(const std::string &operator_name) {
+    return borrow_.borrow(operator_name);
 }
 
 void WindowSessionAccess::set_the_borrowed_surface(const std::string &surface) { borrow_.set_surface(surface); }
@@ -676,13 +695,7 @@ mmdm::ScriptInterpreter &WindowSessionAccess::script_interpreter() {
 mmdm::UiAskAnswer WindowSessionAccess::ask_choice(const std::string &question,
                                                   const std::vector<std::string> &options) {
     mmdm::UiAskAnswer out;
-    AppSession *session = session_;
-    if (session == nullptr) {
-        out.refused = true;
-        out.refusal = mmdm::no_window_refusal("mmdm_gui.ask_choice");
-        return out;
-    }
-    const ChoiceAnswer answer = ask_a_question(question, options, &session->dialogs());
+    const ChoiceAnswer answer = ask_a_question(question, options, &session_.dialogs());
     out.report = answer.report;
     if (!answer.answered) {
         out.refused = true;
@@ -695,12 +708,6 @@ mmdm::UiAskAnswer WindowSessionAccess::ask_choice(const std::string &question,
 
 mmdm::UiAskAnswer WindowSessionAccess::ask_path(const std::string &kind) {
     mmdm::UiAskAnswer out;
-    AppSession *session = session_;
-    if (session == nullptr) {
-        out.refused = true;
-        out.refusal = mmdm::no_window_refusal("mmdm_gui.ask_path");
-        return out;
-    }
     FileDialogKind dialog_kind = FileDialogKind::OpenModel;
     if (!find_file_dialog_kind(kind, &dialog_kind)) {
         out.refused = true;
@@ -708,7 +715,7 @@ mmdm::UiAskAnswer WindowSessionAccess::ask_path(const std::string &kind) {
                       "' (it declares: " + declared_file_dialog_kinds() + "); nothing was done";
         return out;
     }
-    const FileDialogResult answer = session->ask_the_user_for_a_path(dialog_kind);
+    const FileDialogResult answer = session_.ask_the_user_for_a_path(dialog_kind);
     out.report.push_back(answer.report);
     out.report.insert(out.report.end(), answer.notes.begin(), answer.notes.end());
     if (!answer.answered) {
@@ -721,11 +728,8 @@ mmdm::UiAskAnswer WindowSessionAccess::ask_path(const std::string &kind) {
 }
 
 AppOutcome WindowSessionAccess::note(const std::string &code, const mmdm::ScriptReport &report) {
-    AppSession *session = session_;
-    if (session == nullptr)
-        return AppOutcome{};
     const mmdm::ScriptRecordLine line = mmdm::script_record_line(code, report);
-    return session->note_console(line.code, line.verdict, line.judged_yes);
+    return session_.note_console(line.code, line.verdict, line.judged_yes);
 }
 
 }

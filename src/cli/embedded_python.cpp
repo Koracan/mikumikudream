@@ -17,18 +17,14 @@ namespace mmdm {
 
 SessionAccess *g_session_access = nullptr;
 
-mmdm::CallStatus run_the_operator_here(SessionAccess *access, const std::string &operator_name,
+mmdm::CallStatus run_the_operator_here(SessionAccess &access, const std::string &operator_name,
                                        const mmdm::Params &params, mmdm::OperatorResult &out, std::string *problem) {
-    InteractionContext context;
-    InteractionContext *borrowed = access == nullptr ? nullptr : &context;
-    if (access != nullptr)
-        access->borrow_interaction_context(operator_name, &context);
-    return call_operator(operator_name, params, out, Way::Invoke, borrowed, problem);
+    return call_operator(operator_name, params, out, access.borrow_interaction_context(operator_name), problem);
 }
 
 mmdm::CallStatus SessionAccess::run_the_operator(const std::string &operator_name, const mmdm::Params &params,
                                                  mmdm::OperatorResult &out, std::string *problem) {
-    return run_the_operator_here(this, operator_name, params, out, problem);
+    return run_the_operator_here(*this, operator_name, params, out, problem);
 }
 
 void set_session_access(SessionAccess *access) { g_session_access = access; }

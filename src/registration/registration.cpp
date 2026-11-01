@@ -48,8 +48,6 @@ void take_the_declaration(Operator &out, const Operator &part) {
         out.summary = part.summary;
     if (!part.params.empty())
         out.params = part.params;
-    if (part.context_requirements != 0)
-        out.context_requirements = part.context_requirements;
     if (part.rules_of_the_way)
         out.rules_of_the_way = part.rules_of_the_way;
     if (part.rules_of_the_context)
@@ -63,11 +61,6 @@ void check_the_installed_declaration(const Operator &op, std::vector<std::string
     if (op.reads && op.does) {
         problems.push_back(op.name + ": it carries both halves of an answer (one that reads the session and one that"
                                      " changes it), and one name is one operator with one of the two)");
-    }
-    if (op.context_requirements == 0 && (op.declaration.ways & kWayInvoke) != 0) {
-        problems.push_back(op.name + ": it carries the interactive way and declares no context requirement at"
-                                     " all (an entry on that way has to say whether it needs a window, a"
-                                     " session, a constraint graph)");
     }
 }
 
@@ -118,21 +111,6 @@ void compose_the_preflight(Operator &op) {
             }
             return answer;
         };
-    }
-
-    const std::function<std::string(const Params &, const InteractionContext *)> the_operators_own_context =
-        op.rules_of_the_context;
-    if (op.context_requirements != 0 || the_operators_own_context) {
-        const std::function<std::string(const Params &, const InteractionContext *)> the_frameworks =
-            needs_context(op.context_requirements, name);
-        op.preflight.rules_of_the_context =
-            [the_frameworks, the_operators_own_context](const Params &given, const InteractionContext *context) {
-                if (const std::string why = the_frameworks(given, context); !why.empty())
-                    return why;
-                if (the_operators_own_context)
-                    return the_operators_own_context(given, context);
-                return std::string();
-            };
     }
 }
 

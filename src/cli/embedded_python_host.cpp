@@ -157,13 +157,12 @@ std::string pth_file_for(const std::string &home, const std::string &abi) {
     return out;
 }
 
-std::string no_session_refusal_impl(const std::string &what) { return missing_context_reason(kNeedsSession, what); }
-
-std::string no_window_refusal_impl(const std::string &what) { return missing_context_reason(kNeedsWindow, what); }
-
+std::string no_window_refusal_impl(const std::string &what) {
+    return what + ": refusing: this entry needs a window to run in and this front end has no window layer at all, so"
+                  " nothing was done";
 }
 
-std::string no_session_refusal(const std::string &what) { return no_session_refusal_impl(what); }
+}
 
 std::string no_window_refusal(const std::string &what) { return no_window_refusal_impl(what); }
 

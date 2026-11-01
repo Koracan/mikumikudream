@@ -57,23 +57,6 @@ std::vector<std::string> Registry::names() const {
 
 bool add_operator(const Operator &op) { return Registry::instance().add(op); }
 
-std::string missing_context_reason(unsigned requirement, const std::string &operator_name) {
-    switch (requirement) {
-    case kNeedsWindow:
-        return operator_name +
-               ": refusing: this entry needs a window to run in and this call carries no interactive context at all (ctx == nullptr), so nothing was done";
-    case kNeedsSession:
-        return operator_name +
-               ": refusing: the interactive context carries no scene (ctx.scene == nullptr), so there is no session to act on and nothing was done";
-    case kNeedsIkConstraintGraph:
-        return operator_name +
-               ": refusing: the interactive context carries no IK constraint graph (ctx.ik_graph == nullptr), so there is no graph to act on and nothing was done";
-    default:
-        break;
-    }
-    return operator_name + ": refusing: the interactive context is missing something this entry needs";
-}
-
 std::string missing_interface_layer_reason(const std::string &what) {
     return what +
            ": refusing: this front end has no window layer at all (this version composes the interface layer into the front end that links it, and the one asking here does not link it), so the interface layer's own things are not here and nothing was done";
@@ -82,24 +65,6 @@ std::string missing_interface_layer_reason(const std::string &what) {
 std::string not_one_json_object_refusal(const std::string &what) {
     return what +
            ": the text it produced is not one JSON object (this front end builds that text itself, so that is a bug, not a caller error); it is refused rather than handed back as text";
-}
-
-std::function<std::string(const Params &, const InteractionContext *)> needs_context(unsigned requirements,
-                                                                                     const std::string &operator_name) {
-    return [requirements, operator_name](const Params &, const InteractionContext *context) -> std::string {
-        if (requirements == 0)
-            return {};
-        if (context == nullptr)
-            return missing_context_reason(kNeedsWindow, operator_name);
-        if ((requirements & kNeedsSession) != 0 && context->scene == nullptr && context->scene_read == nullptr) {
-            return missing_context_reason(kNeedsSession, operator_name);
-        }
-        if ((requirements & kNeedsIkConstraintGraph) != 0 && context->ik_graph == nullptr &&
-            context->ik_graph_read == nullptr) {
-            return missing_context_reason(kNeedsIkConstraintGraph, operator_name);
-        }
-        return {};
-    };
 }
 
 InteractionContext context_copy_at_frame(const InteractionContext &base, std::int32_t frame) {
@@ -371,6 +336,33 @@ AnswerRefusalInjection answer_refusal_injection() {
     return injected;
 }
 
+void finish_the_answer(const std::string &name, OperatorResult &out) {
+    const std::string silent = silent_answer_injection();
+    if (!silent.empty() && silent == name && !out.ok && !out.refused)
+        out.log.clear();
+    if (!out.ok && !out.refused && out.log.empty()) {
+        out.log.push_back(
+            log_line(LogLevel::Fail, "operator '" + name +
+                                         "' judged no but its answer carries no line at all:"
+                                         " an answer that says nothing is not a verdict (this line is the registry's,"
+                                         " not the operator's)"));
+    }
+    switch (answer_refusal_injection()) {
+    case AnswerRefusalInjection::Drop:
+        out.refused = false;
+        out.refusal.clear();
+        break;
+    case AnswerRefusalInjection::Force:
+        if (!out.ok && !out.refused) {
+            out.refused = true;
+            out.refusal = out.log.empty() ? std::string() : out.log.front();
+        }
+        break;
+    case AnswerRefusalInjection::None:
+        break;
+    }
+}
+
 }
 
 std::string param_way_problem(const std::string &operator_name, const OperatorParam &spec, Way way) {
@@ -389,7 +381,7 @@ std::string param_way_problem(const std::string &operator_name, const OperatorPa
 
 namespace {
 
-CallStatus gate(const std::string &name, const Params &params, Way way, const InteractionContext *context,
+CallStatus gate(const std::string &name, const Params &params, Way way, const InteractionContext *ticket,
                 const Operator **op, std::string *reason) {
     *op = Registry::instance().find(name);
     if (*op == nullptr) {
@@ -414,12 +406,8 @@ CallStatus gate(const std::string &name, const Params &params, Way way, const In
     }
     if (!(*op)->has_an_invoke_answer())
         return CallStatus::NoInvoke;
-    if (context == nullptr) {
-        *reason = missing_context_reason(kNeedsWindow, name);
-        return CallStatus::ContextRefused;
-    }
-    if ((*op)->preflight.rules_of_the_context) {
-        if (const std::string why = (*op)->preflight.rules_of_the_context(params, context); !why.empty()) {
+    if ((*op)->rules_of_the_context) {
+        if (const std::string why = (*op)->rules_of_the_context(params, *ticket); !why.empty()) {
             *reason = why;
             return CallStatus::ContextRefused;
         }
@@ -556,59 +544,41 @@ const std::vector<RefusalDecl> &refusal_decls() {
     return table;
 }
 
-CallStatus call_operator(const std::string &name, const Params &params, OperatorResult &out, Way way,
-                         InteractionContext *context, std::string *problem) {
+CallStatus call_operator(const std::string &name, const Params &params, OperatorResult &out,
+                         InteractionContext &context, std::string *problem) {
     if (problem != nullptr)
         problem->clear();
     const Operator *op = nullptr;
     std::string reason;
-    const CallStatus status = gate(name, params, way, context, &op, &reason);
+    const CallStatus status = gate(name, params, Way::Invoke, &context, &op, &reason);
     if (status != CallStatus::Ran) {
         out.refuse(reason);
         if (problem != nullptr)
             *problem = reason;
         return status;
     }
-    if (way == Way::Invoke) {
-        //  带着会改会话的那一半，就把借条上多出来的那一层交给它；只带只看的那一半，它连那一层的名字都没有。
-        out = op->does ? op->does(params, *context) : op->reads(params, *context);
-    } else {
-        out = op->execute(params);
-    }
-    const std::string silent = silent_answer_injection();
-    if (!silent.empty() && silent == name && !out.ok && !out.refused)
-        out.log.clear();
-    if (!out.ok && !out.refused && out.log.empty()) {
-        out.log.push_back(
-            log_line(LogLevel::Fail, "operator '" + name +
-                                         "' judged no but its answer carries no line at all:"
-                                         " an answer that says nothing is not a verdict (this line is the registry's,"
-                                         " not the operator's)"));
-    }
-    switch (answer_refusal_injection()) {
-    case AnswerRefusalInjection::Drop:
-        out.refused = false;
-        out.refusal.clear();
-        break;
-    case AnswerRefusalInjection::Force:
-        if (!out.ok && !out.refused) {
-            out.refused = true;
-            out.refusal = out.log.empty() ? std::string() : out.log.front();
-        }
-        break;
-    case AnswerRefusalInjection::None:
-        break;
-    }
+    //  带着会改会话的那一半，就把借条上多出来的那一层交给它；只带只看的那一半，它连那一层的名字都没有。
+    out = op->does ? op->does(params, context) : op->reads(params, context);
+    finish_the_answer(name, out);
     return CallStatus::Ran;
 }
 
-std::string poll_operator(const std::string &name, const Params &params, Way way, const InteractionContext *context) {
+CallStatus call_the_headless_operator(const std::string &name, const Params &params, OperatorResult &out,
+                                      std::string *problem) {
+    if (problem != nullptr)
+        problem->clear();
     const Operator *op = nullptr;
     std::string reason;
-    const CallStatus status = gate(name, params, way, context, &op, &reason);
-    if (status == CallStatus::Ran || status == CallStatus::NoExecute || status == CallStatus::NoInvoke)
-        return {};
-    return reason;
+    const CallStatus status = gate(name, params, Way::Execute, nullptr, &op, &reason);
+    if (status != CallStatus::Ran) {
+        out.refuse(reason);
+        if (problem != nullptr)
+            *problem = reason;
+        return status;
+    }
+    out = op->execute(params);
+    finish_the_answer(name, out);
+    return CallStatus::Ran;
 }
 
 }

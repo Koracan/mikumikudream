@@ -72,15 +72,14 @@ const char kModuleDoc[] = "mmdm: headless access to MikuMikuDream operators.\n"
                           "    InvalidParamsError   (KeyError)     validate_params refused the call\n"
                           "                            (unknown --param / missing required one; rc=2)\n"
                           "    UnknownOperatorError (KeyError)     no operator has that name (rc=2)\n"
-                          "    ContextRefusedError  (RuntimeError) the operator's own poll says this context\n"
-                          "                            cannot run it: no window / no session / no IK\n"
-                          "                            constraint graph (rc=2), or the run itself\n"
+                          "    ContextRefusedError  (RuntimeError) the operator's own rule refused this\n"
+                          "                            call before anything ran (rc=2), or the run itself\n"
                           "                            refused: it ran and its answer says nothing was done\n"
                           "invoke_operator(name, **params) -> dict\n"
                           "  Runs the INTERACTIVE entry of an operator on this front end's context:\n"
                           "  the execution path is a parameter of the call (invoke here, execute\n"
-                          "  otherwise) and the operator's own poll is asked BEFORE anything runs. A\n"
-                          "  poll that says no comes back as ContextRefusedError (rc=2) with the\n"
+                          "  otherwise) and the operator's own rule is asked BEFORE anything runs. A\n"
+                          "  rule that says no comes back as ContextRefusedError (rc=2) with the\n"
                           "  operator's one named reason, and nothing is executed. The same class and\n"
                           "  the same code come back when the run itself refused: it ran, its own answer\n"
                           "  says nothing was done, and str(exc) is that answer's one named line.\n";
@@ -96,11 +95,11 @@ const char kRefusalTypes[] =
     "\n"
     "\n"
     "class ContextRefusedError(RuntimeError):\n"
-    "    \"\"\"The operator's own poll says this call cannot run in this context.\n"
+    "    \"\"\"The operator's own rule refused this call before it ran.\n"
     "\n"
     "    Same exit_code (2) and the same bare text as the other refusals; a\n"
-    "    separate name because what is missing is the CONTEXT (no window / no\n"
-    "    session / no IK constraint graph), not a flag.\n"
+    "    separate name because it is the operator's own judgement, not a bad\n"
+    "    parameter and not an unknown name.\n"
     "\n"
     "    The same class and the same code also carry the other way a call is\n"
     "    refused: it ran, and its own answer says nothing was done (the refusal\n"
@@ -393,7 +392,7 @@ PyObject *run_operator_from_python(PyObject *args, PyObject *kwargs) {
 
     OperatorResult result;
     std::string problem;
-    switch (const CallStatus status = call_operator(name, params, result, Way::Execute, nullptr, &problem); status) {
+    switch (const CallStatus status = call_the_headless_operator(name, params, result, &problem); status) {
     case CallStatus::UnknownOperator:
         raise_refusal(g_unknown_operator_error, name, result);
         return nullptr;
@@ -450,10 +449,21 @@ PyObject *py_invoke_operator(PyObject *, PyObject *args, PyObject *kwargs) {
     //  一次调用改不改会话，由这一条算子的那一半说：不是只读的那一条，这一次调用要开一层撤销手势。
     const bool writes_edits = the_operator != nullptr && !the_operator->readonly();
     CallStatus status = CallStatus::Ran;
+    if (g_session_access == nullptr) {
+        if (the_operator == nullptr) {
+            result.refuse("unknown operator: " + std::string(name));
+            raise_refusal(g_unknown_operator_error, name, result);
+            return nullptr;
+        }
+        PyErr_Format(g_context_refused_error,
+                     "operator '%s': refusing: this front end holds no session at all, and an operator is a"
+                     " session's operation; nothing was done",
+                     name);
+        return nullptr;
+    }
     {
         const TheEditGesture gesture(writes_edits ? g_session_access : nullptr, name);
-        status = g_session_access != nullptr ? g_session_access->run_the_operator(name, params, result, &problem)
-                                             : run_the_operator_here(nullptr, name, params, result, &problem);
+        status = g_session_access->run_the_operator(name, params, result, &problem);
     }
     switch (status) {
     case CallStatus::UnknownOperator:

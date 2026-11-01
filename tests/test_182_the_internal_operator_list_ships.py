@@ -65,11 +65,8 @@ def parameter(name, required, kind, values, help_text, ways):
             "values": list(values), "type": kind}
 
 
-def operator(name, summary, visible, ways, parameters, readonly, requires_context=False,
-             context_requirements=()):
+def operator(name, summary, visible, ways, parameters, readonly):
     return {"name": name, "summary": summary, "visible": visible, "ways": list(ways),
-            "requires_context": requires_context,
-            "context_requirements": list(context_requirements),
             "readonly": readonly, "answer_carries_data": False, "params": parameters}
 
 
@@ -106,7 +103,7 @@ def fixture_payload():
                      True, ["invoke"],
                      [parameter("count", True, "integer", [],
                                 "how many steps this one takes", ["invoke"])],
-                     False, requires_context=True, context_requirements=["session"]),
+                     False),
             operator("internal_alpha", "the internal operator that only reads a number", False,
                      ["execute"],
                      [parameter("row", True, "integer", [],
@@ -116,7 +113,7 @@ def fixture_payload():
                      ["invoke"],
                      [parameter("mode", False, "text", ["fast", "slow"],
                                 "how the action is paced", ["invoke"])],
-                     False, requires_context=True, context_requirements=["window"]),
+                     False),
             operator("internal_delta", "the internal operator that takes nothing at all", False,
                      ["execute"], [], True),
         ],
