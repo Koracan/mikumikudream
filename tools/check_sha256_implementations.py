@@ -51,31 +51,6 @@ ALWAYS_ALLOWED = {
 #: 这些**不是**"别的地方的实现"，而是**别的东西**（内存里的数、当场构造的 payload、别的解释器上的一行脚本）。
 EXEMPTIONS = [
     dict(
-        path="tests/test_193_the_ik_graph_comes_from_the_model.py",
-        count=1,
-        reason="inside the script this module hands to the session: it rewrites one line of a saved project's"
-               " constraint-graph blob and then has to keep that blob's recorded sha256 **consistent with the"
-               " bytes it just wrote**. It digests the file's own payload (the project's blob carrier), not a"
-               " second implementation of the product's digest.",
-    ),
-    dict(
-        path="tests/test_08_manifest.py",
-        count=2,
-        reason="the algorithmic correctness of the C++ implementations: both hash payloads constructed **on the spot** (bytes(range(256)) * n, and "
-               "the chunk stream of sha256_of itself), used to check the manifest recipe; they are not the digest of any **recorded file**.",
-    ),
-    dict(
-        path="tests/test_14_viewport.py",
-        count=1,
-        reason="the digest of the **in-memory vertex buffer** (interleaved float32 x6) (vertex_sha256): there is no file-bytes object here, "
-               "hashing the bytes is just hashing that string of numbers in memory.",
-    ),
-    dict(
-        path="tests/test_34_session_camera.py",
-        count=1,
-        reason="the digest of the **viewport / projection matrices** (memory bytes) -- the currency of the viewport == picking criterion.",
-    ),
-    dict(
         path="tests/run_all_plan.py",
         count=1,
         reason="the digest of a **declared** block partition (the module name and the declared shape), built on the spot in memory: it is not"
