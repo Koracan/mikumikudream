@@ -45,22 +45,28 @@ OUT_OF_REACH = "src"
 
 
 def scan_tree(root):
-    """根下的点目录记的是过程记录，整棵跳过不扫；含 NUL 的是二进制，不是文本"""
+    """根下的点目录记的是过程记录，整棵跳过不扫；含 NUL 的是二进制，不是文本。
+
+    -> (读过的, 跳过的, 不在射程的, 二进制的)：四份去处合起来必须是 git 里那一整份清单，
+    于是"悄悄漏掉一份文件"没有第五种下落可藏。
+    """
     if root not in _SCANS:
-        read_files, skipped = [], []
+        read_files, skipped, out_of_reach, binary = [], [], [], []
         for rel in tracked_files(root):
             head, _sep, rest = rel.partition("/")
             if rest and head.startswith("."):
                 skipped.append(rel)
                 continue
             if rel.startswith(OUT_OF_REACH + "/"):
+                out_of_reach.append(rel)
                 continue
             with open(os.path.join(root, rel), "rb") as handle:
                 blob = handle.read()
             if b"\0" in blob:
+                binary.append(rel)
                 continue
             read_files.append((rel, blob.decode("utf-8", "replace")))
-        _SCANS[root] = (read_files, skipped)
+        _SCANS[root] = (read_files, skipped, out_of_reach, binary)
     return _SCANS[root]
 
 
@@ -72,7 +78,7 @@ def history_marker_hits(text):
 
 def history_pointer_offenders(files=None, root=ROOT):
     if files is None:
-        files, _skipped = scan_tree(root)
+        files, _skipped, _out_of_reach, _binary = scan_tree(root)
     offenders = []
     for rel, text in files:
         if rel.replace(os.sep, "/") in MARKER_EXEMPT_FILES:
@@ -91,9 +97,8 @@ class NoTrackedTextFileNamesWhereTheHistoryLivesTest(unittest.TestCase):
                          "still points at the history directory:\n" + "\n".join(offenders))
 
     def test_the_scan_covered_the_whole_tree(self):
-        files, skipped = scan_tree(ROOT)
-        self.assertGreater(len(files), 1000,
-                           "only %d tracked text files were read: the scanner missed whole directories" % len(files))
+        files, skipped, out_of_reach, binary = scan_tree(ROOT)
+        tracked = set(tracked_files(ROOT))
         self.assertGreater(len(skipped), 0,
                            "nothing under a root dot directory was skipped: the notes there record the machine "
                            "they ran on and are not product text")
@@ -109,6 +114,21 @@ class NoTrackedTextFileNamesWhereTheHistoryLivesTest(unittest.TestCase):
         self.assertEqual(inside, [],
                          "these files under %r were read: a judgement does not open the source)"
                          % OUT_OF_REACH)
+        # 每一份被跟踪的文件只有四种去处：读过的、跳过的、不在射程的、二进制的。没有第五种，于是"悄悄漏掉一份"
+        # 也红；"整个目录没走到"由上面逐目录那一段点名。用文件数下界判它，是拿一个会随树生长的数说同一件事。
+        opened = set(rel.split("/", 1)[0] for rel in scanned | set(binary))
+        tops = sorted(set(rel.split("/", 1)[0] for rel in tracked if "/" in rel))
+        for top in tops:
+            if top.startswith(".") or top == OUT_OF_REACH:
+                continue
+            self.assertIn(top, opened,
+                          "nothing under %s/ was opened: the scanner missed a whole directory (skipped means"
+                          " only the root dot directories)" % top)
+        landed = scanned | set(skipped) | set(out_of_reach) | set(binary)
+        dropped = sorted(tracked - landed)
+        self.assertEqual(dropped, [],
+                         "these tracked files landed in none of the four places the scanner knows -- it dropped"
+                         " them silently: %s" % dropped)
 
 
 if __name__ == "__main__":

@@ -22,6 +22,50 @@ import run_all_harness as harness  # noqa: E402
 PYTHON = sys.executable
 RUN_ALL = os.path.join(HERE, "run_all.py")
 
+#: import 不进来的模块在 --list 里只有一行 unittest.loader._FailedTest 占位：它算 runner 数进去的一个 case。
+PLACEHOLDER_MODULE = "unittest.loader"
+
+
+def parse_listing(stdout, files):
+    """--list 的机读面逐行读回来：每一行是一个 case id，行尾括号里是它的模块。
+    -> (runner 自报的 case 数, 列出来的模块, 行数, 占位行数)"""
+    reported = None
+    modules, rows, placeholders = set(), 0, 0
+    for line in stdout.splitlines():
+        if line.startswith("[INFO] "):
+            if " cases (tier=" in line:
+                reported = int(line.split()[1])
+            continue
+        if not line.strip():
+            continue
+        rows += 1
+        if " (" not in line:
+            raise AssertionError("this listed line does not name a module: %s" % line)
+        tail = line.split(" (", 1)[1]
+        if tail.startswith(PLACEHOLDER_MODULE + "."):
+            placeholders += 1
+            continue
+        name = tail.split(".", 1)[0]
+        if name not in files:
+            raise AssertionError("this listed line names %r, which is not a module under tests/: %s" % (name, line))
+        modules.add(name)
+    return reported, modules, rows, placeholders
+
+
+def count_problems(reported, rows, held, placeholders):
+    """自报的 case 数与它自己列出来的行同一源：自报数 == 行数，自报数 == 列出来的模块各自的 case 数之和
+    + 占位行数。两条都要，因为"模块自己有零个用例"不算一档 --list 会印出来的东西。"""
+    if reported is None:
+        return ["--list printed no [INFO] <n> cases line: the runner did not say how many cases it counted"]
+    problems = []
+    if reported != rows:
+        problems.append("--list reports %d case(s) but printed %d case id line(s)" % (reported, rows))
+    if reported != held + placeholders:
+        problems.append("--list reports %d case(s) but the listed modules hold %d case(s) and %d placeholder"
+                        " line(s) hold the rest" % (reported, held, placeholders))
+    return problems
+
+
 HEAVY_ENTRY = ("FULL_TIER_ONLY = {}", 'FULL_TIER_ONLY = {\n'
                '    "test_zzz_heavy": "a heavy module in the fixture: it has to be named as moved out of the fast tier",\n}')
 
@@ -127,31 +171,18 @@ class ThreeTiersCoverEverythingTest(unittest.TestCase):
         return table
 
     def listed(self, tier, files):
-        """import 不进来的模块在 --list 里只留一行 _FailedTest（括号里是 unittest.loader 的路径），不算模块"""
         proc = subprocess.run([PYTHON, RUN_ALL, "--list", "--tier", tier], cwd=harness.ROOT,
                               capture_output=True, text=True, encoding="utf-8", errors="replace",
                               timeout=900)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        reported = None
-        modules = set()
-        for line in proc.stdout.splitlines():
-            if line.startswith("[INFO] "):
-                if " cases (tier=" in line:
-                    reported = int(line.split()[1])
-                continue
-            if not line.strip():
-                continue
-            self.assertIn(" (", line, "this listed line does not name a module: %s" % line)
-            name = line.split(" (", 1)[1].split(".", 1)[0]
-            if name in files:
-                modules.add(name)
-        self.assertIsNotNone(reported, "no [INFO] count line in --list: %s" % proc.stdout)
-        return reported, modules
+        return parse_listing(proc.stdout, files)
 
     def test_the_three_tiers_cover_the_whole_tests_directory_both_ways(self):
         files = set(run_all.module_names("test_*.py"))
         discovered = self.discovered()
-        unimportable = sorted(files - set(discovered))
+        # 这一趟没 discovery 到的模块：自己不带用例的辅助模块与 import 不进来的模块都在这里。
+        # 它们各自在 --list 里留下什么由下面 count_problems 读行数判，不在这里按个数"原谅"。
+        not_discovered = sorted(files - set(discovered))
         full = set(run_all.FULL_TIER_ONLY)
         self_test = set(run_all.SELF_TEST_ONLY)
         self.assertEqual(sorted(full & self_test), [], "the two registries must not intersect")
@@ -166,24 +197,51 @@ class ThreeTiersCoverEverythingTest(unittest.TestCase):
         }
         union = set()
         for tier in ("fast", "full", "self-test"):
-            reported, modules = self.listed(tier, files)
-            want = expected[tier] - set(unimportable)
+            reported, modules, rows, placeholders = self.listed(tier, files)
+            want = expected[tier] - set(not_discovered)
             self.assertEqual(sorted(modules - want), [],
                              "%s tier collects modules no registry puts there: %s" % (tier, sorted(modules - want)))
             self.assertEqual(sorted(want - modules), [],
                              "%s tier does not collect modules it is supposed to (this environment imported"
                              " %d of %d modules; the rest are excused): %s"
                              % (tier, len(discovered), len(files), sorted(want - modules)))
-            excused = sum(1 for name in unimportable if name in expected[tier])
+            self.assertEqual(sorted(set(modules) - set(discovered)), [],
+                             "%s tier lists %s, which this process could not discover: their case counts are unknown"
+                             % (tier, sorted(set(modules) - set(discovered))))
             held = sum(discovered[name] for name in sorted(modules))
-            self.assertEqual(reported, held + excused,
-                             "%s tier: --list reports %s cases but the listed modules hold %d (%d excused)"
-                             % (tier, reported, held, excused))
+            problems = count_problems(reported, rows, held, placeholders)
+            self.assertEqual(problems, [],
+                             "%s tier: the case count --list reported and the lines it printed come from one "
+                             "source and have to agree" % tier)
             union |= modules
         self.assertEqual(sorted(union - files), [],
                          "a tier collects modules outside tests/: %s" % sorted(union - files))
-        self.assertEqual(sorted(files - set(unimportable) - union), [],
-                         "modules outside every tier: %s" % sorted(files - set(unimportable) - union))
+        self.assertEqual(sorted(files - set(not_discovered) - union), [],
+                         "modules outside every tier: %s" % sorted(files - set(not_discovered) - union))
+
+    def test_the_count_judge_reads_a_placeholder_line_as_the_one_case_it_counts(self):
+        """占位行是 runner 数进去的一个 case：三条自报数与 2 + 1 对得上，所以这一份读数是绿的"""
+        stdout = """[INFO] 3 cases (tier=fast; 2 modules)
+test_a (test_aaa_light.Light.test_a)
+test_b (test_aaa_light.Light.test_b)
+test_zzz_unimportable (unittest.loader._FailedTest.test_zzz_unimportable)
+"""
+        reported, modules, rows, placeholders = parse_listing(stdout, {"test_aaa_light"})
+        self.assertEqual(sorted(modules), ["test_aaa_light"], "the placeholder line is not a module")
+        self.assertEqual((reported, rows, placeholders), (3, 3, 1))
+        self.assertEqual(count_problems(reported, rows, 2, placeholders), [],
+                         "two cases in the listed module plus the one placeholder line is what the runner counted")
+
+    def test_the_count_judge_goes_red_when_the_count_names_a_line_it_did_not_print(self):
+        """自报数比印出来的行多一行：计数与行不再是同一源（那两个数各自点名）"""
+        stdout = """[INFO] 3 cases (tier=fast; 1 module)
+test_a (test_aaa_light.Light.test_a)
+test_b (test_aaa_light.Light.test_b)
+"""
+        reported, _modules, rows, placeholders = parse_listing(stdout, {"test_aaa_light"})
+        problems = count_problems(reported, rows, 2, placeholders)
+        self.assertTrue(problems, "a --list that counted one case more than it printed went green")
+        self.assertEqual(len(problems), 2, "both invariants are broken by that reading: %s" % problems)
 
     # 原来还判过 --list 印出的两句 bucket 话术及其先后（test_the_fast_tier_reports_the_full_and_self_test_buckets_in_order）
     # 与 self-test --list 不印它（test_the_self_test_list_reports_no_buckets）。那是 runner 的 stdout 散文；
