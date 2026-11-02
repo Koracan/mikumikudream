@@ -2,6 +2,7 @@
 #include "core/env.h"
 
 #include "gui/i18n.h"
+#include "gui/interface_input_operators.h"
 #include "gui/interface_layer_operators.h"
 #include "gui/parameter_text.h"
 #include "gui/keymap.h"
@@ -65,6 +66,14 @@ namespace gui {
 namespace {
 
 constexpr int kExportPumpMillis = 5;
+
+struct TheKeyIsBeingDelivered {
+    explicit TheKeyIsBeingDelivered(bool &the_flag) : flag(the_flag) { flag = true; }
+    ~TheKeyIsBeingDelivered() { flag = false; }
+    TheKeyIsBeingDelivered(const TheKeyIsBeingDelivered &) = delete;
+    TheKeyIsBeingDelivered &operator=(const TheKeyIsBeingDelivered &) = delete;
+    bool &flag;
+};
 
 QString export_stage_label(const mmdm::session::AppExportProgress &event) {
     QString label;
@@ -325,6 +334,9 @@ MainWindow::MainWindow(QWidget *parent)
     });
     viewport->set_view_navigation_callback(
         [this](const session::ViewNavigationEvent &event) { return this->navigate_view(event); });
+    //  真实的指针输入：控件交出来一次，窗口就开一次调用（与探针驱动控件的是同一批算子）。
+    viewport->set_pointer_callback(
+        [this](const session::ViewNavigationEvent &event) { this->the_pointer_arrived(event); });
     viewport->set_handle_provider([this]() { return session_.gizmo().drawn_handles(the_viewport_site()); });
     viewport->set_gizmo_mouse_delivery(QGuiApplication::platformName() == QString::fromUtf8("offscreen")
                                            ? Viewport::GizmoMouseDelivery::Direct
@@ -738,6 +750,15 @@ void MainWindow::the_key_arrived(QKeyEvent *event) {
         GestureKey which = GestureKey::Translate;
         const bool the_row_is_a_gesture_here =
             row != nullptr && the_row_is_a_gesture_key(*row, &which) && viewport_ != nullptr;
+        if (the_row_is_a_gesture_here && !the_door_delivers_this_key_) {
+            //  真实的一次按键就是一次调用：它落到视口那条按键算子上，那一次调用再把这一下交回这条入口，
+            //  于是手按的与探针驱动的是同一串调用，下面那一份读数就是这一下的读数。
+            mmdm::Params params;
+            params["key"] = row->key;
+            last_key_delivery_ = KeyDelivery{}; // 这一次调用没把键交回来时，这一下就没有被谁接住
+            run_the_session_operator(kViewportKeyOperatorName, params, std::string("mmdm_viewport"));
+            return;
+        }
         if (the_row_is_a_gesture_here) {
             delivery.the_keymap_was_consulted = true;
             delivery.command = key_combination_text(*row);
@@ -788,6 +809,11 @@ MainWindow::KeyDelivery MainWindow::deliver_the_key(int key, Qt::KeyboardModifie
     delivery.taken_by_the_focus_widget = !delivery.reached_the_window;
     last_key_delivery_ = delivery;
     return delivery;
+}
+
+void MainWindow::hand_the_key_to(QWidget &widget, QKeyEvent &event) {
+    const TheKeyIsBeingDelivered delivering(the_door_delivers_this_key_);
+    QCoreApplication::sendEvent(&widget, &event);
 }
 
 ViewportSite MainWindow::the_viewport_site() const {
@@ -913,17 +939,14 @@ void MainWindow::the_viewport_pixels_moved() {
     resyncing_pixels_ = false;
 }
 
+void MainWindow::the_pointer_arrived(const session::ViewNavigationEvent &event) {
+    const ThePointerCall call = the_pointer_call_of(event);
+    run_the_session_operator(call.name, call.params, std::string("mmdm_viewport"));
+}
+
 void MainWindow::the_pointer_outcome_arrived(const session::GizmoOpResult &result) {
     const std::string command = "pointer_" + (result.kind.empty() ? std::string("event") : result.kind);
     last_outcome_ = session_.note_gizmo_outcome(result, command, "mmdm_viewport");
-    if (result.kind == "move") {
-        //   拖动的一个显示帧就是一拍：求值（候选姿态）已经由那一步做完，这里只剩装配与交接——常驻那一份
-        //   装配、一次蒙皮、一次交接，然后由视口把它传上去画出来。拖动里没有新键，所以没有落笔那几件事。
-        refresh_panels();
-        write_the_session_status_line();
-        hand_over_the_beat();
-        return;
-    }
     apply_outcome(last_outcome_);
 }
 

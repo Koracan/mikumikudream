@@ -79,6 +79,14 @@ RenderCoreWire wire_between(float from_x, float from_y, float to_x, float to_y, 
     return wire;
 }
 
+struct TheCallIsDelivering {
+    explicit TheCallIsDelivering(bool &the_flag) : flag(the_flag) { flag = true; }
+    ~TheCallIsDelivering() { flag = false; }
+    TheCallIsDelivering(const TheCallIsDelivering &) = delete;
+    TheCallIsDelivering &operator=(const TheCallIsDelivering &) = delete;
+    bool &flag;
+};
+
 QRhiWidget::Api widget_api(RhiBackend backend) {
     switch (backend) {
     case RhiBackend::Direct3D12:
@@ -447,6 +455,7 @@ void Viewport::deliver_gizmo_mouse(QEvent::Type type, float x, float y, bool pre
     const Qt::MouseButton button = (type == QEvent::MouseMove) ? Qt::NoButton : Qt::LeftButton;
     const Qt::MouseButtons buttons = pressed ? Qt::LeftButton : Qt::NoButton;
     QMouseEvent event(type, local, global, button, buttons, ctrl ? Qt::ControlModifier : Qt::NoModifier);
+    const TheCallIsDelivering delivering(the_call_is_delivering_);
     if (gizmo_delivery_ == GizmoMouseDelivery::QtEvent) {
         const int before = gizmo_events_.events;
         QCoreApplication::sendEvent(this, &event);
@@ -506,7 +515,26 @@ Qt::MouseButton qt_button_of(session::ViewPointerButton button) {
     return Qt::NoButton;
 }
 
+session::ViewNavigationEvent the_pointer_event(const QPointF &local, session::ViewPointerPhase phase,
+                                               session::ViewPointerButton button, Qt::KeyboardModifiers modifiers) {
+    session::ViewNavigationEvent input;
+    input.phase = phase;
+    input.button = button;
+    input.shift = (modifiers & Qt::ShiftModifier) != 0;
+    input.ctrl = (modifiers & Qt::ControlModifier) != 0;
+    input.x = static_cast<float>(local.x());
+    input.y = static_cast<float>(local.y());
+    return input;
+}
+
 } // namespace
+
+bool Viewport::a_drag_is_under_way() const { return nav_dragging_ || (gizmo_ != nullptr && gizmo_->dragging()); }
+
+void Viewport::hand_the_pointer_over(const session::ViewNavigationEvent &input) {
+    if (pointer_arrived_)
+        pointer_arrived_(input);
+}
 
 bool Viewport::deliver_view_navigation(const session::ViewNavigationEvent &input) {
     view_nav_events_.has_callback = static_cast<bool>(view_navigation_);
@@ -536,6 +564,7 @@ void Viewport::deliver_view_mouse(const session::ViewNavigationEvent &input) {
     if (input.phase == session::ViewPointerPhase::Wheel) {
         QWheelEvent wheel(local, global, QPoint(0, 0), QPoint(0, 120 * input.steps), Qt::NoButton, modifiers,
                           Qt::NoScrollPhase, /*inverted=*/false);
+        const TheCallIsDelivering delivering(the_call_is_delivering_);
         deliver_view_event(&wheel);
         return;
     }
@@ -548,6 +577,7 @@ void Viewport::deliver_view_mouse(const session::ViewNavigationEvent &input) {
     const Qt::MouseButtons buttons =
         input.phase == session::ViewPointerPhase::Release ? Qt::NoButton : qt_button_of(input.button);
     QMouseEvent event(type, local, global, button, buttons, modifiers);
+    const TheCallIsDelivering delivering(the_call_is_delivering_);
     deliver_view_event(&event);
 }
 
@@ -586,7 +616,19 @@ void Viewport::deliver_view_event(QEvent *event) {
     }
 }
 
+//  真实的一次按下出去、那一次调用的那一下回来：出去的那一半只交（窗口拿它开调用），回来的那一半
+//  才真的动状态机（下面那几个 the_pointer_*）。两条路分开之后，手按的与探针驱动的落在同一处。
 void Viewport::mousePressEvent(QMouseEvent *event) {
+    if (!the_call_is_delivering_) {
+        hand_the_pointer_over(the_pointer_event(event->position(), session::ViewPointerPhase::Press,
+                                                view_button_of(event->button()), event->modifiers()));
+        event->accept();
+        return;
+    }
+    the_pointer_pressed(event);
+}
+
+void Viewport::the_pointer_pressed(QMouseEvent *event) {
     if (modal_dragging_) {
         confirm_modal_gizmo(); // 模态拖拽里的一次点击就是确认（Blender 那一路）
         event->accept();
@@ -634,6 +676,26 @@ void Viewport::mousePressEvent(QMouseEvent *event) {
 }
 
 void Viewport::mouseMoveEvent(QMouseEvent *event) {
+    if (!the_call_is_delivering_) {
+        //  一条拖拽里的一格是一次输入；不在拖拽里的移动不成其为一次输入（它什么都结束不了、什么都不动），
+        //  只在下面把它记成 G / R 的起点。哪一条拖拽在手由控件自己说，按下那一刻定的那一个键跟着它走。
+        if (!a_drag_is_under_way()) {
+            the_pointer_moved(event);
+            event->accept();
+            return;
+        }
+        const bool the_navigation_drag = nav_dragging_;
+        hand_the_pointer_over(the_pointer_event(event->position(), session::ViewPointerPhase::Drag,
+                                                the_navigation_drag ? nav_button_ : session::ViewPointerButton::Left,
+                                                the_navigation_drag ? (nav_shift_ ? Qt::ShiftModifier : Qt::NoModifier)
+                                                                    : event->modifiers()));
+        event->accept();
+        return;
+    }
+    the_pointer_moved(event);
+}
+
+void Viewport::the_pointer_moved(QMouseEvent *event) {
     {
         //   指针停在哪就是 G / R 的起点：不按键的移动也要记下来（setMouseTracking 让它们真的到达）。
         const float offset = widget_pixel_corrupt() ? 1.0f : 0.0f; // 测试注入（默认 0）
@@ -669,6 +731,25 @@ void Viewport::mouseMoveEvent(QMouseEvent *event) {
 }
 
 void Viewport::mouseReleaseEvent(QMouseEvent *event) {
+    if (!the_call_is_delivering_) {
+        //  松开结束的是手上那一条拖拽：导航那条只认它自己那个键（与按下同一个手势），手柄那条认任何一次松开。
+        //  一条都没有时这一下结束不了任何事，也就不交出去。
+        const bool the_navigation_drag = nav_dragging_ && view_button_of(event->button()) == nav_button_;
+        if (!the_navigation_drag && !(gizmo_ != nullptr && gizmo_->dragging())) {
+            event->accept();
+            return;
+        }
+        hand_the_pointer_over(
+            the_pointer_event(event->position(), session::ViewPointerPhase::Release,
+                              the_navigation_drag ? nav_button_ : session::ViewPointerButton::Left,
+                              the_navigation_drag && nav_shift_ ? Qt::ShiftModifier : event->modifiers()));
+        event->accept();
+        return;
+    }
+    the_pointer_released(event);
+}
+
+void Viewport::the_pointer_released(QMouseEvent *event) {
     if (nav_dragging_ && view_button_of(event->button()) == nav_button_) {
         session::ViewNavigationEvent input;
         input.phase = session::ViewPointerPhase::Release;
@@ -698,6 +779,23 @@ void Viewport::mouseReleaseEvent(QMouseEvent *event) {
 }
 
 void Viewport::wheelEvent(QWheelEvent *event) {
+    const int steps = event->angleDelta().y() / 120;
+    if (steps == 0) {
+        QRhiWidget::wheelEvent(event);
+        return;
+    }
+    if (!the_call_is_delivering_) {
+        session::ViewNavigationEvent input = the_pointer_event(event->position(), session::ViewPointerPhase::Wheel,
+                                                               session::ViewPointerButton::Other, event->modifiers());
+        input.steps = steps;
+        hand_the_pointer_over(input);
+        event->accept();
+        return;
+    }
+    the_wheel_turned(event);
+}
+
+void Viewport::the_wheel_turned(QWheelEvent *event) {
     const int steps = event->angleDelta().y() / 120;
     if (steps == 0) {
         QRhiWidget::wheelEvent(event);

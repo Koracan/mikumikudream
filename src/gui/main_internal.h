@@ -17,6 +17,18 @@ namespace mmdm {
 namespace gui {
 namespace main_detail {
 
+//  一次真实的指针输入（--pointer）：探针扮演的是那台机器，把一次按下 / 拖动 / 松开交给视口控件，
+//  于是它走的是手按的那条路，不是算子那条路。
+struct ThePointerRequest {
+    std::string text;
+    mmdm::session::ViewPointerPhase phase = mmdm::session::ViewPointerPhase::Press;
+    mmdm::session::ViewPointerButton button = mmdm::session::ViewPointerButton::Left;
+    float x = 0.0f;
+    float y = 0.0f;
+    bool shift = false;
+    bool ctrl = false;
+};
+
 struct WindowScriptRequest {
     bool profile_given = false;
     std::string profile;
@@ -32,6 +44,8 @@ struct WindowScriptRequest {
     mmdm::session::SessionFiles files;
     bool frame_given = false;
     int frame_hint = 0;
+    //  脚本跑完之后交给视口控件的那几次真实输入（按给出的先后）：每一步都是一次输入，不是一次算子调用。
+    std::vector<ThePointerRequest> pointers;
 };
 
 void printUsage();

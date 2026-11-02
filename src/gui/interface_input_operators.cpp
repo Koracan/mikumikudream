@@ -15,7 +15,9 @@
 #include <QtGui/QAction>
 #include <QtGui/QKeyEvent>
 
+#include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 #include <utility>
 #include <vector>
@@ -61,6 +63,29 @@ bool the_view_pointer_phase(const std::string &name, session::ViewPointerPhase *
         return true;
     }
     return false;
+}
+
+//  同一个相位有两个名字：参数面上叫 press / move / release / wheel，控件那一侧的读数叫 press / drag /
+//  release / wheel。这一处与上面的 the_view_pointer_phase 是那两个名字之间唯一的翻译，手按的那条路
+//  写进来的就是探针写的那几个数。
+const char *the_pointer_param_name(session::ViewPointerPhase phase) {
+    switch (phase) {
+    case session::ViewPointerPhase::Press:
+        return "press";
+    case session::ViewPointerPhase::Drag:
+        return "move";
+    case session::ViewPointerPhase::Release:
+        return "release";
+    case session::ViewPointerPhase::Wheel:
+        break;
+    }
+    return "wheel";
+}
+
+std::string the_pointer_number_text(float value) {
+    char buffer[32] = {};
+    std::snprintf(buffer, sizeof(buffer), "%.6g", static_cast<double>(value));
+    return std::string(buffer);
 }
 
 bool the_view_pointer_button(const std::string &name, session::ViewPointerButton *out) {
@@ -518,7 +543,7 @@ OperatorResult run_the_viewport_key(MainWindow &window, const Params &values, co
                            name);
     const int before = viewport->gizmo_events().events;
     QKeyEvent key_event(QEvent::KeyPress, key, Qt::NoModifier);
-    QCoreApplication::sendEvent(viewport, &key_event);
+    window.hand_the_key_to(*viewport, key_event);
     if (viewport->gizmo_events().events == before) {
         const std::string failure =
             "viewport key '" + key_name + "': the widget did NOT handle this key (its own record stayed at " +
@@ -939,6 +964,32 @@ OperatorResult run_the_time_display(MainWindow &window, const Params &values, co
     return out;
 }
 
+}
+
+ThePointerCall the_pointer_call_of(const session::ViewNavigationEvent &event) {
+    ThePointerCall call;
+    const session::ViewGesture gesture = session::view_navigation_gesture(event.button, event.shift, event.phase);
+    if (gesture == session::ViewGesture::Select) {
+        call.name = kGizmoMouseOperatorName;
+        call.params["phase"] = the_pointer_param_name(event.phase);
+        call.params["x"] = the_pointer_number_text(event.x);
+        call.params["y"] = the_pointer_number_text(event.y);
+        call.params["ctrl"] = event.ctrl ? "on" : "off";
+        return call;
+    }
+    call.name = kViewMouseOperatorName;
+    call.params["phase"] = the_pointer_param_name(event.phase);
+    call.params["x"] = the_pointer_number_text(event.x);
+    call.params["y"] = the_pointer_number_text(event.y);
+    if (event.phase == session::ViewPointerPhase::Wheel) {
+        call.params["steps"] = std::to_string(event.steps);
+        return call;
+    }
+    const char *const button = session::view_pointer_button_name(event.button);
+    if (std::strcmp(button, "other") != 0)
+        call.params["button"] = button;
+    call.params["shift"] = event.shift ? "on" : "off";
+    return call;
 }
 
 OperatorResult run_the_divider(MainWindow &window, const Params &values, const std::string &name,

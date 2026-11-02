@@ -108,6 +108,12 @@ class Viewport : public QRhiWidget {
     }
     bool has_view_navigation() const { return static_cast<bool>(view_navigation_); }
 
+    //  一条真实的指针 / 滚轮输入从这条控件出去：窗口拿它开一次算子调用，那一次调用再把这一下交回来
+    //  （deliver_view_mouse / deliver_gizmo_mouse），于是手按的与探针驱动的是一串同样的调用。
+    void set_pointer_callback(std::function<void(const session::ViewNavigationEvent &)> callback) {
+        pointer_arrived_ = std::move(callback);
+    }
+
     struct ViewNavigationEvents {
         bool has_callback = false;
         int attempted = 0;
@@ -164,6 +170,15 @@ class Viewport : public QRhiWidget {
     //  这一下指针落在这块控件自己的哪一对像素上：拾取与拖拽按次拿它，控件不把它交给任何人保管。
     ViewportSite the_site() const;
 
+    //  一次输入的两半：手按的那一半把它交给窗口（hand_the_pointer_over），口交回来的那一半在这里落下
+    //  （the_pointer_pressed / the_pointer_moved / the_pointer_released / the_wheel_turned）。
+    void hand_the_pointer_over(const session::ViewNavigationEvent &input);
+    bool a_drag_is_under_way() const;
+    void the_pointer_pressed(QMouseEvent *event);
+    void the_pointer_moved(QMouseEvent *event);
+    void the_pointer_released(QMouseEvent *event);
+    void the_wheel_turned(QWheelEvent *event);
+
     session::ViewportScene scene_;
     cpu_render::DisplayOptions display_;
     RhiRequest request_;
@@ -191,6 +206,10 @@ class Viewport : public QRhiWidget {
     float last_py_ = 0.0f;
 
     std::function<void()> pixels_moved_;
+    std::function<void(const session::ViewNavigationEvent &)> pointer_arrived_;
+    //  这一下是口交回来的那一下（deliver_view_mouse / deliver_gizmo_mouse 开着它）：控件做那一次调用的事，
+    //  不再把它交出去一次 —— 否则每一次真实的按下都会在那一次调用里再开一条。
+    bool the_call_is_delivering_ = false;
     std::function<bool(const session::ViewNavigationEvent &)> view_navigation_;
     ViewNavigationEvents view_nav_events_;
     bool nav_dragging_ = false;
