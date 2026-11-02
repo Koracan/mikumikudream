@@ -5,6 +5,7 @@
 #include "operators/interaction_context.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 
 namespace mmdm {
@@ -509,33 +510,154 @@ const std::vector<RefusalDecl> &refusal_decls() {
     return table;
 }
 
-CallStatus call_operator(const std::string &name, const Params &params, OperatorResult &out,
-                         InteractionContext &context, std::string *problem) {
-    if (problem != nullptr)
-        problem->clear();
-    const Operator *op = nullptr;
+namespace {
+
+//  监听者回调正在跑的那一格：口说出去的时候置上，说完清掉，异常也清掉 —— 于是下一个调用照常进行。
+struct TheListenerIsRunning {
+    explicit TheListenerIsRunning(bool &the_flag) : flag(the_flag) { flag = true; }
+    ~TheListenerIsRunning() { flag = false; }
+    TheListenerIsRunning(const TheListenerIsRunning &) = delete;
+    TheListenerIsRunning &operator=(const TheListenerIsRunning &) = delete;
+    bool &flag;
+};
+
+std::string a_listener_may_not_call(const std::string &name) {
+    return "operator '" + name +
+           "': refusing: a listener on the operator call door called an operator from inside its own report;"
+           " nothing was done";
+}
+
+}
+
+OperatorDoor &OperatorDoor::instance() {
+    static OperatorDoor door;
+    return door;
+}
+
+bool OperatorDoor::listen(OperatorCallListener &listener) {
+    if (a_listener_is_running_)
+        return false;
+    if (std::find(listeners_.begin(), listeners_.end(), &listener) != listeners_.end())
+        return false;
+    listeners_.push_back(&listener);
+    return true;
+}
+
+bool OperatorDoor::stop_listening(OperatorCallListener &listener) {
+    if (a_listener_is_running_)
+        return false;
+    const auto it = std::find(listeners_.begin(), listeners_.end(), &listener);
+    if (it == listeners_.end())
+        return false;
+    listeners_.erase(it);
+    return true;
+}
+
+void OperatorDoor::open_the_scope(const InteractionContext &context) {
+    depth_++;
+    if (depth_ > 1)
+        return;
+    the_scope_ = OperatorScopeReport{};
+    the_scope_.session_generation_before = context.session.session_generation();
+    the_scope_.session_generation_after = the_scope_.session_generation_before;
+}
+
+void OperatorDoor::shut_the_scope(bool tell_the_listeners) {
+    if (--depth_ > 0)
+        return;
+    const OperatorScopeReport the_scope = the_scope_;
+    the_scope_ = OperatorScopeReport{};
+    if (!tell_the_listeners || listeners_.empty())
+        return;
+    say_the_scope_closed(the_scope);
+}
+
+void OperatorDoor::say_the_scope_closed(const OperatorScopeReport &the_scope) {
+    const TheListenerIsRunning running(a_listener_is_running_);
+    for (OperatorCallListener *listener : listeners_)
+        listener->note_the_scope_closed(the_scope);
+}
+
+void OperatorDoor::say_the_call(const OperatorCallEvent &the_call) {
+    const TheListenerIsRunning running(a_listener_is_running_);
+    for (OperatorCallListener *listener : listeners_)
+        listener->note_the_call(the_call);
+}
+
+CallStatus OperatorDoor::run_the_call(const std::string &name, const Params &params, OperatorResult &out,
+                                      InteractionContext &context, const Operator *&the_operator) {
     std::string reason;
-    CallStatus status = the_gate(name, params, &op, &reason);
-    if (status == CallStatus::Ran && !op->has_an_invoke_answer()) {
+    CallStatus status = the_gate(name, params, &the_operator, &reason);
+    if (status == CallStatus::Ran && !the_operator->has_an_invoke_answer()) {
         reason = no_implementation_here(name);
         status = CallStatus::FlagScopeRefused;
     }
-    if (status == CallStatus::Ran && op->rules_of_the_context) {
-        if (const std::string why = op->rules_of_the_context(params, context); !why.empty()) {
+    if (status == CallStatus::Ran && the_operator->rules_of_the_context) {
+        if (const std::string why = the_operator->rules_of_the_context(params, context); !why.empty()) {
             reason = why;
             status = CallStatus::ContextRefused;
         }
     }
     if (status != CallStatus::Ran) {
         out.refuse(reason);
-        if (problem != nullptr)
-            *problem = reason;
         return status;
     }
     //  带着会改会话的那一半，就把借条上多出来的那一层交给它；只带只看的那一半，它连那一层的名字都没有。
-    out = op->does ? op->does(params, context) : op->reads(params, context);
+    out = the_operator->does_ ? the_operator->does_(params, context) : the_operator->reads_(params, context);
     finish_the_answer(name, out);
     return CallStatus::Ran;
+}
+
+CallStatus OperatorDoor::call(const std::string &name, const Params &params, OperatorResult &out,
+                              InteractionContext &context, std::string *problem) {
+    if (problem != nullptr)
+        problem->clear();
+    //  监听者里再进口是被点名的拒绝，而且这一次不再说给监听者：说给它就是从监听者里再进一次。
+    if (a_listener_is_running_) {
+        out.refuse(a_listener_may_not_call(name));
+        if (problem != nullptr)
+            *problem = out.refusal;
+        return CallStatus::FlagScopeRefused;
+    }
+    const bool watched = !listeners_.empty();
+    const std::chrono::steady_clock::time_point began =
+        watched ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
+    const long long generation_before = context.session.session_generation();
+    open_the_scope(context);
+    const int depth = depth_;
+    const Operator *op = nullptr;
+    CallStatus status = CallStatus::Ran;
+    try {
+        status = run_the_call(name, params, out, context, op);
+        if (status != CallStatus::Ran && problem != nullptr)
+            *problem = out.refusal;
+        the_scope_.calls++;
+        if (depth > the_scope_.deepest)
+            the_scope_.deepest = depth;
+        //  这一段里有没有人写过会话：答案里那一格，与解释器读的是同一格，口不另判。
+        if (status == CallStatus::Ran && out.changed_edit_data)
+            the_scope_.session_written = true;
+        the_scope_.session_generation_after = context.session.session_generation();
+        if (watched) {
+            OperatorCallEvent the_call;
+            the_call.name = name;
+            the_call.params = params;
+            the_call.readonly = op == nullptr || op->readonly();
+            the_call.depth = depth;
+            the_call.status = status;
+            the_call.answer = out;
+            the_call.elapsed_ms =
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
+            the_call.session_generation_before = generation_before;
+            the_call.session_generation_after = the_scope_.session_generation_after;
+            say_the_call(the_call);
+        }
+    } catch (...) {
+        shut_the_scope(false);
+        throw;
+    }
+    shut_the_scope(true);
+    return status;
 }
 
 }

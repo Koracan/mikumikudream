@@ -12,6 +12,14 @@ add_executable(session_state_shape_test "${CMAKE_SOURCE_DIR}/tests/test_123_sess
 mmdm_apply_common_settings(session_state_shape_test)
 target_link_libraries(session_state_shape_test PRIVATE mmdm_session mmdm_bake)
 
+#  器械：在算子调用口上挂临时监听者，把「这一次调用被报了几次、深度多少、判词是什么、作用域收尾说了什么」
+#  与那几条探针算式真的跑过几次自报成机读行（判据是 tests/test_384_the_door_reports_every_call.py）。
+#  它不进包，也不进任何一档的产品面。
+add_executable(the_door_reports_every_call_test
+  "${CMAKE_SOURCE_DIR}/tests/test_384_every_call_reaches_the_door.cpp")
+mmdm_apply_common_settings(the_door_reports_every_call_test)
+target_link_libraries(the_door_reports_every_call_test PRIVATE mmdm_operators)
+
 get_property(MMDM_MODULE_LIBS GLOBAL PROPERTY MMDM_MODULE_LIBS)
 set(MMDM_T122_LIBS mmdm_operators ${MMDM_MODULE_LIBS} mmdm_session)
 add_executable(operator_answer_carries_data_test

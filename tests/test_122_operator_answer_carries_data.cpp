@@ -26,12 +26,12 @@ const char kProbeData[] = "{\"probe\": \"answer_probe\", \"nested\": {\"n\": 7, 
 mmdm::Operator make_instrument(const char* name, bool declares, const std::string& data) {
     mmdm::Operator op{name, {declares, mmdm::OperatorVisibility::Visible}};
     op.summary = "acceptance instrument: the answer's data half, driven by its own criterion";
-    op.reads = [name, data](const mmdm::Params&, mmdm::ReadingContext&) -> mmdm::OperatorResult {
+    op.set_reads([name, data](const mmdm::Params&, mmdm::ReadingContext&) -> mmdm::OperatorResult {
         mmdm::OperatorResult result;
         result.log.push_back(mmdm::log_line(mmdm::LogLevel::Ok, std::string(name) + ": ran"));
         result.data_json = data;
         return result;
-    };
+    });
     return op;
 }
 
@@ -96,10 +96,10 @@ int main() {
     mmdm_test::NoSessionAccess access;
     mmdm::set_session_access(&access);
     mmdm::OperatorResult carried;
-    mmdm::call_operator("answer_probe", {}, carried, access.borrow_interaction_context("answer_probe"));
+    mmdm::OperatorDoor::instance().call("answer_probe", {}, carried, access.borrow_interaction_context("answer_probe"));
     const bool had_the_data = carried.data_json == kProbeData;
-    mmdm::call_operator("answer_probe_plain", {}, carried,
-                        access.borrow_interaction_context("answer_probe_plain"));
+    mmdm::OperatorDoor::instance().call("answer_probe_plain", {}, carried,
+                                        access.borrow_interaction_context("answer_probe_plain"));
     check(had_the_data && carried.data_json.empty(),
           "decl: a call assigns the whole result (another entry leaves no stale data half behind)");
 

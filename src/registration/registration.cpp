@@ -22,11 +22,11 @@ void check_the_installed_declaration(const Operator &op, std::vector<std::string
     if (op.name.empty()) {
         problems.push_back("a declaration carries no name at all (an entry nobody can call)");
     }
-    if (op.reads && op.does) {
+    if (op.has_a_reading_half() && op.has_a_writing_half()) {
         problems.push_back(op.name + ": it carries both halves of an answer (one that reads the session and one that"
                                      " changes it), and one name is one operator with one of the two)");
     }
-    const int implementations = (op.reads ? 1 : 0) + (op.does ? 1 : 0);
+    const int implementations = (op.has_a_reading_half() ? 1 : 0) + (op.has_a_writing_half() ? 1 : 0);
     if (implementations != 1) {
         problems.push_back(op.name + ": it carries " + std::to_string(implementations) +
                            " implementation(s), and one name carries exactly one (the one that reads the session, or"

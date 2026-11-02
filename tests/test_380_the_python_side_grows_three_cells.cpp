@@ -23,10 +23,10 @@ mmdm::OperatorResult this_run_was_asked_to_stop() {
 mmdm::Operator the_interrupt_instrument() {
     mmdm::Operator op{kInterruptOperator, {false, mmdm::OperatorVisibility::Internal}};
     op.summary = "acceptance instrument: asks the host to interrupt the run that calls it";
-    op.reads = [](const mmdm::Params &, mmdm::ReadingContext &) -> mmdm::OperatorResult {
+    op.set_reads([](const mmdm::Params &, mmdm::ReadingContext &) -> mmdm::OperatorResult {
         mmdm::interrupt_running_script();
         return this_run_was_asked_to_stop();
-    };
+    });
     return op;
 }
 

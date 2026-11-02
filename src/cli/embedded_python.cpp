@@ -19,7 +19,8 @@ SessionAccess *g_session_access = nullptr;
 
 mmdm::CallStatus run_the_operator_here(SessionAccess &access, const std::string &operator_name,
                                        const mmdm::Params &params, mmdm::OperatorResult &out, std::string *problem) {
-    return call_operator(operator_name, params, out, access.borrow_interaction_context(operator_name), problem);
+    return OperatorDoor::instance().call(operator_name, params, out, access.borrow_interaction_context(operator_name),
+                                         problem);
 }
 
 mmdm::CallStatus SessionAccess::run_the_operator(const std::string &operator_name, const mmdm::Params &params,

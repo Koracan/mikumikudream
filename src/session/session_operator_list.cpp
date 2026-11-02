@@ -36,13 +36,11 @@ Operator make_the_row_operator(const SessionDecl &row) {
     }
     op.rules_of_the_context = the_session_row_context_rule(row);
     if (row.readonly) {
-        op.reads = [&row](const Params &params, ReadingContext &ctx) {
-            return invoke_the_session_row(row, params, ctx);
-        };
+        op.set_reads(
+            [&row](const Params &params, ReadingContext &ctx) { return invoke_the_session_row(row, params, ctx); });
     } else {
-        op.does = [&row](const Params &params, InteractionContext &ctx) {
-            return invoke_the_session_row(row, params, ctx);
-        };
+        op.set_does(
+            [&row](const Params &params, InteractionContext &ctx) { return invoke_the_session_row(row, params, ctx); });
     }
     return op;
 }

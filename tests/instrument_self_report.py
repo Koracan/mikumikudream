@@ -24,6 +24,10 @@
          bone_matrix_rows=<n> bone_matrix_bytes=<n> morph_weight_bytes=<n> streams=<n> batch=<摘要> cells=18
     RERUN name=<这一段的名字> reason=<世界重建的理由> rewinds=<n> beats=<n> world_frame=<n>
           host_bodies=<n> cells=6
+    DOOR scene=<场景> listener=<第几个监听者> calls=<n> deepest=<n> ran=<n> refused=<n> unknown=<n>
+         scope_closed=<n> scope_calls=<n> scope_wrote=<0|1> implementations=<n> status=<判词>
+         refusal_agrees=<0|1> depth_after=<n> recovered=<0|1> reentry_refused=<0|1>
+         generation_before=<n> generation_after=<n> cells=18
 
 每一行以 cells= 收尾，数的是它前面的格；PROBLEM 是唯一没有格的行，它那件事实就是一整句。
 一条行要么整份认得、要么整份拒绝：版本不是本读者读的那一版、格数与格对不上、多一格少一格，
@@ -49,6 +53,7 @@ TAG_KEEP = "KEEP"
 TAG_RERUN = "RERUN"
 TAG_ENTRY = "ENTRY"
 TAG_ENTRY_PARAM = "ENTRY_PARAM"
+TAG_DOOR = "DOOR"
 
 VISIBILITY_TOKENS = ("visible", "internal")
 WHEN_TOKENS = ("Always", "WithTheSession", "WhenEvidenceIsNamed", "WhenAppearanceIsNamed",
@@ -60,10 +65,12 @@ COUNT_CELLS = ("version", "lines", "declarations", "params", "impl", "fk", "writ
                "after_physics", "frames", "beats", "runtime_builds", "sampler_builds", "pose_serial",
                "skin_count", "skinned_vertices", "skin_containers", "streams",
                "bone_matrix_rows", "bone_matrix_bytes", "morph_weight_bytes",
-               "rewinds", "world_frame", "host_bodies")
+               "rewinds", "world_frame", "host_bodies",
+               "listener", "calls", "deepest", "ran", "refused", "unknown", "scope_closed", "scope_calls",
+               "implementations", "depth_after", "generation_before", "generation_after")
 FLAG_CELLS = ("readonly", "answer_carries_data", "required", "ok", "creates", "live_session",
               "takes_value", "repeatable", "advanced", "same_frame", "edit_unchanged", "on_cursor",
-              "watch_is_the_picture")
+              "watch_is_the_picture", "scope_wrote", "refusal_agrees", "recovered", "reentry_refused")
 ONE_OF_CELLS = {"visibility": VISIBILITY_TOKENS, "when": WHEN_TOKENS, "kind": KIND_TOKENS}
 ROW_CELLS = {
     TAG_INSTRUMENT: ("version", "lines"),
@@ -84,6 +91,9 @@ ROW_CELLS = {
     TAG_RERUN: ("name", "reason", "rewinds", "beats", "world_frame", "host_bodies"),
     TAG_ENTRY: ("name", "visibility", "params"),
     TAG_ENTRY_PARAM: ("name", "entry", "required", "takes_value", "repeatable"),
+    TAG_DOOR: ("scene", "listener", "calls", "deepest", "ran", "refused", "unknown", "scope_closed",
+               "scope_calls", "scope_wrote", "implementations", "status", "refusal_agrees", "depth_after",
+               "recovered", "reentry_refused", "generation_before", "generation_after"),
 }
 
 
@@ -220,6 +230,9 @@ class Reading(object):
 
     def entries(self):
         return self.rows(TAG_ENTRY)
+
+    def doors(self):
+        return self.rows(TAG_DOOR)
 
     def entry_params(self, entry=None):
         rows = self.rows(TAG_ENTRY_PARAM)

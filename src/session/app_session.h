@@ -565,7 +565,7 @@ class AppSession : public mmdm::Session {
     const std::string &project_path() const { return project_path_; }
     //   换一份会话（装载 / 打开工程 / 新建工程）这一格就长一格：控件靠它认出"我挂的那一份已经不是现在这一份"。
     //   指针不够：新建与装载都在旧的那一份还活着的时候申请新的，而控件手里那一份可能已经被换掉了。
-    long long session_generation() const { return session_generation_; }
+    long long session_generation() const override { return session_generation_; }
     //   结构视图里工程那一行的名字：它有文件时是那个文件的名字，还没有文件时就是存盘会建议的那个名字。
     std::string suggested_project_name() const;
 

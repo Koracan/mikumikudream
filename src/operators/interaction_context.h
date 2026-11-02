@@ -197,6 +197,8 @@ struct Session {
         (void)command;
         (void)answer;
     }
+    //  换一份会话才长一格的号：口把它记进每一次调用的事件（调用前后各一次），算子层不另记一份。
+    virtual long long session_generation() const { return 0; }
 };
 
 //  借条的只读视图：一条只读的算子收到的就是这一份。可写场景、可写约束图与撤销栈都不在这个类型上，

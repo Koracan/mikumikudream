@@ -170,7 +170,7 @@ Operator make_content_digest_operator() {
          " bytes behind this digest differ)",
          "", ParamType::Text},
     };
-    op.reads = [](const Params &params, ReadingContext &ctx) { return run_content_digest_invoke(params, ctx); };
+    op.set_reads([](const Params &params, ReadingContext &ctx) { return run_content_digest_invoke(params, ctx); });
     return op;
 }
 

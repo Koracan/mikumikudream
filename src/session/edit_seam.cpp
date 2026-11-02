@@ -205,7 +205,7 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
 
     OperatorResult result;
     std::string problem;
-    const CallStatus status = call_operator(outcome.operator_name, params, result, ctx, &problem);
+    const CallStatus status = OperatorDoor::instance().call(outcome.operator_name, params, result, ctx, &problem);
     outcome.status = status_text(status, result.ok);
     outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
     outcome.log = joined_log(result.log);
@@ -255,7 +255,7 @@ EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore
 
     OperatorResult result;
     std::string problem;
-    const CallStatus status = call_operator(outcome.operator_name, params, result, ctx, &problem);
+    const CallStatus status = OperatorDoor::instance().call(outcome.operator_name, params, result, ctx, &problem);
     outcome.status = status_text(status, result.ok);
     outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
     outcome.log = joined_log(result.log);
@@ -303,7 +303,7 @@ EditOutcome apply_morph_edit_request(TimelineSession &session, const MorphEditRe
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
     OperatorResult result;
     std::string problem;
-    const CallStatus status = call_operator(outcome.operator_name, params, result, ctx, &problem);
+    const CallStatus status = OperatorDoor::instance().call(outcome.operator_name, params, result, ctx, &problem);
     outcome.status = status_text(status, result.ok);
     outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
     outcome.log = joined_log(result.log);
@@ -349,7 +349,7 @@ EditOutcome apply_morph_restore_request(TimelineSession &session, const MorphKey
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
     OperatorResult result;
     std::string problem;
-    const CallStatus status = call_operator(outcome.operator_name, params, result, ctx, &problem);
+    const CallStatus status = OperatorDoor::instance().call(outcome.operator_name, params, result, ctx, &problem);
     outcome.status = status_text(status, result.ok);
     outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
     outcome.log = joined_log(result.log);
@@ -385,7 +385,7 @@ EditOutcome apply_takeover_request(TimelineSession &session, const IkTakeoverReq
     params["frame"] = std::to_string(request.frame);
     OperatorResult result;
     std::string problem;
-    const CallStatus status = call_operator(outcome.operator_name, params, result, ctx, &problem);
+    const CallStatus status = OperatorDoor::instance().call(outcome.operator_name, params, result, ctx, &problem);
     outcome.status = status_text(status, result.ok);
     outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
     outcome.log += joined_log(result.log);

@@ -558,7 +558,7 @@ Operator make_the_reading(const char *name, const char *summary, std::vector<Ope
     Operator op{name, {/*answer_carries_data=*/true, OperatorVisibility::Internal}};
     op.summary = summary;
     op.params = std::move(params);
-    op.reads = std::move(answer);
+    op.set_reads(std::move(answer));
     return op;
 }
 

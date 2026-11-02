@@ -531,6 +531,7 @@ class TimelineSession : public mmdm::Session {
     EditProductEvidence product_evidence_now(std::size_t model) const;
     std::string frame_identity(FrameIndex frame) const;
     long long session_sequence() const { return session_sequence_; }
+    long long session_generation() const override { return session_sequence_; }
 
     //   The one advancing point of the edit version: the edit data of the model named here is not what it
     //   was, or (no model named) the scene's own edit data moved -- the order, the camera track, a model

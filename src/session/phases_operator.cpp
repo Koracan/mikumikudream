@@ -11,7 +11,7 @@ Operator make_phases_operator() {
     Operator op{kPhasesOperatorName, {true, OperatorVisibility::Internal}};
     op.summary = "how long each phase of this session's work has taken so far, read off the one ledger every host"
                  " keeps: a call count and a total in milliseconds per phase";
-    op.reads = [](const Params &, ReadingContext &) -> OperatorResult {
+    op.set_reads([](const Params &, ReadingContext &) -> OperatorResult {
         OperatorResult result;
         result.data_json = session::phase_totals_json();
         const session::PhaseTotals totals = session::phase_totals();
@@ -25,7 +25,7 @@ Operator make_phases_operator() {
                                                         " milliseconds; this is a reading: not one accounting line was"
                                                         " written"));
         return result;
-    };
+    });
     return op;
 }
 

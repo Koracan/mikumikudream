@@ -81,6 +81,7 @@ struct OperatorResult {
 struct ReadingContext;
 struct InteractionContext;
 struct BoneSelection;
+class OperatorDoor;
 
 enum class OperatorVisibility { Visible, Internal };
 
@@ -125,11 +126,24 @@ struct Operator {
     //  一条算子的两半各收一份不同形状的借条：只读的那一半收得到只读视图，改会话的那一半才收得到
     //  可写场景与撤销栈。两半的函数类型不同，所以"只读算子里写场景"在赋这一格的时候就编译不过。
     //  这一格没有缺省值：一条算子带着哪一半，它就是哪一种。
-    std::function<OperatorResult(const Params &, ReadingContext &)> reads;
-    std::function<OperatorResult(const Params &, InteractionContext &)> does;
+    void set_reads(std::function<OperatorResult(const Params &, ReadingContext &)> the_reading_half) {
+        reads_ = std::move(the_reading_half);
+    }
+    void set_does(std::function<OperatorResult(const Params &, InteractionContext &)> the_writing_half) {
+        does_ = std::move(the_writing_half);
+    }
 
-    bool readonly() const { return !does; }
-    bool has_an_invoke_answer() const { return reads || does; }
+    bool readonly() const { return !does_; }
+    bool has_an_invoke_answer() const { return reads_ || does_; }
+    bool has_a_reading_half() const { return static_cast<bool>(reads_); }
+    bool has_a_writing_half() const { return static_cast<bool>(does_); }
+
+  private:
+    //  执行这两半的只有口：声明谁都能写，能调用的只有这一处。
+    friend class OperatorDoor;
+
+    std::function<OperatorResult(const Params &, ReadingContext &)> reads_;
+    std::function<OperatorResult(const Params &, InteractionContext &)> does_;
 };
 
 class Registry {
@@ -177,9 +191,72 @@ struct RefusalDecl {
 };
 const std::vector<RefusalDecl> &refusal_decls();
 
-//  一次调用只有一条路：借了会话的那一条（借条只能从会话借出来，于是它一定在）。
-CallStatus call_operator(const std::string &name, const Params &params, OperatorResult &out,
-                         InteractionContext &context, std::string *problem = nullptr);
+//  一次调用的副本：判词落定之后才有，只读。判词就是 answer 里那一份（拒绝的那一句，或者答案自己写下的那一行），
+//  这里不另抄一份。
+struct OperatorCallEvent {
+    std::string name;
+    Params params;
+    bool readonly = true;
+    int depth = 0;
+    CallStatus status = CallStatus::Ran;
+    OperatorResult answer;
+    double elapsed_ms = 0.0;
+    long long session_generation_before = 0;
+    long long session_generation_after = 0;
+};
+
+//  一次最外层作用域收尾的副本。
+struct OperatorScopeReport {
+    long long calls = 0;
+    int deepest = 0;
+    bool session_written = false;
+    long long session_generation_before = 0;
+    long long session_generation_after = 0;
+};
+
+//  监听者只在口上读，不能否决。注册与注销跟着它自己的作用域走（构造里来、析构里走），同一个线程里，
+//  口不加锁；回调里再进口是被点名的拒绝。
+class OperatorCallListener {
+  public:
+    virtual ~OperatorCallListener() = default;
+    virtual void note_the_call(const OperatorCallEvent &the_call) = 0;
+    virtual void note_the_scope_closed(const OperatorScopeReport &the_scope) {}
+};
+
+//  口：执行算子实现的唯一地方，也是"一次调用正开着"这件事的唯一出处。
+class OperatorDoor {
+  public:
+    static OperatorDoor &instance();
+
+    //  这两格只回答"表收了没有 / 放掉没有"：同一个监听者来第二次、或者一个回调正跑着的时候来，都是 false，
+    //  表一个字节不动（回调里改这张表就是"在监听者里再进监听者"那条路）。
+    bool listen(OperatorCallListener &listener);
+    bool stop_listening(OperatorCallListener &listener);
+
+    int depth() const { return depth_; }
+    bool session_written() const { return the_scope_.session_written; }
+
+    //  一次调用只有一条路：借了会话的那一条（借条只能从会话借出来，于是它一定在）。
+    CallStatus call(const std::string &name, const Params &params, OperatorResult &out, InteractionContext &context,
+                    std::string *problem = nullptr);
+
+  private:
+    OperatorDoor() = default;
+    OperatorDoor(const OperatorDoor &) = delete;
+    OperatorDoor &operator=(const OperatorDoor &) = delete;
+
+    CallStatus run_the_call(const std::string &name, const Params &params, OperatorResult &out,
+                            InteractionContext &context, const Operator *&the_operator);
+    void open_the_scope(const InteractionContext &context);
+    void shut_the_scope(bool tell_the_listeners);
+    void say_the_call(const OperatorCallEvent &the_call);
+    void say_the_scope_closed(const OperatorScopeReport &the_scope);
+
+    std::vector<OperatorCallListener *> listeners_;
+    int depth_ = 0;
+    bool a_listener_is_running_ = false;
+    OperatorScopeReport the_scope_;
+};
 
 InteractionContext context_copy_at_frame(const InteractionContext &base, std::int32_t frame);
 InteractionContext context_copy_with_selection(const InteractionContext &base, const BoneSelection &selection);
