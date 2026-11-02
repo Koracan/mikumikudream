@@ -3,6 +3,7 @@
 被一条长活占住的宿主由它的进程号收掉，而 kill 清掉排在后面的那几条，宿主自己留下来。"""
 # -*- coding: utf-8 -*-
 import contextlib
+import csv
 import json
 import os
 import shutil
@@ -23,10 +24,10 @@ from run_all import block  # noqa: E402
 import tmp_root  # noqa: E402
 import process_identity  # noqa: E402
 from test_133_the_first_windowless_host import (  # noqa: E402
-    await_gone, fold, port_answers, process_image_name, session_lines)
+    await_gone, fold, port_answers, process_image_name, session_lines, tasklist)
 from windowless_host_support import a_dead_number   # noqa: E402
 from control_port_support import (  # noqa: E402
-    EXPORT_HOLD_HELD, EXPORT_HOLD_INJECTION, PREMISE_NOT_MET, SCRIPT_ANSWER_FIELDS, a_hold_dir,
+    EXPORT_HOLD_GO, EXPORT_HOLD_HELD, EXPORT_HOLD_INJECTION, PREMISE_NOT_MET, SCRIPT_ANSWER_FIELDS, a_hold_dir,
     a_run_request, kill_the_wire, run_code)
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
@@ -102,6 +103,39 @@ def a_port_file(data, port, pid, spaced=False):
         handle.write(json.dumps(body, ensure_ascii=False,
                                 separators=None if spaced else (",", ":")))
     return path
+
+
+#   "已经不在跑"只能用进程表证明：写死的常数迟早会被这台机器的号段挪到身上，产品按规矩说"那个号不是
+#   本程序"、不动文件，这条臂就红在一件与陈旧文件无关、也与产品无关的事上。
+DEAD_PID_CANDIDATES = (424244, 1044244, 2044244, 3044244, 4044244)
+
+
+def live_pids():
+    found = []
+    for cells in csv.reader((tasklist("/FO", "CSV", "/NH") or "").splitlines()):
+        if len(cells) >= 2 and cells[1].strip().isdigit():
+            found.append(int(cells[1].strip()))
+    return found
+
+
+def a_pid_that_is_not_running(what):
+    live = live_pids()
+    if not live:
+        raise AssertionError("the process table came back empty, so no number can be shown to be free of a "
+                             "running process: %s cannot be judged on this machine" % what)
+    looked = []
+    free = []
+    for candidate in DEAD_PID_CANDIDATES:
+        image = process_image_name(candidate)
+        looked.append("%d (%s)" % (candidate, image or "no process"))
+        if image == "":
+            free.append(candidate)
+    if not free:
+        raise AssertionError("every candidate number is a running process (%s), so %s cannot be given a pid "
+                             "that provably is not running: that is this machine's process table, not the "
+                             "product" % ("; ".join(looked), what))
+    #   新号就发在活着的号旁边：离每一个活着的号都最远的那个，最不可能在这条臂读完之前变成真进程。
+    return max(free, key=lambda candidate: min(abs(candidate - pid) for pid in live))
 
 
 class Host(object):
@@ -183,12 +217,29 @@ def a_host(data, env=None):
 EXPORT_STEPS = ("import mmdm\n" + door_script(MODEL, MOTION)
                + "mmdm.invoke_operator('export_baked_vmd', path=%r)['data']\n")
 
+#   长活从那次 C 调用里返回之后还要有下一步在跑：kill 落在"Python 正在跑"这一段，中断由解释器在字节码
+#   边界上抛出来；落在被按住的那次 C 调用里就要等它返回才轮到中断，哪一段先到取决于时序。
+AFTER_THE_EXPORT_STEPS = ("open(%r, 'w').close()\n"
+                          "while True:\n"
+                          "    pass\n")
+
+#   那一步自己写下的标记：它的存在就是"这段脚本走到这里了"这个可判事件。
+LONG_ONE_RUNS_PYTHON = "long-one-is-running-python"
+
 NEVER_RUNS = ("open(%r, 'w').close()\n"
               "raise AssertionError('this code must never run')\n")
 
 
-def the_long_request(data):
-    return a_run_request(EXPORT_STEPS % os.path.join(data, "long-one-baked.vmd"))
+def the_long_request(data, marker=None):
+    code = EXPORT_STEPS % os.path.join(data, "long-one-baked.vmd")
+    if marker is not None:
+        code += AFTER_THE_EXPORT_STEPS % marker
+    return a_run_request(code)
+
+
+def let_the_held_export_go(hold):
+    with open(os.path.join(hold, EXPORT_HOLD_GO), "w", encoding="utf-8", newline="\n") as handle:
+        handle.write("go\n")
 
 
 def a_waiter_request(data, label):
@@ -252,6 +303,24 @@ def wait_until_the_long_one_is_parked(host, root, long_answer, attempts=2000000)
             "held_path": path}
 
 
+def wait_until_the_long_one_runs_python(marker, long_answer, attempts=2000000):
+    for _ in range(attempts):
+        if os.path.exists(marker):
+            return {"running": True, "answered_first": "answer" in long_answer, "marker_path": marker}
+        if "answer" in long_answer:
+            break
+    return {"running": os.path.exists(marker), "answered_first": "answer" in long_answer,
+            "marker_path": marker}
+
+
+def the_python_is_running_problems(running):
+    if running.get("running"):
+        return []
+    if running.get("answered_first"):
+        return ["%s: the long request answered before its script reached the step after the export, so no step "
+                "of it was running Python for a kill to interrupt" % PREMISE_NOT_MET]
+    return ["%s: %s never appeared, so that script never reached the step after the export and a kill there "
+            "would not be interrupting a running Python step" % (PREMISE_NOT_MET, running.get("marker_path"))]
 
 
 def already_serving_problems(proc, port, pid):
@@ -600,16 +669,17 @@ class TheStaleFileTest(unittest.TestCase):
 
     def test_start_over_a_stale_file_names_it_and_starts_anyway(self):
         data = a_data_root("start-over-a-stale-file")
+        stale_pid = a_pid_that_is_not_running("the stale port file --session start reads")
         with a_dead_number("the port this arm writes into the stale file") as dead:
-            a_port_file(data, dead.hand_over("the stale port file --session start reads"), 424242)
+            a_port_file(data, dead.hand_over("the stale port file --session start reads"), stale_pid)
             proc = run_mmdm("--session", "start", env=environment(MMDM_DATA_DIR=data))
             self.assertEqual(proc.returncode, 0,
                              "--session start over a stale port file reported rc=%d: stdout=%r stderr=%r"
                              % (proc.returncode, fold(proc.stdout), fold(proc.stderr)))
             self.assertIn(str(dead.number), proc.stderr,
                           "the line does not name the stale port: %s" % fold(proc.stderr))
-            self.assertIn("424242", proc.stderr,
-                          "the line does not name the stale pid: %s" % fold(proc.stderr))
+            self.assertIn(str(stale_pid), proc.stderr,
+                          "the line does not name the stale pid %d: %s" % (stale_pid, fold(proc.stderr)))
             lines = [line for line in session_lines(proc.stdout) if line["verb"] == "start"]
             self.assertEqual(len(lines), 1, "--session start printed %d start lines: %r"
                              % (len(lines), fold(proc.stdout)))
@@ -630,21 +700,23 @@ class TheStaleFileTest(unittest.TestCase):
 
     def test_stop_with_only_a_stale_file_names_it_and_removes_it(self):
         data = a_data_root("stop-with-only-a-stale-file")
+        stale_pid = a_pid_that_is_not_running("the stale port file --session stop reads")
         with a_dead_number("the port this arm writes into the stale file") as dead:
-            a_port_file(data, dead.hand_over("the stale port file --session stop reads"), 424243)
+            a_port_file(data, dead.hand_over("the stale port file --session stop reads"), stale_pid)
             proc = stop_the_host(data)
-            problems = stale_problems(proc, data, dead.number, 424243, removed=True)
+            problems = stale_problems(proc, data, dead.number, stale_pid, removed=True)
             self.assertEqual(problems, [], "\n".join(problems))
             self.assertFalse(os.path.exists(published_file(data)),
                              "that stale file was not removed: %s" % published_file(data))
 
     def test_a_hand_written_file_with_spaces_is_still_read(self):
         data = a_data_root("a-spaced-file")
+        stale_pid = a_pid_that_is_not_running("the stale (hand written) file --session stop reads")
         with a_dead_number("the port this arm writes into the stale file") as dead:
             a_port_file(data, dead.hand_over("the stale (hand written) file --session stop reads"),
-                        424244, spaced=True)
+                        stale_pid, spaced=True)
             proc = stop_the_host(data)
-            problems = stale_problems(proc, data, dead.number, 424244, removed=True)
+            problems = stale_problems(proc, data, dead.number, stale_pid, removed=True)
             self.assertEqual(problems, [], "\n".join(problems))
 
     def test_a_file_that_is_not_a_port_file_is_refused_by_name_and_left_alone(self):
@@ -737,13 +809,14 @@ class TheKillStillClearsItTest(unittest.TestCase):
     def test_kill_clears_the_queue_and_the_host_stays(self):
         data = a_data_root("kill-still-clears")
         hold = a_hold_dir(data, "hold")
+        marker = os.path.join(data, LONG_ONE_RUNS_PYTHON)
         host = start_a_host(data, env=environment(MMDM_DATA_DIR=data, MMDM_EXPORT_HOLD=hold))
         long_one = Talker(host.port)
         long_answer = {}
         queued = []
         try:
             the_state = load_the_fixture(host.port)
-            long_one.send(the_long_request(data))
+            long_one.send(the_long_request(data, marker))
             reader = threading.Thread(target=lambda: long_answer.setdefault("answer", long_one.read()),
                                       daemon=True)
             reader.start()
@@ -753,6 +826,11 @@ class TheKillStillClearsItTest(unittest.TestCase):
             self.assertTrue(the_state.get("has_motion"),
                             "this host holds no motion, so that export had nothing to bake and would not "
                             "have parked at all: %s" % fold(json.dumps(the_state)))
+            #   让被按住的那次 C 调用返回：长活接着往下跑，下面等的是它自己写下的那个标记。
+            let_the_held_export_go(hold)
+            running = wait_until_the_long_one_runs_python(marker, long_answer)
+            problems = the_python_is_running_problems(running)
+            self.assertEqual(problems, [], "\n".join(problems))
             for index in range(2):
                 talker = Talker(host.port)
                 talker.send(a_waiter_request(data, "waiter-%d" % index))
@@ -806,7 +884,8 @@ def block_partition():
 
         block("the-stale-file",
               "陈旧那份端口文件：起的时候点名清掉、只停的时候点名清掉、带空格的那一份照样读得回来、"
-              "读不回来的那一份具名拒绝且不动它。前两条各起 / 各停一次自己的宿主，与另外四块不相交。",
+              "读不回来的那一份具名拒绝且不动它。前两条各起 / 各停一次自己的宿主，与另外四块不相交；"
+              "那份文件里那个「已经不在跑」的号是这一块当场从进程表里挑的（写死的号会撞上真进程）。",
               TheStaleFileTest.test_start_over_a_stale_file_names_it_and_starts_anyway,
               TheStaleFileTest.test_stop_with_only_a_stale_file_names_it_and_removes_it,
               TheStaleFileTest.test_a_hand_written_file_with_spaces_is_still_read,
@@ -822,7 +901,9 @@ def block_partition():
 
         block("kill-still-clears-it",
               "kill 那一条语义的对照臂：同一条长活、同样两条排队的请求，kill 清掉队列里那两条并点名叫出"
-              "它停掉的那一条，而宿主留下来。它自己那一份数据根，与另外四块不相交。",
+              "它停掉的那一条，而宿主留下来。kill 落在那条长活「从被按住的导出里返回之后仍在跑」的"
+              "那一段上（等的是脚本自己写下的标记，不是时刻），所以被停掉那一条的 stderr 是中断自己的"
+              "traceback。它自己那一份数据根，与另外四块不相交。",
               TheKillStillClearsItTest.test_kill_clears_the_queue_and_the_host_stays),
     )
 
