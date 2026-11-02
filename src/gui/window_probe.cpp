@@ -86,6 +86,81 @@ bool read_the_script_file(const std::string &path, std::string *source, std::str
 
 }
 
+namespace {
+
+float the_number_in(const std::string &text) { return static_cast<float>(std::strtod(text.c_str(), nullptr)); }
+
+//  --pointer 的一格：press:349.1:474.2:left:shift
+//  相位 / 像素 / 按钮 / 修饰键（修饰键可以省）。认不出的那一格按名字拒绝，不猜一个默认值替它。
+bool the_pointer_request(const std::string &text, ThePointerRequest *out, std::string *why) {
+    std::vector<std::string> cells;
+    std::string cell;
+    for (const char character : text) {
+        if (character == ':') {
+            cells.push_back(cell);
+            cell.clear();
+            continue;
+        }
+        cell.push_back(character);
+    }
+    cells.push_back(cell);
+    if (cells.size() < 3 || cells.size() > 5) {
+        *why = "it is written phase:x:y[:button[:shift|ctrl]] (for example press:349.1:474.2:left:shift), and this one"
+               " has " +
+               std::to_string(cells.size()) + " cell(s)";
+        return false;
+    }
+    ThePointerRequest request;
+    if (cells[0] == "press")
+        request.phase = mmdm::session::ViewPointerPhase::Press;
+    else if (cells[0] == "move")
+        request.phase = mmdm::session::ViewPointerPhase::Drag;
+    else if (cells[0] == "release")
+        request.phase = mmdm::session::ViewPointerPhase::Release;
+    else {
+        *why = "its phase is '" + cells[0] + "' and the ones the product knows are press / move / release";
+        return false;
+    }
+    for (const std::size_t at : {std::size_t(1), std::size_t(2)}) {
+        char *end = nullptr;
+        (void)std::strtod(cells[at].c_str(), &end);
+        if (cells[at].empty() || end == nullptr || *end != '\0') {
+            *why = "its " + std::string(at == 1 ? "x" : "y") + " is '" + cells[at] +
+                   "' and a pixel is one number (349.1, or 20)";
+            return false;
+        }
+    }
+    request.x = the_number_in(cells[1]);
+    request.y = the_number_in(cells[2]);
+    if (cells.size() >= 4 && !cells[3].empty()) {
+        if (cells[3] == "left")
+            request.button = mmdm::session::ViewPointerButton::Left;
+        else if (cells[3] == "middle")
+            request.button = mmdm::session::ViewPointerButton::Middle;
+        else if (cells[3] == "right")
+            request.button = mmdm::session::ViewPointerButton::Right;
+        else {
+            *why = "its button is '" + cells[3] + "' and the ones this window knows are left / middle / right";
+            return false;
+        }
+    }
+    if (cells.size() == 5 && !cells[4].empty()) {
+        if (cells[4] == "shift")
+            request.shift = true;
+        else if (cells[4] == "ctrl")
+            request.ctrl = true;
+        else {
+            *why = "its modifier is '" + cells[4] + "' and the ones this window knows are shift / ctrl";
+            return false;
+        }
+    }
+    request.text = text;
+    *out = request;
+    return true;
+}
+
+} // namespace
+
 bool window_script_request_from(const std::string &entry_name, const mmdm::gui::EntryArgs &args,
                                 WindowScriptRequest *request, std::string *message) {
     if (args.has("script")) {
@@ -143,6 +218,18 @@ bool window_script_request_from(const std::string &entry_name, const mmdm::gui::
         }
         request->profile_given = true;
         request->profile = profile;
+    }
+    if (args.has("pointer")) {
+        for (const std::string &text : args.values("pointer")) {
+            ThePointerRequest pointer;
+            std::string why;
+            if (!the_pointer_request(text, &pointer, &why)) {
+                *message = "[FAIL] entry '" + entry_name + "': nothing was done; --pointer " + text + ": " + why +
+                           " (not one [POINTER] line is printed, not one window is built)";
+                return false;
+            }
+            request->pointers.push_back(pointer);
+        }
     }
     if (args.has("shot")) {
         const std::string path = args.value("shot");
@@ -952,6 +1039,101 @@ bool run_the_script_through_the_window(mmdm::gui::MainWindow &window, const Wind
 
 namespace {
 
+//  这一次真实输入引起的那几条调用：口上的一个监听者收最外层那一条（它里面再调的由它一起收）。
+struct ThePointerArm final : mmdm::OperatorCallListener {
+    int calls = 0;
+    std::string name;
+    std::string params;
+    mmdm::CallStatus status = mmdm::CallStatus::Ran;
+    bool ok = true;
+
+    void note_the_call(const mmdm::OperatorCallEvent &the_call) override {
+        if (the_call.depth != 1)
+            return;
+        ++calls;
+        if (calls > 1)
+            return;
+        name = the_call.name;
+        for (const auto &cell : the_call.params) {
+            if (!params.empty())
+                params += ",";
+            params += cell.first + "=" + cell.second;
+        }
+        status = the_call.status;
+        ok = the_call.answer.ok;
+    }
+};
+
+//  这一跑把几次真实的指针输入交给视口控件：控件那一边把它交出去，由口开一次调用，读数按每一次输入印一行。
+//  探针在这里扮的是那台机器（手按的那条路），不是算子那条路 —— 两种输入因此各有各的一行。
+bool hand_the_pointers_over(mmdm::gui::MainWindow &window, const WindowScriptRequest &args, QApplication &app) {
+    if (args.pointers.empty())
+        return false;
+    mmdm::gui::Viewport *viewport = window.viewport();
+    if (viewport == nullptr) {
+        std::fprintf(stderr,
+                     "[FAIL] gui window probe: --pointer: this window has no viewport widget"
+                     " (mmdm_viewport is gone from the tree), so there is nowhere to put the pointer"
+                     " (rc=%d)\n",
+                     mmdm::exit_code_refused());
+        std::fflush(stderr);
+        return true;
+    }
+    std::printf("[INFO] gui window probe: after the script, %zu real pointer event(s) go to the viewport widget -"
+                " the widget hands each one over and the door says what that made (one [POINTER] line per event)\n",
+                args.pointers.size());
+    std::fflush(stdout);
+    bool failed = false;
+    for (std::size_t at = 0; at < args.pointers.size(); ++at) {
+        const ThePointerRequest &pointer = args.pointers[at];
+        const QPointF local(static_cast<double>(pointer.x), static_cast<double>(pointer.y));
+        const QPointF global(viewport->mapToGlobal(local.toPoint()));
+        Qt::KeyboardModifiers modifiers = Qt::NoModifier;
+        if (pointer.shift)
+            modifiers |= Qt::ShiftModifier;
+        if (pointer.ctrl)
+            modifiers |= Qt::ControlModifier;
+        const QEvent::Type type =
+            pointer.phase == mmdm::session::ViewPointerPhase::Press
+                ? QEvent::MouseButtonPress
+                : (pointer.phase == mmdm::session::ViewPointerPhase::Drag ? QEvent::MouseMove
+                                                                          : QEvent::MouseButtonRelease);
+        const Qt::MouseButton button =
+            pointer.phase == mmdm::session::ViewPointerPhase::Drag
+                ? Qt::NoButton
+                : (pointer.button == mmdm::session::ViewPointerButton::Left     ? Qt::LeftButton
+                   : pointer.button == mmdm::session::ViewPointerButton::Middle ? Qt::MiddleButton
+                   : pointer.button == mmdm::session::ViewPointerButton::Right  ? Qt::RightButton
+                                                                                : Qt::NoButton);
+        const Qt::MouseButtons buttons =
+            pointer.phase == mmdm::session::ViewPointerPhase::Release ? Qt::NoButton : button;
+        QMouseEvent event(type, local, global, button, buttons, modifiers);
+        ThePointerArm arm;
+        mmdm::OperatorDoor::instance().listen(arm);
+        QCoreApplication::sendEvent(viewport, &event);
+        mmdm::OperatorDoor::instance().stop_listening(arm);
+        app.processEvents(QEventLoop::AllEvents);
+        const mmdm::gui::MainWindow::ViewportLedger ledger = window.viewport_ledger();
+        const std::string scene = viewport->scene().identity;
+        std::printf("[POINTER] window pointer %zu sent=%s calls=%d name=%s params=%s ok=%d status=%s uploads=%zu"
+                    " scene=%s\n",
+                    at, pointer.text.c_str(), arm.calls, arm.calls == 1 ? arm.name.c_str() : "-",
+                    arm.calls == 1 ? arm.params.c_str() : "-", arm.ok ? 1 : 0, mmdm::call_status_name(arm.status),
+                    ledger.uploads, scene.empty() ? "-" : scene.c_str());
+        std::fflush(stdout);
+        if (arm.calls != 1) {
+            std::fprintf(stderr,
+                         "[FAIL] gui window probe: --pointer %s: this real pointer event became %d operator"
+                         " call(s), and every one of them is exactly one (the widget hands it over, the door opens"
+                         " the call, the call hands it back to the widget)\n",
+                         pointer.text.c_str(), arm.calls);
+            std::fflush(stderr);
+            failed = true;
+        }
+    }
+    return failed;
+}
+
 //  这一跑是"脚本在这扇窗口上驱动会话"：这一行说的是它，所以两条路（有来源 / 空会话）都印。
 void open_the_session_said_so() {
     std::printf("[INFO] entry 'python': the session is open in this process; the script drives it "
@@ -1200,6 +1382,8 @@ int runWindowScript(const WindowScriptRequest &args, int argc, char **argv) {
                     state.changes, state.undo_depth, state.undo_cursor, state.frame);
         std::fflush(stdout);
     }
+    //  脚本摆好了这一跑要按的那一份会话（选中的骨头就在那里），真实输入才落在它上面。
+    failed = hand_the_pointers_over(window, args, app) || failed;
 
     std::printf("%s\n", qPrintable(mmdm::gui::i18n_report(window, QString::fromUtf8("window i18n after-ops"))));
     std::printf("%s\n", qPrintable(mmdm::gui::i18n_tip_report(window, QString::fromUtf8("window i18n after-ops"))));

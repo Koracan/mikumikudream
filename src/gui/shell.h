@@ -83,6 +83,8 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener {
     bool the_pane_is_shown(session::AppPanel panel) const;
     bool put_the_pane_at(session::AppPanel panel, int pixels);
     void the_pointer_outcome_arrived(const session::GizmoOpResult &result);
+    //  一次真实的指针输入：它就是一次算子调用（与探针驱动控件的是同一批算子），口再把这一下交回控件。
+    void the_pointer_arrived(const session::ViewNavigationEvent &event);
     void the_viewport_pixels_moved();
     bool flush_viewport_uploads(int timeout_ms);
     bool wait_for_viewport_frames(int timeout_ms);
@@ -206,6 +208,8 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener {
     };
     //  带修饰键的一次按键：焦点在文本输入框时按键归那个控件，否则按键位表交给它命名的那一个菜单项。
     KeyDelivery deliver_the_key(int key, Qt::KeyboardModifiers modifiers);
+    //  一次按键交到那个控件上：这一段里进来的那个键就是这一次调用自己的那一下（按键入口不再开第二次调用）。
+    void hand_the_key_to(QWidget &widget, QKeyEvent &event);
     const KeyDelivery &last_key_delivery() const { return last_key_delivery_; }
 
     //  窗口侧的接缝：把键盘交给点名的那个控件，接完读一次焦点。它不进会话、不进工程、不进撤销栈。
@@ -297,6 +301,8 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener {
     std::unique_ptr<StructureView> structure_;
     std::unique_ptr<PropertiesPanel> properties_;
     KeyDelivery last_key_delivery_;
+    //  这一下按键是口交回来的那一下（那一次调用正开着）：入口落到表里那一行，不再开第二次调用。
+    bool the_door_delivers_this_key_ = false;
     bool console_was_visible_ = false;
 };
 
