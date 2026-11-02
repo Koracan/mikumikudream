@@ -18,6 +18,14 @@ constexpr long long kGeneration = 7;
 
 struct TheProbeSession final : mmdm::Session {
     long long session_generation() const override { return kGeneration; }
+
+    //  口在这条会话上开合过几次撤销手势，以及它有没有在最外层作用域收尾时说过一句。
+    long long gestures = 0;
+    long long scopes_told = 0;
+
+    void begin_an_edit_gesture(const std::string &) override { gestures++; }
+    void end_an_edit_gesture() override {}
+    void note_the_scope_closed(const mmdm::OperatorScopeReport &) override { scopes_told++; }
 };
 
 TheProbeSession &the_session() {
@@ -39,6 +47,10 @@ struct Seen {
     long long scope_calls = 0;
     int scope_deepest = 0;
     bool scope_wrote = false;
+    bool scope_one_call = false;
+    bool scope_writing_half = false;
+    long long gestures = 0;
+    long long scopes_told = 0;
     long long generation_before = 0;
     long long generation_after = 0;
     std::string status = "none";
@@ -83,6 +95,8 @@ class Counting : public mmdm::OperatorCallListener {
         seen_.scope_calls = the_scope.calls;
         seen_.scope_deepest = the_scope.deepest;
         seen_.scope_wrote = the_scope.session_written;
+        seen_.scope_one_call = the_scope.it_was_one_call;
+        seen_.scope_writing_half = the_scope.a_writing_half_ran;
     }
 
   protected:
@@ -145,20 +159,27 @@ struct Scene {
     int depth_after = 0;
     bool recovered = false;
     bool reentry_refused = false;
+    long long gestures_before = 0;
+    long long scopes_told_before = 0;
 };
 
 Scene begin_scene(const std::string &name, std::size_t listeners) {
     Scene scene;
     scene.name = name;
     scene.seen.resize(listeners);
+    scene.gestures_before = the_session().gestures;
+    scene.scopes_told_before = the_session().scopes_told;
     return scene;
 }
 
 void finish(Scene &scene, const Answer &call, long long runs_before) {
     scene.implementations = g_runs - runs_before;
     scene.depth_after = mmdm::OperatorDoor::instance().depth();
-    for (Seen &seen : scene.seen)
+    for (Seen &seen : scene.seen) {
         seen.refusal_agrees = seen.refusal == call.answer.refusal;
+        seen.gestures = the_session().gestures - scene.gestures_before;
+        seen.scopes_told = the_session().scopes_told - scene.scopes_told_before;
+    }
 }
 
 mmdm::Operator probe_once() {
@@ -276,6 +297,21 @@ Scene two_listeners_scene() {
     return scene;
 }
 
+//  一段脚本：两条调用开在同一个最外层作用域里，那一段只收尾一次，里面那几条不算新的一段。
+Scene script_scene() {
+    Scene scene = begin_scene("script", 1);
+    const long long before = g_runs;
+    Counting listener(scene.seen[0]);
+    Answer call;
+    {
+        const mmdm::OperatorDoor::ScriptScope the_scope(the_session());
+        call = call_the_door("door_probe_once", {});
+        call = call_the_door("door_probe_written", {});
+    }
+    finish(scene, call, before);
+    return scene;
+}
+
 Scene written_scene() {
     Scene scene = begin_scene("written", 1);
     const long long before = g_runs;
@@ -324,13 +360,14 @@ void say(std::vector<std::string> &lines, const Scene &scene, int listener, cons
     char buffer[1024];
     std::snprintf(buffer, sizeof(buffer),
                   "DOOR scene=%s listener=%d calls=%lld deepest=%d ran=%lld refused=%lld unknown=%lld"
-                  " scope_closed=%lld scope_calls=%lld scope_wrote=%d implementations=%lld status=%s"
-                  " refusal_agrees=%d depth_after=%d recovered=%d reentry_refused=%d generation_before=%lld"
-                  " generation_after=%lld cells=18",
+                  " scope_closed=%lld scope_calls=%lld scope_wrote=%d scope_one_call=%d scope_writing_half=%d"
+                  " implementations=%lld status=%s refusal_agrees=%d depth_after=%d recovered=%d reentry_refused=%d"
+                  " generation_before=%lld generation_after=%lld gestures=%lld scopes_told=%lld cells=22",
                   scene.name.c_str(), listener, seen.calls, seen.deepest, seen.ran, seen.refused, seen.unknown,
-                  seen.scope_closed, seen.scope_calls, seen.scope_wrote ? 1 : 0, scene.implementations,
-                  seen.status.c_str(), seen.refusal_agrees ? 1 : 0, scene.depth_after, scene.recovered ? 1 : 0,
-                  scene.reentry_refused ? 1 : 0, seen.generation_before, seen.generation_after);
+                  seen.scope_closed, seen.scope_calls, seen.scope_wrote ? 1 : 0, seen.scope_one_call ? 1 : 0,
+                  seen.scope_writing_half ? 1 : 0, scene.implementations, seen.status.c_str(),
+                  seen.refusal_agrees ? 1 : 0, scene.depth_after, scene.recovered ? 1 : 0, scene.reentry_refused ? 1 : 0,
+                  seen.generation_before, seen.generation_after, seen.gestures, seen.scopes_told);
     lines.push_back(buffer);
 }
 
@@ -345,6 +382,7 @@ int main() {
     const Scene unknown = unknown_scene();
     const Scene two = two_listeners_scene();
     const Scene written = written_scene();
+    const Scene script = script_scene();
     const Scene throwing = throwing_scene();
     const Scene reentering = reentering_scene();
     say(lines, plain, 1, plain.seen[0]);
@@ -354,6 +392,7 @@ int main() {
     for (std::size_t listener = 0; listener < two.seen.size(); listener++)
         say(lines, two, static_cast<int>(listener) + 1, two.seen[listener]);
     say(lines, written, 1, written.seen[0]);
+    say(lines, script, 1, script.seen[0]);
     for (std::size_t listener = 0; listener < throwing.seen.size(); listener++)
         say(lines, throwing, static_cast<int>(listener) + 1, throwing.seen[listener]);
     say(lines, reentering, 1, reentering.seen[0]);

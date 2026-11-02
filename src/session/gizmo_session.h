@@ -305,6 +305,10 @@ class GizmoSession {
     void adopt(TimelineSession &session, const GizmoSessionRequest &request);
     bool open(TimelineSession &session, const GizmoSessionRequest &request, std::string *error);
 
+    //  这一层写会话时借的那一份会话：口只认会话，写控制器值那一条算子从它上面借条。由拥有它的那一方落一次。
+    void set_the_operator_session(mmdm::Session &face) { the_operator_session_ = &face; }
+    mmdm::Session &the_operator_session() const { return *the_operator_session_; }
+
     static bool validate_request(const GizmoSessionRequest &request, bool require_ops, std::string *error);
     TimelineSession &timeline() { return *timeline_; }
     const TimelineSession &timeline() const { return *timeline_; }
@@ -511,6 +515,7 @@ class GizmoSession {
     //  这一次拾取 / 拖拽用的那一对像素：每一个公开的指针入口把它按次交进来，内部只读这一格。
     ViewportSite site_;
     TimelineSession *timeline_ = nullptr;
+    mmdm::Session *the_operator_session_ = nullptr;
     std::vector<std::string> log_;
     std::size_t timeline_log_seen_ = 0;
     std::function<bool()> playback_runs_;

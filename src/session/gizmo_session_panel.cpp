@@ -32,7 +32,6 @@ GizmoOpResult GizmoSession::edit_pose_component(const GizmoPoseEditRequest &requ
         return fail("[FAIL] gizmo: the component name '" + request.component + "' is not recognised (only " +
                     pose_component_names_text(" / ") + ")");
     }
-    EditGesture gesture(timeline().undo_stack(), "panel-edit");
     std::string error;
     if (!evaluate_at(request.frame, &error))
         return fail(error);

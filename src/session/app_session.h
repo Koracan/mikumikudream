@@ -389,6 +389,8 @@ struct AppOutcome {
 
 struct AppWriteBack {
     std::size_t generation = 0;
+    //  这一笔写回落在口的那一个作用域里（0 = 不在任何一次调用里）：读者凭号认"这一次调用留下的"。
+    long long door_scope = 0;
     bool attempted = false;
     bool wrote = false;
     std::string operator_name;
@@ -400,6 +402,8 @@ struct AppWriteBack {
 
 struct AppCarriedEvidence {
     long long generation = 0;
+    //  这一份证据落在口的那一个作用域里（0 = 不在任何一次调用里）：读者凭号认"这一次调用留下的"。
+    long long door_scope = 0;
     std::vector<std::string> notes;
     std::string product_summary;
     AppExportProgressReport export_progress;
@@ -460,6 +464,11 @@ class AppSession : public mmdm::Session {
     AppOutcome note_refusal(const std::string &command, const std::string &action, const std::string &message);
     //   一条由界面层转手过来的算子走这一句收尾：它的答案说的是这一次调用做了什么。
     void note_what_this_call_did(const std::string &command, const mmdm::OperatorResult &answer) override;
+    //   一条带着写那一半的调用就是一次撤销：口在这一次调用的两头说一声，事务由这里的撤销栈开合。
+    void begin_an_edit_gesture(const std::string &operator_name) override;
+    void end_an_edit_gesture() override;
+    //   这一段最外层作用域写过会话：派生格重算一次（一次作用域至多一次）。
+    void note_the_scope_closed(const mmdm::OperatorScopeReport &the_scope) override;
     AppOutcome note_bone_pixel(int bone, ViewportSite site, const std::string &action = std::string());
     AppOutcome note_help_usage(const std::string &action = std::string());
     AppOutcome note_help_about(const std::string &action = std::string());
@@ -708,6 +717,9 @@ class AppSession : public mmdm::Session {
     GizmoSession gizmo_;
     AppWriteBack write_back_;
     AppCarriedEvidence carried_;
+    //  口开着几层手势，以及最外层那一层是不是这里开的（外面已经开着一层时并进去，不再开第二层）。
+    int edit_gestures_ = 0;
+    bool the_gesture_is_ours_ = false;
     std::string profile_choice_;
     std::string physics_profile_;
     std::string preview_;

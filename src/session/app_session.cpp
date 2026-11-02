@@ -482,6 +482,8 @@ AppSession::AppSession(HostFacts host)
       preview_(kPreviewExport), render_device_(cpu_render::kCpuRendererName), default_preview_(kPreviewExport) {
     //   播放这一格住在会话里，拾取会话只是它的读者：一条手势要在播放中起的时候，问的是这一格（唯一的来源）。
     gizmo_.set_the_playback_runs([this] { return playing_; });
+    //   拾取会话那一层写控制器值时借的是这一份会话：那一次写走的是算子自己的口（口只认会话）。
+    gizmo_.set_the_operator_session(*this);
     //   程序一起来就有一份空工程：启动窗口之后的读数立刻是"有会话、模型数 0"，不是"还没有会话"。
     std::string why;
     if (!open_an_empty_project(&why))
@@ -725,11 +727,50 @@ std::vector<std::string> AppSession::candidate_morph_names() const {
 
 std::string AppSession::state_text() const { return describe_state(state()); }
 
+void AppSession::begin_an_edit_gesture(const std::string &operator_name) {
+    ++edit_gestures_;
+    if (edit_gestures_ > 1)
+        return;
+    session::TimelineSession *timeline = timeline_session();
+    //  外面已经开着一层事务（一次拖拽、会话自己那一处写）时，这一次调用并进它，不再开第二层。
+    if (timeline == nullptr || timeline->undo_stack().in_gesture()) {
+        the_gesture_is_ours_ = false;
+        return;
+    }
+    timeline->undo_stack().begin_gesture(operator_name);
+    the_gesture_is_ours_ = true;
+}
+
+void AppSession::end_an_edit_gesture() {
+    if (edit_gestures_ == 0)
+        return;
+    const bool the_outermost = edit_gestures_ == 1;
+    --edit_gestures_;
+    if (!the_outermost || !the_gesture_is_ours_)
+        return;
+    the_gesture_is_ours_ = false;
+    //  一次调用可以把整份会话换掉：收的时候问的是现在这一份。
+    if (session::TimelineSession *timeline = timeline_session())
+        timeline->undo_stack().end_gesture();
+}
+
+void AppSession::note_the_scope_closed(const mmdm::OperatorScopeReport &the_scope) {
+    //  一段脚本自己不说它干了什么：这一段收尾时派生格重算一次。一条算子自己那一半已经刷过，不替它再来一遍；
+    //  这一笔改的是派生量，编辑数据本身没动（写的那一条调用自己记过那一笔）。
+    if (the_scope.it_was_one_call || session_ == nullptr)
+        return;
+    //  这一段改的是派生量：编辑数据本身没动（写的那一条调用自己记过那一笔），所以这里不另记一次改动。
+    session_->refresh_after_edit(current_model().index, false);
+}
+
 AppOutcome AppSession::finish(AppOutcome outcome) {
+    //  一条命令的答案在这里画出来：它那一笔撤销也在这里落定，于是答案里那几格读的是落定之后的那一份。
+    end_an_edit_gesture();
     outcome.state = state();
     outcome.log_line = std::string(outcome.ok ? "[OK]" : "[FAIL]") + " " + outcome.command + ": " + outcome.message +
                        " | " + describe_state(outcome.state);
     carried_.generation += 1;
+    carried_.door_scope = mmdm::OperatorDoor::instance().the_scope_of_this_call();
     carried_.notes = outcome.notes;
     carried_.product_summary = outcome.product_summary;
     carried_.export_progress = outcome.export_progress;

@@ -161,10 +161,12 @@ int runPythonScript(const std::string &script, const std::vector<std::string> &s
     std::fflush(stdout);
     mmdm::SessionAccess *binding = window.console_binding();
     mmdm::set_session_access(binding);
-    const unsigned the_scope = binding != nullptr ? binding->begin_a_scope(false) : 0;
-    const int code = mmdm::run_python_script(script, script_args);
-    if (binding != nullptr)
-        binding->end_a_scope(the_scope, false);
+    int code = 0;
+    {
+        //  这一段脚本是一个最外层作用域：里面那几条算子都不自己开火，跑完才收敛一次。
+        const mmdm::OperatorDoor::ScriptScope the_scope(window.session());
+        code = mmdm::run_python_script(script, script_args);
+    }
     mmdm::clear_session_access();
     return code;
 }

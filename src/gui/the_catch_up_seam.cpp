@@ -38,6 +38,24 @@ void MainWindow::attach_the_time_view(bool seek) {
     }
 }
 
+void MainWindow::note_the_call(const mmdm::OperatorCallEvent &the_call) {
+    //  最外层的那一条调用跑完了（内层那几条由它一起收）：改过会话的、或者进度格子还亮着的，窗口跟上一次。
+    if (the_call.depth != 1)
+        return;
+    if ((the_call.status == mmdm::CallStatus::Ran && !the_call.readonly) || the_progress_cell_is_lit())
+        catch_up_to_the_session();
+}
+
+void MainWindow::note_the_scope_closed(const mmdm::OperatorScopeReport &the_scope) {
+    //  "这一次交了没交"是这一次的事：下一个作用域从零量。
+    forget_the_inner_answer();
+    if (the_scope.it_was_one_call)
+        return;
+    //  一段脚本自己不说它干了什么：这一段里跑过一条带写那一半的调用（或者点亮过进度格子），窗口才跟上一次。
+    if (the_scope.a_writing_half_ran || the_progress_cell_is_lit())
+        catch_up_to_the_session();
+}
+
 void MainWindow::catch_up_to_the_session() {
     if (the_catch_up_is_running_)
         return;

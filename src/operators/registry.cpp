@@ -555,22 +555,57 @@ bool OperatorDoor::stop_listening(OperatorCallListener &listener) {
 
 void OperatorDoor::note_the_one_of_this_call_is_taken() { the_one_is_taken_ = true; }
 
-void OperatorDoor::open_the_scope(const InteractionContext &context) {
+OperatorDoor::ScriptScope::ScriptScope(Session &session) {
+    OperatorDoor::instance().open_the_scope(session, std::string(), false);
+}
+
+OperatorDoor::ScriptScope::~ScriptScope() {
+    //  析构里不放异常出去：作用域收尾说给监听者的那一段，抛了也照样把口那一格收干净。
+    try {
+        OperatorDoor::instance().shut_the_scope(true);
+    } catch (...) {
+    }
+}
+
+const std::string &OperatorDoor::the_surface_of_this_call() const {
+    static const std::string kNone;
+    for (auto it = surfaces_.rbegin(); it != surfaces_.rend(); ++it) {
+        if (!it->empty())
+            return *it;
+    }
+    return kNone;
+}
+
+void OperatorDoor::open_the_scope(Session &session, const std::string &surface, bool it_is_a_call) {
     depth_++;
+    surfaces_.push_back(surface);
     if (depth_ > 1)
         return;
+    ++the_scope_number_;
     the_one_is_taken_ = false;
+    the_depth_of_the_scope_ = depth_;
     the_scope_ = OperatorScopeReport{};
-    the_scope_.session_generation_before = context.session.session_generation();
+    the_scope_.it_was_one_call = it_is_a_call;
+    the_session_of_this_scope_ = &session;
+    the_scope_.session_generation_before = session.session_generation();
     the_scope_.session_generation_after = the_scope_.session_generation_before;
 }
 
 void OperatorDoor::shut_the_scope(bool tell_the_listeners) {
+    if (!surfaces_.empty())
+        surfaces_.pop_back();
     if (--depth_ > 0)
         return;
     const OperatorScopeReport the_scope = the_scope_;
+    Session *const session = the_session_of_this_scope_;
     the_scope_ = OperatorScopeReport{};
-    if (!tell_the_listeners || listeners_.empty())
+    the_session_of_this_scope_ = nullptr;
+    if (!tell_the_listeners)
+        return;
+    //  这一段写过会话：会话自己重算一次派生格（一次最外层作用域至多一次），再轮到监听者听。
+    if (session != nullptr && the_scope.session_written)
+        session->note_the_scope_closed(the_scope);
+    if (listeners_.empty())
         return;
     say_the_scope_closed(the_scope);
 }
@@ -606,7 +641,19 @@ CallStatus OperatorDoor::run_the_call(const std::string &name, const Params &par
         return status;
     }
     //  带着会改会话的那一半，就把借条上多出来的那一层交给它；只带只看的那一半，它连那一层的名字都没有。
-    out = the_operator->does_ ? the_operator->does_(params, context) : the_operator->reads_(params, context);
+    if (the_operator->does_) {
+        //  这一条带着写的那一半：这一次调用就是一次撤销，手势开在答案之前、收在答案之后（抛出去也收）。
+        context.session.begin_an_edit_gesture(name);
+        try {
+            out = the_operator->does_(params, context);
+        } catch (...) {
+            context.session.end_an_edit_gesture();
+            throw;
+        }
+        context.session.end_an_edit_gesture();
+    } else {
+        out = the_operator->reads_(params, context);
+    }
     finish_the_answer(name, out);
     return CallStatus::Ran;
 }
@@ -626,7 +673,7 @@ CallStatus OperatorDoor::call(const std::string &name, const Params &params, Ope
     const std::chrono::steady_clock::time_point began =
         watched ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
     const long long generation_before = context.session.session_generation();
-    open_the_scope(context);
+    open_the_scope(context.session, context.surface, true);
     const int depth = depth_;
     const Operator *op = nullptr;
     CallStatus status = CallStatus::Ran;
@@ -637,8 +684,13 @@ CallStatus OperatorDoor::call(const std::string &name, const Params &params, Ope
         the_scope_.calls++;
         if (depth > the_scope_.deepest)
             the_scope_.deepest = depth;
-        //  这一段里有没有人写过会话：答案里那一格，与解释器读的是同一格，口不另判。
-        if (status == CallStatus::Ran && out.changed_edit_data)
+        //  这一段里跑过一条带着写那一半的算子（含它里面再调的），以及这一段自己那一条调用有没有写过会话：
+        //  答案里那一格，与解释器读的是同一格，口不另判。里面那几笔写是那条算子的事，它自己收过尾。
+        if (status == CallStatus::Ran && op != nullptr && !op->readonly())
+            the_scope_.a_writing_half_ran = true;
+        const bool this_scopes_own_call =
+            the_scope_.it_was_one_call ? depth == the_depth_of_the_scope_ : depth == the_depth_of_the_scope_ + 1;
+        if (this_scopes_own_call && status == CallStatus::Ran && out.changed_edit_data)
             the_scope_.session_written = true;
         the_scope_.session_generation_after = context.session.session_generation();
         if (watched) {

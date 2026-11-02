@@ -50,7 +50,7 @@ class TimeView;
 
 class WindowSessionAccess;
 
-class MainWindow : public QMainWindow {
+class MainWindow : public QMainWindow, private mmdm::OperatorCallListener {
   public:
     explicit MainWindow(QWidget *parent = nullptr);
     ~MainWindow() override;
@@ -124,7 +124,8 @@ class MainWindow : public QMainWindow {
     void sync_resident_beat();
     void attach_the_time_view(bool seek);
     //   跟上：窗口对"会话状态变了"的全部响应，收敛到会话此刻的样子。只有一处调度，开火点在最外层作用域（一条
-    //   算子调用、一段脚本）的判词之后（见 WindowSessionAccess::end_a_scope），所以一扇窗口里只有一个地方写这些格子。
+    //   算子调用、一段脚本）的判词之后（见 note_the_call / note_the_scope_closed），所以一扇窗口里只有一个地方写
+    //   这些格子。
     void catch_up_to_the_session();
     //   导出不改会话，却把窗口自己的进度格子点亮过：那盏灯要有人关，所以这一问与"改没改会话"分开问。
     bool the_progress_cell_is_lit() const;
@@ -134,16 +135,10 @@ class MainWindow : public QMainWindow {
     bool the_window_already_holds(const session::ViewportScene &next) const;
     //   这一批字节已经上了 GPU：flush 与截屏走同一条。
     bool flush_the_picture_now();
-    //   这一次用户级调用到第几层：按窗口算，不按 WindowSessionAccess 实例算（一扇窗口里不止一个
-    //   实例：窗口自己、控制台、控制端口、探针/脚本）。
-    int the_call_depth() const { return call_depth_; }
-    void set_the_call_depth(int depth) { call_depth_ = depth; }
-    //   这一段最外层作用域里有没有"做一次"的调用落下来：一段脚本自己不说它干了什么，这一格替它说 —— 只读的
-    //   脚本不为它装配。与调用深度同住，理由也同一个（一扇窗口里不止一个实例）。
-    bool a_doing_call_ran_inside() const { return a_doing_call_ran_inside_; }
-    void note_a_doing_call_ran_inside() { a_doing_call_ran_inside_ = true; }
-    void forget_a_doing_call_ran_inside() { a_doing_call_ran_inside_ = false; }
-    int call_depth_ = 0;
+    //  窗口对会话已经变了的响应：口说"一次调用发生了"，这里第一个听见（先注册先听见），
+    //  于是后面再上来的观察者读到的是已经跟上会话的那一扇窗口。
+    void note_the_call(const mmdm::OperatorCallEvent &the_call) override;
+    void note_the_scope_closed(const mmdm::OperatorScopeReport &the_scope) override;
 
     void set_control_port_text(const QString &text);
     QString control_port_text() const;
@@ -267,8 +262,6 @@ class MainWindow : public QMainWindow {
     bool resident_beat_installed_ = false;
     //   跟上自己在跑：这一格里跑出来的内层调用不再开第二次跟上（一次调用恰好一幅画面）。
     bool the_catch_up_is_running_ = false;
-    //   这一段最外层作用域里有没有"做一次"的调用落下来（一段脚本靠这一格说它干了什么）。
-    bool a_doing_call_ran_inside_ = false;
     int hidden_for_ms_ = 0;
     bool hidden_scheduled_ = false;
     Viewport *viewport_ = nullptr;

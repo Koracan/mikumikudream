@@ -525,7 +525,6 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
                     "). NOTHING was written: a fold a consumer cannot replay is not handed out");
     }
 
-    EditGesture gesture(undo_stack_, "collapse-controllers");
     //   开关先落：骨键的写入者在同一帧问的是这份动作自己的 IK 状态，先关掉它才写得进去。
     std::size_t ik_switches = 0;
     for (const IntendedIkSwitch &write : switches) {

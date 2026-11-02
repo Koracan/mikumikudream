@@ -76,12 +76,12 @@ COUNT_CELLS = ("version", "lines", "declarations", "params", "impl", "fk", "writ
                "bone_matrix_rows", "bone_matrix_bytes", "morph_weight_bytes",
                "rewinds", "world_frame", "host_bodies",
                "listener", "calls", "deepest", "ran", "refused", "unknown", "scope_closed", "scope_calls",
-               "implementations", "depth_after", "generation_before", "generation_after",
+               "implementations", "depth_after", "generation_before", "generation_after", "gestures", "scopes_told",
                "step", "assemblies", "site_width", "site_height", "width", "height")
 FLAG_CELLS = ("readonly", "answer_carries_data", "required", "ok", "creates", "live_session",
               "takes_value", "repeatable", "advanced", "same_frame", "edit_unchanged", "on_cursor",
-              "watch_is_the_picture", "scope_wrote", "refusal_agrees", "recovered", "reentry_refused",
-              "same")
+              "watch_is_the_picture", "scope_wrote", "scope_one_call", "scope_writing_half", "refusal_agrees",
+              "recovered", "reentry_refused", "same")
 ONE_OF_CELLS = {"visibility": VISIBILITY_TOKENS, "when": WHEN_TOKENS, "kind": KIND_TOKENS}
 ROW_CELLS = {
     TAG_INSTRUMENT: ("version", "lines"),
@@ -103,8 +103,9 @@ ROW_CELLS = {
     TAG_ENTRY: ("name", "visibility", "params"),
     TAG_ENTRY_PARAM: ("name", "entry", "required", "takes_value", "repeatable"),
     TAG_DOOR: ("scene", "listener", "calls", "deepest", "ran", "refused", "unknown", "scope_closed",
-               "scope_calls", "scope_wrote", "implementations", "status", "refusal_agrees", "depth_after",
-               "recovered", "reentry_refused", "generation_before", "generation_after"),
+               "scope_calls", "scope_wrote", "scope_one_call", "scope_writing_half", "implementations",
+               "status", "refusal_agrees", "depth_after", "recovered", "reentry_refused", "generation_before",
+               "generation_after", "gestures", "scopes_told"),
     TAG_PICTURE: ("scenario", "step", "assemblies", "site_width", "site_height", "width", "height", "ok", "file"),
     TAG_READERS: ("scenario", "assemblies", "site_width", "site_height", "width", "height", "same"),
 }

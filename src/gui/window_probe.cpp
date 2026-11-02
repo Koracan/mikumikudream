@@ -328,6 +328,14 @@ void print_structure_evidence(mmdm::gui::MainWindow &window, std::size_t index) 
                 reading.session_selected_identity.c_str(), reading.selection_matches_the_session ? 1 : 0);
 }
 
+//  编辑数据那一份摘要：探针是口的监听者，而监听者里不能再进一次口（那是一次点名的拒绝），所以这里读会话
+//  自己记下的那一份 —— 与内容摘要算子同一个来源、同一个值。
+void the_edit_digest_of(mmdm::session::TimelineSession &session, std::string *hex, std::string *problem) {
+    *hex = session.edit_digest_now();
+    if (hex->empty())
+        *problem = "this session has no edit-data digest to report";
+}
+
 void print_gizmo_evidence(mmdm::gui::MainWindow &window, std::size_t index, const mmdm::session::AppOutcome &outcome,
                           const std::string &conclusion_upload_sha256) {
     mmdm::session::AppSession &session = window.session();
@@ -336,7 +344,7 @@ void print_gizmo_evidence(mmdm::gui::MainWindow &window, std::size_t index, cons
     std::string gizmo_digest;
     std::string gizmo_digest_problem;
     if (gizmo.has_session()) {
-        mmdm::session::named_edit_data_digest(gizmo.timeline(), &gizmo_digest, &gizmo_digest_problem);
+        the_edit_digest_of(gizmo.timeline(), &gizmo_digest, &gizmo_digest_problem);
     }
     const int frame = session.state().frame >= 0 ? session.state().frame : 0;
     std::string gizmo_upload;
@@ -349,7 +357,7 @@ void print_gizmo_evidence(mmdm::gui::MainWindow &window, std::size_t index, cons
     std::string named_digest;
     std::string named_problem;
     if (session.timeline_session() != nullptr) {
-        mmdm::session::named_edit_data_digest(*session.timeline_session(), &named_digest, &named_problem);
+        the_edit_digest_of(*session.timeline_session(), &named_digest, &named_problem);
     }
     const bool digest_same = !gizmo_digest.empty() && gizmo_digest == named_digest;
     const bool upload_same =
@@ -410,7 +418,7 @@ void print_navigation_evidence(mmdm::gui::MainWindow &window, std::size_t index,
     std::string named_digest;
     std::string named_problem;
     if (window.session().timeline_session() != nullptr) {
-        mmdm::session::named_edit_data_digest(*window.session().timeline_session(), &named_digest, &named_problem);
+        the_edit_digest_of(*window.session().timeline_session(), &named_digest, &named_problem);
     }
     const mmdm::gui::Viewport *viewport = window.viewport();
     const mmdm::gui::Viewport::ViewNavigationEvents nav =
@@ -790,12 +798,12 @@ struct ScriptArmReport {
 };
 
 //  脚本的一次调用没有外层的 run_the_operator_call 替它把这一次调用留下的两份记录抄进答案里，探针就照那一处
-//  的规矩在这里补：世代号变了才抄。不补，"两条输入读的是同一批格"这句话就不成立（[STATUS] 的 path 那格、
-//  [NAV] 那一步、[GIZMO] 的 edit_* 都取自这两份记录）。
-void copy_the_records_the_call_left(mmdm::session::AppSession &session, const mmdm::gui::WindowCallObservation &call,
-                                    mmdm::session::AppOutcome *outcome) {
+//  的规矩在这里补：记录属于这一次调用的作用域才抄。不补，"两条输入读的是同一批格"这句话就不成立（[STATUS] 的
+//  path 那格、[NAV] 那一步、[GIZMO] 的 edit_* 都取自这两份记录）。
+void copy_the_records_the_call_left(mmdm::session::AppSession &session, mmdm::session::AppOutcome *outcome) {
+    const long long the_scope = mmdm::OperatorDoor::instance().the_scope_of_this_call();
     const mmdm::session::AppCarriedEvidence &carried = session.carried_evidence();
-    if (carried.generation != call.carried_generation_before) {
+    if (carried.door_scope == the_scope && the_scope != 0) {
         outcome->view_nav = carried.view_nav;
         outcome->file_path = carried.file_path;
         outcome->file_source = carried.file_source;
@@ -807,7 +815,7 @@ void copy_the_records_the_call_left(mmdm::session::AppSession &session, const mm
         outcome->status = carried.status;
     }
     const mmdm::session::AppWriteBack &write_back = session.last_write_back();
-    if (write_back.generation != call.write_back_generation_before) {
+    if (write_back.door_scope == the_scope && the_scope != 0) {
         outcome->edit_attempted = write_back.attempted;
         outcome->edit_wrote = write_back.wrote;
         outcome->edit_operator = write_back.operator_name;
@@ -833,46 +841,66 @@ bool run_the_script_through_the_window(mmdm::gui::MainWindow &window, const Wind
     mmdm::gui::Viewport::ViewNavigationEvents nav_before = the_navigation_events(window);
     instrument.reset();
     instrument.arm();
-    //  进度那几格（first_event_ms / last_event_ms）要量的是"这一次调用期间"，与观察口那只表的零点同源：
-    //  所以最外层调用一开始就重起那只表，收尾时停表。
-    binding.set_call_prepare([&instrument](const std::string &) {
-        instrument.reset();
-        instrument.arm();
-    });
-    binding.set_call_observer([&](const mmdm::gui::WindowCallObservation &call) {
-        instrument.disarm();
-        //  这一步的答案照菜单行那一处收尾：判据那几族事实行读的是"窗口站在哪"那一份答案，而脚本的一次
-        //  调用没有外层的 run_the_operator_call 替它把答案交给窗口 —— 不交，印出的就是一扇没被说过的窗口。
-        mmdm::session::AppOutcome folded = mmdm::gui::fold_the_answer(
-            window.session(), call.operator_name, call.operator_name, call.status, call.result, call.problem);
-        if (call.status == mmdm::CallStatus::Ran)
-            copy_the_records_the_call_left(window.session(), call, &folded);
-        //  组合型算子已经把内层那条命令的答案交出来了：读那一份。自己再 fold 一份把它盖掉，action= / command= 就与那条命令说的不同了。
-        const bool read_the_inner = call.status == mmdm::CallStatus::Ran && call.the_inner_answer_landed;
-        mmdm::session::AppOutcome folded_here = std::move(folded);
-        //  pixel_of 那一行 [PIXEL-OF] 读的是算子刚刚算出来的那份投影：探针与算子从同一处取，谁都不重算。
-        if (call.operator_name == mmdm::gui::kPixelOfOperatorName && call.status == mmdm::CallStatus::Ran)
-            folded_here.bone_pixel = window.the_bone_pixel();
-        const mmdm::session::AppOutcome &outcome =
-            read_the_inner ? window.the_answer_in_hand() : window.land_the_inner_answer(std::move(folded_here));
-        const std::string label = the_label_of_a_call(call.operator_name, call.params);
-        const StepReport facts =
-            print_the_facts_of_one_step(window, index, label, outcome, call.op_ms, instrument, nav_before, headless);
-        if (facts.failed)
-            report.failed = true;
-        if (call.status != mmdm::CallStatus::Ran || !outcome.ok) {
-            ++report.refused;
-            std::fprintf(stderr, "[FAIL] window op %d %s: the script's call to the operator '%s' did not run: %s\n",
-                         static_cast<int>(index), label.c_str(), call.operator_name.c_str(), outcome.message.c_str());
+    //  观察口就是口上的一个监听者：脚本里每一条最外层调用都从这里印出同一套事实行（内层那几条由最外层一起收）。
+    struct TheScriptArm final : mmdm::OperatorCallListener {
+        mmdm::gui::MainWindow &window;
+        ProgressInstrument &instrument;
+        mmdm::gui::Viewport::ViewNavigationEvents &nav_before;
+        std::size_t &index;
+        ScriptArmReport &report;
+        bool headless;
+
+        TheScriptArm(mmdm::gui::MainWindow &the_window, ProgressInstrument &the_instrument,
+                     mmdm::gui::Viewport::ViewNavigationEvents &the_nav_before, std::size_t &the_index,
+                     ScriptArmReport &the_report, bool the_headless)
+            : window(the_window), instrument(the_instrument), nav_before(the_nav_before), index(the_index),
+              report(the_report), headless(the_headless) {}
+
+        void note_the_call(const mmdm::OperatorCallEvent &the_call) override {
+            if (the_call.depth != 1)
+                return;
+            instrument.disarm();
+            //  这一步的答案照菜单行那一处收尾：判据那几族事实行读的是"窗口站在哪"那一份答案，而脚本的一次
+            //  调用没有外层的 run_the_operator_call 替它把答案交给窗口 —— 不交，印出的就是一扇没被说过的窗口。
+            mmdm::session::AppOutcome folded =
+                mmdm::gui::fold_the_answer(window.session(), the_call.name, the_call.name, the_call.status,
+                                           the_call.answer, the_call.answer.refusal);
+            if (the_call.status == mmdm::CallStatus::Ran)
+                copy_the_records_the_call_left(window.session(), &folded);
+            //  组合型算子已经把内层那条命令的答案交出来了：读那一份。自己再 fold 一份把它盖掉，action= / command=
+            //  就与那条命令说的不同了。
+            const bool read_the_inner = the_call.status == mmdm::CallStatus::Ran && window.the_inner_command_landed();
+            mmdm::session::AppOutcome folded_here = std::move(folded);
+            //  pixel_of 那一行 [PIXEL-OF] 读的是算子刚刚算出来的那份投影：探针与算子从同一处取，谁都不重算。
+            if (the_call.name == mmdm::gui::kPixelOfOperatorName && the_call.status == mmdm::CallStatus::Ran)
+                folded_here.bone_pixel = window.the_bone_pixel();
+            const mmdm::session::AppOutcome &outcome =
+                read_the_inner ? window.the_answer_in_hand() : window.land_the_inner_answer(std::move(folded_here));
+            const std::string label = the_label_of_a_call(the_call.name, the_call.params);
+            const StepReport facts = print_the_facts_of_one_step(window, index, label, outcome, the_call.elapsed_ms,
+                                                                 instrument, nav_before, headless);
+            if (facts.failed)
+                report.failed = true;
+            if (the_call.status != mmdm::CallStatus::Ran || !outcome.ok) {
+                ++report.refused;
+                std::fprintf(stderr, "[FAIL] window op %d %s: the script's call to the operator '%s' did not run: %s\n",
+                             static_cast<int>(index), label.c_str(), the_call.name.c_str(), outcome.message.c_str());
+            }
+            ++index;
+            ++report.calls;
+            nav_before = the_navigation_events(window);
+            //  进度那几格（first_event_ms / last_event_ms）要量的是"这一次调用期间"：印完这一条就把表重新起起来，
+            //  下一条最外层调用从这一刻量。
+            instrument.reset();
+            instrument.arm();
         }
-        ++index;
-        ++report.calls;
-        nav_before = the_navigation_events(window);
-    });
+    };
+    TheScriptArm the_arm(window, instrument, nav_before, index, report, headless);
+    mmdm::OperatorDoor::instance().listen(the_arm);
     mmdm::set_session_access(&binding);
     const mmdm::ScriptReport script = binding.script_interpreter().run(args.script_source);
     mmdm::clear_session_access();
-    binding.set_call_observer(mmdm::gui::WindowCallObserver());
+    mmdm::OperatorDoor::instance().stop_listening(the_arm);
     instrument.disarm();
     std::fflush(stdout);
     report.exit_code = script.exit_code;

@@ -19,6 +19,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <utility>
@@ -174,19 +175,16 @@ void ControlPort::Impl::run_the_code_request(const PendingRequest &item) {
         killed_by = ScriptKiller::Nobody;
     }
     mmdm::ScriptReport report;
-    //   这一次请求就是一个最外层作用域：里面那几条算子都不自己开火，这一段跑完（连同替它刷的那一次）才收敛一次。
-    const unsigned the_scope = session_access != nullptr ? session_access->begin_a_scope(false) : 0;
     {
+        //  这一次请求就是一个最外层作用域：里面那几条算子都不自己开火，这一段跑完才收敛一次。
+        std::optional<mmdm::OperatorDoor::ScriptScope> the_scope;
+        if (session != nullptr)
+            the_scope.emplace(*session);
         const BusyFlag busy_here(&busy);
         const ScriptRunningFlag script_running_here(&script_running);
         report = code_interpreter->run_fresh(item.text);
     }
     clear_session_access();
-    //  脚本可能改过编辑数据：跑完要替它刷一次，后面的读数才看得见这次改动。
-    if (session != nullptr && report.wrote_edits)
-        session->refresh_after_edit();
-    if (session_access != nullptr)
-        session_access->end_a_scope(the_scope, false);
     if (session != nullptr) {
         const mmdm::ScriptRecordLine line = mmdm::script_record_line(item.text, report);
         session->note_console(line.code, line.verdict, line.judged_yes);

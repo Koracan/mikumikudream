@@ -16,40 +16,6 @@ mmdm::InteractionContext &HostSessionAccess::borrow_interaction_context(const st
     return session_.borrow_interaction_context(operator_name, view_ != nullptr ? view_->the_viewport_site() : canvas_);
 }
 
-void HostSessionAccess::begin_an_edit_gesture(const std::string &operator_name) {
-    gesture_open_ = false;
-    mmdm::session::TimelineSession *timeline = session_.timeline_session();
-    if (timeline == nullptr)
-        return;
-    timeline->undo_stack().begin_gesture("python: " + operator_name);
-    gesture_open_ = true;
-}
-
-void HostSessionAccess::end_an_edit_gesture() {
-    if (!gesture_open_)
-        return;
-    gesture_open_ = false;
-    mmdm::session::TimelineSession *timeline = session_.timeline_session();
-    if (timeline != nullptr)
-        timeline->undo_stack().end_gesture();
-}
-
-mmdm::CallStatus HostSessionAccess::run_the_operator(const std::string &operator_name, const mmdm::Params &params,
-                                                     mmdm::OperatorResult &out, std::string *problem) {
-    if (view_ != nullptr)
-        return view_->run_the_operator(operator_name, params, out, problem);
-    return mmdm::SessionAccess::run_the_operator(operator_name, params, out, problem);
-}
-
-unsigned HostSessionAccess::begin_a_scope(bool it_is_a_call) {
-    return view_ != nullptr ? view_->begin_a_scope(it_is_a_call) : 0;
-}
-
-void HostSessionAccess::end_a_scope(unsigned the_depth_it_took, bool it_did_something) {
-    if (view_ != nullptr)
-        view_->end_a_scope(the_depth_it_took, it_did_something);
-}
-
 mmdm::UiAskAnswer HostSessionAccess::ask_choice(const std::string &question, const std::vector<std::string> &options) {
     if (view_ == nullptr)
         return no_view_layer("mmdm_gui.ask_choice");

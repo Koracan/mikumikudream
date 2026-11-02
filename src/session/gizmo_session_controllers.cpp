@@ -4,6 +4,7 @@
 #include "eval/ik_apply.h"
 #include "eval/ik_pose.h"
 #include "eval/ik_takeover.h"
+#include "session/app_session.h"
 #include "eval/motion_edit.h"
 #include "eval/motion_sampler.h"
 #include "eval/pose_components.h"
@@ -27,6 +28,29 @@ using namespace mmdm::session::gizmo_session_detail;
 
 //  这一层只放"控制器"那一半：它在哪、一次拖拽怎么落到它自己的值上、回车怎么把它写成键、
 //  以及这一帧求值之后那一半（控制器那几条约束解到哪）。骨的拖拽与落笔在 gizmo_session_ops.cpp。
+
+namespace {
+
+//  那一条算子的参数是三个 / 四个用逗号分开的数（x,y,z 与 x,y,z,w），与脚本里写下来的是同一份字。
+std::string vec3_plain_text(const Vec3 &value) {
+    return float_text(value.x) + "," + float_text(value.y) + "," + float_text(value.z);
+}
+
+std::string quat_plain_text(const Vec4 &value) {
+    return float_text(value.x) + "," + float_text(value.y) + "," + float_text(value.z) + "," + float_text(value.w);
+}
+
+std::string joined_answer_log(const std::vector<std::string> &lines) {
+    std::string out;
+    for (const std::string &line : lines) {
+        if (!out.empty())
+            out += "\n";
+        out += line;
+    }
+    return out;
+}
+
+}
 
 bool GizmoSession::hold_the_controller_candidate() {
     const bool rotates = gizmo_handle_is_rotate(drag_spec_.handle);
@@ -266,37 +290,43 @@ GizmoOpResult GizmoSession::key_the_controller(const GizmoOp &op, GizmoOpResult 
     const Quat rotation = has_rotation
                               ? value.rotate
                               : Quat{reading.rotation.x, reading.rotation.y, reading.rotation.z, reading.rotation.w};
-    InteractionContext ctx(timeline());
+    //  这一笔写走的是那条算子自己的口：参数、判词与答案里那几格都从它来，于是账本对得上、监听者看得到。
+    Params params;
+    params["name"] = name;
+    params["frame"] = std::to_string(op.edit_frame);
+    if (has_translation)
+        params["position"] = vec3_plain_text(value.translate);
+    if (has_rotation)
+        params["rotation"] = quat_plain_text(Vec4{rotation.x, rotation.y, rotation.z, rotation.w});
+    InteractionContext ctx(the_operator_session());
     ctx.scene = &timeline().scene_for_write_back();
     ctx.active_model = model_index();
     ctx.frame = frame;
     ctx.journal = &timeline().undo_stack();
-    ControllerEditOutcome written;
-    {
-        EditGesture gesture(timeline().undo_stack(), "keypose");
-        written = mmdm::set_controller_value(ctx, name, frame, has_translation, value.translate, has_rotation,
-                                             Vec4{rotation.x, rotation.y, rotation.z, rotation.w});
-    }
+    OperatorResult answer;
+    std::string problem;
+    const CallStatus status = OperatorDoor::instance().call("set_controller_value", params, answer, ctx, &problem);
     result.edit.attempted = true;
-    result.edit.operator_found = true;
+    result.edit.operator_found = Registry::instance().find("set_controller_value") != nullptr;
     result.edit.operator_name = "set_controller_value";
-    result.edit.status = written.ok ? "ok" : "refused";
-    result.edit.ok = written.ok;
-    result.edit.problem = written.ok ? std::string() : written.message;
-    result.edit.log = written.note;
-    result.edit.wrote_edit = written.ok && written.changed;
+    result.edit.status = status == CallStatus::Ran && answer.ok ? "ok" : "refused";
+    result.edit.ok = status == CallStatus::Ran && answer.ok;
+    result.edit.problem = result.edit.ok ? std::string() : (problem.empty() ? one_line_verdict(answer.log) : problem);
+    result.edit.log = joined_answer_log(answer.log);
+    result.edit.wrote_edit = result.edit.ok && answer.changed_edit_data;
     result.edit.changed = result.edit.wrote_edit;
+    const bool written_ok = result.edit.ok;
     dragging_ = false;
-    if (written.ok) {
+    if (written_ok) {
         timeline().clear_gesture_override();
         candidate_seed_bone_ = -1;
         candidate_seed_pose_sha256_.clear();
         candidate_seed_bone_world_.clear();
     }
     fill_range_after_edit(result);
-    result.ok = written.ok;
+    result.ok = written_ok;
     if (!result.ok)
-        result.error = written.message;
+        result.error = result.edit.problem;
     note("[INFO] gizmo: keypose controller '" + name + "' frame=" + std::to_string(op.edit_frame) + " value (" +
          vec3_values_to_text(value.translate) + ") wrote=" + (result.edit.wrote_edit ? "1" : "0") +
          " (the controller's own key; not one bone of the chain got a key)");

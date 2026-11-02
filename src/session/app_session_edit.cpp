@@ -321,15 +321,14 @@ AppOutcome AppSession::delete_model(const ModelAddress &model, const std::string
     const std::size_t depth_before = session_->undo_depth();
     ModelRemoveDelta taken;
     std::string problem;
+    if (!session_->remove_the_model(target, &taken, &problem)) {
+        outcome.status = "refused";
+        outcome.message = "delete_model: model " + std::to_string(target) + " was refused:" + problem +
+                          "; nothing was done and the undo stack did not move";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
     {
-        EditGesture gesture(session_->undo_stack(), "delete-model");
-        if (!session_->remove_the_model(target, &taken, &problem)) {
-            outcome.status = "refused";
-            outcome.message = "delete_model: model " + std::to_string(target) + " was refused:" + problem +
-                              "; nothing was done and the undo stack did not move";
-            last_error_ = outcome.message;
-            return finish(std::move(outcome));
-        }
         EditDelta delta;
         delta.kind = EditDeltaKind::ModelRemove;
         delta.model_remove = std::move(taken);
@@ -812,10 +811,8 @@ AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight
         edit.frame = static_cast<int>(frame);
         edit.morph = morph;
         edit.weight = static_cast<float>(weight);
-        const EditOutcome written = [&] {
-            EditGesture gesture(session_->undo_stack(), "edit_morph");
-            return apply_morph_edit_request(*session_, edit, &session_->carrier());
-        }();
+        //   这一笔写回是口在那一次调用两头开的那条事务里落的（一次调用一次撤销）。
+        const EditOutcome written = apply_morph_edit_request(*session_, edit, &session_->carrier());
         if (!written.ok) {
             outcome.status = "refused";
             outcome.message = what + " was refused:" + written.problem + "; nothing was written";
@@ -1078,6 +1075,7 @@ void AppSession::fill_edit(AppOutcome *outcome, const GizmoOpResult &result) {
     outcome->edit_upload_changed = result.upload_changed;
     if (outcome->edit_attempted) {
         write_back_.generation += 1;
+        write_back_.door_scope = mmdm::OperatorDoor::instance().the_scope_of_this_call();
         write_back_.attempted = outcome->edit_attempted;
         write_back_.wrote = outcome->edit_wrote;
         write_back_.operator_name = outcome->edit_operator;

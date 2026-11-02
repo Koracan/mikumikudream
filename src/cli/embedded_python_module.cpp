@@ -19,25 +19,6 @@ PyObject *g_invalid_params_error = nullptr;
 PyObject *g_unknown_operator_error = nullptr;
 PyObject *g_context_refused_error = nullptr;
 
-//  一次调用一层撤销：借出会话的一方决定这一层怎么开，这里只保证算子抛异常时也收得掉。
-
-class TheEditGesture {
-  public:
-    TheEditGesture(SessionAccess *access, const std::string &operator_name) : access_(access) {
-        if (access_ != nullptr)
-            access_->begin_an_edit_gesture(operator_name);
-    }
-    ~TheEditGesture() {
-        if (access_ != nullptr)
-            access_->end_an_edit_gesture();
-    }
-    TheEditGesture(const TheEditGesture &) = delete;
-    TheEditGesture &operator=(const TheEditGesture &) = delete;
-
-  private:
-    SessionAccess *access_ = nullptr;
-};
-
 }
 
 PyObject *g_refusal_types = nullptr;
@@ -385,8 +366,6 @@ PyObject *py_invoke_operator(PyObject *, PyObject *args, PyObject *kwargs) {
     OperatorResult result;
     std::string problem;
     const Operator *the_operator = Registry::instance().find(name);
-    //  一次调用改不改会话，由这一条算子的那一半说：不是只读的那一条，这一次调用要开一层撤销手势。
-    const bool writes_edits = the_operator != nullptr && !the_operator->readonly();
     CallStatus status = CallStatus::Ran;
     if (g_session_access == nullptr) {
         if (the_operator == nullptr) {
@@ -400,10 +379,8 @@ PyObject *py_invoke_operator(PyObject *, PyObject *args, PyObject *kwargs) {
                      name);
         return nullptr;
     }
-    {
-        const TheEditGesture gesture(writes_edits ? g_session_access : nullptr, name);
-        status = g_session_access->run_the_operator(name, params, result, &problem);
-    }
+    status = OperatorDoor::instance().call(name, params, result, g_session_access->borrow_interaction_context(name),
+                                           &problem);
     switch (status) {
     case CallStatus::UnknownOperator:
         raise_refusal(g_unknown_operator_error, name, result);
@@ -420,8 +397,6 @@ PyObject *py_invoke_operator(PyObject *, PyObject *args, PyObject *kwargs) {
     case CallStatus::Ran:
         break;
     }
-    if (writes_edits && result.changed_edit_data)
-        note_a_script_wrote_edits();
     if (result.refused) {
         raise_refusal(g_context_refused_error, name, result);
         return nullptr;

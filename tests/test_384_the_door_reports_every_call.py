@@ -26,6 +26,8 @@ tests/test_384_every_call_reaches_the_door.cpp 往注册表里装四条探针算
 五，两个监听者同时在场，两人收到的是同一件事。
 六，监听者抛异常：调用把异常放出来，口里那一格回到 0，下一个调用照常被观察（深度 1、实现跑过）。
 七，在监听者里再进口：那一次是被点名的拒绝（点的是它叫的那条算子的名），那条实现一次也没跑。
+八，一段脚本（两条调用开在同一个最外层作用域里）：那一段只收尾一次，里面那两条各报一次调用；写着会话的那一条
+   开了它自己那一层撤销手势、只读的那一条不开，而这一段收尾时会话被告知一次（由会话自己决定怎么重算派生格）。
 
 为什么它仍然绿（产品换一种同样正确的写法）
 ------------------------------------------
@@ -89,6 +91,13 @@ SCENES = {
                          scope_wrote=1, implementations=1, status="Ran", refusal_agrees=1, depth_after=0,
                          recovered=0, reentry_refused=0, generation_before=GENERATION,
                          generation_after=GENERATION))],
+    #  一段脚本：两条调用开在同一个最外层作用域里。那一段只收尾一次，里面那两条都不算新的一段；写着会话的
+    #  那一条开了它自己那一层撤销手势，只读的那一条不开，而这一段收尾时会话被告知一次。
+    "script": [(1, dict(calls=2, deepest=2, ran=2, refused=0, unknown=0, scope_closed=1, scope_calls=2,
+                        scope_wrote=1, scope_one_call=0, scope_writing_half=1, implementations=2, status="Ran",
+                        refusal_agrees=1, depth_after=0, recovered=0, reentry_refused=0,
+                        generation_before=GENERATION, generation_after=GENERATION, gestures=1,
+                        scopes_told=1))],
     #  一个监听者抛了异常（它那一行只数到抛出之前那一次），之后换一个监听者：口已经复原，下一个调用照常。
     "throwing": [(1, dict(calls=1, deepest=1, ran=1, refused=0, unknown=0, scope_closed=0, scope_calls=0,
                           scope_wrote=0, implementations=2, status="Ran", refusal_agrees=1, depth_after=0,
@@ -102,6 +111,13 @@ SCENES = {
                             scope_wrote=0, implementations=1, status="Ran", refusal_agrees=1, depth_after=0,
                             recovered=0, reentry_refused=1, generation_before=GENERATION,
                             generation_after=GENERATION))],
+    #  一段脚本：两条调用开在同一个最外层作用域里。那一段只收尾一次，里面那两条都不算新的一段；写着会话的那一条
+    #  开了它自己那一层撤销手势（只读的那一条不开），而这一段收尾时会话被告知一次。
+    "script": [(1, dict(calls=2, deepest=2, ran=2, refused=0, unknown=0, scope_closed=1, scope_calls=2,
+                        scope_wrote=1, scope_one_call=0, scope_writing_half=1, implementations=2, status="Ran",
+                        refusal_agrees=1, depth_after=0, recovered=0, reentry_refused=0,
+                        generation_before=GENERATION, generation_after=GENERATION, gestures=1,
+                        scopes_told=1))],
 }
 
 
@@ -244,6 +260,27 @@ class TheDoorReportsEveryCallTest(unittest.TestCase):
         problems = door_problems(rows)
         self.assertTrue(problems, "a reading whose scope says nobody wrote the session is still judged as fine")
         self.assertIn("scope_wrote reads 0", " ".join(problems))
+
+    def test_a_segment_that_closed_one_scope_per_call_is_red(self):
+        #  反证：一段脚本里那两条调用各收尾一次（真正的最外层是那一段，不是里面那两条）→ 红。
+        rows = doctor(self.rows, "script", 1, "scope_closed", 3)
+        problems = door_problems(rows)
+        self.assertTrue(problems, "a reading where every call inside one script segment closed a scope is judged fine")
+        self.assertIn("scope_closed reads 3", " ".join(problems))
+
+    def test_a_segment_where_the_writing_call_opened_no_gesture_is_red(self):
+        #  反证：写着会话的那一条没有开撤销手势（"一次调用就是一次撤销"没落下去）→ 红。
+        rows = doctor(self.rows, "script", 1, "gestures", 0)
+        problems = door_problems(rows)
+        self.assertTrue(problems, "a reading where a writing call opened no undo gesture is judged fine")
+        self.assertIn("gestures reads 0", " ".join(problems))
+
+    def test_a_segment_that_never_told_the_session_is_red(self):
+        #  反证：这一段写过会话，收尾时却没有告诉会话（派生格重算没有落点）→ 红。
+        rows = doctor(self.rows, "script", 1, "scopes_told", 0)
+        problems = door_problems(rows)
+        self.assertTrue(problems, "a reading where a scope that wrote was never told to the session is judged fine")
+        self.assertIn("scopes_told reads 0", " ".join(problems))
 
     def test_a_reading_that_stayed_stuck_after_a_throwing_listener_is_red(self):
         rows = doctor(self.rows, "throwing", 2, "recovered", 0)

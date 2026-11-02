@@ -274,6 +274,9 @@ const QVector<KeyWidget> &key_widgets() {
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent), host_(mmdm::SessionHost::the_one(mmdm::gui::session_host_facts())),
       session_(host_.session()) {
+    //  这一扇窗口是这一跑的那一扇，也是口上第一个听众：界面层靠口那一格认出"这一次调用是谁在问"。
+    mmdm::gui::note_the_window(*this);
+    mmdm::OperatorDoor::instance().listen(*this);
     if (has_a_real_window() && rhi_can_arrive()) {
         session_.the_host_starts_the_session_in(session::kPreviewRealTime);
     }
@@ -286,6 +289,7 @@ MainWindow::MainWindow(QWidget *parent)
     console_binding_ =
         std::make_unique<WindowSessionAccess>(session_, this, has_a_real_window(), std::string("console"));
     console_->set_target_provider([this]() -> mmdm::SessionAccess * { return console_binding_.get(); });
+    console_->set_session_provider([this]() -> mmdm::Session * { return &session_; });
     addDockWidget(Qt::BottomDockWidgetArea, console_->dock());
     console_->dock()->hide();
 
@@ -490,6 +494,8 @@ MainWindow::MainWindow(QWidget *parent)
 }
 
 MainWindow::~MainWindow() {
+    mmdm::OperatorDoor::instance().stop_listening(*this);
+    mmdm::gui::forget_the_window(*this);
     if (console_ != nullptr && console_->dock() != nullptr) {
         QObject::disconnect(console_->dock(), nullptr, this, nullptr);
     }

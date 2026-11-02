@@ -41,25 +41,22 @@ bool has_a_real_window() { return QGuiApplication::platformName() != QString::fr
 
 namespace {
 
-//  这一次调用是哪一张前台在问：只在一条调用跑着的时候成立，没有窗口的前台留下的就是空。
-WindowSessionAccess *g_the_front_end = nullptr;
-
-class TheFrontEndOfThisCall {
-  public:
-    explicit TheFrontEndOfThisCall(WindowSessionAccess *front) : previous_(g_the_front_end) { g_the_front_end = front; }
-    ~TheFrontEndOfThisCall() { g_the_front_end = previous_; }
-    TheFrontEndOfThisCall(const TheFrontEndOfThisCall &) = delete;
-    TheFrontEndOfThisCall &operator=(const TheFrontEndOfThisCall &) = delete;
-
-  private:
-    WindowSessionAccess *previous_ = nullptr;
-};
+//  这一跑的那一扇窗口（一跑只有一扇）：界面层问"这一次调用是哪一张前台在问"时落到它上面。
+MainWindow *g_the_window = nullptr;
 
 }
 
 MainWindow *the_window_of_this_call() {
-    WindowSessionAccess *front = g_the_front_end;
-    return front == nullptr ? nullptr : front->the_window_object();
+    if (mmdm::OperatorDoor::instance().the_surface_of_this_call().empty())
+        return nullptr;
+    return g_the_window;
+}
+
+void note_the_window(MainWindow &window) { g_the_window = &window; }
+
+void forget_the_window(MainWindow &window) {
+    if (g_the_window == &window)
+        g_the_window = nullptr;
 }
 
 namespace {
@@ -429,7 +426,8 @@ session::AppOutcome run_the_operator_call(session::AppSession &session, WindowSe
     const long long carried_before = session.carried_evidence().generation;
     mmdm::OperatorResult result;
     std::string problem;
-    const mmdm::CallStatus status = binding.run_the_operator(name, params, result, &problem);
+    const mmdm::CallStatus status =
+        mmdm::OperatorDoor::instance().call(name, params, result, binding.borrow_interaction_context(name), &problem);
     if (status_out != nullptr)
         *status_out = status;
     session::AppOutcome outcome = fold_the_answer(session, name, action, status, result, problem);
@@ -539,12 +537,13 @@ mmdm::ScriptReport run_builtin_script(const std::string &name, WindowSessionAcce
     //   还回去，否则外面接着调算子时"谁在问"就丢了，那些算子会当场说没有窗口。
     mmdm::SessionAccess *outer = mmdm::bound_session_access();
     mmdm::set_session_access(&binding);
-    //   一段脚本是一个最外层作用域：里面那几条算子都不自己开火，跑完这一段才收敛一次（自己不说它干了什么，
-    //   由跑在里面的调用说）。
-    const unsigned the_scope = binding.begin_a_scope(false);
-    report = binding.script_interpreter().run(script->source);
+    {
+        //   一段脚本是一个最外层作用域：里面那几条算子都不自己开火，跑完这一段才收敛一次（自己不说它干了什么，
+        //   由跑在里面的调用说）。
+        const mmdm::OperatorDoor::ScriptScope the_scope(binding.the_session());
+        report = binding.script_interpreter().run(script->source);
+    }
     mmdm::set_session_access(outer);
-    binding.end_a_scope(the_scope, false);
     return report;
 }
 
@@ -569,121 +568,6 @@ WindowSessionAccess::WindowSessionAccess(session::AppSession &session, MainWindo
     : window_(window), real_window_(real_window), session_(session), surface_(std::move(surface)),
       borrow_(session, surface_) {}
 
-namespace {
-
-//  观察口只交出副本：读的人拿去拼它自己那一步，改不动这一次调用交出去的答案。
-void tell_the_call_observer(const WindowCallObserver &observer, const std::string &operator_name,
-                            const mmdm::Params &params, mmdm::CallStatus status, const mmdm::OperatorResult &result,
-                            const std::string *problem, long long carried_before, std::size_t write_back_before,
-                            long long op_ms, bool the_inner_answer_landed) {
-    if (!observer)
-        return;
-    WindowCallObservation observation;
-    observation.operator_name = operator_name;
-    observation.params = params;
-    observation.status = status;
-    observation.result = result;
-    observation.problem = problem != nullptr ? *problem : std::string();
-    observation.carried_generation_before = carried_before;
-    observation.write_back_generation_before = write_back_before;
-    observation.op_ms = op_ms;
-    observation.the_inner_answer_landed = the_inner_answer_landed;
-    observer(observation);
-}
-
-}
-
-//  一层手势只是开与收两个动作，握住的那一份不留在这一边：一次调用可以把整份会话换掉（打开一份工程、
-//  开一份空工程都是），那时候手里那份撤销栈已经不在，收的时候要问的是"现在这一份"。
-void WindowSessionAccess::begin_an_edit_gesture(const std::string &operator_name) {
-    gesture_open_ = false;
-    mmdm::session::TimelineSession *timeline = session_.timeline_session();
-    if (timeline == nullptr)
-        return;
-    timeline->undo_stack().begin_gesture("python: " + operator_name);
-    gesture_open_ = true;
-}
-
-void WindowSessionAccess::end_an_edit_gesture() {
-    if (!gesture_open_)
-        return;
-    gesture_open_ = false;
-    mmdm::session::TimelineSession *timeline = session_.timeline_session();
-    if (timeline != nullptr)
-        timeline->undo_stack().end_gesture();
-}
-
-unsigned WindowSessionAccess::begin_a_scope(bool it_is_a_call) {
-    //   深度记在窗口上（一扇窗口里不止一个实例，内层那一次调用走的是另一个实例）；没有窗口的宿主退回自己的
-    //   计数器。一层算子调用就是一层；一段脚本只在它自己是最外层时借一层（跑在别人那一层里时它是透明的，
-    //   里面的调用仍旧算那一次调用自己的）。
-    if (window_ == nullptr) {
-        const unsigned depth = calls_in_flight_;
-        if (it_is_a_call || depth == 0)
-            ++calls_in_flight_;
-        return depth;
-    }
-    const unsigned depth = static_cast<unsigned>(window_->the_call_depth());
-    if (!it_is_a_call && depth != 0)
-        return depth;
-    window_->set_the_call_depth(static_cast<int>(depth) + 1);
-    if (depth == 0)
-        window_->forget_a_doing_call_ran_inside();
-    return depth;
-}
-
-void WindowSessionAccess::end_a_scope(unsigned the_depth_it_took, bool it_did_something) {
-    if (window_ == nullptr) {
-        calls_in_flight_ = the_depth_it_took;
-        return;
-    }
-    window_->set_the_call_depth(static_cast<int>(the_depth_it_took));
-    if (the_depth_it_took > 0) {
-        //   内层那一次只报"我做了事"，由外面那一段作用域收尾时一次性兑现。
-        if (it_did_something)
-            window_->note_a_doing_call_ran_inside();
-        return;
-    }
-    //   跟上只有这一处开火：最外层作用域（一条算子调用、一段脚本）跑完、判词也落定之后。做一次的那一次改的是
-    //   会话，控件与画面在这一次收敛里一起到齐；读数什么都没改，窗口不为它做一次跟上。
-    const bool something_was_done = it_did_something || window_->a_doing_call_ran_inside();
-    window_->forget_a_doing_call_ran_inside();
-    if (something_was_done || window_->the_progress_cell_is_lit())
-        window_->catch_up_to_the_session();
-}
-
-mmdm::CallStatus WindowSessionAccess::run_the_operator(const std::string &operator_name, const mmdm::Params &params,
-                                                       mmdm::OperatorResult &out, std::string *problem) {
-    //   "最外层"按窗口算，不按实例算：一扇窗口里不止一个 WindowSessionAccess（窗口自己、控制台、控制端口、
-    //   探针/脚本），按实例算会让一次用户级调用各自算一次最外层 —— 缝会跑多遍。没有窗口的宿主退回自己的计数器。
-    const TheFrontEndOfThisCall the_caller(this);
-    const unsigned depth_before = begin_a_scope(true);
-    const bool the_outermost_call = depth_before == 0;
-    const long long carried_before = session_.carried_evidence().generation;
-    const std::size_t write_back_before = session_.last_write_back().generation;
-    const bool told = the_outermost_call && call_observer_ != nullptr;
-    //  “这一次交了没交”要从零量：上一次的那一个不能算在这一次身上。
-    if (the_outermost_call && window_ != nullptr)
-        window_->forget_the_inner_answer();
-    //  最外层调用开始的那一拍：要"这一次调用期间"量出来的读数得从这里起表，收尾那一拍已经晚了一步。
-    if (the_outermost_call && call_prepare_)
-        call_prepare_(operator_name);
-    QElapsedTimer call_clock;
-    if (told)
-        call_clock.start();
-    const mmdm::CallStatus status = mmdm::SessionAccess::run_the_operator(operator_name, params, out, problem);
-    const mmdm::Operator *op = mmdm::Registry::instance().find(operator_name);
-    if (window_ != nullptr)
-        window_->set_the_call_depth(static_cast<int>(depth_before));
-    end_a_scope(depth_before, status == mmdm::CallStatus::Ran && op != nullptr && !op->readonly());
-    const bool the_inner_answer_landed =
-        the_outermost_call && window_ != nullptr && window_->the_inner_command_landed();
-    if (told)
-        tell_the_call_observer(call_observer_, operator_name, params, status, out, problem, carried_before,
-                               write_back_before, call_clock.elapsed(), the_inner_answer_landed);
-    return status;
-}
-
 mmdm::InteractionContext &WindowSessionAccess::borrow_interaction_context(const std::string &operator_name) {
     //  这一次调用的现场就是这扇窗口此刻画视口的那一对像素：借条构造那一处是它唯一的读者，
     //  于是没有谁再"调用前先同步一次尺寸"。
@@ -693,10 +577,6 @@ mmdm::InteractionContext &WindowSessionAccess::borrow_interaction_context(const 
 void WindowSessionAccess::set_the_borrowed_surface(const std::string &surface) { borrow_.set_surface(surface); }
 
 void WindowSessionAccess::restore_the_borrowed_surface() { borrow_.set_surface(surface_); }
-
-void WindowSessionAccess::set_call_observer(WindowCallObserver observer) { call_observer_ = std::move(observer); }
-
-void WindowSessionAccess::set_call_prepare(WindowCallPrepare prepare) { call_prepare_ = std::move(prepare); }
 
 mmdm::ScriptInterpreter &WindowSessionAccess::script_interpreter() {
     if (scripts_ == nullptr)
