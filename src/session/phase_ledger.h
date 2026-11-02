@@ -20,6 +20,9 @@ enum class Phase {
     RowModel,
     OutlineAndLiveRange,
     RealTimeWorldAdvance,
+    //   A beat that found the picture it would assemble already in hand: it assembled nothing and handed
+    //   nothing over, so for this cell only the count says anything.
+    ViewportBeatSkipped,
     ViewportBeatHandOver,
     ViewportBeatUploadAndDraw,
     Count,

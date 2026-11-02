@@ -8,7 +8,6 @@
 #include <QtWidgets/QWidget>
 
 #include <cstddef>
-#include <cstdint>
 #include <functional>
 #include <string>
 #include <vector>
@@ -17,7 +16,6 @@ class QLabel;
 class QLineEdit;
 class QResizeEvent;
 class QScrollBar;
-class QTimer;
 class QToolButton;
 
 namespace mmdm {
@@ -171,7 +169,7 @@ class TimeView : public QWidget {
     void attach_session(session::AppSession *owner, session::TimelineSession *session, int start_frame, int end_frame,
                         int initial_frame, bool seek, long long generation, int model = 0);
     void show_frame(int frame);
-    //   已经挂在这一份会话上时，"游标跟上"只是移游标：重挂会再走一次 set_range / sync_timer，那不是移游标。
+    //   已经挂在这一份会话上时，"游标跟上"只是移游标：重挂会再走一次 set_range 与窗口那一侧的挂接，那不是移游标。
     bool attached_to(const session::TimelineSession *session, long long generation) const {
         return session_ == session && attached_generation_ == generation;
     }
@@ -189,9 +187,6 @@ class TimeView : public QWidget {
     //   帧这一格的后端是移动帧那条算子：点、拖、帧号回车都从这里过，每一步一次调用（一次拖动就是 N 次移动帧）。
     //   控件只交出去"要哪一帧"，改会话的只有算子 —— 它没有一条通往窗口的线。
     void set_frame_move_callback(std::function<void(int frame)> callback) { frame_move_ = std::move(callback); }
-    void set_resident_beat(std::function<void()> beat);
-    //   一拍走完了（播放时游标刚走了一格）：把这一拍的画面交出去。它与常驻拍推世界那一格不是同一件事。
-    void set_beat_handed_over(std::function<void()> hand_over) { beat_handed_over_ = std::move(hand_over); }
     //   播放键那一下交给窗口：开播与停播只有播放那条算子一处，按钮不自己改那一格。
     void set_play_pause_callback(std::function<void()> callback) { play_pause_ = std::move(callback); }
 
@@ -201,10 +196,8 @@ class TimeView : public QWidget {
     bool playing() const;
     //   控件自己那一格，只给手里没有 AppSession 的那个宿主（探针）用。
     void set_playing(bool playing);
+    //   播放走一拍：游标（与世界）往前一格。钟在窗口手里，这里只答"这一拍走成没走成"。
     void tick();
-
-    int schedule_lag_ms() const { return schedule_lag_ms_; }
-    int beat_count() const { return beat_count_; }
 
     //   窗口私有的那三格。它们是纯呈现：不进撤销栈、不进工程文件、也不进会话账。
     struct Display {
@@ -345,9 +338,6 @@ class TimeView : public QWidget {
     void sync_scrollbars();
     void follow_the_cursor();
     void sync_range_from_session();
-    void sync_timer();
-    void arm_beat_clock();
-    void advance_beat_schedule();
     void land_a_frame(int frame);
     void land_the_beat(const session::TimelineFrameSample &sample);
     int clamp_scroll_frame(int frame) const;
@@ -362,7 +352,6 @@ class TimeView : public QWidget {
     QLabel *data_label_ = nullptr;
     QScrollBar *hscroll_ = nullptr;
     QScrollBar *vscroll_ = nullptr;
-    QTimer *timer_ = nullptr;
     session::AppSession *owner_ = nullptr;
     session::TimelineSession *session_ = nullptr;
     std::vector<session::Row> rows_;
@@ -396,13 +385,8 @@ class TimeView : public QWidget {
     int last_followed_frame_ = -1;
     bool syncing_scrollbars_ = false;
     std::string frame_text_error_;
-    std::function<void()> resident_beat_;
-    std::function<void()> beat_handed_over_;
     std::function<void(int)> frame_move_;
     std::function<void()> play_pause_;
-    std::int64_t beat_anchor_ns_ = 0;
-    int beat_count_ = 0;
-    int schedule_lag_ms_ = 0;
     std::function<void(const std::string &, int)> cell_clicked_;
     std::function<void()> delete_pressed_;
     Report report_;

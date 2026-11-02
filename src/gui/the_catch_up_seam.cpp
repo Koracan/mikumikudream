@@ -5,10 +5,14 @@
 #include "gui/viewport.h"
 
 #include "session/phase_ledger.h"
+#include "session/timeline.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QEventLoop>
 #include <QtCore/QString>
+#include <QtCore/QTimer>
+
+#include <cstdint>
 
 #include <QtWidgets/QProgressBar>
 #include <QtWidgets/QStatusBar>
@@ -114,37 +118,81 @@ bool MainWindow::hand_over_the_beat() {
     const session::AppViewport &view = session_.assemble_the_view(the_viewport_site());
     if (!view.ok)
         return false;
-    viewport_->arm_beat_present();
+    //   装配与交接在看不见的窗口上照旧发生（从这里离开的那一份字节是真的），只有"上屏"那一半要窗口看得见。
+    if (the_window_is_on_screen())
+        viewport_->arm_beat_present();
     session::PhaseTimer timer(session::Phase::ViewportBeatHandOver);
     hand_over_session_scene(session::ViewportScene(view.scene), HandOverBy::Beat);
     return true;
 }
 
-void MainWindow::resident_world_beat() {
-    //   世界那一拍照推：实时预览就是"看着它动"的那一种，第一笔画也由这一拍自己交出去 —— 实时与导出的
-    //   分别住在本会话里（resident_world_beat 只推实时那一种），窗口这一层不再写第二份预览门。
-    if (!session_.resident_world_beat())
-        return;
-    hand_over_the_beat();
+bool MainWindow::the_window_is_on_screen() const { return isVisible() && !isMinimized(); }
+
+void MainWindow::the_beat_arrived() {
+    //   一个日程，两个可能的动作：播放走游标，拍子走装配。播放那一拍把世界带到下一格，推世界那一拍不跟着一起走。
+    const bool playing = session_.playing();
+    if (time_view_ != nullptr)
+        time_view_->tick();
+    if (!playing)
+        session_.resident_world_beat();
+    if (session_.the_picture_is_the_one_in_hand()) {
+        //   这一拍整拍跳过：装配与交接都不发生。显示开关不在那一批字节里，它们照旧交下去。
+        session::PhaseTimer skipped(session::Phase::ViewportBeatSkipped);
+        if (viewport_ != nullptr) {
+            viewport_->set_display_options(session_.display_options());
+            viewport_->update();
+        }
+    } else {
+        hand_over_the_beat();
+    }
+    advance_the_beat_schedule();
 }
 
-bool MainWindow::resident_beat_wanted() const {
-    if (!isVisible() || isMinimized())
-        return false;
-    return session_.resident_loop_wanted();
+void MainWindow::kick_the_beat() {
+    if (!resident_beat_installed_)
+        return;
+    the_beat_arrived();
 }
+
+void MainWindow::arm_the_beat_clock() {
+    if (beat_clock_ == nullptr)
+        return;
+    beat_anchor_ns_ = session::beat_now_ns();
+    beat_count_ = 0;
+    schedule_lag_ms_ = 0;
+    beat_clock_->setInterval(session::beat_interval_ms(session::beat_due_ns(beat_anchor_ns_, 1), beat_anchor_ns_));
+}
+
+void MainWindow::advance_the_beat_schedule() {
+    if (beat_clock_ == nullptr)
+        return;
+    const std::int64_t now_ns = session::beat_now_ns();
+    const int walked = beat_count_ + 1;
+    const std::int64_t due_ns = session::beat_due_ns(beat_anchor_ns_, walked);
+    if (now_ns - due_ns >= session::kBeatPeriodNs) {
+        beat_anchor_ns_ = now_ns - walked * session::kBeatPeriodNs;
+        schedule_lag_ms_ = 0;
+    } else {
+        schedule_lag_ms_ = session::beat_schedule_lag_ms(now_ns, due_ns);
+    }
+    beat_count_ = walked;
+    beat_clock_->setInterval(session::beat_interval_ms(session::beat_due_ns(beat_anchor_ns_, beat_count_ + 1), now_ns));
+}
+
+bool MainWindow::resident_beat_wanted() const { return session_.has_session(); }
 
 void MainWindow::sync_resident_beat() {
-    if (time_view_ == nullptr)
+    if (beat_clock_ == nullptr)
         return;
     const bool wanted = resident_beat_wanted();
     if (wanted == resident_beat_installed_)
         return;
     resident_beat_installed_ = wanted;
     if (wanted) {
-        time_view_->set_resident_beat([this]() { this->resident_world_beat(); });
+        arm_the_beat_clock();
+        beat_clock_->start();
     } else {
-        time_view_->set_resident_beat(std::function<void()>());
+        beat_clock_->stop();
     }
 }
 
