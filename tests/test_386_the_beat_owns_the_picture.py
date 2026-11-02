@@ -68,6 +68,7 @@ HIDDEN_MS = 600000
 
 READ_PHASES = "result = mmdm.invoke_operator('phases')['data']\n"
 READ_WIDGETS = "result = mmdm.invoke_operator('widgets')['data']\n"
+READ_FLUSH = "result = mmdm.invoke_operator('flush')['data']\n"
 READ_STATE = "result = mmdm.invoke_operator('state')['data']\n"
 
 
@@ -97,11 +98,10 @@ def deltas_of(before, after):
     return dict((name, int(after.get(name, -1)) - int(before.get(name, -1))) for name in PHASE_CELLS)
 
 
-def picture_of(widgets):
-    """画面那一批：身份、摘要、它被看着时的那一份相机，以及它站在哪一帧。"""
-    viewport = (widgets or {}).get("viewport") or {}
-    return {"identity": viewport.get("identity"), "batch": viewport.get("batch_sha256"),
-            "camera": viewport.get("camera_matrix_sha256"), "frame": viewport.get("frame")}
+def picture_of(flush):
+    """画面那一批：身份、摘要、它被看着时的那一份相机，以及它站在哪一帧 —— 这几格只有 flush 答。"""
+    return {"identity": (flush or {}).get("identity"), "batch": (flush or {}).get("batch_sha256"),
+            "camera": (flush or {}).get("camera_matrix_sha256"), "frame": (flush or {}).get("frame")}
 
 
 class AWindow(object):
@@ -133,6 +133,9 @@ class AWindow(object):
 
     def widgets(self):
         return self.asked(READ_WIDGETS, "the live widget reading")
+
+    def flush(self):
+        return self.asked(READ_FLUSH, "the picture's own reading")
 
     def state(self):
         return self.asked(READ_STATE, "the state reading")
@@ -263,14 +266,13 @@ def clock_on_the_window_problems(label, widgets):
     return problems
 
 
-def playing_problems(label, stood_on, widgets, state):
+def playing_problems(label, stood_on, widgets, picture, state):
     """开播之后：同一道钟推着游标走，而画面那一帧跟着游标。"""
     problems = []
     if state.get("frame") == stood_on:
         problems.append("%s: the cursor still stands on frame %r after play was pressed: the clock the window holds"
                         " never walked it" % (label, state.get("frame")))
     time_view = (widgets or {}).get("time_view") or {}
-    picture = picture_of(widgets)
     if time_view.get("frame") != state.get("frame"):
         problems.append("%s: the timeline cursor says %r while the session stands on frame %r"
                         % (label, time_view.get("frame"), state.get("frame")))
@@ -326,23 +328,24 @@ def the_walk():
         window.a_command("result = mmdm.invoke_operator('play_pause')['data']\n", "play")
         window.wait_for_the_cursor_to_move(stood_on)
         window.a_command("result = mmdm.invoke_operator('play_pause')['data']\n", "pause")
-        seen["playing"] = (stood_on, window.widgets(), window.state())
+        seen["playing"] = (stood_on, window.widgets(), window.flush(), window.state())
 
         window.a_command("result = mmdm.invoke_operator('set_preview', name='export')['data']\n", "set_preview")
         window.a_command("result = mmdm.invoke_operator('set_frame', frame=%d)['data']\n" % STAND_FRAME,
                          "set_frame(%d)" % STAND_FRAME)
-        first_widgets = window.widgets()
+        first_flush = window.flush()
         before = window.cells()
         window.wait_for_the_phase(SKIPPED, MIN_BEATS)
         after = window.cells()
         last_widgets = window.widgets()
-        seen["export"] = {"before": before, "after": after, "first": picture_of(first_widgets),
-                          "last": picture_of(last_widgets), "stood_on": STAND_FRAME,
+        last_flush = window.flush()
+        seen["export"] = {"before": before, "after": after, "first": picture_of(first_flush),
+                          "last": picture_of(last_flush), "stood_on": STAND_FRAME,
                           "clock": clock_on_the_window_problems("the visible window", last_widgets)}
 
-        turned_widgets = window.widgets()
+        turned_widgets = window.flush()
         turned_state = window.state()
-        pixels = turned_widgets.get("viewport") or {}
+        pixels = turned_widgets or {}
         width = int(pixels.get("pixel_width") or 0)
         height = int(pixels.get("pixel_height") or 0)
         if width < 200 or height < 200:
@@ -356,7 +359,7 @@ def the_walk():
             window.a_command(
                 "result = mmdm.invoke_operator('view_mouse', phase=%r, button='middle', x=%r, y=%r)['data']\n"
                 % (phase, at, y), "view_mouse(%s)" % phase)
-        turned = {"before": picture_of(turned_widgets), "after": picture_of(window.widgets()),
+        turned = {"before": picture_of(turned_widgets), "after": picture_of(window.flush()),
                   "before_state": turned_state, "after_state": window.state(),
                   "assembled": window.cells()[ASSEMBLY] > assembled_before}
         seen["camera"] = turned
@@ -472,11 +475,11 @@ class TheRealTimePreviewStillWalksTheWorldTest(unittest.TestCase):
         print("[T386] counter-proof arm (a preview that pushed nothing): red as it must be -- %s" % named[:900])
 
     def test_playback_walks_the_cursor_on_the_same_clock(self):
-        stood_on, widgets, state = self.seen["playing"]
-        problems = playing_problems("the playing window", stood_on, widgets, state)
+        stood_on, widgets, flush, state = self.seen["playing"]
+        problems = playing_problems("the playing window", stood_on, widgets, picture_of(flush), state)
         self.assertEqual(problems, [], "\n".join(problems))
         print("[T386] after play: the cursor walked from frame %r to %r, and the picture stands on %r"
-              % (stood_on, state.get("frame"), picture_of(widgets).get("frame")))
+              % (stood_on, state.get("frame"), picture_of(flush).get("frame")))
 
 
 class TheHiddenWindowKeepsItsPictureTest(unittest.TestCase):

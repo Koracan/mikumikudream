@@ -126,18 +126,20 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener {
 
     void sync_resident_beat();
     void attach_the_time_view(bool seek);
-    //   跟上：窗口对"会话状态变了"的全部响应，收敛到会话此刻的样子。只有一处调度，开火点在最外层作用域（一条
-    //   算子调用、一段脚本）的判词之后（见 note_the_call / note_the_scope_closed），所以一扇窗口里只有一个地方写
-    //   这些格子。
-    void catch_up_to_the_session();
+    //   刷新控件：窗口把会话此刻的样子写进标题、状态行、菜单勾选、视图标志、进度格子、面板与时间视图。
+    //   它不碰画面 —— 只把拍子的钟踢一下，于是画面当场出、内容由拍子那一处产出。两个触发、同一个函数：
+    //   最外层作用域的收尾（见 note_the_call / note_the_scope_closed）与那条算子（refresh_widgets）的显式调用。
+    void refresh_the_widgets();
     //   导出不改会话，却把窗口自己的进度格子点亮过：那盏灯要有人关，所以这一问与"改没改会话"分开问。
     bool the_progress_cell_is_lit() const;
-    //   交这一次调用的那一张（一次调用至多装配一次）：读画面的人（widgets）与要“现在这一张”的那两条（flush、截屏）走的是同一条；窗口手里已经是这一批就一笔不动。
-    void hand_over_the_picture_now();
+    //   让这一拍此刻发生，不等钟自己响：日程不重锚，所以踢一下不等于重置节拍。
+    void kick_the_beat();
+    //   读画面的三条读数共用的那一次泵：踢一拍、送上去、让事件循环画完。泵只有这一处。
+    bool pump_the_beat();
     //   窗口手里已经是这一批字节：交画面那一格数的是"换了一批"，所以这一问在交之前问一次。
     bool the_window_already_holds(const session::ViewportScene &next) const;
-    //   这一批字节已经上了 GPU：flush 与截屏走同一条。
-    bool flush_the_picture_now();
+    //   控件上一次刷新之后跑过几条带写那一半的调用：读控件的那几条据此说清自己是不是上一拍的。
+    long long writing_calls_since_the_refresh() const { return writing_calls_since_the_refresh_; }
     //  窗口对会话已经变了的响应：口说"一次调用发生了"，这里第一个听见（先注册先听见），
     //  于是后面再上来的观察者读到的是已经跟上会话的那一扇窗口。
     void note_the_call(const mmdm::OperatorCallEvent &the_call) override;
@@ -247,15 +249,13 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener {
     //  标题栏那颗星读的是会话那一格"未存盘"；标题只在它变了的时候重设一次。
     QString the_window_title() const;
     void the_title_follows_the_save_point();
-    enum class HandOverBy { Driven, Beat, PixelsMoved };
+    enum class HandOverBy { Beat, PixelsMoved };
     void hand_over_session_scene(session::ViewportScene &&next, HandOverBy by);
     void show_help_payload(const session::AppOutcome &outcome);
     void on_export_progress(const session::AppExportProgress &event);
     //   常驻拍：一个日程，两个可能的动作 —— 播放走游标（时间视图那一半），这一拍照推世界（实时预览那一半，
     //   预览门住在会话里），然后装配、交画面、上屏。
     void the_beat_arrived();
-    //   让这一拍此刻发生，不等钟自己响：日程不重锚，所以踢一下不等于重置节拍。
-    void kick_the_beat();
     void arm_the_beat_clock();
     void advance_the_beat_schedule();
     //   上不上屏只问这一扇窗口现在看不看得见；装不装配与它无关。
@@ -273,7 +273,6 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener {
     session::AppOutcome last_outcome_;
     bool the_inner_command_landed_ = false;
     session::GizmoSession::BonePixelProjection the_bone_pixel_;
-    std::size_t driven_handovers_ = 0;
     std::size_t beat_handovers_ = 0;
     std::size_t geometry_handovers_ = 0;
     bool resident_beat_installed_ = false;
@@ -281,15 +280,14 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener {
     std::int64_t beat_anchor_ns_ = 0;
     int beat_count_ = 0;
     int schedule_lag_ms_ = 0;
-    //   跟上自己在跑：这一格里跑出来的内层调用不再开第二次跟上（一次调用恰好一幅画面）。
+    //   刷新自己在跑：这一格里跑出来的内层调用不再开第二次刷新。
     bool the_catch_up_is_running_ = false;
+    long long writing_calls_since_the_refresh_ = 0;
     int hidden_for_ms_ = 0;
     bool hidden_scheduled_ = false;
     Viewport *viewport_ = nullptr;
     int pixels_width_ = 0;
     int pixels_height_ = 0;
-    int batch_width_ = 0;
-    int batch_height_ = 0;
     bool resyncing_pixels_ = false;
     QSplitter *central_splitter_ = nullptr;
     bool the_divider_was_placed_ = false;

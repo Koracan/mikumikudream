@@ -993,11 +993,6 @@ void MainWindow::hand_over_session_scene(session::ViewportScene &&next, HandOver
     if (viewport_ != nullptr)
         viewport_->set_display_options(session_.display_options());
     switch (by) {
-    case HandOverBy::Driven:
-        if (the_window_holds_it)
-            return;
-        ++driven_handovers_;
-        break;
     case HandOverBy::Beat:
         ++beat_handovers_;
         break;
@@ -1008,12 +1003,8 @@ void MainWindow::hand_over_session_scene(session::ViewportScene &&next, HandOver
     if (viewport_ != nullptr) {
         // set_scene 会标脏，下一次 render 按身份重建该重建的那几族缓冲（顶点流那一族看批次身份）。
 
-        if (!the_window_holds_it || viewport_->scene_dirty()) {
+        if (!the_window_holds_it || viewport_->scene_dirty())
             viewport_->set_scene(std::move(next));
-            const ViewportSite site = the_viewport_site();
-            batch_width_ = site.width;
-            batch_height_ = site.height;
-        }
     }
 }
 

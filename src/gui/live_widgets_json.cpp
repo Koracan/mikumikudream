@@ -3,7 +3,6 @@
 #include "gui/console_panel.h"
 #include "gui/properties_panel.h"
 #include "gui/time_view.h"
-#include "gui/viewport.h"
 #include "io/json_writer.h"
 #include "report/digest.h"
 
@@ -11,26 +10,10 @@ namespace mmdm::gui {
 
 std::string MainWindow::live_widgets_json() const {
     std::string out = "{";
-    out += json::quote("driven_handovers") + ":" + json::integer(static_cast<long long>(driven_handovers_)) + "," +
-           json::quote("beat_handovers") + ":" + json::integer(static_cast<long long>(beat_handovers_)) + "," +
+    out += json::quote("beat_handovers") + ":" + json::integer(static_cast<long long>(beat_handovers_)) + "," +
            json::quote("geometry_handovers") + ":" + json::integer(static_cast<long long>(geometry_handovers_));
     out += "," + json::quote("beat_clock") + ":{" + json::quote("beat_count") + ":" + json::integer(beat_count()) +
            "," + json::quote("schedule_lag_ms") + ":" + json::integer(schedule_lag_ms()) + "}";
-    out += "," + json::quote("viewport") + ":";
-    if (viewport_ == nullptr) {
-        out += "null";
-    } else {
-        const session::ViewportScene &scene = viewport_->scene();
-        out += "{" + json::quote("frame") + ":" + json::integer(scene.frame) + "," + json::quote("identity") + ":" +
-               json::quote(scene.identity) + "," + json::quote("instances") + ":" +
-               json::integer(static_cast<long long>(scene.instances.size())) + "," +
-               json::quote("camera_matrix_sha256") + ":" + json::quote(scene.camera_matrix_sha256) + "," +
-               json::quote("pixel_width") + ":" + json::integer(static_cast<long long>(viewport_->width())) + "," +
-               json::quote("pixel_height") + ":" + json::integer(static_cast<long long>(viewport_->height())) + "," +
-               json::quote("batch_width") + ":" + json::integer(static_cast<long long>(batch_width_)) + "," +
-               json::quote("batch_height") + ":" + json::integer(static_cast<long long>(batch_height_));
-        out += "," + json::quote("batch_sha256") + ":" + json::quote(session::viewport_scene_digest(scene)) + "}";
-    }
     out += "," + json::quote("time_view") + ":";
     if (time_view_ == nullptr) {
         out += "null";
@@ -90,19 +73,6 @@ std::string MainWindow::live_widgets_json() const {
                json::quote("executions") + ":" + json::integer(console_->executions()) + "," +
                json::quote("text_sha256") + ":" +
                json::quote(mmdm::sha256_of_text(console_->panel_text().toStdString())) + "}";
-    }
-    out += "," + json::quote("pixels") + ":";
-    {
-        //  控件自己那一对，与装配自己记下它按哪一对算出来的：拾取没有第二份可对 —— 它按次拿控件那一对。
-        const int widget_width = viewport_ != nullptr ? viewport_->width() : 0;
-        const int widget_height = viewport_ != nullptr ? viewport_->height() : 0;
-        const session::AppViewport &held = session_.the_view();
-        const bool matched =
-            widget_width > 0 && widget_height > 0 && held.width == widget_width && held.height == widget_height;
-        out += "{" + json::quote("widget_width") + ":" + json::integer(widget_width) + "," +
-               json::quote("widget_height") + ":" + json::integer(widget_height) + "," + json::quote("assembly_width") +
-               ":" + json::integer(held.width) + "," + json::quote("assembly_height") + ":" +
-               json::integer(held.height) + "," + json::quote("matched") + ":" + (matched ? "true" : "false") + "}";
     }
     out += "}";
     return out;

@@ -80,6 +80,8 @@ cell("STATE", "loaded")
 said("SAID", "savebefore", "save_project", path=@PROJECT_BEFORE@)
 
 said("SAID", "set", "structure_display", object=200, kind=120, keys=80)
+#   动一条、刷新一次、读一条：列宽算子只答它自己造成的那一下，窗口此刻的样子由 structure_view 那条读数答。
+mmdm.invoke_operator("refresh_widgets")
 view("VIEW", "set")
 cell("STATE", "set")
 said("SAID", "saveafter", "save_project", path=@PROJECT_AFTER_DISPLAY@)
@@ -221,8 +223,7 @@ class TheWindowItselfTest(unittest.TestCase):
         answer = said(self.proc, "set")
         self.assertIs(answer.get("ok"), True, fold(text_of(self.proc)))
         wanted = {"object": 200, "kind": 120, "keys": 80}
-        self.assertEqual(columns_of(answer.get("data") or {}), wanted,
-                         "the answer of the width operator does not carry the three widths it just set")
+        #  这一条算子只改那三格；那三格此刻是多少由下一条读数答（脚本里那三行：动、刷新、读）。
         for name in ("set", "refreshed", "afterrefusals"):
             shown = view(self.proc, name)
             if name == "afterrefusals":

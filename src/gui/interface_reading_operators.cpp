@@ -33,6 +33,7 @@ namespace gui {
 const char *const kPixelOfOperatorName = "pixel_of";
 const char *const kViewportLedgerOperatorName = "viewport_ledger";
 const char *const kWidgetsOperatorName = "widgets";
+const char *const kRefreshWidgetsOperatorName = "refresh_widgets";
 const char *const kFlushOperatorName = "flush";
 const char *const kStructureViewOperatorName = "structure_view";
 const char *const kKeymapOperatorName = "keymap";
@@ -246,22 +247,57 @@ OperatorResult the_upload_ledger(const Params &params, ReadingContext &ctx) {
     return out;
 }
 
+//  一条读控件的读数说不说得清自己是不是上一拍的：它读窗口那一格（自上次刷新以来跑过几条带写那一半的调用），
+//  不自己再数一遍。忘掉显式刷新的人因此拿到的是一句话，而不是一个看起来对的过期答案。
+std::string the_widgets_standing(const MainWindow &window) {
+    const long long behind = window.writing_calls_since_the_refresh();
+    if (behind <= 0)
+        return "; the widgets were refreshed after the last writing call, so these cells are the session as it is"
+               " now";
+    return "; the session has taken " + std::to_string(behind) +
+           " writing call(s) since the widgets were last refreshed, so these cells are that many calls behind what"
+           " it holds - call refresh_widgets first, then read again";
+}
+
+//  这一条读数只答控件：画面那几格（那一批的身份、摘要、相机、两块像素）由 flush 与视口账本答，
+//  这条答案里一个都不放。它读之前先踢一拍、泵一次 —— 泵在窗口那一处，三条读画面的读数共用它。
 OperatorResult the_live_widgets(const Params &params, ReadingContext &ctx) {
     (void)params; // 这条读数没有参数：它答的是这一份控件树此刻的读数。
     OperatorResult out;
     MainWindow *window = the_shell_of(ctx);
     if (window == nullptr)
         return the_refusal(ctx.surface, missing_window_reason(kWidgetsOperatorName));
-    //   这一条读的就是窗口手里那一批：先把会话现在这一张交下去再读，否则它报的是一张会话已经不是的画面。
-    window->hand_over_the_picture_now();
+    window->pump_the_beat();
+    const std::string standing = the_widgets_standing(*window);
     out.ok = true;
     out.data_json = window->live_widgets_json();
-    out.log.assign(1, log_line(LogLevel::Ok, std::string(kWidgetsOperatorName) +
-                                                 ": what the live widgets hold right now (the"
-                                                 " properties panel, the help panel, the"
-                                                 " console, the viewport batch, the timeline cursor and"
-                                                 " the pixel evidence); this is a reading: not one"
-                                                 " accounting line was written"));
+    out.log.assign(1,
+                   log_line(LogLevel::Ok, std::string(kWidgetsOperatorName) +
+                                              ": what the live widgets hold right now (the"
+                                              " properties panel, the help panel, the"
+                                              " console, the timeline cursor and the two"
+                                              " hand-over counts; the picture's own cells are flush's and the"
+                                              " viewport ledger's)" +
+                                              standing + "; this is a reading: not one accounting line was written"));
+    return out;
+}
+
+//  刷新控件那条算子：与最外层作用域收尾那一次是同一个函数。它不碰画面，只把拍子的钟踢一下。
+OperatorResult the_refreshed_widgets(const Params &params, ReadingContext &ctx) {
+    (void)params; // 这条算子没有参数：它把这一扇窗口的控件收敛到会话此刻的样子。
+    OperatorResult out;
+    MainWindow *window = the_shell_of(ctx);
+    if (window == nullptr)
+        return the_refusal(ctx.surface, missing_window_reason(kRefreshWidgetsOperatorName));
+    window->refresh_the_widgets();
+    out.ok = true;
+    out.data_json = std::string("{\"surface\":") + json::quote(ctx.surface) + ",\"has_window\":true}";
+    out.log.assign(1, log_line(LogLevel::Ok, std::string(kRefreshWidgetsOperatorName) +
+                                                 ": this window's own cells (title, status line, menu ticks, view"
+                                                 " flags, progress cells, panels, time view) now hold the session as"
+                                                 " it is; the picture came out of one beat this call kicked (the"
+                                                 " schedule was not re-anchored); not one byte of the session, the"
+                                                 " project file or the undo stack was touched"));
     return out;
 }
 
@@ -278,17 +314,30 @@ OperatorResult the_catch_up(const Params &params, ReadingContext &ctx) {
                                             " from the skeleton), so there is no batch to catch up with; nothing was"
                                             " pumped");
     }
-    //   具名 flush 是"会话现在这一批上了 GPU 没有"那一条：它先把这一次调用的那一张交下去，再让事件循环画一次，然后才读视口。
+    //   具名 flush 是"会话现在这一批上了 GPU 没有"那一条：它踢一拍（画面由拍子装、拍子交），再让事件循环画一次，然后才读视口。
     //   产品里没有时长界 —— 没跟上就是 dirty 那一格的值，不是一个超时。
-    window->flush_the_picture_now();
+    window->pump_the_beat();
     const session::ViewportScene &scene = viewport->scene();
+    //   画面那几格只在这里答：那一批的身份与摘要、它站在哪一帧、它的相机、它有几份实例、它按哪一对像素装、
+    //   控件此刻那一对与它是不是同一对。
+    const int widget_width = viewport->width();
+    const int widget_height = viewport->height();
+    const session::AppViewport &held = the_session_of(ctx).the_view();
+    const bool the_pair_is_the_assemblys =
+        widget_width > 0 && widget_height > 0 && held.width == widget_width && held.height == widget_height;
     out.ok = true;
-    out.data_json = std::string("{\"surface\":") + json::quote(ctx.surface) +
-                    ",\"has_window\":true,\"dirty\":" + (viewport->scene_dirty() ? "true" : "false") +
-                    ",\"frames\":" + json::integer(viewport->report().frames) +
-                    ",\"identity\":" + json::quote(scene.identity) +
-                    ",\"batch_sha256\":" + json::quote(session::viewport_scene_digest(scene)) +
-                    ",\"uploads\":" + json::integer(static_cast<long long>(viewport->uploads().size())) + "}";
+    out.data_json =
+        std::string("{\"surface\":") + json::quote(ctx.surface) +
+        ",\"has_window\":true,\"dirty\":" + (viewport->scene_dirty() ? "true" : "false") +
+        ",\"frames\":" + json::integer(viewport->report().frames) + ",\"identity\":" + json::quote(scene.identity) +
+        ",\"batch_sha256\":" + json::quote(session::viewport_scene_digest(scene)) +
+        ",\"frame\":" + json::integer(scene.frame) +
+        ",\"instances\":" + json::integer(static_cast<long long>(scene.instances.size())) +
+        ",\"camera_matrix_sha256\":" + json::quote(scene.camera_matrix_sha256) +
+        ",\"pixel_width\":" + json::integer(widget_width) + ",\"pixel_height\":" + json::integer(widget_height) +
+        ",\"assembly_width\":" + json::integer(held.width) + ",\"assembly_height\":" + json::integer(held.height) +
+        ",\"pixels_matched\":" + (the_pair_is_the_assemblys ? "true" : "false") +
+        ",\"uploads\":" + json::integer(static_cast<long long>(viewport->uploads().size())) + "}";
     out.log.assign(
         1, log_line(LogLevel::Ok, std::string(kFlushOperatorName) +
                                       ": one beat pumped; the viewport holds the batch for"
@@ -335,7 +384,8 @@ OperatorResult the_structure_view(const Params &params, ReadingContext &ctx) {
                         std::to_string(reading.hscroll.minimum) + ".." + std::to_string(reading.hscroll.maximum) +
                         " at " + std::to_string(reading.hscroll.value) +
                         ");"
-                        " this is a reading: not one accounting line was written"));
+                        " this is a reading: not one accounting line was written" +
+                        the_widgets_standing(*window)));
     return out;
 }
 
@@ -419,7 +469,8 @@ OperatorResult the_time_view(const Params &params, ReadingContext &ctx) {
                                       std::to_string(reading.frame) + " at x=" + std::to_string(reading.line_x) +
                                       "; the row filter is " + row_filter_name(reading.filter) +
                                       " (the rows this panel shows are that filter's answer over the row model);"
-                                      " this is a reading: not one accounting line was written"));
+                                      " this is a reading: not one accounting line was written" +
+                                      the_widgets_standing(*window)));
     return out;
 }
 
@@ -599,14 +650,22 @@ std::vector<Operator> interface_reading_operators() {
                          {}, &the_upload_ledger),
         make_the_reading(kWidgetsOperatorName,
                          "what the live widgets hold right now: the properties panel, the help panel,"
-                         " the console, the viewport batch, the timeline cursor, the pixel evidence and the two"
-                         " hand-over counts (the pictures a request drove and the ones the resident beat drew"
-                         " itself)",
+                         " the console, the timeline cursor and the two hand-over counts (the pictures the"
+                         " resident beat drew and the ones a resize handed over); the picture's own cells are"
+                         " flush's and the viewport ledger's, not this answer's",
                          {}, &the_live_widgets),
         make_the_reading(kFlushOperatorName,
-                         "pump one beat of the event loop and answer where the picture stopped: dirty / frames /"
-                         " identity / batch_sha256 / uploads ('it has not caught up' is that value, not a timeout)",
+                         "pump one beat and answer where the picture stopped, and the picture's own cells with it:"
+                         " dirty / frames / identity / batch_sha256 / uploads and the frame, instances, camera,"
+                         " pixel pair and whether that pair is the assembly's ('it has not caught up' is that"
+                         " value, not a timeout)",
                          {}, &the_catch_up),
+        make_the_reading(kRefreshWidgetsOperatorName,
+                         "refresh this window's own cells (title, status line, menu ticks, view flags, progress"
+                         " cells, panels, time view) to the session as it is now, and kick the resident beat so the"
+                         " picture comes out at once; it neither assembles the picture itself nor touches the"
+                         " session",
+                         {}, &the_refreshed_widgets),
         make_the_reading(kTimeViewOperatorName,
                          "what the live time view holds right now: the row identities it shows in their own order,"
                          " how many of them are on screen, every diamond it draws (identity, frame, the pixel it"

@@ -43,11 +43,14 @@ void MainWindow::attach_the_time_view(bool seek) {
 }
 
 void MainWindow::note_the_call(const mmdm::OperatorCallEvent &the_call) {
-    //  最外层的那一条调用跑完了（内层那几条由它一起收）：改过会话的、或者进度格子还亮着的，窗口跟上一次。
+    //  这一次调用改过会话：控件还没读过它。数着，读控件的那几条才有话可说。
+    if (the_call.status == mmdm::CallStatus::Ran && !the_call.readonly)
+        ++writing_calls_since_the_refresh_;
+    //  最外层的那一条调用跑完了（内层那几条由它一起收）：改过会话的、或者进度格子还亮着的，控件刷新一次。
     if (the_call.depth != 1)
         return;
     if ((the_call.status == mmdm::CallStatus::Ran && !the_call.readonly) || the_progress_cell_is_lit())
-        catch_up_to_the_session();
+        refresh_the_widgets();
 }
 
 void MainWindow::note_the_scope_closed(const mmdm::OperatorScopeReport &the_scope) {
@@ -55,17 +58,20 @@ void MainWindow::note_the_scope_closed(const mmdm::OperatorScopeReport &the_scop
     forget_the_inner_answer();
     if (the_scope.it_was_one_call)
         return;
-    //  一段脚本自己不说它干了什么：这一段里跑过一条带写那一半的调用（或者点亮过进度格子），窗口才跟上一次。
+    //  一段脚本自己不说它干了什么：这一段里跑过一条带写那一半的调用（或者点亮过进度格子），控件才刷新一次。
     if (the_scope.a_writing_half_ran || the_progress_cell_is_lit())
-        catch_up_to_the_session();
+        refresh_the_widgets();
 }
 
-void MainWindow::catch_up_to_the_session() {
+void MainWindow::refresh_the_widgets() {
     if (the_catch_up_is_running_)
         return;
-    //   跟上自己在跑：这一格里跑出来的内层调用不再开第二次跟上 —— 第二次会把这次要交的那一幅顶掉（一次调用恰好一幅）。
+    //   刷新自己在跑：这一格里跑出来的内层调用不再开第二次刷新。
     the_catch_up_is_running_ = true;
+    //   画面由拍子出：这里只把它的钟踢一下，不等钟自己响。装不装配由拍子那道闸说，这一处一个字节都不装。
+    sync_resident_beat();
     attach_the_time_view(false);
+    kick_the_beat();
     the_title_follows_the_save_point();
     write_the_session_status_line();
     sync_menu_states();
@@ -74,14 +80,9 @@ void MainWindow::catch_up_to_the_session() {
         progress_->setVisible(false);
     if (progress_cancel_ != nullptr && !session_.export_in_progress())
         progress_cancel_->setVisible(false);
-    if (viewport_ != nullptr) {
-        const session::AppViewport &view = session_.assemble_the_view(the_viewport_site());
-        hand_over_session_scene(view.ok ? session::ViewportScene(view.scene) : session::ViewportScene{},
-                                HandOverBy::Driven);
-    }
-    //   面板读的是会话算过的那一份：装配把这一帧推到位之后才刷，否则这一格拿到的是上一拍的数。
+    //   面板读的是会话算过的那一份：拍子把这一帧推到位之后才刷，否则这一格拿到的是上一拍的数。
     refresh_panels();
-    sync_resident_beat();
+    writing_calls_since_the_refresh_ = 0;
     the_catch_up_is_running_ = false;
 }
 
@@ -92,20 +93,11 @@ bool MainWindow::the_progress_cell_is_lit() const {
            (progress_cancel_ != nullptr && progress_cancel_->isVisible());
 }
 
-void MainWindow::hand_over_the_picture_now() {
-    if (viewport_ == nullptr)
-        return;
-    //   读画面的人要的是“现在这一张”：交的是这一次调用的那一张（一次调用至多装配一次），而不是窗口手里那一张旧的。
-    const session::AppViewport &view = session_.the_view_of_this_call(the_viewport_site());
-    hand_over_session_scene(view.ok ? session::ViewportScene(view.scene) : session::ViewportScene{},
-                            HandOverBy::Driven);
-}
-
-bool MainWindow::flush_the_picture_now() {
+bool MainWindow::pump_the_beat() {
+    //   读画面的三条读数共用的那一次泵：踢一拍（画面由拍子装、拍子交）、把这一批送上去、让事件循环画完。
     if (viewport_ == nullptr)
         return false;
-    //   “这一批字节上了 GPU 没有”只能问会话现在那一批：先把它交下去，再让事件循环画，最后才答脏不脏。
-    hand_over_the_picture_now();
+    kick_the_beat();
     viewport_->update();
     QCoreApplication::processEvents(QEventLoop::AllEvents);
     return !viewport_->scene_dirty();
@@ -149,8 +141,7 @@ void MainWindow::the_beat_arrived() {
 }
 
 void MainWindow::kick_the_beat() {
-    if (!resident_beat_installed_)
-        return;
+    //   走一拍，不等钟自己响：闸照旧，日程不重锚。钟没在走也算一拍（要画面的那几条读的就是此刻这一张）。
     the_beat_arrived();
 }
 

@@ -69,6 +69,9 @@ OperatorResult the_answer_of_the_inner_command(const session::AppOutcome &outcom
 extern const char *const kPixelOfOperatorName;
 extern const char *const kViewportLedgerOperatorName;
 extern const char *const kWidgetsOperatorName;
+//  刷新控件：与最外层作用域收尾那一次是同一个函数（标题、状态行、菜单勾选、视图标志、进度格子、面板、时间视图），
+//  它不碰画面，只把拍子的钟踢一下。
+extern const char *const kRefreshWidgetsOperatorName;
 extern const char *const kFlushOperatorName;
 extern const char *const kStructureViewOperatorName;
 //  键位表自己那一条读数：表里那几行，与菜单项此刻真的带着的那个组合。

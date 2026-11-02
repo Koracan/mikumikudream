@@ -177,7 +177,8 @@ OperatorResult run_the_windows_own_action(const std::string &name, const Params 
         out.data_json = answer.json;
         return out;
     }
-    window.flush_the_picture_now();
+    //   抓窗口之前踢一拍：画面由拍子装、拍子交，这一泵与具名 flush 是同一处。
+    window.pump_the_beat();
     return capture_the_window(window, mmdm::param_text(params, "path"), name, ctx.surface);
 }
 
