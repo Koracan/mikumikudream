@@ -21,7 +21,6 @@ divider 算子的答案（那一块面板得到的像素与它此刻能取的范
 判不了的：鼠标按住那条分隔线拖过去（那一下没有读数，也不许数像素）；判据读的是同一个分隔位置经算子驱动后
 那两块的高度，鼠标与算子改的是同一个 QSplitter。
 """
-import hashlib
 import json
 import os
 import re
@@ -39,6 +38,7 @@ from test_13_gui_shell import gui_environment  # noqa: E402
 from test_28_gui_screenshot import png_ihdr  # noqa: E402
 from door_support import door_script  # noqa: E402
 
+import hashing  # noqa: E402
 import tmp_root  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t212-divider")
@@ -612,8 +612,8 @@ class TheSameSessionAnswersTwoSizesTest(unittest.TestCase):
         print("[T212] sizes: pick %r -> %r, frames %r -> %r, state sha256 %s == %s"
               % (the_pair_of(self.arm.get("pick_small")), the_pair_of(self.arm.get("pick_large")),
                  picture_pair(self.small), picture_pair(self.large),
-                 hashlib.sha256(left.encode("utf-8")).hexdigest()[:16],
-                 hashlib.sha256(right.encode("utf-8")).hexdigest()[:16]))
+                 hashing.sha256_bytes(left.encode("utf-8"))[:16],
+                 hashing.sha256_bytes(right.encode("utf-8"))[:16]))
 
     def test_the_two_size_judge_goes_red_when_one_pair_serves_both_calls(self):
         lied = json.loads(json.dumps(self.arm))
