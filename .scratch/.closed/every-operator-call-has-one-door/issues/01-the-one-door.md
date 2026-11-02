@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] 全仓除口以外，没有任何一处能调用一条算子的实现；试写一处编译不过（这一条不另写判据）
 - [ ] 一条被拒绝的调用、一条未知的算子、一条嵌套调用，各自都会让监听者收到一次事件，事件带深度与判词

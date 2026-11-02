@@ -1,6 +1,6 @@
 # 一批：每一次算子调用都只有一个口
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## 问题
 
