@@ -25,6 +25,7 @@ class QPlainTextEdit;
 class QProgressBar;
 class QSplitter;
 class QStatusBar;
+class QTimer;
 class QToolButton;
 
 namespace mmdm {
@@ -50,7 +51,7 @@ class TimeView;
 
 class WindowSessionAccess;
 
-class MainWindow : public QMainWindow {
+class MainWindow : public QMainWindow, private mmdm::OperatorCallListener {
   public:
     explicit MainWindow(QWidget *parent = nullptr);
     ~MainWindow() override;
@@ -83,6 +84,8 @@ class MainWindow : public QMainWindow {
     bool the_pane_is_shown(session::AppPanel panel) const;
     bool put_the_pane_at(session::AppPanel panel, int pixels);
     void the_pointer_outcome_arrived(const session::GizmoOpResult &result);
+    //  一次真实的指针输入：它就是一次算子调用（与探针驱动控件的是同一批算子），口再把这一下交回控件。
+    void the_pointer_arrived(const session::ViewNavigationEvent &event);
     void the_viewport_pixels_moved();
     bool flush_viewport_uploads(int timeout_ms);
     bool wait_for_viewport_frames(int timeout_ms);
@@ -123,27 +126,28 @@ class MainWindow : public QMainWindow {
 
     void sync_resident_beat();
     void attach_the_time_view(bool seek);
-    //   跟上：窗口对"会话状态变了"的全部响应，收敛到会话此刻的样子。只有一处调度，开火点在最外层作用域（一条
-    //   算子调用、一段脚本）的判词之后（见 WindowSessionAccess::end_a_scope），所以一扇窗口里只有一个地方写这些格子。
-    void catch_up_to_the_session();
+    //   刷新控件：窗口把会话此刻的样子写进标题、状态行、菜单勾选、视图标志、进度格子、面板与时间视图。
+    //   它不碰画面 —— 只把拍子的钟踢一下，于是画面当场出、内容由拍子那一处产出。两个触发、同一个函数：
+    //   最外层作用域的收尾（见 note_the_call / note_the_scope_closed）与那条算子（refresh_widgets）的显式调用。
+    void refresh_the_widgets();
     //   导出不改会话，却把窗口自己的进度格子点亮过：那盏灯要有人关，所以这一问与"改没改会话"分开问。
     bool the_progress_cell_is_lit() const;
-    //   交这一次调用的那一张（一次调用至多装配一次）：读画面的人（widgets）与要“现在这一张”的那两条（flush、截屏）走的是同一条；窗口手里已经是这一批就一笔不动。
-    void hand_over_the_picture_now();
+    //   让这一拍此刻发生，不等钟自己响：日程不重锚，所以踢一下不等于重置节拍。
+    void kick_the_beat();
+    //   读画面的三条读数共用的那一次泵：踢一拍、送上去、让事件循环画完。泵只有这一处。
+    bool pump_the_beat();
     //   窗口手里已经是这一批字节：交画面那一格数的是"换了一批"，所以这一问在交之前问一次。
     bool the_window_already_holds(const session::ViewportScene &next) const;
-    //   这一批字节已经上了 GPU：flush 与截屏走同一条。
-    bool flush_the_picture_now();
-    //   这一次用户级调用到第几层：按窗口算，不按 WindowSessionAccess 实例算（一扇窗口里不止一个
-    //   实例：窗口自己、控制台、控制端口、探针/脚本）。
-    int the_call_depth() const { return call_depth_; }
-    void set_the_call_depth(int depth) { call_depth_ = depth; }
-    //   这一段最外层作用域里有没有"做一次"的调用落下来：一段脚本自己不说它干了什么，这一格替它说 —— 只读的
-    //   脚本不为它装配。与调用深度同住，理由也同一个（一扇窗口里不止一个实例）。
-    bool a_doing_call_ran_inside() const { return a_doing_call_ran_inside_; }
-    void note_a_doing_call_ran_inside() { a_doing_call_ran_inside_ = true; }
-    void forget_a_doing_call_ran_inside() { a_doing_call_ran_inside_ = false; }
-    int call_depth_ = 0;
+    //   控件上一次刷新之后跑过几条带写那一半的调用：读控件的那几条据此说清自己是不是上一拍的。
+    long long writing_calls_since_the_refresh() const { return writing_calls_since_the_refresh_; }
+    //  窗口对会话已经变了的响应：口说"一次调用发生了"，这里第一个听见（先注册先听见），
+    //  于是后面再上来的观察者读到的是已经跟上会话的那一扇窗口。
+    void note_the_call(const mmdm::OperatorCallEvent &the_call) override;
+    void note_the_scope_closed(const mmdm::OperatorScopeReport &the_scope) override;
+
+    //   拍子那两个数：钟在窗口手里，读它就问它。
+    int beat_count() const { return beat_count_; }
+    int schedule_lag_ms() const { return schedule_lag_ms_; }
 
     void set_control_port_text(const QString &text);
     QString control_port_text() const;
@@ -211,6 +215,8 @@ class MainWindow : public QMainWindow {
     };
     //  带修饰键的一次按键：焦点在文本输入框时按键归那个控件，否则按键位表交给它命名的那一个菜单项。
     KeyDelivery deliver_the_key(int key, Qt::KeyboardModifiers modifiers);
+    //  一次按键交到那个控件上：这一段里进来的那个键就是这一次调用自己的那一下（按键入口不再开第二次调用）。
+    void hand_the_key_to(QWidget &widget, QKeyEvent &event);
     const KeyDelivery &last_key_delivery() const { return last_key_delivery_; }
 
     //  窗口侧的接缝：把键盘交给点名的那个控件，接完读一次焦点。它不进会话、不进工程、不进撤销栈。
@@ -243,11 +249,17 @@ class MainWindow : public QMainWindow {
     //  标题栏那颗星读的是会话那一格"未存盘"；标题只在它变了的时候重设一次。
     QString the_window_title() const;
     void the_title_follows_the_save_point();
-    enum class HandOverBy { Driven, Beat, PixelsMoved };
+    enum class HandOverBy { Beat, PixelsMoved };
     void hand_over_session_scene(session::ViewportScene &&next, HandOverBy by);
     void show_help_payload(const session::AppOutcome &outcome);
     void on_export_progress(const session::AppExportProgress &event);
-    void resident_world_beat();
+    //   常驻拍：一个日程，两个可能的动作 —— 播放走游标（时间视图那一半），这一拍照推世界（实时预览那一半，
+    //   预览门住在会话里），然后装配、交画面、上屏。
+    void the_beat_arrived();
+    void arm_the_beat_clock();
+    void advance_the_beat_schedule();
+    //   上不上屏只问这一扇窗口现在看不看得见；装不装配与它无关。
+    bool the_window_is_on_screen() const;
     bool resident_beat_wanted() const;
     //   一拍的两半：装配（常驻那一份，一次蒙皮）与交接。拖动的一个显示帧与实时预览的常驻拍走的是同一处。
     bool hand_over_the_beat();
@@ -261,21 +273,21 @@ class MainWindow : public QMainWindow {
     session::AppOutcome last_outcome_;
     bool the_inner_command_landed_ = false;
     session::GizmoSession::BonePixelProjection the_bone_pixel_;
-    std::size_t driven_handovers_ = 0;
     std::size_t beat_handovers_ = 0;
     std::size_t geometry_handovers_ = 0;
     bool resident_beat_installed_ = false;
-    //   跟上自己在跑：这一格里跑出来的内层调用不再开第二次跟上（一次调用恰好一幅画面）。
+    QTimer *beat_clock_ = nullptr;
+    std::int64_t beat_anchor_ns_ = 0;
+    int beat_count_ = 0;
+    int schedule_lag_ms_ = 0;
+    //   刷新自己在跑：这一格里跑出来的内层调用不再开第二次刷新。
     bool the_catch_up_is_running_ = false;
-    //   这一段最外层作用域里有没有"做一次"的调用落下来（一段脚本靠这一格说它干了什么）。
-    bool a_doing_call_ran_inside_ = false;
+    long long writing_calls_since_the_refresh_ = 0;
     int hidden_for_ms_ = 0;
     bool hidden_scheduled_ = false;
     Viewport *viewport_ = nullptr;
     int pixels_width_ = 0;
     int pixels_height_ = 0;
-    int batch_width_ = 0;
-    int batch_height_ = 0;
     bool resyncing_pixels_ = false;
     QSplitter *central_splitter_ = nullptr;
     bool the_divider_was_placed_ = false;
@@ -304,6 +316,8 @@ class MainWindow : public QMainWindow {
     std::unique_ptr<StructureView> structure_;
     std::unique_ptr<PropertiesPanel> properties_;
     KeyDelivery last_key_delivery_;
+    //  这一下按键是口交回来的那一下（那一次调用正开着）：入口落到表里那一行，不再开第二次调用。
+    bool the_door_delivers_this_key_ = false;
     bool console_was_visible_ = false;
 };
 

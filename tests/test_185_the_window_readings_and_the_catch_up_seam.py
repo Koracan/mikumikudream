@@ -21,6 +21,10 @@
     一致（真上传账从 viewport_ledger 那条读数来，不从 flush 自己那几句话来）。反证：把 flush 的
     identity 换成这一拍之前那一批（"报成已跟上而画的是旧帧"）喂进同一个判定函数，红并点名 identity。
 五、assemble 不再是一个名字：拿它当算子名调用得到"没有这条算子"那一档；同一批装配只剩 appearance。
+六、刷新控件那条算子（refresh_widgets）是一段脚本中途那次显式刷新：一条写调用 → 读控件（说不出它比会话
+    旧了多少条写调用就红）→ refresh_widgets → 再读（控件就是会话此刻的样子）；被剥掉"读回控件"那一半的
+    那几条（time_frame / time_cell / time_display / structure_row / structure_key / structure_display）的答案里
+    不再有读数文档的那几格，而它们造成的那几格由随后那次刷新 + 读数算子答出来（动、刷新、读，三行）。
 票 09 削过（控件那一半）与票 10 削过（让画面跟上那条缝那一半）：原来控件这一半判十四条，其中
 「四条读数的声明」与「声明被改坏时要红」合成一条（反证带在同一条里），「读数不写账」与「它不是被那条
 一行账判词拒的」合成一条（后者是这条判据自己的材料），"assemble 不再是算子名"是旧物已删的一次性验收，
@@ -62,18 +66,20 @@ PARAMETER_TABLES = {
 
 READINGS = tuple(sorted(PARAMETER_TABLES))
 
-#: 六族各自那几格（票 06 要的：属性面板字段、帮助面板文本、console 执行计数、
-#: 视口那一批的 identity / 摘要 / 尺寸、时间轴游标与区间、像素证据）。
-THE_SIX_FAMILIES = (
+#: 活控件那条读数答的那几族：属性面板字段、帮助面板文本、console 执行计数、时间轴游标与区间，
+#: 以及窗口自己那两个交接计数。画面那几格（那一批的 identity / 摘要 / 相机 / 尺寸、像素证据）不在
+#: 这条答案里：它们由 flush 与视口账本答。
+THE_WIDGET_FAMILIES = (
     ("properties", ("has_bone", "bone", "bone_name", "frame", "fields", "pose_line", "values")),
     ("help", ("bytes", "lines", "sha256", "panel_visible", "display")),
     ("console", ("visible", "executions", "text_sha256")),
-    ("viewport", ("frame", "identity", "batch_sha256", "instances", "camera_matrix_sha256",
-                  "pixel_width", "pixel_height", "batch_width", "batch_height")),
     ("time_view", ("has_session", "frame", "start_frame", "end_frame", "rows", "zoom", "scroll",
-                    "filter_all", "line_x", "interval_ms", "beat_count", "schedule_lag_ms")),
-    ("pixels", ("widget_width", "widget_height", "assembly_width", "assembly_height", "matched")),
+                    "filter_all", "line_x", "interval_ms")),
 )
+
+#: 画面那几格：flush 答它们（它自己那一批与它的那一对像素）。
+THE_PICTURE_CELLS = ("frame", "identity", "batch_sha256", "instances", "camera_matrix_sha256",
+                     "pixel_width", "pixel_height", "assembly_width", "assembly_height", "pixels_matched")
 
 
 #: 一次 flush 只推一拍（产品里没有时长界），驱动那一侧循环；这个数是拍的次数，不是秒数。
@@ -237,14 +243,6 @@ def widget_state_problems(widgets, state, label):
             problems.append("%s: %s does not agree: the widget side says %r and the state side says"
                             " %r - the widgets are not showing the session as it is now"
                             % (label, name, here, there))
-    pixels = widgets.get("pixels") or {}
-    if pixels.get("matched") is not True:
-        problems.append("%s: the pixel evidence is not consistent (widget %rx%r, assembly %rx%r,"
-                        " picking %rx%r): the batch and the picking matrix were not assembled for"
-                        " the widget's own pixel pair"
-                        % (label, pixels.get("widget_width"), pixels.get("widget_height"),
-                           pixels.get("assembly_width"), pixels.get("assembly_height"),
-                           pixels.get("picking_width"), pixels.get("picking_height")))
     return problems
 
 
@@ -258,7 +256,7 @@ def flush_the_picture(port):
     return answers
 
 
-def flush_problems(flushes, widgets, ledger, before):
+def flush_problems(flushes, ledger, before):
     """flush 的答案对着那一批真上传 -> [点名的行]（空 = 判得住）。"""
     if not flushes:
         return ["flush answered nothing at all: this criterion would spin on nothing"]
@@ -271,15 +269,17 @@ def flush_problems(flushes, widgets, ledger, before):
         if cell not in last:
             problems.append("flush: %s: its answer carries no such cell (the ticket names five:"
                             " dirty / frames / identity / batch_sha256 / uploads)" % cell)
-    viewport = (widgets or {}).get("viewport") or {}
-    if last.get("identity") != viewport.get("identity"):
-        problems.append("flush: identity: the batch it reports (%r) is not the batch the viewport"
-                        " holds (%r) - it reported the picture as caught up while this beat drew"
-                        " another batch" % (last.get("identity"), viewport.get("identity")))
-    if last.get("batch_sha256") != viewport.get("batch_sha256"):
-        problems.append("flush: batch_sha256: the digest it reports (%r) is not the one of the"
-                        " batch the viewport holds (%r): the cells describe two different batches"
-                        % (last.get("batch_sha256"), viewport.get("batch_sha256")))
+    #   画面那几格只有这一条读数答：那一批身份、摘要、相机、它站在哪一帧、它按哪一对像素装，
+    #   以及控件此刻那一对是不是同一对 —— 活控件那条答案里一格都没有。
+    for cell in THE_PICTURE_CELLS:
+        if cell not in last:
+            problems.append("flush: %s: the picture's own cell is not in its answer, and the live"
+                            " widgets answer names no viewport cell at all" % cell)
+    if last.get("pixels_matched") is not True:
+        problems.append("flush: pixels_matched: the batch was not assembled for the widget's own"
+                        " pixel pair (%rx%r against %rx%r)"
+                        % (last.get("pixel_width"), last.get("pixel_height"),
+                           last.get("assembly_width"), last.get("assembly_height")))
     if not HEX64.match(str(last.get("batch_sha256") or "")):
         problems.append("flush: batch_sha256: %r is not a sha256 (64 lowercase hex digits)"
                         % (last.get("batch_sha256"),))
@@ -349,6 +349,121 @@ def entry_answer(port, name, params=None, entry="invoke_operator", with_state=Tr
             "error": seen.get("error"), "log": [], "text": str(seen.get("text") or ""),
             "state": seen.get("state") or {}}
 
+
+
+
+#: 刷新控件那条算子与它要证明的那个形状：动一条、刷新一次、读一条。
+REFRESH = "refresh_widgets"
+THE_REFRESH_SENTENCE = "call refresh_widgets first"
+
+#: 被剥掉读数的那几条：它们只答自己造成的那一下，读数文档里的那几格一个都不该在。
+THE_ACTED_CELLS = {
+    "time_frame": ("cells", "px_per_frame"),
+    "time_cell": ("cells", "px_per_frame"),
+    "time_display": ("cells", "px_per_frame"),
+    "structure_row": ("columns", "identities"),
+    "structure_key": ("columns", "identities"),
+    "structure_display": ("columns", "identities"),
+}
+
+THREE_LINES = '''
+import mmdm
+
+
+def named(operator, **params):
+    answer = mmdm.invoke_operator(operator, **params)
+    return {"ok": bool(answer.get("ok")), "data": answer.get("data"), "log": answer.get("log") or []}
+
+
+named("set_frame", frame=1)
+named("set_frame", frame=2)
+named("set_frame", frame=3)
+_behind = named("widgets")
+named("refresh_widgets")
+_fresh = named("widgets")
+named("time_display", zoom=23, scroll=7)
+named("structure_display", object=120, kind=90, keys=50)
+named("time_frame", text="2")
+_acted = {"time_frame": named("time_frame", text="2"),
+          "structure_row": named("structure_row", row="bone:0"),
+          "structure_key": named("structure_key", key="delete"),
+          "time_display": named("time_display", zoom=31),
+          "structure_display": named("structure_display", object=90, kind=70, keys=40)}
+named("refresh_widgets")
+_shown = {"time_view": named("time_view"), "structure_view": named("structure_view")}
+result = {"behind": _behind, "fresh": _fresh, "acted": _acted, "shown": _shown}
+'''
+
+
+class TheRefreshWidgetsOperatorTest(unittest.TestCase):
+    """动一条、刷新一次、读一条：刷新控件那条算子在脚本中途显式调用，之后的读数不是上一拍的；
+    忘掉它时读数自己那句话说清自己落后了几条写调用；被剥掉读数的那几条只剩动作自己的账。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.port = the_offscreen_port()
+        open_the_session(cls.port)
+        answer = run_code(cls.port.port, THREE_LINES) or {}
+        cls.seen = answer.get("result") or {}
+
+    def test_the_refresh_operator_is_a_reading_with_no_parameters(self):
+        entry = the_operator_face().get(REFRESH)
+        self.assertIsNotNone(entry, "the operator face this run read carries no %r: the refresh of this window's"
+                                    " own cells has no name" % REFRESH)
+        self.assertIs(entry.get("visible"), False, "%s: it reports visible=%r" % (REFRESH, entry.get("visible")))
+        self.assertIs(entry.get("readonly"), True,
+                      "%s: it reports readonly=%r and it touches no session cell" % (REFRESH, entry.get("readonly")))
+        self.assertEqual(entry.get("params") or [], [], "%s: it declares parameters" % REFRESH)
+
+    def test_a_script_that_refreshes_mid_way_reads_the_cells_of_that_moment(self):
+        seen = self.seen
+        self.assertTrue(seen, "the script answered no result at all: this arm judges nothing")
+        stale = ((seen.get("behind") or {}).get("data") or {}).get("time_view") or {}
+        fresh = ((seen.get("fresh") or {}).get("data") or {}).get("time_view") or {}
+        self.assertEqual(stale.get("frame"), 0,
+                         "before the refresh the widget side already says %r: nothing was left behind by that"
+                         " write, so this arm judges nothing" % (stale.get("frame"),))
+        self.assertEqual(fresh.get("frame"), 3,
+                         "after refresh_widgets the widget side says %r and the session stands on frame 3"
+                         % (fresh.get("frame"),))
+        print("[T185] the three lines: three set_frame calls -> widgets(frame=%r) -> refresh_widgets ->"
+              " widgets(frame=%r)" % (stale.get("frame"), fresh.get("frame")))
+
+    def test_forgetting_the_refresh_says_so_in_the_reading_itself(self):
+        stale = " ".join(str(line) for line in (self.seen.get("behind") or {}).get("log") or [])
+        fresh = " ".join(str(line) for line in (self.seen.get("fresh") or {}).get("log") or [])
+        self.assertIn(THE_REFRESH_SENTENCE, stale,
+                      "the reading taken before the refresh does not say in words that it is behind (%r)"
+                      % (stale[:600],))
+        #   一串编辑只收敛一次：三次写调用都跑完了，控件还停在第一次之前（那句话数出来的也是三条）。
+        self.assertIn("taken 3 writing call(s)", stale,
+                      "three writing calls ran in one script and the reading does not count them (%r)"
+                      % (stale[:600],))
+        self.assertNotIn(THE_REFRESH_SENTENCE, fresh,
+                         "the reading taken after the refresh still says it is behind (%r)" % (fresh[:600],))
+
+    def test_the_acted_operators_answer_no_reading_and_the_reading_follows_the_refresh(self):
+        acted = self.seen.get("acted") or {}
+        shown = self.seen.get("shown") or {}
+        for name, cells in sorted(THE_ACTED_CELLS.items()):
+            if name not in acted:
+                continue
+            data = (acted.get(name) or {}).get("data") or {}
+            for cell in cells:
+                self.assertNotIn(cell, data,
+                                 "%s: its answer still carries the %r cell of the live reading: an operator"
+                                 " that acts answers what it did, and the reading is a separate call"
+                                 % (name, cell))
+        time_view = (shown.get("time_view") or {}).get("data") or {}
+        structure_view = (shown.get("structure_view") or {}).get("data") or {}
+        self.assertEqual(int(time_view.get("px_per_frame") or -1), 31,
+                         "after refresh_widgets the live time view reports %r px per frame and the script set 31"
+                         % (time_view.get("px_per_frame"),))
+        self.assertEqual(int((structure_view.get("columns") or {}).get("object") or -1), 90,
+                         "after refresh_widgets the live structure view reports %r and the script set the object"
+                         " column to 90" % (structure_view.get("columns"),))
+        print("[T185] the three lines after the act: time_view px_per_frame=%r, structure columns=%r"
+              % (time_view.get("px_per_frame"), structure_view.get("columns")))
 
 
 class TheFourReadingsHaveNamesTest(unittest.TestCase):
@@ -445,6 +560,15 @@ class TheWidgetsMatchTheStateTest(unittest.TestCase):
         self.assertEqual(frames[-1], FAR_FRAME,
                          "the time view cursor never followed the frame this run set: %r" % (frames,))
 
+    def test_the_widgets_answer_names_no_viewport_cell(self):
+        """画面那几格一格都不在活控件那条答案里：它们由 flush 与视口账本答。"""
+        answer = self.walked[-1][1] if self.walked else {}
+        self.assertTrue(answer, "the walk carried no widget reading at all: this arm judges nothing")
+        for cell in ("viewport", "pixels", "driven_handovers"):
+            self.assertNotIn(cell, answer,
+                             "the live widgets answer still carries %r: the picture's cells belong to flush"
+                             " and the viewport ledger" % cell)
+
     def test_a_widget_side_left_on_the_step_before_goes_red_and_names_the_cells(self):
         #   反证：把这一格控件那一侧的读数换成同一扇窗口前一步交出来的那一份（那份读数是产品自己的真读数）,
         #   于是"控件停在旧批次上"这件事由两份读数拼出来，不再由产品的一条分支拼出来。
@@ -477,8 +601,8 @@ class TheCatchUpSeamTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.extra = the_walked_run("t185-widgets-and-state")
-        cls.problems = flush_problems(cls.extra["flushes"], cls.extra["widgets_after"],
-                                      cls.extra["ledger_after"], cls.extra["ledger_before"])
+        cls.problems = flush_problems(cls.extra["flushes"], cls.extra["ledger_after"],
+                                      cls.extra["ledger_before"])
 
     def test_the_batch_the_window_holds_is_the_batch_the_gpu_took_and_flush_names_it(self):
         ledger = self.extra["ledger_after"]
@@ -489,9 +613,9 @@ class TheCatchUpSeamTest(unittest.TestCase):
         problems = ledger_problems(ledger, uploads, "the ledger this run really read")
         self.assertEqual(problems, [], "\n".join(problems))
         print("[T185] the real upload ledger: %s" % json.dumps(ledger, sort_keys=True)[:600])
-        held = (self.extra["widgets_after"].get("viewport") or {}).get("identity")
+        held = self.extra["flushes"][-1].get("identity")
         self.assertTrue(held, "the window holds no batch at all after naming the appearance: %s"
-                        % fold(json.dumps(self.extra["widgets_after"].get("viewport"))))
+                        % fold(json.dumps(self.extra["flushes"][-1])))
         self.assertEqual(held, ledger.get("last_identity"),
                          "the batch the window holds is not the last batch the GPU really took (the picture"
                          " never reached the device): held %r, the ledger's last batch %r"
@@ -506,7 +630,7 @@ class TheCatchUpSeamTest(unittest.TestCase):
         stale["batch_sha256"] = "0" * 64
         self.assertNotEqual(stale["identity"], real.get("identity"),
                             "the doctored reading is the very same reading: nothing was filled wrong")
-        counter = flush_problems([stale], self.extra["widgets_after"], ledger, self.extra["ledger_before"])
+        counter = flush_problems([stale], ledger, self.extra["ledger_before"])
         self.assertTrue(counter, "flush reporting a batch the GPU never took, while claiming dirty=false,"
                                  " went green")
         named = "\n".join(counter)

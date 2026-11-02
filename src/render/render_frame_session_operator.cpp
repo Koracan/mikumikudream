@@ -33,7 +33,7 @@ Operator make_render_frame_session_operator() {
     Operator op{kName, {/*answer_carries_data=*/true, OperatorVisibility::Visible}};
     op.summary = render::kRenderFrameSummary;
     op.params = render::render_frame_params();
-    op.reads = [](const Params &params, ReadingContext &ctx) -> OperatorResult {
+    op.set_reads([](const Params &params, ReadingContext &ctx) -> OperatorResult {
         auto &session = static_cast<session::AppSession &>(ctx.session);
         const std::string output = param_text(params, "output");
         if (output.empty()) {
@@ -82,7 +82,7 @@ Operator make_render_frame_session_operator() {
         result.data_json = session::session_state_json(session, ctx.surface);
         result.ok = true;
         return result;
-    };
+    });
     return op;
 }
 

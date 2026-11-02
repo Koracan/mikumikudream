@@ -177,7 +177,8 @@ OperatorResult run_the_windows_own_action(const std::string &name, const Params 
         out.data_json = answer.json;
         return out;
     }
-    window.flush_the_picture_now();
+    //   抓窗口之前踢一拍：画面由拍子装、拍子交，这一泵与具名 flush 是同一处。
+    window.pump_the_beat();
     return capture_the_window(window, mmdm::param_text(params, "path"), name, ctx.surface);
 }
 
@@ -188,9 +189,9 @@ Operator make_the_windows_own_operator(const char *name, const char *summary, st
     op.rules_of_the_context = [the_name = std::string(name)](const Params &values, const InteractionContext &) {
         return the_windows_own_refusal(the_name, values);
     };
-    op.reads = [the_name = std::string(name)](const Params &values, ReadingContext &context) {
+    op.set_reads([the_name = std::string(name)](const Params &values, ReadingContext &context) {
         return run_the_windows_own_action(the_name, values, context);
-    };
+    });
     return op;
 }
 
@@ -230,7 +231,7 @@ Operator make_a_window_operator(const char *name, const char *summary, std::vect
                                 std::function<std::string(const Params &, const InteractionContext &)> refusal,
                                 std::function<OperatorResult(const Params &, InteractionContext &)> invoke) {
     Operator op = the_window_operator(name, summary, std::move(params), std::move(refusal));
-    op.does = std::move(invoke);
+    op.set_does(std::move(invoke));
     return op;
 }
 
@@ -238,7 +239,7 @@ Operator make_a_window_reading(const char *name, const char *summary, std::vecto
                                std::function<std::string(const Params &, const InteractionContext &)> refusal,
                                std::function<OperatorResult(const Params &, ReadingContext &)> answer) {
     Operator op = the_window_operator(name, summary, std::move(params), std::move(refusal));
-    op.reads = std::move(answer);
+    op.set_reads(std::move(answer));
     return op;
 }
 

@@ -973,7 +973,6 @@ GizmoOpResult GizmoSession::run_undo_op(const GizmoOp &op, int index) {
 
 GizmoOpResult GizmoSession::run_edit_op(const GizmoOp &op, int index) {
     const bool removing = (op.kind == GizmoOp::Kind::DeleteKey);
-    EditGesture gesture(timeline().undo_stack(), removing ? "delkey" : "setkey");
     GizmoOpResult result = prepare_result(removing ? "delete_key" : "set_key", index);
     result.frame = op.edit_frame;
     std::string error;
@@ -1213,8 +1212,7 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
         }
     }
 
-    //   一次回车一条事务：组里每根骨各写一个键，撤销栈上只落一条（EditGesture 就是这一条事务）。
-    EditGesture gesture(timeline().undo_stack(), "keypose");
+    //   一次回车一条事务：组里每根骨各写一个键，撤销栈上只落一条（口在这一次调用两头开合的就是那条事务）。
     const mmdm::BoneSelection view = selection_view();
     EditOutcome combined;
     bool first = true;

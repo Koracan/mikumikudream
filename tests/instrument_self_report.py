@@ -24,6 +24,17 @@
          bone_matrix_rows=<n> bone_matrix_bytes=<n> morph_weight_bytes=<n> streams=<n> batch=<摘要> cells=18
     RERUN name=<这一段的名字> reason=<世界重建的理由> rewinds=<n> beats=<n> world_frame=<n>
           host_bodies=<n> cells=6
+    DOOR scene=<场景> listener=<第几个监听者> calls=<n> deepest=<n> ran=<n> refused=<n> unknown=<n>
+         scope_closed=<n> scope_calls=<n> scope_wrote=<0|1> implementations=<n> status=<判词>
+         refusal_agrees=<0|1> depth_after=<n> recovered=<0|1> reentry_refused=<0|1>
+         generation_before=<n> generation_after=<n> cells=18
+    PICTURE scenario=<这一段的名字> step=<第几步> assemblies=<这一次调用装了几次>
+         site_width=<这次调用带进来的那一对像素的宽> site_height=<高>
+         width=<交出去的那一张的宽> height=<高> ok=<0|1> file=<产品写下的那个文件名|->
+         cells=9
+    READERS scenario=<这一段的名字> assemblies=<整个调用装了几次>
+         site_width=<宽> site_height=<高> width=<第一个读者拿到的那一张的宽> height=<高>
+         same=<两个读者拿到的是不是同一张> cells=7
 
 每一行以 cells= 收尾，数的是它前面的格；PROBLEM 是唯一没有格的行，它那件事实就是一整句。
 一条行要么整份认得、要么整份拒绝：版本不是本读者读的那一版、格数与格对不上、多一格少一格，
@@ -49,6 +60,9 @@ TAG_KEEP = "KEEP"
 TAG_RERUN = "RERUN"
 TAG_ENTRY = "ENTRY"
 TAG_ENTRY_PARAM = "ENTRY_PARAM"
+TAG_DOOR = "DOOR"
+TAG_PICTURE = "PICTURE"
+TAG_READERS = "READERS"
 
 VISIBILITY_TOKENS = ("visible", "internal")
 WHEN_TOKENS = ("Always", "WithTheSession", "WhenEvidenceIsNamed", "WhenAppearanceIsNamed",
@@ -60,10 +74,14 @@ COUNT_CELLS = ("version", "lines", "declarations", "params", "impl", "fk", "writ
                "after_physics", "frames", "beats", "runtime_builds", "sampler_builds", "pose_serial",
                "skin_count", "skinned_vertices", "skin_containers", "streams",
                "bone_matrix_rows", "bone_matrix_bytes", "morph_weight_bytes",
-               "rewinds", "world_frame", "host_bodies")
+               "rewinds", "world_frame", "host_bodies",
+               "listener", "calls", "deepest", "ran", "refused", "unknown", "scope_closed", "scope_calls",
+               "implementations", "depth_after", "generation_before", "generation_after", "gestures", "scopes_told",
+               "step", "assemblies", "site_width", "site_height", "width", "height")
 FLAG_CELLS = ("readonly", "answer_carries_data", "required", "ok", "creates", "live_session",
               "takes_value", "repeatable", "advanced", "same_frame", "edit_unchanged", "on_cursor",
-              "watch_is_the_picture")
+              "watch_is_the_picture", "scope_wrote", "scope_one_call", "scope_writing_half", "refusal_agrees",
+              "recovered", "reentry_refused", "same")
 ONE_OF_CELLS = {"visibility": VISIBILITY_TOKENS, "when": WHEN_TOKENS, "kind": KIND_TOKENS}
 ROW_CELLS = {
     TAG_INSTRUMENT: ("version", "lines"),
@@ -84,6 +102,12 @@ ROW_CELLS = {
     TAG_RERUN: ("name", "reason", "rewinds", "beats", "world_frame", "host_bodies"),
     TAG_ENTRY: ("name", "visibility", "params"),
     TAG_ENTRY_PARAM: ("name", "entry", "required", "takes_value", "repeatable"),
+    TAG_DOOR: ("scene", "listener", "calls", "deepest", "ran", "refused", "unknown", "scope_closed",
+               "scope_calls", "scope_wrote", "scope_one_call", "scope_writing_half", "implementations",
+               "status", "refusal_agrees", "depth_after", "recovered", "reentry_refused", "generation_before",
+               "generation_after", "gestures", "scopes_told"),
+    TAG_PICTURE: ("scenario", "step", "assemblies", "site_width", "site_height", "width", "height", "ok", "file"),
+    TAG_READERS: ("scenario", "assemblies", "site_width", "site_height", "width", "height", "same"),
 }
 
 
@@ -220,6 +244,15 @@ class Reading(object):
 
     def entries(self):
         return self.rows(TAG_ENTRY)
+
+    def doors(self):
+        return self.rows(TAG_DOOR)
+
+    def pictures(self):
+        return self.rows(TAG_PICTURE)
+
+    def readers(self):
+        return self.rows(TAG_READERS)
 
     def entry_params(self, entry=None):
         rows = self.rows(TAG_ENTRY_PARAM)

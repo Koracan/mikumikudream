@@ -55,10 +55,9 @@ struct SessionCache {
     RowModelSlot row_model;
     //   行模型那一格是第几次拼出来的（命中不换号，真拼一次才换）。
     long long row_model_cursor = 0;
-    //   装配出来的那一份：常驻的缓冲与资产几何，以及这一次调用交出去的那一张画面。
+    //   装配出来的那一份：常驻的缓冲与资产几何，以及最近装配出来的那一张画面。
     ViewportAssembly assembly;
     AppViewport view;
-    bool the_view_belongs_to_this_call = false;
     //   编辑数据摘要与它是对哪个版本算出来的。
     std::string edit_digest_key;
     std::string edit_digest_value;

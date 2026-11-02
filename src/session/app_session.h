@@ -389,6 +389,8 @@ struct AppOutcome {
 
 struct AppWriteBack {
     std::size_t generation = 0;
+    //  这一笔写回落在口的那一个作用域里（0 = 不在任何一次调用里）：读者凭号认"这一次调用留下的"。
+    long long door_scope = 0;
     bool attempted = false;
     bool wrote = false;
     std::string operator_name;
@@ -400,6 +402,8 @@ struct AppWriteBack {
 
 struct AppCarriedEvidence {
     long long generation = 0;
+    //  这一份证据落在口的那一个作用域里（0 = 不在任何一次调用里）：读者凭号认"这一次调用留下的"。
+    long long door_scope = 0;
     std::vector<std::string> notes;
     std::string product_summary;
     AppExportProgressReport export_progress;
@@ -437,6 +441,19 @@ struct HostFacts {
     AskAPerson ask_a_path;
 };
 
+//   一张画面的版本：装配这一次会拿到的那一份请求（帧与叠加层那几格），加上它要的姿势、世界与编辑数据，
+//   以及它被看着时的那一份相机。每一格都是它那个主人已有的号 —— 帧在会话的游标上，姿态号与步数在求值器
+//   与物理世界上，编辑版本在编辑数据上，相机摘要是相机那一处算的 —— 所以"这一张会不会变"不另记一格计数器，
+//   这里只是把它们一起读一遍。宽高比不在里面：它属于交画面那一半（见 the_viewport_pixels_moved）。
+struct AppPictureVersion {
+    SessionSceneRequest request;
+    long long pose = 0;
+    long long world_steps = 0;
+    long long edit = 0;
+    std::string camera;
+    bool the_same_version(const AppPictureVersion &other) const;
+};
+
 class AppSession : public mmdm::Session {
   public:
     explicit AppSession(HostFacts host = HostFacts());
@@ -460,6 +477,11 @@ class AppSession : public mmdm::Session {
     AppOutcome note_refusal(const std::string &command, const std::string &action, const std::string &message);
     //   一条由界面层转手过来的算子走这一句收尾：它的答案说的是这一次调用做了什么。
     void note_what_this_call_did(const std::string &command, const mmdm::OperatorResult &answer) override;
+    //   一条带着写那一半的调用就是一次撤销：口在这一次调用的两头说一声，事务由这里的撤销栈开合。
+    void begin_an_edit_gesture(const std::string &operator_name) override;
+    void end_an_edit_gesture() override;
+    //   这一段最外层作用域写过会话：派生格重算一次（一次作用域至多一次）。
+    void note_the_scope_closed(const mmdm::OperatorScopeReport &the_scope) override;
     AppOutcome note_bone_pixel(int bone, ViewportSite site, const std::string &action = std::string());
     AppOutcome note_help_usage(const std::string &action = std::string());
     AppOutcome note_help_about(const std::string &action = std::string());
@@ -505,8 +527,12 @@ class AppSession : public mmdm::Session {
     //   前台名只说"这一跑是在哪个表面上问的"；窗口与它自己那一格不在这份会话上。
     void use_the_surface(std::string surface);
     mmdm::InteractionContext &borrow_interaction_context(const std::string &operator_name, ViewportSite site);
+    //   实时预览那一拍照推世界：这一句就是那份预览门，推不推世界只有这一个答案（装配不装配与它无关）。
     bool resident_world_beat();
-    bool resident_loop_wanted() const;
+    //   这一张画面的版本（读的是各自主人已有的号，不装配）：常驻拍靠它答"这一拍要不要装配"。
+    AppPictureVersion the_picture_version(float aspect) const;
+    //   上一拍装配出来的那一张，还是这一拍会装配出来的那一张（宽高比取手里那一张的）。
+    bool the_picture_is_the_one_in_hand() const;
     //   播放这一格：开播 / 停播由播放那条算子写，走到末帧由走一拍的那一处写 —— 写它的只有这一个函数。
     //   落笔与起手势都读它（播放中那两件事各有一条点名拒绝）。
     bool playing() const { return playing_; }
@@ -565,7 +591,7 @@ class AppSession : public mmdm::Session {
     const std::string &project_path() const { return project_path_; }
     //   换一份会话（装载 / 打开工程 / 新建工程）这一格就长一格：控件靠它认出"我挂的那一份已经不是现在这一份"。
     //   指针不够：新建与装载都在旧的那一份还活着的时候申请新的，而控件手里那一份可能已经被换掉了。
-    long long session_generation() const { return session_generation_; }
+    long long session_generation() const override { return session_generation_; }
     //   结构视图里工程那一行的名字：它有文件时是那个文件的名字，还没有文件时就是存盘会建议的那个名字。
     std::string suggested_project_name() const;
 
@@ -694,6 +720,8 @@ class AppSession : public mmdm::Session {
 
     AppStateStamp the_state_stamp() const;
     AppState make_the_state() const;
+    //   画面要装配哪一帧、哪几格叠加层：这一份请求只有这一处拼（像素那一对不在这里，它随交接来）。
+    SessionSceneRequest the_picture_request() const;
 
     const std::string &the_sessions_default_preview() const { return default_preview_; }
     //   会话在哪一份预览里只有这一处写：格子与世界的起点一起落，世界由 switch_preview 告知（它唯一那扇门）。
@@ -708,6 +736,9 @@ class AppSession : public mmdm::Session {
     GizmoSession gizmo_;
     AppWriteBack write_back_;
     AppCarriedEvidence carried_;
+    //  口开着几层手势，以及最外层那一层是不是这里开的（外面已经开着一层时并进去，不再开第二层）。
+    int edit_gestures_ = 0;
+    bool the_gesture_is_ours_ = false;
     std::string profile_choice_;
     std::string physics_profile_;
     std::string preview_;
@@ -736,6 +767,9 @@ class AppSession : public mmdm::Session {
     FileDialogAnswers dialogs_;
     //   缓存只有这一格：状态快照、行模型、装配出来的那一份、两份摘要与产物证据都在里面，键各自是状态版本。
     mutable SessionCache cache_;
+    //   手里那一张画面是按哪一版装配出来的（装配那一处写它，常驻拍那一处读它）。
+    AppPictureVersion picture_version_;
+    bool the_picture_version_is_held_ = false;
     //   那一格是不是还站着、站着时把哪一份交出去：两处读者（表与它的版号）都走这一处，所以键只比一遍。
     const SessionCache::RowModelSlot *the_row_model_slot() const;
     AppOutcome select_row(const std::string &row, SelectMode mode = SelectMode::Replace,

@@ -193,6 +193,10 @@ std::string frame_time_seconds_text(FrameIndex frame, const std::string &time_ba
 constexpr std::int64_t kBeatPeriodNs = 1000000000LL / kTimelineFPS;
 constexpr std::int64_t kBeatNsPerMs = 1000000LL;
 
+//   The one reading of "now" the schedule is measured against: the arithmetic below and the clock that
+//   calls it read the same one, so moving the clock from one holder to another moves nothing else.
+std::int64_t beat_now_ns();
+
 std::int64_t beat_due_ns(std::int64_t anchor_ns, std::int64_t ordinal);
 
 int beat_interval_ms(std::int64_t due_ns, std::int64_t now_ns);
@@ -531,6 +535,7 @@ class TimelineSession : public mmdm::Session {
     EditProductEvidence product_evidence_now(std::size_t model) const;
     std::string frame_identity(FrameIndex frame) const;
     long long session_sequence() const { return session_sequence_; }
+    long long session_generation() const override { return session_sequence_; }
 
     //   The one advancing point of the edit version: the edit data of the model named here is not what it
     //   was, or (no model named) the scene's own edit data moved -- the order, the camera track, a model

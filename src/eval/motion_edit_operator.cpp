@@ -255,9 +255,9 @@ Operator make_motion_set_key_operator() {
          "", ParamType::Numbers},
     };
     op.rules_of_the_call = motion_set_key_flag_scope_error;
-    op.does = [](const Params &params, InteractionContext &ctx) {
+    op.set_does([](const Params &params, InteractionContext &ctx) {
         return run_motion_edit_invoke(BoneKeyEditKind::Set, params, ctx);
-    };
+    });
     return op;
 }
 
@@ -271,9 +271,9 @@ Operator make_motion_delete_key_operator() {
          " shrinks the motion's end, and the session recomputes it after the write)",
          "", ParamType::Integer},
     };
-    op.does = [](const Params &params, InteractionContext &ctx) {
+    op.set_does([](const Params &params, InteractionContext &ctx) {
         return run_motion_edit_invoke(BoneKeyEditKind::Delete, params, ctx);
-    };
+    });
     return op;
 }
 
@@ -418,7 +418,7 @@ Operator make_motion_set_morph_key_operator() {
         {"output", false, "not accepted by the window: it leaves saving to the host", "", ParamType::Text},
     };
     op.rules_of_the_call = morph_set_flag_scope_error;
-    op.does = [](const Params &params, InteractionContext &ctx) { return run_morph_set_invoke(params, ctx); };
+    op.set_does([](const Params &params, InteractionContext &ctx) { return run_morph_set_invoke(params, ctx); });
     return op;
 }
 
@@ -437,7 +437,7 @@ Operator make_motion_restore_morph_record_operator() {
         {"output", false, "not accepted by the window: it leaves saving to the host", "", ParamType::Text},
     };
     op.rules_of_the_call = morph_restore_flag_scope_error;
-    op.does = [](const Params &params, InteractionContext &ctx) { return run_morph_restore_invoke(params, ctx); };
+    op.set_does([](const Params &params, InteractionContext &ctx) { return run_morph_restore_invoke(params, ctx); });
     return op;
 }
 
@@ -455,7 +455,7 @@ Operator make_motion_restore_record_operator() {
         {"output", false, "not accepted by the window: it leaves saving to the host", "", ParamType::Text},
     };
     op.rules_of_the_call = motion_restore_record_flag_scope_error;
-    op.does = [](const Params &params, InteractionContext &ctx) { return run_motion_restore_invoke(params, ctx); };
+    op.set_does([](const Params &params, InteractionContext &ctx) { return run_motion_restore_invoke(params, ctx); });
     return op;
 }
 

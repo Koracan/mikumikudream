@@ -25,6 +25,8 @@ class ConsolePanel : public QObject {
     QDockWidget *dock() const { return dock_; }
 
     void set_target_provider(std::function<mmdm::SessionAccess *()> provider);
+    //  这一行代码跑在哪一份会话上：它是一段脚本的最外层作用域，口按会话开那一格。
+    void set_session_provider(std::function<mmdm::Session *()> provider);
 
     mmdm::ScriptReport run(const std::string &code);
 
@@ -44,6 +46,7 @@ class ConsolePanel : public QObject {
     QLineEdit *input_ = nullptr;
     QToolButton *run_button_ = nullptr;
     std::function<mmdm::SessionAccess *()> target_provider_;
+    std::function<mmdm::Session *()> session_provider_;
     mmdm::ScriptInterpreter interpreter_;
     mmdm::ScriptReport last_;
 };

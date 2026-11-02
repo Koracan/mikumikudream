@@ -55,12 +55,19 @@ class EditStack : public EditJournal {
     std::string nested_problem_;
 };
 
+//  已经开着一层事务时，这一层并进去而不是再开一层（一次交互手势里落下的写、口在一次调用两头开的那一条，
+//  都是这件事）：于是收尾时把外面那一笔交出去的是最先开的那一层。
 class EditGesture {
   public:
-    EditGesture(EditStack &stack, std::string label) : stack_(stack), label_(std::move(label)) {
-        stack_.begin_gesture(label_);
+    EditGesture(EditStack &stack, std::string label)
+        : stack_(stack), label_(std::move(label)), opened_(!stack_.in_gesture()) {
+        if (opened_)
+            stack_.begin_gesture(label_);
     }
-    ~EditGesture() { stack_.end_gesture(); }
+    ~EditGesture() {
+        if (opened_)
+            stack_.end_gesture();
+    }
     EditGesture(const EditGesture &) = delete;
     EditGesture &operator=(const EditGesture &) = delete;
     const std::string &label() const { return label_; }
@@ -68,6 +75,7 @@ class EditGesture {
   private:
     EditStack &stack_;
     std::string label_;
+    bool opened_ = false;
 };
 
 }

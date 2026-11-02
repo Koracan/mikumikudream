@@ -7,7 +7,6 @@
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QSignalBlocker>
-#include <QtCore/QTimer>
 #include <QtGui/QFontMetrics>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QKeyEvent>
@@ -25,9 +24,7 @@
 #include <QtWidgets/QVBoxLayout>
 
 #include <algorithm>
-#include <chrono>
 #include <cstdio>
-#include <cstdint>
 #include <string>
 
 namespace mmdm {
@@ -61,11 +58,6 @@ const RowFilterDecl kRowFilters[3] = {
 };
 
 std::string plain(const QString &text) { return text.toUtf8().toStdString(); }
-
-std::int64_t steady_ns() {
-    return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch())
-        .count();
-}
 
 int floor_divide(int value, int by) {
     if (by <= 0)
@@ -479,14 +471,6 @@ TimeView::TimeView(QWidget *parent) : QWidget(parent) {
     data_label_->setObjectName(QString::fromUtf8(kDataName));
     outer->addWidget(data_label_);
 
-    timer_ = new QTimer(this);
-    // Windows 可合并定时器：整毫秒的请求会被抬到系统时钟栅格。
-    timer_->setTimerType(Qt::PreciseTimer);
-    timer_->setInterval(session::beat_interval_ms(session::kBeatPeriodNs, 0));
-    QObject::connect(timer_, &QTimer::timeout, this, [this] {
-        tick();
-        advance_beat_schedule();
-    });
     QObject::connect(play_button_, &QToolButton::clicked, this, [this] {
         if (play_pause_)
             play_pause_();
@@ -572,7 +556,6 @@ void TimeView::attach_session(session::AppSession *owner, session::TimelineSessi
     else
         show_frame(frame_);
     sync_view();
-    sync_timer();
     refresh_labels();
 }
 
@@ -614,8 +597,6 @@ void TimeView::refresh(session::AppSession &session) {
     if (live != nullptr)
         rebuild_rows(&session, the_model, selected_rows_ != previous_rows);
     sync_view();
-    //  播放这一格在会话里：跟上它，钟与按钮的字都读那一格，控件不留第二份。
-    sync_timer();
     refresh_labels();
 }
 
@@ -664,10 +645,7 @@ void TimeView::detach_session() {
     visible_.clear();
     ++rows_revision_;
     frame_text_error_.clear();
-    if (timer_ != nullptr && timer_->isActive())
-        timer_->stop();
     sync_filter_buttons();
-    sync_timer();
     report_ = Report{};
     sync_view();
     refresh_labels();
@@ -724,63 +702,16 @@ bool TimeView::playing() const { return owner_ != nullptr ? owner_->playing() : 
 
 void TimeView::set_playing(bool playing) {
     playing_ = playing;
-    sync_timer();
     refresh_labels();
 }
 
-void TimeView::sync_timer() {
-    if (timer_ == nullptr)
-        return;
-    const bool wanted = playing() || resident_beat_ != nullptr;
-    if (wanted && !timer_->isActive()) {
-        arm_beat_clock();
-        timer_->start();
-    }
-    if (!wanted && timer_->isActive())
-        timer_->stop();
-}
-
-void TimeView::arm_beat_clock() {
-    if (timer_ == nullptr)
-        return;
-    beat_anchor_ns_ = steady_ns();
-    beat_count_ = 0;
-    schedule_lag_ms_ = 0;
-    timer_->setInterval(session::beat_interval_ms(session::beat_due_ns(beat_anchor_ns_, 1), beat_anchor_ns_));
-}
-
-void TimeView::advance_beat_schedule() {
-    if (timer_ == nullptr)
-        return;
-    const std::int64_t now_ns = steady_ns();
-    const int walked = beat_count_ + 1;
-    const std::int64_t due_ns = session::beat_due_ns(beat_anchor_ns_, walked);
-    if (now_ns - due_ns >= session::kBeatPeriodNs) {
-        beat_anchor_ns_ = now_ns - walked * session::kBeatPeriodNs;
-        schedule_lag_ms_ = 0;
-    } else {
-        schedule_lag_ms_ = session::beat_schedule_lag_ms(now_ns, due_ns);
-    }
-    beat_count_ = walked;
-    timer_->setInterval(session::beat_interval_ms(session::beat_due_ns(beat_anchor_ns_, beat_count_ + 1), now_ns));
-}
-
-void TimeView::set_resident_beat(std::function<void()> beat) {
-    resident_beat_ = std::move(beat);
-    sync_timer();
-}
-
 void TimeView::tick() {
-    if (!playing()) {
-        if (resident_beat_)
-            resident_beat_();
+    if (!playing())
         return;
-    }
     //  播放这一格住在会话里：走哪一拍、以及在末帧停下，都在那一处问，控件不自己算第二次。
     if (owner_ != nullptr) {
         const session::TimelineFrameSample *sample = owner_->the_playback_walks_a_beat();
         if (sample == nullptr) {
-            sync_timer();
             report_.error = session_ != nullptr ? session_->last_error() : std::string();
             refresh_labels();
             return;
@@ -816,8 +747,6 @@ void TimeView::land_the_beat(const session::TimelineFrameSample &sample) {
     report_.error = session_->last_error();
     sync_view();
     refresh_labels();
-    if (beat_handed_over_)
-        beat_handed_over_();
 }
 
 TimeView::Display TimeView::display() const {
@@ -1096,9 +1025,9 @@ void TimeView::refresh_labels() {
 
 QString TimeView::report_line() const {
     return QString::fromUtf8("[OK] gui time view: rows=%1 zoom=%2 scroll=%3 scroll_row=%4 filter_all=%5 line_x=%6 "
-                             "frame=%7 start=%8 end=%9 playing=%10 interval_ms=%11 beat_count=%12 "
-                             "schedule_lag_ms=%13 time=%14 seconds=%15 cache=%16 has_session=%17 edit_records=%18 "
-                             "error=%19 load_end=%20 identity=%21 frame_error=%22")
+                             "frame=%7 start=%8 end=%9 playing=%10 interval_ms=%11 "
+                             "time=%12 seconds=%13 cache=%14 has_session=%15 edit_records=%16 "
+                             "error=%17 load_end=%18 identity=%19 frame_error=%20")
         .arg(report_.rows)
         .arg(report_.zoom)
         .arg(report_.scroll_frame)
@@ -1110,8 +1039,6 @@ QString TimeView::report_line() const {
         .arg(report_.end_frame)
         .arg(report_.playing ? 1 : 0)
         .arg(QString::fromStdString(report_.interval_ms))
-        .arg(beat_count_)
-        .arg(schedule_lag_ms_)
         .arg(QString::fromStdString(report_.time_text))
         .arg(QString::fromStdString(report_.seconds_text))
         .arg(QString::fromStdString(report_.cache))

@@ -2,6 +2,7 @@
 #include "core/env.h"
 
 #include "gui/i18n.h"
+#include "gui/interface_input_operators.h"
 #include "gui/interface_layer_operators.h"
 #include "gui/parameter_text.h"
 #include "gui/keymap.h"
@@ -65,6 +66,14 @@ namespace gui {
 namespace {
 
 constexpr int kExportPumpMillis = 5;
+
+struct TheKeyIsBeingDelivered {
+    explicit TheKeyIsBeingDelivered(bool &the_flag) : flag(the_flag) { flag = true; }
+    ~TheKeyIsBeingDelivered() { flag = false; }
+    TheKeyIsBeingDelivered(const TheKeyIsBeingDelivered &) = delete;
+    TheKeyIsBeingDelivered &operator=(const TheKeyIsBeingDelivered &) = delete;
+    bool &flag;
+};
 
 QString export_stage_label(const mmdm::session::AppExportProgress &event) {
     QString label;
@@ -274,6 +283,9 @@ const QVector<KeyWidget> &key_widgets() {
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent), host_(mmdm::SessionHost::the_one(mmdm::gui::session_host_facts())),
       session_(host_.session()) {
+    //  这一扇窗口是这一跑的那一扇，也是口上第一个听众：界面层靠口那一格认出"这一次调用是谁在问"。
+    mmdm::gui::note_the_window(*this);
+    mmdm::OperatorDoor::instance().listen(*this);
     if (has_a_real_window() && rhi_can_arrive()) {
         session_.the_host_starts_the_session_in(session::kPreviewRealTime);
     }
@@ -282,10 +294,18 @@ MainWindow::MainWindow(QWidget *parent)
     setObjectName(QString::fromUtf8("mmdm_main_window"));
     resize(1280, 800);
 
+    //   拍子的钟住在这扇窗口里：播放与拍子共用一个日程，时间视图不再是画面有没有来源的前提。
+    beat_clock_ = new QTimer(this);
+    //   Windows 可合并定时器：整毫秒的请求会被抬到系统时钟栅格。
+    beat_clock_->setTimerType(Qt::PreciseTimer);
+    beat_clock_->setInterval(session::beat_interval_ms(session::kBeatPeriodNs, 0));
+    QObject::connect(beat_clock_, &QTimer::timeout, this, [this] { this->the_beat_arrived(); });
+
     console_.reset(new ConsolePanel(this));
     console_binding_ =
         std::make_unique<WindowSessionAccess>(session_, this, has_a_real_window(), std::string("console"));
     console_->set_target_provider([this]() -> mmdm::SessionAccess * { return console_binding_.get(); });
+    console_->set_session_provider([this]() -> mmdm::Session * { return &session_; });
     addDockWidget(Qt::BottomDockWidgetArea, console_->dock());
     console_->dock()->hide();
 
@@ -312,10 +332,11 @@ MainWindow::MainWindow(QWidget *parent)
         params["frame"] = std::to_string(frame);
         run_the_session_operator("set_frame", params, std::string("mmdm_time_view"));
     });
-    //   一拍走完（播放时游标刚走了一格）：交这一拍的画面 —— 常驻拍推世界那一下是另一件事。
-    time_view->set_beat_handed_over([this]() { this->hand_over_the_beat(); });
     viewport->set_view_navigation_callback(
         [this](const session::ViewNavigationEvent &event) { return this->navigate_view(event); });
+    //  真实的指针输入：控件交出来一次，窗口就开一次调用（与探针驱动控件的是同一批算子）。
+    viewport->set_pointer_callback(
+        [this](const session::ViewNavigationEvent &event) { this->the_pointer_arrived(event); });
     viewport->set_handle_provider([this]() { return session_.gizmo().drawn_handles(the_viewport_site()); });
     viewport->set_gizmo_mouse_delivery(QGuiApplication::platformName() == QString::fromUtf8("offscreen")
                                            ? Viewport::GizmoMouseDelivery::Direct
@@ -458,10 +479,11 @@ MainWindow::MainWindow(QWidget *parent)
                 hidden_for_ms_ = static_cast<int>(parsed > 600000 ? 600000 : parsed);
                 std::fprintf(stderr,
                              "[WARN] $MMDM_WINDOW_HIDDEN_MS=%d is set: this window is hidden as soon as it is"
-                             " built and is shown again after that many milliseconds, so that 'the resident loop stops"
-                             " while the window is not visible' and 'it carries on once the window is visible again'"
-                             " can both be read on ONE window. This simulates a state of the outside world (a window"
-                             " that goes away and comes back), not a normal path.\n",
+                             " built and is shown again after that many milliseconds, so that 'the picture is still"
+                             " assembled and handed over while the window is not visible' and 'nothing is drawn in"
+                             " that span, and it is drawn again once the window is back' can both be read on ONE"
+                             " window. This simulates a state of the outside world (a window that goes away and comes"
+                             " back), not a normal path.\n",
                              hidden_for_ms_);
                 std::fflush(stderr);
             }
@@ -490,6 +512,8 @@ MainWindow::MainWindow(QWidget *parent)
 }
 
 MainWindow::~MainWindow() {
+    mmdm::OperatorDoor::instance().stop_listening(*this);
+    mmdm::gui::forget_the_window(*this);
     if (console_ != nullptr && console_->dock() != nullptr) {
         QObject::disconnect(console_->dock(), nullptr, this, nullptr);
     }
@@ -726,6 +750,15 @@ void MainWindow::the_key_arrived(QKeyEvent *event) {
         GestureKey which = GestureKey::Translate;
         const bool the_row_is_a_gesture_here =
             row != nullptr && the_row_is_a_gesture_key(*row, &which) && viewport_ != nullptr;
+        if (the_row_is_a_gesture_here && !the_door_delivers_this_key_) {
+            //  真实的一次按键就是一次调用：它落到视口那条按键算子上，那一次调用再把这一下交回这条入口，
+            //  于是手按的与探针驱动的是同一串调用，下面那一份读数就是这一下的读数。
+            mmdm::Params params;
+            params["key"] = row->key;
+            last_key_delivery_ = KeyDelivery{}; // 这一次调用没把键交回来时，这一下就没有被谁接住
+            run_the_session_operator(kViewportKeyOperatorName, params, std::string("mmdm_viewport"));
+            return;
+        }
         if (the_row_is_a_gesture_here) {
             delivery.the_keymap_was_consulted = true;
             delivery.command = key_combination_text(*row);
@@ -776,6 +809,11 @@ MainWindow::KeyDelivery MainWindow::deliver_the_key(int key, Qt::KeyboardModifie
     delivery.taken_by_the_focus_widget = !delivery.reached_the_window;
     last_key_delivery_ = delivery;
     return delivery;
+}
+
+void MainWindow::hand_the_key_to(QWidget &widget, QKeyEvent &event) {
+    const TheKeyIsBeingDelivered delivering(the_door_delivers_this_key_);
+    QCoreApplication::sendEvent(&widget, &event);
 }
 
 ViewportSite MainWindow::the_viewport_site() const {
@@ -901,17 +939,14 @@ void MainWindow::the_viewport_pixels_moved() {
     resyncing_pixels_ = false;
 }
 
+void MainWindow::the_pointer_arrived(const session::ViewNavigationEvent &event) {
+    const ThePointerCall call = the_pointer_call_of(event);
+    run_the_session_operator(call.name, call.params, std::string("mmdm_viewport"));
+}
+
 void MainWindow::the_pointer_outcome_arrived(const session::GizmoOpResult &result) {
     const std::string command = "pointer_" + (result.kind.empty() ? std::string("event") : result.kind);
     last_outcome_ = session_.note_gizmo_outcome(result, command, "mmdm_viewport");
-    if (result.kind == "move") {
-        //   拖动的一个显示帧就是一拍：求值（候选姿态）已经由那一步做完，这里只剩装配与交接——常驻那一份
-        //   装配、一次蒙皮、一次交接，然后由视口把它传上去画出来。拖动里没有新键，所以没有落笔那几件事。
-        refresh_panels();
-        write_the_session_status_line();
-        hand_over_the_beat();
-        return;
-    }
     apply_outcome(last_outcome_);
 }
 
@@ -958,11 +993,6 @@ void MainWindow::hand_over_session_scene(session::ViewportScene &&next, HandOver
     if (viewport_ != nullptr)
         viewport_->set_display_options(session_.display_options());
     switch (by) {
-    case HandOverBy::Driven:
-        if (the_window_holds_it)
-            return;
-        ++driven_handovers_;
-        break;
     case HandOverBy::Beat:
         ++beat_handovers_;
         break;
@@ -973,12 +1003,8 @@ void MainWindow::hand_over_session_scene(session::ViewportScene &&next, HandOver
     if (viewport_ != nullptr) {
         // set_scene 会标脏，下一次 render 按身份重建该重建的那几族缓冲（顶点流那一族看批次身份）。
 
-        if (!the_window_holds_it || viewport_->scene_dirty()) {
+        if (!the_window_holds_it || viewport_->scene_dirty())
             viewport_->set_scene(std::move(next));
-            const ViewportSite site = the_viewport_site();
-            batch_width_ = site.width;
-            batch_height_ = site.height;
-        }
     }
 }
 

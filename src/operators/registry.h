@@ -81,6 +81,8 @@ struct OperatorResult {
 struct ReadingContext;
 struct InteractionContext;
 struct BoneSelection;
+struct Session;
+class OperatorDoor;
 
 enum class OperatorVisibility { Visible, Internal };
 
@@ -125,11 +127,24 @@ struct Operator {
     //  一条算子的两半各收一份不同形状的借条：只读的那一半收得到只读视图，改会话的那一半才收得到
     //  可写场景与撤销栈。两半的函数类型不同，所以"只读算子里写场景"在赋这一格的时候就编译不过。
     //  这一格没有缺省值：一条算子带着哪一半，它就是哪一种。
-    std::function<OperatorResult(const Params &, ReadingContext &)> reads;
-    std::function<OperatorResult(const Params &, InteractionContext &)> does;
+    void set_reads(std::function<OperatorResult(const Params &, ReadingContext &)> the_reading_half) {
+        reads_ = std::move(the_reading_half);
+    }
+    void set_does(std::function<OperatorResult(const Params &, InteractionContext &)> the_writing_half) {
+        does_ = std::move(the_writing_half);
+    }
 
-    bool readonly() const { return !does; }
-    bool has_an_invoke_answer() const { return reads || does; }
+    bool readonly() const { return !does_; }
+    bool has_an_invoke_answer() const { return reads_ || does_; }
+    bool has_a_reading_half() const { return static_cast<bool>(reads_); }
+    bool has_a_writing_half() const { return static_cast<bool>(does_); }
+
+  private:
+    //  执行这两半的只有口：声明谁都能写，能调用的只有这一处。
+    friend class OperatorDoor;
+
+    std::function<OperatorResult(const Params &, ReadingContext &)> reads_;
+    std::function<OperatorResult(const Params &, InteractionContext &)> does_;
 };
 
 class Registry {
@@ -177,9 +192,102 @@ struct RefusalDecl {
 };
 const std::vector<RefusalDecl> &refusal_decls();
 
-//  一次调用只有一条路：借了会话的那一条（借条只能从会话借出来，于是它一定在）。
-CallStatus call_operator(const std::string &name, const Params &params, OperatorResult &out,
-                         InteractionContext &context, std::string *problem = nullptr);
+//  一次调用的副本：判词落定之后才有，只读。判词就是 answer 里那一份（拒绝的那一句，或者答案自己写下的那一行），
+//  这里不另抄一份。
+struct OperatorCallEvent {
+    std::string name;
+    Params params;
+    bool readonly = true;
+    int depth = 0;
+    CallStatus status = CallStatus::Ran;
+    OperatorResult answer;
+    double elapsed_ms = 0.0;
+    long long session_generation_before = 0;
+    long long session_generation_after = 0;
+};
+
+//  一次最外层作用域收尾的副本。
+struct OperatorScopeReport {
+    long long calls = 0;
+    int deepest = 0;
+    //  这一层最外层作用域是一次调用（不是一段脚本）。
+    bool it_was_one_call = false;
+    //  这一段里跑过一条带着写那一半的算子。
+    bool a_writing_half_ran = false;
+    //  这一段里有人自报改过编辑数据。
+    bool session_written = false;
+    long long session_generation_before = 0;
+    long long session_generation_after = 0;
+};
+
+//  监听者只在口上读，不能否决。注册与注销跟着它自己的作用域走（构造里来、析构里走），同一个线程里，
+//  口不加锁；回调里再进口是被点名的拒绝。口按注册的先后说：先注册的先听见。
+class OperatorCallListener {
+  public:
+    virtual ~OperatorCallListener() = default;
+    virtual void note_the_call(const OperatorCallEvent &the_call) = 0;
+    virtual void note_the_scope_closed(const OperatorScopeReport &the_scope) {}
+};
+
+//  口：执行算子实现的唯一地方，也是"一次调用正开着"这件事的唯一出处。
+class OperatorDoor {
+  public:
+    //  一段脚本也是一个最外层作用域（与一次调用同一格）：构造里开、析构里收，跑完仍旧收敛一次。
+    class ScriptScope {
+      public:
+        explicit ScriptScope(Session &session);
+        ~ScriptScope();
+        ScriptScope(const ScriptScope &) = delete;
+        ScriptScope &operator=(const ScriptScope &) = delete;
+    };
+
+    static OperatorDoor &instance();
+
+    //  这两格只回答"表收了没有 / 放掉没有"：同一个监听者来第二次、或者一个回调正跑着的时候来，都是 false，
+    //  表一个字节不动（回调里改这张表就是"在监听者里再进监听者"那条路）。
+    bool listen(OperatorCallListener &listener);
+    bool stop_listening(OperatorCallListener &listener);
+
+    int depth() const { return depth_; }
+    bool session_written() const { return the_scope_.session_written; }
+    //  这一次调用是谁在问：最近一层说得出的那条调用在借条上写的名字；没有作用域开着时是空的。
+    const std::string &the_surface_of_this_call() const;
+    //  这一次最外层作用域的号：会话记下它那两份记录属于哪一次调用时读的就是这一格（0 = 没有作用域开着）。
+    long long the_scope_of_this_call() const { return depth_ > 0 ? the_scope_number_ : 0; }
+
+    //  这一次调用的那一份已经被取走了：口不认识那一份是什么，只保证一次调用恰好一份。没有作用域开着时
+    //  它读作"没被取走" —— 常驻拍与变尺寸那两条路每次都要装一张新的，它们不属于任何一次调用。
+    bool the_one_of_this_call_is_taken() const { return depth_ > 0 && the_one_is_taken_; }
+    void note_the_one_of_this_call_is_taken();
+
+    //  一次调用只有一条路：借了会话的那一条（借条只能从会话借出来，于是它一定在）。
+    CallStatus call(const std::string &name, const Params &params, OperatorResult &out, InteractionContext &context,
+                    std::string *problem = nullptr);
+
+  private:
+    OperatorDoor() = default;
+    OperatorDoor(const OperatorDoor &) = delete;
+    OperatorDoor &operator=(const OperatorDoor &) = delete;
+
+    CallStatus run_the_call(const std::string &name, const Params &params, OperatorResult &out,
+                            InteractionContext &context, const Operator *&the_operator);
+    void open_the_scope(Session &session, const std::string &surface, bool it_is_a_call);
+    void shut_the_scope(bool tell_the_listeners);
+    void say_the_call(const OperatorCallEvent &the_call);
+    void say_the_scope_closed(const OperatorScopeReport &the_scope);
+
+    std::vector<OperatorCallListener *> listeners_;
+    int depth_ = 0;
+    long long the_scope_number_ = 0;
+    //  这一层最外层作用域开在口的那一层（作用域自己那几条调用的深度由它算出来）。
+    int the_depth_of_the_scope_ = 0;
+    //  每一层作用域各自记下借条上写的名字（一段脚本那一层没有借条，是空的）。
+    std::vector<std::string> surfaces_;
+    Session *the_session_of_this_scope_ = nullptr;
+    bool a_listener_is_running_ = false;
+    OperatorScopeReport the_scope_;
+    bool the_one_is_taken_ = false;
+};
 
 InteractionContext context_copy_at_frame(const InteractionContext &base, std::int32_t frame);
 InteractionContext context_copy_with_selection(const InteractionContext &base, const BoneSelection &selection);

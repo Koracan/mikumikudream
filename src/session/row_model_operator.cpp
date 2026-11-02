@@ -45,7 +45,7 @@ Operator make_row_model_operator() {
                  " model's rows carry its prefix (model:1/bone:3) while the first model's keep the spelling they"
                  " always had (bone:3). Rows are addressed by identity, not by visible position, and each morph row"
                  " answers, for its own kind, whether a weight on it changes the picture";
-    op.reads = [](const Params &params, ReadingContext &ctx) { return run_the_row_model(params, ctx); };
+    op.set_reads([](const Params &params, ReadingContext &ctx) { return run_the_row_model(params, ctx); });
     return op;
 }
 

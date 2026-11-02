@@ -64,10 +64,40 @@ bool AppSession::resident_world_beat() {
     return session_->continue_the_world_one_beat();
 }
 
-bool AppSession::resident_loop_wanted() const {
-    //   这一格只说"现在这一份预览要不要一个常驻的钟"：世界能不能真的接一拍是它自己的答案
-    //   （continue_the_world_one_beat 在世界不站在游标上时自己拒），窗口不替它预判。
-    return preview_ == kPreviewRealTime && session_ != nullptr;
+bool AppPictureVersion::the_same_version(const AppPictureVersion &other) const {
+    return request.frame == other.request.frame && request.bones == other.request.bones &&
+           request.selected_model == other.request.selected_model &&
+           request.selected_bones == other.request.selected_bones && request.main_bone == other.request.main_bone &&
+           pose == other.pose && world_steps == other.world_steps && edit == other.edit && camera == other.camera;
+}
+
+SessionSceneRequest AppSession::the_picture_request() const {
+    SessionSceneRequest request;
+    request.frame = session_ != nullptr ? session_->display_frame() : 0;
+    //   骨骼叠加层读会话自己那几格：开关是会话的，整组选中与主选中是拾取用的那一份（同一个骨架的号）。
+    request.bones = bones_;
+    request.selected_model = gizmo_.selection().model;
+    request.selected_bones.assign(gizmo_.selected_bones().begin(), gizmo_.selected_bones().end());
+    request.main_bone = gizmo_.selected_bone();
+    return request;
+}
+
+AppPictureVersion AppSession::the_picture_version(float aspect) const {
+    AppPictureVersion version;
+    version.request = the_picture_request();
+    if (session_ == nullptr)
+        return version;
+    version.pose = session_->evaluator().pose_serial();
+    version.world_steps = session_->world_steps();
+    version.edit = session_->edit_version();
+    version.camera = session_->camera_matrix_sha256(static_cast<FrameIndex>(version.request.frame), aspect);
+    return version;
+}
+
+bool AppSession::the_picture_is_the_one_in_hand() const {
+    if (!cache_.view.ok || !the_picture_version_is_held_)
+        return false;
+    return the_picture_version(cache_.view.scene.aspect).the_same_version(picture_version_);
 }
 
 void AppSession::hand_the_batch_in(ViewportScene batch) {
@@ -80,7 +110,7 @@ const AppViewport &AppSession::assemble_the_view(ViewportSite site) {
     held = AppViewport();
     held.width = site.width;
     held.height = site.height;
-    cache_.the_view_belongs_to_this_call = true;
+    OperatorDoor::instance().note_the_one_of_this_call_is_taken();
     if (has_handed_batch_) {
         //   外面装配好的那一批已经在会话里了：交出去的就是它（会话是唯一交画面的来源）。这一条排在最前：
         //   会话现在总是有一份（空工程也是工程），重装配会把外面那一批悄悄换成会话自己那一份。
@@ -108,26 +138,23 @@ const AppViewport &AppSession::assemble_the_view(ViewportSite site) {
                        " hands in the canvas it assembles for), and 0x0 is how a caller says it has none.";
         return cache_.view;
     }
-    SessionSceneRequest request;
-    request.frame = held.frame;
+    SessionSceneRequest request = the_picture_request();
     request.width = site.width;
     request.height = site.height;
-    //   骨骼叠加层读会话自己那几格：开关是会话的，整组选中与主选中是拾取用的那一份（同一个骨架的号）。
-    request.bones = bones_;
-    request.selected_model = gizmo_.selection().model;
-    request.selected_bones.assign(gizmo_.selected_bones().begin(), gizmo_.selected_bones().end());
-    request.main_bone = gizmo_.selected_bone();
     held.scene = assemble_viewport_scene(request, *session_, &cache_.assembly);
     if (!held.scene.ok) {
         held.problem = held.scene.error;
         return cache_.view;
     }
     held.ok = true;
+    //   这一张是照哪一版装出来的：常驻拍下一次问"手里这一张还是不是会话此刻那一张"读的就是它。
+    picture_version_ = the_picture_version(held.scene.aspect);
+    the_picture_version_is_held_ = true;
     return cache_.view;
 }
 
 const AppViewport &AppSession::the_view_of_this_call(ViewportSite site) {
-    if (cache_.the_view_belongs_to_this_call)
+    if (OperatorDoor::instance().the_one_of_this_call_is_taken())
         return cache_.view;
     return assemble_the_view(site);
 }

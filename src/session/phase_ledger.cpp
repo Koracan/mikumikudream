@@ -26,6 +26,7 @@ const char *const kPhaseNames[kPhaseCount] = {
     "row_model",
     "outline_and_live_range",
     "real_time_world_advance",
+    "viewport_beat_skipped",
     "viewport_beat_hand_over",
     "viewport_beat_upload_and_draw",
 };

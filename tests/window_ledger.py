@@ -562,6 +562,14 @@ WINDOW_COLD_START_BUDGETS = {
         " each is a different answer about the same one line: a fresh install with no preference file,"
         " the preference file saying off, a value the file does not recognize, and the command line switch"
         " --no-port"),
+    "test_386_the_beat_owns_the_picture": (2, "the beat against the screen: TWO real-display launches and no two"
+        " of them can share one. The first window is one session's own history read in four spans (the world"
+        " walking in the real-time preview, the cursor walked by the same clock, the export preview standing"
+        " still while its clock keeps skipping beats, and a middle-button turn of the camera) - a second launch"
+        " would be another session's beats, another cursor and another camera. The second launch is the other"
+        " side of the visibility rule: the same window hidden for the whole run ($MMDM_WINDOW_HIDDEN_MS), and"
+        " 'the picture is still handed over and nothing is drawn' has to be read while it IS hidden, which one"
+        " window cannot be twice"),
 }
 
 WINDOWLESS_HOST_MODULES = {
@@ -1005,6 +1013,10 @@ WINDOW_HOST_REASONS = {
     "test_92_the_preference_switch": "[window-run] the preference switch is judged on the window"
         " program's own command line and its own report line (a fresh install / the file saying off / a"
         " value it does not recognize / --no-port) - a host with no window prints none of that",
+    "test_386_the_beat_owns_the_picture": "[window-run] what it judges is a window's own clock, the picture"
+        " handed to a viewport widget and the frames that reach a screen (and do not reach one while the"
+        " window is hidden): a host with no window has none of those, and the two numbers the beat is read"
+        " by are the window's own hand-over counters",
 }
 
 # 数窗口冷启的钩子按可执行文件名认，不依赖 PATH 与环境变量，任何机器上数的是同一件事

@@ -107,12 +107,10 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
     ctx.active_model = target;
     ctx.frame = static_cast<FrameIndex>(frame);
     ctx.journal = &session_->undo_stack();
-    const ControllerEditOutcome written = [&] {
-        //   一条写入就是一条撤销项：骨型走骨键那一笔，非骨走控制器轨道那一笔（ControllerKeys）。
-        EditGesture gesture(session_->undo_stack(), "set_controller_value");
-        return mmdm::set_controller_value(ctx, name, static_cast<FrameIndex>(frame), has_position, position,
-                                          has_rotation, rotation);
-    }();
+    //   一条写入就是一条撤销项：骨型走骨键那一笔，非骨走控制器轨道那一笔 —— 那一条事务是口在这一次调用两头
+    //   开的。
+    const ControllerEditOutcome written = mmdm::set_controller_value(ctx, name, static_cast<FrameIndex>(frame),
+                                                                     has_position, position, has_rotation, rotation);
     if (!written.ok) {
         outcome.status = "refused";
         outcome.message = written.message;
@@ -183,10 +181,7 @@ AppOutcome AppSession::set_key_curve(const std::string &bone, int frame, const s
     edit.channel = parsed;
     edit.curve = curve;
     //   一条曲线就是一条撤销项：事务包住那一次写回，撤销一次把这条键作为一整条记录原样放回去（原块也在里面）。
-    const mmdm::EditOutcome written = [&] {
-        EditGesture gesture(session_->undo_stack(), "curve");
-        return mmdm::apply_bone_key_curve(ctx, edit);
-    }();
+    const mmdm::EditOutcome written = mmdm::apply_bone_key_curve(ctx, edit);
     if (!written.ok)
         return refuse(written.message);
     const MotionRange range = session_->refresh_after_edit(target, written.changed);
@@ -247,7 +242,6 @@ AppOutcome AppSession::delete_key(const std::string &action) {
     if (a_morph) {
         //   形态键的删除走的是"把这一条记录拿掉"那一处实现（撤销一次形态写入走的是同一处的另一支）：
         //   一条键一条撤销项，撤销一次把那条记录原样放回去。
-        EditGesture gesture(session_->undo_stack(), "delkey");
         MorphKeyRestore restore;
         restore.model = current_model().index;
         restore.morph = found->name;
@@ -263,8 +257,7 @@ AppOutcome AppSession::delete_key(const std::string &action) {
         request.frame = frame;
         request.bone = identity.index;
         request.bone_name = found->name;
-        //   一条删键就是一条撤销项：事务包住那一次写回，撤销一次回到原样。
-        EditGesture gesture(session_->undo_stack(), "delkey");
+        //   一条删键就是一条撤销项：那一条事务是口在这一次调用两头开的，撤销一次回到原样。
         edit = apply_edit_request(*session_, request, nullptr, &session_->carrier());
     }
     if (!edit.ok) {

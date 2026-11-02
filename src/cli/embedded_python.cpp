@@ -17,26 +17,9 @@ namespace mmdm {
 
 SessionAccess *g_session_access = nullptr;
 
-mmdm::CallStatus run_the_operator_here(SessionAccess &access, const std::string &operator_name,
-                                       const mmdm::Params &params, mmdm::OperatorResult &out, std::string *problem) {
-    return call_operator(operator_name, params, out, access.borrow_interaction_context(operator_name), problem);
-}
-
-mmdm::CallStatus SessionAccess::run_the_operator(const std::string &operator_name, const mmdm::Params &params,
-                                                 mmdm::OperatorResult &out, std::string *problem) {
-    return run_the_operator_here(*this, operator_name, params, out, problem);
-}
-
 void set_session_access(SessionAccess *access) { g_session_access = access; }
 void clear_session_access() { g_session_access = nullptr; }
 
-namespace {
-
-bool g_script_wrote_edits = false;
-
-}
-
-void note_a_script_wrote_edits() { g_script_wrote_edits = true; }
 SessionAccess *bound_session_access() { return g_session_access; }
 
 namespace {
@@ -597,7 +580,6 @@ ScriptReport ScriptInterpreter::run(const std::string &code) {
     // 起步前清掉上一次残留的中断旗标：没人按过的打断不许落在这一条执行上。
 
     g_interrupt_requested.store(false);
-    g_script_wrote_edits = false;
     if (PyErr_CheckSignals() != 0)
         PyErr_Clear();
     g_display_output.clear();
@@ -675,7 +657,6 @@ ScriptReport ScriptInterpreter::run(const std::string &code) {
     if (!report.traceback.empty())
         report.stderr_text += report.traceback;
     report.interrupted = crashed && g_interrupt_requested.exchange(false);
-    report.wrote_edits = g_script_wrote_edits;
     fill_the_result_cells(globals_, &report);
     ++executions_;
     return report;

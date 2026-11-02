@@ -15,7 +15,9 @@
 #include <QtGui/QAction>
 #include <QtGui/QKeyEvent>
 
+#include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 #include <utility>
 #include <vector>
@@ -61,6 +63,29 @@ bool the_view_pointer_phase(const std::string &name, session::ViewPointerPhase *
         return true;
     }
     return false;
+}
+
+//  同一个相位有两个名字：参数面上叫 press / move / release / wheel，控件那一侧的读数叫 press / drag /
+//  release / wheel。这一处与上面的 the_view_pointer_phase 是那两个名字之间唯一的翻译，手按的那条路
+//  写进来的就是探针写的那几个数。
+const char *the_pointer_param_name(session::ViewPointerPhase phase) {
+    switch (phase) {
+    case session::ViewPointerPhase::Press:
+        return "press";
+    case session::ViewPointerPhase::Drag:
+        return "move";
+    case session::ViewPointerPhase::Release:
+        return "release";
+    case session::ViewPointerPhase::Wheel:
+        break;
+    }
+    return "wheel";
+}
+
+std::string the_pointer_number_text(float value) {
+    char buffer[32] = {};
+    std::snprintf(buffer, sizeof(buffer), "%.6g", static_cast<double>(value));
+    return std::string(buffer);
 }
 
 bool the_view_pointer_button(const std::string &name, session::ViewPointerButton *out) {
@@ -412,6 +437,13 @@ OperatorResult the_landed_answer(MainWindow &window, const std::string &name) {
     return the_answer_of_the_inner_command(window.the_inner_answer_landed(), name);
 }
 
+//  只答这一下自己造成的那一格（哪条内层命令落了、成没成）：窗口此刻的样子由那条读数算子答。
+//  读数与动作在同一次调用里分家，读的人要新鲜读数就先刷新控件、再单独读一次。
+std::string the_window_action_json(const std::string &surface, const std::string &landed) {
+    return std::string("{\"surface\":") + json::quote(surface) +
+           ",\"has_window\":true,\"landed\":" + json::quote(landed) + ",\"ok\":true}";
+}
+
 OperatorResult the_refusal(MainWindow &window, session::AppOutcome outcome, const std::string &name) {
     return the_answer_of_the_inner_command(window.land_the_inner_answer(std::move(outcome)), name);
 }
@@ -518,7 +550,7 @@ OperatorResult run_the_viewport_key(MainWindow &window, const Params &values, co
                            name);
     const int before = viewport->gizmo_events().events;
     QKeyEvent key_event(QEvent::KeyPress, key, Qt::NoModifier);
-    QCoreApplication::sendEvent(viewport, &key_event);
+    window.hand_the_key_to(*viewport, key_event);
     if (viewport->gizmo_events().events == before) {
         const std::string failure =
             "viewport key '" + key_name + "': the widget did NOT handle this key (its own record stayed at " +
@@ -720,7 +752,8 @@ OperatorResult run_the_structure_row(MainWindow &window, const Params &values, c
                                                   "' is a group: it expands or collapses and the session's selection is"
                                                   " unchanged (the row this session has selected is '" +
                                                   reading.session_selected_identity + "')"));
-        out.data_json = structure_reading_json(surface, reading);
+        //  这一条只答它自己造成的那一下：窗口此刻的样子由 structure_view 那条读数答，不随这条答案一起交出去。
+        out.data_json = the_window_action_json(surface, std::string());
         session.note_what_this_call_did(name, out);
         return out;
     }
@@ -763,7 +796,7 @@ OperatorResult run_the_structure_key(MainWindow &window, const Params &values, c
     out.log.assign(1,
                    log_line(LogLevel::Ok, name + ": the structure view took the delete key and deleted nothing (it only"
                                                  " selects: not one key of the motion was touched)"));
-    out.data_json = structure_reading_json(surface, view->live_reading(session));
+    out.data_json = the_window_action_json(surface, std::string());
     session.note_what_this_call_did(name, out);
     return out;
 }
@@ -800,7 +833,7 @@ OperatorResult run_the_structure_display(MainWindow &window, const Params &value
                                       std::to_string(StructureView::kDefaultObjectWidth) + " / " +
                                       std::to_string(StructureView::kDefaultKindWidth) + " / " +
                                       std::to_string(StructureView::kDefaultKeysWidth)));
-    out.data_json = structure_reading_json(surface, view->live_reading(window.session()));
+    out.data_json = the_window_action_json(surface, std::string());
     window.session().note_what_this_call_did(name, out);
     return out;
 }
@@ -808,6 +841,7 @@ OperatorResult run_the_structure_display(MainWindow &window, const Params &value
 //   时间视图的输入那四条：点一格、按删除键、提交帧号输入框、改那三格窗口私有的呈现。
 OperatorResult run_the_time_cell(MainWindow &window, const Params &values, const std::string &name,
                                  const std::string &surface) {
+    (void)surface;
     TimeView *view = window.time_view();
     if (view == nullptr) {
         return the_refusal(window,
@@ -836,9 +870,8 @@ OperatorResult run_the_time_cell(MainWindow &window, const Params &values, const
     }
     if (click == TimeView::CellClick::Aggregate) {
         //  合计行上的那一下是移动帧：答案由移动帧那条算子给出（珠子选中与否是行的身份决定的，不是这一下）。
-        OperatorResult out = the_landed_answer(window, name);
-        out.data_json = time_view_reading_json(surface, view->live_reading(window.session()));
-        return out;
+        //  时间视图此刻的样子由 time_view 那条读数答，这条答案不把它一起交出去。
+        return the_landed_answer(window, name);
     }
     return the_landed_answer(window, name);
 }
@@ -876,6 +909,7 @@ OperatorResult run_the_time_key(MainWindow &window, const Params &values, const 
 
 OperatorResult run_the_time_frame(MainWindow &window, const Params &values, const std::string &name,
                                   const std::string &surface) {
+    (void)surface;
     TimeView *view = window.time_view();
     if (view == nullptr) {
         return the_refusal(window,
@@ -891,10 +925,8 @@ OperatorResult run_the_time_frame(MainWindow &window, const Params &values, cons
         return the_refusal(window, window.session().note_refusal("time_frame", "mmdm_time_view", submission.problem),
                            name);
     }
-    //  帧号这一格跑的是移动帧那条算子：这一条答案就是它落的那一行，盒子只补上自己那一格读数。
-    OperatorResult out = the_landed_answer(window, name);
-    out.data_json = time_view_reading_json(surface, view->live_reading(window.session()));
-    return out;
+    //  帧号这一格跑的是移动帧那条算子：这一条答案就是它落的那一行（时间视图此刻的样子由 time_view 那条读数答）。
+    return the_landed_answer(window, name);
 }
 
 OperatorResult run_the_time_display(MainWindow &window, const Params &values, const std::string &name,
@@ -934,11 +966,37 @@ OperatorResult run_the_time_display(MainWindow &window, const Params &values, co
                                       " (cells changed=" + std::to_string(changed) +
                                       "); these cells are this window's own way of showing the panel: not one"
                                       " undo entry, not one byte of the project file"));
-    out.data_json = time_view_reading_json(surface, view->live_reading(window.session()));
+    out.data_json = the_window_action_json(surface, std::string());
     window.session().note_what_this_call_did(name, out);
     return out;
 }
 
+}
+
+ThePointerCall the_pointer_call_of(const session::ViewNavigationEvent &event) {
+    ThePointerCall call;
+    const session::ViewGesture gesture = session::view_navigation_gesture(event.button, event.shift, event.phase);
+    if (gesture == session::ViewGesture::Select) {
+        call.name = kGizmoMouseOperatorName;
+        call.params["phase"] = the_pointer_param_name(event.phase);
+        call.params["x"] = the_pointer_number_text(event.x);
+        call.params["y"] = the_pointer_number_text(event.y);
+        call.params["ctrl"] = event.ctrl ? "on" : "off";
+        return call;
+    }
+    call.name = kViewMouseOperatorName;
+    call.params["phase"] = the_pointer_param_name(event.phase);
+    call.params["x"] = the_pointer_number_text(event.x);
+    call.params["y"] = the_pointer_number_text(event.y);
+    if (event.phase == session::ViewPointerPhase::Wheel) {
+        call.params["steps"] = std::to_string(event.steps);
+        return call;
+    }
+    const char *const button = session::view_pointer_button_name(event.button);
+    if (std::strcmp(button, "other") != 0)
+        call.params["button"] = button;
+    call.params["shift"] = event.shift ? "on" : "off";
+    return call;
 }
 
 OperatorResult run_the_divider(MainWindow &window, const Params &values, const std::string &name,

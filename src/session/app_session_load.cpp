@@ -250,7 +250,6 @@ AppOutcome AppSession::do_add_model(const std::string &resolved, const std::stri
     appended.model_append.index = before;
     std::size_t index = before;
     {
-        EditGesture gesture(session_->undo_stack(), "add-model");
         if (!session_->append_model(std::move(instance), &index, &error)) {
             outcome.status = "refused";
             outcome.message = "adding model " + quote(resolved) + " failed:" + error +
@@ -328,7 +327,6 @@ AppOutcome AppSession::move_model(const ModelAddress &identity, long long to, co
     std::string problem;
     bool moved = false;
     {
-        EditGesture gesture(session_->undo_stack(), "move-model");
         if (session_->move_the_model(identity_number, static_cast<std::size_t>(to), &problem)) {
             moved = true;
             //   记录带的是身份与两个位置：撤销把它从 to 挪回 from，重做再挪过去。一次手势一条记录。

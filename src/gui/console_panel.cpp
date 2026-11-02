@@ -1,5 +1,9 @@
 #include "gui/console_panel.h"
 
+#include "operators/registry.h"
+
+#include <optional>
+
 #include "gui/i18n.h"
 
 #include <QtCore/QStringList>
@@ -80,6 +84,10 @@ void ConsolePanel::set_target_provider(std::function<mmdm::SessionAccess *()> pr
     target_provider_ = std::move(provider);
 }
 
+void ConsolePanel::set_session_provider(std::function<mmdm::Session *()> provider) {
+    session_provider_ = std::move(provider);
+}
+
 long long ConsolePanel::executions() const { return interpreter_.executions(); }
 
 QString ConsolePanel::panel_text() const { return output_ != nullptr ? output_->toPlainText() : QString(); }
@@ -124,11 +132,13 @@ mmdm::ScriptReport ConsolePanel::run(const std::string &code) {
         outer->set_the_borrowed_surface(kConsoleSurface);
     mmdm::SessionAccess *the_one_running = running_on_the_outer ? outer : binding;
     set_session_access(the_one_running);
-    //   控制台这一行是一个最外层作用域：里面那几条算子都不自己开火，这一行跑完才收敛一次。
-    const unsigned the_scope = the_one_running != nullptr ? the_one_running->begin_a_scope(false) : 0;
-    last_ = interpreter_.run(code);
-    if (the_one_running != nullptr)
-        the_one_running->end_a_scope(the_scope, false);
+    {
+        //   控制台这一行是一个最外层作用域：里面那几条算子都不自己开火，这一行跑完才收敛一次。
+        std::optional<mmdm::OperatorDoor::ScriptScope> the_scope;
+        if (mmdm::Session *face = session_provider_ ? session_provider_() : nullptr)
+            the_scope.emplace(*face);
+        last_ = interpreter_.run(code);
+    }
     set_session_access(outer);
     if (running_on_the_outer)
         outer->restore_the_borrowed_surface();

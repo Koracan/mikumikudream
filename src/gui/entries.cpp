@@ -63,6 +63,12 @@ const std::vector<Entry> &table() {
                  {"frame", false, true, "the frame the session opens on (default: the session's first frame)"},
                  {"shot", false, true,
                   "write one PNG of the real window after the script, to look at (not a judgement)"},
+                 {"pointer", false, true,
+                  "hand one real pointer event to the viewport widget after the script: "
+                  "phase:x:y[:button[:shift|ctrl]] (press / move / release), repeat this parameter. This is the"
+                  " mouse itself - the widget hands it on and every step is one operator call; each one prints"
+                  " a [POINTER] line with the call the door reported",
+                  true},
              },
              session_source_params(), session_range_params(), session_load_params()),
          {},

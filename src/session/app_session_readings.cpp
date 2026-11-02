@@ -308,7 +308,7 @@ AppOutcome AppSession::digest_command(const std::string &scope, const std::strin
 
     OperatorResult result;
     std::string problem;
-    const CallStatus status = call_operator(kContentDigestOperatorName, params, result, ctx, &problem);
+    const CallStatus status = OperatorDoor::instance().call(kContentDigestOperatorName, params, result, ctx, &problem);
     const bool refused = status != CallStatus::Ran || !result.ok;
     if (refused) {
         const std::string why = one_line_verdict_text(result.log);

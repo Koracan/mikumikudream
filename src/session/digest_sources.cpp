@@ -215,7 +215,7 @@ bool named_frame_digest(TimelineSession &session, FrameIndex frame, std::string 
     ctx.digest_sources = &sources;
     OperatorResult result;
     std::string why;
-    const CallStatus status = call_operator(kContentDigestOperatorName, params, result, ctx, &why);
+    const CallStatus status = OperatorDoor::instance().call(kContentDigestOperatorName, params, result, ctx, &why);
     if (status != CallStatus::Ran || !result.ok) {
         if (problem != nullptr) {
             const std::string verdict = verdict_of(result.log);
@@ -248,7 +248,7 @@ bool named_edit_data_digest(TimelineSession &session, std::string *hex, std::str
     ctx.digest_sources = &sources;
     OperatorResult result;
     std::string why;
-    const CallStatus status = call_operator(kContentDigestOperatorName, params, result, ctx, &why);
+    const CallStatus status = OperatorDoor::instance().call(kContentDigestOperatorName, params, result, ctx, &why);
     if (status != CallStatus::Ran || !result.ok) {
         if (problem != nullptr) {
             const std::string verdict = verdict_of(result.log);

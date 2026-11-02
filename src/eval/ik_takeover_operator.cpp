@@ -235,7 +235,7 @@ Operator make_ik_takeover_operator() {
          "", ParamType::Text},
     };
     op.rules_of_the_call = ik_takeover_flag_scope_error;
-    op.does = [](const Params &params, InteractionContext &ctx) { return run_ik_takeover_invoke(params, ctx); };
+    op.set_does([](const Params &params, InteractionContext &ctx) { return run_ik_takeover_invoke(params, ctx); });
     return op;
 }
 
