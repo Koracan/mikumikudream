@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""第四刀（票 07）：删掉的 lag 增长一条原来是"这是读数不是判据"的自述，它只判读数的两个键名；重新立的条件：增长进了答案里的一格。"""
+"""第四刀（票 07）：删掉的 lag 增长一条原来是"这是读数不是判据"的自述，它只判读数的两个键名；重新立的条件：增长进了答案里的一格。
+
+票 05（拍子拥有画面）改过读法：拍子的钟从时间视图搬到窗口，所以"这个钟自己报的两格"（beat_count、
+schedule_lag_ms）现在住在窗口那一块读数（beat_clock）里，不再住在时间视图那一块。这一条判的东西一个字节没动
+（同一个钟、同一条绝对日程、被占住之后不追补），换的只是那两格的主人在哪一块 —— 钟跟主人走，读数才不撒谎。
+"""
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 
@@ -106,16 +111,16 @@ def beats_of(answer):
     return int(calls) if isinstance(calls, int) and not isinstance(calls, bool) else -1
 
 
-def timeline_of(answer):
+def clock_of(answer):
     block = (answer.get("result") or {}).get("table")
-    cell = (block or {}).get("time_view") if isinstance(block, dict) else None
+    cell = (block or {}).get("beat_clock") if isinstance(block, dict) else None
     return cell if isinstance(cell, dict) else {}
 
 
 def one_reading(port):
     phases = asked(port.port, READ_PHASES, "the phase table")
     widgets = asked(port.port, READ_WIDGETS, "the live widget reading")
-    block = timeline_of(widgets["answer"])
+    block = clock_of(widgets["answer"])
     clock = block.get("beat_count")
     lag = block.get("schedule_lag_ms")
     resident_at = taken_of(phases["answer"])

@@ -17,6 +17,7 @@
 #include "report/digest.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -119,6 +120,11 @@ std::string frame_time_seconds_text(FrameIndex frame, const std::string &time_ba
 }
 
 // 显示时刻绝不「上一拍 + 一格」：每一拍的取整误差会攒成系统项。
+
+std::int64_t beat_now_ns() {
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+}
 
 std::int64_t beat_due_ns(std::int64_t anchor_ns, std::int64_t ordinal) { return anchor_ns + ordinal * kBeatPeriodNs; }
 

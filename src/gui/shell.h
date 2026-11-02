@@ -25,6 +25,7 @@ class QPlainTextEdit;
 class QProgressBar;
 class QSplitter;
 class QStatusBar;
+class QTimer;
 class QToolButton;
 
 namespace mmdm {
@@ -140,6 +141,10 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener {
     void note_the_call(const mmdm::OperatorCallEvent &the_call) override;
     void note_the_scope_closed(const mmdm::OperatorScopeReport &the_scope) override;
 
+    //   拍子那两个数：钟在窗口手里，读它就问它。
+    int beat_count() const { return beat_count_; }
+    int schedule_lag_ms() const { return schedule_lag_ms_; }
+
     void set_control_port_text(const QString &text);
     QString control_port_text() const;
     QString statusbar_message() const;
@@ -242,7 +247,15 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener {
     void hand_over_session_scene(session::ViewportScene &&next, HandOverBy by);
     void show_help_payload(const session::AppOutcome &outcome);
     void on_export_progress(const session::AppExportProgress &event);
-    void resident_world_beat();
+    //   常驻拍：一个日程，两个可能的动作 —— 播放走游标（时间视图那一半），这一拍照推世界（实时预览那一半，
+    //   预览门住在会话里），然后装配、交画面、上屏。
+    void the_beat_arrived();
+    //   让这一拍此刻发生，不等钟自己响：日程不重锚，所以踢一下不等于重置节拍。
+    void kick_the_beat();
+    void arm_the_beat_clock();
+    void advance_the_beat_schedule();
+    //   上不上屏只问这一扇窗口现在看不看得见；装不装配与它无关。
+    bool the_window_is_on_screen() const;
     bool resident_beat_wanted() const;
     //   一拍的两半：装配（常驻那一份，一次蒙皮）与交接。拖动的一个显示帧与实时预览的常驻拍走的是同一处。
     bool hand_over_the_beat();
@@ -260,6 +273,10 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener {
     std::size_t beat_handovers_ = 0;
     std::size_t geometry_handovers_ = 0;
     bool resident_beat_installed_ = false;
+    QTimer *beat_clock_ = nullptr;
+    std::int64_t beat_anchor_ns_ = 0;
+    int beat_count_ = 0;
+    int schedule_lag_ms_ = 0;
     //   跟上自己在跑：这一格里跑出来的内层调用不再开第二次跟上（一次调用恰好一幅画面）。
     bool the_catch_up_is_running_ = false;
     int hidden_for_ms_ = 0;

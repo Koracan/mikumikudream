@@ -14,6 +14,8 @@ std::string MainWindow::live_widgets_json() const {
     out += json::quote("driven_handovers") + ":" + json::integer(static_cast<long long>(driven_handovers_)) + "," +
            json::quote("beat_handovers") + ":" + json::integer(static_cast<long long>(beat_handovers_)) + "," +
            json::quote("geometry_handovers") + ":" + json::integer(static_cast<long long>(geometry_handovers_));
+    out += "," + json::quote("beat_clock") + ":{" + json::quote("beat_count") + ":" + json::integer(beat_count()) +
+           "," + json::quote("schedule_lag_ms") + ":" + json::integer(schedule_lag_ms()) + "}";
     out += "," + json::quote("viewport") + ":";
     if (viewport_ == nullptr) {
         out += "null";
@@ -42,9 +44,7 @@ std::string MainWindow::live_widgets_json() const {
                json::integer(report.scroll_frame) + "," + json::quote("filter_all") + ":" +
                (report.filter_all ? "true" : "false") + "," + json::quote("line_x") + ":" +
                json::integer(report.line_x) + "," + json::quote("interval_ms") + ":" +
-               json::quote(session::nominal_beat_period_ms_text()) + "," + json::quote("beat_count") + ":" +
-               json::integer(time_view_->beat_count()) + "," + json::quote("schedule_lag_ms") + ":" +
-               json::integer(time_view_->schedule_lag_ms()) + "}";
+               json::quote(session::nominal_beat_period_ms_text()) + "}";
     }
     out += "," + json::quote("properties") + ":";
     if (properties_ == nullptr) {

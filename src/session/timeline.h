@@ -193,6 +193,10 @@ std::string frame_time_seconds_text(FrameIndex frame, const std::string &time_ba
 constexpr std::int64_t kBeatPeriodNs = 1000000000LL / kTimelineFPS;
 constexpr std::int64_t kBeatNsPerMs = 1000000LL;
 
+//   The one reading of "now" the schedule is measured against: the arithmetic below and the clock that
+//   calls it read the same one, so moving the clock from one holder to another moves nothing else.
+std::int64_t beat_now_ns();
+
 std::int64_t beat_due_ns(std::int64_t anchor_ns, std::int64_t ordinal);
 
 int beat_interval_ms(std::int64_t due_ns, std::int64_t now_ns);

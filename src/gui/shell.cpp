@@ -285,6 +285,13 @@ MainWindow::MainWindow(QWidget *parent)
     setObjectName(QString::fromUtf8("mmdm_main_window"));
     resize(1280, 800);
 
+    //   拍子的钟住在这扇窗口里：播放与拍子共用一个日程，时间视图不再是画面有没有来源的前提。
+    beat_clock_ = new QTimer(this);
+    //   Windows 可合并定时器：整毫秒的请求会被抬到系统时钟栅格。
+    beat_clock_->setTimerType(Qt::PreciseTimer);
+    beat_clock_->setInterval(session::beat_interval_ms(session::kBeatPeriodNs, 0));
+    QObject::connect(beat_clock_, &QTimer::timeout, this, [this] { this->the_beat_arrived(); });
+
     console_.reset(new ConsolePanel(this));
     console_binding_ =
         std::make_unique<WindowSessionAccess>(session_, this, has_a_real_window(), std::string("console"));
@@ -316,8 +323,6 @@ MainWindow::MainWindow(QWidget *parent)
         params["frame"] = std::to_string(frame);
         run_the_session_operator("set_frame", params, std::string("mmdm_time_view"));
     });
-    //   一拍走完（播放时游标刚走了一格）：交这一拍的画面 —— 常驻拍推世界那一下是另一件事。
-    time_view->set_beat_handed_over([this]() { this->hand_over_the_beat(); });
     viewport->set_view_navigation_callback(
         [this](const session::ViewNavigationEvent &event) { return this->navigate_view(event); });
     viewport->set_handle_provider([this]() { return session_.gizmo().drawn_handles(the_viewport_site()); });
@@ -462,10 +467,11 @@ MainWindow::MainWindow(QWidget *parent)
                 hidden_for_ms_ = static_cast<int>(parsed > 600000 ? 600000 : parsed);
                 std::fprintf(stderr,
                              "[WARN] $MMDM_WINDOW_HIDDEN_MS=%d is set: this window is hidden as soon as it is"
-                             " built and is shown again after that many milliseconds, so that 'the resident loop stops"
-                             " while the window is not visible' and 'it carries on once the window is visible again'"
-                             " can both be read on ONE window. This simulates a state of the outside world (a window"
-                             " that goes away and comes back), not a normal path.\n",
+                             " built and is shown again after that many milliseconds, so that 'the picture is still"
+                             " assembled and handed over while the window is not visible' and 'nothing is drawn in"
+                             " that span, and it is drawn again once the window is back' can both be read on ONE"
+                             " window. This simulates a state of the outside world (a window that goes away and comes"
+                             " back), not a normal path.\n",
                              hidden_for_ms_);
                 std::fflush(stderr);
             }
