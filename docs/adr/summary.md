@@ -20,7 +20,7 @@
 - [0016](0016-exit-codes.md)：拒绝只有一个退出码
 - [0017](0017-agent-first.md)：agent 可以打断用户，出口是 kill
 - [0018](0018-control-port.md)：端口自有线程，忙是排队，线上只有两条请求与一种答案
-- [0019](0019-previews-and-the-beat.md)：两份预览，节拍走绝对日程
+- [0019](0019-previews-and-the-beat.md)：两份预览只差一拍推不推世界，节拍走绝对日程
 - [0020](0020-judgement-discipline.md)：判据不随机器忙闲，只判事实
 - [0021](0021-digests-on-demand.md)：摘要只在被点名时算
 - [0022](0022-philosophy-above-adrs.md)：上位口径压在本目录之上
@@ -43,4 +43,5 @@
 - [0039](0039-the-frame-cache-forgets-one-model.md)：帧缓存仍是一帧一条，失效逐模型；碰到物理时整条作废，命中不当世界
 - [0040](0040-a-write-back-carries-with-its-own-pose.md)：写回行记着它算出来的那份姿态，换了一份姿态就按刚性增量搬过去
 - [0041](0041-a-drag-pushes-the-world.md)：拖动推着世界走，姿态通道只在世界被摆一遍的那一刻前进
-- [0042](0042-the-window-catches-up-in-one-place.md)：窗口对会话只有一处跟上，会话与算子不知道窗口；没有点名这道门
+- [0042](0042-the-window-answers-the-session-in-two-halves.md)：窗口对会话的回应分成两半，会话与算子不知道窗口；没有点名这道门
+- [0043](0043-every-operator-call-has-one-door.md)：每一次算子调用只有一个口，窗口在口上听；两份预览都跑拍子
