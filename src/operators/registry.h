@@ -236,6 +236,11 @@ class OperatorDoor {
     int depth() const { return depth_; }
     bool session_written() const { return the_scope_.session_written; }
 
+    //  这一次调用的那一份已经被取走了：口不认识那一份是什么，只保证一次调用恰好一份。没有作用域开着时
+    //  它读作"没被取走" —— 常驻拍与变尺寸那两条路每次都要装一张新的，它们不属于任何一次调用。
+    bool the_one_of_this_call_is_taken() const { return depth_ > 0 && the_one_is_taken_; }
+    void note_the_one_of_this_call_is_taken();
+
     //  一次调用只有一条路：借了会话的那一条（借条只能从会话借出来，于是它一定在）。
     CallStatus call(const std::string &name, const Params &params, OperatorResult &out, InteractionContext &context,
                     std::string *problem = nullptr);
@@ -256,6 +261,7 @@ class OperatorDoor {
     int depth_ = 0;
     bool a_listener_is_running_ = false;
     OperatorScopeReport the_scope_;
+    bool the_one_is_taken_ = false;
 };
 
 InteractionContext context_copy_at_frame(const InteractionContext &base, std::int32_t frame);

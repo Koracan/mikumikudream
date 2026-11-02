@@ -553,10 +553,13 @@ bool OperatorDoor::stop_listening(OperatorCallListener &listener) {
     return true;
 }
 
+void OperatorDoor::note_the_one_of_this_call_is_taken() { the_one_is_taken_ = true; }
+
 void OperatorDoor::open_the_scope(const InteractionContext &context) {
     depth_++;
     if (depth_ > 1)
         return;
+    the_one_is_taken_ = false;
     the_scope_ = OperatorScopeReport{};
     the_scope_.session_generation_before = context.session.session_generation();
     the_scope_.session_generation_after = the_scope_.session_generation_before;

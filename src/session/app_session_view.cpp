@@ -80,7 +80,7 @@ const AppViewport &AppSession::assemble_the_view(ViewportSite site) {
     held = AppViewport();
     held.width = site.width;
     held.height = site.height;
-    cache_.the_view_belongs_to_this_call = true;
+    OperatorDoor::instance().note_the_one_of_this_call_is_taken();
     if (has_handed_batch_) {
         //   外面装配好的那一批已经在会话里了：交出去的就是它（会话是唯一交画面的来源）。这一条排在最前：
         //   会话现在总是有一份（空工程也是工程），重装配会把外面那一批悄悄换成会话自己那一份。
@@ -127,7 +127,7 @@ const AppViewport &AppSession::assemble_the_view(ViewportSite site) {
 }
 
 const AppViewport &AppSession::the_view_of_this_call(ViewportSite site) {
-    if (cache_.the_view_belongs_to_this_call)
+    if (OperatorDoor::instance().the_one_of_this_call_is_taken())
         return cache_.view;
     return assemble_the_view(site);
 }
