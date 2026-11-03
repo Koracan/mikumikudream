@@ -1048,7 +1048,6 @@ struct ThePointerArm final : mmdm::OperatorCallListener {
     std::string params;
     mmdm::CallStatus status = mmdm::CallStatus::Ran;
     bool ok = true;
-    bool wrote_the_session = false;
 
     void note_the_call(const mmdm::OperatorCallEvent &the_call) override {
         if (the_call.depth != 1)
@@ -1067,9 +1066,10 @@ struct ThePointerArm final : mmdm::OperatorCallListener {
     }
 };
 
-//  这一跑把几次真实的指针输入交给视口控件：控件那一边把它交出去，由口开一次调用，读数按每一次输入印一行。
-//  探针在这里扮的是那台机器（手按的那条路），不是算子那条路 —— 两种输入因此各有各的一行。
-bool hand_the_pointers_over(mmdm::gui::MainWindow &window, const WindowScriptRequest &args, QApplication &app) {
+//  这一跑把几次真实的指针输入交给视口控件（探针扮的是那台机器，不是算子那条路），交完之后器械自己经口点名
+//  一条 flush 再读一次那颗骨头的像素：画面只有常驻拍与点名两处换，器械要画面也算点名。
+bool hand_the_pointers_over(mmdm::gui::MainWindow &window, const WindowScriptRequest &args, QApplication &app,
+                            std::size_t &index, bool headless, ProgressInstrument &instrument) {
     if (args.pointers.empty())
         return false;
     mmdm::gui::Viewport *viewport = window.viewport();
@@ -1082,8 +1082,7 @@ bool hand_the_pointers_over(mmdm::gui::MainWindow &window, const WindowScriptReq
         std::fflush(stderr);
         return true;
     }
-    std::printf("[INFO] gui window probe: after the script, %zu real pointer event(s) go to the viewport widget -"
-                " the widget hands each one over and the door says what that made (one [POINTER] line per event)\n",
+    std::printf("[INFO] gui window probe: after the script, %zu real pointer event(s) go to the viewport widget\n",
                 args.pointers.size());
     std::fflush(stdout);
     bool failed = false;
@@ -1115,7 +1114,6 @@ bool hand_the_pointers_over(mmdm::gui::MainWindow &window, const WindowScriptReq
         mmdm::OperatorDoor::instance().listen(arm);
         QCoreApplication::sendEvent(viewport, &event);
         mmdm::OperatorDoor::instance().stop_listening(arm);
-        //  这一次输入也不替任何人取画面：要新画面的人在脚本里写一条 flush，探针只把这一次输入说清楚。
         app.processEvents(QEventLoop::AllEvents);
         const mmdm::gui::MainWindow::ViewportLedger ledger = window.viewport_ledger();
         const std::string scene = viewport->scene().identity;
@@ -1125,16 +1123,25 @@ bool hand_the_pointers_over(mmdm::gui::MainWindow &window, const WindowScriptReq
                     arm.calls == 1 ? arm.params.c_str() : "-", arm.ok ? 1 : 0, mmdm::call_status_name(arm.status),
                     ledger.uploads, scene.empty() ? "-" : scene.c_str());
         std::fflush(stdout);
-        if (arm.calls != 1) {
-            std::fprintf(stderr,
-                         "[FAIL] gui window probe: --pointer %s: this real pointer event became %d operator"
-                         " call(s), and every one of them is exactly one (the widget hands it over, the door opens"
-                         " the call, the call hands it back to the widget)\n",
-                         pointer.text.c_str(), arm.calls);
-            std::fflush(stderr);
-            failed = true;
-        }
+        failed = arm.calls != 1 || failed;
     }
+    //  交完之后器械经口点名一条 flush（与脚本里写一条 mmdm.invoke_operator("flush") 同一条入口），再点名一次
+    //  那颗骨头的像素：这一步有自己的事实行，判据按名字取它。
+    mmdm::gui::WindowSessionAccess binding(window.session(), &window, mmdm::gui::has_a_real_window(),
+                                           std::string("pointer_arm"));
+    const auto name_it = [&](const char *name, const mmdm::Params &params, bool the_projection) {
+        const mmdm::gui::Viewport::ViewNavigationEvents nav_before = the_navigation_events(window);
+        mmdm::session::AppOutcome outcome =
+            mmdm::gui::run_the_operator_call(window.session(), binding, name, params, name);
+        if (outcome.ok && the_projection)
+            outcome.bone_pixel = window.the_bone_pixel();
+        const StepReport facts = print_the_facts_of_one_step(window, index, the_label_of_a_call(name, params), outcome,
+                                                             0, instrument, nav_before, headless);
+        failed = facts.failed || !outcome.ok || failed;
+        ++index;
+    };
+    name_it(mmdm::gui::kFlushOperatorName, mmdm::Params(), false);
+    name_it("pixel_of", mmdm::Params{{"bone", std::to_string(window.session().state().selected_bone)}}, true);
     return failed;
 }
 
@@ -1387,7 +1394,7 @@ int runWindowScript(const WindowScriptRequest &args, int argc, char **argv) {
         std::fflush(stdout);
     }
     //  脚本摆好了这一跑要按的那一份会话（选中的骨头就在那里），真实输入才落在它上面。
-    failed = hand_the_pointers_over(window, args, app) || failed;
+    failed = hand_the_pointers_over(window, args, app, script_calls, headless, instrument) || failed;
 
     std::printf("%s\n", qPrintable(mmdm::gui::i18n_report(window, QString::fromUtf8("window i18n after-ops"))));
     std::printf("%s\n", qPrintable(mmdm::gui::i18n_tip_report(window, QString::fromUtf8("window i18n after-ops"))));
