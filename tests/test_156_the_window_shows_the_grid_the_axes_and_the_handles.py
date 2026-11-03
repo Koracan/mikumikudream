@@ -8,6 +8,10 @@
 大小与位置报出来，判据只读视口那一片（面板与状态栏的像素不进任何一条读数）。每一条都是同一次跑内
 两臂之差——同一个开关一开一关，或者窗口那一份对同一次跑里一条命令那一份——不与任何存盘基线比。
 
+前提：画面只有两处会换（常驻拍时钟与 flush 算子），探针与 --shot 都不替谁取画面。所以每一臂都是
+"一条写调用 + 一次点名 flush"，读的是这一次编辑之后的那一张——这一句是本模块每条读数的前提，不是
+被推翻的那一句：这里要的从来就不是"这一次调用把画面带出来了"。
+
 一、网格：全开那一臂视口里"比背景亮的中性灰"远多于 grid=off 那一臂；而 axes=off 那一臂灰格还在
     （只有被测的那一个开关动了）。对照臂的事实在同一个判定函数里：红绿蓝三色在 grid=off 那一臂仍在。
 二、坐标轴：全开那一臂红绿蓝三色都有像样的条数，axes=off 那一臂三色一起没有；grid=off 那一臂三色
@@ -57,6 +61,11 @@ GREY_MODEL = "single-joint-pendulum"
 BLOCK_MODEL = "two-material-faces"
 
 BACKGROUND = (63, 63, 63)
+
+#   画面那一半只有两处：33 ms 的常驻拍时钟与 flush 算子；探针不替任何人取画面，读控件的几条也不踢拍。
+#   于是每一臂在它真正要读的那一步之后自己点名一次 flush —— 前提是"一条写调用 + 一次 flush 之后，
+#   画面就是这一步编辑的样子"；--shot 只是把窗口此刻那一张写下来。
+PICTURE = one_call("flush")
 
 # 网格：那张画面里是十几万个像素，关掉之后剩下的只有模型自己那几十个灰像素。
 MIN_GRID_PIXELS = 5000
@@ -282,7 +291,7 @@ class TheGridAndTheAxesFollowTheSwitchesTest(unittest.TestCase):
         for name, tail in (("all-on", ()),
                            ("grid-off", (one_call("render_display", grid="off"),)),
                            ("axes-off", (one_call("render_display", axes="off"),))):
-            proc, target = run_python_entry(name, opened(GREY_MODEL, GREY_MODEL, 5, tail))
+            proc, target = run_python_entry(name, opened(GREY_MODEL, GREY_MODEL, 5, tuple(tail) + (PICTURE,)))
             cls.arms[name] = {"proc": proc, "target": target, "counts": None, "viewport": None}
             if proc.returncode == 0 and os.path.isfile(target):
                 viewport = viewport_of(text_of(proc))
@@ -340,12 +349,12 @@ class TheHandleSitsOnTheSelectedBonesPixelTest(unittest.TestCase):
         translate = [one_call("select_bone", index=0), one_call("pixel_of", bone=0),
                      one_call("render_display", grid="off", axes="off")]
         rotate = [translate[0], *cls.ROTATE_TURNS_THE_HANDLE, translate[1], translate[2]]
+        handles_off = translate + [one_call("render_display", grid="off", axes="off", gizmo="off")]
         cls.arms = {}
-        for name, calls in (("handles-on", opened(BLOCK_MODEL, BLOCK_MODEL, 0, translate)),
-                            ("handles-rotate", opened(BLOCK_MODEL, BLOCK_MODEL, 0, rotate)),
-                            ("handles-off",
-                             opened(BLOCK_MODEL, BLOCK_MODEL, 0,
-                                    translate + [one_call("render_display", grid="off", axes="off", gizmo="off")]))):
+        for name, tail in (("handles-on", translate),
+                           ("handles-rotate", rotate),
+                           ("handles-off", handles_off)):
+            calls = opened(BLOCK_MODEL, BLOCK_MODEL, 0, tail + [PICTURE])
             proc, target = run_python_entry(name, calls)
             cls.arms[name] = {"proc": proc, "target": target}
         cls.readings = {}
