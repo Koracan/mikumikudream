@@ -10,7 +10,8 @@
    逐格相同（帧、时间轴那几格、撤销栈、profile、from_project、渲染器、选择、候选姿态）。
 二、row_model：两边的表都有一行镜头（identity camera:0，键帧就是盘上那条轨的帧），它是顶级行（level 0、
    parent 空）：0 份模型那一份只剩它一行，模型那一份的顶级行是它与模型那一行。结构视图那一行数与它同一份。
-三、appearance：0 份模型的那一份照样是一帧（帧号、内容摘要、身份都在），顶点与索引是 0。
+三、appearance：0 份模型的那一份照样是一帧（帧号、内容摘要、身份都在，装配由视口批次摘要那条读数点名），
+   顶点与索引是 0。
 四、反证从判据这一侧伪造：把工程那一行塞回 0 份模型的那份读数（镜头那一行跟着挂到它下面），第二条必红，
    并且红里点名镜头那一行。产品里没有为了让判据变红的开关。
 
@@ -134,6 +135,9 @@ def read_a_project(path, label, env=None):
         ran(ask(port, "open_project", path=path), "%s: open_project(%s)" % (label, path))
         state = cells_of(ask(port, "state"), "%s: state" % label)
         rows = cells_of(ask(port, "row_model"), "%s: row_model" % label)
+        #   装配由门里那条装配的读数点名（视口批次摘要）：appearance 只答手里那一张。
+        ran(ask(port, "digest", scope="viewport_batch", frame=None, start_frame=None, preview=None),
+            "%s: digest(viewport_batch)" % label)
         shown = ask(port, "appearance")
         appearance = cells_of(shown, "%s: appearance" % label)
         log = text_of(ask(port, "log"))

@@ -47,7 +47,10 @@ STALE_CELL = "world_results_stale"
 
 READ_PHASES = "import mmdm" + chr(10) + "result = mmdm.invoke_operator('phases')['data']" + chr(10)
 READ_STATE = "import mmdm" + chr(10) + "result = mmdm.invoke_operator('state')['data']" + chr(10)
+#   装配由门里那条装配的读数点名（视口批次摘要）；appearance 只答手里那一张，它自己不装。
 READ_APPEARANCE = ("import mmdm" + chr(10)
+                   + "mmdm.invoke_operator('digest', scope='viewport_batch', frame=None, start_frame=None,"
+                     " preview=None)['data']" + chr(10)
                    + "result = mmdm.invoke_operator('appearance')['data']" + chr(10))
 
 FRAME = 5
@@ -176,10 +179,10 @@ class TheWorldStandsElsewhereTest(unittest.TestCase):
 
     def test_the_first_read_runs_the_world_to_its_frame(self):
         self.assertEqual(world_of(self.first), FRAME,
-                         "naming the appearance at frame %d left the world on %r: nothing ran it there"
+                         "naming the batch digest at frame %d left the world on %r: nothing ran it there"
                          % (FRAME, world_of(self.first)))
         self.assertGreater((self.first_move.get("replay") or 0) + (self.first.get("replay") or 0), 0,
-                           "neither the move to frame %d nor the appearance named after it replayed anything:"
+                           "neither the move to frame %d nor the batch digest named after it replayed anything:"
                            " the world never ran" % FRAME)
         self.assertEqual((self.first.get("cells") or {}).get("upload_frame"), FRAME, self.first.get("cells"))
         self.assertIs(stale_of(self.first), False,
@@ -216,7 +219,7 @@ class TheWorldStandsElsewhereTest(unittest.TestCase):
                          "frame %d was never computed, and naming it left the world on %r"
                          % (NEXT_FRAME, world_of(self.next)))
         self.assertGreater((self.on.get("replay") or 0) + (self.next.get("replay") or 0), 0,
-                           "moving to a frame nobody computed replayed nothing, and neither did the appearance"
+                           "moving to a frame nobody computed replayed nothing, and neither did the batch digest"
                            " named after it: the world did not run")
         self.assertEqual((self.next.get("cells") or {}).get("upload_frame"), NEXT_FRAME,
                          self.next.get("cells"))

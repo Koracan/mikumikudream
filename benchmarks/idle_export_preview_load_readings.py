@@ -86,7 +86,7 @@ CALLS = (
     ("set_frame", "writes the session: the frame family", "mmdm.invoke_operator('set_frame', frame=5)"),
     ("step_frame", "writes the session: the frame family", "mmdm.invoke_operator('step_frame', frames=5)"),
     ("select_bone", "writes the session: the selection", "mmdm.invoke_operator('select_bone', index=0)"),
-    ("appearance", "reads, and asks for the picture", "mmdm.invoke_operator('appearance')"),
+    ("appearance", "reads the picture in hand (it assembles nothing)", "mmdm.invoke_operator('appearance')"),
 )
 
 
@@ -269,7 +269,7 @@ def call_readings(port):
         log = inner.get("log") if isinstance(inner.get("log"), list) else []
         rows.append({"name": name, "kind": kind, "code": code, "script": script,
                      "operator": inner.get("operator"), "ok": inner.get("ok"),
-                     "surface": data.get("surface"),
+                     "surface": data.get("surface"), "picture_frame": data.get("upload_frame"),
                      "answer_log": fold(log[0], 400) if log else "",
                      "ms": round(float(block.get("ms") or 0.0), 6),
                      "round_trip_ms": round(round_trip_ms, 3),
@@ -377,6 +377,7 @@ def idle_export_preview_load_readings():
         readings["%s.code" % prefix] = row["code"]
         readings["%s.operator" % prefix] = row["operator"]
         readings["%s.surface" % prefix] = "" if row["surface"] is None else row["surface"]
+        readings["%s.picture_frame" % prefix] = row["picture_frame"]
         readings["%s.answer_log" % prefix] = row["answer_log"]
         readings["%s.script" % prefix] = row["script"].replace("\n", " | ")
         readings["%s.ms" % prefix] = row["ms"]
@@ -419,9 +420,10 @@ BENCH_ITEMS = (
                "the contract this reads: how much work one unit of each kind does on an idle export preview -"
                " a resident beat (the phase table read twice around a no-input span, next to the window's own"
                " beat count), one refresh_widgets call (timed by this bench's own clock inside one script, with"
-               " the phase table between calls), and one call that writes the session or asks for the picture"
-               " (the assembly delta inside the call's own script bracket, with the name and surface its answer"
-               " came back with). The fixed point is the fixture model and motion of assets/fixtures, loaded"
+               " the phase table between calls), and one call that writes the session or reads the picture in"
+               " hand (the assembly delta inside the call's own script bracket, the frame the answer names, and the"
+               " name and surface it came back with). The fixed point is the fixture model and motion of"
+               " assets/fixtures, loaded"
                " through the door; nothing is judged here: there is no threshold, no stored baseline and no"
                " comparison with another run",
                '{"type": "run_script", "code": "import mmdm\\n'

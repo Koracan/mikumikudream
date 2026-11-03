@@ -91,6 +91,39 @@ THE_PICTURE_CELLS = ("frame", "identity", "batch_sha256", "instances", "camera_m
 #: 一次 flush 只推一拍（产品里没有时长界），驱动那一侧循环；这个数是拍的次数，不是秒数。
 PUMPS = 600
 
+#: 这扇窗里的一段：一条写会话的调用之前与之后各读一次 appearance，flush 之后再读一次。
+#: 每一次调用自己那一对相位读数夹住它 —— 脚本在跑的时候常驻拍那口钟响不了。
+APPEARANCE_WALK = '''
+import mmdm
+
+
+def phases():
+    return mmdm.invoke_operator('phases')['data']
+
+
+def look():
+    answer = mmdm.invoke_operator('appearance')
+    cells = answer.get('data') or {}
+    return {"frame": cells.get('upload_frame'), "identity": cells.get('upload_identity'),
+            "batch": cells.get('upload_batch_sha256'), "log": ' '.join(answer.get('log') or [])}
+
+
+p0 = phases()
+before = look()
+p1 = phases()
+mmdm.invoke_operator('set_frame', frame=1)
+p2 = phases()
+stale = look()
+p3 = phases()
+mmdm.invoke_operator('flush')
+p4 = phases()
+fresh = look()
+p5 = phases()
+result = {"before": before, "stale": stale, "fresh": fresh, "session": mmdm.invoke_operator('state')['data'],
+          "brackets": {"before": [p0, p1], "write": [p1, p2], "stale": [p2, p3], "flush": [p3, p4],
+                       "fresh": [p4, p5]}}
+'''
+
 FAR_FRAME = 5
 SELECTED_BONE = 1
 
@@ -577,6 +610,8 @@ class TheWidgetsMatchTheStateTest(unittest.TestCase):
             extra["flushes"] = flush_the_picture(port)
             extra["ledger_after"] = data_of(asked(port, "viewport_ledger"))
             extra["widgets_after"] = data_of(asked(port, "widgets"))
+            #   同一扇窗里再走一段：appearance 只答手里那一张，要新的那张得先 flush。
+            extra["appearance"] = (run_code(port.port, APPEARANCE_WALK) or {}).get("result") or {}
         finally:
             port.close()
         extra["walked"] = walked
@@ -730,10 +765,6 @@ PICTURE_PHASES = ("viewport_assembly", "viewport_beat_hand_over", "viewport_beat
 #: 那条法则点名的两个例外：一个取画面（flush），一个写控件（refresh_widgets）。
 THE_TWO_EXCEPTIONS = ("flush", "refresh_widgets")
 
-#: 这一条算子的声明就是"这一批字节现在装一遍，因为这一条请求点名了它"（算子表里那句摘要）：它不把画面交给
-#: 窗口、也不踢拍，装出来的那一批就是它这一条读数的主题。所以装配那一格在它这一行允许恰好涨一次。
-THE_NAMED_ASSEMBLY = ("appearance",)
-
 #: 名单之外的具名跳过：一类会结束或换掉这条宿主读的那份会话，一类要在盘上写文件。
 THE_NAMED_SKIPS = {
     "close_window": "it ends the window every later call of this sweep reads through",
@@ -823,8 +854,66 @@ def the_picture_delta(row):
     return past, now, walked, []
 
 
-def sweep_problems(label, rows, waived=THE_NAMED_ASSEMBLY):
-    """每一条算子的调用括号里，画面那三格涨了多少：除 flush 之外它们一格都不许涨。"""
+def appearance_walk_problems(seen):
+    """一段脚本里的三读：写调用之前、写调用之后、flush 之后 -> [点名的行]（空 = 判得住）。
+
+    appearance 答的是手里那一张（最近一次装配/交接的那一份）：它一格都不重新装配，所以它自己那一对相位读数
+    里装配一格都不许涨；写调用之后它答的是写之前那一张，并且说"不是会话此刻这一版"；flush 之后它答的是新
+    的那一张（身份跟着换了），并且说"就是此刻这一版"。
+    """
+    if not isinstance(seen, dict) or not seen.get("before"):
+        return ["the walk in this window answered no appearance reading at all: %r" % (seen,)]
+    problems = []
+    brackets = seen.get("brackets") or {}
+    for label in ("before", "write", "stale", "fresh"):
+        pair = brackets.get(label) or []
+        if len(pair) != 2:
+            problems.append("%s: that step carries no pair of phase readings (%r)" % (label, pair))
+            continue
+        for cell in PICTURE_PHASES:
+            past = phase_calls(pair[0], cell)
+            now = phase_calls(pair[1], cell)
+            if min(past, now) < 0:
+                problems.append("%s: the phase table carries no %s cell inside that step's bracket" % (label, cell))
+                continue
+            if now != past:
+                problems.append("%s: %s grew by %+d inside that call's bracket: a reading answers the picture in"
+                                " hand and a writing call writes no picture" % (label, cell, now - past))
+    before = seen.get("before") or {}
+    stale = seen.get("stale") or {}
+    fresh = seen.get("fresh") or {}
+    session = seen.get("session") or {}
+    if str(before.get("log") or "").find("it is the session's current version") < 0:
+        problems.append("the appearance taken before the write does not say it is the session's current version:"
+                        " %r" % (str(before.get("log") or "")[:600],))
+    if str(stale.get("log") or "").find("it is NOT the session's current version") < 0:
+        problems.append("the appearance taken after the write does not say it is not the session's current"
+                        " version: %r" % (str(stale.get("log") or "")[:600],))
+    if str(fresh.get("log") or "").find("it is the session's current version") < 0:
+        problems.append("the appearance taken after flush does not say it is the session's current version:"
+                        " %r" % (str(fresh.get("log") or "")[:600],))
+    if int(stale.get("frame") if stale.get("frame") is not None else -1) != int(
+            before.get("frame") if before.get("frame") is not None else -2):
+        problems.append("after the writing call appearance answered frame %r and before it answered frame %r:"
+                        " this reading assembles nothing, so only flush can make the new picture answerable"
+                        % (stale.get("frame"), before.get("frame")))
+    if str(stale.get("identity") or "") != str(before.get("identity") or ""):
+        problems.append("after the writing call appearance answered the batch %r, and before it answered %r:"
+                        " the picture in hand did not change, and this reading assembles nothing"
+                        % (stale.get("identity"), before.get("identity")))
+    if int(fresh.get("frame") if fresh.get("frame") is not None else -1) != 1:
+        problems.append("after flush appearance answered frame %r, and the session stands on frame 1"
+                        % (fresh.get("frame"),))
+    if str(fresh.get("identity") or "") == str(before.get("identity") or ""):
+        problems.append("after flush appearance answered the very same batch %r: the flush took no new picture"
+                        % (fresh.get("identity"),))
+    if int(session.get("frame") if session.get("frame") is not None else -1) != 1:
+        problems.append("the script's writing call left the session on frame %r" % (session.get("frame"),))
+    return problems
+
+
+def sweep_problems(label, rows):
+    """每一条算子的调用括号里，画面那三格涨了多少：一条算子都不许让它们涨（flush 与 refresh_widgets 本来就不在名单里）。"""
     if not rows:
         return ["%s: the sweep answered no row at all" % label]
     problems = []
@@ -837,16 +926,53 @@ def sweep_problems(label, rows, waived=THE_NAMED_ASSEMBLY):
                             % (label, name, missing, sorted(row.get("before") or {}),
                                sorted(row.get("after") or {}), row.get("log")))
             continue
-        allowed = 1 if name in waived else 0
-        if walked["viewport_assembly"] != allowed:
-            problems.append("%s: %r grew viewport_assembly by %+d and this host allows %+d: no operator but the"
-                            " resident beat and flush takes the picture"
-                            % (label, name, walked["viewport_assembly"], allowed))
+        if walked["viewport_assembly"] != 0:
+            problems.append("%s: %r grew viewport_assembly by %+d: no operator takes the picture - the resident"
+                            " beat and flush are the only two, and neither of them is in this sweep"
+                            % (label, name, walked["viewport_assembly"]))
         for cell in ("viewport_beat_hand_over", "viewport_beat_skipped"):
             if walked[cell] != 0:
                 problems.append("%s: %r grew %s by %+d: only flush walks a beat"
                                 % (label, name, cell, walked[cell]))
     return problems
+
+
+class TheAppearanceAnswersThePictureInHandTest(unittest.TestCase):
+    """读画面的那条读数答手里那一张：同一扇窗里，写调用之前 / 之后 / flush 之后各读一次。
+
+    期望值写在这份文件里：写调用之后它答的是写之前那一张并说"不是此刻这一版"，flush 之后答的是新的那一张并说
+    "就是此刻这一版"，两次装配都涨 0。反证在源码上做：把这条读数改回"现场装一张"，这一条与扫描那条同时红。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.extra = the_walked_run("t185-widgets-and-state")
+        cls.seen = cls.extra.get("appearance") or {}
+
+    def test_the_reading_answers_the_picture_in_hand_and_assembles_nothing(self):
+        self.assertTrue(self.seen, "the walk in that window answered no appearance reading at all")
+        problems = appearance_walk_problems(self.seen)
+        self.assertEqual(problems, [], "\n".join(problems))
+        print("[T185] appearance in one window: before frame=%r identity=%r -> after the write frame=%r"
+              " identity=%r -> after flush frame=%r identity=%r"
+              % ((self.seen.get("before") or {}).get("frame"), (self.seen.get("before") or {}).get("identity"),
+                 (self.seen.get("stale") or {}).get("frame"), (self.seen.get("stale") or {}).get("identity"),
+                 (self.seen.get("fresh") or {}).get("frame"), (self.seen.get("fresh") or {}).get("identity")))
+
+    def test_a_reading_that_answers_the_new_picture_turns_that_criterion_red(self):
+        control = appearance_walk_problems(self.seen)
+        self.assertEqual(control, [], "the arm this counter-proof doctors is red to begin with: %s"
+                         % "\n".join(control))
+        #   反证：把写调用之后那一次 apperance 的答案换成 flush 之后那一张（"现场装了一张"的样子），
+        #   同一套判定必须红并点名那一格。
+        doctored = dict(self.seen)
+        doctored["stale"] = dict(self.seen.get("fresh") or {})
+        problems = appearance_walk_problems(doctored)
+        self.assertTrue(problems, "an appearance that answered the freshly assembled picture went green")
+        named = "\n".join(problems)
+        self.assertIn("assembles nothing", named, "the red has to name the cell it judged: %s" % named[:900])
+        print("[T185] counter-proof arm (a reading that assembled on the spot): red as it must be -- %s"
+              % named[:900])
 
 
 class TheOneDoorToThePictureTest(unittest.TestCase):

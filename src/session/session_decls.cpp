@@ -76,8 +76,9 @@ const std::vector<SessionDecl> &session_decls() {
          session::kEvidenceRow},
         {"appearance",
          {},
-         "the batch of bytes the viewport would upload right now, assembled because this request names"
-         " it: the assembly's identity, the frame it is for, and its vertex and index counts",
+         "the picture in hand: the batch of bytes the last assembly handed over, with the frame and the"
+         " camera it was assembled for and whether it is the session's current version. This reading assembles"
+         " nothing; a caller that wants the session as it is now calls flush first",
          SessionDeclKind::NamedReading,
          /*readonly=*/true,
          true,

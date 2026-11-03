@@ -169,13 +169,20 @@ AppAppearance AppSession::appearance(ViewportSite site) {
     if (session_ == nullptr)
         return reading;
     reading.has_session = true;
-    const AppViewport &assembly = the_view_of_this_call(site);
+    //  只答手里那一张：最近一次装配/交接的那一份，一格都不重新装配。为答案现场装一张，会话记着的"手里那一张"
+    //  就换成了控件没收到的那一张，下一拍闸判"就是手里这张"，整拍跳过 —— 画面因此晚一拍。
+    const AppViewport &assembly = cache_.view;
+    if (!assembly.ok) {
+        reading.problem = "there is no picture in hand yet: call flush first (this reading re-assembles nothing and"
+                          " guesses no empty batch)";
+        return reading;
+    }
     reading.attempted = assembly.attempted;
     reading.frame = assembly.frame;
-    reading.ok = assembly.ok;
-    reading.problem = assembly.problem;
-    if (!assembly.ok)
-        return reading;
+    reading.ok = true;
+    //  这一张是照哪一版装的：帧号就是上面那一格，相机摘要与"是不是会话此刻那一版"在这里说清。
+    reading.camera_matrix_sha256 = assembly.scene.camera_matrix_sha256;
+    reading.is_the_session_version = the_picture_is_the_one_in_hand(site);
     reading.identity = assembly.scene.identity;
     reading.batch_sha256 = viewport_scene_digest(assembly.scene);
     reading.skins = assembly.scene.skin_count;
@@ -209,26 +216,28 @@ AppOutcome AppSession::appearance_command(AppAppearance *reading, ViewportSite s
     if (!found.has_session) {
         outcome.status = "refused";
         outcome.message = "appearance: there is no session yet (first File -> New Project / Import PMX . VMD)"
-                          " - there is no geometry to assemble into the batch of bytes the viewport uploads";
+                          " - there is no geometry behind the batch of bytes the viewport uploads";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     if (!found.ok) {
         outcome.status = "refused";
-        outcome.message = "appearance: the batch of bytes the viewport would upload right now cannot be"
-                          " assembled: " +
-                          found.problem;
+        outcome.message = "appearance: " + found.problem;
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "appearance: frame " + std::to_string(found.frame) + ", " + std::to_string(found.vertices) +
-                      " vertices + " + std::to_string(found.indices) + " indices, identity " + found.identity +
-                      ", batch_sha256 " + found.batch_sha256 +
-                      " (it was assembled and its content digest was computed because this request named it:"
-                      " the full-vertex skinning is the price of the assembly, and one more pass over those"
-                      " bytes is the price of the digest)";
+    outcome.message = "appearance: the picture in hand (the one the last assembly this session handed over; this"
+                      " reading assembles nothing): frame " +
+                      std::to_string(found.frame) + ", " + std::to_string(found.vertices) + " vertices + " +
+                      std::to_string(found.indices) + " indices, identity " + found.identity + ", batch_sha256 " +
+                      found.batch_sha256 + ", camera_matrix_sha256 " +
+                      (found.camera_matrix_sha256.empty() ? std::string("-") : found.camera_matrix_sha256) +
+                      (found.is_the_session_version
+                           ? "; it is the session's current version (the version this call's pixel pair asks for)"
+                           : "; it is NOT the session's current version (the session has moved since this picture was"
+                             " assembled: call flush first to take it as it is now)");
     outcome.message += "; " + asset_geometry_cells(found.geometries) +
                        " (the index stream and the material segments live in those shared objects: the same object"
                        " means they hit, a new one means they were rebuilt; each model of the scene has its own, so"

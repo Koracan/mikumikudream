@@ -112,8 +112,8 @@ std::string picture_row(const std::string &scenario, int number, const Step &ste
     return row("PICTURE", cells);
 }
 
-//  同一次调用里的两个读者：先是这一条探针自己，再让产品自己那条 appearance 也要一张（它自己也走一次
-//  begin，于是这一条判据在"那一格归会话命令清"的那一版上是红的）。
+//  同一次调用里的两个读者：先是这一条探针自己装配一张，再让产品自己那条 appearance 也读一次（它答的是
+//  手里那一张，于是这一条判据在"那一格归会话命令清"的那一版上是红的）。
 mmdm::session::AppSession *g_the_session = nullptr;
 Picture g_the_first_reader;
 Picture g_the_second_reader;
@@ -182,13 +182,18 @@ void the_scenario_with_two_calls(std::vector<std::string> &rows, const std::stri
     rows.push_back(picture_row("two-calls", 2, second, wider, taller));
 }
 
-//  只读算子装配过之后：尺寸换了，下一次调用要画面时必须按新的那一对装。
+//  一条装配的读数之后：尺寸换了，下一次调用要画面时必须按新的那一对装。
 void the_scenario_after_a_reading(std::vector<std::string> &rows, const std::string &directory, int width,
                                   int height) {
     mmdm::session::AppSession session{mmdm::session::HostFacts{}};
     const int wider = width + 200;
     const int taller = height + 120;
-    const Step reading = one_step(session, "appearance", {}, width, height);
+    const Step reading = one_step(session, "digest",
+                                 {{"scope", "viewport_batch"},
+                                  {"frame", "None"},
+                                  {"start_frame", "None"},
+                                  {"preview", "None"}},
+                                 width, height);
     const Step picture = one_step(session, "render_frame",
                                   {{"output", directory + "/after-a-reading.png"}, {"device", "cpu"}}, wider, taller);
     rows.push_back(picture_row("after-a-reading", 1, reading, width, height));

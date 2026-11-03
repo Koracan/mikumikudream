@@ -281,6 +281,9 @@ struct AppAppearance {
     std::size_t version_bone_matrix_rows = 0;
     std::string bone_matrix_sha256;
     std::string digest_version;
+    //  这一张是照哪一版装的：它的相机摘要，以及它是不是会话此刻那一版（按这一次调用带进来的那对像素问）。
+    std::string camera_matrix_sha256;
+    bool is_the_session_version = false;
     std::string problem;
 };
 

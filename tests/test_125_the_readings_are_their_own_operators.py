@@ -38,7 +38,8 @@ READING_KIND = "NamedReading"
 STATE_READING = "state"
 PHASES_OP = "phases"
 CALLS_KEY = "calls"
-WORK_PHASE = {"evidence": "motion_encode", "appearance": "viewport_assembly", "digest": "edit_digest"}
+#   读画面那条读数付的是"装配"这一族的账吗？不：它答的是手里那一张，一格都不装；装配由点名装配的那两条路付。
+WORK_PHASE = {"evidence": "motion_encode", "digest": "edit_digest"}
 EXPENSIVE_PHASES = ("motion_encode", "viewport_assembly", "edit_digest")
 DIGEST_SCOPE_PARAM = "scope"
 DIGEST_SCOPE_CELL = "digest_scope"
@@ -218,6 +219,9 @@ class TheReadingsAnswerThroughTheOperatorFaceTest(unittest.TestCase):
         cls.load(cls.model, cls.motion)
         cls.run_script("mmdm.invoke_operator('select_bone', index=%d)['data']\nmmdm.invoke_operator('set_frame', frame=%d)['data']"
                        % (WARM_BONE, WARM_FRAME))
+        #   appearance 答的是手里那一张：先在门里装配一张（视口批次摘要那条读数点名装配），它才有得答。
+        cls.run_script("mmdm.invoke_operator('digest', scope='viewport_batch', frame=None, start_frame=None,"
+                       " preview=None)['data']")
         cls.readings = {}
         for reading in cls.names:
             params = cls.params_of(reading)
