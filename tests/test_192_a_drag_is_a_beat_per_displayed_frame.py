@@ -82,6 +82,8 @@ MARK = "T192 "
 REPLAY_PHASE = "evaluation_replay"
 ASSEMBLY_PHASE = "viewport_assembly"
 RESIDENT_PHASE = "real_time_world_advance"
+HAND_OVER_PHASE = "viewport_beat_hand_over"
+SKIPPED_PHASE = "viewport_beat_skipped"
 CALLS = "calls"
 
 #   脚本里的一次读法一行 JSON：判据读的是算子的 data（产品自报的那几格），不是任何一句话。
@@ -132,12 +134,54 @@ def keys(bone):
             return row.get('key_frames')
     return None
 
-def drag_frame(x, y):
-    """拖动的一个显示帧：True = 产品收下了这一格（被拒绝也是读数，不是这一跑的意外）。"""
+def drag_frame(x, y, phase='move'):
+    """拖动的一个显示帧（松手用 phase='release'）：True = 产品收下了这一格。"""
     try:
-        return bool(mmdm.invoke_operator('gizmo_mouse', phase='move', x=x, y=y).get('ok'))
+        return bool(mmdm.invoke_operator('gizmo_mouse', phase=phase, x=x, y=y).get('ok'))
     except Exception:
         return False
+
+def phases():
+    block = named('phases')
+    out = {}
+    for name, reading in (block or {}).items():
+        if isinstance(reading, dict) and isinstance(reading.get('calls'), int):
+            out[name] = reading['calls']
+    return out
+
+def delta(before, after):
+    return {name: after.get(name, 0) - before.get(name, 0) for name in set(before) | set(after)}
+
+def picture():
+    cells = named('appearance')
+    return {"identity": cells.get('identity'), "batch_sha256": cells.get('batch_sha256'),
+            "frame": cells.get('frame')}
+
+def walk_the_beat():
+    cells = named('flush')
+    return {"uploads": cells.get('uploads'), "identity": cells.get('identity'),
+            "frame": cells.get('frame'), "dirty": cells.get('dirty'),
+            "pixels_matched": cells.get('pixels_matched')}
+
+def the_step(tag, the_call, keyed=BONE_INDEX):
+    """一条写调用，与它之后点名的那一张画面。
+
+    脚本不泵事件循环，探针也不踢拍：这一次调用自己一格画面都不交（交接那一格不涨、手里那一张还是调用
+    之前那一张），画面要由这一条 flush 点名，带走一拍之后它才是这一步的结果。"""
+    before_phases = phases()
+    before_picture = picture()
+    before_uploads = ledger().get('uploads')
+    answer = the_call()
+    cells = {"answer": answer}
+    cells["call_phases"] = delta(before_phases, phases())
+    cells["call_picture_before"] = before_picture
+    cells["call_picture_after"] = picture()
+    cells["call_uploads"] = {"before": before_uploads, "after": ledger().get('uploads')}
+    before_flush = phases()
+    cells["flush"] = walk_the_beat()
+    cells["flush_phases"] = delta(before_flush, phases())
+    line(tag, child=world(CHILD), keys=keys(keyed), **state(), **ledger(), **cells)
+    return answer
 
 def returned():
     """回车那一下（把候选姿态写成键）：True = 产品收下了这一下。"""
@@ -154,11 +198,17 @@ def played(ticks):
     return {"ok": answer.get('ok'), "ticks": cells.get('ticks'),
             "widget_frame": cells.get('widget_frame'), "session_frame": cells.get('session_frame')}
 
+#   开场那几条写调用也要点名（探针不踢拍）：只给后面那几条补 flush 会让"第一次拿到几何那一拍"落错位，
+#   上传账那几族随后错一格。
 for _name, _params in DOOR:
     named(_name, **_params)
+    named('flush')
 named('set_preview', name='export')
+named('flush')
 named('set_frame', frame=DRAG_NUMBER)
+named('flush')
 named('select_bone', index=BONE_INDEX)
+named('flush')
 line("opened", **state())
 line("opened-ledger", **ledger())
 
@@ -172,13 +222,10 @@ line("cancel-after", child=world(CHILD), **state(), **ledger())
 px, py = pixel(BONE_INDEX)
 line("drag-before", child=world(CHILD), keys=keys(BONE_INDEX), **state(), **ledger())
 named('gizmo_mouse', phase='press', x=px, y=py)
-named('gizmo_mouse', phase='move', x=px + FIRST_PIXELS, y=py)
-line("drag-frame-1", child=world(CHILD), **state(), **ledger())
-named('gizmo_mouse', phase='move', x=px + SECOND_PIXELS, y=py)
-line("drag-frame-2", child=world(CHILD), **state(), **ledger())
-named('gizmo_mouse', phase='release', x=px + SECOND_PIXELS, y=py)
-line("drag-after-release", child=world(CHILD), keys=keys(BONE_INDEX), **state(), **ledger())
-line("drag-after-return", return_ok=returned(), **state())
+the_step("drag-frame-1", lambda: drag_frame(px + FIRST_PIXELS, py))
+the_step("drag-frame-2", lambda: drag_frame(px + SECOND_PIXELS, py))
+the_step("drag-after-release", lambda: drag_frame(px + SECOND_PIXELS, py, phase='release'))
+the_step("drag-after-return", returned)
 line("drag-after", child=world(CHILD), keys=keys(BONE_INDEX), **state(), **ledger())
 named('undo')
 line("drag-undone", child=world(CHILD), keys=keys(BONE_INDEX), **state())
@@ -350,22 +397,42 @@ class TheDragFollowsEveryDisplayedFrameTest(unittest.TestCase):
             raise AssertionError("the script printed no %r line(s):\n%s" % (missing, cls.none_blob[-4000:]))
 
     def test_the_picture_follows_every_dragged_frame_and_the_return_writes_what_you_saw(self):
-        """一 + 三：每个拖动帧之后上传账多一条记录，子骨的世界位置真的跟着变；松手不变，回车写的也是它。"""
+        """一 + 三（第二类：判的是"这一次调用把画面带出来了"那一面，它被推翻了）。
+
+        今天画面只有两处来源：常驻拍那口钟与具名的 flush；这段脚本不泵事件循环，于是拖动与松手那几下调用
+        自己一格画面都不交（交接那一格不涨、上传账不涨、手里那一张还是调用之前那一张），画面由紧随其后的
+        那一条 flush 带走一拍才成为这一步的结果：一个显示帧恰好一批，松手那一拍整拍跳过，回车那一下再带
+        出一批。拦的仍是同一件事：画面跟着拖动走、松手不改画面、回车复现你看过的那一份、一次撤销回到拖动
+        之前。"""
         cells = self.cells
+        for tag in ("drag-frame-1", "drag-frame-2", "drag-after-release", "drag-after-return"):
+            call = cells[tag]
+            self.assertEqual(call["call_phases"].get(HAND_OVER_PHASE, 0), 0,
+                             "%s handed the picture over inside the call itself (%s=%r): a picture has two sources"
+                             " and neither of them is a pointer event"
+                             % (tag, HAND_OVER_PHASE, call["call_phases"]))
+            self.assertEqual(call["call_uploads"]["after"], call["call_uploads"]["before"],
+                             "%s put a batch on the device inside the call itself (uploads %r -> %r)"
+                             % (tag, call["call_uploads"]["before"], call["call_uploads"]["after"]))
+            self.assertEqual(call["call_picture_after"], call["call_picture_before"],
+                             "%s changed the picture in hand (%r -> %r): only the resident beat and flush may"
+                             % (tag, call["call_picture_before"], call["call_picture_after"]))
         uploaded = [number(cells[tag], "uploads")
                     for tag in ("drag-before", "drag-frame-1", "drag-frame-2", "drag-after-release", "drag-after")]
         self.assertGreaterEqual(uploaded[0], 1, cells["drag-before"])
         self.assertEqual(uploaded[1], uploaded[0] + 1,
-                         "the first dragged frame did not hand over exactly one batch (uploads %r): the picture does"
-                         " not follow the drag" % (uploaded,))
+                         "the flush named after the first dragged frame did not hand over exactly one batch"
+                         " (uploads %r): the picture does not follow the drag" % (uploaded,))
         self.assertEqual(uploaded[2], uploaded[1] + 1,
-                         "the second dragged frame did not hand over exactly one batch (uploads %r)" % (uploaded,))
+                         "the flush named after the second dragged frame did not hand over exactly one batch"
+                         " (uploads %r)" % (uploaded,))
         self.assertEqual(uploaded[3], uploaded[2],
-                         "the release handed over a batch of its own (uploads %r): a release changes nothing on the"
-                         " picture - the candidate pose is already the one that was drawn" % (uploaded,))
+                         "the flush named after the release handed over a batch of its own (uploads %r): a release"
+                         " changes nothing on the picture - the candidate pose is already the one that was drawn"
+                         % (uploaded,))
         self.assertEqual(uploaded[4], uploaded[3] + 1,
-                         "the Return did not hand over exactly one batch (uploads %r): the written pose never reached"
-                         " the picture" % (uploaded,))
+                         "the flush named after the Return did not hand over exactly one batch (uploads %r): the"
+                         " written pose never reached the picture" % (uploaded,))
         rest = cells["drag-before"]["child"]
         first = cells["drag-frame-1"]["child"]
         second = cells["drag-frame-2"]["child"]
@@ -402,6 +469,10 @@ class TheDragFollowsEveryDisplayedFrameTest(unittest.TestCase):
         算的，第二处装的又是同一份姿态，所以它一格都没蒙。原来这里判"每个拖动帧恰好蒙一次"，那其实是"一拍
         只装配一次"的另一种说法，而那句话今天不再真。改判同一件事留下的两格：至多一次（从来没有两次），
         以及每个拖动帧在账本上恰好加一条上传记录、松手一条都不加 —— 画面在那一拍上确实换了。
+
+        第二类（这一条的另一半）：账本上那一条记录是紧随其后点名的那一条 flush 拍出来的，不是拖动调用
+        自己拍出来的；调用自己交接涨 0、手里那一张不变（那两格由第一条臂判），而松手那一条 flush 走的
+        是一拍整拍跳过 —— 它没有第二份画面可装。
         """
         cells = self.cells
         counts = [number(cells[tag], "skin_count")
@@ -412,15 +483,20 @@ class TheDragFollowsEveryDisplayedFrameTest(unittest.TestCase):
         premove = number(cells["drag-before"], "uploads")
         for tag in ("drag-frame-1", "drag-frame-2"):
             self.assertEqual(number(cells[tag], "uploads"), premove + 1,
-                             "the dragged frame %r added %r upload record(s) (%r -> %r): the picture of a"
-                             " displayed frame is handed over once"
+                             "the flush named after the dragged frame %r added %r upload record(s) (%r -> %r): the"
+                             " picture of a displayed frame is handed over once"
                              % (tag, number(cells[tag], "uploads") - premove, premove,
                                 number(cells[tag], "uploads")))
             premove = number(cells[tag], "uploads")
         self.assertEqual(number(cells["drag-after-release"], "uploads"), premove,
-                         "the release added an upload record of its own (%r -> %r): it only ends the drag, and"
-                         " the pose it leaves is the one the last displayed frame handed over"
+                         "the flush named after the release added an upload record of its own (%r -> %r): the beat"
+                         " it walks finds the picture in hand already the session's own (the release only ends the"
+                         " drag, and the pose it leaves is the one the last displayed frame handed over)"
                          % (premove, number(cells["drag-after-release"], "uploads")))
+        self.assertEqual(cells["drag-after-release"]["flush_phases"].get(SKIPPED_PHASE, 0), 1,
+                         "the beat the release's flush walked was not skipped (%r): that beat has nothing to"
+                         " assemble, so it has to record itself as skipped"
+                         % (cells["drag-after-release"]["flush_phases"],))
         self.assertEqual(counts[3], 0,
                          "the Return re-skinned the picture it had already drawn (skin_count=%r): the key it"
                          " writes reproduces the pose that was on the screen" % (counts,))
