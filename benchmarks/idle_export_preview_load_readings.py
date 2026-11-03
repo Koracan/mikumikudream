@@ -10,13 +10,15 @@ came from (that binary's sha256 is one premise of the run's header, and is not c
 
 The first reading brackets a span of no input. The phase table is read, the window's own beat clock is read, the
 bench waits STANDSTILL_SECONDS, and both are read again. The reading is the delta of the skipped beats next to the
-delta of the window's own beat count, with the deltas of assembly, hand-over and world advance beside them. The two
-widget reads sit outside the two phase reads on purpose: a widgets read kicks one beat of its own, so one reader
-kick falls on each side of the phase bracket and the two deltas count the same span.
+delta of the window's own beat count, with the deltas of assembly, hand-over and world advance beside them. The clock
+is read through flush, the one operator that asks for the picture now: it pumps one beat of its own, so one such
+pump falls on each side of the phase bracket and both deltas count the same span.
 
 The second reading calls refresh_widgets a few times inside one script and times every call with the script's own
 clock. Between calls it reads the phase table, so every sample carries the assemblies that refresh did or did not
-cause; the caller's round trip of that whole request is a separate cell, not one of the per-call numbers.
+cause; a refresh writes this window's widgets and walks no beat, so its hand-over and skipped cells are recorded
+where they are (zero) rather than as the one beat such a call used to kick. The caller's round trip of that whole
+request is a separate cell, not one of the per-call numbers.
 
 The third reading brackets each call between two phase reads inside one script. A script runs synchronously on the
 window's thread, so no beat of the window's own clock can fire inside a bracket: the assembly delta is the call's
@@ -152,10 +154,11 @@ def ms_of(block, name):
 
 
 def beat_clock(port):
-    clock = run_operator(port, "widgets").get("beat_clock")
+    #   钟那两格住在画面那一侧：flush 答它们；它自己泵一拍，所以两头各一次，两头的读数落在同一把尺上。
+    clock = run_operator(port, "flush").get("beat_clock")
     if not isinstance(clock, dict):
-        raise AssertionError("the widgets reading carries no beat_clock block: this item reads the window's own"
-                             " beat count from there and has no other reader for it")
+        raise AssertionError("the picture's own reading carries no beat_clock block: this item reads the window's"
+                             " own beat count from there and has no other reader for it")
     for name in CLOCK_CELLS:
         value = clock.get(name)
         if isinstance(value, bool) or not isinstance(value, int):
@@ -342,8 +345,9 @@ def idle_export_preview_load_readings():
                 "item_argv": self_command("idle_export_preview_load_readings"),
                 "phases.source": ("the phases operator of one real window, read twice around a no-input span and"
                                   " around every call bracket of the same session"),
-                "widgets.source": ("the widgets operator of that same window and session: the window's own two"
-                                   " beat clock cells and the beat count this span is read against"),
+                "clock.source": ("the flush reading of that same window and session: the window's own two beat"
+                                 " clock cells and the beat count this span is read against (it pumps one beat of"
+                                 " its own, and one such pump sits on each side of the phase bracket)"),
                 "state.source": ("the state operator of that same window and session: the preview and the frame"
                                  " cells each call bracket starts and ends on"),
                 "door.name.source": ("the operator cell every answer came back with (the name the door answered"

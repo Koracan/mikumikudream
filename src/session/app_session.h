@@ -531,8 +531,8 @@ class AppSession : public mmdm::Session {
     bool resident_world_beat();
     //   这一张画面的版本（读的是各自主人已有的号，不装配）：常驻拍靠它答"这一拍要不要装配"。
     AppPictureVersion the_picture_version(float aspect) const;
-    //   上一拍装配出来的那一张，还是这一拍会装配出来的那一张（宽高比取手里那一张的）。
-    bool the_picture_is_the_one_in_hand() const;
+    //   上一拍装配出来的那一张，还是这一拍会装配出来的那一张（按这一次调用带进来的那一对像素问）。
+    bool the_picture_is_the_one_in_hand(ViewportSite site) const;
     //   播放这一格：开播 / 停播由播放那条算子写，走到末帧由走一拍的那一处写 —— 写它的只有这一个函数。
     //   落笔与起手势都读它（播放中那两件事各有一条点名拒绝）。
     bool playing() const { return playing_; }

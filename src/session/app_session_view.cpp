@@ -94,10 +94,15 @@ AppPictureVersion AppSession::the_picture_version(float aspect) const {
     return version;
 }
 
-bool AppSession::the_picture_is_the_one_in_hand() const {
+bool AppSession::the_picture_is_the_one_in_hand(ViewportSite site) const {
     if (!cache_.view.ok || !the_picture_version_is_held_)
         return false;
-    return the_picture_version(cache_.view.scene.aspect).the_same_version(picture_version_);
+    //   这一问答的是"照此刻这一对像素装出来的那一张，是不是手里这一张"：换了一对像素就不是同一张（相机矩阵按
+    //   那一对装），所以它读的是这一次调用带进来的那一对，不是手里那一张自己记着的那一对。
+    const float aspect = (site.width > 0 && site.height > 0)
+                             ? static_cast<float>(site.width) / static_cast<float>(site.height)
+                             : cache_.view.scene.aspect;
+    return the_picture_version(aspect).the_same_version(picture_version_);
 }
 
 void AppSession::hand_the_batch_in(ViewportScene batch) {

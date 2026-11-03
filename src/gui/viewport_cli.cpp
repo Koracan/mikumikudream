@@ -346,8 +346,7 @@ int run_viewport_mode(const ViewportArgs &args, int argc, char **argv) {
     //   这一批交给会话，而不是直接塞给控件：会话是唯一交画面的来源，窗口下一次重交画面
     //   （像素变了就重交）交出来的还是这一批，不会被一份空装配盖掉。
     window.session().hand_the_batch_in(scene);
-    //   一批字节交进会话之后要那一张画面：踢一拍 —— 画面由常驻拍装配、交接，这里不另开一条。
-    window.kick_the_beat();
+    //   这一批交进会话之后由常驻拍的钟把它装上（下面的等待循环在跑事件循环），这里不踢拍。
     window.resize(args.scene.width, args.scene.height);
     window.show();
 
@@ -358,7 +357,10 @@ int run_viewport_mode(const ViewportArgs &args, int argc, char **argv) {
         timer.start();
         while (timer.elapsed() < kRenderWaitMillis) {
             app.processEvents(QEventLoop::AllEvents, 50);
-            if (viewport->report().attempted && viewport->report().frames >= kRenderFrames)
+            //   等的是"交进去的那一批真的到了控件上、而且画过一帧"：装配由常驻拍的钟点名，这一处只等它的读数。
+            const bool the_batch_is_on_the_widget = viewport->scene().identity == scene.identity;
+            if (the_batch_is_on_the_widget && viewport->report().attempted &&
+                viewport->report().frames >= kRenderFrames)
                 break;
             viewport->update();
             QThread::msleep(5);

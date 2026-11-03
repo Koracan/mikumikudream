@@ -935,7 +935,6 @@ void MainWindow::the_viewport_pixels_moved() {
     //   控件改了尺寸要重交的是**手里那一批**：装配这一帧是谁点名的谁负责（具名的 flush / 被驱动那一侧），
     //   不是"控件变宽了"。这里若重新装配，导出预览里一条只挪游标的命令就会把世界跑一遍。
     hand_over_session_scene(session::ViewportScene(viewport_->scene()), HandOverBy::PixelsMoved);
-    refresh_panels();
     resyncing_pixels_ = false;
 }
 
@@ -1196,8 +1195,8 @@ void MainWindow::show_help_payload(const session::AppOutcome &outcome) {
     help_display_.panel_found =
         help_text_ != nullptr && findChild<QPlainTextEdit *>(QString::fromUtf8("mmdm_help_text")) != nullptr;
     help_display_.panel_visible = dock_help_ != nullptr && dock_help_->isVisible();
+    //   这里只置状态行末尾那一段：这一行由刷新控件那一处写，这一次调用收尾时它自己会写。
     status_help_suffix_ = the_help_status_suffix(outcome);
-    write_the_session_status_line();
 }
 
 MainWindow::HelpDisplayReport MainWindow::help_display_report() const {

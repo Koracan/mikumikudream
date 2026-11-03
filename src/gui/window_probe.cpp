@@ -964,6 +964,12 @@ bool run_the_script_through_the_window(mmdm::gui::MainWindow &window, const Wind
             const mmdm::session::AppOutcome &outcome =
                 read_the_inner ? window.the_answer_in_hand() : window.land_the_inner_answer(std::move(folded_here));
             const std::string label = the_label_of_a_call(the_call.name, the_call.params);
+            //  这一步改过会话：探针要的是"改完之后画面是什么样"，于是它点名要一张（与 flush 同一个泵，产品
+            //  那一处不替任何人踢拍）。只读的那几条不点名，画面因此停在上一拍 —— 那正是它们读到的样子。
+            //  探针点名要这一拍之后的画面：走窗口那一处唯一的踢拍口，不跑事件循环（一跑版式就再排一轮，
+            //  印出来的那一对像素就跟装配那一对不是同一对了）。
+            if (the_call.status == mmdm::CallStatus::Ran && !the_call.readonly)
+                window.kick_the_beat();
             const StepReport facts = print_the_facts_of_one_step(window, index, label, outcome, the_call.elapsed_ms,
                                                                  instrument, nav_before, headless);
             if (facts.failed)
@@ -1046,6 +1052,7 @@ struct ThePointerArm final : mmdm::OperatorCallListener {
     std::string params;
     mmdm::CallStatus status = mmdm::CallStatus::Ran;
     bool ok = true;
+    bool wrote_the_session = false;
 
     void note_the_call(const mmdm::OperatorCallEvent &the_call) override {
         if (the_call.depth != 1)
@@ -1053,6 +1060,7 @@ struct ThePointerArm final : mmdm::OperatorCallListener {
         ++calls;
         if (calls > 1)
             return;
+        wrote_the_session = the_call.status == mmdm::CallStatus::Ran && !the_call.readonly;
         name = the_call.name;
         for (const auto &cell : the_call.params) {
             if (!params.empty())
@@ -1112,6 +1120,9 @@ bool hand_the_pointers_over(mmdm::gui::MainWindow &window, const WindowScriptReq
         mmdm::OperatorDoor::instance().listen(arm);
         QCoreApplication::sendEvent(viewport, &event);
         mmdm::OperatorDoor::instance().stop_listening(arm);
+        //  这一次输入改过会话：这一行要读的是"它之后画面是什么样"，于是探针点名要一张（与 flush 同一个泵）。
+        if (arm.wrote_the_session)
+            window.kick_the_beat();
         app.processEvents(QEventLoop::AllEvents);
         const mmdm::gui::MainWindow::ViewportLedger ledger = window.viewport_ledger();
         const std::string scene = viewport->scene().identity;
