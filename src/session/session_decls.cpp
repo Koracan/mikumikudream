@@ -779,10 +779,11 @@ const std::vector<SessionDecl> &session_decls() {
          session::kSelectKeyRow},
         {"delete_key",
          {},
-         "delete the one key this session has selected (through motion_delete_key, the only key writer this"
-         " layer has), as exactly ONE undo step: undo once puts that key back and touches no other key."
-         " With no key selected, or with a morph / camera / ik key selected (that writer deletes bone keys"
-         " only), it is refused by name and nothing is written",
+         "delete the one key this session has selected (a bone key through motion_delete_key, a morph key through"
+         " motion_restore_morph_record, a camera key of the scene's track through motion_delete_camera_key), as"
+         " exactly ONE undo step: undo once puts that key back and touches no other key. With no key selected, or"
+         " with an ik / controller key selected (those have no writer here), it is refused by name and nothing is"
+         " written",
          SessionDeclKind::Action,
          /*readonly=*/false,
          true,

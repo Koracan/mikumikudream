@@ -333,18 +333,25 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model
             const CameraKeyDelta &camera = delta.camera;
             CameraKeyRestore restore;
             restore.frame = camera.frame;
+            restore.index = camera.index;
             restore.record_present = undo_direction ? camera.had_key : camera.has_key;
             restore.record = undo_direction ? camera.before : camera.after;
+            //   镜头不驱动任何一根骨：撤销这一笔也不碰物理世界，与写它 / 删它那一下同一句。
+            PhysicsEditTouch touch;
+            touch.scene_camera = true;
+            touch.key_frame = restore.frame;
+            note_the_edit(touch);
             std::string restore_error;
             if (!apply_camera_key_restore(scene_for_write_back(), restore, restore_error)) {
                 out.restore_problem = restore_error;
                 out.problem = std::string("undo stack: ") + action + " was refused while restoring the " +
-                              std::to_string(step + 1) + "/" + std::to_string(count) + "-th delta (a camera key) (" +
-                              restore_error +
+                              std::to_string(step + 1) + "/" + std::to_string(count) +
+                              "-th delta (a camera key of the scene's track) (" + restore_error +
                               "). The cursor does NOT move (this step did not happen); the ones already applied"
                               " stay in the data truthfully";
                 break;
             }
+            //   镜头轨是场景自己的编辑数据：没有哪一份模型的动作跟着变。
             note_edit_data_may_have_changed();
             if (step + 1 == count)
                 out.ok = true;

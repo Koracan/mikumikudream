@@ -4,6 +4,7 @@
 #include "eval/motion_sampler.h"
 #include "io/json_writer.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -44,11 +45,12 @@ bool the_same_key(const CameraKeyframe &left, const CameraKeyframe &right) {
            left.ifov.x2 == right.ifov.x2 && left.ifov.y2 == right.ifov.y2;
 }
 
-void insert_in_frame_order(std::vector<CameraKeyframe> &keys, const CameraKeyframe &key) {
+std::size_t insert_in_frame_order(std::vector<CameraKeyframe> &keys, const CameraKeyframe &key) {
     std::size_t at = 0;
     while (at < keys.size() && keys[at].frame <= key.frame)
         at++;
     keys.insert(keys.begin() + static_cast<std::ptrdiff_t>(at), key);
+    return at;
 }
 
 }
@@ -122,6 +124,7 @@ EditOutcome apply_camera_key_edit(InteractionContext &ctx, const CameraKeyEdit &
 
     out.delta.kind = EditDeltaKind::CameraKey;
     out.delta.camera.frame = edit.frame;
+    out.delta.camera.index = at.empty() ? keys.size() : at[0];
     out.delta.camera.had_key = !at.empty();
     if (!at.empty()) {
         out.delta.camera.before = keys[at[0]];
@@ -136,7 +139,7 @@ EditOutcome apply_camera_key_edit(InteractionContext &ctx, const CameraKeyEdit &
         }
         keys[at[0]] = written;
     } else {
-        insert_in_frame_order(keys, written);
+        out.delta.camera.index = insert_in_frame_order(keys, written);
     }
     out.ok = true;
     out.changed = true;
@@ -166,7 +169,8 @@ bool apply_camera_key_restore(Scene &scene, const CameraKeyRestore &restore, std
         return true;
     }
     if (at.empty()) {
-        insert_in_frame_order(keys, restore.record);
+        const std::size_t landing = std::min(restore.index, keys.size());
+        keys.insert(keys.begin() + static_cast<std::ptrdiff_t>(landing), restore.record);
         return true;
     }
     keys[at[0]] = restore.record;

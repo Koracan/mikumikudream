@@ -83,12 +83,14 @@ struct PhysicsWorldRebuildNote {
 
 //   What one edit names: the model it writes in, the bone or the morph it names, and the frame its key lands on
 //   (key_frame < 0: the edit names no key). An edit that names neither a bone nor a morph can have changed anything
-//   in that model, so the world answers about it the conservative way.
+//   in that model, so the world answers about it the conservative way - except an edit of the scene's camera track,
+//   which names no model and moves no bone at all.
 struct PhysicsEditTouch {
     std::size_t model = 0;
     std::string bone;
     std::string morph;
     FrameIndex key_frame = -1;
+    bool scene_camera = false;
 };
 
 class PhysicsStepper {

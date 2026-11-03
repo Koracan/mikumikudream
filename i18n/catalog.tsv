@@ -419,6 +419,8 @@ time_view.filter_with_keys	en	With keys
 time_view.filter_with_keys	zh	有键的行
 time_view.frame_tooltip	en	Frame number: type a whole frame number and press Enter to move the cursor there
 time_view.frame_tooltip	zh	帧号：键入整数帧号并回车，把游标移到那里
+time_view.keys_tooltip	en	Click a diamond to select that one key and move the cursor onto its frame; the Delete key deletes exactly that key (a bone key, a morph key or a camera key) as one undo step
+time_view.keys_tooltip	zh	点菱形选中那一条键并把游标移到它那一帧；按 Delete 只删那一条键（骨键、形态键或镜头键），一次撤销
 time_view.no_session	en	No session: File -> New Project / Import PMX / VMD (the time view only reads the session; without one there are no rows and no keys)
 time_view.no_session	zh	没有会话：文件 → 新建工程 / 导入 PMX · VMD
 time_view.no_session_short	en	No session

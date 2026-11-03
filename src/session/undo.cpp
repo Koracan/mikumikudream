@@ -126,9 +126,10 @@ std::string camera_key_text_of(const CameraKeyframe &key) {
 }
 
 std::string camera_delta_text(const CameraKeyDelta &camera) {
-    return "delta[kind=camera_key,frame=" + std::to_string(static_cast<long long>(camera.frame)) +
-           ",had_key=" + bool_text(camera.had_key) + ",has_key=" + bool_text(camera.has_key) + ",before={" +
-           camera_key_text_of(camera.before) + "},after={" + camera_key_text_of(camera.after) + "}]";
+    return "delta[kind=camera_key,index=" + std::to_string(camera.index) +
+           ",frame=" + std::to_string(static_cast<long long>(camera.frame)) + ",had_key=" + bool_text(camera.had_key) +
+           ",has_key=" + bool_text(camera.has_key) + ",before={" + camera_key_text_of(camera.before) + "},after={" +
+           camera_key_text_of(camera.after) + "}]";
 }
 
 std::string edit_delta_text(const EditDelta &delta) {

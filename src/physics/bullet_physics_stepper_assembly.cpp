@@ -208,6 +208,9 @@ FrameIndex the_key_before(const ModelInstance &model, const std::string &bone, F
 
 bool BulletPhysicsStepper::Impl::the_edit_reaches_the_world(const Scene &scene, const PhysicsEditTouch &touch,
                                                             FrameIndex world_frame) const {
+    //   镜头轨不驱动任何一根骨：它改的是取景，物理世界一格都不读它。
+    if (touch.scene_camera)
+        return false;
     //   说不出自己点了什么的那一次编辑（装一份动作、换 profile、增删一份模型）按碰得到算。
     if (touch.bone.empty() && touch.morph.empty())
         return true;

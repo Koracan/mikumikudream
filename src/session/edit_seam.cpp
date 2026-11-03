@@ -1,6 +1,7 @@
 #include "session/edit_seam.h"
 #include "core/env.h"
 
+#include "eval/camera_key_edit.h"
 #include "eval/ik_constraint_graph.h"
 #include "eval/motion_edit.h"
 #include "eval/vmd_draft.h"
@@ -315,6 +316,39 @@ EditOutcome apply_morph_edit_request(TimelineSession &session, const MorphEditRe
         touch.model = request.model;
         touch.morph = request.morph;
         touch.key_frame = static_cast<FrameIndex>(request.frame);
+        session.note_the_edit(touch);
+    }
+    return outcome;
+}
+
+EditOutcome apply_camera_delete_request(TimelineSession &session, int frame) {
+    EditOutcome outcome;
+    outcome.attempted = true;
+    outcome.operator_name = kCameraKeyDeleteOperatorName;
+
+    Params params;
+    params["frame"] = std::to_string(frame);
+
+    InteractionContext ctx(session);
+    ctx.scene = &session.scene_for_write_back();
+    ctx.frame = static_cast<FrameIndex>(frame);
+    ctx.journal = &session.undo_stack();
+
+    outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
+    OperatorResult result;
+    std::string problem;
+    const CallStatus status = OperatorDoor::instance().call(outcome.operator_name, params, result, ctx, &problem);
+    outcome.status = status_text(status, result.ok);
+    outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
+    outcome.log = joined_log(result.log);
+    outcome.ok = (status == CallStatus::Ran && result.ok);
+    outcome.wrote_edit = outcome.ok && result.changed_edit_data;
+    outcome.changed = outcome.wrote_edit;
+    if (outcome.wrote_edit) {
+        //   镜头不驱动任何一根骨：这一笔碰不到物理世界，撤销重演时也一样。
+        PhysicsEditTouch touch;
+        touch.scene_camera = true;
+        touch.key_frame = static_cast<FrameIndex>(frame);
         session.note_the_edit(touch);
     }
     return outcome;
