@@ -29,6 +29,7 @@ extern const SessionDeclImpl kDeleteModelRow;
 extern const SessionDeclImpl kEditPoseRow;
 extern const SessionDeclImpl kEditMorphRow;
 extern const SessionDeclImpl kKeyposeRow;
+extern const SessionDeclImpl kCameraSetKeyRow;
 extern const SessionDeclImpl kSetControllerValueRow;
 extern const SessionDeclImpl kSetKeyCurveRow;
 extern const SessionDeclImpl kUndoRow;

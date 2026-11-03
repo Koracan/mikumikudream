@@ -116,7 +116,24 @@ std::string model_move_delta_text(const ModelMoveDelta &move) {
            ",to=" + std::to_string(move.to) + "]";
 }
 
+std::string camera_key_text_of(const CameraKeyframe &key) {
+    return "frame=" + std::to_string(static_cast<long long>(key.frame)) + ",look_at=(" + vec3_text(key.look_at) +
+           "),angle=(" + vec3_text(key.angle) + "),distance=" + number_text(key.distance) +
+           ",fov=" + std::to_string(key.fov) + ",perspective=" + bool_text(key.perspective) + ",ix=(" +
+           curve_text(key.ix) + "),iy=(" + curve_text(key.iy) + "),iz=(" + curve_text(key.iz) + "),irotation=(" +
+           curve_text(key.irotation) + "),idistance=(" + curve_text(key.idistance) + "),ifov=(" + curve_text(key.ifov) +
+           ")";
+}
+
+std::string camera_delta_text(const CameraKeyDelta &camera) {
+    return "delta[kind=camera_key,frame=" + std::to_string(static_cast<long long>(camera.frame)) +
+           ",had_key=" + bool_text(camera.had_key) + ",has_key=" + bool_text(camera.has_key) + ",before={" +
+           camera_key_text_of(camera.before) + "},after={" + camera_key_text_of(camera.after) + "}]";
+}
+
 std::string edit_delta_text(const EditDelta &delta) {
+    if (delta.kind == EditDeltaKind::CameraKey)
+        return camera_delta_text(delta.camera);
     if (delta.kind == EditDeltaKind::ModelAppend)
         return model_append_delta_text(delta.model_append);
     if (delta.kind == EditDeltaKind::ModelRemove)

@@ -681,6 +681,11 @@ class AppSession : public mmdm::Session {
     //   丢掉候选姿态：这一帧回到编辑数据那一份，一个键都不写、撤销栈不动。
     AppOutcome discard_candidate_pose(const std::string &action = std::string());
     AppOutcome keypose(const std::string &bone_name, int frame, const std::string &action = std::string());
+    //   回车落在场景相机上：答案里说的是这一条镜头键（整键六个数、替换还是新增、写它的是哪条算子）。
+    AppOutcome finish_the_camera_key(AppOutcome outcome, const GizmoOpResult &result, int frame);
+    //   场景镜头轨上的一条键：写它的是同一条算子（camera_set_key），回车走的是这条路。
+    AppOutcome camera_set_key(int frame, const Vec3 &look_at, const Vec3 &angle, float distance, float fov_degrees,
+                              bool perspective, const std::string &action = std::string());
     AppOutcome set_controller_value(const std::string &name, int frame, bool has_position, const Vec3 &position,
                                     bool has_rotation, const Vec4 &rotation, const ModelAddress &model = ModelAddress(),
                                     const std::string &action = std::string());

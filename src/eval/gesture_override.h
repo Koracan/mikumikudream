@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/scene.h"
+#include "eval/camera.h"
 #include "eval/math.h"
 
 #include <cstddef>
@@ -43,18 +44,32 @@ struct GestureOverrideMorph {
     bool holds() const { return !name.empty(); }
 };
 
+//   一条手势在场景相机上的候选取景：整台 MMD 相机（注视点、角度、距离、视场角、透视），与键同义。
+//   装配、拾取与叠加层读的是它盖在镜头轨上的那一份，所以画面上没有第二处相机。
+struct GestureOverrideCamera {
+    bool held = false;
+    CameraParameters camera;
+
+    bool holds() const { return held; }
+};
+
 //   一次拖拽动的是选中的那一组骨（或者那一个控制器）：每份一处键空间的候选值（同一个世界增量各按自己的父骨换算）。
 //   候选属于一个模型：两个模型的同号骨不是同一根骨，所以"这一份候选是谁的"由模型回答，求值与每一处读数都问这里。
+//   场景相机不走这一句：它不是任何一份模型的（一份场景一台，镜头轨属于场景），所以"这一份候选是谁的"这个问题
+//   它答的是"这份场景的"；读它的那一处问 camera_at()，不问 belongs_to。
 struct GestureOverride {
     std::size_t model = 0;
     std::vector<GestureOverrideBone> bones;
     std::vector<GestureOverrideController> controllers;
     std::vector<GestureOverrideMorph> morphs;
+    GestureOverrideCamera camera;
 
     //   The one place that answers "is this candidate this model's": the evaluator and every reading ask here.
     bool belongs_to(std::size_t which) const { return which == model; }
 
     bool holds() const {
+        if (camera.holds())
+            return true;
         for (const GestureOverrideBone &entry : bones) {
             if (entry.holds())
                 return true;
@@ -113,6 +128,10 @@ struct GestureOverride {
         }
         return nullptr;
     }
+
+    const GestureOverrideCamera *camera_at() const { return camera.held ? &camera : nullptr; }
+
+    void put_camera(const GestureOverrideCamera &entry) { camera = entry; }
 
     void put(const GestureOverrideBone &entry) {
         for (GestureOverrideBone &existing : bones) {

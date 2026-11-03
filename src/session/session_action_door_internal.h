@@ -62,6 +62,10 @@ struct SessionLibraryDoor {
     static AppOutcome keypose(AppSession &session, const std::string &bone_name, int frame) {
         return session.keypose(bone_name, frame);
     }
+    static AppOutcome camera_set_key(AppSession &session, int frame, const Vec3 &look_at, const Vec3 &angle,
+                                     float distance, float fov_degrees, bool perspective) {
+        return session.camera_set_key(frame, look_at, angle, distance, fov_degrees, perspective);
+    }
     static AppOutcome set_controller_value(AppSession &session, const std::string &name, int frame, bool has_position,
                                            const Vec3 &position, bool has_rotation, const Vec4 &rotation,
                                            const ModelAddress &model) {

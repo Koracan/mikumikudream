@@ -12,26 +12,17 @@ namespace session {
 const SessionCache::RowModelSlot *AppSession::the_row_model_slot() const {
     if (session_ == nullptr)
         return nullptr;
-    const Scene &scene = session_->scene();
-    std::vector<int> identities;
-    std::vector<long long> edit_versions;
-    identities.reserve(scene.models.size());
-    edit_versions.reserve(scene.models.size());
-    for (std::size_t index = 0; index < scene.models.size(); ++index) {
-        identities.push_back(scene.models[index].identity);
-        edit_versions.push_back(session_->edit_version_of(index));
-    }
     SessionCache::RowModelSlot &slot = cache_.row_model;
-    const bool holds = slot.holds && slot.session_generation == session_generation_ &&
-                       slot.model_identities == identities && slot.model_edit_versions == edit_versions;
+    const long long edit_version = session_->edit_version();
+    const bool holds =
+        slot.holds && slot.session_generation == session_generation_ && slot.edit_version == edit_version;
     if (holds)
         return &slot;
-    slot.rows = build_row_model(scene);
+    slot.rows = build_row_model(session_->scene());
     slot.holds = true;
     slot.version = ++cache_.row_model_cursor;
     slot.session_generation = session_generation_;
-    slot.model_identities = std::move(identities);
-    slot.model_edit_versions = std::move(edit_versions);
+    slot.edit_version = edit_version;
     return &slot;
 }
 

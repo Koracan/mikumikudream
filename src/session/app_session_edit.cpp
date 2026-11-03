@@ -418,7 +418,8 @@ AppOutcome AppSession::undo_or_redo(bool undo_direction, const std::string &acti
         return finish(std::move(outcome));
     }
     //   这一步可能让场景里的模型数变了（撤销一次追加）：当前模型那一格跟着落到这步之后还在的那一份上。
-    if (models_after != models_before || standing_before >= models_after)
+    //   一份模型都不剩时没有可站的那一份，于是也不去站：那一下会把选择（比如场景相机）顺手清掉。
+    if (models_after != models_before || (models_after != 0 && standing_before >= models_after))
         gizmo_.stand_on_the_model(step.landed_model);
     outcome.ok = true;
     outcome.status = "ok";
@@ -909,7 +910,9 @@ AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight
 
 AppOutcome AppSession::keypose(const std::string &bone_name, int frame, const std::string &action) {
     AppOutcome outcome = begin("keypose", action);
-    if (session_ == nullptr || session_->scene().models.empty()) {
+    //   场景相机不是任何一份模型的骨：它的键落在场景的镜头轨上，0 份模型的会话里照样写得成。
+    const bool the_camera_is_the_target = gizmo_.the_camera_is_the_write_target(bone_name);
+    if (session_ == nullptr || (session_->scene().models.empty() && !the_camera_is_the_target)) {
         outcome.status = "refused";
         outcome.message =
             "key pose: this scene holds no model - a key is written into one model's motion, and there is none here";
@@ -934,7 +937,7 @@ AppOutcome AppSession::keypose(const std::string &bone_name, int frame, const st
     //   候选姿态里握着形态权重时，回车写的就是它：形态不用先选一根骨（它的名字就是它的身份）。
     const std::size_t morphs_held = candidate_morph_names().size();
     const bool holds_morphs = morphs_held != 0;
-    if (name.empty() && !holds_morphs) {
+    if (name.empty() && !holds_morphs && !the_camera_is_the_target) {
         outcome.status = "refused";
         outcome.message =
             "key pose: NO BONE IS SELECTED YET - the selection IS the write target, so there is no bone to write the"
@@ -950,6 +953,8 @@ AppOutcome AppSession::keypose(const std::string &bone_name, int frame, const st
     op.edit_frame = target;
     const GizmoOpResult result = gizmo_.run_op(op, 0, ViewportSite());
     fill_edit(&outcome, result);
+    if (the_camera_is_the_target)
+        return finish_the_camera_key(outcome, result, target);
     const std::string what = name.empty() ? std::string("the selected group") : ("bone '" + name + "'");
     if (!result.ok) {
         outcome.status = "refused";
@@ -980,6 +985,93 @@ AppOutcome AppSession::keypose(const std::string &bone_name, int frame, const st
                                        " (identical => the frame you saw was not changed by this key write)")) +
                       "; undo stack depth " + std::to_string(session_->undo_depth()) + " / cursor " +
                       std::to_string(session_->undo_cursor()) + ")";
+    return finish(std::move(outcome));
+}
+
+AppOutcome AppSession::camera_set_key(int frame, const Vec3 &look_at, const Vec3 &angle, float distance,
+                                      float fov_degrees, bool perspective, const std::string &action) {
+    AppOutcome outcome = begin("camera_set_key", action);
+    if (session_ == nullptr) {
+        outcome.status = "refused";
+        outcome.message =
+            "write a camera key: there is no session yet - the camera track belongs to the scene, and there is none";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    if (playing_) {
+        outcome.status = "refused";
+        outcome.message =
+            "write a camera key: the PLAYBACK is RUNNING - the frame a key would land on is whichever frame the"
+            " playback has walked to by then, so it is not the frame you picked (stop the playback first); NOTHING"
+            " was written and the undo stack did not move";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    CameraKeyRequest request;
+    request.frame = frame;
+    request.look_at = look_at;
+    request.angle = angle;
+    request.distance = distance;
+    request.fov_degrees = fov_degrees;
+    request.perspective = perspective;
+    const EditOutcome written = apply_camera_key_request(*session_, request);
+    const MotionRange range = session_->refresh_after_edit(0, written.wrote_edit);
+    const std::string note = reevaluate_at_the_live_frame();
+    outcome.edit_attempted = written.attempted;
+    outcome.edit_ok = written.ok;
+    outcome.edit_wrote = written.wrote_edit;
+    outcome.edit_frame = frame;
+    outcome.edit_operator = written.operator_name;
+    outcome.edit_status = written.status;
+    outcome.edit_problem = written.problem;
+    if (!written.ok) {
+        outcome.status = "refused";
+        outcome.message = "write a camera key at frame " + std::to_string(frame) + " was refused:" + written.problem;
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.message =
+        "write a camera key: frame " + std::to_string(frame) + " of the scene's own track " +
+        (written.wrote_edit
+             ? "holds one camera key (look-at (" + vec3_text(look_at) + "), angle (" + vec3_text(angle) +
+                   "), distance " + number_text(distance) + ", field of view " + number_text(fov_degrees) +
+                   " degrees rounded to whole degrees, perspective " + (perspective ? "on" : "off") + ")"
+             : std::string("already carried exactly this key (nothing was written)")) +
+        " (through the operator '" + written.operator_name + "' of the write-back seam: status=" + written.status +
+        ", wrote_edit=" + (written.wrote_edit ? "1" : "0") + ") - one key, one undo entry (undo stack depth " +
+        std::to_string(session_->undo_depth()) + " / cursor " + std::to_string(session_->undo_cursor()) +
+        ", live range " + std::to_string(range.timeline_end_before) + " -> " +
+        std::to_string(range.timeline_end_after) + ")" + note;
+    return finish(std::move(outcome));
+}
+
+AppOutcome AppSession::finish_the_camera_key(AppOutcome outcome, const GizmoOpResult &result, int frame) {
+    if (!result.ok) {
+        outcome.status = "refused";
+        outcome.message =
+            "key pose (the scene camera, frame " + std::to_string(frame) + ") was refused:" + result.error;
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.edit_bone.clear();
+    outcome.edit_bone_index = -1;
+    outcome.edit_frame = frame;
+    outcome.edit_operator = result.edit.operator_name;
+    outcome.edit_status = result.edit.status;
+    outcome.message =
+        "key pose: frame " + std::to_string(frame) + " wrote one camera key of the scene's own track (look-at (" +
+        vec3_text(result.camera.look_at) + "), angle (" + vec3_text(result.camera.angle) + "), distance " +
+        number_text(result.camera.distance) + ", field of view " + number_text(result.camera.fov_degrees) +
+        " degrees, perspective " + (result.camera.perspective ? "on" : "off") +
+        ") in one transaction (one undo entry; through the operator '" + result.edit.operator_name +
+        "' of the write-back seam: status=" + result.edit.status +
+        ", wrote_edit=" + (result.edit.wrote_edit ? "1" : "0") +
+        (result.edit.wrote_edit ? "" : " (this frame already carried exactly this key)") + "; undo stack depth " +
+        std::to_string(session_->undo_depth()) + " / cursor " + std::to_string(session_->undo_cursor()) + ")";
     return finish(std::move(outcome));
 }
 
@@ -1031,7 +1123,11 @@ AppOutcome AppSession::note_gizmo_outcome(const GizmoOpResult &result, const std
     }
     outcome.ok = true;
     outcome.status = "ok";
-    if ((result.kind == "move" || result.kind == "release") && result.moved_bones > 0) {
+    if ((result.kind == "move" || result.kind == "release") && result.moved_camera) {
+        outcome.product_summary = "this drag " + std::string(result.kind == "move" ? "moves " : "moved ") +
+                                  "the scene camera (look-at (" + vec3_text(result.camera.look_at) + "), angle (" +
+                                  vec3_text(result.camera.angle) + "))";
+    } else if ((result.kind == "move" || result.kind == "release") && result.moved_bones > 0) {
         outcome.product_summary = "this drag " + std::string(result.kind == "move" ? "moves " : "moved ") +
                                   std::to_string(result.moved_bones) + (result.moved_bones == 1 ? " bone" : " bones");
     }
@@ -1050,6 +1146,13 @@ AppOutcome AppSession::note_gizmo_outcome(const GizmoOpResult &result, const std
     } else if (result.kind == "cancel") {
         what = "the candidate pose was dropped: nothing was written, and the picture is back on the pose the keys put"
                " there";
+    } else if (result.kind == "release" && result.moved_camera) {
+        at = " at " + where;
+        what = "the drag of the scene camera ended and wrote nothing (the candidate framing - look-at (" +
+               vec3_text(result.camera.look_at) + "), angle (" + vec3_text(result.camera.angle) + "), distance " +
+               number_text(result.camera.distance) +
+               " - is held: Return writes it into one camera"
+               " key of this frame, Esc drops it)";
     } else if (result.kind == "release") {
         at = " at " + where;
         const std::vector<std::string> candidates = candidate_bone_names();
@@ -1058,6 +1161,10 @@ AppOutcome AppSession::note_gizmo_outcome(const GizmoOpResult &result, const std
                                    : (" (the candidate pose of " + std::to_string(candidates.size()) +
                                       (candidates.size() == 1 ? " bone" : " bones") +
                                       " is held: Return writes it into a key, Esc drops it)"));
+    } else if (result.kind == "grab" && result.moved_camera) {
+        at = " at " + where;
+        what = "a modal drag was started on the scene camera (the whole framing follows the pointer; Return writes"
+               " it into one camera key of this frame, Esc drops it)";
     } else if (result.kind == "grab") {
         at = " at " + where;
         what = "a modal drag was started on bone #" + std::to_string(result.bone) + " " + quote(result.bone_name) +

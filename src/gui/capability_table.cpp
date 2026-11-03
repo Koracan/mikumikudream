@@ -30,7 +30,11 @@ const std::vector<CapabilityRow> &capability_table() {
         {"file.export_baked_vmd", "export_baked_vmd", CapabilityTrigger::MenuRow, "mmdm_action_export_baked_vmd",
          "the File menu's export row bakes the motion of the current model into a VMD: export_baked_vmd names that one model, the product carries no camera key (the scene's track has its own door), and the file it writes is the one the command line writes byte for byte"},
         {"edit.keypose", "keypose", CapabilityTrigger::MenuRow, "mmdm_action_keypose",
-         "the Edit menu's key row writes the pose the window is showing into a key at the frame it is showing: keypose takes the bone and the frame and writes that pose as a key"},
+         "the Edit menu's key row writes what the selection holds at the frame the window is showing into a key:"
+         " keypose takes the bone and the frame and writes that pose as a key, and with the scene camera selected the"
+         " same Return lands one camera key of the scene's own track through camera_set_key (the whole key: look-at,"
+         " angle, distance, field of view, perspective; a key at that frame is replaced whole, the six curves are"
+         " VMD's linear ones, and one Return is one undo entry)"},
         {"edit.undo", "undo", CapabilityTrigger::MenuRow, "mmdm_action_undo",
          "the Edit menu's undo row steps the session's undo stack back one step: undo steps that same stack back one step"},
         {"edit.redo", "redo", CapabilityTrigger::MenuRow, "mmdm_action_redo",
@@ -39,8 +43,8 @@ const std::vector<CapabilityRow> &capability_table() {
          "control+z and control+shift+z reach the undo and redo rows through the keymap this window reads, and an empty stack is answered by name instead of silently: the key entry runs that same row"},
         {"edit.build_controllers", "build_controllers", CapabilityTrigger::MenuRow, "mmdm_action_build_controllers",
          "the Edit menu's generate-controllers row builds the IK controllers of the current model's arms and puts their constraints into the session, so the grab-a-controller gesture has a chain to drive: build_controllers is that step, and it refuses by name while the graph this session holds is not the one this action produces"},
-        {"structure.row",
-         "select_row", CapabilityTrigger::InputOperator, "structure_row", "clicking a bone, morph or model row in the structure view selects what that row stands for: select_row takes the row's identity (not its visible position) and runs the same session selection, so a fold, a filter or a scroll cannot change which row a click lands on; a row of another model first makes that model the current one (a plain click switches and then selects, a model row just switches), while Ctrl and Shift across models are refused by name and move neither the selection nor the current model"},
+        {"structure.row", "select_row", CapabilityTrigger::InputOperator, "structure_row",
+         "clicking a bone, morph or model row in the structure view selects what that row stands for: select_row takes the row's identity (not its visible position) and runs the same session selection, so a fold, a filter or a scroll cannot change which row a click lands on; a row of another model first makes that model the current one (a plain click switches and then selects, a model row just switches), while Ctrl and Shift across models are refused by name and move neither the selection nor the current model"},
         {"structure.group_row", "structure_row", CapabilityTrigger::InputOperator, "structure_row",
          "clicking a group row in the structure view only expands or collapses it and leaves the selection alone: folding is the widget's own business and this one entry is the whole step"},
         {"structure.delete_key", "structure_key", CapabilityTrigger::InputOperator, "structure_key",
@@ -65,7 +69,8 @@ const std::vector<CapabilityRow> &capability_table() {
          "dragging a translate or rotate handle onto a bone writes that bone's transform at that frame: the drag is input, and the write it produces on release is motion_set_key"},
         {"viewport.grab_handle", "ik_takeover", CapabilityTrigger::InputOperator, "gizmo_mouse",
          "dragging a grab handle on a controller keys that controller at that frame - that key is the whole record of 'this frame is IK driven', and ik_takeover is the operator that makes sure it exists"},
-        {"properties.pose_field", "edit_pose", CapabilityTrigger::InputOperator, "properties_field", "typing into a pose field of the properties panel previews that one component of the selected bone through the same gesture override a drag holds, and the commit writes exactly one key: edit_pose takes the component and the value and sets it"},
+        {"properties.pose_field", "edit_pose",
+         CapabilityTrigger::InputOperator, "properties_field", "typing into a pose field of the properties panel previews that one component of the selected bone through the same gesture override a drag holds, and the commit writes exactly one key: edit_pose takes the component and the value and sets it"},
         {"view.orbit_camera", "move_view", CapabilityTrigger::InputOperator, "view_mouse",
          "dragging with the middle button over the viewport turns the editor camera around its pivot: move_view takes the orbit gesture and the pixel delta that drag produced"},
         {"view.pan_camera", "move_view", CapabilityTrigger::InputOperator, "view_mouse",

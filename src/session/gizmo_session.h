@@ -213,6 +213,10 @@ struct GizmoOpResult {
     std::string ik_pose_sha256;
     //   「这一帧由 IK 驱动」= 这一份动作里由控制器键驱动的帧数。
     std::size_t ik_driven_frames = 0;
+    //   这一下手势动的是场景相机（不是骨）：候选的取景在这几格，写键那一下写的就是它。
+    bool moved_camera = false;
+    CameraParameters camera;
+    bool camera_replaced = false;
     //   这一次 op 生成的控制器（名字）与图里那几条约束：'controllers' 那一条自己报的那一份。
     std::size_t controllers_built = 0;
     std::size_t ik_graph_constraints = 0;
@@ -424,6 +428,8 @@ class GizmoSession {
     void select_morph(const std::string &name, SelectMode mode);
     //   结构视图里点镜头那一行：选中的是场景相机自己（骨、控制器与形态都不再兼任）。
     void select_camera(SelectMode mode);
+    //   回车写的目标是不是场景相机：它自己站在选择里、没有别的在兼任、也没有点名一根骨。
+    bool the_camera_is_the_write_target(const std::string &named_bone) const;
     std::string selected_bone_name() const;
     const GizmoTransform &transform() const { return transform_; }
     //   当前模型就是选择里那一格：它的下标只从这里读，越界由读者点名拒绝，不读成 0。
@@ -481,6 +487,13 @@ class GizmoSession {
     bool controller_position(const std::string &name, Vec3 *out) const;
     //   回车落在控制器上：一条控制器键、一次事务（ControllerKeys），链上的骨一个键都不写。
     GizmoOpResult key_the_controller(const GizmoOp &op, GizmoOpResult &result);
+    //   回车落在场景相机上：一条镜头键、一条事务（CameraKey），写的整键走同一道写回缝的那一条算子。
+    GizmoOpResult key_the_camera(const GizmoOp &op);
+    //   抓相机那一条拖拽：支点是它的注视点，g 写注视点、r 写角度（眼绕自己的注视点转），距离与视场角不动。
+    bool begin_camera_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOpResult *result);
+    bool the_camera_drag_moved(const GizmoDragOutcome &outcome, GizmoOpResult &result);
+    //   这一帧的取景：键与候选只有这一处答案（TimelineSession::scene_camera_only）。
+    CameraParameters the_framing_now() const;
     void fill_ik_fields(GizmoOpResult &result) const;
     GizmoOpResult run_controllers_op(const GizmoOp &op, int index);
     //   父骨在该帧的世界旋转（根骨的父链就是模型实例变换）：键空间那一份换算读它。
@@ -539,6 +552,9 @@ class GizmoSession {
     std::size_t drag_main_ = 0;
     DragController drag_controller_;
     bool drags_a_controller_ = false;
+    //   抓相机那一条拖拽的起点（按下那一刻这一帧的取景）：整条手势都从它算起。
+    bool drags_the_camera_ = false;
+    CameraParameters camera_drag_start_;
     GizmoTransform gesture_controller_value_;
     //   最近一帧的候选姿态（每根骨一份键空间的值）：松手那一拍原样报出去，不重算第二次。
     std::vector<GizmoBoneKey> gesture_group_;

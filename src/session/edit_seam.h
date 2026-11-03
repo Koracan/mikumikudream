@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/scene.h"
+#include "eval/camera_edit.h"
 #include "session/gizmo.h"
 #include "operators/interaction_context.h"
 
@@ -81,6 +82,19 @@ struct MorphEditRequest {
     std::string morph;
     float weight = 0.0f;
 };
+
+//   场景镜头轨上的一条键：与骨键、形态键同一个形状（哪一帧、哪六个数），走同一道写回缝的那一条算子。
+//   它没有模型维度 —— 镜头轨属于场景。
+struct CameraKeyRequest {
+    int frame = 0;
+    Vec3 look_at;
+    Vec3 angle;
+    float distance = 0.0f;
+    float fov_degrees = 30.0f;
+    bool perspective = true;
+};
+
+EditOutcome apply_camera_key_request(TimelineSession &session, const CameraKeyRequest &request);
 
 constexpr const char *kTakeoverOperatorName = "ik_takeover";
 

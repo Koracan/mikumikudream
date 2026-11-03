@@ -329,6 +329,27 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model
                 out.ok = true;
             continue;
         }
+        if (delta.kind == EditDeltaKind::CameraKey) {
+            const CameraKeyDelta &camera = delta.camera;
+            CameraKeyRestore restore;
+            restore.frame = camera.frame;
+            restore.record_present = undo_direction ? camera.had_key : camera.has_key;
+            restore.record = undo_direction ? camera.before : camera.after;
+            std::string restore_error;
+            if (!apply_camera_key_restore(scene_for_write_back(), restore, restore_error)) {
+                out.restore_problem = restore_error;
+                out.problem = std::string("undo stack: ") + action + " was refused while restoring the " +
+                              std::to_string(step + 1) + "/" + std::to_string(count) + "-th delta (a camera key) (" +
+                              restore_error +
+                              "). The cursor does NOT move (this step did not happen); the ones already applied"
+                              " stay in the data truthfully";
+                break;
+            }
+            note_edit_data_may_have_changed();
+            if (step + 1 == count)
+                out.ok = true;
+            continue;
+        }
         if (delta.kind != EditDeltaKind::BoneKey) {
             out.problem =
                 std::string("undo stack: one delta in this transaction has a kind with no restore path (kind=") +
