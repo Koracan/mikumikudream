@@ -9,6 +9,10 @@
    时间轴游标都跟着这一次编辑。
 二，一条写调用自己不装配、不交接：它自己那一行仍带着上一步手里那一张（同一个帧、同一份身份、同一份
    摘要），而被驳回的调用连这一张都不许动。这一面拦的是"调用替人取画面"那条路回来。
+三、一条读数为它的答案装配之后，控件仍要拿到那一张：写调用 → 视口批次摘要那条读数（它为答案装了一张，
+   控件没有收到它）→ 点名 flush，控件手里那一批必须换成此刻这一版。"手里这一张"只指控件收到的那一张，
+   那一格记账跟着交接走；记在装配那一刻，flush 那一拍就判"手里已经是这一版"而整拍跳过交接，画面便停在
+   这次读数之前那一批（把这个记账挪回装配处，这一条红：控件手里仍是读数之前那一批）。
 
 flush 自己会跑一遍事件循环，版式可能在这一次里再排一格，于是它自己那一行 [PIXELS] 的 matched 会是 0、
 aspect 与控件此刻那一对不等。所以要点 name 一张画面就在同一处点名两条 flush：第一条把版式跑完、第二条
@@ -514,6 +518,14 @@ SCRUB = the_door_script(FIXTURE_MODEL, FIXTURE_MOTION)
 for _frame in (5, 9, 0):
     SCRUB.write("frame_%d" % _frame, call("set_frame", frame=_frame))
 
+#   一条读数为它的答案装配了一张，而控件没有收到它：写调用（世界走到第 5 帧）→ 视口批次摘要那条读数
+#   （它为答案装了一张）→ 点名 flush。控件手里那一批必须换成这一张 —— "手里这一张"只指控件收到的那一张，
+#   记账跟着交接走；记在装配那一刻，flush 那一拍就会判"手里已经是这一版"而整拍跳过交接。
+READING = the_door_script(FIXTURE_MODEL, FIXTURE_MOTION)
+READING.step("frame_5", call("set_frame", frame=5))
+READING.step("batch_digest", call("content_digest", scope="viewport_batch"))
+READING.step("picture_after_the_reading", call("flush"))
+
 #   真窗口那一趟：一条写调用之后点名一张画面，账在那之后读。两条臂读同一趟（同一串调用因此仍只起一次窗口）。
 WINDOWS = the_door_script(FIXTURE_MODEL, FIXTURE_MOTION)
 WINDOWS.write("frame_5", call("set_frame", frame=5))
@@ -813,6 +825,56 @@ class EditReassemblyTest(ProbeCase):
         self.assertEqual(edited["conclusion_frame"], undone["conclusion_frame"],
                          "after the edit the frame number must not drift (the same frame recomputed):\n%s"
                          % undone["raw"])
+
+
+class ReadingForItsAnswerTest(ProbeCase):
+    """一条读数为它的答案装配之后，控件仍要拿到那一张。
+
+    这条读数（视口批次摘要）为它的答案装配了一张：会话手里那一张换成了写调用之后那一版，而控件手里仍是
+    上一次交接来的那一批 —— 读数不交接。随后点名的那一条 flush 换批，控件拿到的必须是此刻这一版：
+    "手里这一张"只指控件收到的那一张，那一格记账跟着交接走，不跟着装配走。
+    """
+
+    def test_a_reading_assembles_for_its_answer_and_the_widget_still_gets_that_picture(self):
+        proc = run_probe(*READING.ops)
+        blob = text_of(proc)
+        self.assertEqual(proc.returncode, 0, blob)
+        before = viewports(proc).get(READING.previous_picture("batch_digest"))
+        reading = viewports(proc).get(READING.where["batch_digest"])
+        picture = viewports(proc).get(READING.where["picture_after_the_reading"])
+        for label, row in (("the picture before the reading", before), ("the reading", reading),
+                           ("the flush after it", picture)):
+            self.assertIsNotNone(row, "the probe printed no [VIEWPORT] line for %s:\n%s" % (label, blob))
+            self.assertRegex(batch_of(row), "^%s$" % HEX64,
+                             "the %s carries no content digest of its own:\n%s" % (label, row["raw"]))
+        #   这条读数真的装了，而且它没有把这一张交给控件（交出去的是那条点名 flush 的事）。
+        self.assertNotEqual(batch_of(reading), batch_of(before),
+                            "this reading assembled nothing: the session's picture is still the one from before it"
+                            " (%s), so 'the reading did not take the picture in hand' would be empty\nbefore: %s\n"
+                            "now: %s" % (batch_of(before), before["raw"], reading["raw"]))
+        self.assertEqual(reading["scene_upload"], before["scene_upload"],
+                         "the reading handed its picture to the widget: a reading answers a batch, and the picture"
+                         " in the widget's hands changes on a hand-over only\nbefore: %s\nnow: %s"
+                         % (before["raw"], reading["raw"]))
+        #   点名 flush 之后控件拿到的就是此刻这一版，而不是这次读数之前那一批。
+        problems = []
+        if picture["scene_upload"] == "-":
+            problems.append("after the flush this window named, the widget holds no picture at all")
+        if picture["scene_upload"] == before["scene_upload"]:
+            problems.append("after the flush the widget still holds the batch from before the reading (%s): the"
+                            " picture the reading assembled never reached it" % (before["scene_upload"],))
+        if picture["scene_upload"] != picture["conclusion_upload"]:
+            problems.append("after the flush the widget holds %s while the batch this session assembled is %s: the"
+                            " beat took 'the picture is the one already in hand' for an answer and skipped the"
+                            " hand-over whole (a picture assembled for a reading is not in the widget's hands)"
+                            % (picture["scene_upload"], picture["conclusion_upload"]))
+        if batch_of(picture) in ("-", batch_of(before)):
+            problems.append("the batch the widget holds after the flush carries no content digest of its own (%s,"
+                            " against %s before the reading)" % (batch_of(picture), batch_of(before)))
+        if picture["conclusion_frame"] != picture["session_frame"]:
+            problems.append("the picture the widget holds is frame %s while the session stands on frame %s"
+                            % (picture["conclusion_frame"], picture["session_frame"]))
+        self.assertEqual(problems, [], "\n".join(problems) + "\n" + picture["raw"])
 
 
 class FailurePathTest(ProbeCase):
