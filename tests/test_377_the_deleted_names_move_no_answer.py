@@ -4,8 +4,9 @@
 #   WINDOW_COLD_START_BUDGETS 里有一笔预算。
 """产品不再读那几条注入：把它们的名字放进环境里，一扇窗口的答案一格都不动。
 
-一条窗口进程，五个调用（set_frame / add_model / open_motion / set_frame / select_bone），启动时环境里带
-着五条已经删掉的名字（同步那一半、0x0 视口、控件像素、没有模型时的空名字、关窗那一问）。判两件事：
+一条窗口进程，五个调用（set_frame / add_model / open_motion / set_frame / select_bone），每一条之后点名一张
+画面（探针不踢拍：要画面的人在脚本里点名 flush），启动时环境里带着五条已经删掉的名字（同步那一半、0x0
+视口、控件像素、没有模型时的空名字、关窗那一问）。判两件事：
 
 一、那几条名字在这一跑里什么都没动：每一步之后 [PROPS] / [TIME-VIEW] / [PIXELS] 那三格 matched 都是 1
    （控件那一侧与状态那一侧是同一个答案、装配是按控件自己那一对像素装出来的），0 份模型那一块属性面板的
@@ -52,12 +53,35 @@ DELETED_NAMES = {
     "MMDM_QUIT_PROMPT": "off",
 }
 
-SCRIPT = ("import mmdm\n"
-          "mmdm.invoke_operator('set_frame', frame=0)\n"
-          "mmdm.invoke_operator('add_model', path=%r)\n"
-          "mmdm.invoke_operator('open_motion', path=%r)\n"
-          "mmdm.invoke_operator('set_frame', frame=%d)\n"
-          "mmdm.invoke_operator('select_bone', index=%d)\n" % (MODEL, MOTION, FAR_FRAME, SELECTED_BONE))
+THE_FLUSH = "mmdm.invoke_operator('flush')"
+
+#   这一跑的五条调用，与每一条之后点名的那一张画面：探针不踢拍，要画面的人在脚本里点名 flush，于是
+#   "这一步之后画面是这一步的样子"是一条写调用加一次 flush 之后的事。版式在那一次 flush 里头还会再排
+#   一轮：选骨把属性面板那一块换掉，控件那一对像素就在这一次 flush 里变宽，而这一次装配是照变宽之前那一
+#   对装的（matched=0 说的是这件事，不是控件与状态给了两个答案）。所以那一处点名两次：第一次排的是版式
+#   （AT["settle"]），第二次装的才是控件此刻那一对；判据只判第二次起的每一步。
+THE_CALLS = (
+    ("frame", "mmdm.invoke_operator('set_frame', frame=0)"),
+    ("add_model", "mmdm.invoke_operator('add_model', path=%r)" % MODEL),
+    ("open_motion", "mmdm.invoke_operator('open_motion', path=%r)" % MOTION),
+    ("far_frame", "mmdm.invoke_operator('set_frame', frame=%d)" % FAR_FRAME),
+    ("select_bone", "mmdm.invoke_operator('select_bone', index=%d)" % SELECTED_BONE),
+)
+LAYOUT_SHIFTS = ("select_bone",)
+
+#   第一条 flush 点名的是开场那一张（空工程自己那一帧）：在那之前手里一张画面都还没有。
+SCRIPT_LINES = [THE_FLUSH]
+AT = {}
+for _name, _call in THE_CALLS:
+    AT[_name] = len(SCRIPT_LINES)
+    SCRIPT_LINES.append(_call)
+    if _name in LAYOUT_SHIFTS:
+        AT["settle"] = len(SCRIPT_LINES)
+        SCRIPT_LINES.append(THE_FLUSH)
+    AT[_name + "_picture"] = len(SCRIPT_LINES)
+    SCRIPT_LINES.append(THE_FLUSH)
+SETTLE = AT["settle"]
+SCRIPT = "import mmdm\n" + "".join(line + "\n" for line in SCRIPT_LINES)
 
 PROPS = re.compile(r"^\[PROPS\] window op (?P<index>\d+) bone=-?\d+ name='.*?' frame=-?\d+ has_bone=[01]"
                    r" fields=\d+ matched=(?P<matched>[01]) ")
@@ -155,8 +179,13 @@ class TheDeletedNamesMoveNoAnswerTest(unittest.TestCase):
         cls.cells = matched_cells(cls.proc.stdout)
         cls.worlds = the_two_worlds(cls.blocks)
 
+    def judged(self):
+        """判的是每一步那三格，去掉排版式的那一次 flush：那一格 matched 说的是"版式在 flush 里头又排了一
+        轮"，不是控件与状态给了两个答案（见 THE_CALLS 上面那一段）。"""
+        return [cell for cell in self.cells if cell[1] != SETTLE]
+
     def test_every_matched_cell_and_every_properties_cell_says_the_session(self):
-        problems = matched_problems(self.cells) + cell_problems(self.worlds, self.rows)
+        problems = matched_problems(self.judged()) + cell_problems(self.worlds, self.rows)
         self.assertEqual(problems, [], "\n".join(problems))
         steps = sorted(set(index for _name, index, _matched in self.cells))
         self.assertEqual(steps, list(range(len(SCRIPT.splitlines()) - 1)),
@@ -166,18 +195,20 @@ class TheDeletedNamesMoveNoAnswerTest(unittest.TestCase):
             read = sorted(index for kind, index, _matched in self.cells if kind == name)
             self.assertEqual(len(read), len(steps), "[%s] was not read after every call (%r / %r)"
                              % (name, read, steps))
-        print("[T377] %d matched cell(s), %d properties cell(s) over %d call(s) with %r set"
-              % (len(self.cells), sum(len(state_lines(text)) for _label, text in self.worlds), len(steps),
-                 sorted(DELETED_NAMES)))
+        settle = [cell for cell in self.cells if cell[1] == SETTLE]
+        print("[T377] %d matched cell(s) judged, %d left to the layout round (op %d: %r), %d properties cell(s)"
+              " over %d call(s) with %r set"
+              % (len(self.judged()), len(self.cells) - len(self.judged()), SETTLE, settle,
+                 sum(len(state_lines(text)) for _label, text in self.worlds), len(steps), sorted(DELETED_NAMES)))
         self.assertEqual(named_problems(self.blob), [],
                          "the product still names one of those switches:\n%s" % "\n".join(named_problems(self.blob)))
 
     def test_an_answer_left_behind_goes_red_and_names_the_cell(self):
-        self.assertEqual(matched_problems(self.cells), [], "the arm this counter-proof doctors is red to begin"
-                                                           " with")
-        doctored = left_behind(self.cells)
-        self.assertNotEqual(doctored, self.cells, "the doctored reading is the very same reading: nothing was"
-                                                  " filled wrong")
+        self.assertEqual(matched_problems(self.judged()), [], "the arm this counter-proof doctors is red to begin"
+                                                              " with")
+        doctored = left_behind(self.judged())
+        self.assertNotEqual(doctored, self.judged(), "the doctored reading is the very same reading: nothing was"
+                                                     " filled wrong")
         problems = matched_problems(doctored)
         self.assertTrue(problems, "a widget side left on the step before went green: %r" % (doctored,))
         named = "\n".join(problems)
