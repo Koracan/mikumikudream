@@ -10,10 +10,7 @@ namespace mmdm::gui {
 
 std::string MainWindow::live_widgets_json() const {
     std::string out = "{";
-    out += json::quote("beat_handovers") + ":" + json::integer(static_cast<long long>(beat_handovers_)) + "," +
-           json::quote("geometry_handovers") + ":" + json::integer(static_cast<long long>(geometry_handovers_));
-    out += "," + json::quote("beat_clock") + ":{" + json::quote("beat_count") + ":" + json::integer(beat_count()) +
-           "," + json::quote("schedule_lag_ms") + ":" + json::integer(schedule_lag_ms()) + "}";
+    out += json::quote("refreshes") + ":" + json::integer(static_cast<long long>(the_widget_refreshes_));
     out += "," + json::quote("time_view") + ":";
     if (time_view_ == nullptr) {
         out += "null";

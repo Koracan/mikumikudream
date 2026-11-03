@@ -27,6 +27,7 @@ from switch_reset_support import (CURRENT_STATE,
                                NAMED_START,
                                REAL_TIME,
                                START_FRAME_CELL,
+                               WALK,
                                WORLD_START,
                                cell_line_fields,
                                entry_arm,
@@ -35,6 +36,14 @@ from switch_reset_support import (CURRENT_STATE,
                                problems_named,
                                the_from_the_start_arm,
                                the_real_time_world_seeded_at_start_arm)
+
+WALK_PREFIX = "WALK "
+
+
+def the_walked_frames(blob):
+    """这一跑走过的帧号（每一帧一条 WALK 行）：走没走过由它自己说的那一行答，不由时长或运气答。"""
+    return [fields(line[len(WALK_PREFIX):]).get("frame") for line in (blob or "").splitlines()
+            if line.startswith(WALK_PREFIX)]
 
 def start_frame_hint_problems(label, blob, cell, named_start):
     problems = []
@@ -91,6 +100,17 @@ class TheStartFrameInTheRealTimePreviewTest(unittest.TestCase):
         self.assertEqual(cell.get("preview"), REAL_TIME, self.real_time_named["blob"])
         self.assertEqual(cell.get("start"), str(NAMED_START), self.real_time_named["blob"])
         self.assertEqual(cell.get("frame"), str(NAMED_START), self.real_time_named["blob"])
+        #   走路的那一臂是导出预览这一臂（实时预览那一臂开在命名帧上、不走路）：走过没走过由它自己印的
+        #   那几行说，于是"从起点帧开始的那份世界"这句话下面真的有三帧画面，不是开场那一拍。
+        walked = the_walked_frames(self.from_the_start["blob"])
+        self.assertEqual(walked, [str(frame) for frame in WALK],
+                         "the arm did not walk the frames it says it walks (%r): its readings would be those of"
+                         " the opening alone" % (walked,))
+        previews = [fields(line[len(WALK_PREFIX):]).get("preview") for line in self.from_the_start["blob"].splitlines()
+                    if line.startswith(WALK_PREFIX)]
+        self.assertEqual(set(previews), {EXPORT},
+                         "the walk ran in %r, not in the export preview: the frames it walked are not the ones this"
+                         " arm reads" % (previews,))
 
     def test_the_hint_arms_turn_that_criterion_red_when_they_are_swapped(self):
         control = start_frame_hint_problems("the real-time arm with a named start frame",

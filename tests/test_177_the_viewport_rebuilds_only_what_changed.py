@@ -64,9 +64,15 @@ def cell_problems(cells, expected):
 class TheViewportRebuildsOnlyWhatChangedTest(unittest.TestCase):
     """上传账自己报的那几格：没变的那三族不重建、不重传；顶点流在批次身份变了的那一拍才重传。"""
 
-    OPS = [call(operator, **params) for operator, params in door(FIXTURE_MODEL, FIXTURE_MOTION)] + [
-        call("set_frame", frame=5), call("viewport_ledger")]
-    LEDGER_OP = 4
+    #   探针不踢拍：每一条改会话的调用后面跟一条 flush 点名一张画面（老的那一脚现在写在脚本里），
+    #   上传账读的就是换帧那一步之后的那一张。
+    _WRITES = [call(operator, **params) for operator, params in door(FIXTURE_MODEL, FIXTURE_MOTION)]
+    _WRITES += [call("set_frame", frame=5)]
+    OPS = []
+    for _op in _WRITES:
+        OPS += [_op, call("flush")]
+    LEDGER_OP = len(OPS)
+    OPS.append(call("viewport_ledger"))
 
     @classmethod
     def setUpClass(cls):

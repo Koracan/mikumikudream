@@ -131,6 +131,11 @@ class TheDocumentedExamplesRunOnTheLiveSessionTest(unittest.TestCase):
         answer = cls.run_script(door_script(FIXTURE_MODEL, FIXTURE_MOTION))
         if answer.get("status") != "ok":
             raise AssertionError("the door did not open: %s" % fold(json.dumps(answer)))
+        #   读画面那条读数答的是手里那一张：先在门里装配一张（视口批次摘要那条读数点名装配）。
+        assembled = cls.run_script("mmdm.invoke_operator('digest', scope='viewport_batch', frame=None,"
+                                   " start_frame=None, preview=None)['data']")
+        if assembled.get("status") != "ok":
+            raise AssertionError("the batch digest did not run on this host: %s" % fold(json.dumps(assembled)))
         cls.cells = {"ordinary": cls.cells_of("mmdm.invoke_operator('state')['data']"),
                      "evidence": cls.cells_of("mmdm.invoke_operator('evidence')['data']"),
                      "appearance": cls.cells_of("mmdm.invoke_operator('appearance')['data']")}

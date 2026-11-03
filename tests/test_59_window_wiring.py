@@ -522,19 +522,45 @@ class TheRowLandsOnTheOperatorAndNotOnTheSessionItselfTest(unittest.TestCase):
         self.assertEqual(step["state_fields"]["undo_cursor"], "0", step["raw"])
 
 
+THE_FLUSH = "mmdm.invoke_operator('flush')"
+
+
+def the_steps(ops, no_picture=()):
+    """一串调用的脚本行，与每一条写调用之后点名的那张画面的索引。
+
+    探针不踢拍：一条写调用之后画面还是上一张，所以每一步要读画面的地方都先点名一条 flush
+    （这一次写调用 + 一次 flush 之后画面才是这一步的样子）。只看会话状态的那几条不点名。
+    索引在这里记下，判据里按名字取，不手算位置。"""
+    lines = []
+    at = {}
+    for name, line in ops:
+        at[name] = len(lines)
+        lines.append(line)
+        if name in no_picture:
+            continue
+        at[name + "_picture"] = len(lines)
+        lines.append(THE_FLUSH)
+    return lines, at
+
+
+_FIXTURE_OPS = [("door_%d" % index, line.strip())
+                for index, line in enumerate(door_lines(FIXTURE_MODEL, FIXTURE_MOTION))]
+_FIXTURE_OPS += [("frame_0", "mmdm.invoke_operator('set_frame', frame=0)"),
+                 ("frame_5", "mmdm.invoke_operator('set_frame', frame=5)"),
+                 ("bone_3", "mmdm.invoke_operator('select_bone', index=3)")]
+SESSION_LINES, SESSION_AT = the_steps(_FIXTURE_OPS, no_picture=("bone_3",))
+
+
 class SessionStateAndUploadBytesTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.proc = run_script_probe(*door_lines(FIXTURE_MODEL, FIXTURE_MOTION),
-                                    "mmdm.invoke_operator('set_frame', frame=0)",
-                                    "mmdm.invoke_operator('set_frame', frame=5)",
-                                    "mmdm.invoke_operator('select_bone', index=3)")
+        cls.proc = run_script_probe(*SESSION_LINES)
         cls.blob = text_of(cls.proc)
 
     def test_the_session_cells_are_reported_as_they_are(self):
         self.assertEqual(self.proc.returncode, 0, self.blob)
         self.assertNotIn("[FAIL]", self.blob)
-        opened = one_step(self.proc, 1)
+        opened = one_step(self.proc, SESSION_AT["door_1"])
         state = opened["state_fields"]
         self.assertEqual((opened["ok"], opened["status"]), ("1", "ok"), opened["raw"])
         self.assertEqual(state["has_session"], "1", opened["raw"])
@@ -544,13 +570,13 @@ class SessionStateAndUploadBytesTest(unittest.TestCase):
         self.assertEqual(state["bones"], str(FIXTURE_BONES), opened["raw"])
         self.assertEqual(state["frame"], "0", opened["raw"])
         self.assertIn(FIXTURE_MODEL, opened["message"], opened["raw"])
-        motion = one_step(self.proc, 2)
+        motion = one_step(self.proc, SESSION_AT["door_2"])
         state = motion["state_fields"]
         self.assertEqual((motion["ok"], motion["status"]), ("1", "ok"), motion["raw"])
         self.assertEqual(state["has_motion"], "1", motion["raw"])
         self.assertEqual(state["end"], str(FIXTURE_END), motion["raw"])
         self.assertEqual(state["load_end"], str(FIXTURE_END), motion["raw"])
-        bone = one_step(self.proc, 5)
+        bone = one_step(self.proc, SESSION_AT["bone_3"])
         state = bone["state_fields"]
         self.assertEqual((bone["ok"], bone["status"]), ("1", "ok"), bone["raw"])
         self.assertEqual(state["selected_bone"], "3", bone["raw"])
@@ -558,15 +584,20 @@ class SessionStateAndUploadBytesTest(unittest.TestCase):
         self.assertIn(state["selected_name"], bone["message"], bone["raw"])
 
     def test_scrubbing_moves_the_frame_and_the_bytes(self):
-        first = one_step(self.proc, 3)
-        second = one_step(self.proc, 4)
+        """本意：擦洗把画面带到那一帧上（画面跟着游标走），控件要传的那一批与结论里那一批是同一批。
+
+        前提：一条写调用加一次 flush 之后画面才是这一步的样子 —— 探针不替任何人踢拍，所以这一步读的是
+        两条 set_frame 之后点名的那一张，不是 set_frame 那一刻手里那一张。"""
+        first = one_step(self.proc, SESSION_AT["frame_0_picture"])
+        second = one_step(self.proc, SESSION_AT["frame_5_picture"])
         self.assertEqual(first["state_fields"]["frame"], "0", first["raw"])
         self.assertEqual(second["state_fields"]["frame"], "5", second["raw"])
         for step in (first, second):
             self.assertRegex(step["upload"], BATCH_IDENTITY, "the identity of the batch to upload is malformed: %s" % step["raw"])
             self.assertEqual(int(step["upload_frame"]), int(step["state_fields"]["frame"]),
                              "the bytes to upload must belong to the frame the session is currently on: %s" % step["raw"])
-        self.assertNotEqual(batch_digests(self.proc, 3), batch_digests(self.proc, 4),
+        self.assertNotEqual(batch_digests(self.proc, SESSION_AT["frame_0_picture"]),
+                            batch_digests(self.proc, SESSION_AT["frame_5_picture"]),
                             "the bytes of frame 0 and frame 5 **must** differ (the picture follows the frame):\n%s\n%s"
                             % (first["raw"], second["raw"]))
         checked = 0
@@ -579,24 +610,30 @@ class SessionStateAndUploadBytesTest(unittest.TestCase):
         self.assertGreaterEqual(checked, 4, "not one op reported the bytes to upload:\n%s" % self.blob)
 
     def test_the_real_character_and_the_real_motion_move_the_picture(self):
+        """同一条前提落在真资产上：一条写调用加一次 flush 之后，画面是那一帧的样子。
+
+        真模型上要读的是"这一帧交出去的顶点有多少"与"两帧的字节不同" —— 那两格跟着画面走，所以读的
+        是两条 set_frame 各自点名的那一张。"""
         model = repo_relative(gt.require_miku())
         motion = repo_relative(gt.require_lamb())
-        proc = run_script_probe(*door_lines(model, motion),
-                                "mmdm.invoke_operator('set_frame', frame=0)",
-                                "mmdm.invoke_operator('set_frame', frame=10)")
+        ops = [("door_%d" % index, line.strip()) for index, line in enumerate(door_lines(model, motion))]
+        ops += [("frame_0", "mmdm.invoke_operator('set_frame', frame=0)"),
+                ("frame_10", "mmdm.invoke_operator('set_frame', frame=10)")]
+        lines, at = the_steps(ops)
+        proc = run_script_probe(*lines)
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
-        opened = one_step(proc, 2)
+        opened = one_step(proc, at["door_2"])
         state = opened["state_fields"]
         self.assertEqual(state["has_model"], "1", opened["raw"])
         self.assertEqual(state["has_motion"], "1", opened["raw"])
         self.assertEqual(state["bones"], "206", "the bone count of TDA ミク must be 206: %s" % opened["raw"])
         self.assertGreater(int(state["end"]), 0, opened["raw"])
-        frame0 = one_step(proc, 3)
-        frame10 = one_step(proc, 4)
+        frame0 = one_step(proc, at["frame_0_picture"])
+        frame10 = one_step(proc, at["frame_10_picture"])
         self.assertGreater(int(frame10["upload_vertices"]), 20000, frame10["raw"])
         self.assertEqual(frame10["viewport"], frame10["upload"], frame10["raw"])
-        self.assertNotEqual(batch_digests(proc, 3), batch_digests(proc, 4),
+        self.assertNotEqual(batch_digests(proc, at["frame_0_picture"]), batch_digests(proc, at["frame_10_picture"]),
                             "on the real model and the real motion, the bytes of frame 0 and frame 10 must differ:\n%s\n%s"
                             % (frame0["raw"], frame10["raw"]))
 

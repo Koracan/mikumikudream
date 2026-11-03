@@ -127,14 +127,14 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener {
     void sync_resident_beat();
     void attach_the_time_view(bool seek);
     //   刷新控件：窗口把会话此刻的样子写进标题、状态行、菜单勾选、视图标志、进度格子、面板与时间视图。
-    //   它不碰画面 —— 只把拍子的钟踢一下，于是画面当场出、内容由拍子那一处产出。两个触发、同一个函数：
+    //   它不碰画面，也不踢拍：控件那一半只有这一处，画面那一半只有常驻拍与具名的泵。两个触发、同一个函数：
     //   最外层作用域的收尾（见 note_the_call / note_the_scope_closed）与那条算子（refresh_widgets）的显式调用。
     void refresh_the_widgets();
     //   导出不改会话，却把窗口自己的进度格子点亮过：那盏灯要有人关，所以这一问与"改没改会话"分开问。
     bool the_progress_cell_is_lit() const;
-    //   让这一拍此刻发生，不等钟自己响：日程不重锚，所以踢一下不等于重置节拍。
+    //   让这一拍此刻发生，不等钟自己响：日程不重锚，所以踢一下不等于重置节拍。只有具名的泵走它。
     void kick_the_beat();
-    //   读画面的三条读数共用的那一次泵：踢一拍、送上去、让事件循环画完。泵只有这一处。
+    //   "现在就要画面"的唯一一处：踢一拍、送上去、让事件循环画完。只有 flush 那一条算子泵。
     bool pump_the_beat();
     //   窗口手里已经是这一批字节：交画面那一格数的是"换了一批"，所以这一问在交之前问一次。
     bool the_window_already_holds(const session::ViewportScene &next) const;
@@ -148,6 +148,11 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener {
     //   拍子那两个数：钟在窗口手里，读它就问它。
     int beat_count() const { return beat_count_; }
     int schedule_lag_ms() const { return schedule_lag_ms_; }
+    //   交画面的两个计数：常驻拍那一拍交了几次、控件尺寸变了交了几次（都只在手画面那一侧读）。
+    std::size_t beat_handovers() const { return beat_handovers_; }
+    std::size_t geometry_handovers() const { return geometry_handovers_; }
+    //   控件被写过几次：控件那一侧的账，搬画面那一侧一格都不读它。
+    std::size_t the_widget_refreshes() const { return the_widget_refreshes_; }
 
     void set_control_port_text(const QString &text);
     QString control_port_text() const;
@@ -282,6 +287,7 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener {
     int schedule_lag_ms_ = 0;
     //   刷新自己在跑：这一格里跑出来的内层调用不再开第二次刷新。
     bool the_catch_up_is_running_ = false;
+    std::size_t the_widget_refreshes_ = 0;
     long long writing_calls_since_the_refresh_ = 0;
     int hidden_for_ms_ = 0;
     bool hidden_scheduled_ = false;

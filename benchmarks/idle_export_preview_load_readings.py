@@ -10,13 +10,15 @@ came from (that binary's sha256 is one premise of the run's header, and is not c
 
 The first reading brackets a span of no input. The phase table is read, the window's own beat clock is read, the
 bench waits STANDSTILL_SECONDS, and both are read again. The reading is the delta of the skipped beats next to the
-delta of the window's own beat count, with the deltas of assembly, hand-over and world advance beside them. The two
-widget reads sit outside the two phase reads on purpose: a widgets read kicks one beat of its own, so one reader
-kick falls on each side of the phase bracket and the two deltas count the same span.
+delta of the window's own beat count, with the deltas of assembly, hand-over and world advance beside them. The clock
+is read through flush, the one operator that asks for the picture now: it pumps one beat of its own, so one such
+pump falls on each side of the phase bracket and both deltas count the same span.
 
 The second reading calls refresh_widgets a few times inside one script and times every call with the script's own
 clock. Between calls it reads the phase table, so every sample carries the assemblies that refresh did or did not
-cause; the caller's round trip of that whole request is a separate cell, not one of the per-call numbers.
+cause; a refresh writes this window's widgets and walks no beat, so its hand-over and skipped cells are recorded
+where they are (zero) rather than as the one beat such a call used to kick. The caller's round trip of that whole
+request is a separate cell, not one of the per-call numbers.
 
 The third reading brackets each call between two phase reads inside one script. A script runs synchronously on the
 window's thread, so no beat of the window's own clock can fire inside a bracket: the assembly delta is the call's
@@ -84,7 +86,7 @@ CALLS = (
     ("set_frame", "writes the session: the frame family", "mmdm.invoke_operator('set_frame', frame=5)"),
     ("step_frame", "writes the session: the frame family", "mmdm.invoke_operator('step_frame', frames=5)"),
     ("select_bone", "writes the session: the selection", "mmdm.invoke_operator('select_bone', index=0)"),
-    ("appearance", "reads, and asks for the picture", "mmdm.invoke_operator('appearance')"),
+    ("appearance", "reads the picture in hand (it assembles nothing)", "mmdm.invoke_operator('appearance')"),
 )
 
 
@@ -152,10 +154,11 @@ def ms_of(block, name):
 
 
 def beat_clock(port):
-    clock = run_operator(port, "widgets").get("beat_clock")
+    #   钟那两格住在画面那一侧：flush 答它们；它自己泵一拍，所以两头各一次，两头的读数落在同一把尺上。
+    clock = run_operator(port, "flush").get("beat_clock")
     if not isinstance(clock, dict):
-        raise AssertionError("the widgets reading carries no beat_clock block: this item reads the window's own"
-                             " beat count from there and has no other reader for it")
+        raise AssertionError("the picture's own reading carries no beat_clock block: this item reads the window's"
+                             " own beat count from there and has no other reader for it")
     for name in CLOCK_CELLS:
         value = clock.get(name)
         if isinstance(value, bool) or not isinstance(value, int):
@@ -266,7 +269,7 @@ def call_readings(port):
         log = inner.get("log") if isinstance(inner.get("log"), list) else []
         rows.append({"name": name, "kind": kind, "code": code, "script": script,
                      "operator": inner.get("operator"), "ok": inner.get("ok"),
-                     "surface": data.get("surface"),
+                     "surface": data.get("surface"), "picture_frame": data.get("upload_frame"),
                      "answer_log": fold(log[0], 400) if log else "",
                      "ms": round(float(block.get("ms") or 0.0), 6),
                      "round_trip_ms": round(round_trip_ms, 3),
@@ -342,8 +345,9 @@ def idle_export_preview_load_readings():
                 "item_argv": self_command("idle_export_preview_load_readings"),
                 "phases.source": ("the phases operator of one real window, read twice around a no-input span and"
                                   " around every call bracket of the same session"),
-                "widgets.source": ("the widgets operator of that same window and session: the window's own two"
-                                   " beat clock cells and the beat count this span is read against"),
+                "clock.source": ("the flush reading of that same window and session: the window's own two beat"
+                                 " clock cells and the beat count this span is read against (it pumps one beat of"
+                                 " its own, and one such pump sits on each side of the phase bracket)"),
                 "state.source": ("the state operator of that same window and session: the preview and the frame"
                                  " cells each call bracket starts and ends on"),
                 "door.name.source": ("the operator cell every answer came back with (the name the door answered"
@@ -373,6 +377,7 @@ def idle_export_preview_load_readings():
         readings["%s.code" % prefix] = row["code"]
         readings["%s.operator" % prefix] = row["operator"]
         readings["%s.surface" % prefix] = "" if row["surface"] is None else row["surface"]
+        readings["%s.picture_frame" % prefix] = row["picture_frame"]
         readings["%s.answer_log" % prefix] = row["answer_log"]
         readings["%s.script" % prefix] = row["script"].replace("\n", " | ")
         readings["%s.ms" % prefix] = row["ms"]
@@ -415,9 +420,10 @@ BENCH_ITEMS = (
                "the contract this reads: how much work one unit of each kind does on an idle export preview -"
                " a resident beat (the phase table read twice around a no-input span, next to the window's own"
                " beat count), one refresh_widgets call (timed by this bench's own clock inside one script, with"
-               " the phase table between calls), and one call that writes the session or asks for the picture"
-               " (the assembly delta inside the call's own script bracket, with the name and surface its answer"
-               " came back with). The fixed point is the fixture model and motion of assets/fixtures, loaded"
+               " the phase table between calls), and one call that writes the session or reads the picture in"
+               " hand (the assembly delta inside the call's own script bracket, the frame the answer names, and the"
+               " name and surface it came back with). The fixed point is the fixture model and motion of"
+               " assets/fixtures, loaded"
                " through the door; nothing is judged here: there is no threshold, no stored baseline and no"
                " comparison with another run",
                '{"type": "run_script", "code": "import mmdm\\n'

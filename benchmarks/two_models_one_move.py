@@ -10,7 +10,7 @@
   （`set_controller_value`），那一份模型的采样器身份因此变化（MotionIdentity 只看容器地址与条数），而改已有键的
   值两份都不重绑 —— 所以臂的旋钮只能是这一种，改它就是改这一条待测项量的是什么。
 * 两臂各起一台**无窗口宿主**（`--session start`，不起真窗口）：open_project -> 读一次 model_usage（基线）-> 这一臂
-  的那几个键 -> 读一次 model_usage -> 读一次 appearance（装配那一批字节）。
+  的那几个键 -> 读一次 model_usage -> 点名一次装配（视口批次摘要）+ 读一次手里那张（appearance）。
 
 读数里带什么（两臂各一份，`<臂>.` 前缀）：
 
@@ -20,7 +20,7 @@
 * `columns`：产品自己印的那一句（`models=` / 两个合计 / 两个 `*_per_model=`），逐字抄下来 —— 合计在这一句里，
   逐模型那几行在上面那一格；
 * `assembly.viewport_assembly.calls` / `.ms`：装配那一格相位（phases 算子的差），`assembly_duration_ms` 是那条
-  `appearance` 请求在我这一侧的整次往返；
+  视口批次摘要请求在我这一侧的整次往返（装配由它点名，appearance 只答手里那一张，一格都不装）；
 * `assembly.skin_count` / `skin_count_by_model`：这一批字节蒙了几次、逐模型各几次（appearance 那句话里的两格）；
 * `beat_duration_ms`：这一臂动手那一条请求在我这一侧的整次往返；`beat_phase.<名字>.calls|ms` 是同一个括号里
   九格相位的差；
@@ -265,8 +265,14 @@ def measure_arm(label, identities, project, single):
                                  % (label, fold(beat.get("message") or json.dumps(beat))))
         after = ask(port, "model_usage")
         assembly_before = phases(port)
-        appearance, assembly_ms = timed_ask(port, "appearance")
+        #   装配那张脸由视口批次摘要那条读数点名；appearance 只答手里那一张（它一格都不装）。
+        digest, assembly_ms = timed_ask(port, "digest", scope="viewport_batch", frame=None, start_frame=None,
+                                       preview=None)
         assembly_after = phases(port)
+        if digest.get("status") != "ok":
+            raise AssertionError("%s: this arm's batch digest reading did not run: %s"
+                                 % (label, fold(digest.get("message") or json.dumps(digest))))
+        appearance, appearance_ms = timed_ask(port, "appearance")
         if appearance.get("status") != "ok":
             raise AssertionError("%s: this arm's appearance reading did not run: %s"
                                  % (label, fold(appearance.get("message") or json.dumps(appearance))))
@@ -303,7 +309,7 @@ def measure_arm(label, identities, project, single):
              % (label, single_readings.get(label + ".single_model.beat_duration_ms"),
                 single_readings.get(label + ".single_model.assembly_duration_ms"),
                 readings[label + ".beat_duration_ms"]))
-        note("%s: beat %r ms, appearance %r ms, %s calls=%r ms=%r, skins=%r/%r"
+        note("%s: beat %r ms, the batch digest %r ms, %s calls=%r ms=%r, skins=%r/%r"
              % (label, readings[label + ".beat_duration_ms"], readings[label + ".assembly_duration_ms"],
                 ASSEMBLY_PHASE, readings[label + "." + ASSEMBLY_PHASE + ".calls"],
                 readings[label + "." + ASSEMBLY_PHASE + ".ms"],
@@ -326,11 +332,16 @@ def measure_one_model(port, label, single):
         raise AssertionError("%s: the one-model beat did not run: %s"
                              % (label, fold(beat.get("message") or json.dumps(beat))))
     assembly_before = phases(port)
-    appearance, assembly_ms = timed_ask(port, "appearance")
+    digest, assembly_ms = timed_ask(port, "digest", scope="viewport_batch", frame=None, start_frame=None,
+                                   preview=None)
     assembly_after = phases(port)
+    if digest.get("status") != "ok":
+        raise AssertionError("%s: the one-model batch digest reading did not run: %s"
+                             % (label, fold(digest.get("message") or json.dumps(digest))))
+    appearance, appearance_ms = timed_ask(port, "appearance")
     if appearance.get("status") != "ok":
         raise AssertionError("%s: the one-model appearance reading did not run: %s"
-                             % (label, fold(appearance.get("message") or json.dumps(beat))))
+                             % (label, fold(appearance.get("message") or json.dumps(appearance))))
     assembly = delta_of(assembly_before, assembly_after)
     state = data_of(ask(port, "state"))
     readings = {

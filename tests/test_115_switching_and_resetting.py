@@ -86,8 +86,11 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
             raise AssertionError("the fixture did not load: %s" % fold(json.dumps(answer)))
 
         cls.to_real_time = cls.act("set_preview", name=REAL_TIME)
+        #   走一帧就点一张画面（探针与控件那一侧都不替任何人踢拍）：走过三帧之后实时预览的世界才真的带着
+        #   一段历史，"切回来保留它原有的世界"那一条才有东西可保。
         for frame in WALK:
-            cls.script("mmdm.invoke_operator('set_frame', frame=%d)['data']\nmmdm.invoke_operator('appearance')['data']" % frame)
+            cls.walk(cls.script("mmdm.invoke_operator('set_frame', frame=%d)['data']\n"
+                                "mmdm.invoke_operator('flush')['data']" % frame), frame)
         cls.before_switch = state_of(cls.script("mmdm.invoke_operator('state')['data']"))
 
         cls.to_export = cls.act("set_preview", name=EXPORT)
@@ -113,6 +116,12 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
     def tearDownClass(cls):
         if getattr(cls, "port", None) is not None:
             cls.port.close()
+
+    @classmethod
+    def walk(cls, answer, frame):
+        """走一帧的两步（一条写调用 + 一次点名）都得真的跑起来：一次拒绝在这里就是这一跑的意外。"""
+        if answer.get("status") != "ok":
+            raise AssertionError("the walk to frame %d did not run: %s" % (frame, fold(json.dumps(answer))))
 
     @classmethod
     def script(cls, code):

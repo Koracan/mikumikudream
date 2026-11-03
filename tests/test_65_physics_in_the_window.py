@@ -111,6 +111,18 @@ def script_frame(frame):
     return "mmdm.invoke_operator('set_frame', frame=%d)" % frame
 
 
+#   探针不踢拍：要画面的一步自己点名一条 flush（一条写调用 + 一次 flush 之后画面才是这一步的样子）。
+def script_picture():
+    return "mmdm.invoke_operator('flush')"
+
+
+def the_picture_step(model, motion):
+    """那张画面在脚本里的位置：开场那几条写调用、换帧那一步，接着就是点名它的那一跳。
+
+    位置由构造算出来，判据里不手数下标。"""
+    return len(script_load(model, motion)) + 1
+
+
 def script_dump(path):
     return "mmdm.invoke_operator('dump_bones', output=%r)" % path
 
@@ -150,12 +162,17 @@ def script_export(path):
 
 
 def work(name):
+    """这一跑的 scratch 落点：名字里带上进程号。
+
+    同一个模块会被另一条判据在同一棵树里再跑一遍（test_80 的控制臂就是这样跑本模块的），两次跑共用一个
+    文件名时，后来的那一次会先删掉前一次写出来的字节 —— 判据读到的就不是自己那一跑写的那一份。"""
+    folder, _, leaf = name.rpartition("/")
     os.makedirs(TMP, exist_ok=True)
-    path = os.path.join(TMP, name)
+    path = os.path.join(TMP, folder, "%d-%s" % (os.getpid(), leaf))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     if os.path.isfile(path):
         os.remove(path)
-    return TMP + "/" + name
+    return path
 
 
 def sha256_of(relative):
@@ -270,7 +287,7 @@ def bone_deltas(rows_a, rows_b):
 
 
 def assert_preview_physics_runs(test, on_proc, off_proc, frame, min_units, min_margin, min_bones, dump_on,
-                                dump_off, model_path):
+                                dump_off, model_path, picture_step):
     on = last_physics(on_proc)
     off = last_physics(off_proc)
     blob = "ON:\n%s\nOFF:\n%s" % (text_of(on_proc), text_of(off_proc))
@@ -329,12 +346,13 @@ def assert_preview_physics_runs(test, on_proc, off_proc, frame, min_units, min_m
                          "the threshold; the lower bound still only asks for %.3f units, it is not relaxed)"
                          % (blob, worst["units"], worst["name"], worst["idx"], upper, MAX_UNITS_RATIO,
                             scale, model_path, min_units))
-    step_on = one_step(on_proc, 2)
-    step_off = one_step(off_proc, 2)
+    #   画面那一格读的是点名它的那一步：探针不踢拍，换帧那一步手里还是换帧之前那张。
+    step_on = one_step(on_proc, picture_step)
+    step_off = one_step(off_proc, picture_step)
     for step in (step_on, step_off):
         test.assertRegex(step["upload"], window_batch.IDENTITY_RE,
                          "the batch cell is not an identity: %s" % step["raw"])
-    test.assertNotEqual(batch_digest(on_proc, 2), batch_digest(off_proc, 2),
+    test.assertNotEqual(batch_digest(on_proc, picture_step), batch_digest(off_proc, picture_step),
                         "the bytes (the skinned vertices) that physics on and off hand over are byte-for-byte"
                         " identical => the picture cannot change: \n %s" % blob)
     return {"worst": worst, "deltas": deltas, "moved": moved, "margin": margin, "on": on, "off": off}
@@ -375,7 +393,8 @@ class RealAssetPreviewTest(unittest.TestCase):
         cls.motion = repo_relative(gt.require_lamb())
         cls.dump_on = work("real/on.jsonl")
         cls.dump_off = work("real/off.jsonl")
-        common = script_load(cls.model, cls.motion) + (script_frame(REAL_FRAME),)
+        common = script_load(cls.model, cls.motion) + (script_frame(REAL_FRAME), script_picture())
+        cls.picture = the_picture_step(cls.model, cls.motion)
         cls.on = run_script_probe(*(common + (script_dump(cls.dump_on),)), profile=None)
         cls.off = run_script_probe(*(common + (script_dump(cls.dump_off),)), profile="none")
         cls.blob = "ON:\n%s\nOFF:\n%s" % (text_of(cls.on), text_of(cls.off))
@@ -383,12 +402,12 @@ class RealAssetPreviewTest(unittest.TestCase):
     def test_the_default_session_really_runs_physics(self):
         assert_preview_physics_runs(self, self.on, self.off, REAL_FRAME, REAL_MIN_UNITS,
                                     REAL_MIN_MARGIN, REAL_MIN_BONES, self.dump_on, self.dump_off,
-                                    self.model)
+                                    self.model, self.picture)
 
     def test_the_bone_level_difference_has_the_claimed_margin(self):
         measurement = assert_preview_physics_runs(self, self.on, self.off, REAL_FRAME, REAL_MIN_UNITS,
                                                   REAL_MIN_MARGIN, REAL_MIN_BONES, self.dump_on,
-                                                  self.dump_off, self.model)
+                                                  self.dump_off, self.model, self.picture)
         worst = measurement["worst"]
         self.assertGreater(worst["units"] / REAL_MIN_UNITS, REAL_MIN_MARGIN,
                            "%s(#%d) on frame %d: the translation difference %.6f MMD units leaves too thin a margin "
@@ -402,7 +421,8 @@ class FixturePreviewTest(unittest.TestCase):
     def setUpClass(cls):
         cls.dump_on = work("fixture/on.jsonl")
         cls.dump_off = work("fixture/off.jsonl")
-        common = script_load(FIXTURE_MODEL, FIXTURE_MOTION) + (script_frame(FIXTURE_FRAME),)
+        common = script_load(FIXTURE_MODEL, FIXTURE_MOTION) + (script_frame(FIXTURE_FRAME), script_picture())
+        cls.picture = the_picture_step(FIXTURE_MODEL, FIXTURE_MOTION)
         cls.on = run_script_probe(*(common + (script_dump(cls.dump_on),)), profile=None)
         cls.off = run_script_probe(*(common + (script_dump(cls.dump_off),)), profile="none")
         cls.blob = "ON:\n%s\nOFF:\n%s" % (text_of(cls.on), text_of(cls.off))

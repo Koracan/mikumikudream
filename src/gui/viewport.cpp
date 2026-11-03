@@ -343,6 +343,8 @@ bool Viewport::upload_the_scene(QRhiCommandBuffer *cb, std::string *failure) {
     report_.uploads = uploads_.size();
     report_.identity = record.identity;
     resources_dirty_ = false;
+    //   收下这一批就重写那一行：它说的是控件手里这一批，不是它第一次起来那一刻的那一批。
+    note_the_report_line();
     return true;
 }
 
@@ -387,6 +389,13 @@ void Viewport::initialize(QRhiCommandBuffer *cb) {
     }
 
     report_.ok = true;
+    note_the_report_line();
+}
+
+void Viewport::note_the_report_line() {
+    QRhi *graphics = rhi();
+    if (graphics == nullptr)
+        return;
     std::string line = "[OK] gui viewport: requested=" + request_.name + " " + rhi_description(graphics) + " " +
                        rhi_environment_report();
     line += " instances=" + std::to_string(scene_.instances.size());

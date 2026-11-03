@@ -157,6 +157,8 @@ class Viewport : public QRhiWidget {
   private:
     void start_the_gesture(bool rotate);
     void reset_resources();
+    //   这一行说的是"控件手里那一批"：它每收下一批就重写一次，不然它答的是第一帧那一刻的那一批。
+    void note_the_report_line();
     bool build_resources(QRhiCommandBuffer *cb, std::string *failure);
     bool upload_the_scene(QRhiCommandBuffer *cb, std::string *failure);
     RenderCoreFrame render_core_frame();

@@ -15,14 +15,15 @@
 三、相机在导出预览里动一下，画面跟着变：真显示窗口上暂停着，中键转一下视角，画面上那一份相机摘要变了、
    装配也真的又装了一次，而世界与游标没动（是相机动了，不是世界走了）。
 四、实时预览里世界照旧按现实时间走：世界那一格与装配那一格同步涨，"跳过的那一拍"在那一整段里一格不涨。
-五、拍子的钟住在窗口手里：那两格（beat_count / schedule_lag_ms）在窗口自己那一块读数里，时间视图那一块
-   不再报它们；开播之后游标由这同一道钟推着走，画面那一帧跟着游标。
+五、拍子的钟住在窗口手里：那两格（beat_count / schedule_lag_ms）在画面那一侧的读数（flush）里，时间视图
+   那一块与活控件那一份都不报它们；开播之后游标由这同一道钟推着走，画面那一帧跟着游标。
 六、窗口藏起来的时候画面照样装配、照样交下去（交接那一格涨），而一帧也没上屏（上传+画那一格不涨）。
 
 判不了什么：没有时间视图的宿主上画面照样有来源 —— 今天每一扇窗口都带着一份时间视图，没有一个宿主能把它
-拿掉，所以那一半由结构说（钟不在时间视图手里，见第五条读数），不由这一条判据说。同样的道理，活控件那条
-读数自己会把会话此刻那一张交下去（它先交画面再读），所以"画面跟着转"不能拿它的摘要当唯一的证据：相机
-那一臂读的是相位账上装配那一格（那条读数不装配，它不帮产品干活）。
+拿掉，所以那一半由结构说（钟不在时间视图手里，见第五条读数），不由这一条判据说。
+
+读画面的那一条是 flush：这一份读数里"那一批的相机 / 身份 / 摘要"与拍子那几格（交接了几次、尺寸变了几次、
+钟的两个数）都只在它的答案里；活控件那条读数只答控件，它既不取画面也不踢拍，所以它一处都用不上。
 
 跑过的注入（各改一处、重编、跑一次、跑完改回去）：
 
@@ -67,6 +68,18 @@ STAND_FRAME = 0
 HIDDEN_MS = 600000
 
 READ_PHASES = "result = mmdm.invoke_operator('phases')['data']\n"
+
+#   一条脚本里的两段：先刷新控件（写控件、不取画面），再 flush（取画面、不写控件）。脚本在跑的时候
+#   常驻拍那口钟响不了，所以两次相位读数之间涨的只可能是这一次调用自己做的。
+ORTHOGONAL = ("result = {}\n"
+              "result['p0'] = mmdm.invoke_operator('phases')['data']\n"
+              "result['w0'] = mmdm.invoke_operator('widgets')['data']\n"
+              "result['refresh'] = bool(mmdm.invoke_operator('refresh_widgets').get('ok'))\n"
+              "result['p1'] = mmdm.invoke_operator('phases')['data']\n"
+              "result['w1'] = mmdm.invoke_operator('widgets')['data']\n"
+              "result['flush'] = mmdm.invoke_operator('flush')['data']\n"
+              "result['p2'] = mmdm.invoke_operator('phases')['data']\n"
+              "result['w2'] = mmdm.invoke_operator('widgets')['data']\n")
 READ_WIDGETS = "result = mmdm.invoke_operator('widgets')['data']\n"
 READ_FLUSH = "result = mmdm.invoke_operator('flush')['data']\n"
 READ_STATE = "result = mmdm.invoke_operator('state')['data']\n"
@@ -246,11 +259,11 @@ def camera_problems(label, turned, stood_on, world_stood_on):
     return problems
 
 
-def clock_on_the_window_problems(label, widgets):
-    """那两格钟自己的数住在窗口里，时间视图那一块不再报它们。"""
-    clock = (widgets or {}).get("beat_clock")
+def clock_on_the_window_problems(label, picture, widgets):
+    """那两格钟自己的数住在画面那一侧（flush 的答案里），时间视图那一块与活控件那一份都不报它们。"""
+    clock = (picture or {}).get("beat_clock")
     if not isinstance(clock, dict):
-        return ["%s: the widget reading carries no beat_clock block: the clock has no owner to be read from"
+        return ["%s: the picture's own reading carries no beat_clock block: the clock has no owner to be read from"
                 % label]
     problems = []
     for name in ("beat_count", "schedule_lag_ms"):
@@ -258,11 +271,68 @@ def clock_on_the_window_problems(label, widgets):
         if not isinstance(value, int) or isinstance(value, bool):
             problems.append("%s: the clock's own %s cell is %r: the window does not report its own clock"
                             % (label, name, value))
+    if "beat_clock" in (widgets or {}):
+        problems.append("%s: the widget reading still carries a beat_clock block: the clock is a cell of the"
+                        " picture's own side now, and a second owner is a second source" % label)
     time_view = (widgets or {}).get("time_view") or {}
     for name in ("beat_count", "schedule_lag_ms"):
         if name in time_view:
             problems.append("%s: the time view still reports %s: the clock lives in the window now, and a reading"
                             " that reports it from the panel is a second owner" % (label, name))
+    return problems
+
+
+def refreshes_of(widgets):
+    """控件那一侧的账：这一扇窗口把自己的控件写过几次。读不到答 -1（0 与读不到是两件事）。"""
+    value = (widgets or {}).get("refreshes") if isinstance(widgets, dict) else None
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return -1
+    return value
+
+
+def orthogonal_problems(label, seen):
+    """一段脚本里两个方向的对照：刷新控件不动画面，flush 不动控件。"""
+    if not isinstance(seen, dict) or not seen.get("p0"):
+        return ["%s: the bracket answered no phase reading at all: this arm judges nothing" % label]
+    problems = []
+    if seen.get("refresh") is not True:
+        problems.append("%s: the refresh_widgets call of that bracket did not run: the first direction has"
+                        " nothing to judge" % label)
+    stepped = {}
+    for name in (ASSEMBLY, HAND_OVER, SKIPPED):
+        was, now, later = calls_of(seen.get("p0"), name), calls_of(seen.get("p1"), name), calls_of(seen.get("p2"), name)
+        if min(was, now, later) < 0:
+            problems.append("%s: the phase table carries no %s cell in that bracket" % (label, name))
+            continue
+        stepped[name] = (now - was, later - now)
+    if problems:
+        return problems
+    counted = [refreshes_of(seen.get("w0")), refreshes_of(seen.get("w1")), refreshes_of(seen.get("w2"))]
+    if min(counted) < 0:
+        problems.append("%s: the widget side carries no refreshes cell (%r): this arm reads the widget side's"
+                        " own account" % (label, counted))
+        return problems
+    #   方向一：刷新控件只写控件。
+    for name, (grew, _after) in sorted(stepped.items()):
+        if grew != 0:
+            problems.append("%s: refresh_widgets grew %s by %+d: refreshing the widgets walks no beat and"
+                            " assembles no picture" % (label, name, grew))
+    if counted[1] - counted[0] != 1:
+        problems.append("%s: one refresh_widgets call moved the widget side's own count by %+d: that call writes"
+                        " this window's widgets exactly once" % (label, counted[1] - counted[0]))
+    #   方向二：flush 只取画面。
+    walked = stepped[HAND_OVER][1] + stepped[SKIPPED][1]
+    if walked != 1:
+        problems.append("%s: one flush call walked %+d beat(s) (hand-over %+d, skipped %+d): flush is one pump,"
+                        " so exactly one of the two cells moves once"
+                        % (label, walked, stepped[HAND_OVER][1], stepped[SKIPPED][1]))
+    if stepped[ASSEMBLY][1] != stepped[HAND_OVER][1]:
+        problems.append("%s: that flush assembled %+d time(s) and handed %+d time(s) over: a beat that assembles"
+                        " is a beat that hands the picture over"
+                        % (label, stepped[ASSEMBLY][1], stepped[HAND_OVER][1]))
+    if counted[2] - counted[1] != 0:
+        problems.append("%s: flush moved the widget side's own count (the refreshes cell) by %+d: taking the"
+                        " picture writes no widget" % (label, counted[2] - counted[1]))
     return problems
 
 
@@ -320,6 +390,8 @@ def the_walk():
     seen = {}
     try:
         window.open_the_session()
+        #   两个方向的那一段：一段脚本之内，先刷新控件再 flush，两次相位读数之间只可能是这次调用自己做的。
+        seen["orthogonal"] = window.a_command(ORTHOGONAL, "the two-direction bracket").get("result") or {}
         before = window.cells()
         window.wait_for_the_phase(WORLD, MIN_BEATS)
         seen["real_time"] = (before, window.cells())
@@ -339,9 +411,11 @@ def the_walk():
         after = window.cells()
         last_widgets = window.widgets()
         last_flush = window.flush()
+        last_picture = last_flush
         seen["export"] = {"before": before, "after": after, "first": picture_of(first_flush),
                           "last": picture_of(last_flush), "stood_on": STAND_FRAME,
-                          "clock": clock_on_the_window_problems("the visible window", last_widgets)}
+                          "clock": clock_on_the_window_problems("the visible window", last_picture,
+                                                                last_widgets)}
 
         turned_widgets = window.flush()
         turned_state = window.state()
@@ -444,6 +518,54 @@ class TheCameraReachesTheScreenTest(unittest.TestCase):
               % named[:900])
 
 
+class TheTwoSidesAreOrthogonalTest(unittest.TestCase):
+    """刷新控件与踢拍正交：一段脚本之内，写控件那一下不动画面，取画面那一下不写控件。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.seen = the_walk()
+        cls.problems = orthogonal_problems("the visible window", cls.seen.get("orthogonal") or {})
+
+    def test_the_two_sides_do_not_touch_each_other(self):
+        self.assertEqual(self.problems, [], "\n".join(self.problems))
+        seen = self.seen.get("orthogonal") or {}
+        for name in (ASSEMBLY, HAND_OVER, SKIPPED):
+            was, now, later = (calls_of(seen.get("p0"), name), calls_of(seen.get("p1"), name),
+                               calls_of(seen.get("p2"), name))
+            print("[T386] %-26s %d -> %d (after refresh_widgets) -> %d (after flush)" % (name, was, now, later))
+        print("[T386] the widget side's own count: %d -> %d (after refresh_widgets) -> %d (after flush)"
+              % (refreshes_of(seen.get("w0")), refreshes_of(seen.get("w1")), refreshes_of(seen.get("w2"))))
+
+    def test_a_refresh_that_walks_a_beat_turns_that_criterion_red(self):
+        control = orthogonal_problems("the visible window", self.seen.get("orthogonal") or {})
+        self.assertEqual(control, [], "the arm this counter-proof doctors is red to begin with: %s"
+                         % "\n".join(control))
+        seen = self.seen.get("orthogonal") or {}
+        #   反证一：把刷新那一段写成"它也踢了一拍"（这一条法则之前的样子）——方向一必须红并点名画面那一格。
+        doctored = dict(seen)
+        kicked = dict(seen.get("p1") or {})
+        for name in (ASSEMBLY, HAND_OVER):
+            cell = dict(kicked.get(name) or {})
+            cell["calls"] = calls_of(seen.get("p1"), name) + 1
+            kicked[name] = cell
+        doctored["p1"] = kicked
+        problems = orthogonal_problems("a refresh that walked a beat", doctored)
+        self.assertTrue(problems, "a refresh that took the picture went green")
+        named = "\n".join(problems)
+        self.assertIn(ASSEMBLY, named, "the red has to name the cell it judged: %s" % named[:900])
+        #   反证二：把 flush 那一段写成"它顺手刷了一次控件"——方向二必须红并点名控件那一侧的计数。
+        doctored = dict(seen)
+        refreshed = dict(seen.get("w2") or {})
+        refreshed["refreshes"] = refreshes_of(seen.get("w1")) + 1
+        doctored["w2"] = refreshed
+        problems = orthogonal_problems("a flush that also refreshed the widgets", doctored)
+        self.assertTrue(problems, "a flush that wrote the widgets went green")
+        named = "\n".join(problems)
+        self.assertIn("refreshes", named, "the red has to name the widget side's own count: %s" % named[:900])
+        print("[T386] counter-proof arms (a refresh that walked a beat / a flush that wrote the widgets):"
+              " red as it must be -- %s" % named[:900])
+
+
 class TheRealTimePreviewStillWalksTheWorldTest(unittest.TestCase):
     """实时预览那一整段：世界推了几拍，装配与交接也各记几拍，跳过的一拍也没有。"""
 
@@ -490,11 +612,11 @@ class TheHiddenWindowKeepsItsPictureTest(unittest.TestCase):
         cls.window = AWindow("t386-hidden", env={"MMDM_WINDOW_HIDDEN_MS": str(HIDDEN_MS)})
         cls.notes = [line for line in cls.window.port.lines if "WINDOW_HIDDEN_MS" in line]
         cls.window.open_the_session()
-        cls.handed_before = int(cls.window.widgets().get("beat_handovers") or 0)
+        cls.handed_before = int(cls.window.flush().get("beat_handovers") or 0)
         cls.before = cls.window.cells()
         cls.window.wait_for_the_phase(HAND_OVER, MIN_BEATS)
         cls.after = cls.window.cells()
-        cls.handed_after = int(cls.window.widgets().get("beat_handovers") or 0)
+        cls.handed_after = int(cls.window.flush().get("beat_handovers") or 0)
 
     @classmethod
     def tearDownClass(cls):

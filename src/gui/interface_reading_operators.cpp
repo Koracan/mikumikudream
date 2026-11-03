@@ -42,6 +42,14 @@ const char *const kCapabilityTableOperatorName = "capability_table";
 
 namespace {
 
+//  拍子那几格只有这一个写法：画面那一侧的两条读数（flush 与视口账本）都读它，控件那一侧一格都没有。
+std::string the_beat_cells_json(const MainWindow &window) {
+    return ",\"beat_handovers\":" + json::integer(static_cast<long long>(window.beat_handovers())) +
+           ",\"geometry_handovers\":" + json::integer(static_cast<long long>(window.geometry_handovers())) +
+           ",\"beat_clock\":{" + json::quote("beat_count") + ":" + json::integer(window.beat_count()) + "," +
+           json::quote("schedule_lag_ms") + ":" + json::integer(window.schedule_lag_ms()) + "}";
+}
+
 MainWindow *the_shell_of(const ReadingContext &) { return the_window_of_this_call(); }
 
 session::AppSession &the_session_of(const ReadingContext &ctx) {
@@ -198,7 +206,8 @@ OperatorResult the_upload_ledger(const Params &params, ReadingContext &ctx) {
         ",\"bone_overlay_beats\":" + json::integer(static_cast<long long>(overlay.beats)) +
         ",\"bone_overlay_rebuilds\":" + json::integer(static_cast<long long>(overlay.rebuilds)) +
         ",\"bone_overlay_capacity_bytes\":" + json::integer(static_cast<long long>(overlay.capacity_bytes)) +
-        ",\"skipped\":" + json::quote(facts.skipped) + "}";
+        //   拍子那几格与 flush 那一份同出一处：账本这一条是纯读，不踢拍也不写控件。
+        the_beat_cells_json(*window) + ",\"skipped\":" + json::quote(facts.skipped) + "}";
     const std::string the_uploads_sentence =
         a_record_exists
             ? std::string("really uploaded ") + std::to_string(ledger.uploads) + " times (platform=" + platform +
@@ -260,29 +269,27 @@ std::string the_widgets_standing(const MainWindow &window) {
 }
 
 //  这一条读数只答控件：画面那几格（那一批的身份、摘要、相机、两块像素）由 flush 与视口账本答，
-//  这条答案里一个都不放。它读之前先踢一拍、泵一次 —— 泵在窗口那一处，三条读画面的读数共用它。
+//  这条答案里一个都不放。它既不取画面、也不踢拍：读控件不该让世界往前走。
 OperatorResult the_live_widgets(const Params &params, ReadingContext &ctx) {
     (void)params; // 这条读数没有参数：它答的是这一份控件树此刻的读数。
     OperatorResult out;
     MainWindow *window = the_shell_of(ctx);
     if (window == nullptr)
         return the_refusal(ctx.surface, missing_window_reason(kWidgetsOperatorName));
-    window->pump_the_beat();
     const std::string standing = the_widgets_standing(*window);
     out.ok = true;
     out.data_json = window->live_widgets_json();
     out.log.assign(1,
                    log_line(LogLevel::Ok, std::string(kWidgetsOperatorName) +
-                                              ": what the live widgets hold right now (the"
-                                              " properties panel, the help panel, the"
-                                              " console, the timeline cursor and the two"
-                                              " hand-over counts; the picture's own cells are flush's and the"
+                                              ": what the live widgets hold right now (how many times they were"
+                                              " refreshed, the properties panel, the help panel, the console and"
+                                              " the timeline cursor; the picture's own cells are flush's and the"
                                               " viewport ledger's)" +
                                               standing + "; this is a reading: not one accounting line was written"));
     return out;
 }
 
-//  刷新控件那条算子：与最外层作用域收尾那一次是同一个函数。它不碰画面，只把拍子的钟踢一下。
+//  刷新控件那条算子：与最外层作用域收尾那一次是同一个函数。它不碰画面，也不踢拍。
 OperatorResult the_refreshed_widgets(const Params &params, ReadingContext &ctx) {
     (void)params; // 这条算子没有参数：它把这一扇窗口的控件收敛到会话此刻的样子。
     OperatorResult out;
@@ -295,9 +302,9 @@ OperatorResult the_refreshed_widgets(const Params &params, ReadingContext &ctx) 
     out.log.assign(1, log_line(LogLevel::Ok, std::string(kRefreshWidgetsOperatorName) +
                                                  ": this window's own cells (title, status line, menu ticks, view"
                                                  " flags, progress cells, panels, time view) now hold the session as"
-                                                 " it is; the picture came out of one beat this call kicked (the"
-                                                 " schedule was not re-anchored); not one byte of the session, the"
-                                                 " project file or the undo stack was touched"));
+                                                 " it is; not one pixel was assembled, not one beat was walked (ask"
+                                                 " flush for the picture); not one byte of the session, the project"
+                                                 " file or the undo stack was touched"));
     return out;
 }
 
@@ -314,7 +321,7 @@ OperatorResult the_catch_up(const Params &params, ReadingContext &ctx) {
                                             " from the skeleton), so there is no batch to catch up with; nothing was"
                                             " pumped");
     }
-    //   具名 flush 是"会话现在这一批上了 GPU 没有"那一条：它踢一拍（画面由拍子装、拍子交），再让事件循环画一次，然后才读视口。
+    //   具名 flush 是"现在就要画面"的唯一一处：它踢一拍（画面由拍子装、拍子交），再让事件循环画一次，然后才读视口。
     //   产品里没有时长界 —— 没跟上就是 dirty 那一格的值，不是一个超时。
     window->pump_the_beat();
     const session::ViewportScene &scene = viewport->scene();
@@ -337,7 +344,9 @@ OperatorResult the_catch_up(const Params &params, ReadingContext &ctx) {
         ",\"pixel_width\":" + json::integer(widget_width) + ",\"pixel_height\":" + json::integer(widget_height) +
         ",\"assembly_width\":" + json::integer(held.width) + ",\"assembly_height\":" + json::integer(held.height) +
         ",\"pixels_matched\":" + (the_pair_is_the_assemblys ? "true" : "false") +
-        ",\"uploads\":" + json::integer(static_cast<long long>(viewport->uploads().size())) + "}";
+        ",\"uploads\":" + json::integer(static_cast<long long>(viewport->uploads().size())) +
+        //   拍子那几格住在画面这一侧：这一拍交了几次、控件尺寸变了几次，以及钟自己那两个数。
+        the_beat_cells_json(*window) + "}";
     out.log.assign(
         1, log_line(LogLevel::Ok, std::string(kFlushOperatorName) +
                                       ": one beat pumped; the viewport holds the batch for"
@@ -649,22 +658,23 @@ std::vector<Operator> interface_reading_operators() {
                          " how many bytes really went up and why something was skipped",
                          {}, &the_upload_ledger),
         make_the_reading(kWidgetsOperatorName,
-                         "what the live widgets hold right now: the properties panel, the help panel,"
-                         " the console, the timeline cursor and the two hand-over counts (the pictures the"
-                         " resident beat drew and the ones a resize handed over); the picture's own cells are"
-                         " flush's and the viewport ledger's, not this answer's",
+                         "what the live widgets hold right now: how many times they were refreshed, the"
+                         " properties panel, the help panel, the console and the timeline cursor; the picture's"
+                         " own cells are flush's and the viewport ledger's, not this answer's, and this call"
+                         " walks no beat",
                          {}, &the_live_widgets),
         make_the_reading(kFlushOperatorName,
-                         "pump one beat and answer where the picture stopped, and the picture's own cells with it:"
-                         " dirty / frames / identity / batch_sha256 / uploads and the frame, instances, camera,"
-                         " pixel pair and whether that pair is the assembly's ('it has not caught up' is that"
-                         " value, not a timeout)",
+                         "the one place that asks for the picture now: pump one beat and answer where the picture"
+                         " stopped, and the picture's own cells with it - dirty / frames / identity /"
+                         " batch_sha256 / uploads, the frame, instances, camera, pixel pair and whether that pair"
+                         " is the assembly's, plus the beat's own cells (the hand-overs the beat made, the ones a"
+                         " resize made, and the clock's two numbers); 'it has not caught up' is that value, not a"
+                         " timeout",
                          {}, &the_catch_up),
         make_the_reading(kRefreshWidgetsOperatorName,
                          "refresh this window's own cells (title, status line, menu ticks, view flags, progress"
-                         " cells, panels, time view) to the session as it is now, and kick the resident beat so the"
-                         " picture comes out at once; it neither assembles the picture itself nor touches the"
-                         " session",
+                         " cells, panels, time view) to the session as it is now; it neither assembles the"
+                         " picture, nor walks a beat, nor touches the session",
                          {}, &the_refreshed_widgets),
         make_the_reading(kTimeViewOperatorName,
                          "what the live time view holds right now: the row identities it shows in their own order,"

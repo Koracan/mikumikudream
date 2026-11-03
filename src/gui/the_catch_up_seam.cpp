@@ -68,10 +68,9 @@ void MainWindow::refresh_the_widgets() {
         return;
     //   刷新自己在跑：这一格里跑出来的内层调用不再开第二次刷新。
     the_catch_up_is_running_ = true;
-    //   画面由拍子出：这里只把它的钟踢一下，不等钟自己响。装不装配由拍子那道闸说，这一处一个字节都不装。
+    //   控件那一半只有这一处写法，画面那一半由常驻拍与具名的泵各自负责：这里不取画面、不踢拍。
     sync_resident_beat();
     attach_the_time_view(false);
-    kick_the_beat();
     the_title_follows_the_save_point();
     write_the_session_status_line();
     sync_menu_states();
@@ -82,6 +81,7 @@ void MainWindow::refresh_the_widgets() {
         progress_cancel_->setVisible(false);
     //   面板读的是会话算过的那一份：拍子把这一帧推到位之后才刷，否则这一格拿到的是上一拍的数。
     refresh_panels();
+    ++the_widget_refreshes_;
     writing_calls_since_the_refresh_ = 0;
     the_catch_up_is_running_ = false;
 }
@@ -127,7 +127,7 @@ void MainWindow::the_beat_arrived() {
         time_view_->tick();
     if (!playing)
         session_.resident_world_beat();
-    if (session_.the_picture_is_the_one_in_hand()) {
+    if (session_.the_picture_is_the_one_in_hand(the_viewport_site())) {
         //   这一拍整拍跳过：装配与交接都不发生。显示开关不在那一批字节里，它们照旧交下去。
         session::PhaseTimer skipped(session::Phase::ViewportBeatSkipped);
         if (viewport_ != nullptr) {

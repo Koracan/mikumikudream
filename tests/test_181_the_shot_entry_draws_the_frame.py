@@ -9,6 +9,10 @@
 （上传上去的那一批的身份、视口在整窗图里的位置与它自己的那一对像素）。
 不读源码，不读墙钟。
 
+窗口那一跑也是"器械不替谁取画面"那件事的判据：门那三条写调用后面没有 flush，所以每一步手里还是
+同一批（空场景那批），上传账也一条没多；换批的是脚本里点名的那一条 flush，换到的是这一跑装进去的
+那一份模型。探针若自己踢拍，第二步就换批，这条红；产品若让写调用顺手取画面，也只有这条会红。
+
 两臂：viewport_render 写下的那一张（视口自己的帧缓冲）与 python 写下的那一张整窗图。
 模型像素是差分出来的：同一条命令再画一张，那一次两个实例在相机背后，于是两张不一样的地方
 就是模型（网格与坐标轴在两张里一模一样，相机也没动过）。
@@ -25,9 +29,16 @@ for _path in (HERE,):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from door_support import door_script  # noqa: E402
+from door_support import door, door_script  # noqa: E402
 from test_28_gui_screenshot import png_pixels  # noqa: E402
-from test_62_viewport_timeline_binding import run_gui, text_of, viewports  # noqa: E402
+from test_62_viewport_timeline_binding import (  # noqa: E402
+    identity_cells,
+    pixels_of,
+    run_gui,
+    steps,
+    text_of,
+    viewports,
+)
 
 import tmp_root
 
@@ -40,6 +51,12 @@ MOTION = os.path.join(FIXTURES, "material-facts.vmd")
 OUT_OF_VIEW = "0:t=0,0,-500|1:t=0,0,-500"
 
 TMP = tmp_root.tmp_dir("t181-shot-frame")
+
+#   这一扇窗口那一跑：门那三条写调用之后什么都不点名（探针不替谁取画面），读画面的人自己点名一次
+#   flush —— 要读的就是"这一次编辑 + 这一次 flush 之后的那一张"，--shot 只是把它写下来。
+WRITING_OPS = len(door(MODEL, MOTION))
+PICTURE_OP = WRITING_OPS
+WINDOW_SCRIPT = door_script(MODEL, MOTION) + "mmdm.invoke_operator('flush')\n"
 
 SHOT_LINE = re.compile(
     r"^\[OK\] gui viewport shot: path=(?P<path>\S+) size=(?P<width>\d+)x(?P<height>\d+) "
@@ -159,6 +176,67 @@ def share_problems(shot, window):
     return problems
 
 
+def instance_count(identity):
+    """那一批带了几份实例：批次身份自己那一格（0 就是空场景的那一批）。"""
+    text = identity_cells(identity or "").get("instances")
+    return int(text) if text is not None and text.lstrip("-").isdigit() else None
+
+
+def took_no_picture_problems(writing_ops, picture_op, rows, views, pixels):
+    """写调用一条画面都没取，换画面的那一次是 flush 自己那一行。
+
+    每条写调用之后手里那一批、那一对像素都停在第一步那一张上（改了会话不等于换了画面）；只有点名
+    flush 的那一步换了批，换到的是这一次编辑之后的那一批（这里：这一跑那扇门装进去的那一份模型）。
+    """
+    problems = []
+    for index in list(range(writing_ops)) + [picture_op]:
+        if index not in rows:
+            problems.append("the probe printed no [STEP] line for op #%d" % index)
+        if index not in views:
+            problems.append("the probe printed no [VIEWPORT] line for op #%d" % index)
+        if index not in pixels:
+            problems.append("the probe printed no [PIXELS] line for op #%d" % index)
+    if problems:
+        return problems
+    held = views[0]
+    held_pixels = pixels[0]
+    for index in range(1, writing_ops):
+        row = views[index]
+        if row["upload_identity"] != held["upload_identity"]:
+            problems.append("after the writing call #%d the widget holds the batch %s instead of %s: a writing call"
+                            " took a picture, and the picture is nobody's but the one someone names"
+                            % (index, row["upload_identity"], held["upload_identity"]))
+        if row["uploads"] != held["uploads"]:
+            problems.append("after the writing call #%d the upload ledger reads %s records instead of %s: that call"
+                            " handed a batch over" % (index, row["uploads"], held["uploads"]))
+        read = pixels[index]
+        if (read["widget"], read["assembly"], read["matched"]) != (held_pixels["widget"],
+                                                                  held_pixels["assembly"],
+                                                                  held_pixels["matched"]):
+            problems.append("after the writing call #%d the picture's own pixel pair moved (%s / %s / matched=%s),"
+                            " and the pair it had was %s / %s / matched=%s"
+                            % (index, read["widget"], read["assembly"], read["matched"],
+                               held_pixels["widget"], held_pixels["assembly"], held_pixels["matched"]))
+    picture = views[picture_op]
+    if picture["upload_identity"] == held["upload_identity"]:
+        problems.append("the flush handed over the batch the widget already held (%s): asking for the picture"
+                        " changed nothing" % (picture["upload_identity"],))
+    if int(picture["uploads"]) <= int(held["uploads"]):
+        problems.append("the upload ledger reads %s record(s) before and %s after the flush: that call handed no"
+                        " batch over" % (held["uploads"], picture["uploads"]))
+    if picture["scene_upload"] != picture["upload_identity"]:
+        problems.append("after the flush the widget holds %s while the last batch handed over is %s"
+                        % (picture["scene_upload"], picture["upload_identity"]))
+    if instance_count(picture["upload_identity"]) in (None, 0):
+        problems.append("the batch the flush handed over carries no instance at all (%s): the picture is not this"
+                        " run's session" % (picture["upload_identity"],))
+    if instance_count(held["upload_identity"]) not in (0, None):
+        problems.append("the batch the widget held before any writing call already carried %s instance(s) (%s):"
+                        " the control arm is not the scene this run opened"
+                        % (instance_count(held["upload_identity"]), held["upload_identity"]))
+    return problems
+
+
 class TheShotEntryDrawsTheFrameTest(unittest.TestCase):
     """真窗口上 viewport_render --shot 写下的那张图：模型在里面，而且它占视口高度的那一份与
     同一次跑里 python --shot 那张整窗图里模型占的那一份对得上。"""
@@ -198,7 +276,7 @@ class TheShotEntryDrawsTheFrameTest(unittest.TestCase):
     def run_window():
         script = os.path.join(TMP, "the-window-run.py")
         with open(script, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write("import mmdm\n" + door_script(MODEL, MOTION))
+            handle.write("import mmdm\n" + WINDOW_SCRIPT)
         proc = run_gui("python", "--profile", "none", "--script", script,
                        "--shot", shot_path("window-probe-shot.png"), platform="windows")
         blob = text_of(proc)
@@ -212,7 +290,8 @@ class TheShotEntryDrawsTheFrameTest(unittest.TestCase):
         width, height = int(row["width"]), int(row["height"])
         return {"proc": proc, "blob": blob, "row": row,
                 "rect": (at_x, at_y, at_x + width, at_y + height),
-                "size": (width, height)}
+                "size": (width, height),
+                "steps": steps(proc), "viewports": rows, "pixels": pixels_of(proc)}
 
     @staticmethod
     def run_offscreen():
@@ -252,6 +331,48 @@ class TheShotEntryDrawsTheFrameTest(unittest.TestCase):
         window = model_reading(self.window_picture, self.window["rect"], colours)
         problems = share_problems(shot, window)
         self.assertEqual(problems, [], "%s" % problems)
+
+    def test_no_writing_call_takes_a_picture_and_the_one_that_does_is_the_flush(self):
+        """器械不替谁取画面：那三条写调用之后手里还是同一批，换批的是点名 flush 的那一行。
+
+        这一跑那扇门（新工程 / 追加一份模型 / 装一份动作）后面一条 flush 都没有写别的：每一步印出来的
+        批次身份都与第一步那一个相同（空场景那一批），上传账一条也没多；点名 flush 的那一步才换批，
+        换到的是这一跑那扇门装进去的那一份模型。探针若自己踢拍，第二步就换批，这条红；产品若让写调用
+        顺手取画面，也只有这条会红。反证：把这几格读数改坏，同一个判定函数必须叫。
+        """
+        run = self.window
+        problems = took_no_picture_problems(WRITING_OPS, PICTURE_OP, run["steps"], run["viewports"],
+                                            run["pixels"])
+        self.assertEqual(problems, [], "\n".join(problems) + "\n" + run["blob"][-4000:])
+        print("[t181] the writing calls held %s (%s upload record(s)); the flush took %s"
+              % (run["viewports"][0]["upload_identity"], run["viewports"][0]["uploads"],
+                 run["viewports"][PICTURE_OP]["upload_identity"]))
+
+    def test_the_reading_of_the_writing_calls_goes_red_when_it_is_doctored(self):
+        """反证：同一个判定函数，喂进去的读数改一处（一批换了、账多一条、像素那一对动了、flush 没换批），
+        它必须叫，并且点名那一步。"""
+        run = self.window
+        rows, views, pixels = run["steps"], run["viewports"], run["pixels"]
+        self.assertEqual(took_no_picture_problems(WRITING_OPS, PICTURE_OP, rows, views, pixels), [],
+                         "the control arm is red to begin with")
+        doctored = []
+        a_call_took_the_picture = dict(views)
+        a_call_took_the_picture[1] = dict(views[1], upload_identity=views[PICTURE_OP]["upload_identity"])
+        doctored.append(("a writing call that brought a batch of its own", a_call_took_the_picture, pixels))
+        a_call_was_uploaded = dict(views)
+        a_call_was_uploaded[2] = dict(views[2], uploads=str(int(views[0]["uploads"]) + 1))
+        doctored.append(("a writing call that handed a batch over", a_call_was_uploaded, pixels))
+        a_pair_moved = dict(pixels)
+        a_pair_moved[1] = dict(pixels[1], assembly="1024x768")
+        doctored.append(("a picture that was reassembled for another pair", views, a_pair_moved))
+        a_flush_that_changed_nothing = dict(views)
+        a_flush_that_changed_nothing[PICTURE_OP] = dict(views[PICTURE_OP],
+                                                       upload_identity=views[0]["upload_identity"])
+        doctored.append(("a flush that handed over the batch already held", a_flush_that_changed_nothing, pixels))
+        for label, the_views, the_pixels in doctored:
+            with self.subTest(doctored=label):
+                self.assertTrue(took_no_picture_problems(WRITING_OPS, PICTURE_OP, rows, the_views, the_pixels),
+                                "the criterion stayed green on a reading whose %s was changed" % label)
 
     def test_the_offscreen_platform_still_refuses_by_name_and_leaves_no_png(self):
         blob = self.offscreen["blob"]

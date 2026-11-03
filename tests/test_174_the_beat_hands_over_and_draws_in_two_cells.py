@@ -49,7 +49,8 @@ PENDULUM_MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 PENDULUM_MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 
 PHASES_READ = "import mmdm\nresult = mmdm.invoke_operator('phases')['data']\n"
-WIDGETS_READ = "import mmdm\nresult = mmdm.invoke_operator('widgets')['data']\n"
+#   窗口自己数的交接住在画面那一侧：flush 的答案答它（控件那一侧一格都没有）。
+FLUSH_READ = "import mmdm\nresult = mmdm.invoke_operator('flush')['data']\n"
 CALLS_KEY = "calls"
 MS_KEY = "ms"
 
@@ -166,8 +167,8 @@ class BeatWindow(object):
         block = run_code(self.port.port, PHASES_READ).get("result")
         return block if isinstance(block, dict) else {}
 
-    def widgets(self):
-        block = run_code(self.port.port, WIDGETS_READ).get("result")
+    def picture(self):
+        block = run_code(self.port.port, FLUSH_READ).get("result")
         return block if isinstance(block, dict) else {}
 
     def wait_for_beats(self, wanted, from_beats=0):
@@ -189,9 +190,9 @@ class TheBeatHandsOverAndDrawsInTwoCellsTest(unittest.TestCase):
             window.open_the_session()
         #   两头的读数：点名外观那一刻是起点（此前这扇窗口手里一批都没有，这一拍不推世界也不装配，所以
         #   那一段里两格都是 0），"一拍一次"在起点之后那一段上判。
-        #   控件那一份先读：窗口自己数的交接不会少于账上那一刻已经记过的拍数，反过来读会把两头错开一拍。
-        cls.offscreen_base_widgets = cls.offscreen.widgets()
-        cls.display_base_widgets = cls.display.widgets()
+        #   画面那一份先读：它自己泵一拍，所以两头各读一次，两头的读数落在同一把尺上。
+        cls.offscreen_base_widgets = cls.offscreen.picture()
+        cls.display_base_widgets = cls.display.picture()
         cls.offscreen_base_phases = cls.offscreen.phases()
         cls.display_base_phases = cls.display.phases()
         for window, base_phases in ((cls.offscreen, cls.offscreen_base_phases),
@@ -199,8 +200,8 @@ class TheBeatHandsOverAndDrawsInTwoCellsTest(unittest.TestCase):
             window.wait_for_beats(MIN_BEATS, calls_of(base_phases, RESIDENT_PHASE))
         cls.offscreen_phases = phase_delta(cls.offscreen_base_phases, cls.offscreen.phases())
         cls.display_phases = phase_delta(cls.display_base_phases, cls.display.phases())
-        cls.offscreen_widgets = cls.offscreen.widgets()
-        cls.display_widgets = cls.display.widgets()
+        cls.offscreen_widgets = cls.offscreen.picture()
+        cls.display_widgets = cls.display.picture()
         for label, block in (("the offscreen window", cls.offscreen_phases),
                               ("the display window", cls.display_phases)):
             print("[T172] %s: %s" % (label, json.dumps(

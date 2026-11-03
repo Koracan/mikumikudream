@@ -49,29 +49,50 @@ def the_door(model, motion):
     return [call(name, **params) for name, params in door(model, motion)]
 
 
-#   这一串 op 就是这个模块的现场：一次转视角、一次开关网格、一次换帧，每一步后面跟一次上传账。
-OPS = the_door(FIXTURE_MODEL, FIXTURE_MOTION) + [
-       call("set_frame", frame=5),
-       call("move_camera", gesture="orbit", dx=30, dy=0),
-       call("viewport_ledger"),
-       call("render_display", grid="off"),
-       call("viewport_ledger"),
-       call("set_frame", frame=9),
-       call("viewport_ledger"),
-       call("select_bone", index=1),
-       call("edit_pose", component="pz", value=2),
-       call("undo"),
-       call("viewport_ledger")]
-FRAME_OP = 3
-CAMERA_OP = 4
-GRID_OP = 6
-POSE_OP = 8
-EDIT_OP = 11
-UNDO_OP = 12
-CAMERA_LEDGER = 5
-GRID_LEDGER = 7
-POSE_LEDGER = 9
-UNDO_LEDGER = 13
+#   这一串 op 就是这个模块的现场：一次转视角、一次开关网格、一次换帧。探针不踢拍，所以每一条改会话的
+#   调用后面跟一条 flush（要画面的人在脚本里点名），只读的那几条后面不跟；每一步之后读一次上传账。
+OPS = []
+AT = {}
+
+
+def the_op(name, op, picture=True):
+    AT[name] = len(OPS)
+    OPS.append(op)
+    if picture:
+        AT[name + "_picture"] = len(OPS)
+        OPS.append(call("flush"))
+
+
+def the_ledger(name):
+    AT[name] = len(OPS)
+    OPS.append(call("viewport_ledger"))
+
+
+#   导出预览：这一串里世界不自己走，于是每一次点名画面都恰好是一拍，读到的蒙皮次数不随钟抖动。
+for _index, _op in enumerate(the_door(FIXTURE_MODEL, FIXTURE_MOTION)):
+    the_op("door_%d" % _index, _op)
+the_op("preview", call("set_preview", name="export"))
+the_op("frame", call("set_frame", frame=5))
+the_op("camera", call("move_camera", gesture="orbit", dx=30, dy=0))
+the_ledger("camera_ledger")
+the_op("grid", call("render_display", grid="off"))
+the_ledger("grid_ledger")
+the_op("frame_9", call("set_frame", frame=9))
+the_ledger("frame_9_ledger")
+the_op("select", call("select_bone", index=1))
+the_op("edit", call("edit_pose", component="pz", value=2))
+the_op("undo", call("undo"))
+the_ledger("undo_ledger")
+FRAME_OP = AT["frame"]
+CAMERA_OP = AT["camera"]
+CAMERA_PICTURE = AT["camera_picture"]
+POSE_OP = AT["frame_9"]
+POSE_PICTURE = AT["frame_9_picture"]
+UNDO_PICTURE = AT["undo_picture"]
+CAMERA_LEDGER = AT["camera_ledger"]
+GRID_LEDGER = AT["grid_ledger"]
+POSE_LEDGER = AT["frame_9_ledger"]
+UNDO_LEDGER = AT["undo_ledger"]
 
 SKIN_COUNT = re.compile(r"skin_count=(?P<count>\d+)")
 
@@ -232,7 +253,7 @@ class TheCameraMoveDoesNotSkinTest(unittest.TestCase):
     def test_the_camera_move_neither_skins_nor_retransfers_the_vertex_stream(self):
         run = self.plain
         problems = camera_move_problems(self.cells(run, CAMERA_LEDGER), self.skin(run, CAMERA_LEDGER),
-                                       run["viewports"][FRAME_OP], run["viewports"][CAMERA_OP])
+                                       run["viewports"][FRAME_OP], run["viewports"][CAMERA_PICTURE])
         self.assertEqual(problems, [], "\n".join(problems) + "\n" + run["steps"][CAMERA_LEDGER]["raw"])
 
     def test_toggling_the_grid_rebuilds_only_the_world_lines(self):
@@ -242,21 +263,21 @@ class TheCameraMoveDoesNotSkinTest(unittest.TestCase):
 
     def test_a_pose_change_goes_straight_back_to_the_full_pass(self):
         run = self.plain
-        whole = whole_stream_bytes(run["viewports"][POSE_OP])
+        whole = whole_stream_bytes(run["viewports"][POSE_PICTURE])
         problems = pose_change_problems(self.cells(run, POSE_LEDGER), self.skin(run, POSE_LEDGER),
-                                        run["viewports"][FRAME_OP], run["viewports"][POSE_OP], whole)
+                                        run["viewports"][FRAME_OP], run["viewports"][POSE_PICTURE], whole)
         self.assertEqual(problems, [], "\n".join(problems) + "\n" + run["steps"][POSE_LEDGER]["raw"])
 
     def test_an_undo_goes_straight_back_to_the_full_pass_and_restores_the_picture(self):
         """撤销是另一种姿态变化：编辑版本动了，那一拍立刻回到整趟，画面回到撤销前的那一份。"""
         run = self.plain
-        whole = whole_stream_bytes(run["viewports"][UNDO_OP])
+        whole = whole_stream_bytes(run["viewports"][UNDO_PICTURE])
         problems = full_pass_problems(self.cells(run, UNDO_LEDGER), self.skin(run, UNDO_LEDGER), whole)
         self.assertEqual(problems, [], "\n".join(problems) + "\n" + run["steps"][UNDO_LEDGER]["raw"])
-        self.assertEqual(run["viewports"][UNDO_OP]["conclusion_batch_sha256"],
-                         run["viewports"][POSE_OP]["conclusion_batch_sha256"],
+        self.assertEqual(run["viewports"][UNDO_PICTURE]["conclusion_batch_sha256"],
+                         run["viewports"][POSE_PICTURE]["conclusion_batch_sha256"],
                          "the undo did not bring back the very bytes of the frame before the edit:\n%s"
-                         % run["viewports"][UNDO_OP]["raw"])
+                         % run["viewports"][UNDO_PICTURE]["raw"])
 
 
 if __name__ == "__main__":
