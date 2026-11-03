@@ -1007,7 +1007,8 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
                               request.selected_bones, request.selected_controller, request.main_bone);
     }
     fill_the_camera_gizmo(&scene, session.scene_camera_only(static_cast<FrameIndex>(request.frame)).camera,
-                          request.camera_selected, the_camera_gizmo_is_drawn(session.editor_camera()));
+                          request.camera_selected,
+                          the_camera_gizmo_is_drawn(session.editor_camera(), session.the_view_is_attached()));
     if (!camera.from_track) {
         scene.log.push_back(
             "[WARN] viewport: this motion has NOT ONE camera key, so the viewport uses the VMD camera KEY DEFAULTS"

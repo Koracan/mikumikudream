@@ -604,9 +604,23 @@ WINDOW_COLD_START_BUDGETS = {
         " one session's own history - the panel's live cells, the batch the flush hands over and the camera track"
         " the session exports only exist together in that one process. Every counter-proof is arithmetic over that"
         " one run's readings or over the bytes on disk and starts no window"),
+    "test_394_the_view_attaches_to_the_scene_camera": (1, "the attach cell lives in the window: the View menu"
+        " row's tick, the batch the widget really holds, whether the camera gizmo is drawn and whether a click on"
+        " its gaze dot selects it, and the three mouse gestures delivered as real pointer events. ONE offscreen"
+        " launch carries the whole string on one session (a model and an out-of-bounds camera track opened, the"
+        " editor camera turned away, the row clicked, the three pointer gestures, a Return, the detach, a second"
+        " attach), because every arm is a step of that one session's history - a second launch would be another"
+        " session, another batch and another menu state. Every counter-proof is arithmetic over that one run's"
+        " readings doctored in memory and starts no window"),
 }
 
 WINDOWLESS_HOST_MODULES = {
+    "test_395_the_attached_view_leaves_the_export_face_alone": "the export face is the session layer's own: one"
+        " background host runs the whole string (a model and a camera track loaded, the editor camera turned away,"
+        " the view attached) and every reading is an answer of that same host's control port (render_frame's own"
+        " camera line, appearance's camera cell, the state answer's view_attached cell). A window would add a second"
+        " viewport and a second batch to the very pair this criterion says is one, so the windowless host is the"
+        " host the question is asked on",
     "test_285_a_session_with_no_model_is_a_session": "the whole family is four readings on hosts with no interface"
         " layer (run_operator, context=invoke): the two project files it judges are written by the product itself"
         " on one such host (the door, one camera track through its own door, two save_project calls), and each"
@@ -1102,6 +1116,13 @@ WINDOW_HOST_REASONS = {
         " only in the program that links the interface layer, and a host with no window has no viewport widget to"
         " hand a pointer to. Every counter-proof is arithmetic over that one run's readings doctored in memory and"
         " starts no window",
+    "test_394_the_view_attaches_to_the_scene_camera": "[window-run] what it judges is the attach cell through the"
+        " window that carries it: the View menu row's own tick after a click, the batch the viewport widget really"
+        " holds (upload / assembly / picking / scene), whether the camera gizmo is drawn and whether a click on its"
+        " gaze dot selects it, and the three mouse gestures delivered as real pointer events to that widget. The"
+        " menu, the widget and window_key / view_mouse / camera_gizmo exist only in the program that links the"
+        " interface layer, and a host with no window has no viewport widget to hand a pointer to. Every"
+        " counter-proof is arithmetic over that one run's readings doctored in memory and starts no window",
 }
 
 # 数窗口冷启的钩子按可执行文件名认，不依赖 PATH 与环境变量，任何机器上数的是同一件事

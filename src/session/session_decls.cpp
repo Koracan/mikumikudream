@@ -712,6 +712,28 @@ const std::vector<SessionDecl> &session_decls() {
          "",
          OperatorVisibility::Visible,
          session::kMoveViewRow},
+        {"attach_view",
+         {
+             {"attached",
+              "on = the viewport looks through the scene camera's framing of this frame and the mouse gestures"
+              " write it, off = it goes back to the editor camera seated on that same framing; not naming it turns"
+              " the cell around",
+              "", false, ParamType::Switch},
+         },
+         "attach the preview view to the scene camera, or let it go: attach_view(attached). Attached, the viewport"
+         " draws what the scene camera frames at this frame and the three mouse gestures write that camera - the"
+         " look-at, the distance, and only the angle - holding a candidate until Return lands one camera key; the"
+         " pitch and distance bounds of the editor camera do not apply. Detached, the framing is handed back to the"
+         " editor camera without a jump. It changes a way of looking and the target of those gestures, not the edit"
+         " data: not one entry of the undo stack, not one byte of the project file, and it does not survive the"
+         " session",
+         SessionDeclKind::Action,
+         /*readonly=*/false,
+         true,
+         false,
+         "",
+         OperatorVisibility::Visible,
+         session::kAttachViewRow},
         {"toggle_panel",
          {
              {"panel", "which panel to show or hide (the values cell lists the four cells a panel can be)", panel_names,

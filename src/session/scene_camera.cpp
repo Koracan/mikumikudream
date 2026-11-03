@@ -47,6 +47,55 @@ std::string scene_camera_matrix_sha256(const CameraParameters &camera, float asp
     return sha256_of_floats(block, 32);
 }
 
+namespace {
+
+void scene_camera_basis(const CameraParameters &camera, Vec3 *right, Vec3 *up) {
+    const Quat rotation = quat_from_euler_xyz(camera.angle);
+    *right = quat_rotate(rotation, Vec3{1.0f, 0.0f, 0.0f});
+    *up = quat_rotate(rotation, Vec3{0.0f, 1.0f, 0.0f});
+}
+
+void settle_the_eye(CameraParameters *camera) {
+    camera->eye = camera_eye(camera->look_at, camera->angle, camera->distance);
+}
+
+} // namespace
+
+CameraParameters scene_camera_orbit(const CameraParameters &camera, float dx, float dy) {
+    CameraParameters next = camera;
+    next.angle.y = camera.angle.y + dx * kEditorCameraOrbitRadiansPerPixel;
+    next.angle.x = camera.angle.x + dy * kEditorCameraOrbitRadiansPerPixel;
+    settle_the_eye(&next);
+    return next;
+}
+
+SceneCameraPan scene_camera_pan(const CameraParameters &camera, float dx, float dy, int height) {
+    SceneCameraPan out;
+    out.camera = camera;
+    if (height <= 0)
+        return out;
+    const float magnitude = std::fabs(camera.distance);
+    out.world_per_pixel =
+        camera.perspective
+            ? (2.0f * std::tan(camera.fov_degrees * kPi / 360.0f) * magnitude / static_cast<float>(height))
+            : (kCameraOrthoHeightPerDistance * magnitude / static_cast<float>(height));
+    Vec3 right;
+    Vec3 up;
+    scene_camera_basis(camera, &right, &up);
+    out.camera.look_at = camera.look_at + right * (-dx * out.world_per_pixel) + up * (dy * out.world_per_pixel);
+    settle_the_eye(&out.camera);
+    return out;
+}
+
+CameraParameters scene_camera_zoom(const CameraParameters &camera, int steps) {
+    CameraParameters next = camera;
+    const float ratio = std::pow(kEditorCameraZoomStepRatio, static_cast<float>(steps));
+    const float magnitude = std::fabs(camera.distance) / ratio;
+    next.distance = camera.distance < 0.0f ? -magnitude : magnitude;
+    settle_the_eye(&next);
+    return next;
+}
+
 CameraGizmoFacts camera_gizmo_of(const CameraParameters &camera, float aspect, bool selected) {
     CameraGizmoFacts out;
     out.selected = selected;
@@ -74,7 +123,9 @@ CameraGizmoFacts camera_gizmo_of(const CameraParameters &camera, float aspect, b
     return out;
 }
 
-bool the_camera_gizmo_is_drawn(const EditorCamera &editor) { return editor.active; }
+bool the_camera_gizmo_is_drawn(const EditorCamera &editor, bool view_attached) {
+    return editor.active && !view_attached;
+}
 
 std::size_t world_line_identity_of(const cpu_render::DisplayOptions &display, const CameraGizmoFacts &gizmo) {
     std::uint64_t hash = 1469598103934665603ull;

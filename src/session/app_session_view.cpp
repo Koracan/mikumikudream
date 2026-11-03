@@ -419,10 +419,7 @@ AppOutcome AppSession::orbit_view(float dx, float dy, ViewportSite site, const s
     outcome.view_nav.button = "middle";
     if (!view_gesture_ready(&outcome, "orbit", site))
         return finish(std::move(outcome));
-    EditorCamera editor = editor_camera_seeded();
-    const EditorCameraStep step = editor_camera_orbit(&editor, dx, dy);
-    session_->set_editor_camera(editor);
-    return apply_view_gesture(&outcome, step, "-", "middle");
+    return apply_the_view_gesture(std::move(outcome), EditorCameraGesture::Orbit, dx, dy, 0, site, "-", "middle");
 }
 
 AppOutcome AppSession::pan_view(float dx, float dy, ViewportSite site, const std::string &action) {
@@ -431,10 +428,7 @@ AppOutcome AppSession::pan_view(float dx, float dy, ViewportSite site, const std
     outcome.view_nav.button = "middle";
     if (!view_gesture_ready(&outcome, "pan", site))
         return finish(std::move(outcome));
-    EditorCamera editor = editor_camera_seeded();
-    const EditorCameraStep step = editor_camera_pan(&editor, dx, dy, site.height);
-    session_->set_editor_camera(editor);
-    return apply_view_gesture(&outcome, step, "-", "middle");
+    return apply_the_view_gesture(std::move(outcome), EditorCameraGesture::Pan, dx, dy, 0, site, "-", "middle");
 }
 
 AppOutcome AppSession::zoom_view(int steps, ViewportSite site, const std::string &action) {
@@ -443,10 +437,7 @@ AppOutcome AppSession::zoom_view(int steps, ViewportSite site, const std::string
     outcome.view_nav.button = "wheel";
     if (!view_gesture_ready(&outcome, "dolly (zoom)", site))
         return finish(std::move(outcome));
-    EditorCamera editor = editor_camera_seeded();
-    const EditorCameraStep step = editor_camera_zoom(&editor, steps);
-    session_->set_editor_camera(editor);
-    return apply_view_gesture(&outcome, step, "-", "wheel");
+    return apply_the_view_gesture(std::move(outcome), EditorCameraGesture::Zoom, 0.0f, 0.0f, steps, site, "-", "wheel");
 }
 
 AppOutcome AppSession::navigate_view(const ViewNavigationEvent &event, ViewportSite site, const std::string &action) {
@@ -499,37 +490,113 @@ AppOutcome AppSession::navigate_view(const ViewNavigationEvent &event, ViewportS
                                  " (the verdict only covers press/drag, this one is stated truthfully)");
         return finish(std::move(outcome));
     }
-    EditorCamera editor = editor_camera_seeded();
-    EditorCameraStep step;
-    if (event.phase == ViewPointerPhase::Wheel) {
-        step = editor_camera_zoom(&editor, event.steps);
-    } else {
-        float dx = 0.0f, dy = 0.0f;
-        if (event.phase == ViewPointerPhase::Drag) {
-            if (!nav_drag_.active) {
-                outcome.view_nav.handled = true;
-                outcome.status = "refused";
-                outcome.message =
-                    "view navigation (" + phase + ":" + button +
-                    ") was refused: it was NEVER PRESSED -"
-                    " a drag starts with a press (without an anchor there is no delta; the last position is not guessed)";
-                last_error_ = outcome.message;
-                return finish(std::move(outcome));
-            }
-            dx = event.x - nav_drag_.x;
-            dy = event.y - nav_drag_.y;
+    float dx = 0.0f, dy = 0.0f;
+    if (event.phase == ViewPointerPhase::Drag) {
+        if (!nav_drag_.active) {
+            outcome.view_nav.handled = true;
+            outcome.status = "refused";
+            outcome.message =
+                "view navigation (" + phase + ":" + button +
+                ") was refused: it was NEVER PRESSED -"
+                " a drag starts with a press (without an anchor there is no delta; the last position is not guessed)";
+            last_error_ = outcome.message;
+            return finish(std::move(outcome));
         }
+        dx = event.x - nav_drag_.x;
+        dy = event.y - nav_drag_.y;
+    }
+    if (event.phase != ViewPointerPhase::Wheel) {
         if (!nav_drag_.active) {
             nav_drag_.active = true;
             nav_drag_.button = event.button;
         }
         nav_drag_.x = event.x;
         nav_drag_.y = event.y;
-        step = gesture == ViewGesture::Pan ? editor_camera_pan(&editor, dx, dy, site.height)
-                                           : editor_camera_orbit(&editor, dx, dy);
+    }
+    const EditorCameraGesture which = gesture == ViewGesture::Pan    ? EditorCameraGesture::Pan
+                                      : gesture == ViewGesture::Zoom ? EditorCameraGesture::Zoom
+                                                                     : EditorCameraGesture::Orbit;
+    return apply_the_view_gesture(std::move(outcome), which, dx, dy, event.steps, site, phase, button);
+}
+
+AppOutcome AppSession::apply_the_view_gesture(AppOutcome outcome, EditorCameraGesture gesture, float dx, float dy,
+                                              int steps, ViewportSite site, const std::string &phase,
+                                              const std::string &button) {
+    if (session_->the_view_is_attached())
+        return hold_the_scene_camera(std::move(outcome), gesture, dx, dy, steps, site);
+    EditorCamera editor = editor_camera_seeded();
+    EditorCameraStep step;
+    switch (gesture) {
+    case EditorCameraGesture::Orbit:
+        step = editor_camera_orbit(&editor, dx, dy);
+        break;
+    case EditorCameraGesture::Pan:
+        step = editor_camera_pan(&editor, dx, dy, site.height);
+        break;
+    case EditorCameraGesture::Zoom:
+        step = editor_camera_zoom(&editor, steps);
+        break;
     }
     session_->set_editor_camera(editor);
     return apply_view_gesture(&outcome, step, phase, button);
+}
+
+AppOutcome AppSession::hold_the_scene_camera(AppOutcome outcome, EditorCameraGesture gesture, float dx, float dy,
+                                             int steps, ViewportSite site) {
+    const int live = session_->display_frame();
+    const FrameIndex frame = static_cast<FrameIndex>(live >= 0 ? live : session_->meta().start_frame);
+    const CameraParameters before = session_->scene_camera_only(frame).camera;
+    CameraParameters next = before;
+    float world_per_pixel = 0.0f;
+    switch (gesture) {
+    case EditorCameraGesture::Orbit:
+        next = scene_camera_orbit(before, dx, dy);
+        break;
+    case EditorCameraGesture::Pan: {
+        const SceneCameraPan panned = scene_camera_pan(before, dx, dy, site.height);
+        next = panned.camera;
+        world_per_pixel = panned.world_per_pixel;
+        break;
+    }
+    case EditorCameraGesture::Zoom:
+        next = scene_camera_zoom(before, steps);
+        break;
+    }
+    outcome.view_nav.attempted = true;
+    outcome.view_nav.gesture = editor_camera_gesture_name(gesture);
+    outcome.view_nav.dx = dx;
+    outcome.view_nav.dy = dy;
+    outcome.view_nav.steps = steps;
+    outcome.view_nav.clamped = false;
+    outcome.view_nav.clamp.clear();
+    outcome.view_nav.clamp_text.clear();
+    outcome.view_nav.handled = true;
+    GestureOverride candidate = session_->gesture_override();
+    GestureOverrideCamera entry;
+    entry.held = true;
+    entry.camera = next;
+    candidate.put_camera(entry);
+    session_->set_gesture_override(candidate);
+    outcome.view_nav.changed =
+        gesture == EditorCameraGesture::Zoom ? before.distance != next.distance : (dx != 0.0f || dy != 0.0f);
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.message =
+        std::string("view navigation (") + editor_camera_gesture_name(gesture) +
+        ", the view is attached to the scene camera): " +
+        (gesture == EditorCameraGesture::Orbit
+             ? ("angle (" + vec3_text(before.angle) + ") -> (" + vec3_text(next.angle) + ") (" + number_text(dx) +
+                ", " + number_text(dy) +
+                " pixels; the eye turns about the camera's own look-at, and neither the pitch nor the distance bound"
+                " applies)")
+         : gesture == EditorCameraGesture::Pan
+             ? ("look-at (" + vec3_text(before.look_at) + ") -> (" + vec3_text(next.look_at) + ") (" + number_text(dx) +
+                ", " + number_text(dy) + " pixels; one pixel = " + number_text(world_per_pixel) + " MMD units)")
+             : ("distance " + number_text(before.distance) + " -> " + number_text(next.distance) + " (scrolled " +
+                std::to_string(steps) + " notches; the distance bound does not apply)")) +
+        "; it is held as the gesture override on the scene camera (no key, no undo entry, nothing in the project"
+        " file); Return lands this frame's framing as one camera key";
+    return finish(std::move(outcome));
 }
 
 AppOutcome AppSession::note_bone_pixel(int bone, ViewportSite site, const std::string &action) {
@@ -611,7 +678,7 @@ AppCameraGizmo AppSession::camera_gizmo(ViewportSite site) const {
         return out;
     }
     out.drawn = camera_gizmo_of(scene.camera, site.aspect(), out.selected).drawn &&
-                the_camera_gizmo_is_drawn(session_->editor_camera());
+                the_camera_gizmo_is_drawn(session_->editor_camera(), session_->the_view_is_attached());
     std::string error;
     if (!camera_gaze_pixel(session_->camera_at(frame).camera, scene.camera.look_at, site.width, site.height, &out.pixel,
                            &error)) {
@@ -632,6 +699,7 @@ AppViewCamera AppSession::view_camera(ViewportSite site) const {
     view.frame = session_->display_frame();
     const EditorCamera &editor = session_->editor_camera();
     view.editor_camera = editor.active;
+    view.view_attached = session_->the_view_is_attached();
     view.pivot = editor.pivot;
     view.yaw = editor.yaw;
     view.pitch = editor.pitch;
@@ -720,6 +788,50 @@ AppOutcome AppSession::move_view(EditorCameraGesture gesture, float dx, float dy
         return zoom_view(steps, site, action);
     }
     return orbit_view(dx, dy, site, action);
+}
+
+bool AppSession::view_attached() const { return session_ != nullptr && session_->the_view_is_attached(); }
+
+AppOutcome AppSession::attach_view(bool wanted, bool named, const std::string &action) {
+    AppOutcome outcome = begin("attach_view", action);
+    if (session_ == nullptr) {
+        outcome.status = "refused";
+        outcome.message =
+            "attach view: there is no session yet (first File -> New Project / Import PMX . VMD / Open Project) -"
+            " there is no scene camera to look through and no editor camera to hand the framing back to";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const bool was = session_->the_view_is_attached();
+    const bool now = named ? wanted : !was;
+    if (!session_->attach_the_view(now)) {
+        outcome.ok = true;
+        outcome.status = "ok";
+        outcome.message = std::string("attach view: the view is ") + (now ? "already attached" : "already detached") +
+                          " - nothing changed (attached=" + (now ? "true" : "false") + ")";
+        return finish(std::move(outcome));
+    }
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.view_nav.attempted = true;
+    outcome.view_nav.gesture = "attach";
+    outcome.view_nav.phase = "-";
+    outcome.view_nav.button = "-";
+    outcome.view_nav.handled = true;
+    outcome.view_nav.changed = true;
+    const int live = session_->display_frame();
+    const FrameIndex frame = static_cast<FrameIndex>(live >= 0 ? live : session_->meta().start_frame);
+    const SceneCamera scene = session_->scene_camera_only(frame);
+    outcome.message =
+        std::string("attach view: attached=") + (now ? "true" : "false") + " - the view now looks through " +
+        (now ? ("the scene camera's own framing at frame " + std::to_string(frame) + " (source " + scene.source + ")")
+             : "the editor camera, seated on the scene camera's framing at frame " + std::to_string(frame) +
+                   " (source " + scene.source + ") so the picture does not jump") +
+        "; the mouse gestures write " +
+        (now ? "the scene camera (they hold a candidate, Return lands one camera key)"
+             : "the editor camera again (immediate, no key)") +
+        ". Not one entry of the undo stack, not one byte of the project file";
+    return finish(std::move(outcome));
 }
 
 AppOutcome AppSession::toggle_panel(AppPanel panel, const std::string &action) {

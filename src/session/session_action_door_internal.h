@@ -95,6 +95,9 @@ struct SessionLibraryDoor {
                                 ViewportSite site) {
         return session.move_view(gesture, dx, dy, steps, site);
     }
+    static AppOutcome attach_view(AppSession &session, bool wanted, bool named) {
+        return session.attach_view(wanted, named);
+    }
     static AppOutcome toggle_panel(AppSession &session, AppPanel panel) { return session.toggle_panel(panel); }
     static AppOutcome render_display(AppSession &session, const cpu_render::DisplayOptions &wanted, bool bones) {
         return session.render_display(wanted, bones);

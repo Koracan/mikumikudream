@@ -49,6 +49,8 @@ action.step_forward_ten	en	Forward 10 Frames
 action.step_forward_ten	zh	前进十帧
 action.undo	en	Undo
 action.undo	zh	撤销
+action.view_attach	en	Attach View
+action.view_attach	zh	附着视角
 action.view_axes	en	Axes
 action.view_axes	zh	坐标轴
 action.view_bones	en	Bone Overlay
@@ -107,6 +109,8 @@ action_tip.step_forward_ten	en	View: move the cursor forward ten frames (clamped
 action_tip.step_forward_ten	zh	View：游标前进十帧（到头就停在末帧）；不推进物理世界
 action_tip.undo	en	Edit: undo (one gesture = one step)
 action_tip.undo	zh	Edit：撤销（一次手势 = 一步）
+action_tip.view_attach	en	View: look through the scene camera's own framing of this frame and let the middle button, Shift+middle button and the wheel write that camera - its angle, its look-at and its distance - holding a candidate until Return lands one camera key; turning it off hands the framing back to the editor camera without a jump
+action_tip.view_attach	zh	View：视口改看场景相机这一帧的取景，中键、Shift 加中键与滚轮直接写那台相机 —— 角度、注视点与距离 —— 持候选、回车落一条镜头键；关掉就把取景交回编辑器相机，画面不跳
 action_tip.view_axes	en	View: the three world axes (red x, green y, blue z) drawn in the viewport - turn them on / off
 action_tip.view_axes	zh	View：视口里那三根世界坐标轴（红 x、绿 y、蓝 z）的显隐（开 / 关）
 action_tip.view_bones	en	View: the bone overlay of the selected model - one marker per bone (a circle for a bone that cannot translate, a square for one that can), a line to each child, the IK bone's gap filled and the selected bone in red - turn it on / off; the gpu renderer draws it (it is off by default)
@@ -349,6 +353,8 @@ readme.walkthrough.note.step_forward_ten	en	move the cursor forward ten frames (
 readme.walkthrough.note.step_forward_ten	zh	游标前进十帧（到头就停在末帧）；不推进物理世界
 readme.walkthrough.note.undo	en	undo the last edit (one gesture = one step; scrubbing does not enter the undo stack)
 readme.walkthrough.note.undo	zh	退掉上一次编辑（一次手势 = 一步；擦洗不进撤销栈）
+readme.walkthrough.note.view_attach	en	attach the viewport to the scene camera: the picture then follows the camera track's own framing, the three mouse gestures write that camera instead of the editor camera, and Return lands this frame's framing as one camera key
+readme.walkthrough.note.view_attach	zh	把视口附着到场景相机上：画面改用镜头轨在这一帧自己的取景，三格鼠标手势写的就是那台相机（不是编辑器相机），回车把这一帧的取景落成一个镜头键
 readme.walkthrough.note.view_axes	en	draw the three world axes (red x, green y, blue z) in the viewport, or leave them out
 readme.walkthrough.note.view_axes	zh	在视口里画那三根世界坐标轴（红 x、绿 y、蓝 z），或者不画
 readme.walkthrough.note.view_bones	en	draw the selected model's bone overlay with the gpu renderer - one marker per bone (a circle for a bone that cannot translate, a square for one that can), a line to each child and the IK bone's gap filled - or leave it out: it is off by default

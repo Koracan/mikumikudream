@@ -930,6 +930,35 @@ OperatorResult run_move_view(ReadingContext &ticket, const Params &params, const
                       surface);
 }
 
+std::string refusal_attach_view(const ReadingContext &ticket, const Params &params, const std::string &) {
+    if (const std::string early = before_touching_the_session(ticket, "attach_view"); !early.empty()) {
+        return early;
+    }
+    const std::string text = mmdm::param_text(params, "attached");
+    if (text.empty())
+        return {};
+    mmdm::Switch value;
+    if (!mmdm::parse_switch(text, &value)) {
+        return "attach_view: refusing: --attached takes " + mmdm::switch_expectation() + " (got '" + text +
+               "'); nothing was done";
+    }
+    return {};
+}
+
+OperatorResult run_attach_view(ReadingContext &ticket, const Params &params, const std::string &surface) {
+    const std::string early = refusal_attach_view(ticket, params, surface);
+    if (!early.empty())
+        return the_refusal(early);
+    AppSession &session = the_session(ticket);
+    const std::string text = mmdm::param_text(params, "attached");
+    const bool named = mmdm::param_named(params, "attached");
+    mmdm::Switch value = mmdm::Switch::Off;
+    if (!text.empty())
+        (void)mmdm::parse_switch(text, &value);
+    return the_answer(session, "attach_view",
+                      SessionLibraryDoor::attach_view(session, value == mmdm::Switch::On, named), surface);
+}
+
 std::string refusal_toggle_panel(const ReadingContext &ticket, const Params &params, const std::string &) {
     if (const std::string early = before_touching_the_session(ticket, "toggle_panel"); !early.empty()) {
         return early;
@@ -1212,6 +1241,7 @@ const SessionDeclImpl kSetRenderDeviceRow{run_set_render_device, refusal_set_ren
 const SessionDeclImpl kResetPhysicsRow{run_reset_physics, refusal_reset_physics};
 const SessionDeclImpl kTogglePhysicsRow{run_toggle_physics, refusal_toggle_physics};
 const SessionDeclImpl kMoveViewRow{run_move_view, refusal_move_view};
+const SessionDeclImpl kAttachViewRow{run_attach_view, refusal_attach_view};
 const SessionDeclImpl kTogglePanelRow{run_toggle_panel, refusal_toggle_panel};
 const SessionDeclImpl kRenderDisplayRow{run_render_display, refusal_render_display};
 const SessionDeclImpl kSelectRowRow{run_select_row, refusal_select_row};

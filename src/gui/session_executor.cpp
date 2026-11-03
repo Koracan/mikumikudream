@@ -469,7 +469,7 @@ session::AppOutcome run_the_operator_call(session::AppSession &session, WindowSe
 
 bool the_row_is_checkable(const session::AppAction &row) {
     return std::string(row.command) == "set_preview" || std::string(row.command) == "toggle_physics" ||
-           std::string(row.command) == "render_display";
+           std::string(row.command) == "render_display" || std::string(row.command) == "attach_view";
 }
 
 bool the_row_is_checked(session::AppSession &session, const session::AppAction &row) {
@@ -483,6 +483,8 @@ bool the_row_is_checked(session::AppSession &session, const session::AppAction &
     }
     if (command == "toggle_physics")
         return session.physics().stepper;
+    if (command == "attach_view")
+        return session.view_attached();
     if (command == "render_display") {
         const cpu_render::DisplayOptions &display = session.display_options();
         for (const session::AppActionArg &arg : row.args) {

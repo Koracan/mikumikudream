@@ -311,6 +311,7 @@ const std::vector<AppAction> &app_actions() {
          0,
          false,
          {{"panel", AppArgFrom::Literal, "panels"}}},
+        {"mmdm_action_view_attach", "mmdm_menu_view", AppActionLanding::Operator, "attach_view", 0, false, {}},
         {"mmdm_action_view_physics", "mmdm_menu_view", AppActionLanding::Operator, "toggle_physics", 0, false, {}},
         {"mmdm_action_view_preview_export",
          "mmdm_menu_view",
@@ -607,6 +608,7 @@ AppStateStamp AppSession::the_state_stamp() const {
     stamp.selected_bones = gizmo_.selected_bones();
     stamp.selected_morphs = gizmo_.selection().morphs;
     stamp.selected_camera = gizmo_.selection().camera;
+    stamp.view_attached = session_ != nullptr && session_->the_view_is_attached();
     stamp.preview = preview_;
     stamp.render_device = render_device_;
     stamp.project_path = project_path_;
@@ -634,6 +636,7 @@ AppState AppSession::make_the_state() const {
     state.selected_morphs = the_morph_names_of(state.selected_morph_indices);
     state.selected_morph = state.selected_morphs.empty() ? std::string() : state.selected_morphs.back();
     state.selected_camera = gizmo_.selection().camera;
+    state.view_attached = session_ != nullptr && session_->the_view_is_attached();
     state.preview = preview_;
     state.current_model = current_model();
     //   它与"装载过什么"无关，所以在没有会话对象的那次早退之前。
