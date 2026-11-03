@@ -5,6 +5,7 @@
 #include "gui/keymap.h"
 #include "gui/session_executor.h"
 #include "gui/shell.h"
+#include "gui/structure_menu.h"
 #include "gui/structure_view.h"
 #include "gui/time_view.h"
 #include "gui/viewport.h"
@@ -1204,6 +1205,28 @@ std::vector<Operator> interface_input_operators() {
         },
         [the_name = std::string(kStructureRowOperatorName)](const Params &values, InteractionContext &context) {
             return run_the_structure_row(*the_window_of_this_call(), values, the_name, context.surface);
+        }));
+    ops.push_back(make_a_window_operator(
+        kStructureMenuOperatorName,
+        "right-click one row of the structure view by its identity: the widget's own default lands that row first,"
+        " then the menu of that row is opened and every item it holds is answered with its stable name and its"
+        " enabled / checked / checkable state. Given item, the call chooses that item (0 is the first); a row with no"
+        " applicable item opens no menu and that is still a reading, not a refusal",
+        {OperatorParam{"row", true,
+                       "which row to right-click, by the identity the row model gives it (model:0, bone:<index>,"
+                       " camera:0, group:<display frame index>, morph:<index>; a row of a later model carries that"
+                       " model's prefix, model:1/bone:3)",
+                       "", ParamType::Text},
+         OperatorParam{"item", false,
+                       "which item of that row's menu to choose (0 is the first); without it the call only opens the"
+                       " menu and answers what it holds",
+                       "", ParamType::Integer}},
+        [the_name = std::string(kStructureMenuOperatorName)](const Params &values, const InteractionContext &) {
+            const std::string bad = the_structure_menu_refusal(the_name, values);
+            return bad.empty() ? the_input_refusal(the_name, values) : bad;
+        },
+        [the_name = std::string(kStructureMenuOperatorName)](const Params &values, InteractionContext &context) {
+            return run_the_structure_menu(*the_window_of_this_call(), values, the_name, context.surface);
         }));
     ops.push_back(make_a_window_reading(
         kStructureKeyOperatorName,

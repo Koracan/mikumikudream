@@ -503,6 +503,17 @@ bool the_row_is_checked(session::AppSession &session, const session::AppAction &
     return false;
 }
 
+//  菜单项此刻能不能按：撤销 / 重做读的是撤销栈自己的两格（游标与深度），其余读它的落点还在不在。
+//  菜单栏那一行与结构视图右键菜单那一项都问这一处，所以两处不会一处灰、一处能按。
+bool the_row_can_act(const session::AppState &state, const session::AppAction &row) {
+    const std::string command = row.command;
+    if (command == "undo")
+        return state.undo_cursor > 0;
+    if (command == "redo")
+        return state.undo_cursor < state.undo_depth;
+    return the_landing_is_there(row);
+}
+
 bool the_landing_is_there(const session::AppAction &row) {
     switch (row.landing) {
     case session::AppActionLanding::Operator:

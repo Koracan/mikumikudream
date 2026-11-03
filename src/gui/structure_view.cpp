@@ -12,6 +12,8 @@
 #include <QtCore/QHash>
 #include <QtCore/QItemSelectionModel>
 #include <QtCore/QString>
+#include <QtGui/QAction>
+#include <QtGui/QContextMenuEvent>
 #include <QtGui/QFont>
 #include <QtGui/QFontMetrics>
 #include <QtGui/QGuiApplication>
@@ -22,6 +24,7 @@
 #include <QtGui/QStyleHints>
 #include <QtWidgets/QAbstractItemView>
 #include <QtWidgets/QHeaderView>
+#include <QtWidgets/QMenu>
 #include <QtWidgets/QScrollBar>
 #include <QtWidgets/QStyle>
 #include <QtWidgets/QStyleOptionViewItem>
@@ -177,6 +180,74 @@ void StructureTree::click_the_indicator(const QModelIndex &index) {
     QMouseEvent event(again ? QEvent::MouseButtonDblClick : QEvent::MouseButtonPress, at, viewport()->mapToGlobal(at),
                       Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
     QCoreApplication::sendEvent(viewport(), &event);
+}
+
+void StructureTree::set_the_menu(std::function<std::vector<RowMenuItem>(const std::string &)> items,
+                                 std::function<void(const std::string &, const std::string &)> chosen) {
+    menu_items_ = std::move(items);
+    menu_chosen_ = std::move(chosen);
+}
+
+void StructureTree::close_the_menu() {
+    if (!menu_)
+        return;
+    menu_->close();
+    menu_.reset();
+}
+
+std::vector<RowMenuItem> StructureTree::show_the_menu(const std::string &identity, const QPoint &at) {
+    close_the_menu();
+    menu_row_ = identity;
+    if (!menu_items_)
+        return {};
+    const std::vector<RowMenuItem> asked = menu_items_(identity);
+    if (asked.empty())
+        return {};
+    menu_ = std::make_unique<QMenu>(this);
+    for (const RowMenuItem &item : asked) {
+        QAction *action = menu_->addAction(QString::fromStdString(item.label));
+        action->setObjectName(QString::fromStdString(item.name));
+        action->setCheckable(item.checkable);
+        action->setChecked(item.checked);
+        action->setEnabled(item.enabled);
+        const std::string name = item.name;
+        QObject::connect(action, &QAction::triggered, this, [this, name]() {
+            if (menu_chosen_)
+                menu_chosen_(name, menu_row_);
+        });
+    }
+    std::vector<RowMenuItem> held;
+    for (const QAction *action : menu_->actions())
+        held.push_back(RowMenuItem{action->objectName().toStdString(), action->text().toStdString(),
+                                   action->isEnabled(), action->isCheckable(), action->isChecked()});
+    menu_->popup(viewport()->mapToGlobal(at));
+    return held;
+}
+
+void StructureTree::open_the_menu_at(const QPoint &at) {
+    menu_now_.clear();
+    const QModelIndex index = indexAt(at);
+    if (index.isValid())
+        menu_now_ = show_the_menu(identity_of_index(index), at);
+}
+
+bool StructureTree::choose_the_menu_item(int index) {
+    if (!menu_ || index < 0 || index >= menu_->actions().size())
+        return false;
+    QAction *action = menu_->actions().at(index);
+    if (!action->isEnabled())
+        return false;
+    action->trigger();
+    return true;
+}
+
+void StructureTree::contextMenuEvent(QContextMenuEvent *event) {
+    //   右键先由控件自己的默认落到那一行上；这一处只搭那一行的菜单。位置从屏幕坐标换回来，
+    //   这个事件是走视口还是走树都不影响落到哪一行。
+    if (event == nullptr)
+        return;
+    open_the_menu_at(viewport()->mapFromGlobal(event->globalPos()));
+    event->accept();
 }
 
 void StructureTree::mousePressEvent(QMouseEvent *event) {
@@ -407,6 +478,45 @@ StructureView::Activation StructureView::activate(const std::string &identity, s
     updating_ = previous;
     notify(identity, mode);
     return Activation::Selected;
+}
+
+void StructureView::set_the_row_menu(std::function<std::vector<RowMenuItem>(const std::string &)> items,
+                                     std::function<void(const std::string &, const std::string &)> chosen) {
+    if (tree_ == nullptr)
+        return;
+    tree_->set_the_menu(std::move(items), std::move(chosen));
+}
+
+RowMenu StructureView::open_the_menu(const std::string &identity, int item) {
+    RowMenu out;
+    out.identity = identity;
+    if (tree_ == nullptr)
+        return out;
+    QTreeWidgetItem *row = item_of(identity);
+    if (row == nullptr)
+        return out;
+    out.found = true;
+    for (QTreeWidgetItem *parent = row->parent(); parent != nullptr; parent = parent->parent())
+        parent->setExpanded(true);
+    tree_->scrollToItem(row);
+    const QModelIndex index = tree_->indexFromItem(row);
+    const QRect cell = tree_->visualRect(index);
+    if (cell.isValid()) {
+        const QPoint at = cell.center();
+        //   右键那一下先交给控件自己：落哪一行、改不改选中是控件的默认，这一处不替它决定。
+        QMouseEvent press(QEvent::MouseButtonPress, at, tree_->viewport()->mapToGlobal(at), Qt::RightButton,
+                          Qt::RightButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(tree_->viewport(), &press);
+        //   菜单事件也交给控件自己走同一条路（真的右键走的就是它），这一处只读它搭出来的那一份。
+        QContextMenuEvent menu_event(QContextMenuEvent::Mouse, at, tree_->viewport()->mapToGlobal(at));
+        QCoreApplication::sendEvent(tree_->viewport(), &menu_event);
+    }
+    out.items = tree_->the_menu_now();
+    out.opened = !out.items.empty();
+    if (out.opened && item >= 0 && tree_->choose_the_menu_item(item))
+        out.chosen = item;
+    tree_->close_the_menu();
+    return out;
 }
 
 void StructureView::notify_a_click(QTreeWidgetItem *current, QTreeWidgetItem *previous) {

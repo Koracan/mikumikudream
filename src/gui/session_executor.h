@@ -53,6 +53,7 @@ session::AppOutcome fold_the_answer(session::AppSession &session, const std::str
 
 bool the_row_is_checkable(const session::AppAction &row);
 bool the_row_is_checked(session::AppSession &session, const session::AppAction &row);
+bool the_row_can_act(const session::AppState &state, const session::AppAction &row);
 bool the_landing_is_there(const session::AppAction &row);
 
 class WindowSessionAccess final : public mmdm::SessionAccess {

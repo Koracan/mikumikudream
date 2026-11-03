@@ -34,6 +34,7 @@ const char *const kTheScreenshotOperatorName = "screenshot";
 const char *const kSetLanguageOperatorName = "set_language";
 
 const char *const kStructureRowOperatorName = "structure_row";
+const char *const kStructureMenuOperatorName = "structure_menu";
 const char *const kStructureKeyOperatorName = "structure_key";
 const char *const kStructureDisplayOperatorName = "structure_display";
 const char *const kTimeCellOperatorName = "time_cell";

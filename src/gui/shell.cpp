@@ -10,6 +10,7 @@
 #include "session/phase_ledger.h"
 #include "gui/interface_layer_operators.h"
 #include "gui/session_executor.h"
+#include "gui/structure_menu.h"
 #include "gui/time_view.h"
 #include "gui/usage_text.h"
 #include "gui/viewport.h"
@@ -136,16 +137,6 @@ bool the_focus_is_a_text_input(const QWidget *focus) {
            qobject_cast<const QPlainTextEdit *>(focus) != nullptr ||
            qobject_cast<const QTextEdit *>(focus) != nullptr ||
            qobject_cast<const QAbstractSpinBox *>(focus) != nullptr;
-}
-
-//  菜单项此刻能不能按：撤销 / 重做读的是撤销栈自己的两格（游标与深度），其余读它的落点还在不在。
-bool the_row_can_act(const session::AppState &state, const session::AppAction &row) {
-    const std::string command = row.command;
-    if (command == "undo")
-        return state.undo_cursor > 0;
-    if (command == "redo")
-        return state.undo_cursor < state.undo_depth;
-    return the_landing_is_there(row);
 }
 
 bool managed_by_parent_layout(const QWidget *widget) {
@@ -388,6 +379,10 @@ MainWindow::MainWindow(QWidget *parent)
         params["mode"] = select_mode_name(mode);
         run_the_session_operator("select_row", params, std::string("mmdm_structure_tree"));
     });
+    //   右键菜单那两项读的仍是既有的事：哪几项由那一行的身份决定，选中之后走的就是菜单栏 / 算子那两条路。
+    structure_->set_the_row_menu(
+        [this](const std::string &identity) { return the_menu_of_the_row(session_, identity); },
+        [this](const std::string &name, const std::string &identity) { run_the_row_menu_item(*this, name, identity); });
 
     build_the_properties_dock();
 

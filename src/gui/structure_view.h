@@ -11,15 +11,20 @@
 
 #include <cstddef>
 #include <functional>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
 
+class QAction;
+class QContextMenuEvent;
 class QEvent;
 class QFont;
 class QKeyEvent;
+class QMenu;
 class QMouseEvent;
 class QPainter;
+class QPoint;
 class QStyleOptionViewItem;
 class QTreeWidgetItem;
 
@@ -34,6 +39,26 @@ namespace gui {
 //   这一格是本视图对这一行的那一句判定（三档与颜色只在 gui/selection_paint.h 一处）：
 //   画底色、定字重与读数问的都是它，判定没有第二份。
 using RowPaint = SelectionPaint;
+
+//   右键菜单的一项：它读的是既有那一件事的稳定名字（一个动作行，或一条算子）、给人看的那一句，
+//   以及菜单此刻摆出来的那三格。三格与菜单栏那一行读的是同一格，所以两处不会各说一句。
+struct RowMenuItem {
+    std::string name;
+    std::string label;
+    bool enabled = true;
+    bool checkable = false;
+    bool checked = false;
+};
+
+//   在那一行上按下右键的那一次读数：这一行在不在、菜单开没开、开着哪几项、这一步选了第几项、落到了哪条命令。
+struct RowMenu {
+    bool found = false;
+    std::string identity;
+    bool opened = false;
+    std::vector<RowMenuItem> items;
+    int chosen = -1;
+    std::string landed;
+};
 
 class StructureTree : public QTreeWidget {
   public:
@@ -58,8 +83,20 @@ class StructureTree : public QTreeWidget {
     //   把一次点按交给控件自己（算子的"点一下组行"用的就是这个）：同一个格子上紧跟着的上一次点按
     //   按平台的做法翻成双击，与真的连点是同一条路。
     void click_the_indicator(const QModelIndex &index);
+    //   那一行的菜单从哪来：一项一项问窗口，选中的那一项也交回窗口。菜单只作用于问出来的那一行。
+    void set_the_menu(std::function<std::vector<RowMenuItem>(const std::string &identity)> items,
+                      std::function<void(const std::string &name, const std::string &identity)> chosen);
+    //   把那一行的菜单搭起来并挂到屏幕上，返回菜单自己握着的那几项。
+    std::vector<RowMenuItem> show_the_menu(const std::string &identity, const QPoint &at);
+    //   在那一点上开菜单：真的右键事件与探针那一扇门都走这一处（落哪一行由 indexAt 说）。
+    void open_the_menu_at(const QPoint &at);
+    //   刚搭出来的那一份（open_the_menu_at 每叫一次先清空）：探针那一扇门读它，不从屏幕上猜。
+    const std::vector<RowMenuItem> &the_menu_now() const { return menu_now_; }
+    bool choose_the_menu_item(int index);
+    void close_the_menu();
 
   protected:
+    void contextMenuEvent(QContextMenuEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
     void mouseDoubleClickEvent(QMouseEvent *event) override;
@@ -74,6 +111,11 @@ class StructureTree : public QTreeWidget {
 
     std::vector<std::string> the_members_;
     std::string the_main_;
+    std::function<std::vector<RowMenuItem>(const std::string &)> menu_items_;
+    std::function<void(const std::string &, const std::string &)> menu_chosen_;
+    std::string menu_row_;
+    std::unique_ptr<QMenu> menu_;
+    std::vector<RowMenuItem> menu_now_;
     long long delete_keys_ignored_ = 0;
     long long indicator_presses_ = 0;
     long long indicator_toggles_ = 0;
@@ -134,6 +176,12 @@ class StructureView : public QObject {
 
     //   一次点击怎么改集合：普通点击替换，Ctrl 加选，Shift 从锚点连选（由控件自己的当前行算出那一段）。
     Activation activate(const std::string &identity, session::SelectMode mode = session::SelectMode::Replace);
+
+    //   右键那一扇门：先把这一行按控件自己的默认落成当前行（与真的右键同一条路），再问它那一行的菜单；
+    //   item 给了就选第几项（0 起）。探针与无头那一跑走它，真的右键走 contextMenuEvent，两处搭的是同一张菜单。
+    RowMenu open_the_menu(const std::string &identity, int item = -1);
+    void set_the_row_menu(std::function<std::vector<RowMenuItem>(const std::string &identity)> items,
+                          std::function<void(const std::string &name, const std::string &identity)> chosen);
 
     bool send_key(int key);
 
