@@ -678,6 +678,11 @@ class AppSession : public mmdm::Session {
     AppOutcome collapse_controllers(const ModelAddress &model = ModelAddress(),
                                     const std::string &action = std::string());
     AppOutcome edit_pose(const std::string &component, double value, const std::string &action = std::string());
+    //   相机那几个数：preview 只持候选（装配、拾取与相机图形读的就是这一份取景），commit 走回车那一条写入口。
+    //   两条都只说数据层的语言：角度弧度、距离负数、视场角整数度。
+    AppOutcome edit_camera(const std::string &component, double value, const std::string &action = std::string());
+    AppOutcome preview_camera_component(const std::string &component, double value,
+                                        const std::string &action = std::string());
     //   丢掉候选姿态：这一帧回到编辑数据那一份，一个键都不写、撤销栈不动。
     AppOutcome discard_candidate_pose(const std::string &action = std::string());
     AppOutcome keypose(const std::string &bone_name, int frame, const std::string &action = std::string());

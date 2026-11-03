@@ -2,6 +2,7 @@
 
 #include "session/session_rows.h"
 
+#include "eval/camera_components.h"
 #include "eval/motion_edit.h"
 #include "eval/pose_components.h"
 #include "session/app_session.h"
@@ -22,6 +23,7 @@ const char *const kCountFaceNote =
 
 const std::vector<SessionDecl> &session_decls() {
     static const std::string pose_components = pose_component_names_text(",");
+    static const std::string camera_components = camera_component_names_text(",");
     static const std::string preview_names = std::string(kPreviewExport) + "," + kPreviewRealTime;
     static const std::string digest_scopes = digest_scope_names_text(",");
     static const std::string digest_preview_names = preview_names + ",None";
@@ -501,6 +503,33 @@ const std::vector<SessionDecl> &session_decls() {
          "",
          OperatorVisibility::Visible,
          session::kCameraSetKeyRow},
+        {"edit_camera",
+         {
+             {"component", "which number of the scene camera's framing to set", camera_components, true,
+              ParamType::Text},
+             {"value",
+              "the new value of that number, in the data layer's own language: radians for an angle (not degrees),"
+              " the MMD camera's own distance (NEGATIVE means the eye stands in front of the look-at point), whole"
+              " degrees for the field of view, 1 / 0 for the perspective switch",
+              "", true, ParamType::Number},
+             {"phase",
+              "commit (the default) writes this frame's whole camera key through the same writer the Return uses and"
+              " lands one undo entry; preview holds the number as the gesture candidate (the framing the assembly,"
+              " the pick and the camera gizmo read) with no key and no undo entry",
+              "commit,preview", false, ParamType::Text},
+         },
+         "set one number of the scene camera's framing: edit_camera(component, value, phase). One key is the whole"
+         " framing (six numbers), so a commit writes this frame's framing with that one number replaced, through"
+         " camera_set_key (linear curves, a whole degree of field of view, a key at that frame replaced whole); a"
+         " preview writes nothing. The conversion a person reads in the window (degrees, a positive distance) lives"
+         " in the window: this entry speaks only the data layer's language",
+         SessionDeclKind::Action,
+         /*readonly=*/false,
+         true,
+         false,
+         "",
+         OperatorVisibility::Visible,
+         session::kEditCameraRow},
         {"keypose",
          {
              {"bone", "the bone name to write the key on, or None for the object selected in the session", "", true,

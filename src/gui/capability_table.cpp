@@ -71,6 +71,16 @@ const std::vector<CapabilityRow> &capability_table() {
          "dragging a grab handle on a controller keys that controller at that frame - that key is the whole record of 'this frame is IK driven', and ik_takeover is the operator that makes sure it exists"},
         {"properties.pose_field", "edit_pose",
          CapabilityTrigger::InputOperator, "properties_field", "typing into a pose field of the properties panel previews that one component of the selected bone through the same gesture override a drag holds, and the commit writes exactly one key: edit_pose takes the component and the value and sets it"},
+        {"properties.camera_field", "edit_camera", CapabilityTrigger::InputOperator, "properties_field",
+         "typing into one of the scene camera's number fields of the properties panel holds that number as the"
+         " gesture candidate and the picture's framing follows it, and the Enter writes this frame's whole camera"
+         " key through the same writer the Return uses (one key, one undo entry): edit_camera takes the component,"
+         " the value in the data layer's own language and its phase, and the panel is where degrees and a positive"
+         " distance are converted"},
+        {"properties.camera_perspective", "edit_camera", CapabilityTrigger::InputOperator, "properties_field",
+         "clicking the perspective cell of the properties panel writes this frame's whole camera key with that flag"
+         " flipped, through the same writer the Return uses and as one undo entry: the same edit_camera, with the"
+         " switch component and its new state"},
         {"view.orbit_camera", "move_view", CapabilityTrigger::InputOperator, "view_mouse",
          "dragging with the middle button over the viewport turns the editor camera around its pivot: move_view takes the orbit gesture and the pixel delta that drag produced"},
         {"view.pan_camera", "move_view", CapabilityTrigger::InputOperator, "view_mouse",

@@ -1,5 +1,6 @@
 #include "gui/properties_panel.h"
 
+#include "eval/camera_components.h"
 #include "eval/math.h"
 #include "eval/pose_components.h"
 #include "session/app_session.h"
@@ -58,35 +59,70 @@ std::string PropertiesPanel::field_object_name(const std::string &component) { r
 
 namespace {
 
-//   相机那一页的八格：注视点三点、角度三点（度）、距离（正的）、视场角。一处声明，建格子、刷数与读数都读它。
-struct CameraFieldDecl {
-    const char *name;
-};
+constexpr double kDegreesPerRadian = 180.0 / static_cast<double>(kPi);
 
-const std::vector<CameraFieldDecl> &camera_field_decls() {
-    static const std::vector<CameraFieldDecl> table = {
-        {"camera_look_at_x"}, {"camera_look_at_y"}, {"camera_look_at_z"}, {"camera_angle_x"},
-        {"camera_angle_y"},   {"camera_angle_z"},   {"camera_distance"},  {"camera_fov"},
-    };
-    return table;
+const CameraComponentDecl *the_camera_declaration(const std::string &component) {
+    const int slot = camera_component_slot(component);
+    if (slot < 0)
+        return nullptr;
+    return &camera_component_decls()[static_cast<std::size_t>(slot)];
 }
 
-//   数据层是弧度与负距离；面板给人看的那一套是度与正距离（换算只在窗口这一处做一次）。
-std::vector<std::pair<std::string, double>> camera_display_values(const session::AppCameraFraming &framing) {
-    const double to_degrees = 180.0 / static_cast<double>(kPi);
-    return {
-        {"camera_look_at_x", static_cast<double>(framing.look_at.x)},
-        {"camera_look_at_y", static_cast<double>(framing.look_at.y)},
-        {"camera_look_at_z", static_cast<double>(framing.look_at.z)},
-        {"camera_angle_x", static_cast<double>(framing.angle.x) * to_degrees},
-        {"camera_angle_y", static_cast<double>(framing.angle.y) * to_degrees},
-        {"camera_angle_z", static_cast<double>(framing.angle.z) * to_degrees},
-        {"camera_distance", -static_cast<double>(framing.distance)},
-        {"camera_fov", static_cast<double>(framing.fov_degrees)},
-    };
+//  面板给人看的那一套（度、正的距离）与数据层那一套（弧度、负的距离）之间只有这一步换算，两个方向都走这里：
+//  算子里一格都没有，这里也只有一处。
+double converted(const CameraComponentDecl &component, double value, bool to_the_data_layer) {
+    switch (component.component) {
+    case CameraComponent::AngleX:
+    case CameraComponent::AngleY:
+    case CameraComponent::AngleZ:
+        return to_the_data_layer ? value / kDegreesPerRadian : value * kDegreesPerRadian;
+    case CameraComponent::Distance:
+        return -value;
+    default:
+        return value;
+    }
+}
+
+//  这一帧的取景里，那一格是哪个数（数据层的语言：弧度、负数、整数度、开关的一与零）。
+double the_framing_number(const session::AppCameraFraming &framing, const CameraComponentDecl &component) {
+    switch (component.component) {
+    case CameraComponent::LookAtX:
+        return static_cast<double>(framing.look_at.x);
+    case CameraComponent::LookAtY:
+        return static_cast<double>(framing.look_at.y);
+    case CameraComponent::LookAtZ:
+        return static_cast<double>(framing.look_at.z);
+    case CameraComponent::AngleX:
+        return static_cast<double>(framing.angle.x);
+    case CameraComponent::AngleY:
+        return static_cast<double>(framing.angle.y);
+    case CameraComponent::AngleZ:
+        return static_cast<double>(framing.angle.z);
+    case CameraComponent::Distance:
+        return static_cast<double>(framing.distance);
+    case CameraComponent::Fov:
+        return static_cast<double>(framing.fov_degrees);
+    case CameraComponent::Perspective:
+        return framing.perspective ? 1.0 : 0.0;
+    }
+    return 0.0;
 }
 
 } // namespace
+
+bool PropertiesPanel::is_camera_component(const std::string &component) {
+    return camera_component_slot(component) >= 0;
+}
+
+double PropertiesPanel::the_displayed_number(const std::string &component, double data_layer) const {
+    const CameraComponentDecl *declaration = the_camera_declaration(component);
+    return declaration == nullptr ? data_layer : converted(*declaration, data_layer, false);
+}
+
+double PropertiesPanel::the_data_layer_number(const std::string &component, double displayed) const {
+    const CameraComponentDecl *declaration = the_camera_declaration(component);
+    return declaration == nullptr ? displayed : converted(*declaration, displayed, true);
+}
 
 PropertiesPanel::PropertiesPanel(QWidget *body) : QObject(nullptr), body_(body) {
     if (body_ == nullptr)
@@ -197,8 +233,8 @@ void PropertiesPanel::build_morph_field(QWidget *body) {
     ++field_count_;
 }
 
-//   相机那一页：一张标签（这一帧、这一份镜头来源、透视那一位）加八格只读的数。它们此刻只显示，
-//   于是没有打字与落笔那两条回调；一格都不与骨那七格抢名字。
+//   相机那一页：一张标签（这一帧、这一份镜头来源、透视那一位）加九格数。它们与骨那七格走同一条路
+//   （打字出候选、回车落笔、失焦与步进也都在同一处），只是这一页的主语是场景相机这一帧的取景。
 void PropertiesPanel::build_camera_fields(QWidget *body) {
     camera_label_ = new QLabel(i18n::tr("prop.camera_line"), body);
     camera_label_->setObjectName(QString::fromUtf8("mmdm_prop_camera_line"));
@@ -209,40 +245,68 @@ void PropertiesPanel::build_camera_fields(QWidget *body) {
     QVBoxLayout *layout = qobject_cast<QVBoxLayout *>(body->layout());
     if (layout != nullptr)
         layout->addWidget(camera_label_);
-    {
-        QLabel *label = new QLabel(i18n::tr("prop.camera_perspective"), body);
-        label->setObjectName(QString::fromUtf8("mmdm_prop_label_camera_perspective"));
+    for (const CameraComponentDecl &component : camera_component_decls()) {
+        const std::string name = component.name;
+        QLabel *label = new QLabel(i18n::tr(std::string("prop.") + name), body);
+        label->setObjectName(QString::fromUtf8(("mmdm_prop_label_" + name).c_str()));
         label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-        camera_perspective_ = new QCheckBox(body);
-        camera_perspective_->setObjectName(QString::fromUtf8("mmdm_prop_camera_perspective"));
-        camera_perspective_->setEnabled(false);
-        if (layout != nullptr) {
-            layout->addWidget(label);
-            layout->addWidget(camera_perspective_);
+        if (component.component == CameraComponent::Perspective) {
+            camera_perspective_ = new QCheckBox(body);
+            camera_perspective_->setObjectName(QString::fromUtf8(field_object_name(name).c_str()));
+            camera_perspective_->setEnabled(false);
+            if (layout != nullptr) {
+                layout->addWidget(label);
+                layout->addWidget(camera_perspective_);
+            }
+            QObject::connect(camera_perspective_, &QCheckBox::clicked, this,
+                             [this, name](bool checked) { switched(name, checked); });
+            typed_[name] = std::string();
+            shown_[name] = 0.0;
+            dirty_[name] = false;
+            ++field_count_;
+            continue;
         }
-    }
-    for (const CameraFieldDecl &component : camera_field_decls()) {
-        QLabel *label = new QLabel(i18n::tr(std::string("prop.") + component.name), body);
-        label->setObjectName(QString::fromUtf8(("mmdm_prop_label_" + std::string(component.name)).c_str()));
-        label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         SteppedSpinBox *box = new SteppedSpinBox(body);
-        box->setObjectName(QString::fromUtf8(field_object_name(component.name).c_str()));
+        box->setObjectName(QString::fromUtf8(field_object_name(name).c_str()));
         box->setRange(-kFieldLimit, kFieldLimit);
         box->setDecimals(6);
         box->setSingleStep(0.1);
         box->setKeyboardTracking(false);
-        box->setReadOnly(true);
         box->setEnabled(false);
+        QObject::connect(box, &QDoubleSpinBox::editingFinished, this, [this, name]() { finished(name); });
+        box->stepped = [this, name](double value) { stepped(name, value); };
+        if (QLineEdit *edit = box->findChild<QLineEdit *>()) {
+            edit->setValidator(nullptr);
+            QObject::connect(edit, &QLineEdit::textEdited, this,
+                             [this, name](const QString &text) { typed(name, text); });
+        }
         if (layout != nullptr) {
             layout->addWidget(label);
             layout->addWidget(box);
         }
-        fields_[component.name] = box;
-        typed_[component.name] = std::string();
-        shown_[component.name] = 0.0;
-        dirty_[component.name] = false;
+        fields_[name] = box;
+        typed_[name] = std::string();
+        shown_[name] = 0.0;
+        dirty_[name] = false;
         ++field_count_;
     }
+}
+
+void PropertiesPanel::switched(const std::string &component, bool checked) {
+    if (refreshing_)
+        return;
+    active_ = component;
+    std::string why;
+    const bool ok = commit_ && commit_(component, checked ? 1.0 : 0.0, &why);
+    active_.clear();
+    if (!ok) {
+        //  这一位没有被写下去：控件自己也翻回去（一次被拒绝的调用不刷新控件，它不该停在用户翻的那一边）。
+        if (camera_perspective_ != nullptr)
+            camera_perspective_->setChecked(!checked);
+        set_problem(why.empty() ? ("the switch cell '" + component + "' refused this press and wrote nothing") : why);
+        return;
+    }
+    set_problem(std::string());
 }
 
 QDoubleSpinBox *the_box(std::map<std::string, QDoubleSpinBox *> &fields, const std::string &component) {
@@ -292,7 +356,7 @@ void PropertiesPanel::typed(const std::string &component, const QString &text) {
     //  就不是他打的数。预览被拒绝时这一格交还给刷新。
     active_ = component;
     std::string why;
-    if (!preview_(component, value, &why)) {
+    if (!preview_(component, the_data_layer_number(component, value), &why)) {
         set_problem(why);
         active_.clear();
         return;
@@ -309,7 +373,7 @@ void PropertiesPanel::stepped(const std::string &component, double value) {
         return;
     active_ = component;
     std::string why;
-    if (!preview_(component, value, &why)) {
+    if (!preview_(component, the_data_layer_number(component, value), &why)) {
         set_problem(why);
         active_.clear();
         return;
@@ -338,7 +402,7 @@ void PropertiesPanel::finished(const std::string &component) {
     active_.clear();
     if (commit_) {
         std::string problem;
-        if (!commit_(component, value, &problem)) {
+        if (!commit_(component, the_data_layer_number(component, value), &problem)) {
             restore_the_field(component);
             set_problem(problem);
             return;
@@ -467,6 +531,34 @@ bool PropertiesPanel::cancel(const std::string &component, std::string *problem)
     return true;
 }
 
+bool PropertiesPanel::toggle(const std::string &component, std::string *problem) {
+    const CameraComponentDecl *declaration = the_camera_declaration(component);
+    if (declaration == nullptr || declaration->component != CameraComponent::Perspective ||
+        camera_perspective_ == nullptr) {
+        if (problem != nullptr)
+            *problem = "the properties field '" + component +
+                       "' is not a switch cell (the only one this panel has is"
+                       " the camera's perspective)";
+        return false;
+    }
+    if (!camera_perspective_->isEnabled()) {
+        const std::string said = "the switch cell '" + component +
+                                 "' is closed (the scene camera is not the selection), so NOTHING was written";
+        set_problem(said);
+        if (problem != nullptr)
+            *problem = said;
+        return false;
+    }
+    //  与用户真的点一下同一条路：控件自己先翻过来，再把这一位落笔。
+    camera_perspective_->click();
+    if (!problem_.empty()) {
+        if (problem != nullptr)
+            *problem = problem_;
+        return false;
+    }
+    return true;
+}
+
 bool PropertiesPanel::step(const std::string &component, int steps, std::string *problem) {
     QDoubleSpinBox *box = the_box(fields_, component);
     if (box == nullptr) {
@@ -568,20 +660,22 @@ void PropertiesPanel::refresh(session::AppSession &session) {
         camera_perspective_->setEnabled(framing.selected);
         camera_perspective_->setChecked(framing.selected && framing.perspective);
     }
-    {
-        const std::vector<std::pair<std::string, double>> values = camera_display_values(framing);
-        for (const CameraFieldDecl &component : camera_field_decls()) {
-            QDoubleSpinBox *box = the_box(fields_, component.name);
-            if (box == nullptr)
-                continue;
-            box->setEnabled(framing.selected);
-            const auto found = std::find_if(values.begin(), values.end(),
-                                            [&component](const auto &entry) { return entry.first == component.name; });
-            const double value = found == values.end() || !framing.selected ? 0.0 : found->second;
-            shown_[component.name] = value;
-            box->setValue(value);
-            typed_[component.name] = number_text(value);
-        }
+    //  相机那一页与骨那七格同一条路：正在打字的那一格归用户，刷新不抢它的字。
+    for (const CameraComponentDecl &component : camera_component_decls()) {
+        const std::string name = component.name;
+        if (component.component == CameraComponent::Perspective)
+            continue;
+        QDoubleSpinBox *box = the_box(fields_, name);
+        if (box == nullptr)
+            continue;
+        box->setEnabled(framing.selected);
+        const double value =
+            framing.selected ? the_displayed_number(name, the_framing_number(framing, component)) : 0.0;
+        shown_[name] = value;
+        if (name == active_)
+            continue;
+        box->setValue(value);
+        typed_[name] = number_text(value);
     }
     //   形态那一格：选中的是哪一条、它这一帧的权重是多少都由会话回答（与画面读的是同一份求值）。
     const session::AppMorphWeight morph = session.morph_weight();
@@ -687,10 +781,17 @@ PropertiesPanel::LiveFields PropertiesPanel::live_fields() const {
     live.has_bone = pose_ok_;
     live.has_camera = shown_camera_;
     //  相机那一页读它手上那些控件（与骨那七格读同一条路：读数说的是控件此刻拿着什么）。
-    for (const CameraFieldDecl &component : camera_field_decls()) {
-        const auto it = fields_.find(component.name);
-        const double value = (it == fields_.end() || it->second == nullptr) ? 0.0 : it->second->value();
-        live.camera_values.push_back({component.name, value});
+    for (const CameraComponentDecl &component : camera_component_decls()) {
+        const std::string name = component.name;
+        if (component.component == CameraComponent::Perspective)
+            continue;
+        const auto it = fields_.find(name);
+        double value = (it == fields_.end() || it->second == nullptr) ? 0.0 : it->second->value();
+        const auto typed = typed_.find(name);
+        double parsed = 0.0;
+        if (name == active_ && typed != typed_.end() && parse(name, typed->second, &parsed, nullptr))
+            value = parsed;
+        live.camera_values.push_back({name, value});
     }
     live.camera_perspective = camera_perspective_ != nullptr && camera_perspective_->isChecked();
     if (camera_label_ != nullptr)

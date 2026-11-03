@@ -1,5 +1,6 @@
 #include "gui/interface_input_operators.h"
 
+#include "eval/camera_components.h"
 #include "gui/interface_layer_operators.h"
 #include "gui/keymap.h"
 #include "gui/session_executor.h"
@@ -229,17 +230,20 @@ std::string the_structure_row_refusal(const std::string &name, const Params &val
 std::string the_properties_field_refusal(const std::string &name, const Params &values) {
     const std::string component = param_text(values, "component");
     const std::string morph_field = PropertiesPanel::morph_field_component();
-    const std::string the_components =
-        pose_component_names_text(" / ") + " / " + morph_field + " (the weight of the selected morph)";
+    const std::string the_components = pose_component_names_text(" / ") + " / " + morph_field +
+                                       " (the weight of the selected morph) / " + camera_component_names_text(" / ") +
+                                       " (the scene camera's numbers)";
     if (component.empty())
         return name + ": refusing: --component is required (one of " + the_components + "); nothing was done";
-    if (pose_component_slot(component) < 0 && component != morph_field)
+    if (pose_component_slot(component) < 0 && component != morph_field &&
+        !PropertiesPanel::is_camera_component(component))
         return name + ": refusing: --component '" + component + "' is not a field of this panel (only " +
                the_components + "); nothing was done";
     const std::string phase = param_text(values, "phase");
-    if (phase != "typing" && phase != "step" && phase != "commit" && phase != "blur" && phase != "cancel")
-        return name + ": refusing: --phase must be one of typing / step / commit / blur / cancel (got '" + phase +
-               "'); nothing was done";
+    if (phase != "typing" && phase != "step" && phase != "commit" && phase != "blur" && phase != "cancel" &&
+        phase != "toggle")
+        return name + ": refusing: --phase must be one of typing / step / commit / blur / cancel / toggle (got '" +
+               phase + "'); nothing was done";
     if (phase == "step") {
         const std::string text = param_text(values, "text");
         char *end = nullptr;
@@ -1065,6 +1069,8 @@ OperatorResult run_the_properties_field(MainWindow &window, const Params &values
         ok = panel->commit(component, &problem);
     else if (phase == "blur")
         ok = panel->blur(component, &problem);
+    else if (phase == "toggle")
+        ok = panel->toggle(component, &problem);
     else
         ok = panel->cancel(component, &problem);
     //  这一下若已经走了会话那一条路（预览 / 落笔），答案就是它那一份；除了下面那一条（会话照做而这一格自己
@@ -1231,16 +1237,19 @@ std::vector<Operator> interface_input_operators() {
     ops.push_back(make_a_window_operator(
         kPropertiesFieldOperatorName,
         "type into one number field of the properties panel: the text the field now holds (typing), or Enter"
-        " (commit), or the focus leaving that field (blur), or the field being given up (cancel). Typing previews"
-        " the number through the same gesture override a drag holds; commit writes exactly one key and one undo"
-        " entry; a text that is not a number is refused by name and nothing is written",
+        " (commit), or the focus leaving that field (blur), or the field being given up (cancel), or a switch cell"
+        " being clicked (toggle). Typing previews the number through the same gesture override a drag holds;"
+        " commit writes exactly one key and one undo entry; a text that is not a number is refused by name and"
+        " nothing is written. A switch cell has no half-typed state, so a click is its commit",
         {OperatorParam{"component", true,
-                       "which field of the panel to drive: one of the seven pose components, or morph for the"
-                       " weight of the morph the session has selected (the values cell lists them)",
-                       std::string(pose_component_names_text(",")) + "," + PropertiesPanel::morph_field_component(),
+                       "which field of the panel to drive: one of the seven pose components, morph for the weight of"
+                       " the morph the session has selected, or one of the scene camera's numbers (the values cell"
+                       " lists them)",
+                       std::string(pose_component_names_text(",")) + "," + PropertiesPanel::morph_field_component() +
+                           "," + camera_component_names_text(","),
                        ParamType::Text},
-         OperatorParam{"phase", true, "which part of editing this is (the values cell lists the five)",
-                       "typing,step,commit,blur,cancel", ParamType::Text},
+         OperatorParam{"phase", true, "which part of editing this is (the values cell lists the six)",
+                       "typing,step,commit,blur,cancel,toggle", ParamType::Text},
          OperatorParam{"text", false,
                        "what the field holds after this typing (the typing phase: empty is a field whose text was"
                        " selected and deleted), or how many notches one press of a step key means (the step phase)",
