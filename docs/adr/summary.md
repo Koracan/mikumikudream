@@ -45,3 +45,5 @@
 - [0041](0041-a-drag-pushes-the-world.md)：拖动推着世界走，姿态通道只在世界被摆一遍的那一刻前进
 - [0042](0042-the-window-answers-the-session-in-two-halves.md)：窗口对会话的回应分成两半，会话与算子不知道窗口；没有点名这道门
 - [0043](0043-every-operator-call-has-one-door.md)：每一次算子调用只有一个口，窗口在口上听；两份预览都跑拍子
+- [0044](0044-the-scene-camera-is-grabbable.md)：场景相机有一行、进选择、抓得住；编辑只落在当前帧的镜头键上，视角附着时导航就是编辑它
+- [0045](0045-the-outline-is-an-editing-surface.md)：大纲点选先换当前模型，右键是菜单，删模型一条撤销
