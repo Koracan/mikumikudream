@@ -604,6 +604,13 @@ WINDOW_COLD_START_BUDGETS = {
         " one session's own history - the panel's live cells, the batch the flush hands over and the camera track"
         " the session exports only exist together in that one process. Every counter-proof is arithmetic over that"
         " one run's readings or over the bytes on disk and starts no window"),
+    "test_396_the_outline_has_a_context_menu": (1, "the context menu lives in the structure view: ONE offscreen"
+        " launch carries the whole string (two models opened and the project saved, a right click on a bone row and"
+        " on a group row, a model deleted through the menu with one undo, a model deleted through the session's own"
+        " door with one undo, the camera row's attach chosen and then taken away by the View menu row), because"
+        " every arm is a step of that one live session's history and the menu's item states and the widget's own"
+        " selection exist together only in a process that built it. Every counter-proof is arithmetic over that"
+        " one run's readings doctored in memory and starts no window"),
     "test_394_the_view_attaches_to_the_scene_camera": (1, "the attach cell lives in the window: the View menu"
         " row's tick, the batch the widget really holds, whether the camera gizmo is drawn and whether a click on"
         " its gaze dot selects it, and the three mouse gestures delivered as real pointer events. ONE offscreen"
@@ -1116,6 +1123,11 @@ WINDOW_HOST_REASONS = {
         " only in the program that links the interface layer, and a host with no window has no viewport widget to"
         " hand a pointer to. Every counter-proof is arithmetic over that one run's readings doctored in memory and"
         " starts no window",
+    "test_396_the_outline_has_a_context_menu": "[window-run] what it judges is that window's own structure-view"
+        " menu: the items it holds and their enabled / checked state, which row a right click lands on, the"
+        " selection the widget draws after a model was deleted, and the View menu row's tick next to the session"
+        " cell - a host with no window has no tree, no menu and no selection to read. Every counter-proof is"
+        " arithmetic over that one run's readings doctored in memory and starts no window",
     "test_394_the_view_attaches_to_the_scene_camera": "[window-run] what it judges is the attach cell through the"
         " window that carries it: the View menu row's own tick after a click, the batch the viewport widget really"
         " holds (upload / assembly / picking / scene), whether the camera gizmo is drawn and whether a click on its"

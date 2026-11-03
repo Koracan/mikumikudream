@@ -413,6 +413,8 @@ structure.kind.special_frame	en	Special frame
 structure.kind.special_frame	zh	特殊枠
 structure.kind.ungrouped	en	Ungrouped
 structure.kind.ungrouped	zh	未分组
+structure.menu.delete_model	en	Delete Model
+structure.menu.delete_model	zh	删除模型
 time_view.data	en	Frame %1: cache=%2 %3
 time_view.data	zh	帧 %1：cache=%2 %3
 time_view.filter_all	en	All rows

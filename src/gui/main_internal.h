@@ -4,6 +4,7 @@
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QWidget>
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -15,6 +16,9 @@
 
 namespace mmdm {
 namespace gui {
+
+class MainWindow;
+
 namespace main_detail {
 
 //  一次真实的指针输入（--pointer）：探针扮演的是那台机器，把一次按下 / 拖动 / 松开交给视口控件，
@@ -58,6 +62,9 @@ int settle_layout(QApplication &app, QWidget &window);
 int runScreenshot(const mmdm::gui::ScreenshotRequest &request, int argc, char **argv);
 bool window_script_request_from(const std::string &entry_name, const mmdm::gui::EntryArgs &args,
                                 WindowScriptRequest *request, std::string *message);
+//  帮助那一行证据：正文、面板、状态行三处说的是同一份，外加那张三行的判定表。
+void print_help_evidence(const mmdm::gui::MainWindow &window, std::size_t index,
+                         const mmdm::session::AppOutcome &outcome);
 int runWindowScript(const WindowScriptRequest &args, int argc, char **argv);
 int runWindow(int argc, char **argv, const mmdm::gui::ControlPortRequest &port_request);
 std::string render_entry_help(const mmdm::gui::Entry &entry);

@@ -347,8 +347,12 @@ AppOutcome AppSession::delete_model(const ModelAddress &model, const std::string
         landed = standing - 1;
     else if (target == standing)
         landed = std::min(target, remaining - 1);
-    if (remaining != 0)
+    //   拿走的就是站着的那一份：选择清空，不去猜接替那一份里同号的骨是谁（号只在模型内有意义）。
+    //   拿走的是别的模型：选择不动，只是它属于的那一份可能因前面的空位挪了一格。
+    if (remaining == 0 || target == standing)
         gizmo_.stand_on_the_model(landed);
+    else
+        gizmo_.the_current_model_moved_to(landed);
     //   一次删除是编辑数据：帧缓存与世界都得作废（否则装配拿到的还是删之前那一份求值结果）。
     session_->refresh_after_edit(landed);
     outcome.ok = true;
@@ -365,7 +369,8 @@ AppOutcome AppSession::delete_model(const ModelAddress &model, const std::string
     if (remaining == 0) {
         outcome.message +=
             "; it was the last model instance, so the scene now holds 0 model instance(s) and there is NO current"
-            " model - an empty scene is still a project (the session stands and the project saves and opens)";
+            " model - an empty scene is still a project (the session stands and the project saves and opens);"
+            " the selection was cleared with it";
     } else {
         const ModelInstance &now = session_->scene().models[landed];
         outcome.message +=
@@ -378,10 +383,12 @@ AppOutcome AppSession::delete_model(const ModelAddress &model, const std::string
             ")" +
             (target != standing
                  ? std::string(" - the current model is still that same instance (it was not the one"
-                               " that was taken out)")
-                 : (target < remaining ? std::string(" - it took the index of the one that was taken out")
-                                       : std::string(" - the last one was taken out, so the previous one is"
-                                                     " current")));
+                               " that was taken out) and the selection was left where it was")
+                 : std::string(" - the selection was cleared: its bone indices belong to the model that was"
+                               " taken out and would land on another model's same-numbered bones") +
+                       (target < remaining ? std::string("; it took the index of the one that was taken out")
+                                           : std::string("; the last one was taken out, so the previous one is"
+                                                         " current")));
     }
     reevaluate_after_edit(&outcome);
     return finish(std::move(outcome));

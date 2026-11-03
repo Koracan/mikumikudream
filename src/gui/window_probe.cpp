@@ -403,6 +403,21 @@ void print_panel_evidence(mmdm::gui::MainWindow &window, std::size_t index, cons
                 outcome.pose.problem.empty() ? live.pose_line.c_str() : outcome.pose.problem.c_str());
 }
 
+//  右键菜单那一行：这一步在那一行上开出来的菜单握着哪几项、每一步项的三格，以及这一步选了第几项、落到哪条命令。
+//  读的是窗口手里那一份（与那条算子的答案同一处来源），不是从屏幕上猜的像素。
+void print_row_menu_evidence(std::size_t index, const mmdm::gui::RowMenu &menu) {
+    std::string items;
+    for (const mmdm::gui::RowMenuItem &item : menu.items) {
+        if (!items.empty())
+            items += ",";
+        items += item.name + ":" + (item.enabled ? "1" : "0") + ":" + (item.checked ? "1" : "0") + ":" +
+                 (item.checkable ? "1" : "0");
+    }
+    std::printf("[ROW-MENU] window op %zu row=%s found=%d opened=%d items=%s chosen=%d landed=%s\n", index,
+                menu.identity.empty() ? "-" : menu.identity.c_str(), menu.found ? 1 : 0, menu.opened ? 1 : 0,
+                items.empty() ? "-" : items.c_str(), menu.chosen, menu.landed.empty() ? "-" : menu.landed.c_str());
+}
+
 void print_structure_evidence(mmdm::gui::MainWindow &window, std::size_t index) {
     mmdm::gui::StructureView *view = window.structure();
     mmdm::gui::StructureView::LiveReading reading;
@@ -594,51 +609,7 @@ void print_console_evidence(const mmdm::gui::MainWindow &window, std::size_t ind
     std::printf("[CONSOLE] window op %d found=1 visible=%d executions=%lld text=%s\n", static_cast<int>(index),
                 console->visible() ? 1 : 0, console->executions(), qPrintable(text));
 }
-
-void print_help_evidence(const mmdm::gui::MainWindow &window, std::size_t index,
-                         const mmdm::session::AppOutcome &outcome) {
-    if (outcome.help_payload.empty())
-        return;
-    const mmdm::gui::MainWindow::HelpDisplayReport report = window.help_display_report();
-    const std::string payload = outcome.help_payload;
-    const std::string payload_sha256 = mmdm::sha256_of_text(payload);
-    const QString panel = window.help_panel_text();
-    const std::string panel_text = panel.toStdString();
-    const std::string panel_text_sha256 = mmdm::sha256_of_text(panel_text);
-    QStatusBar *bar = window.findChild<QStatusBar *>(QString::fromUtf8("mmdm_statusbar"));
-    const QString held = bar != nullptr ? bar->currentMessage() : QString();
-    const std::string statusbar = held.toStdString();
-    const std::string folded = mmdm::gui::one_line(payload);
-    const bool statusbar_has_payload = !folded.empty() && statusbar.size() >= folded.size() &&
-                                       statusbar.compare(statusbar.size() - folded.size(), folded.size(), folded) == 0;
-    std::size_t lines = 0;
-    for (const char ch : payload) {
-        if (ch == '\n')
-            ++lines;
-    }
-    const mmdm::gui::HelpDisplayDecision arm_headless = mmdm::gui::help_display_decision(true, true);
-    const mmdm::gui::HelpDisplayDecision arm_hidden = mmdm::gui::help_display_decision(false, false);
-    const mmdm::gui::HelpDisplayDecision arm_window = mmdm::gui::help_display_decision(false, true);
-    std::printf("[HELP] window op %d kind=%s platform=%s headless=%d interactive=%d display=%s "
-                "reason='%s' display_calls=%zu shown=%zu panel_found=%d panel_visible=%d "
-                "payload_bytes=%zu payload_lines=%zu payload_sha256=%s panel_text_bytes=%zu "
-                "panel_text_sha256=%s panel_text_matches_payload=%d statusbar_has_payload=%d "
-                "truth_table=headless:%s,hidden:%s,window:%s\n",
-                static_cast<int>(index), outcome.help_kind.c_str(), qPrintable(QGuiApplication::platformName()),
-                report.headless ? 1 : 0, report.interactive ? 1 : 0, report.display.c_str(), report.reason.c_str(),
-                report.display_calls, report.shown, report.panel_found ? 1 : 0, report.panel_visible ? 1 : 0,
-                payload.size(), lines, payload_sha256.c_str(), panel_text.size(), panel_text_sha256.c_str(),
-                panel_text == payload ? 1 : 0, statusbar_has_payload ? 1 : 0, arm_headless.name.c_str(),
-                arm_hidden.name.c_str(), arm_window.name.c_str());
-    std::printf("[HELP-PAYLOAD] window op %d kind=%s begin bytes=%zu lines=%zu sha256=%s\n", static_cast<int>(index),
-                outcome.help_kind.c_str(), payload.size(), lines, payload_sha256.c_str());
-    std::fputs(payload.c_str(), stdout);
-    if (payload.empty() || payload.back() != '\n')
-        std::fputc('\n', stdout);
-    std::printf("[HELP-PAYLOAD] window op %d kind=%s end\n", static_cast<int>(index), outcome.help_kind.c_str());
 }
-}
-
 namespace {
 struct ProgressInstrument {
     long long ticks = 0;
@@ -824,7 +795,8 @@ struct StepReport {
 StepReport print_the_facts_of_one_step(mmdm::gui::MainWindow &window, std::size_t index, const std::string &label,
                                        const mmdm::session::AppOutcome &outcome, long long op_ms,
                                        const ProgressInstrument &instrument,
-                                       const mmdm::gui::Viewport::ViewNavigationEvents &nav_before, bool headless) {
+                                       const mmdm::gui::Viewport::ViewNavigationEvents &nav_before, bool headless,
+                                       const mmdm::gui::RowMenu *row_menu = nullptr) {
     StepReport report;
     //  这一批的那几格读会话手里那一张画面（答案里不再夹带它）：探针与窗口交出去的是同一份。
     const mmdm::session::AppViewport &picture = window.session().the_view();
@@ -862,6 +834,8 @@ StepReport print_the_facts_of_one_step(mmdm::gui::MainWindow &window, std::size_
     print_physics_evidence(window, index);
     print_panel_evidence(window, index, outcome);
     print_structure_evidence(window, index);
+    if (row_menu != nullptr)
+        print_row_menu_evidence(index, *row_menu);
     report.conclusion_upload_sha256 = picture.ok ? mmdm::session::viewport_scene_digest(picture.scene) : std::string();
     print_gizmo_evidence(window, index, outcome, report.conclusion_upload_sha256);
     bool flushed = false;
@@ -985,8 +959,12 @@ bool run_the_script_through_the_window(mmdm::gui::MainWindow &window, const Wind
             const std::string label = the_label_of_a_call(the_call.name, the_call.params);
             //  探针只观察，不驱动画面：这一步改过会话也不替任何人取画面，要新画面的人在脚本里写一条 flush，
             //  那一条在这里同样有自己的事实行。
+            const mmdm::gui::RowMenu *row_menu =
+                the_call.name == mmdm::gui::kStructureMenuOperatorName && the_call.status == mmdm::CallStatus::Ran
+                    ? &window.the_row_menu()
+                    : nullptr;
             const StepReport facts = print_the_facts_of_one_step(window, index, label, outcome, the_call.elapsed_ms,
-                                                                 instrument, nav_before, headless);
+                                                                 instrument, nav_before, headless, row_menu);
             if (facts.failed)
                 report.failed = true;
             if (the_call.status != mmdm::CallStatus::Ran || !outcome.ok) {

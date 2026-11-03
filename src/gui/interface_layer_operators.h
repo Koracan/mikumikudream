@@ -24,6 +24,8 @@ extern const char *const kSetLanguageOperatorName;
 
 //   窗口接输入的那几件事与窗口自己那三件事的算子名：注册仍只有 interface_layer_operators() 那一份清单。
 extern const char *const kStructureRowOperatorName;
+//  结构视图那一行的右键菜单：有哪几项、哪一项被选中（探针那一步印的就是它）。
+extern const char *const kStructureMenuOperatorName;
 extern const char *const kStructureKeyOperatorName;
 extern const char *const kStructureDisplayOperatorName;
 extern const char *const kTimeCellOperatorName;
@@ -51,7 +53,7 @@ extern const char *const kDividerOperatorName;
 std::string the_window_is_missing(const std::string &name);
 std::string missing_window_reason(const std::string &operator_name);
 
-//  界面层那八条算子共用这一份声明：只走交互那一条路、不落自己的账。参数面、上下文规则与实现由
+//  界面层这组算子共用这一份声明：只走交互那一条路、不落自己的账。参数面、上下文规则与实现由
 //  各家族给（参数的路在这里补齐，免得谁少写一格而装不上）。
 Operator make_a_window_operator(const char *name, const char *summary, std::vector<OperatorParam> params,
                                 std::function<std::string(const Params &, const InteractionContext &)> refusal,

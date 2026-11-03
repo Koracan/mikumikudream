@@ -192,6 +192,9 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener {
         the_bone_pixel_ = projection;
     }
     const session::GizmoSession::BonePixelProjection &the_bone_pixel() const { return the_bone_pixel_; }
+    //  右键那一扇门这一下搭出来的菜单：探针那一步印的是这一份（与那条算子的答案同一处来源）。
+    void remember_the_row_menu(const RowMenu &menu) { the_row_menu_ = menu; }
+    const RowMenu &the_row_menu() const { return the_row_menu_; }
     //  一次最外层调用开始之前清掉：它说的是“这一次”，不是“上一次”。
     void forget_the_inner_answer() { the_inner_command_landed_ = false; }
     const session::AppOutcome &the_answer_in_hand() const { return last_outcome_; }
@@ -278,6 +281,7 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener {
     session::AppOutcome last_outcome_;
     bool the_inner_command_landed_ = false;
     session::GizmoSession::BonePixelProjection the_bone_pixel_;
+    RowMenu the_row_menu_;
     std::size_t beat_handovers_ = 0;
     std::size_t geometry_handovers_ = 0;
     bool resident_beat_installed_ = false;

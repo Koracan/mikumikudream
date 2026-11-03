@@ -45,6 +45,15 @@ const std::vector<CapabilityRow> &capability_table() {
          "the Edit menu's generate-controllers row builds the IK controllers of the current model's arms and puts their constraints into the session, so the grab-a-controller gesture has a chain to drive: build_controllers is that step, and it refuses by name while the graph this session holds is not the one this action produces"},
         {"structure.row", "select_row", CapabilityTrigger::InputOperator, "structure_row",
          "clicking a bone, morph or model row in the structure view selects what that row stands for: select_row takes the row's identity (not its visible position) and runs the same session selection, so a fold, a filter or a scroll cannot change which row a click lands on; a row of another model first makes that model the current one (a plain click switches and then selects, a model row just switches), while Ctrl and Shift across models are refused by name and move neither the selection nor the current model"},
+        {"structure.menu_delete_model", "delete_model", CapabilityTrigger::InputOperator, "structure_menu",
+         "right-clicking a model row in the structure view opens that row's menu and choosing its delete item takes"
+         " that one model out of the scene, together with its motion, its morph weights and its constraint graph, as"
+         " one undo entry: the item is the session's delete_model, the right button lands the row through the"
+         " widget's own default first, and a menu item acts on the row under the mouse only"},
+        {"structure.menu_attach_view", "attach_view", CapabilityTrigger::InputOperator, "structure_menu",
+         "right-clicking the camera row in the structure view opens that row's menu and choosing its attach item is"
+         " the same attach_view the View menu row runs: the item's tick and disabled state read the same session"
+         " cell that menu row reads, so the two never disagree"},
         {"structure.group_row", "structure_row", CapabilityTrigger::InputOperator, "structure_row",
          "clicking a group row in the structure view only expands or collapses it and leaves the selection alone: folding is the widget's own business and this one entry is the whole step"},
         {"structure.delete_key", "structure_key", CapabilityTrigger::InputOperator, "structure_key",
@@ -69,8 +78,8 @@ const std::vector<CapabilityRow> &capability_table() {
          "dragging a translate or rotate handle onto a bone writes that bone's transform at that frame: the drag is input, and the write it produces on release is motion_set_key"},
         {"viewport.grab_handle", "ik_takeover", CapabilityTrigger::InputOperator, "gizmo_mouse",
          "dragging a grab handle on a controller keys that controller at that frame - that key is the whole record of 'this frame is IK driven', and ik_takeover is the operator that makes sure it exists"},
-        {"properties.pose_field", "edit_pose",
-         CapabilityTrigger::InputOperator, "properties_field", "typing into a pose field of the properties panel previews that one component of the selected bone through the same gesture override a drag holds, and the commit writes exactly one key: edit_pose takes the component and the value and sets it"},
+        {"properties.pose_field",
+         "edit_pose", CapabilityTrigger::InputOperator, "properties_field", "typing into a pose field of the properties panel previews that one component of the selected bone through the same gesture override a drag holds, and the commit writes exactly one key: edit_pose takes the component and the value and sets it"},
         {"properties.camera_field", "edit_camera", CapabilityTrigger::InputOperator, "properties_field",
          "typing into one of the scene camera's number fields of the properties panel holds that number as the"
          " gesture candidate and the picture's framing follows it, and the Enter writes this frame's whole camera"
@@ -111,8 +120,7 @@ const std::vector<CapabilityRow> &capability_table() {
          "the world grid can be switched on and off for the viewport, and the menu row is ticked from that same cell: the same render_display row, with the grid switch"},
         {"view.axes_switch", "render_display", CapabilityTrigger::MenuRow, "mmdm_action_view_axes",
          "the three world axes can be switched on and off for the viewport, and the menu row is ticked from that same cell: the same render_display row, with the axes switch"},
-        {"view.bone_overlay", "render_display", CapabilityTrigger::MenuRow, "mmdm_action_view_bones",
-         "the bone overlay of the selected model - one marker per bone, a circle for a bone that cannot translate and a square for one that can, a line to each child and the IK bone's gap filled, drawn by the gpu renderer - can be switched on and off for the viewport and is off unless somebody names it: the same render_display row, with the fourth display switch"},
+        {"view.bone_overlay", "render_display", CapabilityTrigger::MenuRow, "mmdm_action_view_bones", "the bone overlay of the selected model - one marker per bone, a circle for a bone that cannot translate and a square for one that can, a line to each child and the IK bone's gap filled, drawn by the gpu renderer - can be switched on and off for the viewport and is off unless somebody names it: the same render_display row, with the fourth display switch"},
         {"ui.switch_language", "set_language", CapabilityTrigger::WindowCell, "mmdm_statusbar_language",
          "clicking the language cell in the status bar puts the window into the other language and redraws its titles, menus and panels in place: set_language takes the language's code"},
     };
