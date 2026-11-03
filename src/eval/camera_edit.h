@@ -25,8 +25,11 @@ struct CameraKeyEdit {
     bool perspective = true;
 };
 
+//   一条镜头键的撤销项：哪一帧、那一条键原来站在轨道上的第几个位置、原来那一份是什么。位置也记下来，
+//   因为工程文件按轨道顺序写盘：撤销放回去的必须是原来那一个位置上的那一条。
 struct CameraKeyRestore {
     FrameIndex frame = 0;
+    std::size_t index = 0;
     bool record_present = false;
     CameraKeyframe record;
 };

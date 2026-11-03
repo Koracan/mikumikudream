@@ -1313,8 +1313,10 @@ std::vector<Operator> interface_input_operators() {
         }));
     ops.push_back(make_a_window_operator(
         kTimeKeyOperatorName,
-        "type one key at the time view: the delete key deletes the ONE key this session has selected (through"
-        " motion_delete_key, exactly one undo step); with no key selected the session refuses it by name",
+        "type one key at the time view: the delete key deletes the ONE key this session has selected (a bone key"
+        " through motion_delete_key, a morph key through motion_restore_morph_record, a camera key of the scene's"
+        " track through motion_delete_camera_key; exactly one undo step); with no key selected the session refuses"
+        " it by name",
         {OperatorParam{"key", true, "which key to type (the values cell lists the one this view judges)", "delete",
                        ParamType::Text}},
         [the_name = std::string(kTimeKeyOperatorName)](const Params &values, const InteractionContext &) {

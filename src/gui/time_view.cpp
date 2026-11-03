@@ -521,6 +521,8 @@ void TimeView::retranslate() {
     }
     if (frame_edit_ != nullptr)
         frame_edit_->setToolTip(i18n::tr("time_view.frame_tooltip"));
+    if (grid_ != nullptr)
+        grid_->setToolTip(i18n::tr("time_view.keys_tooltip"));
     for (const RowFilterDecl &decl : kRowFilters) {
         QToolButton *button = filter_buttons_[static_cast<int>(decl.filter)];
         if (button == nullptr)
@@ -589,6 +591,12 @@ void TimeView::refresh(session::AppSession &session) {
                                                 std::string(), the_model);
         else
             main_selection_ = row_identity_text(session::RowKind::Model, 0, std::string(), the_model);
+    }
+    //   镜头那一行是顶级行，没有祖先：选中的是场景相机时它自己就是"选中的那一行"（它的键就在这一行上）。
+    if (state.selected_camera) {
+        const std::string camera_row = row_identity_text(session::RowKind::Camera, 0, std::string(), 0);
+        selection_.push_back(camera_row);
+        main_selection_ = camera_row;
     }
     const std::vector<std::string> previous_rows = selected_rows_;
     selected_rows_ = selection_;
@@ -1132,12 +1140,16 @@ TimeView::LiveReading TimeView::live_reading(session::AppSession &session) const
             out.selected_identities.push_back(
                 row_identity_text(session::RowKind::Bone, bone, std::string(), the_model));
     }
+    if (state.selected_camera)
+        out.selected_identities.push_back(row_identity_text(session::RowKind::Camera, 0, std::string(), 0));
     out.selected_row =
-        state.has_model
-            ? (state.selected_bone >= 0
-                   ? row_identity_text(session::RowKind::Bone, state.selected_bone, std::string(), the_model)
-                   : row_identity_text(session::RowKind::Model, 0, std::string(), the_model))
-            : std::string();
+        state.selected_camera
+            ? row_identity_text(session::RowKind::Camera, 0, std::string(), 0)
+            : (state.has_model
+                   ? (state.selected_bone >= 0
+                          ? row_identity_text(session::RowKind::Bone, state.selected_bone, std::string(), the_model)
+                          : row_identity_text(session::RowKind::Model, 0, std::string(), the_model))
+                   : std::string());
     const session::RowModel &model = session.the_row_model();
     out.row_model_builds = session::phase_totals().phase[static_cast<int>(session::Phase::RowModel)].calls;
     for (const session::Row &row : model.rows)

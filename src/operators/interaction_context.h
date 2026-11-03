@@ -56,10 +56,12 @@ enum class EditDeltaKind {
     CameraKey
 };
 
-//   场景的镜头轨上一条键的一笔：哪一帧、这一帧原来有没有键、那一条键与写下去的这一条（整键，含六条曲线）。
-//   它没有模型维度 —— 镜头轨属于场景，一份场景一条。
+//   场景的镜头轨上一条键的一笔：哪一帧、它在轨道上的第几个、这一帧原来有没有键、那一条键与写下去的这一条
+//   （整键，含六条曲线）。它没有模型维度 —— 镜头轨属于场景，一份场景一条。位置也记下来，因为工程文件按轨道
+//   顺序写盘：撤销放回去的必须是原来那一个位置上的那一条。
 struct CameraKeyDelta {
     FrameIndex frame = 0;
+    std::size_t index = 0;
     bool had_key = false;
     bool has_key = false;
     CameraKeyframe before;
@@ -224,6 +226,8 @@ struct Session {
     //  一条带着写那一半的调用开合一层撤销手势：撤销栈是会话的，口只在这条调用的两头说一声。
     virtual void begin_an_edit_gesture(const std::string &) {}
     virtual void end_an_edit_gesture() {}
+    //  这一笔动的是场景自己的镜头轨：镜头不驱动任何一根骨，物理世界那一格因此答"碰不到"。
+    virtual void note_the_camera_track_edit(FrameIndex) {}
     //  最外层作用域收尾：这一段写过会话时，会话自己重算一次派生格。
     virtual void note_the_scope_closed(const OperatorScopeReport &) {}
 };

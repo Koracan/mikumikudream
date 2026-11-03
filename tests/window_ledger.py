@@ -569,6 +569,13 @@ WINDOW_COLD_START_BUDGETS = {
         " the two readings that have to agree - the structure view's own row selection and the session's state"
         " answer - exist together only in a process that built that widget. Every counter-proof is arithmetic over"
         " that one run's readings doctored in memory and starts no window"),
+    "test_391_the_camera_key_can_be_deleted": (1, "ONE offscreen launch carries the whole widget arm (select the"
+        " camera row, read the time view, click one of its diamonds, press Delete, undo, and save the project"
+        " before / after / after the undo): every step's premise is the session the step before it left, and a"
+        " second launch would be another session's track. The script half (the named operator's face, the track"
+        " the session saves, the one undo entry) runs on a background host (mmdm.exe), which costs this row no"
+        " window, and every counter-proof is arithmetic over that one run's readings doctored on disk and starts"
+        " no window"),
     "test_388_the_camera_is_in_the_viewport": (1, "the camera gizmo's pixels are drawn by the gpu renderer and"
         " read back out of a real window process: ONE launch drives the whole string (open a model and a camera"
         " track, turn the editor camera away from the scene camera, take the unselected and the selected picture,"
@@ -1068,6 +1075,12 @@ WINDOW_HOST_REASONS = {
         " depth / unsaved marker around those clicks. A host with no window has no tree to click and no selection"
         " to read, so neither half of 'the two readings agree' exists there. Every counter-proof is arithmetic"
         " over that one run's readings doctored in memory and starts no window",
+    "test_391_the_camera_key_can_be_deleted": "[window-run] what it judges is that window's own time view"
+        " against the session's track: which rows its default filter lays out once the camera is the selection,"
+        " which diamond a click lands on, what the Delete key at that widget deletes, and the undo stack around"
+        " those two presses - a host with no window has no grid to lay rows out in and no key to type at. The"
+        " named operator's own face and the project bytes the session saves are read on a background host, which"
+        " costs this row no window; every counter-proof is that one run's readings doctored on disk",
     "test_388_the_camera_is_in_the_viewport": "[window-run] what it judges is pixels the gpu renderer drew in a"
         " real window (the camera gizmo's two colours, the dot's diameter, the frustum's lines), the pick's answer"
         " at those pixels, and the properties panel's own camera page - a host with no window has none of those,"

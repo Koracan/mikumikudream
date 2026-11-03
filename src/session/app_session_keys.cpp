@@ -230,12 +230,14 @@ AppOutcome AppSession::delete_key(const std::string &action) {
                                 ") is not in this session any more (the motion changed under it); nothing was done");
     }
     const bool a_morph = identity.kind == RowKind::Morph;
-    if (identity.kind != RowKind::Bone && !a_morph) {
+    const bool a_camera = identity.kind == RowKind::Camera;
+    if (identity.kind != RowKind::Bone && !a_morph && !a_camera) {
         return note_refusal("delete_key", action,
                             "delete_key: refusing: the selected key is on the row '" + asked +
-                                "', and this layer has two key writers only: motion_delete_key deletes a BONE key and"
-                                " motion_restore_morph_record removes a MORPH key. Camera, ik and controller keys have"
-                                " no writer here, so nothing was done rather than deleting something else");
+                                "', and this layer has three key writers: motion_delete_key deletes a BONE key,"
+                                " motion_restore_morph_record removes a MORPH key and motion_delete_camera_key"
+                                " deletes a CAMERA key. IK and controller keys have no writer here, so nothing was"
+                                " done rather than deleting something else");
     }
     const int frame = selected_key_.frame;
     EditOutcome edit;
@@ -250,6 +252,8 @@ AppOutcome AppSession::delete_key(const std::string &action) {
         //   删掉一条键之后它那条轨道空了就一起拿掉：动作回到写下这条键之前的那一份，不留一条空轨道。
         restore.drop_track_if_empty = true;
         edit = apply_morph_restore_request(*session_, restore, &session_->carrier(), true);
+    } else if (a_camera) {
+        edit = apply_camera_delete_request(*session_, frame);
     } else {
         EditRequest request;
         request.model = current_model().index;
@@ -265,7 +269,10 @@ AppOutcome AppSession::delete_key(const std::string &action) {
                             "delete_key: refusing: the write-back seam did not delete the key (row '" + asked +
                                 "', frame " + std::to_string(frame) + "): " + edit.problem + "; nothing was written");
     }
-    const MotionRange range = session_->refresh_after_edit(current_model().index, edit.wrote_edit);
+    //   镜头轨是场景自己的编辑数据：它不动任何一份模型的动作，所以推进的是场景那一格版本，不是某一份模型的。
+    const MotionRange range = session_->refresh_after_edit(current_model().index, a_camera ? false : edit.wrote_edit);
+    if (a_camera && edit.wrote_edit)
+        session_->note_edit_data_may_have_changed();
     const std::string note = reevaluate_at_the_live_frame();
     selected_key_ = AppSelectedKey{};
     AppOutcome outcome = begin("delete_key", action);
@@ -274,9 +281,9 @@ AppOutcome AppSession::delete_key(const std::string &action) {
     outcome.edit_attempted = true;
     outcome.edit_ok = edit.ok;
     outcome.edit_wrote = edit.wrote_edit;
-    outcome.edit_bone = a_morph ? std::string() : found->name;
-    outcome.edit_bone_index = a_morph ? -1 : identity.index;
-    outcome.edit_component = a_morph ? found->name : std::string();
+    outcome.edit_bone = (a_morph || a_camera) ? std::string() : found->name;
+    outcome.edit_bone_index = (a_morph || a_camera) ? -1 : identity.index;
+    outcome.edit_component = a_morph ? found->name : (a_camera ? asked : std::string());
     outcome.edit_frame = frame;
     outcome.edit_operator = edit.operator_name;
     outcome.edit_status = edit.status;

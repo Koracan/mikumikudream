@@ -54,7 +54,7 @@ const std::vector<CapabilityRow> &capability_table() {
         {"time_view.key_click", "select_key", CapabilityTrigger::InputOperator, "time_cell",
          "clicking a diamond in the time view selects that one key and moves the cursor onto its frame: select_key takes the row's identity and the frame and does exactly that (an aggregate row, the model row and the display-frame groups, selects no key: it moves the cursor and brings the world with it)"},
         {"time_view.key_delete", "delete_key", CapabilityTrigger::InputOperator, "time_key",
-         "the delete key in the time view deletes the key that is selected and nothing else: delete_key deletes exactly that one key (a bone key through motion_delete_key, a morph key through motion_restore_morph_record) and leaves one undo step"},
+         "the delete key in the time view deletes the key that is selected and nothing else: delete_key deletes exactly that one key (a bone key through motion_delete_key, a morph key through motion_restore_morph_record, a camera key through motion_delete_camera_key) and leaves one undo step"},
         {"time_view.zoom_scroll_filter", "time_display", CapabilityTrigger::InputOperator, "time_display",
          "zooming, scrolling and the row filter change only what the time view shows: this one entry sets those cells and writes neither an undo entry nor a byte of the project file"},
         {"time_view.step", "step_frame", CapabilityTrigger::MenuRow, "mmdm_action_step_forward_one",
