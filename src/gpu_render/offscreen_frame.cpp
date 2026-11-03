@@ -30,10 +30,19 @@ RenderCoreFrame the_frame_of(const cpu_render::RenderRequest &request, const ses
     frame.view = request.view;
     frame.eye = request.eye;
     //   网格与坐标轴：与 cpu 渲染器同一份线段几何、同一份显示选项。手柄不在这里（离屏那一帧没有鼠标）。
-    //   这一族的身份就是那三个开关：显示声明变了，线要重画；没变就留着上一张那一份。
-    frame.world_line_identity =
-        1 + (request.display.grid ? 1u : 0u) + (request.display.axes ? 2u : 0u) + (request.display.gizmo ? 4u : 0u);
+    //   这一族的身份读显示声明与相机图形那一份：任何一半变了，线就要重画；没变就留着上一张那一份。
+    frame.world_line_identity = request.world_line_identity;
     for (const cpu_render::LineSegment &segment : cpu_render::overlay_segments(request.display)) {
+        RenderCoreWire wire;
+        wire.from = segment.from;
+        wire.to = segment.to;
+        wire.colour[0] = segment.colour[0];
+        wire.colour[1] = segment.colour[1];
+        wire.colour[2] = segment.colour[2];
+        frame.in_the_world.push_back(wire);
+    }
+    //   相机图形那只视锥：这一帧额外带进来的世界线段，与窗口那一侧同一个生成处。
+    for (const cpu_render::LineSegment &segment : request.world_lines) {
         RenderCoreWire wire;
         wire.from = segment.from;
         wire.to = segment.to;

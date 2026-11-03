@@ -68,7 +68,8 @@ bool AppPictureVersion::the_same_version(const AppPictureVersion &other) const {
     return request.frame == other.request.frame && request.bones == other.request.bones &&
            request.selected_model == other.request.selected_model &&
            request.selected_bones == other.request.selected_bones && request.main_bone == other.request.main_bone &&
-           pose == other.pose && world_steps == other.world_steps && edit == other.edit && camera == other.camera;
+           request.camera_selected == other.request.camera_selected && pose == other.pose &&
+           world_steps == other.world_steps && edit == other.edit && camera == other.camera;
 }
 
 SessionSceneRequest AppSession::the_picture_request() const {
@@ -79,6 +80,7 @@ SessionSceneRequest AppSession::the_picture_request() const {
     request.selected_model = gizmo_.selection().model;
     request.selected_bones.assign(gizmo_.selected_bones().begin(), gizmo_.selected_bones().end());
     request.main_bone = gizmo_.selected_bone();
+    request.camera_selected = gizmo_.selection().camera;
     return request;
 }
 
@@ -564,6 +566,60 @@ AppOutcome AppSession::note_bone_pixel(int bone, ViewportSite site, const std::s
         "; the only projection implementation is "
         "project_world_to_pixel in session/gizmo.h - the inverse used by picking in session/selection.h is a SECOND INDEPENDENT implementation)";
     return finish(std::move(outcome));
+}
+
+AppCameraFraming AppSession::camera_framing() const {
+    AppCameraFraming out;
+    if (session_ == nullptr)
+        return out;
+    out.has_session = true;
+    out.selected = gizmo_.selection().camera;
+    const int displayed = session_->display_frame();
+    out.frame = displayed >= 0 ? displayed : session_->meta().start_frame;
+    const SceneCamera scene = session_->scene_camera_only(static_cast<FrameIndex>(out.frame));
+    out.source = scene.source;
+    out.look_at = scene.camera.look_at;
+    out.angle = scene.camera.angle;
+    out.distance = scene.camera.distance;
+    out.fov_degrees = scene.camera.fov_degrees;
+    out.perspective = scene.camera.perspective;
+    return out;
+}
+
+AppCameraGizmo AppSession::camera_gizmo(ViewportSite site) const {
+    AppCameraGizmo out;
+    if (session_ == nullptr) {
+        out.problem = "there is no session yet - there is no scene camera and no pixel to put its gizmo on";
+        return out;
+    }
+    out.has_session = true;
+    out.selected = gizmo_.selection().camera;
+    const int displayed = session_->display_frame();
+    out.frame = displayed >= 0 ? displayed : session_->meta().start_frame;
+    const FrameIndex frame = static_cast<FrameIndex>(out.frame);
+    const SceneCamera scene = session_->scene_camera_only(frame);
+    out.camera_source = scene.source;
+    out.eye = scene.camera.eye;
+    out.look_at = scene.camera.look_at;
+    out.width = site.width;
+    out.height = site.height;
+    out.radius = kOuterRadiusLogicalPixels;
+    if (!site.known()) {
+        out.problem = "the real widget pixels of the viewport did not come with this call (now " +
+                      std::to_string(site.width) + "x" + std::to_string(site.height) +
+                      "): the gaze dot is a pixel and a radius, so it wants a pair of pixels";
+        return out;
+    }
+    out.drawn = camera_gizmo_of(scene.camera, site.aspect(), out.selected).drawn &&
+                the_camera_gizmo_is_drawn(session_->editor_camera());
+    std::string error;
+    if (!camera_gaze_pixel(session_->camera_at(frame).camera, scene.camera.look_at, site.width, site.height, &out.pixel,
+                           &error)) {
+        out.problem = "[FAIL] camera gizmo: " + error;
+        return out;
+    }
+    out.ok = true;
+    return out;
 }
 
 AppViewCamera AppSession::view_camera(ViewportSite site) const {

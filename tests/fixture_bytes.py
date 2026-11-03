@@ -367,10 +367,24 @@ def vmd(data):
     camera_count = int.from_bytes(data[off:off + 4], "little")
     off += 4
     camera_frames = []
+    camera_records = []
     for _ in range(camera_count):
         camera_frames.append(int.from_bytes(data[off:off + 4], "little"))
+        camera_records.append({
+            "frame": int.from_bytes(data[off:off + 4], "little"),
+            "distance": struct.unpack_from("<f", data, off + 4)[0],
+            "look_at": struct.unpack_from("<3f", data, off + 8),
+            "angle": struct.unpack_from("<3f", data, off + 20),
+            "interpolation": data[off + 32:off + 56],
+            "fov": struct.unpack_from("<i", data, off + 56)[0],
+            # VMD writes one byte: 0 is the perspective camera and 1 the orthographic one.
+            "perspective": data[off + 60] == 0,
+            "record": data[off:off + VMD_CAMERA_STRIDE],
+            "offset": off,
+        })
         off += VMD_CAMERA_STRIDE
     out["camera_keys"] = camera_frames
+    out["camera_records"] = camera_records
 
     light_count = int.from_bytes(data[off:off + 4], "little")
     off += 4 + light_count * VMD_LIGHT_STRIDE

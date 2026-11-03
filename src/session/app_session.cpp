@@ -56,6 +56,7 @@ std::string describe_state(const AppState &state) {
     text += " undo_cursor=" + std::to_string(state.undo_cursor);
     text += " selected_bone=" + std::to_string(state.selected_bone);
     text += " selected_name=" + quote(state.selected_bone_name);
+    text += " selected_camera=" + yes_no(state.selected_camera);
     text += " bones=" + std::to_string(state.bones);
     text += " changes=" + std::to_string(state.changes);
     //   没有当前模型时这三格读 "-"：0 不冒充"没有"。
@@ -605,6 +606,7 @@ AppStateStamp AppSession::the_state_stamp() const {
     stamp.gizmo_model = gizmo_.model_index();
     stamp.selected_bones = gizmo_.selected_bones();
     stamp.selected_morphs = gizmo_.selection().morphs;
+    stamp.selected_camera = gizmo_.selection().camera;
     stamp.preview = preview_;
     stamp.render_device = render_device_;
     stamp.project_path = project_path_;
@@ -631,6 +633,7 @@ AppState AppSession::make_the_state() const {
     state.selected_morph_indices = selected_morph_indices();
     state.selected_morphs = the_morph_names_of(state.selected_morph_indices);
     state.selected_morph = state.selected_morphs.empty() ? std::string() : state.selected_morphs.back();
+    state.selected_camera = gizmo_.selection().camera;
     state.preview = preview_;
     state.current_model = current_model();
     //   它与"装载过什么"无关，所以在没有会话对象的那次早退之前。

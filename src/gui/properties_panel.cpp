@@ -1,5 +1,6 @@
 #include "gui/properties_panel.h"
 
+#include "eval/math.h"
 #include "eval/pose_components.h"
 #include "session/app_session.h"
 #include "gui/i18n.h"
@@ -10,6 +11,7 @@
 #include <QtCore/QString>
 #include <QtGui/QFocusEvent>
 #include <QtGui/QKeyEvent>
+#include <QtWidgets/QCheckBox>
 #include <QtWidgets/QDoubleSpinBox>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QLineEdit>
@@ -54,6 +56,38 @@ class SteppedSpinBox : public QDoubleSpinBox {
 
 std::string PropertiesPanel::field_object_name(const std::string &component) { return "mmdm_prop_" + component; }
 
+namespace {
+
+//   相机那一页的八格：注视点三点、角度三点（度）、距离（正的）、视场角。一处声明，建格子、刷数与读数都读它。
+struct CameraFieldDecl {
+    const char *name;
+};
+
+const std::vector<CameraFieldDecl> &camera_field_decls() {
+    static const std::vector<CameraFieldDecl> table = {
+        {"camera_look_at_x"}, {"camera_look_at_y"}, {"camera_look_at_z"}, {"camera_angle_x"},
+        {"camera_angle_y"},   {"camera_angle_z"},   {"camera_distance"},  {"camera_fov"},
+    };
+    return table;
+}
+
+//   数据层是弧度与负距离；面板给人看的那一套是度与正距离（换算只在窗口这一处做一次）。
+std::vector<std::pair<std::string, double>> camera_display_values(const session::AppCameraFraming &framing) {
+    const double to_degrees = 180.0 / static_cast<double>(kPi);
+    return {
+        {"camera_look_at_x", static_cast<double>(framing.look_at.x)},
+        {"camera_look_at_y", static_cast<double>(framing.look_at.y)},
+        {"camera_look_at_z", static_cast<double>(framing.look_at.z)},
+        {"camera_angle_x", static_cast<double>(framing.angle.x) * to_degrees},
+        {"camera_angle_y", static_cast<double>(framing.angle.y) * to_degrees},
+        {"camera_angle_z", static_cast<double>(framing.angle.z) * to_degrees},
+        {"camera_distance", -static_cast<double>(framing.distance)},
+        {"camera_fov", static_cast<double>(framing.fov_degrees)},
+    };
+}
+
+} // namespace
+
 PropertiesPanel::PropertiesPanel(QWidget *body) : QObject(nullptr), body_(body) {
     if (body_ == nullptr)
         return;
@@ -85,6 +119,7 @@ PropertiesPanel::PropertiesPanel(QWidget *body) : QObject(nullptr), body_(body) 
 
     build_fields(body_);
     build_morph_field(body_);
+    build_camera_fields(body_);
     layout->addStretch(1);
 }
 
@@ -160,6 +195,54 @@ void PropertiesPanel::build_morph_field(QWidget *body) {
     shown_[component] = 0.0;
     dirty_[component] = false;
     ++field_count_;
+}
+
+//   相机那一页：一张标签（这一帧、这一份镜头来源、透视那一位）加八格只读的数。它们此刻只显示，
+//   于是没有打字与落笔那两条回调；一格都不与骨那七格抢名字。
+void PropertiesPanel::build_camera_fields(QWidget *body) {
+    camera_label_ = new QLabel(i18n::tr("prop.camera_line"), body);
+    camera_label_->setObjectName(QString::fromUtf8("mmdm_prop_camera_line"));
+    camera_label_->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+    camera_label_->setWordWrap(true);
+    camera_label_->setTextFormat(Qt::PlainText);
+    camera_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    QVBoxLayout *layout = qobject_cast<QVBoxLayout *>(body->layout());
+    if (layout != nullptr)
+        layout->addWidget(camera_label_);
+    {
+        QLabel *label = new QLabel(i18n::tr("prop.camera_perspective"), body);
+        label->setObjectName(QString::fromUtf8("mmdm_prop_label_camera_perspective"));
+        label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        camera_perspective_ = new QCheckBox(body);
+        camera_perspective_->setObjectName(QString::fromUtf8("mmdm_prop_camera_perspective"));
+        camera_perspective_->setEnabled(false);
+        if (layout != nullptr) {
+            layout->addWidget(label);
+            layout->addWidget(camera_perspective_);
+        }
+    }
+    for (const CameraFieldDecl &component : camera_field_decls()) {
+        QLabel *label = new QLabel(i18n::tr(std::string("prop.") + component.name), body);
+        label->setObjectName(QString::fromUtf8(("mmdm_prop_label_" + std::string(component.name)).c_str()));
+        label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        SteppedSpinBox *box = new SteppedSpinBox(body);
+        box->setObjectName(QString::fromUtf8(field_object_name(component.name).c_str()));
+        box->setRange(-kFieldLimit, kFieldLimit);
+        box->setDecimals(6);
+        box->setSingleStep(0.1);
+        box->setKeyboardTracking(false);
+        box->setReadOnly(true);
+        box->setEnabled(false);
+        if (layout != nullptr) {
+            layout->addWidget(label);
+            layout->addWidget(box);
+        }
+        fields_[component.name] = box;
+        typed_[component.name] = std::string();
+        shown_[component.name] = 0.0;
+        dirty_[component.name] = false;
+        ++field_count_;
+    }
 }
 
 QDoubleSpinBox *the_box(std::map<std::string, QDoubleSpinBox *> &fields, const std::string &component) {
@@ -468,6 +551,38 @@ void PropertiesPanel::refresh(session::AppSession &session) {
     shown_bone_ = state.selected_bone;
     shown_bone_name_ = state.selected_bone_name;
     shown_frame_ = next_frame;
+    //   相机那一页：选中场景相机时它显示这一帧的取景（同一台相机装配与拾取读的那一台）。
+    const session::AppCameraFraming framing = session.camera_framing();
+    shown_camera_ = framing.selected;
+    if (camera_label_ != nullptr) {
+        camera_label_->setText(
+            framing.selected
+                ? i18n::tr("prop.camera_line")
+                      .arg(framing.frame)
+                      .arg(QString::fromStdString(framing.source.empty() ? std::string("-") : framing.source))
+                      .arg(framing.perspective ? i18n::tr("prop.camera.perspective_on")
+                                               : i18n::tr("prop.camera.perspective_off"))
+                : i18n::tr("prop.camera_not_selected"));
+    }
+    if (camera_perspective_ != nullptr) {
+        camera_perspective_->setEnabled(framing.selected);
+        camera_perspective_->setChecked(framing.selected && framing.perspective);
+    }
+    {
+        const std::vector<std::pair<std::string, double>> values = camera_display_values(framing);
+        for (const CameraFieldDecl &component : camera_field_decls()) {
+            QDoubleSpinBox *box = the_box(fields_, component.name);
+            if (box == nullptr)
+                continue;
+            box->setEnabled(framing.selected);
+            const auto found = std::find_if(values.begin(), values.end(),
+                                            [&component](const auto &entry) { return entry.first == component.name; });
+            const double value = found == values.end() || !framing.selected ? 0.0 : found->second;
+            shown_[component.name] = value;
+            box->setValue(value);
+            typed_[component.name] = number_text(value);
+        }
+    }
     //   形态那一格：选中的是哪一条、它这一帧的权重是多少都由会话回答（与画面读的是同一份求值）。
     const session::AppMorphWeight morph = session.morph_weight();
     const std::string morph_component = morph_field_component();
@@ -570,6 +685,16 @@ PropertiesPanel::LiveFields PropertiesPanel::live_fields() const {
     //   "骨那七格现在有没有数"读的是姿势那一格（有没有一根骨、这一帧算过没有），不读某一格的开关：
     //   一根只能转的骨没有关闭它的那七格里的数。
     live.has_bone = pose_ok_;
+    live.has_camera = shown_camera_;
+    //  相机那一页读它手上那些控件（与骨那七格读同一条路：读数说的是控件此刻拿着什么）。
+    for (const CameraFieldDecl &component : camera_field_decls()) {
+        const auto it = fields_.find(component.name);
+        const double value = (it == fields_.end() || it->second == nullptr) ? 0.0 : it->second->value();
+        live.camera_values.push_back({component.name, value});
+    }
+    live.camera_perspective = camera_perspective_ != nullptr && camera_perspective_->isChecked();
+    if (camera_label_ != nullptr)
+        live.camera_line = camera_label_->text().toStdString();
     live.morph = shown_morph_;
     const auto morph_box = fields_.find(morph_field_component());
     if (morph_box != fields_.end() && morph_box->second != nullptr) {

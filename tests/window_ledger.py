@@ -562,6 +562,11 @@ WINDOW_COLD_START_BUDGETS = {
         " each is a different answer about the same one line: a fresh install with no preference file,"
         " the preference file saying off, a value the file does not recognize, and the command line switch"
         " --no-port"),
+    "test_388_the_camera_is_in_the_viewport": (1, "the camera gizmo's pixels are drawn by the gpu renderer and"
+        " read back out of a real window process: ONE launch drives the whole string (open a model and a camera"
+        " track, turn the editor camera away from the scene camera, take the unselected and the selected picture,"
+        " pick along a radius, read the panel on two frames) and every arm is a step of that one session's own"
+        " history - a second launch would be another session, another camera and other pixels"),
     "test_386_the_beat_owns_the_picture": (2, "the beat against the screen: TWO real-display launches and no two"
         " of them can share one. The first window is one session's own history read in four spans (the world"
         " walking in the real-time preview, the cursor walked by the same clock, the export preview standing"
@@ -1013,6 +1018,10 @@ WINDOW_HOST_REASONS = {
     "test_92_the_preference_switch": "[window-run] the preference switch is judged on the window"
         " program's own command line and its own report line (a fresh install / the file saying off / a"
         " value it does not recognize / --no-port) - a host with no window prints none of that",
+    "test_388_the_camera_is_in_the_viewport": "[window-run] what it judges is pixels the gpu renderer drew in a"
+        " real window (the camera gizmo's two colours, the dot's diameter, the frustum's lines), the pick's answer"
+        " at those pixels, and the properties panel's own camera page - a host with no window has none of those,"
+        " and the panel and the viewport only exist in the program that links the interface layer",
     "test_386_the_beat_owns_the_picture": "[window-run] what it judges is a window's own clock, the picture"
         " handed to a viewport widget and the frames that reach a screen (and do not reach one while the"
         " window is hidden): a host with no window has none of those, and the two numbers the beat is read"

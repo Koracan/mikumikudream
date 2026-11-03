@@ -57,6 +57,7 @@ class BoneOverlayLayer {
         kDiamondFill,
         kDiamondSolid,
         kBoneLine,
+        kCameraGaze,
         kPieceCount
     };
     struct PieceRange {

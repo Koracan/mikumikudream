@@ -473,6 +473,10 @@ bool BoneOverlayLayer::build_the_template(float scale) {
         case kBoneLine:
             push_bone_line(template_vertices_);
             break;
+        case kCameraGaze:
+            //   注视点那个圆点：半径就是标记的外半径（同一处声明），于是画多大与点多大是同一个数。
+            push_disc(template_vertices_, session::kOuterRadiusLogicalPixels * scale, 2.0f);
+            break;
         case kPieceCount:
             break;
         }
@@ -513,6 +517,9 @@ std::uint64_t BoneOverlayLayer::the_identity_of(const session::BoneOverlayFacts 
         hash_bytes(&hash, controller.name.data(), controller.name.size());
         hash_point(&hash, controller.position);
     }
+    hash_one(&hash, facts.gaze.drawn);
+    hash_one(&hash, facts.gaze.selected);
+    hash_point(&hash, facts.gaze.look_at);
     return hash;
 }
 
@@ -521,7 +528,8 @@ void BoneOverlayLayer::build_the_stream(const session::BoneOverlayFacts &facts, 
     stream->vertices.clear();
     stream->records.clear();
     stream->draws.clear();
-    if (!facts.refusal.empty() || facts.bones.empty() || !(scale > 0.0f) || template_scale_ != scale)
+    if (!facts.refusal.empty() || (facts.bones.empty() && !facts.gaze.drawn) || !(scale > 0.0f) ||
+        template_scale_ != scale)
         return;
     std::vector<char> is_selected(facts.bones.size(), 0);
     for (const int chosen : facts.selected) {
@@ -616,6 +624,18 @@ void BoneOverlayLayer::build_the_stream(const session::BoneOverlayFacts &facts, 
             add_draw(kCross, record, solid);
         else
             add_draw(square ? kSquareSolid : kCircleSolid, record, solid);
+    }
+
+    //   注视点那个圆点最后画：它是这一层里最上面的一件，于是像素落在圆点里时点中的就是相机。
+    if (facts.gaze.drawn) {
+        ScreenPoint at;
+        if (project_to_screen(view_projection, pixels, facts.gaze.look_at, &at)) {
+            const float *gaze_colour =
+                facts.gaze.selected ? session::kCameraSelectedColour : session::kCameraPlainColour;
+            const std::size_t record = push_record(stream->records, at, ScreenPoint{0.0f, 0.0f},
+                                                   ScreenPoint{0.0f, 0.0f}, gaze_colour, nullptr, gaze_colour);
+            add_draw(kCameraGaze, record, gaze_colour);
+        }
     }
 }
 

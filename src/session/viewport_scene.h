@@ -217,6 +217,9 @@ struct ViewportScene {
     std::size_t asset_geometry_hits = 0;
     //   骨骼叠加层的事实：开关关着时是空的（这一层一个像素也不画）。
     BoneOverlayFacts bone_overlay;
+    //   相机图形里那只视锥：眼点、注视点与四个角（世界坐标）。三点那一条圆点在 bone_overlay.gaze 里，
+    //   因为它是屏幕常数大小的那一层，与视锥不是同一种画法。
+    CameraGizmoFacts camera_gizmo;
 };
 
 struct ViewportSceneRequest {
@@ -245,6 +248,8 @@ struct SessionSceneRequest {
     bool bones = false;
     std::size_t selected_model = 0;
     std::vector<int> selected_bones;
+    //   选择站在场景相机上：相机图形换那一档颜色（画多大不随它变）。
+    bool camera_selected = false;
     //   选中的那一个非骨控制器（名字即身份；骨型控制器在 selected_bones 里）。
     std::string selected_controller;
     int main_bone = -1;

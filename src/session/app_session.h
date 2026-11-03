@@ -289,6 +289,37 @@ struct AppAppearance {
 
 //   选中的那一条形态（主选中）在这一帧的权重：读的是求值交出来的那一份（与画面同一个来源）；
 //   这一帧还没算过时 ok=false 并说清，绝不为了读它把世界推一帧。
+//   相机图形在这一对像素上的读数：画不画、选中没有、这一帧的注视点落在哪个像素、圆点画多大（与标记同一处
+//   尺寸声明）。拾取读的是同两条事实（session/selection.h），于是"画多大、点多大、读多大"是同一个数。
+struct AppCameraGizmo {
+    bool has_session = false;
+    bool ok = false;
+    bool drawn = false;
+    bool selected = false;
+    int frame = -1;
+    std::string camera_source;
+    Vec3 eye;
+    Vec3 look_at;
+    int width = 0, height = 0;
+    Vec2 pixel;
+    float radius = 0.0f;
+    std::string problem;
+};
+
+//   场景相机这一帧的取景：注视点、角度（弧度）、距离（负数 = 眼点在前面）、视场角、透视。数据层的语言，
+//   面板给人看的那一套（度、正的距离）由窗口换算一次。
+struct AppCameraFraming {
+    bool has_session = false;
+    bool selected = false;
+    int frame = -1;
+    std::string source;
+    Vec3 look_at;
+    Vec3 angle;
+    float distance = 0.0f;
+    float fov_degrees = 0.0f;
+    bool perspective = true;
+};
+
 struct AppMorphWeight {
     bool has_session = false;
     bool selected = false;
@@ -561,6 +592,10 @@ class AppSession : public mmdm::Session {
     AppPose pose_if_computed();
     //   选中的那一条形态在这一帧的权重（同一个形状：没算过就答 ok=false，不去推世界）。
     AppMorphWeight morph_weight() const;
+    //   场景相机这一帧的取景（选中相机时属性面板显示的那五个数就是它）。
+    AppCameraFraming camera_framing() const;
+    //   相机图形在这一对像素上的读数（画不画、选中没有、注视点的像素、圆点多大）。
+    AppCameraGizmo camera_gizmo(ViewportSite site) const;
     //   现在这一张画面：装配一次、留在会话里，并且记成"手里这一张" —— 这一条是交接那一路（常驻拍那一拍与
     //   手给的"要这一帧的画面"），它交出去的就是刚装出来的那一张。像素那一对随调用来（它不住在会话上）。
     const AppViewport &assemble_the_view(ViewportSite site);

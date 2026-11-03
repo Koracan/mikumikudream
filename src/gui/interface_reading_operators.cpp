@@ -31,6 +31,7 @@ namespace mmdm {
 namespace gui {
 
 const char *const kPixelOfOperatorName = "pixel_of";
+const char *const kCameraGizmoOperatorName = "camera_gizmo";
 const char *const kViewportLedgerOperatorName = "viewport_ledger";
 const char *const kWidgetsOperatorName = "widgets";
 const char *const kRefreshWidgetsOperatorName = "refresh_widgets";
@@ -114,6 +115,54 @@ OperatorResult the_bone_pixel(const Params &params, ReadingContext &ctx) {
                                       projection.camera_source + ", matrix_sha256=" + projection.camera_matrix_sha256 +
                                       "); this is a reading: not"
                                       " one accounting line was written"));
+    return out;
+}
+
+//  相机图形那一条读数：画不画、选中没有、这一帧的注视点落在哪个像素、那个圆点画多大。画它、点它与读它
+//  读的是同两条事实（session/selection.h 的投影与 session/bone_overlay.h 的尺寸声明）。
+OperatorResult the_camera_gizmo(const Params &params, ReadingContext &ctx) {
+    (void)params; // 这条读数没有参数：它答的是这一扇窗口此刻的视口与场景相机。
+    OperatorResult out;
+    const ReadingContext *session_context = &ctx;
+    (void)session_context;
+    MainWindow *window = the_shell_of(ctx);
+    session::AppSession &session = the_session_of(ctx);
+    if (window == nullptr)
+        return the_refusal(ctx.surface, missing_window_reason(kCameraGizmoOperatorName));
+    const session::AppCameraGizmo gizmo = session.camera_gizmo(ctx.viewport);
+    if (!gizmo.ok) {
+        return the_refusal(ctx.surface, std::string(kCameraGizmoOperatorName) + ": refusing: " +
+                                            (gizmo.problem.empty() ? std::string("this reading has no pixel to report")
+                                                                   : gizmo.problem) +
+                                            "; nothing was read");
+    }
+    out.ok = true;
+    out.data_json = std::string("{\"surface\":") + json::quote(ctx.surface) +
+                    ",\"has_window\":true,\"has_session\":" + (gizmo.has_session ? "true" : "false") +
+                    ",\"frame\":" + json::integer(gizmo.frame) + ",\"camera\":" + json::quote(gizmo.camera_source) +
+                    ",\"drawn\":" + (gizmo.drawn ? "true" : "false") +
+                    ",\"selected\":" + (gizmo.selected ? "true" : "false") +
+                    ",\"width\":" + json::integer(gizmo.width) + ",\"height\":" + json::integer(gizmo.height) +
+                    ",\"eye_x\":" + json::number(static_cast<double>(gizmo.eye.x)) +
+                    ",\"eye_y\":" + json::number(static_cast<double>(gizmo.eye.y)) +
+                    ",\"eye_z\":" + json::number(static_cast<double>(gizmo.eye.z)) +
+                    ",\"look_at_x\":" + json::number(static_cast<double>(gizmo.look_at.x)) +
+                    ",\"look_at_y\":" + json::number(static_cast<double>(gizmo.look_at.y)) +
+                    ",\"look_at_z\":" + json::number(static_cast<double>(gizmo.look_at.z)) +
+                    ",\"pixel_x\":" + json::number(static_cast<double>(gizmo.pixel.x)) +
+                    ",\"pixel_y\":" + json::number(static_cast<double>(gizmo.pixel.y)) +
+                    ",\"radius\":" + json::number(static_cast<double>(gizmo.radius)) + "}";
+    out.log.assign(1,
+                   log_line(LogLevel::Ok, std::string(kCameraGizmoOperatorName) + ": the scene camera's gizmo on a " +
+                                              std::to_string(gizmo.width) + "x" + std::to_string(gizmo.height) +
+                                              " viewport at frame " + std::to_string(gizmo.frame) + " (camera " +
+                                              gizmo.camera_source + "): drawn=" + (gizmo.drawn ? "yes" : "no") +
+                                              " selected=" + (gizmo.selected ? "yes" : "no") + " gaze dot at (" +
+                                              json::number(static_cast<double>(gizmo.pixel.x)) + ", " +
+                                              json::number(static_cast<double>(gizmo.pixel.y)) + ") with radius " +
+                                              json::number(static_cast<double>(gizmo.radius)) +
+                                              " px (the same declaration the pick compares against); this is a"
+                                              " reading: not one accounting line was written"));
     return out;
 }
 
@@ -649,6 +698,12 @@ std::vector<Operator> interface_reading_operators() {
             {OperatorParam{"bone", /*required=*/true, "which bone, by the index the session's own bone list gives it",
                            "", ParamType::Integer}},
             &the_bone_pixel),
+        make_the_reading(kCameraGizmoOperatorName,
+                         "the scene camera's gizmo as this window's viewport holds it: whether it is drawn, whether"
+                         " it is the selection, the frame and camera source it is read from, the eye and look-at"
+                         " points, and the pixel and radius of the gaze dot (the same radius the pick compares"
+                         " against)",
+                         {}, &the_camera_gizmo),
         make_the_reading(kViewportLedgerOperatorName,
                          "the batches the GPU really took from this window's viewport, refused by name when this"
                          " host has no real window (an empty ledger is not green): what the last beat rebuilt"
