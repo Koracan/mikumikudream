@@ -494,8 +494,9 @@ const std::vector<SessionDecl> &session_decls() {
          },
          "write one camera key of the scene's own track: camera_set_key(frame, look_at, angle, distance, fov,"
          " perspective). One key is the whole framing (six numbers) and the six curves are VMD's linear ones; a key"
-         " at that frame is replaced whole. Return on a selected scene camera goes through this writer, and one"
-         " Return is one undo entry",
+         " at that frame is replaced whole. Return goes through this writer when the scene camera is the write"
+         " target - it is selected, or the view is attached to it and no bone, controller or morph is selected - and"
+         " one Return is one undo entry",
          SessionDeclKind::Action,
          /*readonly=*/false,
          true,
@@ -532,13 +533,16 @@ const std::vector<SessionDecl> &session_decls() {
          session::kEditCameraRow},
         {"keypose",
          {
-             {"bone", "the bone name to write the key on, or None for the object selected in the session", "", true,
-              ParamType::Text},
+             {"bone",
+              "the bone name to write the key on, or None for the object selected in the session (and, with the view"
+              " attached to the scene camera, for that camera when nothing else is selected)",
+              "", true, ParamType::Text},
              {"frame", "the frame to write the key at, as a whole number", "", true, ParamType::Integer},
          },
          "write the framing the window is showing at a frame as one key: keypose(bone, frame). The target is what the"
          " selection stands on - a bone or controller (its pose), a held morph weight, or the scene camera (this"
-         " frame's whole framing, written through camera_set_key)",
+         " frame's whole framing, written through camera_set_key); with the view attached to the scene camera, that"
+         " camera is the target even when no bone, controller or morph is selected",
          SessionDeclKind::Action,
          /*readonly=*/false,
          true,
@@ -702,9 +706,11 @@ const std::vector<SessionDecl> &session_decls() {
               " scrolled = further away; it is refused by name for orbit and pan)",
               "", false, ParamType::Integer},
          },
-         "move the editor camera by one navigation and say what it did: move_view(gesture, dx, dy,"
-         " steps). It changes a way of looking, not the edit data: not one entry of the undo stack, not"
-         " one byte of the project file",
+         "move the camera the view is looking through by one navigation and say what it did: move_view(gesture,"
+         " dx, dy, steps). Free, that is the editor camera: the gesture is a way of looking, immediate - not one"
+         " entry of the undo stack, not one byte of the project file. Attached, that is the scene camera: the"
+         " gesture is held as a candidate until Return lands that frame's whole camera key (one undo entry), and"
+         " neither the pitch nor the distance bound applies",
          SessionDeclKind::Action,
          /*readonly=*/false,
          true,
@@ -724,9 +730,9 @@ const std::vector<SessionDecl> &session_decls() {
          " draws what the scene camera frames at this frame and the three mouse gestures write that camera - the"
          " look-at, the distance, and only the angle - holding a candidate until Return lands one camera key; the"
          " pitch and distance bounds of the editor camera do not apply. Detached, the framing is handed back to the"
-         " editor camera without a jump. It changes a way of looking and the target of those gestures, not the edit"
-         " data: not one entry of the undo stack, not one byte of the project file, and it does not survive the"
-         " session",
+         " editor camera without a jump. Attaching itself is not an edit: not one entry of the undo stack, not one"
+         " byte of the project file, and it does not survive the session; what it changes is which camera those"
+         " gestures write",
          SessionDeclKind::Action,
          /*readonly=*/false,
          true,

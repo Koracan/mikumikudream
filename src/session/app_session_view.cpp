@@ -403,7 +403,7 @@ AppOutcome AppSession::apply_view_gesture(AppOutcome *outcome, const EditorCamer
                 " pixels; one pixel = " + number_text(step.world_per_pixel) + " MMD units)")
              : ("distance " + number_text(step.distance_before) + " -> " + number_text(step.distance_after) +
                 " (scrolled " + std::to_string(step.steps) + " notches)")) +
-        "; who wins = the editor camera (" + (now.active ? std::string("active") : std::string("?!")) +
+        "; the free view's camera is the editor camera (" + (now.active ? std::string("active") : std::string("?!")) +
         ") - the scene camera (" + std::string("track / default camera") +
         ") did not move by a single byte,"
         " and the export still uses it";
@@ -830,7 +830,7 @@ AppOutcome AppSession::attach_view(bool wanted, bool named, const std::string &a
         "; the mouse gestures write " +
         (now ? "the scene camera (they hold a candidate, Return lands one camera key)"
              : "the editor camera again (immediate, no key)") +
-        ". Not one entry of the undo stack, not one byte of the project file";
+        ". Attaching itself wrote nothing: not one entry of the undo stack, not one byte of the project file";
     return finish(std::move(outcome));
 }
 
