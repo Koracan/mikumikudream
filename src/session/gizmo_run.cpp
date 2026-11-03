@@ -77,7 +77,7 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request, ViewportSite site
     run.camera_source = session.camera_source();
     run.camera_from_track = session.camera_from_track();
     run.camera_matrices = camera_view_projection(run.camera, run.aspect);
-    run.camera_matrix_sha256 = session_camera_matrix_sha256(run.camera, run.aspect);
+    run.camera_matrix_sha256 = scene_camera_matrix_sha256(run.camera, run.aspect);
 
     std::string named_digest_problem;
     bool named_before = named_edit_data_digest(timeline, &run.edit_before_sha256, &named_digest_problem);

@@ -1,4 +1,4 @@
-#include "session/session_camera.h"
+#include "session/scene_camera.h"
 
 #include "eval/motion_sampler.h"
 #include "report/digest.h"
@@ -18,9 +18,9 @@ CameraParameters viewport_default_camera(FrameIndex frame) {
     return camera;
 }
 
-SessionCamera session_camera_at(const std::vector<CameraKeyframe> &keys, const std::string &source_label,
-                                FrameIndex frame) {
-    SessionCamera out;
+SceneCamera scene_camera_at(const std::vector<CameraKeyframe> &keys, const std::string &source_label,
+                            FrameIndex frame) {
+    SceneCamera out;
     const SampledCamera sampled = sample_camera(keys, frame);
     if (sampled.has_keys) {
         out.camera = sampled.camera;
@@ -34,18 +34,18 @@ SessionCamera session_camera_at(const std::vector<CameraKeyframe> &keys, const s
     return out;
 }
 
-SessionCamera view_camera_at(const std::vector<CameraKeyframe> &keys, const std::string &source_label, FrameIndex frame,
-                             const EditorCamera &editor) {
+SceneCamera view_camera_at(const std::vector<CameraKeyframe> &keys, const std::string &source_label, FrameIndex frame,
+                           const EditorCamera &editor) {
     if (!editor.active)
-        return session_camera_at(keys, source_label, frame);
-    SessionCamera out;
+        return scene_camera_at(keys, source_label, frame);
+    SceneCamera out;
     out.camera = editor_camera_parameters(editor, frame);
     out.from_track = false;
     out.source = "editor-camera";
     return out;
 }
 
-std::string session_camera_matrix_sha256(const CameraParameters &camera, float aspect) {
+std::string scene_camera_matrix_sha256(const CameraParameters &camera, float aspect) {
     const CameraViewProjection cvp = camera_view_projection(camera, aspect);
     float block[32];
     for (int i = 0; i < 16; i++) {

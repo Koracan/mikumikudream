@@ -6,7 +6,7 @@
 
 判四件事，四件都是外部行为（机读出口 / 答案的结构化读数 / 盘上产物 / 退出码），不读源码、不判措辞：
 
-一、机读出口（--api-json，读两份：没有窗口那一版 + 有窗口那一版）报得出 move_camera /
+一、机读出口（--api-json，读两份：没有窗口那一版 + 有窗口那一版）报得出 move_view /
     toggle_panel / set_language，而且每一条的参数表逐格对得上：参数名 / 收到的类型 / 必不必要 /
     闭集那几格 / 哪条路履行它，以及这一条自己的路与它要的那几位上下文。期望值是这一票的口径（人写
     在这份文件里），不是被测实现自己报的 —— 出口里少一格、多一格、闭集里少一个名字都红并点名那一格。
@@ -67,9 +67,9 @@ TMP = tmp_root.tmp_dir("t150-view-state-operators")
 #: 这一票落地的那三个名字，与它们的参数表（期望值：这一票的口径，不是被测实现自己报的）。
 #: 每一行：(参数名, 类型, 必填, 闭集取值)。出口里少一个参数 / 多一个 / 类型不符 / 闭集不同都红。
 PARAMETER_TABLES = {
-    "move_camera": {
+    "move_view": {
         "params": (
-            ("gesture", "text", True, ["orbit", "pan", "zoom", "align"]),
+            ("gesture", "text", True, ["orbit", "pan", "zoom"]),
             ("dx", "number", False, []),
             ("dy", "number", False, []),
             ("steps", "integer", False, []),
@@ -145,11 +145,11 @@ def table_problems(faces, expected=None):
 #: 同一个请求两条路各问一遍的那几条：至少一条"什么都没给"、一条缺数值参数、一条闭集外、
 #: 一条手势与参数不搭、一条滚 0 格。三条算子各有分量。
 SAME_ANSWER_ARMS = (
-    ("move_camera (nothing given)", "move_camera", {}),
-    ("move_camera (orbit without the pixel delta)", "move_camera", {"gesture": "orbit"}),
-    ("move_camera (a gesture outside the closed set)", "move_camera", {"gesture": "spin", "dx": "1", "dy": "2"}),
-    ("move_camera (align with a pixel delta)", "move_camera", {"gesture": "align", "dx": "1", "dy": "2"}),
-    ("move_camera (zoom by zero notches)", "move_camera", {"gesture": "zoom", "steps": "0"}),
+    ("move_view (nothing given)", "move_view", {}),
+    ("move_view (orbit without the pixel delta)", "move_view", {"gesture": "orbit"}),
+    ("move_view (a gesture outside the closed set)", "move_view", {"gesture": "spin", "dx": "1", "dy": "2"}),
+    ("move_view (zoom with a pixel delta)", "move_view", {"gesture": "zoom", "dx": "1", "dy": "2"}),
+    ("move_view (zoom by zero notches)", "move_view", {"gesture": "zoom", "steps": "0"}),
     ("toggle_panel (nothing given)", "toggle_panel", {}),
     ("toggle_panel (a panel outside the closed set)", "toggle_panel", {"panel": "everything"}),
     ("set_language (nothing given)", "set_language", {}),
@@ -275,7 +275,7 @@ class TheThreeThingsReallyHappenTest(unittest.TestCase):
         cls.loaded.append(ask_the_port(cls.port, "save_project", {"path": cls.before_file}))
         cls.state_before = ask_the_port(cls.port, "state", {})
         #   三件事经控制端口各做一遍（面板那一条连问两次：一次收起、一次放出）。
-        cls.camera = ask_the_port(cls.port, "move_camera", {"gesture": "orbit", "dx": "40", "dy": "-20"})
+        cls.camera = ask_the_port(cls.port, "move_view", {"gesture": "orbit", "dx": "40", "dy": "-20"})
         cls.panels_hide = ask_the_port(cls.port, "toggle_panel", {"panel": "panels"})
         cls.panels_show = ask_the_port(cls.port, "toggle_panel", {"panel": "panels"})
         #   语言那一条：先点名一种、再点名另一种（这一跑开局是哪一种语言不由这条判据假定），
@@ -301,7 +301,7 @@ class TheThreeThingsReallyHappenTest(unittest.TestCase):
                          % fold(json.dumps(before)))
 
     def test_the_camera_panel_and_language_requests_ran(self):
-        for label, answer in (("move_camera", self.camera), ("toggle_panel", self.panels_hide),
+        for label, answer in (("move_view", self.camera), ("toggle_panel", self.panels_hide),
                               ("toggle_panel again", self.panels_show), ("set_language", self.language_en),
                               ("set_language again", self.language_zh)):
             with self.subTest(arm=label):

@@ -257,7 +257,7 @@ class TheSessionWayWritesOneFrameTest(unittest.TestCase):
         cls.before_the_navigation_path = out_path("before-the-navigation.png")
         cls.before_the_navigation = the_entry(cls.port, "render_frame",
                                                  {"output": cls.before_the_navigation_path})
-        the_entry(cls.port, "move_camera", {"gesture": "orbit", "dx": "40", "dy": "-20"})
+        the_entry(cls.port, "move_view", {"gesture": "orbit", "dx": "40", "dy": "-20"})
         cls.editor_camera_path = out_path("editor-camera-moved.png")
         cls.editor_camera = the_entry(cls.port, "render_frame", {"output": cls.editor_camera_path})
 

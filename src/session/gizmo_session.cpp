@@ -516,14 +516,14 @@ void GizmoSession::adopt(TimelineSession &session, const GizmoSessionRequest &re
     dragging_ = false;
     drag_armed_ = false;
     grab_armed_ = false;
-    const SessionCamera first_frame = camera_view();
+    const SceneCamera first_frame = camera_view();
     note("[INFO] gizmo: " + std::to_string(timeline().scene().models.size()) + " model instance(s), frames " +
          std::to_string(timeline().meta().start_frame) + ".." + std::to_string(timeline().meta().end_frame) +
          " (picked at frame " + std::to_string(request_.frame) + " frame)");
     note(
-        "[INFO] gizmo: session camera source=" + first_frame.source +
+        "[INFO] gizmo: scene camera source=" + first_frame.source +
         " from_track=" + (first_frame.from_track ? "true" : "false") + " frame=" + std::to_string(request_.frame) +
-        " (the viewport and the pick use the SAME session camera - with a camera track that frame is sampled, without one it falls back to the default camera;"
+        " (the viewport and the pick use the SAME scene camera - with a camera track that frame is sampled, without one it falls back to the default camera;"
         " the sampling is one single sample_camera() from eval/motion_sampler.h)" +
         " look_at=" + vec3_values_to_text(first_frame.camera.look_at) +
         " distance=" + float_text(first_frame.camera.distance) + " fov=" + float_text(first_frame.camera.fov_degrees) +
@@ -625,9 +625,7 @@ bool GizmoSession::ensure_frame(std::string *error) {
     return evaluate_at(request_.frame, error);
 }
 
-SessionCamera GizmoSession::camera_view() const {
-    return timeline().camera_at(static_cast<FrameIndex>(request_.frame));
-}
+SceneCamera GizmoSession::camera_view() const { return timeline().camera_at(static_cast<FrameIndex>(request_.frame)); }
 
 CameraParameters GizmoSession::camera() const { return camera_view().camera; }
 std::string GizmoSession::camera_source() const { return camera_view().source; }
@@ -668,14 +666,14 @@ GizmoSession::BonePixelProjection GizmoSession::project_bone_pixel(int bone, Vie
                     std::to_string(skeleton.bones.size()) + " bones)";
         return out;
     }
-    const SessionCamera view = camera_view();
+    const SceneCamera view = camera_view();
     out.frame = request_.frame;
     out.bone_name = skeleton.bones[static_cast<std::size_t>(bone)].name;
     out.width = site_.width;
     out.height = site_.height;
     out.camera_source = view.source;
     out.matrices = camera_view_projection(view.camera, viewport_aspect());
-    out.camera_matrix_sha256 = session_camera_matrix_sha256(view.camera, viewport_aspect());
+    out.camera_matrix_sha256 = scene_camera_matrix_sha256(view.camera, viewport_aspect());
     out.world = world_translation(evaluated->bones[static_cast<std::size_t>(bone)].world);
     if (!project_world_to_pixel(out.matrices.view, out.matrices.projection, out.width, out.height, out.world,
                                 &out.pixel, &error)) {

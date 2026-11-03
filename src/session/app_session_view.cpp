@@ -336,7 +336,7 @@ bool AppSession::view_gesture_ready(AppOutcome *outcome, const std::string &what
         outcome->status = "refused";
         outcome->message = what +
                            ": there is no session yet (first File -> New Project / Import PMX . VMD / Open Project) - "
-                           "without a session there is no camera to move (and no session camera either)";
+                           "without a session there is no camera to move (and no scene camera either)";
         last_error_ = outcome->message;
         return false;
     }
@@ -359,7 +359,7 @@ EditorCamera AppSession::editor_camera_seeded() {
     if (current.active)
         return current;
     const int frame = session_->display_frame() >= 0 ? session_->display_frame() : session_->meta().start_frame;
-    return editor_camera_from(session_->session_camera_only(static_cast<FrameIndex>(frame)).camera);
+    return editor_camera_from(session_->scene_camera_only(static_cast<FrameIndex>(frame)).camera);
 }
 
 AppOutcome AppSession::apply_view_gesture(AppOutcome *outcome, const EditorCameraStep &step, const std::string &phase,
@@ -402,9 +402,9 @@ AppOutcome AppSession::apply_view_gesture(AppOutcome *outcome, const EditorCamer
              : ("distance " + number_text(step.distance_before) + " -> " + number_text(step.distance_after) +
                 " (scrolled " + std::to_string(step.steps) + " notches)")) +
         "; who wins = the editor camera (" + (now.active ? std::string("active") : std::string("?!")) +
-        ") - the session camera (" + std::string("track / default camera") +
+        ") - the scene camera (" + std::string("track / default camera") +
         ") did not move by a single byte,"
-        " and the export still uses it; to get back to the session camera: View -> Align Camera to Session";
+        " and the export still uses it";
     if (step.clamped) {
         outcome->message += "; * at the limit * " + step.clamp_text;
     }
@@ -445,36 +445,6 @@ AppOutcome AppSession::zoom_view(int steps, ViewportSite site, const std::string
     const EditorCameraStep step = editor_camera_zoom(&editor, steps);
     session_->set_editor_camera(editor);
     return apply_view_gesture(&outcome, step, "-", "wheel");
-}
-
-AppOutcome AppSession::align_view(ViewportSite site, const std::string &action) {
-    AppOutcome outcome = begin("align_camera", action);
-    outcome.view_nav.attempted = true;
-    outcome.view_nav.gesture = editor_camera_gesture_name(EditorCameraGesture::Align);
-    outcome.view_nav.phase = "-";
-    outcome.view_nav.button = "-";
-    if (!view_gesture_ready(&outcome, "align camera", site))
-        return finish(std::move(outcome));
-    const int frame = session_->display_frame() >= 0 ? session_->display_frame() : session_->meta().start_frame;
-    const SessionCamera session_view = session_->session_camera_only(static_cast<FrameIndex>(frame));
-    EditorCamera editor = editor_camera_from(session_view.camera);
-    editor.active = false;
-    const float aspect = site.aspect();
-    const bool was_active = session_->editor_camera().active;
-    session_->set_editor_camera(editor);
-    outcome.view_nav.changed = was_active;
-    outcome.view_nav.handled = true;
-    outcome.ok = true;
-    outcome.status = "ok";
-    outcome.message =
-        std::string("align camera to session: the viewport camera goes back to the SESSION CAMERA (") +
-        session_view.source + "; frame " + std::to_string(frame) +
-        ", camera_matrix_sha256=" + session_camera_matrix_sha256(session_view.camera, aspect) +
-        ") - before that it was" +
-        (was_active ? " the editor camera (switched away by the mouse navigation)" : " already the session camera") +
-        "; the numbers of the editor camera (pivot / yaw / pitch / distance) are RE-SEEDED with the values the session camera has right now"
-        " (the next navigation continues from where you are looking, it does not jump)";
-    return finish(std::move(outcome));
 }
 
 AppOutcome AppSession::navigate_view(const ViewNavigationEvent &event, ViewportSite site, const std::string &action) {
@@ -611,17 +581,17 @@ AppViewCamera AppSession::view_camera(ViewportSite site) const {
     view.pitch = editor.pitch;
     view.distance = editor.distance;
     const FrameIndex frame = static_cast<FrameIndex>(view.frame >= 0 ? view.frame : session_->meta().start_frame);
-    const SessionCamera current = session_->camera_at(frame);
-    const SessionCamera only = session_->session_camera_only(frame);
+    const SceneCamera current = session_->camera_at(frame);
+    const SceneCamera only = session_->scene_camera_only(frame);
     view.camera_source = current.source;
-    view.session_camera_source = only.source;
+    view.scene_camera_source = only.source;
     if (site.known()) {
         const float aspect = site.aspect();
-        view.assembly_camera_sha256 = session_camera_matrix_sha256(current.camera, aspect);
+        view.assembly_camera_sha256 = scene_camera_matrix_sha256(current.camera, aspect);
         //   拾取相机是拾取会话的那一架：会话在，这一格就在，与场景里有几份模型无关。
         view.picking_camera_sha256 =
-            gizmo_.has_session() ? session_camera_matrix_sha256(gizmo_.camera(), aspect) : std::string();
-        view.session_camera_sha256 = session_camera_matrix_sha256(only.camera, aspect);
+            gizmo_.has_session() ? scene_camera_matrix_sha256(gizmo_.camera(), aspect) : std::string();
+        view.scene_camera_sha256 = scene_camera_matrix_sha256(only.camera, aspect);
         view.cameras_matched =
             !view.assembly_camera_sha256.empty() && view.assembly_camera_sha256 == view.picking_camera_sha256;
     }
@@ -683,8 +653,8 @@ std::string app_panel_names_text(const std::string &separator) {
     return text;
 }
 
-AppOutcome AppSession::move_camera(EditorCameraGesture gesture, float dx, float dy, int steps, ViewportSite site,
-                                   const std::string &action) {
+AppOutcome AppSession::move_view(EditorCameraGesture gesture, float dx, float dy, int steps, ViewportSite site,
+                                 const std::string &action) {
     switch (gesture) {
     case EditorCameraGesture::Orbit:
         return orbit_view(dx, dy, site, action);
@@ -692,10 +662,8 @@ AppOutcome AppSession::move_camera(EditorCameraGesture gesture, float dx, float 
         return pan_view(dx, dy, site, action);
     case EditorCameraGesture::Zoom:
         return zoom_view(steps, site, action);
-    case EditorCameraGesture::Align:
-        break;
     }
-    return align_view(site, action);
+    return orbit_view(dx, dy, site, action);
 }
 
 AppOutcome AppSession::toggle_panel(AppPanel panel, const std::string &action) {

@@ -90,7 +90,7 @@ beat('first')
 ledger('first')
 beat('again')
 ledger('again')
-call('move_camera', gesture='orbit', dx=30, dy=0)
+call('move_view', gesture='orbit', dx=30, dy=0)
 beat('moved')
 ledger('moved')
 """

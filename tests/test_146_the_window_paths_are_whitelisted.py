@@ -5,7 +5,7 @@
 #   窗口的进程），不是源码。
 #
 #   原来拦什么：界面层直调会话的那批调用点（白名单，按键是 文件 x 会话上的名字，逐处数几处），以及
-#   退役的五个名字（orbit_view / pan_view / zoom_view / align_view / toggle_view）不许回来，外加
+#   退役的四个名字（orbit_view / pan_view / zoom_view / toggle_view）不许回来，外加
 #   "窗口探针那套 op 语法只住在界面层"这一族源码形状判据。
 #   现在由谁拦：
 #     - "这些路现在落在算子上、而且那件事不是一次编辑" -> 本模块（产品自报的算子表：名字、readonly
@@ -33,17 +33,16 @@ from api_json_support import operator_face  # noqa: E402
 #: 退役的那几处界面层直调会话，如今由这两个算子做。键是算子，值是它声明的那一个"选哪个手势 / 哪一块
 #: 面板"的参数与**契约里的值集合**（手写，不是实现自己报的：所以多一个值 / 少一个值都红）。
 WINDOW_PATHS = {
-    "move_camera": ("gesture", ("orbit", "pan", "zoom", "align")),
+    "move_view": ("gesture", ("orbit", "pan", "zoom")),
     "toggle_panel": ("panel", ("viewport", "timeline", "panels", "console")),
 }
 
 #: 退役的直接调用 -> (接手的算子, 它落在那个算子的哪个值上)。两个方向都要真：每个退役名字说得出它接在
 #: 哪儿，每个值也说得出它是哪一处退役路的手势。
 RETIRED = {
-    "orbit_view": ("move_camera", "orbit"),
-    "pan_view": ("move_camera", "pan"),
-    "zoom_view": ("move_camera", "zoom"),
-    "align_view": ("move_camera", "align"),
+    "orbit_view": ("move_view", "orbit"),
+    "pan_view": ("move_view", "pan"),
+    "zoom_view": ("move_view", "zoom"),
     "toggle_view": ("toggle_panel", "viewport"),
 }
 

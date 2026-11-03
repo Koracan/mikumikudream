@@ -3,7 +3,7 @@
 #include "session/edit_seam.h"
 #include "session/gizmo.h"
 #include "session/selection.h"
-#include "session/session_camera.h"
+#include "session/scene_camera.h"
 #include "session/timeline.h"
 #include "session/viewport_scene.h"
 
@@ -506,7 +506,7 @@ class GizmoSession {
     std::string pose_digest_at(int frame, int bone, std::string *bone_world);
     void fill_range_after_edit(GizmoOpResult &result);
     bool pixel_ray(float px, float py, Ray *out, std::string *error) const;
-    SessionCamera camera_view() const;
+    SceneCamera camera_view() const;
     float viewport_aspect() const { return site_.aspect(); }
     GizmoOpResult prepare_result(const char *kind, int index) const;
     void note(const std::string &line);

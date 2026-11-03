@@ -73,7 +73,7 @@ for _index, _op in enumerate(the_door(FIXTURE_MODEL, FIXTURE_MOTION)):
     the_op("door_%d" % _index, _op)
 the_op("preview", call("set_preview", name="export"))
 the_op("frame", call("set_frame", frame=5))
-the_op("camera", call("move_camera", gesture="orbit", dx=30, dy=0))
+the_op("camera", call("move_view", gesture="orbit", dx=30, dy=0))
 the_ledger("camera_ledger")
 the_op("grid", call("render_display", grid="off"))
 the_ledger("grid_ledger")

@@ -195,10 +195,10 @@ void fill_the_beat_half(const ModelInstance &instance, const ModelEvaluation &ev
     data->beat.version = version;
 }
 
-void fill_camera(ViewportScene *scene, const SessionCamera &session_camera, float aspect) {
-    scene->camera = session_camera.camera;
-    scene->camera_source = session_camera.source;
-    scene->camera_from_track = session_camera.from_track;
+void fill_camera(ViewportScene *scene, const SceneCamera &scene_camera, float aspect) {
+    scene->camera = scene_camera.camera;
+    scene->camera_source = scene_camera.source;
+    scene->camera_from_track = scene_camera.from_track;
     scene->matrices = camera_view_projection(scene->camera, aspect);
 }
 
@@ -611,17 +611,17 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
     }
     scene.bone_matrix_sha256 = sha256_of_the_bone_stream(scene);
 
-    const SessionCamera session_camera =
-        session_camera_at(camera_motion.camera_keyframes, camera_source, static_cast<FrameIndex>(request.frame));
-    if (!session_camera.from_track) {
+    const SceneCamera scene_camera =
+        scene_camera_at(camera_motion.camera_keyframes, camera_source, static_cast<FrameIndex>(request.frame));
+    if (!scene_camera.from_track) {
         scene.log.push_back(
             "[WARN] viewport: this motion has NOT ONE camera key, so the viewport uses the VMD camera KEY DEFAULTS"
             " (nanoem document.c:549-556: look_at=(0,10,0) angle=0 distance=-45 fov=30 "
             " perspective=true). This is not a default camera that was read, it is no camera that was read -"
             " the camera_source field and this line both say so.");
     }
-    fill_camera(&scene, session_camera, scene.aspect);
-    scene.camera_matrix_sha256 = session_camera_matrix_sha256(scene.camera, scene.aspect);
+    fill_camera(&scene, scene_camera, scene.aspect);
+    scene.camera_matrix_sha256 = scene_camera_matrix_sha256(scene.camera, scene.aspect);
 
     if (request.bones) {
         //   这一层的骨出自哪一份实例由请求说：这条数据路径没有选中项，所以缺省是第一份，越界按名拒绝。
@@ -651,7 +651,7 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
         " distance=" + json::number(scene.camera.distance) + " fov=" + json::number(scene.camera.fov_degrees) +
         " perspective=" + (scene.camera.perspective ? "true" : "false") + " eye=" + jvec3(scene.camera.eye) +
         " aspect=" + json::number(scene.aspect) + " camera_matrix_sha256=" + scene.camera_matrix_sha256 +
-        " (the viewport and the pick use the same session camera; this identity is the one reconciled against the pick)");
+        " (the viewport and the pick use the same scene camera; this identity is the one reconciled against the pick)");
     scene.log.push_back(std::string("[INFO] viewport: vertex format=") + cpu_render::kViewportVertexFormat +
                         " stride=" + std::to_string(cpu_render::kViewportVertexStride) + " bytes, vertices " +
                         std::to_string(scene.vertex_bytes / sizeof(float) / cpu_render::kViewportVertexFloats) +
@@ -973,7 +973,7 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
     scene.written_instances = assembly->stream_writes;
     assembly->resident_instances = scene.instances;
 
-    const SessionCamera camera = session.camera_at(static_cast<FrameIndex>(request.frame));
+    const SceneCamera camera = session.camera_at(static_cast<FrameIndex>(request.frame));
     fill_camera(&scene, camera, scene.aspect);
     scene.camera_matrix_sha256 = session.camera_matrix_sha256(static_cast<FrameIndex>(request.frame), scene.aspect);
     if (request.bones && instance_count != 0) {

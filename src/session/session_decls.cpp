@@ -628,27 +628,26 @@ const std::vector<SessionDecl> &session_decls() {
          "",
          OperatorVisibility::Visible,
          session::kTogglePhysicsRow},
-        {"move_camera",
+        {"move_view",
          {
              {"gesture",
-              "which navigation this is (the values cell lists the four); the pixel delta"
-              " belongs to orbit and to pan, the wheel notches belong to zoom, and align takes"
-              " neither of them",
+              "which navigation this is (the values cell lists the three); the pixel delta"
+              " belongs to orbit and to pan and the wheel notches belong to zoom",
               gesture_names, true, ParamType::Text},
              {"dx",
               "the horizontal pixel delta of an orbit or a pan (those two gestures only: it is"
-              " refused by name for zoom and for align)",
+              " refused by name for zoom)",
               "", false, ParamType::Number},
              {"dy",
               "the vertical pixel delta of an orbit or a pan (those two gestures only: it is refused"
-              " by name for zoom and for align)",
+              " by name for zoom)",
               "", false, ParamType::Number},
              {"steps",
               "the wheel notch count of a zoom (that gesture only, and it may be negative: down"
-              " scrolled = further away; it is refused by name for orbit, pan and align)",
+              " scrolled = further away; it is refused by name for orbit and pan)",
               "", false, ParamType::Integer},
          },
-         "move the editor camera by one navigation and say what it did: move_camera(gesture, dx, dy,"
+         "move the editor camera by one navigation and say what it did: move_view(gesture, dx, dy,"
          " steps). It changes a way of looking, not the edit data: not one entry of the undo stack, not"
          " one byte of the project file",
          SessionDeclKind::Action,
@@ -657,7 +656,7 @@ const std::vector<SessionDecl> &session_decls() {
          false,
          "",
          OperatorVisibility::Visible,
-         session::kMoveCameraRow},
+         session::kMoveViewRow},
         {"toggle_panel",
          {
              {"panel", "which panel to show or hide (the values cell lists the four cells a panel can be)", panel_names,

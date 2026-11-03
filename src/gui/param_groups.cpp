@@ -15,7 +15,7 @@ namespace {
 
 std::string aspect_help() {
     char buffer[200];
-    std::snprintf(buffer, sizeof(buffer), "the picture aspect the session camera matrix uses (default %g = 1280/800)",
+    std::snprintf(buffer, sizeof(buffer), "the picture aspect the scene camera matrix uses (default %g = 1280/800)",
                   static_cast<double>(session::TimelineRequest().camera_aspect));
     return std::string(buffer);
 }

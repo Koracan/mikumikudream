@@ -72,7 +72,6 @@ ACTIONS = {
     "mmdm_action_view_timeline": ("mmdm_menu_view", "toggle_panel", 0),
     "mmdm_action_view_panels": ("mmdm_menu_view", "toggle_panel", 0),
     "mmdm_action_view_physics": ("mmdm_menu_view", "toggle_physics", 0),
-    "mmdm_action_view_align_camera": ("mmdm_menu_view", "move_camera", 0),
     "mmdm_action_view_gizmo": ("mmdm_menu_view", "render_display", 0),
     "mmdm_action_view_grid": ("mmdm_menu_view", "render_display", 0),
     "mmdm_action_view_axes": ("mmdm_menu_view", "render_display", 0),

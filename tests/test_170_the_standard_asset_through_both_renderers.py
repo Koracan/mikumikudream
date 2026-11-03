@@ -581,19 +581,19 @@ class TheStandardAssetThroughBothRenderersTest(unittest.TestCase):
         cls.load(cls.model)
         cls.first = {device: cls.render("first-%s.png" % device, device) for device in (GPU, CPU)}
         cls.second = {device: cls.render("second-%s.png" % device, device) for device in (GPU, CPU)}
-        cls.dolly = cls.op("move_camera", {"gesture": "zoom", "steps": DOLLY_STEPS})
+        cls.dolly = cls.op("move_view", {"gesture": "zoom", "steps": DOLLY_STEPS})
         cls.claim = {"original": cls.render("claim-original.png", GPU)}
         cls.load(cls.copy["path"])
-        cls.dolly_of_the_copy = cls.op("move_camera", {"gesture": "zoom", "steps": DOLLY_STEPS})
+        cls.dolly_of_the_copy = cls.op("move_view", {"gesture": "zoom", "steps": DOLLY_STEPS})
         cls.claim["control"] = cls.render("claim-control.png", GPU)
         cls.load(cls.model)
-        cls.dolly_again = cls.op("move_camera", {"gesture": "zoom", "steps": DOLLY_STEPS})
+        cls.dolly_again = cls.op("move_view", {"gesture": "zoom", "steps": DOLLY_STEPS})
         cls.claim["original again"] = cls.render("claim-original-again.png", GPU)
         cls.load(cls.model)
-        cls.orbit = cls.op("move_camera", {"gesture": "orbit", "dx": ORBIT_TO_THE_OTHER_SIDE, "dy": "0"})
+        cls.orbit = cls.op("move_view", {"gesture": "orbit", "dx": ORBIT_TO_THE_OTHER_SIDE, "dy": "0"})
         cls.other_side = {"original": cls.render("other-original.png", GPU)}
         cls.load(cls.copy["path"])
-        cls.orbit_of_the_copy = cls.op("move_camera", {"gesture": "orbit", "dx": ORBIT_TO_THE_OTHER_SIDE,
+        cls.orbit_of_the_copy = cls.op("move_view", {"gesture": "orbit", "dx": ORBIT_TO_THE_OTHER_SIDE,
                                                       "dy": "0"})
         cls.other_side["control"] = cls.render("other-control.png", GPU)
         cls.pictures = {

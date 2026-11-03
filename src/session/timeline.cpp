@@ -952,17 +952,17 @@ bool TimelineSession::switch_profile(const std::string &profile, std::string *er
     return true;
 }
 
-SessionCamera TimelineSession::camera_at(FrameIndex frame) const {
+SceneCamera TimelineSession::camera_at(FrameIndex frame) const {
     return view_camera_at(scene_.camera_keyframes, camera_source_, frame, editor_camera_);
 }
 
 std::string TimelineSession::camera_matrix_sha256(FrameIndex frame, float aspect) const {
-    const SessionCamera camera = camera_at(frame);
+    const SceneCamera camera = camera_at(frame);
     const CameraViewProjection matrices = camera_view_projection(camera.camera, aspect);
     const std::string *held = cache_.the_camera_digest_for(aspect, matrices);
     if (held != nullptr)
         return *held;
-    cache_.note_the_camera_digest(aspect, matrices, session_camera_matrix_sha256(camera.camera, aspect));
+    cache_.note_the_camera_digest(aspect, matrices, scene_camera_matrix_sha256(camera.camera, aspect));
     return *cache_.the_camera_digest_for(aspect, matrices);
 }
 
