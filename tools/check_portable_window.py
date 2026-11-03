@@ -203,22 +203,60 @@ def window_path_scrub(frame):
     return "mmdm.invoke_operator('set_frame', frame=%d)" % frame
 
 
+def window_path_flush():
+    """要画面的那一条调用：探针自己不踢拍，谁要画面谁在脚本里写这一条。"""
+    return "mmdm.invoke_operator('flush')"
+
+
+def window_path_is_flush(line):
+    return line == window_path_flush()
+
+
 def window_path_ops(inbox, project, scrub):
     """这条判据的脚本（**唯一一份**：文档、票面、判据都引它）。
 
     走的是**菜单项**（trigger_action 点那四个稳定名）而不是绕开菜单的旁路 —— 判的就是"点得动"。
     **顺序必须与 window_path_answers() 的消耗顺序一致**：4 个菜单项依次吃掉队列里的 4 个路径。
+    每一条写调用之后紧跟一条 flush（flush 不消耗答案队列）：写调用只改会话，画面是那一次 flush 装的，
+    所以画面那几格（身份 / 内容摘要 / 它站在哪一帧）读的都是 flush 那一步，而不是写调用那一步。
     """
     return [
         window_path_entry("mmdm_action_import_pmx"),      # ① 菜单：导入 PMX 模型（答案队列 #1 = 模型）
+        window_path_flush(),                              #    这一条之后才有画面可读
         window_path_entry("mmdm_action_import_vmd"),      # ① 菜单：导入 VMD 动作（队列 #2 = 动作）
+        window_path_flush(),
         window_path_scrub(scrub),                         # ② 擦洗（不是 0、也不是末帧）
+        window_path_flush(),
         window_path_entry("mmdm_action_save_project"),    # ③ 菜单：保存工程（队列 #3 = 工程文件）
+        window_path_flush(),
         window_path_scrub(0),                             #    回到第 0 帧（第 1 步的内容摘要应当逐字回来）
+        window_path_flush(),
         window_path_entry("mmdm_action_open_project"),    # ③ 菜单：打开工程（队列 #4 = 同一个文件）
+        window_path_flush(),
         window_path_scrub(scrub),                         # ③ 同一帧、同一批字节，必须逐字相同
+        window_path_flush(),
         window_path_entry("mmdm_action_new_project"),     # ④ 菜单：新建工程（会话真的回到空）
+        window_path_flush(),
     ]
+
+
+def window_path_pictures(ops):
+    """{写调用的下标: 紧跟它的那条 flush 的下标}（按脚本自己的构造取，不手算序号）。"""
+    return {index: index + 1 for index in range(len(ops) - 1)
+            if not window_path_is_flush(ops[index]) and window_path_is_flush(ops[index + 1])}
+
+
+def window_path_picture(ops, index):
+    """那一条写调用之后取画面的那一步；None 表示它之后没有 flush（这一次调用没有画面可读）。"""
+    return window_path_pictures(ops).get(index)
+
+
+def window_path_index(ops, line, after=-1):
+    """脚本里 after 那一步之后第一次出现 line 的那一步；None 表示脚本里没有这一条调用。"""
+    for index in range(after + 1, len(ops)):
+        if ops[index] == line:
+            return index
+    return None
 
 
 def window_path_answers(inbox, project):
@@ -484,7 +522,7 @@ def check_catalog_rendering(root, language=None, work_root=None, timeout=WINDOW_
 
 
 def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_source=None):
-    """读探针的原始输出，判那三件事（+ 新建）。-> [行]（有 [FAIL] ⇒ 红）。"""
+    """读探针的原始输出，判那三件事（+ 新建 + 写调用自己不取画面）。-> [行]（有 [FAIL] ⇒ 红）。"""
     lines = []
     steps = parse_steps(blob)
 
@@ -497,24 +535,94 @@ def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_sourc
              % (len(steps), len(ops)))
         return lines
 
-    #   ---- 下面三条判据读的就是这里那两格：那一批批字节的**内容摘要**（探针自己点名算的那 64 位）与
-    #   它属于哪一帧。身份那一格（[STEP] 行的 upload=）只判形状：它回答"是不是刚交过来的那一批"，
-    #   里面有只增的序号 ⇒ 同一帧两次读必然不同，拿它比"字节变没变"既会永远红、又会永远绿。
+    #   ---- 画面那几格读的是**紧跟写调用的那条 flush** 那一步：取画面只有常驻拍时钟与 flush 两处，探针自己
+    #   不踢拍，于是写调用那一步手里还是上一步那一批字节。身份那一格（[STEP] 行的 upload=）只判形状：它回答
+    #   "是不是刚交过来的那一批"，里面有只增的序号 ⇒ 同一帧两次读会不同，拿它比"字节变没变"既会永远红、
+    #   又会永远绿；内容摘要（[VIEWPORT] 行的 conclusion_batch_sha256）才答"是哪一份字节"。
     batches = parse_batches(blob)
 
+    def step_at(index):
+        return steps[index] if index is not None else {}
+
     def batch_digest(index):
+        if index is None:
+            return "-"
         return (batches.get(index) or {}).get("conclusion_batch_sha256") or "-"
 
-    #   ---- 那三条判据读的四个 op（按 window_path_ops 的顺序点名）：导入之后的第一帧、擦洗到的那一帧、
-    #   回到第 0 帧、存读之后再擦洗到同一帧。别的 op（例如新建工程之后）本来就没有东西可画。
-    READ_OPS = (0, 2, 4, 6)
-    unreadable = [index for index in READ_OPS if batch_digest(index) == "-"]
+    def batch_frame(index):
+        if index is None:
+            return "-"
+        return (batches.get(index) or {}).get("conclusion_frame", "-")
+
+    #   每一步由**构造它的那条调用**点名，序号从脚本里找（脚本一改这里跟着改，没有手算的数字）。
+    named = (("import_pmx", window_path_entry("mmdm_action_import_pmx")),
+             ("import_vmd", window_path_entry("mmdm_action_import_vmd")),
+             ("scrub", window_path_scrub(scrub)),
+             ("save", window_path_entry("mmdm_action_save_project")),
+             ("rewind", window_path_scrub(0)),
+             ("open", window_path_entry("mmdm_action_open_project")),
+             ("new", window_path_entry("mmdm_action_new_project")))
+    at = {}
+    missing = []
+    for role, call in named:
+        index = window_path_index(ops, call)
+        if index is None:
+            missing.append(role)
+        else:
+            at[role] = index
+    if "open" in at:
+        again = window_path_index(ops, window_path_scrub(scrub), after=at["open"])
+        if again is None:
+            missing.append("scrub_again")
+        else:
+            at["scrub_again"] = again
+    if missing:
+        note(False, "", "window path: this script has no step for %s -- the judge names every step by the call that"
+             " builds it, so the two disagree about what this run contains (the script is above)"
+             % ", ".join(missing))
+        return lines
+
+    def picture(role):
+        return window_path_picture(ops, at[role])
+
+    def picture_digest(role):
+        return batch_digest(picture(role))
+
+    def picture_frame(role):
+        return batch_frame(picture(role))
+
+    def picture_step(role):
+        return step_at(picture(role))
+
+    #   ---- 每一条写调用与它后面那条 flush：删掉一条 flush，那一次写调用就没有画面可读（这里点名，不静默）。
+    write_calls = [index for index, line in enumerate(ops) if not window_path_is_flush(line)]
+    unpictured = [index for index in write_calls if window_path_picture(ops, index) is None]
+    note(not unpictured,
+         "(0) every writing call of this script is followed by a flush (%d writing call(s), %d flush(es)), so every"
+         " one of them has a picture of its own to read" % (len(write_calls), len(ops) - len(write_calls)),
+         "(0) op(s) %s: this writing call is not followed by a flush, so not one cell of this run says whether the"
+         " picture followed it -- a script that writes and never asks for a picture judges nothing"
+         % ", ".join(str(item) for item in unpictured))
+    refused = [index for index in range(len(steps))
+               if window_path_is_flush(ops[index]) and steps[index]["ok"] != "1"]
+    note(not refused,
+         "(0) every flush of this script ran (ok=1): the picture cells of every writing call are readings of this run",
+         "(0) op(s) %s: this flush did not run (ok=%s message=%s) -- the picture cells of the writing call before it"
+         " are not a reading of this run"
+         % (", ".join(str(item) for item in refused),
+            ", ".join(steps[item]["ok"] for item in refused),
+            "; ".join(steps[item]["message"] for item in refused)))
+
+    #   ---- 那三条判据读的四个画面：导入之后的第一帧、擦洗到的那一帧、回到第 0 帧、存读之后再擦洗到同一帧。
+    #   别的画面（例如新建工程之后）本来就没有东西可画。
+    read_roles = ("import_pmx", "scrub", "rewind", "scrub_again")
+    unreadable = [role for role in read_roles if picture(role) is None or picture_digest(role) == "-"]
     note(not unreadable,
-         "(0) every op reports the content digest of the batch it would upload: %s"
-         % ", ".join("op %d=%s" % (index, batch_digest(index)) for index in range(len(steps))),
-         "(0) the probe printed no content digest for op(s) %s: the three checks below read conclusion_batch_sha256"
-         " on the [VIEWPORT] row of every op these checks read and cannot say anything without it (a cell that"
-         " cannot be read is red here, never a silent pass)" % ", ".join(str(item) for item in unreadable))
+         "(0) every flush these checks read reports the content digest of the batch it hands over: %s"
+         % ", ".join("%s=op %s:%s" % (role, picture(role), picture_digest(role)) for role in read_roles),
+         "(0) the probe printed no content digest for %s: the three checks below read conclusion_batch_sha256 on the"
+         " [VIEWPORT] row of the flush that follows each of these writing calls and cannot say anything without it"
+         " (a cell that cannot be read is red here, never a silent pass)" % ", ".join(unreadable))
     off_frame = [index for index in range(len(steps))
                  if (batches.get(index) or {}).get("conclusion_frame") not in (None, steps[index]["upload_frame"])]
     note(not off_frame,
@@ -522,20 +630,25 @@ def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_sourc
          " (conclusion_frame == upload_frame)",
          "(0) op(s) %s: the [VIEWPORT] row's conclusion_frame disagrees with the [STEP] row's upload_frame -- the"
          " digest read below would belong to another op's batch" % ", ".join(str(item) for item in off_frame))
-    not_an_identity = [index for index in READ_OPS if BATCH_IDENTITY_RE.match(steps[index]["upload"]) is None]
+    not_an_identity = [role for role in read_roles
+                       if BATCH_IDENTITY_RE.match(str(picture_step(role).get("upload", "-"))) is None]
     note(not not_an_identity,
-         "(0) the batch cell of every op these checks read is an identity (frame / start frame / preview / pose"
+         "(0) the batch cell of every flush these checks read is an identity (frame / start frame / preview / pose"
          " / edit version / counts / per-instance pose numbers, no digest in it)",
-         "(0) op(s) %s: the batch cell is not an identity: %s -- that cell answers 'is this the batch that was just"
-         " handed over', never 'which bytes are these'"
-         % (", ".join(str(item) for item in not_an_identity),
-            "; ".join("op %d upload=%r" % (item, steps[item]["upload"]) for item in not_an_identity)))
+         "(0) %s: the batch cell of the flush that follows this writing call is not an identity: %s -- that cell"
+         " answers 'is this the batch that was just handed over', never 'which bytes are these'"
+         % (", ".join(not_an_identity),
+            "; ".join("%s: op %d held upload=%r and its flush is %s with upload=%r"
+                      % (role, at[role], steps[at[role]]["upload"],
+                         "missing" if picture(role) is None else "op %d" % picture(role),
+                         picture_step(role).get("upload", "-"))
+                      for role in not_an_identity)))
 
-    #   那三条判据要比的四个读数（按 op 序号点名取，读不到就是 "-"）。
-    frame_zero_bytes, frame_zero_frame = batch_digest(0), steps[0]["upload_frame"]
-    scrub_bytes = batch_digest(2)
-    back_zero_bytes = batch_digest(4)
-    scrub_back_bytes = batch_digest(6)
+    #   那三条判据要比的四个读数（按 flush 那一步点名取，读不到就是 "-"）。
+    frame_zero_bytes, frame_zero_frame = picture_digest("import_pmx"), picture_frame("import_pmx")
+    scrub_bytes, scrub_frame = picture_digest("scrub"), picture_frame("scrub")
+    back_zero_bytes = picture_digest("rewind")
+    scrub_back_bytes = picture_digest("scrub_again")
 
     def fields(index):
         step = steps[index]
@@ -548,7 +661,7 @@ def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_sourc
             return None
 
     # ---- ① 导入：菜单里那两项真的做事（不是死项）----
-    step, state = fields(0)
+    step, state = fields(at["import_pmx"])
     note(step["ok"] == "1" and step["action"] == "mmdm_action_import_pmx"
          and step["command"] == "add_model",
          "(1) import the PMX (%s): ok=1 command=add_model" % step["op"],
@@ -563,7 +676,7 @@ def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_sourc
          % (state.get("has_session"), state.get("has_model"), state.get("has_motion"),
             state.get("bones")))
 
-    step, state = fields(1)
+    step, state = fields(at["import_vmd"])
     note(step["ok"] == "1" and step["action"] == "mmdm_action_import_vmd"
          and step["command"] == "open_motion",
          "① 导入 VMD（%s）：ok=1 command=open_motion" % step["op"],
@@ -577,44 +690,49 @@ def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_sourc
          "① 活末帧 == 动作末帧：end=%s（清单说这份动作的末帧是 %d）" % (state.get("end"), expect_end),
          "① 活末帧 != 动作末帧：end=%s，期望 %d（会话的活末帧是从键重算出来的那个数；"
          "装载记录 load_end=%s 只作诊断）" % (state.get("end"), expect_end, state.get("load_end")))
-    note(frame_zero_bytes != "-" and BATCH_IDENTITY_RE.match(step["upload"]) is not None,
+    drawn = picture_step("import_pmx")
+    note(frame_zero_bytes != "-" and BATCH_IDENTITY_RE.match(str(drawn.get("upload", "-"))) is not None,
          "(1) after the import there is a batch to draw: identity %s (%s vertices / %s indices), and the probe"
-         " computed the content digest of that batch itself: %s"
-         % (step["upload"], step["upload_vertices"], step["upload_indices"], frame_zero_bytes),
-         "(1) after the import there is **no** batch of bytes to draw (upload=%r, conclusion_batch_sha256=%s): the"
-         " viewport is empty" % (step["upload"], frame_zero_bytes))
+         " computed the content digest of that batch itself: %s (both cells are read on the flush that follows the"
+         " import, which is where the picture is taken)"
+         % (drawn.get("upload"), drawn.get("upload_vertices"), drawn.get("upload_indices"), frame_zero_bytes),
+         "(1) after the import there is **no** batch of bytes to draw (the flush that follows the import reports"
+         " upload=%r, conclusion_batch_sha256=%s): the viewport is empty"
+         % (drawn.get("upload", "-"), frame_zero_bytes))
 
     # ---- ② 擦洗 ⇒ 要上传的那批字节的 sha256 变 ----
-    step, state = fields(2)
+    step, state = fields(at["scrub"])
     note(step["ok"] == "1" and step["command"] == "set_frame"
          and integer(state.get("frame")) == scrub,
          "(2) scrub to frame %d: ok=1 frame=%s" % (scrub, state.get("frame")),
          "(2) scrubbing to frame %d did not work: ok=%s frame=%s" % (scrub, step["ok"], state.get("frame")))
     note(scrub_bytes not in ("-", frame_zero_bytes),
-         "(2) the bytes to upload changed after the scrub: %s (frame %s) -> %s (frame %s) -- the picture moves with"
-         " the frame" % (frame_zero_bytes, frame_zero_frame, scrub_bytes, step["upload_frame"]),
-         "(2) the bytes to upload did **not** change after the scrub (conclusion_batch_sha256 still %s, frame %s):"
-         " the frame changed but the picture did not follow" % (scrub_bytes, step["upload_frame"]))
+         "(2) the bytes to upload changed after the scrub: %s (frame %s) -> %s (frame %s) -- the flush that follows"
+         " the scrub takes a new picture, and the picture moves with the frame"
+         % (frame_zero_bytes, frame_zero_frame, scrub_bytes, scrub_frame),
+         "(2) the bytes to upload did **not** change after the scrub (the flush that follows it reports"
+         " conclusion_batch_sha256 still %s, frame %s): the frame changed but the picture did not follow"
+         % (scrub_bytes, scrub_frame))
 
     # ---- ③ 工程文件 存 → 读 ----
-    step, _state = fields(3)
+    step, _state = fields(at["save"])
     note(step["ok"] == "1" and step["action"] == "mmdm_action_save_project"
          and step["command"] == "save_project",
          "(3) save the project (%s): ok=1 command=save_project" % step["op"],
          "(3) saving the project: ok=%s action=%s command=%s message=%s"
          % (step["ok"], step["action"] or "-", step["command"] or "-", step["message"]))
 
-    step, state = fields(4)
+    step, state = fields(at["rewind"])
     note(step["ok"] == "1" and integer(state.get("frame")) == 0 and back_zero_bytes == frame_zero_bytes
          and back_zero_bytes != "-",
          "(3) back at frame 0 the same frame is the same bytes: conclusion_batch_sha256 %s == %s (frame %s)"
-         % (back_zero_bytes, frame_zero_bytes, step["upload_frame"]),
+         % (back_zero_bytes, frame_zero_bytes, picture_frame("rewind")),
          "(3) after going back to frame 0 the batch of bytes for that frame changed: conclusion_batch_sha256=%s"
          " (frame %s) while the frame 0 batch at the start was %s (frame %s) -- the same frame has to be the same"
          " bytes (the rewind computes them again from the same data)"
-         % (back_zero_bytes, step["upload_frame"], frame_zero_bytes, frame_zero_frame))
+         % (back_zero_bytes, picture_frame("rewind"), frame_zero_bytes, frame_zero_frame))
 
-    step, state = fields(5)
+    step, state = fields(at["open"])
     note(step["ok"] == "1" and step["action"] == "mmdm_action_open_project"
          and step["command"] == "open_project" and state.get("from_project") == "1",
          "(3) open the project (%s): ok=1 command=open_project from_project=1 project=%s"
@@ -629,19 +747,19 @@ def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_sourc
          "(3) the session the project file brought back is wrong: has_model=%s has_motion=%s end=%s (expected %d)"
          % (state.get("has_model"), state.get("has_motion"), state.get("end"), expect_end))
 
-    step, state = fields(6)
+    step, state = fields(at["scrub_again"])
     note(step["ok"] == "1" and integer(state.get("frame")) == scrub,
          "(3) after save -> load, scrub to frame %d again: ok=1 frame=%s" % (scrub, state.get("frame")),
          "(3) after save -> load, scrubbing to frame %d did not work: ok=%s frame=%s" % (scrub, step["ok"], state.get("frame")))
     note(scrub_back_bytes == scrub_bytes and scrub_back_bytes != "-",
          "(3) after save -> load the same frame is the same bytes: conclusion_batch_sha256 %s == %s (frame %s)"
-         % (scrub_bytes, scrub_back_bytes, step["upload_frame"]),
+         % (scrub_bytes, scrub_back_bytes, scrub_frame),
          "(3) after save -> load the batch of bytes for the same frame differs: conclusion_batch_sha256=%s before the"
          " save, %s after the project was read back (frame %s) -- did the project round trip lose the edit data?"
-         % (scrub_bytes, scrub_back_bytes, step["upload_frame"]))
+         % (scrub_bytes, scrub_back_bytes, scrub_frame))
 
     # ---- ④ 新建工程 ⇒ 会话真的回到空 ----
-    step, state = fields(7)
+    step, state = fields(at["new"])
     note(step["ok"] == "1" and step["command"] == "new_project"
          and state.get("has_session") == "1" and state.get("has_model") == "0"
          and state.get("has_motion") == "0",
@@ -665,6 +783,32 @@ def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_sourc
              "(6) this run read the inputs from the working directory **outside** the package (the repository %s never showed up in the output)"
              % fixtures_source,
              "(6) the repository input directory %s showed up in the output => that step of the product read from the repository" % fixtures_source)
+
+    # ---- ⑦ 写调用自己那一步没有取画面（"取画面只有常驻拍时钟与 flush"这条法则的另一面）----
+    #   写调用那一步手里还是它前面那一步那一批字节（身份与内容摘要逐字相同），画面是紧跟它的那条 flush 装的。
+    #   第一条写调用之前没有前一步可对：那一条只要不是把它自己那条 flush 交出来的那份字节读了回来，就是没取画面。
+    took_a_picture = []
+    for index in write_calls:
+        flushed = window_path_picture(ops, index)
+        if flushed is None:
+            continue                                    # 上面已经点过名了
+        held = (steps[index]["upload"], batch_digest(index))
+        if index == 0:
+            if batch_digest(0) == batch_digest(flushed):
+                took_a_picture.append("op 0 (%s) already held the bytes its own flush hands over"
+                                      " (conclusion_batch_sha256 %s)" % (steps[0]["op"], batch_digest(0)))
+            continue
+        before = (steps[index - 1]["upload"], batch_digest(index - 1))
+        if held != before:
+            took_a_picture.append("op %d (%s) reports upload=%r conclusion_batch_sha256=%s while the step before it"
+                                  " held upload=%r conclusion_batch_sha256=%s"
+                                  % (index, steps[index]["op"], held[0], held[1], before[0], before[1]))
+    note(not took_a_picture,
+         "(7) not one writing call took a picture of its own: on each of the %d writing calls this script makes, the"
+         " batch cell and the content digest are verbatim what the step before it already held, and the flush right"
+         " after it is the step whose cells the checks above read" % len(write_calls),
+         "(7) a writing call took a picture of its own (only the beat clock and the flush may hand over a batch): %s"
+         % "; ".join(took_a_picture))
     return lines
 
 
