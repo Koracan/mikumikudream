@@ -4,10 +4,14 @@
 
 **Blocked by:** 06、07
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] 右键模型行出现"删除模型"；选它之后那一份被删、后面的模型上移一位、身份退休
-- [ ] 删掉当前模型时选择清空、高亮不落到别人身上同号的骨；一条撤销能整份拿回来
-- [ ] 右键相机行出现"视角附着到相机"，勾选态与 View 菜单那一行一致
-- [ ] 右键一个没有可用项的行不开菜单，选中也不被它弄乱
-- [ ] 探针那一步印出菜单项的名字与状态，判据读的就是它印的那两行
+- [x] 右键模型行出现"删除模型"；选它之后那一份被删、后面的模型上移一位、身份退休
+- [x] 删掉当前模型时选择清空、高亮不落到别人身上同号的骨；一条撤销能整份拿回来
+- [x] 右键相机行出现"视角附着到相机"，勾选态与 View 菜单那一行一致
+- [x] 右键一个没有可用项的行不开菜单，选中也不被它弄乱
+- [x] 探针那一步印出菜单项的名字与状态，判据读的就是它印的那两行
+
+## Comments
+
+Implemented and merged: commit 64c2cdc5 (merge 08b8f7c4). the structure view's right button is a menu (delete model, attach view), delete_model clears the selection when it takes the standing model, and one probe seam structure_menu prints the items; criterion test_396.

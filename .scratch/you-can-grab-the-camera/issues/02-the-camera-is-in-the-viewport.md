@@ -4,9 +4,13 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] 点相机行之后读数说选中是相机、骨那一组空了
-- [ ] 视口里画出了视锥与注视点；点注视点选中相机，点偏了不选
-- [ ] 选中与未选中两档颜色看得出来；画多大与点得多大是同一处
-- [ ] 属性面板在选中相机时显示那五个数，且读的是这一帧的取景
+- [x] 点相机行之后读数说选中是相机、骨那一组空了
+- [x] 视口里画出了视锥与注视点；点注视点选中相机，点偏了不选
+- [x] 选中与未选中两档颜色看得出来；画多大与点得多大是同一处
+- [x] 属性面板在选中相机时显示那五个数，且读的是这一帧的取景
+
+## Comments
+
+Implemented and merged: commit 41e3a5e9 (merge 604da6df). the scene camera is a selection cell (selected_camera), the frustum and gaze dot draw and pick on one size declaration, the properties panel gained a read-only camera page; criteria test_387, test_388.

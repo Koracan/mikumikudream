@@ -4,9 +4,13 @@
 
 **Blocked by:** 02、03
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] 每个分量都能 preview 与 commit；preview 期间撤销栈不动，commit 落一条撤销
-- [ ] 面板里敲数时画面跟着走，它的落笔与回车那条路是同一条
-- [ ] 视场角给小数被具名拒绝；面板显示度、写下去是弧度、距离的符号只在一处换算
-- [ ] 透视那一格同样读得出、写得下
+- [x] 每个分量都能 preview 与 commit；preview 期间撤销栈不动，commit 落一条撤销
+- [x] 面板里敲数时画面跟着走，它的落笔与回车那条路是同一条
+- [x] 视场角给小数被具名拒绝；面板显示度、写下去是弧度、距离的符号只在一处换算
+- [x] 透视那一格同样读得出、写得下
+
+## Comments
+
+Implemented and merged: commit 4f926406 (merge 5c5ed490). edit_camera(component, value, phase) over one closed set in eval/camera_components, the panel writes through the same candidate and the Return's writer, the degrees/positive-distance conversion lives once in the window; criteria test_392, test_393.

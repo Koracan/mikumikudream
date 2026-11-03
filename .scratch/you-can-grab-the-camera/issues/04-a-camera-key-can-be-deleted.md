@@ -4,8 +4,12 @@
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] 点菱形之后删除只删那一条键，前后帧不受影响
-- [ ] 一条键一条撤销，撤销之后那条键回来且数值逐位相同
-- [ ] 相机键不再被拒绝，那句措辞也不在了
+- [x] 点菱形之后删除只删那一条键，前后帧不受影响
+- [x] 一条键一条撤销，撤销之后那条键回来且数值逐位相同
+- [x] 相机键不再被拒绝，那句措辞也不在了
+
+## Comments
+
+Implemented and merged: commit 2ef9bb1f, cc599850 (merge 2dcbad59). motion_delete_camera_key + one CameraKeyDelta (with the track index, so undo restores the byte-identical order) + one note_the_camera_track_edit for all four paths; criterion test_391.
