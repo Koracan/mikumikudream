@@ -55,6 +55,12 @@ struct SessionLibraryDoor {
     static AppOutcome preview_pose(AppSession &session, const std::string &component, double value) {
         return session.preview_pose_component(component, value);
     }
+    static AppOutcome camera_number(AppSession &session, const std::string &component, double value) {
+        return session.edit_camera(component, value);
+    }
+    static AppOutcome preview_camera(AppSession &session, const std::string &component, double value) {
+        return session.preview_camera_component(component, value);
+    }
     static AppOutcome morph_weight(AppSession &session, const std::string &morph, double weight, MorphPhase phase,
                                    const ModelAddress &model) {
         return session.hold_morph_weight(morph, weight, phase, model);

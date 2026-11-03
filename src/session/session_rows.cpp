@@ -500,6 +500,34 @@ OperatorResult run_edit_morph(ReadingContext &ticket, const Params &params, cons
                       surface);
 }
 
+std::string refusal_edit_camera(const ReadingContext &ticket, const Params &params, const std::string &) {
+    if (const std::string early = before_touching_the_session(ticket, "edit_camera"); !early.empty()) {
+        return early;
+    }
+    const std::string phase = mmdm::param_text(params, "phase");
+    if (!phase.empty() && phase != "commit" && phase != "preview") {
+        return "edit_camera: refusing: --phase must be one of commit / preview (got '" + phase + "'); nothing was done";
+    }
+    double value = 0.0;
+    return mmdm::param_number(params, "edit_camera", "value", &value);
+}
+OperatorResult run_edit_camera(ReadingContext &ticket, const Params &params, const std::string &surface) {
+    const std::string early = refusal_edit_camera(ticket, params, surface);
+    if (!early.empty())
+        return the_refusal(early);
+    double value = 0.0;
+    (void)mmdm::param_number(params, "edit_camera", "value", &value);
+    AppSession &session = the_session(ticket);
+    if (mmdm::param_text(params, "phase") == "preview") {
+        return the_answer(session, "edit_camera",
+                          SessionLibraryDoor::preview_camera(session, mmdm::param_text(params, "component"), value),
+                          surface);
+    }
+    return the_answer(session, "edit_camera",
+                      SessionLibraryDoor::camera_number(session, mmdm::param_text(params, "component"), value),
+                      surface);
+}
+
 std::string refusal_keypose(const ReadingContext &ticket, const Params &params, const std::string &) {
     if (const std::string early = before_touching_the_session(ticket, "keypose"); !early.empty()) {
         return early;
@@ -1172,6 +1200,7 @@ const SessionDeclImpl kSelectModelRow{run_select_model, refusal_select_model};
 const SessionDeclImpl kDeleteModelRow{run_delete_model, refusal_delete_model};
 const SessionDeclImpl kEditPoseRow{run_edit_pose, refusal_edit_pose};
 const SessionDeclImpl kEditMorphRow{run_edit_morph, refusal_edit_morph};
+const SessionDeclImpl kEditCameraRow{run_edit_camera, refusal_edit_camera};
 const SessionDeclImpl kKeyposeRow{run_keypose, refusal_keypose};
 const SessionDeclImpl kCameraSetKeyRow{run_camera_set_key, refusal_camera_set_key};
 const SessionDeclImpl kSetControllerValueRow{run_set_controller_value, refusal_set_controller_value};

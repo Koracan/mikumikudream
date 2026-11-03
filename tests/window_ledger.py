@@ -589,6 +589,14 @@ WINDOW_COLD_START_BUDGETS = {
         " because every arm is a step of one session's own history - the candidate a drag holds and the frames"
         " the camera row carries only exist together in that one session. Every counter-proof is arithmetic over"
         " that one run's readings doctored in memory and starts no window"),
+    "test_393_the_camera_page_is_writable": (1, "the camera page of the properties panel lives only in the program"
+        " that links the interface layer (properties_field / widgets / flush are that window's own readings): ONE"
+        " offscreen launch carries the whole string (a model and a camera track opened, the camera row selected, a"
+        " distance typed into its cell and the Enter, the same key written by the Return, one undo, an angle typed"
+        " in degrees, a fractional field of view, and the perspective cell clicked), because every arm is a step of"
+        " one session's own history - the panel's live cells, the batch the flush hands over and the camera track"
+        " the session exports only exist together in that one process. Every counter-proof is arithmetic over that"
+        " one run's readings or over the bytes on disk and starts no window"),
 }
 
 WINDOWLESS_HOST_MODULES = {
@@ -656,6 +664,16 @@ WINDOWLESS_HOST_MODULES = {
         " bytes one host over; one host is still the point - \"a request that queued for two minutes still gets"
         " its answer\" is one queue's own history (a second launch would be another queue), and that one launch"
         " starts no window at all",
+    "test_392_the_camera_numbers_are_editable": "the whole family is the scene camera's nine numbers typed on hosts"
+        " with no interface layer (run_operator, context=invoke): one host opens a model and a camera track and then,"
+        " for every one of the nine components, previews it, commits it and undoes it, reading the camera row's key"
+        " frames, the undo depth / cursor, the camera track export_camera writes and the PNG render_frame writes;"
+        " two more arms read the refusal of a fractional field of view and of a name outside the closed set. Every"
+        " cell it compares is one of those answers' own data blocks or the bytes the product wrote, so the same"
+        " bytes are answered one host over; a host with no window serves every operator this module names (add_model"
+        " / open_camera / set_frame / row_model / state / edit_camera / export_camera / render_frame / undo) and"
+        " none of those readings comes from a widget - the session itself is what is being asked, and the picture is"
+        " the one render_frame writes, not a screen",
     "test_389_the_camera_key_is_written_on_the_return": "the whole family is one camera key written on hosts with"
         " no interface layer (run_operator, context=invoke): one host opens a camera track, writes a key through"
         " camera_set_key, exports the track and undoes it; one host plants two keys and takes the Return at a frame"
@@ -1058,6 +1076,12 @@ WINDOW_HOST_REASONS = {
         " handed to a viewport widget and the frames that reach a screen (and do not reach one while the"
         " window is hidden): a host with no window has none of those, and the two numbers the beat is read"
         " by are the window's own hand-over counters",
+    "test_393_the_camera_page_is_writable": "[window-run] what it judges is the properties panel's own camera"
+        " page: the cells it holds while a number is being typed into them (their values in the units a person"
+        " reads), the perspective switch being clicked, and the picture the window's flush hands over - a host with"
+        " no window has no property panel and no flush, so neither half of 'the panel drove the framing' exists"
+        " there. Every counter-proof is arithmetic over that one run's readings or over the bytes on disk and starts"
+        " no window",
     "test_390_the_camera_drag_holds_a_candidate": "[window-run] what it judges is the grab-a-camera gesture on"
         " a live viewport widget: g and a pointer move reaching the viewport's own gesture path, the candidate it"
         " holds (the camera_gizmo reading's source, look-at and gaze pixel - the same geometry the frustum is"

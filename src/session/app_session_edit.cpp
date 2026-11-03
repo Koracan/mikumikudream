@@ -674,16 +674,18 @@ AppOutcome AppSession::discard_candidate_pose(const std::string &action) {
     }
     const std::size_t bones = candidate_bone_names().size();
     const std::size_t morphs = candidate_morph_names().size();
+    const bool camera = session_->gesture_override().camera_at() != nullptr;
     session_->clear_gesture_override();
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = bones + morphs == 0
+    outcome.message = bones + morphs == 0 && !camera
                           ? std::string("discard candidate pose: no candidate pose was held, so nothing changed - the"
                                         " frame already shows the pose the keys put there")
                           : ("discard candidate pose: the candidate pose of " + std::to_string(bones) +
-                             " bone(s) and " + std::to_string(morphs) +
-                             " morph weight(s) was thrown away - nothing was written, the undo"
-                             " stack did not move, and the picture is back on the pose the keys put there");
+                             " bone(s) and " + std::to_string(morphs) + " morph weight(s)" +
+                             (camera ? std::string(" and the scene camera's candidate framing") : std::string()) +
+                             " was thrown away - nothing was written, the undo"
+                             " stack did not move, and the picture is back on what the keys put there");
     return finish(std::move(outcome));
 }
 

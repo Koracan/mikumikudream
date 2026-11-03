@@ -187,32 +187,32 @@ menu.help	en	Help
 menu.help	zh	帮助
 menu.view	en	View
 menu.view	zh	视图
-prop.camera.angle_x	en	angle X (degrees)
-prop.camera.angle_x	zh	角度 X（度）
-prop.camera.angle_y	en	angle Y (degrees)
-prop.camera.angle_y	zh	角度 Y（度）
-prop.camera.angle_z	en	angle Z (degrees)
-prop.camera.angle_z	zh	角度 Z（度）
-prop.camera.distance	en	distance (positive = in front of the look-at point)
-prop.camera.distance	zh	距离（正数 = 在注视点前方）
-prop.camera.fov	en	field of view (degrees)
-prop.camera.fov	zh	视场角（度）
-prop.camera.look_at_x	en	look at X
-prop.camera.look_at_x	zh	注视点 X
-prop.camera.look_at_y	en	look at Y
-prop.camera.look_at_y	zh	注视点 Y
-prop.camera.look_at_z	en	look at Z
-prop.camera.look_at_z	zh	注视点 Z
-prop.camera.perspective	en	perspective
-prop.camera.perspective	zh	透视
 prop.camera.perspective_off	en	off
 prop.camera.perspective_off	zh	关
 prop.camera.perspective_on	en	on
 prop.camera.perspective_on	zh	开
+prop.camera_angle_x	en	angle X (degrees)
+prop.camera_angle_x	zh	角度 X（度）
+prop.camera_angle_y	en	angle Y (degrees)
+prop.camera_angle_y	zh	角度 Y（度）
+prop.camera_angle_z	en	angle Z (degrees)
+prop.camera_angle_z	zh	角度 Z（度）
+prop.camera_distance	en	distance (positive = in front of the look-at point)
+prop.camera_distance	zh	距离（正数 = 在注视点前方）
+prop.camera_fov	en	field of view (degrees)
+prop.camera_fov	zh	视场角（度）
 prop.camera_line	en	the scene camera at frame %1 (camera %2; perspective %3)
 prop.camera_line	zh	场景相机 第 %1 帧（镜头来源 %2；透视 %3）
+prop.camera_look_at_x	en	look at X
+prop.camera_look_at_x	zh	注视点 X
+prop.camera_look_at_y	en	look at Y
+prop.camera_look_at_y	zh	注视点 Y
+prop.camera_look_at_z	en	look at Z
+prop.camera_look_at_z	zh	注视点 Z
 prop.camera_not_selected	en	the scene camera is not the selection: its row or its gaze dot selects it
 prop.camera_not_selected	zh	场景相机不是选中项：点它那一行或它那个注视点圆点就会选中它
+prop.camera_perspective	en	perspective
+prop.camera_perspective	zh	透视
 prop.component.morph	en	Morph weight of '%1' (0 .. 1: the number this frame's morph key carries)
 prop.component.morph	zh	形态 '%1' 的权重（0..1：这一帧的形态键带着的那个数）
 prop.component.px	en	Position X (key space: one of the three numbers in a VMD key)

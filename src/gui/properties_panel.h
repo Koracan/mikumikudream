@@ -37,6 +37,9 @@ class PropertiesPanel : public QObject {
     static const char *morph_field_component() { return "morph"; }
     static std::string field_object_name(const std::string &component);
 
+    //  相机那一页的九格（八个数与透视那一格的一半：开关）：名字与闭集住在 eval 那一处声明里。
+    static bool is_camera_component(const std::string &component);
+
     void refresh(session::AppSession &session);
 
     bool commit_field(const std::string &component, double value);
@@ -86,10 +89,17 @@ class PropertiesPanel : public QObject {
     bool blur(const std::string &component, std::string *problem);
     bool cancel(const std::string &component, std::string *problem);
     bool step(const std::string &component, int steps, std::string *problem);
+    //  开关那一格（透视）：翻一下并把新的那一位落笔（一格开关没有"打一半"，所以它没有预览那一步）。
+    bool toggle(const std::string &component, std::string *problem);
     std::string field_text(const std::string &component) const;
     std::string holding_component() const { return active_; }
 
   private:
+    //  这一格给人看的数与数据层的数之间那一次换算：只在窗口这一处，两个方向各一句。
+    double the_displayed_number(const std::string &component, double data_layer) const;
+    double the_data_layer_number(const std::string &component, double displayed) const;
+    //  开关那一格被点了一下：它自己先翻过来，这里把那一位落笔（一格开关没有"打一半"的相位）。
+    void switched(const std::string &component, bool checked);
     void typed(const std::string &component, const QString &text);
     void stepped(const std::string &component, double value);
     void finished(const std::string &component);
