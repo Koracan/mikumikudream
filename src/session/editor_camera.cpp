@@ -27,7 +27,7 @@ Quat editor_camera_orientation(const EditorCamera &editor) {
     return quat_mul(quat_mul(yaw, pitch), roll);
 }
 
-//   上面那条合成的逆：把一份朝向拆成 (yaw, pitch, roll)，好让从会话相机种下来的编辑器相机原样接住它
+//   上面那条合成的逆：把一份朝向拆成 (yaw, pitch, roll)，好让从场景相机种下来的编辑器相机原样接住它
 //   （第一下轨道不许跳）。矩阵元素的下标是 m[row][col]。
 void editor_camera_angles_of(const Quat &orientation, float *yaw, float *pitch, float *roll) {
     const Mat4 m = mat4_from_quat(orientation);
@@ -255,7 +255,6 @@ const EditorCameraGesture kTheGestures[] = {
     EditorCameraGesture::Orbit,
     EditorCameraGesture::Pan,
     EditorCameraGesture::Zoom,
-    EditorCameraGesture::Align,
 };
 
 } // namespace
@@ -267,8 +266,6 @@ EditorCameraGestureNumbers editor_camera_gesture_numbers(EditorCameraGesture ges
         return EditorCameraGestureNumbers{true, true, false};
     case EditorCameraGesture::Zoom:
         return EditorCameraGestureNumbers{false, false, true};
-    case EditorCameraGesture::Align:
-        break;
     }
     return EditorCameraGestureNumbers{};
 }
@@ -281,10 +278,8 @@ const char *editor_camera_gesture_name(EditorCameraGesture gesture) {
         return view_gesture_name(ViewGesture::Pan);
     case EditorCameraGesture::Zoom:
         return view_gesture_name(ViewGesture::Zoom);
-    case EditorCameraGesture::Align:
-        break;
     }
-    return "align";
+    return view_gesture_name(ViewGesture::Orbit);
 }
 
 bool editor_camera_gesture_from(const std::string &name, EditorCameraGesture *out) {

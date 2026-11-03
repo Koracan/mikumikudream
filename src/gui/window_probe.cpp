@@ -514,15 +514,15 @@ void print_navigation_evidence(mmdm::gui::MainWindow &window, std::size_t index,
                                           ? viewport->scene().camera_matrix_sha256
                                           : std::string();
     const mmdm::session::AppView &step = outcome.view_nav;
-    std::printf("[NAV] window op %zu has_session=%d active=%d source=%s session_source=%s frame=%d "
+    std::printf("[NAV] window op %zu has_session=%d active=%d source=%s scene_source=%s frame=%d "
                 "pivot=(%s) yaw=%s pitch=%s distance=%s "
                 "gesture=%s phase=%s button=%s dx=%s dy=%s steps=%d clamped=%d clamp=%s "
-                "assembly=%s picking=%s session=%s cameras_matched=%d upload=%s widget_camera=%s "
+                "assembly=%s picking=%s scene=%s cameras_matched=%d upload=%s widget_camera=%s "
                 "nav_events=%d handled=%d fell_through=%d delivery_failures=%d "
                 "undo_depth=%zu undo_cursor=%zu digest=%s\n",
                 index, view.has_session ? 1 : 0, view.editor_camera ? 1 : 0,
                 view.camera_source.empty() ? "-" : view.camera_source.c_str(),
-                view.session_camera_source.empty() ? "-" : view.session_camera_source.c_str(), view.frame,
+                view.scene_camera_source.empty() ? "-" : view.scene_camera_source.c_str(), view.frame,
                 vector3_text(view.pivot).c_str(), number_text(view.yaw).c_str(), number_text(view.pitch).c_str(),
                 number_text(view.distance).c_str(), step.gesture.empty() ? "-" : step.gesture.c_str(),
                 step.phase.empty() ? "-" : step.phase.c_str(), step.button.empty() ? "-" : step.button.c_str(),
@@ -530,8 +530,7 @@ void print_navigation_evidence(mmdm::gui::MainWindow &window, std::size_t index,
                 step.clamp.empty() ? "-" : step.clamp.c_str(),
                 view.assembly_camera_sha256.empty() ? "-" : view.assembly_camera_sha256.c_str(),
                 view.picking_camera_sha256.empty() ? "-" : view.picking_camera_sha256.c_str(),
-                view.session_camera_sha256.empty() ? "-" : view.session_camera_sha256.c_str(),
-                view.cameras_matched ? 1 : 0,
+                view.scene_camera_sha256.empty() ? "-" : view.scene_camera_sha256.c_str(), view.cameras_matched ? 1 : 0,
                 held.scene.camera_matrix_sha256.empty() ? "-" : held.scene.camera_matrix_sha256.c_str(),
                 widget_camera.empty() ? "-" : widget_camera.c_str(), nav.events - nav_before.events,
                 nav.handled - nav_before.handled, nav.fell_through - nav_before.fell_through, nav.delivery_failures,

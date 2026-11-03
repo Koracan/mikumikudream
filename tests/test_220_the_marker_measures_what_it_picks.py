@@ -108,9 +108,9 @@ def the_arms():
         {"name": "selected", "model": sizes, "bones": [SQUARE, CIRCLE], "picture": picture_path("selected"),
          "select": [SQUARE]},
         {"name": "orbited", "model": sizes, "bones": [SQUARE, CIRCLE], "picture": picture_path("orbited"),
-         "calls": [["move_camera", {"gesture": "orbit", "dx": "120", "dy": "0"}]]},
+         "calls": [["move_view", {"gesture": "orbit", "dx": "120", "dy": "0"}]]},
         {"name": "orbited", "model": sizes, "bones": [SQUARE, CIRCLE], "picture": picture_path("orbited"),
-         "calls": [["move_camera", {"gesture": "orbit", "dx": "120", "dy": "0"}]]},
+         "calls": [["move_view", {"gesture": "orbit", "dx": "120", "dy": "0"}]]},
         {"name": "control", "model": control, "bones": list(range(len(FILTERED_POSITIONS))),
          "picture": picture_path("control"), "pick": {str(bone): [(0.0, 0.0)] for bone in STILL_DRAWN
                                                       + (INVISIBLE, NOT_HANDLEABLE, PHYSICS_DRIVEN)}},

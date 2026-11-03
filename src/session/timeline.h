@@ -8,7 +8,7 @@
 #include "eval/skeleton_evaluator.h"
 #include "session/asset_cache.h"
 #include "session/edit_seam.h"
-#include "session/session_camera.h"
+#include "session/scene_camera.h"
 #include "eval/ik_constraint_graph.h"
 #include "session/undo.h"
 #include "session/project_file.h"
@@ -293,7 +293,7 @@ struct TimelineFrameSample {
     FrameTime time;
     std::string seconds_text;
 
-    SessionCamera camera;
+    SceneCamera camera;
     std::string camera_matrix_sha256;
     long long evaluations = 0;
     //   Whether the world was discarded and built again by this request: the reason above is the one answer, this
@@ -709,14 +709,14 @@ class TimelineSession : public mmdm::Session {
             evaluator_->skin(scene_, instance);
     }
 
-    SessionCamera camera_at(FrameIndex frame) const;
+    SceneCamera camera_at(FrameIndex frame) const;
     std::string camera_matrix_sha256(FrameIndex frame, float aspect) const;
     const std::string &camera_source() const { return camera_source_; }
 
     const EditorCamera &editor_camera() const { return editor_camera_; }
     void set_editor_camera(const EditorCamera &editor) { editor_camera_ = editor; }
-    SessionCamera session_camera_only(FrameIndex frame) const {
-        return session_camera_at(scene_.camera_keyframes, camera_source_, frame);
+    SceneCamera scene_camera_only(FrameIndex frame) const {
+        return scene_camera_at(scene_.camera_keyframes, camera_source_, frame);
     }
     std::size_t camera_keyframes() const { return scene_.camera_keyframes.size(); }
     float camera_aspect() const { return request_.camera_aspect; }

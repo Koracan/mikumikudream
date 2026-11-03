@@ -132,14 +132,14 @@ struct AppViewCamera {
     bool has_session = false;
     bool editor_camera = false;
     std::string camera_source;
-    std::string session_camera_source;
+    std::string scene_camera_source;
     int frame = -1;
     Vec3 pivot;
     float yaw = 0.0f, pitch = 0.0f, distance = 0.0f;
     int width = 0, height = 0;
     std::string assembly_camera_sha256;
     std::string picking_camera_sha256;
-    std::string session_camera_sha256;
+    std::string scene_camera_sha256;
     bool cameras_matched = false;
 };
 
@@ -474,7 +474,7 @@ class AppSession : public mmdm::Session {
     AppOutcome note_gizmo_outcome(const GizmoOpResult &result, const std::string &command,
                                   const std::string &action = std::string());
     //   鼠标那条输入路：按下 / 拖动 / 滚轮是输入，不是能力，所以它留在公共面上；改相机与改面板
-    //   那两条是会话操作（声明表里 move_camera / toggle_panel 两行的实现），已经搬到私有那一侧。
+    //   那两条是会话操作（声明表里 move_view / toggle_panel 两行的实现），已经搬到私有那一侧。
     AppOutcome navigate_view(const ViewNavigationEvent &event, ViewportSite site,
                              const std::string &action = std::string());
     AppOutcome note_refusal(const std::string &command, const std::string &action, const std::string &message);
@@ -658,13 +658,12 @@ class AppSession : public mmdm::Session {
     AppOutcome set_render_device(const std::string &name, const std::string &action = std::string());
     AppOutcome reset_physics(const std::string &action = std::string());
     AppOutcome toggle_physics(const std::string &action = std::string());
-    //   move_camera 是四条手势的一处分派，四个 *_view 是它自己的分支（只看的方式，不看编辑数据）。
-    AppOutcome move_camera(EditorCameraGesture gesture, float dx, float dy, int steps, ViewportSite site,
-                           const std::string &action = std::string());
+    //   move_view 是三条手势的一处分派，三个 *_view 是它自己的分支（只看的方式，不看编辑数据）。
+    AppOutcome move_view(EditorCameraGesture gesture, float dx, float dy, int steps, ViewportSite site,
+                         const std::string &action = std::string());
     AppOutcome orbit_view(float dx, float dy, ViewportSite site, const std::string &action = std::string());
     AppOutcome pan_view(float dx, float dy, ViewportSite site, const std::string &action = std::string());
     AppOutcome zoom_view(int steps, ViewportSite site, const std::string &action = std::string());
-    AppOutcome align_view(ViewportSite site, const std::string &action = std::string());
     AppOutcome toggle_panel(AppPanel panel, const std::string &action = std::string());
     AppOutcome render_display(const cpu_render::DisplayOptions &wanted, bool bones,
                               const std::string &action = std::string());

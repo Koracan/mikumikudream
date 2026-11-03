@@ -9,7 +9,7 @@
 #include "eval/math.h"
 #include "eval/skinning.h"
 #include "session/bone_overlay.h"
-#include "session/session_camera.h"
+#include "session/scene_camera.h"
 
 #include <cstddef>
 #include <cstdint>

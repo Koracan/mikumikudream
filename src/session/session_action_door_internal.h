@@ -80,10 +80,10 @@ struct SessionLibraryDoor {
     static AppOutcome reset_physics(AppSession &session) { return session.reset_physics(); }
     static AppOutcome toggle_physics(AppSession &session) { return session.toggle_physics(); }
     //   看的方式那两条（编辑器相机 / 面板显隐）：它们不改编辑数据，是会话上的动作（声明表里
-    //   move_camera 与 toggle_panel 那两行）—— 于是外面照样只能经算子够到它们。
-    static AppOutcome move_camera(AppSession &session, EditorCameraGesture gesture, float dx, float dy, int steps,
-                                  ViewportSite site) {
-        return session.move_camera(gesture, dx, dy, steps, site);
+    //   move_view 与 toggle_panel 那两行）—— 于是外面照样只能经算子够到它们。
+    static AppOutcome move_view(AppSession &session, EditorCameraGesture gesture, float dx, float dy, int steps,
+                                ViewportSite site) {
+        return session.move_view(gesture, dx, dy, steps, site);
     }
     static AppOutcome toggle_panel(AppSession &session, AppPanel panel) { return session.toggle_panel(panel); }
     static AppOutcome render_display(AppSession &session, const cpu_render::DisplayOptions &wanted, bool bones) {

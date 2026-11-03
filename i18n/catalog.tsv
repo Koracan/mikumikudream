@@ -49,8 +49,6 @@ action.step_forward_ten	en	Forward 10 Frames
 action.step_forward_ten	zh	前进十帧
 action.undo	en	Undo
 action.undo	zh	撤销
-action.view_align_camera	en	Align Camera to Session
-action.view_align_camera	zh	对齐会话相机
 action.view_axes	en	Axes
 action.view_axes	zh	坐标轴
 action.view_bones	en	Bone Overlay
@@ -109,8 +107,6 @@ action_tip.step_forward_ten	en	View: move the cursor forward ten frames (clamped
 action_tip.step_forward_ten	zh	View：游标前进十帧（到头就停在末帧）；不推进物理世界
 action_tip.undo	en	Edit: undo (one gesture = one step)
 action_tip.undo	zh	Edit：撤销（一次手势 = 一步）
-action_tip.view_align_camera	en	View: align the viewport camera to the session camera (the scene's camera track, the one open_camera installs / the default camera) - after orbiting, panning or zooming with the mouse, press it to snap back
-action_tip.view_align_camera	zh	View：把视口的相机对齐到会话相机（场景的镜头轨，即 open_camera 装进来的那一份 / 默认相机）—— 用鼠标转过/推过视图（中键轨道 / Shift+中键平移 / 滚轮推拉）之后，按一下它就回到会话相机
 action_tip.view_axes	en	View: the three world axes (red x, green y, blue z) drawn in the viewport - turn them on / off
 action_tip.view_axes	zh	View：视口里那三根世界坐标轴（红 x、绿 y、蓝 z）的显隐（开 / 关）
 action_tip.view_bones	en	View: the bone overlay of the selected model - one marker per bone (a circle for a bone that cannot translate, a square for one that can), a line to each child, the IK bone's gap filled and the selected bone in red - turn it on / off; the gpu renderer draws it (it is off by default)
@@ -327,8 +323,6 @@ readme.walkthrough.note.step_forward_ten	en	move the cursor forward ten frames (
 readme.walkthrough.note.step_forward_ten	zh	游标前进十帧（到头就停在末帧）；不推进物理世界
 readme.walkthrough.note.undo	en	undo the last edit (one gesture = one step; scrubbing does not enter the undo stack)
 readme.walkthrough.note.undo	zh	退掉上一次编辑（一次手势 = 一步；擦洗不进撤销栈）
-readme.walkthrough.note.view_align_camera	en	align the viewport camera to the session camera (the scene's camera track, the one open_camera installs / the default camera). After turning or pushing the view with the mouse (middle-drag = orbit, shift+middle-drag = pan, wheel = dolly), press it to snap back to the session camera (what is exported is always the session camera - the mouse camera is only how you look, it never enters the project file)
-readme.walkthrough.note.view_align_camera	zh	把视口的相机对齐到会话相机（场景的镜头轨，即 open_camera 装进来的那一份 / 默认相机）。用鼠标转过 / 推过视图之后（中键拖 = 轨道旋转、Shift+中键拖 = 平移、滚轮 = 推拉），按一下它就回到会话相机（导出用的永远是会话相机 —— 鼠标那台相机只是「看的方式」，不进工程文件）
 readme.walkthrough.note.view_axes	en	draw the three world axes (red x, green y, blue z) in the viewport, or leave them out
 readme.walkthrough.note.view_axes	zh	在视口里画那三根世界坐标轴（红 x、绿 y、蓝 z），或者不画
 readme.walkthrough.note.view_bones	en	draw the selected model's bone overlay with the gpu renderer - one marker per bone (a circle for a bone that cannot translate, a square for one that can), a line to each child and the IK bone's gap filled - or leave it out: it is off by default

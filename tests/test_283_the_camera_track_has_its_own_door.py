@@ -27,7 +27,7 @@ Arms:
 5. The door refuses a path that is not there and a call that names no path, and the track stays
    where it was: a refusal is not a half load.
 6. The viewport and the pick sample that one track: the window's own reading names the file as
-   the camera source, reports assembly = picking = session camera, and puts all three on a
+   the camera source, reports assembly = picking = scene camera, and puts all three on a
    different camera than the one the session had before the door.
 
 Not judged here: editing a camera key (there is no door for that), a second camera track (a
@@ -104,8 +104,8 @@ MODEL_CELLS = ("instances", "has_model", "model_index", "model_identity", "model
 
 SOURCE_LINE = re.compile(r"\[INFO\] viewport\(session\): camera source=(?P<source>\S+) from_track=(?P<from_track>true|false)"
                          r" aspect=(?P<aspect>\S+) camera_matrix_sha256=(?P<sha>[0-9a-f]{64})")
-NAV_LINE = re.compile(r"^\[NAV\] window op (?P<index>\d+) .*?source=(?P<source>.*?) session_source=(?P<session_source>\S+)"
-                      r" .*?assembly=(?P<assembly>\S+) picking=(?P<picking>\S+) session=(?P<session>\S+)"
+NAV_LINE = re.compile(r"^\[NAV\] window op (?P<index>\d+) .*?source=(?P<source>.*?) scene_source=(?P<scene_source>\S+)"
+                      r" .*?assembly=(?P<assembly>\S+) picking=(?P<picking>\S+) scene=(?P<scene>\S+)"
                       r" cameras_matched=(?P<matched>[01])")
 
 
@@ -510,18 +510,18 @@ class TheViewportAndThePickSampleTheSameTrackTest(unittest.TestCase):
         before = self.op(1)
         after = self.op(2)
         print("[T283-nav] before %r" % {name: before[name] for name in ("source", "assembly", "picking", "matched")})
-        print("[T283-nav] after  %r" % {name: after[name] for name in ("source", "session_source", "assembly",
-                                                                       "picking", "session", "matched")})
-        self.assertEqual(before["session_source"], "vmd-key-defaults",
-                         "before the door the session's camera is not the default one: %r" % (before,))
-        self.assertIn(os.path.basename(CAMERA), after["session_source"],
-                      "the session's camera source after the door does not name the file it came from: %r"
-                      % (after["session_source"],))
+        print("[T283-nav] after  %r" % {name: after[name] for name in ("source", "scene_source", "assembly",
+                                                                       "picking", "scene", "matched")})
+        self.assertEqual(before["scene_source"], "vmd-key-defaults",
+                         "before the door the scene camera is not the default one: %r" % (before,))
+        self.assertIn(os.path.basename(CAMERA), after["scene_source"],
+                      "the scene camera source after the door does not name the file it came from: %r"
+                      % (after["scene_source"],))
         self.assertEqual(after["picking"], after["assembly"],
                          "the pick's camera %r and the viewport's assembly camera %r are two cameras: the pick"
                          " does not sample the track the picture samples" % (after["picking"], after["assembly"]))
-        self.assertEqual(after["session"], after["assembly"],
-                         "the session's own camera %r is not the assembly's %r" % (after["session"], after["assembly"]))
+        self.assertEqual(after["scene"], after["assembly"],
+                         "the scene's own camera %r is not the assembly's %r" % (after["scene"], after["assembly"]))
         self.assertEqual(after["matched"], "1",
                          "the window's own reading says the two cameras do not match after the door: %r" % (after,))
         self.assertNotEqual(after["assembly"], before["assembly"],

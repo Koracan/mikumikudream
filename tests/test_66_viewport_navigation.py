@@ -3,8 +3,8 @@
 "绕哪根轴转"——两次跑（改前与改后）那两条都是绿的，数值只说明 pitch 加了多少，说明不了眼睛怎么动。
 换成几何：眼睛到 pivot 的距离、眼睛的位移是否落在垂直于相机右轴的平面里、yaw = 90 度时眼睛是否真的动、
 俯仰撞界后那一段是否被读数点名。期望值全部从 [PIXEL-OF] 那一行自报的视图矩阵与 look_at 里算，不读源码。
-削过（票 05）：原来这里钉的是1 条英文句子断言（例如「not part of a drag」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。票 10 削过：删了7 条（四条探针是绿的材料臂、两条与 test_59 / test_87 重复的契约、一条动作表恰好长了一条的新旧对照、一条读走查笔记的措辞）；留下的二十七条判的是轨转 / 平移 / 缩放 / 对齐、像素重算、按键与滚轮、以及导航不写工程。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
-票 07 削过：`accounting_line_problems`、`account_line_of_a_step` 与 `THE_LINE_LANDS_IN_THE_RECORD`（读一次零行账、做一次恰好一行、`move_camera` 落前台记录）—— 前两问对着产品自己的 `a_reading` 判，产品同一份判词已经当场拒绝。这一族今天不再判会话账，留下来的契约数在 test_61 / test_64 的"一次调用恰好一行"。重新立的条件：产品自报这一行落在哪一侧。
+削过（票 05）：原来这里钉的是1 条英文句子断言（例如「not part of a drag」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。票 10 削过：删了7 条（四条探针是绿的材料臂、两条与 test_59 / test_87 重复的契约、一条动作表恰好长了一条的新旧对照、一条读走查笔记的措辞）；留下的这一族判的是轨转 / 平移 / 缩放、像素重算、按键与滚轮、以及导航不写工程。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
+票 07 削过：`accounting_line_problems`、`account_line_of_a_step` 与 `THE_LINE_LANDS_IN_THE_RECORD`（读一次零行账、做一次恰好一行、`move_view` 落前台记录）—— 前两问对着产品自己的 `a_reading` 判，产品同一份判词已经当场拒绝。这一族今天不再判会话账，留下来的契约数在 test_61 / test_64 的"一次调用恰好一行"。重新立的条件：产品自报这一行落在哪一侧。
 票 13 削过：帮助页参数表与入口声明的两向对账（两侧同一份源）、`assert_view_navigation_invariant` 的 `words` needle、`[OK] gui viewport:` 那一行的形状（改成只读 `backend` 一格）—— 措辞与排版不是产品面。重新立的条件：帮助变成机器消费的出口；结论把成因做成答案里的一格。
 每一步的判据只读这一步自己的格，控件手里那一张只在点名过 flush 的那一步判。探针那条 [NAV] 行也印控件此刻拿着
 那一张的相机（widget_camera），可一条手势调用一张画面都不交：那一格在没点名过 flush 的步上答的是常驻拍那一口钟
@@ -61,11 +61,11 @@ STEP = re.compile(
     r"upload_error=(?P<upload_error>.*?) message=(?P<message>.*)$")
 NAV = re.compile(
     r"^\[NAV\] window op (?P<index>[0-9]+) has_session=(?P<has_session>[01]) active=(?P<active>[01]) "
-    r"source=(?P<source>[^ ]+) session_source=(?P<session_source>[^ ]+) frame=(?P<frame>-?[0-9]+) "
+    r"source=(?P<source>[^ ]+) scene_source=(?P<scene_source>[^ ]+) frame=(?P<frame>-?[0-9]+) "
     r"pivot=\((?P<pivot>[^)]*)\) yaw=(?P<yaw>\S+) pitch=(?P<pitch>\S+) distance=(?P<distance>\S+) "
     r"gesture=(?P<gesture>[^ ]+) phase=(?P<phase>[^ ]+) button=(?P<button>[^ ]+) dx=(?P<dx>\S+) "
     r"dy=(?P<dy>\S+) steps=(?P<steps>-?[0-9]+) clamped=(?P<clamped>[01]) clamp=(?P<clamp>[^ ]+) "
-    r"assembly=(?P<assembly>[^ ]+) picking=(?P<picking>[^ ]+) session=(?P<session>[^ ]+) "
+    r"assembly=(?P<assembly>[^ ]+) picking=(?P<picking>[^ ]+) scene=(?P<scene>[^ ]+) "
     r"cameras_matched=(?P<cameras_matched>[01]) upload=(?P<upload>[^ ]+) "
     r"widget_camera=(?P<widget_camera>[^ ]+) nav_events=(?P<nav_events>-?[0-9]+) "
     r"handled=(?P<handled>-?[0-9]+) fell_through=(?P<fell_through>-?[0-9]+) "
@@ -301,11 +301,11 @@ class ProbeCase(unittest.TestCase):
             self.assertEqual(step["status"], status, step["raw"])
         assembly = nav["assembly"]
         picking = nav["picking"]
-        session = nav["session"]
+        session = nav["scene"]
         if cameras_matched:
             self.assertEqual(nav["cameras_matched"], "1",
                              "the camera used for assembly (%s) and the camera used for picking (%s) are not the same one "
-                             "(session camera %s): the picture that gets drawn and the ray that gets clicked are not from the "
+                             "(scene camera %s): the picture that gets drawn and the ray that gets clicked are not from the "
                              "same camera — the headline criterion of ticket 10.\n%s"
                              % (assembly, picking, session, nav["raw"]))
             self.assertNotEqual(assembly, "-", nav["raw"])
@@ -426,26 +426,24 @@ class GestureTest(ProbeCase):
     #   转视角之后一张（orbit_picture），这两步判"控件手里那一张就是会话此刻这一版"。中间那些手势的
     #   widget_camera 一格不判：它由常驻拍那一口钟决定（见模块头）。
     _STEPS = (
-        ("orbit", call("move_camera", gesture="orbit", dx=40.0, dy=-20.0), True),
-        ("pan", call("move_camera", gesture="pan", dx=30.0, dy=-10.0), False),
-        ("zoom", call("move_camera", gesture="zoom", steps=3), False),
-        ("align", call("move_camera", gesture="align"), False),
-        ("pixel_after_align", call("pixel_of", bone=1), False),
-        ("turn_once", call("move_camera", gesture="orbit", dx=0.0, dy=20.0), False),
+        ("orbit", call("move_view", gesture="orbit", dx=0.0, dy=-20.0), True),
+        ("pan", call("move_view", gesture="pan", dx=30.0, dy=-10.0), False),
+        ("zoom", call("move_view", gesture="zoom", steps=3), False),
+        ("turn_once", call("move_view", gesture="orbit", dx=0.0, dy=20.0), False),
         ("pixel_after_turn_once", call("pixel_of", bone=1), False),
-        ("vertical_at_yaw_zero", call("move_camera", gesture="orbit", dx=0.0, dy=45.0), False),
+        ("vertical_at_yaw_zero", call("move_view", gesture="orbit", dx=0.0, dy=45.0), False),
         ("pixel_after_yaw_zero", call("pixel_of", bone=1), False),
-        ("turn_a_quarter", call("move_camera", gesture="orbit", dx=157.0, dy=0.0), False),
+        ("turn_a_quarter", call("move_view", gesture="orbit", dx=157.0, dy=0.0), False),
         ("pixel_after_quarter", call("pixel_of", bone=1), False),
-        ("vertical_at_a_quarter_turn", call("move_camera", gesture="orbit", dx=0.0, dy=45.0), False),
+        ("vertical_at_a_quarter_turn", call("move_view", gesture="orbit", dx=0.0, dy=45.0), False),
         ("pixel_after_vertical_at_quarter", call("pixel_of", bone=1), False),
-        ("turn_wide", call("move_camera", gesture="orbit", dx=60.0, dy=0.0), False),
+        ("turn_wide", call("move_view", gesture="orbit", dx=60.0, dy=0.0), False),
         ("pixel_after_wide", call("pixel_of", bone=1), False),
-        ("vertical_at_a_wide_yaw", call("move_camera", gesture="orbit", dx=0.0, dy=-30.0), False),
+        ("vertical_at_a_wide_yaw", call("move_view", gesture="orbit", dx=0.0, dy=-30.0), False),
         ("pixel_after_wide_drag", call("pixel_of", bone=1), False),
-        ("pitch_to_the_bound", call("move_camera", gesture="orbit", dx=0.0, dy=1000.0), False),
+        ("pitch_to_the_bound", call("move_view", gesture="orbit", dx=0.0, dy=1000.0), False),
         ("pixel_at_the_bound", call("pixel_of", bone=1), False),
-        ("pitch_to_the_bound_again", call("move_camera", gesture="orbit", dx=0.0, dy=100.0), False),
+        ("pitch_to_the_bound_again", call("move_view", gesture="orbit", dx=0.0, dy=100.0), False),
         ("pixel_after_the_bound", call("pixel_of", bone=1), False),
     )
 
@@ -465,12 +463,12 @@ class GestureTest(ProbeCase):
         cls.PITCH_TO_THE_BOUND = cls.AT["pitch_to_the_bound"]
         cls.PITCH_TO_THE_BOUND_AGAIN = cls.AT["pitch_to_the_bound_again"]
 
-    def test_the_default_is_the_session_camera(self):
+    def test_the_default_is_the_scene_camera(self):
         for index in range(1, OPENED):
             step, nav = self.assert_view_navigation_invariant(
                 self.proc, index, active=False, cameras_matched=True, nav_events=0, handled=0,
                 fell_through=0)
-            self.assertEqual(nav["source"], nav["session_source"], nav["raw"])
+            self.assertEqual(nav["source"], nav["scene_source"], nav["raw"])
             self.assertNotEqual(nav["source"], "editor-camera", nav["raw"])
             self.assertEqual(nav["gesture"], "-", nav["raw"])
 
@@ -602,7 +600,7 @@ class GestureTest(ProbeCase):
                          self.blob)
 
     def test_pan_moves_the_projected_pixel_by_exactly_the_mouse_delta(self):
-        ops = FIXTURE + [call("pixel_of", bone=1), call("move_camera", gesture="pan", dx=30.0, dy=-10.0),
+        ops = FIXTURE + [call("pixel_of", bone=1), call("move_view", gesture="pan", dx=30.0, dy=-10.0),
                          call("pixel_of", bone=1)]
         proc = run_probe(*ops)
         self.assertEqual(proc.returncode, 0, text_of(proc))
@@ -634,33 +632,23 @@ class GestureTest(ProbeCase):
         self.assertEqual(physics(self.proc)[self.AT["zoom"]]["pose"], physics(self.proc)[self.AT["pan"]]["pose"],
                          self.blob)
 
-    def test_align_camera_goes_back_to_the_session_camera_byte_for_byte(self):
+    def test_the_editor_camera_never_pollutes_the_scene_camera(self):
         before = navs(self.proc)[OPENED - 1]
         after = navs(self.proc)[self.AT["zoom"]]
-        step, nav = self.assert_view_navigation_invariant(
-            self.proc, self.AT["align"], gesture="align", active=False, cameras_matched=True)
         self.assertNotEqual(before["assembly"], after["assembly"], self.blob)
-        self.assertEqual(nav["assembly"], before["assembly"],
-                         "after 'align to the session camera' the camera matrix is **not** identical to the one before navigation:\n%s\n%s"
-                         % (before["raw"], nav["raw"]))
-        self.assertEqual(nav["source"], nav["session_source"], nav["raw"])
-        seeded = pixel_ofs(self.proc)[self.AT["pixel_after_align"]]
-        self.assertEqual(seeded["ok"], "1", seeded["raw"])
-        self.assertEqual(numbers(nav["pivot"]), numbers(seeded["look_at"]),
-                         "after the alignment the pivot was not seeded with the session camera's look-at point:\n%s\n%s" % (nav["raw"], seeded["raw"]))
-        for name in ("orbit", "pan", "zoom", "align"):
+        for name in ("orbit", "pan", "zoom"):
             index = self.AT[name]
-            self.assertEqual(navs(self.proc)[index]["session"], before["session"],
-                             "the session camera (the export-contract end of it) was polluted by the editor camera:\n%s"
+            self.assertEqual(navs(self.proc)[index]["scene"], before["scene"],
+                             "the scene camera (the export-contract end of it) was polluted by the editor camera:\n%s"
                              % navs(self.proc)[index]["raw"])
 
     def test_zoom_hits_the_limits_by_name_and_never_crosses_them(self):
         """三条撞界的放大缩小判它们自己的格（名字、距离、被谁停住），之后点名一条 flush 判控件跟上了。
 
         撞界那三步的 widget_camera 不判：一条手势不交画面，那一格由常驻拍那一口钟决定（见模块头）。"""
-        ops = FIXTURE + [call("move_camera", gesture="zoom", steps=100),
-                         call("move_camera", gesture="zoom", steps=-100),
-                         call("move_camera", gesture="zoom", steps=100),
+        ops = FIXTURE + [call("move_view", gesture="zoom", steps=100),
+                         call("move_view", gesture="zoom", steps=-100),
+                         call("move_view", gesture="zoom", steps=100),
                          call("flush")]
         proc = run_probe(*ops)
         self.assertEqual(proc.returncode, 0, text_of(proc))
@@ -684,8 +672,8 @@ class GestureTest(ProbeCase):
 class OneCameraTest(ProbeCase):
     @classmethod
     def setUpClass(cls):
-        cls.prelude = FIXTURE + [call("move_camera", gesture="orbit", dx=60.0, dy=30.0),
-                                 call("move_camera", gesture="pan", dx=20.0, dy=10.0),
+        cls.prelude = FIXTURE + [call("move_view", gesture="orbit", dx=60.0, dy=30.0),
+                                 call("move_view", gesture="pan", dx=20.0, dy=10.0),
                                  call("pixel_of", bone=PICK_BONE)]
         cls.first = run_probe(*cls.prelude)
         cls.blob = text_of(cls.first)
@@ -704,7 +692,7 @@ class OneCameraTest(ProbeCase):
             if index >= OPENED:
                 self.assertEqual(nav["source"], "editor-camera", nav["raw"])
         nav = navs(self.proc)[OPENED + 2]
-        self.assertNotEqual(nav["assembly"], nav["session"],
+        self.assertNotEqual(nav["assembly"], nav["scene"],
                             "the editor camera is not the one that wins (assembly == session) => this criterion would run vacuously: %s" % nav["raw"])
 
     def test_the_known_bone_is_picked_at_the_pixel_it_projects_to(self):
@@ -754,7 +742,7 @@ class OrbitKeepsThePivotCentredTest(ProbeCase):
     @classmethod
     def setUpClass(cls):
         cls.ops = FIXTURE + [call("pixel_of", bone=1),
-                             call("move_camera", gesture="orbit", dx=0.0, dy=60.0),
+                             call("move_view", gesture="orbit", dx=0.0, dy=60.0),
                              call("pixel_of", bone=1)]
         cls.proc = run_probe(*cls.ops)
         cls.blob = text_of(cls.proc)
@@ -773,7 +761,7 @@ class OrbitKeepsThePivotCentredTest(ProbeCase):
         self.assertGreater(moved, 5.0,
                            "after turning 80 pixels around the pivot, the projected pixel of that bone barely moved (%.3f pixels) — "
                            "this is not an orbit:\n%s\n%s" % (moved, before["raw"], after["raw"]))
-        self.assertEqual(navs(self.proc)[OPENED]["session"], navs(self.proc)[OPENED - 1]["session"], self.blob)
+        self.assertEqual(navs(self.proc)[OPENED]["scene"], navs(self.proc)[OPENED - 1]["scene"], self.blob)
 
 
 class LeftButtonIsNotNavigationTest(ProbeCase):
@@ -844,11 +832,10 @@ class NavigationIsNotAnEditTest(ProbeCase):
         for path in (cls.plain, cls.navigated):
             _rm(path)
         cls.before = run_probe(*(FIXTURE + [call("save_project", path=_rel(cls.plain))]))
-        cls.after = run_probe(*(FIXTURE + [call("move_camera", gesture="orbit", dx=40.0, dy=-20.0),
-                                          call("move_camera", gesture="pan", dx=12.0, dy=7.0),
-                                          call("move_camera", gesture="zoom", steps=2),
-                                          call("move_camera", gesture="align"),
-                                          call("move_camera", gesture="orbit", dx=5.0, dy=5.0),
+        cls.after = run_probe(*(FIXTURE + [call("move_view", gesture="orbit", dx=40.0, dy=-20.0),
+                                          call("move_view", gesture="pan", dx=12.0, dy=7.0),
+                                          call("move_view", gesture="zoom", steps=2),
+                                          call("move_view", gesture="orbit", dx=5.0, dy=5.0),
                                           call("save_project", path=_rel(cls.navigated))]))
         cls.blob = text_of(cls.after)
 
@@ -870,15 +857,15 @@ class NavigationIsNotAnEditTest(ProbeCase):
             self.assertEqual((nav["undo_depth"], nav["undo_cursor"]), stack,
                              "navigating moved the undo stack: %s" % nav["raw"])
 
-    def test_a_new_session_starts_on_the_session_camera_again(self):
-        proc = run_probe(*(FIXTURE + [call("move_camera", gesture="orbit", dx=40.0, dy=-20.0),
+    def test_a_new_session_starts_on_the_scene_camera_again(self):
+        proc = run_probe(*(FIXTURE + [call("move_view", gesture="orbit", dx=40.0, dy=-20.0),
                                       call("trigger_action", action="mmdm_action_new_project")]
                            + FIXTURE))
         self.assertEqual(proc.returncode, 0, text_of(proc))
         relaid = 2 * len(FIXTURE) + 1
         self.assertEqual(navs(proc)[OPENED]["active"], "1", navs(proc)[OPENED]["raw"])
         self.assertEqual(navs(proc)[relaid]["active"], "0", navs(proc)[relaid]["raw"])
-        self.assertEqual(navs(proc)[relaid]["source"], navs(proc)[relaid]["session_source"],
+        self.assertEqual(navs(proc)[relaid]["source"], navs(proc)[relaid]["scene_source"],
                          navs(proc)[relaid]["raw"])
 
 
@@ -889,7 +876,7 @@ class FailurePathTest(ProbeCase):
     def test_a_camera_gesture_on_an_empty_project_is_a_real_command(self):
         """本意（旧次序）：没有会话时一条相机手势要按名拒绝，而不是悄悄当没发生 —— 相机是会话上的一条算子。
         今天空工程里相机转得动（相机属于会话，不属于某一份模型），于是同一件坏事的另一半：
-        这一下必须是一条真命令 —— 编辑器相机真的转了，会话相机与它编出来的相机键一个字节没动，
+        这一下必须是一条真命令 —— 编辑器相机真的转了，场景相机与它编出来的相机键一个字节没动，
         它不是一次编辑（撤销栈、脏标记、编辑摘要都不动）。
 
         票 13 改形：原来这里读的是 cameras_matched=0（空工程没有拾取会话，装配与拾取两格都是空的）。
@@ -900,10 +887,9 @@ class FailurePathTest(ProbeCase):
         for path in (before, after):
             _rm(path)
         ops = [call("save_project", path=before),
-               call("move_camera", gesture="orbit", dx=10.0, dy=0.0),
-               call("move_camera", gesture="pan", dx=10.0, dy=0.0),
-               call("move_camera", gesture="zoom", steps=2),
-               call("move_camera", gesture="align"),
+               call("move_view", gesture="orbit", dx=10.0, dy=0.0),
+               call("move_view", gesture="pan", dx=10.0, dy=0.0),
+               call("move_view", gesture="zoom", steps=2),
                call("save_project", path=after)]
         proc = run_probe(*ops)
         blob = text_of(proc)
@@ -918,16 +904,16 @@ class FailurePathTest(ProbeCase):
         reference = navs(proc)[0]
         self.assertEqual(reference["has_session"], "1", reference["raw"])
         self.assertEqual(reference["active"], "0",
-                         "the empty project starts on the session camera: %s" % reference["raw"])
-        self.assertNotEqual(reference["session"], "-", reference["raw"])
+                         "the empty project starts on the scene camera: %s" % reference["raw"])
+        self.assertNotEqual(reference["scene"], "-", reference["raw"])
 
         moved = []
         for index, gesture in ((1, "orbit"), (2, "pan"), (3, "zoom")):
             step, nav = self.assert_view_navigation_invariant(
                 proc, index, gesture=gesture, active=True, source="editor-camera",
                 cameras_matched=True, digest=reference["digest"])
-            self.assertEqual(nav["session"], reference["session"],
-                             "the %s moved the SESSION camera (its matrix is not the one the empty project"
+            self.assertEqual(nav["scene"], reference["scene"],
+                             "the %s moved the SCENE camera (its matrix is not the one the empty project"
                              " started with): %s" % (gesture, nav["raw"]))
             self.assertNotEqual(nav["assembly"], reference["assembly"],
                                 "the %s did not move the editor camera by a single byte: %s"
@@ -938,17 +924,7 @@ class FailurePathTest(ProbeCase):
         self.assertEqual(len(set(moved)), len(moved),
                          "two of the three gestures left the editor camera on the very same matrix: %r" % moved)
 
-        #   对齐会话相机那一条把编辑器相机交还回去，所以它读的是会话相机那一侧。
-        step, nav = self.assert_view_navigation_invariant(
-            proc, 4, gesture="align", active=False, cameras_matched=True, digest=reference["digest"])
-        self.assertEqual(nav["source"], nav["session_source"], nav["raw"])
-        self.assertEqual(nav["assembly"], reference["assembly"],
-                         "after aligning, the editor camera is not the session camera the empty project"
-                         " started with: %s" % nav["raw"])
-        self.assertEqual(nav["session"], reference["session"], nav["raw"])
-        self.assertIn("dirty=0", step["state"], step["raw"])
-
-        #   会话相机那一侧的证据落在盘上：两次存盘之间只发生了这四次手势，两份工程逐字节相同。
+        #   场景相机那一侧的证据落在盘上：两次存盘之间只发生了这三次手势，两份工程逐字节相同。
         for path in (before, after):
             self.assertTrue(os.path.isfile(path), "the project was not written to %s:\n%s" % (path, blob))
         with open(before, "rb") as handle:
@@ -957,7 +933,7 @@ class FailurePathTest(ProbeCase):
             written_after = handle.read()
         self.assertTrue(written_before, "the empty project saved zero bytes")
         self.assertEqual(written_before, written_after,
-                         "four camera gestures changed the project file (%d bytes vs %d): a gesture is not"
+                         "three camera gestures changed the project file (%d bytes vs %d): a gesture is not"
                          " part of the data" % (len(written_before), len(written_after)))
 
     def test_a_drag_without_a_press_is_refused_by_name(self):
@@ -1042,7 +1018,7 @@ class RealWindowTest(ProbeCase):
         self.assertNotEqual(press["assembly"], moved["assembly"], moved["raw"])
         self.assertNotEqual(moved["assembly"], wheeled["assembly"], wheeled["raw"])
         self.assertEqual(wheeled["assembly"], left["assembly"], left["raw"])
-        self.assertEqual(navs(self.proc)[self.PRESS]["session_source"], navs(self.proc)[self.DECLARE]["source"],
+        self.assertEqual(navs(self.proc)[self.PRESS]["scene_source"], navs(self.proc)[self.DECLARE]["source"],
                          navs(self.proc)[self.PRESS]["raw"])
         #   每一次事件之后点名的那一条：控件手里那一张就是会话此刻这一版（画面跟上了这一次手势）。
         after = {}

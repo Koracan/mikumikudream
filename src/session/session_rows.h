@@ -37,7 +37,7 @@ extern const SessionDeclImpl kSetPreviewRow;
 extern const SessionDeclImpl kSetRenderDeviceRow;
 extern const SessionDeclImpl kResetPhysicsRow;
 extern const SessionDeclImpl kTogglePhysicsRow;
-extern const SessionDeclImpl kMoveCameraRow;
+extern const SessionDeclImpl kMoveViewRow;
 extern const SessionDeclImpl kTogglePanelRow;
 extern const SessionDeclImpl kRenderDisplayRow;
 extern const SessionDeclImpl kSelectRowRow;

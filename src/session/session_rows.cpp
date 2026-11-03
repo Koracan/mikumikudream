@@ -757,13 +757,13 @@ OperatorResult run_discard_candidate_pose(ReadingContext &ticket, const Params &
 
 bool param_is_given(const Params &params, const char *name) { return params.find(name) != params.end(); }
 
-std::string refusal_move_camera(const ReadingContext &ticket, const Params &params, const std::string &) {
-    if (const std::string early = before_touching_the_session(ticket, "move_camera"); !early.empty()) {
+std::string refusal_move_view(const ReadingContext &ticket, const Params &params, const std::string &) {
+    if (const std::string early = before_touching_the_session(ticket, "move_view"); !early.empty()) {
         return early;
     }
     EditorCameraGesture gesture = EditorCameraGesture::Orbit;
     if (!editor_camera_gesture_from(mmdm::param_text(params, "gesture"), &gesture)) {
-        return std::string("move_camera: refusing: --gesture '") + mmdm::param_text(params, "gesture") +
+        return std::string("move_view: refusing: --gesture '") + mmdm::param_text(params, "gesture") +
                "' is not one of " + editor_camera_gesture_names_text(" / ") + "; nothing was done";
     }
     const std::string which = editor_camera_gesture_name(gesture);
@@ -772,48 +772,48 @@ std::string refusal_move_camera(const ReadingContext &ticket, const Params &para
     const bool has_dy = param_is_given(params, "dy");
     const bool has_steps = param_is_given(params, "steps");
     if (!wanted.dx && has_dx) {
-        return "move_camera: refusing: --dx belongs to orbit and to pan, and this is " + which + "; nothing was done";
+        return "move_view: refusing: --dx belongs to orbit and to pan, and this is " + which + "; nothing was done";
     }
     if (!wanted.dy && has_dy) {
-        return "move_camera: refusing: --dy belongs to orbit and to pan, and this is " + which + "; nothing was done";
+        return "move_view: refusing: --dy belongs to orbit and to pan, and this is " + which + "; nothing was done";
     }
     if (!wanted.steps && has_steps) {
-        return "move_camera: refusing: --steps belongs to zoom, and this is " + which + "; nothing was done";
+        return "move_view: refusing: --steps belongs to zoom, and this is " + which + "; nothing was done";
     }
     if (wanted.dx && !has_dx) {
-        return "move_camera: refusing: --gesture " + which +
+        return "move_view: refusing: --gesture " + which +
                " needs --dx and --dy (the pixel delta that"
                " was dragged); nothing was done";
     }
     if (wanted.dy && !has_dy) {
-        return "move_camera: refusing: --gesture " + which +
+        return "move_view: refusing: --gesture " + which +
                " needs --dx and --dy (the pixel delta that"
                " was dragged); nothing was done";
     }
     if (wanted.steps && !has_steps) {
-        return "move_camera: refusing: --gesture zoom needs --steps (the wheel notch count); nothing was"
+        return "move_view: refusing: --gesture zoom needs --steps (the wheel notch count); nothing was"
                " done";
     }
     double number = 0.0;
-    if (const std::string bad = mmdm::param_number(params, "move_camera", "dx", &number); !bad.empty()) {
+    if (const std::string bad = mmdm::param_number(params, "move_view", "dx", &number); !bad.empty()) {
         return bad;
     }
-    if (const std::string bad = mmdm::param_number(params, "move_camera", "dy", &number); !bad.empty()) {
+    if (const std::string bad = mmdm::param_number(params, "move_view", "dy", &number); !bad.empty()) {
         return bad;
     }
     int steps = 0;
-    if (const std::string bad = mmdm::param_integer(params, "move_camera", "steps", &steps); !bad.empty()) {
+    if (const std::string bad = mmdm::param_integer(params, "move_view", "steps", &steps); !bad.empty()) {
         return bad;
     }
     if (wanted.steps && steps == 0) {
-        return "move_camera: refusing: --steps 0 scrolls nowhere (a zero notch count is not a dolly);"
+        return "move_view: refusing: --steps 0 scrolls nowhere (a zero notch count is not a dolly);"
                " nothing was done";
     }
     return {};
 }
 
-OperatorResult run_move_camera(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    const std::string early = refusal_move_camera(ticket, params, surface);
+OperatorResult run_move_view(ReadingContext &ticket, const Params &params, const std::string &surface) {
+    const std::string early = refusal_move_view(ticket, params, surface);
     if (!early.empty())
         return the_refusal(early);
     AppSession &session = the_session(ticket);
@@ -822,12 +822,12 @@ OperatorResult run_move_camera(ReadingContext &ticket, const Params &params, con
     double dx = 0.0;
     double dy = 0.0;
     int steps = 0;
-    (void)mmdm::param_number(params, "move_camera", "dx", &dx);
-    (void)mmdm::param_number(params, "move_camera", "dy", &dy);
-    (void)mmdm::param_integer(params, "move_camera", "steps", &steps);
-    return the_answer(session, "move_camera",
-                      SessionLibraryDoor::move_camera(session, gesture, static_cast<float>(dx), static_cast<float>(dy),
-                                                      steps, ticket.viewport),
+    (void)mmdm::param_number(params, "move_view", "dx", &dx);
+    (void)mmdm::param_number(params, "move_view", "dy", &dy);
+    (void)mmdm::param_integer(params, "move_view", "steps", &steps);
+    return the_answer(session, "move_view",
+                      SessionLibraryDoor::move_view(session, gesture, static_cast<float>(dx), static_cast<float>(dy),
+                                                    steps, ticket.viewport),
                       surface);
 }
 
@@ -1110,7 +1110,7 @@ const SessionDeclImpl kSetPreviewRow{run_set_preview, refusal_set_preview};
 const SessionDeclImpl kSetRenderDeviceRow{run_set_render_device, refusal_set_render_device};
 const SessionDeclImpl kResetPhysicsRow{run_reset_physics, refusal_reset_physics};
 const SessionDeclImpl kTogglePhysicsRow{run_toggle_physics, refusal_toggle_physics};
-const SessionDeclImpl kMoveCameraRow{run_move_camera, refusal_move_camera};
+const SessionDeclImpl kMoveViewRow{run_move_view, refusal_move_view};
 const SessionDeclImpl kTogglePanelRow{run_toggle_panel, refusal_toggle_panel};
 const SessionDeclImpl kRenderDisplayRow{run_render_display, refusal_render_display};
 const SessionDeclImpl kSelectRowRow{run_select_row, refusal_select_row};
