@@ -21,12 +21,17 @@ mmdm_viewport 控件，把一次按键真的发给它。[GIZMO] 行报的是那�
    （候选姿态还在会话里：写它的是回车，不是这一下）。
 七、手按的那一路：探针把七次真实的指针事件（骨头上按下、再按一次抓手柄、拖一格、松开，中间键上按下 /
    转一格 / 松开）交给视口控件，一个算子名字都不点。每一次都是一条调用（监听者说 calls=1），且那一条
-   就是这一步该走的那条输入算子（左键三步是手柄那一路、中间键三步是导航那一路）；拖动那一格之后视口
-   手里那一批的身份变了，松开那一格之后它一个字节都不动。反证在同一个判据里：把读数里的这几格改一处
-   （一次输入变成两条调用、走错算子、相位错了、松开又交了一批、拖动没换批），同一个判定函数必须叫。
+   就是这一步该走的那条输入算子（左键三步是手柄那一路、中间键三步是导航那一路）。
+   画面那一半判的是"这一次拖动自己一条拍都没踢，flush 之后画面才是这次拖动的结果"：脚本那一面上按下与
+   拖动两步之后视口手里还是同一批、装配出来的摘要也没有第二份，而紧接着点名的那一条 flush 换了一批，
+   控件拿着它，且它站的姿态就是这次拖动留下的那一份（同一条读数把骨骼像素挪了 20 像素）。
+   为什么不判"七步之间手里那一批没变"：那两步之间常驻拍时钟自己会走一拍，读数说不出是谁换的画面。
+   反证在同一个判据里：把读数里的这几格改一处（一次输入变成两条调用、走错算子、相位错了、拖动那一步
+   自己取了画面、flush 什么都没取、flush 取的是另一个姿态），同一个判定函数必须叫。
 
 射程：这条绿说的是"窗口里那条指针路与键盘路接上了会话，点手柄 / 回车 / G / R / Esc 都真的走状态机，
-写进去的是编辑数据；而手按的每一步都是那几条输入算子的一次调用，画面跟着拖动走"。它不判拖拽过程里
+写进去的是编辑数据；手按的每一步都是那几条输入算子的一次调用；这次拖动自己不取画面，画面由点名 flush
+的人取，取到的是这次拖动的结果"。它不判拖拽过程里
 每一拍的上传账（那是 test_192 的射程，真窗口上每格一条上传记录），不判空格那类开关，也不判候选姿态的
 清空口（test_201 的射程）。
 
@@ -54,6 +59,7 @@ if TOOLS not in sys.path:
 
 from door_support import door  # noqa: E402
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
+from test_62_viewport_timeline_binding import viewports  # noqa: E402
 
 import tmp_root
 
@@ -132,7 +138,7 @@ def run_probe(name, ops, pointers=()):
     proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
                           env=env, cwd=ROOT)
     blob = text_of(proc)
-    steps, gizmos, pixels, handed = {}, {}, {}, {}
+    steps, gizmos, bones, handed = {}, {}, {}, {}
     for line in blob.splitlines():
         step = STEP.match(line)
         if step is not None:
@@ -144,13 +150,13 @@ def run_probe(name, ops, pointers=()):
             continue
         pixel = PIXEL_OF.match(line)
         if pixel is not None:
-            pixels[int(pixel.group("index"))] = pixel.groupdict()
+            bones[int(pixel.group("index"))] = pixel.groupdict()
             continue
         pointer = POINTER.match(line)
         if pointer is not None:
             handed[int(pointer.group("index"))] = pointer.groupdict()
-    LAUNCHES[name] = {"proc": proc, "blob": blob, "steps": steps, "gizmos": gizmos, "pixels": pixels,
-                      "pointers": handed}
+    LAUNCHES[name] = {"proc": proc, "blob": blob, "steps": steps, "gizmos": gizmos, "bone_pixels": bones,
+                      "pointers": handed, "views": viewports(proc)}
     return LAUNCHES[name]
 
 
@@ -158,7 +164,7 @@ def pivot_pixel():
     run = run_probe("pivot", opened(MODEL) + [call("select_bone", index=BONE),
                                               call("pixel_of", bone=BONE)])
     assert run["proc"].returncode == 0, run["blob"][-4000:]
-    reading = run["pixels"].get(3)
+    reading = run["bone_pixels"].get(3)
     if reading is None:
         raise AssertionError("the 4th op (pixel-of) has no [PIXEL-OF] line:\n%s" % run["blob"][-4000:])
     if reading["ok"] != "1":
@@ -166,12 +172,9 @@ def pivot_pixel():
     return float(reading["px"]), float(reading["py"])
 
 
-#   指针那一臂那几步的序号（按下 / 移动 / 松开 / 回车 / 空处按下）：判据读的就是这几个号上的 [GIZMO] 行。
-POINTER_PRESS = 4
-POINTER_MOVE = 5
-POINTER_RELEASE = 6
-POINTER_RETURN = 7
-POINTER_EMPTY = 8
+#   拖动那一步之后点名一条 flush：探针不替谁取画面，要读"这一次拖动之后的那一张"的人自己点名。
+#   每一步的序号在构造时就记下来（见 pointer_ops），判据只按名字取，不手算下标。
+DRAG_PIXEL_TOLERANCE = 1.5  # 拖动 20 像素之后骨骼像素挪到哪儿：两个读数都取到十分之一像素
 
 
 #   手按的那几下（脚本跑完之后交给视口控件）：在骨头上按下（拾取回那一根骨）、再按一次抓住手柄、
@@ -197,11 +200,17 @@ WANTED_CALLS = ((0, "gizmo_mouse", "phase=press"), (1, "gizmo_mouse", "phase=pre
                 (2, "gizmo_mouse", "phase=move"), (3, "gizmo_mouse", "phase=release"),
                 (4, "view_mouse", "phase=press"), (5, "view_mouse", "phase=move"),
                 (6, "view_mouse", "phase=release"))
-HELD, DRAGGED, RELEASED = 1, 2, 3
+#   手按的七次输入里"拖一格"是第几次（按下 / 再按一次抓手柄 / 拖一格 / 松开 / 中间键三步）。
+DRAGGED = 2
 
 
 def pointer_problems(handed):
-    """这一份 [POINTER] 读数里，手按的哪一步没有成为那一条调用、或者画面没有跟着它走。"""
+    """手按的那七步：每一次恰好一条调用，走的是这一步该走的那一条输入算子。
+
+    画面那一半不在这里判：这七步之间谁换了画面，那些读数说不清是输入换的还是常驻拍换的（两步之间钟
+    自己可以走一拍）。"这一次输入一条拍都没踢"由 drag_picture_problems 在脚本那一面判 —— 那里没有
+    事件循环，能换画面的只有脚本里点名的那一条 flush。
+    """
     if sorted(handed) != list(range(HANDLED_BY_HAND)):
         return ["the probe printed [POINTER] lines for %r of the %d real pointer events it handed over"
                 % (sorted(handed), HANDLED_BY_HAND)]
@@ -220,26 +229,87 @@ def pointer_problems(handed):
                             % (row["sent"], row["name"], row["params"], phase))
         if row["ok"] != "1":
             problems.append("the call of the real pointer event %r judged it no (%s)" % (row["sent"], row["status"]))
-    if handed[DRAGGED]["scene"] == handed[HELD]["scene"]:
-        problems.append("the dragged frame handed the widget the batch it already held (%s): the picture does not"
-                        " follow the drag" % (handed[DRAGGED]["scene"],))
-    if handed[RELEASED]["scene"] != handed[DRAGGED]["scene"]:
-        problems.append("the release handed over a batch of its own (%s -> %s): the pose it leaves is the one the"
-                        " last dragged frame drew" % (handed[DRAGGED]["scene"], handed[RELEASED]["scene"]))
     return problems
+
+
+def drag_picture_problems(at, views, bone_pixels):
+    """这一次拖动自己一条拍都没踢；点名 flush 的那一步才换批，换到的是这次拖动留下的那一份姿态。
+
+    两半都在这儿：一是拖动那一步之后手里那一批与账都还停在按下那一步（这一次调用没有取画面），二是
+    flush 那一步换到的那一批不是手里那一批、控件之后真的拿着它，而且它站的姿态就是这次拖动留下的
+    那一份 —— 拖动 20 像素之后，同一条读数把骨骼像素也挪了 20 像素。
+    """
+    problems = []
+    for name in ("press", "move", "move_picture", "bone_pixel", "bone_pixel_after"):
+        if at.get(name) is None or at[name] not in views:
+            problems.append("the probe printed no [VIEWPORT] line for the step %r" % (name,))
+    if problems:
+        return problems
+    press, move = views[at["press"]], views[at["move"]]
+    picture = views[at["move_picture"]]
+    if move["scene_upload"] != press["scene_upload"]:
+        problems.append("the dragged frame handed the widget %s while it held %s: that call took a picture of its"
+                        " own" % (move["scene_upload"], press["scene_upload"]))
+    if move["conclusion_batch_sha256"] != press["conclusion_batch_sha256"]:
+        problems.append("the dragged frame assembled a batch of its own (%s after the press, %s after the drag): a"
+                        " picture is taken by the resident beat or by flush, not by an input"
+                        % (press["conclusion_batch_sha256"], move["conclusion_batch_sha256"]))
+    if picture["scene_upload"] == press["scene_upload"]:
+        problems.append("the flush handed over the batch the widget already held (%s): the picture does not follow"
+                        " the drag" % (picture["scene_upload"],))
+    if picture["scene_upload"] != picture["conclusion_upload"]:
+        problems.append("after the flush the widget holds %s while the batch that was assembled is %s: the widget"
+                        " does not hold what the flush took" % (picture["scene_upload"], picture["conclusion_upload"]))
+    if picture["conclusion_batch_sha256"] in ("-", press["conclusion_batch_sha256"]):
+        problems.append("the flushes' answer carries no content digest of its own (%s, against %s before the"
+                        " drag): that call did not take a picture of this drag"
+                        % (picture["conclusion_batch_sha256"], press["conclusion_batch_sha256"]))
+    before, after = bone_pixels.get(at["bone_pixel"]), bone_pixels.get(at["bone_pixel_after"])
+    if before is None or after is None or before["ok"] != "1" or after["ok"] != "1":
+        problems.append("one of the two bone pixel readings is missing or refused, so where the drag put the bone"
+                        " is unknown")
+    else:
+        moved = float(after["px"]) - float(before["px"])
+        if abs(moved - DRAG_PIXELS) > DRAG_PIXEL_TOLERANCE:
+            problems.append("the bone's pixel moved %.1f pixel(s) along x while the drag was %.1f: the picture the"
+                            " flush took is not the pose this drag left" % (moved, DRAG_PIXELS))
+    return problems
+
+
+def pointer_ops(px, py):
+    """这一臂的脚本与每一步的名字：拖动之后点名一条 flush，再读一次那颗骨头的像素。
+
+    下标在构造时记下来（at），判据按名字取 —— 插一条 flush 不会让任何一条读数落错格。
+    """
+    ops, at = [], {}
+
+    def add(name, op, picture=False):
+        at[name] = len(ops)
+        ops.append(op)
+        if picture:
+            at[name + "_picture"] = len(ops)
+            ops.append(call("flush"))
+
+    for index, op in enumerate(opened(MODEL)):
+        add("door_%d" % index, op)
+    add("select", call("select_bone", index=BONE))
+    add("bone_pixel", call("pixel_of", bone=BONE))
+    add("press", call("gizmo_mouse", phase="press", x=px, y=py))
+    add("move", call("gizmo_mouse", phase="move", x=pixel(px + DRAG_PIXELS), y=py), picture=True)
+    add("bone_pixel_after", call("pixel_of", bone=BONE))
+    add("release", call("gizmo_mouse", phase="release", x=pixel(px + DRAG_PIXELS), y=py))
+    add("return", call("viewport_key", key="return"))
+    add("empty", call("gizmo_mouse", phase="press", x=pixel(EMPTY_PIXEL[0]), y=pixel(EMPTY_PIXEL[1])))
+    return ops, at
 
 
 def pointer_run():
     px, py = pivot_pixel()
     px, py = pixel(px), pixel(py)
-    empty = call("gizmo_mouse", phase="press", x=pixel(EMPTY_PIXEL[0]), y=pixel(EMPTY_PIXEL[1]))
-    ops = opened(MODEL) + [call("select_bone", index=BONE), call("pixel_of", bone=BONE),
-                           call("gizmo_mouse", phase="press", x=px, y=py),
-                           call("gizmo_mouse", phase="move", x=pixel(px + DRAG_PIXELS), y=py),
-                           call("gizmo_mouse", phase="release", x=pixel(px + DRAG_PIXELS), y=py),
-           call("viewport_key", key="return"),
-           empty]
-    return run_probe("pointer", ops, the_handed_over_events(px, py))
+    ops, at = pointer_ops(px, py)
+    run = run_probe("pointer", ops, the_handed_over_events(px, py))
+    run["at"] = at
+    return run
 
 
 #   键盘那一臂那几步的序号：G / 移动 / 回车 / R / 移动 / 回车 / G / 移动 / Esc / G / 移动 / 左键按下。
@@ -281,20 +351,21 @@ class TheViewportTakesThePointerAndTheKeys(unittest.TestCase):
     def test_A_a_drag_on_a_handle_holds_a_candidate_and_the_return_writes_it(self):
         run = pointer_run()
         self.assertEqual(run["proc"].returncode, 0, run["blob"][-6000:])
-        before = run["gizmos"][3]["digest"]
-        grabbed = run["gizmos"][POINTER_PRESS]
+        at = run["at"]
+        before = run["gizmos"][at["bone_pixel"]]["digest"]
+        grabbed = run["gizmos"][at["press"]]
         self.assertEqual(grabbed["attempted"], "0", "pressing a handle must not write anything yet")
         self.assertEqual(grabbed["digest"], before, "the press alone changed the edit data")
-        moved = run["gizmos"][POINTER_MOVE]
+        moved = run["gizmos"][at["move"]]
         self.assertEqual(moved["attempted"], "0", "a dragged frame reached the write-back")
-        released = run["gizmos"][POINTER_RELEASE]
+        released = run["gizmos"][at["release"]]
         self.assertEqual(released["attempted"], "0",
                          "the release of a handle drag reached the write-back: a release only ends the drag, the"
                          " candidate pose stays in the session")
         self.assertEqual(released["digest"], before,
                          "the release of a handle drag changed the edit data: %s -> %s"
                          % (before[:12], released["digest"][:12]))
-        written = run["gizmos"][POINTER_RETURN]
+        written = run["gizmos"][at["return"]]
         self.assertEqual(written["attempted"], "1", "the Return after the drag never reached the write-back")
         self.assertEqual(written["wrote"], "1", "the Return after the drag wrote no key")
         self.assertEqual(written["translation"], "1", "Return wrote something without a translation")
@@ -307,8 +378,9 @@ class TheViewportTakesThePointerAndTheKeys(unittest.TestCase):
     def test_B_a_press_away_from_the_handles_writes_nothing(self):
         run = pointer_run()
         self.assertEqual(run["proc"].returncode, 0, run["blob"][-6000:])
-        written = run["gizmos"][POINTER_RETURN]
-        empty = run["gizmos"][POINTER_EMPTY]
+        at = run["at"]
+        written = run["gizmos"][at["return"]]
+        empty = run["gizmos"][at["empty"]]
         self.assertEqual(empty["attempted"], "0", "a press on empty pixels reached the write-back")
         self.assertEqual(empty["wrote"], "0", "a press on empty pixels wrote a key")
         self.assertEqual(empty["digest"], written["digest"],
@@ -357,46 +429,69 @@ class TheViewportTakesThePointerAndTheKeys(unittest.TestCase):
                          % (confirmed[:12], clicked["digest"][:12]))
         print("[t160] E: the left click inside the modal drag left the digest at %s" % clicked["digest"][:12])
 
-    def test_F_a_real_press_a_drag_and_a_release_are_one_call_each_and_the_picture_follows(self):
-        """真鼠标那一路：每一次按下 / 拖动 / 松开都是那几条输入算子里的恰好一条调用，画面跟着拖动走。
+    def test_F_a_real_press_a_drag_and_a_release_are_one_call_each_and_take_no_picture(self):
+        """真鼠标那一路：每一次按下 / 拖动 / 松开都是那几条输入算子里的恰好一条调用，而一条画面都不取。
 
         探针把七次真实指针事件（骨头上按下、再按一次抓手柄、拖一格、松开，中间键上按下 / 转一格 / 松开）
         交给视口控件：它一个算子名字都不点，只按下与松开。口上的监听者对每一次都说 calls=1，且那一条调用的
         名字与相位就是这一步该走的那一条（左键那几步是手柄那一路，中间键那三步是导航那一路）。
-        再证"画面跟着走"：拖动那一格之后视口手里那一批的身份变了（窗口交下去的是新的一格），而松开那一格
-        之后它一个字节都不动 —— 松手停在松手那一帧。
+
+        被推翻的那一句是"拖动把画面带出来了"：这七步之后视口手里那一批还是脚本那一条 flush 交给它的
+        那一批、上传账一条也没多。要画面的人点名 flush，那一次换的是什么、换到的是哪一份姿态，由
+        drag_picture_problems 在同一次跑里判（拖动那一步自己不换批，flush 那一步换的才是这次拖动的结果）。
         """
         run = pointer_run()
         self.assertEqual(run["proc"].returncode, 0, run["blob"][-6000:])
+        at = run["at"]
         problems = pointer_problems(run["pointers"])
+        problems += drag_picture_problems(at, run["views"], run["bone_pixels"])
         self.assertEqual(problems, [], "\n".join(problems))
         handed = run["pointers"]
-        print("[t160] F: %d real pointer events, one call each: %r; the drag handed over %s then %s"
-              % (HANDLED_BY_HAND, [(row["sent"], row["name"], row["params"]) for row in handed.values()],
-                 handed[2]["scene"][:28], handed[3]["scene"][:28]))
+        print("[t160] F: %d real pointer events, one call each: %r"
+              % (HANDLED_BY_HAND, [(row["sent"], row["name"], row["params"]) for row in handed.values()]))
+        print("[t160] F: the drag left the widget holding %s; the flush before it took %s (batch %s)"
+              % (run["views"][at["move"]]["scene_upload"],
+                 run["views"][at["move_picture"]]["scene_upload"],
+                 run["views"][at["move_picture"]]["conclusion_batch_sha256"][:12]))
 
     def test_G_the_pointer_reading_is_caught_when_it_is_doctored(self):
         """反证：把读数里的那几格改一处，同一个判定函数必须叫，并且点名改坏的那一步。"""
-        correct = dict(pointer_run()["pointers"])
-        held, dragged, released = HELD, DRAGGED, RELEASED
+        run = pointer_run()
+        at = run["at"]
+        correct = dict(run["pointers"])
+        dragged = DRAGGED
         two_calls = dict(correct)
         two_calls[dragged] = dict(correct[dragged], calls="2")
         wrong_operator = dict(correct)
         wrong_operator[dragged] = dict(correct[dragged], name="view_mouse")
         wrong_phase = dict(correct)
         wrong_phase[dragged] = dict(correct[dragged], params="phase=press")
-        lost_frame = dict(correct)
-        lost_frame[released] = dict(correct[released], scene="frame:0/start:0/elsewhere")
-        nothing_followed = dict(correct)
-        nothing_followed[dragged] = dict(correct[dragged], scene=correct[held]["scene"])
-        for label, doctored in (("a dragged frame that became two calls", two_calls),
-                                ("a dragged frame that went to the other operator", wrong_operator),
-                                ("a dragged frame whose phase is the one of the press", wrong_phase),
-                                ("a release that handed over a batch of its own", lost_frame),
-                                ("a drag that handed over the batch the widget already held", nothing_followed)):
+        #   拖动那一步自己取了一张画面：手里那一批、以及装配出来那一批都动了。
+        took_the_picture = dict(run["views"])
+        took_the_picture[at["move"]] = dict(run["views"][at["move"]],
+                                            scene_upload=run["views"][at["move_picture"]]["scene_upload"],
+                                            conclusion_batch_sha256=run["views"][at["move_picture"]]
+                                            ["conclusion_batch_sha256"])
+        #   flush 什么都没取：手里那一批还是按下那一步的那一批。
+        flush_took_nothing = dict(run["views"])
+        flush_took_nothing[at["move_picture"]] = dict(run["views"][at["move_picture"]],
+                                                      scene_upload=run["views"][at["press"]]["scene_upload"])
+        #   flush 取的画面不是这次拖动留下的姿态：骨骼像素一步都没挪。
+        flush_took_another_pose = dict(run["bone_pixels"])
+        flush_took_another_pose[at["bone_pixel_after"]] = dict(run["bone_pixels"][at["bone_pixel_after"]],
+                                                               px=run["bone_pixels"][at["bone_pixel"]]["px"])
+        for label, doctored, views, bones in (
+                ("event that became two calls", two_calls, run["views"], run["bone_pixels"]),
+                ("event that went to the other operator", wrong_operator, run["views"], run["bone_pixels"]),
+                ("event whose phase is the one of the press", wrong_phase, run["views"], run["bone_pixels"]),
+                ("drag whose own call took the picture", correct, took_the_picture, run["bone_pixels"]),
+                ("flush that took nothing", correct, flush_took_nothing, run["bone_pixels"]),
+                ("flush that took another pose", correct, run["views"], flush_took_another_pose)):
             with self.subTest(doctored=label):
                 self.assertEqual(pointer_problems(correct), [], "the control arm is red to begin with")
-                self.assertTrue(pointer_problems(doctored),
+                self.assertEqual(drag_picture_problems(at, run["views"], run["bone_pixels"]), [],
+                                 "the control arm is red to begin with")
+                self.assertTrue(pointer_problems(doctored) or drag_picture_problems(at, views, bones),
                                 "the criterion stayed green on a reading whose %s was changed" % label)
 
 
