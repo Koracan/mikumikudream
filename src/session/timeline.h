@@ -632,6 +632,13 @@ class TimelineSession : public mmdm::Session {
     //   What the edit that is being written names, so the world can answer whether it reaches it. One note, consumed
     //   by the refresh it belongs to: an edit nobody named is an edit of the whole model, and it reaches the world.
     void note_the_edit(PhysicsEditTouch touch) { the_edit_being_refreshed_ = std::move(touch); }
+    //  镜头轨是场景自己的编辑数据：写它、删它、撤销重做它，物理世界那一格答的都是"碰不到"。
+    void note_the_camera_track_edit(FrameIndex frame) override {
+        PhysicsEditTouch touch;
+        touch.scene_camera = true;
+        touch.key_frame = frame;
+        note_the_edit(touch);
+    }
     PhysicsSnapshotReadings snapshot_readings() const;
     //   这一趟里"恢复了快照之后重放的帧数"之和：快照路径与逐帧重放的代价差由这一格说。
     long long replayed_after_snapshot() const { return replayed_after_snapshot_; }

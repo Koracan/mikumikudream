@@ -119,6 +119,7 @@ EditOutcome apply_camera_key_delete(InteractionContext &ctx, FrameIndex frame) {
                "); the" + " track now holds " + std::to_string(track.size()) + " key(s)";
     if (ctx.journal != nullptr)
         ctx.journal->record(out.delta);
+    ctx.session.note_the_camera_track_edit(frame);
     return out;
 }
 

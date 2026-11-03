@@ -19,8 +19,12 @@
    把资产自己的三条记录换一个顺序写回一份 VMD，那条轨就不是帧序；删掉第一条再撤销，它必须回到原来那个
    位置（按帧序放回去会红），工程文件逐字节相同。
 
-四、反证：每个正控配一条从盘上伪造的读数（把删掉的那条键塞回去、把撤销回来的那份改一个数、把撤销回来的
-   那条轨按帧序重排、把两次读数换成同一份），同一个判定函数必须点名。
+四、物理世界那一格（没有窗口的宿主）：一条镜头键不驱动任何一根骨，所以写它、撤销这次写、删一条、撤销
+   这次删，四条路都要让世界站着的地方与它的陈旧标记一格不动；对照是一根根骨上的键，它必须让那一格动起来。
+
+五、反证：每个正控配一条从盘上伪造的读数（把删掉的那条键塞回去、把撤销回来的那份改一个数、把撤销回来的
+   那条轨按帧序重排、把两次读数换成同一份、把碰得到世界的那一次读数塞进镜头那一条路），同一个判定函数
+   必须点名。
 """
 import json
 import os
@@ -47,7 +51,10 @@ TMP = tmp_root.tmp_dir("t391-camera-key")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 CAMERA = os.path.join(FIXTURES, "camera-only.vmd")
+CONTENT = os.path.join(FIXTURES, "content-rich.pmx")
+MOTION = os.path.join(FIXTURES, "chain-hang.vmd")
 OPERATOR = "motion_delete_camera_key"
+WORLD_FRAME = 10
 
 
 def work(name):
@@ -80,6 +87,19 @@ def fixture_track():
 
 TRACK_FRAMES = fixture_track()
 DELETED_FRAME = TRACK_FRAMES[len(TRACK_FRAMES) // 2]
+
+
+def the_models_root_bone():
+    """资产自己那份 PMX 的根骨名字（对照那一条键写在这根骨上）。"""
+    bones = fb.pmx(read_bytes(CONTENT))["bones"]
+    roots = [bone for bone in bones if int(bone["parent"]) < 0]
+    if not roots:
+        raise AssertionError("%s carries no root bone (parent < 0): this module's control has nothing to write"
+                             % (CONTENT,))
+    return str(roots[0]["name"])
+
+
+ROOT_BONE = the_models_root_bone()
 
 
 def camera_keys_of(path):
@@ -266,6 +286,63 @@ def the_unsorted_run():
     return _UNSORTED[0]
 
 
+def world_problems(before, after, what):
+    """物理世界那一格：这一笔碰不到它时，世界站着的地方与陈旧标记都不许动。"""
+    problems = []
+    if after.get("world_frame") != before.get("world_frame"):
+        problems.append("%s moved the world from frame %r to %r: a camera key drives no bone, so the world the"
+                        " session holds must stand where it stood"
+                        % (what, before.get("world_frame"), after.get("world_frame")))
+    if after.get("world_results_stale") is not before.get("world_results_stale"):
+        problems.append("%s moved the world's stale flag from %r to %r: no cell the physics reads comes from the"
+                        " camera track" % (what, before.get("world_results_stale"), after.get("world_results_stale")))
+    return problems
+
+
+def the_world_was_discarded(reading):
+    """一条真的碰得到世界的编辑：世界被丢掉（帧回到 -1）或者它留下的结果被标成陈旧。"""
+    return int(reading.get("world_frame")) == -1 or reading.get("world_results_stale") is True
+
+
+_WORLD = []
+
+
+def the_world_run():
+    """没有窗口的宿主上一整串：走一步让世界站着，写一条镜头键、撤销、删一条、撤销，最后写一条骨键当对照。"""
+    if _WORLD:
+        return _WORLD[0]
+    port = PortOnAHostWithNoWindow(label="t391-world")
+    if port.port is None:
+        raise AssertionError("the background host opened no control port at all")
+    try:
+        run_operator(port, "new_project")
+        run_operator(port, "add_model", params={"path": CONTENT})
+        run_operator(port, "open_motion", params={"path": MOTION})
+        run_operator(port, "open_camera", params={"path": CAMERA})
+        walked = run_operator(port, "set_frame", params={"frame": WORLD_FRAME})
+        standing = state_of(port)
+        wrote = run_operator(port, "camera_set_key",
+                             params={"frame": DELETED_FRAME + 30, "look_at": "0,10,0", "angle": "0,0,0",
+                                     "distance": "-30", "fov": "30", "perspective": "on"})
+        after_write = state_of(port)
+        undid_the_write = run_operator(port, "undo")
+        after_write_undo = state_of(port)
+        removed = run_operator(port, OPERATOR, params={"frame": DELETED_FRAME})
+        after_delete = state_of(port)
+        undid_the_delete = run_operator(port, "undo")
+        after_delete_undo = state_of(port)
+        bone = run_operator(port, "motion_set_key",
+                            params={"bone": ROOT_BONE, "frame": WORLD_FRAME, "translation": "0,0,0"})
+        after_bone = state_of(port)
+    finally:
+        port.close()
+    _WORLD.append({"walked": walked, "standing": standing, "wrote": wrote, "after_write": after_write,
+                   "undid_the_write": undid_the_write, "after_write_undo": after_write_undo,
+                   "removed": removed, "after_delete": after_delete, "undid_the_delete": undid_the_delete,
+                   "after_delete_undo": after_delete_undo, "bone": bone, "after_bone": after_bone})
+    return _WORLD[0]
+
+
 class TheNamedOperatorDeletesOneCameraKeyTest(unittest.TestCase):
     """脚本那一半：一条具名算子，一次调用一条键、一条撤销。"""
 
@@ -352,6 +429,58 @@ class TheTrackKeepsItsOwnOrderTest(unittest.TestCase):
         self.assertEqual(read_bytes(self.measure["undone"]), read_bytes(self.measure["before"]),
                          "one undo did not leave the project file byte for byte as it was before the delete:"
                          " the key came back at another position of the track")
+
+
+class TheCameraTrackIsNotPhysicsTest(unittest.TestCase):
+    """物理世界那一格：写一条镜头键、撤销它、删一条、撤销它，四条路都说"碰不到世界"。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.measure = the_world_run()
+        refused_or_ok("set_frame", cls.measure["walked"])
+
+    def test_the_world_stands_before_any_camera_edit(self):
+        print("[T391-world] standing %r" % (self.measure["standing"].get("world_frame"),))
+        self.assertFalse(the_world_was_discarded(self.measure["standing"]),
+                         "no camera edit has happened yet and the world is already gone: %r"
+                         % (self.measure["standing"].get("world_frame"),))
+
+    def test_the_write_of_a_camera_key_keeps_the_world(self):
+        refused_or_ok("camera_set_key", self.measure["wrote"])
+        problems = world_problems(self.measure["standing"], self.measure["after_write"], "writing a camera key")
+        print("[T391-world] write %r -> %r" % (self.measure["standing"].get("world_frame"),
+                                               self.measure["after_write"].get("world_frame")))
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_the_undo_of_that_write_keeps_the_world(self):
+        refused_or_ok("undo", self.measure["undid_the_write"])
+        problems = world_problems(self.measure["after_write"], self.measure["after_write_undo"],
+                                  "undoing the write of a camera key")
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_the_delete_of_a_camera_key_keeps_the_world(self):
+        refused_or_ok(OPERATOR, self.measure["removed"])
+        problems = world_problems(self.measure["after_write_undo"], self.measure["after_delete"],
+                                  "deleting a camera key")
+        print("[T391-world] delete %r -> %r" % (self.measure["after_write_undo"].get("world_frame"),
+                                                self.measure["after_delete"].get("world_frame")))
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_the_undo_of_that_delete_keeps_the_world(self):
+        refused_or_ok("undo", self.measure["undid_the_delete"])
+        problems = world_problems(self.measure["after_delete"], self.measure["after_delete_undo"],
+                                  "undoing the delete of a camera key")
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_an_edit_that_really_reaches_the_world_moves_that_cell(self):
+        refused_or_ok("motion_set_key", self.measure["bone"])
+        print("[T391-world] bone key at the root %r -> %r" % (ROOT_BONE,
+                                                              self.measure["after_bone"].get("world_frame")))
+        self.assertTrue(the_world_was_discarded(self.measure["after_bone"]),
+                        "a bone key on the root bone left the world standing at frame %r with stale=%r: this module's"
+                        " control cannot move the cell it judges"
+                        % (self.measure["after_bone"].get("world_frame"),
+                           self.measure["after_bone"].get("world_results_stale")))
 
 
 SCRIPT = '''
@@ -634,6 +763,13 @@ class TheForgedReadingsGoRedTest(unittest.TestCase):
                                           " track (its own order was %r and the forgery is %r)"
                          % (camera_frames(before), camera_frames(forged)))
         print("[T391-forged-order] %s" % fold(" / ".join(problems), 400))
+
+    def test_a_camera_edit_that_discarded_the_world_goes_red(self):
+        measure = the_world_run()
+        problems = world_problems(measure["standing"], measure["after_bone"], "writing a camera key")
+        self.assertNotEqual(problems, [], "a reading from an edit that does reach the physics world was accepted as"
+                                          " what a camera key answers")
+        print("[T391-forged-world] %s" % fold(" / ".join(problems), 400))
 
     def test_a_delete_that_landed_no_undo_entry_goes_red(self):
         problems = undo_step_problems(self.measure["state_before"], self.measure["state_before"], self.measure["state_before"])

@@ -151,6 +151,7 @@ EditOutcome apply_camera_key_edit(InteractionContext &ctx, const CameraKeyEdit &
                std::to_string(written.fov) + " whole degree(s)";
     if (ctx.journal != nullptr)
         ctx.journal->record(out.delta);
+    ctx.session.note_the_camera_track_edit(edit.frame);
     return out;
 }
 

@@ -514,6 +514,8 @@ class AppSession : public mmdm::Session {
     //   一条带着写那一半的调用就是一次撤销：口在这一次调用的两头说一声，事务由这里的撤销栈开合。
     void begin_an_edit_gesture(const std::string &operator_name) override;
     void end_an_edit_gesture() override;
+    //   这一笔动的是场景自己的镜头轨：时间线那一侧据此答"碰不到物理世界"。
+    void note_the_camera_track_edit(FrameIndex frame) override;
     //   这一段最外层作用域写过会话：派生格重算一次（一次作用域至多一次）。
     void note_the_scope_closed(const mmdm::OperatorScopeReport &the_scope) override;
     AppOutcome note_bone_pixel(int bone, ViewportSite site, const std::string &action = std::string());

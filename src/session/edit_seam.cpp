@@ -344,13 +344,6 @@ EditOutcome apply_camera_delete_request(TimelineSession &session, int frame) {
     outcome.ok = (status == CallStatus::Ran && result.ok);
     outcome.wrote_edit = outcome.ok && result.changed_edit_data;
     outcome.changed = outcome.wrote_edit;
-    if (outcome.wrote_edit) {
-        //   镜头不驱动任何一根骨：这一笔碰不到物理世界，撤销重演时也一样。
-        PhysicsEditTouch touch;
-        touch.scene_camera = true;
-        touch.key_frame = static_cast<FrameIndex>(frame);
-        session.note_the_edit(touch);
-    }
     return outcome;
 }
 

@@ -337,10 +337,7 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction, std::size_t model
             restore.record_present = undo_direction ? camera.had_key : camera.has_key;
             restore.record = undo_direction ? camera.before : camera.after;
             //   镜头不驱动任何一根骨：撤销这一笔也不碰物理世界，与写它 / 删它那一下同一句。
-            PhysicsEditTouch touch;
-            touch.scene_camera = true;
-            touch.key_frame = restore.frame;
-            note_the_edit(touch);
+            note_the_camera_track_edit(restore.frame);
             std::string restore_error;
             if (!apply_camera_key_restore(scene_for_write_back(), restore, restore_error)) {
                 out.restore_problem = restore_error;

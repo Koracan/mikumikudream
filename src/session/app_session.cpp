@@ -750,6 +750,11 @@ void AppSession::end_an_edit_gesture() {
         timeline->undo_stack().end_gesture();
 }
 
+void AppSession::note_the_camera_track_edit(FrameIndex frame) {
+    if (session_ != nullptr)
+        session_->note_the_camera_track_edit(frame);
+}
+
 void AppSession::note_the_scope_closed(const mmdm::OperatorScopeReport &the_scope) {
     //  一段脚本自己不说它干了什么：这一段收尾时派生格重算一次。一条算子自己那一半已经刷过，不替它再来一遍；
     //  这一笔改的是派生量，编辑数据本身没动（写的那一条调用自己记过那一笔）。
