@@ -953,7 +953,13 @@ bool TimelineSession::switch_profile(const std::string &profile, std::string *er
 }
 
 SceneCamera TimelineSession::camera_at(FrameIndex frame) const {
-    return view_camera_at(scene_.camera_keyframes, camera_source_, frame, editor_camera_);
+    if (!editor_camera_.active)
+        return scene_camera_only(frame);
+    SceneCamera out;
+    out.camera = editor_camera_parameters(editor_camera_, frame);
+    out.from_track = false;
+    out.source = "editor-camera";
+    return out;
 }
 
 std::string TimelineSession::camera_matrix_sha256(FrameIndex frame, float aspect) const {

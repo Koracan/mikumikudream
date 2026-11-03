@@ -582,6 +582,13 @@ WINDOW_COLD_START_BUDGETS = {
         " side of the visibility rule: the same window hidden for the whole run ($MMDM_WINDOW_HIDDEN_MS), and"
         " 'the picture is still handed over and nothing is drawn' has to be read while it IS hidden, which one"
         " window cannot be twice"),
+    "test_390_the_camera_drag_holds_a_candidate": (1, "the grab-a-camera gesture and its two keys live in the"
+        " interface layer (window_key / gizmo_mouse / camera_gizmo exist only in the program that links it): ONE"
+        " offscreen launch carries the whole string (a camera track opened, the editor camera turned away, the"
+        " camera row selected, g and a pointer move, a release, an Esc, a second grab and a Return, one undo),"
+        " because every arm is a step of one session's own history - the candidate a drag holds and the frames"
+        " the camera row carries only exist together in that one session. Every counter-proof is arithmetic over"
+        " that one run's readings doctored in memory and starts no window"),
 }
 
 WINDOWLESS_HOST_MODULES = {
@@ -649,6 +656,17 @@ WINDOWLESS_HOST_MODULES = {
         " bytes one host over; one host is still the point - \"a request that queued for two minutes still gets"
         " its answer\" is one queue's own history (a second launch would be another queue), and that one launch"
         " starts no window at all",
+    "test_389_the_camera_key_is_written_on_the_return": "the whole family is one camera key written on hosts with"
+        " no interface layer (run_operator, context=invoke): one host opens a camera track, writes a key through"
+        " camera_set_key, exports the track and undoes it; one host plants two keys and takes the Return at a frame"
+        " between them, reading the camera row's key frames and the pictures before and after it; and the"
+        " round-trip arm is two more hosts (one saves the project, one opens it) plus a third that opens a project"
+        " file this criterion changed on disk. Every cell it compares is one of those answers' own data blocks or"
+        " the bytes the product wrote (the exported camera track, the rendered PNG), so the same bytes are answered"
+        " one host over; a host with no window serves every operator this module names (open_camera /"
+        " camera_set_key / keypose / export_camera / save_project / open_project / row_model / render_frame / undo /"
+        " state) and none of those readings comes from a widget - the session itself is what is being asked, and"
+        " the picture is the one render_frame writes, not a screen",
 }
 
 WINDOW_HOST_CLASSES = {
@@ -1040,6 +1058,13 @@ WINDOW_HOST_REASONS = {
         " handed to a viewport widget and the frames that reach a screen (and do not reach one while the"
         " window is hidden): a host with no window has none of those, and the two numbers the beat is read"
         " by are the window's own hand-over counters",
+    "test_390_the_camera_drag_holds_a_candidate": "[window-run] what it judges is the grab-a-camera gesture on"
+        " a live viewport widget: g and a pointer move reaching the viewport's own gesture path, the candidate it"
+        " holds (the camera_gizmo reading's source, look-at and gaze pixel - the same geometry the frustum is"
+        " drawn from), and the two keys that end it (Esc, Return). window_key / gizmo_mouse / camera_gizmo exist"
+        " only in the program that links the interface layer, and a host with no window has no viewport widget to"
+        " hand a pointer to. Every counter-proof is arithmetic over that one run's readings doctored in memory and"
+        " starts no window",
 }
 
 # 数窗口冷启的钩子按可执行文件名认，不依赖 PATH 与环境变量，任何机器上数的是同一件事

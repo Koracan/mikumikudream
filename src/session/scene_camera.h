@@ -21,9 +21,6 @@ struct SceneCamera {
 
 SceneCamera scene_camera_at(const std::vector<CameraKeyframe> &keys, const std::string &source_label, FrameIndex frame);
 
-SceneCamera view_camera_at(const std::vector<CameraKeyframe> &keys, const std::string &source_label, FrameIndex frame,
-                           const EditorCamera &editor);
-
 std::string scene_camera_matrix_sha256(const CameraParameters &camera, float aspect);
 
 //   相机图形：眼点处张开的那一只视锥。四个角落在注视点那一平面上，于是它就是这台相机自己的取景

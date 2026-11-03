@@ -478,13 +478,38 @@ const std::vector<SessionDecl> &session_decls() {
          "",
          OperatorVisibility::Visible,
          session::kEditMorphRow},
+        {"camera_set_key",
+         {
+             {"frame", "the frame to write the camera key at, as a whole number", "", true, ParamType::Integer},
+             {"look_at", "x,y,z: the point the camera looks at (the MMD camera's own units)", "", true,
+              ParamType::Numbers},
+             {"angle", "x,y,z: the camera's own rotation in radians", "", true, ParamType::Numbers},
+             {"distance", "the MMD camera's distance; NEGATIVE means the eye stands in front of the look-at point", "",
+              true, ParamType::Number},
+             {"fov", "the field of view in degrees; the key carries it as whole degrees", "", true, ParamType::Number},
+             {"perspective", "on (the default) for the perspective camera, off for the orthographic one", "on,off",
+              false, ParamType::Switch},
+         },
+         "write one camera key of the scene's own track: camera_set_key(frame, look_at, angle, distance, fov,"
+         " perspective). One key is the whole framing (six numbers) and the six curves are VMD's linear ones; a key"
+         " at that frame is replaced whole. Return on a selected scene camera goes through this writer, and one"
+         " Return is one undo entry",
+         SessionDeclKind::Action,
+         /*readonly=*/false,
+         true,
+         false,
+         "",
+         OperatorVisibility::Visible,
+         session::kCameraSetKeyRow},
         {"keypose",
          {
-             {"bone", "the bone name to write the key on, or None for the bone selected in the session", "", true,
+             {"bone", "the bone name to write the key on, or None for the object selected in the session", "", true,
               ParamType::Text},
              {"frame", "the frame to write the key at, as a whole number", "", true, ParamType::Integer},
          },
-         "write the pose at a frame as a key: keypose(bone, frame)",
+         "write the framing the window is showing at a frame as one key: keypose(bone, frame). The target is what the"
+         " selection stands on - a bone or controller (its pose), a held morph weight, or the scene camera (this"
+         " frame's whole framing, written through camera_set_key)",
          SessionDeclKind::Action,
          /*readonly=*/false,
          true,

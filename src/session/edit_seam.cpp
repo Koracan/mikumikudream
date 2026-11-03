@@ -366,6 +366,39 @@ EditOutcome apply_morph_restore_request(TimelineSession &session, const MorphKey
     return outcome;
 }
 
+EditOutcome apply_camera_key_request(TimelineSession &session, const CameraKeyRequest &request) {
+    Scene &scene = session.scene_for_write_back();
+    EditOutcome outcome;
+    outcome.attempted = true;
+    outcome.operator_name = kCameraSetKeyOperatorName;
+    Params params;
+    params["frame"] = std::to_string(request.frame);
+    params["look_at"] = vec3_text(request.look_at);
+    params["angle"] = vec3_text(request.angle);
+    params["distance"] = float_text(request.distance);
+    params["fov"] = float_text(request.fov_degrees);
+    params["perspective"] = request.perspective ? "on" : "off";
+
+    InteractionContext ctx(session);
+    ctx.scene = &scene;
+    ctx.frame = static_cast<FrameIndex>(request.frame);
+    ctx.journal = &session.undo_stack();
+
+    outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
+    OperatorResult result;
+    std::string problem;
+    const CallStatus status = OperatorDoor::instance().call(outcome.operator_name, params, result, ctx, &problem);
+    outcome.status = status_text(status, result.ok);
+    outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
+    outcome.log = joined_log(result.log);
+    outcome.ok = (status == CallStatus::Ran && result.ok);
+    outcome.wrote_edit = outcome.ok && result.changed_edit_data;
+    outcome.changed = outcome.wrote_edit;
+    if (outcome.wrote_edit && outcome.ok)
+        session.note_edit_data_may_have_changed();
+    return outcome;
+}
+
 EditOutcome apply_takeover_request(TimelineSession &session, const IkTakeoverRequest &request,
                                    const mmdm::BoneSelection *selection) {
     EditOutcome outcome;

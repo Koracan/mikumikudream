@@ -37,17 +37,6 @@ SceneCamera scene_camera_at(const std::vector<CameraKeyframe> &keys, const std::
     return out;
 }
 
-SceneCamera view_camera_at(const std::vector<CameraKeyframe> &keys, const std::string &source_label, FrameIndex frame,
-                           const EditorCamera &editor) {
-    if (!editor.active)
-        return scene_camera_at(keys, source_label, frame);
-    SceneCamera out;
-    out.camera = editor_camera_parameters(editor, frame);
-    out.from_track = false;
-    out.source = "editor-camera";
-    return out;
-}
-
 std::string scene_camera_matrix_sha256(const CameraParameters &camera, float aspect) {
     const CameraViewProjection cvp = camera_view_projection(camera, aspect);
     float block[32];

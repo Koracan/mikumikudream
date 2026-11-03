@@ -83,8 +83,8 @@ action_tip.import_pmx	en	File: import a PMX model (one dialog whose filter takes
 action_tip.import_pmx	zh	File：导入 PMX 模型（一个对话框，过滤器只要 *.pmx；这一项要的就是一个模型 —— 结论由点的是哪一项决定，不由对话框返回的路径决定）
 action_tip.import_vmd	en	File: import a VMD motion (one dialog whose filter takes *.vmd only; this entry asks for a motion and loads its bone and morph keys into the current model - the camera keys it carries stay out, their door is open_camera - and which entry you click decides what runs)
 action_tip.import_vmd	zh	File：导入 VMD 动作（一个对话框，过滤器只要 *.vmd；这一项要的是一个动作，骨键与形态键装进当前模型 —— 文件里的镜头键不进来，它们的门是 open_camera —— 结论由点的是哪一项决定）
-action_tip.keypose	en	Edit: key pose (write the pose you see at this frame as a key; pose edits and the write-back seam are ticket 03)
-action_tip.keypose	zh	Edit：打关键帧（把这一帧看见的姿态写成键；位姿就地编辑 + 写回缝 = 票 03）
+action_tip.keypose	en	Edit: key (write what the selection holds at this frame into one key; on the scene camera it writes this frame's whole framing as one camera key, curves included)
+action_tip.keypose	zh	Edit：打关键帧（把选择此刻握着的那一份写成这一帧的一条键；选中的是场景相机时把这一帧整份取景写成一条镜头键）
 action_tip.new_project	en	File: new project (clears the session, the undo stack and the selection back to empty)
 action_tip.new_project	zh	File：新建工程（把会话、撤销栈、选择都清回空）
 action_tip.open_project	en	File: open a project file (goes through the existing project file implementation; model references resolve relative to the project file and the motion is embedded in it)

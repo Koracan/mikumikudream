@@ -44,7 +44,27 @@ struct MorphKeyDelta {
     MorphKeyframe after;
 };
 
-enum class EditDeltaKind { BoneKey, IkGraph, ControllerKeys, IkSwitch, MorphKey, ModelAppend, ModelRemove, ModelMove };
+enum class EditDeltaKind {
+    BoneKey,
+    IkGraph,
+    ControllerKeys,
+    IkSwitch,
+    MorphKey,
+    ModelAppend,
+    ModelRemove,
+    ModelMove,
+    CameraKey
+};
+
+//   场景的镜头轨上一条键的一笔：哪一帧、这一帧原来有没有键、那一条键与写下去的这一条（整键，含六条曲线）。
+//   它没有模型维度 —— 镜头轨属于场景，一份场景一条。
+struct CameraKeyDelta {
+    FrameIndex frame = 0;
+    bool had_key = false;
+    bool has_key = false;
+    CameraKeyframe before;
+    CameraKeyframe after;
+};
 
 struct BoneKeyDelta {
     std::size_t model = 0;
@@ -138,6 +158,7 @@ struct EditDelta {
     ModelAppendDelta model_append;
     ModelRemoveDelta model_remove;
     ModelMoveDelta model_move;
+    CameraKeyDelta camera;
 };
 
 class EditJournal {

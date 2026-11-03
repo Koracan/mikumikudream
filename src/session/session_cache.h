@@ -36,14 +36,14 @@ struct SessionCache {
         //   这一份状态算过几次：只有真的重算一格才长，读一次不动。
         long long changes = 0;
     };
-    //   一版一格：那一格装着拼好的表与拼它时的那一脚键。
+    //   一版一格：那一格装着拼好的表与拼它时的那一脚键。行模型说的是整份场景（模型、镜头轨、顺序），
+    //   所以它的键是会话自己那一个编辑版本号：任何一处编辑数据动了它都跟着动，镜头轨也算。
     struct RowModelSlot {
         RowModel rows;
         bool holds = false;
         long long version = 0;
         long long session_generation = -1;
-        std::vector<int> model_identities;
-        std::vector<long long> model_edit_versions;
+        long long edit_version = -1;
     };
     struct ProductEvidenceSlot {
         std::string key;

@@ -118,6 +118,7 @@ bool GizmoSession::begin_controller_drag(const GizmoDragSpec &spec, const Ray &r
         return false;
     if (!the_gesture_may_begin(*result))
         return false;
+    drags_the_camera_ = false;
     const auto refuse = [result](const std::string &why) {
         result->error = why;
         result->ok = false;

@@ -521,6 +521,77 @@ OperatorResult run_keypose(ReadingContext &ticket, const Params &params, const s
 
 namespace {
 
+//   一条镜头键的六个数：哪一帧、注视点、角度、距离、视场角、透视。缺一个就按名拒绝（缺的那一个会被静默改写）。
+struct CameraKeyWriteRequest {
+    int frame = 0;
+    Vec3 look_at;
+    Vec3 angle;
+    float distance = 0.0f;
+    float fov_degrees = 30.0f;
+    bool perspective = true;
+};
+
+std::string parse_camera_key_write(const Params &params, CameraKeyWriteRequest *out) {
+    if (const std::string bad = mmdm::param_integer(params, "camera_set_key", "frame", &out->frame); !bad.empty())
+        return bad;
+    if (out->frame < 0) {
+        return std::string("camera_set_key: refusing: --frame must be a non-negative whole number (got '") +
+               mmdm::param_text(params, "frame") + "'); nothing was done";
+    }
+    for (const char *name : {"look_at", "angle", "distance", "fov"}) {
+        if (!mmdm::param_named(params, name)) {
+            return std::string("camera_set_key: refusing: --") + name +
+                   " is required: one camera key is the whole framing (six numbers), and a write that left one of"
+                   " them out would rewrite that number with something nobody named; nothing was done";
+        }
+    }
+    std::string why;
+    if (!mmdm::ik_parse_triple(mmdm::param_text(params, "look_at"), out->look_at, why)) {
+        return "camera_set_key: refusing: --look_at needs x,y,z (" + why + "); nothing was written";
+    }
+    if (!mmdm::ik_parse_triple(mmdm::param_text(params, "angle"), out->angle, why)) {
+        return "camera_set_key: refusing: --angle needs x,y,z in radians (" + why + "); nothing was written";
+    }
+    double distance = 0.0;
+    if (const std::string bad = mmdm::param_number(params, "camera_set_key", "distance", &distance); !bad.empty())
+        return bad;
+    double fov = 0.0;
+    if (const std::string bad = mmdm::param_number(params, "camera_set_key", "fov", &fov); !bad.empty())
+        return bad;
+    out->distance = static_cast<float>(distance);
+    out->fov_degrees = static_cast<float>(fov);
+    const std::string perspective = mmdm::param_text(params, "perspective");
+    if (!perspective.empty() && perspective != "on" && perspective != "off") {
+        return "camera_set_key: refusing: --perspective must be on or off (got '" + perspective +
+               "'); nothing was done";
+    }
+    out->perspective = perspective != "off";
+    return {};
+}
+
+}
+
+std::string refusal_camera_set_key(const ReadingContext &ticket, const Params &params, const std::string &) {
+    if (const std::string early = before_touching_the_session(ticket, "camera_set_key"); !early.empty())
+        return early;
+    CameraKeyWriteRequest request;
+    return parse_camera_key_write(params, &request);
+}
+OperatorResult run_camera_set_key(ReadingContext &ticket, const Params &params, const std::string &surface) {
+    const std::string early = refusal_camera_set_key(ticket, params, surface);
+    if (!early.empty())
+        return the_refusal(early);
+    CameraKeyWriteRequest request;
+    (void)parse_camera_key_write(params, &request);
+    AppSession &session = the_session(ticket);
+    return the_answer(session, "camera_set_key",
+                      SessionLibraryDoor::camera_set_key(session, request.frame, request.look_at, request.angle,
+                                                         request.distance, request.fov_degrees, request.perspective),
+                      surface);
+}
+
+namespace {
+
 //   set_key_curve 的参数：哪一条通道、那四条数。闭集与范围都在这里拒绝（参数表把它们再声明一次给读者）。
 struct CurveWriteRequest {
     std::string bone;
@@ -1102,6 +1173,7 @@ const SessionDeclImpl kDeleteModelRow{run_delete_model, refusal_delete_model};
 const SessionDeclImpl kEditPoseRow{run_edit_pose, refusal_edit_pose};
 const SessionDeclImpl kEditMorphRow{run_edit_morph, refusal_edit_morph};
 const SessionDeclImpl kKeyposeRow{run_keypose, refusal_keypose};
+const SessionDeclImpl kCameraSetKeyRow{run_camera_set_key, refusal_camera_set_key};
 const SessionDeclImpl kSetControllerValueRow{run_set_controller_value, refusal_set_controller_value};
 const SessionDeclImpl kSetKeyCurveRow{run_set_key_curve, refusal_set_key_curve};
 const SessionDeclImpl kUndoRow{run_undo, refusal_undo};

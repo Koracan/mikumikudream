@@ -715,7 +715,12 @@ class TimelineSession : public mmdm::Session {
 
     const EditorCamera &editor_camera() const { return editor_camera_; }
     void set_editor_camera(const EditorCamera &editor) { editor_camera_ = editor; }
+    //   场景相机在这一帧的取景，只有这一处答案：镜头轨（没有键时是默认相机）之上盖着一条手势握着的候选。
+    //   装配、拾取与相机图形那一条读数都读它，所以候选与键分家这种事没有第二个地方可以发生。
     SceneCamera scene_camera_only(FrameIndex frame) const {
+        if (const GestureOverrideCamera *candidate = gesture_.camera_at();
+            candidate != nullptr && candidate->camera.frame == frame)
+            return SceneCamera{candidate->camera, false, "candidate"};
         return scene_camera_at(scene_.camera_keyframes, camera_source_, frame);
     }
     std::size_t camera_keyframes() const { return scene_.camera_keyframes.size(); }
