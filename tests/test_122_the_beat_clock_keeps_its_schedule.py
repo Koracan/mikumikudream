@@ -2,7 +2,7 @@
 """第四刀（票 07）：删掉的 lag 增长一条原来是"这是读数不是判据"的自述，它只判读数的两个键名；重新立的条件：增长进了答案里的一格。
 
 票 05（拍子拥有画面）改过读法：拍子的钟从时间视图搬到窗口，所以"这个钟自己报的两格"（beat_count、
-schedule_lag_ms）现在住在窗口那一块读数（beat_clock）里，不再住在时间视图那一块。这一条判的东西一个字节没动
+schedule_lag_ms）现在住在画面那一侧（flush 与视口账本的 beat_clock 那一格），不再住在时间视图那一块。这一条判的东西一个字节没动
 （同一个钟、同一条绝对日程、被占住之后不追补），换的只是那两格的主人在哪一块 —— 钟跟主人走，读数才不撒谎。
 """
 # -*- coding: utf-8 -*-
@@ -54,13 +54,15 @@ PHASES_AT_ITS_OWN_INSTANT = ("import time\n"
                              "import mmdm\n"
                              "taken = time.perf_counter()\n"
                              "result = {'taken': taken, 'table': mmdm.invoke_operator('phases')['data']}\n")
-WIDGETS_AT_ITS_OWN_INSTANT = ("import time\n"
-                              "import mmdm\n"
-                              "taken = time.perf_counter()\n"
-                              "result = {'taken': taken, 'table': mmdm.invoke_operator('widgets')['data']}\n")
+#   钟那两格住在画面那一侧（视口账本与 flush 的答案里）：账本这一条是纯读，不踢拍、不写控件，所以拿它
+#   当取样的读数不会顺手把这一条判据要量的那条拍子推一下。
+CLOCK_AT_ITS_OWN_INSTANT = ("import time\n"
+                            "import mmdm\n"
+                            "taken = time.perf_counter()\n"
+                            "result = {'taken': taken, 'table': mmdm.invoke_operator('viewport_ledger')['data']}\n")
 READ_PHASES = PHASES_AT_ITS_OWN_INSTANT
 READ_STATE = "import mmdm\nresult = mmdm.invoke_operator('state')['data']\n"
-READ_WIDGETS = WIDGETS_AT_ITS_OWN_INSTANT
+READ_CLOCK = CLOCK_AT_ITS_OWN_INSTANT
 
 def the_premise_problems(reading):
     rate = reading["baseline_beats_per_s"]
@@ -119,15 +121,15 @@ def clock_of(answer):
 
 def one_reading(port):
     phases = asked(port.port, READ_PHASES, "the phase table")
-    widgets = asked(port.port, READ_WIDGETS, "the live widget reading")
-    block = clock_of(widgets["answer"])
+    picture = asked(port.port, READ_CLOCK, "the picture's own reading")
+    block = clock_of(picture["answer"])
     clock = block.get("beat_count")
     lag = block.get("schedule_lag_ms")
     resident_at = taken_of(phases["answer"])
-    clock_at = taken_of(widgets["answer"])
+    clock_at = taken_of(picture["answer"])
     if resident_at < 0.0 or clock_at < 0.0:
         raise AssertionError("a reading came back without the instant it was taken at: %r / %r"
-                             % (phases["answer"].get("result"), widgets["answer"].get("result")))
+                             % (phases["answer"].get("result"), picture["answer"].get("result")))
     return {"resident": beats_of(phases["answer"]),
             "resident_at": resident_at,
             "clock": int(clock) if isinstance(clock, int) and not isinstance(clock, bool) else -1,

@@ -107,6 +107,9 @@ BATCH_NUMBERS = re.compile(
 
 # 「这一行是不是我这一族」与「这一行长什么样」分开：前者认得出来、后者读不懂的时候要红。
 STEP_SIG = re.compile(r"^\[STEP\] ")
+PIXELS_LINE = re.compile(
+    r"^\[PIXELS\] window op (?P<index>\d+) widget=(?P<widget>\S+) assembly=(?P<assembly>\S+)"
+    r" matched=(?P<matched>\d) assembly_aspect=(?P<assembly_aspect>\S+)$")
 VIEWPORT_SIG = re.compile(r"^\[VIEWPORT\] ")
 TIME_VIEW_SIG = re.compile(r"^\[TIME-VIEW\] ")
 
@@ -284,6 +287,18 @@ def viewports(proc):
                 " not the product; the line is:\n%s" % (line["viewport"], line["raw"]))
         line["width"] = width
         line["height"] = height
+    return out
+
+
+def pixels_of(proc):
+    """每一步那一行 [PIXELS]：控件那一刻那一对像素、装配是按哪一对装的，以及两者是不是同一对。"""
+    out = {}
+    for line in (proc.stdout or "").splitlines():
+        match = PIXELS_LINE.match(line.strip())
+        if match:
+            fields = match.groupdict()
+            fields["raw"] = line
+            out[int(fields["index"])] = fields
     return out
 
 
@@ -540,16 +555,29 @@ class ViewportPixelTest(ProbeCase):
         self.assertEqual(smoke.returncode, 0, text_of(smoke))
         size = smoke_viewport_size(smoke)
         self.assertIsNotNone(size, "the smoke output has no size line for mmdm_viewport:\n%s" % text_of(smoke))
+        self.assertNotEqual(size, (1280, 800),
+                            "the viewport widget happens to be exactly 1280x800 in offscreen mode: the criterion of"
+                            " this case becomes vacuous (try another window size)")
         proc = run_probe(*(FIXTURE + [call("set_frame", frame=5)]))
         self.assertEqual(proc.returncode, 0, text_of(proc))
         info = probe_info(proc)
         self.assertEqual((int(info["width"]), int(info["height"])), size,
-                         "the viewport pixels %sx%s the probe reports != the widget's size=%dx%d in the smoke output (the **real widget pixels** line is broken):\n%s"
+                         "the viewport pixels %sx%s the probe reports before the session is open != the widget's"
+                         " size=%dx%d in the smoke output (the **real widget pixels** line is broken):\n%s"
                          % (info["width"], info["height"], size[0], size[1], info))
-        for line in viewports(proc).values():
-            self.assertEqual((int(line["width"]), int(line["height"])), size, line["raw"])
-        self.assertNotEqual(size, (1280, 800),
-                            "the viewport widget happens to be exactly 1280x800 in offscreen mode: the criterion of this case becomes vacuous (try another window size)")
+        #   开了会话之后面板里的内容会让版式再排一格：每一步报的那一对，判的不是"与空会话那一扇相同"，
+        #   而是"它就是那一刻控件自己那一对，而且装配是按那一对装的"（[PIXELS] 那一行是同一刻的读数）。
+        pairs = []
+        for index, line in viewports(proc).items():
+            pixels = pixels_of(proc).get(index) or {}
+            pair = (int(line["width"]), int(line["height"]))
+            pairs.append(pair)
+            self.assertEqual(pixels.get("widget"), "%dx%d" % pair, line["raw"])
+            self.assertEqual(pixels.get("matched"), "1",
+                             "the assembly of op %d was not made for the widget's own pair:\n%s"
+                             % (index, (pixels or {}).get("raw", line["raw"])))
+        self.assertGreaterEqual(len(set(pairs)), 1,
+                                "the probe reported no viewport pair at all:\n%s" % text_of(proc))
 
 
 

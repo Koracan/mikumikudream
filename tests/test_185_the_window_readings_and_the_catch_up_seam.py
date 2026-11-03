@@ -66,9 +66,15 @@ PARAMETER_TABLES = {
 
 READINGS = tuple(sorted(PARAMETER_TABLES))
 
-#: 活控件那条读数答的那几族：属性面板字段、帮助面板文本、console 执行计数、时间轴游标与区间，
-#: 以及窗口自己那两个交接计数。画面那几格（那一批的 identity / 摘要 / 相机 / 尺寸、像素证据）不在
-#: 这条答案里：它们由 flush 与视口账本答。
+#: 控件那一侧的顶层格：这条答案只许有这几个名字（一张集合，不是黑名单）。画面与拍子的格一个都进不来，
+#: 于是"再挂一格进去"必然要动这张表——那时它就得回答它凭什么住在控件那一侧。
+THE_WIDGET_SIDE_CELLS = ("console", "help", "properties", "refreshes", "time_view")
+
+#: 画面那一侧的格（flush 的答案）：拍子的账。控件那一侧一格都不许有。
+THE_PICTURE_SIDE_CELLS = ("beat_handovers", "geometry_handovers", "beat_clock")
+
+#: 活控件那条读数答的那几族：刷新过几次、属性面板字段、帮助面板文本、console 执行计数、时间轴游标与区间。
+#: 画面那几格（那一批的 identity / 摘要 / 相机 / 尺寸、像素证据、拍子的账）不在这条答案里。
 THE_WIDGET_FAMILIES = (
     ("properties", ("has_bone", "bone", "bone_name", "frame", "fields", "pose_line", "values")),
     ("help", ("bytes", "lines", "sha256", "panel_visible", "display")),
@@ -243,6 +249,44 @@ def widget_state_problems(widgets, state, label):
             problems.append("%s: %s does not agree: the widget side says %r and the state side says"
                             " %r - the widgets are not showing the session as it is now"
                             % (label, name, here, there))
+    return problems
+
+
+def widget_side_problems(label, answer):
+    """控件那一侧的答案：顶层格必须正好是那张声明表，一个不多一个不少，而且有它自己那一格计数。"""
+    if not isinstance(answer, dict):
+        return ["%s: the answer is not one object: %r" % (label, answer)]
+    problems = []
+    for cell in sorted(answer):
+        if cell not in THE_WIDGET_SIDE_CELLS:
+            problems.append("%s: it carries the top-level cell %r, and the widget side is exactly %s: a cell"
+                            " outside that set belongs to the picture or to the beat, and it lives in flush's"
+                            " answer" % (label, cell, list(THE_WIDGET_SIDE_CELLS)))
+    for cell in THE_WIDGET_SIDE_CELLS:
+        if cell not in answer:
+            problems.append("%s: its answer carries no %r cell, and the widget side declares %s"
+                            % (label, cell, list(THE_WIDGET_SIDE_CELLS)))
+    refreshes = answer.get("refreshes")
+    if isinstance(refreshes, bool) or not isinstance(refreshes, int) or refreshes < 0:
+        problems.append("%s: the refreshes cell is %r: the widget side counts its own writes" % (label, refreshes))
+    return problems
+
+
+def picture_side_problems(label, answer):
+    """画面那一侧的答案：拍子那几格（交接 / 尺寸 / 钟）在这里，而不在控件那一侧。"""
+    if not isinstance(answer, dict):
+        return ["%s: the answer is not one object: %r" % (label, answer)]
+    problems = []
+    for cell in THE_PICTURE_SIDE_CELLS:
+        if cell not in answer:
+            problems.append("%s: its answer carries no %r cell: the beat's own cells live on the picture's"
+                            " side and nowhere else" % (label, cell))
+    clock = answer.get("beat_clock")
+    if isinstance(clock, dict):
+        for name in ("beat_count", "schedule_lag_ms"):
+            value = clock.get(name)
+            if isinstance(value, bool) or not isinstance(value, int):
+                problems.append("%s: the clock's %s cell is %r" % (label, name, value))
     return problems
 
 
@@ -560,14 +604,40 @@ class TheWidgetsMatchTheStateTest(unittest.TestCase):
         self.assertEqual(frames[-1], FAR_FRAME,
                          "the time view cursor never followed the frame this run set: %r" % (frames,))
 
-    def test_the_widgets_answer_names_no_viewport_cell(self):
-        """画面那几格一格都不在活控件那条答案里：它们由 flush 与视口账本答。"""
+    def test_the_widgets_answer_carries_only_widget_cells(self):
+        """控件那一侧的答案只有控件那一侧的格；拍子那几格在同一扇窗口的 flush 答案里。"""
         answer = self.walked[-1][1] if self.walked else {}
         self.assertTrue(answer, "the walk carried no widget reading at all: this arm judges nothing")
-        for cell in ("viewport", "pixels", "driven_handovers"):
-            self.assertNotIn(cell, answer,
-                             "the live widgets answer still carries %r: the picture's cells belong to flush"
-                             " and the viewport ledger" % cell)
+        problems = widget_side_problems("the live widgets", answer)
+        self.assertEqual(problems, [], "\n".join(problems))
+        picture = self.extra["flushes"][-1] if self.extra.get("flushes") else {}
+        problems = picture_side_problems("flush", picture)
+        self.assertEqual(problems, [], "\n".join(problems))
+        print("[T185] the widget side carries %s; the picture side carries %s"
+              % (sorted(answer), sorted(picture)))
+
+    def test_a_beat_cell_hung_on_the_widgets_turns_that_criterion_red(self):
+        answer = self.walked[-1][1] if self.walked else {}
+        control = widget_side_problems("the live widgets", answer)
+        self.assertEqual(control, [], "the arm this counter-proof doctors is red to begin with: %s"
+                         % "\n".join(control))
+        #   反证：把拍子那几格挂回控件那一侧的答案（这一条法则之前的样子），同一套判定必须红并点名它们。
+        doctored = dict(answer)
+        doctored["beat_handovers"] = 12
+        doctored["beat_clock"] = {"beat_count": 12, "schedule_lag_ms": 0}
+        problems = widget_side_problems("a widget reading that took the beat's cells back", doctored)
+        self.assertTrue(problems, "a widget reading carrying the beat's own cells went green")
+        named = "\n".join(problems)
+        for cell in ("beat_handovers", "beat_clock"):
+            self.assertIn(cell, named, "the red has to name the cell it judged: %s" % named[:900])
+        #   反证：把拍子那几格从 flush 那一侧拿走（它们就住在控件那一侧了），同一套判定必须红。
+        picture = self.extra["flushes"][-1] if self.extra.get("flushes") else {}
+        stripped = dict((name, value) for name, value in picture.items() if name not in THE_PICTURE_SIDE_CELLS)
+        problems = picture_side_problems("a picture reading without the beat's cells", stripped)
+        self.assertTrue(problems, "a picture reading missing the beat's own cells went green")
+        self.assertIn("beat_clock", "\n".join(problems), "the red has to name the cell it judged")
+        print("[T185] counter-proof arm (the beat's cells back on the widgets): red as it must be -- %s"
+              % named[:900])
 
     def test_a_widget_side_left_on_the_step_before_goes_red_and_names_the_cells(self):
         #   反证：把这一格控件那一侧的读数换成同一扇窗口前一步交出来的那一份（那份读数是产品自己的真读数）,
@@ -652,6 +722,211 @@ class TheCatchUpSeamTest(unittest.TestCase):
         named = "\n".join(counter)
         self.assertIn(str(real), named, "the red has to name the count it expected: %s" % named[:800])
         print("[T185] counter-proof arm (a lying ledger): red as it must be -- %s" % named[:900])
+
+
+#: 画面那三格：装配、交接、跳过。它们只在常驻拍那一拍与 flush 那一泵里涨。
+PICTURE_PHASES = ("viewport_assembly", "viewport_beat_hand_over", "viewport_beat_skipped")
+
+#: 那条法则点名的两个例外：一个取画面（flush），一个写控件（refresh_widgets）。
+THE_TWO_EXCEPTIONS = ("flush", "refresh_widgets")
+
+#: 这一条算子的声明就是"这一批字节现在装一遍，因为这一条请求点名了它"（算子表里那句摘要）：它不把画面交给
+#: 窗口、也不踢拍，装出来的那一批就是它这一条读数的主题。所以装配那一格在它这一行允许恰好涨一次。
+THE_NAMED_ASSEMBLY = ("appearance",)
+
+#: 名单之外的具名跳过：一类会结束或换掉这条宿主读的那份会话，一类要在盘上写文件。
+THE_NAMED_SKIPS = {
+    "close_window": "it ends the window every later call of this sweep reads through",
+    "new_project": "it replaces the session under the rest of the sweep",
+    "open_project": "it replaces the session under the rest of the sweep",
+    "open_motion": "it replaces the motion the sweep reads",
+    "open_camera": "it replaces the camera the sweep reads",
+    "add_model": "it changes the model set the sweep reads",
+    "delete_model": "it drops the model the sweep reads",
+    "play_pause": "it is one switch, and one call leaves the clock walking the cursor over the rest of the sweep",
+    "save_project": "it writes the project file (a sweep is a reading, not a writer)",
+    "export_baked_vmd": "it writes a VMD file",
+    "export_camera": "it writes a VMD file",
+    "render_frame": "it renders a whole frame into a file on disk",
+    "dump_bones": "it writes a bone dump into a file on disk",
+    "generate_fixtures": "it writes fixture files into a directory",
+}
+
+#: screenshot 那一条只要一个落点：这一条判据给它本模块的 scratch 目录。
+SWEEP_SHOT = os.path.join(TMP, "swept-screenshot.png")
+
+
+def phase_calls(block, name):
+    """相位账里那一格的次数：一格不在、或者那一格不是整数，就答 -1（拿 0 顶上会把"读不到"判成"没动"）。"""
+    cell = (block or {}).get(name) if isinstance(block, dict) else None
+    value = cell.get("calls") if isinstance(cell, dict) else None
+    if isinstance(value, bool) or not isinstance(value, int):
+        return -1
+    return value
+
+
+def the_swept_operators(face):
+    """算子表里凡是这条宿主跑得起来的那一批：不带必填参数的，加上 screenshot（它只要一个落点）。"""
+    swept, skipped = [], {}
+    for name in sorted(face):
+        if name in THE_TWO_EXCEPTIONS:
+            skipped[name] = "it is one of the two named exceptions (the picture / the widgets)"
+            continue
+        if name in THE_NAMED_SKIPS:
+            skipped[name] = THE_NAMED_SKIPS[name]
+            continue
+        entry = face.get(name) or {}
+        required = [str(param.get("name")) for param in (entry.get("params") or []) if param.get("required")]
+        if required and name != "screenshot":
+            skipped[name] = "it declares the required parameter(s) %s, and a sweep invents no argument" % required
+            continue
+        swept.append(name)
+    return swept, skipped
+
+
+def the_call_expression(name):
+    if name == "screenshot":
+        return "mmdm.invoke_operator('screenshot', path=%r)" % SWEEP_SHOT
+    return "mmdm.invoke_operator(%r)" % name
+
+
+def the_sweep_script(names):
+    """一条脚本把每条算子各叫一次，每次调用自己那一对相位读数夹住它：脚本在跑时钟响不了。"""
+    lines = ["import mmdm", "", "rows = []", "before = mmdm.invoke_operator('phases')['data']"]
+    for name in names:
+        lines.append("try:")
+        lines.append("    _answer = %s" % the_call_expression(name))
+        lines.append("    _ran = bool(_answer.get('ok'))")
+        lines.append("    _log = ' '.join(str(line) for line in (_answer.get('log') or []))")
+        lines.append("except Exception as _exc:")
+        lines.append("    _ran = False")
+        lines.append("    _log = type(_exc).__name__")
+        lines.append("after = mmdm.invoke_operator('phases')['data']")
+        lines.append("rows.append({'name': %r, 'ran': _ran, 'log': _log[:160], 'before': before,"
+                     " 'after': after})" % name)
+        lines.append("before = after")
+    lines.append("result = {'rows': rows}")
+    return "\n".join(lines) + "\n"
+
+
+def the_picture_delta(row):
+    """这一条调用自己那一对相位读数给出的画面三格，以及那一段里账本有没有被重启过。
+
+    换步进器那几条会把账本重启（它数的是这一次装载之后的事）：那时这一条调用做了几件事，读它留下的绝对值。
+    """
+    past = dict((cell, phase_calls(row.get("before"), cell)) for cell in PICTURE_PHASES)
+    now = dict((cell, phase_calls(row.get("after"), cell)) for cell in PICTURE_PHASES)
+    if min(past.values()) < 0 or min(now.values()) < 0:
+        return past, now, None, [cell for cell in PICTURE_PHASES if past[cell] < 0 or now[cell] < 0]
+    restarted = any(now[cell] < past[cell] for cell in PICTURE_PHASES)
+    walked = dict((cell, now[cell] if restarted else now[cell] - past[cell]) for cell in PICTURE_PHASES)
+    return past, now, walked, []
+
+
+def sweep_problems(label, rows, waived=THE_NAMED_ASSEMBLY):
+    """每一条算子的调用括号里，画面那三格涨了多少：除 flush 之外它们一格都不许涨。"""
+    if not rows:
+        return ["%s: the sweep answered no row at all" % label]
+    problems = []
+    for row in rows:
+        name = row.get("name")
+        past, now, walked, missing = the_picture_delta(row)
+        if walked is None:
+            problems.append("%s: %r: the phase table carries no %s cell inside that call's bracket (the two"
+                            " readings carry %r and %r, and that call answered %r)"
+                            % (label, name, missing, sorted(row.get("before") or {}),
+                               sorted(row.get("after") or {}), row.get("log")))
+            continue
+        allowed = 1 if name in waived else 0
+        if walked["viewport_assembly"] != allowed:
+            problems.append("%s: %r grew viewport_assembly by %+d and this host allows %+d: no operator but the"
+                            " resident beat and flush takes the picture"
+                            % (label, name, walked["viewport_assembly"], allowed))
+        for cell in ("viewport_beat_hand_over", "viewport_beat_skipped"):
+            if walked[cell] != 0:
+                problems.append("%s: %r grew %s by %+d: only flush walks a beat"
+                                % (label, name, cell, walked[cell]))
+    return problems
+
+
+class TheOneDoorToThePictureTest(unittest.TestCase):
+    """除 flush 外没有算子取画面：算子表里跑得起来的那一批各调一次，画面那三格一格都不许涨。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.port = the_offscreen_port()
+        open_the_session(cls.port)
+        cls.face = the_operator_face()
+        cls.names, cls.skipped = the_swept_operators(cls.face)
+        answer = run_code(cls.port.port, the_sweep_script(cls.names)) or {}
+        cls.rows = (answer.get("result") or {}).get("rows") or []
+
+    def test_no_operator_but_flush_takes_the_picture(self):
+        self.assertGreater(len(self.names), 10,
+                           "the sweep would call %d operator(s): that is too few to judge 'no other door'"
+                           % len(self.names))
+        problems = sweep_problems("the operator table of this build", self.rows)
+        self.assertEqual(problems, [], "\n".join(problems))
+        judged = dict((row.get("name"), the_picture_delta(row)) for row in self.rows)
+        moved = sorted(name for name, (_past, _now, walked, _missing) in judged.items()
+                       if walked and walked["viewport_assembly"])
+        restarted = sorted(name for name, (past, now, _walked, _missing) in judged.items()
+                           if now and any(now[cell] < past[cell] for cell in PICTURE_PHASES))
+        print("[T185] swept %d operator(s) of this table, each called once (%d named skipped); the assembly cell"
+              " moved for %s only (and the ledger restarted inside %s)"
+              % (len(self.names), len(self.skipped), moved, restarted))
+        for name in sorted(self.skipped):
+            print("[T185]   skipped %-20s %s" % (name, self.skipped[name]))
+
+    def test_a_reading_that_takes_the_picture_turns_that_criterion_red(self):
+        control = sweep_problems("the operator table of this build", self.rows)
+        self.assertEqual(control, [], "the arm this counter-proof doctors is red to begin with: %s"
+                         % "\n".join(control))
+        #   反证：把 widgets 那一行写成"它调一次也装了一张"（这一条法则之前的样子），同一套判定必须红并点名。
+        doctored = []
+        for row in self.rows:
+            if row.get("name") == "widgets":
+                after = dict(row.get("after") or {})
+                cell = dict(after.get("viewport_assembly") or {})
+                cell["calls"] = phase_calls(row.get("before"), "viewport_assembly") + 1
+                after["viewport_assembly"] = cell
+                doctored.append(dict(row, after=after))
+            else:
+                doctored.append(row)
+        problems = sweep_problems("a widget reading that pumped the beat", doctored)
+        self.assertTrue(problems, "a reading that assembled the picture went green")
+        named = "\n".join(problems)
+        self.assertIn("viewport_assembly", named, "the red has to name the cell it judged: %s" % named[:900])
+        self.assertIn("'widgets'", named, "the red has to name the operator it judged: %s" % named[:900])
+        print("[T185] counter-proof arm (a reading that took the picture): red as it must be -- %s" % named[:900])
+
+
+class TheTwoExceptionsStayOutOfReachTest(unittest.TestCase):
+    """那两个例外只有一面能调：Internal（脚本可调），不是承诺给别的面的名字。"""
+
+    def test_they_are_internal_and_a_script_is_their_only_surface(self):
+        face = the_operator_face()
+        problems = declaration_problems(face, {"flush": (), "refresh_widgets": ()})
+        self.assertEqual(problems, [], "\n".join(problems))
+        #   脚本可调那一半由本模块另外几条臂说着：它们在脚本里叫过这两条，而且拿到了答案。
+        for name in THE_TWO_EXCEPTIONS:
+            self.assertIs(face.get(name, {}).get("visible"), False,
+                          "%s: it reports visible=%r, and the only surface that reaches it is a script"
+                          % (name, face.get(name, {}).get("visible")))
+        print("[T185] flush and refresh_widgets: Internal, no parameters, a script is their only surface")
+
+    def test_a_promised_name_turns_that_criterion_red(self):
+        face = the_operator_face()
+        control = declaration_problems(face, {"flush": (), "refresh_widgets": ()})
+        self.assertEqual(control, [], "the arm this counter-proof doctors is red to begin with: %s"
+                         % "\n".join(control))
+        promised = dict(face)
+        promised["flush"] = dict(face["flush"], visible=True)
+        problems = declaration_problems(promised, {"flush": (), "refresh_widgets": ()})
+        self.assertTrue(problems, "a flush promised to every surface went green")
+        named = "\n".join(problems)
+        self.assertIn("flush", named, "the red has to name the operator: %s" % named[:900])
+        print("[T185] counter-proof arm (flush promised to every surface): red as it must be -- %s" % named[:900])
 
 
 if __name__ == "__main__":
