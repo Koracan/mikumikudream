@@ -299,6 +299,42 @@ BoneOverlayFacts bone_overlay_facts_of(std::size_t model_index, const ModelInsta
     return facts;
 }
 
+bool camera_gaze_pixel(const CameraParameters &view_camera, const Vec3 &look_at, int width, int height, Vec2 *centre,
+                       std::string *error) {
+    const auto fail = [error](const std::string &message) {
+        if (error != nullptr)
+            *error = message;
+        return false;
+    };
+    if (centre == nullptr)
+        return fail("no output pixel given");
+    if (width <= 0 || height <= 0)
+        return fail("the pixels used for the camera gizmo are " + std::to_string(width) + "x" + std::to_string(height) +
+                    " (both sides must be > 0) - without pixels there is no projection");
+    const float aspect = static_cast<float>(width) / static_cast<float>(height);
+    const CameraViewProjection matrices = camera_view_projection(view_camera, aspect);
+    std::string why;
+    if (!project_world_to_pixel(matrices.view, matrices.projection, width, height, look_at, centre, &why))
+        return fail("the look-at point of the scene camera does not project onto this viewport:" + why);
+    return true;
+}
+
+CameraGazePick pick_the_camera_gaze(const CameraParameters &view_camera, const Vec3 &look_at, int width, int height,
+                                    float px, float py) {
+    CameraGazePick out;
+    out.radius = kOuterRadiusLogicalPixels;
+    std::string error;
+    if (!camera_gaze_pixel(view_camera, look_at, width, height, &out.centre, &error)) {
+        out.error = "[FAIL] camera gizmo: " + error;
+        return out;
+    }
+    out.pixel_distance =
+        std::sqrt((px - out.centre.x) * (px - out.centre.x) + (py - out.centre.y) * (py - out.centre.y));
+    out.inside = out.pixel_distance <= out.radius;
+    out.ok = true;
+    return out;
+}
+
 PickResult pick_bone(std::size_t model_index, const ModelInstance &model, const ModelEvaluation &eval,
                      const CameraParameters &camera, int width, int height, float px, float py, FrameIndex frame,
                      const GestureOverride &candidate) {

@@ -8,7 +8,8 @@
 都不删）-> 点相机行。
 期望值全部来自产品自报的格子（结构视图读数、会话状态文档、行模型），不读 src/ 下的任何文本。
 票 15b 削过：拒绝里「no morph evaluation support」这句措辞（refused 那一格留着）。重新立的条件：成因变成机读的 code 格。
-票 13 削过：形态行那一条（它现在点得中，由 tests/test_264 判；这里只留相机行那一格「选中格里没有相机」）。
+票 13 削过：形态行那一条（它现在点得中，由 tests/test_264 判）。相机那一行现在是场景相机的选择
+（tests/test_387 判那一格），这里只留"行身份根本不存在"那一种拒绝。
 """
 import json
 import os
@@ -222,13 +223,15 @@ class TheStructureViewSelectsAndNeverDeletesTest(unittest.TestCase):
                          state(self.proc, "aftermodel").get("undo_depth"),
                          "the delete key landed an undo entry: something was edited")
 
-    def test_rows_that_stand_for_no_selection_are_refused_by_name(self):
+    def test_an_identity_no_row_has_is_refused_by_name(self):
         unknown = said(self.proc, "garbage")
         self.assertIs(unknown.get("refused"), True, "an identity no row has was accepted: %r" % (unknown,))
         self.assertIn("bone:99", str(unknown.get("said") or ""))
-        camera = said(self.proc, "camera")
-        self.assertIs(camera.get("refused"), True, "the camera row was accepted as a selection: %r" % (camera,))
-        self.assertIn("camera:0", str(camera.get("said") or ""))
+        #   相机那一行不再是"选中格里没有它"的行：它是场景相机自己的选择（tests/test_387 判那一格），
+        #   所以这里只留"行身份根本不存在"这一种拒绝。
+        self.assertIs(said(self.proc, "camera").get("ok"), True,
+                      "the camera row is the scene camera's own selection and no longer a refusal: %r"
+                      % (said(self.proc, "camera"),))
 
 
 if __name__ == "__main__":

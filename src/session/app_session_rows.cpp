@@ -124,13 +124,24 @@ AppOutcome AppSession::select_row(const std::string &row, SelectMode mode, const
                           " evaluator, so the picture shows where that controller puts the chain; nothing was written";
         return finish(std::move(outcome));
     }
-    case RowKind::Camera:
-        break;
+    case RowKind::Camera: {
+        //   镜头那一行选中的是场景相机自己：它不在骨架里、也没有骨下标，所以骨、控制器与形态那三组都清空。
+        gizmo_.select_camera(mode);
+        const AppState now = state();
+        AppOutcome outcome = begin("select_row", action);
+        outcome.ok = true;
+        outcome.status = "ok";
+        outcome.message =
+            "select_row: the row '" + asked + "' is the scene camera (mode " + select_mode_name(mode) +
+            "): the selection is the camera (selected_camera=" + (now.selected_camera ? "true" : "false") +
+            ", selected_bone=" + std::to_string(now.selected_bone) + ", selected_bones=[" +
+            std::to_string(now.selected_bones.size()) +
+            " bone(s)]) - the camera is one per"
+            " scene, it is not a bone of any model and not a member of the model pool, so the bone group, the"
+            " controller and the morph group are all empty while it is the selection; nothing was written";
+        return finish(std::move(outcome));
     }
-    return note_refusal("select_row", action,
-                        "select_row: the row '" + asked +
-                            "' is the camera row and the session's selection holds a bone or the model, so there"
-                            " is nothing in it for the camera and the selection is unchanged; nothing was done");
+    }
 }
 
 }

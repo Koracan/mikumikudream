@@ -537,6 +537,25 @@ void print_navigation_evidence(mmdm::gui::MainWindow &window, std::size_t index,
                 state.undo_depth, state.undo_cursor, named_digest.empty() ? "-" : named_digest.c_str());
 }
 
+//  相机图形那一条：这一帧画不画、选中没有、注视点落在哪个像素、圆点画多大，以及属性面板那一页读到的
+//  五个数（面板的读法：角度换成度、距离换成正的）。画它、点它、读它读的是同两条事实。
+void print_camera_evidence(mmdm::gui::MainWindow &window, std::size_t index) {
+    const mmdm::session::AppCameraGizmo gizmo = window.session().camera_gizmo(window.the_viewport_site());
+    const mmdm::session::AppCameraFraming framing = window.session().camera_framing();
+    const mmdm::gui::PropertiesPanel *panel = window.properties();
+    mmdm::gui::PropertiesPanel::LiveFields live;
+    if (panel != nullptr)
+        live = panel->live_fields();
+    std::printf("[CAMERA] window op %zu selected=%d has_camera=%d drawn=%d frame=%d source=%s look_at=(%s) "
+                "angle=(%s) distance=%s fov=%s perspective=%d pixel=(%s) radius=%s has_error=%d\n",
+                index, gizmo.selected ? 1 : 0, live.has_camera ? 1 : 0, gizmo.drawn ? 1 : 0, gizmo.frame,
+                gizmo.camera_source.empty() ? "-" : gizmo.camera_source.c_str(), vector3_text(framing.look_at).c_str(),
+                vector3_text(framing.angle).c_str(), number_text(framing.distance).c_str(),
+                number_text(framing.fov_degrees).c_str(), framing.perspective ? 1 : 0,
+                (number_text(gizmo.pixel.x) + "," + number_text(gizmo.pixel.y)).c_str(),
+                number_text(gizmo.radius).c_str(), gizmo.ok ? 0 : 1);
+}
+
 void print_bone_pixel_evidence(mmdm::gui::MainWindow &window, std::size_t index,
                                const mmdm::session::AppOutcome &outcome) {
     const mmdm::session::GizmoSession::BonePixelProjection &p = outcome.bone_pixel;
@@ -855,6 +874,7 @@ StepReport print_the_facts_of_one_step(mmdm::gui::MainWindow &window, std::size_
     print_pixels_evidence(window, index, outcome);
     print_navigation_evidence(window, index, outcome, nav_before);
     print_bone_pixel_evidence(window, index, outcome);
+    print_camera_evidence(window, index);
     if (window.viewport() != nullptr &&
         window.viewport()->view_navigation_events().delivery_failures > nav_before.delivery_failures) {
         std::fprintf(stderr, "[FAIL] window op %d %s: %s\n", static_cast<int>(index), label.c_str(),

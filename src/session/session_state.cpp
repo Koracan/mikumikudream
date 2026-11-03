@@ -117,6 +117,8 @@ std::string cell_value(const SessionCellDecl &decl, const SessionState &state, c
     }
     case SessionCell::SelectedMorph:
         return json::quote(cells.selected_morph);
+    case SessionCell::SelectedCamera:
+        return flag(cells.selected_camera);
     case SessionCell::Bones:
         return json::integer(cells.bones);
     case SessionCell::Changes:
@@ -264,6 +266,7 @@ const std::vector<SessionCellDecl> &session_state_cells() {
         {SessionCell::SelectedBones, "selected_bones", SessionCellWhen::WithTheSession},
         {SessionCell::SelectedMorphs, "selected_morphs", SessionCellWhen::WithTheSession},
         {SessionCell::SelectedMorph, "selected_morph", SessionCellWhen::WithTheSession},
+        {SessionCell::SelectedCamera, "selected_camera", SessionCellWhen::WithTheSession},
         {SessionCell::Bones, "bones", SessionCellWhen::WithTheSession},
         {SessionCell::Changes, "changes", SessionCellWhen::WithTheSession},
         {SessionCell::FromProject, "from_project", SessionCellWhen::WithTheSession},

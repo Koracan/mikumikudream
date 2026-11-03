@@ -30,6 +30,10 @@ constexpr float kSelectedColour[3] = {237.0f / 255.0f, 20.0f / 255.0f, 91.0f / 2
 constexpr float kSelectedLineColour[3] = {255.0f / 255.0f, 50.0f / 255.0f, 50.0f / 255.0f};
 constexpr float kIkColour[3] = {255.0f / 255.0f, 155.0f / 255.0f, 0.0f / 255.0f};
 
+//   相机图形的两档：选中是橙，未选中偏暗。视锥的线与注视点那个圆点读的是同一对。
+constexpr float kCameraSelectedColour[3] = {255.0f / 255.0f, 155.0f / 255.0f, 0.0f / 255.0f};
+constexpr float kCameraPlainColour[3] = {90.0f / 255.0f, 90.0f / 255.0f, 120.0f / 255.0f};
+
 //   骨两档：能平移的骨是方，不能平移的是圆；两者都在屏幕平面上，所以形状本身就是那个多边形。
 //   中间那块的记号另有一档：资产写下了固定轴的骨画一个叉，没写的画那块实心（session/selection.cpp 填这一位，
 //   画它的仍是同一处）。控制器自成一档（菱形：转了 45 度的方）。画出来的那一处（gpu_render/render_core.cpp）
@@ -75,6 +79,14 @@ struct BoneOverlayBoneFacts {
     bool ik_link = false;
 };
 
+//   相机图形里那个圆点：屏幕常数大小（与标记同一处声明），画在场景相机的注视点上。它住在这一层，
+//   因为这一层就是"屏幕常数、画在最上面"的那一层；视锥不是它的一部分（视锥是世界里的线段，带深度）。
+struct BoneOverlayCameraGaze {
+    bool drawn = false;
+    bool selected = false;
+    Vec3 look_at;
+};
+
 //   一层的事实：每根骨的那几格，加上整组的一份（哪几根标成选中、主选中是哪一根）与本拍自己数出来的那几格。
 struct BoneOverlayFacts {
     std::vector<BoneOverlayBoneFacts> bones;
@@ -84,6 +96,8 @@ struct BoneOverlayFacts {
     std::vector<int> selected;
     //   选中的那一个控制器（名字；空 = 没有控制器被选中）。
     std::string selected_controller;
+    //   场景相机的注视点圆点（drawn=false = 这一帧不画它）。
+    BoneOverlayCameraGaze gaze;
     int main = -1;
     int drawn = 0;
     int filtered = 0;

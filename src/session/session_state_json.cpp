@@ -33,6 +33,7 @@ std::string session_state_json(const AppSession &session, const std::string &sur
     cells.selected_bones = state.selected_bones;
     cells.selected_morphs = state.selected_morphs;
     cells.selected_morph = state.selected_morph;
+    cells.selected_camera = state.selected_camera;
     cells.bones = static_cast<long long>(state.bones);
     cells.changes = state.changes;
     cells.from_project = state.from_project;

@@ -46,7 +46,18 @@ std::string MainWindow::live_widgets_json() const {
                    json::quote("value") + ":" + json::number(live.values[k].second) + "," + json::quote("enabled") +
                    ":" + (open ? "true" : "false") + "}";
         }
-        out += "]}";
+        //   相机那一页也是这一面板的一格：它在 properties 里面，不另立一个顶层格。
+        out += "]," + json::quote("camera") + ":{" + json::quote("has_camera") + ":" +
+               (live.has_camera ? "true" : "false") + "," + json::quote("line") + ":" + json::quote(live.camera_line) +
+               "," + json::quote("perspective") + ":" + (live.camera_perspective ? "true" : "false") + "," +
+               json::quote("values") + ":[";
+        for (std::size_t k = 0; k < live.camera_values.size(); ++k) {
+            if (k != 0)
+                out += ",";
+            out += "{" + json::quote("component") + ":" + json::quote(live.camera_values[k].first) + "," +
+                   json::quote("value") + ":" + json::number(live.camera_values[k].second) + "}";
+        }
+        out += "]}}";
     }
     out += "," + json::quote("help") + ":{";
     {

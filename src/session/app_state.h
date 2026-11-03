@@ -43,6 +43,8 @@ struct AppState {
     //   整组选中的形态（身份 = 形态的名字，按点击顺序，最后一个就是主选中）：与骨那一对同形。
     std::vector<std::string> selected_morphs;
     std::string selected_morph;
+    //   选择此刻站在场景相机上（一份场景一台）：选中它时骨那一组是空的，它也不在骨、形态与控制器任何一组里。
+    bool selected_camera = false;
     //   同一组的形态下标（窗口那一侧的行身份读它；不进机读状态）。
     std::vector<int> selected_morph_indices;
     std::size_t bones = 0;
@@ -86,6 +88,7 @@ struct AppStateStamp {
     std::size_t gizmo_model = 0;
     std::vector<BoneIndex> selected_bones;
     std::vector<std::string> selected_morphs;
+    bool selected_camera = false;
     std::string preview;
     std::string render_device;
     std::string project_path;
@@ -99,8 +102,8 @@ struct AppStateStamp {
                world_results_stale == other.world_results_stale && undo_depth == other.undo_depth &&
                undo_cursor == other.undo_cursor && gizmo_has_session == other.gizmo_has_session &&
                gizmo_model == other.gizmo_model && selected_bones == other.selected_bones &&
-               selected_morphs == other.selected_morphs && preview == other.preview &&
-               render_device == other.render_device && project_path == other.project_path;
+               selected_morphs == other.selected_morphs && selected_camera == other.selected_camera &&
+               preview == other.preview && render_device == other.render_device && project_path == other.project_path;
     }
 };
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/scene.h"
+#include "cpu_render/renderer.h"
 #include "eval/camera.h"
 #include "session/editor_camera.h"
 
@@ -24,6 +25,30 @@ SceneCamera view_camera_at(const std::vector<CameraKeyframe> &keys, const std::s
                            const EditorCamera &editor);
 
 std::string scene_camera_matrix_sha256(const CameraParameters &camera, float aspect);
+
+//   相机图形：眼点处张开的那一只视锥。四个角落在注视点那一平面上，于是它就是这台相机自己的取景
+//   （真尺寸、带深度的那一族世界线段）；注视点那个圆点不在这里，它是一种屏幕常数大小的图形。
+struct CameraGizmoFacts {
+    bool drawn = false;
+    bool selected = false;
+    Vec3 eye;
+    Vec3 look_at;
+    Vec3 corners[4];
+};
+
+CameraGizmoFacts camera_gizmo_of(const CameraParameters &camera, float aspect, bool selected);
+
+//   相机图形画不画：它只在你看得见它的时候画，而看得见它的前提是视口那一台不是你正看着的那一台自己。
+//   视口用的是编辑器相机（鼠标一拨它就启用）时你站在外面，才有"它在哪里、朝哪边"可看；视口就是场景相机
+//   自己时你在它里面，画出来的只是贴着画面边的一圈，也没有一个像素可点。
+bool the_camera_gizmo_is_drawn(const EditorCamera &editor);
+
+//   世界线那一族的身份：网格与坐标轴只读显示声明那两个开关，相机图形读它自己那一份（眼点、注视点、
+//   四个角与它的两档颜色）。哪一半变了，那一条线就要重画；没变就留着上一拍那一份。
+std::size_t world_line_identity_of(const cpu_render::DisplayOptions &display, const CameraGizmoFacts &gizmo);
+
+//   视锥的那八条线段：眼点到四个角，四个角围成的那一圈。画它的两处（窗口与离屏）读同一份几何。
+std::vector<cpu_render::LineSegment> camera_frustum_lines(const CameraGizmoFacts &gizmo);
 
 }
 }

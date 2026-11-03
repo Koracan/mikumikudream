@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+class QCheckBox;
 class QDoubleSpinBox;
 class QLabel;
 class QWidget;
@@ -54,6 +55,12 @@ class PropertiesPanel : public QObject {
         bool has_morph = false;
         std::string morph;
         double morph_weight = 0.0;
+        //   相机那一页：选中场景相机时它显示这一帧的取景（注视点三点、角度三点换成度、距离换成正的、视场角），
+        //   外加透视那一格。换算只在这里做一次，数据层仍是弧度与负距离。
+        bool has_camera = false;
+        std::string camera_line;
+        std::vector<std::pair<std::string, double>> camera_values;
+        bool camera_perspective = true;
         std::string problem;
     };
     LiveFields live_fields() const;
@@ -94,13 +101,17 @@ class PropertiesPanel : public QObject {
     bool parse(const std::string &component, const std::string &text, double *value, std::string *problem) const;
     void build_fields(QWidget *body);
     void build_morph_field(QWidget *body);
+    void build_camera_fields(QWidget *body);
 
     QWidget *body_ = nullptr;
     QLabel *state_label_ = nullptr;
     QLabel *pose_label_ = nullptr;
     QLabel *problem_label_ = nullptr;
     QLabel *morph_label_ = nullptr;
+    QLabel *camera_label_ = nullptr;
+    QCheckBox *camera_perspective_ = nullptr;
     std::string shown_morph_;
+    bool shown_camera_ = false;
     std::map<std::string, QDoubleSpinBox *> fields_;
     std::map<std::string, std::string> typed_;
     std::map<std::string, double> shown_;

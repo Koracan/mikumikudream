@@ -57,6 +57,8 @@ enum class SessionCell {
     //   整组选中的形态（身份 = 形态的名字）：与骨那一对同形，单值那一格是它的最后一条，也就是主选中。
     SelectedMorphs,
     SelectedMorph,
+    //   选择此刻站在场景相机上：与骨那三格同一个选择，选中它时骨那一组是空的。
+    SelectedCamera,
     Bones,
     Changes,
     FromProject,
@@ -155,6 +157,7 @@ struct SessionStateCells {
     std::vector<std::string> selected_bones;
     std::vector<std::string> selected_morphs;
     std::string selected_morph;
+    bool selected_camera = false;
     long long bones = 0;
     //   这一份状态算过几次：改一次长一格、读一次不动，读者靠它认出手里那一份过期了没有。
     long long changes = 0;

@@ -532,11 +532,12 @@ AppOutcome AppSession::select_model(std::size_t model, const std::string &action
 
 AppOutcome AppSession::pick(float px, float py, ViewportSite site, const std::string &action) {
     AppOutcome outcome = begin("pick", action);
-    if (session_ == nullptr || session_->scene().models.empty()) {
+    if (session_ == nullptr) {
         outcome.status = "refused";
         outcome.message =
             "viewport pick (" + number_text(px) + ", " + number_text(py) +
-            "): this scene holds no model - picking wants the bone world positions a model's skeleton puts in the evaluator's hands";
+            "): there is no session yet - a pick reads the scene camera's gaze dot and the bone positions of the"
+            " evaluated skeleton";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -559,6 +560,20 @@ AppOutcome AppSession::pick(float px, float py, ViewportSite site, const std::st
                                                 : std::string("(no marker holds this pixel)")) +
                                  ", t=" + number_text(result.t) + ", marker reach " + number_text(result.marker_reach) +
                                  " px, pixel distance " + number_text(result.pixel_distance) + " px";
+    if (result.picked_camera) {
+        const AppState now = state();
+        outcome.ok = true;
+        outcome.status = "ok";
+        outcome.message =
+            "viewport pick (" + number_text(px) + ", " + number_text(py) +
+            "): the scene camera's gaze dot holds this pixel (its centre is (" + number_text(result.gaze_centre.x) +
+            ", " + number_text(result.gaze_centre.y) + "), it is drawn and picked with a radius of " +
+            number_text(result.gaze_radius) + " px, and this pixel is " + number_text(result.pixel_distance) +
+            " px from that centre) => the selection is the scene camera (selected_camera=" +
+            (now.selected_camera ? "true" : "false") + ", selected_bone=" + std::to_string(now.selected_bone) +
+            ", the bone group holds " + std::to_string(now.selected_bones.size()) + " bone(s))";
+        return finish(std::move(outcome));
+    }
     if (!result.picked) {
         outcome.ok = true;
         outcome.status = "ok";

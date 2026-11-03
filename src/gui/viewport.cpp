@@ -64,11 +64,6 @@ session::GizmoHandle rotate_handle_of(char axis) {
     return session::GizmoHandle::RotateX;
 }
 
-//   世界线那一族的身份：网格与坐标轴只随显示声明那两个开关变，别的什么都不动这一族。
-std::size_t the_world_line_identity(const cpu_render::DisplayOptions &display) {
-    return (display.grid ? 1u : 0u) | (display.axes ? 2u : 0u);
-}
-
 RenderCoreWire wire_between(float from_x, float from_y, float to_x, float to_y, const float *colour) {
     RenderCoreWire wire;
     wire.from = vec3(from_x, from_y, 0.0f);
@@ -263,11 +258,11 @@ RenderCoreFrame Viewport::render_core_frame() {
         frame.instances.push_back(instance);
     }
     //   世界线那一族的身份（显示声明）：核心按它决定那一条线要不要重建。
-    frame.world_line_identity = the_world_line_identity(display_);
+    frame.world_line_identity = session::world_line_identity_of(display_, scene_.camera_gizmo);
     //   这一批的身份：核心按身份决定顶点流重传还是命中。
     frame.batch_identity = scene_.identity;
     //   网格与坐标轴就是 cpu 渲染器读的那一份线段几何（同一个生成处），这里只是把它交给核心。
-    for (const cpu_render::LineSegment &segment : cpu_render::overlay_segments(display_)) {
+    const auto add_a_world_wire = [&frame](const cpu_render::LineSegment &segment) {
         RenderCoreWire wire;
         wire.from = segment.from;
         wire.to = segment.to;
@@ -275,7 +270,12 @@ RenderCoreFrame Viewport::render_core_frame() {
         wire.colour[1] = segment.colour[1];
         wire.colour[2] = segment.colour[2];
         frame.in_the_world.push_back(wire);
-    }
+    };
+    for (const cpu_render::LineSegment &segment : cpu_render::overlay_segments(display_))
+        add_a_world_wire(segment);
+    //   相机图形的那只视锥：与离屏那一帧读同一个生成处，于是两处的线是同一条。
+    for (const cpu_render::LineSegment &segment : session::camera_frustum_lines(scene_.camera_gizmo))
+        add_a_world_wire(segment);
     const float to_device_pixels = width() > 0 && frame.pixels.width() > 0
                                        ? static_cast<float>(frame.pixels.width()) / static_cast<float>(width())
                                        : 1.0f;

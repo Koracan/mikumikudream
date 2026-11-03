@@ -122,6 +122,11 @@ struct GizmoOpResult {
     float t = -1.0f;
     float pixel_distance = 0.0f;
     float marker_reach = 0.0f;
+    //   这一下命中落在场景相机的注视点圆点上：圆的圆心、它画多大、光标离圆心多远（与标记同一处尺寸声明）。
+    bool picked_camera = false;
+    Vec2 gaze_centre;
+    float gaze_radius = 0.0f;
+    bool gaze_inside = false;
     std::size_t candidates = 0;
     std::size_t hits = 0;
     std::vector<PickCandidate> pick_detail;
@@ -222,12 +227,15 @@ struct GizmoSelection {
     std::string controller;
     //   一组选中的形态（名字即身份，按点击顺序）：最后一个就是主选中，与骨那一组同形。
     std::vector<std::string> morphs;
-    bool empty() const { return bones.empty() && controller.empty() && morphs.empty(); }
+    //   场景相机：一份场景一台，不是模型的骨，也不是模型池的成员。它进选择时骨那三组都清空。
+    bool camera = false;
+    bool empty() const { return bones.empty() && controller.empty() && morphs.empty() && !camera; }
     BoneIndex main() const { return bones.empty() ? -1 : bones.back(); }
     std::string main_morph() const { return morphs.empty() ? std::string() : morphs.back(); }
     void apply(BoneIndex bone, SelectMode mode);
     void apply_controller(const std::string &name, SelectMode mode);
     void apply_morph(const std::string &name, SelectMode mode);
+    void apply_camera(SelectMode mode);
 };
 
 struct GizmoDragSpec {
@@ -414,6 +422,8 @@ class GizmoSession {
     void select_controller(const std::string &name, SelectMode mode);
     //   结构视图里点一行形态：选中的是这一组形态（名字即身份），骨与控制器那一格不再兼任。
     void select_morph(const std::string &name, SelectMode mode);
+    //   结构视图里点镜头那一行：选中的是场景相机自己（骨、控制器与形态都不再兼任）。
+    void select_camera(SelectMode mode);
     std::string selected_bone_name() const;
     const GizmoTransform &transform() const { return transform_; }
     //   当前模型就是选择里那一格：它的下标只从这里读，越界由读者点名拒绝，不读成 0。

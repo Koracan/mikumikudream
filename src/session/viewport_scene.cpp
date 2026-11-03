@@ -202,6 +202,18 @@ void fill_camera(ViewportScene *scene, const SceneCamera &scene_camera, float as
     scene->matrices = camera_view_projection(scene->camera, aspect);
 }
 
+//   相机图形那两半：视锥与世界里的线段读这一格，注视点那个圆点在这一层的事实里（同一处尺寸声明）。
+void fill_the_camera_gizmo(ViewportScene *scene, const CameraParameters &scene_camera, bool selected, bool drawn) {
+    scene->camera_gizmo = camera_gizmo_of(scene_camera, scene->aspect, selected);
+    if (!drawn)
+        scene->camera_gizmo.drawn = false;
+    BoneOverlayCameraGaze gaze;
+    gaze.drawn = scene->camera_gizmo.drawn;
+    gaze.selected = selected;
+    gaze.look_at = scene_camera.look_at;
+    scene->bone_overlay.gaze = gaze;
+}
+
 //   骨骼叠加层的事实与它自己那一句读数：两条装配路（文件那一路与会话那一路）都从这一处填，
 //   于是画出来的形状、颜色与"画了几根"永远出自装配的那一份骨架。
 void fill_the_bone_overlay(ViewportScene *scene, std::size_t model_index, const ModelInstance &model,
@@ -636,6 +648,8 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
                               results[request.bones_model], static_cast<FrameIndex>(request.frame), GestureOverride{},
                               std::vector<int>(), std::string(), -1);
     }
+    //   这条数据路径没有编辑器相机：它的视口就是这台相机自己，于是相机图形不画（你在它里面）。
+    fill_the_camera_gizmo(&scene, scene_camera.camera, false, false);
 
     scene.identity = identity_of(scene, "data-path", 0, 0).text();
 
@@ -811,6 +825,9 @@ bool the_same_bone_overlay(const BoneOverlayFacts &a, const BoneOverlayFacts &b)
         a.filtered != b.filtered || a.circles != b.circles || a.squares != b.squares || a.crosses != b.crosses ||
         a.diamonds != b.diamonds || a.solids != b.solids || a.cone_lines != b.cone_lines || a.ik_fills != b.ik_fills ||
         a.ik_bones != b.ik_bones || a.ik_links != b.ik_links || a.bones.size() != b.bones.size())
+        return false;
+    if (a.gaze.drawn != b.gaze.drawn || a.gaze.selected != b.gaze.selected || a.gaze.look_at.x != b.gaze.look_at.x ||
+        a.gaze.look_at.y != b.gaze.look_at.y || a.gaze.look_at.z != b.gaze.look_at.z)
         return false;
     for (std::size_t at = 0; at < a.controllers.size(); at++) {
         if (a.controllers[at].name != b.controllers[at].name ||
@@ -989,6 +1006,8 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
                               static_cast<FrameIndex>(request.frame), session.gesture_override(),
                               request.selected_bones, request.selected_controller, request.main_bone);
     }
+    fill_the_camera_gizmo(&scene, session.scene_camera_only(static_cast<FrameIndex>(request.frame)).camera,
+                          request.camera_selected, the_camera_gizmo_is_drawn(session.editor_camera()));
     if (!camera.from_track) {
         scene.log.push_back(
             "[WARN] viewport: this motion has NOT ONE camera key, so the viewport uses the VMD camera KEY DEFAULTS"

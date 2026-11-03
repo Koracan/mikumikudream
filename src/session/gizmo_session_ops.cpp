@@ -42,13 +42,48 @@ GizmoOpResult GizmoSession::press(float px, float py, ViewportSite site, SelectM
     }
 
     result.ray = ray;
+    const CameraParameters camera = camera_view().camera;
+    //   相机图形那个圆点先判：它画不画与它点不点得中读的是同一处（视口不是你正看着的那一台相机）。
+    const Vec3 scene_look_at = timeline().scene_camera_only(static_cast<FrameIndex>(request_.frame)).camera.look_at;
+    const CameraGazePick gaze = pick_the_camera_gaze(camera, scene_look_at, site_.width, site_.height, px, py);
+    const bool gizmo_drawn = the_camera_gizmo_is_drawn(timeline().editor_camera());
+    result.gaze_centre = gaze.centre;
+    result.gaze_radius = gaze.radius;
+    result.gaze_inside = gaze.inside && gizmo_drawn;
+    if (result.gaze_inside) {
+        if (drag_armed_) {
+            result.ok = false;
+            result.error = "[FAIL] gizmo: pixel (" + float_text(px) + ", " + float_text(py) +
+                           ") is on the scene camera's gaze dot (radius " + float_text(gaze.radius) +
+                           " px) and this call armed a grab: a grab moves a bone or a controller, and the scene"
+                           " camera is neither; nothing was grabbed";
+            return result;
+        }
+        selection_.apply_camera(mode);
+        result.ok = true;
+        result.picked = true;
+        result.picked_camera = true;
+        result.source = "camera-gaze";
+        result.pixel_distance = gaze.pixel_distance;
+        result.marker_reach = gaze.radius;
+        return result;
+    }
+    if (timeline().scene().models.empty()) {
+        //   场景里一份模型都没有：视口里没有可点的标记，于是这一下落在空白处（相机那个圆点已经在上头判过了）。
+        if (mode != SelectMode::Add) {
+            selection_.bones.clear();
+            selection_.controller.clear();
+            selection_.camera = false;
+        }
+        result.ok = true;
+        return result;
+    }
     const ModelInstance *model = the_model();
     const ModelEvaluation *eval = the_model_pose(timeline().evaluator().results());
     if (model == nullptr || eval == nullptr) {
         result.error = model_out_of_range_text();
         return result;
     }
-    const CameraParameters camera = camera_view().camera;
     const PickResult pick = pick_bone(model_index(), *model, *eval, camera, site_.width, site_.height, px, py,
                                       static_cast<FrameIndex>(request_.frame), timeline().gesture_override());
     result.candidates = pick.pickable_count;
@@ -75,6 +110,7 @@ GizmoOpResult GizmoSession::press(float px, float py, ViewportSite site, SelectM
         //   点空白取消选择；Ctrl 那一次按空什么都不改（凑到一半按丢了不该把整组丢掉）。
         selection_.bones.clear();
         selection_.controller.clear();
+        selection_.camera = false;
     }
     result.ok = true;
     if (!drag_armed_)
@@ -483,6 +519,11 @@ GizmoOpResult GizmoSession::begin_modal(GizmoHandleMode mode, const GizmoDragSpe
         result.error =
             "[FAIL] gizmo: no bone is selected yet - a grab writes the pose of the bone that is selected (click one"
             " first; the handles are drawn over it)";
+        return result;
+    }
+    if (selection_.camera && selection_.bones.empty() && selection_.controller.empty()) {
+        result.error = "[FAIL] gizmo: the selection is the scene camera, which is not a bone and not a controller:"
+                       " a grab writes the pose of a bone, so this gesture has no subject here; nothing was grabbed";
         return result;
     }
     if (!selection_.controller.empty()) {
