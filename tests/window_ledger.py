@@ -562,6 +562,13 @@ WINDOW_COLD_START_BUDGETS = {
         " each is a different answer about the same one line: a fresh install with no preference file,"
         " the preference file saying off, a value the file does not recognize, and the command line switch"
         " --no-port"),
+    "test_387_the_outline_switches_the_model": (1, "the outline as an editing surface: ONE offscreen launch"
+        " carries the whole string (two models opened, the project saved first so the unsaved marker starts clean,"
+        " a click on the other model's bone, the later model's model row, clearing the selection, and the"
+        " cross-model add / remove refusals), because every arm is a step of the same live session's history and"
+        " the two readings that have to agree - the structure view's own row selection and the session's state"
+        " answer - exist together only in a process that built that widget. Every counter-proof is arithmetic over"
+        " that one run's readings doctored in memory and starts no window"),
     "test_386_the_beat_owns_the_picture": (2, "the beat against the screen: TWO real-display launches and no two"
         " of them can share one. The first window is one session's own history read in four spans (the world"
         " walking in the real-time preview, the cursor walked by the same clock, the export preview standing"
@@ -1013,6 +1020,13 @@ WINDOW_HOST_REASONS = {
     "test_92_the_preference_switch": "[window-run] the preference switch is judged on the window"
         " program's own command line and its own report line (a fresh install / the file saying off / a"
         " value it does not recognize / --no-port) - a host with no window prints none of that",
+    "test_387_the_outline_switches_the_model": "[window-run] what it judges is that window's own structure"
+        " view against the session behind it: which row the widget has selected and draws as selected after a"
+        " click on another model's bone or on a model row, whether that row is the one the session's state answer"
+        " stands on (both readings exist together only where the widget is attached), and the session's own undo"
+        " depth / unsaved marker around those clicks. A host with no window has no tree to click and no selection"
+        " to read, so neither half of 'the two readings agree' exists there. Every counter-proof is arithmetic"
+        " over that one run's readings doctored in memory and starts no window",
     "test_386_the_beat_owns_the_picture": "[window-run] what it judges is a window's own clock, the picture"
         " handed to a viewport widget and the frames that reach a screen (and do not reach one while the"
         " window is hidden): a host with no window has none of those, and the two numbers the beat is read"

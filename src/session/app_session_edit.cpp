@@ -489,7 +489,19 @@ AppOutcome AppSession::select_bone(int index, SelectMode mode, const std::string
     return select_index(index, mode, "select_bone", action, std::string(), model);
 }
 
-AppOutcome AppSession::select_model(const std::string &action) {
+void AppSession::stand_on_the_model(std::size_t model) {
+    const bool moved = current_model().index != model;
+    if (moved)
+        gizmo_.stand_on_the_model(model);
+    else
+        gizmo_.clear_selection();
+    if (!moved || session_ == nullptr)
+        return;
+    //   换模型只跟着它自己那一份的派生量走：派生一张约束图会写进工程文件，于是会亮未存盘，而换人不算编辑。
+    session_->follow_the_current_model(model);
+}
+
+AppOutcome AppSession::select_model(std::size_t model, const std::string &action) {
     AppOutcome outcome = begin("select_model", action);
     if (session_ == nullptr || session_->scene().models.empty()) {
         outcome.status = "refused";
@@ -497,13 +509,24 @@ AppOutcome AppSession::select_model(const std::string &action) {
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    gizmo_.clear_selection();
+    if (model >= session_->scene().models.size()) {
+        outcome.status = "refused";
+        outcome.message = "select model: refusing: model " + std::to_string(model) +
+                          " is not in this scene (it holds " + std::to_string(session_->scene().models.size()) +
+                          " model instance(s)); nothing was done";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    stand_on_the_model(model);
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message =
-        "the MODEL (not a bone) was selected: the bone selection is cleared (selected_bone=-1, selected_bones=[]) -"
-        " the model row of the structure view is the model itself; the viewport and the structure view look at that"
-        " one state";
+        "the MODEL (not a bone) was selected: model " + std::to_string(model) + " (" +
+        model_identity_text(session_->scene().models[model].identity) +
+        ") is the current model and the bone"
+        " selection is cleared (selected_bone=-1, selected_bones=[]) - the model row of the structure view is the"
+        " model itself, and the viewport and the structure view look at that one state; switching is not an edit,"
+        " so nothing was written and the undo stack did not move";
     return finish(std::move(outcome));
 }
 

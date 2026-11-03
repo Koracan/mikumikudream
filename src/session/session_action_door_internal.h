@@ -42,7 +42,7 @@ struct SessionLibraryDoor {
     static AppOutcome pick(AppSession &session, float px, float py, ViewportSite site) {
         return session.pick(px, py, site);
     }
-    static AppOutcome select_model(AppSession &session) { return session.select_model(); }
+    static AppOutcome select_model(AppSession &session) { return session.select_model(session.current_model().index); }
     static AppOutcome delete_model(AppSession &session, const ModelAddress &model) {
         return session.delete_model(model);
     }

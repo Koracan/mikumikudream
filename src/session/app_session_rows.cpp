@@ -72,18 +72,25 @@ AppOutcome AppSession::select_row(const std::string &row, SelectMode mode, const
     }
     const RowKind kind = found->identity.kind;
     const CurrentModel standing = current_model();
-    if (standing.present && found->identity.model != static_cast<int>(standing.index) &&
-        (kind == RowKind::Bone || kind == RowKind::Ik || kind == RowKind::Morph || kind == RowKind::Controller)) {
-        return note_refusal("select_row", action,
-                            "select_row: refusing: the row '" + asked + "' belongs to model " +
-                                std::to_string(found->identity.model) + " and the selection stands on model " +
-                                std::to_string(standing.index) +
-                                " (the row model lists every model's rows; the selection is one model's);"
-                                " nothing was done");
+    const bool a_model_object =
+        kind == RowKind::Bone || kind == RowKind::Ik || kind == RowKind::Morph || kind == RowKind::Controller;
+    const int row_model = found->identity.model;
+    if (a_model_object && standing.present && row_model != static_cast<int>(standing.index)) {
+        if (mode != SelectMode::Replace) {
+            return note_refusal("select_row", action,
+                                "select_row: refusing: the row '" + asked + "' belongs to model " +
+                                    std::to_string(row_model) + " and the selection stands on model " +
+                                    std::to_string(standing.index) +
+                                    ": Ctrl (add) and Shift (extend) across models are refused because the"
+                                    " selection is one model's; neither the selection nor the current model moved;"
+                                    " nothing was done");
+        }
+        //   普通点击落在别的模型的一行上：先把当前模型换成那一份，再选中这一行。
+        stand_on_the_model(static_cast<std::size_t>(row_model));
     }
     switch (kind) {
     case RowKind::Model:
-        return select_model(action);
+        return select_model(static_cast<std::size_t>(row_model), action);
     case RowKind::Bone:
     case RowKind::Ik:
         return select_bone(found->identity.index, mode, action);

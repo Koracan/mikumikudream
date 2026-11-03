@@ -429,6 +429,14 @@ void StructureView::notify_a_click(QTreeWidgetItem *current, QTreeWidgetItem *pr
 }
 
 void StructureView::notify_a_range(QTreeWidgetItem *current, QTreeWidgetItem *previous) {
+    session::RowIdentity current_row;
+    session::RowIdentity anchor_row;
+    if (session::parse_row_identity(identity_of(current), &current_row) &&
+        session::parse_row_identity(identity_of(previous), &anchor_row) && current_row.model != anchor_row.model) {
+        //   跨模型的连选整条被拒绝：只把点中的那一行交出去，会话点名理由，中间那几根一根都不加。
+        notify(identity_of(current), session::SelectMode::Add);
+        return;
+    }
     const std::vector<QTreeWidgetItem *> items = all_items();
     int anchor = -1;
     int target = -1;
