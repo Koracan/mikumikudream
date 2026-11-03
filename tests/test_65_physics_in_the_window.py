@@ -162,12 +162,17 @@ def script_export(path):
 
 
 def work(name):
+    """这一跑的 scratch 落点：名字里带上进程号。
+
+    同一个模块会被另一条判据在同一棵树里再跑一遍（test_80 的控制臂就是这样跑本模块的），两次跑共用一个
+    文件名时，后来的那一次会先删掉前一次写出来的字节 —— 判据读到的就不是自己那一跑写的那一份。"""
+    folder, _, leaf = name.rpartition("/")
     os.makedirs(TMP, exist_ok=True)
-    path = os.path.join(TMP, name)
+    path = os.path.join(TMP, folder, "%d-%s" % (os.getpid(), leaf))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     if os.path.isfile(path):
         os.remove(path)
-    return TMP + "/" + name
+    return path
 
 
 def sha256_of(relative):
