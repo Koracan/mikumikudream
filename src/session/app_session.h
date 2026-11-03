@@ -561,10 +561,11 @@ class AppSession : public mmdm::Session {
     AppPose pose_if_computed();
     //   选中的那一条形态在这一帧的权重（同一个形状：没算过就答 ok=false，不去推世界）。
     AppMorphWeight morph_weight() const;
-    //   现在这一张画面：装配一次并留在会话里。常驻拍那一拍与手给的"要这一帧的画面"走这一条 —— 它们不是一次
-    //   会话调用，不该读到上一次调用留下的那一张。像素那一对随调用来（它不住在会话上）。
+    //   现在这一张画面：装配一次、留在会话里，并且记成"手里这一张" —— 这一条是交接那一路（常驻拍那一拍与
+    //   手给的"要这一帧的画面"），它交出去的就是刚装出来的那一张。像素那一对随调用来（它不住在会话上）。
     const AppViewport &assemble_the_view(ViewportSite site);
     //   这一次调用的那一张画面：一次调用只装一次，装过之后谁来问都是同一张，于是"一次调用恰好一幅"是结构。
+    //   它为答案装配，控件没有收到这一张，所以它不动"手里这一张"那一格记账。
     const AppViewport &the_view_of_this_call(ViewportSite site);
     //   会话此刻手里那一张画面（探针与答案的那几格读它，装不装由上面两条决定）。
     const AppViewport &the_view() const { return cache_.view; }
@@ -602,6 +603,10 @@ class AppSession : public mmdm::Session {
 
   private:
     friend struct SessionLibraryDoor;
+    //   装配那一格：把这一对像素照着会话此刻那一版装进手里那一格。它不问这一张有没有人收到 —— 记账在交接那一处。
+    const AppViewport &assemble_the_scene(ViewportSite site);
+    //   "手里那一张"的记账：这一张就要交给控件了，版本在交接这一刻记（读数为了答案装的那一张不算）。
+    void note_the_picture_is_in_hand();
     AppOutcome new_project(const std::string &action = std::string());
     AppOutcome add_model(const std::string &path, const std::string &action = std::string());
     //   重排：把身份是 identity 的那一份挪到第 to 位（顺序是编辑数据：一次手势一条记录，可撤销、进工程文件）。

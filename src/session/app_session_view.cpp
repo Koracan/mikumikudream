@@ -110,7 +110,7 @@ void AppSession::hand_the_batch_in(ViewportScene batch) {
     has_handed_batch_ = true;
 }
 
-const AppViewport &AppSession::assemble_the_view(ViewportSite site) {
+const AppViewport &AppSession::assemble_the_scene(ViewportSite site) {
     AppViewport &held = cache_.view;
     held = AppViewport();
     held.width = site.width;
@@ -152,16 +152,30 @@ const AppViewport &AppSession::assemble_the_view(ViewportSite site) {
         return cache_.view;
     }
     held.ok = true;
-    //   这一张是照哪一版装出来的：常驻拍下一次问"手里这一张还是不是会话此刻那一张"读的就是它。
-    picture_version_ = the_picture_version(held.scene.aspect);
+    return cache_.view;
+}
+
+void AppSession::note_the_picture_is_in_hand() {
+    //   这一张就要交给控件了：常驻拍下一次问"手里这一张还是不是会话此刻那一张"读的就是它。装配本身
+    //   （一条读数为了它的答案装的那一张）还没有人收到，那一张不算在手里。
+    if (!cache_.view.ok || has_handed_batch_)
+        return;
+    picture_version_ = the_picture_version(cache_.view.scene.aspect);
     the_picture_version_is_held_ = true;
+}
+
+const AppViewport &AppSession::assemble_the_view(ViewportSite site) {
+    assemble_the_scene(site);
+    note_the_picture_is_in_hand();
     return cache_.view;
 }
 
 const AppViewport &AppSession::the_view_of_this_call(ViewportSite site) {
     if (OperatorDoor::instance().the_one_of_this_call_is_taken())
         return cache_.view;
-    return assemble_the_view(site);
+    //   一条读数为了它的答案装的那一张不是控件手里那一张：它不改那一格记账 —— 改了，下一拍的闸就判
+    //   "手里已经是这一版"而整拍跳过交接，画面永远停在读数装的这一张之前。
+    return assemble_the_scene(site);
 }
 
 AppAppearance AppSession::appearance(ViewportSite site) {

@@ -26,16 +26,19 @@ mmdm_viewport 控件，把一次按键真的发给它。[GIZMO] 行报的是那�
    一是脚本那一面 —— 按下与拖动两步之后视口手里还是同一批、装配出来的摘要也没有第二份，而紧接着点名的
    那一条 flush 换了一批，控件拿着它，且它站的姿态就是这次拖动留下的那一份（同一条读数把骨骼像素挪了
    20 像素）；
-   二是真事件那一面（第八条）—— 七次事件一步都没取画面，器械在事件全部交完之后**经口**点名一条 flush
-   （与脚本里写一条 mmdm.invoke_operator("flush") 同一个入口，不是背着谁踢一拍），那一条有自己的
-   [STEP] / [VIEWPORT] / [PIXELS] 行，换批换到的是这些输入留下的那一份（指针又拖了一格，骨骼像素又挪
-   了一格）。
+   二是真事件那一面（第八条）—— 那七次事件之后控件手里那一张就是这些输入留下的那一版（事件开始时它
+   手里那一张是脚本那条 flush 交下去的），器械在事件全部交完之后**经口**点名一条 flush（与脚本里写一条
+   mmdm.invoke_operator("flush") 同一个入口，不是背着谁踢一拍），那一条有自己的
+   [STEP] / [VIEWPORT] / [PIXELS] 行，控件手里那一批不是这些输入之前那一批，而它装的姿态就是这些输入
+   留下的那一份（指针又拖了一格，骨骼像素又挪了一格）。输入自己不取画面这一句在这里判不了：探针那一行
+   只印控件手里那一批（换它只有交接一条路），而常驻拍那一口钟在探针自己跑事件循环时照走。
    反证在同一个判据里：把读数里的这几格改一处（一次输入变成两条调用、走错算子、相位错了、拖动那一步
-   自己取了画面、flush 什么都没取、flush 取的是另一个姿态、某一次事件换了批），同一个判定函数必须叫。
+   自己取了画面、flush 什么都没交、flush 取的是另一个姿态、事件开始时控件手里是空的、flush 交的字节还是
+   这些输入之前那一版），同一个判定函数必须叫。
 
 射程：这条绿说的是"窗口里那条指针路与键盘路接上了会话，点手柄 / 回车 / G / R / Esc 都真的走状态机，
-写进去的是编辑数据；手按的每一步都是那几条输入算子的一次调用；这些输入一条拍都不踢，画面由点名 flush
-的那一处取，取到的是这些输入留下的结果"。它不判拖拽过程里
+写进去的是编辑数据；手按的每一步都是那几条输入算子的一次调用；这些输入一条拍都不踢，画面由常驻拍那一口钟
+或点名 flush 的那一处取，交到控件手里的是这些输入留下的结果"。它不判拖拽过程里
 每一拍的上传账（那是 test_192 的射程，真窗口上每格一条上传记录），不判空格那类开关，也不判候选姿态的
 清空口（test_201 的射程）。
 
@@ -45,10 +48,10 @@ mmdm_viewport 控件，把一次按键真的发给它。[GIZMO] 行报的是那�
 * 视口把一条拖拽里的移动自己做完、不交出去 ⇒ 第七条红：那个 move 那一步 "became 0 operator call(s)"。
 * 拖动那一格交出去但落点不动（gizmo_->move 收到的是 0,0）⇒ 第七条红："the picture does not follow the
   drag"（调用是有的，画面没跟着走）。
-* 把器械在事件之后点名的那条 flush 注释掉 ⇒ 第八条红："the flush the instrument named handed over the batch the
-  widget already held"，并且那一步的骨骼像素读数没了。
-* 把器械点名的那两步挪到事件**之前** ⇒ 第八条红：同一条（画面停在事件之前那一批），另外那一次的骨骼像素
-  还因为选择已被空处按下清掉而具名拒绝。
+* 把器械在事件之后点名的那条 flush 注释掉 ⇒ 第八条红：它点名的那两步不印了，那一跑的骨骼像素读数缺一条，
+  判词就点名缺的那一条（"one of the two bone pixel readings ... is missing or refused"，这句话在判据里，不在产品里）。
+* 把器械点名的那两步挪到事件**之前** ⇒ 这一跑的行号整体错位：探针按脚本长度给那两步编号，判据取不到它们，
+  第八条红在"这一跑没有那一步的读数"上（另外那一次的骨骼像素还因为选择已被空处按下清掉而具名拒绝）。
 """
 import os
 import re
@@ -312,12 +315,14 @@ def pointer_ops(px, py):
     return ops, at
 
 
-def the_events_take_no_picture_problems(at, views, handed, bone_pixels):
-    """那七次真事件一步都没取画面；器械之后经口点名的那一条 flush 换批，且它装的姿态就是这次拖动的结果。
+def the_events_leave_their_picture_in_the_widget(at, views, handed, bone_pixels):
+    """那七次真事件之后，控件手里那一张就是这些输入留下的那一版；器械之后经口点名的那一条 flush 之后仍在手里。
 
-    三件事：一是七次真事件每一行手里还是同一批（没有哪一次输入换了画面）；二是那一条 flush 换了一批、控件
-    拿着它、它有自己的内容摘要；三是它装的姿态就是这些输入留下的那一份 —— 指针又拖了一格，于是同一条读数
-    把骨骼像素又挪了一格（脚本那一格的那 20 像素由 drag_picture_problems 判）。
+    这一条判不了"某一次输入自己装配了一张"：探针在每一次真事件那一行只印控件手里那一批（scene / uploads），
+    装配而没有交接在那一行上是看不见的（它换 scene 只有交接一条路），而常驻拍那一口钟在探针自己跑事件循环
+    时照走 —— 它换批是它的本事，不是输入取画面。判得住的是三件事：一是七次事件开始时控件手里有一张（脚本里
+    那一条 flush 交下去的）；二是器械点名的那条 flush 之后控件手里的就是它装的这一批，而这一批不是事件之前
+    那一批；三是它装的姿态就是这些输入留下的那一份 —— 指针又拖了一格，同一条读数把骨骼像素又挪了一格。
     """
     problems = []
     for name in ("empty", "picture_after_the_events", "bone_pixel_after", "bone_pixel_after_the_events"):
@@ -326,22 +331,19 @@ def the_events_take_no_picture_problems(at, views, handed, bone_pixels):
     if problems:
         return problems
     held = handed[0]["scene"]
-    for index in range(1, HANDLED_BY_HAND):
-        if handed[index]["scene"] != held:
-            problems.append("the real pointer event %r left the widget holding %s while the event before it left %s:"
-                            " that input took a picture of its own, and the picture is the one somebody names"
-                            % (handed[index]["sent"], handed[index]["scene"], held))
+    if held == "-":
+        problems.append("the seven real pointer events started with the widget holding nothing: the flush before"
+                        " them handed no batch over, so 'the picture those inputs left' has nothing to be read in")
     picture = views[at["picture_after_the_events"]]
-    if picture["scene_upload"] == held:
-        problems.append("the flush the instrument named handed over the batch the widget already held (%s): the"
-                        " picture did not follow those inputs" % (held,))
+    if picture["scene_upload"] == "-":
+        problems.append("after the flush the instrument named, the widget holds no picture at all")
     if picture["scene_upload"] != picture["conclusion_upload"]:
         problems.append("after that flush the widget holds %s while the batch that was assembled is %s: the widget"
                         " does not hold what that call took"
                         % (picture["scene_upload"], picture["conclusion_upload"]))
     if picture["conclusion_batch_sha256"] in ("-", views[at["empty"]]["conclusion_batch_sha256"]):
-        problems.append("that flush carries no content digest of its own (%s, against %s before it): it took no"
-                        " picture of those inputs"
+        problems.append("the batch those inputs left carries no content digest of its own (%s, against %s before"
+                        " them): it took no picture of those inputs"
                         % (picture["conclusion_batch_sha256"], views[at["empty"]]["conclusion_batch_sha256"]))
     before, after = bone_pixels.get(at["bone_pixel_after"]), bone_pixels.get(at["bone_pixel_after_the_events"])
     if before is None or after is None or before["ok"] != "1" or after["ok"] != "1":
@@ -487,16 +489,16 @@ class TheViewportTakesThePointerAndTheKeys(unittest.TestCase):
                          % (confirmed[:12], clicked["digest"][:12]))
         print("[t160] E: the left click inside the modal drag left the digest at %s" % clicked["digest"][:12])
 
-    def test_F_a_real_press_a_drag_and_a_release_are_one_call_each_and_take_no_picture(self):
-        """真鼠标那一路：每一次按下 / 拖动 / 松开都是那几条输入算子里的恰好一条调用，而一条画面都不取。
+    def test_F_a_real_press_a_drag_and_a_release_are_one_call_each(self):
+        """真鼠标那一路：每一次按下 / 拖动 / 松开都是那几条输入算子里的恰好一条调用。
 
         探针把七次真实指针事件（骨头上按下、再按一次抓手柄、拖一格、松开，中间键上按下 / 转一格 / 松开）
         交给视口控件：它一个算子名字都不点，只按下与松开。口上的监听者对每一次都说 calls=1，且那一条调用的
         名字与相位就是这一步该走的那一条（左键那几步是手柄那一路，中间键那三步是导航那一路）。
 
-        被推翻的那一句是"拖动把画面带出来了"：这七步之后视口手里那一批还是脚本那一条 flush 交给它的
-        那一批、上传账一条也没多。要画面的人点名 flush，那一次换的是什么、换到的是哪一份姿态，由
-        drag_picture_problems 在同一次跑里判（拖动那一步自己不换批，flush 那一步换的才是这次拖动的结果）。
+        画面那一半由 drag_picture_problems 在脚本那几步上判（拖动那一步自己不换批，点名 flush 那一步换的才是
+        这次拖动的结果）；真事件之后画面落在哪儿由第八条判。这一条不判"输入取没取画面"：探针那一行只印控件
+        手里那一批，装配而没有交接在那一行上是看不见的（换 scene 只有交接一条路）。
         """
         run = pointer_run()
         self.assertEqual(run["proc"].returncode, 0, run["blob"][-6000:])
@@ -512,18 +514,23 @@ class TheViewportTakesThePointerAndTheKeys(unittest.TestCase):
                  run["views"][at["move_picture"]]["scene_upload"],
                  run["views"][at["move_picture"]]["conclusion_batch_sha256"][:12]))
 
-    def test_H_the_real_events_take_no_picture_and_the_instrument_names_the_one_that_does(self):
-        """真事件这一路：七次输入一步都没取画面，画面是器械之后经口点名的那一条 flush 取的。
+    def test_H_the_events_leave_their_picture_in_the_widget(self):
+        """真事件这一路：那七次输入之后，控件手里那一张就是这些输入留下的那一版；器械之后经口点名的那一条
+        flush 之后它仍在手里。
 
         器械点名也算点名 —— 那一条走的是口上唯一那一处（与脚本里写一条 mmdm.invoke_operator("flush") 同一个
-        入口），并印它自己那一行的 [STEP] / [VIEWPORT] / [PIXELS]；器械不替谁踢拍。判三件事：七次真事件每一行
-        手里还是同一批；那一条 flush 换了一批、控件拿着它、它有自己那一批的内容摘要；而它装的姿态就是这些输入
-        留下的那一份（指针又拖了一格，同一条读数里骨骼像素又挪了一格）。
+        入口），并印它自己那一行的 [STEP] / [VIEWPORT] / [PIXELS]；器械不替谁踢拍。判三件事：七次事件开始时控件
+        手里有一张；那一条 flush 之后控件拿着的就是它装的这一批，而这一批不是事件之前那一批（这些输入真的动了
+        世界）；它装的姿态就是这些输入留下的那一份（指针又拖了一格，同一条读数里骨骼像素又挪了一格）。
+
+        它判不了"某一次输入自己装配了一张"：探针在真事件那一行只印控件手里那一批（换它只有交接一条路），装配而
+        没有交接在那里看不见；而常驻拍那一口钟在探针自己跑事件循环时照走 —— 相机或姿态一动它就换批，那是它的
+        本事，不是输入取了画面。把"两次事件之间控件手里那一批变了"当"这次输入取了画面"，判的就成了钟响没响。
         """
         run = pointer_run()
         self.assertEqual(run["proc"].returncode, 0, run["blob"][-6000:])
         at = run["at"]
-        problems = the_events_take_no_picture_problems(at, run["views"], run["pointers"], run["bone_pixels"])
+        problems = the_events_leave_their_picture_in_the_widget(at, run["views"], run["pointers"], run["bone_pixels"])
         self.assertEqual(problems, [], "\n".join(problems) + "\n" + run["blob"][-4000:])
         picture = run["views"][at["picture_after_the_events"]]
         print("[t160] H: the seven real events left the widget holding %s; the flush the instrument named (op #%d) took"
@@ -558,13 +565,18 @@ class TheViewportTakesThePointerAndTheKeys(unittest.TestCase):
         flush_took_another_pose = dict(run["bone_pixels"])
         flush_took_another_pose[at["bone_pixel_after"]] = dict(run["bone_pixels"][at["bone_pixel_after"]],
                                                                px=run["bone_pixels"][at["bone_pixel"]]["px"])
-        #   某一次真事件自己换了一张画面（事件那一面的那三格）。
-        an_event_took_the_picture = dict(correct)
-        an_event_took_the_picture[dragged] = dict(correct[dragged], scene="frame:0/start:0/elsewhere")
-        #   器械点名的那条 flush 什么都没取：手里还是事件留下的那一批。
+        #   那七次事件开始时控件手里什么都没有：交接那一半根本没发生。
+        no_picture_before_the_events = dict(correct)
+        no_picture_before_the_events[0] = dict(correct[0], scene="-")
+        #   器械点名的那条 flush 什么都没交：控件手里仍是事件留下的那一批。
         the_named_flush_took_nothing = dict(run["views"])
         the_named_flush_took_nothing[at["picture_after_the_events"]] = dict(
             run["views"][at["picture_after_the_events"]], scene_upload=correct[0]["scene"])
+        #   它交的字节还是这些输入之前那一版（控件手里是新的身份、内容却是旧的）。
+        the_named_flush_took_the_old_batch = dict(run["views"])
+        the_named_flush_took_the_old_batch[at["picture_after_the_events"]] = dict(
+            run["views"][at["picture_after_the_events"]],
+            conclusion_batch_sha256=run["views"][at["empty"]]["conclusion_batch_sha256"])
         #   器械点名的那条 flush 取的是这些输入之前的那一份姿态：骨骼像素一步都没挪。
         the_named_flush_took_an_old_pose = dict(run["bone_pixels"])
         the_named_flush_took_an_old_pose[at["bone_pixel_after_the_events"]] = dict(
@@ -574,18 +586,21 @@ class TheViewportTakesThePointerAndTheKeys(unittest.TestCase):
                 ("event that became two calls", two_calls, run["views"], run["bone_pixels"]),
                 ("event that went to the other operator", wrong_operator, run["views"], run["bone_pixels"]),
                 ("event whose phase is the one of the press", wrong_phase, run["views"], run["bone_pixels"]),
-                ("event that took a picture of its own", an_event_took_the_picture, run["views"], run["bone_pixels"]),
+                ("events that started with no picture in the widget", no_picture_before_the_events, run["views"],
+                 run["bone_pixels"]),
                 ("drag whose own call took the picture", correct, took_the_picture, run["bone_pixels"]),
                 ("flush that took nothing", correct, flush_took_nothing, run["bone_pixels"]),
                 ("flush that took another pose", correct, run["views"], flush_took_another_pose),
                 ("the flush the instrument named that took nothing", correct, the_named_flush_took_nothing,
                  run["bone_pixels"]),
+                ("the flush the instrument named that took the batch from before those inputs", correct,
+                 the_named_flush_took_the_old_batch, run["bone_pixels"]),
                 ("the flush the instrument named that took an old pose", correct, run["views"],
                  the_named_flush_took_an_old_pose)):
             with self.subTest(doctored=label):
                 def judged(the_handed, the_views, the_bones):
                     return (pointer_problems(the_handed) or drag_picture_problems(at, the_views, the_bones)
-                            or the_events_take_no_picture_problems(at, the_views, the_handed, the_bones))
+                            or the_events_leave_their_picture_in_the_widget(at, the_views, the_handed, the_bones))
                 self.assertEqual(judged(correct, run["views"], run["bone_pixels"]), [],
                                  "the control arm is red to begin with")
                 self.assertTrue(judged(doctored, views, bones),
