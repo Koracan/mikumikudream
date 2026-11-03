@@ -15,8 +15,10 @@ namespace session {
 using namespace mmdm::session::gizmo_session_detail;
 
 bool GizmoSession::the_camera_is_the_write_target(const std::string &named_bone) const {
-    return named_bone.empty() && selection_.camera && selection_.bones.empty() && selection_.controller.empty() &&
-           selection_.morphs.empty();
+    if (!named_bone.empty() || !selection_.bones.empty() || !selection_.controller.empty() ||
+        !selection_.morphs.empty())
+        return false;
+    return selection_.camera || timeline().the_view_is_attached();
 }
 
 CameraParameters GizmoSession::the_framing_now() const {

@@ -60,6 +60,7 @@ ACTIONS = {
     "mmdm_action_view_viewport": ("mmdm_menu_view", "toggle_panel", 0),
     "mmdm_action_view_timeline": ("mmdm_menu_view", "toggle_panel", 0),
     "mmdm_action_view_panels": ("mmdm_menu_view", "toggle_panel", 0),
+    "mmdm_action_view_attach": ("mmdm_menu_view", "attach_view", 0),
     "mmdm_action_view_physics": ("mmdm_menu_view", "toggle_physics", 0),
     "mmdm_action_view_gizmo": ("mmdm_menu_view", "render_display", 0),
     "mmdm_action_view_grid": ("mmdm_menu_view", "render_display", 0),
@@ -133,6 +134,10 @@ VIEWPORT = re.compile(
     r"^\[VIEWPORT\] window op (?P<index>\d+) .*?conclusion_frame=(?P<conclusion_frame>-?\d+) "
     r"conclusion_upload=(?P<conclusion_upload>\S+) conclusion_batch_sha256=(?P<conclusion_batch_sha256>\S+) ")
 ACTION_COUNT = re.compile(r"^\[OK\] gui window probe: actions=(?P<actions>\d+) ops=(?P<ops>\d+)",
+                          re.MULTILINE)
+#   视口自己说它是不是附着着场景相机：菜单那一行的勾选态读的就是这一格，判"读的是会话"时两个读数要对上
+#   （菜单那一行是窗口自己抄的 [MENU]，这一格是视口装配时印的 [NAV]，两边不共享同一份抄写）。
+NAV_ATTACHED = re.compile(r"^\[NAV\] window op \d+ has_session=[01] active=[01] attached=(?P<attached>[01]) ",
                           re.MULTILINE)
 
 
@@ -395,7 +400,17 @@ class TheMenuIsOneReadableTableTest(unittest.TestCase):
         last = steps(self.proc)[-1]
         #   这一串把每个显示开关各点一次：手柄 / 网格 / 坐标轴开在缺省上，点完是关；骨骼叠加层缺省关，
         #   点完是开 —— 于是最后一次点击之后勾着的除了实时预览，还有它。
-        want = {"mmdm_action_view_preview_real_time", "mmdm_action_view_bones"}
+        #   这一串还把"附着视角"点了一次：点完那一格说视口附着在场景相机上，那一行就勾着 —— 而那一格
+        #   由视口自己印在 [NAV] 的 attached= 那一处，于是这一行勾不勾不是本文件说了算。
+        attached = NAV_ATTACHED.findall(self.blob or "")
+        self.assertTrue(attached, "the run printed no [NAV] line with an attached cell: %s" % self.blob)
+        self.assertEqual(attached[-1], "1",
+                         "the trigger-all string clicks the attach row once, so the viewport must say it is"
+                         " attached: %s" % self.blob)
+        self.assertEqual(self.after["mmdm_action_view_attach"]["checked"], attached[-1],
+                         "the attach row's tick and the cell the viewport reports have to agree: %s"
+                         % self.after["mmdm_action_view_attach"]["raw"])
+        want = {"mmdm_action_view_preview_real_time", "mmdm_action_view_bones", "mmdm_action_view_attach"}
         if last["state_fields"]["physics"] == "on":
             want.add("mmdm_action_view_physics")
         checked = {name for name, row in self.after.items() if row["checked"] == "1"}

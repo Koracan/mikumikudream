@@ -40,6 +40,7 @@ extern const SessionDeclImpl kSetRenderDeviceRow;
 extern const SessionDeclImpl kResetPhysicsRow;
 extern const SessionDeclImpl kTogglePhysicsRow;
 extern const SessionDeclImpl kMoveViewRow;
+extern const SessionDeclImpl kAttachViewRow;
 extern const SessionDeclImpl kTogglePanelRow;
 extern const SessionDeclImpl kRenderDisplayRow;
 extern const SessionDeclImpl kSelectRowRow;

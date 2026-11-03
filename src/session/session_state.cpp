@@ -119,6 +119,8 @@ std::string cell_value(const SessionCellDecl &decl, const SessionState &state, c
         return json::quote(cells.selected_morph);
     case SessionCell::SelectedCamera:
         return flag(cells.selected_camera);
+    case SessionCell::ViewAttached:
+        return flag(cells.view_attached);
     case SessionCell::Bones:
         return json::integer(cells.bones);
     case SessionCell::Changes:
@@ -185,6 +187,8 @@ std::string cell_value(const SessionCellDecl &decl, const SessionState &state, c
         return json::quote(state.appearance->identity);
     case SessionCell::UploadBatchSha256:
         return json::quote(state.appearance->batch_sha256);
+    case SessionCell::UploadCameraMatrixSha256:
+        return json::quote(state.appearance->camera_matrix_sha256);
     case SessionCell::UploadFrame:
         return json::integer(state.appearance->frame);
     case SessionCell::UploadVertices:
@@ -267,6 +271,7 @@ const std::vector<SessionCellDecl> &session_state_cells() {
         {SessionCell::SelectedMorphs, "selected_morphs", SessionCellWhen::WithTheSession},
         {SessionCell::SelectedMorph, "selected_morph", SessionCellWhen::WithTheSession},
         {SessionCell::SelectedCamera, "selected_camera", SessionCellWhen::WithTheSession},
+        {SessionCell::ViewAttached, "view_attached", SessionCellWhen::WithTheSession},
         {SessionCell::Bones, "bones", SessionCellWhen::WithTheSession},
         {SessionCell::Changes, "changes", SessionCellWhen::WithTheSession},
         {SessionCell::FromProject, "from_project", SessionCellWhen::WithTheSession},
@@ -293,6 +298,7 @@ const std::vector<SessionCellDecl> &session_state_cells() {
         {SessionCell::EvidenceCameraKeys, "evidence_camera_keys", SessionCellWhen::WhenEvidenceIsNamed},
         {SessionCell::UploadIdentity, "upload_identity", SessionCellWhen::WhenAppearanceIsNamed},
         {SessionCell::UploadBatchSha256, "upload_batch_sha256", SessionCellWhen::WhenAppearanceIsNamed},
+        {SessionCell::UploadCameraMatrixSha256, "upload_camera_matrix_sha256", SessionCellWhen::WhenAppearanceIsNamed},
         {SessionCell::UploadFrame, "upload_frame", SessionCellWhen::WhenAppearanceIsNamed},
         {SessionCell::UploadVertices, "upload_vertices", SessionCellWhen::WhenAppearanceIsNamed},
         {SessionCell::UploadIndices, "upload_indices", SessionCellWhen::WhenAppearanceIsNamed},

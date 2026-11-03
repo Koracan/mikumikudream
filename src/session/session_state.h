@@ -59,6 +59,10 @@ enum class SessionCell {
     SelectedMorph,
     //   选择此刻站在场景相机上：与骨那三格同一个选择，选中它时骨那一组是空的。
     SelectedCamera,
+    //   视角附着那一格：视口用的是场景相机这一帧的取景（View 菜单那一行读同一格）。
+    ViewAttached,
+    //   手里那张画面是按哪一台相机装的（与装配自己那一行报的是同一个摘要）。
+    UploadCameraMatrixSha256,
     Bones,
     Changes,
     FromProject,
@@ -158,6 +162,7 @@ struct SessionStateCells {
     std::vector<std::string> selected_morphs;
     std::string selected_morph;
     bool selected_camera = false;
+    bool view_attached = false;
     long long bones = 0;
     //   这一份状态算过几次：改一次长一格、读一次不动，读者靠它认出手里那一份过期了没有。
     long long changes = 0;
@@ -195,6 +200,7 @@ struct SessionEvidence {
 struct SessionAppearance {
     std::string identity;
     std::string batch_sha256;
+    std::string camera_matrix_sha256;
     long long frame = 0;
     long long vertices = 0;
     long long indices = 0;

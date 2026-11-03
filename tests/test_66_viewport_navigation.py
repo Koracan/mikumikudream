@@ -61,6 +61,7 @@ STEP = re.compile(
     r"upload_error=(?P<upload_error>.*?) message=(?P<message>.*)$")
 NAV = re.compile(
     r"^\[NAV\] window op (?P<index>[0-9]+) has_session=(?P<has_session>[01]) active=(?P<active>[01]) "
+    r"attached=(?P<attached>[01]) "
     r"source=(?P<source>[^ ]+) scene_source=(?P<scene_source>[^ ]+) frame=(?P<frame>-?[0-9]+) "
     r"pivot=\((?P<pivot>[^)]*)\) yaw=(?P<yaw>\S+) pitch=(?P<pitch>\S+) distance=(?P<distance>\S+) "
     r"gesture=(?P<gesture>[^ ]+) phase=(?P<phase>[^ ]+) button=(?P<button>[^ ]+) dx=(?P<dx>\S+) "

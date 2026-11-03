@@ -23,6 +23,17 @@ SceneCamera scene_camera_at(const std::vector<CameraKeyframe> &keys, const std::
 
 std::string scene_camera_matrix_sha256(const CameraParameters &camera, float aspect);
 
+//   视角附着着的时候那三格鼠标手势写的就是这台相机：它们改的是 MMD 相机自己的参数，不是"看的方式"那一台
+//   的（yaw, pitch, roll）。因此没有夹取，也不会在俯仰越过四分之一圈时掉到另一条欧拉分支上。
+//   平移改注视点，推拉改距离，轨道只改角度（眼绕自己的注视点转）；视场角与透视不给手势。
+struct SceneCameraPan {
+    CameraParameters camera;
+    float world_per_pixel = 0.0f;
+};
+CameraParameters scene_camera_orbit(const CameraParameters &camera, float dx, float dy);
+SceneCameraPan scene_camera_pan(const CameraParameters &camera, float dx, float dy, int height);
+CameraParameters scene_camera_zoom(const CameraParameters &camera, int steps);
+
 //   相机图形：眼点处张开的那一只视锥。四个角落在注视点那一平面上，于是它就是这台相机自己的取景
 //   （真尺寸、带深度的那一族世界线段）；注视点那个圆点不在这里，它是一种屏幕常数大小的图形。
 struct CameraGizmoFacts {
@@ -37,8 +48,8 @@ CameraGizmoFacts camera_gizmo_of(const CameraParameters &camera, float aspect, b
 
 //   相机图形画不画：它只在你看得见它的时候画，而看得见它的前提是视口那一台不是你正看着的那一台自己。
 //   视口用的是编辑器相机（鼠标一拨它就启用）时你站在外面，才有"它在哪里、朝哪边"可看；视口就是场景相机
-//   自己时你在它里面，画出来的只是贴着画面边的一圈，也没有一个像素可点。
-bool the_camera_gizmo_is_drawn(const EditorCamera &editor);
+//   自己时（视角附着着它是其中一种）你在它里面，画出来的只是贴着画面边的一圈，也没有一个像素可点。
+bool the_camera_gizmo_is_drawn(const EditorCamera &editor, bool view_attached);
 
 //   世界线那一族的身份：网格与坐标轴只读显示声明那两个开关，相机图形读它自己那一份（眼点、注视点、
 //   四个角与它的两档颜色）。哪一半变了，那一条线就要重画；没变就留着上一拍那一份。

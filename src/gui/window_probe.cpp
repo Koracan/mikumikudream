@@ -514,13 +514,13 @@ void print_navigation_evidence(mmdm::gui::MainWindow &window, std::size_t index,
                                           ? viewport->scene().camera_matrix_sha256
                                           : std::string();
     const mmdm::session::AppView &step = outcome.view_nav;
-    std::printf("[NAV] window op %zu has_session=%d active=%d source=%s scene_source=%s frame=%d "
+    std::printf("[NAV] window op %zu has_session=%d active=%d attached=%d source=%s scene_source=%s frame=%d "
                 "pivot=(%s) yaw=%s pitch=%s distance=%s "
                 "gesture=%s phase=%s button=%s dx=%s dy=%s steps=%d clamped=%d clamp=%s "
                 "assembly=%s picking=%s scene=%s cameras_matched=%d upload=%s widget_camera=%s "
                 "nav_events=%d handled=%d fell_through=%d delivery_failures=%d "
                 "undo_depth=%zu undo_cursor=%zu digest=%s\n",
-                index, view.has_session ? 1 : 0, view.editor_camera ? 1 : 0,
+                index, view.has_session ? 1 : 0, view.editor_camera ? 1 : 0, view.view_attached ? 1 : 0,
                 view.camera_source.empty() ? "-" : view.camera_source.c_str(),
                 view.scene_camera_source.empty() ? "-" : view.scene_camera_source.c_str(), view.frame,
                 vector3_text(view.pivot).c_str(), number_text(view.yaw).c_str(), number_text(view.pitch).c_str(),

@@ -131,6 +131,7 @@ struct AppView {
 struct AppViewCamera {
     bool has_session = false;
     bool editor_camera = false;
+    bool view_attached = false;
     std::string camera_source;
     std::string scene_camera_source;
     int frame = -1;
@@ -554,6 +555,8 @@ class AppSession : public mmdm::Session {
                               const std::string &preview, ViewportSite site, AppDigest *reading,
                               const std::string &action = std::string());
     AppViewCamera view_camera(ViewportSite site) const;
+    //   视角附着这一格（会话持有、算子可读写、不进撤销栈、不进工程文件）：View 菜单与状态读数读它。
+    bool view_attached() const;
     void set_profile(const std::string &name);
     const std::string &profile_choice() const { return profile_choice_; }
     const std::string &preview_cell() const { return preview_; }
@@ -714,7 +717,15 @@ class AppSession : public mmdm::Session {
     AppOutcome orbit_view(float dx, float dy, ViewportSite site, const std::string &action = std::string());
     AppOutcome pan_view(float dx, float dy, ViewportSite site, const std::string &action = std::string());
     AppOutcome zoom_view(int steps, ViewportSite site, const std::string &action = std::string());
+    //   三格手势的唯一落点：视口那条指针路与 move_view 都从这里进，"此刻在看哪台相机"只在这处分派。
+    AppOutcome apply_the_view_gesture(AppOutcome outcome, EditorCameraGesture gesture, float dx, float dy, int steps,
+                                      ViewportSite site, const std::string &phase, const std::string &button);
+    //   附着时那一路：手势写场景相机，持候选，夹取不生效；回车才落键。
+    AppOutcome hold_the_scene_camera(AppOutcome outcome, EditorCameraGesture gesture, float dx, float dy, int steps,
+                                     ViewportSite site);
     AppOutcome toggle_panel(AppPanel panel, const std::string &action = std::string());
+    //   视角附着那一格：named=false 时翻一下，named 时按 wanted 落定（on / off 两扇门读的是同一格）。
+    AppOutcome attach_view(bool wanted, bool named, const std::string &action = std::string());
     AppOutcome render_display(const cpu_render::DisplayOptions &wanted, bool bones,
                               const std::string &action = std::string());
 

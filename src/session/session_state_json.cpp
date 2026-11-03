@@ -34,6 +34,7 @@ std::string session_state_json(const AppSession &session, const std::string &sur
     cells.selected_morphs = state.selected_morphs;
     cells.selected_morph = state.selected_morph;
     cells.selected_camera = state.selected_camera;
+    cells.view_attached = state.view_attached;
     cells.bones = static_cast<long long>(state.bones);
     cells.changes = state.changes;
     cells.from_project = state.from_project;
@@ -70,6 +71,7 @@ std::string session_state_json(const AppSession &session, const std::string &sur
     if (appearance != nullptr) {
         named_appearance.identity = appearance->identity;
         named_appearance.batch_sha256 = appearance->batch_sha256;
+        named_appearance.camera_matrix_sha256 = appearance->camera_matrix_sha256;
         named_appearance.frame = appearance->frame;
         named_appearance.vertices = static_cast<long long>(appearance->vertices);
         named_appearance.indices = static_cast<long long>(appearance->indices);

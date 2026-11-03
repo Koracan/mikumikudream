@@ -176,6 +176,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     project_record_end_ = 0;
     editor_camera_ = EditorCamera{};
     editor_camera_.active = false;
+    view_attached_ = false;
     end_pinned_ = request.end_pinned;
     meta_.start_frame = request.start_frame;
     meta_.frame_cache = request.frame_cache;
@@ -953,13 +954,33 @@ bool TimelineSession::switch_profile(const std::string &profile, std::string *er
 }
 
 SceneCamera TimelineSession::camera_at(FrameIndex frame) const {
-    if (!editor_camera_.active)
+    if (view_attached_ || !editor_camera_.active)
         return scene_camera_only(frame);
     SceneCamera out;
     out.camera = editor_camera_parameters(editor_camera_, frame);
     out.from_track = false;
     out.source = "editor-camera";
     return out;
+}
+
+//   附着与取消附着各只改这一格与"关掉时交给编辑器相机的那一份取景"：取消附着把这一刻的取景
+//   （候选也在内）原样种进编辑器相机，于是画面不跳，下一次拨鼠标从这一处接着走；候选随之丢掉，
+//   一个字节都不写。
+bool TimelineSession::attach_the_view(bool attached) {
+    if (attached == view_attached_)
+        return false;
+    view_attached_ = attached;
+    if (attached)
+        return true;
+    const FrameIndex frame = static_cast<FrameIndex>(display_frame_ >= 0 ? display_frame_ : meta_.start_frame);
+    EditorCamera editor = editor_camera_from(scene_camera_only(frame).camera);
+    editor.active = true;
+    editor_camera_ = editor;
+    if (gesture_.camera.held) {
+        gesture_.camera = GestureOverrideCamera{};
+        put_the_gesture(gesture_);
+    }
+    return true;
 }
 
 std::string TimelineSession::camera_matrix_sha256(FrameIndex frame, float aspect) const {
