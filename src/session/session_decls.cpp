@@ -413,7 +413,8 @@ const std::vector<SessionDecl> &session_decls() {
          session::kPickRow},
         {"select_model",
          {},
-         "select the model itself (no bone)",
+         "select the model itself (no bone): the bone items are cleared and the current model stays where it is"
+         " (cancelling a selection never changes the model you stand on)",
          SessionDeclKind::Action,
          /*readonly=*/false,
          true,

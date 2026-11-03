@@ -1359,7 +1359,11 @@ std::string GizmoSession::selected_bone_name() const {
     return model->skeleton().bones[static_cast<std::size_t>(bone)].name;
 }
 
-void GizmoSession::clear_selection() { selection_ = GizmoSelection{}; }
+void GizmoSession::clear_selection() {
+    const std::size_t model = selection_.model;
+    selection_ = GizmoSelection{};
+    selection_.model = model;
+}
 
 void GizmoSession::stand_on_the_model(std::size_t model) {
     selection_ = GizmoSelection{};

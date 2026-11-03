@@ -630,7 +630,10 @@ class AppSession : public mmdm::Session {
     AppOutcome select_bone(int index, SelectMode mode = SelectMode::Replace, const std::string &action = std::string(),
                            const ModelAddress &model = ModelAddress());
     AppOutcome pick(float px, float py, ViewportSite site, const std::string &action = std::string());
-    AppOutcome select_model(const std::string &action = std::string());
+    //   点模型行：站到那一份上（选择清空、当前模型换成它），不动编辑数据。
+    AppOutcome select_model(std::size_t model, const std::string &action = std::string());
+    //   换当前模型的那一处：选择清空，游标那一侧的派生量跟着落到那一份上（不进撤销栈、不写编辑数据）。
+    void stand_on_the_model(std::size_t model);
     //   没点名（或 None）：落在当前模型那一格上；点了一个名字就落在它上面（认不出与越界按名拒绝，不读成末位）。
     AppOutcome delete_model(const ModelAddress &model, const std::string &action = std::string());
     AppOutcome build_ik_graph(bool force, const ModelAddress &model = ModelAddress(),
