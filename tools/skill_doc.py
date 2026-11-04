@@ -73,7 +73,8 @@ SKILL_REFERENCE = "./" + api_doc.API_DOC_NAME
 #: 骨架（两节，顺序 = 散文源里的顺序 = 渲染出来的那份 SKILL 里的顺序）：名字与顺序钉在这里，"这一
 #: 份 SKILL 有两节、一节不少一节不多、顺序就是这样"这句话才由判据说得出来（散文源给出顺序，这里的
 #: 这一份给出"就是这几节"）。判据是 prose_forms.skeleton_problems（三份散文源同一处实现）。
-SKILL_SECTIONS = ("## How to call it", "## Where the interfaces are written down")
+SKILL_SECTIONS = ("## How to call it", "## The picture and the window stand on their own beat",
+                   "## Where the interfaces are written down")
 
 #: frontmatter：harness 的目录里显示的就是这两格。
 SKILL_FRONTMATTER = "---"

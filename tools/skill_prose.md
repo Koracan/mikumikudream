@@ -30,6 +30,23 @@ The exit codes are the whole story on the terminal: the answer was ok, the answe
 
 What holds that session is not always a window: the person may have the window open, or a host with no window may be holding the session and listening on the same port, and either way it is the same port and the same two requests a client talks to. So a script written for one kind of host runs on the other one; only the picture needs a window.
 
+## The picture and the window stand on their own beat
+
+The world is refreshed by a beat of its own, not by the write this script just made: the frame a script draws,
+photographs or reads is the one the last beat published, so a picture asked for twice in a row inside one script
+can be the same picture twice. Ask `{{operator:flush}}` for the frame as it is now - it pumps one beat and lets it
+be drawn - and ask for the picture after that. Its answer carries the beat's own cells: whether it is dirty, how
+many frames it has handed over, which batch it still holds. So "it has not caught up yet" is a value the script
+reads, not a timeout it waits out.
+
+The window's own cells are drawn once, when the script ends: menu ticks, panels, the status line and the time
+view keep showing the session as the script found it. A script a person is watching, or one that photographs
+the window with `shot`, calls `{{operator:refresh_widgets}}` first; that call assembles no picture and touches no
+byte of the session.
+
+Neither of the two exists in a host with no window, and that host publishes no beat of its own: its pictures are
+the batch it started with. Ask for a picture from the window the person sees.
+
 ## Where the interfaces are written down
 
 `./PYTHON-API.md` sits next to this file. Both were written in one and the same packaging pass, from one and the same machine-readable export - the one the packaged window program prints for its machine-readable export, which is the copy that reports every layer this version has (the program with no window prints the same export with the window program's own module left out) - so every name in it is a name that binary really has. That document is the one place those interfaces are written down: the modules and their entries (and how a call is written), the exit codes, the refusals, what an ordinary answer carries, the two previews, and one section per visible operator. None of it is copied into this file.
