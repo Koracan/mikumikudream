@@ -353,6 +353,8 @@ def returned():
 
 for _name, _params in DOOR_ARGS_PENDULUM:
     named(_name, **_params)
+#   新建项目把档位换回这一台宿主形状推出来的 none：这一臂要的是物理开着（View -> 物理预览）。
+named("switch_physics", on="on")
 trying("set_preview", name="export")
 trying("set_frame", frame=FRAME)
 select(PIVOT)

@@ -43,8 +43,8 @@ AppOutcome AppSession::open_request(const TimelineRequest &request, const std::s
         profile_choice_ = request.profile;
     TimelineRequest opening = request;
     std::string problem;
-    if (!the_preview_is_now(opening.preview.empty() ? the_sessions_default_preview() : opening.preview, nullptr,
-                            &problem)) {
+    const std::string preview = opening.preview.empty() ? the_run_mode_of_this_host().preview : opening.preview;
+    if (!the_preview_is_now(preview, nullptr, &problem)) {
         outcome.status = "refused";
         outcome.message = "open session: " + problem + " - nothing was loaded.";
         last_error_ = outcome.message;
@@ -180,17 +180,21 @@ bool AppSession::open_an_empty_project(const TimelineRequest &shape, std::string
 
 AppOutcome AppSession::new_project(const std::string &action) {
     AppOutcome outcome = begin("new_project", action);
-    const std::string previous_preview = preview_;
-    preview_ = the_sessions_default_preview();
+    const RunMode previous = the_run_mode_cells();
+    const bool the_view_was_attached = session_ != nullptr && session_->the_view_is_attached();
+    take_the_run_mode(the_run_mode_of_this_host());
     std::string error;
     if (!open_an_empty_project(&error)) {
-        preview_ = previous_preview;
+        take_the_run_mode(previous);
         outcome.status = "refused";
         outcome.message = "new project: an empty project cannot be opened:" + error +
                           " (the session that was there before is kept as it was)";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
+    //   一种"看的方式"不随项目走：视图附着说的是这一台机器，不是这份工程。
+    if (the_view_was_attached)
+        session_->attach_the_view(true);
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message =
@@ -561,7 +565,7 @@ AppOutcome AppSession::open_project(const std::string &path, const std::string &
     outcome.file_source = origin.source;
     outcome.file_from_queue = origin.from_queue;
     const std::string previous_preview = preview_;
-    preview_ = the_sessions_default_preview();
+    preview_ = the_run_mode_of_this_host().preview;
     std::string error;
     if (!load_project(resolved, &error)) {
         preview_ = previous_preview;

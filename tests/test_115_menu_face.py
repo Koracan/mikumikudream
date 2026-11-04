@@ -137,6 +137,8 @@ class TheMenuFaceTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         lines = door_script(MODEL, MOTION).splitlines() + [
+            #   这一台宿主没有窗口：出生的档位是形状推出来的 none，重置物理要先有一个世界（物理预览把它开起来）。
+            "mmdm.invoke_operator('switch_physics', on='on')",
             trigger("mmdm_action_view_preview_real_time"),
             trigger(RESET_ACTION),
             trigger("mmdm_action_view_preview_export"),
@@ -145,9 +147,9 @@ class TheMenuFaceTest(unittest.TestCase):
         cls.blob = (cls.proc.stdout or "") + (cls.proc.stderr or "")
         cls.actions = probe_actions(cls.proc)
         cls.steps = probe_steps(cls.proc)
-        cls.ran = cls.steps.get(4)
-        cls.refused = cls.steps.get(6)
-        missing = [index for index in (0, 1, 2, 3, 4, 5, 6) if index not in cls.steps]
+        cls.ran = cls.steps.get(5)
+        cls.refused = cls.steps.get(7)
+        missing = [index for index in range(8) if index not in cls.steps]
         if missing:
             raise AssertionError("the probe run did not produce the op readings %s (rc=%d): %s"
                                  % (missing, cls.proc.returncode, fold(cls.blob)))

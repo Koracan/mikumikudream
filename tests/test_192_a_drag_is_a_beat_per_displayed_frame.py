@@ -277,10 +277,20 @@ WORLD_VALUES = (
 )
 
 
-def world_script():
+#   物理关的那一臂把开关插在开场那一条之前：锚点就是开场的第一条写调用。
+SWITCH_ANCHOR = "named('set_preview', name='export')"
+
+
+def world_script(profile):
     text = WORLD_SCRIPT
     for name, value in WORLD_VALUES:
         text = text.replace(name, value)
+    if profile == "none":
+        #   新建项目把档位换回这一台宿主形状推出来的那一档：物理关的那一臂自己把它关掉。
+        switch = """named('switch_physics', on='off')
+named('flush')
+"""
+        text = text.replace(SWITCH_ANCHOR, switch + SWITCH_ANCHOR, 1)
     return text
 
 
@@ -305,7 +315,7 @@ def probe_environment():
 def run_the_window(profile):
     """一次真窗口的脚本跑：同一个脚本，两份 profile（物理那条判据的两臂）。"""
     program, env = probe_environment()
-    argv = [program, "python", "--script", script_file("drag-is-a-beat.py", world_script()),
+    argv = [program, "python", "--script", script_file("drag-is-a-beat.py", world_script(profile)),
             "--profile", profile, "--model", MODEL, "--motion", MOTION, "--frame", str(DRAG_FRAME)]
     proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
                           env=env, cwd=ROOT)

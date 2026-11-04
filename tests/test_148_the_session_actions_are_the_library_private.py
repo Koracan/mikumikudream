@@ -41,7 +41,6 @@ ALLOWED_FACE = (
     ("construction", (
         "mmdm::session::AppSession made{mmdm::session::HostFacts{}};",
         "session_.set_profile(\"witness\");",
-        "session_.the_host_starts_the_session_in(\"export\");",
         "session_.use_the_surface(\"witness\");",
         "mmdm::ViewportSite site;",
         "site.width = 1280;",
