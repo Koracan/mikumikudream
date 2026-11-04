@@ -21,7 +21,6 @@ the log carried no requested goal. The reachable and read-back criteria catch a 
 rewrites the goal it was given. All of them stay green for any correct solve: they read the
 chain geometry and the product's own cells, not the step that clamps.
 """
-import hashlib
 import json
 import math
 import os
@@ -35,6 +34,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import hashing  # noqa: E402
 from control_port_support import run_code  # noqa: E402
 import tmp_root  # noqa: E402
 from door_support import door  # noqa: E402
@@ -110,7 +110,7 @@ def dump_bones(port, name):
             raise AssertionError("the bone exit wrote frame %r for a request about frame %d"
                                  % (row["frame"], FRAME))
         bones[row["bone"]] = [float(value) for value in row["m"]]
-    return bones, hashlib.sha256(blob).hexdigest()
+    return bones, hashing.sha256_bytes(blob)
 
 
 def point(matrix):
