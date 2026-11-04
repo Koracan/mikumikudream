@@ -47,3 +47,4 @@
 - [0043](0043-every-operator-call-has-one-door.md)：每一次算子调用只有一个口，窗口在口上听；两份预览都跑拍子
 - [0044](0044-the-scene-camera-is-grabbable.md)：场景相机有一行、进选择、抓得住；编辑只落在当前帧的镜头键上，视角附着时导航就是编辑它
 - [0045](0045-the-outline-is-an-editing-surface.md)：大纲点选先换当前模型，右键是菜单，删模型一条撤销
+- [0046](0046-the-pole-has-a-declared-direction.md)：极向量的方向是一条约定，门槛按链长判，兜底是背后偏下

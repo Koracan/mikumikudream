@@ -13,8 +13,11 @@ namespace mmdm {
 namespace {
 
 constexpr float kChainEpsilon = 1.0e-6f;
-// 相对阈值：链上那一点点弯曲与肩到链根的那一点点偏移都要比它长，否则那一侧的方向只是浮点噪声。
-constexpr float kSideRelativeEpsilon = 1.0e-3f;
+// 链长 3% 以下的静置弯曲读不出作者的意图：几乎伸直的手臂在静置时都有这么一点，它不是「肘朝那边拐」。
+constexpr float kBendGate = 0.03f;
+// 读不出意图时用的那条约定：模型空间里背后偏下。角色朝 -z，所以背后是 +z；PMX 骨没有 bind 旋转，
+// 父骨空间与模型空间只差一个平移，于是这个常量在两个空间里是同一个方向。
+constexpr Vec3 kFallbackPoleDirection{0.0f, -0.35f, 1.0f};
 constexpr int kGeneratedIterations = 40;
 
 struct SideNames {
@@ -188,23 +191,12 @@ void plan_side(const ModelInstance &model, const std::vector<IkConstraint> &deri
         return;
     }
     const Vec3 unit = axis * (1.0f / reach);
-    // 极向量取在肘此刻所在的那一侧（静置姿态于是仍是不动的解）；链是直的，就取链根相对于肩的那一侧，
-    // 也就是这条手臂朝外拐的那一侧。两边都退化就点名拒绝，不猜一个方向。
     Vec3 lateral = mid - root;
     lateral = lateral - unit * dot(lateral, unit);
-    if (length(lateral) <= kSideRelativeEpsilon * length(mid - root)) {
-        Vec3 outward = root - rest[static_cast<std::size_t>(parent)].position;
-        outward = outward - unit * dot(outward, unit);
-        if (length(outward) <= kSideRelativeEpsilon * length(root - rest[static_cast<std::size_t>(parent)].position)) {
-            refuse("the chain from '" + out.arm_name + "' to '" + out.wrist_name + "' is straight and '" +
-                   out.parent_bone +
-                   "' sits on its line, so no side can be derived for the pole vector: refusing rather than"
-                   " picking one");
-            return;
-        }
-        lateral = outward;
-    }
-    const Vec3 sideways = normalize(lateral);
+    //   静置肘的垂足是作者让这条链弯的那一侧；弯曲小于门槛就读不出意图，改用那条约定，不拒绝生成。
+    Vec3 sideways = normalize(lateral);
+    if (length(lateral) <= kBendGate * reach)
+        sideways = normalize(kFallbackPoleDirection);
     const Vec3 pole_world = root + sideways * reach;
 
     out.arm = arm;
