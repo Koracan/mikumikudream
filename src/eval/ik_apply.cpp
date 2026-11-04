@@ -82,9 +82,10 @@ class TheFrameControllers {
 };
 
 //  一份已经采到的读数落在世界哪一点：骨型是那根骨的头，非骨控制器按 parent_bone 的空间把值搬过去。
+//  同一次落地也交出它的转：骨型控制器的值是那根骨的键，没有转这一档。
 bool world_position_of_reading(std::size_t model_index, const ModelInstance &model, const ModelEvaluation &evaluation,
                                const ControllerReading &reading, const GestureOverride &candidate,
-                               const std::string &name, Vec3 *out) {
+                               const std::string &name, Vec3 *out, IkTurn *out_turn) {
     if (reading.place.kind == ControllerKind::Missing)
         return false;
     if (reading.place.kind == ControllerKind::Bone) {
@@ -109,10 +110,14 @@ bool world_position_of_reading(std::size_t model_index, const ModelInstance &mod
         if (held->has_rotation)
             value.rotation = Vec4{held->rotation.x, held->rotation.y, held->rotation.z, held->rotation.w};
     }
-    const ControllerWorld world =
-        controller_in_world(*track, value, parent_world_of_controller(model, evaluation, name));
+    const Mat4 parent_world = parent_world_of_controller(model, evaluation, name);
+    const ControllerWorld world = controller_in_world(*track, value, parent_world);
     if (out != nullptr)
         *out = world.position;
+    if (out_turn != nullptr) {
+        *out_turn = ik_turn_of_value(
+            Quat{value.rotation.x, value.rotation.y, value.rotation.z, value.rotation.w}, parent_world);
+    }
     return true;
 }
 
@@ -148,7 +153,7 @@ bool controller_world_position(std::size_t model_index, const ModelInstance &mod
     if (name.empty())
         return false;
     const ControllerReading reading = read_controller_value(model, name, frame);
-    return world_position_of_reading(model_index, model, evaluation, reading, candidate, name, out);
+    return world_position_of_reading(model_index, model, evaluation, reading, candidate, name, out, nullptr);
 }
 
 IkApplyReadings apply_controller_ik(const IkConstraintGraph &graph, std::size_t model_index, const ModelInstance &model,
@@ -215,7 +220,7 @@ IkApplyReadings apply_controller_ik(const IkConstraintGraph &graph, std::size_t 
         if (base.has_pole()) {
             Vec3 position;
             if (world_position_of_reading(model_index, model, evaluation, controllers.of(base.pole_controller),
-                                          candidate, base.pole_controller, &position)) {
+                                          candidate, base.pole_controller, &position, nullptr)) {
                 pole.has = true;
                 pole.position = position;
             }
@@ -224,8 +229,9 @@ IkApplyReadings apply_controller_ik(const IkConstraintGraph &graph, std::size_t 
         const ControllerReading goal_reading = controllers.of(base.goal_controller);
         const bool held = held_candidate(candidate, model_index, base.goal_controller) != nullptr;
         Vec3 goal;
+        IkTurn turn;
         if (!world_position_of_reading(model_index, model, evaluation, goal_reading, candidate, base.goal_controller,
-                                       &goal) ||
+                                       &goal, &turn) ||
             (!goal_reading.has_key && !held)) {
             entry.has_value = false;
             ++out.without_a_value;
@@ -246,7 +252,7 @@ IkApplyReadings apply_controller_ik(const IkConstraintGraph &graph, std::size_t 
         constraint.goal_bone_name.clear();
         constraint.goal_position = goal;
         IkSolveResult solved;
-        if (!solve_internal_ik(skeleton, constraint, pose, pole, solved)) {
+        if (!solve_internal_ik(skeleton, constraint, pose, pole, turn, solved)) {
             entry.problem = "the constraint '" + base.name + "' cannot be solved on this frame";
             for (const IkSolveWarning &warning : solved.warnings)
                 entry.problem += "; " + warning.code + ": " + warning.message;
