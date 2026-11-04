@@ -799,14 +799,18 @@ def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_sourc
                                       " (conclusion_batch_sha256 %s)" % (steps[0]["op"], batch_digest(0)))
             continue
         before = (steps[index - 1]["upload"], batch_digest(index - 1))
-        if held != before:
+        #   换掉一份工程的那两条写调用手里那一批属于被换掉的那一份：它们只许把它放掉（两格都成 none），
+        #   不许换成另一批 —— 画面仍然只由紧跟的那条 flush 装。
+        let_go_of_the_project = steps[index]["command"] in ("open_project", "new_project")
+        if held != before and not (let_go_of_the_project and held == ("-", "-")):
             took_a_picture.append("op %d (%s) reports upload=%r conclusion_batch_sha256=%s while the step before it"
                                   " held upload=%r conclusion_batch_sha256=%s"
                                   % (index, steps[index]["op"], held[0], held[1], before[0], before[1]))
     note(not took_a_picture,
          "(7) not one writing call took a picture of its own: on each of the %d writing calls this script makes, the"
-         " batch cell and the content digest are verbatim what the step before it already held, and the flush right"
-         " after it is the step whose cells the checks above read" % len(write_calls),
+         " batch cell and the content digest are verbatim what the step before it already held (the two calls that"
+         " swap the project may instead let go of it: both cells read none), and the flush right after it is the step"
+         " whose cells the checks above read" % len(write_calls),
          "(7) a writing call took a picture of its own (only the beat clock and the flush may hand over a batch): %s"
          % "; ".join(took_a_picture))
     return lines
