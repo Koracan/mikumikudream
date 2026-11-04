@@ -62,6 +62,8 @@ OFFSCREEN = "offscreen"
 DISPLAY = "windows"
 
 DOOR = door_script(PENDULUM_MODEL, PENDULUM_MOTION)
+#   这一拍推的是物理世界：离屏那一臂出生的档位是 none（宿主形状推出来的），所以它自己把物理开起来。
+SWITCH_PHYSICS_ON = "mmdm.invoke_operator('switch_physics', on='on')['data']"
 SET_REAL_TIME = "mmdm.invoke_operator('set_preview', name='real-time')['data']"
 #   这一拍的两格只有在这扇窗口手里有一批之后才有得可记：点名外观是那一步（打开夹具不是）。
 #   所以"一拍一次"在点名之后那一段上判（读数两头相减），与"这一拍真的在走"是同一段。
@@ -156,8 +158,8 @@ class BeatWindow(object):
         return run_code(self.port.port, "import mmdm\n" + code)
 
     def open_the_session(self):
-        for label, code in (("the door", DOOR), ("set_preview", SET_REAL_TIME),
-                            ("the appearance", NAME_THE_APPEARANCE)):
+        for label, code in (("the door", DOOR), ("switch_physics on", SWITCH_PHYSICS_ON),
+                            ("set_preview", SET_REAL_TIME), ("the appearance", NAME_THE_APPEARANCE)):
             answer = self.run(code)
             if not ran(answer):
                 raise AssertionError("%s did not run on the %s window: %s"

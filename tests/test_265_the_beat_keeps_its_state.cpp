@@ -202,7 +202,10 @@ bool open_walk(Walk &walk, const std::string &project, const std::string &model,
                const std::string &preview, mmdm::FrameIndex frame) {
     mmdm::session::TimelineRequest request;
     request.preview = preview;
+    //   The project file names the profile it was saved on, and this instrument needs a world that really steps:
+    //   the override is the request's own way of naming one (an offscreen host's birth profile is 'none').
     request.profile = "stable";
+    request.profile_override = "stable";
     request.start_frame = 0;
     request.project_load_path = project;
     mmdm::session::SessionFiles files;

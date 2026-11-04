@@ -699,8 +699,10 @@ MotionRange TimelineSession::recompute_the_range(std::size_t model, const std::s
     frames_.clear();
     replay_watermarks_.clear();
     //   An edit is judged only while a world stands to be kept or discarded: before the first world exists there is
-    //   nothing for it to reach, so neither cell moves and the session behaves the way it always did.
-    const bool a_world_stands = owned_stepper_ != nullptr && world_readings().has_world;
+    //   nothing for it to reach, so neither cell moves and the session behaves the way it always did. With physics
+    //   off there is no stepper, and the pose this session evaluated is the world an edit is judged against.
+    const bool a_world_stands =
+        owned_stepper_ != nullptr ? world_readings().has_world : (world_frame_ >= 0 && !world_results_stale_);
     const bool it_reaches = the_edit_at_hand_reaches_the_world();
     if (a_world_stands) {
         if (it_reaches)

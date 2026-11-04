@@ -464,14 +464,23 @@ class TheThreeThingsReallyHappenTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_view_menu_row_flips_both_ways_and_the_operator_only_says_the_target(self):
-        """菜单那一行是翻面：按一次关、再按一次开，而它落的算子每一次都只说出目标。"""
+        """菜单那一行是翻面：按一次换到另一面、再按一次换回来，而它落的算子每一次都只说出目标。"""
         problems = []
-        rows = (("mmdm_action_view_panels", self.panel_row, "panels", ("off", "on")),
-                ("mmdm_action_view_physics", self.physics_row, "on", ("off", "on")))
-        for action, answers, cell, targets in rows:
+        #   第一次按下的目标跟着那一格此刻的读数走（这一跑开局是哪一面不由这条判据假定）。
+        opening = {"panels": panel_cells(self.cells_after_the_refusal.get("text")).get("panels"),
+                   "on": "on" if (self.state_after.get("data") or {}).get("physics") else "off"}
+        rows = (("mmdm_action_view_panels", self.panel_row, "panels"),
+                ("mmdm_action_view_physics", self.physics_row, "on"))
+        for action, answers, cell in rows:
+            now = opening.get(cell)
+            if now not in ("on", "off"):
+                problems.append("%s: the %s cell reads %r before the row is pressed, so this criterion cannot"
+                                " say which side the first press lands on" % (action, cell, now))
+                continue
+            targets = ("off" if now == "on" else "on", now)
             problems.extend(row_flip_problems(action, answers, cell, targets))
             if len(answers) == 2:
-                #   反证：把两次按下的读数对调（"按一次关、再按一次开"反过来），同一个判定函数必须叫。
+                #   反证：把两次按下的读数对调（"换到另一面、再换回来"反过来），同一个判定函数必须叫。
                 red = row_flip_problems(action, list(reversed(answers)), cell, targets)
                 print("[T150-red] %s readings swapped -> %r" % (action, red))
                 self.assertTrue(red, "%s: the criterion stayed green on the two readings swapped" % action)

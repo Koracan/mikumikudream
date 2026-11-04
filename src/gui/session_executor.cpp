@@ -84,7 +84,9 @@ std::string about_environment_lines() {
 
 session::HostFacts session_host_facts() {
     session::HostFacts facts;
-    //   这一跑有没有真窗口就是这一台平台的形状：运行方式那三格由它推导（会话自己问 gpu 兑现得了吗）。
+    //   这一跑有一扇窗，而这一台平台上的那扇窗是不是真的画得出来：运行方式那三格由这两格推导，设备那一格
+    //   兑现不了时由会话自己问、自己点名（窗口这一跑要的是 gpu）。
+    facts.has_a_window = true;
     facts.real_window = has_a_real_window();
     facts.usage_text = []() { return usage_text(); };
     facts.about_environment_lines = []() { return about_environment_lines(); };
