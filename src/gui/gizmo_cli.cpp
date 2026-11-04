@@ -334,9 +334,9 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
     session::GizmoSessionRequest request = args.session;
     request.upload_evidence = true;
     session::TimelineSession timeline;
-    session::GizmoSession session;
+    session::GizmoSession session(timeline);
     std::string error;
-    if (!open_own_gizmo_session(timeline, session, request, args.files, &error)) {
+    if (!open_own_gizmo_session(session, request, args.files, &error)) {
         std::fprintf(stderr, "[FAIL] gizmo window: %s\n", error.c_str());
         return 1;
     }
@@ -534,9 +534,9 @@ int run_gizmo_mode(const GizmoArgs &args, int argc, char **argv) {
     session::GizmoSessionRequest request = args.session;
     request.upload_evidence = true;
     session::TimelineSession timeline;
-    session::GizmoSession session;
+    session::GizmoSession session(timeline);
     std::string error;
-    if (!open_own_gizmo_session(timeline, session, request, args.files, &error)) {
+    if (!open_own_gizmo_session(session, request, args.files, &error)) {
         std::fprintf(stderr, "[FAIL] gizmo probe: %s\n", error.c_str());
         return 1;
     }

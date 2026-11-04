@@ -478,7 +478,7 @@ bool parse_gizmo_op(const std::string &text, GizmoOp *op, std::string *error) {
     return false;
 }
 
-GizmoSession::GizmoSession() = default;
+GizmoSession::GizmoSession(TimelineSession &session) : timeline_(session) {}
 GizmoSession::~GizmoSession() = default;
 
 void GizmoSession::note(const std::string &line) { log_.push_back(line); }
@@ -503,11 +503,10 @@ bool GizmoSession::validate_request(const GizmoSessionRequest &request, bool req
     return true;
 }
 
-void GizmoSession::adopt(TimelineSession &session, const GizmoSessionRequest &request) {
+void GizmoSession::adopt(const GizmoSessionRequest &request) {
     request_ = request;
-    timeline_ = &session;
     //   换模型清空手势覆盖：候选姿态属于某一根骨上的那一份姿态，另一份模型里没有它。
-    session.clear_gesture_override();
+    timeline().clear_gesture_override();
     gesture_assembly_ = ViewportAssembly{};
     log_.clear();
     timeline_log_seen_ = 0;
@@ -573,8 +572,8 @@ TimelineRequest timeline_request_of(const GizmoSessionRequest &request) {
     return timeline;
 }
 
-bool open_own_gizmo_session(TimelineSession &timeline, GizmoSession &session, const GizmoSessionRequest &request,
-                            const SessionFiles &files, std::string *error) {
+bool open_own_gizmo_session(GizmoSession &session, const GizmoSessionRequest &request, const SessionFiles &files,
+                            std::string *error) {
     if (!GizmoSession::validate_request(request, true, error))
         return false;
     if (files.model.empty()) {
@@ -585,19 +584,19 @@ bool open_own_gizmo_session(TimelineSession &timeline, GizmoSession &session, co
     }
     //   开一份会话与装一份模型是两次调用：这一跑先开一份空工程，再把点名的这几份文件各自走自己的门。
     std::string timeline_error;
-    if (!open_and_load(timeline, timeline_request_of(request), files, &timeline_error)) {
+    if (!open_and_load(session.timeline(), timeline_request_of(request), files, &timeline_error)) {
         if (error != nullptr)
             *error = "cannot open an evaluation session:" + timeline_error;
         return false;
     }
-    session.adopt(timeline, request);
+    session.adopt(request);
     return true;
 }
 
-bool GizmoSession::open(TimelineSession &session, const GizmoSessionRequest &request, std::string *error) {
+bool GizmoSession::open(const GizmoSessionRequest &request, std::string *error) {
     if (!validate_request(request, true, error))
         return false;
-    adopt(session, request);
+    adopt(request);
     return true;
 }
 
@@ -615,7 +614,7 @@ bool GizmoSession::evaluate_at(int frame, std::string *error) {
 }
 
 void GizmoSession::land_on_the_displayed_frame() {
-    if (timeline_ != nullptr && timeline().display_frame() >= 0)
+    if (timeline().display_frame() >= 0)
         request_.frame = timeline().display_frame();
 }
 
@@ -635,11 +634,6 @@ GizmoSession::BonePixelProjection GizmoSession::project_bone_pixel(int bone, Vie
     site_ = site;
     BonePixelProjection out;
     out.bone = bone;
-    if (timeline_ == nullptr) {
-        out.error =
-            "[FAIL] bone pixel: this session has not borrowed a timeline session yet (load one first) - without an evaluated result there is no world position";
-        return out;
-    }
     std::string error;
     if (!ensure_frame(&error)) {
         out.error = "[FAIL] bone pixel: this frame cannot be evaluated:" + error;
@@ -712,9 +706,7 @@ bool GizmoSession::pixel_ray(float px, float py, Ray *out, std::string *error) c
 }
 
 const ModelInstance *GizmoSession::the_model() const {
-    if (timeline_ == nullptr)
-        return nullptr;
-    const Scene &scene = timeline_->scene();
+    const Scene &scene = timeline().scene();
     const std::size_t index = model_index();
     return index < scene.models.size() ? &scene.models[index] : nullptr;
 }
@@ -725,7 +717,7 @@ const ModelEvaluation *GizmoSession::the_model_pose(const std::vector<ModelEvalu
 }
 
 std::string GizmoSession::model_out_of_range_text() const {
-    const std::size_t count = timeline_ == nullptr ? 0 : timeline_->scene().models.size();
+    const std::size_t count = timeline().scene().models.size();
     return "[FAIL] gizmo: the current model index " + std::to_string(model_index()) +
            " is out of range: the scene has " + std::to_string(count) + " model instance(s)";
 }

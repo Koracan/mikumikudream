@@ -175,7 +175,6 @@ class TimeView : public QWidget {
     }
     //   面板手里这一格代数是不是这一代（也许是别人挂进来的那一份会话，例如探针自己的）：是的话窗口不抢。
     bool holds_generation(long long generation) const { return attached_generation_ == generation; }
-    void detach_session();
     void refresh(session::AppSession &session);
     void retranslate();
 

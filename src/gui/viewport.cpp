@@ -912,7 +912,7 @@ std::vector<session::GizmoOpResult> Viewport::run_gizmo_ops(const std::vector<se
 
 Viewport::GestureKeyAnswer Viewport::the_gesture_key_arrived(GestureKey which, const std::string &axis_key) {
     GestureKeyAnswer answer;
-    if (gizmo_ == nullptr || !gizmo_->has_session())
+    if (gizmo_ == nullptr)
         return answer;
     if (which == GestureKey::Translate || which == GestureKey::Rotate) {
         start_the_gesture(which == GestureKey::Rotate);
@@ -947,7 +947,7 @@ Viewport::GestureKeyAnswer Viewport::the_gesture_key_arrived(GestureKey which, c
 }
 
 void Viewport::start_the_gesture(bool rotate) {
-    if (gizmo_ == nullptr || !gizmo_->has_session())
+    if (gizmo_ == nullptr)
         return;
     if (gizmo_->dragging())
         gizmo_->cancel_drag(); // 再按一次是换成另一种拖拽，不是叠上去
@@ -956,7 +956,7 @@ void Viewport::start_the_gesture(bool rotate) {
 }
 
 void Viewport::start_modal_gizmo(bool rotate) {
-    if (gizmo_ == nullptr || !gizmo_->has_session())
+    if (gizmo_ == nullptr)
         return;
     session::GizmoDragSpec spec;
     spec.space = session::GizmoSpace::World;
@@ -1003,7 +1003,7 @@ void Viewport::report_gizmo_outcome(const session::GizmoOpResult &result) {
 }
 
 void Viewport::keyPressEvent(QKeyEvent *event) {
-    if (gizmo_ == nullptr || !gizmo_->has_session()) {
+    if (gizmo_ == nullptr) {
         QRhiWidget::keyPressEvent(event);
         return;
     }

@@ -20,22 +20,24 @@ struct AppSelectedKey {
 };
 
 //  项目层：会随项目一起消失的东西都住在这里，层由会话持有，于是换一个项目就是换掉整层。机器层（宿主事实、
-//  看的方式、跑的方式、手里那张画面、手势层数）不在里面；层本身永远在，它此刻有没有项目由时间线会话回答。
+//  看的方式、跑的方式、手里那张画面、手势层数）不在里面；层永远有一份时间线会话，所以"没有项目"不在这里表达。
 class ProjectLayer {
   public:
-    //  层里那几格有两个外面的读者：拾取会话写控制器值时借的那一份会话，以及叠加层那个显示开关（它在机器层）。
+    //  层里那几格有三个外面的读者：拾取会话写控制器值时借的那一份会话、叠加层那个显示开关，以及视角附着
+    //  （后两格在机器层，层只拿读者，不留第二份）。
     struct Hosting {
         mmdm::Session &the_operator_session;
         std::function<bool()> overlay_switch;
+        std::function<bool()> view_attachment;
     };
 
-    explicit ProjectLayer(const Hosting &hosting);
     ProjectLayer(const Hosting &hosting, std::unique_ptr<TimelineSession> timeline, const GizmoSessionRequest &request);
     ~ProjectLayer();
     ProjectLayer(const ProjectLayer &) = delete;
     ProjectLayer &operator=(const ProjectLayer &) = delete;
 
-    TimelineSession *timeline() { return timeline_.get(); }
+    TimelineSession &timeline() { return *timeline_; }
+    const TimelineSession &timeline() const { return *timeline_; }
     //  选择（骨 / 形态 / 行）住在拾取会话里，拾取会话跟着它那一份时间线会话走：换人时一起换掉，不必重新指向。
     GizmoSession &gizmo() { return gizmo_; }
     const GizmoSession &gizmo() const { return gizmo_; }

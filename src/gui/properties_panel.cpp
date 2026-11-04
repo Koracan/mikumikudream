@@ -656,32 +656,26 @@ void PropertiesPanel::refresh(session::AppSession &session) {
     refreshing_ = true;
     const session::AppState state = session.state();
     if (state_label_ != nullptr) {
-        QString text;
-        if (!state.has_session) {
-            text = i18n::tr("prop.no_session");
-        } else {
-            const QString selected = state.selected_bone >= 0
-                                         ? i18n::tr("prop.selected_bone")
-                                               .arg(state.selected_bone)
-                                               .arg(QString::fromStdString(state.selected_bone_name))
-                                         : i18n::tr("prop.no_bone");
-            //   这两个格子的值是当前那一份模型：场景里没有模型时它说"没有"，不是一份叫 '' 的模型、也不是 0
-            //   （0 是"有一份模型，它一根骨都没有"）。
-            QString model_cell = QString::fromStdString(state.model_name);
-            QString bones_cell = QString::number(static_cast<qulonglong>(state.bones));
-            if (!state.has_model) {
-                model_cell = i18n::tr("prop.none");
-                bones_cell = i18n::tr("prop.none");
-            }
-            text = i18n::tr("prop.state.model").arg(model_cell) + QChar('\n') +
-                   i18n::tr("prop.state.frame").arg(state.frame).arg(state.end_frame).arg(state.load_end_frame) +
-                   QChar('\n') +
-                   i18n::tr("prop.state.undo")
-                       .arg(static_cast<qulonglong>(state.undo_cursor))
-                       .arg(static_cast<qulonglong>(state.undo_depth))
-                       .arg(selected) +
-                   QChar('\n') + i18n::tr("prop.state.bones").arg(bones_cell);
+        const QString selected = state.selected_bone >= 0 ? i18n::tr("prop.selected_bone")
+                                                                .arg(state.selected_bone)
+                                                                .arg(QString::fromStdString(state.selected_bone_name))
+                                                          : i18n::tr("prop.no_bone");
+        //   这两个格子的值是当前那一份模型：场景里没有模型时它说"没有"，不是一份叫 '' 的模型、也不是 0
+        //   （0 是"有一份模型，它一根骨都没有"）。
+        QString model_cell = QString::fromStdString(state.model_name);
+        QString bones_cell = QString::number(static_cast<qulonglong>(state.bones));
+        if (!state.has_model) {
+            model_cell = i18n::tr("prop.none");
+            bones_cell = i18n::tr("prop.none");
         }
+        const QString text =
+            i18n::tr("prop.state.model").arg(model_cell) + QChar('\n') +
+            i18n::tr("prop.state.frame").arg(state.frame).arg(state.end_frame).arg(state.load_end_frame) + QChar('\n') +
+            i18n::tr("prop.state.undo")
+                .arg(static_cast<qulonglong>(state.undo_cursor))
+                .arg(static_cast<qulonglong>(state.undo_depth))
+                .arg(selected) +
+            QChar('\n') + i18n::tr("prop.state.bones").arg(bones_cell);
         state_label_->setText(text);
     }
     //   这里走"只读已经算好的姿势"：刷新控件不许把世界推一帧（缝里那一步就是它）。

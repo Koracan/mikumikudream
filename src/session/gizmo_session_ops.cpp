@@ -312,11 +312,6 @@ bool GizmoSession::hit_request(GizmoHandleMode mode, GizmoHitRequest *out, std::
                  " with each gesture.";
         return false;
     }
-    if (timeline_ == nullptr) {
-        *error = "[FAIL] gizmo hit: this session has not borrowed a timeline session yet (load one first) -"
-                 " without an evaluated result there is no handle geometry and nothing to hit";
-        return false;
-    }
     GizmoHitRequest request;
     const CameraViewProjection matrices = camera_view_projection(camera_view().camera, viewport_aspect());
     request.view = matrices.view;
@@ -672,7 +667,7 @@ GizmoOpResult GizmoSession::move(float px, float py, ViewportSite site) {
 }
 
 bool GizmoSession::the_frame_change_took_the_gesture(int live) const {
-    return live >= 0 && live != request_.frame && timeline_ != nullptr && !timeline().has_gesture_override();
+    return live >= 0 && live != request_.frame && !timeline().has_gesture_override();
 }
 
 bool GizmoSession::hold_the_candidate_pose(GizmoOpResult &result) {
@@ -800,11 +795,6 @@ GizmoOpResult GizmoSession::run_op_inner(const GizmoOp &op, int index) {
     }
     if (op.kind == GizmoOp::Kind::SelectBone) {
         GizmoOpResult result = prepare_result("select_bone", index);
-        if (!has_session()) {
-            result.error =
-                "[FAIL] gizmo: there is no session yet - selecting a bone reads the skeleton of the open model";
-            return result;
-        }
         const Scene &scene = timeline().scene();
         const std::size_t model = op.model >= 0 ? static_cast<std::size_t>(op.model) : model_index();
         if (model >= scene.models.size()) {
@@ -1122,8 +1112,6 @@ GizmoPoseFields GizmoSession::pose_fields(int bone, int frame, std::string *erro
             *error = why;
         return fields;
     };
-    if (timeline_ == nullptr)
-        return fail("[FAIL] gizmo: there is no session yet - the pose is computed by the evaluator");
     std::string why;
     if (!evaluate_at(frame, &why))
         return fail(why);
@@ -1156,7 +1144,7 @@ GizmoPoseFields GizmoSession::pose_fields(int bone, int frame, std::string *erro
 }
 
 std::string GizmoSession::selected_bone_name() const {
-    if (timeline_ == nullptr || selection_.bones.empty())
+    if (selection_.bones.empty())
         return std::string();
     const ModelInstance *model = the_model();
     const int bone = selection_.main();

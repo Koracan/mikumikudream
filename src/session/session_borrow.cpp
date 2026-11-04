@@ -35,9 +35,7 @@ mmdm::InteractionContext &SessionBorrow::borrow(const std::string &operator_name
     const AppState state = session_.state();
     //   这一条算子动的是当前模型那一份：空调用的借用条也照它落（没有当前模型时是 0，读者自己拒绝）。
     ctx_.active_model = state.current_model.index;
-    TimelineSession *timeline = session_.timeline_session();
-    if (timeline != nullptr)
-        borrow_session_for_operator(operator_name, *timeline, ctx_);
+    borrow_session_for_operator(operator_name, session_.timeline_session(), ctx_);
     ctx_.frame = static_cast<FrameIndex>(state.frame);
     selection_.model = state.current_model.index;
     selection_.bones.clear();

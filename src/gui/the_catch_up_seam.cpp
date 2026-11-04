@@ -23,23 +23,20 @@ namespace mmdm::gui {
 void MainWindow::attach_the_time_view(bool seek) {
     if (time_view_ == nullptr)
         return;
-    if (session::TimelineSession *live = session_.timeline_session()) {
-        const session::AppState state = session_.state();
-        const int initial = state.frame >= 0 ? state.frame : state.start_frame;
-        const long long generation = session_.session_generation();
-        //   面板手里已经是这一代会话、但不是这一份（探针把自己的会话挂上去了）时不抢：它不是这扇窗口的。
-        if (time_view_->holds_generation(generation) && !time_view_->attached_to(live, generation))
-            return;
-        //   已经挂在这一份会话上时，"游标跟上"只是移游标：重挂会再走一次 set_range / sync_timer。
-        if (!seek && time_view_->attached_to(live, generation)) {
-            time_view_->show_frame(initial);
-            return;
-        }
-        time_view_->attach_session(&session_, live, state.start_frame, state.end_frame, initial, seek, generation,
-                                   static_cast<int>(state.current_model.index));
-    } else {
-        time_view_->detach_session();
+    session::TimelineSession &live = session_.timeline_session();
+    const session::AppState state = session_.state();
+    const int initial = state.frame >= 0 ? state.frame : state.start_frame;
+    const long long generation = session_.session_generation();
+    //   面板手里已经是这一代会话、但不是这一份（探针把自己的会话挂上去了）时不抢：它不是这扇窗口的。
+    if (time_view_->holds_generation(generation) && !time_view_->attached_to(&live, generation))
+        return;
+    //   已经挂在这一份会话上时，"游标跟上"只是移游标：重挂会再走一次 set_range / sync_timer。
+    if (!seek && time_view_->attached_to(&live, generation)) {
+        time_view_->show_frame(initial);
+        return;
     }
+    time_view_->attach_session(&session_, &live, state.start_frame, state.end_frame, initial, seek, generation,
+                               static_cast<int>(state.current_model.index));
 }
 
 void MainWindow::note_the_call(const mmdm::OperatorCallEvent &the_call) {
@@ -180,21 +177,13 @@ void MainWindow::the_project_changed() {
     resident_beat_installed_ = false;
 }
 
-bool MainWindow::resident_beat_wanted() const { return session_.has_session(); }
-
 void MainWindow::sync_resident_beat() {
-    if (beat_clock_ == nullptr)
+    //  会话永远在，所以这一口钟一直要：推不推世界由会话那一侧的预览门说，不由钟响不响说。
+    if (beat_clock_ == nullptr || resident_beat_installed_)
         return;
-    const bool wanted = resident_beat_wanted();
-    if (wanted == resident_beat_installed_)
-        return;
-    resident_beat_installed_ = wanted;
-    if (wanted) {
-        arm_the_beat_clock();
-        beat_clock_->start();
-    } else {
-        beat_clock_->stop();
-    }
+    resident_beat_installed_ = true;
+    arm_the_beat_clock();
+    beat_clock_->start();
 }
 
 }

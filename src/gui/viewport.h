@@ -71,7 +71,7 @@ class Viewport : public QRhiWidget {
 
     void set_gizmo_session(session::GizmoSession *session);
 
-    //   画出来的那两族手柄从会话来（选中骨头那条读数）：没有会话就一个手柄都不画，
+    //   画出来的那两族手柄从会话来（选中骨头那条读数）：没有挂上拾取会话就一个手柄都不画，
     //   选择里做不到的那一族也不画。
     void set_handle_provider(std::function<session::GizmoHandleDrawing()> provider) {
         handle_provider_ = std::move(provider);

@@ -311,20 +311,19 @@ class GizmoSession {
   public:
     //   只读地问一句：这一帧算过了吗（问它不会把世界推一帧）。
     int evaluated_frame() const { return evaluated_frame_; }
-    GizmoSession();
+    explicit GizmoSession(TimelineSession &session);
     ~GizmoSession();
 
-    void adopt(TimelineSession &session, const GizmoSessionRequest &request);
-    bool open(TimelineSession &session, const GizmoSessionRequest &request, std::string *error);
+    void adopt(const GizmoSessionRequest &request);
+    bool open(const GizmoSessionRequest &request, std::string *error);
 
     //  这一层写会话时借的那一份会话：口只认会话，写控制器值那一条算子从它上面借条。由拥有它的那一方落一次。
     void set_the_operator_session(mmdm::Session &face) { the_operator_session_ = &face; }
     mmdm::Session &the_operator_session() const { return *the_operator_session_; }
 
     static bool validate_request(const GizmoSessionRequest &request, bool require_ops, std::string *error);
-    TimelineSession &timeline() { return *timeline_; }
-    const TimelineSession &timeline() const { return *timeline_; }
-    bool has_session() const { return timeline_ != nullptr; }
+    TimelineSession &timeline() { return timeline_; }
+    const TimelineSession &timeline() const { return timeline_; }
     const GizmoSessionRequest &request() const { return request_; }
     const std::vector<std::string> &log() const { return log_; }
     const TimelineRun &meta() const { return timeline().meta(); }
@@ -414,7 +413,7 @@ class GizmoSession {
     //   取消这次拖拽：什么都不写，姿态停在拖拽之前。
     GizmoOpResult cancel_drag();
     //   手上有没有候选姿态：两条拖拽路上 Esc 都要能丢掉它，视口那条按键路与按键那条路读的是这一格。
-    bool holding_a_candidate() const { return timeline_ != nullptr && timeline().has_gesture_override(); }
+    bool holding_a_candidate() const { return timeline().has_gesture_override(); }
 
     ViewportScene assemble_upload_scene(int frame, int width, int height, std::string *error);
     GizmoUploadEvidence upload_evidence(int frame, int width, int height);
@@ -540,7 +539,7 @@ class GizmoSession {
     GizmoSessionRequest request_;
     //  这一次拾取 / 拖拽用的那一对像素：每一个公开的指针入口把它按次交进来，内部只读这一格。
     ViewportSite site_;
-    TimelineSession *timeline_ = nullptr;
+    TimelineSession &timeline_;
     mmdm::Session *the_operator_session_ = nullptr;
     std::vector<std::string> log_;
     std::size_t timeline_log_seen_ = 0;
@@ -589,8 +588,8 @@ GizmoUploadEvidence upload_evidence_of(const ViewportScene &scene);
 
 TimelineRequest timeline_request_of(const GizmoSessionRequest &request);
 
-bool open_own_gizmo_session(TimelineSession &timeline, GizmoSession &session, const GizmoSessionRequest &request,
-                            const SessionFiles &files, std::string *error);
+bool open_own_gizmo_session(GizmoSession &session, const GizmoSessionRequest &request, const SessionFiles &files,
+                            std::string *error);
 
 GizmoRun run_gizmo_session(const GizmoSessionRequest &request, ViewportSite site, const SessionFiles &files);
 

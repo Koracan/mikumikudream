@@ -10,7 +10,8 @@ namespace mmdm {
 namespace session {
 
 struct AppState {
-    bool has_session = false;
+    //  这一份状态永远说的是一份会话：层永远在，"没有项目"不在这里表达。
+    bool has_session = true;
     bool has_model = false;
     bool has_motion = false;
     std::string model_path;
@@ -76,7 +77,6 @@ struct AppState {
 //   这份状态快照由哪几个号做出来：每一格都是它那个主人已有的版本号（谁推进、谁读都写在那个人身上），
 //   所以这里不另立第二个计数器。保存点是会话自己那一格，它一改，下一次状态就是新的一份。
 struct AppStateStamp {
-    bool has_session = false;
     long long session_generation = 0;
     long long save_point = 0;
     std::size_t models = 0;
@@ -88,7 +88,6 @@ struct AppStateStamp {
     bool world_results_stale = false;
     std::size_t undo_depth = 0;
     std::size_t undo_cursor = 0;
-    bool gizmo_has_session = false;
     std::size_t gizmo_model = 0;
     std::vector<BoneIndex> selected_bones;
     std::vector<std::string> selected_morphs;
@@ -101,16 +100,16 @@ struct AppStateStamp {
 
     //   两个戳说的是不是同一份状态：手里那一份还有效没有，问的就是这一句。
     bool the_same_version(const AppStateStamp &other) const {
-        return has_session == other.has_session && session_generation == other.session_generation &&
-               save_point == other.save_point && models == other.models && edit_version == other.edit_version &&
+        return session_generation == other.session_generation && save_point == other.save_point &&
+               models == other.models && edit_version == other.edit_version &&
                session_sequence == other.session_sequence && gesture_version == other.gesture_version &&
                display_frame == other.display_frame && world_frame == other.world_frame &&
                world_results_stale == other.world_results_stale && undo_depth == other.undo_depth &&
-               undo_cursor == other.undo_cursor && gizmo_has_session == other.gizmo_has_session &&
-               gizmo_model == other.gizmo_model && selected_bones == other.selected_bones &&
-               selected_morphs == other.selected_morphs && selected_controller == other.selected_controller &&
-               selected_camera == other.selected_camera && view_attached == other.view_attached &&
-               preview == other.preview && render_device == other.render_device && project_path == other.project_path;
+               undo_cursor == other.undo_cursor && gizmo_model == other.gizmo_model &&
+               selected_bones == other.selected_bones && selected_morphs == other.selected_morphs &&
+               selected_controller == other.selected_controller && selected_camera == other.selected_camera &&
+               view_attached == other.view_attached && preview == other.preview &&
+               render_device == other.render_device && project_path == other.project_path;
     }
 };
 

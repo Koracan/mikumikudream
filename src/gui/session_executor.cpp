@@ -140,27 +140,23 @@ const std::vector<BuiltinScriptDecl> &script_table() {
          "import mmdm_gui\n"
          "\n"
          "# one action, several steps: ask the session where it already writes; only when it has no\n"
-         "# landing place AND there is something to save does this step ask the interface layer for a\n"
-         "# path (the interface layer's own capability: the window's dialogs and this script take their\n"
-         "# answers out of the SAME queue, so what drives one drives the other).\n"
+         "# landing place does this step ask the interface layer for a path (the interface layer's own\n"
+         "# capability: the window's dialogs and this script take their answers out of the SAME queue, so\n"
+         "# what drives one drives the other).\n"
          "_cell = mmdm.invoke_operator('state')['data']\n"
          "_path = _cell['project_path']\n"
-         "if _cell['has_session'] and not _path:\n"
+         "if not _path:\n"
          "    _path = mmdm_gui.ask_path('save-project')\n"
          "_answer = mmdm.invoke_operator('save_project', path=_path)\n"
          "# the operator's own conclusion is what this row reports: a script relays, it does not\n"
          "# write a second sentence for the same step.\n"
          "print(_answer['log'][0])\n"},
         {kAddModelScriptName, OperatorVisibility::Visible,
-         "open a session when there is none, then append the model the person picks and make it the current one",
+         "append the model the person picks and make it the current one",
          "import mmdm\n"
          "import mmdm_gui\n"
          "\n"
-         "# two steps: a model is appended into the scene a session holds, and a session is opened by its own\n"
-         "# entry - so this row reads whether a session is there and opens one only when it is not.\n"
-         "_cell = mmdm.invoke_operator('state')['data']\n"
-         "if not _cell['has_session']:\n"
-         "    mmdm.invoke_operator('new_project')\n"
+         "# one step: a model is appended into the scene the session already holds.\n"
          "_path = mmdm_gui.ask_path('open-model')\n"
          "_answer = mmdm.invoke_operator('add_model', path=_path)\n"
          "print(_answer['log'][0])\n"},

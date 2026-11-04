@@ -54,7 +54,6 @@ ALLOWED_FACE = (
         "session_.view_camera(site);",
         "session_.evidence(0);",
         "session_.appearance(site);",
-        "session_.has_session();",
         "session_.views();",
         "session_.preview_cell();",
         "session_.profile_choice();",
