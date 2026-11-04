@@ -225,7 +225,7 @@ def perpendicular(frm, to, where):
     return [away[index] - unit[index] * along for index in range(3)]
 
 
-def replay_problems(bones_before, bones_after, reading, offset, arm, elbow, wrist):
+def replay_problems(bones_before, bones_after, reading, offset, arm, elbow, wrist, source=None):
     """折叠之后那一段重放：链末端落在控制器指的地方，肘还在极向量那一侧。"""
     problems = []
     goal = controller_world(bones_before, reading, offset)
@@ -234,7 +234,7 @@ def replay_problems(bones_before, bones_after, reading, offset, arm, elbow, wris
     if error > TOLERANCE:
         problems.append("the chain end %r replayed to %r, and the controller's own value puts the goal at %r"
                         " (error %.9g, tolerance %.9g)" % (wrist, landed, goal, error, TOLERANCE))
-    moved = distance(point(bones_before[wrist]), landed)
+    moved = distance(point((source if source is not None else bones_before)[wrist]), landed)
     if moved <= 1.0e-3:
         problems.append("the chain end did not move at all (%.9g MMD units): this frame was not folded, so"
                         " 'the replay is the pose the controller named' is true of nothing" % (moved,))
@@ -358,6 +358,7 @@ class ADrivenFrameFoldsIntoFkKeysAndLosesItsControllerKeyTest(unittest.TestCase)
         cls.name = ARMS["left"]["goal"]
         with PortOnAHostWithNoWindow("t244-driven") as port:
             open_session(port)
+            cls.bones_source = dump_bones(port, "bones-source.jsonl", DRIVEN_FRAME)
             ran(ask(port, "build_controllers"), "build_controllers")
             ran(ask(port, "set_controller_value", name=cls.name, frame=DRIVEN_FRAME,
                     position="%g,%g,%g" % OFFSET), "set_controller_value")
@@ -410,7 +411,8 @@ class ADrivenFrameFoldsIntoFkKeysAndLosesItsControllerKeyTest(unittest.TestCase)
 
     def test_the_folded_segment_replays_to_where_the_controller_pointed(self):
         problems = replay_problems(self.bones_before, self.bones_after, self.reading, OFFSET,
-                                   ARMS["left"]["arm"], ARMS["left"]["elbow"], ARMS["left"]["wrist"])
+                                   ARMS["left"]["arm"], ARMS["left"]["elbow"], ARMS["left"]["wrist"],
+                                   source=self.bones_source)
         print("[T244] goal %r / landed %r" % (controller_world(self.bones_before, self.reading, OFFSET),
                                               point(self.bones_after[ARMS["left"]["wrist"]])))
         self.assertEqual(problems, [], "\n".join(problems))

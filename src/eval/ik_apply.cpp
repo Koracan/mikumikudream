@@ -170,10 +170,10 @@ IkApplyReadings apply_controller_ik(const IkConstraintGraph &graph, std::size_t 
     }
     const IkSolveAccount solver_before = internal_ik_account();
 
-    std::vector<BoneIndex> written;
-    const auto remember = [&written](BoneIndex bone) {
-        if (std::find(written.begin(), written.end(), bone) == written.end())
-            written.push_back(bone);
+    std::vector<BoneIndex> chain_links;
+    const auto remember = [&chain_links](BoneIndex bone) {
+        if (std::find(chain_links.begin(), chain_links.end(), bone) == chain_links.end())
+            chain_links.push_back(bone);
     };
 
     //   动作自带的 IK 开关（ik_switch_on 是唯一判定）只在这条链的末端本来就是一根 IK 骨时才需要那一份采样：
@@ -269,6 +269,22 @@ IkApplyReadings apply_controller_ik(const IkConstraintGraph &graph, std::size_t 
         out.internal_pose_copies += static_cast<std::size_t>(solver_after.pose_copies - solver_before.pose_copies);
     }
 
+    const std::size_t bone_count = skeleton.bones.size();
+    const auto under_a_link = [&skeleton, &chain_links, bone_count](BoneIndex bone) {
+        BoneIndex walk = bone;
+        for (std::size_t step = 0; walk >= 0 && static_cast<std::size_t>(walk) < bone_count && step <= bone_count;
+             step++) {
+            if (std::find(chain_links.begin(), chain_links.end(), walk) != chain_links.end())
+                return true;
+            walk = skeleton.bones[static_cast<std::size_t>(walk)].parent;
+        }
+        return false;
+    };
+    std::vector<BoneIndex> written;
+    for (std::size_t bone = 0; bone < bone_count; bone++) {
+        if (under_a_link(static_cast<BoneIndex>(bone)))
+            written.push_back(static_cast<BoneIndex>(bone));
+    }
     for (const BoneIndex bone : written) {
         const std::size_t index = static_cast<std::size_t>(bone);
         BonePose &slot = evaluation.bones[index];
