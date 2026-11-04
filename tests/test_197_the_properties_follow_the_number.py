@@ -185,6 +185,10 @@ def field(phase, text=None):
 for _name, _params in DOOR:
     named(_name, **_params)
     named('flush')
+#   这一臂点名了 physics off（--profile none）：新建项目把档位换回这一台宿主形状推出来的那一档（窗口这一跑
+#   是默认档），所以这一臂在门之后自己把它关掉。
+named('switch_physics', on='off')
+named('flush')
 named('set_preview', name='export')
 named('flush')
 named('set_frame', frame=FRAME_NUMBER)

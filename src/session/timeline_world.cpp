@@ -186,8 +186,10 @@ PhysicsSnapshotReadings TimelineSession::snapshot_readings() const {
 bool TimelineSession::the_edit_at_hand_reaches_the_world() {
     const PhysicsEditTouch touch = the_edit_being_refreshed_;
     the_edit_being_refreshed_ = PhysicsEditTouch{};
+    //   With physics off there is no stepper to ask: the touch still says whether this edit moved the scene's camera
+    //   track, which drives no bone, or something a pose is made of.
     if (owned_stepper_ == nullptr)
-        return false;
+        return !touch.scene_camera;
     return owned_stepper_->does_this_edit_reach_the_world(scene_, touch, static_cast<FrameIndex>(world_frame_));
 }
 

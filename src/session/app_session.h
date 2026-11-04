@@ -475,7 +475,10 @@ class FileDialogAnswers {
 };
 
 struct HostFacts {
-    //   这一台宿主有没有真窗口：运行方式那三格（物理档 / 预览 / 渲染设备）由它推导，不逐格喂值。
+    //   这一台宿主有没有自己的一扇窗（窗口那一跑有，背景宿主没有），那扇窗是不是真的画得出来（离屏平台的
+    //   那一扇画不出来）。运行方式那三格由这两格推导，不逐格喂值：物理档与预览要的是"真窗口"，渲染设备
+    //   只要有窗就问 gpu —— 兑现不了时由会话自己问出答案，并点名说它留在了哪一个上。
+    bool has_a_window = false;
     bool real_window = false;
     std::function<std::string()> usage_text;
     std::function<std::string()> about_environment_lines;

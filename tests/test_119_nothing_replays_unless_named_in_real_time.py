@@ -277,6 +277,8 @@ def edit_witness_request():
 def entries(preview):
     plan = [{"kind": "declare", "frame": DEPTHS[0],
              "lines": door_script(require_miku(), require_lamb()).splitlines() + [
+        #   这一条判的是两个预览是两个世界：物理得真的在走（离屏宿主出生的档位是 none）。
+        "mmdm.invoke_operator('switch_physics', on='on')['data']",
         "mmdm.invoke_operator('set_preview', name=%r)['data']" % preview,
         "mmdm.invoke_operator('select_bone', index=%d)['data']" % BONE,
         "mmdm.invoke_operator('set_frame', frame=%d)['data']" % DEPTHS[0],

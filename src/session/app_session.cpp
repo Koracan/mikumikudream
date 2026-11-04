@@ -20,6 +20,7 @@
 
 #include <cctype>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <deque>
 #include <filesystem>
@@ -494,16 +495,16 @@ AppSession::AppSession(HostFacts host) : host_(std::move(host)) {
 }
 AppSession::~AppSession() = default;
 
-//   运行方式那三格由这一台宿主的形状推导：没有真窗口的一跑是离屏那一形（物理关、导出预览、cpu），
-//   有真窗口的一跑是窗口那一形（默认物理档、实时预览、gpu）。它是三格唯一的来源：出生与新建项目都问
-//   这一处，谁都不记一份出生值。
+//   运行方式那三格由这一台宿主的形状推导：没有真窗口的一跑是离屏那一形（物理关、导出预览），没有窗的一跑
+//   连设备也不问（它自己的画布只兑现得了 cpu）。它是三格唯一的来源：出生与新建项目都问这一处，谁都不记
+//   一份出生值。
 AppSession::RunMode AppSession::the_run_mode_of_this_host() const {
     RunMode mode;
     mode.profile = host_.real_window ? std::string(kAppSessionProfileDefault) : std::string(kAppSessionProfileNone);
     mode.on_profile = kAppSessionProfileDefault;
     mode.preview = host_.real_window ? std::string(kPreviewRealTime) : std::string(kPreviewExport);
     mode.render_device =
-        host_.real_window ? std::string(cpu_render::kGpuRendererName) : std::string(cpu_render::kCpuRendererName);
+        host_.has_a_window ? std::string(cpu_render::kGpuRendererName) : std::string(cpu_render::kCpuRendererName);
     return mode;
 }
 
@@ -522,8 +523,16 @@ void AppSession::take_the_run_mode(const RunMode &mode) {
 const std::string &AppSession::the_render_device() const {
     if (!the_device_was_asked_) {
         the_device_was_asked_ = true;
-        if (!cpu_render::RendererRegistry::instance().why_not_available(render_device_).empty())
+        const std::string why = cpu_render::RendererRegistry::instance().why_not_available(render_device_);
+        if (!why.empty()) {
+            //   形状要的那个设备这一版兑现不了：点名说出来，并留在这个宿主兑现得了的那一个上。
+            std::fprintf(stderr,
+                         "[WARN] the host asked for the renderer '%s' and cannot honour it: %s; the session keeps"
+                         " drawing with '%s'\n",
+                         render_device_.c_str(), why.c_str(), cpu_render::kCpuRendererName);
+            std::fflush(stderr);
             render_device_ = cpu_render::kCpuRendererName;
+        }
     }
     return render_device_;
 }
