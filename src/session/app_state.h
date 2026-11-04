@@ -45,6 +45,8 @@ struct AppState {
     std::string selected_morph;
     //   选择此刻站在场景相机上（一份场景一台）：选中它时骨那一组是空的，它也不在骨、形态与控制器任何一组里。
     bool selected_camera = false;
+    //   选中的那一个非骨控制器（名字即身份，与选择里那一格同源）：空 = 控制器不在选择里。
+    std::string selected_controller;
     //   视角附着那一格：视口此刻用的是场景相机这一帧的取景（View 菜单那一行与读数读的是同一格）。
     bool view_attached = false;
     //   同一组的形态下标（窗口那一侧的行身份读它；不进机读状态）。
@@ -90,6 +92,7 @@ struct AppStateStamp {
     std::size_t gizmo_model = 0;
     std::vector<BoneIndex> selected_bones;
     std::vector<std::string> selected_morphs;
+    std::string selected_controller;
     bool selected_camera = false;
     bool view_attached = false;
     std::string preview;
@@ -105,9 +108,9 @@ struct AppStateStamp {
                world_results_stale == other.world_results_stale && undo_depth == other.undo_depth &&
                undo_cursor == other.undo_cursor && gizmo_has_session == other.gizmo_has_session &&
                gizmo_model == other.gizmo_model && selected_bones == other.selected_bones &&
-               selected_morphs == other.selected_morphs && selected_camera == other.selected_camera &&
-               view_attached == other.view_attached && preview == other.preview &&
-               render_device == other.render_device && project_path == other.project_path;
+               selected_morphs == other.selected_morphs && selected_controller == other.selected_controller &&
+               selected_camera == other.selected_camera && view_attached == other.view_attached &&
+               preview == other.preview && render_device == other.render_device && project_path == other.project_path;
     }
 };
 

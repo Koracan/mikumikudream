@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 这一支判的是大纲视图这一面：点另一份模型的骨、点模型行、跨模型加选被拒绝，以及这些动作不亮未存盘。
 #   两块视图的读数（结构视图与会话状态）只在真窗口里同时存在，所以它一步都离不开窗口。
-"""票 07：大纲是编辑面——点别人就是站到别人身上。
+"""票 07：大纲是编辑面——点别人就是站到别人身上；点谁就把谁那一行画成选中。
 
 一扇窗口走完整串，每一臂只读它自己那一步的格子：
 
@@ -12,12 +12,17 @@
    加选，它跨模型时整个动作只交出去被拒绝的那一行；这一段在无头那一路没有把鼠标交给结构视图的缝，
    这里判的是两个入口共用的那一处拒绝）。
 四、这一串动作不进撤销栈、也不亮未存盘（存盘之后读的 undo_depth 与 dirty）。
+五、点镜头那一行：选中的是场景相机，结构视图读数里画成选中的恰好就是 camera:0 那一行。
+六、点控制器那一行：选中的是那个控制器，画成选中的恰好就是它那一行（controller:0）。这一臂的现场是
+   一份工程：产品存下它，这一臂把唯一那条非骨控制器轨道写进那份动作，再让窗口打开它。
 
-期望值来自资产：两根骨的名字与身份由 tests/fixture_bytes.py 自己解析那两份 PMX 的字节得出。
+期望值来自资产与决定记录：两根骨的名字与身份由 tests/fixture_bytes.py 自己解析那两份 PMX 的字节得出；
+镜头那一行的身份 camera:0 与控制器那一行按行身份拼法带的下标都来自决定记录与这一臂自己写进工程的那份动作。
 反证在 TheJudgementItselfTest：同一套判据喂给它自己的坏读数（同一份读数喂两次、当前模型改回去、
-两处读数换成不同步的那一份、撤销深度加一格、理由里的模型换成另一个），每一条都必须红。
+两处读数换成不同步的那一份、撤销深度加一格、理由里的模型换成另一个、以及旧那一份只认骨与形态的映射），
+每一条都必须红。
 
-判不了的：结构视图里 Shift 连选那一段真的由键盘修饰键算出来（无头那一路没有把鼠标交给控件的缝，
+判不了的：结构视图里 Shift 连选那一段真的由键盘修饰键算出来（无头那一路没有把鼠标交给结构视图的缝，
 判的是两个入口共用的那一处拒绝）；模型行被画成选中（那是像素，见 test_213）。
 """
 import json
@@ -50,6 +55,18 @@ FIRST_BONE = 2
 SECOND_BONE = 2
 #: 第一臂之前先选中的那一根（第一份模型的另一个号）：它的存在让"一次点击替换整组"读得出来。
 STANDING_BONE = 1
+#: 镜头那一行没有模型维度（一份场景一台相机）：ADR 具名的身份就是这一串。
+CAMERA_ROW = "camera:0"
+#: 控制器那一行的身份按行身份那套拼法带下标：写进工程的那份动作里只有一条非骨控制器轨道，所以是 0。
+CONTROLLER_ROW = "controller:0"
+CONTROLLER = "arm.ik.target"
+CONTROLLER_PARENT = "上半身"
+CONTROLLER_REST = [0.0, 9.0, 3.0]
+#: 控制器那一臂的现场：一份带着手臂的样机与它自己的动作，工程由产品存下、由这一臂写进那条控制器轨道。
+CONTENT_MODEL = os.path.join(FIXTURES, "content-rich.pmx")
+CONTENT_MOTION = os.path.join(FIXTURES, "chain-hang.vmd")
+BASE_PROJECT = os.path.join(TMP, "one-controller-base.project.json")
+CONTROLLER_PROJECT = os.path.join(TMP, "one-controller.project.json")
 
 MARK = "T387 "
 
@@ -62,6 +79,15 @@ PROJECT = @PROJECT@
 FIRST_BONE = @FIRST_BONE@
 SECOND_BONE = @SECOND_BONE@
 STANDING_BONE = @STANDING_BONE@
+CAMERA_ROW = @CAMERA_ROW@
+CONTROLLER_ROW = @CONTROLLER_ROW@
+CONTROLLER = @CONTROLLER@
+CONTROLLER_PARENT = @CONTROLLER_PARENT@
+CONTROLLER_REST = @CONTROLLER_REST@
+CONTENT_MODEL = @CONTENT_MODEL@
+CONTENT_MOTION = @CONTENT_MOTION@
+BASE_PROJECT = @BASE_PROJECT@
+CONTROLLER_PROJECT = @CONTROLLER_PROJECT@
 
 
 def state():
@@ -69,7 +95,8 @@ def state():
     return {"model_index": cells.get("model_index"), "model_identity": cells.get("model_identity"),
             "selected_bone": cells.get("selected_bone"), "selected_bone_name": cells.get("selected_bone_name"),
             "selected_bones": cells.get("selected_bones"), "selected_morph": cells.get("selected_morph"),
-            "selected_morphs": cells.get("selected_morphs"), "instances": cells.get("instances"),
+            "selected_morphs": cells.get("selected_morphs"), "selected_camera": cells.get("selected_camera"),
+            "instances": cells.get("instances"),
             "undo_depth": cells.get("undo_depth"), "undo_cursor": cells.get("undo_cursor"),
             "dirty": cells.get("dirty")}
 
@@ -77,10 +104,21 @@ def state():
 def view():
     cells = mmdm.invoke_operator("structure_view")["data"]
     return {"selected_rows": cells.get("selected_rows"),
+            "selected_row_identities": cells.get("selected_row_identities"),
             "selected_identities": cells.get("selected_identities"),
             "selected_identity": cells.get("selected_identity"),
             "session_selected_identity": cells.get("session_selected_identity"),
             "selection_matches_the_session": cells.get("selection_matches_the_session")}
+
+
+def load(path):
+    with open(path, encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def store(path, document):
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        json.dump(document, handle, ensure_ascii=False)
 
 
 def call(name, **params):
@@ -141,6 +179,27 @@ script = call("select_row", row="model:1/bone:%d" % SECOND_BONE, mode="add")
 say("script-refused", answer=script, state=state(), view=view())
 take = call("select_row", row="model:1/bone:%d" % SECOND_BONE, mode="remove")
 say("remove-refused", answer=take, state=state(), view=view())
+
+# 五、点镜头那一行：选中的是场景相机，这一行自己画成选中（旧的那一份映射一行都不画）
+call("structure_row", row="model:0")
+call("structure_row", row="bone:%d" % STANDING_BONE)
+say("before-camera", state=state(), view=view())
+camera = call("structure_row", row=CAMERA_ROW)
+say("camera-row", answer=camera, state=state(), view=view())
+
+# 六、点控制器那一行：工程里只有一条非骨控制器轨道，它那一行的身份是 controller:0
+call("new_project")
+call("add_model", path=CONTENT_MODEL)
+call("open_motion", path=CONTENT_MOTION)
+call("save_project", path=BASE_PROJECT)
+document = load(BASE_PROJECT)
+document["scene"]["models"][0]["motion"]["controller_tracks"] = [
+    {"name": CONTROLLER, "parent_bone": CONTROLLER_PARENT, "rest": CONTROLLER_REST, "keys": []}]
+store(CONTROLLER_PROJECT, document)
+opened = call("open_project", path=CONTROLLER_PROJECT)
+say("controller-ready", answer=opened, state=state())
+controller = call("structure_row", row=CONTROLLER_ROW)
+say("controller-row", answer=controller, state=state(), view=view())
 '''
 
 
@@ -149,7 +208,13 @@ def script_text():
     text = text.replace("@DOOR@", door_script(FIRST_MODEL, FIRST_MOTION))
     for name, value in (("@MARK@", repr(MARK)), ("@SECOND@", repr(SECOND_MODEL)),
                         ("@PROJECT@", repr(PROJECT)), ("@FIRST_BONE@", str(FIRST_BONE)),
-                        ("@SECOND_BONE@", str(SECOND_BONE)), ("@STANDING_BONE@", str(STANDING_BONE))):
+                        ("@SECOND_BONE@", str(SECOND_BONE)), ("@STANDING_BONE@", str(STANDING_BONE)),
+                        ("@CAMERA_ROW@", repr(CAMERA_ROW)), ("@CONTROLLER_ROW@", repr(CONTROLLER_ROW)),
+                        ("@CONTROLLER@", repr(CONTROLLER)), ("@CONTROLLER_PARENT@", repr(CONTROLLER_PARENT)),
+                        ("@CONTROLLER_REST@", repr(CONTROLLER_REST)),
+                        ("@CONTENT_MODEL@", repr(CONTENT_MODEL)), ("@CONTENT_MOTION@", repr(CONTENT_MOTION)),
+                        ("@BASE_PROJECT@", repr(BASE_PROJECT)),
+                        ("@CONTROLLER_PROJECT@", repr(CONTROLLER_PROJECT))):
         text = text.replace(name, value)
     return text
 
@@ -310,6 +375,74 @@ def not_an_edit_problems(before, after):
     return problems
 
 
+def painted_problems(view, identity, what):
+    """点过之后：画成选中的恰好是点中的那一行，两处读数（画家的读者与会话的主选中）说的是同一行。"""
+    problems = []
+    painted = [str(one) for one in (view.get("selected_row_identities") or [])]
+    if painted != [identity]:
+        problems.append("after %s the widget paints the rows %r as selected and the row that was clicked alone is"
+                        " %r (it counts %r painted row(s)): the outline paints every selected object"
+                        % (what, painted, identity, view.get("selected_rows")))
+    if view.get("selected_rows") != 1:
+        problems.append("after %s the widget counts %r painted row(s) and exactly one object is selected"
+                        % (what, view.get("selected_rows")))
+    held = [str(one) for one in (view.get("selected_identities") or [])]
+    if held != [identity]:
+        problems.append("after %s the widget reads the session's set as %r and the session holds the one row %r"
+                        % (what, held, identity))
+    if view.get("selected_identity") != identity:
+        problems.append("after %s the widget's current row is %r and the row that was clicked is %r"
+                        % (what, view.get("selected_identity"), identity))
+    if view.get("session_selected_identity") != identity:
+        problems.append("after %s the widget says the session stands on %r and the click selected %r"
+                        % (what, view.get("session_selected_identity"), identity))
+    if view.get("selection_matches_the_session") is not True:
+        problems.append("after %s the widget reports that its selection is not the session's: %r" % (what, view))
+    return problems
+
+
+def camera_arm_problems(answer, before, after, view):
+    """点镜头那一行：选中的是场景相机（骨那一组空掉），这一行自己画成选中。"""
+    problems = []
+    if answer.get("ok") is not True:
+        problems.append("the click on the camera row was refused: %r" % (answer,))
+    if not (before.get("selected_bones") or []):
+        problems.append("this arm starts with no bone selected, so 'the click replaced the selection' cannot be"
+                        " read: %r" % (before,))
+    if after.get("selected_camera") is not True:
+        problems.append("after the click on the camera row selected_camera is %r: the camera row is the scene"
+                        " camera's own selection" % (after.get("selected_camera"),))
+    if after.get("selected_bone") != -1 or (after.get("selected_bones") or []) != []:
+        problems.append("the camera row click left a bone selected (selected_bone=%r, selected_bones=%r)"
+                        % (after.get("selected_bone"), after.get("selected_bones")))
+    problems += painted_problems(view, CAMERA_ROW, "the click on the camera row")
+    return problems
+
+
+def controller_arm_problems(answer, after, view):
+    """点控制器那一行：选中的是它自己（名字即身份），这一行自己画成选中。"""
+    problems = []
+    if answer.get("ok") is not True:
+        problems.append("the click on the controller row was refused: %r" % (answer,))
+    if after.get("selected_camera") is not False:
+        problems.append("the controller row click left the scene camera the selection: %r"
+                        % (after.get("selected_camera"),))
+    if after.get("selected_bone") != -1 or (after.get("selected_bones") or []) != []:
+        problems.append("the controller row click left a bone selected (selected_bone=%r, selected_bones=%r)"
+                        % (after.get("selected_bone"), after.get("selected_bones")))
+    problems += painted_problems(view, CONTROLLER_ROW, "the click on the controller row")
+    return problems
+
+
+def the_old_bone_and_morph_list_only(view, model_row):
+    """把这一份读数换成旧那一份映射的答案：画成选中的只有骨与形态那几行，控制器与相机一行都不在里面，
+    会话那一格主选中退回模型行。"""
+    kept = [str(one) for one in (view.get("selected_row_identities") or [])
+            if str(one).startswith("bone:") or str(one).startswith("morph:")]
+    return dict(view, selected_row_identities=kept, selected_rows=len(kept), selected_identities=kept,
+                session_selected_identity=model_row, selection_matches_the_session=False)
+
+
 def refusal_problems(cells, row, row_model, standing_model):
     """被拒绝，并且那句话点名了那一行与两份模型。"""
     problems = []
@@ -358,7 +491,8 @@ class TheOutlineSwitchesTheModelTest(unittest.TestCase):
         cls.cells = readings(cls.blob)
         wanted = ("saved", "before-bone", "bone-switch", "before-morph", "morph-row", "morph-switch",
                   "before-model-row", "model-row", "cleared", "before-refusal", "ctrl-refused", "shift-refused",
-                  "script-refused", "remove-refused")
+                  "script-refused", "remove-refused", "before-camera", "camera-row", "controller-ready",
+                  "controller-row")
         missing = [tag for tag in wanted if tag not in cls.cells]
         if missing:
             raise AssertionError("the script printed no %r line(s):\n%s" % (missing, cls.blob[-4000:]))
@@ -445,6 +579,24 @@ class TheOutlineSwitchesTheModelTest(unittest.TestCase):
             problems = not_an_edit_problems(saved, self.reading(tag).get("state") or {})
             self.assertEqual(problems, [], "arm %r: %s" % (tag, "\n".join(problems)))
         print("[t387] the undo stack depth and the unsaved marker stayed at the saved reading")
+
+    # 五
+    def test_a_click_on_the_camera_row_paints_that_row(self):
+        arm = self.reading("camera-row")
+        problems = camera_arm_problems(arm.get("answer") or {}, self.reading("before-camera").get("state") or {},
+                                       arm.get("state") or {}, arm.get("view") or {})
+        self.assertEqual(problems, [], "\n".join(problems))
+        print("[t387] the click on %r stands on the scene camera and that row is painted" % CAMERA_ROW)
+
+    # 六
+    def test_a_click_on_a_controller_row_paints_that_row(self):
+        ready = self.reading("controller-ready")
+        self.assertIs(ready.get("answer", {}).get("ok"), True,
+                      "the project the controller row lives in was not opened: %r" % (ready,))
+        arm = self.reading("controller-row")
+        problems = controller_arm_problems(arm.get("answer") or {}, arm.get("state") or {}, arm.get("view") or {})
+        self.assertEqual(problems, [], "\n".join(problems))
+        print("[t387] the click on %r stands on that controller and that row is painted" % CONTROLLER_ROW)
 
 
 class TheJudgementItselfTest(unittest.TestCase):
@@ -537,6 +689,20 @@ class TheJudgementItselfTest(unittest.TestCase):
         problems = self.told(stayed_problems(before, moved))
         self.assertTrue(problems, "a refused add that moved the selection and the current model was accepted: %r"
                         % (moved,))
+
+    def test_the_old_bone_and_morph_list_leaves_the_camera_row_unpainted(self):
+        arm = self.cells["camera-row"]
+        forged = the_old_bone_and_morph_list_only(arm.get("view") or {}, model_identity(0))
+        problems = self.told(painted_problems(forged, CAMERA_ROW, "the click on the camera row"))
+        self.assertTrue(any("paints the rows" in line for line in problems),
+                        "a camera row that no painted list names was accepted as painted: %r" % (forged,))
+
+    def test_the_old_bone_and_morph_list_leaves_the_controller_row_unpainted(self):
+        arm = self.cells["controller-row"]
+        forged = the_old_bone_and_morph_list_only(arm.get("view") or {}, model_identity(0))
+        problems = self.told(painted_problems(forged, CONTROLLER_ROW, "the click on the controller row"))
+        self.assertTrue(any("paints the rows" in line for line in problems),
+                        "a controller row that no painted list names was accepted as painted: %r" % (forged,))
 
 
 if __name__ == "__main__":

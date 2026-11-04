@@ -565,10 +565,12 @@ WINDOW_COLD_START_BUDGETS = {
     "test_387_the_outline_switches_the_model": (1, "the outline as an editing surface: ONE offscreen launch"
         " carries the whole string (two models opened, the project saved first so the unsaved marker starts clean,"
         " a click on the other model's bone, the later model's model row, clearing the selection, and the"
-        " cross-model add / remove refusals), because every arm is a step of the same live session's history and"
-        " the two readings that have to agree - the structure view's own row selection and the session's state"
-        " answer - exist together only in a process that built that widget. Every counter-proof is arithmetic over"
-        " that one run's readings doctored in memory and starts no window"),
+        " cross-model add / remove refusals, then the camera row, then a second project whose motion holds one"
+        " controller track and a click on that controller row), because every arm is a step of the same live"
+        " session's history and the two readings that have to agree - the structure view's own row selection and"
+        " the session's state answer - exist together only in a process that built that widget. Every counter-proof"
+        " is"
+        " arithmetic over that one run's readings doctored in memory and starts no window"),
     "test_391_the_camera_key_can_be_deleted": (1, "ONE offscreen launch carries the whole widget arm (select the"
         " camera row, read the time view, click one of its diamonds, press Delete, undo, and save the project"
         " before / after / after the undo): every step's premise is the session the step before it left, and a"

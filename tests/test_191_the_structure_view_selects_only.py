@@ -73,6 +73,7 @@ say("STATE afterbone1", cell())
 say("VIEW afterbone1", mmdm.invoke_operator("structure_view")["data"])
 say("SAID model", said("structure_row", row="model:0"))
 say("STATE aftermodel", cell())
+say("VIEW aftermodel", mmdm.invoke_operator("structure_view")["data"])
 say("ROWS beforedelete", rows())
 say("SAID delete", said("structure_key", key="delete"))
 say("STATE afterdelete", cell())
@@ -182,7 +183,10 @@ class TheStructureViewSelectsAndNeverDeletesTest(unittest.TestCase):
         self.assertEqual(state(self.proc, "aftermodel").get("selected_bone"), -1,
                          "a click on the row 'model:0' left a bone selected: %r"
                          % (state(self.proc, "aftermodel"),))
-        self.assertEqual(view(self.proc, "last").get("session_selected_identity"), "model:0")
+        shown = view(self.proc, "aftermodel")
+        self.assertEqual(shown.get("session_selected_identity"), "model:0")
+        self.assertIs(shown.get("selection_matches_the_session"), True,
+                      "the widget does not stand where the session stands after the model row click: %r" % (shown,))
 
     def test_a_group_row_only_folds_and_leaves_the_selection_alone(self):
         before = view(self.proc, "afterbone2")

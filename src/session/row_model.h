@@ -78,5 +78,17 @@ std::string row_model_json(const RowModel &model);
 const Row *find_row(const RowModel &model, const RowIdentity &identity);
 const Row *find_row(const RowModel &model, const std::string &identity_text);
 
+struct AppState;
+
+//  一份选择站在哪几行：整组选中的行身份，以及当家的那一行。
+struct SelectionRows {
+    std::vector<std::string> members;
+    std::string main;
+};
+
+//  选择里的四档各换成它自己那一行：骨与形态带模型维度，控制器的身份是它名字那一行（行身份由这里拼），
+//  相机是 camera:0（一份场景一台，不带模型维度）。画成选中的那一组与控件当前那一行都只读这一处答案。
+SelectionRows selection_rows_of(const AppState &state, const RowModel &model);
+
 }
 }
