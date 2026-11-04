@@ -48,3 +48,4 @@
 - [0044](0044-the-scene-camera-is-grabbable.md)：场景相机有一行、进选择、抓得住；编辑只落在当前帧的镜头键上，视角附着时导航就是编辑它
 - [0045](0045-the-outline-is-an-editing-surface.md)：大纲点选先换当前模型，右键是菜单，删模型一条撤销
 - [0046](0046-the-pole-has-a-declared-direction.md)：极向量的方向是一条约定，门槛按链长判，兜底是背后偏下
+- [0047](0047-the-session-has-one-entry.md)：读写会话只有一条进路，界面只剩两种落点，脚本就是普通 Python
