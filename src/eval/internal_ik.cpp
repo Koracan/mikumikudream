@@ -366,6 +366,18 @@ IkSolveAccount internal_ik_account() {
     return account;
 }
 
+IkTurn ik_turn_of_value(const Quat &value, const Mat4 &parent_world) {
+    IkTurn out;
+    const Quat own = quat_normalize(value);
+    //  恒等就是不驱动：键里那一点浮点噪声不许转动任何一根骨，逐字节相同的姿态靠这一条。
+    if (angle_between_rotations(own, Quat{}) < kAngleEpsilon)
+        return out;
+    const Quat frame = quat_normalize(quat_from_mat4(parent_world));
+    out.has = true;
+    out.rotation = quat_normalize(quat_mul(quat_mul(frame, own), quat_conjugate(frame)));
+    return out;
+}
+
 const char *ik_solve_outcome_name(IkSolveOutcome outcome) {
     switch (outcome) {
     case IkSolveOutcome::kConverged:
@@ -383,7 +395,8 @@ const char *ik_solve_outcome_name(IkSolveOutcome outcome) {
 }
 
 bool solve_internal_ik(const SkeletonLike &skeleton, const IkConstraint &constraint,
-                       std::vector<IkBoneTransform> &draft, const IkPole &pole, IkSolveResult &result) {
+                       std::vector<IkBoneTransform> &draft, const IkPole &pole, const IkTurn &turn,
+                       IkSolveResult &result) {
     result = IkSolveResult{};
     result.zero_displacement = true;
     result.links.resize(constraint.links.size());
@@ -600,6 +613,13 @@ bool solve_internal_ik(const SkeletonLike &skeleton, const IkConstraint &constra
     }
     for (std::size_t i = 0; i < footprint.size(); i++)
         world[static_cast<std::size_t>(footprint[i])] = best[i];
+
+    //  转排在位置解之后、并且绕末端骨自己的头点：末端位置与残差是链解到的那一份，转一个字都不动它们。
+    if (turn.has) {
+        std::vector<BoneIndex> turned;
+        collect_subtree(constraint.end_bone, children, turned);
+        rotate_subtree(world, turned, constraint.end_bone, turn.rotation);
+    }
 
     result.iterations_used = iterations_used;
     result.end_position = world[end_index].position;

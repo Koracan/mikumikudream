@@ -45,6 +45,13 @@ struct IkPole {
     Vec3 position;
 };
 
+// 转也是解算的一档输入：一个世界空间的增量，绕末端骨的头点把它的子树刚体转。头点不动，所以末端位置与残差
+// 不受它影响；has 为假（恒等）时一根骨都不碰，逐字节相同的姿态靠的就是这一档。
+struct IkTurn {
+    bool has = false;
+    Quat rotation;
+};
+
 struct IkConstraint {
     std::string name;
     BoneIndex end_bone = -1;
@@ -124,7 +131,12 @@ struct IkSolveResult {
 //   The draft is the pose the solve runs on and writes back into: one world transform per bone, in skeleton index
 //   order. A refused constraint leaves it untouched (every check runs before the first rotation).
 bool solve_internal_ik(const SkeletonLike &skeleton, const IkConstraint &constraint,
-                       std::vector<IkBoneTransform> &draft, const IkPole &pole, IkSolveResult &result);
+                       std::vector<IkBoneTransform> &draft, const IkPole &pole, const IkTurn &turn,
+                       IkSolveResult &result);
+
+// 控制器那一格值要的那个转：值活在父骨空间里，世界空间的增量就是它按父骨当前朝向换一次基。
+// 恒等（含浮点噪声量级的偏差）要的是"不驱动"，于是它落在 has 为假上。
+IkTurn ik_turn_of_value(const Quat &value, const Mat4 &parent_world);
 
 //   What the solver has paid for in this process: the skeleton hierarchies it built and the whole poses it copied.
 //   A caller reports the difference it caused around its own frame.

@@ -562,8 +562,9 @@ const std::vector<SessionDecl> &session_decls() {
               " is a bone: the bone key's translation, in MMD units). On an existing key only this part changes",
               "", false, ParamType::Numbers},
              {"rotation",
-              "x,y,z,w quaternion in VMD order (relative to the captured rest rotation); a degenerate quaternion is"
-              " refused. On an existing key only this part changes",
+              "x,y,z,w quaternion in VMD order (an increment relative to the parent bone's current orientation, so"
+              " identity drives nothing); a degenerate quaternion is refused. On an existing key only this part"
+              " changes",
               "", false, ParamType::Numbers},
              {"model", the_model_named, "", false, ParamType::Text},
          },

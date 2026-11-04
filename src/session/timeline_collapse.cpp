@@ -22,6 +22,8 @@ namespace session {
 namespace {
 
 constexpr float kFoldReplayTolerance = 1.0e-4f;
+// 朝向那一半的容差，单位是弧度：它与位置那一格不是同一个量，取同一个量级是刻意的。
+constexpr float kFoldReplayAngleTolerance = 1.0e-4f;
 
 // 这个名字在这一份动作里的键都在哪几帧（骨型的键住在骨键里，非骨住在控制器自己那一份里）。
 std::vector<FrameIndex> keyed_frames_of(const ModelInstance &model, const std::string &name) {
@@ -46,6 +48,8 @@ std::vector<FrameIndex> keyed_frames_of(const ModelInstance &model, const std::s
 struct ResolvedPlace {
     bool ok = false;
     Vec3 world;
+    // 值里的转要的那个世界增量；骨型控制器的值就是那根骨的键，这一档不读它。
+    IkTurn turn;
     std::string problem;
 };
 
@@ -94,6 +98,8 @@ ResolvedPlace resolve_controller_place(const ModelInstance &model, const std::ve
     value.rotation = reading.rotation;
     out.ok = true;
     out.world = controller_in_world(track, value, parent_world).position;
+    out.turn = ik_turn_of_value(Quat{value.rotation.x, value.rotation.y, value.rotation.z, value.rotation.w},
+                                parent_world);
     return out;
 }
 
@@ -152,6 +158,8 @@ struct FoldGoal {
     std::string name;
     BoneIndex end = -1;
     Vec3 goal;
+    // 解出来的末端朝向：重放要把它一起交回来，否则"转"的那一半没有守卫。
+    Quat end_rotation;
 };
 
 // 折叠写下去的一笔模型自带 IK 开关：哪根骨、哪一帧、开还是关。
@@ -377,6 +385,7 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
             }
 
             IkConstraint to_solve = constraint;
+            IkTurn turn;
             if (constraint.goal_kind == IkGoalKind::kController) {
                 const ResolvedPlace goal = resolve_controller_place(model, source, constraint.goal_controller, frame);
                 if (!goal.ok) {
@@ -386,6 +395,7 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
                 }
                 to_solve.goal_bone = -1;
                 to_solve.goal_position = goal.world;
+                turn = goal.turn;
             }
             IkPole pole;
             if (!constraint.pole_controller.empty()) {
@@ -400,7 +410,7 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
             }
 
             IkSolveResult solved;
-            if (!solve_internal_ik(skeleton, to_solve, pose, pole, solved)) {
+            if (!solve_internal_ik(skeleton, to_solve, pose, pole, turn, solved)) {
                 std::string detail;
                 for (const IkSolveWarning &warning : solved.warnings)
                     detail += (detail.empty() ? "" : "; ") + warning.code + ": " + warning.message;
@@ -416,7 +426,15 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
                 requested_goal = solved.requested_goal;
             }
 
-            for (std::size_t bone : bones_to_fold(skeleton, constraint)) {
+            //  末端骨只在它真的被转了之后才写：恒等的键一个字都不写，"没驱动过控制器时折叠输出与源动作逐字节
+            //  相同"这条不变量靠的就是这一条。
+            std::vector<std::size_t> bones = bones_to_fold(skeleton, constraint);
+            if (turn.has && constraint.end_bone >= 0) {
+                const std::size_t end = static_cast<std::size_t>(constraint.end_bone);
+                if (std::find(bones.begin(), bones.end(), end) == bones.end())
+                    bones.push_back(end);
+            }
+            for (std::size_t bone : bones) {
                 if (bone >= pose.size() || bone >= source.size())
                     continue;
                 std::vector<BonePose> now;
@@ -471,6 +489,8 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
                 goal.name = constraint.name;
                 goal.end = constraint.end_bone;
                 goal.goal = solved.goal;
+                if (static_cast<std::size_t>(constraint.end_bone) < pose.size())
+                    goal.end_rotation = quat_normalize(pose[static_cast<std::size_t>(constraint.end_bone)].rotation);
                 goals.push_back(goal);
             }
             //   这一段里那些控制器的键跟着一起走。骨型的值住在骨键里，而那根骨这一帧的键也是作者的动画：
@@ -499,9 +519,10 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
         return true;
     }
 
-    //   影子场景里那几帧的链末端，是照着写下去的那些键重放出来的：它到目标的那一段距离就是这一份折叠交出去以后
-    //   消费者重放会看到的东西。对不上就不交（与 collapse 那条路径同一条纪律）。
+    //   影子场景里那几帧的链末端，是照着写下去的那些键重放出来的：它到目标的那一段距离、它的朝向与解出来的那一份
+    //   差多远，就是这一份折叠交出去以后消费者重放会看到的东西。哪一半对不上都不交（与 collapse 那条路径同一条纪律）。
     float worst_replay = 0.0f;
+    float worst_replay_angle = 0.0f;
     std::size_t replay_samples = 0;
     for (const FoldGoal &goal : goals) {
         const std::size_t end = static_cast<std::size_t>(goal.end);
@@ -515,19 +536,28 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
             continue;
         const Vec3 replayed{now[end].world.m[3], now[end].world.m[7], now[end].world.m[11]};
         const float error = length(replayed - goal.goal);
-        if (error > worst_replay) {
-            worst_replay = error;
-            if (report != nullptr && error > kFoldReplayTolerance)
-                report->problem = "frame " + std::to_string(static_cast<int>(goal.frame)) + " (" + goal.name + ")";
-        }
+        const float angle = ik_rotation_angle(quat_normalize(quat_from_mat4(now[end].world)), goal.end_rotation);
+        if ((error > kFoldReplayTolerance || angle > kFoldReplayAngleTolerance) && report != nullptr)
+            report->problem = "frame " + std::to_string(static_cast<int>(goal.frame)) + " (" + goal.name + ")";
+        worst_replay = std::fmax(worst_replay, error);
+        worst_replay_angle = std::fmax(worst_replay_angle, angle);
         replay_samples++;
     }
-    if (worst_replay > kFoldReplayTolerance) {
-        return fail("collapse_controllers: the keys this fold would write do not replay to the pose it solved: the"
-                    " chain end lands " +
-                    std::to_string(static_cast<double>(worst_replay)) +
+    const bool position_drifted = worst_replay > kFoldReplayTolerance;
+    const bool orientation_drifted = worst_replay_angle > kFoldReplayAngleTolerance;
+    if (position_drifted || orientation_drifted) {
+        const std::string which =
+            position_drifted && orientation_drifted
+                ? std::string("both halves drifted")
+                : (position_drifted ? std::string("the position half drifted")
+                                    : std::string("the orientation half drifted"));
+        return fail("collapse_controllers: the keys this fold would write do not replay to the pose it solved, so " +
+                    which + ": the chain end lands " + std::to_string(static_cast<double>(worst_replay)) +
                     " MMD units away from its goal when the written keys are evaluated again (tolerance " +
                     std::to_string(static_cast<double>(kFoldReplayTolerance)) +
+                    ") and its world orientation is " + std::to_string(static_cast<double>(worst_replay_angle)) +
+                    " radians away from the one that was solved (tolerance " +
+                    std::to_string(static_cast<double>(kFoldReplayAngleTolerance)) +
                     "). NOTHING was written: a fold a consumer cannot replay is not handed out");
     }
 
@@ -639,12 +669,12 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
                   "[INFO] timeline: collapse: %zu of %zu driven frame(s) were folded (%zu solve(s), %zu link key(s)"
                   " on [%s], worst residual %.9g), %zu model IK switch key(s) of [%s] were written and %zu"
                   " controller key(s) of [%s] were dropped in the same transaction; the written keys replay the"
-                  " solved pose over %zu sample(s) with worst %.9g MMD units; frames left alone: [%s]; one undo step"
-                  " puts every half back together",
+                  " solved pose over %zu sample(s) with worst %.9g MMD units and %.9g radians; frames left alone: [%s];"
+                  " one undo step puts every half back together",
                   folded_frames.size(), driven.size(), solves, bone_keys, name_list(written_bones).c_str(),
                   static_cast<double>(worst_residual), ik_switches, name_list(switched_bones).c_str(), controller_keys,
                   name_list(dropped_controllers).c_str(), replay_samples, static_cast<double>(worst_replay),
-                  frames_text(skipped_frames).c_str());
+                  static_cast<double>(worst_replay_angle), frames_text(skipped_frames).c_str());
     log_.push_back(line);
     return true;
 }

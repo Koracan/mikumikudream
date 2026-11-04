@@ -6,6 +6,9 @@ A two bone chain carries a subtree: the wrist brings the hand and every finger,
 the chain root brings the twist bones. The solve turns those subtrees, so the
 pose this frame is drawn with has to be the pose the solve answered -- which is
 also exactly what folding the same controllers into FK writes (collapse_controllers).
+The value written here carries a turn as well as a drag, so the comparison covers
+position and orientation: a fold that bakes the chain but not the hand's turn is
+not the pose the window draws.
 
 The judgement reads only the product surface: the answers of set_controller_value
 and collapse_controllers, the reading of controller_value, and the world matrices
@@ -36,6 +39,8 @@ WORK = tmp_root.tmp_dir("t400-ik-half-draws-the-chain")
 
 DRIVEN_FRAME = 30
 OFFSET = (0.2, 0.0, 0.0)
+TURN_AXIS = (0.0, 1.0, 0.0)
+TURN_DEGREES = 90.0
 TOLERANCE = 1.0e-4
 GOAL = "left_arm_ik"
 ARM = "左腕"
@@ -108,6 +113,19 @@ def distance(one, other):
     return math.sqrt(sum((float(a) - float(b)) ** 2 for a, b in zip(one, other)))
 
 
+def rotation_difference(one, other):
+    """两份世界矩阵的朝向差多少：3x3 那一块逐格比。"""
+    return max(abs(float(one[index]) - float(other[index]))
+               for index in (0, 1, 2, 4, 5, 6, 8, 9, 10))
+
+
+def quat_text(axis, degrees):
+    half = math.radians(degrees) / 2.0
+    scale = math.sin(half)
+    return ",".join("%.9g" % value for value in (axis[0] * scale, axis[1] * scale, axis[2] * scale,
+                                                 math.cos(half)))
+
+
 def arm_bones(bones):
     names = [name for name in bones
              if name.startswith(ARM[0]) and any(mark in name for mark in ("腕", "ひじ", "手", "指"))]
@@ -129,7 +147,11 @@ class TheDrawnPoseIsThePoseTheSolveAnswersTest(unittest.TestCase):
             cls.reading = ran(ask(port, "controller_value", name=GOAL, frame=DRIVEN_FRAME),
                               "controller_value %r" % (GOAL,))["data"]
             ran(ask(port, "set_controller_value", name=GOAL, frame=DRIVEN_FRAME, position=list(OFFSET)),
-                "set_controller_value %r" % (GOAL,))
+                "set_controller_value %r (the drag)" % (GOAL,))
+            cls.dragged = dump_bones(port, "dragged.jsonl")
+            ran(ask(port, "set_controller_value", name=GOAL, frame=DRIVEN_FRAME, position=list(OFFSET),
+                    rotation=quat_text(TURN_AXIS, TURN_DEGREES)),
+                "set_controller_value %r (the same drag, turned)" % (GOAL,))
             cls.drawn = dump_bones(port, "drawn.jsonl")
             ran(ask(port, "collapse_controllers"), "collapse_controllers")
             cls.folded = dump_bones(port, "folded.jsonl")
@@ -159,6 +181,32 @@ class TheDrawnPoseIsThePoseTheSolveAnswersTest(unittest.TestCase):
                              "the pose drawn for %r is not the pose folding the same controllers into FK writes:"
                              " %r stands at %r drawn and at %r folded (%.9g MMD units apart)"
                              % (GOAL, worst, point(self.drawn[worst]), point(self.folded[worst]), off))
+
+    def test_the_drawn_pose_is_the_folded_pose_in_orientation_too(self):
+        turned = rotation_difference(self.drawn[WRIST], self.dragged[WRIST])
+        self.assertGreater(turned, 0.1,
+                           "the written turn did not reach the hand (the same drag without it left the hand's world"
+                           " orientation %.9g away), so comparing the drawn orientation with the folded one judges"
+                           " nothing on this frame" % (turned,))
+        names = arm_bones(self.source)
+        worst = max(names, key=lambda name: rotation_difference(self.drawn[name], self.folded[name]))
+        off = rotation_difference(self.drawn[worst], self.folded[worst])
+        print("[T400] worst orientation of %d arm bones: %r at %.9g" % (len(names), worst, off))
+        self.assertLessEqual(off, TOLERANCE,
+                             "the orientation drawn for %r is not the orientation folding the same controllers into"
+                             " FK writes: %r is drawn with the world rotation %r and folded with %r (worst component"
+                             " %.9g, tolerance %.9g)"
+                             % (GOAL, worst, self.drawn[worst][:3] + self.drawn[worst][4:7] + self.drawn[worst][8:11],
+                                self.folded[worst][:3] + self.folded[worst][4:7] + self.folded[worst][8:11],
+                                off, TOLERANCE))
+
+    def test_counter_evidence_a_fold_that_leaves_the_hand_unturned_is_caught(self):
+        """反证：把折叠那一份里手的朝向换回源姿态（折叠没写手的键），同一条判断就红。"""
+        unturned = dict(self.folded)
+        unturned[WRIST] = list(self.source[WRIST])
+        self.assertGreater(rotation_difference(self.drawn[WRIST], unturned[WRIST]), TOLERANCE,
+                           "a folded pose whose hand kept the source orientation passed the orientation comparison:"
+                           " this criterion cannot see a fold that bakes the chain but not the turn")
 
 
 if __name__ == "__main__":
