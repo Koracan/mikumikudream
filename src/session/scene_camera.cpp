@@ -1,6 +1,7 @@
 #include "session/scene_camera.h"
 
 #include "eval/motion_sampler.h"
+#include "session/view_orbit.h"
 #include "report/digest.h"
 #include "session/bone_overlay.h"
 
@@ -63,8 +64,7 @@ void settle_the_eye(CameraParameters *camera) {
 
 CameraParameters scene_camera_orbit(const CameraParameters &camera, float dx, float dy) {
     CameraParameters next = camera;
-    next.angle.y = camera.angle.y + dx * kEditorCameraOrbitRadiansPerPixel;
-    next.angle.x = camera.angle.x + dy * kEditorCameraOrbitRadiansPerPixel;
+    next.angle = euler_xyz_from_quat(view_orbited(quat_from_euler_xyz(camera.angle), dx, dy), camera.angle);
     settle_the_eye(&next);
     return next;
 }
@@ -89,9 +89,7 @@ SceneCameraPan scene_camera_pan(const CameraParameters &camera, float dx, float 
 
 CameraParameters scene_camera_zoom(const CameraParameters &camera, int steps) {
     CameraParameters next = camera;
-    const float ratio = std::pow(kEditorCameraZoomStepRatio, static_cast<float>(steps));
-    const float magnitude = std::fabs(camera.distance) / ratio;
-    next.distance = camera.distance < 0.0f ? -magnitude : magnitude;
+    next.distance = view_distance_dollied(camera.distance, steps);
     settle_the_eye(&next);
     return next;
 }

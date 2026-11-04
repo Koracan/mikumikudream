@@ -531,7 +531,7 @@ void print_navigation_evidence(mmdm::gui::MainWindow &window, std::size_t index,
     const mmdm::session::AppView &step = outcome.view_nav;
     std::printf("[NAV] window op %zu has_session=%d active=%d attached=%d source=%s scene_source=%s frame=%d "
                 "pivot=(%s) yaw=%s pitch=%s distance=%s "
-                "gesture=%s phase=%s button=%s dx=%s dy=%s steps=%d clamped=%d clamp=%s "
+                "gesture=%s phase=%s button=%s dx=%s dy=%s steps=%d "
                 "assembly=%s picking=%s scene=%s cameras_matched=%d upload=%s widget_camera=%s "
                 "nav_events=%d handled=%d fell_through=%d delivery_failures=%d "
                 "undo_depth=%zu undo_cursor=%zu digest=%s\n",
@@ -541,8 +541,7 @@ void print_navigation_evidence(mmdm::gui::MainWindow &window, std::size_t index,
                 vector3_text(view.pivot).c_str(), number_text(view.yaw).c_str(), number_text(view.pitch).c_str(),
                 number_text(view.distance).c_str(), step.gesture.empty() ? "-" : step.gesture.c_str(),
                 step.phase.empty() ? "-" : step.phase.c_str(), step.button.empty() ? "-" : step.button.c_str(),
-                number_text(step.dx).c_str(), number_text(step.dy).c_str(), step.steps, step.clamped ? 1 : 0,
-                step.clamp.empty() ? "-" : step.clamp.c_str(),
+                number_text(step.dx).c_str(), number_text(step.dy).c_str(), step.steps,
                 view.assembly_camera_sha256.empty() ? "-" : view.assembly_camera_sha256.c_str(),
                 view.picking_camera_sha256.empty() ? "-" : view.picking_camera_sha256.c_str(),
                 view.scene_camera_sha256.empty() ? "-" : view.scene_camera_sha256.c_str(), view.cameras_matched ? 1 : 0,
