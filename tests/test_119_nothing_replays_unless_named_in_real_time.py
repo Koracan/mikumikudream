@@ -282,6 +282,8 @@ def entries(preview):
         "mmdm.invoke_operator('set_preview', name=%r)['data']" % preview,
         "mmdm.invoke_operator('select_bone', index=%d)['data']" % BONE,
         "mmdm.invoke_operator('set_frame', frame=%d)['data']" % DEPTHS[0],
+        #   打开工程换掉的是项目层：手里那一张跟着旧层走掉了，要一张画面就点名 flush（与窗口上同一条规矩）。
+        "mmdm.invoke_operator('flush')['data']",
         appearance_request(),
     ]}]
     for index, depth in enumerate(DEPTHS):

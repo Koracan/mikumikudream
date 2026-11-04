@@ -10,18 +10,18 @@ namespace mmdm {
 namespace session {
 
 const SessionCache::RowModelSlot *AppSession::the_row_model_slot() const {
-    if (session_ == nullptr)
+    if (timeline_session() == nullptr)
         return nullptr;
-    SessionCache::RowModelSlot &slot = cache_.row_model;
-    const long long edit_version = session_->edit_version();
+    SessionCache::RowModelSlot &slot = cache().row_model;
+    const long long edit_version = timeline_session()->edit_version();
     const bool holds =
-        slot.holds && slot.session_generation == session_generation_ && slot.edit_version == edit_version;
+        slot.holds && slot.session_generation == session_generation() && slot.edit_version == edit_version;
     if (holds)
         return &slot;
-    slot.rows = build_row_model(session_->scene());
+    slot.rows = build_row_model(timeline_session()->scene());
     slot.holds = true;
-    slot.version = ++cache_.row_model_cursor;
-    slot.session_generation = session_generation_;
+    slot.version = ++cache().row_model_cursor;
+    slot.session_generation = session_generation();
     slot.edit_version = edit_version;
     return &slot;
 }
@@ -45,7 +45,7 @@ AppOutcome AppSession::select_row(const std::string &row, SelectMode mode, const
                                 "); nothing was done");
     }
     const std::string asked = identity.text();
-    if (session_ == nullptr) {
+    if (timeline_session() == nullptr) {
         return note_refusal("select_row", action,
                             "select_row: refusing: there is no session yet (first File -> New Project /"
                             " Import PMX . VMD / Open Project), so there is no row '" +
@@ -91,7 +91,7 @@ AppOutcome AppSession::select_row(const std::string &row, SelectMode mode, const
                                 "' is a group: a group row only expands or collapses in the structure view and"
                                 " the selection is unchanged; nothing was done");
     case RowKind::Morph: {
-        gizmo_.select_morph(found->name, mode);
+        gizmo().select_morph(found->name, mode);
         const AppState now = state();
         AppOutcome outcome = begin("select_row", action);
         outcome.ok = true;
@@ -106,7 +106,7 @@ AppOutcome AppSession::select_row(const std::string &row, SelectMode mode, const
     }
     case RowKind::Controller: {
         //   非骨控制器那一行：名字即身份，选中的是它自己（它不在骨架里，所以没有骨下标可给）。
-        gizmo_.select_controller(found->name, mode);
+        gizmo().select_controller(found->name, mode);
         AppOutcome outcome = begin("select_row", action);
         outcome.ok = true;
         outcome.status = "ok";
@@ -117,7 +117,7 @@ AppOutcome AppSession::select_row(const std::string &row, SelectMode mode, const
     }
     case RowKind::Camera: {
         //   镜头那一行选中的是场景相机自己：它不在骨架里、也没有骨下标，所以骨、控制器与形态那三组都清空。
-        gizmo_.select_camera(mode);
+        gizmo().select_camera(mode);
         const AppState now = state();
         AppOutcome outcome = begin("select_row", action);
         outcome.ok = true;

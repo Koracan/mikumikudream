@@ -34,7 +34,7 @@ AppOutcome AppSession::select_key(const std::string &row, int frame, const std::
                                 "); nothing was done");
     }
     const std::string asked = identity.text();
-    if (session_ == nullptr)
+    if (timeline_session() == nullptr)
         return note_refusal("select_key", action, no_session_text("select_key"));
     const RowModel &model = the_row_model();
     const Row *found = find_row(model, identity);
@@ -56,22 +56,25 @@ AppOutcome AppSession::select_key(const std::string &row, int frame, const std::
                                 std::to_string(frame) + " (its keys are on " +
                                 std::to_string(found->key_frames.size()) + " frame(s)); nothing was done");
     }
-    session_->go_to(static_cast<FrameIndex>(frame));
-    if (!session_->last_error().empty()) {
+    timeline_session()->go_to(static_cast<FrameIndex>(frame));
+    if (!timeline_session()->last_error().empty()) {
         return note_refusal("select_key", action,
                             "select_key: refusing: the cursor could not move to frame " + std::to_string(frame) + ":" +
-                                session_->last_error() + "; nothing was done");
+                                timeline_session()->last_error() + "; nothing was done");
     }
-    selected_key_.present = true;
-    selected_key_.row = asked;
-    selected_key_.frame = frame;
+    AppSelectedKey key = the_project_->selected_key();
+    key.present = true;
+    key.row = asked;
+    key.frame = frame;
+    the_project_->select_the_key(key);
     AppOutcome outcome = begin("select_key", action);
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message = "select_key: the key the row '" + asked + "' holds at frame " + std::to_string(frame) +
                       " is the selected key and the cursor stands on that frame (the selection is the session's own:"
                       " no undo entry, not a byte of the project file); undo stack depth " +
-                      std::to_string(session_->undo_depth()) + " / cursor " + std::to_string(session_->undo_cursor());
+                      std::to_string(timeline_session()->undo_depth()) + " / cursor " +
+                      std::to_string(timeline_session()->undo_cursor());
     return finish(std::move(outcome));
 }
 
@@ -79,14 +82,14 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
                                             bool has_rotation, const Vec4 &rotation, const ModelAddress &model,
                                             const std::string &action) {
     AppOutcome outcome = begin("set_controller_value", action);
-    if (session_ == nullptr || session_->scene().models.empty()) {
+    if (timeline_session() == nullptr || timeline_session()->scene().models.empty()) {
         outcome.status = "refused";
         outcome.message = "set_controller_value: this scene holds no model - a controller value is written into one"
                           " model's motion, and there is none here; nothing was written";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    const Scene &scene = session_->scene();
+    const Scene &scene = timeline_session()->scene();
     std::size_t target = 0;
     if (!the_model_this_call_names(model, "set_controller_value", &outcome, &target))
         return finish(std::move(outcome));
@@ -103,10 +106,10 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
         return finish(std::move(outcome));
     }
     InteractionContext ctx(*this);
-    ctx.scene = &session_->scene_for_write_back();
+    ctx.scene = &timeline_session()->scene_for_write_back();
     ctx.active_model = target;
     ctx.frame = static_cast<FrameIndex>(frame);
-    ctx.journal = &session_->undo_stack();
+    ctx.journal = &timeline_session()->undo_stack();
     //   一条写入就是一条撤销项：骨型走骨键那一笔，非骨走控制器轨道那一笔 —— 那一条事务是口在这一次调用两头
     //   开的。
     const ControllerEditOutcome written = mmdm::set_controller_value(ctx, name, static_cast<FrameIndex>(frame),
@@ -117,7 +120,7 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    const MotionRange range = session_->refresh_after_edit(target, written.changed);
+    const MotionRange range = timeline_session()->refresh_after_edit(target, written.changed);
     const std::string note = reevaluate_at_the_live_frame();
     outcome.ok = true;
     outcome.status = "ok";
@@ -128,8 +131,9 @@ AppOutcome AppSession::set_controller_value(const std::string &name, int frame, 
     outcome.edit_frame = frame;
     outcome.edit_status = written.place.kind == ControllerKind::Bone ? kEditOperatorSetName : "set_controller_value";
     outcome.message = written.note + " (name '" + name + "' is " + controller_kind_name(written.place.kind) + " in " +
-                      model_cell(*session_, target) + ") | undo stack depth " + std::to_string(session_->undo_depth()) +
-                      " / cursor " + std::to_string(session_->undo_cursor()) + ", live range " +
+                      model_cell(*timeline_session(), target) + ") | undo stack depth " +
+                      std::to_string(timeline_session()->undo_depth()) + " / cursor " +
+                      std::to_string(timeline_session()->undo_cursor()) + ", live range " +
                       std::to_string(range.timeline_end_before) + " -> " + std::to_string(range.timeline_end_after) +
                       note;
     return finish(std::move(outcome));
@@ -151,12 +155,12 @@ AppOutcome AppSession::set_key_curve(const std::string &bone, int frame, const s
         return finish(std::move(outcome));
     };
     //   播放中整条拒绝：读的是会话自己的播放那一格（与骨、形态那两条手势读同一格）。
-    if (playing_) {
+    if (playing()) {
         return refuse(what + ": the PLAYBACK is RUNNING - the frame a curve would land on is whichever frame the"
                              " playback has walked to by then, so it is not the frame you picked (stop the playback"
                              " first); NOTHING was written and the undo stack did not move");
     }
-    if (session_ == nullptr || session_->scene().models.empty()) {
+    if (timeline_session() == nullptr || timeline_session()->scene().models.empty()) {
         return refuse(what + ": this scene holds no model - a curve belongs to a key of one model's motion, and"
                              " there is no such key here; nothing was written");
     }
@@ -170,10 +174,10 @@ AppOutcome AppSession::set_key_curve(const std::string &bone, int frame, const s
                       "), and a key has no fifth curve - nothing was written");
     }
     InteractionContext ctx(*this);
-    ctx.scene = &session_->scene_for_write_back();
+    ctx.scene = &timeline_session()->scene_for_write_back();
     ctx.active_model = target;
     ctx.frame = static_cast<FrameIndex>(frame);
-    ctx.journal = &session_->undo_stack();
+    ctx.journal = &timeline_session()->undo_stack();
     BoneKeyCurveEdit edit;
     edit.model = target;
     edit.bone = bone;
@@ -184,7 +188,7 @@ AppOutcome AppSession::set_key_curve(const std::string &bone, int frame, const s
     const mmdm::EditOutcome written = mmdm::apply_bone_key_curve(ctx, edit);
     if (!written.ok)
         return refuse(written.message);
-    const MotionRange range = session_->refresh_after_edit(target, written.changed);
+    const MotionRange range = timeline_session()->refresh_after_edit(target, written.changed);
     const std::string note = reevaluate_at_the_live_frame();
     outcome.ok = true;
     outcome.status = "ok";
@@ -195,38 +199,38 @@ AppOutcome AppSession::set_key_curve(const std::string &bone, int frame, const s
     outcome.edit_frame = frame;
     outcome.edit_status = "set_key_curve";
     outcome.message =
-        written.note + " (" + model_cell(*session_, target) +
+        written.note + " (" + model_cell(*timeline_session(), target) +
         ") | the key no longer carries its own VMD block (edited=1 = 'it carries no raw block any"
         " more'; a key whose read block already was the canonical encoding reads as edited from the start) |"
         " undo stack depth " +
-        std::to_string(session_->undo_depth()) + " / cursor " + std::to_string(session_->undo_cursor()) +
-        ", live range " + std::to_string(range.timeline_end_before) + " -> " +
-        std::to_string(range.timeline_end_after) + note;
+        std::to_string(timeline_session()->undo_depth()) + " / cursor " +
+        std::to_string(timeline_session()->undo_cursor()) + ", live range " +
+        std::to_string(range.timeline_end_before) + " -> " + std::to_string(range.timeline_end_after) + note;
     return finish(std::move(outcome));
 }
 
 AppOutcome AppSession::delete_key(const std::string &action) {
-    if (session_ == nullptr)
+    if (timeline_session() == nullptr)
         return note_refusal("delete_key", action, no_session_text("delete_key"));
-    if (!selected_key_.present) {
+    if (!selected_key().present) {
         return note_refusal("delete_key", action,
                             "delete_key: refusing: NO KEY IS SELECTED - a key is selected by clicking its diamond in"
                             " the time view, and only that key would be deleted (never a whole bone); nothing was"
                             " done");
     }
     RowIdentity identity;
-    if (!parse_row_identity(selected_key_.row, &identity)) {
+    if (!parse_row_identity(selected_key().row, &identity)) {
         return note_refusal("delete_key", action,
-                            "delete_key: refusing: the selected key names the row '" + selected_key_.row +
+                            "delete_key: refusing: the selected key names the row '" + selected_key().row +
                                 "', which is not a row identity any more; nothing was done");
     }
     const std::string asked = identity.text();
     const RowModel &model = the_row_model();
     const Row *found = find_row(model, identity);
-    if (found == nullptr || !row_holds_a_key(*found, selected_key_.frame)) {
+    if (found == nullptr || !row_holds_a_key(*found, selected_key().frame)) {
         return note_refusal("delete_key", action,
                             "delete_key: refusing: the selected key (row '" + asked + "', frame " +
-                                std::to_string(selected_key_.frame) +
+                                std::to_string(selected_key().frame) +
                                 ") is not in this session any more (the motion changed under it); nothing was done");
     }
     const bool a_morph = identity.kind == RowKind::Morph;
@@ -239,7 +243,7 @@ AppOutcome AppSession::delete_key(const std::string &action) {
                                 " deletes a CAMERA key. IK and controller keys have no writer here, so nothing was"
                                 " done rather than deleting something else");
     }
-    const int frame = selected_key_.frame;
+    const int frame = selected_key().frame;
     EditOutcome edit;
     if (a_morph) {
         //   形态键的删除走的是"把这一条记录拿掉"那一处实现（撤销一次形态写入走的是同一处的另一支）：
@@ -251,9 +255,9 @@ AppOutcome AppSession::delete_key(const std::string &action) {
         restore.record_present = false;
         //   删掉一条键之后它那条轨道空了就一起拿掉：动作回到写下这条键之前的那一份，不留一条空轨道。
         restore.drop_track_if_empty = true;
-        edit = apply_morph_restore_request(*session_, restore, &session_->carrier(), true);
+        edit = apply_morph_restore_request(*timeline_session(), restore, &timeline_session()->carrier(), true);
     } else if (a_camera) {
-        edit = apply_camera_delete_request(*session_, frame);
+        edit = apply_camera_delete_request(*timeline_session(), frame);
     } else {
         EditRequest request;
         request.model = current_model().index;
@@ -262,7 +266,7 @@ AppOutcome AppSession::delete_key(const std::string &action) {
         request.bone = identity.index;
         request.bone_name = found->name;
         //   一条删键就是一条撤销项：那一条事务是口在这一次调用两头开的，撤销一次回到原样。
-        edit = apply_edit_request(*session_, request, nullptr, &session_->carrier());
+        edit = apply_edit_request(*timeline_session(), request, nullptr, &timeline_session()->carrier());
     }
     if (!edit.ok) {
         return note_refusal("delete_key", action,
@@ -270,11 +274,12 @@ AppOutcome AppSession::delete_key(const std::string &action) {
                                 "', frame " + std::to_string(frame) + "): " + edit.problem + "; nothing was written");
     }
     //   镜头轨是场景自己的编辑数据：它不动任何一份模型的动作，所以推进的是场景那一格版本，不是某一份模型的。
-    const MotionRange range = session_->refresh_after_edit(current_model().index, a_camera ? false : edit.wrote_edit);
+    const MotionRange range =
+        timeline_session()->refresh_after_edit(current_model().index, a_camera ? false : edit.wrote_edit);
     if (a_camera && edit.wrote_edit)
-        session_->note_edit_data_may_have_changed();
+        timeline_session()->note_edit_data_may_have_changed();
     const std::string note = reevaluate_at_the_live_frame();
-    selected_key_ = AppSelectedKey{};
+    the_project_->select_the_key(AppSelectedKey{});
     AppOutcome outcome = begin("delete_key", action);
     outcome.ok = true;
     outcome.status = "ok";
@@ -290,9 +295,10 @@ AppOutcome AppSession::delete_key(const std::string &action) {
     outcome.message = "delete_key: the selected key (row '" + asked + "', frame " + std::to_string(frame) +
                       ") was deleted through the operator '" + edit.operator_name +
                       "' of the write-back seam: one key, one undo entry (undo stack depth " +
-                      std::to_string(session_->undo_depth()) + " / cursor " + std::to_string(session_->undo_cursor()) +
-                      ", live range " + std::to_string(range.timeline_end_before) + " -> " +
-                      std::to_string(range.timeline_end_after) + ")" + note;
+                      std::to_string(timeline_session()->undo_depth()) + " / cursor " +
+                      std::to_string(timeline_session()->undo_cursor()) + ", live range " +
+                      std::to_string(range.timeline_end_before) + " -> " + std::to_string(range.timeline_end_after) +
+                      ")" + note;
     return finish(std::move(outcome));
 }
 

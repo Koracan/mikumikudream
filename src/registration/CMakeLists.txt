@@ -27,3 +27,12 @@ add_executable(one_picture_per_call_test "${CMAKE_SOURCE_DIR}/tests/test_385_one
   "${CMAKE_SOURCE_DIR}/src/cli/interface_layer_image_decoder.cpp")
 mmdm_apply_common_settings(one_picture_per_call_test)
 target_link_libraries(one_picture_per_call_test PRIVATE mmdm_registration)
+
+#  器械：拿产品自己的会话与算子调用口，把「一次调用前后代次差多少」自报成两行（判据是
+#  tests/test_405_the_generation_says_the_call_changed.py）。它装的是产品整份算子表。它不进包，也不进任何一档的产品面。
+add_executable(project_generation_test "${CMAKE_SOURCE_DIR}/tests/test_405_the_generation_says_the_call_changed.cpp"
+  "${CMAKE_SOURCE_DIR}/src/cli/interface_layer_operators.cpp"
+  "${CMAKE_SOURCE_DIR}/src/cli/interface_layer_renderers.cpp"
+  "${CMAKE_SOURCE_DIR}/src/cli/interface_layer_image_decoder.cpp")
+mmdm_apply_common_settings(project_generation_test)
+target_link_libraries(project_generation_test PRIVATE mmdm_registration)

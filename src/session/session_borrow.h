@@ -26,9 +26,13 @@ class SessionBorrow {
     //  临时定成"console"（那段代码是控制台这个前台在跑），跑完由调用方恢复。
     void set_surface(std::string surface) { surface_ = std::move(surface); }
 
+    //  换人：手里这张借条指向的是刚换进来的那一层，借条本身不重建（这一次调用还在用它）。
+    void the_project_is_now(TimelineSession &timeline);
+
   private:
     AppSession &session_;
     std::string surface_;
+    std::string operator_name_;
     AppSessionDigests digests_;
     mmdm::BoneSelection selection_;
     std::optional<mmdm::InteractionContext> ticket_;

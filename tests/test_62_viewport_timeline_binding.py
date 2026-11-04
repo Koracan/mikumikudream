@@ -626,6 +626,32 @@ class ProbeCase(unittest.TestCase):
                 self.assertEqual(problems, [], "\n".join(problems) + "\n" + viewport["raw"])
         return step, viewport, timeline
 
+    def the_swap_took_the_picture_with_the_old_layer(self, proc, index, before_index):
+        """换人那一条调用：会话那一侧手里那一张随旧层走掉，控件手里仍是上一批（这一步自己不装、不交）。
+
+        前提：before_index 那一步真的有一张画面（没有它这条判词就是空的，所以它红）。
+        """
+        blob = text_of(proc)
+        before = viewports(proc).get(before_index)
+        viewport = viewports(proc).get(index)
+        self.assertIsNotNone(before, "op #%d is missing the [VIEWPORT] line this arm reads the picture before the"
+                                     " swap from:\n%s" % (before_index, blob))
+        self.assertRegex(batch_of(before), "^%s$" % HEX64,
+                         "this arm reads 'the swap took the picture with the old layer' and there was no picture"
+                         " before it: nothing was handed over, so nothing could go away\n%s" % before["raw"])
+        self.assertIsNotNone(viewport, "op #%d is missing the [VIEWPORT] line this arm reads after the swap:\n%s"
+                             % (index, blob))
+        self.assertEqual(batch_of(viewport), "-",
+                         "after the swap the session still answers the picture the old project assembled (%s): that"
+                         " picture belonged to the layer that was destroyed, so it may not be answered any more"
+                         "\nnow: %s" % (batch_of(viewport), viewport["raw"]))
+        self.assertEqual(viewport["upload_identity"], before["upload_identity"],
+                         "the call at op #%d handed a batch over to the widget: the batch it holds moved from %r to"
+                         " %r -- a project swap assembles nothing, and a caller that wants a picture names flush"
+                         "\nbefore: %s\nnow: %s"
+                         % (index, before["upload_identity"], viewport["upload_identity"], before["raw"],
+                            viewport["raw"]))
+
     def the_call_took_no_picture(self, proc, index, before_index):
         """这条调用自己不装配、不交接：它那一行仍带着上一步手里那一张。
 
@@ -950,10 +976,10 @@ class RealWindowUploadTest(ProbeCase):
         for name in ("scrub_ledger", "empty_ledger"):
             self.assertEqual(steps(proc)[WINDOWS.where[name]]["ok"], "1",
                              steps(proc)[WINDOWS.where[name]]["raw"])
-        #   新建工程之后窗口手里那一批是**空工程自己那一帧**（实例 0、0 顶点）：这一批把"一起来就是一份
-        #   空工程"立成规矩之后，新建工程不再丢掉会话语义，所以"手里什么都没有"不再是产品会处的状态。
-        self.the_call_took_no_picture(proc, WINDOWS.where["new_project"],
-                                      WINDOWS.previous_picture("new_project"))
+        #   新建工程换掉的是项目层：会话那一侧"手里那一张"跟着旧层走掉了（这一格读作没有），而控件手里仍是
+        #   上一批 —— 这一次调用自己没有装配、没有交接；空工程自己那一批由下一拍交下去。
+        self.the_swap_took_the_picture_with_the_old_layer(proc, WINDOWS.where["new_project"],
+                                                          WINDOWS.previous_picture("new_project"))
         _, empty, _ = self.the_picture_at(proc, WINDOWS.where["new_project_picture"],
                                          previous=viewports(proc)[WINDOWS.previous_picture("new_project")],
                                          ledger="real")

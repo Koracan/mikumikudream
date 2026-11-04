@@ -481,13 +481,8 @@ bool FileDialogAnswers::next_answer(const std::string &label, const std::string 
     return true;
 }
 
-AppSession::AppSession(HostFacts host) : host_(std::move(host)) {
+AppSession::AppSession(HostFacts host) : host_(std::move(host)), the_project_(new ProjectLayer(the_layer_hosting())) {
     take_the_run_mode(the_run_mode_of_this_host());
-    //   播放这一格住在会话里，拾取会话只是它的读者：一条手势要在播放中起的时候，问的是这一格（唯一的来源）。
-    gizmo_.set_the_playback_runs([this] { return playing_; });
-    gizmo_.set_the_overlay_switch([this] { return overlay_; });
-    //   拾取会话那一层写控制器值时借的是这一份会话：那一次写走的是算子自己的口（口只认会话）。
-    gizmo_.set_the_operator_session(*this);
     //   程序一起来就有一份空工程：启动窗口之后的读数立刻是"有会话、模型数 0"，不是"还没有会话"。
     std::string why;
     if (!open_an_empty_project(&why))
@@ -537,6 +532,39 @@ const std::string &AppSession::the_render_device() const {
     return render_device_;
 }
 
+ProjectLayer::Hosting AppSession::the_layer_hosting() {
+    return ProjectLayer::Hosting{*this, [this]() { return overlay_; }};
+}
+
+void AppSession::listen_for_the_project_changed(std::function<void()> listener) {
+    the_project_changed_ = std::move(listener);
+}
+
+void AppSession::swap_the_project(std::unique_ptr<ProjectLayer> next) {
+    //   先建后换：走到这里时新层已经建好。旧层留到新层与机器层那几格都落定之后才析构。
+    std::unique_ptr<ProjectLayer> going = std::move(the_project_);
+    the_project_ = std::move(next);
+    if (TimelineSession *live = timeline_session()) {
+        if (borrow_ != nullptr)
+            borrow_->the_project_is_now(*live);
+    }
+    //  机器层那几格（这一声通知里听见的人也各自清过）都落到新层上之后，旧层才析构。
+    note_the_project_changed();
+    going.reset();
+}
+
+void AppSession::note_the_project_changed() {
+    //   项目换了：机器层手里那一份画面说的是旧项目，标成过期；旧层那一侧的账与手势层数都回到地板；
+    //   这是一声单向通知，听见的人清他们自己手里那一份。
+    the_picture_version_is_held_ = false;
+    picture_version_ = AppPictureVersion();
+    phase_totals_reset();
+    edit_gestures_ = 0;
+    the_gesture_is_ours_ = false;
+    if (the_project_changed_)
+        the_project_changed_();
+}
+
 bool AppSession::the_preview_is_now(const std::string &name, PreviewSwitchReadings *moved, std::string *problem) {
     WorldStartPoint point = WorldStartPoint::StartFrame;
     if (!world_start_point_for(name, &point)) {
@@ -545,8 +573,8 @@ bool AppSession::the_preview_is_now(const std::string &name, PreviewSwitchReadin
                        kPreviewRealTime + "') (an unknown name is refused by name; it never falls back to the default)";
         return false;
     }
-    if (session_ != nullptr) {
-        const PreviewSwitchReadings switched = session_->switch_preview(point);
+    if (timeline_session() != nullptr) {
+        const PreviewSwitchReadings switched = timeline_session()->switch_preview(point);
         if (moved != nullptr)
             *moved = switched;
         if (!switched.ok) {
@@ -585,31 +613,31 @@ AppOutcome AppSession::begin(const char *command, const std::string &action) con
 CurrentModel AppSession::current_model() const {
     //   整个会话里"现在没有当前模型"只在这里说：没有会话、或者那个下标上没有模型，就是 present=false
     //   （0 份模型的会话正是后者：拾取会话在，而它站在一个空的下标上）。
-    const std::size_t index = gizmo_.has_session() ? gizmo_.model_index() : 0;
+    const std::size_t index = gizmo().has_session() ? gizmo().model_index() : 0;
     CurrentModel cell;
-    cell.present = session_ != nullptr && index < session_->scene().models.size();
+    cell.present = timeline_session() != nullptr && index < timeline_session()->scene().models.size();
     cell.index = index;
     return cell;
 }
 
 std::size_t AppSession::the_standing_model_or_none() const {
     const CurrentModel standing = current_model();
-    return standing.present ? standing.index : session_->scene().models.size();
+    return standing.present ? standing.index : timeline_session()->scene().models.size();
 }
 
 bool AppSession::model_index_of(const ModelAddress &address, std::size_t *index) const {
-    if (session_ == nullptr || index == nullptr)
+    if (timeline_session() == nullptr || index == nullptr)
         return false;
     std::string refusal;
-    return resolve_model_address(*session_, address, the_standing_model_or_none(), index, &refusal);
+    return resolve_model_address(*timeline_session(), address, the_standing_model_or_none(), index, &refusal);
 }
 
 bool AppSession::the_model_this_call_names(const ModelAddress &address, const char *command, AppOutcome *outcome,
                                            std::size_t *index) {
-    if (session_ == nullptr || outcome == nullptr || index == nullptr)
+    if (timeline_session() == nullptr || outcome == nullptr || index == nullptr)
         return false;
     std::string refusal;
-    if (resolve_model_address(*session_, address, the_standing_model_or_none(), index, &refusal))
+    if (resolve_model_address(*timeline_session(), address, the_standing_model_or_none(), index, &refusal))
         return true;
     outcome->status = "refused";
     outcome->message = std::string(command) + ": refusing: " + refusal + "; nothing was done";
@@ -619,26 +647,27 @@ bool AppSession::the_model_this_call_names(const ModelAddress &address, const ch
 
 std::string AppSession::current_model_reference() const {
     const CurrentModel standing = current_model();
-    if (session_ == nullptr || !standing.present)
+    if (timeline_session() == nullptr || !standing.present)
         return std::string();
-    return session_->model_reference(standing.index);
+    return timeline_session()->model_reference(standing.index);
 }
 
 std::string AppSession::source_of_the_current_model() const {
     const CurrentModel standing = current_model();
-    if (session_ == nullptr || !standing.present || standing.index >= session_->scene().models.size())
+    if (timeline_session() == nullptr || !standing.present ||
+        standing.index >= timeline_session()->scene().models.size())
         return std::string();
-    return session_->scene().models[standing.index].source_path;
+    return timeline_session()->scene().models[standing.index].source_path;
 }
 
 namespace {}
 AppStateStamp AppSession::the_state_stamp() const {
     AppStateStamp stamp;
-    stamp.has_session = session_ != nullptr;
-    stamp.session_generation = session_generation_;
-    stamp.save_point = save_point_edit_version_;
-    if (session_ != nullptr) {
-        const TimelineSession &live = *session_;
+    stamp.has_session = timeline_session() != nullptr;
+    stamp.session_generation = session_generation();
+    stamp.save_point = the_project_->save_point_edit_version();
+    if (timeline_session() != nullptr) {
+        const TimelineSession &live = *timeline_session();
         stamp.models = live.scene().models.size();
         stamp.edit_version = live.edit_version();
         stamp.session_sequence = live.session_sequence();
@@ -649,28 +678,28 @@ AppStateStamp AppSession::the_state_stamp() const {
         stamp.undo_depth = live.undo_depth();
         stamp.undo_cursor = live.undo_cursor();
     }
-    stamp.gizmo_has_session = gizmo_.has_session();
-    stamp.gizmo_model = gizmo_.model_index();
-    stamp.selected_bones = gizmo_.selected_bones();
-    stamp.selected_morphs = gizmo_.selection().morphs;
-    stamp.selected_controller = gizmo_.selection().controller;
-    stamp.selected_camera = gizmo_.selection().camera;
-    stamp.view_attached = session_ != nullptr && session_->the_view_is_attached();
+    stamp.gizmo_has_session = gizmo().has_session();
+    stamp.gizmo_model = gizmo().model_index();
+    stamp.selected_bones = gizmo().selected_bones();
+    stamp.selected_morphs = gizmo().selection().morphs;
+    stamp.selected_controller = gizmo().selection().controller;
+    stamp.selected_camera = gizmo().selection().camera;
+    stamp.view_attached = timeline_session() != nullptr && timeline_session()->the_view_is_attached();
     stamp.preview = preview_;
     stamp.render_device = the_render_device();
-    stamp.project_path = project_path_;
+    stamp.project_path = project_path();
     return stamp;
 }
 
 AppState AppSession::state() const {
     const AppStateStamp now = the_state_stamp();
-    if (cache_.the_state_still_answers(now))
-        return cache_.the_held_state();
+    if (cache().the_state_still_answers(now))
+        return cache().the_held_state();
     {
         PhaseTimer timer(Phase::State);
-        cache_.hold_the_state(now, make_the_state());
+        cache().hold_the_state(now, make_the_state());
     }
-    return cache_.the_held_state();
+    return cache().the_held_state();
 }
 
 AppState AppSession::make_the_state() const {
@@ -682,24 +711,24 @@ AppState AppSession::make_the_state() const {
     state.selected_morph_indices = selected_morph_indices();
     state.selected_morphs = the_morph_names_of(state.selected_morph_indices);
     state.selected_morph = state.selected_morphs.empty() ? std::string() : state.selected_morphs.back();
-    state.selected_controller = gizmo_.selection().controller;
-    state.selected_camera = gizmo_.selection().camera;
-    state.view_attached = session_ != nullptr && session_->the_view_is_attached();
+    state.selected_controller = gizmo().selection().controller;
+    state.selected_camera = gizmo().selection().camera;
+    state.view_attached = timeline_session() != nullptr && timeline_session()->the_view_is_attached();
     state.preview = preview_;
     state.current_model = current_model();
     //   它与"装载过什么"无关，所以在没有会话对象的那次早退之前。
     state.render_device = the_render_device();
-    if (session_ == nullptr)
+    if (timeline_session() == nullptr)
         return state;
 
-    const TimelineRun &meta = session_->meta();
-    const Scene &scene = session_->scene();
+    const TimelineRun &meta = timeline_session()->meta();
+    const Scene &scene = timeline_session()->scene();
     state.has_session = true;
     state.instances = scene.models.size();
-    state.from_project = session_->from_project();
-    state.project_path = project_path_;
+    state.from_project = timeline_session()->from_project();
+    state.project_path = project_path();
     //   顺序与"这第几份是谁"读的是会话的同一处：模型的向量只有一处，身份那一格只有一种拼法。
-    state.model_order = session_->model_order();
+    state.model_order = timeline_session()->model_order();
     //   有模型没有 / 有动作没有 / 模型路径 / 动作路径 / 模型名这五格说的是当前那一份模型：它们读的是
     //   实例自己身上的来源与动作，会话不替任何一份说话，所以换一份当前模型它们就跟着换。
     const CurrentModel &standing = state.current_model;
@@ -710,40 +739,40 @@ AppState AppSession::make_the_state() const {
         state.model_path = model.source_path;
         state.motion_path = model.motion_source;
         state.model_name = model.name;
-        state.model_identity = session_->model_identity_cell(standing.index);
-        state.model_reference = session_->model_reference(standing.index);
+        state.model_identity = timeline_session()->model_identity_cell(standing.index);
+        state.model_reference = timeline_session()->model_reference(standing.index);
         state.bones = model.skeleton().bones.size();
     }
     state.start_frame = meta.start_frame;
-    state.end_frame = static_cast<int>(session_->timeline_end());
+    state.end_frame = static_cast<int>(timeline_session()->timeline_end());
     state.load_end_frame = meta.end_frame;
-    state.frame = session_->display_frame();
-    state.world_frame = session_->world_frame();
-    state.world_results_stale = session_->world_results_are_stale();
+    state.frame = timeline_session()->display_frame();
+    state.world_frame = timeline_session()->world_frame();
+    state.world_results_stale = timeline_session()->world_results_are_stale();
     state.gesture_bones = candidate_bone_names();
     state.candidate_poses = static_cast<int>(state.gesture_bones.size());
     state.gesture_morphs = candidate_morph_names();
     state.candidate_morphs = static_cast<int>(state.gesture_morphs.size());
-    state.undo_depth = session_->undo_depth();
-    state.undo_cursor = session_->undo_cursor();
+    state.undo_depth = timeline_session()->undo_depth();
+    state.undo_cursor = timeline_session()->undo_cursor();
     state.profile = meta.profile;
     state.profile_origin = meta.profile_origin;
     state.substeps = meta.substeps;
     state.step_seconds = meta.step_seconds;
     state.physics = meta.physics_advanced;
-    state.dirty = session_->edit_version() != save_point_edit_version_;
+    state.dirty = timeline_session()->edit_version() != the_project_->save_point_edit_version();
     return state;
 }
 
 std::vector<std::string> AppSession::candidate_bone_names() const {
     std::vector<std::string> names;
-    if (session_ == nullptr)
+    if (timeline_session() == nullptr)
         return names;
     const CurrentModel standing = current_model();
     if (!standing.present)
         return names;
-    const Scene &scene = session_->scene();
-    const GestureOverride &candidate = session_->gesture_override();
+    const Scene &scene = timeline_session()->scene();
+    const GestureOverride &candidate = timeline_session()->gesture_override();
     const DeformSkeleton &skeleton = scene.models[standing.index].skeleton();
     //   候选属于一个模型：当前模型读的是自己那一份，别的模型的候选一格都不算（同号骨不是同一根骨）。
     for (const GestureOverrideBone &entry : candidate.bones) {
@@ -757,12 +786,12 @@ std::vector<std::string> AppSession::candidate_bone_names() const {
 
 std::vector<std::string> AppSession::candidate_morph_names() const {
     std::vector<std::string> names;
-    if (session_ == nullptr)
+    if (timeline_session() == nullptr)
         return names;
     const CurrentModel standing = current_model();
     if (!standing.present)
         return names;
-    const GestureOverride &candidate = session_->gesture_override();
+    const GestureOverride &candidate = timeline_session()->gesture_override();
     if (!candidate.belongs_to(standing.index))
         return names;
     for (const GestureOverrideMorph &entry : candidate.morphs) {
@@ -802,17 +831,17 @@ void AppSession::end_an_edit_gesture() {
 }
 
 void AppSession::note_the_camera_track_edit(FrameIndex frame) {
-    if (session_ != nullptr)
-        session_->note_the_camera_track_edit(frame);
+    if (timeline_session() != nullptr)
+        timeline_session()->note_the_camera_track_edit(frame);
 }
 
 void AppSession::note_the_scope_closed(const mmdm::OperatorScopeReport &the_scope) {
     //  一段脚本自己不说它干了什么：这一段收尾时派生格重算一次。一条算子自己那一半已经刷过，不替它再来一遍；
     //  这一笔改的是派生量，编辑数据本身没动（写的那一条调用自己记过那一笔）。
-    if (the_scope.it_was_one_call || session_ == nullptr)
+    if (the_scope.it_was_one_call || timeline_session() == nullptr)
         return;
     //  这一段改的是派生量：编辑数据本身没动（写的那一条调用自己记过那一笔），所以这里不另记一次改动。
-    session_->refresh_after_edit(current_model().index, false);
+    timeline_session()->refresh_after_edit(current_model().index, false);
 }
 
 AppOutcome AppSession::finish(AppOutcome outcome) {

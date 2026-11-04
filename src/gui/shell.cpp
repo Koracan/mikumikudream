@@ -284,6 +284,8 @@ MainWindow::MainWindow(QWidget *parent)
     beat_clock_->setTimerType(Qt::PreciseTimer);
     beat_clock_->setInterval(session::beat_interval_ms(session::kBeatPeriodNs, 0));
     QObject::connect(beat_clock_, &QTimer::timeout, this, [this] { this->the_beat_arrived(); });
+    //   换人那一声：钟与手里那一批字节都是这一扇窗口自己的那一份，听见了就各自清掉。
+    session_.listen_for_the_project_changed([this]() { this->the_project_changed(); });
 
     console_.reset(new ConsolePanel(this));
     console_binding_ =

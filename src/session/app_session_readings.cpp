@@ -38,19 +38,19 @@ namespace session {
 
 AppPhysics AppSession::physics() {
     AppPhysics evidence;
-    if (session_ == nullptr)
+    if (timeline_session() == nullptr)
         return evidence;
-    const TimelineRun &meta = session_->meta();
+    const TimelineRun &meta = timeline_session()->meta();
     evidence.has_session = true;
     evidence.profile = meta.profile;
     evidence.profile_origin = meta.profile_origin;
     evidence.substeps = meta.substeps;
     evidence.step_seconds = meta.step_seconds;
     evidence.stepper = meta.physics_advanced;
-    const int frame = session_->display_frame();
+    const int frame = timeline_session()->display_frame();
     if (frame < 0)
         return evidence;
-    const TimelineFrameState state = session_->frame_state(static_cast<FrameIndex>(frame));
+    const TimelineFrameState state = timeline_session()->frame_state(static_cast<FrameIndex>(frame));
     evidence.frame = frame;
     if (!state.present)
         return evidence;
@@ -64,10 +64,10 @@ AppPhysics AppSession::physics() {
 
 AppEvidence AppSession::evidence(std::size_t model) const {
     AppEvidence evidence;
-    if (session_ == nullptr)
+    if (timeline_session() == nullptr)
         return evidence;
     evidence.has_session = true;
-    const Scene &scene = session_->scene();
+    const Scene &scene = timeline_session()->scene();
     if (model >= scene.models.size()) {
         evidence.problem = "this scene holds " + std::to_string(scene.models.size()) +
                            " model instance(s) and this reading names none of them";
@@ -75,9 +75,9 @@ AppEvidence AppSession::evidence(std::size_t model) const {
     }
     const ModelInstance &instance = scene.models[model];
     evidence.model = model;
-    evidence.model_identity = session_->model_identity_cell(model);
+    evidence.model_identity = timeline_session()->model_identity_cell(model);
     evidence.bones = instance.skeleton().bones.size();
-    const EditProductEvidence product = session_->product_evidence_now(model);
+    const EditProductEvidence product = timeline_session()->product_evidence_now(model);
     evidence.product_ok = product.ok;
     evidence.product_bytes = product.bytes;
     evidence.product_sha256 = product.sha256;
@@ -90,11 +90,11 @@ AppEvidence AppSession::evidence(std::size_t model) const {
 
 AppIkGraph AppSession::ik_graph(std::size_t model) const {
     AppIkGraph reading;
-    if (session_ == nullptr)
+    if (timeline_session() == nullptr)
         return reading;
     reading.has_session = true;
     //   主语是调用者点名的那一份：图、它的来源、它与这一份动作的对账都按它回答。
-    const Scene &scene = session_->scene();
+    const Scene &scene = timeline_session()->scene();
     if (model >= scene.models.size()) {
         reading.mismatch = "the scene holds " + std::to_string(scene.models.size()) +
                            " model instance(s) and this reading names none of them";
@@ -102,10 +102,10 @@ AppIkGraph AppSession::ik_graph(std::size_t model) const {
     }
     reading.has_model = true;
     reading.model = model;
-    reading.model_reference = session_->model_reference(model);
+    reading.model_reference = timeline_session()->model_reference(model);
     reading.model_name = scene.models[model].name;
-    reading.source = session_->ik_graph_origin(model);
-    const IkConstraintGraph *graph = session_->ik_graph_of(model);
+    reading.source = timeline_session()->ik_graph_origin(model);
+    const IkConstraintGraph *graph = timeline_session()->ik_graph_of(model);
     if (graph == nullptr)
         return reading;
     reading.has_graph = true;
@@ -113,14 +113,14 @@ AppIkGraph AppSession::ik_graph(std::size_t model) const {
     reading.derived = graph->count_with_source(IkConstraintSource::kModel);
     reading.generated = graph->count_with_source(IkConstraintSource::kController);
     reading.driven_frames = ik_constraint_graph_driven_frames(*graph, scene.models[model].motion);
-    reading.sha256 = session_->ik_graph_sha256(model);
+    reading.sha256 = timeline_session()->ik_graph_sha256(model);
     reading.matches_model = ik_constraint_graph_matches_model(*graph, scene.models[model], reading.mismatch);
     return reading;
 }
 
 AppOutcome AppSession::ik_graph_command(AppIkGraph *reading, const ModelAddress &model, const std::string &action) {
     AppOutcome outcome = begin("ik_graph", action);
-    if (session_ == nullptr) {
+    if (timeline_session() == nullptr) {
         outcome.status = "refused";
         outcome.message = "ik_graph: there is no session yet (first File -> New Project / Import PMX . VMD)"
                           " - there is no constraint graph to report";
@@ -152,16 +152,16 @@ AppOutcome AppSession::ik_graph_command(AppIkGraph *reading, const ModelAddress 
                       (found.has_graph ? std::string()
                                        : std::string(" (this model holds no constraint graph at all: the"
                                                      " grab-an-IK-bone gesture has nothing to take a frame over on)")) +
-                      " model_identity=" + session_->model_identity_cell(found.model);
+                      " model_identity=" + timeline_session()->model_identity_cell(found.model);
     return finish(std::move(outcome));
 }
 
 AppControllerValue AppSession::controller_value(const std::string &name, FrameIndex frame, std::size_t model) const {
     AppControllerValue reading;
-    if (session_ == nullptr)
+    if (timeline_session() == nullptr)
         return reading;
     reading.has_session = true;
-    const Scene &scene = session_->scene();
+    const Scene &scene = timeline_session()->scene();
     if (model >= scene.models.size())
         return reading;
     reading.has_model = true;
@@ -187,7 +187,7 @@ AppOutcome AppSession::controller_value_command(AppControllerValue *reading, con
     AppControllerValue found;
     if (reading != nullptr)
         *reading = found;
-    if (session_ == nullptr) {
+    if (timeline_session() == nullptr) {
         outcome.status = "refused";
         outcome.message = "controller_value: there is no session yet (first File -> New Project / Import PMX . VMD)"
                           " - there is no motion and no skeleton, so no name can be answered; nothing was read";
@@ -197,9 +197,9 @@ AppOutcome AppSession::controller_value_command(AppControllerValue *reading, con
     std::size_t target = 0;
     if (!the_model_this_call_names(model, "controller_value", &outcome, &target))
         return finish(std::move(outcome));
-    FrameIndex frame = static_cast<FrameIndex>(session_->display_frame());
+    FrameIndex frame = static_cast<FrameIndex>(timeline_session()->display_frame());
     if (frame < 0)
-        frame = static_cast<FrameIndex>(session_->meta().start_frame);
+        frame = static_cast<FrameIndex>(timeline_session()->meta().start_frame);
     if (!frame_text.empty() && frame_text != "None") {
         long long number = 0;
         char *end = nullptr;
@@ -231,13 +231,14 @@ AppOutcome AppSession::controller_value_command(AppControllerValue *reading, con
                          vec3_text(found.value) + "), rotation=(" + rotation_text + "), parent='" + found.parent +
                          "', rest=(" + vec3_text(found.rest) + "), shadowed=" + (found.shadowed ? "true" : "false") +
                          ", motion_empty=" + (found.motion_empty ? "true" : "false") + ")")) +
-        "; it is about " + model_cell(*session_, target) + "; this is a reading: it wrote nothing and changed nothing";
+        "; it is about " + model_cell(*timeline_session(), target) +
+        "; this is a reading: it wrote nothing and changed nothing";
     return finish(std::move(outcome));
 }
 
 AppOutcome AppSession::evidence_command(AppEvidence *reading, const ModelAddress &model, const std::string &action) {
     AppOutcome outcome = begin("evidence", action);
-    if (session_ == nullptr) {
+    if (timeline_session() == nullptr) {
         outcome.status = "refused";
         outcome.message = "evidence: there is no session yet (first File -> New Project / Import PMX . VMD)"
                           " - there is no motion to encode into a product";
@@ -255,14 +256,14 @@ AppOutcome AppSession::evidence_command(AppEvidence *reading, const ModelAddress
         *reading = found;
     if (!found.product_ok) {
         outcome.status = "refused";
-        outcome.message = "evidence: the product the motion of " + model_cell(*session_, target) +
+        outcome.message = "evidence: the product the motion of " + model_cell(*timeline_session(), target) +
                           " encodes to right now cannot be produced (" + found.problem + "); nothing was done";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "evidence: " + model_cell(*session_, target) + " encodes to " +
+    outcome.message = "evidence: " + model_cell(*timeline_session(), target) + " encodes to " +
                       std::to_string(found.product_bytes) + " bytes, sha256=" + found.product_sha256 + " (" +
                       std::to_string(found.bones) + " bones, " + std::to_string(found.bone_keys) + " bone key(s), " +
                       std::to_string(found.morph_keys) + " morph key(s), " + std::to_string(found.camera_keys) +
@@ -277,8 +278,8 @@ AppOutcome AppSession::digest_command(const std::string &scope, const std::strin
                                       AppDigest *reading, const std::string &action) {
     AppOutcome outcome = begin("digest", action);
     AppDigest found;
-    found.has_session = session_ != nullptr;
-    if (session_ == nullptr) {
+    found.has_session = timeline_session() != nullptr;
+    if (timeline_session() == nullptr) {
         outcome.status = "refused";
         outcome.message = "digest: there is no session yet (first File -> New Project / Import PMX . VMD)"
                           " - there are no bytes to digest";
@@ -300,10 +301,10 @@ AppOutcome AppSession::digest_command(const std::string &scope, const std::strin
         params["preview"] = preview;
 
     InteractionContext ctx(*this);
-    borrow_session_for_operator(kContentDigestOperatorName, *session_, ctx);
+    borrow_session_for_operator(kContentDigestOperatorName, *timeline_session(), ctx);
     ctx.viewport = site;
     ctx.active_model = current_model().index;
-    ctx.frame = static_cast<FrameIndex>(session_->display_frame());
+    ctx.frame = static_cast<FrameIndex>(timeline_session()->display_frame());
     ctx.digest_sources = &sources;
 
     OperatorResult result;
@@ -326,7 +327,7 @@ AppOutcome AppSession::digest_command(const std::string &scope, const std::strin
     found.scope = scope;
     found.value = sources.last_value();
     if (found.scope != std::string(kDigestScopeEditData)) {
-        found.frame = session_->display_frame();
+        found.frame = timeline_session()->display_frame();
     }
     //   这一趟算了几份内容摘要：这一条请求自己算出来的那几份（默认路径上一份都不算，所以它是 0；
     //   点名一帧就是 1）。它不拿上一次的旧值，也不拿整个会话的累计数。
@@ -340,34 +341,34 @@ AppOutcome AppSession::digest_command(const std::string &scope, const std::strin
 }
 
 bool AppSession::reload_with_profile(const std::string &profile, std::string *error) {
-    if (session_ == nullptr) {
+    if (timeline_session() == nullptr) {
         if (error != nullptr)
             *error = "there is no session yet - there is no profile to switch";
         return false;
     }
     //   换 profile 换的是求值器与步进器，不是场景：模型、动作、身份、顺序、撤销栈与选择一个都不动，
     //   所以这条路对从工程文件开出来的会话与从模型文件开出来的会话是同一条。
-    if (!session_->switch_profile(profile, error))
+    if (!timeline_session()->switch_profile(profile, error))
         return false;
-    session_generation_++;
+    the_project_->note_the_generation_moved();
     phase_totals_reset();
-    cache_.assembly.forget_the_batch();
-    const int start = session_->meta().start_frame;
-    const int end = static_cast<int>(session_->timeline_end());
-    const int cursor = session_->display_frame();
-    session_->go_to(static_cast<FrameIndex>(cursor >= start && cursor <= end ? cursor : start));
-    if (!session_->last_error().empty()) {
+    cache().assembly.forget_the_batch();
+    const int start = timeline_session()->meta().start_frame;
+    const int end = static_cast<int>(timeline_session()->timeline_end());
+    const int cursor = timeline_session()->display_frame();
+    timeline_session()->go_to(static_cast<FrameIndex>(cursor >= start && cursor <= end ? cursor : start));
+    if (!timeline_session()->last_error().empty()) {
         if (error != nullptr)
-            *error = session_->last_error();
+            *error = timeline_session()->last_error();
         return false;
     }
-    save_point_edit_version_ = session_->edit_version();
+    the_project_->note_the_save_point(timeline_session()->edit_version());
     return true;
 }
 
 AppOutcome AppSession::switch_physics(bool on, const std::string &action) {
     AppOutcome outcome = begin("switch_physics", action);
-    if (session_ == nullptr) {
+    if (timeline_session() == nullptr) {
         outcome.status = "refused";
         outcome.message =
             "physics preview: there is no session yet (first File -> New Project / Import PMX . VMD / Open Project) - "
@@ -375,7 +376,7 @@ AppOutcome AppSession::switch_physics(bool on, const std::string &action) {
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    const TimelineRun &meta = session_->meta();
+    const TimelineRun &meta = timeline_session()->meta();
     const std::string from = meta.profile;
     const std::string target = on ? physics_profile_ : std::string(kAppSessionProfileNone);
     if (from == target) {
@@ -473,7 +474,7 @@ AppOutcome AppSession::set_render_device(const std::string &name, const std::str
 // 可言 —— 那里点名拒绝（说清这一格此刻是什么、以及那个名字），什么都不做。
 AppOutcome AppSession::reset_physics(const std::string &action) {
     AppOutcome outcome = begin("reset_physics", action);
-    if (session_ == nullptr) {
+    if (timeline_session() == nullptr) {
         outcome.status = "refused";
         outcome.message = "reset physics: there is no session yet (first new project / import PMX . VMD /"
                           " open project) - there is no world to reseed. Nothing was done.";
@@ -491,7 +492,7 @@ AppOutcome AppSession::reset_physics(const std::string &action) {
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    const PhysicsResetReadings reset = session_->reset_physics();
+    const PhysicsResetReadings reset = timeline_session()->reset_physics();
     if (!reset.ok) {
         outcome.status = "refused";
         outcome.message = "reset physics: " + reset.problem;
@@ -520,7 +521,7 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    if (session_ == nullptr) {
+    if (timeline_session() == nullptr) {
         outcome.status = "refused";
         outcome.bones_dump_problem =
             "the bone exit: there is no session yet (first File -> New Project / Import PMX . VMD / Open Project)"
@@ -529,7 +530,7 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    if (session_->scene().models.empty()) {
+    if (timeline_session()->scene().models.empty()) {
         outcome.status = "refused";
         outcome.bones_dump_problem =
             "the bone exit: this scene holds no model - there is no skeleton to hand over (import a .pmx first); not"
@@ -552,21 +553,21 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
             return finish(std::move(outcome));
         }
     }
-    int frame = session_->display_frame();
+    int frame = timeline_session()->display_frame();
     if (frame < 0)
-        frame = session_->meta().start_frame;
-    session_->go_to(static_cast<FrameIndex>(frame));
-    if (!session_->last_error().empty()) {
+        frame = timeline_session()->meta().start_frame;
+    timeline_session()->go_to(static_cast<FrameIndex>(frame));
+    if (!timeline_session()->last_error().empty()) {
         outcome.status = "refused";
         outcome.bones_dump_problem = "the bone exit " + quote(path) + ": the session cannot reach frame " +
-                                     std::to_string(frame) + ":" + session_->last_error() +
+                                     std::to_string(frame) + ":" + timeline_session()->last_error() +
                                      " (not one byte was written)";
         outcome.message = outcome.bones_dump_problem;
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    const Scene &scene = session_->scene();
-    const std::vector<ModelEvaluation> &results = session_->evaluator().results();
+    const Scene &scene = timeline_session()->scene();
+    const std::vector<ModelEvaluation> &results = timeline_session()->evaluator().results();
     const std::size_t model = current_model().index;
     if (model >= scene.models.size() || model >= results.size()) {
         outcome.status = "refused";
