@@ -35,6 +35,9 @@
     READERS scenario=<这一段的名字> assemblies=<整个调用装了几次>
          site_width=<宽> site_height=<高> width=<第一个读者拿到的那一张的宽> height=<高>
          same=<两个读者拿到的是不是同一张> cells=7
+    PROJECT name=<这一段的名字> generation_before=<门在调用两头读到的代次> generation_after=<同一个号>
+            session_before=<器械在调用前后直接读到的代次> session_after=<同一个号>
+            project_after=<调用之后项目那一格|-> status=<判词> cells=7
 
 每一行以 cells= 收尾，数的是它前面的格；PROBLEM 是唯一没有格的行，它那件事实就是一整句。
 一条行要么整份认得、要么整份拒绝：版本不是本读者读的那一版、格数与格对不上、多一格少一格，
@@ -63,6 +66,7 @@ TAG_ENTRY_PARAM = "ENTRY_PARAM"
 TAG_DOOR = "DOOR"
 TAG_PICTURE = "PICTURE"
 TAG_READERS = "READERS"
+TAG_PROJECT = "PROJECT"
 
 VISIBILITY_TOKENS = ("visible", "internal")
 WHEN_TOKENS = ("Always", "WithTheSession", "WhenEvidenceIsNamed", "WhenAppearanceIsNamed",
@@ -77,7 +81,8 @@ COUNT_CELLS = ("version", "lines", "declarations", "params", "impl", "fk", "writ
                "rewinds", "world_frame", "host_bodies",
                "listener", "calls", "deepest", "ran", "refused", "unknown", "scope_closed", "scope_calls",
                "implementations", "depth_after", "generation_before", "generation_after", "gestures", "scopes_told",
-               "step", "assemblies", "site_width", "site_height", "width", "height")
+               "step", "assemblies", "site_width", "site_height", "width", "height",
+               "session_before", "session_after")
 FLAG_CELLS = ("readonly", "answer_carries_data", "required", "ok", "creates", "live_session",
               "takes_value", "repeatable", "advanced", "same_frame", "edit_unchanged", "on_cursor",
               "watch_is_the_picture", "scope_wrote", "scope_one_call", "scope_writing_half", "refusal_agrees",
@@ -108,6 +113,8 @@ ROW_CELLS = {
                "generation_after", "gestures", "scopes_told"),
     TAG_PICTURE: ("scenario", "step", "assemblies", "site_width", "site_height", "width", "height", "ok", "file"),
     TAG_READERS: ("scenario", "assemblies", "site_width", "site_height", "width", "height", "same"),
+    TAG_PROJECT: ("name", "generation_before", "generation_after", "session_before", "session_after",
+                  "project_after", "status"),
 }
 
 
@@ -253,6 +260,9 @@ class Reading(object):
 
     def readers(self):
         return self.rows(TAG_READERS)
+
+    def projects(self):
+        return self.rows(TAG_PROJECT)
 
     def entry_params(self, entry=None):
         rows = self.rows(TAG_ENTRY_PARAM)

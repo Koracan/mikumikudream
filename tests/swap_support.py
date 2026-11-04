@@ -46,9 +46,10 @@ for step in plan:
 '''
 
 
-def driver_path(name="swap_driver.py"):
+def driver_path():
+    """这一段脚本按进程一份：两档里同时跑的模块各自写自己那一份，谁也不改别人手里的那一份。"""
     os.makedirs(TMP, exist_ok=True)
-    path = os.path.join(TMP, name)
+    path = os.path.join(TMP, "swap_driver-%d.py" % os.getpid())
     with open(path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(DRIVER)
     return path

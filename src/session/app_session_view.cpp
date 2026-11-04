@@ -77,10 +77,10 @@ SessionSceneRequest AppSession::the_picture_request() const {
     request.frame = timeline_session() != nullptr ? timeline_session()->display_frame() : 0;
     //   叠加层读会话自己那几格：开关是会话的，整组选中与主选中是拾取用的那一份（同一个骨架的号）。
     request.overlay = overlay_;
-    request.selected_model = gizmo_.selection().model;
-    request.selected_bones.assign(gizmo_.selected_bones().begin(), gizmo_.selected_bones().end());
-    request.main_bone = gizmo_.selected_bone();
-    request.camera_selected = gizmo_.selection().camera;
+    request.selected_model = gizmo().selection().model;
+    request.selected_bones.assign(gizmo().selected_bones().begin(), gizmo().selected_bones().end());
+    request.main_bone = gizmo().selected_bone();
+    request.camera_selected = gizmo().selection().camera;
     return request;
 }
 
@@ -97,13 +97,13 @@ AppPictureVersion AppSession::the_picture_version(float aspect) const {
 }
 
 bool AppSession::the_picture_is_the_one_in_hand(ViewportSite site) const {
-    if (!cache_.view.ok || !the_picture_version_is_held_)
+    if (!cache().view.ok || !the_picture_version_is_held_)
         return false;
     //   这一问答的是"照此刻这一对像素装出来的那一张，是不是手里这一张"：换了一对像素就不是同一张（相机矩阵按
     //   那一对装），所以它读的是这一次调用带进来的那一对，不是手里那一张自己记着的那一对。
     const float aspect = (site.width > 0 && site.height > 0)
                              ? static_cast<float>(site.width) / static_cast<float>(site.height)
-                             : cache_.view.scene.aspect;
+                             : cache().view.scene.aspect;
     return the_picture_version(aspect).the_same_version(picture_version_);
 }
 
@@ -113,7 +113,7 @@ void AppSession::hand_the_batch_in(ViewportScene batch) {
 }
 
 const AppViewport &AppSession::assemble_the_scene(ViewportSite site) {
-    AppViewport &held = cache_.view;
+    AppViewport &held = cache().view;
     held = AppViewport();
     held.width = site.width;
     held.height = site.height;
@@ -125,13 +125,13 @@ const AppViewport &AppSession::assemble_the_scene(ViewportSite site) {
         held.ok = true;
         held.frame = handed_batch_.frame;
         held.scene = handed_batch_;
-        return cache_.view;
+        return cache().view;
     }
     if (timeline_session() == nullptr) {
         held.nothing_to_draw = true;
         held.problem =
             "there is no session yet - nothing to draw (first File -> New Project / Import PMX . VMD / Open Project)";
-        return cache_.view;
+        return cache().view;
     }
     //   0 份模型仍然要出一帧：空场景画的是"什么都没有"，而这一帧是真的（帧号、相机、身份都在），
     //   所以这里不早退成"没有画面"。
@@ -143,38 +143,38 @@ const AppViewport &AppSession::assemble_the_scene(ViewportSite site) {
                        "): assembly wants a pair of pixels for the frame it builds - the pair rides the ticket"
                        " of the call (the window hands the widget's own pair; a host with no widget of its own"
                        " hands in the canvas it assembles for), and 0x0 is how a caller says it has none.";
-        return cache_.view;
+        return cache().view;
     }
     SessionSceneRequest request = the_picture_request();
     request.width = site.width;
     request.height = site.height;
-    held.scene = assemble_viewport_scene(request, *timeline_session(), &cache_.assembly);
+    held.scene = assemble_viewport_scene(request, *timeline_session(), &cache().assembly);
     if (!held.scene.ok) {
         held.problem = held.scene.error;
-        return cache_.view;
+        return cache().view;
     }
     held.ok = true;
-    return cache_.view;
+    return cache().view;
 }
 
 void AppSession::note_the_picture_is_in_hand() {
     //   这一张就要交给控件了：常驻拍下一次问"手里这一张还是不是会话此刻那一张"读的就是它。装配本身
     //   （一条读数为了它的答案装的那一张）还没有人收到，那一张不算在手里。
-    if (!cache_.view.ok || has_handed_batch_)
+    if (!cache().view.ok || has_handed_batch_)
         return;
-    picture_version_ = the_picture_version(cache_.view.scene.aspect);
+    picture_version_ = the_picture_version(cache().view.scene.aspect);
     the_picture_version_is_held_ = true;
 }
 
 const AppViewport &AppSession::assemble_the_view(ViewportSite site) {
     assemble_the_scene(site);
     note_the_picture_is_in_hand();
-    return cache_.view;
+    return cache().view;
 }
 
 const AppViewport &AppSession::the_view_of_this_call(ViewportSite site) {
     if (OperatorDoor::instance().the_one_of_this_call_is_taken())
-        return cache_.view;
+        return cache().view;
     //   一条读数为了它的答案装的那一张不是控件手里那一张：它不改那一格记账 —— 改了，下一拍的闸就判
     //   "手里已经是这一版"而整拍跳过交接，画面永远停在读数装的这一张之前。
     return assemble_the_scene(site);
@@ -187,7 +187,7 @@ AppAppearance AppSession::appearance(ViewportSite site) {
     reading.has_session = true;
     //  只答手里那一张：最近一次装配/交接的那一份，一格都不重新装配。为答案现场装一张，会话记着的"手里那一张"
     //  就换成了控件没收到的那一张，下一拍闸判"就是手里这张"，整拍跳过 —— 画面因此晚一拍。
-    const AppViewport &assembly = cache_.view;
+    const AppViewport &assembly = cache().view;
     if (!assembly.ok) {
         reading.problem = "there is no picture in hand yet: call flush first (this reading re-assembles nothing and"
                           " guesses no empty batch)";
@@ -311,7 +311,7 @@ AppOutcome AppSession::note_playback(int ticks, int from_frame, int to_frame, in
 }
 
 const TimelineFrameSample *AppSession::the_playback_walks_a_beat() {
-    if (timeline_session() == nullptr || !playing_)
+    if (timeline_session() == nullptr || !playing())
         return nullptr;
     if (timeline_session()->display_frame() >= static_cast<int>(timeline_session()->timeline_end())) {
         note_the_playback(false);
@@ -604,7 +604,7 @@ AppOutcome AppSession::note_bone_pixel(int bone, ViewportSite site, const std::s
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    const GizmoSession::BonePixelProjection projection = gizmo_.project_bone_pixel(bone, site);
+    const GizmoSession::BonePixelProjection projection = gizmo().project_bone_pixel(bone, site);
     outcome.bone_pixel = projection;
     if (!projection.ok) {
         outcome.status = "refused";
@@ -630,7 +630,7 @@ AppCameraFraming AppSession::camera_framing() const {
     if (timeline_session() == nullptr)
         return out;
     out.has_session = true;
-    out.selected = gizmo_.selection().camera;
+    out.selected = gizmo().selection().camera;
     const int displayed = timeline_session()->display_frame();
     out.frame = displayed >= 0 ? displayed : timeline_session()->meta().start_frame;
     const SceneCamera scene = timeline_session()->scene_camera_only(static_cast<FrameIndex>(out.frame));
@@ -650,7 +650,7 @@ AppCameraGizmo AppSession::camera_gizmo(ViewportSite site) const {
         return out;
     }
     out.has_session = true;
-    out.selected = gizmo_.selection().camera;
+    out.selected = gizmo().selection().camera;
     const int displayed = timeline_session()->display_frame();
     out.frame = displayed >= 0 ? displayed : timeline_session()->meta().start_frame;
     const FrameIndex frame = static_cast<FrameIndex>(out.frame);
@@ -706,7 +706,7 @@ AppViewCamera AppSession::view_camera(ViewportSite site) const {
         view.assembly_camera_sha256 = scene_camera_matrix_sha256(current.camera, aspect);
         //   拾取相机是拾取会话的那一架：会话在，这一格就在，与场景里有几份模型无关。
         view.picking_camera_sha256 =
-            gizmo_.has_session() ? scene_camera_matrix_sha256(gizmo_.camera(), aspect) : std::string();
+            gizmo().has_session() ? scene_camera_matrix_sha256(gizmo().camera(), aspect) : std::string();
         view.scene_camera_sha256 = scene_camera_matrix_sha256(only.camera, aspect);
         view.cameras_matched =
             !view.assembly_camera_sha256.empty() && view.assembly_camera_sha256 == view.picking_camera_sha256;

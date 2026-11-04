@@ -87,13 +87,6 @@ std::string the_view_flags_text(const AppViewFlags &views);
 //   的一个形态键（一次事务，一条撤销项）。
 enum class MorphPhase { Preview, Commit };
 
-//   选中的那个键：行身份 + 帧。它归会话持有：算子可读写、不进撤销栈、不进工程文件、也不跨会话。
-struct AppSelectedKey {
-    bool present = false;
-    std::string row;
-    int frame = -1;
-};
-
 struct AppPose {
     bool ok = false;
     int frame = 0;
@@ -584,8 +577,8 @@ class AppSession : public mmdm::Session {
     bool the_picture_is_the_one_in_hand(ViewportSite site) const;
     //   播放这一格：开播 / 停播由播放那条算子写，走到末帧由走一拍的那一处写 —— 写它的只有这一个函数。
     //   落笔与起手势都读它（播放中那两件事各有一条点名拒绝）。
-    bool playing() const { return playing_; }
-    void note_the_playback(bool playing) { playing_ = playing; }
+    bool playing() const { return the_project_->playing(); }
+    void note_the_playback(bool playing) { the_project_->note_the_playback(playing); }
     //   播放走一拍：游标与世界往前一格，走到末帧就让播放这一格停下（不绕回、不越界），并且那一拍答 nullptr
     //   —— 这一拍没有帧可交。钟在窗口手里，走哪一拍由它问，所以末帧这件事只有这一处算。
     const TimelineFrameSample *the_playback_walks_a_beat();
@@ -599,9 +592,9 @@ class AppSession : public mmdm::Session {
     TimelineSession *timeline_session() const { return the_project_->timeline(); }
     const AppWriteBack &last_write_back() const { return write_back_; }
     const AppCarriedEvidence &carried_evidence() const { return carried_; }
-    GizmoSession &gizmo() { return gizmo_; }
-    const GizmoSession &gizmo() const { return gizmo_; }
-    AppSelectedKey selected_key() const { return selected_key_; }
+    GizmoSession &gizmo() { return the_project_->gizmo(); }
+    const GizmoSession &gizmo() const { return the_project_->gizmo(); }
+    AppSelectedKey selected_key() const { return the_project_->selected_key(); }
     AppPose selected_pose();
     //   读已经算好的那一帧的姿势：没算过就答 ok=false 并说清这一帧还没算，不去把世界推一帧。
     AppPose pose_if_computed();
@@ -618,7 +611,7 @@ class AppSession : public mmdm::Session {
     //   它为答案装配，控件没有收到这一张，所以它不动"手里这一张"那一格记账。
     const AppViewport &the_view_of_this_call(ViewportSite site);
     //   会话此刻手里那一张画面（探针与答案的那几格读它，装不装由上面两条决定）。
-    const AppViewport &the_view() const { return cache_.view; }
+    const AppViewport &the_view() const { return cache().view; }
 
     //   外面装配好、交给会话的那一批（数据路径那一批）：会话自己没有会话时，交出去的就是它。
     //   交进来而不是直接塞给控件，是因为会话是唯一交画面的来源：窗口下一次重交画面时
@@ -626,12 +619,12 @@ class AppSession : public mmdm::Session {
     void hand_the_batch_in(ViewportScene batch);
 
     //   资产几何按资产身份各留一份：这一批指向的每一份都在批次自己的实例里（AppAppearance::geometries）。
-    std::size_t asset_geometry_slots() const { return cache_.assembly.assets.slot_count(); }
+    std::size_t asset_geometry_slots() const { return cache().assembly.assets.slot_count(); }
     //   顶点流缓冲那几格：写了几次、新分配了几块、写进了别人还拿着的那一块的几次（不变量：永远是 0）。
-    std::size_t vertex_buffer_writes() const { return cache_.assembly.vertex_buffer_writes(); }
-    std::size_t vertex_buffer_allocations() const { return cache_.assembly.vertex_buffer_allocations(); }
+    std::size_t vertex_buffer_writes() const { return cache().assembly.vertex_buffer_writes(); }
+    std::size_t vertex_buffer_allocations() const { return cache().assembly.vertex_buffer_allocations(); }
     std::size_t vertex_buffer_writes_on_a_held_buffer() const {
-        return cache_.assembly.vertex_buffer_writes_on_a_held_buffer();
+        return cache().assembly.vertex_buffer_writes_on_a_held_buffer();
     }
 
     AppOutcome note_playback(int ticks, int from_frame, int to_frame, int session_frame,
@@ -642,10 +635,10 @@ class AppSession : public mmdm::Session {
 
     const std::string &last_error() const { return last_error_; }
     FileDialogAnswers &dialogs() { return dialogs_; }
-    const std::string &project_path() const { return project_path_; }
+    const std::string &project_path() const { return the_project_->project_path(); }
     //   换一份会话（装载 / 打开工程 / 新建工程）这一格就长一格：控件靠它认出"我挂的那一份已经不是现在这一份"。
     //   指针不够：新建与装载都在旧的那一份还活着的时候申请新的，而控件手里那一份可能已经被换掉了。
-    long long session_generation() const override { return session_generation_; }
+    long long session_generation() const override { return the_project_->session_generation(); }
     //   结构视图里工程那一行的名字：它有文件时是那个文件的名字，还没有文件时就是存盘会建议的那个名字。
     std::string suggested_project_name() const;
 
@@ -659,6 +652,10 @@ class AppSession : public mmdm::Session {
     void note_the_picture_is_in_hand();
     //   换人：新层已经建好才走到这里。旧层留到新层与机器层那几格都落定之后才析构。
     void swap_the_project(std::unique_ptr<ProjectLayer> next);
+    //   层里那几格的两个读者：拾取会话借的那一份会话与叠加层开关，都是机器层的。
+    ProjectLayer::Hosting the_layer_hosting();
+    //   缓存那一格归层：状态快照、行模型、装配出来的那一份、两份摘要与产物证据都在里面，键各自是状态版本。
+    SessionCache &cache() const { return the_project_->cache(); }
     //   项目换了那一声（单向）：机器层清掉自己手里那一份，再把这一声说给听见的人。
     void note_the_project_changed();
     AppOutcome new_project(const std::string &action = std::string());
@@ -823,12 +820,10 @@ class AppSession : public mmdm::Session {
     const std::string &the_render_device() const;
 
     HostFacts host_;
-    bool playing_ = false;
     std::string surface_;
     std::unique_ptr<SessionBorrow> borrow_;
     std::unique_ptr<ProjectLayer> the_project_;
     std::function<void()> the_project_changed_;
-    GizmoSession gizmo_;
     AppWriteBack write_back_;
     AppCarriedEvidence carried_;
     //  口开着几层手势，以及最外层那一层是不是这里开的（外面已经开着一层时并进去，不再开第二层）。
@@ -840,12 +835,6 @@ class AppSession : public mmdm::Session {
     //   设备那一格是问出来的（见 the_render_device），所以读它的人可能是 const 的那几位。
     mutable std::string render_device_;
     mutable bool the_device_was_asked_ = false;
-    std::string project_path_;
-    long long session_generation_ = 0;
-    long long save_point_edit_version_ = 0;
-    std::string project_format_note_;
-    std::string project_reference_note_;
-    std::string project_frame_note_;
     struct ViewNavigationDrag {
         bool active = false;
         ViewPointerButton button = ViewPointerButton::Other;
@@ -862,8 +851,6 @@ class AppSession : public mmdm::Session {
     bool overlay_ = false;
     std::string last_error_;
     FileDialogAnswers dialogs_;
-    //   缓存只有这一格：状态快照、行模型、装配出来的那一份、两份摘要与产物证据都在里面，键各自是状态版本。
-    mutable SessionCache cache_;
     //   手里那一张画面是按哪一版装配出来的（装配那一处写它，常驻拍那一处读它）。
     AppPictureVersion picture_version_;
     bool the_picture_version_is_held_ = false;
@@ -871,7 +858,6 @@ class AppSession : public mmdm::Session {
     const SessionCache::RowModelSlot *the_row_model_slot() const;
     AppOutcome select_row(const std::string &row, SelectMode mode = SelectMode::Replace,
                           const std::string &action = std::string());
-    AppSelectedKey selected_key_;
     AppOutcome step_frame(int frames, const std::string &action = std::string());
 
   public:

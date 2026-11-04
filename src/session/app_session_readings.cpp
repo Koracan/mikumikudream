@@ -350,9 +350,9 @@ bool AppSession::reload_with_profile(const std::string &profile, std::string *er
     //   所以这条路对从工程文件开出来的会话与从模型文件开出来的会话是同一条。
     if (!timeline_session()->switch_profile(profile, error))
         return false;
-    session_generation_++;
+    the_project_->note_the_generation_moved();
     phase_totals_reset();
-    cache_.assembly.forget_the_batch();
+    cache().assembly.forget_the_batch();
     const int start = timeline_session()->meta().start_frame;
     const int end = static_cast<int>(timeline_session()->timeline_end());
     const int cursor = timeline_session()->display_frame();
@@ -362,7 +362,7 @@ bool AppSession::reload_with_profile(const std::string &profile, std::string *er
             *error = timeline_session()->last_error();
         return false;
     }
-    save_point_edit_version_ = timeline_session()->edit_version();
+    the_project_->note_the_save_point(timeline_session()->edit_version());
     return true;
 }
 

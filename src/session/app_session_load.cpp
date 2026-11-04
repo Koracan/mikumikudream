@@ -68,7 +68,7 @@ AppOutcome AppSession::open_request(const TimelineRequest &request, const std::s
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message = "opened the session from the given parameters: " +
-                      (now.from_project ? ("project '" + project_path_ + "', ") : std::string("an empty project, ")) +
+                      (now.from_project ? ("project '" + project_path() + "', ") : std::string("an empty project, ")) +
                       std::to_string(now.instances) + " model instance(s), frames " + std::to_string(now.start_frame) +
                       ".." + std::to_string(now.end_frame) + " profile '" + profile_choice_ + "'" +
                       start_frame_hint(now);
@@ -115,25 +115,22 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
     const GizmoSessionRequest gizmo_request = gizmo_request_for(*fresh);
     if (!GizmoSession::validate_request(gizmo_request, false, error))
         return false;
-    auto built = std::make_unique<ProjectLayer>(std::move(fresh));
+    //   这一层的每一格在换进来之前就落定：建不起来的那一层一格都碰不到现在这一份。
+    auto built = std::make_unique<ProjectLayer>(the_layer_hosting(), std::move(fresh), gizmo_request);
+    built->the_project_is(path);
+    built->note_the_format(built->timeline()->project_format());
+    built->note_the_reference(reference);
+    built->note_the_frame(frame_note);
+    built->note_the_save_point(built->timeline()->edit_version());
     swap_the_project(std::move(built));
-    session_generation_++;
-    note_the_playback(false);
-    //   键选择说的是上一份工程里的某一行：新打开的这一份没有它。
-    selected_key_ = AppSelectedKey{};
-    project_path_ = path;
-    project_format_note_ = timeline_session()->project_format();
-    project_reference_note_ = reference;
-    project_frame_note_ = frame_note;
-    save_point_edit_version_ = timeline_session()->edit_version();
     return true;
 }
 
 std::string AppSession::suggested_project_name() const {
-    if (project_path_.empty())
+    if (project_path().empty())
         return kSuggestedProjectName;
-    const std::size_t slash = project_path_.find_last_of("/\\");
-    return slash == std::string::npos ? project_path_ : project_path_.substr(slash + 1);
+    const std::size_t slash = project_path().find_last_of("/\\");
+    return slash == std::string::npos ? project_path() : project_path().substr(slash + 1);
 }
 
 //   一份空工程：有会话、有工程、没有模型。它不是"没有会话"——启动窗口之后读数立刻就是它。
@@ -160,17 +157,12 @@ bool AppSession::open_an_empty_project(const TimelineRequest &shape, std::string
             *error = fresh->last_error();
         return false;
     }
-    auto built = std::make_unique<ProjectLayer>(std::move(fresh));
+    //   0 份模型的一层也有拾取会话：它这一刻拾取不到任何东西，而"当前模型"那一格仍按"没有"回答，
+    //   因为下标 0 上没有模型（那一格只由下标上有没有模型决定）。
+    auto built = std::make_unique<ProjectLayer>(the_layer_hosting(), std::move(fresh), gizmo_request_for(*fresh));
+    built->note_the_save_point(built->timeline()->edit_version());
     swap_the_project(std::move(built));
-    session_generation_++;
-    note_the_playback(false);
-    selected_key_ = AppSelectedKey{};
-    project_path_.clear();
-    project_format_note_.clear();
-    project_reference_note_.clear();
-    project_frame_note_.clear();
     last_error_.clear();
-    save_point_edit_version_ = timeline_session()->edit_version();
     return true;
 }
 
@@ -268,7 +260,7 @@ AppOutcome AppSession::do_add_model(const std::string &resolved, const std::stri
     timeline_session()->refresh_after_edit(index);
     for (const SceneWarning &warning : timeline_session()->scene().models[index].warnings)
         outcome.notes.push_back("[WARN] " + warning.code + ": " + warning.message);
-    gizmo_.stand_on_the_model(index);
+    gizmo().stand_on_the_model(index);
     timeline_session()->follow_the_current_model(index);
     const AppState now = state();
     outcome.ok = true;
@@ -380,13 +372,13 @@ std::size_t AppSession::follow_the_current_model_identity(int identity, std::siz
     const std::size_t found =
         identity == 0 ? timeline_session()->scene().models.size() : timeline_session()->index_of_the_model(identity);
     if (found < timeline_session()->scene().models.size()) {
-        if (found != gizmo_.model_index())
-            gizmo_.the_current_model_moved_to(found);
+        if (found != gizmo().model_index())
+            gizmo().the_current_model_moved_to(found);
         return found;
     }
     //   那一份实例不在了（撤销一次追加就是这条）：落到这一步之后还在的那一份上，选择跟着清空。
-    if (fallback < timeline_session()->scene().models.size() && fallback != gizmo_.model_index())
-        gizmo_.stand_on_the_model(fallback);
+    if (fallback < timeline_session()->scene().models.size() && fallback != gizmo().model_index())
+        gizmo().stand_on_the_model(fallback);
     return fallback;
 }
 
@@ -447,7 +439,7 @@ AppOutcome AppSession::do_open_motion(const std::string &resolved, const std::st
         return finish(std::move(outcome));
     }
     //   装动作换了一份模型的键：窗口那一侧靠这一格认出"我挂的那一份该重读了"（与从前重开会话同形）。
-    session_generation_++;
+    the_project_->note_the_generation_moved();
     const AppState now = state();
     outcome.ok = true;
     outcome.status = "ok";
@@ -463,7 +455,7 @@ AppOutcome AppSession::do_open_motion(const std::string &resolved, const std::st
         std::to_string(now.instances - 1) + " model instance(s) keep their own motion" + start_frame_hint(now);
     reevaluate_after_edit(&outcome);
     //   导入动作是装载，不是一次编辑：存盘点落在这一步之后（与从前重开会话的读法一致），撤销栈不增长。
-    save_point_edit_version_ = timeline_session()->edit_version();
+    the_project_->note_the_save_point(timeline_session()->edit_version());
     return finish(std::move(outcome));
 }
 
@@ -491,7 +483,7 @@ AppOutcome AppSession::do_open_camera(const std::string &resolved, const std::st
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    session_generation_++;
+    the_project_->note_the_generation_moved();
     const AppState now = state();
     outcome.ok = true;
     outcome.status = "ok";
@@ -506,7 +498,7 @@ AppOutcome AppSession::do_open_camera(const std::string &resolved, const std::st
         " morph key(s) in the file were NOT loaded (a bone and a morph belong to one model instance, and the door"
         " for those is open_motion)";
     //   导入一条轨是装载，不是一次编辑：存盘点落在这一步之后，撤销栈不增长。
-    save_point_edit_version_ = timeline_session()->edit_version();
+    the_project_->note_the_save_point(timeline_session()->edit_version());
     return finish(std::move(outcome));
 }
 
@@ -576,15 +568,16 @@ AppOutcome AppSession::open_project(const std::string &path, const std::string &
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message =
-        "opening project " + quote(resolved) + ": format=" + quote(project_format_note_) + ", " +
+        "opening project " + quote(resolved) + ": format=" + quote(the_project_->format_note()) + ", " +
         ((!now.has_model)
              ? ("0 model instance(s) (the file's scene.models is empty: a project with no model, and a session that"
                 " stands) ")
-             : ("model reference " + quote(project_reference_note_) + " (resolved to " + quote(now.model_path) +
+             : ("model reference " + quote(the_project_->reference_note()) + " (resolved to " + quote(now.model_path) +
                 ") ")) +
         std::to_string(now.bones) + " bones, frame " + std::to_string(now.start_frame) + ".." +
         std::to_string(now.end_frame) + " (LIVE range; the load record load_end=" + std::to_string(now.load_end_frame) +
-        "), standing at frame " + std::to_string(now.frame) + " frame" + project_frame_note_ + start_frame_hint(now);
+        "), standing at frame " + std::to_string(now.frame) + " frame" + the_project_->frame_note() +
+        start_frame_hint(now);
     return finish(std::move(outcome));
 }
 
@@ -625,8 +618,8 @@ AppOutcome AppSession::save_project(const std::string &path, const std::string &
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    project_path_ = resolved;
-    save_point_edit_version_ = timeline_session()->edit_version();
+    the_project_->the_project_is(resolved);
+    the_project_->note_the_save_point(timeline_session()->edit_version());
     outcome.ok = true;
     outcome.status = "ok";
     const std::size_t written_model = current_model().index;

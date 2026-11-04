@@ -171,7 +171,10 @@ void MainWindow::advance_the_beat_schedule() {
 }
 
 void MainWindow::the_project_changed() {
-    //  旧项目的日程与旧项目的画面一起作废：钟停在这里，下一次 sync_resident_beat 按新的那一份重新锚定。
+    //  旧项目的日程与旧项目的画面一起作废：钟停在这里，下一次 sync_resident_beat 按新的那一份重新锚定；
+    //  视口手里那一格选择住在旧层里，跟着换成新层的那一格。
+    if (viewport_ != nullptr)
+        viewport_->set_gizmo_session(&session_.gizmo());
     if (beat_clock_ != nullptr)
         beat_clock_->stop();
     resident_beat_installed_ = false;

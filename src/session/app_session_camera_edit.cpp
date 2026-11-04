@@ -85,7 +85,7 @@ AppOutcome AppSession::edit_camera(const std::string &component, double value, c
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    if (playing_) {
+    if (playing()) {
         outcome.status = "refused";
         outcome.message = what +
                           ": the PLAYBACK is RUNNING - the frame a key would land on is whichever frame the playback"

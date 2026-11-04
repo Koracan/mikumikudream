@@ -62,9 +62,11 @@ AppOutcome AppSession::select_key(const std::string &row, int frame, const std::
                             "select_key: refusing: the cursor could not move to frame " + std::to_string(frame) + ":" +
                                 timeline_session()->last_error() + "; nothing was done");
     }
-    selected_key_.present = true;
-    selected_key_.row = asked;
-    selected_key_.frame = frame;
+    AppSelectedKey key = the_project_->selected_key();
+    key.present = true;
+    key.row = asked;
+    key.frame = frame;
+    the_project_->select_the_key(key);
     AppOutcome outcome = begin("select_key", action);
     outcome.ok = true;
     outcome.status = "ok";
@@ -153,7 +155,7 @@ AppOutcome AppSession::set_key_curve(const std::string &bone, int frame, const s
         return finish(std::move(outcome));
     };
     //   播放中整条拒绝：读的是会话自己的播放那一格（与骨、形态那两条手势读同一格）。
-    if (playing_) {
+    if (playing()) {
         return refuse(what + ": the PLAYBACK is RUNNING - the frame a curve would land on is whichever frame the"
                              " playback has walked to by then, so it is not the frame you picked (stop the playback"
                              " first); NOTHING was written and the undo stack did not move");
@@ -210,25 +212,25 @@ AppOutcome AppSession::set_key_curve(const std::string &bone, int frame, const s
 AppOutcome AppSession::delete_key(const std::string &action) {
     if (timeline_session() == nullptr)
         return note_refusal("delete_key", action, no_session_text("delete_key"));
-    if (!selected_key_.present) {
+    if (!selected_key().present) {
         return note_refusal("delete_key", action,
                             "delete_key: refusing: NO KEY IS SELECTED - a key is selected by clicking its diamond in"
                             " the time view, and only that key would be deleted (never a whole bone); nothing was"
                             " done");
     }
     RowIdentity identity;
-    if (!parse_row_identity(selected_key_.row, &identity)) {
+    if (!parse_row_identity(selected_key().row, &identity)) {
         return note_refusal("delete_key", action,
-                            "delete_key: refusing: the selected key names the row '" + selected_key_.row +
+                            "delete_key: refusing: the selected key names the row '" + selected_key().row +
                                 "', which is not a row identity any more; nothing was done");
     }
     const std::string asked = identity.text();
     const RowModel &model = the_row_model();
     const Row *found = find_row(model, identity);
-    if (found == nullptr || !row_holds_a_key(*found, selected_key_.frame)) {
+    if (found == nullptr || !row_holds_a_key(*found, selected_key().frame)) {
         return note_refusal("delete_key", action,
                             "delete_key: refusing: the selected key (row '" + asked + "', frame " +
-                                std::to_string(selected_key_.frame) +
+                                std::to_string(selected_key().frame) +
                                 ") is not in this session any more (the motion changed under it); nothing was done");
     }
     const bool a_morph = identity.kind == RowKind::Morph;
@@ -241,7 +243,7 @@ AppOutcome AppSession::delete_key(const std::string &action) {
                                 " deletes a CAMERA key. IK and controller keys have no writer here, so nothing was"
                                 " done rather than deleting something else");
     }
-    const int frame = selected_key_.frame;
+    const int frame = selected_key().frame;
     EditOutcome edit;
     if (a_morph) {
         //   形态键的删除走的是"把这一条记录拿掉"那一处实现（撤销一次形态写入走的是同一处的另一支）：
@@ -277,7 +279,7 @@ AppOutcome AppSession::delete_key(const std::string &action) {
     if (a_camera && edit.wrote_edit)
         timeline_session()->note_edit_data_may_have_changed();
     const std::string note = reevaluate_at_the_live_frame();
-    selected_key_ = AppSelectedKey{};
+    the_project_->select_the_key(AppSelectedKey{});
     AppOutcome outcome = begin("delete_key", action);
     outcome.ok = true;
     outcome.status = "ok";

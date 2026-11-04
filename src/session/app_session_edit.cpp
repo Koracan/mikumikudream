@@ -341,7 +341,7 @@ AppOutcome AppSession::delete_model(const ModelAddress &model, const std::string
     }
     timeline_session()->note_edit_data_may_have_changed();
     //   这一份的号退场了：手里那一批不再有它那一格，它那一池也不再属于谁（号是一份工程自己的，不留着给下一份用）。
-    cache_.assembly.forget_the_model(going_number);
+    cache().assembly.forget_the_model(going_number);
     const std::size_t remaining = timeline_session()->scene().models.size();
     //   接替的规则只有这一句：拿走的就是站着的那一份时，同下标那一份（原来是后一个）接替它，拿走的是最后一份
     //   就由前一个接；拿走的不是站着的那一份时，站着的还是同一个实例，只因排在它前面的空位往前挪一格。
@@ -355,9 +355,9 @@ AppOutcome AppSession::delete_model(const ModelAddress &model, const std::string
     //   拿走的就是站着的那一份：选择清空，不去猜接替那一份里同号的骨是谁（号只在模型内有意义）。
     //   拿走的是别的模型：选择不动，只是它属于的那一份可能因前面的空位挪了一格。
     if (remaining == 0 || target == standing)
-        gizmo_.stand_on_the_model(landed);
+        gizmo().stand_on_the_model(landed);
     else
-        gizmo_.the_current_model_moved_to(landed);
+        gizmo().the_current_model_moved_to(landed);
     //   一次删除是编辑数据：帧缓存与世界都得作废（否则装配拿到的还是删之前那一份求值结果）。
     timeline_session()->refresh_after_edit(landed);
     outcome.ok = true;
@@ -434,7 +434,7 @@ AppOutcome AppSession::undo_or_redo(bool undo_direction, const std::string &acti
     //   这一步可能让场景里的模型数变了（撤销一次追加）：当前模型那一格跟着落到这步之后还在的那一份上。
     //   一份模型都不剩时没有可站的那一份，于是也不去站：那一下会把选择（比如场景相机）顺手清掉。
     if (models_after != models_before || (models_after != 0 && standing_before >= models_after))
-        gizmo_.stand_on_the_model(step.landed_model);
+        gizmo().stand_on_the_model(step.landed_model);
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message = std::string(undo_direction ? "undo" : "redo") + " " + quote(step.label) + ":" +
@@ -478,7 +478,7 @@ AppOutcome AppSession::select_index(int index, SelectMode mode, const char *comm
     op.model = static_cast<int>(target);
     op.bone = index;
     op.select_mode = mode;
-    const GizmoOpResult result = gizmo_.run_op(op, 0, ViewportSite());
+    const GizmoOpResult result = gizmo().run_op(op, 0, ViewportSite());
     if (!result.ok) {
         outcome.status = "refused";
         outcome.message = "selected bone #" + std::to_string(index) + ": the operator session refused:" + result.error;
@@ -507,9 +507,9 @@ AppOutcome AppSession::select_bone(int index, SelectMode mode, const std::string
 void AppSession::stand_on_the_model(std::size_t model) {
     const bool moved = current_model().index != model;
     if (moved)
-        gizmo_.stand_on_the_model(model);
+        gizmo().stand_on_the_model(model);
     else
-        gizmo_.clear_selection();
+        gizmo().clear_selection();
     if (!moved || timeline_session() == nullptr)
         return;
     //   换模型只跟着它自己那一份的派生量走：派生一张约束图会写进工程文件，于是会亮未存盘，而换人不算编辑。
@@ -560,7 +560,7 @@ AppOutcome AppSession::pick(float px, float py, ViewportSite site, const std::st
     op.kind = GizmoOp::Kind::Pick;
     op.px = px;
     op.py = py;
-    const GizmoOpResult result = gizmo_.run_op(op, 0, site);
+    const GizmoOpResult result = gizmo().run_op(op, 0, site);
     if (!result.ok) {
         outcome.status = "refused";
         outcome.message =
@@ -654,7 +654,7 @@ AppOutcome AppSession::edit_pose(const std::string &component, double value, con
     request.bone_name = bone_name;
     request.component = component;
     request.value = value;
-    const GizmoOpResult result = gizmo_.edit_pose_component(request, 0);
+    const GizmoOpResult result = gizmo().edit_pose_component(request, 0);
     fill_edit(&outcome, result);
     if (!result.ok) {
         outcome.status = "refused";
@@ -928,7 +928,7 @@ AppOutcome AppSession::hold_morph_weight(const std::string &morph, double weight
 AppOutcome AppSession::keypose(const std::string &bone_name, int frame, const std::string &action) {
     AppOutcome outcome = begin("keypose", action);
     //   场景相机不是任何一份模型的骨：它的键落在场景的镜头轨上，0 份模型的会话里照样写得成。
-    const bool the_camera_is_the_target = gizmo_.the_camera_is_the_write_target(bone_name);
+    const bool the_camera_is_the_target = gizmo().the_camera_is_the_write_target(bone_name);
     if (timeline_session() == nullptr || (timeline_session()->scene().models.empty() && !the_camera_is_the_target)) {
         outcome.status = "refused";
         outcome.message =
@@ -936,7 +936,7 @@ AppOutcome AppSession::keypose(const std::string &bone_name, int frame, const st
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    if (playing_) {
+    if (playing()) {
         outcome.status = "refused";
         outcome.message =
             "key pose: the PLAYBACK is RUNNING - the frame a key would land on is whichever frame the playback has"
@@ -950,7 +950,7 @@ AppOutcome AppSession::keypose(const std::string &bone_name, int frame, const st
         name = selected_bone_name();
     //   选中的是一个非骨控制器时，"写什么"由它回答：它的值住在它自己那一份里，不在任何骨键里。
     if (name.empty())
-        name = gizmo_.selection().controller;
+        name = gizmo().selection().controller;
     //   候选姿态里握着形态权重时，回车写的就是它：形态不用先选一根骨（它的名字就是它的身份）。
     const std::size_t morphs_held = candidate_morph_names().size();
     const bool holds_morphs = morphs_held != 0;
@@ -968,7 +968,7 @@ AppOutcome AppSession::keypose(const std::string &bone_name, int frame, const st
     op.kind = GizmoOp::Kind::KeyPose;
     op.edit_bone = name;
     op.edit_frame = target;
-    const GizmoOpResult result = gizmo_.run_op(op, 0, ViewportSite());
+    const GizmoOpResult result = gizmo().run_op(op, 0, ViewportSite());
     fill_edit(&outcome, result);
     if (the_camera_is_the_target)
         return finish_the_camera_key(outcome, result, target);
@@ -1015,7 +1015,7 @@ AppOutcome AppSession::camera_set_key(int frame, const Vec3 &look_at, const Vec3
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    if (playing_) {
+    if (playing()) {
         outcome.status = "refused";
         outcome.message =
             "write a camera key: the PLAYBACK is RUNNING - the frame a key would land on is whichever frame the"
@@ -1104,7 +1104,7 @@ AppOutcome AppSession::mouse_op(const GizmoOp &op, ViewportSite site, const std:
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    const GizmoOpResult result = gizmo_.run_op(op, 0, site);
+    const GizmoOpResult result = gizmo().run_op(op, 0, site);
     fill_edit(&outcome, result);
     if (!result.ok) {
         outcome.status = "refused";
@@ -1277,7 +1277,7 @@ AppPose AppSession::read_pose() {
                        " read here (import a PMX, or open a project that carries one)";
         return pose;
     }
-    const int bone = gizmo_.selected_bone();
+    const int bone = gizmo().selected_bone();
     if (bone < 0) {
         pose.problem =
             "no bone selected (click a bone in the viewport, or a bone row in the structure view; the model row is the MODEL)";
@@ -1285,7 +1285,7 @@ AppPose AppSession::read_pose() {
     }
     const int frame = timeline_session()->display_frame();
     std::string error;
-    const GizmoPoseFields fields = gizmo_.pose_fields(bone, frame, &error);
+    const GizmoPoseFields fields = gizmo().pose_fields(bone, frame, &error);
     pose.frame = frame;
     pose.bone = bone;
     name_the_cells_this_bone_can_hold(*this, timeline_session()->scene(), bone, &pose);
@@ -1320,7 +1320,7 @@ AppPose AppSession::pose_if_computed() {
                        " read here (import a PMX, or open a project that carries one)";
         return pose;
     }
-    const int bone = gizmo_.selected_bone();
+    const int bone = gizmo().selected_bone();
     if (bone < 0) {
         pose.problem =
             "no bone selected (click a bone in the viewport, or a bone row in the structure view; the model row is the MODEL)";
@@ -1330,13 +1330,13 @@ AppPose AppSession::pose_if_computed() {
     pose.frame = frame;
     pose.bone = bone;
     name_the_cells_this_bone_can_hold(*this, timeline_session()->scene(), bone, &pose);
-    if (gizmo_.evaluated_frame() != frame) {
+    if (gizmo().evaluated_frame() != frame) {
         pose.problem = "this frame has not been computed yet (the picture is assembled for it later; the fields"
                        " show the last computed frame until then)";
         return pose;
     }
     std::string error;
-    const GizmoPoseFields fields = gizmo_.pose_fields(bone, frame, &error);
+    const GizmoPoseFields fields = gizmo().pose_fields(bone, frame, &error);
     if (!fields.ok) {
         pose.problem = fields.problem.empty() ? error : fields.problem;
         return pose;
@@ -1365,13 +1365,13 @@ std::vector<std::pair<std::string, double>> AppPose::components() const {
     return out;
 }
 
-int AppSession::selected_bone_index() const { return gizmo_.selected_bone(); }
+int AppSession::selected_bone_index() const { return gizmo().selected_bone(); }
 
-std::string AppSession::selected_bone_name() const { return gizmo_.selected_bone_name(); }
+std::string AppSession::selected_bone_name() const { return gizmo().selected_bone_name(); }
 
 std::vector<int> AppSession::selected_bone_indices() const {
     std::vector<int> indices;
-    for (const BoneIndex bone : gizmo_.selected_bones())
+    for (const BoneIndex bone : gizmo().selected_bones())
         indices.push_back(static_cast<int>(bone));
     return indices;
 }
@@ -1386,7 +1386,7 @@ std::vector<int> AppSession::selected_morph_indices() const {
         return indices;
     //   名字是形态的身份，行身份里的下标由这一份模型回答：不在这一份模型里的那一条不算选中。
     const ModelInstance &model = scene.models[standing.index];
-    for (const std::string &name : gizmo_.selection().morphs) {
+    for (const std::string &name : gizmo().selection().morphs) {
         for (std::size_t index = 0; index < model.morphs().size(); ++index) {
             if (model.morphs()[index].name != name)
                 continue;
@@ -1438,7 +1438,7 @@ AppMorphWeight AppSession::morph_weight() const {
     const std::size_t model = current_model().index;
     out.morph = scene.models[model].morphs()[static_cast<std::size_t>(out.index)].name;
     out.frame = timeline_session()->display_frame();
-    if (gizmo_.evaluated_frame() != out.frame) {
+    if (gizmo().evaluated_frame() != out.frame) {
         out.problem = "this frame has not been computed yet (the weight this panel shows is the number the picture"
                       " reads, so it comes from the evaluation of that frame)";
         return out;
@@ -1463,7 +1463,7 @@ std::vector<std::string> AppSession::selected_bone_names() const {
     if (!standing.present)
         return names;
     const DeformSkeleton &skeleton = scene.models[standing.index].skeleton();
-    for (const BoneIndex bone : gizmo_.selected_bones()) {
+    for (const BoneIndex bone : gizmo().selected_bones()) {
         if (static_cast<std::size_t>(bone) < skeleton.bones.size())
             names.push_back(skeleton.bones[static_cast<std::size_t>(bone)].name);
     }
