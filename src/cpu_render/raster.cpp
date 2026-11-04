@@ -332,6 +332,17 @@ std::vector<LineSegment> overlay_segments(const DisplayOptions &display) {
     return segments;
 }
 
+std::size_t world_line_identity_of(const DisplayOptions &display) {
+    std::uint64_t hash = 1469598103934665603ull;
+    const unsigned char switches[2] = {static_cast<unsigned char>(display.grid ? 1 : 0),
+                                       static_cast<unsigned char>(display.axes ? 1 : 0)};
+    for (const unsigned char one : switches) {
+        hash ^= static_cast<std::uint64_t>(one);
+        hash *= 1099511628211ull;
+    }
+    return static_cast<std::size_t>(hash);
+}
+
 RenderImage raster_the_frame(const RenderRequest &request) {
     RenderImage image;
     if (request.width <= 0 || request.height <= 0) {

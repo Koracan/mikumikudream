@@ -155,6 +155,7 @@ def script_lines():
         open_call + "('add_model', path=%r)" % MODEL,
         open_call + "('open_camera', path=%r)" % CLAMPED,
         open_call + "('set_frame', frame=%d)" % KEY_FRAME,
+        open_call + "('render_display', overlay='on')",
         open_call + "('move_view', gesture='orbit', dx='120', dy='40')",
         open_call + "('flush')",
         open_call + "('trigger_action', action=%r)" % MENU_ROW,
@@ -192,7 +193,7 @@ def script_lines():
 
 
 #: 每一步的名字：位置就是窗口探针报的 op 序号（脚本里每条最外层调用各一步）。
-STEPS = ("model", "camera", "frame", "away", "flush-away", "attach", "flush-attached",
+STEPS = ("model", "camera", "frame", "overlay", "away", "flush-away", "attach", "flush-attached",
          "gizmo-attached", "pick-attached", "clear", "orbit-press", "orbit-move", "orbit-release",
          "flush-orbit", "drop-orbit", "parity", "flush-parity", "drop-parity", "outward-press",
          "outward-move", "outward-release", "pan-press", "pan-move", "pan-release", "wheel",

@@ -35,11 +35,6 @@ static_assert(cpu_render::kSkinAttributeWeightCountCell == cpu_render::kSkinAttr
               "the shader reads the kind, the weight count and the two shape cells as one float4; the four cells"
               " have to be next to each other for that to be one attribute");
 
-// 线自己的一组六格（position.xyz / colour.rgb）：模型顶点流没有颜色，线的颜色只属于线。
-constexpr int kWireFloats = 6;
-constexpr int kWireStride = kWireFloats * static_cast<int>(sizeof(float));
-constexpr int kWireColourOffset = 3 * static_cast<int>(sizeof(float));
-
 //   每段材质的 uniform：漫反射四格（rgb 是材质色、a 是不透明度）+ 阈值与标记两格 + 标记色三格 +
 //   环境色三格 + 高光三格与其幂一格 + toon 取样轴两格 + 球面两格（模式与 y 符号），一条 256 字节的边界里放
 //   两段（常量缓冲视图的偏移要对齐到这个数）。
@@ -349,83 +344,16 @@ float4 main(PSInput input) : SV_Target0
 }
 )Hlsl";
 
-QShader make_hlsl_shader(QShader::Stage stage, const char *source) {
-    QShader shader;
-    shader.setStage(stage);
-    shader.setShader(QShaderKey(QShader::HlslShader, QShaderVersion(50)),
-                     QShaderCode(QByteArray(source), QByteArrayLiteral("main")));
-    return shader;
-}
-
 constexpr int kCameraUniformBytes = 256;
 
 // 手柄那一层的顶点数上限：三个轴向手柄各一段线加一个端点方块、加上一个视图环，一百多个顶点就够。
 constexpr std::size_t kMaxScreenWireVertices = 8192;
 
-const char *const kWireVertexShaderHlsl = R"Hlsl(
-cbuffer Camera : register(b0)
-{
-    row_major float4x4 viewproj;
-};
-
-struct VSInput
-{
-    float3 position : TEXCOORD0;
-    float3 color    : TEXCOORD1;
-};
-
-struct VSOutput
-{
-    float4 clip_pos : SV_Position;
-    float3 color    : TEXCOORD0;
-};
-
-VSOutput main(VSInput input)
-{
-    VSOutput output;
-    output.clip_pos = mul(viewproj, float4(input.position, 1.0));
-    output.color = input.color;
-    return output;
-}
-)Hlsl";
-
-const char *const kWireFragmentShaderHlsl = R"Hlsl(
-struct PSInput
-{
-    float4 clip_pos : SV_Position;
-    float3 color    : TEXCOORD0;
-};
-
-float4 main(PSInput input) : SV_Target0
-{
-    return float4(input.color, 1.0);
-}
-)Hlsl";
-
-QRhiVertexInputLayout wire_layout() {
-    QRhiVertexInputLayout layout;
-    layout.setBindings({QRhiVertexInputBinding(kWireStride)});
-    layout.setAttributes({
-        QRhiVertexInputAttribute(0, 0, QRhiVertexInputAttribute::Float3, 0),
-        QRhiVertexInputAttribute(0, 1, QRhiVertexInputAttribute::Float3, kWireColourOffset),
-    });
-    return layout;
-}
-
 std::vector<float> wire_stream(const std::vector<RenderCoreWire> &wires) {
     std::vector<float> vertices;
     vertices.reserve(wires.size() * 2 * kWireFloats);
-    for (const RenderCoreWire &wire : wires) {
-        const float ends[2][3] = {{wire.from.x, wire.from.y, wire.from.z}, {wire.to.x, wire.to.y, wire.to.z}};
-        for (const auto &end : ends) {
-            vertices.push_back(end[0]);
-            vertices.push_back(end[1]);
-            vertices.push_back(end[2]);
-            vertices.push_back(wire.colour[0]);
-            vertices.push_back(wire.colour[1]);
-            vertices.push_back(wire.colour[2]);
-        }
-    }
+    for (const RenderCoreWire &wire : wires)
+        push_wire(wire.from, wire.to, wire.colour, &vertices);
     return vertices;
 }
 
@@ -713,9 +641,8 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
         QRhiGraphicsPipeline *pipeline = graphics->newGraphicsPipeline();
         pipeline->setTopology(QRhiGraphicsPipeline::Lines);
         pipeline->setShaderStages(
-            {QRhiShaderStage(QRhiShaderStage::Vertex, make_hlsl_shader(QShader::VertexStage, kWireVertexShaderHlsl)),
-             QRhiShaderStage(QRhiShaderStage::Fragment,
-                             make_hlsl_shader(QShader::FragmentStage, kWireFragmentShaderHlsl))});
+            {QRhiShaderStage(QRhiShaderStage::Vertex, make_wire_shader(QShader::VertexStage)),
+             QRhiShaderStage(QRhiShaderStage::Fragment, make_wire_shader(QShader::FragmentStage))});
         pipeline->setVertexInputLayout(wire_layout());
         pipeline->setShaderResourceBindings(resources);
         pipeline->setRenderPassDescriptor(target_->renderPassDescriptor());

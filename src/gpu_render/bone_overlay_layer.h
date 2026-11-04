@@ -22,8 +22,9 @@ struct BoneOverlayReading {
     std::size_t capacity_bytes = 0;
 };
 
-//   骨骼叠加层：一块模板（圆环 / 方块 / 菱形 / 叉 / 一段线角）加每骨一份记录，绘制时由 GPU 把模板贴到
-//   每份记录上。输入没变就一次也不重建。
+//   叠加层：两半，画法不同但只在这一处画。骨标记那一半是一块模板（圆环 / 方块 / 菱形 / 叉 / 一段线角）加每骨
+//   一份记录，由 GPU 把模板贴到每份记录上；场景相机那只视锥是另一条管线（世界里的线段、过深度）。输入没变就
+//   一次也不重建。
 class BoneOverlayLayer {
   public:
     BoneOverlayLayer() = default;
@@ -36,7 +37,7 @@ class BoneOverlayLayer {
     void release();
     bool prepared_for(QRhi *graphics, QRhiRenderTarget *target) const;
 
-    //   这一拍：像素矩阵先记下；输入变了才重建（注入时每拍重建）。更新都记进 batch。
+    //   这一拍：像素矩阵与相机矩阵先记下；输入变了才重建（注入时每拍重建）。更新都记进 batch。
     void record_the_beat(QRhiResourceUpdateBatch *batch, const session::BoneOverlayFacts &facts, const QSize &pixels,
                          float scale, const Mat4 &view_projection, const float *pixel_matrix);
     void draw(QRhiCommandBuffer *cb);
@@ -69,11 +70,13 @@ class BoneOverlayLayer {
         std::int32_t count = 0;
         std::int32_t record = 0;
     };
-    //   一次重建的产物：顶点流（模板或展开后的顶点）、每骨（或每次绘制）一份的记录表、绘制次序。
+    //   一次重建的产物：顶点流（模板或展开后的顶点）、每骨（或每次绘制）一份的记录表、绘制次序，
+    //   以及视锥那条管线要的那一串世界线顶点。
     struct Stream {
         std::vector<float> vertices;
         std::vector<float> records;
         std::vector<OverlayDraw> draws;
+        std::vector<float> frustum;
     };
 
     bool build_the_template(float scale);
@@ -83,6 +86,7 @@ class BoneOverlayLayer {
                                   const Mat4 &view_projection) const;
     bool ensure_the_vertex_buffer(std::size_t floats);
     bool ensure_the_record_buffer(std::size_t records);
+    bool ensure_the_frustum_buffer(std::size_t floats);
     bool upload(std::string *failure);
 
     QRhi *graphics_ = nullptr;
@@ -94,6 +98,13 @@ class BoneOverlayLayer {
     std::size_t vertex_capacity_ = 0;
     QRhiBuffer *record_buffer_ = nullptr;
     std::size_t record_capacity_ = 0;
+    //   视锥那一半：它自己的一条管线（过深度）、一份相机矩阵与一块顶点缓冲。
+    QRhiBuffer *frustum_uniform_ = nullptr;
+    QRhiShaderResourceBindings *frustum_resources_ = nullptr;
+    QRhiGraphicsPipeline *frustum_pipeline_ = nullptr;
+    QRhiBuffer *frustum_buffer_ = nullptr;
+    std::size_t frustum_capacity_ = 0;
+    std::uint32_t frustum_vertices_ = 0;
     //   模板那一份：随 scale 变，变了才重建。
     std::vector<float> template_vertices_;
     PieceRange pieces_[kPieceCount];

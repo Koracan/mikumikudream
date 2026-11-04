@@ -215,11 +215,9 @@ struct ViewportScene {
     std::vector<InstanceStreamStanding> stream_standings;
     //   这一批有几条实例的资产几何命中了（装配侧 asset_geometry_reused 那几格数出来的）。
     std::size_t asset_geometry_hits = 0;
-    //   骨骼叠加层的事实：开关关着时是空的（这一层一个像素也不画）。
+    //   叠加层的事实：骨标记那几格、场景相机的注视点圆点与视锥（世界里的线段）。开关关着时它们都是空的
+    //   （这一层一个像素也不画），画的与点得中的读的都是它。
     BoneOverlayFacts bone_overlay;
-    //   相机图形里那只视锥：眼点、注视点与四个角（世界坐标）。三点那一条圆点在 bone_overlay.gaze 里，
-    //   因为它是屏幕常数大小的那一层，与视锥不是同一种画法。
-    CameraGizmoFacts camera_gizmo;
 };
 
 struct ViewportSceneRequest {
@@ -234,7 +232,7 @@ struct ViewportSceneRequest {
     int print_vertices = 8;
     //   这条数据路径没有选中项：要画骨骼叠加层时，整组选中是空的、主选中也没有；画哪一份实例的骨由
     //   bones_model 说（缺省 0，越界按名拒绝）。
-    bool bones = false;
+    bool overlay = false;
     std::size_t bones_model = 0;
 };
 
@@ -244,8 +242,8 @@ struct SessionSceneRequest {
     int frame = 0;
     int width = 1280;
     int height = 800;
-    //   骨骼叠加层：开关、画哪一个模型、整组选中与主选中（后两者是骨架里的号）。
-    bool bones = false;
+    //   叠加层：开关、画哪一个模型、整组选中与主选中（后两者是骨架里的号）。
+    bool overlay = false;
     std::size_t selected_model = 0;
     std::vector<int> selected_bones;
     //   选择站在场景相机上：相机图形换那一档颜色（画多大不随它变）。

@@ -583,8 +583,8 @@ class AppSession : public mmdm::Session {
     AppViewFlags views() const { return views_; }
     //   三个显示开关的读法（不进状态那几格）。
     const cpu_render::DisplayOptions &display_options() const { return display_; }
-    //   骨骼叠加层那个开关不在一份显示声明里：它问的是画不画这一层，而这一层由 gpu 渲染器画。
-    bool bones() const { return bones_; }
+    //   叠加层那个开关不在一份显示声明里：它问的是画不画这一层（骨标记与相机图形），而这一层由 gpu 渲染器画。
+    bool overlay() const { return overlay_; }
     bool has_session() const { return session_ != nullptr; }
     TimelineSession *timeline_session() { return session_.get(); }
     const AppWriteBack &last_write_back() const { return write_back_; }
@@ -726,7 +726,7 @@ class AppSession : public mmdm::Session {
     AppOutcome toggle_panel(AppPanel panel, const std::string &action = std::string());
     //   视角附着那一格：named=false 时翻一下，named 时按 wanted 落定（on / off 两扇门读的是同一格）。
     AppOutcome attach_view(bool wanted, bool named, const std::string &action = std::string());
-    AppOutcome render_display(const cpu_render::DisplayOptions &wanted, bool bones,
+    AppOutcome render_display(const cpu_render::DisplayOptions &wanted, bool overlay,
                               const std::string &action = std::string());
 
     AppOutcome begin(const char *command, const std::string &action) const;
@@ -830,7 +830,7 @@ class AppSession : public mmdm::Session {
     ViewportScene handed_batch_;
     bool has_handed_batch_ = false;
     cpu_render::DisplayOptions display_;
-    bool bones_ = false;
+    bool overlay_ = false;
     std::string last_error_;
     FileDialogAnswers dialogs_;
     //   缓存只有这一格：状态快照、行模型、装配出来的那一份、两份摘要与产物证据都在里面，键各自是状态版本。

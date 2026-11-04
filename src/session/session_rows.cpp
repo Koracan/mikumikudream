@@ -1066,9 +1066,9 @@ std::string refusal_render_display(const ReadingContext &ticket, const Params &p
     }
     mmdm::Switch value;
     if (!a_named_switch(params, "gizmo", &value) && !a_named_switch(params, "grid", &value) &&
-        !a_named_switch(params, "axes", &value) && !a_named_switch(params, "bones", &value)) {
+        !a_named_switch(params, "axes", &value) && !a_named_switch(params, "overlay", &value)) {
         return "render_display: refusing: it has to name at least one of --gizmo / --grid / --axes /"
-               " --bones (a call that changes nothing is refused rather than counted as a press);"
+               " --overlay (a call that changes nothing is refused rather than counted as a press);"
                " nothing was done";
     }
     return {};
@@ -1080,7 +1080,7 @@ OperatorResult run_render_display(ReadingContext &ticket, const Params &params, 
         return the_refusal(early);
     AppSession &session = the_session(ticket);
     cpu_render::DisplayOptions wanted = session.display_options();
-    bool bones = session.bones();
+    bool overlay = session.overlay();
     mmdm::Switch value = mmdm::Switch::On;
     if (a_named_switch(params, "gizmo", &value))
         wanted.gizmo = value == mmdm::Switch::On;
@@ -1088,9 +1088,9 @@ OperatorResult run_render_display(ReadingContext &ticket, const Params &params, 
         wanted.grid = value == mmdm::Switch::On;
     if (a_named_switch(params, "axes", &value))
         wanted.axes = value == mmdm::Switch::On;
-    if (a_named_switch(params, "bones", &value))
-        bones = value == mmdm::Switch::On;
-    return the_answer(session, "render_display", SessionLibraryDoor::render_display(session, wanted, bones), surface);
+    if (a_named_switch(params, "overlay", &value))
+        overlay = value == mmdm::Switch::On;
+    return the_answer(session, "render_display", SessionLibraryDoor::render_display(session, wanted, overlay), surface);
 }
 
 //   一行一行的寻址：这一格收的是一串身份（row_model 给出的那一串），它说的是"哪一行"，不是"第可见几行"。

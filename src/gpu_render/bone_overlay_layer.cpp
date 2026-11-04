@@ -1,6 +1,7 @@
 #include "gpu_render/bone_overlay_layer.h"
 
 #include "core/env.h"
+#include "gpu_render/wire_lines.h"
 
 #include <cmath>
 #include <cstdio>
@@ -92,14 +93,6 @@ float4 main(PSInput input) : SV_Target0
     return float4(input.color, 1.0);
 }
 )Hlsl";
-
-QShader make_hlsl_shader(QShader::Stage stage, const char *source) {
-    QShader shader;
-    shader.setStage(stage);
-    shader.setShader(QShaderKey(QShader::HlslShader, QShaderVersion(50)),
-                     QShaderCode(QByteArray(source), QByteArrayLiteral("main")));
-    return shader;
-}
 
 struct ScreenPoint {
     float x = 0.0f;
@@ -323,6 +316,16 @@ void BoneOverlayLayer::release() {
     delete record_buffer_;
     record_buffer_ = nullptr;
     record_capacity_ = 0;
+    delete frustum_uniform_;
+    frustum_uniform_ = nullptr;
+    delete frustum_resources_;
+    frustum_resources_ = nullptr;
+    delete frustum_pipeline_;
+    frustum_pipeline_ = nullptr;
+    delete frustum_buffer_;
+    frustum_buffer_ = nullptr;
+    frustum_capacity_ = 0;
+    frustum_vertices_ = 0;
     graphics_ = nullptr;
     target_ = nullptr;
     template_vertices_.clear();
@@ -385,6 +388,40 @@ bool BoneOverlayLayer::prepare(QRhi *graphics, QRhiRenderTarget *target, quint32
         release();
         return false;
     }
+    //   视锥那一半自成一族：它是世界里的线段，过深度、写深度，相机矩阵走它自己的一份 uniform。
+    frustum_uniform_ = graphics->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, kUniformBytes);
+    if (frustum_uniform_ == nullptr || !frustum_uniform_->create()) {
+        *failure = "[FAIL] viewport: cannot create the camera-matrix buffer of the overlay layer's frustum";
+        release();
+        return false;
+    }
+    frustum_resources_ = graphics->newShaderResourceBindings();
+    frustum_resources_->setBindings(
+        {QRhiShaderResourceBinding::uniformBuffer(0, QRhiShaderResourceBinding::VertexStage, frustum_uniform_)});
+    if (!frustum_resources_->create()) {
+        *failure = "[FAIL] viewport: cannot create the shader resource bindings of the overlay layer's frustum";
+        release();
+        return false;
+    }
+    frustum_pipeline_ = graphics->newGraphicsPipeline();
+    frustum_pipeline_->setTopology(QRhiGraphicsPipeline::Lines);
+    frustum_pipeline_->setShaderStages(
+        {QRhiShaderStage(QRhiShaderStage::Vertex, make_wire_shader(QShader::VertexStage)),
+         QRhiShaderStage(QRhiShaderStage::Fragment, make_wire_shader(QShader::FragmentStage))});
+    frustum_pipeline_->setVertexInputLayout(wire_layout());
+    frustum_pipeline_->setShaderResourceBindings(frustum_resources_);
+    frustum_pipeline_->setRenderPassDescriptor(target->renderPassDescriptor());
+    frustum_pipeline_->setDepthTest(true);
+    frustum_pipeline_->setDepthWrite(true);
+    frustum_pipeline_->setDepthOp(QRhiGraphicsPipeline::Less);
+    frustum_pipeline_->setCullMode(QRhiGraphicsPipeline::None);
+    frustum_pipeline_->setSampleCount(sample_count);
+    if (!frustum_pipeline_->create()) {
+        *failure = "[FAIL] viewport: cannot create the world-line pipeline of the overlay layer (D3DCompile rejected"
+                   " the line HLSL or the wire layout)";
+        release();
+        return false;
+    }
     return true;
 }
 
@@ -423,6 +460,25 @@ bool BoneOverlayLayer::ensure_the_record_buffer(std::size_t records) {
     }
     record_buffer_ = fresh;
     record_capacity_ = records;
+    return true;
+}
+
+bool BoneOverlayLayer::ensure_the_frustum_buffer(std::size_t floats) {
+    if (frustum_buffer_ != nullptr && frustum_capacity_ >= floats)
+        return true;
+    delete frustum_buffer_;
+    frustum_buffer_ = nullptr;
+    frustum_capacity_ = 0;
+    if (graphics_ == nullptr || floats == 0)
+        return false;
+    QRhiBuffer *fresh = graphics_->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::VertexBuffer,
+                                             static_cast<quint32>(floats * sizeof(float)));
+    if (fresh == nullptr || !fresh->create()) {
+        delete fresh;
+        return false;
+    }
+    frustum_buffer_ = fresh;
+    frustum_capacity_ = floats;
     return true;
 }
 
@@ -520,6 +576,12 @@ std::uint64_t BoneOverlayLayer::the_identity_of(const session::BoneOverlayFacts 
     hash_one(&hash, facts.gaze.drawn);
     hash_one(&hash, facts.gaze.selected);
     hash_point(&hash, facts.gaze.look_at);
+    hash_one(&hash, facts.frustum.size());
+    for (const cpu_render::LineSegment &segment : facts.frustum) {
+        hash_point(&hash, segment.from);
+        hash_point(&hash, segment.to);
+        hash_bytes(&hash, segment.colour, sizeof(segment.colour));
+    }
     return hash;
 }
 
@@ -528,8 +590,9 @@ void BoneOverlayLayer::build_the_stream(const session::BoneOverlayFacts &facts, 
     stream->vertices.clear();
     stream->records.clear();
     stream->draws.clear();
-    if (!facts.refusal.empty() || (facts.bones.empty() && !facts.gaze.drawn) || !(scale > 0.0f) ||
-        template_scale_ != scale)
+    stream->frustum.clear();
+    if (!facts.refusal.empty() || (facts.bones.empty() && !facts.gaze.drawn && facts.frustum.empty()) ||
+        !(scale > 0.0f) || template_scale_ != scale)
         return;
     std::vector<char> is_selected(facts.bones.size(), 0);
     for (const int chosen : facts.selected) {
@@ -626,6 +689,10 @@ void BoneOverlayLayer::build_the_stream(const session::BoneOverlayFacts &facts, 
             add_draw(square ? kSquareSolid : kCircleSolid, record, solid);
     }
 
+    //   视锥那一半：世界里的线段，展开成线顶点（每段两个顶点）。它在 draw 里比标记先画、并且过深度。
+    for (const cpu_render::LineSegment &segment : facts.frustum)
+        push_wire(segment.from, segment.to, segment.colour, &stream->frustum);
+
     //   注视点那个圆点最后画：它是这一层里最上面的一件，于是像素落在圆点里时点中的就是相机。
     if (facts.gaze.drawn) {
         ScreenPoint at;
@@ -642,11 +709,13 @@ void BoneOverlayLayer::build_the_stream(const session::BoneOverlayFacts &facts, 
 void BoneOverlayLayer::record_the_beat(QRhiResourceUpdateBatch *batch, const session::BoneOverlayFacts &facts,
                                        const QSize &pixels, float scale, const Mat4 &view_projection,
                                        const float *pixel_matrix) {
-    if (pipeline_ == nullptr || graphics_ == nullptr || batch == nullptr || pixel_matrix == nullptr)
+    if (pipeline_ == nullptr || frustum_pipeline_ == nullptr || graphics_ == nullptr || batch == nullptr ||
+        pixel_matrix == nullptr)
         return;
     reading_.beats += 1;
-    //   顶点是设备像素里的位置：进着色器的是那一份像素到 NDC 的矩阵，不是相机矩阵。
+    //   两半各读一份矩阵：标记的顶点是设备像素里的位置（像素到 NDC），视锥的顶点是世界坐标（相机矩阵）。
     batch->updateDynamicBuffer(uniform_, 0, 16 * sizeof(float), pixel_matrix);
+    batch->updateDynamicBuffer(frustum_uniform_, 0, 16 * sizeof(float), view_projection.m);
     if (template_scale_ != scale) {
         build_the_template(scale);
         holds_a_stream_ = false;
@@ -656,34 +725,59 @@ void BoneOverlayLayer::record_the_beat(QRhiResourceUpdateBatch *batch, const ses
         return;
     Stream stream;
     build_the_stream(facts, pixels, scale, view_projection, &stream);
-    const std::vector<float> &vertices = template_vertices_;
-    if (stream.draws.empty()) {
+    if (stream.draws.empty() && stream.frustum.empty()) {
         draws_.clear();
+        frustum_vertices_ = 0;
         identity_ = identity;
         holds_a_stream_ = true;
         reading_.rebuilds += 1;
         return;
     }
-    if (!ensure_the_vertex_buffer(vertices.size()) ||
-        !ensure_the_record_buffer(stream.records.size() / kRecordFloats)) {
+    const std::vector<float> &vertices = template_vertices_;
+    const bool the_markers_fit =
+        stream.draws.empty() ||
+        (ensure_the_vertex_buffer(vertices.size()) && ensure_the_record_buffer(stream.records.size() / kRecordFloats));
+    const bool the_frustum_fits = stream.frustum.empty() || ensure_the_frustum_buffer(stream.frustum.size());
+    if (!the_markers_fit || !the_frustum_fits) {
         draws_.clear();
+        frustum_vertices_ = 0;
         holds_a_stream_ = false;
         return;
     }
-    batch->updateDynamicBuffer(vertex_buffer_, 0, static_cast<quint32>(vertices.size() * sizeof(float)),
-                               vertices.data());
-    batch->updateDynamicBuffer(record_buffer_, 0, static_cast<quint32>(stream.records.size() * sizeof(float)),
-                               stream.records.data());
+    if (!stream.draws.empty()) {
+        batch->updateDynamicBuffer(vertex_buffer_, 0, static_cast<quint32>(vertices.size() * sizeof(float)),
+                                   vertices.data());
+        batch->updateDynamicBuffer(record_buffer_, 0, static_cast<quint32>(stream.records.size() * sizeof(float)),
+                                   stream.records.data());
+    }
+    if (!stream.frustum.empty()) {
+        batch->updateDynamicBuffer(frustum_buffer_, 0, static_cast<quint32>(stream.frustum.size() * sizeof(float)),
+                                   stream.frustum.data());
+        frustum_vertices_ = static_cast<std::uint32_t>(stream.frustum.size() / kWireFloats);
+    } else {
+        frustum_vertices_ = 0;
+    }
     draws_ = stream.draws;
     identity_ = identity;
     holds_a_stream_ = true;
     reading_.rebuilds += 1;
     reading_.capacity_bytes = (vertex_buffer_ != nullptr ? vertex_capacity_ * sizeof(float) : 0) +
-                              (record_buffer_ != nullptr ? record_capacity_ * kRecordStride : 0);
+                              (record_buffer_ != nullptr ? record_capacity_ * kRecordStride : 0) +
+                              (frustum_buffer_ != nullptr ? frustum_capacity_ * sizeof(float) : 0);
 }
 
 void BoneOverlayLayer::draw(QRhiCommandBuffer *cb) {
-    if (pipeline_ == nullptr || cb == nullptr || !holds_a_stream_ || draws_.empty() || vertex_buffer_ == nullptr ||
+    if (cb == nullptr)
+        return;
+    //   视锥先画：世界里的线段，过深度，于是模型挡住它的地方就看不见它。
+    if (frustum_pipeline_ != nullptr && frustum_buffer_ != nullptr && frustum_vertices_ > 0) {
+        cb->setGraphicsPipeline(frustum_pipeline_);
+        cb->setShaderResources(frustum_resources_);
+        const QRhiCommandBuffer::VertexInput input(frustum_buffer_, 0);
+        cb->setVertexInput(0, 1, &input);
+        cb->draw(frustum_vertices_);
+    }
+    if (pipeline_ == nullptr || !holds_a_stream_ || draws_.empty() || vertex_buffer_ == nullptr ||
         record_buffer_ == nullptr)
         return;
     cb->setGraphicsPipeline(pipeline_);

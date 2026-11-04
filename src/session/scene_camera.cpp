@@ -124,30 +124,8 @@ CameraGizmoFacts camera_gizmo_of(const CameraParameters &camera, float aspect, b
     return out;
 }
 
-bool the_camera_gizmo_is_drawn(const EditorCamera &editor, bool view_attached) {
-    return editor.active && !view_attached;
-}
-
-std::size_t world_line_identity_of(const cpu_render::DisplayOptions &display, const CameraGizmoFacts &gizmo) {
-    std::uint64_t hash = 1469598103934665603ull;
-    const auto mix = [&hash](const void *data, std::size_t bytes) {
-        const unsigned char *one = static_cast<const unsigned char *>(data);
-        for (std::size_t at = 0; at < bytes; at++) {
-            hash ^= static_cast<std::uint64_t>(one[at]);
-            hash *= 1099511628211ull;
-        }
-    };
-    const unsigned char switches[3] = {static_cast<unsigned char>(display.grid ? 1 : 0),
-                                       static_cast<unsigned char>(display.axes ? 1 : 0),
-                                       static_cast<unsigned char>(display.gizmo ? 1 : 0)};
-    mix(switches, sizeof(switches));
-    const unsigned char camera[2] = {static_cast<unsigned char>(gizmo.drawn ? 1 : 0),
-                                     static_cast<unsigned char>(gizmo.selected ? 1 : 0)};
-    mix(camera, sizeof(camera));
-    mix(&gizmo.eye, sizeof(gizmo.eye));
-    mix(&gizmo.look_at, sizeof(gizmo.look_at));
-    mix(gizmo.corners, sizeof(gizmo.corners));
-    return static_cast<std::size_t>(hash);
+bool the_camera_gizmo_is_drawn(const EditorCamera &editor, bool view_attached, bool overlay) {
+    return overlay && editor.active && !view_attached;
 }
 
 std::vector<cpu_render::LineSegment> camera_frustum_lines(const CameraGizmoFacts &gizmo) {

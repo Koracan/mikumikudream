@@ -202,16 +202,18 @@ void fill_camera(ViewportScene *scene, const SceneCamera &scene_camera, float as
     scene->matrices = camera_view_projection(scene->camera, aspect);
 }
 
-//   相机图形那两半：视锥与世界里的线段读这一格，注视点那个圆点在这一层的事实里（同一处尺寸声明）。
+//   相机图形的两半都进这一层的事实：注视点那个圆点（屏幕常数大小）与视锥那八条世界线段，
+//   于是画它的地方只有一处（gpu_render/bone_overlay_layer.cpp），两类深度行为也住在那一层里。
 void fill_the_camera_gizmo(ViewportScene *scene, const CameraParameters &scene_camera, bool selected, bool drawn) {
-    scene->camera_gizmo = camera_gizmo_of(scene_camera, scene->aspect, selected);
+    CameraGizmoFacts gizmo = camera_gizmo_of(scene_camera, scene->aspect, selected);
     if (!drawn)
-        scene->camera_gizmo.drawn = false;
+        gizmo.drawn = false;
     BoneOverlayCameraGaze gaze;
-    gaze.drawn = scene->camera_gizmo.drawn;
+    gaze.drawn = gizmo.drawn;
     gaze.selected = selected;
     gaze.look_at = scene_camera.look_at;
     scene->bone_overlay.gaze = gaze;
+    scene->bone_overlay.frustum = camera_frustum_lines(gizmo);
 }
 
 //   骨骼叠加层的事实与它自己那一句读数：两条装配路（文件那一路与会话那一路）都从这一处填，
@@ -635,7 +637,7 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
     fill_camera(&scene, scene_camera, scene.aspect);
     scene.camera_matrix_sha256 = scene_camera_matrix_sha256(scene.camera, scene.aspect);
 
-    if (request.bones) {
+    if (request.overlay) {
         //   这一层的骨出自哪一份实例由请求说：这条数据路径没有选中项，所以缺省是第一份，越界按名拒绝。
         if (request.bones_model >= kInstanceCount) {
             scene.error = "[FAIL] viewport: the bone overlay is asked for the model " +
@@ -829,6 +831,16 @@ bool the_same_bone_overlay(const BoneOverlayFacts &a, const BoneOverlayFacts &b)
     if (a.gaze.drawn != b.gaze.drawn || a.gaze.selected != b.gaze.selected || a.gaze.look_at.x != b.gaze.look_at.x ||
         a.gaze.look_at.y != b.gaze.look_at.y || a.gaze.look_at.z != b.gaze.look_at.z)
         return false;
+    if (a.frustum.size() != b.frustum.size())
+        return false;
+    for (std::size_t at = 0; at < a.frustum.size(); at++) {
+        const cpu_render::LineSegment &one = a.frustum[at];
+        const cpu_render::LineSegment &other = b.frustum[at];
+        if (one.from.x != other.from.x || one.from.y != other.from.y || one.from.z != other.from.z ||
+            one.to.x != other.to.x || one.to.y != other.to.y || one.to.z != other.to.z ||
+            one.colour[0] != other.colour[0] || one.colour[1] != other.colour[1] || one.colour[2] != other.colour[2])
+            return false;
+    }
     for (std::size_t at = 0; at < a.controllers.size(); at++) {
         if (a.controllers[at].name != b.controllers[at].name ||
             a.controllers[at].position.x != b.controllers[at].position.x ||
@@ -993,7 +1005,7 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
     const SceneCamera camera = session.camera_at(static_cast<FrameIndex>(request.frame));
     fill_camera(&scene, camera, scene.aspect);
     scene.camera_matrix_sha256 = session.camera_matrix_sha256(static_cast<FrameIndex>(request.frame), scene.aspect);
-    if (request.bones && instance_count != 0) {
+    if (request.overlay && instance_count != 0) {
         if (request.selected_model >= instance_count) {
             scene.error = "[FAIL] viewport: the selected model index " + std::to_string(request.selected_model) +
                           " is out of range: the scene has " + std::to_string(instance_count) +
@@ -1006,9 +1018,9 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
                               static_cast<FrameIndex>(request.frame), session.gesture_override(),
                               request.selected_bones, request.selected_controller, request.main_bone);
     }
-    fill_the_camera_gizmo(&scene, session.scene_camera_only(static_cast<FrameIndex>(request.frame)).camera,
-                          request.camera_selected,
-                          the_camera_gizmo_is_drawn(session.editor_camera(), session.the_view_is_attached()));
+    fill_the_camera_gizmo(
+        &scene, session.scene_camera_only(static_cast<FrameIndex>(request.frame)).camera, request.camera_selected,
+        the_camera_gizmo_is_drawn(session.editor_camera(), session.the_view_is_attached(), request.overlay));
     if (!camera.from_track) {
         scene.log.push_back(
             "[WARN] viewport: this motion has NOT ONE camera key, so the viewport uses the VMD camera KEY DEFAULTS"

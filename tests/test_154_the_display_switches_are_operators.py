@@ -55,7 +55,7 @@ EXPECTED_FACES = {
         "params": (("gizmo", "switch", False),
                    ("grid", "switch", False),
                    ("axes", "switch", False),
-                   ("bones", "switch", False)),
+                   ("overlay", "switch", False)),
     },
 }
 

@@ -53,8 +53,8 @@ action.view_attach	en	Attach View
 action.view_attach	zh	附着视角
 action.view_axes	en	Axes
 action.view_axes	zh	坐标轴
-action.view_bones	en	Bone Overlay
-action.view_bones	zh	骨骼叠加层
+action.view_bones	en	Overlay
+action.view_bones	zh	叠加层
 action.view_gizmo	en	Gizmo
 action.view_gizmo	zh	手柄
 action.view_grid	en	Grid
@@ -113,8 +113,8 @@ action_tip.view_attach	en	View: look through the scene camera's own framing of t
 action_tip.view_attach	zh	View：视口改看场景相机这一帧的取景，中键、Shift 加中键与滚轮直接写那台相机 —— 角度、注视点与距离 —— 持候选、回车落一条镜头键；关掉就把取景交回编辑器相机，画面不跳
 action_tip.view_axes	en	View: the three world axes (red x, green y, blue z) drawn in the viewport - turn them on / off
 action_tip.view_axes	zh	View：视口里那三根世界坐标轴（红 x、绿 y、蓝 z）的显隐（开 / 关）
-action_tip.view_bones	en	View: the bone overlay of the selected model - one marker per bone (a circle for a bone that cannot translate, a square for one that can), a line to each child, the IK bone's gap filled and the selected bone in red - turn it on / off; the gpu renderer draws it (it is off by default)
-action_tip.view_bones	zh	View：视口里选中模型那层骨骼叠加层的显隐（开 / 关）：每根骨一个标记（不能平移的骨画圆、能平移的画方），朝子骨连线，IK 骨的空隙填上，选中的骨是红的；这一层由 gpu 渲染器画，默认关
+action_tip.view_bones	en	View: the overlay layer - the selected model's bone markers (one per bone: a circle for a bone that cannot translate, a square for one that can), a line to each child, the IK bone's gap filled and the selected bone in red, together with the scene camera's gizmo (the frustum at its eye and the gaze dot at its look-at) - turn it on / off; the gpu renderer draws it, and the camera gizmo stays out while the viewport looks through that camera (it is off by default)
+action_tip.view_bones	zh	View：视口里那层叠加层的显隐（开 / 关）：选中模型的骨标记（不能平移的骨画圆、能平移的画方），朝子骨连线，IK 骨的空隙填上，选中的骨是红的，加上场景相机的图形（眼点处的视锥与注视点上的圆点）；这一层由 gpu 渲染器画，视口正看着那台相机时其中的相机图形不画，默认关
 action_tip.view_gizmo	en	View: the three handles over the selected bone in the viewport - turn them on / off
 action_tip.view_gizmo	zh	View：视口里选中骨骼上那三个手柄的显隐（开 / 关）
 action_tip.view_grid	en	View: the world grid on the ground in the viewport - turn it on / off
@@ -357,8 +357,8 @@ readme.walkthrough.note.view_attach	en	attach the viewport to the scene camera: 
 readme.walkthrough.note.view_attach	zh	把视口附着到场景相机上：画面改用镜头轨在这一帧自己的取景，三格鼠标手势写的就是那台相机（不是编辑器相机），回车把这一帧的取景落成一个镜头键
 readme.walkthrough.note.view_axes	en	draw the three world axes (red x, green y, blue z) in the viewport, or leave them out
 readme.walkthrough.note.view_axes	zh	在视口里画那三根世界坐标轴（红 x、绿 y、蓝 z），或者不画
-readme.walkthrough.note.view_bones	en	draw the selected model's bone overlay with the gpu renderer - one marker per bone (a circle for a bone that cannot translate, a square for one that can), a line to each child and the IK bone's gap filled - or leave it out: it is off by default
-readme.walkthrough.note.view_bones	zh	在选中的模型上画它的骨骼叠加层（每根骨一个标记：不能平移的骨是圆、能平移的是方；朝子骨连线，IK 骨的空隙填上），或者不画 —— 这一层由 gpu 渲染器画，默认关
+readme.walkthrough.note.view_bones	en	draw the overlay layer with the gpu renderer - the selected model's bone markers (one marker per bone: a circle for a bone that cannot translate, a square for one that can), a line to each child, the IK bone's gap filled, and the scene camera's gizmo (its frustum and its gaze dot) - or leave it out: it is off by default
+readme.walkthrough.note.view_bones	zh	用 gpu 渲染器画那层叠加层（选中模型的骨标记：每根骨一个，不能平移的骨是圆、能平移的是方；朝子骨连线，IK 骨的空隙填上；加上场景相机的图形：视锥与注视点上的圆点），或者不画 —— 这一层默认关
 readme.walkthrough.note.view_gizmo	en	draw the three handles over the selected bone, or leave them out
 readme.walkthrough.note.view_gizmo	zh	在选中的骨骼上画那三个手柄，或者不画
 readme.walkthrough.note.view_grid	en	draw the world grid on the ground, or leave it out

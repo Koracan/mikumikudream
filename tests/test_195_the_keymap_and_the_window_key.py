@@ -197,7 +197,7 @@ def keymap(proc, name):
 #  一次 window_key 的 [STEP] 行：产品那句话里的那一格（显示声明的第四个开关的两态）。
 STEP_ROW = re.compile(r"^\[STEP\] window op (?P<index>\d+) (?P<op>.+?) ok=(?P<ok>[01]) status=(?P<status>\S+) "
                       r".*message=(?P<message>.*)$")
-BONES_SWITCH = re.compile(r"\bbones=(on|off)\b")
+BONES_SWITCH = re.compile(r"\boverlay=(on|off)\b")
 
 
 def switch_after_each_press(blob, key):
@@ -557,8 +557,8 @@ class TheKeymapAndTheWindowKeyTest(unittest.TestCase):
     def test_a_changed_switch_reading_is_caught(self):
         """反证：把三次按键里那句话的开关改一处，同一份判据必须红。"""
         blob = text_of(self.proc)
-        broken = (("the first press reported as off", blob.replace("bones=on", "bones=off", 1)),
-                  ("the last press reported as on", blob.replace("bones=off\n", "bones=on\n", 1)),
+        broken = (("the first press reported as off", blob.replace("overlay=on", "overlay=off", 1)),
+                  ("the last press reported as on", blob.replace("overlay=off\n", "overlay=on\n", 1)),
                   ("one press dropped", "\n".join(line for line in blob.splitlines()
                                                    if "window_key key=c" not in line)))
         for label, doctored in broken:

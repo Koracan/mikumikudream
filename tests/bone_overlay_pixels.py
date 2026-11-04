@@ -35,7 +35,7 @@ SOLID = 7
 LINE = 1
 TIP = 25
 
-DISPLAY = {"bones": "on", "grid": "off", "axes": "off", "gizmo": "off"}
+DISPLAY = {"overlay": "on", "grid": "off", "axes": "off", "gizmo": "off"}
 
 READING = re.compile(
     r"bone overlay: bones (?P<bones>\d+), drawn (?P<drawn>\d+), filtered (?P<filtered>\d+), "

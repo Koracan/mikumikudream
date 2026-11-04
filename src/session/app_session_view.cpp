@@ -65,7 +65,7 @@ bool AppSession::resident_world_beat() {
 }
 
 bool AppPictureVersion::the_same_version(const AppPictureVersion &other) const {
-    return request.frame == other.request.frame && request.bones == other.request.bones &&
+    return request.frame == other.request.frame && request.overlay == other.request.overlay &&
            request.selected_model == other.request.selected_model &&
            request.selected_bones == other.request.selected_bones && request.main_bone == other.request.main_bone &&
            request.camera_selected == other.request.camera_selected && pose == other.pose &&
@@ -75,8 +75,8 @@ bool AppPictureVersion::the_same_version(const AppPictureVersion &other) const {
 SessionSceneRequest AppSession::the_picture_request() const {
     SessionSceneRequest request;
     request.frame = session_ != nullptr ? session_->display_frame() : 0;
-    //   骨骼叠加层读会话自己那几格：开关是会话的，整组选中与主选中是拾取用的那一份（同一个骨架的号）。
-    request.bones = bones_;
+    //   叠加层读会话自己那几格：开关是会话的，整组选中与主选中是拾取用的那一份（同一个骨架的号）。
+    request.overlay = overlay_;
     request.selected_model = gizmo_.selection().model;
     request.selected_bones.assign(gizmo_.selected_bones().begin(), gizmo_.selected_bones().end());
     request.main_bone = gizmo_.selected_bone();
@@ -678,7 +678,7 @@ AppCameraGizmo AppSession::camera_gizmo(ViewportSite site) const {
         return out;
     }
     out.drawn = camera_gizmo_of(scene.camera, site.aspect(), out.selected).drawn &&
-                the_camera_gizmo_is_drawn(session_->editor_camera(), session_->the_view_is_attached());
+                the_camera_gizmo_is_drawn(session_->editor_camera(), session_->the_view_is_attached(), overlay_);
     std::string error;
     if (!camera_gaze_pixel(session_->camera_at(frame).camera, scene.camera.look_at, site.width, site.height, &out.pixel,
                            &error)) {
@@ -851,15 +851,16 @@ AppOutcome AppSession::toggle_panel(AppPanel panel, const std::string &action) {
     return finish(std::move(outcome));
 }
 
-AppOutcome AppSession::render_display(const cpu_render::DisplayOptions &wanted, bool bones, const std::string &action) {
+AppOutcome AppSession::render_display(const cpu_render::DisplayOptions &wanted, bool overlay,
+                                      const std::string &action) {
     AppOutcome outcome = begin("render_display", action);
     display_ = wanted;
-    bones_ = bones;
+    overlay_ = overlay;
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message = "display: gizmo=" + std::string(display_.gizmo ? "on" : "off") +
                       " grid=" + (display_.grid ? "on" : "off") + " axes=" + (display_.axes ? "on" : "off") +
-                      " bones=" + (bones_ ? "on" : "off");
+                      " overlay=" + (overlay_ ? "on" : "off");
     return finish(std::move(outcome));
 }
 

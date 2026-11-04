@@ -93,6 +93,8 @@ named("open_camera", path=@CAMERA@)
 named("set_frame", frame=@KEYED@)
 #   编辑器相机转开一点：视口那一台不是场景相机自己时它才画、也才点得中（ADR 0044）。
 named("move_view", gesture="orbit", dx="120", dy="40")
+#   叠加层那个开关管着相机图形：不开它，图形不画、注视点也点不中。
+named("render_display", overlay="on")
 named("select_row", row="camera:0")
 cells("start")
 

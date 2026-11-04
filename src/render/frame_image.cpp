@@ -78,10 +78,8 @@ FrameImageOutcome render_a_frame(const FrameImageRequest &request) {
         frame.instances.push_back(view);
     }
 
-    //   相机图形那只视锥是这一帧的世界线段：与窗口那一侧读同一个生成处（session/scene_camera.h）。
-    frame.world_lines = session::camera_frustum_lines(request.scene->camera_gizmo);
-    frame.world_line_identity = session::world_line_identity_of(request.display, request.scene->camera_gizmo);
-    //   骨骼叠加层的事实随这一批走：渲染器入口只有一条 RenderRequest，离开这一处就没有第二个来源。
+    //   叠加层的事实（骨标记、相机图形的注视点与视锥）随这一批走：渲染器入口只有一条 RenderRequest，
+    //   离开这一处就没有第二个来源。
     hand_the_bone_overlay_facts(request.scene->bone_overlay);
     const cpu_render::RenderImage image = renderer->render(frame);
     if (!image.ok) {

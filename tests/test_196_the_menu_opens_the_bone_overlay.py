@@ -7,7 +7,7 @@
 
 The criterion reads two things the product reports about itself. The probe's rows: the menu row's landing
 (it has to be the render_display operator, on the bones argument, checkable and enabled) and the check
-mark before and after the ops, next to render_display's own sentence (bones=on / bones=off). And the
+mark before and after the ops, next to render_display's own sentence (overlay=on / overlay=off). And the
 pixels: every arm renders one frame through the session's gpu renderer and the picture's four colour
 families are counted by their exact colours (the offscreen frame is device pixels at dpr = 1).
 
@@ -66,7 +66,7 @@ ARMS = (("off", ()), ("on", (CLICK,)), ("key-on", (PRESS,)), ("on-then-off", (PR
 #   the viewport.
 SETUP_CALLS = 6
 
-DISPLAY_BONES = re.compile(r"\bbones=(on|off)\b")
+DISPLAY_BONES = re.compile(r"\boverlay=(on|off)\b")
 
 #   The four signals of the layer, by the exact colour each is declared with.
 FAMILIES = (("plain", overlay.PLAIN), ("selected", overlay.SELECTED),
@@ -150,8 +150,8 @@ def row_problems(label, row):
         problems.append("%s: it does not land on an operator (landing=%s)" % (label, row["landing"]))
     if row["target"] != COMMAND:
         problems.append("%s: it lands on %s instead of %s" % (label, row["target"], COMMAND))
-    if row["args"] != "bones":
-        problems.append("%s: it names the argument %s instead of bones" % (label, row["args"]))
+    if row["args"] != "overlay":
+        problems.append("%s: it names the argument %s instead of overlay" % (label, row["args"]))
     if not row["checkable"]:
         problems.append("%s: it is not checkable, so the menu cannot show which way the overlay stands"
                         % label)
@@ -243,7 +243,7 @@ class TheMenuOpensTheBoneOverlayTest(unittest.TestCase):
             if (click["ok"], click["status"]) != ("1", "ok"):
                 problems.append("the click was refused: %s" % click["message"])
             if bones_of(click) != "on":
-                problems.append("after one click the session's own line says %r instead of bones=on: %s"
+                problems.append("after one click the session's own line says %r instead of overlay=on: %s"
                                 % (bones_of(click), click["message"]))
         print("[T196-pixels] off: %s; on: %s" % (counts_of(off["picture"]), counts_of(on["picture"])))
         problems.extend(drawn_problems("the overlay one click opened", counts_of(on["picture"])))
@@ -260,7 +260,7 @@ class TheMenuOpensTheBoneOverlayTest(unittest.TestCase):
             if (step["ok"], step["status"]) != ("1", "ok"):
                 problems.append("the press on c was refused: %s" % step["message"])
             if bones_of(step) != "on":
-                problems.append("the press on c says %r where the session's own cell has to read bones=on: %s"
+                problems.append("the press on c says %r where the session's own cell has to read overlay=on: %s"
                                 % (bones_of(step), step["message"]))
         pressed_counts = counts_of(pressed["picture"])
         clicked_counts = counts_of(clicked["picture"])
@@ -286,7 +286,7 @@ class TheMenuOpensTheBoneOverlayTest(unittest.TestCase):
             if (step["ok"], step["status"]) != ("1", "ok"):
                 problems.append("%s was refused: %s" % (label, step["message"]))
             if bones_of(step) != wanted:
-                problems.append("%s says %r where the session's own cell has to read bones=%s: %s"
+                problems.append("%s says %r where the session's own cell has to read overlay=%s: %s"
                                 % (label, bones_of(step), wanted, step["message"]))
         print("[T196-pixels] after two presses of c: %s" % counts_of(arm["picture"]))
         problems.extend(taken_out_problems("the overlay after the second press of c", counts_of(arm["picture"])))

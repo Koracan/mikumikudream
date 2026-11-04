@@ -5,6 +5,7 @@
 #include "eval/math.h"
 #include "gpu_render/bone_overlay_layer.h"
 #include "gpu_render/texture_table.h"
+#include "gpu_render/wire_lines.h"
 #include "session/app_session.h"
 #include "session/bone_overlay.h"
 
