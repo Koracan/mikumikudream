@@ -572,7 +572,7 @@ OperatorResult run_the_trigger_action(MainWindow &window, const Params &values, 
         window.run_named_action(QString::fromUtf8(action.c_str()));
         return the_landed_answer(window, name);
     }
-    //  面板开关那一格是窗口自己的那个 QAction：按它，与手点走的是同一条路（它接的就是 toggle_panel）。
+    //  面板开关那一格是窗口自己的那个 QAction：按它，与手点走的是同一条路（它接的就是 switch_panel）。
     if (session::find_panel_toggle(action) != nullptr) {
         if (QAction *toggle = window.findChild<QAction *>(QString::fromUtf8(action.c_str()))) {
             toggle->trigger();

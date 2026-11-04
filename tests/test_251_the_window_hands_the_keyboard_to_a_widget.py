@@ -93,11 +93,11 @@ say("SAID tree_again", said("window_focus", widget=@TREE@))
 say("STATE after", mmdm.invoke_operator("state")["data"])
 
 # 焦点一个字节没动：同一个输入框在两次拒绝的前后各接住一个字。
-say("SAID console_on", said("toggle_panel", panel="console"))
+say("SAID console_on", said("switch_panel", panel="console", on="on"))
 say("SAID typed_one", said("window_key", key="q"))
 say("SAID unknown_at_the_input", said("window_focus", widget=@UNKNOWN@))
 say("SAID typed_two", said("window_key", key="q"))
-say("SAID console_off", said("toggle_panel", panel="console"))
+say("SAID console_off", said("switch_panel", panel="console", on="off"))
 '''
 BODY = (BODY.replace("@DOOR@", door_script(MODEL, MOTION))
         .replace("@MODEL@", repr(MODEL)).replace("@MOTION@", repr(MOTION))

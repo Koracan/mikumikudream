@@ -139,11 +139,11 @@ if controllers:
         say("SAID other_after_%d" % index, said("controller_value", name=other["name"], frame=0))
 
 # 四、焦点在文本输入框时那个键归输入框
-say("SAID console_on", said("toggle_panel", panel="console"))
+say("SAID console_on", said("switch_panel", panel="console", on="on"))
 say("SAID input_g", said("window_key", key="g"))
 cells("CELL input_g")
 say("SAID input_move", said("gizmo_mouse", phase="move", x=@ON_X@, y=@ON_Y@))
-say("SAID console_off", said("toggle_panel", panel="console"))
+say("SAID console_off", said("switch_panel", panel="console", on="off"))
 say("SAID back_row", said("structure_row", row=@BONE_ROW@))
 cells("CELL back_row")
 say("SAID back_g", said("window_key", key="g"))

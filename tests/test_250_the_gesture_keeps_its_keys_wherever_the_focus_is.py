@@ -140,13 +140,13 @@ say("SAID g4_escape", said("window_key", key="escape"))
 cells("CELL g4_escape")
 
 # 五、焦点在文本输入框：这几个键仍归输入框
-say("SAID console_on", said("toggle_panel", panel="console"))
+say("SAID console_on", said("switch_panel", panel="console", on="on"))
 say("SAID input_return", said("window_key", key="return"))
 say("SAID input_escape", said("window_key", key="escape"))
 say("SAID input_x", said("window_key", key="x"))
 cells("CELL input")
 say("KEYS after_input", {"bone0": keys_of(0)})
-say("SAID console_off", said("toggle_panel", panel="console"))
+say("SAID console_off", said("switch_panel", panel="console", on="off"))
 cells("CELL after_console")
 '''
 SCRIPT = (SCRIPT.replace("@DOOR@", door_script(MODEL, MOTION))

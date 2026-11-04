@@ -51,6 +51,11 @@ session::AppOutcome fold_the_answer(session::AppSession &session, const std::str
                                     mmdm::CallStatus status, const mmdm::OperatorResult &result,
                                     const std::string &problem);
 
+//   What a View menu row asks for: the session's own cell, turned around. The row names the cell and the
+//   operator only ever says the target, so this is the one place the turn lives.
+std::string the_switched_panel(const session::AppSession &session, const std::string &panel);
+std::string the_switched_physics(session::AppSession &session);
+
 bool the_row_is_checkable(const session::AppAction &row);
 bool the_row_is_checked(session::AppSession &session, const session::AppAction &row);
 bool the_row_can_act(const session::AppState &state, const session::AppAction &row);

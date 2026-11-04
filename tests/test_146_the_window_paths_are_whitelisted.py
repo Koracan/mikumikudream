@@ -34,7 +34,7 @@ from api_json_support import operator_face  # noqa: E402
 #: 面板"的参数与**契约里的值集合**（手写，不是实现自己报的：所以多一个值 / 少一个值都红）。
 WINDOW_PATHS = {
     "move_view": ("gesture", ("orbit", "pan", "zoom")),
-    "toggle_panel": ("panel", ("viewport", "timeline", "panels", "console")),
+    "switch_panel": ("panel", ("viewport", "timeline", "panels", "console")),
 }
 
 #: 退役的直接调用 -> (接手的算子, 它落在那个算子的哪个值上)。两个方向都要真：每个退役名字说得出它接在
@@ -43,7 +43,7 @@ RETIRED = {
     "orbit_view": ("move_view", "orbit"),
     "pan_view": ("move_view", "pan"),
     "zoom_view": ("move_view", "zoom"),
-    "toggle_view": ("toggle_panel", "viewport"),
+    "toggle_view": ("switch_panel", "viewport"),
 }
 
 _TABLE = {}

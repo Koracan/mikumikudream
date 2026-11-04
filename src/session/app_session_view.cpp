@@ -711,9 +711,7 @@ AppViewCamera AppSession::view_camera(ViewportSite site) const {
     return view;
 }
 
-namespace {
-
-bool *the_panel_cell(AppViewFlags *flags, AppPanel panel) {
+const bool *the_panel_cell(const AppViewFlags *flags, AppPanel panel) {
     switch (panel) {
     case AppPanel::Viewport:
         return &flags->viewport;
@@ -727,7 +725,9 @@ bool *the_panel_cell(AppViewFlags *flags, AppPanel panel) {
     return nullptr;
 }
 
-} // namespace
+bool *the_panel_cell(AppViewFlags *flags, AppPanel panel) {
+    return const_cast<bool *>(the_panel_cell(static_cast<const AppViewFlags *>(flags), panel));
+}
 
 const char *app_panel_name(AppPanel panel) {
     switch (panel) {
@@ -823,9 +823,23 @@ AppOutcome AppSession::attach_view(bool wanted, bool named, const std::string &a
     return finish(std::move(outcome));
 }
 
-AppOutcome AppSession::toggle_panel(AppPanel panel, const std::string &action) {
+std::string the_view_flags_text(const AppViewFlags &views) {
+    static const AppPanel kThePanels[] = {AppPanel::Viewport, AppPanel::Timeline, AppPanel::Panels, AppPanel::Console};
+    std::string text;
+    for (AppPanel panel : kThePanels) {
+        const bool *cell = the_panel_cell(&views, panel);
+        if (cell == nullptr)
+            continue;
+        if (!text.empty())
+            text += " ";
+        text += std::string(app_panel_name(panel)) + "=" + (*cell ? "on" : "off");
+    }
+    return text;
+}
+
+AppOutcome AppSession::switch_panel(AppPanel panel, bool on, const std::string &action) {
     const std::string which = app_panel_name(panel);
-    AppOutcome outcome = begin(("toggle_" + which).c_str(), action);
+    AppOutcome outcome = begin("switch_panel", action);
     bool *flag = the_panel_cell(&views_, panel);
     if (flag == nullptr) {
         outcome.status = "refused";
@@ -833,10 +847,11 @@ AppOutcome AppSession::toggle_panel(AppPanel panel, const std::string &action) {
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    *flag = !*flag;
+    *flag = on;
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "view " + quote(which) + " -> " + (*flag ? "shown" : "hidden");
+    outcome.message = "view " + quote(which) + " -> " + (on ? "on" : "off") + " (the panel is " +
+                      (on ? "shown" : "hidden") + "); the four panel cells are " + the_view_flags_text(views_);
     return finish(std::move(outcome));
 }
 

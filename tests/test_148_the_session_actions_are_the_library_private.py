@@ -80,7 +80,7 @@ ALLOWED_FACE = (
         "session_.note_quit(true, \"witness\");",
         "session_.note_playback(0, 0, 0, 0);",
     )),
-    #   看的方式：**相机与面板那几条不在公共面上了**（它们是声明表里 move_view / toggle_panel 两行的
+    #   看的方式：**相机与面板那几条不在公共面上了**（它们是声明表里 move_view / switch_panel 两行的
     #   实现 —— 库外经算子够到它们）。留在这里的是鼠标那条**输入路**：按下 / 拖动 / 滚轮是输入，不是
     #   能力，所以它仍然是宿主面的一条（它自己不改编辑数据，只把一条手势算进会话的相机里）。
     ("view-state", (

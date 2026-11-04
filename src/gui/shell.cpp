@@ -603,10 +603,13 @@ void MainWindow::build_menus() {
         toggle->setStatusTip(i18n::tr("view.console_tip"));
         toggle->setCheckable(true);
         //   会话记着这一格，窗口在 apply_view_flags 里照着它显隐；勾选态照旧从活控件读回来。
+        //   这一行也是翻面：读会话那一格、取反之后交给只说目标的算子（与动作表里那三行同一处翻法）。
         QObject::connect(toggle, &QAction::triggered, this, [this](bool) {
+            const std::string panel = app_panel_name(session::AppPanel::Console);
             mmdm::Params params;
-            params["panel"] = app_panel_name(session::AppPanel::Console);
-            this->run_the_session_operator("toggle_panel", params);
+            params["panel"] = panel;
+            params["on"] = mmdm::gui::the_switched_panel(session_, panel);
+            this->run_the_session_operator("switch_panel", params);
         });
         if (console_ != nullptr && console_->dock() != nullptr) {
             QObject::connect(console_->dock(), &QDockWidget::visibilityChanged, this,

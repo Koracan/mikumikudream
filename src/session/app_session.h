@@ -29,9 +29,10 @@ extern const char *const kAppSessionProfileDefault;
 
 enum class AppActionLanding { Operator, Script, Window };
 
-//   DisplaySwitch: the value comes from the session's own display switches, turned around - a menu
-//   row that names one of them flips it instead of writing a fixed on / off.
-enum class AppArgFrom { Literal, Path, Frame, DisplaySwitch };
+//   DisplaySwitch / PanelSwitch / PhysicsSwitch: the value comes from the session's own cell of that
+//   name, turned around - a menu row that names one of them flips it instead of writing a fixed
+//   on / off. PanelSwitch reads the panel cell the same row named before it.
+enum class AppArgFrom { Literal, Path, Frame, DisplaySwitch, PanelSwitch, PhysicsSwitch };
 
 struct AppActionArg {
     const char *name;
@@ -74,6 +75,10 @@ enum class AppPanel { Viewport, Timeline, Panels, Console };
 const char *app_panel_name(AppPanel panel);
 bool app_panel_from_name(const std::string &name, AppPanel *out);
 std::string app_panel_names_text(const std::string &separator);
+//   一个面板名字在哪一格：读的人与翻的人都从这里问，第四次写那张对照表就是第二处来源。
+const bool *the_panel_cell(const AppViewFlags *views, AppPanel panel);
+bool *the_panel_cell(AppViewFlags *views, AppPanel panel);
+std::string the_view_flags_text(const AppViewFlags &views);
 
 //   形态的一个权重落在哪里：preview 只是候选姿态（求值与画面读它，一个字节都不写），commit 是这一帧
 //   的一个形态键（一次事务，一条撤销项）。
@@ -503,7 +508,7 @@ class AppSession : public mmdm::Session {
     AppOutcome note_gizmo_outcome(const GizmoOpResult &result, const std::string &command,
                                   const std::string &action = std::string());
     //   鼠标那条输入路：按下 / 拖动 / 滚轮是输入，不是能力，所以它留在公共面上；改相机与改面板
-    //   那两条是会话操作（声明表里 move_view / toggle_panel 两行的实现），已经搬到私有那一侧。
+    //   那两条是会话操作（声明表里 move_view / switch_panel 两行的实现），已经搬到私有那一侧。
     AppOutcome navigate_view(const ViewNavigationEvent &event, ViewportSite site,
                              const std::string &action = std::string());
     AppOutcome note_refusal(const std::string &command, const std::string &action, const std::string &message);
@@ -707,7 +712,7 @@ class AppSession : public mmdm::Session {
     AppOutcome set_preview(const std::string &name, const std::string &action = std::string());
     AppOutcome set_render_device(const std::string &name, const std::string &action = std::string());
     AppOutcome reset_physics(const std::string &action = std::string());
-    AppOutcome toggle_physics(const std::string &action = std::string());
+    AppOutcome switch_physics(bool on, const std::string &action = std::string());
     //   move_view 是三条手势的一处分派，三个 *_view 是它自己的分支（只看的方式，不看编辑数据）。
     AppOutcome move_view(EditorCameraGesture gesture, float dx, float dy, int steps, ViewportSite site,
                          const std::string &action = std::string());
@@ -720,7 +725,7 @@ class AppSession : public mmdm::Session {
     //   附着时那一路：手势写场景相机，持候选，夹取不生效；回车才落键。
     AppOutcome hold_the_scene_camera(AppOutcome outcome, EditorCameraGesture gesture, float dx, float dy, int steps,
                                      ViewportSite site);
-    AppOutcome toggle_panel(AppPanel panel, const std::string &action = std::string());
+    AppOutcome switch_panel(AppPanel panel, bool on, const std::string &action = std::string());
     //   视角附着那一格：named=false 时翻一下，named 时按 wanted 落定（on / off 两扇门读的是同一格）。
     AppOutcome attach_view(bool wanted, bool named, const std::string &action = std::string());
     AppOutcome render_display(const cpu_render::DisplayOptions &wanted, bool overlay,

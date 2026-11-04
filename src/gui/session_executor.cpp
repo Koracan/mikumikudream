@@ -39,6 +39,19 @@ const char *const kAddModelScriptName = "add_model";
 
 bool has_a_real_window() { return QGuiApplication::platformName() != QString::fromUtf8("offscreen"); }
 
+//   翻面只有一处：会话自己的那一格取反，交给只说目标的算子。面板与物理的这一份和显示开关那一份并列。
+std::string the_switched_panel(const session::AppSession &session, const std::string &panel_name) {
+    session::AppPanel panel = session::AppPanel::Viewport;
+    //   闭集外的名字在这里没有格可翻，交出去的空值由算子按名拒绝。
+    if (!session::app_panel_from_name(panel_name, &panel))
+        return std::string();
+    const session::AppViewFlags views = session.views();
+    const bool *cell = session::the_panel_cell(&views, panel);
+    return cell != nullptr && *cell ? "off" : "on";
+}
+
+std::string the_switched_physics(session::AppSession &session) { return session.physics().stepper ? "off" : "on"; }
+
 namespace {
 
 //  这一跑的那一扇窗口（一跑只有一扇）：界面层问"这一次调用是哪一张前台在问"时落到它上面。
@@ -176,6 +189,9 @@ std::string the_flipped_display_switch(const session::AppSession &session, const
 
 CollectedParams params_of_the_row(session::AppSession &session, const session::AppAction &row) {
     CollectedParams out;
+    //   The row's arguments are resolved in the order the table lists them, so the switch behind a panel
+    //   reads the panel name this same row already resolved.
+    std::string panel;
     for (const session::AppActionArg &arg : row.args) {
         std::string value;
         if (arg.from == session::AppArgFrom::Literal) {
@@ -184,6 +200,10 @@ CollectedParams params_of_the_row(session::AppSession &session, const session::A
             value = std::to_string(session.state().frame);
         } else if (arg.from == session::AppArgFrom::DisplaySwitch) {
             value = the_flipped_display_switch(session, arg.name);
+        } else if (arg.from == session::AppArgFrom::PanelSwitch) {
+            value = the_switched_panel(session, panel);
+        } else if (arg.from == session::AppArgFrom::PhysicsSwitch) {
+            value = the_switched_physics(session);
         } else {
             session::FileDialogKind kind = session::FileDialogKind::OpenModel;
             if (std::string(row.command) == "open_motion")
@@ -203,6 +223,8 @@ CollectedParams params_of_the_row(session::AppSession &session, const session::A
             value = asked.path;
         }
         out.values[arg.name] = value;
+        if (std::string(arg.name) == "panel")
+            panel = value;
     }
     out.ok = true;
     return out;
@@ -468,7 +490,7 @@ session::AppOutcome run_the_operator_call(session::AppSession &session, WindowSe
 }
 
 bool the_row_is_checkable(const session::AppAction &row) {
-    return std::string(row.command) == "set_preview" || std::string(row.command) == "toggle_physics" ||
+    return std::string(row.command) == "set_preview" || std::string(row.command) == "switch_physics" ||
            std::string(row.command) == "render_display" || std::string(row.command) == "attach_view";
 }
 
@@ -481,7 +503,7 @@ bool the_row_is_checked(session::AppSession &session, const session::AppAction &
         }
         return false;
     }
-    if (command == "toggle_physics")
+    if (command == "switch_physics")
         return session.physics().stepper;
     if (command == "attach_view")
         return session.view_attached();
