@@ -35,7 +35,7 @@ MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "content-rich.pmx")
 MOTION = os.path.join(FIXTURES, "content-rich.vmd")
-TMP = tmp_root.tmp_dir("t403-a-failed-swap-leaves-the-project")
+TMP = tmp_root.tmp_dir("t406-a-failed-swap-leaves-the-project")
 
 BONE = 1
 
@@ -101,7 +101,7 @@ class AFailedSwapLeavesTheProject(unittest.TestCase):
             {"call": "open_motion", "params": {"path": MOTION}, "say": "open_motion"},
             {"call": "save_project", "params": {"path": cls.project}, "say": "save_project"},
             {"call": "state", "say": "state"},
-        ], name="t403-make.json")
+        ], name="t406-make.json")
         if maker.returncode != 0:
             raise AssertionError("the run that writes the project failed (rc=%d): %s"
                                  % (maker.returncode, fold(maker.stderr or maker.stdout)))
@@ -133,7 +133,7 @@ class AFailedSwapLeavesTheProject(unittest.TestCase):
             {"call": "open_project", "params": {"path": cls.broken}, "say": "swap_to_a_file_that_cannot_be_read"},
             {"call": "state", "say": "state_after_broken"},
             {"call": "dump_bones", "params": {"output": cls.after_broken_dump}, "say": "dump_after_broken"},
-        ], name="t403-swap.json")
+        ], name="t406-swap.json")
 
     def test_1_the_premise_is_a_project_with_a_model_a_key_and_a_frame(self):
         if self.proc.returncode != 0:
@@ -180,7 +180,7 @@ class AFailedSwapLeavesTheProject(unittest.TestCase):
                                        "the swap to a missing file"))
         problems.extend(state_problems(before, ran(self.said, "state_after_broken")["data"],
                                        "the swap to a file that cannot be read"))
-        print("[T403] the state cells the failed swap found: %s"
+        print("[T406] the state cells the failed swap found: %s"
               % json.dumps({cell: before.get(cell) for cell in ("project_path", "frame", "undo_depth", "dirty",
                                                                 "selected_bone", "model_name")},
                            sort_keys=True))
@@ -192,7 +192,7 @@ class AFailedSwapLeavesTheProject(unittest.TestCase):
         problems.extend(bytes_problems(before, read_bytes(self.after_missing_dump), "the swap to a missing file"))
         problems.extend(bytes_problems(before, read_bytes(self.after_broken_dump),
                                        "the swap to a file that cannot be read"))
-        print("[T403] the bone product: %d bytes sha256=%s" % (len(before), hashing.sha256_bytes(before)))
+        print("[T406] the bone product: %d bytes sha256=%s" % (len(before), hashing.sha256_bytes(before)))
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_5_a_cell_that_moved_after_the_failed_swap_turns_it_red(self):
