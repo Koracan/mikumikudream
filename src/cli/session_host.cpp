@@ -12,7 +12,6 @@
 #include "control/control_port.h"
 #include "control/control_port_declaration.h"
 #include "control/host.h"
-#include "cpu_render/renderer.h"
 #include "io/json_writer.h"
 #include "operators/registry.h"
 #include "runtime/data_dirs.h"
@@ -601,9 +600,6 @@ int run_the_host(const SessionGesture &gesture) {
     host.session().use_the_surface(std::string(kControlPortSurface));
     //   这一台宿主没有窗口：它装配的那块画布就是它每一次调用交出去的那一对像素。
     host.the_canvas_is(kCanvasWidth, kCanvasHeight);
-    //   这一台宿主缺省用哪个渲染器：cpu（它不需要任何图形后端，所以每一版程序里都兑现得了）。
-    //   会话自己的初值就是它 —— 这一句是**这一台宿主说的一次**（窗口那一跑说的是 gpu）。
-    host.session().the_host_draws_with(cpu_render::kCpuRendererName);
     mmdm::ControlPort &port = host.port();
 
     const mmdm::PortWireStart wire = port.start_the_wire(gesture.port);

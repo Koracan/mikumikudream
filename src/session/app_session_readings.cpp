@@ -377,7 +377,7 @@ AppOutcome AppSession::switch_physics(bool on, const std::string &action) {
     }
     const TimelineRun &meta = session_->meta();
     const std::string from = meta.profile;
-    const std::string target = on ? physics_profile_ : std::string("none");
+    const std::string target = on ? physics_profile_ : std::string(kAppSessionProfileNone);
     if (from == target) {
         outcome.ok = true;
         outcome.status = "ok";
@@ -434,36 +434,21 @@ AppOutcome AppSession::set_preview(const std::string &name, const std::string &a
     world_start_point_for(name, &point);
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message =
-        "set_preview: this session is now in the '" + name + "' preview (was '" + from + "'; the world starts from " +
-        world_start_point_text(point) + ") - " +
-        (moved.ok ? moved.text
-                  : std::string("there is no session yet, so there is no world to bring along"
-                                " (the cell decides what the next load runs)")) +
-        " | it is NOT an edit: no undo-stack entry, no dirty flag, and the cell does not travel"
-        " with the project (the next load runs this preview; reopening a project returns to the default).";
+    outcome.message = "set_preview: this session is now in the '" + name + "' preview (was '" + from +
+                      "'; the world starts from " + world_start_point_text(point) + ") - " +
+                      (moved.ok ? moved.text
+                                : std::string("there is no session yet, so there is no world to bring along"
+                                              " (the cell decides what the next load runs)")) +
+                      " | it is NOT an edit: no undo-stack entry, no dirty flag, and the cell does not travel"
+                      " with the project (the next load runs this preview; reopening a project returns to the one this"
+                      " host's shape derives).";
     return finish(std::move(outcome));
-}
-
-//   宿主在自己启动时说的那一句（见 app_session.h）：这一台用哪个渲染器。兑现不了的名字什么都不改，
-//   但不许静默：那一行点名是哪个渲染器、为什么兑现不了、以及这一台留在哪一个上。
-void AppSession::the_host_draws_with(const std::string &render_device) {
-    const std::string why = cpu_render::RendererRegistry::instance().why_not_available(render_device);
-    if (!why.empty()) {
-        std::fprintf(stderr,
-                     "[WARN] the host asked for the renderer '%s' and cannot honour it: %s; the session keeps"
-                     " drawing with '%s'\n",
-                     render_device.c_str(), why.c_str(), render_device_.c_str());
-        std::fflush(stderr);
-        return;
-    }
-    render_device_ = render_device;
 }
 
 // 设这一格（与 set_preview 同形：设值，不是取反）。落下去之前先问渲染器表"这一版兑现得了吗"。
 AppOutcome AppSession::set_render_device(const std::string &name, const std::string &action) {
     AppOutcome outcome = begin("set_render_device", action);
-    const std::string from = render_device_;
+    const std::string from = the_render_device();
     if (const std::string why = cpu_render::RendererRegistry::instance().why_not_available(name); !why.empty()) {
         outcome.status = "refused";
         outcome.message = "set_render_device: choosing '" + name + "' would not be honoured - " + why +
@@ -472,11 +457,12 @@ AppOutcome AppSession::set_render_device(const std::string &name, const std::str
         return finish(std::move(outcome));
     }
     render_device_ = name;
+    the_device_was_asked_ = true;
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message = "set_render_device: this session draws its frames with '" + name + "' (was '" + from +
                       "') - it is NOT an edit (no undo-stack entry, no dirty flag) and the cell does not"
-                      " travel with the project (the next run takes the default of its host again).";
+                      " travel with the project (the next run takes the one this host's shape derives again).";
     return finish(std::move(outcome));
 }
 

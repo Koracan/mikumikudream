@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """窗口里的物理。
 
+这一族的会话由打开请求里那一格档位点名（--profile）：离屏那一跑的出生档位是宿主形状推出来的 none，
+所以物理开起来的那一臂点名 stable、关着的那一臂点名 none，两臂只差这一个词。
+
 原来视图项那条用例还判显示文本不带「（票 N）」旧后缀，是旧物已删；
 今天只判 menu/command/checkable 与 smoke 自报。重新立旧后缀判据：产品把显示文本当作一格读数。
 
@@ -27,7 +30,6 @@ from test_59_window_wiring import (  # noqa: E402
     run_script_probe, run_raw, script_file, text_of, steps, one_step,
     trigger_call,
 )
-from door_support import door_script  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
 from gui_entries_support import declared_params_of, rendered_params  # noqa: E402
 import ground_truth as gt  # noqa: E402
@@ -103,12 +105,14 @@ def gravity_profile(gravity):
 
 
 #   会话编辑那一族在脚本里的写法：一行 = 一次算子调用（[STEP] 的标签就是"算子名 + 参数"）。
-def script_load(model, motion):
-    return tuple(door_script(model, motion).strip().split("\n"))
-
-
 def script_frame(frame):
     return "mmdm.invoke_operator('set_frame', frame=%d)" % frame
+
+
+#   一段会话的来源由参数点名（打开请求里既有的档位覆盖）：没有 new_project 把档位换回推导值。
+def run_the_session(lines, profile, model, motion):
+    return run_raw("python", "--profile", profile, "--model", model, "--motion", motion,
+                   "--script", script_file(lines))
 
 
 #   探针不踢拍：要画面的一步自己点名一条 flush（一条写调用 + 一次 flush 之后画面才是这一步的样子）。
@@ -116,11 +120,8 @@ def script_picture():
     return "mmdm.invoke_operator('flush')"
 
 
-def the_picture_step(model, motion):
-    """那张画面在脚本里的位置：开场那几条写调用、换帧那一步，接着就是点名它的那一跳。
-
-    位置由构造算出来，判据里不手数下标。"""
-    return len(script_load(model, motion)) + 1
+#   那一段脚本的第一条是换帧、第二条点名要画面：画面那一格读的是第二条。
+PICTURE_STEP = 1
 
 
 def script_dump(path):
@@ -291,16 +292,18 @@ def assert_preview_physics_runs(test, on_proc, off_proc, frame, min_units, min_m
     on = last_physics(on_proc)
     off = last_physics(off_proc)
     blob = "ON:\n%s\nOFF:\n%s" % (text_of(on_proc), text_of(off_proc))
-    test.assertIsNotNone(on, "the default run has no [PHYSICS] line (the probe did not hand over the physics state): \n %s" % blob)
+    test.assertIsNotNone(on, "the arm that names the physics profile has no [PHYSICS] line (the probe did not hand"
+                             " over the physics state): \n %s" % blob)
     test.assertIsNotNone(off, blob)
     test.assertEqual(on_proc.returncode, 0, blob)
     test.assertEqual(off_proc.returncode, 0, blob)
     test.assertEqual(on["profile"], DEFAULT_PROFILE,
-                     "the **default** profile of the window session is not %r (the run with physics on by default demands that): %s"
-                     % (DEFAULT_PROFILE, on["raw"]))
+                     "the session was opened with the profile %r and the [PHYSICS] line names %r instead: %s"
+                     % (DEFAULT_PROFILE, on["profile"], on["raw"]))
     test.assertEqual(on["stepper"], "1",
-                     "the default session has no physics stepper (profile=%s): %s" % (on["profile"], on["raw"]))
-    test.assertNotEqual(on["origin"], "-", "the default session did not hand over where the profile came from: %s" % on["raw"])
+                     "a session that names the physics profile has no stepper (profile=%s): %s"
+                     % (on["profile"], on["raw"]))
+    test.assertNotEqual(on["origin"], "-", "this session did not hand over where the profile came from: %s" % on["raw"])
     test.assertEqual(off["profile"], "none", off["raw"])
     test.assertEqual(off["stepper"], "0", "a session with profile=none must not have a stepper: %s" % off["raw"])
     test.assertEqual(int(on["frame"]), frame, on["raw"])
@@ -393,13 +396,13 @@ class RealAssetPreviewTest(unittest.TestCase):
         cls.motion = repo_relative(gt.require_lamb())
         cls.dump_on = work("real/on.jsonl")
         cls.dump_off = work("real/off.jsonl")
-        common = script_load(cls.model, cls.motion) + (script_frame(REAL_FRAME), script_picture())
-        cls.picture = the_picture_step(cls.model, cls.motion)
-        cls.on = run_script_probe(*(common + (script_dump(cls.dump_on),)), profile=None)
-        cls.off = run_script_probe(*(common + (script_dump(cls.dump_off),)), profile="none")
+        common = (script_frame(REAL_FRAME), script_picture())
+        cls.picture = PICTURE_STEP
+        cls.on = run_the_session(common + (script_dump(cls.dump_on),), "stable", cls.model, cls.motion)
+        cls.off = run_the_session(common + (script_dump(cls.dump_off),), "none", cls.model, cls.motion)
         cls.blob = "ON:\n%s\nOFF:\n%s" % (text_of(cls.on), text_of(cls.off))
 
-    def test_the_default_session_really_runs_physics(self):
+    def test_the_session_that_names_the_physics_profile_really_moves_bones(self):
         assert_preview_physics_runs(self, self.on, self.off, REAL_FRAME, REAL_MIN_UNITS,
                                     REAL_MIN_MARGIN, REAL_MIN_BONES, self.dump_on, self.dump_off,
                                     self.model, self.picture)
@@ -421,10 +424,10 @@ class FixturePreviewTest(unittest.TestCase):
     def setUpClass(cls):
         cls.dump_on = work("fixture/on.jsonl")
         cls.dump_off = work("fixture/off.jsonl")
-        common = script_load(FIXTURE_MODEL, FIXTURE_MOTION) + (script_frame(FIXTURE_FRAME), script_picture())
-        cls.picture = the_picture_step(FIXTURE_MODEL, FIXTURE_MOTION)
-        cls.on = run_script_probe(*(common + (script_dump(cls.dump_on),)), profile=None)
-        cls.off = run_script_probe(*(common + (script_dump(cls.dump_off),)), profile="none")
+        common = (script_frame(FIXTURE_FRAME), script_picture())
+        cls.picture = PICTURE_STEP
+        cls.on = run_the_session(common + (script_dump(cls.dump_on),), "stable", FIXTURE_MODEL, FIXTURE_MOTION)
+        cls.off = run_the_session(common + (script_dump(cls.dump_off),), "none", FIXTURE_MODEL, FIXTURE_MOTION)
         cls.blob = "ON:\n%s\nOFF:\n%s" % (text_of(cls.on), text_of(cls.off))
 
 
@@ -434,9 +437,8 @@ class ExportIsThePhysicsOneTest(unittest.TestCase):
         os.makedirs(TMP, exist_ok=True)
         cls.product_on = work("export/on.vmd")
         cls.product_off = work("export/off.vmd")
-        ops = script_load(FIXTURE_MODEL, FIXTURE_MOTION)
-        cls.gui_on = run_script_probe(*(ops + (script_export(cls.product_on),)), profile=None)
-        cls.gui_off = run_script_probe(*(ops + (script_export(cls.product_off),)), profile="none")
+        cls.gui_on = run_the_session((script_export(cls.product_on),), "stable", FIXTURE_MODEL, FIXTURE_MOTION)
+        cls.gui_off = run_the_session((script_export(cls.product_off),), "none", FIXTURE_MODEL, FIXTURE_MOTION)
         cls.note = ("\n  GUI : mmdm_gui.exe python --script <one file>\n"
                     "        new_project() / add_model(%s) / open_motion(%s) / export_baked_vmd(%s)\n"
                     "  the same script once more with profile=none -> %s\n"
@@ -649,14 +651,15 @@ class FaithfulnessTest(unittest.TestCase):
         cls.window_dump = work("faithful/window.jsonl")
         cls.ground_truth = work("faithful/ground-truth.jsonl")
         cls.cli_dump = work("faithful/product-fk.jsonl")
-        cls.proc = run_script_probe(*(script_load(FIXTURE_MODEL, FIXTURE_MOTION) +
-                               (script_frame(FIXTURE_FRAME), script_dump(cls.window_dump),
-                                script_export(cls.product))), profile=None)
+        cls.proc = run_the_session((script_frame(FIXTURE_FRAME), script_dump(cls.window_dump),
+                                    script_export(cls.product)), "stable", FIXTURE_MODEL, FIXTURE_MOTION)
         cls.blob = text_of(cls.proc)
         #   命令行这一半：命令行不再按名字跑算子，所以它是一段 `mmdm python` 脚本。要比的仍然是
         #   「命令行那一侧对同一份产品 VMD 的编码」——换的是入口，不是被比的两份编码（同一份文件、同一帧）。
+        #   命令行那一台宿主没有窗口，出生档位是推导出来的 none：这一臂用物理开关把它开到与窗口那一侧同一档。
         cls.dump_result = run_cli("python", script_file((
             "mmdm.invoke_operator('new_project')",
+            "mmdm.invoke_operator('switch_physics', on='on')",
             "mmdm.invoke_operator('add_model', path=%r)" % absolute(FIXTURE_MODEL),
             "mmdm.invoke_operator('open_motion', path=%r)" % cls.product,
             "mmdm.invoke_operator('set_frame', frame=%d)" % FIXTURE_FRAME,
@@ -682,12 +685,12 @@ class PrerollFaithfulnessTest(unittest.TestCase):
         cls.window_dump = work("preroll/window.jsonl")
         cls.plain_dump = work("preroll/window-plain.jsonl")
         cls.ground_truth = work("preroll/ground-truth.jsonl")
-        cls.proc = run_script_probe(*(script_load(FIXTURE_MODEL, FIXTURE_MOTION) +
-                               (script_frame(0), script_dump(cls.window_dump))), profile=None)
+        cls.proc = run_the_session((script_frame(0), script_dump(cls.window_dump)), "stable", FIXTURE_MODEL,
+                                   FIXTURE_MOTION)
         cls.blob = text_of(cls.proc)
         cls.zero_profile = preroll_profile(0, 0)
-        cls.plain = run_script_probe(*(script_load(FIXTURE_MODEL, FIXTURE_MOTION) +
-                                (script_frame(0), script_dump(cls.plain_dump))), profile=cls.zero_profile)
+        cls.plain = run_the_session((script_frame(0), script_dump(cls.plain_dump)), cls.zero_profile, FIXTURE_MODEL,
+                                    FIXTURE_MOTION)
 
     def test_the_window_start_frame_carries_the_preroll_pose(self):
         self.assertEqual(self.proc.returncode, 0, self.blob)
@@ -727,8 +730,7 @@ class ProfileIdentityTest(unittest.TestCase):
         cls.gui_product = work("identity/gui.vmd")
         cls.path_dir = TMP + "/identity-path"
         cls.name_dir = TMP + "/identity-name"
-        cls.gui = run_script_probe(*(script_load(FIXTURE_MODEL, FIXTURE_MOTION) +
-                              (script_export(cls.gui_product),)), profile=cls.profile)
+        cls.gui = run_the_session((script_export(cls.gui_product),), cls.profile, FIXTURE_MODEL, FIXTURE_MOTION)
         cls.blob = text_of(cls.gui)
 
     def test_the_handover_carries_the_path_and_the_file_sha256(self):
@@ -750,8 +752,8 @@ class ProjectGravityIsTheWorldsGravityTest(unittest.TestCase):
         os.makedirs(TMP, exist_ok=True)
         cls.low = gravity_profile((0.0, -50.0, 0.0))
         cls.saved = work("gravity/session.project.json")
-        cls.save = run_script_probe(*(script_load(FIXTURE_MODEL, FIXTURE_MOTION) +
-                               ("mmdm.invoke_operator('save_project', path=%r)" % cls.saved,)), profile=None)
+        cls.save = run_the_session(("mmdm.invoke_operator('save_project', path=%r)" % cls.saved,), "stable",
+                                   FIXTURE_MODEL, FIXTURE_MOTION)
         with open(absolute(cls.saved), encoding="utf-8") as handle:
             document = json.load(handle)
         document["scene"]["physics"]["gravity"] = [0, -50.0, 0]
@@ -766,16 +768,16 @@ class ProjectGravityIsTheWorldsGravityTest(unittest.TestCase):
         cls.product_name = "single-joint-pendulum_baked.vmd"
         cls.window_dump = work("gravity/window.jsonl")
         cls.window = run_script_probe("mmdm.invoke_operator('open_project', path=%r)" % cls.project,
-                               script_frame(0), script_dump(cls.window_dump))
+                               script_frame(0), script_dump(cls.window_dump), profile="stable")
         cls.repo_window_dump = work("gravity/window-98.jsonl")
         cls.repo_window = run_script_probe("mmdm.invoke_operator('open_project', path=%r)" % cls.repo_project,
-                                     script_frame(0), script_dump(cls.repo_window_dump))
+                                     script_frame(0), script_dump(cls.repo_window_dump), profile="stable")
         cls.export_product = work("gravity/export.vmd")
         cls.export = run_script_probe("mmdm.invoke_operator('open_project', path=%r)" % cls.project,
-                               script_frame(0), script_export(cls.export_product))
+                               script_frame(0), script_export(cls.export_product), profile="stable")
         cls.repo_export_product = work("gravity/export-98.vmd")
         cls.repo_export = run_script_probe("mmdm.invoke_operator('open_project', path=%r)" % cls.repo_project,
-                                     script_frame(0), script_export(cls.repo_export_product))
+                                     script_frame(0), script_export(cls.repo_export_product), profile="stable")
 
     def test_the_window_uses_the_gravity_that_is_in_the_project(self):
         self.assertEqual(self.window.returncode, 0, text_of(self.window))
@@ -821,12 +823,11 @@ class FailurePathsTest(unittest.TestCase):
         self.assertIn("profiles", blob, "the refusal has to name where it looked: %s" % blob)
         self.assertNotIn("[STEP]", blob, "it was refused while being resolved => not a single session may have been created: \n %s" % blob)
 
-    def test_the_default_session_profile_is_the_physics_one(self):
-        proc = run_script_probe(*(script_load(FIXTURE_MODEL, FIXTURE_MOTION) +
-                           (script_frame(FIXTURE_FRAME),)), profile=None)
+    def test_the_session_that_names_the_physics_profile_really_runs_it(self):
+        proc = run_the_session((script_frame(FIXTURE_FRAME),), DEFAULT_PROFILE, FIXTURE_MODEL, FIXTURE_MOTION)
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
-        step = one_step(proc, len(script_load(FIXTURE_MODEL, FIXTURE_MOTION)))
+        step = one_step(proc, 0)
         self.assertEqual(step["state_fields"]["profile"], DEFAULT_PROFILE, step["raw"])
         self.assertEqual(step["state_fields"]["physics"], "on", step["raw"])
         self.assertEqual(step["state_fields"]["substeps"], "2", step["raw"])
@@ -856,10 +857,11 @@ class TheBuiltinFallbackIsTheSameProfileTest(unittest.TestCase):
             candidate = os.path.join(source, name)
             if os.path.isfile(candidate):
                 shutil.copy2(candidate, os.path.join(cls.isolated, name))
-        cls.ops = ["--script", script_file(script_load(os.path.join(ROOT, FIXTURE_MODEL),
-                                                        os.path.join(ROOT, FIXTURE_MOTION)) +
-                                            (script_frame(FIXTURE_FRAME),) +
-                                            script_named_digest(FIXTURE_FRAME) + script_state_answer())]
+        #   档位由打开请求那一格点名（出生值是这一台宿主形状推出来的 none：窗口里那一形不是它）。
+        cls.ops = ["--profile", DEFAULT_PROFILE, "--model", os.path.join(ROOT, FIXTURE_MODEL),
+                   "--motion", os.path.join(ROOT, FIXTURE_MOTION),
+                   "--script", script_file((script_frame(FIXTURE_FRAME),) + script_named_digest(FIXTURE_FRAME) +
+                                           script_state_answer())]
         cls.named = cls.probe(cls.environment.exe, ROOT, {})
         cls.builtin = cls.probe(os.path.join(cls.isolated, "mmdm_gui.exe"), cls.isolated,
                                 {"MMDM_PROFILES_DIR": cls.empty})
@@ -886,7 +888,8 @@ class TheBuiltinFallbackIsTheSameProfileTest(unittest.TestCase):
     def probe_the_load_log(cls, shot_name, exe, cwd, extra):
         """那条会印出会话装载记录的入口（窗口的脚本入口不印它）：一次装载 + 一张截图，自己收尾。"""
         shot = work("builtin/" + shot_name)
-        return subprocess.run([exe, "timeline_window", "--model", os.path.join(ROOT, FIXTURE_MODEL),
+        return subprocess.run([exe, "timeline_window", "--profile", DEFAULT_PROFILE,
+                               "--model", os.path.join(ROOT, FIXTURE_MODEL),
                                "--motion", os.path.join(ROOT, FIXTURE_MOTION), "--shot", shot],
                               capture_output=True, text=True, encoding="utf-8", errors="replace",
                               env=cls.environment_for(extra), cwd=cwd)

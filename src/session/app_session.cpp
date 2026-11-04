@@ -3,6 +3,7 @@
 
 #include "core/file_ops.h"
 #include "cpu_render/renderer.h"
+#include "cpu_render/renderer_registry.h"
 #include "eval/pose_components.h"
 #include "session/digest_sources.h"
 #include "session/edit_seam.h"
@@ -36,6 +37,7 @@ namespace mmdm {
 namespace session {
 
 const char *const kAppSessionProfileDefault = "stable";
+const char *const kAppSessionProfileNone = "none";
 
 namespace app_session_detail {
 
@@ -478,9 +480,8 @@ bool FileDialogAnswers::next_answer(const std::string &label, const std::string 
     return true;
 }
 
-AppSession::AppSession(HostFacts host)
-    : host_(std::move(host)), profile_choice_(kAppSessionProfileDefault), physics_profile_(kAppSessionProfileDefault),
-      preview_(kPreviewExport), render_device_(cpu_render::kCpuRendererName), default_preview_(kPreviewExport) {
+AppSession::AppSession(HostFacts host) : host_(std::move(host)) {
+    take_the_run_mode(the_run_mode_of_this_host());
     //   播放这一格住在会话里，拾取会话只是它的读者：一条手势要在播放中起的时候，问的是这一格（唯一的来源）。
     gizmo_.set_the_playback_runs([this] { return playing_; });
     gizmo_.set_the_overlay_switch([this] { return overlay_; });
@@ -493,9 +494,38 @@ AppSession::AppSession(HostFacts host)
 }
 AppSession::~AppSession() = default;
 
-void AppSession::the_host_starts_the_session_in(const std::string &preview) {
-    if (the_preview_is_now(preview, nullptr, nullptr))
-        default_preview_ = preview;
+//   运行方式那三格由这一台宿主的形状推导：没有真窗口的一跑是离屏那一形（物理关、导出预览、cpu），
+//   有真窗口的一跑是窗口那一形（默认物理档、实时预览、gpu）。它是三格唯一的来源：出生与新建项目都问
+//   这一处，谁都不记一份出生值。
+AppSession::RunMode AppSession::the_run_mode_of_this_host() const {
+    RunMode mode;
+    mode.profile = host_.real_window ? std::string(kAppSessionProfileDefault) : std::string(kAppSessionProfileNone);
+    mode.on_profile = kAppSessionProfileDefault;
+    mode.preview = host_.real_window ? std::string(kPreviewRealTime) : std::string(kPreviewExport);
+    mode.render_device =
+        host_.real_window ? std::string(cpu_render::kGpuRendererName) : std::string(cpu_render::kCpuRendererName);
+    return mode;
+}
+
+AppSession::RunMode AppSession::the_run_mode_cells() const {
+    return RunMode{profile_choice_, physics_profile_, preview_, render_device_};
+}
+
+void AppSession::take_the_run_mode(const RunMode &mode) {
+    profile_choice_ = mode.profile;
+    physics_profile_ = mode.on_profile;
+    preview_ = mode.preview;
+    render_device_ = mode.render_device;
+    the_device_was_asked_ = false;
+}
+
+const std::string &AppSession::the_render_device() const {
+    if (!the_device_was_asked_) {
+        the_device_was_asked_ = true;
+        if (!cpu_render::RendererRegistry::instance().why_not_available(render_device_).empty())
+            render_device_ = cpu_render::kCpuRendererName;
+    }
+    return render_device_;
 }
 
 bool AppSession::the_preview_is_now(const std::string &name, PreviewSwitchReadings *moved, std::string *problem) {
@@ -618,7 +648,7 @@ AppStateStamp AppSession::the_state_stamp() const {
     stamp.selected_camera = gizmo_.selection().camera;
     stamp.view_attached = session_ != nullptr && session_->the_view_is_attached();
     stamp.preview = preview_;
-    stamp.render_device = render_device_;
+    stamp.render_device = the_render_device();
     stamp.project_path = project_path_;
     return stamp;
 }
@@ -649,7 +679,7 @@ AppState AppSession::make_the_state() const {
     state.preview = preview_;
     state.current_model = current_model();
     //   它与"装载过什么"无关，所以在没有会话对象的那次早退之前。
-    state.render_device = render_device_;
+    state.render_device = the_render_device();
     if (session_ == nullptr)
         return state;
 

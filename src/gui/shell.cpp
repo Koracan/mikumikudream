@@ -6,7 +6,6 @@
 #include "gui/interface_layer_operators.h"
 #include "gui/parameter_text.h"
 #include "gui/keymap.h"
-#include "cpu_render/renderer.h"
 #include "session/phase_ledger.h"
 #include "gui/interface_layer_operators.h"
 #include "gui/session_executor.h"
@@ -15,7 +14,6 @@
 #include "gui/usage_text.h"
 #include "gui/viewport.h"
 #include "gpu_render/gpu_frame.h"
-#include "gpu_render/viewport_rhi.h"
 #include "io/json_writer.h"
 #include "session/bone_overlay.h"
 #include "session/offscreen_session.h"
@@ -277,11 +275,6 @@ MainWindow::MainWindow(QWidget *parent)
     //  这一扇窗口是这一跑的那一扇，也是口上第一个听众：界面层靠口那一格认出"这一次调用是谁在问"。
     mmdm::gui::note_the_window(*this);
     mmdm::OperatorDoor::instance().listen(*this);
-    if (has_a_real_window() && rhi_can_arrive()) {
-        session_.the_host_starts_the_session_in(session::kPreviewRealTime);
-    }
-    //   窗口这一台缺省 gpu；兑现不了的名字什么都不改，所以那一格留在会话自己的初值（cpu）上。
-    session_.the_host_draws_with(cpu_render::kGpuRendererName);
     setObjectName(QString::fromUtf8("mmdm_main_window"));
     resize(1280, 800);
 

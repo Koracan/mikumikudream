@@ -26,6 +26,8 @@ class SessionBorrow;
 struct SessionLibraryDoor;
 
 extern const char *const kAppSessionProfileDefault;
+//   档位那一格的另一半：'none' 就是纯 FK/IK（没有步进器），物理开关关掉时它落在这一格上。
+extern const char *const kAppSessionProfileNone;
 
 enum class AppActionLanding { Operator, Script, Window };
 
@@ -473,6 +475,8 @@ class FileDialogAnswers {
 };
 
 struct HostFacts {
+    //   这一台宿主有没有真窗口：运行方式那三格（物理档 / 预览 / 渲染设备）由它推导，不逐格喂值。
+    bool real_window = false;
     std::function<std::string()> usage_text;
     std::function<std::string()> about_environment_lines;
     AskAPerson ask_a_path;
@@ -562,9 +566,7 @@ class AppSession : public mmdm::Session {
     void set_profile(const std::string &name);
     const std::string &profile_choice() const { return profile_choice_; }
     const std::string &preview_cell() const { return preview_; }
-    const std::string &render_device_cell() const { return render_device_; }
-    void the_host_starts_the_session_in(const std::string &preview);
-    void the_host_draws_with(const std::string &render_device);
+    const std::string &render_device_cell() const { return the_render_device(); }
     //   前台名只说"这一跑是在哪个表面上问的"；窗口与它自己那一格不在这份会话上。
     void use_the_surface(std::string surface);
     mmdm::InteractionContext &borrow_interaction_context(const std::string &operator_name, ViewportSite site);
@@ -793,12 +795,24 @@ class AppSession : public mmdm::Session {
     //   画面要装配哪一帧、哪几格叠加层：这一份请求只有这一处拼（像素那一对不在这里，它随交接来）。
     SessionSceneRequest the_picture_request() const;
 
-    const std::string &the_sessions_default_preview() const { return default_preview_; }
     //   会话在哪一份预览里只有这一处写：格子与世界的起点一起落，世界由 switch_preview 告知（它唯一那扇门）。
     bool the_preview_is_now(const std::string &name, PreviewSwitchReadings *moved, std::string *problem);
 
+    //   运行方式那三格：一台宿主的形状说出它们该是什么，出生与新建项目都只问这一处。
+    struct RunMode {
+        std::string profile;
+        std::string on_profile;
+        std::string preview;
+        std::string render_device;
+    };
+    RunMode the_run_mode_of_this_host() const;
+    RunMode the_run_mode_cells() const;
+    void take_the_run_mode(const RunMode &mode);
+    //   设备那一格：gpu 兑现不了就落在兑现得了的那一个上。这一问会去建一台住在这台宿主上的设备，
+    //   所以它不在宿主还在装配的时候问 —— 第一次有人读这一格时问一次，答案落进这一格。
+    const std::string &the_render_device() const;
+
     HostFacts host_;
-    std::string default_preview_;
     bool playing_ = false;
     std::string surface_;
     std::unique_ptr<SessionBorrow> borrow_;
@@ -812,7 +826,9 @@ class AppSession : public mmdm::Session {
     std::string profile_choice_;
     std::string physics_profile_;
     std::string preview_;
-    std::string render_device_;
+    //   设备那一格是问出来的（见 the_render_device），所以读它的人可能是 const 的那几位。
+    mutable std::string render_device_;
+    mutable bool the_device_was_asked_ = false;
     std::string project_path_;
     long long session_generation_ = 0;
     long long save_point_edit_version_ = 0;
