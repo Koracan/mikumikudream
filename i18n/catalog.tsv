@@ -233,8 +233,6 @@ prop.component.rz	en	Rotation quaternion Z
 prop.component.rz	zh	旋转四元数 Z
 prop.no_bone	en	No bone selected
 prop.no_bone	zh	未选中骨
-prop.no_session	en	No session yet: File -> New Project / Import PMX / VMD
-prop.no_session	zh	还没有会话：File → 新建工程 / 导入 PMX · VMD
 prop.none	en	none
 prop.none	zh	没有
 prop.pose_line	en	bone #%1 '%2' position / rotation at frame %3 (key space: these are the numbers that get written back)

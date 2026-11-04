@@ -25,8 +25,6 @@ GizmoOpResult GizmoSession::edit_pose_component(const GizmoPoseEditRequest &requ
         result.error = why;
         return result;
     };
-    if (timeline_ == nullptr)
-        return fail("[FAIL] gizmo: there is no session yet - changing a number writes into a motion");
     const int slot = pose_component_slot(request.component);
     if (slot < 0) {
         return fail("[FAIL] gizmo: the component name '" + request.component + "' is not recognised (only " +

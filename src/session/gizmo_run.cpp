@@ -54,9 +54,9 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request, ViewportSite site
     run.profile = request.profile;
 
     TimelineSession timeline;
-    GizmoSession session;
+    GizmoSession session(timeline);
     std::string error;
-    if (!open_own_gizmo_session(timeline, session, request, files, &error)) {
+    if (!open_own_gizmo_session(session, request, files, &error)) {
         run.error = error;
         run.log = session.log();
         return run;

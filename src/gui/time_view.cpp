@@ -562,18 +562,17 @@ void TimeView::attach_session(session::AppSession *owner, session::TimelineSessi
 }
 
 void TimeView::refresh(session::AppSession &session) {
-    session::TimelineSession *live = session.timeline_session();
+    session::TimelineSession &live = session.timeline_session();
     //   挂上来不等于推世界：refresh 只让控件跟上会话，把世界推到这一帧是装配的事（attach_the_time_view(false)）。
-    //   会话那一侧没有会话时不在这里摘掉面板：挂 / 摘各有它自己的那一处（跟上 / attach_the_time_view）。
     const session::AppState state = session.state();
     const int the_model = static_cast<int>(state.current_model.index);
     //   会话换了一份（装载 / 打开工程 / 新建工程）才重挂：同一份会话上这一步只是"跟上"。
     //   手里这一格代数是外面挂进来的那一份（探针自己的会话）时不抢：它不是这扇窗口的会话。
     const long long generation = session.session_generation();
-    if (live != nullptr && holds_generation(generation) && !attached_to(live, generation))
+    if (holds_generation(generation) && !attached_to(&live, generation))
         return;
-    if (live != nullptr && !attached_to(live, generation))
-        attach_session(&session, live, state.start_frame, state.end_frame,
+    if (!attached_to(&live, generation))
+        attach_session(&session, &live, state.start_frame, state.end_frame,
                        state.frame >= 0 ? state.frame : state.start_frame, false, generation, the_model);
     //   结构视图选中的是一组骨，主选中是其中当家那一根；一根都没选中时"选中的那几行"只剩模型行
     //   （行过滤那两档读它），但画成选中的一行都没有——那一格说的是"这一行属于那份集合"。
@@ -602,8 +601,7 @@ void TimeView::refresh(session::AppSession &session) {
     selected_rows_ = selection_;
     if (selected_rows_.empty() && state.has_model)
         selected_rows_.push_back(row_identity_text(session::RowKind::Model, 0, std::string(), the_model));
-    if (live != nullptr)
-        rebuild_rows(&session, the_model, selected_rows_ != previous_rows);
+    rebuild_rows(&session, the_model, selected_rows_ != previous_rows);
     sync_view();
     refresh_labels();
 }
@@ -630,33 +628,6 @@ void TimeView::sync_range_from_session() {
     start_ = start;
     end_ = std::max(start_, end);
     frame_ = clamp_int(frame_, start_, end_);
-}
-
-void TimeView::detach_session() {
-    owner_ = nullptr;
-    session_ = nullptr;
-    attached_generation_ = -1;
-    frame_ = 0;
-    start_ = 0;
-    end_ = 0;
-    load_end_frame_ = 0;
-    playing_ = false;
-    px_per_frame_ = kDefaultPxPerFrame;
-    scroll_frame_ = 0;
-    scroll_row_ = 0;
-    filter_ = RowFilter::Selected;
-    last_followed_frame_ = -1;
-    selected_rows_.clear();
-    selection_.clear();
-    main_selection_.clear();
-    rows_.clear();
-    visible_.clear();
-    ++rows_revision_;
-    frame_text_error_.clear();
-    sync_filter_buttons();
-    report_ = Report{};
-    sync_view();
-    refresh_labels();
 }
 
 void TimeView::set_range(int start_frame, int end_frame) {

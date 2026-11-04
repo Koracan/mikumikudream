@@ -19,6 +19,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -725,11 +726,12 @@ class TimelineSession : public mmdm::Session {
 
     const EditorCamera &editor_camera() const { return editor_camera_; }
     void set_editor_camera(const EditorCamera &editor) { editor_camera_ = editor; }
-    //   视角附着：一格会话状态。附着着的时候视口用的就是场景相机这一帧的取景（键与候选那一处答案），
-    //   关掉它就把取景交回编辑器相机；两向都不改编辑数据。
-    bool the_view_is_attached() const { return view_attached_; }
-    //   True = 这一格真的翻了（返回 false 表示它本来就是这个值，什么都没做）。
-    bool attach_the_view(bool attached);
+    //   视角附着是这台机器的偏好，它住在机器层：会话只拿一个读者，不留第二份。附着着的时候视口用的就是
+    //   场景相机这一帧的取景（键与候选那一处答案），关掉它就把取景交回编辑器相机。
+    void set_the_view_attachment(std::function<bool()> reads) { view_attachment_ = std::move(reads); }
+    bool the_view_is_attached() const { return view_attachment_ ? view_attachment_() : false; }
+    //   取消附着那一刻把这一刻的取景（候选也在内）种进编辑器相机，于是画面不跳；候选随之丢掉，一个字节都不写。
+    void hand_the_view_back_to_the_editor_camera();
     //   场景相机在这一帧的取景，只有这一处答案：镜头轨（没有键时是默认相机）之上盖着一条手势握着的候选。
     //   装配、拾取与相机图形那一条读数都读它，所以候选与键分家这种事没有第二个地方可以发生。
     SceneCamera scene_camera_only(FrameIndex frame) const {
@@ -922,7 +924,7 @@ class TimelineSession : public mmdm::Session {
     //   池发出去的最后一个号（0 = 还没发过）：一份实例进来时它跟着长到至少那一份的号。
     int identity_cursor_ = 0;
     EditorCamera editor_camera_;
-    bool view_attached_ = false;
+    std::function<bool()> view_attachment_;
     std::vector<IkGraphSlot> ik_graphs_;
     EditStack undo_stack_;
     CarrierVerdict carrier_;

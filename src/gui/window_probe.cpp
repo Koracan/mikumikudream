@@ -307,10 +307,9 @@ void print_time_view_evidence(mmdm::gui::MainWindow &window, std::size_t index) 
     const bool live_says_no_session =
         live_label_text(window, mmdm::gui::TimeView::kRangeName) == mmdm::gui::i18n::tr("time_view.no_session_short");
     const bool matched =
-        view != nullptr &&
-        (report.has_session ? (cursor == session_frame)
-                            : (!state.has_session && !report.has_session && cursor == 0 && report.rows == 0 &&
-                               report.start_frame == 0 && report.end_frame == 0 && live_says_no_session));
+        view != nullptr && (report.has_session ? (cursor == session_frame)
+                                               : (cursor == 0 && report.rows == 0 && report.start_frame == 0 &&
+                                                  report.end_frame == 0 && live_says_no_session));
     std::printf("[TIME-VIEW] window op %d cursor=%d frame=%d session_frame=%d matched=%d start=%d end=%d "
                 "load_end=%d playing=%d has_session=%d rows=%d zoom=%d scroll=%d filter_all=%d line_x=%d cache=%s "
                 "error=%s\n",
@@ -445,12 +444,10 @@ void print_gizmo_evidence(mmdm::gui::MainWindow &window, std::size_t index, cons
     mmdm::session::GizmoSession &gizmo = session.gizmo();
     std::string gizmo_digest;
     std::string gizmo_digest_problem;
-    if (gizmo.has_session()) {
-        the_edit_digest_of(gizmo.timeline(), &gizmo_digest, &gizmo_digest_problem);
-    }
+    the_edit_digest_of(gizmo.timeline(), &gizmo_digest, &gizmo_digest_problem);
     const int frame = session.state().frame >= 0 ? session.state().frame : 0;
     std::string gizmo_upload;
-    if (gizmo.has_session() && session.state().has_model) {
+    if (session.state().has_model) {
         const mmdm::ViewportSite site = window.the_viewport_site();
         const mmdm::session::GizmoUploadEvidence evidence = gizmo.upload_evidence(frame, site.width, site.height);
         if (evidence.ok)
@@ -458,15 +455,12 @@ void print_gizmo_evidence(mmdm::gui::MainWindow &window, std::size_t index, cons
     }
     std::string named_digest;
     std::string named_problem;
-    if (session.timeline_session() != nullptr) {
-        the_edit_digest_of(*session.timeline_session(), &named_digest, &named_problem);
-    }
+    the_edit_digest_of(session.timeline_session(), &named_digest, &named_problem);
     const bool digest_same = !gizmo_digest.empty() && gizmo_digest == named_digest;
     const bool upload_same =
         !gizmo_upload.empty() && !conclusion_upload_sha256.empty() && gizmo_upload == conclusion_upload_sha256;
     //  画出来的手柄跟着选择里真正做得到的事：这一格是那一处决定自己报的，与画那一处同一个来源。
-    const mmdm::session::GizmoHandleDrawing handles =
-        gizmo.has_session() ? gizmo.drawn_handles(window.the_viewport_site()) : mmdm::session::GizmoHandleDrawing{};
+    const mmdm::session::GizmoHandleDrawing handles = gizmo.drawn_handles(window.the_viewport_site());
     //  数值输入投影那几格读的是这次写回自己记下的那一份：没有写回的拍上（打字那一下）没有它，答案是那一拍
     //  自己的那句话。
     const mmdm::session::FixedAxisProjection projection =
@@ -519,9 +513,7 @@ void print_navigation_evidence(mmdm::gui::MainWindow &window, std::size_t index,
     const mmdm::session::AppState state = window.session().state();
     std::string named_digest;
     std::string named_problem;
-    if (window.session().timeline_session() != nullptr) {
-        the_edit_digest_of(*window.session().timeline_session(), &named_digest, &named_problem);
-    }
+    the_edit_digest_of(window.session().timeline_session(), &named_digest, &named_problem);
     const mmdm::gui::Viewport *viewport = window.viewport();
     const mmdm::gui::Viewport::ViewNavigationEvents nav =
         viewport != nullptr ? viewport->view_navigation_events() : mmdm::gui::Viewport::ViewNavigationEvents{};

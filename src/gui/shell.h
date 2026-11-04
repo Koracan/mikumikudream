@@ -268,7 +268,6 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener {
     void advance_the_beat_schedule();
     //   上不上屏只问这一扇窗口现在看不看得见；装不装配与它无关。
     bool the_window_is_on_screen() const;
-    bool resident_beat_wanted() const;
     //  项目换了（会话那一声单向通知）：这一扇窗口清掉自己手里那一份 —— 钟停下，下一次跟上时重新起拍。
     void the_project_changed();
     //   一拍的两半：装配（常驻那一份，一次蒙皮）与交接。拖动的一个显示帧与实时预览的常驻拍走的是同一处。

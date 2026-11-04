@@ -203,7 +203,7 @@ int main(int argc, char** argv) {
         const std::string face = row.face_note.empty() ? row.name : std::string("-");
         add_row(lines, "SESSIONDECL",
                 {cell("name", row.name), cell("kind", kind_name(row.kind)),
-                 cell("live_session", row.needs_a_live_session), cell("creates", row.creates_the_session),
+                 cell("creates", row.creates_the_session),
                  cell("face", face), cell("visibility", visibility_name(row.visibility)),
                  cell("params", row.params.size()), cell("impl", implementation_id(seen, row))});
     }

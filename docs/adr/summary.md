@@ -49,3 +49,4 @@
 - [0045](0045-the-outline-is-an-editing-surface.md)：大纲点选先换当前模型，右键是菜单，删模型一条撤销
 - [0046](0046-the-pole-has-a-declared-direction.md)：极向量的方向是一条约定，门槛按链长判，兜底是背后偏下
 - [0047](0047-the-session-has-one-entry.md)：读写会话只有一条进路，界面只剩两种落点，脚本就是普通 Python
+- [0048](0048-what-a-new-project-resets.md)：新建项目换整层；会话内容与跑的方式重置，看的方式是机器偏好

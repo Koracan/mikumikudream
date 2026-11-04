@@ -210,7 +210,7 @@ PreviewSwitchReadings TimelineSession::switch_preview(WorldStartPoint point) {
     readings.to = world_start_point_text(point);
     readings.from = world_start_point_text(world_policy_.start());
     if (evaluator_ == nullptr) {
-        readings.problem = "[FAIL] timeline: there is no session to switch the preview of (open it first)";
+        readings.problem = "[FAIL] timeline: this timeline session was never opened - there is no preview to switch";
         return readings;
     }
     const FrameIndex frame = static_cast<FrameIndex>(display_frame_ >= 0 ? display_frame_ : request_.start_frame);
@@ -282,7 +282,7 @@ PreviewSwitchReadings TimelineSession::switch_preview(WorldStartPoint point) {
 PhysicsResetReadings TimelineSession::reset_physics() {
     PhysicsResetReadings readings;
     if (evaluator_ == nullptr) {
-        readings.problem = "[FAIL] timeline: there is no session to reset the physics of (open it first)";
+        readings.problem = "[FAIL] timeline: this timeline session was never opened - there is no physics to reset";
         return readings;
     }
     if (owned_stepper_ == nullptr) {

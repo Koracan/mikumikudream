@@ -203,7 +203,6 @@ struct AppEvidence {
 };
 
 struct AppDigest {
-    bool has_session = false;
     std::string scope;
     std::string value;
     int frame = -1;
@@ -255,7 +254,6 @@ struct AppAssetGeometry {
 };
 
 struct AppAppearance {
-    bool has_session = false;
     bool attempted = false;
     bool ok = false;
     int frame = 0;
@@ -536,7 +534,7 @@ class AppSession : public mmdm::Session {
     const RowModel &the_row_model() const;
     //   那一份行模型是第几次拼出来的（命中不换号，真拼一次才换）：读者靠它认出手里那一份是不是还站着。
     long long the_row_model_version() const;
-    //   当前模型就是选择里那一格；没有会话、或者会话里一份模型也没有时 present=false（0 不冒充"没有"）。
+    //   当前模型就是选择里那一格；会话里一份模型也没有时 present=false（0 不冒充"没有"）。
     CurrentModel current_model() const;
     //   当前模型那一份 reference（工程里写下的那一段，或者读进来的那个文件）。
     std::string current_model_reference() const;
@@ -588,8 +586,8 @@ class AppSession : public mmdm::Session {
     const cpu_render::DisplayOptions &display_options() const { return display_; }
     //   叠加层那个开关不在一份显示声明里：它问的是画不画这一层（骨标记与相机图形），而这一层由 gpu 渲染器画。
     bool overlay() const { return overlay_; }
-    bool has_session() const { return timeline_session() != nullptr; }
-    TimelineSession *timeline_session() const { return the_project_->timeline(); }
+    //  层永远有一份时间线会话，所以这里交出去的是引用："有没有项目"不再是一个可以问的问题。
+    TimelineSession &timeline_session() const { return the_project_->timeline(); }
     const AppWriteBack &last_write_back() const { return write_back_; }
     const AppCarriedEvidence &carried_evidence() const { return carried_; }
     GizmoSession &gizmo() { return the_project_->gizmo(); }
@@ -751,6 +749,8 @@ class AppSession : public mmdm::Session {
     //   带 shape 的那一份从参数里取起止帧与 aspect，其余仍取会话自己的那两格（profile / preview）。
     bool open_an_empty_project(std::string *error);
     bool open_an_empty_project(const TimelineRequest &shape, std::string *error);
+    //   项目出生的唯一一条路：程序启动与新建项目都走它，它不记任何出生值。
+    bool start_the_project(std::string *error);
     AppOutcome do_add_model(const std::string &resolved, const std::string &action, const FileDialogResult &origin);
     AppOutcome do_open_motion(const std::string &resolved, const std::string &action, const FileDialogResult &origin);
     AppOutcome do_open_camera(const std::string &resolved, const std::string &action, const FileDialogResult &origin);
@@ -765,7 +765,7 @@ class AppSession : public mmdm::Session {
     //   当前模型按身份认：场景重排之后它跟着自己那一份实例换位置，找不到那一份时落到 fallback 上。
     //   答它这一步落在哪一份上。
     std::size_t follow_the_current_model_identity(int identity, std::size_t fallback);
-    //   此刻站着的正是哪一份实例（没有会话或没有当前模型时是 0）。
+    //   此刻站着的正是哪一份实例（没有当前模型时是 0）。
     int identity_of_the_current_model() const;
     //   当前那一份模型是从哪个文件读进来的：来源写在实例上，会话自己不留那两格。
     std::string source_of_the_current_model() const;
@@ -813,7 +813,7 @@ class AppSession : public mmdm::Session {
         std::string render_device;
     };
     RunMode the_run_mode_of_this_host() const;
-    RunMode the_run_mode_cells() const;
+    static RunMode the_offscreen_run_mode();
     void take_the_run_mode(const RunMode &mode);
     //   设备那一格：gpu 兑现不了就落在兑现得了的那一个上。这一问会去建一台住在这台宿主上的设备，
     //   所以它不在宿主还在装配的时候问 —— 第一次有人读这一格时问一次，答案落进这一格。
@@ -832,6 +832,8 @@ class AppSession : public mmdm::Session {
     std::string profile_choice_;
     std::string physics_profile_;
     std::string preview_;
+    //   视角附着是这台机器的偏好（机器层）：层里的时间线会话只读它，换项目不动它。
+    bool view_attached_ = false;
     //   设备那一格是问出来的（见 the_render_device），所以读它的人可能是 const 的那几位。
     mutable std::string render_device_;
     mutable bool the_device_was_asked_ = false;

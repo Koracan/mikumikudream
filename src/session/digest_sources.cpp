@@ -11,24 +11,14 @@
 
 namespace mmdm {
 namespace session {
-namespace {
-
-TimelineSession *timeline_of(AppSession *session) { return session == nullptr ? nullptr : session->timeline_session(); }
-
-TimelineSession *timeline_of(const AppSession *session) {
-    return session == nullptr ? nullptr : const_cast<AppSession *>(session)->timeline_session();
-}
-
-}
+namespace {}
 
 int AppSessionDigests::current_frame() const {
-    TimelineSession *session = timeline_of(session_);
-    return session == nullptr ? -1 : session->display_frame();
+    return session_ == nullptr ? -1 : session_->timeline_session().display_frame();
 }
 
 int AppSessionDigests::start_frame() const {
-    TimelineSession *session = timeline_of(session_);
-    return session == nullptr ? 0 : session->meta().start_frame;
+    return session_ == nullptr ? 0 : session_->timeline_session().meta().start_frame;
 }
 
 std::string AppSessionDigests::preview() const {
@@ -36,19 +26,18 @@ std::string AppSessionDigests::preview() const {
 }
 
 bool AppSessionDigests::edit_data(std::string *hex, std::string *problem) {
-    TimelineSession *session = timeline_of(session_);
-    if (session == nullptr) {
-        *problem = "there is no session yet, so there is no edit data to digest";
+    if (session_ == nullptr) {
+        *problem = "this digest source is bound to no session, so there is no edit data to digest";
         return false;
     }
-    last_value_ = session->edit_digest_now();
+    last_value_ = session_->timeline_session().edit_digest_now();
     *hex = last_value_;
     return true;
 }
 
 bool AppSessionDigests::viewport_batch(std::string *hex, std::string *problem) {
     if (session_ == nullptr) {
-        *problem = "there is no session yet, so there is nothing to assemble";
+        *problem = "this digest source is bound to no session, so there is nothing to assemble";
         return false;
     }
     const AppViewport &view = session_->the_view_of_this_call(site_);
@@ -64,11 +53,11 @@ bool AppSessionDigests::viewport_batch(std::string *hex, std::string *problem) {
 }
 
 bool AppSessionDigests::one_frame(int frame, std::string *hex, std::string *problem) {
-    TimelineSession *session = timeline_of(session_);
-    if (session == nullptr) {
-        *problem = "there is no session yet, so there are no frame bytes to digest";
+    if (session_ == nullptr) {
+        *problem = "this digest source is bound to no session, so there are no frame bytes to digest";
         return false;
     }
+    TimelineSession *session = &session_->timeline_session();
     if (frame < 0) {
         *problem = "this session has not evaluated any frame yet, so there is no frame digest to read"
                    " (scrub to a frame first: session set_frame)";
@@ -122,7 +111,7 @@ std::string TimelineSessionDigests::preview() const {
 
 bool TimelineSessionDigests::edit_data(std::string *hex, std::string *problem) {
     if (session_ == nullptr) {
-        *problem = "there is no session yet, so there is no edit data to digest";
+        *problem = "this digest source is bound to no session, so there is no edit data to digest";
         return false;
     }
     last_value_ = session_->edit_digest_now();
@@ -140,7 +129,7 @@ bool TimelineSessionDigests::viewport_batch(std::string *hex, std::string *probl
 
 bool TimelineSessionDigests::one_frame(int frame, std::string *hex, std::string *problem) {
     if (session_ == nullptr) {
-        *problem = "there is no session yet, so there are no frame bytes to digest";
+        *problem = "this digest source is bound to no session, so there are no frame bytes to digest";
         return false;
     }
     if (frame < 0) {

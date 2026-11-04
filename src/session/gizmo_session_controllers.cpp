@@ -102,8 +102,6 @@ bool GizmoSession::the_controller_drag_moved(const GizmoDragOutcome &outcome, Gi
 }
 
 bool GizmoSession::controller_position(const std::string &name, Vec3 *out) const {
-    if (timeline_ == nullptr)
-        return false;
     const std::vector<ModelEvaluation> &poses = timeline().evaluator().results();
     const ModelInstance *model = the_model();
     const ModelEvaluation *evaluated = the_model_pose(poses);
@@ -203,8 +201,6 @@ bool GizmoSession::begin_controller_drag(const GizmoDragSpec &spec, const Ray &r
 
 void GizmoSession::fill_ik_fields(GizmoOpResult &result) const {
     result.selected_controller = selection_.controller;
-    if (timeline_ == nullptr)
-        return;
     const IkApplyReadings &half = timeline().ik_half();
     result.ik_ran = half.ran;
     result.ik_controller_sourced = half.controller_sourced;
