@@ -76,7 +76,7 @@ THE_PICTURE_SIDE_CELLS = ("beat_handovers", "geometry_handovers", "beat_clock")
 #: 活控件那条读数答的那几族：刷新过几次、属性面板字段、帮助面板文本、console 执行计数、时间轴游标与区间。
 #: 画面那几格（那一批的 identity / 摘要 / 相机 / 尺寸、像素证据、拍子的账）不在这条答案里。
 THE_WIDGET_FAMILIES = (
-    ("properties", ("has_bone", "bone", "bone_name", "frame", "fields", "pose_line", "values")),
+    ("properties", ("has_bone", "bone", "bone_name", "frame", "fields", "pose_line", "visible", "values")),
     ("help", ("bytes", "lines", "sha256", "panel_visible", "display")),
     ("console", ("visible", "executions", "text_sha256")),
     ("time_view", ("has_session", "frame", "start_frame", "end_frame", "rows", "zoom", "scroll",

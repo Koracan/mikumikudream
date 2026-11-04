@@ -10,7 +10,8 @@
 一、读相机图形那一条读数（camera_gizmo）：这一帧画不画、选中没有、注视点落在哪个像素、圆点画多大；
 二、拍两张图（未选中 / 选中），量那个圆点的颜色与直径，并量离它很远的那些同色像素——那就是视锥的线；
 三、用拾取量同一个尺寸：圆心命中相机，半径外一格不命中，沿 +x 一格一格走出去，命中最后停在哪；
-四、属性面板那五格（尖注点、角度、距离、视场角、透视）在选中相机时读的是这一帧的取景，换一帧就跟着换。
+四、属性面板那五格（尖注点、角度、距离、视场角、透视）在选中相机时读的是这一帧的取景，换一帧就跟着换；
+   相机那一页只在相机是选择时摆在面板上（没选中时它不在，也不留那句解释它的提示）。
 
 期望值来自资产与规范：镜头轨的两个键由 tests/fixture_bytes.py 从 camera-only.vmd 的字节里读出（注视点、
 弧度、负距离、视场角、透视），面板给人看的那一套是度与正距离（ADR 0044 说换算住在窗口）；圆点半径是
@@ -91,12 +92,16 @@ def gizmo():
 
 def camera_page():
     cells = named("widgets") or {}
-    camera = (cells.get("properties") or {}).get("camera") or {}
+    properties = cells.get("properties") or {}
+    camera = properties.get("camera") or {}
+    visible = properties.get("visible") or {}
     values = {}
     for entry in camera.get("values") or []:
         values[entry.get("component")] = entry.get("value")
     return {"has_camera": camera.get("has_camera"), "perspective": camera.get("perspective"),
-            "line": camera.get("line"), "values": values}
+            "line": camera.get("line"), "values": values,
+            "visible_camera": visible.get("camera"), "visible_bone": visible.get("bone"),
+            "visible_morph": visible.get("morph")}
 
 
 def render(name):
@@ -282,6 +287,10 @@ def panel_problems(page, wanted, what):
     if page.get("has_camera") is not True:
         problems.append("%s: the panel says it holds no camera numbers (has_camera=%r) while the camera is the"
                         " selection" % (what, page.get("has_camera")))
+    if page.get("visible_camera") is not True:
+        problems.append("%s: the camera page is not on the panel (visible_camera=%r) while the camera is the"
+                        " selection - the page is the one whose subject is the scene camera"
+                        % (what, page.get("visible_camera")))
     values = page.get("values") or {}
     for component, expected in sorted(wanted.items()):
         if component not in values:
@@ -292,6 +301,21 @@ def panel_problems(page, wanted, what):
         if abs(got - expected) > 1.0e-3:
             problems.append("%s: the panel shows %s = %r and this frame's framing says %r"
                             % (what, component, got, expected))
+    return problems
+
+
+def nothing_selected_page_problems(page):
+    """什么都没选中时面板上不许有页：骨 / 形态 / 相机三页都不在，相机那页那句提示也不留。空 = 都对。"""
+    if not isinstance(page, dict):
+        return ["the properties reading is not there at all: %r" % (page,)]
+    problems = []
+    for name in ("visible_bone", "visible_morph", "visible_camera"):
+        if page.get(name) is not False:
+            problems.append("nothing is selected and the %s page reports %r: a page whose subject is not the"
+                            " selection is not on the panel" % (name[len("visible_"):], page.get(name)))
+    if page.get("line"):
+        problems.append("nothing is selected, the camera page is not on the panel, and it still carries the"
+                        " sentence %r" % (page.get("line"),))
     return problems
 
 
@@ -437,6 +461,7 @@ class TheCameraIsInTheViewportTest(unittest.TestCase):
         if page_plain.get("has_camera"):
             problems.append("the panel already shows camera numbers before the camera is the selection: %r"
                             % (page_plain,))
+        problems += nothing_selected_page_problems(page_plain)
         if self.fact("page_selected").get("perspective") is not bool(first["perspective"]):
             problems.append("the panel's perspective cell is %r and the key at frame 0 says %r"
                             % (self.fact("page_selected").get("perspective"), first["perspective"]))
@@ -455,15 +480,30 @@ class TheCameraIsInTheViewportTest(unittest.TestCase):
         no_camera = dict(page, has_camera=False)
         self.assertNotEqual(panel_problems(no_camera, display_of(first), "frame 0"), [],
                             "a panel page with no camera numbers was accepted: %r" % (no_camera,))
+        hidden_page = dict(page, visible_camera=False)
+        self.assertNotEqual(panel_problems(hidden_page, display_of(first), "frame 0"), [],
+                            "a camera page that is not on the panel was accepted as showing this frame's"
+                            " framing: %r" % (hidden_page,))
         look_at_off = dict(display_of(first), camera_look_at_y=display_of(first)["camera_look_at_y"] + 1.0)
         self.assertNotEqual(panel_problems(page, look_at_off, "frame 0"), [],
                             "a look-at one whole unit away was accepted: %r" % (look_at_off,))
+        plain = self.fact("page_plain")
+        self.assertEqual(nothing_selected_page_problems(plain), [],
+                         "the control reading for the empty selection is already red: %r" % (plain,))
+        shown_anyway = dict(plain, visible_camera=True)
+        self.assertNotEqual(nothing_selected_page_problems(shown_anyway), [],
+                            "a camera page that is on the panel with nothing selected was accepted: %r"
+                            % (shown_anyway,))
+        with_the_hint = dict(plain, line="the scene camera is not the selection: its row or its gaze dot selects it")
+        self.assertNotEqual(nothing_selected_page_problems(with_the_hint), [],
+                            "a camera page that is not on the panel and still carries a hint was accepted: %r"
+                            % (with_the_hint,))
         selected_image = self.image("selected")
         centre = self.centre("gizmo_selected")
         self.assertNotEqual(the_two_rungs_are_visible(selected_image, selected_image,
                                                       (int(centre[0]), int(centre[1]))), [],
                             "the same picture fed in twice was accepted as two visible rungs")
-        print("[t388] four forged readings each went red on the same judgement")
+        print("[t388] seven forged readings each went red on the same judgement")
 
 
 if __name__ == "__main__":

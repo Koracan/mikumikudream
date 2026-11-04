@@ -35,7 +35,11 @@ std::string MainWindow::live_widgets_json() const {
                ":" + json::integer(live.bone) + "," + json::quote("bone_name") + ":" + json::quote(live.bone_name) +
                "," + json::quote("frame") + ":" + json::integer(live.frame) + "," + json::quote("fields") + ":" +
                json::integer(static_cast<long long>(live.fields)) + "," + json::quote("pose_line") + ":" +
-               json::quote(live.pose_line) + "," + json::quote("has_morph") + ":" +
+               json::quote(live.pose_line) + "," + json::quote("visible") + ":{" + json::quote("bone") + ":" +
+               (live.visible.bone ? "true" : "false") + "," + json::quote("transform") + ":" +
+               (live.visible.transform ? "true" : "false") + "," + json::quote("morph") + ":" +
+               (live.visible.morph ? "true" : "false") + "," + json::quote("camera") + ":" +
+               (live.visible.camera ? "true" : "false") + "}," + json::quote("has_morph") + ":" +
                (live.has_morph ? "true" : "false") + "," + json::quote("morph") + ":" + json::quote(live.morph) + "," +
                json::quote("morph_weight") + ":" + json::number(live.morph_weight) + "," + json::quote("values") + ":[";
         for (std::size_t k = 0; k < live.values.size(); ++k) {
