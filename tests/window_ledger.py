@@ -578,6 +578,12 @@ WINDOW_COLD_START_BUDGETS = {
         " the session saves, the one undo entry) runs on a background host (mmdm.exe), which costs this row no"
         " window, and every counter-proof is arithmetic over that one run's readings doctored on disk and starts"
         " no window"),
+    "test_398_the_overlay_switch_owns_both_layers": (1, "the overlay switch owns two layers and both are judged"
+        " on pixels the gpu renderer drew and read back out of a real window process: ONE launch drives the whole"
+        " string (open a model and a camera track, turn the editor camera away, the switched-off arm with its two"
+        " pictures, the switched-on free arm, the attached arm, and the journey back to off) and every arm is a step"
+        " of that one session's own history - a second launch would be another session, another camera and other"
+        " pixels"),
     "test_388_the_camera_is_in_the_viewport": (1, "the camera gizmo's pixels are drawn by the gpu renderer and"
         " read back out of a real window process: ONE launch drives the whole string (open a model and a camera"
         " track, turn the editor camera away from the scene camera, take the unselected and the selected picture,"
@@ -1111,6 +1117,12 @@ WINDOW_HOST_REASONS = {
         " those two presses - a host with no window has no grid to lay rows out in and no key to type at. The"
         " named operator's own face and the project bytes the session saves are read on a background host, which"
         " costs this row no window; every counter-proof is that one run's readings doctored on disk",
+    "test_398_the_overlay_switch_owns_both_layers": "[window-run] what it judges is pixels the gpu renderer drew"
+        " in a real window (the bone markers' four colours, the scene camera's gaze dot and frustum), the switch's"
+        " own reading, the camera_gizmo reading, and the pick's answer at the gaze dot - a host with no window has"
+        " none of those, and the viewport exists only in the program that links the interface layer. Every"
+        " counter-proof is arithmetic over that one run's readings and pictures doctored in memory and starts no"
+        " window",
     "test_388_the_camera_is_in_the_viewport": "[window-run] what it judges is pixels the gpu renderer drew in a"
         " real window (the camera gizmo's two colours, the dot's diameter, the frustum's lines), the pick's answer"
         " at those pixels, and the properties panel's own camera page - a host with no window has none of those,"

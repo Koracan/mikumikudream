@@ -46,7 +46,8 @@ GizmoOpResult GizmoSession::press(float px, float py, ViewportSite site, SelectM
     //   相机图形那个圆点先判：它画不画与它点不点得中读的是同一处（视口不是你正看着的那一台相机）。
     const Vec3 scene_look_at = timeline().scene_camera_only(static_cast<FrameIndex>(request_.frame)).camera.look_at;
     const CameraGazePick gaze = pick_the_camera_gaze(camera, scene_look_at, site_.width, site_.height, px, py);
-    const bool gizmo_drawn = the_camera_gizmo_is_drawn(timeline().editor_camera(), timeline().the_view_is_attached());
+    const bool gizmo_drawn =
+        the_camera_gizmo_is_drawn(timeline().editor_camera(), timeline().the_view_is_attached(), the_overlay_is_on());
     result.gaze_centre = gaze.centre;
     result.gaze_radius = gaze.radius;
     result.gaze_inside = gaze.inside && gizmo_drawn;

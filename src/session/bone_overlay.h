@@ -1,5 +1,6 @@
 #pragma once
 
+#include "cpu_render/renderer.h"
 #include "eval/math.h"
 
 #include <cstddef>
@@ -80,7 +81,7 @@ struct BoneOverlayBoneFacts {
 };
 
 //   相机图形里那个圆点：屏幕常数大小（与标记同一处声明），画在场景相机的注视点上。它住在这一层，
-//   因为这一层就是"屏幕常数、画在最上面"的那一层；视锥不是它的一部分（视锥是世界里的线段，带深度）。
+//   因为这一层就是"屏幕常数、画在最上面"的那一层；视锥不是它的一部分（见下面那一格 frustum）。
 struct BoneOverlayCameraGaze {
     bool drawn = false;
     bool selected = false;
@@ -98,6 +99,8 @@ struct BoneOverlayFacts {
     std::string selected_controller;
     //   场景相机的注视点圆点（drawn=false = 这一帧不画它）。
     BoneOverlayCameraGaze gaze;
+    //   场景相机的视锥：世界里的线段，带深度、会被模型挡住——这一层里唯一过深度的那一半。空 = 这一帧不画它。
+    std::vector<cpu_render::LineSegment> frustum;
     int main = -1;
     int drawn = 0;
     int filtered = 0;

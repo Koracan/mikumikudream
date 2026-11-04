@@ -99,8 +99,8 @@ struct SessionLibraryDoor {
         return session.attach_view(wanted, named);
     }
     static AppOutcome toggle_panel(AppSession &session, AppPanel panel) { return session.toggle_panel(panel); }
-    static AppOutcome render_display(AppSession &session, const cpu_render::DisplayOptions &wanted, bool bones) {
-        return session.render_display(wanted, bones);
+    static AppOutcome render_display(AppSession &session, const cpu_render::DisplayOptions &wanted, bool overlay) {
+        return session.render_display(wanted, overlay);
     }
     static AppOutcome build_ik_graph(AppSession &session, bool force, const ModelAddress &model) {
         return session.build_ik_graph(force, model);

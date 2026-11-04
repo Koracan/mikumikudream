@@ -365,7 +365,7 @@ const std::vector<AppAction> &app_actions() {
          "render_display",
          0,
          false,
-         {{"bones", AppArgFrom::DisplaySwitch, ""}}},
+         {{"overlay", AppArgFrom::DisplaySwitch, ""}}},
         {"mmdm_action_step_back_one",
          "mmdm_menu_view",
          AppActionLanding::Operator,
@@ -477,6 +477,7 @@ AppSession::AppSession(HostFacts host)
       preview_(kPreviewExport), render_device_(cpu_render::kCpuRendererName), default_preview_(kPreviewExport) {
     //   播放这一格住在会话里，拾取会话只是它的读者：一条手势要在播放中起的时候，问的是这一格（唯一的来源）。
     gizmo_.set_the_playback_runs([this] { return playing_; });
+    gizmo_.set_the_overlay_switch([this] { return overlay_; });
     //   拾取会话那一层写控制器值时借的是这一份会话：那一次写走的是算子自己的口（口只认会话）。
     gizmo_.set_the_operator_session(*this);
     //   程序一起来就有一份空工程：启动窗口之后的读数立刻是"有会话、模型数 0"，不是"还没有会话"。

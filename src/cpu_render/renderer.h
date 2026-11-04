@@ -79,11 +79,6 @@ struct RenderRequest {
     Vec3 eye;
     std::vector<RenderInstanceView> instances;
     DisplayOptions display;
-    //   这一帧额外的世界线段（相机图形那只视锥）：带深度、会被模型挡住的那一族。cpu 渲染器不知道它存在，
-    //   所以它一个字节都不读（与骨骼叠加层同一个理由）。
-    std::vector<LineSegment> world_lines;
-    //   世界线那一族的身份：网格与坐标轴那两个开关加相机图形那一份。没变就留着上一拍那一份线。
-    std::size_t world_line_identity = 0;
 };
 
 //   这一版为这些图建过几次东西：整台宿主的一生，不是这一张的。建不起设备的渲染器把它们留在 0 上

@@ -258,7 +258,7 @@ RenderCoreFrame Viewport::render_core_frame() {
         frame.instances.push_back(instance);
     }
     //   世界线那一族的身份（显示声明）：核心按它决定那一条线要不要重建。
-    frame.world_line_identity = session::world_line_identity_of(display_, scene_.camera_gizmo);
+    frame.world_line_identity = cpu_render::world_line_identity_of(display_);
     //   这一批的身份：核心按身份决定顶点流重传还是命中。
     frame.batch_identity = scene_.identity;
     //   网格与坐标轴就是 cpu 渲染器读的那一份线段几何（同一个生成处），这里只是把它交给核心。
@@ -272,9 +272,6 @@ RenderCoreFrame Viewport::render_core_frame() {
         frame.in_the_world.push_back(wire);
     };
     for (const cpu_render::LineSegment &segment : cpu_render::overlay_segments(display_))
-        add_a_world_wire(segment);
-    //   相机图形的那只视锥：与离屏那一帧读同一个生成处，于是两处的线是同一条。
-    for (const cpu_render::LineSegment &segment : session::camera_frustum_lines(scene_.camera_gizmo))
         add_a_world_wire(segment);
     const float to_device_pixels = width() > 0 && frame.pixels.width() > 0
                                        ? static_cast<float>(frame.pixels.width()) / static_cast<float>(width())

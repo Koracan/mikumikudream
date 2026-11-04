@@ -84,7 +84,7 @@ def ledger(name):
 
 
 say('SAID', 'opened', opened())
-call('render_display', bones='on', grid='off', axes='off', gizmo='off')
+call('render_display', overlay='on', grid='off', axes='off', gizmo='off')
 call('set_frame', frame=0)
 beat('first')
 ledger('first')

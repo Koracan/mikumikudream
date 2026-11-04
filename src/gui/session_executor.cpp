@@ -169,8 +169,8 @@ std::string the_flipped_display_switch(const session::AppSession &session, const
         return display.grid ? "off" : "on";
     if (name == "axes")
         return display.axes ? "off" : "on";
-    if (name == "bones")
-        return session.bones() ? "off" : "on";
+    if (name == "overlay")
+        return session.overlay() ? "off" : "on";
     return std::string();
 }
 
@@ -495,8 +495,8 @@ bool the_row_is_checked(session::AppSession &session, const session::AppAction &
                 return display.grid;
             if (name == "axes")
                 return display.axes;
-            if (name == "bones")
-                return session.bones();
+            if (name == "overlay")
+                return session.overlay();
         }
         return false;
     }

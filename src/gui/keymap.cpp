@@ -111,7 +111,8 @@ const std::vector<KeyRow> &keymap() {
         {"pagedown", false, false, false, "mmdm_action_step_forward_ten",
          "move the cursor forward ten frames, clamped to the last frame, and bring the world to that frame"},
         {"c", false, false, false, "mmdm_action_view_bones",
-         "show or hide the bone overlay of the selected model; it changes what is drawn, not the edit data"},
+         "show or hide the overlay layer (the selected model's bone markers and the scene camera's gizmo); it"
+         " changes what is drawn, not the edit data"},
         {"g", false, false, false, "mmdm_action_gizmo_translate",
          "start a translate gesture on the current gesture target (the bone or the controller the viewport has"
          " selected); the window takes this key before any widget that is not a text input, so a structure view"

@@ -84,14 +84,14 @@ def frame(name, path):
 
 
 say('SAID', 'narrow', opened(@NARROW@))
-call('render_display', bones='on', grid='off', axes='off', gizmo='off')
+call('render_display', overlay='on', grid='off', axes='off', gizmo='off')
 call('set_frame', frame=0)
 frame('first', @FIRST@)
 frame('again', @AGAIN@)
 call('move_view', gesture='orbit', dx=30, dy=0)
 frame('moved', @MOVED@)
 say('SAID', 'wide', opened(@WIDE@))
-call('render_display', bones='on', grid='off', axes='off', gizmo='off')
+call('render_display', overlay='on', grid='off', axes='off', gizmo='off')
 call('set_frame', frame=0)
 frame('wide', @WIDE_SHOT@)
 """
