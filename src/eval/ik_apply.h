@@ -23,6 +23,9 @@ struct IkApplyEntry {
     //  解完之后那条链的末端在哪、目标在哪（世界坐标）：姿态与残差读的都是这两个点。
     Vec3 end;
     Vec3 goal;
+    //  作者写的目标与末端到它的距离：夹只发生在解算里，这一格说的是作者拖到的那个地方。
+    Vec3 requested_goal;
+    float requested_distance = 0.0f;
     std::vector<std::string> bones;
     std::string problem;
 };

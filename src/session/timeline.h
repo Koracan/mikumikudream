@@ -101,6 +101,9 @@ struct ControllerFoldReport {
     std::vector<std::string> controllers;
     std::vector<std::string> ik_bones;
     float worst_residual = 0.0f;
+    //  作者拖到的那个目标与末端到它的距离：夹只发生在解算里，这一格就是「还差多远」。
+    Vec3 requested_goal;
+    float worst_requested_distance = 0.0f;
     // 写下去的那些键照着求值器重放：链末端到它那个目标差多远（与 collapse 的自证同一条纪律）。
     std::size_t replay_samples = 0;
     float worst_replay = 0.0f;
