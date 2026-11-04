@@ -37,7 +37,7 @@ AppOutcome AppSession::preview_camera_component(const std::string &component, do
     outcome.edit_component = component;
     outcome.edit_value = value;
     const std::string what = "hold a camera number (" + component + " = " + number_text(value) + ")";
-    if (session_ == nullptr) {
+    if (timeline_session() == nullptr) {
         outcome.status = "refused";
         outcome.message = what +
                           ": there is no session yet - the camera track belongs to the scene, and there is none to"
@@ -45,11 +45,11 @@ AppOutcome AppSession::preview_camera_component(const std::string &component, do
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    const int displayed = session_->display_frame();
-    const int frame = displayed >= 0 ? displayed : session_->meta().start_frame;
+    const int displayed = timeline_session()->display_frame();
+    const int frame = displayed >= 0 ? displayed : timeline_session()->meta().start_frame;
     CameraParameters framing;
     std::string problem;
-    if (!the_framing_with(*session_, frame, component, value, &framing, &problem)) {
+    if (!the_framing_with(*timeline_session(), frame, component, value, &framing, &problem)) {
         outcome.status = "refused";
         outcome.message = what + " was refused: " + problem +
                           "; NOTHING was held, the undo stack did not move and the picture is the framing this"
@@ -60,9 +60,9 @@ AppOutcome AppSession::preview_camera_component(const std::string &component, do
     GestureOverrideCamera entry;
     entry.held = true;
     entry.camera = framing;
-    GestureOverride candidate = session_->gesture_override();
+    GestureOverride candidate = timeline_session()->gesture_override();
     candidate.put_camera(entry);
-    session_->set_gesture_override(candidate);
+    timeline_session()->set_gesture_override(candidate);
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message = what + ": frame " + std::to_string(frame) + " is held as the gesture override (" +
@@ -77,7 +77,7 @@ AppOutcome AppSession::edit_camera(const std::string &component, double value, c
     outcome.edit_component = component;
     outcome.edit_value = value;
     const std::string what = "write a camera number (" + component + " = " + number_text(value) + ")";
-    if (session_ == nullptr) {
+    if (timeline_session() == nullptr) {
         outcome.status = "refused";
         outcome.message = what +
                           ": there is no session yet - the camera track belongs to the scene, and there is none to"
@@ -94,18 +94,18 @@ AppOutcome AppSession::edit_camera(const std::string &component, double value, c
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    const int displayed = session_->display_frame();
-    const int frame = displayed >= 0 ? displayed : session_->meta().start_frame;
+    const int displayed = timeline_session()->display_frame();
+    const int frame = displayed >= 0 ? displayed : timeline_session()->meta().start_frame;
     CameraParameters framing;
     std::string problem;
-    if (!the_framing_with(*session_, frame, component, value, &framing, &problem)) {
+    if (!the_framing_with(*timeline_session(), frame, component, value, &framing, &problem)) {
         outcome.status = "refused";
         outcome.message = what + " was refused: " + problem + "; NOTHING was written and the undo stack did not move";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     //  候选不是编辑数据：这一帧的取景已经读出来了，把它交还给编辑数据再走写回缝。
-    session_->clear_gesture_override();
+    timeline_session()->clear_gesture_override();
     CameraKeyRequest request;
     request.frame = frame;
     request.look_at = framing.look_at;
@@ -113,8 +113,8 @@ AppOutcome AppSession::edit_camera(const std::string &component, double value, c
     request.distance = framing.distance;
     request.fov_degrees = framing.fov_degrees;
     request.perspective = framing.perspective;
-    const EditOutcome written = apply_camera_key_request(*session_, request);
-    const MotionRange range = session_->refresh_after_edit(0, written.wrote_edit);
+    const EditOutcome written = apply_camera_key_request(*timeline_session(), request);
+    const MotionRange range = timeline_session()->refresh_after_edit(0, written.wrote_edit);
     const std::string note = reevaluate_at_the_live_frame();
     outcome.edit_attempted = written.attempted;
     outcome.edit_ok = written.ok;
@@ -138,9 +138,9 @@ AppOutcome AppSession::edit_camera(const std::string &component, double value, c
         " (through the operator '" + written.operator_name + "' of the write-back seam: status=" + written.status +
         ", wrote_edit=" + (written.wrote_edit ? "1" : "0") + ") - " +
         (written.wrote_edit ? std::string("one key, one undo entry") : std::string("no undo entry")) +
-        " (undo stack depth " + std::to_string(session_->undo_depth()) + " / cursor " +
-        std::to_string(session_->undo_cursor()) + ", live range " + std::to_string(range.timeline_end_before) + " -> " +
-        std::to_string(range.timeline_end_after) + ")" + note;
+        " (undo stack depth " + std::to_string(timeline_session()->undo_depth()) + " / cursor " +
+        std::to_string(timeline_session()->undo_cursor()) + ", live range " +
+        std::to_string(range.timeline_end_before) + " -> " + std::to_string(range.timeline_end_after) + ")" + note;
     return finish(std::move(outcome));
 }
 

@@ -10,15 +10,15 @@ namespace mmdm {
 namespace session {
 
 const SessionCache::RowModelSlot *AppSession::the_row_model_slot() const {
-    if (session_ == nullptr)
+    if (timeline_session() == nullptr)
         return nullptr;
     SessionCache::RowModelSlot &slot = cache_.row_model;
-    const long long edit_version = session_->edit_version();
+    const long long edit_version = timeline_session()->edit_version();
     const bool holds =
         slot.holds && slot.session_generation == session_generation_ && slot.edit_version == edit_version;
     if (holds)
         return &slot;
-    slot.rows = build_row_model(session_->scene());
+    slot.rows = build_row_model(timeline_session()->scene());
     slot.holds = true;
     slot.version = ++cache_.row_model_cursor;
     slot.session_generation = session_generation_;
@@ -45,7 +45,7 @@ AppOutcome AppSession::select_row(const std::string &row, SelectMode mode, const
                                 "); nothing was done");
     }
     const std::string asked = identity.text();
-    if (session_ == nullptr) {
+    if (timeline_session() == nullptr) {
         return note_refusal("select_row", action,
                             "select_row: refusing: there is no session yet (first File -> New Project /"
                             " Import PMX . VMD / Open Project), so there is no row '" +

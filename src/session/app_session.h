@@ -6,6 +6,7 @@
 #include "session/file_dialogs.h"
 #include "session/gizmo_session.h"
 #include "session/model_address.h"
+#include "session/project_layer.h"
 #include "session/row_model.h"
 #include "session/session_cache.h"
 #include "session/session_state.h"
@@ -508,6 +509,8 @@ class AppSession : public mmdm::Session {
     using ExportProgressCallback = std::function<void(const AppExportProgress &)>;
     void set_export_progress_callback(ExportProgressCallback callback);
     void set_event_loop_pump(std::function<void()> pump);
+    //  换人那一声是一条单向通知：听见的人清自己手里那一份，会话不留听者的身份，也不替谁比较新旧两层。
+    void listen_for_the_project_changed(std::function<void()> listener);
     bool export_in_progress() const { return export_in_progress_; }
     void request_export_cancel();
     AppOutcome mouse_op(const GizmoOp &op, ViewportSite site, const std::string &action = std::string());
@@ -592,8 +595,8 @@ class AppSession : public mmdm::Session {
     const cpu_render::DisplayOptions &display_options() const { return display_; }
     //   叠加层那个开关不在一份显示声明里：它问的是画不画这一层（骨标记与相机图形），而这一层由 gpu 渲染器画。
     bool overlay() const { return overlay_; }
-    bool has_session() const { return session_ != nullptr; }
-    TimelineSession *timeline_session() { return session_.get(); }
+    bool has_session() const { return timeline_session() != nullptr; }
+    TimelineSession *timeline_session() const { return the_project_->timeline(); }
     const AppWriteBack &last_write_back() const { return write_back_; }
     const AppCarriedEvidence &carried_evidence() const { return carried_; }
     GizmoSession &gizmo() { return gizmo_; }
@@ -654,6 +657,10 @@ class AppSession : public mmdm::Session {
     const AppViewport &assemble_the_scene(ViewportSite site);
     //   "手里那一张"的记账：这一张就要交给控件了，版本在交接这一刻记（读数为了答案装的那一张不算）。
     void note_the_picture_is_in_hand();
+    //   换人：新层已经建好才走到这里。旧层留到新层与机器层那几格都落定之后才析构。
+    void swap_the_project(std::unique_ptr<ProjectLayer> next);
+    //   项目换了那一声（单向）：机器层清掉自己手里那一份，再把这一声说给听见的人。
+    void note_the_project_changed();
     AppOutcome new_project(const std::string &action = std::string());
     AppOutcome add_model(const std::string &path, const std::string &action = std::string());
     //   重排：把身份是 identity 的那一份挪到第 to 位（顺序是编辑数据：一次手势一条记录，可撤销、进工程文件）。
@@ -819,7 +826,8 @@ class AppSession : public mmdm::Session {
     bool playing_ = false;
     std::string surface_;
     std::unique_ptr<SessionBorrow> borrow_;
-    std::unique_ptr<TimelineSession> session_;
+    std::unique_ptr<ProjectLayer> the_project_;
+    std::function<void()> the_project_changed_;
     GizmoSession gizmo_;
     AppWriteBack write_back_;
     AppCarriedEvidence carried_;

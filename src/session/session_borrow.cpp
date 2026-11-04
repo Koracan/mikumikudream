@@ -24,6 +24,7 @@ SessionBorrow::SessionBorrow(AppSession &session, std::string surface)
     : session_(session), surface_(std::move(surface)), digests_(&session) {}
 
 mmdm::InteractionContext &SessionBorrow::borrow(const std::string &operator_name, ViewportSite site) {
+    operator_name_ = operator_name;
     ticket_.emplace(session_);
     mmdm::InteractionContext &ctx_ = *ticket_;
     ctx_.surface = surface_;
@@ -47,6 +48,11 @@ mmdm::InteractionContext &SessionBorrow::borrow(const std::string &operator_name
     ctx_.selection = &selection_;
     ctx_.digest_sources = &digests_;
     return ctx_;
+}
+
+void SessionBorrow::the_project_is_now(TimelineSession &timeline) {
+    if (ticket_ && !operator_name_.empty())
+        borrow_session_for_operator(operator_name_, timeline, *ticket_);
 }
 
 }

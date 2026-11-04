@@ -59,9 +59,9 @@ std::string asset_geometry_cells(const std::vector<AppAssetGeometry> &geometries
 bool AppSession::resident_world_beat() {
     if (preview_ != kPreviewRealTime)
         return false;
-    if (session_ == nullptr)
+    if (timeline_session() == nullptr)
         return false;
-    return session_->continue_the_world_one_beat();
+    return timeline_session()->continue_the_world_one_beat();
 }
 
 bool AppPictureVersion::the_same_version(const AppPictureVersion &other) const {
@@ -74,7 +74,7 @@ bool AppPictureVersion::the_same_version(const AppPictureVersion &other) const {
 
 SessionSceneRequest AppSession::the_picture_request() const {
     SessionSceneRequest request;
-    request.frame = session_ != nullptr ? session_->display_frame() : 0;
+    request.frame = timeline_session() != nullptr ? timeline_session()->display_frame() : 0;
     //   叠加层读会话自己那几格：开关是会话的，整组选中与主选中是拾取用的那一份（同一个骨架的号）。
     request.overlay = overlay_;
     request.selected_model = gizmo_.selection().model;
@@ -87,12 +87,12 @@ SessionSceneRequest AppSession::the_picture_request() const {
 AppPictureVersion AppSession::the_picture_version(float aspect) const {
     AppPictureVersion version;
     version.request = the_picture_request();
-    if (session_ == nullptr)
+    if (timeline_session() == nullptr)
         return version;
-    version.pose = session_->evaluator().pose_serial();
-    version.world_steps = session_->world_steps();
-    version.edit = session_->edit_version();
-    version.camera = session_->camera_matrix_sha256(static_cast<FrameIndex>(version.request.frame), aspect);
+    version.pose = timeline_session()->evaluator().pose_serial();
+    version.world_steps = timeline_session()->world_steps();
+    version.edit = timeline_session()->edit_version();
+    version.camera = timeline_session()->camera_matrix_sha256(static_cast<FrameIndex>(version.request.frame), aspect);
     return version;
 }
 
@@ -127,7 +127,7 @@ const AppViewport &AppSession::assemble_the_scene(ViewportSite site) {
         held.scene = handed_batch_;
         return cache_.view;
     }
-    if (session_ == nullptr) {
+    if (timeline_session() == nullptr) {
         held.nothing_to_draw = true;
         held.problem =
             "there is no session yet - nothing to draw (first File -> New Project / Import PMX . VMD / Open Project)";
@@ -136,7 +136,7 @@ const AppViewport &AppSession::assemble_the_scene(ViewportSite site) {
     //   0 份模型仍然要出一帧：空场景画的是"什么都没有"，而这一帧是真的（帧号、相机、身份都在），
     //   所以这里不早退成"没有画面"。
     held.attempted = true;
-    held.frame = session_->display_frame();
+    held.frame = timeline_session()->display_frame();
     if (!site.known()) {
         held.problem = "the real widget pixels of the viewport did not come with this call (now " +
                        std::to_string(site.width) + "x" + std::to_string(site.height) +
@@ -148,7 +148,7 @@ const AppViewport &AppSession::assemble_the_scene(ViewportSite site) {
     SessionSceneRequest request = the_picture_request();
     request.width = site.width;
     request.height = site.height;
-    held.scene = assemble_viewport_scene(request, *session_, &cache_.assembly);
+    held.scene = assemble_viewport_scene(request, *timeline_session(), &cache_.assembly);
     if (!held.scene.ok) {
         held.problem = held.scene.error;
         return cache_.view;
@@ -182,7 +182,7 @@ const AppViewport &AppSession::the_view_of_this_call(ViewportSite site) {
 
 AppAppearance AppSession::appearance(ViewportSite site) {
     AppAppearance reading;
-    if (session_ == nullptr)
+    if (timeline_session() == nullptr)
         return reading;
     reading.has_session = true;
     //  只答手里那一张：最近一次装配/交接的那一份，一格都不重新装配。为答案现场装一张，会话记着的"手里那一张"
@@ -286,7 +286,7 @@ AppOutcome AppSession::note_playback(int ticks, int from_frame, int to_frame, in
     outcome.playback_ticks = ticks;
     outcome.playback_from_frame = from_frame;
     outcome.playback_to_frame = to_frame;
-    if (session_ == nullptr) {
+    if (timeline_session() == nullptr) {
         outcome.status = "refused";
         outcome.message = "play: there is no session yet (first File -> New Project / Import PMX . VMD) - " +
                           std::to_string(ticks) +
@@ -295,7 +295,7 @@ AppOutcome AppSession::note_playback(int ticks, int from_frame, int to_frame, in
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    const int live = session_->display_frame();
+    const int live = timeline_session()->display_frame();
     outcome.playback_widget_matches_session = live == to_frame && live == session_frame;
     outcome.ok = true;
     outcome.status = "ok";
@@ -311,14 +311,14 @@ AppOutcome AppSession::note_playback(int ticks, int from_frame, int to_frame, in
 }
 
 const TimelineFrameSample *AppSession::the_playback_walks_a_beat() {
-    if (session_ == nullptr || !playing_)
+    if (timeline_session() == nullptr || !playing_)
         return nullptr;
-    if (session_->display_frame() >= static_cast<int>(session_->timeline_end())) {
+    if (timeline_session()->display_frame() >= static_cast<int>(timeline_session()->timeline_end())) {
         note_the_playback(false);
         return nullptr;
     }
-    const TimelineFrameSample &sample = session_->advance();
-    if (!session_->last_error().empty())
+    const TimelineFrameSample &sample = timeline_session()->advance();
+    if (!timeline_session()->last_error().empty())
         note_the_playback(false);
     return &sample;
 }
@@ -334,7 +334,7 @@ AppOutcome AppSession::note_console(const std::string &code, const std::string &
 
 bool AppSession::view_gesture_ready(AppOutcome *outcome, const std::string &what, ViewportSite site) {
     //   相机属于会话，不属于某一份模型：0 份模型的会话里它照样转得动（没有可拾取的东西，那就没有拾取会话）。
-    if (session_ == nullptr) {
+    if (timeline_session() == nullptr) {
         outcome->status = "refused";
         outcome->message = what +
                            ": there is no session yet (first File -> New Project / Import PMX . VMD / Open Project) - "
@@ -357,11 +357,12 @@ bool AppSession::view_gesture_ready(AppOutcome *outcome, const std::string &what
 }
 
 EditorCamera AppSession::editor_camera_seeded() {
-    const EditorCamera &current = session_->editor_camera();
+    const EditorCamera &current = timeline_session()->editor_camera();
     if (current.active)
         return current;
-    const int frame = session_->display_frame() >= 0 ? session_->display_frame() : session_->meta().start_frame;
-    return editor_camera_from(session_->scene_camera_only(static_cast<FrameIndex>(frame)).camera);
+    const int frame = timeline_session()->display_frame() >= 0 ? timeline_session()->display_frame()
+                                                               : timeline_session()->meta().start_frame;
+    return editor_camera_from(timeline_session()->scene_camera_only(static_cast<FrameIndex>(frame)).camera);
 }
 
 AppOutcome AppSession::apply_view_gesture(AppOutcome *outcome, const EditorCameraStep &step, const std::string &phase,
@@ -380,7 +381,7 @@ AppOutcome AppSession::apply_view_gesture(AppOutcome *outcome, const EditorCamer
         last_error_ = outcome->message;
         return finish(std::move(*outcome));
     }
-    const EditorCamera &now = session_->editor_camera();
+    const EditorCamera &now = timeline_session()->editor_camera();
     outcome->view_nav.changed =
         (step.gesture == "zoom") ? step.distance_before != step.distance_after : (step.dx != 0.0f || step.dy != 0.0f);
     const std::string man = step.gesture == "pan"    ? std::string("Shift+middle button")
@@ -516,7 +517,7 @@ AppOutcome AppSession::navigate_view(const ViewNavigationEvent &event, ViewportS
 AppOutcome AppSession::apply_the_view_gesture(AppOutcome outcome, EditorCameraGesture gesture, float dx, float dy,
                                               int steps, ViewportSite site, const std::string &phase,
                                               const std::string &button) {
-    if (session_->the_view_is_attached())
+    if (timeline_session()->the_view_is_attached())
         return hold_the_scene_camera(std::move(outcome), gesture, dx, dy, steps, site);
     EditorCamera editor = editor_camera_seeded();
     EditorCameraStep step;
@@ -531,15 +532,15 @@ AppOutcome AppSession::apply_the_view_gesture(AppOutcome outcome, EditorCameraGe
         step = editor_camera_zoom(&editor, steps);
         break;
     }
-    session_->set_editor_camera(editor);
+    timeline_session()->set_editor_camera(editor);
     return apply_view_gesture(&outcome, step, phase, button);
 }
 
 AppOutcome AppSession::hold_the_scene_camera(AppOutcome outcome, EditorCameraGesture gesture, float dx, float dy,
                                              int steps, ViewportSite site) {
-    const int live = session_->display_frame();
-    const FrameIndex frame = static_cast<FrameIndex>(live >= 0 ? live : session_->meta().start_frame);
-    const CameraParameters before = session_->scene_camera_only(frame).camera;
+    const int live = timeline_session()->display_frame();
+    const FrameIndex frame = static_cast<FrameIndex>(live >= 0 ? live : timeline_session()->meta().start_frame);
+    const CameraParameters before = timeline_session()->scene_camera_only(frame).camera;
     CameraParameters next = before;
     float world_per_pixel = 0.0f;
     switch (gesture) {
@@ -562,12 +563,12 @@ AppOutcome AppSession::hold_the_scene_camera(AppOutcome outcome, EditorCameraGes
     outcome.view_nav.dy = dy;
     outcome.view_nav.steps = steps;
     outcome.view_nav.handled = true;
-    GestureOverride candidate = session_->gesture_override();
+    GestureOverride candidate = timeline_session()->gesture_override();
     GestureOverrideCamera entry;
     entry.held = true;
     entry.camera = next;
     candidate.put_camera(entry);
-    session_->set_gesture_override(candidate);
+    timeline_session()->set_gesture_override(candidate);
     outcome.view_nav.changed =
         gesture == EditorCameraGesture::Zoom ? before.distance != next.distance : (dx != 0.0f || dy != 0.0f);
     outcome.ok = true;
@@ -594,7 +595,7 @@ AppOutcome AppSession::note_bone_pixel(int bone, ViewportSite site, const std::s
     outcome.view_nav.gesture = "-";
     outcome.view_nav.phase = "-";
     outcome.view_nav.button = "-";
-    if (session_ == nullptr || session_->scene().models.empty()) {
+    if (timeline_session() == nullptr || timeline_session()->scene().models.empty()) {
         outcome.status = "refused";
         outcome.message =
             "bone pixel (pixel-of:" + std::to_string(bone) +
@@ -626,13 +627,13 @@ AppOutcome AppSession::note_bone_pixel(int bone, ViewportSite site, const std::s
 
 AppCameraFraming AppSession::camera_framing() const {
     AppCameraFraming out;
-    if (session_ == nullptr)
+    if (timeline_session() == nullptr)
         return out;
     out.has_session = true;
     out.selected = gizmo_.selection().camera;
-    const int displayed = session_->display_frame();
-    out.frame = displayed >= 0 ? displayed : session_->meta().start_frame;
-    const SceneCamera scene = session_->scene_camera_only(static_cast<FrameIndex>(out.frame));
+    const int displayed = timeline_session()->display_frame();
+    out.frame = displayed >= 0 ? displayed : timeline_session()->meta().start_frame;
+    const SceneCamera scene = timeline_session()->scene_camera_only(static_cast<FrameIndex>(out.frame));
     out.source = scene.source;
     out.look_at = scene.camera.look_at;
     out.angle = scene.camera.angle;
@@ -644,16 +645,16 @@ AppCameraFraming AppSession::camera_framing() const {
 
 AppCameraGizmo AppSession::camera_gizmo(ViewportSite site) const {
     AppCameraGizmo out;
-    if (session_ == nullptr) {
+    if (timeline_session() == nullptr) {
         out.problem = "there is no session yet - there is no scene camera and no pixel to put its gizmo on";
         return out;
     }
     out.has_session = true;
     out.selected = gizmo_.selection().camera;
-    const int displayed = session_->display_frame();
-    out.frame = displayed >= 0 ? displayed : session_->meta().start_frame;
+    const int displayed = timeline_session()->display_frame();
+    out.frame = displayed >= 0 ? displayed : timeline_session()->meta().start_frame;
     const FrameIndex frame = static_cast<FrameIndex>(out.frame);
-    const SceneCamera scene = session_->scene_camera_only(frame);
+    const SceneCamera scene = timeline_session()->scene_camera_only(frame);
     out.camera_source = scene.source;
     out.eye = scene.camera.eye;
     out.look_at = scene.camera.look_at;
@@ -667,10 +668,11 @@ AppCameraGizmo AppSession::camera_gizmo(ViewportSite site) const {
         return out;
     }
     out.drawn = camera_gizmo_of(scene.camera, site.aspect(), out.selected).drawn &&
-                the_camera_gizmo_is_drawn(session_->editor_camera(), session_->the_view_is_attached(), overlay_);
+                the_camera_gizmo_is_drawn(timeline_session()->editor_camera(),
+                                          timeline_session()->the_view_is_attached(), overlay_);
     std::string error;
-    if (!camera_gaze_pixel(session_->camera_at(frame).camera, scene.camera.look_at, site.width, site.height, &out.pixel,
-                           &error)) {
+    if (!camera_gaze_pixel(timeline_session()->camera_at(frame).camera, scene.camera.look_at, site.width, site.height,
+                           &out.pixel, &error)) {
         out.problem = "[FAIL] camera gizmo: " + error;
         return out;
     }
@@ -680,22 +682,23 @@ AppCameraGizmo AppSession::camera_gizmo(ViewportSite site) const {
 
 AppViewCamera AppSession::view_camera(ViewportSite site) const {
     AppViewCamera view;
-    if (session_ == nullptr)
+    if (timeline_session() == nullptr)
         return view;
     view.has_session = true;
     view.width = site.width;
     view.height = site.height;
-    view.frame = session_->display_frame();
-    const EditorCamera &editor = session_->editor_camera();
+    view.frame = timeline_session()->display_frame();
+    const EditorCamera &editor = timeline_session()->editor_camera();
     view.editor_camera = editor.active;
-    view.view_attached = session_->the_view_is_attached();
+    view.view_attached = timeline_session()->the_view_is_attached();
     view.pivot = editor.pivot;
     view.yaw = editor.yaw;
     view.pitch = editor.pitch;
     view.distance = editor.distance;
-    const FrameIndex frame = static_cast<FrameIndex>(view.frame >= 0 ? view.frame : session_->meta().start_frame);
-    const SceneCamera current = session_->camera_at(frame);
-    const SceneCamera only = session_->scene_camera_only(frame);
+    const FrameIndex frame =
+        static_cast<FrameIndex>(view.frame >= 0 ? view.frame : timeline_session()->meta().start_frame);
+    const SceneCamera current = timeline_session()->camera_at(frame);
+    const SceneCamera only = timeline_session()->scene_camera_only(frame);
     view.camera_source = current.source;
     view.scene_camera_source = only.source;
     if (site.known()) {
@@ -779,11 +782,13 @@ AppOutcome AppSession::move_view(EditorCameraGesture gesture, float dx, float dy
     return orbit_view(dx, dy, site, action);
 }
 
-bool AppSession::view_attached() const { return session_ != nullptr && session_->the_view_is_attached(); }
+bool AppSession::view_attached() const {
+    return timeline_session() != nullptr && timeline_session()->the_view_is_attached();
+}
 
 AppOutcome AppSession::attach_view(bool wanted, bool named, const std::string &action) {
     AppOutcome outcome = begin("attach_view", action);
-    if (session_ == nullptr) {
+    if (timeline_session() == nullptr) {
         outcome.status = "refused";
         outcome.message =
             "attach view: there is no session yet (first File -> New Project / Import PMX . VMD / Open Project) -"
@@ -791,9 +796,9 @@ AppOutcome AppSession::attach_view(bool wanted, bool named, const std::string &a
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    const bool was = session_->the_view_is_attached();
+    const bool was = timeline_session()->the_view_is_attached();
     const bool now = named ? wanted : !was;
-    if (!session_->attach_the_view(now)) {
+    if (!timeline_session()->attach_the_view(now)) {
         outcome.ok = true;
         outcome.status = "ok";
         outcome.message = std::string("attach view: the view is ") + (now ? "already attached" : "already detached") +
@@ -808,9 +813,9 @@ AppOutcome AppSession::attach_view(bool wanted, bool named, const std::string &a
     outcome.view_nav.button = "-";
     outcome.view_nav.handled = true;
     outcome.view_nav.changed = true;
-    const int live = session_->display_frame();
-    const FrameIndex frame = static_cast<FrameIndex>(live >= 0 ? live : session_->meta().start_frame);
-    const SceneCamera scene = session_->scene_camera_only(frame);
+    const int live = timeline_session()->display_frame();
+    const FrameIndex frame = static_cast<FrameIndex>(live >= 0 ? live : timeline_session()->meta().start_frame);
+    const SceneCamera scene = timeline_session()->scene_camera_only(frame);
     outcome.message =
         std::string("attach view: attached=") + (now ? "true" : "false") + " - the view now looks through " +
         (now ? ("the scene camera's own framing at frame " + std::to_string(frame) + " (source " + scene.source + ")")

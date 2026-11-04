@@ -170,6 +170,13 @@ void MainWindow::advance_the_beat_schedule() {
     beat_clock_->setInterval(session::beat_interval_ms(session::beat_due_ns(beat_anchor_ns_, beat_count_ + 1), now_ns));
 }
 
+void MainWindow::the_project_changed() {
+    //  旧项目的日程与旧项目的画面一起作废：钟停在这里，下一次 sync_resident_beat 按新的那一份重新锚定。
+    if (beat_clock_ != nullptr)
+        beat_clock_->stop();
+    resident_beat_installed_ = false;
+}
+
 bool MainWindow::resident_beat_wanted() const { return session_.has_session(); }
 
 void MainWindow::sync_resident_beat() {
