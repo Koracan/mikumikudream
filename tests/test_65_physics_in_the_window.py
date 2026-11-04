@@ -458,7 +458,7 @@ class TheSwitchIsVisibleTest(unittest.TestCase):
         match = ACTION_LINE.match(candidate[0].strip())
         self.assertIsNotNone(match, candidate[0])
         self.assertEqual(match.group("menu"), "mmdm_menu_view", match.group(0))
-        self.assertEqual(match.group("command"), "toggle_physics", match.group(0))
+        self.assertEqual(match.group("command"), "switch_physics", match.group(0))
         smoke = run_raw("--smoke-test")
         self.assertEqual(smoke.returncode, 0, text_of(smoke))
         counted = re.search(r"key widgets=(?P<found>\d+)/(?P<total>\d+)", text_of(smoke))
@@ -470,6 +470,177 @@ class TheSwitchIsVisibleTest(unittest.TestCase):
         self.assertGreater(int(counted.group("total")), 0, text_of(smoke))
         self.assertTrue(all(n in text_of(smoke) for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "all four menu entries are there by objectName (the interface text goes through the language "
                                                                                                                                     "catalog, the criterion does not judge the wording): %s" % text_of(smoke))
+
+SAID_LINE = re.compile(r"^\[SAID\] (?P<verdict>ok|refused) (?P<rest>.*)$")
+
+
+def script_switch(name, params_text):
+    return ("try:\n"
+            "    _answer = mmdm.invoke_operator('%s', %s)\n"
+            "    print('[SAID] ok ' + str(_answer['log'][0]))\n"
+            "except BaseException as exc:\n"
+            "    print('[SAID] refused ' + str(getattr(exc, 'exit_code', 1)) + ' ' + str(exc).replace(chr(10), ' '))"
+            % (name, params_text))
+
+
+def said_lines(proc):
+    out = []
+    for line in (proc.stdout or "").splitlines():
+        match = SAID_LINE.match(line.strip())
+        if match:
+            out.append({"verdict": match.group("verdict"), "text": match.group("rest"),
+                        "exit_code": 0 if match.group("verdict") == "ok" else None})
+    return out
+
+
+def state_lines(proc):
+    out = []
+    for line in (proc.stdout or "").splitlines():
+        match = STATE_JSON.match(line.strip())
+        if match:
+            out.append(json.loads(match.group("json")))
+    return out
+
+
+def target_problems(cells, wanted_on):
+    """一格 state 读数对着请求的目标：off = 空档档位（profile none、physics off），on = 具名档（physics on）。"""
+    problems = []
+    if cells.get("has_session") is not True:
+        problems.append("the session this reading is about is not open at all: %r" % (cells,))
+        return problems
+    profile = str(cells.get("profile") or "")
+    if wanted_on:
+        if cells.get("physics") is not True:
+            problems.append("switch_physics(on=on) left the physics switch at %r" % (cells.get("physics"),))
+        if profile in ("", "none"):
+            problems.append("switch_physics(on=on) left the profile cell at %r: that is not a named profile"
+                            % (cells.get("profile"),))
+    else:
+        if cells.get("physics") is not False:
+            problems.append("switch_physics(on=off) left the physics switch at %r" % (cells.get("physics"),))
+        if profile != "none":
+            problems.append("switch_physics(on=off) left the profile cell at %r and the empty profile is 'none'"
+                            % (cells.get("profile"),))
+    return problems
+
+
+def said_problems(said, wanted_on):
+    """那句话说出请求的目标（on=on / on=off），不是这次变了多少。"""
+    text = (said or {}).get("text") or ""
+    if (said or {}).get("verdict") != "ok":
+        return ["switch_physics(on=%s) was refused: %r" % ("on" if wanted_on else "off", text)]
+    match = re.search(r"\bon=(on|off)\b", text)
+    if match is None:
+        return ["the answer names no target at all (on=on / on=off): %r" % text]
+    if (match.group(1) == "on") != wanted_on:
+        return ["the answer names the target %r and this run asked for %r"
+                % (match.group(1), "on" if wanted_on else "off")]
+    return []
+
+
+class TheSwitchSaysItsTargetTest(unittest.TestCase):
+    """物理那一条说出目标：off 之后是空档档位、on 之后是具名档，同一个目标再要一次也不动它。
+
+    判的是产品自报的两处读数：每一次调用的那句话（它说的目标）与 state 的 profile / physics 两格。
+    """
+
+    ASKS = (("off", False), ("on", True), ("on", True))
+
+    @classmethod
+    def setUpClass(cls):
+        script = ["import json", "import mmdm"]
+        for target, _wanted in cls.ASKS:
+            script.append(script_switch("switch_physics", "on='%s'" % target))
+            script.extend(script_state_answer())
+        cls.proc = run_cli("python", script_file(tuple(script)))
+        cls.said = said_lines(cls.proc)
+        cls.cells = state_lines(cls.proc)
+        cls.blob = text_of(cls.proc)
+
+    def test_the_run_asked_three_times_and_read_the_cells_after_each(self):
+        self.assertEqual(self.proc.returncode, 0, self.blob)
+        self.assertEqual(len(self.said), len(self.ASKS), self.blob)
+        self.assertEqual(len(self.cells), len(self.ASKS), self.blob)
+
+    def test_each_ask_left_the_cells_where_the_target_says(self):
+        problems = []
+        for index, (target, wanted_on) in enumerate(self.ASKS):
+            problems.extend(said_problems(self.said[index], wanted_on))
+            problems.extend(target_problems(self.cells[index], wanted_on))
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_the_same_target_asked_again_did_not_move_the_cells(self):
+        off, on, again = (self.cells[0], self.cells[1], self.cells[2])
+        self.assertEqual(target_problems(off, False), [], json.dumps(off))
+        self.assertEqual(target_problems(on, True), [], json.dumps(on))
+        self.assertEqual((again.get("profile"), again.get("physics")), (on.get("profile"), on.get("physics")),
+                         "switch_physics(on=on) asked a second time moved the cells: %r -> %r"
+                         % ((on.get("profile"), on.get("physics")), (again.get("profile"), again.get("physics"))))
+
+    def test_a_faked_cell_reading_is_caught(self):
+        """反证：把真实读数里的那两格改一处（关着的那次读成开着、开着的那次读成空档），同一个判定函数必须叫。"""
+        off, on = self.cells[0], self.cells[1]
+        wounds = (("the off reading dressed as on", dict(off, physics=True, profile=DEFAULT_PROFILE), False),
+                  ("the on reading dressed as the empty profile", dict(on, physics=False, profile="none"), True),
+                  ("the on reading with no physics at all", dict(on, physics=False), True))
+        for label, cells, wanted_on in wounds:
+            with self.subTest(doctored=label):
+                red = target_problems(cells, wanted_on)
+                print("[T65-red] %s -> %r" % (label, red))
+                self.assertTrue(red, "the criterion stayed green on a reading whose %s was changed" % label)
+
+
+class ATargetThatCannotBeHonouredTest(unittest.TestCase):
+    """目标兑不了（档位文件在两次调用之间不在了）：具名拒绝，物理开关与档位那一格都不动。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.profile_path = work("switch-target/gone.json")
+        shutil.copyfile(absolute("profiles/stable.json"), cls.profile_path)
+        relative = repo_relative(cls.profile_path)
+        script = ["import json", "import mmdm", "import os",
+                  script_switch("switch_physics", "on='off'")]
+        script.extend(script_state_answer())
+        script.append("os.remove(%r)" % absolute(relative))
+        script.append("print('[GONE] ' + str(os.path.exists(%r)))" % absolute(relative))
+        script.append(script_switch("switch_physics", "on='on'"))
+        script.extend(script_state_answer())
+        cls.proc = run_script_probe(*script, profile=relative)
+        cls.said = said_lines(cls.proc)
+        cls.cells = state_lines(cls.proc)
+        cls.blob = text_of(cls.proc)
+
+    def test_the_switch_really_stopped_before_the_target_went_away(self):
+        self.assertEqual(len(self.cells), 2, self.blob)
+        self.assertEqual(target_problems(self.cells[0], False), [], self.blob)
+        self.assertIn("[GONE] False", self.blob,
+                      "the profile file this criterion deletes is still there, so the second ask could not be"
+                      " refused by name: %s" % self.blob[-600:])
+
+    def test_the_target_that_cannot_be_honoured_is_refused_and_moves_nothing(self):
+        self.assertEqual(len(self.said), 2, self.blob)
+        refusal = self.said[1]
+        problems = []
+        if refusal.get("verdict") != "refused":
+            problems.append("switch_physics(on=on) with its profile file gone answered as %r: %r"
+                            % (refusal.get("verdict"), refusal.get("text")))
+        if not (refusal.get("text") or "").strip():
+            problems.append("the refusal says nothing at all")
+        before, after = self.cells[0], self.cells[1]
+        self.assertEqual(target_problems(after, False), [],
+                         "the refused ask left the switch or the profile cell somewhere else than the target it"
+                         " already had (before %r, after %r)" % (before, after))
+        self.assertEqual((after.get("profile"), after.get("physics")), (before.get("profile"), before.get("physics")),
+                         "a refused switch moved a cell: %r -> %r" % (before, after))
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_a_faked_refusal_reading_is_caught(self):
+        """反证：把那次拒绝的读数改成"跑成了"，或把拒绝之后那两格挪一格，同一个判定必须叫。"""
+        self.assertEqual(len(self.cells), 2, self.blob)
+        before, after = self.cells[0], self.cells[1]
+        red = target_problems(dict(after, physics=True, profile=DEFAULT_PROFILE), False)
+        print("[T65-red] the cells after the refused ask dressed as on -> %r" % (red,))
+        self.assertTrue(red, "the criterion stayed green on an after reading whose two cells were changed to on")
 
 class FaithfulnessTest(unittest.TestCase):
     @classmethod

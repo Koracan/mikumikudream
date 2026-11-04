@@ -2,12 +2,17 @@
 # -*- coding: utf-8 -*-
 """看的方式长出了算子名（票 08）：名字与参数表报得出来、经端口与窗口那条路同码同句、而且它们不是编辑。
 
+开关说出目标（票 a-switch-says-which-way 01）：面板那一条是 switch_panel(panel, on)，参数表里 on 也是必选的。
+它判的是"请求的目标真的兑现了"（那一格停在目标上，同一个目标再要一次也不动它）与"坏输入被拒"（闭集外的面板名、
+缺 on 各是一次具名拒绝，四格一格不动）。翻面（按一次开、再按一次关）不在算子上，在菜单那一行：同一条动作连按
+两次，它落的算子每一次都只说出目标。
+
 票 09 退场一条：「三种看法之后撤销栈是空的（0 条）」。它原来判的是"三种看法一条也没往栈里加"，但用的是绝对数，而绝对数建立在"开场不往撤销栈里记东西"上；今天开场自己就落一条（装模型是一次可撤销的追加）。同一件事实由同一条用例里"before / after 两格必须相同"判。重新立的条件：开场那几次调用重新变成不留撤销项的装载，或产品自报"这一次调用有没有动撤销栈"。
 
 判四件事，四件都是外部行为（机读出口 / 答案的结构化读数 / 盘上产物 / 退出码），不读源码、不判措辞：
 
 一、机读出口（--api-json，读两份：没有窗口那一版 + 有窗口那一版）报得出 move_view /
-    toggle_panel / set_language，而且每一条的参数表逐格对得上：参数名 / 收到的类型 / 必不必要 /
+    switch_panel / set_language，而且每一条的参数表逐格对得上：参数名 / 收到的类型 / 必不必要 /
     闭集那几格 / 哪条路履行它，以及这一条自己的路与它要的那几位上下文。期望值是这一票的口径（人写
     在这份文件里），不是被测实现自己报的 —— 出口里少一格、多一格、闭集里少一个名字都红并点名那一格。
 
@@ -15,9 +20,9 @@
     滚 0 格）：每一条都是一次具名拒绝，退出码 2，而且拒绝那一句话不是空的。
 
 三、真的做出来了：经端口做完之后这一跑自己的读数跟着动。语言那一条读答案数据那一半里的
-    language / before（连问两次，第二次的 before 就是第一次的结果）；面板那一条连问两次
-    toggle_panel(panel=panels)，两次的结论不同（真的一次开关），而两次都是 rc=0；相机那两条
-    手势各自 rc=0，而 state 那几格一个都不动（见第四条）。
+    language / before（连问两次，第二次的 before 就是第一次的结果）；面板那一条读它自己那句话里的
+    那四格（view 'panels' -> off ... viewport=on timeline=on panels=off console=off）：off 之后是 off，
+    再说一遍 off 还是 off，on 之后是 on；相机那两条手势各自 rc=0，而 state 那几格一个都不动（见第四条）。
 
 四、不进撤销栈、不动存盘点、不进工程文件：装上模型 -> 存一次工程 -> 读 state -> 经端口把三件事
     各做一遍 -> 再读 state：撤销栈深度 / 撤销游标 / 存盘点（dirty）逐格相同；再存一次工程，
@@ -43,6 +48,7 @@ test_126 的逐 op 读数判，"这几条路落在算子上"由 tests/test_146 �
 """
 import json
 import os
+import re
 import sys
 import unittest
 
@@ -75,8 +81,11 @@ PARAMETER_TABLES = {
             ("steps", "integer", False, []),
         ),
     },
-    "toggle_panel": {
-        "params": (("panel", "text", True, ["viewport", "timeline", "panels", "console"]),),
+    "switch_panel": {
+        "params": (
+            ("panel", "text", True, ["viewport", "timeline", "panels", "console"]),
+            ("on", "switch", True, []),
+        ),
     },
     "set_language": {
         "params": (("language", "text", True, ["en", "zh"]),),
@@ -92,13 +101,95 @@ def fold(text, limit=700):
     return joined[:limit]
 
 
-def sentence_of(text):
-    """一份答复里"那一句话"：去掉人读那一行前面的 [OK] / [FAIL] 标记（标记不是那句话）。"""
-    body = (text or "").strip()
-    for mark in ("[OK] ", "[FAIL] ", "[WARN] ", "[INFO] "):
-        if body.startswith(mark):
-            return body[len(mark):]
-    return body
+PANELS = ("viewport", "timeline", "panels", "console")
+
+
+def panel_cells(text):
+    """产品自己那句话里的那四格：{'viewport': 'on', 'timeline': 'on', ...}（空 = 那句话没报这一族）。"""
+    return dict(re.findall(r"\b(%s)=(on|off)\b" % "|".join(PANELS), text or ""))
+
+
+def a_changed_cell(text, panel):
+    """把那一格改坏：反证用的读数就从这里来（改的是读数，不是产品）。"""
+    return re.sub(r"\b%s=(on|off)\b" % panel,
+                  lambda match: "%s=%s" % (panel, "off" if match.group(1) == "on" else "on"), text or "")
+
+
+def panel_problems(label, answer, panel, target):
+    """一条 switch_panel 的答复：它说那个面板现在就是 target（请求的目标兑现了）。"""
+    if answer.get("exit_code") != 0:
+        return ["%s: switch_panel was refused (rc=%r): %s"
+                % (label, answer.get("exit_code"), fold(json.dumps(answer)))]
+    cells = panel_cells(answer.get("text"))
+    if not cells:
+        return ["%s: the answer says nothing about the four panel cells: %r" % (label, fold(answer.get("text")))]
+    problems = []
+    missing = [name for name in PANELS if name not in cells]
+    if missing:
+        problems.append("%s: the answer names no cell for %s (the four are %s): %r"
+                        % (label, missing, list(PANELS), fold(answer.get("text"))))
+    if cells.get(panel) != target:
+        problems.append("%s: the panel %r is reported as %r and this run asked for %r: %r"
+                        % (label, panel, cells.get(panel), target, fold(answer.get("text"))))
+    return problems
+
+
+def physics_problems(label, answer, wanted_on):
+    """一条 switch_physics 的答复：它说出这次的目标（on / off），不是这次变了多少。"""
+    if answer.get("exit_code") != 0:
+        return ["%s: switch_physics was refused (rc=%r): %s"
+                % (label, answer.get("exit_code"), fold(json.dumps(answer)))]
+    match = re.search(r"\bon=(on|off)\b", answer.get("text") or "")
+    if match is None:
+        return ["%s: the answer names no target at all (on=on / on=off): %r"
+                % (label, fold(answer.get("text")))]
+    if (match.group(1) == "on") != wanted_on:
+        return ["%s: the answer names the target %r and this run asked for %r"
+                % (label, match.group(1), "on" if wanted_on else "off")]
+    return []
+
+
+def refusal_problems(bad_name, answer):
+    """坏名字的那一次：rc=2、标记成拒绝、而且那句话里真的点名叫了那个坏名字。"""
+    problems = []
+    if answer.get("exit_code") != 2:
+        problems.append("switch_panel(panel=%r) answered rc=%r (a refusal is exit code 2): %s"
+                        % (bad_name, answer.get("exit_code"), fold(json.dumps(answer))))
+    if answer.get("refused") is not True:
+        problems.append("the answer is not marked as a refusal: %s" % fold(json.dumps(answer)))
+    if bad_name not in (answer.get("text") or ""):
+        problems.append("the refusal does not name %r at all: %r" % (bad_name, fold(answer.get("text"))))
+    return problems
+
+
+def row_flip_problems(action, answers, cell, targets):
+    """一条 View 菜单行按两次那两句话：第一次说 off、第二次说 on，而且每句话都只说出目标。"""
+    problems = []
+    if len(answers) != len(targets):
+        return ["%s: this run pressed the row %d time(s) and the criterion needs %d reading(s)"
+                % (action, len(answers), len(targets))]
+    for index, (answer, target) in enumerate(zip(answers, targets)):
+        label = "%s press %d" % (action, index + 1)
+        if answer.get("exit_code") != 0:
+            problems.append("%s was refused: %s" % (label, fold(json.dumps(answer))))
+            continue
+        if cell == "on":
+            problems.extend(physics_problems(label, answer, target == "on"))
+        else:
+            problems.extend(panel_problems(label, answer, cell, target))
+    return problems
+
+
+def panel_refusal_problems(bad_name, refusal, before_text, after_text):
+    """坏名字那一次前后四格逐格相同；判据喂哪一份读数，红绿就跟着它走。"""
+    problems = refusal_problems(bad_name, refusal)
+    before = panel_cells(before_text)
+    after = panel_cells(after_text)
+    if not before or not after:
+        problems.append("the four panel cells could not be read around the refusal (%r / %r)" % (before, after))
+    elif before != after:
+        problems.append("the refused call moved a panel cell: %r -> %r" % (before, after))
+    return problems
 
 
 def table_problems(faces, expected=None):
@@ -150,8 +241,9 @@ SAME_ANSWER_ARMS = (
     ("move_view (a gesture outside the closed set)", "move_view", {"gesture": "spin", "dx": "1", "dy": "2"}),
     ("move_view (zoom with a pixel delta)", "move_view", {"gesture": "zoom", "dx": "1", "dy": "2"}),
     ("move_view (zoom by zero notches)", "move_view", {"gesture": "zoom", "steps": "0"}),
-    ("toggle_panel (nothing given)", "toggle_panel", {}),
-    ("toggle_panel (a panel outside the closed set)", "toggle_panel", {"panel": "everything"}),
+    ("switch_panel (nothing given)", "switch_panel", {}),
+    ("switch_panel (a panel outside the closed set)", "switch_panel", {"panel": "everything", "on": "on"}),
+    ("switch_panel (the target not named)", "switch_panel", {"panel": "panels"}),
     ("set_language (nothing given)", "set_language", {}),
     ("set_language (a language this build does not have)", "set_language", {"language": "fr"}),
 )
@@ -274,20 +366,34 @@ class TheThreeThingsReallyHappenTest(unittest.TestCase):
         cls.loaded = [ask_the_port(cls.port, name, params) for name, params in door(MODEL)]
         cls.loaded.append(ask_the_port(cls.port, "save_project", {"path": cls.before_file}))
         cls.state_before = ask_the_port(cls.port, "state", {})
-        #   三件事经控制端口各做一遍（面板那一条连问两次：一次收起、一次放出）。
+        #   三件事经控制端口各做一遍（面板那一条点名两次 off、两次 on：目标说出来之后重复不算错）。
         cls.camera = ask_the_port(cls.port, "move_view", {"gesture": "orbit", "dx": "40", "dy": "-20"})
-        cls.panels_hide = ask_the_port(cls.port, "toggle_panel", {"panel": "panels"})
-        cls.panels_show = ask_the_port(cls.port, "toggle_panel", {"panel": "panels"})
+        cls.panels_off = ask_the_port(cls.port, "switch_panel", {"panel": "panels", "on": "off"})
+        cls.panels_off_again = ask_the_port(cls.port, "switch_panel", {"panel": "panels", "on": "off"})
+        cls.panels_on = ask_the_port(cls.port, "switch_panel", {"panel": "panels", "on": "on"})
+        cls.panels_on_again = ask_the_port(cls.port, "switch_panel", {"panel": "panels", "on": "on"})
+        #   四格的一次点名（什么都没改的那一次）：坏名字前后各问一次，两句话里的四格必须逐格相同。
+        cls.cells_before_the_refusal = ask_the_port(cls.port, "switch_panel", {"panel": "viewport", "on": "on"})
+        cls.bad_panel = ask_the_port(cls.port, "switch_panel", {"panel": "everything", "on": "on"})
+        cls.cells_after_the_refusal = ask_the_port(cls.port, "switch_panel", {"panel": "viewport", "on": "on"})
         #   语言那一条：先点名一种、再点名另一种（这一跑开局是哪一种语言不由这条判据假定），
         #   于是"第二次的 before 是第一次的结果"是一格可读的事实。
         cls.language_en = ask_the_port(cls.port, "set_language", {"language": "en"})
         cls.language_zh = ask_the_port(cls.port, "set_language", {"language": "zh"})
         cls.state_after = ask_the_port(cls.port, "state", {})
         cls.saved = ask_the_port(cls.port, "save_project", {"path": cls.after_file})
+        #   翻面住在菜单那一行：同一条动作各按两次，按一次关、再按一次开（存盘之后按，这一跑的字节不受它影响）。
+        cls.panel_row = [ask_the_port(cls.port, "trigger_action", {"action": "mmdm_action_view_panels"})
+                         for _ in range(2)]
+        cls.physics_row = [ask_the_port(cls.port, "trigger_action", {"action": "mmdm_action_view_physics"})
+                           for _ in range(2)]
         cls.port.close()
-        print("[T150] the three answers: camera=%r panels=%r/%r language=%r"
-              % (cls.camera.get("exit_code"), cls.panels_hide.get("exit_code"),
-                 cls.panels_show.get("exit_code"), cls.language_zh.get("exit_code")))
+        print("[T150] the answers: camera=%r panels=%r/%r/%r/%r bad_panel=%r rows=%r/%r language=%r"
+              % (cls.camera.get("exit_code"), cls.panels_off.get("exit_code"),
+                 cls.panels_off_again.get("exit_code"), cls.panels_on.get("exit_code"),
+                 cls.panels_on_again.get("exit_code"), cls.bad_panel.get("exit_code"),
+                 [answer.get("exit_code") for answer in cls.panel_row],
+                 [answer.get("exit_code") for answer in cls.physics_row], cls.language_zh.get("exit_code")))
 
     # ---- 三、真的做出来了（读数 = 答案里那一格 + 盘上那份字节）----
 
@@ -301,9 +407,10 @@ class TheThreeThingsReallyHappenTest(unittest.TestCase):
                          % fold(json.dumps(before)))
 
     def test_the_camera_panel_and_language_requests_ran(self):
-        for label, answer in (("move_view", self.camera), ("toggle_panel", self.panels_hide),
-                              ("toggle_panel again", self.panels_show), ("set_language", self.language_en),
-                              ("set_language again", self.language_zh)):
+        for label, answer in (("move_view", self.camera), ("switch_panel off", self.panels_off),
+                              ("switch_panel off again", self.panels_off_again),
+                              ("switch_panel on", self.panels_on), ("switch_panel on again", self.panels_on_again),
+                              ("set_language", self.language_en), ("set_language again", self.language_zh)):
             with self.subTest(arm=label):
                 self.assertEqual(answer.get("exit_code"), 0,
                                  "%s was refused through the port: %s"
@@ -320,14 +427,55 @@ class TheThreeThingsReallyHappenTest(unittest.TestCase):
                          % fold(json.dumps(second)))
         self.assertIs(second.get("changed"), True, fold(json.dumps(second)))
 
-    def test_the_panel_toggle_is_a_real_toggle(self):
-        """面板显隐：连问两次，两次的结论不同（一次收起、一次放出）—— 同一句话说明它没动。"""
-        hide = sentence_of(self.panels_hide.get("text"))
-        show = sentence_of(self.panels_show.get("text"))
-        self.assertTrue(hide and show, "one of the two answers says nothing: %r / %r" % (hide, show))
-        self.assertNotEqual(hide, show,
-                            "two toggles of the same panel answered the same thing, so the cell never moved: %r"
-                            % hide)
+    def test_the_panel_lands_where_the_target_says(self):
+        """面板那一格停在点上：off 之后是 off（再说一次 off 还是 off），on 之后是 on。"""
+        problems = []
+        for label, answer, target in (("off", self.panels_off, "off"),
+                                      ("off again", self.panels_off_again, "off"),
+                                      ("on", self.panels_on, "on"),
+                                      ("on again", self.panels_on_again, "on")):
+            problems.extend(panel_problems(label, answer, "panels", target))
+        #   反证：把真实读数里的那一格改坏（off 那一句改成 on），同一个判定函数必须叫。
+        doctored = a_changed_cell(self.panels_off.get("text"), "panels")
+        self.assertNotEqual(doctored, self.panels_off.get("text"),
+                            "the counter-proof could not even be built: the off answer names no panels cell: %r"
+                            % fold(self.panels_off.get("text")))
+        red = panel_problems("off (a reading whose cell was changed)", dict(self.panels_off, text=doctored),
+                             "panels", "off")
+        print("[T150-red] panels cell changed -> %r" % (red,))
+        self.assertTrue(red, "the criterion stayed green on a reading whose panels cell was changed to on")
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_a_panel_name_outside_the_closed_set_is_refused_and_no_cell_moves(self):
+        """坏名字：具名拒绝（rc=2）、点名叫了那个坏名字，而且四格逐格不动。"""
+        before = self.cells_before_the_refusal.get("text")
+        after = self.cells_after_the_refusal.get("text")
+        problems = panel_refusal_problems("everything", self.bad_panel, before, after)
+        moved = a_changed_cell(after, "panels")
+        self.assertNotEqual(moved, after, "the counter-proof could not even be built: %r" % fold(after))
+        wounds = (("a cell moved", self.bad_panel, before, moved, "everything"),
+                  ("the exit code read as ran", dict(self.bad_panel, exit_code=0), before, after, "everything"),
+                  ("the refusal read as naming another panel", self.bad_panel, before, after, "something-else"))
+        for label, refusal, before_text, after_text, bad_name in wounds:
+            with self.subTest(doctored=label):
+                red = panel_refusal_problems(bad_name, refusal, before_text, after_text)
+                print("[T150-red] %s -> %r" % (label, red))
+                self.assertTrue(red, "the criterion stayed green on a reading whose %s was changed" % label)
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_the_view_menu_row_flips_both_ways_and_the_operator_only_says_the_target(self):
+        """菜单那一行是翻面：按一次关、再按一次开，而它落的算子每一次都只说出目标。"""
+        problems = []
+        rows = (("mmdm_action_view_panels", self.panel_row, "panels", ("off", "on")),
+                ("mmdm_action_view_physics", self.physics_row, "on", ("off", "on")))
+        for action, answers, cell, targets in rows:
+            problems.extend(row_flip_problems(action, answers, cell, targets))
+            if len(answers) == 2:
+                #   反证：把两次按下的读数对调（"按一次关、再按一次开"反过来），同一个判定函数必须叫。
+                red = row_flip_problems(action, list(reversed(answers)), cell, targets)
+                print("[T150-red] %s readings swapped -> %r" % (action, red))
+                self.assertTrue(red, "%s: the criterion stayed green on the two readings swapped" % action)
+        self.assertEqual(problems, [], "\n".join(problems))
 
     # ---- 四、不是编辑：撤销栈 / 存盘点 / 工程文件 ----
 

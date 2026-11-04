@@ -821,15 +821,26 @@ OperatorResult run_reset_physics(ReadingContext &ticket, const Params &params, c
     return the_answer(session, "reset_physics", SessionLibraryDoor::reset_physics(session), surface);
 }
 
-std::string refusal_toggle_physics(const ReadingContext &ticket, const Params &, const std::string &) {
-    return before_touching_the_session(ticket, "toggle_physics");
+std::string refusal_switch_physics(const ReadingContext &ticket, const Params &params, const std::string &) {
+    if (const std::string early = before_touching_the_session(ticket, "switch_physics"); !early.empty()) {
+        return early;
+    }
+    mmdm::Switch value;
+    if (!mmdm::parse_switch(mmdm::param_text(params, "on"), &value)) {
+        return "switch_physics: refusing: --on takes " + mmdm::switch_expectation() + " (got '" +
+               mmdm::param_text(params, "on") + "'); nothing was done";
+    }
+    return {};
 }
-OperatorResult run_toggle_physics(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    const std::string early = refusal_toggle_physics(ticket, params, surface);
+OperatorResult run_switch_physics(ReadingContext &ticket, const Params &params, const std::string &surface) {
+    const std::string early = refusal_switch_physics(ticket, params, surface);
     if (!early.empty())
         return the_refusal(early);
     AppSession &session = the_session(ticket);
-    return the_answer(session, "toggle_physics", SessionLibraryDoor::toggle_physics(session), surface);
+    mmdm::Switch value = mmdm::Switch::Off;
+    (void)mmdm::parse_switch(mmdm::param_text(params, "on"), &value);
+    return the_answer(session, "switch_physics", SessionLibraryDoor::switch_physics(session, value == mmdm::Switch::On),
+                      surface);
 }
 
 std::string refusal_cancel_export(const ReadingContext &ticket, const Params &, const std::string &) {
@@ -959,26 +970,34 @@ OperatorResult run_attach_view(ReadingContext &ticket, const Params &params, con
                       SessionLibraryDoor::attach_view(session, value == mmdm::Switch::On, named), surface);
 }
 
-std::string refusal_toggle_panel(const ReadingContext &ticket, const Params &params, const std::string &) {
-    if (const std::string early = before_touching_the_session(ticket, "toggle_panel"); !early.empty()) {
+std::string refusal_switch_panel(const ReadingContext &ticket, const Params &params, const std::string &) {
+    if (const std::string early = before_touching_the_session(ticket, "switch_panel"); !early.empty()) {
         return early;
     }
     AppPanel panel;
     if (!app_panel_from_name(mmdm::param_text(params, "panel"), &panel)) {
-        return std::string("toggle_panel: refusing: --panel '") + mmdm::param_text(params, "panel") +
+        return std::string("switch_panel: refusing: --panel '") + mmdm::param_text(params, "panel") +
                "' is not one of " + app_panel_names_text(" / ") + "; nothing was done";
+    }
+    mmdm::Switch value;
+    if (!mmdm::parse_switch(mmdm::param_text(params, "on"), &value)) {
+        return "switch_panel: refusing: --on takes " + mmdm::switch_expectation() + " (got '" +
+               mmdm::param_text(params, "on") + "'); nothing was done";
     }
     return {};
 }
 
-OperatorResult run_toggle_panel(ReadingContext &ticket, const Params &params, const std::string &surface) {
-    const std::string early = refusal_toggle_panel(ticket, params, surface);
+OperatorResult run_switch_panel(ReadingContext &ticket, const Params &params, const std::string &surface) {
+    const std::string early = refusal_switch_panel(ticket, params, surface);
     if (!early.empty())
         return the_refusal(early);
     AppSession &session = the_session(ticket);
     AppPanel panel = AppPanel::Viewport;
     (void)app_panel_from_name(mmdm::param_text(params, "panel"), &panel);
-    return the_answer(session, "toggle_panel", SessionLibraryDoor::toggle_panel(session, panel), surface);
+    mmdm::Switch value = mmdm::Switch::Off;
+    (void)mmdm::parse_switch(mmdm::param_text(params, "on"), &value);
+    return the_answer(session, "switch_panel",
+                      SessionLibraryDoor::switch_panel(session, panel, value == mmdm::Switch::On), surface);
 }
 
 std::string refusal_build_ik_graph(const ReadingContext &ticket, const Params &params, const std::string &) {
@@ -1239,10 +1258,10 @@ const SessionDeclImpl kRedoRow{run_redo, refusal_redo};
 const SessionDeclImpl kSetPreviewRow{run_set_preview, refusal_set_preview};
 const SessionDeclImpl kSetRenderDeviceRow{run_set_render_device, refusal_set_render_device};
 const SessionDeclImpl kResetPhysicsRow{run_reset_physics, refusal_reset_physics};
-const SessionDeclImpl kTogglePhysicsRow{run_toggle_physics, refusal_toggle_physics};
+const SessionDeclImpl kSwitchPhysicsRow{run_switch_physics, refusal_switch_physics};
 const SessionDeclImpl kMoveViewRow{run_move_view, refusal_move_view};
 const SessionDeclImpl kAttachViewRow{run_attach_view, refusal_attach_view};
-const SessionDeclImpl kTogglePanelRow{run_toggle_panel, refusal_toggle_panel};
+const SessionDeclImpl kSwitchPanelRow{run_switch_panel, refusal_switch_panel};
 const SessionDeclImpl kRenderDisplayRow{run_render_display, refusal_render_display};
 const SessionDeclImpl kSelectRowRow{run_select_row, refusal_select_row};
 const SessionDeclImpl kIkGraphRow{run_ik_graph, refusal_ik_graph};

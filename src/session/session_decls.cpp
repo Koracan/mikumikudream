@@ -674,19 +674,25 @@ const std::vector<SessionDecl> &session_decls() {
          "",
          OperatorVisibility::Visible,
          session::kResetPhysicsRow},
-        {"toggle_physics",
-         {},
-         "switch the session's physics profile IN PLACE: on = the named profile (physics really steps), off ="
-         " none (pure FK/IK); the profile the preview uses and the profile the export uses are therefore the same"
-         " one. The cost stated plainly: nothing is rebuilt, so the models, their motions, their identities, the"
-         " scene order, the undo stack, the selection and the cursor all stay exactly as they were",
+        {"switch_physics",
+         {{"on",
+           "on = the session's named physics profile (physics really steps), off = no physics (pure FK/IK)"
+           " - the target, not a change: asking for the state it already has is not an error",
+           "", true, ParamType::Switch}},
+         "put the session's physics profile where on names it, IN PLACE: switch_physics(on). The target is the"
+         " target: on = the named profile (physics really steps), off = none (pure FK/IK), and asking for the one"
+         " it already has changes nothing and is not an error. The profile the preview uses and the profile the"
+         " export uses are therefore the same one. The cost stated plainly: nothing is rebuilt, so the models,"
+         " their motions, their identities, the scene order, the undo stack, the selection and the cursor all stay"
+         " exactly as they were; a target that cannot be honoured (its profile cannot be loaded) is refused by"
+         " name and leaves the switch and the profile the session stands on as they were",
          SessionDeclKind::Action,
          /*readonly=*/false,
          true,
          false,
          "",
          OperatorVisibility::Visible,
-         session::kTogglePhysicsRow},
+         session::kSwitchPhysicsRow},
         {"move_view",
          {
              {"gesture",
@@ -745,20 +751,26 @@ const std::vector<SessionDecl> &session_decls() {
          "",
          OperatorVisibility::Visible,
          session::kAttachViewRow},
-        {"toggle_panel",
+        {"switch_panel",
          {
-             {"panel", "which panel to show or hide (the values cell lists the four cells a panel can be)", panel_names,
+             {"panel", "which panel this is about (the values cell lists the four cells a panel can be)", panel_names,
               true, ParamType::Text},
+             {"on",
+              "on = show that panel, off = hide it - the target, not a change: asking for the state it already"
+              " has is not an error",
+              "", true, ParamType::Switch},
          },
-         "show that panel if it is hidden and hide it if it is shown: toggle_panel(panel). It changes a way"
-         " of looking, not the edit data: not one entry of the undo stack, not one byte of the project file",
+         "put that panel where on names it: switch_panel(panel, on). The target is the target: on shows the panel"
+         " and off hides it, and asking for the state it already has changes nothing and is not an error; a panel"
+         " name outside the closed set is refused by name instead of guessed. It changes a way of looking, not the"
+         " edit data: not one entry of the undo stack, not one byte of the project file",
          SessionDeclKind::Action,
          /*readonly=*/false,
          false,
          false,
          "",
          OperatorVisibility::Visible,
-         session::kTogglePanelRow},
+         session::kSwitchPanelRow},
         {"render_display",
          {
              {"gizmo",

@@ -365,8 +365,8 @@ bool AppSession::reload_with_profile(const std::string &profile, std::string *er
     return true;
 }
 
-AppOutcome AppSession::toggle_physics(const std::string &action) {
-    AppOutcome outcome = begin("toggle_physics", action);
+AppOutcome AppSession::switch_physics(bool on, const std::string &action) {
+    AppOutcome outcome = begin("switch_physics", action);
     if (session_ == nullptr) {
         outcome.status = "refused";
         outcome.message =
@@ -377,18 +377,26 @@ AppOutcome AppSession::toggle_physics(const std::string &action) {
     }
     const TimelineRun &meta = session_->meta();
     const std::string from = meta.profile;
-    const bool was_physics = meta.physics_advanced;
-    const std::string target = was_physics ? std::string("none") : physics_profile_;
+    const std::string target = on ? physics_profile_ : std::string("none");
+    if (from == target) {
+        outcome.ok = true;
+        outcome.status = "ok";
+        outcome.message = "physics preview: on=" + std::string(on ? "on" : "off") +
+                          " - the profile of the session is already '" + target +
+                          "', so nothing changed (physics=" + std::string(meta.physics_advanced ? "on" : "off") + ")";
+        return finish(std::move(outcome));
+    }
     const std::string previous_choice = profile_choice_;
     profile_choice_ = target;
     std::string error;
     if (!reload_with_profile(target, &error)) {
         profile_choice_ = previous_choice;
         outcome.status = "refused";
-        outcome.message = "physics preview: switching the profile of the session from '" + from + "' to '" + target +
-                          "' did not happen:" + error +
-                          " (the old session and this selection are kept as they were - switching the profile is a"
-                          " LOAD, and a failure must leave no half session behind)";
+        outcome.message = "physics preview: on=" + std::string(on ? "on" : "off") + " asks for the profile '" + target +
+                          "', and switching the profile of the session from '" + from +
+                          "' to it did not happen:" + error +
+                          " (the switch and the profile the session stands on are both kept as they were -"
+                          " switching the profile is a LOAD, and a failure must leave no half session behind)";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -396,7 +404,7 @@ AppOutcome AppSession::toggle_physics(const std::string &action) {
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message =
-        "physics preview: " + std::string(was_physics ? "off" : "on") + " - the profile of the session is '" + from +
+        "physics preview: on=" + std::string(on ? "on" : "off") + " - the profile of the session is '" + from +
         "' -> '" + now.profile + "' (source " + now.profile_origin + ", substeps " + std::to_string(now.substeps) +
         ", physics=" + std::string(now.physics ? "on" : "off") +
         "); the stepper and the evaluator are both the new profile's (the preview and the EXPORT use the same"
