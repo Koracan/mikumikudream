@@ -103,7 +103,8 @@ CameraGizmoFacts camera_gizmo_of(const CameraParameters &camera, float aspect, b
     out.look_at = camera.look_at;
     if (!(aspect > 0.0f))
         aspect = 1.0f;
-    const float depth = std::fabs(camera.distance);
+    const float reach = std::fabs(camera.distance);
+    const float depth = reach < kCameraGizmoDisplayDepth ? reach : kCameraGizmoDisplayDepth;
     if (!(depth > 1e-4f) || !(camera.fov_degrees > 0.1f))
         return out;
     float half_height = 0.0f;

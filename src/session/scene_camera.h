@@ -34,8 +34,11 @@ CameraParameters scene_camera_orbit(const CameraParameters &camera, float dx, fl
 SceneCameraPan scene_camera_pan(const CameraParameters &camera, float dx, float dy, int height);
 CameraParameters scene_camera_zoom(const CameraParameters &camera, int steps);
 
-//   相机图形：眼点处张开的那一只视锥。四个角落在注视点那一平面上，于是它就是这台相机自己的取景
-//   （真尺寸、带深度的那一族世界线段）；注视点那个圆点不在这里，它是一种屏幕常数大小的图形。
+//   相机图形：眼点处张开的那一只视锥，往前只画一小截（显示用的固定长度，不是一直伸到注视点），
+//   张角就是这台相机自己的视场角，于是它说的是"它在哪、朝哪边"；注视点那个圆点在注视点那一处，不在这里，
+//   它是一种屏幕常数大小的图形。
+constexpr float kCameraGizmoDisplayDepth = 4.5f;
+
 struct CameraGizmoFacts {
     bool drawn = false;
     bool selected = false;

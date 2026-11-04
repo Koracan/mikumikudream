@@ -108,7 +108,7 @@ named("add_model", path=MODEL)
 named("open_camera", path=CAMERA)
 named("set_frame", frame=0)
 named("render_display", bones="off", grid="off", axes="off", gizmo="off")
-fact["orbit"] = named("move_view", gesture="orbit", dx="120", dy="40") or {}
+fact["orbit"] = named("move_view", gesture="orbit", dx="300", dy="0") or {}
 fact["gizmo_plain"] = gizmo()
 fact["page_plain"] = camera_page()
 fact["plain"] = render("plain")
