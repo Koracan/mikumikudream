@@ -283,7 +283,7 @@ def miku_facts():
     with PortOnAHostWithNoWindow("t252-miku") as port:
         ran(ask(port, "add_model", path=model), "add_model %r" % (model,))
         if (ran(ask(port, "state"), "state")["data"] or {}).get("physics"):
-            ran(ask(port, "toggle_physics"), "toggle_physics")
+            ran(ask(port, "switch_physics", on="off"), "switch_physics")
         ran(ask(port, "build_controllers"), "build_controllers")
         bones = dump_bones(port, "miku-rest.jsonl")
         facts["bones"] = bones
@@ -411,7 +411,7 @@ class TheLegPathDoesNotMoveTest(unittest.TestCase):
             ran(ask(port, "add_model", path=model), "add_model %r" % (model,))
             ran(ask(port, "open_motion", path=LEG_MOTION), "open_motion %r" % (LEG_MOTION,))
             if (ran(ask(port, "state"), "state")["data"] or {}).get("physics"):
-                ran(ask(port, "toggle_physics"), "toggle_physics")
+                ran(ask(port, "switch_physics", on="off"), "switch_physics")
             cls.rest = dump_bones(port, "legs-rest.jsonl", 0)
             cls.before = dump_bones(port, "legs-before.jsonl", LEG_FRAME)
             ran(ask(port, "build_controllers"), "build_controllers")
