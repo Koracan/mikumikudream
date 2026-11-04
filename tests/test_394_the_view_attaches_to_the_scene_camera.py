@@ -8,8 +8,8 @@
 一次窗口进程（一次脚本）走完整串，期望值来自资产与规范：
 
 * 镜头轨是 tests/fixture_bytes.py 从 camera-only.vmd 的字节里改出来的一份：第 0 帧那个键的俯仰
-  1.6 弧度（编辑器相机的夹取边界是 1.5）与距离 -600（边界是 5..400），所以它就是"取景在边界之外"
-  的那个样本，改完再用同一份字节读回来对账；
+  1.6 弧度与距离 -600 都越过自由视角原来停的那两处（1.5 与 5..400），今天两台相机都不夹取，所以它
+  就是"越界值原样落地"的那个样本，改完再用同一份字节读回来对账；
 * 附着之后 [CAMERA] 报的注视点 / 角度 / 距离 / 视场角 / 透视就是那个键的五个数（一个都没被夹到
   边界上）；[NAV] 的 source 从 editor-camera 换成镜头轨，flush 之后 upload 那一格等于 assembly /
   picking / scene（控件手里那一批就是场景相机这一帧）；
@@ -66,10 +66,10 @@ KEY_FOV = 30.0
 KEY_PERSPECTIVE = 1
 #: 轨道多拖 10 个像素：俯仰 1.6 -> 1.7（夹取生效时会停在 1.5）。
 OUTWARD_DRAG = 10.0
-#: 滚轮往远处两格：距离 600 -> 864（夹取生效时会停在 400）。
+#: 滚轮往远处两格：距离 600 -> 610（每格 5 个 MMD 单位；夹取生效时会停在 400）。
 WHEEL_OUT = -2
 
-#: 那两个边界本身：判定函数点名它们，反证把读数换成它们。
+#: 自由视角原来停的那两处（俯仰 1.5、距离 400）：判定函数点名它们，反证把读数换成它们。
 PITCH_LIMIT = 1.5
 DISTANCE_LIMIT = 400.0
 #: 读数里的数与资产里的数允许的差（float32 打印成 9 位有效数字）。
@@ -95,7 +95,7 @@ NAV_LINE = re.compile(
     r"attached=(?P<attached>[01]) source=(?P<source>\S+) scene_source=(?P<scene_source>\S+) "
     r"frame=(?P<frame>-?\d+) pivot=\((?P<pivot>[^)]*)\) yaw=(?P<yaw>\S+) pitch=(?P<pitch>\S+) "
     r"distance=(?P<distance>\S+) gesture=(?P<gesture>\S+) phase=(?P<phase>\S+) button=(?P<button>\S+) "
-    r"dx=(?P<dx>\S+) dy=(?P<dy>\S+) steps=(?P<steps>-?\d+) clamped=(?P<clamped>[01]) clamp=(?P<clamp>\S+) "
+    r"dx=(?P<dx>\S+) dy=(?P<dy>\S+) steps=(?P<steps>-?\d+) "
     r"assembly=(?P<assembly>\S+) picking=(?P<picking>\S+) scene=(?P<scene>\S+) "
     r"cameras_matched=(?P<cameras_matched>[01]) upload=(?P<upload>\S+) widget_camera=(?P<widget_camera>\S+) "
     r"nav_events=(?P<nav_events>-?\d+) handled=(?P<handled>-?\d+) fell_through=(?P<fell_through>-?\d+) "
@@ -358,7 +358,7 @@ def one_number_problems(before, after, moved):
 
 
 def clamp_problems(key, orbit_after, pan_after, zoom_after):
-    """那几个数越过编辑器相机的夹取边界之后，一个都没有被夹到边界值上。"""
+    """那几个数越过自由视角原来停的那两处之后，一个都没有被夹到那些值上。"""
     problems = []
     if abs(key["angle"][0] - KEY_ANGLE[0]) > TOLERANCE or abs(key["distance"] - KEY_DISTANCE) > TOLERANCE:
         problems.append("the specimen the viewport shows is not the out-of-bounds track key: %r" % (key,))
@@ -366,12 +366,12 @@ def clamp_problems(key, orbit_after, pan_after, zoom_after):
     if pitch <= KEY_ANGLE[0]:
         problems.append("dragging further down did not push the pitch past 1.6 (it is %r)" % (pitch,))
     if abs(pitch - PITCH_LIMIT) <= TOLERANCE:
-        problems.append("the pitch was clamped to the editor camera's boundary %r" % PITCH_LIMIT)
+        problems.append("the pitch stopped at %r, a value the free view used to clamp to" % PITCH_LIMIT)
     magnitude = abs(zoom_after["distance"])
     if magnitude <= abs(KEY_DISTANCE):
         problems.append("scrolling out did not push the distance past 600 (it is %r)" % (magnitude,))
     if abs(magnitude - DISTANCE_LIMIT) <= TOLERANCE:
-        problems.append("the distance was clamped to the editor camera's boundary %r" % DISTANCE_LIMIT)
+        problems.append("the distance stopped at %r, a value the free view used to clamp to" % DISTANCE_LIMIT)
     return problems
 
 
@@ -477,7 +477,7 @@ class TheViewAttachesToTheSceneCameraTest(unittest.TestCase):
                  candidate, landed))
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_no_number_is_clamped_at_the_editor_cameras_boundary(self):
+    def test_no_number_is_clamped_at_the_values_the_free_view_used_to_stop_at(self):
         problems = clamp_problems(framing(self.at("gizmo-attached")["camera"]),
                                   framing(self.at("outward-move")["camera"]),
                                   framing(self.at("pan-move")["camera"]),
@@ -568,14 +568,14 @@ class TheCriterionCanGoRedTest(unittest.TestCase):
         self.assertNotEqual(one_number_problems(before, both, "angle"), [],
                             "a drag that also rewrote the distance was accepted as writing one number")
 
-    def test_the_clamp_boundary_itself_is_red(self):
+    def test_a_framing_at_those_old_values_is_red(self):
         key = dict(self.key)
         orbit = {"look_at": KEY_LOOK_AT, "angle": (PITCH_LIMIT, 0.0, 0.0), "distance": KEY_DISTANCE,
                  "fov": KEY_FOV, "perspective": KEY_PERSPECTIVE}
         pan = dict(orbit, look_at=(-17.0, 10.0, -5.0))
         zoom = dict(pan, distance=-DISTANCE_LIMIT)
         self.assertNotEqual(clamp_problems(key, orbit, pan, zoom), [],
-                            "the editor camera's two boundaries were accepted as an unclamped framing")
+                            "a framing sitting on the old boundary values was accepted as an unclamped one")
 
     def test_a_gesture_that_moves_the_undo_stack_is_red(self):
         start = {"undo_depth": "1", "undo_cursor": "1"}

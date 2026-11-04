@@ -373,9 +373,6 @@ AppOutcome AppSession::apply_view_gesture(AppOutcome *outcome, const EditorCamer
     outcome->view_nav.dx = step.dx;
     outcome->view_nav.dy = step.dy;
     outcome->view_nav.steps = step.steps;
-    outcome->view_nav.clamped = step.clamped;
-    outcome->view_nav.clamp = step.clamped ? std::string(editor_camera_clamp_name(step.clamp)) : std::string();
-    outcome->view_nav.clamp_text = step.clamp_text;
     outcome->view_nav.handled = true;
     if (!step.ok) {
         outcome->status = "refused";
@@ -407,9 +404,6 @@ AppOutcome AppSession::apply_view_gesture(AppOutcome *outcome, const EditorCamer
         ") - the scene camera (" + std::string("track / default camera") +
         ") did not move by a single byte,"
         " and the export still uses it";
-    if (step.clamped) {
-        outcome->message += "; * at the limit * " + step.clamp_text;
-    }
     return finish(std::move(*outcome));
 }
 
@@ -567,9 +561,6 @@ AppOutcome AppSession::hold_the_scene_camera(AppOutcome outcome, EditorCameraGes
     outcome.view_nav.dx = dx;
     outcome.view_nav.dy = dy;
     outcome.view_nav.steps = steps;
-    outcome.view_nav.clamped = false;
-    outcome.view_nav.clamp.clear();
-    outcome.view_nav.clamp_text.clear();
     outcome.view_nav.handled = true;
     GestureOverride candidate = session_->gesture_override();
     GestureOverrideCamera entry;
@@ -586,14 +577,12 @@ AppOutcome AppSession::hold_the_scene_camera(AppOutcome outcome, EditorCameraGes
         ", the view is attached to the scene camera): " +
         (gesture == EditorCameraGesture::Orbit
              ? ("angle (" + vec3_text(before.angle) + ") -> (" + vec3_text(next.angle) + ") (" + number_text(dx) +
-                ", " + number_text(dy) +
-                " pixels; the eye turns about the camera's own look-at, and neither the pitch nor the distance bound"
-                " applies)")
+                ", " + number_text(dy) + " pixels; the eye turns about the camera's own look-at)")
          : gesture == EditorCameraGesture::Pan
              ? ("look-at (" + vec3_text(before.look_at) + ") -> (" + vec3_text(next.look_at) + ") (" + number_text(dx) +
                 ", " + number_text(dy) + " pixels; one pixel = " + number_text(world_per_pixel) + " MMD units)")
              : ("distance " + number_text(before.distance) + " -> " + number_text(next.distance) + " (scrolled " +
-                std::to_string(steps) + " notches; the distance bound does not apply)")) +
+                std::to_string(steps) + " notches)")) +
         "; it is held as the gesture override on the scene camera (no key, no undo entry, nothing in the project"
         " file); Return lands this frame's framing as one camera key";
     return finish(std::move(outcome));

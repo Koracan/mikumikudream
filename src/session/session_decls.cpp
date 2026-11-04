@@ -709,8 +709,13 @@ const std::vector<SessionDecl> &session_decls() {
          "move the camera the view is looking through by one navigation and say what it did: move_view(gesture,"
          " dx, dy, steps). Free, that is the editor camera: the gesture is a way of looking, immediate - not one"
          " entry of the undo stack, not one byte of the project file. Attached, that is the scene camera: the"
-         " gesture is held as a candidate until Return lands that frame's whole camera key (one undo entry), and"
-         " neither the pitch nor the distance bound applies",
+         " gesture is held as a candidate until Return lands that frame's whole camera key (one undo entry). Both"
+         " turn the same way - a horizontal drag about the world up, a vertical one about the camera's own right"
+         " axis - and neither of them stops at a bound: a drag past the top flips the picture. The dolly walks the"
+         " eye along the view axis by a fixed step in MMD units per notch, and the distance it writes is the"
+         " MMD-signed distance (negative while the eye is in front of the look-at), so the dolly passes through the"
+         " look-at: the eye ends up in front of it and the picture shows the other side. A step that would land on"
+         " the look-at lands just past it instead, so the eye never sits on it",
          SessionDeclKind::Action,
          /*readonly=*/false,
          true,
@@ -729,7 +734,7 @@ const std::vector<SessionDecl> &session_decls() {
          "attach the preview view to the scene camera, or let it go: attach_view(attached). Attached, the viewport"
          " draws what the scene camera frames at this frame and the three mouse gestures write that camera - the"
          " look-at, the distance, and only the angle - holding a candidate until Return lands one camera key; the"
-         " pitch and distance bounds of the editor camera do not apply. Detached, the framing is handed back to the"
+         " two cameras turn the same way and neither of them clamps a drag. Detached, the framing is handed back to the"
          " editor camera without a jump. Attaching itself is not an edit: not one entry of the undo stack, not one"
          " byte of the project file, and it does not survive the session; what it changes is which camera those"
          " gestures write",

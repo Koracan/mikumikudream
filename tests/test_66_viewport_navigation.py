@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """票 07：轨道那两条判欧拉角增量的判据删了（yaw 的差等于 dx 乘 0.01、pitch 的差等于 dy 乘 0.01）。它们判不了
 "绕哪根轴转"——两次跑（改前与改后）那两条都是绿的，数值只说明 pitch 加了多少，说明不了眼睛怎么动。
-换成几何：眼睛到 pivot 的距离、眼睛的位移是否落在垂直于相机右轴的平面里、yaw = 90 度时眼睛是否真的动、
-俯仰撞界后那一段是否被读数点名。期望值全部从 [PIXEL-OF] 那一行自报的视图矩阵与 look_at 里算，不读源码。
+换成几何：眼睛到 pivot 的距离、眼睛的位移是否落在垂直于相机右轴的平面里、yaw = 90 度时眼睛是否真的动。
+期望值全部从 [PIXEL-OF] 那一行自报的视图矩阵与 look_at 里算，不读源码。
+
+票 11 退了两条：俯仰撞界（pitch 停在 1.5 并被点名）与放大缩小撞界（距离停在 5 / 400 并被点名）。两台相机
+今天都不夹取——拖过顶上画面就翻过去，推拉按固定的 MMD 单位穿过注视点——所以"撞界之后那一段"没有可判的事实了。
+翻过去与推拉那两件事由 tests/test_399_the_two_drags_do_not_fork.py 判；重新立这两条的条件：产品重新有边界。
 削过（票 05）：原来这里钉的是1 条英文句子断言（例如「not part of a drag」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。票 10 削过：删了7 条（四条探针是绿的材料臂、两条与 test_59 / test_87 重复的契约、一条动作表恰好长了一条的新旧对照、一条读走查笔记的措辞）；留下的这一族判的是轨转 / 平移 / 缩放、像素重算、按键与滚轮、以及导航不写工程。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
 票 07 削过：`accounting_line_problems`、`account_line_of_a_step` 与 `THE_LINE_LANDS_IN_THE_RECORD`（读一次零行账、做一次恰好一行、`move_view` 落前台记录）—— 前两问对着产品自己的 `a_reading` 判，产品同一份判词已经当场拒绝。这一族今天不再判会话账，留下来的契约数在 test_61 / test_64 的"一次调用恰好一行"。重新立的条件：产品自报这一行落在哪一侧。
 票 13 削过：帮助页参数表与入口声明的两向对账（两侧同一份源）、`assert_view_navigation_invariant` 的 `words` needle、`[OK] gui viewport:` 那一行的形状（改成只读 `backend` 一格）—— 措辞与排版不是产品面。重新立的条件：帮助变成机器消费的出口；结论把成因做成答案里的一格。
@@ -40,10 +44,8 @@ PICK_MOTION = "assets/fixtures/pendulum-free.vmd"
 PICK_BONE = 1
 PICK_BONE_NAME = "支点"
 
-PITCH_LIMIT = 1.5
-MIN_DISTANCE = 5.0
-MAX_DISTANCE = 400.0
-ZOOM_STEP_RATIO = 1.2
+#: 轮子一格的固定长度（MMD 单位）：判据的点名值来自设计，不来自被测实现。
+DOLLY_STEP = 5.0
 
 TMP = tmp_root.tmp_dir("t66-viewport-navigation")
 
@@ -65,7 +67,7 @@ NAV = re.compile(
     r"source=(?P<source>[^ ]+) scene_source=(?P<scene_source>[^ ]+) frame=(?P<frame>-?[0-9]+) "
     r"pivot=\((?P<pivot>[^)]*)\) yaw=(?P<yaw>\S+) pitch=(?P<pitch>\S+) distance=(?P<distance>\S+) "
     r"gesture=(?P<gesture>[^ ]+) phase=(?P<phase>[^ ]+) button=(?P<button>[^ ]+) dx=(?P<dx>\S+) "
-    r"dy=(?P<dy>\S+) steps=(?P<steps>-?[0-9]+) clamped=(?P<clamped>[01]) clamp=(?P<clamp>[^ ]+) "
+    r"dy=(?P<dy>\S+) steps=(?P<steps>-?[0-9]+) "
     r"assembly=(?P<assembly>[^ ]+) picking=(?P<picking>[^ ]+) scene=(?P<scene>[^ ]+) "
     r"cameras_matched=(?P<cameras_matched>[01]) upload=(?P<upload>[^ ]+) "
     r"widget_camera=(?P<widget_camera>[^ ]+) nav_events=(?P<nav_events>-?[0-9]+) "
@@ -291,7 +293,7 @@ class ProbeCase(unittest.TestCase):
                                         cameras_matched=True, cameras_differ_from_session=None,
                                         nav_events=None, handled=None, fell_through=None,
                                         delivery_failures="0", camera_changed=None, distance=None,
-                                        clamped=None, clamp=None, digest=None, pixel_bone=None):
+                                        digest=None, pixel_bone=None):
         blob = text_of(proc)
         step = steps(proc).get(index)
         self.assertIsNotNone(step, "the probe printed no [STEP] line for op %d:\n%s" % (index, blob))
@@ -365,9 +367,6 @@ class ProbeCase(unittest.TestCase):
                              "navigation changed the session's edit digest (it is **not** an edit): %s" % nav["raw"])
         if distance is not None:
             self.assertAlmostEqual(float(nav["distance"]), distance, delta=1e-4, msg=nav["raw"])
-        if clamped is not None:
-            self.assertEqual(nav["clamped"], "1" if clamped else "0", nav["raw"])
-            self.assertEqual(nav["clamp"], clamp if clamped else "-", nav["raw"])
         if pixel_bone is not None:
             pixel = pixel_ofs(proc).get(index)
             self.assertIsNotNone(pixel, "op %d has no [PIXEL-OF] line:\n%s" % (index, blob))
@@ -420,8 +419,8 @@ class ProbeCase(unittest.TestCase):
 
 class GestureTest(ProbeCase):
     #   轨道的几何那几条在同一个窗口里跑（同一个会话、同一串调用，冷启预算不动）：先在平视下竖直拖两次，
-    #   再把 yaw 转到四分之一圈、转到 124 度各竖直拖一次，最后两次撞俯仰的界。每一对竖拖都夹在两次
-    #   pixel_of 中间，所以几何是这条会话自己前后两步的读数。
+    #   再把 yaw 转到四分之一圈、转到 124 度各竖直拖一次。每一对竖拖都夹在两次 pixel_of 中间，所以几何是
+    #   这条会话自己前后两步的读数。
     #
     #   画面那一族（手里那一张的相机、要传的字节）只认点名：这一跑点名两次 —— 开场之后一张（opened），
     #   转视角之后一张（orbit_picture），这两步判"控件手里那一张就是会话此刻这一版"。中间那些手势的
@@ -442,10 +441,6 @@ class GestureTest(ProbeCase):
         ("pixel_after_wide", call("pixel_of", bone=1), False),
         ("vertical_at_a_wide_yaw", call("move_view", gesture="orbit", dx=0.0, dy=-30.0), False),
         ("pixel_after_wide_drag", call("pixel_of", bone=1), False),
-        ("pitch_to_the_bound", call("move_view", gesture="orbit", dx=0.0, dy=1000.0), False),
-        ("pixel_at_the_bound", call("pixel_of", bone=1), False),
-        ("pitch_to_the_bound_again", call("move_view", gesture="orbit", dx=0.0, dy=100.0), False),
-        ("pixel_after_the_bound", call("pixel_of", bone=1), False),
     )
 
     @classmethod
@@ -461,8 +456,6 @@ class GestureTest(ProbeCase):
         cls.VERTICAL_AT_YAW_ZERO = cls.AT["vertical_at_yaw_zero"]
         cls.VERTICAL_AT_A_QUARTER_TURN = cls.AT["vertical_at_a_quarter_turn"]
         cls.VERTICAL_AT_A_WIDE_YAW = cls.AT["vertical_at_a_wide_yaw"]
-        cls.PITCH_TO_THE_BOUND = cls.AT["pitch_to_the_bound"]
-        cls.PITCH_TO_THE_BOUND_AGAIN = cls.AT["pitch_to_the_bound_again"]
 
     def test_the_default_is_the_scene_camera(self):
         for index in range(1, OPENED):
@@ -566,26 +559,6 @@ class GestureTest(ProbeCase):
                                " instead of going round its own right axis\n%s\n%s"
                                % (moved, drag["distance"], before["raw"], after["raw"]))
 
-    def test_the_pitch_bound_is_named_and_the_part_beyond_it_is_readable(self):
-        at_the_bound = self.assert_view_navigation_invariant(
-            self.proc, self.PITCH_TO_THE_BOUND, gesture="orbit", clamped=True, clamp="pitch")[1]
-        again = self.assert_view_navigation_invariant(
-            self.proc, self.PITCH_TO_THE_BOUND_AGAIN, gesture="orbit", clamped=True, clamp="pitch")[1]
-        for nav in (at_the_bound, again):
-            self.assertAlmostEqual(float(nav["pitch"]), PITCH_LIMIT, delta=1e-4,
-                                   msg="the pitch is not held on its bound: %s" % nav["raw"])
-        print("[T66-orbit] the bound: pitch %r, the drag past it reads clamp=%r clamped=%r, and the camera matrix"
-              " after it is %s"
-              % (again["pitch"], again["clamp"], again["clamped"], again["assembly"]))
-        self.assert_camera_changed(self.proc, self.PITCH_TO_THE_BOUND_AGAIN + 1, self.PITCH_TO_THE_BOUND + 1,
-                                   changed=False)
-        for index in (self.PITCH_TO_THE_BOUND, self.PITCH_TO_THE_BOUND_AGAIN):
-            pixel = pixel_ofs(self.proc)[index + 1]
-            forward = camera_frame(pixel)[2]
-            self.assertGreater(forward[1], -0.999,
-                               msg="the camera looked straight up or down (forward.y = %r) after op %d: the bound has"
-                                   " to keep it from flipping over\n%s" % (forward[1], index, pixel["raw"]))
-
     def test_pan_moves_the_pivot_and_keeps_the_angles(self):
         before = navs(self.proc)[self.AT["orbit"]]
         step, nav = self.assert_view_navigation_invariant(
@@ -622,11 +595,13 @@ class GestureTest(ProbeCase):
         before = navs(self.proc)[self.AT["pan"]]
         step, nav = self.assert_view_navigation_invariant(
             self.proc, self.AT["zoom"], gesture="zoom", active=True, source="editor-camera", cameras_matched=True,
-            cameras_differ_from_session=True, clamped=False)
-        expected = float(before["distance"]) / (ZOOM_STEP_RATIO ** 3)
+            cameras_differ_from_session=True)
+        expected = float(before["distance"]) + 3 * DOLLY_STEP
         self.assertAlmostEqual(float(nav["distance"]), expected, delta=1e-4,
-                              msg="after zoom:3 the distance is not distance/1.2^3:\n%s" % nav["raw"])
-        self.assertGreater(float(nav["distance"]), 0.0, nav["raw"])
+                              msg="after zoom:3 the distance is not distance + 3 * %.1f MMD units:\n%s"
+                                  % (DOLLY_STEP, nav["raw"]))
+        self.assertLess(abs(float(nav["distance"])), abs(float(before["distance"])),
+                        "three notches in did not bring the eye closer: %s" % nav["raw"])
         self.assertEqual(nav["pivot"], before["pivot"], nav["raw"])
         self.assertAlmostEqual(float(nav["yaw"]), float(before["yaw"]), delta=1e-6, msg=nav["raw"])
         self.assert_camera_changed(self.proc, self.AT["zoom"], self.AT["pan"], changed=True)
@@ -642,33 +617,6 @@ class GestureTest(ProbeCase):
             self.assertEqual(navs(self.proc)[index]["scene"], before["scene"],
                              "the scene camera (the export-contract end of it) was polluted by the editor camera:\n%s"
                              % navs(self.proc)[index]["raw"])
-
-    def test_zoom_hits_the_limits_by_name_and_never_crosses_them(self):
-        """三条撞界的放大缩小判它们自己的格（名字、距离、被谁停住），之后点名一条 flush 判控件跟上了。
-
-        撞界那三步的 widget_camera 不判：一条手势不交画面，那一格由常驻拍那一口钟决定（见模块头）。"""
-        ops = FIXTURE + [call("move_view", gesture="zoom", steps=100),
-                         call("move_view", gesture="zoom", steps=-100),
-                         call("move_view", gesture="zoom", steps=100),
-                         call("flush")]
-        proc = run_probe(*ops)
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        near = self.assert_view_navigation_invariant(proc, OPENED, gesture="zoom", clamped=True,
-                                                    clamp="distance-near", distance=MIN_DISTANCE)[1]
-        self.assertIn("at the limit", steps(proc)[OPENED]["message"], steps(proc)[OPENED]["raw"])
-        far = self.assert_view_navigation_invariant(proc, OPENED + 1, gesture="zoom", clamped=True,
-                                                    clamp="distance-far", distance=MAX_DISTANCE)[1]
-        self.assertIn("at the limit", steps(proc)[OPENED + 1]["message"], steps(proc)[OPENED + 1]["raw"])
-        again = self.assert_view_navigation_invariant(proc, OPENED + 2, gesture="zoom", clamped=True,
-                                                     clamp="distance-near", distance=MIN_DISTANCE)[1]
-        self.assertGreater(float(near["distance"]), 0.0, near["raw"])
-        self.assertEqual(again["distance"], near["distance"], again["raw"])
-        self.assert_camera_changed(proc, OPENED + 2, OPENED, changed=False)
-        #   点名之后的那一张：控件手里那一张的相机就是被界停住的那一架，而不是开场那一架。
-        caught_up = self.assert_the_widget_caught_up(proc, OPENED + 3)
-        self.assertEqual(caught_up["widget_camera"], near["assembly"], caught_up["raw"])
-        self.assert_camera_changed(proc, OPENED + 3, OPENED - 1, changed=True)
-
 
 class OneCameraTest(ProbeCase):
     @classmethod
@@ -807,7 +755,7 @@ class LeftButtonIsNotNavigationTest(ProbeCase):
             proc, OPENED, gesture="zoom", phase="wheel", button="other", nav_events=1, handled=1,
             fell_through=0, distance=None)
         self.assertAlmostEqual(float(nav["distance"]),
-                               float(navs(proc)[OPENED - 1]["distance"]) / (ZOOM_STEP_RATIO ** 2),
+                               float(navs(proc)[OPENED - 1]["distance"]) + 2 * DOLLY_STEP,
                                delta=1e-4, msg=nav["raw"])
         self.assertIn("wheel", step["message"], step["raw"])
 

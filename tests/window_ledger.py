@@ -634,6 +634,15 @@ WINDOW_COLD_START_BUDGETS = {
         " that is not there), because every arm is a step of that one session's own selection and a second launch"
         " would be another session. Every counter-proof is arithmetic over that one run's readings doctored in"
         " memory and starts no window"),
+    "test_399_the_two_drags_do_not_fork": (1, "the two cameras' one drag and one dolly: ONE offscreen launch of"
+        " the window program's script entry carries the whole string on one session (a model opened, the free"
+        " view's 100 px horizontal and 100 px vertical drags, the view attached, the same two drags again, both"
+        " views dragged 200 px past the top twice, the view detached, and four dolly steps). Every cell judged is"
+        " that one run's own [PIXEL-OF] / [NAV] reading - the two bones' pixels, the assembly camera and the"
+        " distance - and the comparison IS 'the same drag from the same framing in both views', so the two arms"
+        " have to be the same session's own history: a second launch would be a second framing and a second"
+        " distance, and the whole judgement would be about two different things. Every counter-proof is that"
+        " same run's readings doctored in memory and starts no window"),
 }
 
 WINDOWLESS_HOST_MODULES = {
@@ -1161,6 +1170,13 @@ WINDOW_HOST_REASONS = {
         " when a script types into a cell of a page that is not there - a host with no window has no properties"
         " panel and no widgets to hide. Every counter-proof is arithmetic over that one run's readings doctored in"
         " memory and starts no window",
+    "test_399_the_two_drags_do_not_fork": "[window-run] what it judges is that program's own probe rows: the"
+        " [PIXEL-OF] line is the only place the two bones' pixels, the world positions they were projected from"
+        " and the view matrix come together, and the [NAV] line is the only place the assembly camera and the"
+        " distance are printed for a gesture. pixel_of exists only in the program that links the interface layer,"
+        " so a host with no window has neither that projection nor that navigation answer; and the comparison"
+        " needs one session's own history (the same framing, the same drag, then the other view), which a second"
+        " launch would not be. Every counter-proof is arithmetic over that one run's readings",
 }
 
 # 数窗口冷启的钩子按可执行文件名认，不依赖 PATH 与环境变量，任何机器上数的是同一件事

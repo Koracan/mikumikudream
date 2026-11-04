@@ -123,9 +123,6 @@ struct AppView {
     std::string button;
     float dx = 0.0f, dy = 0.0f;
     int steps = 0;
-    bool clamped = false;
-    std::string clamp;
-    std::string clamp_text;
 };
 
 struct AppViewCamera {

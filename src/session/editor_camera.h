@@ -9,19 +9,14 @@
 namespace mmdm {
 namespace session {
 
-constexpr float kEditorCameraOrbitRadiansPerPixel = 0.01f;
-constexpr float kEditorCameraPitchLimit = 1.5f;
-constexpr float kEditorCameraMinDistance = 5.0f;
-constexpr float kEditorCameraMaxDistance = 400.0f;
-constexpr float kEditorCameraZoomStepRatio = 1.2f;
-
 struct EditorCamera {
     bool active = false;
     Vec3 pivot;
     float yaw = 0.0f;
     float pitch = 0.0f;
     float roll = 0.0f;
-    float distance = 45.0f;
+    //   MMD 的带符号距离：负 = 眼点站在注视点前方（平常那一侧），正 = 推拉已经越过注视点。
+    float distance = -45.0f;
     float fov_degrees = 30.0f;
     bool perspective = true;
 };
@@ -30,16 +25,10 @@ EditorCamera editor_camera_from(const CameraParameters &camera);
 
 CameraParameters editor_camera_parameters(const EditorCamera &editor, FrameIndex frame);
 
-enum class EditorCameraClamp { None, Pitch, DistanceNear, DistanceFar };
-const char *editor_camera_clamp_name(EditorCameraClamp clamp);
-
 struct EditorCameraStep {
     std::string gesture;
     bool ok = true;
     std::string problem;
-    bool clamped = false;
-    EditorCameraClamp clamp = EditorCameraClamp::None;
-    std::string clamp_text;
     Vec3 pivot_before, pivot_after;
     float yaw_before = 0.0f, yaw_after = 0.0f;
     float pitch_before = 0.0f, pitch_after = 0.0f;

@@ -86,7 +86,7 @@ BLUE_SEPARATION = 25
 #: 一部分），画面里蓝色家族的份额只要到它的一半就算"头发把它的颜色带到了画面上"：实测 0.224。
 HAIR_SHARE_OF_THE_SHARE = 0.5
 
-#: 把相机拉近八格（每格 1.2 倍）：那一片像素随面积一起变大，门槛才有余量。
+#: 把相机拉近八格（每格 5 个 MMD 单位）：那一片像素随面积一起变大，门槛才有余量。
 DOLLY_STEPS = 8
 #: 那一位声明让这个材质多画出来的像素数（实测 1342，门槛取四分之一）。
 MIN_CLAIM_PIXELS = 300
@@ -513,15 +513,16 @@ def dolly_of(answer):
 
 
 def dolly_problems(label, answer):
-    """相机真的拉近了 -> [问题]。"""
+    """相机真的拉近了 -> [问题]。距离是 MMD 的带符号距离（负 = 眼在注视点前方），所以"拉近"是它朝零走、
+    还留在同一侧。"""
     before, after = dolly_of(answer)
     if after is None:
         return ["%s: the zoom answered no distance at all, so 'the camera really came closer' cannot be read: %s"
                 % (label, fold(json.dumps(answer), 600))]
-    if after < before:
+    if before * after > 0.0 and abs(after) < abs(before):
         return []
-    return ["%s: the zoom left the camera at a distance of %s (from %s), so it did not come closer and the"
-            " material below is the same size it was" % (label, after, before)]
+    return ["%s: the zoom left the camera at a distance of %s (from %s), so it did not come closer (or it"
+            " crossed the look-at) and the material below is the same size it was" % (label, after, before)]
 
 
 # ---------------------------------------------------------------- 缺资产那一条通道

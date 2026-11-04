@@ -24,7 +24,7 @@ SceneCamera scene_camera_at(const std::vector<CameraKeyframe> &keys, const std::
 std::string scene_camera_matrix_sha256(const CameraParameters &camera, float aspect);
 
 //   视角附着着的时候那三格鼠标手势写的就是这台相机：它们改的是 MMD 相机自己的参数，不是"看的方式"那一台
-//   的（yaw, pitch, roll）。因此没有夹取，也不会在俯仰越过四分之一圈时掉到另一条欧拉分支上。
+//   的（yaw, pitch, roll）。轨道走的是两台相机共用的那一条旋转规则，两台都不夹取。
 //   平移改注视点，推拉改距离，轨道只改角度（眼绕自己的注视点转）；视场角与透视不给手势。
 struct SceneCameraPan {
     CameraParameters camera;
