@@ -3,6 +3,7 @@
 #include "core/env.h"
 #include "eval/motion_edit.h"
 #include "io/json_writer.h"
+#include "session/app_state.h"
 #include "session/phase_ledger.h"
 
 #include <algorithm>
@@ -511,6 +512,42 @@ const Row *find_row(const RowModel &model, const std::string &identity_text) {
     if (!parse_row_identity(identity_text, &identity))
         return nullptr;
     return find_row(model, identity);
+}
+
+SelectionRows selection_rows_of(const AppState &state, const RowModel &model) {
+    SelectionRows out;
+    const int which = static_cast<int>(state.current_model.index);
+    std::string controller_row;
+    if (state.has_model) {
+        for (const int bone : state.selected_bone_indices)
+            out.members.push_back(row_identity_text(RowKind::Bone, bone, std::string(), which));
+        if (!state.selected_controller.empty()) {
+            for (const Row &row : model.rows) {
+                if (row.identity.kind == RowKind::Controller && row.identity.model == which &&
+                    row.name == state.selected_controller) {
+                    controller_row = row.identity.text();
+                    out.members.push_back(controller_row);
+                    break;
+                }
+            }
+        }
+        for (const int morph : state.selected_morph_indices)
+            out.members.push_back(row_identity_text(RowKind::Morph, morph, std::string(), which));
+    }
+    if (state.selected_camera) {
+        const std::string camera_row = row_identity_text(RowKind::Camera, 0, std::string(), 0);
+        out.members.push_back(camera_row);
+        out.main = camera_row;
+    } else if (!controller_row.empty()) {
+        out.main = controller_row;
+    } else if (state.has_model && state.selected_bone >= 0) {
+        out.main = row_identity_text(RowKind::Bone, state.selected_bone, std::string(), which);
+    } else if (state.has_model && !state.selected_morph_indices.empty()) {
+        out.main = row_identity_text(RowKind::Morph, state.selected_morph_indices.back(), std::string(), which);
+    } else if (state.has_model) {
+        out.main = row_identity_text(RowKind::Model, 0, std::string(), which);
+    }
+    return out;
 }
 
 namespace {

@@ -607,6 +607,7 @@ AppStateStamp AppSession::the_state_stamp() const {
     stamp.gizmo_model = gizmo_.model_index();
     stamp.selected_bones = gizmo_.selected_bones();
     stamp.selected_morphs = gizmo_.selection().morphs;
+    stamp.selected_controller = gizmo_.selection().controller;
     stamp.selected_camera = gizmo_.selection().camera;
     stamp.view_attached = session_ != nullptr && session_->the_view_is_attached();
     stamp.preview = preview_;
@@ -635,6 +636,7 @@ AppState AppSession::make_the_state() const {
     state.selected_morph_indices = selected_morph_indices();
     state.selected_morphs = the_morph_names_of(state.selected_morph_indices);
     state.selected_morph = state.selected_morphs.empty() ? std::string() : state.selected_morphs.back();
+    state.selected_controller = gizmo_.selection().controller;
     state.selected_camera = gizmo_.selection().camera;
     state.view_attached = session_ != nullptr && session_->the_view_is_attached();
     state.preview = preview_;

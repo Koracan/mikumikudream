@@ -422,32 +422,14 @@ void StructureView::refresh(session::AppSession &session) {
 void StructureView::sync_selection(session::AppSession &session) {
     if (tree_ == nullptr)
         return;
-    const session::AppState state = session.state();
-    //   整组选中读的是会话那一格身份数组；主选中是它最后那一根，也就是控件的当前行。
-    //   身份带模型：树里摆的是当前模型那一支行，选中项的名字也按它拼。
-    const int the_model = static_cast<int>(state.current_model.index);
-    std::vector<std::string> selected;
-    if (state.has_model) {
-        for (const int bone : state.selected_bone_indices)
-            selected.push_back(row_identity_text(session::RowKind::Bone, bone, std::string(), the_model));
-        for (const int morph : state.selected_morph_indices)
-            selected.push_back(row_identity_text(session::RowKind::Morph, morph, std::string(), the_model));
-    }
-    std::string wanted;
-    if (state.has_model) {
-        if (state.selected_bone >= 0)
-            wanted = row_identity_text(session::RowKind::Bone, state.selected_bone, std::string(), the_model);
-        else if (!state.selected_morph_indices.empty())
-            wanted = row_identity_text(session::RowKind::Morph, state.selected_morph_indices.back(), std::string(),
-                                       the_model);
-        else
-            wanted = row_identity_text(session::RowKind::Model, 0, std::string(), the_model);
-    }
-    QTreeWidgetItem *main_item = wanted.empty() ? nullptr : item_of(wanted);
+    //   整组选中与当家的那一行读的是会话那一份选择（骨、控制器、形态与场景相机四档都在那一处换成行身份）；
+    //   树里摆的是当前模型那一支行，主选中那一行同时是控件的当前行。
+    const session::SelectionRows rows = session::selection_rows_of(session.state(), session.the_row_model());
+    QTreeWidgetItem *main_item = rows.main.empty() ? nullptr : item_of(rows.main);
     const bool previous = updating_;
     updating_ = true;
     //   整组与当家的那一行只记在控件那一份里：底色、字重与读数都问它那一句判定，条目自己不再带字重与底色。
-    tree_->set_the_selection(selected, wanted);
+    tree_->set_the_selection(rows.members, rows.main);
     //   当前行要先落：控件落当前行时会清掉别的选中，整组得在它之后才落得上去。
     //   折叠是窗口私有的状态：刷新不替人展开一个组（选中项落在折起来的组里时它就那么待着）。
     tree_->setCurrentItem(main_item);
@@ -634,22 +616,10 @@ StructureView::LiveReading StructureView::live_reading(session::AppSession &sess
         out.has_selection = true;
         out.selected_identity = identity_of(current);
     }
-    const session::AppState state = session.state();
-    const int the_model = static_cast<int>(state.current_model.index);
-    for (const int bone : state.selected_bone_indices)
-        out.selected_identities.push_back(row_identity_text(session::RowKind::Bone, bone, std::string(), the_model));
-    for (const int morph : state.selected_morph_indices)
-        out.selected_identities.push_back(row_identity_text(session::RowKind::Morph, morph, std::string(), the_model));
-    if (state.has_model) {
-        if (state.selected_bone >= 0)
-            out.session_selected_identity =
-                row_identity_text(session::RowKind::Bone, state.selected_bone, std::string(), the_model);
-        else if (!state.selected_morph_indices.empty())
-            out.session_selected_identity = row_identity_text(
-                session::RowKind::Morph, state.selected_morph_indices.back(), std::string(), the_model);
-        else
-            out.session_selected_identity = row_identity_text(session::RowKind::Model, 0, std::string(), the_model);
-    }
+    //   选择里的骨、控制器、形态与场景相机换成行身份只有一处：这一读数读的就是它。
+    const session::SelectionRows rows = session::selection_rows_of(session.state(), session.the_row_model());
+    out.selected_identities = rows.members;
+    out.session_selected_identity = rows.main;
     out.selection_matches_the_session = out.has_selection && out.selected_identity == out.session_selected_identity;
     const session::RowModel &model = session.the_row_model();
     out.row_model_rows = model.rows.size();
