@@ -6,7 +6,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done (landed at 0f4d1d7a)
 
 - [ ] 算子面只剩 `switch_panel(panel, on)` 与 `switch_physics(on)`，`on` 是必选的开关参数；叫旧名字的调用具名拒绝
 - [ ] 面板名不在闭合集之内（视口 / 时间视图 / 面板组 / 控制台）时具名拒绝，状态逐格不变

@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done (landed at a86266e4 + 68fcd1a0)
 
 - [ ] 离屏跑：新建项目之后物理关、预览是导出预览、渲染设备是 cpu
 - [ ] 窗口跑：新建项目之后预览是实时预览、渲染设备是 gpu（兑现不了时留在可兑现的那一个）

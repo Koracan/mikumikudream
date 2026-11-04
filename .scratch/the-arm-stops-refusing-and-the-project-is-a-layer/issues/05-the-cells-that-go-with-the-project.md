@@ -4,7 +4,7 @@
 
 **Blocked by:** 04
 
-**Status:** ready-for-agent
+**Status:** done (landed at c0165f16)
 
 - [ ] 选择、键选择、项目路径与三格注记、保存点、缓存、代次、播放都住在层里
 - [ ] 换人之后没有任何一格还指着旧层（析构后无悬挂、无脏读）

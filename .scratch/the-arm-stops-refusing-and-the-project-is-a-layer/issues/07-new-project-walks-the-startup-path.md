@@ -4,7 +4,7 @@
 
 **Blocked by:** 04, 05, 06
 
-**Status:** ready-for-agent
+**Status:** done (landed at 2c0e38e8)
 
 - [ ] `new_project` 与程序启动调同一个函数，且那份逐格清零的清单不在了
 - [ ] 新建前后逐格对照：物理、档位来源、渲染设备、预览、视图挂靠、撤销深度、选择、键选择、项目路径与注记、保存点

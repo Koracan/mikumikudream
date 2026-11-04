@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done (landed at 726d1896)
 
 - [ ] 时间线会话住在层里，层由会话持有
 - [ ] 换人是先建后换：新层建不起来时原来的项目原地不动，报文说明这一点

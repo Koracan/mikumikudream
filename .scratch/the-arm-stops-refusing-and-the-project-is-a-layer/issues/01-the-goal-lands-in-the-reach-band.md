@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done (landed at 9625cb27)
 
 - [ ] 远拖之后腕与肘都动了，末端落在"上臂 + 前臂"处、方向就是拖动方向
 - [ ] 抓下来的骨字节与静置不同；可达拖动（1 或 3）的字节与改前逐字节相同

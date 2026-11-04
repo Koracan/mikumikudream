@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done (landed at 2948b79f)
 
 - [ ] 写进 90° 之后骨的世界矩阵真的变了（今天最大差是 0.0）
 - [ ] 只拖位置、从不碰旋转的控制器零位移，字节与改前相同

@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done (landed at f3471d06)
 
 - [ ] 直臂样机不再拒绝生成，两边各两条控制器行
 - [ ] 把控制器抬高 3 之后肘落在背后且低于肩，末端落在目标上
