@@ -121,6 +121,11 @@ bool world_position_of_reading(std::size_t model_index, const ModelInstance &mod
 std::string ik_apply_text(const IkApplyReadings &readings) {
     if (!readings.ran)
         return "this frame ran no controller solve (the session holds no constraint graph)";
+    const IkApplyEntry *furthest = nullptr;
+    for (const IkApplyEntry &entry : readings.entries) {
+        if (entry.applied && (furthest == nullptr || entry.requested_distance > furthest->requested_distance))
+            furthest = &entry;
+    }
     std::string out = "the controller half of this frame: " + std::to_string(readings.constraints) +
                       " constraint(s), " + std::to_string(readings.controller_sourced) + " of them from controllers, " +
                       std::to_string(readings.solved) + " solved, " + std::to_string(readings.without_a_value) +
@@ -128,6 +133,13 @@ std::string ik_apply_text(const IkApplyReadings &readings) {
                       " switched off by the motion's own IK record, " + std::to_string(readings.refused) +
                       " refused; max residual " + number_text(readings.max_residual) + " m" +
                       (readings.worst.empty() ? std::string() : (" (constraint '" + readings.worst + "')"));
+    if (furthest != nullptr) {
+        char requested[160];
+        std::snprintf(requested, sizeof(requested), "%.9g,%.9g,%.9g", static_cast<double>(furthest->requested_goal.x),
+                      static_cast<double>(furthest->requested_goal.y), static_cast<double>(furthest->requested_goal.z));
+        out += "; the end stands " + number_text(furthest->requested_distance) +
+               " MMD units from the requested goal (" + requested + ")";
+    }
     return out;
 }
 
@@ -247,6 +259,8 @@ IkApplyReadings apply_controller_ik(const IkConstraintGraph &graph, std::size_t 
         entry.residual = solved.residual;
         entry.end = solved.end_position;
         entry.goal = solved.goal;
+        entry.requested_goal = solved.requested_goal;
+        entry.requested_distance = solved.requested_distance;
         for (const IkConstraintLink &link : base.links) {
             if (link.bone < 0 || static_cast<std::size_t>(link.bone) >= skeleton.bones.size())
                 continue;

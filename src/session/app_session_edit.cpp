@@ -219,14 +219,17 @@ AppOutcome AppSession::collapse_controllers(const ModelAddress &model, const std
     std::snprintf(
         buffer, sizeof(buffer),
         "collapse_controllers: %zu of %zu frame(s) the graph's controllers drove were folded into plain FK (%zu"
-        " solve(s), %zu link key(s) on [%s], worst residual %.9g), and in the SAME transaction %zu controller key(s)"
+        " solve(s), %zu link key(s) on [%s], worst residual %.9g, requested_goal=(%.9g,%.9g,%.9g)"
+        " requested_distance=%.9g), and in the SAME transaction %zu controller key(s)"
         " of [%s] were dropped, so no controller of this graph says anything about the folded frames any more;"
         " %zu constraint(s) were read, %zu driven frame(s) were left alone%s. Collapsing again changes no byte (the"
         " folded frames are no longer driven); one undo step puts the bone keys and the controller keys back"
         " together",
         report.folded_frames, report.driven_frames, report.solves, report.bone_keys,
-        bones.empty() ? "(none)" : bones.c_str(), static_cast<double>(report.worst_residual), report.controller_keys,
-        controllers.empty() ? "(none)" : controllers.c_str(), report.constraints,
+        bones.empty() ? "(none)" : bones.c_str(), static_cast<double>(report.worst_residual),
+        static_cast<double>(report.requested_goal.x), static_cast<double>(report.requested_goal.y),
+        static_cast<double>(report.requested_goal.z), static_cast<double>(report.worst_requested_distance),
+        report.controller_keys, controllers.empty() ? "(none)" : controllers.c_str(), report.constraints,
         report.driven_frames - report.folded_frames, skipped.empty() ? "" : (" (" + skipped + ")").c_str());
     outcome.message = std::string(buffer) + " | " + model_cell(*session_, target);
     if (report.folded_frames == 0 && report.controller_keys == 0) {

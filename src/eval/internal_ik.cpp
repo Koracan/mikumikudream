@@ -24,6 +24,9 @@ constexpr float kAngleEpsilon = 1.0e-6f;
 constexpr float kAxisEpsilon = 1.0e-12f;
 constexpr float kConvergedDistance = 1.0e-5f;
 constexpr float kBoxEpsilon = 1.0e-6f;
+//  可达环带的内圈要离边界一个收敛容差量级：夹到内边界本身会退化，两节骨共线反向，
+//  转向那一步按角容限直接返回，末端留在离目标两个前臂长的地方，折叠的重放守卫照样拒。
+constexpr float kReachableBandMargin = kConvergedDistance;
 
 std::string text_number(float value) {
     char buffer[64];
@@ -450,16 +453,33 @@ bool solve_internal_ik(const SkeletonLike &skeleton, const IkConstraint &constra
     } else {
         result.goal = constraint.goal_position;
     }
+    result.requested_goal = result.goal;
 
     float chain_length = 0.0f;
+    float longest_link = 0.0f;
     for (std::size_t k = 1; k < constraint.links.size(); k++) {
-        chain_length += distance_between(world[static_cast<std::size_t>(constraint.links[k].bone)].position,
-                                         world[static_cast<std::size_t>(constraint.links[k - 1].bone)].position);
+        const float link = distance_between(world[static_cast<std::size_t>(constraint.links[k].bone)].position,
+                                            world[static_cast<std::size_t>(constraint.links[k - 1].bone)].position);
+        chain_length += link;
+        longest_link = std::fmax(longest_link, link);
     }
-    chain_length += distance_between(world[end_index].position,
-                                     world[static_cast<std::size_t>(constraint.links.back().bone)].position);
+    const float tail = distance_between(world[end_index].position,
+                                        world[static_cast<std::size_t>(constraint.links.back().bone)].position);
+    chain_length += tail;
+    longest_link = std::fmax(longest_link, tail);
     result.chain_length = chain_length;
     result.root_position = world[static_cast<std::size_t>(constraint.links.front().bone)].position;
+    //  夹的是解算用的目标：外圈到链长正好是伸到底，内圈到最短可达距离再加一个收敛容差量级的余量。
+    //  内圈不许越过外圈：只有一节（或一条骨长到其余全被吃掉）的链，可达集就是半径等于链长的球面。
+    //  两条分支都在这一处之后，所以它们看到同一个目标。
+    const float inner_band =
+        std::fmin(chain_length, std::fmax(0.0f, 2.0f * longest_link - chain_length) + kReachableBandMargin);
+    const float reach = distance_between(result.goal, result.root_position);
+    if (reach > kDirectionEpsilon && chain_length > kDirectionEpsilon && reach > chain_length) {
+        result.goal = result.root_position + (result.goal - result.root_position) * (chain_length / reach);
+    } else if (reach > kDirectionEpsilon && reach < inner_band) {
+        result.goal = result.root_position + (result.goal - result.root_position) * (inner_band / reach);
+    }
     result.root_to_goal = distance_between(result.goal, result.root_position);
 
     std::vector<LinkState> states(constraint.links.size());
@@ -584,6 +604,7 @@ bool solve_internal_ik(const SkeletonLike &skeleton, const IkConstraint &constra
     result.iterations_used = iterations_used;
     result.end_position = world[end_index].position;
     result.residual = distance_between(result.end_position, result.goal);
+    result.requested_distance = distance_between(result.end_position, result.requested_goal);
 
     for (std::size_t i = 0; i < footprint.size(); i++) {
         const IkBoneTransform &now = world[static_cast<std::size_t>(footprint[i])];

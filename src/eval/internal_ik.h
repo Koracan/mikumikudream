@@ -98,11 +98,15 @@ struct IkSolveResult {
     IkSolveOutcome outcome = IkSolveOutcome::kInvalid;
     std::vector<IkLinkSolution> links;
     Vec3 goal;
+    //  作者写的目标与夹后的目标是两格：夹只发生在解算里，轨道里那一格没有被改。
+    Vec3 requested_goal;
     Vec3 end_position;
     Vec3 root_position;
     float chain_length = 0.0f;
     float root_to_goal = 0.0f;
     float residual = 0.0f;
+    //  末端到作者目标的距离：夹过的解算里它不为零，这一格就是「还差多远」。
+    float requested_distance = 0.0f;
     bool moved = false;
     bool zero_displacement = true;
     bool initial_outside_limit = false;

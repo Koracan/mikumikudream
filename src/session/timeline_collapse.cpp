@@ -271,6 +271,8 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
     std::set<FrameIndex> folded_frames;
     std::set<FrameIndex> skipped_frames;
     float worst_residual = 0.0f;
+    Vec3 requested_goal;
+    float worst_requested_distance = 0.0f;
     std::size_t solves = 0;
 
     //   这一帧这条约束要不要绕开：模型自带的那条 IK 关着时它什么也没驱动（链上的姿态本来就是纯 FK）。
@@ -409,6 +411,10 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
             }
             solves++;
             worst_residual = std::fmax(worst_residual, solved.residual);
+            if (solved.requested_distance >= worst_requested_distance) {
+                worst_requested_distance = solved.requested_distance;
+                requested_goal = solved.requested_goal;
+            }
 
             for (std::size_t bone : bones_to_fold(skeleton, constraint)) {
                 if (bone >= pose.size() || bone >= source.size())
@@ -622,6 +628,8 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
         report->controllers.assign(dropped_controllers.begin(), dropped_controllers.end());
         report->ik_bones.assign(switched_bones.begin(), switched_bones.end());
         report->worst_residual = worst_residual;
+        report->requested_goal = requested_goal;
+        report->worst_requested_distance = worst_requested_distance;
         report->replay_samples = replay_samples;
         report->worst_replay = worst_replay;
     }
