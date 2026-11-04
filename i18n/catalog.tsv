@@ -213,8 +213,6 @@ prop.camera_look_at_y	en	look at Y
 prop.camera_look_at_y	zh	注视点 Y
 prop.camera_look_at_z	en	look at Z
 prop.camera_look_at_z	zh	注视点 Z
-prop.camera_not_selected	en	the scene camera is not the selection: its row or its gaze dot selects it
-prop.camera_not_selected	zh	场景相机不是选中项：点它那一行或它那个注视点圆点就会选中它
 prop.camera_perspective	en	perspective
 prop.camera_perspective	zh	透视
 prop.component.morph	en	Morph weight of '%1' (0 .. 1: the number this frame's morph key carries)

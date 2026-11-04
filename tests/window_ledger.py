@@ -619,6 +619,13 @@ WINDOW_COLD_START_BUDGETS = {
         " attach), because every arm is a step of that one session's history - a second launch would be another"
         " session, another batch and another menu state. Every counter-proof is arithmetic over that one run's"
         " readings doctored in memory and starts no window"),
+    "test_397_the_panel_shows_only_the_page_that_applies": (1, "which page of the properties panel is on the panel"
+        " is that window's own state (the widgets reading and properties_field exist only in the program that links"
+        " the interface layer): ONE offscreen launch carries the whole string (a model and a motion opened, four"
+        " selections - nothing / the camera / a bone / a morph - each read once, and a typing into a cell of a page"
+        " that is not there), because every arm is a step of that one session's own selection and a second launch"
+        " would be another session. Every counter-proof is arithmetic over that one run's readings doctored in"
+        " memory and starts no window"),
 }
 
 WINDOWLESS_HOST_MODULES = {
@@ -1135,6 +1142,11 @@ WINDOW_HOST_REASONS = {
         " menu, the widget and window_key / view_mouse / camera_gizmo exist only in the program that links the"
         " interface layer, and a host with no window has no viewport widget to hand a pointer to. Every"
         " counter-proof is arithmetic over that one run's readings doctored in memory and starts no window",
+    "test_397_the_panel_shows_only_the_page_that_applies": "[window-run] what it judges is which page of that"
+        " window's properties panel is on the panel, which the panel answers about its own widgets, and what happens"
+        " when a script types into a cell of a page that is not there - a host with no window has no properties"
+        " panel and no widgets to hide. Every counter-proof is arithmetic over that one run's readings doctored in"
+        " memory and starts no window",
 }
 
 # 数窗口冷启的钩子按可执行文件名认，不依赖 PATH 与环境变量，任何机器上数的是同一件事

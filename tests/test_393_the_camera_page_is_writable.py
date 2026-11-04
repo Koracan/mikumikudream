@@ -21,6 +21,8 @@
 期望值来自资产与规范：镜头轨那三条记录由 tests/fixture_bytes.py 从 camera-only.vmd 里读出来（0 / 15 / 30 帧，
 第 20 帧与它前后两条键之间是插值）；"度给人看、弧度写下去、负距离、整数度"是 ADR 0044 与票面说的。判据里没有
 一条读 src/ 下的文本，不取时间，不判任何像素（画面那一侧在这里判的是 flush 交出去那一批的相机矩阵与面板那几格）。
+相机那一页只在相机是选择时摆在面板上，所以每条打字臂同时读面板自己报的可见性：打进去的那一格真在面板上，
+而骨那一页不在（收起来的那一页里的格子由 test_397 判）。
 
 判不了的：视锥与注视点画在哪个像素（test_388 的射程）；"换算只在一处"是结构，这里判的是同一个数在两侧各是什么
 （面板 60 / 键里 -60，面板 45 / 键里 0.785398…），以及那层自己没有换算（test_392）。
@@ -89,6 +91,7 @@ def named(the_operator, **params):
 def cells():
     properties = (named("widgets").get("data") or {}).get("properties") or {}
     camera = properties.get("camera") or {}
+    pages = properties.get("visible") or {}
     gizmo = named("camera_gizmo").get("data") or {}
     state = named("state").get("data") or {}
     frames = None
@@ -98,6 +101,7 @@ def cells():
     flushed = named("flush").get("data") or {}
     return {"panel": dict((str(row.get("component")), row.get("value"))
                           for row in (camera.get("values") or [])),
+            "visible": dict((name, pages.get(name)) for name in ("bone", "transform", "morph", "camera")),
             "has_camera": camera.get("has_camera"), "perspective": camera.get("perspective"),
             "source": gizmo.get("camera"),
             "gaze": [gizmo.get("pixel_x"), gizmo.get("pixel_y")],
@@ -284,6 +288,21 @@ def panel_number(cells, component):
         return None
 
 
+def on_the_panel_problems(cells, what):
+    """那一页在不在面板上：往这一页的格子里打字，前提是它真的摆在那里、而骨那一页不在。空 = 都对。"""
+    page = cells.get("visible") if isinstance(cells, dict) else None
+    if not isinstance(page, dict):
+        return ["%s: the widgets reading carries no per-page visibility answer: %r" % (what, cells)]
+    problems = []
+    if page.get("camera") is not True:
+        problems.append("%s: the camera page reports visible=%r, and this step typed into one of its cells"
+                        % (what, page.get("camera")))
+    if page.get("bone") is not False:
+        problems.append("%s: the bone page reports visible=%r while the selection is the scene camera"
+                        % (what, page.get("bone")))
+    return problems
+
+
 def followed_problems(start, typed):
     """打数这一下：撤销栈不动、镜头轨不多键、面板那一格就是打的数、画面那一侧的相机换了。空 = 都对。"""
     problems = []
@@ -453,7 +472,9 @@ class TheCameraPageIsWritableTest(unittest.TestCase):
     def test_B_typing_into_a_camera_cell_moves_the_picture(self):
         """一：打字是候选（撤销栈不动、没有键），画面跟着走；回车落一条键一条撤销，键复现那一张画面。"""
         start, typed, committed = self.cells("start"), self.cells("typed"), self.cells("committed")
-        problems = followed_problems(start, typed) + landed_problems(start, committed, typed)
+        problems = on_the_panel_problems(start, "the camera page before the distance was typed")
+        problems += on_the_panel_problems(typed, "the camera page while the distance was being typed")
+        problems += followed_problems(start, typed) + landed_problems(start, committed, typed)
         print("[t393] distance: panel %r -> %r, source %r -> %r, matrix %r -> %r -> %r, undo %r -> %r -> %r"
               % (panel_number(start, "camera_distance"), panel_number(typed, "camera_distance"),
                  start.get("source"), typed.get("source"), start.get("matrix"), typed.get("matrix"),
@@ -527,6 +548,11 @@ class TheCameraPageIsWritableTest(unittest.TestCase):
     def test_G_the_same_judgement_turns_red_on_forged_readings(self):
         """三件反证都从外面伪造：喂回同一份读数、改盘上的字节、把错的期望值交给同一个判据。"""
         start, typed, committed = self.cells("start"), self.cells("typed"), self.cells("committed")
+        self.assertEqual(on_the_panel_problems(start, "the control"), [],
+                         "the control reading about the camera page is already red: %r" % (start.get("visible"),))
+        self.assertNotEqual(on_the_panel_problems(dict(start, visible=dict(start["visible"], camera=False)),
+                                                 "a camera page that is not on the panel"), [],
+                            "a camera page that is not on the panel was accepted as the one that was typed into")
         self.assertEqual(followed_problems(start, typed), [], "the control reading about typing is already red")
         self.assertNotEqual(followed_problems(start, start), [],
                             "the reading before typing was accepted as 'the picture followed the number'")
@@ -566,7 +592,7 @@ class TheCameraPageIsWritableTest(unittest.TestCase):
         self.assertNotEqual(toggled_problems(before, dict(toggled, perspective=before.get("perspective")),
                                              track_bytes(os.path.join(TMP, "toggle.vmd"))), [],
                             "a click that left the perspective cell where it was was accepted as a write")
-        print("[t393] eight forged readings each went red on the same judgement")
+        print("[t393] nine forged readings each went red on the same judgement")
 
 
 if __name__ == "__main__":

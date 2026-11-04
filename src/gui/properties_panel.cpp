@@ -108,6 +108,24 @@ double the_framing_number(const session::AppCameraFraming &framing, const Camera
     return 0.0;
 }
 
+//  一页藏起来时，它里面那一格拒绝时说的是会话事实（选择站在谁身上），不是某个控件此刻什么颜色。
+std::string the_page_that_is_not_here(const std::string &component) {
+    if (PropertiesPanel::is_camera_component(component))
+        return "the scene camera is not what the selection stands on";
+    if (component == PropertiesPanel::morph_field_component())
+        return "a morph is not what the selection stands on";
+    return "a bone is not what the selection stands on";
+}
+
+QVBoxLayout *the_section_layout(QWidget *section) {
+    QVBoxLayout *layout = qobject_cast<QVBoxLayout *>(section->layout());
+    if (layout == nullptr) {
+        layout = new QVBoxLayout(section);
+        layout->setContentsMargins(0, 0, 0, 0);
+    }
+    return layout;
+}
+
 } // namespace
 
 bool PropertiesPanel::is_camera_component(const std::string &component) {
@@ -137,14 +155,6 @@ PropertiesPanel::PropertiesPanel(QWidget *body) : QObject(nullptr), body_(body) 
     state_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     layout->addWidget(state_label_);
 
-    pose_label_ = new QLabel(body_);
-    pose_label_->setObjectName(QString::fromUtf8("mmdm_prop_pose_line"));
-    pose_label_->setAlignment(Qt::AlignTop | Qt::AlignLeft);
-    pose_label_->setWordWrap(true);
-    pose_label_->setTextFormat(Qt::PlainText);
-    pose_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    layout->addWidget(pose_label_);
-
     problem_label_ = new QLabel(body_);
     problem_label_->setObjectName(QString::fromUtf8(problem_label_object_name()));
     problem_label_->setAlignment(Qt::AlignTop | Qt::AlignLeft);
@@ -153,10 +163,41 @@ PropertiesPanel::PropertiesPanel(QWidget *body) : QObject(nullptr), body_(body) 
     problem_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     layout->addWidget(problem_label_);
 
-    build_fields(body_);
-    build_morph_field(body_);
-    build_camera_fields(body_);
+    bone_section_ = new QWidget(body_);
+    bone_section_->setObjectName(QString::fromUtf8(bone_section_object_name()));
+    QVBoxLayout *bone_layout = new QVBoxLayout(bone_section_);
+    bone_layout->setContentsMargins(0, 0, 0, 0);
+    layout->addWidget(bone_section_);
+
+    pose_label_ = new QLabel(bone_section_);
+    pose_label_->setObjectName(QString::fromUtf8("mmdm_prop_pose_line"));
+    pose_label_->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+    pose_label_->setWordWrap(true);
+    pose_label_->setTextFormat(Qt::PlainText);
+    pose_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    bone_layout->addWidget(pose_label_);
+
+    transform_section_ = new QWidget(bone_section_);
+    transform_section_->setObjectName(QString::fromUtf8(transform_section_object_name()));
+    bone_layout->addWidget(transform_section_);
+
+    morph_section_ = new QWidget(body_);
+    morph_section_->setObjectName(QString::fromUtf8(morph_section_object_name()));
+    layout->addWidget(morph_section_);
+
+    camera_section_ = new QWidget(body_);
+    camera_section_->setObjectName(QString::fromUtf8(camera_section_object_name()));
+    layout->addWidget(camera_section_);
+
+    build_fields(transform_section_);
+    build_morph_field(morph_section_);
+    build_camera_fields(camera_section_);
     layout->addStretch(1);
+    //   一页都没有主语时面板上只剩那几格标题：建的时候不先藏起来，第一帧刷新之前会先亮一下空页。
+    bone_section_->setVisible(false);
+    transform_section_->setVisible(false);
+    morph_section_->setVisible(false);
+    camera_section_->setVisible(false);
 }
 
 PropertiesPanel::~PropertiesPanel() {
@@ -187,11 +228,9 @@ void PropertiesPanel::build_fields(QWidget *body) {
             QObject::connect(edit, &QLineEdit::textEdited, this,
                              [this, name](const QString &text) { typed(name, text); });
         }
-        QVBoxLayout *layout = qobject_cast<QVBoxLayout *>(body->layout());
-        if (layout != nullptr) {
-            layout->addWidget(label);
-            layout->addWidget(box);
-        }
+        QVBoxLayout *layout = the_section_layout(body);
+        layout->addWidget(label);
+        layout->addWidget(box);
         fields_[name] = box;
         typed_[name] = std::string();
         shown_[name] = 0.0;
@@ -221,11 +260,9 @@ void PropertiesPanel::build_morph_field(QWidget *body) {
         QObject::connect(edit, &QLineEdit::textEdited, this,
                          [this, component](const QString &text) { typed(component, text); });
     }
-    QVBoxLayout *layout = qobject_cast<QVBoxLayout *>(body->layout());
-    if (layout != nullptr) {
-        layout->addWidget(morph_label_);
-        layout->addWidget(box);
-    }
+    QVBoxLayout *layout = the_section_layout(body);
+    layout->addWidget(morph_label_);
+    layout->addWidget(box);
     fields_[component] = box;
     typed_[component] = std::string();
     shown_[component] = 0.0;
@@ -242,9 +279,8 @@ void PropertiesPanel::build_camera_fields(QWidget *body) {
     camera_label_->setWordWrap(true);
     camera_label_->setTextFormat(Qt::PlainText);
     camera_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    QVBoxLayout *layout = qobject_cast<QVBoxLayout *>(body->layout());
-    if (layout != nullptr)
-        layout->addWidget(camera_label_);
+    QVBoxLayout *layout = the_section_layout(body);
+    layout->addWidget(camera_label_);
     for (const CameraComponentDecl &component : camera_component_decls()) {
         const std::string name = component.name;
         QLabel *label = new QLabel(i18n::tr(std::string("prop.") + name), body);
@@ -253,11 +289,8 @@ void PropertiesPanel::build_camera_fields(QWidget *body) {
         if (component.component == CameraComponent::Perspective) {
             camera_perspective_ = new QCheckBox(body);
             camera_perspective_->setObjectName(QString::fromUtf8(field_object_name(name).c_str()));
-            camera_perspective_->setEnabled(false);
-            if (layout != nullptr) {
-                layout->addWidget(label);
-                layout->addWidget(camera_perspective_);
-            }
+            layout->addWidget(label);
+            layout->addWidget(camera_perspective_);
             QObject::connect(camera_perspective_, &QCheckBox::clicked, this,
                              [this, name](bool checked) { switched(name, checked); });
             typed_[name] = std::string();
@@ -272,7 +305,6 @@ void PropertiesPanel::build_camera_fields(QWidget *body) {
         box->setDecimals(6);
         box->setSingleStep(0.1);
         box->setKeyboardTracking(false);
-        box->setEnabled(false);
         QObject::connect(box, &QDoubleSpinBox::editingFinished, this, [this, name]() { finished(name); });
         box->stepped = [this, name](double value) { stepped(name, value); };
         if (QLineEdit *edit = box->findChild<QLineEdit *>()) {
@@ -280,10 +312,8 @@ void PropertiesPanel::build_camera_fields(QWidget *body) {
             QObject::connect(edit, &QLineEdit::textEdited, this,
                              [this, name](const QString &text) { typed(name, text); });
         }
-        if (layout != nullptr) {
-            layout->addWidget(label);
-            layout->addWidget(box);
-        }
+        layout->addWidget(label);
+        layout->addWidget(box);
         fields_[name] = box;
         typed_[name] = std::string();
         shown_[name] = 0.0;
@@ -446,6 +476,26 @@ bool PropertiesPanel::the_cell_is_closed(const std::string &component, std::stri
     return true;
 }
 
+QWidget *PropertiesPanel::the_section_of(const std::string &component) const {
+    if (is_camera_component(component))
+        return camera_section_;
+    if (component == morph_field_component())
+        return morph_section_;
+    return transform_section_;
+}
+
+bool PropertiesPanel::the_field_is_off_the_panel(const std::string &component, std::string *problem) {
+    QWidget *section = the_section_of(component);
+    if (section == nullptr || !section->isHidden())
+        return false;
+    const std::string said = "the properties field '" + component + "': " + the_page_that_is_not_here(component) +
+                             ", so NOTHING was written";
+    set_problem(said);
+    if (problem != nullptr)
+        *problem = said;
+    return true;
+}
+
 bool PropertiesPanel::type_into(const std::string &component, const std::string &text, std::string *problem) {
     QDoubleSpinBox *box = the_box(fields_, component);
     QLineEdit *edit = box == nullptr ? nullptr : box->findChild<QLineEdit *>();
@@ -458,6 +508,8 @@ bool PropertiesPanel::type_into(const std::string &component, const std::string 
         return miss("this panel has no such field (only " + pose_component_names_text(" / ") + ")");
     if (edit == nullptr)
         return miss("the field holds no text input, so there is nowhere to type");
+    if (the_field_is_off_the_panel(component, problem))
+        return false;
     if (the_cell_is_closed(component, problem))
         return false;
     //  这条路口不碰焦点：焦点是窗口前台的事（一扇不在前台的窗口会因为别人的窗口抢走前台账而收到离开事件），
@@ -480,6 +532,8 @@ bool PropertiesPanel::commit(const std::string &component, std::string *problem)
             *problem = "the properties field '" + component + "' does not exist in this panel";
         return false;
     }
+    if (the_field_is_off_the_panel(component, problem))
+        return false;
     if (the_cell_is_closed(component, problem))
         return false;
     //  落笔那一下是"在这一格里按回车"，所以键盘先得在这一格上：焦点在别处时窗口会先把回车收下（它现在在
@@ -503,6 +557,8 @@ bool PropertiesPanel::blur(const std::string &component, std::string *problem) {
             *problem = "the properties field '" + component + "' does not exist in this panel";
         return false;
     }
+    if (the_field_is_off_the_panel(component, problem))
+        return false;
     if (the_cell_is_closed(component, problem))
         return false;
     //  焦点离开这一格：真的那一下由 Qt 交给握着焦点的那一格，这里把同一个离开事件交给控件自己 —— 同一个槽。
@@ -522,6 +578,8 @@ bool PropertiesPanel::cancel(const std::string &component, std::string *problem)
             *problem = "the properties field '" + component + "' does not exist in this panel";
         return false;
     }
+    if (the_field_is_off_the_panel(component, problem))
+        return false;
     active_.clear();
     dirty_[component] = false;
     if (cancel_)
@@ -541,14 +599,8 @@ bool PropertiesPanel::toggle(const std::string &component, std::string *problem)
                        " the camera's perspective)";
         return false;
     }
-    if (!camera_perspective_->isEnabled()) {
-        const std::string said = "the switch cell '" + component +
-                                 "' is closed (the scene camera is not the selection), so NOTHING was written";
-        set_problem(said);
-        if (problem != nullptr)
-            *problem = said;
+    if (the_field_is_off_the_panel(component, problem))
         return false;
-    }
     //  与用户真的点一下同一条路：控件自己先翻过来，再把这一位落笔。
     camera_perspective_->click();
     if (!problem_.empty()) {
@@ -566,6 +618,8 @@ bool PropertiesPanel::step(const std::string &component, int steps, std::string 
             *problem = "the properties field '" + component + "' does not exist in this panel";
         return false;
     }
+    if (the_field_is_off_the_panel(component, problem))
+        return false;
     if (the_cell_is_closed(component, problem))
         return false;
     static_cast<SteppedSpinBox *>(box)->take_steps(steps);
@@ -654,12 +708,10 @@ void PropertiesPanel::refresh(session::AppSession &session) {
                       .arg(QString::fromStdString(framing.source.empty() ? std::string("-") : framing.source))
                       .arg(framing.perspective ? i18n::tr("prop.camera.perspective_on")
                                                : i18n::tr("prop.camera.perspective_off"))
-                : i18n::tr("prop.camera_not_selected"));
+                : QString());
     }
-    if (camera_perspective_ != nullptr) {
-        camera_perspective_->setEnabled(framing.selected);
+    if (camera_perspective_ != nullptr)
         camera_perspective_->setChecked(framing.selected && framing.perspective);
-    }
     //  相机那一页与骨那七格同一条路：正在打字的那一格归用户，刷新不抢它的字。
     for (const CameraComponentDecl &component : camera_component_decls()) {
         const std::string name = component.name;
@@ -668,7 +720,6 @@ void PropertiesPanel::refresh(session::AppSession &session) {
         QDoubleSpinBox *box = the_box(fields_, name);
         if (box == nullptr)
             continue;
-        box->setEnabled(framing.selected);
         const double value =
             framing.selected ? the_displayed_number(name, the_framing_number(framing, component)) : 0.0;
         shown_[name] = value;
@@ -699,6 +750,18 @@ void PropertiesPanel::refresh(session::AppSession &session) {
             typed_[morph_component] = morph_box->text().toStdString();
         }
     }
+    //  三页各自要不要摆在面板上：主语由会话回答，页跟着它走。没有主语的那一页整页收起来，标题一起走。
+    const bool bone_page = state.selected_bone >= 0;
+    const bool morph_page = morph.selected;
+    const bool camera_page = framing.selected;
+    if (bone_section_ != nullptr)
+        bone_section_->setVisible(bone_page);
+    if (transform_section_ != nullptr)
+        transform_section_->setVisible(bone_page);
+    if (morph_section_ != nullptr)
+        morph_section_->setVisible(morph_page);
+    if (camera_section_ != nullptr)
+        camera_section_->setVisible(camera_page);
     pose_ok_ = pose.ok;
     //  一格的开合读的就是这一门手势成不成立：位置三格读"能平移"、旋转四格读"能旋转"（与按 g / r 那条手势
     //  同一个判定）。关掉的那一格的说明也在这里现算，于是答案与开关读的是同一句话。
@@ -776,6 +839,11 @@ PropertiesPanel::LiveFields PropertiesPanel::live_fields() const {
     if (pose_label_ != nullptr)
         live.pose_line = pose_label_->text().toStdString();
     live.problem = problem_;
+    //   一页在不在面板上读它自己那个容器：与"这一格有没有数"（has_bone 那几格）是两件事。
+    live.visible.bone = bone_section_ != nullptr && bone_section_->isVisible();
+    live.visible.transform = transform_section_ != nullptr && transform_section_->isVisible();
+    live.visible.morph = morph_section_ != nullptr && morph_section_->isVisible();
+    live.visible.camera = camera_section_ != nullptr && camera_section_->isVisible();
     //   "骨那七格现在有没有数"读的是姿势那一格（有没有一根骨、这一帧算过没有），不读某一格的开关：
     //   一根只能转的骨没有关闭它的那七格里的数。
     live.has_bone = pose_ok_;

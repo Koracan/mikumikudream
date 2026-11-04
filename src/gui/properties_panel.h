@@ -33,6 +33,10 @@ class PropertiesPanel : public QObject {
     static int minimum_width() { return 320; }
     static const char *state_label_object_name() { return "mmdm_properties_state"; }
     static const char *problem_label_object_name() { return "mmdm_prop_problem"; }
+    static const char *bone_section_object_name() { return "mmdm_prop_bone_page"; }
+    static const char *transform_section_object_name() { return "mmdm_prop_transform_page"; }
+    static const char *morph_section_object_name() { return "mmdm_prop_morph_page"; }
+    static const char *camera_section_object_name() { return "mmdm_prop_camera_page"; }
     //   选中的那一条形态的那一格权重：它是这一面板唯一一格形态的数（名字是它的主语，读数在 live_fields）。
     static const char *morph_field_component() { return "morph"; }
     static std::string field_object_name(const std::string &component);
@@ -54,6 +58,14 @@ class PropertiesPanel : public QObject {
         //   与 values 逐格对齐：这一格现在开没开（关掉 = 这一门手势对这根骨不成立）。
         std::vector<bool> enabled;
         std::string pose_line;
+        //   面板上那几页各自此刻在不在：页是有主语的，"选择站在谁身上"由会话回答，这里答的是控件的结果。
+        struct PageVisibility {
+            bool bone = false;
+            bool transform = false;
+            bool morph = false;
+            bool camera = false;
+        };
+        PageVisibility visible;
         //   形态那一格：选中了哪一条形态、这一格现在拿着什么数（与骨那七格分开报，骨那七格说的是姿势）。
         bool has_morph = false;
         std::string morph;
@@ -108,6 +120,9 @@ class PropertiesPanel : public QObject {
     //   关掉的格子在被驱动时由面板自己按名拒绝：不把这一下交给会话，于是那句"change number ..."不会为了
     //   一个本来就点不动的格子被拼出来（会话那条拒绝仍是 edit_pose 的答案）。
     bool the_cell_is_closed(const std::string &component, std::string *problem);
+    //   不在面板上的那一页里的格子同样按名拒绝：一页藏起来之后，它里面那一格收不到键盘，也就写不进一个数。
+    bool the_field_is_off_the_panel(const std::string &component, std::string *problem);
+    QWidget *the_section_of(const std::string &component) const;
     bool parse(const std::string &component, const std::string &text, double *value, std::string *problem) const;
     void build_fields(QWidget *body);
     void build_morph_field(QWidget *body);
@@ -117,6 +132,10 @@ class PropertiesPanel : public QObject {
     QLabel *state_label_ = nullptr;
     QLabel *pose_label_ = nullptr;
     QLabel *problem_label_ = nullptr;
+    QWidget *bone_section_ = nullptr;
+    QWidget *transform_section_ = nullptr;
+    QWidget *morph_section_ = nullptr;
+    QWidget *camera_section_ = nullptr;
     QLabel *morph_label_ = nullptr;
     QLabel *camera_label_ = nullptr;
     QCheckBox *camera_perspective_ = nullptr;
