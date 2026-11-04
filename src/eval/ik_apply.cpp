@@ -115,8 +115,8 @@ bool world_position_of_reading(std::size_t model_index, const ModelInstance &mod
     if (out != nullptr)
         *out = world.position;
     if (out_turn != nullptr) {
-        *out_turn = ik_turn_of_value(
-            Quat{value.rotation.x, value.rotation.y, value.rotation.z, value.rotation.w}, parent_world);
+        *out_turn = ik_turn_of_value(Quat{value.rotation.x, value.rotation.y, value.rotation.z, value.rotation.w},
+                                     parent_world);
     }
     return true;
 }

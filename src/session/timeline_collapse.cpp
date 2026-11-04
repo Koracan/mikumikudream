@@ -98,8 +98,8 @@ ResolvedPlace resolve_controller_place(const ModelInstance &model, const std::ve
     value.rotation = reading.rotation;
     out.ok = true;
     out.world = controller_in_world(track, value, parent_world).position;
-    out.turn = ik_turn_of_value(Quat{value.rotation.x, value.rotation.y, value.rotation.z, value.rotation.w},
-                                parent_world);
+    out.turn =
+        ik_turn_of_value(Quat{value.rotation.x, value.rotation.y, value.rotation.z, value.rotation.w}, parent_world);
     return out;
 }
 
@@ -546,16 +546,15 @@ bool TimelineSession::collapse_controllers_into_plain_fk(std::size_t index, Cont
     const bool position_drifted = worst_replay > kFoldReplayTolerance;
     const bool orientation_drifted = worst_replay_angle > kFoldReplayAngleTolerance;
     if (position_drifted || orientation_drifted) {
-        const std::string which =
-            position_drifted && orientation_drifted
-                ? std::string("both halves drifted")
-                : (position_drifted ? std::string("the position half drifted")
-                                    : std::string("the orientation half drifted"));
+        const std::string which = position_drifted && orientation_drifted
+                                      ? std::string("both halves drifted")
+                                      : (position_drifted ? std::string("the position half drifted")
+                                                          : std::string("the orientation half drifted"));
         return fail("collapse_controllers: the keys this fold would write do not replay to the pose it solved, so " +
                     which + ": the chain end lands " + std::to_string(static_cast<double>(worst_replay)) +
                     " MMD units away from its goal when the written keys are evaluated again (tolerance " +
-                    std::to_string(static_cast<double>(kFoldReplayTolerance)) +
-                    ") and its world orientation is " + std::to_string(static_cast<double>(worst_replay_angle)) +
+                    std::to_string(static_cast<double>(kFoldReplayTolerance)) + ") and its world orientation is " +
+                    std::to_string(static_cast<double>(worst_replay_angle)) +
                     " radians away from the one that was solved (tolerance " +
                     std::to_string(static_cast<double>(kFoldReplayAngleTolerance)) +
                     "). NOTHING was written: a fold a consumer cannot replay is not handed out");
