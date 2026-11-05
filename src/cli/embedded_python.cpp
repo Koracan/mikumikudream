@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstddef>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -27,9 +28,6 @@ SessionAccess *bound_session_access() { return g_session_access; }
 
 namespace {
 
-std::string g_display_output;
-std::string g_display_errors;
-
 //  打断是另一条线程提的（端口那一条），这一条执行只读它：谁提的、提在谁身上由提的人说，
 //  这里只记「这一条跑着的时候有人提过」。
 std::atomic<bool> g_interrupt_requested{false};
@@ -48,6 +46,22 @@ bool g_script_stdout_forwarded = false;
 PyObject *g_script_stderr_original = nullptr;
 PyObject *g_script_stderr_capture = nullptr;
 bool g_script_stderr_installed = false;
+
+//  一次执行的文字只住它自己那一帧：脚本里再跑一段脚本（菜单行落回一条脚本、控制台里再叫一条算子）时，
+//  内层压一帧、收尾弹掉，外层那一份原样还在 —— 于是这里是一叠帧，不是一个共用的格子。
+struct ScriptStreamFrame {
+    std::string text;
+    std::string errors;
+};
+
+std::deque<ScriptStreamFrame> g_frames;
+int g_stream_pause = 0;
+
+ScriptStreamFrame *the_frame() { return g_frames.empty() ? nullptr : &g_frames.back(); }
+
+std::string the_text() { return the_frame() == nullptr ? std::string() : the_frame()->text; }
+
+std::string the_errors() { return the_frame() == nullptr ? std::string() : the_frame()->errors; }
 
 PyObject *append_value_as_utf8(PyObject *value, std::string *out) {
     PyObject *unicode = PyUnicode_Check(value) ? Py_NewRef(value) : PyObject_Str(value);
@@ -90,8 +104,9 @@ PyObject *script_stdout_write(PyObject *, PyObject *args) {
         return nullptr;
     std::string piece;
     const bool counted = text_of_one_write(value, &piece);
-    if (counted)
-        g_display_output += piece;
+    ScriptStreamFrame *frame = g_stream_pause == 0 ? the_frame() : nullptr;
+    if (counted && frame != nullptr)
+        frame->text += piece;
     if (g_script_stdout_sink != nullptr && g_script_stdout_sink != Py_None) {
         PyObject *forwarded = PyObject_CallMethod(g_script_stdout_sink, "write", "O", value);
         if (forwarded == nullptr) {
@@ -149,8 +164,14 @@ PyObject *make_script_stdout_capture() {
 }
 
 bool install_script_stdout_capture() {
-    if (g_script_stdout_installed)
+    if (g_script_stdout_installed) {
+        //  上一次执行可能把 sys.stdout 换成了别的东西（None、或者它放在一旁的那一份）：这一次照样从捕获开始，
+        //  记帐不看它 —— 判据钉着"sys.stdout 是 None 时那一行 print 也要记下来"。
+        if (PySys_GetObject("stdout") != g_script_stdout_capture &&
+            PySys_SetObject("stdout", g_script_stdout_capture) != 0)
+            PyErr_Clear();
         return false;
+    }
     PyObject *original = PySys_GetObject("stdout");
     PyObject *real = (original == nullptr || original == Py_None) ? Py_None : original;
     PyObject *capture = make_script_stdout_capture();
@@ -184,19 +205,6 @@ void restore_script_stdout_capture() {
     g_script_stdout_installed = false;
 }
 
-class ScriptStdoutCapture {
-  public:
-    ScriptStdoutCapture() : installed_(install_script_stdout_capture()) {}
-    ~ScriptStdoutCapture() { restore_script_stdout_capture(); }
-    ScriptStdoutCapture(const ScriptStdoutCapture &) = delete;
-    ScriptStdoutCapture &operator=(const ScriptStdoutCapture &) = delete;
-
-    bool installed() const { return installed_; }
-
-  private:
-    bool installed_ = false;
-};
-
 //  stderr 这一侧不收写穿：它写下的文字就是这一次的答案，真的 stderr 由交答案的那一方决定要不要再说一遍。
 
 PyObject *script_stderr_write(PyObject *, PyObject *args) {
@@ -205,8 +213,17 @@ PyObject *script_stderr_write(PyObject *, PyObject *args) {
         return nullptr;
     std::string piece;
     const bool counted = text_of_one_write(value, &piece);
-    if (counted)
-        g_display_errors += piece;
+    ScriptStreamFrame *frame = g_stream_pause == 0 ? the_frame() : nullptr;
+    if (counted && frame != nullptr)
+        frame->errors += piece;
+    if (frame == nullptr && g_script_stderr_original != nullptr && g_script_stderr_original != Py_None) {
+        PyObject *written = PyObject_CallMethod(g_script_stderr_original, "write", "O", value);
+        if (written == nullptr) {
+            PyErr_Clear();
+        } else {
+            Py_DECREF(written);
+        }
+    }
     return PyLong_FromSsize_t(static_cast<Py_ssize_t>(counted ? piece.size() : 0));
 }
 
@@ -237,8 +254,12 @@ PyObject *make_script_stderr_capture() {
 }
 
 bool install_script_stderr_capture() {
-    if (g_script_stderr_installed)
+    if (g_script_stderr_installed) {
+        if (PySys_GetObject("stderr") != g_script_stderr_capture &&
+            PySys_SetObject("stderr", g_script_stderr_capture) != 0)
+            PyErr_Clear();
         return false;
+    }
     PyObject *original = PySys_GetObject("stderr");
     PyObject *real = (original == nullptr || original == Py_None) ? Py_None : original;
     PyObject *capture = make_script_stderr_capture();
@@ -272,17 +293,37 @@ void restore_script_stderr_capture() {
     g_script_stderr_installed = false;
 }
 
-class ScriptStderrCapture {
+//  这一次执行的那一帧：开的时候压一帧，收的时候弹掉。捕获对象只有最外层那一次装 —— 内层不装也不卸，
+//  它写进的是自己那一帧，于是外层收尾时拿回来的还是它自己那一份。
+class ScriptStreams {
   public:
-    ScriptStderrCapture() : installed_(install_script_stderr_capture()) {}
-    ~ScriptStderrCapture() { restore_script_stderr_capture(); }
-    ScriptStderrCapture(const ScriptStderrCapture &) = delete;
-    ScriptStderrCapture &operator=(const ScriptStderrCapture &) = delete;
-
-    bool installed() const { return installed_; }
+    ScriptStreams() : owns_stdout_(install_script_stdout_capture()), owns_stderr_(install_script_stderr_capture()) {
+        if (owns_stdout_)
+            g_script_stdout_forwarded = false;
+        g_frames.emplace_back();
+    }
+    ~ScriptStreams() {
+        g_frames.pop_back();
+        if (owns_stderr_)
+            restore_script_stderr_capture();
+        if (owns_stdout_)
+            restore_script_stdout_capture();
+    }
+    ScriptStreams(const ScriptStreams &) = delete;
+    ScriptStreams &operator=(const ScriptStreams &) = delete;
 
   private:
-    bool installed_ = false;
+    bool owns_stdout_ = false;
+    bool owns_stderr_ = false;
+};
+
+//  取错误那一小段（import traceback 自己可能说一句）时暂停记帐：那几句话照旧写穿到真的流上，不进这一帧。
+class ScriptStreamPause {
+  public:
+    ScriptStreamPause() { ++g_stream_pause; }
+    ~ScriptStreamPause() { --g_stream_pause; }
+    ScriptStreamPause(const ScriptStreamPause &) = delete;
+    ScriptStreamPause &operator=(const ScriptStreamPause &) = delete;
 };
 
 }
@@ -587,18 +628,12 @@ ScriptReport ScriptInterpreter::run_source(const std::string &code, const std::s
     g_interrupt_requested.store(false);
     if (PyErr_CheckSignals() != 0)
         PyErr_Clear();
-    g_display_output.clear();
-    g_display_errors.clear();
-    g_script_stdout_forwarded = false;
     if (!preset_result_global(globals_))
         PyErr_Clear();
 
     bool crashed = false;
     {
-        const ScriptStdoutCapture capture;
-        const ScriptStderrCapture errors;
-        (void)capture;
-        (void)errors;
+        const ScriptStreams streams;
 
         PyObject *compiled = program ? nullptr : Py_CompileString(code.c_str(), filename.c_str(), Py_eval_input);
         bool expression = compiled != nullptr;
@@ -621,8 +656,10 @@ ScriptReport ScriptInterpreter::run_source(const std::string &code, const std::s
             PyObject *shown = PyObject_Repr(object);
             if (shown != nullptr) {
                 const char *body = PyUnicode_AsUTF8(shown);
-                if (body != nullptr)
-                    g_display_output += std::string(body) + "\n";
+                if (body != nullptr) {
+                    if (ScriptStreamFrame *frame = the_frame())
+                        frame->text += std::string(body) + "\n";
+                }
                 Py_DECREF(shown);
             } else {
                 PyErr_Clear();
@@ -630,20 +667,11 @@ ScriptReport ScriptInterpreter::run_source(const std::string &code, const std::s
         }
         if (object == nullptr) {
             crashed = true;
-            const bool watch = g_script_stdout_installed;
-            const bool errors_watched = g_script_stderr_installed;
-            if (watch)
-                restore_script_stdout_capture();
-            if (errors_watched)
-                restore_script_stderr_capture();
+            const ScriptStreamPause pause;
             std::string headline;
             const int refusal_code = classify_pending(&headline, &report.traceback);
-            if (watch)
-                install_script_stdout_capture();
-            if (errors_watched)
-                install_script_stderr_capture();
             report.ran = true;
-            report.text = g_display_output;
+            report.text = the_text();
             if (refusal_code > 0) {
                 report.refused = true;
                 report.exit_code = refusal_code;
@@ -655,10 +683,10 @@ ScriptReport ScriptInterpreter::run_source(const std::string &code, const std::s
             Py_DECREF(object);
             report.ran = true;
             report.exit_code = exit_code_judged(true);
-            report.text = g_display_output;
+            report.text = the_text();
         }
+        report.stderr_text = the_errors();
     }
-    report.stderr_text = g_display_errors;
     if (!report.traceback.empty())
         report.stderr_text += report.traceback;
     report.interrupted = crashed && g_interrupt_requested.exchange(false);
