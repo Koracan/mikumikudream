@@ -29,7 +29,7 @@ namespace {
 Operator make_the_row_operator(const SessionDecl &row) {
     //   露不露面由这一行的 visibility 说，这是这一格的唯一读者（内部动作仍可按名调用，只是不进清单）。
     //   一次调用改不改会话由这一行的 readonly 说：它决定这一条算子带着哪一半答案（见下面的两臂）。
-    Operator op{row.name, {true, row.visibility}};
+    Operator op{row.name, {row.answer_shape, row.visibility}};
     op.summary = row.doc;
     for (const SessionDeclParam &param : row.params) {
         op.params.push_back(OperatorParam{param.name, param.required, param.help, param.values, param.type});

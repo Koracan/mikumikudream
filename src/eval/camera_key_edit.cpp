@@ -124,7 +124,7 @@ EditOutcome apply_camera_key_delete(InteractionContext &ctx, FrameIndex frame) {
 }
 
 Operator make_motion_delete_camera_key_operator() {
-    Operator op{kCameraKeyDeleteOperatorName, {false, OperatorVisibility::Visible}};
+    Operator op{kCameraKeyDeleteOperatorName, {AnswerShape::None, OperatorVisibility::Visible}};
     op.summary = "delete one camera key of this scene's track at (--frame), leaving every other camera key untouched";
     op.params = {
         {"frame", true,

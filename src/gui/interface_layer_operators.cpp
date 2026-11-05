@@ -183,7 +183,7 @@ OperatorResult run_the_windows_own_action(const std::string &name, const Params 
 }
 
 Operator make_the_windows_own_operator(const char *name, const char *summary, std::vector<OperatorParam> params) {
-    Operator op{name, {true, OperatorVisibility::Visible}};
+    Operator op{name, {AnswerShape::Text, OperatorVisibility::Visible}};
     op.summary = summary;
     op.params = std::move(params);
     op.rules_of_the_context = [the_name = std::string(name)](const Params &values, const InteractionContext &) {
@@ -217,7 +217,7 @@ namespace {
 //  界面层那几条共用的那一份声明：只走交互那一条路、语义那几格由两条工厂各自决定。
 Operator the_window_operator(const char *name, const char *summary, std::vector<OperatorParam> params,
                              std::function<std::string(const Params &, const InteractionContext &)> refusal) {
-    Operator op{name, {/*answer_carries_data=*/true, OperatorVisibility::Internal}};
+    Operator op{name, {AnswerShape::Text, OperatorVisibility::Internal}};
     op.summary = summary;
     for (OperatorParam &spec : params)
         op.params.push_back(std::move(spec));

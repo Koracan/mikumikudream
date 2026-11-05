@@ -4,6 +4,7 @@
 #include "operators/registry.h"
 #include "session/app_session.h"
 
+#include <memory>
 #include <string>
 
 namespace mmdm {
@@ -16,26 +17,29 @@ OperatorResult run_the_row_model(const Params &params, ReadingContext &ctx) {
     (void)params;
     const session::AppSession &session = static_cast<const session::AppSession &>(ctx.session);
     //  同一次会话里这一问与两块视图那一问是同一个键：第二次问命中会话手里那一份，不再拼一遍。
-    const session::RowModel &model = ctx.scene_read != nullptr ? session.the_row_model() : session::RowModel();
+    const std::shared_ptr<const session::RowModel> model =
+        ctx.scene_read != nullptr ? std::make_shared<const session::RowModel>(session.the_row_model())
+                                  : std::make_shared<const session::RowModel>();
     OperatorResult out;
     out.ok = true;
-    out.data_json = session::row_model_json(model);
-    out.log.assign(1, log_line(LogLevel::Ok,
-                               std::string(kRowModelOperatorName) + ": " + std::to_string(model.rows.size()) +
-                                   " row(s) over " + std::to_string(model.roots.size()) + " root row(s) (" +
-                                   std::to_string(model.groups) + " group(s), " + std::to_string(model.bone_rows) +
-                                   " bone(s), " + std::to_string(model.morph_rows) + " morph(s), " +
-                                   std::to_string(model.camera_rows) + " camera row, " + std::to_string(model.ik_rows) +
-                                   " ik row(s), " + std::to_string(model.controller_rows) +
-                                   " controller row(s)); every morph row says whether a weight on it changes"
-                                   " the picture; this is a reading: not one accounting line was written"));
+    out.answer = OperatorAnswer::of_row_model(model, session::row_model_json(*model));
+    out.log.assign(1,
+                   log_line(LogLevel::Ok,
+                            std::string(kRowModelOperatorName) + ": " + std::to_string(model->rows.size()) +
+                                " row(s) over " + std::to_string(model->roots.size()) + " root row(s) (" +
+                                std::to_string(model->groups) + " group(s), " + std::to_string(model->bone_rows) +
+                                " bone(s), " + std::to_string(model->morph_rows) + " morph(s), " +
+                                std::to_string(model->camera_rows) + " camera row, " + std::to_string(model->ik_rows) +
+                                " ik row(s), " + std::to_string(model->controller_rows) +
+                                " controller row(s)); every morph row says whether a weight on it changes"
+                                " the picture; this is a reading: not one accounting line was written"));
     return out;
 }
 
 }
 
 Operator make_row_model_operator() {
-    Operator op{kRowModelOperatorName, {true, OperatorVisibility::Visible}};
+    Operator op{kRowModelOperatorName, {AnswerShape::RowModel, OperatorVisibility::Visible}};
     op.summary = "the row model of this session, read now: one row per model / display-frame group / ungrouped"
                  " group / morph category / morph / camera / ik bone / controller (the controllers group holds the"
                  " controllers that are not bones, one row each; a controller that is also a bone is only its bone"

@@ -239,7 +239,7 @@ OperatorResult run_motion_restore_invoke(const Params &params, InteractionContex
 }
 
 Operator make_motion_set_key_operator() {
-    Operator op{"motion_set_key", {false, OperatorVisibility::Visible}};
+    Operator op{"motion_set_key", {AnswerShape::None, OperatorVisibility::Visible}};
     op.summary = "insert or replace one bone key at (--bone, --frame), leaving every other key untouched";
     op.params = {
         {"bone", true, "the bone name, matched the way MMD matches it", "", ParamType::Text},
@@ -262,7 +262,7 @@ Operator make_motion_set_key_operator() {
 }
 
 Operator make_motion_delete_key_operator() {
-    Operator op{"motion_delete_key", {false, OperatorVisibility::Visible}};
+    Operator op{"motion_delete_key", {AnswerShape::None, OperatorVisibility::Visible}};
     op.summary = "delete one bone key at (--bone, --frame), leaving every other key untouched";
     op.params = {
         {"bone", true, "the bone name, matched the way MMD matches it", "", ParamType::Text},
@@ -401,7 +401,7 @@ OperatorResult run_morph_restore_invoke(const Params &params, InteractionContext
 }
 
 Operator make_motion_set_morph_key_operator() {
-    Operator op{kMorphSetKeyOperatorName, {false, OperatorVisibility::Visible}};
+    Operator op{kMorphSetKeyOperatorName, {AnswerShape::None, OperatorVisibility::Visible}};
     op.summary = "insert or replace one morph key at (--morph, --frame), leaving every other key untouched";
     op.params = {
         {"morph", true,
@@ -423,7 +423,7 @@ Operator make_motion_set_morph_key_operator() {
 }
 
 Operator make_motion_restore_morph_record_operator() {
-    Operator op{kMorphRestoreRecordOperatorName, {false, OperatorVisibility::Visible}};
+    Operator op{kMorphRestoreRecordOperatorName, {AnswerShape::None, OperatorVisibility::Visible}};
     op.summary = "put one recorded morph key back exactly as it was recorded";
     op.params = {
         {"morph", true, "the morph name; it must agree with the recorded key, otherwise the restore is refused", "",
@@ -442,7 +442,7 @@ Operator make_motion_restore_morph_record_operator() {
 }
 
 Operator make_motion_restore_record_operator() {
-    Operator op{kMotionRestoreRecordOperatorName, {false, OperatorVisibility::Visible}};
+    Operator op{kMotionRestoreRecordOperatorName, {AnswerShape::None, OperatorVisibility::Visible}};
     op.summary = "put one recorded bone key back exactly as it was recorded";
     op.params = {
         {"bone", true, "the bone name; it must agree with the recorded key, otherwise the restore is refused", "",

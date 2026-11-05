@@ -13,6 +13,7 @@
 #include "io/nanoem_support.h"
 #include "session/content_digest.h"
 #include "session/session_decls.h"
+#include "session/session_state_json.h"
 #include "operators/progress.h"
 #include "operators/registry.h"
 #include "report/digest.h"
@@ -35,6 +36,11 @@ using namespace mmdm::session::app_session_detail;
 
 namespace mmdm {
 namespace session {
+
+OperatorAnswer state_answer(const AppSession &session, const std::string &surface) {
+    const std::shared_ptr<const AppState> state = std::make_shared<const AppState>(session.state());
+    return OperatorAnswer::of_state(state, session_state_json(*state, surface));
+}
 
 AppPhysics AppSession::physics() {
     AppPhysics evidence;

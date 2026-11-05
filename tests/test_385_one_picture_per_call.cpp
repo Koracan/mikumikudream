@@ -119,7 +119,7 @@ Picture g_the_first_reader;
 Picture g_the_second_reader;
 
 mmdm::Operator the_two_reader_probe() {
-    mmdm::Operator op{"picture_probe", {false, mmdm::OperatorVisibility::Visible}};
+    mmdm::Operator op{"picture_probe", {mmdm::AnswerShape::None, mmdm::OperatorVisibility::Visible}};
     op.summary = "acceptance instrument: one call whose two readers ask for the picture";
     op.set_does([](const mmdm::Params &, mmdm::InteractionContext &context) -> mmdm::OperatorResult {
         mmdm::OperatorResult result;

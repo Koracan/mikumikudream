@@ -102,7 +102,7 @@ void append_operators(std::string &out) {
         out += "      \"summary\": " + quoted(op->summary) + ",\n";
         out += "      \"visible\": " + boolean(op->declaration.visibility == OperatorVisibility::Visible) + ",\n";
         out += "      \"readonly\": " + boolean(op->readonly()) + ",\n";
-        out += "      \"answer_carries_data\": " + boolean(op->declaration.answer_carries_data) + ",\n";
+        out += "      \"answer_carries_data\": " + boolean(op->declaration.answer_carries_data()) + ",\n";
         out += "      \"params\": ";
         append_params(out, *op);
         out += "\n    }";

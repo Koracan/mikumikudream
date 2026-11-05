@@ -51,6 +51,8 @@ struct SessionDecl {
     //   这是这一格的唯一来源：算子的可见性由 session_operator_list.cpp 读这一格装上，不另列名单。
     OperatorVisibility visibility = OperatorVisibility::Visible;
     SessionDeclImpl impl;
+    //   这一行在算子声明上的答案形状：Text 是这一行自己写下的文本，State 是会话状态那一个类型（文本由它序列化）。
+    AnswerShape answer_shape = AnswerShape::Text;
 };
 
 const std::vector<SessionDecl> &session_decls();
