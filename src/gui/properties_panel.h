@@ -18,7 +18,10 @@ class QWidget;
 namespace mmdm {
 
 namespace session {
-class AppSession;
+struct AppCameraFraming;
+struct AppMorphWeight;
+struct AppPose;
+struct AppState;
 }
 
 namespace gui {
@@ -44,7 +47,12 @@ class PropertiesPanel : public QObject {
     //  相机那一页的九格（八个数与透视那一格的一半：开关）：名字与闭集住在 eval 那一处声明里。
     static bool is_camera_component(const std::string &component);
 
-    void refresh(session::AppSession &session);
+    //  面板读的是会话交回来的那几份答案（状态、姿势、形态权重、相机取景），一份一份交进来；
+    //  它自己一格都不问会话。
+    void refresh(const session::AppState &state, const session::AppPose &pose, const session::AppMorphWeight &morph,
+                 const session::AppCameraFraming &framing);
+    //  上一份状态答案里选中的那一条形态：落笔那一条算子收的就是这个目标。
+    const std::string &selected_morph() const { return selected_morph_; }
 
     bool commit_field(const std::string &component, double value);
 
@@ -140,6 +148,7 @@ class PropertiesPanel : public QObject {
     QLabel *camera_label_ = nullptr;
     QCheckBox *camera_perspective_ = nullptr;
     std::string shown_morph_;
+    std::string selected_morph_;
     bool shown_camera_ = false;
     std::map<std::string, QDoubleSpinBox *> fields_;
     std::map<std::string, std::string> typed_;

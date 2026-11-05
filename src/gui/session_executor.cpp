@@ -4,6 +4,7 @@
 #include "gui/file_dialogs.h"
 #include "gui/i18n.h"
 #include "gui/interface_layer_operators.h"
+#include "gui/interface_reading_operators.h"
 #include "gui/screenshot.h"
 #include "gui/shell.h"
 #include "gui/usage_text.h"
@@ -23,6 +24,7 @@
 
 #include "io/json_writer.h"
 #include "session/session_state.h"
+#include "session/session_state_json.h"
 
 namespace mmdm {
 namespace gui {
@@ -497,35 +499,36 @@ bool the_row_is_checkable(const session::AppAction &row) {
            std::string(row.command) == "render_display" || std::string(row.command) == "attach_view";
 }
 
-bool the_row_is_checked(session::AppSession &session, const session::AppAction &row) {
+bool the_row_is_checked(const session::AppState &state, const SwitchCells &display, const session::AppAction &row) {
     const std::string command = row.command;
     if (command == "set_preview") {
         for (const session::AppActionArg &arg : row.args) {
             if (std::string(arg.name) == "name")
-                return session.preview_cell() == arg.value;
+                return state.preview == arg.value;
         }
         return false;
     }
     if (command == "switch_physics")
-        return session.physics().stepper;
+        return state.physics;
     if (command == "attach_view")
-        return session.view_attached();
+        return state.view_attached;
     if (command == "render_display") {
-        const cpu_render::DisplayOptions &display = session.display_options();
         for (const session::AppActionArg &arg : row.args) {
-            const std::string name = arg.name;
-            if (name == "gizmo")
-                return display.gizmo;
-            if (name == "grid")
-                return display.grid;
-            if (name == "axes")
-                return display.axes;
-            if (name == "overlay")
-                return session.overlay();
+            bool on = false;
+            if (display.the_cell(arg.name, &on))
+                return on;
         }
         return false;
     }
     return false;
+}
+
+bool the_row_is_checked(session::AppSession &session, const session::AppAction &row) {
+    const OperatorAnswer state_answer = session::state_answer(session, "mmdm_structure_tree");
+    const OperatorAnswer display_answer = the_display_switches_answer(session, "mmdm_structure_tree");
+    if (state_answer.state() == nullptr || display_answer.switches() == nullptr)
+        return false;
+    return the_row_is_checked(*state_answer.state(), *display_answer.switches(), row);
 }
 
 //  菜单项此刻能不能按：撤销 / 重做读的是撤销栈自己的两格（游标与深度），其余读它的落点还在不在。

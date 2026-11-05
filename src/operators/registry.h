@@ -73,8 +73,20 @@ struct OperatorOutput {
 };
 
 //  一条算子的答案形状：None = 这条答案没有数据那一半；Text = 那一半是这一条自己写下的文本；
-//  State 与 RowModel = 这两个类型的答案本身，文本只是它的一个读者。声明与答案读的是同一格。
-enum class AnswerShape { None, Text, State, RowModel };
+//  State / RowModel / Switches = 这三个类型的答案本身，文本只是它的一个读者。声明与答案读的是同一格。
+enum class AnswerShape { None, Text, State, RowModel, Switches };
+
+//  一条读数答的那几格开关：一格是写它的算子收的那个名字，值只分开关。读者按名字取，取不到就是这一份答案
+//  没有答那一格（不是答了"关"）。
+struct SwitchCells {
+    struct Cell {
+        std::string name;
+        bool on = false;
+    };
+    std::vector<Cell> cells;
+
+    bool the_cell(const std::string &name, bool *on) const;
+};
 
 //  一条读数交回的答案本身：一个形状，与那个形状的类型（Text 的答案仍然只有 data_json 那一份文本）。
 class OperatorAnswer {
@@ -82,28 +94,35 @@ class OperatorAnswer {
     OperatorAnswer() = default;
 
     static OperatorAnswer of_state(std::shared_ptr<const session::AppState> state, std::string text) {
-        return OperatorAnswer(AnswerShape::State, std::move(state), nullptr, std::move(text));
+        return OperatorAnswer(AnswerShape::State, std::move(state), nullptr, nullptr, std::move(text));
     }
     static OperatorAnswer of_row_model(std::shared_ptr<const session::RowModel> rows, std::string text) {
-        return OperatorAnswer(AnswerShape::RowModel, nullptr, std::move(rows), std::move(text));
+        return OperatorAnswer(AnswerShape::RowModel, nullptr, std::move(rows), nullptr, std::move(text));
+    }
+    static OperatorAnswer of_switches(std::shared_ptr<const SwitchCells> switches, std::string text) {
+        return OperatorAnswer(AnswerShape::Switches, nullptr, nullptr, std::move(switches), std::move(text));
     }
 
     AnswerShape shape() const { return shape_; }
     //  取法：形状对不上就是空的，调用方按"拿不到"拒绝，不必再解析文本。
     const session::AppState *state() const { return state_.get(); }
     const session::RowModel *row_model() const { return rows_.get(); }
+    const SwitchCells *switches() const { return switches_.get(); }
     //  这条答案的文本读者（data_json 由口在返回前写成它）；没有类型时是空的。
     const std::string &text() const { return text_; }
     bool typed() const { return shape_ != AnswerShape::None; }
 
   private:
     OperatorAnswer(AnswerShape the_shape, std::shared_ptr<const session::AppState> state,
-                   std::shared_ptr<const session::RowModel> rows, std::string text)
-        : shape_(the_shape), state_(std::move(state)), rows_(std::move(rows)), text_(std::move(text)) {}
+                   std::shared_ptr<const session::RowModel> rows, std::shared_ptr<const SwitchCells> switches,
+                   std::string text)
+        : shape_(the_shape), state_(std::move(state)), rows_(std::move(rows)), switches_(std::move(switches)),
+          text_(std::move(text)) {}
 
     AnswerShape shape_ = AnswerShape::None;
     std::shared_ptr<const session::AppState> state_;
     std::shared_ptr<const session::RowModel> rows_;
+    std::shared_ptr<const SwitchCells> switches_;
     std::string text_;
 };
 

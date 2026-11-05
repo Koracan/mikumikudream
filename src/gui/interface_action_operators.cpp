@@ -87,7 +87,7 @@ OperatorResult run_the_close_window(MainWindow &window, const std::string &name)
 //  它落到的那一帧上。播放那条算子与常驻拍那一条走的是这一处。
 bool the_playback_walks_a_beat(MainWindow &window, TimeView &time_view) {
     const session::TimelineFrameSample *sample = window.session().the_playback_walks_a_beat();
-    time_view.the_beat_landed(sample);
+    time_view.the_beat_landed(sample, window.session().playing());
     return sample != nullptr;
 }
 

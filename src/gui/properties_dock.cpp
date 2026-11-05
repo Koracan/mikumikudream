@@ -17,11 +17,10 @@ namespace {
 //   面板里一格数落笔 / 预览时交给哪条算子：形态那一格是它自己的算子（edit_morph，主语是选中的形态），
 //   相机那一页是 edit_camera（主语是场景相机这一帧的取景），骨那七格是 edit_pose。三条都由这一处派发，
 //   面板只报"哪一格、什么数"，而它报的那个数已经是数据层的语言。
-mmdm::Params the_field_params(const session::AppState &state, const std::string &component, double value,
-                              bool preview) {
+mmdm::Params the_field_params(const std::string &morph, const std::string &component, double value, bool preview) {
     mmdm::Params params;
     if (component == PropertiesPanel::morph_field_component()) {
-        params["morph"] = state.selected_morph;
+        params["morph"] = morph;
         params["weight"] = parameter_number_text(value);
         params["phase"] = preview ? "preview" : "commit";
         return params;
@@ -60,7 +59,7 @@ void MainWindow::build_the_properties_dock() {
     properties_.reset(new PropertiesPanel(body));
 
     const auto land_the_field = [this](const std::string &component, double value, bool preview, std::string *problem) {
-        mmdm::Params params = the_field_params(session_.state(), component, value, preview);
+        mmdm::Params params = the_field_params(properties_->selected_morph(), component, value, preview);
         const session::AppOutcome &outcome =
             run_the_session_operator(the_field_operator(component), params, std::string("mmdm_properties_body"));
         if (!outcome.ok) {

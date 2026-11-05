@@ -1,6 +1,8 @@
 #pragma once
 
 #include "gui/selection_paint.h"
+#include "session/app_state.h"
+#include "session/project_layer.h"
 #include "session/row_model.h"
 #include "session/timeline.h"
 
@@ -19,10 +21,6 @@ class QScrollBar;
 class QToolButton;
 
 namespace mmdm {
-
-namespace session {
-class AppSession;
-}
 
 namespace gui {
 
@@ -163,11 +161,13 @@ class TimeView : public QWidget {
     static constexpr int kMaxPxPerFrame = 48;
 
     //   seek=false：只让游标那一格跟上，不把世界推到这一帧（推世界是装配的事，不是控件的事）。
+    //   rows = 行模型那条读数的答案，rows_version = 它读的是哪一版（版号没动就不重抄一遍行）。
     //   model = 这一扇面板跟的那一个模型（行身份里的号）：行模型只渲染它那一支行。
     //   generation = 这扇窗口的会话那一格（AppSession::session_generation()）：面板记下它挂的是哪一份，
     //   会话换了一份（装载 / 打开工程 / 新建工程）它就跟着换；同一份会话上 refresh 只是跟上，不重挂。
-    void attach_session(session::AppSession *owner, session::TimelineSession *session, int start_frame, int end_frame,
-                        int initial_frame, bool seek, long long generation, int model = 0);
+    void attach_session(session::TimelineSession *session, const session::RowModel &rows, long long rows_version,
+                        int start_frame, int end_frame, int initial_frame, bool seek, long long generation,
+                        int model = 0);
     void show_frame(int frame);
     //   已经挂在这一份会话上时，"游标跟上"只是移游标：重挂会再走一次 set_range 与窗口那一侧的挂接，那不是移游标。
     bool attached_to(const session::TimelineSession *session, long long generation) const {
@@ -175,7 +175,8 @@ class TimeView : public QWidget {
     }
     //   面板手里这一格代数是不是这一代（也许是别人挂进来的那一份会话，例如探针自己的）：是的话窗口不抢。
     bool holds_generation(long long generation) const { return attached_generation_ == generation; }
-    void refresh(session::AppSession &session);
+    //  刷新读的是会话交回来的答案：状态那一份、行模型那一份与播放那一格。它自己不向会话要一格。
+    void refresh(const session::AppState &state, const session::RowModel &rows, bool playing);
     void retranslate();
 
     void set_range(int start_frame, int end_frame);
@@ -191,14 +192,15 @@ class TimeView : public QWidget {
 
     void set_frame(int frame);
     int frame() const { return frame_; }
-    //   播放这一格住在会话里（挂着会话时读的是会话那一格）；手里没有 AppSession 的探针读控件自己那一格。
-    bool playing() const;
-    //   控件自己那一格，只给手里没有 AppSession 的那个宿主（探针）用。
+    //   播放这一格：播放那条读数（写它的是 play_pause）交回来的那一格，控件只持着它。
+    bool playing() const { return playing_; }
+    //   探针那一跑自己开合它（它手里没有会话，也没有播放那条算子）。
     void set_playing(bool playing);
     //   探针那一跑自己走一拍（它挂的是自己的一份时间线）：产品那一跑走一拍的是那条算子。
     void tick();
-    //   走一拍那一步落在会话上之后（或者这一拍没有帧可走）控件跟着落到那一格上：走棋的那一处只有会话。
-    void the_beat_landed(const session::TimelineFrameSample *sample);
+    //   走一拍那一步落在会话上之后（或者这一拍没有帧可走）控件跟着落到那一格上，播放那一格一起交进来：
+    //   走棋的那一处只有会话。
+    void the_beat_landed(const session::TimelineFrameSample *sample, bool playing);
 
     //   窗口私有的那三格。它们是纯呈现：不进撤销栈、不进工程文件、也不进会话账。
     struct Display {
@@ -245,7 +247,6 @@ class TimeView : public QWidget {
         std::string cache;
         std::string identity;
         std::string edit_identity;
-        long long edit_records = 0;
         bool has_session = false;
         std::string error;
         std::string frame_text_error;
@@ -321,7 +322,9 @@ class TimeView : public QWidget {
         Scrollbar hscroll;
         Scrollbar vscroll;
     };
-    LiveReading live_reading(session::AppSession &session) const;
+    //  这一条读数只读控件与交进来的那几份答案（状态、行模型、选中的键、播放），它自己不问会话。
+    LiveReading live_reading(const session::AppState &state, const session::RowModel &rows,
+                             const session::AppSelectedKey &key, bool playing) const;
 
   protected:
     void resizeEvent(QResizeEvent *event) override;
@@ -329,16 +332,15 @@ class TimeView : public QWidget {
   private:
     void apply_frame(int frame, bool sync_text);
     void refresh_labels();
-    //   行模型只在会话手里那一格的版号（会话、模型号、那一份模型自己的编辑版本）动过时才抄一遍；
-    //   可见行只在行模型或选中的那几行动过时重算。两者真的变了才让 rows_revision_ 长一格，格子按它决定要不要重建。
-    void rebuild_rows(session::AppSession *owner, int model, bool selection_moved);
+    //   行模型只在版号（这一份答案自己那一版）或模型号动过时才抄一遍；可见行只在行模型或选中的那几行动过时
+    //   重算。两者真的变了才让 rows_revision_ 长一格，格子按它决定要不要重建。
+    void set_rows(const session::RowModel &rows, long long version, int model, bool selection_moved);
     //   行序不变、只换可见的那几行：三档过滤走它，不重新拼行模型。
     void choose_visible_rows();
     void sync_filter_buttons();
     void sync_view();
     void sync_scrollbars();
     void follow_the_cursor();
-    void sync_range_from_session();
     void land_a_frame(int frame);
     void land_the_beat(const session::TimelineFrameSample &sample);
     int clamp_scroll_frame(int frame) const;
@@ -353,19 +355,13 @@ class TimeView : public QWidget {
     QLabel *data_label_ = nullptr;
     QScrollBar *hscroll_ = nullptr;
     QScrollBar *vscroll_ = nullptr;
-    session::AppSession *owner_ = nullptr;
     session::TimelineSession *session_ = nullptr;
     std::vector<session::Row> rows_;
     std::vector<int> visible_;
-    //   造出 rows_ 的那三个来源与它那一版：来源没动就不重拼行模型，格子按 rows_revision_ 决定重不重建。
+    //   造出 rows_ 的那一份答案与它那一版：版号没换就不把手里的行再抄一遍，格子按 rows_revision_ 决定重不重建。
     long long rows_revision_ = 0;
-    session::TimelineSession *rows_session_ = nullptr;
     int rows_model_ = -1;
-    //   会话手里那一份行模型是第几版（命中不换号）：版号没换就不把手里的行再抄一遍。
-    //   挂着的那一份没有 AppSession（探针把自己的会话挂上来）时，版号就是它自己的编辑版本。
-    bool rows_owned_ = false;
     long long rows_version_ = -1;
-    long long rows_edit_version_ = -1;
     //   结构视图选中的那几行（没有选中任何骨时是模型行）：行过滤的前两档都读它。
     std::vector<std::string> selected_rows_;
     //   会话里整组选中的那几根（画成选中的行就是它们）与其中当家那一根。

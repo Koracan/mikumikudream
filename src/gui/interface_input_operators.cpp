@@ -552,7 +552,9 @@ OperatorResult run_the_time_cell(MainWindow &window, const Params &values, const
     (void)param_integer(values, name, "frame", &frame);
     const TimeView::CellClick click = view->click_cell(row, frame);
     if (click == TimeView::CellClick::Unknown) {
-        const TimeView::LiveReading reading = view->live_reading(window.session());
+        session::AppSession &session = window.session();
+        const TimeView::LiveReading reading =
+            view->live_reading(session.state(), session.the_row_model(), session.selected_key(), session.playing());
         return the_refusal(
             window,
             window.session().note_refusal("time_cell", "mmdm_time_view",

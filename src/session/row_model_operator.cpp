@@ -3,6 +3,7 @@
 #include "operators/interaction_context.h"
 #include "operators/registry.h"
 #include "session/app_session.h"
+#include "session/operator_list.h"
 
 #include <memory>
 #include <string>
@@ -13,30 +14,34 @@ namespace {
 
 const char *const kRowModelOperatorName = "row_model";
 
+OperatorAnswer the_row_model_answer_of(const RowModel &model) {
+    const std::shared_ptr<const session::RowModel> held = std::make_shared<const session::RowModel>(model);
+    return OperatorAnswer::of_row_model(held, session::row_model_json(*held));
+}
+
 OperatorResult run_the_row_model(const Params &params, ReadingContext &ctx) {
     (void)params;
     const session::AppSession &session = static_cast<const session::AppSession &>(ctx.session);
     //  同一次会话里这一问与两块视图那一问是同一个键：第二次问命中会话手里那一份，不再拼一遍。
-    const std::shared_ptr<const session::RowModel> model =
-        ctx.scene_read != nullptr ? std::make_shared<const session::RowModel>(session.the_row_model())
-                                  : std::make_shared<const session::RowModel>();
     OperatorResult out;
     out.ok = true;
-    out.answer = OperatorAnswer::of_row_model(model, session::row_model_json(*model));
-    out.log.assign(1,
-                   log_line(LogLevel::Ok,
-                            std::string(kRowModelOperatorName) + ": " + std::to_string(model->rows.size()) +
-                                " row(s) over " + std::to_string(model->roots.size()) + " root row(s) (" +
-                                std::to_string(model->groups) + " group(s), " + std::to_string(model->bone_rows) +
-                                " bone(s), " + std::to_string(model->morph_rows) + " morph(s), " +
-                                std::to_string(model->camera_rows) + " camera row, " + std::to_string(model->ik_rows) +
-                                " ik row(s), " + std::to_string(model->controller_rows) +
-                                " controller row(s)); every morph row says whether a weight on it changes"
-                                " the picture; this is a reading: not one accounting line was written"));
+    out.answer = ctx.scene_read != nullptr ? row_model_answer(session) : the_row_model_answer_of(RowModel{});
+    const RowModel &model = *out.answer.row_model();
+    out.log.assign(1, log_line(LogLevel::Ok,
+                               std::string(kRowModelOperatorName) + ": " + std::to_string(model.rows.size()) +
+                                   " row(s) over " + std::to_string(model.roots.size()) + " root row(s) (" +
+                                   std::to_string(model.groups) + " group(s), " + std::to_string(model.bone_rows) +
+                                   " bone(s), " + std::to_string(model.morph_rows) + " morph(s), " +
+                                   std::to_string(model.camera_rows) + " camera row, " + std::to_string(model.ik_rows) +
+                                   " ik row(s), " + std::to_string(model.controller_rows) +
+                                   " controller row(s)); every morph row says whether a weight on it changes"
+                                   " the picture; this is a reading: not one accounting line was written"));
     return out;
 }
 
 }
+
+OperatorAnswer row_model_answer(const AppSession &session) { return the_row_model_answer_of(session.the_row_model()); }
 
 Operator make_row_model_operator() {
     Operator op{kRowModelOperatorName, {AnswerShape::RowModel, OperatorVisibility::Visible}};

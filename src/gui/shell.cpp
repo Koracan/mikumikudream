@@ -4,6 +4,7 @@
 #include "gui/i18n.h"
 #include "gui/interface_input_operators.h"
 #include "gui/interface_layer_operators.h"
+#include "gui/interface_reading_operators.h"
 #include "gui/interface_viewport_input_operators.h"
 #include "gui/parameter_text.h"
 #include "gui/keymap.h"
@@ -246,6 +247,8 @@ Check check_key_widget(const QMainWindow &window, const KeyWidget &key) {
 }
 
 }
+
+const char *const kTheWindowSurface = "mmdm_main_window";
 
 const QVector<KeyWidget> &key_widgets() {
     static const QVector<KeyWidget> keys = {
@@ -514,7 +517,9 @@ MainWindow::~MainWindow() {
 }
 
 void MainWindow::retranslate_ui() {
-    the_title_follows_the_save_point();
+    const OperatorAnswer state_answer = session::state_answer(session_, kTheWindowSurface);
+    if (state_answer.state() != nullptr)
+        the_title_follows_the_save_point(*state_answer.state());
     if (QMenuBar *bar = menuBar(); bar != nullptr) {
         for (QAction *menu_action : bar->actions()) {
             if (QMenu *menu = menu_action->menu(); menu != nullptr) {
@@ -554,7 +559,11 @@ void MainWindow::retranslate_ui() {
         progress_cancel_->setText(i18n::tr("export.cancel"));
         progress_cancel_->setToolTip(i18n::tr("export.cancel_tooltip"));
     }
-    refresh_panels();
+    const session::RowModel *rows = the_row_model_answer();
+    if (state_answer.state() == nullptr || rows == nullptr)
+        return;
+    const bool the_time_view_is_this_windows = attach_the_time_view(false, *state_answer.state());
+    refresh_panels(*state_answer.state(), *rows, the_playback_running(), the_time_view_is_this_windows);
 }
 
 void MainWindow::build_menus() {
@@ -594,7 +603,7 @@ void MainWindow::build_menus() {
         toggle->setObjectName(QString::fromUtf8("mmdm_action_view_console"));
         toggle->setStatusTip(i18n::tr("view.console_tip"));
         toggle->setCheckable(true);
-        //   会话记着这一格，窗口在 apply_view_flags 里照着它显隐；勾选态照旧从活控件读回来。
+        //   会话记着这一格，窗口在 apply_view_flags 里照着它显隐，勾选态读的是同一份面板开关答案。
         //   这一行也是翻面：读会话那一格、取反之后交给只说目标的算子（与动作表里那三行同一处翻法）。
         QObject::connect(toggle, &QAction::triggered, this, [this](bool) {
             const std::string panel = app_panel_name(session::AppPanel::Console);
@@ -603,28 +612,28 @@ void MainWindow::build_menus() {
             params["on"] = mmdm::gui::the_switched_panel(session_, panel);
             this->run_the_session_operator("switch_panel", params);
         });
-        if (console_ != nullptr && console_->dock() != nullptr) {
-            QObject::connect(console_->dock(), &QDockWidget::visibilityChanged, this,
-                             [this](bool) { this->sync_menu_states(); });
-        }
         action_console_ = toggle;
     }
-    sync_menu_states();
+    const OperatorAnswer state_answer = session::state_answer(session_, kTheWindowSurface);
+    const OperatorAnswer display_answer = the_display_switches_answer(session_, kTheWindowSurface);
+    const OperatorAnswer panel_answer = the_panel_switches_answer(session_, kTheWindowSurface);
+    if (state_answer.state() != nullptr && display_answer.switches() != nullptr && panel_answer.switches() != nullptr)
+        sync_menu_states(*state_answer.state(), *display_answer.switches(), *panel_answer.switches());
 }
 
-void MainWindow::sync_menu_states() {
-    const session::AppState state = session_.state();
+void MainWindow::sync_menu_states(const session::AppState &state, const SwitchCells &display,
+                                  const SwitchCells &panels) {
     for (const session::AppAction &spec : session::app_actions()) {
         QAction *action = findChild<QAction *>(QString::fromUtf8(spec.name));
         if (action == nullptr)
             continue;
         if (the_row_is_checkable(spec))
-            action->setChecked(the_row_is_checked(session_, spec));
+            action->setChecked(the_row_is_checked(state, display, spec));
         action->setEnabled(the_row_can_act(state, spec));
     }
-    if (action_console_ != nullptr) {
-        action_console_->setChecked(console_ != nullptr && console_->visible());
-    }
+    bool console = false;
+    if (action_console_ != nullptr && panels.the_cell(app_panel_name(session::AppPanel::Console), &console))
+        action_console_->setChecked(console);
 }
 
 void MainWindow::run_named_action(const QString &name) {
@@ -1023,47 +1032,12 @@ void MainWindow::place_the_default_divider() {
     central_splitter_->setSizes({total - lower, lower});
 }
 
-namespace {
-
-//  状态行只说这几格（撤销深度、撤销游标、物理开合、预览模式、候选姿态数）：名单之外的格仍然在会话状态那一份里，
-//  只是不印在这一行。名单按格名写，所以它是"这一行印什么"的唯一一份声明。
-const char *const kStatusLineCells[] = {"undo_depth", "undo_cursor", "physics", "preview", "candidate_poses"};
-
-std::string the_cells_the_status_line_says(const std::string &state_text) {
-    std::string text;
-    std::string field;
-    bool quoted = false;
-    const auto keep = [&text](const std::string &one) {
-        const std::string::size_type equals = one.find('=');
-        if (equals == std::string::npos)
-            return;
-        const std::string name = one.substr(0, equals);
-        for (const char *known : kStatusLineCells) {
-            if (name == known) {
-                if (!text.empty())
-                    text += " ";
-                text += one;
-                return;
-            }
-        }
-    };
-    for (const char character : state_text) {
-        if (character == '\'')
-            quoted = !quoted;
-        if (character == ' ' && !quoted) {
-            keep(field);
-            field.clear();
-            continue;
-        }
-        field.push_back(character);
-    }
-    keep(field);
-    return text;
+std::string MainWindow::the_status_cells_text(const session::AppState &state) const {
+    return "undo_depth=" + std::to_string(state.undo_depth) + " undo_cursor=" + std::to_string(state.undo_cursor) +
+           " physics=" + (state.physics ? "on" : "off") +
+           " preview=" + (state.preview.empty() ? std::string("-") : state.preview) +
+           " candidate_poses=" + std::to_string(state.candidate_poses);
 }
-
-} // namespace
-
-std::string MainWindow::the_status_cells_text() const { return the_cells_the_status_line_says(session_.state_text()); }
 
 std::string MainWindow::the_help_status_suffix(const session::AppOutcome &outcome) const {
     if (outcome.help_payload.empty())
@@ -1072,7 +1046,7 @@ std::string MainWindow::the_help_status_suffix(const session::AppOutcome &outcom
            one_line(outcome.help_payload);
 }
 
-void MainWindow::write_the_session_status_line() {
+void MainWindow::write_the_session_status_line(const session::AppState &state) {
     if (status_ == nullptr)
         return;
     //  这一格的两句话：这一条判词落了没有 — 落了失败的就是"failed: 那句话"，否则说的是"会话现在是什么样"
@@ -1081,19 +1055,19 @@ void MainWindow::write_the_session_status_line() {
     //  还没有任何一条判词（这一扇窗口刚起来）时说的是"会话现在是什么样"，与失败无关。
     const bool it_failed = carried.status == "refused" || carried.status == "cancelled";
     const std::string text =
-        it_failed ? "failed: " + carried.message : "session:" + the_status_cells_text() + status_help_suffix_;
+        it_failed ? "failed: " + carried.message : "session:" + the_status_cells_text(state) + status_help_suffix_;
     status_->showMessage(QString::fromUtf8(text.c_str()));
 }
 
-QString MainWindow::the_window_title() const {
+QString MainWindow::the_window_title(const session::AppState &state) const {
     QString title = i18n::tr("window.title");
-    if (session_.state().dirty)
+    if (state.dirty)
         title += QString::fromUtf8(" *");
     return title;
 }
 
-void MainWindow::the_title_follows_the_save_point() {
-    const QString title = the_window_title();
+void MainWindow::the_title_follows_the_save_point(const session::AppState &state) {
+    const QString title = the_window_title(state);
     if (title == window_title_)
         return;
     window_title_ = title;
@@ -1225,21 +1199,30 @@ MainWindow::ExportProgressFeedback MainWindow::export_progress_feedback() const 
     return report;
 }
 
-void MainWindow::apply_view_flags(const session::AppViewFlags &flags) {
+void MainWindow::apply_view_flags(const SwitchCells &panels) {
+    bool viewport = false;
+    bool timeline = false;
+    bool the_panels = false;
+    bool console = false;
+    if (!panels.the_cell(session::app_panel_name(session::AppPanel::Viewport), &viewport) ||
+        !panels.the_cell(session::app_panel_name(session::AppPanel::Timeline), &timeline) ||
+        !panels.the_cell(session::app_panel_name(session::AppPanel::Panels), &the_panels) ||
+        !panels.the_cell(session::app_panel_name(session::AppPanel::Console), &console))
+        return;
     if (viewport_ != nullptr)
-        viewport_->setVisible(flags.viewport);
+        viewport_->setVisible(viewport);
     if (time_view_ != nullptr)
-        time_view_->setVisible(flags.timeline);
+        time_view_->setVisible(timeline);
     if (dock_structure_ != nullptr)
-        dock_structure_->setVisible(flags.panels);
+        dock_structure_->setVisible(the_panels);
     if (dock_properties_ != nullptr)
-        dock_properties_->setVisible(flags.panels);
+        dock_properties_->setVisible(the_panels);
     if (console_ != nullptr) {
-        console_->set_visible(flags.console);
+        console_->set_visible(console);
         //  面板开合的这一刻把键盘接到一处确定的地方：打开控制台接到它的输入行，关掉它还给视口。
         //  只在开合那一下做（不是每次结论），否则用户正打字的那个控件会被一次重画抢走焦点。
-        if (flags.console != console_was_visible_) {
-            if (flags.console && console_->dock() != nullptr) {
+        if (console != console_was_visible_) {
+            if (console && console_->dock() != nullptr) {
                 if (QLineEdit *input =
                         console_->dock()->findChild<QLineEdit *>(QString::fromUtf8("mmdm_console_input")))
                     input->setFocus(Qt::OtherFocusReason);
@@ -1247,17 +1230,20 @@ void MainWindow::apply_view_flags(const session::AppViewFlags &flags) {
                 viewport_->setFocus(Qt::OtherFocusReason);
             }
         }
-        console_was_visible_ = flags.console;
+        console_was_visible_ = console;
     }
 }
 
-void MainWindow::refresh_panels() {
-    if (properties_ != nullptr)
-        properties_->refresh(session_);
+void MainWindow::refresh_panels(const session::AppState &state, const session::RowModel &rows, bool playing,
+                                bool the_time_view_is_this_windows) {
+    if (properties_ != nullptr) {
+        //   姿势读的是已经算好的那一份：刷新控件不推世界（选中姿势那一条会把世界推到这一帧）。
+        properties_->refresh(state, session_.pose_if_computed(), session_.morph_weight(), session_.camera_framing());
+    }
     if (structure_ != nullptr)
         structure_->refresh(session_);
-    if (time_view_ != nullptr)
-        time_view_->refresh(session_);
+    if (time_view_ != nullptr && the_time_view_is_this_windows)
+        time_view_->refresh(state, rows, playing);
 }
 
 QString i18n_tip_report(const QMainWindow &window, const QString &tag) {

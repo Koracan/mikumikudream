@@ -57,6 +57,9 @@ std::string the_switched_panel(const session::AppSession &session, const std::st
 std::string the_switched_physics(session::AppSession &session);
 
 bool the_row_is_checkable(const session::AppAction &row);
+//  勾选那一格读的是这一行点名的那一格开关：三格在会话状态里，显示开关那四格在显示开关那条读数里。
+bool the_row_is_checked(const session::AppState &state, const SwitchCells &display, const session::AppAction &row);
+//  右键菜单那一处还拿着会话（它那一半仍读结构视图的行）：它读的是同两份答案，判断只有上面那一处。
 bool the_row_is_checked(session::AppSession &session, const session::AppAction &row);
 bool the_row_can_act(const session::AppState &state, const session::AppAction &row);
 bool the_landing_is_there(const session::AppAction &row);

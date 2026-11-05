@@ -512,7 +512,9 @@ OperatorResult the_time_view(const Params &params, ReadingContext &ctx) {
                                             " from the skeleton), so there are no rows, no diamonds and no cursor line"
                                             " to read; nothing was read");
     }
-    const TimeView::LiveReading reading = view->live_reading(session);
+    const session::AppState state = session.state();
+    const TimeView::LiveReading reading =
+        view->live_reading(state, session.the_row_model(), session.selected_key(), session.playing());
     OperatorResult out;
     out.ok = true;
     out.data_json = time_view_reading_json(ctx.surface, reading);
@@ -530,55 +532,82 @@ OperatorResult the_time_view(const Params &params, ReadingContext &ctx) {
     return out;
 }
 
+std::string the_switches_json(const std::string &surface, const SwitchCells &cells) {
+    std::string out = std::string("{") + json::quote("surface") + ":" + json::quote(surface);
+    for (const SwitchCells::Cell &cell : cells.cells)
+        out += "," + json::quote(cell.name) + ":" + (cell.on ? "true" : "false");
+    return out + "}";
+}
+
+std::string switches_said(const SwitchCells &cells) {
+    std::string out;
+    for (const SwitchCells::Cell &cell : cells.cells)
+        out += (out.empty() ? "" : " ") + cell.name + "=" + (cell.on ? "on" : "off");
+    return out;
+}
+
+} // namespace
+
+OperatorAnswer the_display_switches_answer(const session::AppSession &session, const std::string &surface) {
+    const cpu_render::DisplayOptions &display = session.display_options();
+    SwitchCells cells;
+    cells.cells = {
+        {"gizmo", display.gizmo}, {"grid", display.grid}, {"axes", display.axes}, {"overlay", session.overlay()}};
+    const std::string text = the_switches_json(surface, cells);
+    return OperatorAnswer::of_switches(std::make_shared<const SwitchCells>(std::move(cells)), text);
+}
+
+OperatorAnswer the_panel_switches_answer(const session::AppSession &session, const std::string &surface) {
+    const session::AppViewFlags views = session.views();
+    SwitchCells cells;
+    cells.cells = {{session::app_panel_name(session::AppPanel::Viewport), views.viewport},
+                   {session::app_panel_name(session::AppPanel::Timeline), views.timeline},
+                   {session::app_panel_name(session::AppPanel::Panels), views.panels},
+                   {session::app_panel_name(session::AppPanel::Console), views.console}};
+    const std::string text = the_switches_json(surface, cells);
+    return OperatorAnswer::of_switches(std::make_shared<const SwitchCells>(std::move(cells)), text);
+}
+
+OperatorAnswer the_playback_answer(const session::AppSession &session, const std::string &surface) {
+    SwitchCells cells;
+    cells.cells = {{"playing", session.playing()}};
+    const std::string text = the_switches_json(surface, cells);
+    return OperatorAnswer::of_switches(std::make_shared<const SwitchCells>(std::move(cells)), text);
+}
+
+namespace {
+
 //  这三格读的都是会话自己那一格：写它们的算子（render_display、switch_panel、play_pause）写的就是这一格，
 //  窗口手上没有第二份可读的镜像。
 OperatorResult the_display_switches(const Params &params, ReadingContext &ctx) {
     (void)params;
-    const session::AppSession &session = the_session_of(ctx);
-    const cpu_render::DisplayOptions &display = session.display_options();
-    const bool overlay = session.overlay();
     OperatorResult out;
     out.ok = true;
-    out.data_json =
-        std::string("{\"surface\":") + json::quote(ctx.surface) + ",\"gizmo\":" + (display.gizmo ? "true" : "false") +
-        ",\"grid\":" + (display.grid ? "true" : "false") + ",\"axes\":" + (display.axes ? "true" : "false") +
-        ",\"overlay\":" + (overlay ? "true" : "false") + "}";
-    out.log.assign(1, log_line(LogLevel::Ok,
-                               std::string(kDisplaySwitchesOperatorName) + ": gizmo=" + (display.gizmo ? "on" : "off") +
-                                   " grid=" + (display.grid ? "on" : "off") + " axes=" + (display.axes ? "on" : "off") +
-                                   " overlay=" + (overlay ? "on" : "off") +
-                                   "; this is a reading: not one accounting line was written"));
+    out.answer = the_display_switches_answer(the_session_of(ctx), ctx.surface);
+    out.log.assign(1, log_line(LogLevel::Ok, std::string(kDisplaySwitchesOperatorName) + ": " +
+                                                 switches_said(*out.answer.switches()) +
+                                                 "; this is a reading: not one accounting line was written"));
     return out;
 }
 
 OperatorResult the_panel_switches(const Params &params, ReadingContext &ctx) {
     (void)params;
-    const session::AppSession &session = the_session_of(ctx);
-    const session::AppViewFlags views = session.views();
     OperatorResult out;
     out.ok = true;
-    out.data_json = std::string("{\"surface\":") + json::quote(ctx.surface) +
-                    ",\"viewport\":" + (views.viewport ? "true" : "false") +
-                    ",\"timeline\":" + (views.timeline ? "true" : "false") +
-                    ",\"panels\":" + (views.panels ? "true" : "false") +
-                    ",\"console\":" + (views.console ? "true" : "false") + "}";
-    out.log.assign(1, log_line(LogLevel::Ok, std::string(kPanelSwitchesOperatorName) +
-                                                 ": viewport=" + (views.viewport ? "on" : "off") +
-                                                 " timeline=" + (views.timeline ? "on" : "off") +
-                                                 " panels=" + (views.panels ? "on" : "off") +
-                                                 " console=" + (views.console ? "on" : "off") +
+    out.answer = the_panel_switches_answer(the_session_of(ctx), ctx.surface);
+    out.log.assign(1, log_line(LogLevel::Ok, std::string(kPanelSwitchesOperatorName) + ": " +
+                                                 switches_said(*out.answer.switches()) +
                                                  "; this is a reading: not one accounting line was written"));
     return out;
 }
 
 OperatorResult the_playback(const Params &params, ReadingContext &ctx) {
     (void)params;
-    const session::AppSession &session = the_session_of(ctx);
-    const bool playing = session.playing();
     OperatorResult out;
     out.ok = true;
-    out.data_json =
-        std::string("{\"surface\":") + json::quote(ctx.surface) + ",\"playing\":" + (playing ? "true" : "false") + "}";
+    out.answer = the_playback_answer(the_session_of(ctx), ctx.surface);
+    bool playing = false;
+    out.answer.switches()->the_cell("playing", &playing);
     out.log.assign(1, log_line(LogLevel::Ok, std::string(kPlaybackOperatorName) + ": the playback " +
                                                  (playing ? "runs" : "is stopped") +
                                                  "; this is a reading: not one accounting line was written"));
@@ -716,8 +745,9 @@ OperatorResult the_capability_table(const Params &params, ReadingContext &ctx) {
 }
 
 Operator make_the_reading(const char *name, const char *summary, std::vector<OperatorParam> params,
-                          std::function<OperatorResult(const Params &, ReadingContext &)> answer) {
-    Operator op{name, {AnswerShape::Text, OperatorVisibility::Internal}};
+                          std::function<OperatorResult(const Params &, ReadingContext &)> answer,
+                          AnswerShape shape = AnswerShape::Text) {
+    Operator op{name, {shape, OperatorVisibility::Internal}};
     op.summary = summary;
     op.params = std::move(params);
     op.set_reads(std::move(answer));
@@ -814,15 +844,15 @@ std::vector<Operator> interface_reading_operators() {
                          "the four display switches render_display writes, read back from the session's own cells:"
                          " whether the handles over the selected bone, the world grid, the three world axes and the"
                          " overlay layer are drawn",
-                         {}, &the_display_switches),
+                         {}, &the_display_switches, AnswerShape::Switches),
         make_the_reading(kPanelSwitchesOperatorName,
                          "the four panel switches switch_panel writes, read back from the session's own cells:"
                          " whether the viewport, the time view, the panels and the console are shown",
-                         {}, &the_panel_switches),
+                         {}, &the_panel_switches, AnswerShape::Switches),
         make_the_reading(kPlaybackOperatorName,
                          "the playback cell play_pause writes, read back from that same cell: whether the playback"
                          " is running",
-                         {}, &the_playback),
+                         {}, &the_playback, AnswerShape::Switches),
     };
 }
 

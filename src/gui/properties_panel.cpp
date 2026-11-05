@@ -652,9 +652,10 @@ bool PropertiesPanel::commit_field(const std::string &component, double value) {
     return true;
 }
 
-void PropertiesPanel::refresh(session::AppSession &session) {
+void PropertiesPanel::refresh(const session::AppState &state, const session::AppPose &pose,
+                              const session::AppMorphWeight &morph, const session::AppCameraFraming &framing) {
     refreshing_ = true;
-    const session::AppState state = session.state();
+    selected_morph_ = state.selected_morph;
     if (state_label_ != nullptr) {
         const QString selected = state.selected_bone >= 0 ? i18n::tr("prop.selected_bone")
                                                                 .arg(state.selected_bone)
@@ -678,8 +679,6 @@ void PropertiesPanel::refresh(session::AppSession &session) {
             QChar('\n') + i18n::tr("prop.state.bones").arg(bones_cell);
         state_label_->setText(text);
     }
-    //   这里走"只读已经算好的姿势"：刷新控件不许把世界推一帧（缝里那一步就是它）。
-    const session::AppPose pose = session.pose_if_computed();
     //   选中哪根骨不靠求值：会话自己那条读数就够，所以未算的那一帧里骨骼那几格照样跟上。
     const int next_frame = pose.frame >= 0 ? pose.frame : state.frame;
     if (state.selected_bone != shown_bone_ || next_frame != shown_frame_) {
@@ -692,7 +691,6 @@ void PropertiesPanel::refresh(session::AppSession &session) {
     shown_bone_name_ = state.selected_bone_name;
     shown_frame_ = next_frame;
     //   相机那一页：选中场景相机时它显示这一帧的取景（同一台相机装配与拾取读的那一台）。
-    const session::AppCameraFraming framing = session.camera_framing();
     shown_camera_ = framing.selected;
     if (camera_label_ != nullptr) {
         camera_label_->setText(
@@ -723,7 +721,6 @@ void PropertiesPanel::refresh(session::AppSession &session) {
         typed_[name] = number_text(value);
     }
     //   形态那一格：选中的是哪一条、它这一帧的权重是多少都由会话回答（与画面读的是同一份求值）。
-    const session::AppMorphWeight morph = session.morph_weight();
     const std::string morph_component = morph_field_component();
     if (morph.morph != shown_morph_) {
         //   换形态：这一格不再拿着上一条形态的候选，光标里的字也不再算一次编辑。
