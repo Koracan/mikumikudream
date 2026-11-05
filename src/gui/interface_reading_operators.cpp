@@ -529,7 +529,7 @@ OperatorResult the_time_view(const Params &params, ReadingContext &ctx) {
 
 //  一格"落地"由三件事说：那一条算子在注册表里、它有实现、而且它的声明里有会话那条路；它的触发在盘上真的有
 //  （菜单行在表里、窗口里真有那一项；输入算子在注册表里；窗口控件按 objectName 找得到），菜单行点下去落的还得
-//  正是这一格点名的算子。缺哪一样就点名哪一样，读的人不必自己去猜是哪一处断了。
+//  正是这一格点名的算子 —— 落在脚本上的那一行没有这个名字，它的落点由那一行的文件在不在说。缺哪一样就点名哪一样。
 struct CapabilityCellFacts {
     bool operator_present = false;
     bool operator_implemented = false;
@@ -569,9 +569,9 @@ CapabilityCellFacts the_facts_of_one_cell(const CapabilityRow &cell, const MainW
         const QString name = QString::fromUtf8(cell.trigger_name.c_str());
         const session::AppAction *row = session::find_app_action(cell.trigger_name);
         if (row != nullptr) {
-            facts.lands_on_known = true;
             facts.lands_on = row->command;
-            if (facts.lands_on != cell.operator_name)
+            facts.lands_on_known = row->landing == session::AppActionLanding::Operator;
+            if (facts.lands_on_known && facts.lands_on != cell.operator_name)
                 facts.missing.emplace_back("lands_elsewhere");
         } else if (session::find_panel_toggle(cell.trigger_name) == nullptr) {
             facts.missing.emplace_back("menu_row");

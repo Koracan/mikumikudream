@@ -717,8 +717,8 @@ def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_sourc
     # ---- ③ 工程文件 存 → 读 ----
     step, _state = fields(at["save"])
     note(step["ok"] == "1" and step["action"] == "mmdm_action_save_project"
-         and step["command"] == "save_project",
-         "(3) save the project (%s): ok=1 command=save_project" % step["op"],
+         and step["command"] == "python_scripts/save_project.py",
+         "(3) save the project (%s): ok=1 command=python_scripts/save_project.py" % step["op"],
          "(3) saving the project: ok=%s action=%s command=%s message=%s"
          % (step["ok"], step["action"] or "-", step["command"] or "-", step["message"]))
 

@@ -14,8 +14,10 @@
 一、表自己：格数不为零、每一格都有稳定名字 / 算子 / 触发 / 一句为什么、名字不重复，而且每一格都落地
     （读数说 landed == cells、not_landed 是空的）。
 二、两向对账：每一格点名的算子与每一条输入触发都在这一版窗口程序的机读出口里；每一格菜单触发的菜单项
-    在窗口自报的那张菜单表里，落的正是这一格点名的算子。
-三、真的点：每一个菜单格都经 trigger_action 点一次，答案里报出它跑的算子 —— 那一格点名的就是它。
+    在窗口自报的那张菜单表里，落的正是这一格点名的算子（落在脚本上的那一行除外：它落的是一个文件，
+    那个文件由菜单行指着，与这一格同名的算子不在落点上）。
+三、真的点：每一个落在算子上的菜单格都经 trigger_action 点一次，答案里报出它跑的算子 —— 那一格点名的
+    就是它。
 四、输入格真的接上了：每一条输入触发被叫一次，产品以自己的名字回话（缺哪个参数就点名哪个参数），
     不是"没有这条算子"。
 
@@ -247,6 +249,8 @@ class TheCapabilityTableLandsTest(unittest.TestCase):
         for row in rows:
             if row.get("trigger_kind") != MENU_ROW:
                 continue
+            if not row.get("lands_on_known"):
+                continue  # 落在脚本上的那一行：它落的是一个文件，没有一个与这一格同名的算子可比
             trigger = str(row.get("trigger") or "")
             if trigger not in live:
                 continue  # 面板开关那一族不在那张菜单表里（它是窗口自己的 QAction）；它的落地由下面那条点一次判
@@ -258,7 +262,8 @@ class TheCapabilityTableLandsTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_every_menu_cell_runs_the_operator_it_names(self):
-        rows = [row for row in (self.the_table().get("rows") or []) if row.get("trigger_kind") == MENU_ROW]
+        rows = [row for row in (self.the_table().get("rows") or [])
+                if row.get("trigger_kind") == MENU_ROW and row.get("lands_on_known")]
         steps = the_steps(self.proc.stdout)
         problems, ran = [], []
         for row in rows:

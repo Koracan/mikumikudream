@@ -339,6 +339,14 @@ PACKAGE_TEXT_FILES = (
     dict(path=I18N_CATALOG_REL, origin="repo:" + I18N_CATALOG_REL, component="app",
          why="the interface text catalog: tr() looks for it at <exe dir>/i18n/catalog.tsv, and the text of every language in the package lives in that one file"
              "(at run time the user region picks from it); without it every menu item in the window becomes a key -- worse than not shipping it."),
+) + (
+    #   The built-in scripts: a menu row points at one of them by that path under the data root, so the file
+    #   itself is the name and the documentation. Copied byte for byte -- a re-rendered copy would no longer
+    #   be the script this repository holds. A module that no menu row points at still gets its own line
+    #   here when another script imports it: the package carries the directory, not a menu.
+    dict(path="python_scripts/save_project.py",
+         origin="repo:src/python_scripts/save_project.py", component="app",
+         why="the built-in script behind the File menu's save row and the save branch of the close-the-window flow: it reads where the session already writes, asks for a path only when there is none, and then calls the save_project operator. Shipped byte for byte, in the directory the menu row names as a path under the data root."),
 ) + tuple(
     dict(path=readme_name(language), origin="generated:readme", component="app",
          why="the %s language copy of the README: the interface text is split per language and the reader picks the one for their region"
