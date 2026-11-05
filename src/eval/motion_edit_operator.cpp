@@ -120,7 +120,7 @@ std::string text_float(float value) {
 //   这一条借了会话写回编辑数据：它自己不落账，由会话记下这一次调用做了什么（一次调用一行账的唯一判词
 //   在窗口那一处调用点上数它）。
 void note_the_call(InteractionContext &ctx, const std::string &command, const OperatorResult &answer) {
-    ctx.session.note_what_this_call_did(command, answer);
+    ctx.writable_session.note_what_this_call_did(command, answer);
 }
 
 OperatorResult run_motion_edit_invoke_here(BoneKeyEditKind kind, const Params &params, InteractionContext &ctx) {

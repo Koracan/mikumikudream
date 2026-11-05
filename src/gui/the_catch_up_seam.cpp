@@ -1,6 +1,7 @@
 #include "gui/shell.h"
 
 #include "control/resident_beat.h"
+#include "gui/interface_layer_operators.h"
 #include "gui/interface_reading_operators.h"
 #include "gui/session_executor.h"
 #include "gui/time_view.h"
@@ -47,6 +48,9 @@ bool MainWindow::the_playback_running() const {
 }
 
 void MainWindow::note_the_call(const mmdm::OperatorCallEvent &the_call) {
+    //  具名 flush 泵的是画面那一侧：它不写控件，也不满"控件比会话旧了几条写调用"。
+    if (the_call.name == kFlushOperatorName)
+        return;
     //  这一次调用改过会话：控件还没读过它。数着，读控件的那几条才有话可说。
     if (the_call.status == mmdm::CallStatus::Ran && !the_call.readonly)
         ++writing_calls_since_the_refresh_;

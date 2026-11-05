@@ -70,7 +70,7 @@ std::string ik_takeover_flag_scope_error(const Params &params) {
 
 //   这一条借了会话写回一条控制器键：它自己不落账，由会话记下这一次调用做了什么。
 void note_the_call(InteractionContext &ctx, const std::string &command, const OperatorResult &answer) {
-    ctx.session.note_what_this_call_did(command, answer);
+    ctx.writable_session.note_what_this_call_did(command, answer);
 }
 
 bool has_key_at(const Motion &motion, const std::string &bone, FrameIndex frame) {

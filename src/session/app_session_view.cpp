@@ -108,7 +108,7 @@ void AppSession::hand_the_batch_in(ViewportScene batch) {
     has_handed_batch_ = true;
 }
 
-const AppViewport &AppSession::assemble_the_scene(ViewportSite site) {
+const AppViewport &AppSession::assemble_the_scene(ViewportSite site) const {
     AppViewport &held = cache().view;
     held = AppViewport();
     held.width = site.width;
@@ -162,7 +162,7 @@ const AppViewport &AppSession::assemble_the_view(ViewportSite site) {
     return cache().view;
 }
 
-const AppViewport &AppSession::the_view_of_this_call(ViewportSite site) {
+const AppViewport &AppSession::the_view_of_this_call(ViewportSite site) const {
     if (OperatorDoor::instance().the_one_of_this_call_is_taken())
         return cache().view;
     //   一条读数为了它的答案装的那一张不是控件手里那一张：它不改那一格记账 —— 改了，下一拍的闸就判

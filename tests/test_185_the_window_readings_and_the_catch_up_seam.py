@@ -7,10 +7,11 @@
 判六件事，六件都读产品自报的读数（机读出口 / 算子答案 / 控制端口的答案），不读 src/ 下的任何文本、
 不取时间、也不看这台机器当时有多忙：
 
-一、四条读数在出口里：Internal（不是承诺）、只要 invoke 那条路、要一个窗口、readonly=true，
-    参数面与票面一致（pixel_of 一个必填整数，其余三条一个参数都没有）。期望值写在这份文件里，
-    不是被测实现自己报的。
-二、"读数一行账都不写"：一台离屏窗口上，四条各调一次，会话账那一格不动，而且它们都不是被
+一、三条读数在出口里：Internal（不是承诺）、只要 invoke 那条路、要一个窗口、readonly=true，
+    参数面与票面一致（pixel_of 一个必填整数，其余两条一个参数都没有）。期望值写在这份文件里，
+    不是被测实现自己报的。flush 不在这一条里：它泵一拍、时间线因此往前走，所以它是带写那一半的算子
+    （票 13），它那一格 readonly 的读数在本文件的判读之外。
+二、"读数一行账都不写"：一台离屏窗口上，三条各调一次，会话账那一格不动，而且它们都不是被
     "一次调用一行账"那条判词拒的；viewport_ledger 在没有真窗口时具名拒绝，拒绝里说清为什么空账不是绿。
 三、"控件那一侧 vs 状态那一侧"写成两条算子答案的相等：一台真显示窗口上做完一串动作，逐格比
     widgets 那一侧与 state 那一侧；红时点名是哪一格不等。反证：把这一格控件那一侧的读数换成同一扇
@@ -55,13 +56,13 @@ from control_port_support import (  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t185-window-readings-and-the-catch-up-seam")
 
-#: 这一票落地的那四条读数，与它们的参数面（期望值：票面那张表，不是被测实现自己报的）。
+#: 这一票落地的读数，与它们的参数面（期望值：票面那张表，不是被测实现自己报的）。
 #: 每一行：(参数名, 类型, 必填, 闭集取值)；空元组 = 这条读数一个参数都没有。
+#: flush 不在这张表里：它推世界（票 13），所以它不再是只读的那一半。
 PARAMETER_TABLES = {
     "pixel_of": (("bone", "integer", True, []),),
     "viewport_ledger": (),
     "widgets": (),
-    "flush": (),
 }
 
 READINGS = tuple(sorted(PARAMETER_TABLES))
@@ -165,7 +166,7 @@ def the_operator_face():
 
 
 def the_offscreen_port():
-    """那一台离屏窗口的控制端口：四条读数在那里各调一次，读数是读，一行账都不写。"""
+    """那一台离屏窗口的控制端口：三条读数在那里各调一次，读数是读，一行账都不写。"""
     if "offscreen" not in _PORTS:
         _PORTS["offscreen"] = Port(label="t185-offscreen")
     return _PORTS["offscreen"]
@@ -176,9 +177,13 @@ def tearDownModule():
         _PORTS.pop(label).close()
 
 
-def declaration_problems(face, expected=None):
-    """四条读数对着票面那张表 -> [点名的行]（空 = 一致）。缺一条也点名。"""
+def declaration_problems(face, expected=None, readonly_names=None):
+    """这几条读数对着票面那张表 -> [点名的行]（空 = 一致）。缺一条也点名。
+
+    readonly_names = 其中哪几条还要把"只读"那一格判成真：票 13 把 flush 挪到带写那一半之后，
+    它不在这一格里。"""
     expected = PARAMETER_TABLES if expected is None else expected
+    readonly = tuple(sorted(expected)) if readonly_names is None else readonly_names
     problems = []
     if not face:
         return ["the operator face is EMPTY: every row below would be judged against nothing"]
@@ -191,7 +196,7 @@ def declaration_problems(face, expected=None):
             problems.append("%s: it reports visible=%r, and the four readings of this ticket are"
                             " Internal (a name with parameters and a sheet, but not a promise)"
                             % (name, entry.get("visible")))
-        if entry.get("readonly") is not True:
+        if name in readonly and entry.get("readonly") is not True:
             problems.append("%s: it reports readonly=%r, and this call hands back what is there and changes"
                             " nothing at all" % (name, entry.get("readonly")))
         problems += parameter_problems(name, entry.get("params"), expected[name])
@@ -561,6 +566,8 @@ class NoLineForAReadingTest(unittest.TestCase):
         for name in READINGS:
             params = {"bone": 0} if name == "pixel_of" else {}
             cls.answers[name] = asked(cls.port, name, **params)
+        #   flush 是带写那一半的算子（票 13），可它的答案照旧有数据那一半：这一条判的是形状，不是那一格声明。
+        cls.answers["flush"] = asked(cls.port, "flush")
 
     def test_a_reading_answers_a_data_half(self):
         for name in ("widgets", "flush", "pixel_of"):
@@ -1030,9 +1037,11 @@ class TheOneDoorToThePictureTest(unittest.TestCase):
 class TheTwoExceptionsStayOutOfReachTest(unittest.TestCase):
     """那两个例外只有一面能调：Internal（脚本可调），不是承诺给别的面的名字。"""
 
+    #   这一条判的是"这两条只有脚本能调"，不是"它们都不改会话"：flush 从那以后是带写那一半的算子
+    #   （票 13），refresh_widgets 仍旧一格都不碰会话。只读那一格因此只判后者。
     def test_they_are_internal_and_a_script_is_their_only_surface(self):
         face = the_operator_face()
-        problems = declaration_problems(face, {"flush": (), "refresh_widgets": ()})
+        problems = declaration_problems(face, {"flush": (), "refresh_widgets": ()}, ("refresh_widgets",))
         self.assertEqual(problems, [], "\n".join(problems))
         #   脚本可调那一半由本模块另外几条臂说着：它们在脚本里叫过这两条，而且拿到了答案。
         for name in THE_TWO_EXCEPTIONS:
@@ -1043,12 +1052,12 @@ class TheTwoExceptionsStayOutOfReachTest(unittest.TestCase):
 
     def test_a_promised_name_turns_that_criterion_red(self):
         face = the_operator_face()
-        control = declaration_problems(face, {"flush": (), "refresh_widgets": ()})
+        control = declaration_problems(face, {"flush": (), "refresh_widgets": ()}, ("refresh_widgets",))
         self.assertEqual(control, [], "the arm this counter-proof doctors is red to begin with: %s"
                          % "\n".join(control))
         promised = dict(face)
         promised["flush"] = dict(face["flush"], visible=True)
-        problems = declaration_problems(promised, {"flush": (), "refresh_widgets": ()})
+        problems = declaration_problems(promised, {"flush": (), "refresh_widgets": ()}, ("refresh_widgets",))
         self.assertTrue(problems, "a flush promised to every surface went green")
         named = "\n".join(problems)
         self.assertIn("flush", named, "the red has to name the operator: %s" % named[:900])

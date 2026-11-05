@@ -31,8 +31,13 @@ namespace mmdm {
 namespace gui {
 
 //  借条上那一份会话：界面层这组算子的实现从借条拿到它，口之外没有第二个地方把那个引用交出来。
-session::AppSession &the_session_of(const ReadingContext &ticket) {
-    return static_cast<session::AppSession &>(ticket.session);
+session::AppSession &the_session_of(InteractionContext &ticket) {
+    return static_cast<session::AppSession &>(ticket.writable_session);
+}
+
+//  只读借条交出的会话：读得出来，写不出去（它上面没有可写的那一份）。
+const session::AppSession &the_session_this_call_reads(const ReadingContext &ticket) {
+    return static_cast<const session::AppSession &>(ticket.session);
 }
 
 const char *const kPixelOfOperatorName = "pixel_of";
@@ -76,10 +81,11 @@ OperatorResult the_refusal(const std::string &surface, const std::string &why) {
 OperatorResult the_bone_pixel(const Params &params, ReadingContext &ctx) {
     OperatorResult out;
     MainWindow *window = the_shell_of(ctx);
-    session::AppSession &session = the_session_of(ctx);
     if (window == nullptr) {
         return the_refusal(ctx.surface, missing_window_reason(kPixelOfOperatorName));
     }
+    //  投影要会话把世界推到这一帧并记下这一对像素，所以它读的是可写的那一份：这一条读数的借条上没有。
+    session::AppSession &session = window->host().session();
     int bone = -1;
     const std::string problem = param_integer(params, kPixelOfOperatorName, "bone", &bone);
     if (!problem.empty())
@@ -125,7 +131,7 @@ OperatorResult the_camera_gizmo(const Params &params, ReadingContext &ctx) {
     const ReadingContext *session_context = &ctx;
     (void)session_context;
     MainWindow *window = the_shell_of(ctx);
-    session::AppSession &session = the_session_of(ctx);
+    const session::AppSession &session = the_session_this_call_reads(ctx);
     if (window == nullptr)
         return the_refusal(ctx.surface, missing_window_reason(kCameraGizmoOperatorName));
     const session::AppCameraGizmo gizmo = session.camera_gizmo(ctx.viewport);
@@ -356,7 +362,7 @@ OperatorResult the_refreshed_widgets(const Params &params, ReadingContext &ctx) 
     return out;
 }
 
-OperatorResult the_catch_up(const Params &params, ReadingContext &ctx) {
+OperatorResult the_catch_up(const Params &params, InteractionContext &ctx) {
     (void)params; // 这条读数没有参数：它是一个值，不是一个时长。
     OperatorResult out;
     MainWindow *window = the_shell_of(ctx);
@@ -403,8 +409,8 @@ OperatorResult the_catch_up(const Params &params, ReadingContext &ctx) {
                                       ", frames=" + std::to_string(viewport->report().frames) +
                                       ", uploads=" + std::to_string(viewport->uploads().size()) +
                                       " - 'it has not caught up' is that"
-                                      " value and not a timeout; this is a reading: not one accounting line was"
-                                      " written"));
+                                      " value and not a timeout; this call moves the picture and the world with"
+                                      " it: not one accounting line was written"));
     return out;
 }
 
@@ -501,7 +507,7 @@ OperatorResult the_keymap(const Params &params, ReadingContext &ctx) {
 OperatorResult the_time_view(const Params &params, ReadingContext &ctx) {
     (void)params;
     MainWindow *window = the_shell_of(ctx);
-    session::AppSession &session = the_session_of(ctx);
+    const session::AppSession &session = the_session_this_call_reads(ctx);
     if (window == nullptr) {
         return the_refusal(ctx.surface, missing_window_reason(kTimeViewOperatorName));
     }
@@ -585,7 +591,7 @@ OperatorResult the_display_switches(const Params &params, ReadingContext &ctx) {
     (void)params;
     OperatorResult out;
     out.ok = true;
-    out.answer = the_display_switches_answer(the_session_of(ctx), ctx.surface);
+    out.answer = the_display_switches_answer(the_session_this_call_reads(ctx), ctx.surface);
     out.log.assign(1, log_line(LogLevel::Ok, std::string(kDisplaySwitchesOperatorName) + ": " +
                                                  switches_said(*out.answer.switches()) +
                                                  "; this is a reading: not one accounting line was written"));
@@ -596,7 +602,7 @@ OperatorResult the_panel_switches(const Params &params, ReadingContext &ctx) {
     (void)params;
     OperatorResult out;
     out.ok = true;
-    out.answer = the_panel_switches_answer(the_session_of(ctx), ctx.surface);
+    out.answer = the_panel_switches_answer(the_session_this_call_reads(ctx), ctx.surface);
     out.log.assign(1, log_line(LogLevel::Ok, std::string(kPanelSwitchesOperatorName) + ": " +
                                                  switches_said(*out.answer.switches()) +
                                                  "; this is a reading: not one accounting line was written"));
@@ -607,7 +613,7 @@ OperatorResult the_playback(const Params &params, ReadingContext &ctx) {
     (void)params;
     OperatorResult out;
     out.ok = true;
-    out.answer = the_playback_answer(the_session_of(ctx), ctx.surface);
+    out.answer = the_playback_answer(the_session_this_call_reads(ctx), ctx.surface);
     bool playing = false;
     out.answer.switches()->the_cell("playing", &playing);
     out.log.assign(1, log_line(LogLevel::Ok, std::string(kPlaybackOperatorName) + ": the playback " +
@@ -756,6 +762,16 @@ Operator make_the_reading(const char *name, const char *summary, std::vector<Ope
     return op;
 }
 
+//  推世界的那一条（flush）：它泵一拍，时间线因此往前走，所以它带着写的那一半。
+Operator make_the_pumping_reading(const char *name, const char *summary, std::vector<OperatorParam> params,
+                                  std::function<OperatorResult(const Params &, InteractionContext &)> answer) {
+    Operator op{name, {AnswerShape::Text, OperatorVisibility::Internal}};
+    op.summary = summary;
+    op.params = std::move(params);
+    op.set_does(std::move(answer));
+    return op;
+}
+
 } // namespace
 
 TheWindowAnswer the_window_answer(const MainWindow &window, const std::string &surface) {
@@ -803,14 +819,14 @@ std::vector<Operator> interface_reading_operators() {
                          " own cells are flush's and the viewport ledger's, not this answer's, and this call"
                          " walks no beat",
                          {}, &the_live_widgets),
-        make_the_reading(kFlushOperatorName,
-                         "the one place that asks for the picture now: pump one beat and answer where the picture"
-                         " stopped, and the picture's own cells with it - dirty / frames / identity /"
-                         " batch_sha256 / uploads, the frame, instances, camera, pixel pair and whether that pair"
-                         " is the assembly's, plus the beat's own cells (the hand-overs the beat made, the ones a"
-                         " resize made, and the clock's two numbers); 'it has not caught up' is that value, not a"
-                         " timeout",
-                         {}, &the_catch_up),
+        make_the_pumping_reading(kFlushOperatorName,
+                                 "the one place that asks for the picture now: pump one beat and answer where the"
+                                 " picture stopped, and the picture's own cells with it - dirty / frames / identity /"
+                                 " batch_sha256 / uploads, the frame, instances, camera, pixel pair and whether that"
+                                 " pair is the assembly's, plus the beat's own cells (the hand-overs the beat made,"
+                                 " the ones a resize made, and the clock's two numbers); 'it has not caught up' is"
+                                 " that value, not a timeout",
+                                 {}, &the_catch_up),
         make_the_reading(kRefreshWidgetsOperatorName,
                          "refresh this window's own cells (title, status line, menu ticks, view flags, progress"
                          " cells, panels, time view) to the session as it is now; it neither assembles the"
