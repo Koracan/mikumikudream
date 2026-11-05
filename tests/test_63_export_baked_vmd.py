@@ -62,7 +62,7 @@ ACTIONS = {
     "mmdm_action_import_pmx": ("mmdm_menu_file", "add_model", 0),
     "mmdm_action_import_vmd": ("mmdm_menu_file", "open_motion", 0),
     "mmdm_action_open_project": ("mmdm_menu_file", "open_project", 0),
-    "mmdm_action_save_project": ("mmdm_menu_file", "save_project", 0),
+    "mmdm_action_save_project": ("mmdm_menu_file", "python_scripts/save_project.py", 0),
     "mmdm_action_export_baked_vmd": ("mmdm_menu_file", "export_baked_vmd", 0),
     "mmdm_action_quit": ("mmdm_menu_file", "quit", 0),
     "mmdm_action_undo": ("mmdm_menu_edit", "undo", 0),

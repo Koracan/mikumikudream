@@ -89,17 +89,19 @@ struct SwitchCells {
 };
 
 //  一条读数交回的答案本身：一个形状，与那个形状的类型（Text 的答案仍然只有 data_json 那一份文本）。
+//  文本那一半按需生成：控件只读类型，口只在按名调用那一条路上读文本，于是没有人读的那一份不必存在。
 class OperatorAnswer {
   public:
     OperatorAnswer() = default;
 
-    static OperatorAnswer of_state(std::shared_ptr<const session::AppState> state, std::string text) {
+    static OperatorAnswer of_state(std::shared_ptr<const session::AppState> state, std::function<std::string()> text) {
         return OperatorAnswer(AnswerShape::State, std::move(state), nullptr, nullptr, std::move(text));
     }
-    static OperatorAnswer of_row_model(std::shared_ptr<const session::RowModel> rows, std::string text) {
+    static OperatorAnswer of_row_model(std::shared_ptr<const session::RowModel> rows,
+                                       std::function<std::string()> text) {
         return OperatorAnswer(AnswerShape::RowModel, nullptr, std::move(rows), nullptr, std::move(text));
     }
-    static OperatorAnswer of_switches(std::shared_ptr<const SwitchCells> switches, std::string text) {
+    static OperatorAnswer of_switches(std::shared_ptr<const SwitchCells> switches, std::function<std::string()> text) {
         return OperatorAnswer(AnswerShape::Switches, nullptr, nullptr, std::move(switches), std::move(text));
     }
 
@@ -109,13 +111,21 @@ class OperatorAnswer {
     const session::RowModel *row_model() const { return rows_.get(); }
     const SwitchCells *switches() const { return switches_.get(); }
     //  这条答案的文本读者（data_json 由口在返回前写成它）；没有类型时是空的。
-    const std::string &text() const { return text_; }
+    //  第一次读它才生成那一份，之后读的是同一份。
+    const std::string &text() const {
+        if (!text_written_) {
+            if (text_)
+                text_body_ = text_();
+            text_written_ = true;
+        }
+        return text_body_;
+    }
     bool typed() const { return shape_ != AnswerShape::None; }
 
   private:
     OperatorAnswer(AnswerShape the_shape, std::shared_ptr<const session::AppState> state,
                    std::shared_ptr<const session::RowModel> rows, std::shared_ptr<const SwitchCells> switches,
-                   std::string text)
+                   std::function<std::string()> text)
         : shape_(the_shape), state_(std::move(state)), rows_(std::move(rows)), switches_(std::move(switches)),
           text_(std::move(text)) {}
 
@@ -123,7 +133,9 @@ class OperatorAnswer {
     std::shared_ptr<const session::AppState> state_;
     std::shared_ptr<const session::RowModel> rows_;
     std::shared_ptr<const SwitchCells> switches_;
-    std::string text_;
+    std::function<std::string()> text_;
+    mutable std::string text_body_;
+    mutable bool text_written_ = false;
 };
 
 struct OperatorResult {

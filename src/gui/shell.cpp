@@ -370,10 +370,12 @@ MainWindow::MainWindow(QWidget *parent)
         params["mode"] = select_mode_name(mode);
         run_the_session_operator("select_row", params, std::string("mmdm_structure_tree"));
     });
-    //   右键菜单那两项读的仍是既有的事：哪几项由那一行的身份决定，选中之后走的就是菜单栏 / 算子那两条路。
+    //   右键菜单那两项读的仍是既有的事：哪几项由鼠标下那一行的身份与状态答案决定，选中之后走的就是菜单栏 / 算子那两条路。
     structure_->set_the_row_menu(
-        [this](const std::string &identity) { return the_menu_of_the_row(session_, identity); },
-        [this](const std::string &name, const std::string &identity) { run_the_row_menu_item(*this, name, identity); });
+        [this](const std::string &identity) { return the_menu_of_the_row(session_.state(), identity); },
+        [this](const std::string &name, const std::string &identity) {
+            run_the_row_menu_item(*this, session_.state(), name, identity);
+        });
 
     build_the_properties_dock();
 
@@ -549,6 +551,8 @@ void MainWindow::retranslate_ui() {
         structure_tree_->setHeaderLabels({i18n::tr("structure.column.object"), i18n::tr("structure.column.kind"),
                                           i18n::tr("structure.column.keys")});
     }
+    if (structure_ != nullptr)
+        structure_->retranslate();
     if (status_language_ != nullptr)
         status_language_->setText(language_status_text());
     if (time_view_ != nullptr)
@@ -559,11 +563,12 @@ void MainWindow::retranslate_ui() {
         progress_cancel_->setText(i18n::tr("export.cancel"));
         progress_cancel_->setToolTip(i18n::tr("export.cancel_tooltip"));
     }
-    const session::RowModel *rows = the_row_model_answer();
-    if (state_answer.state() == nullptr || rows == nullptr)
+    const OperatorAnswer rows_answer = session::row_model_answer(session_);
+    if (state_answer.state() == nullptr || rows_answer.row_model() == nullptr)
         return;
-    const bool the_time_view_is_this_windows = attach_the_time_view(false, *state_answer.state());
-    refresh_panels(*state_answer.state(), *rows, the_playback_running(), the_time_view_is_this_windows);
+    const bool the_time_view_is_this_windows =
+        attach_the_time_view(false, *state_answer.state(), *rows_answer.row_model());
+    refresh_panels(state_answer, rows_answer, the_playback_running(), the_time_view_is_this_windows);
 }
 
 void MainWindow::build_menus() {
@@ -1234,16 +1239,20 @@ void MainWindow::apply_view_flags(const SwitchCells &panels) {
     }
 }
 
-void MainWindow::refresh_panels(const session::AppState &state, const session::RowModel &rows, bool playing,
+void MainWindow::refresh_panels(const OperatorAnswer &state_answer, const OperatorAnswer &rows_answer, bool playing,
                                 bool the_time_view_is_this_windows) {
+    const session::AppState *state = state_answer.state();
+    const session::RowModel *rows = rows_answer.row_model();
+    if (state == nullptr || rows == nullptr)
+        return;
     if (properties_ != nullptr) {
         //   姿势读的是已经算好的那一份：刷新控件不推世界（选中姿势那一条会把世界推到这一帧）。
-        properties_->refresh(state, session_.pose_if_computed(), session_.morph_weight(), session_.camera_framing());
+        properties_->refresh(*state, session_.pose_if_computed(), session_.morph_weight(), session_.camera_framing());
     }
     if (structure_ != nullptr)
-        structure_->refresh(session_);
+        structure_->refresh(rows_answer, state_answer);
     if (time_view_ != nullptr && the_time_view_is_this_windows)
-        time_view_->refresh(state, rows, playing);
+        time_view_->refresh(*state, *rows, playing);
 }
 
 QString i18n_tip_report(const QMainWindow &window, const QString &tag) {

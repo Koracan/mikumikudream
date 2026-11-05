@@ -19,8 +19,10 @@ class MainWindow;
 
 extern const char *const kTheWindowReadingOperatorName;
 extern const char *const kTheScreenshotOperatorName;
-//  问路径：按那五个已声明的种类之一问一次人，答案是一格路径（没有窗口的那一跑里这一版没有它）。
+//  问人那两条：问路径（五个已声明的种类之一，答案是一格路径）与问一句（答案是一格选项文本）。
+//  没有窗口的那一跑里这一版没有它们。
 extern const char *const kAskPathOperatorName;
+extern const char *const kAskChoiceOperatorName;
 //   这个窗口用哪一种界面语言（一个必填的语言代码）。
 extern const char *const kSetLanguageOperatorName;
 
@@ -65,7 +67,8 @@ Operator make_a_window_operator(const char *name, const char *summary, std::vect
 //  它们收的是借条的只读视图，一条都改不到会话。
 Operator make_a_window_reading(const char *name, const char *summary, std::vector<OperatorParam> params,
                                std::function<std::string(const Params &, const InteractionContext &)> refusal,
-                               std::function<OperatorResult(const Params &, ReadingContext &)> answer);
+                               std::function<OperatorResult(const Params &, ReadingContext &)> answer,
+                               OperatorVisibility visibility);
 
 //  它们的答案就是内层那条命令的答案：那一行账由内层落，所以答案也只搬它说的话与它落的那个命令名。
 OperatorResult the_answer_of_the_inner_command(const session::AppOutcome &outcome, const std::string &surface);

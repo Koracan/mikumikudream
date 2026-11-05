@@ -15,15 +15,14 @@
 namespace mmdm {
 namespace {
 
-//   这个号认的是这一份出口的形状。一次导出由四块组成：exit_codes（四个身份名，各带一个号、它收哪些结局
+//   这个号认的是这一份出口的形状。一次导出由三块组成：exit_codes（四个身份名，各带一个号、它收哪些结局
 //   与一句人话）；python_module（模块名、入口表与拒绝表 —— 一条入口报它要不要会话与一句摘要，一条拒绝
-//   报它带哪个异常名、哪个状态与哪个号），界面层那一块 python_module_gui 只在链了界面的前端里出现（整
-//   块缺席 = 这一版没有这一层，不是一张空表）；operators（每条算子报名字、一句摘要、visible、readonly、
+//   报它带哪个异常名、哪个状态与哪个号）；operators（每条算子报名字、一句摘要、visible、readonly、
 //   answer_carries_data 与参数表，每条参数报名字、required、help、values 与 type）；control_port（协议号、
-//   两条请求、答案那五格与三条限额）。
+//   两条请求、答案那五格与三条限额）。随包只有一个内嵌模块，所以这里只有一块模块块。
 //   一条名字只有一种实现，所以这里没有「它属于哪一半」那一格；上下文无条件带着会话，也没有执行上下文那一
 //   格 —— 这一次调用改不改会话只由 readonly 一格说。
-const char kApiJsonSchema[] = "mmdm.api/21";
+const char kApiJsonSchema[] = "mmdm.api/22";
 
 std::string quoted(const std::string &value) { return json::quote(value); }
 
@@ -220,10 +219,6 @@ std::string api_json_text() {
     out += ",\n";
     out += "  \"python_module\": ";
     append_python_module(out, python_module_name(), python_module_entries(), python_module_refusals());
-    if (ui_python_module_present()) {
-        out += ",\n  \"python_module_gui\": ";
-        append_python_module(out, ui_python_module_name(), ui_python_module_entries(), ui_python_module_refusals());
-    }
     out += ",\n";
     out += "  \"operators\": ";
     append_operators(out);

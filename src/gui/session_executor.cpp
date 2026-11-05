@@ -1,10 +1,10 @@
 #include "gui/session_executor.h"
 
 #include "control/host.h"
+#include "core/app_paths.h"
 #include "gui/file_dialogs.h"
 #include "gui/i18n.h"
 #include "gui/interface_layer_operators.h"
-#include "gui/interface_reading_operators.h"
 #include "gui/screenshot.h"
 #include "gui/shell.h"
 #include "gui/usage_text.h"
@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "io/json_writer.h"
+#include "runtime/data_dirs.h"
 #include "session/session_state.h"
 #include "session/session_state_json.h"
 
@@ -36,9 +37,6 @@ std::string without_the_fail_mark(const std::string &text) {
 }
 
 }
-
-const char *const kSaveProjectScriptName = "save_project";
-const char *const kAddModelScriptName = "add_model";
 
 bool has_a_real_window() { return QGuiApplication::platformName() != QString::fromUtf8("offscreen"); }
 
@@ -137,36 +135,26 @@ AskedPath ask_for_a_path(session::AppSession &session, session::FileDialogKind k
     return out;
 }
 
-const std::vector<BuiltinScriptDecl> &script_table() {
-    static const std::vector<BuiltinScriptDecl> table = {
-        {kSaveProjectScriptName, OperatorVisibility::Visible,
-         "save the session into its project file, asking for a path only when it has none yet",
-         "import mmdm\n"
-         "import mmdm_gui\n"
-         "\n"
-         "# one action, several steps: ask the session where it already writes; only when it has no\n"
-         "# landing place does this step ask the interface layer for a path (the interface layer's own\n"
-         "# capability: the window's dialogs and this script take their answers out of the SAME queue, so\n"
-         "# what drives one drives the other).\n"
-         "_cell = mmdm.invoke_operator('state')['data']\n"
-         "_path = _cell['project_path']\n"
-         "if not _path:\n"
-         "    _path = mmdm_gui.ask_path('save-project')\n"
-         "_answer = mmdm.invoke_operator('save_project', path=_path)\n"
-         "# the operator's own conclusion is what this row reports: a script relays, it does not\n"
-         "# write a second sentence for the same step.\n"
-         "print(_answer['log'][0])\n"},
-        {kAddModelScriptName, OperatorVisibility::Visible,
-         "append the model the person picks and make it the current one",
-         "import mmdm\n"
-         "import mmdm_gui\n"
-         "\n"
-         "# one step: a model is appended into the scene the session already holds.\n"
-         "_path = mmdm_gui.ask_path('open-model')\n"
-         "_answer = mmdm.invoke_operator('add_model', path=_path)\n"
-         "print(_answer['log'][0])\n"},
-    };
-    return table;
+//  一个菜单行指向的脚本是数据根下的一条相对路径（绝对路径是用户自己的脚本，走控制台或命令行）；
+//  数据根在一跑里不变，所以这里问一次就够。
+const std::string &the_data_root() {
+    static const std::string root = mmdm::resolve_data_dirs().root;
+    return root;
+}
+
+bool a_path_under_the_data_root(const std::string &path) {
+    if (path.empty() || path[0] == '/' || path[0] == '\\')
+        return false;
+    return !(path.size() > 1 && path[1] == ':');
+}
+
+std::string the_script_file(const std::string &path_under_the_data_root) {
+    if (!a_path_under_the_data_root(path_under_the_data_root))
+        return std::string();
+    const std::string &root = the_data_root();
+    if (root.empty())
+        return std::string();
+    return root + "/" + path_under_the_data_root;
 }
 
 struct CollectedParams {
@@ -262,12 +250,26 @@ session::AppOutcome run_the_operator_row(session::AppSession &session, WindowSes
     return run_the_operator_call(session, binding, row.command, args.values, row.name, asked_a_path ? &asked : nullptr);
 }
 
+//  这一行报的是那段脚本自己的结论：拒绝说它的拒词，跑不起来说它的理由，崩了把它写下的与那一段
+//  traceback 一起交出去（文件名与行号就在里面）。
+std::string the_verdict_of_a_script(const mmdm::ScriptReport &report) {
+    if (!report.refusal.empty())
+        return report.refusal;
+    if (!report.problem.empty())
+        return report.problem;
+    std::string said = report.text;
+    if (!report.traceback.empty()) {
+        if (!said.empty() && said[said.size() - 1] != '\n')
+            said += "\n";
+        said += report.traceback;
+    }
+    return mmdm::one_line(said);
+}
+
 void fill_the_verdict_of_a_script(session::AppOutcome *outcome, const mmdm::ScriptReport &report) {
     outcome->ok = report.ran && !report.refused && report.exit_code == mmdm::exit_code_judged(true);
     outcome->status = outcome->ok ? "ok" : "refused";
-    outcome->message = !report.refusal.empty()
-                           ? report.refusal
-                           : (report.problem.empty() ? mmdm::one_line(report.text) : report.problem);
+    outcome->message = the_verdict_of_a_script(report);
 }
 
 session::AppOutcome run_the_script_row(session::AppSession &session, WindowSessionAccess &binding,
@@ -351,11 +353,15 @@ session::AppOutcome quit_the_window(session::AppSession &session, WindowSessionA
     }
 
     if (step.branch == "save") {
+        //   存盘那一支落的必须是菜单上存盘那一行落的那一个脚本：两处入口一个落点，换名字或换位置只改一处；
+        //   那一行的 command 就是它的身份，这里从表里取，不另抄一条路径。
+        const session::AppAction *save_row = session::find_app_action("mmdm_action_save_project");
         session::AppOutcome outcome;
         outcome.command = "quit";
         outcome.action = row.name;
-        step.landed = "script:" + std::string(kSaveProjectScriptName);
-        const mmdm::ScriptReport report = run_builtin_script(kSaveProjectScriptName, binding);
+        step.landed = save_row == nullptr ? std::string("-") : "script:" + std::string(save_row->command);
+        const mmdm::ScriptReport report =
+            run_builtin_script(save_row == nullptr ? std::string() : std::string(save_row->command), binding);
         fill_the_verdict_of_a_script(&outcome, report);
         //  一次拒绝也是这一跑里前端做的事，与 run_the_script_row 同一条规则：成功那一句由它内层那条算子
         //  给出，失败时这一跑自己没有结论。
@@ -523,14 +529,6 @@ bool the_row_is_checked(const session::AppState &state, const SwitchCells &displ
     return false;
 }
 
-bool the_row_is_checked(session::AppSession &session, const session::AppAction &row) {
-    const OperatorAnswer state_answer = session::state_answer(session, "mmdm_structure_tree");
-    const OperatorAnswer display_answer = the_display_switches_answer(session, "mmdm_structure_tree");
-    if (state_answer.state() == nullptr || display_answer.switches() == nullptr)
-        return false;
-    return the_row_is_checked(*state_answer.state(), *display_answer.switches(), row);
-}
-
 //  菜单项此刻能不能按：撤销 / 重做读的是撤销栈自己的两格（游标与深度），其余读它的落点还在不在。
 //  菜单栏那一行与结构视图右键菜单那一项都问这一处，所以两处不会一处灰、一处能按。
 bool the_row_can_act(const session::AppState &state, const session::AppAction &row) {
@@ -547,30 +545,30 @@ bool the_landing_is_there(const session::AppAction &row) {
     case session::AppActionLanding::Operator:
         return Registry::instance().find(row.command) != nullptr;
     case session::AppActionLanding::Script:
-        return find_builtin_script(row.command) != nullptr;
+        return mmdm::file_exists(the_script_file(row.command));
     case session::AppActionLanding::Window:
         return find_window_own_command(row.command) != nullptr;
     }
     return false;
 }
 
-const std::vector<BuiltinScriptDecl> &builtin_scripts() { return script_table(); }
-
-const BuiltinScriptDecl *find_builtin_script(const std::string &name) {
-    for (const BuiltinScriptDecl &script : script_table()) {
-        if (script.name == name)
-            return &script;
-    }
-    return nullptr;
-}
-
-mmdm::ScriptReport run_builtin_script(const std::string &name, WindowSessionAccess &binding) {
-    const BuiltinScriptDecl *script = find_builtin_script(name);
+mmdm::ScriptReport run_builtin_script(const std::string &file_under_the_data_root, WindowSessionAccess &binding) {
     mmdm::ScriptReport report;
-    if (script == nullptr) {
+    if (!a_path_under_the_data_root(file_under_the_data_root)) {
         report.refused = true;
         report.exit_code = mmdm::exit_code_refused();
-        report.refusal = "no built-in script has the name " + name + "; nothing was done";
+        report.refusal = "a menu row of this window names its script as a path under this run's data root, and '" +
+                         file_under_the_data_root + "' is not one; nothing was done";
+        report.text = report.refusal;
+        return report;
+    }
+    const std::string path = the_script_file(file_under_the_data_root);
+    if (!mmdm::file_exists(path)) {
+        report.refused = true;
+        report.exit_code = mmdm::exit_code_refused();
+        report.refusal = "no script is at " + path +
+                         " (the menu row names it relative to this run's data root);"
+                         " nothing was done";
         report.text = report.refusal;
         return report;
     }
@@ -582,7 +580,7 @@ mmdm::ScriptReport run_builtin_script(const std::string &name, WindowSessionAcce
         //   一段脚本是一个最外层作用域：里面那几条算子都不自己开火，跑完这一段才收敛一次（自己不说它干了什么，
         //   由跑在里面的调用说）。
         const mmdm::OperatorDoor::ScriptScope the_scope(binding.the_session());
-        report = binding.script_interpreter().run(script->source);
+        report = binding.script_interpreter().run_file(path);
     }
     mmdm::set_session_access(outer);
     return report;
@@ -623,20 +621,6 @@ mmdm::ScriptInterpreter &WindowSessionAccess::script_interpreter() {
     if (scripts_ == nullptr)
         scripts_ = std::make_unique<mmdm::ScriptInterpreter>();
     return *scripts_;
-}
-
-mmdm::UiAskAnswer WindowSessionAccess::ask_choice(const std::string &question,
-                                                  const std::vector<std::string> &options) {
-    mmdm::UiAskAnswer out;
-    const ChoiceAnswer answer = ask_a_question(question, options, &answers_);
-    out.report = answer.report;
-    if (!answer.answered) {
-        out.refused = true;
-        out.refusal = answer.error;
-        return out;
-    }
-    out.answer = answer.option;
-    return out;
 }
 
 session::AppOutcome WindowSessionAccess::note(const std::string &code, const mmdm::ScriptReport &report) {

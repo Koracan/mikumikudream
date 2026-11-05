@@ -15,7 +15,6 @@ namespace mmdm {
 
 class ControlPort;
 class SessionAccess;
-struct UiAskAnswer;
 class HostSessionAccess;
 
 class HostView {
@@ -25,9 +24,6 @@ class HostView {
     // 有没有模态挡着从活控件树现算，不能只问 activeModalWidget()（offscreen 下它答错）。
 
     virtual bool modal_is_up() = 0;
-
-    virtual void ask_choice(const std::string &question, const std::vector<std::string> &options,
-                            mmdm::UiAskAnswer *answer) = 0;
 
     //  这一条请求要画的那一对像素：有窗口的宿主问窗口，没有窗口的宿主交给 HostSessionAccess 那块画布。
     virtual mmdm::ViewportSite the_viewport_site() const = 0;

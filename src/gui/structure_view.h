@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gui/selection_paint.h"
+#include "operators/registry.h"
 #include "session/gizmo.h"
 
 #include <QtCore/QElapsedTimer>
@@ -29,10 +30,6 @@ class QStyleOptionViewItem;
 class QTreeWidgetItem;
 
 namespace mmdm {
-
-namespace session {
-class AppSession;
-}
 
 namespace gui {
 
@@ -113,7 +110,6 @@ class StructureTree : public QTreeWidget {
     std::string the_main_;
     std::function<std::vector<RowMenuItem>(const std::string &)> menu_items_;
     std::function<void(const std::string &, const std::string &)> menu_chosen_;
-    std::string menu_row_;
     std::unique_ptr<QMenu> menu_;
     std::vector<RowMenuItem> menu_now_;
     long long delete_keys_ignored_ = 0;
@@ -172,7 +168,11 @@ class StructureView : public QObject {
 
     static const char *tree_object_name() { return "mmdm_structure_tree"; }
 
-    void refresh(session::AppSession &session);
+    //   一次刷新把两条读数的答案交进来：行模型那一份与状态那一份。控件只持这一份，
+    //   过期与否由状态答案自己那一格说（读一次不动，会话改一次长一格）。
+    void refresh(const OperatorAnswer &rows, const OperatorAnswer &state);
+    //   语言换了：这一份答案里的那几行文字按新的一栏重画一遍，答案本身不改。
+    void retranslate();
 
     //   一次点击怎么改集合：普通点击替换，Ctrl 加选，Shift 从锚点连选（由控件自己的当前行算出那一段）。
     Activation activate(const std::string &identity, session::SelectMode mode = session::SelectMode::Replace);
@@ -229,7 +229,7 @@ class StructureView : public QObject {
         Scrollbar hscroll;
         std::vector<ElidedName> elided_names;
     };
-    LiveReading live_reading(session::AppSession &session);
+    LiveReading live_reading() const;
 
     void set_row_clicked(std::function<void(const std::string &identity, session::SelectMode mode)> callback) {
         callback_ = std::move(callback);
@@ -242,11 +242,14 @@ class StructureView : public QObject {
     void notify(const std::string &identity, session::SelectMode mode);
     void notify_a_click(QTreeWidgetItem *current, QTreeWidgetItem *previous);
     void notify_a_range(QTreeWidgetItem *current, QTreeWidgetItem *previous);
-    void sync_selection(session::AppSession &session);
+    void write_the_row_texts(const session::RowModel &rows) const;
+    void sync_the_selection();
 
     StructureTree *tree_ = nullptr;
     bool updating_ = false;
     std::function<void(const std::string &, session::SelectMode)> callback_;
+    OperatorAnswer the_rows_;
+    OperatorAnswer the_state_;
 };
 
 //   一条读数里那几格：活控件自己的行序 / 可见行 / 折叠了哪几组 / 当前行 / 与会话选中的那一行是不是同一行。

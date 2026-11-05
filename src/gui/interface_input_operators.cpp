@@ -430,7 +430,7 @@ OperatorResult run_the_structure_row(MainWindow &window, const Params &values, c
     session::AppSession &session = window.session();
     switch (view->activate(text, mode)) {
     case StructureView::Activation::Unknown: {
-        const StructureView::LiveReading reading = view->live_reading(session);
+        const StructureView::LiveReading reading = view->live_reading();
         return the_refusal(window,
                            session.note_refusal("structure_row", "mmdm_structure_tree",
                                                 "structure row '" + text +
@@ -441,7 +441,7 @@ OperatorResult run_the_structure_row(MainWindow &window, const Params &values, c
                            name);
     }
     case StructureView::Activation::Folded: {
-        const StructureView::LiveReading reading = view->live_reading(session);
+        const StructureView::LiveReading reading = view->live_reading();
         out.ok = true;
         out.log.assign(1,
                        log_line(LogLevel::Ok, name + ": the row '" + text +
@@ -906,7 +906,8 @@ std::vector<Operator> interface_input_operators() {
         },
         [the_name = std::string(kStructureKeyOperatorName)](const Params &values, ReadingContext &context) {
             return run_the_structure_key(*the_window_of_this_call(), values, the_name, context.surface);
-        }));
+        },
+        OperatorVisibility::Internal));
     ops.push_back(make_a_window_reading(
         kStructureDisplayOperatorName,
         "set the structure view's own three column widths in pixels - the object column, the kind column and the"
@@ -923,7 +924,8 @@ std::vector<Operator> interface_input_operators() {
         },
         [the_name = std::string(kStructureDisplayOperatorName)](const Params &values, ReadingContext &context) {
             return run_the_structure_display(*the_window_of_this_call(), values, the_name, context.surface);
-        }));
+        },
+        OperatorVisibility::Internal));
     ops.push_back(make_a_window_operator(
         kPropertiesFieldOperatorName,
         "type into one number field of the properties panel: the text the field now holds (typing), or Enter"
@@ -981,7 +983,8 @@ std::vector<Operator> interface_input_operators() {
         },
         [the_name = std::string(kWindowFocusOperatorName)](const Params &values, ReadingContext &context) {
             return run_the_window_focus(*the_window_of_this_call(), values, the_name);
-        }));
+        },
+        OperatorVisibility::Internal));
     ops.push_back(make_a_window_operator(
         kTimeCellOperatorName,
         "click one cell of the time view by the row's identity and the frame, not by its pixel: the row selects"
@@ -1050,7 +1053,8 @@ std::vector<Operator> interface_input_operators() {
         },
         [the_name = std::string(kTimeDisplayOperatorName)](const Params &values, ReadingContext &context) {
             return run_the_time_display(*the_window_of_this_call(), values, the_name, context.surface);
-        }));
+        },
+        OperatorVisibility::Internal));
     ops.push_back(make_a_window_reading(
         kDividerOperatorName,
         "give one panel of this window that many pixels: viewport and timeline are the two halves of the vertical"
@@ -1070,7 +1074,8 @@ std::vector<Operator> interface_input_operators() {
         },
         [the_name = std::string(kDividerOperatorName)](const Params &values, ReadingContext &context) {
             return run_the_divider(*the_window_of_this_call(), values, the_name, context.surface);
-        }));
+        },
+        OperatorVisibility::Internal));
     return ops;
 }
 

@@ -33,6 +33,7 @@ namespace gui {
 const char *const kTheWindowReadingOperatorName = "window";
 const char *const kTheScreenshotOperatorName = "screenshot";
 const char *const kAskPathOperatorName = "ask_path";
+const char *const kAskChoiceOperatorName = "ask_choice";
 const char *const kSetLanguageOperatorName = "set_language";
 
 const char *const kStructureRowOperatorName = "structure_row";
@@ -228,6 +229,61 @@ OperatorResult ask_for_one_path(const std::string &name, const Params &params, R
     return out;
 }
 
+//  问一句：答案是一格选项文本。空选项与"答案不在选项里"各自具名拒绝，两处都不猜一个默认答案。
+std::string the_ask_choice_has_no_answer(const std::string &name) {
+    return name + ": there is no answer to choose from (the parameter --options names none), so this question cannot be"
+                  " asked and nothing was done";
+}
+
+std::vector<std::string> the_answers_of_this_question(const std::string &declared) {
+    std::vector<std::string> options;
+    std::size_t start = 0;
+    while (start <= declared.size()) {
+        const std::size_t comma = declared.find(',', start);
+        const std::string piece =
+            declared.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
+        const std::size_t first = piece.find_first_not_of(" \t");
+        const std::size_t last = piece.find_last_not_of(" \t");
+        if (first != std::string::npos)
+            options.push_back(piece.substr(first, last - first + 1));
+        if (comma == std::string::npos)
+            break;
+        start = comma + 1;
+    }
+    return options;
+}
+
+OperatorResult ask_for_one_choice(const std::string &name, const Params &params, ReadingContext &ctx) {
+    OperatorResult out;
+    MainWindow *window = the_window_of_this_call();
+    if (window == nullptr) {
+        out.refuse(missing_window_reason(name));
+        return out;
+    }
+    const std::string question = mmdm::param_text(params, "question");
+    const std::vector<std::string> options = the_answers_of_this_question(mmdm::param_text(params, "options"));
+    if (options.empty()) {
+        out.refuse(the_ask_choice_has_no_answer(name));
+        return out;
+    }
+    const ChoiceAnswer answer = ask_a_question(question, options, &window->host().file_dialog_answers());
+    if (!answer.answered) {
+        std::string why = answer.error;
+        const std::string marker = "[FAIL] ";
+        if (why.compare(0, marker.size(), marker) == 0)
+            why.erase(0, marker.size());
+        out.refuse(why);
+        out.log.insert(out.log.end(), answer.report.begin(), answer.report.end());
+        return out;
+    }
+    out.ok = true;
+    out.log.assign(1, log_line(LogLevel::Ok, name + ": '" + question + "' -> '" + answer.option + "'"));
+    out.log.insert(out.log.end(), answer.report.begin(), answer.report.end());
+    out.data_json = std::string("{\"surface\":") + json::quote(ctx.surface) +
+                    ",\"has_window\":true,\"option\":" + json::quote(answer.option) + "}";
+    return out;
+}
+
 Operator make_the_windows_own_operator(const char *name, const char *summary, std::vector<OperatorParam> params) {
     Operator op{name, {AnswerShape::Text, OperatorVisibility::Visible}};
     op.summary = summary;
@@ -262,8 +318,9 @@ namespace {
 
 //  界面层那几条共用的那一份声明：只走交互那一条路、语义那几格由两条工厂各自决定。
 Operator the_window_operator(const char *name, const char *summary, std::vector<OperatorParam> params,
-                             std::function<std::string(const Params &, const InteractionContext &)> refusal) {
-    Operator op{name, {AnswerShape::Text, OperatorVisibility::Internal}};
+                             std::function<std::string(const Params &, const InteractionContext &)> refusal,
+                             OperatorVisibility visibility) {
+    Operator op{name, {AnswerShape::Text, visibility}};
     op.summary = summary;
     for (OperatorParam &spec : params)
         op.params.push_back(std::move(spec));
@@ -276,15 +333,17 @@ Operator the_window_operator(const char *name, const char *summary, std::vector<
 Operator make_a_window_operator(const char *name, const char *summary, std::vector<OperatorParam> params,
                                 std::function<std::string(const Params &, const InteractionContext &)> refusal,
                                 std::function<OperatorResult(const Params &, InteractionContext &)> invoke) {
-    Operator op = the_window_operator(name, summary, std::move(params), std::move(refusal));
+    Operator op =
+        the_window_operator(name, summary, std::move(params), std::move(refusal), OperatorVisibility::Internal);
     op.set_does(std::move(invoke));
     return op;
 }
 
 Operator make_a_window_reading(const char *name, const char *summary, std::vector<OperatorParam> params,
                                std::function<std::string(const Params &, const InteractionContext &)> refusal,
-                               std::function<OperatorResult(const Params &, ReadingContext &)> answer) {
-    Operator op = the_window_operator(name, summary, std::move(params), std::move(refusal));
+                               std::function<OperatorResult(const Params &, ReadingContext &)> answer,
+                               OperatorVisibility visibility) {
+    Operator op = the_window_operator(name, summary, std::move(params), std::move(refusal), visibility);
     op.set_reads(std::move(answer));
     return op;
 }
@@ -331,7 +390,22 @@ std::vector<Operator> interface_layer_operators() {
             {},
             [](const Params &values, ReadingContext &context) {
                 return gui::ask_for_one_path(gui::kAskPathOperatorName, values, context);
-            }),
+            },
+            OperatorVisibility::Visible),
+        gui::make_a_window_reading(
+            gui::kAskChoiceOperatorName,
+            "ask the person one question out of the answers you name and wait for the answer:"
+            " ask_choice(question, options)",
+            {OperatorParam{"question", /*required=*/true, "the question to put to the person", "", ParamType::Text},
+             OperatorParam{"options", /*required=*/true,
+                           "the answers this question takes, separated by commas (an empty list names no answer at"
+                           " all, and a question with no answer is refused)",
+                           "", ParamType::Text}},
+            {},
+            [](const Params &values, ReadingContext &context) {
+                return gui::ask_for_one_choice(gui::kAskChoiceOperatorName, values, context);
+            },
+            OperatorVisibility::Visible),
         gui::make_the_windows_own_operator(
             gui::kSetLanguageOperatorName,
             "put this window into one of the languages it has (the window's own titles, menus, panel"

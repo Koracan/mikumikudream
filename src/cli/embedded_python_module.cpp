@@ -27,10 +27,6 @@ namespace {
 
 void raise_refusal(PyObject *type, const std::string &name, const OperatorResult &result);
 
-PythonModuleInit g_ui_module_init = nullptr;
-const std::vector<PythonEntryDecl> *g_ui_module_entries = nullptr;
-const std::vector<PythonRefusalDecl> *g_ui_module_refusals = nullptr;
-
 const char kModuleDoc[] = "mmdm: the session-side entry to MikuMikuDream operators.\n"
                           "\n"
                           "invoke_operator(name, **params) -> dict{'operator', 'ok', 'log'}\n"
@@ -515,8 +511,16 @@ const PythonRefusalDecl &python_module_refusal(CallStatus status) {
 
 namespace {
 
+//  这一版只内嵌一个模块：问人与问路径是那条模块入口上的算子，不再是第二个模块的入口。于是这个名字
+//  在**每一个**前端上都不在，不是"这一跑没链那一层"。
+std::string no_window_module_reason(const std::string &name) {
+    return name + ": this version embeds one Python module and no window layer module at all (asking the person is done"
+                  " by the ask_choice and ask_path operators of that one module), so this name is not here and nothing"
+                  " was done";
+}
+
 PyObject *absent_ui_python_module_init() {
-    const std::string sentence = missing_interface_layer_reason(ui_python_module_name());
+    const std::string sentence = no_window_module_reason(ui_python_module_name());
     PyErr_SetString(PyExc_ImportError, sentence.c_str());
     return nullptr;
 }
@@ -525,27 +529,6 @@ PyObject *absent_ui_python_module_init() {
 
 const char *ui_python_module_name() { return "mmdm_gui"; }
 
-void register_ui_python_module(PythonModuleInit init, const std::vector<PythonEntryDecl> &entries,
-                               const std::vector<PythonRefusalDecl> &refusals) {
-    g_ui_module_init = init;
-    g_ui_module_entries = &entries;
-    g_ui_module_refusals = &refusals;
-}
-
-bool ui_python_module_present() { return g_ui_module_init != nullptr; }
-
-PythonModuleInit ui_python_module_init() {
-    return g_ui_module_init != nullptr ? g_ui_module_init : absent_ui_python_module_init;
-}
-
-const std::vector<PythonEntryDecl> &ui_python_module_entries() {
-    static const std::vector<PythonEntryDecl> kNone;
-    return g_ui_module_entries != nullptr ? *g_ui_module_entries : kNone;
-}
-
-const std::vector<PythonRefusalDecl> &ui_python_module_refusals() {
-    static const std::vector<PythonRefusalDecl> kNone;
-    return g_ui_module_refusals != nullptr ? *g_ui_module_refusals : kNone;
-}
+PythonModuleInit ui_python_module_init() { return absent_ui_python_module_init; }
 
 }

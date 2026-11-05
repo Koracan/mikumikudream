@@ -125,8 +125,8 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
     QString help_panel_text() const;
 
     //  时间视图挂到会话上：游标跟上（seek=false）或把世界推到那一帧（seek=true）。返回这一块面板是不是这扇窗口的
-    //  会话（探针把自己的会话挂上去时不是，窗口既不重挂也不刷新它）。
-    bool attach_the_time_view(bool seek, const session::AppState &state);
+    //  会话（探针把自己的会话挂上去时不是，窗口既不重挂也不刷新它）。行模型与状态都是这一次刷新读出来的那两份答案。
+    bool attach_the_time_view(bool seek, const session::AppState &state, const session::RowModel &rows);
     //   刷新控件：窗口把会话此刻的样子写进标题、状态行、菜单勾选、视图标志、进度格子、面板与时间视图。
     //   它不碰画面，也不踢拍：控件那一半只有这一处，画面那一半只有常驻拍与具名的泵。两个触发、同一个函数：
     //   最外层作用域的收尾（见 note_the_call / note_the_scope_closed）与那条算子（refresh_widgets）的显式调用。
@@ -183,6 +183,15 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
     //  内层；内层那条命令自己已经画过画面时只记后者。探针读的是内层那一份答案，算子不另造一份。
     const session::AppOutcome &land_the_inner_answer(session::AppOutcome outcome);
     const session::AppOutcome &the_inner_answer_landed();
+    //  这一下没有落在任何东西上：会话记下这一句拒绝，窗口把它当自己这一次的答案。
+    const session::AppOutcome &land_the_refusal(const std::string &command, const std::string &action,
+                                                const std::string &message) {
+        return land_the_inner_answer(session_.note_refusal(command, action, message));
+    }
+    //  这一条算子的答案由会话自己记一笔（它的世代号因此长一格，收尾时那一份判词也从那里取）。
+    void note_what_this_call_did(const std::string &command, const mmdm::OperatorResult &answer) {
+        session_.note_what_this_call_did(command, answer);
+    }
     //  组合型算子的收尾是“把内层那条命令的答案交出来”：这三格读的就是“这一次交没交、交的是哪一份”，供观察口同样的规矩读（不另造一份）。
     bool the_inner_command_landed() const { return the_inner_command_landed_; }
     //  pixel_of 这一条读数算出来的那份投影：探针两条输入都要印同一行 [PIXEL-OF]，而答案的那一半（data_json）
@@ -239,10 +248,8 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
     bool eventFilter(QObject *watched, QEvent *event) override;
 
   private:
-    //  这一跑的那一扇窗口，从宿主那一侧看到的几格：模态、问人、问路径。
+    //  这一跑的那一扇窗口，从宿主那一侧看到的那一格：有没有模态挡着。
     bool modal_is_up() override;
-    void ask_choice(const std::string &question, const std::vector<std::string> &options,
-                    mmdm::UiAskAnswer *answer) override;
     //  一拍到手的那一批（装配与交接在宿主那一侧做完了），以及整拍跳过的那一下。
     void take_the_batch(const session::ViewportScene &batch, const cpu_render::DisplayOptions &display) override;
     void the_beat_was_skipped(const cpu_render::DisplayOptions &display) override;
@@ -252,8 +259,6 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
     void build_the_properties_dock();
     void build_menus();
     void sync_menu_states(const session::AppState &state, const SwitchCells &display, const SwitchCells &panels);
-    //  时间视图手里那一份行模型的答案：会话的行模型版号没动就不再读一遍（版号是会话自己那一格）。
-    const session::RowModel *the_row_model_answer();
     void apply_outcome(session::AppOutcome &outcome);
     //  状态行那一格只有这一处写法：五格挑出来的会话状态，前面一个 session:；判词取自会话携带的证据。
     std::string the_status_cells_text(const session::AppState &state) const;
@@ -270,7 +275,7 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
     //  项目换了（会话那一声单向通知）：这一扇窗口清掉自己手里那一份，日程交给宿主重新锚定。
     void the_project_changed();
     void apply_view_flags(const SwitchCells &panels);
-    void refresh_panels(const session::AppState &state, const session::RowModel &rows, bool playing,
+    void refresh_panels(const OperatorAnswer &state_answer, const OperatorAnswer &rows_answer, bool playing,
                         bool the_time_view_is_this_windows);
     //  这一次按键进了窗口之后的那一段：按键位表分派（焦点在文本输入框时一个字都不问）。
     void the_key_arrived(QKeyEvent *event);
@@ -285,9 +290,6 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
     //   刷新自己在跑：这一格里跑出来的内层调用不再开第二次刷新。
     bool the_catch_up_is_running_ = false;
     std::size_t the_widget_refreshes_ = 0;
-    //  上一次读到的行模型答案与它读的是哪一版（会话那一格版号）：控件只持这一份答案。
-    OperatorAnswer the_rows_answer_;
-    long long the_rows_answer_version_ = -1;
     long long writing_calls_since_the_refresh_ = 0;
     int hidden_for_ms_ = 0;
     bool hidden_scheduled_ = false;

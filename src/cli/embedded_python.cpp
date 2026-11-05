@@ -4,6 +4,9 @@
 #include <atomic>
 #include <cmath>
 #include <cstddef>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -555,7 +558,9 @@ const std::string &ScriptInterpreter::problem() const {
     return host_->problem();
 }
 
-ScriptReport ScriptInterpreter::run(const std::string &code) {
+ScriptReport ScriptInterpreter::run(const std::string &code) { return run_source(code, "<console>", false); }
+
+ScriptReport ScriptInterpreter::run_source(const std::string &code, const std::string &filename, bool program) {
     ScriptReport report;
     if (host_ == nullptr)
         host_ = std::make_unique<PythonHost>();
@@ -595,10 +600,10 @@ ScriptReport ScriptInterpreter::run(const std::string &code) {
         (void)capture;
         (void)errors;
 
-        PyObject *compiled = Py_CompileString(code.c_str(), "<console>", Py_eval_input);
+        PyObject *compiled = program ? nullptr : Py_CompileString(code.c_str(), filename.c_str(), Py_eval_input);
         bool expression = compiled != nullptr;
         if (!expression) {
-            if (!PyErr_ExceptionMatches(PyExc_SyntaxError)) {
+            if (!program && !PyErr_ExceptionMatches(PyExc_SyntaxError)) {
                 report.problem = "the embedded interpreter cannot compile this line";
                 report.refused = true;
                 report.exit_code = exit_code_refused();
@@ -608,7 +613,7 @@ ScriptReport ScriptInterpreter::run(const std::string &code) {
                 return report;
             }
             PyErr_Clear();
-            compiled = Py_CompileString(code.c_str(), "<console>", Py_file_input);
+            compiled = Py_CompileString(code.c_str(), filename.c_str(), Py_file_input);
         }
         PyObject *object = compiled == nullptr ? nullptr : PyEval_EvalCode(compiled, globals_, globals_);
         Py_XDECREF(compiled);
@@ -688,6 +693,71 @@ ScriptReport ScriptInterpreter::run_fresh(const std::string &code) {
         Py_DECREF(globals_);
     globals_ = nullptr;
     return run(code);
+}
+
+namespace {
+
+//  目录里允许有不落在菜单上的模块（被别的脚本 import）：那一段脚本自己所在的目录要能在 sys.path 上，
+//  否则"放在那里"对它没有用。已经在那里的不插第二次。
+void the_script_directory_on_the_path(const std::string &path) {
+    const std::size_t slash = path.find_last_of("/\\");
+    if (slash == std::string::npos || slash == 0)
+        return;
+    const std::string directory = path.substr(0, slash);
+    PyObject *sys = PyImport_ImportModule("sys");
+    if (sys == nullptr) {
+        PyErr_Clear();
+        return;
+    }
+    PyObject *entries = PyObject_GetAttrString(sys, "path");
+    Py_DECREF(sys);
+    if (entries == nullptr || !PyList_Check(entries)) {
+        Py_XDECREF(entries);
+        PyErr_Clear();
+        return;
+    }
+    const Py_ssize_t count = PyList_Size(entries);
+    for (Py_ssize_t i = 0; i < count; ++i) {
+        PyObject *entry = PyList_GetItem(entries, i);
+        const char *body = entry != nullptr && PyUnicode_Check(entry) ? PyUnicode_AsUTF8(entry) : nullptr;
+        if (body != nullptr && directory == body) {
+            Py_DECREF(entries);
+            return;
+        }
+        PyErr_Clear();
+    }
+    PyObject *wanted = PyUnicode_FromString(directory.c_str());
+    if (wanted == nullptr) {
+        PyErr_Clear();
+    } else {
+        if (PyList_Insert(entries, 0, wanted) != 0)
+            PyErr_Clear();
+        Py_DECREF(wanted);
+    }
+    Py_DECREF(entries);
+}
+
+}
+
+ScriptReport ScriptInterpreter::run_file(const std::string &path) {
+    ScriptReport report;
+    std::ifstream in(std::filesystem::u8path(path), std::ios::binary);
+    if (!in) {
+        report.refused = true;
+        report.exit_code = exit_code_refused();
+        report.refusal = "cannot read the script file: " + path;
+        report.text = report.refusal;
+        return report;
+    }
+    const std::string code((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (globals_ != nullptr)
+        Py_DECREF(globals_);
+    globals_ = nullptr;
+    if (host_ == nullptr)
+        host_ = std::make_unique<PythonHost>();
+    if (host_->ok())
+        the_script_directory_on_the_path(path);
+    return run_source(code, path, true);
 }
 
 bool script_stdout_was_forwarded() { return g_script_stdout_forwarded; }

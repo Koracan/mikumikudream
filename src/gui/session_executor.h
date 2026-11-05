@@ -17,20 +17,7 @@ namespace gui {
 class MainWindow;
 class WindowSessionAccess;
 
-struct BuiltinScriptDecl {
-    std::string name;
-    OperatorVisibility visibility = OperatorVisibility::Visible;
-    std::string doc;
-    std::string source;
-};
-
-extern const char *const kSaveProjectScriptName;
-extern const char *const kAddModelScriptName;
-
-const std::vector<BuiltinScriptDecl> &builtin_scripts();
-const BuiltinScriptDecl *find_builtin_script(const std::string &name);
-
-mmdm::ScriptReport run_builtin_script(const std::string &name, WindowSessionAccess &binding);
+mmdm::ScriptReport run_builtin_script(const std::string &file_under_the_data_root, WindowSessionAccess &binding);
 
 session::AppOutcome run_menu_action(session::AppSession &session, WindowSessionAccess &binding,
                                     const session::AppAction &row);
@@ -59,8 +46,6 @@ std::string the_switched_physics(session::AppSession &session);
 bool the_row_is_checkable(const session::AppAction &row);
 //  勾选那一格读的是这一行点名的那一格开关：三格在会话状态里，显示开关那四格在显示开关那条读数里。
 bool the_row_is_checked(const session::AppState &state, const SwitchCells &display, const session::AppAction &row);
-//  右键菜单那一处还拿着会话（它那一半仍读结构视图的行）：它读的是同两份答案，判断只有上面那一处。
-bool the_row_is_checked(session::AppSession &session, const session::AppAction &row);
 bool the_row_can_act(const session::AppState &state, const session::AppAction &row);
 bool the_landing_is_there(const session::AppAction &row);
 
@@ -77,7 +62,6 @@ class WindowSessionAccess final : public mmdm::SessionAccess {
     //  这一份 access 借的是哪一份会话：一段脚本的最外层作用域要落在它上面（口只认会话）。
     mmdm::Session &the_session() { return session_; }
 
-    mmdm::UiAskAnswer ask_choice(const std::string &question, const std::vector<std::string> &options) override;
     session::FileDialogAnswers &file_dialog_answers() { return answers_; }
 
     MainWindow *the_window() const { return real_window_ ? window_ : nullptr; }

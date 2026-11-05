@@ -21,7 +21,7 @@
 namespace mmdm {
 namespace gui {
 
-bool MainWindow::attach_the_time_view(bool seek, const session::AppState &state) {
+bool MainWindow::attach_the_time_view(bool seek, const session::AppState &state, const session::RowModel &rows) {
     if (time_view_ == nullptr)
         return false;
     session::TimelineSession &live = session_.timeline_session();
@@ -35,21 +35,9 @@ bool MainWindow::attach_the_time_view(bool seek, const session::AppState &state)
         time_view_->show_frame(initial);
         return true;
     }
-    const session::RowModel *rows = the_row_model_answer();
-    if (rows == nullptr)
-        return false;
-    time_view_->attach_session(&live, *rows, the_rows_answer_version_, state.start_frame, state.end_frame, initial,
-                               seek, generation, static_cast<int>(state.current_model.index));
+    time_view_->attach_session(&live, rows, state.changes, state.start_frame, state.end_frame, initial, seek,
+                               generation, static_cast<int>(state.current_model.index));
     return true;
-}
-
-const session::RowModel *MainWindow::the_row_model_answer() {
-    const long long version = session_.the_row_model_version();
-    if (version != the_rows_answer_version_ || the_rows_answer_.row_model() == nullptr) {
-        the_rows_answer_ = session::row_model_answer(session_);
-        the_rows_answer_version_ = version;
-    }
-    return the_rows_answer_.row_model();
 }
 
 bool MainWindow::the_playback_running() const {
@@ -102,7 +90,13 @@ void MainWindow::refresh_the_widgets() {
         the_catch_up_is_running_ = false;
         return;
     }
-    const bool the_time_view_is_this_windows = attach_the_time_view(false, *state);
+    const OperatorAnswer rows_answer = session::row_model_answer(session_);
+    const session::RowModel *rows = rows_answer.row_model();
+    if (rows == nullptr) {
+        the_catch_up_is_running_ = false;
+        return;
+    }
+    const bool the_time_view_is_this_windows = attach_the_time_view(false, *state, *rows);
     the_title_follows_the_save_point(*state);
     write_the_session_status_line(*state);
     sync_menu_states(*state, *display, *panels);
@@ -111,9 +105,7 @@ void MainWindow::refresh_the_widgets() {
         progress_->setVisible(false);
     if (progress_cancel_ != nullptr && !session_.export_in_progress())
         progress_cancel_->setVisible(false);
-    const session::RowModel *rows = the_row_model_answer();
-    if (rows != nullptr)
-        refresh_panels(*state, *rows, playing, the_time_view_is_this_windows);
+    refresh_panels(state_answer, rows_answer, playing, the_time_view_is_this_windows);
     ++the_widget_refreshes_;
     writing_calls_since_the_refresh_ = 0;
     the_catch_up_is_running_ = false;

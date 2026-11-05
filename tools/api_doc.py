@@ -4,8 +4,8 @@
 
 它整份内容只来自两处：`--api-json` 报的那份 JSON（本文件的 api_doc_text(payload)），以及与渲染器
 **并排**的散文源 tools/api_doc_prose.md。**打包那一趟读的是窗口那个程序**的那一份
-（`MikuMikuDream.exe --api-json`）：它是两块模块（算子层与界面层）的**超集**，所以"这一版有哪几层"
-这句话在文档里写得全 —— 命令行那一份里界面层那一块整个缺席。**没有生成时间、没有绝对路径、版本
+（`MikuMikuDream.exe --api-json`）：它报的是这一版**全部**的算子（界面层注册的那几条也在里面），
+所以文档里写得出窗口那一侧的名字 —— 命令行那一份里没有那几条。**没有生成时间、没有绝对路径、版本
 字面量只有一处**（= 出口报的那个），所以同一次构建渲染两次逐字节相同，它才能进便携包而不让包变得
 不可复现。
 
@@ -13,11 +13,7 @@
 给不出的每一句话都住在散文源里；出口注入的地方立 marker（独占一行，形状与那份控制端口文档同一族
 `{{名字}}`）：
 
-  * `{{window_module}}` 与 `{{end_window_module}}` 是**一对**：这一对之间的那几行只在这个前端真的
-    报了界面层那一块（`python_module_gui`）时才渲染 —— 不走窗口的前端里那一组整块不渲染，那正是
-    "这一版没有这一层"，不是一张空表；
-  * 其余那几个名字各换出出口里的一小块（版本与形状号那两行、入口表、退出码表、拒绝表、逐算子那几
-    节）；
+  * 那几个名字各换出出口里的一小块（版本与形状号那两行、入口表、退出码表、拒绝表、逐算子那几节）；
   * 名字不认识 -> 抛并点名它，且列出它认识的那些（见 MARKERS）：散文源里长出一个新 marker 而渲染器
     不认识它，不能悄悄少渲染一段。
 
@@ -91,15 +87,10 @@ API_DOC_OPERATORS_HEADING = "## Operators"
 #: 随票 08 整族删掉），今天住在这两个**存活的**组里：随包那三份文本要说的那几句话就在这儿。
 API_DOC_READING_HEADING = "## Reading an answer"
 API_DOC_PREVIEWS_HEADING = "## The two previews"
-#: 界面层那一层的出口那一节：出口**真的报了**那一块（`python_module_gui`）时才渲染 —— 不走窗口的
-#: 前端里它整个缺席，缺席就是"这一版没有这一层"（不是一张空表）。
-API_DOC_GUI_HEADING = "## The window's module"
-#: 出口那两块的键（一个前端有几层是**它自己的事实**：界面层那一块在不走窗口的前端里整个缺席）。
+#: 出口那一块的键：随包只有一个内嵌模块，所以出口里只有这一块。
 API_DOC_MODULE_KEY = "python_module"
-API_DOC_GUI_KEY = "python_module_gui"
-#: 那两块在文档里各自那一组：每条 entry 的用法介绍住在那一条 entry 所属的那一组底下。
-API_DOC_ENTRY_NOTE_GROUPS = ((API_DOC_MODULE_KEY, API_DOC_ENTRIES_HEADING),
-                             (API_DOC_GUI_KEY, API_DOC_GUI_HEADING))
+#: 那一块在文档里那一组：每条 entry 的用法介绍住在那一条 entry 所属的那一组底下。
+API_DOC_ENTRY_NOTE_GROUPS = ((API_DOC_MODULE_KEY, API_DOC_ENTRIES_HEADING),)
 #: 那几个组（= 上面那两对的第二格）：只有这些组底下的小节才是"某一条 entry 的用法介绍"。
 API_DOC_MODULE_GROUPS = tuple(group for _key, group in API_DOC_ENTRY_NOTE_GROUPS)
 #: 模块那一组底下**不是** entry 用法介绍的那两节（它们说的是整块模块，不是某一条 entry）。
@@ -107,7 +98,7 @@ API_DOC_MODULE_OTHER_SECTIONS = (API_DOC_CODES_HEADING, API_DOC_REFUSALS_HEADING
 #: 骨架（五个组，顺序 = 散文源里的顺序 = 渲染出来的那份文档里的顺序）：名字与顺序都钉在这里，
 #: "这一份文档有五节、一节不少一节不多、顺序就是这样"这句话才由判据说得出来（散文源给出顺序，
 #: 这里的这一份给出"就是这几节"）。判据是 prose_forms.skeleton_problems。
-API_DOC_SECTIONS = (API_DOC_ENTRIES_HEADING, API_DOC_GUI_HEADING, API_DOC_READING_HEADING,
+API_DOC_SECTIONS = (API_DOC_ENTRIES_HEADING, API_DOC_READING_HEADING,
                     API_DOC_PREVIEWS_HEADING, API_DOC_OPERATORS_HEADING)
 #: 文档里的"组"：一个 `## ` 标题开的那一段，`### ` 那一节属于它上面最近的**一组**。
 #: 为什么要按组分：一节的身份是（组，标题，区间）—— 标题字符串本身指认不了一节（同一个名字可以
@@ -157,15 +148,9 @@ MARKER_SCHEMA = "schema"
 MARKER_MODULE_ENTRIES = "module_entries"
 MARKER_EXIT_CODES = "exit_codes"
 MARKER_MODULE_REFUSALS = "module_refusals"
-MARKER_GUI_ENTRIES = "gui_entries"
-MARKER_GUI_REFUSALS = "gui_refusals"
 MARKER_OPERATORS = "operators"
-#: 界面层那一组那一对标记行：这一对之间的那几行只在这个前端**真的有**那一层时渲染。
-MARKER_GUI_OPEN = "window_module"
-MARKER_GUI_CLOSE = "end_window_module"
 MARKERS = (MARKER_VERSION, MARKER_SCHEMA, MARKER_MODULE_ENTRIES, MARKER_EXIT_CODES,
-           MARKER_MODULE_REFUSALS, MARKER_GUI_ENTRIES, MARKER_GUI_REFUSALS, MARKER_OPERATORS,
-           MARKER_GUI_OPEN, MARKER_GUI_CLOSE)
+           MARKER_MODULE_REFUSALS, MARKER_OPERATORS)
 
 #: 出口那一格值那一行的前缀（形状常量：出口只报值，不报这一行长什么样）。
 API_DOC_SCHEMA_PREFIX = "- machine-readable exit schema: "
@@ -320,7 +305,7 @@ def _table(header, rule, rows):
 
 
 def _module_rows(block):
-    """一块出口（算子层那一块或界面层那一块）的入口表那几行：名字 / 要不要会话 / 它做什么。"""
+    """那个模块块（出口里那一块）的入口表那几行：名字 / 要不要会话 / 它做什么。"""
     return [(entry.get("name", ""), "yes" if entry.get("needs_context") else "no",
              entry.get("summary", ""))
             for entry in (block.get("entries") or [])]
@@ -369,16 +354,6 @@ def internal_operators(payload):
     return operators_where(payload, is_internal_operator)
 
 
-def gui_module(payload):
-    """出口里**界面层**那一块（`python_module_gui`）；这个前端没有那一层 -> None。
-
-    缺席就是"没有这一层"（不是一个空块、也不是一张空表）：不走窗口的前端里那一块整个不出现，
-    于是"这一版有什么"这句话在它上面答不出界面层 —— 那份文档正是由**报得出那一层**的出口渲染的。
-    """
-    block = (payload or {}).get(API_DOC_GUI_KEY)
-    return block if isinstance(block, dict) else None
-
-
 # ============================ 渲染 ============================
 
 def _marker_lines(payload, name, prose=None, keep=None):
@@ -402,13 +377,6 @@ def _marker_lines(payload, name, prose=None, keep=None):
     if name == MARKER_MODULE_REFUSALS:
         return _table(API_DOC_REFUSAL_HEADER, API_DOC_REFUSAL_RULE,
                       _refusal_rows(str(module.get("name") or ""), module))
-    if name == MARKER_GUI_ENTRIES:
-        return _table(API_DOC_MODULE_HEADER, API_DOC_MODULE_RULE,
-                      _module_rows(gui_module(payload) or {}))
-    if name == MARKER_GUI_REFUSALS:
-        gui = gui_module(payload) or {}
-        return _table(API_DOC_REFUSAL_HEADER, API_DOC_REFUSAL_RULE,
-                      _refusal_rows(str(gui.get("name") or ""), gui))
     if name == MARKER_OPERATORS:
         return _operator_section_lines(payload, prose, keep)
     raise ValueError("the prose source of the Python API document carries the marker %s%s%s, which"
@@ -465,33 +433,11 @@ def _operator_section_lines(payload, prose=None, keep=None):
     return out
 
 
-def _region_body(lines, index):
-    """`{{window_module}}` 那一对之间的那几行 -> (那几行, 关掉那一对之后的下标)。
-
-    没关上 -> 抛：那一组的边界只有一处，缺了收尾那一行就没有"这一组到哪儿为止"这句话。
-    """
-    body = []
-    depth = 1
-    for position in range(index + 1, len(lines)):
-        line = lines[position]
-        if is_marker(line) and marker_name(line) == MARKER_GUI_OPEN:
-            depth += 1
-        elif is_marker(line) and marker_name(line) == MARKER_GUI_CLOSE:
-            depth -= 1
-            if depth == 0:
-                return body, position + 1
-        body.append(line)
-    raise ValueError("the prose source opens the marker %s%s%s and never closes it (expected %s%s%s"
-                     " later in the file): without that pair there is no \"where this group ends\""
-                     % (MARKER_PREFIX, MARKER_GUI_OPEN, MARKER_SUFFIX,
-                        MARKER_PREFIX, MARKER_GUI_CLOSE, MARKER_SUFFIX))
-
-
 def _expand(payload, lines, prose, keep=None):
     """散文源那几行 -> 文档那几行：marker 换成出口渲染的那一段，给别处读的那几行不进文档。
 
-    lines 与 prose 是**同一串行**：lines 是这一次要展开的那一段（界面层那一组那是它里面的一小段），
-    prose 是整份散文源（取值那一栏那句人话按它读）。
+    lines 与 prose 是**同一串行**：lines 是这一次要展开的那一段，prose 是整份散文源（取值那一栏那句
+    人话按它读）。
     """
     out = []
     index = 0
@@ -506,19 +452,7 @@ def _expand(payload, lines, prose, keep=None):
             out.append(prose_forms.expand_inline(payload, line))
             index += 1
             continue
-        name = marker_name(line)
-        if name == MARKER_GUI_OPEN:
-            body, index = _region_body(lines, index)
-            #   这个前端**真的**报了界面层那一块才渲染这一组：缺席 = 这一版没有这一层（不是空表）。
-            if gui_module(payload) is not None:
-                out += _expand(payload, body, prose, keep)
-            continue
-        if name == MARKER_GUI_CLOSE:
-            raise ValueError("the prose source carries the marker %s%s%s without the marker %s%s%s"
-                             " that has to open it first"
-                             % (MARKER_PREFIX, MARKER_GUI_CLOSE, MARKER_SUFFIX,
-                                MARKER_PREFIX, MARKER_GUI_OPEN, MARKER_SUFFIX))
-        out += _marker_lines(payload, name, prose, keep)
+        out += _marker_lines(payload, marker_name(line), prose, keep)
         index += 1
     return out
 
@@ -786,61 +720,6 @@ def _module_problems(payload, text):
     return problems
 
 
-def _gui_module_problems(payload, text):
-    """界面层那一块与 `## The window's module` 那一节**双向**对账 -> [点名的行]（空 = 一致）。
-
-    与 _module_problems 同一条形状，只换了那一节：这一节是"这一版有哪几层"这句话在界面层上的那一半。
-    两个方向都判：出口报了那一层而文档没写、文档写了而出口没报（含"出口整个没有这一层，文档却有一节"）。
-    """
-    gui = gui_module(payload)
-    headings = [line.strip() for line in str(text or "").splitlines()]
-    problems = []
-    if gui is None:
-        if API_DOC_GUI_HEADING in headings:
-            problems.append("gui-section-extra: the document carries the %r section and this export"
-                             " reports no interface layer at all (a front end with no such layer has no"
-                             " such module)" % API_DOC_GUI_HEADING)
-        return problems
-    if API_DOC_GUI_HEADING not in headings:
-        problems.append("gui-section-missing: this export reports the module %r and the document has no"
-                         " %r section (that section is how 'which layers this version has' is written"
-                         " down)" % (str(gui.get("name") or ""), API_DOC_GUI_HEADING))
-        return problems
-    name = str(gui.get("name") or "")
-    rows = _table_after(text, API_DOC_GUI_HEADING) or []
-    for entry in (gui.get("entries") or []):
-        want = str(entry.get("name", ""))
-        seen = [row for row in rows if row and row[0] == want]
-        if not seen:
-            problems.append("gui-entry-missing: the document does not document the module entry %s,"
-                             " expected one row in %r" % (want, API_DOC_MODULE_HEADER))
-            continue
-        want_session = "yes" if entry.get("needs_context") else "no"
-        got_session = seen[0][1] if len(seen[0]) > 1 else ""
-        if got_session != want_session:
-            problems.append("gui-entry-session: %s is documented as needing the session %r,"
-                             " expected %r" % (want, got_session, want_session))
-    for refusal in (gui.get("refusals") or []):
-        want = name + "." + str(refusal.get("exception", ""))
-        seen = [row for row in rows if row and row[0] == want]
-        if not seen:
-            problems.append("gui-refusal-missing: the document does not document the refusal %s,"
-                             " expected one row in %r" % (want, API_DOC_REFUSAL_HEADER))
-            continue
-        row = seen[0]
-        got = (row[1] if len(row) > 1 else "", row[2] if len(row) > 2 else "")
-        expected = (str(refusal.get("status", "")), str(refusal.get("exit_code", "")))
-        if got != expected:
-            problems.append("gui-refusal-semantics: %s is documented as (raised when, exit code) = %r,"
-                             " expected %r" % (want, got, expected))
-    wanted = ([str(entry.get("name", "")) for entry in (gui.get("entries") or [])]
-              + [name + "." + str(row.get("exception", "")) for row in (gui.get("refusals") or [])])
-    for row_name in sorted({row[0] for row in rows if row} - set(wanted)):
-        problems.append("gui-row-extra: the %r section of the document carries a row for %s, which"
-                         " this export does not report" % (API_DOC_GUI_HEADING, row_name))
-    return problems
-
-
 def api_doc_entry_sections(text):
     """文档里每条 entry 的用法介绍那一节 -> {entry 名: {"group", "prose", "example"}}。
 
@@ -936,8 +815,6 @@ def _entry_note_problems(payload, text, prose=None):
     problems = []
     for key, group in API_DOC_ENTRY_NOTE_GROUPS:
         block = payload.get(key) if isinstance(payload, dict) else None
-        #   这个前端整个没有这一层（没有窗口的前端没有界面层那一块）：那一组整块不在文档里，
-        #   所以这里不谈它的 entry 有没有介绍 —— 那是"没有这一层"，见 _gui_module_problems。
         if not isinstance(block, dict):
             continue
         entries = [str(entry.get("name", "")) for entry in (block.get("entries") or [])]
@@ -1104,8 +981,7 @@ def api_doc_problems(payload, text, prose=None):
     -> [点名的行]（空 = 一致；每条都说清判了什么 / 期望 / 实际）。
 
     双向：出口有的可见算子文档里必须有（且**逐参数**对得上），文档有的算子出口里也必须有；
-    出口报的两块模块（算子层与界面层）各与它自己那一节双向对账 —— 界面层那一块只在出口真的有那一层
-    时才出现，所以"这一版有哪几层"这句话在文档里与出口里是同一个答案；
+    出口报的那一块模块与它自己那一节双向对账（随包只有一个内嵌模块，所以只有一块）；
     **参数表取值那一栏**另有一条双向对账（见 _param_values_problems）：出口声明了闭集而那一栏与它
     不一致（少一个名字 / 换一个名字 / 顺序不同 / 那一栏整个不在）要红，那一栏列了出口没报的名字也要
     红，两条都点名是哪个算子的哪个参数；
@@ -1119,7 +995,6 @@ def api_doc_problems(payload, text, prose=None):
     problems = _prose_problems(lines, payload)
     problems += version_problems(payload, text)
     problems += _module_problems(payload, text)
-    problems += _gui_module_problems(payload, text)
     problems += _entry_note_problems(payload, text, lines)
     problems += operator_problems(payload, text, lines)
     problems += other_half_section_problems(payload, text, OPERATOR_HALF_VISIBLE)
