@@ -45,7 +45,19 @@ base 提交：`0b00159b`（main，工作树干净）。文档已先行（PHILOSO
 - **10 landed**（`79fb8509` + 合流 `59de4213`）：`AnswerShape::Switches` + `SwitchCells`；状态行五格的文本解析器整段删除；属性面板与时间视图收类型化答案。合流时它把与 09 重复的 `row_model_answer` 合成一处（留 09 那份按需文本）、删掉给 `structure_menu` 的转发重载，并给了状态行/菜单勾选/机读清单的逐字对照（两份 md5 相同）。
 - **06 landed**（`3ca29e54`）：`AppActionLanding` 只剩 {Operator, Script}，`window_own_commands` 那张小表与 `quit_the_window`/`[QUIT]` 全删；`help_usage`/`help_about` 成算子（payload 走既有携带证据那条路）；退出一条 `src/python_scripts/close_window.py`（脏才问、选存就按存盘那一行、选取消不关）；落点找不到在一处具名拒绝。`[MENU] rows=30 operator=28 script=2`。
 - **11 派单**（base `9551cca0`，5 核）：`.dsh/wt/op11`（收口：删 `MainWindow::session()`、借条只在一次调用里、进程全局会话绑定消失、`python` 的作用域由宿主开）。
-- **05 补一枪**（3 核）：06 撞出"脚本里再跑脚本会冲掉外层捕获 stdout"，回给 05 的作者改成可嵌套的捕获。
+- **05 补一枪 landed**（`e376fe33`，merge `82f07fa6`）：捕获改成一叠帧（一次执行一帧、只有最外层装捕获、取 traceback 那一段改成暂停记帐）；两层与四层嵌套各留各的 stdout，`test_91` 那三条"stdout 被换掉后仍记帐"的既判据未改期望值。
+
+## 债（收尾前决定：修 / 记进票面 / 留给下一批）
+
+- `g_interrupt_requested` 仍是进程全局，内层脚本一开头会清掉它 ⇒ 外层在此之前收到的打断会丢（05 撞到，同一族"一次运行的状态不许清别人"）。
+- 探针入口（`window_probe` / `viewport_probe` / `time_view_probe`）仍自己造会话；`TimeView` 还持 `TimelineSession*` 只为驱动它们 —— 15 收。
+- `AppSession::the_row_model_version()` 现在没有读者（窗口改用 `AppState::changes`）。
+- `save_project.py` 的"读落点 → 问 → 存"与 `AppSession::save_project` 空路径时自己那份规则并存（05 既成事实，06 没抄它）。
+- 帮助 payload 走"携带证据 + 世代号"，三个读者各抄同一串格子（06 说值得收成一处）。
+- `closeEvent` 的 spontaneous 分支没有判据（套件造不出窗口系统那一关），只能手验；要进套件需要产品自报一格"这一关是窗口系统发起的"。
+- README 的"包内容"那一节没提新目录 `python_scripts/`（打包判据不要求）。
+- `tools/check_portable_docs.py:139` 与 `tools/pack_portable.py:292` 的计数消息里还列着 `python_module_gui`（现在恒为 1，只是消息不是判据）。
+- `src/render/render_frame_session_operator.cpp:32` 的注释与它那一行对不上（01 发现，改动前就如此）。
 - **06 压后**：退出那条脚本要"问一句"，而问一句现在是 `mmdm_gui.ask_choice`、04 之后才是算子 ⇒ 06 排在 04 合入之后派，免得写两遍。
 - **已知红（记在 04 头上）**：`mise run pack` 的文档对账报 `other-half-section: … a section for the operator ask_path, which this exit reports as internal`。来路：`tools/api_doc_prose.md` 的窗口模块块里有 `### ask_path` / `### ask_choice` 两节（它们写的是 `mmdm_gui` 的模块 entry），03 把 `ask_path` 做成内部算子后，可见那份文档里出现了内部算子的同名节。04 删窗口模块块时这条自然消失；**但两个问人算子删完之后不许变成没有文档的算子** ⇒ 04 把它们声明成可见（prose 随 `{{operators}}` 生成，散文段从模块块搬进可见那一半、示例换成 `mmdm.invoke_operator`）。只在全量档 / `pack` 里露出来，快档看不到。
 - **07 回票待合流**（`12c4a0bd`）：base 是 `0b00159b`，与已合入的 08 正面撞——已发回原代理人 `git merge main`，把"播放走格开一次 `beat` 调用"重挂到 `control/resident_beat.cpp`，并回答"每拍一次整窗刷新"是否越过 08 的验收第 5 条。
