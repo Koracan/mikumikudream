@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "io/json_writer.h"
+#include "operators/interaction_context.h"
 #include "runtime/data_dirs.h"
 #include "session/session_state.h"
 #include "session/session_state_json.h"
@@ -53,25 +54,7 @@ std::string the_switched_panel(const session::AppSession &session, const std::st
 
 std::string the_switched_physics(session::AppSession &session) { return session.physics().stepper ? "off" : "on"; }
 
-namespace {
-
-//  这一跑的那一扇窗口（一跑只有一扇）：界面层问"这一次调用是哪一张前台在问"时落到它上面。
-MainWindow *g_the_window = nullptr;
-
-}
-
-MainWindow *the_window_of_this_call() {
-    if (mmdm::OperatorDoor::instance().the_surface_of_this_call().empty())
-        return nullptr;
-    return g_the_window;
-}
-
-void note_the_window(MainWindow &window) { g_the_window = &window; }
-
-void forget_the_window(MainWindow &window) {
-    if (g_the_window == &window)
-        g_the_window = nullptr;
-}
+MainWindow *the_window_of(const mmdm::ReadingContext &ticket) { return dynamic_cast<MainWindow *>(ticket.window); }
 
 namespace {
 

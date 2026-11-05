@@ -30,7 +30,7 @@ ThePointerCall the_pointer_call_of(const session::ViewNavigationEvent &event);
 
 //  视口那三条输入算子（把一次指针事件交给视口、把手柄上的一次指针事件交上去、按一个视口的键）的
 //  参数面、拒词与实现。表仍旧只有 interface_input_operators() 一处，所以这里是"那三条怎么做"的半边。
-std::string the_viewport_input_refusal(const std::string &name, const Params &values);
+std::string the_viewport_input_refusal(const std::string &name, const Params &values, const ReadingContext &ticket);
 OperatorResult run_the_view_mouse(MainWindow &window, session::AppSession &session, const Params &values,
                                   const std::string &name, ViewportSite site);
 OperatorResult run_the_gizmo_mouse(MainWindow &window, session::AppSession &session, const Params &values,

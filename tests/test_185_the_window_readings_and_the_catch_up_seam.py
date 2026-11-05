@@ -10,7 +10,8 @@
 一、三条读数在出口里：Internal（不是承诺）、只要 invoke 那条路、要一个窗口、readonly=true，
     参数面与票面一致（pixel_of 一个必填整数，其余两条一个参数都没有）。期望值写在这份文件里，
     不是被测实现自己报的。flush 不在这一条里：它泵一拍、时间线因此往前走，所以它是带写那一半的算子
-    （票 13），它那一格 readonly 的读数在本文件的判读之外。
+    （票 13），它那一格 readonly 的读数在本文件的判读之外；pixel_of 与它同形：投影把世界推到这一帧，
+    所以它也不再是只读那一半，它那一格 readonly 的读数同样在本文件的判读之外。
 二、"读数一行账都不写"：一台离屏窗口上，三条各调一次，会话账那一格不动，而且它们都不是被
     "一次调用一行账"那条判词拒的；viewport_ledger 在没有真窗口时具名拒绝，拒绝里说清为什么空账不是绿。
 三、"控件那一侧 vs 状态那一侧"写成两条算子答案的相等：一台真显示窗口上做完一串动作，逐格比
@@ -66,6 +67,10 @@ PARAMETER_TABLES = {
 }
 
 READINGS = tuple(sorted(PARAMETER_TABLES))
+
+#: 这三条里还把"只读"那一格判成真的那几条：pixel_of 的投影把世界推到这一帧，所以它拿的是带写那一半的
+#: 借条，与 flush 同一形状；它的参数面照旧在 PARAMETER_TABLES 里判。
+READONLY_READINGS = ("viewport_ledger", "widgets")
 
 #: 控件那一侧的顶层格：这条答案只许有这几个名字（一张集合，不是黑名单）。画面与拍子的格一个都进不来，
 #: 于是"再挂一格进去"必然要动这张表——那时它就得回答它凭什么住在控件那一侧。
@@ -177,13 +182,13 @@ def tearDownModule():
         _PORTS.pop(label).close()
 
 
-def declaration_problems(face, expected=None, readonly_names=None):
+def declaration_problems(face, expected=None, readonly_names=READONLY_READINGS):
     """这几条读数对着票面那张表 -> [点名的行]（空 = 一致）。缺一条也点名。
 
     readonly_names = 其中哪几条还要把"只读"那一格判成真：票 13 把 flush 挪到带写那一半之后，
     它不在这一格里。"""
     expected = PARAMETER_TABLES if expected is None else expected
-    readonly = tuple(sorted(expected)) if readonly_names is None else readonly_names
+    readonly = readonly_names
     problems = []
     if not face:
         return ["the operator face is EMPTY: every row below would be judged against nothing"]

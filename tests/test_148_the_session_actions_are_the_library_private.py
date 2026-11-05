@@ -64,7 +64,7 @@ ALLOWED_FACE = (
         "session_.last_error();",
     )),
     ("borrow", (
-        "session_.borrow_interaction_context(\"witness\", site);",
+        "session_.borrow_interaction_context(\"witness\", site, nullptr);",
     )),
     ("ask", (
         "session_.ask_the_user_for_a_path(mmdm::session::FileDialogKind::OpenModel);",

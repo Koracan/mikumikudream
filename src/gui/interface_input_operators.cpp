@@ -27,6 +27,7 @@
 #include "io/json_writer.h"
 #include "operators/interaction_context.h"
 #include "operators/registry.h"
+#include "operators/window_side.h"
 #include "eval/pose_components.h"
 #include "session/app_session.h"
 #include "session/editor_camera.h"
@@ -175,7 +176,7 @@ std::string the_structure_columns(const Params &values, const std::string &name,
     return std::string();
 }
 
-std::string the_divider_refusal(const std::string &name, const Params &values) {
+std::string the_divider_refusal(const std::string &name, const Params &values, const ReadingContext &ticket) {
     const std::string panel_name = param_text(values, "panel");
     session::AppPanel panel = session::AppPanel::Viewport;
     if (!app_panel_from_name(panel_name, &panel))
@@ -184,7 +185,7 @@ std::string the_divider_refusal(const std::string &name, const Params &values) {
     int pixels = 0;
     if (const std::string bad = param_integer(values, name, "pixels", &pixels); !bad.empty())
         return bad;
-    const MainWindow *window = the_window_of_this_call();
+    const MainWindow *window = the_window_of(ticket);
     if (window == nullptr)
         return std::string();
     if (!window->the_pane_is_shown(panel))
@@ -201,8 +202,8 @@ std::string the_divider_refusal(const std::string &name, const Params &values) {
     return std::string();
 }
 
-std::string the_input_refusal(const std::string &name, const Params &values) {
-    if (const std::string missing = the_window_is_missing(name); !missing.empty())
+std::string the_input_refusal(const std::string &name, const Params &values, const ReadingContext &ticket) {
+    if (const std::string missing = the_window_is_missing(name, ticket); !missing.empty())
         return missing;
     if (name == kTriggerActionOperatorName) {
         const std::string action = param_text(values, "action");
@@ -246,7 +247,7 @@ std::string the_input_refusal(const std::string &name, const Params &values) {
     if (name == kPropertiesFieldOperatorName)
         return the_properties_field_refusal(name, values);
     if (name == kDividerOperatorName)
-        return the_divider_refusal(name, values);
+        return the_divider_refusal(name, values, ticket);
     return std::string();
 }
 
@@ -255,24 +256,6 @@ std::string the_input_refusal(const std::string &name, const Params &values) {
 std::string the_window_action_json(const std::string &surface, const std::string &landed) {
     return std::string("{\"surface\":") + json::quote(surface) +
            ",\"has_window\":true,\"landed\":" + json::quote(landed) + ",\"ok\":true}";
-}
-
-OperatorResult run_the_trigger_action(MainWindow &window, const Params &values, const std::string &name) {
-    const std::string action = param_text(values, "action");
-    if (session::find_app_action(action) != nullptr) {
-        window.run_named_action(QString::fromUtf8(action.c_str()));
-        return the_landed_answer(window, name);
-    }
-    //  面板开关那一格是窗口自己的那个 QAction：按它，与手点走的是同一条路（它接的就是 switch_panel）。
-    if (session::find_panel_toggle(action) != nullptr) {
-        if (QAction *toggle = window.findChild<QAction *>(QString::fromUtf8(action.c_str()))) {
-            toggle->trigger();
-            return the_landed_answer(window, name);
-        }
-    }
-    OperatorResult out;
-    out.refuse(name + ": refusing: there is no action named '" + action + "'; nothing was done");
-    return out;
 }
 
 //  带修饰键的一次按键交给窗口：它按键位表分派（焦点在文本输入框时那个键归输入框，不进表）。
@@ -778,6 +761,24 @@ OperatorResult run_the_properties_field(MainWindow &window, session::AppSession 
     return out;
 }
 
+//  菜单行自己那个 QAction 调的就是这一处。
+OperatorResult MainWindow::press_a_menu_row(const std::string &name, const std::string &action, const std::string &) {
+    if (session::find_app_action(action) != nullptr) {
+        run_named_action(QString::fromUtf8(action.c_str()));
+        return the_landed_answer(*this, name);
+    }
+    //  面板开关那一格是窗口自己的那个 QAction：按它，与手点走的是同一条路（它接的就是 switch_panel）。
+    if (session::find_panel_toggle(action) != nullptr) {
+        if (QAction *toggle = findChild<QAction *>(QString::fromUtf8(action.c_str()))) {
+            toggle->trigger();
+            return the_landed_answer(*this, name);
+        }
+    }
+    OperatorResult out;
+    out.refuse(name + ": refusing: there is no action named '" + action + "'; nothing was done");
+    return out;
+}
+
 std::vector<Operator> interface_input_operators() {
     std::vector<Operator> ops;
     ops.push_back(make_a_window_operator(
@@ -797,11 +798,11 @@ std::vector<Operator> interface_input_operators() {
                        "on = the shift key is held down with this event (shift + middle pans, plain middle"
                        " orbits)",
                        "", ParamType::Switch}},
-        [the_name = std::string(kViewMouseOperatorName)](const Params &values, const InteractionContext &) {
-            return the_viewport_input_refusal(the_name, values);
+        [the_name = std::string(kViewMouseOperatorName)](const Params &values, const InteractionContext &context) {
+            return the_viewport_input_refusal(the_name, values, context);
         },
         [the_name = std::string(kViewMouseOperatorName)](const Params &values, InteractionContext &context) {
-            return run_the_view_mouse(*the_window_of_this_call(), the_session_of(context), values, the_name,
+            return run_the_view_mouse(*the_window_of(context), the_session_of(context), values, the_name,
                                       context.viewport);
         }));
     ops.push_back(make_a_window_operator(
@@ -816,11 +817,11 @@ std::vector<Operator> interface_input_operators() {
                        "on = the control key is held down with this event (a press on a bone then adds it to the"
                        " selection instead of replacing the selection with it)",
                        "", ParamType::Switch}},
-        [the_name = std::string(kGizmoMouseOperatorName)](const Params &values, const InteractionContext &) {
-            return the_viewport_input_refusal(the_name, values);
+        [the_name = std::string(kGizmoMouseOperatorName)](const Params &values, const InteractionContext &context) {
+            return the_viewport_input_refusal(the_name, values, context);
         },
         [the_name = std::string(kGizmoMouseOperatorName)](const Params &values, InteractionContext &context) {
-            return run_the_gizmo_mouse(*the_window_of_this_call(), the_session_of(context), values, the_name,
+            return run_the_gizmo_mouse(*the_window_of(context), the_session_of(context), values, the_name,
                                        context.viewport);
         }));
     ops.push_back(make_a_window_operator(
@@ -829,11 +830,11 @@ std::vector<Operator> interface_input_operators() {
         " x / y / z switch an axis",
         {OperatorParam{"key", true, "which key to type (the values cell lists the eight)",
                        "g,r,x,y,z,escape,return,space", ParamType::Text}},
-        [the_name = std::string(kViewportKeyOperatorName)](const Params &values, const InteractionContext &) {
-            return the_viewport_input_refusal(the_name, values);
+        [the_name = std::string(kViewportKeyOperatorName)](const Params &values, const InteractionContext &context) {
+            return the_viewport_input_refusal(the_name, values, context);
         },
         [the_name = std::string(kViewportKeyOperatorName)](const Params &values, InteractionContext &context) {
-            return run_the_viewport_key(*the_window_of_this_call(), the_session_of(context), values, the_name);
+            return run_the_viewport_key(*the_window_of(context), the_session_of(context), values, the_name);
         }));
     ops.push_back(make_a_window_operator(
         kTriggerActionOperatorName,
@@ -843,11 +844,11 @@ std::vector<Operator> interface_input_operators() {
                        "the stable name of the action to trigger (or of a panel switch); the refusal of an"
                        " unknown name lists every name this window knows",
                        "", ParamType::Text}},
-        [the_name = std::string(kTriggerActionOperatorName)](const Params &values, const InteractionContext &) {
-            return the_input_refusal(the_name, values);
+        [the_name = std::string(kTriggerActionOperatorName)](const Params &values, const InteractionContext &context) {
+            return the_input_refusal(the_name, values, context);
         },
         [the_name = std::string(kTriggerActionOperatorName)](const Params &values, InteractionContext &context) {
-            return run_the_trigger_action(*the_window_of_this_call(), values, the_name);
+            return context.window->press_a_menu_row(the_name, param_text(values, "action"), context.surface);
         }));
     ops.push_back(make_a_window_operator(
         kStructureRowOperatorName,
@@ -864,11 +865,11 @@ std::vector<Operator> interface_input_operators() {
                        " it into the set (the last one clicked becomes the main selection), remove takes it out."
                        " The default is replace (a plain click)",
                        "replace,add,remove", ParamType::Text}},
-        [the_name = std::string(kStructureRowOperatorName)](const Params &values, const InteractionContext &) {
-            return the_input_refusal(the_name, values);
+        [the_name = std::string(kStructureRowOperatorName)](const Params &values, const InteractionContext &context) {
+            return the_input_refusal(the_name, values, context);
         },
         [the_name = std::string(kStructureRowOperatorName)](const Params &values, InteractionContext &context) {
-            return run_the_structure_row(*the_window_of_this_call(), the_session_of(context), values, the_name,
+            return run_the_structure_row(*the_window_of(context), the_session_of(context), values, the_name,
                                          context.surface);
         }));
     ops.push_back(make_a_window_operator(
@@ -886,12 +887,12 @@ std::vector<Operator> interface_input_operators() {
                        "which item of that row's menu to choose (0 is the first); without it the call only opens the"
                        " menu and answers what it holds",
                        "", ParamType::Integer}},
-        [the_name = std::string(kStructureMenuOperatorName)](const Params &values, const InteractionContext &) {
+        [the_name = std::string(kStructureMenuOperatorName)](const Params &values, const InteractionContext &context) {
             const std::string bad = the_structure_menu_refusal(the_name, values);
-            return bad.empty() ? the_input_refusal(the_name, values) : bad;
+            return bad.empty() ? the_input_refusal(the_name, values, context) : bad;
         },
         [the_name = std::string(kStructureMenuOperatorName)](const Params &values, InteractionContext &context) {
-            return run_the_structure_menu(*the_window_of_this_call(), values, the_name, context.surface);
+            return run_the_structure_menu(*the_window_of(context), values, the_name, context.surface);
         }));
     ops.push_back(make_a_window_reading(
         kStructureKeyOperatorName,
@@ -899,11 +900,11 @@ std::vector<Operator> interface_input_operators() {
         " not one key of the motion is deleted",
         {OperatorParam{"key", true, "which key to type (the values cell lists the one this view judges)", "delete",
                        ParamType::Text}},
-        [the_name = std::string(kStructureKeyOperatorName)](const Params &values, const InteractionContext &) {
-            return the_input_refusal(the_name, values);
+        [the_name = std::string(kStructureKeyOperatorName)](const Params &values, const InteractionContext &context) {
+            return the_input_refusal(the_name, values, context);
         },
         [the_name = std::string(kStructureKeyOperatorName)](const Params &values, ReadingContext &context) {
-            return run_the_structure_key(*the_window_of_this_call(), values, the_name, context.surface);
+            return run_the_structure_key(*the_window_of(context), values, the_name, context.surface);
         },
         OperatorVisibility::Internal));
     ops.push_back(make_a_window_reading(
@@ -917,11 +918,12 @@ std::vector<Operator> interface_input_operators() {
                        ParamType::Integer},
          OperatorParam{"keys", true, "the width in pixels of the keys column (how many keys that row has)", "",
                        ParamType::Integer}},
-        [the_name = std::string(kStructureDisplayOperatorName)](const Params &values, const InteractionContext &) {
-            return the_input_refusal(the_name, values);
+        [the_name = std::string(kStructureDisplayOperatorName)](const Params &values,
+                                                                const InteractionContext &context) {
+            return the_input_refusal(the_name, values, context);
         },
         [the_name = std::string(kStructureDisplayOperatorName)](const Params &values, ReadingContext &context) {
-            return run_the_structure_display(*the_window_of_this_call(), values, the_name, context.surface);
+            return run_the_structure_display(*the_window_of(context), values, the_name, context.surface);
         },
         OperatorVisibility::Internal));
     ops.push_back(make_a_window_operator(
@@ -944,11 +946,12 @@ std::vector<Operator> interface_input_operators() {
                        "what the field holds after this typing (the typing phase: empty is a field whose text was"
                        " selected and deleted), or how many notches one press of a step key means (the step phase)",
                        "", ParamType::Text}},
-        [the_name = std::string(kPropertiesFieldOperatorName)](const Params &values, const InteractionContext &) {
-            return the_input_refusal(the_name, values);
+        [the_name = std::string(kPropertiesFieldOperatorName)](const Params &values,
+                                                               const InteractionContext &context) {
+            return the_input_refusal(the_name, values, context);
         },
         [the_name = std::string(kPropertiesFieldOperatorName)](const Params &values, InteractionContext &context) {
-            return run_the_properties_field(*the_window_of_this_call(), the_session_of(context), values, the_name);
+            return run_the_properties_field(*the_window_of(context), the_session_of(context), values, the_name);
         }));
     ops.push_back(make_a_window_operator(
         kWindowKeyOperatorName,
@@ -960,11 +963,11 @@ std::vector<Operator> interface_input_operators() {
          OperatorParam{"ctrl", false, "on = the control key is held down with this press", "", ParamType::Switch},
          OperatorParam{"shift", false, "on = the shift key is held down with this press", "", ParamType::Switch},
          OperatorParam{"alt", false, "on = the alt key is held down with this press", "", ParamType::Switch}},
-        [the_name = std::string(kWindowKeyOperatorName)](const Params &values, const InteractionContext &) {
-            return the_input_refusal(the_name, values);
+        [the_name = std::string(kWindowKeyOperatorName)](const Params &values, const InteractionContext &context) {
+            return the_input_refusal(the_name, values, context);
         },
         [the_name = std::string(kWindowKeyOperatorName)](const Params &values, InteractionContext &context) {
-            return run_the_window_key(*the_window_of_this_call(), the_session_of(context), values, the_name);
+            return run_the_window_key(*the_window_of(context), the_session_of(context), values, the_name);
         }));
     ops.push_back(make_a_window_reading(
         kWindowFocusOperatorName,
@@ -976,11 +979,11 @@ std::vector<Operator> interface_input_operators() {
                        "the name of the widget the keyboard goes to (the refusal of an unknown name lists the names"
                        " this window can hand it to right now)",
                        "", ParamType::Text}},
-        [the_name = std::string(kWindowFocusOperatorName)](const Params &values, const InteractionContext &) {
-            return the_input_refusal(the_name, values);
+        [the_name = std::string(kWindowFocusOperatorName)](const Params &values, const InteractionContext &context) {
+            return the_input_refusal(the_name, values, context);
         },
         [the_name = std::string(kWindowFocusOperatorName)](const Params &values, ReadingContext &context) {
-            return run_the_window_focus(*the_window_of_this_call(), values, the_name);
+            return run_the_window_focus(*the_window_of(context), values, the_name);
         },
         OperatorVisibility::Internal));
     ops.push_back(make_a_window_operator(
@@ -996,11 +999,11 @@ std::vector<Operator> interface_input_operators() {
                        " model:1/bone:3)",
                        "", ParamType::Text},
          OperatorParam{"frame", true, "the frame the diamond stands on, as a whole number", "", ParamType::Integer}},
-        [the_name = std::string(kTimeCellOperatorName)](const Params &values, const InteractionContext &) {
-            return the_input_refusal(the_name, values);
+        [the_name = std::string(kTimeCellOperatorName)](const Params &values, const InteractionContext &context) {
+            return the_input_refusal(the_name, values, context);
         },
         [the_name = std::string(kTimeCellOperatorName)](const Params &values, InteractionContext &context) {
-            return run_the_time_cell(*the_window_of_this_call(), the_session_of(context), values, the_name,
+            return run_the_time_cell(*the_window_of(context), the_session_of(context), values, the_name,
                                      context.surface);
         }));
     ops.push_back(make_a_window_operator(
@@ -1011,11 +1014,11 @@ std::vector<Operator> interface_input_operators() {
         " it by name",
         {OperatorParam{"key", true, "which key to type (the values cell lists the one this view judges)", "delete",
                        ParamType::Text}},
-        [the_name = std::string(kTimeKeyOperatorName)](const Params &values, const InteractionContext &) {
-            return the_input_refusal(the_name, values);
+        [the_name = std::string(kTimeKeyOperatorName)](const Params &values, const InteractionContext &context) {
+            return the_input_refusal(the_name, values, context);
         },
         [the_name = std::string(kTimeKeyOperatorName)](const Params &values, InteractionContext &context) {
-            return run_the_time_key(*the_window_of_this_call(), the_session_of(context), values, the_name,
+            return run_the_time_key(*the_window_of(context), the_session_of(context), values, the_name,
                                     context.surface);
         }));
     ops.push_back(make_a_window_operator(
@@ -1025,11 +1028,11 @@ std::vector<Operator> interface_input_operators() {
         " touched)",
         {OperatorParam{"text", true, "the text the frame box holds, unchanged (the refusal quotes it back)", "",
                        ParamType::Text}},
-        [the_name = std::string(kTimeFrameOperatorName)](const Params &values, const InteractionContext &) {
-            return the_input_refusal(the_name, values);
+        [the_name = std::string(kTimeFrameOperatorName)](const Params &values, const InteractionContext &context) {
+            return the_input_refusal(the_name, values, context);
         },
         [the_name = std::string(kTimeFrameOperatorName)](const Params &values, InteractionContext &context) {
-            return run_the_time_frame(*the_window_of_this_call(), the_session_of(context), values, the_name,
+            return run_the_time_frame(*the_window_of(context), the_session_of(context), values, the_name,
                                       context.surface);
         }));
     ops.push_back(make_a_window_reading(
@@ -1049,11 +1052,11 @@ std::vector<Operator> interface_input_operators() {
                        "selected = only the rows the structure view has selected, plus their groups and the model"
                        " row (the default), with_keys = the rows that have keys, all = every row of the row model",
                        "selected,with_keys,all", ParamType::Text}},
-        [the_name = std::string(kTimeDisplayOperatorName)](const Params &values, const InteractionContext &) {
-            return the_input_refusal(the_name, values);
+        [the_name = std::string(kTimeDisplayOperatorName)](const Params &values, const InteractionContext &context) {
+            return the_input_refusal(the_name, values, context);
         },
         [the_name = std::string(kTimeDisplayOperatorName)](const Params &values, ReadingContext &context) {
-            return run_the_time_display(*the_window_of_this_call(), values, the_name, context.surface);
+            return run_the_time_display(*the_window_of(context), values, the_name, context.surface);
         },
         OperatorVisibility::Internal));
     ops.push_back(make_a_window_reading(
@@ -1070,11 +1073,11 @@ std::vector<Operator> interface_input_operators() {
                        "how many pixels that panel gets: a whole number inside what it can take (the answer reports"
                        " the range it used)",
                        "", ParamType::Integer}},
-        [the_name = std::string(kDividerOperatorName)](const Params &values, const InteractionContext &) {
-            return the_input_refusal(the_name, values);
+        [the_name = std::string(kDividerOperatorName)](const Params &values, const InteractionContext &context) {
+            return the_input_refusal(the_name, values, context);
         },
         [the_name = std::string(kDividerOperatorName)](const Params &values, ReadingContext &context) {
-            return run_the_divider(*the_window_of_this_call(), values, the_name, context.surface);
+            return run_the_divider(*the_window_of(context), values, the_name, context.surface);
         },
         OperatorVisibility::Internal));
     return ops;

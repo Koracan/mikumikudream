@@ -2,6 +2,7 @@
 
 #include "control/resident_beat.h"
 #include "operators/registry.h"
+#include "operators/window_side.h"
 #include "session/app_session.h"
 #include "session/offscreen_session.h"
 
@@ -18,7 +19,7 @@ class SessionAccess;
 class HostSessionAccess;
 struct InteractionContext;
 
-class HostView {
+class HostView : public WindowSide {
   public:
     virtual ~HostView() = default;
 

@@ -546,16 +546,17 @@ void AppSession::use_the_surface(std::string surface) {
     borrow_.reset();
 }
 
-mmdm::InteractionContext &AppSession::borrow_interaction_context(const std::string &operator_name, ViewportSite site) {
-    return borrow_interaction_context(operator_name, site, surface_);
+mmdm::InteractionContext &AppSession::borrow_interaction_context(const std::string &operator_name, ViewportSite site,
+                                                                 mmdm::WindowSide *window) {
+    return borrow_interaction_context(operator_name, site, surface_, window);
 }
 
 mmdm::InteractionContext &AppSession::borrow_interaction_context(const std::string &operator_name, ViewportSite site,
-                                                                 const std::string &surface) {
+                                                                 const std::string &surface, mmdm::WindowSide *window) {
     if (borrow_ == nullptr)
         borrow_.reset(new SessionBorrow(*this, surface));
     borrow_->set_surface(surface);
-    return borrow_->borrow(operator_name, site);
+    return borrow_->borrow(operator_name, site, window);
 }
 
 void AppSession::set_profile(const std::string &name) {
