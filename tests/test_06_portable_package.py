@@ -169,8 +169,9 @@ class TheZipIsByteReproducibleTest(unittest.TestCase):
 
 
 #  这条算子的答案里那几格：字节、sha256、尺寸，以及"颜色数"与"不是一整片单色"这两格。
+#  它们收住那句话（所以没有 ^：那几格前面是"写成哪个路径"的人话，后面必须是行尾）。
 SHOT_CELLS = re.compile(
-    r"^\((?P<bytes>\d+) bytes, sha256 (?P<sha256>[0-9a-f]{64}), (?P<width>\d+)x(?P<height>\d+); "
+    r"\((?P<bytes>\d+) bytes, sha256 (?P<sha256>[0-9a-f]{64}), (?P<width>\d+)x(?P<height>\d+); "
     r".*colors=(?P<colors>\d+) nonblank=(?P<nonblank>true|false)\)$")
 
 
