@@ -393,7 +393,7 @@ std::vector<Operator> interface_layer_operators() {
             [](const Params &values, ReadingContext &context) {
                 return gui::ask_for_one_path(gui::kAskPathOperatorName, values, context);
             },
-            OperatorVisibility::Visible),
+            OperatorVisibility::Internal),
         gui::make_a_window_reading(
             gui::kAskChoiceOperatorName,
             "ask the person one question out of the answers you name and wait for the answer:"
@@ -407,7 +407,7 @@ std::vector<Operator> interface_layer_operators() {
             [](const Params &values, ReadingContext &context) {
                 return gui::ask_for_one_choice(gui::kAskChoiceOperatorName, values, context);
             },
-            OperatorVisibility::Visible),
+            OperatorVisibility::Internal),
         gui::make_the_windows_own_operator(
             gui::kSetLanguageOperatorName,
             "put this window into one of the languages it has (the window's own titles, menus, panel"

@@ -6,8 +6,8 @@
 能把问人那两条算子按名调起来 —— 正常答案照驱动喂的那一格回，空选项与"答案不在选项里"各自具名
 拒绝。三个臂与两条算子各一条判据，反证都在判读函数上喂假读数（不改产品）。
 
-判不了的：那两条算子的散文与示例在文档里的位置（它由 tools/api_doc.py 的骨架判）；示例真的跑得通
-这一条由下面 DOC_EXAMPLES 那几个臂判 —— 文档里 `## Operators` 那一组的围栏块原样喂给脚本。
+判不了的：那两条算子在随包文本里有没有位置（它们不在这份文档里：内部算子不写进可见那一半，那一份
+只收可见算子）；文档里那条模块入口的示例真的跑得通，由下面 DOC_EXAMPLES 那几个臂判。
 """
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
@@ -86,8 +86,8 @@ ASKED_PATH = os.path.join(TMP, "asked-save.project.json")
 FIXTURE_MODEL = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
 FIXTURE_MOTION = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.vmd")
 
-#: 驱动的答案队列。读一次一个进程，所以两条示例、两条算子与"答案不在选项里"那一个臂按脚本的顺序各取一格。
-INJECTED_ANSWERS = ";".join(["save", ASKED_PATH, "save", ASKED_PATH, "nonsense"])
+#: 驱动的答案队列。读一次一个进程，所以两条算子与"答案不在选项里"那一个臂按脚本的顺序各取一格。
+INJECTED_ANSWERS = ";".join(["save", ASKED_PATH, "nonsense"])
 INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_UI_LANG", "MMDM_UI_LANG_CLICKS")
 
 
@@ -96,17 +96,12 @@ def rendered_api_doc(payload):
 
 
 def documented_examples(text):
-    """文档里真的会被跑的示例（名字, 那几行）：每一节 entry 的介绍那一段，加上算子那一组的围栏块。
+    """文档里真的会被跑的示例（名字, 那几行）：每一节 entry 的介绍那一段。
 
-    第二处是票 04 之后那两个问人算子的示例的家 —— 它们是可见算子里唯一还带示例的两条，围栏块仍由
-    **同一个**读法读（api_doc 扫描围栏块的那一处），所以"喂给程序的就是文档里那几行"照旧成立。
+    围栏块由 api_doc 那一处扫描读出来（同一个读法），所以"喂给程序的就是文档里那几行"照旧成立。
     """
-    found = [(name, list(section["example"]))
-             for name, section in api_doc.api_doc_entry_sections(text).items() if section.get("example")]
-    block = api_doc._group_lines(text, api_doc.API_DOC_OPERATORS_HEADING) or []
-    for index, lines in enumerate(api_doc._fenced_examples(block)):
-        found.append(("operators-example-%d" % (index + 1), list(lines)))
-    return found
+    return [(name, list(section["example"]))
+            for name, section in api_doc.api_doc_entry_sections(text).items() if section.get("example")]
 
 
 def probe_source(examples):
@@ -419,23 +414,6 @@ class TheTwoAskingOperatorsAnswerThroughTheOneEntryTest(unittest.TestCase):
         self.assertEqual(first(self.fields, "PATH"), ASKED_PATH,
                          "the path did not come back from the queue: %s"
                          % fold(text_of(self.data["asked"])))
-
-    def test_the_examples_of_the_two_asking_entries_print_those_same_answers(self):
-        examples = dict(self.data["examples"])
-        names = sorted(name for name in examples if name.startswith("operators-example-"))
-        self.assertEqual(len(names), 2,
-                         "the document shows %d example(s) in the operators group, expected the two"
-                         " asking entries': %r" % (len(names), sorted(examples)))
-        outputs = []
-        for name in names:
-            lines = example_output(self.data["asked"].stdout, name)
-            self.assertIsNotNone(
-                lines, "the %s the document shows did not run to its end in the window program: %s"
-                % (name, fold(text_of(self.data["asked"]))))
-            outputs.append(lines)
-        self.assertEqual(outputs, [["save"], [ASKED_PATH]],
-                         "the documented examples printed something else than the answers the driver"
-                         " fed them: %s" % fold(text_of(self.data["asked"])))
 
 
 class TheAskingOperatorsRefuseByTheirOwnNamesTest(unittest.TestCase):

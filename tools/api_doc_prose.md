@@ -134,35 +134,5 @@ and is refused by name elsewhere.
 
 One section per visible entry. An internal entry (an acceptance instrument) is
 registered and callable, but this document does not list it.
-
-Two of these entries ask the person and wait for the answer, and they are the only way a script
-has to ask anything: {{operator:ask_choice}} asks one question whose answers are the ones you
-name, and answers the one that was chosen. The answers arrive as one comma separated --options,
-and the answer is fed by whatever drives this front end: an armed answer queue is read first,
-and otherwise a session whose window is a real one this platform can draw in asks the person in
-that window - the same queue and the same checking the window's own question goes through.
-Nothing is guessed and nothing is defaulted: a question whose --options names no answer at all
-is refused by name, and so is an answer that is not one of the ones you passed.
-
-```python
-import mmdm
-
-print(mmdm.invoke_operator("ask_choice", question="Save before quitting?", options="save, discard, cancel")["data"]["option"])
-```
-
-{{operator:ask_path}} asks for one path the way the window's own file dialog does: kind names
-one of the kinds of dialog this window has, and a name that is not one of them is refused by
-name, with the kinds this version declares spelled out in that refusal. The answer comes from
-the same source the window's own dialogs read, and the path is checked by the same code they go
-through, so a file that is not there, or a directory that cannot be written into, is refused by
-name instead of being half-used. Nothing is guessed when there is no answer, and a call made
-where this execution has no window layer to ask in is refused by name.
-
-```python
-import mmdm
-
-print(mmdm.invoke_operator("ask_path", kind="save-project")["data"]["path"])
-```
-
 <!-- values/open: (any value) -->
 {{operators}}
