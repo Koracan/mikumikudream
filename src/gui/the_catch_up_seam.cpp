@@ -1,9 +1,12 @@
 #include "gui/shell.h"
 
 #include "control/resident_beat.h"
+#include "gui/interface_reading_operators.h"
 #include "gui/session_executor.h"
 #include "gui/time_view.h"
 #include "gui/viewport.h"
+#include "session/operator_list.h"
+#include "session/session_state_json.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QEventLoop>
@@ -18,23 +21,29 @@
 namespace mmdm {
 namespace gui {
 
-void MainWindow::attach_the_time_view(bool seek) {
+bool MainWindow::attach_the_time_view(bool seek, const session::AppState &state, const session::RowModel &rows) {
     if (time_view_ == nullptr)
-        return;
+        return false;
     session::TimelineSession &live = session_.timeline_session();
-    const session::AppState state = session_.state();
     const int initial = state.frame >= 0 ? state.frame : state.start_frame;
     const long long generation = session_.session_generation();
     //   面板手里已经是这一代会话、但不是这一份（探针把自己的会话挂上去了）时不抢：它不是这扇窗口的。
     if (time_view_->holds_generation(generation) && !time_view_->attached_to(&live, generation))
-        return;
+        return false;
     //   已经挂在这一份会话上时，"游标跟上"只是移游标：重挂会再走一次 set_range / sync_timer。
     if (!seek && time_view_->attached_to(&live, generation)) {
         time_view_->show_frame(initial);
-        return;
+        return true;
     }
-    time_view_->attach_session(&session_, &live, state.start_frame, state.end_frame, initial, seek, generation,
-                               static_cast<int>(state.current_model.index));
+    time_view_->attach_session(&live, rows, state.changes, state.start_frame, state.end_frame, initial, seek,
+                               generation, static_cast<int>(state.current_model.index));
+    return true;
+}
+
+bool MainWindow::the_playback_running() const {
+    const OperatorAnswer answer = the_playback_answer(session_, kTheWindowSurface);
+    bool playing = false;
+    return answer.switches() != nullptr && answer.switches()->the_cell("playing", &playing) && playing;
 }
 
 void MainWindow::note_the_call(const mmdm::OperatorCallEvent &the_call) {
@@ -68,16 +77,35 @@ void MainWindow::refresh_the_widgets() {
     //   刷新自己在跑：这一格里跑出来的内层调用不再开第二次刷新。
     the_catch_up_is_running_ = true;
     //   控件那一半只有这一处写法，画面那一半由常驻拍与具名的泵各自负责：这里不取画面、不踢拍。
-    attach_the_time_view(false);
-    the_title_follows_the_save_point();
-    write_the_session_status_line();
-    sync_menu_states();
-    apply_view_flags(session_.views());
+    //   这一半读的每一格要么是这几份答案自己的（状态、行模型、显示开关、面板开关、播放），要么是会话自己
+    //   一个具名格（进度格子与状态行那句判词）。
+    const OperatorAnswer state_answer = session::state_answer(session_, kTheWindowSurface);
+    const OperatorAnswer display_answer = the_display_switches_answer(session_, kTheWindowSurface);
+    const OperatorAnswer panel_answer = the_panel_switches_answer(session_, kTheWindowSurface);
+    const bool playing = the_playback_running();
+    const session::AppState *state = state_answer.state();
+    const SwitchCells *display = display_answer.switches();
+    const SwitchCells *panels = panel_answer.switches();
+    if (state == nullptr || display == nullptr || panels == nullptr) {
+        the_catch_up_is_running_ = false;
+        return;
+    }
+    const OperatorAnswer rows_answer = session::row_model_answer(session_);
+    const session::RowModel *rows = rows_answer.row_model();
+    if (rows == nullptr) {
+        the_catch_up_is_running_ = false;
+        return;
+    }
+    const bool the_time_view_is_this_windows = attach_the_time_view(false, *state, *rows);
+    the_title_follows_the_save_point(*state);
+    write_the_session_status_line(*state);
+    sync_menu_states(*state, *display, *panels);
+    apply_view_flags(*panels);
     if (progress_ != nullptr && !session_.export_in_progress())
         progress_->setVisible(false);
     if (progress_cancel_ != nullptr && !session_.export_in_progress())
         progress_cancel_->setVisible(false);
-    refresh_panels();
+    refresh_panels(state_answer, rows_answer, playing, the_time_view_is_this_windows);
     ++the_widget_refreshes_;
     writing_calls_since_the_refresh_ = 0;
     the_catch_up_is_running_ = false;

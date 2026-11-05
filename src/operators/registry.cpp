@@ -28,6 +28,17 @@ std::string log_line(LogLevel level, const std::string &text) {
     return std::string("[") + tag + "] " + text;
 }
 
+bool SwitchCells::the_cell(const std::string &name, bool *on) const {
+    for (const Cell &cell : cells) {
+        if (cell.name != name)
+            continue;
+        if (on != nullptr)
+            *on = cell.on;
+        return true;
+    }
+    return false;
+}
+
 void OperatorResult::refuse(const std::string &why) {
     ok = false;
     refused = true;

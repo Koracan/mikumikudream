@@ -2,7 +2,6 @@
 
 #include "gui/i18n.h"
 #include "io/json_writer.h"
-#include "session/app_session.h"
 #include "session/phase_ledger.h"
 
 #include <QtCore/QCoreApplication>
@@ -533,10 +532,10 @@ void TimeView::retranslate() {
     refresh_labels();
 }
 
-void TimeView::attach_session(session::AppSession *owner, session::TimelineSession *session, int start_frame,
-                              int end_frame, int initial_frame, bool seek, long long generation, int model) {
+void TimeView::attach_session(session::TimelineSession *session, const session::RowModel &rows, long long rows_version,
+                              int start_frame, int end_frame, int initial_frame, bool seek, long long generation,
+                              int model) {
     const bool another_session = session_ != session || attached_generation_ != generation;
-    owner_ = owner;
     session_ = session;
     attached_generation_ = generation;
     load_end_frame_ = end_frame;
@@ -552,7 +551,7 @@ void TimeView::attach_session(session::AppSession *owner, session::TimelineSessi
         sync_filter_buttons();
     }
     frame_ = clamp_int(initial_frame, start_, end_);
-    rebuild_rows(owner, model, true);
+    set_rows(rows, rows_version, model, true);
     if (seek)
         apply_frame(frame_, true);
     else
@@ -561,19 +560,13 @@ void TimeView::attach_session(session::AppSession *owner, session::TimelineSessi
     refresh_labels();
 }
 
-void TimeView::refresh(session::AppSession &session) {
-    session::TimelineSession &live = session.timeline_session();
+void TimeView::refresh(const session::AppState &state, const session::RowModel &rows, bool playing) {
     //   挂上来不等于推世界：refresh 只让控件跟上会话，把世界推到这一帧是装配的事（attach_the_time_view(false)）。
-    const session::AppState state = session.state();
+    playing_ = playing;
     const int the_model = static_cast<int>(state.current_model.index);
-    //   会话换了一份（装载 / 打开工程 / 新建工程）才重挂：同一份会话上这一步只是"跟上"。
-    //   手里这一格代数是外面挂进来的那一份（探针自己的会话）时不抢：它不是这扇窗口的会话。
-    const long long generation = session.session_generation();
-    if (holds_generation(generation) && !attached_to(&live, generation))
-        return;
-    if (!attached_to(&live, generation))
-        attach_session(&session, &live, state.start_frame, state.end_frame,
-                       state.frame >= 0 ? state.frame : state.start_frame, false, generation, the_model);
+    //   时间轴的起止是状态答案自己那两格：换了一段范围就按它重新划一遍（不另读会话的 scene）。
+    if (state.start_frame != start_ || state.end_frame != end_)
+        set_range(state.start_frame, state.end_frame);
     //   结构视图选中的是一组骨，主选中是其中当家那一根；一根都没选中时"选中的那几行"只剩模型行
     //   （行过滤那两档读它），但画成选中的一行都没有——那一格说的是"这一行属于那份集合"。
     selection_.clear();
@@ -601,7 +594,7 @@ void TimeView::refresh(session::AppSession &session) {
     selected_rows_ = selection_;
     if (selected_rows_.empty() && state.has_model)
         selected_rows_.push_back(row_identity_text(session::RowKind::Model, 0, std::string(), the_model));
-    rebuild_rows(&session, the_model, selected_rows_ != previous_rows);
+    set_rows(rows, state.changes, the_model, selected_rows_ != previous_rows);
     sync_view();
     refresh_labels();
 }
@@ -615,19 +608,6 @@ void TimeView::show_frame(int frame) {
     }
     sync_view();
     refresh_labels();
-}
-
-void TimeView::sync_range_from_session() {
-    if (session_ == nullptr)
-        return;
-    const Scene &scene = session_->scene();
-    const int start = static_cast<int>(scene.timeline.start);
-    const int end = static_cast<int>(scene.timeline.end);
-    if (start == start_ && end == end_)
-        return;
-    start_ = start;
-    end_ = std::max(start_, end);
-    frame_ = clamp_int(frame_, start_, end_);
 }
 
 void TimeView::set_range(int start_frame, int end_frame) {
@@ -657,14 +637,13 @@ void TimeView::land_a_frame(int frame) {
         frame_move_(clamp_int(frame, start_, end_));
 }
 
-bool TimeView::playing() const { return owner_ != nullptr ? owner_->playing() : playing_; }
-
 void TimeView::set_playing(bool playing) {
     playing_ = playing;
     refresh_labels();
 }
 
-void TimeView::the_beat_landed(const session::TimelineFrameSample *sample) {
+void TimeView::the_beat_landed(const session::TimelineFrameSample *sample, bool playing) {
+    playing_ = playing;
     if (sample == nullptr) {
         report_.error = session_ != nullptr ? session_->last_error() : std::string();
         refresh_labels();
@@ -674,7 +653,7 @@ void TimeView::the_beat_landed(const session::TimelineFrameSample *sample) {
 }
 
 void TimeView::land_the_beat(const session::TimelineFrameSample &sample) {
-    frame_ = clamp_int(session_->display_frame(), start_, end_);
+    frame_ = clamp_int(static_cast<int>(sample.frame), start_, end_);
     follow_the_cursor();
     report_.cache = sample.cache;
     report_.identity = sample.identity.text();
@@ -793,25 +772,13 @@ TimeView::FrameSubmission TimeView::submit_frame_text(const QString &text) {
 
 QString TimeView::frame_text() const { return frame_edit_ == nullptr ? QString() : frame_edit_->text(); }
 
-void TimeView::rebuild_rows(session::AppSession *owner, int model, bool selection_moved) {
-    //   会话手里那一格是这一份行模型的来源：命中就一个字节都不动，真拼过才把行抄一遍。
-    //   探针把面板挂在自己的会话上（那一份没有 AppSession）时按它自己的编辑版本认，与结构视图无关。
-    const long long version =
-        owner != nullptr ? owner->the_row_model_version() : (session_ != nullptr ? session_->edit_version() : 0);
-    const bool owned = owner != nullptr;
-    const bool source_moved = session_ != rows_session_ || model != rows_model_ || owned != rows_owned_ ||
-                              (owned ? version != rows_version_ : version != rows_edit_version_);
+void TimeView::set_rows(const session::RowModel &rows, long long version, int model, bool selection_moved) {
+    //   版号没动就不把行再抄一遍：这一格与格子那一侧的 rows_revision_ 是同一个"换了一份"。
+    const bool source_moved = version != rows_version_ || model != rows_model_;
     if (source_moved) {
-        rows_ = owned ? owner->the_row_model().rows
-                      : (session_ == nullptr ? std::vector<session::Row>()
-                                             : session::build_row_model(session_->scene()).rows);
-        rows_session_ = session_;
+        rows_ = rows.rows;
         rows_model_ = model;
-        rows_owned_ = owned;
-        if (owned)
-            rows_version_ = version;
-        else
-            rows_edit_version_ = version;
+        rows_version_ = version;
         ++rows_revision_;
     }
     if (source_moved || selection_moved)
@@ -907,7 +874,6 @@ void TimeView::resizeEvent(QResizeEvent *event) {
 }
 
 void TimeView::refresh_labels() {
-    sync_range_from_session();
     report_.frame = frame_;
     report_.start_frame = start_;
     report_.end_frame = end_;
@@ -923,7 +889,6 @@ void TimeView::refresh_labels() {
     report_.seconds_text = session::frame_time_seconds_text(static_cast<FrameIndex>(frame_), session::kTimeBaseInteger);
     const std::string seconds_display = session::display_text(
         session::frame_time_seconds_value(static_cast<FrameIndex>(frame_), session::kTimeBaseInteger));
-    report_.edit_records = session_ == nullptr ? 0 : session_->edit_records_written();
     if (session_ == nullptr)
         report_.cache = "none";
 
@@ -961,8 +926,8 @@ void TimeView::refresh_labels() {
 QString TimeView::report_line() const {
     return QString::fromUtf8("[OK] gui time view: rows=%1 zoom=%2 scroll=%3 scroll_row=%4 filter_all=%5 line_x=%6 "
                              "frame=%7 start=%8 end=%9 playing=%10 interval_ms=%11 "
-                             "time=%12 seconds=%13 cache=%14 has_session=%15 edit_records=%16 "
-                             "error=%17 load_end=%18 identity=%19 frame_error=%20")
+                             "time=%12 seconds=%13 cache=%14 has_session=%15 "
+                             "error=%16 load_end=%17 identity=%18 frame_error=%19")
         .arg(report_.rows)
         .arg(report_.zoom)
         .arg(report_.scroll_frame)
@@ -978,22 +943,21 @@ QString TimeView::report_line() const {
         .arg(QString::fromStdString(report_.seconds_text))
         .arg(QString::fromStdString(report_.cache))
         .arg(report_.has_session ? 1 : 0)
-        .arg(static_cast<qlonglong>(report_.edit_records))
         .arg(QString::fromStdString(report_.error))
         .arg(report_.load_end_frame)
         .arg(QString::fromStdString(report_.identity))
         .arg(QString::fromStdString(report_.frame_text_error));
 }
 
-TimeView::LiveReading TimeView::live_reading(session::AppSession &session) const {
+TimeView::LiveReading TimeView::live_reading(const session::AppState &state, const session::RowModel &rows,
+                                             const session::AppSelectedKey &key, bool playing) const {
     LiveReading out;
-    const session::AppState state = session.state();
     out.has_session = state.has_session;
     out.has_model = state.has_model;
     out.frame = frame_;
     out.start_frame = start_;
     out.end_frame = end_;
-    out.playing = playing();
+    out.playing = playing;
     out.frame_text = plain(frame_text());
     out.frame_text_error = frame_text_error_;
     if (grid_ != nullptr) {
@@ -1049,7 +1013,6 @@ TimeView::LiveReading TimeView::live_reading(session::AppSession &session) const
         out.vscroll.value = vscroll_->value();
     }
     out.filter = filter_;
-    const session::AppSelectedKey key = session.selected_key();
     out.selected_key_present = key.present;
     out.selected_key_row = key.row;
     out.selected_key_frame = key.frame;
@@ -1077,9 +1040,8 @@ TimeView::LiveReading TimeView::live_reading(session::AppSession &session) const
                           ? row_identity_text(session::RowKind::Bone, state.selected_bone, std::string(), the_model)
                           : row_identity_text(session::RowKind::Model, 0, std::string(), the_model))
                    : std::string());
-    const session::RowModel &model = session.the_row_model();
     out.row_model_builds = session::phase_totals().phase[static_cast<int>(session::Phase::RowModel)].calls;
-    for (const session::Row &row : model.rows)
+    for (const session::Row &row : rows.rows)
         out.row_model_identities.push_back(row.identity.text());
     //   行身份不变：显示出来的每一行都是行模型里的那一行，顺序也还是行模型里的顺序（过滤只拿掉行，不换行）。
     std::size_t cursor = 0;

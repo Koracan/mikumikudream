@@ -323,7 +323,8 @@ int run_probe(const TimelineArgs &args, int argc, char **argv) {
         const session::TimelineRun &meta = session->meta();
         //   探针把面板挂在自己的会话上，而窗口手里也有一份会话（程序一起来就有一份空工程）：
         //   把窗口那一刻的代数写进面板，窗口自己的 sync 就不会把面板抢回它的会话上。
-        panel->attach_session(nullptr, session.get(), meta.start_frame, meta.end_frame,
+        const session::RowModel rows = session::build_row_model(session->scene());
+        panel->attach_session(session.get(), rows, session->edit_version(), meta.start_frame, meta.end_frame,
                               static_cast<int>(script.front()), true, window.session().session_generation());
         std::printf("[INFO] gui timeline probe: the session is loaded (instances=%zu frames %d..%d profile=%s "
                     "frame_cache=%s)\n",
@@ -396,8 +397,10 @@ int run_probe(const TimelineArgs &args, int argc, char **argv) {
 
     if (session != nullptr) {
         std::printf("[INFO] gui timeline probe: on the session side evaluation=%lld cache hits=%lld misses=%lld "
-                    "rewinds=%lld (the widget only reads the session, it has not a single write path)\n",
-                    session->evaluations(), session->cache_hits(), session->cache_misses(), session->rewinds());
+                    "rewinds=%lld edit_records=%lld (the widget only reads the session, it has not a single write"
+                    " path)\n",
+                    session->evaluations(), session->cache_hits(), session->cache_misses(), session->rewinds(),
+                    session->edit_records_written());
     }
     std::printf(
         "[OK] gui timeline probe: the widget half is all present by objectName, cursor / play-pause / scrub have all been exercised (rc=0)\n");
@@ -429,8 +432,9 @@ int run_window_mode(const TimelineArgs &args, int argc, char **argv) {
             std::printf("%s\n", line.c_str());
         const session::TimelineRun &meta = session->meta();
         const int initial = args.frame_given ? args.frame_hint : meta.start_frame;
-        panel->attach_session(nullptr, session.get(), meta.start_frame, meta.end_frame, initial, true,
-                              window.session().session_generation());
+        const session::RowModel rows = session::build_row_model(session->scene());
+        panel->attach_session(session.get(), rows, session->edit_version(), meta.start_frame, meta.end_frame, initial,
+                              true, window.session().session_generation());
         std::printf("[INFO] gui timeline window: instances=%zu frames %d..%d profile=%s(%s) substeps=%d\n",
                     meta.instances, meta.start_frame, meta.end_frame, meta.profile.c_str(), meta.profile_origin.c_str(),
                     meta.substeps);
