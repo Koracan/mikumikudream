@@ -538,11 +538,6 @@ void Viewport::note_the_gesture_key(const std::string &axis, bool drag_ended) {
 //  真实的一次按下 / 移动 / 松开 / 滚轮从这条控件出去：窗口拿它开一次调用，会话上那一步由那次调用做。
 //  不在拖拽里的移动不成其为一次输入（它什么都结束不了、什么都不动），只把指针停在哪记下来。
 void Viewport::mousePressEvent(QMouseEvent *event) {
-    if (the_gizmo_probe_is_delivering_) {
-        the_gizmo_probe_pressed(event);
-        event->accept();
-        return;
-    }
     if (pointer_arrived_)
         pointer_arrived_(the_pointer_event(event->position(), session::ViewPointerPhase::Press,
                                            view_button_of(event->button()), event->modifiers()));
@@ -550,11 +545,6 @@ void Viewport::mousePressEvent(QMouseEvent *event) {
 }
 
 void Viewport::mouseMoveEvent(QMouseEvent *event) {
-    if (the_gizmo_probe_is_delivering_) {
-        the_gizmo_probe_moved(event);
-        event->accept();
-        return;
-    }
     if (!a_drag_is_under_way()) {
         last_px_ = static_cast<float>(event->position().x());
         last_py_ = static_cast<float>(event->position().y());
@@ -570,11 +560,6 @@ void Viewport::mouseMoveEvent(QMouseEvent *event) {
 }
 
 void Viewport::mouseReleaseEvent(QMouseEvent *event) {
-    if (the_gizmo_probe_is_delivering_) {
-        the_gizmo_probe_released(event);
-        event->accept();
-        return;
-    }
     //  松开结束的是手上那一条拖拽：导航那条只认它自己那个键（与按下同一个手势），手柄那条认任何一次松开。
     const bool the_navigation_drag = nav_dragging_ && view_button_of(event->button()) == nav_button_;
     if (!the_navigation_drag && !(gizmo_ != nullptr && gizmo_->dragging())) {

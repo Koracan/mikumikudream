@@ -68,9 +68,8 @@ from test_82_i18n_catalog import (
 #   行自报），所以「有几个读者」这件事没有对象了。
 
 #   TheGroupLivesInExactlyOnePlaceTest 已删（票 12）：它读 src/gui/param_groups.cpp 与 src/gui/entries.cpp
-#   的文本，判每个声明过的参数要么来自一个参数组、要么是入口自己写的那一行。判不了：源码文本的拼法。现在由
-#   谁拦：入口表本身由 window_entries_report 的 ENTRY / ENTRY_PARAM 行自报，test_87 / test_88 / test_89 拿它
-#   与产品自己的 --help 两向对账（一个入口声明了哪个参数，帮助页上就渲染得出哪一个，反之亦然）。
+#   的文本，判每个声明过的参数要么来自一个参数组、要么是入口自己写的那一行。判不了：源码文本的拼法。那两份
+#   文件连同那张表一起删掉之后，这件事没有对象了：产品的那一条名字自己读它自己的参数，认不出的名字按名拒绝。
 
 #   ThePortUsesTheOneExecutorTest 已删（票 12）：它读 src/ 全树，判那个执行器只有一份实现、控制端口只经它
 #   跑。判不了：源码文本。现在由谁拦：链接集合那一族（test_143 / test_144）判哪一份被链进哪个目标，产品那

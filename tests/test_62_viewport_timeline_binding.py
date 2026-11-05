@@ -132,7 +132,7 @@ TIME_VIEW_SIG = re.compile(r"^\[TIME-VIEW\] ")
 # 会落产物的 op 不进账：第二次调用要的是新产物。
 PRODUCT_OPS = ("'save_project'", "'export_baked_vmd'", "'dump_bones'")
 # 落产物的模式不进账：第二次调用要的是新产物。
-PRODUCT_MODES = ("--shot", "--screenshot", "--viewport-dump", "--project-save")
+PRODUCT_MODES = ("--viewport-dump", "--project-save")
 LAUNCHES = {}
 SCRIPTS = {}
 

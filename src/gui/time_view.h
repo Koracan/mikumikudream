@@ -173,8 +173,6 @@ class TimeView : public QWidget {
     bool attached_to(const session::TimelineSession *session, long long generation) const {
         return session_ == session && attached_generation_ == generation;
     }
-    //   面板手里这一格代数是不是这一代（也许是别人挂进来的那一份会话，例如探针自己的）：是的话窗口不抢。
-    bool holds_generation(long long generation) const { return attached_generation_ == generation; }
     //  刷新读的是会话交回来的答案：状态那一份、行模型那一份与播放那一格。它自己不向会话要一格。
     void refresh(const session::AppState &state, const session::RowModel &rows, bool playing);
     void retranslate();
@@ -190,14 +188,9 @@ class TimeView : public QWidget {
     //   播放键那一下交给窗口：开播与停播只有播放那条算子一处，按钮不自己改那一格。
     void set_play_pause_callback(std::function<void()> callback) { play_pause_ = std::move(callback); }
 
-    void set_frame(int frame);
     int frame() const { return frame_; }
     //   播放这一格：播放那条读数（写它的是 play_pause）交回来的那一格，控件只持着它。
     bool playing() const { return playing_; }
-    //   探针那一跑自己开合它（它手里没有会话，也没有播放那条算子）。
-    void set_playing(bool playing);
-    //   探针那一跑自己走一拍（它挂的是自己的一份时间线）：产品那一跑走一拍的是那条算子。
-    void tick();
     //   走一拍那一步落在会话上之后（或者这一拍没有帧可走）控件跟着落到那一格上，播放那一格一起交进来：
     //   走棋的那一处只有会话。
     void the_beat_landed(const session::TimelineFrameSample *sample, bool playing);

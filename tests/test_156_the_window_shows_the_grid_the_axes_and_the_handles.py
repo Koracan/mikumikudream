@@ -64,7 +64,7 @@ BACKGROUND = (63, 63, 63)
 
 #   画面那一半只有两处：33 ms 的常驻拍时钟与 flush 算子；探针不替任何人取画面，读控件的几条也不踢拍。
 #   于是每一臂在它真正要读的那一步之后自己点名一次 flush —— 前提是"一条写调用 + 一次 flush 之后，
-#   画面就是这一步编辑的样子"；--shot 只是把窗口此刻那一张写下来。
+#   画面就是这一步编辑的样子"；最后那一条 screenshot 调用只是把窗口此刻那一张写下来。
 PICTURE = one_call("flush")
 
 # 网格：那张画面里是十几万个像素，关掉之后剩下的只有模型自己那几十个灰像素。
@@ -89,7 +89,7 @@ def shot_path(name):
 
 
 def run_python_entry(name, calls):
-    """一次真窗口的那一跑：一条脚本跑完之后写一张整窗 PNG，返回 (那一跑, 图路径)。"""
+    """一次真窗口的那一跑：脚本最后一条调用把整窗写成一张 PNG，返回 (那一跑, 图路径)。"""
     environment = gui_environment()
     #  这扇窗的几何跟着界面语言走（中文 1280x800、英文 1345x800），而这一族判的是绝对像素：语言由调用者的
     #  shell 决定时，结论就取决于你从哪个终端跑的。用同一张写下来的表把语言与 locale 钉住。
@@ -102,8 +102,8 @@ def run_python_entry(name, calls):
     target = shot_path(name + ".png")
     if os.path.isfile(target):
         os.remove(target)
-    argv = [environment.exe, "python", "--script", script_path(script_source(calls)),
-            "--shot", target]
+    calls = tuple(calls) + (("screenshot", {"path": target}),)
+    argv = [environment.exe, "python", "--script", script_path(script_source(calls))]
     proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
                           env=env, cwd=ROOT)
     return proc, target

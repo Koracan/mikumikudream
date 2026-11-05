@@ -159,8 +159,8 @@ ControlPortRequestParse parse_control_port_request(const std::vector<std::string
             if (parsed.request.no_port || parsed.request.port_given) {
                 parsed.refused = true;
                 parsed.exit_code = mmdm::exit_code_refused();
-                parsed.message = "[FAIL] entry 'window' got --no-port twice (it takes this global flag "
-                                 "once); nothing was done";
+                parsed.message = "[FAIL] mmdm_gui got --no-port twice (it takes this global flag once); "
+                                 "nothing was done";
                 return parsed;
             }
             parsed.request.no_port = true;
@@ -169,7 +169,7 @@ ControlPortRequestParse parse_control_port_request(const std::vector<std::string
         if (key != "--port") {
             parsed.refused = true;
             parsed.exit_code = mmdm::exit_code_refused();
-            parsed.message = "[FAIL] entry 'window' has no global flag named '" + token +
+            parsed.message = "[FAIL] mmdm_gui has no flag named '" + token +
                              "' (this front end takes --port <n> and --no-port here; the rest of "
                              "its arguments would be silently ignored, so they are refused); nothing "
                              "was done";
@@ -179,7 +179,7 @@ ControlPortRequestParse parse_control_port_request(const std::vector<std::string
             if (i + 1 >= args.size()) {
                 parsed.refused = true;
                 parsed.exit_code = mmdm::exit_code_refused();
-                parsed.message = "[FAIL] entry 'window' --port needs a port number after it "
+                parsed.message = "[FAIL] mmdm_gui --port needs a port number after it "
                                  "(--port 0 lets the system pick a free one; nothing was done)";
                 return parsed;
             }
@@ -190,7 +190,7 @@ ControlPortRequestParse parse_control_port_request(const std::vector<std::string
         if (value.empty() || end == nullptr || *end != '\0' || number < 0 || number > 65535) {
             parsed.refused = true;
             parsed.exit_code = mmdm::exit_code_refused();
-            parsed.message = "[FAIL] entry 'window' --port " + value +
+            parsed.message = "[FAIL] mmdm_gui --port " + value +
                              " is not a port number (0 to 65535, 0 lets the system pick a free "
                              "one); nothing was done";
             return parsed;
@@ -198,7 +198,7 @@ ControlPortRequestParse parse_control_port_request(const std::vector<std::string
         if (parsed.request.port_given || parsed.request.no_port) {
             parsed.refused = true;
             parsed.exit_code = mmdm::exit_code_refused();
-            parsed.message = "[FAIL] entry 'window' got --port twice (it takes this global flag once); "
+            parsed.message = "[FAIL] mmdm_gui got --port twice (it takes this flag once); "
                              "nothing was done";
             return parsed;
         }

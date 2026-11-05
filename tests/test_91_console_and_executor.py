@@ -18,9 +18,7 @@ if os.path.join(ROOT, "tools") not in sys.path:
 
 from test_59_window_wiring import gui_environment  # noqa: E402
 from test_13_gui_shell import launch_key, produces_product, SAME_COMMAND  # noqa: E402
-from api_json_support import entry_listing_text, entry_page_text  # noqa: E402
 from account_declaration_support import the_operator_face  # noqa: E402
-from gui_entries_support import declared_params_of, rendered_params  # noqa: E402
 from door_support import door_script  # noqa: E402
 
 import hashing  # noqa: E402
@@ -209,7 +207,7 @@ class ThePanelIsInTheKeyWidgetTableTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.smoke = run_gui("smoke_test")
+        cls.smoke = run_gui("--smoke-test")
 
     def test_both_panel_widgets_are_found_by_object_name_and_hidden_by_default(self):
         blob = self.smoke.stdout
@@ -646,19 +644,9 @@ class TheDeclaredParameterTableIsTheOnlyOneTest(unittest.TestCase):
 class TheCodeFeedingOperatorLivesBehindTheInternalFaceTest(unittest.TestCase):
     """喂代码那件事只有一条算子（console），它住在 Internal 那一面。
 
-    这一族原来判的是"那条 op 的文法只出现在这个内部入口的帮助里、面向用户的条目里没有"。op 文法换成了
-    脚本入口之后，同一个问题的两面改为读两处产品读数：入口帮助报的参数集合 == 入口自己那份声明，
-    而 console 这条算子在机读出口里是 Internal（面向用户的条目清单与其它条目的 --help 里都没有它）。
+    这一族原来还读入口帮助里那份参数集合：入口表不在之后，帮助不再是那张表的读者，留下的这一面只有
+    机读出口里那一格。
     """
-
-    ENTRY = "python"
-    VISIBLE_ENTRIES = ("python", "screenshot", "timeline_window", "viewport_render",
-                       "gizmo_window", "version")
-
-    @classmethod
-    def setUpClass(cls):
-        cls.probe_help = run_gui("--help", cls.ENTRY)
-        cls.listing = entry_listing_text(run_gui("--help"))
 
     def test_the_code_feeding_operator_stays_on_the_internal_face(self):
         face = the_operator_face()

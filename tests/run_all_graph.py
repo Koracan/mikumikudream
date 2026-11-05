@@ -10,67 +10,66 @@ BUILD_DESCRIPTION_NAMES = ("cmakelists.txt",)
 BUILD_DESCRIPTION_SUFFIXES = (".cmake",)
 NINJA_STAMP = "build.ninja"
 
-#  window_entries_report.exe（票 08 的器械）出现在每一个目录下：它编译 src/gui 的两份声明并链产品模块库 ——
-#  任何一处源码改动都让它的读数变旧。只有 registration 那一行没有它：它不链组合根。
+#  某一个目录下的一份源码改了，这些产物就要重建：它们的读数里带着那一份源码的结论。
 SOURCE_DIR_OWNERS = {
     "bake": (
-        "window_entries_report.exe", "mmdm.exe", "mmdm_gui.exe",
+        "mmdm.exe", "mmdm_gui.exe",
         "operator_answer_carries_data_test.exe",
         "operators_install_test.exe",
     ),
     "cli": (
-        "window_entries_report.exe", "mmdm.exe", "mmdm_gui.exe",
+        "mmdm.exe", "mmdm_gui.exe",
         "operator_answer_carries_data_test.exe",
         "operators_install_test.exe",
     ),
     "control": (
-        "window_entries_report.exe", "mmdm.exe", "mmdm_gui.exe",
+        "mmdm.exe", "mmdm_gui.exe",
         "operator_answer_carries_data_test.exe",
         "operators_install_test.exe",
     ),
     "core": (
-        "window_entries_report.exe", "mmdm.exe", "mmdm_io_selftest.exe",
+        "mmdm.exe", "mmdm_io_selftest.exe",
         "motion_sampler_key_order_test.exe", "mmdm_gui.exe",
         "operator_answer_carries_data_test.exe", "session_state_shape_test.exe",
         "operators_install_test.exe",
         "same_frame_beat_test.exe", "beat_keeps_its_state_test.exe", "same_frame_rerun_test.exe",
     ),
     "eval": (
-        "window_entries_report.exe", "mmdm.exe", "motion_sampler_key_order_test.exe",
+        "mmdm.exe", "motion_sampler_key_order_test.exe",
         "mmdm_gui.exe",
         "operator_answer_carries_data_test.exe", "session_state_shape_test.exe",
         "operators_install_test.exe",
         "same_frame_beat_test.exe", "beat_keeps_its_state_test.exe", "same_frame_rerun_test.exe",
     ),
     "export": (
-        "window_entries_report.exe", "mmdm.exe", "mmdm_gui.exe",
+        "mmdm.exe", "mmdm_gui.exe",
         "operator_answer_carries_data_test.exe",
         "operators_install_test.exe",
     ),
     "fixtures": (
-        "window_entries_report.exe", "mmdm.exe", "mmdm_io_selftest.exe", "mmdm_gui.exe",
+        "mmdm.exe", "mmdm_io_selftest.exe", "mmdm_gui.exe",
         "operator_answer_carries_data_test.exe",
         "operators_install_test.exe",
     ),
     "gui": (
-        "window_entries_report.exe", "mmdm_gui.exe",
+        "mmdm_gui.exe",
     ),
     "io": (
-        "window_entries_report.exe", "mmdm.exe", "mmdm_io_selftest.exe",
+        "mmdm.exe", "mmdm_io_selftest.exe",
         "motion_sampler_key_order_test.exe", "mmdm_gui.exe",
         "operator_answer_carries_data_test.exe", "session_state_shape_test.exe",
         "operators_install_test.exe",
         "same_frame_beat_test.exe", "beat_keeps_its_state_test.exe", "same_frame_rerun_test.exe",
     ),
     "operators": (
-        "window_entries_report.exe", "mmdm.exe", "mmdm_io_selftest.exe",
+        "mmdm.exe", "mmdm_io_selftest.exe",
         "motion_sampler_key_order_test.exe", "mmdm_gui.exe",
         "operator_answer_carries_data_test.exe", "session_state_shape_test.exe",
         "operators_install_test.exe",
         "same_frame_beat_test.exe", "beat_keeps_its_state_test.exe", "same_frame_rerun_test.exe",
     ),
     "physics": (
-        "window_entries_report.exe", "mmdm.exe", "motion_sampler_key_order_test.exe",
+        "mmdm.exe", "motion_sampler_key_order_test.exe",
         "mmdm_gui.exe",
         "operator_answer_carries_data_test.exe", "session_state_shape_test.exe",
         "operators_install_test.exe",
@@ -81,30 +80,30 @@ SOURCE_DIR_OWNERS = {
         "operator_answer_carries_data_test.exe", "operators_install_test.exe",
     ),
     "report": (
-        "window_entries_report.exe", "mmdm.exe", "mmdm_gui.exe",
+        "mmdm.exe", "mmdm_gui.exe",
         "operator_answer_carries_data_test.exe",
         "operators_install_test.exe", "session_state_shape_test.exe",
         "same_frame_beat_test.exe", "beat_keeps_its_state_test.exe", "same_frame_rerun_test.exe",
     ),
     "runtime": (
-        "window_entries_report.exe", "mmdm.exe", "mmdm_gui.exe",
+        "mmdm.exe", "mmdm_gui.exe",
         "operator_answer_carries_data_test.exe",
         "operators_install_test.exe",
     ),
     "session": (
-        "window_entries_report.exe", "mmdm.exe", "mmdm_gui.exe",
+        "mmdm.exe", "mmdm_gui.exe",
         "operator_answer_carries_data_test.exe",
         "operators_install_test.exe", "session_state_shape_test.exe",
         "same_frame_beat_test.exe", "beat_keeps_its_state_test.exe", "same_frame_rerun_test.exe",
     ),
     "cpu_render": (
-        "window_entries_report.exe", "mmdm.exe", "mmdm_gui.exe",
+        "mmdm.exe", "mmdm_gui.exe",
         "operator_answer_carries_data_test.exe",
         "operators_install_test.exe", "session_state_shape_test.exe",
         "same_frame_beat_test.exe", "beat_keeps_its_state_test.exe", "same_frame_rerun_test.exe",
     ),
     "render": (
-        "window_entries_report.exe", "mmdm.exe", "mmdm_gui.exe",
+        "mmdm.exe", "mmdm_gui.exe",
         "operator_answer_carries_data_test.exe",
         "operators_install_test.exe",
     ),

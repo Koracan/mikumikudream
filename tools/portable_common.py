@@ -350,6 +350,15 @@ PACKAGE_TEXT_FILES = (
     dict(path="python_scripts/close_window.py",
          origin="repo:src/python_scripts/close_window.py", component="app",
          why="the built-in script behind the File menu's quit row: it reads the save point, asks the one question the three answers belong to, runs the save row when the answer is save, and closes the window otherwise. Shipped byte for byte, in the directory the menu row names as a path under the data root."),
+    dict(path="python_scripts/timeline_probe.py",
+         origin="repo:src/python_scripts/timeline_probe.py", component="app",
+         why="the timeline driver an unattended run uses: it walks the cursor over a few frames, starts the playback, lets two beats go by, reads the playback cell and puts the cursor back. Every step is an operator call, so the run prints the same per-call facts as any other script. Shipped byte for byte, in the directory the data root carries."),
+    dict(path="python_scripts/gizmo_probe.py",
+         origin="repo:src/python_scripts/gizmo_probe.py", component="app",
+         why="the gizmo driver an unattended run uses: it selects a bone, reads where that bone lands on the screen, presses there, drags one step, lets go and reads the pixel again. Every step is an operator call. Shipped byte for byte, in the directory the data root carries."),
+    dict(path="python_scripts/gizmo_window.py",
+         origin="repo:src/python_scripts/gizmo_window.py", component="app",
+         why="the same gizmo drive with a flush named after each edit: it is the arm that reads the picture the window hands over after every step. Shipped byte for byte, in the directory the data root carries."),
 ) + tuple(
     dict(path=readme_name(language), origin="generated:readme", component="app",
          why="the %s language copy of the README: the interface text is split per language and the reader picks the one for their region"

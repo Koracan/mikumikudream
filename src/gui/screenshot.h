@@ -22,7 +22,6 @@ struct ScreenshotRequest {
 
 struct ScreenshotOutcome {
     bool ok = false;
-    QString line;
     QString failure;
     QString path;
     qint64 bytes = 0;
@@ -32,9 +31,9 @@ struct ScreenshotOutcome {
     int grab_width = 0;
     int grab_height = 0;
     bool normalized = false;
+    int colors = 0;
+    bool nonblank = false;
 };
-
-bool parse_screenshot_size(const QString &text, int *width, int *height, QString *failure);
 
 ScreenshotOutcome capture_screenshot(QWidget &window, const ScreenshotRequest &request);
 

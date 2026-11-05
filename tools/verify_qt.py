@@ -173,6 +173,37 @@ def qt_root_auto(anchor=None):
     return None, ""
 
 
+ENV_QT_ROOT = "MMDM_QT_ROOT"
+
+#: 这些 mtd 任务要的那一份：显式给的是权威（错了要响亮），否则按自动候选；找不到时返回 (None, 退出码)。
+QT_EXIT_OK = 0
+QT_EXIT_NO_QT = 3
+QT_EXIT_QT_BROKEN = 4
+
+
+def qt_root(anchor=None, say=None):
+    """任务要用的 Qt 根：`(路径 或 None, 退出码)`。`say` 是"把那句话交给谁"（默认 stderr）。
+
+    显式给的根是权威，错了要响亮（不许悄悄换一份）；没给就按自动候选，一个都没有就列出全部候选与取回命令。
+    """
+    say = say or (lambda text: print(text, file=sys.stderr))
+    explicit = os.environ.get(ENV_QT_ROOT, "")
+    if explicit:
+        if not os.path.isfile(os.path.join(explicit, "bin", "Qt6Core.dll")):
+            say('[FAIL] %s is set but "%s" has no bin/Qt6Core.dll' % (ENV_QT_ROOT, explicit))
+            say("[FAIL] an explicitly given path that is wrong must be loud, never a silent fallback")
+            return None, QT_EXIT_QT_BROKEN
+        return explicit, QT_EXIT_OK
+    for _label, path in qt_candidates(anchor):
+        if os.path.isfile(os.path.join(path, "bin", "Qt6Core.dll")):
+            return path, QT_EXIT_OK
+    say("[FAIL] Qt %s / win64_%s not found. Candidates tried, in this order:" % (QT_VERSION, QT_DIR_NAME))
+    say("[FAIL]  1) $%s -- not set here" % ENV_QT_ROOT)
+    say("[FAIL]  %s" % dsh_root.render(qt_candidates(anchor)))
+    say("[FAIL]  fetch it with: mise run fetch_qt, then point %s at that prefix" % ENV_QT_ROOT)
+    return None, QT_EXIT_NO_QT
+
+
 def print_auto_root(anchor=None):
     """自动候选里第一个存在的 Qt 安装根打到 **stdout**（就一行路径）；没有就 rc=3 + 候选表到 stderr。
 

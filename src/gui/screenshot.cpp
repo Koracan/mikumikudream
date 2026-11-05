@@ -47,55 +47,13 @@ ColorStats count_colors(const QImage &image) {
 
 }
 
-bool parse_screenshot_size(const QString &text, int *width, int *height, QString *failure) {
-    const QString trimmed = text.trimmed();
-    const QString shape = QString::fromUtf8("decimal integers in WxH form (for example %1)")
-                              .arg(size_text(kDefaultScreenshotWidth, kDefaultScreenshotHeight));
-    const qsizetype separator = trimmed.indexOf(QLatin1Char('x'), 0, Qt::CaseInsensitive);
-    const qsizetype last = trimmed.lastIndexOf(QLatin1Char('x'), -1, Qt::CaseInsensitive);
-    if (separator <= 0 || separator != last || separator == trimmed.size() - 1) {
-        if (failure != nullptr)
-            *failure = fail(QString::fromUtf8("bad size"), QString::fromUtf8("%1: %2").arg(text, shape));
-        return false;
-    }
-    bool ok_width = false;
-    bool ok_height = false;
-    const int parsed_width = trimmed.left(separator).toInt(&ok_width);
-    const int parsed_height = trimmed.mid(separator + 1).toInt(&ok_height);
-    if (!ok_width || !ok_height) {
-        if (failure != nullptr)
-            *failure = fail(QString::fromUtf8("bad size"), QString::fromUtf8("%1: %2").arg(text, shape));
-        return false;
-    }
-    if (parsed_width <= 0 || parsed_height <= 0) {
-        if (failure != nullptr) {
-            *failure = fail(
-                QString::fromUtf8("bad size"),
-                QString::fromUtf8("%1: width and height must both be > 0 (0 and negatives cannot produce a picture)")
-                    .arg(text));
-        }
-        return false;
-    }
-    if (parsed_width > session::kMaxScreenshotSide || parsed_height > session::kMaxScreenshotSide) {
-        if (failure != nullptr) {
-            *failure = fail(QString::fromUtf8("bad size"),
-                            QString::fromUtf8("%1: the upper bound is %2 (anything larger is usually a typo'd zero)")
-                                .arg(text, size_text(session::kMaxScreenshotSide, session::kMaxScreenshotSide)));
-        }
-        return false;
-    }
-    if (width != nullptr)
-        *width = parsed_width;
-    if (height != nullptr)
-        *height = parsed_height;
-    return true;
-}
-
 ScreenshotOutcome capture_screenshot(QWidget &window, const ScreenshotRequest &request) {
     ScreenshotOutcome outcome;
     if (request.path.isEmpty()) {
-        outcome.failure = fail(request.label, QString::fromUtf8("argument"),
-                               QString::fromUtf8("no output path given (--screenshot <path.png>)"));
+        outcome.failure =
+            fail(request.label, QString::fromUtf8("argument"),
+                 QString::fromUtf8(
+                     "no output path given (the operator writes the window into a .png at the path it is given)"));
         return outcome;
     }
     if (request.width <= 0 || request.height <= 0) {
@@ -172,7 +130,6 @@ ScreenshotOutcome capture_screenshot(QWidget &window, const ScreenshotRequest &r
         hasher.update(on_disk.constData(), static_cast<std::size_t>(on_disk.size()));
     const QByteArray sha256 = QByteArray::fromStdString(hasher.hex_digest());
     const ColorStats colors = count_colors(image);
-    const QString fontdir = qEnvironmentVariable("QT_QPA_FONTDIR");
 
     outcome.ok = true;
     outcome.path = absolute;
@@ -183,16 +140,8 @@ ScreenshotOutcome capture_screenshot(QWidget &window, const ScreenshotRequest &r
     outcome.grab_width = grab_width;
     outcome.grab_height = grab_height;
     outcome.normalized = scaled;
-    outcome.line = QString::fromUtf8("[OK] gui screenshot: path=%1 size=%2 requested=%3 bytes=%4 sha256=%5 "
-                                     "colors=%6 nonblank=%7 scaled=%8 platform=%9 fontdir=%10")
-                       .arg(display, size_text(image.width(), image.height()), size_text(request.width, request.height))
-                       .arg(static_cast<qulonglong>(on_disk.size()))
-                       .arg(QString::fromUtf8(sha256))
-                       .arg(colors.colors)
-                       .arg(colors.nonblank ? QString::fromUtf8("true") : QString::fromUtf8("false"))
-                       .arg(scaled ? 1 : 0)
-                       .arg(QGuiApplication::platformName())
-                       .arg(fontdir.isEmpty() ? QString::fromUtf8("none") : fontdir);
+    outcome.colors = colors.colors;
+    outcome.nonblank = colors.nonblank;
     return outcome;
 }
 

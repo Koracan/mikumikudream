@@ -27,7 +27,6 @@ if TOOLS not in sys.path:
 import hashing  # noqa: E402
 
 import dsh_root  # noqa: E402
-from api_json_support import entry_listing_text, entry_page_text  # noqa: E402
 from door_support import door_script  # noqa: E402
 
 import tmp_root
@@ -37,13 +36,7 @@ QT_ENV = "MMDM_QT_ROOT"
 QT_VERSION = "6.11.2"
 QT_ARCH = "msvc2022_64"
 
-TASK = os.path.join(ROOT, "mise-tasks", "gui_screenshot.py")
 TMP = tmp_root.tmp_dir("t28-gui-screenshot")
-
-#  那一对默认像素是这条判据的期望值，手写在这里：以前它是从实现的常量里读回来的，那样判据与产品
-#  读的是同一份文本，产品把默认值改掉这边只会跟着改（判据不读源码）。产品的 --help 自己把
-#  这个默认值写出来，所以"没有 --size 时写出来的画是 1280x800"是一件产品行为，反证就是把那个默认值改坏。
-DEFAULT_WIDTH, DEFAULT_HEIGHT = 1280, 800
 
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 LEGAL_COLOR_TYPES = (0, 2, 3, 4, 6)
@@ -52,11 +45,6 @@ FETCH_QT = 'mise run fetch_qt'
 BUILD_QT = 'set MMDM_QT_ROOT=<Qt install root> && mise run build'
 TEST_QT = 'set MMDM_QT_ROOT=<Qt install root> && mise run test'
 
-SHOT_LINE = re.compile(
-    r"^\[OK\] gui screenshot: path=(?P<path>.+?) size=(?P<width>\d+)x(?P<height>\d+) "
-    r"requested=(?P<req_w>\d+)x(?P<req_h>\d+) bytes=(?P<bytes>\d+) sha256=(?P<sha256>[0-9a-f]{64}) "
-    r"colors=(?P<colors>\d+) nonblank=(?P<nonblank>true|false) scaled=(?P<scaled>[01]) "
-    r"platform=(?P<platform>\S+) fontdir=(?P<fontdir>.+)$")
 KEY_WIDGETS = re.compile(r"key widgets=(\d+)/(\d+)")
 
 
@@ -193,27 +181,8 @@ def run_gui(*argv, **kwargs):
                           encoding="utf-8", errors="replace", env=env, cwd=cwd)
 
 
-def run_task(*argv, **kwargs):
-    overrides = dict(kwargs.pop("env", {}))
-    overrides.setdefault("QT_QPA_PLATFORM", None)
-    if kwargs:
-        raise TypeError("run_task got surplus keyword arguments: %r" % (kwargs,))
-    env = _subprocess_env(**overrides)
-    return subprocess.run([sys.executable, TASK, *argv],
-
-                          capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, cwd=ROOT)
-
-
 def text_of(proc):
     return (proc.stdout or "") + (proc.stderr or "")
-
-
-def shot_line_of(proc):
-    for line in (proc.stdout or "").splitlines():
-        match = SHOT_LINE.match(line.strip())
-        if match:
-            return match.groupdict()
-    raise AssertionError("stdout has no checkable [OK] gui screenshot: ... line:\n%s" % text_of(proc))
 
 
 def png_ihdr(path):
@@ -560,91 +529,26 @@ class SessionScreenshotWithoutAWindowTest(unittest.TestCase):
                          "the refusal left something on disk: %r" % (os.listdir(self.workdir),))
 
 
-class ScreenshotInterfaceTest(unittest.TestCase):
+class TheOperatorRefusesAnUnwritablePathTest(unittest.TestCase):
+    #   写不下去那件事今天只有一条落点：抓一张窗口图的算子（真窗口）。
+
+    NAME = "must-not-exist.png"
+
     @classmethod
     def setUpClass(cls):
-        os.makedirs(TMP, exist_ok=True)
+        cls.workdir = _p("unwritable")
+        shutil.rmtree(cls.workdir, ignore_errors=True)
+        os.makedirs(cls.workdir)
+        cls.path = os.path.join("no-such-dir", cls.NAME)
+        cls.proc = run_window(the_session_run(session_shot(cls.path)), platform="windows",
+                              cwd=cls.workdir)
+        cls.blob = text_of(cls.proc)
 
-    def test_png_is_written_with_the_requested_size_in_its_ihdr(self):
-        out = _p("requested-320x240.png")
-        _rm(out)
-        proc = run_gui("--screenshot", out, "--screenshot-size", "320x240")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, "the screenshot has to be rc=0:\n%s" % blob)
-        self.assertNotIn("[FAIL]", blob)
-        self.assertTrue(os.path.isfile(out), "the PNG did not land on disk:\n%s" % blob)
-        self.assertGreater(os.path.getsize(out), 8 + 25, "the file is not even long enough for a PNG header")
-        width, height, _depth, _color = png_ihdr(out)
-        self.assertEqual((width, height), (320, 240),
-                         "the width/height in the IHDR has to equal the requested size (--screenshot-size 320x240):\n%s" % blob)
-        fields = shot_line_of(proc)
-        self.assertEqual((int(fields["width"]), int(fields["height"])),
-                         (int(fields["req_w"]), int(fields["req_h"])),
-                         "the PNG size in the report does not match the requested size: %r\n%s" % (fields, blob))
-        self.assertEqual((int(fields["req_w"]), int(fields["req_h"])), (320, 240))
-        self.assertEqual(fields["platform"], "offscreen",
-                         "the test forces offscreen (reproducible); a real window is another route (the same implementation):\n%s" % blob)
-        self.assertIn(fields["scaled"], ("0", "1"))
-
-
-class ScreenshotFailurePathsTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        os.makedirs(TMP, exist_ok=True)
-
-    def test_an_unwritable_output_path_is_red_and_named(self):
-        out = _p("no-such-dir", "must-not-exist.png")
-        proc = run_gui("--screenshot", out, "--screenshot-size", "320x240")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 1, "an unwritable output has to be rc=1:\n%s" % blob)
-        self.assertIn("must-not-exist.png", blob, "it has to name that path:\n%s" % blob)
-        self.assertFalse(os.path.exists(out), "a failure must not leave half a product behind: %s" % out)
-
-    def test_illegal_sizes_are_red_and_named(self):
-        for text in ("0x0", "320x0", "0x240", "-320x240", "abc", "320", "320x", "x240",
-                     "16777216x10"):
-            out = _p("size-%s.png" % re.sub(r"[^0-9a-zA-Z]", "_", text))
-            _rm(out)
-            proc = run_gui("--screenshot", out, "--screenshot-size", text)
-            blob = text_of(proc)
-            self.assertEqual(proc.returncode, 2, "the size %r is illegal, it has to be refused by name (rc=2):\n%s" % (text, blob))
-            self.assertIn("--size", blob, "the refusal has to name that argument:\n%s" % blob)
-            self.assertIn(text, blob, "the refusal has to name that size:\n%s" % blob)
-            self.assertEqual(proc.stdout, "", "a refusal is doing nothing at all: stdout must not hold half a screen of stuff\n%s" % proc.stdout)
-            self.assertFalse(os.path.exists(out), "the size was illegal and it still wrote a file: %s" % out)
-
-    def test_mixing_screenshot_with_another_mode_is_named(self):
-        out = _p("mixed-mode.png")
-        _rm(out)
-        proc = run_gui("--screenshot", out, "--smoke-test")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 2, blob)
-        self.assertIn("--smoke-test", blob, "it has to name the mode that was mixed in:\n%s" % blob)
-        self.assertEqual(proc.stdout, "", "a refusal is doing nothing at all:\n%s" % proc.stdout)
-        self.assertFalse(os.path.exists(out), "when the mix-up is refused it must not write a file: %s" % out)
-
-
-
-class HelpPinsTest(unittest.TestCase):
-
-    def test_the_first_stage_lists_the_entries(self):
-        proc = run_gui("--help")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
-        first_stage = entry_listing_text(proc)
-        for entry in ("screenshot", "timeline_window", "viewport_render", "gizmo_window"):
-            self.assertIn(entry, first_stage, "the list in the first stage of the help is missing the entry %r" % entry)
-
-    def test_the_screenshot_entry_help_names_its_declared_parameters(self):
-        proc = run_gui("--help", "screenshot")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
-        page = entry_page_text(proc, "screenshot")
-        for param in ("--output", "--size"):
-            self.assertIn(param, page,
-                          "the help of the screenshot entry does not name its argument %r:\n%s" % (param, blob))
-        self.assertIn("required", page, "the required one has to be marked:\n%s" % blob)
-
+    def test_an_unwritable_output_path_is_refused_by_name_and_leaves_no_half_file(self):
+        self.assertEqual(self.proc.returncode, 2, "an unwritable output is a refusal (rc=2):\n%s" % self.blob)
+        self.assertIn(self.NAME, self.blob, "it has to name that path:\n%s" % self.blob)
+        self.assertFalse(os.path.exists(os.path.join(self.workdir, self.path)),
+                         "a failure must not leave half a product behind: %r" % (os.listdir(self.workdir),))
 
 
 if __name__ == "__main__":

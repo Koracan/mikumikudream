@@ -27,18 +27,15 @@
 
 #include "cli/api_json.h"
 #include "cli/embedded_python.h"
+#include "gpu_render/viewport_rhi.h"
 #include "gui/control_port.h"
 #include "gui/interface_layer_operators.h"
 #include "session/digest_sources.h"
-#include "gui/entries.h"
-#include "gui/gizmo_cli.h"
 #include "gui/i18n.h"
 #include "gui/platform_plugin.h"
-#include "gui/screenshot.h"
+#include "gui/python_command.h"
 #include "gui/session_executor.h"
-#include "gui/timeline_cli.h"
 #include "gui/viewport.h"
-#include "gui/viewport_cli.h"
 #include "gui/shell.h"
 #include "gui/time_view.h"
 #include "gui/usage_text.h"
@@ -48,203 +45,12 @@
 #include "gui/main_internal.h"
 
 using namespace mmdm::gui::main_detail;
+using mmdm::gui::ThePointerRequest;
+using mmdm::gui::WindowScriptRequest;
 
 namespace mmdm {
 namespace gui {
-namespace main_detail {
-namespace {
-
-//  只收文件：一个读不到的路径是具名拒绝，而且那句话要说清"什么都没有跑"（一个 [STEP] 都不印、一扇窗都不建）。
-bool read_the_script_file(const std::string &path, std::string *source, std::string *why) {
-    if (path.empty()) {
-        *why = "--script needs a value: the path of one Python file (--script <file.py>)";
-        return false;
-    }
-    const QFileInfo info(QString::fromStdString(path));
-    if (!info.exists()) {
-        *why = "--script " + path + ": cannot open the script: no file is there at this path";
-        return false;
-    }
-    if (!info.isFile()) {
-        *why = "--script " + path + ": cannot open the script: this path is not a file (" +
-               (info.isDir() ? std::string("it is a directory") : std::string("it is not a regular file")) +
-               "), and a script is read out of one file";
-        return false;
-    }
-    QFile file(QString::fromStdString(path));
-    if (!file.open(QIODevice::ReadOnly)) {
-        *why = "--script " + path +
-               ": cannot open the script: this file cannot be read (the run stops here, "
-               "before anything was done)";
-        return false;
-    }
-    const QByteArray bytes = file.readAll();
-    file.close();
-    *source = bytes.toStdString();
-    return true;
-}
-
-}
-
-namespace {
-
-float the_number_in(const std::string &text) { return static_cast<float>(std::strtod(text.c_str(), nullptr)); }
-
-//  --pointer 的一格：press:349.1:474.2:left:shift
-//  相位 / 像素 / 按钮 / 修饰键（修饰键可以省）。认不出的那一格按名字拒绝，不猜一个默认值替它。
-bool the_pointer_request(const std::string &text, ThePointerRequest *out, std::string *why) {
-    std::vector<std::string> cells;
-    std::string cell;
-    for (const char character : text) {
-        if (character == ':') {
-            cells.push_back(cell);
-            cell.clear();
-            continue;
-        }
-        cell.push_back(character);
-    }
-    cells.push_back(cell);
-    if (cells.size() < 3 || cells.size() > 5) {
-        *why = "it is written phase:x:y[:button[:shift|ctrl]] (for example press:349.1:474.2:left:shift), and this one"
-               " has " +
-               std::to_string(cells.size()) + " cell(s)";
-        return false;
-    }
-    ThePointerRequest request;
-    if (cells[0] == "press")
-        request.phase = mmdm::session::ViewPointerPhase::Press;
-    else if (cells[0] == "move")
-        request.phase = mmdm::session::ViewPointerPhase::Drag;
-    else if (cells[0] == "release")
-        request.phase = mmdm::session::ViewPointerPhase::Release;
-    else {
-        *why = "its phase is '" + cells[0] + "' and the ones the product knows are press / move / release";
-        return false;
-    }
-    for (const std::size_t at : {std::size_t(1), std::size_t(2)}) {
-        char *end = nullptr;
-        (void)std::strtod(cells[at].c_str(), &end);
-        if (cells[at].empty() || end == nullptr || *end != '\0') {
-            *why = "its " + std::string(at == 1 ? "x" : "y") + " is '" + cells[at] +
-                   "' and a pixel is one number (349.1, or 20)";
-            return false;
-        }
-    }
-    request.x = the_number_in(cells[1]);
-    request.y = the_number_in(cells[2]);
-    if (cells.size() >= 4 && !cells[3].empty()) {
-        if (cells[3] == "left")
-            request.button = mmdm::session::ViewPointerButton::Left;
-        else if (cells[3] == "middle")
-            request.button = mmdm::session::ViewPointerButton::Middle;
-        else if (cells[3] == "right")
-            request.button = mmdm::session::ViewPointerButton::Right;
-        else {
-            *why = "its button is '" + cells[3] + "' and the ones this window knows are left / middle / right";
-            return false;
-        }
-    }
-    if (cells.size() == 5 && !cells[4].empty()) {
-        if (cells[4] == "shift")
-            request.shift = true;
-        else if (cells[4] == "ctrl")
-            request.ctrl = true;
-        else {
-            *why = "its modifier is '" + cells[4] + "' and the ones this window knows are shift / ctrl";
-            return false;
-        }
-    }
-    request.text = text;
-    *out = request;
-    return true;
-}
-
-} // namespace
-
-bool window_script_request_from(const std::string &entry_name, const mmdm::gui::EntryArgs &args,
-                                WindowScriptRequest *request, std::string *message) {
-    if (args.has("script")) {
-        const std::string path = args.value("script");
-        std::string why;
-        if (!read_the_script_file(path, &request->script_source, &why)) {
-            *message = "[FAIL] entry '" + entry_name + "': nothing was done; " + why +
-                       " (this entry runs a script taken from ONE FILE and takes no inline source; a run with no "
-                       "script starts nothing: not one [STEP] line is printed, not one window is built)";
-            return false;
-        }
-        request->script_given = true;
-        request->script_path = path;
-    }
-    if (!request->script_given) {
-        *message = "[FAIL] entry '" + entry_name +
-                   "': nothing was done; this entry has one input and it is --script "
-                   "(one Python file), and not one input was given: not one [STEP] line is printed, not one "
-                   "window is built";
-        return false;
-    }
-    if (args.has("profile")) {
-        const std::string profile = args.value("profile");
-        if (profile.empty()) {
-            *message = "[FAIL] entry '" + entry_name +
-                       "': nothing was done; --profile needs a value: one "
-                       "profile name (such as stable) or one .json path (none = plain FK/IK)";
-            return false;
-        }
-        if (profile != "none") {
-            const mmdm::PhysicsProfileLoad loaded = mmdm::resolve_physics_profile(profile);
-            if (!loaded.ok()) {
-                std::string joined;
-                for (const std::string &line : loaded.errors) {
-                    if (!joined.empty())
-                        joined += " | ";
-                    joined += line;
-                }
-                *message = "[FAIL] entry '" + entry_name + "': nothing was done; --profile " + profile +
-                           ": this profile cannot be installed:" + joined +
-                           " (not a single session was created; fix the path, or give a named profile)";
-                return false;
-            }
-            if (!loaded.profile.is_named_file() && !mmdm::is_documented_builtin_profile_name(profile)) {
-                *message = "[FAIL] entry '" + entry_name + "': nothing was done; --profile " + profile +
-                           ": no profile file with this name was found (looked for: $MMDM_PROFILES_DIR/<name>.json and "
-                           "<mmdm_gui.exe>/../profiles/<name>.json) - "
-                           "a mistyped name must NOT silently fall back to the built-in default (that would make "
-                           "not-found look like it-ran-successfully)."
-                           " the documented names are only stable / builtin / builtin-mmd (the last one allows the "
-                           "built-in equivalent plus "
-                           "one [WARN]), or give the path of an existing .json; for pure FK/IK give none.";
-                return false;
-            }
-        }
-        request->profile_given = true;
-        request->profile = profile;
-    }
-    if (args.has("pointer")) {
-        for (const std::string &text : args.values("pointer")) {
-            ThePointerRequest pointer;
-            std::string why;
-            if (!the_pointer_request(text, &pointer, &why)) {
-                *message = "[FAIL] entry '" + entry_name + "': nothing was done; --pointer " + text + ": " + why +
-                           " (not one [POINTER] line is printed, not one window is built)";
-                return false;
-            }
-            request->pointers.push_back(pointer);
-        }
-    }
-    if (args.has("shot")) {
-        const std::string path = args.value("shot");
-        if (path.empty()) {
-            *message = "[FAIL] entry '" + entry_name +
-                       "': nothing was done; --shot needs a PNG "
-                       "path (--shot <path.png>)";
-            return false;
-        }
-        request->shot_requested = true;
-        request->shot_path = path;
-    }
-    return true;
-}
-}
+namespace main_detail {}
 }
 }
 
@@ -1134,7 +940,7 @@ bool hand_the_pointers_over(mmdm::gui::MainWindow &window, const WindowScriptReq
 
 //  这一跑是"脚本在这扇窗口上驱动会话"：这一行说的是它，所以两条路（有来源 / 空会话）都印。
 void open_the_session_said_so() {
-    std::printf("[INFO] entry 'python': the session is open in this process; the script drives it "
+    std::printf("[INFO] mmdm_gui python: the session is open in this process; the script drives it "
                 "through the operators (has_window=%d on platform=%s)\n",
                 mmdm::gui::has_a_real_window() ? 1 : 0, qPrintable(QGuiApplication::platformName()));
     std::fflush(stdout);
@@ -1157,16 +963,16 @@ int open_the_session_the_parameters_name(mmdm::gui::MainWindow &window, const Wi
     mmdm::gui::WindowSessionAccess binding(window.host(), std::string("script_entry"));
     const std::string graph_with_no_model = mmdm::session::graph_has_no_model_to_hang_on(request, args.files.model);
     if (!graph_with_no_model.empty()) {
-        std::fprintf(stderr, "[FAIL] entry 'python': %s\n", graph_with_no_model.c_str());
+        std::fprintf(stderr, "[FAIL] mmdm_gui python: %s\n", graph_with_no_model.c_str());
         std::fprintf(stderr,
-                     "[FAIL] entry 'python': the session named by the parameters does not open, so the script did"
+                     "[FAIL] mmdm_gui python: the session named by the parameters does not open, so the script did"
                      " not run; nothing was done (rc=%d)\n",
                      mmdm::exit_code_refused());
         std::fflush(stderr);
         return mmdm::exit_code_refused();
     }
     if (args.files.model.empty() && request.project_load_path.empty()) {
-        std::printf("[INFO] entry 'python': no --model and no --project-load => an EMPTY session "
+        std::printf("[INFO] mmdm_gui python: no --model and no --project-load => an EMPTY session "
                     "(the frame number and the undo stack are real; there is no geometry)\n");
         open_the_session_said_so();
         return 0;
@@ -1174,9 +980,9 @@ int open_the_session_the_parameters_name(mmdm::gui::MainWindow &window, const Wi
     const mmdm::session::AppOutcome opened = window.host().session().open_request(request);
     say_one_call(opened);
     if (!opened.ok) {
-        std::fprintf(stderr, "[FAIL] entry 'python': %s\n", opened.message.c_str());
+        std::fprintf(stderr, "[FAIL] mmdm_gui python: %s\n", opened.message.c_str());
         std::fprintf(stderr,
-                     "[FAIL] entry 'python': the session named by the parameters does not "
+                     "[FAIL] mmdm_gui python: the session named by the parameters does not "
                      "open, so the script did not run; nothing was done (rc=%d)\n",
                      mmdm::exit_code_refused());
         std::fflush(stderr);
@@ -1189,9 +995,9 @@ int open_the_session_the_parameters_name(mmdm::gui::MainWindow &window, const Wi
             mmdm::gui::run_the_operator_call(window.host(), binding, name, params, name);
         say_one_call(outcome);
         if (!outcome.ok) {
-            std::fprintf(stderr, "[FAIL] entry 'python': %s\n", outcome.message.c_str());
+            std::fprintf(stderr, "[FAIL] mmdm_gui python: %s\n", outcome.message.c_str());
             std::fprintf(stderr,
-                         "[FAIL] entry 'python': '%s' was refused, so the session the script would drive is not the"
+                         "[FAIL] mmdm_gui python: '%s' was refused, so the session the script would drive is not the"
                          " one the parameters name; nothing was done (rc=%d)\n",
                          name, mmdm::exit_code_refused());
             std::fflush(stderr);
@@ -1210,9 +1016,9 @@ int open_the_session_the_parameters_name(mmdm::gui::MainWindow &window, const Wi
             mmdm::gui::run_the_operator_call(window.host(), binding, "set_frame", params, "set_frame");
         std::printf("%s\n", moved.log_line.c_str());
         if (!moved.ok) {
-            std::fprintf(stderr, "[FAIL] entry 'python': --frame %d: %s\n", args.frame_hint, moved.message.c_str());
+            std::fprintf(stderr, "[FAIL] mmdm_gui python: --frame %d: %s\n", args.frame_hint, moved.message.c_str());
             std::fprintf(stderr,
-                         "[FAIL] entry 'python': the session opened but --frame was "
+                         "[FAIL] mmdm_gui python: the session opened but --frame was "
                          "refused; nothing was done (rc=%d)\n",
                          mmdm::exit_code_refused());
             std::fflush(stderr);
@@ -1245,8 +1051,9 @@ int runWindowScript(const WindowScriptRequest &args, int argc, char **argv) {
             mmdm::gui::resolve_rhi_request(std::string(), false, env_name, env_rhi != nullptr);
         if (!resolved.ok) {
             std::fprintf(stderr, "%s\n", resolved.error.c_str());
-            std::fprintf(stderr, "[FAIL] entry 'python': the backend request of the real-window path is not recognised "
-                                 "(rc=2)\n");
+            std::fprintf(stderr,
+                         "[FAIL] mmdm_gui python: the backend request of the real-window path is not recognised "
+                         "(rc=2)\n");
             return 2;
         }
         mmdm::gui::RhiRequest rhi_request = resolved.request;
@@ -1374,7 +1181,7 @@ int runWindowScript(const WindowScriptRequest &args, int argc, char **argv) {
     if (args.script_given) {
         failed = run_the_script_through_the_window(window, args, headless, instrument, &script_calls, &arm) || failed;
         const mmdm::session::AppState state = window.host().session().state();
-        std::printf("[INFO] entry 'python': the script ran on this session; changes=%lld "
+        std::printf("[INFO] mmdm_gui python: the script ran on this session; changes=%lld "
                     "undo=%zu/%zu frame=%d\n",
                     state.changes, state.undo_depth, state.undo_cursor, state.frame);
         std::fflush(stdout);
@@ -1392,55 +1199,6 @@ int runWindowScript(const WindowScriptRequest &args, int argc, char **argv) {
                 final_upload.empty() ? "-" : final_upload.c_str());
     std::fflush(stdout);
 
-    if (args.shot_requested) {
-        const mmdm::ViewportSite shot_site = window.the_viewport_site();
-        const int shot_vw = shot_site.width;
-        const int shot_vh = shot_site.height;
-        std::string refusal;
-        if (headless) {
-            refusal = "--shot needs a REAL WINDOW: this is HEADLESS (platform=" +
-                      QGuiApplication::platformName().toStdString() +
-                      ") - the offscreen platform plugin has no RhiBasedRendering capability => the viewport drew not "
-                      "one pixel,"
-                      " so what is captured is an empty shell. For a picture: set QT_QPA_PLATFORM=windows and run the "
-                      "same python entry again.";
-        } else if (shot_vw <= 0 || shot_vh <= 0) {
-            refusal = "--shot: the real widget pixels of the viewport are " + std::to_string(shot_vw) + "x" +
-                      std::to_string(shot_vh) +
-                      " (size zero) - the widget has not been laid out yet => this picture means nothing."
-                      " (0x0 is always a named refusal and a constant is never substituted.)";
-        }
-        if (!refusal.empty()) {
-            std::fprintf(stderr, "[FAIL] %s\n", refusal.c_str());
-            std::fflush(stderr);
-            failed = true;
-        } else {
-            mmdm::gui::ScreenshotRequest request;
-            request.path = QString::fromUtf8(args.shot_path.c_str());
-            request.width = window.width();
-            request.height = window.height();
-            std::printf("[SHOT] --shot %s: the line below is the PRODUCT ITSELF (* not a verdict *: the pixels are not "
-                        "compared,"
-                        " no baseline is stored, it does not enter the tools\\test.bat judgement - it is only for "
-                        "checking that it looks right)\n",
-                        args.shot_path.c_str());
-            const mmdm::gui::ScreenshotOutcome shot = mmdm::gui::capture_screenshot(window, request);
-            if (!shot.ok) {
-                std::fprintf(stderr, "%s\n", qPrintable(shot.failure));
-                std::fprintf(stderr,
-                             "[FAIL] --shot: no product landed (rc=1; the kind of failure is in the previous line)\n");
-                std::fflush(stderr);
-                failed = true;
-            } else {
-                std::printf("%s\n", qPrintable(shot.line));
-                std::printf("[INFO] --shot is not a verdict (acceptance = smoke_test):"
-                            " this PNG is only for checking that it looks right; the pixels differ from machine to "
-                            "machine anyway -"
-                            " nothing is compared and there is no baseline.\n");
-            }
-            std::fflush(stdout);
-        }
-    }
     if (failed) {
         std::fprintf(stderr, "[FAIL] gui window probe: one of the ones named above did not hold (rc=%d)\n",
                      arm.exit_code != 0 ? arm.exit_code : 1);

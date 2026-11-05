@@ -97,7 +97,7 @@ OperatorResult capture_the_window(QWidget &window, const std::string &path, cons
                                " and were resampled to this window's own size (normalized=true)"
                          : "; the pixels grab() handed over are already this window's own size"
                            " (normalized=false)") +
-        ")";
+        "; colors=" + std::to_string(shot.colors) + " nonblank=" + (shot.nonblank ? "true" : "false") + ")";
     out.ok = true;
     out.log.assign(1, log_line(LogLevel::Ok, conclusion));
     out.data_json =
@@ -106,7 +106,8 @@ OperatorResult capture_the_window(QWidget &window, const std::string &path, cons
         ",\"width\":" + json::integer(shot.width) + ",\"height\":" + json::integer(shot.height) +
         ",\"window_width\":" + json::integer(request.width) + ",\"window_height\":" + json::integer(request.height) +
         ",\"grab_width\":" + json::integer(shot.grab_width) + ",\"grab_height\":" + json::integer(shot.grab_height) +
-        ",\"normalized\":" + (shot.normalized ? "true" : "false") + "}";
+        ",\"normalized\":" + (shot.normalized ? "true" : "false") + ",\"colors\":" + json::integer(shot.colors) +
+        ",\"nonblank\":" + (shot.nonblank ? "true" : "false") + "}";
     return out;
 }
 

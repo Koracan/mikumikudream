@@ -31,7 +31,6 @@ from test_59_window_wiring import (  # noqa: E402
     trigger_call,
 )
 from test_13_gui_shell import gui_environment  # noqa: E402
-from gui_entries_support import declared_params_of, rendered_params  # noqa: E402
 import ground_truth as gt  # noqa: E402
 import hashing  # noqa: E402
 import window_batch  # noqa: E402
@@ -837,12 +836,9 @@ class FailurePathsTest(unittest.TestCase):
 
 
 class TheBuiltinFallbackIsTheSameProfileTest(unittest.TestCase):
-    """找不到具名 profile 时退到内置那一份：数值等价（第一臂），而退的那一下被点名（第二臂）。
+    """找不到具名 profile 时退到内置那一份：数值等价（第一臂），而退的是哪一份是状态答案里的一格（第二臂）。
 
-    第二臂那条 [WARN] 是本仓装载器写进会话装载记录的那一行。窗口的脚本入口一次调用只印那一次调用
-    自己的事实行（[STEP] / [PHYSICS] / [STATE]），它印不出会话装载的记录 —— 所以"有没有被点名"这一格
-    要在会印会话装载记录的那条入口上读：timeline_window 把装载的每一行原样印出来，--shot 让它自己
-    收尾（不必去杀一个窗口）。两臂同一个隔离目录、同一个空的 MMDM_PROFILES_DIR。
+    两臂同一个隔离目录、同一个空的 MMDM_PROFILES_DIR。
     """
 
     @classmethod
@@ -865,11 +861,6 @@ class TheBuiltinFallbackIsTheSameProfileTest(unittest.TestCase):
         cls.named = cls.probe(cls.environment.exe, ROOT, {})
         cls.builtin = cls.probe(os.path.join(cls.isolated, "mmdm_gui.exe"), cls.isolated,
                                 {"MMDM_PROFILES_DIR": cls.empty})
-        cls.log_probe = cls.probe_the_load_log("fallback-window.png",
-                                              os.path.join(cls.isolated, "mmdm_gui.exe"), cls.isolated,
-                                              {"MMDM_PROFILES_DIR": cls.empty})
-        #   反证那一臂：同一份二进制在仓库里读得到 profiles/stable.json，于是"退到内置"那一行不该出现。
-        cls.log_probe_named = cls.probe_the_load_log("named-window.png", cls.environment.exe, ROOT, {})
 
     @classmethod
     def environment_for(cls, extra):
@@ -883,16 +874,6 @@ class TheBuiltinFallbackIsTheSameProfileTest(unittest.TestCase):
     def probe(cls, exe, cwd, extra):
         return subprocess.run([exe, "python", *cls.ops], capture_output=True, text=True,
                               encoding="utf-8", errors="replace", env=cls.environment_for(extra), cwd=cwd)
-
-    @classmethod
-    def probe_the_load_log(cls, shot_name, exe, cwd, extra):
-        """那条会印出会话装载记录的入口（窗口的脚本入口不印它）：一次装载 + 一张截图，自己收尾。"""
-        shot = work("builtin/" + shot_name)
-        return subprocess.run([exe, "timeline_window", "--profile", DEFAULT_PROFILE,
-                               "--model", os.path.join(ROOT, FIXTURE_MODEL),
-                               "--motion", os.path.join(ROOT, FIXTURE_MOTION), "--shot", shot],
-                              capture_output=True, text=True, encoding="utf-8", errors="replace",
-                              env=cls.environment_for(extra), cwd=cwd)
 
     def test_both_ways_are_the_same_profile_byte_for_byte(self):
         named = last_physics(self.named)
@@ -923,22 +904,13 @@ class TheBuiltinFallbackIsTheSameProfileTest(unittest.TestCase):
               % (builtin["origin"], named["origin"], FIXTURE_FRAME,
                  named_frame["digest_value"][:16]))
 
-    def test_the_fallback_is_named_and_not_silent(self):
+    def test_the_fallback_is_a_cell_of_the_state_answer(self):
         #   前提：这一次真的没有具名 profile 文件可读（exe 的上一层没有 profiles/，$MMDM_PROFILES_DIR 是空
         #   目录），而同一个 exe 在仓库里读的确实是那份文件 —— 否则这一格量的不是"退到内置"那一件事。
         self.assertFalse(os.path.isdir(os.path.join(os.path.dirname(self.isolated), "profiles")),
                          "the isolated directory has a profiles/ next to it, so this run is not 'no named"
                          " profile found' at all: %s" % self.isolated)
         self.assertEqual(last_physics(self.named)["origin"], "exe-relative-profiles", text_of(self.named))
-        blob = text_of(self.log_probe)
-        self.assertEqual(self.log_probe.returncode, 0, blob)
-        warnings = [line for line in blob.splitlines() if line.startswith("[WARN]")]
-        named = [line for line in warnings if "built-in default" in line]
-        self.assertTrue(named, "falling back to the built-in default was not named with a [WARN] (it went quiet):"
-                              " the entry that prints the session it loaded said: \n %s" % blob)
-        self.assertIn("stable", named[0], named[0])
-        self.assertIn("profiles", named[0], named[0])
-        self.assertIn("MMDM_PROFILES_DIR", named[0], named[0])
         state = state_answer(self.builtin)
         self.assertEqual(state.get("profile_origin"), "builtin-default",
                          "the machine-readable session state does not say where the profile came from: %r\n%s"
@@ -946,17 +918,6 @@ class TheBuiltinFallbackIsTheSameProfileTest(unittest.TestCase):
         status = status_lines(self.builtin)[-1]
         self.assertIn("physics=on", status["statusbar"], status["raw"])
 
-    def test_the_named_run_says_nothing_about_a_built_in_default(self):
-        """反证：同一份二进制读得到 profiles/stable.json 时那一行不出现 —— 上面读到的是"退的那一下"。"""
-        blob = text_of(self.log_probe_named)
-        self.assertEqual(self.log_probe_named.returncode, 0, blob)
-        said = [line for line in blob.splitlines() if line.startswith("[WARN]") and "built-in default" in line]
-        self.assertEqual(said, [], "the same binary was told there is no profiles/stable.json although this run"
-                                   " reads the one in this repository => this arm cannot tell 'it fell back' from"
-                                   " 'it always says so': \n %s" % blob)
-        self.assertTrue(any("profile=stable" in line for line in blob.splitlines()),
-                        "this run printed no profile reading at all, so 'the line is absent' judges nothing: \n %s"
-                        % blob)
 
 
 if __name__ == "__main__":

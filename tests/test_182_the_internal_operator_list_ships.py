@@ -83,8 +83,8 @@ def fixture_payload():
             {"name": "refused", "code": 2,
              "outcomes": "Ran (refused) | UnknownOperator | InvalidParams | FlagScopeRefused | ContextRefused",
              "meaning": "it was refused: nothing was done"},
-            {"name": "no_entry", "code": 3, "outcomes": "the front end's own entry table",
-             "meaning": "this front end has no such entry"},
+            {"name": "no_entry", "code": 3, "outcomes": "the names this front end has",
+             "meaning": "this front end has no such name"},
         ],
         "python_module": {
             "name": "mmdm",

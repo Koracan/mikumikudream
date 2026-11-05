@@ -532,6 +532,24 @@ void TimeView::retranslate() {
     refresh_labels();
 }
 
+void TimeView::apply_frame(int frame, bool sync_text) {
+    frame_ = clamp_int(frame, start_, end_);
+    follow_the_cursor();
+    if (sync_text && frame_edit_ != nullptr && !frame_edit_->hasFocus()) {
+        const QSignalBlocker blocker(*frame_edit_);
+        frame_edit_->setText(QString::number(frame_));
+    }
+    if (session_ != nullptr) {
+        const session::TimelineFrameSample &sample = session_->go_to(static_cast<FrameIndex>(frame_));
+        report_.cache = sample.cache;
+        report_.identity = sample.identity.text();
+        report_.edit_identity = sample.edit_identity;
+        report_.error = session_->last_error();
+    }
+    sync_view();
+    refresh_labels();
+}
+
 void TimeView::attach_session(session::TimelineSession *session, const session::RowModel &rows, long long rows_version,
                               int start_frame, int end_frame, int initial_frame, bool seek, long long generation,
                               int model) {
@@ -635,11 +653,6 @@ int TimeView::clamp_scroll_row(int row) const { return clamp_int(row, 0, last_sc
 void TimeView::land_a_frame(int frame) {
     if (frame_move_)
         frame_move_(clamp_int(frame, start_, end_));
-}
-
-void TimeView::set_playing(bool playing) {
-    playing_ = playing;
-    refresh_labels();
 }
 
 void TimeView::the_beat_landed(const session::TimelineFrameSample *sample, bool playing) {

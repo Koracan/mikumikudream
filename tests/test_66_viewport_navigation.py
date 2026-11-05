@@ -21,7 +21,6 @@
 import math
 import os
 import re
-import struct
 import subprocess
 import sys
 import unittest
@@ -86,17 +85,13 @@ PHYSICS = re.compile(
     r"origin=(?P<origin>[^ ]+) substeps=(?P<substeps>-?[0-9]+) step_seconds=(?P<step_seconds>[^ ]+) "
     r"stepper=(?P<stepper>[01]) advanced=(?P<advanced>[01]) frame=(?P<frame>-?[0-9]+) "
     r"bones=(?P<bones>[0-9]+) pose=(?P<pose>[^ ]+)$")
-SHOT = re.compile(
-    r"^\[OK\] gui screenshot: path=(?P<path>.+?) size=(?P<width>[0-9]+)x(?P<height>[0-9]+) "
-    r"requested=(?P<req_w>[0-9]+)x(?P<req_h>[0-9]+) bytes=(?P<bytes>[0-9]+) sha256=(?P<sha256>[0-9a-f]{64}) "
-    r"colors=(?P<colors>[0-9]+) nonblank=(?P<nonblank>true|false) scaled=(?P<scaled>[01]) "
-    r"platform=(?P<platform>[^ ]+) fontdir=(?P<fontdir>.+)$")
+
+
 PROBE_INFO = re.compile(
     r"^\[INFO\] gui window probe: platform=(?P<platform>[^ ]+) window=(?P<window>[^ ]+) "
     r"viewport=(?P<width>[0-9]+)x(?P<height>[0-9]+) ")
 #   真窗口那一行视口后端里只读 backend 这一格：前面几格（requested=、adapter=）与后面的排版都不判。
 GUI_VIEWPORT_BACKEND = re.compile(r"^\[OK\] gui viewport: .*?\bbackend=(?P<backend>\S+)")
-PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 
 SCRIPTS = {}
@@ -124,14 +119,11 @@ def script_file(ops):
 def run_probe(*ops, **kwargs):
     platform = kwargs.pop("platform", "offscreen")
     extra = kwargs.pop("env", None) or {}
-    shot = kwargs.pop("shot", None)
     if kwargs:
         raise TypeError("run_probe got extra keyword arguments: %r" % (kwargs,))
     argv = ["python"]
     if ops:
         argv += ["--script", script_file(ops)]
-    if shot is not None:
-        argv += ["--shot", shot]
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
@@ -203,25 +195,6 @@ def gui_viewport_backend(proc):
             fields["raw"] = line.strip()
             return fields
     return None
-
-
-def shot_line_of(proc):
-    for line in proc.stdout.splitlines():
-        match = SHOT.match(line.strip())
-        if match:
-            return match.groupdict()
-    return None
-
-
-def png_ihdr(path):
-    with open(path, "rb") as handle:
-        head = handle.read(33)
-    if head[:8] != PNG_MAGIC:
-        raise AssertionError("%s is not a PNG (the first 8 bytes = %r)" % (path, head[:8]))
-    length, chunk = struct.unpack(">I4s", head[8:16])
-    if chunk != b"IHDR" or length != 13:
-        raise AssertionError("the first chunk of %s is not IHDR/13 (%r/%d)" % (path, chunk, length))
-    return struct.unpack(">IIBB", head[16:26])
 
 
 def sha256_of(path):
@@ -772,6 +745,13 @@ class LeftButtonIsNotNavigationTest(ProbeCase):
         self.assert_camera_changed(proc, OPENED + 1, OPENED, changed=True)
 
 
+def _rel(path):
+    try:
+        return os.path.relpath(path, ROOT)
+    except ValueError:
+        return path
+
+
 class NavigationIsNotAnEditTest(ProbeCase):
     @classmethod
     def setUpClass(cls):
@@ -910,13 +890,11 @@ class RealWindowTest(ProbeCase):
     )
     @classmethod
     def setUpClass(cls):
-        cls.out = tmp_path("navigation-frame.png")
-        _rm(cls.out)
         # 实时预览下世界每拍交给窗口，这一串 op 会稳定红；声明要排在装载之后（每次装载把那格翻回缺省）
         #   这一格原先借控制台跑一段 Python（方言里没有 set_preview 这个动词）；它本身就是一条算子。
         door = tuple(("door_%d" % index, line, False) for index, line in enumerate(FIXTURE))
         cls.ops, cls.AT = the_steps(door + cls._STEPS)
-        cls.proc = run_probe(*cls.ops, platform="windows", shot=cls.out)
+        cls.proc = run_probe(*cls.ops, platform="windows")
         cls.blob = text_of(cls.proc)
         if cls.proc.returncode != 0:
             raise AssertionError("the real-window run did not run (rc=%d):\n%s"
@@ -987,32 +965,6 @@ class RealWindowTest(ProbeCase):
                          % after["left_press"]["raw"])
         print("[T66-window] pictures named after the events: %r"
               % ({name: nav["widget_camera"][:8] for name, nav in after.items()},))
-
-    def test_the_shot_is_written_and_the_report_matches_the_file(self):
-        fields = shot_line_of(self.proc)
-        self.assertIsNotNone(fields, "there is no [OK] gui screenshot: ... line:\n%s" % self.blob)
-        self.assertIn("[SHOT] --shot", self.blob, self.blob)
-        self.assertTrue(os.path.isfile(self.out), "the PNG did not land on disk:\n%s" % self.blob)
-        self.assertEqual(int(fields["bytes"]), os.path.getsize(self.out), fields)
-        self.assertEqual(fields["sha256"], sha256_of(self.out), fields)
-        width, height, _depth, _color = png_ihdr(self.out)
-        self.assertEqual((width, height), (int(fields["width"]), int(fields["height"])), fields)
-        self.assertEqual(fields["platform"], "windows", fields)
-        self.assertGreater(int(fields["colors"]), 1, fields)
-        self.assertEqual(fields["nonblank"], "true", fields)
-        tracked = subprocess.run(["git", "ls-files", "--error-unmatch",
-                                  os.path.relpath(self.out, ROOT)],
-                                 capture_output=True, text=True, encoding="utf-8", cwd=ROOT)
-        self.assertNotEqual(tracked.returncode, 0,
-                            "the artifact is tracked by git after all (then it is the baseline): %s" % self.out)
-
-
-def _rel(path):
-    try:
-        return os.path.relpath(path, ROOT)
-    except ValueError:
-        return path
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
