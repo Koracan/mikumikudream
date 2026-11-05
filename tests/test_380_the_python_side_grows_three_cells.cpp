@@ -112,7 +112,7 @@ int main() {
     }
     {
         static mmdm_test::NoSessionAccess access;
-        mmdm::set_session_access(&access);
+        const mmdm::OperatorDoor::ScriptAccess the_access(access);
         mmdm::ScriptInterpreter interpreter;
         say_the_report("interrupted-run", interpreter.run(kInterrupted));
     }

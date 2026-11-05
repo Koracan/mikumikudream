@@ -30,6 +30,11 @@
 namespace mmdm {
 namespace gui {
 
+//  借条上那一份会话：界面层这组算子的实现从借条拿到它，口之外没有第二个地方把那个引用交出来。
+session::AppSession &the_session_of(const ReadingContext &ticket) {
+    return static_cast<session::AppSession &>(ticket.session);
+}
+
 const char *const kPixelOfOperatorName = "pixel_of";
 const char *const kCameraGizmoOperatorName = "camera_gizmo";
 const char *const kViewportLedgerOperatorName = "viewport_ledger";
@@ -57,10 +62,6 @@ std::string the_beat_cells_json(const MainWindow &window) {
 }
 
 MainWindow *the_shell_of(const ReadingContext &) { return the_window_of_this_call(); }
-
-session::AppSession &the_session_of(const ReadingContext &ctx) {
-    return static_cast<session::AppSession &>(ctx.session);
-}
 
 //   这一族每一条都答一份文档（答案的数据那一半就是它），被拒的时候那一份只带"这一跑没有读数"，
 //   不带上任何一格读数：空的那几格会被读成"读到了零"，而零格正是这几条读数最不能给的答案。

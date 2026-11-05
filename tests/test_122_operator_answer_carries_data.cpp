@@ -96,7 +96,7 @@ int main() {
           "decl: an entry that does not declare the data half never hands it out");
 
     mmdm_test::NoSessionAccess access;
-    mmdm::set_session_access(&access);
+    const mmdm::OperatorDoor::ScriptAccess the_access(access);
     mmdm::OperatorResult carried;
     mmdm::OperatorDoor::instance().call("answer_probe", {}, carried, access.borrow_interaction_context("answer_probe"));
     const bool had_the_data = carried.data_json == kProbeData;
@@ -132,7 +132,6 @@ int main() {
           "decl: a declared answer whose text is not one JSON object is the same named refusal"
           " (ContextRefusedError, exit_code 2), and it is that one sentence word for word");
     std::printf("SENTENCE %s\n", shared_sentence.c_str());
-    mmdm::clear_session_access();
 
     std::printf("%d/%d 检查通过\n", checks - failures, checks);
     return failures == 0 ? 0 : 1;

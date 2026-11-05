@@ -169,7 +169,6 @@ void ControlPort::Impl::finish_a_code_request(const PendingRequest &item, const 
 void ControlPort::Impl::run_the_code_request(const PendingRequest &item) {
     if (code_interpreter == nullptr)
         code_interpreter.reset(new mmdm::ScriptInterpreter());
-    set_session_access(session_access);
     {
         std::lock_guard<std::mutex> lock(mutex);
         killed_by = ScriptKiller::Nobody;
@@ -178,13 +177,12 @@ void ControlPort::Impl::run_the_code_request(const PendingRequest &item) {
     {
         //  这一次请求就是一个最外层作用域：里面那几条算子都不自己开火，这一段跑完才收敛一次。
         std::optional<mmdm::OperatorDoor::ScriptScope> the_scope;
-        if (session != nullptr)
-            the_scope.emplace(*session);
+        if (session != nullptr && session_access != nullptr)
+            the_scope.emplace(*session, *session_access);
         const BusyFlag busy_here(&busy);
         const ScriptRunningFlag script_running_here(&script_running);
         report = code_interpreter->run_fresh(item.text);
     }
-    clear_session_access();
     if (session != nullptr) {
         const mmdm::ScriptRecordLine line = mmdm::script_record_line(item.text, report);
         session->note_console(line.code, line.verdict, line.judged_yes);

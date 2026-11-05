@@ -158,6 +158,20 @@ struct BoneSelection;
 struct Session;
 class OperatorDoor;
 
+//  借条的出借方：一次调用从这里借一张借条（口只认这一格）。借出去的那一份只在这一次调用里成立。
+class SessionAccess {
+  public:
+    virtual ~SessionAccess() = default;
+
+    //  借条只能从会话借出来：借出那一方手上才有构造它的那一格，于是这一条一定带着会话。
+    virtual InteractionContext &borrow_interaction_context(const std::string &operator_name) = 0;
+
+    //  借出去那一份 context 的前台名（"谁在问"那一格）。默认由借出的那一方自己定；控制台借外层
+    //  那一份跑一段代码时临时改成"console"，跑完恢复 —— 只有那一段代码用得上这两格。
+    virtual void set_the_borrowed_surface(const std::string &) {}
+    virtual void restore_the_borrowed_surface() {}
+};
+
 enum class OperatorVisibility { Visible, Internal };
 
 //  不限定作用域：别的翻译单元把它存进 int 那一格（那一半今天没有类型），而这一条要的是反方向不成立
@@ -309,10 +323,20 @@ class OperatorCallListener {
 //  口：执行算子实现的唯一地方，也是"一次调用正开着"这件事的唯一出处。
 class OperatorDoor {
   public:
-    //  一段脚本也是一个最外层作用域（与一次调用同一格）：构造里开、析构里收，跑完仍旧收敛一次。
-    class ScriptScope {
+    //  这一段跑在哪一份绑定上：这一段里按名字调的那几条从这里拿借条。口不认识这一份是什么，只保证这一段里
+    //  拿得到；一段跑里可以再套一段（控制台那一段跑在别人那一层里），放掉时回到外面那一份。
+    class ScriptAccess {
       public:
-        explicit ScriptScope(Session &session);
+        explicit ScriptAccess(SessionAccess &access);
+        ~ScriptAccess();
+        ScriptAccess(const ScriptAccess &) = delete;
+        ScriptAccess &operator=(const ScriptAccess &) = delete;
+    };
+
+    //  一段脚本也是一个最外层作用域（与一次调用同一格）：构造里开、析构里收，跑完仍旧收敛一次。
+    class ScriptScope : public ScriptAccess {
+      public:
+        ScriptScope(Session &session, SessionAccess &access);
         ~ScriptScope();
         ScriptScope(const ScriptScope &) = delete;
         ScriptScope &operator=(const ScriptScope &) = delete;
@@ -329,6 +353,8 @@ class OperatorDoor {
     bool session_written() const { return the_scope_.session_written; }
     //  这一次调用是谁在问：最近一层说得出的那条调用在借条上写的名字；没有作用域开着时是空的。
     const std::string &the_surface_of_this_call() const;
+    //  这一段脚本跑在哪一份绑定上：没有就对空（脚本里叫名字的那一处按名拒绝）。
+    SessionAccess *the_access_of_this_script() const;
     //  这一次最外层作用域的号：会话记下它那两份记录属于哪一次调用时读的就是这一格（0 = 没有作用域开着）。
     long long the_scope_of_this_call() const { return depth_ > 0 ? the_scope_number_ : 0; }
 
@@ -360,6 +386,8 @@ class OperatorDoor {
     int the_depth_of_the_scope_ = 0;
     //  每一层作用域各自记下借条上写的名字（一段脚本那一层没有借条，是空的）。
     std::vector<std::string> surfaces_;
+    //  这一段跑在哪一份绑定上，按开着的先后摞起来：最里面那一段是这一段脚本。
+    std::vector<SessionAccess *> accesses_;
     Session *the_session_of_this_scope_ = nullptr;
     bool a_listener_is_running_ = false;
     OperatorScopeReport the_scope_;

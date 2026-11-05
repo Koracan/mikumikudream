@@ -229,8 +229,9 @@ session::AppOutcome refuse_the_click(session::AppSession &session, const session
     return outcome;
 }
 
-session::AppOutcome run_the_operator_row(session::AppSession &session, WindowSessionAccess &binding,
+session::AppOutcome run_the_operator_row(mmdm::SessionHost &host, WindowSessionAccess &binding,
                                          const session::AppAction &row) {
+    session::AppSession &session = host.session();
     const CollectedParams args = params_of_the_row(session, row);
     if (!args.ok) {
         session::AppOutcome outcome = refuse_the_click(session, row, args.refusal);
@@ -247,7 +248,7 @@ session::AppOutcome run_the_operator_row(session::AppSession &session, WindowSes
         asked.from_queue = args.from_queue;
         asked.notes = args.notes;
     }
-    return run_the_operator_call(session, binding, row.command, args.values, row.name, asked_a_path ? &asked : nullptr);
+    return run_the_operator_call(host, binding, row.command, args.values, row.name, asked_a_path ? &asked : nullptr);
 }
 
 //  这一行报的是那段脚本自己的结论：拒绝说它的拒词，跑不起来说它的理由，崩了把它写下的与那一段
@@ -272,10 +273,11 @@ void fill_the_verdict_of_a_script(session::AppOutcome *outcome, const mmdm::Scri
     outcome->message = the_verdict_of_a_script(report);
 }
 
-session::AppOutcome run_the_script_row(session::AppSession &session, WindowSessionAccess &binding,
+session::AppOutcome run_the_script_row(mmdm::SessionHost &host, WindowSessionAccess &binding,
                                        const session::AppAction &row) {
+    session::AppSession &session = host.session();
     const long long carried_before = session.carried_evidence().generation;
-    const mmdm::ScriptReport report = run_builtin_script(row.command, binding);
+    const mmdm::ScriptReport report = run_builtin_script(row.command, host, binding);
     session::AppOutcome outcome;
     outcome.command = row.command;
     outcome.action = row.name;
@@ -326,16 +328,16 @@ session::AppOutcome fold_the_answer(session::AppSession &session, const std::str
     return outcome;
 }
 
-session::AppOutcome run_the_operator_call(session::AppSession &session, WindowSessionAccess &binding,
+session::AppOutcome run_the_operator_call(mmdm::SessionHost &host, WindowSessionAccess &binding,
                                           const std::string &name, const mmdm::Params &params,
                                           const std::string &action, const AskedFile *asked,
                                           mmdm::CallStatus *status_out) {
+    session::AppSession &session = host.session();
     const std::size_t write_back_before = session.last_write_back().generation;
     const long long carried_before = session.carried_evidence().generation;
     mmdm::OperatorResult result;
     std::string problem;
-    const mmdm::CallStatus status =
-        mmdm::OperatorDoor::instance().call(name, params, result, binding.borrow_interaction_context(name), &problem);
+    const mmdm::CallStatus status = host.call(name, params, result, binding.the_surface(), &problem);
     if (status_out != nullptr)
         *status_out = status;
     session::AppOutcome outcome = fold_the_answer(session, name, action, status, result, problem);
@@ -427,7 +429,8 @@ bool the_landing_is_there(const session::AppAction &row) {
     return false;
 }
 
-mmdm::ScriptReport run_builtin_script(const std::string &file_under_the_data_root, WindowSessionAccess &binding) {
+mmdm::ScriptReport run_builtin_script(const std::string &file_under_the_data_root, mmdm::SessionHost &host,
+                                      WindowSessionAccess &binding) {
     mmdm::ScriptReport report;
     if (!a_path_under_the_data_root(file_under_the_data_root)) {
         report.refused = true;
@@ -447,22 +450,18 @@ mmdm::ScriptReport run_builtin_script(const std::string &file_under_the_data_roo
         report.text = report.refusal;
         return report;
     }
-    //   这一段跑在别人那一层里（脚本经菜单项落回一条内置脚本时就是如此）：跑完要把外面那一次的绑定
-    //   还回去，否则外面接着调算子时"谁在问"就丢了，那些算子会当场说没有窗口。
-    mmdm::SessionAccess *outer = mmdm::bound_session_access();
-    mmdm::set_session_access(&binding);
     {
         //   一段脚本是一个最外层作用域：里面那几条算子都不自己开火，跑完这一段才收敛一次（自己不说它干了什么，
-        //   由跑在里面的调用说）。
-        const mmdm::OperatorDoor::ScriptScope the_scope(binding.the_session());
+        //   由跑在里面的调用说）。这一段跑在哪一份会话、哪一份绑定上，由宿主这一侧交进来。
+        const mmdm::OperatorDoor::ScriptScope the_scope(host.session(), binding);
         report = binding.script_interpreter().run_file(path);
     }
-    mmdm::set_session_access(outer);
     return report;
 }
 
-session::AppOutcome run_menu_action(session::AppSession &session, WindowSessionAccess &binding,
+session::AppOutcome run_menu_action(mmdm::SessionHost &host, WindowSessionAccess &binding,
                                     const session::AppAction &row) {
+    session::AppSession &session = host.session();
     if (row.ticket != 0) {
         return refuse_the_click(session, row, gui::not_implemented_text(row));
     }
@@ -476,36 +475,29 @@ session::AppOutcome run_menu_action(session::AppSession &session, WindowSessionA
     }
     switch (row.landing) {
     case session::AppActionLanding::Operator:
-        return run_the_operator_row(session, binding, row);
+        return run_the_operator_row(host, binding, row);
     case session::AppActionLanding::Script:
-        return run_the_script_row(session, binding, row);
+        return run_the_script_row(host, binding, row);
     }
 }
 
-WindowSessionAccess::WindowSessionAccess(session::AppSession &session, session::FileDialogAnswers &answers,
-                                         MainWindow *window, bool real_window, std::string surface)
-    : window_(window), real_window_(real_window), session_(session), answers_(answers), surface_(std::move(surface)),
-      borrow_(session, surface_) {}
+WindowSessionAccess::WindowSessionAccess(mmdm::SessionHost &host, std::string surface)
+    : host_(host), surface_(std::move(surface)), borrowed_surface_(surface_) {}
 
 mmdm::InteractionContext &WindowSessionAccess::borrow_interaction_context(const std::string &operator_name) {
     //  这一次调用的现场就是这扇窗口此刻画视口的那一对像素：借条构造那一处是它唯一的读者，
-    //  于是没有谁再"调用前先同步一次尺寸"。
-    return borrow_.borrow(operator_name, window_ != nullptr ? window_->the_viewport_site() : ViewportSite());
+    //  于是没有谁再"调用前先同步一次尺寸"。借条本身由宿主借出、这一次调用结束就放掉。
+    return host_.borrow_a_ticket(operator_name, borrowed_surface_);
 }
 
-void WindowSessionAccess::set_the_borrowed_surface(const std::string &surface) { borrow_.set_surface(surface); }
+void WindowSessionAccess::set_the_borrowed_surface(const std::string &surface) { borrowed_surface_ = surface; }
 
-void WindowSessionAccess::restore_the_borrowed_surface() { borrow_.set_surface(surface_); }
+void WindowSessionAccess::restore_the_borrowed_surface() { borrowed_surface_ = surface_; }
 
 mmdm::ScriptInterpreter &WindowSessionAccess::script_interpreter() {
     if (scripts_ == nullptr)
         scripts_ = std::make_unique<mmdm::ScriptInterpreter>();
     return *scripts_;
-}
-
-session::AppOutcome WindowSessionAccess::note(const std::string &code, const mmdm::ScriptReport &report) {
-    const mmdm::ScriptRecordLine line = mmdm::script_record_line(code, report);
-    return session_.note_console(line.code, line.verdict, line.judged_yes);
 }
 
 }

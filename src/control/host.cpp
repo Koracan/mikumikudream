@@ -28,6 +28,15 @@ ControlPort &SessionHost::port() { return *port_; }
 
 mmdm::SessionAccess &SessionHost::session_access() { return *session_access_; }
 
+mmdm::InteractionContext &SessionHost::borrow_a_ticket(const std::string &operator_name, const std::string &surface) {
+    return session_.borrow_interaction_context(operator_name, session_access_->the_site_of_this_run(), surface);
+}
+
+mmdm::CallStatus SessionHost::call(const std::string &name, const mmdm::Params &params, mmdm::OperatorResult &out,
+                                   const std::string &surface, std::string *problem) {
+    return mmdm::OperatorDoor::instance().call(name, params, out, borrow_a_ticket(name, surface), problem);
+}
+
 mmdm::session::FileDialogAnswers &SessionHost::file_dialog_answers() { return answers_; }
 
 void SessionHost::the_beat_arrived() { beat_->the_beat_arrived(); }

@@ -159,15 +159,13 @@ int runPythonScript(const std::string &script, const std::vector<std::string> &s
         "[INFO] gui shell came up headless (%d key widgets all present by objectName); running the script now: %s\n",
         static_cast<int>(mmdm::gui::key_widgets().size()), script.c_str());
     std::fflush(stdout);
-    mmdm::SessionAccess *binding = window.console_binding();
-    mmdm::set_session_access(binding);
     int code = 0;
     {
-        //  这一段脚本是一个最外层作用域：里面那几条算子都不自己开火，跑完才收敛一次。
-        const mmdm::OperatorDoor::ScriptScope the_scope(window.session());
+        //  这一段脚本是一个最外层作用域：里面那几条算子都不自己开火，跑完才收敛一次。开它的是宿主那一侧，
+        //  脚本跑在哪一份会话、哪一份绑定上也由那一侧交进来（窗口不交会话）。
+        const mmdm::OperatorDoor::ScriptScope the_scope(window.host().session(), *window.console_binding());
         code = mmdm::run_python_script(script, script_args);
     }
-    mmdm::clear_session_access();
     return code;
 }
 

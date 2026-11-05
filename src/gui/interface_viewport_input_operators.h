@@ -12,6 +12,7 @@ struct ViewportSite;
 
 namespace session {
 struct ViewNavigationEvent;
+class AppSession;
 }
 
 namespace gui {
@@ -30,10 +31,12 @@ ThePointerCall the_pointer_call_of(const session::ViewNavigationEvent &event);
 //  视口那三条输入算子（把一次指针事件交给视口、把手柄上的一次指针事件交上去、按一个视口的键）的
 //  参数面、拒词与实现。表仍旧只有 interface_input_operators() 一处，所以这里是"那三条怎么做"的半边。
 std::string the_viewport_input_refusal(const std::string &name, const Params &values);
-OperatorResult run_the_view_mouse(MainWindow &window, const Params &values, const std::string &name, ViewportSite site);
-OperatorResult run_the_gizmo_mouse(MainWindow &window, const Params &values, const std::string &name,
-                                   ViewportSite site);
-OperatorResult run_the_viewport_key(MainWindow &window, const Params &values, const std::string &name);
+OperatorResult run_the_view_mouse(MainWindow &window, session::AppSession &session, const Params &values,
+                                  const std::string &name, ViewportSite site);
+OperatorResult run_the_gizmo_mouse(MainWindow &window, session::AppSession &session, const Params &values,
+                                   const std::string &name, ViewportSite site);
+OperatorResult run_the_viewport_key(MainWindow &window, session::AppSession &session, const Params &values,
+                                    const std::string &name);
 
 //  一步指针在受柄会话上的实现只有这一处：门里那三条算子带着窗口的会话进来，探针（自带一份会话的那条入口）
 //  带着它自己的进来，于是"手按的、探针驱动的、脚本调的"走的是同一段。

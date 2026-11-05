@@ -42,10 +42,9 @@ int run_a_script_in_a_temporary_session(const std::vector<std::string> &args) {
     session.use_the_surface(std::string(kTemporarySessionSurface));
     HostSessionAccess access(session);
     access.the_canvas_is(kCanvasWidth, kCanvasHeight);
-    set_session_access(&access);
-    const int code = run_python_script(script, script_args);
-    clear_session_access();
-    return code;
+    //  一次脚本运行是一个最外层作用域，开它的是持有这一份会话的这一跑；这一段跑在哪一份绑定上也由这里说。
+    const mmdm::OperatorDoor::ScriptScope the_scope(session, access);
+    return run_python_script(script, script_args);
 }
 
 }

@@ -16,6 +16,7 @@ namespace mmdm {
 class ControlPort;
 class SessionAccess;
 class HostSessionAccess;
+struct InteractionContext;
 
 class HostView {
   public:
@@ -54,6 +55,11 @@ class SessionHost {
     mmdm::session::AppSession &session();
     ControlPort &port();
     mmdm::SessionAccess &session_access();
+    //  一次调用的借条：从这一份会话借出来，这一次的现场（像素）由这一跑的那一扇窗口说，前台名随调用者进来。
+    mmdm::InteractionContext &borrow_a_ticket(const std::string &operator_name, const std::string &surface);
+    //  界面层发起一次调用只有这一处：借条、口、判词都在这里，调用结束借条就放掉。
+    mmdm::CallStatus call(const std::string &name, const mmdm::Params &params, mmdm::OperatorResult &out,
+                          const std::string &surface, std::string *problem = nullptr);
     //  问人是宿主的半件事：这一跑怎么问（无人值守驱动者注入的那一串答案）住在宿主上，不是会话的一格。
     mmdm::session::FileDialogAnswers &file_dialog_answers();
     void attach_the_view(HostView *view);

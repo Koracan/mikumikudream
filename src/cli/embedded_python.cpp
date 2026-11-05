@@ -19,13 +19,6 @@
 
 namespace mmdm {
 
-SessionAccess *g_session_access = nullptr;
-
-void set_session_access(SessionAccess *access) { g_session_access = access; }
-void clear_session_access() { g_session_access = nullptr; }
-
-SessionAccess *bound_session_access() { return g_session_access; }
-
 namespace {
 
 //  打断是另一条线程提的（端口那一条），这一条执行只读它：谁提的、提在谁身上由提的人说，
@@ -583,7 +576,6 @@ void fill_the_result_cells(PyObject *globals, ScriptReport *report) {
 ScriptInterpreter::ScriptInterpreter() = default;
 
 ScriptInterpreter::~ScriptInterpreter() {
-    clear_session_access();
     if (globals_ != nullptr)
         Py_DECREF(globals_);
     globals_ = nullptr;

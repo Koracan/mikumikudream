@@ -363,7 +363,8 @@ PyObject *py_invoke_operator(PyObject *, PyObject *args, PyObject *kwargs) {
     std::string problem;
     const Operator *the_operator = Registry::instance().find(name);
     CallStatus status = CallStatus::Ran;
-    if (g_session_access == nullptr) {
+    SessionAccess *access = OperatorDoor::instance().the_access_of_this_script();
+    if (access == nullptr) {
         if (the_operator == nullptr) {
             result.refuse("unknown operator: " + std::string(name));
             raise_refusal(g_unknown_operator_error, name, result);
@@ -375,8 +376,7 @@ PyObject *py_invoke_operator(PyObject *, PyObject *args, PyObject *kwargs) {
                      name);
         return nullptr;
     }
-    status = OperatorDoor::instance().call(name, params, result, g_session_access->borrow_interaction_context(name),
-                                           &problem);
+    status = OperatorDoor::instance().call(name, params, result, access->borrow_interaction_context(name), &problem);
     switch (status) {
     case CallStatus::UnknownOperator:
         raise_refusal(g_unknown_operator_error, name, result);
