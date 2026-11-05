@@ -25,6 +25,7 @@
 #include "io/json_writer.h"
 #include "operators/interaction_context.h"
 #include "operators/registry.h"
+#include "operators/window_side.h"
 #include "session/app_session.h" // AppOutcome：算子答案搬的那一份
 
 namespace mmdm {
@@ -66,19 +67,42 @@ std::string the_screenshot_needs_a_path(const std::string &label) {
                    " nothing was done";
 }
 
-OperatorResult capture_the_window(QWidget &window, const std::string &path, const std::string &label,
-                                  const std::string &surface) {
+std::string the_language_is_not_one_this_window_has(const std::string &label, const std::string &code) {
+    return label + ": refusing: '" + code + "' is not a language this window has (it has " +
+           i18n::language_codes_text(" / ") + "); nothing was done - the window keeps the language it is in";
+}
+
+std::string the_ask_path_kind_refusal(const std::string &name, const std::string &kind) {
+    return name + ": there is no file dialog kind named '" + kind +
+           "' (this build declares: " + session::declared_file_dialog_kinds() + "); nothing was done";
+}
+
+std::string the_ask_choice_has_no_answer(const std::string &name) {
+    return name + ": there is no answer to choose from (the parameter --options names none), so this question cannot be"
+                  " asked and nothing was done";
+}
+
+OperatorResult the_missing_window(const std::string &name) {
+    OperatorResult out;
+    out.refuse(missing_window_reason(name));
+    return out;
+}
+
+}
+
+OperatorResult MainWindow::capture_a_shot(const std::string &name, const std::string &path,
+                                          const std::string &surface) {
     OperatorResult out;
     if (path.empty()) {
-        out.refuse(the_screenshot_needs_a_path(label));
+        out.refuse(the_screenshot_needs_a_path(name));
         return out;
     }
     ScreenshotRequest request;
     request.path = QString::fromStdString(path);
-    request.label = QString::fromStdString(label);
-    request.width = window.width();
-    request.height = window.height();
-    const ScreenshotOutcome shot = capture_screenshot(window, request);
+    request.label = QString::fromStdString(name);
+    request.width = width();
+    request.height = height();
+    const ScreenshotOutcome shot = capture_screenshot(*this, request);
     if (!shot.ok) {
         std::string why = shot.failure.toStdString();
         const std::string marker = "[FAIL] ";
@@ -91,7 +115,7 @@ OperatorResult capture_the_window(QWidget &window, const std::string &path, cons
     const std::string size = std::to_string(shot.width) + "x" + std::to_string(shot.height);
     const std::string grab = std::to_string(shot.grab_width) + "x" + std::to_string(shot.grab_height);
     const std::string conclusion =
-        label + ": the whole window in front of this session is written to " + path + " (" + std::to_string(bytes) +
+        name + ": the whole window in front of this session is written to " + path + " (" + std::to_string(bytes) +
         " bytes, sha256 " + shot.sha256.toStdString() + ", " + size +
         (shot.normalized ? "; the pixels grab() handed over are " + grab +
                                " and were resampled to this window's own size (normalized=true)"
@@ -111,16 +135,69 @@ OperatorResult capture_the_window(QWidget &window, const std::string &path, cons
     return out;
 }
 
-std::string the_language_is_not_one_this_window_has(const std::string &label, const std::string &code) {
-    return label + ": refusing: '" + code + "' is not a language this window has (it has " +
-           i18n::language_codes_text(" / ") + "); nothing was done - the window keeps the language it is in";
+//  问一句：那两条问人算子问的是同一件事，问的是一格路径还是一格选项由名字说。
+OperatorResult MainWindow::ask_the_person(const std::string &name, const TheQuestion &question,
+                                          const std::string &surface) {
+    OperatorResult out;
+    if (name == kAskPathOperatorName) {
+        session::FileDialogKind kind = session::FileDialogKind::OpenModel;
+        if (!session::find_file_dialog_kind(question.dialog_kind, &kind)) {
+            out.refuse(the_ask_path_kind_refusal(name, question.dialog_kind));
+            return out;
+        }
+        const session::FileDialogResult answer =
+            ask_file(session::file_dialog_request(kind), &host_.file_dialog_answers());
+        if (!answer.answered) {
+            std::string why = answer.error;
+            const std::string marker = "[FAIL] ";
+            if (why.compare(0, marker.size(), marker) == 0)
+                why.erase(0, marker.size());
+            out.refuse(why);
+            if (!answer.report.empty())
+                out.log.push_back(answer.report);
+            return out;
+        }
+        out.ok = true;
+        std::string line = name + ": " + session::file_dialog_kind_name(kind) + " -> '" + answer.path + "'";
+        line += answer.from_queue ? " (from the answers this run was driven with)" : " (from the window's own dialog)";
+        out.log.assign(1, log_line(LogLevel::Ok, line));
+        out.log.push_back(answer.report);
+        out.log.insert(out.log.end(), answer.notes.begin(), answer.notes.end());
+        out.data_json = std::string("{\"surface\":") + json::quote(surface) +
+                        ",\"has_window\":true,\"kind\":" + json::quote(session::file_dialog_kind_name(kind)) +
+                        ",\"path\":" + json::quote(answer.path) + ",\"source\":" + json::quote(answer.source) +
+                        ",\"from_queue\":" + (answer.from_queue ? "true" : "false") + "}";
+        return out;
+    }
+    if (question.answers.empty()) {
+        out.refuse(the_ask_choice_has_no_answer(name));
+        return out;
+    }
+    const ChoiceAnswer answer = ask_a_question(question.question, question.answers, &host_.file_dialog_answers());
+    if (!answer.answered) {
+        std::string why = answer.error;
+        const std::string marker = "[FAIL] ";
+        if (why.compare(0, marker.size(), marker) == 0)
+            why.erase(0, marker.size());
+        out.refuse(why);
+        out.log.insert(out.log.end(), answer.report.begin(), answer.report.end());
+        return out;
+    }
+    out.ok = true;
+    out.log.assign(1, log_line(LogLevel::Ok, name + ": '" + question.question + "' -> '" + answer.option + "'"));
+    out.log.insert(out.log.end(), answer.report.begin(), answer.report.end());
+    out.data_json = std::string("{\"surface\":") + json::quote(surface) +
+                    ",\"has_window\":true,\"option\":" + json::quote(answer.option) + "}";
+    return out;
 }
+
+namespace {
 
 //   抓窗口要一个路径，换语言要一个这一版有的语言码。算子自己那条上下文规则与它的实现问的是同一段。
 //   换语言不要真窗口：语言目录住在这个程序里，不在那扇窗口里，所以离屏的那一次窗口探针照样换得动它。
 bool needs_the_window(const std::string &name) { return name != kSetLanguageOperatorName; }
 
-std::string the_windows_own_refusal(const std::string &name, const Params &params) {
+std::string the_windows_own_refusal(const std::string &name, const Params &params, const ReadingContext &ticket) {
     if (!needs_the_window(name)) {
         i18n::Language wanted = i18n::Language::English;
         const std::string code = param_text(params, "language");
@@ -130,7 +207,7 @@ std::string the_windows_own_refusal(const std::string &name, const Params &param
         return {};
     }
     //  这一族要的是"真的窗口"（抓图 / 读窗口那几格要真像素），于是与"有没有窗口对象"分开问。
-    if (the_window_of_this_call() == nullptr || !has_a_real_window())
+    if (ticket.window == nullptr || !has_a_real_window())
         return missing_window_reason(name);
     if (name == kTheScreenshotOperatorName && param_text(params, "path").empty()) {
         return the_screenshot_needs_a_path(name);
@@ -140,7 +217,7 @@ std::string the_windows_own_refusal(const std::string &name, const Params &param
 
 OperatorResult run_the_windows_own_action(const std::string &name, const Params &params, ReadingContext &ctx) {
     OperatorResult out;
-    const std::string early = the_windows_own_refusal(name, params);
+    const std::string early = the_windows_own_refusal(name, params, ctx);
     if (!early.empty()) {
         out.refuse(early);
         return out;
@@ -171,72 +248,22 @@ OperatorResult run_the_windows_own_action(const std::string &name, const Params 
                         ",\"before\":" + json::quote(before) + ",\"changed\":" + (before == after ? "false" : "true") +
                         "}";
         //   换语言改的是这扇窗口，会话自己记下这一次调用（一次调用一行账的唯一判词在窗口那一处数它）。
-        if (MainWindow *asking = the_window_of_this_call(); asking != nullptr)
+        if (MainWindow *asking = the_window_of(ctx); asking != nullptr)
             asking->note_what_this_call_did(kSetLanguageOperatorName, out);
         return out;
     }
-    MainWindow &window = *the_window_of_this_call();
+    MainWindow *window = the_window_of(ctx);
     if (name == kTheWindowReadingOperatorName) {
         out.ok = true;
         out.log.assign(1, log_line(LogLevel::Ok, "the window in front of this session is real; ask the viewport for"
                                                  " its pixels"));
         //   这一格几何只有一份答案：控制端口的 window 块从这里取它的那两格（the_window_answer）。
-        const TheWindowAnswer answer = the_window_answer(window, ctx.surface);
+        const TheWindowAnswer answer = the_window_answer(*window, ctx.surface);
         out.data_json = answer.json;
         return out;
     }
     //   抓窗口只抓此刻这一张：不踢拍、不泵事件循环。要新画面的人在脚本里先调 flush。
-    return capture_the_window(window, mmdm::param_text(params, "path"), name, ctx.surface);
-}
-
-//  问路径：界面上的一次问人（开一个模态框），不读也不写会话 —— 输入是种类名，答案是那一格路径。
-std::string the_ask_path_kind_refusal(const std::string &name, const std::string &kind) {
-    return name + ": there is no file dialog kind named '" + kind +
-           "' (this build declares: " + session::declared_file_dialog_kinds() + "); nothing was done";
-}
-
-OperatorResult ask_for_one_path(const std::string &name, const Params &params, ReadingContext &ctx) {
-    OperatorResult out;
-    MainWindow *window = the_window_of_this_call();
-    if (window == nullptr) {
-        out.refuse(missing_window_reason(name));
-        return out;
-    }
-    const std::string named = mmdm::param_text(params, "kind");
-    session::FileDialogKind kind = session::FileDialogKind::OpenModel;
-    if (!session::find_file_dialog_kind(named, &kind)) {
-        out.refuse(the_ask_path_kind_refusal(name, named));
-        return out;
-    }
-    const session::FileDialogResult answer =
-        ask_file(session::file_dialog_request(kind), &window->host().file_dialog_answers());
-    if (!answer.answered) {
-        std::string why = answer.error;
-        const std::string marker = "[FAIL] ";
-        if (why.compare(0, marker.size(), marker) == 0)
-            why.erase(0, marker.size());
-        out.refuse(why);
-        if (!answer.report.empty())
-            out.log.push_back(answer.report);
-        return out;
-    }
-    out.ok = true;
-    std::string line = name + ": " + session::file_dialog_kind_name(kind) + " -> '" + answer.path + "'";
-    line += answer.from_queue ? " (from the answers this run was driven with)" : " (from the window's own dialog)";
-    out.log.assign(1, log_line(LogLevel::Ok, line));
-    out.log.push_back(answer.report);
-    out.log.insert(out.log.end(), answer.notes.begin(), answer.notes.end());
-    out.data_json = std::string("{\"surface\":") + json::quote(ctx.surface) +
-                    ",\"has_window\":true,\"kind\":" + json::quote(session::file_dialog_kind_name(kind)) +
-                    ",\"path\":" + json::quote(answer.path) + ",\"source\":" + json::quote(answer.source) +
-                    ",\"from_queue\":" + (answer.from_queue ? "true" : "false") + "}";
-    return out;
-}
-
-//  问一句：答案是一格选项文本。空选项与"答案不在选项里"各自具名拒绝，两处都不猜一个默认答案。
-std::string the_ask_choice_has_no_answer(const std::string &name) {
-    return name + ": there is no answer to choose from (the parameter --options names none), so this question cannot be"
-                  " asked and nothing was done";
+    return ctx.window->capture_a_shot(name, mmdm::param_text(params, "path"), ctx.surface);
 }
 
 std::vector<std::string> the_answers_of_this_question(const std::string &declared) {
@@ -257,43 +284,12 @@ std::vector<std::string> the_answers_of_this_question(const std::string &declare
     return options;
 }
 
-OperatorResult ask_for_one_choice(const std::string &name, const Params &params, ReadingContext &ctx) {
-    OperatorResult out;
-    MainWindow *window = the_window_of_this_call();
-    if (window == nullptr) {
-        out.refuse(missing_window_reason(name));
-        return out;
-    }
-    const std::string question = mmdm::param_text(params, "question");
-    const std::vector<std::string> options = the_answers_of_this_question(mmdm::param_text(params, "options"));
-    if (options.empty()) {
-        out.refuse(the_ask_choice_has_no_answer(name));
-        return out;
-    }
-    const ChoiceAnswer answer = ask_a_question(question, options, &window->host().file_dialog_answers());
-    if (!answer.answered) {
-        std::string why = answer.error;
-        const std::string marker = "[FAIL] ";
-        if (why.compare(0, marker.size(), marker) == 0)
-            why.erase(0, marker.size());
-        out.refuse(why);
-        out.log.insert(out.log.end(), answer.report.begin(), answer.report.end());
-        return out;
-    }
-    out.ok = true;
-    out.log.assign(1, log_line(LogLevel::Ok, name + ": '" + question + "' -> '" + answer.option + "'"));
-    out.log.insert(out.log.end(), answer.report.begin(), answer.report.end());
-    out.data_json = std::string("{\"surface\":") + json::quote(ctx.surface) +
-                    ",\"has_window\":true,\"option\":" + json::quote(answer.option) + "}";
-    return out;
-}
-
 Operator make_the_windows_own_operator(const char *name, const char *summary, std::vector<OperatorParam> params) {
     Operator op{name, {AnswerShape::Text, OperatorVisibility::Visible}};
     op.summary = summary;
     op.params = std::move(params);
-    op.rules_of_the_context = [the_name = std::string(name)](const Params &values, const InteractionContext &) {
-        return the_windows_own_refusal(the_name, values);
+    op.rules_of_the_context = [the_name = std::string(name)](const Params &values, const InteractionContext &context) {
+        return the_windows_own_refusal(the_name, values, context);
     };
     op.set_reads([the_name = std::string(name)](const Params &values, ReadingContext &context) {
         return run_the_windows_own_action(the_name, values, context);
@@ -312,8 +308,8 @@ std::string missing_window_reason(const std::string &operator_name) {
            " layer at all, so nothing was done";
 }
 
-std::string the_window_is_missing(const std::string &name) {
-    if (the_window_of_this_call() == nullptr)
+std::string the_window_is_missing(const std::string &name, const ReadingContext &ticket) {
+    if (ticket.window == nullptr)
         return missing_window_reason(name);
     return std::string();
 }
@@ -393,7 +389,11 @@ std::vector<Operator> interface_layer_operators() {
                            session::declared_file_dialog_kinds(","), ParamType::Text}},
             {},
             [](const Params &values, ReadingContext &context) {
-                return gui::ask_for_one_path(gui::kAskPathOperatorName, values, context);
+                if (context.window == nullptr)
+                    return gui::the_missing_window(gui::kAskPathOperatorName);
+                TheQuestion question;
+                question.dialog_kind = param_text(values, "kind");
+                return context.window->ask_the_person(gui::kAskPathOperatorName, question, context.surface);
             },
             OperatorVisibility::Internal),
         gui::make_a_window_reading(
@@ -407,7 +407,17 @@ std::vector<Operator> interface_layer_operators() {
                            "", ParamType::Text}},
             {},
             [](const Params &values, ReadingContext &context) {
-                return gui::ask_for_one_choice(gui::kAskChoiceOperatorName, values, context);
+                if (context.window == nullptr)
+                    return gui::the_missing_window(gui::kAskChoiceOperatorName);
+                TheQuestion question;
+                question.question = param_text(values, "question");
+                question.answers = gui::the_answers_of_this_question(param_text(values, "options"));
+                if (question.answers.empty()) {
+                    OperatorResult out;
+                    out.refuse(gui::the_ask_choice_has_no_answer(gui::kAskChoiceOperatorName));
+                    return out;
+                }
+                return context.window->ask_the_person(gui::kAskChoiceOperatorName, question, context.surface);
             },
             OperatorVisibility::Internal),
         gui::make_the_windows_own_operator(

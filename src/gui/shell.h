@@ -54,7 +54,7 @@ class TimeView;
 
 class WindowSessionAccess;
 
-class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, private mmdm::HostView {
+class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, public mmdm::HostView {
   public:
     explicit MainWindow(QWidget *parent = nullptr);
     ~MainWindow() override;
@@ -250,6 +250,16 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
     //  一拍到手的那一批（装配与交接在宿主那一侧做完了），以及整拍跳过的那一下。
     void take_the_batch(const session::ViewportScene &batch, const cpu_render::DisplayOptions &display) override;
     void the_beat_was_skipped(const cpu_render::DisplayOptions &display) override;
+    //  这一跑能对窗口做的那五件事：每一件的实现住在用它那一族算子旁边，不都在这一个文件里。
+    OperatorResult capture_a_shot(const std::string &name, const std::string &path,
+                                  const std::string &surface) override;
+    OperatorResult pump_the_beat_once(const std::string &name, const std::string &surface) override;
+    OperatorResult run_a_console_scrap(const std::string &name, const std::string &code,
+                                       const std::string &surface) override;
+    OperatorResult press_a_menu_row(const std::string &name, const std::string &action,
+                                    const std::string &surface) override;
+    OperatorResult ask_the_person(const std::string &name, const TheQuestion &question,
+                                  const std::string &surface) override;
     //  缺省那条分隔位置：窗口第一次有了真实高度时按 72 / 28 摆一次，之后归鼠标与算子。
     void place_the_default_divider();
     //   属性面板那一格：停靠区、滚动区与它那三格回调（预览 / 落笔 / 取消）只在那一处装配。

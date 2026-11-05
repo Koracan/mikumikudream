@@ -24,6 +24,7 @@
 #include "io/pmx_reader.h"
 #include "operators/interaction_context.h"
 #include "operators/registry.h"
+#include "operators/window_side.h"
 #include "session/app_session.h"
 #include "session/viewport_scene.h"
 
@@ -66,7 +67,7 @@ std::string the_beat_cells_json(const MainWindow &window) {
            json::quote("schedule_lag_ms") + ":" + json::integer(host.schedule_lag_ms()) + "}";
 }
 
-MainWindow *the_shell_of(const ReadingContext &) { return the_window_of_this_call(); }
+MainWindow *the_shell_of(const ReadingContext &ticket) { return the_window_of(ticket); }
 
 //   这一族每一条都答一份文档（答案的数据那一半就是它），被拒的时候那一份只带"这一跑没有读数"，
 //   不带上任何一格读数：空的那几格会被读成"读到了零"，而零格正是这几条读数最不能给的答案。
@@ -78,14 +79,14 @@ OperatorResult the_refusal(const std::string &surface, const std::string &why) {
     return out;
 }
 
-OperatorResult the_bone_pixel(const Params &params, ReadingContext &ctx) {
+OperatorResult the_bone_pixel(const Params &params, InteractionContext &ctx) {
     OperatorResult out;
     MainWindow *window = the_shell_of(ctx);
     if (window == nullptr) {
         return the_refusal(ctx.surface, missing_window_reason(kPixelOfOperatorName));
     }
-    //  投影要会话把世界推到这一帧并记下这一对像素，所以它读的是可写的那一份：这一条读数的借条上没有。
-    session::AppSession &session = window->host().session();
+    //  投影把世界推到这一帧并记下这一对像素，所以这一条拿的是带写那一半的借条。
+    session::AppSession &session = the_session_of(ctx);
     int bone = -1;
     const std::string problem = param_integer(params, kPixelOfOperatorName, "bone", &bone);
     if (!problem.empty())
@@ -195,7 +196,7 @@ std::string the_empty_ledger_is_not_green(const std::string &platform) {
 OperatorResult the_upload_ledger(const Params &params, ReadingContext &ctx) {
     (void)params; // 这条读数没有参数：它答的是这一扇窗口自己的那一份上传账。
     OperatorResult out;
-    MainWindow *window = the_window_of_this_call();
+    MainWindow *window = the_shell_of(ctx);
     if (window == nullptr) {
         return the_refusal(ctx.surface, missing_window_reason(kViewportLedgerOperatorName));
     }
@@ -361,33 +362,29 @@ OperatorResult the_refreshed_widgets(const Params &params, ReadingContext &ctx) 
     return out;
 }
 
-OperatorResult the_catch_up(const Params &params, InteractionContext &ctx) {
-    (void)params; // 这条读数没有参数：它是一个值，不是一个时长。
+OperatorResult the_catch_up(MainWindow &window, const std::string &surface) {
     OperatorResult out;
-    MainWindow *window = the_shell_of(ctx);
-    if (window == nullptr)
-        return the_refusal(ctx.surface, missing_window_reason(kFlushOperatorName));
-    Viewport *viewport = window->viewport();
+    Viewport *viewport = window.viewport();
     if (viewport == nullptr) {
-        return the_refusal(ctx.surface, std::string(kFlushOperatorName) +
-                                            ": refusing: this window has no viewport widget (mmdm_viewport is gone"
-                                            " from the skeleton), so there is no batch to catch up with; nothing was"
-                                            " pumped");
+        return the_refusal(surface, std::string(kFlushOperatorName) +
+                                        ": refusing: this window has no viewport widget (mmdm_viewport is gone"
+                                        " from the skeleton), so there is no batch to catch up with; nothing was"
+                                        " pumped");
     }
     //   具名 flush 是"现在就要画面"的唯一一处：它踢一拍（画面由拍子装、拍子交），再让事件循环画一次，然后才读视口。
     //   产品里没有时长界 —— 没跟上就是 dirty 那一格的值，不是一个超时。
-    window->pump_the_beat();
+    window.pump_the_beat();
     const session::ViewportScene &scene = viewport->scene();
     //   画面那几格只在这里答：那一批的身份与摘要、它站在哪一帧、它的相机、它有几份实例、它按哪一对像素装、
     //   控件此刻那一对与它是不是同一对。
     const int widget_width = viewport->width();
     const int widget_height = viewport->height();
-    const session::AppViewport &held = the_session_of(ctx).the_view();
+    const session::AppViewport &held = window.host().session().the_view();
     const bool the_pair_is_the_assemblys =
         widget_width > 0 && widget_height > 0 && held.width == widget_width && held.height == widget_height;
     out.ok = true;
     out.data_json =
-        std::string("{\"surface\":") + json::quote(ctx.surface) +
+        std::string("{\"surface\":") + json::quote(surface) +
         ",\"has_window\":true,\"dirty\":" + (viewport->scene_dirty() ? "true" : "false") +
         ",\"frames\":" + json::integer(viewport->report().frames) + ",\"identity\":" + json::quote(scene.identity) +
         ",\"batch_sha256\":" + json::quote(session::viewport_scene_digest(scene)) +
@@ -399,7 +396,7 @@ OperatorResult the_catch_up(const Params &params, InteractionContext &ctx) {
         ",\"pixels_matched\":" + (the_pair_is_the_assemblys ? "true" : "false") +
         ",\"uploads\":" + json::integer(static_cast<long long>(viewport->uploads().size())) +
         //   拍子那几格住在画面这一侧：这一拍交了几次、控件尺寸变了几次，以及钟自己那两个数。
-        the_beat_cells_json(*window) + "}";
+        the_beat_cells_json(window) + "}";
     out.log.assign(
         1, log_line(LogLevel::Ok, std::string(kFlushOperatorName) +
                                       ": one beat pumped; the viewport holds the batch for"
@@ -761,8 +758,8 @@ Operator make_the_reading(const char *name, const char *summary, std::vector<Ope
     return op;
 }
 
-//  推世界的那一条（flush）：它泵一拍，时间线因此往前走，所以它带着写的那一半。
-Operator make_the_pumping_reading(const char *name, const char *summary, std::vector<OperatorParam> params,
+//  推世界的那两条（flush 与 pixel_of）：它们带着写的那一半，因为借来的那一份会话是可写的那一张。
+Operator make_the_writing_reading(const char *name, const char *summary, std::vector<OperatorParam> params,
                                   std::function<OperatorResult(const Params &, InteractionContext &)> answer) {
     Operator op{name, {AnswerShape::Text, OperatorVisibility::Internal}};
     op.summary = summary;
@@ -772,6 +769,10 @@ Operator make_the_pumping_reading(const char *name, const char *summary, std::ve
 }
 
 } // namespace
+
+OperatorResult MainWindow::pump_the_beat_once(const std::string &, const std::string &surface) {
+    return the_catch_up(*this, surface);
+}
 
 TheWindowAnswer the_window_answer(const MainWindow &window, const std::string &surface) {
     TheWindowAnswer answer;
@@ -792,7 +793,7 @@ TheWindowAnswer the_window_answer(const MainWindow &window, const std::string &s
 
 std::vector<Operator> interface_reading_operators() {
     return {
-        make_the_reading(
+        make_the_writing_reading(
             kPixelOfOperatorName,
             "the pixel one bone lands on in the viewport in front of this session: pixel_of(bone)",
             {OperatorParam{"bone", /*required=*/true, "which bone, by the index the session's own bone list gives it",
@@ -818,14 +819,19 @@ std::vector<Operator> interface_reading_operators() {
                          " own cells are flush's and the viewport ledger's, not this answer's, and this call"
                          " walks no beat",
                          {}, &the_live_widgets),
-        make_the_pumping_reading(kFlushOperatorName,
+        make_the_writing_reading(kFlushOperatorName,
                                  "the one place that asks for the picture now: pump one beat and answer where the"
                                  " picture stopped, and the picture's own cells with it - dirty / frames / identity /"
                                  " batch_sha256 / uploads, the frame, instances, camera, pixel pair and whether that"
                                  " pair is the assembly's, plus the beat's own cells (the hand-overs the beat made,"
                                  " the ones a resize made, and the clock's two numbers); 'it has not caught up' is"
                                  " that value, not a timeout",
-                                 {}, &the_catch_up),
+                                 {},
+                                 [](const Params &, InteractionContext &context) {
+                                     if (context.window == nullptr)
+                                         return the_refusal(context.surface, missing_window_reason(kFlushOperatorName));
+                                     return context.window->pump_the_beat_once(kFlushOperatorName, context.surface);
+                                 }),
         make_the_reading(kRefreshWidgetsOperatorName,
                          "refresh this window's own cells (title, status line, menu ticks, view flags, progress"
                          " cells, panels, time view) to the session as it is now; it neither assembles the"
