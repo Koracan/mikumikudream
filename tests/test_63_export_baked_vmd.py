@@ -301,7 +301,6 @@ class FailurePathsTest(unittest.TestCase):
         step = assert_named_refusal(self, proc, words=("this scene holds no model",),
                                     product=product, source_sha=self.source_sha)
         self.assertEqual(step["command"], "export_baked_vmd", step["raw"])
-        self.assertEqual(step["state_fields"]["has_session"], "1", step["raw"])
         self.assertEqual(step["state_fields"]["instances"], "0", step["raw"])
 
     def test_a_target_that_cannot_be_written_is_refused_and_leaves_nothing(self):

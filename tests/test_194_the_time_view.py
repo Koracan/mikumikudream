@@ -528,12 +528,10 @@ class TheWindowPrivateCellsTest(unittest.TestCase):
 
     def test_a_new_session_puts_them_back_to_their_defaults(self):
         reset = view(self.proc, "reset")
-        #   票 04：新建工程之后有一份空工程（有会话、0 份模型），面板跟着它回到这一扇窗口自己的默认。
-        self.assertIs(reset.get("has_session"), True, "new project left no session for the panel: %r" % (reset,))
+        #   票 04：新建工程之后有一份空工程（0 份模型），面板跟着它回到这一扇窗口自己的默认。
         self.assertIs(reset.get("has_model"), False, "new project left a model: %r" % (reset,))
         self.assertEqual(int(reset.get("end_frame")), 0, "the empty project's timeline does not end at 0: %r" % (reset,))
         second = view(self.proc, "second")
-        self.assertIs(second.get("has_session"), True, "the second session did not attach to the panel")
         first = view(self.proc, "default")
         before = view(self.proc, "back")
         self.assertNotEqual(int(before["px_per_frame"]), int(first["px_per_frame"]),

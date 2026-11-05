@@ -255,11 +255,11 @@ class TheTemporarySessionIsNotAHostTest(unittest.TestCase):
             self.assertIn(str(fields.get("pid", "")), published.decode("utf-8"),
                           "the port file does not carry the pid the host printed: %r" % published)
             script = write_script("beside_a_host.py",
-                                  "import mmdm\nprint('SCRIPT_OK', mmdm.invoke_operator('state')['data']['has_session'])\n")
+                                  "import mmdm\nprint('SCRIPT_OK', mmdm.invoke_operator('state')['data']['surface'])\n")
             proc = run_mmdm("python", script, env=env)
             self.assertEqual(proc.returncode, 0,
                              "the script could not run while a host holds this data root: %s" % fold(text_of(proc)))
-            self.assertIn("SCRIPT_OK True", proc.stdout, fold(proc.stdout))
+            self.assertIn("SCRIPT_OK script", proc.stdout, fold(proc.stdout))
             with open(port_file, "rb") as handle:
                 again = handle.read()
             self.assertEqual(published, again,

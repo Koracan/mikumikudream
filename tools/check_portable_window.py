@@ -382,9 +382,9 @@ def check_window_path_entry_name(root, work_root=None, timeout=WINDOW_PATH_TIMEO
         #   所以这一格探针输出里必须有那两样东西（字段名由同一个正则解析，判据不许换读法）。
         steps = parse_steps(blob)
         shape = steps[0] if steps else {}
-        note(shape.get("state_fields", {}).get("has_session") in ("0", "1"),
-             "the session-state field is still there (has_session=%r): the half the criterion reads has not changed"
-             % shape.get("state_fields", {}).get("has_session"),
+        note(shape.get("state_fields", {}).get("has_model") in ("0", "1"),
+             "the session-state field is still there (has_model=%r): the half the criterion reads has not changed"
+             % shape.get("state_fields", {}).get("has_model"),
              "the session state cannot be read in the probe output (the has_session field is missing): %r" % sorted(shape))
         note("upload" in shape,
              "the sha256-of-the-bytes-to-upload field is still there (upload=%r): the other half the criterion reads has not changed" % shape.get("upload"),
@@ -668,13 +668,12 @@ def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_sourc
          "(1) importing the PMX: the verdict of %s is ok=%s action=%s command=%s -- "
          "clicking it and nothing happening is exactly what this one has to condemn (the entry is not wired to the session)"
          % (step["op"], step["ok"], step["action"] or "-", step["command"] or "-"))
-    note(state.get("has_session") == "1" and state.get("has_model") == "1"
+    note(state.get("has_model") == "1"
          and state.get("has_motion") == "0" and (integer(state.get("bones")) or 0) > 0,
-         "(1) the session has the model now: has_session=1 has_model=1 has_motion=0 bones=%s model=%s"
+         "(1) the session has the model now: has_model=1 has_motion=0 bones=%s model=%s"
          % (state.get("bones"), state.get("model")),
-         "(1) the session state after importing the PMX is wrong: has_session=%s has_model=%s has_motion=%s bones=%s"
-         % (state.get("has_session"), state.get("has_model"), state.get("has_motion"),
-            state.get("bones")))
+         "(1) the session state after importing the PMX is wrong: has_model=%s has_motion=%s bones=%s"
+         % (state.get("has_model"), state.get("has_motion"), state.get("bones")))
 
     step, state = fields(at["import_vmd"])
     note(step["ok"] == "1" and step["action"] == "mmdm_action_import_vmd"
@@ -761,12 +760,11 @@ def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_sourc
     # ---- ④ 新建工程 ⇒ 会话真的回到空 ----
     step, state = fields(at["new"])
     note(step["ok"] == "1" and step["command"] == "new_project"
-         and state.get("has_session") == "1" and state.get("has_model") == "0"
-         and state.get("has_motion") == "0",
-         "(4) new project (%s): ok=1 an empty project is open (has_session=1 has_model=0 has_motion=0: the"
-         " session stands, the model is gone)" % step["op"],
-         "(4) new project: ok=%s command=%s has_session=%s has_model=%s has_motion=%s message=%s"
-         % (step["ok"], step["command"] or "-", state.get("has_session"), state.get("has_model"),
+         and state.get("has_model") == "0" and state.get("has_motion") == "0",
+         "(4) new project (%s): ok=1 an empty project is open (has_model=0 has_motion=0: the model is gone)"
+         % step["op"],
+         "(4) new project: ok=%s command=%s has_model=%s has_motion=%s message=%s"
+         % (step["ok"], step["command"] or "-", state.get("has_model"),
             state.get("has_motion"), step["message"]))
 
     # ---- ⑤ 这一串 op 真的都跑了，而且每一次调用都报出它自己那一句 ----

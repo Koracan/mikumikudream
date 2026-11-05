@@ -530,8 +530,6 @@ class TheRefusalsNameWhatWasAskedTest(unittest.TestCase):
         self.assertIsNotNone(row, "the script printed no reading for viewport_key('g'): %s"
                              % fold(text_of(self.proc)))
         self.assertTrue(row.get("ok"), "a gizmo key was refused on a session that has a selected bone: %r" % (row,))
-        self.assertTrue((self.states.get("aftergizmo") or {}).get("has_session"),
-                        "the session went away under that key")
 
 
 class TheCloseOpAnswersAfterTheWindowIsShutTest(unittest.TestCase):

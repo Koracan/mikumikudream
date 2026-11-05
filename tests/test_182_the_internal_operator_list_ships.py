@@ -67,7 +67,7 @@ def parameter(name, required, kind, values, help_text):
 
 def operator(name, summary, visible, parameters, readonly):
     return {"name": name, "summary": summary, "visible": visible,
-            "readonly": readonly, "answer_carries_data": False, "params": parameters}
+            "readonly": readonly, "params": parameters}
 
 
 def fixture_payload():

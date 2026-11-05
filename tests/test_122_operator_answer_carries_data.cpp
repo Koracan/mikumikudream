@@ -1,5 +1,4 @@
 // 故意不用 assert：Release 构建把它优化掉，判据里那句检查会静默消失
-#include "cli/api_json.h"
 #include "cli/embedded_python.h"
 #include "no_session_access.h"
 #include "operators/interaction_context.h"
@@ -35,13 +34,24 @@ mmdm::Operator make_instrument(const char* name, mmdm::AnswerShape shape, const 
     return op;
 }
 
+const char* shape_name(mmdm::AnswerShape shape) {
+    switch (shape) {
+    case mmdm::AnswerShape::None: return "none";
+    case mmdm::AnswerShape::Text: return "text";
+    case mmdm::AnswerShape::State: return "state";
+    case mmdm::AnswerShape::RowModel: return "row_model";
+    case mmdm::AnswerShape::Switches: return "switches";
+    }
+    return "unknown";
+}
+
 std::string declared_table() {
     std::string out;
     for (const std::string& name : mmdm::Registry::instance().names()) {
         const mmdm::Operator* op = mmdm::Registry::instance().find(name);
         if (op == nullptr) continue;
         if (!out.empty()) out += " ";
-        out += name + "=" + (op->declaration.answer_carries_data() ? "1" : "0");
+        out += name + "=" + shape_name(op->declaration.answer_shape);
     }
     return out;
 }
@@ -90,10 +100,10 @@ int main() {
           "decl: this criterion's own entries are in the registry now");
     const mmdm::Operator* declaring = mmdm::Registry::instance().find("answer_probe");
     const mmdm::Operator* plain = mmdm::Registry::instance().find("answer_probe_undeclared");
-    check(declaring != nullptr && declaring->declaration.answer_carries_data(),
-          "decl: the entry whose answer carries data declares it on the operator itself");
-    check(plain != nullptr && !plain->declaration.answer_carries_data(),
-          "decl: an entry that does not declare the data half never hands it out");
+    check(declaring != nullptr && declaring->declaration.answer_shape == mmdm::AnswerShape::Text,
+          "decl: the entry whose answer carries data declares its shape on the operator itself");
+    check(plain != nullptr && plain->declaration.answer_shape == mmdm::AnswerShape::None,
+          "decl: an entry that declares no shape never hands the data half out");
 
     mmdm_test::NoSessionAccess access;
     const mmdm::OperatorDoor::ScriptAccess the_access(access);
@@ -105,12 +115,8 @@ int main() {
     check(had_the_data && carried.data_json.empty(),
           "decl: a call assigns the whole result (another entry leaves no stale data half behind)");
 
-    check(!declared_table().empty(), "decl: every entry's answer carries data, read off the registry (" +
+    check(!declared_table().empty(), "decl: every entry's answer shape is read off the registry (" +
                                          declared_table() + ")");
-    std::printf("%s\n", "----- api-json of this process -----");
-    std::printf("%s", mmdm::api_json_text().c_str());
-    std::printf("%s\n", "----- end of api-json -----");
-
     mmdm::ScriptInterpreter interpreter;
     const mmdm::ScriptReport report = interpreter.run(kScript);
     check(report.ready && report.ran && report.traceback.empty(),

@@ -275,9 +275,6 @@ def widget_state_problems(widgets, state, label):
         return ["%s: the widgets answer is not one object: %r" % (label, widgets)]
     if not isinstance(state, dict):
         return ["%s: the state answer is not one object: %r" % (label, state)]
-    if not state.get("has_session"):
-        return ["%s: this window has no session, so 'the widgets hold the session' would be judged"
-                " against nothing" % label]
     for name, here, there in the_cells(widgets, state):
         if here is None or there is None:
             problems.append("%s: %s is missing on one side (%r on the widget side, %r on the state"

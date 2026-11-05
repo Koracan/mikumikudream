@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """削过（票 12）：删掉的是整个 TheAgreementCanGoRedTest（四条反证：翻转/丢掉一格、把一个额外声明者报反）与两处同一份对账在子集上重演（product 那一半、同一份 registry 对账）。重新立：留下的那一条答不出误咬，或某条事实只在被删的那一条上有红路。
-票 12 削过（状态表、读数、帮助这一批）：出口那一格不再按文本里出现几次来数（"每个算子恰好一次"），改成解析 JSON 后逐条判「这个算子带着这一格」；同一份声明换一种同样正确的渲染（多一处点名、格挪进嵌套对象）不再红。重新立计数那一半的条件：出口把「这一格在几个地方被渲染」报成具名读数。"""
+票 12 削过（状态表、读数、帮助这一批）：出口那一格不再按文本里出现几次来数（"每个算子恰好一次"），改成解析 JSON 后逐条判「这个算子带着这一格」；同一份声明换一种同样正确的渲染（多一处点名、格挪进嵌套对象）不再红。重新立计数那一半的条件：出口把「这一格在几个地方被渲染」报成具名读数。
+票 14：出口不再报「这条答案带不带数据」那一格（声明只剩形状）；这一份改成判那件仍然成立的事 —— 答案的形状在算子的声明上，Python 面按形状把数据那一半交出来，出口一条都不报那一格。
+"""
 import json
 import os
 import subprocess
@@ -14,7 +16,6 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-import instrument_self_report as instrument  # noqa: E402
 import tmp_root   # noqa: E402
 
 BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
@@ -23,23 +24,18 @@ UNIT = os.path.join(BUILD, "operator_answer_carries_data_test.exe")
 UNIT_CHECKS = 11
 UNIT_HINT = ("build first (or set MMDM_BUILD): the target is operator_answer_carries_data_test,"
              " declared in the test tier of src/operators/CMakeLists.txt")
-SESSION_UNIT = os.path.join(BUILD, "session_state_shape_test.exe")
-SESSION_UNIT_HINT = ("build first (or set MMDM_BUILD): the target is session_state_shape_test,"
-                     " declared in the test tier of src/operators/CMakeLists.txt")
 TMP = tmp_root.tmp_dir("t122-answer-carries-data")
 
 INSTRUMENTS = ("answer_probe", "answer_probe_bad", "answer_probe_undeclared", "answer_probe_plain")
-DECLARING_INSTRUMENTS = ("answer_probe", "answer_probe_bad")
-CELL = "answer_carries_data"
+RETIRED_CELL = "answer_carries_data"
+OPERATOR_FACE_CELLS = ("name", "summary", "visible", "readonly", "params")
 DECL_PREFIX = "decl: "
-TABLE_MARKER = "every entry's answer carries data, read off the registry ("
-API_BEGIN = "----- api-json of this process -----"
-API_END = "----- end of api-json -----"
+TABLE_MARKER = "every entry's answer shape is read off the registry ("
 
 EXPECTED_DECL_LINES = (
     "this criterion's own entries are in the registry now",
-    "the entry whose answer carries data declares it on the operator itself",
-    "an entry that does not declare the data half never hands it out",
+    "the entry whose answer carries data declares its shape on the operator itself",
+    "an entry that declares no shape never hands the data half out",
     "a call assigns the whole result (another entry leaves no stale data half behind)",
     "the embedded interpreter ran the probe script cleanly",
     "the answer that declares the data half carries exactly one more cell than before",
@@ -63,23 +59,13 @@ def run_unit():
     return proc, proc.stdout + proc.stderr
 
 
-def decl_lines(text):
-    out = []
-    for line in text.splitlines():
-        stripped = line.strip()
-        for tag in ("[ ok ] ", "[FAIL] "):
-            if stripped.startswith(tag + DECL_PREFIX):
-                out.append(stripped[len(tag) + len(DECL_PREFIX):])
-                break
-    return out
-
-
 def ran_green(text):
     return [line.strip()[len("[ ok ] " + DECL_PREFIX):] for line in text.splitlines()
             if line.strip().startswith("[ ok ] " + DECL_PREFIX)]
 
 
 def declared_table(text):
+    """器械自报的那张表：每条算子的名字 → 它的答案形状（"none" = 没有数据那一半）。"""
     for line in text.splitlines():
         stripped = line.strip()
         for tag in ("[ ok ] ", "[FAIL] "):
@@ -90,100 +76,19 @@ def declared_table(text):
             for token in body.split():
                 name, sep, value = token.partition("=")
                 if sep:
-                    table[name] = value == "1"
+                    table[name] = value
             return table
     return None
 
 
-def api_json_block(text):
-    start = text.index(API_BEGIN) + len(API_BEGIN)
-    end = text.index(API_END, start)
-    return json.loads(text[start:end])
-
-
-def agreement_problems(label, rows, declared):
-    problems = []
-    reported = {}
-    for entry in rows:
-        name = str(entry.get("name", ""))
-        if CELL not in entry:
-            problems.append("%s: the operator %s carries no %s cell at all (the exit owes the declaration for"
-                            " every operator)" % (label, name, CELL))
-            continue
-        value = entry[CELL]
-        if not isinstance(value, bool):
-            problems.append("%s: %s reports %s = %r, which is not true/false" % (label, name, CELL, value))
-            continue
-        reported[name] = value
-    for name in sorted(set(reported) & set(declared)):
-        if reported[name] != declared[name]:
-            problems.append("%s: %s says the answer carries data = %r; the registry declaration says %r"
-                            % (label, name, reported[name], declared[name]))
-    for name in sorted(set(reported) - set(declared)):
-        problems.append("%s: the exit lists %s and the registry declaration does not" % (label, name))
-    for name in sorted(set(declared) - set(reported)):
-        problems.append("%s: the registry declares %s and the exit does not list it" % (label, name))
-    return problems
-
-
-def declared_names(rows):
-    return sorted(str(entry.get("name", "")) for entry in rows if entry.get(CELL) is True)
-
-
-def session_action_faces():
-    """会话声明表里带算子面的那些行：由器械自报，判据不打开 src/ 下的任何文件。"""
-    if not os.path.isfile(SESSION_UNIT):
-        raise AssertionError("%s was not built (%s)" % (SESSION_UNIT, SESSION_UNIT_HINT))
-    reading = instrument.read(SESSION_UNIT, cwd=ROOT)
-    return sorted(row["name"] for row in reading.session_decls() if row["face"] != NO_FACE)
-
-
-#: 声明了数据那一半、却既不是会话动作也不是普通可见算子的那几条。三个方向一起判才拦得住真事：
-#: 每一条要有理由；入口要报它；出口报的可见/内部那一格要与这里写的一致。少一条、多一条、或那一格
-#: 变了都得有人重新决定 —— 不是把名单跟上就行。
-NO_FACE = "-"
-
-EXTRA_DECLARERS = (
-    ("phases", False,
-     "内部器械：答案是这一台宿主的相位账（端口那一格是它的第二个入口，读的是同一次读数）"),
-    ("render_frame", True,
-     "可见算子：答案带的是它写下的那份文件与画它的那个渲染器"),
-    ("row_model", True,
-     "可见算子：答案是这一份会话此刻的行模型（每一行的身份、层级与有键的帧）；它不进状态文档"
-     "（行数是模型规模，不是状态那几格），也不改会话"),
-)
-
-
-def product_declarers():
-    return sorted(list(session_action_faces()) + [name for name, _visible, _why in EXTRA_DECLARERS])
-
-
-def extra_declarer_problems(rows):
-    problems = []
-    reported = dict((str(entry.get("name", "")), entry) for entry in rows)
-    for name, visible, why in EXTRA_DECLARERS:
-        if not str(why or "").strip():
-            problems.append("%s is on the list of the ones that are neither a session action nor an operator"
-                            " and says nothing about why" % name)
-        entry = reported.get(name)
-        if entry is None:
-            problems.append("%s is on that list and the exit does not report it at all" % name)
-        elif bool(entry.get("visible")) != visible:
-            problems.append("%s is on that list as %s and the exit reports it as %s"
-                            % (name, "visible" if visible else "internal",
-                               "visible" if entry.get("visible") else "internal"))
-    return problems
-
-
-class TheAnswerCellIsOneDeclarationTest(unittest.TestCase):
+class TheAnswerShapeIsOneDeclarationTest(unittest.TestCase):
+    """答案的形状写在算子的声明上；Python 面按那一格决定要不要把数据那一半解析出来。"""
 
     @classmethod
     def setUpClass(cls):
         cls.proc, cls.text = run_unit()
-        cls.decl = decl_lines(cls.text)
         cls.green = ran_green(cls.text)
         cls.table = declared_table(cls.text)
-        cls.payload = api_json_block(cls.text)
 
     def assert_ran(self, needle):
         self.assertTrue(any(needle in line for line in self.green),
@@ -201,50 +106,53 @@ class TheAnswerCellIsOneDeclarationTest(unittest.TestCase):
             with self.subTest(check=needle):
                 self.assert_ran(needle)
 
-    def test_the_exit_reads_the_declaration_out_of_the_registry(self):
+    def test_the_registry_names_a_shape_for_every_entry_this_instrument_owns(self):
         self.assertIsNotNone(self.table, "the instrument reported no registry declaration table:\n%s"
                              % fold(self.text))
-        problems = agreement_problems("the instrument's own exit", self.payload.get("operators") or [], self.table)
-        self.assertEqual(problems, [], "\n".join(problems))
         for name in INSTRUMENTS:
             with self.subTest(instrument=name):
-                self.assertIn(name, self.table, "the instrument's own entry %s is not in its registry table" % name)
-        self.assertEqual(declared_names(self.payload.get("operators") or []),
-                         sorted(DECLARING_INSTRUMENTS + tuple(product_declarers())),
-                         "the entries that declare the data half are neither this instrument's own three nor"
-                         " the product's (the session actions + the ones EXTRA_DECLARERS registers)")
-        problems = extra_declarer_problems(self.payload.get("operators") or [])
-        self.assertEqual(problems, [], "\n".join(problems))
+                self.assertIn(name, self.table,
+                              "the instrument's own entry %s is not in its registry table" % name)
+            self.assertIn(self.table.get(name), ("none", "text"),
+                          "the instrument's entry %s reports the shape %r, which is not one this criterion"
+                          " knows" % (name, self.table.get(name)))
+        self.assertEqual(self.table.get("answer_probe"), "text",
+                         "the entry whose answer carries data declares the shape %r"
+                         % (self.table.get("answer_probe"),))
+        self.assertEqual(self.table.get("answer_probe_plain"), "none",
+                         "the entry that declares nothing declares the shape %r"
+                         % (self.table.get("answer_probe_plain"),))
 
 
-class TheShippedExitAgreesWithTheRegistryTest(unittest.TestCase):
+class TheShippedExitReportsNoAnswerDataCellTest(unittest.TestCase):
+    """出口的算子行只剩名字、摘要、可见性、只读与参数表：带不带数据由形状说，不由一格布尔说。"""
 
     @classmethod
     def setUpClass(cls):
-        cls.proc, cls.text = run_unit()
-        cls.table = declared_table(cls.text)
-        cls.product = dict((name, value) for name, value in (cls.table or {}).items() if name not in INSTRUMENTS)
         cls.exit_proc = subprocess.run([MMDM, "--api-json"], capture_output=True, text=True, encoding="utf-8",
                                        errors="replace", cwd=ROOT)
         cls.payload = json.loads(cls.exit_proc.stdout)
 
-    def test_the_shipped_exit_does_not_know_the_instruments(self):
-        listed = sorted(str(entry.get("name", "")) for entry in self.payload.get("operators") or [])
+    def test_the_exit_still_reports_the_face_of_every_operator(self):
+        entries = self.payload.get("operators") or []
+        self.assertTrue(entries, "the shipped exit reports no operator at all => this criterion judges nothing")
+        missing = [str(entry.get("name", "")) for entry in entries
+                   if any(cell not in entry for cell in OPERATOR_FACE_CELLS)]
+        self.assertEqual(missing, [],
+                         "the exit does not carry %r for these operators: %s"
+                         % (list(OPERATOR_FACE_CELLS), missing))
+        listed = sorted(str(entry.get("name", "")) for entry in entries)
         for name in INSTRUMENTS:
             with self.subTest(instrument=name):
                 self.assertNotIn(name, listed)
-        self.assertTrue(self.product, "the instrument's registry reported no product operator")
 
-    def test_the_shipped_exit_reports_the_cell_for_every_operator(self):
+    def test_no_operator_row_carries_the_answer_data_cell(self):
         entries = self.payload.get("operators") or []
         self.assertTrue(entries, "the shipped exit reports no operator at all => this criterion judges nothing")
-        missing = [str(entry.get("name", "")) for entry in entries if CELL not in entry]
-        self.assertEqual(missing, [],
-                         "the exit does not carry the %s cell for these operators: %s" % (CELL, missing))
-        self.assertEqual(declared_names(self.payload.get("operators") or []), product_declarers(),
-                         "the shipped exit's declaring set is not the product's (the session actions + the"
-                         " internal instruments): either a visible operator declared the data half without"
-                         " being a session action, or one of the two is missing")
+        carried = [str(entry.get("name", "")) for entry in entries if RETIRED_CELL in entry]
+        self.assertEqual(carried, [],
+                         "the exit still reports %r for these operators %r: that cell says what the answer's"
+                         " shape already says, and this version has no such cell" % (RETIRED_CELL, carried))
 
 
 #  这一格判不了的事（2026-10，判据不读源码之后）：原来那条判据把器械打出来的那句拒绝当成针，
@@ -255,7 +163,5 @@ class TheShippedExitAgreesWithTheRegistryTest(unittest.TestCase):
 #  副本会红；一份没改过的副本不会。
 
 
-if __name__ == "__main__":
-    unittest.main(verbosity=2)
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -22,7 +22,6 @@ UNIT_HINT = ("build first (or set MMDM_BUILD): the target is session_state_shape
 TMP = None
 
 ALWAYS = "Always"
-WITH_THE_SESSION = "WithTheSession"
 WHEN_EVIDENCE = "WhenEvidenceIsNamed"
 WHEN_APPEARANCE = "WhenAppearanceIsNamed"
 WHEN_DIGEST = "WhenDigestIsNamed"
@@ -32,23 +31,22 @@ WHEN_CONTROLLER_VALUE = "WhenTheControllerValueIsNamed"
 WHEN_MODEL_USAGE = "WhenModelUsageIsNamed"
 #  03 起"当前模型"那一档有自己的时机：每一份答案有没有那两格由会话自己那一格说。
 WHEN_THE_CURRENT_MODEL = "WhenTheCurrentModelIsNamed"
-TIMINGS = (ALWAYS, WITH_THE_SESSION, WHEN_EVIDENCE, WHEN_APPEARANCE, WHEN_DIGEST, WHEN_ABOUT_A_FRAME,
+TIMINGS = (ALWAYS, WHEN_EVIDENCE, WHEN_APPEARANCE, WHEN_DIGEST, WHEN_ABOUT_A_FRAME,
            WHEN_THE_CURRENT_MODEL)
-SESSION_CELLS = 26
-ENVELOPE_CELLS = 2
+SESSION_CELLS = 25
+ENVELOPE_CELLS = 1
 EVIDENCE_CELLS = 2
 APPEARANCE_CELLS = 5
 DIGEST_CELLS = 3
 ANSWERS = "answers"
-TEXTS = (("the ordinary answer", "SHAPE-FULL", True, False, False, False, False),
-         ("no session object", "SHAPE-NO-SESSION", False, False, False, False, False),
-         ("only the evidence named", "SHAPE-EVIDENCE-ONLY", True, True, False, False, False),
-         ("only the appearance named", "SHAPE-APPEARANCE-ONLY", True, False, True, False, False),
-         ("only the digest named", "SHAPE-DIGEST-ONLY", True, False, False, True, False),
-         ("every reading named, about a frame", "SHAPE-NAMED", True, True, True, True, True),
-         ("every reading named, not about a frame", "SHAPE-NAMED-NOT-ABOUT-A-FRAME", True, True, True, True, False))
-# 这一次的器械自报三条自检，名字按这条判据认的那三件事写
-EXPECTED_CHECKS = ("cells-declared", "cells-unique", "no-session-answer")
+TEXTS = (("the ordinary answer", "SHAPE-FULL", False, False, False, False),
+         ("only the evidence named", "SHAPE-EVIDENCE-ONLY", True, False, False, False),
+         ("only the appearance named", "SHAPE-APPEARANCE-ONLY", False, True, False, False),
+         ("only the digest named", "SHAPE-DIGEST-ONLY", False, False, True, False),
+         ("every reading named, about a frame", "SHAPE-NAMED", True, True, True, True),
+         ("every reading named, not about a frame", "SHAPE-NAMED-NOT-ABOUT-A-FRAME", True, True, True, False))
+# 这一次的器械自报两条自检，名字按这条判据认的那两件事写
+EXPECTED_CHECKS = ("cells-declared", "cells-unique")
 
 
 def fold(text, limit=1200):
@@ -90,7 +88,7 @@ def read_declaration_rows(text=None):
     """会话声明表：器械自报的 SESSIONDECL 行。
 
     旧的读法打开 src/session/session_decls.cpp 读文本 —— 那是读源码），票 12 把读者搬到这份
-    自报上，形状尽量不变：name / kind / creates / face / params（这一行有几个参数）/ impl /
+    自报上，形状尽量不变：name / kind / face / params（这一行有几个参数）/ impl /
     face_note。face 那一格报算子面名，没有面时报 '-'，而那样它必须写一句为什么 —— 所以 face_note 在这一份
     读数里就是「有没有那句话」。doc / face_kind / 每个参数各自的路径这几列器械不报，靠它们的判据在票 12
     里删掉并留了话。text 收一份 SESSIONDECL 读数原文（反证在一份读数上动一格，不去动源码）。"""
@@ -99,7 +97,7 @@ def read_declaration_rows(text=None):
     for row in reading.session_decls():
         face = "" if row["face"] == "-" else row["face"]
         rows.append({"name": row["name"], "kind": row["kind"],
-                     "creates": bool(row["creates"]), "face": face,
+                     "face": face,
                      "face_note": "" if face else "no operator face, and the row says why",
                      "params": row["params"], "impl": row["impl"]})
     return rows
@@ -110,15 +108,12 @@ def declaration_reading_text():
     return read_unit().text
 
 
-def expected_cells(table, has_a_session_object, evidence, appearance, digest, about_a_frame):
+def expected_cells(table, evidence, appearance, digest, about_a_frame):
     out = []
     for row in table:
         name, when = row[0], row[1]
         if when == ALWAYS:
             out.append(name)
-        elif when == WITH_THE_SESSION:
-            if has_a_session_object:
-                out.append(name)
         elif when == WHEN_EVIDENCE:
             if evidence:
                 out.append(name)
@@ -141,9 +136,8 @@ def expected_cells(table, has_a_session_object, evidence, appearance, digest, ab
             # 同一形状：这一份器械的答案没有一个点名 model_usage 那条读数；那两格由 test_125 / test_296 点到
             continue
         elif when == WHEN_THE_CURRENT_MODEL:
-            # 03：这一档由"有没有当前模型"决定；这一份器械的探针有会话对象时就有（它自己那一格说的）。
-            if has_a_session_object:
-                out.append(name)
+            # 03：这一档由"有没有当前模型"决定；这一份器械的探针有一份当前模型（它自己那一格说的）。
+            out.append(name)
         else:
             raise AssertionError("the instrument reports a timing this criterion does not know: %r" % when)
     return out
@@ -164,9 +158,9 @@ def shape_problems(label, emitted, wanted):
 
 
 def printed_texts(text):
-    out = dict((label, None) for label, _marker, _s, _e, _a, _d, _f in TEXTS)
+    out = dict((label, None) for label, _marker, _e, _a, _d, _f in TEXTS)
     for line in text.splitlines():
-        for label, marker, _s, _e, _a, _d, _f in TEXTS:
+        for label, marker, _e, _a, _d, _f in TEXTS:
             if line.startswith(marker + " "):
                 out[label] = json.loads(line[len(marker) + 1:])
     return out
@@ -182,11 +176,11 @@ class TheShapeLivesInOnePlaceTest(unittest.TestCase):
 
     def test_every_answer_has_exactly_the_declared_cells(self):
         problems = []
-        for label, _marker, has_session, evidence, appearance, digest, about_a_frame in TEXTS:
+        for label, _marker, evidence, appearance, digest, about_a_frame in TEXTS:
             with self.subTest(answer=label):
                 self.assertIsNotNone(self.emitted[label], "the instrument printed no %r text:\n%s"
                                      % (label, fold(self.reading.all_text)))
-                wanted = expected_cells(self.table, has_session, evidence, appearance, digest, about_a_frame)
+                wanted = expected_cells(self.table, evidence, appearance, digest, about_a_frame)
                 problems += shape_problems(label, self.emitted[label], wanted)
         self.assertEqual(problems, [], "\n".join(problems))
 
@@ -224,7 +218,7 @@ class TheShapeCriterionCanGoRedTest(unittest.TestCase):
         cls.full = cls.emitted["the ordinary answer"]
 
     def control(self, table=None):
-        return expected_cells(table if table is not None else self.table, True, False, False, False, False)
+        return expected_cells(table if table is not None else self.table, False, False, False, False)
 
     def test_the_control_arm_is_silent(self):
         self.assertEqual(shape_problems("the control arm", self.full, self.control()), [])

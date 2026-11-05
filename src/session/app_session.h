@@ -168,7 +168,6 @@ struct AppExportProgressReport {
 };
 
 struct AppIkGraph {
-    bool has_session = false;
     //   这一份读数有没有主语：0 份模型（或当前模型那一格缺席）时它是假，读者按名拒绝。
     bool has_model = false;
     bool has_graph = false;
@@ -188,7 +187,6 @@ struct AppIkGraph {
 };
 
 struct AppEvidence {
-    bool has_session = false;
     //   这一份产物是哪一份模型的：下标与身份，与产物里那几个数字说的是同一份。
     std::size_t model = 0;
     std::string model_identity;
@@ -213,7 +211,6 @@ struct AppDigest {
 //   一个名字此刻是谁（bone / controller / missing）、值住在哪、这一帧的值是多少：
 //   这一格就是「这个名字是不是一根骨」那条判定的答案面。
 struct AppControllerValue {
-    bool has_session = false;
     bool has_model = false;
     std::string kind = "missing";
     std::string name;
@@ -289,7 +286,6 @@ struct AppAppearance {
 //   相机图形在这一对像素上的读数：画不画、选中没有、这一帧的注视点落在哪个像素、圆点画多大（与标记同一处
 //   尺寸声明）。拾取读的是同两条事实（session/selection.h），于是"画多大、点多大、读多大"是同一个数。
 struct AppCameraGizmo {
-    bool has_session = false;
     bool ok = false;
     bool drawn = false;
     bool selected = false;
@@ -306,7 +302,6 @@ struct AppCameraGizmo {
 //   场景相机这一帧的取景：注视点、角度（弧度）、距离（负数 = 眼点在前面）、视场角、透视。数据层的语言，
 //   面板给人看的那一套（度、正的距离）由窗口换算一次。
 struct AppCameraFraming {
-    bool has_session = false;
     bool selected = false;
     int frame = -1;
     std::string source;
@@ -318,7 +313,6 @@ struct AppCameraFraming {
 };
 
 struct AppMorphWeight {
-    bool has_session = false;
     bool selected = false;
     int index = -1;
     std::string morph;

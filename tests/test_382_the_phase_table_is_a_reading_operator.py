@@ -123,9 +123,6 @@ def public_face_problems(payload, listed, internal_text, public_text):
         if entry.get("visible"):
             problems.append("the exit calls %r visible: it would enter the help and the public Python API"
                             " document, which are a promise this entry does not make" % OP_NAME)
-        if not entry.get("answer_carries_data"):
-            problems.append("the exit says %r answers without data: a script that calls it would get no"
-                            " table back" % OP_NAME)
         if not entry.get("readonly"):
             problems.append("the exit does not call %r readonly (readonly=%r): reading a ledger changes"
                             " nothing on the session" % (OP_NAME, entry.get("readonly")))

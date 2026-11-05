@@ -404,11 +404,9 @@ class TheNextSessionTest(unittest.TestCase):
     def test_a_new_session_comes_back_to_the_default_level(self):
         self.assertIs(said(self.proc, "new").get("ok"), True, fold(text_of(self.proc)))
         reset = view(self.proc, "reset")
-        #   票 04：新建工程之后面板挂的是一份空工程（有会话、0 份模型），不是"没有会话"。
-        self.assertIs(reset.get("has_session"), True, "new project left no session for the panel: %r" % (reset,))
+        #   票 04：新建工程之后面板挂的是一份空工程（0 份模型）。
         self.assertIs(reset.get("has_model"), False, "new project left a model: %r" % (reset,))
         second = view(self.proc, "second")
-        self.assertIs(second.get("has_session"), True, "the second session did not attach to the panel")
         self.assertEqual(second.get("filter"), "selected", "a new session kept the old row level: %r" % (second,))
         self.assertEqual(second.get("identities"), ["model:0"],
                          "a new session shows %r: with nothing selected the model row is the whole set"

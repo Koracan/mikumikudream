@@ -506,9 +506,6 @@ def state_lines(proc):
 def target_problems(cells, wanted_on):
     """一格 state 读数对着请求的目标：off = 空档档位（profile none、physics off），on = 具名档（physics on）。"""
     problems = []
-    if cells.get("has_session") is not True:
-        problems.append("the session this reading is about is not open at all: %r" % (cells,))
-        return problems
     profile = str(cells.get("profile") or "")
     if wanted_on:
         if cells.get("physics") is not True:

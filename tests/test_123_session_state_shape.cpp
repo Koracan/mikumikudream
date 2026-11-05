@@ -33,7 +33,6 @@ void add_row(std::vector<std::string>& lines, const char* tag, const std::vector
 const char* when_name(mmdm::session::SessionCellWhen when) {
     switch (when) {
     case mmdm::session::SessionCellWhen::Always: return "Always";
-    case mmdm::session::SessionCellWhen::WithTheSession: return "WithTheSession";
     case mmdm::session::SessionCellWhen::WhenEvidenceIsNamed: return "WhenEvidenceIsNamed";
     case mmdm::session::SessionCellWhen::WhenAppearanceIsNamed: return "WhenAppearanceIsNamed";
     case mmdm::session::SessionCellWhen::WhenDigestIsNamed: return "WhenDigestIsNamed";
@@ -111,15 +110,8 @@ mmdm::session::SessionStateCells filled_cells() {
 }
 
 void print_answers() {
-    mmdm::session::SessionState empty;
-    empty.surface = "probe";
-    std::printf("SHAPE-NO-SESSION %s\n", mmdm::session::session_state_text(empty).c_str());
-
     mmdm::session::SessionStateCells cells = filled_cells();
-    mmdm::session::SessionState full;
-    full.surface = "probe";
-    full.has_session = true;
-    full.cells = &cells;
+    mmdm::session::SessionState full{"probe", cells};
     std::printf("SHAPE-FULL %s\n", mmdm::session::session_state_text(full).c_str());
 
     mmdm::session::SessionEvidence evidence;
@@ -135,10 +127,7 @@ void print_answers() {
     digest.scope = "edit_data";
     digest.value = "2d2d2d2d";
     digest.frame = -1;
-    mmdm::session::SessionState named;
-    named.surface = "probe";
-    named.has_session = true;
-    named.cells = &cells;
+    mmdm::session::SessionState named{"probe", cells};
     named.evidence = &evidence;
     std::printf("SHAPE-EVIDENCE-ONLY %s\n", mmdm::session::session_state_text(named).c_str());
     named.evidence = nullptr;
@@ -186,13 +175,6 @@ int main(int argc, char** argv) {
         }
     }
     check_row(lines, problems, "cells-unique", unique, "a cell name is declared twice (" + names + ")");
-    mmdm::session::SessionState empty;
-    empty.surface = "probe";
-    const std::string empty_text = mmdm::session::session_state_text(empty);
-    check_row(lines, problems, "no-session-answer",
-              empty_text == "{\"surface\":\"probe\",\"has_session\":false}",
-              "the no-session answer is not exactly those two cells (" + empty_text + ")");
-
     for (const mmdm::session::SessionCellDecl& decl : table) {
         add_row(lines, "SESSIONCELL", {cell("name", decl.name), cell("when", when_name(decl.when))});
     }
@@ -203,7 +185,6 @@ int main(int argc, char** argv) {
         const std::string face = row.face_note.empty() ? row.name : std::string("-");
         add_row(lines, "SESSIONDECL",
                 {cell("name", row.name), cell("kind", kind_name(row.kind)),
-                 cell("creates", row.creates_the_session),
                  cell("face", face), cell("visibility", visibility_name(row.visibility)),
                  cell("params", row.params.size()), cell("impl", implementation_id(seen, row))});
     }

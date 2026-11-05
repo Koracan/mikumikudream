@@ -828,7 +828,6 @@ class FailurePathTest(ProbeCase):
 
         #   起跑线：这一跑真的是空工程（会话站得住、0 份模型），否则下面读的就不是"空工程里的相机"。
         reference_step = steps(proc)[0]
-        self.assertIn("has_session=1", reference_step["state"], reference_step["raw"])
         self.assertIn("instances=0", reference_step["state"], reference_step["raw"])
         reference = navs(proc)[0]
         self.assertEqual(reference["has_session"], "1", reference["raw"])

@@ -590,7 +590,6 @@ AppOutcome AppSession::note_bone_pixel(int bone, ViewportSite site, const std::s
 
 AppCameraFraming AppSession::camera_framing() const {
     AppCameraFraming out;
-    out.has_session = true;
     out.selected = gizmo().selection().camera;
     const int displayed = timeline_session().display_frame();
     out.frame = displayed >= 0 ? displayed : timeline_session().meta().start_frame;
@@ -606,7 +605,6 @@ AppCameraFraming AppSession::camera_framing() const {
 
 AppCameraGizmo AppSession::camera_gizmo(ViewportSite site) const {
     AppCameraGizmo out;
-    out.has_session = true;
     out.selected = gizmo().selection().camera;
     const int displayed = timeline_session().display_frame();
     out.frame = displayed >= 0 ? displayed : timeline_session().meta().start_frame;

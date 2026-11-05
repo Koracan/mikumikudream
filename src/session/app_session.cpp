@@ -48,8 +48,7 @@ std::string quote(const std::string &text) { return std::string("'") + text + "'
 
 std::string describe_state(const AppState &state) {
     std::string text;
-    text += "has_session=" + yes_no(state.has_session);
-    text += " has_model=" + yes_no(state.has_model);
+    text += "has_model=" + yes_no(state.has_model);
     text += " has_motion=" + yes_no(state.has_motion);
     text += " frame=" + std::to_string(state.frame);
     text += " start=" + std::to_string(state.start_frame);

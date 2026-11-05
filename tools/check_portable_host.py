@@ -737,8 +737,8 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
             raw.append(json.dumps(before, ensure_ascii=False))
             before_state = before.get("result") if isinstance(before.get("result"), dict) else {}
             note(before.get("status") == "ok" and bool(before_state),
-                 "the session can be read over the port before anything is loaded: has_session=%s has_model=%s bones=%s"
-                 % (before_state.get("has_session"), before_state.get("has_model"), before_state.get("bones")),
+                 "the session can be read over the port before anything is loaded: has_model=%s bones=%s"
+                 % (before_state.get("has_model"), before_state.get("bones")),
                  "the session readings cannot be read over the port (status=%r result=%r): %s"
                  % (before.get("status"), before.get("result"),
                     one_line(json.dumps(before, ensure_ascii=False), 220)))

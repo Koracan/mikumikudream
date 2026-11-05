@@ -197,9 +197,6 @@ struct OperatorDeclaration {
 
     AnswerShape answer_shape;
     OperatorVisibility visibility;
-
-    //  "这条答案带数据"不是另一格：形状不是 None 就带着。
-    bool answer_carries_data() const { return answer_shape != AnswerShape::None; }
 };
 
 struct Operator {

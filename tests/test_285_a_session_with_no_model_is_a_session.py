@@ -72,7 +72,7 @@ CURRENT_MODEL_CELLS = ("model_index", "model_identity", "model_path", "motion_pa
                        "model_reference")
 
 #: 与模型无关的那几格：两处必须逐格相同（同一台宿主、同一条命令序列、同一条镜头轨）。
-MODEL_FREE_CELLS = ("surface", "has_session", "frame", "world_frame", "start_frame", "end_frame", "load_end",
+MODEL_FREE_CELLS = ("surface", "frame", "world_frame", "start_frame", "end_frame", "load_end",
                     "undo_depth",
                     "undo_cursor", "from_project", "profile", "profile_origin", "substeps", "step_seconds",
                     "physics", "preview", "dirty", "render_device", "selected_bone",

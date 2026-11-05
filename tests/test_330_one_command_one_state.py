@@ -49,7 +49,7 @@ PREVIEW_EXPORT = "export"
 READ_PHASES = "import mmdm\nresult = mmdm.invoke_operator('phases')['data']\n"
 STATE_TAIL = "\nresult['state'] = mmdm.invoke_operator('state')['data']\n"
 #: 这一条自己那两条读数臂要读的格：改前与改后逐字相同就是这几格。
-CELLS = ("has_session", "has_model", "has_motion", "model_name", "model_index", "instances", "frame",
+CELLS = ("has_model", "has_motion", "model_name", "model_index", "instances", "frame",
          "preview", "dirty", "changes", "undo_depth", "undo_cursor", "selected_bone",
          "selected_bone_name", "selected_bones", "selected_morphs", "selected_morph")
 

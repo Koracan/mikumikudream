@@ -142,21 +142,20 @@ OperatorResult the_camera_gizmo(const Params &params, ReadingContext &ctx) {
                                             "; nothing was read");
     }
     out.ok = true;
-    out.data_json = std::string("{\"surface\":") + json::quote(ctx.surface) +
-                    ",\"has_window\":true,\"has_session\":" + (gizmo.has_session ? "true" : "false") +
-                    ",\"frame\":" + json::integer(gizmo.frame) + ",\"camera\":" + json::quote(gizmo.camera_source) +
-                    ",\"drawn\":" + (gizmo.drawn ? "true" : "false") +
-                    ",\"selected\":" + (gizmo.selected ? "true" : "false") +
-                    ",\"width\":" + json::integer(gizmo.width) + ",\"height\":" + json::integer(gizmo.height) +
-                    ",\"eye_x\":" + json::number(static_cast<double>(gizmo.eye.x)) +
-                    ",\"eye_y\":" + json::number(static_cast<double>(gizmo.eye.y)) +
-                    ",\"eye_z\":" + json::number(static_cast<double>(gizmo.eye.z)) +
-                    ",\"look_at_x\":" + json::number(static_cast<double>(gizmo.look_at.x)) +
-                    ",\"look_at_y\":" + json::number(static_cast<double>(gizmo.look_at.y)) +
-                    ",\"look_at_z\":" + json::number(static_cast<double>(gizmo.look_at.z)) +
-                    ",\"pixel_x\":" + json::number(static_cast<double>(gizmo.pixel.x)) +
-                    ",\"pixel_y\":" + json::number(static_cast<double>(gizmo.pixel.y)) +
-                    ",\"radius\":" + json::number(static_cast<double>(gizmo.radius)) + "}";
+    out.data_json =
+        std::string("{\"surface\":") + json::quote(ctx.surface) +
+        ",\"has_window\":true,\"frame\":" + json::integer(gizmo.frame) +
+        ",\"camera\":" + json::quote(gizmo.camera_source) + ",\"drawn\":" + (gizmo.drawn ? "true" : "false") +
+        ",\"selected\":" + (gizmo.selected ? "true" : "false") + ",\"width\":" + json::integer(gizmo.width) +
+        ",\"height\":" + json::integer(gizmo.height) + ",\"eye_x\":" + json::number(static_cast<double>(gizmo.eye.x)) +
+        ",\"eye_y\":" + json::number(static_cast<double>(gizmo.eye.y)) +
+        ",\"eye_z\":" + json::number(static_cast<double>(gizmo.eye.z)) +
+        ",\"look_at_x\":" + json::number(static_cast<double>(gizmo.look_at.x)) +
+        ",\"look_at_y\":" + json::number(static_cast<double>(gizmo.look_at.y)) +
+        ",\"look_at_z\":" + json::number(static_cast<double>(gizmo.look_at.z)) +
+        ",\"pixel_x\":" + json::number(static_cast<double>(gizmo.pixel.x)) +
+        ",\"pixel_y\":" + json::number(static_cast<double>(gizmo.pixel.y)) +
+        ",\"radius\":" + json::number(static_cast<double>(gizmo.radius)) + "}";
     out.log.assign(1,
                    log_line(LogLevel::Ok, std::string(kCameraGizmoOperatorName) + ": the scene camera's gizmo on a " +
                                               std::to_string(gizmo.width) + "x" + std::to_string(gizmo.height) +

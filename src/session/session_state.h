@@ -10,7 +10,6 @@ namespace session {
 
 enum class SessionCellWhen {
     Always,
-    WithTheSession,
     //   说的是当前那一份模型的几格（"有哪一份"、它的身份、路径、名字）：0 份模型的会话里这一档缺席
     //   （不是报一个越界的 0，也不是报第 0 份的数）。
     WhenTheCurrentModelIsNamed,
@@ -26,7 +25,6 @@ enum class SessionCellWhen {
 
 enum class SessionCell {
     Surface,
-    HasSession,
     HasModel,
     HasMotion,
     ModelPath,
@@ -249,8 +247,7 @@ struct SessionControllerValue {
 
 struct SessionState {
     std::string surface;
-    bool has_session = false;
-    const SessionStateCells *cells = nullptr;
+    const SessionStateCells &cells;
     const SessionEvidence *evidence = nullptr;
     const SessionAppearance *appearance = nullptr;
     const SessionDigest *digest = nullptr;

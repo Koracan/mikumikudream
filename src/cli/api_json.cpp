@@ -16,13 +16,13 @@ namespace mmdm {
 namespace {
 
 //   这个号认的是这一份出口的形状。一次导出由三块组成：exit_codes（四个身份名，各带一个号、它收哪些结局
-//   与一句人话）；python_module（模块名、入口表与拒绝表 —— 一条入口报它要不要会话与一句摘要，一条拒绝
-//   报它带哪个异常名、哪个状态与哪个号）；operators（每条算子报名字、一句摘要、visible、readonly、
-//   answer_carries_data 与参数表，每条参数报名字、required、help、values 与 type）；control_port（协议号、
+//   与一句人话）；python_module（模块名、入口表与拒绝表 —— 一条入口报它要不要借条与一句摘要，一条拒绝
+//   报它带哪个异常名、哪个状态与哪个号）；operators（每条算子报名字、一句摘要、visible、readonly
+//   与参数表，每条参数报名字、required、help、values 与 type）；control_port（协议号、
 //   两条请求、答案那五格与三条限额）。随包只有一个内嵌模块，所以这里只有一块模块块。
 //   一条名字只有一种实现，所以这里没有「它属于哪一半」那一格；上下文无条件带着会话，也没有执行上下文那一
 //   格 —— 这一次调用改不改会话只由 readonly 一格说。
-const char kApiJsonSchema[] = "mmdm.api/22";
+const char kApiJsonSchema[] = "mmdm.api/23";
 
 std::string quoted(const std::string &value) { return json::quote(value); }
 
@@ -101,7 +101,6 @@ void append_operators(std::string &out) {
         out += "      \"summary\": " + quoted(op->summary) + ",\n";
         out += "      \"visible\": " + boolean(op->declaration.visibility == OperatorVisibility::Visible) + ",\n";
         out += "      \"readonly\": " + boolean(op->readonly()) + ",\n";
-        out += "      \"answer_carries_data\": " + boolean(op->declaration.answer_carries_data()) + ",\n";
         out += "      \"params\": ";
         append_params(out, *op);
         out += "\n    }";

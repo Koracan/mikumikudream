@@ -290,7 +290,6 @@ class TheTimeViewFollowsTheEndTest(unittest.TestCase):
                          "窗口那一跑的 Python 退出了 rc=%s：%s"
                          % (self.proc.returncode, fold((self.proc.stdout or "") + (self.proc.stderr or ""))))
         view_before = self.readings("VIEW", "before")
-        self.assertEqual(view_before.get("has_session"), 1, "%r" % (view_before,))
         self.assertEqual(view_before.get("end_frame"), 60,
                          "时间视图在写之前报的可见区间末尾是 %r，资产的最大键帧是 60：%r"
                          % (view_before.get("end_frame"), view_before))
