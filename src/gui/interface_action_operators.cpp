@@ -45,27 +45,22 @@ std::string the_action_refusal(const std::string &name, const Params &values) {
     return std::string();
 }
 
-OperatorResult run_the_console(MainWindow &window, const Params &values, const std::string &name) {
+OperatorResult run_the_console(MainWindow &window, session::AppSession &session, const Params &values,
+                               const std::string &name) {
     OperatorResult out;
     ConsolePanel *panel = window.console();
     if (panel == nullptr) {
-        const session::AppOutcome refusal = window.session().note_refusal(
+        const session::AppOutcome refusal = session.note_refusal(
             "console", "mmdm_dock_console",
             "console: this window has no console panel (mmdm_dock_console is gone from the tree) - there is"
             " nowhere to run code");
         return the_answer_of_the_inner_command(window.land_the_inner_answer(refusal), name);
     }
-    WindowSessionAccess *binding = window.console_binding();
-    if (binding == nullptr) {
-        out.refuse(name + ": refusing: this window has no session binding for the console panel, so that"
-                          " panel's one accounting line cannot be written; nothing was done");
-        return out;
-    }
     const std::string code = param_text(values, "code");
     const mmdm::ScriptReport report = panel->run(code);
-    session::AppOutcome outcome = binding->note(code, report);
-    OperatorResult answer = the_answer_of_the_inner_command(window.land_the_inner_answer(std::move(outcome)), name);
     const mmdm::ScriptRecordLine line = mmdm::script_record_line(code, report);
+    session::AppOutcome outcome = session.note_console(line.code, line.verdict, line.judged_yes);
+    OperatorResult answer = the_answer_of_the_inner_command(window.land_the_inner_answer(std::move(outcome)), name);
     //  这一行是控制台自己的台帐（它在会话上落的那些行是它跑的代码自己的调用落的，见"一次调用一行账"那一条）。
     answer.data_json = std::string("{\"surface\":\"mmdm_dock_console\",\"has_window\":true,"
                                    "\"landed\":\"console\",\"bytes\":") +
@@ -85,13 +80,14 @@ OperatorResult run_the_close_window(MainWindow &window, const std::string &name)
 
 //  播放走一拍：那一步是会话的（游标与世界往前一格，走到末帧就让播放这一格停下），控件只是跟着落在
 //  它落到的那一帧上。播放那条算子与常驻拍那一条走的是这一处。
-bool the_playback_walks_a_beat(MainWindow &window, TimeView &time_view) {
-    const session::TimelineFrameSample *sample = window.session().the_playback_walks_a_beat();
-    time_view.the_beat_landed(sample, window.session().playing());
+bool the_playback_walks_a_beat(MainWindow &window, session::AppSession &session, TimeView &time_view) {
+    const session::TimelineFrameSample *sample = session.the_playback_walks_a_beat();
+    time_view.the_beat_landed(sample, session.playing());
     return sample != nullptr;
 }
 
-OperatorResult run_the_play(MainWindow &window, const Params &values, const std::string &name) {
+OperatorResult run_the_play(MainWindow &window, session::AppSession &session, const Params &values,
+                            const std::string &name) {
     OperatorResult out;
     int ticks = 0;
     if (const std::string bad = the_play_ticks(values, name, &ticks); !bad.empty()) {
@@ -100,20 +96,19 @@ OperatorResult run_the_play(MainWindow &window, const Params &values, const std:
     }
     TimeView *time_view = window.time_view();
     if (time_view == nullptr) {
-        const session::AppOutcome refusal = window.session().note_refusal(
+        const session::AppOutcome refusal = session.note_refusal(
             "playback_ticks", "mmdm_time_view",
             "play: this window has no time view widget (mmdm_time_view is gone from the skeleton) - there is"
             " nothing to advance");
         return the_answer_of_the_inner_command(window.land_the_inner_answer(refusal), name);
     }
     const int from = time_view->frame();
-    window.session().note_the_playback(true);
+    session.note_the_playback(true);
     for (int tick = 0; tick < ticks; ++tick)
-        the_playback_walks_a_beat(window, *time_view);
-    window.session().note_the_playback(false);
-    session::AppOutcome outcome =
-        window.session().note_playback(ticks, from, time_view->frame(), window.session().state().frame);
-    const int session_frame = window.session().state().frame;
+        the_playback_walks_a_beat(window, session, *time_view);
+    session.note_the_playback(false);
+    session::AppOutcome outcome = session.note_playback(ticks, from, time_view->frame(), session.state().frame);
+    const int session_frame = session.state().frame;
     const bool cursor_is_the_session_frame = outcome.playback_widget_matches_session;
     const std::string landed = outcome.command;
     OperatorResult answer = the_answer_of_the_inner_command(window.land_the_inner_answer(std::move(outcome)), name);
@@ -148,22 +143,22 @@ std::string a_gesture_is_in_the_way(session::AppSession &session) {
     return std::string();
 }
 
-OperatorResult run_the_play_pause(MainWindow &window, const std::string &name) {
+OperatorResult run_the_play_pause(MainWindow &window, session::AppSession &session, const std::string &name) {
     OperatorResult out;
     TimeView *time_view = window.time_view();
     if (time_view == nullptr) {
-        const session::AppOutcome refusal = window.session().note_refusal(
+        const session::AppOutcome refusal = session.note_refusal(
             "playback_pause", "mmdm_time_view",
             "play_pause: this window has no time view widget (mmdm_time_view is gone from the skeleton) - there is"
             " nothing to start or stop");
         return the_answer_of_the_inner_command(window.land_the_inner_answer(refusal), name);
     }
     //  播放这一格在会话里：算子写它，窗口在跟上那一处让钟与按钮读它。
-    const bool was = window.session().playing();
+    const bool was = session.playing();
     if (!was) {
-        const std::string in_the_way = a_gesture_is_in_the_way(window.session());
+        const std::string in_the_way = a_gesture_is_in_the_way(session);
         if (!in_the_way.empty()) {
-            const session::AppOutcome refusal = window.session().note_refusal(
+            const session::AppOutcome refusal = session.note_refusal(
                 "playback_pause", "mmdm_time_view",
                 "play_pause: the playback cannot start: " + in_the_way +
                     " - a beat walks the cursor off the frame the gesture was started on, so the gesture would be"
@@ -172,8 +167,8 @@ OperatorResult run_the_play_pause(MainWindow &window, const std::string &name) {
             return the_answer_of_the_inner_command(window.land_the_inner_answer(refusal), name);
         }
     }
-    window.session().note_the_playback(!was);
-    const bool now = window.session().playing();
+    session.note_the_playback(!was);
+    const bool now = session.playing();
     out.ok = true;
     out.log.assign(1, log_line(LogLevel::Ok, name + ": the playback " + (now ? "runs" : "is stopped") + " (it was " +
                                                  (was ? "running" : "stopped") + "; the cursor stands on frame " +
@@ -181,21 +176,21 @@ OperatorResult run_the_play_pause(MainWindow &window, const std::string &name) {
     out.data_json = std::string("{\"surface\":\"mmdm_time_view\",\"has_window\":true,\"playing\":") +
                     (now ? "true" : "false") + ",\"was_playing\":" + (was ? "true" : "false") +
                     ",\"frame\":" + json::integer(time_view->frame()) + "}";
-    window.session().note_what_this_call_did(name, out);
+    session.note_what_this_call_did(name, out);
     return out;
 }
 
-OperatorResult run_the_beat(MainWindow &window, const std::string &name) {
+OperatorResult run_the_beat(MainWindow &window, session::AppSession &session, const std::string &name) {
     TimeView *time_view = window.time_view();
     if (time_view == nullptr) {
-        const session::AppOutcome refusal = window.session().note_refusal(
+        const session::AppOutcome refusal = session.note_refusal(
             "beat", "mmdm_time_view",
             "beat: this window has no time view widget (mmdm_time_view is gone from the skeleton) - there is"
             " nothing to advance");
         return the_answer_of_the_inner_command(window.land_the_inner_answer(refusal), name);
     }
     const int from = time_view->frame();
-    const bool walked = the_playback_walks_a_beat(window, *time_view);
+    const bool walked = the_playback_walks_a_beat(window, session, *time_view);
     const int frame = time_view->frame();
     OperatorResult out;
     out.ok = true;
@@ -208,13 +203,13 @@ OperatorResult run_the_beat(MainWindow &window, const std::string &name) {
     out.data_json = std::string("{\"surface\":\"mmdm_time_view\",\"has_window\":true,\"walked\":") +
                     (walked ? "true" : "false") + ",\"from_frame\":" + json::integer(from) +
                     ",\"frame\":" + json::integer(frame) + "}";
-    window.session().note_what_this_call_did(name, out);
+    session.note_what_this_call_did(name, out);
     return out;
 }
 
-OperatorResult run_the_help(MainWindow &window, const std::string &name) {
-    session::AppOutcome outcome = name == kHelpAboutOperatorName ? window.session().note_help_about(name)
-                                                                 : window.session().note_help_usage(name);
+OperatorResult run_the_help(MainWindow &window, session::AppSession &session, const std::string &name) {
+    session::AppOutcome outcome =
+        name == kHelpAboutOperatorName ? session.note_help_about(name) : session.note_help_usage(name);
     const session::AppOutcome &landed = window.land_the_inner_answer(std::move(outcome));
     OperatorResult answer = the_answer_of_the_inner_command(landed, name);
     answer.data_json = std::string("{\"surface\":\"mmdm_gui\",\"has_window\":true,\"landed\":") +
@@ -235,7 +230,7 @@ std::vector<Operator> interface_action_operators() {
             return the_action_refusal(the_name, values);
         },
         [the_name = std::string(kHelpUsageOperatorName)](const Params &, InteractionContext &context) {
-            return run_the_help(*the_window_of_this_call(), the_name);
+            return run_the_help(*the_window_of_this_call(), the_session_of(context), the_name);
         }));
     ops.push_back(make_a_window_operator(
         kHelpAboutOperatorName,
@@ -246,7 +241,7 @@ std::vector<Operator> interface_action_operators() {
             return the_action_refusal(the_name, values);
         },
         [the_name = std::string(kHelpAboutOperatorName)](const Params &, InteractionContext &context) {
-            return run_the_help(*the_window_of_this_call(), the_name);
+            return run_the_help(*the_window_of_this_call(), the_session_of(context), the_name);
         }));
     ops.push_back(make_a_window_operator(
         kConsoleOperatorName,
@@ -258,7 +253,7 @@ std::vector<Operator> interface_action_operators() {
             return the_action_refusal(the_name, values);
         },
         [the_name = std::string(kConsoleOperatorName)](const Params &values, InteractionContext &context) {
-            return run_the_console(*the_window_of_this_call(), values, the_name);
+            return run_the_console(*the_window_of_this_call(), the_session_of(context), values, the_name);
         }));
     ops.push_back(make_a_window_operator(
         kCloseWindowOperatorName,
@@ -283,7 +278,7 @@ std::vector<Operator> interface_action_operators() {
             return the_action_refusal(the_name, values);
         },
         [the_name = std::string(kPlayOperatorName)](const Params &values, InteractionContext &context) {
-            return run_the_play(*the_window_of_this_call(), values, the_name);
+            return run_the_play(*the_window_of_this_call(), the_session_of(context), values, the_name);
         }));
     ops.push_back(make_a_window_operator(
         kPlayPauseOperatorName,
@@ -294,7 +289,7 @@ std::vector<Operator> interface_action_operators() {
             return the_action_refusal(the_name, values);
         },
         [the_name = std::string(kPlayPauseOperatorName)](const Params &, InteractionContext &context) {
-            return run_the_play_pause(*the_window_of_this_call(), the_name);
+            return run_the_play_pause(*the_window_of_this_call(), the_session_of(context), the_name);
         }));
     ops.push_back(make_a_window_operator(
         kBeatOperatorName,
@@ -304,8 +299,8 @@ std::vector<Operator> interface_action_operators() {
         [the_name = std::string(kBeatOperatorName)](const Params &values, const InteractionContext &) {
             return the_action_refusal(the_name, values);
         },
-        [the_name = std::string(kBeatOperatorName)](const Params &, InteractionContext &) {
-            return run_the_beat(*the_window_of_this_call(), the_name);
+        [the_name = std::string(kBeatOperatorName)](const Params &, InteractionContext &context) {
+            return run_the_beat(*the_window_of_this_call(), the_session_of(context), the_name);
         }));
     return ops;
 }

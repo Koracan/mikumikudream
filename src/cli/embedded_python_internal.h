@@ -5,8 +5,6 @@
 
 namespace mmdm {
 
-extern SessionAccess *g_session_access;
-
 extern PyObject *g_refusal_types;
 
 PyObject *PyInit_mmdm();

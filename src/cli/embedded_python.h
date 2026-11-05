@@ -61,24 +61,6 @@ class PythonHost {
     PyObject *main_module_ = nullptr;
 };
 
-class SessionAccess {
-  public:
-    virtual ~SessionAccess() = default;
-
-    //  借条只能从会话借出来：借出那一方手上才有构造它的那一格，于是这一条一定带着会话。
-    virtual InteractionContext &borrow_interaction_context(const std::string &operator_name) = 0;
-
-    //  借出去那一份 context 的前台名（"谁在问"那一格）。默认由借出的那一方自己定；控制台借外层
-    //  那一份跑一段代码时临时改成"console"，跑完恢复 —— 只有那一段代码用得上这两格。
-    virtual void set_the_borrowed_surface(const std::string &) {}
-    virtual void restore_the_borrowed_surface() {}
-};
-
-void set_session_access(SessionAccess *access);
-void clear_session_access();
-
-SessionAccess *bound_session_access();
-
 std::string no_window_refusal(const std::string &what);
 
 struct ScriptReport {

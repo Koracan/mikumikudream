@@ -24,9 +24,9 @@ namespace gui {
 bool MainWindow::attach_the_time_view(bool seek, const session::AppState &state, const session::RowModel &rows) {
     if (time_view_ == nullptr)
         return false;
-    session::TimelineSession &live = session_.timeline_session();
+    session::TimelineSession &live = host_.session().timeline_session();
     const int initial = state.frame >= 0 ? state.frame : state.start_frame;
-    const long long generation = session_.session_generation();
+    const long long generation = host_.session().session_generation();
     //   面板手里已经是这一代会话、但不是这一份（探针把自己的会话挂上去了）时不抢：它不是这扇窗口的。
     if (time_view_->holds_generation(generation) && !time_view_->attached_to(&live, generation))
         return false;
@@ -41,7 +41,7 @@ bool MainWindow::attach_the_time_view(bool seek, const session::AppState &state,
 }
 
 bool MainWindow::the_playback_running() const {
-    const OperatorAnswer answer = the_playback_answer(session_, kTheWindowSurface);
+    const OperatorAnswer answer = the_playback_answer(host_.session(), kTheWindowSurface);
     bool playing = false;
     return answer.switches() != nullptr && answer.switches()->the_cell("playing", &playing) && playing;
 }
@@ -79,9 +79,9 @@ void MainWindow::refresh_the_widgets() {
     //   控件那一半只有这一处写法，画面那一半由常驻拍与具名的泵各自负责：这里不取画面、不踢拍。
     //   这一半读的每一格要么是这几份答案自己的（状态、行模型、显示开关、面板开关、播放），要么是会话自己
     //   一个具名格（进度格子与状态行那句判词）。
-    const OperatorAnswer state_answer = session::state_answer(session_, kTheWindowSurface);
-    const OperatorAnswer display_answer = the_display_switches_answer(session_, kTheWindowSurface);
-    const OperatorAnswer panel_answer = the_panel_switches_answer(session_, kTheWindowSurface);
+    const OperatorAnswer state_answer = session::state_answer(host_.session(), kTheWindowSurface);
+    const OperatorAnswer display_answer = the_display_switches_answer(host_.session(), kTheWindowSurface);
+    const OperatorAnswer panel_answer = the_panel_switches_answer(host_.session(), kTheWindowSurface);
     const bool playing = the_playback_running();
     const session::AppState *state = state_answer.state();
     const SwitchCells *display = display_answer.switches();
@@ -90,7 +90,7 @@ void MainWindow::refresh_the_widgets() {
         the_catch_up_is_running_ = false;
         return;
     }
-    const OperatorAnswer rows_answer = session::row_model_answer(session_);
+    const OperatorAnswer rows_answer = session::row_model_answer(host_.session());
     const session::RowModel *rows = rows_answer.row_model();
     if (rows == nullptr) {
         the_catch_up_is_running_ = false;
@@ -101,9 +101,9 @@ void MainWindow::refresh_the_widgets() {
     write_the_session_status_line(*state);
     sync_menu_states(*state, *display, *panels);
     apply_view_flags(*panels);
-    if (progress_ != nullptr && !session_.export_in_progress())
+    if (progress_ != nullptr && !host_.session().export_in_progress())
         progress_->setVisible(false);
-    if (progress_cancel_ != nullptr && !session_.export_in_progress())
+    if (progress_cancel_ != nullptr && !host_.session().export_in_progress())
         progress_cancel_->setVisible(false);
     refresh_panels(state_answer, rows_answer, playing, the_time_view_is_this_windows);
     ++the_widget_refreshes_;
@@ -112,7 +112,7 @@ void MainWindow::refresh_the_widgets() {
 }
 
 bool MainWindow::the_progress_cell_is_lit() const {
-    if (session_.export_in_progress())
+    if (host_.session().export_in_progress())
         return false;
     return (progress_ != nullptr && progress_->isVisible()) ||
            (progress_cancel_ != nullptr && progress_cancel_->isVisible());
@@ -160,7 +160,7 @@ bool MainWindow::the_window_is_on_screen() const { return isVisible() && !isMini
 void MainWindow::the_project_changed() {
     //  旧项目的画面作废：视口手里那一格选择住在旧层里，跟着换成新层的那一格；日程由宿主从现在重新锚定。
     if (viewport_ != nullptr)
-        viewport_->set_gizmo_session(&session_.gizmo());
+        viewport_->set_gizmo_session(&host_.session().gizmo());
     host_.the_project_changed();
 }
 

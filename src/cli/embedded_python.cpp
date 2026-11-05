@@ -18,13 +18,6 @@
 
 namespace mmdm {
 
-SessionAccess *g_session_access = nullptr;
-
-void set_session_access(SessionAccess *access) { g_session_access = access; }
-void clear_session_access() { g_session_access = nullptr; }
-
-SessionAccess *bound_session_access() { return g_session_access; }
-
 namespace {
 
 std::string g_display_output;
@@ -542,7 +535,6 @@ void fill_the_result_cells(PyObject *globals, ScriptReport *report) {
 ScriptInterpreter::ScriptInterpreter() = default;
 
 ScriptInterpreter::~ScriptInterpreter() {
-    clear_session_access();
     if (globals_ != nullptr)
         Py_DECREF(globals_);
     globals_ = nullptr;

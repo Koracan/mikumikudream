@@ -33,6 +33,19 @@ TheProbeSession &the_session() {
     return session;
 }
 
+//  这一段跑在哪一份绑定上：器械自己那一份，借出来的就是同一张借条。
+struct TheProbeAccess final : mmdm::SessionAccess {
+    mmdm::InteractionContext &borrow_interaction_context(const std::string &) override {
+        static mmdm::InteractionContext ticket(the_session());
+        return ticket;
+    }
+};
+
+TheProbeAccess &the_access() {
+    static TheProbeAccess probe;
+    return probe;
+}
+
 //  注册表里那几条探针算子跑过几次：监听者收到的事件要与这个数对照。
 long long g_runs = 0;
 
@@ -304,7 +317,7 @@ Scene script_scene() {
     Counting listener(scene.seen[0]);
     Answer call;
     {
-        const mmdm::OperatorDoor::ScriptScope the_scope(the_session());
+        const mmdm::OperatorDoor::ScriptScope the_scope(the_session(), the_access());
         call = call_the_door("door_probe_once", {});
         call = call_the_door("door_probe_written", {});
     }

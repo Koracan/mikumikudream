@@ -566,7 +566,17 @@ bool OperatorDoor::stop_listening(OperatorCallListener &listener) {
 
 void OperatorDoor::note_the_one_of_this_call_is_taken() { the_one_is_taken_ = true; }
 
-OperatorDoor::ScriptScope::ScriptScope(Session &session) {
+OperatorDoor::ScriptAccess::ScriptAccess(SessionAccess &access) {
+    OperatorDoor::instance().accesses_.push_back(&access);
+}
+
+OperatorDoor::ScriptAccess::~ScriptAccess() {
+    std::vector<SessionAccess *> &accesses = OperatorDoor::instance().accesses_;
+    if (!accesses.empty())
+        accesses.pop_back();
+}
+
+OperatorDoor::ScriptScope::ScriptScope(Session &session, SessionAccess &access) : ScriptAccess(access) {
     OperatorDoor::instance().open_the_scope(session, std::string(), false);
 }
 
@@ -576,6 +586,10 @@ OperatorDoor::ScriptScope::~ScriptScope() {
         OperatorDoor::instance().shut_the_scope(true);
     } catch (...) {
     }
+}
+
+SessionAccess *OperatorDoor::the_access_of_this_script() const {
+    return accesses_.empty() ? nullptr : accesses_.back();
 }
 
 const std::string &OperatorDoor::the_surface_of_this_call() const {

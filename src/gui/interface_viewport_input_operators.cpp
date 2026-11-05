@@ -222,9 +222,9 @@ std::string the_pointer_command(const session::GizmoOpResult &result) {
 }
 
 //  一步手势落在会话里那一行账：窗口在每一次指针 / 按键之后都把它记进会话（这一条调用的答案是它）。
-void the_gizmo_outcome_lands(MainWindow &window, const session::GizmoOpResult &result) {
+void the_gizmo_outcome_lands(MainWindow &window, session::AppSession &session, const session::GizmoOpResult &result) {
     window.land_the_inner_answer(
-        window.session().note_gizmo_outcome(result, the_pointer_command(result), std::string("mmdm_viewport")));
+        session.note_gizmo_outcome(result, the_pointer_command(result), std::string("mmdm_viewport")));
 }
 
 //  只答这一下自己造成的那一格（哪条内层命令落了、成没成）：窗口此刻的样子由那条读数算子答。
@@ -302,8 +302,8 @@ std::string the_viewport_input_refusal(const std::string &name, const Params &va
     return std::string();
 }
 
-OperatorResult run_the_view_mouse(MainWindow &window, const Params &values, const std::string &name,
-                                  ViewportSite site) {
+OperatorResult run_the_view_mouse(MainWindow &window, session::AppSession &session, const Params &values,
+                                  const std::string &name, ViewportSite site) {
     session::ViewNavigationEvent event;
     if (const std::string bad = the_view_mouse_event(values, name, &event); !bad.empty()) {
         OperatorResult out;
@@ -313,26 +313,26 @@ OperatorResult run_the_view_mouse(MainWindow &window, const Params &values, cons
     Viewport *viewport = window.viewport();
     if (viewport == nullptr)
         return the_refusal(window,
-                           window.session().note_refusal("view_navigation", "mmdm_viewport",
-                                                         "view navigation: this window has no viewport widget"
-                                                         " (mmdm_viewport is gone from the skeleton) - there is"
-                                                         " nowhere to click"),
+                           session.note_refusal("view_navigation", "mmdm_viewport",
+                                                "view navigation: this window has no viewport widget"
+                                                " (mmdm_viewport is gone from the skeleton) - there is"
+                                                " nowhere to click"),
                            name);
     //  一条拖拽里的一格是一次输入；不在拖拽里的移动不成其为一次输入（它什么都结束不了、什么都不动）。
     if (event.phase == session::ViewPointerPhase::Drag && !viewport->a_view_drag_is_under_way())
-        return the_refusal(window,
-                           window.session().note_refusal(
-                               "view_navigation", "mmdm_viewport",
-                               the_pointer_was_not_taken(event, "this move is not part of a drag (a drag starts"
-                                                                " with a press)")),
-                           name);
+        return the_refusal(
+            window,
+            session.note_refusal("view_navigation", "mmdm_viewport",
+                                 the_pointer_was_not_taken(event, "this move is not part of a drag (a drag starts"
+                                                                  " with a press)")),
+            name);
     //  一条拖拽的手势由按下那一刻决定：按钮与 shift 在整条拖拽里不变（探针那一步只点名相位）。
     session::ViewNavigationEvent navigation = event;
     if (event.phase != session::ViewPointerPhase::Press && event.phase != session::ViewPointerPhase::Wheel) {
         navigation.button = viewport->the_view_drag_button();
         navigation.shift = viewport->the_view_drag_shift();
     }
-    session::AppOutcome outcome = window.session().navigate_view(navigation, site, std::string("mmdm_viewport"));
+    session::AppOutcome outcome = session.navigate_view(navigation, site, std::string("mmdm_viewport"));
     const bool handled = outcome.view_nav.handled;
     viewport->note_the_view_navigation(navigation, handled);
     if (event.phase == session::ViewPointerPhase::Press && handled)
@@ -343,8 +343,8 @@ OperatorResult run_the_view_mouse(MainWindow &window, const Params &values, cons
     return the_view_mouse_answer(name, landed, event);
 }
 
-OperatorResult run_the_gizmo_mouse(MainWindow &window, const Params &values, const std::string &name,
-                                   ViewportSite site) {
+OperatorResult run_the_gizmo_mouse(MainWindow &window, session::AppSession &session, const Params &values,
+                                   const std::string &name, ViewportSite site) {
     session::ViewNavigationEvent event;
     if (const std::string bad = the_gizmo_mouse_event(values, name, &event); !bad.empty()) {
         OperatorResult out;
@@ -354,12 +354,12 @@ OperatorResult run_the_gizmo_mouse(MainWindow &window, const Params &values, con
     Viewport *viewport = window.viewport();
     if (viewport == nullptr)
         return the_refusal(window,
-                           window.session().note_refusal("gizmo_mouse", "mmdm_viewport",
-                                                         "viewport gizmo mouse: this window has no viewport"
-                                                         " widget (mmdm_viewport is gone from the skeleton)"
-                                                         " - there is nothing to press"),
+                           session.note_refusal("gizmo_mouse", "mmdm_viewport",
+                                                "viewport gizmo mouse: this window has no viewport"
+                                                " widget (mmdm_viewport is gone from the skeleton)"
+                                                " - there is nothing to press"),
                            name);
-    session::GizmoSession &gizmo = window.session().gizmo();
+    session::GizmoSession &gizmo = session.gizmo();
     const float offset = the_pointer_offset();
     const float px = event.x + offset;
     const float py = event.y + offset;
@@ -380,36 +380,35 @@ OperatorResult run_the_gizmo_mouse(MainWindow &window, const Params &values, con
     case session::ViewPointerPhase::Drag:
         viewport->note_the_pointer_position(px, py);
         if (!gizmo.dragging())
-            return the_refusal(
-                window,
-                window.session().note_refusal("gizmo_mouse", "mmdm_viewport",
-                                              the_pointer_was_not_taken(event, "this move had no drag to"
-                                                                               " follow (a drag starts with"
-                                                                               " a press)")),
-                name);
+            return the_refusal(window,
+                               session.note_refusal("gizmo_mouse", "mmdm_viewport",
+                                                    the_pointer_was_not_taken(event, "this move had no drag to"
+                                                                                     " follow (a drag starts with"
+                                                                                     " a press)")),
+                               name);
         result = the_pointer_drags(gizmo, px, py, site);
         viewport->note_the_gizmo_step(event.phase, px, py, result);
         break;
     case session::ViewPointerPhase::Release:
         if (!gizmo.dragging())
-            return the_refusal(
-                window,
-                window.session().note_refusal("gizmo_mouse", "mmdm_viewport",
-                                              the_pointer_was_not_taken(event, "this release ended no drag (no"
-                                                                               " press is held)")),
-                name);
+            return the_refusal(window,
+                               session.note_refusal("gizmo_mouse", "mmdm_viewport",
+                                                    the_pointer_was_not_taken(event, "this release ended no drag (no"
+                                                                                     " press is held)")),
+                               name);
         result = the_pointer_lets_go(gizmo, site);
         viewport->note_the_gizmo_step(event.phase, px, py, result);
         break;
     case session::ViewPointerPhase::Wheel:
         break;
     }
-    return the_answer_of_the_inner_command(window.land_the_inner_answer(window.session().note_gizmo_outcome(
+    return the_answer_of_the_inner_command(window.land_the_inner_answer(session.note_gizmo_outcome(
                                                result, the_pointer_command(result), std::string("mmdm_viewport"))),
                                            name);
 }
 
-OperatorResult run_the_viewport_key(MainWindow &window, const Params &values, const std::string &name) {
+OperatorResult run_the_viewport_key(MainWindow &window, session::AppSession &session, const Params &values,
+                                    const std::string &name) {
     const std::string key_name = param_text(values, "key");
     int key = 0;
     if (!the_viewport_key(key_name, &key)) {
@@ -421,13 +420,13 @@ OperatorResult run_the_viewport_key(MainWindow &window, const Params &values, co
     Viewport *viewport = window.viewport();
     if (viewport == nullptr)
         return the_refusal(window,
-                           window.session().note_refusal("gizmo_key", "mmdm_viewport",
-                                                         "viewport key: this window has no viewport widget"
-                                                         " (mmdm_viewport is gone from the skeleton)"
-                                                         " - there is nothing to type at"),
+                           session.note_refusal("gizmo_key", "mmdm_viewport",
+                                                "viewport key: this window has no viewport widget"
+                                                " (mmdm_viewport is gone from the skeleton)"
+                                                " - there is nothing to type at"),
                            name);
     const int before = viewport->gizmo_events().events;
-    session::GizmoSession &gizmo = window.session().gizmo();
+    session::GizmoSession &gizmo = session.gizmo();
     const ViewportSite site = window.the_viewport_site();
     float px = 0.0f;
     float py = 0.0f;
@@ -452,7 +451,7 @@ OperatorResult run_the_viewport_key(MainWindow &window, const Params &values, co
         result = the_modal_drag_begins(gizmo, rotate, 0, px, py, site);
         viewport->note_the_modal_drag_begins(result.ok, rotate, 0, result);
         viewport->note_the_gesture_key(std::string(), false);
-        the_gizmo_outcome_lands(window, result);
+        the_gizmo_outcome_lands(window, session, result);
         break;
     }
     case GestureKey::Confirm: {
@@ -468,7 +467,7 @@ OperatorResult run_the_viewport_key(MainWindow &window, const Params &values, co
         if (viewport->a_modal_drag_is_under_way() || gizmo.holding_a_candidate()) {
             result = the_drag_is_dropped(gizmo);
             viewport->note_the_modal_drag_ends(result);
-            the_gizmo_outcome_lands(window, result);
+            the_gizmo_outcome_lands(window, session, result);
         }
         viewport->note_the_gesture_key(std::string(), false);
         break;
@@ -480,7 +479,7 @@ OperatorResult run_the_viewport_key(MainWindow &window, const Params &values, co
             result = the_modal_drag_begins(gizmo, rotate, key_name[0], px, py, site);
             viewport->note_the_modal_drag_begins(result.ok, rotate, key_name[0], result);
             viewport->note_the_gesture_key(key_name, false);
-            the_gizmo_outcome_lands(window, result);
+            the_gizmo_outcome_lands(window, session, result);
         }
         break;
     }
@@ -494,7 +493,7 @@ OperatorResult run_the_viewport_key(MainWindow &window, const Params &values, co
         const std::string failure = "viewport key '" + key_name +
                                     "': the widget did NOT take this key (no drag moved and no gesture was opened)"
                                     " - the viewport has no path for that key here, so no key can start a grab";
-        return the_refusal(window, window.session().note_refusal("gizmo_key", "mmdm_viewport", failure), name);
+        return the_refusal(window, session.note_refusal("gizmo_key", "mmdm_viewport", failure), name);
     }
     return the_landed_answer(window, name);
 }

@@ -345,7 +345,7 @@ int run_viewport_mode(const ViewportArgs &args, int argc, char **argv) {
     viewport->set_rhi_policy(args.request, true);
     //   这一批交给会话，而不是直接塞给控件：会话是唯一交画面的来源，窗口下一次重交画面
     //   （像素变了就重交）交出来的还是这一批，不会被一份空装配盖掉。
-    window.session().hand_the_batch_in(scene);
+    window.host().session().hand_the_batch_in(scene);
     //   这一批交进会话之后由常驻拍的钟把它装上（下面的等待循环在跑事件循环），这里不踢拍。
     window.resize(args.scene.width, args.scene.height);
     window.show();

@@ -275,8 +275,7 @@ const QVector<KeyWidget> &key_widgets() {
 }
 
 MainWindow::MainWindow(QWidget *parent)
-    : QMainWindow(parent), host_(mmdm::SessionHost::the_one(mmdm::gui::session_host_facts())),
-      session_(host_.session()) {
+    : QMainWindow(parent), host_(mmdm::SessionHost::the_one(mmdm::gui::session_host_facts())) {
     //  这一扇窗口是这一跑的那一扇，也是口上第一个听众：界面层靠口那一格认出"这一次调用是谁在问"。
     mmdm::gui::note_the_window(*this);
     mmdm::OperatorDoor::instance().listen(*this);
@@ -284,13 +283,12 @@ MainWindow::MainWindow(QWidget *parent)
     resize(1280, 800);
 
     //   换人那一声：手里那一批字节是这一扇窗口自己的那一份，听见了就清掉。
-    session_.listen_for_the_project_changed([this]() { this->the_project_changed(); });
+    host_.session().listen_for_the_project_changed([this]() { this->the_project_changed(); });
 
     console_.reset(new ConsolePanel(this));
-    console_binding_ = std::make_unique<WindowSessionAccess>(session_, host_.file_dialog_answers(), this,
-                                                             has_a_real_window(), std::string("console"));
+    console_binding_ = std::make_unique<WindowSessionAccess>(host_, std::string("console"));
     console_->set_target_provider([this]() -> mmdm::SessionAccess * { return console_binding_.get(); });
-    console_->set_session_provider([this]() -> mmdm::Session * { return &session_; });
+    console_->set_session_provider([this]() -> mmdm::Session * { return &host_.session(); });
     addDockWidget(Qt::BottomDockWidgetArea, console_->dock());
     console_->dock()->hide();
 
@@ -326,11 +324,11 @@ MainWindow::MainWindow(QWidget *parent)
         params["key"] = key;
         run_the_session_operator(kViewportKeyOperatorName, params, std::string("mmdm_viewport"));
     });
-    viewport->set_handle_provider([this]() { return session_.gizmo().drawn_handles(the_viewport_site()); });
+    viewport->set_handle_provider([this]() { return host_.session().gizmo().drawn_handles(the_viewport_site()); });
     //   骨骼叠加层的事实由装配交出来、由这一格递给离屏那一帧的渲染器入口（窗口这一侧的视口读 scene_）。
     set_the_bone_overlay_facts_provider([] { return session::the_handed_bone_overlay_facts(); });
     //   控件画的那些手柄读的是这一份会话：那条读数与拾取是同一处。
-    viewport->set_gizmo_session(&session_.gizmo());
+    viewport->set_gizmo_session(&host_.session().gizmo());
     central->addWidget(time_view);
     central->setStretchFactor(0, kViewportStretch);
     central->setStretchFactor(1, kTimeViewStretch);
@@ -372,9 +370,9 @@ MainWindow::MainWindow(QWidget *parent)
     });
     //   右键菜单那两项读的仍是既有的事：哪几项由鼠标下那一行的身份与状态答案决定，选中之后走的就是菜单栏 / 算子那两条路。
     structure_->set_the_row_menu(
-        [this](const std::string &identity) { return the_menu_of_the_row(session_.state(), identity); },
+        [this](const std::string &identity) { return the_menu_of_the_row(host_.session().state(), identity); },
         [this](const std::string &name, const std::string &identity) {
-            run_the_row_menu_item(*this, session_.state(), name, identity);
+            run_the_row_menu_item(*this, host_.session().state(), name, identity);
         });
 
     build_the_properties_dock();
@@ -480,12 +478,12 @@ MainWindow::MainWindow(QWidget *parent)
     {
         const char *env = mmdm::environment("MMDM_EXPORT_PROGRESS");
         export_progress_mode_ = (env == nullptr || *env == '\0') ? std::string("on") : std::string(env);
-        session_.set_export_progress_callback(
+        host_.session().set_export_progress_callback(
             [this](const session::AppExportProgress &event) { this->on_export_progress(event); });
         export_feedback_.wired = true;
         export_feedback_.mode = export_progress_mode_;
     }
-    session_.set_event_loop_pump([]() {
+    host_.session().set_event_loop_pump([]() {
         // processEvents(AllEvents, 5ms) 不保证等满（无事件时提前返回）。
 
         QEventLoop loop;
@@ -519,7 +517,7 @@ MainWindow::~MainWindow() {
 }
 
 void MainWindow::retranslate_ui() {
-    const OperatorAnswer state_answer = session::state_answer(session_, kTheWindowSurface);
+    const OperatorAnswer state_answer = session::state_answer(host_.session(), kTheWindowSurface);
     if (state_answer.state() != nullptr)
         the_title_follows_the_save_point(*state_answer.state());
     if (QMenuBar *bar = menuBar(); bar != nullptr) {
@@ -563,7 +561,7 @@ void MainWindow::retranslate_ui() {
         progress_cancel_->setText(i18n::tr("export.cancel"));
         progress_cancel_->setToolTip(i18n::tr("export.cancel_tooltip"));
     }
-    const OperatorAnswer rows_answer = session::row_model_answer(session_);
+    const OperatorAnswer rows_answer = session::row_model_answer(host_.session());
     if (state_answer.state() == nullptr || rows_answer.row_model() == nullptr)
         return;
     const bool the_time_view_is_this_windows =
@@ -614,14 +612,14 @@ void MainWindow::build_menus() {
             const std::string panel = app_panel_name(session::AppPanel::Console);
             mmdm::Params params;
             params["panel"] = panel;
-            params["on"] = mmdm::gui::the_switched_panel(session_, panel);
+            params["on"] = mmdm::gui::the_switched_panel(host_.session(), panel);
             this->run_the_session_operator("switch_panel", params);
         });
         action_console_ = toggle;
     }
-    const OperatorAnswer state_answer = session::state_answer(session_, kTheWindowSurface);
-    const OperatorAnswer display_answer = the_display_switches_answer(session_, kTheWindowSurface);
-    const OperatorAnswer panel_answer = the_panel_switches_answer(session_, kTheWindowSurface);
+    const OperatorAnswer state_answer = session::state_answer(host_.session(), kTheWindowSurface);
+    const OperatorAnswer display_answer = the_display_switches_answer(host_.session(), kTheWindowSurface);
+    const OperatorAnswer panel_answer = the_panel_switches_answer(host_.session(), kTheWindowSurface);
     if (state_answer.state() != nullptr && display_answer.switches() != nullptr && panel_answer.switches() != nullptr)
         sync_menu_states(*state_answer.state(), *display_answer.switches(), *panel_answer.switches());
 }
@@ -654,13 +652,13 @@ void MainWindow::run_named_action(const QString &name) {
         apply_outcome(last_outcome_);
         return;
     }
-    last_outcome_ = mmdm::gui::run_menu_action(session_, *console_binding_, *spec);
+    last_outcome_ = mmdm::gui::run_menu_action(host_, *console_binding_, *spec);
     apply_outcome(last_outcome_);
 }
 
 const session::AppOutcome &MainWindow::run_the_session_operator(const char *name, const mmdm::Params &params,
                                                                 const std::string &action) {
-    last_outcome_ = mmdm::gui::run_the_operator_call(session_, *console_binding_, name, params,
+    last_outcome_ = mmdm::gui::run_the_operator_call(host_, *console_binding_, name, params,
                                                      action.empty() ? std::string(name) : action);
     apply_outcome(last_outcome_);
     return last_outcome_;
@@ -679,7 +677,7 @@ const session::AppOutcome &MainWindow::the_inner_answer_landed() {
 }
 
 const session::AppOutcome &MainWindow::close_the_window_now() {
-    last_outcome_ = session_.note_quit(true, "the exit flow closed this window");
+    last_outcome_ = host_.session().note_quit(true, "the exit flow closed this window");
     close();
     last_outcome_.notes.push_back(std::string("[CLOSE] window close-event outcome_closes=") +
                                   (last_outcome_.window_closes ? "1" : "0") +
@@ -932,7 +930,7 @@ void MainWindow::the_viewport_pixels_moved() {
     resyncing_pixels_ = true;
     //   控件改了尺寸要重交的是**手里那一批**：装配这一帧是谁点名的谁负责（具名的 flush / 被驱动那一侧），
     //   不是"控件变宽了"。这里若重新装配，导出预览里一条只挪游标的命令就会把世界跑一遍。
-    viewport_->set_display_options(session_.display_options());
+    viewport_->set_display_options(host_.session().display_options());
     ++geometry_handovers_;
     if (viewport_->scene_dirty())
         viewport_->set_scene(session::ViewportScene(viewport_->scene()));
@@ -1058,7 +1056,7 @@ void MainWindow::write_the_session_status_line(const session::AppState &state) {
         return;
     //  这一格的两句话：这一条判词落了没有 — 落了失败的就是"failed: 那句话"，否则说的是"会话现在是什么样"
     //  （只挑那五格，末尾挂着帮助那一份载荷）。两句话都取会话携带的证据，不从这一条调用的答案拿。
-    const session::AppCarriedEvidence &carried = session_.carried_evidence();
+    const session::AppCarriedEvidence &carried = host_.session().carried_evidence();
     //  还没有任何一条判词（这一扇窗口刚起来）时说的是"会话现在是什么样"，与失败无关。
     const bool it_failed = carried.status == "refused" || carried.status == "cancelled";
     const std::string text =
@@ -1088,7 +1086,7 @@ void MainWindow::apply_outcome(session::AppOutcome &outcome) {
         std::fprintf(stderr, "[FAIL] %s\n", outcome.message.c_str());
         std::fflush(stderr);
     }
-    outcome.pose = session_.selected_pose();
+    outcome.pose = host_.session().selected_pose();
     //   帮助那一份载荷挂在状态行末尾，它活得与它所在的那一句话一样久：下一个不帮助的判词把它清掉。
     if (outcome.help_payload.empty())
         status_help_suffix_.clear();
@@ -1249,7 +1247,8 @@ void MainWindow::refresh_panels(const OperatorAnswer &state_answer, const Operat
         return;
     if (properties_ != nullptr) {
         //   姿势读的是已经算好的那一份：刷新控件不推世界（选中姿势那一条会把世界推到这一帧）。
-        properties_->refresh(*state, session_.pose_if_computed(), session_.morph_weight(), session_.camera_framing());
+        properties_->refresh(*state, host_.session().pose_if_computed(), host_.session().morph_weight(),
+                             host_.session().camera_framing());
     }
     if (structure_ != nullptr)
         structure_->refresh(rows_answer, state_answer);

@@ -65,9 +65,6 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
 
     TimeView *time_view() const { return time_view_; }
 
-    session::AppSession &session() { return session_; }
-    const session::AppSession &session() const { return session_; }
-
     mmdm::SessionHost &host() const { return host_; }
 
     StructureView *structure() const { return structure_.get(); }
@@ -186,11 +183,11 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
     //  这一下没有落在任何东西上：会话记下这一句拒绝，窗口把它当自己这一次的答案。
     const session::AppOutcome &land_the_refusal(const std::string &command, const std::string &action,
                                                 const std::string &message) {
-        return land_the_inner_answer(session_.note_refusal(command, action, message));
+        return land_the_inner_answer(host_.session().note_refusal(command, action, message));
     }
     //  这一条算子的答案由会话自己记一笔（它的世代号因此长一格，收尾时那一份判词也从那里取）。
     void note_what_this_call_did(const std::string &command, const mmdm::OperatorResult &answer) {
-        session_.note_what_this_call_did(command, answer);
+        host_.session().note_what_this_call_did(command, answer);
     }
     //  组合型算子的收尾是“把内层那条命令的答案交出来”：这三格读的就是“这一次交没交、交的是哪一份”，供观察口同样的规矩读（不另造一份）。
     bool the_inner_command_landed() const { return the_inner_command_landed_; }
@@ -281,7 +278,6 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
     void the_key_arrived(QKeyEvent *event);
 
     mmdm::SessionHost &host_;
-    session::AppSession &session_;
     session::AppOutcome last_outcome_;
     bool the_inner_command_landed_ = false;
     session::GizmoSession::BonePixelProjection the_bone_pixel_;

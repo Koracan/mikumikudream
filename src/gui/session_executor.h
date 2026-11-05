@@ -2,7 +2,6 @@
 
 #include "cli/embedded_python.h"
 #include "session/app_session.h"
-#include "session/session_borrow.h"
 #include "session/session_state_json.h"
 #include "operators/registry.h"
 
@@ -12,14 +11,18 @@
 #include <vector>
 
 namespace mmdm {
+
+class SessionHost;
+
 namespace gui {
 
 class MainWindow;
 class WindowSessionAccess;
 
-mmdm::ScriptReport run_builtin_script(const std::string &file_under_the_data_root, WindowSessionAccess &binding);
+mmdm::ScriptReport run_builtin_script(const std::string &file_under_the_data_root, mmdm::SessionHost &host,
+                                      WindowSessionAccess &binding);
 
-session::AppOutcome run_menu_action(session::AppSession &session, WindowSessionAccess &binding,
+session::AppOutcome run_menu_action(mmdm::SessionHost &host, WindowSessionAccess &binding,
                                     const session::AppAction &row);
 
 struct AskedFile {
@@ -29,7 +32,7 @@ struct AskedFile {
     std::vector<std::string> notes;
 };
 
-session::AppOutcome run_the_operator_call(session::AppSession &session, WindowSessionAccess &binding,
+session::AppOutcome run_the_operator_call(mmdm::SessionHost &host, WindowSessionAccess &binding,
                                           const std::string &name, const mmdm::Params &params,
                                           const std::string &action, const AskedFile *asked = nullptr,
                                           mmdm::CallStatus *status = nullptr);
@@ -51,31 +54,22 @@ bool the_landing_is_there(const session::AppAction &row);
 
 class WindowSessionAccess final : public mmdm::SessionAccess {
   public:
-    WindowSessionAccess(session::AppSession &session, session::FileDialogAnswers &answers, MainWindow *window,
-                        bool real_window, std::string surface);
+    WindowSessionAccess(mmdm::SessionHost &host, std::string surface);
 
     mmdm::InteractionContext &borrow_interaction_context(const std::string &operator_name) override;
     //  控制台借这一份 access 跑一段代码时，那段代码的前台名仍旧是"console"（跑的是控制台这个前台），
     //  跑完恢复成这一份本来的名字。
     void set_the_borrowed_surface(const std::string &surface) override;
     void restore_the_borrowed_surface() override;
-    //  这一份 access 借的是哪一份会话：一段脚本的最外层作用域要落在它上面（口只认会话）。
-    mmdm::Session &the_session() { return session_; }
-
-    session::FileDialogAnswers &file_dialog_answers() { return answers_; }
-
-    MainWindow *the_window() const { return real_window_ ? window_ : nullptr; }
-    session::AppOutcome note(const std::string &code, const mmdm::ScriptReport &report);
+    //  这一段跑在哪一张前台上问：宿主借借条时把这一格落到借条上（"谁在问"那一格）。
+    const std::string &the_surface() const { return borrowed_surface_; }
 
     mmdm::ScriptInterpreter &script_interpreter();
 
   private:
-    MainWindow *window_ = nullptr;
-    bool real_window_ = false;
-    session::AppSession &session_;
-    session::FileDialogAnswers &answers_;
+    mmdm::SessionHost &host_;
     std::string surface_;
-    session::SessionBorrow borrow_;
+    std::string borrowed_surface_;
     std::unique_ptr<mmdm::ScriptInterpreter> scripts_;
 };
 
