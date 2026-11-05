@@ -61,7 +61,6 @@ class WindowSessionAccess final : public mmdm::SessionAccess {
     //  这一份 access 借的是哪一份会话：一段脚本的最外层作用域要落在它上面（口只认会话）。
     mmdm::Session &the_session() { return session_; }
 
-    mmdm::UiAskAnswer ask_choice(const std::string &question, const std::vector<std::string> &options) override;
     session::FileDialogAnswers &file_dialog_answers() { return answers_; }
 
     MainWindow *the_window() const { return real_window_ ? window_ : nullptr; }

@@ -31,7 +31,7 @@ TMP = tmp_root.tmp_dir("t135-windowless-edits")
 
 EXPORT = "export"
 THE_CAPABILITY_WIDTH = 1
-THE_WINDOWS_OWN_NAMES = ("window", "screenshot")
+THE_WINDOWS_OWN_NAMES = ("window", "screenshot", "ask_choice", "ask_path")
 UNKNOWN_OPERATOR_MARK = "unknown operator"
 MISSING_WINDOW_MARK = "needs a window"
 
@@ -130,7 +130,13 @@ class WindowlessHost(object):
 
 
 def params_for(name):
-    return {"path": "only-if-real-window.png"} if name == "screenshot" else {}
+    if name == "screenshot":
+        return {"path": "only-if-real-window.png"}
+    if name == "ask_choice":
+        return {"question": "Save before quitting?", "options": "save, discard, cancel"}
+    if name == "ask_path":
+        return {"kind": "save-project"}
+    return {}
 
 
 def as_int(value, default=-1):

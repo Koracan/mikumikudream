@@ -213,8 +213,8 @@ def export_names(payload):
     进这个集合的只有出口自己报出来的名字：
 
       * 算子名（每一条的 `name`，可见与内部都收 —— 出口报了就是它声明过的名字）；
-      * 模块名与模块入口名（`python_module` / `python_module_gui` 的 `name` 与两族 `entries`）；
-      * 异常名（两块模块的 `refusals` 里的 `exception`）；
+      * 模块名与模块入口名（出口那一块模块的 `name` 与它那族 `entries`）；
+      * 异常名（那一块模块的 `refusals` 里的 `exception`）；
       * 参数名：**带与不带**那两个横线都收（散文里两种写法都有：`--preview` 与 `preview`）；
       * 闭集取值名（参数自己声明了的 `values`）；
       * 控制端口那几个请求名（`control_port.ops[].op`）；
@@ -247,10 +247,8 @@ def export_names(payload):
             names.add("--" + name)
             for value in param.get("values") or []:
                 names.add(str(value))
-    for key in ("python_module", "python_module_gui"):
-        block = payload.get(key)
-        if not isinstance(block, dict):
-            continue
+    block = payload.get("python_module")
+    if isinstance(block, dict):
         names.add(str(block.get("name", "")))
         for entry in block.get("entries") or []:
             add(entry, "name")
@@ -312,9 +310,9 @@ INLINE_KIND_EXIT_CODE = "exit_code"
 
 
 def _module_blocks(payload):
+    """出口里那一块模块（随包只有一个内嵌模块）-> [那一块]；出口没报它 -> []。"""
     payload = payload if isinstance(payload, dict) else {}
-    return [block for block in (payload.get("python_module"), payload.get("python_module_gui"))
-            if isinstance(block, dict)]
+    return [block for block in (payload.get("python_module"),) if isinstance(block, dict)]
 
 
 def _rows(rows):

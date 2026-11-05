@@ -12,7 +12,7 @@ _operator_section_lines，只是过滤器换成了内部那一半。它自己的
 它明写"这不是承诺"：可见性两个取值里，Visible 才是承诺（进那份文档、进随包文本），
 Internal 是有名字、有参数、有这份文档，但名字可以改、可以删，机读出口的号不跟着涨。
 
-生成源与那份文档同一份（窗口程序的 --api-json，它是两块模块块的超集）：打包那一趟读一次出口、
+生成源与那份文档同一份（窗口程序的 --api-json，它报的是这一版全部的算子）：打包那一趟读一次出口、
 渲染两次（tools/pack_portable.py 的 place_text_files），包里那一份再按"用包里那个程序自己的出口
 重新渲染一份"逐字节对账（tools/check_portable_docs.py 的 check_api_internal_doc）。不打包也能读到
 同一份：mise run api-internal（入口在 mise-tasks/api-internal.py，缺省读窗口那个程序）把同一份渲染

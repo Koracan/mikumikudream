@@ -240,10 +240,8 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
     bool eventFilter(QObject *watched, QEvent *event) override;
 
   private:
-    //  这一跑的那一扇窗口，从宿主那一侧看到的几格：模态、问人、问路径。
+    //  这一跑的那一扇窗口，从宿主那一侧看到的那一格：有没有模态挡着。
     bool modal_is_up() override;
-    void ask_choice(const std::string &question, const std::vector<std::string> &options,
-                    mmdm::UiAskAnswer *answer) override;
     //  一拍到手的那一批（装配与交接在宿主那一侧做完了），以及整拍跳过的那一下。
     void take_the_batch(const session::ViewportScene &batch, const cpu_render::DisplayOptions &display) override;
     void the_beat_was_skipped(const cpu_render::DisplayOptions &display) override;
