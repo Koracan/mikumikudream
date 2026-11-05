@@ -83,7 +83,6 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener {
     int the_pane_pixels(session::AppPanel panel) const;
     bool the_pane_is_shown(session::AppPanel panel) const;
     bool put_the_pane_at(session::AppPanel panel, int pixels);
-    void the_pointer_outcome_arrived(const session::GizmoOpResult &result);
     //  一次真实的指针输入：它就是一次算子调用（与探针驱动控件的是同一批算子），口再把这一下交回控件。
     void the_pointer_arrived(const session::ViewNavigationEvent &event);
     void the_viewport_pixels_moved();
@@ -104,8 +103,6 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener {
         std::size_t overlay_capacity_bytes = 0;
     };
     ViewportLedger viewport_ledger() const;
-
-    bool navigate_view(const session::ViewNavigationEvent &event);
 
     const session::AppOutcome &last_outcome() const { return last_outcome_; }
 

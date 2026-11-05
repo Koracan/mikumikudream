@@ -97,25 +97,15 @@ class Viewport : public QRhiWidget {
 
     void set_pixels_moved_callback(std::function<void()> callback) { pixels_moved_ = std::move(callback); }
 
-    //   一条指针 / 键盘事件的结果交回窗口：状态栏、面板与重画都在窗口那一层（控件只跑状态机）。
-    void set_confirm_callback(std::function<void()> callback) { confirm_ = std::move(callback); }
-    void set_gizmo_outcome_callback(std::function<void(const session::GizmoOpResult &)> callback) {
-        gizmo_outcome_ = std::move(callback);
-    }
-
-    void set_view_navigation_callback(std::function<bool(const session::ViewNavigationEvent &)> callback) {
-        view_navigation_ = std::move(callback);
-    }
-    bool has_view_navigation() const { return static_cast<bool>(view_navigation_); }
-
-    //  一条真实的指针 / 滚轮输入从这条控件出去：窗口拿它开一次算子调用，那一次调用再把这一下交回来
-    //  （deliver_view_mouse / deliver_gizmo_mouse），于是手按的与探针驱动的是一串同样的调用。
+    //  一条真实的指针输入从这条控件出去：窗口拿它开一次算子调用（the_pointer_call_of 说走哪一条），
+    //  那一次调用自己落到会话上，回来只把控件那几格写一遍（note_the_*）。
     void set_pointer_callback(std::function<void(const session::ViewNavigationEvent &)> callback) {
         pointer_arrived_ = std::move(callback);
     }
+    //  空格是一条模态拖拽的确认，它不在键位表里（它在树与表格上是通用键），所以这条控件自己把它交出去。
+    void set_key_callback(std::function<void(const std::string &key)> callback) { key_arrived_ = std::move(callback); }
 
     struct ViewNavigationEvents {
-        bool has_callback = false;
         int attempted = 0;
         int events = 0;
         int handled = 0;
@@ -127,21 +117,35 @@ class Viewport : public QRhiWidget {
     };
     const ViewNavigationEvents &view_navigation_events() const { return view_nav_events_; }
 
-    void deliver_view_mouse(const session::ViewNavigationEvent &input);
+    //  一次输入的那一步落在会话上之后，把控件自己那几格交回来：控件只记自己的账（它手里没有一个会话）。
+    void note_the_pointer_position(float x, float y);
+    void note_the_gizmo_step(session::ViewPointerPhase phase, float x, float y, const session::GizmoOpResult &result);
+    void note_the_modal_drag_begins(bool started, bool rotate, char axis, const session::GizmoOpResult &result);
+    void note_the_modal_drag_ends(const session::GizmoOpResult &result);
+    void note_the_view_navigation(const session::ViewNavigationEvent &event, bool handled);
+    void note_the_view_drag(bool started, const session::ViewNavigationEvent &event);
 
-    std::vector<session::GizmoOpResult> run_gizmo_ops(const std::vector<session::GizmoOp> &ops);
-
-    //  手势入口只有这一处：键位表里手势那几行（g / r、回车、Esc、三个换轴键）都落到它，它自己问会话
-    //  "当前的手势目标是谁"（视口里选中的骨或控制器）。答案只报控件自己的那两格。
+    //  键位表那一行读到的那几格：这一下点的是哪一件事、换成了哪一根轴、有没有结束一条拖拽。
     struct GestureKeyAnswer {
-        //  这一下之后这条手势沿着哪一根轴（空 = 视平面）。
         std::string axis;
-        //  这一下把手上那条拖拽结束了。
         bool drag_ended = false;
     };
-    GestureKeyAnswer the_gesture_key_arrived(GestureKey which, const std::string &axis_key);
+    void note_the_gesture_key(const std::string &axis, bool drag_ended);
+    const GestureKeyAnswer &the_gesture_key_answer() const { return gesture_key_answer_; }
 
+    bool a_drag_is_under_way() const;
+    bool a_view_drag_is_under_way() const { return nav_dragging_; }
+    //  一条导航拖拽的手势由按下那一刻决定：按钮与 shift 在整条拖拽里不变。
+    session::ViewPointerButton the_view_drag_button() const { return nav_button_; }
+    bool the_view_drag_shift() const { return nav_shift_; }
+    bool a_modal_drag_is_under_way() const { return modal_dragging_; }
+    bool the_modal_rotate() const { return modal_rotate_; }
+    //  指针上一次停在哪个像素（键盘起一条模态拖拽时的那一格）。
+    void the_last_pointer(float *x, float *y) const;
+
+    //  探针（自带一份会话的那条入口）驱动控件自己那条鼠标路：它合成事件、控件做那一步。
     void deliver_gizmo_mouse(QEvent::Type type, float x, float y, bool pressed, bool ctrl = false);
+    std::vector<session::GizmoOpResult> run_gizmo_ops(const std::vector<session::GizmoOp> &ops);
 
   protected:
     void initialize(QRhiCommandBuffer *cb) override;
@@ -155,7 +159,6 @@ class Viewport : public QRhiWidget {
     void keyPressEvent(QKeyEvent *event) override;
 
   private:
-    void start_the_gesture(bool rotate);
     void reset_resources();
     //   这一行说的是"控件手里那一批"：它每收下一批就重写一次，不然它答的是第一帧那一刻的那一批。
     void note_the_report_line();
@@ -163,23 +166,14 @@ class Viewport : public QRhiWidget {
     bool upload_the_scene(QRhiCommandBuffer *cb, std::string *failure);
     RenderCoreFrame render_core_frame();
     std::vector<RenderCoreWire> handle_wires(float to_device_pixels);
-    bool deliver_view_navigation(const session::ViewNavigationEvent &input);
-    void deliver_view_event(QEvent *event);
-    void start_modal_gizmo(bool rotate);
-    void confirm_modal_gizmo();
-    void cancel_modal_gizmo();
     void report_gizmo_outcome(const session::GizmoOpResult &result);
     //  这一下指针落在这块控件自己的哪一对像素上：拾取与拖拽按次拿它，控件不把它交给任何人保管。
     ViewportSite the_site() const;
 
-    //  一次输入的两半：手按的那一半把它交给窗口（hand_the_pointer_over），口交回来的那一半在这里落下
-    //  （the_pointer_pressed / the_pointer_moved / the_pointer_released / the_wheel_turned）。
-    void hand_the_pointer_over(const session::ViewNavigationEvent &input);
-    bool a_drag_is_under_way() const;
-    void the_pointer_pressed(QMouseEvent *event);
-    void the_pointer_moved(QMouseEvent *event);
-    void the_pointer_released(QMouseEvent *event);
-    void the_wheel_turned(QWheelEvent *event);
+    //  探针那一路（它带着自己的一份会话）：手把事件交出去的那一条是口，下面这几条是控件的。
+    void the_gizmo_probe_pressed(QMouseEvent *event);
+    void the_gizmo_probe_moved(QMouseEvent *event);
+    void the_gizmo_probe_released(QMouseEvent *event);
 
     session::ViewportScene scene_;
     cpu_render::DisplayOptions display_;
@@ -198,21 +192,18 @@ class Viewport : public QRhiWidget {
     GizmoEvents gizmo_events_;
     GizmoMouseDelivery gizmo_delivery_ = GizmoMouseDelivery::Direct;
     std::string delivery_failure_;
-    std::function<void(const session::GizmoOpResult &)> gizmo_outcome_;
-    //   回车确认：视口收下这个键（与 G / R / Esc 同一处），落笔那一条动作归窗口 —— 视口自己没有会话。
-    std::function<void()> confirm_;
     bool modal_dragging_ = false;
     bool modal_rotate_ = false;
     char modal_axis_ = 0;
     float last_px_ = 0.0f;
     float last_py_ = 0.0f;
+    GestureKeyAnswer gesture_key_answer_;
 
     std::function<void()> pixels_moved_;
     std::function<void(const session::ViewNavigationEvent &)> pointer_arrived_;
-    //  这一下是口交回来的那一下（deliver_view_mouse / deliver_gizmo_mouse 开着它）：控件做那一次调用的事，
-    //  不再把它交出去一次 —— 否则每一次真实的按下都会在那一次调用里再开一条。
-    bool the_call_is_delivering_ = false;
-    std::function<bool(const session::ViewNavigationEvent &)> view_navigation_;
+    std::function<void(const std::string &key)> key_arrived_;
+    //  探针正开着它交进来的那一下：控件做那一步（产品那条路不开这一格 —— 它把事件交给口，口再做）。
+    bool the_gizmo_probe_is_delivering_ = false;
     ViewNavigationEvents view_nav_events_;
     bool nav_dragging_ = false;
     session::ViewPointerButton nav_button_ = session::ViewPointerButton::Other;

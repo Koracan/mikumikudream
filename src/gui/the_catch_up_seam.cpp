@@ -1,5 +1,6 @@
 #include "gui/shell.h"
 
+#include "gui/interface_layer_operators.h"
 #include "gui/session_executor.h"
 #include "gui/time_view.h"
 #include "gui/viewport.h"
@@ -120,8 +121,9 @@ bool MainWindow::the_window_is_on_screen() const { return isVisible() && !isMini
 void MainWindow::the_beat_arrived() {
     //   一个日程，两个可能的动作：播放走游标，拍子走装配。播放那一拍把世界带到下一格，推世界那一拍不跟着一起走。
     const bool playing = session_.playing();
-    if (time_view_ != nullptr)
-        time_view_->tick();
+    //  停着的那一拍没有走的那一步：不取画面也不开一条调用（播放那一格是会话的一格，读它不付钱）。
+    if (time_view_ != nullptr && playing)
+        run_the_session_operator(kBeatOperatorName, mmdm::Params{}, std::string("mmdm_time_view"));
     if (!playing)
         session_.resident_world_beat();
     if (session_.the_picture_is_the_one_in_hand(the_viewport_site())) {

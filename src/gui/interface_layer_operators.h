@@ -39,6 +39,8 @@ extern const char *const kTriggerActionOperatorName;
 extern const char *const kConsoleOperatorName;
 extern const char *const kCloseWindowOperatorName;
 extern const char *const kPlayOperatorName;
+//  播放走一拍（常驻拍那条钟读的就是它）：播放那条算子的每一格与它走的是同一处。
+extern const char *const kBeatOperatorName;
 //  带修饰键的窗口级按键入口（键位表的第二个读者）与播放 / 暂停那一条（表里第三行指向它）。
 extern const char *const kWindowKeyOperatorName;
 //  把键盘交给点名的那个控件：窗口私有那一档，不进会话、不进工程、不进撤销栈。
@@ -67,6 +69,9 @@ Operator make_a_window_reading(const char *name, const char *summary, std::vecto
 
 //  它们的答案就是内层那条命令的答案：那一行账由内层落，所以答案也只搬它说的话与它落的那个命令名。
 OperatorResult the_answer_of_the_inner_command(const session::AppOutcome &outcome, const std::string &surface);
+//  内层那一次调用回答之后的两条落点：一条搬它已经落下的那一行，一条把这一下自己的拒绝落进会话。
+OperatorResult the_landed_answer(MainWindow &window, const std::string &name);
+OperatorResult the_refusal(MainWindow &window, session::AppOutcome outcome, const std::string &name);
 //   读数那一族（Internal）：一根骨落在哪个像素、视口那批真上传账、活控件此刻的读数、单拍推进报停在哪一批。
 extern const char *const kPixelOfOperatorName;
 extern const char *const kViewportLedgerOperatorName;

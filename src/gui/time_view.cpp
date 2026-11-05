@@ -651,31 +651,11 @@ int TimeView::last_scroll_row() const {
 
 int TimeView::clamp_scroll_row(int row) const { return clamp_int(row, 0, last_scroll_row()); }
 
-void TimeView::apply_frame(int frame, bool sync_text) {
-    frame_ = clamp_int(frame, start_, end_);
-    follow_the_cursor();
-    if (sync_text && frame_edit_ != nullptr && !frame_edit_->hasFocus()) {
-        const QSignalBlocker blocker(*frame_edit_);
-        frame_edit_->setText(QString::number(frame_));
-    }
-    if (session_ != nullptr) {
-        const session::TimelineFrameSample &sample = session_->go_to(static_cast<FrameIndex>(frame_));
-        report_.cache = sample.cache;
-        report_.identity = sample.identity.text();
-        report_.edit_identity = sample.edit_identity;
-        report_.error = session_->last_error();
-    }
-    sync_view();
-    refresh_labels();
-}
-
+//  这一步就是一个算子调用：改会话的只有移动帧那条算子，窗口在那一次调用的收尾里跟上。
 void TimeView::land_a_frame(int frame) {
-    //   这一步就是一个算子调用：改会话的只有移动帧那条算子，窗口在那一次调用的收尾里跟上。
     if (frame_move_)
         frame_move_(clamp_int(frame, start_, end_));
 }
-
-void TimeView::set_frame(int frame) { apply_frame(frame, true); }
 
 bool TimeView::playing() const { return owner_ != nullptr ? owner_->playing() : playing_; }
 
@@ -684,37 +664,13 @@ void TimeView::set_playing(bool playing) {
     refresh_labels();
 }
 
-void TimeView::tick() {
-    if (!playing())
-        return;
-    //  播放这一格住在会话里：走哪一拍、以及在末帧停下，都在那一处问，控件不自己算第二次。
-    if (owner_ != nullptr) {
-        const session::TimelineFrameSample *sample = owner_->the_playback_walks_a_beat();
-        if (sample == nullptr) {
-            report_.error = session_ != nullptr ? session_->last_error() : std::string();
-            refresh_labels();
-            return;
-        }
-        land_the_beat(*sample);
+void TimeView::the_beat_landed(const session::TimelineFrameSample *sample) {
+    if (sample == nullptr) {
+        report_.error = session_ != nullptr ? session_->last_error() : std::string();
+        refresh_labels();
         return;
     }
-    //  手里没有 AppSession（探针挂的是它自己那一份会话）：控件自己走一拍，末帧照旧停住。
-    const int live_end = session_ != nullptr ? static_cast<int>(session_->timeline_end()) : end_;
-    if (frame_ >= live_end) {
-        set_playing(false);
-        return;
-    }
-    if (session_ == nullptr) {
-        apply_frame(frame_ + 1, true);
-        return;
-    }
-    const session::TimelineFrameSample &sample = session_->advance();
-    if (!session_->last_error().empty()) {
-        report_.error = session_->last_error();
-        set_playing(false);
-        return;
-    }
-    land_the_beat(sample);
+    land_the_beat(*sample);
 }
 
 void TimeView::land_the_beat(const session::TimelineFrameSample &sample) {

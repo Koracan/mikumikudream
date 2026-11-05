@@ -48,6 +48,7 @@ const char *const kTriggerActionOperatorName = "trigger_action";
 const char *const kConsoleOperatorName = "console";
 const char *const kCloseWindowOperatorName = "close_window";
 const char *const kPlayOperatorName = "play";
+const char *const kBeatOperatorName = "beat";
 const char *const kWindowKeyOperatorName = "window_key";
 const char *const kWindowFocusOperatorName = "window_focus";
 const char *const kPlayPauseOperatorName = "play_pause";
@@ -255,6 +256,14 @@ OperatorResult the_answer_of_the_inner_command(const session::AppOutcome &outcom
                        ",\"has_window\":true,\"landed\":" + json::quote(outcome.command) +
                        ",\"ok\":" + (outcome.ok ? "true" : "false") + "}";
     return answer;
+}
+
+OperatorResult the_landed_answer(MainWindow &window, const std::string &name) {
+    return the_answer_of_the_inner_command(window.the_inner_answer_landed(), name);
+}
+
+OperatorResult the_refusal(MainWindow &window, session::AppOutcome outcome, const std::string &name) {
+    return the_answer_of_the_inner_command(window.land_the_inner_answer(std::move(outcome)), name);
 }
 
 }
