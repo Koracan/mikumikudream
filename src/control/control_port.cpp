@@ -96,7 +96,7 @@ void ControlPort::use_the_session(mmdm::session::AppSession &session) { impl_->s
 
 void ControlPort::use_the_session_access(mmdm::SessionAccess &access) { impl_->session_access = &access; }
 
-void ControlPort::attach_the_view(HostView &view) { impl_->window = &view; }
+void ControlPort::attach_the_view(HostView *view) { impl_->window = view; }
 
 void ControlPort::drain_once() { impl_->drain_once(); }
 

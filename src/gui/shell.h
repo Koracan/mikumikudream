@@ -25,7 +25,6 @@ class QPlainTextEdit;
 class QProgressBar;
 class QSplitter;
 class QStatusBar;
-class QTimer;
 class QToolButton;
 
 namespace mmdm {
@@ -51,7 +50,7 @@ class TimeView;
 
 class WindowSessionAccess;
 
-class MainWindow : public QMainWindow, private mmdm::OperatorCallListener {
+class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, private mmdm::HostView {
   public:
     explicit MainWindow(QWidget *parent = nullptr);
     ~MainWindow() override;
@@ -65,14 +64,14 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener {
     session::AppSession &session() { return session_; }
     const session::AppSession &session() const { return session_; }
 
-    mmdm::SessionHost &host() { return host_; }
+    mmdm::SessionHost &host() const { return host_; }
 
     StructureView *structure() const { return structure_.get(); }
     PropertiesPanel *properties() const { return properties_.get(); }
     ConsolePanel *console() const { return console_.get(); }
 
     //  这一扇窗口此刻画视口的那一对像素与它的缩放：借条构造那一处从这里取，装配与拾取的每一次调用也各取一次。
-    ViewportSite the_viewport_site() const;
+    ViewportSite the_viewport_site() const override;
     //  上下（视口 / 时间视图）与左右（结构视图 / 控制台）各一条可拖分隔：被点名的那一块拿走多少像素，
     //  与它共边的那一块就少多少；这个数只住在这扇窗口里（不进撤销栈、不进工程文件、换窗口回默认）。
     struct PaneExtent {
@@ -124,7 +123,6 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener {
     HelpDisplayReport help_display_report() const;
     QString help_panel_text() const;
 
-    void sync_resident_beat();
     void attach_the_time_view(bool seek);
     //   刷新控件：窗口把会话此刻的样子写进标题、状态行、菜单勾选、视图标志、进度格子、面板与时间视图。
     //   它不碰画面，也不踢拍：控件那一半只有这一处，画面那一半只有常驻拍与具名的泵。两个触发、同一个函数：
@@ -132,7 +130,7 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener {
     void refresh_the_widgets();
     //   导出不改会话，却把窗口自己的进度格子点亮过：那盏灯要有人关，所以这一问与"改没改会话"分开问。
     bool the_progress_cell_is_lit() const;
-    //   让这一拍此刻发生，不等钟自己响：日程不重锚，所以踢一下不等于重置节拍。只有具名的泵走它。
+    //   让宿主那一拍此刻发生，不等钟自己响：日程不重锚，所以踢一下不等于重置节拍。只有具名的泵走它。
     void kick_the_beat();
     //   "现在就要画面"的唯一一处：踢一拍、送上去、让事件循环画完。只有 flush 那一条算子泵。
     bool pump_the_beat();
@@ -145,11 +143,7 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener {
     void note_the_call(const mmdm::OperatorCallEvent &the_call) override;
     void note_the_scope_closed(const mmdm::OperatorScopeReport &the_scope) override;
 
-    //   拍子那两个数：钟在窗口手里，读它就问它。
-    int beat_count() const { return beat_count_; }
-    int schedule_lag_ms() const { return schedule_lag_ms_; }
-    //   交画面的两个计数：常驻拍那一拍交了几次、控件尺寸变了交了几次（都只在手画面那一侧读）。
-    std::size_t beat_handovers() const { return beat_handovers_; }
+    //   控件尺寸变了交了几次（常驻拍那一拍交了几次由宿主自己数）。
     std::size_t geometry_handovers() const { return geometry_handovers_; }
     //   控件被写过几次：控件那一侧的账，搬画面那一侧一格都不读它。
     std::size_t the_widget_refreshes() const { return the_widget_refreshes_; }
@@ -235,13 +229,20 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener {
     void resizeEvent(QResizeEvent *event) override;
     void closeEvent(QCloseEvent *event) override;
     void showEvent(QShowEvent *event) override;
-    void hideEvent(QHideEvent *event) override;
-    void changeEvent(QEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
     //  键位表里手势那几行在焦点控件之前被窗口收下（文本输入框那一格由 the_key_arrived 那处判定让回去）。
     bool eventFilter(QObject *watched, QEvent *event) override;
 
   private:
+    //  这一跑的那一扇窗口，从宿主那一侧看到的几格：模态、问人、问路径。
+    bool modal_is_up() override;
+    void ask_choice(const std::string &question, const std::vector<std::string> &options,
+                    mmdm::UiAskAnswer *answer) override;
+    //  播放那一半：这一拍把游标带到下一格。
+    void the_playback_walks_a_beat() override;
+    //  一拍到手的那一批（装配与交接在宿主那一侧做完了），以及整拍跳过的那一下。
+    void take_the_batch(const session::ViewportScene &batch, const cpu_render::DisplayOptions &display) override;
+    void the_beat_was_skipped(const cpu_render::DisplayOptions &display) override;
     //  缺省那条分隔位置：窗口第一次有了真实高度时按 72 / 28 摆一次，之后归鼠标与算子。
     void place_the_default_divider();
     //   属性面板那一格：停靠区、滚动区与它那三格回调（预览 / 落笔 / 取消）只在那一处装配。
@@ -257,21 +258,12 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener {
     //  标题栏那颗星读的是会话那一格"未存盘"；标题只在它变了的时候重设一次。
     QString the_window_title() const;
     void the_title_follows_the_save_point();
-    enum class HandOverBy { Beat, PixelsMoved };
-    void hand_over_session_scene(session::ViewportScene &&next, HandOverBy by);
     void show_help_payload(const session::AppOutcome &outcome);
     void on_export_progress(const session::AppExportProgress &event);
-    //   常驻拍：一个日程，两个可能的动作 —— 播放走游标（时间视图那一半），这一拍照推世界（实时预览那一半，
-    //   预览门住在会话里），然后装配、交画面、上屏。
-    void the_beat_arrived();
-    void arm_the_beat_clock();
-    void advance_the_beat_schedule();
     //   上不上屏只问这一扇窗口现在看不看得见；装不装配与它无关。
     bool the_window_is_on_screen() const;
-    //  项目换了（会话那一声单向通知）：这一扇窗口清掉自己手里那一份 —— 钟停下，下一次跟上时重新起拍。
+    //  项目换了（会话那一声单向通知）：这一扇窗口清掉自己手里那一份，日程交给宿主重新锚定。
     void the_project_changed();
-    //   一拍的两半：装配（常驻那一份，一次蒙皮）与交接。拖动的一个显示帧与实时预览的常驻拍走的是同一处。
-    bool hand_over_the_beat();
     void apply_view_flags(const session::AppViewFlags &flags);
     void refresh_panels();
     //  这一次按键进了窗口之后的那一段：按键位表分派（焦点在文本输入框时一个字都不问）。
@@ -283,13 +275,7 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener {
     bool the_inner_command_landed_ = false;
     session::GizmoSession::BonePixelProjection the_bone_pixel_;
     RowMenu the_row_menu_;
-    std::size_t beat_handovers_ = 0;
     std::size_t geometry_handovers_ = 0;
-    bool resident_beat_installed_ = false;
-    QTimer *beat_clock_ = nullptr;
-    std::int64_t beat_anchor_ns_ = 0;
-    int beat_count_ = 0;
-    int schedule_lag_ms_ = 0;
     //   刷新自己在跑：这一格里跑出来的内层调用不再开第二次刷新。
     bool the_catch_up_is_running_ = false;
     std::size_t the_widget_refreshes_ = 0;
