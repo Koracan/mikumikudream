@@ -19,6 +19,8 @@ class MainWindow;
 
 extern const char *const kTheWindowReadingOperatorName;
 extern const char *const kTheScreenshotOperatorName;
+//  问路径：按那五个已声明的种类之一问一次人，答案是一格路径（没有窗口的那一跑里这一版没有它）。
+extern const char *const kAskPathOperatorName;
 //   这个窗口用哪一种界面语言（一个必填的语言代码）。
 extern const char *const kSetLanguageOperatorName;
 
@@ -39,8 +41,6 @@ extern const char *const kTriggerActionOperatorName;
 extern const char *const kConsoleOperatorName;
 extern const char *const kCloseWindowOperatorName;
 extern const char *const kPlayOperatorName;
-//  播放走一拍（常驻拍那条钟读的就是它）：播放那条算子的每一格与它走的是同一处。
-extern const char *const kBeatOperatorName;
 //  带修饰键的窗口级按键入口（键位表的第二个读者）与播放 / 暂停那一条（表里第三行指向它）。
 extern const char *const kWindowKeyOperatorName;
 //  把键盘交给点名的那个控件：窗口私有那一档，不进会话、不进工程、不进撤销栈。

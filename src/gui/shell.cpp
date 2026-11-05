@@ -14,6 +14,7 @@
 #include "gui/time_view.h"
 #include "gui/usage_text.h"
 #include "gui/viewport.h"
+#include "gui/window_beat_clock.h"
 #include "gpu_render/gpu_frame.h"
 #include "io/json_writer.h"
 #include "session/bone_overlay.h"
@@ -279,18 +280,12 @@ MainWindow::MainWindow(QWidget *parent)
     setObjectName(QString::fromUtf8("mmdm_main_window"));
     resize(1280, 800);
 
-    //   拍子的钟住在这扇窗口里：播放与拍子共用一个日程，时间视图不再是画面有没有来源的前提。
-    beat_clock_ = new QTimer(this);
-    //   Windows 可合并定时器：整毫秒的请求会被抬到系统时钟栅格。
-    beat_clock_->setTimerType(Qt::PreciseTimer);
-    beat_clock_->setInterval(session::beat_interval_ms(session::kBeatPeriodNs, 0));
-    QObject::connect(beat_clock_, &QTimer::timeout, this, [this] { this->the_beat_arrived(); });
-    //   换人那一声：钟与手里那一批字节都是这一扇窗口自己的那一份，听见了就各自清掉。
+    //   换人那一声：手里那一批字节是这一扇窗口自己的那一份，听见了就清掉。
     session_.listen_for_the_project_changed([this]() { this->the_project_changed(); });
 
     console_.reset(new ConsolePanel(this));
-    console_binding_ =
-        std::make_unique<WindowSessionAccess>(session_, this, has_a_real_window(), std::string("console"));
+    console_binding_ = std::make_unique<WindowSessionAccess>(session_, host_.file_dialog_answers(), this,
+                                                             has_a_real_window(), std::string("console"));
     console_->set_target_provider([this]() -> mmdm::SessionAccess * { return console_binding_.get(); });
     console_->set_session_provider([this]() -> mmdm::Session * { return &session_; });
     addDockWidget(Qt::BottomDockWidgetArea, console_->dock());
@@ -497,9 +492,13 @@ MainWindow::MainWindow(QWidget *parent)
     apply_outcome(opened_with_no_session);
     language_hook_ = i18n::on_language_changed([this] { this->retranslate_ui(); });
     retranslate_ui();
+    //   这一扇窗口就是这一跑的那一份视口，而宿主的那口钟由这一跑的事件循环给。
+    host_.attach_the_view(this);
+    host_.use_the_beat_clock(std::make_unique<WindowBeatClock>());
 }
 
 MainWindow::~MainWindow() {
+    host_.forget_the_view(this);
     mmdm::OperatorDoor::instance().stop_listening(*this);
     mmdm::gui::forget_the_window(*this);
     if (console_ != nullptr && console_->dock() != nullptr) {
@@ -917,7 +916,10 @@ void MainWindow::the_viewport_pixels_moved() {
     resyncing_pixels_ = true;
     //   控件改了尺寸要重交的是**手里那一批**：装配这一帧是谁点名的谁负责（具名的 flush / 被驱动那一侧），
     //   不是"控件变宽了"。这里若重新装配，导出预览里一条只挪游标的命令就会把世界跑一遍。
-    hand_over_session_scene(session::ViewportScene(viewport_->scene()), HandOverBy::PixelsMoved);
+    viewport_->set_display_options(session_.display_options());
+    ++geometry_handovers_;
+    if (viewport_->scene_dirty())
+        viewport_->set_scene(session::ViewportScene(viewport_->scene()));
     resyncing_pixels_ = false;
 }
 
@@ -937,18 +939,6 @@ void MainWindow::showEvent(QShowEvent *event) {
             QTimer::singleShot(span, this, [this]() { show(); });
         });
     }
-    sync_resident_beat();
-}
-
-void MainWindow::hideEvent(QHideEvent *event) {
-    QMainWindow::hideEvent(event);
-    sync_resident_beat();
-}
-
-void MainWindow::changeEvent(QEvent *event) {
-    QMainWindow::changeEvent(event);
-    if (event != nullptr && event->type() == QEvent::WindowStateChange)
-        sync_resident_beat();
 }
 
 bool MainWindow::the_window_already_holds(const session::ViewportScene &next) const {
@@ -958,30 +948,6 @@ bool MainWindow::the_window_already_holds(const session::ViewportScene &next) co
            viewport_->scene().identity == next.identity &&
            viewport_->scene().camera_matrix_sha256 == next.camera_matrix_sha256 &&
            the_same_bone_overlay(viewport_->scene().bone_overlay, next.bone_overlay);
-}
-
-void MainWindow::hand_over_session_scene(session::ViewportScene &&next, HandOverBy by) {
-    //   被驱动的那一条数的是"换了一批字节"，不是"又喊了一声"：窗口手里已经是这一批，就不再交第二遍、也不数。
-    //   一次调用里读画面的人先交过一次，收尾的跟上走的就是这一条，于是同一批字节不会交两次。
-    const bool the_window_holds_it = the_window_already_holds(next);
-    //   display switches are not part of those bytes: they are handed over every time, even when the batch is the one
-    //   the window already holds.
-    if (viewport_ != nullptr)
-        viewport_->set_display_options(session_.display_options());
-    switch (by) {
-    case HandOverBy::Beat:
-        ++beat_handovers_;
-        break;
-    case HandOverBy::PixelsMoved:
-        ++geometry_handovers_;
-        break;
-    }
-    if (viewport_ != nullptr) {
-        // set_scene 会标脏，下一次 render 按身份重建该重建的那几族缓冲（顶点流那一族看批次身份）。
-
-        if (!the_window_holds_it || viewport_->scene_dirty())
-            viewport_->set_scene(std::move(next));
-    }
 }
 
 bool MainWindow::flush_viewport_uploads(int timeout_ms) {

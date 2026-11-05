@@ -37,7 +37,7 @@ std::vector<std::string> operator_rows(const mmdm::Registry& registry) {
             cell("visibility", op->declaration.visibility == mmdm::OperatorVisibility::Internal ? "internal"
                                                                                                : "visible"),
             cell("readonly", op->readonly()),
-            cell("answer_carries_data", op->declaration.answer_carries_data),
+            cell("answer_carries_data", op->declaration.answer_carries_data()),
             cell("params", op->params.size()),
         };
         add_row(lines, "OPERATOR", cells);

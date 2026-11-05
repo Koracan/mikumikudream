@@ -270,7 +270,7 @@ std::string flag_scope_error(const Params &params) {
 }
 
 Operator make_camera_set_key_operator() {
-    Operator op{kCameraSetKeyOperatorName, {false, OperatorVisibility::Visible}};
+    Operator op{kCameraSetKeyOperatorName, {AnswerShape::None, OperatorVisibility::Visible}};
     op.summary = "insert or replace one camera key of the scene's track: the whole key (look-at, angle, distance,"
                  " field of view, perspective), linear curves, a whole degree of field of view";
     op.params = {

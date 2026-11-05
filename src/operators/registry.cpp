@@ -655,6 +655,9 @@ CallStatus OperatorDoor::run_the_call(const std::string &name, const Params &par
         out = the_operator->reads_(params, context);
     }
     finish_the_answer(name, out);
+    //  文本那一格是答案的一个读者：有类型时由口在返回前写成它。
+    if (out.answer.typed())
+        out.data_json = out.answer.text();
     return CallStatus::Ran;
 }
 

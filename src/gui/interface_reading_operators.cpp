@@ -44,11 +44,13 @@ const char *const kCapabilityTableOperatorName = "capability_table";
 namespace {
 
 //  拍子那几格只有这一个写法：画面那一侧的两条读数（flush 与视口账本）都读它，控件那一侧一格都没有。
+//  钟与交画面的账住在宿主那一侧，控件尺寸那一格住在这扇窗口里。
 std::string the_beat_cells_json(const MainWindow &window) {
-    return ",\"beat_handovers\":" + json::integer(static_cast<long long>(window.beat_handovers())) +
+    mmdm::SessionHost &host = window.host();
+    return ",\"beat_handovers\":" + json::integer(static_cast<long long>(host.beat_hand_overs())) +
            ",\"geometry_handovers\":" + json::integer(static_cast<long long>(window.geometry_handovers())) +
-           ",\"beat_clock\":{" + json::quote("beat_count") + ":" + json::integer(window.beat_count()) + "," +
-           json::quote("schedule_lag_ms") + ":" + json::integer(window.schedule_lag_ms()) + "}";
+           ",\"beat_clock\":{" + json::quote("beat_count") + ":" + json::integer(host.beat_count()) + "," +
+           json::quote("schedule_lag_ms") + ":" + json::integer(host.schedule_lag_ms()) + "}";
 }
 
 MainWindow *the_shell_of(const ReadingContext &) { return the_window_of_this_call(); }
@@ -657,7 +659,7 @@ OperatorResult the_capability_table(const Params &params, ReadingContext &ctx) {
 
 Operator make_the_reading(const char *name, const char *summary, std::vector<OperatorParam> params,
                           std::function<OperatorResult(const Params &, ReadingContext &)> answer) {
-    Operator op{name, {/*answer_carries_data=*/true, OperatorVisibility::Internal}};
+    Operator op{name, {AnswerShape::Text, OperatorVisibility::Internal}};
     op.summary = summary;
     op.params = std::move(params);
     op.set_reads(std::move(answer));

@@ -449,23 +449,6 @@ struct AppCarriedEvidence {
     AppView view_nav;
 };
 
-class FileDialogAnswers {
-  public:
-    FileDialogAnswers();
-    bool armed() const { return armed_; }
-    std::size_t remaining() const { return queue_.size() - taken_; }
-    std::size_t total() const { return queue_.size(); }
-    const std::string &raw() const { return raw_; }
-    bool next_answer(const std::string &label, const std::string &what, std::string *answer, std::string *note,
-                     std::string *error);
-
-  private:
-    bool armed_ = false;
-    std::string raw_;
-    std::vector<std::string> queue_;
-    std::size_t taken_ = 0;
-};
-
 struct HostFacts {
     //   这一台宿主有没有自己的一扇窗（窗口那一跑有，背景宿主没有），那扇窗是不是真的画得出来（离屏平台的
     //   那一扇画不出来）。运行方式那三格由这两格推导，不逐格喂值：物理档与预览要的是"真窗口"，渲染设备
@@ -632,7 +615,6 @@ class AppSession : public mmdm::Session {
                             const std::string &action = std::string());
 
     const std::string &last_error() const { return last_error_; }
-    FileDialogAnswers &dialogs() { return dialogs_; }
     const std::string &project_path() const { return the_project_->project_path(); }
     //   换一份会话（装载 / 打开工程 / 新建工程）这一格就长一格：控件靠它认出"我挂的那一份已经不是现在这一份"。
     //   指针不够：新建与装载都在旧的那一份还活着的时候申请新的，而控件手里那一份可能已经被换掉了。
@@ -852,7 +834,6 @@ class AppSession : public mmdm::Session {
     cpu_render::DisplayOptions display_;
     bool overlay_ = false;
     std::string last_error_;
-    FileDialogAnswers dialogs_;
     //   手里那一张画面是按哪一版装配出来的（装配那一处写它，常驻拍那一处读它）。
     AppPictureVersion picture_version_;
     bool the_picture_version_is_held_ = false;

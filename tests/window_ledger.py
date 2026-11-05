@@ -1136,10 +1136,10 @@ WINDOW_HOST_REASONS = {
         " real window (the camera gizmo's two colours, the dot's diameter, the frustum's lines), the pick's answer"
         " at those pixels, and the properties panel's own camera page - a host with no window has none of those,"
         " and the panel and the viewport only exist in the program that links the interface layer",
-    "test_386_the_beat_owns_the_picture": "[window-run] what it judges is a window's own clock, the picture"
+    "test_386_the_beat_owns_the_picture": "[window-run] what it judges is the clock the host keeps, the picture"
         " handed to a viewport widget and the frames that reach a screen (and do not reach one while the"
-        " window is hidden): a host with no window has none of those, and the two numbers the beat is read"
-        " by are the window's own hand-over counters",
+        " window is hidden): a host with no window has neither a widget to hand a batch to nor frames that"
+        " reach a screen, and the counter the beat's hand-overs are read by is the host's own",
     "test_393_the_camera_page_is_writable": "[window-run] what it judges is the properties panel's own camera"
         " page: the cells it holds while a number is being typed into them (their values in the units a person"
         " reads), the perspective switch being clicked, and the picture the window's flush hands over - a host with"

@@ -20,10 +20,13 @@ class HostSessionAccess final : public mmdm::SessionAccess {
         canvas_.height = height > 0 ? height : 0;
     }
 
+    //  这一跑那一对视口像素：有窗口就是控件那一对，没有窗口就是这一台宿主自己的画布。
+    mmdm::ViewportSite the_site_of_this_run() const { return view_ != nullptr ? view_->the_viewport_site() : canvas_; }
+    HostView *the_view() const { return view_; }
+
     mmdm::InteractionContext &borrow_interaction_context(const std::string &operator_name) override;
 
     mmdm::UiAskAnswer ask_choice(const std::string &question, const std::vector<std::string> &options) override;
-    mmdm::UiAskAnswer ask_path(const std::string &kind) override;
 
   private:
     mmdm::session::AppSession &session_;

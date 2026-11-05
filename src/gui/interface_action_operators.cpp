@@ -1,5 +1,6 @@
 #include "gui/interface_action_operators.h"
 
+#include "control/resident_beat.h"
 #include "gui/console_panel.h"
 #include "gui/interface_layer_operators.h"
 #include "gui/session_executor.h"

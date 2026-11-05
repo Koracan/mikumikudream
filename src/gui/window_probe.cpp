@@ -900,8 +900,8 @@ void copy_the_records_the_call_left(mmdm::session::AppSession &session, mmdm::se
 bool run_the_script_through_the_window(mmdm::gui::MainWindow &window, const WindowScriptRequest &args, bool headless,
                                        ProgressInstrument &instrument, std::size_t *calls_made, ScriptArmReport *arm) {
     ScriptArmReport report;
-    mmdm::gui::WindowSessionAccess binding(window.session(), &window, mmdm::gui::has_a_real_window(),
-                                           std::string("script_entry"));
+    mmdm::gui::WindowSessionAccess binding(window.session(), window.host().file_dialog_answers(), &window,
+                                           mmdm::gui::has_a_real_window(), std::string("script_entry"));
     std::printf("[INFO] gui window probe: the input of this run is one Python FILE (--script %s), run on this "
                 "window through the same python exit the window has; the probe observes every OUTERMOST operator"
                 " call it makes and prints the facts of that call (the probe only reports facts; the expected"
@@ -1115,8 +1115,8 @@ bool hand_the_pointers_over(mmdm::gui::MainWindow &window, const WindowScriptReq
     }
     //  交完之后器械经口点名一条 flush（与脚本里写一条 mmdm.invoke_operator("flush") 同一条入口），再点名一次
     //  那颗骨头的像素：这一步有自己的事实行，判据按名字取它。
-    mmdm::gui::WindowSessionAccess binding(window.session(), &window, mmdm::gui::has_a_real_window(),
-                                           std::string("pointer_arm"));
+    mmdm::gui::WindowSessionAccess binding(window.session(), window.host().file_dialog_answers(), &window,
+                                           mmdm::gui::has_a_real_window(), std::string("pointer_arm"));
     const auto name_it = [&](const char *name, const mmdm::Params &params, bool the_projection) {
         const mmdm::gui::Viewport::ViewNavigationEvents nav_before = the_navigation_events(window);
         mmdm::session::AppOutcome outcome =
@@ -1155,8 +1155,8 @@ void say_one_call(const mmdm::session::AppOutcome &outcome) {
 //  于是它由"装模型"那一次之后装，装的地方只有一处（会话里模型落进场景的那一处），这里既不装也不丢。
 int open_the_session_the_parameters_name(mmdm::gui::MainWindow &window, const WindowScriptRequest &args) {
     const mmdm::session::TimelineRequest &request = args.session_request;
-    mmdm::gui::WindowSessionAccess binding(window.session(), &window, mmdm::gui::has_a_real_window(),
-                                           std::string("script_entry"));
+    mmdm::gui::WindowSessionAccess binding(window.session(), window.host().file_dialog_answers(), &window,
+                                           mmdm::gui::has_a_real_window(), std::string("script_entry"));
     const std::string graph_with_no_model = mmdm::session::graph_has_no_model_to_hang_on(request, args.files.model);
     if (!graph_with_no_model.empty()) {
         std::fprintf(stderr, "[FAIL] entry 'python': %s\n", graph_with_no_model.c_str());

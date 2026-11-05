@@ -1,0 +1,33 @@
+# 万物皆算子：落地顺序与现场
+
+base 提交：`0b00159b`（main，工作树干净）。文档已先行（PHILOSOPHY、ADR 0047、词汇表、spec），本批只写代码。
+票面：`.scratch/all-things-are-operators/issues/`（票面为准）。
+
+## 顺序（expand → migrate → contract）
+
+| 波次 | 票 | 前置 |
+| --- | --- | --- |
+| 1 | 01 读数交回类型化的答案、03 `ask_path` 成算子、07 输入与播放走算子、08 常驻拍归宿主 | 无 |
+| 2 | 02 补三格读数（01）、04 第二个模块消失（03）、05 脚本是文件（03）、06 落点只剩两种（05）、09/10 控件改读读数（01、02） | 见左 |
+| 3 | 11 窗口不持会话（05、07、09、10）、12 没有全局窗口指针（08、11）、13 只读借条没有可写的一半（11）、14 声明表少四格（05、13）、15 入口表消失（05、07、11） | 见左 |
+
+11 是收口：它要等 07、09、10 全部把直读直写搬走才编得过，不许提前删访问器。
+
+## 每票的验收口径
+
+- 一票一 commit，英文小写祈使句前缀：`readings:` / `ask:` / `input:` / `beat:` / `scripts:` / `landings:` / `refresh:` / `window:` / `borrow:` / `declarations:` / `entries:`。
+- 一票一工作树 `.dsh/wt/opNN`，分支 `op/NN`，base 是当时的 main；主检出归 lead（集成档在主树跑）。
+- 实现者报自己那趟 `mise run build` 与 `mise run test --tier fast` 的读数与结果文件路径；动到测试机器或构建入口时追加 `--tier self-test`。
+- 全量档整跑只在收尾由 lead 跑一次；只收在全量档的模块用 `--tier full --pattern` 窄跑练到。
+- 不新增判据（spec「判据决定」）；既有判据按行为改名/改落点，期望值只有"性质变了"才改，并在票面报告里写清换了哪几条。
+- 票面由 lead 收账（标 landed、记 lead 那趟读数与前提），实现者不改 `.scratch/`。
+
+## 进度
+
+- **波次 1 派单**（base `0b00159b`）：01 → `.dsh/wt/op01`（4 核）、03 → `.dsh/wt/op03`（4 核）、07 → `.dsh/wt/op07`（3 核）、08 → `.dsh/wt/op08`（3 核）。
+- **基线读数**：`20261105T100911Z-fast-j8` = 1379/0 绿（main `0b00159b`，exe `e723abd1`）。
+- **01 landed**（`ab37f3c2`）：`OperatorAnswer` + `AnswerShape{None,Text,State,RowModel}`；`state` 交 `AppState`、`row_model` 交 `RowModel`，文本由口序列化；`--api-json` 逐字节不变（sha `eff0304d`，lead 复核同一份）；声明里"答案带数据"变成派生。
+- **03 landed**（`33814d94`）：`ask_path(kind)` 成算子（界面层、只挂只读那一半），答案队列搬到宿主面、会话上那格删除；lead 复核：`--api-json` 五格种类齐、注入一条答案答出那条路径、未知名按名拒绝并报全五格。
+- **08 landed**（`1b8ae32a`）：`control/resident_beat.*` + `gui/window_beat_clock.*` + `gui/window_view.cpp`；窗口那一侧的钟、日程、推世界、装配、交接全删，`shell.cpp` 1435 → 1401。
+- **集成（01+03+08）**：快档 `20261105T110221Z-fast-j6` = 1379/0 绿（main `10e45a74`，dirty=no）。合 08 时三处冲突由 lead 解：`host.h`/`host.cpp` 两侧都留（文件对话框队列 + 宿主的拍），`gui/control_port.cpp` 取 08 的删法（`WindowPortView` 整块），并清掉 03 留在 `shell.h`/`window_view.cpp` 的 `ask_path` 覆写。
+- **波次 2 派单**（base `10e45a74`）：02 → `.dsh/wt/op02`（4 核）、05 → `.dsh/wt/op05`（5 核）；07 仍在第一棵树里跑（3 核）。04 排在 05 之后派（04 删 `mmdm_gui` 模块，而今天那两条硬编码脚本还在用它，顺序反了会红）。

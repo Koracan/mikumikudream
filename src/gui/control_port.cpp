@@ -236,17 +236,6 @@ ControlPortPlan plan_control_port(const ControlPortRequest &request) {
 
 namespace {
 
-bool live_modal_up() {
-    for (QWidget *widget : QApplication::topLevelWidgets()) {
-        if (widget == nullptr || !widget->isVisible())
-            continue;
-        if (widget->isModal() || widget->testAttribute(Qt::WA_ShowModal) || widget->windowModality() != Qt::NonModal) {
-            return true;
-        }
-    }
-    return QApplication::activeModalWidget() != nullptr || QApplication::activePopupWidget() != nullptr;
-}
-
 std::string report_line(bool listening, const std::string &address, int port, const std::string &source,
                         const std::string &reason, const std::string &file, const std::string &warning) {
     char pid[32];
@@ -267,32 +256,6 @@ std::string report_line(bool listening, const std::string &address, int port, co
 }
 
 }
-
-class WindowPortView final : public mmdm::HostView {
-  public:
-    explicit WindowPortView(MainWindow &window)
-        : window_(window), binding_(new WindowSessionAccess(window.session(), &window, has_a_real_window(),
-                                                            std::string(kControlPortSurface))) {}
-
-    bool modal_is_up() override { return mmdm::gui::live_modal_up(); }
-
-    void ask_choice(const std::string &question, const std::vector<std::string> &options,
-                    mmdm::UiAskAnswer *answer) override {
-        if (answer != nullptr)
-            *answer = binding_->ask_choice(question, options);
-    }
-
-    void ask_path(const std::string &kind, mmdm::UiAskAnswer *answer) override {
-        if (answer != nullptr)
-            *answer = binding_->ask_path(kind);
-    }
-
-    mmdm::ViewportSite the_viewport_site() override { return window_.the_viewport_site(); }
-
-  private:
-    MainWindow &window_;
-    std::unique_ptr<WindowSessionAccess> binding_;
-};
 
 class WindowDrain final : public mmdm::HostDrain {
   public:
@@ -318,7 +281,6 @@ class WindowDrain final : public mmdm::HostDrain {
 struct ControlPort::Impl {
     mmdm::SessionHost *host = nullptr;
     MainWindow *window = nullptr;
-    std::unique_ptr<WindowPortView> view;
     WindowDrain drain;
     std::string file;
     std::string source;
@@ -375,9 +337,7 @@ ControlPortStart ControlPort::start(MainWindow &window, const ControlPortPlan &p
         return started;
     }
 
-    impl.view.reset(new WindowPortView(window));
     impl.host->session().use_the_surface(std::string(kControlPortSurface));
-    impl.host->attach_the_view(*impl.view);
 
     impl.drain.begin(impl.host->port());
 
@@ -450,7 +410,6 @@ void ControlPort::stop() {
         std::remove(impl.file.c_str());
         impl.file.clear();
     }
-    impl.view.reset();
     if (impl.window != nullptr)
         impl.window->set_control_port_text(QString());
     impl.window = nullptr;

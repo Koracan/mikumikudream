@@ -1,17 +1,13 @@
 #include "gui/shell.h"
 
-#include "gui/interface_layer_operators.h"
+#include "control/resident_beat.h"
 #include "gui/session_executor.h"
 #include "gui/time_view.h"
 #include "gui/viewport.h"
 
-#include "session/phase_ledger.h"
-#include "session/timeline.h"
-
 #include <QtCore/QCoreApplication>
 #include <QtCore/QEventLoop>
 #include <QtCore/QString>
-#include <QtCore/QTimer>
 
 #include <cstdint>
 
@@ -19,7 +15,8 @@
 #include <QtWidgets/QStatusBar>
 #include <QtWidgets/QToolButton>
 
-namespace mmdm::gui {
+namespace mmdm {
+namespace gui {
 
 void MainWindow::attach_the_time_view(bool seek) {
     if (time_view_ == nullptr)
@@ -47,6 +44,10 @@ void MainWindow::note_the_call(const mmdm::OperatorCallEvent &the_call) {
     //  最外层的那一条调用跑完了（内层那几条由它一起收）：改过会话的、或者进度格子还亮着的，控件刷新一次。
     if (the_call.depth != 1)
         return;
+    //  拍子那一格自己收：它只把游标与世界往前带一格，时间视图在自己那一处跟着落帧，这一笔不在每一拍上把
+    //  菜单、状态行与面板整片再写一遍。
+    if (the_call.name == kBeatOperatorName)
+        return;
     if ((the_call.status == mmdm::CallStatus::Ran && !the_call.readonly) || the_progress_cell_is_lit())
         refresh_the_widgets();
 }
@@ -67,7 +68,6 @@ void MainWindow::refresh_the_widgets() {
     //   刷新自己在跑：这一格里跑出来的内层调用不再开第二次刷新。
     the_catch_up_is_running_ = true;
     //   控件那一半只有这一处写法，画面那一半由常驻拍与具名的泵各自负责：这里不取画面、不踢拍。
-    sync_resident_beat();
     attach_the_time_view(false);
     the_title_follows_the_save_point();
     write_the_session_status_line();
@@ -77,7 +77,6 @@ void MainWindow::refresh_the_widgets() {
         progress_->setVisible(false);
     if (progress_cancel_ != nullptr && !session_.export_in_progress())
         progress_cancel_->setVisible(false);
-    //   面板读的是会话算过的那一份：拍子把这一帧推到位之后才刷，否则这一格拿到的是上一拍的数。
     refresh_panels();
     ++the_widget_refreshes_;
     writing_calls_since_the_refresh_ = 0;
@@ -92,7 +91,7 @@ bool MainWindow::the_progress_cell_is_lit() const {
 }
 
 bool MainWindow::pump_the_beat() {
-    //   读画面的三条读数共用的那一次泵：踢一拍（画面由拍子装、拍子交）、把这一批送上去、让事件循环画完。
+    //   读画面的三条读数共用的那一次泵：踢一拍（画面由宿主装、宿主交）、把这一批送上去、让事件循环画完。
     if (viewport_ == nullptr)
         return false;
     kick_the_beat();
@@ -101,91 +100,41 @@ bool MainWindow::pump_the_beat() {
     return !viewport_->scene_dirty();
 }
 
-bool MainWindow::hand_over_the_beat() {
+void MainWindow::kick_the_beat() {
+    //   让这一拍此刻发生，不等钟自己响：日程照旧，所以踢一下不等于重置节拍。钟没在走也算一拍。
+    host_.the_beat_arrived();
+}
+
+void MainWindow::take_the_batch(const session::ViewportScene &batch, const cpu_render::DisplayOptions &display) {
     if (viewport_ == nullptr)
-        return false;
-    //   常驻拍那一拍是"时间往前走了一拍"，不是一次会话调用：它要的是现在这一张画面，与上一次调用无关。
-    const session::AppViewport &view = session_.assemble_the_view(the_viewport_site());
-    if (!view.ok)
-        return false;
-    //   装配与交接在看不见的窗口上照旧发生（从这里离开的那一份字节是真的），只有"上屏"那一半要窗口看得见。
+        return;
+    //   display switches are not part of those bytes: they are handed over every time, even when the batch is the one
+    //   the window already holds.
+    viewport_->set_display_options(display);
+    //   装配与交接都在宿主那一侧做完了：从这里离开的是一批装好的字节，只有"上屏"那一半要窗口看得见。
     if (the_window_is_on_screen())
         viewport_->arm_beat_present();
-    session::PhaseTimer timer(session::Phase::ViewportBeatHandOver);
-    hand_over_session_scene(session::ViewportScene(view.scene), HandOverBy::Beat);
-    return true;
+    //   交画面的这一格数的是"换了一批"：窗口手里已经是这一批，就不再交第二遍。
+    if (the_window_already_holds(batch) && !viewport_->scene_dirty())
+        return;
+    viewport_->set_scene(session::ViewportScene(batch));
+}
+
+void MainWindow::the_beat_was_skipped(const cpu_render::DisplayOptions &display) {
+    if (viewport_ == nullptr)
+        return;
+    viewport_->set_display_options(display);
+    viewport_->update();
 }
 
 bool MainWindow::the_window_is_on_screen() const { return isVisible() && !isMinimized(); }
 
-void MainWindow::the_beat_arrived() {
-    //   一个日程，两个可能的动作：播放走游标，拍子走装配。播放那一拍把世界带到下一格，推世界那一拍不跟着一起走。
-    const bool playing = session_.playing();
-    //  停着的那一拍没有走的那一步：不取画面也不开一条调用（播放那一格是会话的一格，读它不付钱）。
-    if (time_view_ != nullptr && playing)
-        run_the_session_operator(kBeatOperatorName, mmdm::Params{}, std::string("mmdm_time_view"));
-    if (!playing)
-        session_.resident_world_beat();
-    if (session_.the_picture_is_the_one_in_hand(the_viewport_site())) {
-        //   这一拍整拍跳过：装配与交接都不发生。显示开关不在那一批字节里，它们照旧交下去。
-        session::PhaseTimer skipped(session::Phase::ViewportBeatSkipped);
-        if (viewport_ != nullptr) {
-            viewport_->set_display_options(session_.display_options());
-            viewport_->update();
-        }
-    } else {
-        hand_over_the_beat();
-    }
-    advance_the_beat_schedule();
-}
-
-void MainWindow::kick_the_beat() {
-    //   走一拍，不等钟自己响：闸照旧，日程不重锚。钟没在走也算一拍（要画面的那几条读的就是此刻这一张）。
-    the_beat_arrived();
-}
-
-void MainWindow::arm_the_beat_clock() {
-    if (beat_clock_ == nullptr)
-        return;
-    beat_anchor_ns_ = session::beat_now_ns();
-    beat_count_ = 0;
-    schedule_lag_ms_ = 0;
-    beat_clock_->setInterval(session::beat_interval_ms(session::beat_due_ns(beat_anchor_ns_, 1), beat_anchor_ns_));
-}
-
-void MainWindow::advance_the_beat_schedule() {
-    if (beat_clock_ == nullptr)
-        return;
-    const std::int64_t now_ns = session::beat_now_ns();
-    const int walked = beat_count_ + 1;
-    const std::int64_t due_ns = session::beat_due_ns(beat_anchor_ns_, walked);
-    if (now_ns - due_ns >= session::kBeatPeriodNs) {
-        beat_anchor_ns_ = now_ns - walked * session::kBeatPeriodNs;
-        schedule_lag_ms_ = 0;
-    } else {
-        schedule_lag_ms_ = session::beat_schedule_lag_ms(now_ns, due_ns);
-    }
-    beat_count_ = walked;
-    beat_clock_->setInterval(session::beat_interval_ms(session::beat_due_ns(beat_anchor_ns_, beat_count_ + 1), now_ns));
-}
-
 void MainWindow::the_project_changed() {
-    //  旧项目的日程与旧项目的画面一起作废：钟停在这里，下一次 sync_resident_beat 按新的那一份重新锚定；
-    //  视口手里那一格选择住在旧层里，跟着换成新层的那一格。
+    //  旧项目的画面作废：视口手里那一格选择住在旧层里，跟着换成新层的那一格；日程由宿主从现在重新锚定。
     if (viewport_ != nullptr)
         viewport_->set_gizmo_session(&session_.gizmo());
-    if (beat_clock_ != nullptr)
-        beat_clock_->stop();
-    resident_beat_installed_ = false;
+    host_.the_project_changed();
 }
 
-void MainWindow::sync_resident_beat() {
-    //  会话永远在，所以这一口钟一直要：推不推世界由会话那一侧的预览门说，不由钟响不响说。
-    if (beat_clock_ == nullptr || resident_beat_installed_)
-        return;
-    resident_beat_installed_ = true;
-    arm_the_beat_clock();
-    beat_clock_->start();
 }
-
 }

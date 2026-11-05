@@ -311,7 +311,7 @@ PyObject *make_result_dict(const std::string &name, const OperatorResult &result
     Py_DECREF(log);
     if (answer_ran) {
         const Operator *the_operator = Registry::instance().find(name);
-        if (the_operator != nullptr && the_operator->declaration.answer_carries_data) {
+        if (the_operator != nullptr && the_operator->declaration.answer_carries_data()) {
             PyObject *data = parse_one_json_object(name, result.data_json);
             if (data == nullptr) {
                 Py_DECREF(dict);

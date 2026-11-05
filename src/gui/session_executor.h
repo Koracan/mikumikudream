@@ -63,7 +63,8 @@ bool the_landing_is_there(const session::AppAction &row);
 
 class WindowSessionAccess final : public mmdm::SessionAccess {
   public:
-    WindowSessionAccess(session::AppSession &session, MainWindow *window, bool real_window, std::string surface);
+    WindowSessionAccess(session::AppSession &session, session::FileDialogAnswers &answers, MainWindow *window,
+                        bool real_window, std::string surface);
 
     mmdm::InteractionContext &borrow_interaction_context(const std::string &operator_name) override;
     //  控制台借这一份 access 跑一段代码时，那段代码的前台名仍旧是"console"（跑的是控制台这个前台），
@@ -74,7 +75,7 @@ class WindowSessionAccess final : public mmdm::SessionAccess {
     mmdm::Session &the_session() { return session_; }
 
     mmdm::UiAskAnswer ask_choice(const std::string &question, const std::vector<std::string> &options) override;
-    mmdm::UiAskAnswer ask_path(const std::string &kind) override;
+    session::FileDialogAnswers &file_dialog_answers() { return answers_; }
 
     MainWindow *the_window() const { return real_window_ ? window_ : nullptr; }
     session::AppOutcome note(const std::string &code, const mmdm::ScriptReport &report);
@@ -85,6 +86,7 @@ class WindowSessionAccess final : public mmdm::SessionAccess {
     MainWindow *window_ = nullptr;
     bool real_window_ = false;
     session::AppSession &session_;
+    session::FileDialogAnswers &answers_;
     std::string surface_;
     session::SessionBorrow borrow_;
     std::unique_ptr<mmdm::ScriptInterpreter> scripts_;

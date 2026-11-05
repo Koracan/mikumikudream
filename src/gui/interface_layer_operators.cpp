@@ -4,6 +4,7 @@
 #include "gui/i18n.h"
 #include "gui/interface_reading_operators.h"
 
+#include "gui/file_dialogs.h" // ask_file：问一次路径只有那一份实现（队列、真对话框与它的检查都在那里）
 #include "gui/interface_action_operators.h"
 #include "gui/interface_input_operators.h"
 #include "gui/i18n.h"             // 语言目录与 set_language：换语言只有那一份实现
@@ -31,6 +32,7 @@ namespace gui {
 
 const char *const kTheWindowReadingOperatorName = "window";
 const char *const kTheScreenshotOperatorName = "screenshot";
+const char *const kAskPathOperatorName = "ask_path";
 const char *const kSetLanguageOperatorName = "set_language";
 
 const char *const kStructureRowOperatorName = "structure_row";
@@ -48,7 +50,6 @@ const char *const kTriggerActionOperatorName = "trigger_action";
 const char *const kConsoleOperatorName = "console";
 const char *const kCloseWindowOperatorName = "close_window";
 const char *const kPlayOperatorName = "play";
-const char *const kBeatOperatorName = "beat";
 const char *const kWindowKeyOperatorName = "window_key";
 const char *const kWindowFocusOperatorName = "window_focus";
 const char *const kPlayPauseOperatorName = "play_pause";
@@ -183,8 +184,52 @@ OperatorResult run_the_windows_own_action(const std::string &name, const Params 
     return capture_the_window(window, mmdm::param_text(params, "path"), name, ctx.surface);
 }
 
+//  问路径：界面上的一次问人（开一个模态框），不读也不写会话 —— 输入是种类名，答案是那一格路径。
+std::string the_ask_path_kind_refusal(const std::string &name, const std::string &kind) {
+    return name + ": there is no file dialog kind named '" + kind +
+           "' (this build declares: " + session::declared_file_dialog_kinds() + "); nothing was done";
+}
+
+OperatorResult ask_for_one_path(const std::string &name, const Params &params, ReadingContext &ctx) {
+    OperatorResult out;
+    MainWindow *window = the_window_of_this_call();
+    if (window == nullptr) {
+        out.refuse(missing_window_reason(name));
+        return out;
+    }
+    const std::string named = mmdm::param_text(params, "kind");
+    session::FileDialogKind kind = session::FileDialogKind::OpenModel;
+    if (!session::find_file_dialog_kind(named, &kind)) {
+        out.refuse(the_ask_path_kind_refusal(name, named));
+        return out;
+    }
+    const session::FileDialogResult answer =
+        ask_file(session::file_dialog_request(kind), &window->host().file_dialog_answers());
+    if (!answer.answered) {
+        std::string why = answer.error;
+        const std::string marker = "[FAIL] ";
+        if (why.compare(0, marker.size(), marker) == 0)
+            why.erase(0, marker.size());
+        out.refuse(why);
+        if (!answer.report.empty())
+            out.log.push_back(answer.report);
+        return out;
+    }
+    out.ok = true;
+    std::string line = name + ": " + session::file_dialog_kind_name(kind) + " -> '" + answer.path + "'";
+    line += answer.from_queue ? " (from the answers this run was driven with)" : " (from the window's own dialog)";
+    out.log.assign(1, log_line(LogLevel::Ok, line));
+    out.log.push_back(answer.report);
+    out.log.insert(out.log.end(), answer.notes.begin(), answer.notes.end());
+    out.data_json = std::string("{\"surface\":") + json::quote(ctx.surface) +
+                    ",\"has_window\":true,\"kind\":" + json::quote(session::file_dialog_kind_name(kind)) +
+                    ",\"path\":" + json::quote(answer.path) + ",\"source\":" + json::quote(answer.source) +
+                    ",\"from_queue\":" + (answer.from_queue ? "true" : "false") + "}";
+    return out;
+}
+
 Operator make_the_windows_own_operator(const char *name, const char *summary, std::vector<OperatorParam> params) {
-    Operator op{name, {true, OperatorVisibility::Visible}};
+    Operator op{name, {AnswerShape::Text, OperatorVisibility::Visible}};
     op.summary = summary;
     op.params = std::move(params);
     op.rules_of_the_context = [the_name = std::string(name)](const Params &values, const InteractionContext &) {
@@ -218,7 +263,7 @@ namespace {
 //  界面层那几条共用的那一份声明：只走交互那一条路、语义那几格由两条工厂各自决定。
 Operator the_window_operator(const char *name, const char *summary, std::vector<OperatorParam> params,
                              std::function<std::string(const Params &, const InteractionContext &)> refusal) {
-    Operator op{name, {/*answer_carries_data=*/true, OperatorVisibility::Internal}};
+    Operator op{name, {AnswerShape::Text, OperatorVisibility::Internal}};
     op.summary = summary;
     for (OperatorParam &spec : params)
         op.params.push_back(std::move(spec));
@@ -277,6 +322,16 @@ std::vector<Operator> interface_layer_operators() {
             gui::kTheScreenshotOperatorName,
             "write the whole window in front of this session as a PNG: screenshot(path)",
             {OperatorParam{"path", true, "where to write the PNG of the whole window", "", ParamType::Text}}),
+        gui::make_a_window_reading(
+            gui::kAskPathOperatorName,
+            "ask the person for one path the way the window's own file dialog does: ask_path(kind)",
+            {OperatorParam{"kind", /*required=*/true,
+                           "which kind of file dialog to ask for (this build declares the kinds listed here)",
+                           session::declared_file_dialog_kinds(","), ParamType::Text}},
+            {},
+            [](const Params &values, ReadingContext &context) {
+                return gui::ask_for_one_path(gui::kAskPathOperatorName, values, context);
+            }),
         gui::make_the_windows_own_operator(
             gui::kSetLanguageOperatorName,
             "put this window into one of the languages it has (the window's own titles, menus, panel"
