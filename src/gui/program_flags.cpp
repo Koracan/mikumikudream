@@ -1,47 +1,25 @@
 #include <QtCore/QByteArray>
-#include <QtCore/QElapsedTimer>
 #include <QtCore/QEventLoop>
 #include <QtCore/QSize>
 #include <QtCore/QString>
-#include <QtCore/QTimer>
 #include <QtCore/qglobal.h>
 #include <QtGui/QGuiApplication>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QMainWindow>
-#include <QtWidgets/QProgressBar>
-#include <QtWidgets/QStatusBar>
-#include <QtWidgets/QToolButton>
 #include <QtWidgets/QVBoxLayout>
 #include <QtWidgets/QWidget>
 
 #include <cstdio>
 #include <cstring>
 #include <string>
-#include <vector>
 
-#include "cli/api_json.h"
-#include "cli/embedded_python.h"
-#include "gui/control_port.h"
-#include "session/digest_sources.h"
-#include "gui/entries.h"
-#include "gui/gizmo_cli.h"
 #include "gui/i18n.h"
 #include "gui/platform_plugin.h"
-#include "gui/screenshot.h"
 #include "gui/session_executor.h"
-#include "gui/timeline_cli.h"
-#include "gui/viewport.h"
-#include "gui/viewport_cli.h"
 #include "gui/shell.h"
-#include "gui/time_view.h"
-#include "gui/usage_text.h"
-#include "report/digest.h"
-#include "physics/physics_profile.h"
 
 #include "gui/main_internal.h"
-
-using namespace mmdm::gui::main_detail;
 
 namespace {
 #ifndef MMDM_VERSION
@@ -136,39 +114,6 @@ int runSmokeTest(int argc, char **argv) {
     return 0;
 }
 
-int runPythonScript(const std::string &script, const std::vector<std::string> &script_args) {
-    use_offscreen_unless_overridden_or_stop();
-    int fake_argc = 1;
-    char program[] = "mmdm_gui";
-    char *fake_argv[] = {program, nullptr};
-    QApplication app(fake_argc, fake_argv);
-
-    mmdm::gui::MainWindow window;
-    window.show();
-    app.processEvents();
-
-    const QString report = mmdm::gui::smoke_report(window);
-    if (!report.isEmpty()) {
-        std::fprintf(stderr, "%s\n", qPrintable(report));
-        std::fprintf(stderr,
-                     "[FAIL] gui --python: the shell smoke test went red first, so the script did not run (rc=1)\n");
-        std::fflush(stderr);
-        return 1;
-    }
-    std::printf(
-        "[INFO] gui shell came up headless (%d key widgets all present by objectName); running the script now: %s\n",
-        static_cast<int>(mmdm::gui::key_widgets().size()), script.c_str());
-    std::fflush(stdout);
-    int code = 0;
-    {
-        //  这一段脚本是一个最外层作用域：里面那几条算子都不自己开火，跑完才收敛一次。开它的是宿主那一侧，
-        //  脚本跑在哪一份会话、哪一份绑定上也由那一侧交进来（窗口不交会话）。
-        const mmdm::OperatorDoor::ScriptScope the_scope(window.host().session(), *window.console_binding());
-        code = mmdm::run_python_script(script, script_args);
-    }
-    return code;
-}
-
 int settle_layout(QApplication &app, QWidget &window) {
     const int max_rounds = 8;
     QSize previous;
@@ -180,49 +125,6 @@ int settle_layout(QApplication &app, QWidget &window) {
         previous = current;
     }
     return max_rounds;
-}
-
-int runScreenshot(const mmdm::gui::ScreenshotRequest &request, int argc, char **argv) {
-    use_offscreen_unless_overridden_or_stop();
-    QApplication app(argc, argv);
-
-    mmdm::gui::MainWindow window;
-    window.resize(request.width, request.height);
-    window.show();
-    const int rounds = settle_layout(app, window);
-
-    const QString report = mmdm::gui::smoke_report(window);
-    if (!report.isEmpty()) {
-        std::fprintf(stderr, "%s\n", qPrintable(report));
-        std::fprintf(
-            stderr,
-            "[FAIL] gui --screenshot: the shell smoke test went red first, so the screenshot means nothing (rc=1)\n");
-        std::fflush(stderr);
-        return 1;
-    }
-
-    const mmdm::gui::ScreenshotOutcome shot = mmdm::gui::capture_screenshot(window, request);
-    if (!shot.ok) {
-        std::fprintf(stderr, "%s\n", qPrintable(shot.failure));
-        std::fprintf(
-            stderr, "[FAIL] gui --screenshot: no product landed (rc=1; the kind of failure is in the previous line)\n");
-        std::fflush(stderr);
-        return 1;
-    }
-
-    std::printf("[OK] gui smoke: Qt build %s / runtime %s, platform=%s, window=%dx%d, "
-                "key widgets=%d/%d (size + visibility checked on %d of them), menus=%s, top-level widgets=%d\n",
-                QT_VERSION_STR, qVersion(), qPrintable(QGuiApplication::platformName()), window.width(),
-                window.height(), static_cast<int>(mmdm::gui::key_widgets().size()),
-                static_cast<int>(mmdm::gui::key_widgets().size()), count_size_checked(),
-                qPrintable(mmdm::gui::menu_titles(window)), static_cast<int>(QApplication::topLevelWidgets().size()));
-    std::printf("%s\n", qPrintable(shot.line));
-    std::printf(
-        "[INFO] this is not acceptance (acceptance = --smoke-test): this PNG is only for checking that it looks right;"
-        " %d event rounds were pumped while the layout settled. The pixels differ from machine to machine anyway - nothing is compared and there is no baseline.\n",
-        rounds);
-    std::fflush(stdout);
-    return 0;
 }
 }
 }

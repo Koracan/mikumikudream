@@ -187,7 +187,7 @@ BUILD_KEEP_DIRS = {
     "cache":
         "one of the dev build's own data roots: runtime caches next to the exe",
     "screenshots":
-        "the product directory of `mise run gui_screenshot` (the default MMDM_SCREENSHOT_OUT)",
+        "PNGs written by hand into the dev build (the screenshot operator takes the path it is given)",
     "test-results":
         "the whole run's result files (the evidence channel of): tickets quote these exact"
         " paths, so deleting them is a deliberate act (`--purge build/test-results`)",

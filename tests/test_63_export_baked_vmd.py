@@ -35,7 +35,6 @@ for _extra in (HERE, TOOLS):
 import fixture_bytes as fb  # noqa: E402
 import hashing  # noqa: E402
 from door_support import door  # noqa: E402
-from gui_entries_support import PARAM_ROW, declared_params_of  # noqa: E402
 from test_59_window_wiring import run_raw, text_of  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
 import ground_truth as gt  # noqa: E402
@@ -321,16 +320,6 @@ class FailurePathsTest(unittest.TestCase):
             os.chmod(absolute(product), stat.S_IWRITE | stat.S_IREAD)
         self.assertFalse(os.path.exists(absolute(product + ".part")), "a .part temporary file was left behind")
 
-def parameter_set_problems(wanted, got, what):
-    """帮助报出来的参数集合与入口声明的那一份：两个方向都点名。"""
-    problems = []
-    for missing in sorted(set(wanted) - set(got)):
-        problems.append("%s: declared but not rendered by its help: --%s" % (what, missing))
-    for extra in sorted(set(got) - set(wanted)):
-        problems.append("%s: rendered by its help but not declared: --%s" % (what, extra))
-    return problems
-
-
 def action_lines(proc):
     out = {}
     for line in proc.stdout.splitlines():
@@ -384,20 +373,6 @@ class ReadsProductsBackThroughTheOneImplementationTest(unittest.TestCase):
         message = str(caught.exception)
         self.assertIn(path, message, "the naming does not contain that path: %s" % message)
 
-
-class ContractTest(unittest.TestCase):
-    def test_the_entry_help_renders_the_parameter_set_the_entry_declares(self):
-        declared = declared_params_of(PROBE_ENTRY)
-        self.assertTrue(declared, "the entry table declares no parameter for %r: this criterion would read"
-                                  " nothing" % PROBE_ENTRY)
-        helped = text_of(run_raw("--help", PROBE_ENTRY))
-        printed = [match.group("name").lstrip("-") for line in helped.splitlines()
-                   for match in (PARAM_ROW.match(line),) if match is not None]
-        problems = parameter_set_problems(declared, printed, "the entry %r" % PROBE_ENTRY)
-        self.assertEqual(problems, [], "\n".join(problems))
-        trimmed = [name for name in declared if name != declared[0]]
-        self.assertIn(declared[0], "\n".join(parameter_set_problems(trimmed, printed, "a doctored table")),
-                      "dropping one of the declared names from the table went green: this check has no teeth")
 
 class RealAssetsTest(unittest.TestCase):
     @classmethod

@@ -493,7 +493,7 @@ const std::vector<ExitCodeDecl> &exit_code_decls() {
         {"judged_no", kExitJudgedNo, outcome_names(kExitJudgedNo),
          "it ran, and the judgement was no (a script that crashed on its own is this one too)"},
         {"refused", kExitRefused, outcome_names(kExitRefused), "it was refused: nothing was done"},
-        {"no_entry", kExitNoEntry, "the front end's own entry table", "this front end has no such entry"},
+        {"no_entry", kExitNoEntry, "the names this front end has", "this front end has no such name"},
     };
     return table;
 }

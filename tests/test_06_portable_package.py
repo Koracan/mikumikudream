@@ -6,6 +6,7 @@
 票 21a：删了「git check-ignore -v 的输出里含 build」那一句（判的是那条规则写在哪一段、长什么样）；「产物被忽略」仍由 check-ignore 的退出码与 git status 判。重新立的条件：要判产物落在哪个目录段。"""
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -167,6 +168,12 @@ class TheZipIsByteReproducibleTest(unittest.TestCase):
             self.assertEqual(os.path.getsize(full), entry["size"], entry["path"])
 
 
+#  这条算子的答案里那几格：字节、sha256、尺寸，以及"颜色数"与"不是一整片单色"这两格。
+SHOT_CELLS = re.compile(
+    r"^\((?P<bytes>\d+) bytes, sha256 (?P<sha256>[0-9a-f]{64}), (?P<width>\d+)x(?P<height>\d+); "
+    r".*colors=(?P<colors>\d+) nonblank=(?P<nonblank>true|false)\)$")
+
+
 class TheCleanExtractAcceptanceTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -210,22 +217,39 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
 
 
 
+    #   抓一张窗口图只有一条路：真窗口上的 screenshot 算子。这一臂因此要一个真窗口（离屏那一跑没有窗口层）。
     def test_the_gui_really_renders_a_picture(self):
         shot = os.path.join(self.clean, "shot.png")
         if os.path.exists(shot):
             os.remove(shot)
-        proc = support.run_in(self, [self.gui(), "--screenshot", shot,
-                                     "--screenshot-size", "640x480"], self.clean)
+        script = os.path.join(self.clean, "write-the-window.py")
+        with open(script, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("import mmdm\n"
+                         "answer = mmdm.invoke_operator('screenshot', path=%r)\n"
+                         "for line in answer['log']:\n"
+                         "    print(line)\n" % shot)
+        env = support.purified_env({"QT_QPA_PLATFORM": "windows"})
+        proc = support.run_in(self, [self.gui(), "python", "--script", script], self.clean, env=env)
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, blob)
         self.assertTrue(os.path.isfile(shot), "no picture was produced:\n%s" % blob)
         width, height = png_size(shot)
-        self.assertEqual((width, height), (640, 480),
-                         "the width and height of the PNG must equal the requested size (producing an image is not 'the process did not crash')")
-        self.assertIn("nonblank=true", blob, "a flat single colour does not count as a picture:\n%s" % blob)
-        colors = [int(token.split("=")[1]) for token in blob.split() if token.startswith("colors=")]
-        self.assertTrue(colors and colors[0] > 8,
-                        "too few colours, the picture is basically flat (colors=%r):\n%s" % (colors, blob))
+        said = [row for row in blob.splitlines() if row.startswith("[OK] screenshot: ")]
+        self.assertTrue(said, "the operator reported no picture at all:\n%s" % blob)
+        cells = SHOT_CELLS.search(said[0])
+        self.assertIsNotNone(cells, "the operator's line carries no cells this arm can read: %s" % said[0])
+        found = cells.groupdict()
+        self.assertEqual((width, height), (int(found["width"]), int(found["height"])),
+                         "the size in the PNG header must equal the size the operator reports (producing an"
+                         " image is not 'the process did not crash'): %s" % said[0])
+        self.assertEqual(int(found["bytes"]), os.path.getsize(shot),
+                         "the byte count the operator reports is not the file's: %s" % said[0])
+        self.assertEqual(found["nonblank"], "true",
+                         "a flat single colour does not count as a picture: %s" % said[0])
+        self.assertGreater(int(found["colors"]), 8,
+                           "too few colours, the picture is basically flat: %s" % said[0])
+
+
 
 
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"

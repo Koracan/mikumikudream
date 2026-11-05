@@ -155,7 +155,7 @@ def gui_environment():
     return _ENVIRONMENT
 
 
-PRODUCT_MODES = ("--shot", "--screenshot", "--viewport-dump", "--project-save", "--project-write-motion",
+PRODUCT_MODES = ("--viewport-dump", "--project-save", "--project-write-motion",
                  "--project-write-graph", "--ik-graph-out", "--script", "--op",
                  "--model", "--motion", "--camera")
 SAME_COMMAND = {}
@@ -239,7 +239,7 @@ assert phases["ok"] is True, phases
 assert any("[OK]" in line for line in phases["log"]), phases["log"]
 print("GUI_PY_OK", state["operator"], phases["operator"], len(phases["log"]))
 """)
-        proc = run_gui("--python", script)
+        proc = run_gui("python", "--script", script)
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, "running the script headless has to be rc=0:\n%s" % blob)
         self.assertIn("GUI_PY_OK state phases", blob,
@@ -263,7 +263,7 @@ class GuiShellCounterProofsTest(unittest.TestCase):
 
 mmdm.invoke_operator("no_such_operator_at_all")
 """)
-        proc = run_gui("--python", script)
+        proc = run_gui("python", "--script", script)
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, "invoking a non-existent operator has to exit non-zero:\n%s" % blob)
         self.assertIn("no_such_operator_at_all", blob, "the error has to name that operator:\n%s" % blob)
@@ -272,7 +272,7 @@ mmdm.invoke_operator("no_such_operator_at_all")
 
 mmdm.invoke_operator("state", substeps="4")
 """)
-        proc = run_gui("--python", script)
+        proc = run_gui("python", "--script", script)
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2,
                          "a flag the operator does not declare is a **refusal**: the rc has to be the same code"

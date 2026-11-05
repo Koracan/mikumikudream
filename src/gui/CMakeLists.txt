@@ -10,7 +10,6 @@ set(MMDM_GPU_RENDER_SOURCES
   "${CMAKE_SOURCE_DIR}/src/gpu_render/gpu_frame.cpp"
   "${CMAKE_SOURCE_DIR}/src/gpu_render/offscreen_frame.cpp"
   "${CMAKE_SOURCE_DIR}/src/gpu_render/render_core.cpp"
-  "${CMAKE_SOURCE_DIR}/src/gpu_render/skin_arms.cpp"
   "${CMAKE_SOURCE_DIR}/src/gpu_render/texture_table.cpp"
   "${CMAKE_SOURCE_DIR}/src/gpu_render/viewport_rhi.cpp"
   "${CMAKE_SOURCE_DIR}/src/gpu_render/bone_overlay_layer.cpp"
@@ -62,14 +61,6 @@ target_link_libraries(mmdm_gui PRIVATE Qt6::GuiPrivate)
 
 set(MMDM_GUI_ALL_LIBS mmdm_operators ${MMDM_MODULE_LIBS})
 target_link_libraries(mmdm_gui PRIVATE mmdm_registration ${MMDM_GUI_ALL_LIBS})
-
-#   器械（不进包）：把这一台前台自己的入口表打成机读行，判据读它的 stdout，不读 src/ 下的文本。
-#   它编译的是产品自己那两份声明（entries.cpp / param_groups.cpp），所以它报的就是产品的那一份。
-add_executable(window_entries_report "${CMAKE_SOURCE_DIR}/tests/window_entries_report.cpp"
-  "${CMAKE_CURRENT_SOURCE_DIR}/entries.cpp"
-  "${CMAKE_CURRENT_SOURCE_DIR}/param_groups.cpp")
-mmdm_apply_common_settings(window_entries_report)
-target_link_libraries(window_entries_report PRIVATE Qt6::Core ${MMDM_GUI_ALL_LIBS})
 
 find_package(Python3 COMPONENTS Development REQUIRED)
 target_link_libraries(mmdm_gui PRIVATE Python3::Python)

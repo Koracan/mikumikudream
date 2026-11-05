@@ -6,7 +6,7 @@
 要防的漂移。--exe / $MMDM_EXE 可以点名别的程序，没有静默回退：缺省那个不在 / 起不来就具名拒绝，
 绝不退回命令行那份。
 
-它要的 Qt 环境复用 mise-tasks/gui_screenshot.py 的那一份解析（qt_root() 与 <qt>/bin 进 PATH），
+它要的 Qt 环境复用 tools/verify_qt.py 的那一份解析（qt_root() 与 <qt>/bin 进 PATH），
 这里不写第二份。--api-json 在 QApplication 之前就返回（src/gui/main.cpp 里 main 那一支），
 所以这条命令不起窗口、很便宜。
 
@@ -30,7 +30,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 sys.path.insert(0, HERE)
 
 import api_doc_internal  # noqa: E402 —— 那份文档的渲染与判据（形状只有那一份）
-import gui_screenshot  # noqa: E402 —— Qt 根的那一份解析（这里只借它，不写第二份）
+import verify_qt  # noqa: E402 —— Qt 根的那一份解析（这里只借它，不写第二份）
 import portable_common as common  # noqa: E402 —— 窗口那个程序在构建目录里的名字
 
 ENV_EXE = "MMDM_EXE"
@@ -100,7 +100,7 @@ def read_the_exit(program, qt_bin):
             fail("%s will not start: %s" % (program, exc))
             fail("  it needs its Qt DLLs beside it or on PATH: %s" % os.path.join(qt_bin, "*"))
             fail("  build it with: mise run build (a verified Qt: mise run fetch_qt, then set %s)"
-                 % gui_screenshot.ENV_QT_ROOT)
+                 % verify_qt.ENV_QT_ROOT)
             return None, EXIT_PROGRAM_BROKEN
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -145,11 +145,11 @@ def main(argv):
             fail("  it is the one whose --api-json the document comes from (a window program):"
                  " %s" % common.GUI_BUILD_NAME)
             fail("  build it with: mise run build (a verified Qt: mise run fetch_qt, then set %s)"
-                 % gui_screenshot.ENV_QT_ROOT)
+                 % verify_qt.ENV_QT_ROOT)
             fail("  or name another program with --exe / %s (there is no fallback: a list rendered"
                  " from another front end would be a different list)" % ENV_EXE)
             return EXIT_NO_PROGRAM
-        root, rc = gui_screenshot.qt_root()
+        root, rc = verify_qt.qt_root()
         if root is None:
             return EXIT_NO_QT
         print(INFO_PREFIX + "program=" + program, file=sys.stderr)

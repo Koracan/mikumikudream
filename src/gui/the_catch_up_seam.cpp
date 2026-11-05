@@ -27,9 +27,6 @@ bool MainWindow::attach_the_time_view(bool seek, const session::AppState &state,
     session::TimelineSession &live = host_.session().timeline_session();
     const int initial = state.frame >= 0 ? state.frame : state.start_frame;
     const long long generation = host_.session().session_generation();
-    //   面板手里已经是这一代会话、但不是这一份（探针把自己的会话挂上去了）时不抢：它不是这扇窗口的。
-    if (time_view_->holds_generation(generation) && !time_view_->attached_to(&live, generation))
-        return false;
     //   已经挂在这一份会话上时，"游标跟上"只是移游标：重挂会再走一次 set_range / sync_timer。
     if (!seek && time_view_->attached_to(&live, generation)) {
         time_view_->show_frame(initial);

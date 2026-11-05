@@ -37,7 +37,6 @@ EXTRA_LINKED_EXES = {
     "operator_answer_carries_data_test.exe": "ticket 01's instrument: it owns the operators whose answer carries the data half and drives the registry, the --api-json rendering and the Python exit end to end (it links the two front-end source files and Python, exactly like mmdm.exe). It does not go into the package",
     "python_side_cells_test.exe": "ticket 02's instrument: it links the host's three embedded-CPython source files and Python (exactly like mmdm.exe) and runs real scripts, so tests/test_380_the_python_side_grows_three_cells.py can judge the result cell, the stderr text and the interrupt fact without reading the source. It runs in the test tier only, and it does not go into the package",
     "operators_install_test.exe": "ticket 03's instrument: it installs the registry once (it links the composition root and nothing else of its own) and prints the problem list plus the registry it sees, so tests/test_142_operators_install.py can judge them. It does not go into the package",
-    "window_entries_report.exe": "ticket 08's instrument: it compiles that front end's own two declaration files (entries.cpp / param_groups.cpp) and prints the entry table as machine-readable lines, so tests/test_87_gui_entries.py can reconcile what the program renders against what it declares. It does not go into the package",
     "same_frame_beat_test.exe": "the same-frame beat instrument: it drives the session's own beat (the real-time preview's same-frame continuation) and prints what every beat ran as machine-readable rows, so tests/test_176_the_same_frame_beat.py can judge the fast path without reading the source. It does not go into the package",
     "beat_keeps_its_state_test.exe": "ticket 18's instrument: it drives the session's own three kinds of beat (same-frame beats, frame changes, a candidate pose) and prints what each one rebuilt, skinned and handed over as machine-readable rows, so tests/test_265_the_beat_stops_rebuilding_what_it_could_keep.py can judge the readings without reading the source. It does not go into the package",
     "same_frame_rerun_test.exe": "ticket 21's instrument: it drives the session's own two previews through one beat and one same-frame edit of a host bone and prints the world rebuild reason plus the rewinds it paid as machine-readable rows, so tests/test_351_the_same_frame_rerun_belongs_to_export.py can judge which preview owns the same-frame rerun without reading the source. It does not go into the package",
@@ -47,9 +46,6 @@ EXTRA_LINKED_EXES = {
     "the_door_reports_every_call_test.exe": "the door's instrument: it links the operator API library alone, registers four probe entries of its own (one of them calls another through the door) and hangs temporary listeners on the operator call door, so tests/test_384_the_door_reports_every_call.py can judge that every call (a refused one, an unknown operator, a nested one) is reported with its depth and verdict, and what the scope report says. It does not go into the package",
 }
 
-#   这几个 exe 只在 GUI 那个配置里才有（它们的源码在 src/gui 下，那份 CMakeLists 要求 Qt）：
-#   GUI 关掉时它们不在图里，也就不是"陈旧条目"，与 expected_exe_names 对 mmdm_gui.exe 的处理同一条口径
-GUI_ONLY_LINKED_EXES = ("window_entries_report.exe",)
 
 
 def shipped_exe_names():
@@ -178,8 +174,6 @@ def graph_problems(graph_text, rules_text, expected):
         problems.append("%s, which this configuration should have, has **no** link.exe edge in this graph (is it "
                         "no longer linked?)" % name)
     explained = {os.path.normcase(name) for name in EXTRA_LINKED_EXES}
-    if not gui_build_enabled(BUILD_DIR):
-        explained -= {os.path.normcase(name) for name in GUI_ONLY_LINKED_EXES}
     for name, rule, _flags, _tools in edges:
         if name in expected or name in explained:
             continue
