@@ -53,6 +53,10 @@ base 提交：`0b00159b`（main，工作树干净）。文档已先行（PHILOSO
 - **13 landed**（`7ae29218`）：`ReadingContext::session` 收窄成 `const Session &`，可写那一份只在 `InteractionContext::writable_session`；`flush` 从只读改成带写那一半（机读清单 `readonly=false`）；五条只读算子的记账改走窗口那两格，不再拿会话；编译器证据：只读算子里 `ctx.session.note_what_this_call_did` → `has type 'const Session', but function is not marked const`、`static_cast` 到可写会话 → `casts away qualifiers`。
 - **用户改了一条决定**：`ask_choice` / `ask_path` 改 **Internal**（用户："我想不出用户会想用它们的理由"），`## Operators` 里专门介绍它们的两段连同示例删掉 ⇒ 派 04 的作者在 `.dsh/wt/op04b`（3 核）做，验收门是 `pack` 的文档对账仍绿。
 - **12 / 14 派单**（base `0f86ad22`，各 3 核）：12 没有进程全局的窗口指针（借条上五格能力）、14 声明表少四格（含机读清单那一格，号跟着换）。
+- **15 landed**（`bc0a0b28`）：入口表那 19 个文件删掉，`mmdm_gui` 只剩 `python`，时间视图与镜像三条探针变成 `src/python_scripts/` 下的脚本并进包内清单，`--screenshot` / `viewport_render` / `skin_arms` 与其判据一起走；抓图只剩 `screenshot` 算子一条路。合流时与 04b 在 `tests/window_ledger.py` 撞了一处（新测的计数 vs 你的决定带来的散文），按"数字取新的、散文按决定"解。
+- **14 landed**（`ccb98076`）：`creates_the_session`、`has_session`、`answer_carries_data` 三格删掉（"需要活会话"在本票之前已删）；机读清单 `mmdm.api/22 → /23`，Python 面按答案形状决定要不要解析数据；空工程 `state` 37 → 36 格，唯一差集是 `has_session`。
+- **12 landed**（`892342b6`）：`src/operators/window_side.h` 五格能力（抓图 / 泵一拍 / 跑一段控制台 / 按一个菜单项 / 问一句）由宿主填进借条，`g_the_window` 与 `the_window_of_this_call` 归零；`pixel_of` 挪到带写那一半（投影推世界）。留了一处 `dynamic_cast` 还原点（控件算子要具体控件），已记进债。
+- **十二张票全部 closed**（`issues/*.md` 标 landed 并附 lead 独立复核）；集成快档 `20261105T173620Z-fast-j4` = 1360/0 绿（main `0c7109a0`，含 14 不含 12）；12 合入后 main `39536dd9` 构建绿，控制口驱动真窗口的播放读数：0.8 s 里游标 0 → 26、暂停 28、`playing=false`。
 
 ## 债（收尾前决定：修 / 记进票面 / 留给下一批）
 
