@@ -15,12 +15,12 @@
 三、相机在导出预览里动一下，画面跟着变：真显示窗口上暂停着，中键转一下视角，画面上那一份相机摘要变了、
    装配也真的又装了一次，而世界与游标没动（是相机动了，不是世界走了）。
 四、实时预览里世界照旧按现实时间走：世界那一格与装配那一格同步涨，"跳过的那一拍"在那一整段里一格不涨。
-五、拍子的钟住在窗口手里：那两格（beat_count / schedule_lag_ms）在画面那一侧的读数（flush）里，时间视图
+五、拍子的钟住在宿主手里：那两格（beat_count / schedule_lag_ms）在画面那一侧的读数（flush）里，时间视图
    那一块与活控件那一份都不报它们；开播之后游标由这同一道钟推着走，画面那一帧跟着游标。
 六、窗口藏起来的时候画面照样装配、照样交下去（交接那一格涨），而一帧也没上屏（上传+画那一格不涨）。
 
 判不了什么：没有时间视图的宿主上画面照样有来源 —— 今天每一扇窗口都带着一份时间视图，没有一个宿主能把它
-拿掉，所以那一半由结构说（钟不在时间视图手里，见第五条读数），不由这一条判据说。
+拿掉，所以那一半由结构说（钟不在时间视图手里，也不在这一扇窗口手里，见第五条读数），不由这一条判据说。
 
 读画面的那一条是 flush：这一份读数里"那一批的相机 / 身份 / 摘要"与拍子那几格（交接了几次、尺寸变了几次、
 钟的两个数）都只在它的答案里；活控件那条读数只答控件，它既不取画面也不踢拍，所以它一处都用不上。
@@ -259,7 +259,7 @@ def camera_problems(label, turned, stood_on, world_stood_on):
     return problems
 
 
-def clock_on_the_window_problems(label, picture, widgets):
+def clock_on_the_picture_problems(label, picture, widgets):
     """那两格钟自己的数住在画面那一侧（flush 的答案里），时间视图那一块与活控件那一份都不报它们。"""
     clock = (picture or {}).get("beat_clock")
     if not isinstance(clock, dict):
@@ -269,15 +269,15 @@ def clock_on_the_window_problems(label, picture, widgets):
     for name in ("beat_count", "schedule_lag_ms"):
         value = clock.get(name)
         if not isinstance(value, int) or isinstance(value, bool):
-            problems.append("%s: the clock's own %s cell is %r: the window does not report its own clock"
-                            % (label, name, value))
+            problems.append("%s: the clock's own %s cell is %r: the picture's own reading does not report"
+                            " the clock the host keeps" % (label, name, value))
     if "beat_clock" in (widgets or {}):
         problems.append("%s: the widget reading still carries a beat_clock block: the clock is a cell of the"
                         " picture's own side now, and a second owner is a second source" % label)
     time_view = (widgets or {}).get("time_view") or {}
     for name in ("beat_count", "schedule_lag_ms"):
         if name in time_view:
-            problems.append("%s: the time view still reports %s: the clock lives in the window now, and a reading"
+            problems.append("%s: the time view still reports %s: the clock is the host's, and a reading"
                             " that reports it from the panel is a second owner" % (label, name))
     return problems
 
@@ -340,7 +340,7 @@ def playing_problems(label, stood_on, widgets, picture, state):
     """开播之后：同一道钟推着游标走，而画面那一帧跟着游标。"""
     problems = []
     if state.get("frame") == stood_on:
-        problems.append("%s: the cursor still stands on frame %r after play was pressed: the clock the window holds"
+        problems.append("%s: the cursor still stands on frame %r after play was pressed: the clock the host holds"
                         " never walked it" % (label, state.get("frame")))
     time_view = (widgets or {}).get("time_view") or {}
     if time_view.get("frame") != state.get("frame"):
@@ -414,7 +414,7 @@ def the_walk():
         last_picture = last_flush
         seen["export"] = {"before": before, "after": after, "first": picture_of(first_flush),
                           "last": picture_of(last_flush), "stood_on": STAND_FRAME,
-                          "clock": clock_on_the_window_problems("the visible window", last_picture,
+                          "clock": clock_on_the_picture_problems("the visible window", last_picture,
                                                                 last_widgets)}
 
         turned_widgets = window.flush()
@@ -479,10 +479,10 @@ class ThePictureIsTheOneInHandTest(unittest.TestCase):
         self.assertIn(ASSEMBLY, named, "the red has to name the cell it judged: %s" % named[:900])
         print("[T386] counter-proof arm (every beat assembled): red as it must be -- %s" % named[:900])
 
-    def test_the_clock_is_the_windows_own(self):
+    def test_the_clock_cells_live_on_the_pictures_side(self):
         problems = self.seen["export"]["clock"]
         self.assertEqual(problems, [], "\n".join(problems))
-        print("[T386] the clock's two cells live in the window's own block")
+        print("[T386] the clock's two cells live on the picture's side")
 
 
 class TheCameraReachesTheScreenTest(unittest.TestCase):

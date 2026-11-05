@@ -17,6 +17,7 @@ SessionHost::SessionHost(mmdm::session::HostFacts session_facts)
     : session_(std::move(session_facts)), session_access_(new HostSessionAccess(session_)), port_(new ControlPort()) {
     port_->use_the_session(session_);
     port_->use_the_session_access(*session_access_);
+    beat_.reset(new ResidentBeat(session_, *session_access_));
 }
 
 SessionHost::~SessionHost() = default;
@@ -26,6 +27,18 @@ mmdm::session::AppSession &SessionHost::session() { return session_; }
 ControlPort &SessionHost::port() { return *port_; }
 
 mmdm::SessionAccess &SessionHost::session_access() { return *session_access_; }
+
+void SessionHost::the_beat_arrived() { beat_->the_beat_arrived(); }
+
+void SessionHost::use_the_beat_clock(std::unique_ptr<HostBeatClock> clock) { beat_->use_the_clock(std::move(clock)); }
+
+void SessionHost::the_project_changed() { beat_->the_schedule_starts_again(); }
+
+std::size_t SessionHost::beat_hand_overs() const { return beat_->hand_overs(); }
+
+int SessionHost::beat_count() const { return beat_->beat_count(); }
+
+int SessionHost::schedule_lag_ms() const { return beat_->schedule_lag_ms(); }
 
 mmdm::session::OffscreenSession *SessionHost::offscreen() {
     if (!offscreen_)
@@ -41,9 +54,16 @@ std::string SessionHost::let_go_of_the_offscreen_session() {
     return line;
 }
 
-void SessionHost::attach_the_view(HostView &view) {
-    session_access_->attach_the_view(&view);
+void SessionHost::attach_the_view(HostView *view) {
+    session_access_->attach_the_view(view);
     port_->attach_the_view(view);
+}
+
+void SessionHost::forget_the_view(HostView *view) {
+    if (session_access_->the_view() != view)
+        return;
+    beat_->use_the_clock(nullptr);
+    attach_the_view(nullptr);
 }
 
 void SessionHost::the_canvas_is(int width, int height) { session_access_->the_canvas_is(width, height); }

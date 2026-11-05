@@ -1,9 +1,11 @@
 #pragma once
 
+#include "control/resident_beat.h"
 #include "operators/registry.h"
 #include "session/app_session.h"
 #include "session/offscreen_session.h"
 
+#include <cstddef>
 #include <memory>
 #include <string>
 #include <type_traits>
@@ -29,7 +31,14 @@ class HostView {
     virtual void ask_path(const std::string &kind, mmdm::UiAskAnswer *answer) = 0;
 
     //  这一条请求要画的那一对像素：有窗口的宿主问窗口，没有窗口的宿主交给 HostSessionAccess 那块画布。
-    virtual mmdm::ViewportSite the_viewport_site() = 0;
+    virtual mmdm::ViewportSite the_viewport_site() const = 0;
+
+    //  播放那一半：这一拍把游标带到下一格（时间视图那一半）；推不推世界由这一跑的那一份预览说。
+    virtual void the_playback_walks_a_beat() = 0;
+    //  一拍到手的那一批：装配与交接在宿主那一侧已经做完，窗口只是把它交给自己那块视口。
+    virtual void take_the_batch(const session::ViewportScene &batch, const cpu_render::DisplayOptions &display) = 0;
+    //  这一拍整拍跳过（装配与交接都没有发生）：交下去的只有显示开关。
+    virtual void the_beat_was_skipped(const cpu_render::DisplayOptions &display) = 0;
 };
 
 class QueueDrainer {
@@ -52,9 +61,21 @@ class SessionHost {
     mmdm::session::AppSession &session();
     ControlPort &port();
     mmdm::SessionAccess &session_access();
-    void attach_the_view(HostView &view);
+    void attach_the_view(HostView *view);
+    //  这一扇窗口走了：宿主把那一份视口与它那一口钟一起还回来（宿主比窗口活得久）。
+    void forget_the_view(HostView *view);
     //  这一台宿主的画布：它装配出来的那一张图就是这一对像素。
     void the_canvas_is(int width, int height);
+
+    //  常驻拍是宿主的钟：推世界、装配、交接都发生在这里，窗口只收那一批。
+    void the_beat_arrived();
+    //  这一跑的事件循环给的那一口钟：多久之后要这一拍由宿主的日程说。
+    void use_the_beat_clock(std::unique_ptr<HostBeatClock> clock);
+    //  换了一份工程：日程与画面一起作废，从现在重新锚定。
+    void the_project_changed();
+    std::size_t beat_hand_overs() const;
+    int beat_count() const;
+    int schedule_lag_ms() const;
 
     //   离屏那几张图要的设备、目标与核心：这一台宿主持有它们（渲染器表是函数表，挂不住状态），
     //   第一次有人要时才建，之后按"设备 + 尺寸"判复用。
@@ -74,6 +95,7 @@ class SessionHost {
     mmdm::session::AppSession session_;
     std::unique_ptr<HostSessionAccess> session_access_;
     std::unique_ptr<ControlPort> port_;
+    std::unique_ptr<ResidentBeat> beat_;
     std::unique_ptr<mmdm::session::OffscreenSession> offscreen_;
 };
 
@@ -84,6 +106,6 @@ static_assert(!std::is_move_constructible<SessionHost>::value,
 static_assert(!std::is_copy_assignable<SessionHost>::value,
               "a host cannot be assigned: at most one per process, so a copy would be a second one");
 static_assert(!std::is_move_assignable<SessionHost>::value,
-              "a host cannot be assigned: moving it would leave a second object behind");
+              "a host cannot be assigned: at most one per process, so a copy would be a second one");
 
 }

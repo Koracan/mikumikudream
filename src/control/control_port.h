@@ -27,7 +27,7 @@ class ControlPort final : public QueueDrainer {
 
     void use_the_session_access(mmdm::SessionAccess &access);
 
-    void attach_the_view(HostView &view);
+    void attach_the_view(HostView *view);
 
     PortWireStart start_the_wire(int wanted_port);
     void stop();
