@@ -657,7 +657,7 @@ OperatorResult the_capability_table(const Params &params, ReadingContext &ctx) {
 
 Operator make_the_reading(const char *name, const char *summary, std::vector<OperatorParam> params,
                           std::function<OperatorResult(const Params &, ReadingContext &)> answer) {
-    Operator op{name, {/*answer_carries_data=*/true, OperatorVisibility::Internal}};
+    Operator op{name, {AnswerShape::Text, OperatorVisibility::Internal}};
     op.summary = summary;
     op.params = std::move(params);
     op.set_reads(std::move(answer));

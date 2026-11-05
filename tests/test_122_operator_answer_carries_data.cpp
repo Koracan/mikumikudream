@@ -23,8 +23,8 @@ void check(bool ok, const std::string& what) {
 
 const char kProbeData[] = "{\"probe\": \"answer_probe\", \"nested\": {\"n\": 7, \"flag\": true}}";
 
-mmdm::Operator make_instrument(const char* name, bool declares, const std::string& data) {
-    mmdm::Operator op{name, {declares, mmdm::OperatorVisibility::Visible}};
+mmdm::Operator make_instrument(const char* name, mmdm::AnswerShape shape, const std::string& data) {
+    mmdm::Operator op{name, {shape, mmdm::OperatorVisibility::Visible}};
     op.summary = "acceptance instrument: the answer's data half, driven by its own criterion";
     op.set_reads([name, data](const mmdm::Params&, mmdm::ReadingContext&) -> mmdm::OperatorResult {
         mmdm::OperatorResult result;
@@ -41,7 +41,7 @@ std::string declared_table() {
         const mmdm::Operator* op = mmdm::Registry::instance().find(name);
         if (op == nullptr) continue;
         if (!out.empty()) out += " ";
-        out += name + "=" + (op->declaration.answer_carries_data ? "1" : "0");
+        out += name + "=" + (op->declaration.answer_carries_data() ? "1" : "0");
     }
     return out;
 }
@@ -81,16 +81,18 @@ const char kScript[] =
 
 int main() {
     mmdm::install_the_operators_or_stop();
-    check(mmdm::add_operator(make_instrument("answer_probe", true, kProbeData)) &&
-              mmdm::add_operator(make_instrument("answer_probe_bad", true, "not one JSON object at all")) &&
-              mmdm::add_operator(make_instrument("answer_probe_undeclared", false, kProbeData)) &&
-              mmdm::add_operator(make_instrument("answer_probe_plain", false, "")),
+    check(mmdm::add_operator(make_instrument("answer_probe", mmdm::AnswerShape::Text, kProbeData)) &&
+              mmdm::add_operator(
+                  make_instrument("answer_probe_bad", mmdm::AnswerShape::Text, "not one JSON object at all")) &&
+              mmdm::add_operator(
+                  make_instrument("answer_probe_undeclared", mmdm::AnswerShape::None, kProbeData)) &&
+              mmdm::add_operator(make_instrument("answer_probe_plain", mmdm::AnswerShape::None, "")),
           "decl: this criterion's own entries are in the registry now");
     const mmdm::Operator* declaring = mmdm::Registry::instance().find("answer_probe");
     const mmdm::Operator* plain = mmdm::Registry::instance().find("answer_probe_undeclared");
-    check(declaring != nullptr && declaring->declaration.answer_carries_data,
+    check(declaring != nullptr && declaring->declaration.answer_carries_data(),
           "decl: the entry whose answer carries data declares it on the operator itself");
-    check(plain != nullptr && !plain->declaration.answer_carries_data,
+    check(plain != nullptr && !plain->declaration.answer_carries_data(),
           "decl: an entry that does not declare the data half never hands it out");
 
     mmdm_test::NoSessionAccess access;

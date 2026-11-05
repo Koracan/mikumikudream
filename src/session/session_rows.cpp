@@ -62,12 +62,12 @@ OperatorResult the_refusal(const std::string &why) {
 OperatorResult run_state(ReadingContext &ticket, const Params &, const std::string &surface) {
     AppSession &session = the_session(ticket);
     const SessionDecl *row = find_session_decl("state");
-    AppOutcome outcome;
-    outcome.ok = true;
-    outcome.status = "ok";
-    outcome.command = "state";
-    outcome.message = std::string("state") + ": " + (row != nullptr ? row->doc : std::string());
-    return the_answer(session, "state", outcome, surface);
+    OperatorResult result;
+    result.ok = true;
+    result.log.assign(1, mmdm::log_line(LogLevel::Ok, mmdm::one_line(std::string("state") + ": " +
+                                                                     (row != nullptr ? row->doc : std::string()))));
+    result.answer = state_answer(session, surface);
+    return result;
 }
 
 OperatorResult run_log(ReadingContext &ticket, const Params &params, const std::string &surface) {

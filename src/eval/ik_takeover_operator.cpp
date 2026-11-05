@@ -225,7 +225,7 @@ OperatorResult run_ik_takeover_invoke(const Params &params, InteractionContext &
 }
 
 Operator make_ik_takeover_operator() {
-    Operator op{"ik_takeover", {false, OperatorVisibility::Visible}};
+    Operator op{"ik_takeover", {AnswerShape::None, OperatorVisibility::Visible}};
     op.summary =
         "make sure the graph's controllers carry their own key on the frames you name (that key IS 'this frame is IK driven')";
     op.params = {

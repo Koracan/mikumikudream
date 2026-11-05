@@ -21,7 +21,7 @@ mmdm::OperatorResult this_run_was_asked_to_stop() {
 //  与这一次执行在同一条线程上、同一个时刻，判据不必去等一个墙钟。
 
 mmdm::Operator the_interrupt_instrument() {
-    mmdm::Operator op{kInterruptOperator, {false, mmdm::OperatorVisibility::Internal}};
+    mmdm::Operator op{kInterruptOperator, {mmdm::AnswerShape::None, mmdm::OperatorVisibility::Internal}};
     op.summary = "acceptance instrument: asks the host to interrupt the run that calls it";
     op.set_reads([](const mmdm::Params &, mmdm::ReadingContext &) -> mmdm::OperatorResult {
         mmdm::interrupt_running_script();

@@ -183,7 +183,7 @@ void finish(Scene &scene, const Answer &call, long long runs_before) {
 }
 
 mmdm::Operator probe_once() {
-    mmdm::Operator op{"door_probe_once", {false, mmdm::OperatorVisibility::Visible}};
+    mmdm::Operator op{"door_probe_once", {mmdm::AnswerShape::None, mmdm::OperatorVisibility::Visible}};
     op.summary = "acceptance instrument: one implementation, counted";
     op.set_reads([](const mmdm::Params &, mmdm::ReadingContext &) -> mmdm::OperatorResult {
         g_runs++;
@@ -195,7 +195,7 @@ mmdm::Operator probe_once() {
 }
 
 mmdm::Operator probe_inner() {
-    mmdm::Operator op{"door_probe_inner", {false, mmdm::OperatorVisibility::Visible}};
+    mmdm::Operator op{"door_probe_inner", {mmdm::AnswerShape::None, mmdm::OperatorVisibility::Visible}};
     op.summary = "acceptance instrument: the operator an implementation calls through the door";
     op.set_reads([](const mmdm::Params &, mmdm::ReadingContext &) -> mmdm::OperatorResult {
         g_runs++;
@@ -208,7 +208,7 @@ mmdm::Operator probe_inner() {
 
 //  一条实现里再调算子：这是嵌套那一条路，深度要长一层。
 mmdm::Operator probe_outer() {
-    mmdm::Operator op{"door_probe_outer", {false, mmdm::OperatorVisibility::Visible}};
+    mmdm::Operator op{"door_probe_outer", {mmdm::AnswerShape::None, mmdm::OperatorVisibility::Visible}};
     op.summary = "acceptance instrument: an implementation that calls another operator through the door";
     op.set_does([](const mmdm::Params &, mmdm::InteractionContext &context) -> mmdm::OperatorResult {
         g_runs++;
@@ -227,7 +227,7 @@ mmdm::Operator probe_outer() {
 
 //  一条改会话的算子：作用域收尾那一格要说出这一段里有人写过会话。
 mmdm::Operator probe_written() {
-    mmdm::Operator op{"door_probe_written", {false, mmdm::OperatorVisibility::Visible}};
+    mmdm::Operator op{"door_probe_written", {mmdm::AnswerShape::None, mmdm::OperatorVisibility::Visible}};
     op.summary = "acceptance instrument: an answer that says this call wrote the session";
     op.set_does([](const mmdm::Params &, mmdm::InteractionContext &) -> mmdm::OperatorResult {
         g_runs++;

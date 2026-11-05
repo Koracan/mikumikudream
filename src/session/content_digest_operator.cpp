@@ -148,7 +148,7 @@ OperatorResult run_content_digest_invoke(const Params &params, ReadingContext &c
 }
 
 Operator make_content_digest_operator() {
-    Operator op{kContentDigestOperatorName, {false, OperatorVisibility::Visible}};
+    Operator op{kContentDigestOperatorName, {AnswerShape::None, OperatorVisibility::Visible}};
     op.summary = "compute the content digest (sha256, 64 hex digits) of the bytes of one scope of this session;"
                  " the only place in this repository that computes a content digest on request";
     op.params = {
