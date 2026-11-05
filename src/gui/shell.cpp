@@ -369,10 +369,12 @@ MainWindow::MainWindow(QWidget *parent)
         params["mode"] = select_mode_name(mode);
         run_the_session_operator("select_row", params, std::string("mmdm_structure_tree"));
     });
-    //   右键菜单那两项读的仍是既有的事：哪几项由那一行的身份决定，选中之后走的就是菜单栏 / 算子那两条路。
+    //   右键菜单那两项读的仍是既有的事：哪几项由鼠标下那一行的身份与状态答案决定，选中之后走的就是菜单栏 / 算子那两条路。
     structure_->set_the_row_menu(
-        [this](const std::string &identity) { return the_menu_of_the_row(session_, identity); },
-        [this](const std::string &name, const std::string &identity) { run_the_row_menu_item(*this, name, identity); });
+        [this](const std::string &identity) { return the_menu_of_the_row(session_.state(), identity); },
+        [this](const std::string &name, const std::string &identity) {
+            run_the_row_menu_item(*this, session_.state(), name, identity);
+        });
 
     build_the_properties_dock();
 
@@ -546,6 +548,8 @@ void MainWindow::retranslate_ui() {
         structure_tree_->setHeaderLabels({i18n::tr("structure.column.object"), i18n::tr("structure.column.kind"),
                                           i18n::tr("structure.column.keys")});
     }
+    if (structure_ != nullptr)
+        structure_->retranslate();
     if (status_language_ != nullptr)
         status_language_->setText(language_status_text());
     if (time_view_ != nullptr)
@@ -1270,8 +1274,10 @@ void MainWindow::apply_view_flags(const session::AppViewFlags &flags) {
 void MainWindow::refresh_panels() {
     if (properties_ != nullptr)
         properties_->refresh(session_);
-    if (structure_ != nullptr)
-        structure_->refresh(session_);
+    if (structure_ != nullptr) {
+        structure_->refresh(session::row_model_answer(session_),
+                            session::state_answer(session_, StructureView::tree_object_name()));
+    }
     if (time_view_ != nullptr)
         time_view_->refresh(session_);
 }

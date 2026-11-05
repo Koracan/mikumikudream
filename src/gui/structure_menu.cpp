@@ -5,7 +5,7 @@
 #include "gui/session_executor.h"
 #include "gui/shell.h"
 #include "io/json_writer.h"
-#include "session/app_session.h"
+#include "session/app_state.h"
 #include "session/row_model.h"
 
 #include <QtCore/QString>
@@ -21,8 +21,7 @@ namespace {
 const char *const kAttachActionName = "mmdm_action_view_attach";
 const char *const kDeleteModelName = "delete_model";
 
-std::string the_model_at(session::AppSession &session, int index) {
-    const session::AppState state = session.state();
+std::string the_model_at(const session::AppState &state, int index) {
     if (index < 0 || static_cast<std::size_t>(index) >= state.model_order.size())
         return std::string();
     return state.model_order[static_cast<std::size_t>(index)];
@@ -63,12 +62,12 @@ std::string the_row_menu_names(const RowMenu &menu) {
 
 }
 
-std::vector<RowMenuItem> the_menu_of_the_row(session::AppSession &session, const std::string &identity) {
+std::vector<RowMenuItem> the_menu_of_the_row(const session::AppState &state, const std::string &identity) {
     session::RowIdentity row;
     if (!session::parse_row_identity(identity, &row))
         return {};
     if (row.kind == session::RowKind::Model) {
-        if (the_model_at(session, row.model).empty())
+        if (the_model_at(state, row.model).empty())
             return {};
         return {
             RowMenuItem{kDeleteModelName, i18n::tr("structure.menu.delete_model").toStdString(), true, false, false}};
@@ -78,19 +77,19 @@ std::vector<RowMenuItem> the_menu_of_the_row(session::AppSession &session, const
     const session::AppAction *action = session::find_app_action(kAttachActionName);
     if (action == nullptr)
         return {};
-    const session::AppState state = session.state();
     return {RowMenuItem{action->name, i18n::action_label(action->name).toStdString(), the_row_can_act(state, *action),
-                        the_row_is_checkable(*action), the_row_is_checked(session, *action)}};
+                        the_row_is_checkable(*action), state.view_attached}};
 }
 
-void run_the_row_menu_item(MainWindow &window, const std::string &name, const std::string &identity) {
+void run_the_row_menu_item(MainWindow &window, const session::AppState &state, const std::string &name,
+                           const std::string &identity) {
     if (session::find_app_action(name) != nullptr) {
         window.run_named_action(QString::fromUtf8(name.c_str()));
         return;
     }
     session::RowIdentity row;
     if (name == kDeleteModelName && session::parse_row_identity(identity, &row)) {
-        const std::string model = the_model_at(window.session(), row.model);
+        const std::string model = the_model_at(state, row.model);
         if (!model.empty()) {
             mmdm::Params params;
             params["model"] = model;
@@ -98,9 +97,9 @@ void run_the_row_menu_item(MainWindow &window, const std::string &name, const st
             return;
         }
     }
-    window.land_the_inner_answer(window.session().note_refusal(
-        name, "mmdm_structure_tree",
-        "the structure view's menu item '" + name + "' has nothing to act on for the row '" + identity + "'"));
+    window.land_the_refusal(name, "mmdm_structure_tree",
+                            "the structure view's menu item '" + name + "' has nothing to act on for the row '" +
+                                identity + "'");
 }
 
 std::string the_structure_menu_refusal(const std::string &name, const Params &values) {
@@ -139,25 +138,25 @@ OperatorResult run_the_structure_menu(MainWindow &window, const Params &values, 
     if (view == nullptr) {
         window.remember_the_row_menu(RowMenu{});
         return the_refusal(window,
-                           window.session().note_refusal("structure_menu", "mmdm_structure_tree",
-                                                         "structure menu '" + text +
-                                                             "': this window has no structure view widget"
-                                                             " (mmdm_structure_tree is gone from the skeleton)"
-                                                             " - there is no row to right-click"),
+                           window.land_the_refusal("structure_menu", "mmdm_structure_tree",
+                                                   "structure menu '" + text +
+                                                       "': this window has no structure view widget"
+                                                       " (mmdm_structure_tree is gone from the skeleton)"
+                                                       " - there is no row to right-click"),
                            name);
     }
     RowMenu menu = view->open_the_menu(text, item);
     window.remember_the_row_menu(menu);
     if (!menu.found) {
-        const StructureView::LiveReading reading = view->live_reading(window.session());
+        const StructureView::LiveReading reading = view->live_reading();
         return the_refusal(window,
-                           window.session().note_refusal("structure_menu", "mmdm_structure_tree",
-                                                         "structure row '" + text +
-                                                             "' does NOT exist in the live structure view (it holds " +
-                                                             std::to_string(reading.rows) +
-                                                             " row(s); a row is addressed by identity, not by"
-                                                             " position) - the menu of a row has to land on the row"
-                                                             " that really is there"),
+                           window.land_the_refusal("structure_menu", "mmdm_structure_tree",
+                                                   "structure row '" + text +
+                                                       "' does NOT exist in the live structure view (it holds " +
+                                                       std::to_string(reading.rows) +
+                                                       " row(s); a row is addressed by identity, not by"
+                                                       " position) - the menu of a row has to land on the row"
+                                                       " that really is there"),
                            name);
     }
     if (item < 0) {
@@ -171,16 +170,16 @@ OperatorResult run_the_structure_menu(MainWindow &window, const Params &values, 
                                                        " button still landed that row: the widget's own"
                                                        " default, not this menu)"))));
         out.data_json = the_row_menu_json(surface, menu);
-        window.session().note_what_this_call_did(name, out);
+        window.note_what_this_call_did(name, out);
         return out;
     }
     if (!menu.opened) {
         return the_refusal(window,
-                           window.session().note_refusal("structure_menu", "mmdm_structure_tree",
-                                                         "the row '" + text +
-                                                             "' opens no menu (it has no applicable item), so there"
-                                                             " is no item " +
-                                                             std::to_string(item) + " to choose; nothing was done"),
+                           window.land_the_refusal("structure_menu", "mmdm_structure_tree",
+                                                   "the row '" + text +
+                                                       "' opens no menu (it has no applicable item), so there"
+                                                       " is no item " +
+                                                       std::to_string(item) + " to choose; nothing was done"),
                            name);
     }
     if (menu.chosen != item) {
@@ -190,8 +189,7 @@ OperatorResult run_the_structure_menu(MainWindow &window, const Params &values, 
                       std::to_string(menu.items.size()) + " item(s): " + the_row_menu_names(menu) + ")"
                 : "item " + std::to_string(item) + " of the row '" + text + "' is disabled (its landing is not there)";
         return the_refusal(
-            window, window.session().note_refusal("structure_menu", "mmdm_structure_tree", why + "; nothing was done"),
-            name);
+            window, window.land_the_refusal("structure_menu", "mmdm_structure_tree", why + "; nothing was done"), name);
     }
     menu.landed = window.the_answer_in_hand().command;
     window.remember_the_row_menu(menu);

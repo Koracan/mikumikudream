@@ -739,7 +739,7 @@ OperatorResult run_the_structure_row(MainWindow &window, const Params &values, c
     session::AppSession &session = window.session();
     switch (view->activate(text, mode)) {
     case StructureView::Activation::Unknown: {
-        const StructureView::LiveReading reading = view->live_reading(session);
+        const StructureView::LiveReading reading = view->live_reading();
         return the_refusal(window,
                            session.note_refusal("structure_row", "mmdm_structure_tree",
                                                 "structure row '" + text +
@@ -750,7 +750,7 @@ OperatorResult run_the_structure_row(MainWindow &window, const Params &values, c
                            name);
     }
     case StructureView::Activation::Folded: {
-        const StructureView::LiveReading reading = view->live_reading(session);
+        const StructureView::LiveReading reading = view->live_reading();
         out.ok = true;
         out.log.assign(1,
                        log_line(LogLevel::Ok, name + ": the row '" + text +

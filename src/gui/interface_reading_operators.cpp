@@ -410,7 +410,6 @@ OperatorResult the_catch_up(const Params &params, ReadingContext &ctx) {
 OperatorResult the_structure_view(const Params &params, ReadingContext &ctx) {
     (void)params;
     MainWindow *window = the_shell_of(ctx);
-    session::AppSession &session = the_session_of(ctx);
     if (window == nullptr) {
         return the_refusal(ctx.surface, missing_window_reason(kStructureViewOperatorName));
     }
@@ -421,7 +420,7 @@ OperatorResult the_structure_view(const Params &params, ReadingContext &ctx) {
                                             " (mmdm_structure_tree is gone from the skeleton), so there are no rows"
                                             " to read; nothing was read");
     }
-    const StructureView::LiveReading reading = view->live_reading(session);
+    const StructureView::LiveReading reading = view->live_reading();
     OperatorResult out;
     out.ok = true;
     out.data_json = structure_reading_json(ctx.surface, reading);

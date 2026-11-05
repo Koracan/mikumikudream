@@ -421,7 +421,7 @@ void print_structure_evidence(mmdm::gui::MainWindow &window, std::size_t index) 
     mmdm::gui::StructureView *view = window.structure();
     mmdm::gui::StructureView::LiveReading reading;
     if (view != nullptr)
-        reading = view->live_reading(window.session());
+        reading = view->live_reading();
     std::printf("[STRUCTURE] window op %zu rows=%zu row_model_rows=%zu identities_match=%d has_selection=%d "
                 "selected_identity='%s' session_identity='%s' selection_matches=%d\n",
                 index, reading.rows, reading.row_model_rows, reading.identities_match_the_row_model ? 1 : 0,
