@@ -17,20 +17,7 @@ namespace gui {
 class MainWindow;
 class WindowSessionAccess;
 
-struct BuiltinScriptDecl {
-    std::string name;
-    OperatorVisibility visibility = OperatorVisibility::Visible;
-    std::string doc;
-    std::string source;
-};
-
-extern const char *const kSaveProjectScriptName;
-extern const char *const kAddModelScriptName;
-
-const std::vector<BuiltinScriptDecl> &builtin_scripts();
-const BuiltinScriptDecl *find_builtin_script(const std::string &name);
-
-mmdm::ScriptReport run_builtin_script(const std::string &name, WindowSessionAccess &binding);
+mmdm::ScriptReport run_builtin_script(const std::string &file_under_the_data_root, WindowSessionAccess &binding);
 
 session::AppOutcome run_menu_action(session::AppSession &session, WindowSessionAccess &binding,
                                     const session::AppAction &row);

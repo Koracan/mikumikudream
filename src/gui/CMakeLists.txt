@@ -39,6 +39,19 @@ add_custom_command(
 add_custom_target(mmdm_gui_i18n_catalog ALL DEPENDS "${MMDM_I18N_CATALOG_DEPLOYED}")
 add_dependencies(mmdm_gui mmdm_gui_i18n_catalog)
 
+#  菜单行按数据根下的相对路径指向一个脚本，而开发版的数据根就是 exe 所在目录：与 i18n 那份一样，
+#  整份目录摆到 exe 旁边（目录里可以有不落在菜单上的模块，所以搬的是目录，不是一张名单）。
+set(MMDM_PYTHON_SCRIPTS_SOURCE "${CMAKE_SOURCE_DIR}/src/python_scripts")
+if(CMAKE_RUNTIME_OUTPUT_DIRECTORY)
+  set(MMDM_PYTHON_SCRIPTS_DEPLOYED "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/python_scripts")
+else()
+  set(MMDM_PYTHON_SCRIPTS_DEPLOYED "${CMAKE_BINARY_DIR}/python_scripts")
+endif()
+add_custom_target(mmdm_gui_python_scripts ALL
+  COMMAND ${CMAKE_COMMAND} -E copy_directory "${MMDM_PYTHON_SCRIPTS_SOURCE}" "${MMDM_PYTHON_SCRIPTS_DEPLOYED}"
+  COMMENT "copy src/python_scripts next to mmdm_gui.exe")
+add_dependencies(mmdm_gui mmdm_gui_python_scripts)
+
 target_link_libraries(mmdm_gui PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets)
 
 if(NOT TARGET Qt6::GuiPrivate)

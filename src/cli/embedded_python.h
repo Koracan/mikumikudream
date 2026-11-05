@@ -135,9 +135,13 @@ class ScriptInterpreter {
     ScriptReport run(const std::string &code);
     //  一条请求一份新的命名空间：上一次的名字一个都不留（run 会攒着它们，那是旧答案要用的一格）。
     ScriptReport run_fresh(const std::string &code);
+    //  一个脚本文件：每一次一份新的命名空间，traceback 指得到盘上这一份文件（文件名与行号）。
+    ScriptReport run_file(const std::string &path);
     long long executions() const { return executions_; }
 
   private:
+    ScriptReport run_source(const std::string &code, const std::string &filename, bool program);
+
     std::unique_ptr<PythonHost> host_;
     PyObject *globals_ = nullptr;
     long long executions_ = 0;
