@@ -2,10 +2,9 @@
 
 #include "gui/i18n.h"
 #include "io/json_writer.h"
-#include "session/app_session.h"
+#include "session/app_state.h"
 #include "session/phase_ledger.h"
 #include "session/row_model.h"
-#include "session/timeline.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QElapsedTimer>
@@ -197,7 +196,6 @@ void StructureTree::close_the_menu() {
 
 std::vector<RowMenuItem> StructureTree::show_the_menu(const std::string &identity, const QPoint &at) {
     close_the_menu();
-    menu_row_ = identity;
     if (!menu_items_)
         return {};
     const std::vector<RowMenuItem> asked = menu_items_(identity);
@@ -211,9 +209,10 @@ std::vector<RowMenuItem> StructureTree::show_the_menu(const std::string &identit
         action->setChecked(item.checked);
         action->setEnabled(item.enabled);
         const std::string name = item.name;
-        QObject::connect(action, &QAction::triggered, this, [this, name]() {
+        //   这一项只作用于问出它来的那一行：行身份随这一项走，界面上不再另记"选中的是哪一行"。
+        QObject::connect(action, &QAction::triggered, this, [this, name, identity]() {
             if (menu_chosen_)
-                menu_chosen_(name, menu_row_);
+                menu_chosen_(name, identity);
         });
     }
     std::vector<RowMenuItem> held;
@@ -362,69 +361,91 @@ QTreeWidgetItem *StructureView::item_of(const std::string &identity) const {
     return nullptr;
 }
 
-void StructureView::refresh(session::AppSession &session) {
+void StructureView::refresh(const OperatorAnswer &rows_answer, const OperatorAnswer &state_answer) {
     if (tree_ == nullptr)
         return;
-    //  这一份与时间视图那一份是同一个键下的同一格：两块视图谁先问谁问，拼的还是那一份。
-    const session::RowModel &model = session.the_row_model();
-    std::vector<QTreeWidgetItem *> items = all_items();
-    bool same = items.size() == model.rows.size();
-    for (std::size_t index = 0; same && index < items.size(); ++index)
-        same = identity_of(items[index]) == model.rows[index].identity.text();
+    const session::RowModel *rows = rows_answer.row_model();
+    const session::AppState *state = state_answer.state();
+    //   形状对不上就是没有答案可读（口那一侧已经按名拒绝过），这个控件手里不留半份。
+    if (rows == nullptr || state == nullptr)
+        return;
+    //   手里这一份是不是此刻这一份：答案自己那一格说得出（读一次不动，会话改一次长一格），控件因此
+    //   没有第二个"该刷了"的标志；版本没换过，行与那几行文字就还是上一次写上去的那一份。
+    const bool moved = the_state_.state() == nullptr || the_state_.state()->changes != state->changes;
+    the_rows_ = rows_answer;
+    the_state_ = state_answer;
     const bool previous = updating_;
     updating_ = true;
-    if (same) {
-        //   同一份行模型（身份与顺序都没变）就只是把这一刻的读数写回那几个格子：一次选择不该把树拆了重搭
-        //   （那会把信号里还在用的那一项删掉）。
-        for (std::size_t index = 0; index < items.size(); ++index) {
-            const session::Row &row = model.rows[index];
-            const QString name = QString::fromStdString(row.name);
-            items[index]->setText(0, name);
-            items[index]->setToolTip(0, name);
-            items[index]->setText(1, kind_label(row));
-            items[index]->setText(2, QString::number(static_cast<qulonglong>(row.key_frames.size())));
+    if (moved) {
+        std::vector<QTreeWidgetItem *> items = all_items();
+        bool same = items.size() == rows->rows.size();
+        for (std::size_t index = 0; same && index < items.size(); ++index)
+            same = identity_of(items[index]) == rows->rows[index].identity.text();
+        if (same) {
+            //   同一份行模型（身份与顺序都没变）就只是把这一份答案的文字写回那几个格子：一次选择不该把树拆了重搭
+            //   （那会把信号里还在用的那一项删掉）。
+            write_the_row_texts(*rows);
+        } else {
+            std::vector<std::string> folded;
+            for (QTreeWidgetItem *item : items) {
+                if (item->childCount() > 0 && !item->isExpanded())
+                    folded.push_back(identity_of(item));
+            }
+            tree_->clear();
+            QHash<QString, QTreeWidgetItem *> by_identity;
+            for (const session::Row &row : rows->rows) {
+                const QString identity = QString::fromStdString(row.identity.text());
+                QTreeWidgetItem *parent_item =
+                    row.parent.empty() ? nullptr : by_identity.value(QString::fromStdString(row.parent), nullptr);
+                QTreeWidgetItem *item =
+                    parent_item != nullptr ? new QTreeWidgetItem(parent_item) : new QTreeWidgetItem(tree_);
+                const QString name = QString::fromStdString(row.name);
+                item->setText(0, name);
+                item->setToolTip(0, name);
+                item->setText(1, kind_label(row));
+                item->setText(2, QString::number(static_cast<qulonglong>(row.key_frames.size())));
+                item->setData(0, kIdentityRole, identity);
+                item->setData(0, kKindRole, QString::fromUtf8(row_kind_name(row.identity.kind)));
+                by_identity.insert(identity, item);
+            }
+            for (QTreeWidgetItem *item : all_items())
+                item->setExpanded(true);
+            for (const std::string &identity : folded) {
+                if (QTreeWidgetItem *item = item_of(identity))
+                    item->setExpanded(false);
+            }
         }
-        sync_selection(session);
-        updating_ = previous;
-        return;
     }
-    std::vector<std::string> folded;
-    for (QTreeWidgetItem *item : items) {
-        if (item->childCount() > 0 && !item->isExpanded())
-            folded.push_back(identity_of(item));
-    }
-    tree_->clear();
-    QHash<QString, QTreeWidgetItem *> by_identity;
-    for (const session::Row &row : model.rows) {
-        const QString identity = QString::fromStdString(row.identity.text());
-        QTreeWidgetItem *parent_item =
-            row.parent.empty() ? nullptr : by_identity.value(QString::fromStdString(row.parent), nullptr);
-        QTreeWidgetItem *item = parent_item != nullptr ? new QTreeWidgetItem(parent_item) : new QTreeWidgetItem(tree_);
-        const QString name = QString::fromStdString(row.name);
-        item->setText(0, name);
-        item->setToolTip(0, name);
-        item->setText(1, kind_label(row));
-        item->setText(2, QString::number(static_cast<qulonglong>(row.key_frames.size())));
-        item->setData(0, kIdentityRole, identity);
-        item->setData(0, kKindRole, QString::fromUtf8(row_kind_name(row.identity.kind)));
-        by_identity.insert(identity, item);
-    }
-    for (QTreeWidgetItem *item : all_items())
-        item->setExpanded(true);
-    for (const std::string &identity : folded) {
-        if (QTreeWidgetItem *item = item_of(identity))
-            item->setExpanded(false);
-    }
-    sync_selection(session);
+    //   当前行每一趟都落回手里这一份答案说的那一行：控件自己的当前行会被右键与方向键挪走，而会话那一格
+    //   没有动过（那一下没有开一次调用），不落回来这条视图就与答案说的不是同一行了。
+    sync_the_selection();
     updating_ = previous;
 }
 
-void StructureView::sync_selection(session::AppSession &session) {
-    if (tree_ == nullptr)
+void StructureView::write_the_row_texts(const session::RowModel &rows) const {
+    const std::vector<QTreeWidgetItem *> items = all_items();
+    for (std::size_t index = 0; index < items.size() && index < rows.rows.size(); ++index) {
+        const session::Row &row = rows.rows[index];
+        const QString name = QString::fromStdString(row.name);
+        items[index]->setText(0, name);
+        items[index]->setToolTip(0, name);
+        items[index]->setText(1, kind_label(row));
+        items[index]->setText(2, QString::number(static_cast<qulonglong>(row.key_frames.size())));
+    }
+}
+
+void StructureView::retranslate() {
+    if (tree_ == nullptr || the_rows_.row_model() == nullptr)
         return;
-    //   整组选中与当家的那一行读的是会话那一份选择（骨、控制器、形态与场景相机四档都在那一处换成行身份）；
+    write_the_row_texts(*the_rows_.row_model());
+}
+
+void StructureView::sync_the_selection() {
+    if (tree_ == nullptr || the_rows_.row_model() == nullptr || the_state_.state() == nullptr)
+        return;
+    //   整组选中与当家的那一行读的是状态答案那一份选择（骨、控制器、形态与场景相机四档都在那一处换成行身份）；
     //   树里摆的是当前模型那一支行，主选中那一行同时是控件的当前行。
-    const session::SelectionRows rows = session::selection_rows_of(session.state(), session.the_row_model());
+    const session::SelectionRows rows = session::selection_rows_of(*the_state_.state(), *the_rows_.row_model());
     QTreeWidgetItem *main_item = rows.main.empty() ? nullptr : item_of(rows.main);
     const bool previous = updating_;
     updating_ = true;
@@ -573,7 +594,7 @@ void StructureView::notify(const std::string &identity, session::SelectMode mode
         callback_(identity, mode);
 }
 
-StructureView::LiveReading StructureView::live_reading(session::AppSession &session) {
+StructureView::LiveReading StructureView::live_reading() const {
     LiveReading out;
     if (tree_ == nullptr)
         return out;
@@ -616,17 +637,21 @@ StructureView::LiveReading StructureView::live_reading(session::AppSession &sess
         out.has_selection = true;
         out.selected_identity = identity_of(current);
     }
-    //   选择里的骨、控制器、形态与场景相机换成行身份只有一处：这一读数读的就是它。
-    const session::SelectionRows rows = session::selection_rows_of(session.state(), session.the_row_model());
-    out.selected_identities = rows.members;
-    out.session_selected_identity = rows.main;
+    //   选择里的骨、控制器、形态与场景相机换成行身份只有一处：这一读数读的就是它手里这一份状态答案。
+    const session::RowModel *model = the_rows_.row_model();
+    const session::AppState *state = the_state_.state();
+    if (state != nullptr && model != nullptr) {
+        const session::SelectionRows rows = session::selection_rows_of(*state, *model);
+        out.selected_identities = rows.members;
+        out.session_selected_identity = rows.main;
+    }
     out.selection_matches_the_session = out.has_selection && out.selected_identity == out.session_selected_identity;
-    const session::RowModel &model = session.the_row_model();
-    out.row_model_rows = model.rows.size();
+    //   行模型那两格读的是手里这一份行模型答案，不是把树上的字再反推一遍。
+    out.row_model_rows = model != nullptr ? model->rows.size() : 0;
     out.row_model_builds = session::phase_totals().phase[static_cast<int>(session::Phase::RowModel)].calls;
-    out.identities_match_the_row_model = model.rows.size() == out.identities.size();
-    for (std::size_t index = 0; out.identities_match_the_row_model && index < model.rows.size(); ++index) {
-        if (model.rows[index].identity.text() != out.identities[index])
+    out.identities_match_the_row_model = model != nullptr && model->rows.size() == out.identities.size();
+    for (std::size_t index = 0; out.identities_match_the_row_model && index < model->rows.size(); ++index) {
+        if (model->rows[index].identity.text() != out.identities[index])
             out.identities_match_the_row_model = false;
     }
     out.delete_keys_ignored = tree_->delete_keys_ignored();

@@ -7,7 +7,12 @@
 #include <vector>
 
 namespace mmdm {
+
+class OperatorAnswer;
+
 namespace session {
+
+class AppSession;
 
 extern const char *const kRowModelSchema;
 
@@ -75,6 +80,8 @@ RowModel build_row_model(const Scene &scene);
 std::vector<int> row_indices_with_ancestors(const std::vector<Row> &rows, const std::vector<std::string> &identities);
 std::vector<int> row_indices_with_ancestors(const RowModel &model, const std::vector<std::string> &identities);
 std::string row_model_json(const RowModel &model);
+//  行模型那条读数的答案：那个类型与它序列化出来的那一份文本。读的是会话手里那一格缓存，不另拼一份。
+OperatorAnswer row_model_answer(const AppSession &session);
 const Row *find_row(const RowModel &model, const RowIdentity &identity);
 const Row *find_row(const RowModel &model, const std::string &identity_text);
 
