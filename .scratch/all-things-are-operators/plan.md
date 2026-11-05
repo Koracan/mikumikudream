@@ -35,5 +35,8 @@ base 提交：`0b00159b`（main，工作树干净）。文档已先行（PHILOSO
 - **09 派单**（base `21f3eb88`，4 核）：`.dsh/wt/op09`。
 - **07 landed**（`12c4a0bd` + 合流 `4aad6527`）：`view_mouse` / `gizmo_mouse` / `viewport_key` 三条输入算子（`interface_viewport_input_operators.*`），视口与时间视图不再写会话（`viewport.cpp` 1026 → 617），`beat` 是新的写算子；播放走格那条调用落在 `control/resident_beat.cpp`（`src/gui/` 一处都不开）；`HostView::the_playback_walks_a_beat` 随"没有人调"删掉；`note_the_call` 里为 `beat` 留了具名例外（拍子只让时间视图落帧，不整窗刷新），读数是播放 22~26 拍 `widgets.refreshes` 2→3→3→4。
 - **10 派单**（base `d16e60a8`，4 核）：`.dsh/wt/op10`。派单里明写：02 那三条开关读数是文本答案，菜单勾选要真值 ⇒ 允许在 `AnswerShape` 上加一格小类型，不许在控件里 parse 文本。
+- **05 landed**（`91924528`）：菜单行落点是"数据根下的相对 `.py`"（绝对路径具名拒绝、文件不在=不可用），`src/python_scripts/save_project.py` 是第一条真用户（读落点 → 没有就 `ask_path` → 存），两条硬编码脚本 / 那张表 / 两个名字常量全删；`run_file` 每次一份新命名空间、traceback 指盘上文件名与行号；`PACKAGE_TEXT_FILES` 加一行、包内清单 73 个文件逐字节对账。导入 PMX 行回到算子落点（`add_model` + 路径来源参数）。
+- **04 派单**（base `ae16b684`，4 核）：`.dsh/wt/op04`。含 lead 追加的一条：两个问人算子声明成可见、散文从窗口模块块搬进可见那一半（`mise run pack` 的文档对账是它的验收门）。
+- **06 压后**：退出那条脚本要"问一句"，而问一句现在是 `mmdm_gui.ask_choice`、04 之后才是算子 ⇒ 06 排在 04 合入之后派，免得写两遍。
 - **已知红（记在 04 头上）**：`mise run pack` 的文档对账报 `other-half-section: … a section for the operator ask_path, which this exit reports as internal`。来路：`tools/api_doc_prose.md` 的窗口模块块里有 `### ask_path` / `### ask_choice` 两节（它们写的是 `mmdm_gui` 的模块 entry），03 把 `ask_path` 做成内部算子后，可见那份文档里出现了内部算子的同名节。04 删窗口模块块时这条自然消失；**但两个问人算子删完之后不许变成没有文档的算子** ⇒ 04 把它们声明成可见（prose 随 `{{operators}}` 生成，散文段从模块块搬进可见那一半、示例换成 `mmdm.invoke_operator`）。只在全量档 / `pack` 里露出来，快档看不到。
 - **07 回票待合流**（`12c4a0bd`）：base 是 `0b00159b`，与已合入的 08 正面撞——已发回原代理人 `git merge main`，把"播放走格开一次 `beat` 调用"重挂到 `control/resident_beat.cpp`，并回答"每拍一次整窗刷新"是否越过 08 的验收第 5 条。
