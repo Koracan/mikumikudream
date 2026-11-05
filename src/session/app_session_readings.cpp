@@ -39,7 +39,8 @@ namespace session {
 
 OperatorAnswer state_answer(const AppSession &session, const std::string &surface) {
     const std::shared_ptr<const AppState> state = std::make_shared<const AppState>(session.state());
-    return OperatorAnswer::of_state(state, session_state_json(*state, surface));
+    //  文本按需生成：控件那一侧只读这一份类型，只有按名调用那一条路才读它。
+    return OperatorAnswer::of_state(state, [state, surface]() { return session_state_json(*state, surface); });
 }
 
 AppPhysics AppSession::physics() {
