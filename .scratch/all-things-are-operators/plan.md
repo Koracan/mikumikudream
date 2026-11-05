@@ -50,6 +50,10 @@ base 提交：`0b00159b`（main，工作树干净）。文档已先行（PHILOSO
 - **11 landed**（`86d03df7`，merge `bebaec98`）：`MainWindow::session()` 两个重载与成员 `session_` 删除（`src/gui` 里"为了调算子去拿会话"的四种写法一处不剩）；`WindowSessionAccess` 只持宿主引用 + 两个前台名 + 解释器；`SessionAccess` 移进算子层、由 `OperatorDoor::ScriptAccess` 按"这一段跑"携带（可嵌套）；`SessionHost::call` 是全进程唯一的"借条→口→判词"；进程全局会话绑定 `set/clear/bound_session_access` 全删。编译器证据：控件里写 `host_->session().state()` 报 `use of undeclared identifier 'host_'`、驱动文件里写回 `window.session()` 报 `no member named 'session'`。
 - **13 / 15 派单**（base `bebaec98`）：13 → `.dsh/wt/op13`（4 核，只读借条没有可写的一半、`flush` 不再是只读）、15 → `.dsh/wt/op15`（5 核，入口表消失、探针变脚本、`--screenshot`/`viewport_render`/`skin_arms` 删除）。12 排在 13 之后派（两张票都要动 `operators/registry.h` 与界面层算子）；14 等 13。
 
+- **13 landed**（`7ae29218`）：`ReadingContext::session` 收窄成 `const Session &`，可写那一份只在 `InteractionContext::writable_session`；`flush` 从只读改成带写那一半（机读清单 `readonly=false`）；五条只读算子的记账改走窗口那两格，不再拿会话；编译器证据：只读算子里 `ctx.session.note_what_this_call_did` → `has type 'const Session', but function is not marked const`、`static_cast` 到可写会话 → `casts away qualifiers`。
+- **用户改了一条决定**：`ask_choice` / `ask_path` 改 **Internal**（用户："我想不出用户会想用它们的理由"），`## Operators` 里专门介绍它们的两段连同示例删掉 ⇒ 派 04 的作者在 `.dsh/wt/op04b`（3 核）做，验收门是 `pack` 的文档对账仍绿。
+- **12 / 14 派单**（base `0f86ad22`，各 3 核）：12 没有进程全局的窗口指针（借条上五格能力）、14 声明表少四格（含机读清单那一格，号跟着换）。
+
 ## 债（收尾前决定：修 / 记进票面 / 留给下一批）
 
 - `g_interrupt_requested` 仍是进程全局，内层脚本一开头会清掉它 ⇒ 外层在此之前收到的打断会丢（05 撞到，同一族"一次运行的状态不许清别人"）。
