@@ -53,7 +53,7 @@ ACTIONS = {
     "mmdm_action_open_project": ("mmdm_menu_file", "open_project", 0),
     "mmdm_action_save_project": ("mmdm_menu_file", "python_scripts/save_project.py", 0),
     "mmdm_action_export_baked_vmd": ("mmdm_menu_file", "export_baked_vmd", 0),
-    "mmdm_action_quit": ("mmdm_menu_file", "quit", 0),
+    "mmdm_action_quit": ("mmdm_menu_file", "python_scripts/close_window.py", 0),
     "mmdm_action_undo": ("mmdm_menu_edit", "undo", 0),
     "mmdm_action_redo": ("mmdm_menu_edit", "redo", 0),
     "mmdm_action_keypose": ("mmdm_menu_edit", "keypose", 0),
@@ -319,7 +319,7 @@ MENU_ROW = re.compile(r"^\[MENU\] window menu (?:(?P<tag>after-ops) )?row (?P<na
                       r"landing=(?P<landing>\S+) target=(?P<target>\S+) args=(?P<args>\S+) "
                       r"checkable=(?P<checkable>[01]) checked=(?P<checked>[01]) enabled=(?P<enabled>[01])$")
 MENU_SUMMARY = re.compile(r"^\[MENU\] window menu (?:(?P<tag>after-ops) )?rows=(?P<rows>\d+) "
-                          r"operator=(?P<operator>\d+) script=(?P<script>\d+) window=(?P<window>\d+)$")
+                          r"operator=(?P<operator>\d+) script=(?P<script>\d+)$")
 
 
 def menu_rows(proc, after=False):

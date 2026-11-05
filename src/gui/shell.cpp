@@ -656,8 +656,6 @@ void MainWindow::run_named_action(const QString &name) {
     }
     last_outcome_ = mmdm::gui::run_menu_action(session_, *console_binding_, *spec);
     apply_outcome(last_outcome_);
-    if (last_outcome_.window_closes)
-        qApp->quit();
 }
 
 const session::AppOutcome &MainWindow::run_the_session_operator(const char *name, const mmdm::Params &params,
@@ -681,6 +679,7 @@ const session::AppOutcome &MainWindow::the_inner_answer_landed() {
 }
 
 const session::AppOutcome &MainWindow::close_the_window_now() {
+    last_outcome_ = session_.note_quit(true, "the exit flow closed this window");
     close();
     last_outcome_.notes.push_back(std::string("[CLOSE] window close-event outcome_closes=") +
                                   (last_outcome_.window_closes ? "1" : "0") +
@@ -690,12 +689,15 @@ const session::AppOutcome &MainWindow::close_the_window_now() {
 }
 
 void MainWindow::closeEvent(QCloseEvent *event) {
-    run_named_action(QString::fromUtf8("mmdm_action_quit"));
-    if (last_outcome_.window_closes) {
-        event->accept();
-    } else {
+    //  人点的这一下走退出那条流程，关不关由它说完；流程里关窗那一步（close_window）进来时窗口已经不在，
+    //  不再问一遍，也不再跑那一段脚本。
+    const bool a_person_asked = event->spontaneous();
+    if (a_person_asked)
+        run_named_action(QString::fromUtf8("mmdm_action_quit"));
+    if (a_person_asked && isVisible())
         event->ignore();
-    }
+    else
+        event->accept();
 }
 
 //  手势那几行说"这一下交给那条手势入口"，处理者是视口那一处。窗口在焦点控件之前把它们收下：焦点停在
@@ -1306,8 +1308,6 @@ QString menu_state_report(const QMainWindow &window, const QString &tag) {
         const char *landing = "operator";
         if (spec.landing == session::AppActionLanding::Script)
             landing = "script";
-        if (spec.landing == session::AppActionLanding::Window)
-            landing = "window";
         summary << QString::fromUtf8(landing);
         QStringList args;
         for (const session::AppActionArg &arg : spec.args)
@@ -1325,13 +1325,11 @@ QString menu_state_report(const QMainWindow &window, const QString &tag) {
     }
     const int operators = summary.count(QString::fromUtf8("operator"));
     const int scripts = summary.count(QString::fromUtf8("script"));
-    const int windows = summary.count(QString::fromUtf8("window"));
-    lines.prepend(QString::fromUtf8("[MENU] window menu %1rows=%2 operator=%3 script=%4 window=%5")
+    lines.prepend(QString::fromUtf8("[MENU] window menu %1rows=%2 operator=%3 script=%4")
                       .arg(lead)
                       .arg(summary.size())
                       .arg(operators)
-                      .arg(scripts)
-                      .arg(windows));
+                      .arg(scripts));
     return lines.join(QString::fromUtf8("\n"));
 }
 

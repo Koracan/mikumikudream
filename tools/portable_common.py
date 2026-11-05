@@ -347,6 +347,9 @@ PACKAGE_TEXT_FILES = (
     dict(path="python_scripts/save_project.py",
          origin="repo:src/python_scripts/save_project.py", component="app",
          why="the built-in script behind the File menu's save row and the save branch of the close-the-window flow: it reads where the session already writes, asks for a path only when there is none, and then calls the save_project operator. Shipped byte for byte, in the directory the menu row names as a path under the data root."),
+    dict(path="python_scripts/close_window.py",
+         origin="repo:src/python_scripts/close_window.py", component="app",
+         why="the built-in script behind the File menu's quit row: it reads the save point, asks the one question the three answers belong to, runs the save row when the answer is save, and closes the window otherwise. Shipped byte for byte, in the directory the menu row names as a path under the data root."),
 ) + tuple(
     dict(path=readme_name(language), origin="generated:readme", component="app",
          why="the %s language copy of the README: the interface text is split per language and the reader picks the one for their region"

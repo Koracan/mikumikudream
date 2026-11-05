@@ -254,7 +254,7 @@ session::AppOutcome run_the_operator_row(session::AppSession &session, WindowSes
 //  traceback 一起交出去（文件名与行号就在里面）。
 std::string the_verdict_of_a_script(const mmdm::ScriptReport &report) {
     if (!report.refusal.empty())
-        return report.refusal;
+        return without_the_fail_mark(report.refusal);
     if (!report.problem.empty())
         return report.problem;
     std::string said = report.text;
@@ -287,6 +287,8 @@ session::AppOutcome run_the_script_row(session::AppSession &session, WindowSessi
         outcome.file_path = carried.file_path;
         outcome.file_source = carried.file_source;
         outcome.file_from_queue = carried.file_from_queue;
+        outcome.help_kind = carried.help_kind;
+        outcome.help_payload = carried.help_payload;
     }
     outcome.state = session.state();
     outcome.views = session.views();
@@ -298,133 +300,6 @@ session::AppOutcome run_the_script_row(session::AppSession &session, WindowSessi
         outcome.views = session.views();
     }
     return outcome;
-}
-
-const std::vector<std::string> &quit_answers() {
-    static const std::vector<std::string> answers = {"save", "discard", "cancel"};
-    return answers;
-}
-
-const char *const kQuitQuestion = "Save before quitting?";
-
-struct QuitStep {
-    bool dirty = false;
-    bool asked = false;
-    std::string branch;
-    std::string landed;
-    bool closes = false;
-
-    std::string report_line() const {
-        return std::string("[QUIT] quit dirty=") + (dirty ? "1" : "0") + " asked=" + (asked ? "1" : "0") +
-               " branch=" + (branch.empty() ? std::string("-") : branch) +
-               " landed=" + (landed.empty() ? std::string("-") : landed) + " closes=" + (closes ? "1" : "0");
-    }
-    std::string sentence() const {
-        if (branch == "cancel") {
-            return "the person chose 'cancel': the window stays open and not one byte of the session was touched";
-        }
-        if (branch == "discard") {
-            return "the person chose 'discard': the unsaved changes were left behind on purpose and the window closed";
-        }
-        return "there is nothing unsaved in this session (dirty=0), so the window closed without asking";
-    }
-};
-
-session::AppOutcome quit_the_window(session::AppSession &session, WindowSessionAccess &binding,
-                                    const session::AppAction &row) {
-    const session::AppState state = session.state();
-    QuitStep step;
-    step.dirty = state.dirty;
-    std::vector<std::string> notes;
-    if (step.dirty) {
-        const ChoiceAnswer answer = ask_a_question(kQuitQuestion, quit_answers(), &binding.file_dialog_answers());
-        notes = answer.report;
-        if (!answer.answered) {
-            step.branch = "-";
-            session::AppOutcome outcome = session.note_refusal("quit", row.name, without_the_fail_mark(answer.error));
-            outcome.notes = notes;
-            outcome.notes.push_back(step.report_line());
-            return outcome;
-        }
-        step.asked = true;
-        step.branch = answer.option;
-    } else {
-        step.branch = "clean";
-    }
-
-    if (step.branch == "save") {
-        //   存盘那一支落的必须是菜单上存盘那一行落的那一个脚本：两处入口一个落点，换名字或换位置只改一处；
-        //   那一行的 command 就是它的身份，这里从表里取，不另抄一条路径。
-        const session::AppAction *save_row = session::find_app_action("mmdm_action_save_project");
-        session::AppOutcome outcome;
-        outcome.command = "quit";
-        outcome.action = row.name;
-        step.landed = save_row == nullptr ? std::string("-") : "script:" + std::string(save_row->command);
-        const mmdm::ScriptReport report =
-            run_builtin_script(save_row == nullptr ? std::string() : std::string(save_row->command), binding);
-        fill_the_verdict_of_a_script(&outcome, report);
-        //  一次拒绝也是这一跑里前端做的事，与 run_the_script_row 同一条规则：成功那一句由它内层那条算子
-        //  给出，失败时这一跑自己没有结论。
-        if (!outcome.ok)
-            outcome = refuse_the_click(session, row, outcome.message);
-        step.closes = outcome.ok;
-        outcome.window_closes = step.closes;
-        outcome.state = session.state();
-        outcome.views = session.views();
-        outcome.notes = notes;
-        outcome.notes.push_back(step.report_line());
-        return outcome;
-    }
-
-    step.closes = step.branch != "cancel";
-    session::AppOutcome outcome = session.note_quit(step.closes, step.sentence(), row.name);
-    outcome.notes = notes;
-    outcome.notes.push_back(step.report_line());
-    return outcome;
-}
-
-struct WindowOwnCommand {
-    const char *name;
-    session::AppOutcome (*run)(session::AppSession &session, WindowSessionAccess &binding,
-                               const session::AppAction &row);
-};
-
-session::AppOutcome do_help_usage(session::AppSession &session, WindowSessionAccess &, const session::AppAction &row) {
-    return session.note_help_usage(row.name);
-}
-session::AppOutcome do_help_about(session::AppSession &session, WindowSessionAccess &, const session::AppAction &row) {
-    return session.note_help_about(row.name);
-}
-session::AppOutcome do_quit(session::AppSession &session, WindowSessionAccess &binding, const session::AppAction &row) {
-    return quit_the_window(session, binding, row);
-}
-
-const std::vector<WindowOwnCommand> &window_own_commands() {
-    static const std::vector<WindowOwnCommand> table = {
-        {"help_usage", do_help_usage},
-        {"help_about", do_help_about},
-        {"quit", do_quit},
-    };
-    return table;
-}
-
-const WindowOwnCommand *find_window_own_command(const std::string &name) {
-    for (const WindowOwnCommand &row : window_own_commands()) {
-        if (name == row.name)
-            return &row;
-    }
-    return nullptr;
-}
-
-session::AppOutcome run_the_window_row(session::AppSession &session, WindowSessionAccess &binding,
-                                       const session::AppAction &row) {
-    const WindowOwnCommand *own = find_window_own_command(row.command);
-    if (own != nullptr)
-        return own->run(session, binding, row);
-    return refuse_the_click(session, row,
-                            "the menu row " + std::string(row.name) + " names the window's own command " +
-                                std::string(row.command) +
-                                " and this window does not implement it (that is a defect, not not-done)");
 }
 
 }
@@ -488,6 +363,8 @@ session::AppOutcome run_the_operator_call(session::AppSession &session, WindowSe
         outcome.export_progress = carried.export_progress;
         outcome.log_line = carried.log_line;
         outcome.status = carried.status;
+        outcome.help_kind = carried.help_kind;
+        outcome.help_payload = carried.help_payload;
     }
     const session::AppWriteBack &write_back = session.last_write_back();
     if (write_back.generation != write_back_before) {
@@ -546,8 +423,6 @@ bool the_landing_is_there(const session::AppAction &row) {
         return Registry::instance().find(row.command) != nullptr;
     case session::AppActionLanding::Script:
         return mmdm::file_exists(the_script_file(row.command));
-    case session::AppActionLanding::Window:
-        return find_window_own_command(row.command) != nullptr;
     }
     return false;
 }
@@ -591,15 +466,20 @@ session::AppOutcome run_menu_action(session::AppSession &session, WindowSessionA
     if (row.ticket != 0) {
         return refuse_the_click(session, row, gui::not_implemented_text(row));
     }
+    if (!the_landing_is_there(row)) {
+        return refuse_the_click(session, row,
+                                "the menu row " + std::string(row.name) + " lands on the " +
+                                    (row.landing == session::AppActionLanding::Operator ? "operator '" : "script '") +
+                                    row.command + "', and this run holds no such " +
+                                    (row.landing == session::AppActionLanding::Operator ? "operator" : "script") +
+                                    "; nothing was done");
+    }
     switch (row.landing) {
     case session::AppActionLanding::Operator:
         return run_the_operator_row(session, binding, row);
     case session::AppActionLanding::Script:
         return run_the_script_row(session, binding, row);
-    case session::AppActionLanding::Window:
-        return run_the_window_row(session, binding, row);
     }
-    return refuse_the_click(session, row, "the menu row " + std::string(row.name) + " declares no landing");
 }
 
 WindowSessionAccess::WindowSessionAccess(session::AppSession &session, session::FileDialogAnswers &answers,
