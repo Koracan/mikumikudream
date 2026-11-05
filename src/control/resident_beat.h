@@ -12,6 +12,10 @@ namespace mmdm {
 
 class HostSessionAccess;
 
+//  播放走一格那一条算子的名字：一拍开它一次（钟响，或者一条具名的泵点名），实现与答案形状在界面层那一侧
+//  —— 那一半要一块视口与一份时间视图，宿主手里没有。
+extern const char *const kBeatOperatorName;
+
 //  这一跑的事件循环能给的那一次唤醒：宿主说多久之后要它；日程（到点时刻、走过的拍数、欠了多少）住在宿主那一侧。
 class HostBeatClock {
   public:
@@ -52,6 +56,8 @@ class ResidentBeat {
     int schedule_lag_ms() const { return schedule_lag_ms_; }
 
   private:
+    //  播放那一半：一条调用把游标与世界往前带一格。
+    void open_the_playback_call();
     void hand_the_picture_over(mmdm::ViewportSite site);
     void advance_the_schedule();
 

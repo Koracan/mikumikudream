@@ -10,6 +10,8 @@
 
 namespace mmdm {
 
+const char *const kBeatOperatorName = "beat";
+
 ResidentBeat::ResidentBeat(session::AppSession &session, HostSessionAccess &access)
     : session_(session), access_(access) {}
 
@@ -32,11 +34,12 @@ void ResidentBeat::the_schedule_starts_again() {
 }
 
 void ResidentBeat::the_beat_arrived() {
-    //  一个日程，两个可能的动作：播放那一拍把游标带走（窗口那一半），推世界那一拍不跟着一起走。
+    //  一个日程，两个可能的动作：播放那一拍把游标带走（一条调用），推世界那一拍不跟着一起走。
     const bool playing = session_.playing();
     HostView *view = access_.the_view();
-    if (view != nullptr)
-        view->the_playback_walks_a_beat();
+    //  停着的那一拍没有走的那一步；没有窗口的那一跑也没有这一段（走一格要一块视口与一份时间视图）。
+    if (playing && view != nullptr)
+        open_the_playback_call();
     if (!playing)
         session_.resident_world_beat();
     const mmdm::ViewportSite site = access_.the_site_of_this_run();
@@ -49,6 +52,15 @@ void ResidentBeat::the_beat_arrived() {
         hand_the_picture_over(site);
     }
     advance_the_schedule();
+}
+
+void ResidentBeat::open_the_playback_call() {
+    //  一条调用：这一次走的那一格由口记下，判词由算子自己写；宿主只在这一拍把它开起来。
+    OperatorResult answer;
+    std::string problem;
+    const Params params;
+    mmdm::InteractionContext &context = access_.borrow_interaction_context(kBeatOperatorName);
+    OperatorDoor::instance().call(kBeatOperatorName, params, answer, context, &problem);
 }
 
 void ResidentBeat::hand_the_picture_over(mmdm::ViewportSite site) {

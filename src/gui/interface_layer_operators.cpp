@@ -303,6 +303,14 @@ OperatorResult the_answer_of_the_inner_command(const session::AppOutcome &outcom
     return answer;
 }
 
+OperatorResult the_landed_answer(MainWindow &window, const std::string &name) {
+    return the_answer_of_the_inner_command(window.the_inner_answer_landed(), name);
+}
+
+OperatorResult the_refusal(MainWindow &window, session::AppOutcome outcome, const std::string &name) {
+    return the_answer_of_the_inner_command(window.land_the_inner_answer(std::move(outcome)), name);
+}
+
 }
 
 std::vector<Operator> interface_layer_operators() {

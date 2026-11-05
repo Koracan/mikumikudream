@@ -1,5 +1,6 @@
 #include "gui/shell.h"
 
+#include "control/resident_beat.h"
 #include "gui/session_executor.h"
 #include "gui/time_view.h"
 #include "gui/viewport.h"
@@ -42,6 +43,10 @@ void MainWindow::note_the_call(const mmdm::OperatorCallEvent &the_call) {
         ++writing_calls_since_the_refresh_;
     //  最外层的那一条调用跑完了（内层那几条由它一起收）：改过会话的、或者进度格子还亮着的，控件刷新一次。
     if (the_call.depth != 1)
+        return;
+    //  拍子那一格自己收：它只把游标与世界往前带一格，时间视图在自己那一处跟着落帧，这一笔不在每一拍上把
+    //  菜单、状态行与面板整片再写一遍。
+    if (the_call.name == kBeatOperatorName)
         return;
     if ((the_call.status == mmdm::CallStatus::Ran && !the_call.readonly) || the_progress_cell_is_lit())
         refresh_the_widgets();
@@ -98,11 +103,6 @@ bool MainWindow::pump_the_beat() {
 void MainWindow::kick_the_beat() {
     //   让这一拍此刻发生，不等钟自己响：日程照旧，所以踢一下不等于重置节拍。钟没在走也算一拍。
     host_.the_beat_arrived();
-}
-
-void MainWindow::the_playback_walks_a_beat() {
-    if (time_view_ != nullptr)
-        time_view_->tick();
 }
 
 void MainWindow::take_the_batch(const session::ViewportScene &batch, const cpu_render::DisplayOptions &display) {

@@ -4,6 +4,7 @@
 #include "gui/i18n.h"
 #include "gui/interface_input_operators.h"
 #include "gui/interface_layer_operators.h"
+#include "gui/interface_viewport_input_operators.h"
 #include "gui/parameter_text.h"
 #include "gui/keymap.h"
 #include "session/phase_ledger.h"
@@ -313,23 +314,20 @@ MainWindow::MainWindow(QWidget *parent)
         params["frame"] = std::to_string(frame);
         run_the_session_operator("set_frame", params, std::string("mmdm_time_view"));
     });
-    viewport->set_view_navigation_callback(
-        [this](const session::ViewNavigationEvent &event) { return this->navigate_view(event); });
     //  真实的指针输入：控件交出来一次，窗口就开一次调用（与探针驱动控件的是同一批算子）。
     viewport->set_pointer_callback(
         [this](const session::ViewNavigationEvent &event) { this->the_pointer_arrived(event); });
+    //  空格那条确认不在键位表里，它从控件自己那里来，走的是同一条口。
+    viewport->set_key_callback([this](const std::string &key) {
+        mmdm::Params params;
+        params["key"] = key;
+        run_the_session_operator(kViewportKeyOperatorName, params, std::string("mmdm_viewport"));
+    });
     viewport->set_handle_provider([this]() { return session_.gizmo().drawn_handles(the_viewport_site()); });
-    viewport->set_gizmo_mouse_delivery(QGuiApplication::platformName() == QString::fromUtf8("offscreen")
-                                           ? Viewport::GizmoMouseDelivery::Direct
-                                           : Viewport::GizmoMouseDelivery::QtEvent);
     //   骨骼叠加层的事实由装配交出来、由这一格递给离屏那一帧的渲染器入口（窗口这一侧的视口读 scene_）。
     set_the_bone_overlay_facts_provider([] { return session::the_handed_bone_overlay_facts(); });
-    //   视口和会话是同一份：点骨头、拖手柄、按 G / R 都走这条指针路（探针那两个入口也走同一个控件）。
+    //   控件画的那些手柄读的是这一份会话：那条读数与拾取是同一处。
     viewport->set_gizmo_session(&session_.gizmo());
-    viewport->set_gizmo_outcome_callback(
-        [this](const session::GizmoOpResult &result) { this->the_pointer_outcome_arrived(result); });
-    //  回车确认那条动作：播放这一格住在会话里，落笔那一条算子自己读它，窗口不再替会话说一次。
-    viewport->set_confirm_callback([this]() { run_named_action(QString::fromUtf8("mmdm_action_keypose")); });
     central->addWidget(time_view);
     central->setStretchFactor(0, kViewportStretch);
     central->setStretchFactor(1, kTimeViewStretch);
@@ -677,14 +675,6 @@ const session::AppOutcome &MainWindow::close_the_window_now() {
     return last_outcome_;
 }
 
-bool MainWindow::navigate_view(const session::ViewNavigationEvent &event) {
-    last_outcome_ = session_.navigate_view(event, the_viewport_site(), std::string("mmdm_viewport"));
-    if (!last_outcome_.view_nav.handled)
-        return false; // 不是导航：这次的判词由指针那条路给（它自己记账、自己重画）
-    apply_outcome(last_outcome_);
-    return true;
-}
-
 void MainWindow::closeEvent(QCloseEvent *event) {
     run_named_action(QString::fromUtf8("mmdm_action_quit"));
     if (last_outcome_.window_closes) {
@@ -756,7 +746,7 @@ void MainWindow::the_key_arrived(QKeyEvent *event) {
             delivery.command = key_combination_text(*row);
             delivery.action = row->action;
             delivery.gesture = gesture_key_name(which);
-            const Viewport::GestureKeyAnswer gesture = viewport_->the_gesture_key_arrived(which, row->key);
+            const Viewport::GestureKeyAnswer &gesture = viewport_->the_gesture_key_answer();
             delivery.gesture_axis = gesture.axis;
             delivery.gesture_drag_ended = gesture.drag_ended;
             delivery.landed = last_outcome_.command;
@@ -936,12 +926,6 @@ void MainWindow::the_viewport_pixels_moved() {
 void MainWindow::the_pointer_arrived(const session::ViewNavigationEvent &event) {
     const ThePointerCall call = the_pointer_call_of(event);
     run_the_session_operator(call.name, call.params, std::string("mmdm_viewport"));
-}
-
-void MainWindow::the_pointer_outcome_arrived(const session::GizmoOpResult &result) {
-    const std::string command = "pointer_" + (result.kind.empty() ? std::string("event") : result.kind);
-    last_outcome_ = session_.note_gizmo_outcome(result, command, "mmdm_viewport");
-    apply_outcome(last_outcome_);
 }
 
 void MainWindow::showEvent(QShowEvent *event) {

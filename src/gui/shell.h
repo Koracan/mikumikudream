@@ -82,7 +82,6 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
     int the_pane_pixels(session::AppPanel panel) const;
     bool the_pane_is_shown(session::AppPanel panel) const;
     bool put_the_pane_at(session::AppPanel panel, int pixels);
-    void the_pointer_outcome_arrived(const session::GizmoOpResult &result);
     //  一次真实的指针输入：它就是一次算子调用（与探针驱动控件的是同一批算子），口再把这一下交回控件。
     void the_pointer_arrived(const session::ViewNavigationEvent &event);
     void the_viewport_pixels_moved();
@@ -103,8 +102,6 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
         std::size_t overlay_capacity_bytes = 0;
     };
     ViewportLedger viewport_ledger() const;
-
-    bool navigate_view(const session::ViewNavigationEvent &event);
 
     const session::AppOutcome &last_outcome() const { return last_outcome_; }
 
@@ -238,8 +235,6 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
     bool modal_is_up() override;
     void ask_choice(const std::string &question, const std::vector<std::string> &options,
                     mmdm::UiAskAnswer *answer) override;
-    //  播放那一半：这一拍把游标带到下一格。
-    void the_playback_walks_a_beat() override;
     //  一拍到手的那一批（装配与交接在宿主那一侧做完了），以及整拍跳过的那一下。
     void take_the_batch(const session::ViewportScene &batch, const cpu_render::DisplayOptions &display) override;
     void the_beat_was_skipped(const cpu_render::DisplayOptions &display) override;

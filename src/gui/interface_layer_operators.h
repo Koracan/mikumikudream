@@ -69,6 +69,9 @@ Operator make_a_window_reading(const char *name, const char *summary, std::vecto
 
 //  它们的答案就是内层那条命令的答案：那一行账由内层落，所以答案也只搬它说的话与它落的那个命令名。
 OperatorResult the_answer_of_the_inner_command(const session::AppOutcome &outcome, const std::string &surface);
+//  内层那一次调用回答之后的两条落点：一条搬它已经落下的那一行，一条把这一下自己的拒绝落进会话。
+OperatorResult the_landed_answer(MainWindow &window, const std::string &name);
+OperatorResult the_refusal(MainWindow &window, session::AppOutcome outcome, const std::string &name);
 //   读数那一族（Internal）：一根骨落在哪个像素、视口那批真上传账、活控件此刻的读数、单拍推进报停在哪一批。
 extern const char *const kPixelOfOperatorName;
 extern const char *const kViewportLedgerOperatorName;

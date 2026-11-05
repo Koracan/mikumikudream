@@ -195,8 +195,10 @@ class TimeView : public QWidget {
     bool playing() const;
     //   控件自己那一格，只给手里没有 AppSession 的那个宿主（探针）用。
     void set_playing(bool playing);
-    //   播放走一拍：游标（与世界）往前一格。钟在窗口手里，这里只答"这一拍走成没走成"。
+    //   探针那一跑自己走一拍（它挂的是自己的一份时间线）：产品那一跑走一拍的是那条算子。
     void tick();
+    //   走一拍那一步落在会话上之后（或者这一拍没有帧可走）控件跟着落到那一格上：走棋的那一处只有会话。
+    void the_beat_landed(const session::TimelineFrameSample *sample);
 
     //   窗口私有的那三格。它们是纯呈现：不进撤销栈、不进工程文件、也不进会话账。
     struct Display {

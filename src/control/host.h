@@ -32,8 +32,6 @@ class HostView {
     //  这一条请求要画的那一对像素：有窗口的宿主问窗口，没有窗口的宿主交给 HostSessionAccess 那块画布。
     virtual mmdm::ViewportSite the_viewport_site() const = 0;
 
-    //  播放那一半：这一拍把游标带到下一格（时间视图那一半）；推不推世界由这一跑的那一份预览说。
-    virtual void the_playback_walks_a_beat() = 0;
     //  一拍到手的那一批：装配与交接在宿主那一侧已经做完，窗口只是把它交给自己那块视口。
     virtual void take_the_batch(const session::ViewportScene &batch, const cpu_render::DisplayOptions &display) = 0;
     //  这一拍整拍跳过（装配与交接都没有发生）：交下去的只有显示开关。

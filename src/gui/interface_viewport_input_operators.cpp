@@ -1,0 +1,529 @@
+#include "gui/interface_viewport_input_operators.h"
+
+#include "core/env.h"
+#include "core/switch.h"
+#include "gui/interface_layer_operators.h"
+#include "gui/keymap.h"
+#include "gui/session_executor.h"
+#include "gui/shell.h"
+#include "gui/viewport.h"
+#include "io/json_writer.h"
+#include "operators/interaction_context.h"
+#include "operators/registry.h"
+#include "session/app_session.h"
+#include "session/editor_camera.h"
+
+#include <QtCore/QString>
+#include <QtGui/QKeyEvent>
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace mmdm {
+namespace gui {
+namespace {
+
+bool widget_pixel_corrupt() {
+    const char *text = mmdm::environment("MMDM_GIZMO_WIDGET_CORRUPT");
+    if (text == nullptr || *text == '\0')
+        return false;
+    return std::strcmp(text, "off-by-one-pixel") == 0;
+}
+
+std::string joined_names(const std::vector<std::string> &names, const char *separator) {
+    std::string out;
+    for (const std::string &name : names) {
+        if (!out.empty())
+            out += separator;
+        out += name;
+    }
+    return out;
+}
+
+//  参数面上相位叫 move，控件自己的读数把那一相叫 drag：这是同一件事的两个名字（一给手，一看）。
+bool the_view_pointer_phase(const std::string &name, session::ViewPointerPhase *out) {
+    if (name == "press") {
+        *out = session::ViewPointerPhase::Press;
+        return true;
+    }
+    if (name == "move") {
+        *out = session::ViewPointerPhase::Drag;
+        return true;
+    }
+    if (name == "release") {
+        *out = session::ViewPointerPhase::Release;
+        return true;
+    }
+    if (name == "wheel") {
+        *out = session::ViewPointerPhase::Wheel;
+        return true;
+    }
+    return false;
+}
+
+//  同一个相位有两个名字：参数面上叫 press / move / release / wheel，控件那一侧的读数叫 press / drag /
+//  release / wheel。这一处是那两个名字之间唯一的翻译，手按的那条路写进来的就是探针写的那几个数。
+const char *the_pointer_param_name(session::ViewPointerPhase phase) {
+    switch (phase) {
+    case session::ViewPointerPhase::Press:
+        return "press";
+    case session::ViewPointerPhase::Drag:
+        return "move";
+    case session::ViewPointerPhase::Release:
+        return "release";
+    case session::ViewPointerPhase::Wheel:
+        break;
+    }
+    return "wheel";
+}
+
+std::string the_pointer_number_text(float value) {
+    char buffer[32] = {};
+    std::snprintf(buffer, sizeof(buffer), "%.6g", static_cast<double>(value));
+    return std::string(buffer);
+}
+
+bool the_view_pointer_button(const std::string &name, session::ViewPointerButton *out) {
+    if (name.empty() || name == "middle") {
+        *out = session::ViewPointerButton::Middle;
+        return true;
+    }
+    if (name == "left") {
+        *out = session::ViewPointerButton::Left;
+        return true;
+    }
+    if (name == "right") {
+        *out = session::ViewPointerButton::Right;
+        return true;
+    }
+    return false;
+}
+
+//  一次指针事件的那几个参数读成控件要的那一件事。算子的上下文规则与它的实现读的是同一段。
+std::string the_view_mouse_event(const Params &values, const std::string &name, session::ViewNavigationEvent *event) {
+    const std::string phase = param_text(values, "phase");
+    session::ViewPointerPhase parsed_phase = session::ViewPointerPhase::Press;
+    if (!the_view_pointer_phase(phase, &parsed_phase))
+        return name + ": refusing: --phase must be one of press / move / release / wheel (got '" + phase +
+               "'); nothing was done";
+    event->phase = parsed_phase;
+    const std::string button = param_text(values, "button");
+    session::ViewPointerButton parsed_button = session::ViewPointerButton::Middle;
+    if (!the_view_pointer_button(button, &parsed_button))
+        return name + ": refusing: --button must be one of left / middle / right (got '" + button +
+               "'); nothing was done";
+    event->button = parsed_button;
+    double number = 0.0;
+    if (const std::string bad = param_number(values, name, "x", &number); !bad.empty())
+        return bad;
+    event->x = static_cast<float>(number);
+    if (const std::string bad = param_number(values, name, "y", &number); !bad.empty())
+        return bad;
+    event->y = static_cast<float>(number);
+    int steps = 0;
+    if (const std::string bad = param_integer(values, name, "steps", &steps); !bad.empty())
+        return bad;
+    if (parsed_phase == session::ViewPointerPhase::Wheel) {
+        if (steps == 0)
+            return name + ": refusing: --steps 0 scrolls nowhere (a wheel event of zero notches is not a"
+                          " zoom); nothing was done";
+        event->button = session::ViewPointerButton::Other;
+        event->steps = steps;
+    }
+    Switch held = Switch::Off;
+    parse_switch_or_default(param_text(values, "shift"), Switch::Off, &held);
+    event->shift = held == Switch::On;
+    return std::string();
+}
+
+std::string the_gizmo_mouse_event(const Params &values, const std::string &name, session::ViewNavigationEvent *event) {
+    const std::string phase = param_text(values, "phase");
+    if (phase != "press" && phase != "move" && phase != "release")
+        return name + ": refusing: --phase must be one of press / move / release (got '" + phase +
+               "'); nothing was done";
+    event->phase = phase == "press"  ? session::ViewPointerPhase::Press
+                   : phase == "move" ? session::ViewPointerPhase::Drag
+                                     : session::ViewPointerPhase::Release;
+    event->button = session::ViewPointerButton::Left;
+    double number = 0.0;
+    if (const std::string bad = param_number(values, name, "x", &number); !bad.empty())
+        return bad;
+    event->x = static_cast<float>(number);
+    if (const std::string bad = param_number(values, name, "y", &number); !bad.empty())
+        return bad;
+    event->y = static_cast<float>(number);
+    Switch held = Switch::Off;
+    parse_switch_or_default(param_text(values, "ctrl"), Switch::Off, &held);
+    event->ctrl = held == Switch::On;
+    return std::string();
+}
+
+bool the_viewport_key(const std::string &name, int *key) {
+    if (name == "g") {
+        *key = Qt::Key_G;
+        return true;
+    }
+    if (name == "r") {
+        *key = Qt::Key_R;
+        return true;
+    }
+    if (name == "x") {
+        *key = Qt::Key_X;
+        return true;
+    }
+    if (name == "y") {
+        *key = Qt::Key_Y;
+        return true;
+    }
+    if (name == "z") {
+        *key = Qt::Key_Z;
+        return true;
+    }
+    if (name == "escape") {
+        *key = Qt::Key_Escape;
+        return true;
+    }
+    if (name == "return") {
+        *key = Qt::Key_Return;
+        return true;
+    }
+    if (name == "space") {
+        *key = Qt::Key_Space;
+        return true;
+    }
+    return false;
+}
+
+std::string the_key_names_text() { return joined_names({"g", "r", "x", "y", "z", "escape", "return", "space"}, " / "); }
+
+session::GizmoHandle translate_handle_of(char axis) {
+    if (axis == 'y')
+        return session::GizmoHandle::TranslateY;
+    if (axis == 'z')
+        return session::GizmoHandle::TranslateZ;
+    return session::GizmoHandle::TranslateX;
+}
+
+session::GizmoHandle rotate_handle_of(char axis) {
+    if (axis == 'y')
+        return session::GizmoHandle::RotateY;
+    if (axis == 'z')
+        return session::GizmoHandle::RotateZ;
+    return session::GizmoHandle::RotateX;
+}
+
+//  一步手势在会话里落的那一行账（哪一类事件）：每一次指针 / 按键之后窗口都记这一行。
+std::string the_pointer_command(const session::GizmoOpResult &result) {
+    return "pointer_" + (result.kind.empty() ? std::string("event") : result.kind);
+}
+
+//  一步手势落在会话里那一行账：窗口在每一次指针 / 按键之后都把它记进会话（这一条调用的答案是它）。
+void the_gizmo_outcome_lands(MainWindow &window, const session::GizmoOpResult &result) {
+    window.land_the_inner_answer(
+        window.session().note_gizmo_outcome(result, the_pointer_command(result), std::string("mmdm_viewport")));
+}
+
+//  只答这一下自己造成的那一格（哪条内层命令落了、成没成）：窗口此刻的样子由那条读数算子答。
+OperatorResult the_view_mouse_answer(const std::string &name, const session::AppOutcome &outcome,
+                                     const session::ViewNavigationEvent &event) {
+    OperatorResult answer = the_answer_of_the_inner_command(outcome, name);
+    answer.data_json =
+        std::string("{\"surface\":") + json::quote(name) +
+        ",\"has_window\":true,\"landed\":" + json::quote(outcome.command) +
+        ",\"ok\":" + (outcome.ok ? "true" : "false") + ",\"gesture\":" + json::quote(outcome.view_nav.gesture) +
+        ",\"phase\":" + json::quote(view_pointer_phase_name(event.phase)) +
+        ",\"button\":" + json::quote(view_pointer_button_name(event.button)) +
+        ",\"shift\":" + (event.shift ? "true" : "false") + ",\"steps\":" + std::to_string(event.steps) + "}";
+    return answer;
+}
+
+//  一次指针事件没有落到它该落的那一处：哪一相、哪个键、为什么。
+std::string the_pointer_was_not_taken(const session::ViewNavigationEvent &event, const std::string &why) {
+    return std::string(view_pointer_phase_name(event.phase)) + ":" + view_pointer_button_name(event.button) +
+           " at pixel (" + the_pointer_number_text(event.x) + ", " + the_pointer_number_text(event.y) + "): " + why;
+}
+
+session::GizmoOpResult the_drag_is_dropped(session::GizmoSession &gizmo) { return gizmo.cancel_drag(); }
+
+session::GizmoOpResult the_modal_drag_begins(session::GizmoSession &gizmo, bool rotate, char axis, float px, float py,
+                                             ViewportSite site) {
+    session::GizmoDragSpec spec;
+    spec.space = session::GizmoSpace::World;
+    if (axis == 0) {
+        spec.constraint = session::GizmoConstraint::View;
+        spec.handle = rotate ? session::GizmoHandle::RotateView : session::GizmoHandle::TranslateXY;
+    } else {
+        spec.constraint = session::GizmoConstraint::Axis;
+        spec.handle = rotate ? rotate_handle_of(axis) : translate_handle_of(axis);
+    }
+    return gizmo.begin_modal(rotate ? session::GizmoHandleMode::Rotate : session::GizmoHandleMode::Translate, spec, px,
+                             py, site);
+}
+
+} // namespace
+
+float the_pointer_offset() { return widget_pixel_corrupt() ? 1.0f : 0.0f; }
+
+session::GizmoOpResult the_pointer_presses(session::GizmoSession &gizmo, bool grab_armed, float px, float py,
+                                           ViewportSite site, session::SelectMode mode) {
+    return grab_armed ? gizmo.press_grab(px, py, site) : gizmo.press_pointer(px, py, site, mode);
+}
+
+session::GizmoOpResult the_pointer_drags(session::GizmoSession &gizmo, float px, float py, ViewportSite site) {
+    return gizmo.move(px, py, site);
+}
+
+session::GizmoOpResult the_pointer_lets_go(session::GizmoSession &gizmo, ViewportSite site) {
+    return gizmo.release(site);
+}
+
+std::string the_viewport_input_refusal(const std::string &name, const Params &values) {
+    if (const std::string missing = the_window_is_missing(name); !missing.empty())
+        return missing;
+    if (name == kViewMouseOperatorName) {
+        session::ViewNavigationEvent event;
+        return the_view_mouse_event(values, name, &event);
+    }
+    if (name == kGizmoMouseOperatorName) {
+        session::ViewNavigationEvent event;
+        return the_gizmo_mouse_event(values, name, &event);
+    }
+    if (name == kViewportKeyOperatorName) {
+        const std::string key = param_text(values, "key");
+        int ignored = 0;
+        if (!the_viewport_key(key, &ignored))
+            return name + ": refusing: --key must be one of " + the_key_names_text() + " (got '" + key +
+                   "'); nothing was done";
+    }
+    return std::string();
+}
+
+OperatorResult run_the_view_mouse(MainWindow &window, const Params &values, const std::string &name,
+                                  ViewportSite site) {
+    session::ViewNavigationEvent event;
+    if (const std::string bad = the_view_mouse_event(values, name, &event); !bad.empty()) {
+        OperatorResult out;
+        out.refuse(bad);
+        return out;
+    }
+    Viewport *viewport = window.viewport();
+    if (viewport == nullptr)
+        return the_refusal(window,
+                           window.session().note_refusal("view_navigation", "mmdm_viewport",
+                                                         "view navigation: this window has no viewport widget"
+                                                         " (mmdm_viewport is gone from the skeleton) - there is"
+                                                         " nowhere to click"),
+                           name);
+    //  一条拖拽里的一格是一次输入；不在拖拽里的移动不成其为一次输入（它什么都结束不了、什么都不动）。
+    if (event.phase == session::ViewPointerPhase::Drag && !viewport->a_view_drag_is_under_way())
+        return the_refusal(window,
+                           window.session().note_refusal(
+                               "view_navigation", "mmdm_viewport",
+                               the_pointer_was_not_taken(event, "this move is not part of a drag (a drag starts"
+                                                                " with a press)")),
+                           name);
+    //  一条拖拽的手势由按下那一刻决定：按钮与 shift 在整条拖拽里不变（探针那一步只点名相位）。
+    session::ViewNavigationEvent navigation = event;
+    if (event.phase != session::ViewPointerPhase::Press && event.phase != session::ViewPointerPhase::Wheel) {
+        navigation.button = viewport->the_view_drag_button();
+        navigation.shift = viewport->the_view_drag_shift();
+    }
+    session::AppOutcome outcome = window.session().navigate_view(navigation, site, std::string("mmdm_viewport"));
+    const bool handled = outcome.view_nav.handled;
+    viewport->note_the_view_navigation(navigation, handled);
+    if (event.phase == session::ViewPointerPhase::Press && handled)
+        viewport->note_the_view_drag(true, event);
+    if (event.phase == session::ViewPointerPhase::Release)
+        viewport->note_the_view_drag(false, event);
+    const session::AppOutcome &landed = window.land_the_inner_answer(std::move(outcome));
+    return the_view_mouse_answer(name, landed, event);
+}
+
+OperatorResult run_the_gizmo_mouse(MainWindow &window, const Params &values, const std::string &name,
+                                   ViewportSite site) {
+    session::ViewNavigationEvent event;
+    if (const std::string bad = the_gizmo_mouse_event(values, name, &event); !bad.empty()) {
+        OperatorResult out;
+        out.refuse(bad);
+        return out;
+    }
+    Viewport *viewport = window.viewport();
+    if (viewport == nullptr)
+        return the_refusal(window,
+                           window.session().note_refusal("gizmo_mouse", "mmdm_viewport",
+                                                         "viewport gizmo mouse: this window has no viewport"
+                                                         " widget (mmdm_viewport is gone from the skeleton)"
+                                                         " - there is nothing to press"),
+                           name);
+    session::GizmoSession &gizmo = window.session().gizmo();
+    const float offset = the_pointer_offset();
+    const float px = event.x + offset;
+    const float py = event.y + offset;
+    session::GizmoOpResult result;
+    switch (event.phase) {
+    case session::ViewPointerPhase::Press:
+        if (viewport->a_modal_drag_is_under_way()) {
+            //  模态拖拽里的一次点击就是确认：结束这一条拖拽，候选姿态仍留在会话里（写它的是键位表那条回车的动作）。
+            result = the_pointer_lets_go(gizmo, site);
+            viewport->note_the_modal_drag_ends(result);
+            break;
+        }
+        viewport->note_the_pointer_position(px, py);
+        result = the_pointer_presses(gizmo, gizmo.grab_armed(), px, py, site,
+                                     event.ctrl ? session::SelectMode::Add : session::SelectMode::Replace);
+        viewport->note_the_gizmo_step(event.phase, px, py, result);
+        break;
+    case session::ViewPointerPhase::Drag:
+        viewport->note_the_pointer_position(px, py);
+        if (!gizmo.dragging())
+            return the_refusal(
+                window,
+                window.session().note_refusal("gizmo_mouse", "mmdm_viewport",
+                                              the_pointer_was_not_taken(event, "this move had no drag to"
+                                                                               " follow (a drag starts with"
+                                                                               " a press)")),
+                name);
+        result = the_pointer_drags(gizmo, px, py, site);
+        viewport->note_the_gizmo_step(event.phase, px, py, result);
+        break;
+    case session::ViewPointerPhase::Release:
+        if (!gizmo.dragging())
+            return the_refusal(
+                window,
+                window.session().note_refusal("gizmo_mouse", "mmdm_viewport",
+                                              the_pointer_was_not_taken(event, "this release ended no drag (no"
+                                                                               " press is held)")),
+                name);
+        result = the_pointer_lets_go(gizmo, site);
+        viewport->note_the_gizmo_step(event.phase, px, py, result);
+        break;
+    case session::ViewPointerPhase::Wheel:
+        break;
+    }
+    return the_answer_of_the_inner_command(window.land_the_inner_answer(window.session().note_gizmo_outcome(
+                                               result, the_pointer_command(result), std::string("mmdm_viewport"))),
+                                           name);
+}
+
+OperatorResult run_the_viewport_key(MainWindow &window, const Params &values, const std::string &name) {
+    const std::string key_name = param_text(values, "key");
+    int key = 0;
+    if (!the_viewport_key(key_name, &key)) {
+        OperatorResult out;
+        out.refuse(name + ": refusing: --key must be one of " + the_key_names_text() + " (got '" + key_name +
+                   "'); nothing was done");
+        return out;
+    }
+    Viewport *viewport = window.viewport();
+    if (viewport == nullptr)
+        return the_refusal(window,
+                           window.session().note_refusal("gizmo_key", "mmdm_viewport",
+                                                         "viewport key: this window has no viewport widget"
+                                                         " (mmdm_viewport is gone from the skeleton)"
+                                                         " - there is nothing to type at"),
+                           name);
+    const int before = viewport->gizmo_events().events;
+    session::GizmoSession &gizmo = window.session().gizmo();
+    const ViewportSite site = window.the_viewport_site();
+    float px = 0.0f;
+    float py = 0.0f;
+    viewport->the_last_pointer(&px, &py);
+    GestureKey which = GestureKey::Confirm;
+    if (key != Qt::Key_Space) {
+        const KeyRow *row = find_key_row(key, /*ctrl=*/false, /*shift=*/false, /*alt=*/false);
+        if (row == nullptr || !the_row_is_a_gesture_key(*row, &which)) {
+            OperatorResult out;
+            out.refuse(name + ": refusing: --key '" + key_name +
+                       "' is not a gesture row of this window's keymap; nothing was done");
+            return out;
+        }
+    }
+    session::GizmoOpResult result;
+    switch (which) {
+    case GestureKey::Translate:
+    case GestureKey::Rotate: {
+        const bool rotate = which == GestureKey::Rotate;
+        if (gizmo.dragging())
+            (void)the_drag_is_dropped(gizmo); // 再按一次是换成另一种拖拽，不是叠上去
+        result = the_modal_drag_begins(gizmo, rotate, 0, px, py, site);
+        viewport->note_the_modal_drag_begins(result.ok, rotate, 0, result);
+        viewport->note_the_gesture_key(std::string(), false);
+        the_gizmo_outcome_lands(window, result);
+        break;
+    }
+    case GestureKey::Confirm: {
+        const bool ended = gizmo.dragging();
+        if (ended)
+            result = the_pointer_lets_go(gizmo, site);
+        viewport->note_the_modal_drag_ends(result);
+        viewport->note_the_gesture_key(std::string(), ended);
+        window.run_named_action(QString::fromUtf8("mmdm_action_keypose"));
+        break;
+    }
+    case GestureKey::Cancel: {
+        if (viewport->a_modal_drag_is_under_way() || gizmo.holding_a_candidate()) {
+            result = the_drag_is_dropped(gizmo);
+            viewport->note_the_modal_drag_ends(result);
+            the_gizmo_outcome_lands(window, result);
+        }
+        viewport->note_the_gesture_key(std::string(), false);
+        break;
+    }
+    case GestureKey::Axis: {
+        if (viewport->a_modal_drag_is_under_way()) {
+            const bool rotate = viewport->the_modal_rotate();
+            (void)the_drag_is_dropped(gizmo);
+            result = the_modal_drag_begins(gizmo, rotate, key_name[0], px, py, site);
+            viewport->note_the_modal_drag_begins(result.ok, rotate, key_name[0], result);
+            viewport->note_the_gesture_key(key_name, false);
+            the_gizmo_outcome_lands(window, result);
+        }
+        break;
+    }
+    }
+    //  键位表那一行也读这一次：它说这一下点的是哪一件事（答案那一格的手势与轴从那里来）。
+    if (key != Qt::Key_Space) {
+        QKeyEvent key_event(QEvent::KeyPress, key, Qt::NoModifier);
+        window.hand_the_key_to(*viewport, key_event);
+    }
+    if (viewport->gizmo_events().events == before) {
+        const std::string failure = "viewport key '" + key_name +
+                                    "': the widget did NOT take this key (no drag moved and no gesture was opened)"
+                                    " - the viewport has no path for that key here, so no key can start a grab";
+        return the_refusal(window, window.session().note_refusal("gizmo_key", "mmdm_viewport", failure), name);
+    }
+    return the_landed_answer(window, name);
+}
+
+ThePointerCall the_pointer_call_of(const session::ViewNavigationEvent &event) {
+    ThePointerCall call;
+    const session::ViewGesture gesture = session::view_navigation_gesture(event.button, event.shift, event.phase);
+    if (gesture == session::ViewGesture::Select) {
+        call.name = kGizmoMouseOperatorName;
+        call.params["phase"] = the_pointer_param_name(event.phase);
+        call.params["x"] = the_pointer_number_text(event.x);
+        call.params["y"] = the_pointer_number_text(event.y);
+        call.params["ctrl"] = event.ctrl ? "on" : "off";
+        return call;
+    }
+    call.name = kViewMouseOperatorName;
+    call.params["phase"] = the_pointer_param_name(event.phase);
+    call.params["x"] = the_pointer_number_text(event.x);
+    call.params["y"] = the_pointer_number_text(event.y);
+    if (event.phase == session::ViewPointerPhase::Wheel) {
+        call.params["steps"] = std::to_string(event.steps);
+        return call;
+    }
+    const char *const button = session::view_pointer_button_name(event.button);
+    if (std::strcmp(button, "other") != 0)
+        call.params["button"] = button;
+    call.params["shift"] = event.shift ? "on" : "off";
+    return call;
+}
+
+} // namespace gui
+} // namespace mmdm
