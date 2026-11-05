@@ -26,7 +26,6 @@ class HostView {
 
     virtual void ask_choice(const std::string &question, const std::vector<std::string> &options,
                             mmdm::UiAskAnswer *answer) = 0;
-    virtual void ask_path(const std::string &kind, mmdm::UiAskAnswer *answer) = 0;
 
     //  这一条请求要画的那一对像素：有窗口的宿主问窗口，没有窗口的宿主交给 HostSessionAccess 那块画布。
     virtual mmdm::ViewportSite the_viewport_site() = 0;
@@ -52,6 +51,8 @@ class SessionHost {
     mmdm::session::AppSession &session();
     ControlPort &port();
     mmdm::SessionAccess &session_access();
+    //  问人是宿主的半件事：这一跑怎么问（无人值守驱动者注入的那一串答案）住在宿主上，不是会话的一格。
+    mmdm::session::FileDialogAnswers &file_dialog_answers();
     void attach_the_view(HostView &view);
     //  这一台宿主的画布：它装配出来的那一张图就是这一对像素。
     void the_canvas_is(int width, int height);
@@ -72,6 +73,7 @@ class SessionHost {
     SessionHost &operator=(SessionHost &&) = delete;
 
     mmdm::session::AppSession session_;
+    mmdm::session::FileDialogAnswers answers_;
     std::unique_ptr<HostSessionAccess> session_access_;
     std::unique_ptr<ControlPort> port_;
     std::unique_ptr<mmdm::session::OffscreenSession> offscreen_;

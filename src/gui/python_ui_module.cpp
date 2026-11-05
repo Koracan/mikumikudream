@@ -1,5 +1,8 @@
 #include "cli/embedded_python.h"
 
+#include "gui/interface_layer_operators.h"
+#include "operators/registry.h"
+
 #include <Python.h>
 
 #include <string>
@@ -119,6 +122,33 @@ PyObject *py_ask_choice(PyObject *, PyObject *args) {
     return deliver(binding->ask_choice(asked, answers));
 }
 
+//  答案那半是算子自己写的那一份数据（与 mmdm.invoke_operator 交给读者的同一份），这一格只取其中的路径。
+PyObject *the_path_of_the_answer(const std::string &data_json) {
+    PyObject *json_module = PyImport_ImportModule("json");
+    if (json_module == nullptr) {
+        PyErr_Clear();
+        PyErr_SetString(g_context_refused, "mmdm_gui.ask_path: the answer's data cannot be read at all");
+        return nullptr;
+    }
+    PyObject *parsed =
+        PyObject_CallMethod(json_module, "loads", "s#", data_json.c_str(), static_cast<Py_ssize_t>(data_json.size()));
+    Py_DECREF(json_module);
+    if (parsed == nullptr) {
+        PyErr_Clear();
+        PyErr_SetString(g_context_refused, "mmdm_gui.ask_path: the answer's data is not one JSON object");
+        return nullptr;
+    }
+    PyObject *path = PyDict_Check(parsed) ? PyDict_GetItemString(parsed, "path") : nullptr;
+    if (path == nullptr || !PyUnicode_Check(path)) {
+        Py_DECREF(parsed);
+        PyErr_SetString(g_context_refused, "mmdm_gui.ask_path: the answer carries no path at all");
+        return nullptr;
+    }
+    Py_INCREF(path);
+    Py_DECREF(parsed);
+    return path;
+}
+
 PyObject *py_ask_path(PyObject *, PyObject *args) {
     PyObject *kind = nullptr;
     if (!PyArg_UnpackTuple(args, "ask_path", 1, 1, &kind))
@@ -133,7 +163,24 @@ PyObject *py_ask_path(PyObject *, PyObject *args) {
     SessionAccess *binding = bound_session_access();
     if (binding == nullptr)
         return refuse_without_a_window_layer("mmdm_gui.ask_path");
-    return deliver(binding->ask_path(named));
+    Params params;
+    params["kind"] = named;
+    OperatorResult result;
+    std::string problem;
+    const std::string name = mmdm::gui::kAskPathOperatorName;
+    const CallStatus status =
+        OperatorDoor::instance().call(name, params, result, binding->borrow_interaction_context(name), &problem);
+    write_report(result.log);
+    if (status != CallStatus::Ran || result.refused) {
+        PyErr_SetString(g_context_refused, result.refusal.c_str());
+        return nullptr;
+    }
+    if (!result.ok) {
+        PyErr_SetString(PyExc_RuntimeError,
+                        result.log.empty() ? "mmdm_gui.ask_path judged it no" : result.log.front().c_str());
+        return nullptr;
+    }
+    return the_path_of_the_answer(result.data_json);
 }
 
 PyMethodDef kMethods[] = {

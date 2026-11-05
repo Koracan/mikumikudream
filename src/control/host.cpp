@@ -27,6 +27,8 @@ ControlPort &SessionHost::port() { return *port_; }
 
 mmdm::SessionAccess &SessionHost::session_access() { return *session_access_; }
 
+mmdm::session::FileDialogAnswers &SessionHost::file_dialog_answers() { return answers_; }
+
 mmdm::session::OffscreenSession *SessionHost::offscreen() {
     if (!offscreen_)
         offscreen_ = session::make_the_offscreen_session();

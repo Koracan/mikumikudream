@@ -490,7 +490,7 @@ FileDialogResult AppSession::ask_the_user_for_a_path(FileDialogKind kind) {
 
 FileDialogResult AppSession::ask_for_a_path(const FileDialogRequest &request) {
     if (host_.ask_a_path)
-        return host_.ask_a_path(request, &dialogs_);
+        return host_.ask_a_path(request);
     FileDialogResult result;
     result.source = "no-interface-layer";
     result.error =

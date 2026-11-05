@@ -23,7 +23,6 @@ class HostSessionAccess final : public mmdm::SessionAccess {
     mmdm::InteractionContext &borrow_interaction_context(const std::string &operator_name) override;
 
     mmdm::UiAskAnswer ask_choice(const std::string &question, const std::vector<std::string> &options) override;
-    mmdm::UiAskAnswer ask_path(const std::string &kind) override;
 
   private:
     mmdm::session::AppSession &session_;
