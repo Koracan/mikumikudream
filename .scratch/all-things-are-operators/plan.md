@@ -47,6 +47,9 @@ base 提交：`0b00159b`（main，工作树干净）。文档已先行（PHILOSO
 - **11 派单**（base `9551cca0`，5 核）：`.dsh/wt/op11`（收口：删 `MainWindow::session()`、借条只在一次调用里、进程全局会话绑定消失、`python` 的作用域由宿主开）。
 - **05 补一枪 landed**（`e376fe33`，merge `82f07fa6`）：捕获改成一叠帧（一次执行一帧、只有最外层装捕获、取 traceback 那一段改成暂停记帐）；两层与四层嵌套各留各的 stdout，`test_91` 那三条"stdout 被换掉后仍记帐"的既判据未改期望值。
 
+- **11 landed**（`86d03df7`，merge `bebaec98`）：`MainWindow::session()` 两个重载与成员 `session_` 删除（`src/gui` 里"为了调算子去拿会话"的四种写法一处不剩）；`WindowSessionAccess` 只持宿主引用 + 两个前台名 + 解释器；`SessionAccess` 移进算子层、由 `OperatorDoor::ScriptAccess` 按"这一段跑"携带（可嵌套）；`SessionHost::call` 是全进程唯一的"借条→口→判词"；进程全局会话绑定 `set/clear/bound_session_access` 全删。编译器证据：控件里写 `host_->session().state()` 报 `use of undeclared identifier 'host_'`、驱动文件里写回 `window.session()` 报 `no member named 'session'`。
+- **13 / 15 派单**（base `bebaec98`）：13 → `.dsh/wt/op13`（4 核，只读借条没有可写的一半、`flush` 不再是只读）、15 → `.dsh/wt/op15`（5 核，入口表消失、探针变脚本、`--screenshot`/`viewport_render`/`skin_arms` 删除）。12 排在 13 之后派（两张票都要动 `operators/registry.h` 与界面层算子）；14 等 13。
+
 ## 债（收尾前决定：修 / 记进票面 / 留给下一批）
 
 - `g_interrupt_requested` 仍是进程全局，内层脚本一开头会清掉它 ⇒ 外层在此之前收到的打断会丢（05 撞到，同一族"一次运行的状态不许清别人"）。
