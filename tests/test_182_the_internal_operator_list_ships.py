@@ -110,18 +110,6 @@ def fixture_payload():
                                 "how the action is paced")],
                      False),
             operator("internal_delta", "the internal operator that takes nothing at all", False, [], True),
-            #   那两条问人的算子：那份散文在句子中间点着它们的名，所以这一份出口也得报着它们，否则散文
-            #   那一侧的注入对不上 —— 这与真实出口里它们报成 visible 是同一件事。
-            operator("ask_choice", "the visible operator that asks one question out of the answers you name",
-                     True,
-                     [parameter("question", True, "text", [], "the question to put to the person"),
-                      parameter("options", True, "text", [],
-                                "the answers this question takes, separated by commas")],
-                     True),
-            operator("ask_path", "the visible operator that asks for one path of a declared kind", True,
-                     [parameter("kind", True, "text", ["open-project", "save-project"],
-                                "which kind of file dialog to ask for")],
-                     True),
         ],
     }
 
@@ -343,8 +331,9 @@ class TheCommandWithoutAPackageTest(unittest.TestCase):
         self.assertIn("ask_choice",
                       [str(entry.get("name")) for entry in payload.get("operators") or []],
                       "the default program's export carries none of the interface layer's operators"
-                      " (ask_choice is one of them), so what it read is not the window program (the one"
-                      " the package renders from)")
+                      " (ask_choice is one of them: that layer's table carries its internal ones too,"
+                      " they are only missing from the visible half), so what it read is not the window"
+                      " program (the one the package renders from)")
 
     def test_the_command_renders_that_same_copy_for_the_packaged_criterion(self):
         require_the_command()
