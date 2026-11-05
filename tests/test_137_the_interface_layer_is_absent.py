@@ -18,7 +18,7 @@ import build_link_set                                # noqa: E402
 from control_port_support import run_code              # noqa: E402
 import portable_common as portable                    # noqa: E402
 import tmp_root                                        # noqa: E402
-import test_128_two_python_exports as two_exports      # noqa: E402
+import test_128_one_module_and_the_two_asking_operators as the_module  # noqa: E402
 import test_135_the_windowless_host_edits as windowless  # noqa: E402
 from api_json_support import operator_face  # noqa: E402
 
@@ -136,7 +136,7 @@ def closure_problems(links, target, prefix=TOOLKIT_PREFIX):
 
 
 def absent_exit_problems(returncode, stdout, stderr):
-    return two_exports.import_refusal_problems(returncode, stdout, stderr)
+    return the_module.import_refusal_problems(returncode, stdout, stderr)
 
 
 def nothing_done_problems(before, after):

@@ -72,58 +72,6 @@ result. An uncaught refusal ends the process with that code; a caught one leaves
 exit code to the script.
 
 {{module_refusals}}
-{{window_module}}
-
-## The window's module
-
-This package ships two programs: mmdm.exe, which has no window, and MikuMikuDream.exe, which is
-the one with a window. Both hold the module above; the window program holds a second module
-beside it, mmdm_gui, and that is the layer that asks the person something and waits for the
-answer. This document is rendered from the window program's export, so it is the copy that
-reports both layers: a program with no window reports the first and leaves this one out entirely
-(absent means "this version has no such layer", not "it is here with nothing in it").
-
-{{gui_entries}}
-
-### ask_choice
-<!-- skill/ask_choice: asking the person one question out of the answers you pass, from a script inside the window -->
-
-ask_choice(question, options) -> str asks the person one question whose answers are the ones in
-options, and returns the one that was chosen. The answer is fed by whatever drives this front
-end: an armed answer queue is read first, and otherwise a session whose window is a real one
-this platform can draw in asks the person in that window - the same queue and the same checking
-the window's own question goes through. Nothing is guessed and nothing is defaulted: an answer
-that is not one of the ones you passed is refused by name (ContextRefusedError), and so is a
-call made where this execution has no window layer to ask in. A question with an empty list of
-options is a ValueError instead: that question cannot be answered at all.
-
-```python
-import mmdm_gui
-
-print(mmdm_gui.ask_choice("Save before quitting?", ["save", "discard", "cancel"]))
-```
-
-### ask_path
-<!-- skill/ask_path: asking the person for a path, the way the window's own file dialog does -->
-
-ask_path(kind) -> str asks for one path the way the window's own file dialog does: kind names
-one of the kinds of dialog this window has, and a name that is not one of them is refused by
-name, with the kinds this version declares spelled out in that refusal. The answer comes from
-the same source the window's own dialogs read, and the path is checked by the same code they go
-through, so a file that is not there, or a directory that cannot be written into, is refused by
-name instead of being half-used. Nothing is guessed when there is no answer.
-
-```python
-import mmdm_gui
-
-print(mmdm_gui.ask_path("save-project"))
-```
-
-A refusal from that module is one of the exception types below, and it means the same thing:
-nothing was done, and the same exit code comes back.
-
-{{gui_refusals}}
-{{end_window_module}}
 
 ## Reading an answer
 
@@ -145,8 +93,9 @@ absent too - not an empty value and not the copy of an earlier answer, because a
 the session answers now - so do not guess when a cell will be there: name it.
 
 The session's own state has no cell that says whether a window is there: having a window is the front
-end's own fact and not the session's, so a front end that has no such layer leaves the module section
-above out entirely and serves none of that layer's requests.
+end's own fact and not the session's, so a front end that has no such layer has none of that layer's
+operators either - calling one of them there says this version has no such name, which is not a
+refusal - and it serves none of that layer's requests.
 
 ## The two previews
 
@@ -185,5 +134,35 @@ and is refused by name elsewhere.
 
 One section per visible entry. An internal entry (an acceptance instrument) is
 registered and callable, but this document does not list it.
+
+Two of these entries ask the person and wait for the answer, and they are the only way a script
+has to ask anything: {{operator:ask_choice}} asks one question whose answers are the ones you
+name, and answers the one that was chosen. The answers arrive as one comma separated --options,
+and the answer is fed by whatever drives this front end: an armed answer queue is read first,
+and otherwise a session whose window is a real one this platform can draw in asks the person in
+that window - the same queue and the same checking the window's own question goes through.
+Nothing is guessed and nothing is defaulted: a question whose --options names no answer at all
+is refused by name, and so is an answer that is not one of the ones you passed.
+
+```python
+import mmdm
+
+print(mmdm.invoke_operator("ask_choice", question="Save before quitting?", options="save, discard, cancel")["data"]["option"])
+```
+
+{{operator:ask_path}} asks for one path the way the window's own file dialog does: kind names
+one of the kinds of dialog this window has, and a name that is not one of them is refused by
+name, with the kinds this version declares spelled out in that refusal. The answer comes from
+the same source the window's own dialogs read, and the path is checked by the same code they go
+through, so a file that is not there, or a directory that cannot be written into, is refused by
+name instead of being half-used. Nothing is guessed when there is no answer, and a call made
+where this execution has no window layer to ask in is refused by name.
+
+```python
+import mmdm
+
+print(mmdm.invoke_operator("ask_path", kind="save-project")["data"]["path"])
+```
+
 <!-- values/open: (any value) -->
 {{operators}}

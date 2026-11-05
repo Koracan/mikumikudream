@@ -19,16 +19,8 @@ class NoSessionAccess final : public mmdm::SessionAccess {
     NoSessionAccess() : context_(session_) {}
 
     mmdm::InteractionContext &borrow_interaction_context(const std::string &) override { return context_; }
-    mmdm::UiAskAnswer ask_choice(const std::string &, const std::vector<std::string> &) override { return no_answer(); }
 
   private:
-    static mmdm::UiAskAnswer no_answer() {
-        mmdm::UiAskAnswer out;
-        out.refused = true;
-        out.refusal = "this criterion's session answers no question";
-        return out;
-    }
-
     NoSession session_;
     mmdm::InteractionContext context_;
 };

@@ -34,14 +34,9 @@ const char *python_module_name();
 
 typedef PyObject *(*PythonModuleInit)(void);
 
+//  那一层不在了：这个名字只剩"这里没有这一层"那一句（导入按名失败，不是查无此名）。
 const char *ui_python_module_name();
-void register_ui_python_module(PythonModuleInit init, const std::vector<PythonEntryDecl> &entries,
-                               const std::vector<PythonRefusalDecl> &refusals);
-bool ui_python_module_present();
 PythonModuleInit ui_python_module_init();
-const std::vector<PythonEntryDecl> &ui_python_module_entries();
-const std::vector<PythonRefusalDecl> &ui_python_module_refusals();
-const PythonRefusalDecl &python_module_refusal(CallStatus status);
 
 int run_python_script(const std::string &script_path, const std::vector<std::string> &script_args);
 
@@ -66,12 +61,6 @@ class PythonHost {
     PyObject *main_module_ = nullptr;
 };
 
-struct UiAskAnswer {
-    bool refused = false;
-    std::string answer;
-    std::string refusal;
-    std::vector<std::string> report;
-};
 class SessionAccess {
   public:
     virtual ~SessionAccess() = default;
@@ -83,8 +72,6 @@ class SessionAccess {
     //  那一份跑一段代码时临时改成"console"，跑完恢复 —— 只有那一段代码用得上这两格。
     virtual void set_the_borrowed_surface(const std::string &) {}
     virtual void restore_the_borrowed_surface() {}
-
-    virtual UiAskAnswer ask_choice(const std::string &question, const std::vector<std::string> &options) = 0;
 };
 
 void set_session_access(SessionAccess *access);

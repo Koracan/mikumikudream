@@ -28,12 +28,5 @@ bool live_modal_up() {
 
 bool MainWindow::modal_is_up() { return live_modal_up(); }
 
-void MainWindow::ask_choice(const std::string &question, const std::vector<std::string> &options,
-                            mmdm::UiAskAnswer *answer) {
-    if (answer == nullptr || console_binding_ == nullptr)
-        return;
-    *answer = console_binding_->ask_choice(question, options);
-}
-
 }
 }

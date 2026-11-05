@@ -629,20 +629,6 @@ mmdm::ScriptInterpreter &WindowSessionAccess::script_interpreter() {
     return *scripts_;
 }
 
-mmdm::UiAskAnswer WindowSessionAccess::ask_choice(const std::string &question,
-                                                  const std::vector<std::string> &options) {
-    mmdm::UiAskAnswer out;
-    const ChoiceAnswer answer = ask_a_question(question, options, &answers_);
-    out.report = answer.report;
-    if (!answer.answered) {
-        out.refused = true;
-        out.refusal = answer.error;
-        return out;
-    }
-    out.answer = answer.option;
-    return out;
-}
-
 session::AppOutcome WindowSessionAccess::note(const std::string &code, const mmdm::ScriptReport &report) {
     const mmdm::ScriptRecordLine line = mmdm::script_record_line(code, report);
     return session_.note_console(line.code, line.verdict, line.judged_yes);
