@@ -42,6 +42,10 @@ base 提交：`0b00159b`（main，工作树干净）。文档已先行（PHILOSO
 - **10 的合流交给它自己**：它与 09 各造了一个 `session::row_model_answer`（09 在 `session/row_model.h`，10 在 `session/operator_list.h`），且给 `structure_menu` 留的转发重载在 09 落地后已无调用者 ⇒ 让它 `git merge main` 合成一处、删重载、`of_switches` 适配按需文本。
 - **04 landed**（`db2567e7`）：`ask_choice(question, options)` 成算子（空选项 / 答案不在选项里各自具名拒绝），两个问人算子声明成**可见**；`python_ui_module.cpp` 删除，`import mmdm_gui` 只留一条永远失败的 inittab 并说清"这一版只内嵌一个模块"；宿主面两条问人虚函数与 `UiAskAnswer` 整个类型随之删除；机读清单少 `python_module_gui`、schema `mmdm.api/22`；随包文本只剩一份模块说明（`api_doc.py` −151 行）。**pack 由红转绿**（zip sha `ab96557f…`），它自己那趟全量档 1516/1516 绿、快档 1382/1382 绿。
 - **06 派单**（base `3ffd5c4b`，4 核）：`.dsh/wt/op06`（帮助两条成算子、退出那条落成脚本、第三类落点消失）。
+- **10 landed**（`79fb8509` + 合流 `59de4213`）：`AnswerShape::Switches` + `SwitchCells`；状态行五格的文本解析器整段删除；属性面板与时间视图收类型化答案。合流时它把与 09 重复的 `row_model_answer` 合成一处（留 09 那份按需文本）、删掉给 `structure_menu` 的转发重载，并给了状态行/菜单勾选/机读清单的逐字对照（两份 md5 相同）。
+- **06 landed**（`3ca29e54`）：`AppActionLanding` 只剩 {Operator, Script}，`window_own_commands` 那张小表与 `quit_the_window`/`[QUIT]` 全删；`help_usage`/`help_about` 成算子（payload 走既有携带证据那条路）；退出一条 `src/python_scripts/close_window.py`（脏才问、选存就按存盘那一行、选取消不关）；落点找不到在一处具名拒绝。`[MENU] rows=30 operator=28 script=2`。
+- **11 派单**（base `9551cca0`，5 核）：`.dsh/wt/op11`（收口：删 `MainWindow::session()`、借条只在一次调用里、进程全局会话绑定消失、`python` 的作用域由宿主开）。
+- **05 补一枪**（3 核）：06 撞出"脚本里再跑脚本会冲掉外层捕获 stdout"，回给 05 的作者改成可嵌套的捕获。
 - **06 压后**：退出那条脚本要"问一句"，而问一句现在是 `mmdm_gui.ask_choice`、04 之后才是算子 ⇒ 06 排在 04 合入之后派，免得写两遍。
 - **已知红（记在 04 头上）**：`mise run pack` 的文档对账报 `other-half-section: … a section for the operator ask_path, which this exit reports as internal`。来路：`tools/api_doc_prose.md` 的窗口模块块里有 `### ask_path` / `### ask_choice` 两节（它们写的是 `mmdm_gui` 的模块 entry），03 把 `ask_path` 做成内部算子后，可见那份文档里出现了内部算子的同名节。04 删窗口模块块时这条自然消失；**但两个问人算子删完之后不许变成没有文档的算子** ⇒ 04 把它们声明成可见（prose 随 `{{operators}}` 生成，散文段从模块块搬进可见那一半、示例换成 `mmdm.invoke_operator`）。只在全量档 / `pack` 里露出来，快档看不到。
 - **07 回票待合流**（`12c4a0bd`）：base 是 `0b00159b`，与已合入的 08 正面撞——已发回原代理人 `git merge main`，把"播放走格开一次 `beat` 调用"重挂到 `control/resident_beat.cpp`，并回答"每拍一次整窗刷新"是否越过 08 的验收第 5 条。
