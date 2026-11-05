@@ -13,14 +13,18 @@ namespace {
 
 const char *const kRowModelOperatorName = "row_model";
 
+//  这一份行模型交回的答案：类型那一半当场给，文本那一半要读的时候才拼。
+OperatorAnswer the_answer_of(std::shared_ptr<const session::RowModel> model) {
+    return OperatorAnswer::of_row_model(model, [model]() { return row_model_json(*model); });
+}
+
 OperatorResult run_the_row_model(const Params &params, ReadingContext &ctx) {
     (void)params;
     const session::AppSession &session = static_cast<const session::AppSession &>(ctx.session);
     //  同一次会话里这一问与两块视图那一问是同一个键：第二次问命中会话手里那一份，不再拼一遍。
     const OperatorAnswer answer = ctx.scene_read != nullptr
                                       ? row_model_answer(session)
-                                      : OperatorAnswer::of_row_model(std::make_shared<const session::RowModel>(),
-                                                                     session::row_model_json(session::RowModel()));
+                                      : the_answer_of(std::make_shared<const session::RowModel>());
     const session::RowModel &model = *answer.row_model();
     OperatorResult out;
     out.ok = true;
@@ -40,8 +44,7 @@ OperatorResult run_the_row_model(const Params &params, ReadingContext &ctx) {
 }
 
 OperatorAnswer row_model_answer(const AppSession &session) {
-    const std::shared_ptr<const RowModel> model = std::make_shared<const RowModel>(session.the_row_model());
-    return OperatorAnswer::of_row_model(model, row_model_json(*model));
+    return the_answer_of(std::make_shared<const RowModel>(session.the_row_model()));
 }
 
 Operator make_row_model_operator() {
