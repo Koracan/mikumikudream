@@ -30,7 +30,7 @@ extern const char *const kAppSessionProfileDefault;
 //   档位那一格的另一半：'none' 就是纯 FK/IK（没有步进器），物理开关关掉时它落在这一格上。
 extern const char *const kAppSessionProfileNone;
 
-enum class AppActionLanding { Operator, Script, Window };
+enum class AppActionLanding { Operator, Script };
 
 //   DisplaySwitch / PanelSwitch / PhysicsSwitch: the value comes from the session's own cell of that
 //   name, turned around - a menu row that names one of them flips it instead of writing a fixed
@@ -447,6 +447,9 @@ struct AppCarriedEvidence {
     std::string message;
     //   这一步是哪条手势、挪了多少、有没有夹到界：算子面只有文本与数据两半，带不走它。
     AppView view_nav;
+    //   帮助那一条写进状态行的那一段与它的类别：同一个理由，带不走它。
+    std::string help_kind;
+    std::string help_payload;
 };
 
 struct HostFacts {

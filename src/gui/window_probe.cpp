@@ -884,6 +884,8 @@ void copy_the_records_the_call_left(mmdm::session::AppSession &session, mmdm::se
         outcome->export_progress = carried.export_progress;
         outcome->log_line = carried.log_line;
         outcome->status = carried.status;
+        outcome->help_kind = carried.help_kind;
+        outcome->help_payload = carried.help_payload;
     }
     const mmdm::session::AppWriteBack &write_back = session.last_write_back();
     if (write_back.door_scope == the_scope && the_scope != 0) {

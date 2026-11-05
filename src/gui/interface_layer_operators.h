@@ -25,6 +25,9 @@ extern const char *const kAskPathOperatorName;
 extern const char *const kAskChoiceOperatorName;
 //   这个窗口用哪一种界面语言（一个必填的语言代码）。
 extern const char *const kSetLanguageOperatorName;
+//   帮助那两条：同一段文本写进帮助面板与状态行，名字与菜单行要的那个名字是同一个。
+extern const char *const kHelpUsageOperatorName;
+extern const char *const kHelpAboutOperatorName;
 
 //   窗口接输入的那几件事与窗口自己那三件事的算子名：注册仍只有 interface_layer_operators() 那一份清单。
 extern const char *const kStructureRowOperatorName;

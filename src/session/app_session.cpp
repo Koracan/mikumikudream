@@ -295,7 +295,7 @@ const std::vector<AppAction> &app_actions() {
          0,
          false,
          {{"path", AppArgFrom::Path, ""}}},
-        {"mmdm_action_quit", "mmdm_menu_file", AppActionLanding::Window, "quit", 0, true, {}},
+        {"mmdm_action_quit", "mmdm_menu_file", AppActionLanding::Script, "python_scripts/close_window.py", 0, true, {}},
         {"mmdm_action_undo", "mmdm_menu_edit", AppActionLanding::Operator, "undo", 0, false, {}},
         {"mmdm_action_redo", "mmdm_menu_edit", AppActionLanding::Operator, "redo", 0, false, {}},
         {"mmdm_action_keypose",
@@ -370,8 +370,8 @@ const std::vector<AppAction> &app_actions() {
          false,
          {{"axes", AppArgFrom::DisplaySwitch, ""}}},
         {"mmdm_action_view_reset_physics", "mmdm_menu_view", AppActionLanding::Operator, "reset_physics", 0, false, {}},
-        {"mmdm_action_help_usage", "mmdm_menu_help", AppActionLanding::Window, "help_usage", 0, false, {}},
-        {"mmdm_action_help_about", "mmdm_menu_help", AppActionLanding::Window, "help_about", 0, false, {}},
+        {"mmdm_action_help_usage", "mmdm_menu_help", AppActionLanding::Operator, "help_usage", 0, false, {}},
+        {"mmdm_action_help_about", "mmdm_menu_help", AppActionLanding::Operator, "help_about", 0, false, {}},
         {"mmdm_action_build_controllers",
          "mmdm_menu_edit",
          AppActionLanding::Operator,
@@ -799,6 +799,8 @@ AppOutcome AppSession::finish(AppOutcome outcome) {
     carried_.log_line = outcome.log_line;
     carried_.status = outcome.status;
     carried_.message = outcome.message;
+    carried_.help_kind = outcome.help_kind;
+    carried_.help_payload = outcome.help_payload;
     carried_.view_nav = outcome.view_nav;
     outcome.views = views_;
     return outcome;

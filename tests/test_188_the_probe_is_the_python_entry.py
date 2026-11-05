@@ -79,7 +79,7 @@ THE_READINGS = (
      re.compile(r"^\[INFO\] gui window probe: platform=\S+ window=\d+x\d+ viewport=\d+x\d+ "
                 r"key widgets=\d+/\d+ menus=\S+", re.M)),
     ("menu state",
-     re.compile(r"^\[MENU\] window menu rows=\d+ operator=\d+ script=\d+ window=\d+", re.M)),
+     re.compile(r"^\[MENU\] window menu rows=\d+ operator=\d+ script=\d+", re.M)),
     ("i18n",
      re.compile(r"^\[I18N\] window i18n: language=\S+ requested=\S* locale=\S* fallback=\S* "
                 r"catalog=(?:loaded|missing) entries=\d+ skipped=\d+", re.M)),

@@ -35,6 +35,8 @@ const char *const kTheScreenshotOperatorName = "screenshot";
 const char *const kAskPathOperatorName = "ask_path";
 const char *const kAskChoiceOperatorName = "ask_choice";
 const char *const kSetLanguageOperatorName = "set_language";
+const char *const kHelpUsageOperatorName = "help_usage";
+const char *const kHelpAboutOperatorName = "help_about";
 
 const char *const kStructureRowOperatorName = "structure_row";
 const char *const kStructureMenuOperatorName = "structure_menu";

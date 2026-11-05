@@ -212,8 +212,42 @@ OperatorResult run_the_beat(MainWindow &window, const std::string &name) {
     return out;
 }
 
+OperatorResult run_the_help(MainWindow &window, const std::string &name) {
+    session::AppOutcome outcome = name == kHelpAboutOperatorName ? window.session().note_help_about(name)
+                                                                 : window.session().note_help_usage(name);
+    const session::AppOutcome &landed = window.land_the_inner_answer(std::move(outcome));
+    OperatorResult answer = the_answer_of_the_inner_command(landed, name);
+    answer.data_json = std::string("{\"surface\":\"mmdm_gui\",\"has_window\":true,\"landed\":") +
+                       json::quote(landed.command) + ",\"kind\":" + json::quote(landed.help_kind) +
+                       ",\"bytes\":" + json::integer(static_cast<long long>(landed.help_payload.size())) +
+                       ",\"ok\":" + (landed.ok ? "true" : "false") + "}";
+    return answer;
+}
+
 std::vector<Operator> interface_action_operators() {
     std::vector<Operator> ops;
+    ops.push_back(make_a_window_operator(
+        kHelpUsageOperatorName,
+        "put this program's usage text into the help panel and the status line (the same bytes mmdm_gui --help"
+        " prints)",
+        {},
+        [the_name = std::string(kHelpUsageOperatorName)](const Params &values, const InteractionContext &) {
+            return the_action_refusal(the_name, values);
+        },
+        [the_name = std::string(kHelpUsageOperatorName)](const Params &, InteractionContext &context) {
+            return run_the_help(*the_window_of_this_call(), the_name);
+        }));
+    ops.push_back(make_a_window_operator(
+        kHelpAboutOperatorName,
+        "put the about text (version, Qt, platform, the licences and where the source is) into the help panel and"
+        " the status line",
+        {},
+        [the_name = std::string(kHelpAboutOperatorName)](const Params &values, const InteractionContext &) {
+            return the_action_refusal(the_name, values);
+        },
+        [the_name = std::string(kHelpAboutOperatorName)](const Params &, InteractionContext &context) {
+            return run_the_help(*the_window_of_this_call(), the_name);
+        }));
     ops.push_back(make_a_window_operator(
         kConsoleOperatorName,
         "run one piece of Python in the window's own console (the console's namespace persists between"
@@ -228,8 +262,8 @@ std::vector<Operator> interface_action_operators() {
         }));
     ops.push_back(make_a_window_operator(
         kCloseWindowOperatorName,
-        "close this window through its own exit flow (unsaved changes are asked about; the answer says"
-        " whether the window closed)",
+        "close this window now; the exit flow that asks about unsaved changes is the built-in script the quit"
+        " menu row points at (run that row to be asked), and the answer says whether the window closed",
         {},
         [the_name = std::string(kCloseWindowOperatorName)](const Params &values, const InteractionContext &) {
             return the_action_refusal(the_name, values);
