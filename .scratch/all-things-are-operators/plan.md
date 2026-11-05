@@ -25,3 +25,9 @@ base 提交：`0b00159b`（main，工作树干净）。文档已先行（PHILOSO
 ## 进度
 
 - **波次 1 派单**（base `0b00159b`）：01 → `.dsh/wt/op01`（4 核）、03 → `.dsh/wt/op03`（4 核）、07 → `.dsh/wt/op07`（3 核）、08 → `.dsh/wt/op08`（3 核）。
+- **基线读数**：`20261105T100911Z-fast-j8` = 1379/0 绿（main `0b00159b`，exe `e723abd1`）。
+- **01 landed**（`ab37f3c2`）：`OperatorAnswer` + `AnswerShape{None,Text,State,RowModel}`；`state` 交 `AppState`、`row_model` 交 `RowModel`，文本由口序列化；`--api-json` 逐字节不变（sha `eff0304d`，lead 复核同一份）；声明里"答案带数据"变成派生。
+- **03 landed**（`33814d94`）：`ask_path(kind)` 成算子（界面层、只挂只读那一半），答案队列搬到宿主面、会话上那格删除；lead 复核：`--api-json` 五格种类齐、注入一条答案答出那条路径、未知名按名拒绝并报全五格。
+- **08 landed**（`1b8ae32a`）：`control/resident_beat.*` + `gui/window_beat_clock.*` + `gui/window_view.cpp`；窗口那一侧的钟、日程、推世界、装配、交接全删，`shell.cpp` 1435 → 1401。
+- **集成（01+03+08）**：快档 `20261105T110221Z-fast-j6` = 1379/0 绿（main `10e45a74`，dirty=no）。合 08 时三处冲突由 lead 解：`host.h`/`host.cpp` 两侧都留（文件对话框队列 + 宿主的拍），`gui/control_port.cpp` 取 08 的删法（`WindowPortView` 整块），并清掉 03 留在 `shell.h`/`window_view.cpp` 的 `ask_path` 覆写。
+- **波次 2 派单**（base `10e45a74`）：02 → `.dsh/wt/op02`（4 核）、05 → `.dsh/wt/op05`（5 核）；07 仍在第一棵树里跑（3 核）。04 排在 05 之后派（04 删 `mmdm_gui` 模块，而今天那两条硬编码脚本还在用它，顺序反了会红）。
