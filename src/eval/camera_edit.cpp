@@ -151,7 +151,7 @@ EditOutcome apply_camera_key_edit(InteractionContext &ctx, const CameraKeyEdit &
                std::to_string(written.fov) + " whole degree(s)";
     if (ctx.journal != nullptr)
         ctx.journal->record(out.delta);
-    ctx.session.note_the_camera_track_edit(edit.frame);
+    ctx.writable_session.note_the_camera_track_edit(edit.frame);
     return out;
 }
 
@@ -252,7 +252,7 @@ OperatorResult run_camera_set_key(const Params &params, InteractionContext &ctx)
     else
         result.log.push_back(log_line(LogLevel::Info, outcome.note));
     result.log.push_back(log_line(LogLevel::Ok, std::string(kCameraSetKeyOperatorName) + " (interactive entry)"));
-    ctx.session.note_what_this_call_did(kCameraSetKeyOperatorName, result);
+    ctx.writable_session.note_what_this_call_did(kCameraSetKeyOperatorName, result);
     return result;
 }
 

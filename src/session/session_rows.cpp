@@ -30,7 +30,10 @@ ModelAddress the_model_this_call_names(const Params &params, const char *param_n
 //  这一行没有前置拒绝：参数自己那一半校验在别的行里，这一行什么都不先拒。
 std::string nothing_to_refuse(const ReadingContext &, const Params &, const std::string &) { return {}; }
 
-AppSession &the_session(ReadingContext &ticket) { return static_cast<AppSession &>(ticket.session); }
+//  会话行那两半共用一张实现表，而行要的那一份会话只在会改会话的那张借条上：两半都从借条那一格取它。
+AppSession &the_session(ReadingContext &ticket) {
+    return static_cast<AppSession &>(static_cast<InteractionContext &>(ticket).writable_session);
+}
 
 OperatorResult the_answer(AppSession &session, const char *name, const AppOutcome &outcome, const std::string &surface,
                           const AppEvidence *evidence = nullptr, const AppAppearance *appearance = nullptr,

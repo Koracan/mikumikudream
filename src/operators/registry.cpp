@@ -668,14 +668,14 @@ CallStatus OperatorDoor::run_the_call(const std::string &name, const Params &par
     //  带着会改会话的那一半，就把借条上多出来的那一层交给它；只带只看的那一半，它连那一层的名字都没有。
     if (the_operator->does_) {
         //  这一条带着写的那一半：这一次调用就是一次撤销，手势开在答案之前、收在答案之后（抛出去也收）。
-        context.session.begin_an_edit_gesture(name);
+        context.writable_session.begin_an_edit_gesture(name);
         try {
             out = the_operator->does_(params, context);
         } catch (...) {
-            context.session.end_an_edit_gesture();
+            context.writable_session.end_an_edit_gesture();
             throw;
         }
-        context.session.end_an_edit_gesture();
+        context.writable_session.end_an_edit_gesture();
     } else {
         out = the_operator->reads_(params, context);
     }
@@ -700,8 +700,8 @@ CallStatus OperatorDoor::call(const std::string &name, const Params &params, Ope
     const bool watched = !listeners_.empty();
     const std::chrono::steady_clock::time_point began =
         watched ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
-    const long long generation_before = context.session.session_generation();
-    open_the_scope(context.session, context.surface, true);
+    const long long generation_before = context.writable_session.session_generation();
+    open_the_scope(context.writable_session, context.surface, true);
     const int depth = depth_;
     const Operator *op = nullptr;
     CallStatus status = CallStatus::Ran;
@@ -720,7 +720,7 @@ CallStatus OperatorDoor::call(const std::string &name, const Params &params, Ope
             the_scope_.it_was_one_call ? depth == the_depth_of_the_scope_ : depth == the_depth_of_the_scope_ + 1;
         if (this_scopes_own_call && status == CallStatus::Ran && out.changed_edit_data)
             the_scope_.session_written = true;
-        the_scope_.session_generation_after = context.session.session_generation();
+        the_scope_.session_generation_after = context.writable_session.session_generation();
         if (watched) {
             OperatorCallEvent the_call;
             the_call.name = name;

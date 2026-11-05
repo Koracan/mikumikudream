@@ -60,7 +60,7 @@ OperatorResult run_camera_delete_invoke(const Params &params, InteractionContext
     if (!outcome.note.empty())
         result.log.push_back(log_line(LogLevel::Info, outcome.note));
     result.log.push_back(log_line(LogLevel::Ok, op + " (interactive entry)"));
-    ctx.session.note_what_this_call_did(op, result);
+    ctx.writable_session.note_what_this_call_did(op, result);
     return result;
 }
 
@@ -119,7 +119,7 @@ EditOutcome apply_camera_key_delete(InteractionContext &ctx, FrameIndex frame) {
                "); the" + " track now holds " + std::to_string(track.size()) + " key(s)";
     if (ctx.journal != nullptr)
         ctx.journal->record(out.delta);
-    ctx.session.note_the_camera_track_edit(frame);
+    ctx.writable_session.note_the_camera_track_edit(frame);
     return out;
 }
 

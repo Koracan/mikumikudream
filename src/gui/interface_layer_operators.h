@@ -58,8 +58,10 @@ extern const char *const kPropertiesFieldOperatorName;
 //  分隔位置那一格：哪一块面板得到多少像素（上下与左右各一条分隔，同一条算子驱动）。
 extern const char *const kDividerOperatorName;
 
-//  借条上那一份会话：界面层的算子实现从这里拿到它（会话的引用只在一次调用里离开宿主）。
-session::AppSession &the_session_of(const ReadingContext &ticket);
+//  借条上那一份会话：界面层这组算子的实现从这里拿到它（会话的引用只在一次调用里离开宿主）。
+//  会改会话的那一张借条交得出可写的那一份；只读的那一张只交得出只读的这一份。
+session::AppSession &the_session_of(InteractionContext &ticket);
+const session::AppSession &the_session_this_call_reads(const ReadingContext &ticket);
 
 //  这一次调用没有一张带窗口的前台在问，就没有可动的东西：界面层按名拒绝。
 std::string the_window_is_missing(const std::string &name);
