@@ -6,7 +6,7 @@ MikuMikuDream 在保留 PMX/VMD 资产兼容的前提下，把导入模型之后
 
 ## Contexts
 
-- [算子层与前端](./docs/glossary/operator-layer.md)：两层怎么分、谁持有会话、执行单元与入口、一次调用只有的那一个口与它上面的监听者，以及一次动作的两份代价。
+- [算子层与前端](./docs/glossary/operator-layer.md)：两层怎么分、谁持有会话、执行单元与名字、一次调用只有的那一个口与它上面的监听者，以及一次动作的两份代价。
 - [控制端口](./docs/glossary/control-port.md)：外部工具驱动作宿主的那条线、它那一封答案里不放什么、mcp 的三个动词，以及合法但跑得久的脚本。
 - [场景、资产与编辑](./docs/glossary/scene-editing.md)：场景里的实例、资产自带的骨骼与姿态，以及只用于编辑的那一层。
 - [求值、物理与时间](./docs/glossary/physics-time.md)：求值到烘焙那条链、两份预览、预滚，以及帧与节拍。

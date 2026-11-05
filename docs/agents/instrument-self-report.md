@@ -1,6 +1,6 @@
 # 器械自报行
 
-`src/` 里的内部事实（注册表装了哪几行、每行有几条声明、哪些算子带哪些参数、这台前台的入口表有哪几行）不靠判据打开源码读，靠一个测试档的器械 exe 在 stdout 上自报。器械不进包，所以这份出口不是产品面：它只对判据负责。
+`src/` 里的内部事实（注册表装了哪几行、每行有几条声明、哪些算子带哪些参数、这台前台的会话动作有哪几行）不靠判据打开源码读，靠一个测试档的器械 exe 在 stdout 上自报。器械不进包，所以这份出口不是产品面：它只对判据负责。
 
 ## 行形
 
@@ -11,14 +11,12 @@ INSTRUMENT version=1 lines=<这一次一共打了几行> cells=2
 PROBLEM <一句话>
 MODULE name=<模块> declarations=<这一份清单有几条声明> cells=2
 DECLARATION name=<算子> module=<模块> cells=2
-OPERATOR name=<算子> visibility=<visible|internal> readonly=<0|1> answer_carries_data=<0|1> params=<n> cells=5
+OPERATOR name=<算子> visibility=<visible|internal> readonly=<0|1> params=<n> cells=4
 PARAM name=<参数> operator=<算子> required=<0|1> type=<参数类型> cells=4
 SESSIONCHECK name=<这一条自检> ok=<0|1> cells=2
 SESSIONCELL name=<会话状态那一格的格名> when=<Always|WithTheSession|...> cells=2
-SESSIONDECL name=<会话动作> kind=<Action|NamedReading|Count> live_session=<0|1> creates=<0|1>
-            face=<算子名|-> visibility=<visible|internal> params=<n> impl=<n> cells=8
-ENTRY name=<入口> visibility=<visible|internal> params=<n> cells=3
-ENTRY_PARAM name=<参数> entry=<入口> required=<0|1> takes_value=<0|1> repeatable=<0|1> cells=5
+SESSIONDECL name=<会话动作> kind=<Action|NamedReading|Count> face=<算子名|->
+            visibility=<visible|internal> params=<n> impl=<n> cells=6
 BEAT name=<这一段的名字> advanced=<0|1> fk=<n> write_backs=<n> after_physics=<n> same_frame=<0|1>
      edit_unchanged=<0|1> on_cursor=<0|1> pose=<摘要> cells=9
 PROJECT name=<这一段的名字> generation_before=<门在调用两头读到的代次> generation_after=<同一个号>
@@ -47,7 +45,7 @@ KEEP name=<测点> frames=<n> beats=<n> runtime_builds=<n> sampler_builds=<n> fk
 
 ## 谁来读
 
-`tests/instrument_self_report.py` 是唯一读者。它把 stdout 解析成结构（行、模块表、声明、算子、参数、入口表），并在这几件事上当场抛错、点名那一行：版本不是它读的那一版、格数与它面前几格对不上、多一格少一格、格不是 `key=value`。要读这些事实的模块 import 它，不另写正则。
+`tests/instrument_self_report.py` 是唯一读者。它把 stdout 解析成结构（行、模块表、声明、算子、参数、会话动作），并在这几件事上当场抛错、点名那一行：版本不是它读的那一版、格数与它面前几格对不上、多一格少一格、格不是 `key=value`。要读这些事实的模块 import 它，不另写正则。
 
 ## 谁能长
 
