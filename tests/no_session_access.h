@@ -20,7 +20,6 @@ class NoSessionAccess final : public mmdm::SessionAccess {
 
     mmdm::InteractionContext &borrow_interaction_context(const std::string &) override { return context_; }
     mmdm::UiAskAnswer ask_choice(const std::string &, const std::vector<std::string> &) override { return no_answer(); }
-    mmdm::UiAskAnswer ask_path(const std::string &) override { return no_answer(); }
 
   private:
     static mmdm::UiAskAnswer no_answer() {

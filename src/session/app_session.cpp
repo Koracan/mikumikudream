@@ -430,57 +430,6 @@ const PanelToggle *find_panel_toggle(const std::string &name) {
     return nullptr;
 }
 
-FileDialogAnswers::FileDialogAnswers() {
-    const char *value = mmdm::environment("MMDM_FILE_DIALOG_ANSWERS");
-    if (value == nullptr || *value == '\0')
-        return;
-    armed_ = true;
-    raw_ = value;
-    std::size_t begin = 0;
-    while (begin <= raw_.size()) {
-        const std::size_t separator = raw_.find(';', begin);
-        const std::string piece =
-            raw_.substr(begin, separator == std::string::npos ? std::string::npos : separator - begin);
-        if (!piece.empty())
-            queue_.push_back(piece);
-        if (separator == std::string::npos)
-            break;
-        begin = separator + 1;
-    }
-}
-
-bool FileDialogAnswers::next_answer(const std::string &label, const std::string &what, std::string *answer,
-                                    std::string *note, std::string *error) {
-    if (!armed_) {
-        if (error != nullptr) {
-            *error =
-                "[FAIL] " + what +
-                ": nobody performed this step - without $MMDM_FILE_DIALOG_ANSWERS injected (armed=false) "
-                "no answer can be taken from the answer queue. To drive this path: set "
-                "$MMDM_FILE_DIALOG_ANSWERS=<answer>[;<answer>...] to inject the answers"
-                " (the only entry point is FileDialogAnswers; under a real window gui/file_dialogs.cpp asks the person).";
-        }
-        return false;
-    }
-    if (taken_ >= queue_.size()) {
-        if (error != nullptr) {
-            *error = "[FAIL] " + what + ": the answer queue of $MMDM_FILE_DIALOG_ANSWERS=" + quote(raw_) +
-                     " is EMPTY (" + std::to_string(taken_) + " already taken, the queue holds " +
-                     std::to_string(queue_.size()) +
-                     " in total) - an empty queue is a NAMED REFUSAL,"
-                     " it must not be silently taken for the user cancelling or for the user answering"
-                     " nothing (a button that does nothing, or a question that nothing answers, looks green).";
-        }
-        return false;
-    }
-    *answer = queue_[taken_++];
-    if (note != nullptr) {
-        *note = "[INFO] " + label + ":" + what + " -> " + quote(*answer) + " (answer " + std::to_string(taken_) + "/" +
-                std::to_string(queue_.size()) + " of $MMDM_FILE_DIALOG_ANSWERS)";
-    }
-    return true;
-}
-
 AppSession::AppSession(HostFacts host) : host_(std::move(host)) {
     //   程序一起来就有一份空工程：项目出生只有这一条路，新建项目走的是同一个函数。
     std::string why;

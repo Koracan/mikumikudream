@@ -1,5 +1,6 @@
 #include "gui/session_executor.h"
 
+#include "control/host.h"
 #include "gui/file_dialogs.h"
 #include "gui/i18n.h"
 #include "gui/interface_layer_operators.h"
@@ -90,7 +91,9 @@ session::HostFacts session_host_facts() {
     facts.real_window = has_a_real_window();
     facts.usage_text = []() { return usage_text(); };
     facts.about_environment_lines = []() { return about_environment_lines(); };
-    facts.ask_a_path = &ask_file;
+    facts.ask_a_path = [](const session::FileDialogRequest &request) {
+        return ask_file(request, &mmdm::SessionHost::the_one(mmdm::session::HostFacts()).file_dialog_answers());
+    };
     return facts;
 }
 
@@ -330,7 +333,7 @@ session::AppOutcome quit_the_window(session::AppSession &session, WindowSessionA
     step.dirty = state.dirty;
     std::vector<std::string> notes;
     if (step.dirty) {
-        const ChoiceAnswer answer = ask_a_question(kQuitQuestion, quit_answers(), &session.dialogs());
+        const ChoiceAnswer answer = ask_a_question(kQuitQuestion, quit_answers(), &binding.file_dialog_answers());
         notes = answer.report;
         if (!answer.answered) {
             step.branch = "-";
@@ -598,9 +601,9 @@ session::AppOutcome run_menu_action(session::AppSession &session, WindowSessionA
     return refuse_the_click(session, row, "the menu row " + std::string(row.name) + " declares no landing");
 }
 
-WindowSessionAccess::WindowSessionAccess(session::AppSession &session, MainWindow *window, bool real_window,
-                                         std::string surface)
-    : window_(window), real_window_(real_window), session_(session), surface_(std::move(surface)),
+WindowSessionAccess::WindowSessionAccess(session::AppSession &session, session::FileDialogAnswers &answers,
+                                         MainWindow *window, bool real_window, std::string surface)
+    : window_(window), real_window_(real_window), session_(session), answers_(answers), surface_(std::move(surface)),
       borrow_(session, surface_) {}
 
 mmdm::InteractionContext &WindowSessionAccess::borrow_interaction_context(const std::string &operator_name) {
@@ -622,7 +625,7 @@ mmdm::ScriptInterpreter &WindowSessionAccess::script_interpreter() {
 mmdm::UiAskAnswer WindowSessionAccess::ask_choice(const std::string &question,
                                                   const std::vector<std::string> &options) {
     mmdm::UiAskAnswer out;
-    const ChoiceAnswer answer = ask_a_question(question, options, &session_.dialogs());
+    const ChoiceAnswer answer = ask_a_question(question, options, &answers_);
     out.report = answer.report;
     if (!answer.answered) {
         out.refused = true;
@@ -630,27 +633,6 @@ mmdm::UiAskAnswer WindowSessionAccess::ask_choice(const std::string &question,
         return out;
     }
     out.answer = answer.option;
-    return out;
-}
-
-mmdm::UiAskAnswer WindowSessionAccess::ask_path(const std::string &kind) {
-    mmdm::UiAskAnswer out;
-    session::FileDialogKind dialog_kind = session::FileDialogKind::OpenModel;
-    if (!find_file_dialog_kind(kind, &dialog_kind)) {
-        out.refused = true;
-        out.refusal = "mmdm_gui.ask_path: no file dialog kind is named '" + kind +
-                      "' (it declares: " + session::declared_file_dialog_kinds() + "); nothing was done";
-        return out;
-    }
-    const session::FileDialogResult answer = session_.ask_the_user_for_a_path(dialog_kind);
-    out.report.push_back(answer.report);
-    out.report.insert(out.report.end(), answer.notes.begin(), answer.notes.end());
-    if (!answer.answered) {
-        out.refused = true;
-        out.refusal = answer.error;
-        return out;
-    }
-    out.answer = answer.path;
     return out;
 }
 

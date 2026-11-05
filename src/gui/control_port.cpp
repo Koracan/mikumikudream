@@ -271,8 +271,9 @@ std::string report_line(bool listening, const std::string &address, int port, co
 class WindowPortView final : public mmdm::HostView {
   public:
     explicit WindowPortView(MainWindow &window)
-        : window_(window), binding_(new WindowSessionAccess(window.session(), &window, has_a_real_window(),
-                                                            std::string(kControlPortSurface))) {}
+        : window_(window),
+          binding_(new WindowSessionAccess(window.session(), window.host().file_dialog_answers(), &window,
+                                           has_a_real_window(), std::string(kControlPortSurface))) {}
 
     bool modal_is_up() override { return mmdm::gui::live_modal_up(); }
 
@@ -280,11 +281,6 @@ class WindowPortView final : public mmdm::HostView {
                     mmdm::UiAskAnswer *answer) override {
         if (answer != nullptr)
             *answer = binding_->ask_choice(question, options);
-    }
-
-    void ask_path(const std::string &kind, mmdm::UiAskAnswer *answer) override {
-        if (answer != nullptr)
-            *answer = binding_->ask_path(kind);
     }
 
     mmdm::ViewportSite the_viewport_site() override { return window_.the_viewport_site(); }

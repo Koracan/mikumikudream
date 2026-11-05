@@ -85,7 +85,6 @@ class SessionAccess {
     virtual void restore_the_borrowed_surface() {}
 
     virtual UiAskAnswer ask_choice(const std::string &question, const std::vector<std::string> &options) = 0;
-    virtual UiAskAnswer ask_path(const std::string &kind) = 0;
 };
 
 void set_session_access(SessionAccess *access);

@@ -8,8 +8,6 @@
 namespace mmdm {
 namespace session {
 
-class FileDialogAnswers;
-
 enum class FileDialogKind {
     OpenModel,
     OpenMotion,
@@ -40,10 +38,28 @@ struct FileDialogResult {
     std::vector<std::string> notes;
 };
 
-using AskAPerson = std::function<FileDialogResult(const FileDialogRequest &, FileDialogAnswers *)>;
+using AskAPerson = std::function<FileDialogResult(const FileDialogRequest &)>;
 
 bool find_file_dialog_kind(const std::string &name, FileDialogKind *kind);
-std::string declared_file_dialog_kinds();
+std::string declared_file_dialog_kinds(const char *separator = ", ");
+
+//  这一跑怎么问的现场：$MMDM_FILE_DIALOG_ANSWERS 注入的那一串答案，一次一问地从队头取。
+class FileDialogAnswers {
+  public:
+    FileDialogAnswers();
+    bool armed() const { return armed_; }
+    std::size_t remaining() const { return queue_.size() - taken_; }
+    std::size_t total() const { return queue_.size(); }
+    const std::string &raw() const { return raw_; }
+    bool next_answer(const std::string &label, const std::string &what, std::string *answer, std::string *note,
+                     std::string *error);
+
+  private:
+    bool armed_ = false;
+    std::string raw_;
+    std::vector<std::string> queue_;
+    std::size_t taken_ = 0;
+};
 
 }
 }

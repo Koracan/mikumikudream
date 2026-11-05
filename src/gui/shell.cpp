@@ -288,8 +288,8 @@ MainWindow::MainWindow(QWidget *parent)
     session_.listen_for_the_project_changed([this]() { this->the_project_changed(); });
 
     console_.reset(new ConsolePanel(this));
-    console_binding_ =
-        std::make_unique<WindowSessionAccess>(session_, this, has_a_real_window(), std::string("console"));
+    console_binding_ = std::make_unique<WindowSessionAccess>(session_, host_.file_dialog_answers(), this,
+                                                             has_a_real_window(), std::string("console"));
     console_->set_target_provider([this]() -> mmdm::SessionAccess * { return console_binding_.get(); });
     console_->set_session_provider([this]() -> mmdm::Session * { return &session_; });
     addDockWidget(Qt::BottomDockWidgetArea, console_->dock());

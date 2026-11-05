@@ -19,6 +19,8 @@ class MainWindow;
 
 extern const char *const kTheWindowReadingOperatorName;
 extern const char *const kTheScreenshotOperatorName;
+//  问路径：按那五个已声明的种类之一问一次人，答案是一格路径（没有窗口的那一跑里这一版没有它）。
+extern const char *const kAskPathOperatorName;
 //   这个窗口用哪一种界面语言（一个必填的语言代码）。
 extern const char *const kSetLanguageOperatorName;
 

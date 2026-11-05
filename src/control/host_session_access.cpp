@@ -24,12 +24,4 @@ mmdm::UiAskAnswer HostSessionAccess::ask_choice(const std::string &question, con
     return out;
 }
 
-mmdm::UiAskAnswer HostSessionAccess::ask_path(const std::string &kind) {
-    if (view_ == nullptr)
-        return no_view_layer("mmdm_gui.ask_path");
-    mmdm::UiAskAnswer out;
-    view_->ask_path(kind, &out);
-    return out;
-}
-
 }
