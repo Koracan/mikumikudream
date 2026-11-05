@@ -40,6 +40,9 @@ const char *const kStructureViewOperatorName = "structure_view";
 const char *const kKeymapOperatorName = "keymap";
 const char *const kTimeViewOperatorName = "time_view";
 const char *const kCapabilityTableOperatorName = "capability_table";
+const char *const kDisplaySwitchesOperatorName = "display_switches";
+const char *const kPanelSwitchesOperatorName = "panel_switches";
+const char *const kPlaybackOperatorName = "playback";
 
 namespace {
 
@@ -527,6 +530,61 @@ OperatorResult the_time_view(const Params &params, ReadingContext &ctx) {
     return out;
 }
 
+//  这三格读的都是会话自己那一格：写它们的算子（render_display、switch_panel、play_pause）写的就是这一格，
+//  窗口手上没有第二份可读的镜像。
+OperatorResult the_display_switches(const Params &params, ReadingContext &ctx) {
+    (void)params;
+    const session::AppSession &session = the_session_of(ctx);
+    const cpu_render::DisplayOptions &display = session.display_options();
+    const bool overlay = session.overlay();
+    OperatorResult out;
+    out.ok = true;
+    out.data_json =
+        std::string("{\"surface\":") + json::quote(ctx.surface) + ",\"gizmo\":" + (display.gizmo ? "true" : "false") +
+        ",\"grid\":" + (display.grid ? "true" : "false") + ",\"axes\":" + (display.axes ? "true" : "false") +
+        ",\"overlay\":" + (overlay ? "true" : "false") + "}";
+    out.log.assign(1, log_line(LogLevel::Ok,
+                               std::string(kDisplaySwitchesOperatorName) + ": gizmo=" + (display.gizmo ? "on" : "off") +
+                                   " grid=" + (display.grid ? "on" : "off") + " axes=" + (display.axes ? "on" : "off") +
+                                   " overlay=" + (overlay ? "on" : "off") +
+                                   "; this is a reading: not one accounting line was written"));
+    return out;
+}
+
+OperatorResult the_panel_switches(const Params &params, ReadingContext &ctx) {
+    (void)params;
+    const session::AppSession &session = the_session_of(ctx);
+    const session::AppViewFlags views = session.views();
+    OperatorResult out;
+    out.ok = true;
+    out.data_json = std::string("{\"surface\":") + json::quote(ctx.surface) +
+                    ",\"viewport\":" + (views.viewport ? "true" : "false") +
+                    ",\"timeline\":" + (views.timeline ? "true" : "false") +
+                    ",\"panels\":" + (views.panels ? "true" : "false") +
+                    ",\"console\":" + (views.console ? "true" : "false") + "}";
+    out.log.assign(1, log_line(LogLevel::Ok, std::string(kPanelSwitchesOperatorName) +
+                                                 ": viewport=" + (views.viewport ? "on" : "off") +
+                                                 " timeline=" + (views.timeline ? "on" : "off") +
+                                                 " panels=" + (views.panels ? "on" : "off") +
+                                                 " console=" + (views.console ? "on" : "off") +
+                                                 "; this is a reading: not one accounting line was written"));
+    return out;
+}
+
+OperatorResult the_playback(const Params &params, ReadingContext &ctx) {
+    (void)params;
+    const session::AppSession &session = the_session_of(ctx);
+    const bool playing = session.playing();
+    OperatorResult out;
+    out.ok = true;
+    out.data_json =
+        std::string("{\"surface\":") + json::quote(ctx.surface) + ",\"playing\":" + (playing ? "true" : "false") + "}";
+    out.log.assign(1, log_line(LogLevel::Ok, std::string(kPlaybackOperatorName) + ": the playback " +
+                                                 (playing ? "runs" : "is stopped") +
+                                                 "; this is a reading: not one accounting line was written"));
+    return out;
+}
+
 //  一格"落地"由三件事说：那一条算子在注册表里、它有实现、而且它的声明里有会话那条路；它的触发在盘上真的有
 //  （菜单行在表里、窗口里真有那一项；输入算子在注册表里；窗口控件按 objectName 找得到），菜单行点下去落的还得
 //  正是这一格点名的算子。缺哪一样就点名哪一样，读的人不必自己去猜是哪一处断了。
@@ -752,6 +810,19 @@ std::vector<Operator> interface_reading_operators() {
                          " that row sits in) next to the shortcut the live menu item actually carries, plus whether"
                          " the two readers agree",
                          {}, &the_keymap),
+        make_the_reading(kDisplaySwitchesOperatorName,
+                         "the four display switches render_display writes, read back from the session's own cells:"
+                         " whether the handles over the selected bone, the world grid, the three world axes and the"
+                         " overlay layer are drawn",
+                         {}, &the_display_switches),
+        make_the_reading(kPanelSwitchesOperatorName,
+                         "the four panel switches switch_panel writes, read back from the session's own cells:"
+                         " whether the viewport, the time view, the panels and the console are shown",
+                         {}, &the_panel_switches),
+        make_the_reading(kPlaybackOperatorName,
+                         "the playback cell play_pause writes, read back from that same cell: whether the playback"
+                         " is running",
+                         {}, &the_playback),
     };
 }
 
