@@ -56,7 +56,7 @@ base 提交：`0b00159b`（main，工作树干净）。文档已先行（PHILOSO
 - **15 landed**（`bc0a0b28`）：入口表那 19 个文件删掉，`mmdm_gui` 只剩 `python`，时间视图与镜像三条探针变成 `src/python_scripts/` 下的脚本并进包内清单，`--screenshot` / `viewport_render` / `skin_arms` 与其判据一起走；抓图只剩 `screenshot` 算子一条路。合流时与 04b 在 `tests/window_ledger.py` 撞了一处（新测的计数 vs 你的决定带来的散文），按"数字取新的、散文按决定"解。
 - **14 landed**（`ccb98076`）：`creates_the_session`、`has_session`、`answer_carries_data` 三格删掉（"需要活会话"在本票之前已删）；机读清单 `mmdm.api/22 → /23`，Python 面按答案形状决定要不要解析数据；空工程 `state` 37 → 36 格，唯一差集是 `has_session`。
 - **12 landed**（`892342b6`）：`src/operators/window_side.h` 五格能力（抓图 / 泵一拍 / 跑一段控制台 / 按一个菜单项 / 问一句）由宿主填进借条，`g_the_window` 与 `the_window_of_this_call` 归零；`pixel_of` 挪到带写那一半（投影推世界）。留了一处 `dynamic_cast` 还原点（控件算子要具体控件），已记进债。
-- **十二张票全部 closed**（`issues/*.md` 标 landed 并附 lead 独立复核）；集成快档 `20261105T173620Z-fast-j4` = 1360/0 绿（main `0c7109a0`，含 14 不含 12）；12 合入后 main `39536dd9` 构建绿，控制口驱动真窗口的播放读数：0.8 s 里游标 0 → 26、暂停 28、`playing=false`。
+- **十五张票全部 closed**（`issues/*.md` 标 landed 并附 lead 独立复核）；集成快档 `20261105T173620Z-fast-j4` = 1360/0 绿（main `0c7109a0`，含 14 不含 12）；12 合入后 main `39536dd9` 构建绿，控制口驱动真窗口的播放读数：0.8 s 里游标 0 → 26、暂停 28、`playing=false`。
 
 ## 债（收尾前决定：修 / 记进票面 / 留给下一批）
 
@@ -72,3 +72,47 @@ base 提交：`0b00159b`（main，工作树干净）。文档已先行（PHILOSO
 - **06 压后**：退出那条脚本要"问一句"，而问一句现在是 `mmdm_gui.ask_choice`、04 之后才是算子 ⇒ 06 排在 04 合入之后派，免得写两遍。
 - **已知红（记在 04 头上）**：`mise run pack` 的文档对账报 `other-half-section: … a section for the operator ask_path, which this exit reports as internal`。来路：`tools/api_doc_prose.md` 的窗口模块块里有 `### ask_path` / `### ask_choice` 两节（它们写的是 `mmdm_gui` 的模块 entry），03 把 `ask_path` 做成内部算子后，可见那份文档里出现了内部算子的同名节。04 删窗口模块块时这条自然消失；**但两个问人算子删完之后不许变成没有文档的算子** ⇒ 04 把它们声明成可见（prose 随 `{{operators}}` 生成，散文段从模块块搬进可见那一半、示例换成 `mmdm.invoke_operator`）。只在全量档 / `pack` 里露出来，快档看不到。
 - **07 回票待合流**（`12c4a0bd`）：base 是 `0b00159b`，与已合入的 08 正面撞——已发回原代理人 `git merge main`，把"播放走格开一次 `beat` 调用"重挂到 `control/resident_beat.cpp`，并回答"每拍一次整窗刷新"是否越过 08 的验收第 5 条。
+
+## 收尾
+
+**集成读数（main 上，十五张票全部合入）**
+- 快档 `20261105T183441Z-fast-j8`：`cases=1360 passed=1360 failed=0 errored=0 skipped=0 => green`（@`96857373`，dirty=no，exe-sha256 `4697614a…`）。
+- 全量档 `20261105T183953Z-full-j10`：`cases=1491 passed=1491 failed=0 errored=0 skipped=0 => green`（@`96857373`，dirty=no，同一个 exe-sha256）。
+- 包：`build/dist/MikuMikuDream-0.1.0-win64-portable.zip` 77 个文件、30464057 字节、sha256 `6ee8eb9a…`；包内 `docs/PYTHON-API.md`（54782 B）里 `ask_choice` / `ask_path` 零命中，`docs/PYTHON-API-INTERNAL.md`（22713 B）里两节都在（内部那一份的判据要求"出口报的内部算子逐条成节"）；`docs/SKILL.md`、`docs/CONTROL-PORT.md` 里不再有 `--screenshot` / `timeline_window` / `viewport_render`。
+
+**与基线 `20261105T100911Z-fast-j8`（1379/0）的 `readings compare`**
+| 模块 | 例数 | 窗口冷启 | 谁改的、为什么 |
+|---|---|---|---|
+| 整跑 | 1379 → 1360（−19） | — | 见下面五行 |
+| `test_128_two_python_exports` → `test_128_one_module_and_the_two_asking_operators` | 7 → 9 | — | 04 重写：一个模块（`mmdm`）而不是两个；04b 又删掉"文档里那两段示例"那一条（示例随你那条决定不存在了） |
+| `test_130_quit_with_save_prompt` | 15 → 9 | 预算 8 → 6、实测 5 → 6 | 06：退出那条落成脚本 `close_window.py`，三条臂取代原来那一族 |
+| `test_28_gui_screenshot` | 14 → 9 | 预算 28 → 3、实测 16 → 3 | 15：抓图只剩 `screenshot` 算子一条路（`--screenshot` 与它那四臂一起删） |
+| `test_181_the_shot_entry_draws_the_frame` | 6 → 0 | — | 15：它判的那个入口不在了（抓图由算子判，`test_28` 与 `test_06` 接手） |
+| `test_300_the_two_arms_skin_the_same_pixels` | 4 → 0 | — | 15：两条 skin 臂删掉（spec 点名删 `skin_arms`） |
+| `test_122` / `test_125` | 4 / 9（不变） | — | 14：格子删了，判据在原地改判"出口一行都不报" |
+| `test_91` | 17（不变） | 预算 31 → 17、实测 18 → 17 | 15：入口清单那几臂删掉，窗口冷启跟着降 |
+
+契约之外的三行（不折进 value）：`PERF blocks 201 → 199`、`floor 132.6 → 138.2`、`work 1060.7 → 1105.8`——测试档自己的性能读数，浮动来自并行度（`-j8` 对 `-j8`，但机器负载不同），不是判据。
+
+**spec「不做的事」逐条核（仓库里的现状，不是转述）**
+1. 算子彼此正交、无副作用、不互相调用 —— 本轮不动。现状照旧：`grep -rn 'OperatorDoor::instance().call' src/` = 14 处、7 个文件（`edit_seam` 8、`digest_sources` 2、`app_session_readings` 1，`host` / `resident_beat` / `embedded_python_module` / `gizmo_session_controllers` 各 1）。本批没有新增一处"算子调算子"，也没有去拆已有的那几处。
+2. 渲染器与视口那一侧的归属不动 —— 推一拍搬到了宿主（`control/resident_beat.cpp` 发装配与交接），谁装配、谁画像素没变。本批对 `src/render` 的改动只有两处：删 `src/gpu_render/skin_arms.*`（spec 点名要删）与 `render_frame_session_operator.cpp` 的 4 行 const 化（12：让只读的 `render_frame` 在 const 会话上装配一张）。
+3. 控制端口的协议不新增动词 —— 仍是 `run_script` / `kill` 两条（`control_port_dispatch.cpp` 的两句拒绝把这两条念出来）。本批只把"跑的那一段"从入口换成算子。
+4. 界面层那一侧的用法文本只随入口表删减而删减 —— `usage_text.cpp` 从"每个入口一段"变成三行用法 + 旗标块 + 一段散文；同一批事实（一个名字、几条旗标），没有新增承诺，`--help` 仍只收可选的那一个名字。
+
+**按 ADR 0047 逐字核出来的一处差距（不是缺陷，是"还没字面成立"）**
+ADR 第 7 句说"口之外没有第二个地方把引用交出去"。今天 `SessionHost::session()` 仍是公开的，`src/gui` 里 65 处用它，三类：接线（回调 provider、监听、导出进度、事件泵）、答案构造（`the_*_answer(host_.session(), surface)` 那一族）、记账（`note_what_this_call_did` / `land_the_refusal`）。
+没有一处拿它**动作**：控件不经过口改不了会话（13 已把它做成类型——只读借条拿不到可写那一半），`Viewport` 手里那个 `gizmo_session_` 指针已经不在了（11/12），控制台拿到的 `mmdm::Session*` 只用来开一次 `ScriptScope`。所以"一个入口"成立、"一个持有者"还只是半字面 ⇒ 记成下一批的第一张票（见债第 1 条）。
+
+**债（决定：下一批第一张票 / 留着）**
+1. `SessionHost::session()` 公开 → **下一批第一张票**（上面 65 处，把访问器收私有、只留 `borrow_a_ticket` / `call` 两扇窗）。
+2. `src/gui/session_executor.cpp` 唯一的 `dynamic_cast<MainWindow*>(ticket.window)`（26 处控件算子要具体控件）→ 留着：要消掉它就得把控件算子也做成能力 = 抽象窗口面，ADR 0047 的「被否掉的替代」已否掉。
+3. `src/session/session_rows.cpp` 唯一的 `static_cast<AppSession&>`（行表两半共用一张实现，11 条只读行里 8 条要调非 const 读命令）→ **下一批**（先把那些读命令变成 const）。
+4. `g_interrupt_requested` 仍是进程全局、内层脚本会清 → 留着（没有判据覆盖，记一笔）。
+5. 器械里 `TAG_ENTRY` / `TAG_ENTRY_PARAM` 已无发报者（解析分支是死代码）；`test_122_operator_answer_carries_data` 的 exe 名与文件名仍带着已删的格名 → **下一批**改名时一起收（要动 `run_all_graph.py` 14 处）。
+6. 探针读的 4 处 `has_session`（`AppPhysics` / `AppViewCamera` / `TimeView::Report` / `GizmoEvents`）与 `time_view` 里那句 no-session 文案 → 留着（读者是 `window_script.cpp` 的自报读数，不是算子面）。
+7. `embedded_python_module.cpp` 那句"这一跑没有会话"的拒绝句（14 点名过期）→ 留着：它只在"一段脚本没开作用域"时可到，真实调用点都开；改它等于把两处条件式开作用域改成无条件，不属于声明表。
+8. 小账：`AppSession::the_row_model_version()` 无人读；`save_project.py` 与 `AppSession::save_project` 的空路径规则并存；帮助 payload 的三个读者各抄同一批格子；`closeEvent` 的自发分支无判据；README 的包内容一节没提 `python_scripts/`；`check_portable_docs.py` 与 `pack_portable.py` 的计数消息仍列 `python_module_gui`；`render_frame_session_operator.cpp` 的注释与它下面的代码相反；`SessionBorrow` 仍是 `AppSession` 的成员。
+9. ADR 0034 里引的读数还有 `has_session=1` → 不改：ADR 记的是当时的决定与它依据的那份读数。
+
+**本批发现并修掉的文档漂移**（`docs:` 那笔提交）：`docs/glossary/operator-layer.md` 的「入口」词条换成「窗口程序的名字」（连同四处交叉引用）、`docs/agents/instrument-self-report.md` 的两行行形（少 `answer_carries_data` / `live_session` / `creates`，删 `ENTRY` 两行）、`docs/glossary/format-distribution.md` 的一句（`python` 入口 → `python --script`）、`GLOSSARY-MAP.md` 的节名。
