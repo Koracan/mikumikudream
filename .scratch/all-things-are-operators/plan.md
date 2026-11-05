@@ -31,3 +31,6 @@ base 提交：`0b00159b`（main，工作树干净）。文档已先行（PHILOSO
 - **08 landed**（`1b8ae32a`）：`control/resident_beat.*` + `gui/window_beat_clock.*` + `gui/window_view.cpp`；窗口那一侧的钟、日程、推世界、装配、交接全删，`shell.cpp` 1435 → 1401。
 - **集成（01+03+08）**：快档 `20261105T110221Z-fast-j6` = 1379/0 绿（main `10e45a74`，dirty=no）。合 08 时三处冲突由 lead 解：`host.h`/`host.cpp` 两侧都留（文件对话框队列 + 宿主的拍），`gui/control_port.cpp` 取 08 的删法（`WindowPortView` 整块），并清掉 03 留在 `shell.h`/`window_view.cpp` 的 `ask_path` 覆写。
 - **波次 2 派单**（base `10e45a74`）：02 → `.dsh/wt/op02`（4 核）、05 → `.dsh/wt/op05`（5 核）；07 仍在第一棵树里跑（3 核）。04 排在 05 之后派（04 删 `mmdm_gui` 模块，而今天那两条硬编码脚本还在用它，顺序反了会红）。
+- **02 landed**（`af94ead3`）：`display_switches` / `panel_switches` / `playback` 三条读数（界面层，只读，Text 答案），读的就是 `render_display` / `switch_panel` / `play_pause` 写的同一格；lead 复核 `--api-json` 三条都在（98 条算子）。答案形状沿用 `Text` 而不是新造一个布尔形状——09/10 若要 C++ 侧免解析地取值，在它们自己的票里说清。
+- **09 派单**（base `21f3eb88`，4 核）：`.dsh/wt/op09`。
+- **07 回票待合流**（`12c4a0bd`）：base 是 `0b00159b`，与已合入的 08 正面撞——已发回原代理人 `git merge main`，把"播放走格开一次 `beat` 调用"重挂到 `control/resident_beat.cpp`，并回答"每拍一次整窗刷新"是否越过 08 的验收第 5 条。
