@@ -1328,7 +1328,6 @@ AppMorphWeight AppSession::morph_weight() const {
                       " no weight to read here (import a PMX, or open a project that carries one)";
         return out;
     }
-    out.has_session = true;
     const std::vector<int> selected = selected_morph_indices();
     if (selected.empty()) {
         out.problem = "no morph selected (click a morph row in the structure view)";

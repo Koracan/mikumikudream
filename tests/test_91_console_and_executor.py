@@ -543,7 +543,7 @@ class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
     DRIVE = ["import mmdm", "", "def state():",
              "    return mmdm.invoke_operator('state')['data']", "",
              "print(\"READ\", state()[\"frame\"], state()[\"bones\"], "
-               "      state()[\"has_session\"])",
+               "      state()[\"surface\"])",
              "mmdm.invoke_operator('set_frame', frame=7)['data']", "print(\"SCRUB\", state()[\"frame\"])",
              "mmdm.invoke_operator('select_bone', index=1)['data']", "print(\"SELECT\", state()[\"selected_bone\"])",
              "mmdm.invoke_operator('keypose', bone=None, frame=3)['data']",
@@ -592,7 +592,7 @@ class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
                         console_call("mmdm.invoke_operator('undo')['data']"))
         rows = [r for r in step_rows(window) if r["op"].startswith(CONSOLE_OPERATOR)]
         final = rows[-1]["state_fields"]
-        wanted = (("frame", "3"), ("selected_bone", "1"), ("bones", "4"), ("has_session", "1"))
+        wanted = (("frame", "3"), ("selected_bone", "1"), ("bones", "4"), ("has_model", "1"))
         problems = ["%s: the console path read %r, wanted %r" % (key, final.get(key), value)
                     for key, value in wanted if final.get(key) != value]
         #   栈那两格由脚本那一侧自己印出来（同一个开场、同一串调用），两边的绝对值由产品给，不经由这一侧。

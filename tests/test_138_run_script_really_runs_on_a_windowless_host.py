@@ -196,7 +196,7 @@ def capability_problems(answer):
 
 def nothing_done_problems(before, after):
     problems = []
-    for cell in ("has_session", "has_model", "bones", "changes", "frame"):
+    for cell in ("has_model", "bones", "changes", "frame"):
         if before.get(cell) != after.get(cell):
             problems.append("the capability script moved the session's %r: %r -> %r"
                             % (cell, before.get(cell), after.get(cell)))

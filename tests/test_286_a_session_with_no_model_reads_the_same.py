@@ -8,7 +8,7 @@
 
 一、属性面板：两边的状态格行数相同，每一行都是本语言目录里 prop.state.* 的某一行填上取值，并且没有一行把
    取值留空（留空的那一格什么都没说）；
-二、时间视图：0 份模型的那一边照样挂着会话（has_session=1 / no_session=0），范围、时刻、数据三格都有字，
+二、时间视图：0 份模型的那一边照样挂着一份会话（no_session=0），范围、时刻、数据三格都有字，
    范围是 start..end 且 start <= end；
 三、结构视图：两边树里的行数与行模型的行数相同、身份逐行对得上，并且 0 份模型时那一棵树不是空的；
 四、姿势那一格：0 份模型时它说的是"没有模型"，不是"没有选中骨" —— 同一个场景里缺的东西不同，两句话就不能
@@ -217,11 +217,11 @@ class ASessionWithNoModelReadsTheSame(unittest.TestCase):
         self.assertIn(2, self.steps, "the probe printed no [STEP] row for the third call: %s" % self.blob[-3000:])
         first = state_cells(self.steps[0]["state"])
         last = state_cells(self.steps[2]["state"])
-        self.assertEqual([first.get("has_session"), first.get("has_model"), first.get("instances")],
-                         ["1", "0", "0"],
+        self.assertEqual([first.get("has_model"), first.get("instances")],
+                         ["0", "0"],
                          "the first call did not run on a session that holds no model: %r" % (first,))
-        self.assertEqual([last.get("has_session"), last.get("has_model"), last.get("instances")],
-                         ["1", "1", "1"],
+        self.assertEqual([last.get("has_model"), last.get("instances")],
+                         ["1", "1"],
                          "the third call did not run on a session that holds one model: %r" % (last,))
         self.assertEqual(first.get("frame"), last.get("frame"),
                          "the two readings are not the same frame (%r / %r): the two calls have to be the same"

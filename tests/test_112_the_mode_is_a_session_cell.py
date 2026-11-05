@@ -84,9 +84,6 @@ def default_cell_problems(label, reading, wanted):
     if got != wanted:
         problems.append("%s: the session's preview cell is %r while this platform earns %r"
                         % (label, got, wanted))
-    if reading.get("has_session") is not True:
-        problems.append("%s: this reading carries no session, so the cell proves nothing: %s"
-                        % (label, fold(json.dumps(reading, sort_keys=True))))
     return problems
 
 

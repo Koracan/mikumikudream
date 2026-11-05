@@ -543,7 +543,6 @@ class SessionScreenshotWithoutAWindowTest(unittest.TestCase):
 
     def test_nothing_was_done_and_no_half_file_is_left(self):
         self.assertIsNotNone(self.row, self.blob)
-        self.assertEqual(self.row["state_fields"].get("has_session"), "1", self.blob)
         before = [row for row in step_rows(self.proc) if int(row["index"]) < int(self.row["index"])]
         if not before:
             raise AssertionError("this run printed no step before the refused one: the arms below would spin on"

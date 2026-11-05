@@ -10,8 +10,6 @@ namespace mmdm {
 namespace session {
 
 struct AppState {
-    //  这一份状态永远说的是一份会话：层永远在，"没有项目"不在这里表达。
-    bool has_session = true;
     bool has_model = false;
     bool has_motion = false;
     std::string model_path;

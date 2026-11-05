@@ -69,7 +69,6 @@ AppPhysics AppSession::physics() {
 
 AppEvidence AppSession::evidence(std::size_t model) const {
     AppEvidence evidence;
-    evidence.has_session = true;
     const Scene &scene = timeline_session().scene();
     if (model >= scene.models.size()) {
         evidence.problem = "this scene holds " + std::to_string(scene.models.size()) +
@@ -93,7 +92,6 @@ AppEvidence AppSession::evidence(std::size_t model) const {
 
 AppIkGraph AppSession::ik_graph(std::size_t model) const {
     AppIkGraph reading;
-    reading.has_session = true;
     //   主语是调用者点名的那一份：图、它的来源、它与这一份动作的对账都按它回答。
     const Scene &scene = timeline_session().scene();
     if (model >= scene.models.size()) {
@@ -150,7 +148,6 @@ AppOutcome AppSession::ik_graph_command(AppIkGraph *reading, const ModelAddress 
 
 AppControllerValue AppSession::controller_value(const std::string &name, FrameIndex frame, std::size_t model) const {
     AppControllerValue reading;
-    reading.has_session = true;
     const Scene &scene = timeline_session().scene();
     if (model >= scene.models.size())
         return reading;

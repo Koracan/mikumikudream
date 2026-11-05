@@ -362,7 +362,7 @@ class TheWholePathTest(unittest.TestCase):
         self.assertEqual(state.get("surface"), "control_port",
                          "the state block says surface=%r; the windowless host's surface is still the "
                          "control port path's name" % state.get("surface"))
-        for cell in ("has_session", "frame", "undo_depth", "preview"):
+        for cell in ("has_model", "frame", "undo_depth", "preview"):
             self.assertIn(cell, state, "the state block is missing the %r cell: %s"
                           % (cell, fold(json.dumps(sorted(state), ensure_ascii=False))))
 

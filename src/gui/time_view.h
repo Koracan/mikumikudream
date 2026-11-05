@@ -270,7 +270,6 @@ class TimeView : public QWidget {
 
     //   这一格是时间视图自己的读数：画出来的行、菱形与竖线，加上那三格窗口私有的状态。
     struct LiveReading {
-        bool has_session = false;
         bool has_model = false;
         int frame = 0;
         int start_frame = 0;

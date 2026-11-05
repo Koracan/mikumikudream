@@ -952,7 +952,6 @@ QString TimeView::report_line() const {
 TimeView::LiveReading TimeView::live_reading(const session::AppState &state, const session::RowModel &rows,
                                              const session::AppSelectedKey &key, bool playing) const {
     LiveReading out;
-    out.has_session = state.has_session;
     out.has_model = state.has_model;
     out.frame = frame_;
     out.start_frame = start_;
@@ -1102,13 +1101,12 @@ std::string time_view_reading_json(const std::string &surface, const TimeView::L
                "}";
     };
     return std::string("{") + json::quote("surface") + ":" + json::quote(surface) + "," + json::quote("has_window") +
-           ":true," + json::quote("has_session") + ":" + (reading.has_session ? "true" : "false") + "," +
-           json::quote("has_model") + ":" + (reading.has_model ? "true" : "false") + "," + json::quote("frame") + ":" +
-           json::integer(reading.frame) + "," + json::quote("start_frame") + ":" + json::integer(reading.start_frame) +
-           "," + json::quote("end_frame") + ":" + json::integer(reading.end_frame) + "," + json::quote("line_x") + ":" +
-           json::integer(reading.line_x) + "," + json::quote("px_per_frame") + ":" +
-           json::integer(reading.px_per_frame) + "," + json::quote("scroll_frame") + ":" +
-           json::integer(reading.scroll_frame) + "," + json::quote("scroll_row") + ":" +
+           ":true," + json::quote("has_model") + ":" + (reading.has_model ? "true" : "false") + "," +
+           json::quote("frame") + ":" + json::integer(reading.frame) + "," + json::quote("start_frame") + ":" +
+           json::integer(reading.start_frame) + "," + json::quote("end_frame") + ":" +
+           json::integer(reading.end_frame) + "," + json::quote("line_x") + ":" + json::integer(reading.line_x) + "," +
+           json::quote("px_per_frame") + ":" + json::integer(reading.px_per_frame) + "," + json::quote("scroll_frame") +
+           ":" + json::integer(reading.scroll_frame) + "," + json::quote("scroll_row") + ":" +
            json::integer(reading.scroll_row) + "," + json::quote("filter") + ":" +
            json::quote(row_filter_name(reading.filter)) + "," + json::quote("rows_on_screen") + ":" +
            json::integer(reading.rows_on_screen) + "," + json::quote("columns_on_screen") + ":" +

@@ -28,7 +28,7 @@ from windowless_host_support import PortOnAHostWithNoWindow   # noqa: E402
 from api_json_support import operator_face  # noqa: E402
 from test_123_session_state_shape import (             # noqa: E402
     ALWAYS, WHEN_ABOUT_A_FRAME, WHEN_APPEARANCE, WHEN_DIGEST, WHEN_EVIDENCE, WHEN_THE_CURRENT_MODEL,
-    WITH_THE_SESSION, read_declaration_rows as declaration_rows, read_declared_cells,
+    read_declaration_rows as declaration_rows, read_declared_cells,
 )
 
 BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
@@ -66,14 +66,14 @@ def reading_names(rows):
 
 
 #   票 03 给"当前模型"这一档：有当前模型时那两格在，没有时它们**缺席**。它们不属于任何一条具名读数
-#   （没有任何 ThatReading 的名字叫 current model），它们属于状态文档自己——与 Always / WithTheSession 同一族。
+#   （没有任何 ThatReading 的名字叫 current model），它们属于状态文档自己——与 Always 同一族。
 WHEN_CURRENT_MODEL_NAMED = "WhenTheCurrentModelIsNamed"
 
 
 def timing_owners(rows, table):
     """每一次「什么时候在」归哪个读数：格名不带归属，守着这条归属的是那条命名约定（When<Reading>IsNamed）。"""
     names = reading_names(rows)
-    owners = {ALWAYS: STATE_READING, WITH_THE_SESSION: STATE_READING,
+    owners = {ALWAYS: STATE_READING,
               #  这一档不是"另一个读数"：它是 state 家族里"会话有当前模型时才有"的那两格
               #  （0 份模型的会话里它们缺席），归属仍在这一族。
               WHEN_THE_CURRENT_MODEL: STATE_READING}
@@ -181,16 +181,13 @@ class TheReadingDeclarationIsOneTableTest(unittest.TestCase):
                 self.assertTrue(family_cells(self.owners, self.table, reading),
                                 "the reading %s owns no cell of the state document" % reading)
 
-    def test_the_exit_reports_those_faces_and_their_data_declaration(self):
+    def test_the_exit_reports_those_faces(self):
         self.assertEqual(self.rc, 0, "mmdm --api-json is not green (rc=%d)" % self.rc)
         listed = dict((entry["name"], entry) for entry in self.payload.get("operators") or [])
         for reading in self.names:
             with self.subTest(reading=reading):
                 entry = listed.get(reading)
                 self.assertIsNotNone(entry, "the exit does not report the operator %s at all" % reading)
-                self.assertIs(entry.get("answer_carries_data"), True,
-                              "the operator %s does not declare that its answer carries data, and the cells of a"
-                              " named reading travel in that half" % reading)
                 self.assertTrue(entry.get("visible"),
                                 "the operator %s is not visible: a named reading is a name a caller names"
                                 % reading)
@@ -299,13 +296,10 @@ class TheReadingsAnswerThroughTheOperatorFaceTest(unittest.TestCase):
 
     def test_the_state_reading_answers_on_a_session_with_nothing_loaded(self):
         operator = self.empty_state
-        print("[T125] an empty session: the operator says has_session=%r"
-              % (operator["data"].get("has_session"),))
-        #   票 04：程序一起来就有一份空工程，所以"什么都没装载"今天是"有会话、0 份模型、没有当前模型"，
-        #   不再是"没有会话"（那件事只留给命令行不带会话的场合）。
-        self.assertIs(operator["data"].get("has_session"), True,
-                      "the premise of this criterion is a session with nothing loaded (a session with no model):"
-                      " %s" % json.dumps(operator["data"])[:400])
+        print("[T125] an empty project: the operator says has_model=%r instances=%r"
+              % (operator["data"].get("has_model"), operator["data"].get("instances")))
+        #   票 04：程序一起来就有一份空工程，所以"什么都没装载"今天是"0 份模型、没有当前模型"；
+        #   "有没有会话"不再是这一份答案里的一格。
         self.assertEqual(operator["data"].get("instances"), 0,
                          "the premise of this criterion is a session that holds no model: %s"
                          % json.dumps(operator["data"])[:400])

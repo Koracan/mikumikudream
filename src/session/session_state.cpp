@@ -18,14 +18,13 @@ std::string vec4_json(const Vec4 &value) {
            json::number(value.w) + "]";
 }
 
-bool cell_is_there(const SessionCellDecl &decl, const SessionState &state, const SessionStateCells &cells) {
+bool cell_is_there(const SessionCellDecl &decl, const SessionState &state) {
+    const SessionStateCells &cells = state.cells;
     switch (decl.when) {
     case SessionCellWhen::Always:
         return true;
-    case SessionCellWhen::WithTheSession:
-        return state.cells != nullptr;
     case SessionCellWhen::WhenTheCurrentModelIsNamed:
-        return state.cells != nullptr && cells.current_model.present;
+        return cells.current_model.present;
     case SessionCellWhen::WhenEvidenceIsNamed:
         return state.evidence != nullptr;
     case SessionCellWhen::WhenAppearanceIsNamed:
@@ -44,12 +43,11 @@ bool cell_is_there(const SessionCellDecl &decl, const SessionState &state, const
     return false;
 }
 
-std::string cell_value(const SessionCellDecl &decl, const SessionState &state, const SessionStateCells &cells) {
+std::string cell_value(const SessionCellDecl &decl, const SessionState &state) {
+    const SessionStateCells &cells = state.cells;
     switch (decl.cell) {
     case SessionCell::Surface:
         return json::quote(state.surface);
-    case SessionCell::HasSession:
-        return flag(state.has_session);
     case SessionCell::HasModel:
         return flag(cells.has_model);
     case SessionCell::HasMotion:
@@ -246,48 +244,47 @@ std::string cell_value(const SessionCellDecl &decl, const SessionState &state, c
 const std::vector<SessionCellDecl> &session_state_cells() {
     static const std::vector<SessionCellDecl> table = {
         {SessionCell::Surface, "surface", SessionCellWhen::Always},
-        {SessionCell::HasSession, "has_session", SessionCellWhen::Always},
-        {SessionCell::HasModel, "has_model", SessionCellWhen::WithTheSession},
-        {SessionCell::HasMotion, "has_motion", SessionCellWhen::WithTheSession},
+        {SessionCell::HasModel, "has_model", SessionCellWhen::Always},
+        {SessionCell::HasMotion, "has_motion", SessionCellWhen::Always},
         {SessionCell::ModelPath, "model_path", SessionCellWhen::WhenTheCurrentModelIsNamed},
         {SessionCell::MotionPath, "motion_path", SessionCellWhen::WhenTheCurrentModelIsNamed},
         {SessionCell::ModelName, "model_name", SessionCellWhen::WhenTheCurrentModelIsNamed},
-        {SessionCell::Frame, "frame", SessionCellWhen::WithTheSession},
-        {SessionCell::WorldFrame, "world_frame", SessionCellWhen::WithTheSession},
-        {SessionCell::WorldResultsStale, "world_results_stale", SessionCellWhen::WithTheSession},
-        {SessionCell::StartFrame, "start_frame", SessionCellWhen::WithTheSession},
-        {SessionCell::EndFrame, "end_frame", SessionCellWhen::WithTheSession},
-        {SessionCell::LoadEnd, "load_end", SessionCellWhen::WithTheSession},
-        {SessionCell::UndoDepth, "undo_depth", SessionCellWhen::WithTheSession},
-        {SessionCell::UndoCursor, "undo_cursor", SessionCellWhen::WithTheSession},
-        {SessionCell::SelectedBone, "selected_bone", SessionCellWhen::WithTheSession},
-        {SessionCell::SelectedBoneName, "selected_bone_name", SessionCellWhen::WithTheSession},
+        {SessionCell::Frame, "frame", SessionCellWhen::Always},
+        {SessionCell::WorldFrame, "world_frame", SessionCellWhen::Always},
+        {SessionCell::WorldResultsStale, "world_results_stale", SessionCellWhen::Always},
+        {SessionCell::StartFrame, "start_frame", SessionCellWhen::Always},
+        {SessionCell::EndFrame, "end_frame", SessionCellWhen::Always},
+        {SessionCell::LoadEnd, "load_end", SessionCellWhen::Always},
+        {SessionCell::UndoDepth, "undo_depth", SessionCellWhen::Always},
+        {SessionCell::UndoCursor, "undo_cursor", SessionCellWhen::Always},
+        {SessionCell::SelectedBone, "selected_bone", SessionCellWhen::Always},
+        {SessionCell::SelectedBoneName, "selected_bone_name", SessionCellWhen::Always},
         {SessionCell::ModelIndex, "model_index", SessionCellWhen::WhenTheCurrentModelIsNamed},
         {SessionCell::ModelIdentity, "model_identity", SessionCellWhen::WhenTheCurrentModelIsNamed},
         {SessionCell::ModelReference, "model_reference", SessionCellWhen::WhenTheCurrentModelIsNamed},
-        {SessionCell::Instances, "instances", SessionCellWhen::WithTheSession},
-        {SessionCell::ModelOrder, "model_order", SessionCellWhen::WithTheSession},
-        {SessionCell::SelectedBones, "selected_bones", SessionCellWhen::WithTheSession},
-        {SessionCell::SelectedMorphs, "selected_morphs", SessionCellWhen::WithTheSession},
-        {SessionCell::SelectedMorph, "selected_morph", SessionCellWhen::WithTheSession},
-        {SessionCell::SelectedCamera, "selected_camera", SessionCellWhen::WithTheSession},
-        {SessionCell::ViewAttached, "view_attached", SessionCellWhen::WithTheSession},
-        {SessionCell::Bones, "bones", SessionCellWhen::WithTheSession},
-        {SessionCell::Changes, "changes", SessionCellWhen::WithTheSession},
-        {SessionCell::FromProject, "from_project", SessionCellWhen::WithTheSession},
-        {SessionCell::ProjectPath, "project_path", SessionCellWhen::WithTheSession},
-        {SessionCell::Profile, "profile", SessionCellWhen::WithTheSession},
-        {SessionCell::ProfileOrigin, "profile_origin", SessionCellWhen::WithTheSession},
-        {SessionCell::Substeps, "substeps", SessionCellWhen::WithTheSession},
-        {SessionCell::StepSeconds, "step_seconds", SessionCellWhen::WithTheSession},
-        {SessionCell::Physics, "physics", SessionCellWhen::WithTheSession},
-        {SessionCell::Preview, "preview", SessionCellWhen::WithTheSession},
-        {SessionCell::Dirty, "dirty", SessionCellWhen::WithTheSession},
-        {SessionCell::RenderDevice, "render_device", SessionCellWhen::WithTheSession},
-        {SessionCell::GestureBones, "gesture_bones", SessionCellWhen::WithTheSession},
-        {SessionCell::CandidatePoses, "candidate_poses", SessionCellWhen::WithTheSession},
-        {SessionCell::GestureMorphs, "gesture_morphs", SessionCellWhen::WithTheSession},
-        {SessionCell::CandidateMorphs, "candidate_morphs", SessionCellWhen::WithTheSession},
+        {SessionCell::Instances, "instances", SessionCellWhen::Always},
+        {SessionCell::ModelOrder, "model_order", SessionCellWhen::Always},
+        {SessionCell::SelectedBones, "selected_bones", SessionCellWhen::Always},
+        {SessionCell::SelectedMorphs, "selected_morphs", SessionCellWhen::Always},
+        {SessionCell::SelectedMorph, "selected_morph", SessionCellWhen::Always},
+        {SessionCell::SelectedCamera, "selected_camera", SessionCellWhen::Always},
+        {SessionCell::ViewAttached, "view_attached", SessionCellWhen::Always},
+        {SessionCell::Bones, "bones", SessionCellWhen::Always},
+        {SessionCell::Changes, "changes", SessionCellWhen::Always},
+        {SessionCell::FromProject, "from_project", SessionCellWhen::Always},
+        {SessionCell::ProjectPath, "project_path", SessionCellWhen::Always},
+        {SessionCell::Profile, "profile", SessionCellWhen::Always},
+        {SessionCell::ProfileOrigin, "profile_origin", SessionCellWhen::Always},
+        {SessionCell::Substeps, "substeps", SessionCellWhen::Always},
+        {SessionCell::StepSeconds, "step_seconds", SessionCellWhen::Always},
+        {SessionCell::Physics, "physics", SessionCellWhen::Always},
+        {SessionCell::Preview, "preview", SessionCellWhen::Always},
+        {SessionCell::Dirty, "dirty", SessionCellWhen::Always},
+        {SessionCell::RenderDevice, "render_device", SessionCellWhen::Always},
+        {SessionCell::GestureBones, "gesture_bones", SessionCellWhen::Always},
+        {SessionCell::CandidatePoses, "candidate_poses", SessionCellWhen::Always},
+        {SessionCell::GestureMorphs, "gesture_morphs", SessionCellWhen::Always},
+        {SessionCell::CandidateMorphs, "candidate_morphs", SessionCellWhen::Always},
         {SessionCell::ProductBytes, "product_bytes", SessionCellWhen::WhenEvidenceIsNamed},
         {SessionCell::ProductSha256, "product_sha256", SessionCellWhen::WhenEvidenceIsNamed},
         {SessionCell::EvidenceModel, "evidence_model", SessionCellWhen::WhenEvidenceIsNamed},
@@ -333,17 +330,15 @@ std::string render_device_names_text(const std::string &separator) {
 }
 
 std::string session_state_text(const SessionState &state) {
-    static const SessionStateCells kNoSessionObject;
-    const SessionStateCells &cells = state.cells != nullptr ? *state.cells : kNoSessionObject;
     std::string out = "{";
     for (const SessionCellDecl &decl : session_state_cells()) {
-        if (!cell_is_there(decl, state, cells))
+        if (!cell_is_there(decl, state))
             continue;
         if (out.size() > 1)
             out += ",";
         out += json::quote(decl.name);
         out += ":";
-        out += cell_value(decl, state, cells);
+        out += cell_value(decl, state);
     }
     out += "}";
     return out;

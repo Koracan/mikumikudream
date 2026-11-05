@@ -50,10 +50,7 @@ std::string session_state_json(const AppState &state, const std::string &surface
     cells.gesture_morphs = state.gesture_morphs;
     cells.candidate_morphs = state.candidate_morphs;
     cells.dirty = state.dirty;
-    SessionState answer;
-    answer.surface = surface;
-    answer.has_session = state.has_session;
-    answer.cells = &cells;
+    SessionState answer{surface, cells};
     SessionEvidence named_evidence;
     if (evidence != nullptr) {
         named_evidence.product_bytes = static_cast<long long>(evidence->product_bytes);

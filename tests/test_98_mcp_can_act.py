@@ -268,7 +268,7 @@ EMPTY_PROJECT_SCRIPT = (
     "\n"
     "\n"
     "state = mmdm.invoke_operator('state')['data']\n"
-    "cells = dict((name, state.get(name)) for name in ('has_session', 'has_model', 'instances', 'frame'))\n"
+    "cells = dict((name, state.get(name)) for name in ('has_model', 'instances', 'frame'))\n"
     "print('T98-EMPTY ' + json.dumps(cells, sort_keys=True), flush=True)\n"
     "scrub = mmdm.invoke_operator('set_frame', frame=0)\n"
     "print('T98-SCRUB ' + json.dumps({'ok': bool(scrub.get('ok'))}), flush=True)\n"
@@ -654,10 +654,10 @@ class TheEmptyProjectsMissingModelTest(unittest.TestCase):
     def test_the_empty_project_refuses_by_name_and_both_entries_print_the_same_sentence(self):
         empty = _ORACLE["missing-model"]
         cells = empty["cells"]
-        self.assertEqual([cells.get("has_session"), cells.get("has_model"), cells.get("instances")],
-                         [True, False, 0],
-                         "this run did not start on the empty project (has_session / has_model / instances read"
-                         " %s): the refusal below would be judged on another starting line"
+        self.assertEqual([cells.get("has_model"), cells.get("instances")],
+                         [False, 0],
+                         "this run did not start on the empty project (has_model / instances read %s): the"
+                         " refusal below would be judged on another starting line"
                          % json.dumps(cells, sort_keys=True))
         self.assertTrue(empty["scrub"]["ok"],
                         "a frame scrub on an empty project was refused: the missing-session refusal is not just"

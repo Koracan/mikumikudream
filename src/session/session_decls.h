@@ -45,7 +45,6 @@ struct SessionDecl {
     //   这一行在算子声明上那一格：为真就是这一次调用不改会话（这一行自己说，没有缺省值）。
     SessionDeclKind kind = SessionDeclKind::Action;
     bool readonly = false;
-    bool creates_the_session = false;
     std::string face_note;
     //   这一行在算子表里露不露面（Visible = 进 --help 清单与随包文档，Internal = 仍可按名调用）。
     //   这是这一格的唯一来源：算子的可见性由 session_operator_list.cpp 读这一格装上，不另列名单。

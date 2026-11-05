@@ -577,7 +577,6 @@ class SessionStateAndUploadBytesTest(unittest.TestCase):
         opened = one_step(self.proc, SESSION_AT["door_1"])
         state = opened["state_fields"]
         self.assertEqual((opened["ok"], opened["status"]), ("1", "ok"), opened["raw"])
-        self.assertEqual(state["has_session"], "1", opened["raw"])
         self.assertEqual(state["has_model"], "1", opened["raw"])
         self.assertEqual(state["has_motion"], "0", opened["raw"])
         self.assertEqual(state["model"], FIXTURE_MODEL_NAME, opened["raw"])
@@ -687,9 +686,6 @@ class FailurePathsTest(unittest.TestCase):
         self.assertIn("frame=10", blob, blob)
         step = steps(proc)[-1]
         self.assertEqual(step["command"], "set_frame", step["raw"])
-        self.assertEqual(step["state_fields"]["has_session"], "1",
-                         "the session of an empty project has to stand (there is no 'no session' state any more): %s"
-                         % blob)
         self.assertEqual(step["state_fields"]["has_model"], "0", blob)
         self.assertEqual(step["state_fields"]["instances"], "0", blob)
         self.assertEqual(step["state_fields"]["frame"], "0",
@@ -735,7 +731,6 @@ class FileDialogInjectionTest(unittest.TestCase):
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, "an empty queue must be a **refusal** (non-zero rc):\n%s" % blob)
         last = steps(proc)[-1]["state_fields"]
-        self.assertEqual(last["has_session"], "1", blob)
         self.assertEqual(last["has_model"], "0", "the refused dialog loaded a model anyway: %s" % blob)
         self.assertEqual(last["instances"], "0", blob)
 

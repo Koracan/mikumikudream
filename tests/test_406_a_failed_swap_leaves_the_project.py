@@ -140,8 +140,6 @@ class AFailedSwapLeavesTheProject(unittest.TestCase):
             self.fail("the run that drives the failed swaps did not finish (rc=%d): %s"
                       % (self.proc.returncode, fold(self.proc.stderr or self.proc.stdout)))
         before = ran(self.said, "state_before")["data"]
-        self.assertTrue(before.get("has_session"), "the premise is a session and it reads has_session=%r"
-                        % (before.get("has_session"),))
         self.assertEqual(before.get("project_path"), self.project,
                          "the session stands on the project %r, not on the one the run opened (%r)"
                          % (before.get("project_path"), self.project))

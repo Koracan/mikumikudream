@@ -12,9 +12,9 @@ bench 侧按名字取用的那几个相位名是产品自己那本账上的名�
 
 三条，各带一条会失败的路径（反证臂住在判读函数里，红里点名判的是哪一格、期望什么、实际拿到什么）：
 一，协议号：产品自己声明的那个号是这一批交付的号（mmdm.control/8），读它的两处是同一个串。
-二，对外的 Python API 号跟着这一批动了：机读出口的 schema 是 mmdm.api/22 —— 控制端口那一块只声明
+二，对外的 Python API 号跟着这一批动了：机读出口的 schema 是 mmdm.api/23 —— 控制端口那一块只声明
    真的还在的东西（两条请求、五格答案），旧的那几张表整块退场；票 04 把"第二个模块块"也从这份出口里
-   拿掉，号跟着再动一版。
+   拿掉，票 14 把算子行上"这条答案带不带数据"那一格拿掉，号各跟着再动一版。
 三，bench 侧按名字取的那几个相位名是产品那本账上的名字；退掉的那一格不许再出现在任何一份名单里。
 """
 import json
@@ -38,7 +38,7 @@ TMP = tmp_root.tmp_dir("t180-the-batch")
 #: The control port protocol number this delivery carries (the product declares it).
 DELIVERED_PROTOCOL = "mmdm.control/8"
 #: The schema number of the outward machine-readable document: the control port's block changed shape.
-DELIVERED_API_SCHEMA = "mmdm.api/22"
+DELIVERED_API_SCHEMA = "mmdm.api/23"
 #: The retired phase cell: the hand-over and the upload-and-draw used to share one name.
 RETIRED_PHASE = "viewport_beat_present"
 
