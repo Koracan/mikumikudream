@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""器械自报行的唯一读者：把器械 stdout 解析成结构（行、模块表、声明、算子、参数、入口表）。
+"""器械自报行的唯一读者：把器械 stdout 解析成结构（行、模块表、声明、算子、参数）。
 
 行形是固定的，一行一件事实：
 
@@ -61,8 +61,6 @@ TAG_SESSIONDECL = "SESSIONDECL"
 TAG_BEAT = "BEAT"
 TAG_KEEP = "KEEP"
 TAG_RERUN = "RERUN"
-TAG_ENTRY = "ENTRY"
-TAG_ENTRY_PARAM = "ENTRY_PARAM"
 TAG_DOOR = "DOOR"
 TAG_PICTURE = "PICTURE"
 TAG_READERS = "READERS"
@@ -84,7 +82,7 @@ COUNT_CELLS = ("version", "lines", "declarations", "params", "impl", "fk", "writ
                "step", "assemblies", "site_width", "site_height", "width", "height",
                "session_before", "session_after")
 FLAG_CELLS = ("readonly", "required", "ok",
-              "takes_value", "repeatable", "advanced", "same_frame", "edit_unchanged", "on_cursor",
+              "advanced", "same_frame", "edit_unchanged", "on_cursor",
               "watch_is_the_picture", "scope_wrote", "scope_one_call", "scope_writing_half", "refusal_agrees",
               "recovered", "reentry_refused", "same")
 ONE_OF_CELLS = {"visibility": VISIBILITY_TOKENS, "when": WHEN_TOKENS, "kind": KIND_TOKENS}
@@ -105,8 +103,6 @@ ROW_CELLS = {
                "drag_root_channel_x", "watch_channel_x", "watch_picture_x", "watch_is_the_picture",
                "watch_from_root"),
     TAG_RERUN: ("name", "reason", "rewinds", "beats", "world_frame", "host_bodies"),
-    TAG_ENTRY: ("name", "visibility", "params"),
-    TAG_ENTRY_PARAM: ("name", "entry", "required", "takes_value", "repeatable"),
     TAG_DOOR: ("scene", "listener", "calls", "deepest", "ran", "refused", "unknown", "scope_closed",
                "scope_calls", "scope_wrote", "scope_one_call", "scope_writing_half", "implementations",
                "status", "refusal_agrees", "depth_after", "recovered", "reentry_refused", "generation_before",
@@ -249,9 +245,6 @@ class Reading(object):
     def reruns(self):
         return self.rows(TAG_RERUN)
 
-    def entries(self):
-        return self.rows(TAG_ENTRY)
-
     def doors(self):
         return self.rows(TAG_DOOR)
 
@@ -263,12 +256,6 @@ class Reading(object):
 
     def projects(self):
         return self.rows(TAG_PROJECT)
-
-    def entry_params(self, entry=None):
-        rows = self.rows(TAG_ENTRY_PARAM)
-        if entry is None:
-            return rows
-        return [row for row in rows if row["entry"] == entry]
 
     def params(self, operator=None):
         rows = self.rows(TAG_PARAM)
