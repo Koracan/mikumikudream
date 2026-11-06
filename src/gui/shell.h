@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <memory>
 #include <string>
+#include <vector>
 
 class QAction;
 class QCloseEvent;
@@ -48,13 +49,20 @@ const QVector<KeyWidget> &key_widgets();
 //  这一扇窗口自己的前台名：控件那一半的读数不为某条调用答话，答案里写的就是这一串。
 extern const char *const kTheWindowSurface;
 
+//  一次问人：问一个路径（dialog_kind 说哪一种）或者问一个问题（question 与它收的 answers）。
+struct TheQuestion {
+    std::string dialog_kind;
+    std::string question;
+    std::vector<std::string> answers;
+};
+
 class Viewport;
 
 class TimeView;
 
 class WindowSessionAccess;
 
-class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, public mmdm::HostView {
+class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, private mmdm::HostView {
   public:
     explicit MainWindow(QWidget *parent = nullptr);
     ~MainWindow() override;
@@ -212,7 +220,12 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, publi
     const session::AppOutcome &close_the_window_now();
     //  按一个菜单项（那个 QAction 自己的槽调的就是它）。
     void run_named_action(const QString &name);
-    WindowSessionAccess *console_binding() { return console_binding_.get(); }
+    //  这一跑能对窗口做的那五件事：每一件的实现住在用它那一族算子旁边，不都在这一个文件里。
+    OperatorResult capture_a_shot(const std::string &name, const std::string &path, const std::string &surface);
+    OperatorResult pump_the_beat_once(const std::string &name, const std::string &surface);
+    OperatorResult run_a_console_scrap(const std::string &name, const std::string &code, const std::string &surface);
+    OperatorResult press_a_menu_row(const std::string &name, const std::string &action, const std::string &surface);
+    OperatorResult ask_the_person(const std::string &name, const TheQuestion &question, const std::string &surface);
 
     //  窗口级按键入口那一次按下的读数：这个键交给谁、键位表有没有被问过、命中了哪一行、那一行落了什么。
     struct KeyDelivery {
@@ -255,16 +268,6 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, publi
     //  一拍到手的那一批（装配与交接在宿主那一侧做完了），以及整拍跳过的那一下。
     void take_the_batch(const session::ViewportScene &batch, const cpu_render::DisplayOptions &display) override;
     void the_beat_was_skipped(const cpu_render::DisplayOptions &display) override;
-    //  这一跑能对窗口做的那五件事：每一件的实现住在用它那一族算子旁边，不都在这一个文件里。
-    OperatorResult capture_a_shot(const std::string &name, const std::string &path,
-                                  const std::string &surface) override;
-    OperatorResult pump_the_beat_once(const std::string &name, const std::string &surface) override;
-    OperatorResult run_a_console_scrap(const std::string &name, const std::string &code,
-                                       const std::string &surface) override;
-    OperatorResult press_a_menu_row(const std::string &name, const std::string &action,
-                                    const std::string &surface) override;
-    OperatorResult ask_the_person(const std::string &name, const TheQuestion &question,
-                                  const std::string &surface) override;
     //  缺省那条分隔位置：窗口第一次有了真实高度时按 72 / 28 摆一次，之后归鼠标与算子。
     void place_the_default_divider();
     //   属性面板那一格：停靠区、滚动区与它那三格回调（预览 / 落笔 / 取消）只在那一处装配。

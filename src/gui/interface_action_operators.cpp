@@ -17,7 +17,6 @@
 #include "io/json_writer.h"
 #include "operators/interaction_context.h"
 #include "operators/registry.h"
-#include "operators/window_side.h"
 #include "session/app_session.h"
 
 namespace mmdm {
@@ -33,8 +32,8 @@ std::string the_play_ticks(const Params &values, const std::string &name, int *t
     return std::string();
 }
 
-std::string the_action_refusal(const std::string &name, const Params &values, const ReadingContext &ticket) {
-    if (const std::string missing = the_window_is_missing(name, ticket); !missing.empty())
+std::string the_action_refusal(const std::string &name, const Params &values) {
+    if (const std::string missing = the_window_is_missing(name); !missing.empty())
         return missing;
     if (name == kPlayOperatorName) {
         int ticks = 0;
@@ -206,7 +205,23 @@ OperatorResult MainWindow::run_a_console_scrap(const std::string &name, const st
             " nowhere to run code");
         return the_answer_of_the_inner_command(land_the_inner_answer(refusal), name);
     }
-    const mmdm::ScriptReport report = panel->run(code);
+    //   这一段代码跑在别人那一层里（控制台算子从脚本里被叫到时就是如此）：里面那一层放掉之后，外面那一次的
+    //   绑定自己还在，于是外面接着调算子时"谁在问"不会丢；而且外面有一层时，这段代码就跑在**那一层**上，
+    //   换一份绑定会让外面把里面那些行算成自己的。但"谁在问"仍旧是控制台，所以借出去那一份 context 的
+    //   前台名在这一段里临时定成控制台绑定自己那个名字，跑完恢复。
+    mmdm::SessionAccess *outer = mmdm::OperatorDoor::instance().the_access_of_this_script();
+    const bool running_on_the_outer = outer != nullptr;
+    if (running_on_the_outer)
+        outer->set_the_borrowed_surface(console_binding_->the_surface());
+    mmdm::ScriptReport report;
+    {
+        //   控制台这一行是一个最外层作用域：里面那几条算子都不自己开火，这一行跑完才收敛一次。
+        mmdm::SessionAccess *the_one_running = running_on_the_outer ? outer : console_binding_.get();
+        const mmdm::OperatorDoor::ScriptScope the_scope(host_.session(), *the_one_running);
+        report = panel->run(code);
+    }
+    if (running_on_the_outer)
+        outer->restore_the_borrowed_surface();
     const mmdm::ScriptRecordLine line = mmdm::script_record_line(code, report);
     session::AppOutcome outcome = host_.session().note_console(line.code, line.verdict, line.judged_yes);
     OperatorResult answer = the_answer_of_the_inner_command(land_the_inner_answer(std::move(outcome)), name);
@@ -226,22 +241,22 @@ std::vector<Operator> interface_action_operators() {
         "put this program's usage text into the help panel and the status line (the same bytes mmdm_gui --help"
         " prints)",
         {},
-        [the_name = std::string(kHelpUsageOperatorName)](const Params &values, const InteractionContext &context) {
-            return the_action_refusal(the_name, values, context);
+        [the_name = std::string(kHelpUsageOperatorName)](const Params &values, const InteractionContext &) {
+            return the_action_refusal(the_name, values);
         },
         [the_name = std::string(kHelpUsageOperatorName)](const Params &, InteractionContext &context) {
-            return run_the_help(*the_window_of(context), the_session_of(context), the_name);
+            return run_the_help(*the_window_of_this_call(), the_session_of(context), the_name);
         }));
     ops.push_back(make_a_window_operator(
         kHelpAboutOperatorName,
         "put the about text (version, Qt, platform, the licences and where the source is) into the help panel and"
         " the status line",
         {},
-        [the_name = std::string(kHelpAboutOperatorName)](const Params &values, const InteractionContext &context) {
-            return the_action_refusal(the_name, values, context);
+        [the_name = std::string(kHelpAboutOperatorName)](const Params &values, const InteractionContext &) {
+            return the_action_refusal(the_name, values);
         },
         [the_name = std::string(kHelpAboutOperatorName)](const Params &, InteractionContext &context) {
-            return run_the_help(*the_window_of(context), the_session_of(context), the_name);
+            return run_the_help(*the_window_of_this_call(), the_session_of(context), the_name);
         }));
     ops.push_back(make_a_window_operator(
         kConsoleOperatorName,
@@ -249,22 +264,23 @@ std::vector<Operator> interface_action_operators() {
         " calls; the answer says how many bytes of code ran and what it concluded)",
         {OperatorParam{"code", true, "the Python to run, unchanged (the console panel keeps the namespace)", "",
                        ParamType::Text}},
-        [the_name = std::string(kConsoleOperatorName)](const Params &values, const InteractionContext &context) {
-            return the_action_refusal(the_name, values, context);
+        [the_name = std::string(kConsoleOperatorName)](const Params &values, const InteractionContext &) {
+            return the_action_refusal(the_name, values);
         },
         [the_name = std::string(kConsoleOperatorName)](const Params &values, InteractionContext &context) {
-            return context.window->run_a_console_scrap(the_name, param_text(values, "code"), context.surface);
+            return the_window_of_this_call()->run_a_console_scrap(the_name, param_text(values, "code"),
+                                                                  context.surface);
         }));
     ops.push_back(make_a_window_operator(
         kCloseWindowOperatorName,
         "close this window now; the exit flow that asks about unsaved changes is the built-in script the quit"
         " menu row points at (run that row to be asked), and the answer says whether the window closed",
         {},
-        [the_name = std::string(kCloseWindowOperatorName)](const Params &values, const InteractionContext &context) {
-            return the_action_refusal(the_name, values, context);
+        [the_name = std::string(kCloseWindowOperatorName)](const Params &values, const InteractionContext &) {
+            return the_action_refusal(the_name, values);
         },
         [the_name = std::string(kCloseWindowOperatorName)](const Params &, InteractionContext &context) {
-            return run_the_close_window(*the_window_of(context), the_name);
+            return run_the_close_window(*the_window_of_this_call(), the_name);
         }));
     ops.push_back(make_a_window_operator(
         kPlayOperatorName,
@@ -274,33 +290,33 @@ std::vector<Operator> interface_action_operators() {
                        "how many ticks to advance (a positive whole number: zero ticks"
                        " advance nothing and are refused)",
                        "", ParamType::Integer}},
-        [the_name = std::string(kPlayOperatorName)](const Params &values, const InteractionContext &context) {
-            return the_action_refusal(the_name, values, context);
+        [the_name = std::string(kPlayOperatorName)](const Params &values, const InteractionContext &) {
+            return the_action_refusal(the_name, values);
         },
         [the_name = std::string(kPlayOperatorName)](const Params &values, InteractionContext &context) {
-            return run_the_play(*the_window_of(context), the_session_of(context), values, the_name);
+            return run_the_play(*the_window_of_this_call(), the_session_of(context), values, the_name);
         }));
     ops.push_back(make_a_window_operator(
         kPlayPauseOperatorName,
         "start or stop the playback: one cell of the session, written here (the View menu row, the P key and the"
         " timeline's play button all land on this one operator; the play switch writes no edit data)",
         {},
-        [the_name = std::string(kPlayPauseOperatorName)](const Params &values, const InteractionContext &context) {
-            return the_action_refusal(the_name, values, context);
+        [the_name = std::string(kPlayPauseOperatorName)](const Params &values, const InteractionContext &) {
+            return the_action_refusal(the_name, values);
         },
         [the_name = std::string(kPlayPauseOperatorName)](const Params &, InteractionContext &context) {
-            return run_the_play_pause(*the_window_of(context), the_session_of(context), the_name);
+            return run_the_play_pause(*the_window_of_this_call(), the_session_of(context), the_name);
         }));
     ops.push_back(make_a_window_operator(
         kBeatOperatorName,
         "walk the playback one beat: the cursor and the world move one frame forward, and the last frame stops"
         " the playback instead of wrapping; the time view follows the frame the session lands on",
         {},
-        [the_name = std::string(kBeatOperatorName)](const Params &values, const InteractionContext &context) {
-            return the_action_refusal(the_name, values, context);
+        [the_name = std::string(kBeatOperatorName)](const Params &values, const InteractionContext &) {
+            return the_action_refusal(the_name, values);
         },
         [the_name = std::string(kBeatOperatorName)](const Params &, InteractionContext &context) {
-            return run_the_beat(*the_window_of(context), the_session_of(context), the_name);
+            return run_the_beat(*the_window_of_this_call(), the_session_of(context), the_name);
         }));
     return ops;
 }

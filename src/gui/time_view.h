@@ -163,8 +163,8 @@ class TimeView : public QWidget {
     //   挂载读的是四面答案里的数：行模型那一份（rows）、状态那一份（行模型版号、区间、游标、当前模型）与
     //   时间线那一份（它属于哪一层工程、它排到第几帧）。控件一格都不问会话。
     //   rows_version = 它读的是哪一版（版号没动就不重抄一遍行）；model = 这一扇面板跟的那一个模型。
-    //   generation = 时间线属于哪一层工程：面板记下它挂的是哪一份，换了一层（装载 / 打开工程 / 新建工程）
-    //   它就跟着换；同一份会话上 refresh 只是跟上，不重挂。
+    //   timeline_end = 时间线此刻真的排到的那一帧（右端画到它）；generation = 它属于哪一层工程：面板记下
+    //   它挂的是哪一份，换了一层（装载 / 打开工程 / 新建工程）它就跟着换；同一份上 refresh 只是跟上，不重挂。
     void attach_session(const session::RowModel &rows, long long rows_version, int start_frame, int end_frame,
                         int timeline_end, int initial_frame, long long generation, int model = 0);
     void show_frame(int frame);

@@ -556,7 +556,7 @@ void TimeView::attach_session(const session::RowModel &rows, long long rows_vers
 }
 
 void TimeView::refresh(const session::AppState &state, const session::RowModel &rows, bool playing) {
-    //   挂上来不等于推世界：refresh 只让控件跟上会话，把世界推到这一帧是装配的事（attach_the_time_view(false)）。
+    //   挂上来不等于推世界：refresh 只让控件跟上会话，把世界推到这一帧是装配的事。
     playing_ = playing;
     const int the_model = static_cast<int>(state.current_model.index);
     //   时间轴的起止是状态答案自己那两格：换了一段范围就按它重新划一遍（不另读会话的 scene）。
@@ -634,8 +634,8 @@ void TimeView::land_a_frame(int frame) {
 
 void TimeView::the_beat_landed(const session::TimelineFrameSample *sample, bool playing, const std::string &error) {
     playing_ = playing;
+    report_.error = error;
     if (sample == nullptr) {
-        report_.error = error;
         refresh_labels();
         return;
     }
@@ -648,7 +648,6 @@ void TimeView::land_the_beat(const session::TimelineFrameSample &sample, const s
     report_.cache = sample.cache;
     report_.identity = sample.identity.text();
     report_.edit_identity = sample.edit_identity;
-    report_.error = error;
     sync_view();
     refresh_labels();
 }

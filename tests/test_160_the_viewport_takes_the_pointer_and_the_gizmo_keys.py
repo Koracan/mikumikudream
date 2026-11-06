@@ -95,7 +95,7 @@ PIXEL_OF = re.compile(r"^\[PIXEL-OF\] window op (?P<index>\d+) ok=(?P<ok>[01]) b
 #   手按的那一路：探针把一次真实的指针事件交给视口控件（不是算子），答案由口上说这一次输入做成了几条调用。
 POINTER = re.compile(r"^\[POINTER\] window pointer (?P<index>\d+) sent=(?P<sent>\S+) calls=(?P<calls>\d+) "
                      r"name=(?P<name>\S+) params=(?P<params>\S+) ok=(?P<ok>[01]) status=(?P<status>\S+) "
-                     r"uploads=(?P<uploads>\d+) scene=(?P<scene>\S+)$")
+                     r"uploads=(?P<uploads>\d+) scene=(?P<scene>\S+) drag_under_way=(?P<drag_under_way>[01])$")
 
 #   转视角的那一次：中间键在视口的中间按下、拖、松开（导航那一路，与手柄那一路同一批算子里的另一条）。
 NAVIGATION_PIXEL = (300.0, 250.0)

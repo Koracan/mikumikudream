@@ -13,7 +13,6 @@
 namespace mmdm {
 
 class SessionHost;
-struct ReadingContext;
 
 namespace gui {
 
@@ -76,8 +75,10 @@ class WindowSessionAccess final : public mmdm::SessionAccess {
 
 bool has_a_real_window();
 
-//  借条上那一格是窗口那一侧的能力面，而这一跑唯一实现它的就是这扇窗口：界面层从这里取回自己的控件。
-MainWindow *the_window_of(const mmdm::ReadingContext &ticket);
+//  这一跑的那一扇窗口（一跑只有一扇）：界面层在窗口造出来时设、拆掉时清，别处只读这一格。
+MainWindow *the_window_of_this_call();
+void note_the_window(MainWindow &window);
+void forget_the_window(MainWindow &window);
 
 session::HostFacts session_host_facts();
 

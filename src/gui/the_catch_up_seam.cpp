@@ -187,11 +187,9 @@ void MainWindow::the_beat_was_skipped(const cpu_render::DisplayOptions &display)
 bool MainWindow::the_window_is_on_screen() const { return isVisible() && !isMinimized(); }
 
 void MainWindow::the_project_changed() {
-    //  旧项目的画面作废：视口手里那一格选择住在旧层里，跟着换成新层的那一格；日程由宿主从现在重新锚定。
+    //  旧项目的画面作废：日程由宿主从现在重新锚定；手里那两份答案说的是旧层，一起作废。
     the_handles_answer_ = OperatorAnswer();
     the_properties_answer_ = OperatorAnswer();
-    if (viewport_ != nullptr)
-        viewport_->set_gizmo_session(&host_.session().gizmo());
     host_.the_project_changed();
 }
 

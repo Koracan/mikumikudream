@@ -276,7 +276,8 @@ const QVector<KeyWidget> &key_widgets() {
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent), host_(mmdm::SessionHost::the_one(mmdm::gui::session_host_facts())) {
-    //  这一扇窗口是口上第一个听众：界面层的每一张借条上都带着它，认出"这一次调用能对窗口做什么"。
+    //  这一扇窗口是口上第一个听众：界面层的每一次调用都从它身上认出"这一次能对窗口做什么"。
+    note_the_window(*this);
     mmdm::OperatorDoor::instance().listen(*this);
     setObjectName(QString::fromUtf8("mmdm_main_window"));
     resize(1280, 800);
@@ -286,8 +287,12 @@ MainWindow::MainWindow(QWidget *parent)
 
     console_.reset(new ConsolePanel(this));
     console_binding_ = std::make_unique<WindowSessionAccess>(host_, std::string("console"));
-    console_->set_target_provider([this]() -> mmdm::SessionAccess * { return console_binding_.get(); });
-    console_->set_session_provider([this]() -> mmdm::Session * { return &host_.session(); });
+    //   人按下的那一行交给窗口这一侧：跑它是控制台那条算子，开这一段作用域的也是那条算子的实现。
+    console_->set_line_entered([this](const std::string &code) {
+        mmdm::Params params;
+        params["code"] = code;
+        run_the_session_operator(kConsoleOperatorName, params, std::string("console"));
+    });
     addDockWidget(Qt::BottomDockWidgetArea, console_->dock());
     console_->dock()->hide();
 
@@ -326,8 +331,8 @@ MainWindow::MainWindow(QWidget *parent)
     viewport->set_handle_provider([this]() { return the_handles(); });
     //   骨骼叠加层的事实由装配交出来、由这一格递给离屏那一帧的渲染器入口（窗口这一侧的视口读 scene_）。
     set_the_bone_overlay_facts_provider([] { return session::the_handed_bone_overlay_facts(); });
-    //   控件画的那些手柄读的是这一份会话：那条读数与拾取是同一处。
-    viewport->set_gizmo_session(&host_.session().gizmo());
+    //   手上那条拖拽在不在也由这一侧答：控件问的是窗口，会话那一格只在这里被读。
+    viewport->set_drag_under_way_provider([this]() { return host_.session().gizmo().dragging(); });
     central->addWidget(time_view);
     central->setStretchFactor(0, kViewportStretch);
     central->setStretchFactor(1, kTimeViewStretch);
@@ -506,6 +511,7 @@ MainWindow::MainWindow(QWidget *parent)
 }
 
 MainWindow::~MainWindow() {
+    forget_the_window(*this);
     host_.forget_the_view(this);
     mmdm::OperatorDoor::instance().stop_listening(*this);
     if (console_ != nullptr && console_->dock() != nullptr) {
