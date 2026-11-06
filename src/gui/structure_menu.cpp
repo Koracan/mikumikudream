@@ -93,15 +93,9 @@ void run_the_row_menu_item(MainWindow &window, const session::AppState &state, c
             return;
         }
     }
-    //  这一下没有落到任何东西上：窗口把这一句当自己这一次的答案（它手上没有借条，会话一个字节都不动）。
-    session::AppOutcome missing;
-    missing.command = name;
-    missing.action = "mmdm_structure_tree";
-    missing.status = "refused";
-    missing.message =
-        "the structure view's menu item '" + name + "' has nothing to act on for the row '" + identity + "'";
-    missing.log_line = "[FAIL] " + missing.command + ": " + missing.message;
-    window.land_the_inner_answer(std::move(missing));
+    window.land_the_refusal_without_the_session(name, "mmdm_structure_tree",
+                                                "the structure view's menu item '" + name +
+                                                    "' has nothing to act on for the row '" + identity + "'");
 }
 
 std::string the_structure_menu_refusal(const std::string &name, const Params &values) {

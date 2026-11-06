@@ -672,6 +672,18 @@ const session::AppOutcome &MainWindow::land_the_inner_answer(session::AppOutcome
     return last_outcome_;
 }
 
+const session::AppOutcome &MainWindow::land_the_refusal_without_the_session(const std::string &command,
+                                                                            const std::string &action,
+                                                                            const std::string &message) {
+    session::AppOutcome refusal;
+    refusal.command = command;
+    refusal.action = action.empty() ? command : action;
+    refusal.status = "refused";
+    refusal.message = message;
+    refusal.log_line = "[FAIL] " + refusal.command + ": " + refusal.message;
+    return land_the_inner_answer(std::move(refusal));
+}
+
 const session::AppOutcome &MainWindow::the_inner_answer_landed() {
     the_inner_command_landed_ = true;
     return last_outcome_;

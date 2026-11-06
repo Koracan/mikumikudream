@@ -207,6 +207,11 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
                                                 const std::string &action, const std::string &message) {
         return land_the_inner_answer(session.note_refusal(command, action, message));
     }
+    //  同一条落点，只是这一次调用不该在会话上留账（只读调用什么都没做）：窗口自己拼那一句，
+    //  会话一个字节都不动。
+    const session::AppOutcome &land_the_refusal_without_the_session(const std::string &command,
+                                                                    const std::string &action,
+                                                                    const std::string &message);
     //  这一条算子的答案由会话自己记一笔（它的世代号因此长一格，收尾时那一份判词也从那里取）。
     void note_what_this_call_did(session::AppSession &session, const std::string &command,
                                  const mmdm::OperatorResult &answer) {

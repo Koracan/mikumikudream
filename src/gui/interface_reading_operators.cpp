@@ -40,10 +40,6 @@ const session::AppSession &the_session_this_call_reads(const ReadingContext &tic
     return static_cast<const session::AppSession &>(ticket.session);
 }
 
-session::AppSession &the_session_this_call_writes(ReadingContext &ticket) {
-    return the_session_of(static_cast<InteractionContext &>(ticket));
-}
-
 const char *const kStateReadingName = "state";
 const char *const kRowModelReadingName = "row_model";
 const char *const kTimelineReadingName = "timeline";
