@@ -369,6 +369,7 @@ session::AppOutcome run_the_operator_call(mmdm::SessionHost &host, WindowSession
         outcome.edit_operator = write_back.operator_name;
         outcome.edit_has_translation = write_back.has_translation;
         outcome.edit_has_rotation = write_back.has_rotation;
+        outcome.edit_projection = write_back.projection;
     }
     return outcome;
 }

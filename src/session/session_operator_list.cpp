@@ -58,6 +58,8 @@ std::vector<Operator> session_operators() {
     out.push_back(make_phases_operator());
     out.push_back(make_content_digest_operator());
     out.push_back(make_row_model_operator());
+    out.push_back(make_open_session_operator());
+    out.push_back(make_set_profile_operator());
     //  窗口每一拍读的那五条不是声明表里的行：它们没有"状态文档的一族"这条形状，各有自己的答案。
     for (Operator &op : reading_operators())
         out.push_back(std::move(op));

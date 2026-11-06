@@ -45,6 +45,8 @@ const char* shape_name(mmdm::AnswerShape shape) {
     case mmdm::AnswerShape::Timeline: return "timeline";
     case mmdm::AnswerShape::Properties: return "properties";
     case mmdm::AnswerShape::Status: return "status";
+    case mmdm::AnswerShape::Appearance: return "appearance";
+    case mmdm::AnswerShape::Digest: return "digest";
     }
     return "unknown";
 }

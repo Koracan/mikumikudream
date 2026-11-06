@@ -118,8 +118,11 @@ std::string status_json(const std::string &surface, const AppStatus &status) {
     return "{" + body + "}";
 }
 
-std::string handles_json(const std::string &surface, const GizmoHandleDrawing &handles) {
+std::string handles_json(const std::string &surface, const AppGizmoReading &answer) {
+    const GizmoHandleDrawing &handles = answer.handles;
     const GizmoHandleFamilyReading &reading = handles.reading;
+    const AppViewCamera &view = answer.view;
+    const AppCameraGizmo &camera = answer.camera;
     std::string body = field("surface", json::quote(surface));
     body = joined(body, field("selected", json::integer(reading.selected)));
     body = joined(body, field("can_translate", json::integer(reading.can_translate)));
@@ -129,6 +132,28 @@ std::string handles_json(const std::string &surface, const GizmoHandleDrawing &h
     body = joined(body, field("rotate_drawn", truth(reading.rotate_drawn)));
     body = joined(body, field("translate", family_json(handles.translate)));
     body = joined(body, field("rotate", family_json(handles.rotate)));
+    body = joined(body, field("editor_camera", truth(view.editor_camera)));
+    body = joined(body, field("view_attached", truth(view.view_attached)));
+    body = joined(body, field("view_frame", json::integer(view.frame)));
+    body = joined(body, field("camera_source", json::quote(view.camera_source)));
+    body = joined(body, field("scene_camera_source", json::quote(view.scene_camera_source)));
+    body = joined(body, field("pivot", "[" + json::number(view.pivot.x) + "," + json::number(view.pivot.y) + "," +
+                                           json::number(view.pivot.z) + "]"));
+    body = joined(body, field("yaw", json::number(view.yaw)));
+    body = joined(body, field("pitch", json::number(view.pitch)));
+    body = joined(body, field("distance", json::number(view.distance)));
+    body = joined(body, field("assembly_camera_sha256", json::quote(view.assembly_camera_sha256)));
+    body = joined(body, field("picking_camera_sha256", json::quote(view.picking_camera_sha256)));
+    body = joined(body, field("view_scene_camera_sha256", json::quote(view.scene_camera_sha256)));
+    body = joined(body, field("cameras_matched", truth(view.cameras_matched)));
+    body = joined(body, field("camera_gizmo_selected", truth(camera.selected)));
+    body = joined(body, field("camera_gizmo_drawn", truth(camera.drawn)));
+    body = joined(body, field("camera_gizmo_frame", json::integer(camera.frame)));
+    body = joined(body, field("camera_gizmo_ok", truth(camera.ok)));
+    body = joined(body, field("camera_gizmo_pixel",
+                              "[" + json::number(camera.pixel.x) + "," + json::number(camera.pixel.y) + "]"));
+    body = joined(body, field("camera_gizmo_radius", json::number(camera.radius)));
+    body = joined(body, field("edit_digest", json::quote(answer.edit_digest)));
     return "{" + body + "}";
 }
 

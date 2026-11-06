@@ -60,6 +60,9 @@ struct AppState {
     int substeps = 0;
     double step_seconds = 0.0;
     bool physics = false;
+    //  这一帧世界做了什么：它推进了没有，以及它那一帧的姿态水印（廉价水印：答"姿态变了没有"，不答内容）。
+    bool physics_advanced = false;
+    std::string pose_sha256;
     std::string preview;
     std::string render_device;
     //   手势覆盖握着的那几根骨（身份 = 骨的名字；空 = 手上没有候选姿态），候选的帧不在这里。

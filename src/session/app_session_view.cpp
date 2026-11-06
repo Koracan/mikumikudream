@@ -175,13 +175,20 @@ AppAppearance AppSession::appearance(ViewportSite site) {
     //  只答手里那一张：最近一次装配/交接的那一份，一格都不重新装配。为答案现场装一张，会话记着的"手里那一张"
     //  就换成了控件没收到的那一张，下一拍闸判"就是手里这张"，整拍跳过 —— 画面因此晚一拍。
     const AppViewport &assembly = cache().view;
-    if (!assembly.ok) {
-        reading.problem = "there is no picture in hand yet: call flush first (this reading re-assembles nothing and"
-                          " guesses no empty batch)";
-        return reading;
-    }
+    //   装配试过没有、它按哪一对像素装的、站哪一帧：这几格是装配自己记下的，答"手里这一张是哪一张"时
+    //   它们比"有没有一张"先到 —— 装配失败的那一拍也要说清它试过。
     reading.attempted = assembly.attempted;
     reading.frame = assembly.frame;
+    reading.width = assembly.width;
+    reading.height = assembly.height;
+    reading.aspect = assembly.scene.aspect;
+    if (!assembly.ok) {
+        reading.problem = assembly.problem.empty()
+                              ? std::string("there is no picture in hand yet: call flush first (this reading"
+                                            " re-assembles nothing and guesses no empty batch)")
+                              : assembly.problem;
+        return reading;
+    }
     reading.ok = true;
     //  这一张是照哪一版装的：帧号就是上面那一格，相机摘要与"是不是会话此刻那一版"在这里说清。
     reading.camera_matrix_sha256 = assembly.scene.camera_matrix_sha256;

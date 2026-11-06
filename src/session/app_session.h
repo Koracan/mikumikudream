@@ -252,6 +252,10 @@ struct AppAppearance {
     bool attempted = false;
     bool ok = false;
     int frame = 0;
+    //  这一张是照哪一对像素装的、按哪一个宽高比：装配自己记下的那一对，读者凭它判"控件手里那一对还是不是它"。
+    int width = 0;
+    int height = 0;
+    float aspect = 0.0f;
     std::size_t vertices = 0;
     std::size_t indices = 0;
     std::string identity;
@@ -295,6 +299,16 @@ struct AppCameraGizmo {
     Vec2 pixel;
     float radius = 0.0f;
     std::string problem;
+};
+
+//  手柄那一层在这一次调用的那一对像素上的整份读数：它画的手柄、它画的相机图形、它按哪一份取景布局
+//  （编辑器相机那四个数、装配 / 拾取 / 场景三个相机摘要与它们是否同源），以及它手上那一份编辑数据。
+//  这一层画什么、点得中什么、读得到什么都从这一处取，读者不另拼一份。
+struct AppGizmoReading {
+    GizmoHandleDrawing handles;
+    AppViewCamera view;
+    AppCameraGizmo camera;
+    std::string edit_digest;
 };
 
 //   场景相机这一帧的取景：注视点、角度（弧度）、距离（负数 = 眼点在前面）、视场角、透视。数据层的语言，
@@ -372,6 +386,8 @@ struct AppOutcome {
     std::string edit_operator;
     std::string edit_status;
     std::string edit_problem;
+    //   这一次写回的那一份数值输入投影：预览那一拍不写账，它只在答案里说这一格。
+    FixedAxisProjection edit_projection;
     std::string edit_pose_before_sha256, edit_pose_after_sha256;
     bool edit_upload_changed = false;
 

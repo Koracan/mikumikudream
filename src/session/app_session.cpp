@@ -711,6 +711,14 @@ AppState AppSession::make_the_state() const {
     state.substeps = meta.substeps;
     state.step_seconds = meta.step_seconds;
     state.physics = meta.physics_advanced;
+    //   这一帧世界做了什么与它的姿态水印：没有这一帧时两格都是"没有"（空串与假），不拿上一帧的顶。
+    if (state.frame >= 0) {
+        const TimelineFrameState reached = timeline_session().frame_state(static_cast<FrameIndex>(state.frame));
+        if (reached.present) {
+            state.physics_advanced = reached.physics_advanced;
+            state.pose_sha256 = reached.pose_sha256;
+        }
+    }
     state.dirty = timeline_session().edit_version() != the_project_->save_point_edit_version();
     return state;
 }
@@ -748,7 +756,9 @@ std::vector<std::string> AppSession::candidate_morph_names() const {
     return names;
 }
 
-std::string AppSession::state_text() const { return describe_state(state()); }
+std::string state_text_of(const AppState &state) { return describe_state(state); }
+
+std::string AppSession::state_text() const { return state_text_of(state()); }
 
 void AppSession::begin_an_edit_gesture(const std::string &operator_name) {
     ++edit_gestures_;

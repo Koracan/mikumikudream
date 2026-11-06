@@ -1149,6 +1149,7 @@ void AppSession::fill_edit(AppOutcome *outcome, const GizmoOpResult &result) {
     outcome->edit_problem = result.edit.problem.empty() ? result.error : result.edit.problem;
     outcome->edit_has_translation = result.edit_has_translation;
     outcome->edit_has_rotation = result.edit_has_rotation;
+    outcome->edit_projection = result.projection;
     outcome->edit_pose_before_sha256 = result.pose_before_sha256;
     outcome->edit_pose_after_sha256 = result.pose_after_sha256;
     outcome->edit_upload_changed = result.upload_changed;

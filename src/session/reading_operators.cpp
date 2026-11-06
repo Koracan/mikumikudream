@@ -59,11 +59,16 @@ OperatorResult run_export_job(ReadingContext &ticket, const Params &, const std:
 
 OperatorResult run_handles(ReadingContext &ticket, const Params &, const std::string &surface) {
     AppSession &session = the_session_read(ticket);
-    const GizmoHandleDrawing drawing = session.gizmo().drawn_handles(ticket.viewport);
+    AppGizmoReading reading;
+    reading.handles = session.gizmo().drawn_handles(ticket.viewport);
+    reading.view = session.view_camera(ticket.viewport);
+    reading.camera = session.camera_gizmo(ticket.viewport);
+    reading.edit_digest = session.gizmo().timeline().edit_digest_now();
+    const GizmoHandleDrawing &drawing = reading.handles;
     OperatorResult result;
     result.ok = true;
-    result.answer = OperatorAnswer::of_handles(std::make_shared<const GizmoHandleDrawing>(drawing),
-                                               [drawing, surface]() { return handles_json(surface, drawing); });
+    result.answer = OperatorAnswer::of_handles(std::make_shared<const AppGizmoReading>(reading),
+                                               [reading, surface]() { return handles_json(surface, reading); });
     result.log.assign(
         1, log_line(LogLevel::Ok, std::string("handles: ") + std::to_string(drawing.reading.families_drawn) +
                                       " handle family(ies) are drawn over the selection (" +
@@ -142,10 +147,13 @@ std::vector<Operator> reading_operators() {
                   " reading, not this one's",
                   &run_export_job),
         a_reading("handles", AnswerShape::Handles,
-                  "the handles this session draws over its selection on this call's viewport, read now: which families"
-                  " are drawn, the screen-space geometry of each family (its pivot, the viewport it was laid out on,"
-                  " every candidate's two points and radius, and whether it is degenerate), and how many bones of the"
-                  " selection can carry each family. Drawing them and picking them read this same declaration",
+                  "the gizmo layer's whole reading of this call's viewport, read now: the handles it draws over the"
+                  " selection (which families, the screen-space geometry of each family - its pivot, the viewport it"
+                  " was laid out on, every candidate's two points and radius, and whether it is degenerate - and how"
+                  " many bones of the selection can carry each family), the camera gizmo it draws over the scene"
+                  " camera, the view those are laid out by (the editor camera's numbers, the assembly / picking /"
+                  " scene camera digests and whether they agree), and the edit data that layer holds. Drawing them and"
+                  " picking them read this same reading",
                   &run_handles),
         a_reading("properties", AnswerShape::Properties,
                   "the numbers the properties panel shows for the selection at this frame, read now: the selected"
