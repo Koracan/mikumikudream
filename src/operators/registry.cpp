@@ -523,20 +523,15 @@ const std::vector<RefusalDecl> &refusal_decls() {
 
 namespace {
 
-//  监听者回调正在跑的那一格：口说出去的时候置上，说完清掉，异常也清掉 —— 于是下一个调用照常进行。
+//  监听者回调正跑着的那几层：说出去的时候加一层，说完减一层，异常也减 —— 监听者里再进口的那一次摞在
+//  它上面，于是"表正在被迭代"这件事在里外两层都成立。
 struct TheListenerIsRunning {
-    explicit TheListenerIsRunning(bool &the_flag) : flag(the_flag) { flag = true; }
-    ~TheListenerIsRunning() { flag = false; }
+    explicit TheListenerIsRunning(int &the_depth) : depth(the_depth) { ++depth; }
+    ~TheListenerIsRunning() { --depth; }
     TheListenerIsRunning(const TheListenerIsRunning &) = delete;
     TheListenerIsRunning &operator=(const TheListenerIsRunning &) = delete;
-    bool &flag;
+    int &depth;
 };
-
-std::string a_listener_may_not_call(const std::string &name) {
-    return "operator '" + name +
-           "': refusing: a listener on the operator call door called an operator from inside its own report;"
-           " nothing was done";
-}
 
 }
 
@@ -546,7 +541,7 @@ OperatorDoor &OperatorDoor::instance() {
 }
 
 bool OperatorDoor::listen(OperatorCallListener &listener) {
-    if (a_listener_is_running_)
+    if (a_listener_is_running_ > 0)
         return false;
     if (std::find(listeners_.begin(), listeners_.end(), &listener) != listeners_.end())
         return false;
@@ -555,7 +550,7 @@ bool OperatorDoor::listen(OperatorCallListener &listener) {
 }
 
 bool OperatorDoor::stop_listening(OperatorCallListener &listener) {
-    if (a_listener_is_running_)
+    if (a_listener_is_running_ > 0)
         return false;
     const auto it = std::find(listeners_.begin(), listeners_.end(), &listener);
     if (it == listeners_.end())
@@ -690,13 +685,6 @@ CallStatus OperatorDoor::call(const std::string &name, const Params &params, Ope
                               InteractionContext &context, std::string *problem) {
     if (problem != nullptr)
         problem->clear();
-    //  监听者里再进口是被点名的拒绝，而且这一次不再说给监听者：说给它就是从监听者里再进一次。
-    if (a_listener_is_running_) {
-        out.refuse(a_listener_may_not_call(name));
-        if (problem != nullptr)
-            *problem = out.refusal;
-        return CallStatus::FlagScopeRefused;
-    }
     const bool watched = !listeners_.empty();
     const std::chrono::steady_clock::time_point began =
         watched ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};

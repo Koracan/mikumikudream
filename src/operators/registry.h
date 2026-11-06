@@ -309,7 +309,7 @@ struct OperatorScopeReport {
 };
 
 //  监听者只在口上读，不能否决。注册与注销跟着它自己的作用域走（构造里来、析构里走），同一个线程里，
-//  口不加锁；回调里再进口是被点名的拒绝。口按注册的先后说：先注册的先听见。
+//  口不加锁；回调里再进口是合法的，那一次调用也照常说给它听。口按注册的先后说：先注册的先听见。
 class OperatorCallListener {
   public:
     virtual ~OperatorCallListener() = default;
@@ -386,7 +386,8 @@ class OperatorDoor {
     //  这一段跑在哪一份绑定上，按开着的先后摞起来：最里面那一段是这一段脚本。
     std::vector<SessionAccess *> accesses_;
     Session *the_session_of_this_scope_ = nullptr;
-    bool a_listener_is_running_ = false;
+    //  说给监听者的事情正跑到第几层（监听者里再进口的那一次摞在它上面）。
+    int a_listener_is_running_ = 0;
     OperatorScopeReport the_scope_;
     bool the_one_is_taken_ = false;
 };

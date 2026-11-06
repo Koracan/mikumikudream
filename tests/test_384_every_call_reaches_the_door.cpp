@@ -127,29 +127,20 @@ class Throwing final : public Counting {
     }
 };
 
-//  一个在回调里再进口的监听者：那一次调用是被点名的拒绝，被叫的那条实现一次也不许跑。
+//  一个在回调里再进口的监听者：那一次调用照常执行，也照常说给它听（深度 2）；它自己不再进第二层。
 class Reentering final : public Counting {
   public:
     explicit Reentering(Seen &seen) : Counting(seen) {}
 
     void note_the_call(const mmdm::OperatorCallEvent &the_call) override {
         Counting::note_the_call(the_call);
+        if (the_call.depth != 1)
+            return;
         mmdm::OperatorResult inner;
         std::string problem;
         mmdm::InteractionContext context(the_session());
-        const mmdm::CallStatus status =
-            mmdm::OperatorDoor::instance().call("door_probe_inner", {}, inner, context, &problem);
-        refused_ =
-            status != mmdm::CallStatus::Ran && inner.refused && !inner.refusal.empty() && problem == inner.refusal;
-        refusal_ = inner.refusal;
+        mmdm::OperatorDoor::instance().call("door_probe_inner", {}, inner, context, &problem);
     }
-
-    bool refused() const { return refused_; }
-    const std::string &refusal() const { return refusal_; }
-
-  private:
-    bool refused_ = false;
-    std::string refusal_;
 };
 
 struct Answer {
@@ -171,7 +162,6 @@ struct Scene {
     long long implementations = 0;
     int depth_after = 0;
     bool recovered = false;
-    bool reentry_refused = false;
     long long gestures_before = 0;
     long long scopes_told_before = 0;
 };
@@ -365,7 +355,6 @@ Scene reentering_scene() {
     Reentering listener(scene.seen[0]);
     const Answer call = call_the_door("door_probe_once", {});
     finish(scene, call, before);
-    scene.reentry_refused = listener.refused() && listener.refusal().find("door_probe_inner") != std::string::npos;
     return scene;
 }
 
@@ -374,12 +363,12 @@ void say(std::vector<std::string> &lines, const Scene &scene, int listener, cons
     std::snprintf(buffer, sizeof(buffer),
                   "DOOR scene=%s listener=%d calls=%lld deepest=%d ran=%lld refused=%lld unknown=%lld"
                   " scope_closed=%lld scope_calls=%lld scope_wrote=%d scope_one_call=%d scope_writing_half=%d"
-                  " implementations=%lld status=%s refusal_agrees=%d depth_after=%d recovered=%d reentry_refused=%d"
-                  " generation_before=%lld generation_after=%lld gestures=%lld scopes_told=%lld cells=22",
+                  " implementations=%lld status=%s refusal_agrees=%d depth_after=%d recovered=%d"
+                  " generation_before=%lld generation_after=%lld gestures=%lld scopes_told=%lld cells=21",
                   scene.name.c_str(), listener, seen.calls, seen.deepest, seen.ran, seen.refused, seen.unknown,
                   seen.scope_closed, seen.scope_calls, seen.scope_wrote ? 1 : 0, seen.scope_one_call ? 1 : 0,
                   seen.scope_writing_half ? 1 : 0, scene.implementations, seen.status.c_str(),
-                  seen.refusal_agrees ? 1 : 0, scene.depth_after, scene.recovered ? 1 : 0, scene.reentry_refused ? 1 : 0,
+                  seen.refusal_agrees ? 1 : 0, scene.depth_after, scene.recovered ? 1 : 0,
                   seen.generation_before, seen.generation_after, seen.gestures, seen.scopes_told);
     lines.push_back(buffer);
 }
