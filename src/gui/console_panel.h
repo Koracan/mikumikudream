@@ -24,9 +24,8 @@ class ConsolePanel : public QObject {
 
     QDockWidget *dock() const { return dock_; }
 
-    void set_target_provider(std::function<mmdm::SessionAccess *()> provider);
-    //  这一行代码跑在哪一份会话上：它是一段脚本的最外层作用域，口按会话开那一格。
-    void set_session_provider(std::function<mmdm::Session *()> provider);
+    //  这一行代码要跑：交出去的那一处是这一段脚本开始的地方（它是这段代码的最外层作用域）。
+    void set_line_entered(std::function<void(const std::string &)> callback) { line_entered_ = std::move(callback); }
 
     mmdm::ScriptReport run(const std::string &code);
 
@@ -40,13 +39,14 @@ class ConsolePanel : public QObject {
 
   private:
     void append(const QString &line);
+    //  人按下的那一行：这段代码要跑，可跑它的是窗口那一次调用（控件手里没有会话，也不开作用域）。
+    void hand_the_typed_line_over();
 
     QDockWidget *dock_ = nullptr;
     QPlainTextEdit *output_ = nullptr;
     QLineEdit *input_ = nullptr;
     QToolButton *run_button_ = nullptr;
-    std::function<mmdm::SessionAccess *()> target_provider_;
-    std::function<mmdm::Session *()> session_provider_;
+    std::function<void(const std::string &)> line_entered_;
     mmdm::ScriptInterpreter interpreter_;
     mmdm::ScriptReport last_;
 };
