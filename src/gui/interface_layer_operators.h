@@ -64,7 +64,7 @@ session::AppSession &the_session_of(InteractionContext &ticket);
 const session::AppSession &the_session_this_call_reads(const ReadingContext &ticket);
 
 //  这一次调用没有一张带窗口的前台在问，就没有可动的东西：界面层按名拒绝。
-std::string the_window_is_missing(const std::string &name, const ReadingContext &ticket);
+std::string the_window_is_missing(const std::string &name);
 std::string missing_window_reason(const std::string &operator_name);
 
 //  界面层这组算子共用这一份声明：只走交互那一条路、不落自己的账。参数面、上下文规则与实现由

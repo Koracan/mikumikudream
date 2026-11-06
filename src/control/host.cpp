@@ -29,8 +29,7 @@ ControlPort &SessionHost::port() { return *port_; }
 mmdm::SessionAccess &SessionHost::session_access() { return *session_access_; }
 
 mmdm::InteractionContext &SessionHost::borrow_a_ticket(const std::string &operator_name, const std::string &surface) {
-    return session_.borrow_interaction_context(operator_name, session_access_->the_site_of_this_run(), surface,
-                                               session_access_->the_view());
+    return session_.borrow_interaction_context(operator_name, session_access_->the_site_of_this_run(), surface);
 }
 
 mmdm::CallStatus SessionHost::call(const std::string &name, const mmdm::Params &params, mmdm::OperatorResult &out,

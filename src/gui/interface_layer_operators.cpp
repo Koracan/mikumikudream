@@ -25,7 +25,6 @@
 #include "io/json_writer.h"
 #include "operators/interaction_context.h"
 #include "operators/registry.h"
-#include "operators/window_side.h"
 #include "session/app_session.h" // AppOutcome：算子答案搬的那一份
 
 namespace mmdm {
@@ -197,7 +196,7 @@ namespace {
 //   换语言不要真窗口：语言目录住在这个程序里，不在那扇窗口里，所以离屏的那一次窗口探针照样换得动它。
 bool needs_the_window(const std::string &name) { return name != kSetLanguageOperatorName; }
 
-std::string the_windows_own_refusal(const std::string &name, const Params &params, const ReadingContext &ticket) {
+std::string the_windows_own_refusal(const std::string &name, const Params &params) {
     if (!needs_the_window(name)) {
         i18n::Language wanted = i18n::Language::English;
         const std::string code = param_text(params, "language");
@@ -207,7 +206,7 @@ std::string the_windows_own_refusal(const std::string &name, const Params &param
         return {};
     }
     //  这一族要的是"真的窗口"（抓图 / 读窗口那几格要真像素），于是与"有没有窗口对象"分开问。
-    if (ticket.window == nullptr || !has_a_real_window())
+    if (the_window_of_this_call() == nullptr || !has_a_real_window())
         return missing_window_reason(name);
     if (name == kTheScreenshotOperatorName && param_text(params, "path").empty()) {
         return the_screenshot_needs_a_path(name);
@@ -217,7 +216,7 @@ std::string the_windows_own_refusal(const std::string &name, const Params &param
 
 OperatorResult run_the_windows_own_action(const std::string &name, const Params &params, ReadingContext &ctx) {
     OperatorResult out;
-    const std::string early = the_windows_own_refusal(name, params, ctx);
+    const std::string early = the_windows_own_refusal(name, params);
     if (!early.empty()) {
         out.refuse(early);
         return out;
@@ -248,11 +247,11 @@ OperatorResult run_the_windows_own_action(const std::string &name, const Params 
                         ",\"before\":" + json::quote(before) + ",\"changed\":" + (before == after ? "false" : "true") +
                         "}";
         //   换语言改的是这扇窗口，会话自己记下这一次调用（一次调用一行账的唯一判词在窗口那一处数它）。
-        if (MainWindow *asking = the_window_of(ctx); asking != nullptr)
+        if (MainWindow *asking = the_window_of_this_call(); asking != nullptr)
             asking->note_what_this_call_did(kSetLanguageOperatorName, out);
         return out;
     }
-    MainWindow *window = the_window_of(ctx);
+    MainWindow *window = the_window_of_this_call();
     if (name == kTheWindowReadingOperatorName) {
         out.ok = true;
         out.log.assign(1, log_line(LogLevel::Ok, "the window in front of this session is real; ask the viewport for"
@@ -263,7 +262,7 @@ OperatorResult run_the_windows_own_action(const std::string &name, const Params 
         return out;
     }
     //   抓窗口只抓此刻这一张：不踢拍、不泵事件循环。要新画面的人在脚本里先调 flush。
-    return ctx.window->capture_a_shot(name, mmdm::param_text(params, "path"), ctx.surface);
+    return window->capture_a_shot(name, mmdm::param_text(params, "path"), ctx.surface);
 }
 
 std::vector<std::string> the_answers_of_this_question(const std::string &declared) {
@@ -288,8 +287,8 @@ Operator make_the_windows_own_operator(const char *name, const char *summary, st
     Operator op{name, {AnswerShape::Text, OperatorVisibility::Visible}};
     op.summary = summary;
     op.params = std::move(params);
-    op.rules_of_the_context = [the_name = std::string(name)](const Params &values, const InteractionContext &context) {
-        return the_windows_own_refusal(the_name, values, context);
+    op.rules_of_the_context = [the_name = std::string(name)](const Params &values, const InteractionContext &) {
+        return the_windows_own_refusal(the_name, values);
     };
     op.set_reads([the_name = std::string(name)](const Params &values, ReadingContext &context) {
         return run_the_windows_own_action(the_name, values, context);
@@ -308,8 +307,8 @@ std::string missing_window_reason(const std::string &operator_name) {
            " layer at all, so nothing was done";
 }
 
-std::string the_window_is_missing(const std::string &name, const ReadingContext &ticket) {
-    if (ticket.window == nullptr)
+std::string the_window_is_missing(const std::string &name) {
+    if (the_window_of_this_call() == nullptr)
         return missing_window_reason(name);
     return std::string();
 }
@@ -389,11 +388,12 @@ std::vector<Operator> interface_layer_operators() {
                            session::declared_file_dialog_kinds(","), ParamType::Text}},
             {},
             [](const Params &values, ReadingContext &context) {
-                if (context.window == nullptr)
+                gui::MainWindow *window = gui::the_window_of_this_call();
+                if (window == nullptr)
                     return gui::the_missing_window(gui::kAskPathOperatorName);
-                TheQuestion question;
+                gui::TheQuestion question;
                 question.dialog_kind = param_text(values, "kind");
-                return context.window->ask_the_person(gui::kAskPathOperatorName, question, context.surface);
+                return window->ask_the_person(gui::kAskPathOperatorName, question, context.surface);
             },
             OperatorVisibility::Internal),
         gui::make_a_window_reading(
@@ -407,9 +407,10 @@ std::vector<Operator> interface_layer_operators() {
                            "", ParamType::Text}},
             {},
             [](const Params &values, ReadingContext &context) {
-                if (context.window == nullptr)
+                gui::MainWindow *window = gui::the_window_of_this_call();
+                if (window == nullptr)
                     return gui::the_missing_window(gui::kAskChoiceOperatorName);
-                TheQuestion question;
+                gui::TheQuestion question;
                 question.question = param_text(values, "question");
                 question.answers = gui::the_answers_of_this_question(param_text(values, "options"));
                 if (question.answers.empty()) {
@@ -417,7 +418,7 @@ std::vector<Operator> interface_layer_operators() {
                     out.refuse(gui::the_ask_choice_has_no_answer(gui::kAskChoiceOperatorName));
                     return out;
                 }
-                return context.window->ask_the_person(gui::kAskChoiceOperatorName, question, context.surface);
+                return window->ask_the_person(gui::kAskChoiceOperatorName, question, context.surface);
             },
             OperatorVisibility::Internal),
         gui::make_the_windows_own_operator(
