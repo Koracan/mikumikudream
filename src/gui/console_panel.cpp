@@ -2,8 +2,6 @@
 
 #include "operators/registry.h"
 
-#include <optional>
-
 #include "gui/i18n.h"
 
 #include <QtCore/QStringList>
@@ -118,7 +116,6 @@ void ConsolePanel::retranslate() {
 void ConsolePanel::append(const QString &line) { output_->appendPlainText(line); }
 
 mmdm::ScriptReport ConsolePanel::run(const std::string &code) {
-    mmdm::SessionAccess *binding = target_provider_ ? target_provider_() : nullptr;
     //   这一段代码跑在别人那一层里（控制台算子从脚本里被叫到时就是如此）：里面那一层放掉之后，外面那一次的
     //   绑定自己还在（一段跑摞在另一段上），于是外面接着调算子时"谁在问"不会丢。
     //   而且外面有一层时，这段代码就跑在**那一层**上：它落的行才是"它发起的那些调用"落的行（一次调用
@@ -130,13 +127,10 @@ mmdm::ScriptReport ConsolePanel::run(const std::string &code) {
     const bool running_on_the_outer = outer != nullptr;
     if (running_on_the_outer)
         outer->set_the_borrowed_surface(kConsoleSurface);
-    mmdm::SessionAccess *the_one_running = running_on_the_outer ? outer : binding;
+    mmdm::SessionAccess &the_one_running = running_on_the_outer ? *outer : *target_provider_();
     {
         //   控制台这一行是一个最外层作用域：里面那几条算子都不自己开火，这一行跑完才收敛一次。
-        mmdm::Session *face = session_provider_ ? session_provider_() : nullptr;
-        std::optional<mmdm::OperatorDoor::ScriptScope> the_scope;
-        if (face != nullptr && the_one_running != nullptr)
-            the_scope.emplace(*face, *the_one_running);
+        const mmdm::OperatorDoor::ScriptScope the_scope(*session_provider_(), the_one_running);
         last_ = interpreter_.run(code);
     }
     if (running_on_the_outer)

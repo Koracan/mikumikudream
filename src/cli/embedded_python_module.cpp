@@ -361,22 +361,9 @@ PyObject *py_invoke_operator(PyObject *, PyObject *args, PyObject *kwargs) {
 
     OperatorResult result;
     std::string problem;
-    const Operator *the_operator = Registry::instance().find(name);
-    CallStatus status = CallStatus::Ran;
     SessionAccess *access = OperatorDoor::instance().the_access_of_this_script();
-    if (access == nullptr) {
-        if (the_operator == nullptr) {
-            result.refuse("unknown operator: " + std::string(name));
-            raise_refusal(g_unknown_operator_error, name, result);
-            return nullptr;
-        }
-        PyErr_Format(g_context_refused_error,
-                     "operator '%s': refusing: this front end holds no session at all, and an operator is a"
-                     " session's operation; nothing was done",
-                     name);
-        return nullptr;
-    }
-    status = OperatorDoor::instance().call(name, params, result, access->borrow_interaction_context(name), &problem);
+    const CallStatus status =
+        OperatorDoor::instance().call(name, params, result, access->borrow_interaction_context(name), &problem);
     switch (status) {
     case CallStatus::UnknownOperator:
         raise_refusal(g_unknown_operator_error, name, result);

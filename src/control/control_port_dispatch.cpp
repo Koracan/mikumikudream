@@ -19,7 +19,6 @@
 #include <map>
 #include <memory>
 #include <mutex>
-#include <optional>
 #include <string>
 #include <thread>
 #include <utility>
@@ -176,17 +175,13 @@ void ControlPort::Impl::run_the_code_request(const PendingRequest &item) {
     mmdm::ScriptReport report;
     {
         //  这一次请求就是一个最外层作用域：里面那几条算子都不自己开火，这一段跑完才收敛一次。
-        std::optional<mmdm::OperatorDoor::ScriptScope> the_scope;
-        if (session != nullptr && session_access != nullptr)
-            the_scope.emplace(*session, *session_access);
+        const mmdm::OperatorDoor::ScriptScope the_scope(*session, *session_access);
         const BusyFlag busy_here(&busy);
         const ScriptRunningFlag script_running_here(&script_running);
         report = code_interpreter->run_fresh(item.text);
     }
-    if (session != nullptr) {
-        const mmdm::ScriptRecordLine line = mmdm::script_record_line(item.text, report);
-        session->note_console(line.code, line.verdict, line.judged_yes);
-    }
+    const mmdm::ScriptRecordLine line = mmdm::script_record_line(item.text, report);
+    session->note_console(line.code, line.verdict, line.judged_yes);
     ScriptAnswer answer = script_answer_of(report);
     if (report.interrupted) {
         std::lock_guard<std::mutex> lock(mutex);
