@@ -282,9 +282,6 @@ MainWindow::MainWindow(QWidget *parent)
     setObjectName(QString::fromUtf8("mmdm_main_window"));
     resize(1280, 800);
 
-    //   换人那一声：手里那一批字节是这一扇窗口自己的那一份，听见了就清掉。
-    host_.session().listen_for_the_project_changed([this]() { this->the_project_changed(); });
-
     console_.reset(new ConsolePanel(this));
     console_binding_ = std::make_unique<WindowSessionAccess>(host_, std::string("console"));
     //   人按下的那一行交给窗口这一侧：跑它是控制台那条算子，开这一段作用域的也是那条算子的实现。
@@ -328,11 +325,10 @@ MainWindow::MainWindow(QWidget *parent)
         params["key"] = key;
         run_the_session_operator(kViewportKeyOperatorName, params, std::string("mmdm_viewport"));
     });
-    viewport->set_handle_provider([this]() { return the_handles(); });
+    //   手柄与"手上那条拖拽在不在"是同一份答案的同一处来源：控件读窗口上一次跟上读回来的那一格。
+    viewport->set_handle_provider([this]() { return the_gizmo_reading(); });
     //   骨骼叠加层的事实由装配交出来、由这一格递给离屏那一帧的渲染器入口（窗口这一侧的视口读 scene_）。
     set_the_bone_overlay_facts_provider([] { return session::the_handed_bone_overlay_facts(); });
-    //   手上那条拖拽在不在也由这一侧答：控件问的是窗口，会话那一格只在这里被读。
-    viewport->set_drag_under_way_provider([this]() { return host_.session().gizmo().dragging(); });
     central->addWidget(time_view);
     central->setStretchFactor(0, kViewportStretch);
     central->setStretchFactor(1, kTimeViewStretch);
@@ -681,8 +677,8 @@ const session::AppOutcome &MainWindow::the_inner_answer_landed() {
     return last_outcome_;
 }
 
-const session::AppOutcome &MainWindow::close_the_window_now() {
-    last_outcome_ = host_.session().note_quit(true, "the exit flow closed this window");
+const session::AppOutcome &MainWindow::close_the_window_now(session::AppSession &session) {
+    last_outcome_ = session.note_quit(true, "the exit flow closed this window");
     close();
     last_outcome_.notes.push_back(std::string("[CLOSE] window close-event outcome_closes=") +
                                   (last_outcome_.window_closes ? "1" : "0") +
@@ -937,8 +933,8 @@ void MainWindow::the_viewport_pixels_moved() {
     //   不是"控件变宽了"。这里若重新装配，导出预览里一条只挪游标的命令就会把世界跑一遍。
     //   尺寸变了：手柄那一份答案跟着这一对像素重读一次（画出来的手柄与拾取按的是同一对），显示开关那三格
     //   读的是同一条读数。
-    const OperatorAnswer display_answer = the_reading_answer(host_, kDisplaySwitchesOperatorName, kTheWindowSurface);
-    viewport_->set_display_options(the_display_options(display_answer));
+    the_display_answer_ = the_reading_answer(host_, kDisplaySwitchesOperatorName, kTheWindowSurface);
+    viewport_->set_display_options(the_display_options(the_display_answer_));
     the_handles_answer_ = the_reading_answer(host_, kHandlesReadingName, kTheWindowSurface);
     ++geometry_handovers_;
     if (viewport_->scene_dirty())

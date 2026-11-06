@@ -1,6 +1,7 @@
 #include "control/host.h"
 
 #include "control/control_port.h"
+#include "control/control_port_declaration.h"
 #include "control/host_session_access.h"
 #include "session/offscreen_session.h"
 
@@ -14,7 +15,8 @@ SessionHost &SessionHost::the_one(mmdm::session::HostFacts session_facts) {
 }
 
 SessionHost::SessionHost(mmdm::session::HostFacts session_facts)
-    : session_(std::move(session_facts)), session_access_(new HostSessionAccess(session_)), port_(new ControlPort()) {
+    : session_(std::move(session_facts)),
+      session_access_(new HostSessionAccess(session_, std::string(kControlPortSurface))), port_(new ControlPort()) {
     port_->use_the_session(session_);
     port_->use_the_session_access(*session_access_);
     beat_.reset(new ResidentBeat(session_, *session_access_));
@@ -42,8 +44,6 @@ mmdm::session::FileDialogAnswers &SessionHost::file_dialog_answers() { return an
 void SessionHost::the_beat_arrived() { beat_->the_beat_arrived(); }
 
 void SessionHost::use_the_beat_clock(std::unique_ptr<HostBeatClock> clock) { beat_->use_the_clock(std::move(clock)); }
-
-void SessionHost::the_project_changed() { beat_->the_schedule_starts_again(); }
 
 std::size_t SessionHost::beat_hand_overs() const { return beat_->hand_overs(); }
 

@@ -11,6 +11,7 @@
 namespace mmdm {
 
 const char *const kBeatOperatorName = "beat";
+const char *const kTheBeatSurface = "the_beat";
 
 ResidentBeat::ResidentBeat(session::AppSession &session, HostSessionAccess &access)
     : session_(session), access_(access) {}
@@ -26,6 +27,7 @@ void ResidentBeat::use_the_clock(std::unique_ptr<HostBeatClock> clock) {
 }
 
 void ResidentBeat::the_schedule_starts_again() {
+    the_generation_ = session_.session_generation();
     anchor_ns_ = session::beat_now_ns();
     beat_count_ = 0;
     schedule_lag_ms_ = 0;
@@ -34,6 +36,9 @@ void ResidentBeat::the_schedule_starts_again() {
 }
 
 void ResidentBeat::the_beat_arrived() {
+    //  换了一份工程（装载 / 打开 / 新建）就是换了一份会话：这一拍先把日程重新锚定，再照常走。
+    if (session_.session_generation() != the_generation_)
+        the_schedule_starts_again();
     //  一个日程，两个可能的动作：播放那一拍把游标带走（一条调用），推世界那一拍不跟着一起走。
     const bool playing = session_.playing();
     HostView *view = access_.the_view();
@@ -59,7 +64,8 @@ void ResidentBeat::open_the_playback_call() {
     OperatorResult answer;
     std::string problem;
     const Params params;
-    mmdm::InteractionContext &context = access_.borrow_interaction_context(kBeatOperatorName);
+    mmdm::InteractionContext &context =
+        session_.borrow_interaction_context(kBeatOperatorName, access_.the_site_of_this_run(), kTheBeatSurface);
     OperatorDoor::instance().call(kBeatOperatorName, params, answer, context, &problem);
 }
 

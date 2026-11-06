@@ -37,14 +37,8 @@ session::AppOutcome run_the_operator_call(mmdm::SessionHost &host, WindowSession
                                           const std::string &action, const AskedFile *asked = nullptr,
                                           mmdm::CallStatus *status = nullptr);
 
-session::AppOutcome fold_the_answer(session::AppSession &session, const std::string &command, const std::string &action,
-                                    mmdm::CallStatus status, const mmdm::OperatorResult &result,
-                                    const std::string &problem);
-
-//   What a View menu row asks for: the session's own cell, turned around. The row names the cell and the
-//   operator only ever says the target, so this is the one place the turn lives.
-std::string the_switched_panel(const session::AppSession &session, const std::string &panel);
-std::string the_switched_physics(session::AppSession &session);
+session::AppOutcome fold_the_answer(const std::string &command, const std::string &action, mmdm::CallStatus status,
+                                    const mmdm::OperatorResult &result, const std::string &problem);
 
 bool the_row_is_checkable(const session::AppAction &row);
 //  勾选那一格读的是这一行点名的那一格开关：三格在会话状态里，显示开关那四格在显示开关那条读数里。

@@ -62,6 +62,9 @@ extern const char *const kDividerOperatorName;
 //  会改会话的那一张借条交得出可写的那一份；只读的那一张只交得出只读的这一份。
 session::AppSession &the_session_of(InteractionContext &ticket);
 const session::AppSession &the_session_this_call_reads(const ReadingContext &ticket);
+//  只读算子的收尾仍要在会话上记一笔（一次调用一行账）：只读的那张借条交不出可写的那一份，
+//  于是与会话行那两半同一取法，从借条那一格取宽的那一份。
+session::AppSession &the_session_this_call_writes(ReadingContext &ticket);
 
 //  这一次调用没有一张带窗口的前台在问，就没有可动的东西：界面层按名拒绝。
 std::string the_window_is_missing(const std::string &name);

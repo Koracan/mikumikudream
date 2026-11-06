@@ -544,6 +544,14 @@ void print_the_export_reading(const char *kind, const mmdm::gui::MainWindow &win
         instrument.widget_during_text.c_str());
 }
 
+//  导出作业走到哪儿是会话那一条读数的事：探针与窗口那一格读的是同一处来源，不回去翻会话。
+mmdm::session::AppExportProgressReport the_progress_reading(const mmdm::gui::MainWindow &window) {
+    const mmdm::OperatorAnswer answer = mmdm::gui::the_reading_answer(
+        window.host(), mmdm::gui::kExportProgressReadingName, mmdm::gui::kTheWindowSurface);
+    const mmdm::session::AppExportProgressReport *progress = answer.export_progress();
+    return progress != nullptr ? *progress : mmdm::session::AppExportProgressReport{};
+}
+
 constexpr int kWindowProbeWaitMillis = 20000;
 
 //  After the script: the front end waits for the export it started, turning the Qt loop so the window's own
@@ -555,7 +563,7 @@ bool wait_for_the_export_to_finish(mmdm::gui::MainWindow &window, ExportInstrume
     clock.start();
     mmdm::session::AppExportProgressReport reading;
     for (;;) {
-        reading = window.host().session().export_progress();
+        reading = the_progress_reading(window);
         instrument->sample(reading);
         if (!reading.started || reading.finished)
             break;
@@ -631,7 +639,7 @@ StepReport print_the_facts_of_one_step(mmdm::gui::MainWindow &window, const TheR
                 viewport_identity(window).empty() ? "-" : viewport_identity(window).c_str(), vertices, indices,
                 picture.frame, mmdm::session::state_text_of(reading.state).c_str(),
                 upload_error.empty() ? "-" : upload_error.c_str(), outcome.message.c_str());
-    print_the_export_reading("PROGRESS", window, index, op_ms, window.host().session().export_progress(), instrument);
+    print_the_export_reading("PROGRESS", window, index, op_ms, the_progress_reading(window), instrument);
     if (outcome.ok && outcome.command == "export_baked_vmd") {
         instrument.an_export_was_started = true;
         instrument.the_export_step = index;

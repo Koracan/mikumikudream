@@ -134,10 +134,10 @@ std::vector<RenderCoreWire> Viewport::handle_wires(float to_device_pixels) {
     if (!display_.gizmo || !handle_provider_)
         return wires;
     //  那一份答案说哪一族画、哪一族不画：选择里一根都做不到的那一族连一根线都不出。
-    const session::GizmoHandleDrawing *held = handle_provider_();
+    const session::AppGizmoReading *held = handle_provider_();
     if (held == nullptr)
         return wires;
-    const session::GizmoHandleDrawing &drawing = *held;
+    const session::GizmoHandleDrawing &drawing = held->handles;
     for (const session::GizmoHandleGeometry *family : {&drawing.translate, &drawing.rotate}) {
         if (!family->ok)
             continue;
@@ -441,7 +441,13 @@ session::ViewNavigationEvent the_pointer_event(const QPointF &local, session::Vi
 
 } // namespace
 
-bool Viewport::a_drag_is_under_way() const { return nav_dragging_ || (drag_under_way_ && drag_under_way_()); }
+//  手上那一条拖拽在不在读的是窗口手里那一份答案：它问的不是会话，而是"窗口上一次跟上时读到的那一格"。
+bool Viewport::a_drag_is_under_way() const {
+    if (nav_dragging_)
+        return true;
+    const session::AppGizmoReading *held = handle_provider_ ? handle_provider_() : nullptr;
+    return held != nullptr && held->dragging;
+}
 
 void Viewport::the_last_pointer(float *x, float *y) const {
     if (x != nullptr)
@@ -553,7 +559,7 @@ void Viewport::mouseMoveEvent(QMouseEvent *event) {
 void Viewport::mouseReleaseEvent(QMouseEvent *event) {
     //  松开结束的是手上那一条拖拽：导航那条只认它自己那个键（与按下同一个手势），手柄那条认任何一次松开。
     const bool the_navigation_drag = nav_dragging_ && view_button_of(event->button()) == nav_button_;
-    if (!the_navigation_drag && !(drag_under_way_ && drag_under_way_())) {
+    if (!the_navigation_drag && !a_drag_is_under_way()) {
         event->accept();
         return;
     }

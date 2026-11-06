@@ -343,7 +343,8 @@ OperatorResult run_the_window_key(MainWindow &window, session::AppSession &sessi
 }
 
 //   把键盘交给点名的那个控件：窗口私有那一档，接完把焦点读回来（答案里那一格就是这一次读的）。
-OperatorResult run_the_window_focus(MainWindow &window, const Params &values, const std::string &name) {
+OperatorResult run_the_window_focus(MainWindow &window, session::AppSession &session, const Params &values,
+                                    const std::string &name) {
     const std::string widget = param_text(values, "widget");
     std::string focus_now;
     std::string problem;
@@ -353,7 +354,7 @@ OperatorResult run_the_window_focus(MainWindow &window, const Params &values, co
                              ",\"focus\":" + json::quote(focus_now) + "}";
     if (!handed) {
         OperatorResult answer = the_answer_of_the_inner_command(
-            window.land_the_refusal("window_focus", "mmdm_main_window",
+            window.land_the_refusal(session, "window_focus", "mmdm_main_window",
                                     name + ": " + (problem.empty() ? "the hand-over was refused" : problem)),
             name);
         answer.data_json = data;
@@ -366,7 +367,7 @@ OperatorResult run_the_window_focus(MainWindow &window, const Params &values, co
                                                  " cell alone: not one byte of the session, the project file or the"
                                                  " undo stack"));
     out.data_json = data;
-    window.note_what_this_call_did(name, out);
+    window.note_what_this_call_did(session, name, out);
     return out;
 }
 
@@ -440,8 +441,8 @@ OperatorResult run_the_structure_row(MainWindow &window, session::AppSession &se
     return the_landed_answer(window, name);
 }
 
-OperatorResult run_the_structure_key(MainWindow &window, const Params &values, const std::string &name,
-                                     const std::string &surface) {
+OperatorResult run_the_structure_key(MainWindow &window, session::AppSession &session, const Params &values,
+                                     const std::string &name, const std::string &surface) {
     const std::string key_name = param_text(values, "key");
     if (key_name != "delete") {
         OperatorResult out;
@@ -451,7 +452,7 @@ OperatorResult run_the_structure_key(MainWindow &window, const Params &values, c
     StructureView *view = window.structure();
     if (view == nullptr) {
         return the_answer_of_the_inner_command(
-            window.land_the_refusal("structure_key", "mmdm_structure_tree",
+            window.land_the_refusal(session, "structure_key", "mmdm_structure_tree",
                                     "structure key '" + key_name +
                                         "': this window has no structure view widget"
                                         " (mmdm_structure_tree is gone from the skeleton)"
@@ -460,7 +461,7 @@ OperatorResult run_the_structure_key(MainWindow &window, const Params &values, c
     }
     if (!view->send_key(Qt::Key_Delete)) {
         return the_answer_of_the_inner_command(
-            window.land_the_refusal("structure_key", "mmdm_structure_tree",
+            window.land_the_refusal(session, "structure_key", "mmdm_structure_tree",
                                     "structure key '" + key_name +
                                         "': the widget did NOT take this key - the structure"
                                         " view has no keyboard path at all, so it cannot"
@@ -473,17 +474,17 @@ OperatorResult run_the_structure_key(MainWindow &window, const Params &values, c
                    log_line(LogLevel::Ok, name + ": the structure view took the delete key and deleted nothing (it only"
                                                  " selects: not one key of the motion was touched)"));
     out.data_json = the_window_action_json(surface, std::string());
-    window.note_what_this_call_did(name, out);
+    window.note_what_this_call_did(session, name, out);
     return out;
 }
 
 //   结构视图三栏的宽度：三格都是整数，越界与非法值各具名拒绝；这三格是这扇窗口自己的，不是编辑。
-OperatorResult run_the_structure_display(MainWindow &window, const Params &values, const std::string &name,
-                                         const std::string &surface) {
+OperatorResult run_the_structure_display(MainWindow &window, session::AppSession &session, const Params &values,
+                                         const std::string &name, const std::string &surface) {
     StructureView *view = window.structure();
     if (view == nullptr) {
         return the_answer_of_the_inner_command(
-            window.land_the_refusal("structure_display", "mmdm_structure_tree",
+            window.land_the_refusal(session, "structure_display", "mmdm_structure_tree",
                                     "structure display: this window has no structure view"
                                     " widget (mmdm_structure_tree is gone from the skeleton) -"
                                     " there are no columns to set"),
@@ -510,7 +511,7 @@ OperatorResult run_the_structure_display(MainWindow &window, const Params &value
                                       std::to_string(StructureView::kDefaultKindWidth) + " / " +
                                       std::to_string(StructureView::kDefaultKeysWidth)));
     out.data_json = the_window_action_json(surface, std::string());
-    window.note_what_this_call_did(name, out);
+    window.note_what_this_call_did(session, name, out);
     return out;
 }
 
@@ -605,12 +606,12 @@ OperatorResult run_the_time_frame(MainWindow &window, session::AppSession &sessi
     return the_landed_answer(window, name);
 }
 
-OperatorResult run_the_time_display(MainWindow &window, const Params &values, const std::string &name,
-                                    const std::string &surface) {
+OperatorResult run_the_time_display(MainWindow &window, session::AppSession &session, const Params &values,
+                                    const std::string &name, const std::string &surface) {
     TimeView *view = window.time_view();
     if (view == nullptr) {
         return the_answer_of_the_inner_command(
-            window.land_the_refusal("time_display", "mmdm_time_view",
+            window.land_the_refusal(session, "time_display", "mmdm_time_view",
                                     "time display: this window has no time view widget"
                                     " (mmdm_time_view is gone from the skeleton) - there"
                                     " is nothing to zoom or scroll"),
@@ -643,14 +644,14 @@ OperatorResult run_the_time_display(MainWindow &window, const Params &values, co
                                       "); these cells are this window's own way of showing the panel: not one"
                                       " undo entry, not one byte of the project file"));
     out.data_json = the_window_action_json(surface, std::string());
-    window.note_what_this_call_did(name, out);
+    window.note_what_this_call_did(session, name, out);
     return out;
 }
 
 }
 
-OperatorResult run_the_divider(MainWindow &window, const Params &values, const std::string &name,
-                               const std::string &surface) {
+OperatorResult run_the_divider(MainWindow &window, session::AppSession &session, const Params &values,
+                               const std::string &name, const std::string &surface) {
     const std::string panel_name = param_text(values, "panel");
     session::AppPanel panel = session::AppPanel::Viewport;
     (void)app_panel_from_name(panel_name, &panel);
@@ -685,7 +686,7 @@ OperatorResult run_the_divider(MainWindow &window, const Params &values, const s
                     ",\"minimum\":" + json::integer(extent.minimum) + ",\"maximum\":" + json::integer(extent.maximum) +
                     ",\"viewport_height\":" + json::integer(viewport_height) +
                     ",\"time_view_height\":" + json::integer(time_view_height) + "}";
-    window.note_what_this_call_did(name, out);
+    window.note_what_this_call_did(session, name, out);
     return out;
 }
 
@@ -891,7 +892,8 @@ std::vector<Operator> interface_input_operators() {
             return bad.empty() ? the_input_refusal(the_name, values) : bad;
         },
         [the_name = std::string(kStructureMenuOperatorName)](const Params &values, InteractionContext &context) {
-            return run_the_structure_menu(*the_window_of_this_call(), values, the_name, context.surface);
+            return run_the_structure_menu(*the_window_of_this_call(), the_session_of(context), values, the_name,
+                                          context.surface);
         }));
     ops.push_back(make_a_window_reading(
         kStructureKeyOperatorName,
@@ -903,7 +905,8 @@ std::vector<Operator> interface_input_operators() {
             return the_input_refusal(the_name, values);
         },
         [the_name = std::string(kStructureKeyOperatorName)](const Params &values, ReadingContext &context) {
-            return run_the_structure_key(*the_window_of_this_call(), values, the_name, context.surface);
+            return run_the_structure_key(*the_window_of_this_call(), the_session_this_call_writes(context), values,
+                                         the_name, context.surface);
         },
         OperatorVisibility::Internal));
     ops.push_back(make_a_window_reading(
@@ -920,7 +923,8 @@ std::vector<Operator> interface_input_operators() {
         [the_name = std::string(kStructureDisplayOperatorName)](
             const Params &values, const InteractionContext &context) { return the_input_refusal(the_name, values); },
         [the_name = std::string(kStructureDisplayOperatorName)](const Params &values, ReadingContext &context) {
-            return run_the_structure_display(*the_window_of_this_call(), values, the_name, context.surface);
+            return run_the_structure_display(*the_window_of_this_call(), the_session_this_call_writes(context), values,
+                                             the_name, context.surface);
         },
         OperatorVisibility::Internal));
     ops.push_back(make_a_window_operator(
@@ -978,7 +982,8 @@ std::vector<Operator> interface_input_operators() {
             return the_input_refusal(the_name, values);
         },
         [the_name = std::string(kWindowFocusOperatorName)](const Params &values, ReadingContext &context) {
-            return run_the_window_focus(*the_window_of_this_call(), values, the_name);
+            return run_the_window_focus(*the_window_of_this_call(), the_session_this_call_writes(context), values,
+                                        the_name);
         },
         OperatorVisibility::Internal));
     ops.push_back(make_a_window_operator(
@@ -1051,7 +1056,8 @@ std::vector<Operator> interface_input_operators() {
             return the_input_refusal(the_name, values);
         },
         [the_name = std::string(kTimeDisplayOperatorName)](const Params &values, ReadingContext &context) {
-            return run_the_time_display(*the_window_of_this_call(), values, the_name, context.surface);
+            return run_the_time_display(*the_window_of_this_call(), the_session_this_call_writes(context), values,
+                                        the_name, context.surface);
         },
         OperatorVisibility::Internal));
     ops.push_back(make_a_window_reading(
@@ -1072,7 +1078,8 @@ std::vector<Operator> interface_input_operators() {
             return the_input_refusal(the_name, values);
         },
         [the_name = std::string(kDividerOperatorName)](const Params &values, ReadingContext &context) {
-            return run_the_divider(*the_window_of_this_call(), values, the_name, context.surface);
+            return run_the_divider(*the_window_of_this_call(), the_session_this_call_writes(context), values, the_name,
+                                   context.surface);
         },
         OperatorVisibility::Internal));
     return ops;

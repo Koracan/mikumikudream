@@ -146,11 +146,13 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
     bool the_playback_running() const;
     //  导出作业在不在跑：export_progress 那条读数答的 running 那一格（进度格子亮没亮、钟走不走读的就是它）。
     bool the_export_job_is_running() const;
-    //  视口画手柄要的那一份：这一次跟上读回来的 handles 答案（控件只持上一次答案，一问一答都不新开）。
-    const session::GizmoHandleDrawing *the_handles() const {
-        const session::AppGizmoReading *answer = the_handles_answer_.handles();
-        return answer == nullptr ? nullptr : &answer->handles;
-    }
+    //  视口画手柄、判"手上那一条拖拽在不在"要的那一份：这一次跟上读回来的 handles 答案
+    //  （控件只持上一次答案，一问一答都不新开，也不回会话里去读）。
+    const session::AppGizmoReading *the_gizmo_reading() const { return the_handles_answer_.handles(); }
+    //  跟上那一半上一次读回来的那三份答案：菜单行要把参数凑出来时读的是它们，不为一次点击新开调用。
+    const OperatorAnswer &the_state_answer() const { return the_state_answer_; }
+    const OperatorAnswer &the_display_answer() const { return the_display_answer_; }
+    const OperatorAnswer &the_panel_answer() const { return the_panel_answer_; }
     //   导出不改会话，却把窗口自己的进度格子点亮过：那盏灯要有人关，所以这一问与"改没改会话"分开问。
     bool the_progress_cell_is_lit() const;
     //   让宿主那一拍此刻发生，不等钟自己响：日程不重锚，所以踢一下不等于重置节拍。只有具名的泵走它。
@@ -200,13 +202,15 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
     const session::AppOutcome &land_the_inner_answer(session::AppOutcome outcome);
     const session::AppOutcome &the_inner_answer_landed();
     //  这一下没有落在任何东西上：会话记下这一句拒绝，窗口把它当自己这一次的答案。
-    const session::AppOutcome &land_the_refusal(const std::string &command, const std::string &action,
-                                                const std::string &message) {
-        return land_the_inner_answer(host_.session().note_refusal(command, action, message));
+    //  那一份会话由算子的借条交进来（口外没有第二个地方拿得到它）。
+    const session::AppOutcome &land_the_refusal(session::AppSession &session, const std::string &command,
+                                                const std::string &action, const std::string &message) {
+        return land_the_inner_answer(session.note_refusal(command, action, message));
     }
     //  这一条算子的答案由会话自己记一笔（它的世代号因此长一格，收尾时那一份判词也从那里取）。
-    void note_what_this_call_did(const std::string &command, const mmdm::OperatorResult &answer) {
-        host_.session().note_what_this_call_did(command, answer);
+    void note_what_this_call_did(session::AppSession &session, const std::string &command,
+                                 const mmdm::OperatorResult &answer) {
+        session.note_what_this_call_did(command, answer);
     }
     //  组合型算子的收尾是“把内层那条命令的答案交出来”：这三格读的就是“这一次交没交、交的是哪一份”，供观察口同样的规矩读（不另造一份）。
     bool the_inner_command_landed() const { return the_inner_command_landed_; }
@@ -222,14 +226,16 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
     //  一次最外层调用开始之前清掉：它说的是“这一次”，不是“上一次”。
     void forget_the_inner_answer() { the_inner_command_landed_ = false; }
     const session::AppOutcome &the_answer_in_hand() const { return last_outcome_; }
-    //  关窗走真的退出流程：关掉之后这一次调用仍答得出它关掉了。
-    const session::AppOutcome &close_the_window_now();
+    //  关窗走真的退出流程：关掉之后这一次调用仍答得出它关掉了（会话由这一次调用的借条交进来）。
+    const session::AppOutcome &close_the_window_now(session::AppSession &session);
     //  按一个菜单项（那个 QAction 自己的槽调的就是它）。
     void run_named_action(const QString &name);
     //  这一跑能对窗口做的那五件事：每一件的实现住在用它那一族算子旁边，不都在这一个文件里。
     OperatorResult capture_a_shot(const std::string &name, const std::string &path, const std::string &surface);
-    OperatorResult pump_the_beat_once(const std::string &name, const std::string &surface);
-    OperatorResult run_a_console_scrap(const std::string &name, const std::string &code, const std::string &surface);
+    OperatorResult pump_the_beat_once(const session::AppSession &session, const std::string &name,
+                                      const std::string &surface);
+    OperatorResult run_a_console_scrap(session::AppSession &session, const std::string &name, const std::string &code,
+                                       const std::string &surface);
     OperatorResult press_a_menu_row(const std::string &name, const std::string &action, const std::string &surface);
     OperatorResult ask_the_person(const std::string &name, const TheQuestion &question, const std::string &surface);
 
@@ -295,8 +301,6 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
     bool write_the_progress_cell();
     //   上不上屏只问这一扇窗口现在看不看得见；装不装配与它无关。
     bool the_window_is_on_screen() const;
-    //  项目换了（会话那一声单向通知）：这一扇窗口清掉自己手里那一份，日程交给宿主重新锚定。
-    void the_project_changed();
     void apply_view_flags(const SwitchCells &panels);
     void refresh_panels(const OperatorAnswer &state_answer, const OperatorAnswer &rows_answer,
                         const OperatorAnswer &properties_answer, bool playing, bool the_time_view_is_this_windows);
@@ -304,7 +308,11 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, priva
     void the_key_arrived(QKeyEvent *event);
 
     mmdm::SessionHost &host_;
-    //  上一次跟上读回来的那两条答案：视口画手柄与收尾那一份姿势读的都是它们（控件只持"上一次答案"）。
+    //  上一次跟上读回来的那几份答案：视口画手柄、收尾那一份姿势与菜单行凑参数读的都是它们
+    //  （控件只持"上一次答案"）。
+    OperatorAnswer the_state_answer_;
+    OperatorAnswer the_display_answer_;
+    OperatorAnswer the_panel_answer_;
     OperatorAnswer the_handles_answer_;
     OperatorAnswer the_properties_answer_;
     session::AppOutcome last_outcome_;

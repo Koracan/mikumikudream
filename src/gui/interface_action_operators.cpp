@@ -45,8 +45,8 @@ std::string the_action_refusal(const std::string &name, const Params &values) {
     return std::string();
 }
 
-OperatorResult run_the_close_window(MainWindow &window, const std::string &name) {
-    const session::AppOutcome &outcome = window.close_the_window_now();
+OperatorResult run_the_close_window(MainWindow &window, session::AppSession &session, const std::string &name) {
+    const session::AppOutcome &outcome = window.close_the_window_now(session);
     OperatorResult answer = the_answer_of_the_inner_command(outcome, name);
     answer.data_json = std::string("{\"surface\":\"mmdm_gui\",\"has_window\":true,\"landed\":") +
                        json::quote(outcome.command) + ",\"closed\":" + (outcome.window_closes ? "true" : "false") + "}";
@@ -195,11 +195,12 @@ OperatorResult run_the_help(MainWindow &window, session::AppSession &session, co
     return answer;
 }
 
-OperatorResult MainWindow::run_a_console_scrap(const std::string &name, const std::string &code, const std::string &) {
+OperatorResult MainWindow::run_a_console_scrap(session::AppSession &session, const std::string &name,
+                                               const std::string &code, const std::string &) {
     OperatorResult out;
     ConsolePanel *panel = console();
     if (panel == nullptr) {
-        const session::AppOutcome refusal = host_.session().note_refusal(
+        const session::AppOutcome refusal = session.note_refusal(
             "console", "mmdm_dock_console",
             "console: this window has no console panel (mmdm_dock_console is gone from the tree) - there is"
             " nowhere to run code");
@@ -217,13 +218,13 @@ OperatorResult MainWindow::run_a_console_scrap(const std::string &name, const st
     {
         //   控制台这一行是一个最外层作用域：里面那几条算子都不自己开火，这一行跑完才收敛一次。
         mmdm::SessionAccess *the_one_running = running_on_the_outer ? outer : console_binding_.get();
-        const mmdm::OperatorDoor::ScriptScope the_scope(host_.session(), *the_one_running);
+        const mmdm::OperatorDoor::ScriptScope the_scope(session, *the_one_running);
         report = panel->run(code);
     }
     if (running_on_the_outer)
         outer->restore_the_borrowed_surface();
     const mmdm::ScriptRecordLine line = mmdm::script_record_line(code, report);
-    session::AppOutcome outcome = host_.session().note_console(line.code, line.verdict, line.judged_yes);
+    session::AppOutcome outcome = session.note_console(line.code, line.verdict, line.judged_yes);
     OperatorResult answer = the_answer_of_the_inner_command(land_the_inner_answer(std::move(outcome)), name);
     //  这一行是控制台自己的台帐（它在会话上落的那些行是它跑的代码自己的调用落的，见"一次调用一行账"那一条）。
     answer.data_json = std::string("{\"surface\":\"mmdm_dock_console\",\"has_window\":true,"
@@ -268,8 +269,8 @@ std::vector<Operator> interface_action_operators() {
             return the_action_refusal(the_name, values);
         },
         [the_name = std::string(kConsoleOperatorName)](const Params &values, InteractionContext &context) {
-            return the_window_of_this_call()->run_a_console_scrap(the_name, param_text(values, "code"),
-                                                                  context.surface);
+            return the_window_of_this_call()->run_a_console_scrap(the_session_of(context), the_name,
+                                                                  param_text(values, "code"), context.surface);
         }));
     ops.push_back(make_a_window_operator(
         kCloseWindowOperatorName,
@@ -280,7 +281,7 @@ std::vector<Operator> interface_action_operators() {
             return the_action_refusal(the_name, values);
         },
         [the_name = std::string(kCloseWindowOperatorName)](const Params &, InteractionContext &context) {
-            return run_the_close_window(*the_window_of_this_call(), the_name);
+            return run_the_close_window(*the_window_of_this_call(), the_session_of(context), the_name);
         }));
     ops.push_back(make_a_window_operator(
         kPlayOperatorName,

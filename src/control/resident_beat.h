@@ -16,6 +16,9 @@ class HostSessionAccess;
 //  —— 那一半要一块视口与一份时间视图，宿主手里没有。
 extern const char *const kBeatOperatorName;
 
+//  这一跑那一口钟借条上的前台名：一拍开起来的那条调用是钟自己问的，不是哪一扇窗口问的。
+extern const char *const kTheBeatSurface;
+
 //  这一跑的事件循环能给的那一次唤醒：宿主说多久之后要它；日程（到点时刻、走过的拍数、欠了多少）住在宿主那一侧。
 class HostBeatClock {
   public:
@@ -65,6 +68,8 @@ class ResidentBeat {
     HostSessionAccess &access_;
     std::unique_ptr<HostBeatClock> clock_;
     std::int64_t anchor_ns_ = 0;
+    //  日程锚在哪一份会话上：换了一份（号长了一格）就重新锚定，不问谁登记了一声。
+    long long the_generation_ = 0;
     int beat_count_ = 0;
     int schedule_lag_ms_ = 0;
     std::size_t hand_overs_ = 0;

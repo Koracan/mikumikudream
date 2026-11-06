@@ -48,12 +48,11 @@ OperatorResult run_export_progress(ReadingContext &ticket, const Params &, const
         return result;
     }
     result.ok = true;
-    result.answer = OperatorAnswer::of_export_progress(
-        std::make_shared<const AppExportProgressReport>(progress),
-        [progress, surface]() { return export_progress_json(surface, progress); });
-    result.log.assign(1, log_line(LogLevel::Ok,
-                                  std::string("export_progress: ") + export_progress_text(progress) +
-                                      "; this is a reading: not one accounting line was written"));
+    result.answer =
+        OperatorAnswer::of_export_progress(std::make_shared<const AppExportProgressReport>(progress),
+                                           [progress, surface]() { return export_progress_json(surface, progress); });
+    result.log.assign(1, log_line(LogLevel::Ok, std::string("export_progress: ") + export_progress_text(progress) +
+                                                    "; this is a reading: not one accounting line was written"));
     return result;
 }
 
@@ -64,6 +63,7 @@ OperatorResult run_handles(ReadingContext &ticket, const Params &, const std::st
     reading.view = session.view_camera(ticket.viewport);
     reading.camera = session.camera_gizmo(ticket.viewport);
     reading.edit_digest = session.gizmo().timeline().edit_digest_now();
+    reading.dragging = session.gizmo().dragging();
     const GizmoHandleDrawing &drawing = reading.handles;
     OperatorResult result;
     result.ok = true;

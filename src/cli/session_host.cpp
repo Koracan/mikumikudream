@@ -597,7 +597,6 @@ class CliHostDrain final : public mmdm::HostDrain {
 
 int run_the_host(const SessionGesture &gesture) {
     mmdm::SessionHost &host = mmdm::SessionHost::the_one(mmdm::session::HostFacts());
-    host.session().use_the_surface(std::string(kControlPortSurface));
     //   这一台宿主没有窗口：它装配的那块画布就是它每一次调用交出去的那一对像素。
     host.the_canvas_is(kCanvasWidth, kCanvasHeight);
     mmdm::ControlPort &port = host.port();

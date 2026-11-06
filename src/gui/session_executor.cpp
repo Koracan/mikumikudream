@@ -45,19 +45,6 @@ std::string without_the_fail_mark(const std::string &text) {
 
 bool has_a_real_window() { return QGuiApplication::platformName() != QString::fromUtf8("offscreen"); }
 
-//   翻面只有一处：会话自己的那一格取反，交给只说目标的算子。面板与物理的这一份和显示开关那一份并列。
-std::string the_switched_panel(const session::AppSession &session, const std::string &panel_name) {
-    session::AppPanel panel = session::AppPanel::Viewport;
-    //   闭集外的名字在这里没有格可翻，交出去的空值由算子按名拒绝。
-    if (!session::app_panel_from_name(panel_name, &panel))
-        return std::string();
-    const session::AppViewFlags views = session.views();
-    const bool *cell = session::the_panel_cell(&views, panel);
-    return cell != nullptr && *cell ? "off" : "on";
-}
-
-std::string the_switched_physics(session::AppSession &session) { return session.physics().stepper ? "off" : "on"; }
-
 MainWindow *the_window_of_this_call() { return g_the_window; }
 
 void note_the_window(MainWindow &window) { g_the_window = &window; }
@@ -111,8 +98,9 @@ struct AskedPath {
     bool from_queue = false;
 };
 
-AskedPath ask_for_a_path(session::AppSession &session, session::FileDialogKind kind) {
-    const session::FileDialogResult answer = session.ask_the_user_for_a_path(kind);
+//  问一个路径是宿主的半件事：答案队列住在宿主面，窗口那一侧的对话框就是它的读者。
+AskedPath ask_for_a_path(mmdm::SessionHost &host, session::FileDialogKind kind) {
+    const session::FileDialogResult answer = ask_file(session::file_dialog_request(kind), &host.file_dialog_answers());
     AskedPath out;
     if (!answer.report.empty())
         out.notes.push_back(answer.report);
@@ -160,22 +148,30 @@ struct CollectedParams {
     bool from_queue = false;
 };
 
-//   四个显示开关此刻各是开是关，只有一处知道：会话那一份。菜单那一行翻的是它，不是写死的值。
-std::string the_flipped_display_switch(const session::AppSession &session, const std::string &name) {
-    const cpu_render::DisplayOptions &display = session.display_options();
-    if (name == "gizmo")
-        return display.gizmo ? "off" : "on";
-    if (name == "grid")
-        return display.grid ? "off" : "on";
-    if (name == "axes")
-        return display.axes ? "off" : "on";
-    if (name == "overlay")
-        return session.overlay() ? "off" : "on";
-    return std::string();
+//   翻面只有一处：那一格取反，交给只说目标的算子。面板、物理与显示开关三份各读各的答案。
+std::string the_switched_panel(const SwitchCells &panels, const std::string &panel_name) {
+    session::AppPanel panel = session::AppPanel::Viewport;
+    //   闭集外的名字在这里没有格可翻，交出去的空值由算子按名拒绝。
+    if (!session::app_panel_from_name(panel_name, &panel))
+        return std::string();
+    bool on = false;
+    return panels.the_cell(session::app_panel_name(panel), &on) ? (on ? "off" : "on") : std::string();
 }
 
-CollectedParams params_of_the_row(session::AppSession &session, const session::AppAction &row) {
+std::string the_switched_physics(const session::AppState &state) { return state.physics ? "off" : "on"; }
+
+std::string the_flipped_display_switch(const SwitchCells &display, const std::string &name) {
+    bool on = false;
+    return display.the_cell(name, &on) ? (on ? "off" : "on") : std::string();
+}
+
+CollectedParams params_of_the_row(mmdm::SessionHost &host, const session::AppAction &row) {
     CollectedParams out;
+    //   这一行要的每一格都是窗口上一次跟上时读回来的那份答案：凑参数不新开一条调用。
+    const MainWindow *window = the_window_of_this_call();
+    const session::AppState *state = window != nullptr ? window->the_state_answer().state() : nullptr;
+    const SwitchCells *display = window != nullptr ? window->the_display_answer().switches() : nullptr;
+    const SwitchCells *panels = window != nullptr ? window->the_panel_answer().switches() : nullptr;
     //   The row's arguments are resolved in the order the table lists them, so the switch behind a panel
     //   reads the panel name this same row already resolved.
     std::string panel;
@@ -184,13 +180,13 @@ CollectedParams params_of_the_row(session::AppSession &session, const session::A
         if (arg.from == session::AppArgFrom::Literal) {
             value = arg.value;
         } else if (arg.from == session::AppArgFrom::Frame) {
-            value = std::to_string(session.state().frame);
+            value = state != nullptr ? std::to_string(state->frame) : std::string();
         } else if (arg.from == session::AppArgFrom::DisplaySwitch) {
-            value = the_flipped_display_switch(session, arg.name);
+            value = display != nullptr ? the_flipped_display_switch(*display, arg.name) : std::string();
         } else if (arg.from == session::AppArgFrom::PanelSwitch) {
-            value = the_switched_panel(session, panel);
+            value = panels != nullptr ? the_switched_panel(*panels, panel) : std::string();
         } else if (arg.from == session::AppArgFrom::PhysicsSwitch) {
-            value = the_switched_physics(session);
+            value = state != nullptr ? the_switched_physics(*state) : std::string();
         } else {
             session::FileDialogKind kind = session::FileDialogKind::OpenModel;
             if (std::string(row.command) == "open_motion")
@@ -199,7 +195,7 @@ CollectedParams params_of_the_row(session::AppSession &session, const session::A
                 kind = session::FileDialogKind::OpenProject;
             if (std::string(row.command) == "export_baked_vmd")
                 kind = session::FileDialogKind::ExportBakedVmd;
-            const AskedPath asked = ask_for_a_path(session, kind);
+            const AskedPath asked = ask_for_a_path(host, kind);
             out.notes = asked.notes;
             out.source = asked.source;
             out.from_queue = asked.from_queue;
@@ -217,18 +213,22 @@ CollectedParams params_of_the_row(session::AppSession &session, const session::A
     return out;
 }
 
-session::AppOutcome refuse_the_click(session::AppSession &session, const session::AppAction &row,
-                                     const std::string &reason) {
-    session::AppOutcome outcome = session.note_refusal(row.command, row.name, reason);
+//  这一下没有落在任何东西上：窗口把这一句当自己这一次的答案。它手上没有借条，会话一个字节都不动。
+session::AppOutcome refuse_the_click(const session::AppAction &row, const std::string &reason) {
+    session::AppOutcome outcome;
+    outcome.command = row.command;
+    outcome.action = std::string(row.name).empty() ? std::string(row.command) : std::string(row.name);
+    outcome.status = "refused";
+    outcome.message = reason;
+    outcome.log_line = "[FAIL] " + outcome.command + ": " + outcome.message;
     return outcome;
 }
 
 session::AppOutcome run_the_operator_row(mmdm::SessionHost &host, WindowSessionAccess &binding,
                                          const session::AppAction &row) {
-    session::AppSession &session = host.session();
-    const CollectedParams args = params_of_the_row(session, row);
+    const CollectedParams args = params_of_the_row(host, row);
     if (!args.ok) {
-        session::AppOutcome outcome = refuse_the_click(session, row, args.refusal);
+        session::AppOutcome outcome = refuse_the_click(row, args.refusal);
         outcome.notes = args.notes;
         outcome.file_source = args.source;
         outcome.file_from_queue = args.from_queue;
@@ -269,7 +269,8 @@ void fill_the_verdict_of_a_script(session::AppOutcome *outcome, const mmdm::Scri
 
 session::AppOutcome run_the_script_row(mmdm::SessionHost &host, WindowSessionAccess &binding,
                                        const session::AppAction &row) {
-    session::AppSession &session = host.session();
+    //  这一段跑在脚本作用域里（一次调用开着）：它最内层那一条调用在会话上记下的那一份从借条给的会话读。
+    session::AppSession &session = the_session_of(binding.borrow_interaction_context(row.command));
     const long long carried_before = session.carried_evidence().generation;
     const mmdm::ScriptReport report = run_builtin_script(row.command, host, binding);
     session::AppOutcome outcome;
@@ -291,7 +292,7 @@ session::AppOutcome run_the_script_row(mmdm::SessionHost &host, WindowSessionAcc
     //   一次拒绝也是这一跑里前端做的事：与算子那一行的 fold_the_answer 同一条规则。它不判"落了没有"，
     //   判的是这一行自己的结论；成功那一句由它内层那条算子给出。
     if (!outcome.ok) {
-        outcome = refuse_the_click(session, row, outcome.message);
+        outcome = refuse_the_click(row, outcome.message);
         outcome.state = session.state();
         outcome.views = session.views();
     }
@@ -300,15 +301,20 @@ session::AppOutcome run_the_script_row(mmdm::SessionHost &host, WindowSessionAcc
 
 }
 
-session::AppOutcome fold_the_answer(session::AppSession &session, const std::string &command, const std::string &action,
-                                    mmdm::CallStatus status, const mmdm::OperatorResult &result,
-                                    const std::string &problem) {
+session::AppOutcome fold_the_answer(const std::string &command, const std::string &action, mmdm::CallStatus status,
+                                    const mmdm::OperatorResult &result, const std::string &problem) {
     if (status != mmdm::CallStatus::Ran) {
-        session::AppOutcome outcome =
-            session.note_refusal(command, action, problem.empty() ? session::one_line_verdict(result.log) : problem);
-        return outcome;
+        //  没跑起来的那一次没有记录：窗口照口交回来的那一句自己说。
+        session::AppOutcome refusal;
+        refusal.command = command;
+        refusal.action = action.empty() ? command : action;
+        refusal.status = "refused";
+        refusal.message = problem.empty() ? session::one_line_verdict(result.log) : problem;
+        refusal.log_line = "[FAIL] " + refusal.command + ": " + refusal.message;
+        return refusal;
     }
-    session::AppOutcome outcome;
+    //  答案自己带着这一次调用留下的那一份：窗口不再回去翻会话。
+    session::AppOutcome outcome = result.record != nullptr ? *result.record : session::AppOutcome{};
     outcome.command = command;
     outcome.action = action;
     outcome.ok = result.ok;
@@ -317,8 +323,6 @@ session::AppOutcome fold_the_answer(session::AppSession &session, const std::str
     if (!result.ok && outcome.message.empty()) {
         outcome.message = command + ": the operator ran and judged it no; nothing was done";
     }
-    outcome.state = session.state();
-    outcome.views = session.views();
     return outcome;
 }
 
@@ -326,7 +330,8 @@ session::AppOutcome run_the_operator_call(mmdm::SessionHost &host, WindowSession
                                           const std::string &name, const mmdm::Params &params,
                                           const std::string &action, const AskedFile *asked,
                                           mmdm::CallStatus *status_out) {
-    session::AppSession &session = host.session();
+    //  这一次调用的借条：它给出的会话只用在这一条调用上（借在调之前，读完它留下的账就放手）。
+    session::AppSession &session = the_session_of(binding.borrow_interaction_context(name));
     const std::size_t write_back_before = session.last_write_back().generation;
     const long long carried_before = session.carried_evidence().generation;
     mmdm::OperatorResult result;
@@ -334,7 +339,7 @@ session::AppOutcome run_the_operator_call(mmdm::SessionHost &host, WindowSession
     const mmdm::CallStatus status = host.call(name, params, result, binding.the_surface(), &problem);
     if (status_out != nullptr)
         *status_out = status;
-    session::AppOutcome outcome = fold_the_answer(session, name, action, status, result, problem);
+    session::AppOutcome outcome = fold_the_answer(name, action, status, result, problem);
     if (asked != nullptr) {
         outcome.notes = asked->notes;
         if (status == mmdm::CallStatus::Ran) {
@@ -448,7 +453,7 @@ mmdm::ScriptReport run_builtin_script(const std::string &file_under_the_data_roo
     {
         //   一段脚本是一个最外层作用域：里面那几条算子都不自己开火，跑完这一段才收敛一次（自己不说它干了什么，
         //   由跑在里面的调用说）。这一段跑在哪一份会话、哪一份绑定上，由宿主这一侧交进来。
-        const mmdm::OperatorDoor::ScriptScope the_scope(host.session(), binding);
+        const mmdm::OperatorDoor::ScriptScope the_scope = host.open_a_script_scope(binding);
         report = binding.script_interpreter().run_file(path);
     }
     return report;
@@ -456,12 +461,11 @@ mmdm::ScriptReport run_builtin_script(const std::string &file_under_the_data_roo
 
 session::AppOutcome run_menu_action(mmdm::SessionHost &host, WindowSessionAccess &binding,
                                     const session::AppAction &row) {
-    session::AppSession &session = host.session();
     if (row.ticket != 0) {
-        return refuse_the_click(session, row, gui::not_implemented_text(row));
+        return refuse_the_click(row, gui::not_implemented_text(row));
     }
     if (!the_landing_is_there(row)) {
-        return refuse_the_click(session, row,
+        return refuse_the_click(row,
                                 "the menu row " + std::string(row.name) + " lands on the " +
                                     (row.landing == session::AppActionLanding::Operator ? "operator '" : "script '") +
                                     row.command + "', and this run holds no such " +

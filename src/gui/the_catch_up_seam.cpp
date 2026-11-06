@@ -101,13 +101,13 @@ void MainWindow::refresh_the_widgets() {
     //   控件那一半只有这一处写法，画面那一半由常驻拍与具名的泵各自负责：这里不取画面、不踢拍。
     //   这一半读的每一格都是一次调用：状态、行模型、显示开关、面板开关、播放、时间线、手柄、属性面板那几格、
     //   状态行那一句、导出作业在不在跑。只读类型的那几处一个字节的文本都不付。
-    const OperatorAnswer state_answer = the_reading_answer(host_, kStateReadingName, kTheWindowSurface);
-    const OperatorAnswer display_answer = the_reading_answer(host_, kDisplaySwitchesOperatorName, kTheWindowSurface);
-    const OperatorAnswer panel_answer = the_reading_answer(host_, kPanelSwitchesOperatorName, kTheWindowSurface);
+    the_state_answer_ = the_reading_answer(host_, kStateReadingName, kTheWindowSurface);
+    the_display_answer_ = the_reading_answer(host_, kDisplaySwitchesOperatorName, kTheWindowSurface);
+    the_panel_answer_ = the_reading_answer(host_, kPanelSwitchesOperatorName, kTheWindowSurface);
     const OperatorAnswer playback_answer = the_reading_answer(host_, kPlaybackOperatorName, kTheWindowSurface);
-    const session::AppState *state = state_answer.state();
-    const SwitchCells *display = display_answer.switches();
-    const SwitchCells *panels = panel_answer.switches();
+    const session::AppState *state = the_state_answer_.state();
+    const SwitchCells *display = the_display_answer_.switches();
+    const SwitchCells *panels = the_panel_answer_.switches();
     bool playing = false;
     const bool the_playback_is_read =
         playback_answer.switches() != nullptr && playback_answer.switches()->the_cell("playing", &playing);
@@ -136,7 +136,7 @@ void MainWindow::refresh_the_widgets() {
         progress_->setVisible(false);
     if (progress_cancel_ != nullptr && !the_export_job_runs)
         progress_cancel_->setVisible(false);
-    refresh_panels(state_answer, rows_answer, the_properties_answer_, playing, the_time_view_is_this_windows);
+    refresh_panels(the_state_answer_, rows_answer, the_properties_answer_, playing, the_time_view_is_this_windows);
     ++the_widget_refreshes_;
     writing_calls_since_the_refresh_ = 0;
     the_catch_up_is_running_ = false;
@@ -187,13 +187,6 @@ void MainWindow::the_beat_was_skipped(const cpu_render::DisplayOptions &display)
 }
 
 bool MainWindow::the_window_is_on_screen() const { return isVisible() && !isMinimized(); }
-
-void MainWindow::the_project_changed() {
-    //  旧项目的画面作废：日程由宿主从现在重新锚定；手里那两份答案说的是旧层，一起作废。
-    the_handles_answer_ = OperatorAnswer();
-    the_properties_answer_ = OperatorAnswer();
-    host_.the_project_changed();
-}
 
 }
 }

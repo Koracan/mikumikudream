@@ -10,6 +10,7 @@ namespace mmdm {
 
 namespace session {
 struct AppState;
+class AppSession;
 }
 
 namespace gui {
@@ -28,8 +29,8 @@ void run_the_row_menu_item(MainWindow &window, const session::AppState &state, c
 
 //   structure_menu 那一条算子的两半：参数面与它自己那一句拒绝、以及这一下开菜单 / 选第几项。
 std::string the_structure_menu_refusal(const std::string &name, const Params &values);
-OperatorResult run_the_structure_menu(MainWindow &window, const Params &values, const std::string &name,
-                                      const std::string &surface);
+OperatorResult run_the_structure_menu(MainWindow &window, session::AppSession &session, const Params &values,
+                                      const std::string &name, const std::string &surface);
 
 }
 }

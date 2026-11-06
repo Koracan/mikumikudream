@@ -286,6 +286,8 @@ struct AppGizmoReading {
     AppViewCamera view;
     AppCameraGizmo camera;
     std::string edit_digest;
+    //  手上那一条手柄拖拽在不在：视口松开那一下照它决定要不要交出去（它读的是这一份答案，不是会话）。
+    bool dragging = false;
 };
 
 //   场景相机这一帧的取景：注视点、角度（弧度）、距离（负数 = 眼点在前面）、视场角、透视。数据层的语言，
@@ -486,8 +488,6 @@ class AppSession : public mmdm::Session {
 
     FileDialogResult ask_the_user_for_a_path(FileDialogKind kind);
     AppOutcome open_request(const TimelineRequest &request, const std::string &action = std::string());
-    //  换人那一声是一条单向通知：听见的人清自己手里那一份，会话不留听者的身份，也不替谁比较新旧两层。
-    void listen_for_the_project_changed(std::function<void()> listener);
     //  这一跑有没有一次导出还开着（取消过的那一次也算：烘焙要走完自己的最后那一帧，读数才说 finished）。
     bool export_in_progress() const;
     //  导出的读数：一次只读快照，不写会话的任何一格。
@@ -552,9 +552,6 @@ class AppSession : public mmdm::Session {
     const std::string &profile_choice() const { return profile_choice_; }
     const std::string &preview_cell() const { return preview_; }
     const std::string &render_device_cell() const { return the_render_device(); }
-    //   前台名只说"这一跑是在哪个表面上问的"；窗口与它自己那一格不在这份会话上。
-    void use_the_surface(std::string surface);
-    mmdm::InteractionContext &borrow_interaction_context(const std::string &operator_name, ViewportSite site);
     //   借条上那两格（现场与前台词）由调用者这一次说：一次调用一张借条，借条本身不重建。
     mmdm::InteractionContext &borrow_interaction_context(const std::string &operator_name, ViewportSite site,
                                                          const std::string &surface);
@@ -815,10 +812,8 @@ class AppSession : public mmdm::Session {
     const std::string &the_render_device() const;
 
     HostFacts host_;
-    std::string surface_;
     std::unique_ptr<SessionBorrow> borrow_;
     std::unique_ptr<ProjectLayer> the_project_;
-    std::function<void()> the_project_changed_;
     AppWriteBack write_back_;
     AppCarriedEvidence carried_;
     //  口开着几层手势，以及最外层那一层是不是这里开的（外面已经开着一层时并进去，不再开第二层）。

@@ -337,8 +337,6 @@ ControlPortStart ControlPort::start(MainWindow &window, const ControlPortPlan &p
         return started;
     }
 
-    impl.host->session().use_the_surface(std::string(kControlPortSurface));
-
     impl.drain.begin(impl.host->port());
 
     const mmdm::DataDirs dirs = mmdm::resolve_data_dirs();
