@@ -405,7 +405,7 @@ def reported(answer):
 
 
 class TheTypedRotationFollowsTheFixedAxisTest(unittest.TestCase):
-    """一次真窗口的脚本跑：读的是面板自报的那四个数、子骨的世界位置、答案与 [GIZMO] 那一行账。"""
+    """一次真窗口的脚本跑：读的是面板自报的那四个数、子骨的世界位置、答案与 [GIZMO] 那一行读数。"""
 
     @classmethod
     def setUpClass(cls):

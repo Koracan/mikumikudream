@@ -50,7 +50,7 @@ READ_STEPS = ("mmdm.invoke_operator('set_frame', frame=%d)['data']\n"
 
 FULL_SCRIPT = OPEN_STEPS + READ_STEPS
 
-# 预览初值由宿主决定（窗口那一台启动时显式切到实时预览），所以两台宿主的会话账起跑线本来就不同
+# 预览初值由宿主决定（窗口那一台启动时显式切到实时预览），所以两台宿主的会话起跑线本来就不同
 PRELUDE = OPEN_STEPS
 PRIMARY_SCRIPT = "import mmdm\n" + READ_STEPS
 

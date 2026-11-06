@@ -147,7 +147,7 @@ def snapshot(tag):
 for BONE in range(5):
     read(NAMES[BONE])
 
-# 二至四：关掉的格子上打字与落笔都拒绝，答案点名骨与那一位，会话账一格不动
+# 二至四：关掉的格子上打字与落笔都拒绝，答案点名骨与那一位，会话的「上一次结果」那一格不动
 for BONE, NAME, component in ((TURNS, "turns", "px"),
                              (MOVES, "moves", "rx"),
                              (STILL, "still", "px"),

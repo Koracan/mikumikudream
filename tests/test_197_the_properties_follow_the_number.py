@@ -31,7 +31,7 @@
   一条红在"this arm judges nothing: the child bone never moved while typing"。
 * 去掉"一次编辑只落一笔"那条闸（properties_panel.cpp 的 finished：dirty_ 那两行），并让失焦那一下再把
   同一个槽走一次（Qt 在一次回车之后再失焦时真的会再发一次）⇒ 第三条红："the script drove no two successful
-  blurs at all: []"（那一次调用落了两笔事务，被"一次调用一行账"点名拒绝）。带闸时同一个脚本、同一个第二个
+  blurs at all: []"（那一次调用落了两笔事务，被"一次调用写一次「上一次结果」"点名拒绝）。带闸时同一个脚本、同一个第二个
   信号是绿的：闸挡的就是同一个槽的第二个信号。
 """
 import json
