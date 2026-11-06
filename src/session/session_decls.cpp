@@ -792,14 +792,28 @@ const std::vector<SessionDecl> &session_decls() {
          session::kStepFrameRow},
         {"cancel_export",
          {},
-         "ask the export that is running to stop: it stops at the next frame boundary, installs nothing (the file"
-         " that was already there keeps its bytes) and the export's own verdict names where the cancel landed. With"
-         " no export running there is nothing to cancel, and the call is refused by name",
+         "ask the export that is running to stop: the worker notices at the next frame boundary, installs nothing"
+         " (the file that was already there keeps its bytes) and deletes its temporary directory as it winds down,"
+         " while the reading export_progress names where the cancel landed; the session is free for another export"
+         " right away. With no export running there is nothing to cancel, and the call is refused by name",
          SessionDeclKind::Action,
          /*readonly=*/false,
          "",
          OperatorVisibility::Internal,
          session::kCancelExportRow},
+        {"export_progress",
+         {},
+         "read where the export this session is running (or the one it ran last) stands: the frames delivered (+1"
+         " per frame, monotonically non-decreasing), the stage it is inside, whether it has finished, whether it"
+         " was cancelled or failed, the product path with its byte count and sha256 once one landed, and the"
+         " problem when it did not. It writes nothing: the export call answers as soon as the bake begins, and the"
+         " product's own accounting is read here. With no export started in this session it is refused by name:"
+         " export_progress()",
+         SessionDeclKind::Count,
+         /*readonly=*/true,
+         "",
+         OperatorVisibility::Internal,
+         session::kExportProgressRow},
         {"discard_candidate_pose",
          {},
          "throw away the candidate pose a drag or a numeric field is holding: no key is written, the undo stack does"

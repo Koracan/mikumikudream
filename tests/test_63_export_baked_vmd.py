@@ -42,7 +42,7 @@ import ground_truth as gt  # noqa: E402
 # Windows 在改名或独占的那一刻会拒绝打开：读不到是这一刻读不到，不是一次观测
 import test_70_atomic_bake_products as atomic_bake  # noqa: E402
 from test_70_atomic_bake_products import (  # noqa: E402
-    one_call, one_step, run_probe, steps, the_fixtures_opened,
+    one_call, one_step, run_probe, steps, steps_named, the_fixtures_opened,
 )
 
 import tmp_root
@@ -91,7 +91,6 @@ STATUS_LINE = re.compile(
 DIALOG_LINE = re.compile(
     r"^\[DIALOG\] kind=(?P<kind>\S+) filter='(?P<filter>.*?)' "
     r"source=(?P<source>\S+) path=(?P<path>.*)$")
-PRODUCT = re.compile(r"the product (?P<bytes>\d+) bytes sha256=(?P<sha>[0-9a-f]{64})")
 MOTION = re.compile(r"materialised (?P<bytes>\d+) bytes sha256=(?P<sha>[0-9a-f]{64}), the single encoder "
                     r"reproduce_motion\)")
 PARAMS = re.compile(r"\(arguments:(?P<params>.*?)\); the motion")
@@ -151,11 +150,6 @@ def export_step(proc, index=None):
     return one_step(proc, index) if index is not None else steps(proc)[-1]
 
 
-def product_fields(step):
-    match = PRODUCT.search(step["message"])
-    return None if match is None else match.groupdict()
-
-
 def motion_fields(step):
     match = MOTION.search(step["message"])
     return None if match is None else match.groupdict()
@@ -169,16 +163,18 @@ def params_text(step):
 def assert_exported_product(test, proc, product, expected_sha256=None, dir_before=None, source_sha=None,
                             note=""):
     blob = text_of(proc)
-    step = export_step(proc)
+    step = steps_named(proc, "export_baked_vmd")[-1]
     test.assertEqual(step["op"], "export_baked_vmd path=" + product,
-                     "the last op is not this export: %s" % step["raw"])
-    test.assertEqual(step["ok"], "1", "the export must report ok=1: %s\n%s" % (step["raw"], note))
+                     "the last export is not this one: %s" % step["raw"])
+    test.assertEqual(step["ok"], "1", "the export call must report ok=1: %s\n%s" % (step["raw"], note))
     test.assertEqual(step["status"], "ok", step["raw"])
-    fields = product_fields(step)
-    test.assertIsNotNone(fields, "the outcome does not report the accounting of the product"
-                             " (byte count + sha256): %s" % step["raw"])
-    reported_bytes = int(fields["bytes"])
-    reported_sha = fields["sha"]
+    reading = atomic_bake.export_reading(proc)
+    test.assertEqual(reading["finished"], "1", "the export's reading never said it had finished: %s" % reading)
+    test.assertEqual(reading["ok"], "1", "the export's reading does not report success: %s" % reading)
+    test.assertEqual(os.path.normcase(reading["product"]), os.path.normcase(absolute(product)),
+                     "the reading names another product than the one this call named: %s" % reading)
+    reported_bytes = int(reading["product_bytes"])
+    reported_sha = reading["product_sha256"]
     test.assertRegex(reported_sha, SHA256, "the self-reported sha256 is not 64 lower-case hex digits: %s"
                             % step["raw"])
     path = absolute(product)
@@ -254,10 +250,11 @@ class TheExportedProductTest(unittest.TestCase):
         self.assertNotIn("[FAIL]", self.blob)
 
     def test_the_product_is_accounted_for_and_lands_alone(self):
-        step = assert_exported_product(self, self.proc, self.product,
-                                       dir_before=self.dir_before, source_sha=self.source_sha)
-        fields = product_fields(step)
-        print("[T63] the product %s %s bytes sha256=%s" % (self.product, fields["bytes"], fields["sha"]))
+        assert_exported_product(self, self.proc, self.product,
+                                dir_before=self.dir_before, source_sha=self.source_sha)
+        reading = atomic_bake.export_reading(self.proc)
+        print("[T63] the product %s %s bytes sha256=%s (from the export's own reading)"
+              % (reading["product"], reading["product_bytes"], reading["product_sha256"]))
 
     def test_the_motion_handed_to_the_operator_is_the_model_half_byte_for_byte(self):
         """这一份模型的产物只带它的骨与形态：交给算子的动作正是源 VMD 去掉镜头那一段之后的字节。
@@ -303,18 +300,29 @@ class FailurePathsTest(unittest.TestCase):
         self.assertEqual(step["command"], "export_baked_vmd", step["raw"])
         self.assertEqual(step["state_fields"]["instances"], "0", step["raw"])
 
-    def test_a_target_that_cannot_be_written_is_refused_and_leaves_nothing(self):
+    def test_a_target_that_cannot_be_written_is_named_by_the_reading_and_leaves_nothing(self):
         product = work("read-only.vmd")
         with open(absolute(product), "wb") as handle:
-            handle.write(b"preexisting bytes that must survive a refused export")
+            handle.write(b"preexisting bytes that must survive a failed export")
         before = sha256_of(product)
         os.chmod(absolute(product), stat.S_IREAD)
         try:
-            proc = run_probe_catching_nothing(*the_fixtures_opened(), one_call("export_baked_vmd", path=product))
-            step = assert_named_refusal(self, proc, words=("NO half product is left",), path=product,
-                                        source_sha=self.source_sha)
+            proc = run_probe(*the_fixtures_opened(), one_call("export_baked_vmd", path=product))
+            blob = text_of(proc)
+            self.assertEqual(proc.returncode, 0, blob[-3000:])
+            reading = atomic_bake.export_reading(proc)
+            self.assertEqual(reading["finished"], "1", "the reading never settled this export: %s" % reading)
+            self.assertEqual(reading["ok"], "0",
+                             "an export whose product cannot be installed reported success: %s" % reading)
+            problem = reading["problem"]
+            self.assertIn("NO half product is left", problem, problem[:400])
+            self.assertIn(product.replace(os.sep, "/").lower(), problem.replace(os.sep, "/").lower(),
+                          "the reading does not name the file this export was told to write: %s" % problem[:400])
+            self.assertRegex(problem, atomic_bake.SYSTEM_CODE,
+                             "the reading names no reason from the system layer (error code / errno): %s"
+                             % problem[:400])
             self.assertEqual(sha256_of(product), before,
-                             "the refused export changed the file that was already there: %s" % step["raw"])
+                             "the failed export changed the file that was already there: %s" % problem[:400])
         finally:
             os.chmod(absolute(product), stat.S_IWRITE | stat.S_IREAD)
         self.assertFalse(os.path.exists(absolute(product + ".part")), "a .part temporary file was left behind")

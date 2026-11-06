@@ -11,6 +11,7 @@
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QEventLoop>
+#include <QtCore/QTimer>
 #include <QtCore/QString>
 
 #include <cstdint>
@@ -58,7 +59,8 @@ void MainWindow::note_the_call(const mmdm::OperatorCallEvent &the_call) {
     //  菜单、状态行与面板整片再写一遍。
     if (the_call.name == kBeatOperatorName)
         return;
-    if ((the_call.status == mmdm::CallStatus::Ran && !the_call.readonly) || the_progress_cell_is_lit())
+    if ((the_call.status == mmdm::CallStatus::Ran && !the_call.readonly) || the_progress_cell_is_lit() ||
+        host_.session().export_in_progress())
         refresh_the_widgets();
 }
 
@@ -102,10 +104,14 @@ void MainWindow::refresh_the_widgets() {
     write_the_session_status_line(*state);
     sync_menu_states(*state, *display, *panels);
     apply_view_flags(*panels);
-    if (progress_ != nullptr && !host_.session().export_in_progress())
-        progress_->setVisible(false);
-    if (progress_cancel_ != nullptr && !host_.session().export_in_progress())
-        progress_cancel_->setVisible(false);
+    //  进度格子那双控件由读数写：有导出开着就跟着它走，没有就把这一格收起来。它的钟只在有导出时走。
+    if (progress_timer_ != nullptr) {
+        if (host_.session().export_in_progress() && !progress_timer_->isActive())
+            progress_timer_->start();
+        else if (!host_.session().export_in_progress() && progress_timer_->isActive())
+            progress_timer_->stop();
+    }
+    write_the_progress_cell();
     refresh_panels(state_answer, rows_answer, playing, the_time_view_is_this_windows);
     ++the_widget_refreshes_;
     writing_calls_since_the_refresh_ = 0;

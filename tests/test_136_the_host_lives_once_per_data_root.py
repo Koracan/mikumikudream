@@ -27,8 +27,7 @@ from test_133_the_first_windowless_host import (  # noqa: E402
     await_gone, fold, port_answers, process_image_name, session_lines, tasklist)
 from windowless_host_support import a_dead_number   # noqa: E402
 from control_port_support import (  # noqa: E402
-    EXPORT_HOLD_GO, EXPORT_HOLD_HELD, EXPORT_HOLD_INJECTION, PREMISE_NOT_MET, SCRIPT_ANSWER_FIELDS, a_hold_dir,
-    a_run_request, kill_the_wire, run_code)
+    PREMISE_NOT_MET, SCRIPT_ANSWER_FIELDS, a_run_request, kill_the_wire, run_code)
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
@@ -37,7 +36,6 @@ MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 TMP = tmp_root.tmp_dir("t136-host-life")
 
 PORT_FILE_NAME = "control-port.json"
-HELD = EXPORT_HOLD_HELD
 
 
 def environment(**overrides):
@@ -237,11 +235,6 @@ def the_long_request(data, marker=None):
     return a_run_request(code)
 
 
-def let_the_held_export_go(hold):
-    with open(os.path.join(hold, EXPORT_HOLD_GO), "w", encoding="utf-8", newline="\n") as handle:
-        handle.write("go\n")
-
-
 def a_waiter_request(data, label):
     return a_run_request(NEVER_RUNS % os.path.join(data, label))
 
@@ -276,31 +269,6 @@ def load_the_fixture(port):
         raise AssertionError("asking that host for its session state got nothing back: %s"
                              % fold(json.dumps(answer)))
     return answer["data"]
-
-
-def the_flight_is_parked_problems(parked):
-    problems = []
-    if not parked.get("held"):
-        problems.append("%s: no %s appeared while that export was in flight, so %s opened no window at "
-                        "all (nothing was ever in flight for this criterion to judge)"
-                        % (PREMISE_NOT_MET, parked.get("held_path"), EXPORT_HOLD_INJECTION))
-        return problems
-    if parked.get("answered_while_held"):
-        problems.append("%s: the export answered before %s appeared (%s opened nothing: the flight was "
-                        "already over)" % (PREMISE_NOT_MET, parked.get("held_path"),
-                                           EXPORT_HOLD_INJECTION))
-    return problems
-
-
-def wait_until_the_long_one_is_parked(host, root, long_answer, attempts=2000000):
-    path = os.path.join(root, HELD)
-    for _ in range(attempts):
-        if os.path.exists(path):
-            return {"held": True, "answered_while_held": "answer" in long_answer, "held_path": path}
-        if "answer" in long_answer:
-            break
-    return {"held": os.path.exists(path), "answered_while_held": "answer" in long_answer,
-            "held_path": path}
 
 
 def wait_until_the_long_one_runs_python(marker, long_answer, attempts=2000000):
@@ -747,21 +715,21 @@ class TheExitAndTheBusyHostTest(unittest.TestCase):
 
     def test_stop_takes_that_busy_host_down_by_its_process(self):
         data = a_data_root("stop-a-busy-host")
-        hold = a_hold_dir(data, "hold")
-        host = start_a_host(data, env=environment(MMDM_DATA_DIR=data, MMDM_EXPORT_HOLD=hold))
+        marker = os.path.join(data, LONG_ONE_RUNS_PYTHON)
+        host = start_a_host(data, env=environment(MMDM_DATA_DIR=data))
         long_one = Talker(host.port)
         long_answer = {}
         try:
             the_state = load_the_fixture(host.port)
-            long_one.send(the_long_request(data))
+            long_one.send(the_long_request(data, marker))
             threading.Thread(target=lambda: long_answer.setdefault("answer", long_one.read()),
                              daemon=True).start()
-            parked = wait_until_the_long_one_is_parked(host, hold, long_answer)
-            problems = the_flight_is_parked_problems(parked)
+            running = wait_until_the_long_one_runs_python(marker, long_answer)
+            problems = the_python_is_running_problems(running)
             self.assertEqual(problems, [], "\n".join(problems))
             self.assertTrue(the_state.get("has_motion"),
                             "this host holds no motion, so that export had nothing to bake and would not "
-                            "have parked at all: %s" % fold(json.dumps(the_state)))
+                            "have started at all: %s" % fold(json.dumps(the_state)))
             stopped = stop_the_host(data)
             self.assertEqual(stopped.returncode, 0,
                              "--session stop reported rc=%d while the host's thread was busy: stdout=%r "
@@ -808,9 +776,8 @@ class TheKillStillClearsItTest(unittest.TestCase):
 
     def test_kill_clears_the_queue_and_the_host_stays(self):
         data = a_data_root("kill-still-clears")
-        hold = a_hold_dir(data, "hold")
         marker = os.path.join(data, LONG_ONE_RUNS_PYTHON)
-        host = start_a_host(data, env=environment(MMDM_DATA_DIR=data, MMDM_EXPORT_HOLD=hold))
+        host = start_a_host(data, env=environment(MMDM_DATA_DIR=data))
         long_one = Talker(host.port)
         long_answer = {}
         queued = []
@@ -820,14 +787,6 @@ class TheKillStillClearsItTest(unittest.TestCase):
             reader = threading.Thread(target=lambda: long_answer.setdefault("answer", long_one.read()),
                                       daemon=True)
             reader.start()
-            parked = wait_until_the_long_one_is_parked(host, hold, long_answer)
-            problems = the_flight_is_parked_problems(parked)
-            self.assertEqual(problems, [], "\n".join(problems))
-            self.assertTrue(the_state.get("has_motion"),
-                            "this host holds no motion, so that export had nothing to bake and would not "
-                            "have parked at all: %s" % fold(json.dumps(the_state)))
-            #   让被按住的那次 C 调用返回：长活接着往下跑，下面等的是它自己写下的那个标记。
-            let_the_held_export_go(hold)
             running = wait_until_the_long_one_runs_python(marker, long_answer)
             problems = the_python_is_running_problems(running)
             self.assertEqual(problems, [], "\n".join(problems))
@@ -892,9 +851,9 @@ def block_partition():
               TheStaleFileTest.test_a_file_that_is_not_a_port_file_is_refused_by_name_and_left_alone),
 
         block("stop-a-busy-host",
-              "宿主线程被一条**被按住的导出**（$MMDM_EXPORT_HOLD）占住时，--session stop 按端口文件里"
-              "的进程号把它收掉：进程不见了、端口不再答、文件不在；另外两条请求在没人离开的宿主上各拿"
-              "自己的答案。它自己一份数据根与那一台宿主，与另外四块不相交。",
+              "宿主线程被**一段跑不完的脚本**占住时（导出已经是作业，不再占住它），--session stop 按端口"
+              "文件里的进程号把它收掉：进程不见了、端口不再答、文件不在；另外两条请求在没人离开的宿主上"
+              "各拿自己的答案。它自己一份数据根与那一台宿主，与另外四块不相交。",
               TheExitAndTheBusyHostTest.test_stop_takes_that_busy_host_down_by_its_process,
               TheExitAndTheBusyHostTest.test_two_requests_get_their_own_answers_when_nobody_is_leaving,
 ),

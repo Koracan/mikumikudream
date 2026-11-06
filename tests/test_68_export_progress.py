@@ -1,12 +1,27 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-"""削过（票 13）：原来这里还判长真资产那一族的五条（进度覆盖整段、真产物落地、又一次「进度不是命令」）与三条拒绝臂，五条 doctored 读数，尾段两条。长真资产那几条与夹具那几条是同一件坏事（真资产的产物字节由 test_63 的真资产臂判，只留「长跑下事件循环真的转了」）；三条拒绝臂与 test_63 的拒绝面重复（这里只留「回调抛异常不许冻住窗口」）；doctored 读数收成两条（倒进最后、窗口冻住），尾段收成「取消落在尾段」一条。留下的仍是进度是真实的帧序列、控件跟着走、取消真的取消、产物字节不变。重新立的条件：进度在某个入口上不再有读数可读，或某个 doctored 形状不再被留下的两条点名。
+"""票 19：导出是一件作业。发起那一次只答"已开始"，结果从读数 export_progress 里读。
 
-第二轮（误咬表）：又删了 7 条（长真资产骨数/末帧、取消的账本拆分与 undo 数字、尾段阶段名、doctored 结论句、判据自己的读数形状三条）。重新立的条件：取消或进度在某个入口上不再有读数可读。
+削过（票 13）：原来这里还判长真资产那一族的五条与三条拒绝臂，长真资产那几条与夹具那几条是同一件坏事，
+拒绝面与 test_63 重复。重新立的条件：进度在某个入口上不再有读数可读。
 
-第三轮（稳不住就删）：删掉「导出期间事件循环真的转过」那一条，连同它的判据函数与那本 doctored 读数。它判的其实是两个墙钟比值：第一条进度来得不晚于这次调用的后半段（first_event_ms 的两倍不超过 op_ms），帧进度铺开在这件事的四分之一以上（last_event_ms 减 first_event_ms，四倍不少于 op_ms）。分母里装着泵看不见的那一段：导出前编码会话动作、建临时目录、写临时动作、起工作线程，那是近固定的一笔（实测 8..435 ms），不随导出长短走，而夹具那 41 帧的烘焙只有几十毫秒，于是两个比值跟着机器忙不忙横着走。空载 6 跑 head 15..43%、span 50..85%；带负载 90 跑 head 3..87%、span 7..85%，其中 6 跑越线，红原话是「the first frame progress only came at 435 ms of a 496 ms bake」与「the frame progress spans only 83 ms of a 745 ms bake」，而每一跑的产品都是齐的：42 条事件、41 帧 +1、monotone、pumps 2..17、ticks 4..81 —— ticks 那一臂一次也没红过，红的一直是两个比值。换成配对的形状也立不住：泵的轮数实测 1..7，单轮的跑法见过 6/40，那时 41 帧全落进同一批。少了的一面：探针自己那只 1 ms 定时器给出的、产品改不动的外部证据 —— 界面线程在导出期间真的回到过 Qt 事件循环；产品自报的 session_pumps 仍由取消那一条判着。重新立的条件：产品能自报一件不看钟的配对（每一批帧带着它被送达时事件循环已经转过的次数，且这件事不被两个线程的调度先后吃掉），或者出现一件只有这条看得见、ticks 与 session_pumps 都看不见的坏法。
+第二轮（误咬表）：又删了 7 条（长真资产骨数/末帧、取消的账本拆分与 undo 数字、尾段阶段名、doctored 结论句、
+判据自己的读数形状三条）。
 
-削过（票 15c）：删了两句判词（progress callback threw / left a product behind）；回调抛异常这件事仍由 feedback_thrown 与 session_callback_errors 判，没有取消时的那条仍由 ok=false 与 why 里的 ok=1 判。"""
+第三轮（稳不住就删）：删掉「导出期间事件循环真的转过」那一条，连同它的判据函数与那本 doctored 读数 ——
+它判的是两个墙钟比值，而分母里装着泵看不见的那一段。
+
+削过（票 15c）：删了两句判词（progress callback threw / left a product behind）。
+
+削过（票 19）：导出不再等在调用里，于是这条判据按行为改了几处名与形 ——
+「进度事件」这一格由读数自己的计数器答（工作线程逐帧折进去，仍是 +1、单调）；
+「逐帧事件序列 seq=」与「回调抛异常」随回调一起消失（前台不再有每个事件一个读者）；
+「条比读数慢 / 条不动是假进度」两条消失（条的唯一来源就是这条读数，假进度在结构上不可能）；
+判「调用不等」的那一臂改读「导出期间再发起一次按名拒绝」（第一次调用回来时飞行还在跑，这是不看钟的见证）；
+判「取消」的那一臂改由脚本问 export_progress 采样、按读数说 finished 才读产物；
+把文件按住那一钩子搬进了读数那条路（$MMDM_EXPORT_HOLD 现在按住的是读它的人）。
+重新立的条件：导出结果在某个入口上不再有读数可读，或读数不再由工作线程逐帧折出来。
+"""
 import os
 import re
 import shutil
@@ -18,49 +33,22 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-from test_59_window_wiring import run_raw, text_of  # noqa: E402
+from test_59_window_wiring import text_of  # noqa: E402
 from test_70_atomic_bake_products import (  # noqa: E402
-    one_call, one_step, run_probe as the_python_entry, steps, the_fixtures_opened,
+    export_reading as the_export_reading, export_readings, one_call, one_step, run_probe as the_python_entry, run_raw,
+    script_path, steps, steps_named, the_fixtures_opened,
 )
-from test_82_i18n_catalog import read_catalog, i18n_blocks  # noqa: E402
-from test_13_gui_shell import gui_environment  # noqa: E402
+from test_82_i18n_catalog import i18n_blocks, read_catalog  # noqa: E402
 from test_63_export_baked_vmd import sha256_of, absolute  # noqa: E402
-from door_support import door  # noqa: E402
+from door_support import door, door_script, wait_for_the_export  # noqa: E402
 import ground_truth as gt  # noqa: E402
 
 import tmp_root
 
 FIXTURE_MODEL = "assets/fixtures/single-joint-pendulum.pmx"
 FIXTURE_MOTION = "assets/fixtures/single-joint-pendulum.vmd"
-FIXTURE_END = 40
 
 TMP = tmp_root.tmp_dir("t68-export-progress")
-
-PROGRESS = re.compile(
-    r"^\[PROGRESS\] window op (?P<index>\d+) ticks=(?P<ticks>-?\d+) op_ms=(?P<op_ms>-?\d+) "
-    r"events=(?P<events>\d+) frames=(?P<frames>\d+) frame_first=(?P<frame_first>-?\d+) "
-    r"frame_last=(?P<frame_last>-?\d+) frame_total=(?P<frame_total>-?\d+) "
-    r"per_frame=(?P<per_frame>[01]) monotone=(?P<monotone>[01]) stages=(?P<stages>\d+) "
-    r"stage=(?P<stage>\S+) stage_step=(?P<stage_step>-?\d+)/(?P<stage_steps>-?\d+) "
-    r"first_event_ms=(?P<first_event_ms>-?\d+) last_event_ms=(?P<last_event_ms>-?\d+) "
-    r"seq=(?P<seq>.+?) widget_seen=(?P<widget_seen>[01]) "
-    r"widget_visible_during=(?P<widget_visible_during>[01]) "
-    r"widget_ahead_max=(?P<widget_ahead_max>-?\d+) widget_behind_max=(?P<widget_behind_max>-?\d+) "
-    r"widget_low=(?P<widget_low>-?\d+) widget_high=(?P<widget_high>-?\d+) "
-    r"widget_during_value=(?P<widget_during_value>-?\d+) widget_during_max=(?P<widget_during_max>-?\d+) "
-    r"widget_during_text='(?P<widget_during_text>.*?)' widget_found=(?P<widget_found>[01]) "
-    r"widget_value=(?P<widget_value>-?\d+) widget_max=(?P<widget_max>-?\d+) "
-    r"widget_visible=(?P<widget_visible>[01]) widget_text='(?P<widget_text>.*?)' "
-    r"feedback_wired=(?P<feedback_wired>[01]) feedback_mode=(?P<feedback_mode>\S+) "
-    r"feedback_callbacks=(?P<feedback_callbacks>-?\d+) "
-    r"feedback_widget_writes=(?P<feedback_widget_writes>-?\d+) "
-    r"feedback_thrown=(?P<feedback_thrown>-?\d+) session_frames=(?P<session_frames>-?\d+) "
-    r"session_first=(?P<session_first>-?\d+) session_last=(?P<session_last>-?\d+) "
-    r"session_total=(?P<session_total>-?\d+) session_per_frame=(?P<session_per_frame>[01]) "
-    r"session_monotone=(?P<session_monotone>[01]) session_stages=(?P<session_stages>-?\d+) "
-    r"session_stage=(?P<session_stage>\S+) session_pumps=(?P<session_pumps>-?\d+) "
-    r"session_callback_errors=(?P<session_callback_errors>-?\d+) "
-    r"session_callback_error='(?P<session_callback_error>.*)'$")
 
 # 控件文案随语言变：语言在这里点名，期望值只从 i18n/catalog.tsv 取，不跟机器区域走
 UI_LANGUAGE = "zh"
@@ -71,26 +59,55 @@ CANCEL_OUTCOME = "this export CAN BE CANCELLED"
 CANCEL_RUN_OUTCOME = "CANCELLED "
 NOTHING_INSTALLED_OUTCOME = "NOTHING WAS INSTALLED"
 DISCARDED_OUTCOME = "operator call that was already in flight is discarded"
-CANCELLED_AT_FRAME = re.compile(r"CANCELLED at frame (?P<frame>\d+) of (?P<total>\d+)")
-CANCELLED_AT_STAGE = re.compile(
-    r"CANCELLED after frame (?P<frame>\d+) of (?P<total>\d+) \(the frame bake was complete\), "
-    r"inside the '(?P<stage>[^']*)' stage at step (?P<step>\d+)/(?P<steps>\d+)")
+ALREADY_RUNNING_OUTCOME = "ALREADY RUNNING"
 CANCEL_ENV = "MMDM_EXPORT_CANCEL_AFTER"
 CANCEL_AT = 5
-# 真资产 0..7191 ⇒ 帧事件恰好 7192 条，之后才是收尾那一条阶段事件
-TAIL_CANCEL_AFTER = 7193
-NO_SESSION_STEP = 0
-NO_MOTION_STEP = 2
-MISSING_DIR_STEP = 7
-CANCELLED_STEP = 9
-AFTER_CANCEL_STEP = 10
 SENTINEL_BYTES = b"this file was already here\n"
+SETTLE_READINGS = 600
+SETTLE_PAUSE = 0.2
 
 
 def run_probe(*calls, **kwargs):
     env = dict(kwargs.pop("env", None) or {})
     env.setdefault("MMDM_UI_LANG", UI_LANGUAGE)
     return the_python_entry(*calls, env=env, **kwargs)
+
+
+def run_a_script(source, env=None):
+    extra = dict(env or {})
+    extra.setdefault("MMDM_UI_LANG", UI_LANGUAGE)
+    return run_raw("python", "--profile", "none", "--script", script_path(source), env=extra)
+
+
+def the_real_opened(model, motion):
+    return door(absolute(model), absolute(motion))
+
+
+def the_cancel_script(model, motion, paths):
+    """一整段真资产的飞行：发起、再发起（被拒）、取消、采样、等读数自己说 finished、再采样、再导出。
+
+    中间那段等是**被取消那次烘焙走到自己尽头**的见证：烘焙本身打断不了，所以会话要等它走完才空出来，
+    而那件事只有读数能说（不读钟）。"""
+    return ("import mmdm\n"
+            "import time\n"
+            "\n"
+            "def call(name, **params):\n"
+            "    try:\n"
+            "        mmdm.invoke_operator(name, **params)\n"
+            "    except Exception:\n"
+            "        pass\n"
+            "\n"
+            + door_script(absolute(model), absolute(motion))
+            + "call('export_baked_vmd', path=%r)\n" % paths["kept"]
+            + "call('export_baked_vmd', path=%r)\n" % paths["again"]
+            + "call('cancel_export')\n"
+            + "call('export_progress')\n"
+            + "for _ in range(%d):\n" % SETTLE_READINGS
+            + "    if mmdm.invoke_operator('export_progress')['data'].get('finished'):\n"
+              "        break\n"
+              "    time.sleep(%r)\n" % SETTLE_PAUSE
+            + "call('export_progress')\n"
+            + "call('export_baked_vmd', path=%r)\n" % paths["after"])
 
 
 def catalog_text(key, language=UI_LANGUAGE):
@@ -114,113 +131,68 @@ def work(name):
     return TMP + "/" + name
 
 
-def progress_of(proc, index=None):
-    found = []
-    for line in text_of(proc).splitlines():
-        match = PROGRESS.match(line.strip())
-        if match is not None:
-            found.append(match.groupdict())
-    if not found:
-        return None
-    if index is None:
-        return found[-1]
-    for item in found:
-        if int(item["index"]) == index:
-            return item
-    return None
-
-
-def step_of(proc, index=None):
-    return one_step(proc, index) if index is not None else steps(proc)[-1]
+def reading_of(proc, index=None, kind=None):
+    found = export_readings(proc, index=index, kind=kind)
+    return found[-1] if found else None
 
 
 def live_range(step):
     return int(step["state_fields"]["start"]), int(step["state_fields"]["end"])
 
 
-def assert_frame_progress(test, proc, note=""):
-    prog = progress_of(proc)
-    test.assertIsNotNone(prog, "no [PROGRESS] line:\n%s" % note)
-    step = step_of(proc)
-    start, end = live_range(step)
-    expected = end - start + 1
-    frames = int(prog["frames"])
-    test.assertEqual(frames, expected,
-                     "the number of progress events (%d) does not match the live frame range of the session (%d..%d = %d):\n%s\n%s"
-                     % (frames, start, end, expected, note, prog))
-    test.assertEqual(int(prog["frame_first"]), 1, "the first frame progress is not 1: %s" % prog)
-    test.assertEqual(int(prog["frame_last"]), expected, "the last frame progress is not the total frame count (it did not reach 100%%): %s" % prog)
-    test.assertEqual(int(prog["frame_total"]), expected, "the self-reported total frame count does not match the live range of the session: %s" % prog)
-    test.assertEqual(prog["per_frame"], "1",
-                     "the progress is **not +1 per frame** (a skipped number or a repeat => the progress does not follow the frames): %s" % prog)
-    test.assertEqual(prog["monotone"], "1", "the progress sequence is not monotonically non-decreasing: %s" % prog)
-    test.assertGreater(frames, 2, "the progress has only %d values (requires >= 3 different values): %s" % (frames, prog))
-    test.assertGreaterEqual(int(prog["stages"]), 1,
-                            "the segment after the frame bake (the 'finalize' stage: deriving the dense curves,"
-                            " encoding, writing and installing the product) is not named: %s" % prog)
-    test.assertNotEqual(prog["stage"], "-", "the stage name is empty: %s" % prog)
-    test.assertEqual(int(prog["session_frames"]), frames, "the outcome reports a different number of frame events: %s" % prog)
-    test.assertEqual(int(prog["session_first"]), 1, prog)
-    test.assertEqual(int(prog["session_last"]), expected, prog)
-    test.assertEqual(int(prog["session_total"]), expected, prog)
-    test.assertEqual(prog["session_per_frame"], "1", prog)
-    test.assertEqual(prog["session_monotone"], "1", prog)
-    return prog
+def assert_the_frame_reading(test, reading, expected, note=""):
+    test.assertEqual(reading["started"], "1", reading)
+    test.assertEqual(int(reading["frames"]), expected,
+                     "the reading counts %s frames, the live range of the session is %d: %s\n%s"
+                     % (reading["frames"], expected, reading, note))
+    test.assertEqual(int(reading["frame_first"]), 1, "the first frame the reading saw is not 1: %s" % reading)
+    test.assertEqual(int(reading["frame_last"]), expected, "the reading did not reach 100%%: %s" % reading)
+    test.assertEqual(int(reading["frame_total"]), expected, reading)
+    test.assertEqual(reading["per_frame"], "1",
+                     "the frames are not +1 per frame (a skipped number or a repeat => the progress does not "
+                     "follow the frames): %s" % reading)
+    test.assertEqual(reading["monotone"], "1", "the frame sequence is not monotonically non-decreasing: %s" % reading)
+    test.assertGreater(int(reading["stages"]), 0,
+                       "the segment after the frame bake (the 'finalize' stage) is not named: %s" % reading)
+    test.assertNotEqual(reading["stage"], "-", "the stage name is empty: %s" % reading)
 
 
-def assert_the_widget_followed(test, proc, note=""):
-    prog = progress_of(proc)
-    test.assertIsNotNone(prog, "no [PROGRESS] line:\n%s" % note)
-    test.assertEqual(prog["widget_found"], "1", "the widget mmdm_progress is not in the tree: %s" % prog)
-    test.assertEqual(prog["widget_seen"], "1", "the widget **was never written to** (the progress never reached the widget): %s" % prog)
-    test.assertEqual(int(prog["widget_ahead_max"]), 0,
-                     "the widget ran **ahead of** the progress (ahead_max=%s) -- that is a fake progress bar: %s"
-                     % (prog["widget_ahead_max"], prog))
-    total = int(prog["frame_total"])
-    stride = max(1, total // 100)
-    test.assertLessEqual(int(prog["widget_behind_max"]), stride + 1,
-                         "the widget lags the progress too far (behind_max=%s > throttle stride %d+1) -- it is not following: %s"
-                         % (prog["widget_behind_max"], stride, prog))
-    test.assertLess(int(prog["widget_low"]), int(prog["widget_high"]),
-                    "the widget stayed on the same value all the time (low=%s high=%s): %s"
-                    % (prog["widget_low"], prog["widget_high"], prog))
-    test.assertEqual(int(prog["widget_value"]), total,
-                     "after the export the widget is not 100%% (value=%s total=%d): %s"
-                     % (prog["widget_value"], total, prog))
-    return prog
+def assert_the_samples_do_not_go_backwards(test, reading):
+    test.assertEqual(reading["sampled_monotone"], "1",
+                     "the samples the front end took of the reading while it waited are not non-decreasing: %s"
+                     % reading)
+    samples = [int(item) for item in reading["frame_samples"].split(",") if item]
+    test.assertTrue(samples, "the wait took no sample of the reading at all: %s" % reading)
+    test.assertEqual(samples, sorted(samples), "the sampled frame counts are not non-decreasing: %s" % samples)
+    test.assertEqual(samples[-1], int(reading["frame_total"]),
+                     "the last sample is not the whole range: %s" % samples)
 
 
-def assert_progress_closed(test, proc, index=None, note=""):
-    prog = progress_of(proc, index)
-    test.assertIsNotNone(prog, "no [PROGRESS] line:\n%s" % note)
-    test.assertEqual(int(prog["events"]), 0, "the refused export still emitted progress events: %s" % prog)
-    test.assertEqual(int(prog["frames"]), 0, prog)
-    test.assertEqual(int(prog["session_frames"]), 0, prog)
-    test.assertEqual(prog["widget_seen"], "0", "the refused export still wrote the widget: %s" % prog)
-    test.assertEqual(int(prog["feedback_widget_writes"]), 0, prog)
-    test.assertEqual(prog["widget_visible_during"], "0", "the refused export still lit the progress bar: %s" % prog)
-    return prog
+def assert_the_progress_cell_followed(test, reading, note=""):
+    test.assertEqual(reading["widget_found"], "1", "the widget mmdm_progress is not in the tree: %s" % reading)
+    test.assertEqual(reading["widget_seen"], "1", "the widget was never written to: %s" % reading)
+    test.assertEqual(int(reading["widget_ahead_max"]), 0,
+                     "the progress bar ran AHEAD of the reading it is written from (ahead_max=%s): %s"
+                     % (reading["widget_ahead_max"], reading))
+    test.assertEqual(int(reading["widget_value"]), int(reading["frame_total"]),
+                     "after the export the progress bar is not at 100%% (value=%s total=%s): %s\n%s"
+                     % (reading["widget_value"], reading["frame_total"], reading, note))
+    test.assertLess(int(reading["widget_low"]), int(reading["widget_high"]),
+                    "the progress bar stayed on the same value all the time (low=%s high=%s): %s"
+                    % (reading["widget_low"], reading["widget_high"], reading))
 
 
-
-def assert_cancel_is_written(test, step, prog, note=""):
-    test.assertIn(CANCEL_OUTCOME, step["message"],
-                  "the outcome does not state that this export can be cancelled: %s\n%s" % (step["raw"], note))
-    during = prog["widget_during_text"] if prog["widget_seen"] == "1" else prog["widget_text"]
-    test.assertIn(catalog_text(CANCEL_KEY), during,
-                  "the progress cell (the interface) does not state that this export can be cancelled: %s\n%s"
-                  % (during, note))
-
-
-def i18n_panels(proc, tag="window i18n after-ops"):
-    return i18n_blocks(proc)[tag]["panels"]
+def assert_the_cancel_is_offered(test, reading, note=""):
+    test.assertIn(catalog_text(CANCEL_KEY), reading["widget_during_text"],
+                  "the progress cell (the interface) never said that this export can be cancelled: %r\n%s"
+                  % (reading["widget_during_text"], note))
 
 
 def assert_the_cancel_control_is_the_catalog_row(test, proc, note=""):
-    panels = i18n_panels(proc)
+    panels = i18n_blocks(proc)["window i18n after-ops"]["panels"]
     test.assertEqual(catalog_text(CANCEL_BUTTON_KEY), panels.get("progress_cancel", "?"),
-                     "the cancel control does not carry the catalog row %s (the interface copy has to come from the catalog): %r\n%s"
-                     % (CANCEL_BUTTON_KEY, panels.get("progress_cancel"), note))
+                     "the cancel control does not carry the catalog row %s (the interface copy has to come from the "
+                     "catalog): %r\n%s" % (CANCEL_BUTTON_KEY, panels.get("progress_cancel"), note))
     test.assertEqual(catalog_text(CANCEL_BUTTON_TIP_KEY), panels.get("progress_cancel_tip", "?"),
                      "the tooltip of the cancel control is not the catalog row %s: %r\n%s"
                      % (CANCEL_BUTTON_TIP_KEY, panels.get("progress_cancel_tip"), note))
@@ -237,321 +209,243 @@ def part_files(target):
     return sorted(name for name in os.listdir(parent) if name.startswith(stem))
 
 
-_CANCEL_RUN = {}
-
-
-def cancel_window_run():
-    if "run" in _CANCEL_RUN:
-        return _CANCEL_RUN["run"]
-    paths = {
-        "no_session": work("cancel/no-session.vmd"),
-        "no_motion": work("cancel/no-motion.vmd"),
-        "missing": TMP + "/cancel/no-such-dir/half.vmd",
-        "kept": work("cancel/kept.vmd"),
-        "after": work("cancel/after-cancel.vmd"),
-    }
-    shutil.rmtree(os.path.dirname(absolute(paths["missing"])), ignore_errors=True)
-    os.makedirs(os.path.dirname(absolute(paths["kept"])), exist_ok=True)
-    with open(absolute(paths["kept"]), "wb") as handle:
-        handle.write(SENTINEL_BYTES)
-    kept_sha = sha256_of(paths["kept"])
-    proc = run_probe(
-        one_call("export_baked_vmd", path=paths["no_session"]),
-        *door(FIXTURE_MODEL),
-        one_call("export_baked_vmd", path=paths["no_motion"]),
-        one_call("open_motion", path=FIXTURE_MOTION),
-        one_call("structure_row", row='bone:0'),
-        one_call("keypose", bone="", frame=-1),
-        one_call("undo"),
-        one_call("export_baked_vmd", path=paths["missing"]),
-        one_call("export_baked_vmd", path=paths["kept"]),
-        one_call("export_baked_vmd", path=paths["after"]),
-        env={CANCEL_ENV: str(CANCEL_AT)})
-    _CANCEL_RUN["run"] = (proc, paths, kept_sha)
-    return _CANCEL_RUN["run"]
-
-
-def cancel_where(message):
-    stage = CANCELLED_AT_STAGE.search(message)
-    if stage:
-        return "stage", stage.group("stage"), stage
-    frame = CANCELLED_AT_FRAME.search(message)
-    if frame:
-        return "frame", int(frame.group("frame")), frame
-    return "", None, None
-
-
-def cancel_reading(proc, index, target, before_state):
-    step = step_of(proc, index)
-    where, named, match = cancel_where(step["message"])
-    return {
-        "op": step["op"],
-        "ok": step["ok"],
-        "status": step["status"],
-        "message": step["message"],
-        "state": step["state_fields"],
-        "before": before_state,
-        "progress": progress_of(proc, index),
-        "target": target,
-        "target_exists": os.path.isfile(absolute(target)),
-        "target_sha": sha256_of(target) if os.path.isfile(absolute(target)) else "",
-        "strays": part_files(target),
-        "where": where,
-        "named": named,
-        "frame": int(match.group("frame")) if match else None,
-        "total": int(match.group("total")) if match else None,
-        "stage": match.group("stage") if where == "stage" else None,
-        "stage_step": int(match.group("step")) if where == "stage" else None,
-        "stage_steps": int(match.group("steps")) if where == "stage" else None,
-    }
-
-
-def cancel_verdict(reading, target_sha_before, target_existed):
+def cancelled_reading_problems(reading):
+    """一条读数是不是"取消落在某个帧边界上、什么都没装"的那一份（空列表 = 是）。"""
+    if reading is None:
+        return ["there is no reading of this export at all"]
     problems = []
-    prog = reading["progress"]
-    if prog is None:
-        problems.append("there is no [PROGRESS] line for this export: without progress there is no boundary to cancel on")
-        return {"ok": False, "why": "; ".join(problems)}
-    frames = int(prog["frames"])
-    frame_last = int(prog["frame_last"])
-    frame_total = int(prog["frame_total"])
+    if reading["started"] != "1":
+        problems.append("the reading does not say an export was started")
+    if reading["finished"] != "1":
+        problems.append("the reading is not finished, so the cancel has no verdict")
+    if reading["cancelled"] != "1":
+        problems.append("the reading does not say the export was cancelled")
     if reading["ok"] != "0":
-        problems.append("ok=%s: a cancelled export must not report success (this is the world where the cancel is not"
-                        " offered, or where it only suppresses the install at the very end)" % reading["ok"])
-    if reading["status"] != "cancelled":
-        problems.append("status=%r (expected 'cancelled')" % reading["status"])
-    if CANCEL_RUN_OUTCOME not in reading["message"]:
-        problems.append("the outcome does not name the cancel (%r is missing): %s"
-                        % (CANCEL_RUN_OUTCOME, reading["message"][:300]))
-    if NOTHING_INSTALLED_OUTCOME not in reading["message"]:
-        problems.append("the outcome does not say that nothing was installed (%r is missing): %s"
-                        % (NOTHING_INSTALLED_OUTCOME, reading["message"][:300]))
-    if not frames:
-        problems.append("not one progress event reached the front end: the cancel did not land on a boundary")
-    landed = reading["target_exists"] and (not target_existed or reading["target_sha"] != target_sha_before)
-    discarded = (not landed) and not reading["strays"] and DISCARDED_OUTCOME in reading["message"]
-    if not discarded:
-        problems.append("the operator call's result was NOT discarded: it reached the target path (target exists=%s"
-                        " sha=%s, the file that was there before=%s), or half a product was left next to it (%s), or the"
-                        " outcome never says that the in-flight call's product was thrown away (%r is missing) - a cancel"
-                        " has to throw the bake's result away, not install it"
-                        % (reading["target_exists"], (reading["target_sha"] or "-")[:16],
-                           target_sha_before[:16] if target_existed else "-", reading["strays"], DISCARDED_OUTCOME))
-    if reading["where"] == "":
-        problems.append("the outcome does not say where the cancel landed (neither the frame of the frame bake nor the"
-                        " stage of the segment it landed in is named): %s" % reading["message"][:300])
-    elif reading["where"] == "stage":
-        if frame_last != frame_total:
-            problems.append("the outcome says the cancel landed inside the %r stage, but the frame bake had only reached"
-                            " frame %d of %d: that segment starts after the frame bake"
-                            % (reading["stage"], frame_last, frame_total))
-        if reading["stage"] != prog["stage"]:
-            problems.append("the stage named in the outcome (%r) is not the stage the front end really saw last (%r)"
-                            % (reading["stage"], prog["stage"]))
-    elif reading["named"] != frames:
-        problems.append("the frame named in the outcome (%s) is not the number of progress events really delivered (%d)"
-                        % (reading["named"], frames))
-    if target_existed:
-        if not reading["target_exists"]:
-            problems.append("the file that was already there is GONE: %s" % reading["target"])
-        elif reading["target_sha"] != target_sha_before:
-            problems.append("the file that was already there changed (%s -> %s): the cancelled export wrote to it"
-                            % (target_sha_before[:16], reading["target_sha"][:16]))
-    elif reading["target_exists"]:
-        problems.append("the cancelled export left a product behind: %s" % reading["target"])
-    if reading["strays"]:
-        problems.append("half products were left next to the target: %s" % reading["strays"])
-    if (reading["state"].get("undo_depth") != reading["before"].get("undo_depth")
-            or reading["state"].get("undo_cursor") != reading["before"].get("undo_cursor")):
-        problems.append("the undo stack moved (depth %s->%s cursor %s->%s): a cancelled export must not leave a half undo point"
-                        % (reading["before"].get("undo_depth"), reading["state"].get("undo_depth"),
-                           reading["before"].get("undo_cursor"), reading["state"].get("undo_cursor")))
-    return {"ok": not problems, "why": "; ".join(problems)}
+        problems.append("a cancelled export reported success (ok=%s)" % reading["ok"])
+    if int(reading["frame_last"]) >= int(reading["frame_total"]):
+        problems.append("the cancel landed only after every frame (%s of %s)"
+                        % (reading["frame_last"], reading["frame_total"]))
+    for needle in (CANCEL_RUN_OUTCOME, NOTHING_INSTALLED_OUTCOME, DISCARDED_OUTCOME):
+        if needle not in reading["problem"]:
+            problems.append("the verdict does not carry %r: %s" % (needle, reading["problem"][:300]))
+    if not re.search(r"CANCELLED (before frame 1|at frame \d+ of \d+)", reading["problem"]):
+        problems.append("the verdict does not say where the cancel landed: %s" % reading["problem"][:300])
+    return problems
 
 
-class ProgressIsRealTest(unittest.TestCase):
+class TheExportIsAJobTest(unittest.TestCase):
+    """发起那一次只答"已开始"，产物与它的账在读数里；进度条由读数写，一样跟着走。"""
 
     @classmethod
     def setUpClass(cls):
-        cls.on = work("fixture/progress-on.vmd")
-        cls.off = work("fixture/progress-off.vmd")
-        cls.proc = run_probe(*the_fixtures_opened(), one_call("export_baked_vmd", path=cls.on))
-        cls.proc_off = run_probe(*the_fixtures_opened(), one_call("export_baked_vmd", path=cls.off),
-                                 env={"MMDM_EXPORT_PROGRESS": "off"})
+        cls.model = gt.require_miku()
+        cls.motion = gt.require_lamb()
+        cls.product = work("one/gui-product.vmd")
+        os.makedirs(os.path.dirname(absolute(cls.product)), exist_ok=True)
+        cls.source_sha = {cls.model: sha256_of(cls.model), cls.motion: sha256_of(cls.motion)}
+        cls.proc = run_probe(*the_real_opened(cls.model, cls.motion), one_call("export_baked_vmd", path=cls.product))
+        cls.blob = text_of(cls.proc)
         cls.note = ("  the one window call: mmdm_gui.exe python --profile none --script"
                     " new_project / add_model(path=%s) / open_motion(path=%s) / export_baked_vmd(path=%s)"
-                    % (FIXTURE_MODEL, FIXTURE_MOTION, cls.on))
+                    % (cls.model, cls.motion, cls.product))
 
     def test_the_probe_is_green(self):
-        self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
-        self.assertNotIn("[FAIL]", text_of(self.proc))
+        self.assertEqual(self.proc.returncode, 0, self.blob[-4000:])
+        self.assertNotIn("[FAIL]", self.blob)
 
-    def test_the_product_is_accounted_for_and_the_sources_are_untouched(self):
-        from test_63_export_baked_vmd import assert_exported_product
-        step = assert_exported_product(
-            self, self.proc, self.on,
-            source_sha={FIXTURE_MODEL: sha256_of(FIXTURE_MODEL),
-                        FIXTURE_MOTION: sha256_of(FIXTURE_MOTION)},
-            note=self.note)
-        print("[T68] fixture: the product %s bytes sha256=%s"
-              % (re.search(r"the product (\d+) bytes", step["message"]).group(1),
-                 sha256_of(self.on)))
+    def test_the_call_answered_and_the_reading_carries_the_product(self):
+        step = steps_named(self.proc, "export_baked_vmd")[-1]
+        self.assertEqual(step["ok"], "1", "the export call must report ok=1 (it answered as soon as the bake"
+                                         " began): %s" % step["raw"])
+        self.assertEqual(step["status"], "ok", step["raw"])
+        self.assertIn("STARTED", step["message"],
+                      "the answer of the call does not say that the bake was started and that it does not wait: %s"
+                      % step["raw"])
+        self.assertIn("CANCELLED", step["message"].upper(), step["raw"])
+        reading = reading_of(self.proc, kind="EXPORT")
+        self.assertIsNotNone(reading, "the probe printed no [EXPORT] line: %s" % self.blob[-4000:])
+        self.assertEqual(reading["finished"], "1", reading)
+        self.assertEqual(reading["ok"], "1", reading)
+        self.assertEqual(reading["cancelled"], "0", reading)
+        self.assertEqual(os.path.normcase(reading["product"]), os.path.normcase(absolute(self.product)),
+                         "the reading names another product than the one this call named: %s" % reading)
+        size, sha = os.path.getsize(absolute(self.product)), sha256_of(self.product)
+        self.assertGreater(size, 0, "the product has 0 bytes: %s" % self.product)
+        self.assertEqual(int(reading["product_bytes"]), size,
+                         "the reading reports %s bytes, on disk there are %d: %s"
+                         % (reading["product_bytes"], size, reading))
+        self.assertEqual(reading["product_sha256"], sha,
+                         "the reading reports sha256=%s, the bytes on that path are sha256=%s"
+                         % (reading["product_sha256"], sha))
+        for relative, digest in self.source_sha.items():
+            self.assertEqual(sha256_of(relative), digest,
+                             "the export changed the source file: %s" % relative)
+        print("[T68] the reading: %s %s bytes sha256=%s (frames %s..%s of %s, stage %s %s/%s)"
+              % (reading["product"], reading["product_bytes"], reading["product_sha256"][:16],
+                 reading["frame_first"], reading["frame_last"], reading["frame_total"],
+                 reading["stage"], reading["stage_step"], reading["stage_steps"]))
 
-    def test_the_progress_is_the_real_frame_sequence(self):
-        prog = assert_frame_progress(self, self.proc, note=self.note)
-        self.assertEqual(prog["seq"], ",".join(str(k) for k in range(1, FIXTURE_END + 2)),
-                         "the **whole sequence** of the fixture 41 frames is not 1..41 (the probe prints them all when the count is <= 64): %s" % prog)
-        print("[T68] fixture: %s frame progress events (1..%s, per-frame +1=%s, monotone=%s); %s stage events (last %s)"
-              % (prog["frames"], prog["frame_last"], prog["per_frame"], prog["monotone"],
-                 prog["stages"], prog["stage"]))
+    def test_the_reading_is_the_real_frame_sequence(self):
+        reading = reading_of(self.proc, kind="EXPORT")
+        start, end = live_range(steps_named(self.proc, "export_baked_vmd")[-1])
+        assert_the_frame_reading(self, reading, end - start + 1, note=self.note)
+        assert_the_samples_do_not_go_backwards(self, reading)
+        print("[T68] the reading counts %s frames (+1=%s, monotone=%s), %s stage event(s) (last %s); the wait"
+              " sampled %s of them: %s"
+              % (reading["frames"], reading["per_frame"], reading["monotone"], reading["stages"], reading["stage"],
+                 reading["polls"], reading["frame_samples"]))
 
-    def test_the_widget_really_followed_the_progress(self):
-        prog = assert_the_widget_followed(self, self.proc, note=self.note)
-        print("[T68] fixture: widget %s/%s (range %s..%s, ahead=%s behind=%s, text %r)"
-              % (prog["widget_value"], prog["widget_max"], prog["widget_low"], prog["widget_high"],
-                 prog["widget_ahead_max"], prog["widget_behind_max"], prog["widget_during_text"]))
-
-    def test_the_cancel_decision_is_written_on_the_interface_and_in_the_outcome(self):
-        step = step_of(self.proc)
-        assert_cancel_is_written(self, step, progress_of(self.proc), note=self.note)
+    def test_the_progress_cell_follows_the_reading(self):
+        reading = reading_of(self.proc, kind="EXPORT")
+        assert_the_progress_cell_followed(self, reading, note=self.note)
+        assert_the_cancel_is_offered(self, reading, note=self.note)
         assert_the_cancel_control_is_the_catalog_row(self, self.proc, note=self.note)
-        print("[T68] cancel: the outcome says %r, the progress cell says %r, the control says %r"
-              % (CANCEL_OUTCOME, catalog_text(CANCEL_KEY), catalog_text(CANCEL_BUTTON_KEY)))
+        print("[T68] the progress cell: %s/%s (range %s..%s, ahead=%s behind=%s), it said %r"
+              % (reading["widget_value"], reading["widget_max"], reading["widget_low"], reading["widget_high"],
+                 reading["widget_ahead_max"], reading["widget_behind_max"], reading["widget_during_text"]))
 
 
-
-class LongRealBakeStaysResponsiveTest(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        cls.model = os.path.relpath(gt.require_miku(), ROOT).replace(os.sep, "/")
-        cls.motion = os.path.relpath(gt.require_lamb(), ROOT).replace(os.sep, "/")
-        cls.product = work("real/real-export.vmd")
-        cls.proc = run_probe(*door(cls.model, cls.motion),
-                             one_call("export_baked_vmd", path=cls.product))
-
-class FailurePathsKeepTheProgressClosedTest(unittest.TestCase):
+class TheCallDoesNotWaitTest(unittest.TestCase):
+    """调用回来时飞行还在跑（真资产一整段）：第二次发起按名拒绝；取消落在帧边界上、什么都不装；
+    被取消那次烘焙走到自己的尽头之后，同一份会话再导出的字节与从没取消过的一样。"""
 
     @classmethod
     def setUpClass(cls):
-        cls.proc, cls.paths, _kept_sha = cancel_window_run()
-        cls.progress_on_product = work("cancel/progress-on.vmd")
-        run_probe(*the_fixtures_opened(), one_call("export_baked_vmd", path=cls.progress_on_product))
-        cls.throwing_product = work("cancel/throwing-callback.vmd")
-        cls.throwing = run_probe(*the_fixtures_opened(),
-                                 one_call("export_baked_vmd", path=cls.throwing_product),
-                                 env={"MMDM_EXPORT_PROGRESS": "throw"})
-
-    def test_a_throwing_progress_callback_does_not_freeze_the_window(self):
-        proc = self.throwing
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0,
-                         "after the callback threw this export did not run through (is the window stuck?):\n%s" % blob[-4000:])
-        step = step_of(proc)
-        self.assertEqual(step["ok"], "1", step["raw"])
-        self.assertEqual(sha256_of(self.throwing_product), sha256_of(self.progress_on_product),
-                         "the callback throwing changed the product (so the exception went through the bake):\n%s" % step["raw"])
-        prog = progress_of(proc)
-        self.assertEqual(prog["feedback_thrown"], "1", "the injected exception was not really thrown: %s" % prog)
-        self.assertGreaterEqual(int(prog["session_callback_errors"]), 1,
-                                "the exception thrown by the callback was not caught and named: %s" % prog)
-        self.assertIn("NAMED", step["message"], step["raw"])
-        self.assertNotIn("[FAIL]", blob, blob[-4000:])
-        print("[T68] throwing callback: caught and named (%s), the export ran through anyway, product %s == %s"
-              % (prog["session_callback_error"][:40], sha256_of(self.throwing_product)[:16],
-                 sha256_of(self.progress_on_product)[:16]))
-
-
-class CancelStopsTheExportTest(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        cls.proc, cls.paths, cls.kept_sha = cancel_window_run()
+        cls.model = gt.require_miku()
+        cls.motion = gt.require_lamb()
+        cls.paths = {"kept": work("cancel/kept.vmd"), "again": work("cancel/again.vmd"),
+                     "after": work("cancel/after.vmd")}
+        os.makedirs(os.path.dirname(absolute(cls.paths["kept"])), exist_ok=True)
+        with open(absolute(cls.paths["kept"]), "wb") as handle:
+            handle.write(SENTINEL_BYTES)
+        cls.kept_sha = sha256_of(cls.paths["kept"])
+        cls.proc = run_a_script(the_cancel_script(cls.model, cls.motion, cls.paths))
+        cls.blob = text_of(cls.proc)
         cls.never_cancelled = work("cancel/never-cancelled.vmd")
-        run_probe(*the_fixtures_opened(), one_call("export_baked_vmd", path=cls.never_cancelled))
-        cls.note = ("  the same one window call: mmdm_gui.exe python --profile none --script"
-                    " export_baked_vmd(path=%s) ... export_baked_vmd(path=%s) (op %d, the target that was already"
-                    " there) export_baked_vmd(path=%s)   (with $%s=%d)"
-                    % (cls.paths["no_session"], cls.paths["kept"], CANCELLED_STEP, cls.paths["after"],
-                       CANCEL_ENV, CANCEL_AT))
+        run_probe(*the_real_opened(cls.model, cls.motion), one_call("export_baked_vmd", path=cls.never_cancelled))
+        cls.note = ("  the same one window call: export_baked_vmd(path=%s) then export_baked_vmd(path=%s)"
+                    " (refused: ALREADY RUNNING), cancel_export, one export_progress sample, a wait bounded by the"
+                    " reading itself until it says finished, one more sample, then export_baked_vmd(path=%s)"
+                    % (cls.paths["kept"], cls.paths["again"], cls.paths["after"]))
 
-    def test_the_progress_stopped_at_the_boundary_the_cancel_landed_on(self):
-        prog = progress_of(self.proc, CANCELLED_STEP)
-        self.assertEqual(prog["per_frame"], "1", prog)
-        self.assertEqual(prog["monotone"], "1", prog)
-        self.assertGreaterEqual(int(prog["frames"]), CANCEL_AT,
-                                "the cancel was pressed after %d progress events but only %s were delivered: %s"
-                                % (CANCEL_AT, prog["frames"], prog))
-        self.assertLess(int(prog["frames"]), int(prog["frame_total"]),
-                        "the cancel was pressed after event %d of a %s-event run, yet every frame was delivered"
-                        " (%s of %s): the cancel changed nothing until the very end: %s"
-                        % (CANCEL_AT, prog["frame_total"], prog["frames"], prog["frame_total"], prog))
-        self.assertEqual(int(prog["session_frames"]), int(prog["frames"]), prog)
-        self.assertEqual(int(prog["session_last"]), int(prog["frame_last"]), prog)
-        self.assertGreater(int(prog["session_pumps"]), 0, prog)
-        self.assertEqual(prog["widget_seen"], "1",
-                         "the progress cell was never written to during the cancelled export: %s" % prog)
-        self.assertIn(catalog_text(CANCEL_KEY), prog["widget_during_text"],
-                      "the progress cell did not offer the cancel while the export was running: %r" % prog["widget_during_text"])
-        print("[T68] cancel: the progress stopped at %s/%s (delivered %s events, last at %s ms, this op took %s ms)"
-              % (prog["frame_last"], prog["frame_total"], prog["frames"], prog["last_event_ms"], prog["op_ms"]))
+    def test_a_second_export_while_the_first_runs_is_refused_by_name(self):
+        first = steps_named(self.proc, "export_baked_vmd")[0]
+        second = steps_named(self.proc, "export_baked_vmd")[1]
+        self.assertEqual(first["ok"], "1", first["raw"])
+        self.assertEqual(second["ok"], "0",
+                         "the second export ran although the first one had not finished: the first call had"
+                         " waited for the flight, and that is exactly what this ticket removes: %s" % second["raw"])
+        self.assertEqual(second["status"], "refused", second["raw"])
+        self.assertIn(ALREADY_RUNNING_OUTCOME, second["message"],
+                      "the refusal does not name the state it is about: %s" % second["raw"])
+        print("[T68] the call answered while the flight ran; a second export was refused: %s"
+              % second["message"][:200])
 
-    def test_the_file_that_was_already_there_is_untouched_and_nothing_half_written_remains(self):
+    def test_the_cancel_settles_as_a_cancelled_reading(self):
+        cancel = steps_named(self.proc, "cancel_export")[-1]
+        self.assertEqual(cancel["ok"], "1", "the cancel was not accepted while the export was running: %s"
+                         % cancel["raw"])
+        sampled = steps_named(self.proc, "export_progress")
+        first = reading_of(self.proc, int(sampled[0]["index"]))
+        self.assertEqual(first["started"], "1", first)
+        self.assertEqual(first["finished"], "0",
+                         "the reading said the export had finished right after the cancel although its bake was"
+                         " still running: the job's end and the bake's end are not the same event: %s" % first)
+        reading = reading_of(self.proc, int(sampled[-1]["index"]))
+        problems = cancelled_reading_problems(reading)
+        self.assertEqual(problems, [], "; ".join(problems))
+        print("[T68] the cancel settled: %s" % reading["problem"][:260])
+
+    def test_the_cancelled_run_settled_and_deleted_its_temporary_directory(self):
+        settled = reading_of(self.proc, kind="EXPORT")
+        self.assertIsNotNone(settled, "the probe printed no [EXPORT] line: %s" % self.blob[-2000:])
+        first = steps_named(self.proc, "export_baked_vmd")[0]
+        scratch = reading_of(self.proc, int(first["index"]))["scratch"]
+        self.assertNotEqual(scratch, "-", "the reading names no temporary directory when the export starts")
+        self.assertFalse(os.path.exists(scratch),
+                         "the cancelled export left its temporary directory behind: %s" % scratch)
         self.assertEqual(sha256_of(self.paths["kept"]), self.kept_sha,
                          "the cancelled export wrote to the file that was already there: %s" % self.paths["kept"])
         self.assertEqual(part_files(self.paths["kept"]), [],
                          "half a product was left next to the target: %s" % part_files(self.paths["kept"]))
-        for name in ("no_session", "no_motion", "missing"):
-            self.assertFalse(os.path.exists(absolute(self.paths[name])),
-                             "the refused export left a product behind: %s" % self.paths[name])
-        print("[T68] cancel: %s still holds its %d bytes (sha256=%s), no .part file anywhere in that directory"
-              % (self.paths["kept"], len(SENTINEL_BYTES), self.kept_sha[:16]))
+        self.assertFalse(os.path.exists(absolute(self.paths["again"])),
+                         "the refused export left a product behind: %s" % self.paths["again"])
+        print("[T68] the temporary directory of the cancelled export is gone: %s; the target still holds its %d"
+              " bytes (sha256=%s)" % (scratch, len(SENTINEL_BYTES), self.kept_sha[:16]))
 
     def test_exporting_again_in_the_same_session_gives_the_never_cancelled_bytes(self):
-        step = step_of(self.proc, AFTER_CANCEL_STEP)
-        self.assertEqual(step["ok"], "1", "the export after the cancel was not green: %s" % step["raw"])
-        self.assertNotIn("ALREADY RUNNING", step["message"],
-                         "the session was still blocked by the cancelled export: %s" % step["raw"])
-        never_cancelled_sha = sha256_of(self.never_cancelled)
-        self.assertEqual(sha256_of(self.paths["after"]), never_cancelled_sha,
-                         "the export after the cancel is not byte-for-byte the never-cancelled product"
-                         " (the same fixtures, exported without a cancel in between):\n  after %s\n  never %s"
-                         % (sha256_of(self.paths["after"]), never_cancelled_sha))
-        prog = assert_frame_progress(self, self.proc, note=self.note)
-        assert_cancel_is_written(self, step, prog, note=self.note)
-        print("[T68] after the cancel the same session exports again: %s bytes sha256=%s == %s (the whole range "
-              "1..%s in %s progress events)" % (os.path.getsize(absolute(self.paths["after"])),
-                                                sha256_of(self.paths["after"])[:16],
-                                                sha256_of(self.never_cancelled)[:16],
-                                                prog["frame_last"], prog["frames"]))
+        after = steps_named(self.proc, "export_baked_vmd")[-1]
+        self.assertEqual(after["ok"], "1", "the export after the cancel was not green: %s" % after["raw"])
+        self.assertNotIn(ALREADY_RUNNING_OUTCOME, after["message"],
+                         "the session was still blocked by the cancelled export: %s" % after["raw"])
+        self.assertEqual(sha256_of(self.paths["after"]), sha256_of(self.never_cancelled),
+                         "the export after the cancel is not byte-for-byte the never-cancelled product:\n  after %s\n"
+                         "  never %s" % (sha256_of(self.paths["after"]), sha256_of(self.never_cancelled)))
+        reading = reading_of(self.proc, kind="EXPORT")
+        self.assertEqual(os.path.normcase(reading["product"]), os.path.normcase(absolute(self.paths["after"])),
+                         "the settled reading is not about the export that ran after the cancel: %s" % reading)
+        print("[T68] after the cancel the same session exported again: %s bytes sha256=%s"
+              % (os.path.getsize(absolute(self.paths["after"])), sha256_of(self.paths["after"])[:16]))
 
 
-class CancelLandsInTheTailSegmentTest(unittest.TestCase):
+class TheCancelControlStopsARealBakeTest(unittest.TestCase):
+    """真窗口那一格取消控件按下去：工作线程在下一个帧边界上停，盘上不留半个产物，读数说它落在哪。"""
 
     @classmethod
     def setUpClass(cls):
         cls.model = os.path.relpath(gt.require_miku(), ROOT).replace(os.sep, "/")
         cls.motion = os.path.relpath(gt.require_lamb(), ROOT).replace(os.sep, "/")
-        cls.product = work("real/tail-cancel.vmd")
-        cls.proc = run_probe(*door(cls.model, cls.motion),
-                             one_call("export_baked_vmd", path=cls.product),
-                             env={CANCEL_ENV: str(TAIL_CANCEL_AFTER)})
-        cls.reading = cancel_reading(cls.proc, None, cls.product, step_of(cls.proc, 2)["state_fields"])
+        cls.product = work("real/cancel-control.vmd")
+        cls.proc = run_probe(*door(cls.model, cls.motion), one_call("export_baked_vmd", path=cls.product),
+                             env={CANCEL_ENV: str(CANCEL_AT)})
+        cls.blob = text_of(cls.proc)
+        cls.reading = reading_of(cls.proc, kind="EXPORT")
+
+    def test_the_window_cancel_control_stopped_the_flight(self):
+        self.assertEqual(self.proc.returncode, 0, self.blob[-4000:])
+        reading = self.reading
+        self.assertIsNotNone(reading, "the probe printed no [EXPORT] line: %s" % self.blob[-4000:])
+        self.assertEqual(reading["started"], "1", reading)
+        self.assertEqual(reading["finished"], "1", reading)
+        problems = cancelled_reading_problems(reading)
+        self.assertEqual(problems, [], "the cancel control next to the progress cell did not stop this bake"
+                                       " (%s was set to %d): %s\n%s"
+                         % (CANCEL_ENV, CANCEL_AT, "; ".join(problems), self.blob[-3000:]))
+        print("[T68] the real bake (%s frames) was stopped by the window's own cancel control: %s"
+              % (reading["frame_total"], reading["problem"][:240]))
+
+    def test_the_product_was_never_installed(self):
+        self.assertFalse(os.path.exists(absolute(self.product)),
+                         "the cancelled export left a product behind: %s" % self.product)
+        self.assertEqual(part_files(self.product), [], "half a product was left next to the target")
+        scratch = self.reading["scratch"]
+        self.assertNotEqual(scratch, "-", "the reading names no temporary directory: %s" % self.reading)
+        self.assertFalse(os.path.exists(scratch),
+                         "the cancelled export left its temporary directory behind: %s" % scratch)
+        print("[T68] nothing on %s, no .part file, and %s is gone" % (self.product, scratch))
+
+    def test_the_progress_cell_was_lit_and_said_it_could_be_cancelled(self):
+        assert_the_cancel_is_offered(self, self.reading)
+        self.assertEqual(self.reading["widget_seen"], "1",
+                         "the progress cell was never written to during the cancelled bake: %s" % self.reading)
+        print("[T68] the cell said %r while the bake was being stopped" % self.reading["widget_during_text"])
+
 
 class TheCriterionGoesRedForFakeCancelsTest(unittest.TestCase):
+    """反证：同一个判决套在一次正常跑完的导出上是红的（它没有取消，产物真的落地了）。"""
 
     @classmethod
     def setUpClass(cls):
-        cls.proc, cls.paths, cls.kept_sha = cancel_window_run()
+        cls.product = work("counter-proof/complete.vmd")
+        cls.proc = run_probe(*the_fixtures_opened(), one_call("export_baked_vmd", path=cls.product))
+        cls.reading = reading_of(cls.proc, kind="EXPORT")
 
-    def test_without_a_cancel_the_same_criterion_goes_red(self):
-        reading = cancel_reading(self.proc, AFTER_CANCEL_STEP, self.paths["after"],
-                                 step_of(self.proc, AFTER_CANCEL_STEP - 1)["state_fields"])
-        verdict = cancel_verdict(reading, "", False)
-        self.assertFalse(verdict["ok"],
-                         "a completed export (the product really landed) passed the cancel criterion: %s" % verdict["why"])
-        self.assertIn("ok=1", verdict["why"], verdict["why"])
-        print("[T68] counter-proof 1 (the cancel is not offered at all): %s" % verdict["why"])
+    def test_a_completed_export_is_not_a_cancelled_one(self):
+        self.assertTrue(os.path.isfile(absolute(self.product)), "the completed export installed nothing")
+        problems = cancelled_reading_problems(self.reading)
+        self.assertTrue(problems, "a completed export (the product really landed) passed the cancel verdict: %s"
+                        % self.reading)
+        print("[T68] counter-proof: the completed export is not a cancelled one -- %s" % "; ".join(problems))
 
 
 if __name__ == "__main__":

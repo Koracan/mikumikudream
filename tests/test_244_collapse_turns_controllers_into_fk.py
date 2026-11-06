@@ -29,7 +29,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import hashing  # noqa: E402
-from control_port_support import run_code  # noqa: E402
+from control_port_support import run_code, wait_for_the_export  # noqa: E402
 import tmp_root  # noqa: E402
 from door_support import door  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
@@ -138,6 +138,7 @@ def save_project(port, name):
 def export(port, name):
     path = work(name)
     ran(ask(port, "export_baked_vmd", path=path), "export_baked_vmd %s" % name)
+    wait_for_the_export(port)
     if not os.path.isfile(path):
         raise AssertionError("export_baked_vmd said ok and wrote no file at %r" % path)
     return path

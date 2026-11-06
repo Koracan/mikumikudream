@@ -67,8 +67,6 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-constexpr int kExportPumpMillis = 5;
-
 struct TheKeyIsBeingDelivered {
     explicit TheKeyIsBeingDelivered(bool &the_flag) : flag(the_flag) { flag = true; }
     ~TheKeyIsBeingDelivered() { flag = false; }
@@ -77,15 +75,17 @@ struct TheKeyIsBeingDelivered {
     bool &flag;
 };
 
-QString export_stage_label(const mmdm::session::AppExportProgress &event) {
+QString export_stage_label(const session::AppExportProgressReport &reading) {
     QString label;
-    if (event.stage == "finalize") {
+    if (reading.stage == "finalize") {
         label = i18n::tr("export.stage.finalize");
     } else {
-        label = QString::fromUtf8(event.stage.c_str());
+        label = QString::fromUtf8(reading.stage.c_str());
     }
-    if (event.steps > 0) {
-        label += i18n::tr("export.stage.round").arg(event.step).arg(event.steps);
+    if (reading.stage_steps > 0) {
+        label += i18n::tr("export.stage.round")
+                     .arg(static_cast<qlonglong>(reading.stage_step))
+                     .arg(static_cast<qlonglong>(reading.stage_steps));
     }
     return label;
 }
@@ -475,20 +475,11 @@ MainWindow::MainWindow(QWidget *parent)
         }
     }
     {
-        const char *env = mmdm::environment("MMDM_EXPORT_PROGRESS");
-        export_progress_mode_ = (env == nullptr || *env == '\0') ? std::string("on") : std::string(env);
-        host_.session().set_export_progress_callback(
-            [this](const session::AppExportProgress &event) { this->on_export_progress(event); });
-        export_feedback_.wired = true;
-        export_feedback_.mode = export_progress_mode_;
+        progress_timer_ = new QTimer(this);
+        progress_timer_->setObjectName(QString::fromUtf8("mmdm_progress_timer"));
+        progress_timer_->setInterval(kTheProgressPollMillis);
+        QObject::connect(progress_timer_, &QTimer::timeout, this, [this]() { this->write_the_progress_cell(); });
     }
-    host_.session().set_event_loop_pump([]() {
-        // processEvents(AllEvents, 5ms) 不保证等满（无事件时提前返回）。
-
-        QEventLoop loop;
-        QTimer::singleShot(kExportPumpMillis, &loop, &QEventLoop::quit);
-        loop.exec();
-    });
 
     session::AppOutcome opened_with_no_session;
     apply_outcome(opened_with_no_session);
@@ -1132,43 +1123,51 @@ QString MainWindow::help_panel_text() const {
     return edit != nullptr ? edit->toPlainText() : QString();
 }
 
-void MainWindow::on_export_progress(const session::AppExportProgress &event) {
-    ++export_feedback_.callbacks;
-    if (export_progress_mode_ == "throw" && export_feedback_.callbacks == 5) {
-        ++export_feedback_.thrown;
-        throw std::runtime_error(
-            "the progress callback deliberately threw ($MMDM_EXPORT_PROGRESS=throw): on the 5th progress event");
-    }
+void MainWindow::write_the_progress_cell() {
+    const session::AppExportProgressReport reading = host_.session().export_progress();
+    if (!reading.started)
+        return;
+    const long long total = reading.frame_total > 0 ? reading.frame_total : 1;
+    ++export_feedback_.polls;
     if (progress_ != nullptr) {
-        if (event.frame_kind) {
-            const long long stride = event.total > 100 ? event.total / 100 : 1;
-            const bool draw = event.done <= 1 || event.done >= event.total ||
-                              event.done - export_feedback_.last_frame_drawn >= stride;
+        if (!reading.finished) {
+            const long long stride = total > 100 ? total / 100 : 1;
+            const bool draw = reading.frame_done <= 1 || reading.frame_done >= total ||
+                              reading.frame_done - export_feedback_.last_frame_drawn >= stride;
             if (draw) {
                 ++export_feedback_.widget_writes;
-                export_feedback_.last_frame_drawn = event.done;
-                progress_->setRange(0, event.total > 0 ? static_cast<int>(event.total) : 1);
-                progress_->setValue(static_cast<int>(event.done));
+                export_feedback_.last_frame_drawn = reading.frame_done;
+                progress_->setRange(0, static_cast<int>(total));
+                progress_->setValue(static_cast<int>(reading.frame_done));
                 progress_->setFormat(i18n::tr("export.progress.format").arg(i18n::tr("export.progress.cancel")));
             }
             progress_->setVisible(true);
+            if (progress_cancel_ != nullptr)
+                progress_cancel_->setVisible(true);
         } else {
             ++export_feedback_.widget_writes;
+            export_feedback_.last_frame_drawn = reading.frame_done;
+            progress_->setRange(0, static_cast<int>(total));
+            progress_->setValue(static_cast<int>(reading.frame_done));
             progress_->setFormat(i18n::tr("export.progress.format_done")
-                                     .arg(progress_->value())
-                                     .arg(progress_->maximum())
-                                     .arg(export_stage_label(event))
+                                     .arg(static_cast<qlonglong>(reading.frame_done))
+                                     .arg(static_cast<qlonglong>(total))
+                                     .arg(export_stage_label(reading))
                                      .arg(i18n::tr("export.progress.cancel")));
-            progress_->setVisible(true);
+            progress_->setVisible(false);
+            if (progress_cancel_ != nullptr)
+                progress_cancel_->setVisible(false);
+            if (progress_timer_ != nullptr && progress_timer_->isActive())
+                progress_timer_->stop();
         }
     }
-    if (progress_cancel_ != nullptr)
-        progress_cancel_->setVisible(true);
-    if (cancel_after_events_ > 0 && export_feedback_.callbacks == cancel_after_events_ && progress_cancel_ != nullptr) {
+    if (cancel_after_events_ > 0 && !cancel_injected_ &&
+        reading.frame_events + reading.stage_events >= cancel_after_events_ && progress_cancel_ != nullptr) {
+        cancel_injected_ = true;
         progress_cancel_->click();
     }
     if (export_progress_observer_)
-        export_progress_observer_(event);
+        export_progress_observer_(reading);
 }
 
 void MainWindow::set_control_port_text(const QString &text) {
@@ -1186,7 +1185,7 @@ QString MainWindow::statusbar_message() const {
     return bar != nullptr ? bar->currentMessage() : QString();
 }
 
-void MainWindow::set_export_progress_observer(std::function<void(const session::AppExportProgress &)> observer) {
+void MainWindow::set_export_progress_observer(std::function<void(const session::AppExportProgressReport &)> observer) {
     export_progress_observer_ = std::move(observer);
 }
 

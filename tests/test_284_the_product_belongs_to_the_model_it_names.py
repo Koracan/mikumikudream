@@ -32,7 +32,7 @@ import fixture_bytes as fb  # noqa: E402
 import hashing  # noqa: E402
 from door_support import door  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
-from control_port_support import run_code  # noqa: E402
+from control_port_support import run_code, wait_for_the_export  # noqa: E402
 
 import tmp_root  # noqa: E402
 
@@ -155,9 +155,11 @@ class TheProductBelongsToTheModelItNamesTest(unittest.TestCase):
                                  "position": cells.get("model_index")}
         cls.evidence = dict((identity, ask(cls.port, "evidence", model=identity)) for identity in cls.identities)
         cls.product_path = dict((identity, work("baked-%s.vmd" % identity.lstrip("#"))) for identity in cls.identities)
-        cls.exports = dict((identity, ask(cls.port, "export_baked_vmd", model=identity,
-                                          path=cls.product_path[identity]))
-                            for identity in cls.identities)
+        cls.exports = {}
+        for identity in cls.identities:
+            cls.exports[identity] = ask(cls.port, "export_baked_vmd", model=identity,
+                                        path=cls.product_path[identity])
+            wait_for_the_export(cls.port)
         cls.camera_path = work("scene-camera.vmd")
         cls.camera = ask(cls.port, "export_camera", path=cls.camera_path)
 
@@ -337,6 +339,8 @@ class NamingRefusesWhatItCannotResolveTest(unittest.TestCase):
         cls.unknown = ask(cls.port, "evidence", model="#99")
         cls.position_path = work("position.vmd")
         cls.position = ask(cls.port, "export_baked_vmd", model="0", path=cls.position_path)
+        if cls.position.get("ok"):
+            wait_for_the_export(cls.port)
         cls.no_model = ask(cls.port, "export_camera", path="")
 
     @classmethod

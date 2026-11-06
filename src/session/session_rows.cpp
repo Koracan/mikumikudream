@@ -674,6 +674,23 @@ OperatorResult run_switch_physics(ReadingContext &ticket, const Params &params, 
                       surface);
 }
 
+OperatorResult run_export_progress(ReadingContext &ticket, const Params &params, const std::string &surface) {
+    (void)params; // 这条读数没有参数：它答的是这一次导出的邮箱此刻那一份快照。
+    AppSession &session = the_session(ticket);
+    const AppExportProgressReport reading = session.export_progress();
+    OperatorResult result;
+    if (!reading.started) {
+        result.refuse("export_progress: refusing: no export has been started in this session, so there is no"
+                      " progress of one to read; nothing was read and nothing was written");
+        return result;
+    }
+    result.ok = true;
+    result.data_json = export_progress_json(surface, reading);
+    result.log.assign(1, log_line(LogLevel::Ok, std::string("export_progress: ") + export_progress_text(reading) +
+                                                    "; this is a reading: not one accounting line was written"));
+    return result;
+}
+
 OperatorResult run_cancel_export(ReadingContext &ticket, const Params &params, const std::string &surface) {
     AppSession &session = the_session(ticket);
     return the_answer(session, "cancel_export", SessionLibraryDoor::cancel_export(session), surface);
@@ -1047,6 +1064,7 @@ const SessionDeclImpl kSelectKeyRow{run_select_key, refusal_select_key};
 const SessionDeclImpl kDeleteKeyRow{run_delete_key, nothing_to_refuse};
 const SessionDeclImpl kStepFrameRow{run_step_frame, refusal_step_frame};
 const SessionDeclImpl kCancelExportRow{run_cancel_export, nothing_to_refuse};
+const SessionDeclImpl kExportProgressRow{run_export_progress, nothing_to_refuse};
 const SessionDeclImpl kDiscardCandidatePoseRow{run_discard_candidate_pose, nothing_to_refuse};
 
 }

@@ -74,7 +74,7 @@ NAMED_DIGEST = re.compile(r"^\[NAMED-DIGEST\] (?P<json>\{.*\})$")
 ACTION_LINE = re.compile(
     r"^\[OK\]\s+window action (?P<name>\S+) found=1 objectName=(?P<objectName>\S+) "
     r"menu=(?P<menu>\S+) command=(?P<command>\S+) ticket=(?P<ticket>\d+) label=(?P<label>.*)$")
-PARAMS = re.compile(r"\(arguments:(?P<params>.*?)\); it baked")
+PARAMS = re.compile(r"\(arguments:(?P<params>.*?)\); the motion")
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 def absolute(relative):

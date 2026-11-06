@@ -53,6 +53,7 @@ extern const SessionDeclImpl kSelectKeyRow;
 extern const SessionDeclImpl kDeleteKeyRow;
 extern const SessionDeclImpl kStepFrameRow;
 extern const SessionDeclImpl kCancelExportRow;
+extern const SessionDeclImpl kExportProgressRow;
 extern const SessionDeclImpl kDiscardCandidatePoseRow;
 
 }

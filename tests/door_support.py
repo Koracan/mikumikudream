@@ -13,7 +13,7 @@ _TOOLS = os.path.join(_ROOT, "tools")
 if _TOOLS not in sys.path:
     sys.path.insert(0, _TOOLS)
 
-from door import door, door_lines as door_script  # noqa: E402,F401
+from door import door, door_lines as door_script, wait_for_the_export  # noqa: E402,F401
 
 
 def door_calls(model, motion=None):

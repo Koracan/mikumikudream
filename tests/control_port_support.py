@@ -161,6 +161,28 @@ def wait_for_a_reading(ask, satisfied, attempts=400, what="a reading"):
                          % (what, attempts, reading))
 
 
+def wait_for_the_export(port, attempts=200000):
+    """One request that answers once the export's own reading says it has finished.
+
+    The product lands when that reading says so - a decidable event, not a duration; when it never says so
+    this raises and names the premise instead of hanging."""
+    code = ("import mmdm\n"
+            "result = {'finished': False, 'readings': 0, 'last': None}\n"
+            "for _ in range(%d):\n"
+            "    result['readings'] += 1\n"
+            "    result['last'] = mmdm.invoke_operator('export_progress')['data']\n"
+            "    if result['last'].get('finished'):\n"
+            "        result['finished'] = True\n"
+            "        break\n" % attempts)
+    answer = run_code(getattr(port, "port", port), code)
+    result = (answer or {}).get("result") or {}
+    if not result.get("finished"):
+        raise AssertionError("the export never said it had finished within %d readings of export_progress"
+                             " (the last one was %r): this run's premise did not hold"
+                             % (attempts, result.get("last")))
+    return result["last"]
+
+
 # 窗口环境是写下来的，不继承调用者的 shell：几何跟着界面语言走（中文 1280x800 / 英文 1345x800）
 
 # 界面语言钉在中文（两种里文案更短的那一种）：几何才等于请求的那一对

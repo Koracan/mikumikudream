@@ -45,7 +45,7 @@ import fixture_bytes as fb  # noqa: E402
 from test_13_gui_shell import text_of  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 from door_support import door  # noqa: E402
-from control_port_support import run_code  # noqa: E402
+from control_port_support import run_code, wait_for_the_export  # noqa: E402
 
 import tmp_root  # noqa: E402
 
@@ -439,6 +439,7 @@ class TheRowModelSaysWhetherThePictureChangesTest(unittest.TestCase):
             os.remove(exported)
         answer = self.ask("export_baked_vmd", path=exported)
         self.assertTrue(answer.get("ok"), "the export was refused: %r" % (answer.get("text"),))
+        wait_for_the_export(self.port)
         self.assertTrue(os.path.isfile(exported), "the export wrote no file")
         baked = fb.vmd(read_bytes(exported))["morph_keys"]
         got = {}

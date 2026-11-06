@@ -49,7 +49,7 @@ import tmp_root  # noqa: E402
 from door_support import door, door_script  # noqa: E402
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
-from control_port_support import run_code  # noqa: E402
+from control_port_support import run_code, wait_for_the_export  # noqa: E402
 
 
 def run_operator(port, name, params=None):
@@ -241,6 +241,7 @@ class AWindowlessSession(object):
         """这一份会话的动作此刻导出成哪几个字节：产品自己报的字节数与 sha256（导出那一行里的 materialised）。"""
         path = work(name + ".baked.vmd")
         answer = self.ran("export_baked_vmd", "exporting the session motion", path=path)
+        wait_for_the_export(self.port)
         text = answer.get("text") or ""
         size = MATERIALISED_BYTES.search(text)
         if size is None:

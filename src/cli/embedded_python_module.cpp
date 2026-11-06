@@ -440,9 +440,14 @@ PyObject *PyInit_mmdm() {
 
 namespace {
 
+//  一次解释器打断会让 json.loads 返回空：那是"这一跑被打断了"，不是"产品给出的文本不是 JSON"，不许被清掉。
+bool the_interpreter_was_interrupted() { return PyErr_ExceptionMatches(PyExc_KeyboardInterrupt); }
+
 PyObject *parse_one_json_object(const std::string &name, const std::string &text) {
     PyObject *json_module = PyImport_ImportModule("json");
     if (json_module == nullptr) {
+        if (the_interpreter_was_interrupted())
+            return nullptr;
         PyErr_Clear();
         PyErr_SetString(g_context_refused_error, not_one_json_object_refusal(name).c_str());
         return nullptr;
@@ -451,6 +456,8 @@ PyObject *parse_one_json_object(const std::string &name, const std::string &text
         PyObject_CallMethod(json_module, "loads", "s#", text.c_str(), static_cast<Py_ssize_t>(text.size()));
     Py_DECREF(json_module);
     if (parsed == nullptr) {
+        if (the_interpreter_was_interrupted())
+            return nullptr;
         PyErr_Clear();
         PyErr_SetString(g_context_refused_error, not_one_json_object_refusal(name).c_str());
         return nullptr;
