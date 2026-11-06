@@ -41,6 +41,11 @@ const char* shape_name(mmdm::AnswerShape shape) {
     case mmdm::AnswerShape::State: return "state";
     case mmdm::AnswerShape::RowModel: return "row_model";
     case mmdm::AnswerShape::Switches: return "switches";
+    case mmdm::AnswerShape::Handles: return "handles";
+    case mmdm::AnswerShape::Timeline: return "timeline";
+    case mmdm::AnswerShape::Properties: return "properties";
+    case mmdm::AnswerShape::Status: return "status";
+    case mmdm::AnswerShape::ExportProgress: return "export_progress";
     }
     return "unknown";
 }

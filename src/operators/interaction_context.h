@@ -201,7 +201,6 @@ struct DigestSources {
 
 struct OperatorResult;
 struct OperatorScopeReport;
-class WindowSide;
 
 //  这一次调用的现场：画它的那块画布有多大。它不是会话的一格 —— 同一份会话可以被两个不同尺寸问，
 //  两次调用各答各的。
@@ -251,7 +250,6 @@ struct ReadingContext {
     std::string surface;
     //  这一次调用的现场（装配、拾取相机、平移算术读它）：由借出会话的那一方在借条构造那一处落下来。
     ViewportSite viewport;
-    mmdm::WindowSide *window = nullptr;
 };
 
 //  会改会话的调用借到的那一份：借条上多出来的这一层。它只交给这一条算子的那一半实现，

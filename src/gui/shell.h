@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <memory>
 #include <string>
+#include <vector>
 
 class QAction;
 class QCloseEvent;
@@ -53,13 +54,20 @@ constexpr int kTheProgressPollMillis = 1;
 //  这一扇窗口自己的前台名：控件那一半的读数不为某条调用答话，答案里写的就是这一串。
 extern const char *const kTheWindowSurface;
 
+//  一次问人：问一个路径（dialog_kind 说哪一种）或者问一个问题（question 与它收的 answers）。
+struct TheQuestion {
+    std::string dialog_kind;
+    std::string question;
+    std::vector<std::string> answers;
+};
+
 class Viewport;
 
 class TimeView;
 
 class WindowSessionAccess;
 
-class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, public mmdm::HostView {
+class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, private mmdm::HostView {
   public:
     explicit MainWindow(QWidget *parent = nullptr);
     ~MainWindow() override;
@@ -126,15 +134,20 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, publi
     HelpDisplayReport help_display_report() const;
     QString help_panel_text() const;
 
-    //  时间视图挂到会话上：游标跟上（seek=false）或把世界推到那一帧（seek=true）。返回这一块面板是不是这扇窗口的
-    //  会话（探针把自己的会话挂上去时不是，窗口既不重挂也不刷新它）。行模型与状态都是这一次刷新读出来的那两份答案。
-    bool attach_the_time_view(bool seek, const session::AppState &state, const session::RowModel &rows);
+    //  时间视图挂到这条时间线上：游标跟上，不把世界推到那一帧（推世界是装配的事）。它是这次刷新读出来的
+    //  三份答案说的那一条：状态那一份、行模型那一份与时间线那一份。
+    bool attach_the_time_view(const session::AppState &state, const session::RowModel &rows,
+                              const session::AppTimeline &timeline);
     //   刷新控件：窗口把会话此刻的样子写进标题、状态行、菜单勾选、视图标志、进度格子、面板与时间视图。
     //   它不碰画面，也不踢拍：控件那一半只有这一处，画面那一半只有常驻拍与具名的泵。两个触发、同一个函数：
     //   最外层作用域的收尾（见 note_the_call / note_the_scope_closed）与那条算子（refresh_widgets）的显式调用。
     void refresh_the_widgets();
     //  播放那一格：播放那条读数（写它的是 play_pause）交回来的那一格，控件不另读会话。
     bool the_playback_running() const;
+    //  导出作业在不在跑：export_progress 那条读数答的 running 那一格（进度格子亮没亮、钟走不走读的就是它）。
+    bool the_export_job_is_running() const;
+    //  视口画手柄要的那一份：这一次跟上读回来的 handles 答案（控件只持上一次答案，一问一答都不新开）。
+    const session::GizmoHandleDrawing *the_handles() const { return the_handles_answer_.handles(); }
     //   导出不改会话，却把窗口自己的进度格子点亮过：那盏灯要有人关，所以这一问与"改没改会话"分开问。
     bool the_progress_cell_is_lit() const;
     //   让宿主那一拍此刻发生，不等钟自己响：日程不重锚，所以踢一下不等于重置节拍。只有具名的泵走它。
@@ -210,7 +223,12 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, publi
     const session::AppOutcome &close_the_window_now();
     //  按一个菜单项（那个 QAction 自己的槽调的就是它）。
     void run_named_action(const QString &name);
-    WindowSessionAccess *console_binding() { return console_binding_.get(); }
+    //  这一跑能对窗口做的那五件事：每一件的实现住在用它那一族算子旁边，不都在这一个文件里。
+    OperatorResult capture_a_shot(const std::string &name, const std::string &path, const std::string &surface);
+    OperatorResult pump_the_beat_once(const std::string &name, const std::string &surface);
+    OperatorResult run_a_console_scrap(const std::string &name, const std::string &code, const std::string &surface);
+    OperatorResult press_a_menu_row(const std::string &name, const std::string &action, const std::string &surface);
+    OperatorResult ask_the_person(const std::string &name, const TheQuestion &question, const std::string &surface);
 
     //  窗口级按键入口那一次按下的读数：这个键交给谁、键位表有没有被问过、命中了哪一行、那一行落了什么。
     struct KeyDelivery {
@@ -253,16 +271,6 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, publi
     //  一拍到手的那一批（装配与交接在宿主那一侧做完了），以及整拍跳过的那一下。
     void take_the_batch(const session::ViewportScene &batch, const cpu_render::DisplayOptions &display) override;
     void the_beat_was_skipped(const cpu_render::DisplayOptions &display) override;
-    //  这一跑能对窗口做的那五件事：每一件的实现住在用它那一族算子旁边，不都在这一个文件里。
-    OperatorResult capture_a_shot(const std::string &name, const std::string &path,
-                                  const std::string &surface) override;
-    OperatorResult pump_the_beat_once(const std::string &name, const std::string &surface) override;
-    OperatorResult run_a_console_scrap(const std::string &name, const std::string &code,
-                                       const std::string &surface) override;
-    OperatorResult press_a_menu_row(const std::string &name, const std::string &action,
-                                    const std::string &surface) override;
-    OperatorResult ask_the_person(const std::string &name, const TheQuestion &question,
-                                  const std::string &surface) override;
     //  缺省那条分隔位置：窗口第一次有了真实高度时按 72 / 28 摆一次，之后归鼠标与算子。
     void place_the_default_divider();
     //   属性面板那一格：停靠区、滚动区与它那三格回调（预览 / 落笔 / 取消）只在那一处装配。
@@ -274,24 +282,28 @@ class MainWindow : public QMainWindow, private mmdm::OperatorCallListener, publi
     std::string the_status_cells_text(const session::AppState &state) const;
     //  帮助那一份载荷挂在状态行末尾的那一段（没有就是空的）：两个写手共用它，否则后写的那个会把它抹掉。
     std::string the_help_status_suffix(const session::AppOutcome &outcome) const;
-    void write_the_session_status_line(const session::AppState &state);
+    void write_the_session_status_line(const session::AppState &state, const OperatorAnswer &status_answer);
     //  标题栏那颗星读的是会话那一格"未存盘"；标题只在它变了的时候重设一次。
     QString the_window_title(const session::AppState &state) const;
     void the_title_follows_the_save_point(const session::AppState &state);
     void show_help_payload(const session::AppOutcome &outcome);
-    //  进度格子只有这一处写法：读一次导出的读数，写进度条与取消控件，并说给探针听。
-    void write_the_progress_cell();
+    //  进度格子只有这一处写法：读一次 export_progress，写进度条与取消控件、起停那只钟，并说给探针听；
+    //  它答的就是刚才那一格里"作业还在跑"这件事，跟上那一半据此收起这一格。
+    bool write_the_progress_cell();
     //   上不上屏只问这一扇窗口现在看不看得见；装不装配与它无关。
     bool the_window_is_on_screen() const;
     //  项目换了（会话那一声单向通知）：这一扇窗口清掉自己手里那一份，日程交给宿主重新锚定。
     void the_project_changed();
     void apply_view_flags(const SwitchCells &panels);
-    void refresh_panels(const OperatorAnswer &state_answer, const OperatorAnswer &rows_answer, bool playing,
-                        bool the_time_view_is_this_windows);
+    void refresh_panels(const OperatorAnswer &state_answer, const OperatorAnswer &rows_answer,
+                        const OperatorAnswer &properties_answer, bool playing, bool the_time_view_is_this_windows);
     //  这一次按键进了窗口之后的那一段：按键位表分派（焦点在文本输入框时一个字都不问）。
     void the_key_arrived(QKeyEvent *event);
 
     mmdm::SessionHost &host_;
+    //  上一次跟上读回来的那两条答案：视口画手柄与收尾那一份姿势读的都是它们（控件只持"上一次答案"）。
+    OperatorAnswer the_handles_answer_;
+    OperatorAnswer the_properties_answer_;
     session::AppOutcome last_outcome_;
     bool the_inner_command_landed_ = false;
     session::GizmoSession::BonePixelProjection the_bone_pixel_;

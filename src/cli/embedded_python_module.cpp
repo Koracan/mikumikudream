@@ -308,7 +308,9 @@ PyObject *make_result_dict(const std::string &name, const OperatorResult &result
     if (answer_ran) {
         const Operator *the_operator = Registry::instance().find(name);
         if (the_operator != nullptr && the_operator->declaration.answer_shape != AnswerShape::None) {
-            PyObject *data = parse_one_json_object(name, result.data_json);
+            //  这一格是答案的文本读者：类型化的答案在这里才生成它，读的人付它的字节。
+            const std::string &text = result.answer.typed() ? result.answer.text() : result.data_json;
+            PyObject *data = parse_one_json_object(name, text);
             if (data == nullptr) {
                 Py_DECREF(dict);
                 return nullptr;

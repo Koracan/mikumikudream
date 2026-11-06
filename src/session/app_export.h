@@ -32,6 +32,10 @@ struct AppExportProgressReport {
     std::string product_sha256;
     std::string scratch;
     std::string problem;
+
+    //  The one place "the job is running" is computed: a started job that has not finished yet (the bake may
+    //  still be winding down after a cancel, which is why this is not the same question as "was it cancelled").
+    bool running() const { return started && !finished; }
 };
 
 //  One export's mailbox: it outlives the job the session let go of, so the last reading stays readable.
@@ -50,9 +54,9 @@ struct AppExportJob {
     std::atomic<bool> thread_done{false};
 };
 
-//  The reading's two readers: the text half (the answer's line) and the JSON half (the cells a script reads).
+//  The reading's own sentence (the log line a caller reads next to the answer); its JSON half lives with the
+//  other readings' JSON, one file for that family.
 std::string export_progress_text(const AppExportProgressReport &report);
-std::string export_progress_json(const std::string &surface, const AppExportProgressReport &report);
 
 }
 }

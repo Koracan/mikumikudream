@@ -801,19 +801,6 @@ const std::vector<SessionDecl> &session_decls() {
          "",
          OperatorVisibility::Internal,
          session::kCancelExportRow},
-        {"export_progress",
-         {},
-         "read where the export this session is running (or the one it ran last) stands: the frames delivered (+1"
-         " per frame, monotonically non-decreasing), the stage it is inside, whether it has finished, whether it"
-         " was cancelled or failed, the product path with its byte count and sha256 once one landed, and the"
-         " problem when it did not. It writes nothing: the export call answers as soon as the bake begins, and the"
-         " product's own accounting is read here. With no export started in this session it is refused by name:"
-         " export_progress()",
-         SessionDeclKind::Count,
-         /*readonly=*/true,
-         "",
-         OperatorVisibility::Internal,
-         session::kExportProgressRow},
         {"discard_candidate_pose",
          {},
          "throw away the candidate pose a drag or a numeric field is holding: no key is written, the undo stack does"

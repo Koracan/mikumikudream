@@ -5,6 +5,7 @@
 #include "gui/file_dialogs.h"
 #include "gui/i18n.h"
 #include "gui/interface_layer_operators.h"
+#include "gui/interface_reading_operators.h"
 #include "gui/screenshot.h"
 #include "gui/shell.h"
 #include "gui/usage_text.h"
@@ -32,6 +33,9 @@ namespace mmdm {
 namespace gui {
 namespace {
 
+//  这一跑的那一扇窗口（一跑只有一扇）：宿主与借条上都不再带它，界面层自己记着这一格。
+MainWindow *g_the_window = nullptr;
+
 std::string without_the_fail_mark(const std::string &text) {
     const std::string mark = "[FAIL] ";
     return text.compare(0, mark.size(), mark) == 0 ? text.substr(mark.size()) : text;
@@ -54,7 +58,14 @@ std::string the_switched_panel(const session::AppSession &session, const std::st
 
 std::string the_switched_physics(session::AppSession &session) { return session.physics().stepper ? "off" : "on"; }
 
-MainWindow *the_window_of(const mmdm::ReadingContext &ticket) { return dynamic_cast<MainWindow *>(ticket.window); }
+MainWindow *the_window_of_this_call() { return g_the_window; }
+
+void note_the_window(MainWindow &window) { g_the_window = &window; }
+
+void forget_the_window(MainWindow &window) {
+    if (g_the_window == &window)
+        g_the_window = nullptr;
+}
 
 namespace {
 

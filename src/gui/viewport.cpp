@@ -93,15 +93,6 @@ ViewportSite Viewport::the_site() const {
     return site;
 }
 
-void Viewport::set_gizmo_session(session::GizmoSession *session) {
-    gizmo_ = session;
-    if (session == nullptr) {
-        handle_provider_ = std::function<session::GizmoHandleDrawing()>();
-        return;
-    }
-    handle_provider_ = [this, session]() { return session->drawn_handles(the_site()); };
-}
-
 void Viewport::set_scene(session::ViewportScene scene) {
     scene_ = std::move(scene);
     resources_dirty_ = true;
@@ -142,8 +133,11 @@ std::vector<RenderCoreWire> Viewport::handle_wires(float to_device_pixels) {
     std::vector<RenderCoreWire> wires;
     if (!display_.gizmo || !handle_provider_)
         return wires;
-    //  会话说哪一族画、哪一族不画：选择里一根都做不到的那一族连一根线都不出。
-    const session::GizmoHandleDrawing drawing = handle_provider_();
+    //  那一份答案说哪一族画、哪一族不画：选择里一根都做不到的那一族连一根线都不出。
+    const session::GizmoHandleDrawing *held = handle_provider_();
+    if (held == nullptr)
+        return wires;
+    const session::GizmoHandleDrawing &drawing = *held;
     for (const session::GizmoHandleGeometry *family : {&drawing.translate, &drawing.rotate}) {
         if (!family->ok)
             continue;
@@ -447,7 +441,7 @@ session::ViewNavigationEvent the_pointer_event(const QPointF &local, session::Vi
 
 } // namespace
 
-bool Viewport::a_drag_is_under_way() const { return nav_dragging_ || (gizmo_ != nullptr && gizmo_->dragging()); }
+bool Viewport::a_drag_is_under_way() const { return nav_dragging_ || (drag_under_way_ && drag_under_way_()); }
 
 void Viewport::the_last_pointer(float *x, float *y) const {
     if (x != nullptr)
@@ -559,7 +553,7 @@ void Viewport::mouseMoveEvent(QMouseEvent *event) {
 void Viewport::mouseReleaseEvent(QMouseEvent *event) {
     //  松开结束的是手上那一条拖拽：导航那条只认它自己那个键（与按下同一个手势），手柄那条认任何一次松开。
     const bool the_navigation_drag = nav_dragging_ && view_button_of(event->button()) == nav_button_;
-    if (!the_navigation_drag && !(gizmo_ != nullptr && gizmo_->dragging())) {
+    if (!the_navigation_drag && !(drag_under_way_ && drag_under_way_())) {
         event->accept();
         return;
     }

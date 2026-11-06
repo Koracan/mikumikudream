@@ -69,14 +69,13 @@ class Viewport : public QRhiWidget {
     const BoneOverlayReading &overlay_reading() const { return core_.bone_overlay_reading(); }
     bool scene_dirty() const { return resources_dirty_; }
 
-    void set_gizmo_session(session::GizmoSession *session);
-
-    //   画出来的那两族手柄从会话来（选中骨头那条读数）：没有挂上拾取会话就一个手柄都不画，
+    //   画出来的那两族手柄是外面交进来的那一份答案（handles 那条读数）：没有交就是空的，一个手柄都不画；
     //   选择里做不到的那一族也不画。
-    void set_handle_provider(std::function<session::GizmoHandleDrawing()> provider) {
+    void set_handle_provider(std::function<const session::GizmoHandleDrawing *()> provider) {
         handle_provider_ = std::move(provider);
     }
-    session::GizmoSession *gizmo_session() const { return gizmo_; }
+    //   手上那一条拖拽在不在：指针的每一次移动与松开都要问它，答案是窗口那一侧读会话那一格。
+    void set_drag_under_way_provider(std::function<bool()> provider) { drag_under_way_ = std::move(provider); }
 
     struct GizmoEvents {
         int events = 0;
@@ -174,8 +173,8 @@ class Viewport : public QRhiWidget {
     std::vector<UploadRecord> uploads_;
     RenderCore core_; // 画法与这一批几何的 buffer 都在它手里，控件不持有第二份
 
-    session::GizmoSession *gizmo_ = nullptr;
-    std::function<session::GizmoHandleDrawing()> handle_provider_;
+    std::function<const session::GizmoHandleDrawing *()> handle_provider_;
+    std::function<bool()> drag_under_way_;
     GizmoEvents gizmo_events_;
     std::string delivery_failure_;
     bool modal_dragging_ = false;

@@ -272,29 +272,6 @@ std::string export_progress_text(const AppExportProgressReport &report) {
     return text;
 }
 
-std::string export_progress_json(const std::string &surface, const AppExportProgressReport &report) {
-    std::string json =
-        std::string("{") + "\"surface\":" + mmdm::json::quote(surface) +
-        ",\"started\":" + (report.started ? "true" : "false") +
-        ",\"finished\":" + (report.finished ? "true" : "false") + ",\"ok\":" + (report.ok ? "true" : "false") +
-        ",\"cancelled\":" + (report.cancelled ? "true" : "false") +
-        ",\"frames\":" + mmdm::json::integer(report.frame_events) +
-        ",\"frame_first\":" + mmdm::json::integer(report.frame_first) +
-        ",\"frame_last\":" + mmdm::json::integer(report.frame_done) +
-        ",\"frame_total\":" + mmdm::json::integer(report.frame_total) +
-        ",\"per_frame\":" + (report.frame_per_frame ? "true" : "false") +
-        ",\"monotone\":" + (report.frame_monotone ? "true" : "false") +
-        ",\"stages\":" + mmdm::json::integer(report.stage_events) + ",\"stage\":" + mmdm::json::quote(report.stage) +
-        ",\"stage_step\":" + mmdm::json::integer(report.stage_step) +
-        ",\"stage_steps\":" + mmdm::json::integer(report.stage_steps) +
-        ",\"cancel_frame\":" + mmdm::json::integer(report.cancel_frame) +
-        ",\"product\":" + mmdm::json::quote(report.product_path) +
-        ",\"bytes\":" + mmdm::json::integer(report.product_bytes) +
-        ",\"sha256\":" + mmdm::json::quote(report.product_sha256) +
-        ",\"problem\":" + mmdm::json::quote(report.problem) + "}";
-    return json;
-}
-
 AppExportProgressReport AppSession::export_progress_snapshot() const {
     std::shared_ptr<AppExportMailbox> mailbox;
     {
